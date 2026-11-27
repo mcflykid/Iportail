@@ -1,6 +1,7 @@
 services:
   portail:
     build: .
+    mem_limit: ${PORTAIL_MEM_LIMIT:-512m}
     ports:
       - "127.0.0.1:8081:8081"
     environment:
