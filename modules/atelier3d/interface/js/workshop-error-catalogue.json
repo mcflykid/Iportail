@@ -1,0 +1,1445 @@
+{
+  "10101": {
+    "description": "Information : l’imprimante a déjà une tâche d’impression et ne peut pas en lancer une seconde.",
+    "models": [],
+    "source": "https://wiki.anycubic.com/en/error-codes#code10101-there-already-has-a-printing-task",
+    "steps": [
+      "Attendez la fin de la tâche en cours, ou arrêtez-la, avant d’en lancer une autre."
+    ],
+    "title": "Une impression est déjà en cours"
+  },
+  "10102": {
+    "description": "Information : l’ordre reçu suppose une impression, mais l’imprimante n’en a aucune.",
+    "models": [],
+    "source": "https://wiki.anycubic.com/en/error-codes#code10102-there-is-no-print-task",
+    "steps": [
+      "Lancez une impression avant de renouveler l’ordre."
+    ],
+    "title": "Aucune impression en cours"
+  },
+  "10103": {
+    "description": "Information : la tâche d’impression est suspendue.",
+    "models": [],
+    "source": "https://wiki.anycubic.com/en/error-codes#code10103-the-printing-task-has-been-suspended",
+    "steps": [
+      "Reprenez l’impression quand vous êtes prêt."
+    ],
+    "title": "Impression en pause"
+  },
+  "10104": {
+    "description": "Information : la tâche d’impression a été terminée. Une nouvelle impression peut être lancée.",
+    "models": [],
+    "source": "https://wiki.anycubic.com/en/error-codes#code10104-the-printing-task-has-stopped",
+    "steps": [
+      "Aucune action n’est nécessaire."
+    ],
+    "title": "Impression arrêtée"
+  },
+  "10105": {
+    "description": "L’imprimante n’a pas pu télécharger ou enregistrer le fichier envoyé par le Cloud. Le wiki cite une mémoire pleine, un Wi-Fi absent, faible ou en 5 GHz seulement, un mot de passe erroné, le micrologiciel ou l’antenne Wi-Fi.",
+    "models": [
+      "Kobra 3",
+      "Kobra 3 V2",
+      "Kobra X",
+      "Kobra X Combo",
+      "Kobra S1",
+      "Kobra S1 Combo",
+      "Kobra S1 ACE 2 Pro",
+      "Kobra 3 Max",
+      "Kobra 3 Max Combo",
+      "Kobra 3 Max V2 Combo"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes/10105-code/s1",
+    "steps": [
+      "Vérifiez la place libre dans la mémoire de l’imprimante et supprimez seulement les fichiers dont vous n’avez plus besoin.",
+      "Vérifiez que l’imprimante est connectée à un Wi-Fi 2,4 GHz stable, puis renvoyez le fichier.",
+      "Si le code revient, vérifiez la version du micrologiciel, hors impression, et faites la mise à jour proposée.",
+      "Suivez la procédure Kobra S1 du wiki Anycubic liée à cette fiche avant toute intervention."
+    ],
+    "title": "Téléchargement du fichier échoué"
+  },
+  "10106": {
+    "description": "La mémoire locale de l’imprimante est trop pleine : elle refuse les nouvelles impressions envoyées à distance. Selon le wiki, l’impression en cours n’est pas touchée.",
+    "models": [
+      "Kobra 3",
+      "Kobra 3 V2",
+      "Kobra X",
+      "Kobra X Combo",
+      "Kobra 3 Max",
+      "Kobra 3 Max V2 Combo",
+      "Kobra S1",
+      "Kobra S1 Combo",
+      "Kobra S1 ACE 2 Pro"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes/10106-code/s1",
+    "steps": [
+      "Sur l’écran de l’imprimante, ouvrez la liste des fichiers locaux et supprimez ceux dont vous êtes sûr de ne plus avoir besoin.",
+      "Renvoyez ensuite l’impression.",
+      "Le wiki propose en dernier recours un retour aux réglages d’usine, qui efface tout, dont le Wi-Fi et les calibrations : suivez sa procédure si vous en arrivez là."
+    ],
+    "title": "Mémoire de l’imprimante insuffisante"
+  },
+  "10107": {
+    "description": "L’imprimante signale un problème de filament : elle ne parvient pas à confirmer sa présence. Sans ACE, c’est le détecteur de l’extrudeur qui ne voit pas de filament ; avec un ACE, c’est l’ACE qui signale l’absence. Le wiki cite un filament mal chargé, un passage bouché, le détecteur ou un câble mal branché.",
+    "models": [
+      "Kobra 3",
+      "Kobra 3 V2",
+      "Kobra X",
+      "Kobra X Combo",
+      "Kobra S1",
+      "Kobra S1 Combo",
+      "Kobra S1 ACE 2 Pro",
+      "Kobra 3 Max",
+      "Kobra 3 Max Combo",
+      "Kobra 3 Max V2 Combo"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes/10107-code/s1",
+    "steps": [
+      "Vérifiez que l’extrémité du filament n’est ni cassée ni tordue, puis rechargez-le sans forcer.",
+      "Avec un ACE, vérifiez que le filament est bien chargé et que les câbles de l’ACE sont bien enfoncés.",
+      "Si le code revient alors que le filament est en place, le détecteur de filament peut être en cause.",
+      "Suivez la procédure Kobra S1 du wiki Anycubic liée à cette fiche avant toute intervention."
+    ],
+    "title": "Problème de filament signalé"
+  },
+  "10111": {
+    "description": "La tâche d’impression s’est arrêtée de façon anormale. La liste du wiki conseille de vérifier les réglages de tranchage ; sa page dédiée parle d’un code mal reconnu par le micrologiciel.",
+    "models": [
+      "Kobra S1",
+      "Kobra 3",
+      "Kobra X",
+      "Kobra X Combo"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes/10111-task-exception",
+    "steps": [
+      "Vérifiez les réglages de tranchage, puis relancez l’impression.",
+      "Vérifiez que le micrologiciel de l’imprimante est à jour.",
+      "Si le code revient, laissez l’imprimante allumée, exportez son journal et contactez le support Anycubic."
+    ],
+    "title": "Tâche terminée anormalement"
+  },
+  "10113": {
+    "description": "L’empreinte du fichier reçu par l’imprimante ne correspond pas à celle annoncée par le Cloud.",
+    "models": [
+      "Kobra S1"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes/10113-code/s1",
+    "steps": [
+      "Vérifiez que le transfert du fichier s’est terminé et que la connexion de l’imprimante est stable.",
+      "Si le code revient avec le même fichier, relevez sa provenance et l’heure du transfert pour le diagnostic."
+    ],
+    "title": "Intégrité du fichier téléchargé non vérifiée"
+  },
+  "10114": {
+    "description": "L’imprimante a signalé que cette action n’était pas disponible dans son état actuel.",
+    "models": [],
+    "source": "https://wiki.anycubic.com/en/error-codes#code10114-the-current-device-status-does-not-support-this-operation",
+    "steps": [
+      "Vérifiez l’état sur l’écran de l’imprimante et attendez la fin de la transition en cours avant de décider de relancer l’action."
+    ],
+    "title": "Action incompatible avec l’état de l’imprimante"
+  },
+  "10115": {
+    "description": "Le fichier peut être endommagé à la suite d’un tranchage interrompu ou être dans un format incorrect.",
+    "models": [
+      "Kobra S1",
+      "Kobra 3",
+      "Kobra 3 V2",
+      "Kobra X",
+      "Kobra 3 Max",
+      "Kobra 3 Max V2"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes#code10115-the-device-cannot-parse-the-file",
+    "steps": [
+      "Vérifiez le fichier réellement sélectionné et sa provenance : Cloud, mémoire de l’imprimante ou clé USB. Un modèle brut doit être tranché avant d’être utilisé comme fichier d’impression.",
+      "Retrouvez le projet ou le modèle source. Tranchez-le avec le profil de votre imprimante et transférez le nouveau G-code.",
+      "Si le problème revient, notez le format, la source et la version du micrologiciel pour le diagnostic."
+    ],
+    "title": "L’imprimante ne peut pas lire ce fichier"
+  },
+  "10116": {
+    "description": "L’imprimante signale un problème dans le fichier tranché.",
+    "models": [
+      "Kobra S1"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes/10116-code/s1",
+    "steps": [
+      "Retrouvez le projet ou le modèle source. Tranchez-le avec le profil de votre imprimante et transférez le nouveau G-code."
+    ],
+    "title": "Fichier de tranchage anormal"
+  },
+  "10118": {
+    "description": "L’imprimante n’a pas trouvé la position de départ de l’axe X. Le wiki cite un capot de tête mal fermé, le capteur de fin de course, son câble ou le moteur X.",
+    "models": [
+      "Kobra 3",
+      "Kobra 3 V2",
+      "Kobra X",
+      "Kobra X Combo",
+      "Kobra S1 Max",
+      "Kobra S1 Max Combo",
+      "Kobra S1",
+      "Kobra S1 Combo",
+      "Kobra S1 ACE 2 Pro",
+      "Kobra 3 Max",
+      "Kobra 3 Max Combo",
+      "Kobra 3 Max V2 Combo"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes/10118-code/s1",
+    "steps": [
+      "Vérifiez que le capot de la tête d’impression est bien en place et fermé.",
+      "Éteignez et débranchez l’imprimante, puis vérifiez que les câbles du moteur et du capteur de fin de course de l’axe concerné sont bien enfoncés.",
+      "Suivez la procédure Kobra S1 du wiki Anycubic liée à cette fiche avant toute intervention."
+    ],
+    "title": "Retour à l’origine de l’axe X impossible"
+  },
+  "10119": {
+    "description": "L’imprimante n’a pas détecté la position de départ de l’axe Y. Le wiki met en cause le capteur de fin de course des axes X et Y ou le câble de leurs moteurs.",
+    "models": [
+      "Kobra 3",
+      "Kobra 3 V2",
+      "Kobra X",
+      "Kobra X Combo",
+      "Kobra S1 Max",
+      "Kobra S1 Max Combo",
+      "Kobra S1",
+      "Kobra S1 Combo",
+      "Kobra S1 ACE 2 Pro",
+      "Kobra 3 Max",
+      "Kobra 3 Max Combo",
+      "Kobra 3 Max V2 Combo"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes/10119-code/s1",
+    "steps": [
+      "Éteignez et débranchez l’imprimante, puis vérifiez que les câbles du moteur et du capteur de fin de course de l’axe concerné sont bien enfoncés.",
+      "Suivez la procédure Kobra S1 du wiki Anycubic liée à cette fiche avant toute intervention."
+    ],
+    "title": "Retour à l’origine de l’axe Y impossible"
+  },
+  "10120": {
+    "description": "Le plateau ne s’est pas déplacé comme prévu pendant le retour à l’origine de l’axe Z. Le wiki cite d’abord les vis de transport sur une imprimante neuve, puis le moteur Z, son câble ou la jauge de contrainte.",
+    "models": [
+      "Kobra 3",
+      "Kobra 3 V2",
+      "Kobra X",
+      "Kobra X Combo",
+      "Kobra S1 Max",
+      "Kobra S1 Max Combo",
+      "Kobra S1",
+      "Kobra S1 Combo",
+      "Kobra S1 ACE 2 Pro",
+      "Kobra 3 Max",
+      "Kobra 3 Max Combo",
+      "Kobra 3 Max V2 Combo"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes/10120-code/s1",
+    "steps": [
+      "Sur une imprimante neuve, vérifiez que les vis de blocage du plateau prévues pour le transport ont été retirées.",
+      "Éteignez et débranchez l’imprimante, puis vérifiez que les câbles du moteur et du capteur de fin de course de l’axe concerné sont bien enfoncés.",
+      "Suivez la procédure Kobra S1 du wiki Anycubic liée à cette fiche avant toute intervention."
+    ],
+    "title": "Retour à l’origine de l’axe Z impossible"
+  },
+  "10121": {
+    "description": "L’imprimante a constaté une anomalie pendant la chauffe du plateau et arrête l’impression. Le wiki cite un câble du plateau mal branché ou un élément chauffant défaillant.",
+    "models": [
+      "Kobra 3",
+      "Kobra 3 V2",
+      "Kobra X",
+      "Kobra X Combo",
+      "Kobra S1 Max",
+      "Kobra S1 Max Combo",
+      "Kobra S1",
+      "Kobra S1 Combo",
+      "Kobra S1 ACE 2 Pro",
+      "Kobra 3 Max",
+      "Kobra 3 Max Combo",
+      "Kobra 3 Max V2 Combo"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes/10121-code/s1",
+    "steps": [
+      "Éteignez et débranchez l’imprimante, laissez-la refroidir, puis vérifiez le câble du plateau.",
+      "Suivez la procédure Kobra S1 du wiki Anycubic liée à cette fiche avant toute intervention.",
+      "Si le code revient après ces vérifications, contactez l’assistance Anycubic avec le code et la version du micrologiciel."
+    ],
+    "title": "Chauffe du plateau anormale"
+  },
+  "10122": {
+    "description": "L’imprimante a constaté une anomalie pendant la chauffe de la tête d’impression et a coupé la chauffe par sécurité. Le wiki cite la cartouche chauffante, son câble ou la carte de la tête.",
+    "models": [
+      "Kobra 3",
+      "Kobra 3 V2",
+      "Kobra X",
+      "Kobra X Combo",
+      "Kobra S1 Max",
+      "Kobra S1 Max Combo",
+      "Kobra S1",
+      "Kobra S1 Combo",
+      "Kobra S1 ACE 2 Pro",
+      "Kobra 3 Max",
+      "Kobra 3 Max Combo",
+      "Kobra 3 Max V2 Combo"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes/10122-code/s1",
+    "steps": [
+      "Éteignez et débranchez l’imprimante, laissez-la refroidir, puis vérifiez les câbles de la tête d’impression.",
+      "Suivez la procédure Kobra S1 du wiki Anycubic liée à cette fiche avant toute intervention.",
+      "Si le code revient après ces vérifications, contactez l’assistance Anycubic avec le code et la version du micrologiciel."
+    ],
+    "title": "Chauffe de la buse anormale"
+  },
+  "10123": {
+    "description": "La mesure de la sonde de température du plateau sort des valeurs normales et la chauffe est interrompue. Le wiki cite un câble de sonde débranché ou pincé, ou une sonde abîmée.",
+    "models": [
+      "Kobra 3",
+      "Kobra 3 V2",
+      "Kobra X",
+      "Kobra X Combo",
+      "Kobra S1 Max",
+      "Kobra S1 Max Combo",
+      "Kobra S1",
+      "Kobra S1 Combo",
+      "Kobra S1 ACE 2 Pro",
+      "Kobra 3 Max",
+      "Kobra 3 Max Combo",
+      "Kobra 3 Max V2 Combo"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes/10123-code/s1",
+    "steps": [
+      "Éteignez et débranchez l’imprimante, laissez-la refroidir, puis vérifiez le câble du plateau.",
+      "Suivez la procédure Kobra S1 du wiki Anycubic liée à cette fiche avant toute intervention."
+    ],
+    "title": "Sonde de température du plateau anormale"
+  },
+  "10124": {
+    "description": "L’imprimante ne lit pas correctement la température de la tête d’impression. Le wiki demande de vérifier la sonde de la tête et son câble.",
+    "models": [
+      "Kobra 3",
+      "Kobra 3 V2",
+      "Kobra 3 Max V2 Combo",
+      "Kobra X",
+      "Kobra X Combo",
+      "Kobra 3 Max",
+      "Kobra 3 Max Combo",
+      "Kobra S1 Max",
+      "Kobra S1 Max Combo",
+      "Kobra S1",
+      "Kobra S1 Combo",
+      "Kobra S1 ACE 2 Pro"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes/10124-code/s1",
+    "steps": [
+      "Éteignez et débranchez l’imprimante, laissez-la refroidir, puis vérifiez les câbles de la tête d’impression.",
+      "Suivez la procédure Kobra S1 du wiki Anycubic liée à cette fiche avant toute intervention."
+    ],
+    "title": "Sonde de température de la buse anormale"
+  },
+  "10125": {
+    "description": "Information : la tâche qui était en cours a repris.",
+    "models": [],
+    "source": "https://wiki.anycubic.com/en/error-codes#code10125-the-printing-task-has-been-restored",
+    "steps": [
+      "Ne renvoyez pas l’ordre de reprise."
+    ],
+    "title": "Impression reprise"
+  },
+  "10126": {
+    "description": "La mesure des vibrations de l’axe X est anormale. Le wiki l’associe à une tension incorrecte de la courroie X. Le wiki ne donne pas de procédure Kobra S1 pour ce code.",
+    "models": [
+      "Kobra 3",
+      "Kobra 3 V2",
+      "Kobra X",
+      "Kobra X Combo",
+      "Kobra 4",
+      "Kobra 4 Combo",
+      "Kobra 3 Max",
+      "Kobra 3 Max Combo",
+      "Kobra 3 Max V2 Combo"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes#code10126-x-axis-vibration-compensation-detected-abnormal",
+    "steps": [
+      "Consultez la procédure du wiki Anycubic pour votre modèle avant toute intervention."
+    ],
+    "title": "Mesure des vibrations de l’axe X anormale (courroie)"
+  },
+  "10127": {
+    "description": "La mesure des vibrations de l’axe Y est anormale. Le wiki l’associe à une courroie Y mal tendue, à régler par son tendeur. Le wiki ne donne pas de procédure Kobra S1 pour ce code.",
+    "models": [
+      "Kobra 3",
+      "Kobra 3 V2",
+      "Kobra X",
+      "Kobra X Combo",
+      "Kobra 4",
+      "Kobra 4 Combo",
+      "Kobra 3 Max",
+      "Kobra 3 Max Combo",
+      "Kobra 3 Max V2 Combo"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes#code10127-y-axis-vibration-compensation-detected-abnormal",
+    "steps": [
+      "Consultez la procédure du wiki Anycubic pour votre modèle avant toute intervention."
+    ],
+    "title": "Mesure des vibrations de l’axe Y anormale (courroie)"
+  },
+  "10128": {
+    "description": "L’imprimante n’obtient pas le signal de vibration nécessaire à la compensation de l’axe X. Sur la Kobra S1, l’accéléromètre est sur la carte de la tête ; le wiki cite la nappe de la tête mal enfoncée ou l’accéléromètre lui-même.",
+    "models": [
+      "Kobra 3",
+      "Kobra 3 V2",
+      "Kobra X",
+      "Kobra X Combo",
+      "Kobra S1",
+      "Kobra S1 Combo",
+      "Kobra S1 ACE 2 Pro",
+      "Kobra 3 Max",
+      "Kobra 3 Max Combo",
+      "Kobra 3 Max V2 Combo"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes/10128-code/s1",
+    "steps": [
+      "Éteignez et débranchez l’imprimante, laissez-la refroidir, puis vérifiez les câbles de la tête d’impression.",
+      "Suivez la procédure Kobra S1 du wiki Anycubic liée à cette fiche avant toute intervention."
+    ],
+    "title": "Mesure des vibrations de l’axe X anormale (accéléromètre)"
+  },
+  "10130": {
+    "description": "Pendant le retour à l’origine de l’axe Z, l’imprimante ne reçoit pas le signal du capteur de pression (jauge de contrainte, placée dans la tête sur la Kobra S1). Le wiki cite aussi un plateau encore bloqué par ses vis de transport.",
+    "models": [
+      "Kobra 3",
+      "Kobra 3 V2",
+      "Kobra X",
+      "Kobra X Combo",
+      "Kobra 3 Max V2 Combo",
+      "Kobra 3 Max",
+      "Kobra 3 Max Combo",
+      "Kobra S1 Max",
+      "Kobra S1 Max Combo",
+      "Kobra S1",
+      "Kobra S1 Combo",
+      "Kobra S1 ACE 2 Pro"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes/10130-code/s1",
+    "steps": [
+      "Sur une imprimante neuve, vérifiez que les vis de blocage du plateau prévues pour le transport ont été retirées.",
+      "Éteignez et débranchez l’imprimante, laissez-la refroidir, puis vérifiez les câbles de la tête d’impression.",
+      "Suivez la procédure Kobra S1 du wiki Anycubic liée à cette fiche avant toute intervention."
+    ],
+    "title": "Capteur de l’axe Z sans signal"
+  },
+  "10131": {
+    "description": "La carte de la tête d’impression ne répond pas correctement. Le wiki cite un câble de la tête desserré. Le wiki ne donne pas de procédure Kobra S1 pour ce code.",
+    "models": [
+      "Kobra 3",
+      "Kobra 3 V2",
+      "Kobra X",
+      "Kobra X Combo",
+      "Kobra 3 Max",
+      "Kobra 3 Max Combo",
+      "Kobra 3 Max V2 Combo"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes#code10131-nozzle-mcu-abnormal",
+    "steps": [
+      "Éteignez et débranchez l’imprimante, laissez-la refroidir, puis vérifiez les câbles de la tête d’impression.",
+      "Consultez la procédure du wiki Anycubic pour votre modèle avant toute intervention."
+    ],
+    "title": "Communication avec la carte de la tête anormale"
+  },
+  "10132": {
+    "description": "Fiche incertaine : le libellé du wiki est ambigu. Il demande de vérifier que la partie chaude de la tête (hotend) est bien installée. Le wiki ne donne pas de procédure Kobra S1 pour ce code.",
+    "models": [],
+    "source": "https://wiki.anycubic.com/en/error-codes#code10132-the-print-head-is-scratched",
+    "steps": [
+      "Vérifiez que la partie chaude de la tête (hotend) est bien enclenchée.",
+      "Consultez la procédure du wiki Anycubic pour votre modèle avant toute intervention."
+    ],
+    "title": "Tête d’impression heurtée (à confirmer)"
+  },
+  "10133": {
+    "description": "Le fichier tranché n’a pas toutes les commandes dont l’imprimante a besoin, par exemple le G-code de démarrage. Le wiki met en cause le logiciel ou le profil utilisé pour le tranchage, pas une panne de l’imprimante.",
+    "models": [
+      "Kobra 3",
+      "Kobra 3 V2",
+      "Kobra X",
+      "Kobra X Combo",
+      "Kobra S1 Max",
+      "Kobra S1 Max Combo",
+      "Kobra S1",
+      "Kobra S1 Combo",
+      "Kobra S1 ACE 2 Pro",
+      "Kobra 3 Max",
+      "Kobra 3 Max Combo",
+      "Kobra 3 Max V2 Combo"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes/10133-code/s1",
+    "steps": [
+      "Ne relancez pas ce fichier tel quel.",
+      "Tranchez de nouveau le modèle d’origine avec Anycubic Slicer Next à jour et le profil de votre imprimante, sans modifier le G-code de démarrage ni celui de fin.",
+      "Si le code revient avec le nouveau fichier, gardez le G-code et le fichier 3MF pour le support Anycubic."
+    ],
+    "title": "Commandes indispensables absentes du fichier"
+  },
+  "10134": {
+    "description": "La détection par IA et le timelapse ont besoin d’une caméra, et l’imprimante n’en détecte pas. Pour la Kobra S1, dont la caméra est intégrée, le wiki renvoie à la page de la Kobra 3 : le sens exact de ce code pour elle n’est pas établi.",
+    "models": [
+      "Kobra 3",
+      "Kobra 3 V2",
+      "Kobra X",
+      "Kobra X Combo",
+      "Kobra S1",
+      "Kobra S1 ACE 2 Pro",
+      "Kobra 3 Max",
+      "Kobra 3 Max Combo",
+      "Kobra 3 Max V2 Combo"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes/10134-code/kobra-3",
+    "steps": [
+      "Vérifiez que le câble de la caméra est bien branché, côté caméra et côté imprimante.",
+      "Vérifiez que l’icône de la caméra apparaît en haut à droite de l’écran de l’imprimante."
+    ],
+    "title": "Caméra requise pour cette fonction"
+  },
+  "10135": {
+    "description": "Le timelapse a besoin à la fois de la caméra et d’une clé USB. Le wiki ne cite ce code que pour la Kobra 3 Max.",
+    "models": [
+      "Kobra 3 Max",
+      "Kobra 3 Max Combo",
+      "Kobra 3 Max V2 Combo"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes#code10135-this-function-requires-a-usb-flash-drive",
+    "steps": [
+      "Insérez une clé USB, vérifiez que la caméra est branchée, puis relancez le timelapse.",
+      "Consultez la procédure du wiki Anycubic pour votre modèle avant toute intervention."
+    ],
+    "title": "Clé USB requise pour le timelapse"
+  },
+  "10136": {
+    "description": "Le timelapse a besoin à la fois de la caméra et d’une clé USB. Le wiki ne cite pas la Kobra S1 pour ce code.",
+    "models": [
+      "Kobra 3",
+      "Kobra 3 V2",
+      "Kobra 3 Max",
+      "Kobra 3 Max Combo",
+      "Kobra 3 Max V2 Combo"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes#code10136-this-function-requires-access-to-both-the-camera-and-the-usb-stick",
+    "steps": [
+      "Branchez la caméra et insérez une clé USB, puis relancez le timelapse.",
+      "Consultez la procédure du wiki Anycubic pour votre modèle avant toute intervention."
+    ],
+    "title": "Caméra et clé USB requises"
+  },
+  "10137": {
+    "description": "Il reste moins de 800 Mo sur la clé USB : le timelapse ne peut pas démarrer. Le wiki ne cite ce code que pour la Kobra X.",
+    "models": [
+      "Kobra X",
+      "Kobra X Combo"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes#code10137-the-remaining-capacity-of-the-usb-flash-drive-is-less-than-800m-and-the-time-lapse-photography-failed-to-start",
+    "steps": [
+      "Libérez de la place sur la clé USB ou prenez une clé plus grande, puis insérez-la de nouveau."
+    ],
+    "title": "Clé USB trop pleine pour le timelapse"
+  },
+  "10237": {
+    "description": "L’imprimante n’a pas reçu de mesure normale pendant le nivellement automatique, qui n’a pas pu se terminer. Le wiki cite la jauge de contrainte de la tête ou son câble.",
+    "models": [
+      "Kobra 3",
+      "Kobra 3 V2",
+      "Kobra S1",
+      "Kobra S1 Combo",
+      "Kobra S1 ACE 2 Pro",
+      "Kobra 3 Max",
+      "Kobra 3 Max Combo",
+      "Kobra 3 Max V2 Combo"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes/10237-code/s1",
+    "steps": [
+      "Retirez les débris ou le filament présents sur la buse et le plateau, puis relancez le nivellement.",
+      "Suivez la procédure Kobra S1 du wiki Anycubic liée à cette fiche avant toute intervention."
+    ],
+    "title": "Nivellement automatique échoué"
+  },
+  "10401": {
+    "description": "Information : l’impression a été arrêtée à la main.",
+    "models": [],
+    "source": "https://wiki.anycubic.com/en/error-codes#code10401-user-initiates-print-stop",
+    "steps": [
+      "Si personne n’a demandé cet arrêt, vérifiez d’où il est venu : écran de l’imprimante, logiciel de tranchage ou atelier."
+    ],
+    "title": "Arrêt demandé par l’utilisateur"
+  },
+  "10402": {
+    "description": "La tête d’impression a détecté une anomalie de filament et demande de le recharger. Sur la Kobra S1, le wiki cite un morceau de filament cassé, un reste ou un objet dans la tête, ou une extrémité de filament tordue.",
+    "models": [
+      "Kobra X",
+      "Kobra 4",
+      "Kobra 3",
+      "Kobra 3 V2",
+      "Kobra S1 ACE 2 Pro",
+      "Kobra 3 Max V2 Combo",
+      "Kobra S1",
+      "Kobra S1 Combo",
+      "Kobra S1 Max",
+      "Kobra S1 Max Combo",
+      "Kobra 3 Max",
+      "Kobra 3 Max Combo"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes/10402-code/s1",
+    "steps": [
+      "Retirez le filament, coupez la partie tordue ou abîmée pour obtenir une extrémité droite, puis rechargez-le.",
+      "Ne forcez pas si le filament reste coincé.",
+      "Suivez la procédure Kobra S1 du wiki Anycubic liée à cette fiche avant toute intervention."
+    ],
+    "title": "Anomalie de filament : rechargez"
+  },
+  "10403": {
+    "description": "L’imprimante a détecté une anomalie de filament et demande de recharger le filament dans l’ACE. Le wiki ne cite ce code que pour les Kobra 3 et Kobra 3 V2.",
+    "models": [
+      "Kobra 3",
+      "Kobra 3 V2"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes#code10403-filament-broken-please-load-a-new-filament-into-the-ace",
+    "steps": [
+      "Rechargez le filament dans l’ACE.",
+      "Consultez la procédure du wiki Anycubic pour votre modèle avant toute intervention."
+    ],
+    "title": "Anomalie de filament : rechargez l’ACE"
+  },
+  "10408": {
+    "description": "Le micrologiciel de la tête d’impression ou de la carte mère est trop ancien pour que l’imprimante démarre. Le wiki ne cite pas la Kobra S1 pour ce code.",
+    "models": [
+      "Kobra 3",
+      "Kobra 3 V2",
+      "Kobra 3 Max",
+      "Kobra 3 Max Combo",
+      "Kobra 3 Max V2 Combo"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes#code10408-the-firmware-version-of-the-print-head-or-mainboard-is-too-low-to-start-the-system",
+    "steps": [
+      "Mettez à jour le micrologiciel de l’imprimante.",
+      "Consultez la procédure du wiki Anycubic pour votre modèle avant toute intervention."
+    ],
+    "title": "Micrologiciel trop ancien"
+  },
+  "10409": {
+    "description": "L’imprimante a détecté une anomalie de fonctionnement et a interrompu la tâche. Le wiki cite un défaut logiciel ou une mauvaise liaison entre l’ACE et l’imprimante, entre la carte mère et la carte des moteurs, ou entre la carte mère et la carte de la tête.",
+    "models": [
+      "Kobra X",
+      "Kobra X Combo",
+      "Kobra S1 Max",
+      "Kobra S1 Max Combo",
+      "Kobra S1",
+      "Kobra S1 Combo",
+      "Kobra S1 ACE 2 Pro",
+      "Kobra 3 Max",
+      "Kobra 3 Max Combo",
+      "Kobra 3 Max V2 Combo"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes/10409-code/s1",
+    "steps": [
+      "Éteignez l’ACE et l’imprimante, attendez quelques secondes, rallumez-les et, si l’imprimante le propose, reprenez l’impression interrompue.",
+      "Si le code revient, éteignez et débranchez l’imprimante, puis rebranchez fermement le câble entre l’ACE et l’imprimante.",
+      "Suivez la procédure Kobra S1 du wiki Anycubic liée à cette fiche avant toute intervention."
+    ],
+    "title": "Erreur de fonctionnement : redémarrez l’imprimante"
+  },
+  "10411": {
+    "description": "La puce qui pilote les moteurs, sur la carte de commande, a trop chauffé et l’imprimante s’est protégée. Le wiki cite un ventilateur de carte arrêté ou une aération obstruée.",
+    "models": [
+      "Kobra 3",
+      "Kobra 3 V2",
+      "Kobra S1",
+      "Kobra S1 Combo",
+      "Kobra S1 ACE 2 Pro",
+      "Kobra 3 Max",
+      "Kobra 3 Max Combo",
+      "Kobra 3 Max V2 Combo"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes/10411-code/s1",
+    "steps": [
+      "Éteignez l’imprimante, laissez-la refroidir et dégagez les entrées et sorties d’air.",
+      "Au redémarrage, vérifiez que le ventilateur de la carte de commande tourne.",
+      "Suivez la procédure Kobra S1 du wiki Anycubic liée à cette fiche avant toute intervention."
+    ],
+    "title": "Surchauffe du pilote des moteurs"
+  },
+  "10412": {
+    "description": "Le wiki ne nomme pas la cause de ce code. Sa consigne commence par redémarrer l’ACE et l’imprimante, puis rebrancher le câble de signal de l’ACE.",
+    "models": [
+      "Kobra S1",
+      "Kobra S1 Combo",
+      "Kobra S1 ACE 2 Pro"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes/10412-code/s1",
+    "steps": [
+      "Éteignez puis rallumez l’ACE et l’imprimante, et reprenez l’impression.",
+      "Si le code revient, éteignez et débranchez l’imprimante, puis rebranchez le câble de signal de l’ACE.",
+      "Suivez la procédure Kobra S1 du wiki Anycubic liée à cette fiche avant toute intervention."
+    ],
+    "title": "Liaison avec l’ACE à vérifier"
+  },
+  "10413": {
+    "description": "Le wiki ne nomme pas la cause de ce code et donne la même consigne que pour 10412, sans dire ce qui les distingue.",
+    "models": [
+      "Kobra S1",
+      "Kobra S1 Combo",
+      "Kobra S1 ACE 2 Pro",
+      "Kobra 3 Max",
+      "Kobra 3 Max Combo",
+      "Kobra 3 Max V2 Combo"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes/10413-code/s1",
+    "steps": [
+      "Éteignez puis rallumez l’ACE et l’imprimante, et reprenez l’impression.",
+      "Si le code revient, éteignez et débranchez l’imprimante, puis rebranchez le câble de signal de l’ACE.",
+      "Suivez la procédure Kobra S1 du wiki Anycubic liée à cette fiche avant toute intervention."
+    ],
+    "title": "Liaison avec l’ACE à vérifier"
+  },
+  "10414": {
+    "description": "La Kobra S1 signale une erreur système. Le code seul ne désigne pas une pièce en panne.",
+    "models": [
+      "Kobra S1"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes/10414-code/s1",
+    "steps": [
+      "Relevez le code et l’état de l’imprimante avant toute intervention. Consultez la procédure officielle correspondant à votre équipement."
+    ],
+    "title": "Erreur système signalée par l’imprimante"
+  },
+  "10415": {
+    "description": "Le plateau continue de chauffer au-delà de sa limite (110 °C sur la Kobra S1 selon le wiki), à cause d’un défaut du circuit de mesure ou de commande. Le wiki interdit de continuer à utiliser l’imprimante avant contrôle.",
+    "models": [
+      "Kobra X",
+      "Kobra X Combo",
+      "Kobra 4",
+      "Kobra 4 Combo",
+      "Kobra S1 Max",
+      "Kobra S1 Max Combo",
+      "Kobra S1",
+      "Kobra S1 Combo",
+      "Kobra S1 ACE 2 Pro"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes/10415-code/s1",
+    "steps": [
+      "Éteignez et débranchez l’imprimante tout de suite, sans relancer d’impression.",
+      "Contactez l’assistance Anycubic avant toute nouvelle utilisation."
+    ],
+    "title": "Plateau trop chaud"
+  },
+  "10536": {
+    "description": "L’imprimante signale une erreur de l’ACE et demande un redémarrage. Fiche incertaine : la liste du wiki renvoie vers la page Kobra S1 du code 11536 (module de suivi du filament), le lien entre les deux codes n’est pas confirmé.",
+    "models": [
+      "Kobra S1 Max Combo",
+      "Kobra S1 Combo",
+      "Kobra 3 Max"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes#code10536-color-engine-error-please-restart",
+    "steps": [
+      "Éteignez l’imprimante et l’ACE, attendez quelques secondes, puis rallumez-les.",
+      "Vérifiez que le câble de signal et le câble d’alimentation de l’ACE sont bien enfoncés des deux côtés."
+    ],
+    "title": "Erreur de l’ACE, redémarrage demandé"
+  },
+  "10537": {
+    "description": "Le diamètre de buse prévu dans le fichier ne correspond pas à celui réglé sur l’imprimante ou à la buse installée.",
+    "models": [
+      "Kobra 3",
+      "Kobra 3 Combo",
+      "Kobra X",
+      "Kobra X Combo",
+      "Kobra 4",
+      "Kobra 4 Combo",
+      "Kobra S1",
+      "Kobra S1 Combo",
+      "Kobra S1 ACE 2 Pro",
+      "Kobra 3 Max",
+      "Kobra 3 Max Combo",
+      "Kobra 3 Max V2 Combo"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes/10537-code/s1",
+    "steps": [
+      "Vérifiez le diamètre de la buse installée et celui réglé sur l’imprimante.",
+      "Tranchez de nouveau avec le même diamètre dans le profil, puis transférez le fichier."
+    ],
+    "title": "Diamètre de buse différent du fichier"
+  },
+  "10601": {
+    "description": "Ce code a été observé lors d’un arrêt manuel. Vérifiez le contexte de la tâche pour confirmer le motif.",
+    "models": [],
+    "source": "https://wiki.anycubic.com/en/error-codes",
+    "steps": [
+      "Vérifiez si un arrêt a été demandé depuis l’écran, le slicer ou l’atelier. Si personne ne l’a demandé, relevez l’état de la machine et les messages précédents."
+    ],
+    "title": "Arrêt demandé par l’utilisateur"
+  },
+  "10603": {
+    "description": "L’impression a été interrompue par une coupure de courant anormale ou par l’annulation de la tâche.",
+    "models": [],
+    "source": "https://wiki.anycubic.com/en/error-codes#code10603-print-task-abnormally-interrupted",
+    "steps": [
+      "Si l’imprimante propose de reprendre après la coupure, choisissez de reprendre ou d’annuler l’impression."
+    ],
+    "title": "Impression interrompue anormalement"
+  },
+  "10607": {
+    "description": "Une tâche qui ne pouvait plus se fermer à cause d’une erreur a été terminée de force.",
+    "models": [],
+    "source": "https://wiki.anycubic.com/en/error-codes#code10607-forces-the-end-of-the-task",
+    "steps": [
+      "Si une autre erreur a été signalée juste avant, consultez sa fiche."
+    ],
+    "title": "Fin forcée de la tâche"
+  },
+  "10608": {
+    "description": "Fiche incertaine : le wiki titre ce code « tâche terminée anormalement », mais l’explique par une question posée après une coupure de courant : reprendre ou non l’impression.",
+    "models": [],
+    "source": "https://wiki.anycubic.com/en/error-codes#code10608-task-abnormally-ended",
+    "steps": [
+      "Sur l’écran de l’imprimante, choisissez de reprendre ou d’annuler l’impression."
+    ],
+    "title": "Reprise après coupure de courant à confirmer"
+  },
+  "10609": {
+    "description": "Information : après une coupure de courant, l’imprimante proposait de reprendre l’impression, et celle-ci a été annulée.",
+    "models": [],
+    "source": "https://wiki.anycubic.com/en/error-codes#code10609-initiated-by-the-user",
+    "steps": [
+      "Aucune action n’est nécessaire."
+    ],
+    "title": "Annulation après coupure de courant"
+  },
+  "10801": {
+    "description": "Le téléchargement peut avoir expiré ou l’imprimante peut avoir perdu son accès à Internet.",
+    "models": [],
+    "source": "https://wiki.anycubic.com/en/error-codes#code10801-firmware-download-failed",
+    "steps": [
+      "Vérifiez la connexion Cloud sur l’écran de l’imprimante et confirmez qu’aucune mise à jour n’est en cours."
+    ],
+    "title": "Téléchargement du micrologiciel échoué"
+  },
+  "10802": {
+    "description": "Le téléchargement du micrologiciel a expiré, ou le routeur n’avait plus accès à Internet. Le wiki ne cite pas la Kobra S1 pour ce code.",
+    "models": [
+      "Kobra X Combo",
+      "Kobra 3",
+      "Kobra 3 V2",
+      "Kobra 3 Max",
+      "Kobra 3 Max Combo",
+      "Kobra 3 Max V2 Combo"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes#code10802-firmware-update-failed",
+    "steps": [
+      "Vérifiez la connexion Internet de l’imprimante, puis relancez la mise à jour.",
+      "Consultez la procédure du wiki Anycubic pour votre modèle avant toute intervention."
+    ],
+    "title": "Mise à jour du micrologiciel échouée"
+  },
+  "10803": {
+    "description": "La mémoire locale de l’imprimante est pleine : le fichier ne peut pas y être enregistré.",
+    "models": [
+      "Kobra 3",
+      "Kobra 3 V2",
+      "Kobra X",
+      "Kobra X Combo",
+      "Kobra 4",
+      "Kobra 4 Combo",
+      "Kobra S1",
+      "Kobra S1 Combo",
+      "Kobra S1 ACE 2 Pro",
+      "Kobra 3 Max",
+      "Kobra 3 Max Combo",
+      "Kobra 3 Max V2 Combo"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes/10803-code/s1",
+    "steps": [
+      "Sur l’écran de l’imprimante, ouvrez la liste des fichiers locaux et supprimez ceux dont vous êtes sûr de ne plus avoir besoin.",
+      "Relancez ensuite l’impression du fichier."
+    ],
+    "title": "Mémoire de l’imprimante pleine"
+  },
+  "10804": {
+    "description": "L’imprimante n’arrive pas à lire la clé USB ou le fichier qu’elle contient. Selon le wiki, ce n’est pas forcément une panne : un fichier non tranché, un nom avec des caractères spéciaux ou un dossier trop profond suffisent.",
+    "models": [
+      "Kobra 3",
+      "Kobra 3 V2",
+      "Kobra S1",
+      "Kobra S1 Combo",
+      "Kobra S1 ACE 2 Pro",
+      "Kobra 3 Max",
+      "Kobra 3 Max Combo",
+      "Kobra 3 Max V2 Combo"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes/10804-code/s1",
+    "steps": [
+      "Vérifiez que le fichier se termine par .gcode, que son nom ne contient que des lettres et des chiffres, et qu’il n’est pas rangé à plus de deux niveaux de dossiers.",
+      "Si un seul fichier pose problème, redémarrez l’imprimante ou tranchez de nouveau le modèle.",
+      "Sinon, essayez une autre clé, ou reformatez celle-ci en suivant la procédure du wiki : le formatage efface tout le contenu de la clé."
+    ],
+    "title": "Clé USB illisible"
+  },
+  "10805": {
+    "description": "Le micrologiciel n’a pas passé sa vérification. La page Kobra S1 du wiki fait d’abord contrôler la mémoire de l’imprimante, puis sa connexion réseau.",
+    "models": [
+      "Kobra 3",
+      "Kobra 3 V2",
+      "Kobra X",
+      "Kobra X Combo",
+      "Kobra 4",
+      "Kobra 4 Combo",
+      "Kobra S1",
+      "Kobra S1 Combo",
+      "Kobra S1 ACE 2 Pro",
+      "Kobra 3 Max",
+      "Kobra 3 Max Combo",
+      "Kobra 3 Max V2 Combo"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes/10805-code/s1",
+    "steps": [
+      "Vérifiez la place libre dans la mémoire de l’imprimante et supprimez seulement les fichiers dont vous n’avez plus besoin.",
+      "Vérifiez que l’imprimante est connectée au Wi-Fi et joint les serveurs Anycubic, puis relancez la mise à jour.",
+      "Suivez la procédure Kobra S1 du wiki Anycubic liée à cette fiche avant toute intervention."
+    ],
+    "title": "Vérification du micrologiciel échouée"
+  },
+  "11001": {
+    "description": "Le fichier n’a pas pu être supprimé de la mémoire de l’imprimante. Selon la page Kobra S1 du wiki, un fichier local est anormal.",
+    "models": [
+      "Kobra 3",
+      "Kobra 3 V2",
+      "Kobra S1",
+      "Kobra S1 Combo",
+      "Kobra S1 ACE 2 Pro",
+      "Kobra 3 Max",
+      "Kobra 3 Max Combo",
+      "Kobra 3 Max V2 Combo"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes/11001-code/s1",
+    "steps": [
+      "Le wiki propose un retour aux réglages d’usine, qui efface tout, dont le Wi-Fi et les calibrations : suivez sa procédure si vous choisissez de le faire."
+    ],
+    "title": "Suppression d’un fichier local échouée"
+  },
+  "11101": {
+    "description": "Le mot de passe Wi-Fi saisi est incorrect : l’imprimante n’a pas pu se connecter.",
+    "models": [
+      "Kobra X",
+      "Kobra X Combo",
+      "Kobra 4",
+      "Kobra 4 Combo",
+      "Kobra S1",
+      "Kobra S1 Combo",
+      "Kobra S1 ACE 2 Pro"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes/11101-code/s1",
+    "steps": [
+      "Sur l’écran de l’imprimante, ouvrez Réseau puis WLAN, choisissez votre Wi-Fi et saisissez de nouveau le mot de passe.",
+      "La connexion est rétablie quand l’icône du cloud apparaît en haut à droite de l’écran."
+    ],
+    "title": "Connexion Wi-Fi échouée"
+  },
+  "11401": {
+    "description": "L’imprimante ne détecte pas de caméra.",
+    "models": [],
+    "source": "https://wiki.anycubic.com/en/error-codes#code11401-the-camera-is-not-connected",
+    "steps": [
+      "Branchez la caméra à l’imprimante."
+    ],
+    "title": "Caméra non branchée"
+  },
+  "11402": {
+    "description": "L’imprimante n’a pas pu établir la connexion vidéo dans le délai prévu.",
+    "models": [],
+    "source": "https://wiki.anycubic.com/en/error-codes#code11402-network-connection-timed-out",
+    "steps": [
+      "Vérifiez séparément l’état de la connexion Cloud et le résultat de l’ouverture de la caméra. Une imprimante en ligne peut encore avoir un flux indisponible."
+    ],
+    "title": "Délai réseau de la caméra dépassé"
+  },
+  "11403": {
+    "description": "La caméra signale un défaut de détection. Le wiki ne précise aucun modèle.",
+    "models": [],
+    "source": "https://wiki.anycubic.com/en/error-codes#code11403-the-camera-detects-an-anomaly",
+    "steps": [
+      "Pour une caméra externe, le wiki conseille de la brancher sur un ordinateur pour vérifier qu’elle fonctionne.",
+      "Consultez la procédure du wiki Anycubic pour votre modèle avant toute intervention."
+    ],
+    "title": "Anomalie de la caméra"
+  },
+  "11404": {
+    "description": "Anycubic indique qu’un délai réseau peut empêcher le démarrage du flux.",
+    "models": [],
+    "source": "https://wiki.anycubic.com/en/error-codes#code11404-video-stream-startup-failed",
+    "steps": [
+      "Vérifiez si l’imprimante est connectée au Cloud, puis consultez l’état de la session dans l’onglet Caméra."
+    ],
+    "title": "Le flux vidéo n’a pas démarré"
+  },
+  "11407": {
+    "description": "Au démarrage, la carte mère ne communique pas avec la tête d’impression. Le wiki cite d’abord le câble de signal de la tête, desserré ou mal branché, puis une carte en panne.",
+    "models": [
+      "Kobra 3",
+      "Kobra 3 V2",
+      "Kobra S1",
+      "Kobra S1 Combo",
+      "Kobra S1 ACE 2 Pro",
+      "Kobra 3 Max",
+      "Kobra 3 Max Combo",
+      "Kobra 3 Max V2 Combo"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes/11407-code/s1",
+    "steps": [
+      "Si vous comptez contacter le support, exportez le journal de panne avant tout redémarrage : selon le wiki, un redémarrage l’efface.",
+      "Éteignez et débranchez l’imprimante, laissez-la refroidir, puis vérifiez les câbles de la tête d’impression.",
+      "Suivez la procédure Kobra S1 du wiki Anycubic liée à cette fiche avant toute intervention."
+    ],
+    "title": "Démarrage de l’imprimante impossible"
+  },
+  "11412": {
+    "description": "La carte mère ne communique plus avec la carte qui pilote les moteurs, et l’imprimante s’arrête par sécurité.",
+    "models": [
+      "Kobra 3",
+      "Kobra 3 V2",
+      "Kobra X",
+      "Kobra X Combo",
+      "Kobra S1",
+      "Kobra S1 Combo",
+      "Kobra S1 ACE 2 Pro",
+      "Kobra 3 Max",
+      "Kobra 3 Max Combo",
+      "Kobra 3 Max V2 Combo"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes/11412-code/s1",
+    "steps": [
+      "Éteignez puis rallumez l’imprimante.",
+      "Si le code revient, vérifiez le câble entre la carte mère et la carte de commande, imprimante débranchée, en suivant le guide Kobra S1 du wiki."
+    ],
+    "title": "Liaison entre carte mère et carte de commande perdue"
+  },
+  "11503": {
+    "description": "L’imprimante et l’ACE ne communiquent pas correctement, le plus souvent à cause du câble de signal.",
+    "models": [
+      "Kobra 3 Combo",
+      "Kobra 3 V2 Combo",
+      "Kobra S1 Combo",
+      "Kobra S1 ACE 2 Pro",
+      "Kobra 3 Max Combo",
+      "Kobra 3 Max V2 Combo"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes/11503-code/s1",
+    "steps": [
+      "Vérifiez que le câble de signal et le câble d’alimentation de l’ACE sont bien enfoncés des deux côtés.",
+      "Insérez un filament dans une entrée de l’ACE et vérifiez que son voyant s’allume et que le filament avance.",
+      "Suivez la procédure Kobra S1 du wiki Anycubic liée à cette fiche avant toute intervention."
+    ],
+    "title": "Liaison avec l’ACE anormale"
+  },
+  "11504": {
+    "description": "Un filament dont l’emplacement d’origine est inconnu se trouve dans l’extrudeur et déclenche le détecteur de coupure. Selon le wiki, ce code n’apparaît qu’avec un ACE branché.",
+    "models": [
+      "Kobra 3 Combo",
+      "Kobra 3 V2 Combo",
+      "Kobra 3 Max V2 Combo",
+      "Kobra S1 Max Combo",
+      "Kobra 3 Max Combo",
+      "Kobra X",
+      "Kobra X Combo",
+      "Kobra S1 Combo",
+      "Kobra S1 ACE 2 Pro"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes/11504-code/s1",
+    "steps": [
+      "Renseignez correctement l’emplacement, la couleur et le type de chaque filament de l’ACE.",
+      "Si l’impression ne reprend pas, vérifiez qu’aucun morceau de filament cassé ne reste dans le détecteur, en suivant le guide Kobra S1 du wiki."
+    ],
+    "title": "Filament d’origine inconnue dans l’extrudeur"
+  },
+  "11505": {
+    "description": "Une demande de séchage de l’ACE a été envoyée sans température cible.",
+    "models": [],
+    "source": "https://wiki.anycubic.com/en/error-codes#code11505-the-drying-request-did-not-enter-the-target-temperature",
+    "steps": [
+      "Relancez le séchage en indiquant la température souhaitée."
+    ],
+    "title": "Séchage demandé sans température"
+  },
+  "11506": {
+    "description": "Une demande de séchage de l’ACE a été envoyée sans durée.",
+    "models": [],
+    "source": "https://wiki.anycubic.com/en/error-codes#code11506-requests-drying-without-entering-the-duration",
+    "steps": [
+      "Relancez le séchage en indiquant la durée souhaitée."
+    ],
+    "title": "Séchage demandé sans durée"
+  },
+  "11508": {
+    "description": "La couleur d’un filament de l’ACE a été modifiée sans que son type soit indiqué.",
+    "models": [],
+    "source": "https://wiki.anycubic.com/en/error-codes#code11508-edit-the-color-of-consumables-without-entering-the-type-of-consumables",
+    "steps": [
+      "Modifiez de nouveau l’emplacement en choisissant aussi le type de filament."
+    ],
+    "title": "Type de filament manquant"
+  },
+  "11509": {
+    "description": "L’imprimante n’a pas reçu la réponse attendue du module ACE.",
+    "models": [
+      "Kobra S1 ACE 2 Pro"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes/11509-code/s1-v2",
+    "steps": [
+      "Vérifiez l’alimentation du module et le câble de liaison en suivant le guide du constructeur."
+    ],
+    "title": "Délai de réponse de l’ACE dépassé"
+  },
+  "11511": {
+    "description": "La tête d’impression n’a pas détecté l’arrivée attendue du filament pendant l’alimentation.",
+    "models": [
+      "Kobra S1 Combo",
+      "Kobra S1 ACE 2 Pro",
+      "Kobra 3 Combo",
+      "Kobra 3 V2 Combo",
+      "Kobra X Combo",
+      "Kobra 3 Max Combo",
+      "Kobra 3 Max V2 Combo"
+    ],
+    "source": "https://wiki.anycubic.com/fr/error-codes",
+    "steps": [
+      "Identifiez l’emplacement utilisé et observez si la bobine ou le trajet du filament présente un blocage visible.",
+      "Si le trajet semble libre, consultez la procédure du modèle concerné avant de reprendre."
+    ],
+    "title": "Alimentation du filament anormale"
+  },
+  "11512": {
+    "description": "La tête d’impression détecte toujours du filament alors que le retrait aurait dû se terminer.",
+    "models": [
+      "Kobra S1 Combo",
+      "Kobra S1 ACE 2 Pro",
+      "Kobra 3 Combo",
+      "Kobra 3 V2 Combo",
+      "Kobra X Combo",
+      "Kobra 3 Max Combo",
+      "Kobra 3 Max V2 Combo"
+    ],
+    "source": "https://wiki.anycubic.com/fr/error-codes",
+    "steps": [
+      "Repérez l’emplacement concerné et la partie du trajet où le filament est encore visible.",
+      "Suivez les vérifications de votre modèle avant d’essayer de retirer le filament ou de reprendre l’impression."
+    ],
+    "title": "Retrait du filament anormal"
+  },
+  "11513": {
+    "description": "La liaison d’alimentation ou de signal de l’ACE a été interrompue pendant l’impression. Le wiki ne donne pas de procédure Kobra S1 pour ce code.",
+    "models": [
+      "Kobra 3 Combo",
+      "Kobra 3 V2 Combo"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes#code11513-color-engine-responses-timeout",
+    "steps": [
+      "Vérifiez que le câble de signal et le câble d’alimentation de l’ACE sont bien enfoncés des deux côtés.",
+      "Consultez la procédure du wiki Anycubic pour votre modèle avant toute intervention."
+    ],
+    "title": "L’ACE ne répond plus"
+  },
+  "11517": {
+    "description": "L’action demandée a besoin d’un ACE, mais aucun n’est détecté.",
+    "models": [],
+    "source": "https://wiki.anycubic.com/en/error-codes#code11517-there-has-no-color-engine-connection",
+    "steps": [
+      "Branchez et allumez l’ACE, puis relancez l’action.",
+      "Vérifiez que le câble de signal et le câble d’alimentation de l’ACE sont bien enfoncés des deux côtés."
+    ],
+    "title": "Aucun ACE connecté"
+  },
+  "11518": {
+    "description": "La Kobra S1 signale une anomalie d’alimentation qui peut correspondre à un blocage ou à une résistance excessive.",
+    "models": [
+      "Kobra S1"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes/11518-code/s1",
+    "steps": [
+      "Notez le matériau et l’emplacement en cours, puis inspectez visuellement le trajet du filament.",
+      "Consultez le guide Kobra S1 si le filament reste bloqué ou si le code revient."
+    ],
+    "title": "Blocage du filament détecté"
+  },
+  "11519": {
+    "description": "Le filament s’est emmêlé dans l’ACE. Le wiki signale aussi qu’un filament trop fin peut ne pas être entraîné par les roues et déclencher le même code.",
+    "models": [
+      "Kobra S1 Combo",
+      "Kobra S1 ACE 2 Pro",
+      "Kobra 3 Max Combo",
+      "Kobra 3 Max V2 Combo",
+      "Kobra 3 Combo",
+      "Kobra 3 V2 Combo",
+      "Kobra X",
+      "Kobra X Combo"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes/11519-code/s1",
+    "steps": [
+      "Confirmez le message, démêlez la bobine et vérifiez que le filament n’est pas noué.",
+      "Réinsérez le filament dans son entrée, puis relancez l’impression."
+    ],
+    "title": "Filament emmêlé détecté"
+  },
+  "11520": {
+    "description": "L’ACE ne détecte aucun filament à l’emplacement demandé. Le wiki ne donne pas de procédure Kobra S1 pour ce code.",
+    "models": [
+      "Kobra 3",
+      "Kobra 3 V2",
+      "Kobra 3 Max",
+      "Kobra 3 Max Combo"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes#code11520-color-engine-is-out-of-material",
+    "steps": [
+      "Chargez un filament dans l’emplacement prévu par le fichier, puis reprenez l’impression."
+    ],
+    "title": "Plus de filament dans l’ACE"
+  },
+  "11521": {
+    "description": "Le moteur de l’ACE n’a pas pu revenir à sa position de départ.",
+    "models": [
+      "Kobra 3 Combo",
+      "Kobra 3 V2 Combo",
+      "Kobra 3 Max Combo",
+      "Kobra S1 Combo",
+      "Kobra X Combo"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes/11521-code/s1",
+    "steps": [
+      "Éteignez l’ACE avec son interrupteur, attendez 10 à 15 secondes, puis rallumez-le.",
+      "Si plus aucune entrée n’avance le filament, suivez le guide Kobra S1 du wiki pour vérifier le câble du moteur."
+    ],
+    "title": "Moteur de l’ACE bloqué"
+  },
+  "11524": {
+    "description": "La liaison d’alimentation ou de signal de l’ACE a été coupée pendant l’impression. Le wiki ne donne pas de procédure Kobra S1 pour ce code.",
+    "models": [
+      "Kobra 3 Combo",
+      "Kobra 3 V2 Combo",
+      "Kobra 3 Max Combo"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes#code11524-there-is-a-problem-with-the-connection-of-the-color-engine",
+    "steps": [
+      "Vérifiez que le câble de signal et le câble d’alimentation de l’ACE sont bien enfoncés des deux côtés.",
+      "Consultez la procédure du wiki Anycubic pour votre modèle avant toute intervention."
+    ],
+    "title": "Liaison avec l’ACE interrompue"
+  },
+  "11525": {
+    "description": "L’ACE contient moins de filaments que de couleurs à attribuer au modèle.",
+    "models": [],
+    "source": "https://wiki.anycubic.com/en/error-codes#code11525-the-number-of-filaments-in-the-color-engine-does-not-meet-the-requirements-of-the-model",
+    "steps": [
+      "Chargez assez de filaments pour couvrir les couleurs du fichier, ou réduisez le nombre de couleurs au tranchage."
+    ],
+    "title": "Pas assez de filaments dans l’ACE"
+  },
+  "11527": {
+    "description": "L’ACE effectue déjà une autre tâche ; sa mise à jour doit attendre qu’elle se termine.",
+    "models": [],
+    "source": "https://wiki.anycubic.com/en/error-codes#code11527-color-engine-is-working-and-cannot-be-upgraded",
+    "steps": [
+      "Attendez la fin de la tâche en cours de l’ACE, puis relancez la mise à jour."
+    ],
+    "title": "Mise à jour de l’ACE impossible pendant une tâche"
+  },
+  "11529": {
+    "description": "L’ACE 2 Pro signale une anomalie de la sonde NTC et a interrompu le séchage.",
+    "models": [
+      "Kobra S1 ACE 2 Pro"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes/11529-code/s1-v2",
+    "steps": [
+      "Vérifiez l’état affiché sur l’appareil et laissez le séchage arrêté.",
+      "Consultez la procédure officielle avant toute intervention sur la sonde."
+    ],
+    "title": "Anomalie de la sonde de température de l’ACE"
+  },
+  "11530": {
+    "description": "L’ACE 2 Pro signale une anomalie du chauffage PTC et a interrompu le séchage.",
+    "models": [
+      "Kobra S1 ACE 2 Pro"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes/11530-code/s1-v2",
+    "steps": [
+      "Vérifiez l’état affiché sur l’appareil et laissez le séchage arrêté.",
+      "Consultez la fiche officielle de l’ACE 2 Pro avant toute intervention sur le chauffage."
+    ],
+    "title": "Anomalie du chauffage de l’ACE"
+  },
+  "11531": {
+    "description": "Le fichier utilise plus de couleurs que l’imprimante ne peut en attribuer. Le nombre maximal n’est pas certain : la liste générale du wiki indique 8, la page Kobra S1 en indique 16.",
+    "models": [
+      "Kobra 3 Combo",
+      "Kobra 3 V2 Combo",
+      "Kobra X",
+      "Kobra X Combo",
+      "Kobra S1",
+      "Kobra S1 Combo",
+      "Kobra S1 ACE 2 Pro",
+      "Kobra 3 Max Combo",
+      "Kobra 3 Max V2 Combo"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes/11531-code/s1",
+    "steps": [
+      "Réduisez le nombre de couleurs dans le logiciel de tranchage, puis tranchez et transférez de nouveau le fichier."
+    ],
+    "title": "Trop de couleurs dans le fichier"
+  },
+  "11532": {
+    "description": "L’imprimante n’a pas été nivelée lors de sa mise en route, par exemple après un arrêt forcé pendant l’assistant de démarrage.",
+    "models": [
+      "Kobra 3",
+      "Kobra 3 V2",
+      "Kobra S1",
+      "Kobra S1 Combo",
+      "Kobra S1 ACE 2 Pro",
+      "Kobra 3 Max",
+      "Kobra 3 Max Combo",
+      "Kobra 3 Max V2 Combo"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes/11532-code/s1",
+    "steps": [
+      "Depuis l’écran de l’imprimante, lancez le nivellement automatique (menu de calibration) et attendez qu’il se termine.",
+      "Relancez ensuite l’impression du fichier."
+    ],
+    "title": "Nivellement automatique jamais fait"
+  },
+  "11534": {
+    "description": "L’imprimante n’a pas pu terminer le nivellement automatique, pendant la mesure ou quand la buse appuie sur le plateau. Le wiki cite la jauge de contrainte, ses fixations ou son câble, ou un débris sous le plateau.",
+    "models": [
+      "Kobra S1",
+      "Kobra S1 Combo",
+      "Kobra 3 Max",
+      "Kobra 3 Max Combo"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes/11534-code/s1",
+    "steps": [
+      "Retirez les débris ou le filament présents sur la buse et le plateau, puis relancez le nivellement.",
+      "Suivez la procédure Kobra S1 du wiki Anycubic liée à cette fiche avant toute intervention."
+    ],
+    "title": "Nivellement automatique interrompu"
+  },
+  "11535": {
+    "description": "L’imprimante détecte un filament près du détecteur ou du répartiteur de filament sans connaître son état ; le déchargement ou la reprise peuvent échouer. Le wiki cite un filament qui ne revient pas dans l’ACE ou un morceau cassé resté dans le trajet.",
+    "models": [
+      "Kobra 3 Max V2 Combo",
+      "Kobra 3 Max",
+      "Kobra 3 Max Combo",
+      "Kobra S1",
+      "Kobra S1 Combo",
+      "Kobra S1 ACE 2 Pro"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes/11535-code/s1",
+    "steps": [
+      "Retirez sans forcer le filament resté dans le trajet, en suivant le guide Kobra S1 du wiki."
+    ],
+    "title": "Filament non identifié dans le trajet"
+  },
+  "11538": {
+    "description": "Lors d’une coupe ou d’un changement de filament, le couteau n’est pas revenu à sa position de départ ou sa position n’est pas lue. L’action en cours est mise en pause.",
+    "models": [
+      "Kobra S1 Max",
+      "Kobra S1 Max Combo",
+      "Kobra S1",
+      "Kobra S1 Combo",
+      "Kobra S1 ACE 2 Pro"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes/11538-code/s1",
+    "steps": [
+      "Vérifiez que le couteau de la tête revient librement à sa place, sans débris de filament.",
+      "Suivez la procédure Kobra S1 du wiki Anycubic liée à cette fiche avant toute intervention."
+    ],
+    "title": "Signal du couteau à filament anormal"
+  },
+  "11801": {
+    "description": "La caméra signale une accumulation de filament qui peut correspondre à une impression ratée. Une forme similaire peut aussi déclencher une fausse alerte.",
+    "models": [],
+    "source": "https://wiki.anycubic.com/en/error-codes#code11801-detected-messy-printing-offried-noodles-task-has-been-paused",
+    "steps": [
+      "Vérifiez l’état réel de l’impression et observez la pièce avant de prendre une décision."
+    ],
+    "title": "Anomalie de type spaghetti détectée"
+  },
+  "11802": {
+    "description": "La caméra a signalé un objet possible avant l’impression. Un plateau inhabituel, sale ou mal éclairé peut aussi déclencher une fausse alerte.",
+    "models": [],
+    "source": "https://wiki.anycubic.com/en/error-codes#code11802-foreign-object-detected-check-print-area-is-clean",
+    "steps": [
+      "Inspectez la zone d’impression à l’arrêt. Vérifiez qu’elle est dégagée et que la caméra voit correctement le plateau."
+    ],
+    "title": "Objet signalé sur le plateau"
+  },
+  "11812": {
+    "description": "La détection IA signale une forme qui peut correspondre à une accumulation de filament. Cette alerte ne confirme pas un arrêt.",
+    "models": [],
+    "source": "https://wiki.anycubic.com/en<chemin-local>",
+    "steps": [
+      "Vérifiez l’état réel de l’impression et observez la pièce avant de prendre une décision."
+    ],
+    "title": "Défaut d’impression possible détecté"
+  },
+  "11813": {
+    "description": "La carte de commande du plateau s’est protégée contre une surintensité ou une surtension, et l’imprimante s’est arrêtée. Le wiki ne donne pas de procédure Kobra S1 pour ce code.",
+    "models": [
+      "Kobra X",
+      "Kobra X Combo",
+      "Kobra 3 Max",
+      "Kobra 3 Max Combo",
+      "Kobra 3 Max V2 Combo"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes#code11813-power-supply-error-please-turn-off-the-printer",
+    "steps": [
+      "Éteignez et débranchez l’imprimante.",
+      "Consultez la procédure du wiki Anycubic pour votre modèle avant toute intervention."
+    ],
+    "title": "Défaut d’alimentation du plateau"
+  },
+  "11817": {
+    "description": "Le pilote du moteur de l’extrudeur a détecté un court-circuit et s’est protégé. Le wiki met surtout en cause le câble du moteur de l’extrudeur.",
+    "models": [
+      "Kobra 3",
+      "Kobra 3 V2",
+      "Kobra X",
+      "Kobra X Combo",
+      "Kobra S1",
+      "Kobra S1 Combo",
+      "Kobra S1 ACE 2 Pro",
+      "Kobra 3 Max",
+      "Kobra 3 Max Combo",
+      "Kobra 3 Max V2 Combo"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes/11817-code/s1",
+    "steps": [
+      "Éteignez et débranchez l’imprimante, laissez-la refroidir, puis vérifiez les câbles de la tête d’impression.",
+      "Suivez la procédure Kobra S1 du wiki Anycubic liée à cette fiche avant toute intervention."
+    ],
+    "title": "Court-circuit possible du moteur de l’extrudeur"
+  },
+  "11830": {
+    "description": "Un espace local insuffisant peut empêcher une impression ou la création d’un timelapse.",
+    "models": [],
+    "source": "https://wiki.anycubic.com/en/error-codes#code11830-the-device-may-not-have-enough-remaining-storage-space-which-may-cause-the-print-or-delayed-photo-video-generation-to-fail",
+    "steps": [
+      "Consultez le stockage local sur l’imprimante et sauvegardez les fichiers à conserver avant de libérer de l’espace."
+    ],
+    "title": "Espace de stockage de l’imprimante insuffisant"
+  },
+  "11831": {
+    "description": "Fiche incertaine : le fichier (.gcode ou .3mf) est abîmé, ou la place manque pour le décompresser. Le wiki titre ce code « échec de suppression d’un fichier local », ce qui ne correspond pas à sa cause : le titre de cette fiche suit la cause. Le wiki ne cite pas la Kobra S1.",
+    "models": [
+      "Kobra 3",
+      "Kobra 3 V2",
+      "Kobra 3 Max",
+      "Kobra 3 Max Combo",
+      "Kobra 3 Max V2 Combo"
+    ],
+    "source": "https://wiki.anycubic.com/en/error-codes#code11831-failed-to-delete-local-file",
+    "steps": [
+      "Tranchez de nouveau le modèle et renvoyez le fichier.",
+      "Libérez de la place dans la mémoire de l’imprimante.",
+      "Consultez la procédure du wiki Anycubic pour votre modèle avant toute intervention."
+    ],
+    "title": "Fichier impossible à décompresser"
+  }
+}

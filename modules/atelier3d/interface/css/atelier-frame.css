@@ -1,0 +1,349 @@
+/* Le cadre reste commun aux dix écrans. Seul le Laboratoire dispose d’un rail. */
+body:has(.workshop-frame) {
+  background: var(--atelier-bg);
+  color: var(--atelier-fg);
+  font: var(--atelier-text);
+}
+@media (forced-colors: none) {
+  html:not([data-contrast="high"]) body:has(.workshop-frame) {
+    background-image: var(--atelier-decor);
+    background-attachment: fixed;
+  }
+  /* Le décor fixe sous les barres évite d’échantillonner la vidéo au défilement. */
+  html[data-style]:not([data-contrast="high"]) .workshop-frame
+    :is(.portal-nav, .atelier-title, .atelier-navigation, .atelier-taskbar, .printer-footer) {
+    background-image: var(--atelier-glass-bar-image);
+    background-attachment: fixed;
+  }
+  html[data-style]:not([data-contrast="high"]) .workshop-frame .portal-nav button.atelier-control:enabled {
+    background-color: var(--atelier-glass-button);
+  }
+  @media (min-width: 1100px) {
+    html[data-style]:not([data-contrast="high"]) .workshop-frame .atelier-rail {
+      background-image: var(--atelier-glass-bar-image);
+      background-attachment: fixed;
+    }
+    html[data-style]:not([data-contrast="high"]) .workshop-frame .atelier-rail
+      :is(.atelier-title, .atelier-navigation) {
+      background: transparent;
+    }
+  }
+}
+body:has(.workshop-frame) > .demo-banner {
+  position: absolute;
+  clip-path: inset(50%);
+}
+html[data-style] .workshop-frame {
+  --frame-gutter: var(--atelier-space-6);
+  display: block;
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+}
+.workshop-frame :is(.portal-nav, .atelier-title, .atelier-navigation, .printer-footer) {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
+  padding-inline: var(--frame-gutter);
+  background: var(--atelier-surface);
+  color: var(--atelier-fg);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+html[data-style] .workshop-frame .portal-nav {
+  display: flex;
+  flex-wrap: nowrap;
+  justify-content: space-between;
+  gap: var(--atelier-space-2);
+  min-height: 0;
+  padding-block: var(--atelier-space-2);
+  border-block-end: var(--atelier-rule) solid var(--atelier-line);
+}
+.workshop-frame .document-brand { min-block-size: var(--atelier-control); gap: var(--atelier-space-2); }
+.workshop-frame .document-brand span {
+  color: var(--atelier-fg);
+  font: var(--atelier-card-title);
+  font-weight: var(--atelier-semibold);
+}
+.workshop-frame .portal-nav .document-brand img {
+  width: var(--atelier-icon);
+  height: var(--atelier-icon);
+}
+.workshop-frame .portal-nav .nav-actions {
+  gap: var(--atelier-space-4);
+  margin: 0;
+}
+html[data-style] .workshop-frame .portal-nav .atelier-control {
+  height: var(--atelier-control);
+  min-height: var(--atelier-control);
+  border: var(--atelier-rule) solid var(--atelier-line);
+  border-radius: var(--atelier-control-radius);
+  padding-block: 0;
+  color: var(--atelier-fg);
+  background: var(--atelier-surface);
+  font: var(--atelier-text);
+  box-shadow: none;
+}
+html[data-style] .workshop-frame .portal-nav button.atelier-control {
+  font-weight: var(--atelier-semibold);
+}
+html[data-style] .workshop-frame .portal-nav .atelier-control-icon {
+  width: var(--atelier-control);
+  min-width: var(--atelier-control);
+  padding: 0;
+}
+#interface-mode-toggle:not([data-mode="dark"]) .mode-sun,
+#interface-mode-toggle[data-mode="dark"] .mode-moon {
+  display: none;
+}
+html[data-style] .workshop-frame .atelier-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--atelier-space-3);
+  padding-block: var(--atelier-space-4) var(--atelier-space-3);
+}
+.atelier-device-heading {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--atelier-space-2) var(--atelier-space-3);
+  min-width: 0;
+}
+html[data-style] .workshop-frame #printer-model {
+  margin: 0;
+  font: var(--atelier-machine);
+  font-weight: var(--atelier-semibold);
+  overflow-wrap: anywhere;
+  letter-spacing: normal;
+}
+html[data-style] .workshop-frame #printer-accessory {
+  margin: 0;
+  color: var(--atelier-muted);
+  font: var(--atelier-text);
+}
+.workshop-frame #connection { flex: none; }
+.workshop-frame #connection.offline::before {
+  background: transparent;
+  border: var(--atelier-active-rule) solid var(--atelier-error);
+  border-radius: 0;
+  box-sizing: border-box;
+}
+html[data-style] .workshop-frame .atelier-navigation {
+  display: block;
+  background: var(--atelier-surface);
+  padding: 0 var(--frame-gutter);
+  border-block-end: var(--atelier-rule) solid var(--atelier-line);
+}
+html[data-style] .workshop-frame #atelier-tabs {
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+html[data-style] .workshop-frame #atelier-tabs [data-tab] {
+  height: var(--atelier-control);
+  min-height: var(--atelier-control);
+  margin: 0;
+  padding: 0 var(--atelier-space-3);
+  color: var(--atelier-fg);
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  font: var(--atelier-text);
+  white-space: nowrap;
+}
+html[data-style] .workshop-frame #atelier-tabs [data-tab][aria-current="page"] {
+  color: var(--atelier-accent);
+  font-weight: var(--atelier-semibold);
+  box-shadow: inset 0 calc(-1 * var(--atelier-active-rule)) var(--atelier-accent);
+}
+.workshop-frame #atelier {
+  min-width: 0;
+  min-height: 0;
+  width: auto;
+  margin: 0;
+  padding-inline: var(--frame-gutter);
+}
+html[data-style] .workshop-frame #atelier > .tab-panel {
+  padding-block: var(--atelier-space-5);
+}
+html[data-style] .workshop-frame .printer-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--atelier-space-2) var(--atelier-space-4);
+  padding-block: var(--atelier-space-3);
+  background: var(--atelier-surface);
+  border-block-start: var(--atelier-rule) solid var(--atelier-line);
+  color: var(--atelier-muted);
+  font: var(--atelier-caption);
+}
+.workshop-frame .printer-footer :is(a, p) { margin: 0; color: inherit; }
+.workshop-frame :is(.footer-status, .footer-links) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--atelier-space-4);
+}
+/* Colonne de navigation (#544) : groupes empilés, libellés à gauche, sans pictogrammes. */
+@media (min-width: 1100px) {
+  html[data-style] .workshop-frame #atelier-tabs {
+    display: flex;
+    flex-direction: column;
+    gap: var(--atelier-space-4);
+    overflow: visible;
+  }
+  html[data-style] .workshop-frame #atelier-tabs .atelier-nav-group {
+    display: flex;
+    flex-direction: column;
+    gap: var(--atelier-space-1);
+    padding: 0;
+    border: 0;
+  }
+  html[data-style] .workshop-frame #atelier-tabs .atelier-nav-label {
+    display: block;
+    margin: 0;
+    padding: var(--atelier-space-3) var(--atelier-space-2) var(--atelier-space-1);
+    border-block-start: var(--atelier-rule) solid var(--atelier-line);
+    color: var(--atelier-accent);
+    text-align: start;
+    /* Un titre se lit comme une étiquette, pas comme un lien : petit, en capitales, sans curseur de lien. */
+    text-transform: uppercase;
+    letter-spacing: var(--atelier-caps-tracking);
+    font: var(--atelier-caption);
+    font-weight: var(--atelier-semibold);
+    cursor: default;
+    user-select: none;
+  }
+  /* L’accueil n’a qu’une entrée : son intitulé de groupe répéterait le bouton. */
+  html[data-style] .workshop-frame #atelier-tabs .atelier-nav-group:first-child .atelier-nav-label {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  html[data-style] .workshop-frame #atelier-tabs [data-tab] {
+    justify-content: flex-start;
+    width: 100%;
+    padding: 0 var(--atelier-space-2);
+    border-radius: var(--atelier-control-radius);
+  }
+  html[data-style] .workshop-frame #atelier-tabs [data-tab]:hover {
+    background: var(--atelier-bg);
+  }
+  html[data-style] .workshop-frame #atelier-tabs [data-tab][aria-current="page"] {
+    background: var(--atelier-bg);
+    box-shadow: inset var(--atelier-active-rule) 0 var(--atelier-accent);
+  }
+  html[data-style] .workshop-frame #atelier-tabs [data-tab] .ui-icon {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  html[data-style] .workshop-frame { --frame-gutter: var(--atelier-space-4); }
+  .workshop-frame .portal-nav .nav-actions { gap: var(--atelier-space-1); }
+  html[data-style] .workshop-frame #printer-model { font: var(--atelier-title); font-weight: var(--atelier-semibold); }
+  .workshop-frame #section-menu-toggle { min-height: var(--atelier-touch-control); }
+  html[data-style] .workshop-frame .atelier-navigation { padding-block-end: var(--atelier-space-2); }
+}
+@media (max-width: 380px) {
+  .workshop-frame #section-menu-toggle { min-width: 0; max-width: 100%; }
+  .workshop-frame #section-menu-current { min-width: 0; }
+}
+.workshop-frame .portal-nav #interface-language { appearance: auto; }
+.workshop-frame .logout-icon { display: none; }
+.workshop-frame .portal-nav #notifications-toggle {
+  width: var(--atelier-control);
+  min-width: var(--atelier-control);
+  height: var(--atelier-control);
+  min-height: var(--atelier-control);
+}
+@media (max-width: 760px) {
+  .workshop-frame .portal-nav { --atelier-control: var(--atelier-touch-control); }
+}
+
+@media (min-width: 761px) and (pointer: fine) {
+  .workshop-frame .printer-footer a { min-height: 0; }
+}
+@media (max-width: 760px) {
+  .workshop-frame .portal-nav .document-brand {
+    flex: none;
+    min-width: var(--atelier-icon);
+  }
+  .workshop-frame .document-brand span {
+    position: absolute;
+    width: var(--atelier-rule);
+    height: var(--atelier-rule);
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .workshop-frame .portal-nav .nav-actions {
+    justify-content: flex-end;
+    flex-wrap: wrap;
+  }
+  /* Largeur du nom de langue le plus long : une limite fixe coupait « Français ». */
+  .workshop-frame .portal-nav #interface-language {
+    max-width: none;
+    padding-inline: var(--atelier-space-2);
+  }
+  html[data-style] .workshop-frame .portal-nav #quick-open {
+    width: var(--atelier-touch-control);
+    min-width: var(--atelier-touch-control);
+    padding-inline: 0;
+  }
+  html[data-style] .workshop-frame .portal-nav .logout-form button {
+    width: var(--atelier-touch-control);
+    padding-inline: 0;
+  }
+  .workshop-frame .logout-icon { display: inline-block; }
+  .workshop-frame .logout-form button span {
+    position: absolute;
+    width: var(--atelier-rule);
+    height: var(--atelier-rule);
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+/* En hauteur réduite, on resserre les interlignes du cadre et on conserve les commandes. */
+@media (min-width: 961px) and (max-height: 800px) {
+  html[data-style] .workshop-frame #atelier > .tab-panel {
+    padding-block: var(--atelier-space-3);
+  }
+}
+
+/* Le trait animé suit l’entrée active de la colonne ; le menu Sections garde son état local. */
+.atelier-navigation-marker-layer, .atelier-navigation-marker { display: none; }
+@media (min-width: 1100px) {
+  html[data-style] .workshop-frame #atelier-tabs { position: relative; }
+  html[data-style] .atelier-navigation-marker-layer {
+    display: block;
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  html[data-style] .atelier-navigation-marker {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    display: block;
+    inline-size: var(--atelier-active-rule);
+    background: var(--atelier-accent);
+    pointer-events: none;
+  }
+  html[data-style] #atelier-tabs[data-marker-ready] .atelier-navigation-marker {
+    transition: translate var(--motion-fast) var(--motion-ease),
+      block-size var(--motion-fast) var(--motion-ease);
+  }
+  html[data-style] .workshop-frame #atelier-tabs[data-marker-ready] [aria-current="page"] {
+    box-shadow: none;
+  }
+}

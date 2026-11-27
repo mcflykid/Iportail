@@ -1,0 +1,85 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { setTimeout as pause } from 'node:timers/promises';
+import { creerApplication } from './serveur-fixture.mjs';
+import { creerMoteur } from '../server/actualites/index.js';
+import { ouvrirChromium, trouverChromium } from '../outils/banc/chromium.mjs';
+
+const chromium = await trouverChromium();
+
+test('les images RSS de contenu s’affichent dans la liste et le lecteur public', { skip: !chromium }, async (t) => {
+  const dossier = await mkdtemp(join(tmpdir(), 'actualites-images-rendu-'));
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a37cAAAAASUVORK5CYII=', 'base64');
+  const fluxUrl = 'https://journal.example/rss';
+  const flux = `<rss version="2.0"><channel><title>Journal de test</title><item>
+    <title>Image dans le contenu</title><guid>image-contenu</guid>
+    <link>https://journal.example/articles/image</link>
+    <description><![CDATA[<p>Article avec image intégrée.</p><img src="https://cdn.example/media/couverture.png" alt="">]]></description>
+    <pubDate>${new Date().toUTCString()}</pubDate></item></channel></rss>`;
+  const actualites = {
+    telecharger: async (url) => ({ url, texte: flux }),
+    resoudre: async () => [{ address: '93.184.216.34', family: 4 }],
+    telechargerImage: async () => ({ type: 'image/png', octets: png }),
+    telechargerLogo: async () => null,
+  };
+  const moteurInitial = creerMoteur({ dossier, ...actualites });
+  moteurInitial.abonner([{ url: fluxUrl, titre: 'Journal de test', categorie: '' }]);
+  const app = creerApplication({ dossierDonnees: dossier, role: 'tout', env: { DEV: '1' }, journal() {},
+    actualites,
+  });
+  const gererRequete = app.admin.listeners('request')[0];
+  app.admin.removeListener('request', gererRequete);
+  app.admin.on('request', (req, res) => {
+    if (req.url === '/temoin-images') return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(
+      '<!doctype html><html lang="fr"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="data:,"><link rel="stylesheet" href="/app/style.css"><body></body></html>');
+    return gererRequete(req, res);
+  });
+  let navigateur;
+  try {
+    // L’app Actualités est créée par le serveur à son premier accès. L’événement lance sa collecte habituelle.
+    app.admin.listen(0, '127.0.0.1');
+    await new Promise((resolve) => app.admin.once('listening', resolve));
+    const origine = `http://127.0.0.1:${app.admin.address().port}`;
+    navigateur = await ouvrirChromium(chromium, join(dossier, 'chromium'), origine);
+    const { appeler, evaluer, erreurs, echecs } = navigateur;
+    await appeler('Page.navigate', { url: origine + '/temoin-images' });
+    for (let i = 0; i < 150 && !(await evaluer('document.readyState === "complete"')); i++) await pause(30);
+    await evaluer(`(async () => {
+      const {ouvrirActualites} = await import('/app/actualites.js');
+      ouvrirActualites({prive:false, autorise:()=>true});
+    })()`);
+    for (let i = 0; i < 150 && !(await evaluer('!!document.querySelector(".actualites-fenetre[open] .actualites-article")')); i++) await pause(30);
+    const mesures = await evaluer(`(() => {
+      const carte=document.querySelector('.actualites-article');
+      const image=carte?.querySelector('img');
+      return {titre:carte?.textContent, src:image?.getAttribute('src'), chargee:image?.complete && image.naturalWidth > 0,
+        largeur:image?.naturalWidth, origine:image ? new URL(image.src).origin : null};
+    })()`);
+    assert.match(mesures.titre, /Image dans le contenu/);
+    assert.match(mesures.src, /^\/api\/actualites\/image\/[a-f0-9]{24}$/);
+    assert.equal(mesures.chargee, true, `image de carte non chargée : ${JSON.stringify(mesures)}`);
+    assert.equal(mesures.origine, origine, 'le navigateur ne charge que le relais local');
+    await evaluer(`document.querySelector('.actualites-article').click()`);
+    for (let i = 0; i < 150 && !(await evaluer('!!document.querySelector(".actualites-lecteur img")')); i++) await pause(30);
+    const lecteur = await evaluer(`(() => {
+      const image=document.querySelector('.actualites-lecteur img');
+      return {src:image?.getAttribute('src'), chargee:image?.complete && image.naturalWidth > 0,
+        origine:image ? new URL(image.src).origin : null, texte:document.querySelector('.actualites-lecteur')?.textContent};
+    })()`);
+    assert.match(lecteur.src, /^\/api\/actualites\/image\/[a-f0-9]{24}$/);
+    assert.equal(lecteur.chargee, true, `image du lecteur non chargée : ${JSON.stringify(lecteur)}`);
+    assert.equal(lecteur.origine, origine);
+    assert.match(lecteur.texte, /Article avec image intégrée/);
+    assert.deepEqual([...erreurs], []);
+    assert.deepEqual([...echecs], []);
+  } finally {
+    await navigateur?.fermer();
+    app.admin.closeAllConnections();
+    if (app.admin.listening) await new Promise((resolve) => app.admin.close(resolve));
+    await app.supervision.arreter();
+    await rm(dossier, { recursive: true, force: true });
+  }
+});

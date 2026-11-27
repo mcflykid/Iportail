@@ -1,0 +1,191 @@
+import { lookup } from 'node:dns/promises';
+import { request as http } from 'node:http';
+import { request as https } from 'node:https';
+import { BlockList, isIP } from 'node:net';
+import { TAILLE_XML } from './xml.js';
+
+const interdites = new BlockList();
+const globalesV6 = new BlockList();
+globalesV6.addSubnet('2000::', 3, 'ipv6');
+// Plages IPv4 à usage spécial et préfixes IPv6 spéciaux dans l'espace unicast mondial.
+for (const [adresse, taille] of [
+  ['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8],
+  ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.0.2.0', 24],
+  ['192.88.99.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['198.51.100.0', 24],
+  ['203.0.113.0', 24], ['224.0.0.0', 3], ['168.63.129.16', 32],
+]) interdites.addSubnet(adresse, taille);
+for (const [adresse, taille] of [['2001::', 23], ['2001:db8::', 32], ['2002::', 16], ['3fff::', 20]])
+  interdites.addSubnet(adresse, taille, 'ipv6');
+
+function publique(adresse, famille) {
+  if (isIP(adresse) !== famille) return false;
+  return famille === 4 ? !interdites.check(adresse) :
+    globalesV6.check(adresse, 'ipv6') && !interdites.check(adresse, 'ipv6');
+}
+
+export function urlPublique(brut, base) {
+  if (typeof brut !== 'string' || !brut.trim() || brut.length > 2048 || /[\x00-\x1f\x7f]/.test(brut)) return null;
+  try {
+    const url = new URL(brut, base);
+    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.href.length > 2048) return null;
+    const hote = url.hostname.replace(/^\[|\]$/g, '').replace(/\.$/, '');
+    const famille = isIP(hote);
+    if (famille ? !publique(hote, famille) :
+      !hote.includes('.') || /\.(?:localhost|local|lan|internal|home\.arpa|onion)$/i.test(hote)) return null;
+    url.hash = '';
+    return url;
+  } catch { return null; }
+}
+
+function avecDelai(promesse, signal) {
+  return new Promise((resolve, reject) => {
+    const annuler = () => reject(signal.reason);
+    signal.addEventListener('abort', annuler, { once: true });
+    promesse.then(resolve, reject).finally(() => signal.removeEventListener('abort', annuler));
+    if (signal.aborted) annuler();
+  });
+}
+
+const TYPES = new Set(['application/rss+xml', 'application/atom+xml', 'application/xml', 'text/xml',
+  'application/rdf+xml', 'application/x-rss+xml']);
+
+const TYPES_HTML = ['text/html', 'application/xhtml+xml'];
+
+async function adressesPubliques(url, resoudre, signal) {
+  const hote = url.hostname.replace(/^\[|\]$/g, '');
+  const famille = isIP(hote);
+  const adresses = famille ? [{ address: hote, family: famille }] :
+    await avecDelai(resoudre(hote, { all: true }), signal);
+  if (!adresses.length || adresses.some(({ address, family }) => !publique(address, family)))
+    throw Object.assign(new Error('Adresse de flux interdite.'), { statut: 400 });
+  signal.throwIfAborted();
+  return adresses;
+}
+
+export function verifierHotePublic(url, signal, resoudre = lookup) {
+  return adressesPubliques(url, resoudre, signal);
+}
+
+export const TAILLE_IMAGE = 512 * 1024;
+const TYPES_IMAGES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+
+export function imageValide({ type, octets } = {}) {
+  if (!TYPES_IMAGES.has(type) || !Buffer.isBuffer(octets) || octets.length < 12 || octets.length > TAILLE_IMAGE) return false;
+  if (type === 'image/png') return octets.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'));
+  if (type === 'image/jpeg') return octets.subarray(0, 3).equals(Buffer.from('ffd8ff', 'hex'));
+  return octets.toString('ascii', 0, 4) === 'RIFF' && octets.toString('ascii', 8, 12) === 'WEBP';
+}
+
+// Logos de chaînes : mêmes formats que les miniatures, plus l'icône de site (.ico), vérifiée par sa signature.
+const TYPES_LOGOS = new Set([...TYPES_IMAGES, 'image/x-icon', 'image/vnd.microsoft.icon']);
+// Le format est reconnu par le contenu (signature), pas par l'en-tête : certains sites servent un PNG sous le nom
+// « favicon.ico ». Le type renvoyé est le vrai.
+export function typeLogo(octets) {
+  if (!Buffer.isBuffer(octets) || octets.length < 12 || octets.length > TAILLE_IMAGE) return null;
+  if (octets.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'))) return 'image/png';
+  if (octets.subarray(0, 3).equals(Buffer.from('ffd8ff', 'hex'))) return 'image/jpeg';
+  if (octets.toString('ascii', 0, 4) === 'RIFF' && octets.toString('ascii', 8, 12) === 'WEBP') return 'image/webp';
+  if (octets.length >= 22 && octets.subarray(0, 4).equals(Buffer.from('00000100', 'hex'))) return 'image/x-icon';
+  return null;
+}
+export function logoValide({ type, octets } = {}) { return TYPES_LOGOS.has(type) && typeLogo(octets) === type; }
+
+function requeteEpinglee(url, { adresse, signal, entetes, types, binaire = false }) {
+  const tailleMax = binaire ? TAILLE_IMAGE : TAILLE_XML;
+  return new Promise((resolve, reject) => {
+    const client = url.protocol === 'https:' ? https : http;
+    const req = client(url, {
+      agent: false, signal, rejectUnauthorized: true, headers: entetes, family: adresse.family, autoSelectFamily: false,
+      // Le nom reste dans Host et dans la vérification TLS. La socket utilise l'IP déjà contrôlée.
+      lookup: (_hote, options, finir) => options.all ? finir(null, [adresse]) : finir(null, adresse.address, adresse.family),
+    }, (res) => {
+      res.on('error', reject);
+      const resultat = { statut: res.statusCode, entetes: res.headers };
+      if (res.statusCode !== 200) {
+        resolve(resultat);
+        res.destroy();
+        return;
+      }
+      const type = res.headers['content-type']?.split(';')[0].trim().toLowerCase();
+      if (!types.has(type) || Number(res.headers['content-length']) > tailleMax ||
+          ![undefined, 'identity'].includes(res.headers['content-encoding'])) {
+        reject(new Error('Réponse de flux invalide.'));
+        res.destroy();
+        return;
+      }
+      let total = 0;
+      const morceaux = [];
+      res.on('data', (bloc) => {
+        total += bloc.length;
+        if (total > tailleMax) res.destroy(new Error('Flux trop volumineux.'));
+        else morceaux.push(bloc);
+      });
+      res.on('end', () => {
+        try {
+          const octets = Buffer.concat(morceaux, total);
+          resolve(binaire ? { ...resultat, type, octets } :
+            { ...resultat, type, texte: new TextDecoder('utf-8', { fatal: true }).decode(octets) });
+        }
+        catch (e) { reject(e); }
+      });
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+export async function telechargerFlux(brut, cache = {}, { resoudre = lookup, requete = requeteEpinglee, annulation, accepterHtml = false } = {}) {
+  const delai = AbortSignal.timeout(8000);
+  const signal = annulation ? AbortSignal.any([delai, annulation]) : delai;
+  const types = accepterHtml ? new Set([...TYPES, ...TYPES_HTML]) : TYPES;
+  let url = urlPublique(brut);
+  for (let saut = 0; saut <= 3; saut++) {
+    signal.throwIfAborted();
+    if (!url) throw Object.assign(new Error('Adresse de flux interdite.'), { statut: 400 });
+    const [adresse] = await adressesPubliques(url, resoudre, signal);
+    const entetes = { Accept: [...types].join(', '), 'Accept-Encoding': 'identity', 'User-Agent': 'Portail/Actualites' };
+    if (cache.url === url.href) {
+      if (cache.etag) entetes['If-None-Match'] = cache.etag;
+      if (cache.modifie) entetes['If-Modified-Since'] = cache.modifie;
+    }
+    const r = await requete(url, { adresse, signal, entetes, types });
+    if ([301, 302, 303, 307, 308].includes(r.statut)) {
+      url = urlPublique(r.entetes.location, url);
+      continue;
+    }
+    if (r.statut === 304 && cache.url === url.href) return null;
+    if (r.statut !== 200) break;
+    return { url: url.href, texte: r.texte, type: r.type, etag: validateur(r.entetes.etag), modifie: validateur(r.entetes['last-modified']) };
+  }
+  throw new Error('Flux indisponible.');
+}
+
+function validateur(v) {
+  return typeof v === 'string' && v.length <= 512 && /^[\x20-\x7e]+$/.test(v) ? v : '';
+}
+
+// Collecte des miniatures uniquement, avec DNS épinglé et sans suivre les redirections.
+export async function telechargerMiniature(brut, { resoudre = lookup, requete = requeteEpinglee, annulation } = {}) {
+  const url = urlPublique(brut);
+  if (url?.protocol !== 'https:') return null;
+  const delai = AbortSignal.timeout(3000);
+  const signal = annulation ? AbortSignal.any([delai, annulation]) : delai;
+  const [adresse] = await adressesPubliques(url, resoudre, signal);
+  const entetes = { Accept: [...TYPES_IMAGES].join(', '), 'Accept-Encoding': 'identity', 'User-Agent': 'Portail/Actualites' };
+  const image = await requete(url, { adresse, signal, entetes, types: TYPES_IMAGES, binaire: true });
+  return image.statut === 200 && imageValide(image) ? { type: image.type, octets: image.octets } : null;
+}
+
+// Télécharge le logo d'une chaîne : mêmes protections que les miniatures (adresse publique vérifiée, HTTPS, délai court,
+// taille bornée, aucune redirection suivie), formats de logo acceptés.
+export async function telechargerLogo(brut, { resoudre = lookup, requete = requeteEpinglee, annulation } = {}) {
+  const url = urlPublique(brut);
+  if (url?.protocol !== 'https:') return null;
+  const delai = AbortSignal.timeout(3000);
+  const signal = annulation ? AbortSignal.any([delai, annulation]) : delai;
+  const [adresse] = await adressesPubliques(url, resoudre, signal);
+  const entetes = { Accept: [...TYPES_LOGOS].join(', '), 'Accept-Encoding': 'identity', 'User-Agent': 'Portail/Actualites' };
+  const image = await requete(url, { adresse, signal, entetes, types: TYPES_LOGOS, binaire: true });
+  const type = image.statut === 200 ? typeLogo(image.octets) : null;
+  return type ? { type, octets: image.octets } : null;
+}

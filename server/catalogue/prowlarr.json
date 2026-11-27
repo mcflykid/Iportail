@@ -1,0 +1,73 @@
+{
+  "id": "prowlarr",
+  "nom": "Prowlarr",
+  "categorie": "Automatisation",
+  "icone": "prowlarr",
+  "description": "Captures et requêtes cumulées de tous les indexeurs.",
+  "acces": [
+    {
+      "id": "cle",
+      "libelle": "Clé API",
+      "secret": true,
+      "aide": "Utiliser une clé de lecture seule."
+    }
+  ],
+  "connexion": {
+    "type": "entete-cle",
+    "champ": "cle",
+    "entete": "X-Api-Key"
+  },
+  "requetes": [
+    {
+      "id": "stats",
+      "chemin": "/api/v1/indexerstats"
+    }
+  ],
+  "champs": [
+    {
+      "libelle": "Captures",
+      "requete": "stats",
+      "calcul": {
+        "type": "somme",
+        "chemin": "indexers",
+        "propriete": "numberOfGrabs"
+      },
+      "format": "nombre"
+    },
+    {
+      "libelle": "Requêtes",
+      "requete": "stats",
+      "calcul": {
+        "type": "somme",
+        "chemin": "indexers",
+        "propriete": "numberOfQueries"
+      },
+      "format": "nombre"
+    },
+    {
+      "libelle": "Captures échouées",
+      "requete": "stats",
+      "calcul": {
+        "type": "somme",
+        "chemin": "indexers",
+        "propriete": "numberOfFailedGrabs"
+      },
+      "format": "nombre"
+    },
+    {
+      "libelle": "Demandes échouées",
+      "requete": "stats",
+      "calcul": {
+        "type": "somme",
+        "chemin": "indexers",
+        "propriete": "numberOfFailedQueries"
+      },
+      "format": "nombre"
+    }
+  ],
+  "tailles": [
+    "moyen",
+    "grand"
+  ],
+  "port": 9696
+}

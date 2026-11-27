@@ -1,0 +1,125 @@
+// Projections de Freebox OS. Les libellés et listes envoyés au navigateur sont bornés.
+import { texteAppareil } from './appareils-riches.js';
+
+export const listeFreebox = (v, max) => Array.isArray(v) ? v.slice(0, max).filter((x) => x && typeof x === 'object') : [];
+export const idFreebox = (v) => Number.isInteger(v) && v >= 0 && v <= 9999;
+export const champsFreebox = (champs) => Object.fromEntries(Object.entries(champs).filter(([, v]) => v != null));
+export const bandeFreebox = (v) => etat(v, { '2d4g': '2,4', '5g': '5', '6g': '6', '6e': '6' });
+const mesure = (v, min, max) => Number.isFinite(v) && v >= min && v <= max ? v : null;
+const bool = (v) => typeof v === 'boolean' ? v : null;
+const etat = (v, valeurs) => typeof v === 'string' && Object.hasOwn(valeurs, v) ? valeurs[v] : null;
+const vitesse = (v) => mesure(typeof v === 'string' && /^\d{1,6}$/.test(v) ? Number(v) : v, 1, 100_000);
+const propre = (v) => Object.keys(v).length ? v : null;
+
+export function fibreFreebox(r) {
+  if (r?.sfp_present === false) return null;
+  const puissance = (v) => mesure(v, -8000, 3000) === null ? null : v / 100;
+  return propre(champsFreebox({ signal: bool(r?.sfp_has_signal) ?? bool(r?.link), rx: puissance(r?.sfp_pwr_rx), tx: puissance(r?.sfp_pwr_tx) }));
+}
+
+export function systemeFreebox(r) {
+  return champsFreebox({
+    firmware: typeof r?.firmware_version === 'string' && /^\d{1,3}(?:\.\d{1,3}){1,4}(?:[-+][a-z\d-]{1,16})?$/i.test(r.firmware_version)
+      ? r.firmware_version : null,
+    miseAJour: bool(r?.update_available ?? r?.firmware_update_available),
+    duree: mesure(r?.uptime_val ?? r?.uptime, 0, 315_576_000),
+  });
+}
+
+export function portsFreebox(r) {
+  return listeFreebox(r, 12).filter((p) => idFreebox(p.id)).map((p) => champsFreebox({
+    numero: p.id, lien: p.link === 'up' || p.link === true ? true : p.link === 'down' || p.link === false ? false : null,
+    vitesse: p.link === 'down' || p.link === false ? null : vitesse(p.speed),
+  }));
+}
+
+export function stationFreebox(s, texte) {
+  return champsFreebox({
+    nom: texte(s.hostname),
+    signal: mesure(s.signal ?? s.rssi, -150, -1),
+    descendant: mesure(s.tx_rate, 0, 1e10), montant: mesure(s.rx_rate, 0, 1e10),
+  });
+}
+
+export function appelsFreebox(r, texte, detail = false) {
+  return listeFreebox(r, 80).flatMap((a) => {
+    const type = etat(a.type, { missed: 'Manqué', accepted: 'Reçu', outgoing: 'Émis', rejected: 'Refusé' });
+    if (!type) return [];
+    const numero = typeof a.number === 'string' && /^\+?[\d .()-]{2,28}$/.test(a.number) ? texte(a.number) : null;
+    const chiffres = numero?.replace(/\D/g, '');
+    const nom = texte(a.name);
+    const initiales = nom ? [...nom.matchAll(/(?:^|[\s-])(\p{L})/gu)].slice(0, 3)
+      .map(([, lettre]) => lettre.toUpperCase() + '.').join(' ') : null;
+    return [champsFreebox({
+      type, date: mesure(a.datetime, 1, 4_102_444_800),
+      nom: detail ? nom : initiales || null,
+      numero: detail ? numero : chiffres ? '••••' + (chiffres.length > 2 ? ' ' + chiffres.slice(-2) : '') : null,
+    })];
+  }).sort((a, b) => (b.date ?? 0) - (a.date ?? 0)).slice(0, detail ? 12 : 4);
+}
+
+export function playerFreebox(r, texte) {
+  return champsFreebox({
+    etat: etat(r?.power_state, { running: 'Allumé', on: 'Allumé', standby: 'Veille', off: 'Éteint' }),
+    source: texte(r?.foreground_app?.package ?? r?.media?.package ?? r?.package ?? r?.source),
+    volume: mesure(r?.volume?.level ?? r?.volume, 0, 100),
+  });
+}
+
+// Seules les IPv4 privées sont admises dans les détails DHCP et NAT.
+function ipPrivee(v) {
+  if (typeof v !== 'string' || !/^\d{1,3}(?:\.\d{1,3}){3}$/.test(v)) return null;
+  const [a, b, ...suite] = v.split('.').map(Number);
+  return [a, b, ...suite].every((n) => n <= 255) &&
+    (a === 10 || a === 192 && b === 168 || a === 172 && b >= 16 && b <= 31) ? v : null;
+}
+const port = (v) => Number.isInteger(v) ? mesure(v, 1, 65535) : null;
+
+export function dhcpFreebox(config, statiques, dynamiques) {
+  const baux = (r, fixe) => listeFreebox(r, 24).flatMap((b) => {
+    const ip = ipPrivee(b.ip);
+    return ip ? [champsFreebox({ ip, fixe, restant: mesure(b.lease_remaining, 0, 31_536_000) })] : [];
+  });
+  return champsFreebox({
+    actif: bool(config?.enabled), debut: ipPrivee(config?.ip_range_start), fin: ipPrivee(config?.ip_range_end),
+    baux: Array.isArray(statiques) || Array.isArray(dynamiques) ? [...baux(statiques, true), ...baux(dynamiques, false)] : null,
+  });
+}
+
+export function redirectionsFreebox(r) {
+  return listeFreebox(r, 32).flatMap((p) => {
+    const destination = ipPrivee(p.lan_ip), debut = port(p.wan_port_start), local = port(p.lan_port);
+    const protocole = etat(p.ip_proto, { tcp: 'TCP', udp: 'UDP' });
+    return destination && debut && local && protocole
+      ? [champsFreebox({ destination, debut, fin: port(p.wan_port_end), local, protocole, active: bool(p.enabled) })] : [];
+  });
+}
+
+export function maisonFreebox(noeuds, securite, texte) {
+  const liste = listeFreebox(noeuds, 32);
+  const signaux = (n) => listeFreebox(n?.show_endpoints ?? n?.endpoints, 24).filter((e) => e.ep_type !== 'slot');
+  const libelles = { motion: 'Mouvement', detected: 'Détection', open: 'Ouverture', opening: 'Ouverture',
+    cover_open: 'Boîtier ouvert', battery: 'Batterie', battery_level: 'Niveau de batterie',
+    temperature: 'Température', humidity: 'Humidité', smoke: 'Fumée', state: 'État' };
+  const capteurs = liste.filter((n) => ['pir', 'dws', 'sensor', 'smoke'].includes(n.category ?? n.type)).flatMap((n) => {
+    const mesures = signaux(n).flatMap((e) => {
+      const libelle = etat(e.name, libelles);
+      const valeur = e.value;
+      return libelle && (typeof valeur === 'boolean' || mesure(valeur, -100_000, 100_000) !== null)
+        ? [{ libelle, valeur }] : [];
+    });
+    const nom = texte(n.label ?? n.name);
+    return nom || mesures.length ? [champsFreebox({ nom, mesures })] : [];
+  });
+  const alarme = Array.isArray(securite) ? securite[0] : securite;
+  return champsFreebox({
+    alarme: etat(alarme?.state ?? alarme?.alarm_state ?? signaux(liste.find((n) => n.category === 'alarm')).find((e) => e.name === 'state')?.value, {
+      armed: 'Armée', disarmed: 'Désarmée', triggered: 'Déclenchée', alert: 'Déclenchée',
+      alarm1: 'Armée (principale)', alarm2: 'Armée (partielle)', idle: 'Désarmée',
+      alarm1_armed: 'Armée (principale)', alarm2_armed: 'Armée (partielle)',
+      alarm1_arming: 'Armement en cours', alarm2_arming: 'Armement en cours',
+      alarm1_alert_timer: 'Alerte imminente', alarm2_alert_timer: 'Alerte imminente',
+    }),
+    capteurs: Array.isArray(noeuds) ? capteurs : null,
+  });
+}

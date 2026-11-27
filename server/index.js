@@ -1,0 +1,1571 @@
+// Iportail : Node porte les deux écoutes et supervise les modules locaux.
+//  - PUBLIQUE (8080)  : lecture seule (GET/HEAD). C'est elle que Cloudflare expose.
+//  - ADMIN   (8081)   : la même chose + administration protégée par mot de passe. Réseau local seulement.
+import { creerEcouteAnnonces } from './prive/sources/annonces-lan.js';
+import { creerModules, proprietaireRoute, dossiersInterfaces } from './prive/modules.js';
+import { ENTREE_IMPRIMANTE, sansRaccourciImprimante } from '../web/public/modules-apps.js';
+import { creerJournalConnexions, decrireConnexion } from './prive/journal-connexions.js';
+import { createServer } from 'node:http';
+import { nomsCameras } from './prive/sources/camera.js';
+import { cleRtsp, creerCamerasPortail } from './prive/sources/camera-portail.js';
+import { identifiantMaison } from './prive/sources/energie-maison.js';
+import { etatLumiereActuel, causeLumiere, LIBELLES_CAUSES } from './prive/sources/lumieres.js';
+import { creerReglagesAiDot } from './prive/sources/aidot-reglages.js';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync, unlinkSync } from 'node:fs';
+import { lstat, opendir, statfs } from 'node:fs/promises';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
+import { CSP, enTetesSecurite, repondreJson, repondreErreur, lireJson, creerLimiteur, egalSansFuite, ipClient, cleAdresse, listeAutorisee, configurerHsts } from './securite.js';
+import { creerStatique, empreinteDossiers } from './statique.js';
+import { creerStockage, projectionPublique, conteneursAttendus, SERVICES_PRIVES, FENETRES_SUPERVISION, MESURES_SUPERVISION } from './disposition.js';
+import { creerAuth, cookieSession, cookieEfface } from './auth.js';
+import { creerSondesServices } from './prive/sources/supervision-services.js';
+import { creerLecteurSauvegardes } from './prive/sources/sauvegardes.js';
+import { creerSuiviServices } from './supervision/services.js';
+import { creerInventaireReseau, TYPE_NOTIFICATION_RESEAU } from './supervision/inventaire-reseau.js';
+import { choixNotification, decrireSourcesNotifications } from './supervision/centre-notifications.js';
+import { creerEcheances } from './supervision/echeances.js';
+import { creerSondesEcheances } from './prive/sources/echeances.js';
+import { surveillerVigilance } from './supervision/vigilance.js';
+import { creerMeteo, creerVigilance } from './meteo.js';
+import { creerMedias } from './medias/index.js';
+import { creerSources } from './sources/index.js';
+import { creerSondeVpn } from './prive/sources/vpn.js';
+import { creerSourcesPrivees } from './prive/sources/index.js';
+import { creerFreeboxPlayer } from './prive/sources/freebox-player.js';
+import { creerAppleTvCompanion, toucheAppleTvValide, texteAppleTvValide } from './prive/sources/appletv-native.js';
+import { presenterAppleTvCompanion } from './prive/sources/appareils-riches.js';
+import { ErreurSessionXbox } from './prive/sources/xbox-native.js';
+import { periodeCalendrier } from './prive/sources/services-riches.js';
+import { nomConteneurDetailValide } from './prive/sources/docker.js';
+import { creerCoffre } from './prive/coffre.js';
+import { creerMentions } from './mentions.js';
+import { creerActivite } from './prive/sources/activite.js';
+import { creerBoutique, NOM_ICONE_BOUTIQUE } from './prive/boutique.js';
+import { creerSalonsDiscord } from './supervision/webhooks.js';
+import { creerAcces, ACCES, VARIABLES_SALONS_DISCORD } from './prive/acces.js';
+import { creerCycleSupervision, creerNotifieur, destinationsSupervision } from './notifications.js';
+import { mesurerAvecFreebox } from './supervision/freebox.js';
+import { creerLecteurActiviteBilan } from './supervision/bilan.js';
+import paquet from '../package.json' with { type: 'json' };
+import donneesDefaut from '../data/disposition.defaut.json' with { type: 'json' };
+import { PAS } from './supervision/stockage.js';
+import { creerLecteurMachines } from './supervision/machines.js';
+import { mesureDemo } from './supervision/demo.js';
+import { creerCacheVitrine, presenterVitrine, trouverWidgetVitrine } from './vitrine.js';
+
+const RACINE = join(dirname(fileURLToPath(import.meta.url)), '..');
+const ROBOTS = 'User-agent: *\nDisallow: /\nContent-Signal: search=no, ai-input=no, ai-train=no\n';
+const SORTES = new Set(['recents', 'livres']);
+const WIDGETS_SOURCES = new Set(['lecture', 'sorties', 'classement', 'historique']);
+const DISQUES = new Set(['nexus', 'synology']);
+// Extension de la réponse privée existante. Seuls des états bornés sortent de la base en lecture seule.
+export function lireActivitesSupervision(fichier, regles, maintenant) {
+  const familleDuSignal = (nom) => nom === 'raid' ? 'raid'
+    : nom === 'temperature' || nom.startsWith('temperature:') ? 'temperature'
+      : nom === 'volume' || nom.startsWith('volume_') ? 'espace'
+        : nom === 'memoire' ? 'memoire'
+          : nom === 'docker' ? 'conteneurs'
+            : nom === 'systemd' ? 'systemd'
+              : nom.startsWith('synology:') ? (nom.startsWith('synology:partage:') ? 'montages' : 'synology')
+                : '';
+  const db = new DatabaseSync(fichier, { readOnly: true });
+  try {
+    const signaux = db.prepare(`SELECT nom FROM signaux WHERE actif = 1 AND date BETWEEN ? AND ? LIMIT 64`)
+      .all(maintenant - 2 * PAS, maintenant);
+    const bilans = db.prepare(`SELECT DISTINCT substr(bilan, -5, 2) AS heure FROM envois
+      WHERE bilan IS NOT NULL AND livre IS NULL AND date BETWEEN ? AND ? LIMIT 2`).all(maintenant - 60 * 60_000, maintenant);
+    return {
+      alertesActives: [...new Set(signaux.map(({ nom }) => familleDuSignal(nom)))]
+        .filter((id) => id && regles?.[id]?.active === true),
+      bilanEnCours: bilans.some(({ heure }) => ['08', '21'].includes(heure) && regles?.['bilan' + heure]?.active === true),
+    };
+  } finally { db.close(); }
+}
+
+export function creerApplication(opts = {}) {
+  const env = opts.env || process.env;
+  // Rôle du conteneur : 'unique' (tout le site dans un seul conteneur), ou, si on sépare un jour en deux : 'public' (affichage seul, lecture seule,
+  // sans administration) et 'prive' (administration + gestion + pages privées). 'tout' = essai local.
+  // 'unique' : un seul conteneur qui sert tout le site (pages publiques + pages privées débloquées par le code) = choix du propriétaire.
+  const roleDemande = opts.role || env.ROLE || 'tout';
+  if (!['public', 'prive', 'unique', 'tout'].includes(roleDemande)) throw new Error('ROLE invalide : unique, public, prive ou tout');
+  const role = roleDemande === 'unique' ? 'prive' : roleDemande;
+  const journal = opts.journal || ((m) => console.log(new Date().toISOString() + ' ' + m));
+  const dossierDonnees = opts.dossierDonnees || env.DATA_DIR || join(RACINE, 'data', 'runtime');
+  if (role !== 'public') mkdirSync(dossierDonnees, { recursive: true, mode: 0o700 });
+
+  const racineModules = opts.racineModules ?? join(RACINE, 'modules');
+  const versionWeb = empreinteDossiers([join(RACINE, 'web', 'public'), join(RACINE, 'web', 'admin'), ...dossiersInterfaces(racineModules)]);
+  const modules = creerModules({ racine: racineModules, env, dossierDonnees, journal, versionWeb, publicSeulement: role === 'public' });
+  const applicationsPubliques = [...modules].filter(([, m]) => m.portee === 'publique').map(([id]) => id);
+  // Coffre de clés : adresses et clés saisies dans l'interface, chiffrées dans le dossier de données (jamais dans le rôle public).
+  const camerasEmbarquees = role === 'prive';
+  const camerasConfigurees = camerasEmbarquees ? nomsCameras(env, { inclureReserves: true }) : [];
+  const coffre = role === 'public' ? null : creerCoffre({ dossier: dossierDonnees, env, journal,
+    notifierAiDot(db, centre, evenement) {
+      const { type, gravite, date } = evenement;
+      const choix = choixNotification(stockage.lire().reglages, type, destinations, { gravite, date });
+      if (choix.centre || choix.banniere) centre.ajouter({ ...evenement, banniere: choix.banniere });
+      supervision.noterDiscord(db, evenement);
+    },
+    variablesAutorisees: [...Object.values(ACCES).flat().map((c) => c.variable), ...camerasConfigurees.map(cleRtsp), 'PSN_REFRESH_ORIGINE', ...VARIABLES_SALONS_DISCORD] });
+  const destinations = coffre ? destinationsSupervision(env, coffre) : {};
+  const salonsDiscord = coffre && creerSalonsDiscord({ coffre, destinations, appeler: opts.appelerSupervision, horloge: opts.horlogeSupervision });
+  const stockage = creerStockage({
+    dossierDonnees, fichierDefaut: opts.fichierDefaut ?? join(RACINE, 'data', 'disposition.defaut.json'),
+    lectureSeule: role === 'public',
+  });
+  // Le conteneur public n'a ni mot de passe ni session : l'authentification n'y existe pas.
+  const notifieur = opts.notifieur || creerNotifieur({ env, journal });
+  // Les routes d’authentification transmettent leur résultat au centre privé.
+  const alerter = (quoi, ip) => supervision?.notifierConnexion(quoi, ip);
+  const cookieSecurise = env.COOKIE_SECURE === '1';
+  // Interrupteur d'ESSAI : AUTH_DESACTIVEE=1 supprime le mot de passe et la double authentification (administration ouverte).
+  // Refusé dès qu'un signe de production apparaît (HTTPS forcé, tunnel de confiance, rôle public) : impossible à activer par erreur sur Internet.
+  const sansAuth = env.AUTH_DESACTIVEE === '1';
+  if (sansAuth && (env.COOKIE_SECURE === '1' || env.TRUST_PROXY === '1' || roleDemande === 'public'))
+    throw new Error('AUTH_DESACTIVEE=1 est interdit en production (COOKIE_SECURE, TRUST_PROXY ou ROLE=public détecté).');
+  if (sansAuth) journal('[admin] ⚠ MODE ESSAI : mot de passe DÉSACTIVÉ. Accès limité au poste local et au réseau privé. Ne jamais l’utiliser sur Internet.');
+  // Interrupteur PERSISTANT « Demander le mot de passe » (Réglages > Sécurité). Désactivé = administration ouverte,
+  // mais seulement depuis le poste local ou le réseau privé, jamais derrière un tunnel / HTTPS forcé / rôle public.
+  const signeProduction = env.COOKIE_SECURE === '1' || env.TRUST_PROXY === '1' || roleDemande === 'public';
+  const modeEssai = env.DEV === '1' && !signeProduction && env.NODE_ENV !== 'production'
+    && ['prive', 'tout'].includes(roleDemande);
+  const boucleLocale = (adresse) => ['127.0.0.1', '::1'].includes(String(adresse).replace(/^::ffff:/, ''));
+  const essaiLocal = (req) => modeEssai && boucleLocale(req.socket.remoteAddress)
+    && /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(req.headers.host ?? '')
+    && !Object.keys(req.headers).some((nom) => /^(?:forwarded$|x-forwarded-|x-real-ip$|cf-)/.test(nom));
+  const fichierOuvert = join(dossierDonnees, 'sans-mot-de-passe.json');
+  const lireOuvert = () => { try { return !signeProduction && JSON.parse(readFileSync(fichierOuvert, 'utf8')).actif === true; } catch { return false; } };
+  if (signeProduction) { try { unlinkSync(fichierOuvert); } catch { /* absent : rien à retirer */ } }   // en production, un ancien réglage « sans mot de passe » ne doit jamais se réactiver tout seul
+  let ouvertPersistant = lireOuvert();
+  if (ouvertPersistant) journal('[admin] ⚠ Mot de passe désactivé par réglage (réseau privé seulement).');
+  const adressePrivee = (a) => { const x = String(a || '').replace(/^::ffff:/, ''); return x === '127.0.0.1' || x === '::1' || /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(x); };
+  // L’exception locale existante s’applique de la même façon aux routes et à leurs modules.
+  function modeLocalPermis(req, ecriture = false) {
+    if (!adressePrivee(req.socket.remoteAddress)) return false;
+    if (sansAuth) return true;
+    if (!ouvertPersistant) return false;
+    const h = req.headers;
+    if (ecriture && !h.origin) return false;
+    if (['cf-connecting-ip', 'cf-ray', 'x-forwarded-for', 'x-forwarded-host', 'x-real-ip', 'forwarded'].some((n) => h[n] !== undefined)) return false;
+    const hote = String(h.host || '').replace(/:\d+$/, '').replace(/^\[|\]$/g, '').toLowerCase();
+    return hote === 'localhost' || hote === '::1' || /\.(local|lan)$/.test(hote) || adressePrivee(hote) || hotesAdmin.includes(hote);
+  }
+  // Ce choix de navigateur permet de rester visiteur après une déconnexion sur un portail local ouvert.
+  const choixVisiteurLocal = req => /(?:^|;\s*)nexus_visiteur_local=1(?:;|$)/.test(req.headers.cookie || '');
+  const accesLocalSansMotDePasse = (req, ecriture = false) => modeLocalPermis(req, ecriture) && !choixVisiteurLocal(req);
+  const proxyFiable = env.TRUST_PROXY === '1';
+  const autorises = listeAutorisee(env.PROXY_AUTORISES);
+  // Sans liste d'adresses de confiance (comportement voulu, testé), l'adresse transmise est ignorée : à corriger en production, sinon 5 échecs de n'importe qui bloquent aussi le propriétaire.
+  if (proxyFiable && autorises.size === 0) journal('[admin] ATTENTION : TRUST_PROXY=1 sans PROXY_AUTORISES : l’adresse transmise par le tunnel est ignorée (renseignez PROXY_AUTORISES, sinon les échecs de connexion d’Internet bloquent aussi le propriétaire).');
+  configurerHsts(cookieSecurise);
+  const auth = role === 'public' ? null : creerAuth({ dossierDonnees, journal, exiger2fa: env.EXIGER_2FA !== '0', secure: cookieSecurise });
+  const meteo = creerMeteo({ lireDisposition: () => stockage.lire(), appeler: opts.appelerHttp || fetch, journal });
+  const vigilance = role === 'public' ? null : creerVigilance({ cle: env.METEO_FRANCE_VIGILANCE_API_KEY, jeton: env.METEO_FRANCE_VIGILANCE_TOKEN,
+    appeler: opts.appelerHttp || fetch, horloge: opts.horlogeSupervision, journal });
+  const lireMentions = creerMentions(dossierDonnees, { journalActif: Boolean(auth) });
+  const licencePolices = readFileSync(join(RACINE, 'assets', 'polices', 'LICENSE'), 'utf8');
+  const medias = opts.medias || creerMedias({ env, journal });
+  // Données privées : instanciées seulement hors du rôle public (le public n'a ni clés ni accès aux services).
+  const acces = coffre ? creerAcces({ coffre, env }) : null;
+  // Reprise dans le coffre (26/11/2026, demande du propriétaire) : tout accès encore fourni par la configuration du conteneur
+  // (variable d'environnement ou fichier secret monté, *_FILE) et absent du coffre y est recopié une fois, comme s'il avait été
+  // saisi dans Réglages. Ensuite, la configuration du conteneur pourra être allégée. Aucune valeur n'est écrite au journal.
+  if (coffre) {
+    const reprises = [];
+    for (const variable of new Set(Object.values(ACCES).flat().map((c) => c.variable))) {
+      if (coffre.existe(variable)) continue;
+      let valeur = env[variable];
+      if (!valeur && env[variable + '_FILE']) { try { valeur = readFileSync(env[variable + '_FILE'], 'utf8'); } catch { valeur = ''; } }
+      valeur = typeof valeur === 'string' ? valeur.trim() : '';
+      if (valeur && valeur.length <= 2048 && !/[\u0000-\u001f\u007f]/.test(valeur)) reprises.push([variable, valeur]);
+    }
+    for (const entree of reprises) { try { coffre.ecrireLot([entree]); } catch { /* valeur refusée par le coffre : laissée au serveur */ } }
+    if (reprises.length) journal(`[coffre] ${reprises.length} accès repris depuis la configuration du conteneur`);
+  }
+  // Les sources du portail réutilisent les accès configurés dans le coffre.
+  const envSources = coffre ? new Proxy(env, { get: (cible, cle) => (typeof cle === 'string' && coffre.lire(cle) !== undefined ? coffre.lire(cle) : cible[cle]) }) : env;
+  const appleTv = coffre && creerAppleTvCompanion(envSources, { connecter: opts.connecterAppleTv, horloge: opts.horlogeTelecommande });
+  const freeboxPlayer = coffre && creerFreeboxPlayer(envSources, { appeler: opts.fetchFreeboxPlayer, horloge: opts.horlogeTelecommande });
+  const sources = opts.sources || creerSources({ env: envSources, journal });
+  if (!opts.sources) sources.prechauffer?.();
+  const atelier3d = modules.get('atelier3d');
+  let activite = null;
+  const privees = role === 'public' ? null : (opts.sourcesPrivees || creerSourcesPrivees({
+    env, journal, coffre, dossierDonnees, atelier3d, releverLampes: (lampes, date) => activite?.releverTableaux({ lampes }, date),
+    lireFriseLampes: (fin) => activite?.lireFriseLampes(fin),
+  }));
+  // Le rôle public ne charge ni le moteur de flux ni son stockage.
+  let actualites;
+  const ouvrirActualites = () => actualites ??= Promise.resolve().then(() =>
+    modules.get('actualites')?.ouvrirMoteur?.({ dossier: dossierDonnees, journal, ...opts.actualites })
+  ).catch(() => { journal('[actualites] Stockage indisponible.'); actualites = null; return null; });
+  // Amorçage : CPU, débits et charge se calculent entre deux relevés. Sans amorçage, les widgets restent vides
+  // une à deux minutes après chaque redémarrage ; on prend donc deux relevés rapprochés dès le démarrage.
+  if (privees && !opts.sourcesPrivees && env.DEV !== '1') {
+    const amorcer = () => { for (const [nom, arg] of [['conteneurs'], ['serveur', 'nexus']]) Promise.resolve(privees.lire(nom, arg)).catch(() => {}); };
+    setTimeout(amorcer, 1500).unref();
+    setTimeout(amorcer, 13_000).unref();
+  }
+  const iconesPortail = new Map(readdirSync(join(RACINE, 'assets', 'icons'))
+    .filter((f) => /^[a-zA-Z0-9_-]+\.(svg|png|webp)$/.test(f)).map((f) => [f.split('.')[0].toLowerCase(), '/assets/icons/' + f]));
+  const lireMachines = privees && creerLecteurMachines({
+    fichier: join(dossierDonnees, 'supervision.sqlite'), privees,
+    actif: env.SUPERVISION_ACTIVE === '1', horloge: opts.horlogeSupervision,
+  });
+  const boutique = coffre ? creerBoutique({ dossier: dossierDonnees, coffre, acces, privees, journal,
+    iconeLocale: (nom) => iconesPortail.get(String(nom).toLowerCase()) ?? '/assets/icons/portail.png',
+    transport: opts.transportBoutique }) : null;
+  // Calendrier préchauffé (26/11/2026) : le mois en cours (fenêtre identique à celle du Calendrier : du 1er − 7 j au 1er du
+  // mois suivant + 7 j) est lu au démarrage puis toutes les 3 h, pour que même la première ouverture soit immédiate.
+  if (privees && !opts.sourcesPrivees && env.DEV !== '1') {
+    const prechaufferCalendrier = () => {
+      const jour = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+      const decaler = (d, n) => new Date(d.getTime() + n * 86_400_000).toISOString().slice(0, 10);
+      // Mois en cours et mois suivant (le plus consulté après lui), l'un après l'autre pour ne pas charger les sources.
+      const fenetres = [0, 1].map((ecart) => {
+        const premier = new Date(jour.slice(0, 7) + '-01T00:00:00Z');
+        premier.setUTCMonth(premier.getUTCMonth() + ecart);
+        const suivant = new Date(premier);
+        suivant.setUTCMonth(suivant.getUTCMonth() + 1);
+        return { debut: decaler(premier, -7), fin: decaler(suivant, 7) };
+      });
+      fenetres.reduce((p, fenetre) => p.then(() => privees.lireCalendrier(fenetre,
+        boutique && ((nom) => boutique.lireServiceRiche(nom, fenetre)))).catch(() => {}), Promise.resolve());
+    };
+    setTimeout(prechaufferCalendrier, 20_000).unref();
+    setInterval(prechaufferCalendrier, 3 * 3_600_000).unref();
+  }
+  const reglagesAiDot = coffre ? creerReglagesAiDot(coffre, env) : null;
+  const spectateursCamera = new WeakMap();
+  const cameras = coffre && creerCamerasPortail({ env, coffre, cameras: camerasConfigurees, embarquer: camerasEmbarquees,
+    envImages: envSources, journal, spectateur: (res) => spectateursCamera.get(res)?.(), creerGo2rtc: opts.creerGo2rtc,
+    appelerHttp: opts.appelerHttp, dureeFluxCamera: opts.dureeFluxCamera });
+  const noterDiscord = (db, evenement) => supervision.noterDiscord(db, evenement);
+  const echeances = coffre && creerEcheances({
+    fichier: join(dossierDonnees, 'supervision.sqlite'),
+    sondes: opts.sondesEcheances ?? creerSondesEcheances({ env: envSources, privees, cameras, coffre, appeler: opts.appelerHttp }),
+    horloge: opts.horlogeSupervision, reglages: () => stockage.lire().reglages, journal, noterDiscord,
+  });
+  const suiviServices = coffre && creerSuiviServices({
+    fichier: join(dossierDonnees, 'supervision.sqlite'),
+    sondes: creerSondesServices({ env: envSources, appeler: opts.appelerHttp }),
+    lireSauvegardes: creerLecteurSauvegardes({ env: envSources, dossierDonnees, appeler: opts.appelerHttp }),
+    actif: env.SUPERVISION_ACTIVE === '1',
+    horloge: opts.horlogeSupervision, reglages: () => stockage.lire().reglages, journal, noterDiscord,
+    seuilsJours: { portail: env.SAUVEGARDE_PORTAIL_MAX_JOURS,
+      synology: env.SAUVEGARDE_SYNOLOGY_MAX_JOURS },
+  });
+  const limiteurBoutique = creerLimiteur({ max: 20, fenetreMs: 60_000 });
+  // App Fichiers (remplace FileBrowser) : un seul dossier racine, administration seulement.
+  let partages = null;      // créé juste après : un renommage ou une suppression dans Fichiers met à jour les liens de partage
+  const fichiers = modules.get('fichiers')?.creerFichiers?.({ racine: env.FICHIERS_RACINE, dossierDonnees, journal, surChemin: (a, n) => partages?.suivre(a, n), limiteEnvoi: Number(env.FICHIERS_ENVOI_MAX) || undefined });
+  const limiteurFichiers = creerLimiteur({ max: 120, fenetreMs: 60_000 });
+  partages = fichiers ? modules.get('fichiers').creerPartages({ dossierDonnees, fichiers, journal }) : null;
+  // Adresse publique du portail (pour afficher le lien complet à envoyer). Facultatif ; jamais utilisée pour appeler quoi que ce soit.
+  const urlPubliquePartage = (() => { try { const u = new URL(env.PARTAGE_URL_PUBLIQUE ?? ''); return ['https:', 'http:'].includes(u.protocol) ? u.origin : ''; } catch { return ''; } })();
+  const limiteurPartageLien = creerLimiteur({ max: 8, fenetreMs: 15 * 60 * 1000 });     // essais de mot de passe par adresse ET par lien
+  const limiteurPartageIp = creerLimiteur({ max: 40, fenetreMs: 15 * 60 * 1000 });
+  // Plafond par lien, tous visiteurs confondus : sans lui, changer d'adresse à chaque essai suffirait à tester un mot de passe court.
+  // Revers assumé : une rafale bloque aussi les vrais destinataires pendant 15 min (ceux qui ont déjà le cookie ne sont pas touchés).
+  const limiteurPartageTotal = creerLimiteur({ max: 30, fenetreMs: 15 * 60 * 1000 });
+  if (role !== 'public') {
+    try { activite = creerActivite({ env: envSources, fichierSupervision: join(dossierDonnees, 'supervision.sqlite'), journal }); }
+    catch { journal('[activite] configuration indisponible'); }
+  }
+  const supervision = role === 'public' ? null : creerCycleSupervision({
+    env, envSources, cameras, dossierDonnees, destinations, journal, appeler: opts.appelerSupervision,
+    horloge: opts.horlogeSupervision,
+    mesurer: mesurerAvecFreebox({ env, envSources, dossierDonnees, mesurer: opts.mesurerSupervision,
+      lire: () => privees.lireFreeboxNative?.('alertes') }),
+    lireConfiguration: () => stockage.lire().reglages, notifieur,
+    lireVpn: creerSondeVpn(envSources, journal),
+    privees, releverActivite: (date) => activite?.relever?.(privees.lireEtatNatif, date),
+    lireConteneursAttendus: () => conteneursAttendus(stockage.lire()),
+    lireActiviteBilan: (date) => creerLecteurActiviteBilan(envSources)?.(date) ?? Promise.resolve(null),
+    lireLectures: () => sources.lireLecturePrivee?.(),
+  });
+  const cacheVitrine = creerCacheVitrine({ delai: 15_000 });
+  async function lireDonneesVitrine(widget) {
+    const c = widget.config ?? {};
+    const type = widget.type;
+    if (type.startsWith('prive-stats-')) return supervision.lire(type.slice(12), c.fenetre ?? '24h');
+    if (type === 'prive-serveur') return privees.lire('serveur', c.machine);
+    if (type === 'prive-appareil' && c.appareil === 'enedis') {
+      const donnees = await privees.lire('enedis');
+      const jours = Array.isArray(donnees?.jours) ? donnees.jours : [];
+      const dernier = jours.at(-1);
+      const recents = jours.slice(-30);
+      return {
+        ...(Number.isFinite(dernier?.wh) ? { energieJour: dernier.wh } : {}),
+        ...(recents.length ? { energie30Jours: recents.reduce((total, jour) => total + (Number.isFinite(jour.wh) ? jour.wh : 0), 0) } : {}),
+        ...(donnees?.demo === true ? { demo: true } : {}),
+        ...(Array.isArray(donnees?.courbe?.points) ? { points: donnees.courbe.points.slice(-24).map((point) => ({ valeur: point.w })).filter((point) => Number.isFinite(point.valeur)) } : {}),
+      };
+    }
+    if (type === 'prive-appareil') return privees.lire('appareil', c.appareil);
+    if (type === 'prive-conteneurs') return privees.lire('conteneurs');
+    if (type === 'prive-conteneurs-sante') return privees.lire('conteneurs-resume');
+    if (type === 'prive-conteneur') return privees.lire('conteneur-detail', c.conteneur);
+    if (type === 'prive-machines') return lireMachines({ historique: true });
+    if (type === 'prive-services') return suiviServices.lire();
+    if (type === 'prive-catalogue') return boutique
+      ? boutique.lireServiceRiche(c.service, 'complet') : privees.lireServiceRiche(c.service, { format: 'complet' });
+    if (type === 'prive-consommation') {
+      const donnees = privees.energieMaison?.lire() ?? { maison: null };
+      return { maison: donnees.maison };
+    }
+    if (type === 'prive-imprimante3d' || type === 'prive-ace') return privees.lire('kobra');
+    if (type === 'prive-actualites') {
+      const service = await ouvrirActualites();
+      return service?.moteur.widget() ?? privees.lire('actualites');
+    }
+    if (type === 'prive-activite') return activite?.lireTableaux();
+    if (type === 'prive-lectures') return privees.lire('lectures');
+    if (type === 'prive-telechargements') return privees.lire('telechargements');
+    return null;
+  }
+  const reseau = privees && creerInventaireReseau({
+    fichier: join(dossierDonnees, 'supervision.sqlite'), coffre,
+    lireSources: () => privees.lireTopologieNatif?.(), reglages: () => stockage.lire().reglages, noterDiscord,
+    horloge: opts.horlogeSupervision, journal,
+  });
+  const hotesAdmin = (env.HOTES_ADMIN || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+  const annoncesLan = auth && (opts.annoncesLan || creerEcouteAnnonces());
+  const connexions = auth && creerJournalConnexions(join(dossierDonnees, 'journal-connexions.sqlite'));
+  const noterConnexion = (type, req, authentifie = false, entree = '') => connexions?.noter(
+    type, decrireConnexion(req, { proxyFiable, autorises }), authentifie ? auth.nomUtilisateur() || 'Administrateur' : '', entree);
+  const noterVisite = (req, entree) => {
+    if (connexions && req.method === 'GET') noterConnexion('visite', req, Boolean(auth.session(req, { passif: true })), entree);
+  };
+  const limiteurConnexion = creerLimiteur({ max: 5, fenetreMs: 15 * 60 * 1000 });
+  const limiteurGlobal = creerLimiteur({ max: 60, fenetreMs: 15 * 60 * 1000 });   // filet de sécurité si quelqu'un contourne la limite par adresse
+
+  // Plafond de calculs coûteux (scrypt) simultanés : le surplus est refusé tout de suite, le site public reste réactif.
+  let calculsEnCours = 0;
+  const MAX_CALCULS = 2;
+  const surCalcul = async (res, travail) => {
+    if (calculsEnCours >= MAX_CALCULS) return repondreJson(res, 429, { erreur: 'Trop de demandes. Réessayez dans un instant.' }, { 'Retry-After': '5' });
+    calculsEnCours += 1;
+    try { return await travail(); } finally { calculsEnCours -= 1; }
+  };
+  // Mots de passe des liens de partage : plafond SÉPARÉ (un calcul à la fois). Une rafale venue d'Internet sur un lien
+  // ne prend donc ni les places de la connexion du propriétaire, ni tous les fils de calcul qui servent aussi les fichiers.
+  let calculsPartage = 0;
+  const surCalculPartage = async (res, travail) => {
+    if (calculsPartage >= 1) return repondreJson(res, 429, { erreur: 'Trop de demandes. Réessayez dans un instant.' }, { 'Cache-Control': 'no-store', 'Retry-After': '5' });
+    calculsPartage += 1;
+    try { return await travail(); } finally { calculsPartage -= 1; }
+  };
+
+  // « Appareil de confiance » : après une connexion réussie, le navigateur reçoit un cookie signé (distinct de la session).
+  // Avec lui, la connexion échappe au plafond global (60 essais / 15 min pour tout Internet) et à la limite de l'adresse,
+  // et ne garde que sa propre limite (5 essais). Sans cela, n'importe qui pouvait bloquer le propriétaire en envoyant
+  // 60 requêtes vides par quart d'heure (ou 5 si tous les visiteurs partagent l'adresse du tunnel). Le cookie ne remplace
+  // ni le mot de passe ni le code : il ne change que le compteur utilisé.
+  const NOM_APPAREIL = 'nexus_appareil', VIE_APPAREIL_MS = 90 * 86400e3;
+  let secretAppareils;
+  const cleAppareils = () => {
+    if (secretAppareils) return secretAppareils;
+    // Clé conservée dans les données (0600) pour survivre aux redémarrages ; à défaut, clé en mémoire (perdue au redémarrage).
+    const f = join(dossierDonnees, 'appareils-confiance.cle');
+    try { const b = readFileSync(f); if (b.length === 32) return (secretAppareils = b); } catch { /* absente : créée ci-dessous */ }
+    secretAppareils = randomBytes(32);
+    try { writeFileSync(f, secretAppareils, { mode: 0o600, flag: 'wx' }); } catch { /* lecture seule ou déjà là : clé en mémoire */ }
+    return secretAppareils;
+  };
+  const signerAppareil = (base) => createHmac('sha256', cleAppareils()).update('appareil:' + base).digest('base64url');
+  function appareilConfiance(req) {
+    const brut = String(req.headers.cookie ?? '').split(';').map((x) => x.trim()).find((x) => x.startsWith(NOM_APPAREIL + '='));
+    const m = /^([0-9a-f]{32})\.(\d{13})\.([A-Za-z0-9_-]{43})$/.exec(brut?.slice(NOM_APPAREIL.length + 1) ?? '');
+    if (!m || Number(m[2]) <= Date.now()) return null;
+    return egalSansFuite(m[3], signerAppareil(m[1] + '.' + m[2])) ? m[1] : null;
+  }
+  function cookieAppareil(id = randomBytes(16).toString('hex')) {
+    const base = id + '.' + (Date.now() + VIE_APPAREIL_MS);
+    return `${NOM_APPAREIL}=${base}.${signerAppareil(base)}; HttpOnly; SameSite=Strict; Path=/admin/api/connexion; Max-Age=${VIE_APPAREIL_MS / 1000}${cookieSecurise ? '; Secure' : ''}`;
+  }
+
+  let diagnosticSources, expirationDiagnostic = 0;
+  async function lireDiagnosticSources() {
+    const widgets = Object.values(stockage.lire().widgets);
+    const catalogue = new Set(widgets.filter((w) => w.type === 'prive-catalogue').map((w) => w.config.service));
+    // File Browser et Beszel sont absorbés par le portail et leurs conteneurs retirés de Nexus (vérifié le 26/11/2026) :
+    // on ne les sonde plus, sauf si un widget de la disposition les utilise encore.
+    const absorbes = new Set(['filebrowser', 'beszel'].filter((id) => !catalogue.has(id) && !widgets.some((w) => w.config?.service === id)));
+    const services = new Set([...SERVICES_PRIVES, ...catalogue].filter((id) => !absorbes.has(id)).slice(0, 48));
+    const lectures = [
+      ['docker', () => privees.lire('conteneurs')],
+      ...['nexus', 'synology', 'freebox'].map((id) => ['serveur-' + id, () => privees.lire('serveur', id)]),
+      ...['netgear', 'hp'].map((id) => ['appareil-' + id, () => privees.lire('appareil', id)]),
+      ...['lumieres', 'reseau', 'kobra', 'sorties'].map((id) => [id, () => privees.lire(id)]),
+      ['cameras', async () => {
+        const noms = cameras?.noms() ?? [];
+        if (!noms.length) return { etat: 'inconnu' };
+        // Une seule lecture d’aperçu à la fois, sans ouvrir de flux ni renvoyer d’image.
+        for (const nom of noms) if (!(await cameras.lire(nom))) return null;
+        return { etat: 'ok' };
+      }],
+      ...[...services].map((id) => ['service-' + id, async () => {
+        const donnees = await boutique?.lire(id, { legacy: !catalogue.has(id) });
+        return donnees ?? privees.lire('service', id);
+      }]),
+    ];
+    const etats = [];
+    // Les lecteurs existants bornent leurs requêtes. Six lectures à la fois, partagées entre les sessions.
+    for (let i = 0; i < lectures.length; i += 6) {
+      etats.push(...await Promise.all(lectures.slice(i, i + 6).map(async ([id, lire]) => {
+        let etat = 'indisponible';
+        try {
+          const d = await lire();
+          if (d?.demo === true) etat = 'demo';
+          else if (d?.etat === 'hors-ligne') etat = 'hors-ligne';
+          else if (d?.etat === 'inconnu' || d?.etat === 'retire') etat = 'inconnu';
+          else if (d) etat = 'ok';
+        } catch { /* Les réponses et erreurs des sources restent côté serveur. */ }
+        return [id, etat];
+      })));
+    }
+    return Object.fromEntries(etats);
+  }
+  const pageAncienLien = readFileSync(join(RACINE, 'web', 'public', 'ancien-lien.html'));
+  const servirWeb = creerStatique(join(RACINE, 'web', 'public'), { version: versionWeb });
+  const servirAdminWeb = creerStatique(join(RACINE, 'web', 'admin'), { version: versionWeb, cache: 'no-store' });
+  // Fonds d'écran ajoutés par le propriétaire : dossier `fonds/` des données (créé par l'administration, lu aussi par le rôle public).
+  const dossierFonds = join(dossierDonnees, 'fonds');
+  if (role !== 'public') mkdirSync(dossierFonds, { recursive: true, mode: 0o700 });
+  const servirFonds = (req, res, rel) => { let s; try { s = creerStatique(dossierFonds, { cache: 'public, max-age=86400' }); } catch { return repondreErreur(res, 404); } return s(req, res, rel); };
+  const servirAssets = creerStatique(join(RACINE, 'assets'), { cache: 'public, max-age=86400' });
+
+  // ---------- API publique (lecture seule) ----------
+  // Liens de partage : lecture seule (GET / HEAD), identifiant de 128 bits, mot de passe en en-tête, accès ensuite par cookie signé HttpOnly.
+  async function servirPartage(req, res, id, action) {
+    if (!partages || !fichiers) return repondreErreur(res, 404);
+    if (req.method !== 'GET' && req.method !== 'HEAD') { res.setHeader('Allow', 'GET, HEAD'); return repondreErreur(res, 405); }
+    const parametres = new URL(req.url, 'http://x').searchParams;
+    const p = await partages.trouver(id);
+    if (!p) return repondreErreur(res, 404);                          // inconnu, expiré ou épuisé : même réponse
+    const ip = cleAdresse(ipClient(req, { proxyFiable, autorises }));     // IPv6 regroupée par /64 (clé des compteurs)
+    const nomCookie = 'partage_' + id;
+    const cookie = Object.fromEntries(String(req.headers.cookie ?? '').split(';').map((x) => x.trim().split(/=(.*)/s).slice(0, 2)).filter(([k]) => k));
+    const acces = await partages.jetonValide(id, p, cookie[nomCookie]);
+    const sansCache = { 'Cache-Control': 'no-store' };
+    // « limite » (oui/non seulement) : la page n'affiche pas l'aperçu d'image d'un lien limité, qui consommerait un téléchargement.
+    if (action === 'info') return repondreJson(res, 200, { protege: Boolean(p.hash), acces, expire: p.expire, ...(acces ? { nom: p.nom, type: p.type, limite: p.limite != null } : {}) }, sansCache);
+    if (action === 'acces') {
+      if (!p.hash) return repondreJson(res, 200, { ok: true }, sansCache);
+      const cleLien = ip + '|' + id;
+      if (!limiteurPartageLien.verifier(cleLien).ok || !limiteurPartageIp.verifier(ip).ok || !limiteurPartageTotal.verifier(id).ok) return repondreErreur(res, 429);
+      // L'essai est réservé AVANT le calcul, sans attente entre les deux (comme pour la connexion) : auparavant le compteur
+      // n'augmentait qu'après scrypt, et 300 essais simultanés passaient tous la limite de 8. Une réussite rend l'essai du lien.
+      limiteurPartageLien.echec(cleLien); limiteurPartageIp.echec(ip); limiteurPartageTotal.echec(id);
+      let mdp = '';
+      try { mdp = decodeURIComponent(String(req.headers['x-partage-mot-de-passe'] ?? '')); } catch { /* mot de passe mal encodé : refusé plus bas */ }
+      const bon = await surCalculPartage(res, () => partages.verifierMotDePasse(p, mdp));
+      if (bon === undefined || res.writableEnded) return;                // plafond de calculs atteint : déjà refusé (429)
+      if (!bon) {
+        journal('[partages] mot de passe refusé');
+        await new Promise((r) => setTimeout(r, 400));
+        return repondreErreur(res, 401);
+      }
+      limiteurPartageLien.reussite(cleLien);
+      const jeton = await partages.emettreJeton(id, p);
+      return repondreJson(res, 200, { ok: true }, { ...sansCache, 'Set-Cookie': `${nomCookie}=${jeton}; Path=/api/partage/${id}/; HttpOnly; SameSite=Strict; Max-Age=3600${cookieSecurise ? '; Secure' : ''}` });
+    }
+    if (!acces) return repondreErreur(res, 401);
+    const rel = parametres.get('chemin') ?? '';
+    const finir = (flux) => { res.on('close', () => flux.destroy()); flux.on('error', () => res.destroy()); flux.pipe(res); };
+    try {
+      if (action === 'liste') {
+        if (p.type !== 'dossier') return repondreErreur(res, 400);
+        const l = await fichiers.listerSous(p.chemin, rel);
+        return repondreJson(res, 200, { chemin: l.chemin, elements: l.elements, tronque: l.tronque }, sansCache);
+      }
+      if (action === 'fichier') {
+        const telecharger = parametres.get('telecharger') === '1';
+        // Un téléchargement est réservé AVANT l'ouverture (atomique, donc la limite tient même avec des requêtes simultanées).
+        // Tout GET compte, avec ou sans « telecharger=1 » et quelle que soit la plage : sans ce paramètre, ou avec
+        // « Range: bytes=1- », le fichier partait en entier sans être compté. Seul HEAD (aucun contenu) reste gratuit.
+        // Revers : l'aperçu d'image de la page de partage et la reprise d'un transfert coupé comptent aussi (voir docs/DECISIONS.md).
+        const comptable = req.method === 'GET';
+        if (comptable && !(await partages.reserver(id))) return repondreErreur(res, 404);
+        let f;
+        try { f = p.type === 'fichier' ? await fichiers.lire(p.chemin, { telecharger, plage: req.headers.range }) : await fichiers.lireSous(p.chemin, rel, { telecharger, plage: req.headers.range }); }
+        catch (e) { if (comptable) await partages.rendre(id); throw e; }
+        const entetes = { ...f.entetes, ...sansCache, 'Content-Length': f.fin - f.debut + 1 || 0 };
+        if (f.partiel) entetes['Content-Range'] = `bytes ${f.debut}-${f.fin}/${f.taille}`;
+        res.writeHead(f.partiel ? 206 : 200, entetes);
+        if (!f.flux || req.method === 'HEAD') { f.flux?.destroy(); return res.end(); }      // HEAD : on referme tout de suite le fichier ouvert
+        return finir(f.flux);
+      }
+      if (action === 'zip') {
+        if (p.type !== 'dossier') return repondreErreur(res, 400);
+        const compte = req.method === 'GET';
+        if (compte && !(await partages.reserver(id))) return repondreErreur(res, 404);
+        let a;
+        try { a = await fichiers.archiveSous(p.chemin, rel); } catch (e) { if (compte) await partages.rendre(id); throw e; }
+        const nom = a.nom.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_');
+        res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="${nom}.zip"; filename*=UTF-8''${encodeURIComponent(a.nom)}.zip`, ...sansCache });
+        if (req.method === 'HEAD') { a.flux.destroy(); return res.end(); }
+        return finir(a.flux);
+      }
+    } catch (e) {
+      if (res.headersSent) return res.destroy();
+      const statut = [400, 404, 413, 416].includes(e?.statut) ? e.statut : 503;
+      return repondreErreur(res, statut, statut === 503 ? 'Service indisponible.' : e.message);
+    }
+    return repondreErreur(res, 404);
+  }
+
+  async function apiPublique(req, res, chemin, parametres, admin) {
+    const lien = /^\/api\/partage\/([A-Za-z0-9_-]{22})\/(info|acces|liste|fichier|zip)$/.exec(chemin);
+    if (lien) return servirPartage(req, res, lien[1], lien[2]);
+    if (chemin === '/health') return repondreJson(res, 200, { ok: true }, { 'Cache-Control': 'no-store' });
+    if (chemin === '/api/modules') return repondreJson(res, 200, { modules: applicationsPubliques }, { 'Cache-Control': 'no-store' });
+    if (chemin === '/api/disposition') {
+      const projection = projectionPublique(stockage.lire());
+      const d = admin && modules.has('atelier3d') ? projection : sansRaccourciImprimante(projection);
+      for (const page of d.pages) page.elements = page.elements.filter(it =>
+        it.type !== 'systeme' || it.id === 'reglages' || applicationsPubliques.includes(it.id));
+      return repondreJson(res, 200, { ...d, modulesActifs: applicationsPubliques }, { 'Cache-Control': 'no-store' });
+    }
+    const routeVitrine = /^\/api\/vitrine\/([a-f0-9]{24})$/.exec(chemin);
+    if (routeVitrine) {
+      if (req.method !== 'GET' || role === 'public' || parametres.size) return repondreErreur(res, 404);
+      const identifiant = routeVitrine[1];
+      const placement = trouverWidgetVitrine(stockage.lire(), identifiant);
+      if (!placement) return repondreErreur(res, 404);
+      const cache = cacheVitrine.lire(identifiant);
+      if (cache) return repondreJson(res, 200, cache, { 'Cache-Control': 'no-store' });
+      try {
+        const donnees = await lireDonneesVitrine(placement.widget);
+        if (!donnees) return repondreErreur(res, 503);
+        // La disposition peut changer pendant la lecture de la source : vérifier à nouveau
+        // que ce même widget est toujours explicitement posé sur une page publique.
+        const placementActuel = trouverWidgetVitrine(stockage.lire(), identifiant);
+        if (!placementActuel || placementActuel.id !== placement.id) return repondreErreur(res, 404);
+        const copie = presenterVitrine(placementActuel.widget, donnees);
+        if (copie === null) return repondreErreur(res, 503);
+        cacheVitrine.ecrire(identifiant, copie);
+        return repondreJson(res, 200, copie, { 'Cache-Control': 'no-store' });
+      } catch { return repondreErreur(res, 503); }
+    }
+    if (chemin === '/api/mentions-legales') return repondreJson(res, 200, {
+      ...lireMentions(), credits: donneesDefaut.creditsReglages, licencePolices,
+    }, { 'Cache-Control': 'public, max-age=300' });
+    if (chemin === '/api/meteo') {
+      const [v, alertes] = await Promise.all([meteo.lire(), vigilance?.()]);
+      if (!v && !alertes?.length) return repondreErreur(res, 503);
+      const resultat = vigilance ? { ...(v ?? { ville: 'Paris', temperature: null }), vigilance: alertes } : v;
+      return repondreJson(res, 200, resultat, { 'Cache-Control': 'private, max-age=60' });
+    }
+    if (chemin === '/api/actualites') {
+      try {
+        const service = await actualites;
+        if (!service && role !== 'public') return repondreErreur(res, 503);
+        const vueApp = parametres.get('vue') === 'app';
+        const donnees = service ? await service.moteur.publication.lister(vueApp)
+          : (await import('./actualites/publication.js'))[vueApp ? 'applicationDemo' : 'actualitesDemo'];
+        return repondreJson(res, 200, donnees, { 'Cache-Control': 'no-store' });
+      } catch { return repondreErreur(res, 503); }
+    }
+    const articleActualites = /^\/api\/actualites\/article\/([a-f0-9]{24})$/.exec(chemin);
+    if (articleActualites) {
+      try {
+        const service = await actualites;
+        if (!service && role !== 'public') return repondreErreur(res, 503);
+        const id = articleActualites[1];
+        const article = service ? await service.moteur.publication.lire(id) : (await import('./actualites/publication.js')).articleDemo(id);
+        return article ? repondreJson(res, 200, article, { 'Cache-Control': 'no-store' }) : repondreErreur(res, 404);
+      } catch (e) { return repondreErreur(res, e.statut === 404 ? 404 : 503); }
+    }
+    const imageActualites = /^\/api\/actualites\/image\/([a-f0-9]{24})$/.exec(chemin);
+    if (imageActualites) {
+      const service = await actualites;
+      return service ? service.servirImage(req, res, service.moteur.publication.image(imageActualites[1]))
+        : repondreErreur(res, 404);
+    }
+    let m = /^\/api\/medias\/([a-z]+)$/.exec(chemin);
+    if (m) {
+      if (!SORTES.has(m[1])) return repondreErreur(res, 404);
+      try { return repondreJson(res, 200, await medias.lister(m[1]), { 'Cache-Control': 'private, max-age=30' }); }
+      catch (e) { journal('[medias] ' + m[1] + ' : ' + (e.message || 'échec')); return repondreErreur(res, 503); }
+    }
+    m = /^\/api\/widget\/([a-z]+)(?:\/([a-z0-9-]+))?$/.exec(chemin);
+    if (m) {
+      const [, nom, arg] = m;
+      // Classement : mois facultatif (1 à 12) de l'année EN COURS, jamais un mois futur ; l'année change toute seule.
+      const moisParis = Number(new Intl.DateTimeFormat('en-GB', { month: 'numeric', timeZone: 'Europe/Paris' }).format(new Date()));
+      const moisOk = nom === 'classement' && /^(?:[1-9]|1[0-2])$/.test(arg || '') && Number(arg) <= moisParis;
+      const ok = nom === 'disques' ? DISQUES.has(arg) : WIDGETS_SOURCES.has(nom) && (arg === undefined || moisOk);
+      if (!ok) return repondreErreur(res, 404);
+      try { return repondreJson(res, 200, await sources.lire(nom, arg), { 'Cache-Control': 'private, max-age=15' }); }
+      catch (e) { if (e.statut === 404) return repondreErreur(res, 404); journal('[sources] ' + nom + ' : ' + (e.message || 'échec')); return repondreErreur(res, 503); }
+    }
+    m = /^\/api\/image\/([a-f0-9]{24})$/.exec(chemin);
+    if (m) {
+      try {
+        const img = (await medias.image(m[1])) || (await sources.image(m[1]));
+        if (!img) return repondreErreur(res, 404);
+        enTetesSecurite(res, { cache: 'private, max-age=300' });
+        res.writeHead(200, { 'Content-Type': img.type, 'Content-Length': img.octets.length });
+        return res.end(req.method === 'HEAD' ? undefined : img.octets);
+      } catch (e) { journal('[medias] image : ' + (e.message || 'échec')); return repondreErreur(res, 404); }
+    }
+    return null;
+  }
+
+  // ---------- Administration ----------
+  const memeOrigine = (req) => {
+    const o = req.headers.origin;
+    if (!o) return true;                                   // requête non navigateur ou même origine sans en-tête
+    try { const u = new URL(o); return u.host === req.headers.host && u.protocol === (cookieSecurise ? 'https:' : u.protocol); } catch { return false; }
+  };
+
+  // Mesure logique des fichiers du dossier de données, sans ouvrir leur contenu.
+  async function espaceDonnees() {
+    const volume = await statfs(dossierDonnees);
+    const disponible = volume.bsize * volume.bavail;
+    const dossiers = [dossierDonnees];
+    const limite = AbortSignal.timeout(2000);
+    let utilise = 0, compte = 0;
+    try {
+      while (dossiers.length) {
+        limite.throwIfAborted();
+        const parent = dossiers.pop();
+        for await (const entree of await opendir(parent)) {
+          limite.throwIfAborted();
+          if (++compte > 10000) return { utilise: null, disponible };
+          const chemin = join(parent, entree.name);
+          if (entree.isDirectory()) dossiers.push(chemin);
+          else if (entree.isFile()) {
+            const fichier = await lstat(chemin);
+            if (fichier.isFile()) utilise += fichier.size;
+          }
+        }
+      }
+    } catch { return { utilise: null, disponible }; }
+    return { utilise, disponible };
+  }
+
+  async function apiAdmin(req, res, chemin, parametres) {
+    const ipComplete = ipClient(req, { proxyFiable, autorises });        // pour le journal et les alertes
+    const ip = cleAdresse(ipComplete);                                    // pour les compteurs : IPv6 regroupée par /64
+    const ecriture = req.method !== 'GET' && req.method !== 'HEAD';
+    if (ecriture && !memeOrigine(req)) return repondreErreur(res, 403);
+    if (sansAuth && !adressePrivee(req.socket.remoteAddress)) return repondreErreur(res, 403);
+    const ouvert = accesLocalSansMotDePasse(req, ecriture);
+    const lireAppleTv = chemin === '/admin/api/prive/service/appletv';
+    const telecommande = chemin === '/admin/api/prive/telecommande';
+    const sessionObligatoire = ['/admin/api/prive/journal-connexions', '/admin/api/prive/appareils-detectes'].includes(chemin) || telecommande || lireAppleTv || /^\/admin\/api\/prive\/(?:camera|reseau|freebox\/(?:details|droits)|maison\/activite|echeances|services-supervises|notifications\/(?:centre|discord))(?:\/|$)/.test(chemin)
+      || (/^\/admin\/api\/prive\/actualites(?:\/|$)/.test(chemin) && !essaiLocal(req));
+    const sessionReelle = auth.session(req, { passif: req.method === 'GET' && (chemin.startsWith('/admin/api/prive/') || chemin === '/admin/api/etat') });
+    const s = sessionReelle || (ouvert && !sessionObligatoire ? { jeton: 'essai', csrf: 'essai' } : null);
+    if (chemin === '/admin/api/reprendre-local' && req.method === 'POST') {
+      if (!req.headers.origin || !modeLocalPermis(req, true) || !choixVisiteurLocal(req)) return repondreErreur(res, 403);
+      return repondreJson(res, 200, { ok: true }, { 'Cache-Control': 'no-store', 'Set-Cookie': cookieEfface('nexus_visiteur_local', { secure: cookieSecurise }) });
+    }
+
+    if (chemin === '/admin/api/etat' && req.method === 'GET') {
+      return repondreJson(res, 200, {
+        configure: modeLocalPermis(req) || auth.configure(), ...(choixVisiteurLocal(req) && modeLocalPermis(req) ? { repriseLocale: true } : {}), connecte: Boolean(s), csrf: s?.csrf ?? null,
+        exige2fa: !ouvert && auth.exiger2fa, utilisateur: !ouvert && auth.utilisateurRequis(),
+        sansAuth: ouvert, modifiable: !sansAuth && !signeProduction && auth.configure(),
+        ...(sessionReelle ? { nomAdministrateur: auth.nomUtilisateur() } : {}),
+      }, { 'Cache-Control': 'no-store' });
+    }
+
+    if (chemin === '/admin/api/prive/modules' && req.method === 'GET') {
+      if (!s) return repondreErreur(res, 401);
+      return repondreJson(res, 200, { modules: [...modules.keys()].filter(id => sessionReelle || id !== 'atelier3d') }, { 'Cache-Control': 'no-store' });
+    }
+    if (chemin === '/admin/api/installer' && req.method === 'POST') {
+      if (!limiteurConnexion.verifier('i:' + ip).ok) return repondreErreur(res, 429);
+      const c = await lireJson(req, 4096);
+      const r = await surCalcul(res, () => auth.installer(c?.code, c?.motDePasse, c?.utilisateur));
+      if (!r || res.writableEnded) return;
+      if (!r.ok) { limiteurConnexion.echec('i:' + ip); return repondreJson(res, 400, { erreur: r.erreur }); }
+      return repondreJson(res, 200, { ok: true, totp: r.totp });
+    }
+    if (chemin === '/admin/api/installer/confirmer' && req.method === 'POST') {
+      if (!limiteurConnexion.verifier('i:' + ip).ok) return repondreErreur(res, 429);
+      const c = await lireJson(req, 4096);
+      const r = await auth.confirmerInstallation(c?.code, c?.codeTotp);
+      if (!r.ok) { limiteurConnexion.echec('i:' + ip); return repondreJson(res, 400, { erreur: r.erreur }); }
+      return repondreJson(res, 200, { ok: true, secours: r.secours });
+    }
+
+    if (chemin === '/admin/api/connexion' && req.method === 'POST') {
+      // Appareil de confiance : son propre compteur, hors plafond global (voir cleAppareils plus haut).
+      const appareil = appareilConfiance(req);
+      const cle = appareil ? 'a:' + appareil : 'c:' + ip;
+      const lim = limiteurConnexion.verifier(cle), glob = appareil ? { ok: true } : limiteurGlobal.verifier('g');
+      if (!lim.ok || !glob.ok) { noterConnexion('blocage', req); alerter('blocage', ipComplete); return repondreJson(res, 429, { erreur: 'Trop de tentatives. Réessayez plus tard.' }, { 'Retry-After': Math.ceil((lim.ok ? glob : lim).reessayerMs / 1000) }); }
+      // On réserve la tentative AVANT le calcul coûteux (sinon un afflux simultané passerait la limite) ; une réussite la rend.
+      limiteurConnexion.echec(cle); if (!appareil) limiteurGlobal.echec('g');
+      const c = await lireJson(req, 4096);
+      const ok = await surCalcul(res, () => auth.verifier(c?.motDePasse, c?.code2fa, c?.utilisateur));
+      if (ok === undefined || res.writableEnded) {
+        if (res.statusCode === 429) noterConnexion('blocage', req);
+        return;
+      }
+      if (ok) {
+        limiteurConnexion.reussite(cle);
+        const nouvelle = auth.creerSession();
+        const infos = auth.session({ headers: { cookie: auth.nomCookie + '=' + nouvelle.jeton } });
+        noterConnexion('connexion', req, true); alerter('ok', ipComplete); journal('[admin] connexion réussie');
+        return repondreJson(res, 200, { ok: true, csrf: infos.csrf }, { 'Set-Cookie': [
+          cookieSession(auth.nomCookie, nouvelle.jeton, { maxAgeS: nouvelle.maxAgeS, secure: cookieSecurise }),
+          cookieAppareil(appareil ?? undefined),                          // posé ou prolongé à chaque connexion réussie
+        ] });
+      }
+      noterConnexion('refus', req); alerter('refus', ipComplete); journal('[admin] connexion refusée');
+      await new Promise((r) => setTimeout(r, 400));        // ralentit les essais en rafale
+      return repondreJson(res, 401, { erreur: 'Identifiants incorrects.' });          // même message quel que soit l'élément faux
+    }
+
+    if (chemin === '/admin/api/prive/informations' && req.method === 'GET') {
+      const cache = { 'Cache-Control': 'no-store' };
+      if (!s || (ouvert && !auth.session(req, { passif: true }))) {
+        return repondreJson(res, 401, { erreur: 'Connexion requise' }, cache);
+      }
+      try {
+        const d = stockage.lire();
+        const [stockageDonnees, docker] = await Promise.all([
+          espaceDonnees().catch(() => ({ utilise: null, disponible: null })),
+          privees.lire('conteneurs').catch(() => null),
+        ]);
+        return repondreJson(res, 200, {
+          nom: 'Iportail', version: paquet.version,
+          dernierEnregistrement: stockage.dernierEnregistrement(),
+          pages: d.pages.length, apps: Object.keys(d.apps).length, widgets: Object.keys(d.widgets).length,
+          conteneurs: docker && !docker.demo ? docker.elements.length : null,
+          stockage: stockageDonnees, credits: donneesDefaut.creditsReglages, licencePolices,
+        }, cache);
+      } catch { return repondreJson(res, 503, { erreur: 'Indisponible' }, cache); }
+    }
+    // Tout ce qui suit exige une session ; les écritures exigent en plus le jeton anti-CSRF.
+    if (!s) return repondreErreur(res, 401);
+    if (ecriture && !egalSansFuite(req.headers['x-csrf'] || '', s.csrf)) return repondreErreur(res, 403);
+
+    if (telecommande) {
+      const cache = { 'Cache-Control': 'no-store' };
+      if (parametres.size) return repondreErreur(res, 400);
+      if (req.method === 'GET') {
+        const [apple, freebox] = await Promise.all([appleTv.etat(), freeboxPlayer.etat()]);
+        if (!auth.session(req, { passif: true })) return repondreErreur(res, 401);
+        return repondreJson(res, 200, { ...freebox, appareils: [apple, ...freebox.appareils].filter(Boolean) }, cache);
+      }
+      if (req.method !== 'POST') { res.setHeader('Allow', 'GET, POST'); return repondreErreur(res, 405); }
+      try {
+        const corps = await lireJson(req, 1024);
+        if (!corps || Array.isArray(corps)) return repondreErreur(res, 400);
+        const { appareil, touche, texte } = corps;
+        const saisie = appareil === 'appletv' && touche === 'texte';
+        const champs = saisie ? ['appareil', 'touche', 'texte'] : ['appareil', 'touche'];
+        if (Object.keys(corps).length !== champs.length || !champs.every((champ) => Object.hasOwn(corps, champ)) ||
+            typeof touche !== 'string' || (saisie && !texteAppleTvValide(texte))) return repondreErreur(res, 400);
+        if (!auth.session(req, { passif: true })) return repondreErreur(res, 401);
+        let statut = 400;
+        if (appareil === 'appletv' && toucheAppleTvValide(touche)) statut = await appleTv.commander(touche, { telecommande: true, texte });
+        if (appareil === 'freebox-player') statut = await freeboxPlayer.commander(touche);
+        if (statut === 429) res.setHeader('Retry-After', '1');
+        return statut === 200 ? repondreJson(res, 200, { ok: true }, cache) : repondreErreur(res, statut);
+      } catch (e) { return repondreErreur(res, [400, 413].includes(e?.statut) ? e.statut : 503); }
+    }
+
+    if (lireAppleTv && req.method === 'GET') {
+      try {
+        const lecture = appleTv.lireAvecMetadonnees();
+        if (lecture) {
+          const etat = await lecture;
+          if (!auth.session(req, { passif: true })) return repondreErreur(res, 401);
+          return repondreJson(res, 200, presenterAppleTvCompanion(etat), { 'Cache-Control': 'no-store' });
+        }
+        // Compatibilité : la source privée existante reste disponible si Companion n’est pas configuré.
+      } catch (e) {
+        // Cause gardée dans le journal du serveur seulement (le widget restait « indisponible » sans aucune trace, 26/11/2026).
+        journal('[appletv] lecture impossible : ' + String(e?.message || 'échec').replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, '…').slice(0, 160));
+        return repondreErreur(res, 503);
+      }
+    }
+
+    if (chemin === '/admin/api/prive/diagnostic') {
+      if (req.method !== 'GET') return repondreErreur(res, 405);
+      if (!auth.session(req, { passif: true })) return repondreErreur(res, 401);
+      if (parametres.size) return repondreErreur(res, 400);
+      if (!diagnosticSources || Date.now() >= expirationDiagnostic) {
+        expirationDiagnostic = Infinity;
+        diagnosticSources = lireDiagnosticSources().finally(() => { expirationDiagnostic = Date.now() + 15_000; });
+      }
+      const sources = await diagnosticSources;
+      if (!auth.session(req, { passif: true })) return repondreErreur(res, 401);
+      return repondreJson(res, 200, { sources }, { 'Cache-Control': 'no-store' });
+    }
+
+    const routeEcheances = /^\/admin\/api\/prive\/echeances(?:\/(verifier))?$/.exec(chemin);
+    if (routeEcheances) {
+      const action = routeEcheances[1];
+      const cache = { 'Cache-Control': 'no-store' };
+      try {
+        if (!action && req.method === 'GET') return repondreJson(res, 200, echeances.lire(), cache);
+        if (action === 'verifier' && req.method === 'POST') return repondreJson(res, 200, await echeances.verifier(), cache);
+        return repondreErreur(res, 405);
+      } catch (e) { return repondreErreur(res, [400, 413].includes(e.statut) ? e.statut : 503); }
+    }
+
+    if (chemin === '/admin/api/prive/reseau') {
+      if (!['GET', 'POST'].includes(req.method)) { res.setHeader('Allow', 'GET, POST'); return repondreErreur(res, 405); }
+      if (parametres.size) return repondreErreur(res, 400);
+      try {
+        const donnees = req.method === 'GET' ? await reseau.lire() : await reseau.modifier(await lireJson(req, 1024));
+        // Une lecture peut se terminer après la fermeture de la session.
+        if (!auth.session(req, { passif: true })) return repondreErreur(res, 401);
+        return repondreJson(res, 200, donnees, { 'Cache-Control': 'no-store' });
+      } catch (e) { return repondreErreur(res, [400, 404, 413].includes(e.statut) ? e.statut : 503); }
+    }
+
+    const routeDiscord = /^\/admin\/api\/prive\/notifications\/discord(?:\/([a-z0-9-]{1,36})(\/test)?)?$/.exec(chemin);
+    if (routeDiscord) {
+      const [, id, test] = routeDiscord;
+      const cache = { 'Cache-Control': 'no-store' };
+      if (parametres.size) return repondreErreur(res, 400);
+      const sessionValide = () => Boolean(auth.session(req, { passif: true }));
+      try {
+        if (!id && req.method === 'GET') {
+          const groupes = await salonsDiscord.lire();
+          if (!sessionValide()) return repondreErreur(res, 401);
+          return repondreJson(res, 200, { groupes }, cache);
+        }
+        if (id && req.method === 'POST') {
+          const statut = test ? await salonsDiscord.tester(id)
+            : await salonsDiscord.modifier(id, await lireJson(req, 512), sessionValide);
+          return statut === 200 ? repondreJson(res, 200, { ok: true }, cache) : repondreErreur(res, statut);
+        }
+        res.setHeader('Allow', id ? 'POST' : 'GET');
+        return repondreErreur(res, 405);
+      } catch (e) { return repondreErreur(res, [400, 413].includes(e.statut) ? e.statut : 503); }
+    }
+
+    // Bilan à la demande (matin ou soir) : écriture, donc POST avec session et contrôle anti-falsification comme les autres routes.
+    const routeBilan = /^\/admin\/api\/prive\/notifications\/bilan\/(matin|soir)$/.exec(chemin);
+    if (routeBilan) {
+      if (req.method !== 'POST') {
+        res.setHeader('Allow', 'POST');
+        return repondreErreur(res, 405);
+      }
+      if (parametres.size) return repondreErreur(res, 400);
+      try {
+        await lireJson(req, 64);
+        const { statut, ...resultat } = await supervision.bilanMaintenant(routeBilan[1]);
+        return statut === 200 ? repondreJson(res, 200, resultat, { 'Cache-Control': 'no-store' }) : repondreErreur(res, statut);
+      } catch (e) { return repondreErreur(res, e.statut === 400 || e.statut === 413 ? e.statut : 503); }
+    }
+
+    const actionCentre = /^\/admin\/api\/prive\/notifications\/centre(?:\/(lire|effacer))?$/.exec(chemin);
+    if (actionCentre) {
+      const action = actionCentre[1];
+      const cache = { 'Cache-Control': 'no-store' };
+      try {
+        if (!action && req.method === 'GET') return repondreJson(res, 200, supervision.lireCentre(), cache);
+        if (!action || req.method !== 'POST') return repondreErreur(res, 405);
+        const corps = await lireJson(req, action === 'effacer' ? 4096 : 512);
+        const idValide = (id) => Number.isSafeInteger(id) && id > 0;
+        if (action === 'effacer' && corps && Object.hasOwn(corps, 'ids')) {
+          const { ids } = corps;
+          if (Object.hasOwn(corps, 'id') || !Array.isArray(ids) || !ids.length || ids.length > 200 || !ids.every(idValide)) {
+            return repondreErreur(res, 400);
+          }
+          supervision.modifierCentre(action, ids);
+        } else {
+          if (!idValide(corps?.id)) return repondreErreur(res, 400);
+          supervision.modifierCentre(action, corps.id);
+        }
+        return repondreJson(res, 200, { ok: true }, cache);
+      } catch (e) { return repondreErreur(res, e.statut === 400 || e.statut === 413 ? e.statut : 503); }
+    }
+
+    if (chemin === '/admin/api/deconnexion' && req.method === 'POST') {
+      if (s.jeton !== 'essai') noterConnexion('deconnexion', req, true);
+      auth.fermer(s.jeton);
+      const effacer = cookieEfface(auth.nomCookie, { secure: cookieSecurise });
+      const cookies = modeLocalPermis(req, true) ? [effacer, 'nexus_visiteur_local=1; Path=/; HttpOnly; SameSite=Strict'] : effacer;
+      return repondreJson(res, 200, { ok: true }, { 'Cache-Control': 'no-store', 'Set-Cookie': cookies });
+    }
+    if (chemin === '/admin/api/prive/services-supervises') {
+      if (req.method !== 'GET') {
+        res.setHeader('Allow', 'GET');
+        return repondreErreur(res, 405);
+      }
+      if (parametres.size) return repondreErreur(res, 400);
+      try { return repondreJson(res, 200, suiviServices.lire(), { 'Cache-Control': 'no-store' }); }
+      catch { return repondreErreur(res, 503); }
+    }
+    const mesure = /^\/admin\/api\/prive\/supervision\/([a-z-]+)$/.exec(chemin)?.[1];
+    if (mesure && req.method === 'GET') {
+      if (mesure !== 'notifications' && !MESURES_SUPERVISION.includes(mesure)) return repondreErreur(res, 404);
+      const fenetre = parametres.get('fenetre') ?? '24h';
+      if (mesure !== 'notifications' && (!FENETRES_SUPERVISION.includes(fenetre) || parametres.getAll('fenetre').length > 1)) {
+        return repondreErreur(res, 400);
+      }
+      try {
+        const donnees = mesure === 'notifications' ? supervision.notifications() : await supervision.lire(mesure, fenetre);
+        if (mesure === 'notifications' && privees.reseauConfigure?.()) {
+          donnees.sources.push(...decrireSourcesNotifications(new Set([TYPE_NOTIFICATION_RESEAU])));
+        }
+        if (mesure === 'notifications' && donnees.disponible) {
+          const horloge = opts.horlogeSupervision || Date.now;
+          Object.assign(donnees, lireActivitesSupervision(join(dossierDonnees, 'supervision.sqlite'),
+            stockage.lire().reglages.supervision, horloge()));
+        }
+        return repondreJson(res, 200, donnees, { 'Cache-Control': 'no-store' });
+      } catch {
+        const demo = essaiLocal(req) && (!ouvert || sansAuth) && mesure !== 'notifications' ? mesureDemo(mesure, fenetre) : null;
+        if (demo) return repondreJson(res, 200, demo, { 'Cache-Control': 'no-store' });
+        return repondreErreur(res, 503);
+      }
+    }
+    // Lecture Plex complète (avec utilisateur et appareil) : session obligatoire ; la route publique, elle, ne les renvoie jamais.
+    if (chemin === '/admin/api/prive/lecture' && req.method === 'GET') {
+      if (typeof sources.lireLecturePrivee !== 'function') return repondreErreur(res, 404);
+      try { return repondreJson(res, 200, await sources.lireLecturePrivee(), { 'Cache-Control': 'no-store' }); }
+      catch (e) { journal('[sources] lecture privée : ' + (e.message || 'échec')); return repondreErreur(res, 503); }
+    }
+    // Les états de lecture et les réglages restent derrière la session et le contrôle CSRF commun.
+    const sousRouteActualites = chemin.startsWith('/admin/api/prive/actualites/') && chemin.slice('/admin/api/prive/actualites/'.length);
+    if (sousRouteActualites) {
+      const service = await ouvrirActualites();
+      const cleSession = createHash('sha256').update(s.jeton).digest('hex');
+      return service ? service.servir(service.moteur, req, res, sousRouteActualites, parametres, cleSession) : repondreErreur(res, 503);
+    }
+    if (chemin === '/admin/api/prive/actualites' && req.method === 'GET') {
+      try {
+        const service = await ouvrirActualites();
+        const donnees = service?.moteur.widget() ?? await privees.lire('actualites');
+        return repondreJson(res, 200, donnees, { 'Cache-Control': 'no-store' });
+      } catch { return repondreErreur(res, 503); }
+    }
+    if ((chemin === '/admin/api/prive/activite-tableaux' || chemin === '/admin/api/prive/journal-activite') && req.method === 'GET') {
+      if (!activite) return repondreErreur(res, 503);
+      try { return repondreJson(res, 200, chemin.endsWith('tableaux') ? await activite.lireTableaux() : await activite.lireJournal(), { 'Cache-Control': 'no-store' }); }
+      catch { return repondreErreur(res, 503); }
+    }
+    // Avatar d'un profil de jeu (PlayStation, Xbox) : identifiant opaque de 24 caractères hexadécimaux, octets et type seulement.
+    const routeAvatar = /^\/admin\/api\/prive\/avatar\/([a-f0-9]{24})$/.exec(chemin);
+    if (routeAvatar && (req.method === 'GET' || req.method === 'HEAD')) {
+      try {
+        const img = await privees.imageAvatar(routeAvatar[1]);
+        if (!img) return repondreErreur(res, 404);
+        res.writeHead(200, { 'Content-Type': img.type, 'Content-Length': img.octets.length, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
+        return res.end(req.method === 'HEAD' ? undefined : img.octets);
+      } catch { return repondreErreur(res, 404); }
+    }
+    // Vue privée : mêmes données que Homepage, uniquement avec une session ouverte, lecture seule.
+    const routeActivite = /^\/admin\/api\/prive\/activite(?:\/([a-f0-9]{24}))?$/.exec(chemin);
+    if (routeActivite && req.method === 'GET') {
+      if (!activite) return repondreErreur(res, 503);
+      const periode = parametres.get('periode') ?? 'jour';
+      if (!['jour', 'semaine'].includes(periode)) return repondreErreur(res, 400);
+      try {
+        const donnees = routeActivite[1] ? activite.lireAppareil(routeActivite[1], periode) : activite.lire(periode);
+        return repondreJson(res, 200, donnees, { 'Cache-Control': 'no-store' });
+      } catch (e) { return repondreErreur(res, e.statut === 404 ? 404 : 503); }
+    }
+    if (chemin === '/admin/api/prive/freebox/details' || chemin === '/admin/api/prive/freebox/droits') {
+      if (req.method !== 'GET') { res.setHeader('Allow', 'GET'); return repondreErreur(res, 405); }
+      if (parametres.size) return repondreErreur(res, 400);
+      try {
+        const details = await privees.lireFreeboxNative?.('details');
+        if (!auth.session(req, { passif: true })) return repondreErreur(res, 401);
+        const donnees = chemin.endsWith('/droits') ? { droits: details?.droits ?? [] } : details ?? {};
+        return repondreJson(res, 200, donnees, { 'Cache-Control': 'no-store' });
+      } catch { return repondreErreur(res, 503); }
+    }
+    const carteServeur = /^\/admin\/api\/prive\/serveur\/(nexus|synology|freebox)$/.exec(chemin)?.[1];
+    const carteAppareil = chemin === '/admin/api/prive/kobra' ? 'kobra' : chemin === '/admin/api/prive/enedis' ? 'enedis' : null;
+    if ((carteServeur || carteAppareil) && req.method === 'GET') {
+      try {
+        const [donnees, complements] = await Promise.all([
+          privees.lire(carteServeur ? 'serveur' : carteAppareil, carteServeur),
+          carteServeur === 'freebox' ? privees.lireFreeboxNative?.('resume') : null,
+        ]);
+        return repondreJson(res, 200, complements ? { ...donnees, complements } : donnees, { 'Cache-Control': 'no-store' });
+      } catch (e) {
+        // Électricité : la raison (clés refusées ou consentement Enedis) sert au bouton « Tester la connexion » (26/11/2026).
+        if (carteAppareil === 'enedis' && ['connexion', 'consentement'].includes(e?.raison)) return repondreJson(res, 503, { erreur: e.raison });
+        return repondreErreur(res, 503);
+      }
+    }
+    const appareil = /^\/admin\/api\/prive\/appareil\/(freebox|netgear|hp)$/.exec(chemin);
+    if (appareil && req.method === 'GET') {
+      try { return repondreJson(res, 200, await privees.lire('appareil', appareil[1]), { 'Cache-Control': 'no-store' }); }
+      catch { return repondreErreur(res, 503); }
+    }
+    const autorisationAppareil = /^\/admin\/api\/prive\/(freebox|xbox)\/autoriser$/.exec(chemin)?.[1];
+    if (autorisationAppareil && req.method === 'POST') {
+      if (!limiteurConnexion.verifier('k:' + ip).ok) return repondreErreur(res, 429);
+      try {
+        const resultat = await privees.lire('autoriser-' + autorisationAppareil);
+        if (resultat.etat === 'refuse') limiteurConnexion.echec('k:' + ip);
+        return repondreJson(res, 200, resultat, { 'Cache-Control': 'no-store' });
+      } catch {
+        limiteurConnexion.echec('k:' + ip);
+        return repondreJson(res, 502, { erreur: 'Le service ne répond pas.' }, { 'Cache-Control': 'no-store' });
+      }
+    }
+    if (chemin === '/admin/api/prive/hue/appairer' && req.method === 'POST') {
+      if (!limiteurConnexion.verifier('k:' + ip).ok) return repondreErreur(res, 429);
+      try { return repondreJson(res, 200, await privees.lire('appairer-hue'), { 'Cache-Control': 'no-store' }); }
+      catch { limiteurConnexion.echec('k:' + ip); return repondreJson(res, 502, { erreur: 'Le pont Hue ne répond pas.' }); }
+    }
+    const rtspCamera = /^\/admin\/api\/prive\/camera\/([a-z][a-z0-9_]{0,23})\/rtsp$/.exec(chemin);
+    if (rtspCamera && req.method === 'POST') {
+      const corps = await lireJson(req, 4096);
+      try {
+        const statut = await cameras.enregistrer(rtspCamera[1], corps?.rtsp);
+        if (statut !== 200) return repondreErreur(res, statut);
+        return repondreJson(res, 200, { ok: true }, { 'Cache-Control': 'no-store' });
+      } catch { return repondreErreur(res, 503); }
+    }
+    const routeHls = /^\/admin\/api\/prive\/camera(?:\/([a-z][a-z0-9_]{0,23}))?\/hls\/(stream\.m3u8|hls\/(?:playlist\.m3u8|init\.mp4|segment\.m4s))$/.exec(chemin);
+    if (routeHls && req.method === 'GET') {
+      const spectateur = createHash('sha256').update(s.jeton).digest('hex');
+      spectateursCamera.set(res, () => auth.session(req, { passif: true }) ? spectateur : null);
+      return cameras.hls(routeHls[1] ?? 'chambre', routeHls[2], parametres, res, repondreErreur);
+    }
+    const routeCamera = /^\/admin\/api\/prive\/camera(?:\/([a-z][a-z0-9_]{0,23}))?(\/flux)?$/.exec(chemin);
+    if (routeCamera && req.method === 'GET') {
+      const [, nom, flux] = routeCamera;
+      if (nom === 'liste' && !flux) return repondreJson(res, 200, { cameras: cameras.noms() }, { 'Cache-Control': 'no-store' });
+      const camera = nom === 'flux' || !nom ? 'chambre' : nom;
+      if (!cameras.noms().includes(camera)) return repondreErreur(res, 404);
+      if (flux || nom === 'flux') return cameras.mp4(camera, res, repondreErreur, () => Boolean(auth.session(req, { passif: true })));
+      try {
+        const image = await cameras.lire(camera);
+        if (!auth.session(req, { passif: true })) return repondreErreur(res, 401);
+        res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': image.length, 'Cache-Control': 'no-store, private', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff' });
+        return res.end(image);
+      } catch (e) { return repondreErreur(res, e.statut === 404 ? 404 : 503); }
+    }
+    if (chemin === '/admin/api/prive/lumieres/aidot' && reglagesAiDot && ['GET', 'POST'].includes(req.method)) {
+      const cle = 'aidot:' + ip;
+      if (!limiteurBoutique.verifier(cle).ok) return repondreErreur(res, 429);
+      limiteurBoutique.echec(cle);
+      try {
+        const entree = req.method === 'POST' ? await lireJson(req, 4096) : null;
+        const appareils = await privees.lire('aidot-inventaire');
+        if (req.method === 'POST') await reglagesAiDot.enregistrer(entree, appareils);
+        return repondreJson(res, 200, await reglagesAiDot.lister(appareils), { 'Cache-Control': 'no-store' });
+      } catch (e) { return repondreErreur(res, [400, 409, 413].includes(e?.statut) ? e.statut : 503); }
+    }
+    // Compte AiDot : état lisible (cause, prochaine reprise) et bouton « Réessayer la connexion AiDot » (POST, jeton anti-CSRF exigé).
+    if (chemin === '/admin/api/prive/lumieres/aidot/etat' && req.method === 'GET') {
+      try { return repondreJson(res, 200, { etat: await privees.lire('aidot-etat') }, { 'Cache-Control': 'no-store' }); }
+      catch { return repondreErreur(res, 503); }
+    }
+    if (chemin === '/admin/api/prive/lumieres/aidot/reessayer' && req.method === 'POST') {
+      if (!limiteurConnexion.verifier('aidot-reessai:' + ip).ok) return repondreErreur(res, 429);
+      limiteurConnexion.echec('aidot-reessai:' + ip);
+      try { return repondreJson(res, 200, { etat: await privees.lire('aidot-reessayer') }, { 'Cache-Control': 'no-store' }); }
+      catch (e) { return repondreErreur(res, [404, 409, 429].includes(e?.statut) ? e.statut : 503); }
+    }
+    if (chemin === '/admin/api/prive/maison/activite' && req.method === 'GET') {
+      if (!activite) return repondreErreur(res, 503);
+      try { return repondreJson(res, 200, { evenements: activite.lireMaison() }, { 'Cache-Control': 'no-store' }); }
+      catch { return repondreErreur(res, 503); }
+    }
+    const directMaison = /^\/admin\/api\/prive\/camera\/([a-z][a-z0-9_]{0,23})\/direct$/.exec(chemin);
+    if (directMaison && req.method === 'POST') {
+      const nom = directMaison[1];
+      if (!cameras?.noms().includes(nom)) return repondreErreur(res, 404);
+      try {
+        activite?.noterDirectMaison(nom[0].toUpperCase() + nom.slice(1).replaceAll('_', ' '));
+        return repondreJson(res, 200, { ok: true }, { 'Cache-Control': 'no-store' });
+      } catch { return repondreErreur(res, 503); }
+    }
+    if (chemin === '/admin/api/prive/maison/energie' && req.method === 'GET') {
+      const source = privees.energieMaison;
+      const tarifKwh = stockage.lire().reglages.maison?.tarifKwh ?? null;
+      const donnees = source?.lire() ?? { lampes: [], maison: null };
+      return repondreJson(res, 200, { ...donnees, tarifKwh }, { 'Cache-Control': 'no-store' });
+    }
+    if (chemin === '/admin/api/prive/lumieres/historique' && req.method === 'GET') {
+      try {
+        const d = await privees.lire('historique-lumieres');
+        const lampes = d.lampes.map((l) => ({ id: identifiantMaison(l.id), periodes: l.periodes }));
+        const { debut, fin } = d;
+        return repondreJson(res, 200, { debut, fin, lampes }, { 'Cache-Control': 'no-store' }); }
+      catch { return repondreErreur(res, 503); }
+    }
+    if (chemin === '/admin/api/prive/lumieres' && req.method === 'GET') {
+      try {
+        const d = await privees.lire('lumieres');
+        const elements = d.elements.map((lampe) => {
+          const { id, nom, piece, luminosite, capacites, kelvin, teinte, rgb, groupeHA, observeLe, expireLe } = lampe;
+          const etat = etatLumiereActuel(lampe);
+          const validiteMs = etat !== 'indisponible' && Number.isFinite(expireLe) ? Math.max(0, expireLe - Date.now()) : undefined;
+          return { id: id ? identifiantMaison(id) : null, nom, piece, etat, cause: causeLumiere(lampe),
+            luminosite: etat === 'indisponible' ? null : luminosite, capacites, kelvin, teinte, rgb, observeLe, validiteMs,
+            groupe: groupeHA === true || /^(?:groupe:|aidot:groupe:)/.test(id ?? '') };
+        });
+        const problemes = (d.problemes ?? []).map((c) => LIBELLES_CAUSES[c]).filter(Boolean);
+        return repondreJson(res, 200, { demo: d.demo, elements, problemes }, { 'Cache-Control': 'no-store' }); }
+      catch { return repondreErreur(res, 503); }
+    }
+    if (chemin === '/admin/api/prive/lumieres/commande' && req.method === 'POST') {
+      if (!limiteurConnexion.verifier('lumiere:' + ip).ok) return repondreErreur(res, 429);
+      const c = await lireJson(req, 2048);
+      try { await privees.lire('commande-lumiere', { id: c?.id, action: c?.action, valeur: c?.valeur }); return repondreJson(res, 200, { ok: true, termineLe: Date.now() }, { 'Cache-Control': 'no-store' }); }
+      catch (e) { limiteurConnexion.echec('lumiere:' + ip); return repondreJson(res, [400, 404, 501, 502, 503].includes(e.statut) ? e.statut : 400, { erreur: e.statut === 501 ? 'jeton-absent' : 'refus' }); }
+    }
+    // Scènes enregistrées sur le pont Hue et scènes locales de Maison (MAISON_SCENES) : liste, puis activation (POST : session + jeton anti-CSRF exigés plus haut).
+    if (chemin === '/admin/api/prive/scenes' && req.method === 'GET') {
+      try { return repondreJson(res, 200, await privees.lire('scenes'), { 'Cache-Control': 'no-store' }); }
+      catch { return repondreErreur(res, 503); }
+    }
+    if (chemin === '/admin/api/prive/scenes/activer' && req.method === 'POST') {
+      if (!limiteurConnexion.verifier('scene:' + ip).ok) return repondreErreur(res, 429);
+      const c = await lireJson(req, 1024);
+      try { await privees.lire('scenes-activer', c?.id); return repondreJson(res, 200, { ok: true }, { 'Cache-Control': 'no-store' }); }
+      catch (e) { limiteurConnexion.echec('scene:' + ip); return repondreJson(res, [404, 409, 503].includes(e?.statut) ? e.statut : 400, { erreur: 'refus' }, { 'Cache-Control': 'no-store' }); }
+    }
+    const fichiersRoute = /^\/admin\/api\/prive\/fichiers\/(etat|liste|contenu|dossier|renommer|deplacer|supprimer|envoi|reglages|partages|partager|revoquer|copier|fichier|ecrire|corbeille|restaurer|purger)$/.exec(chemin);
+    if (fichiersRoute) {
+      const action = fichiersRoute[1];
+      if (action === 'etat' && req.method === 'GET') return repondreJson(res, 200, { actif: Boolean(fichiers) }, { 'Cache-Control': 'no-store' });
+      if (!fichiers) return repondreErreur(res, 404);
+      if (!limiteurFichiers.verifier(ip).ok) return repondreErreur(res, 429);
+      limiteurFichiers.echec(ip);
+      try {
+        const rel = parametres.get('chemin') ?? '';
+        if (req.method === 'GET' && action === 'reglages') return repondreJson(res, 200, await fichiers.lireReglages(), { 'Cache-Control': 'no-store' });
+        if (req.method === 'GET' && action === 'partages') return repondreJson(res, 200, { partages: await partages.lister(), urlPublique: urlPubliquePartage }, { 'Cache-Control': 'no-store' });
+        if (req.method === 'GET' && action === 'corbeille') return repondreJson(res, 200, await fichiers.listerCorbeille(), { 'Cache-Control': 'no-store' });
+        if (req.method === 'GET' && action === 'liste') return repondreJson(res, 200, await fichiers.lister(rel), { 'Cache-Control': 'no-store' });
+        if (req.method === 'GET' && action === 'contenu') {
+          const f = await fichiers.lire(rel, { telecharger: parametres.get('telecharger') === '1', plage: req.headers.range });
+          const entetes = { ...f.entetes, 'Cache-Control': 'no-store', 'Content-Length': f.fin - f.debut + 1 || 0 };
+          if (f.partiel) entetes['Content-Range'] = `bytes ${f.debut}-${f.fin}/${f.taille}`;
+          res.writeHead(f.partiel ? 206 : 200, entetes);
+          if (!f.flux) return res.end();
+          f.flux.on('error', () => res.destroy());
+          return f.flux.pipe(res);
+        }
+        if (req.method === 'POST' && action === 'envoi') {
+          const taille = Number(req.headers['content-length']);
+          const r = await fichiers.televerser(parametres.get('dossier') ?? '', parametres.get('nom') ?? '', req, { taille });
+          return repondreJson(res, 200, { ok: true, ...r }, { 'Cache-Control': 'no-store' });
+        }
+        if (req.method === 'POST') {
+          const c = await lireJson(req, action === 'ecrire' ? 700 * 1024 : 8192);
+          if (action === 'ecrire') return repondreJson(res, 200, { ok: true, ...(await fichiers.ecrireTexte(c?.chemin, c?.contenu, c?.modifie)) }, { 'Cache-Control': 'no-store' });
+          if (action === 'restaurer') return repondreJson(res, 200, { ok: true, ...(await fichiers.restaurer(c?.nom)) }, { 'Cache-Control': 'no-store' });
+          if (action === 'dossier') await fichiers.creerDossier(c?.chemin);
+          else if (action === 'fichier') await fichiers.creerFichier(c?.chemin);
+          else if (action === 'copier') await fichiers.copier(c?.chemin, c?.vers);
+          else if (action === 'purger') await fichiers.purger(c?.nom);
+          else if (action === 'renommer') await fichiers.renommer(c?.chemin, c?.nom);
+          else if (action === 'deplacer') await fichiers.deplacer(c?.chemin, c?.vers);
+          else if (action === 'supprimer') await fichiers.supprimer(c?.chemin);
+          else if (action === 'reglages') await fichiers.ecrireReglages({ favoris: c?.favoris, style: c?.style });
+          else if (action === 'partager') { const lien = await partages.creer({ chemin: c?.chemin, duree: c?.duree, motDePasse: c?.motDePasse ?? '', limite: c?.limite ?? null }); return repondreJson(res, 200, { ...lien, url: urlPubliquePartage ? urlPubliquePartage + '/partage/' + lien.id : '' }, { 'Cache-Control': 'no-store' }); }
+          else if (action === 'revoquer') await partages.revoquer(c?.id);
+          else return repondreErreur(res, 405);
+          return repondreJson(res, 200, { ok: true }, { 'Cache-Control': 'no-store' });
+        }
+        return repondreErreur(res, 405);
+      } catch (e) {
+        if (res.headersSent) return res.destroy();
+        const statut = [400, 404, 409, 413, 416].includes(e?.statut) ? e.statut : 503;
+        return repondreErreur(res, statut, statut === 503 ? 'Service indisponible.' : e.message);
+      }
+    }
+    const boutiqueRoute = /^\/admin\/api\/prive\/boutique\/([a-z]+)(?:\/([a-z][a-z0-9-]{0,39}))?$/.exec(chemin);
+    if (boutiqueRoute && boutique) {
+      const [, action, id] = boutiqueRoute;
+      const repondre = (donnees) => repondreJson(res, 200, donnees, { 'Cache-Control': 'no-store' });
+      try {
+        if (req.method === 'GET') {
+          if (action === 'liste' && !id) return repondre({ services: await boutique.lister() });
+          if (action === 'fiche' && id) return repondre(await boutique.fiche(id));
+          if (action === 'service' && id) return repondre(await boutique.lire(id));
+        }
+        if (req.method === 'POST' && (id && ['acces', 'test'].includes(action))) {
+          if (!limiteurBoutique.verifier(ip).ok) return repondreErreur(res, 429);
+          // Les tests réussis consomment aussi le quota réseau.
+          limiteurBoutique.echec(ip);
+          const corps = await lireJson(req, id === 'xbox' ? 20 * 1024 : 8192);
+          if (action === 'test') return repondre(await boutique.tester(id, corps?.champs));
+          await boutique.modifierAcces(id, corps?.champs);
+          return repondre({ ok: true });
+        }
+        return repondreErreur(res, 404);
+      } catch (e) {
+        const statut = [400, 404, 409, 413, 429, 503].includes(e?.statut) ? e.statut : 503;
+        const message = statut === 503 && !(e instanceof ErreurSessionXbox) ? 'Service indisponible.' : e.message;
+        return repondreJson(res, statut, { erreur: message },
+          { 'Cache-Control': 'no-store' });
+      }
+    }
+    const riche = /^\/admin\/api\/prive\/service-riche\/([a-z]+)$/.exec(chemin)?.[1];
+    if (chemin === '/admin/api/prive/sorties' && (parametres.has('debut') || parametres.has('fin'))) {
+      if (req.method !== 'GET') { res.setHeader('Allow', 'GET'); return repondreErreur(res, 405); }
+      const fenetre = periodeCalendrier(parametres);
+      if (!fenetre) return repondreErreur(res, 400);
+      try {
+        const donnees = await privees.lireCalendrier(fenetre, boutique && ((nom) => boutique.lireServiceRiche(nom, fenetre)));
+        if (!auth.session(req, { passif: true }) && !ouvert) return repondreErreur(res, 401);
+        if (donnees.demo && !(essaiLocal(req) && (!ouvert || sansAuth))) return repondreErreur(res, 503);
+        return repondreJson(res, 200, donnees, { 'Cache-Control': 'no-store, private' });
+      } catch { return repondreErreur(res, 503); }
+    }
+    if (req.method === 'GET' && (riche || chemin === '/admin/api/prive/machines')) {
+      const format = parametres.get('format') ?? 'complet';
+      if (parametres.size > (parametres.has('format') ? 1 : 0) || !['compact', 'complet'].includes(format)) {
+        return repondreErreur(res, 400);
+      }
+      try {
+        const demonstration = essaiLocal(req) && (!ouvert || sansAuth);
+        const donnees = riche ? await (boutique ? boutique.lireServiceRiche(riche, format) : privees.lireServiceRiche(riche, { format }))
+          : await lireMachines({ historique: format === 'complet', demonstration });
+        if (donnees.demo && !demonstration) return repondreErreur(res, 503);
+        return repondreJson(res, 200, donnees, { 'Cache-Control': 'no-store' });
+      } catch (erreur) {
+        return repondreErreur(res, erreur?.statut === 404 ? 404 : 503);
+      }
+    }
+    const prefixeConteneur = '/admin/api/prive/conteneur/';
+    const resumeConteneurs = chemin === '/admin/api/prive/conteneurs-resume';
+    if (req.method === 'GET' && (resumeConteneurs || chemin.startsWith(prefixeConteneur))) {
+      const nom = resumeConteneurs ? undefined : chemin.slice(prefixeConteneur.length);
+      if (!resumeConteneurs && !nomConteneurDetailValide(nom)) return repondreErreur(res, 404);
+      try {
+        const donnees = resumeConteneurs ? await privees.lire('conteneurs-resume') : await privees.lire('conteneur-detail', nom);
+        if (donnees.demo && !(essaiLocal(req) && (!ouvert || sansAuth))) return repondreErreur(res, 503);
+        return repondreJson(res, 200, donnees, { 'Cache-Control': 'no-store' });
+      } catch (e) {
+        return repondreErreur(res, e?.statut === 404 ? 404 : 503);
+      }
+    }
+    let mp = /^\/admin\/api\/prive\/(conteneurs|service\/([a-z]+))$/.exec(chemin);
+    if (mp && req.method === 'GET') {
+      const nom = mp[1] === 'conteneurs' ? 'conteneurs' : 'service', arg = mp[2];
+      if (nom === 'service' && !SERVICES_PRIVES.includes(arg)) return repondreErreur(res, 404);
+      try {
+        const d = nom === 'service' ? await boutique?.lire(arg, { legacy: true }) : null;
+        return repondreJson(res, 200, d ?? await privees.lire(nom, arg), { 'Cache-Control': 'no-store' });
+      }
+      catch (e) {
+        journal('[prive] ' + nom + ' : ' + (e.message || 'échec'));
+        return repondreErreur(res, 503, e instanceof ErreurSessionXbox ? e.message : '');
+      }
+    }
+    // Accès aux services (adresse + clé) : l'interface écrit, elle ne relit jamais une clé (seulement son état).
+    if (chemin === '/admin/api/prive/acces' && req.method === 'GET') {
+      if (!acces) return repondreErreur(res, 404);
+      return repondreJson(res, 200, { services: acces.etat() }, { 'Cache-Control': 'no-store' });
+    }
+    // Exporter le coffre (26/11/2026, idée validée du propriétaire) : toutes les valeurs du coffre au format .env, pour sa
+    // sauvegarde personnelle. Mêmes garde-fous que « Afficher la clé » : session, CSRF, mot de passe ressaisi, limiteur, no-store.
+    if (chemin === '/admin/api/prive/coffre/exporter' && req.method === 'POST') {
+      if (!coffre || sansAuth || !auth.configure()) return repondreErreur(res, 404);
+      const lim = limiteurConnexion.verifier('r:' + ip);
+      if (!lim.ok) return repondreErreur(res, 429);
+      const c = await lireJson(req, 4096);
+      const ok = await surCalcul(res, () => auth.verifierMotDePasse(c?.motDePasse));
+      if (ok === undefined || res.writableEnded) return;
+      if (!ok) { limiteurConnexion.echec('r:' + ip); return repondreJson(res, 400, { erreur: 'Mot de passe incorrect.' }); }
+      const noms = coffre.noms().filter((nom) => /^[A-Z][A-Z0-9_]*$/.test(nom)).sort();
+      const ligneEnv = (nom) => {
+        const v = coffre.lire(nom);
+        return typeof v === 'string' ? nom + '="' + v.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n') + '"' : null;
+      };
+      const texte = ['# Coffre du Iportail, exporté le ' + new Date().toISOString().slice(0, 10) + '.',
+        '# À garder en lieu sûr : ce fichier contient toutes les clés en clair.', ...noms.map(ligneEnv).filter(Boolean)].join('\n') + '\n';
+      journal('[admin] coffre exporté (' + noms.length + ' valeurs) depuis ' + ipComplete);   // jamais de valeur dans le journal
+      return repondreJson(res, 200, { texte, nombre: noms.length }, { 'Cache-Control': 'no-store' });
+    }
+    // Voir les clés du coffre d'un service (choix du propriétaire, 26/11/2026) : la session d'administration suffit pour LIRE
+    // (route admin : session + jeton CSRF) ; c'est la MODIFICATION d'une clé qui redemande le mot de passe (route suivante).
+    // Seules les clés rangées au coffre sortent, jamais une variable d'environnement ; le journal ne note jamais de valeur.
+    const revelerAcces = /^\/admin\/api\/prive\/acces\/([a-z]+)\/reveler$/.exec(chemin);
+    if (revelerAcces && req.method === 'POST') {
+      if (!acces || !Object.hasOwn(ACCES, revelerAcces[1])) return repondreErreur(res, 404);
+      const valeurs = Object.fromEntries(ACCES[revelerAcces[1]].filter((d) => d.secret)
+        .map((d) => [d.id, acces.reveler(revelerAcces[1], d.id)]).filter(([, v]) => v));
+      if (Object.keys(valeurs).length) journal('[admin] clés du service « ' + revelerAcces[1] + ' » affichées depuis ' + ipComplete);
+      return repondreJson(res, 200, { valeurs }, { 'Cache-Control': 'no-store' });
+    }
+    const accesService = /^\/admin\/api\/prive\/acces\/([a-z]+)$/.exec(chemin);
+    if (accesService && req.method === 'POST') {
+      if (!acces) return repondreErreur(res, 404);
+      const lim = limiteurConnexion.verifier('k:' + ip);
+      if (!lim.ok) return repondreErreur(res, 429);
+      const c = await lireJson(req, accesService[1] === 'xbox' ? 20 * 1024 : 8192);
+      // Modifier ou effacer une CLÉ redemande le mot de passe (26/11/2026) ; adresses et réglages non secrets : la session suffit.
+      const secrets = new Set((ACCES[accesService[1]] ?? []).filter((d) => d.secret).map((d) => d.id));
+      const touches = [...Object.keys(c?.champs && typeof c.champs === 'object' ? c.champs : {}), ...(Array.isArray(c?.supprimer) ? c.supprimer : [])];
+      if (!sansAuth && auth.configure() && touches.some((id) => secrets.has(id))) {
+        const ok = await surCalcul(res, () => auth.verifierMotDePasse(c?.motDePasse));
+        if (ok === undefined || res.writableEnded) return;
+        if (!ok) { limiteurConnexion.echec('k:' + ip); return repondreJson(res, 400, { erreur: 'Mot de passe administrateur incorrect.' }); }
+      }
+      try {
+        const champs = acces.ecrire(accesService[1], c?.champs && typeof c.champs === 'object' && !Array.isArray(c.champs) ? c.champs : {}, c?.supprimer);
+        journal('[admin] accès au service « ' + accesService[1] + ' » mis à jour');   // jamais de valeur dans le journal
+        return repondreJson(res, 200, { ok: true, champs }, { 'Cache-Control': 'no-store' });
+      } catch (e) {
+        limiteurConnexion.echec('k:' + ip);                    // seules les demandes refusées comptent (5 par quart d'heure)
+        return repondreJson(res, e.statut === 404 ? 404 : 400, { erreur: e.statut ? e.message : 'Valeur invalide.' });
+      }
+    }
+    if (chemin === '/admin/api/prive/appareils-detectes' && req.method === 'GET')
+      return repondreJson(res, 200, { appareils: annoncesLan.lire() }, { 'Cache-Control': 'no-store' });
+    if (chemin === '/admin/api/prive/journal-connexions') {
+      if (req.method !== 'GET') return repondreErreur(res, 405);
+      const jours = Number(parametres.get('jours') ?? 7), type = parametres.get('type') ?? '';
+      const recherche = (parametres.get('q') ?? '').trim(), avant = Number(parametres.get('avant') ?? 0);
+      if (![1,7,30].includes(jours) || !['','connexion','refus','blocage','deconnexion','visite'].includes(type) ||
+          recherche.length > 80 || !Number.isSafeInteger(avant) || avant < 0) return repondreErreur(res, 400);
+      try { return repondreJson(res, 200, { ...connexions.lire({ jours,type,recherche,avant }), sessionsOuvertes:auth.nombreSessions() }, { 'Cache-Control':'private, no-store' }); }
+      catch { return repondreErreur(res, 503); }
+    }
+    if (chemin === '/admin/api/journal-acces' && req.method === 'GET')
+      return repondreJson(res, 200, { secoursRestants: auth.secoursRestants() }, { 'Cache-Control': 'no-store' });
+    if (chemin === '/admin/api/ressources' && req.method === 'GET') {
+      const lister = (sous, ext) => readdirSync(join(RACINE, 'assets', sous)).filter((f) => ext.test(f) && !f.startsWith('.')).sort();
+      return repondreJson(res, 200, { icones: lister('icons', /\.(svg|png|webp)$/i), fonds: lister('fond', /\.(webp|jpg|png|svg)$/i) }, { 'Cache-Control': 'no-store' });
+    }
+    if (chemin === '/admin/api/securite/mot-de-passe-requis' && req.method === 'POST') {
+      if (signeProduction || sansAuth) return repondreJson(res, 403, { erreur: 'Réglage indisponible sur ce serveur.' });
+      if (!auth.configure()) return repondreJson(res, 400, { erreur: 'Définissez d’abord un mot de passe.' });
+      const c = await lireJson(req, 4096);
+      if (typeof c?.requis !== 'boolean') return repondreJson(res, 400, { erreur: 'Demande invalide.' });
+      const ecrire = (actif) => { writeFileSync(fichierOuvert, JSON.stringify({ actif }), { mode: 0o600 }); ouvertPersistant = actif; };
+      if (c.requis === false) {
+        if (!adressePrivee(req.socket.remoteAddress)) return repondreJson(res, 403, { erreur: 'Possible seulement depuis le réseau privé.' });
+        const lim = limiteurConnexion.verifier('m:' + ip);
+        if (!lim.ok) return repondreErreur(res, 429);
+        const ok = await surCalcul(res, () => auth.verifierMotDePasse(c.motDePasse));
+        if (ok === undefined || res.writableEnded) return;
+        if (!ok) { limiteurConnexion.echec('m:' + ip); return repondreJson(res, 400, { erreur: 'Mot de passe incorrect.' }); }
+        ecrire(true); journal('[admin] ⚠ Mot de passe DÉSACTIVÉ depuis ' + ipComplete);
+        notifieur.envoyer(`Nexus : le mot de passe de l’administration a été désactivé (réseau privé) depuis ${ipComplete}.`, { priorite: 'refus' });
+        return repondreJson(res, 200, { ok: true, sansAuth: true });
+      }
+      ecrire(false); journal('[admin] Mot de passe réactivé.');
+      const nouvelle = auth.creerSession();                  // l'utilisateur reste connecté après la réactivation
+      const infos = auth.session({ headers: { cookie: auth.nomCookie + '=' + nouvelle.jeton } });
+      return repondreJson(res, 200, { ok: true, sansAuth: false, csrf: infos.csrf }, { 'Set-Cookie': cookieSession(auth.nomCookie, nouvelle.jeton, { maxAgeS: nouvelle.maxAgeS, secure: cookieSecurise }) });
+    }
+    if (chemin === '/admin/api/mot-de-passe' && req.method === 'POST') {
+      const lim = limiteurConnexion.verifier('m:' + ip);
+      if (!lim.ok) return repondreErreur(res, 429);
+      const c = await lireJson(req, 4096);
+      const r = await surCalcul(res, () => auth.changer(c?.actuel, c?.nouveau));
+      if (!r || res.writableEnded) return;
+      if (!r.ok) { limiteurConnexion.echec('m:' + ip); return repondreJson(res, 400, { erreur: r.erreur }); }
+      const nouvelle = auth.creerSession();
+      const infos = auth.session({ headers: { cookie: auth.nomCookie + '=' + nouvelle.jeton } });
+      return repondreJson(res, 200, { ok: true, csrf: infos.csrf }, { 'Set-Cookie': cookieSession(auth.nomCookie, nouvelle.jeton, { maxAgeS: nouvelle.maxAgeS, secure: cookieSecurise }) });
+    }
+    if (chemin === '/admin/api/disposition' && req.method === 'GET') return repondreJson(res, 200, { ...stockage.lire(), modulesActifs: [...modules.keys()].filter(id => sessionReelle || id !== 'atelier3d') }, { 'Cache-Control': 'no-store' });
+    if (chemin === '/admin/api/disposition' && req.method === 'PUT') {
+      const r = stockage.ecrire(await lireJson(req, 256 * 1024));
+      if (r.ok) { journal('[admin] disposition enregistrée (rev ' + r.disposition.rev + ')'); return repondreJson(res, 200, r.disposition); }
+      return repondreJson(res, r.conflit ? 409 : 400, { erreur: r.erreurs[0], details: r.erreurs.slice(0, 20) });
+    }
+    return null;
+  }
+
+  // Le lecteur du direct construit une URL MSE locale dans ces seuls documents.
+  const cspCamera = { csp: CSP.replace("media-src 'self'", "media-src 'self' blob:") };
+
+  // ---------- Routage commun ----------
+  function gestionnaire(admin) {
+    return async (req, res) => {
+      try {
+        if (admin && hotesAdmin.length && !hotesAdmin.includes((req.headers.host || '').toLowerCase())) return repondreErreur(res, 403);
+        const url = new URL(req.url, 'http://x');
+        const chemin = url.pathname;
+        const proprietaire = proprietaireRoute(chemin);
+        if (proprietaire && !modules.has(proprietaire)) return repondreErreur(res, 404);
+        const ressource = /^\/app\/modules\/([a-z][a-z0-9-]*)\/([a-zA-Z0-9_.-]+\.(?:js|css))$/.exec(chemin);
+        if (ressource) {
+          const module = modules.get(ressource[1]);
+          if (!module?.servirInterface || !['HEAD', 'GET'].includes(req.method)) return repondreErreur(res, 404);
+          if (module.portee === 'privee' && !admin) return repondreErreur(res, 404);
+          if (module.portee === 'privee' && !auth.session(req, { passif: true }) && (ressource[1] === 'atelier3d' || !accesLocalSansMotDePasse(req))) return repondreErreur(res, 401);
+          return module.servirInterface(req, res, ressource[2]);
+        }
+        if (admin) {
+          const module = [...modules.values()].find(m => m.accepte?.(chemin));
+          if (module) {
+            enTetesSecurite(res);
+            if (!auth.session(req, { passif: true })) return repondreErreur(res, 401);
+            if (!['HEAD', 'GET'].includes(req.method)) {
+              const origine = (cookieSecurise || req.socket.encrypted ? 'https://' : 'http://') + req.headers.host;
+              if (!['POST', 'DELETE', 'PUT', 'PATCH'].includes(req.method) || req.headers.origin !== origine) return repondreErreur(res, 403);
+            }
+            return await module.servir(req, res, url);
+          }
+        }
+        const estAdmin = admin && (chemin === '/admin' || chemin.startsWith('/admin/'));
+        const ecritureAdmin = estAdmin && chemin.startsWith('/admin/api/');
+        if (!['GET', 'HEAD'].includes(req.method) && !ecritureAdmin) { res.setHeader('Allow', 'GET, HEAD'); return repondreErreur(res, 405); }
+
+        // Compter aussi une arrivée directe sur une autre adresse, sans conserver son chemin ni ses paramètres.
+        const documentNavigue = req.headers['sec-fetch-dest'] === 'document' ||
+          (!req.headers['sec-fetch-dest'] && /\btext\/html\b/i.test(req.headers.accept || ''));
+        const accueilPartage = /^\/partage\/[A-Za-z0-9_-]{22}$/.test(chemin) && partages;
+        if (documentNavigue && chemin !== '/' && !accueilPartage && !(estAdmin && ['/admin', '/admin/'].includes(chemin))) {
+          noterVisite(req, 'Autre page');
+        }
+        if (chemin === ENTREE_IMPRIMANTE) {
+          if (!admin || !modules.has('atelier3d')) return repondreErreur(res, 404);
+          enTetesSecurite(res);
+          const destination = auth.session(req, { passif: true }) ? '/admin/atelier3d/' : '/?ouvrir=imprimante';
+          res.writeHead(303, { Location: destination, 'Cache-Control': 'private, no-store' });
+          return res.end();
+        }
+        if (estAdmin) {
+          enTetesSecurite(res);
+          if (chemin === '/admin') { res.writeHead(308, { Location: '/admin/' }); return res.end(); }
+          if (chemin.startsWith('/admin/api/')) { const r = await apiAdmin(req, res, chemin, url.searchParams); return r === null ? repondreErreur(res, 404) : undefined; }
+          const session = auth.session(req, { passif: true });
+          const ouvert = accesLocalSansMotDePasse(req);
+          const installation = !session && !ouvert && !auth.configure();
+          if (chemin === '/admin/') {
+            if (installation || session || ouvert) noterVisite(req, 'Administration');
+            if (installation) return servirAdminWeb(req, res, 'installation.html');
+            if (session || ouvert) return servirAdminWeb(req, res, 'index.html', cspCamera);
+            res.writeHead(303, { Location: '/' });
+            return res.end();
+          }
+          if (chemin.startsWith('/admin/app/')) {
+            const relatif = chemin.slice('/admin/app/'.length);
+            let nom;
+            try { nom = decodeURIComponent(relatif).split('/').filter(Boolean).join('/'); }
+            catch { return repondreErreur(res, 400); }
+            // Le statique décode aussi les URL et accepte les séparateurs répétés.
+            if (/^atelier\.(html|js|css)$/i.test(nom)) {
+              if (!essaiLocal(req)) return repondreErreur(res, 404);
+              if ((!sansAuth || !ouvert) && !session) return repondreErreur(res, 401);
+              return servirAdminWeb(req, res, nom, nom === 'atelier.html' ? cspCamera : undefined);
+            }
+            if (installation && ['installation.js', 'admin.css'].includes(nom)) return servirAdminWeb(req, res, relatif);
+            if (!session && !ouvert) return repondreErreur(res, 401);
+            return servirAdminWeb(req, res, relatif);
+          }
+          return repondreErreur(res, 404);
+        }
+
+        enTetesSecurite(res);
+        if (chemin === '/robots.txt') { res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end(req.method === 'HEAD' ? undefined : ROBOTS); }
+        if (chemin === '/') {
+          noterVisite(req, 'Accueil');
+          return servirWeb(req, res, 'index.html', { ...(admin && cspCamera), cacheReponse: 'private, no-store' });
+        }
+        if (chemin === '/manifest.webmanifest') return servirWeb(req, res, 'manifest.webmanifest');   // « Ajouter à l'écran d'accueil » : nom, plein écran, icône
+        if (accueilPartage) {
+          noterVisite(req, 'Partage');
+          return servirWeb(req, res, 'partage.html', { cacheReponse: 'private, no-store' });
+        }
+        // Ancien chemin de FileBrowser (« /share/<identifiant> ») : message clair, code 410, l'identifiant n'est ni lu, ni affiché, ni transmis.
+        if (/^\/share(\/|$)/.test(chemin) && partages) {
+          res.writeHead(410, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': pageAncienLien.length });
+          return res.end(req.method === 'HEAD' ? undefined : pageAncienLien);
+        }
+        if (chemin.startsWith('/app/')) return servirWeb(req, res, chemin.slice('/app/'.length));
+        if (chemin.startsWith('/icones-boutique/')) {
+          const nom = chemin.slice('/icones-boutique/'.length);
+          if (!NOM_ICONE_BOUTIQUE.test(nom)) return repondreErreur(res, 404);
+          const publiee = Object.values(projectionPublique(stockage.lire()).apps).some((a) => a.icone === chemin);
+          const session = admin && auth && (auth.session(req, { passif: true }) || accesLocalSansMotDePasse(req));
+          if (!publiee && !session) return repondreErreur(res, 404);
+          let servir;
+          try { servir = creerStatique(join(dossierDonnees, 'icones-boutique'), { cache: 'private, no-store' }); }
+          catch { return repondreErreur(res, 404); }
+          return servir(req, res, nom);
+        }
+        if (chemin.startsWith('/fonds/')) return servirFonds(req, res, chemin.slice('/fonds/'.length));
+        if (chemin.startsWith('/assets/')) return servirAssets(req, res, chemin.slice('/assets/'.length));
+        const r = await apiPublique(req, res, chemin, url.searchParams, admin);
+        if (r === null) return repondreErreur(res, 404);
+      } catch (e) {
+        if (res.headersSent) return res.destroy();
+        const statut = e && Number.isInteger(e.statut) ? e.statut : 500;
+        if (statut === 500) journal('[erreur] ' + (e && e.message ? e.message : 'inconnue'));
+        repondreErreur(res, statut);
+      }
+    };
+  }
+
+  function creer(admin) {
+    const s = createServer({ maxHeaderSize: 16 * 1024 }, gestionnaire(admin));
+    s.headersTimeout = 10_000; s.requestTimeout = 15_000; s.keepAliveTimeout = 5_000; s.maxRequestsPerSocket = 200;
+    return s;
+  }
+  const admin = role === 'public' ? null : creer(true);
+  if (admin) {
+    if (env.NODE_ENV === 'production' && env.DEV !== '1') admin.once('listening', () => annoncesLan.demarrer());
+    admin.once('close', () => annoncesLan.arreter());
+    admin.once('close', () => connexions.fermer());
+    admin.once('listening', () => cameras.demarrer());
+    admin.once('close', () => cameras.arreter().catch(() => journal('[camera] Arrêt du relais indisponible.')));
+    if (modules.has('actualites')) admin.once('listening', () => { void ouvrirActualites().then((service) => { if (admin.listening) service?.moteur.demarrer(); }); });
+    admin.once('close', () => { void actualites?.then((service) => service?.moteur.arreter()); });
+    admin.once('listening', () => supervision.demarrer());
+    if (env.DEV !== '1' && privees.reseauConfigure) {
+      admin.once('listening', () => reseau.demarrer(privees.reseauConfigure));
+      admin.once('close', () => reseau.arreter());
+    }
+    admin.once('listening', () => echeances.demarrer());
+    admin.once('listening', () => suiviServices.demarrer());
+    admin.once('close', () => { void suiviServices.arreter()?.catch(() => {}); });
+    admin.once('close', () => echeances.arreter());
+    if (modules.has('maison')) admin.once('listening', () => privees.energieMaison?.demarrer());
+    admin.once('close', () => privees.energieMaison?.arreter());
+    if (vigilance) {
+      admin.once('listening', () => {
+        const arreter = surveillerVigilance({ lire: vigilance, fichier: join(dossierDonnees, 'supervision.sqlite'),
+          reglages: () => stockage.lire().reglages, horloge: opts.horlogeSupervision, journal, noterDiscord });
+        admin.once('close', arreter);
+      });
+    }
+    admin.once('close', () => supervision.arreter().catch(() => journal('[supervision] arrêt indisponible'))
+      .finally(() => { try { activite?.fermer(); } catch { journal('[activite] arrêt indisponible'); } }));
+  }
+  const arreterModules = () => Promise.all([...modules.values()].map(m => m.arreter?.()));
+  admin?.once('close', () => { void arreterModules(); });
+  return { arreterModules, role, publique: role === 'prive' ? null : creer(false), admin, stockage, auth, supervision, arreterCamera: cameras?.arreter };
+}
+
+// Démarrage direct : `node server/index.js`
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const env = process.env;
+  const app = creerApplication({ env });
+  const hotePublic = env.HOTE_PUBLIC || (env.DEV ? '127.0.0.1' : '0.0.0.0'), hoteAdmin = env.HOTE_ADMIN || (env.DEV ? '127.0.0.1' : '0.0.0.0');
+  const portPublic = Number(env.PORT_PUBLIC || 8080), portAdmin = Number(env.PORT_ADMIN || 8081);
+  console.log(`Rôle : ${app.role}`);
+  if (app.publique) app.publique.listen(portPublic, hotePublic, () => console.log(`Portail public : http://${hotePublic}:${portPublic}`));
+  if (app.admin) app.admin.listen(portAdmin, hoteAdmin, () => console.log(`Portail + administration : http://${hoteAdmin}:${portAdmin}/admin/`));
+  let arretEnCours = false;
+  const arret = async () => {
+    if (arretEnCours) return;
+    arretEnCours = true;
+    const fermer = (serveur) => serveur && new Promise((resoudre) => serveur.close(() => resoudre()));
+    setTimeout(() => process.exit(0), 25_000).unref();
+    const arretCamera = app.arreterCamera?.().catch(() => console.error('[camera] Arrêt du relais indisponible.'));
+    try {
+      await Promise.all([fermer(app.publique), fermer(app.admin), app.supervision?.arreter()]);
+    } catch { console.error('[supervision] arrêt indisponible'); }
+    await Promise.all([arretCamera, app.arreterModules()]);
+    process.exit(0);
+  };
+  process.on('SIGTERM', arret); process.on('SIGINT', arret);
+}

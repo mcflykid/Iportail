@@ -1,0 +1,232 @@
+/* Connexion, code temporaire et connexion à deux facteurs : refonte B, lot 5 (#548).
+   La connexion et le code temporaire partagent la même carte et la même scène. */
+/* imprimante.css centre la connexion par place-items, que le navigateur applique aussi aux blocs. */
+body.login-body {
+  display: block;
+  place-items: normal;
+  padding: 0;
+  background: var(--atelier-bg);
+  color: var(--atelier-fg);
+  font: var(--atelier-text);
+}
+.login-body :is(h1, h2, p) { margin: 0; }
+
+/* Carte à gauche, scène décorative à droite ; une seule colonne sur un écran étroit. */
+.login-frame {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: var(--atelier-access-width) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--atelier-space-6);
+  min-block-size: 100dvh;
+  max-inline-size: var(--atelier-login-frame);
+  margin-inline: auto;
+  padding: var(--atelier-space-6);
+}
+.login-print-scene { display: grid; place-items: center; min-inline-size: 0; overflow: clip; pointer-events: none; }
+.login-print-art { display: block; inline-size: 100%; max-inline-size: var(--atelier-login-scene); block-size: auto; }
+
+.login-body .login-card {
+  box-sizing: border-box;
+  inline-size: 100%;
+  margin: 0;
+  padding: 0;
+  border: var(--atelier-rule) solid var(--atelier-line);
+  border-radius: var(--atelier-card-radius);
+  background: var(--atelier-surface);
+  color: var(--atelier-fg);
+  font: var(--atelier-text);
+  box-shadow: none;
+  backdrop-filter: none;
+}
+/* En-tête, contenu et pied de la carte, comme les cartes de l’atelier : avant la session, seules les
+   ressources publiques de la connexion sont servies, cette feuille porte donc toute la carte. */
+.login-card > :is(header, footer) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--atelier-space-3);
+  padding: var(--atelier-space-3) var(--atelier-space-4);
+}
+.login-card > header { border-block-end: var(--atelier-rule) solid var(--atelier-line); }
+.login-card > footer { border-block-start: var(--atelier-rule) solid var(--atelier-line); }
+.login-card > footer:has(> :only-child:is(a, button)) { justify-content: center; }
+.login-card > .login-header { justify-content: flex-start; }
+.login-logo { flex: none; inline-size: var(--atelier-login-logo); block-size: var(--atelier-login-logo); }
+.login-logo-frame { stroke: var(--atelier-line); }
+.login-body .login-brand { margin: 0; font: var(--atelier-card-title); font-weight: var(--atelier-semibold); }
+.login-content { display: flex; flex-direction: column; gap: var(--atelier-space-4); padding: var(--atelier-space-4); }
+.login-content h1 { margin: 0; font: var(--atelier-title); font-weight: var(--atelier-semibold); }
+.login-content > p:not(.login-error) { font: var(--atelier-label); color: var(--atelier-muted); }
+.login-content form { display: flex; flex-direction: column; gap: var(--atelier-space-3); margin: 0; }
+.login-field { display: flex; flex-direction: column; gap: var(--atelier-space-1); }
+.login-content label { display: block; font: var(--atelier-label); font-weight: var(--atelier-regular); color: var(--atelier-muted); }
+.login-body .login-card :is(input, button) {
+  box-sizing: border-box;
+  min-block-size: var(--atelier-control);
+  block-size: var(--atelier-control);
+  margin: 0;
+  border-radius: var(--atelier-control-radius);
+  font: var(--atelier-text);
+}
+.login-body .login-card input {
+  inline-size: 100%;
+  padding: 0 var(--atelier-space-3);
+  border: var(--atelier-rule) solid var(--atelier-line);
+  background: var(--atelier-surface);
+  color: var(--atelier-fg);
+}
+.login-body .login-card button { font-weight: var(--atelier-semibold); }
+.login-password { display: flex; gap: var(--atelier-space-2); }
+.login-password input { flex: 1 1 auto; min-inline-size: 0; }
+.login-body .login-password button { flex: none; padding: 0 var(--atelier-space-3); background: var(--atelier-surface); color: var(--atelier-fg); }
+.login-body .login-card button.primary {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: var(--atelier-space-2);
+  inline-size: 100%;
+  background: var(--atelier-accent);
+  border: var(--atelier-rule) solid var(--atelier-accent);
+  color: var(--atelier-on-accent);
+}
+.login-submit svg { inline-size: var(--atelier-icon); block-size: var(--atelier-icon); }
+.login-body #login-status { min-block-size: 0; font: var(--atelier-label); color: var(--atelier-muted); }
+.login-body #login-status:empty { display: none; }
+
+/* Erreur : une ligne rouge avec un repère, au-dessus des champs. */
+.login-body .login-error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--atelier-space-2);
+  padding: var(--atelier-space-2) var(--atelier-space-3);
+  border: var(--atelier-rule) solid var(--atelier-error);
+  border-radius: var(--atelier-control-radius);
+  background: transparent;
+  color: var(--atelier-error);
+  font: var(--atelier-text);
+}
+.login-body .login-error:focus-visible { outline: var(--atelier-active-rule) solid var(--atelier-error); outline-offset: var(--atelier-hairline-gap); }
+.login-body .login-error::before {
+  content: "";
+  flex: none;
+  inline-size: var(--atelier-icon);
+  block-size: var(--atelier-icon);
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'%3E%3Crect x='5' y='5' width='14' height='14' rx='2'/%3E%3Cpath d='M12 9v4M12 16v.01'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.login-body .login-note { justify-content: flex-start; gap: var(--atelier-space-2); margin: 0; font: var(--atelier-caption); color: var(--atelier-muted); }
+.login-note .ui-icon { flex: none; inline-size: var(--atelier-icon); block-size: var(--atelier-icon); }
+.login-body a.atelier-control {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--atelier-space-1);
+  min-block-size: var(--atelier-control);
+  padding: 0 var(--atelier-space-3);
+  border: var(--atelier-rule) solid var(--atelier-line);
+  border-radius: var(--atelier-control-radius);
+  background: var(--atelier-surface);
+  color: var(--atelier-fg);
+  font: var(--atelier-text);
+  font-weight: var(--atelier-semibold);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+@media (min-width: 1600px) {
+  .login-frame { max-inline-size: var(--atelier-login-frame-wide); }
+  .login-print-art { max-inline-size: var(--atelier-login-scene-wide); }
+}
+/* Écran étroit : la scène passe derrière la carte, atténuée, comme avant. */
+@media (max-width: 899px) {
+  .login-frame { position: relative; isolation: isolate; grid-template-columns: minmax(0, var(--atelier-access-width)); justify-content: center; padding: var(--atelier-space-5) var(--atelier-space-4); }
+  .login-print-scene { position: absolute; z-index: -1; inset: 0; opacity: .28; }
+  .login-print-art { max-inline-size: none; }
+}
+@media (max-width: 600px) {
+  .login-frame { align-items: start; padding-block-start: var(--atelier-print-scene-mobile-offset); }
+  .login-print-scene { place-items: start center; }
+  .login-print-art { inline-size: min(79vw, var(--atelier-print-scene-mobile)); }
+}
+
+/* Connexion à deux facteurs : cadre des pages d’information, la scène reste propre à la connexion. */
+.security-body:has(input[name="stage"][value="totp"]) .security-header { display: none; }
+.security-body:not(:has(input[name="stage"][value="totp"])) .login-print-scene { display: none; }
+.security-body:not(:has(input[name="stage"][value="totp"])) .login-frame {
+  display: block;
+  min-block-size: 0;
+  max-inline-size: calc(var(--atelier-information-width) + 2 * var(--atelier-space-4));
+  padding: var(--atelier-space-6) var(--atelier-space-4);
+}
+.security-header {
+  display: flex;
+  align-items: center;
+  gap: var(--atelier-space-4);
+  min-block-size: var(--atelier-information-header);
+  padding: 0 var(--atelier-space-6);
+  background: var(--atelier-surface);
+  border-block-end: var(--atelier-rule) solid var(--atelier-line);
+}
+.security-header > a { margin-inline-start: auto; }
+.security-brand { display: flex; flex-direction: column; min-inline-size: 0; }
+.security-brand > :first-child { font: var(--atelier-card-title); font-weight: var(--atelier-semibold); }
+.security-brand > :last-child { font: var(--atelier-label); color: var(--atelier-muted); }
+/* Le bandeau porte « Retour à l’atelier » : le lien du serveur reste masqué, même sans script. */
+.security-body .login-content p:has(> a[href="/imprimante.html"]) { display: none; }
+.security-main { display: flex; flex-direction: column; gap: var(--atelier-space-4); min-inline-size: 0; }
+.security-title { font: var(--atelier-machine); font-weight: var(--atelier-semibold); }
+.security-header .ui-icon { inline-size: var(--atelier-icon); block-size: var(--atelier-icon); }
+.security-card-header h2 { font: var(--atelier-card-title); font-weight: var(--atelier-semibold); }
+/* État du facteur : la forme du repère change avec l’état (règles communes). */
+.security-state { display: inline-flex; align-items: center; gap: var(--atelier-space-2); font: var(--atelier-text); }
+.security-state::before {
+  content: "";
+  box-sizing: border-box;
+  inline-size: var(--atelier-dot);
+  block-size: var(--atelier-dot);
+  border-radius: 50%;
+  background: var(--atelier-normal);
+}
+.security-state[data-state="disabled"]::before { background: transparent; border: var(--atelier-active-rule) solid var(--atelier-muted); }
+.security-state[data-state="paused"]::before { background: var(--atelier-warning); border-radius: 0; }
+.security-body:not(:has(input[name="stage"][value="totp"])) .login-content > p:not(.login-error) { font: var(--atelier-text); color: var(--atelier-fg); }
+
+/* Phases du réglage : lignes « libellé · valeur », QR à gauche, bouton dans le pied. */
+.security-list { display: flex; flex-direction: column; }
+.security-row {
+  display: grid;
+  grid-template-columns: var(--atelier-information-label) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--atelier-space-3);
+  min-block-size: calc(var(--atelier-control) + var(--atelier-space-3));
+  border-block-start: var(--atelier-rule) solid var(--atelier-line);
+}
+.security-row:first-child { border-block-start: 0; }
+.security-card .security-row label { font: var(--atelier-text); color: var(--atelier-fg); }
+.security-key { font: var(--atelier-text); font-weight: var(--atelier-semibold); letter-spacing: var(--atelier-security-key-tracking); overflow-wrap: anywhere; }
+.security-qr { display: grid; grid-template-columns: var(--atelier-security-qr) minmax(0, 1fr); align-items: start; gap: var(--atelier-space-5); }
+.security-qr img {
+  box-sizing: border-box;
+  inline-size: var(--atelier-security-qr);
+  block-size: auto;
+  border: var(--atelier-rule) solid var(--atelier-line);
+  border-radius: var(--atelier-control-radius);
+}
+.security-qr > div { display: flex; flex-direction: column; gap: var(--atelier-space-3); min-inline-size: 0; }
+.security-card .login-content ul {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, max-content));
+  gap: var(--atelier-space-2) var(--atelier-space-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.security-card .login-content li code { font: var(--atelier-text); font-weight: var(--atelier-semibold); letter-spacing: var(--atelier-security-key-tracking); }
+.login-body .security-card > footer button.primary { inline-size: auto; padding: 0 var(--atelier-space-4); }
+@media (max-width: 720px) {
+  .security-header { padding: var(--atelier-space-2) var(--atelier-space-4); }
+  .security-row, .security-qr { grid-template-columns: minmax(0, 1fr); gap: var(--atelier-space-2); padding-block: var(--atelier-space-2); }
+}

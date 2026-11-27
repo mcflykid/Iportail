@@ -1,0 +1,229 @@
+// Authentification de l'administration / du portail privé.
+// Exposé sur Internet : mot de passe haché (scrypt) + double authentification TOTP obligatoire (EXIGER_2FA, activé par défaut),
+// codes de secours à usage unique, sessions courtes, journal des accès.
+import { scrypt, randomBytes, randomInt, createHmac, createHash } from 'node:crypto';
+import { promisify } from 'node:util';
+import { readFileSync, writeFileSync, renameSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { egalSansFuite } from './securite.js';
+
+const scryptAsync = promisify(scrypt);
+const PARAMS = { N: 32768, r: 8, p: 1, longueur: 64 };
+const MAXMEM = 128 * PARAMS.N * PARAMS.r * 2;
+export const MOT_DE_PASSE_MIN = 12;
+const UTILISATEUR = /^[a-z0-9][a-z0-9._-]{2,39}$/;
+// Session longue, voulue par le propriétaire : connecté pendant 7 jours, puis le code à 6 chiffres est redemandé pour les pages privées.
+const DUREE_MAX_MS = 7 * 24 * 3600 * 1000;
+const INACTIVITE_MS = DUREE_MAX_MS;         // pas de coupure d'inactivité : seule la durée totale compte
+const PAS_TOTP = 30;
+const ALPHABET32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+
+async function hacher(motDePasse, sel, p = PARAMS) {
+  return (await scryptAsync(motDePasse, sel, p.longueur, { N: p.N, r: p.r, p: p.p, maxmem: MAXMEM })).toString('hex');
+}
+
+// ---------- TOTP (RFC 6238, SHA-1, 6 chiffres, 30 s) ----------
+export function base32(octets) {
+  let bits = 0, valeur = 0, sortie = '';
+  for (const o of octets) { valeur = (valeur << 8) | o; bits += 8; while (bits >= 5) { sortie += ALPHABET32[(valeur >>> (bits - 5)) & 31]; bits -= 5; } }
+  if (bits > 0) sortie += ALPHABET32[(valeur << (5 - bits)) & 31];
+  return sortie;
+}
+export function debase32(texte) {
+  let bits = 0, valeur = 0; const sortie = [];
+  for (const c of texte.replace(/[\s=-]/g, '').toUpperCase()) {
+    const i = ALPHABET32.indexOf(c); if (i < 0) throw new Error('base32');
+    valeur = (valeur << 5) | i; bits += 5;
+    if (bits >= 8) { sortie.push((valeur >>> (bits - 8)) & 255); bits -= 8; }
+  }
+  return Buffer.from(sortie);
+}
+export function totpCode(secretBase32, pas) {
+  const compteur = Buffer.alloc(8); compteur.writeBigUInt64BE(BigInt(pas));
+  const h = createHmac('sha1', debase32(secretBase32)).update(compteur).digest();
+  const o = h[h.length - 1] & 15;
+  const n = ((h[o] & 127) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3];
+  return String(n % 1_000_000).padStart(6, '0');
+}
+const pasActuel = (t = Date.now()) => Math.floor(t / 1000 / PAS_TOTP);
+// Renvoie le pas accepté (tolérance ±1) ou null. Un pas déjà utilisé est refusé (anti-rejeu).
+function verifierTotp(secret, code, dernierPas) {
+  if (typeof code !== 'string' || !/^\d{6}$/.test(code.trim())) return null;
+  const c = code.trim(), maintenant = pasActuel();
+  for (const d of [0, -1, 1]) {
+    const pas = maintenant + d;
+    if (pas > (dernierPas ?? -1) && egalSansFuite(totpCode(secret, pas), c)) return pas;
+  }
+  return null;
+}
+const empreinte = (s) => createHash('sha256').update(s.toUpperCase().replace(/[\s-]/g, '')).digest('hex');
+function codesSecours() {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  return Array.from({ length: 8 }, () => { const c = Array.from({ length: 10 }, () => alphabet[randomInt(alphabet.length)]).join(''); return c.slice(0, 5) + '-' + c.slice(5); });
+}
+
+const DUREE_CODE_MS = 15 * 60 * 1000;               // durée de vie du code d'installation
+
+export function creerAuth({ dossierDonnees, journal = console.log, exiger2fa = true, secure = false }) {
+  const fichier = join(dossierDonnees, 'auth.json');
+  let compte = existsSync(fichier) ? JSON.parse(readFileSync(fichier, 'utf8')) : null;
+  // Sessions conservées sur disque (empreintes SHA-256 des jetons, jamais les jetons) : un redémarrage ou une mise à jour du
+  // portail ne déconnecte pas le propriétaire pendant ses 7 jours.
+  const fichierSessions = join(dossierDonnees, 'sessions.json');
+  const sessions = new Map();
+  const empreinteJeton = (jeton) => createHash('sha256').update(String(jeton)).digest('hex');
+  const sauverSessions = () => {
+    try {
+      const tmp = fichierSessions + '.tmp';
+      writeFileSync(tmp, JSON.stringify(Object.fromEntries(sessions)), { mode: 0o600 });
+      renameSync(tmp, fichierSessions);
+    } catch { /* l'écriture échoue : les sessions restent valables en mémoire */ }
+  };
+  try {
+    const t0 = Date.now();
+    for (const [k, s] of Object.entries(JSON.parse(readFileSync(fichierSessions, 'utf8')))) {
+      if (/^[0-9a-f]{64}$/.test(k) && s && Number.isFinite(s.expire) && s.expire > t0 && typeof s.csrf === 'string') sessions.set(k, { expire: s.expire, dernier: Number(s.dernier) || t0, csrf: s.csrf });
+    }
+  } catch { /* pas de sessions enregistrées */ }
+  let codeInstallation = null, codeExpire = 0;
+  let installation = null;                            // réservation de l'installation en cours : { debut }
+  const nomCookie = secure ? '__Host-nexus_session' : 'nexus_session';
+  const complet = () => Boolean(compte) && (!exiger2fa || compte.totp?.actif === true);
+
+  function sauver() {
+    const tmp = fichier + '.tmp';
+    writeFileSync(tmp, JSON.stringify(compte), { mode: 0o600 });
+    renameSync(tmp, fichier);
+  }
+  function nouveauCode() {
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    const c = Array.from({ length: 8 }, () => alphabet[randomInt(alphabet.length)]).join('');
+    codeInstallation = c.slice(0, 4) + '-' + c.slice(4);
+    codeExpire = Date.now() + DUREE_CODE_MS;
+    journal(`[admin] Installation non terminée. Code d'installation (valable 15 minutes) : ${codeInstallation}`);
+  }
+  if (!complet()) nouveauCode();
+
+  const purger = () => { const t = Date.now(); for (const [k, s] of sessions) if (t > s.expire || t - s.dernier > INACTIVITE_MS) sessions.delete(k); };
+  const codeValide = (c) => {
+    if (!codeInstallation) return false;
+    if (Date.now() > codeExpire) { nouveauCode(); return false; }          // code périmé : un nouveau est écrit dans le journal
+    return egalSansFuite(String(c || '').toUpperCase().trim(), codeInstallation);
+  };
+
+  return {
+    nomCookie, exiger2fa,
+    configure: () => complet(),
+
+    // Étape 1 : mot de passe (+ génération de la clé TOTP si la double authentification est exigée).
+    async installer(code, motDePasse, utilisateur) {
+      if (complet()) return { ok: false, erreur: 'Déjà configuré.' };
+      if (!codeValide(code)) return { ok: false, erreur: 'Code d’installation incorrect.' };
+      if (typeof motDePasse !== 'string' || motDePasse.length < MOT_DE_PASSE_MIN || motDePasse.length > 200) return { ok: false, erreur: `Mot de passe : ${MOT_DE_PASSE_MIN} caractères minimum.` };
+      // Réservation AVANT le calcul asynchrone : une seule tentative à la fois, conservée jusqu'à la confirmation ou à l'expiration.
+      const nomUtilisateur = typeof utilisateur === 'string' ? utilisateur.trim().toLowerCase() : '';
+      if (!UTILISATEUR.test(nomUtilisateur)) return { ok: false, erreur: 'Nom d’utilisateur : 3 à 40 caractères (lettres, chiffres, point, tiret, tiret bas).' };
+      if (installation && Date.now() - installation.debut < DUREE_CODE_MS) return { ok: false, erreur: 'Installation déjà en cours.' };
+      installation = { debut: Date.now() };
+      const sel = randomBytes(16).toString('hex');
+      let hash;
+      try { hash = await hacher(motDePasse, sel); } catch (e) { installation = null; throw e; }
+      compte = { utilisateur: nomUtilisateur, algo: 'scrypt', N: PARAMS.N, r: PARAMS.r, p: PARAMS.p, longueur: PARAMS.longueur, sel, hash };
+      let totp = null;
+      if (exiger2fa) {
+        const secret = base32(randomBytes(20));
+        compte.totp = { secret, actif: false, dernierPas: -1, secours: [] };
+        totp = { secret, uri: `otpauth://totp/Nexus:${nomUtilisateur}?secret=${secret}&issuer=Nexus&algorithm=SHA1&digits=6&period=30` };
+      } else { codeInstallation = null; installation = null; journal('[admin] Mot de passe défini (sans double authentification : essai local).'); }
+      sauver();
+      return { ok: true, totp };
+    },
+
+    // Étape 2 : confirmation du premier code TOTP ; renvoie les codes de secours (affichés une seule fois).
+    async confirmerInstallation(code, codeTotp) {
+      if (!exiger2fa || !compte?.totp || compte.totp.actif) return { ok: false, erreur: 'Rien à confirmer.' };
+      if (!codeValide(code)) return { ok: false, erreur: 'Code d’installation incorrect.' };
+      const pas = verifierTotp(compte.totp.secret, codeTotp, -1);
+      if (pas === null) return { ok: false, erreur: 'Code à 6 chiffres incorrect.' };
+      const secours = codesSecours();
+      compte.totp = { ...compte.totp, actif: true, dernierPas: pas, secours: secours.map(empreinte) };
+      sauver(); codeInstallation = null; installation = null;
+      journal('[admin] Installation terminée (mot de passe + double authentification).');
+      return { ok: true, secours };
+    },
+
+    // Mot de passe + (si exigé) code TOTP ou code de secours. Réponse volontairement non détaillée.
+    async verifier(motDePasse, codeTotp, utilisateur) {
+      if (!complet() || typeof motDePasse !== 'string' || motDePasse.length > 200) return false;
+      const h = await hacher(motDePasse, compte.sel, compte);
+      // Le nom d'utilisateur compte seulement s'il a été défini à l'installation (anciens comptes sans nom : mot de passe seul).
+      const nomOk = !compte.utilisateur || (typeof utilisateur === 'string' && egalSansFuite(utilisateur.trim().toLowerCase(), compte.utilisateur));
+      const mdpOk = egalSansFuite(h, compte.hash) && nomOk;
+      if (!exiger2fa) return mdpOk;
+      let secondOk = false;
+      if (typeof codeTotp === 'string') {
+        const pas = verifierTotp(compte.totp.secret, codeTotp, compte.totp.dernierPas);
+        if (pas !== null) { secondOk = true; if (mdpOk) { compte.totp.dernierPas = pas; sauver(); } }
+        else if (/^[A-Za-z0-9-]{11}$/.test(codeTotp.trim())) {                    // code de secours (usage unique)
+          const e = empreinte(codeTotp), i = compte.totp.secours.indexOf(e);
+          if (i >= 0) { secondOk = true; if (mdpOk) { compte.totp.secours.splice(i, 1); sauver(); journal(`[admin] Code de secours utilisé (${compte.totp.secours.length} restant(s)).`); } }
+        }
+      }
+      return mdpOk && secondOk;
+    },
+
+    // Vérifie seulement le mot de passe (sans code à 6 chiffres) : sert à confirmer une action sensible déjà faite en session.
+    async verifierMotDePasse(motDePasse) {
+      if (!complet() || typeof motDePasse !== 'string' || motDePasse.length > 200) return false;
+      return egalSansFuite(await hacher(motDePasse, compte.sel, compte), compte.hash);
+    },
+
+    async changer(actuel, nouveau) {
+      if (!complet()) return { ok: false, erreur: 'Non configuré.' };
+      const h = await hacher(typeof actuel === 'string' ? actuel : '', compte.sel, compte);
+      if (!egalSansFuite(h, compte.hash)) return { ok: false, erreur: 'Mot de passe actuel incorrect.' };
+      if (typeof nouveau !== 'string' || nouveau.length < MOT_DE_PASSE_MIN || nouveau.length > 200) return { ok: false, erreur: `Nouveau mot de passe : ${MOT_DE_PASSE_MIN} caractères minimum.` };
+      const sel = randomBytes(16).toString('hex');
+      compte = { ...compte, algo: 'scrypt', N: PARAMS.N, r: PARAMS.r, p: PARAMS.p, longueur: PARAMS.longueur, sel, hash: await hacher(nouveau, sel) };
+      sauver(); sessions.clear(); sauverSessions();
+      journal('[admin] Mot de passe changé, toutes les sessions fermées.');
+      return { ok: true };
+    },
+
+    utilisateurRequis: () => Boolean(compte?.utilisateur),
+    nomUtilisateur: () => compte?.utilisateur || null,
+    nombreSessions: () => { purger(); return sessions.size; },
+    secoursRestants: () => (compte?.totp?.secours?.length ?? 0),
+
+    creerSession() {
+      purger();
+      const jeton = randomBytes(32).toString('base64url');
+      const t = Date.now();
+      sessions.set(empreinteJeton(jeton), { expire: t + DUREE_MAX_MS, dernier: t, csrf: randomBytes(24).toString('base64url') });
+      sauverSessions();
+      return { jeton, maxAgeS: DUREE_MAX_MS / 1000 };
+    },
+    // passif : lecture automatique du navigateur (relevés) ; elle ne prolonge PAS l'inactivité, seule une action du propriétaire le fait.
+    session(req, { passif = false } = {}) {
+      const brut = req.headers.cookie || '';
+      const m = brut.split(/;\s*/).find((c) => c.startsWith(nomCookie + '='));
+      if (!m) return null;
+      const jeton = m.slice(nomCookie.length + 1);
+      const cle = empreinteJeton(jeton);
+      const s = sessions.get(cle);
+      const t = Date.now();
+      if (!s || t > s.expire || t - s.dernier > INACTIVITE_MS) { if (s) { sessions.delete(cle); sauverSessions(); } return null; }
+      if (!passif) s.dernier = t;
+      return { jeton, csrf: s.csrf };
+    },
+    fermer(jeton) { sessions.delete(empreinteJeton(jeton)); sauverSessions(); },
+  };
+}
+
+// __Host- exige Secure, Path=/ et aucun Domain : le cookie ne peut pas être posé ni lu par un sous-domaine.
+export function cookieSession(nom, jeton, { maxAgeS, secure }) {
+  return `${nom}=${jeton}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAgeS}${secure ? '; Secure' : ''}`;
+}
+export function cookieEfface(nom, { secure }) {
+  return `${nom}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0${secure ? '; Secure' : ''}`;
+}

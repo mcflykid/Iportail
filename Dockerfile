@@ -1,0 +1,58 @@
+# Node 22.13.0 ou supérieur pour charger node:sqlite sans option.
+# Empreinte de l’index officiel Node, commune à Linux amd64 et arm64.
+ARG NODE_BASE_IMAGE=node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a
+FROM ${NODE_BASE_IMAGE} AS sources-go2rtc
+COPY outils/telecharger-sources-go2rtc.mjs /telecharger-sources-go2rtc.mjs
+COPY outils/corriger-go2rtc-rtsp.mjs /corriger-go2rtc-rtsp.mjs
+WORKDIR /sources
+RUN node /telecharger-sources-go2rtc.mjs \
+    && tar -xzf /go2rtc-1.9.15.tar.gz --strip-components=1 \
+    && echo '31d7520f98478f37e222a2adbbddc73bdd1ea61605b58790e27b00fe183f10b5  pkg/rtsp/client.go' | sha256sum -c - \
+    && node /corriger-go2rtc-rtsp.mjs pkg/rtsp/client.go
+
+# Index officiel Go commun à Linux amd64 et arm64. Construction classique de Docker.
+FROM golang:1.27-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS compilation-go2rtc
+WORKDIR /sources
+COPY --from=sources-go2rtc /sources/ ./
+RUN cp go.sum /go.sum.orig \
+    && GOTOOLCHAIN=local GOPROXY=https://proxy.golang.org GOVCS=*:off timeout 180 go mod vendor \
+    && cmp /go.sum.orig go.sum \
+    && CGO_ENABLED=0 go build -mod=vendor -buildvcs=false -trimpath -ldflags '-s -w' -o /go2rtc-portail . \
+    && install -D -m 644 LICENSE /licences-go2rtc/LICENSE \
+    && install -D -m 644 /usr/local/go/LICENSE /licences-go2rtc/Go/LICENSE \
+    && install -D -m 644 /usr/local/go/PATENTS /licences-go2rtc/Go/PATENTS \
+    && find vendor -type f \( -iname 'license*' -o -iname 'licence*' -o -iname 'copying*' -o -iname 'notice*' -o -iname 'patents*' \) \
+        -exec sh -c 'for fichier do install -D -m 644 "$fichier" "/licences-go2rtc/$fichier" || exit 1; done' sh {} +
+
+FROM ${NODE_BASE_IMAGE}
+# Étiquettes OCI : la publication (workflow Release) les complète avec la version et l'adresse du dépôt.
+LABEL org.opencontainers.image.title="Iportail" \
+      org.opencontainers.image.description="Portail web façon tablette : pages publiques, administration protégée, un seul conteneur et des applications modulaires." \
+      org.opencontainers.image.licenses="NOASSERTION"
+ENV ATELIER3D_PYTHON=/opt/atelier3d/bin/python PSNAWP_PYTHON=/opt/playstation/bin/python NODE_ENV=production ROLE=unique DATA_DIR=/donnees PORT_ADMIN=8081
+WORKDIR /app
+
+# Vérifie le module présent dans l’image sélectionnée, sans installer de paquet.
+RUN node -e "const db = new (require('node:sqlite').DatabaseSync)(':memory:'); db.close()" \
+    && mkdir -p /donnees && chown 1000:1000 /donnees
+
+COPY --from=compilation-go2rtc /go2rtc-portail /usr/local/bin/go2rtc-portail
+COPY --from=compilation-go2rtc /licences-go2rtc/ /usr/share/licenses/go2rtc/
+COPY package.json ./
+COPY modules ./modules
+RUN for script in modules/*/installer-image.sh; do if [ -f "$script" ]; then sh "$script" || exit 1; fi; done
+COPY server ./server
+COPY web ./web
+COPY assets ./assets
+COPY data/disposition.defaut.json ./data/disposition.defaut.json
+COPY outils/importer-flux-go2rtc.mjs ./outils/
+
+# Contrôle des fichiers de l'image, en root avant de passer à l'utilisateur sans privilège.
+COPY outils/verifier-image.mjs /tmp/verifier-image.mjs
+RUN node /tmp/verifier-image.mjs /app && rm /tmp/verifier-image.mjs
+
+USER 1000:1000
+EXPOSE 8081
+HEALTHCHECK --interval=30s --timeout=5s --retries=3 --start-period=10s \
+  CMD ["node", "-e", "const host=(process.env.HOTES_ADMIN||'').split(',').map(h=>h.trim()).find(Boolean); require('node:http').get({hostname:'127.0.0.1',port:process.env.PORT_ADMIN||8081,path:'/health',headers:host?{host}:{},signal:AbortSignal.timeout(4000)},r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"]
+CMD ["node", "server/index.js"]

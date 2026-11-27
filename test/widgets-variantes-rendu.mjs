@@ -1,0 +1,292 @@
+// Recette manuelle avec une installation Playwright déjà présente hors du dépôt.
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { once } from 'node:events';
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { Duplex } from 'node:stream';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { creerApplication } from './serveur-fixture.mjs';
+import { creerSourcesPrivees } from '../server/prive/sources/index.js';
+
+// Recette manuelle : ignorée par `npm test` (il faut un navigateur, indiqué par CHROMIUM_BIN).
+if (!process.env.CHROMIUM_BIN && !process.env.PLAYWRIGHT_MODULE) process.exit(0);
+
+if (!process.env.PLAYWRIGHT_MODULE) throw new Error('Indiquer le module Playwright existant dans PLAYWRIGHT_MODULE.');
+const { chromium, expect } = await import(process.env.PLAYWRIGHT_MODULE);
+const dossier = await mkdtemp(join(tmpdir(), 'nexus-106-donnees-'));
+const images = await mkdtemp(join(tmpdir(), 'nexus-106-captures-'));
+const utilisateur = 'recette-widgets';
+const motDePasse = randomBytes(24).toString('hex');
+let application, code;
+
+function dechunk(octets) {
+  const morceaux = [];
+  let debut = 0;
+  while (debut < octets.length) {
+    const fin = octets.indexOf('\r\n', debut);
+    const taille = Number.parseInt(octets.toString('ascii', debut, fin), 16);
+    if (!taille) break;
+    debut = fin + 2;
+    morceaux.push(octets.subarray(debut, debut + taille));
+    debut += taille + 2;
+  }
+  return Buffer.concat(morceaux);
+}
+
+async function repondreSansPort(route) {
+  // Même serveur HTTP et mêmes cookies, avec le transport local remplacé par un flux mémoire.
+  const requete = route.request();
+  const entetes = await requete.allHeaders();
+  const url = new URL(requete.url());
+  const corps = requete.postDataBuffer() ?? Buffer.alloc(0);
+  const reponse = [];
+  const socket = new Duplex({ read() {}, write(bloc, _, fin) { reponse.push(bloc); fin(); } });
+  Object.defineProperty(socket, 'remoteAddress', { value: '127.0.0.1' });
+  const fin = once(socket, 'finish');
+  application.admin.emit('connection', socket);
+  delete entetes['transfer-encoding'];
+  const champs = Object.entries({ ...entetes, host: url.host, connection: 'close', 'content-length': corps.length });
+  socket.push(Buffer.from([
+    requete.method() + ' ' + url.pathname + url.search + ' HTTP/1.1',
+    ...champs.map(([n, v]) => n + ': ' + v), '', '',
+  ].join('\r\n')));
+  if (corps.length) socket.push(corps);
+  await fin;
+  socket.destroy();
+  const brut = Buffer.concat(reponse);
+  const separation = brut.indexOf('\r\n\r\n');
+  const [ligne, ...lignes] = brut.toString('latin1', 0, separation).split('\r\n');
+  const headers = Object.fromEntries(lignes.map((l) => {
+    const i = l.indexOf(':');
+    return [l.slice(0, i).toLowerCase(), l.slice(i + 1).trim()];
+  }));
+  const donnees = brut.subarray(separation + 4);
+  const body = headers['transfer-encoding'] === 'chunked' ? dechunk(donnees) : donnees;
+  delete headers['transfer-encoding'];
+  delete headers.connection;
+  await route.fulfill({ status: Number(ligne.split(' ')[1]), headers, body });
+}
+const d = JSON.parse(await readFile(new URL('./exemples/catalogue.json', import.meta.url), 'utf8'));
+d.reglages.apparence = 'automatique';
+d.reglages.apparenceAuto = { mode: 'systeme' };
+d.reglages.accessibilite = { animations: true };
+d.reglages.aujourdhui = [];
+d.widgets = {};
+d.piles = {};
+d.pages = [
+  { id: 'public-106', elements: [] },
+  { id: 'prive-106', prive: true, elements: [] },
+  { id: 'prive-107', prive: true, elements: [] },
+];
+function placer(p, id, type, config, col, lig, w, h, label = id) {
+  d.widgets[id] = { label, type, config };
+  d.pages[p].elements.push({ type: 'widget', id, col, lig, w, h });
+}
+placer(0, 'ville', 'horloge', { variante: 'ville', fuseau: 'Asia/Tokyo' }, 0, 0, 2, 2);
+placer(0, 'monde', 'horloge', { variante: 'mondiale', fuseaux: ['Europe/Paris', 'Asia/Tokyo', 'America/New_York', 'Europe/London'] }, 2, 0, 4, 2);
+placer(0, 'historique', 'horloge', { style: 'numerique', fuseau: 'UTC' }, 6, 0, 2, 2);
+placer(1, 'petit', 'prive-appareil', { appareil: 'playstation' }, 0, 0, 2, 2, 'PlayStation');
+placer(1, 'moyen', 'prive-appareil', { appareil: 'playstation' }, 2, 0, 4, 2, 'PlayStation');
+placer(1, 'grand', 'prive-appareil', { appareil: 'playstation' }, 0, 2, 4, 4, 'PlayStation');
+placer(1, 'xbox', 'prive-appareil', { appareil: 'xbox' }, 4, 2, 4, 4, 'Xbox');
+placer(1, 'tv', 'prive-appareil', { appareil: 'appletv' }, 4, 6, 4, 2, 'Apple TV');
+placer(2, 'freebox-petit', 'prive-appareil', { appareil: 'freebox' }, 0, 0, 2, 2, 'Freebox');
+placer(2, 'freebox-moyen', 'prive-appareil', { appareil: 'freebox' }, 2, 0, 4, 2, 'Freebox');
+placer(2, 'freebox-grand', 'prive-appareil', { appareil: 'freebox' }, 0, 2, 4, 4, 'Freebox');
+placer(2, 'xbox-vertical', 'prive-appareil', { appareil: 'xbox' }, 4, 2, 4, 6, 'Xbox');
+placer(2, 'ps-panoramique', 'prive-appareil', { appareil: 'playstation' }, 0, 8, 6, 4, 'PlayStation');
+await writeFile(join(dossier, 'disposition.json'), JSON.stringify(d));
+const sources = creerSourcesPrivees({ env: {} });
+const lire = sources.lire;
+sources.lire = async (type, id) => {
+  const valeur = await lire(type, id);
+  if (type === 'service' && id === 'freebox') {
+    const fin = Date.now();
+    return { ...valeur, valeurs: [...valeur.valeurs,
+      { libelle: 'Depuis', valeur: 3720 },
+      { libelle: 'Appareils actifs', valeur: [{ nom: 'Tablette', descendant: 900_000 }, { nom: 'Portable' }] },
+      { libelle: 'Historique des débits', valeur: Array.from({ length: 61 }, (_, i) => ({
+        date: fin - (60 - i) * 60_000, valeurs: [3_750_000 + 1_600_000 * Math.sin(i), 44_000 + 20_000 * Math.cos(i)],
+      })) },
+    ] };
+  }
+  if (type !== 'service' || !['playstation', 'xbox'].includes(id)) return valeur;
+  return { ...valeur, pochetteId: valeur.imageId, minutesAujourdhui: 66, minutesParJour: [44, 0, 82, 28, 40, 95, 66],
+    jeuxRecents: [{ titre: 'Course de démonstration', minutes: 95 },
+      { titre: 'Circuit nocturne', minutes: 52 }, { titre: 'Rallye d’hiver', minutes: 32 }] };
+};
+application = creerApplication({
+  dossierDonnees: dossier, sourcesPrivees: sources, env: { DEV: '1', EXIGER_2FA: '0' },
+  journal(message) { code ??= message.match(/Code d'installation .* : ([A-Z0-9-]+)$/)?.[1]; },
+});
+assert.ok((await application.auth.installer(code, motDePasse, utilisateur)).ok);
+
+let sansPort = false;
+application.admin.listen(0, '127.0.0.1');
+try { await once(application.admin, 'listening'); }
+catch (erreur) {
+  if (erreur.code !== 'EPERM') throw erreur;
+  sansPort = true;
+  console.log('Écoute locale refusée. Recette avec le serveur HTTP en mémoire.');
+}
+const origine = 'http://127.0.0.1:' + (application.admin.address()?.port ?? 8081);
+try {
+  for (const [width, height] of [[1920, 1080], [1080, 1920]]) {
+    for (const colorScheme of ['light', 'dark']) {
+      const nom = width + 'x' + height + '-' + colorScheme;
+      const navigateur = await chromium.launch({ args: sansPort ? ['--single-process', '--no-zygote'] : [] });
+      const erreurs = [];
+      try {
+        const page = await navigateur.newPage({ viewport: { width, height }, colorScheme, reducedMotion: 'reduce' });
+        page.setDefaultTimeout(8000);
+        page.on('pageerror', (e) => erreurs.push(e.message));
+        await page.route('**/*', (r) => r.request().url().startsWith(origine + '/') ? sansPort ? repondreSansPort(r) : r.continue() : r.abort());
+        await page.goto(origine);
+        const statut = await page.evaluate(async (data) => (await fetch('/admin/api/connexion', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data),
+        })).status, { utilisateur, motDePasse });
+        assert.equal(statut, 200);
+        await page.evaluate(() => sessionStorage.setItem('nexus-privees', '1'));
+        await page.goto(origine);
+        await expect(page.locator('body')).toHaveClass(/session-ouverte/);
+        assert.equal(await page.locator('body').evaluate((e) => e.classList.contains('sombre')), colorScheme === 'dark');
+        await expect(page.locator('.horloge-villes[data-variante="mondiale"] time')).toHaveCount(4);
+        await expect(page.locator('.horloge-villes[data-variante="ville"] h3')).toHaveText('Tokyo');
+        await expect(page.locator('[data-id="historique"].horloge')).toBeVisible();
+        await page.locator('#points button').nth(1).click();
+        const consolePetit = page.locator('[data-id="petit"].appareil-multimedia');
+        const consoleMoyen = page.locator('[data-id="moyen"].appareil-multimedia');
+        const consoleGrand = page.locator('[data-id="grand"].appareil-multimedia');
+        await expect(consoleGrand).toHaveCSS('background-color', colorScheme === 'dark' ? 'rgb(8, 25, 68)' : 'rgb(10, 36, 93)');
+        await expect(page.locator('[data-id="xbox"]')).toHaveCSS('background-color', colorScheme === 'dark' ? 'rgb(11, 16, 10)' : 'rgb(17, 23, 16)');
+        await expect(consolePetit.locator('.console-profil')).toHaveText('Joueur de démoEn ligne');
+        await expect(consolePetit.locator('.console-score')).toContainText('Niveau');
+        await expect(consolePetit.locator('.console-logo')).toBeVisible();
+        await expect(consoleMoyen.locator('.appareil-profil')).toContainText('Joueur de démo');
+        await expect(consoleMoyen.locator('.console-infos')).toContainText('Aujourd’hui');
+        await expect(consoleMoyen.locator('.appareil-details time').first()).toHaveAttribute('aria-label', /Dernière connexion/);
+        await expect(consoleGrand.locator('.appareil-jeux .appareil-ligne')).toHaveCount(3);
+        await expect(consoleGrand.locator('.appareil-historique rect')).toHaveCount(7);
+        await expect(page.locator('[data-id="xbox"] .appareil-historique')).toBeVisible();
+        await expect(page.locator('[data-id="tv"] .appareil-titre')).toHaveText('Vidéo de démonstration');
+        for (const carte of [consolePetit, consoleMoyen, consoleGrand]) {
+          const mesure = await carte.evaluate((e) => ({
+            titre: getComputedStyle(e.querySelector('h3')).fontSize,
+            logo: getComputedStyle(e.querySelector('.console-logo')).filter,
+            contenu: e.querySelector('.appareil-corps').getBoundingClientRect().bottom,
+            limite: e.getBoundingClientRect().bottom,
+          }));
+          assert.ok(parseFloat(mesure.titre) >= 11 && parseFloat(mesure.titre) <= 15);
+          assert.equal(mesure.logo, 'none');
+          assert.ok(mesure.contenu <= mesure.limite, JSON.stringify(mesure));
+        }
+        await page.screenshot({ animations: 'disabled', path: join(images, nom + '-appareils.png') });
+
+        await page.locator('#points button').nth(2).click();
+        const petitFree = page.locator('[data-id="freebox-petit"]');
+        const moyenFree = page.locator('[data-id="freebox-moyen"]');
+        const grandFree = page.locator('[data-id="freebox-grand"]');
+        await expect(petitFree.locator('.freebox-debits b')).toHaveCount(2);
+        await expect(grandFree).toHaveCSS('background-color', colorScheme === 'dark' ? 'rgb(44, 25, 30)' : 'rgb(255, 246, 243)');
+        await expect(petitFree.locator('.freebox-infos')).toHaveCount(0);
+        await expect(moyenFree.locator('.freebox-courbe h4')).toHaveText('Débits · 5 min');
+        await expect(moyenFree.locator('.freebox-infos')).toContainText('1 h 02');
+        await expect(grandFree.locator('.freebox-courbe h4')).toHaveText('Débits · 1 h');
+        await expect(grandFree.locator('.freebox-hotes li')).toHaveCount(2);
+        await expect(grandFree.locator('.freebox-hotes li').last()).toHaveText('Portable');
+        await expect(grandFree.locator('.freebox-infos')).toContainText('Appels manqués');
+        await expect(page.locator('[data-id="ps-panoramique"][data-format="panoramique"]')).toBeAttached();
+        await expect(page.locator('[data-id="xbox-vertical"][data-format="vertical"]')).toBeVisible();
+        for (const carte of [petitFree, moyenFree, grandFree]) {
+          assert.ok(await carte.evaluate((e) => [...e.querySelectorAll('header, .freebox-debits, .freebox-infos, .freebox-courbe, .freebox-hotes')].every(
+            (n) => n.getBoundingClientRect().bottom <= e.getBoundingClientRect().bottom + 1)));
+          assert.ok(await carte.locator('.freebox-debits :is(b, span)').evaluateAll((valeurs) =>
+            valeurs.every((e) => e.scrollWidth <= e.clientWidth + 1)));
+        }
+        await page.screenshot({ animations: 'disabled', path: join(images, nom + '-freebox.png') });
+        await page.locator('#cadenas').click();
+        await page.locator('#barre').getByRole('button', { name: 'Ajouter', exact: true }).click();
+        const galeriePrivee = page.locator('#panneau');
+        await galeriePrivee.getByRole('button', { name: /Appareils :/ }).click();
+        const apercuActif = galeriePrivee.locator('.galerie-slide[aria-hidden="false"]');
+        await expect(apercuActif.locator('.galerie-nom')).toHaveText('Freebox');
+        await galeriePrivee.getByRole('button', { name: 'Moyen' }).click();
+        await expect(apercuActif.locator('.freebox-courbe h4')).toHaveText('Débits · 5 min');
+        await galeriePrivee.getByRole('button', { name: 'Grand' }).click();
+        await expect(apercuActif.locator('.freebox-courbe h4')).toHaveText('Débits · 1 h');
+        for (const appareil of ['Synology', 'Imprimante HP', 'PlayStation', 'Xbox']) {
+          await galeriePrivee.getByRole('button', { name: 'Widget suivant' }).click();
+          await expect(apercuActif.locator('.galerie-nom')).toHaveText(appareil);
+          const taille = { PlayStation: '6×4', Xbox: 'Énorme' }[appareil];
+          if (taille) {
+            await galeriePrivee.getByRole('button', { name: taille, exact: true }).click();
+            await expect(apercuActif.locator('.appareil-multimedia')).toHaveAttribute('data-format', appareil === 'Xbox' ? 'vertical' : 'panoramique');
+            await page.screenshot({ animations: 'disabled', path: join(images, nom + '-' + appareil + '.png') });
+          }
+        }
+        await galeriePrivee.getByRole('button', { name: 'Fermer', exact: true }).click();
+        await page.locator('#barre').getByRole('button', { name: 'Terminer' }).click();
+        await page.locator('#points button').first().click();
+        await page.locator('#cadenas').click();
+        await page.locator('#barre').getByRole('button', { name: 'Ajouter', exact: true }).click();
+        const galerie = page.locator('#panneau');
+        const actif = galerie.locator('.galerie-slide[aria-hidden="false"]');
+        await expect(galerie.getByRole('button', { name: /Appareils :/ })).toHaveCount(0);
+        await galerie.getByRole('button', { name: /Météo :/ }).click();
+        await expect(actif.locator('.meteo')).toHaveAttribute('data-variante', 'actuelle');
+        await galerie.getByRole('button', { name: 'Widget suivant' }).click();
+        await expect(actif.locator('.m-heure')).toHaveCount(4);
+        await galerie.getByRole('button', { name: 'Widget suivant' }).click();
+        await expect(actif.locator('.m-jour')).toHaveCount(5);
+        await galerie.getByRole('button', { name: 'Retour aux widgets' }).click();
+        await galerie.getByRole('button', { name: /Disques :/ }).click();
+        await expect(actif.locator('.galerie-nom')).toHaveText('Disques Nexus');
+        await galerie.getByRole('button', { name: 'Widget suivant' }).click();
+        await expect(actif.locator('.galerie-nom')).toHaveText('Disques Synology');
+        await galerie.getByRole('button', { name: 'Retour aux widgets' }).click();
+        await galerie.getByRole('button', { name: /Horloge :/ }).click();
+        for (const variante of ['Cadran clair', 'Cadran sombre', 'Horloge numérique', 'Heure d’une ville', 'Horloge mondiale']) {
+          await expect(actif.locator('.galerie-nom')).toHaveText(variante);
+          if (variante !== 'Horloge mondiale') await galerie.getByRole('button', { name: 'Widget suivant' }).click();
+        }
+        await galerie.getByRole('button', { name: 'Grand' }).click();
+        await expect(actif.locator('.horloge-villes')).toHaveAttribute('data-format', 'grand');
+        await page.screenshot({ animations: 'disabled', path: join(images, nom + '-galerie.png') });
+        await galerie.getByRole('button', { name: 'Ajouter le widget' }).click();
+        await expect(galerie.getByText('Ajouté à la page.')).toBeVisible();
+        await galerie.getByRole('button', { name: 'Fermer', exact: true }).click();
+        await expect(galerie).not.toBeVisible();
+        await page.locator('[data-id="ville"]').press('Enter');
+        await expect(galerie.getByRole('heading', { name: 'Widget', exact: true })).toBeVisible();
+        await galerie.getByRole('button', { name: /Fuseau horaire/ }).click();
+        const fuseaux = page.getByRole('dialog', { name: 'Fuseau horaire' });
+        await fuseaux.getByRole('searchbox').fill('Toronto');
+        await fuseaux.getByRole('button', { name: /America\/Toronto/ }).click();
+        await galerie.getByRole('button', { name: 'Appliquer' }).click();
+        await expect(page.locator('[data-id="ville"] h3')).toHaveText('Toronto');
+        await page.locator('#barre').getByRole('button', { name: 'Terminer' }).click();
+        await expect(page.locator('#barre')).toHaveCount(0);
+        const enregistree = await page.evaluate(async () => (await fetch('/admin/api/disposition')).json());
+        const monde = Object.entries(enregistree.widgets).find(([id, w]) => id !== 'monde' && w.config.variante === 'mondiale');
+        assert.deepEqual(monde?.[1].config.fuseaux, ['Europe/Paris', 'America/New_York', 'Asia/Tokyo']);
+        assert.equal(enregistree.widgets.ville.config.fuseau, 'America/Toronto');
+        assert.deepEqual(erreurs, []);
+        console.log(nom + ' OK');
+        // La prochaine session repart de la disposition initiale via les mêmes routes d’administration.
+        const remis = await page.evaluate(async (data) => {
+          const session = await (await fetch('/admin/api/etat')).json();
+          return (await fetch('/admin/api/disposition', { method: 'PUT', headers: { 'Content-Type': 'application/json', 'x-csrf': session.csrf }, body: JSON.stringify(data) })).status;
+        }, { ...d, rev: enregistree.rev });
+        assert.equal(remis, 200);
+      } catch (erreur) {
+        if (erreurs.length) console.error(erreurs);
+        throw erreur;
+      } finally { await navigateur.close(); }
+    }
+  }
+  console.log('Captures : ' + images);
+} finally {
+  application.admin.close();
+  application.admin.closeAllConnections();
+}

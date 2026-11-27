@@ -1,0 +1,516 @@
+import { join } from 'node:path';
+import { creerActualites, DEMO_ACTUALITES } from './actualites.js';
+import { APPAREILS_ACTIVITE } from './activite-tableaux.js';
+import { creerAvatars } from './avatars.js';
+import { creerScenes } from './scenes.js';
+import { APPAREILS_RICHES, presenterAppareil, texteAppareil } from './appareils-riches.js';
+import { creerLecteurKobra, presenterKobra } from './kobra.js';
+import { creerEnedis, demoEnedis } from './enedis.js';
+import { lirePortsNetgear, profilsReseau } from './reseau-topologie.js';
+import { creerLecteurInterfacesDsm } from './synology-native.js';
+import { presenterReseau, DEMO_RESEAU } from './reseau-natif.js';
+import { creerCarteNexus, lireCarteSynology, lireCarteFreebox, demoServeur } from './serveurs.js';
+import { creerCamera, nomsCameras } from './camera.js';
+import { creerAutorisationFreebox, creerLecteurFreeboxNatif } from './freebox-native.js';
+import { creerAppleTvNative } from './appletv-native.js';
+import { creerPlayStationNative } from './playstation-native.js';
+import { creerPlayStationPsnawp } from './playstation-psnawp.js';
+import { creerAutorisationXbox, creerXboxNatif, ErreurSessionXbox } from './xbox-native.js';
+import { creerImprimanteIPP } from './ipp.js';
+import { creerHue, appairerHue } from './hue.js';
+import { creerEnergieMaison, identifiantMaison } from './energie-maison.js';
+import { creerAiDot } from './aidot.js';
+import { configurationAiDot } from './aidot-reglages.js';
+import { creerLumieres, commanderLumiere, DEMO_LUMIERES, lampesPourEnergie } from './lumieres.js';
+import { creerFichesConteneurs, creerConteneurs, creerInventaireSupervision } from './docker.js';
+import { sonderSmbSynology } from '../../supervision/synology.js';
+import { creerLecteurConnecte, creerLecteurInfrastructure, creerLecteurSynologySupervision, creerLecteurDockhandSupervision, DEMO_INFRASTRUCTURE } from './infrastructure.js';
+import { comparerSorties, creerLecteurServiceRiche, demoServiceRiche } from './services-riches.js';
+import { decalerJour, jourParis } from '../../sources/commun.js';
+import { SERVICES_RICHES } from '../../../web/public/services-modele.js';
+import { creerLecteurService } from './services.js';
+import { creerSondesAppareils } from './appareils.js';
+import { DEMO_FREEBOX } from './freebox.js';
+
+const DEMO_CONTENEURS = [
+  ['plex', 8.2, 2.1, 1_200_000, 80_000],
+  ['kavita', 0.4, 0.3, 6_400, 2_100],
+  ['tautulli', 0.2, 0.2, 1_400, 800],
+  ['gluetun', 0.6, 0.1, 930_000, 170_000],
+  ['qbittorrent', 3.5, 0.9, 900_000, 150_000],
+  ['cross-seed', 0.1, 0.2, 3_200, 1_100],
+  ['prowlarr', 0.3, 0.2, 2_100, 1_400],
+  ['sonarr', 1.1, 0.4, 9_600, 3_200],
+  ['radarr', 0.9, 0.4, 7_800, 2_500],
+  ['seerr', 0.3, 0.3, 1_800, 1_100],
+  ['profilarr', 0.2, 0.2, 900, 400],
+  ['agregarr', 0.3, 0.3, 5_600, 1_800],
+  ['posterizarr', null, null, null, null],
+  ['anycubic-cloud-page', 0.3, 0.2, 4_400, 1_600],
+  ['portail', 0.1, 0.1, 2_200, 5_000],
+].map(([nom, cpu, memGo, rx, tx]) => ({
+  nom,
+  etat: cpu === null ? 'exited' : 'running',
+  sante: cpu === null ? 'aucune' : 'healthy',
+  cpu,
+  memoire: memGo === null ? null : Math.round(memGo * 1024 ** 3),
+  limiteMemoire: Math.round(4 * 1024 ** 3),
+  rx, tx, rxTotal: rx === null ? null : rx * 18_500, txTotal: tx === null ? null : tx * 23_000,
+}));
+
+const DEMO_SERVICES = {
+  freebox: DEMO_FREEBOX,
+  imprimante: [['État', 'Au repos'], ['Encre N.', 50, '%'], ['Encre coul', 40, '%'], ['Connexion', 'En ligne']],
+  playstation: [['Niveau', 309], ['Or', 184], ['Argent', 537], ['Bronze', 2320], ['Statut', 'En ligne'], ['En cours', 'Course de démonstration'],
+    ['Pseudo', 'Joueur de démo'], ['Dern. conn', '2026-11-24T17:30:00Z']],
+  xbox: [['Gamerscore', 50880], ['Amis', 12], ['Abonnés', 18], ['Abonnem.', 9], ['Statut', 'En jeu'], ['En cours', 'Exploration de démonstration'], ['Pseudo', 'Joueur de démo']],
+  appletv: [['Lecture', '—'], ['État', 'Allumée'], ['App', 'Vidéo de démonstration']],
+  plex: [['Albums', 1240], ['Films', 862], ['Séries', 214]],
+  kavita: [['Séries', 318], ['Fichiers', 4120]],
+  tautulli: [['En lecture', 2], ['Direct', 1], ['Transcodage', 1], ['Débit', 2_900_000, 'o/s']],
+  gluetun: [['IP publique', '203.0.113.11'], ['Région', 'Hollande-Septentrionale'], ['Pays', 'Pays-Bas'], ['Port ouvert', 42001]],
+  qbittorrent: [['En téléchargement', 5], ['Réception', 12_400_000, 'o/s'], ['En partage', 18], ['Envoi', 1_800_000, 'o/s']],
+  prowlarr: [['Captures', 1149], ['Requêtes', 1850], ['Captures échouées', 21], ['Demandes échouées', 6]],
+  sonarr: [['Recherché', 7], ['En attente', 2], ['Séries', 87]],
+  radarr: [['Recherché', 3], ['Manquant', 6], ['En attente', 1], ['Films', 154]],
+  seerr: [['En attente', 2], ['Validées', 41], ['Complétées', 38]],
+  posterizarr: [['Affiches', 1072], ['Saisons', 640]],
+  ...DEMO_INFRASTRUCTURE,
+};
+
+// Téléchargements d'exemple (mode démonstration) : de quoi voir les barres et la pagination du grand widget.
+const DEMO_TELECHARGEMENTS = Array.from({ length: 14 }, (_, i) => ({
+  nom: ['Film.Exemple.2026.1080p.WEB.x265', 'Serie.Exemple.S02E05.720p', 'Album.Exemple.FLAC', 'Documentaire.Nature.4K.HDR', 'Serie.Exemple.S02E06.720p', 'Concert.Live.2025.1080p', 'Film.Classique.1964.REMASTERED',
+    'Saison.Complete.Exemple.S01', 'Livre.Audio.Exemple', 'Film.Animation.2026.1080p', 'Serie.Exemple.S03E01.1080p', 'Jeu.Exemple.Edition.Collector', 'Album.Exemple.2.FLAC', 'Documentaire.Espace.1080p'][i],
+  progression: Math.max(2, 96 - i * 7), debit: i < 5 ? 3_500_000 - i * 600_000 : 0, etat: i < 5 ? 'telechargement' : i < 9 ? 'attente' : 'pause',
+}));
+
+const DEMO_LECTURES = [
+  { titre: 'Film Exemple (2026)', serie: '', progression: 68, etat: 'lecture', mode: 'direct', resolution: '1080p', utilisateur: 'Moi' },
+  { titre: 'Épisode 5 · Le retour', serie: 'Série Exemple', progression: 23, etat: 'lecture', mode: 'transcodage', resolution: '720p', utilisateur: 'Invité' },
+  { titre: 'Documentaire Nature', serie: '', progression: 91, etat: 'pause', mode: 'direct', resolution: '4K', utilisateur: 'Moi' },
+  ...Array.from({ length: 9 }, (_, i) => ({ titre: `Épisode ${i + 1} · Exemple`, serie: 'Autre série', progression: 10 + i * 9, etat: 'lecture', mode: 'direct', resolution: '1080p', utilisateur: 'Famille' })),
+];
+
+function presenterService(nom, mesures, demo, avatarDemo = null) {
+  const { valeurs: lignes, telechargementsActifs, liste, sessions, transfert, historique } = Array.isArray(mesures) ? { valeurs: mesures } : mesures;
+  const consoleJeu = nom === 'xbox' || nom === 'playstation';
+  const image = (champ) => {
+    const id = lignes.find(([libelle]) => libelle === champ)?.[1];
+    return typeof id === 'string' && /^[a-f0-9]{24}$/.test(id) ? id : null;
+  };
+  const imageId = consoleJeu ? avatarDemo ?? image('Avatar') : null;
+  const pochetteId = consoleJeu ? image('Pochette') : null;
+  const pseudo = consoleJeu ? texteAppareil(lignes.find(([libelle]) => libelle === 'Pseudo')?.[1]) : null;
+  const appareil = APPAREILS_RICHES.includes(nom)
+    ? presenterAppareil(nom, lignes.filter(([libelle]) => !['Avatar', 'Pochette', 'Pseudo'].includes(libelle))) : null;
+  const valeurs = (appareil?.valeurs ?? lignes).map(([libelle, valeur, unite]) => ({ libelle, valeur, ...(unite ? { unite } : {}) }));
+  const torrents = nom === 'qbittorrent' ? (demo ? DEMO_TELECHARGEMENTS : liste) : undefined;
+  return { demo, nom, etat: 'ok', valeurs, ...(nom === 'freebox' && historique ? { historique } : {}), ...(imageId ? { imageId } : {}),
+    ...(pochetteId ? { pochetteId } : {}), ...(pseudo ? { pseudo } : {}), ...(appareil ? { limites: appareil.limites } : {}),
+    ...(telechargementsActifs === undefined ? {} : { telechargementsActifs }), ...(torrents ? { torrents } : {}),
+    ...(nom === 'qbittorrent' && (demo || transfert) ? { transfert: demo ? { ratio: 1.35, restant: 245 } : transfert } : {}),
+    ...(nom === 'tautulli' ? { sessions: demo ? DEMO_LECTURES : (sessions || []) } : {}) };
+}
+
+// perime (ms) : pendant ce délai après l'expiration, l'ancienne valeur est servie tout de suite et la relecture se fait
+// en arrière-plan (Calendrier, 26/11/2026 : la première ouverture après 10 min attendait 2,6 s Sonarr, Radarr et Seerr).
+function memoriser(charger, duree, journaliser, { perime = 0, delaiErreur = 5000 } = {}) {
+  if (!charger) return null;
+  let cache;
+  let enCours;
+  const relire = () => (enCours ??= charger().then((valeur) => {
+    cache = { valeur, expiration: Date.now() + duree, limite: Date.now() + duree + perime };
+  }).catch((erreur) => {
+    // Une valeur encore servable est gardée ; sinon on mémorise l'erreur 5 s.
+    if (cache?.valeur && cache.limite > Date.now()) cache = { ...cache, expiration: Date.now() + delaiErreur };
+    else cache = { expiration: Date.now() + delaiErreur, erreur: erreur instanceof ErreurSessionXbox ? erreur : null };
+    try { journaliser(); } catch { /* La réponse reste générique si le journal est indisponible. */ }
+  }).finally(() => { enCours = null; }));
+  return async () => {
+    if (!cache || cache.expiration <= Date.now()) {
+      const servable = cache?.valeur && cache.limite > Date.now();
+      const lecture = relire();
+      if (!servable) await lecture;
+    }
+    if (!cache.valeur) throw cache.erreur ?? Object.assign(new Error('Source privée indisponible'), { statut: 503 });
+    return cache.valeur;
+  };
+}
+
+export function creerSourcesPrivees({ env: envBrut = process.env, journal = console.log, appelerHttp, appelerDocker, atelier3d, coffre = null, releverLampes, lireFriseLampes, dossierDonnees, executerPlayStation } = {}) {
+  // Les valeurs du coffre (saisies dans l'interface) passent avant le .env ; elles sont relues à chaque changement, sans redémarrage.
+  const env = coffre ? new Proxy(envBrut, { get: (cible, cle) => (typeof cle === 'string' && coffre.lire(cle) !== undefined ? coffre.lire(cle) : cible[cle]) }) : envBrut;
+  const inventaire = creerInventaireSupervision(env.DOCKER_SOCKET, appelerDocker);
+  const fichesConteneurs = creerFichesConteneurs(env.DOCKER_SOCKET, appelerDocker);
+  const resumeConteneurs = memoriser(fichesConteneurs.resume, 5_000, () => journal('Résumé Docker indisponible'));
+  const conteneurs = memoriser(creerConteneurs(env.DOCKER_SOCKET, appelerDocker), 5_000,
+    () => journal('Source privée Docker indisponible'));
+  const appelerNatif = appelerHttp ?? fetch;
+  // Les deux widgets, l'activité et la supervision partagent le relevé de la même minute.
+  const lireKobra = creerLecteurKobra(envBrut, atelier3d?.lireReleve);
+  const avatars = creerAvatars(appelerNatif, Date.now, journal);
+  let actualites;
+  function lireActualites() {
+    const version = coffre?.version() ?? 0;
+    if (actualites?.version !== version) {
+      actualites = { version, lire: creerActualites(env, appelerNatif) };
+    }
+    return actualites.lire ? actualites.lire() : structuredClone(DEMO_ACTUALITES);
+  }
+  const autoriserFreebox = creerAutorisationFreebox(env, coffre, appelerNatif);
+  const autoriserXbox = creerAutorisationXbox(env, coffre, appelerNatif);
+  let freeboxVersion = -1, freeboxNative;
+  let enedisVersion = -1, lecteurEnedis = null;
+  function obtenirFreebox() {
+    const version = coffre?.version() ?? 0;
+    if (version !== freeboxVersion) {
+      freeboxNative = creerLecteurFreeboxNatif(env, appelerNatif);
+      freeboxVersion = version;
+    }
+    return freeboxNative;
+  }
+  let dsmReseau;
+  async function lireTopologieNatif() {
+    const freebox = obtenirFreebox();
+    if (!freebox) return null;
+    if (dsmReseau?.version !== freeboxVersion) {
+      let lire = null;
+      try { lire = creerLecteurInterfacesDsm(env, appelerHttp); } catch { /* DSM optionnel. */ }
+      dsmReseau = { version: freeboxVersion, lire: memoriser(lire, 300_000, () => {}) };
+    }
+    const [donnees, interfacesNas, portsSwitch] = await Promise.all([
+      freebox.lireTopologie(), dsmReseau.lire?.().catch(() => null), lirePortsNetgear(env.NETGEAR_PORTS_URL, appelerNatif),
+    ]);
+    return { ...donnees, interfacesNas, portsSwitch, alias: env.RESEAU_ALIAS,
+      profils: profilsReseau(env, nomsCameras(env), configurationAiDot(coffre)?.adresses ?? adressesAiDot()) };
+  }
+  function adressesAiDot() {
+    try { return env.AIDOT_ADRESSES?.length <= 16_384 ? JSON.parse(env.AIDOT_ADRESSES) : null; }
+    catch { return null; }
+  }
+  const appareilsConnectes = {
+    freebox: () => obtenirFreebox()?.valeurs,
+    imprimante: () => creerImprimanteIPP(env, appelerNatif, Date.now,
+      { fichier: dossierDonnees ? join(dossierDonnees, 'imprimante-encre.json') : undefined }),
+    playstation: () => {
+      // Les identifiants OAuth enregistrés par le propriétaire restent prioritaires.
+      if (env.PSN_CLIENT_ID && env.PSN_CLIENT_SECRET) return creerPlayStationNative(env, coffre, appelerNatif, Date.now, avatars.inscrire);
+      return creerPlayStationPsnawp(env, executerPlayStation, avatars.inscrire);
+    },
+    xbox: () => creerXboxNatif(env, coffre, appelerNatif, Date.now, avatars.inscrire),
+    appletv: () => creerAppleTvNative(env),
+  };
+  const lecteurs = new Map();
+  function obtenirService(nom) {
+    const version = coffre?.version() ?? 0;
+    const precedent = lecteurs.get(nom);
+    if (precedent?.version === version) return precedent;
+    let lecture, natif = false;
+    if (Object.hasOwn(appareilsConnectes, nom)) {
+      const creerNatif = appareilsConnectes[nom];
+      // La rotation Xbox écrit au coffre. Le lecteur conserve ses jetons tant que sa configuration est active.
+      if (precedent?.lecture?.configurationLiaisonActuelle?.()) {
+        precedent.version = version;
+        return precedent;
+      }
+      lecture = creerNatif();
+      natif = Boolean(lecture);
+    } else {
+      const creer = Object.hasOwn(DEMO_INFRASTRUCTURE, nom) ? creerLecteurInfrastructure : creerLecteurService;
+      lecture = creer(nom, env, appelerHttp);
+    }
+    const courant = { version, natif, lecture, charger: memoriser(lecture, 30_000, () => journal('Source privée ' + nom + ' indisponible'), { delaiErreur: nom === 'playstation' ? 60_000 : 5000 }) };
+    lecteurs.set(nom, courant);
+    return courant;
+  }
+  const lecteursRiches = new Map();
+  function obtenirServiceRiche(nom, config) {
+    const version = coffre?.version() ?? 0;
+    const precedent = lecteursRiches.get(nom);
+    if (precedent?.version === version && precedent.url === config?.url && precedent.cle === config?.cle) return precedent;
+    const lecture = creerLecteurServiceRiche(nom, env, appelerHttp, config);
+    const charger = Object.fromEntries(['resume', 'compact', 'file', 'sorties'].map((section) => [section,
+      memoriser(lecture && (() => lecture(section)), 30_000, () => journal('Source privée ' + nom + ' indisponible'))]));
+    const cacheCalendrier = new Map();
+    function calendrier(fenetre) {
+      if (!lecture) return null;
+      const cle = fenetre.debut + '/' + fenetre.fin;
+      let lire = cacheCalendrier.get(cle);
+      if (!lire) lire = memoriser(() => lecture('calendrier', fenetre), 600_000,
+        () => journal('Calendrier privé ' + nom + ' indisponible'), { perime: 6 * 3_600_000 });
+      cacheCalendrier.delete(cle);
+      cacheCalendrier.set(cle, lire);
+      if (cacheCalendrier.size > 32) cacheCalendrier.delete(cacheCalendrier.keys().next().value);
+      return lire();
+    }
+    const courant = { version, url: config?.url, cle: config?.cle, charger, calendrier, demo: !lecture };
+    lecteursRiches.set(nom, courant);
+    return courant;
+  }
+
+  async function lireServiceRiche(nom, { format = 'complet', config } = {}) {
+    if (!SERVICES_RICHES.includes(nom)) throw Object.assign(new Error('Source inconnue'), { statut: 404 });
+    const { charger, calendrier, demo } = obtenirServiceRiche(nom, config);
+    // L’appel interne de la Boutique transmet la fenêtre avec ses accès habituels.
+    if (typeof format === 'object' && format !== null) return calendrier(format);
+    const lire = (section) => demo ? demoServiceRiche(nom, section) : charger[section]().catch(() => null);
+    if (nom === 'seerr') {
+      const resultat = await lire(format === 'compact' ? 'compact' : 'resume');
+      return { demo, compteurs: resultat?.compteurs ?? null, demandes: resultat?.demandes ?? null };
+    }
+    const [resume, file, sorties] = await Promise.all([
+      lire('resume'), format === 'complet' && nom !== 'prowlarr' ? lire('file') : null,
+      format === 'complet' && nom !== 'prowlarr' ? lire('sorties') : null,
+    ]);
+    return { demo, sante: resume?.sante ?? null, compteurs: resume?.compteurs ?? null, file, sorties };
+  }
+
+  async function lireSorties(choix, obtenirConfig = () => undefined) {
+    const noms = choix ? [choix] : ['sonarr', 'radarr'];
+    if (noms.some((nom) => !['sonarr', 'radarr'].includes(nom))) throw Object.assign(new Error('Source inconnue'), { statut: 404 });
+    const lecteurs = noms.map((nom) => [nom, obtenirServiceRiche(nom, obtenirConfig(nom))]);
+    const demo = lecteurs.every(([, lecteur]) => lecteur.demo);
+    const elements = (await Promise.all(lecteurs.map(async ([nom, lecteur]) => {
+      if (lecteur.demo) return demo ? demoServiceRiche(nom, 'sorties') : [];
+      return lecteur.charger.sorties();
+    }))).flat().sort((a, b) => a.date.localeCompare(b.date) || a.heure.localeCompare(b.heure) || a.titre.localeCompare(b.titre, 'fr'));
+    return { demo, elements: elements.slice(0, 100) };
+  }
+
+  async function lireCalendrier(fenetre, lire = (nom) => lireServiceRiche(nom, { format: fenetre })) {
+    const noms = ['sonarr', 'radarr', 'seerr'];
+    const resultats = await Promise.allSettled(noms.map(async (nom) => lire(nom)));
+    const indisponibles = noms.filter((_, i) => resultats[i].status === 'rejected');
+    const listes = resultats.flatMap((r) => r.status === 'fulfilled' && r.value !== null ? [r.value] : []);
+    if (!listes.length && indisponibles.length) throw Object.assign(new Error('Calendrier indisponible'), { statut: 503 });
+    const demo = listes.length === 0;
+    const exemples = demo ? [
+      ...['sonarr', 'radarr'].flatMap((nom) => demoServiceRiche(nom, 'sorties').map((e, i) => ({
+        ...e, source: nom, etat: ['telecharge', 'en-cours', 'manquant'][i % 3],
+      }))),
+      { date: decalerJour(jourParis(), -1), heure: '18:30', titre: 'Un film demandé', detail: 'Demande de film',
+        type: 'demande', source: 'seerr', etat: 'en-cours' },
+    ] : [];
+    return { demo, indisponibles, elements: (demo ? exemples : listes.flat())
+      .filter(({ date }) => date >= fenetre.debut && date < fenetre.fin).sort(comparerSorties) };
+  }
+  const lecteursSupervision = new Map();
+  const supervision = async (creer) => {
+    const version = coffre ? coffre.version() : 0;
+    let entree = lecteursSupervision.get(creer);
+    if (!entree || entree.version !== version) {
+      entree = { version, charger: creer(env, appelerHttp) };
+      lecteursSupervision.set(creer, entree);
+    }
+    return entree.charger ? entree.charger() : null;
+  };
+  const appareils = new Map([...creerSondesAppareils(env, appelerHttp)].map(([nom, sonder]) =>
+    [nom, memoriser(sonder, 15_000, () => journal('Sonde privée indisponible'))]));
+
+  const cameras = new Map(nomsCameras(env).map((nom) => [nom, creerCamera(env, appelerHttp, nom)]));
+  const nexus = creerCarteNexus(env);
+  const fabriqueSynology = (e, appeler) => creerLecteurConnecte('synology', e, appeler, lireCarteSynology, 4000);
+  const cartesServeurs = new Map([
+    ['nexus', memoriser(nexus, 15_000, () => {}) ?? (() => demoServeur('nexus'))],
+    ['synology', memoriser(async () => await supervision(fabriqueSynology) ?? demoServeur('synology'), 15_000, () => {})],
+    ['freebox', memoriser(async () => {
+      const fbx = obtenirFreebox();
+      return fbx ? lireCarteFreebox(fbx.lire, Date.now(), fbx.lireHotes) : demoServeur('freebox');
+    }, 15_000, () => {})],
+  ]);
+  let lecturesAppareils;
+  function appareilsNatifs() {
+    const version = coffre?.version() ?? 0;
+    if (lecturesAppareils?.version !== version) {
+      lecturesAppareils = { version,
+        reseau: memoriser(async () => {
+          const fbx = obtenirFreebox();
+          if (!fbx) return { demo: true, ...DEMO_RESEAU };
+          const h = await fbx.lireHotes();
+          return { demo: false, ...presenterReseau(h, env.RESEAU_ALIAS, new URL(env.FREEBOX_URL).hostname) };
+        }, 15_000, () => {}),
+      };
+    }
+    return lecturesAppareils;
+  }
+  let sourcesLampes;
+  function lampesCourantes() {
+    const version = coffre?.version() ?? 0;
+    if (sourcesLampes?.version !== version) {
+      const hue = creerHue(env, appelerHttp);
+      const enregistree = configurationAiDot(coffre);
+      const envLumieres = new Proxy(env, { get(cible, cle) {
+        if (cle === 'AIDOT_ADRESSES' && enregistree.adresses) return JSON.stringify(enregistree.adresses);
+        if (cle === 'MAISON_GROUPES' && enregistree.groupes) return JSON.stringify(enregistree.groupes);
+        return cible[cle];
+      } });
+      const aidot = creerAiDot(envLumieres, { appelerHttp: appelerHttp });
+      const lire = creerLumieres(envLumieres, hue, aidot, { dossierDonnees });
+      sourcesLampes = { version, hue, aidot, lire,
+        cache: memoriser(lire, 5000, () => journal('Source privée lumières indisponible')) };
+    }
+    return sourcesLampes;
+  }
+  // Lecteur Enedis recréé quand le coffre change (PDL ou jeton saisi dans Réglages), sans redémarrage.
+  function lecteurEnedisCourant() {
+    const version = coffre?.version() ?? 0;
+    if (version !== enedisVersion) { enedisVersion = version; lecteurEnedis = creerEnedis(env, { appeler: appelerNatif, dossier: dossierDonnees, journal }); }
+    return lecteurEnedis;
+  }
+  const energieMaison = dossierDonnees && creerEnergieMaison({ dossier: dossierDonnees, env,
+    // Consommation de la maison par Linky, quand l’accès natif est configuré.
+    lireConsoMaison: async () => {
+      const d = await lecteurEnedisCourant()?.();
+      return d && !d.demo ? { jours: d.jours, repartition: d.repartition, cout: d.cout,
+        contrat: d.contrat, puissanceMax: d.puissanceMax } : null;
+    },
+    lireLampes: async () => lampesPourEnergie(await lampesCourantes().cache?.() ?? []),
+    lirePuissances: async () => await lampesCourantes().aidot?.puissances() ?? new Map(),
+    configuree: () => Boolean(lampesCourantes().lire || lecteurEnedisCourant()),
+  });
+  const scenes = creerScenes(env.MAISON_SCENES, lampesCourantes);
+  // Une seule lecture native active et, après commande, au plus une relecture en attente.
+  let lectureLampes, relectureLampes;
+  function lireLampesNatives(source = lampesCourantes()) {
+    if (!lectureLampes) {
+      const { hue, aidot } = source;
+      const date = Date.now();
+      lectureLampes = Promise.allSettled([hue?.lampes(), aidot?.lampes()])
+        .then((reponses) => ({ date, lampes: reponses.flatMap((r) => r.value ?? []) }))
+        .finally(() => { lectureLampes = null; });
+    }
+    return lectureLampes;
+  }
+  function apresCommandeLumiere(source) {
+    source.cache = memoriser(source.lire, 5000, () => journal('Source privée lumières indisponible'));
+    if (!releverLampes || (!source.hue && !source.aidot)) return;
+    // La confirmation du pilote suffit à répondre. La supervision collecte ensuite, en arrière-plan.
+    relectureLampes ??= Promise.resolve(lectureLampes).then(async () => {
+      relectureLampes = null;
+      const { date, lampes } = await lireLampesNatives();
+      if (lampes.length) await releverLampes(lampes, date);
+    }).catch(() => {
+      try { journal('[supervision] relevé des lampes indisponible'); } catch { /* Journal facultatif. */ }
+    });
+  }
+  async function lireHistoriqueLampes() {
+    const fin = Date.now();
+    const native = lireFriseLampes?.(fin);
+    return native ?? { debut: fin - 86_400_000, fin, lampes: [] };
+  }
+  const codesEtat = { 'Au repos': 'idle', Impression: 'printing', Arrêtée: 'off', 'En ligne': 'online',
+    'Hors ligne': 'offline', 'En jeu': 'playing', Allumée: 'on', Veille: 'off', Joignable: 'available', Injoignable: 'unavailable', 'Veille ou injoignable': 'unavailable',
+    'En impression': 'printing', Inactive: 'idle', Prête: 'idle', 'En pause': 'paused', 'En erreur': 'error' };
+  async function lireEtatNatif(source) {
+    if (['kobra', 'ace'].includes(source)) return (await lireKobra?.())?.etats?.[source] ?? null;
+    if (source.startsWith('hue:')) {
+      const { hue, cache } = lampesCourantes();
+      return hue ? (await cache())?.find((lampe) => lampe.id === source)?.etat ?? null : null;
+    }
+    if (!Object.hasOwn(appareilsConnectes, source)) return null;
+    const { natif, charger } = obtenirService(source);
+    if (!natif) return null;
+    const valeurs = await charger();
+    const libelle = ['imprimante', 'appletv', 'freebox'].includes(source) ? 'État' : 'Statut';
+    return codesEtat[valeurs?.find?.(([nom]) => nom === libelle)?.[1]] ?? null;
+  }
+  lireEtatNatif.lireTableaux = async () => {
+    const lecture = lireLampesNatives();
+    const appareils = Object.fromEntries(await Promise.all(Object.keys(APPAREILS_ACTIVITE).map(async (id) => {
+      const etat = await lireEtatNatif(id).catch(() => null);
+      return [id, etat === 'on' ? ({ ace: 'drying', appletv: 'available' }[id] ?? etat) : etat];
+    })));
+    const { lampes, date: dateLampes } = await lecture;
+    return { appareils, lampes, dateLampes };
+  };
+  return {
+    lireEtatNatif, lireServiceRiche, lireSorties, lireCalendrier,
+    imageAvatar: avatars.image,
+    lireCarteSynology: () => cartesServeurs.get('synology')(),
+    lireKobraNatif: () => lireKobra?.() ?? Promise.resolve(null),
+    verifierAccesNatif(nom) {
+      if (nom === 'freebox') return obtenirFreebox()?.verifierAcces();
+      const lecteur = obtenirService(nom);
+      return lecteur.natif ? lecteur.lecture.verifierAcces?.() : null;
+    },
+    lireTopologieNatif,
+    reseauConfigure: () => Boolean(env.FREEBOX_URL && env.FREEBOX_APP_TOKEN),
+    lireFreeboxNative: (cle) => obtenirFreebox()?.lire(cle) ?? Promise.resolve(null),
+    lireInventaireSupervision: (options) => inventaire?.(options) ?? Promise.resolve(null),
+    lireSmbSynology: () => sonderSmbSynology(env.SYNOLOGY_URL),
+    lireSupervisionSynology: () => supervision(creerLecteurSynologySupervision),
+    lireMisesAJourSupervision: () => supervision(creerLecteurDockhandSupervision),
+    energieMaison,
+    async lire(nom, arg) {
+      if (nom === 'sorties') return lireSorties(arg);
+      if (nom === 'actualites') return lireActualites();
+      if (nom === 'conteneur-detail') return fichesConteneurs.detail(arg);
+      if (nom === 'conteneurs-resume') return resumeConteneurs();
+      if (nom === 'conteneurs') {
+        if (!conteneurs) return { demo: true, elements: DEMO_CONTENEURS };
+        return { demo: false, ...await conteneurs() };
+      }
+      if (nom === 'service' && Object.hasOwn(DEMO_SERVICES, arg)) {
+        const { charger } = obtenirService(arg);
+        if (!charger) return presenterService(arg, DEMO_SERVICES[arg], true, avatars.demo(arg));
+        return presenterService(arg, await charger(), false);
+      }
+      if (nom === 'serveur' && cartesServeurs.has(arg)) return cartesServeurs.get(arg)();
+      if (nom === 'reseau') return appareilsNatifs().reseau();
+      if (nom === 'enedis') {
+        // Lecteur recréé quand le coffre change (PDL ou jeton saisi dans Réglages), sans redémarrage.
+        const version = coffre?.version() ?? 0;
+        return lecteurEnedisCourant()?.() ?? demoEnedis();
+      }
+      if (nom === 'kobra') {
+        const etat = lireKobra ? await lireKobra() : presenterKobra(null);
+        return { demo: atelier3d?.demo === true || !lireKobra, availability: etat.availability, diagnostic: etat.diagnostic,
+          kobra: etat.kobra, ace: etat.ace, aces: etat.aces, boitiers: etat.boitiers };
+      }
+      if (nom === 'autoriser-freebox') return autoriserFreebox();
+      if (nom === 'autoriser-xbox') return autoriserXbox();
+      if (nom === 'appairer-hue') return { etat: await appairerHue(env, coffre) };
+      if (nom === 'camera') {
+        const camera = cameras.get(arg ?? 'chambre');
+        if (!camera) throw Object.assign(new Error('Caméra non configurée'), { statut: 404 });
+        return camera();
+      }
+      if (nom === 'scenes') return { elements: await scenes.lister() };
+      if (nom === 'scenes-activer') {
+        const resultat = await scenes.lancer(arg);
+        apresCommandeLumiere(lampesCourantes());
+        return resultat;
+      }
+      // État du compte AiDot (cause du blocage, prochaine reprise automatique) et reprise manuelle limitée.
+      if (nom === 'aidot-etat') return lampesCourantes().aidot?.etatCompte() ?? null;
+      if (nom === 'aidot-reessayer') {
+        const aidot = lampesCourantes().aidot;
+        if (!aidot) throw Object.assign(new Error('AiDot non configuré'), { statut: 404 });
+        aidot.reessayer();
+        return aidot.etatCompte();
+      }
+      if (nom === 'aidot-inventaire') return await lampesCourantes().aidot?.decouvrir() ?? [];
+      if (nom === 'historique-lumieres') return lireHistoriqueLampes();
+      if (nom === 'commande-lumiere') {
+        const source = lampesCourantes();
+        const { lire, hue, aidot } = source;
+        if (!lire) throw Object.assign(new Error('Lumières indisponibles'), { statut: 503 });
+        const c = arg;
+        const lampes = await lire();
+        const id = /^[a-f0-9]{24}$/.test(c?.id ?? '') ? lampes.find((l) => identifiantMaison(l.id) === c.id)?.id : c?.id;
+        await commanderLumiere(env, id, c?.action, c?.valeur, lampes, appelerHttp ?? fetch, hue, aidot);
+        apresCommandeLumiere(source);
+        return { ok: true };
+      }
+      if (nom === 'lumieres') {
+        const { cache: lumieres } = lampesCourantes();
+        if (!lumieres) return { demo: true, elements: DEMO_LUMIERES };
+        const elements = await lumieres();
+        return { demo: false, elements, problemes: elements.problemes ?? [] };
+      }
+      if (nom === 'appareil' && appareils.has(arg)) return appareils.get(arg)();
+      throw Object.assign(new Error('Source inconnue'), { statut: 404 });
+    },
+  };
+}

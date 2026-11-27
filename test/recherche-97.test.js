@@ -1,0 +1,82 @@
+import { definirModules } from '../web/public/modules-apps.js';
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { appsRecentes, appsVisibles, categoriser, classerApps, groupesAlphabetiques } from '../web/public/bibliotheque.js';
+import { raccourciRecherche } from '../web/public/navigation-clavier.js';
+import { resultatsRecherche, sectionsRecherche } from '../web/public/recherche.js';
+
+const app = (label, hote = 'exemple.test') => ({ label, href: 'https://' + hote + '/' });
+const apps = {
+  publique: app('Écran public', 'public.exemple.test'),
+  privee: { ...app('Écran privé', 'prive.exemple.test'), bibliothequePublique: true },
+  libre: { ...app('Écran libre'), bibliothequePublique: true },
+  brouillon: app('Écran brouillon'),
+  dossier: app('Écran en dossier'),
+};
+const disposition = {
+  apps, dock: [], reglages: {},
+  dossiers: { outils: { label: 'Écran dossier', enfants: ['dossier'] } },
+  widgets: { prive: { label: 'Écran serveur', type: 'prive-conteneur' } },
+  piles: { serveur: { widgets: ['prive'] } },
+  pages: [
+    { elements: [{ type: 'app', id: 'publique' }, { type: 'dossier', id: 'outils' }, { type: 'pile', id: 'serveur' }] },
+    { prive: true, elements: [{ type: 'app', id: 'privee' }] },
+  ],
+};
+
+test('la bibliothèque classe les préfixes avant les autres correspondances, sans accents', () => {
+  const catalogue = { piano: app('Piano'), alpha: app('Alpha'), phrase: app('Prêt'), espace: app('Espace'), numero: app('42') };
+  assert.deepEqual(classerApps(catalogue, ' P ').toutes.map(([id]) => id), ['piano', 'phrase', 'alpha', 'espace']);
+  assert.deepEqual(classerApps(catalogue, 'pret').toutes.map(([id]) => id), ['phrase']);
+  const groupes = groupesAlphabetiques(classerApps(catalogue).toutes);
+  assert.deepEqual([...groupes.keys()], ['A', 'E', 'P', '#']);
+  assert.deepEqual(groupes.get('P').map(([id]) => id), ['piano', 'phrase']);
+  assert.deepEqual(groupes.get('#').map(([id]) => id), ['numero']);
+});
+
+test('la recherche respecte la session et le commutateur des pages privées', () => {
+  const ids = (q, options) => resultatsRecherche(disposition, q, options).map(({ id }) => id);
+  for (const options of [{}, { privees: true }, { session: true }]) {
+    assert.deepEqual(new Set(ids('ecran', options)), new Set(['publique', 'libre', 'outils', 'dossier']));
+    assert.deepEqual(ids('page 2', options), []);
+    assert.deepEqual(ids('prive.exemple.test', options), []);
+  }
+  assert.deepEqual(ids('ecran prive', { session: true, privees: true }), ['privee']);
+  assert.deepEqual(ids('ecran serveur', { session: true, privees: true }), ['prive']);
+});
+
+test('le catalogue du public garde les références publiques et range les catégories en français', () => {
+  const catalogue = appsVisibles(disposition);
+  assert.deepEqual(catalogue.map(([id]) => id), ['publique', 'libre', 'dossier']);
+  assert.deepEqual(categoriser([['plex', apps.publique], ...catalogue]).map(({ nom }) => nom), ['Médias', 'Autres']);
+  definirModules(['fichiers']);
+  assert.deepEqual(resultatsRecherche(disposition, 'fichiers'), []);
+  assert.equal(resultatsRecherche(disposition, 'fichiers', { session: true, privees: true })[0].id, 'systeme:fichiers');
+  definirModules([]);
+  assert.deepEqual(resultatsRecherche(disposition, 'fichiers', { session: true, privees: true }), []);
+});
+
+test('la recherche regroupe les apps et les liens configurés et conserve les préférences', () => {
+  const sections = sectionsRecherche(disposition, 'ecran');
+  assert.equal(sections.meilleurs[0].type, 'App');
+  assert.ok(sections.apps.some(({ id }) => id === 'publique'));
+  assert.ok(sections.sites.some(({ id }) => id === 'publique'));
+  assert.deepEqual(sectionsRecherche(disposition, 'public.exemple.test').sites.map(({ id }) => id), ['publique']);
+  const restreinte = { ...disposition, reglages: { recherche: { apps: false, pages: false } } };
+  assert.deepEqual(resultatsRecherche(restreinte, 'écran'), []);
+});
+
+test('le Dock sélectionne les trois récentes autorisées dans l’ordre de dernière ouverture', () => {
+  assert.deepEqual(appsRecentes(new Set(['a', 'b', 'c', 'd', 'e']), ['e'],
+    ['e', 'd', 'invisible', 'd', 'c', 'b', 'a']), ['d', 'c', 'b']);
+});
+
+test('les raccourcis de recherche ignorent la saisie, la composition et les répétitions', () => {
+  assert.equal(raccourciRecherche({ key: '/' }), true);
+  assert.equal(raccourciRecherche({ code: 'Space', ctrlKey: true }), true);
+  assert.equal(raccourciRecherche({ code: 'Space', metaKey: true }), true);
+  for (const event of [{ repeat: true }, { isComposing: true }, { defaultPrevented: true }, { target: { closest: () => true } }]) {
+    assert.equal(raccourciRecherche({ key: '/', ...event }), false);
+    assert.equal(raccourciRecherche({ code: 'Space', metaKey: true, ...event }), false);
+  }
+});

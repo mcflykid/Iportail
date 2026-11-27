@@ -1,0 +1,134 @@
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { join } from 'node:path';
+import test from 'node:test';
+import { creerApplication } from './serveur-fixture.mjs';
+
+const RESUME = '/admin/api/prive/conteneurs-resume';
+const DETAIL = '/admin/api/prive/conteneur/';
+const NOM = 'collecte-' + 'x'.repeat(54);
+const MAINTENANT = Math.floor(Date.now() / 1000);
+const IMAGE = 'sha256:' + 'a'.repeat(64);
+
+async function ecouter(serveur, socket) {
+  serveur.listen(...(socket ? [socket] : [0, '127.0.0.1']));
+  await once(serveur, 'listening');
+  return socket ?? 'http://127.0.0.1:' + serveur.address().port;
+}
+const fermer = (s) => new Promise((resolve) => { s.close(resolve); s.closeAllConnections(); });
+
+test('les routes conteneurs vérifient la session, le nom, la méthode et la projection sur un proxy Unix local', async (t) => {
+  const dossier = await mkdtemp('/tmp/nexus-routes-');
+  const socket = join(dossier, 'proxy.sock');
+  const vus = [];
+  const proxy = createServer((req, res) => {
+    vus.push([req.method, req.url]);
+    const donnees = req.url === '/containers/json?all=true'
+      ? [{ Names: ['/' + NOM], State: 'running', Created: MAINTENANT - 500 }]
+      : req.url === '/images/json' ? [{ Id: IMAGE, Created: MAINTENANT - 1200 }]
+        : req.url === '/containers/' + NOM + '/json' ? {
+          Name: '/' + NOM, Image: IMAGE, RestartCount: 4,
+          State: { Status: 'running', Health: { Status: 'unhealthy', Log: [{ Output: 'trace-fictive' }] } },
+          Config: { Env: ['EXEMPLE=jeton-fictif'], Image: '192.0.2.23/atelier:stable', ExposedPorts: { '8080/tcp': {} } },
+          Mounts: [{ Type: 'bind', Source: '/hote/dossier-fictif', Destination: '/interne/cache', RW: false }],
+          NetworkSettings: { Networks: { echantillon: { IPAddress: '192.0.2.4' } } },
+        } : null;
+    res.writeHead(donnees ? 200 : 404, { 'Content-Type': 'application/json' }).end(JSON.stringify(donnees));
+  });
+  await ecouter(proxy, socket);
+  const app = creerApplication({ dossierDonnees: dossier, env: { ROLE: 'tout', DOCKER_SOCKET: socket }, journal() {} });
+  const [admin, publication] = await Promise.all([ecouter(app.admin), ecouter(app.publique)]);
+  t.after(async () => {
+    await Promise.all([fermer(app.admin), fermer(app.publique)]);
+    if (proxy.listening) await fermer(proxy);
+    await app.supervision.arreter();
+    await rm(dossier, { recursive: true, force: true });
+  });
+
+  const cookie = app.auth.nomCookie + '=' + app.auth.creerSession().jeton;
+  const connecter = (chemin, method = 'GET') => fetch(admin + chemin, { headers: { cookie }, method });
+  for (const chemin of [DETAIL + NOM, RESUME]) {
+    assert.equal((await fetch(admin + chemin)).status, 401);
+    assert.equal((await fetch(publication + chemin, { headers: { cookie } })).status, 404);
+    assert.equal((await connecter(chemin, 'HEAD')).status, 404);
+  }
+  for (const nom of ['nom%20invalide', 'a%2Fb', '-invalide', 'a'.repeat(64)]) {
+    const r = await connecter(DETAIL + nom);
+    assert.equal(r.status, 404);
+    assert.deepEqual(await r.json(), { erreur: 'Introuvable' });
+  }
+  assert.deepEqual(vus, []);
+  assert.equal((await connecter(DETAIL + 'absent')).status, 404);
+
+  const fiche = await connecter(DETAIL + NOM);
+  assert.equal(fiche.status, 200);
+  assert.equal(fiche.headers.get('cache-control'), 'no-store');
+  const detail = await fiche.json();
+  assert.deepEqual(Object.keys(detail).sort(), ['demo', 'nom', 'etat', 'sante', 'demarre', 'redemarrages', 'image',
+    'imageAge', 'ports', 'limites', 'reseaux', 'montages', 'politiqueRedemarrage'].sort());
+  assert.equal(detail.nom, NOM);
+  assert.equal(detail.image, 'atelier:stable');
+  assert.ok(Number.isSafeInteger(detail.imageAge) && detail.imageAge >= 1200);
+  assert.deepEqual(detail.montages, [{ type: 'bind', destination: 'cache', lectureSeule: true }]);
+  assert.doesNotMatch(JSON.stringify(detail), /EXEMPLE|jeton-fictif|trace-fictive|192\.0\.2|\/hote|dossier-fictif|\/interne/);
+
+  await fermer(proxy);
+  for (const chemin of [DETAIL + NOM, RESUME]) {
+    const r = await connecter(chemin);
+    assert.equal(r.status, 503);
+    assert.equal(r.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await r.json(), { erreur: 'Indisponible' });
+  }
+});
+
+test('le résumé privé donne les noms réutilisables par la route du détail', async (t) => {
+  const dossier = await mkdtemp('/tmp/nexus-resume-');
+  const socket = join(dossier, 'proxy.sock');
+  const proxy = createServer((req, res) => {
+    const donnees = req.url === '/containers/json?all=true'
+      ? [{ Names: ['/' + NOM], State: 'running', Created: MAINTENANT - 500 }]
+      : { Name: '/' + NOM, RestartCount: 4, State: { Status: 'running', Health: { Status: 'unhealthy' } } };
+    res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(donnees));
+  });
+  await ecouter(proxy, socket);
+  const app = creerApplication({ dossierDonnees: dossier, env: { ROLE: 'tout', DOCKER_SOCKET: socket }, journal() {} });
+  const admin = await ecouter(app.admin);
+  t.after(async () => {
+    await Promise.all([fermer(app.admin), fermer(proxy)]);
+    await app.supervision.arreter();
+    await rm(dossier, { recursive: true, force: true });
+  });
+  const cookie = app.auth.nomCookie + '=' + app.auth.creerSession().jeton;
+  const r = await fetch(admin + RESUME, { headers: { cookie } });
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get('cache-control'), 'no-store');
+  const { demo, elements } = await r.json();
+  assert.equal(demo, false);
+  assert.equal(elements.length, 1);
+  assert.deepEqual(elements[0], { nom: NOM, etat: 'running', sante: 'defaillant', redemarrages: 4, age: elements[0].age });
+  assert.ok(Number.isSafeInteger(elements[0].age) && elements[0].age >= 500);
+  const fiche = await fetch(admin + DETAIL + elements[0].nom, { headers: { cookie } });
+  assert.equal(fiche.status, 200);
+});
+
+test('les données Docker de démonstration restent réservées à l’essai local', async (t) => {
+  for (const dev of [false, true]) {
+    const dossier = await mkdtemp('/tmp/nexus-demo-docker-');
+    const app = creerApplication({ dossierDonnees: dossier, env: dev ? { DEV: '1' } : {}, journal() {} });
+    const admin = await ecouter(app.admin);
+    t.after(async () => {
+      await fermer(app.admin);
+      await app.supervision.arreter();
+      await rm(dossier, { recursive: true, force: true });
+    });
+    const cookie = app.auth.nomCookie + '=' + app.auth.creerSession().jeton;
+    for (const chemin of [RESUME, DETAIL + 'bibliotheque-demo']) {
+      const r = await fetch(admin + chemin, { headers: { cookie } });
+      assert.equal(r.status, dev ? 200 : 503);
+      if (dev) assert.equal((await r.json()).demo, true);
+      else assert.deepEqual(await r.json(), { erreur: 'Indisponible' });
+    }
+  }
+});

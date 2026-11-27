@@ -1,0 +1,212 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createHmac } from 'node:crypto';
+import { creerSourcesPrivees } from '../server/prive/sources/index.js';
+import { creerAutorisationFreebox, creerLecteurFreeboxNatif } from '../server/prive/sources/freebox-native.js';
+
+const repond = (result) => Response.json({ success: true, result });
+const adresse = 'http://127.0.0.1:8899';
+
+test('la Freebox garde le jeton d’appairage en mémoire jusqu’à l’accord physique', async () => {
+  const coffre = new Map();
+  let compteur = 0;
+  const autoriser = creerAutorisationFreebox({ FREEBOX_URL: adresse }, { ecrire: coffre.set.bind(coffre) }, async (url, opt) => {
+    assert.equal(url.origin, adresse);
+    assert.equal(opt.redirect, 'manual');
+    compteur++;
+    if (url.pathname.endsWith('/authorize/')) {
+      assert.equal(opt.method, 'POST');
+      return repond({ track_id: 42, app_token: 'jeton-fictif' });
+    }
+    assert.equal(url.pathname, '/api/v8/login/authorize/42');
+    return repond({ status: compteur === 3 ? 'granted' : 'pending' });
+  });
+  assert.deepEqual(await autoriser(), { etat: 'attente' });
+  assert.deepEqual(await autoriser(), { etat: 'attente' });
+  assert.equal(coffre.size, 0);
+  assert.deepEqual(await autoriser(), { etat: 'accorde' });
+  assert.equal(coffre.get('FREEBOX_APP_TOKEN'), 'jeton-fictif');
+});
+
+test('la session Freebox partage un challenge HMAC et omet les mesures absentes', async () => {
+  let sessions = 0;
+  const lecteur = creerLecteurFreeboxNatif({ FREEBOX_URL: adresse, FREEBOX_APP_TOKEN: 'fictif' }, async (url, opt) => {
+    const chemin = url.pathname.replace('/api/v8/', '');
+    if (chemin === 'login/') return repond({ challenge: 'essai' });
+    if (chemin === 'login/session/') {
+      sessions++;
+      assert.equal(JSON.parse(opt.body).password, createHmac('sha1', 'fictif').update('essai').digest('hex'));
+      return repond({ session_token: 'session-fictive' });
+    }
+    assert.equal(opt.headers['X-Fbx-App-Auth'], 'session-fictive');
+    assert.equal(opt.method, 'GET');
+    return repond({
+      'connection/': { state: 'up', rate_down: 3700000, rate_up: 1000 },
+      'lan/browser/pub/': [{ active: true }, { active: false }],
+      'system/': { sensors: [{ name: 'CPU A', value: 70 }, { name: 'CPU B', value: 76 }, { name: 'Disque', value: 44 }] },
+    }[chemin]);
+  });
+  assert.deepEqual(await lecteur.valeurs(), [['État', 'En ligne'], ['Appareils', 1],
+    ['Débit ↓', 3700000, 'o/s'], ['Débit ↑', 1000, 'o/s'], ['Processeur', 76, '°C'], ['Disque dur', 44, '°C']]);
+  assert.equal(sessions, 1);
+  await assert.rejects(lecteur.lire('../login/'), /inconnue/);
+});
+
+test('Réseau domestique conserve les trente hôtes Freebox, y compris inactifs, sans dépendre de HA', async () => {
+  const ha = Array.from({ length: 30 }, (_, i) => ({
+    nom: 'Appareil ' + (i + 1), etat: i % 3 === 0 ? 'home' : 'not_home', activite: 1_800_000_000 + i,
+  }));
+  const appeler = async (url, options) => {
+    if (url.pathname === '/api/v8/login/') return repond({ challenge: 'essai' });
+    if (url.pathname === '/api/v8/login/session/') return repond({ session_token: 'session-fictive' });
+    assert.equal(url.origin, adresse);
+    assert.equal(options.method, 'GET');
+    if (url.pathname.endsWith('/interfaces/')) {
+      return repond([{ name: 'pub' }, { name: 'invite' }, { name: 'vide' }, { name: 'sans-resultat' }, { name: '../autre' }]);
+    }
+    const fabriquerHote = (h, dernier = h.activite) => ({
+      primary_name: h.nom, active: h.etat === 'home', reachable: true,
+      last_activity: dernier, l2ident: { id: '02:00:00:11:22:' + (h.activite - ha[0].activite).toString(16).padStart(2, '0') },
+    });
+    if (url.pathname.endsWith('/pub/')) return repond(ha.slice(0, 29).map((h) => fabriquerHote(h)));
+    if (url.pathname.endsWith('/vide/')) return repond(null);
+    if (url.pathname.endsWith('/sans-resultat/')) return Response.json({ success: true });
+    assert.equal(url.pathname, '/api/v8/lan/browser/invite/');
+    return repond([fabriquerHote(ha[0], ha[0].activite - 10), fabriquerHote(ha[29])]);
+  };
+  const sources = creerSourcesPrivees({ env: { FREEBOX_URL: adresse, FREEBOX_APP_TOKEN: 'fictif', HOME_ASSISTANT_DESACTIVE: '1' }, appelerHttp: appeler });
+  const reseau = await sources.lire('reseau');
+  assert.equal(reseau.demo, false);
+  assert.equal(reseau.connectes, 10);
+  const appareils = reseau.groupes.flatMap((g) => g.appareils).concat(reseau.autres);
+  assert.equal(appareils.length, ha.length);
+  const parNom = new Map(appareils.map((a) => [a.nom, a]));
+  for (const h of ha) {
+    const a = parNom.get(h.nom);
+    assert.deepEqual([a.enLigne, Date.parse(a.derniereActivite) / 1000], [h.etat === 'home', h.activite]);
+  }
+  assert.doesNotMatch(JSON.stringify(reseau), /02:00:00:11:22:/);
+});
+
+test('le service Freebox projette les noms actifs et une heure de débits sans identifiants', async () => {
+  const maintenant = Math.floor(Date.now() / 1000);
+  const appeler = async (url, options) => {
+    const chemin = url.pathname.slice('/api/v8/'.length);
+    if (chemin === 'rrd/') {
+      assert.equal(options.method, 'GET');
+      assert.equal(Number(url.searchParams.get('date_end')) - Number(url.searchParams.get('date_start')), 3600);
+      assert.equal(url.searchParams.get('db'), 'net');
+    }
+    return repond({
+      'login/': { challenge: 'essai' },
+      'login/session/': { session_token: 'session-fictive' },
+      'connection/': { state: 'up', rate_down: 1000, ipv4: '203.0.113.73', line_id: 'ligne-fictive' },
+      'lan/browser/pub/': [
+        { primary_name: 'Tablette', active: true, rate_down: 0, rate_up: 512, id: 'hote-fictif' },
+        { primary_name: 'Imprimante', active: true },
+        { primary_name: '203.0.113.73', active: true },
+        { primary_name: '12:34:56:78:90:ab', active: true },
+        { primary_name: 'session-fictive', active: true },
+        { primary_name: 'Portable absent', active: false },
+      ],
+      'system/': { uptime_val: 7200 },
+      'rrd/': { data: [
+        { time: maintenant - 4000, rate_down: 555 },
+        { time: maintenant - 120, rate_down: 2400, rate_up: 0, id: 'point-fictif' },
+        { time: maintenant - 60, rate_down: -1, rate_up: 60 },
+      ] },
+    }[chemin]);
+  };
+  const sources = creerSourcesPrivees({ env: { FREEBOX_URL: adresse, FREEBOX_APP_TOKEN: 'app-token-fictif' }, appelerHttp: appeler });
+  const service = await sources.lire('service', 'freebox');
+  const valeurs = new Map(service.valeurs.map(({ libelle, valeur }) => [libelle, valeur]));
+  assert.equal(valeurs.get('Depuis'), 7200);
+  assert.equal(valeurs.get('Appareils'), 5);
+  assert.deepEqual(valeurs.get('Appareils actifs'), [{ nom: 'Tablette', descendant: 0, montant: 512 }, { nom: 'Imprimante' }]);
+  assert.deepEqual(valeurs.get('Historique des débits'), [
+    { date: (maintenant - 120) * 1000, valeurs: [2400, 0] },
+    { date: (maintenant - 60) * 1000, valeurs: [null, 60] },
+  ]);
+  assert.doesNotMatch(JSON.stringify(service), /203\.0\.113|12:34:56|ligne-fictive|hote-fictif|session-fictive|point-fictif|Portable absent/);
+});
+
+test('les compléments Freebox séparent le résumé des détails privés et signalent les droits refusés', async () => {
+  let refus = 0;
+  const lecteur = creerLecteurFreeboxNatif({ FREEBOX_URL: adresse, FREEBOX_APP_TOKEN: 'jeton-fictif' }, async (url, options) => {
+    assert.equal(url.origin, adresse);
+    assert.equal(options.redirect, 'manual');
+    const chemin = url.pathname.slice('/api/v8/'.length);
+    if (chemin !== 'login/session/') assert.equal(options.method, 'GET');
+    if (chemin === 'home/nodes') {
+      refus++;
+      return Response.json({ success: false, error_code: 'insufficient_rights' }, { status: 403 });
+    }
+    return repond({
+      'login/': { challenge: 'essai' }, 'login/session/': { session_token: 'session-fictive' },
+      'connection/ftth/': { sfp_present: true, sfp_has_signal: false, sfp_pwr_rx: -1580, sfp_serial: 'ligne-fictive' },
+      'system/': { firmware_version: '4.9.1', update_available: true, uptime_val: 7200 },
+      'wifi/ap/': [{ id: 0, config: { band: '5g' } }, { id: '../system' }],
+      'wifi/ap/0/stations/': [{ hostname: 'Tablette', signal: -48, rx_rate: 25, tx_rate: 100 }],
+      'switch/status/': [{ id: 1, link: 'up', speed: '1000' }, { id: 3, link: 'down' }],
+      'call/log/': [{ name: 'Contact Alice', number: '0612345678', type: 'missed', new: true, datetime: 1750000000 }],
+      'player': [{ id: 0 }], 'player/0/api/v6/status/': { power_state: 'standby', volume: 0 },
+      'dhcp/config/': { enabled: true, ip_range_start: '192.168.99.10', ip_range_end: '192.168.99.40' },
+      'dhcp/static_lease/': [], 'dhcp/dynamic_lease/': [{ ip: '192.168.99.10', lease_remaining: 20 }],
+      'fw/redir/': [{ enabled: true, ip_proto: 'tcp', wan_port_start: 443, lan_ip: '192.168.99.10', lan_port: 443 }],
+    }[chemin]);
+  });
+  const [resume, details, alertes] = await Promise.all([lecteur.lire('resume'), lecteur.lire('details'), lecteur.lire('alertes')]);
+  assert.deepEqual(resume.fibre, { signal: false, rx: -15.8 });
+  assert.equal(resume.bornes[0].stations[0].descendant, 100);
+  assert.equal(resume.ports[0].vitesse, 1000);
+  assert.equal(resume.appels[0].numero, '•••• 78');
+  assert.equal(resume.appels[0].nom, 'C. A.');
+  assert.equal(resume.players[0].etat, 'Veille');
+  assert.equal(resume.systeme.firmware, '4.9.1');
+  assert.doesNotMatch(JSON.stringify(resume), /192\.168|Contact Alice|0612345678|ligne-fictive|jeton-fictif|session-fictive/);
+  assert.equal(details.appels[0].numero, '0612345678');
+  assert.equal(details.redirections[0].destination, '192.168.99.10');
+  assert.deepEqual(details.droits, ['home']);
+  assert.deepEqual((await lecteur.lire('details')).droits, ['home']);
+  assert.equal(refus, 1);
+  assert.deepEqual(alertes, { horsLigne: false, fibreCoupee: true, miseAJour: true });
+});
+
+test('une session refusée ou des champs absents ne valent pas une panne de fibre', async () => {
+  const env = { FREEBOX_URL: adresse, FREEBOX_APP_TOKEN: 'jeton-fictif' };
+  const horsLigne = creerLecteurFreeboxNatif(env, async () => { throw new TypeError('fetch failed'); });
+  assert.deepEqual(await horsLigne.lire('alertes'), { horsLigne: true });
+  const refus = creerLecteurFreeboxNatif(env, async (url) => url.pathname.endsWith('/login/')
+    ? repond({ challenge: 'essai' }) : Response.json({ success: false, error_code: 'invalid_token' }, { status: 403 }));
+  assert.deepEqual(await refus.lire('alertes'), { horsLigne: null });
+  const partiel = creerLecteurFreeboxNatif(env, async (url) => repond({
+    '/api/v8/login/': { challenge: 'essai' }, '/api/v8/login/session/': { session_token: 'session-fictive' },
+    '/api/v8/system/': {}, '/api/v8/connection/ftth/': { sfp_present: false },
+  }[url.pathname]));
+  assert.deepEqual(await partiel.lire('alertes'), { horsLigne: false });
+  assert.deepEqual(await partiel.lire('resume'), {});
+});
+
+test('la maison connectée respecte le droit de session et projette uniquement les relevés prévus', async () => {
+  for (const home of [false, true]) {
+    const requetes = [];
+    const lecteur = creerLecteurFreeboxNatif({ FREEBOX_URL: adresse, FREEBOX_APP_TOKEN: 'jeton-fictif' }, async (url) => {
+      const chemin = url.pathname.slice('/api/v8/'.length);
+      requetes.push(chemin);
+      return repond({
+        'login/': { challenge: 'essai' },
+        'login/session/': { session_token: 'session-fictive', permissions: { home } },
+        'home/secmod': { state: 'alarm1_armed', pin: 1234 },
+        'home/nodes': [{ label: 'Entrée', category: 'dws', show_endpoints: [
+          { name: 'opening', ep_type: 'signal', value: false },
+          { name: 'pin', ep_type: 'signal', value: 1234 },
+        ] }],
+      }[chemin]);
+    });
+    const donnees = await lecteur.lire('details');
+    assert.equal(requetes.some((p) => p.startsWith('home/')), home);
+    assert.deepEqual(donnees.droits, home ? [] : ['home']);
+    assert.deepEqual(donnees.maison, home ? { alarme: 'Armée (principale)',
+      capteurs: [{ nom: 'Entrée', mesures: [{ libelle: 'Ouverture', valeur: false }] }] } : {});
+  }
+});

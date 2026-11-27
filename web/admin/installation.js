@@ -1,0 +1,66 @@
+// Première installation, protégée par le code d’installation existant.
+import { el } from '/app/dom.js';
+import { api } from '/app/connexion.js';
+
+const racine = document.getElementById('racine');
+const message = (type, texte, details = []) => el('div', { classe: 'msg ' + type, role: type === 'erreur' ? 'alert' : 'status' }, texte,
+  details.length ? el('ul', { classe: 'details' }, details.map((d) => el('li', { texte: d }))) : null);
+
+function ecran(...noeuds) { racine.replaceChildren(el('h1', { texte: 'Administration Nexus' }), ...noeuds); }
+
+function formulaireInstallation() {
+  const code = el('input', { type: 'text', autocomplete: 'off', autocapitalize: 'characters', placeholder: 'ABCD-EFGH', 'aria-label': 'Code d’installation' });
+  const nom = el('input', { type: 'text', autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', minlength: '3', maxlength: '40', 'aria-label': 'Nom d’utilisateur' });
+  const mdp = el('input', { type: 'password', autocomplete: 'new-password', minlength: '12', 'aria-label': 'Nouveau mot de passe' });
+  const zone = el('div');
+  const bouton = el('button', { type: 'submit', texte: 'Continuer' });
+  const f = el('form', { classe: 'carte', onsubmit: async (e) => {
+    e.preventDefault(); bouton.disabled = true; zone.replaceChildren();
+    const codeInstall = code.value;
+    const r = await api('installer', { method: 'POST', corps: { code: codeInstall, utilisateur: nom.value, motDePasse: mdp.value } });
+    mdp.value = '';
+    if (r.ok) return r.donnees.totp ? etapeDoubleAuth(codeInstall, r.donnees.totp) : terminer();
+    zone.replaceChildren(message('erreur', r.statut === 429 ? 'Trop de tentatives. Réessayez plus tard.' : (r.donnees?.erreur || 'Échec.')));
+    bouton.disabled = false;
+  } },
+  el('p', { classe: 'muet', texte: 'Première utilisation. Le code d’installation s’affiche dans les journaux du conteneur (il change à chaque redémarrage).' }),
+  el('label', { texte: 'Code d’installation' }), code,
+  el('label', { texte: 'Nom d’utilisateur (3 à 40 caractères : lettres, chiffres, point, tiret)' }), nom,
+  el('label', { texte: 'Nouveau mot de passe (12 caractères minimum)' }), mdp,
+  el('div', { classe: 'ligne' }, bouton), zone);
+  ecran(f);
+}
+
+// Étape 2 : l'application d'authentification (ex. Mots de passe d'Apple, Google Authenticator) reçoit la clé, puis on confirme un code.
+function etapeDoubleAuth(codeInstall, totp) {
+  const cle = totp.secret.match(/.{1,4}/g).join(' ');
+  const saisie = el('input', { type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '6', 'aria-label': 'Code à 6 chiffres' });
+  const zone = el('div');
+  const bouton = el('button', { type: 'submit', texte: 'Activer' });
+  ecran(el('form', { classe: 'carte', onsubmit: async (e) => {
+    e.preventDefault(); bouton.disabled = true; zone.replaceChildren();
+    const r = await api('installer/confirmer', { method: 'POST', corps: { code: codeInstall, codeTotp: saisie.value } });
+    if (r.ok) return etapeCodesSecours(r.donnees.secours);
+    zone.replaceChildren(message('erreur', r.donnees?.erreur || 'Échec.')); bouton.disabled = false;
+  } },
+  el('h2', { texte: 'Double authentification' }),
+  el('p', { classe: 'muet', texte: 'Ajoutez cette clé dans votre application d’authentification (saisie manuelle de la clé, type « basé sur le temps »), puis entrez le code à 6 chiffres qu’elle affiche.' }),
+  el('p', { classe: 'cle', texte: cle }),
+  el('p', { classe: 'muet' }, el('a', { href: totp.uri, texte: 'Ouvrir dans l’application d’authentification' })),
+  el('label', { texte: 'Code à 6 chiffres' }), saisie, el('div', { classe: 'ligne' }, bouton), zone));
+  saisie.focus();
+}
+
+function etapeCodesSecours(secours) {
+  ecran(el('div', { classe: 'carte' },
+    el('h2', { texte: 'Codes de secours' }),
+    el('p', { classe: 'muet', texte: 'Notez-les en lieu sûr : chacun ne sert qu’une fois, si vous perdez votre téléphone. Ils ne seront plus affichés.' }),
+    el('ul', { classe: 'secours' }, secours.map((c) => el('li', { texte: c }))),
+    el('div', { classe: 'ligne' }, el('button', { type: 'button', texte: 'J’ai noté mes codes', onclick: terminer }))));
+}
+
+function terminer() {
+  ecran(el('p', { texte: 'Le compte administrateur est prêt.' }),
+    el('a', { href: '/', texte: 'Ouvrir le portail pour se connecter' }));
+}
+formulaireInstallation();

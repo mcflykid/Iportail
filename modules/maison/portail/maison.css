@@ -1,0 +1,441 @@
+body.maison-ouverte #ecran { filter: blur(12px); transform: scale(.975); transition: filter .25s ease, transform .25s ease; }
+body.reduire-animations.maison-ouverte #ecran { transition: none; }
+.maison-fenetre {
+  position: fixed; inset: 2.2vh 2vw; width: auto; height: auto; max-width: 1500px; max-height: none; margin: auto; padding: 0;
+  border: 1px solid var(--bordure, rgba(255,255,255,.32)); border-radius: 34px; overflow: auto; color: var(--texte, #181818);
+  background: color-mix(in srgb, var(--fond-carte, #f5f5f7) 82%, transparent); backdrop-filter: var(--verre-surface);
+  box-shadow: 0 24px 90px #0004; overscroll-behavior: contain; scrollbar-width: thin;
+}
+.maison-fenetre::backdrop { background: #10131c50; backdrop-filter: var(--verre-voile); }
+.maison-entete { position: sticky; z-index: 3; top: 0; display: flex; justify-content: center; align-items: center; min-height: 76px; padding: 12px 76px; background: color-mix(in srgb, var(--fond-carte, #f5f5f7) 76%, transparent); backdrop-filter: var(--verre-surface); }
+.maison-titre h1 { margin: 0; font-size: 29px; font-weight: 720; letter-spacing: -.035em; transition: font-size .18s ease; }
+.maison-entete.compact .maison-titre h1 { font-size: 19px; }
+.maison-fermer { display: grid; place-items: center; position: absolute; top: 16px; right: 20px; width: 42px; height: 42px; border: 0; border-radius: 50%; background: #92929a30; color: inherit; font-size: 27px; line-height: 1; cursor: pointer; }
+.maison-fermer:focus-visible,.maison-onglets button:focus-visible,.maison-fenetre button:focus-visible,.maison-fenetre input:focus-visible { outline: 3px solid #527dff; outline-offset: 3px; }
+.maison-onglets { display: flex; justify-content: center; position: sticky; z-index: 4; bottom: calc(env(safe-area-inset-bottom, 0px) + 36px); top: auto; gap: 3px; margin: 16px auto 16px; padding: 5px; width: max-content; max-width: calc(100% - 28px); border-radius: 999px; border: .5px solid rgb(255 255 255 / .5); background: color-mix(in srgb, var(--fond-carte, #f5f5f7) 62%, transparent); backdrop-filter: var(--verre-surface); box-shadow: 0 10px 32px #0004, inset 0 1px 0 rgb(255 255 255 / .5); transition: padding .2s ease, gap .2s ease; }
+.maison-onglets button { min-width: 96px; padding: 10px 18px; border: 0; border-radius: 999px; max-width: 14em; overflow: hidden; transition: min-width .2s ease, max-width .2s ease, padding .2s ease, opacity .2s ease; background: transparent; color: inherit; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.maison-onglets button[aria-selected="true"] { background: var(--fond-carte, #fff); box-shadow: 0 2px 7px #0002; }
+.maison-contenu { margin: 0 auto; padding: 0 clamp(16px, 3vw, 44px) 42px; outline: none; }
+.maison-pieces { display: grid; gap: 30px; }
+.maison-piece h2 { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; font-size: 21px; font-weight: 700; }
+.maison-piece h2 svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; opacity: .8; }
+.maison-grille-lumieres { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 285px), 1fr)); gap: 14px; }
+.maison-lumiere { border: 1px solid #8e8e9324; border-radius: 22px; padding: 18px; background: color-mix(in srgb, var(--fond-carte, #fff) 72%, transparent); box-shadow: 0 3px 14px #0000000b; }
+.maison-lumiere-tete { display: flex; justify-content: space-between; align-items: center; gap: 14px; margin-bottom: 10px; }
+.maison-lumiere h3 { margin: 0; font-size: 16px; font-weight: 650; }
+.maison-lumiere-etat { margin: 4px 0 0; color: var(--texte-secondaire, #777); font-size: 13px; }
+.maison-lumiere.etat-indisponible .maison-lumiere-etat { color: #dd891d; }
+.maison-bascule { flex: 0 0 46px; display: grid; place-items: center; width: 46px; height: 46px; border: 0; border-radius: 50%; color: #707077; background: #8e8e9320; cursor: pointer; }
+.maison-bascule svg { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.maison-lumiere.etat-on .maison-bascule { color: #654200; background: #ffbf45; box-shadow: 0 3px 12px #e5a22b55; }
+.maison-bascule:disabled { opacity: .42; cursor: not-allowed; }
+.maison-reglage { display: grid; gap: 6px; margin-top: 12px; }
+.maison-reglage-entete { display: flex; justify-content: space-between; color: var(--texte-secondaire, #777); font-size: 12px; }
+.maison-reglage input[type="range"] { width: 100%; height: 22px; margin: 0; accent-color: #e9a52d; cursor: pointer; }
+.maison-reglage:nth-of-type(2) input[type="range"] { accent-color: #ec67b5; }
+.maison-vide { color: var(--texte-secondaire, #777); text-align: center; }
+.maison-camera { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 478px), 1fr)); gap: 16px; align-items: start; }
+.maison-camera .camera { min-height: 0; height: auto; width: 100%; aspect-ratio: 16 / 9; }
+.maison-camera .camera > header { color: white; }
+.maison-filtres-cameras { margin-bottom: 18px; }
+.maison-statut { position: absolute; z-index: 5; bottom: calc(64px + env(safe-area-inset-bottom, 0px)); left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 28px); margin: 0; padding: 10px 16px; border-radius: 14px; background: #35353acc; color: white; text-align: center; }
+.maison-statut[hidden] { display: none; }
+body.sombre .maison-fenetre { --fond-carte: #26272c; --texte: #f4f4f6; --texte-secondaire: #b0b0b6; --bordure: #ffffff22; color: var(--texte); background: color-mix(in srgb, #23242a 84%, transparent); }
+@media (max-width: 760px) {
+  .maison-fenetre { inset: auto 0 0; width: auto; height: min(92dvh, 920px); max-height: 92dvh; border-radius: 28px 28px 0 0; border-bottom: 0; }
+  .maison-entete { min-height: 62px; padding: 8px 62px; }
+  .maison-titre h1 { font-size: 24px; }
+  .maison-entete.compact .maison-titre h1 { font-size: 17px; }
+  .maison-fermer { top: 10px; right: 14px; width: 40px; height: 40px; }
+  .maison-onglets { margin-bottom: 14px; }
+  .maison-onglets button { min-width: 0; padding: 9px 14px; }
+  .maison-contenu { padding: 0 17px 34px; }
+}
+.maison-reglage input[type="range"].maison-curseur-teinte,
+.maison-reglage input[type="range"].maison-curseur-blanc { appearance: none; -webkit-appearance: none; height: 22px; background: transparent; }
+.maison-reglage input[type="range"].maison-curseur-teinte::-webkit-slider-runnable-track { height: 8px; border-radius: 8px; background: linear-gradient(90deg,#ff3344,#ff9d1b,#f7e900,#36cd52,#24cbd5,#3d6fff,#c13dff,#ff3344); }
+.maison-reglage input[type="range"].maison-curseur-blanc::-webkit-slider-runnable-track { height: 8px; border-radius: 8px; background: linear-gradient(90deg,#ffb54a,#fff4d1,#ffffff,#c9e5ff,#72aaff); }
+.maison-reglage input[type="range"].maison-curseur-teinte::-moz-range-track { height: 8px; border-radius: 8px; background: linear-gradient(90deg,#ff3344,#ff9d1b,#f7e900,#36cd52,#24cbd5,#3d6fff,#c13dff,#ff3344); }
+.maison-reglage input[type="range"].maison-curseur-blanc::-moz-range-track { height: 8px; border-radius: 8px; background: linear-gradient(90deg,#ffb54a,#fff4d1,#ffffff,#c9e5ff,#72aaff); }
+.maison-reglage input[type="range"].maison-curseur-teinte::-webkit-slider-thumb,
+.maison-reglage input[type="range"].maison-curseur-blanc::-webkit-slider-thumb { appearance: none; -webkit-appearance: none; width: 18px; height: 18px; margin-top: -5px; border: 2px solid #fff; border-radius: 50%; background: #7d6a54; box-shadow: 0 1px 4px #0005; }
+.maison-reglage input[type="range"].maison-curseur-teinte::-moz-range-thumb,
+.maison-reglage input[type="range"].maison-curseur-blanc::-moz-range-thumb { width: 14px; height: 14px; border: 2px solid #fff; border-radius: 50%; background: #7d6a54; box-shadow: 0 1px 4px #0005; }
+.maison-lumiere-groupe { grid-column: span 2; }
+.maison-frise-bloc { display: flex; align-items: center; gap: 8px; margin-top: 14px; color: var(--texte-secondaire, #777); font-size: 10px; }
+.maison-frise { position: relative; flex: 1; height: 8px; border-radius: 5px; overflow: hidden; background: #8e8e9330; }
+.maison-frise-segment { position: absolute; top: 0; bottom: 0; left: var(--debut); width: var(--largeur); background: #8e8e9370; }
+.maison-frise-segment.on { background: #efae36; }
+.maison-frise-segment.indisponible { background: repeating-linear-gradient(135deg,#ef8e31 0 3px,#e5b27d 3px 6px); }
+@media (max-width: 760px) { .maison-lumiere-groupe { grid-column: auto; } }
+
+/* Barre d'onglets réduite en descendant : seul l'onglet actif reste visible (comme iPadOS 26). */
+.maison-onglets.reduite { padding: 3px; gap: 0; }
+.maison-onglets.reduite button:not([aria-selected="true"]) { min-width: 0; max-width: 0; padding-inline: 0; opacity: 0; pointer-events: none; }
+body.reduire-animations .maison-onglets, body.reduire-animations .maison-onglets button { transition: none; }
+body.transparence-reduite .maison-onglets { backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--fond-carte, Canvas); }
+
+/* Pastilles de catégorie (filtrent les lumières) et scènes favorites. */
+.maison-pastilles, .maison-scenes { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 14px; }
+.maison-pastille { display: inline-flex; align-items: baseline; gap: 7px; padding: 10px 16px; border: 1px solid #8e8e9324; border-radius: 999px; font: inherit; font-size: 14px; color: inherit; background: color-mix(in srgb, var(--fond-carte, #fff) 72%, transparent); cursor: pointer; }
+.maison-pastille strong { font-size: 18px; font-variant-numeric: tabular-nums; }
+.maison-pastille[aria-pressed="true"] { background: #ffbf45; color: #3d2800; border-color: transparent; box-shadow: 0 3px 12px #e5a22b55; }
+.maison-scenes { margin-bottom: 22px; }
+.maison-scene { padding: 11px 18px; border: 0; border-radius: 16px; font: inherit; font-size: 14px; font-weight: 650; color: inherit; background: #8e8e9326; cursor: pointer; }
+.maison-scene:disabled { opacity: .45; cursor: not-allowed; }
+
+/* Tuile : l'icône allume ou éteint, le reste ouvre les réglages fins. */
+.maison-lumiere-corps { flex: 1; min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; }
+button.maison-lumiere-corps { cursor: pointer; border-radius: 12px; }
+button.maison-lumiere-corps::after { content: '›'; display: inline-block; margin-left: 6px; color: var(--texte-secondaire, #777); transition: transform .2s ease; }
+button.maison-lumiere-corps[aria-expanded="true"]::after { transform: rotate(90deg); }
+.maison-lumiere-tete { margin-bottom: 0; }
+.maison-lumiere-details { display: none; margin-top: 12px; }
+.maison-lumiere.ouverte .maison-lumiere-details { display: block; }
+body.reduire-animations button.maison-lumiere-corps::after { transition: none; }
+.maison-scene-native { background: #ffbf4540; }
+
+/* ===== Tuiles façon app Maison d'Apple : icône en haut à gauche, nom et état en bas, tuile claire quand c'est allumé ===== */
+.maison-grille-lumieres { grid-template-columns: repeat(auto-fill, minmax(min(100%, 158px), 1fr)); gap: 10px; }
+.maison-grille-lumieres .maison-lumiere, .maison-grille-lumieres .maison-lumiere-groupe { grid-column: auto; }
+.maison-lumiere { display: flex; flex-direction: column; min-height: 122px; padding: 13px 13px 14px; border: 0; border-radius: 22px; color: #f2f2f7;
+  background: rgb(120 120 128 / .36); box-shadow: none; }
+body:not(.sombre) .maison-lumiere { color: #1c1c1e; background: rgb(120 120 128 / .2); }
+.maison-lumiere.etat-on, body:not(.sombre) .maison-lumiere.etat-on { color: #1c1c1e; background: rgb(255 255 255 / .94); box-shadow: 0 4px 16px rgb(0 0 0 / .14); }
+.maison-lumiere.etat-indisponible { opacity: .75; }
+.maison-lumiere-tete { flex: 1; flex-direction: column; align-items: stretch; justify-content: space-between; gap: 12px; }
+.maison-lumiere-tete .maison-bascule { order: -1; align-self: flex-start; flex: none; width: 40px; height: 40px; color: inherit; background: transparent; box-shadow: none; opacity: .75; }
+.maison-lumiere-tete .maison-bascule svg { width: 30px; height: 30px; stroke-width: 1.6; }
+.maison-lumiere.etat-on .maison-bascule { color: #e8a317; background: transparent; box-shadow: none; opacity: 1; }
+.maison-lumiere h3 { font-size: 15px; font-weight: 600; line-height: 1.2; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.maison-lumiere-etat { margin-top: 2px; font-size: 13px; color: inherit; opacity: .62; }
+.maison-lumiere.etat-indisponible .maison-lumiere-etat { color: #dd891d; opacity: 1; }
+button.maison-lumiere-corps::after { content: none; }
+button.maison-lumiere-corps { border-radius: 10px; }
+.maison-lumiere.ouverte { grid-column: 1 / -1; min-height: 0; }
+.maison-lumiere.ouverte .maison-lumiere-tete { flex-direction: row-reverse; align-items: center; justify-content: space-between; }
+.maison-lumiere-details { color: inherit; }
+
+/* La grille défile sous l'entête. La capsule reste accessible au bas de l'app. */
+.maison-fenetre[open] { display: flex; flex-direction: column; overflow: hidden; }
+.maison-fenetre .maison-entete { flex: none; }
+.maison-contenu { flex: 1; width: 100%; min-height: 0; overflow: auto; padding-bottom: 24px; }
+.maison-onglets { flex: none; position: relative; bottom: auto; margin-block: 8px max(12px, env(safe-area-inset-bottom)); }
+.maison-fenetre .maison-onglets button { min-width: 0; min-height: 42px; padding-inline: clamp(7px, 2vw, 18px); }
+.maison-panneau { width: 100%; margin-inline: auto; }
+.maison-panneau:not(:has(.maison-camera)) { max-width: 1100px; }
+.maison-fenetre.fenetre-plein-ecran .maison-onglets { margin-bottom: calc(36px + env(safe-area-inset-bottom, 0px)); }
+.maison-fenetre.fenetre-plein-ecran .maison-statut { bottom: calc(104px + env(safe-area-inset-bottom, 0px)); }
+.maison-lumiere-duree { margin: 4px 0 0; font-size: 12px; }
+.maison-frise-segment { fill: #8e8e9380; }
+.maison-frise-segment.on { fill: #efae36; }
+.maison-frise-segment.indisponible { fill: #cf7922; }
+.maison-energie { display: grid; gap: 14px; }
+.maison-mesures { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 12px; }
+.maison-mesure { min-width: 0; border: 1px solid #8e8e9330; border-radius: 20px; padding: 16px; background: var(--fond-carte, #fff); }
+.maison-mesure h2 { margin: 0 0 10px; font-size: 15px; }
+.maison-mesure strong { font-size: 25px; font-variant-numeric: tabular-nums; }
+.maison-mesure :is(p, details) { font-size: 13px; }
+.maison-barres { width: 100%; max-height: 135px; display: block; color: #945309; fill: currentColor; margin-block: 10px 4px; }
+body.sombre .maison-barres,
+body[data-icones="sombre"] :where(#pages) .maison-barres { color: #ffbd55; }
+.maison-axe-energie { display: flex; justify-content: space-between; gap: 6px; font-size: 12px; margin-bottom: 8px; }
+.maison-choix-energie { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
+.maison-choix-energie select { max-width: 100%; font: inherit; color: inherit; background: var(--fond-carte, #fff); padding: 6px; border-radius: 8px; }
+@media (max-width: 360px) {
+  .maison-onglets { max-width: calc(100% - 14px); gap: 2px; padding: 4px; }
+  .maison-fenetre .maison-onglets button { font-size: 13px; padding-inline: 6px; }
+}
+
+/* La feuille modale reste au premier plan de Maison, dans les deux modes d’ouverture. */
+.maison-ouvrir-reglages {
+  position: absolute; inset-inline-end: 16px; display: grid; place-items: center;
+  min-width: 44px; min-height: 44px; padding: 0; border: 0; border-radius: 50%;
+  background: #8e8e9326; color: inherit; cursor: pointer;
+}
+.maison-ouvrir-reglages svg { width: 21px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; }
+.maison-feuille {
+  position: fixed; inset: 0; box-sizing: border-box; width: min(100% - 24px, 540px);
+  max-width: none; max-height: min(100% - 24px, 680px); margin: auto; padding: 0; overflow: hidden;
+  container-type: inline-size;
+  border: 1px solid var(--feuille-trait); border-radius: 24px;
+  --feuille-fond: #f3f3f8; --feuille-groupe: #fff; --feuille-trait: #dedee6; --feuille-note: #595963;
+  --feuille-encre: #1b1b21; --feuille-lien: #004cb8; --feuille-danger: #a62623; --feuille-bouton: #0058d1;
+  background: var(--feuille-fond); color: var(--feuille-encre);
+  font-size: calc(16px * var(--echelle-texte, 1)); color-scheme: light; box-shadow: 0 16px 64px #0004;
+}
+body.sombre .maison-feuille {
+  --feuille-fond: #202025; --feuille-groupe: #2c2c32; --feuille-trait: #45454d; --feuille-note: #babbc5;
+  --feuille-encre: #f4f4f7; --feuille-lien: #9ec6ff; --feuille-danger: #ffaaa5; --feuille-bouton: #0058d1;
+  color-scheme: dark;
+}
+.maison-feuille[open] { display: flex; flex-direction: column; }
+.maison-feuille:modal, .maison-feuille-corps { overscroll-behavior: contain; }
+.maison-feuille::backdrop { overflow: hidden; overscroll-behavior: contain; background: #15151f66; }
+.maison-feuilles { display: contents; }
+@supports (position-area: center) and (width: anchor-size(width)) {
+  .maison-fenetre.fenetre-placee:not(.fenetre-plein-ecran) { anchor-name: --maison-app; }
+  .maison-fenetre.fenetre-placee:not(.fenetre-plein-ecran) + .maison-feuilles .maison-feuille {
+    position-anchor: --maison-app;
+    position-area: center;
+    inset: auto;
+    margin: 0;
+    place-self: center;
+    width: min(anchor-size(width) - 16px, 540px);
+    max-height: min(anchor-size(height) - 16px, 680px);
+  }
+}
+.maison-feuille-entete {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  flex: none; min-height: 62px; padding: 6px 18px; border-bottom: 1px solid var(--feuille-trait);
+}
+.maison-feuille-entete h1 { margin: 0; font-size: 1.2em; line-height: 1.18; letter-spacing: -.02em; }
+.maison-feuille-corps, .maison-feuille-aidot { display: grid; align-content: start; gap: 22px; }
+.maison-feuille-corps { min-height: 0; padding: 18px; overflow: auto; scrollbar-width: thin; }
+.maison-feuille h2 {
+  margin: 0 12px 7px; color: var(--feuille-note); font-size: .78em; font-weight: 660;
+  letter-spacing: .06em; text-transform: uppercase;
+}
+.maison-feuille-groupe {
+  margin: 0; padding: 0; list-style: none; background: var(--feuille-groupe);
+  border: 1px solid var(--feuille-trait); border-radius: 16px;
+}
+.maison-feuille-groupe:empty { display: none; }
+.maison-feuille-groupe > :not(:first-child),
+.maison-feuille-ligne + .maison-feuille-ligne { border-top: 1px solid var(--feuille-trait); }
+.maison-feuille-ligne, .maison-feuille-actions {
+  min-height: 46px; display: flex; align-items: center; justify-content: space-between;
+  gap: 8px 12px; padding: 5px 12px;
+}
+.maison-feuille-ligne { overflow-wrap: anywhere; }
+.maison-feuille-actions { flex-wrap: wrap; justify-content: flex-end; }
+.maison-feuille-actions .maison-feuille-note { flex: 1 1 9em; margin: 0; }
+.maison-feuille-note:empty { display: none; }
+.maison-feuille-note, .maison-feuille-secondaire { color: var(--feuille-note); font-size: .84em; }
+.maison-feuille-note { margin: 6px 12px; }
+.maison-feuille fieldset { margin: 0; padding: 0; border: 0; min-inline-size: 0; }
+.maison-feuille .maison-feuille-membres { margin-top: 6px; }
+.maison-feuille-membres legend { padding: 0 12px; color: var(--feuille-note); font-size: .84em; }
+.maison-feuille-champs { display: flex; align-items: center; gap: 6px; }
+.maison-feuille input:not([type=checkbox]) {
+  box-sizing: border-box; width: 12em; max-width: 53%; min-width: 0; min-height: 34px;
+  padding: 4px 8px; border: 1px solid var(--feuille-trait); border-radius: 8px;
+  background: var(--feuille-fond); color: inherit; font: inherit;
+}
+.maison-feuille input[type=number] { width: 5.8em; max-width: none; }
+.maison-feuille input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--feuille-bouton); }
+.maison-feuille input[aria-invalid=true] { border-color: var(--feuille-danger); }
+.maison-lampe-reglage label { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; flex: 1; min-width: 0; gap: 2px 10px; }
+.maison-lampe-reglage label span:first-child { font-weight: 600; }
+.maison-lampe-reglage input[type=text] { max-width: 100%; width: 9em; }
+.maison-feuille summary { color: var(--feuille-lien); cursor: pointer; }
+.maison-feuille summary::after { content: '›'; flex: none; font-size: 1.2em; }
+.maison-feuille details[open] summary::after { transform: rotate(90deg); }
+.maison-feuille details[open] summary { border-bottom: 1px solid var(--feuille-trait); }
+.maison-action, .maison-enregistrer {
+  min-height: 44px; padding: 5px 10px; border: 0; border-radius: 999px;
+  font: inherit; font-size: .9em; font-weight: 650; cursor: pointer;
+}
+.maison-action { background: transparent; color: var(--feuille-lien); }
+.maison-supprimer { color: var(--feuille-danger); }
+.maison-enregistrer { padding-inline: 14px; background: var(--feuille-bouton); color: white; }
+.maison-enregistrer:disabled { opacity: .56; cursor: default; }
+.maison-feuille :is(summary, button, input):focus-visible { outline: 2px solid var(--feuille-lien); outline-offset: -2px; }
+@container (min-width: 440px) {
+  .maison-lampe-reglage label { grid-template-columns: minmax(0, 1fr) 9em; }
+  .maison-lampe-reglage input[type=text] { grid-area: 1 / 2 / span 2; }
+}
+@container (max-width: 440px) {
+  .maison-feuille-entete, .maison-feuille-corps { padding-inline: 12px; }
+}
+@media (max-width: 760px) {
+  .maison-fenetre.fenetre-portail:not(.fenetre-plein-ecran, .fenetre-placee) + .maison-feuilles .maison-feuille {
+    inset-block-start: 8dvh;
+    max-height: min(92dvh - 24px, 680px);
+  }
+}
+
+/* Bouton de sortie de Maison : rond, à gauche de l'en-tête (symétrique du bouton de réglages). */
+.maison-fermer { position: absolute; top: 50%; left: 14px; transform: translateY(-50%); width: 42px; height: 42px; border: 0; border-radius: 50%; background: rgb(120 120 128 / .24); color: inherit; font: inherit; font-size: 17px; line-height: 1; cursor: pointer; display: grid; place-items: center; }
+.maison-fermer:hover { background: rgb(120 120 128 / .4); }
+/* Les panneaux restent dans le DOM. L'attribut inert exclut le panneau masqué du parcours clavier. */
+.maison-panneau[inert] {
+  position: absolute;
+  inline-size: 0;
+  block-size: 0;
+  overflow: hidden;
+  visibility: hidden;
+  content-visibility: hidden;
+}
+.maison-fenetre :is(.maison-zone-lampes, .maison-lumiere, .maison-pastille, .maison-lumiere-attente, .maison-camera > .carte)[hidden] {
+  display: none;
+}
+.maison-lumiere { position: relative; }
+.maison-lumiere-attente {
+  position: absolute;
+  inset-block-start: 12px;
+  inset-inline-end: 12px;
+  font-size: 11px;
+  opacity: .74;
+  pointer-events: none;
+}
+button.maison-lumiere-corps:disabled { cursor: default; }
+.maison-lumiere.ouverte .maison-lumiere-attente { inset-inline-end: 64px; }
+@supports not (content-visibility: hidden) {
+  .maison-panneau[inert] { display: none; }
+}
+
+/* En plein écran, le fond de l'app couvre déjà le portail. Le verre reste utile en mode Fenêtres. */
+body .maison-fenetre.fenetre-plein-ecran {
+  background: var(--fond-carte, #f5f5f7);
+}
+.maison-fenetre.fenetre-plein-ecran,
+.maison-fenetre.fenetre-plein-ecran::backdrop,
+.maison-fenetre.fenetre-plein-ecran :is(.maison-entete, .maison-onglets) {
+  backdrop-filter: none;
+}
+
+/* Feuille partagée par les tuiles de l'app et du widget. */
+.maison-detail-lampe {
+  --detail-fond: #f9f8f4;
+  --detail-texte: #232021;
+  --detail-secondaire: #625b58;
+  box-sizing: border-box;
+  width: min(520px, calc(100% - 28px));
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: clamp(18px, 4vw, 28px);
+  border: 1px solid #ffffff50;
+  border-radius: 30px;
+  color: var(--detail-texte);
+  background: color-mix(in srgb, var(--detail-fond) 92%, transparent);
+  backdrop-filter: var(--verre-surface);
+  box-shadow: 0 24px 80px #0005;
+  overflow: auto;
+}
+body.sombre .maison-detail-lampe { --detail-fond: #262429; --detail-texte: #fbf8f5; --detail-secondaire: #c6bdc3; }
+.maison-detail-lampe::backdrop { background: #15132063; }
+body.transparence-reduite .maison-detail-lampe { background: var(--detail-fond); backdrop-filter: none; }
+.maison-detail-entete { position: relative; padding-inline-end: 48px; margin-bottom: 18px; }
+.maison-detail-entete h2 { margin: 0; font-size: clamp(20px, 4vw, 28px); overflow-wrap: anywhere; letter-spacing: -.025em; }
+.maison-detail-etat { color: var(--detail-secondaire); margin: 5px 0 0; font-size: 14px; }
+.maison-detail-fermer {
+  position: absolute; inset: 0 0 auto auto; display: grid; place-items: center; width: 42px; height: 42px; padding: 0;
+  border: 0; border-radius: 50%; background: #8e8e932a; color: inherit; font-size: 16px; cursor: pointer;
+}
+.maison-detail-controles:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: 22px; margin-block: 22px; }
+.maison-detail-nuances { flex: 1 1 176px; min-width: 0; }
+.maison-detail-lampe .maison-reglage { margin: 0; }
+.maison-detail-lampe .maison-reglage-entete { color: var(--detail-secondaire); font-size: 14px; }
+.maison-detail-vertical { flex: 1 0 124px; padding: 14px; border-radius: 20px; background: #8e8e931a; }
+.maison-detail-vertical .maison-reglage { justify-items: center; gap: 14px; }
+.maison-detail-vertical .maison-reglage-entete { gap: 6px; flex-wrap: wrap; }
+.maison-detail-vertical input[type="range"] {
+  writing-mode: vertical-lr; direction: rtl; width: 44px; height: clamp(112px, 25dvh, 178px); accent-color: #e49a23;
+}
+.maison-detail-palette { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; border: 0; margin: 0 0 18px; padding: 0; }
+.maison-detail-palette legend { margin-bottom: 6px; color: var(--detail-secondaire); font-size: 14px; }
+.maison-detail-teinte {
+  display: grid; place-items: center; width: 100%; min-height: 40px; padding: 0; border: 0; border-radius: 12px; color: #161318; cursor: pointer;
+}
+.maison-detail-teinte[aria-pressed="true"]::after { content: '✓'; font-weight: 800; font-size: 16px; }
+.maison-teinte-rouge { background: #ff6265; }
+.maison-teinte-orange { background: #ffa74f; }
+.maison-teinte-jaune { background: #f7df58; }
+.maison-teinte-vert { background: #56cc79; }
+.maison-teinte-cyan { background: #55dbe2; }
+.maison-teinte-bleu { background: #749fff; }
+.maison-teinte-violet { background: #bb90fb; }
+.maison-teinte-rose { background: #ff8ac8; }
+.maison-detail-temperature { display: flex; justify-content: space-between; color: var(--detail-secondaire); font-size: 12px; }
+.maison-detail-actions { display: flex; gap: 8px; }
+.maison-detail-actions button { flex: 1; min-height: 44px; border: 0; border-radius: 14px; background: #ffbf45; color: #312000; font: inherit; font-weight: 650; cursor: pointer; }
+.maison-detail-actions button + button { background: #8e8e932a; color: inherit; }
+.maison-detail-lampe :disabled { opacity: .52; cursor: default; }
+.maison-detail-lampe :is(button, input):focus-visible { outline: 2px solid #577df4; outline-offset: 2px; }
+.maison-detail-message { margin: 12px 0 0; color: var(--detail-secondaire); font-size: 14px; }
+.maison-detail-message:empty { display: none; }
+
+.maison-activite-journal { display: grid; gap: 22px; }
+.maison-activite-jour h2 { margin: 0 0 9px; font-size: 17px; font-weight: 680; }
+.maison-activite-liste { list-style: none; margin: 0; padding: 0; border-radius: 18px; overflow: hidden; background: #8e8e9313; }
+.maison-activite-ligne { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 12px; align-items: center; min-height: 58px; padding: 8px 14px; font-size: 15px; }
+.maison-activite-ligne + .maison-activite-ligne { border-top: 1px solid #8e8e9330; }
+.maison-activite-ligne time { font-size: 13px; color: var(--texte-secondaire, #625b58); font-variant-numeric: tabular-nums; }
+.maison-activite-picto { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 11px; }
+.maison-activite-picto svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.maison-activite-lumieres { background: #f6d47a; color: #5c3705; }
+.maison-activite-cameras { background: #bdd1ff; color: #243c83; }
+.maison-activite-appareils { background: #b4e3cc; color: #17503e; }
+
+/* Fond commun et commandes en verre sur les deux thèmes. */
+.maison-fenetre, body.sombre .maison-fenetre {
+  --fond-carte: var(--ios-groupe);
+  --texte: var(--ios-texte);
+  --texte-secondaire: var(--ios-secondaire);
+  --bordure: var(--ios-filet);
+  background: var(--ios-fond);
+  backdrop-filter: none;
+}
+body .maison-fenetre.fenetre-plein-ecran { background: var(--ios-fond); }
+.maison-titre h1 { font-size: 1.8125rem; }
+.maison-titre h1:focus { outline: none; }
+.maison-entete.compact .maison-titre h1 { font-size: 1.1875rem; }
+.maison-entete { background: var(--ios-fond); }
+.maison-fermer {
+  width: 46px;
+  height: 44px;
+  border-radius: 999px;
+  background: var(--ios-verre);
+  color: var(--ios-secondaire);
+  backdrop-filter: var(--verre-commande);
+  font-size: 1rem;
+}
+.maison-fermer:hover { background: var(--ios-selection); }
+.maison-fenetre.fenetre-plein-ecran .maison-onglets { margin-block-end: 8px; backdrop-filter: var(--verre-commande); }
+.maison-onglets { background: var(--ios-verre); border-color: var(--ios-filet); }
+.maison-onglets button[aria-selected="true"] { background: var(--ios-selection); box-shadow: none; }
+.maison-fenetre .maison-onglets button { font-size: .875rem; }
+.maison-fenetre :is(button, input):focus-visible { outline: var(--ios-focus-largeur) solid var(--ios-accent-action); }
+.maison-panneau:not(:has(.maison-camera)).maison-panneau-lumieres { max-width: 1760px; }
+.maison-salles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: 24px; align-items: start; }
+.maison-salles .maison-piece:has(.maison-lumiere:nth-child(3)) { grid-column: 1 / -1; }
+.maison-panneau-lumieres .maison-grille-lumieres { grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); }
+.maison-panneau-lumieres .maison-lumiere:not(.ouverte) { max-inline-size: 30rem; }
+.maison-panneau.maison-panneau-activite { max-width: 60rem; }
+.maison-activite-liste { background: var(--ios-groupe); }
+.maison-panneau-activite .maison-appletv {
+  max-width: 24rem;
+  padding: 12px 16px;
+  margin-block-end: 16px;
+  border-radius: 14px;
+  background: var(--ios-groupe);
+}
+.maison-panneau-activite .maison-appletv h2 { font-size: 1rem; }
+.maison-panneau-activite .maison-appletv-etat { white-space: normal; overflow-wrap: anywhere; }
+.maison-activite-jour h2 { font-size: 1.125rem; }
+.maison-activite-ligne { font-size: 1rem; overflow-wrap: anywhere; }
+.maison-activite-ligne + .maison-activite-ligne { border-color: var(--ios-filet); }
+.maison-activite-ligne time { font-size: .875rem; }
+.maison-lumiere h3 { font-size: .9375rem; }
+.maison-lumiere-etat { font-size: .875rem; }
+body.texte-accessibilite .maison-lumiere h3 { display: block; overflow: visible; overflow-wrap: anywhere; }
+body.texte-accessibilite .maison-fenetre .maison-onglets { flex-wrap: wrap; }
+body:is(.transparence-reduite, .contraste) .maison-fenetre :is(.maison-fermer, .maison-onglets) { backdrop-filter: none; }
+@media (prefers-reduced-transparency: reduce) {
+  body .maison-fenetre :is(.maison-fermer, .maison-onglets), .maison-fenetre::backdrop { backdrop-filter: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .maison-onglets, .maison-onglets button, .maison-titre h1, body.maison-ouverte #ecran { transition: none; }
+}
+body.reduire-animations .maison-titre h1 { transition: none; }
+@media (max-width: 420px) {
+  .maison-fenetre .maison-onglets { flex-wrap: wrap; }
+  .maison-fenetre .maison-onglets button { padding-inline: 7px; }
+}
+
+/* Audit widgets (25 novembre 2026) : zones tactiles de Maison à 44 px au moins (onglets, filtres, scènes, lampes, interrupteurs, sélecteur de période). */
+.maison-fenetre .maison-onglets button { min-height: 44px; }
+.maison-fenetre :is(.maison-pastille, .maison-scene, .maison-lumiere-corps) { min-height: 44px; }
+.maison-fenetre .maison-bascule { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
+.maison-fenetre .maison-contenu select { min-height: 44px; }

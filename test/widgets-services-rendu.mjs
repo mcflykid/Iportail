@@ -1,0 +1,213 @@
+// Sans navigateur désigné, cette recette ne fait rien (elle ne bloque pas `npm test`).
+if (!process.env.CHROMIUM_BIN) process.exit(0);
+// Recette de l’atelier sans ouverture de port. CHROMIUM_BIN désigne un Chromium déjà installé.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { join } from 'node:path';
+import { valider } from '../server/disposition.js';
+import { creerSourcesPrivees } from '../server/prive/sources/index.js';
+
+const navigateur = process.env.CHROMIUM_BIN;
+if (!navigateur) throw new Error('Définir CHROMIUM_BIN pour lancer la recette des widgets.');
+const url = (chemin) => new URL('../' + chemin, import.meta.url).href;
+const dossier = await mkdtemp(fileURLToPath(new URL('./.services-rendu-', import.meta.url)));
+const services = ['sonarr', 'radarr', 'prowlarr', 'seerr', 'gluetun', 'cloudflared', 'qbittorrent'];
+const { disposition } = valider({
+  version: 3, rev: 1, apps: {}, dock: [], widgets: {
+    sonarr: { type: 'prive-conteneur', label: 'Sonarr', config: { service: 'sonarr', conteneur: 'sonarr', reseau: 'debit' } },
+  }, pages: [{ id: 'publique', elements: [] }, { id: 'privee', prive: true, elements: [
+    { type: 'widget', id: 'sonarr', col: 0, lig: 0, w: 4, h: 2 },
+  ] }],
+});
+try {
+  const privees = creerSourcesPrivees({ env: {}, journal() {} });
+  const racine = '/admin/api/prive/';
+  const docker = await privees.lire('conteneurs');
+  docker.elements.push(
+    { nom: 'cloudflare', etat: 'running', cpu: 3, memoire: 144 * 1024 ** 2 },
+    { nom: 'sans-reseau', etat: 'exited', cpu: null, memoire: null },
+  );
+  const reponses = { [racine + 'conteneurs']: docker };
+  for (const service of [...services, 'plex', 'synology']) {
+    reponses[racine + 'service/' + service] = await privees.lire('service', service);
+  }
+  reponses[racine + 'boutique/service/plex'] = reponses[racine + 'service/plex'];
+  for (const service of services.slice(0, 4)) {
+    for (const format of ['compact', 'complet']) {
+      reponses[racine + 'service-riche/' + service + '?format=' + format] = await privees.lireServiceRiche(service, { format });
+    }
+  }
+  const page = join(dossier, 'index.html');
+  const accueil = await readFile(new URL(url('web/public/index.html')), 'utf8');
+  const structureAccueil = accueil.match(/<body>([\s\S]*)<\/body>/)[1];
+  const atelier = await readFile(new URL(url('web/admin/atelier.html')), 'utf8');
+  await writeFile(page, atelier
+    .replaceAll('href="/app/', 'href="' + url('web/public/'))
+    .replace('href="/admin/app/', 'href="' + url('web/admin/'))
+    .replace('<script type="module" src="/admin/app/atelier.js"></script>', `
+      <script type="importmap">${JSON.stringify({ imports: { '/app/': url('web/public/'), '/admin/app/': url('web/admin/') } })}</script>
+      <script type="module" src="./recette.js"></script>`)
+    .replace('</body>', `<template id="structure-accueil">${structureAccueil}</template><output id="resultat">Recette non chargée</output>
+      <script>
+        for (const evenement of ['error', 'unhandledrejection']) window.addEventListener(evenement, (e) => {
+          document.querySelector('#resultat').textContent = String(e.error?.stack || e.reason?.stack || e.message);
+        });
+      </script></body>`));
+  await writeFile(join(dossier, 'reponses.js'), `
+const reponses = ${JSON.stringify(reponses)};
+export const pannes = { docker: false, service: false };
+window.fetch = async (chemin) => {
+  if (pannes.docker && chemin.endsWith('/conteneurs') || pannes.service && chemin.includes('/service-riche/')) return new Response(null, { status: 503 });
+  return Object.hasOwn(reponses, chemin) ? Response.json(reponses[chemin]) : new Response(null, { status: 503 });
+};
+`);
+  await writeFile(join(dossier, 'recette.js'), `
+import { pannes } from './reponses.js';
+import '/admin/app/atelier.js';
+import { lancerEditeur } from '/admin/app/editeur.js';
+import { fabriquerWidget } from '/app/widgets.js';
+import { arreterMinuteurs, el } from '/app/dom.js';
+
+const services = ${JSON.stringify(services)};
+const zone = document.querySelector('#atelier-corps');
+const cartes = [];
+const tailles = [[2, 2], [4, 2], [4, 4]];
+const nomService = (section) => section.querySelector('h2').textContent.split(' · ').at(-1);
+function ajouter(zone, widget, w, h, cellule) {
+  const cadre = el('div', { classe: 'atelier-cadre' }, fabriquerWidget(widget, { w, h }));
+  cadre.style.width = (w * cellule + (w - 1) * 12) + 'px';
+  cadre.style.height = (h * cellule + (h - 1) * 12) + 'px';
+  zone.append(cadre);
+  return cadre;
+}
+for (const section of [...zone.children]) {
+  const service = nomService(section);
+  if (!services.includes(service)) { section.remove(); continue; }
+  const cadres = section.querySelector('.atelier-tailles');
+  const widget = { type: 'prive-conteneur', label: section.querySelector('h2').textContent.split(' · ')[0],
+    config: { service, conteneur: service === 'cloudflared' ? 'cloudflare' : service } };
+  const existantes = [...cadres.querySelectorAll('.atelier-taille')];
+  for (const [w, h] of [...tailles, ...(['sonarr', 'radarr', 'qbittorrent'].includes(service) ? [[4, 6]] : [])]) {
+    const existante = existantes.find((n) => n.textContent.trim().endsWith(w + '×' + h));
+    const cadre = existante?.firstElementChild ?? ajouter(cadres, widget, w, h, 72);
+    if (existante) cadre.style.zoom = '1';
+    cartes.push({ service, w, h, cadre, cellule: 72 });
+    cartes.push({ service, w, h, cadre: ajouter(cadres, widget, w, h, 62), cellule: 62 });
+  }
+}
+const cas = (service, config, type = 'prive-conteneur', w = 4, h = 2) =>
+  ajouter(zone, { type, label: service, config: { service, conteneur: service, ...config } }, w, h, 72).firstElementChild;
+const sonarrService = cas('sonarr', { mesures: 'service' }, 'prive-conteneur', 2);
+const sonarrDocker = cas('sonarr', { mesures: 'conteneur' }, 'prive-catalogue', 4, 4);
+const sonarrDebit = cas('sonarr', { reseau: 'debit' });
+const synology = cas('synology', { mesures: 'conteneur' }, 'prive-conteneur', 2);
+const plex = cas('plex', {}, 'prive-catalogue');
+const home = cas('homeassistant', { conteneur: 'sans-reseau' });
+const absences = cas('radarr', { conteneur: 'sans-reseau', reseau: 'debit' });
+const sansDocker = cas('sonarr', { conteneur: undefined }, 'prive-catalogue');
+const erreurs = [];
+const verifie = (ok, message) => { if (!ok) erreurs.push(message); };
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+await document.fonts.ready;
+await pause(120);
+
+const bloc = (n) => n.querySelector('.mesures-conteneur');
+const serviceVisible = (n) => n.querySelector('.metriques-service');
+const valeurs = (n) => [...bloc(n).querySelectorAll('b')].map((b) => b.textContent);
+for (const theme of ['clair', 'sombre']) {
+  document.body.classList.toggle('sombre', theme === 'sombre');
+  document.documentElement.style.colorScheme = theme === 'clair' ? 'light' : 'dark';
+  await pause(60);
+  for (const { service, w, h, cadre, cellule } of cartes) {
+    const n = cadre.firstElementChild;
+    const contexte = [theme, service, w + '×' + h, cellule].join(' · ');
+    verifie(bloc(n)?.children.length === (service === 'cloudflared' ? 2 : 4), contexte + ' · mesures Docker');
+    verifie(Boolean(serviceVisible(n)) === (w >= 4), contexte + ' · mesures service');
+    verifie(n.querySelector('.badge-etat')?.getAttribute('aria-label') === (service === 'cloudflared' ? 'En cours' : 'Sain'), contexte + ' · pastille');
+    if (w >= 4 && bloc(n) && serviceVisible(n)) {
+      verifie(Boolean(serviceVisible(n).compareDocumentPosition(bloc(n)) & Node.DOCUMENT_POSITION_FOLLOWING), contexte + ' · service puis Docker');
+      verifie(bloc(n).getBoundingClientRect().top >= serviceVisible(n).getBoundingClientRect().bottom, contexte + ' · séparation des blocs');
+    }
+    const limites = n.getBoundingClientRect();
+    for (const mesure of n.querySelectorAll('.metrique > *, .riche-ligne > *, .telechargement, .riche-pages, .pages-liste')) {
+      const r = mesure.getBoundingClientRect();
+      verifie(r.width > 0 && r.height > 0 && r.bottom <= limites.bottom - 5 && r.right <= limites.right + 1,
+        contexte + ' · débordement ' + mesure.textContent);
+      if (mesure.matches('.metrique > *')) {
+        verifie(mesure.scrollWidth <= mesure.clientWidth + 1, contexte + ' · texte coupé ' + mesure.textContent);
+        if (mesure.matches('b')) verifie(parseFloat(getComputedStyle(mesure).fontSize) >= 12, contexte + ' · texte sous 12 px');
+      }
+    }
+  }
+}
+verifie(Boolean(serviceVisible(sonarrService)) && !bloc(sonarrService), 'Service seulement en Petit');
+verifie(bloc(sonarrDocker)?.children.length === 4 && !serviceVisible(sonarrDocker), 'Conteneur seulement dans le catalogue');
+if (bloc(sonarrDebit)) verifie(valeurs(sonarrDebit).slice(2).join('|') === '9,6 Ko/s|3,2 Ko/s', 'Débits Docker formatés');
+const sonarrMoyen = cartes.find((c) => c.service === 'sonarr' && c.w === 4 && c.h === 2).cadre.firstElementChild;
+if (bloc(sonarrMoyen)) verifie(valeurs(sonarrMoyen).join('|') === '1,1 %|410 Mo|177,6 Mo|73,6 Mo', 'CPU, RAM et cumuls formatés');
+verifie(!bloc(synology) && Boolean(serviceVisible(synology)), 'Appareil sans Docker');
+verifie(Boolean(bloc(plex) && serviceVisible(plex)), 'Catalogue standard');
+verifie(!bloc(sansDocker) && Boolean(serviceVisible(sansDocker)), 'Service sans conteneur associé');
+verifie([home, absences].every((n) => bloc(n) && valeurs(n).slice(2).join('|') === '–|–'), 'Réseau non renseigné et exception Home Assistant');
+verifie(absences.querySelector('.badge-etat')?.getAttribute('aria-label') === 'Arrêté', 'État Docker arrêté');
+
+// Faire expirer le cache partagé sans attendre les rafraîchissements périodiques de l’atelier.
+arreterMinuteurs();
+const horloge = Date.now;
+Date.now = () => horloge() + 21_000;
+pannes.docker = true;
+const sansDockerTemporaire = cas('sonarr', {});
+await pause(60);
+verifie(bloc(sansDockerTemporaire)?.textContent.includes('–') && Boolean(serviceVisible(sansDockerTemporaire)), 'Panne Docker isolée');
+Date.now = () => horloge() + 42_000;
+pannes.docker = false;
+pannes.service = true;
+const sansService = cas('sonarr', {});
+await pause(60);
+verifie(bloc(sansService)?.children.length === 4 && sansService.textContent.includes('Service indisponible'), 'Panne du service isolée');
+arreterMinuteurs();
+Date.now = horloge;
+
+document.body.append(document.querySelector('#structure-accueil').content.cloneNode(true));
+const lire = window.fetch;
+let enregistrement;
+window.fetch = async (chemin, options) => {
+  if (chemin === '/admin/api/disposition' && options?.method === 'PUT') {
+    enregistrement = JSON.parse(options.body);
+    return Response.json(enregistrement);
+  }
+  return lire(chemin, options);
+};
+lancerEditeur({
+  disposition: ${JSON.stringify(disposition)}, privees: true, surFin() {}, verrouiller() {},
+  actionInitiale: [{ type: 'widget', id: 'sonarr', pageId: 'privee' }, 'modifier'],
+});
+await pause(80);
+const choix = document.querySelector('#panneau button[aria-label^="Mesures affichées"]');
+verifie(choix?.getAttribute('aria-label').includes('Service et conteneur'), 'Choix affiché par défaut dans l’éditeur');
+if (choix) {
+  choix.click();
+  const boutons = [...document.querySelectorAll('.choix-ios-dialogue[open] .choix-ios-liste button')];
+  verifie(boutons.length === 3, 'Trois choix dans les réglages du widget');
+  boutons.find((b) => b.textContent === 'Conteneur seulement')?.click();
+  [...document.querySelectorAll('#panneau button')].find((b) => b.textContent === 'Appliquer')?.click();
+  document.querySelector('#barre button[aria-label="Terminer"]')?.click();
+  await pause(80);
+  verifie(enregistrement?.widgets.sonarr.config.mesures === 'conteneur', 'Enregistrement du choix par l’éditeur');
+  verifie(enregistrement?.widgets.sonarr.config.reseau === 'debit', 'Le réglage RX/TX est conservé par l’éditeur');
+}
+document.querySelector('#resultat').textContent = erreurs.length ? JSON.stringify(erreurs) : 'OK';
+`);
+  const rendu = execFileSync(navigateur, [
+    '--headless', '--single-process', '--no-sandbox', '--disable-breakpad', '--disable-crash-reporter', '--disable-gpu', '--disable-gpu-compositing',
+    '--allow-file-access-from-files', '--disable-background-networking', '--window-size=1440,900',
+    '--user-data-dir=' + join(dossier, 'profil'), '--virtual-time-budget=1500', '--dump-dom', pathToFileURL(page).href,
+  ], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 30_000, maxBuffer: 4 * 1024 * 1024 });
+  const resultat = rendu.match(/<output id="resultat">(.*?)<\/output>/s)?.[1];
+  assert.equal(resultat, 'OK', resultat);
+  console.log('Atelier · 96 rendus de services (62 et 72 px, clair et sombre), options et pannes isolées.');
+} finally {
+  await rm(dossier, { recursive: true, force: true });
+}

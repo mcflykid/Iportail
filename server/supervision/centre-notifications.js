@@ -1,0 +1,436 @@
+import { VARIANTES_FREEBOX } from './freebox.js';
+import { SERVICES_SUIVIS, SOURCES_SAUVEGARDES } from './services-types.js';
+import { ACCES_SUIVIS, VARIANTES_ECHEANCE } from './echeances-types.js';
+
+// Les textes et intitulés sont définis ici. Seul le réseau fournit un nom d’appareil validé.
+export const SOURCES_NOTIFICATIONS = Object.freeze({
+  serveur: { nom: 'Serveur', couleur: 'bleu', types: ['raid', 'temperature', 'espace', 'memoire', 'systemd', 'montages'] },
+  conteneurs: { nom: 'Conteneurs', couleur: 'cyan', types: ['conteneurs', 'misesajour'] },
+  'nouveaux-appareils': { nom: 'Nouveaux appareils', couleur: 'violet', types: ['nouvel-appareil'] },
+  reseau: { nom: 'Réseau', couleur: 'violet', types: ['vpn'] },
+  stockage: { nom: 'Stockage', couleur: 'orange', types: ['synology'] },
+  maintenance: { nom: 'Maintenance', couleur: 'gris', types: ['maintenance'] },
+  appareils: { nom: 'Appareils', couleur: 'vert', types: ['freebox', 'kobra', 'imprimante', 'camera'] },
+  bilans: { nom: 'Bilans', couleur: 'bleu', types: ['bilan08', 'bilan21'] },
+  meteo: { nom: 'Météo', couleur: 'orange', types: ['vigilance'] },
+  echeances: { nom: 'Accès et échéances', couleur: 'rouge', types: [...Object.keys(ACCES_SUIVIS).map((id) => 'echeance-' + id), 'aidot-mot-de-passe', 'aidot-mode-local'] },
+  services: { nom: 'Disponibilité des services', couleur: 'cyan', types: Object.keys(SERVICES_SUIVIS).map((id) => 'service-' + id) },
+  sauvegardes: { nom: 'Fraîcheur des sauvegardes', couleur: 'orange', types: Object.keys(SOURCES_SAUVEGARDES).map((id) => 'sauvegarde-' + id) },
+  securite: { nom: 'Sécurité', couleur: 'rouge', types: ['connexion', 'refus', 'blocage'] },
+});
+
+const services = SOURCES_NOTIFICATIONS.services.types;
+const echeances = SOURCES_NOTIFICATIONS.echeances.types;
+const accesNas = ['echeance-dsm-certificat', 'echeance-synology'];
+const accesMaison = ['echeance-aidot', 'echeance-hue', 'echeance-camera', 'aidot-mot-de-passe', 'aidot-mode-local'];
+
+export const THEMES_NOTIFICATIONS = Object.freeze({
+  serveur: { nom: 'Serveur Nexus', types: ['memoire', 'temperature'], groupe: 'nexus' },
+  stockage: { nom: 'Synology DS1813+', types: ['synology', 'montages', 'service-synology', ...accesNas], groupe: 'synology' },
+  disques: { nom: 'Disques et espace', types: ['raid', 'espace'], groupe: 'nexus' },
+  sauvegardes: { nom: 'Sauvegardes', types: SOURCES_NOTIFICATIONS.sauvegardes.types, groupe: 'nexus' },
+  services: { nom: 'Services en panne', types: ['conteneurs', 'systemd', ...services.filter((id) => id !== 'service-synology')], groupe: 'nexus' },
+  securite: { nom: 'Connexions et sécurité', types: [...SOURCES_NOTIFICATIONS.securite.types,
+    ...echeances.filter((id) => !accesNas.includes(id) && !accesMaison.includes(id))], groupe: 'nexus' },
+  misesajour: { nom: 'Mises à jour', types: ['misesajour', 'maintenance'], groupe: 'nexus' },
+  anycubic: { nom: 'Imprimante 3D Anycubic', types: ['kobra'], groupe: 'anycubic' },
+  maison: { nom: 'Maison et appareils', types: ['camera', 'imprimante', ...accesMaison], groupe: 'nexus' },
+  reseau: { nom: 'Réseau et nouveaux appareils', types: ['vpn', 'freebox', 'nouvel-appareil'], groupe: 'nexus' },
+  bilans: { nom: 'Bilans du matin et du soir', types: ['bilan08', 'bilan21'], groupe: 'nexus' },
+  meteo: { nom: 'Vigilance météo', types: ['vigilance'], groupe: 'nexus' },
+});
+const THEME_PAR_TYPE = Object.fromEntries(Object.entries(THEMES_NOTIFICATIONS)
+  .flatMap(([id, theme]) => theme.types.map((type) => [type, id])));
+
+export function salonParDefaut(type, gravite) {
+  const groupe = type === 'sauvegarde-synology' ? 'synology' : THEMES_NOTIFICATIONS[THEME_PAR_TYPE[type]]?.groupe;
+  if (!groupe) return null;
+  if (gravite === 'info') return groupe + '-logs';
+  return groupe === 'anycubic' ? 'anycubic-alertes' : groupe;
+}
+
+export function decrireThemesNotifications() {
+  return Object.entries(THEMES_NOTIFICATIONS).map(([id, { nom, groupe, types }]) => ({
+    id, nom, groupe, types,
+    sources: [...new Set(types.map((type) => SOURCE_PAR_TYPE[type]))],
+    salons: [...new Set(types.flatMap((type) => {
+      if (type.startsWith('bilan')) return ['nexus-logs', 'synology-logs', 'anycubic-logs'];
+      if (['misesajour', 'maintenance', 'nouvel-appareil', 'connexion', 'aidot-mode-local'].includes(type)) {
+        return [salonParDefaut(type, 'info')];
+      }
+      return [salonParDefaut(type, 'critique'), salonParDefaut(type, 'info')];
+    }))],
+  }));
+}
+
+// Titre, incident, rétablissement, gravité de l’incident, app et information facultative.
+const TYPES = {
+  ...Object.fromEntries(Object.entries(SERVICES_SUIVIS).map(([id, nom]) =>
+    ['service-' + id, [nom, nom + ' est indisponible.', nom + ' répond de nouveau.', 'avertissement']])),
+  ...Object.fromEntries(Object.entries(SOURCES_SAUVEGARDES).map(([id, nom]) =>
+    ['sauvegarde-' + id, ['Sauvegardes · ' + nom, 'Une sauvegarde connue dépasse le délai prévu.',
+      'Les sauvegardes connues sont à jour.', 'avertissement']])),
+  'aidot-mot-de-passe': ['Mot de passe AiDot refusé', 'Corriger le mot de passe AiDot dans les accès du portail.', '', 'critique', 'reglages'],
+  'aidot-mode-local': ['Cloud indisponible : mode local', 'Les lampes AiDot qui répondent sur le réseau local restent accessibles.', '', 'info', null],
+  ...Object.fromEntries(Object.entries(ACCES_SUIVIS).map(([id, { nom, action }]) =>
+    ['echeance-' + id, [nom, action ? 'Accès indisponible. ' + action : 'Accès refusé.', '', 'critique', 'reglages']])),
+  raid: ['RAID', 'Le RAID de Nexus est dégradé.', 'Le RAID de Nexus est rétabli.', 'critique', 'nexus', 'Conversion RAID terminée.'],
+  temperature: ['Températures', 'Une température dépasse le seuil.', 'La température est revenue sous le seuil.', 'avertissement', 'nexus'],
+  espace: ['Espace disque', 'Un volume approche de la saturation.', 'De l’espace est de nouveau disponible.', 'avertissement', 'nexus'],
+  memoire: ['Mémoire', 'La mémoire de Nexus dépasse 80 %.', 'La mémoire est revenue sous 78 %.', 'avertissement', 'nexus'],
+  systemd: ['Services système', 'Un service système est en échec.', 'Les services système sont rétablis.', 'avertissement', 'nexus'],
+  montages: ['Partages Synology', 'Un partage est inaccessible depuis Nexus.', 'Un partage est de nouveau accessible.', 'avertissement', 'synology'],
+  conteneurs: ['Santé des conteneurs', 'Un conteneur surveillé est arrêté ou en mauvaise santé.', 'Un conteneur surveillé est rétabli.', 'avertissement', 'dockhand'],
+  misesajour: ['Mises à jour Dockhand', 'Le nombre de mises à jour a changé.', '', 'info', 'dockhand'],
+  'nouvel-appareil': ['Nouvel appareil', 'Un appareil a rejoint le réseau.', '', 'info', 'reglages'],
+  vpn: ['VPN Gluetun', 'Le VPN est non sécurisé ou indéterminé.', 'Le VPN est de nouveau sécurisé.', 'critique', 'gluetun'],
+  synology: ['Synology', 'La supervision a détecté une anomalie sur le Synology.', 'Un indicateur du Synology est rétabli.', 'avertissement', 'synology', 'Le nettoyage du stockage a commencé.'],
+  maintenance: ['Maintenance', 'Un changement de maintenance a été détecté sur le serveur.', '', 'info', 'nexus'],
+  freebox: ['Freebox', 'La Freebox est indisponible.', 'La Freebox répond de nouveau.', 'avertissement', 'freebox'],
+  kobra: ['Imprimante 3D', 'L’imprimante 3D est indisponible ou en erreur.', 'L’imprimante 3D répond de nouveau.', 'avertissement', 'kobra'],
+  imprimante: ['Imprimante', 'L’imprimante signale un arrêt ou ne répond pas.', 'L’imprimante répond de nouveau.', 'avertissement', 'hp'],
+  camera: ['Caméra', 'Une caméra est indisponible.', 'Une caméra répond de nouveau.', 'avertissement', 'maison'],
+  bilan08: ['Bilan du matin', 'Le bilan du matin est prêt.', '', 'info'],
+  bilan21: ['Bilan du soir', 'Le bilan du soir est prêt.', '', 'info'],
+  vigilance: ['Vigilance Météo-France · Paris', 'Vigilance orange à Paris.', '', 'avertissement'],
+  connexion: ['Connexion', 'Une session administrateur a été ouverte.', '', 'info', 'reglages'],
+  refus: ['Connexion refusée', 'Une tentative de connexion a été refusée.', '', 'avertissement', 'reglages'],
+  blocage: ['Accès bloqué', 'Un accès a été bloqué après plusieurs tentatives.', '', 'critique', 'reglages'],
+};
+
+const SOURCE_PAR_TYPE = Object.fromEntries(Object.entries(SOURCES_NOTIFICATIONS)
+  .flatMap(([id, source]) => source.types.map((type) => [type, id])));
+export const GRAVITES = ['info', 'avertissement', 'critique'];
+const REGROUPEMENTS = ['auto', 'type', 'aucun'];
+const VARIANTES = ['incident', 'retabli', 'information', 'test'];
+// Notifications précises : « quoi et où ». Une seule table pour le Centre et pour Discord.
+// Le détail enregistré (colonne nom_appareil) n’est jamais un texte libre venu d’un service :
+// seulement une valeur reconnue par une expression stricte ou par une liste fermée.
+const NOM_CONTENEUR = '[A-Za-z0-9][A-Za-z0-9_.-]{0,63}';    // même règle que journal.js
+const DETAILS = Object.freeze({
+  // Trois noms au plus, puis le nombre des autres (« +2 »).
+  conteneurs: new RegExp(`^${NOM_CONTENEUR}(?:,${NOM_CONTENEUR}){0,2}(?:,\\+[1-9]\\d{0,2})?$`),
+  baie: /^[1-8]$/,
+  partage: /^[1-8]$/,
+  nombre: /^(?:0|[1-9]\d{0,5})$/,
+  disque: /^(?:sd[a-z]{1,24}|nvme[0-9]{1,24}n1)$/,       // nom de périphérique, jamais un chemin
+  volume: ['principal', 'systeme', 'data', 'home'],
+});
+export function detailValide(sorte, valeur) {
+  const regle = DETAILS[sorte];
+  if (typeof valeur !== 'string' || !regle) return false;
+  // Un nom Docker peut s’écrire comme une adresse IP (chiffres et points) : il est refusé.
+  if (sorte === 'conteneurs' && /(?:^|[^0-9])\d{1,3}(?:\.\d{1,3}){3}(?![0-9])/.test(valeur)) return false;
+  return Array.isArray(regle) ? regle.includes(valeur) : regle.test(valeur);
+}
+// Prépare le détail « conteneurs » : noms validés un par un, trois au plus, puis le nombre restant.
+export function detailConteneurs(noms) {
+  const valides = (Array.isArray(noms) ? noms : []).filter((nom) => detailValide('conteneurs', nom));
+  if (!valides.length) return null;
+  const reste = valides.length - 3;
+  return valides.slice(0, 3).join(',') + (reste > 0 ? ',+' + Math.min(reste, 999) : '');
+}
+const listeConteneurs = (detail) => {
+  const noms = detail.split(',');
+  const reste = noms.at(-1).startsWith('+') ? Number(noms.pop().slice(1)) : 0;
+  const texte = noms.join(', ');
+  return reste ? texte + ' et ' + reste + (reste > 1 ? ' autres' : ' autre') : texte;
+};
+const VOLUMES = { principal: 'principal', systeme: 'système', data: 'des données', home: 'des dossiers personnels' };
+const SEUIL_VOLUME = (d) => d === 'principal' ? [90, 88] : [80, 78];
+
+// Clés : texte (chaîne ou fonction du détail), detail (sorte attendue), aFaire, info (gravité « info »),
+// lieu (affiché dans le titre du Centre quand le texte doit rester tel quel).
+const VARIANTES_PRECISES = {
+  conteneurs: {
+    'conteneur-arrete': { detail: 'conteneurs', aFaire: 'le redémarrer dans Dockhand.',
+      texte: (d) => !d ? 'Un conteneur attendu est arrêté ou en mauvaise santé.'
+        : (d.includes(',') ? 'Conteneurs arrêtés ou en mauvaise santé : ' : 'Conteneur arrêté ou en mauvaise santé : ') + listeConteneurs(d) + '.' },
+    'conteneurs-sains': { info: true, texte: 'Les conteneurs attendus sont de nouveau sains.' },
+  },
+  espace: {
+    'volume-plein': { detail: 'volume', aFaire: 'libérer de la place.',
+      texte: (d) => d ? `Le volume ${VOLUMES[d]} de Nexus dépasse ${SEUIL_VOLUME(d)[0]} %.` : 'Un volume de Nexus approche de la saturation.' },
+    'volume-libere': { detail: 'volume', info: true,
+      texte: (d) => d ? `Le volume ${VOLUMES[d]} de Nexus est revenu sous ${SEUIL_VOLUME(d)[1]} %.` : 'De l’espace est de nouveau disponible sur Nexus.' },
+  },
+  temperature: {
+    // Texte du serveur inchangé : Discord l’envoie déjà ainsi.
+    'serveur-chaud': { texte: 'Température élevée sur Nexus.' },
+    'serveur-refroidi': { info: true, texte: 'Température de Nexus revenue sous le seuil.' },
+    'disque-chaud': { detail: 'disque', aFaire: 'vérifier la ventilation du serveur.',
+      texte: (d) => d ? `Température élevée sur le disque ${d} de Nexus.` : 'Température élevée sur un disque de Nexus.' },
+    'disque-refroidi': { detail: 'disque', info: true,
+      texte: (d) => d ? `Température du disque ${d} de Nexus revenue sous le seuil.` : 'Température de disque Nexus revenue sous le seuil.' },
+  },
+  systemd: {
+    'service-echec': { aFaire: 'consulter les services système de Nexus.', texte: 'Un service système de Nexus est en échec.' },
+    'services-sains': { info: true, texte: 'Les services système de Nexus sont de nouveau sains.' },
+  },
+  montages: {
+    'partage-absent': { detail: 'partage', aFaire: 'vérifier que le Synology est allumé et joignable.',
+      texte: (d) => d ? `Le partage Synology n° ${d} est absent de Nexus.` : 'Un partage Synology est absent de Nexus.' },
+    'partage-remonte': { detail: 'partage', info: true,
+      texte: (d) => d ? `Le partage Synology n° ${d} est de nouveau monté.` : 'Un partage Synology est de nouveau monté.' },
+  },
+  synology: {
+    // Textes déjà affichés tels quels (le détail de la baie passe dans le titre du Centre).
+    'dsm-disponible': { info: true, texte: 'Une mise à jour DSM est disponible.' },
+    'dsm-a-jour': { info: true, texte: 'Aucune mise à jour DSM disponible.' },
+    'stockage-degrade': { texte: 'Un volume ou groupe de stockage Synology est dégradé.' },
+    'stockage-retabli': { info: true, texte: 'Le stockage Synology est rétabli.' },
+    'disque-defaut': { detail: 'baie', lieu: (d) => 'baie ' + d, texte: 'Un disque du Synology est en défaut.' },
+    'disque-retabli': { detail: 'baie', info: true,
+      texte: (d) => d ? `Le disque de la baie ${d} du Synology est rétabli.` : 'Un disque du Synology est rétabli.' },
+    'baie-chaude': { detail: 'baie', aFaire: 'vérifier la ventilation du Synology.',
+      texte: (d) => d ? `Température élevée dans la baie ${d} du Synology (plus de 55 °C).` : 'Température élevée dans une baie du Synology.' },
+    'baie-refroidie': { detail: 'baie', info: true,
+      texte: (d) => d ? `Température de la baie ${d} du Synology revenue sous le seuil.` : 'Température d’une baie du Synology revenue sous le seuil.' },
+    'disques-manquants': { detail: 'nombre', aFaire: 'vérifier les baies dans DSM.',
+      texte: (d) => !d ? 'Moins de huit disques sont visibles dans le Synology.' : d === '0' ? 'Aucun disque n’est visible dans le Synology.'
+        : d === '1' ? 'Un seul disque sur 8 est visible dans le Synology.' : `Seulement ${d} disques sur 8 sont visibles dans le Synology.` },
+    'disques-revenus': { info: true, texte: 'Les huit disques attendus sont de nouveau visibles dans le Synology.' },
+    'volume-nas-plein': { aFaire: 'libérer de la place sur le Synology.', texte: 'Le volume du Synology dépasse 90 %.' },
+    'volume-nas-libere': { info: true, texte: 'Le volume du Synology est revenu sous 88 %.' },
+    'smb-muet': { aFaire: 'vérifier le service de fichiers dans DSM.', texte: 'Le service de fichiers (SMB) du Synology ne répond plus.' },
+    'smb-retabli': { info: true, texte: 'Le service de fichiers (SMB) du Synology répond de nouveau.' },
+    'mesures-absentes': { aFaire: 'vérifier que le Synology est allumé.', texte: 'Les mesures du Synology sont indisponibles.' },
+    'mesures-revenues': { info: true, texte: 'Les mesures du Synology sont de nouveau disponibles.' },
+    'nettoyage-en-cours': { info: true, texte: 'Nettoyage du stockage Synology en cours.' },
+    'nettoyage-termine': { info: true, texte: 'Nettoyage du stockage Synology terminé.' },
+  },
+  misesajour: {
+    'en-attente': { detail: 'nombre', info: true,
+      texte: (d) => d ? `Mises à jour Dockhand en attente : ${d}.` : 'Des mises à jour Dockhand sont en attente.' },
+    terminees: { info: true, texte: 'Mises à jour Dockhand terminées.' },
+  },
+};
+const precise = (type, variante) => Object.hasOwn(VARIANTES_PRECISES, type) && Object.hasOwn(VARIANTES_PRECISES[type], variante)
+  ? VARIANTES_PRECISES[type][variante] : null;
+// Le détail n’est gardé que s’il correspond exactement à la sorte prévue par la variante.
+export function detailNotification(type, variante, detail) {
+  const entree = precise(type, variante);
+  return entree?.detail && detailValide(entree.detail, detail) ? detail : null;
+}
+// Texte complet d’une variante précise (ou null), avec son « À faire ». `pourDiscord` ajoute le lieu
+// entre parenthèses, que le Centre affiche dans son titre.
+export function messageNotification(type, variante, detail = null, pourDiscord = false) {
+  const entree = precise(type, variante);
+  if (!entree) return null;
+  const d = detailNotification(type, variante, detail);
+  let texte = typeof entree.texte === 'function' ? entree.texte(d) : entree.texte;
+  if (pourDiscord && entree.lieu && d) texte = texte.replace(/\.$/, ' (' + entree.lieu(d) + ').');
+  return entree.aFaire ? texte + ' À faire : ' + entree.aFaire : texte;
+}
+function titreNotification(type, variante, detail) {
+  const entree = precise(type, variante);
+  const d = detailNotification(type, variante, detail);
+  return TYPES[type][0] + (entree?.lieu && d ? ' · ' + entree.lieu(d) : '');
+}
+const VARIANTES_MAINTENANCE = {
+  apt: 'Mise à jour de paquets du serveur (APT).',
+  kernel: 'Le noyau Linux du serveur a été mis à jour. Un redémarrage du serveur peut être nécessaire.',
+  docker: 'Une application (image Docker) a été mise à jour.',
+  conteneurs: 'La liste des applications en service a changé.',
+};
+const varianteValide = (type, variante) => VARIANTES.includes(variante) ||
+  (type === 'freebox' && Object.hasOwn(VARIANTES_FREEBOX, variante)) ||
+  Boolean(precise(type, variante)) ||
+  (type === 'maintenance' && Object.hasOwn(VARIANTES_MAINTENANCE, variante)) ||
+  type.startsWith('echeance-') && Object.hasOwn(VARIANTES_ECHEANCE, variante);
+const ALIAS = /^[a-z0-9-]{1,36}$/;
+const HEURE = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+const HEURE_BILAN = /^(?:[01]\d|2[0-3]):[0-5][05]$/;       // pas de 5 minutes
+const BILANS_DEFAUT = Object.freeze({ matin: '08:00', soir: '21:00' });
+const minutes = (heure) => Number(heure.slice(0, 2)) * 60 + Number(heure.slice(3));
+
+// Heures des bilans : deux au plus, au pas de 5 minutes, au moins une heure d’écart (sur le cercle de 24 h).
+export function ecartBilansValide(matin, soir) {
+  const ecart = Math.abs(minutes(matin) - minutes(soir));
+  return Math.min(ecart, 1440 - ecart) >= 60;
+}
+const PARIS = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const RETENTION = 30 * 86_400_000;
+const reglageDefaut = { autoriser: true, banniere: true, pastille: true, discord: null, alias: null, regroupement: 'auto', gravite: 'info' };
+
+export function decrireSourcesNotifications(typesDisponibles) {
+  return Object.entries(SOURCES_NOTIFICATIONS).flatMap(([id, source]) => {
+    const types = source.types.filter((type) => typesDisponibles.has(type));
+    if (!types.length) return [];
+    return [{ id, nom: source.nom, couleur: source.couleur, pastille: types.some((type) => Boolean(TYPES[type][4])),
+      types: types.map((type) => ({ id: type, nom: TYPES[type][0], app: TYPES[type][4] ?? null })) }];
+  });
+}
+
+export function validerAlertesPortail(brut, erreur, aliasAutorises) {
+  const objet = (v, cles) => Boolean(v) && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).every((k) => cles.includes(k));
+  const booleen = (v) => v === undefined || typeof v === 'boolean';
+  const v = brut ?? {};
+  const silence = v.silence ?? {};
+  const sources = v.sources ?? {};
+  const verifier = (ok) => { if (!ok) erreur('Réglages des notifications invalides.'); };
+  verifier((brut === undefined || objet(brut, ['autoriser', 'centre', 'bannieres', 'discord', 'silence', 'sources', 'themes', 'bilans', 'journal'])) &&
+    ['autoriser', 'centre', 'bannieres', 'discord'].every((cle) => booleen(v[cle])));
+  verifier((v.silence === undefined || objet(v.silence, ['actif', 'debut', 'fin'])) && booleen(silence.actif) &&
+    ['debut', 'fin'].every((cle) => silence[cle] === undefined || typeof silence[cle] === 'string' && HEURE.test(silence[cle])) &&
+    (silence.debut ?? '22:00') !== (silence.fin ?? '07:00'));
+  // Les échéances suivent l’interrupteur général du Centre. Aucun réglage de source à migrer.
+  const sourcesReglables = Object.keys(SOURCES_NOTIFICATIONS).filter((id) => id !== 'echeances');
+  verifier(v.sources === undefined || objet(v.sources, sourcesReglables));
+  const bilansBruts = v.bilans ?? {};
+  verifier((v.bilans === undefined || objet(v.bilans, ['matin', 'soir', 'respecterSilence'])) && booleen(bilansBruts.respecterSilence));
+  for (const moment of ['matin', 'soir']) {
+    const b = bilansBruts[moment];
+    verifier(b === undefined || objet(b, ['actif', 'heure']) && booleen(b.actif) &&
+      (b.heure === undefined || typeof b.heure === 'string' && HEURE_BILAN.test(b.heure)));
+  }
+  const bilans = {
+    matin: { actif: bilansBruts.matin?.actif !== false, heure: bilansBruts.matin?.heure ?? BILANS_DEFAUT.matin },
+    soir: { actif: bilansBruts.soir?.actif !== false, heure: bilansBruts.soir?.heure ?? BILANS_DEFAUT.soir },
+    respecterSilence: bilansBruts.respecterSilence === true,
+  };
+  verifier(ecartBilansValide(bilans.matin.heure, bilans.soir.heure));
+  verifier(v.journal === undefined || objet(v.journal, ['actif']) && booleen(v.journal.actif));
+  const regles = Object.fromEntries(sourcesReglables.map((id) => {
+    const choix = sources[id] ?? {};
+    const alias = choix.alias ?? null;
+    verifier((sources[id] === undefined || objet(sources[id], Object.keys(reglageDefaut))) &&
+      ['autoriser', 'banniere', 'pastille'].every((cle) => booleen(choix[cle])) &&
+      (choix.discord === null || booleen(choix.discord)) &&
+      (choix.regroupement === undefined || REGROUPEMENTS.includes(choix.regroupement)) &&
+      (choix.gravite === undefined || GRAVITES.includes(choix.gravite)) &&
+      (alias === null || typeof alias === 'string' && ALIAS.test(alias) && (!aliasAutorises || aliasAutorises.includes(alias))) &&
+      (!['securite', 'nouveaux-appareils'].includes(id) || alias === null && choix.discord == null) &&
+      (choix.discord !== true || alias !== null));
+    return [id, {
+      autoriser: choix.autoriser !== false, banniere: choix.banniere !== false, pastille: choix.pastille !== false,
+      discord: choix.discord ?? null, alias, regroupement: choix.regroupement ?? 'auto', gravite: choix.gravite ?? 'info',
+    }];
+  }));
+  const themes = v.themes ?? {};
+  verifier(v.themes === undefined || objet(v.themes, Object.keys(THEMES_NOTIFICATIONS)));
+  for (const choix of Object.values(themes)) {
+    verifier(objet(choix, ['autoriser', 'discord', 'gravite', 'alias']) &&
+      booleen(choix.autoriser) && booleen(choix.discord) &&
+      (choix.gravite === undefined || GRAVITES.includes(choix.gravite)) &&
+      (choix.alias === undefined || choix.alias === null || typeof choix.alias === 'string' && ALIAS.test(choix.alias)));
+  }
+  return { autoriser: v.autoriser !== false, centre: v.centre !== false, bannieres: v.bannieres !== false,
+    discord: v.discord !== false, themes, bilans, journal: { actif: v.journal?.actif !== false },
+    silence: { actif: silence.actif === true, debut: silence.debut ?? '22:00', fin: silence.fin ?? '07:00' }, sources: regles };
+}
+
+export function enSilence(reglages, date, gravite = 'info') {
+  const silence = reglages?.alertesPortail?.silence;
+  if (!silence?.actif || gravite === 'critique') return false;
+  const parties = PARIS.formatToParts(date);
+  const heure = ['hour', 'minute'].map((type) => parties.find((partie) => partie.type === type).value).join(':');
+  return silence.debut < silence.fin ? heure >= silence.debut && heure < silence.fin
+    : heure >= silence.debut || heure < silence.fin;
+}
+
+export function graviteNotification(type, variante, insisteCritique = false) {
+  if (variante === 'retabli' || variante === 'information' || variante === 'test' || (type === 'synology' && variante.startsWith('dsm-'))
+    || (type === 'maintenance' && Object.hasOwn(VARIANTES_MAINTENANCE, variante)) || precise(type, variante)?.info) return 'info';
+  if (type === 'freebox' && Object.hasOwn(VARIANTES_FREEBOX, variante) && variante !== 'fibre-coupee') return 'info';
+  return insisteCritique ? 'critique' : TYPES[type]?.[3] ?? 'info';
+}
+
+export function choixNotification(reglages, type, destinations, { gravite = 'info', test = false, date = Date.now(), ignorerSilence = false, groupeBilan } = {}) {
+  if (!Object.hasOwn(SOURCE_PAR_TYPE, type)) return { active: false, centre: false, banniere: false, alias: null };
+  const pref = reglages.alertesPortail;
+  const choix = pref?.sources?.[SOURCE_PAR_TYPE[type]] ?? reglageDefaut;
+  const theme = pref?.themes?.[THEME_PAR_TYPE[type]];
+  const active = pref?.autoriser !== false && (theme?.autoriser ?? choix.autoriser) &&
+    (test || GRAVITES.indexOf(gravite) >= GRAVITES.indexOf(theme?.gravite ?? choix.gravite));
+  const silence = !ignorerSilence && enSilence(reglages, date, gravite);
+  const ancien = groupeBilan ? undefined : reglages.supervision?.[type];
+  const sec = reglages.notifications;
+  const permisAvant = ['connexion', 'refus', 'blocage'].includes(type) ? sec?.[type === 'connexion' ? 'connexion' : 'echecs'] : undefined;
+  const permis = theme?.discord ?? choix.discord ?? (ancien?.alias ? ancien.active : permisAvant ?? true);
+  const automatique = groupeBilan ? groupeBilan + '-logs' : salonParDefaut(type, gravite);
+  const herite = choix.discord === true ? choix.alias : ancien?.active ? ancien.alias : null;
+  const groupeNexus = automatique?.startsWith('nexus');
+  const adaptables = groupeNexus ? ['nexus', 'dockhand'] : ['synology', 'journaux-synology'];
+  const personnalise = herite && !adaptables.includes(herite);
+  const alias = Object.hasOwn(theme ?? {}, 'alias') ? theme.alias ?? automatique
+    : personnalise ? herite : Object.hasOwn(destinations, automatique) ? automatique : herite ?? automatique;
+  return { active: Boolean(active), centre: Boolean(active && pref?.centre !== false),
+    banniere: Boolean(active && choix.banniere && pref?.bannieres !== false && !silence),
+    alias: active && permis && pref?.discord !== false && !silence && Object.hasOwn(destinations, alias) ? alias : null };
+}
+
+export function presenterNotifications(entrees, reglages, date = Date.now()) {
+  return entrees.filter((entree) => reglages.alertesPortail?.centre !== false || entree.banniere).map((entree) => {
+    const source = SOURCE_PAR_TYPE[entree.type];
+    const choix = reglages.alertesPortail?.sources?.[source] ?? reglageDefaut;
+    const apps = TYPES[entree.type][4];
+    const actif = reglages.alertesPortail?.autoriser !== false &&
+      (reglages.alertesPortail?.themes?.[THEME_PAR_TYPE[entree.type]]?.autoriser ?? choix.autoriser);
+    return { ...entree, centre: reglages.alertesPortail?.centre !== false, source, nomSource: SOURCES_NOTIFICATIONS[source].nom, regroupement: choix.regroupement,
+      banniere: Boolean(actif && reglages.alertesPortail?.bannieres !== false && choix.banniere && entree.banniere && !enSilence(reglages, date, entree.gravite)),
+      app: actif && reglages.alertesPortail?.centre !== false && choix.pastille ? apps ?? null : null };
+  });
+}
+
+export function texteNotification(type, variante, gravite, nomAppareil) {
+  const [, incident, retabli, , , information] = TYPES[type];
+  if (type === 'freebox' && Object.hasOwn(VARIANTES_FREEBOX, variante)) return VARIANTES_FREEBOX[variante];
+  const message = messageNotification(type, variante, nomAppareil);
+  if (message) return message;
+  if (type === 'maintenance' && Object.hasOwn(VARIANTES_MAINTENANCE, variante)) return VARIANTES_MAINTENANCE[variante];
+  if (type === 'nouvel-appareil' && nomAppareil) return 'Nouvel appareil : ' + nomAppareil;
+  if (Object.hasOwn(VARIANTES_ECHEANCE, variante)) return VARIANTES_ECHEANCE[variante];
+  if (variante === 'test') return 'Notification de test.';
+  if (variante === 'retabli') return retabli;
+  if (variante === 'information') return information ?? incident;
+  return type === 'vigilance' && gravite === 'critique' ? 'Vigilance rouge à Paris.' : incident;
+}
+
+export function creerCentreNotifications(db) {
+  db.exec(`CREATE TABLE IF NOT EXISTS centre_notifications (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT NOT NULL, variante TEXT NOT NULL,
+    gravite TEXT NOT NULL, date INTEGER NOT NULL, banniere INTEGER NOT NULL, lu INTEGER NOT NULL DEFAULT 0, nom_appareil TEXT
+  ) STRICT;
+  CREATE TRIGGER IF NOT EXISTS centre_notifications_borner AFTER INSERT ON centre_notifications
+  BEGIN
+    DELETE FROM centre_notifications WHERE id IN (
+      SELECT id FROM centre_notifications ORDER BY date DESC, id DESC LIMIT -1 OFFSET 200
+    );
+  END`);
+  if (!db.prepare('PRAGMA table_info(centre_notifications)').all().some(({ name }) => name === 'nom_appareil')) {
+    db.exec('ALTER TABLE centre_notifications ADD COLUMN nom_appareil TEXT');
+  }
+  const vif = db.prepare('DELETE FROM centre_notifications WHERE date <= ?');
+  const ajouter = db.prepare('INSERT INTO centre_notifications (type, variante, gravite, date, banniere, nom_appareil) VALUES (?, ?, ?, ?, ?, ?)');
+  const liste = db.prepare('SELECT * FROM centre_notifications ORDER BY date DESC, id DESC LIMIT 200');
+  const marquer = db.prepare('UPDATE centre_notifications SET lu=1 WHERE id=?');
+  const effacer = db.prepare('DELETE FROM centre_notifications WHERE id<=?');
+  const effacerSelection = db.prepare('DELETE FROM centre_notifications WHERE id IN (SELECT value FROM json_each(?))');
+  const purger = (date) => vif.run(date - RETENTION);
+  return {
+    purger,
+    ajouter({ type, variante, gravite, date, banniere, nomAppareil = null, detail = null }) {
+      if (!Object.hasOwn(TYPES, type) || !varianteValide(type, variante) || !GRAVITES.includes(gravite) ||
+        !Number.isSafeInteger(date) || date < 0) return null;
+      purger(date);
+      // nom_appareil : nom réseau d’un nouvel appareil, ou détail validé d’une notification précise (conteneur, baie, nombre…).
+      const precision = type === 'nouvel-appareil' ? nomAppareil : detailNotification(type, variante, detail);
+      const { lastInsertRowid } = ajouter.run(type, variante, gravite, date, Number(banniere === true), precision);
+      return Number(lastInsertRowid);
+    },
+    lire(date) {
+      purger(date);
+      return liste.all().flatMap(({ id, type, variante, gravite, date, banniere, lu, nom_appareil: nomAppareil }) => {
+        if (!Object.hasOwn(TYPES, type) || !varianteValide(type, variante) || !GRAVITES.includes(gravite)) return [];
+        // Le détail relu est validé de nouveau : une base modifiée à la main n’affiche rien d’inattendu.
+        const titre = titreNotification(type, variante, nomAppareil);
+        const texte = texteNotification(type, variante, gravite, nomAppareil);
+        return [{ id, type, titre, texte, date, gravite, banniere: Boolean(banniere), lu: Boolean(lu) }];
+      });
+    },
+    marquer: (id) => marquer.run(id),
+    effacer: (id) => effacer.run(id),
+    effacerSelection: (ids) => effacerSelection.run(JSON.stringify(ids)),
+  };
+}

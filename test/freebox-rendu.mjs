@@ -1,0 +1,99 @@
+// Recette autonome sans serveur local. CHROMIUM_BIN désigne un Chromium déjà installé.
+// Sans navigateur désigné, cette recette ne fait rien (elle ne bloque pas `npm test`).
+if (!process.env.CHROMIUM_BIN) process.exit(0);
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { creerBoutique } from '../server/prive/boutique.js';
+
+const dossier = await mkdtemp(fileURLToPath(new URL('./.freebox-rendu-', import.meta.url)));
+const url = (chemin) => new URL('../' + chemin, import.meta.url).href;
+try {
+  const catalogue = await creerBoutique({ dossier, env: {} }).lister();
+  const fiche = catalogue.find(({ id }) => id === 'freebox');
+  const exemple = fiche.apercuRiche;
+  const page = join(dossier, 'index.html');
+  await writeFile(page, `<!doctype html><html lang="fr"><meta charset="utf-8"><title>Recette Freebox</title>
+<link rel="stylesheet" href="${url('web/public/style.css')}">
+<link rel="stylesheet" href="${url('web/admin/atelier.css')}">
+<body><output id="resultat"></output>
+<script>window.addEventListener("error", (e) => document.querySelector("#resultat").textContent = String(e.message || e.target.src), true)</script>
+<script type="module" src="./recette.js"></script>`);
+  await writeFile(join(dossier, 'recette.js'), `
+import { fabriquerWidget } from ${JSON.stringify(url('web/public/widgets.js'))};
+const fiche = ${JSON.stringify({ ...fiche, icone: url('assets/icons/freebox.svg') })};
+const exemple = fiche.apercuRiche;
+window.fetch = async (chemin) => {
+  if (chemin === '/admin/api/prive/service/freebox') return Response.json(exemple);
+  if (chemin.startsWith('/admin/api/prive/supervision/freebox')) return Response.json(exemple.historique);
+  return new Response(null, { status: 503 });
+};
+const widget = (type) => ({ type, label: 'Freebox', config: { appareil: 'freebox' } });
+const cadre = (noeud, w, h, cellule) => {
+  const n = document.createElement('div');
+  n.className = 'atelier-cadre';
+  n.style.width = (w * cellule + (w - 1) * 12) + 'px';
+  n.style.height = (h * cellule + (h - 1) * 12) + 'px';
+  n.append(noeud);
+  zone.append(n);
+  return noeud;
+};
+const zone = document.createElement('main');
+document.body.append(zone);
+const erreurs = [];
+const verifie = (condition, message) => { if (!condition) erreurs.push(message); };
+const cartes = [];
+for (const cellule of [62, 72]) {
+  for (const [w, h] of fiche.tailles) {
+    const noeud = cadre(fabriquerWidget(widget('prive-appareil'), { w, h }), w, h, cellule);
+    cartes.push({ cellule, w, h, noeud, total: w === 2 ? 2 : h === 2 ? 4 : 6, graph: w >= 4 });
+  }
+}
+const debits = cadre(fabriquerWidget(widget('prive-stats-freebox'), { w: 4, h: 2 }), 4, 2, 72);
+await new Promise((resolve) => setTimeout(resolve, 250));
+for (const theme of ['clair', 'sombre']) {
+  document.body.classList.toggle('sombre', theme === 'sombre');
+  document.documentElement.style.colorScheme = theme === 'sombre' ? 'dark' : 'light';
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  for (const { cellule, w, h, noeud, total, graph } of cartes) {
+    const contexte = theme + ' · ' + cellule + ' · ' + w + '×' + h;
+    verifie(noeud.querySelectorAll('.freebox-mesure').length === total, contexte + ' · mesures');
+    verifie(Boolean(noeud.querySelector('.freebox-courbe svg')) === graph, contexte + ' · courbe');
+    verifie(noeud.querySelector('header').textContent.includes('En ligne'), contexte + ' · état');
+    verifie(!noeud.querySelector('button, input, [role="switch"]'), contexte + ' · lecture seule');
+    const limites = noeud.getBoundingClientRect();
+    for (const n of noeud.querySelectorAll('header, .freebox-mesure, .freebox-courbe svg, .freebox-legende, h4')) {
+      const r = n.getBoundingClientRect();
+      verifie(r.width > 0 && r.height > 0 && r.right <= limites.right + 1 && r.bottom <= limites.bottom + 1,
+        contexte + ' · débordement ' + (n.className.baseVal ?? n.className) + ' · ' + n.textContent +
+        ' (' + [r.width, r.height, r.right - limites.right, r.bottom - limites.bottom].map(Math.round).join(', ') + ')');
+    }
+    for (const n of noeud.querySelectorAll('.freebox-mesure > *, .freebox-statut')) {
+      verifie(n.scrollWidth <= n.clientWidth + 1, contexte + ' · texte tronqué ' + n.textContent);
+    }
+  }
+  const graphe = debits.querySelector('.stats-graphique');
+  verifie(Boolean(graphe), theme + ' · Débits Freebox');
+  if (graphe) {
+    const p = new DOMPoint(350, graphe.viewBox.baseVal.height / 2).matrixTransform(graphe.getScreenCTM());
+    graphe.dispatchEvent(new PointerEvent('pointermove', { clientX: p.x, clientY: p.y, pointerType: 'mouse' }));
+    const bulle = debits.querySelector('[role=tooltip]');
+    verifie(/Mo\\/s/.test(bulle?.textContent) && /Ko\\/s/.test(bulle?.textContent), theme + ' · unités de l’infobulle');
+    graphe.dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'mouse' }));
+  }
+}
+document.querySelector('#resultat').textContent = erreurs.length ? JSON.stringify(erreurs) : 'OK';
+`);
+  const chromium = process.env.CHROMIUM_BIN || 'chromium';
+  const rendu = execFileSync(chromium, [
+    '--headless', '--single-process', '--no-sandbox', '--disable-breakpad', '--disable-crash-reporter', '--disable-gpu',
+    '--allow-file-access-from-files', '--disable-background-networking', '--window-size=1100,900',
+    '--user-data-dir=' + join(dossier, 'profil'), '--virtual-time-budget=1500', '--dump-dom', pathToFileURL(page).href,
+  ], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 20_000 });
+  assert.equal(rendu.match(/<output id="resultat">(.*?)<\/output>/s)?.[1], 'OK');
+  console.log('Freebox · Petit, Moyen, Grand et infobulle · clair et sombre.');
+} finally {
+  await rm(dossier, { recursive: true, force: true });
+}

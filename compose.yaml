@@ -1,0 +1,15 @@
+services:
+  portail:
+    build: .
+    ports:
+      - "127.0.0.1:8081:8081"
+    environment:
+      ROLE: unique
+      DATA_DIR: /donnees
+      PORT_ADMIN: "8081"
+      HOTES_ADMIN: localhost,127.0.0.1
+      ATELIER3D_MODE: ${ATELIER3D_MODE:-}
+    volumes:
+      - donnees-portail:/donnees
+volumes:
+  donnees-portail:

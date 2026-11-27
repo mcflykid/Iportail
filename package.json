@@ -1,0 +1,13 @@
+{
+  "name": "iportail",
+  "version": "0.1.0",
+  "description": "Iportail : un conteneur et des applications modulaires.",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "DEV=1 node server/index.js",
+    "test": "node outils/tester-portail.mjs"
+  }
+}

@@ -1,0 +1,39 @@
+import { closeSync, constants, fstatSync, openSync, readSync, writeFileSync } from 'node:fs';
+import { creerMoteur, importerOpml } from '../server/actualites/index.js';
+import { TAILLE_XML } from '../server/actualites/xml.js';
+
+function lireFichier(chemin) {
+  const fd = openSync(chemin, constants.O_RDONLY | constants.O_NONBLOCK);
+  try {
+    const info = fstatSync(fd);
+    if (!info.isFile() || info.size > TAILLE_XML) throw new Error('Fichier OPML trop volumineux ou invalide.');
+    const tampon = Buffer.alloc(TAILLE_XML + 1);
+    let total = 0;
+    while (total < tampon.length) {
+      const n = readSync(fd, tampon, total, tampon.length - total, null);
+      if (n === 0) break;
+      total += n;
+    }
+    if (total > TAILLE_XML) throw new Error('Fichier OPML trop volumineux.');
+    return new TextDecoder('utf-8', { fatal: true }).decode(tampon.subarray(0, total));
+  } finally { closeSync(fd); }
+}
+
+try {
+  const [action, fichier, ...reste] = process.argv.slice(2);
+  if (!['import', 'export'].includes(action) || !fichier || reste.length || !process.env.DATA_DIR) {
+    throw new Error('Usage : DATA_DIR=<dossier de données> node outils/importer-opml.mjs import|export <fichier.opml>');
+  }
+  if (action === 'import') {
+    const sources = importerOpml(lireFichier(fichier));
+    creerMoteur({ dossier: process.env.DATA_DIR }).abonner(sources);
+    console.log(`${sources.length} abonnement(s) traité(s).`);
+  } else {
+    const texte = creerMoteur({ dossier: process.env.DATA_DIR }).exporter();
+    writeFileSync(fichier, texte, { encoding: 'utf8', flag: 'wx', mode: 0o600 });
+    console.log('Abonnements exportés.');
+  }
+} catch (e) {
+  console.error(e.message?.startsWith('Usage :') ? e.message : 'Opération OPML impossible. Vérifiez le fichier et le dossier de données.');
+  process.exitCode = 1;
+}

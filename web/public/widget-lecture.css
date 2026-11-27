@@ -1,0 +1,102 @@
+/* Widget de lecture : affiche, progression et pastilles dans une carte sombre en verre. */
+.lecture-ios {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  color: #fff;
+  background: rgba(24, 26, 34, .72);
+  backdrop-filter: var(--verre-surface);
+  -webkit-backdrop-filter: var(--verre-surface);
+}
+.lecture-ios .lec-tete { display: flex; align-items: center; gap: 6px; height: 18px; min-height: 18px; flex: none; }
+.lec-tete img { flex: none; width: 18px; height: 18px; }
+.lec-tete h3 {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: calc(var(--titre-taille, 12px) * var(--echelle-texte, 1));
+  font-weight: var(--titre-poids, 650);
+}
+.lec-total { font-size: 12.5px; opacity: .75; white-space: nowrap; }
+/* Navigation entre les flux : « ‹ 1 / 2 › », cibles de 24 px au moins, qui dépassent un peu de l'en-tête de 18 px sans le grossir. */
+.lec-nav { flex: none; display: inline-flex; align-items: center; gap: 3px; margin-block: -3px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.lec-nav button { display: grid; place-items: center; width: 26px; height: 24px; padding: 0 0 2px; border: 0; border-radius: 8px; background: rgb(255 255 255 / .18); color: #fff; font-size: 18px; line-height: 1; cursor: pointer; }
+.lec-nav button:hover:not(:disabled) { background: rgb(255 255 255 / .3); }
+.lec-nav button:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+.lec-nav button:disabled { opacity: .35; cursor: default; }
+.lec-compteur { min-width: 2.6em; text-align: center; white-space: nowrap; opacity: .9; }
+.lec-corps { display: flex; flex: 1; min-height: 0; flex-direction: column; gap: 8px; }
+.lec-flux {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  container-type: inline-size;
+  border-radius: 16px;
+  background: linear-gradient(135deg, hsl(var(--t, 220) 45% 26%), hsl(calc(var(--t, 220) + 40) 40% 14%));
+}
+.lec-fond { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.lec-voile { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0, 0, 0, .05) 25%, rgba(0, 0, 0, .82) 100%); }
+.lec-contenu { position: absolute; inset: 0; display: flex; min-width: 0; flex-direction: column; justify-content: flex-end; gap: 5px; padding: 14px; }
+.lec-pastilles { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
+.lec-pastille { padding: 3px 10px; border-radius: 999px; background: rgba(255, 255, 255, .2); backdrop-filter: var(--verre-voile); -webkit-backdrop-filter: var(--verre-voile); font-size: 12px; font-weight: 600; }
+.lec-titre { display: block; overflow: hidden; font-size: clamp(13px, 5.2cqw, 20px); font-weight: 700; line-height: 1.12; letter-spacing: -.01em; text-overflow: ellipsis; white-space: nowrap; }
+.lec-sous { font-size: 15px; opacity: .72; }
+.lec-progres { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
+.lec-barre { position: relative; flex: 1; height: 4px; overflow: hidden; border-radius: 2px; background: rgba(255, 255, 255, .28); }
+.lec-barre i { display: block; height: 100%; border-radius: inherit; background: #fff; }
+.lec-barre b { position: absolute; top: 50%; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; background: #fff; box-shadow: 0 0 6px rgba(0, 0, 0, .5); }
+.lec-restant, .lec-qui { font-size: 13px; white-space: nowrap; }
+.lec-restant { opacity: .8; }
+.lec-qui { opacity: .65; }
+.lec-flux.pause .lec-barre i { background: rgba(255, 255, 255, .6); }
+.lec-repos { display: grid; flex: 1; place-content: center; gap: 4px; padding: 8px; text-align: center; opacity: .8; }
+.lec-repos p { font-size: 15px; font-weight: 600; }
+.lec-repos small { font-size: 12px; opacity: .7; }
+.lec-autres { position: absolute; z-index: 2; top: 44px; right: 18px; padding: 2px 8px; border-radius: 999px; background: rgba(0, 0, 0, .5); font-size: 12px; }
+
+/* Moyen (4×2) : l’affiche reste lisible, les détails prennent moins de place. */
+.lecture-ios.t-moyen { gap: 5px; }
+.lecture-ios.t-moyen .lec-contenu { gap: 3px; padding: 9px 12px; }
+.lecture-ios.t-moyen .lec-titre { font-size: clamp(13px, 5cqw, 17px); }
+.lecture-ios.t-moyen .lec-sous, .lecture-ios.t-moyen .lec-qui { display: none; }
+.lecture-ios.t-moyen .lec-pastille { padding: 1px 8px; font-size: 11px; }
+.lecture-ios.t-moyen .lec-progres { margin-top: 3px; }
+.lecture-ios.t-moyen .lec-corps { gap: 5px; }
+.lecture-ios.t-moyen .lec-flux { border-radius: 16px; }
+
+/* Petit (2×2) : l’image remplit la carte et son logo reste en haut à gauche. */
+.lecture-ios.t-petit { gap: 5px; padding: 0; }
+.lecture-ios.t-petit .lec-corps { gap: 0; }
+.lecture-ios.t-petit .lec-flux { border-radius: 22px; }
+.lecture-ios.t-petit .lec-tete { position: absolute; z-index: 3; top: 13px; left: 15px; right: 15px; }
+.lecture-ios.t-petit .lec-tete img { width: 16px; height: 16px; }
+.lecture-ios.t-petit .lec-tete h3 { display: flex; }
+.lecture-ios.t-petit .lec-compteur { display: none; }                  /* petit : seules les flèches restent, sur l'image */
+.lecture-ios.t-petit .lec-nav button { background: rgb(0 0 0 / .38); backdrop-filter: var(--verre-voile); -webkit-backdrop-filter: var(--verre-voile); }
+.lecture-ios.t-petit .lec-total,
+.lecture-ios.t-petit .lec-pastilles,
+.lecture-ios.t-petit .lec-sous,
+.lecture-ios.t-petit .lec-restant { display: none; }
+.lecture-ios.t-petit .lec-contenu { padding: 10px 10px 16px; }
+.lec-sous, .lec-qui { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lecture-ios.t-petit .lec-titre { font-size: clamp(12px, 7cqw, 14px); }
+
+body:is(.contraste, .transparence-reduite) .lecture-ios :is(.lec-pastille, .lec-nav button) {
+  background: #262830; backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+body.contraste .lecture-ios :is(.lec-sous, .lec-qui, .lec-total, .lec-restant) { opacity: 1; }
+
+/* « Plex activé » trop gros sur l'accueil (signalé le 26/11/2026) : le contenu des widgets y est agrandi d'environ 23 %
+   (--zoom-el) ; ces tailles reviennent aux proportions du widget « À l'écoute » de l'iPad (titre fort, le reste discret). */
+.lecture-ios:not(.t-petit) .lec-contenu { gap: 3px; padding: 11px 12px; }
+.lecture-ios:not(.t-petit) .lec-titre { font-size: clamp(12px, 4.2cqw, 16px); }
+.lecture-ios:not(.t-petit) .lec-sous { font-size: 12px; }
+.lecture-ios:not(.t-petit) .lec-pastilles { gap: 4px; margin-bottom: 2px; }
+.lecture-ios:not(.t-petit) .lec-pastille { padding: 1px 7px; font-size: 10.5px; }
+.lecture-ios:not(.t-petit) .lec-progres { gap: 8px; margin-top: 4px; }
+.lecture-ios:not(.t-petit) :is(.lec-restant, .lec-qui) { font-size: 11px; }
+.lecture-ios:not(.t-petit) .lec-autres { font-size: 10.5px; }

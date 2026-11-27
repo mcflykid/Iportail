@@ -1,0 +1,349 @@
+import { realpath } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { isIP } from 'node:net';
+import { request } from 'node:http';
+import { isAbsolute, normalize } from 'node:path';
+import { LIMITE_JSON, lireCorps } from './http.js';
+
+const NOM_DOCKER = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/;
+const LISTE = '/containers/json?all=true';
+const IMAGES = '/images/json';
+const NOM_CONTENEUR = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/;
+const DETAIL = /^\/containers\/[A-Za-z0-9][A-Za-z0-9_.-]{0,62}\/json$/;
+const STATS = /^\/containers\/[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}\/stats\?stream=false&one-shot=true$/;
+const ETATS = new Set(['created', 'restarting', 'running', 'removing', 'paused', 'exited', 'dead']);
+const DEBITS_VIDES = { rx: null, tx: null };
+const CUMULS_VIDES = { rxTotal: null, txTotal: null };
+const METRIQUES_VIDES = { cpu: null, memoire: null, limiteMemoire: null, ...DEBITS_VIDES, ...CUMULS_VIDES };
+const NOMBRE_MAX = 100;
+const PARALLELISME = 8;
+const SOCKETS_DAEMON = new Set(['/var/run/docker.sock', '/run/docker.sock', '/private/var/run/docker.sock']);
+
+async function demanderSocket(options) {
+  const socket = await realpath(options.socketPath);
+  if (SOCKETS_DAEMON.has(socket)) throw new Error('Socket du démon Docker refusé');
+  options.signal.throwIfAborted();
+  return new Promise((resolve, reject) => {
+    const req = request({ ...options, socketPath: socket, agent: false, headers: { accept: 'application/json' } },
+      async (reponse) => {
+        try {
+          const type = reponse.headers['content-type']?.split(';', 1)[0].trim().toLowerCase();
+          if (reponse.statusCode !== 200 || type !== 'application/json'
+              || Number(reponse.headers['content-length']) > LIMITE_JSON) throw Object.assign(new Error('Réponse Docker refusée'), { statutHttp: reponse.statusCode });
+          resolve(JSON.parse(await lireCorps(reponse, LIMITE_JSON)));
+        } catch (erreur) {
+          reponse.destroy();
+          reject(erreur);
+        }
+      });
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+export function creerClientDocker(socketPath, appeler = demanderSocket, { images = false, detail = false } = {}) {
+  return async (path, signal = AbortSignal.timeout(4000)) => {
+    if (typeof path !== 'string' || (path !== LISTE && !STATS.test(path) && !(images && path === IMAGES) && !(detail && DETAIL.test(path)))) throw new Error('Route Docker refusée');
+    if (typeof socketPath !== 'string' || !isAbsolute(socketPath) || SOCKETS_DAEMON.has(normalize(socketPath))) {
+      throw new Error('Socket de lecture Docker invalide');
+    }
+    signal.throwIfAborted();
+    return appeler({ socketPath, path, method: 'GET', signal });
+  };
+}
+
+function compteur(valeur) {
+  return Number.isFinite(valeur) && valeur >= 0 ? valeur : null;
+}
+
+function point(stats) {
+  const cpu = compteur(stats?.cpu_usage?.total_usage);
+  const systeme = compteur(stats?.system_cpu_usage);
+  return cpu === null || !systeme ? null : { cpu, systeme };
+}
+
+function pourcentageCpu(actuel, precedent, coeurs) {
+  if (!actuel || !precedent || !coeurs || actuel.systeme <= precedent.systeme || actuel.cpu < precedent.cpu) return null;
+  const valeur = (actuel.cpu - precedent.cpu) / (actuel.systeme - precedent.systeme) * coeurs * 100;
+  return Number.isFinite(valeur) ? Math.round(valeur * 10) / 10 : null;
+}
+
+function pointReseau(stats) {
+  const reseaux = stats?.networks;
+  if (!reseaux || typeof reseaux !== 'object' || Array.isArray(reseaux)) return null;
+  const interfaces = new Map();
+  for (const [nom, mesures] of Object.entries(reseaux)) {
+    const rx = compteur(mesures?.rx_bytes);
+    const tx = compteur(mesures?.tx_bytes);
+    if (rx === null || tx === null) return null;
+    interfaces.set(nom, { rx, tx });
+  }
+  if (!interfaces.size) return null;
+  return { interfaces, dateDocker: Date.parse(stats.read), reception: performance.now() };
+}
+
+function debitsReseau(actuel, precedent) {
+  if (!actuel || !precedent || actuel.interfaces.size !== precedent.interfaces.size) return DEBITS_VIDES;
+  const intervalle = Number.isFinite(actuel.dateDocker) && Number.isFinite(precedent.dateDocker)
+    ? actuel.dateDocker - precedent.dateDocker : actuel.reception - precedent.reception;
+  if (intervalle <= 0) return DEBITS_VIDES;
+
+  let rx = 0;
+  let tx = 0;
+  for (const [nom, mesures] of actuel.interfaces) {
+    const avant = precedent.interfaces.get(nom);
+    // Un compteur remis à zéro sur une interface peut être masqué par la hausse d’une autre.
+    if (!avant || mesures.rx < avant.rx || mesures.tx < avant.tx) return DEBITS_VIDES;
+    rx += mesures.rx - avant.rx;
+    tx += mesures.tx - avant.tx;
+  }
+  const secondes = intervalle / 1000;
+  return { rx: compteur(rx / secondes), tx: compteur(tx / secondes) };
+}
+
+function cumulsReseau(point) {
+  if (!point) return CUMULS_VIDES;
+  let rxTotal = 0;
+  let txTotal = 0;
+  for (const { rx, tx } of point.interfaces.values()) {
+    rxTotal += rx;
+    txTotal += tx;
+  }
+  return {
+    rxTotal: Number.isSafeInteger(rxTotal) ? rxTotal : null,
+    txTotal: Number.isSafeInteger(txTotal) ? txTotal : null,
+  };
+}
+
+function relever(stats, ancienPoint) {
+  const actuel = point(stats?.cpu_stats);
+  const precedent = point(stats?.precpu_stats) ?? ancienPoint?.cpu;
+  const reseau = pointReseau(stats);
+  const coeurs = compteur(stats?.cpu_stats?.online_cpus) || stats?.cpu_stats?.cpu_usage?.percpu_usage?.length;
+  const ram = stats?.memory_stats;
+  const usage = compteur(ram?.usage);
+  const inactif = compteur(ram?.stats?.total_inactive_file) ?? compteur(ram?.stats?.inactive_file)
+    ?? compteur(ram?.stats?.cache) ?? 0;
+  return {
+    point: { cpu: actuel, reseau },
+    mesures: {
+      cpu: pourcentageCpu(actuel, precedent, coeurs),
+      memoire: usage === null ? null : Math.max(0, usage - inactif),
+      limiteMemoire: compteur(ram?.limit) || null,
+      ...debitsReseau(reseau, ancienPoint?.reseau),
+      ...cumulsReseau(reseau),
+    },
+  };
+}
+
+function conteneur(ligne) {
+  const nom = Array.isArray(ligne?.Names) && ligne.Names
+    .map((valeur) => typeof valeur === 'string' ? valeur.replace(/^\//, '') : '')
+    .find((valeur) => NOM_DOCKER.test(valeur));
+  if (!nom) return null;
+  const etat = ETATS.has(ligne.State) ? ligne.State : 'inconnu';
+  const sante = typeof ligne.Status === 'string'
+    ? ligne.Status.match(/\((healthy|unhealthy|health: starting)\)$/)?.[1] ?? 'aucune' : 'aucune';
+  return {
+    identifiant: typeof ligne.Id === 'string' && NOM_DOCKER.test(ligne.Id) ? ligne.Id : nom,
+    nom, etat, sante: sante === 'health: starting' ? 'starting' : sante,
+  };
+}
+
+export function creerConteneurs(socketPath, appeler) {
+  if (!socketPath) return null;
+  const lire = creerClientDocker(socketPath, appeler);
+  let points = new Map();
+  return async () => {
+    const signal = AbortSignal.timeout(4000);
+    const lignes = await lire(LISTE, signal);
+    if (!Array.isArray(lignes)) throw new Error('Liste Docker invalide');
+    const elements = lignes.map(conteneur).filter(Boolean).sort((a, b) => a.nom.localeCompare(b.nom)).slice(0, NOMBRE_MAX);
+    const nouveauxPoints = new Map();
+    const resultat = [];
+    // Par lots pour borner la pression sur le proxy, avec une seule échéance pour toute la collecte.
+    for (let i = 0; i < elements.length; i += PARALLELISME) {
+      const lot = await Promise.all(elements.slice(i, i + PARALLELISME).map(async ({ identifiant, nom, etat, sante }) => {
+        let mesures = METRIQUES_VIDES;
+        if (etat === 'running' && !signal.aborted) {
+          try {
+            const stats = await lire('/containers/' + nom + '/stats?stream=false&one-shot=true', signal);
+            const releve = relever(stats, points.get(identifiant));
+            nouveauxPoints.set(identifiant, releve.point);
+            mesures = releve.mesures;
+          } catch {
+            // Un conteneur peut disparaître ou s'arrêter entre la liste et les mesures.
+          }
+        }
+        return { nom, etat, sante, ...mesures };
+      }));
+      resultat.push(...lot);
+    }
+    points = nouveauxPoints;
+    return { elements: resultat };
+  };
+}
+
+
+const ID_IMAGE = /^sha256:[a-f0-9]{64}$/;
+const ETIQUETTE_IMAGE = /^[A-Za-z0-9][A-Za-z0-9._:\/@-]{0,253}$/;
+
+function empreinte(lignes) {
+  return Number.parseInt(createHash('sha256').update(JSON.stringify(lignes)).digest('hex').slice(0, 13), 16);
+}
+
+function empreinteListeImages(lignes) {
+  if (!Array.isArray(lignes) || lignes.length > 2000) return null;
+  const resume = [];
+  for (const ligne of lignes) {
+    if (typeof ligne?.Id !== 'string' || !ID_IMAGE.test(ligne.Id)) return null;
+    const tags = Array.isArray(ligne.RepoTags) && ligne.RepoTags.length <= 64
+      ? ligne.RepoTags.filter((tag) => typeof tag === 'string' && ETIQUETTE_IMAGE.test(tag)).sort() : [];
+    resume.push(JSON.stringify([ligne.Id, tags]));
+  }
+  return empreinte(resume.sort());
+}
+
+// Pour le cycle privé : pas de statistiques par conteneur, pas d’inspection ni de donnée brute exposée.
+export function creerInventaireSupervision(socketPath, appeler) {
+  if (!socketPath) return null;
+  const lire = creerClientDocker(socketPath, appeler, { images: true });
+  return async ({ images = false } = {}) => {
+    const signal = AbortSignal.timeout(4000);
+    const [liste, inventaireImages] = await Promise.all([
+      lire(LISTE, signal), images ? lire(IMAGES, signal).catch(() => null) : null,
+    ]);
+    if (!Array.isArray(liste) || liste.length > NOMBRE_MAX) throw new Error('Inventaire Docker indisponible');
+    const lignes = liste.map((brut) => ({ brut, etat: conteneur(brut) })).filter((ligne) => ligne.etat);
+    const conteneurs = lignes.map(({ etat: { nom, etat, sante } }) => ({ nom, etat, sante }));
+    const marqueurs = lignes.map(({ brut, etat }) => JSON.stringify([
+      etat.nom, etat.identifiant, ID_IMAGE.test(brut.ImageID ?? '') ? brut.ImageID : null, etat.etat,
+    ])).sort();
+    return { conteneurs, empreinteConteneurs: empreinte(marqueurs), empreinteImages: empreinteListeImages(inventaireImages) };
+  };
+}
+
+const SANTES = { healthy: 'sain', starting: 'en-demarrage', unhealthy: 'defaillant' };
+const POLITIQUES = new Set(['no', 'always', 'unless-stopped', 'on-failure']);
+const TYPES_MONTAGE = new Set(['bind', 'volume', 'tmpfs', 'npipe', 'cluster', 'image']);
+const entierPositif = (v) => Number.isSafeInteger(v) && v > 0 ? v : null;
+const compteurEntier = (v) => Number.isSafeInteger(v) && v >= 0 ? v : null;
+const erreurDetail = (statut) => Object.assign(new Error(statut === 404 ? 'Conteneur introuvable' : 'Détail Docker indisponible'), { statut });
+const libelle = (v) => typeof v === 'string' && /^[A-Za-z0-9_.-]{1,128}$/.test(v) &&
+  !isIP(v) && !/\b\d{1,3}(?:\.\d{1,3}){3}\b/.test(v) ? v.slice(0, 60) : null;
+
+export function nomConteneurDetailValide(nom) {
+  return typeof nom === 'string' && NOM_CONTENEUR.test(nom) && libelle(nom) !== null;
+}
+
+function secondesDepuis(valeur, maintenant) {
+  const date = typeof valeur === 'string' ? Date.parse(valeur) : entierPositif(valeur) === null ? NaN : valeur * 1000;
+  return Number.isFinite(date) && date > 0 && date <= maintenant ? Math.floor((maintenant - date) / 1000) : null;
+}
+function santeInspectee(brut) {
+  if (brut == null) return 'aucune';
+  return Object.hasOwn(SANTES, brut.Status) ? SANTES[brut.Status] : 'inconnu';
+}
+function imageLisible(reference) {
+  if (typeof reference !== 'string' || !ETIQUETTE_IMAGE.test(reference) || ID_IMAGE.test(reference)) return null;
+  // Aucun hôte de registre, digest ou identifiant d’image dans la projection.
+  const etiquette = reference.split('@', 1)[0].split('/').at(-1);
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]*(?::[A-Za-z0-9_][A-Za-z0-9._-]*)?$/.test(etiquette) ||
+      /\b\d{1,3}(?:\.\d{1,3}){3}\b/.test(etiquette)) return null;
+  return etiquette.slice(0, 60);
+}
+
+function projectionDetail(nom, brut, images, date) {
+  const hote = brut.HostConfig ?? {};
+  const nano = entierPositif(hote.NanoCpus);
+  const quota = entierPositif(hote.CpuQuota), periode = entierPositif(hote.CpuPeriod);
+  const ports = [...new Set([...Object.keys(brut.Config?.ExposedPorts ?? {}), ...Object.keys(brut.NetworkSettings?.Ports ?? {})])].flatMap((cle) => {
+    const m = /^(\d{1,5})\/(tcp|udp|sctp)$/.exec(cle);
+    const port = m && Number(m[1]);
+    return port >= 1 && port <= 65535 ? [{ conteneur: port, protocole: m[2] }] : [];
+  }).sort((a, b) => a.conteneur - b.conteneur || a.protocole.localeCompare(b.protocole)).slice(0, 64);
+  const montages = (Array.isArray(brut.Mounts) ? brut.Mounts : []).slice(0, 64).flatMap((m) => {
+    const destination = typeof m?.Destination === 'string' ? libelle(m.Destination.split('/').filter(Boolean).at(-1)) : null;
+    return destination && TYPES_MONTAGE.has(m.Type) && typeof m.RW === 'boolean'
+      ? [{ type: m.Type, destination, lectureSeule: !m.RW }] : [];
+  });
+  const metaImage = Array.isArray(images) && ID_IMAGE.test(brut.Image ?? '') ? images.find((i) => i?.Id === brut.Image) : null;
+  return {
+    demo: false, nom, etat: ETATS.has(brut.State?.Status) ? brut.State.Status : 'inconnu',
+    sante: santeInspectee(brut.State?.Health), demarre: secondesDepuis(brut.State?.StartedAt, date),
+    redemarrages: compteurEntier(brut.RestartCount), image: imageLisible(brut.Config?.Image),
+    imageAge: secondesDepuis(metaImage?.Created, date), ports,
+    limites: { memoire: entierPositif(hote.Memory), cpu: nano !== null ? nano / 1e9 : quota && periode ? quota / periode : null },
+    reseaux: Object.keys(brut.NetworkSettings?.Networks ?? {}).map(libelle).filter(Boolean).slice(0, 32),
+    montages, politiqueRedemarrage: POLITIQUES.has(hote.RestartPolicy?.Name) ? hote.RestartPolicy.Name : null,
+  };
+}
+
+const DEMO_DETAIL = {
+  demo: true, nom: 'bibliotheque-demo', etat: 'running', sante: 'sain', demarre: 43_200,
+  redemarrages: 0, image: 'bibliotheque:stable', imageAge: 172_800, ports: [{ conteneur: 8080, protocole: 'tcp' }],
+  limites: { memoire: 536_870_912, cpu: 1 }, reseaux: ['medias-demo'],
+  montages: [{ type: 'volume', destination: 'bibliotheque', lectureSeule: true }], politiqueRedemarrage: 'unless-stopped',
+};
+const DEMO_RESUME = [
+  { nom: 'indexeur-demo', etat: 'running', sante: 'defaillant', redemarrages: 4, age: 3600 },
+  { nom: 'sauvegarde-demo', etat: 'exited', sante: 'aucune', redemarrages: 0, age: 86_400 },
+  { nom: DEMO_DETAIL.nom, etat: DEMO_DETAIL.etat, sante: DEMO_DETAIL.sante, redemarrages: 0, age: 43_200 },
+];
+const urgence = (d) => d.sante === 'defaillant' ? 0 : ['exited', 'dead', 'restarting'].includes(d.etat) ? 1
+  : d.redemarrages >= 3 ? 2 : d.etat !== 'running' || d.sante === 'inconnu' ? 3 : 4;
+
+export function creerFichesConteneurs(socketPath, appeler, maintenant = Date.now) {
+  const lire = socketPath ? creerClientDocker(socketPath, appeler, { images: true, detail: true }) : null;
+  async function lister(signal) {
+    const brut = await lire(LISTE, signal);
+    if (!Array.isArray(brut) || brut.length > NOMBRE_MAX) throw erreurDetail(503);
+    return [...new Map(brut.flatMap((ligne) => {
+      const c = conteneur(ligne);
+      return c && nomConteneurDetailValide(c.nom) ? [[c.nom, { ...c, age: ligne.Created }]] : [];
+    })).values()];
+  }
+  async function inspecter(c, signal) {
+    const brut = await lire('/containers/' + c.nom + '/json', signal);
+    if (!brut?.State || brut.Name !== '/' + c.nom || (c.identifiant !== c.nom && brut.Id !== c.identifiant)) throw erreurDetail(404);
+    return brut;
+  }
+  async function detail(nom) {
+    if (!nomConteneurDetailValide(nom)) throw erreurDetail(404);
+    if (!lire) {
+      const demo = DEMO_RESUME.find((d) => d.nom === nom);
+      if (!demo) throw erreurDetail(404);
+      return structuredClone({ ...DEMO_DETAIL, nom, etat: demo.etat, sante: demo.sante, redemarrages: demo.redemarrages,
+        demarre: demo.etat === 'running' ? demo.age : null });
+    }
+    const signal = AbortSignal.timeout(4000);
+    const liste = await lister(signal).catch(() => { throw erreurDetail(503); });
+    const c = liste.find((element) => element.nom === nom);
+    if (!c) throw erreurDetail(404);
+    try {
+      const [brut, images] = await Promise.all([inspecter(c, signal), lire(IMAGES, signal).catch(() => null)]);
+      return projectionDetail(nom, brut, images, maintenant());
+    } catch (e) { throw erreurDetail(e?.statut === 404 || e?.statutHttp === 404 ? 404 : 503); }
+  }
+  async function resume() {
+    if (!lire) return { demo: true, elements: structuredClone(DEMO_RESUME) };
+    try {
+      const signal = AbortSignal.timeout(4000);
+      const candidats = await lister(signal);
+      const elements = [];
+      const date = maintenant();
+      for (let i = 0; i < candidats.length; i += PARALLELISME) {
+        const lot = await Promise.all(candidats.slice(i, i + PARALLELISME).map(async (c) => {
+          const brut = await inspecter(c, signal).catch(() => null);
+          return { nom: c.nom, etat: ETATS.has(brut?.State?.Status) ? brut.State.Status : c.etat,
+            sante: brut ? santeInspectee(brut.State.Health) : SANTES[c.sante] ?? 'inconnu',
+            redemarrages: compteurEntier(brut?.RestartCount), age: secondesDepuis(c.age, date) };
+        }));
+        elements.push(...lot);
+      }
+      elements.sort((a, b) => urgence(a) - urgence(b) || (b.redemarrages ?? 0) - (a.redemarrages ?? 0) || a.nom.localeCompare(b.nom));
+      return { demo: false, elements };
+    } catch { throw erreurDetail(503); }
+  }
+  return { detail, resume };
+}

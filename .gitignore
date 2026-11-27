@@ -1,0 +1,27 @@
+# Données propres à une installation
+.env*
+*.env
+*.local
+data/runtime/
+**/appdata/
+**/donnees/
+**/private/
+**/state/
+**/secrets/
+*.sqlite*
+*.db
+*.pem
+*.key
+*.p12
+*.pfx
+*.log
+.DS_Store
+__pycache__/
+*.pyc
+node_modules/
+test-results/
+playwright-report/
+.recette-98.html
+docs/captures-banc/
+modules/atelier3d/interface/js/agora-rtc.js
+deploiement/nexus/

@@ -1,0 +1,166 @@
+import { readFileSync, writeFileSync } from 'node:fs';
+import { lireOctetsNatifs, adresseNative } from './natif-http.js';
+
+const ATTRIBUTS = ['printer-state', 'printer-state-reasons', 'marker-names', 'marker-levels', 'marker-colors', 'printer-up-time', 'printer-impressions-completed'];
+const ETATS = { 3: 'Au repos', 4: 'Impression', 5: 'Arrêtée' };
+// Une HP ignore parfois « requested-attributes » et renvoie tout (une dizaine de Kio) : marge large.
+const LIMITE = 256 * 1024;
+const DELAI = 8000;   // une imprimante en veille met plusieurs secondes à répondre
+
+function attribut(tag, nom, valeur) {
+  const cle = Buffer.from(nom);
+  const texte = Buffer.from(valeur);
+  const tailleCle = Buffer.alloc(2), tailleValeur = Buffer.alloc(2);
+  tailleCle.writeUInt16BE(cle.length);
+  tailleValeur.writeUInt16BE(texte.length);
+  return Buffer.concat([Buffer.from([tag]), tailleCle, cle, tailleValeur, texte]);
+}
+
+export function encoderLectureIPP(uri) {
+  return Buffer.concat([
+    Buffer.from([1, 1, 0, 0x0b, 0, 0, 0, 1, 1]),
+    attribut(0x47, 'attributes-charset', 'utf-8'),
+    attribut(0x48, 'attributes-natural-language', 'en'),
+    attribut(0x45, 'printer-uri', uri),
+    ...ATTRIBUTS.map((nom, i) => attribut(0x44, i === 0 ? 'requested-attributes' : '', nom)),
+    Buffer.from([3]),
+  ]);
+}
+
+// Code d'état IPP (octets 2-3) : 0x0000 ok, 0x0001 ok avec attributs ignorés ou remplacés (une HP l'envoie dès qu'un attribut demandé
+// ne lui est pas connu : la réponse est exploitable), 0x0400 et plus : refus (mauvais chemin ou mauvaise adresse d'imprimante, par exemple).
+export function statutIPP(buffer) {
+  return buffer.length >= 4 ? buffer.readUInt16BE(2) : null;
+}
+
+export function decoderLectureIPP(buffer) {
+  const invalide = () => new Error('Réponse IPP invalide');
+  if (buffer.length < 9 || buffer.length > LIMITE || ![1, 2].includes(buffer[0])
+      || buffer.readUInt16BE(2) >= 0x100 || buffer.readUInt32BE(4) !== 1) throw invalide();
+  const valeurs = Object.create(null);
+  let position = 8, groupe, nom;
+  function champ() {
+    if (position + 2 > buffer.length) throw invalide();
+    const taille = buffer.readUInt16BE(position);
+    position += 2;
+    if (position + taille > buffer.length) throw invalide();
+    const valeur = buffer.subarray(position, position + taille);
+    position += taille;
+    return valeur;
+  }
+  while (position < buffer.length) {
+    const tag = buffer[position++];
+    if (tag === 3) return valeurs;
+    if (tag <= 0x0f) { groupe = tag; nom = undefined; continue; }
+    const cle = champ();
+    const donnee = champ();
+    if (cle.length) nom = cle.toString('utf8');
+    if (groupe !== 4 || !ATTRIBUTS.includes(nom)) continue;
+    const entier = tag === 0x21 || tag === 0x23;
+    if (entier && donnee.length !== 4) throw invalide();
+    (valeurs[nom] ??= []).push(entier ? donnee.readInt32BE() : donnee.toString('utf8'));
+  }
+  throw invalide();
+}
+
+function encre(donnees, noir) {
+  const niveaux = donnees['marker-levels'] ?? [];
+  const noms = donnees['marker-names'] ?? [];
+  const couleurs = donnees['marker-colors'] ?? [];
+  const marqueur = noir ? /black|noir|#000000/i : /colour|color|couleur|cyan|magenta|yellow|jaune|tri.?col|cmy|#(?:00ffff|ff00ff|ffff00)/i;
+  const connus = niveaux.filter((v, i) => Number.isInteger(v) && v >= 0 && v <= 100 &&
+    marqueur.test((noms[i] ?? '') + ' ' + (couleurs[i] ?? '')));
+  return connus.length ? Math.min(...connus) : null;
+}
+
+// Une panne du réseau (connexion refusée, délai dépassé) n'est pas une erreur du protocole : l'imprimante est éteinte ou en veille profonde.
+function appelerAvecEtiquette(appeler) {
+  return async (url, options) => {
+    try { return await appeler(url, options); }
+    catch (e) { throw Object.assign(e instanceof Error ? e : new Error('Réseau'), { reseau: true }); }
+  };
+}
+
+const FORMAT_HEURE = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' });
+const niveauPourcent = (libelle, valeur) => valeur == null ? [libelle, '—'] : [libelle, valeur, '%'];
+
+// Imprimante qui ne répond pas du tout (éteinte, veille profonde, réseau coupé) : ce n'est pas une panne du portail. La carte reste
+// affichée avec le dernier niveau d'encre connu et l'heure de ce relevé ; sans relevé, les niveaux restent « — ».
+function injoignable(dernier) {
+  return [['État', 'Veille ou injoignable'],
+    niveauPourcent('Encre N.', dernier?.noir), niveauPourcent('Encre coul', dernier?.couleur),
+    ['Connexion', 'Hors ligne'],
+    ...(dernier ? [['Dernier relevé', FORMAT_HEURE.format(dernier.date)]] : [])];
+}
+
+// Dernier relevé d'encre gardé sur disque (`fichier`, dans le dossier de données) : l'imprimante dort la plupart du temps et un
+// redémarrage du portail effaçait le niveau connu (le widget moyen n'avait alors plus rien à montrer, 25 novembre 2026).
+// Seul un vrai relevé est écrit ; un fichier abîmé ou étranger est ignoré.
+const niveauValide = (v) => v === null || (Number.isInteger(v) && v >= 0 && v <= 100);
+export function lireDernierReleve(fichier) {
+  if (!fichier) return null;
+  try {
+    const d = JSON.parse(readFileSync(fichier, 'utf8'));
+    return d && niveauValide(d.noir) && niveauValide(d.couleur) && (d.noir !== null || d.couleur !== null)
+      && Number.isSafeInteger(d.date) && d.date > 0 ? { noir: d.noir, couleur: d.couleur, date: d.date } : null;
+  } catch { return null; }
+}
+
+export function creerImprimanteIPP(env, appelerBrut = fetch, horloge = Date.now, { fichier } = {}) {
+  if (!env.IMPRIMANTE_URL) return null;
+  const appeler = appelerAvecEtiquette(appelerBrut);
+  let candidatMemorise = null;
+  let dernier = lireDernierReleve(fichier);   // dernier relevé réussi : { noir, couleur, date }
+  return async () => {
+    const base = adresseNative(env.IMPRIMANTE_URL);
+    if (!base.port) base.port = '631';
+    const schema = base.protocol === 'https:' ? 'ipps://' : 'ipp://';
+    // La HP DeskJet 2700 répond à l'IPP sur « / » (et ne répond pas sur /ipp/print) ; d'autres modèles font l'inverse.
+    // Chaque essai associe un chemin HTTP à l'adresse d'imprimante (« printer-uri ») annoncée dans la requête : une HP qui reçoit
+    // une adresse différente du chemin appelé peut répondre « non trouvé » (0x0406). On essaie donc « / » avec l'adresse « / », puis
+    // « / » avec /ipp/print, puis /ipp/print ; l'essai qui a réussi est mémorisé.
+    const candidats = base.pathname === '/'
+      ? [['/', '/'], ['/', '/ipp/print'], ['/ipp/print', '/ipp/print']]
+      : [[base.pathname, base.pathname]];
+    const memorise = candidatMemorise?.join('→');
+    if (memorise) candidats.sort((a, b) => (b.join('→') === memorise) - (a.join('→') === memorise));
+    let reponse, derniere, choisi;
+    for (const candidat of candidats) {
+      const [chemin, cheminUri] = candidat;
+      const url = new URL(base.href); url.pathname = chemin;
+      try {
+        const essai = await lireOctetsNatifs(url, {
+          method: 'POST', headers: { 'Content-Type': 'application/ipp', Accept: 'application/ipp' },
+          body: encoderLectureIPP(schema + url.host + cheminUri),
+        }, { appeler, types: ['application/ipp'], limite: LIMITE, delai: DELAI });
+        const statut = statutIPP(essai.octets);
+        if (statut === null || statut >= 0x0400) throw new Error('Réponse IPP refusée');
+        reponse = essai; choisi = candidat; break;
+      } catch (e) {
+        derniere = e;
+        if (e.reseau) break;   // aucune réponse : inutile d'essayer d'autres chemins, l'imprimante dort ou est éteinte
+      }
+    }
+    if (!reponse) {
+      if (derniere?.reseau) return injoignable(dernier);
+      throw derniere ?? new Error('Imprimante indisponible');
+    }
+    candidatMemorise = choisi;
+    const donnees = decoderLectureIPP(reponse.octets);
+    const noir = encre(donnees, true), couleur = encre(donnees, false);
+    if (noir !== null || couleur !== null) {
+      const change = noir !== dernier?.noir || couleur !== dernier?.couleur;
+      dernier = { noir: noir ?? dernier?.noir ?? null, couleur: couleur ?? dernier?.couleur ?? null, date: horloge() };
+      if (fichier && change) { try { writeFileSync(fichier, JSON.stringify(dernier), { mode: 0o600 }); } catch { /* disque plein ou en lecture seule : on garde le relevé en mémoire */ } }
+    }
+    const raisons = (donnees['printer-state-reasons'] ?? []).map((r) => String(r).replace(/-(?:warning|report|error)$/, ''));
+    const pages = donnees['printer-impressions-completed']?.[0];
+    return [['État', ETATS[donnees['printer-state']?.[0]] ?? 'Inconnu'],
+      niveauPourcent('Encre N.', noir), niveauPourcent('Encre coul', couleur),
+      ['Connexion', 'En ligne'],
+      ...(raisons.includes('media-empty') ? [['Bac', 'Vide']] : raisons.includes('media-needed') ? [['Bac', 'Papier requis']] : []),
+      ...(raisons.includes('media-jam') ? [['Papier', 'Bourrage']] : []),
+      ...(raisons.includes('marker-supply-empty') ? [['Consommables', 'Épuisés']] : raisons.includes('marker-supply-low') ? [['Consommables', 'Niveau bas']] : []),
+      ...(Number.isSafeInteger(pages) && pages >= 0 ? [['Impressions', pages]] : [])];
+  };
+}

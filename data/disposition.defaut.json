@@ -1,0 +1,127 @@
+{
+  "version": 3,
+  "rev": 0,
+  "reglages": {
+    "grilleMoyenne": true,
+    "langue": "fr",
+    "fond": "/assets/fond/fond.webp",
+    "fondRepli": "/assets/fond/fond.jpg"
+  },
+  "apps": {
+    "imprimante": {
+      "label": "Imprimante 3D",
+      "href": "/imprimante",
+      "icone": "/assets/icons/imprimante.png"
+    }
+  },
+  "dossiers": {},
+  "widgets": {
+    "horloge": {
+      "type": "horloge",
+      "label": "Horloge",
+      "config": {
+        "fuseau": "Europe/Paris",
+        "style": "analogique"
+      }
+    },
+    "meteo": {
+      "type": "meteo",
+      "label": "Météo · Paris",
+      "config": {
+        "ville": "Paris",
+        "lat": 48.8566,
+        "lon": 2.3522
+      }
+    }
+  },
+  "pages": [
+    {
+      "id": "page-1",
+      "elements": [
+        {
+          "type": "widget",
+          "id": "horloge",
+          "col": 0,
+          "lig": 0,
+          "w": 2,
+          "h": 2
+        },
+        {
+          "type": "widget",
+          "id": "meteo",
+          "col": 2,
+          "lig": 0,
+          "w": 2,
+          "h": 2
+        },
+        {
+          "type": "app",
+          "id": "imprimante",
+          "col": 4,
+          "lig": 0,
+          "w": 1,
+          "h": 1
+        },
+        {
+          "type": "systeme",
+          "id": "actualites",
+          "col": 5,
+          "lig": 0,
+          "w": 1,
+          "h": 1
+        },
+        {
+          "type": "systeme",
+          "id": "calendrier",
+          "col": 6,
+          "lig": 0,
+          "w": 1,
+          "h": 1
+        }
+      ]
+    },
+    {
+      "id": "page-privee",
+      "prive": true,
+      "elements": [
+        {
+          "type": "systeme",
+          "id": "maison",
+          "col": 0,
+          "lig": 0,
+          "w": 1,
+          "h": 1
+        },
+        {
+          "type": "systeme",
+          "id": "fichiers",
+          "col": 1,
+          "lig": 0,
+          "w": 1,
+          "h": 1
+        },
+        {
+          "type": "systeme",
+          "id": "electricite",
+          "col": 2,
+          "lig": 0,
+          "w": 1,
+          "h": 1
+        }
+      ]
+    }
+  ],
+  "dock": [
+    "reglages"
+  ],
+  "creditsReglages": [
+    {
+      "titre": "Polices DejaVu",
+      "texte": "Conditions de redistribution incluses dans assets/polices/LICENSE."
+    },
+    {
+      "titre": "Illustrations",
+      "texte": "Pictogrammes et fonds génériques du portail."
+    }
+  ]
+}

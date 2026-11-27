@@ -1,0 +1,96 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import modele from './exemples/catalogue.json' with { type: 'json' };
+import { valider, projectionPublique } from '../server/disposition.js';
+import { debitLisible, resumeServeur, resumeVpn } from '../web/public/centre-controle.js';
+import { definirRegion, exemple, formaterHeure, ordreSemaine, partiesHeure, rangDansSemaine, temperature } from '../web/public/region.js';
+import { reglagesCorrespondants } from '../web/public/recherche-reglages.js';
+import { sectionsRecherche } from '../web/public/recherche.js';
+import { calendrierMois } from '../web/public/calendrier.js';
+
+const lire = (chemin) => readFileSync(new URL('../' + chemin, import.meta.url), 'utf8');
+
+test('le résumé du serveur ne garde que processeur, mémoire et dernier débit', () => {
+  const r = resumeServeur({ demo: true, mesures: [{ libelle: 'Processeur', valeur: 25 }, { libelle: 'RAM', valeur: 48 }] },
+    { points: [{ valeurs: [1, 2] }, { valeurs: [300, 120] }] });
+  assert.deepEqual(r, { cpu: 25, ram: 48, recu: 300, emis: 120, demo: true });
+  assert.deepEqual(resumeServeur(undefined, undefined), { cpu: null, ram: null, recu: null, emis: null, demo: false });
+  assert.equal(debitLisible(349), '349 Ko/s');
+  assert.equal(debitLisible(2500), '2,5 Mo/s');
+  assert.equal(debitLisible(null), '—');
+});
+
+test('le résumé du VPN n’expose jamais l’adresse IP', () => {
+  const service = { valeurs: [{ libelle: 'IP publique', valeur: '203.0.113.11' }, { libelle: 'Pays', valeur: 'Pays-Bas' }] };
+  const r = resumeVpn(service);
+  assert.deepEqual(r, { etat: 'securise', lieu: 'Pays-Bas' });
+  assert.ok(!JSON.stringify(r).includes('203.0.113'));
+  assert.deepEqual(resumeVpn({ valeurs: [{ libelle: 'IP publique', valeur: '—' }, { libelle: 'Pays', valeur: '—' }] }), { etat: 'coupe', lieu: '' });
+  assert.deepEqual(resumeVpn(null), { etat: 'inconnu', lieu: '' });
+});
+
+test('le centre de contrôle n’invente aucune route de redémarrage (tuile Conteneurs retirée ; Ne pas déranger remise le 26/11/2026)', () => {
+  const source = lire('web/public/centre-controle.js');
+  assert.doesNotMatch(source, /api\('[^']*(redemarr|restart)/i);
+  assert.doesNotMatch(source, /conteneurs-resume/);
+  assert.doesNotMatch(source, /innerHTML/);
+  assert.doesNotMatch(source, /\.style\./);
+  assert.doesNotMatch(lire('web/public/centre-controle.css'), /!\s*important/);
+});
+
+test('la région est validée et projetée au public', () => {
+  const d = valider(modele).disposition;
+  assert.deepEqual(d.reglages.region, { heures: '24', semaine: 'lundi', unites: 'metrique' });
+  for (const region of [{ heures: '13' }, { semaine: 'mardi' }, { unites: 'kelvin' }, { inconnu: true }]) {
+    const r = valider({ ...modele, reglages: { ...modele.reglages, region } });
+    assert.equal(r.ok, false, JSON.stringify(region));
+  }
+  const choisi = valider({ ...modele, reglages: { ...modele.reglages, region: { heures: '12', semaine: 'dimanche', unites: 'imperial' } } });
+  assert.equal(choisi.ok, true);
+  assert.deepEqual(projectionPublique(choisi.disposition).reglages.region, { heures: '12', semaine: 'dimanche', unites: 'imperial' });
+});
+
+test('Langue et région : heure, semaine, unités et exemple', () => {
+  const date = new Date('2026-11-25T17:07:00Z');   // 18:07 à Paris
+  definirRegion({});
+  assert.equal(formaterHeure(date), '18:07');
+  assert.deepEqual(partiesHeure(date), { heure: '18', minute: '07' });
+  assert.equal(temperature(5), 5);
+  assert.equal(rangDansSemaine(1), 0);
+  definirRegion({ region: { heures: '12', semaine: 'dimanche', unites: 'imperial' } });
+  assert.match(formaterHeure(date), /^6:07\s?PM$/);
+  assert.deepEqual(partiesHeure(date), { heure: '6', minute: '07' });
+  assert.equal(temperature(5), 41);
+  assert.deepEqual(ordreSemaine(['lun', 'mar', 'mer', 'jeu', 'ven', 'sam', 'dim']), ['dim', 'lun', 'mar', 'mer', 'jeu', 'ven', 'sam']);
+  assert.ok(exemple().temperature.endsWith('°F'));
+  // Le calendrier du mois commence le premier jour choisi (dimanche) : le 1er novembre 2026 est un dimanche.
+  assert.equal(calendrierMois('2026-11-15').jours[0], '2026-11-01');
+  definirRegion({ region: { heures: '24', semaine: 'samedi', unites: 'metrique' } });
+  assert.deepEqual(ordreSemaine(['lun', 'mar', 'mer', 'jeu', 'ven', 'sam', 'dim']), ['sam', 'dim', 'lun', 'mar', 'mer', 'jeu', 'ven']);
+  definirRegion({});
+  assert.equal(calendrierMois('2026-11-15').jours[0], '2026-10-26');
+});
+
+test('la recherche propose les pages de Réglages avec leur chemin, aux administrateurs seulement', () => {
+  const r = reglagesCorrespondants('discord', { session: true });
+  assert.deepEqual(r.map((x) => x.chemin), [['Notifications', 'Salons Discord']]);
+  assert.equal(r[0].section, 'notifications');
+  assert.equal(r[0].sous, 'discord');
+  assert.deepEqual(reglagesCorrespondants('discord', { session: false }), []);
+  assert.ok(reglagesCorrespondants('heure 24', { session: true }).some((x) => x.label === 'Langue et région'));
+  const d = valider(modele).disposition;
+  assert.equal(sectionsRecherche(d, 'discord', { session: true }).reglages.length, 1);
+  assert.equal(sectionsRecherche(d, 'discord', { session: false }).reglages.length, 0);
+});
+
+test('le manifeste web et les métas « app » sont en place', () => {
+  const manifeste = JSON.parse(lire('web/public/manifest.webmanifest'));
+  assert.equal(manifeste.display, 'standalone');
+  assert.equal(manifeste.start_url, '/');
+  assert.ok(manifeste.icons.every((i) => i.src.startsWith('/assets/icons/')));
+  const html = lire('web/public/index.html');
+  assert.match(html, /<link rel="manifest" href="\/manifest\.webmanifest">/);
+  assert.match(html, /apple-mobile-web-app-capable/);
+  assert.match(lire('server/statique.js'), /'\.webmanifest': 'application\/manifest\+json'/);
+});

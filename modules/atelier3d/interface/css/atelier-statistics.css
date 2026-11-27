@@ -1,0 +1,212 @@
+/* Statistiques (refonte B, #548 groupe 3) : chaque mesure garde sa courbe, son libellé et sa valeur. */
+#tab-statistics { container: statistics / inline-size; }
+#tab-statistics .statistics-toolbar { margin-block-end: var(--atelier-space-4); }
+#tab-statistics #temperature-hours { appearance: auto; }
+#temperature-export-state { margin: calc(-1 * var(--atelier-space-2)) 0 var(--atelier-space-4); font: var(--atelier-label); }
+#temperature-export-state:empty { display: none; }
+/* L’icône de téléchargement reste visible ; la pastille animée ne sert qu’à l’attente. */
+#temperature-export:not([aria-busy="true"]) .csv-export-icon { background: none; color: currentColor; }
+.atelier-statistics-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--atelier-space-4);
+}
+#tab-statistics .atelier-statistics-grid > .atelier-card {
+  grid-area: auto;
+  gap: 0;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  background: var(--atelier-surface);
+  box-shadow: none;
+}
+#tab-statistics .atelier-card-header h2 {
+  margin: 0;
+  font: var(--atelier-card-title);
+  font-weight: var(--atelier-semibold);
+}
+#tab-statistics .statistics-card-kind { color: var(--atelier-muted); font: var(--atelier-label); }
+#tab-statistics .statistics-card-kind:empty { display: none; }
+#tab-statistics .atelier-card-body { display: grid; gap: var(--atelier-space-3); }
+.statistics-plots, #chart-filament .temperature-charts, .statistics-ace-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--atelier-space-5);
+}
+.statistics-ace-pair { grid-column: 1 / -1; }
+#tab-statistics .statistics-ace-primary { display: contents; }
+#tab-statistics :is(#statistics-printer, #statistics-ace, #statistics-filament) .temperature-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--atelier-space-2);
+  min-width: 0;
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+#tab-statistics .atelier-card .temperature-card-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--atelier-space-2);
+  flex-wrap: nowrap;
+  min-height: 0;
+  margin: 0;
+  white-space: nowrap;
+}
+#tab-statistics .temperature-card-title > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#tab-statistics .temperature-card-title h4 {
+  margin: 0;
+  font: var(--atelier-text);
+  font-weight: var(--atelier-semibold);
+}
+#tab-statistics .temperature-card-title .metric-icon { display: none; }
+#tab-statistics .temperature-reading { display: inline-flex; align-items: baseline; gap: var(--atelier-space-2); }
+#tab-statistics .temperature-card-title strong {
+  margin: 0;
+  font: var(--atelier-text);
+  font-weight: var(--atelier-semibold);
+  font-variant-numeric: tabular-nums;
+}
+#tab-statistics :is(.temperature-target, .statistics-material) { color: var(--atelier-muted); font: var(--atelier-label); }
+#tab-statistics .temperature-target:empty { display: none; }
+#tab-statistics .statistics-slot { display: inline-flex; align-items: center; gap: var(--atelier-space-2); min-width: 0; }
+#tab-statistics .statistics-material { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.statistics-swatch {
+  flex: none;
+  inline-size: var(--atelier-space-4);
+  block-size: var(--atelier-space-4);
+  border: var(--atelier-rule) solid var(--atelier-swatch-border);
+  border-radius: 50%;
+}
+.statistics-swatch[data-empty] { border-style: dashed; border-color: var(--atelier-muted); }
+#tab-statistics .ace-chart-group-name { margin: 0 0 var(--atelier-space-2); color: var(--atelier-muted); font: var(--atelier-label); }
+#tab-statistics #statistics-ace-primary-name { grid-column: 1 / -1; margin: 0; }
+#tab-statistics #statistics-other-ace { grid-column: 1 / -1; }
+#tab-statistics #statistics-other-ace[hidden] { display: none; }
+#tab-statistics .statistics-ace-row + .statistics-ace-row {
+  margin-block-start: var(--atelier-space-3);
+  padding-block-start: var(--atelier-space-3);
+  border-block-start: var(--atelier-rule) solid var(--atelier-line);
+}
+
+/* Courbe : graduations en texte à gauche et dessous, tracé étiré sans déformer les traits. */
+.statistics-trace {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: var(--atelier-chart-height) auto;
+  gap: var(--atelier-space-1) var(--atelier-space-2);
+}
+#chart-filament .statistics-trace { grid-template-rows: var(--atelier-chart-compact-height) auto; }
+.statistics-axis-y {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  margin-block: calc(-1 * var(--atelier-space-2));
+  text-align: end;
+}
+.statistics-axis-x { grid-column: 2; display: flex; justify-content: space-between; }
+:is(.statistics-axis-y, .statistics-axis-x) { color: var(--atelier-muted); font: var(--atelier-caption); font-variant-numeric: tabular-nums; }
+.statistics-zone { position: relative; min-width: 0; }
+.statistics-zone:focus-visible { outline: var(--atelier-focus-width) solid var(--atelier-accent); outline-offset: var(--atelier-rule); }
+#tab-statistics .statistics-zone svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.statistics-grid { stroke: var(--atelier-line); stroke-width: 1; }
+.statistics-line { fill: none; stroke: var(--atelier-accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.statistics-line-filament { stroke: var(--atelier-normal); }
+.statistics-target { fill: none; stroke: var(--atelier-muted); stroke-width: 1.5; stroke-dasharray: 4 4; }
+.statistics-last {
+  position: absolute;
+  inline-size: var(--atelier-dot);
+  block-size: var(--atelier-dot);
+  border: var(--atelier-active-rule) solid var(--atelier-accent);
+  border-radius: 50%;
+  background: var(--atelier-surface);
+  translate: -50% -50%;
+  pointer-events: none;
+}
+#chart-filament .statistics-last { border-color: var(--atelier-normal); }
+.statistics-marker {
+  position: absolute;
+  inset-block: 0;
+  border-inline-start: var(--atelier-rule) dashed var(--atelier-muted);
+  pointer-events: none;
+}
+#tab-statistics .statistics-zone .chart-tooltip {
+  position: absolute;
+  z-index: 1;
+  translate: 0 var(--atelier-space-3);
+  padding: var(--atelier-space-1) var(--atelier-space-2);
+  border: 0;
+  border-radius: var(--atelier-control-radius);
+  background: var(--atelier-fg);
+  color: var(--atelier-bg);
+  font: var(--atelier-caption);
+  box-sizing: border-box;
+  inline-size: max-content;
+  max-inline-size: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  box-shadow: none;
+  pointer-events: none;
+}
+#tab-statistics .statistics-zone :is(.chart-tooltip, .statistics-marker)[hidden] { display: none; }
+#tab-statistics .statistics-waiting {
+  display: grid;
+  place-items: center;
+  block-size: var(--atelier-chart-height);
+  margin: 0;
+  padding: 0 var(--atelier-space-2);
+  border: var(--atelier-rule) dashed var(--atelier-line);
+  color: var(--atelier-muted);
+  border-radius: var(--atelier-control-radius);
+  font: var(--atelier-label);
+  text-align: center;
+}
+#tab-statistics #chart-filament .statistics-waiting { block-size: var(--atelier-chart-compact-height); }
+.statistics-legend { display: flex; flex-wrap: wrap; gap: var(--atelier-space-4); margin: 0; color: var(--atelier-muted); font: var(--atelier-label); }
+.statistics-legend span { display: inline-flex; align-items: center; gap: var(--atelier-space-2); }
+.statistics-legend i { inline-size: var(--atelier-space-4); border-block-start: var(--atelier-active-rule) solid var(--atelier-accent); }
+.statistics-legend i.statistics-legend-target { border-block-start-style: dashed; border-color: var(--atelier-muted); }
+
+@container statistics (min-width: 760px) {
+  .atelier-statistics-grid { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
+  #tab-statistics #statistics-filament { grid-column: 1 / -1; }
+  #chart-filament .temperature-charts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  /* Deux ACE : l’imprimante et les ACE prennent toute la largeur, un ACE par moitié. */
+  .atelier-statistics-grid:has(#statistics-other-ace:not([hidden])) > #statistics-ace,
+  .atelier-statistics-grid:has(#statistics-other-ace:not([hidden])) > #statistics-printer { grid-column: 1 / -1; }
+  #statistics-ace .statistics-plots:has(#statistics-other-ace:not([hidden])) { grid-template-columns: repeat(4, minmax(0, 1fr)); row-gap: var(--atelier-space-2); }
+  #statistics-ace .statistics-plots:has(#statistics-other-ace:not([hidden])) .statistics-ace-pair { grid-column: 1 / 3; }
+  #statistics-ace .statistics-plots:has(#statistics-other-ace:not([hidden])) #statistics-ace-primary-name { grid-column: 1 / 3; grid-row: 1; }
+  #statistics-ace .statistics-plots:has(#statistics-other-ace:not([hidden])) #statistics-other-ace {
+    grid-column: 3 / 5;
+    grid-row: 1 / 3;
+    padding-inline-start: var(--atelier-space-5);
+    border-inline-start: var(--atelier-rule) solid var(--atelier-line);
+  }
+}
+@container statistics (max-width: 480px) {
+  .statistics-plots, .statistics-ace-pair { grid-template-columns: minmax(0, 1fr); }
+  #chart-filament .temperature-charts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Grand écran : des courbes plus hautes plutôt que du vide sous les cartes. */
+@media (min-width: 1700px) and (min-height: 960px) {
+  .statistics-trace { grid-template-rows: var(--atelier-chart-wide-height) auto; }
+  #chart-filament .statistics-trace { grid-template-rows: var(--atelier-chart-compact-wide-height) auto; }
+  .statistics-waiting { block-size: var(--atelier-chart-wide-height); }
+  #tab-statistics #chart-filament .statistics-waiting { block-size: var(--atelier-chart-compact-wide-height); }
+}
+#tab-statistics #temperature-note { margin: 0; color: var(--atelier-muted); font: var(--atelier-label); white-space: normal; overflow-wrap: anywhere; }
+#tab-statistics .atelier-card .temperature-plot { min-height: 0; }
+/* Courbe étroite : la cible reste lisible sur le tracé (pointillé) et au survol de la valeur. */
+#tab-statistics .statistics-plots .temperature-card { container: statistics-reading / inline-size; }
+@container statistics-reading (max-width: 260px) {
+  #tab-statistics .temperature-target { display: none; }
+}

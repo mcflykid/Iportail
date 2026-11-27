@@ -1,0 +1,114 @@
+import { cacheSource, decalerJour, jourParis } from './commun.js';
+import { creerDisques } from './disques.js';
+import { creerImages } from './images.js';
+import { creerPlex } from './plex.js';
+import { creerSorties } from './sorties.js';
+import { creerTautulli, periodeClassement } from './tautulli.js';
+
+const CHAMPS_LECTURE_PUBLICS = new Set([
+  'titre', 'sousTitre', 'annee', 'progression', 'restant', 'etat', 'resolution', 'mode', 'debit', 'imageId', 'fond',
+]);
+
+export function versPublic({ demo, flux, debitTotal, lectures }) {
+  return {
+    demo, flux, debitTotal,
+    lectures: lectures.map((lecture) => Object.fromEntries(
+      Object.entries(lecture).filter(([cle]) => CHAMPS_LECTURE_PUBLICS.has(cle)),
+    )),
+  };
+}
+
+function demoHistorique() {
+  // Activité des 52 dernières semaines (12 mois glissants) (valeurs fictives, reproductibles).
+  const jours = []; let graine = 7;
+  const alea = () => { graine = (graine * 1103515245 + 12345) % 2147483648; return graine / 2147483648; };
+  const fin = jourParis();
+  for (let i = 363; i >= 0; i--) {
+    const minutes = alea() < 0.35 ? 0 : Math.round(alea() * 240);
+    jours.push({ date: decalerJour(fin, -i), minutes, lectures: minutes === 0 ? 0 : 1 + Math.floor(minutes / 70) });
+  }
+  return jours;
+}
+
+const DEMO = {
+  lecture: () => ({ demo: true, flux: 1, debitTotal: 12_000, lectures: [{
+    titre: 'Spider-Man: Brand New Day', sousTitre: '', annee: 2026, progression: 68, restant: 39,
+    etat: 'lecture', resolution: '1080p', mode: 'direct', debit: 12_000, imageId: null,
+  }] }),
+  sorties: () => ({ demo: true, elements: [
+    { date: '2026-11-25', heure: '', titre: 'Billie, à la croisée des mondes', detail: 'Au cinéma', type: 'film' },
+    { date: '2026-12-03', heure: '21 h', titre: 'Blade Runner 2099', detail: 'S1 · É1–8 · Première', type: 'serie' },
+    { date: '2026-12-09', heure: '09 h', titre: 'The Lord of the Rings: The Rings of Power', detail: 'S3 · É7', type: 'serie' },
+  ] }),
+  disques: (source) => ({ demo: true, nom: source === 'synology' ? 'Synology DS1813+' : 'Nexus',
+    baies: Array.from({ length: source === 'synology' ? 8 : 10 }, (_, i) => ({ numero: i + 1, etat: i < (source === 'synology' ? 8 : 7) ? 'ok' : 'vide', temperature: i < 7 ? 33 + (i % 4) : null })) }),
+  classement: (periode) => ({ demo: true, ...periode, elements: [
+    { rang: 1, titre: 'The Good Wife', detail: 'Série · 95 h 25 min', imageId: null },
+    { rang: 2, titre: 'Engrenages', detail: 'Série · 63 h 28 min', imageId: null },
+    { rang: 3, titre: 'iZombie', detail: 'Série · 45 h 30 min', imageId: null },
+    { rang: 4, titre: 'Game of Thrones', detail: 'Série · 45 h 27 min', imageId: null },
+  ] }),
+  historique: () => { const jours = demoHistorique(); return { demo: true, total: 1343, jours }; },
+};
+
+// « appelerDsm », « delaisDsm » et « horloge » ne servent qu'aux tests (transport simulé, délais courts, temps maîtrisé).
+export function creerSources({ env = process.env, journal = console.log, appelerDsm, delaisDsm, horloge } = {}) {
+  const plex = creerPlex(env);
+  const images = creerImages(plex);
+  const disques = creerDisques(env, appelerDsm, delaisDsm);
+  const tautulli = creerTautulli(env, images.referencer);
+  // « cause » : ajoute au journal le message de l'erreur (réservé aux sources dont les messages sont génériques, sans adresse ni secret).
+  const cacher = (nom, charger, options = {}) => charger && cacheSource(charger,
+    (e) => journal('Source ' + nom + ' indisponible' + (options.cause && typeof e?.message === 'string' ? ' : ' + e.message.slice(0, 80) : '')), options);
+  let cacheTautulli;
+  let dateTautulli;
+  function lireTautulli(jour) {
+    // Le jour de Paris fixe les bornes de la collecte, y compris à minuit.
+    if (jour !== dateTautulli) {
+      dateTautulli = jour;
+      cacheTautulli = cacheSource(() => tautulli(jour), () => journal('Source Tautulli indisponible'), { enFond: true, duree: 10 * 60_000 });
+    }
+    return cacheTautulli();
+  }
+  const lirePlex = cacher('Plex', plex && (() => plex.lecture(images.referencer)));
+  const lireLecturePrivee = async () => lirePlex ? { demo: false, ...await lirePlex() } : DEMO.lecture();
+  const sources = {
+    sorties: cacher('calendriers', creerSorties(env)),
+  };
+  const sourcesDisques = {
+    nexus: cacher('disques Nexus', disques.nexus),
+    // Baies du Synology : lecture lente (connexion DSM). Dernier relevé gardé 10 minutes au plus et renouvelé en arrière-plan ;
+    // au-delà, ou sans relevé, la route publique répond 503 (jamais d'état périmé).
+    synology: cacher('Synology', disques.synology, { enFond: true, duree: 30_000, ageMax: 10 * 60_000, reessai: 5000, cause: true, ...(horloge ? { horloge } : {}) }),
+  };
+
+  return {
+    async lire(nom, arg) {
+      if (nom === 'lecture') return versPublic(await lireLecturePrivee());
+      if (nom === 'disques' && arg === undefined) arg = 'nexus';
+      if (!Object.hasOwn(DEMO, nom) || (nom === 'disques' && !Object.hasOwn(sourcesDisques, arg))) {
+        throw Object.assign(new Error('Source inconnue'), { statut: 404 });
+      }
+      if (nom === 'classement') {
+        const jour = jourParis();
+        const periode = periodeClassement(arg, jour);
+        if (!tautulli) return DEMO.classement(periode);
+        const collecte = await lireTautulli(jour);
+        return { demo: false, ...periode, elements: collecte.classement(periode.numero) };
+      }
+      if (nom === 'historique' && tautulli) {
+        return { demo: false, ...(await lireTautulli(jourParis())).historique };
+      }
+      const charger = nom === 'disques' ? sourcesDisques[arg] : sources[nom];
+      if (!charger) return DEMO[nom](arg);
+      return { demo: false, ...await charger() };
+    },
+    lireLecturePrivee,
+    // Préchauffage : le premier visiteur n'attend pas les 12 mois d'historique Tautulli.
+    prechauffer() {
+      if (tautulli) lireTautulli(jourParis()).catch(() => {});
+      sourcesDisques.synology?.().catch(() => {});   // la session DSM est ouverte avant le premier visiteur
+    },
+    image: images.image,
+  };
+}

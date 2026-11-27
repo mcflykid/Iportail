@@ -1,0 +1,307 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+
+const modules = import('../server/actualites/index.js').then((module) => ({ module }), (erreur) => ({ erreur }));
+async function chargerMoteur() {
+  const { module, erreur } = await modules;
+  assert.ok(module, erreur?.message);
+  return module;
+}
+const rss = (articles) => `<rss version="2.0"><channel><title>Le carnet</title>${articles}</channel></rss>`;
+const maintenant = Date.parse('2026-11-24T12:00:00Z');
+const article = (id, lien = 'https://journal.example/article', date = '') =>
+  `<item><guid>${id}</guid><title>Marché &amp; café</title><link>${lien}</link>${date}<description><![CDATA[<p>Premier texte.</p><p>Deuxième &eacute;tape.</p>]]></description></item>`;
+
+test('RSS et Atom donnent des articles en texte brut et des liens web', async () => {
+  const { lireFlux } = await chargerMoteur();
+  const source = 'https://journal.example/flux';
+  const [r] = lireFlux(rss(article('a')), source, maintenant);
+  assert.equal(r.titre, 'Marché & café');
+  assert.equal(r.texte, 'Premier texte.\n\nDeuxième étape.');
+  const [a] = lireFlux('<feed xmlns="http://www.w3.org/2005/Atom"><entry><id>1</id><title>Été &#x2600;</title><link rel="alternate" href="/ete"/><summary type="html">&lt;b&gt;Bonjour&lt;/b&gt;</summary></entry></feed>', source, maintenant);
+  assert.equal(a.lien, 'https://journal.example/ete');
+  assert.equal(a.titre, 'Été ☀');
+  assert.equal(a.texte, 'Bonjour');
+  assert.equal(lireFlux(rss(article('b', 'mailto:a@example.org')), source, maintenant)[0].lien, null);
+});
+
+test('le lecteur XML refuse les déclarations, les entités inconnues et les documents hors limites', async () => {
+  const { lireFlux } = await chargerMoteur();
+  for (const flux of ['<!DOCTYPE rss>' + rss(''), rss('<item>&inconnue;</item>'),
+    rss('<n>'.repeat(50) + '</n>'.repeat(50)), rss('a'.repeat(2 * 1024 * 1024)), '<rss><channel></rss>']) {
+    assert.throws(() => lireFlux(flux, 'https://journal.example/', maintenant));
+  }
+});
+
+test('le transport refuse les adresses non publiques et fixe la résolution par requête', async () => {
+  const { telechargerFlux } = await chargerMoteur();
+  let appels = 0;
+  const resoudre = async (hote) => [{ address: hote === 'journal.example' ? '93.184.216.34' : '192.168.1.5', family: 4 }];
+  const requete = async (url, options) => {
+    appels++;
+    assert.equal(url.hostname, 'journal.example');
+    assert.deepEqual(options.adresse, { address: '93.184.216.34', family: 4 });
+    return { statut: 302, entetes: { location: 'https://autre.example/flux' } };
+  };
+  await assert.rejects(telechargerFlux('https://journal.example/flux', {}, { resoudre, requete }));
+  assert.equal(appels, 1);
+  for (const hote of ['localhost', '127.0.0.1', '10.0.0.1', '100.64.0.1', '169.254.10.1', '[::1]', '[fc00::1]']) {
+    await assert.rejects(telechargerFlux('http://' + hote + '/', {}, { resoudre, requete }));
+  }
+  const mixte = async () => [...await resoudre('journal.example'), ...await resoudre('autre.example')];
+  await assert.rejects(telechargerFlux('https://journal.example/', {}, { resoudre: mixte, requete }));
+  assert.equal(appels, 1);
+});
+
+test('l’import et l’export OPML conservent 30 flux, leurs titres et catégories sans doublon', async () => {
+  const { importerOpml, exporterOpml } = await chargerMoteur();
+  const lignes = Array.from({ length: 30 }, (_, i) => `<outline text="Flux ${i}" xmlUrl="https://journal${i}.example/rss?a=1&amp;b=2"/>`).join('');
+  const liste = importerOpml(`<opml version="2.0"><body><outline text="Sciences &amp; techniques">${lignes}</outline></body></opml>`);
+  assert.equal(liste.length, 30);
+  assert.equal(liste[29].categorie, 'Sciences & techniques');
+  assert.deepEqual(importerOpml(exporterOpml(liste)), liste);
+});
+
+test('la collecte dédoublonne, purge et conserve les états, les filtres et les validateurs HTTP', async (t) => {
+  const { creerMoteur } = await chargerMoteur();
+  const dossier = mkdtempSync(join(tmpdir(), 'actualites-'));
+  t.after(() => rmSync(dossier, { recursive: true, force: true }));
+  let nb = 0;
+  const dateAncienne = '<pubDate>Sat, 01 Jan 2000 12:00:00 GMT</pubDate>';
+  const moteur = creerMoteur({ dossier, horloge: () => maintenant, telecharger: async (url, cache) => {
+    if (++nb > 1) assert.equal(cache.etag, '"edition-1"');
+    return { texte: rss(article('a') + article('b') + article('ancien', 'https://journal.example/ancien', dateAncienne)),
+      url, etag: '"edition-1"' };
+  } });
+  const [source] = moteur.abonner([{ url: 'https://journal.example/rss', titre: 'Journal', categorie: 'Sciences' }]);
+  assert.equal(nb, 0);
+  await moteur.collecter();
+  const [premier] = moteur.lister({}).articles;
+  assert.equal(moteur.compter(), 1);
+  moteur.marquer(premier.id, { lu: true, favori: true });
+  await moteur.collecter();
+  assert.equal(moteur.compter(), 0);
+  assert.equal(moteur.lister({ filtre: 'favoris' }).articles[0].id, premier.id);
+  moteur.marquer(premier.id, { lu: false });
+  moteur.marquerTout({});
+  assert.equal(moteur.compter(), 0);
+  moteur.configurer(source.id, { visible: false });
+  assert.equal(moteur.lister({}).articles.length, 0);
+  assert.equal(moteur.widget().sections[1].elements.length, 0);
+});
+
+test('l’icône Actualités peut figurer sur une page publique', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { projectionPublique, valider } = await import('../server/disposition.js');
+  const d = JSON.parse(readFileSync(new URL('./exemples/catalogue.json', import.meta.url)));
+  const icone = { type: 'systeme', id: 'actualites', col: 0, lig: 0, w: 1, h: 1 };
+  d.pages.push({ id: 'info-publique', prive: false, elements: [icone] });
+  assert.equal(valider(d).ok, true);
+  assert.doesNotMatch(JSON.stringify(projectionPublique(d)), /prive-actualites/);
+});
+
+test('l’outil local importe réellement 30 flux et les réexporte sans accès réseau', async (t) => {
+  const { execFileSync } = await import('node:child_process');
+  const { readFileSync, writeFileSync } = await import('node:fs');
+  const { importerOpml, exporterOpml } = await chargerMoteur();
+  const dossier = mkdtempSync(join(tmpdir(), 'actualites-opml-'));
+  t.after(() => rmSync(dossier, { recursive: true, force: true }));
+  const source = join(dossier, 'entree.opml'), sortie = join(dossier, 'sortie.opml');
+  const flux = Array.from({ length: 30 }, (_, i) => ({
+    titre: i === 0 ? 'Emploi' : 'Journal ' + i,
+    url: 'https://journal' + i + '.example/rss' + (i === 0 ? '?a=b&c=d%2Ce' : ''),
+    categorie: i < 15 ? 'Culture' : '',
+  }));
+  writeFileSync(source, exporterOpml(flux));
+  const lancer = (action, chemin) => execFileSync(process.execPath, ['outils/importer-opml.mjs', action, chemin],
+    { env: { ...process.env, DATA_DIR: dossier }, encoding: 'utf8' });
+  assert.match(lancer('import', source), /30 abonnement/);
+  assert.match(lancer('import', source), /30 abonnement/);
+  lancer('export', sortie);
+  assert.deepEqual(importerOpml(readFileSync(sortie, 'utf8')).sort((a, b) => a.url.localeCompare(b.url)),
+    flux.sort((a, b) => a.url.localeCompare(b.url)));
+});
+
+test('le dialogue HTTP protège la gestion et l’export et bascule le widget après un abonnement', async (t) => {
+  const { creerApplication } = await import('../server/index.js');
+  const { creerMoteur } = await chargerMoteur();
+  const { Duplex } = await import('node:stream');
+  const { once } = await import('node:events');
+  const dossier = mkdtempSync(join(tmpdir(), 'actualites-http-'));
+  const application = creerApplication({ dossierDonnees: dossier, env: { DEV: '1' }, journal() {},
+    actualites: { decouvrir: async (url) => ({ url, titre: 'Journal', articles: [] }) } });
+  t.after(async () => { await application.supervision.arreter(); rmSync(dossier, { recursive: true, force: true }); });
+  const session = application.auth.creerSession();
+  const cookie = application.auth.nomCookie + '=' + session.jeton;
+  const jeton = application.auth.session({ headers: { cookie } }).csrf;
+  const route = '/admin/api/prive/actualites';
+  async function http(serveur, suffixe = '', { connecte = true, csrf, corps } = {}) {
+    const octets = [];
+    const socket = new Duplex({ read() {}, write(bloc, _encodage, finir) { octets.push(bloc); finir(); } });
+    Object.defineProperty(socket, 'remoteAddress', { value: '127.0.0.1' });
+    const fin = once(socket, 'finish');
+    serveur.emit('connection', socket);
+    const contenu = corps === undefined ? '' : JSON.stringify(corps);
+    const entetes = [`${corps === undefined ? 'GET' : 'POST'} ${route + suffixe} HTTP/1.1`, 'Host: localhost', 'Connection: close'];
+    if (connecte) entetes.push('Cookie: ' + cookie);
+    if (csrf) entetes.push('X-CSRF: ' + csrf);
+    if (contenu) entetes.push('Content-Type: application/json', 'Content-Length: ' + Buffer.byteLength(contenu));
+    socket.push(Buffer.from(entetes.join('\r\n') + '\r\n\r\n' + contenu));
+    await fin;
+    socket.destroy();
+    const [brut, texte] = Buffer.concat(octets).toString('utf8').split('\r\n\r\n');
+    return { statut: Number(brut.split(' ')[1]), entetes: brut, texte };
+  }
+
+  assert.equal((await http(application.publique, '/articles')).statut, 404);
+  assert.equal((await http(application.admin, '/articles', { connecte: false })).statut, 401);
+  assert.equal((await http(application.admin, '/abonnements.opml', { connecte: false })).statut, 401);
+  assert.equal((await http(application.admin, '', { connecte: false })).statut, 401);
+  assert.equal(JSON.parse((await http(application.admin)).texte).demo, true);
+  const url = 'https://journal.example/fil';
+  assert.equal((await http(application.admin, '/apercu', { csrf: 'incorrect', corps: { url } })).statut, 403);
+  assert.equal((await http(application.admin, '/sources', { csrf: jeton, corps: { url } })).statut, 400);
+  const avant = await http(application.admin, '/apercu', { csrf: jeton, corps: { url } });
+  assert.equal(avant.statut, 200);
+  const corps = { apercu: JSON.parse(avant.texte).id, titre: 'Journal', categorie: 'Nature' };
+  assert.equal((await http(application.admin, '/sources', { csrf: jeton, corps })).statut, 200);
+  assert.equal((await http(application.admin, '/sources', { csrf: jeton, corps })).statut, 400);
+  assert.equal(JSON.parse((await http(application.admin)).texte).demo, false);
+  assert.equal((await http(application.admin, '/articles?page=-1')).statut, 400);
+  const moteur = creerMoteur({ dossier, telecharger: async (url) => ({ texte: rss(article('a')), url }) });
+  await moteur.collecter();
+  const liste = await http(application.admin, '/articles');
+  assert.match(liste.entetes, /cache-control: private, no-store/i);
+  assert.doesNotMatch(liste.texte, /journal\.example\/fil/);
+  const [a] = JSON.parse(liste.texte).articles;
+  assert.equal(a.titre, 'Marché & café');
+  const widget = JSON.parse((await http(application.admin)).texte);
+  assert.equal(widget.demo, false);
+  assert.equal(widget.sections.find(({ id }) => id === 'non-lus').elements[0].titre, a.titre);
+  assert.equal((await http(application.admin, '/article/' + a.id, { csrf: jeton, corps: { lu: true } })).statut, 200);
+  assert.equal(JSON.parse((await http(application.admin, '/compteur')).texte).nonLus, 0);
+  const exporte = await http(application.admin, '/abonnements.opml');
+  assert.equal(exporte.statut, 200);
+  assert.match(exporte.entetes, /content-disposition: attachment/i);
+  assert.match(exporte.texte, /xmlUrl="https:\/\/journal\.example\/fil"/);
+  const [premier, second] = moteur.abonner([{ url: 'https://journal.example/second', titre: 'Second', categorie: 'Nature' }]);
+  const deplacer = '/sources/' + second.id + '/deplacer';
+  assert.equal((await http(application.admin, deplacer, { corps: { direction: -1 } })).statut, 403);
+  assert.equal((await http(application.admin, deplacer, { csrf: jeton, corps: { direction: '-1' } })).statut, 400);
+  assert.equal((await http(application.admin, deplacer, { csrf: jeton, corps: { direction: -1 } })).statut, 200);
+  assert.deepEqual(creerMoteur({ dossier }).reglages().sources.map((s) => s.id), [second.id, premier.id]);
+});
+
+test('le texte de l’article élimine le balisage actif et préserve les paragraphes', async () => {
+  const { lireFlux } = await chargerMoteur();
+  const flux = rss('<item><title>&lt;b&gt;Titre&lt;/b&gt;</title><description><![CDATA[<style>.couleur { color: blue }</style><p>Un.</p><img src="https://journal.example/photo.jpg"><p>Deux.</p>]]></description></item>');
+  const [a] = lireFlux(flux, 'https://journal.example/flux');
+  assert.equal(a.titre, 'Titre');
+  assert.equal(a.texte, 'Un.\n\nDeux.');
+});
+
+test('le transport contrôle chaque saut, refuse le quatrième et conserve le cache par URL', async () => {
+  const { telechargerFlux } = await chargerMoteur();
+  const resoudre = async () => [{ address: '93.184.216.34', family: 4 }];
+  const journal = 'https://journal.example';
+  let appels = 0;
+  const cache = { url: journal + '/3', etag: '"edition"', modifie: 'Tue, 24 Nov 2026 09:00:00 GMT' };
+  const resultat = await telechargerFlux(journal + '/0', cache, { resoudre, requete: async (url, { entetes }) => {
+    const i = appels++;
+    if (i === 3) {
+      assert.equal(entetes['If-None-Match'], cache.etag);
+      assert.equal(entetes['If-Modified-Since'], cache.modifie);
+      return { statut: 304, entetes: {} };
+    }
+    assert.equal('If-None-Match' in entetes, false);
+    return { statut: 302, entetes: { location: '/' + (i + 1) } };
+  } });
+  assert.equal(resultat, null);
+  assert.equal(appels, 4);
+  appels = 0;
+  await assert.rejects(telechargerFlux(journal + '/0', {}, { resoudre, requete: async () =>
+    ({ statut: 302, entetes: { location: '/' + ++appels } }) }));
+  assert.equal(appels, 4);
+
+  let resolutions = 0, connexions = 0;
+  const surUnSaut = async () => [{ address: ++resolutions === 1 ? '93.184.216.34' : '127.0.0.1', family: 4 }];
+  await assert.rejects(telechargerFlux(journal + '/0', {}, { resoudre: surUnSaut, requete: async (_u, { adresse }) => {
+    connexions++;
+    assert.equal(adresse.address, '93.184.216.34');
+    return { statut: 302, entetes: { location: '/1' } };
+  } }));
+  assert.equal(resolutions, 2);
+  assert.equal(connexions, 1);
+});
+
+test('le stockage conserve au plus 2 000 articles et la purge s’applique même sur une réponse 304', async (t) => {
+  const { creerMoteur } = await chargerMoteur();
+  const dossier = mkdtempSync(join(tmpdir(), 'actualites-retention-'));
+  t.after(() => rmSync(dossier, { recursive: true, force: true }));
+  let date = maintenant;
+  const moteur = creerMoteur({ dossier, horloge: () => date, telecharger: async (url) => date !== maintenant ? null :
+    { url, texte: rss(Array.from({ length: 2001 }, (_, i) => article(i, 'https://journal.example/' + i)).join('')) } });
+  moteur.abonner([{ url: 'https://journal.example/flux', titre: 'Journal', categorie: '' }]);
+  await moteur.collecter();
+  assert.equal(moteur.compter(), 2000);
+  assert.equal(moteur.lister({ page: 66 }).articles.length, 20);
+  date += 91 * 86400_000;
+  await moteur.collecter();
+  assert.equal(moteur.compter(), 0);
+});
+
+test('la découverte trouve le flux annoncé, propose son titre et préserve les paramètres', async () => {
+  const { decouvrirFlux } = await chargerMoteur();
+  const app = 'https://journal.example/';
+  const adresse = app + 'emploi?a=b&c=d%2Ce';
+  const html = '<html><head><title>Le journal</title><link rel="alternate" type="application/atom+xml" href="/emploi?a=b&amp;c=d%2Ce"></head><body></body></html>';
+  const apercu = await decouvrirFlux(app, { telecharger: async (url) => url === app
+    ? { url, type: 'text/html', texte: html }
+    : { url, type: 'application/rss+xml', texte: rss(article('a')) } });
+  assert.equal(apercu.url, adresse);
+  assert.equal(apercu.titre, 'Le carnet');
+  assert.equal(apercu.articles[0].titre, 'Marché & café');
+});
+
+test('un abonnement suspendu ne collecte plus et les articles lus restent 30 jours après son retrait', async (t) => {
+  const { creerMoteur } = await chargerMoteur();
+  const dossier = mkdtempSync(join(tmpdir(), 'actualites-archives-'));
+  t.after(() => rmSync(dossier, { recursive: true, force: true }));
+  let date = maintenant, appels = 0;
+  const moteur = creerMoteur({ dossier, horloge: () => date, telecharger: async (url) => {
+    appels++;
+    return { url, texte: rss(article('a') + article('b', 'https://journal.example/b')) };
+  } });
+  const [flux] = moteur.abonner([{ url: 'https://journal.example/rss', titre: 'Journal', categorie: '' }]);
+  await moteur.collecter();
+  moteur.configurer(flux.id, { visible: true, suspendu: true });
+  await moteur.collecter();
+  assert.equal(appels, 1);
+  const [a] = moteur.lister().articles;
+  moteur.marquer(a.id, { lu: true });
+  moteur.supprimer(flux.id);
+  assert.equal(moteur.reglages().sources.length, 0);
+  assert.deepEqual(moteur.lister().articles.map((e) => [e.id, e.archive]), [[a.id, true]]);
+  date += 31 * 86400_000;
+  await moteur.collecter();
+  assert.equal(moteur.lister().articles.length, 0);
+});
+
+test('l’ajout confirme un aperçu de la même session et le plafond de 100 est transactionnel', async (t) => {
+  const { creerMoteur } = await chargerMoteur();
+  const dossier = mkdtempSync(join(tmpdir(), 'actualites-plafond-'));
+  t.after(() => rmSync(dossier, { recursive: true, force: true }));
+  const moteur = creerMoteur({ dossier, decouvrir: async (url) => ({ url, titre: 'Emploi', articles: [] }) });
+  const source = (i) => ({ titre: 'Journal ' + i, url: 'https://journal' + i + '.example/rss', categorie: '' });
+  moteur.abonner(Array.from({ length: 99 }, (_, i) => source(i)));
+  const url = 'https://emploi.example/rss?a=b&c=d%2Ce';
+  const apercu = await moteur.previsualiser(url, 'session-a');
+  assert.throws(() => moteur.validerApercu(apercu.id, 'session-b', { titre: '', categorie: '' }), { statut: 400 });
+  moteur.validerApercu(apercu.id, 'session-a', { titre: '', categorie: '' });
+  assert.throws(() => moteur.abonner([source(101)]), { statut: 409 });
+  assert.equal(moteur.reglages().sources.length, 100);
+  assert.equal(moteur.reglages().sources.find((s) => s.titre === 'Emploi').url, url);
+});

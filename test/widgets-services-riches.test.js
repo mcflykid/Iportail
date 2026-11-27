@@ -1,0 +1,275 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { creerSourcesPrivees } from '../server/prive/sources/index.js';
+import { jourParis, decalerJour } from '../server/sources/commun.js';
+
+const CLE = 'cle-fictive-atelier-84';
+const URL = 'http://service.invalid';
+function sources(nom, reponses) {
+  return creerSourcesPrivees({
+    env: { [nom.toUpperCase() + '_URL']: URL, [nom.toUpperCase() + '_API_KEY']: CLE },
+    journal() {},
+    async appelerHttp(adresse, options) {
+      const u = new globalThis.URL(adresse);
+      assert.equal(u.origin, URL);
+      assert.equal(options.method, 'GET');
+      assert.equal(options.redirect, 'error');
+      assert.ok(options.signal);
+      assert.equal(options.headers['X-Api-Key'], CLE);
+      const rep = reponses[u.pathname];
+      if (typeof rep === 'function') return rep(u);
+      return rep === undefined ? new Response(null, { status: 404 }) : Response.json(rep);
+    },
+  });
+}
+
+test('Sonarr normalise la file et partage les sorties sur sept jours avec le Calendrier', async () => {
+  const debut = jourParis();
+  const privees = sources('sonarr', {
+    '/api/v3/queue/details': [{ title: 'Épisode test', size: 3000, sizeleft: 1500, timeleft: '00:00:30', outputPath: '/volume/interne' }],
+    '/api/v3/calendar': (u) => {
+      assert.equal(u.searchParams.get('includeSeries'), 'true');
+      return Response.json([1, 7].map((j) => ({
+        airDateUtc: decalerJour(debut, j) + 'T12:00:00Z', title: 'Pilote', series: { title: 'Série test', id: 87 },
+        seasonNumber: 1, episodeNumber: 2,
+      })));
+    },
+    '/api/v3/health': [{ source: 'IndexerStatusCheck', type: 'error', message: 'Adresse http://service.invalid' }],
+    '/api/v3/diskspace': [{ path: '/volume/interne', freeSpace: 450, totalSpace: 900 }],
+  });
+  const resultat = await privees.lireServiceRiche('sonarr');
+  assert.deepEqual(resultat.file, [{ titre: 'Épisode test', progression: 50, debit: 50, restant: 30 }]);
+  assert.equal(resultat.sante.alertes, 1);
+  assert.equal(resultat.sante.indexeurs, 1);
+  assert.equal(resultat.sante.libre, 450);
+  assert.deepEqual(await privees.lire('sorties', 'sonarr'), { demo: false, elements: resultat.sorties });
+  assert.equal(resultat.sorties.length, 1);
+  assert.equal(resultat.sorties[0].date, decalerJour(debut, 1));
+  assert.equal(resultat.sorties[0].type, 'serie');
+  assert.doesNotMatch(JSON.stringify(resultat), /service\.invalid|volume\/interne|cle-fictive/);
+});
+
+test('Prowlarr additionne les deux orthographes et préfère le champ officiel lorsqu’ils coexistent', async () => {
+  const privees = sources('prowlarr', {
+    '/api/v1/indexerstats': { indexers: [
+      { numberOfGrabs: 1, numberOfQueries: 9, numberOfFailedGrabs: 2, numberOfFailedQueries: 3, numberOfFailGrabs: 90 },
+      { numberOfGrabs: 2, numberOfQueries: 8, numberOfFailGrabs: 4, numberOfFailQueries: 5 },
+    ] },
+    '/api/v1/health': [],
+    '/api/v1/indexerstatus': [{ indexerId: 65, disabledTill: '2099-01-01T00:00:00Z' }, { indexerId: 66, disabledTill: '2000-01-01T00:00:00Z' }],
+  });
+  const service = await privees.lire('service', 'prowlarr');
+  assert.deepEqual(service.valeurs.map(({ valeur }) => valeur), [3, 17, 6, 8]);
+  const riche = await privees.lireServiceRiche('prowlarr');
+  assert.deepEqual(riche.sante, { alertes: 0, indexeurs: 1, libre: null });
+});
+
+test('Seerr conserve uniquement le titre, une forme courte du demandeur et la date', async () => {
+  const privees = sources('seerr', {
+    '/api/v1/request/count': { pending: 2, processing: 4, available: 12, approved: 9 },
+    '/api/v1/issue/count': { open: 3, closed: 5 },
+    '/api/v1/request': { results: [
+      { type: 'movie', media: { tmdbId: 11 }, requestedBy: { id: 18, displayName: 'Camille Exemple', email: 'p@example.test' }, createdAt: '2026-11-24T09:00:00Z' },
+      { type: 'tv', media: { tmdbId: 12 }, requestedBy: { displayName: 'p@example.test' }, createdAt: '2026-11-24T12:00:00Z' },
+    ] },
+    '/api/v1/movie/11': { title: 'Le film', externalIds: { imdbId: 'tt123' } },
+    '/api/v1/tv/12': { name: 'La série' },
+  });
+  const s = await privees.lireServiceRiche('seerr');
+  assert.deepEqual(s.compteurs, { attente: 2, cours: 4, disponibles: 12, problemes: 3 });
+  assert.deepEqual(s.demandes, [
+    { titre: 'Le film', demandeur: 'Camille', date: '2026-11-24' },
+    { titre: 'La série', demandeur: '', date: '2026-11-24' },
+  ]);
+  assert.doesNotMatch(JSON.stringify(s), /email|tmdb|tt123|@example/);
+});
+
+test('Radarr distingue les dates cinéma, numérique et physique, avec une file vide lisible', async () => {
+  const date = jourParis();
+  const privees = sources('radarr', {
+    '/api/v3/queue/details': [],
+    '/api/v3/calendar': [{ title: 'Film test', inCinemas: date, digitalRelease: decalerJour(date, 1),
+      physicalRelease: decalerJour(date, 2) }],
+    '/api/v3/health': [],
+    '/api/v3/diskspace': [{ freeSpace: 990, totalSpace: 1000 }, { freeSpace: 150, totalSpace: 500 }],
+  });
+  const data = await privees.lireServiceRiche('radarr');
+  assert.deepEqual(data.file, []);
+  assert.deepEqual(data.sorties.map(({ detail }) => detail), ['Au cinéma', 'En numérique', 'En physique']);
+  assert.equal(data.sante.libre, 150);
+});
+
+test('Gluetun relève le port transféré et sait lire la route historique', async () => {
+  const privees = sources('gluetun', {
+    '/v1/vpn/status': { status: 'running' },
+    '/v1/publicip/ip': { public_ip: '203.0.113.47', region: 'Bretagne', country: 'France' },
+    '/v1/openvpn/portforwarded': { port: 42001 },
+  });
+  const rep = await privees.lire('service', 'gluetun');
+  assert.deepEqual(rep.valeurs.map(({ libelle, valeur }) => [libelle, valeur]), [
+    ['IP publique', '203.0.113.47'], ['Région', 'Bretagne'], ['Pays', 'France'], ['Port ouvert', 42001],
+  ]);
+});
+
+test('qBittorrent présente le ratio et l’ETA du transfert le plus rapide', async () => {
+  const privees = creerSourcesPrivees({
+    env: { QBITTORRENT_URL: URL, QBITTORRENT_API_KEY: CLE }, journal() {},
+    async appelerHttp(adresse, options) {
+      assert.equal(adresse, URL + '/api/v2/torrents/info');
+      assert.equal(options.method, 'GET');
+      assert.equal(options.headers.authorization, 'Bearer ' + CLE);
+      return Response.json([
+        { name: 'Sans estimation', progress: 0.5, dlspeed: 20, upspeed: 1, ratio: 0.5, eta: 8640000 },
+        { name: 'Actif', progress: 0.8, dlspeed: 200, upspeed: 12, ratio: 1.25, eta: 120 },
+      ]);
+    },
+  });
+  const { transfert, torrents } = await privees.lire('service', 'qbittorrent');
+  assert.deepEqual(transfert, { ratio: 1.25, restant: 120 });
+  assert.equal(torrents[1].restant, null);
+});
+
+test('Machines combine les lecteurs de supervision et les points historiques avec leurs trous', async () => {
+  const { presenterMachines } = await import('../server/supervision/machines.js');
+  const { PAS } = await import('../server/supervision/stockage.js');
+  const fin = 6_000_000;
+  const nexus = { demo: false, mesures: [{ libelle: 'RAM', valeur: 43 }, { libelle: 'Démarrage', valeur: fin - 600_000 }] };
+  const synology = { demo: false, mesures: [{ libelle: 'Temp. NAS', valeur: 59, etat: 'attention' }],
+    volumes: [{ position: 1, total: 100, utilise: 95, etat: 'ok' }] };
+  const data = presenterMachines([nexus, synology], [
+    { date: fin - 3 * PAS, valeurs: JSON.stringify({ cpu: 15, nas_volume: 92 }) },
+    { date: fin - PAS, valeurs: JSON.stringify({ cpu: 20, nas_volume: 93 }) },
+  ], fin, { historique: true });
+  assert.equal(data.machines[0].duree, 600);
+  assert.equal(data.machines[0].cpu, 20);
+  assert.equal(data.machines[1].disque, 95);
+  assert.equal(data.machines[1].etat, 'attention');
+  assert.deepEqual(data.courbes.nexus.points.at(-3).valeurs, [null, null]);
+  assert.equal(data.courbes.synology.points.at(-2).valeurs[0], 93);
+});
+
+test('les routes enrichies utilisent l’écoute d’administration et une session', async (t) => {
+  const { creerApplication } = await import('../server/index.js');
+  const { mkdtemp, rm } = await import('node:fs/promises');
+  const { join } = await import('node:path');
+  const { tmpdir } = await import('node:os');
+  const dossierDonnees = await mkdtemp(join(tmpdir(), 'nexus-recette-widgets-'));
+  t.after(() => rm(dossierDonnees, { recursive: true, force: true }));
+  const app = creerApplication({ dossierDonnees, env: { DEV: '1' }, journal() {} });
+  const session = app.auth.creerSession();
+  const routes = ['service-riche/sonarr', 'machines?format=compact'];
+  const lire = (serveur, route, connecte = false) => new Promise((resolve, reject) => {
+    const req = { url: '/admin/api/prive/' + route, method: 'GET', socket: { remoteAddress: '127.0.0.1' },
+      headers: { host: 'localhost', ...(connecte ? { cookie: app.auth.nomCookie + '=' + session.jeton } : {}) } };
+    let statut;
+    const res = { setHeader() {}, writeHead(code) { statut = code; }, end(corps) { resolve({ statut, data: JSON.parse(corps) }); } };
+    serveur.listeners('request')[0](req, res).catch(reject);
+  });
+  for (const route of routes) {
+    assert.equal((await lire(app.publique, route, true)).statut, 404);
+    assert.equal((await lire(app.admin, route)).statut, 401);
+    const { statut, data } = await lire(app.admin, route, true);
+    assert.equal(statut, 200);
+    assert.equal(data.demo, true);
+  }
+  assert.equal((await lire(app.admin, 'service-riche/constructor', true)).statut, 404);
+  assert.equal((await lire(app.admin, 'machines?format=compact&format=complet', true)).statut, 400);
+});
+
+test('la Boutique propose les formats prévus et une disposition ancienne conserve ses cartes', async () => {
+  const { creerBoutique } = await import('../server/prive/boutique.js');
+  const { valider, projectionPublique } = await import('../server/disposition.js');
+  const { FORMATS_SERVICES, FORMATS_MACHINES } = await import('../web/public/services-modele.js');
+  const { mkdtemp, rm } = await import('node:fs/promises');
+  const { join } = await import('node:path');
+  const { tmpdir } = await import('node:os');
+  const dossier = await mkdtemp(join(tmpdir(), 'nexus-boutique-widgets-'));
+  try {
+    const catalogue = await creerBoutique({ dossier, env: {} }).lister();
+    for (const [nom, formats] of Object.entries({ ...FORMATS_SERVICES, 'prive-machines': FORMATS_MACHINES })) {
+      const fiche = catalogue.find(({ id }) => id === nom);
+      assert.deepEqual(fiche.tailles, formats);
+      assert.ok(fiche.apercuRiche);
+    }
+    const brut = { version: 3, rev: 1, apps: {}, dock: [], widgets: {
+      prowlarr: { type: 'prive-catalogue', label: 'Prowlarr', config: { service: 'prowlarr' } },
+      cloudflare: { type: 'prive-conteneur', label: 'Cloudflare', config: { conteneur: 'cloudflare', service: 'cloudflare' } },
+      machines: { type: 'prive-machines', label: 'Machines', config: {} },
+    }, pages: [{ id: 'publique', elements: [] }, { id: 'privee', prive: true, elements: [
+      { type: 'widget', id: 'prowlarr', col: 0, lig: 0, w: 4, h: 4 },
+      { type: 'widget', id: 'cloudflare', col: 4, lig: 0, w: 4, h: 2 },
+      { type: 'widget', id: 'machines', col: 8, lig: 0, w: 4, h: 6 },
+    ] }] };
+    const lecture = valider(brut, { lectureHistorique: true });
+    assert.ok(lecture.ok, JSON.stringify(lecture.erreurs));
+    assert.equal(lecture.disposition.pages[1].elements[0].h, 2);
+    assert.equal(lecture.disposition.widgets.cloudflare.config.service, 'cloudflared');
+    assert.ok(valider(lecture.disposition).ok);
+    assert.deepEqual(Object.keys(projectionPublique(lecture.disposition).widgets), []);
+    brut.pages[1].elements[2].w = 2;
+    assert.equal(valider(brut, { lectureHistorique: true }).ok, false);
+  } finally { await rm(dossier, { recursive: true, force: true }); }
+});
+
+test('Cloudflare compte les connexions sans publier l’identité du compte ou des connecteurs', async () => {
+  const compte = '11111111111111111111111111111111';
+  const tunnel = '22222222-2222-2222-2222-222222222222';
+  const chemin = '/client/v4/accounts/' + compte + '/cfd_tunnel/' + tunnel;
+  const privees = creerSourcesPrivees({
+    env: { CLOUDFLARED_ACCOUNT_ID: compte, CLOUDFLARED_TUNNEL_ID: tunnel, CLOUDFLARED_TOKEN: CLE }, journal() {},
+    async appelerHttp(adresse, { method, redirect, signal, headers }) {
+      const u = new globalThis.URL(adresse);
+      assert.equal(u.origin, 'https://api.cloudflare.com');
+      assert.equal(method, 'GET');
+      assert.equal(redirect, 'error');
+      assert.ok(signal);
+      assert.equal(headers.Authorization, 'Bearer ' + CLE);
+      if (u.pathname === chemin) return Response.json({ success: true, result: { id: tunnel, status: 'healthy' } });
+      assert.equal(u.pathname, chemin + '/connections');
+      return Response.json({ success: true, result: [
+        { id: 'interne-1', conns: [{ origin_ip: '::ffff:c0a8:0101' }, { origin_ip: '192.0.2.12' }] },
+        { id: 'interne-2', conns: [{ origin_ip: '192.0.2.12' }] },
+      ] });
+    },
+  });
+  const donnees = await privees.lire('service', 'cloudflared');
+  assert.equal(donnees.valeurs.find(({ libelle }) => libelle === 'Connexions').valeur, 3);
+  assert.equal(donnees.valeurs.find(({ libelle }) => libelle === 'IP publique').valeur, '192.0.2.12');
+  assert.doesNotMatch(JSON.stringify(donnees), /interne-|22222222|11111111|cle-fictive|c0a8/);
+});
+
+test('la liste Seerr signale séparément une panne et une absence de demandes', async () => {
+  const base = { '/api/v1/request/count': { pending: 0, processing: 1, available: 10 }, '/api/v1/issue/count': { open: 0 } };
+  const panne = await sources('seerr', base).lireServiceRiche('seerr');
+  assert.equal(panne.demandes, null);
+  assert.equal(panne.compteurs.cours, 1);
+  const vide = await sources('seerr', { ...base, '/api/v1/request': { results: [] } }).lireServiceRiche('seerr');
+  assert.deepEqual(vide.demandes, []);
+});
+
+test('les mesures des widgets Docker sont facultatives et limitées aux trois choix', async () => {
+  const { valider } = await import('../server/disposition.js');
+  const brute = { version: 3, rev: 1, apps: {}, dock: [], pages: [
+    { id: 'publique', elements: [] },
+    { id: 'privee', prive: true, elements: [{ type: 'widget', id: 'service', col: 2, lig: 3, w: 4, h: 2 }] },
+  ], widgets: {} };
+  for (const type of ['prive-conteneur', 'prive-catalogue']) {
+    const config = { service: 'sonarr', conteneur: 'sonarr', ...(type === 'prive-conteneur' ? { reseau: 'debit' } : {}) };
+    brute.widgets.service = { type, label: 'Sonarr', config };
+    const historique = valider(brute, { lectureHistorique: true });
+    assert.ok(historique.ok, JSON.stringify(historique.erreurs));
+    assert.deepEqual(historique.disposition.widgets.service.config, config);
+    assert.deepEqual(historique.disposition.pages[1].elements, brute.pages[1].elements);
+    for (const mesures of ['toutes', 'service', 'conteneur']) {
+      config.mesures = mesures;
+      const resultat = valider(brute);
+      assert.ok(resultat.ok, JSON.stringify(resultat.erreurs));
+      assert.deepEqual(resultat.disposition.widgets.service.config, config);
+      assert.deepEqual(valider(resultat.disposition, { lectureHistorique: true }).disposition, resultat.disposition);
+    }
+    for (const mesures of ['autre', null, ['service'], { mode: 'service' }]) {
+      config.mesures = mesures;
+      assert.ok(valider(brute).erreurs.some((erreur) => /mesures affichées/.test(erreur)));
+    }
+  }
+});

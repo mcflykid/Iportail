@@ -1,0 +1,276 @@
+// Météo Open-Meteo : adresse FIXE (aucune valeur venant du visiteur), cache, délai court, pas de redirection.
+const BASE = 'https://api.open-meteo.com/v1/meteofrance';
+const TTL_OK_MS = 10 * 60 * 1000;
+const TTL_ERREUR_MS = 30 * 1000;
+const MAX_OCTETS = 96 * 1024;
+// Âge maximal d'un relevé resservi pendant une panne d'Open-Meteo : au-delà, on ne renvoie plus rien (la route répond 503)
+// plutôt qu'une météo ancienne présentée comme actuelle (même règle que les instantanés : jamais de données périmées).
+const AGE_MAX_MS = 60 * 60 * 1000;
+
+export function creerMeteo({ lireDisposition, appeler = fetch, journal = console.log, horloge = Date.now }) {
+  // `releve` = date du dernier succès : elle seule dit si la valeur gardée est encore assez récente.
+  let cache = { cle: '', expire: 0, valeur: null, releve: 0 };
+  let enCours = null;
+
+  // La position vient de la disposition validée (nombres bornés), jamais de la requête.
+  function position() {
+    const d = lireDisposition();
+    const w = Object.values(d.widgets).find((x) => x.type === 'meteo');
+    return w ? w.config : null;
+  }
+
+  async function chercher(p) {
+    const url = `${BASE}?latitude=${p.lat}&longitude=${p.lon}&current=temperature_2m,apparent_temperature,weather_code,is_day,relative_humidity_2m,wind_speed_10m,wind_gusts_10m,surface_pressure&daily=temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max,uv_index_max,sunrise,sunset&hourly=temperature_2m,weather_code,precipitation_probability&forecast_days=7&timezone=Europe%2FParis`;
+    const rep = await appeler(url, { redirect: 'error', signal: AbortSignal.timeout(5000), headers: { Accept: 'application/json' } });
+    if (!rep.ok) throw new Error('statut ' + rep.status);
+    // Lecture par fragments : on s'arrête dès que la taille maximale est dépassée (sans tout charger en mémoire).
+    const annonce = Number(rep.headers?.get?.('content-length'));
+    if (Number.isFinite(annonce) && annonce > MAX_OCTETS) throw new Error('réponse trop grosse');
+    let texte = '';
+    if (rep.body?.getReader) {
+      const lecteur = rep.body.getReader(), decodeur = new TextDecoder();
+      let total = 0;
+      for (;;) {
+        const { done, value } = await lecteur.read();
+        if (done) break;
+        total += value.length;
+        if (total > MAX_OCTETS) { lecteur.cancel().catch(() => {}); throw new Error('réponse trop grosse'); }
+        texte += decodeur.decode(value, { stream: true });
+      }
+    } else {
+      texte = await rep.text();
+      if (texte.length > MAX_OCTETS) throw new Error('réponse trop grosse');
+    }
+    const j = JSON.parse(texte), c = j.current;
+    const nombre = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+    const t = nombre(c?.temperature_2m), code = nombre(c?.weather_code);
+    if (t === null || code === null) throw new Error('réponse inattendue');
+    const arrondi = (v) => (nombre(v) === null ? null : Math.round(v));
+    // Prochaines heures (24 au plus) : on repart de l'heure courante donnée par le service. `heures` = les 6 premières (widget).
+    const prochaines = [];
+    const ts = j.hourly?.time, te = j.hourly?.temperature_2m, co = j.hourly?.weather_code, pl = j.hourly?.precipitation_probability;
+    if (Array.isArray(ts) && Array.isArray(te) && Array.isArray(co) && typeof c.time === 'string') {
+      const maintenant = c.time.slice(0, 13);
+      const debut = ts.findIndex((x) => typeof x === 'string' && x.slice(0, 13) >= maintenant);
+      for (let k = 0; debut >= 0 && k < 24 && debut + k < ts.length; k++) {
+        const i = debut + k, h = Number(String(ts[i]).slice(11, 13)), tt = nombre(te[i]), cc = nombre(co[i]);
+        if (Number.isInteger(h) && tt !== null && cc !== null) prochaines.push({ h, temperature: Math.round(tt), code: cc, pluie: arrondi(pl?.[i]) });
+      }
+    }
+    // Sept jours : date AAAA-MM-JJ, extrêmes, ciel, probabilité de pluie.
+    const jours = [];
+    const dj = j.daily, dd = dj?.time;
+    if (Array.isArray(dd)) for (let i = 0; i < Math.min(7, dd.length); i++) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(dd[i]))) continue;
+      const mx = arrondi(dj.temperature_2m_max?.[i]), mn = arrondi(dj.temperature_2m_min?.[i]), cc = nombre(dj.weather_code?.[i]);
+      if (mx === null || mn === null || cc === null) continue;
+      jours.push({ date: dd[i], max: mx, min: mn, code: cc, pluie: arrondi(dj.precipitation_probability_max?.[i]) });
+    }
+    const hhmm = (v) => (typeof v === 'string' && /T\d{2}:\d{2}/.test(v) ? v.slice(11, 16) : null);
+    const details = { humidite: arrondi(c.relative_humidity_2m), vent: arrondi(c.wind_speed_10m), rafales: arrondi(c.wind_gusts_10m), pression: arrondi(c.surface_pressure),
+      uv: arrondi(dj?.uv_index_max?.[0]), lever: hhmm(dj?.sunrise?.[0]), coucher: hhmm(dj?.sunset?.[0]) };
+    return { ville: p.ville, temperature: Math.round(t * 10) / 10, ressenti: arrondi(c.apparent_temperature), code, jour: c.is_day === 1,
+      max: arrondi(dj?.temperature_2m_max?.[0]), min: arrondi(dj?.temperature_2m_min?.[0]), heures: prochaines.slice(0, 6), prochaines, jours, details };
+  }
+
+  return {
+    async lire() {
+      const p = position();
+      if (!p) return null;
+      const cle = `${p.lat},${p.lon}`;
+      const t = horloge();
+      if (cache.cle === cle && t < cache.expire) return cache.valeur;
+      if (enCours) return enCours;                       // une seule requête sortante à la fois
+      enCours = chercher(p)
+        .then((v) => { const maintenant = horloge(); cache = { cle, expire: maintenant + TTL_OK_MS, valeur: v, releve: maintenant }; return v; })
+        .catch((e) => {
+          journal('[meteo] échec : ' + e.message);
+          // Pendant une panne courte, on resert le dernier relevé ; passé AGE_MAX_MS après ce relevé, plus rien.
+          const maintenant = horloge();
+          const garde = cache.cle === cle && cache.valeur !== null && maintenant - cache.releve <= AGE_MAX_MS;
+          cache = garde ? { ...cache, expire: maintenant + TTL_ERREUR_MS } : { cle, expire: maintenant + TTL_ERREUR_MS, valeur: null, releve: 0 };
+          return cache.valeur;
+        })
+        .finally(() => { enCours = null; });
+      return enCours;
+    },
+  };
+}
+
+// Carte nationale officielle en temps réel. Seule la vigilance de Paris est publiée.
+const CARTE_VIGILANCE = 'https://public-api.meteofrance.fr/public/DPVigilance/v1/cartevigilance/encours';
+const FLUX_METEOALARM = 'https://feeds.meteoalarm.org/feeds/meteoalarm-legacy-atom-france';
+const PHENOMENES = ['Vent', 'Pluie-inondation', 'Orages', 'Crues', 'Neige-verglas',
+  'Canicule', 'Grand froid', 'Avalanches', 'Vagues-submersion'];
+const NIVEAUX = ['vert', 'jaune', 'orange', 'rouge'];
+export const PAS_VIGILANCE = 300_000;
+
+function periodeVigilance(carte, date) {
+  const periodes = carte?.product?.periods;
+  if (!Array.isArray(periodes)) return null;
+  return periodes.find((p) => ['J', 'J1'].includes(p?.echeance)
+    && Date.parse(p.begin_validity_time) <= date && date < Date.parse(p.end_validity_time)) ?? null;
+}
+
+export function lireCarteVigilance(carte, date) {
+  const domaines = periodeVigilance(carte, date)?.timelaps?.domain_ids;
+  if (!Array.isArray(domaines)) return null;
+  const departement = domaines.find((d) => d?.domain_id === '75');
+  if (!Array.isArray(departement?.phenomenon_items)) return null;
+  const alertes = new Map();
+  for (const p of departement.phenomenon_items) {
+    const code = Number(p?.phenomenon_id), couleur = p?.phenomenon_max_color_id;
+    if (!Number.isInteger(code) || !PHENOMENES[code - 1] ||
+      !Number.isInteger(couleur) || !NIVEAUX[couleur - 1]) return null;
+    if (couleur > 1) alertes.set(code, Math.max(couleur, alertes.get(code) ?? 1));
+  }
+  return [...alertes].sort(([a, niveauA], [b, niveauB]) => niveauB - niveauA || a - b)
+    .map(([code, couleur]) => ({ code, phenomene: PHENOMENES[code - 1], niveau: NIVEAUX[couleur - 1] }));
+}
+
+// Le flux Atom public de MeteoAlarm expose les bulletins CAP officiels par zone.
+// La France y emploie encore les codes NUTS historiques (dont FR101 pour Paris).
+const CODES_ZONE = new Set(['FR101']);
+const PHENOMENE_METEOALARM = [
+  [/\bwind\b/, 1],
+  [/\brain[- ]flood\b/, 2],
+  [/\bthunderstorm/, 3],
+  [/\bflooding\b/, 4],
+  [/\b(snow|ice|snow[- ]ice)\b/, 5],
+  [/\b(heat|high temperature)\b/, 6],
+  [/\b(low temperature|low-temperature|cold)\b/, 7],
+  [/\bavalanche/, 8],
+  [/\b(coastal|marine|high waves|storm surge)\b/, 9],
+];
+
+function decodageXml(texte) {
+  return texte.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (_entier, code) => {
+    if (code[0] === '#') {
+      const hexadecimal = code[1]?.toLowerCase() === 'x';
+      const nombre = Number.parseInt(code.slice(hexadecimal ? 2 : 1), hexadecimal ? 16 : 10);
+      return Number.isFinite(nombre) && nombre > 0 && nombre <= 0x10ffff ? String.fromCodePoint(nombre) : '';
+    }
+    return ({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" })[code.toLowerCase()];
+  });
+}
+
+function valeurXml(bloc, nom) {
+  const expression = new RegExp(`<(?:(?:[A-Za-z0-9_-]+):)?${nom}\\b[^>]*>([\\s\\S]*?)<\\/(?:(?:[A-Za-z0-9_-]+):)?${nom}\\s*>`, 'i');
+  const trouve = bloc.match(expression);
+  return trouve ? decodageXml(trouve[1].replace(/<[^>]*>/g, '').trim()) : null;
+}
+
+export function lireFluxMeteoAlarm(xml, date) {
+  if (typeof xml !== 'string' || xml.length > 1024 * 1024 || /<!DOCTYPE|<!ENTITY/i.test(xml)
+    || !/<feed\b[^>]*xmlns="http:\/\/www\.w3\.org\/2005\/Atom"/i.test(xml)
+    || !/<\/feed\s*>\s*$/i.test(xml)) return null;
+  const misAJour = Date.parse(valeurXml(xml, 'updated') ?? '');
+  if (!Number.isFinite(misAJour) || misAJour > date + 5 * 60_000 || date - misAJour > 2 * 60 * 60_000) return null;
+  const alertes = new Map();
+  const debutsEntree = [...xml.matchAll(/<entry\b/gi)].length;
+  const finsEntree = [...xml.matchAll(/<\/entry\s*>/gi)].length;
+  if (debutsEntree !== finsEntree) return null;
+  const entrees = [...xml.matchAll(/<entry\b[^>]*>([\s\S]*?)<\/entry\s*>/gi)];
+  if (entrees.length > 500 || entrees.length !== debutsEntree) return null;
+  for (const [, entree] of entrees) {
+    const codeGeo = valeurXml(entree, 'value');
+    const nomGeo = valeurXml(entree, 'valueName');
+    const zone = valeurXml(entree, 'areaDesc');
+    const statut = valeurXml(entree, 'status'), typeMessage = valeurXml(entree, 'message_type');
+    const debut = Date.parse(valeurXml(entree, 'onset') ?? valeurXml(entree, 'effective') ?? '');
+    const fin = Date.parse(valeurXml(entree, 'expires') ?? '');
+    const titre = valeurXml(entree, 'title') ?? '';
+    const evenement = valeurXml(entree, 'event') ?? '';
+    if (!codeGeo || !zone || nomGeo !== 'NUTS3' || !statut || !typeMessage
+      || !Number.isFinite(debut) || !Number.isFinite(fin) || !titre || !evenement) return null;
+    if (nomGeo !== 'NUTS3' || (zone !== 'Paris' && !CODES_ZONE.has(codeGeo))) continue;
+    // Le code et le nom doivent concorder : on ne fait pas d'inférence sur une zone ambiguë.
+    if (zone !== 'Paris' || !CODES_ZONE.has(codeGeo)) return null;
+    if (statut !== 'Actual') continue;
+    // Le flux aplati ne conserve pas toujours les références CAP nécessaires pour rejouer un Cancel.
+    if (typeMessage === 'Cancel' || !['Alert', 'Update'].includes(typeMessage)) return null;
+    if (!(debut <= date && date < fin)) continue;
+    const couleur = /^(Yellow|Orange|Red)\b/i.exec(titre)?.[1]?.toLowerCase();
+    const code = PHENOMENE_METEOALARM.find(([motif]) => motif.test(evenement))?.[1];
+    if (!code || !couleur) return null;
+    const niveau = couleur === 'red' ? 'rouge' : couleur === 'orange' ? 'orange' : 'jaune';
+    const rang = NIVEAUX.indexOf(niveau);
+    const precedent = alertes.get(code);
+    if (!precedent || rang > NIVEAUX.indexOf(precedent.niveau)) {
+      alertes.set(code, { code, phenomene: PHENOMENES[code - 1], niveau });
+    }
+  }
+  return [...alertes.values()].sort((a, b) => a.code - b.code);
+}
+
+async function lireFluxPublic({ appeler, horloge }) {
+  const reponse = await appeler(FLUX_METEOALARM, {
+    redirect: 'error', signal: AbortSignal.timeout(4000),
+    headers: { Accept: '*/*', 'User-Agent': 'NexusPortail/1.0' },
+  });
+  const type = reponse.headers?.get?.('content-type')?.split(';', 1)[0].trim().toLowerCase();
+  const limite = 1024 * 1024;
+  if (!reponse.ok || reponse.redirected || type !== 'application/atom+xml'
+    || Number(reponse.headers?.get?.('content-length')) > limite) throw new Error('Flux vigilance refusé');
+  const morceaux = [];
+  let taille = 0;
+  for await (const morceau of reponse.body) {
+    taille += morceau.byteLength;
+    if (taille > limite) throw new Error('Flux vigilance trop volumineux');
+    morceaux.push(morceau);
+  }
+  const alertes = lireFluxMeteoAlarm(Buffer.concat(morceaux, taille).toString('utf8'), horloge());
+  if (!alertes) throw new Error('Flux vigilance invalide ou périmé');
+  return alertes;
+}
+
+export function creerVigilance({ cle, jeton, appeler = fetch, horloge = Date.now, journal = console.log }) {
+  const valide = (v) => typeof v === 'string' && /^[A-Za-z0-9._~+/=-]{1,4096}$/.test(v);
+  const authentification = valide(cle) ? { apikey: cle } : valide(jeton) ? { Authorization: 'Bearer ' + jeton } : null;
+  const lire = authentification
+    ? async () => {
+      const controle = new AbortController();
+      try {
+        const reponse = await appeler(CARTE_VIGILANCE, {
+          redirect: 'error', signal: AbortSignal.any([controle.signal, AbortSignal.timeout(4000)]),
+          headers: { Accept: 'application/json', ...authentification },
+        });
+        const limite = 1024 * 1024;
+        const type = reponse.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase();
+        if (!reponse.ok || reponse.redirected || type !== 'application/json'
+          || Number(reponse.headers.get('content-length')) > limite) throw new Error('Réponse refusée');
+        const morceaux = [];
+        let taille = 0;
+        for await (const morceau of reponse.body) {
+          taille += morceau.byteLength;
+          if (taille > limite) throw new Error('Réponse trop volumineuse');
+          morceaux.push(morceau);
+        }
+        const carte = JSON.parse(Buffer.concat(morceaux, taille).toString('utf8'));
+        const date = horloge(), alertes = lireCarteVigilance(carte, date);
+        if (!alertes) throw new Error('Vigilance invalide');
+        cache = { expire: Math.min(date + PAS_VIGILANCE, Date.parse(periodeVigilance(carte, date).end_validity_time)), alertes };
+      } catch {
+        journal('[meteo] vigilance Météo-France indisponible');
+        try {
+          cache = { expire: horloge() + PAS_VIGILANCE, alertes: await lireFluxPublic({ appeler, horloge }) };
+        } catch {
+          cache = { expire: horloge() + TTL_ERREUR_MS, alertes: null };
+          journal('[meteo] vigilance publique indisponible');
+        }
+      } finally { controle.abort(); }
+      return cache.alertes;
+    }
+    : async () => {
+      try {
+        cache = { expire: horloge() + PAS_VIGILANCE, alertes: await lireFluxPublic({ appeler, horloge }) };
+      } catch {
+        cache = { expire: horloge() + TTL_ERREUR_MS, alertes: null };
+        journal('[meteo] vigilance publique indisponible');
+      }
+      return cache.alertes;
+    };
+  let cache = { expire: 0, alertes: null }, enCours;
+  return () => horloge() < cache.expire ? Promise.resolve(cache.alertes)
+    : (enCours ??= lire().finally(() => { enCours = null; }));
+}

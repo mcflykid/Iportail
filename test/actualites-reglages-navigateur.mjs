@@ -1,0 +1,302 @@
+// Recette locale. PLAYWRIGHT_MODULE désigne une installation existante, hors du portail.
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { once } from 'node:events';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { Duplex } from 'node:stream';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { creerApplication } from './serveur-fixture.mjs';
+import { creerMoteur } from '../server/actualites/index.js';
+
+// Recette manuelle : ignorée par `npm test` (il faut un navigateur, indiqué par PLAYWRIGHT_MODULE).
+if (!process.env.PLAYWRIGHT_MODULE) process.exit(0);
+
+const { webkit, chromium, expect } = await import(process.env.PLAYWRIGHT_MODULE);
+const avecChromium = process.env.NAVIGATEUR_ACTUALITES === 'chromium';
+const dossier = await mkdtemp(join(tmpdir(), 'nexus-112-donnees-'));
+const images = await mkdtemp(join(tmpdir(), 'nexus-112-captures-'));
+const flux = 'https://journal.example/rss';
+const urlAPI = '/admin/api/prive/actualites/';
+const utilisateur = 'recette-actualites';
+const motDePasse = randomBytes(24).toString('hex');
+let navigateur, application, code, sansPort = false;
+
+function dechunk(octets) {
+  const morceaux = [];
+  let debut = 0;
+  while (debut < octets.length) {
+    const fin = octets.indexOf('\r\n', debut);
+    const taille = Number.parseInt(octets.toString('ascii', debut, fin), 16);
+    if (!taille) break;
+    debut = fin + 2;
+    morceaux.push(octets.subarray(debut, debut + taille));
+    debut += taille + 2;
+  }
+  return Buffer.concat(morceaux);
+}
+
+async function repondreSansPort(route) {
+  // Même serveur HTTP et mêmes cookies, avec le transport local remplacé par un flux mémoire.
+  const requete = route.request();
+  const entetes = await requete.allHeaders();
+  const url = new URL(requete.url());
+  const corps = requete.postDataBuffer() ?? Buffer.alloc(0);
+  const reponse = [];
+  const socket = new Duplex({ read() {}, write(bloc, _, fin) { reponse.push(bloc); fin(); } });
+  Object.defineProperty(socket, 'remoteAddress', { value: '127.0.0.1' });
+  const fin = once(socket, 'finish');
+  application.admin.emit('connection', socket);
+  delete entetes['transfer-encoding'];
+  const champs = Object.entries({ ...entetes, host: url.host, connection: 'close', 'content-length': corps.length });
+  socket.push(Buffer.from([
+    requete.method() + ' ' + url.pathname + url.search + ' HTTP/1.1',
+    ...champs.map(([n, v]) => n + ': ' + v), '', '',
+  ].join('\r\n')));
+  if (corps.length) socket.push(corps);
+  await fin;
+  socket.destroy();
+  const brut = Buffer.concat(reponse);
+  const separation = brut.indexOf('\r\n\r\n');
+  const [ligne, ...lignes] = brut.toString('latin1', 0, separation).split('\r\n');
+  const headers = Object.fromEntries(lignes.map((l) => {
+    const i = l.indexOf(':');
+    return [l.slice(0, i).toLowerCase(), l.slice(i + 1).trim()];
+  }));
+  const donnees = brut.subarray(separation + 4);
+  const body = headers['transfer-encoding'] === 'chunked' ? dechunk(donnees) : donnees;
+  delete headers['transfer-encoding'];
+  delete headers.connection;
+  await route.fulfill({ status: Number(ligne.split(' ')[1]), headers, body });
+}
+try {
+  const disposition = JSON.parse(await readFile(new URL('./exemples/catalogue.json', import.meta.url), 'utf8'));
+  disposition.reglages.apparence = 'automatique';
+  disposition.reglages.apparenceAuto = { mode: 'systeme' };
+  disposition.reglages.accessibilite = { tailleTexte: 140 };
+  disposition.pages = [{ id: 'essai-actualites', prive: false, elements: [
+    { type: 'systeme', id: 'actualites', col: 0, lig: 0, w: 1, h: 1 },
+  ] }];
+  await writeFile(join(dossier, 'disposition.json'), JSON.stringify(disposition));
+  const miniature = await readFile(new URL('../assets/fond/accueil.jpg', import.meta.url));
+  const collecter = async (url) => {
+    if (url === flux) throw new Error('Collecte indisponible simulée.');
+    const articles = ['Balades sur le littoral', 'Les oiseaux de la rade', 'Lumière sur les îles',
+      'Une promenade à vélo', 'Deux parcs à découvrir'].map((titre, i) =>
+      `<item><title>${titre}</title><link>https://journal.example/littoral-${i}</link>
+      ${i === 0 ? '<enclosure type="image/jpeg" url="https://illustrations.example/ile.jpg"/>' : ''}
+      <description><![CDATA[<p>Le littoral se découvre au fil des saisons.</p><p>Une seconde promenade longe la rade.</p>]]></description>
+      <pubDate>${new Date(Date.now() - i * 3600000).toUTCString()}</pubDate></item>`).join('');
+    return { url, texte: '<rss version="2.0"><channel>' + articles + '</channel></rss>' };
+  };
+  const moteur = creerMoteur({ dossier, telecharger: collecter });
+  moteur.abonner([{ url: flux, titre: 'Journal de recette', categorie: 'Sciences' }]);
+  const journalLittoral = 'Littoral';
+  const littoral = moteur.abonner([{ url: 'https://journal.example/littoral.rss', titre: journalLittoral, categorie: 'Nature' }])
+    .find((s) => s.titre === journalLittoral);
+  application = creerApplication({
+    dossierDonnees: dossier, env: { DEV: '1', EXIGER_2FA: '0' },
+    journal(message) { code ??= message.match(/Code d'installation .* : ([A-Z0-9-]+)$/)?.[1]; },
+    actualites: {
+      telecharger: collecter,
+      resoudre: async () => [{ address: '8.8.8.8', family: 4 }],
+      telechargerImage: async () => ({ type: 'image/jpeg', octets: miniature }),
+      decouvrir: async (url) => {
+        if (!url.includes('/nouveau')) throw Object.assign(new Error('Aucun flux trouvé.'), { statut: 422 });
+        return { url, titre: 'Nouveau journal', articles: [{ titre: '<b>Un article de recette</b>' }] };
+      },
+    },
+  });
+  assert.ok((await application.auth.installer(code, motDePasse, utilisateur)).ok);
+  application.admin.listen(0, '127.0.0.1');
+  try { await once(application.admin, 'listening'); }
+  catch (erreur) {
+    if (erreur.code !== 'EPERM') throw erreur;
+    sansPort = true;
+    Object.defineProperty(application.admin, 'listening', { value: true, configurable: true });
+    application.admin.emit('listening');
+    console.log('Écoute locale refusée. Recette avec le serveur HTTP en mémoire.');
+  }
+  const origine = 'http://127.0.0.1:' + (application.admin.address()?.port ?? 8081);
+  const scenarios = [
+    [1920, 1080, 'light'], [1920, 1080, 'dark'], [1080, 1920, 'light'], [1080, 1920, 'dark'],
+  ];
+  for (const [largeur, hauteur, theme] of scenarios) {
+    const taille = largeur + 'x' + hauteur + '-' + theme;
+    navigateur = await (avecChromium ? chromium.launch({ args: ['--single-process', '--no-zygote'] }) : webkit.launch());
+    const contexte = await navigateur.newContext({
+      viewport: { width: largeur, height: hauteur }, colorScheme: theme, reducedMotion: 'reduce',
+    });
+    try {
+      const page = await contexte.newPage();
+      const erreurs = [];
+      page.on('pageerror', (erreur) => erreurs.push(erreur.message));
+      if (sansPort) await page.route(origine + '/**', repondreSansPort);
+      await page.goto(origine);
+      const app = page.locator('.actualites-fenetre[open]');
+      const lancer = () => page.locator('#pages [data-systeme="actualites"]').click();
+      const rubriques = () => largeur < hauteur ? app.getByRole('button', { name: '‹ Rubriques' }).click() : Promise.resolve();
+      const accueillir = () => app.getByRole('navigation').getByRole('button', { name: 'Aujourd’hui' }).click();
+      const article = app.getByRole('button', { name: /Balades sur le littoral/ });
+      await lancer();
+      await expect(article).toBeVisible();
+      await expect(app.getByRole('heading', { name: 'Aujourd’hui' })).toBeVisible();
+      assert.equal(await app.evaluate((e) => getComputedStyle(e).backgroundColor), theme === 'dark' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)');
+      assert.equal(await app.evaluate((e) => getComputedStyle(e).outlineStyle), 'none');
+      assert.equal(await app.getByRole('navigation').isVisible(), largeur > hauteur);
+      assert.doesNotMatch(await app.textContent(), /Suivi|Non lus|Favori|OPML|Ajouter|Marquer|Réglages/);
+      assert.equal(await app.locator('.actualites-suivi, [data-action], [data-lu]').count(), 0);
+      for (const cible of [app.locator('.actualites-contenu'), app.locator('.actualites-grille')]) {
+        assert.ok(await cible.evaluate((e) => e.scrollWidth <= e.clientWidth + 1));
+      }
+      await expect.poll(() => article.locator('img').evaluate((e) => e.naturalWidth)).toBeGreaterThan(0);
+      await page.screenshot({ animations: 'disabled', path: join(images, taille + '-visiteur.png') });
+      await rubriques();
+      await app.getByRole('navigation').getByRole('button', { name: 'Nature' }).click();
+      await expect(app.getByRole('heading', { name: 'Nature', exact: true })).toBeVisible();
+      await article.focus();
+      await page.keyboard.press('Enter');
+      const lecteur = app.locator('.actualites-lecteur');
+      const titreArticle = lecteur.getByRole('heading', { name: 'Balades sur le littoral' });
+      await expect(titreArticle).toBeFocused();
+      assert.equal(await titreArticle.evaluate((e) => getComputedStyle(e).outlineStyle), 'none');
+      await expect(lecteur.getByText('Le littoral se découvre au fil des saisons.')).toBeVisible();
+      assert.doesNotMatch(await lecteur.textContent(), /Favori|Marquer/);
+      assert.ok(await lecteur.evaluate((e) => e.clientWidth <= 680 && e.scrollWidth <= e.clientWidth + 1));
+      assert.equal(await lecteur.locator('p').first().evaluate((e) => getComputedStyle(e).fontSize), '25.2px');
+      await page.screenshot({ animations: 'disabled', path: join(images, taille + '-lecteur.png') });
+      await lecteur.getByRole('button', { name: 'Retour aux articles' }).click();
+      await expect(article).toBeFocused();
+      await rubriques();
+      await app.getByRole('navigation').getByRole('button', { name: 'Littoral' }).click();
+      await expect(app.getByRole('heading', { name: 'Littoral', exact: true })).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(app).toHaveCount(0);
+
+      const identification = await page.evaluate(async (data) => (await fetch('/admin/api/connexion', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data),
+      })).status, { utilisateur, motDePasse });
+      assert.equal(identification, 200);
+      await page.goto(origine);
+      const body = page.locator('body');
+      await expect(body).toHaveClass(/session-ouverte/);
+      assert.equal(await body.evaluate((e) => e.classList.contains('sombre')), theme === 'dark');
+      await lancer();
+      await expect(article).toBeVisible();
+      await article.click();
+      await lecteur.getByRole('button', { name: 'Marquer lu', exact: true }).click();
+      await expect(lecteur.getByRole('button', { name: 'Marquer non lu' })).toBeFocused();
+      const favori = lecteur.getByRole('button', { name: /Favori/ });
+      await favori.click();
+      await expect(favori).toHaveAttribute('aria-pressed', 'true');
+      await favori.click();
+      await expect(favori).toHaveAttribute('aria-pressed', 'false');
+      await lecteur.getByRole('button', { name: 'Marquer non lu' }).click();
+      await expect(lecteur.getByRole('button', { name: 'Marquer lu' })).toBeVisible();
+      await rubriques();
+      await app.getByRole('navigation').getByRole('button', { name: 'Suivi' }).click();
+      const gestionApp = app.locator('.actualites-reglages');
+      await expect(gestionApp.getByRole('button', { name: 'Ajouter une chaîne' })).toBeVisible();
+      await page.screenshot({ animations: 'disabled', path: join(images, taille + '-suivi.png') });
+      const statut = gestionApp.getByRole('status');
+      const journal = gestionApp.getByRole('button', { name: /Journal de recette/ });
+      const sujet = gestionApp.getByRole('button', { name: 'Sciences', exact: true });
+      await sujet.click();
+      const affichageSujet = gestionApp.getByRole('switch', { name: 'Afficher dans Actualités' });
+      await affichageSujet.click();
+      await expect(statut).toHaveText('Enregistré.');
+      assert.equal(moteur.reglages().categories.find((c) => c.nom === 'Sciences').visible, false);
+      await affichageSujet.click();
+      await expect(statut).toHaveText('Enregistré.');
+      await gestionApp.getByRole('button', { name: 'Retour à Suivi' }).click();
+      await journal.focus();
+      await page.keyboard.press('Enter');
+      await expect(gestionApp.getByRole('heading', { name: 'Journal de recette' })).toBeFocused();
+      const visible = gestionApp.getByRole('switch', { name: 'Afficher dans Actualités' });
+      const suspendu = gestionApp.getByRole('switch', { name: 'Suspendre la collecte' });
+      await expect(gestionApp.getByText('Adresse du flux')).toBeVisible();
+      await expect(gestionApp.getByText('Dernière collecte')).toBeVisible();
+      await visible.click();
+      await expect(statut).toHaveText('Enregistré.');
+      await suspendu.click();
+      await expect(statut).toHaveText('Enregistré.');
+      assert.equal(moteur.reglages().sources.find((s) => s.titre === 'Journal de recette').suspendu, true);
+      await suspendu.click();
+      await expect(statut).toHaveText('Enregistré.');
+      await visible.click();
+      await expect(statut).toHaveText('Enregistré.');
+      const categorie = gestionApp.getByRole('button', { name: /^Catégorie/ });
+      await categorie.click();
+      await gestionApp.getByRole('button', { name: 'Nature' }).click();
+      await expect(categorie).toBeFocused();
+      assert.equal(moteur.reglages().sources.find((s) => s.titre === 'Journal de recette').categorie, 'Nature');
+      await categorie.click();
+      await gestionApp.getByRole('button', { name: 'Nouvelle catégorie…' }).click();
+      await gestionApp.getByRole('textbox', { name: 'Nom' }).fill('Sciences');
+      await gestionApp.getByRole('button', { name: 'Choisir' }).click();
+      await expect(categorie).toBeFocused();
+      const supprimer = gestionApp.getByRole('button', { name: 'Ne plus suivre' });
+      await supprimer.click();
+      const feuille = gestionApp.getByRole('dialog', { name: 'Supprimer « Journal de recette » ?' });
+      await expect(feuille.getByRole('button', { name: 'Annuler' })).toBeFocused();
+      assert.ok(await feuille.evaluate((e) => e.matches(':modal') && e.getBoundingClientRect().bottom <= innerHeight));
+      await page.screenshot({ animations: 'disabled', path: join(images, taille + '-suppression.png') });
+      await page.keyboard.press('Escape');
+      await expect(feuille).toHaveCount(0);
+      await expect(supprimer).toBeFocused();
+      await gestionApp.getByRole('button', { name: 'Retour à Suivi' }).click();
+      await expect(journal).toBeFocused();
+      await expect(gestionApp.getByRole('link', { name: /OPML/ })).toBeVisible();
+      const exporte = await page.evaluate(async (url) => (await fetch(url)).text(), urlAPI + 'abonnements.opml');
+      assert.match(exporte, /Journal de recette/);
+      await app.getByRole('button', { name: 'Modifier', exact: true }).click();
+      const index = moteur.reglages().sources.findIndex((s) => s.id === littoral.id);
+      const deplacer = gestionApp.getByRole('button', { name: index === 0 ? 'Descendre « Littoral »' : 'Monter « Littoral »' });
+      await deplacer.click();
+      await expect(gestionApp.getByRole('status')).toHaveText('Enregistré.');
+      assert.equal(moteur.reglages().sources.findIndex((s) => s.id === littoral.id), 1 - index);
+      await app.getByRole('button', { name: 'Terminer', exact: true }).click();
+      await gestionApp.getByRole('button', { name: 'Ajouter une chaîne' }).click();
+      const adresse = gestionApp.getByRole('textbox', { name: 'Adresse du flux ou du site' });
+      await expect(adresse).toBeFocused();
+      await adresse.fill('https://journal.example/absent');
+      await gestionApp.getByRole('button', { name: 'Vérifier' }).click();
+      await expect(gestionApp.getByRole('alert')).toContainText('Aucun flux trouvé.');
+      await adresse.fill('https://journal.example/nouveau');
+      await adresse.press('Enter');
+      const nom = gestionApp.getByRole('textbox', { name: 'Nom' });
+      await expect(nom).toBeFocused();
+      await expect(gestionApp.getByText('<b>Un article de recette</b>')).toBeVisible();
+      await page.screenshot({ animations: 'disabled', path: join(images, taille + '-apercu.png') });
+      await nom.fill('Flux ajouté pour la recette');
+      await gestionApp.getByRole('button', { name: 'Ajouter', exact: true }).click();
+      const ajoute = gestionApp.getByRole('button', { name: /Flux ajouté pour la recette/ });
+      await expect(ajoute).toBeVisible();
+      assert.ok(moteur.reglages().sources.some((s) => s.titre === 'Flux ajouté pour la recette'));
+      await ajoute.click();
+      await gestionApp.getByRole('button', { name: 'Ne plus suivre' }).click();
+      await gestionApp.getByRole('dialog').getByRole('button', { name: 'Ne plus suivre' }).click();
+      await expect(ajoute).toHaveCount(0);
+      assert.equal(moteur.reglages().sources.length, 2);
+      await rubriques();
+      await accueillir();
+      await expect(app.getByRole('heading', { name: 'Aujourd’hui' })).toBeVisible();
+      assert.deepEqual(erreurs, []);
+      console.log(taille + ' OK');
+    } finally { await navigateur.close(); }
+  }
+  console.log('Captures : ' + images);
+} finally {
+  await navigateur?.close();
+  if (sansPort) {
+    delete application.admin.listening;
+    application.admin.emit('close');
+  } else if (application?.admin.listening) {
+    const fin = once(application.admin, 'close');
+    application.admin.closeAllConnections();
+    application.admin.close();
+    await fin;
+  }
+  await application?.supervision.arreter();
+  await rm(dossier, { recursive: true, force: true });
+}

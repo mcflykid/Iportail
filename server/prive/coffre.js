@@ -1,0 +1,140 @@
+// Coffre de clés du portail : les adresses et clés saisies dans l'interface (nouveau widget, nouveau service)
+// sont rangées ici, chiffrées (AES-256-GCM), dans le dossier de données du portail. Le .env du serveur reste lisible
+// en lecture seule : le coffre le complète ou le remplace pour une valeur donnée, il ne l'écrit jamais.
+// Règles : une valeur n'est JAMAIS renvoyée au navigateur (seulement « enregistrée »), jamais journalisée.
+import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+import { existsSync, readFileSync, writeFileSync, renameSync, mkdirSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { SERVICES_RETIRES_DU_PORTAIL } from '../../web/public/services-modele.js';
+import { cleCoffreBoutique } from '../catalogue/services-retires.js';
+
+const NOM = /^[A-Z][A-Z0-9_]{2,63}$/;
+const SUFFIXES = /_(URL|API_KEY|KEY|TOKEN|USERNAME|PASSWORD|ACCOUNT_ID|TUNNEL_ID)$/;
+const ACCES_BOUTIQUE_RETIRES = new Set(SERVICES_RETIRES_DU_PORTAIL.map(cleCoffreBoutique));
+const PREFIXES_RETIRES = ['BESZEL_AGENT_', ...SERVICES_RETIRES_DU_PORTAIL.flatMap((id) => {
+  const prefixe = id.toUpperCase() + '_';
+  return [prefixe, 'BOUTIQUE_' + prefixe];
+})];
+const variableRetiree = (nom) => ACCES_BOUTIQUE_RETIRES.has(nom) ||
+  PREFIXES_RETIRES.some((prefixe) => nom.startsWith(prefixe));
+const MAX_VALEURS = 200;
+export const LIMITE_JETON_LIAISON_XBOX = 8192;
+// Les proxys d'environnement privés partagent ce contexte sans publier de champ d'accès.
+export const CONTEXTE_AIDOT = 'AIDOT_CONTEXTE_INTERNE';
+const STOCKAGE_AIDOT = new Map([
+  ['AIDOT_TERMINAL_ID', 32], ['AIDOT_SESSION_INTERNE', 16_384], ['AIDOT_CACHE_LAN', 131_072],
+]);
+
+function lireCle(dossier, env, exigerCleExistante) {
+  const hex = env.COFFRE_CLE;
+  if (typeof hex === 'string' && /^[0-9a-f]{64}$/i.test(hex)) return Buffer.from(hex, 'hex');
+  const fichier = env.COFFRE_CLE_FICHIER || join(dossier, 'coffre.cle');
+  if (existsSync(fichier)) {
+    const brut = readFileSync(fichier, 'utf8').trim();
+    if (/^[0-9a-f]{64}$/i.test(brut)) return Buffer.from(brut, 'hex');
+    throw new Error('Clé du coffre invalide');
+  }
+  if (exigerCleExistante) throw new Error('Clé du coffre indisponible');
+  const cle = randomBytes(32);                                   // première utilisation : clé aléatoire, droits 600
+  mkdirSync(dossier, { recursive: true, mode: 0o700 });
+  writeFileSync(fichier, cle.toString('hex') + '\n', { mode: 0o600 });
+  return cle;
+}
+
+// `variablesAutorisees` : noms de variables DÉCLARÉS par le portail pour les accès des services (par exemple XBOX_SOURCE, PSN_NPSSO) qui ne finissent pas par un suffixe ci-dessus.
+export function creerCoffre({ dossier, env = process.env, journal = () => {}, variablesAutorisees = [], lectureStricte = false, notifierAiDot }) {
+  const autorisees = new Set(variablesAutorisees);
+  const valide = (nom) => typeof nom === 'string' && NOM.test(nom) && !variableRetiree(nom) &&
+    nom !== CONTEXTE_AIDOT && !STOCKAGE_AIDOT.has(nom) && (SUFFIXES.test(nom) || autorisees.has(nom));
+  const fichier = join(dossier, 'coffre.json');
+  // Un coffre illisible (clé disparue, autre clé, fichier abîmé) n'est plus jamais écrasé : il est mis de côté sous
+  // « coffre.illisible-<date>.json », récupérable si l'on retrouve la bonne clé (amélioration du 26 novembre 2026 ;
+  // avant, une nouvelle clé était créée en silence et la première écriture effaçait tous les jetons saisis).
+  const mettreDeCote = (raison) => {
+    const copie = join(dossier, `coffre.illisible-${new Date().toISOString().replace(/[:.]/g, '-')}.json`);
+    try { renameSync(fichier, copie); journal(`[coffre] ⚠ ${raison} : ancien coffre mis de côté (${copie.split('/').pop()}). Ressaisissez les accès ou remettez la bonne clé.`); }
+    catch { journal(`[coffre] ⚠ ${raison} : impossible de mettre l'ancien coffre de côté.`); }
+  };
+  let cle;
+  try { cle = lireCle(dossier, env, existsSync(fichier)); }
+  catch (e) {
+    if (lectureStricte || e?.message !== 'Clé du coffre indisponible') throw e;
+    mettreDeCote('Clé du coffre introuvable');
+    cle = lireCle(dossier, env, false);
+  }
+  let valeurs = new Map();
+  let version = 0;
+
+  function charger() {
+    if (!existsSync(fichier)) return;
+    const { iv, tag, data } = JSON.parse(readFileSync(fichier, 'utf8'));
+    const d = createDecipheriv('aes-256-gcm', cle, Buffer.from(iv, 'base64'));
+    d.setAuthTag(Buffer.from(tag, 'base64'));
+    const clair = Buffer.concat([d.update(Buffer.from(data, 'base64')), d.final()]).toString('utf8');
+    // Les anciennes valeurs restent chiffrées sur disque jusqu’à la prochaine écriture.
+    valeurs = new Map(Object.entries(JSON.parse(clair)).filter(([nom]) => !variableRetiree(nom)));
+  }
+  function sauver(prochaines) {
+    const iv = randomBytes(12);
+    const c = createCipheriv('aes-256-gcm', cle, iv);
+    const data = Buffer.concat([c.update(JSON.stringify(Object.fromEntries(prochaines)), 'utf8'), c.final()]);
+    const tmp = fichier + '.' + randomBytes(8).toString('hex') + '.tmp';
+    writeFileSync(tmp, JSON.stringify({ v: 1, iv: iv.toString('base64'), tag: c.getAuthTag().toString('base64'), data: data.toString('base64') }),
+      { mode: 0o600, flag: 'wx' });
+    try { renameSync(tmp, fichier); }
+    catch (erreur) {
+      try { rmSync(tmp, { force: true }); } catch { /* Préserver l’erreur d’écriture. */ }
+      throw erreur;
+    }
+  }
+  try { charger(); } catch {
+    if (lectureStricte) throw new Error('Coffre illisible');
+    mettreDeCote('Coffre illisible avec la clé actuelle');
+    journal('[coffre] Les valeurs du .env restent utilisées.');
+    valeurs = new Map();
+  }
+
+  function ecrireLot(entrees, interne = false) {
+    const prochaines = new Map(valeurs);
+    let aEcrire = false;
+    for (const [nom, valeur] of entrees) {
+      if (interne ? !STOCKAGE_AIDOT.has(nom) : !valide(nom)) throw new Error('Nom de valeur invalide');
+      // Les jetons OAuth de liaison Xbox peuvent dépasser la limite des autres champs.
+      const limite = interne ? STOCKAGE_AIDOT.get(nom)
+        : nom === 'XBOX_LIAISON_REFRESH_TOKEN' ? LIMITE_JETON_LIAISON_XBOX : 2048;
+      if (typeof valeur !== 'string' || valeur.length > limite || /[\u0000-\u001f\u007f]/.test(valeur)) throw new Error('Valeur invalide');
+      const v = valeur.trim();
+      if (v) {
+        if (!prochaines.has(nom) && prochaines.size >= MAX_VALEURS) throw new Error('Coffre plein');
+        if (!interne || prochaines.get(nom) !== v) {
+          prochaines.set(nom, v);
+          aEcrire = true;
+        }
+      } else if (prochaines.delete(nom)) {
+        aEcrire = true;
+      }
+    }
+    if (aEcrire) {
+      sauver(prochaines);
+      valeurs = prochaines;
+      if (!interne) version++;
+    }
+  }
+
+  const contexteAiDot = Object.freeze({
+    dossier, notifier: notifierAiDot,
+    lire: (nom) => STOCKAGE_AIDOT.has(nom) ? valeurs.get(nom) : undefined,
+    ecrire: (nom, valeur) => ecrireLot([[nom, valeur]], true),
+  });
+  return {
+    nomValide: valide,
+    lire: (nom) => nom === CONTEXTE_AIDOT ? contexteAiDot : STOCKAGE_AIDOT.has(nom) ? undefined : valeurs.get(nom),
+    noms: () => [...valeurs.keys()].filter((nom) => !STOCKAGE_AIDOT.has(nom)),
+    existe: (nom) => !STOCKAGE_AIDOT.has(nom) && valeurs.has(nom),
+    version: () => version,
+    ecrire(nom, valeur) {
+      ecrireLot([[nom, valeur]]);
+    },
+    ecrireLot: (entrees) => ecrireLot(entrees),
+  };
+}

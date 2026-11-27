@@ -1,0 +1,942 @@
+{
+  "version": 3,
+  "rev": 0,
+  "creditsReglages": [
+    {
+      "titre": "Polices DejaVu",
+      "texte": "Conditions de redistribution incluses dans assets/polices/LICENSE."
+    },
+    {
+      "titre": "Illustrations",
+      "texte": "Pictogrammes et fonds génériques du portail."
+    }
+  ],
+  "reglages": {
+    "grilleMoyenne": true,
+    "langue": "fr",
+    "fond": "/assets/fond/fond.webp",
+    "fondRepli": "/assets/fond/fond.jpg"
+  },
+  "apps": {
+    "plex": {
+      "label": "Plex",
+      "href": "https://plex.example.org/",
+      "icone": "/assets/icons/plex.png",
+      "couleur": "dark"
+    },
+    "kavita": {
+      "label": "Kavita",
+      "href": "https://kavita.example.org/",
+      "icone": "/assets/icons/kavita.svg"
+    },
+    "seerr": {
+      "label": "Seerr",
+      "href": "https://seerr.example.org/",
+      "icone": "/assets/icons/seerr.svg"
+    },
+    "qbittorrent": {
+      "label": "qBittorrent",
+      "href": "https://qbittorrent.example.org/",
+      "icone": "/assets/icons/qbittorrent.svg"
+    },
+    "imprimante": {
+      "label": "Imprimante 3D",
+      "href": "/imprimante",
+      "icone": "/assets/icons/imprimante.png"
+    },
+    "admin": {
+      "label": "Administration",
+      "href": "https://admin.example.org/",
+      "icone": "/assets/icons/portail.png"
+    },
+    "homeassistant": {
+      "label": "Home Assistant",
+      "href": "https://homeassistant.example.org/",
+      "icone": "/assets/icons/home-assistant.svg"
+    },
+    "tautulli": {
+      "label": "Tautulli",
+      "href": "https://tautulli.example.org/",
+      "icone": "/assets/icons/tautulli.svg"
+    },
+    "prowlarr": {
+      "label": "Prowlarr",
+      "href": "https://prowlarr.example.org/",
+      "icone": "/assets/icons/prowlarr.svg"
+    },
+    "sonarr": {
+      "label": "Sonarr",
+      "href": "https://sonarr.example.org/",
+      "icone": "/assets/icons/sonarr.svg"
+    },
+    "radarr": {
+      "label": "Radarr",
+      "href": "https://radarr.example.org/",
+      "icone": "/assets/icons/radarr.svg"
+    },
+    "profilarr": {
+      "label": "Profilarr",
+      "href": "https://profilarr.example.org/",
+      "icone": "/assets/icons/profilarr.svg"
+    },
+    "agregarr": {
+      "label": "Agregarr",
+      "href": "https://agregarr.example.org/",
+      "icone": "/assets/icons/agregarr.svg"
+    },
+    "posterizarr": {
+      "label": "Posterizarr",
+      "href": "https://posterizarr.example.org/",
+      "icone": "/assets/icons/posterizarr.svg"
+    },
+    "synology": {
+      "label": "Synology",
+      "href": "https://synology.example.org/",
+      "icone": "/assets/icons/synology.svg"
+    },
+    "freebox": {
+      "label": "Freebox",
+      "href": "https://freebox.example.org/",
+      "icone": "/assets/icons/freebox.svg"
+    },
+    "hp": {
+      "label": "HP DeskJet 2700",
+      "href": "https://hp.example.org/",
+      "icone": "/assets/icons/hp.svg"
+    }
+  },
+  "dossiers": {
+    "automatisation": {
+      "label": "Automatisation",
+      "enfants": [
+        "sonarr",
+        "radarr",
+        "prowlarr",
+        "profilarr",
+        "agregarr",
+        "posterizarr"
+      ]
+    }
+  },
+  "widgets": {
+    "horloge": {
+      "type": "horloge",
+      "label": "Horloge",
+      "config": {
+        "fuseau": "Europe/Paris",
+        "style": "analogique"
+      }
+    },
+    "meteo": {
+      "type": "meteo",
+      "label": "Météo · Paris",
+      "config": {
+        "ville": "Paris",
+        "lat": 48.8566,
+        "lon": 2.3522
+      }
+    },
+    "lecture": {
+      "type": "lecture",
+      "label": "En cours sur Plex",
+      "config": {}
+    },
+    "sorties": {
+      "type": "sorties",
+      "label": "Prochaines sorties",
+      "config": {}
+    },
+    "disques-nexus": {
+      "type": "disques",
+      "label": "Disques · Nexus",
+      "config": {
+        "source": "nexus"
+      }
+    },
+    "disques-synology": {
+      "type": "disques",
+      "label": "Disques · Synology",
+      "config": {
+        "source": "synology"
+      }
+    },
+    "recents": {
+      "type": "media-recents",
+      "label": "Ajouts récents Plex",
+      "config": {}
+    },
+    "livres": {
+      "type": "media-livres",
+      "label": "Ajouts récents Kavita",
+      "config": {}
+    },
+    "classement": {
+      "type": "media-classement",
+      "label": "Classement annuel",
+      "config": {}
+    },
+    "historique": {
+      "type": "media-historique",
+      "label": "Activité Plex",
+      "config": {}
+    },
+    "ctr-plex": {
+      "type": "prive-conteneur",
+      "label": "Plex",
+      "config": {
+        "conteneur": "plex",
+        "service": "plex"
+      }
+    },
+    "ctr-kavita": {
+      "type": "prive-conteneur",
+      "label": "Kavita",
+      "config": {
+        "conteneur": "kavita",
+        "service": "kavita"
+      }
+    },
+    "ctr-tautulli": {
+      "type": "prive-conteneur",
+      "label": "Tautulli",
+      "config": {
+        "conteneur": "tautulli",
+        "service": "tautulli"
+      }
+    },
+    "ctr-gluetun": {
+      "type": "prive-conteneur",
+      "label": "Gluetun",
+      "config": {
+        "conteneur": "gluetun",
+        "service": "gluetun"
+      }
+    },
+    "ctr-qbittorrent": {
+      "type": "prive-conteneur",
+      "label": "qBittorrent",
+      "config": {
+        "conteneur": "qbittorrent",
+        "service": "qbittorrent"
+      }
+    },
+    "ctr-cross-seed": {
+      "type": "prive-conteneur",
+      "label": "Cross-seed",
+      "config": {
+        "conteneur": "cross-seed"
+      }
+    },
+    "ctr-prowlarr": {
+      "type": "prive-conteneur",
+      "label": "Prowlarr",
+      "config": {
+        "conteneur": "prowlarr",
+        "service": "prowlarr"
+      }
+    },
+    "ctr-sonarr": {
+      "type": "prive-conteneur",
+      "label": "Sonarr",
+      "config": {
+        "conteneur": "sonarr",
+        "service": "sonarr"
+      }
+    },
+    "ctr-radarr": {
+      "type": "prive-conteneur",
+      "label": "Radarr",
+      "config": {
+        "conteneur": "radarr",
+        "service": "radarr"
+      }
+    },
+    "ctr-seerr": {
+      "type": "prive-conteneur",
+      "label": "Seerr",
+      "config": {
+        "conteneur": "seerr",
+        "service": "seerr"
+      }
+    },
+    "ctr-profilarr": {
+      "type": "prive-conteneur",
+      "label": "Profilarr",
+      "config": {
+        "conteneur": "profilarr"
+      }
+    },
+    "ctr-agregarr": {
+      "type": "prive-conteneur",
+      "label": "Agregarr",
+      "config": {
+        "conteneur": "agregarr"
+      }
+    },
+    "ctr-posterizarr": {
+      "type": "prive-conteneur",
+      "label": "Posterizarr",
+      "config": {
+        "conteneur": "posterizarr",
+        "service": "posterizarr"
+      }
+    },
+    "ctr-anycubic-cloud-page": {
+      "type": "prive-conteneur",
+      "label": "Anycubic Cloud",
+      "config": {
+        "conteneur": "anycubic-cloud-page"
+      }
+    },
+    "ctr-portail": {
+      "type": "prive-conteneur",
+      "label": "Portail",
+      "config": {
+        "conteneur": "portail"
+      }
+    },
+    "conteneurs": {
+      "type": "prive-conteneurs",
+      "label": "Conteneurs",
+      "config": {}
+    },
+    "lumieres": {
+      "type": "prive-lumieres",
+      "label": "Lumières",
+      "config": {}
+    },
+    "app-freebox": {
+      "type": "prive-appareil",
+      "label": "Freebox",
+      "config": {
+        "appareil": "freebox"
+      }
+    },
+    "app-synology": {
+      "type": "prive-appareil",
+      "label": "Synology",
+      "config": {
+        "appareil": "synology"
+      }
+    },
+    "app-imprimante": {
+      "type": "prive-appareil",
+      "label": "Imprimante HP",
+      "config": {
+        "appareil": "imprimante"
+      }
+    },
+    "app-playstation": {
+      "type": "prive-appareil",
+      "label": "PlayStation",
+      "config": {
+        "appareil": "playstation"
+      }
+    },
+    "app-xbox": {
+      "type": "prive-appareil",
+      "label": "Xbox",
+      "config": {
+        "appareil": "xbox"
+      }
+    },
+    "app-appletv": {
+      "type": "prive-appareil",
+      "label": "Apple TV",
+      "config": {
+        "appareil": "appletv"
+      }
+    },
+    "serveur-nexus": {
+      "type": "prive-serveur",
+      "label": "Nexus",
+      "config": {
+        "machine": "nexus"
+      }
+    },
+    "serveur-synology": {
+      "type": "prive-serveur",
+      "label": "Synology DS1813+",
+      "config": {
+        "machine": "synology"
+      }
+    },
+    "serveur-freebox": {
+      "type": "prive-serveur",
+      "label": "Freebox Delta",
+      "config": {
+        "machine": "freebox"
+      }
+    },
+    "reseau-domestique": {
+      "type": "prive-reseau",
+      "label": "Réseau domestique",
+      "config": {}
+    },
+    "kobra": {
+      "type": "prive-imprimante3d",
+      "label": "Anycubic Kobra S1",
+      "config": {}
+    },
+    "ace": {
+      "type": "prive-ace",
+      "label": "ACE 2 Pro",
+      "config": {}
+    },
+    "stats-buse": {
+      "type": "prive-stats-buse",
+      "label": "Buse",
+      "config": {
+        "fenetre": "24h"
+      }
+    },
+    "stats-plateau": {
+      "type": "prive-stats-plateau",
+      "label": "Plateau",
+      "config": {
+        "fenetre": "24h"
+      }
+    },
+    "stats-ace-humidite": {
+      "type": "prive-stats-ace-humidite",
+      "label": "Humidité ACE 2 Pro",
+      "config": {
+        "fenetre": "24h"
+      }
+    },
+    "stats-ace-temperature": {
+      "type": "prive-stats-ace-temperature",
+      "label": "Température ACE 2 Pro",
+      "config": {
+        "fenetre": "24h"
+      }
+    },
+    "stats-freebox": {
+      "type": "prive-stats-freebox",
+      "label": "Débits Freebox · 24 h",
+      "config": {
+        "fenetre": "24h"
+      }
+    },
+    "stats-equipements": {
+      "type": "prive-stats-equipements",
+      "label": "Températures des équipements · 24 h",
+      "config": {
+        "fenetre": "24h"
+      }
+    },
+    "stats-cpu": {
+      "type": "prive-stats-cpu",
+      "label": "CPU de Nexus",
+      "config": {
+        "fenetre": "24h"
+      }
+    },
+    "stats-memoire": {
+      "type": "prive-stats-memoire",
+      "label": "Mémoire de Nexus",
+      "config": {
+        "fenetre": "24h"
+      }
+    },
+    "stats-reseau": {
+      "type": "prive-stats-reseau",
+      "label": "Réseau de Nexus",
+      "config": {
+        "fenetre": "24h"
+      }
+    }
+  },
+  "pages": [
+    {
+      "id": "page-1",
+      "elements": [
+        {
+          "type": "widget",
+          "id": "horloge",
+          "col": 0,
+          "lig": 0,
+          "w": 2,
+          "h": 2
+        },
+        {
+          "type": "widget",
+          "id": "meteo",
+          "col": 2,
+          "lig": 0,
+          "w": 2,
+          "h": 2
+        },
+        {
+          "type": "widget",
+          "id": "sorties",
+          "col": 4,
+          "lig": 0,
+          "w": 4,
+          "h": 2
+        },
+        {
+          "type": "dossier",
+          "id": "automatisation",
+          "col": 10,
+          "lig": 0,
+          "w": 1,
+          "h": 1
+        },
+        {
+          "type": "app",
+          "id": "qbittorrent",
+          "col": 11,
+          "lig": 0,
+          "w": 1,
+          "h": 1
+        },
+        {
+          "type": "app",
+          "id": "imprimante",
+          "col": 10,
+          "lig": 1,
+          "w": 1,
+          "h": 1
+        },
+        {
+          "type": "widget",
+          "id": "lecture",
+          "col": 4,
+          "lig": 2,
+          "w": 2,
+          "h": 2
+        },
+        {
+          "type": "app",
+          "id": "admin",
+          "col": 10,
+          "lig": 2,
+          "w": 1,
+          "h": 1
+        },
+        {
+          "type": "widget",
+          "id": "recents",
+          "col": 0,
+          "lig": 2,
+          "w": 4,
+          "h": 4
+        },
+        {
+          "type": "widget",
+          "id": "livres",
+          "col": 6,
+          "lig": 2,
+          "w": 4,
+          "h": 4
+        },
+        {
+          "type": "app",
+          "id": "tautulli",
+          "col": 11,
+          "lig": 2,
+          "w": 1,
+          "h": 1
+        },
+        {
+          "type": "app",
+          "id": "homeassistant",
+          "col": 10,
+          "lig": 3,
+          "w": 1,
+          "h": 1
+        }
+      ]
+    },
+    {
+      "id": "page-2",
+      "elements": [
+        {
+          "type": "widget",
+          "id": "classement",
+          "col": 0,
+          "lig": 0,
+          "w": 4,
+          "h": 6
+        },
+        {
+          "type": "widget",
+          "id": "historique",
+          "col": 4,
+          "lig": 0,
+          "w": 4,
+          "h": 2
+        },
+        {
+          "type": "widget",
+          "id": "disques-nexus",
+          "col": 4,
+          "lig": 2,
+          "w": 4,
+          "h": 2
+        },
+        {
+          "type": "widget",
+          "id": "disques-synology",
+          "col": 4,
+          "lig": 4,
+          "w": 4,
+          "h": 2
+        },
+        {
+          "type": "app",
+          "id": "synology",
+          "col": 8,
+          "lig": 0,
+          "w": 1,
+          "h": 1
+        },
+        {
+          "type": "app",
+          "id": "freebox",
+          "col": 9,
+          "lig": 0,
+          "w": 1,
+          "h": 1
+        },
+        {
+          "type": "app",
+          "id": "hp",
+          "col": 8,
+          "lig": 1,
+          "w": 1,
+          "h": 1
+        }
+      ]
+    },
+    {
+      "id": "page-3",
+      "elements": [
+        {
+          "type": "widget",
+          "id": "ctr-plex",
+          "col": 0,
+          "lig": 0,
+          "w": 4,
+          "h": 2
+        },
+        {
+          "type": "widget",
+          "id": "ctr-kavita",
+          "col": 4,
+          "lig": 0,
+          "w": 4,
+          "h": 2
+        },
+        {
+          "type": "widget",
+          "id": "ctr-tautulli",
+          "col": 0,
+          "lig": 2,
+          "w": 4,
+          "h": 2
+        },
+        {
+          "type": "widget",
+          "id": "ctr-gluetun",
+          "col": 4,
+          "lig": 2,
+          "w": 4,
+          "h": 2
+        },
+        {
+          "type": "widget",
+          "id": "ctr-qbittorrent",
+          "col": 0,
+          "lig": 4,
+          "w": 4,
+          "h": 2
+        },
+        {
+          "type": "widget",
+          "id": "ctr-prowlarr",
+          "col": 4,
+          "lig": 4,
+          "w": 4,
+          "h": 2
+        },
+        {
+          "type": "systeme",
+          "id": "maison",
+          "col": 8,
+          "lig": 0,
+          "w": 1,
+          "h": 1
+        },
+        {
+          "type": "widget",
+          "id": "ctr-cross-seed",
+          "col": 8,
+          "lig": 1,
+          "w": 2,
+          "h": 2
+        },
+        {
+          "type": "widget",
+          "id": "ctr-profilarr",
+          "col": 8,
+          "lig": 3,
+          "w": 2,
+          "h": 2
+        },
+        {
+          "type": "systeme",
+          "id": "fichiers",
+          "col": 9,
+          "lig": 0,
+          "w": 1,
+          "h": 1
+        },
+        {
+          "type": "widget",
+          "id": "ctr-agregarr",
+          "col": 10,
+          "lig": 0,
+          "w": 2,
+          "h": 2
+        }
+      ],
+      "prive": true
+    },
+    {
+      "id": "page-3-suite",
+      "elements": [
+        {
+          "type": "widget",
+          "id": "ctr-sonarr",
+          "col": 0,
+          "lig": 0,
+          "w": 4,
+          "h": 2
+        },
+        {
+          "type": "widget",
+          "id": "ctr-radarr",
+          "col": 4,
+          "lig": 0,
+          "w": 4,
+          "h": 2
+        }
+      ],
+      "prive": true
+    },
+    {
+      "id": "page-4",
+      "prive": true,
+      "elements": [
+        {
+          "type": "widget",
+          "id": "app-freebox",
+          "col": 0,
+          "lig": 0,
+          "w": 4,
+          "h": 2
+        },
+        {
+          "type": "widget",
+          "id": "app-synology",
+          "col": 4,
+          "lig": 0,
+          "w": 4,
+          "h": 2
+        },
+        {
+          "type": "widget",
+          "id": "app-imprimante",
+          "col": 0,
+          "lig": 2,
+          "w": 4,
+          "h": 2
+        },
+        {
+          "type": "widget",
+          "id": "app-playstation",
+          "col": 4,
+          "lig": 2,
+          "w": 4,
+          "h": 2
+        },
+        {
+          "type": "widget",
+          "id": "app-xbox",
+          "col": 0,
+          "lig": 4,
+          "w": 4,
+          "h": 2
+        },
+        {
+          "type": "widget",
+          "id": "app-appletv",
+          "col": 4,
+          "lig": 4,
+          "w": 4,
+          "h": 2
+        },
+        {
+          "type": "widget",
+          "id": "lumieres",
+          "col": 8,
+          "lig": 0,
+          "w": 4,
+          "h": 2
+        }
+      ]
+    },
+    {
+      "id": "page-5",
+      "prive": true,
+      "elements": [
+        {
+          "type": "widget",
+          "id": "serveur-nexus",
+          "col": 0,
+          "lig": 0,
+          "w": 4,
+          "h": 6
+        },
+        {
+          "type": "widget",
+          "id": "serveur-synology",
+          "col": 4,
+          "lig": 0,
+          "w": 4,
+          "h": 6
+        },
+        {
+          "type": "widget",
+          "id": "serveur-freebox",
+          "col": 8,
+          "lig": 0,
+          "w": 4,
+          "h": 6
+        }
+      ]
+    },
+    {
+      "id": "page-6",
+      "prive": true,
+      "elements": [
+        {
+          "type": "widget",
+          "id": "reseau-domestique",
+          "col": 0,
+          "lig": 0,
+          "w": 10,
+          "h": 6
+        }
+      ]
+    },
+    {
+      "id": "page-7",
+      "prive": true,
+      "elements": [
+        {
+          "type": "widget",
+          "id": "kobra",
+          "col": 0,
+          "lig": 0,
+          "w": 4,
+          "h": 2
+        },
+        {
+          "type": "widget",
+          "id": "ace",
+          "col": 0,
+          "lig": 2,
+          "w": 4,
+          "h": 2
+        },
+        {
+          "type": "widget",
+          "id": "stats-buse",
+          "col": 4,
+          "lig": 0,
+          "w": 4,
+          "h": 2
+        },
+        {
+          "type": "widget",
+          "id": "stats-plateau",
+          "col": 4,
+          "lig": 2,
+          "w": 4,
+          "h": 2
+        },
+        {
+          "type": "widget",
+          "id": "stats-ace-humidite",
+          "col": 0,
+          "lig": 4,
+          "w": 4,
+          "h": 2
+        },
+        {
+          "type": "widget",
+          "id": "stats-ace-temperature",
+          "col": 4,
+          "lig": 4,
+          "w": 4,
+          "h": 2
+        }
+      ]
+    },
+    {
+      "id": "page-8",
+      "prive": true,
+      "elements": [
+        {
+          "type": "widget",
+          "id": "stats-freebox",
+          "col": 0,
+          "lig": 0,
+          "w": 4,
+          "h": 2
+        },
+        {
+          "type": "widget",
+          "id": "stats-equipements",
+          "col": 4,
+          "lig": 0,
+          "w": 4,
+          "h": 2
+        },
+        {
+          "type": "widget",
+          "id": "stats-cpu",
+          "col": 0,
+          "lig": 2,
+          "w": 4,
+          "h": 2
+        },
+        {
+          "type": "widget",
+          "id": "stats-memoire",
+          "col": 4,
+          "lig": 2,
+          "w": 4,
+          "h": 2
+        },
+        {
+          "type": "widget",
+          "id": "stats-reseau",
+          "col": 0,
+          "lig": 4,
+          "w": 4,
+          "h": 2
+        }
+      ]
+    }
+  ],
+  "dock": [
+    "plex",
+    "kavita",
+    "seerr",
+    "reglages"
+  ]
+}

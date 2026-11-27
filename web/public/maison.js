@@ -1,0 +1,672 @@
+import { equiperFenetre, restaurerFenetre } from './fenetres.js';
+// Fenêtre Maison : lumières, aperçu protégé de la caméra et appareils du foyer.
+import { el, svg, jsonGet } from './dom.js';
+import { api } from './connexion.js';
+import { curseurLumiere as curseur, temperatureLumiere } from './curseur-lumiere.js';
+import { FILTRES_ACTIVITE, jourActiviteMaison, rendreActiviteMaison } from './maison-activite.js';
+import { chargerFeuilleMaison, creerFeuilleLampe, installerAppuiLong } from './maison-lampe.js';
+import { vueEnergie, formatDuree, DEMO_ENERGIE } from './maison-energie.js';
+import { ouvrirReglagesMaison } from './maison-reglages.js';
+import { cameraWidget, fermerDirectCamera } from './widgets.js';
+import { resumeAppleTv } from './widgets-appareils.js';
+import { boutonTelecommande, etatTelecommande, messageFreebox } from './telecommande.js';
+import { grouperLumieresParPiece, iconePiece, libelleEtatLumiere, libelleCauseLumiere, resumeLumieres, filtrerLumieres, FILTRES_LUMIERES, SCENES, planScene, reglerCurseur } from './maison-modele.js';
+
+import { creerCommandesLampe, envoyerCommandeLampe } from './maison-commandes.js';
+
+const ICONES_PIECES = {
+  lit: ['M3 12V6h18v12', 'M3 10h18v8', 'M7 10V7h4v3', 'M13 10V7h4v3'],
+  eau: ['M12 3C9 7 6 10 6 14a6 6 0 0012 0c0-4-3-7-6-11z'],
+  cuisine: ['M4 3v8a3 3 0 006 0V3', 'M7 3v18', 'M17 3v18', 'M17 3c3 2 3 6 0 8'],
+  salon: ['M4 11V8a2 2 0 012-2h12a2 2 0 012 2v3', 'M3 11h18v8H3z', 'M5 19v2', 'M19 19v2'],
+  bureau: ['M3 5h18v12H3z', 'M8 21h8', 'M12 17v4', 'M8 9h8'],
+  maison: ['M3 11l9-8 9 8', 'M5 10v11h14V10', 'M9 21v-7h6v7'],
+};
+const heureFrise = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' });
+const dessinerIcone = (nom) => svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, (ICONES_PIECES[iconePiece(nom)] || ICONES_PIECES.maison).map((d) => svg('path', { d })));
+
+
+function fabriquerFenetre(onglet, pieceInitiale, exemple, surDisposition) {
+  const dialogue = el('dialog', { classe: 'maison-fenetre', 'aria-label': 'Maison', closedby: 'any' });
+  const feuilles = el('div', { classe: 'maison-feuilles' });
+  const titre = el('h1', { texte: 'Maison', autofocus: true, tabindex: -1 });
+  const barre = el('header', { classe: 'maison-entete' }, el('div', { classe: 'maison-titre' }, titre));
+  // La croix reste accessible avec le trait d’accueil et la touche Échap.
+  barre.prepend(el('button', { type: 'button', classe: 'maison-fermer', 'aria-label': 'Fermer Maison', title: 'Fermer Maison',
+    onclick: () => dialogue.close() }, '✕'));
+  if (!exemple) {
+    const icone = svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' },
+      svg('circle', { cx: 12, cy: 12, r: 3 }),
+      svg('path', { d: 'M10 2h4l.6 2.7 1.6.9 2.7-.8 2 3.4-2 2v1.9l2 2-2 3.4-2.8-.8-1.5.9L14 21h-4l-.6-2.7-1.6-.9-2.7.8-2-3.4 2-2v-1.9l-2-2 2-3.4 2.7.8 1.6-.9z' }));
+    barre.append(el('button', { type: 'button', classe: 'maison-ouvrir-reglages', 'aria-label': 'Réglages de Maison',
+      'aria-haspopup': 'dialog', title: 'Réglages de Maison', onclick: () => ouvrirReglagesMaison(feuilles, {
+        scenes: scenesChargees,
+        apresTarif: (disposition) => {
+          surDisposition(disposition);
+          if (dialogue.open) void actualiserEnergie(true);
+        },
+        apresLumieres: () => { if (dialogue.open) void actualiserLampes(true); },
+      }) }, icone));
+  }
+  const onglets = el('div', { classe: 'maison-onglets', role: 'tablist', 'aria-label': 'Sections Maison' });
+  const contenu = el('div', { classe: 'maison-contenu' });
+  const statut = el('p', { classe: 'maison-statut', role: 'status', 'aria-live': 'polite', hidden: true });
+  dialogue.append(barre, contenu, statut, onglets);
+  const vues = exemple ? ['Lumières', 'Caméras', 'Énergie', 'Activité'] : ['Lumières', 'Caméras', 'Énergie', 'Activité', 'Appareils'];
+  let piece = pieceInitiale, donneesEnergie = exemple ? DEMO_ENERGIE : null, periode = 'jour', appareil = '';
+  const lectures = new Map();
+  const controle = new AbortController();
+  const panneaux = new Map();
+  const files = new Map();
+  const cartes = new Map();
+  const vuesEnergie = new Map();
+  let actif, filtre = 'toutes', enScene = false, scenesNatives = [], lampes = [], demo = false, historique;
+  let boucle, relecture, revision = 0, inventaire, sections = [];
+  let scenesChargees, energieAffichee = false, energieParLampe = new Map(), frises = new Map();
+  const vide = (texte) => el('p', { classe: 'maison-vide', role: 'status', texte });
+  const boutons = new Map();
+  for (const nom of vues) {
+    const index = panneaux.size;
+    const id = 'maison-onglet-' + index;
+    const panneau = el('div', { classe: 'maison-panneau', id: 'maison-panneau-' + index, role: 'tabpanel',
+      'aria-labelledby': id, inert: true, tabindex: '0' });
+    panneaux.set(nom, panneau);
+    contenu.append(panneau);
+    const b = el('button', { type: 'button', role: 'tab', id, 'aria-controls': panneau.id, 'aria-selected': 'false', tabindex: '-1', texte: nom });
+    b.addEventListener('click', () => afficherVue(nom));
+    b.addEventListener('keydown', (e) => {
+      if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) return;
+      e.preventDefault();
+      const i = vues.indexOf(nom);
+      const prochain = e.key === 'Home' ? vues[0] : e.key === 'End' ? vues.at(-1)
+        : vues[(i + (e.key === 'ArrowRight' ? 1 : vues.length - 1)) % vues.length];
+      boutons.get(prochain).focus(); afficherVue(prochain);
+    });
+    boutons.set(nom, b); onglets.append(b);
+  }
+
+  const lumiere = panneaux.get('Lumières');
+  lumiere.classList.add('maison-panneau-lumieres');
+  const pieces = el('div', { classe: 'maison-pieces' });
+  const salles = el('div', { classe: 'maison-salles' });
+  const pastilles = el('div', { classe: 'maison-pastilles', role: 'group', 'aria-label': 'Filtrer les lumières' });
+  const scenes = el('div', { classe: 'maison-scenes', role: 'group', 'aria-label': 'Scènes' });
+  const aucuneLampe = vide('Chargement des lumières…');
+  const navigationPieces = el('nav', { classe: 'maison-pastilles', 'aria-label': 'Pièces' });
+  const zoneLampes = el('div', { classe: 'maison-zone-lampes' }, navigationPieces, pieces);
+  // Cause d'un problème de source (pont Hue injoignable, compte AiDot bloqué…), sans adresse ni secret.
+  const alerteLampes = el('p', { classe: 'maison-feuille-note', role: 'status', hidden: true });
+  lumiere.append(alerteLampes, aucuneLampe, zoneLampes);
+  zoneLampes.hidden = true;
+  pieces.append(pastilles, scenes, salles);
+  const boutonsFiltres = FILTRES_LUMIERES.map(([id, nom]) => {
+    const compteur = el('strong');
+    const bouton = el('button', { type: 'button', classe: 'maison-pastille',
+      onclick: () => { filtre = id; afficherFiltres(); } }, compteur, el('span', { texte: nom }));
+    pastilles.append(bouton);
+    return { id, compteur, bouton };
+  });
+
+  function message(texte) {
+    if (controle.signal.aborted) return;
+    statut.textContent = texte;
+    statut.hidden = !texte;
+  }
+
+  function relireApresCommande() {
+    if (controle.signal.aborted) return;
+    clearTimeout(relecture);
+    relecture = setTimeout(() => { void actualiserLampes(true); }, 400);
+  }
+
+  function fileLampe(lampe) {
+    if (!files.has(lampe.id)) {
+      const file = creerCommandesLampe(lampe, (action, valeur) => envoyerCommandeLampe(lampe.id, action, valeur), () => {
+        if (controle.signal.aborted) return;
+        if (cartes.get(lampe.id)?.actualiser()) afficherFiltres();
+        if (!file.enCours()) relireApresCommande();
+      });
+      files.set(lampe.id, { file, revision: 0 });
+    }
+    return files.get(lampe.id);
+  }
+
+  function commander(lampe, action, valeur, pause) {
+    const entree = fileLampe(lampe);
+    entree.revision = ++revision;
+    return entree.file.ajouter(action, valeur, pause);
+  }
+
+  function reafficherTrait() {
+    if (!dialogue.open || controle.signal.aborted) return;
+    // L'ouverture d'un dialogue enfant masque le popover système du parent.
+    const trait = dialogue.querySelector('.trait-accueil[popover]');
+    if (trait && !trait.matches(':popover-open')) trait.showPopover();
+  }
+
+  let feuilleLampe, ancreLampe;
+  function carteLumiere(lampe) {
+    const { file } = fileLampe(lampe);
+    const carte = el('article', { classe: lampe.groupe ? 'maison-lumiere maison-lumiere-groupe' : 'maison-lumiere' });
+    const bascule = el('button', { type: 'button', classe: 'maison-bascule' },
+      svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, svg('path', { d: 'M9.5 17.5h5M10 21h4M12 3a6 6 0 00-3.6 10.8c.7.6 1.1 1.3 1.1 2.2h5c0-.9.4-1.6 1.1-2.2A6 6 0 0012 3z' })));
+    const nom = el('h3', { texte: lampe.nom || 'Lumière' });
+    const etat = el('p', { classe: 'maison-lumiere-etat' });
+    const duree = el('p', { classe: 'maison-lumiere-duree', hidden: true });
+    const enCours = el('span', { classe: 'maison-lumiere-attente', role: 'status', hidden: true, texte: 'En cours…' });
+    const details = el('div', { classe: 'maison-lumiere-details' });
+    const frise = el('div');
+    const corps = el('button', { type: 'button', classe: 'maison-lumiere-corps', 'aria-expanded': 'false',
+      'aria-label': `Réglages de ${lampe.nom || 'la lumière'}` }, el('div', {}, nom, etat, duree));
+    carte.append(el('div', { classe: 'maison-lumiere-tete' }, corps, bascule, enCours), details);
+    const controles = [];
+    let ouverte = false, feuille;
+    function ouvrirLampe(source) {
+      if (feuilleLampe?.open || !disponible()) return;
+      feuille = creerFeuilleLampe({ file, commander: (action, valeur, pause) => commander(lampe, action, valeur, pause),
+        source, autorise: disponible, signal: controle.signal });
+      feuilleLampe = feuille.dialogue;
+      ancreLampe = source;
+      feuilleLampe.addEventListener('close', () => {
+        feuille = null;
+        reafficherTrait();
+      }, { once: true });
+      feuilles.append(feuilleLampe);
+      feuilleLampe.showModal();
+    }
+    const disponible = () => !lampe.sansCommande && !demo && !controle.signal.aborted && dialogue.open;
+    for (const bouton of [bascule, corps]) installerAppuiLong(bouton, () => ouvrirLampe(bouton));
+    let derniereFrise, dernierEtat;
+
+    function ajouterCurseur(options, action, lire, valeurCommande = (v) => v) {
+      const envoyer = (valeur) => {
+        const courant = file.etat();
+        if (!lampe.sansCommande && !demo && courant.etat !== 'indisponible' && lire(courant) !== valeur) void executer(action, valeurCommande(valeur, courant), 180);
+      };
+      const label = curseur({ ...options, valeur: lire(lampe), action: envoyer });
+      const input = label.querySelector('input');
+      const sortie = label.querySelector('output');
+      input.addEventListener('input', () => envoyer(reglerCurseur(input.value, options.min, options.max)));
+      controles.push((courant) => {
+        input.disabled = lampe.sansCommande || demo || courant.etat === 'indisponible';
+        const valeur = lire(courant);
+        if (Number(input.value) === valeur) return;
+        input.value = valeur;
+        sortie.textContent = options.formater?.(valeur) ?? `${valeur}${options.unite ?? ''}`;
+      });
+      details.append(label);
+    }
+    if (lampe.capacites?.luminosite) ajouterCurseur({ legende: 'Luminosité', min: 1, max: 100, unite: ' %' },
+      'luminosite', (l) => l.luminosite ?? 100);
+    if (lampe.capacites?.couleur) ajouterCurseur({ legende: 'Teinte', min: 0, max: 360, unite: '°' },
+      'teinte', (l) => l.teinte?.h ?? 0, (h, l) => ({ h, s: l.teinte?.s ?? 100 }));
+    if (lampe.capacites?.blanc && lampe.kelvin) {
+      const min = Number(lampe.kelvin.min) || 2000, max = Number(lampe.kelvin.max) || 6500;
+      ajouterCurseur({ legende: 'Blanc', min, max, pas: 50, formater: temperatureLumiere },
+        'blanc', (l) => Number(l.kelvin?.actuel) || min);
+    }
+    details.append(frise);
+
+    async function executer(action, valeur, pause) {
+      message('');
+      if (await commander(lampe, action, valeur, pause) === false) message('La commande a échoué.');
+    }
+
+    function actualiser() {
+      const courant = file.etat();
+      const change = dernierEtat !== courant.etat;
+      if (change) {
+        dernierEtat = courant.etat;
+        const allumee = courant.etat === 'on';
+        carte.classList.toggle('etat-on', allumee);
+        carte.classList.toggle('etat-off', courant.etat === 'off');
+        carte.classList.toggle('etat-indisponible', courant.etat === 'indisponible');
+        bascule.setAttribute('aria-label', `${allumee ? 'Éteindre' : 'Allumer'} ${lampe.nom}`);
+        bascule.setAttribute('aria-pressed', String(allumee));
+      }
+      bascule.disabled = lampe.sansCommande || demo || courant.etat === 'indisponible';
+      const libelle = libelleEtatLumiere(courant);
+      if (etat.textContent !== libelle) etat.textContent = libelle;
+      etat.title = libelleCauseLumiere(courant);
+      etat.hidden = file.enAttenteAffichee();
+      enCours.hidden = !etat.hidden;
+      if (feuille?.dialogue.open) feuille.actualiser();
+      for (const actualiserCurseur of controles) actualiserCurseur(courant);
+      return change;
+    }
+
+    function actualiserSuivi() {
+      const minutes = energieParLampe.get(lampe.id);
+      duree.hidden = !Number.isFinite(minutes);
+      if (!duree.hidden) duree.textContent = `${formatDuree(minutes)} aujourd’hui`;
+      const periodes = frises.get(lampe.id);
+      corps.disabled = !controles.length && !periodes;
+      if (!ouverte || derniereFrise === periodes) return;
+      derniereFrise = periodes;
+      frise.replaceChildren(...(periodes ? [creerFrise(lampe, periodes)] : []));
+    }
+    corps.addEventListener('click', () => {
+      ouverte = !ouverte;
+      carte.classList.toggle('ouverte', ouverte);
+      corps.setAttribute('aria-expanded', String(ouverte));
+      if (ouverte) actualiserSuivi();
+    });
+    bascule.addEventListener('click', () => void executer(file.etat().etat === 'on' ? 'eteindre' : 'allumer'));
+    actualiser();
+    actualiserSuivi();
+    return { noeud: carte, actualiser, actualiserSuivi };
+  }
+
+  function creerFrise(lampe, periodes) {
+    const piste = svg('svg', { viewBox: '0 0 100 8', preserveAspectRatio: 'none', class: 'maison-frise', role: 'img', 'aria-label': 'Historique des dernières 24 heures pour ' + (lampe.nom || 'la lumière') });
+    for (const periode of periodes) {
+      const debut = Number(periode.debut) * 1000, fin = Number(periode.fin) * 1000;
+      if (!Number.isFinite(debut) || !Number.isFinite(fin)) continue;
+      const gauche = Math.max(0, Math.min(100, 100 * (debut - historique.debut) / (historique.fin - historique.debut)));
+      const largeur = Math.max(0, Math.min(100 - gauche, 100 * (fin - debut) / (historique.fin - historique.debut)));
+      const nom = periode.etat === 'on' ? 'Allumée' : periode.etat === 'off' ? 'Éteinte' : 'Indisponible';
+      piste.append(svg('rect', { x: gauche, width: largeur, height: 8, y: 0, class: 'maison-frise-segment ' + periode.etat },
+        [svg('title', { texte: `${nom} · ${heureFrise.format(debut)} → ${heureFrise.format(fin)}` })]));
+    }
+    return el('div', { classe: 'maison-frise-bloc' }, el('span', { texte: '24 h' }), piste);
+  }
+
+  function etatsLampes() { return lampes.map((l) => fileLampe(l).file.etat()); }
+
+  function afficherFiltres() {
+    const etats = etatsLampes();
+    const resume = resumeLumieres(etats);
+    const visibles = new Set(filtrerLumieres(etats, filtre).map((l) => l.id));
+    for (const { id, compteur, bouton } of boutonsFiltres) {
+      const total = String(resume[id]);
+      if (compteur.textContent !== total) compteur.textContent = total;
+      const masque = id !== 'toutes' && resume[id] === 0 && filtre !== id;
+      if (bouton.hidden !== masque) bouton.hidden = masque;
+      const selectionne = String(filtre === id);
+      if (bouton.getAttribute('aria-pressed') !== selectionne) bouton.setAttribute('aria-pressed', selectionne);
+    }
+    let affichage = false;
+    for (const { nom, noeud, lampes: membres } of sections) {
+      let visible = false;
+      for (const l of membres) {
+        const montre = visibles.has(l.id);
+        const carte = cartes.get(l.id).noeud;
+        if (carte.hidden === montre) carte.hidden = !montre;
+        visible ||= montre;
+      }
+      const masque = !visible || Boolean(piece && piece !== nom);
+      if (noeud.hidden !== masque) noeud.hidden = masque;
+      affichage ||= !noeud.hidden;
+    }
+    if (videCategorie.hidden !== affichage) videCategorie.hidden = affichage;
+  }
+
+  function afficherScenes() {
+    scenes.replaceChildren(
+      ...scenesNatives.map((sc) => el('button', { type: 'button', classe: 'maison-scene maison-scene-native',
+        onclick: () => lancerScene(sc, true), texte: sc.nom })),
+      ...SCENES.map((sc) => el('button', { type: 'button', classe: 'maison-scene',
+        onclick: () => lancerScene(sc, false), texte: sc.nom })));
+    actualiserBoutonsScenes();
+  }
+
+  function actualiserBoutonsScenes() {
+    for (const bouton of scenes.children) bouton.disabled = enScene || demo;
+  }
+
+  async function lancerScene(scene, native) {
+    if (enScene || demo) return;
+    const commandes = native ? [] : planScene(scene.id, etatsLampes().filter((l) => !l.groupe && !l.sansCommande));
+    if (!native && !commandes.length) { message('Rien à changer : les lumières sont déjà dans cet état.'); return; }
+    enScene = true;
+    actualiserBoutonsScenes();
+    message(`${scene.nom} : en cours…`);
+    try {
+      if (native) {
+        const rep = await api('prive/scenes/activer', { method: 'POST', corps: { id: scene.id } });
+        message(rep.ok ? `${scene.nom} : terminé.` : rep.statut === 409
+          ? 'Une scène est déjà en cours.' : `${scene.nom} : impossible (lampe indisponible ?).`);
+      } else {
+        const resultats = await Promise.all(commandes.map(({ lampe, action, valeur }) =>
+          commander(lampe, action === 'basculer' ? (lampe.etat === 'on' ? 'eteindre' : 'allumer') : action, valeur)));
+        const echecs = resultats.filter((ok) => ok === false).length;
+        message(echecs ? `${scene.nom} : ${echecs} commande(s) ont échoué.` : `${scene.nom} : terminé.`);
+      }
+    } catch { message(`${scene.nom} : impossible.`); }
+    finally {
+      enScene = false;
+      actualiserBoutonsScenes();
+      relireApresCommande();
+    }
+  }
+
+  function navigation(zone, liste, choix, selectionner) {
+    const boutons = liste.map(([id, nom]) => {
+      const bouton = el('button', { type: 'button', classe: 'maison-pastille', texte: nom,
+        'aria-pressed': String(choix === id), onclick: () => {
+          for (const [cle, b] of boutons) b.setAttribute('aria-pressed', String(cle === id));
+          selectionner(id);
+        } });
+      return [id, bouton];
+    });
+    zone.replaceChildren(...boutons.map(([, bouton]) => bouton));
+  }
+
+  const videCategorie = vide('Aucune lumière dans cette catégorie.');
+  function afficherInventaire(prochaines) {
+    const groupes = grouperLumieresParPiece(prochaines);
+    const description = JSON.stringify(groupes.map(({ nom, lampes }) => [nom, lampes.map((l) =>
+      [l.id, l.nom, l.groupe, l.capacites, l.kelvin?.min, l.kelvin?.max])]));
+    if (inventaire === description) return;
+    inventaire = description;
+    if (lampes.length && !groupes.some((g) => g.nom === piece)) piece = null;
+    if (navigationPieces.childElementCount === 0) afficherScenes();
+    navigation(navigationPieces, [[null, 'Toutes les pièces'], ...groupes.map((p) => [p.nom, p.nom])], piece,
+      (id) => { piece = id; afficherFiltres(); });
+    const anciennesCartes = new Map(cartes);
+    cartes.clear();
+    for (const { noeud } of sections) noeud.remove();
+    sections = groupes.map((g) => {
+      const noeuds = g.lampes.map((l) => {
+        const ancienne = anciennesCartes.get(l.id);
+        const signature = JSON.stringify([l.nom, l.groupe, l.capacites, l.kelvin?.min, l.kelvin?.max]);
+        const carte = ancienne?.signature === signature ? ancienne : { ...carteLumiere(l), signature };
+        cartes.set(l.id, carte);
+        return carte.noeud;
+      });
+      const noeud = el('section', { classe: 'maison-piece', 'aria-label': g.nom },
+        el('h2', {}, dessinerIcone(g.nom), el('span', { texte: g.nom })),
+        el('div', { classe: 'maison-grille-lumieres' }, noeuds));
+      salles.append(noeud);
+      return { ...g, noeud };
+    });
+    pieces.append(videCategorie);
+    if (feuilleLampe?.open && !ancreLampe?.isConnected) feuilleLampe.close();
+  }
+
+  // Une lecture à la fois par source. Les données déjà affichées restent visibles si le rafraîchissement échoue.
+  function lire(nom, url, age, succes, echec, force = false) {
+    if (controle.signal.aborted) return;
+    if (!lectures.has(nom)) lectures.set(nom, { date: -Infinity });
+    const lecture = lectures.get(nom);
+    if (lecture.promesse) return lecture.promesse;
+    if (!force && performance.now() - lecture.date < age) return;
+    lecture.promesse = jsonGet('/admin/api/prive/' + url, { signal: controle.signal }).then((donnees) => {
+      if (controle.signal.aborted) return;
+      lecture.date = performance.now();
+      succes(donnees);
+    }).catch(() => {
+      if (!controle.signal.aborted) echec?.();
+    }).finally(() => { lecture.promesse = null; });
+    return lecture.promesse;
+  }
+
+  function actualiserLampes(force = false) {
+    const enCours = lectures.get('lampes')?.promesse;
+    if (force && enCours) return enCours.then(relireApresCommande);
+    const avant = revision;
+    const occupees = new Set([...files].filter(([, { file }]) => file.enCours()).map(([id]) => id));
+    return lire('lampes', 'lumieres', 15_000, (d) => {
+      const prochaines = Array.isArray(d.elements) ? d.elements : [];
+      // Les entrées de démonstration peuvent ne pas avoir d'identifiant de commande.
+      lampes = prochaines.map((l, i) => l.id ? l : { ...l, id: 'demo-' + i, sansCommande: true });
+      demo = Boolean(d.demo);
+      const problemes = Array.isArray(d.problemes) ? d.problemes.filter((p) => typeof p === 'string') : [];
+      alerteLampes.textContent = problemes.join(' · ');
+      alerteLampes.hidden = !problemes.length;
+      for (const lampe of lampes) {
+        const entree = fileLampe(lampe);
+        if (entree.revision <= avant && !occupees.has(lampe.id)) entree.file.synchroniser(lampe);
+      }
+      const ids = new Set(lampes.map((l) => l.id));
+      for (const [id, { file }] of files) if (!ids.has(id) && !file.enCours()) files.delete(id);
+      afficherInventaire(lampes);
+      zoneLampes.hidden = !lampes.length;
+      aucuneLampe.hidden = Boolean(lampes.length);
+      aucuneLampe.textContent = 'Aucune lumière trouvée.';
+      actualiserBoutonsScenes();
+      for (const carte of cartes.values()) carte.actualiser();
+      afficherFiltres();
+      if ([...files.values()].some(({ file }) => file.enAttenteConfirmation())) relireApresCommande();
+    }, () => {
+      if (!lampes.length) aucuneLampe.textContent = 'Lumières indisponibles.';
+      for (const { file } of files.values()) file.indisponible();
+      for (const carte of cartes.values()) carte.actualiser();
+      afficherFiltres();
+      if ([...files.values()].some(({ file }) => file.enAttenteConfirmation())) relireApresCommande();
+    }, force);
+  }
+
+  function actualiserHistorique() {
+    return lire('historique', 'lumieres/historique', 60_000, (d) => {
+      historique = d;
+      frises = new Map(d.fin > d.debut ? (d.lampes ?? []).filter((l) => Array.isArray(l.periodes)).map((l) => [l.id, l.periodes]) : []);
+      for (const carte of cartes.values()) carte.actualiserSuivi();
+    });
+  }
+
+  function afficherEnergie(focus) {
+    const panneau = panneaux.get('Énergie');
+    const cle = JSON.stringify([periode, appareil]);
+    if (!vuesEnergie.has(cle)) {
+      if (vuesEnergie.size >= 8) vuesEnergie.delete(vuesEnergie.keys().next().value);
+      vuesEnergie.set(cle, vueEnergie(donneesEnergie, periode,
+        (id) => { periode = id; afficherEnergie('[aria-pressed="true"]'); },
+        appareil, (id) => { appareil = id; afficherEnergie('select'); }));
+    }
+    const vue = vuesEnergie.get(cle);
+    if (panneau.firstChild !== vue) panneau.replaceChildren(vue);
+    if (focus) vue.querySelector(focus)?.focus();
+  }
+
+  function actualiserEnergie(force = false) {
+    if (exemple) return;
+    const enCours = lectures.get('energie')?.promesse;
+    if (force && enCours) return enCours.then(() => actualiserEnergie(true));
+    return lire('energie', 'maison/energie', 60_000, (d) => {
+      donneesEnergie = d;
+      vuesEnergie.clear();
+      energieParLampe = new Map((d.lampes ?? []).map((l) => [l.id, l.jours.find((j) => j.date === d.aujourdhui)?.minutes]));
+      for (const carte of cartes.values()) carte.actualiserSuivi();
+      const panneau = panneaux.get('Énergie');
+      if (energieAffichee) afficherEnergie(panneau.querySelector('select:focus') ? 'select'
+        : panneau.querySelector('[data-periode]:focus') ? '[aria-pressed="true"]' : null);
+    }, () => {
+      if (donneesEnergie && !donneesEnergie.erreur) return;
+      donneesEnergie = { erreur: true };
+      vuesEnergie.clear();
+      if (energieAffichee) afficherEnergie();
+    }, force);
+  }
+
+  function afficherCameras() {
+    const panneau = panneaux.get('Caméras');
+    if (!panneau.childElementCount) panneau.append(vide('Chargement…'));
+    lire('cameras', 'camera/liste', Infinity, ({ cameras }) => {
+      if (!cameras.length) { panneau.replaceChildren(vide('Aucune caméra disponible.')); return; }
+      const nom = (c) => c.slice(0, 1).toUpperCase() + c.slice(1).replaceAll('_', ' ');
+      const nav = el('nav', { classe: 'maison-pastilles maison-filtres-cameras', 'aria-label': 'Pièces des caméras' });
+      const surFermeture = () => {
+        reafficherTrait();
+        const releve = lectures.get('activite');
+        if (releve) releve.date = -Infinity;
+      };
+      const tuiles = new Map(cameras.map((camera) => [camera,
+        cameraWidget({ config: { camera }, label: nom(camera) }, { rafraichir: false, signal: controle.signal, surFermeture })]));
+      navigation(nav, [[null, 'Toutes les caméras'], ...cameras.map((c) => [c, nom(c)])], null, (id) => {
+        for (const [camera, tuile] of tuiles) tuile.hidden = id !== null && id !== camera;
+      });
+      panneau.replaceChildren(nav, el('section', { classe: 'maison-camera', 'aria-label': 'Caméras' }, [...tuiles.values()]));
+    }, () => panneau.replaceChildren(vide('Caméras indisponibles.')));
+  }
+
+  const filtresActivite = el('nav', { classe: 'maison-pastilles', 'aria-label': 'Filtrer l’activité' });
+  const journalActivite = el('div', { classe: 'maison-activite-journal' });
+  let evenements, signatureActivite, filtreActivite = 'tout', appleTvPresente = false;
+  const resumeTv = el('p', { classe: 'maison-appletv-etat' });
+  const sectionTv = el('section', { classe: 'maison-appletv', hidden: true },
+    el('h2', { texte: 'Apple TV' }), resumeTv);
+
+  const afficheAppareils = () => filtreActivite === 'tout' || filtreActivite === 'appareils';
+  function actualiserAppleTv() {
+    sectionTv.hidden = !appleTvPresente || !afficheAppareils();
+    if (!afficheAppareils()) return;
+    return lire('appletv', 'service/appletv', 15_000, (d) => {
+      appleTvPresente = d.demo !== true;
+      sectionTv.hidden = !appleTvPresente || !afficheAppareils();
+      const { titre, app, etat } = resumeAppleTv(d);
+      const description = [etat, titre, app].filter((v) => typeof v === 'string' && v && v !== '—').join(' · ');
+      resumeTv.textContent = description || 'État indisponible';
+      resumeTv.title = resumeTv.textContent;
+    }, () => {
+      resumeTv.textContent = 'Apple TV indisponible';
+      resumeTv.title = resumeTv.textContent;
+    });
+  }
+
+  function afficherActivite() {
+    const panneau = panneaux.get('Activité');
+    panneau.classList.add('maison-panneau-activite');
+    if (!panneau.childElementCount) {
+      navigation(filtresActivite, FILTRES_ACTIVITE, filtreActivite, (id) => {
+        filtreActivite = id;
+        if (!exemple) void actualiserAppleTv();
+        if (evenements) rendreActiviteMaison(journalActivite, evenements, filtreActivite);
+      });
+      panneau.append(filtresActivite, sectionTv, journalActivite);
+      if (exemple) { evenements = []; rendreActiviteMaison(journalActivite, evenements, filtreActivite); }
+      else journalActivite.append(vide('Chargement de l’activité…'));
+    }
+    if (exemple) return;
+    void actualiserAppleTv();
+    return lire('activite', 'maison/activite', 15_000, (d) => {
+      const signature = JSON.stringify([jourActiviteMaison(), d.evenements]);
+      if (signature === signatureActivite) return;
+      signatureActivite = signature;
+      evenements = d.evenements ?? [];
+      rendreActiviteMaison(journalActivite, evenements, filtreActivite);
+    }, () => {
+      if (!evenements) journalActivite.replaceChildren(vide('Activité indisponible.'));
+    });
+  }
+
+  function afficherAppareils() {
+    if (document.querySelector('.telecommande-feuille[open]')) return;
+    const panneau = panneaux.get('Appareils');
+    if (!panneau.childElementCount) panneau.append(vide('Chargement des appareils…'));
+    return lire('telecommande', 'telecommande', 15_000, ({ appareils, freebox }) => {
+      if (document.querySelector('.telecommande-feuille[open]')) return;
+      const note = messageFreebox(freebox);
+      const cartes = appareils.map((a) => el('section', { classe: 'maison-appareil-telecommande' },
+        el('div', {}, el('h2', { texte: a.id === 'appletv' ? 'Apple TV' : 'Freebox Player' }),
+          el('p', { texte: etatTelecommande(a) })), boutonTelecommande(a.id, { surFermeture: reafficherTrait })));
+      if (note || !cartes.length) cartes.push(vide(note || 'Aucun appareil configuré.'));
+      panneau.replaceChildren(...cartes);
+    }, () => panneau.replaceChildren(vide('Appareils indisponibles.')));
+  }
+
+  function rafraichirVue() {
+    if (exemple) return;
+    if (actif === 'Lumières') {
+      void actualiserLampes();
+      void actualiserHistorique();
+      void actualiserEnergie();
+    } else if (actif === 'Énergie') void actualiserEnergie();
+    else if (actif === 'Activité') void afficherActivite();
+    else if (actif === 'Appareils') void afficherAppareils();
+  }
+
+  function afficherVue(nom) {
+    if (actif === nom) return;
+    // Remettre le défilement à zéro avant le changement évite de forcer le calcul de la nouvelle vue.
+    if (actif) { contenu.scrollTop = 0; message(''); }
+    actif = nom;
+    for (const [libelle, bouton] of boutons) {
+      const selectionne = libelle === nom;
+      bouton.setAttribute('aria-selected', String(selectionne));
+      bouton.tabIndex = selectionne ? 0 : -1;
+      panneaux.get(libelle).toggleAttribute('inert', !selectionne);
+    }
+    const panneau = panneaux.get(nom);
+    if (nom === 'Énergie' && !panneau.childElementCount) {
+      panneau.append(vide('Chargement de l’énergie…'));
+      // L'onglet s'affiche avant le premier calcul des graphiques.
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (controle.signal.aborted) return;
+        energieAffichee = true;
+        afficherEnergie();
+      }));
+    }
+    if (nom === 'Caméras') afficherCameras();
+    if (nom === 'Activité' && exemple) void afficherActivite();
+    rafraichirVue();
+  }
+
+  function fermerFenetre() { if (dialogue.open) dialogue.close(); }
+  if (!('closedBy' in dialogue)) dialogue.addEventListener('click', (e) => {
+    if (e.target !== dialogue) return;
+    const { left, right, top, bottom } = dialogue.getBoundingClientRect();
+    if (e.clientX < left || e.clientX > right || e.clientY < top || e.clientY > bottom) fermerFenetre();
+  });
+  let dernierY = 0;
+  contenu.addEventListener('scroll', () => {
+    const y = contenu.scrollTop;
+    barre.classList.toggle('compact', y > 36);
+    onglets.classList.toggle('reduite', y > dernierY && y > 80);   // barre d'onglets réduite en descendant, rouverte en remontant
+    dernierY = y;
+  }, { passive: true });
+  let gesteY = 0;
+  barre.addEventListener('pointerdown', (e) => { gesteY = e.clientY; });
+  barre.addEventListener('pointerup', (e) => { if (e.pointerType === 'touch' && innerWidth < 760 && e.clientY - gesteY > 100) fermerFenetre(); });
+  dialogue.addEventListener('close', () => {
+    controle.abort();
+    clearInterval(boucle);
+    clearTimeout(relecture);
+    fermerDirectCamera();
+    feuilles.remove();
+    dialogue.remove();
+    document.body.classList.remove('maison-ouverte');
+  }, { once: true });
+  afficherVue(vues.includes(onglet) ? onglet : 'Lumières');
+  if (!exemple) {
+    scenesChargees = lire('scenes', 'scenes', Infinity, (d) => {
+      scenesNatives = Array.isArray(d.elements) ? d.elements.slice(0, 70) : [];
+      afficherScenes();
+    });
+    // Les réglages attendent la même liste que le panneau de scènes.
+    scenesChargees = scenesChargees.then(() => [...scenesNatives, ...SCENES]);
+    boucle = setInterval(() => {
+      if (!document.hidden && dialogue.open) rafraichirVue();
+    }, 5000);
+  }
+  return { dialogue, feuilles };
+}
+
+export async function ouvrirMaison({ onglet, piece = null, exemple = false, surDisposition = () => {},
+  autorise = () => document.body.classList.contains('session-ouverte') } = {}) {
+  if (!autorise() || document.body.classList.contains('edition')) return null;
+  if (restaurerFenetre('maison')) {
+    const dialogue = document.querySelector('.maison-fenetre[open]');
+    if (onglet) [...dialogue.querySelectorAll('[role="tab"]')].find((bouton) => bouton.textContent === onglet)?.click();
+    return dialogue;
+  }
+  if (document.querySelector('.maison-fenetre')) return null;
+  // La fenêtre et ses images de caméra attendent le chargement de la règle de flou.
+  await chargerFeuilleMaison();
+  if (!document.querySelector('link[href="/app/electricite.css"]')) document.head.append(el('link', { rel: 'stylesheet', href: '/app/electricite.css' }));
+  if (!autorise() || document.body.classList.contains('edition') || document.querySelector('.maison-fenetre')) return null;
+  const { dialogue, feuilles } = fabriquerFenetre(onglet, piece, exemple, (disposition) => { if (autorise()) surDisposition(disposition); });
+  // Les feuilles sont des dialogues autonomes, empilés au-dessus de Maison.
+  document.body.append(dialogue, feuilles);
+  equiperFenetre(dialogue, dialogue.querySelector('.maison-entete'), {
+    id: 'maison', titre: 'Maison', systeme: 'maison', privee: true, autorise,
+    surVisibilite(visible) {
+      document.body.classList.toggle('maison-ouverte', visible);
+      if (!visible) {
+        for (const feuille of feuilles.querySelectorAll('dialog[open]')) feuille.close();
+        fermerDirectCamera();
+      }
+    },
+  });
+  return dialogue;
+}

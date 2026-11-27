@@ -1,0 +1,47 @@
+// Index des pages de Réglages pour la recherche rapide : chaque entrée garde son chemin (« Notifications › Salons Discord »).
+// Réservé à la session administrateur : les Réglages complets ne sont pas offerts aux visiteurs.
+// `section` et `sous` sont les identifiants compris par la fenêtre Réglages (voir web/admin/fenetre-reglages.js).
+// Les pages Sauvegardes, Fond d’écran et Actualités n'existent plus dans Réglages : leurs entrées faisaient planter la fenêtre
+// (relevé du 26 novembre 2026). Toute nouvelle entrée doit viser une page de `detail` dans fenetre-reglages.js.
+const CHEMINS = [
+  [['Général'], 'general', null, 'langue région date fuseau réinitialiser'],
+  [['Général', 'Informations'], 'informations', null, 'version conteneurs stockage'],
+  [['Général', 'Langue et région'], 'langue', null, 'heure 24 h 12 h format semaine premier jour lundi dimanche unités température celsius fahrenheit exemple'],
+  [['Général', 'Réinitialiser'], 'reinitialisation', null, 'réinitialiser pages publiques'],
+  [['Accessibilité'], 'accessibilite', null, 'contraste transparence étiquettes'],
+  [['Accessibilité', 'Affichage et taille du texte'], 'texte', null, 'gras taille police'],
+  [['Accessibilité', 'Animation'], 'animation', null, 'réduire mouvement'],
+  [['Apparence'], 'apparence', null, 'clair sombre verre icônes'],
+  [['Apparence', 'Verre'], 'verre', null, 'transparence flou'],
+  [['Apparence', 'Options d’apparence automatique'], 'programmation', null, 'clair sombre soleil horaires'],
+  [['Écran d’accueil'], 'accueil', null, 'icônes pastilles étiquettes bibliothèque'],
+  [['Écran d’accueil', 'Pages'], 'pages', null, 'pages privées publiques'],
+  [['Écran d’accueil', 'Dock'], 'dock', null, 'taille survol masquer bibliothèque'],
+  [['Multitâche et fenêtres'], 'multitache', null, 'plein écran double clic'],
+  [['Recherche'], 'recherche', null, 'Spotlight suggestions recherches récentes'],
+  [['Notifications'], 'notifications', null, 'alerte supervision bannière silence ne pas déranger'],
+  [['Notifications', 'Salons Discord'], 'notifications', 'discord', 'webhook salon alertes équipements'],
+  [['Réseau'], 'reseau', null, 'appareils Freebox Wi-Fi Ethernet'],
+  [['Activité'], 'activite', null, 'temps écran appareil lumières historique'],
+  [['Code et sécurité'], 'securite', null, 'mot de passe connexion double authentification administrateur'],
+  [['Code et sécurité', 'Accès et échéances'], 'echeances', null, 'renouvellement certificat jeton domaine'],
+  [['Apps'], 'apps', null, 'applications placer retirer'],
+  [['Conteneurs'], 'conteneurs', null, 'docker services'],
+];
+
+const nettoyer = (texte) => texte.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[’']/g, ' ').trim();
+
+export const REGLAGES_RECHERCHABLES = CHEMINS.map(([chemin, section, sous, mots]) => ({
+  type: 'Réglage', id: section + (sous ? '/' + sous : ''), label: chemin.at(-1), chemin, section, sous,
+  cle: nettoyer(chemin.join(' ') + ' ' + mots),
+}));
+
+// Entrées dont tous les mots de la requête figurent dans le chemin ou les mots-clés ; le titre exact passe en premier.
+export function reglagesCorrespondants(requete, { session = false } = {}) {
+  if (!session) return [];
+  const mots = nettoyer(requete).split(/\s+/).filter(Boolean);
+  if (!mots.length) return [];
+  const cle = nettoyer(requete);
+  const rang = (r) => { const t = nettoyer(r.label); return t === cle ? 0 : t.startsWith(cle) ? 1 : r.chemin.length; };
+  return REGLAGES_RECHERCHABLES.filter((r) => mots.every((mot) => r.cle.includes(mot))).sort((a, b) => rang(a) - rang(b));
+}

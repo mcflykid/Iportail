@@ -1,0 +1,186 @@
+import {
+  creerCacheConsole, dateConsole, entierConsole, listeConsole, pourcentageConsole, texteAppareil,
+} from './appareils-riches.js';
+import { createHash } from 'node:crypto';
+import { lireJsonNatif, lireOctetsNatifs } from './natif-http.js';
+
+const OAUTH = 'https://ca.account.sony.com/api/authz/v3/oauth/';
+const PSN = 'https://m.np.playstation.com';
+const PROFIL_HISTORIQUE = 'https://us-prof.np.community.playstation.net/userProfile/v1/users/';
+const REDIRECTION = 'com.scee.psxandroid.scecompcall://redirect';
+const jeton = (v) => typeof v === 'string' && /^[!-~]{1,4096}$/.test(v);
+const compte = (v) => typeof v === 'string' && /^\d{1,20}$/.test(v);
+const TROPHEES = [['Platine', 'platinum'], ['Or', 'gold'], ['Argent', 'silver'], ['Bronze', 'bronze']];
+
+function minutesJeu(duree) {
+  const parties = typeof duree === 'string' && /^PT(?=\d)(?:(\d{1,8})H)?(?:(\d{1,2})M)?(?:(\d{1,2})S)?$/.exec(duree);
+  return parties ? Number(parties[1] ?? 0) * 60 + Number(parties[2] ?? 0) : null;
+}
+
+export function creerPlayStationNative(env, coffre, appeler = fetch, horloge = Date.now, inscrireAvatar = () => null) {
+  if (!/^[-a-zA-Z0-9]{3,80}$/.test(env.PSN_CLIENT_ID ?? '') || !jeton(env.PSN_CLIENT_SECRET)
+      || !(/^[A-Za-z0-9_-]{64}$/.test(env.PSN_NPSSO ?? '') || jeton(env.PSN_REFRESH_TOKEN))) return null;
+  const client = env.PSN_CLIENT_ID;
+  const npsso = env.PSN_NPSSO;
+  const cleSource = 'PSN_REFRESH_ORIGINE';
+  const origine = npsso ? createHash('sha256').update(npsso).digest('hex') : null;
+  let rafraichissement = origine && coffre?.lire(cleSource) !== origine ? null : env.PSN_REFRESH_TOKEN;
+  const secretClient = env.PSN_CLIENT_SECRET;
+  const basic = 'Basic ' + Buffer.from(client + ':' + secretClient).toString('base64');
+  let acces, renouvellement, echeance = null;
+  const relever = creerCacheConsole(horloge);
+  async function ouvrir() {
+    const precedent = coffre?.lire('PSN_REFRESH_TOKEN');
+    let champs;
+    if (rafraichissement) {
+      champs = { grant_type: 'refresh_token', refresh_token: rafraichissement };
+    } else {
+      if (!/^[A-Za-z0-9_-]{64}$/.test(npsso ?? '')) throw new Error('Session PlayStation indisponible');
+      const url = new URL('authorize', OAUTH);
+      url.search = new URLSearchParams({ access_type: 'offline', client_id: client, redirect_uri: REDIRECTION,
+        response_type: 'code', scope: 'psn:mobile.v2.core psn:clientapp' });
+      const rep = await lireOctetsNatifs(url, { headers: { Cookie: 'npsso=' + npsso } },
+        { appeler, types: [], statuts: [302, 303] });
+      let retour;
+      try { retour = new URL(rep.headers.get('location')); } catch { throw new Error('Session PlayStation indisponible'); }
+      const code = retour.searchParams.get('code');
+      if (retour.protocol !== 'com.scee.psxandroid.scecompcall:' || retour.hostname !== 'redirect' || !jeton(code)) throw Object.assign(new Error('Session PlayStation indisponible'), { statutHttp: 401 });
+      champs = { grant_type: 'authorization_code', code, redirect_uri: REDIRECTION };
+    }
+    const r = await lireJsonNatif(new URL('token', OAUTH), {
+      method: 'POST', headers: { Authorization: basic, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ ...champs, token_format: 'jwt', scope: 'psn:mobile.v2.core psn:clientapp' }),
+    }, { appeler });
+    if (!jeton(r?.access_token)) throw new Error('Session PlayStation indisponible');
+    if (jeton(r.refresh_token) && r.refresh_token !== rafraichissement) {
+      const valeurs = [['PSN_REFRESH_TOKEN', r.refresh_token], ...(origine ? [[cleSource, origine]] : [])];
+      // Une autorisation modifiée pendant l’échange doit rester prioritaire.
+      if (coffre && coffre.lire('PSN_REFRESH_TOKEN') === precedent &&
+          env.PSN_NPSSO === npsso && env.PSN_CLIENT_ID === client && env.PSN_CLIENT_SECRET === secretClient) {
+        if (coffre.ecrireLot) coffre.ecrireLot(valeurs);
+        else for (const [cle, valeur] of valeurs) coffre.ecrire(cle, valeur);
+      }
+      rafraichissement = r.refresh_token;
+      echeance = null;
+    }
+    const brut = r.refresh_token_expires_in;
+    const duree = typeof brut === 'number' || typeof brut === 'string' && /^\d+$/.test(brut) ? Number(brut) : NaN;
+    if (Number.isSafeInteger(duree) && duree >= 0 && duree <= 365 * 86_400) echeance = horloge() + duree * 1000;
+    acces = { jeton: r.access_token, fin: horloge() + Math.max(0, Math.min(Number(r.expires_in) || 60, 3600) - 30) * 1000 };
+    return acces.jeton;
+  }
+  async function verifierAcces() {
+    if (!acces || acces.fin <= horloge()) {
+      renouvellement ??= ouvrir().finally(() => { renouvellement = null; });
+      await renouvellement;
+    }
+    return { ok: true, date: echeance };
+  }
+  function lire(nom, chemin, verifier) {
+    return relever(nom, chemin, async () => {
+      await verifierAcces();
+      const utilise = acces;
+      try {
+        return await lireJsonNatif(new URL(chemin, PSN), {
+          headers: { Authorization: 'Bearer ' + utilise.jeton, 'Accept-Language': 'fr-FR' },
+        }, { appeler });
+      } catch (erreur) {
+        if (erreur.statutHttp === 401 && acces === utilise) acces.fin = 0;
+        throw erreur;
+      }
+    }, verifier);
+  }
+
+  async function dernieresRealisations(titres, id, texte) {
+    const candidats = titres.filter((jeu) => /^NPWR[0-9]{5}_[0-9]{2}$/.test(jeu?.npCommunicationId ?? ''))
+      .slice(0, 2);
+    const resultats = await Promise.all(candidats.map(async (jeu, index) => {
+      const version = jeu.npServiceName === 'trophy2' || /PS5|PSPC/.test(jeu.trophyTitlePlatform ?? '') ? 'trophy2' : 'trophy';
+      const chemin = '/npCommunicationIds/' + jeu.npCommunicationId + '/trophyGroups/all/trophies?npServiceName=' + version;
+      const [definitions, obtenus] = await Promise.all([
+        lire('definitions' + index, '/api/trophy/v1' + chemin, (r) => Array.isArray(r?.trophies)),
+        lire('obtenus' + index, '/api/trophy/v1/users/' + id + chemin, (r) => Array.isArray(r?.trophies)),
+      ]);
+      const parId = new Map(listeConsole(definitions.valeur?.trophies).map((item) => [item?.trophyId, item]));
+      const trophees = listeConsole(obtenus.valeur?.trophies).flatMap((item) => {
+        const date = dateConsole(item?.earnedDateTime);
+        const definition = parId.get(item?.trophyId);
+        const titre = texte(definition?.trophyName);
+        return item?.earned === true && date && titre
+          ? [{ titre, date, imageId: inscrireAvatar('playstation', definition.trophyIconUrl) }] : [];
+      });
+      return { trophees, dates: [definitions, obtenus].filter((r) => r.erreur && r.date).map((r) => r.date) };
+    }));
+    return {
+      elements: resultats.flatMap((r) => r.trophees).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3),
+      dates: resultats.flatMap((r) => r.dates),
+    };
+  }
+
+  const lireDonnees = async () => {
+    const [resume, resultatProfil] = await Promise.all([
+      lire('trophees', '/api/trophy/v1/users/me/trophySummary', (r) =>
+        entierConsole(r?.trophyLevel) !== null || pourcentageConsole(r?.progress) !== null || Boolean(r?.earnedTrophies)),
+      lire('profil', '/api/userProfile/v1/internal/users/me/profiles',
+        (r) => Boolean((r?.profile ?? r)?.accountId || (r?.profile ?? r)?.onlineId || (r?.profile ?? r)?.avatars || (r?.profile ?? r)?.avatarUrls)),
+    ]);
+    const trophees = resume.valeur;
+    const brut = resultatProfil.valeur;
+    const profil = brut?.profile ?? brut;
+    const id = [profil?.accountId, brut?.accountId, trophees?.accountId].find(compte);
+    const [releve, listeJeux, listeTrophees] = compte(id) ? await Promise.all([
+      lire('presence', '/api/userProfile/v1/internal/users/' + id + '/basicPresences', (r) => Boolean(r?.basicPresence)),
+      lire('jeux', '/api/gamelist/v2/users/' + id + '/titles?limit=8', (r) => Array.isArray(r?.titles)),
+      lire('tropheesJeux', '/api/trophy/v1/users/' + id + '/trophyTitles?limit=8', (r) => Array.isArray(r?.trophyTitles)),
+    ]) : [{}, {}, {}];
+    if (!trophees && !profil && !releve.valeur) throw new Error('Données PlayStation indisponibles');
+
+    const texte = (valeur) => texteAppareil(valeur, [id, npsso, rafraichissement, acces?.jeton, secretClient]);
+    const presence = releve.valeur?.basicPresence;
+    const etat = presence?.primaryPlatformInfo?.onlineStatus ?? presence?.availability;
+    const jeu = listeConsole(presence?.gameTitleInfoList)[0];
+    const titre = !releve.erreur && ['online', 'availableToPlay'].includes(etat) ? texte(jeu?.titleName) : null;
+    const pseudo = texte(profil?.onlineId ?? brut?.onlineId);
+    const avatars = listeConsole(profil?.avatarUrls ?? profil?.avatars ?? brut?.avatarUrls ?? brut?.avatars);
+    const imageId = ['xl', 'l', 'm', 's'].map((taille) => avatars.find((avatar) => avatar?.size === taille)?.url)
+      .reduce((image, url) => image ?? inscrireAvatar('playstation', url), null);
+    const pochette = titre ? inscrireAvatar('playstation', jeu.conceptIconUrl) ?? inscrireAvatar('playstation', jeu.npTitleIconUrl) : null;
+    const derniere = dateConsole(presence?.lastOnlineDate ?? presence?.primaryPlatformInfo?.lastOnlineDate);
+    const compteurs = TROPHEES.map(([libelle, cle]) => [libelle, entierConsole(trophees?.earnedTrophies?.[cle])]);
+    const total = compteurs.every(([, valeur]) => valeur !== null)
+      ? entierConsole(compteurs.reduce((somme, [, valeur]) => somme + valeur, 0)) : null;
+    const distinctions = listeConsole(listeTrophees.valeur?.trophyTitles).slice(0, 8);
+    const jeuxJoues = listeConsole(listeJeux.valeur?.titles).slice(0, 8).filter((item) => texte(item?.name))
+      .sort((a, b) => (dateConsole(b.lastPlayedDateTime) ?? '').localeCompare(dateConsole(a.lastPlayedDateTime) ?? ''))
+      .slice(0, 3);
+    const codes = [...new Set(jeuxJoues.map((jeu) => jeu.titleId)
+      .filter((code) => typeof code === 'string' && /^[A-Z]{4}\d{5}(?:_\d{2})?$/.test(code)))].sort();
+    const plusProfil = profil?.plus ?? profil?.isPsPlus;
+    const [progressions, ancienProfil, realisations] = await Promise.all([
+      codes.length ? lire('progressions', '/api/trophy/v1/users/' + id + '/titles/trophyTitles?npTitleIds=' + codes.join(','),
+        (r) => Array.isArray(r?.titles)) : {},
+      plusProfil == null && /^[A-Za-z][A-Za-z0-9_-]{2,15}$/.test(pseudo ?? '')
+        ? lire('plus', PROFIL_HISTORIQUE + pseudo + '/profile2?fields=plus', (r) => Boolean(r?.profile)) : {},
+      dernieresRealisations(distinctions, id, texte),
+    ]);
+    const plus = plusProfil ?? ancienProfil.valeur?.profile?.plus;
+    const jeux = jeuxJoues.map((item) => {
+      const jeu = listeConsole(progressions.valeur?.titles).find((j) => j?.npTitleId === item.titleId);
+      const correspondances = jeu ? listeConsole(jeu.trophyTitles) : distinctions.filter((j) => j?.trophyTitleName === item.name);
+      const distinction = correspondances.length === 1 ? correspondances[0] : null;
+      return { titre: texte(item.name), minutes: minutesJeu(item.playDuration), progression: pourcentageConsole(distinction?.progress),
+        imageId: inscrireAvatar('playstation', item.imageUrl) ?? inscrireAvatar('playstation', distinction?.trophyTitleIconUrl) };
+    });
+    const datesProfil = [resultatProfil, resume, listeJeux, listeTrophees, progressions, ancienProfil]
+      .filter((r) => r.erreur && r.date).map((r) => r.date);
+    const dateProfil = [...datesProfil, ...realisations.dates].sort()[0];
+    return [['Niveau', entierConsole(trophees?.trophyLevel)], ['Progression', pourcentageConsole(trophees?.progress)],
+      ['Statut', { online: titre ? 'En jeu' : 'En ligne', offline: 'Hors ligne', availableToPlay: titre ? 'En jeu' : 'En ligne' }[etat] ?? null],
+      ...compteurs, ['Total', total], ['Dern. conn', derniere],
+      ['PS Plus', [1, true].includes(plus) ? 'Actif' : [0, false].includes(plus) ? 'Inactif' : null],
+      ['En cours', titre], ['Pseudo', pseudo], ['Avatar', imageId], ['Pochette', pochette],
+      ['Présence relevée', releve.erreur || (etat === 'offline' && !derniere) ? releve.date : null],
+      ['Profil relevé', dateProfil], ['Jeux récents', jeux], ['Réalisations récentes', realisations.elements]].filter(([, v]) => v != null);
+  };
+  return Object.assign(lireDonnees, { verifierAcces });
+}

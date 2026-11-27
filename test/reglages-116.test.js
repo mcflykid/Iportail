@@ -1,0 +1,41 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+
+const reglages = await readFile(new URL('../web/admin/fenetre-reglages.js', import.meta.url), 'utf8');
+
+test('les fiches Conteneurs ne proposent plus de choisir le service ou le site', () => {
+  assert.doesNotMatch(reglages, /Service \(API\)|Site de référence|choixConteneur|conteneur-choix-/);
+  assert.match(reglages, /champLigne\('Nom affiché'/);
+  assert.match(reglages, /titre: 'Retirer de l’écran'/);
+});
+
+test('la feuille masque les secrets, ne les préremplit pas et vide la saisie avant d’attendre la réponse', () => {
+  assert.match(reglages, /type: champ\.secret \? 'password'/);
+  assert.match(reglages, /if \(!champ\.secret\) saisie\.value = champ\.valeur/);
+  // Depuis le 26/11/2026, les clés à ressaisir (changement de serveur) sont vidées elles aussi avant la requête.
+  assert.match(reglages, /saisie\.value = '';\s+for \(const \{ saisie: s \} of cles\) s\.value = '';\s+if \(mdpAdmin\) \{ corps = \{ \.\.\.corps, motDePasse: mdpAdmin\.value \}; mdpAdmin\.value = ''; \}\s+const rep = await api\('prive\/acces\/' \+ service/);
+  // Tout est masqué par défaut ; « Afficher les informations » montre aussi les clés du coffre (26/11/2026).
+  assert.match(reglages, /champ\.etat !== 'absent' \? \(reveler \? cles\[champ\.id\]/);
+});
+
+test('la feuille utilise le contrat des accès pour enregistrer et effacer un champ à la fois', () => {
+  assert.match(reglages, /api\('prive\/acces'\)/);
+  assert.match(reglages, /api\('prive\/acces\/' \+ service, \{ method: 'POST', corps \}\)/);
+  assert.match(reglages, /const champs = \{ \[champ\.id\]: saisie\.value \};[\s\S]{0,600}void envoyer\(\{ champs \}\)/);
+  assert.match(reglages, /envoyer\(\{ supprimer: \[champ\.id\] \}\)/);
+});
+
+test('voir les clés : session suffit ; modifier une clé : mot de passe redemandé (26/11/2026)', async () => {
+  const serveur = await import('node:fs').then((fs) => fs.readFileSync(new URL('../server/index.js', import.meta.url), 'utf8'));
+  assert.match(serveur, /touches\.some\(\(id\) => secrets\.has\(id\)\)\)[\s\S]{0,120}auth\.verifierMotDePasse\(c\?\.motDePasse\)/);
+  assert.match(reglages, /api\('prive\/acces\/' \+ service \+ '\/reveler', \{ method: 'POST', corps: \{\} \}\)/);
+  assert.match(reglages, /if \(reveler\) masquer\(\)/);
+});
+
+test('« Exporter le coffre » : mot de passe ressaisi, limiteur, aucune valeur dans le journal', async () => {
+  const serveur = await import('node:fs').then((fs) => fs.readFileSync(new URL('../server/index.js', import.meta.url), 'utf8'));
+  assert.match(serveur, /'\/admin\/api\/prive\/coffre\/exporter'[\s\S]{0,500}auth\.verifierMotDePasse\(c\?\.motDePasse\)/);
+  assert.match(serveur, /journal\('\[admin\] coffre exporté \(' \+ noms\.length/);
+  assert.match(reglages, /api\('prive\/coffre\/exporter', \{ method: 'POST', corps: \{ motDePasse \} \}\)/);
+});
