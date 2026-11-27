@@ -32,7 +32,7 @@ test('Synology DSM : mêmes baies, températures et volumes que les capteurs HA 
   assert.equal(dsm.mesures.find((m) => m.libelle === 'Temp. NAS').valeur, ha.temperature);
 });
 
-test('Nexus : mêmes neuf températures, RAID et montages manquants que les capteurs HA simulés', async (t) => {
+test('Serveur : mêmes neuf températures, RAID et montages manquants que les capteurs HA simulés', async (t) => {
   const racine = await mkdtemp(join(tmpdir(), 'nexus-parite-'));
   t.after(() => rm(racine, { recursive: true, force: true }));
   const ha = { temperatures: [32, 34, 35, 38, 39, 40, 41, 42, 48], raid: 'Dégradé', montagesManquants: [2] };

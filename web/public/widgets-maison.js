@@ -1,6 +1,6 @@
 import { carteVarianteServeur } from './widgets-serveurs.js';
 import { equiperFenetre, restaurerFenetre } from './fenetres.js';
-import { ouvrirActualites } from './actualites.js';
+import { moduleDisponible } from './modules-apps.js';
 import { el, svg, jsonGet, planifier, tenirSurUneLigne, lienSur } from './dom.js';
 
 const dates = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', timeZone: 'Europe/Paris' });   // court : « 22 nov. » tient dans une tuile
@@ -125,7 +125,7 @@ function equipementSynology(w, it) {
     const resume = mesures(principales.slice(0, petit ? 4 : 8).map((m) =>
       ({ ...m, libelle: courts[m.libelle] ?? m.libelle })));
     resume.classList.add('synology-resume');
-    // Rangée des baies, comme sur le widget des disques de Nexus (demande du propriétaire, 25 novembre 2026) : une case par baie,
+    // Rangée des baies, comme sur le widget des disques du serveur (demande du propriétaire, 25 novembre 2026) : une case par baie,
     // numérotée, avec sa pastille d'état ; une baie sans disque est « vide ». Le DS1813+ en a huit.
     const parPosition = new Map((d.disques ?? []).map((x) => [Number(x.position), x]));
     const nombre = Math.max(8, ...parPosition.keys());
@@ -142,7 +142,7 @@ function equipementSynology(w, it) {
         return c;
       }));
     baies.style.setProperty('--n', String(nombre));
-    // Infobulle immédiate au survol ou au toucher, comme les baies de Nexus (signalé le 26/11/2026 : l'infobulle native tardait).
+    // Infobulle immédiate au survol ou au toucher, comme les baies du serveur (signalé le 26/11/2026 : l'infobulle native tardait).
     const bulle = el('div', { classe: 'chaleur-bulle dessous', role: 'tooltip', hidden: true });
     const montrer = (b) => {
       bulle.replaceChildren(el('strong', { texte: b.dataset.titre }), el('span', { classe: 'bulle-total', texte: b.dataset.detail }));
@@ -160,7 +160,7 @@ function equipementSynology(w, it) {
     baies.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch') bulle.hidden = true; });
     baies.addEventListener('focusout', e => { if (!baies.contains(e.relatedTarget)) bulle.hidden = true; });
     baies.append(bulle);
-    // En 4 × 2 : seulement les baies, comme le widget des disques de Nexus (le propriétaire ne veut plus les mesures ici).
+    // En 4 × 2 : seulement les baies, comme le widget des disques du serveur (le propriétaire ne veut plus les mesures ici).
     if (compact) return parPosition.size ? [baies] : principales.length ? [resume] : [el('p', { texte: 'Aucun relevé disponible' })];
     const afficherSection = (titre, contenu) => {
       const bloc = el('section', {}, el('h4', { texte: titre }), mesures(contenu));
@@ -389,7 +389,12 @@ export function equipementActualites(w, it) {
   // La page privée est rendue uniquement pour une session ouverte.
   const prive = () => noeud.isConnected && noeud.closest('.page.privee') && document.body.classList.contains('session-ouverte');
   const autorise = () => Boolean(prive() && !document.body.classList.contains('edition'));
-  boutonApp.addEventListener('click', () => ouvrirActualites({ autorise, source: boutonApp }));
+  boutonApp.hidden = !moduleDisponible('actualites');
+  boutonApp.addEventListener('click', async () => {
+    if (!autorise() || !moduleDisponible('actualites')) return;
+    const { ouvrirActualites } = await import('/app/modules/actualites/actualites.js');
+    if (autorise()) ouvrirActualites({ autorise, source: boutonApp });
+  });
   if (petit) noeud.classList.add('actu-petit');
   else if (!grand) noeud.classList.add('actu-moyen');
   function dessiner() {
@@ -401,7 +406,8 @@ export function equipementActualites(w, it) {
         return b;
       }));
     }
-    let courante = sections.find((s) => s.id === section) ?? sections[0];
+    const rubrique = !petit && !grand ? 'recents' : section;
+    let courante = sections.find((s) => s.id === rubrique) ?? sections[0];
     // Rien de non lu : on montre les articles récents plutôt qu'un « Aucun article » trompeur (l'app en contient).
     if (courante?.id === 'non-lus' && !courante.elements?.length) courante = sections.find((s) => s.id === 'recents' && s.elements?.length) ?? courante;
     const elements = (courante?.elements ?? donnees?.elements ?? []).slice(0, nombre);
@@ -427,7 +433,8 @@ export function equipementActualites(w, it) {
   // Un article qui ne tient pas en entier dans la carte est masqué plutôt que coupé à mi-hauteur (la liste complète est dans l'app).
   // Recalculé aussi à chaque changement de taille de la liste (mise en page tardive, rotation, taille de texte).
   function ajusterListe() {
-    if (!liste.isConnected) return;
+    // Le format moyen réserve une rangée à chacun des trois articles récents.
+    if (!liste.isConnected || (!petit && !grand)) return;
     const bas = liste.getBoundingClientRect().bottom;
     for (const li of liste.children) li.hidden = false;
     for (const li of liste.children) if (li.getBoundingClientRect().bottom > bas + 1 && li !== liste.firstElementChild) li.hidden = true;

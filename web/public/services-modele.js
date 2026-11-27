@@ -13,7 +13,7 @@ export const NATURES = Object.freeze({
   conteneur: { libelle: 'Conteneur', demande: ['conteneur'] },
   materiel: { libelle: 'Matériel', demande: ['appareil'] },
 });
-export const FAMILLES = Object.freeze(['Médias', 'Automatisation', 'Maison', 'Appareils', 'Serveur Nexus', 'Utilitaires']);
+export const FAMILLES = Object.freeze(['Médias', 'Automatisation', 'Maison', 'Appareils', 'Serveur', 'Utilitaires']);
 
 export const FORMATS_MACHINES = [[4, 2], [4, 4], [4, 6]];
 const FORMATS_APPAREIL = [[2, 2], [4, 2]];
@@ -56,22 +56,22 @@ const PAR_ID = Object.freeze({
   homeassistant: 'Maison', hue: 'Maison', enedis: 'Maison', 'prive-lumieres': 'Maison', 'prive-camera': 'Maison', 'prive-consommation': 'Maison',
   freebox: 'Appareils', synology: 'Appareils', imprimante: 'Appareils', playstation: 'Appareils', xbox: 'Appareils', appletv: 'Appareils', netgear: 'Appareils',
   'prive-actualites': 'Médias', 'prive-activite': 'Maison', 'prive-reseau': 'Appareils', 'prive-imprimante3d': 'Appareils', 'prive-ace': 'Appareils',
-  conteneur: 'Serveur Nexus', 'prive-conteneurs': 'Serveur Nexus', 'prive-serveur': 'Serveur Nexus', 'prive-machines': 'Serveur Nexus', disques: 'Serveur Nexus',
+  conteneur: 'Serveur', 'prive-conteneurs': 'Serveur', 'prive-serveur': 'Serveur', 'prive-machines': 'Serveur', disques: 'Serveur',
   horloge: 'Utilitaires', meteo: 'Utilitaires',
   crossseed: 'Automatisation', 'prive-telechargements': 'Automatisation',
   'prive-lectures': 'Médias',
   imprimante3d: 'Appareils', ace: 'Appareils', 'prive-appareil': 'Appareils',
-  beszel: 'Serveur Nexus', cloudflared: 'Serveur Nexus', dockhand: 'Serveur Nexus', filebrowser: 'Serveur Nexus',
-  'prive-conteneur': 'Serveur Nexus', 'prive-catalogue': 'Serveur Nexus', 'prive-service': 'Serveur Nexus',
+  beszel: 'Serveur', cloudflared: 'Serveur', dockhand: 'Serveur', filebrowser: 'Serveur',
+  'prive-conteneur': 'Serveur', 'prive-catalogue': 'Serveur', 'prive-service': 'Serveur',
 });
 const PAR_CATEGORIE = Object.freeze({
   Médias: 'Médias', Automatisation: 'Automatisation', Téléchargements: 'Automatisation', Domotique: 'Maison', Appareils: 'Appareils',
-  Réseau: 'Appareils', Atelier: 'Appareils', Infrastructure: 'Serveur Nexus', Supervision: 'Serveur Nexus', Utilitaires: 'Utilitaires',
+  Réseau: 'Appareils', Atelier: 'Appareils', Infrastructure: 'Serveur', Supervision: 'Serveur', Utilitaires: 'Utilitaires',
 });
 export function familleDe(id, categorie = '') {
   if (Object.hasOwn(PAR_ID, id)) return PAR_ID[id];
-  if (String(id).startsWith('prive-stats-')) return id.endsWith('freebox') || id.includes('buse') || id.includes('plateau') || id.includes('ace') || id.endsWith('equipements') ? 'Appareils' : 'Serveur Nexus';
-  return Object.hasOwn(PAR_CATEGORIE, categorie) ? PAR_CATEGORIE[categorie] : 'Serveur Nexus';
+  if (String(id).startsWith('prive-stats-')) return id.endsWith('freebox') || id.includes('buse') || id.includes('plateau') || id.includes('ace') || id.endsWith('equipements') ? 'Appareils' : 'Serveur';
+  return Object.hasOwn(PAR_CATEGORIE, categorie) ? PAR_CATEGORIE[categorie] : 'Serveur';
 }
 
 // Une app dont l'adresse est sur le réseau local (box, NAS, imprimante, routeur NetGear, Dockhand…) ne peut jamais figurer en public :

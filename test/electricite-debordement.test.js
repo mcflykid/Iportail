@@ -44,7 +44,7 @@ test('Électricité reste dans la largeur à 430 px', { skip: !chromium }, async
       window.fetch = (url, options) => String(url).includes('/admin/api/prive/enedis')
         ? Promise.resolve(new Response(JSON.stringify(donnees), {headers: {'content-type': 'application/json'}}))
         : fetchOrigine(url, options);
-      const {ouvrirElectricite} = await import('/app/electricite-app.js');
+      const {ouvrirElectricite} = await import('/app/modules/electricite/electricite-app.js');
       await ouvrirElectricite({autorise: () => true});
     })()`);
     for (let i = 0; i < 100 && !(await evaluer('!!document.querySelector(".electricite-fenetre[open] .electricite-table-defilement")')); i++) await pause(30);

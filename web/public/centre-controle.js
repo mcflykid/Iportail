@@ -108,10 +108,10 @@ export function installerCentreControle({ lireDisposition, surDisposition, lireP
       const s = resumeServeur(etat.serveur?.donnees, etat.serveur?.reseau);
       const pourcent = (v) => (v === null ? '—' : Math.round(v) + ' %');
       const mesureServeur = (libelle, valeur) => el('li', {}, el('small', { texte: libelle }), el('b', { texte: valeur }));
-      const tuileServeur = el('section', { classe: 'cc-tuile cc-large', 'data-tuile': 'serveur', 'aria-label': 'Nexus' },
+      const tuileServeur = el('section', { classe: 'cc-tuile cc-large', 'data-tuile': 'serveur', 'aria-label': 'Serveur' },
         el('span', { classe: 'cc-pastille' }, icone('serveur')),
         el('div', { classe: 'cc-corps' },
-          el('strong', { texte: 'Nexus' }),
+          el('strong', { texte: 'Serveur' }),
           etat.serveur === undefined ? el('small', { texte: 'Chargement…' })
             : etat.serveur === null ? el('small', { texte: 'Indisponible' })
               : el('ul', { classe: 'cc-mesures' }, mesureServeur('Processeur', pourcent(s.cpu)), mesureServeur('Mémoire', pourcent(s.ram)),

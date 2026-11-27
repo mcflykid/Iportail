@@ -11,7 +11,7 @@ import { equiperFenetre, fermerFenetreReduite } from './fenetres.js';
 // Widgets du portail. Chacun reçoit son bloc et se remplit lui-même (sans innerHTML).
 import { el, svg, jsonGet, planifier, lienSur, tenirSurUneLigne, iconeMono, sansDonnees } from './dom.js';
 import { equipementServeur, equipementKobra, equipementReseau, equipementActualites, equipementActivite } from './widgets-maison.js';
-import { bandeauVigilance, ouvrirDetailMeteo, texteVigilance } from './meteo-detail.js';
+import { ouvrirDetailMeteo, texteVigilance } from './meteo-detail.js';
 import { lectureIOS } from './widget-lecture.js';
 import { formaterHeure, partiesHeure, temperature as enTemperature } from './region.js';
 import { api } from './connexion.js';
@@ -144,7 +144,6 @@ function meteo(w, it) {
   const fleche = svg('svg', { viewBox: '0 0 24 24', class: 'm-fleche', 'aria-hidden': 'true' }, svg('path', { d: 'M3 11l18 -8l-8 18l-2 -8z' }));
   const temp = el('div', { classe: 'm-temp', texte: '–' }), ico = el('div', { classe: 'm-ico' }), cond = el('div', { classe: 'm-cond' }), maxmin = el('div', { classe: 'm-maxmin' });
   const prevision = el('div', { classe: 'm-heures' });
-  const vigilance = el('div', { classe: 'm-vigilance', role: 'status' });
   const gauche = el('div', { classe: 'm-gauche' }, el('div', { classe: 'm-ville' }, nom, fleche), temp, el('div', { classe: 'm-bas' }, ico, cond, maxmin));
   // Petit : le temps actuel. Moyen (4×2) : + les prochaines heures. Grand (4×4) : + les prévisions sur 5 jours, avec barres de températures.
   const variante = w.config.variante;
@@ -153,7 +152,7 @@ function meteo(w, it) {
   const joursEl = haut ? el('div', { classe: 'm-jours' }) : null;
   const corps = el('div', { classe: 'm-corps' },
     ...(haut ? [el('div', { classe: 'm-tete' }, gauche, avecHeures ? prevision : null), joursEl] : [gauche, avecHeures ? prevision : null]));
-  const noeud = carte('meteo' + (it.w >= 4 ? ' large' : '') + (haut ? ' haut' : ''), vigilance, corps);
+  const noeud = carte('meteo' + (it.w >= 4 ? ' large' : '') + (haut ? ' haut' : ''), corps);
   if (variante) noeud.dataset.variante = variante;
   const nf = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 });
   const ciel = (code, jour) => (!jour ? 'nuit' : code >= 95 ? 'orage' : code === 45 || code === 48 ? 'brouillard' : (code >= 51 && code <= 67) || (code >= 80 && code <= 82) ? 'pluie' : (code >= 71 && code <= 77) || code === 85 || code === 86 ? 'neige' : code >= 2 ? 'nuageux' : 'jour');
@@ -169,8 +168,6 @@ function meteo(w, it) {
       derniere = m;
       const alerte = m.vigilance?.[0];
       const texte = alerte ? texteVigilance(alerte) : '';
-      if ((vigilance.firstElementChild?.title ?? '') !== texte) vigilance.replaceChildren(...(alerte ? [bandeauVigilance(alerte, true)] : []));
-      noeud.classList.toggle('avec-vigilance', Boolean(alerte));
       nom.textContent = m.ville; nom.title = m.ville;
       if (!Number.isFinite(m.temperature)) {
         cond.textContent = 'Prévisions indisponibles';
@@ -198,8 +195,6 @@ function meteo(w, it) {
       noeud.setAttribute('aria-label', `${m.ville} : ${LIBELLES(m.code)}, ${nf.format(enTemperature(m.temperature))} degrés${texte ? ' · ' + texte : ''}`);
     } catch {
       derniere = null;
-      vigilance.replaceChildren();
-      noeud.classList.remove('avec-vigilance');
       noeud.removeAttribute('aria-label');
       cond.textContent = 'Indisponible'; temp.textContent = '';
     }
@@ -400,7 +395,7 @@ function disques(w, it) {
     }));
   };
   if (it.apercu) {
-    afficher({ nom: 'Disques Nexus',
+    afficher({ nom: 'Disques du serveur',
       baies: Array.from({ length: 6 }, (_, i) => ({
         numero: i + 1, etat: 'ok', temperature: 32 + i,
       })) });
@@ -782,7 +777,7 @@ function statsPrivees(w, it) {
   const traces = TRACES[metadonnees.suffixe]
     ?? (metadonnees.suffixe === 'freebox' ? TRACES.reseau : metadonnees.unite === '°C' ? TRACES.temperatures : ['M12 3c2 4 5 7 5 11a5 5 0 01-10 0c0-4 3-7 5-11z']);
   const icone = svg('svg', { viewBox: '0 0 24 24', class: 'ctr-icone ctr-icone-defaut stats-icone', 'aria-hidden': 'true' }, traces.map((d) => svg('path', { d })));
-  const titreTexte = metadonnees.suffixe === 'reseau' ? 'Réseau de Nexus' : metadonnees.suffixe === 'memoire' ? 'Mémoire de Nexus' : metadonnees.suffixe === 'cpu' ? 'CPU de Nexus' : w.label || metadonnees.titre;
+  const titreTexte = metadonnees.suffixe === 'reseau' ? 'Réseau du serveur' : metadonnees.suffixe === 'memoire' ? 'Mémoire du serveur' : metadonnees.suffixe === 'cpu' ? 'CPU du serveur' : w.label || metadonnees.titre;
   const titre = el('h3', {}, icone, tenirSurUneLigne(el('span', { texte: titreTexte })));
   const etat = el('p', { classe: 'stats-etat', role: 'status', texte: 'Chargement…' });
   const graphique = el('div', { classe: 'stats-zone' });
@@ -805,7 +800,7 @@ function statsPrivees(w, it) {
   const ancien = el('p', { classe: 'stats-ancien', hidden: true, texte: 'Données anciennes' });
   const resume = el('p', { classe: 'stats-resume' });
   const tableau = el('table', { classe: 'sr-only' });
-  const machine = tenirSurUneLigne(el('span', { classe: 'stats-machine', hidden: historiqueAppareils || ['buse', 'plateau', 'ace-humidite', 'ace-temperature'].includes(metadonnees.suffixe), texte: 'Nexus' }), 8);
+  const machine = tenirSurUneLigne(el('span', { classe: 'stats-machine', hidden: historiqueAppareils || ['buse', 'plateau', 'ace-humidite', 'ace-temperature'].includes(metadonnees.suffixe), texte: 'Serveur' }), 8);
   const cartes = el('div', { classe: 'stats-cartes' });
   const noeud = carte('prive-stats ' + (grand ? 'stats-grand' : 'stats-moyen') + (compactSansNoms ? ' stats-sans-noms' : '') + (enorme ? ' stats-enorme' : ''),
     el('header', {}, titre, machine, el('span', { classe: 'stats-periode', texte: fenetresStats[periode] })),
@@ -1271,7 +1266,7 @@ const lireEnergieWidget = () => atelierMaison() ? Promise.resolve(DEMO_ENERGIE) 
 function consommationWidget(w) {
   const bouton = el('button', { type: 'button', classe: 'raccourci-maison', texte: w.label, 'data-onglet-maison': 'Énergie' });
   bouton.addEventListener('click', () => {
-    if (atelierMaison()) void import('./maison.js').then(({ ouvrirMaison }) => ouvrirMaison({ onglet: 'Énergie', exemple: true, autorise: atelierMaison })).catch(() => {});
+    if (atelierMaison()) void import('/app/modules/maison/maison.js').then(({ ouvrirMaison }) => ouvrirMaison({ onglet: 'Énergie', exemple: true, autorise: atelierMaison })).catch(() => {});
   });
   const corps = el('div', { classe: 'consommation-mesures', role: 'status', texte: 'Chargement…' });
   const noeud = carte('prive-carte consommation', el('header', {}, el('h3', {}, iconeMono('activite'), bouton)), corps);

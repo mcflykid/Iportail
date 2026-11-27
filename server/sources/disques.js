@@ -47,7 +47,7 @@ function lireBeszel(fichier) {
       ORDER BY type, id
       LIMIT 10
     `).all(systemes[0].id);
-    return { nom: 'Nexus', baies: lignes.map((ligne, index) => baie(index, etatDisque(ligne.state), ligne.temp, ligne.model || ligne.name)) };
+    return { nom: 'Serveur', baies: lignes.map((ligne, index) => baie(index, etatDisque(ligne.state), ligne.temp, ligne.model || ligne.name)) };
   });
 }
 
@@ -57,7 +57,7 @@ async function lireSynology(json, _env, _horloge, sensibles = []) {   // « sens
     etat === 'inconnu' ? [] : [{ numero: position, etat, nom: texteAppareil(modele, sensibles), temperature }]) };
 }
 
-// Disques du serveur Nexus (remplace Beszel) : lus directement dans /sys (monté en lecture seule dans le conteneur) :
+// Disques du serveur Serveur (remplace Beszel) : lus directement dans /sys (monté en lecture seule dans le conteneur) :
 // nom (modèle) et température actuelle donnés par le noyau (module drivetemp). Aucun droit particulier, aucun service à part.
 // Pas d'état SMART détaillé (smartctl exigerait des droits système élevés sur un conteneur exposé) : l'état est déduit de la
 // température (≥ 60 °C attention, ≥ 70 °C erreur).
@@ -107,7 +107,7 @@ async function lireSysteme(racine) {
   const baies = disques.slice(0, 10).map(({ nom, temperature }, i) =>
     baie(i, temperature >= 70 ? 'erreur' : temperature >= 60 ? 'attention' : 'ok', temperature, nom));
   if (!baies.length) throw new Error('Aucun disque lisible');
-  return { nom: 'Nexus', baies };
+  return { nom: 'Serveur', baies };
 }
 
 export function creerDisques(env, appeler, delais) {

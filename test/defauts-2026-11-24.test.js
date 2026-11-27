@@ -51,7 +51,7 @@ test('menu contextuel : voile léger et entrées « Modifier l’écran d’accu
 });
 
 test('Fichiers vide : message simple avec icône, sans nom de variable, titre non sélectionnable', () => {
-  const js = lire('admin/fichiers.js'), fichiersCss = lire('admin/fichiers.css');
+  const js = lire('../modules/fichiers/portail/fichiers.js'), fichiersCss = lire('../modules/fichiers/portail/fichiers.css');
   assert.ok(!js.includes('FICHIERS_RACINE'), 'le nom de variable ne doit plus être affiché');
   assert.match(js, /texte: 'Aucun dossier à afficher'/);
   assert.match(js, /fi-vide fi-etat-vide' \}, dessin\(ICO\.dossier\)/);

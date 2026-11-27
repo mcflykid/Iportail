@@ -44,9 +44,10 @@ export function creerModules({ racine, env, dossierDonnees, journal, versionWeb,
 
 // Les chemins historiques restent réservés lorsque le dossier de l’application a été retiré.
 export function proprietaireRoute(p) {
-  if (/^\/(?:admin\/api\/prive\/|api\/)actualites(?:\/|$)/.test(p)) return 'actualites';
+  // Les routes racine d’Actualités servent aussi les widgets ; seule sa gestion appartient à l’app.
+  if (/^\/admin\/api\/prive\/actualites\//.test(p)) return 'actualites';
   if (/^\/(?:admin\/api\/prive\/fichiers|(?:api\/)?partage)(?:\/|$)/.test(p)) return 'fichiers';
-  if (/^\/admin\/api\/prive\/maison(?:\/|$)/.test(p)) return 'maison';
-  if (/^\/admin\/api\/prive\/enedis(?:\/|$)/.test(p)) return 'electricite';
+  if (p === '/admin/api/prive/maison/activite') return 'maison';
+  // Les données Enedis et l’énergie Maison sont aussi lues par des widgets sans icône d’app.
   return null;
 }

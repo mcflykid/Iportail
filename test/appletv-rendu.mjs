@@ -160,7 +160,7 @@ try {
   assert.deepEqual(freebox, ['mute']);
   await fermer.click();
   await feuille.waitFor({ state: 'detached' });
-  await page.evaluate(async (v) => { await (await import('/app/maison.js?v=' + v)).ouvrirMaison({ onglet: 'Appareils' }); }, version);
+  await page.evaluate(async (v) => { await (await import('/app/modules/maison/maison.js?v=' + v)).ouvrirMaison({ onglet: 'Appareils' }); }, version);
   const maison = page.getByRole('dialog', { name: 'Maison', exact: true });
   await maison.getByRole('tab', { name: 'Appareils' }).waitFor();
   const accesFreebox = maison.getByRole('button', { name: 'Télécommande Freebox Player' });

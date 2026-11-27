@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { calculerGrille } from '../web/public/grille-accueil.js';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 
 const racine = new URL('..', import.meta.url);
@@ -64,7 +64,12 @@ function classesSources(sources) {
 }
 
 const css = [lire('web/public/style.css'), lire('web/public/widget-lecture.css')].join('\n');
-const sources = fichiersWeb().map((chemin) => readFileSync(chemin, 'utf8'));
+const interfacesModules = readdirSync(new URL('modules/', racine), { withFileTypes: true })
+  .filter((entree) => entree.isDirectory())
+  .map((entree) => new URL('modules/' + entree.name + '/portail/', racine))
+  .filter((dossier) => existsSync(dossier));
+const sources = [...fichiersWeb(), ...interfacesModules.flatMap((dossier) => fichiersWeb(dossier))]
+  .map((chemin) => readFileSync(chemin, 'utf8'));
 const sectionGabarit = css.slice(css.indexOf('/* Widgets de conteneur — gabarit commun'), css.indexOf('/* Bibliothèque : cartes de catégories'));
 
 test('le code de web n’injecte pas de HTML avec innerHTML', () => {
@@ -93,7 +98,7 @@ test('le gabarit des widgets définit ses règles et ses jetons une seule fois',
 test('chaque classe des sélecteurs publics existe dans les sources web', () => {
   const connues = classesSources(sources);
   const inconnues = [...classesCSS(css)].filter((classe) => !connues.has(classe)).sort();
-  assert.deepEqual(inconnues, [], `classes CSS sans usage dans web/** : ${inconnues.join(', ')}`);
+  assert.deepEqual(inconnues, [], `classes CSS sans usage dans le socle et les interfaces des modules : ${inconnues.join(', ')}`);
 });
 
 test('la grille paysage garde six lignes de cases moyennes, des marges pour les noms et des en-têtes alignés', () => {

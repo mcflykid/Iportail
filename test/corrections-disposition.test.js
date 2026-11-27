@@ -55,7 +55,7 @@ function lire(brut) {
 
 test('tailles retirées le 25/11 : Disques 4 × 4, horloge 4 × 2, PlayStation grand sont ramenés dans leur emprise', () => {
   const brut = base();
-  brut.widgets.dq = { type: 'disques', label: 'Disques Nexus', config: { variante: 'nexus' } };
+  brut.widgets.dq = { type: 'disques', label: 'Disques du serveur', config: { variante: 'nexus' } };
   brut.widgets.ville = { type: 'horloge', label: 'Tokyo', config: { variante: 'ville', fuseau: 'Asia/Tokyo' } };
   brut.widgets.ps = { type: 'prive-appareil', label: 'PS5', config: { appareil: 'playstation' } };
   brut.widgets.ps6 = { type: 'prive-appareil', label: 'PS5 large', config: { appareil: 'playstation' } };
@@ -184,7 +184,7 @@ test('au démarrage, une ancienne disposition se charge et ses corrections sont 
   const dossier = mkdtempSync(join(tmpdir(), 'portail-corrections-'));
   try {
     const brut = base();
-    brut.widgets.dq = { type: 'disques', label: 'Disques Nexus', config: { variante: 'nexus' } };
+    brut.widgets.dq = { type: 'disques', label: 'Disques du serveur', config: { variante: 'nexus' } };
     brut.pages[0].elements.push(widget('dq', 4, 0, 4, 4));
     brut.apps.imprimante = { label: 'HP DeskJet 2700', href: 'http://192.168.1.30/', icone: '/assets/icons/plex.png' };
     brut.pages[0].elements.push(app('imprimante', 9, 0));

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { trierFichiers, creerHistorique, nomDossierDisponible } from '../web/admin/fichiers-modele.js';
+import { trierFichiers, creerHistorique, nomDossierDisponible } from '../modules/fichiers/portail/fichiers-modele.js';
 
 test('Fichiers trie les quatre colonnes par valeur avec un ordre stable', () => {
   const entree = [

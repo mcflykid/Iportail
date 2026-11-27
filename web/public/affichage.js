@@ -174,6 +174,7 @@ export function appliquerFond(r, disposition) {
 
 let ouverturesRecentes = new WeakMap();
 export function iconeApp(app, { dansDock = false, id, action } = {}) {
+  if (app.systeme) return iconeSysteme(app.systeme, { dansDock, action });
   const href = lienSur(app.href);
   const couleur = /^#[a-f0-9]{6}$/i.test(app.couleur ?? '') ? app.couleur : null;
   const tuile = el('span', { classe: 'tuile' + (app.couleur === 'dark' ? ' sombre' : couleur ? ' couleur-app' : '') });
@@ -205,11 +206,13 @@ const SYSTEME = {
   calendrier: { label: 'Calendrier' },
   maison: { label: 'Maison', couleur: 'maison', chemins: ['M3 10.5L12 3l9 7.5', 'M5 9v11h14V9', 'M9.5 20v-6h5v6'] },
   electricite: { label: 'Électricité', couleur: 'maison', chemins: ['M13 2 5 13h6l-1 9 9-12h-6z'] },
-  atelier3d: { label: 'Atelier 3D', couleur: 'atelier3d', chemins: ['M4 7h16v13H4z', 'M8 7V4h8v3', 'M8 12h8m-8 4h5'] },
+  freebox: { label: 'Freebox', chemins: ['M3 9h18v8H3z', 'M6 13h2m2 0h2'] },
+  synology: { label: 'Synology DS1813+', chemins: ['M3 6h18v12H3z', 'M7 9v6m3-6v6m3-6v6m3-6v6'] },
+  atelier3d: { label: 'Imprimante 3D', couleur: 'atelier3d', chemins: ['M4 7h16v13H4z', 'M8 7V4h8v3', 'M8 12h8m-8 4h5'] },
 };
-export function appsNativesVisibles({ session = false, privees = false } = {}) {
+export function appsNativesVisibles({ session = false, privees = false, apps = {} } = {}) {
   const ids = session && privees ? Object.keys(SYSTEME) : ['reglages'];
-  return ids.filter(moduleDisponible).map((id) => ['systeme:' + id, { label: SYSTEME[id].label, systeme: id }]);
+  return ids.filter(id => moduleDisponible(id) && !(id === 'atelier3d' && apps.imprimante?.href === ENTREE_IMPRIMANTE)).map((id) => ['systeme:' + id, { label: SYSTEME[id].label, systeme: id }]);
 }
 
 export function noterOuvertureApp(app) {
@@ -257,6 +260,7 @@ function tuileSysteme(id, classe, dessin) {
 }
 
 function cheminIconeSysteme(id, sombre) {
+  if (id === 'freebox' || id === 'synology') return `/assets/icons-v2/apps/${id}${sombre ? '-sombre' : ''}-180.png`;
   const icone = id === 'electricite' ? 'maison' : id;
   return `/assets/icons-v2/systeme/${icone}${sombre ? '-sombre' : ''}-180.png`;
 }
@@ -521,7 +525,8 @@ export function rendre(d, { privees = false, session = privees, profil = 'tout',
     const elements = [...places].sort((a, b) => a.lig - b.lig || a.col - b.col);
     const placee = grillePleine() && elements.every((it) => it.col + it.w <= cols);
     for (const it of elements) {
-      if (it.type === 'systeme' && (!moduleDisponible(it.id) || ['maison', 'fichiers', 'electricite', 'atelier3d'].includes(it.id) && !(session && privees))) continue;   // Calendrier et Actualités restent visibles (consultation publique)
+      if (it.type === 'systeme' && it.id === 'atelier3d' && d.apps.imprimante?.href === ENTREE_IMPRIMANTE) continue;
+      if (it.type === 'systeme' && (!moduleDisponible(it.id) || ['maison', 'fichiers', 'electricite', 'atelier3d', 'freebox', 'synology'].includes(it.id) && !(session && privees))) continue;   // Calendrier et Actualités restent visibles (consultation publique)
       const noeud = fabriquerElementPage(d, it);
       if (!noeud) continue;
       noeud.classList.add('element'); noeud.style.setProperty('--i', String(page.childElementCount));
@@ -550,7 +555,7 @@ export function rendre(d, { privees = false, session = privees, profil = 'tout',
   const appsAutorisees = appsVisibles(d, { session, privees });
   // L’éditeur authentifié doit aussi pouvoir placer une app encore absente de l’accueil.
   const appsAPlacer = session && placerApp ? Object.entries(d.apps) : appsAutorisees;
-  const appsBiblio = Object.fromEntries([...appsAPlacer, ...appsNativesVisibles({ session, privees })]);
+  const appsBiblio = Object.fromEntries([...appsAPlacer.filter(([, app]) => !app.systeme), ...appsNativesVisibles({ session, privees, apps: d.apps })]);
   const sectionBiblio = bibliotheque(appsBiblio, visibles.length,
     (app, id, action) => app.systeme ? iconeSysteme(app.systeme, { action }) : iconeApp(app, { id, action }), placerApp);
   pages.append(sectionBiblio);
@@ -587,7 +592,7 @@ export function rendre(d, { privees = false, session = privees, profil = 'tout',
   const dock = $('dock');
   const ids = iconesDock(d.dock);
   dock.replaceChildren(...ids.flatMap((id, i) => {
-    const systeme = Object.hasOwn(SYSTEME, id) && id !== 'actualites';
+    const systeme = Object.hasOwn(SYSTEME, id) && !['actualites', 'freebox', 'synology'].includes(id);
     const a = systeme ? iconeSysteme(id, { dansDock: true }) : iconeApp(d.apps[id], { dansDock: true, id });
     a.setAttribute('data-dock', id);
     // Le séparateur précède Réglages, seul dans son groupe.

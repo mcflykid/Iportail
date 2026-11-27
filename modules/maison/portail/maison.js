@@ -653,7 +653,7 @@ export async function ouvrirMaison({ onglet, piece = null, exemple = false, surD
   if (document.querySelector('.maison-fenetre')) return null;
   // La fenêtre et ses images de caméra attendent le chargement de la règle de flou.
   await chargerFeuilleMaison();
-  if (!document.querySelector('link[href="/app/modules/maison/electricite.css"]')) document.head.append(el('link', { rel: 'stylesheet', href: '/app/modules/maison/electricite.css' }));
+  if (!document.querySelector('link[href="/app/electricite.css"]')) document.head.append(el('link', { rel: 'stylesheet', href: '/app/electricite.css' }));
   if (!autorise() || document.body.classList.contains('edition') || document.querySelector('.maison-fenetre')) return null;
   const { dialogue, feuilles } = fabriquerFenetre(onglet, piece, exemple, (disposition) => { if (autorise()) surDisposition(disposition); });
   // Les feuilles sont des dialogues autonomes, empilés au-dessus de Maison.

@@ -1,3 +1,4 @@
+import { chargerInterface } from './charger-interface.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
@@ -7,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { creerActivite } from '../server/prive/sources/activite.js';
 import { identifiantMaison } from '../server/prive/sources/energie-maison.js';
 import { creerJournalMaison } from '../server/prive/sources/activite-maison.js';
-import { grouperEvenementsMaison } from '../web/public/maison-activite.js';
+const { grouperEvenementsMaison } = await chargerInterface('maison', 'maison-activite.js');
 import { capacitesAiDot } from '../server/prive/sources/aidot-capacites.js';
 import { installerAppuiLong } from '../web/public/maison-lampe.js';
 

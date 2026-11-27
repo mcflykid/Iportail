@@ -227,7 +227,7 @@ body.reduire-animations .activite-graphique g { scroll-behavior: auto; }
 .ios-bloc .carte-page .coche-page.oui, body.sombre .ios-bloc .carte-page .coche-page.oui { background: #0a84ff; border-color: #0a84ff; }
 .ios-bloc .carte-page .coche-page:hover { border-color: #0a84ff; }
 
-/* Réglages Nexus : navigation compacte, panneaux à forte lisibilité, aperçus du portail. */
+/* Réglages Iportail : navigation compacte, panneaux à forte lisibilité, aperçus du portail. */
 :is(.ios-fenetre, .actualites-reglages) {
   --reg-fond: #f2f2f7; --reg-navigation: #e6e6ef; --reg-carte: #fff;
   --reg-encre: #000; --reg-secondaire: #626267; --reg-accent: #007aff; --reg-actif: #d7dce8;
@@ -1099,3 +1099,13 @@ body .ios-fenetre .ios-liste-col .ios-groupe { margin-bottom: 6px; }
 .journal-lignes :is(summary,dd) { overflow-wrap: anywhere; }
 .journal-infos { margin: 0; padding: 0 14px 14px; display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,10rem),1fr)); gap: 8px; }
 .journal-infos dd { margin: 2px 0 0; }
+
+.ios-atelier-notifications { display: grid; gap: 16px; }
+.ios-atelier-notifications section { padding: 14px 16px; border-radius: 14px; background: var(--ios-carte, var(--verre-clair)); }
+.ios-atelier-notifications h3 { margin: 0; font-size: 1em; }
+.ios-atelier-notifications [role="status"] { margin: 4px 0 10px; }
+.ios-atelier-champs { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; width: 100%; min-width: 0; padding: 0; border: 0; }
+.ios-atelier-champs label { display: flex; align-items: center; gap: 8px; min-height: 36px; }
+.ios-atelier-champs label:has(input[type="password"], select) { display: grid; gap: 4px; }
+.ios-fenetre .ios-atelier-champs input[type="checkbox"] { width: 20px; min-height: 20px; height: 20px; flex: none; }
+.ios-atelier-champs select { min-width: 0; max-width: 100%; min-height: 38px; font: inherit; }

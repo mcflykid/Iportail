@@ -76,7 +76,10 @@ export function contenuInformations(page, { retour, parent } = {}) {
         return el('section', { classe: 'informations-credit' }, el('h2', { texte: titre }),
           (libelle || licencePolices) && el('p', { classe: 'informations-date', texte: libelle || 'Bitstream Vera et Arev' }),
           el('p', { texte }), licencePolices && licence);
-      }), pied()) };
+      }), d.avisAtelier && ligne('credits-atelier3d', 'Imprimante 3D · composants et licences', () => ({
+        titre: 'Crédits de l’imprimante 3D', contenu: el('article', { classe: 'informations-document' },
+          grandTitre('Composants de l’atelier'), el('pre', { texte: d.avisAtelier }), pied()),
+      })), pied()) };
   }
 
   afficher();

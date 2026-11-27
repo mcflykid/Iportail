@@ -954,7 +954,7 @@ body[data-icones="sombre"] :where(#pages) .chaleur-legende i[data-n='4'] { backg
 
 
 
-/* Statistiques : machine (Nexus) dans l'en-tête, minimum / moyenne / maximum sous la courbe. */
+/* Statistiques : machine (Serveur) dans l'en-tête, minimum / moyenne / maximum sous la courbe. */
 .prive-stats header { align-items: center; gap: 8px; }
 .stats-machine { margin-left: 4px; padding: 1px 8px; border-radius: 999px; background: rgb(255 255 255 / .12); font-size: 11px; color: var(--verre-texte-2); white-space: nowrap; }
 .stats-periode { margin-left: auto; }
@@ -1282,7 +1282,7 @@ body.edition #statut { justify-content: center; text-align: center; }
 .serveur-photo { width: 100%; max-height: 110px; object-fit: contain; filter: drop-shadow(0 6px 10px rgb(0 0 0 / .25)); }
 
 
-/* Petit format (2×2) des mesures de Nexus : la valeur actuelle en grand et une mini-courbe */
+/* Petit format (2×2) des mesures du serveur : la valeur actuelle en grand et une mini-courbe */
 .carte.prive-stats.stats-petit { gap: 4px; padding: 10px 12px; }
 .stats-petit .stats-machine, .stats-petit .stats-periode, .stats-petit .stats-recapitulatif, .stats-petit .stats-cartes, .stats-petit .stats-etat, .stats-petit .stats-ancien { display: none; }
 .stats-petit .stats-zone { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; place-items: stretch; gap: 6px; }
@@ -1522,14 +1522,14 @@ body:not(.edition) #points { background: transparent; gap: 0; padding: 0; }
 }
 @media (min-width: 721px) {
   body[data-dock='moyen'] #dock {
-    min-height: calc(105px * var(--zoom-dock, 1)); align-items: center; border-radius: 36px;
+    min-height: calc(76px * var(--zoom-dock, 1)); align-items: center; border-radius: 26px;
   }
   body[data-dock='moyen'] #dock .sep-dock { align-self: stretch; }
-  body[data-dock='moyen'] #dock .tuile { width: calc(68px * var(--zoom-dock, 1)); }
+  body[data-dock='moyen'] #dock .tuile { width: calc(56px * var(--zoom-dock, 1)); }
   body[data-dock='moyen'] #dock .dock-fenetre-reduite .tuile { width: 27px; }
-  body[data-dock='moyen'] #points { bottom: calc(105px * var(--zoom-dock, 1) + 9px); }
+  body[data-dock='moyen'] #points { bottom: calc(76px * var(--zoom-dock, 1) + 9px); }
   body[data-dock='moyen'] #ecran:not(:has(.bibliotheque-active)) #pages {
-    bottom: calc(105px * var(--zoom-dock, 1) + 34px);
+    bottom: calc(76px * var(--zoom-dock, 1) + 34px);
   }
 }
 /* Pages privées : points rouges (page courante : rouge vif, les autres : rouge atténué) ; pages publiques : blanc et gris comme sur iPadOS. */
@@ -1854,10 +1854,6 @@ body.sombre #centre-notifications::backdrop { background: rgb(21 26 40 / .72); }
 .notification-fermer { width: 36px; padding: 0; font-size: 1.25em; line-height: 1; }
 .notifications-statut { margin: 10px 4px; color: var(--notif-secondaire); }
 .notifications-statut:empty { display: none; }
-.notifications-filtres { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 8px; margin: 4px 4px 10px; }
-.notifications-filtres :is(select, input) { min-width: 0; min-height: 40px; padding: 7px 10px; border: 1px solid var(--notif-bord); border-radius: 12px; background: var(--notif-carte); color: var(--notif-texte); font: inherit; font-size: .9em; }
-.notifications-filtres input::placeholder { color: var(--notif-secondaire); opacity: 1; }
-.notifications-filtres :is(select, input):focus-visible { outline: 2px solid #0a84ff; outline-offset: 2px; }
 .notification-age { display: block; max-width: 16em; color: var(--notif-secondaire); font-size: .76em; line-height: 1.25; text-align: right; }
 .notifications-jour + .notifications-jour { margin-top: 18px; }
 .notifications-jour h2 { margin: 8px 4px; font-size: .86em; color: var(--notif-secondaire); font-weight: 680; }
@@ -2739,27 +2735,11 @@ body.grandes-icones #dock .tuile { scale: 1.06; }
 body.sombre .classement .rangs li > div:not(.affiche) > span,
 body[data-icones="sombre"] :where(#pages) .classement .rangs li > div:not(.affiche) > span { color: #dedee8; }
 
-/* Les libellés de vigilance restent lisibles indépendamment de la couleur du risque. */
-.m-vigilance:empty { display: none; }
 .m-corps { display: contents; }
 .meteo-vigilance { margin: 0; padding: 2px 5px; border-radius: 5px; font-size: 11px; font-weight: 650; line-height: 1.2; }
 .meteo-vigilance[data-niveau='jaune'] { background: #ffe9a3; color: #473700; }
 .meteo-vigilance[data-niveau='orange'] { background: #ffcd9e; color: #512400; }
 .meteo-vigilance[data-niveau='rouge'] { background: #ffc5c5; color: #591212; }
-.m-vigilance .meteo-vigilance { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.meteo.avec-vigilance { flex-direction: column; gap: 3px; }
-.meteo.avec-vigilance .m-corps { display: flex; flex: 1; min-height: 0; gap: 10px; }
-.meteo.haut.avec-vigilance .m-corps { flex-direction: column; gap: 0; }
-.meteo.avec-vigilance .m-temp { font-size: 28px; }
-.meteo.avec-vigilance .m-ico { width: 14px; height: 14px; flex-shrink: 0; }
-.meteo.large.avec-vigilance { padding-block: 7px; }
-.meteo.large.avec-vigilance .m-bas { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 0 4px; align-items: center; }
-.meteo.large.avec-vigilance .m-ico { grid-row: span 2; }
-.meteo.large.avec-vigilance :is(.m-cond, .m-maxmin) { line-height: 1.15; }
-.meteo:not(.large).avec-vigilance { padding-block: 6px; }
-.meteo:not(.large).avec-vigilance .m-vigilance { margin-inline: -8px; }
-.meteo:not(.large).avec-vigilance .meteo-vigilance { font-size: 9px; padding-inline: 3px; }
-.meteo:not(.large).avec-vigilance .m-temp { font-size: 25px; }
 .md-vigilances { display: flex; justify-content: center; flex-wrap: wrap; gap: 4px 8px; margin-top: 8px; }
 .md-vigilances h3 { margin: 0; font-size: 12px; }
 .reseau-appareils time { font-size: smaller; }
@@ -3281,6 +3261,13 @@ html:not([data-entree='pointeur']) :is(.app:focus-visible .tuile, .pile:focus-vi
 .actu-lien:has(.actu-miniature) { grid-template-columns: minmax(0, 1fr) 32px; }
 .actu-lien:has(.actu-miniature) > span { grid-column: 1; }
 .actu-miniature { grid-column: 2; grid-row: 1 / span 2; align-self: center; border-radius: 5px; object-fit: cover; }
+.actu-moyen .actu-liste { display: grid; grid-template-rows: repeat(3, minmax(min-content, 1fr)); gap: 2px; }
+.actu-moyen .actu-liste li { align-content: center; }
+.actu-moyen .actu-lien { row-gap: 0; }
+.actu-moyen .actu-source { line-height: 1.05; }
+.actu-moyen .actu-titre { line-height: 1.12; }
+.actu-moyen .actu-lien:has(.actu-miniature) { grid-template-columns: minmax(0, 1fr) 25px; }
+.actu-moyen .actu-miniature { width: 25px; height: 25px; }
 .actu-petit .actu-lien:has(.actu-miniature) { grid-template-columns: minmax(0, 1fr); }
 .actu-petit .actu-miniature { grid-column: 1; grid-row: 3; margin-top: 4px; }
 .actu.actu-petit .actu-etat:not([hidden]), .actu.actu-moyen .actu-etat:not([hidden]) { display: block; }
@@ -4692,15 +4679,13 @@ body.sombre #ecran:has(.bibliotheque-active) #fond::after { opacity: .45; }
 }
 .bibliotheque .biblio-bloc-nom { text-shadow: 0 1px 5px rgb(0 0 0 / .55); }
 
-/* Dock : plus large et centré, comme le dock de l’iPad ; avec les apps récentes il s’élargit encore. */
+/* Le dock se dimensionne sur les icônes présentes, y compris les apps récentes. */
 @media (min-width: 721px) {
   #dock {
     box-sizing: border-box; justify-content: center; align-items: center;
-    gap: 16px; padding-inline: 26px;
-    min-width: min(calc(100% - 40px), 720px);
+    gap: 10px; padding: 7px 12px; width: max-content;
   }
-  #dock:has(.dock-apps-recentes:not([hidden])) { min-width: min(calc(100% - 40px), 900px); }
-  #dock .dock-apps-recentes:not([hidden]) { padding-inline-start: 16px; border-inline-start-color: rgb(255 255 255 / .42); }
+  #dock .dock-apps-recentes:not([hidden]) { padding-inline-start: 10px; border-inline-start-color: rgb(255 255 255 / .42); }
 }
 
 /* Météo : dégradé selon le ciel (jour, nuit, nuageux, pluie, orage, brouillard, neige), comme l’app Météo d’iOS.
@@ -4773,7 +4758,7 @@ body .carte.appareil-multimedia[data-marque='playstation'][data-format='petit'] 
 .consommation-mesures > small { grid-column: 1 / -1; text-align: center; }
 
 /* ---------- Audit des widgets « serveur et supervision » (25 novembre 2026) ---------- */
-/* Cartes Nexus / Freebox : la valeur est un bloc, pour que tenirSurUneLigne() puisse réduire la police (« 2,8 Mo/s » était coupé en « 2,8 … » en 2×2). */
+/* Cartes Serveur / Freebox : la valeur est un bloc, pour que tenirSurUneLigne() puisse réduire la police (« 2,8 Mo/s » était coupé en « 2,8 … » en 2×2). */
 .equipement-mesures .metrique > b > span { display: block; min-width: 0; max-width: 100%; }
 /* Synology compact (2×2 et 4×2) : le contenu dépassait de 2 px et faisait apparaître une barre de défilement. */
 .synology-compact .equipement-interieur { overflow: hidden; }
@@ -4788,7 +4773,7 @@ body .carte.appareil-multimedia[data-marque='playstation'][data-format='petit'] 
 /* Courbes en Moyen (4×2) : la légende (jusqu'à deux lignes avec trois séries) n'est plus coupée par le bas ; la courbe cède la place. */
 .stats-moyen .stats-recapitulatif { max-height: none; overflow: visible; flex: none; }
 .stats-moyen .stats-zone { min-height: 0; }
-/* Table des disques (Nexus classique) : les modèles réels font jusqu'à 19 caractères (« YMTC YMSS1ED02B21MC ») ; 12ch les coupait dès le deuxième caractère utile. */
+/* Table des disques (Serveur classique) : les modèles réels font jusqu'à 19 caractères (« YMTC YMSS1ED02B21MC ») ; 12ch les coupait dès le deuxième caractère utile. */
 .equipement-table td span { max-width: 20ch; }
 
 /* Audit des widgets médias, temps et infos (25 novembre 2026). */
@@ -4808,18 +4793,11 @@ body .carte.appareil-multimedia[data-marque='playstation'][data-format='petit'] 
 .appareil-simple .appareil-etat { flex: 1; display: flex; align-items: center; justify-content: center; margin: 0; font-size: 14px; font-weight: 650; white-space: nowrap; }
 /* Cibles tactiles : le bouton du titre d'un widget de conteneur (22 px) et les flèches de pagination (24 px) gardent leur apparence,
    leur zone d'appui est élargie à 44 px par un pseudo-élément (les lignes de liste, déjà pleine largeur, ne sont pas concernées). */
-/* Variante Nexus Disques en 4×4 : neuf disques réels dépassaient de 8 px ; des lignes de 16 px suffisent. */
+/* Variante Serveur Disques en 4×4 : neuf disques réels dépassaient de 8 px ; des lignes de 16 px suffisent. */
 .serveur-variante[data-variante='nexus-disques'][data-format='grand'] .serveur-disques li { min-height: 16px; }
 header .conteneur-action, .tele-fleche { position: relative; }
 header .conteneur-action::after { content: ''; position: absolute; inset: -11px -6px; }
 .tele-fleche::after { content: ''; position: absolute; inset: -10px -8px; }
-
-/* Dock plus aéré, comme sur l'iPad (relevé du 25 novembre 2026, iPad Air 13" : icônes de 68 pt espacées
-   d'environ 20 pt, marge interne d'environ 19 pt). Seulement au-dessus de 720 px et sans « apps récentes »
-   (ce cas garde son espacement serré, règle plus haut). */
-@media (min-width: 721px) {
-  body[data-dock='moyen'] #dock:not(:has(.dock-apps-recentes:not([hidden]))) { gap: 20px; padding-inline: 19px; }
-}
 
 /* Noms des catégories de la bibliothèque : lisibles même sur un fond d'écran clair (constaté le 25 novembre
    2026 : « Maison » et « Utilitaires » presque invisibles sur le ciel clair ; l'iPad a un fond flouté plus sombre). */
@@ -4990,7 +4968,7 @@ body #points .point.actif:not(.point-bibliotheque, .nouvelle)::before { width: 1
 body #points .point.prive:not(.point-bibliotheque, .nouvelle)::before { background: #e8918c; }
 body #points .point.prive.actif:not(.point-bibliotheque, .nouvelle)::before { background: #ff2d20; box-shadow: 0 0 6px rgb(255 45 32 / .7); }
 
-/* Widgets serveur (Freebox, Synology, Nexus…) : plus de fond derrière les tuiles de mesure, comme pour les widgets de conteneur
+/* Widgets serveur (Freebox, Synology, Serveur…) : plus de fond derrière les tuiles de mesure, comme pour les widgets de conteneur
    (demande du propriétaire, 25 novembre 2026). */
 .serveur-mesures > div, .prive-carte.serveur-variante .serveur-mesures > div { background: none; }
 
@@ -5005,7 +4983,7 @@ body #points .point.prive.actif:not(.point-bibliotheque, .nouvelle)::before { ba
 /* Même demande pour les volumes et les baies de disques : plus de fond de tuile (les bordures et la barre d'état des baies restent). */
 .serveur-variante .serveur-volume, .serveur-variante .serveur-baies, .serveur-variante .serveur-baies > * { background: none; }
 
-/* Synology en 4 × 2 : rangée des huit baies en haut (comme le widget des disques de Nexus), puis les mesures en dessous. */
+/* Synology en 4 × 2 : rangée des huit baies en haut (comme le widget des disques du serveur), puis les mesures en dessous. */
 .synology-compact .equipement-interieur { flex-direction: column; align-items: stretch; justify-content: center; gap: 8px; }
 .synology-compact .equipement-mesures { flex: 0 1 auto; }
 .synology-baies { flex: 0 0 auto; gap: 4px; }
@@ -5018,7 +4996,7 @@ body #points .point.prive.actif:not(.point-bibliotheque, .nouvelle)::before { ba
 /* Icône Plex des en-têtes : le chevron plein du logo (et non plus un simple trait fin), demande du propriétaire du 25 novembre 2026. */
 .carte header svg.ctr-icone.icone-plex, .prive-carte header svg.ctr-icone.icone-plex { fill: currentColor; stroke-width: 1; }
 
-/* Synology en 4 × 2 : les baies seules, grandes cases qui remplissent la carte (comme les disques de Nexus). */
+/* Synology en 4 × 2 : les baies seules, grandes cases qui remplissent la carte (comme les disques du serveur). */
 .synology-compact .equipement-interieur { align-items: stretch; justify-content: stretch; }
 .synology-baies { flex: 1 1 auto; gap: 5px; align-items: stretch; }
 .synology-baies .baie { min-height: 52px; padding: 6px 0 4px; gap: 0; justify-content: space-between; font-size: 11px; }
@@ -5189,7 +5167,7 @@ body.sombre .carte.widget-enedis, body[data-icones="sombre"] :where(#pages) .car
 /* Pastille d'état d'un appareil sur son icône (Freebox, NetGear, HP) : petite et en bas à droite, pour ne plus la confondre
    avec une pastille de notification rouge en haut (signalé le 26/11/2026 sur l'icône NetGear). */
 .app > .tuile:has(> .badge-etat) { position: relative; }
-.app > .tuile > .badge-etat { inset: auto 1% 1% auto; width: 10px; height: 10px; border-width: 1.5px; }
+.app > .tuile > .badge-etat { inset: 3% 3% auto auto; width: 10px; height: 10px; border-width: 1.5px; }
 
 /* Convention commune « pas de données » (26/11/2026, demande du propriétaire : messages placés n'importe où, widgets vides) :
    tout message d'absence de données (indisponible, aucune donnée, chargement) occupe la place libre de la carte, centré dans

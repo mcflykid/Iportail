@@ -425,7 +425,7 @@ export function creerFenetre(ctx) {
     freebox: 'Freebox', synology: 'Synology', appletv: 'Apple TV', playstation: 'PlayStation', xbox: 'Xbox',
     imprimante: 'Imprimante', netgear: 'Netgear', tautulli: 'Tautulli', gluetun: 'Gluetun',
     prowlarr: 'Prowlarr', sonarr: 'Sonarr', radarr: 'Radarr', seerr: 'Seerr', posterizarr: 'Posterizarr',
-    filebrowser: 'File Browser', dockhand: 'Dockhand', nexus: 'Nexus',
+    filebrowser: 'File Browser', dockhand: 'Dockhand', nexus: 'Serveur',
   })[id] ?? id ?? '';
 
   function entreesConteneurs(m) {
@@ -1165,7 +1165,7 @@ export function creerFenetre(ctx) {
     },
     verre() {
       const r = ctx.modele().reglages;
-      const verre = apercuFond(r, 'ios-verre-apercu', el('span', { texte: 'Nexus' }));
+      const verre = apercuFond(r, 'ios-verre-apercu', el('span', { texte: 'Serveur' }));
       const montrerVerre = (v) => verre.style.setProperty('--verre-apercu', v / 100);
       montrerVerre(r.intensiteVerre ?? 15);
       return [groupe(null, [verre, curseur('Intensité du verre', 0, 100, r.intensiteVerre ?? 15, ['◇', '◆'], (v) => {
@@ -1348,12 +1348,12 @@ export function creerFenetre(ctx) {
         };
         const liste = vues.length ? listeAlphabetique(vues, (item) => item.w.label, rendreLigne) : null;
         resultats.textContent = `${pastilles.length} résultat${pastilles.length === 1 ? '' : 's'}`;
-        // Détection (26/11/2026, premier morceau) : conteneurs qui tournent sur Nexus sans widget, proposés à l'ajout comme
+        // Détection (26/11/2026, premier morceau) : conteneurs qui tournent sur le serveur sans widget, proposés à l'ajout comme
         // les « Nouveaux appareils » d'iOS. Home Assistant reste exclu (pas de widget, décision du 25/11/2026).
         const suivis = new Set(Object.values(m.widgets).filter((w) => w.type === 'prive-conteneur').map((w) => w.config?.conteneur));
         const detectes = ctx.conteneursConnus().filter((n) => !suivis.has(n) && !/^home-?assistant\d*$/i.test(n)
           && correspondRecherche(valeur, n)).sort((a, b) => a.localeCompare(b, 'fr'));
-        const groupeDetectes = detectes.length ? groupe('Détectés sur Nexus', detectes.map((n) => ligne({
+        const groupeDetectes = detectes.length ? groupe('Détectés sur le serveur', detectes.map((n) => ligne({
           pict: 'dock', couleur: 'gris', titre: n, sousTitre: 'Conteneur sans widget', valeur: 'Ajouter', accent: true,
           onclick: () => {
             const erreur = ctx.ajouterConteneurDetecte(n);
@@ -1568,7 +1568,7 @@ export function creerFenetre(ctx) {
       e.preventDefault(); racine.querySelector('#ios-groupes button, #ios-groupes input')?.focus();
     });
     const colonneListe = el('nav', { classe: 'ios-liste-col', 'aria-label': 'Catégories des réglages' },
-      el('div', { classe: 'ios-navigation-haut' }, el('div', { classe: 'ios-statut' }, el('b', { texte: 'Réglages Nexus' })),
+      el('div', { classe: 'ios-navigation-haut' }, el('div', { classe: 'ios-statut' }, el('b', { texte: 'Réglages Iportail' })),
         el('label', { classe: 'ios-recherche-cadre' }, pictogramme('loupe', 'rien'), champ)),
       carteCompte({ connecte: true, nom: ctx.nomAdministrateur, action: e => deconnecter(e.currentTarget) }),
       el('div', { classe: 'ios-liste-groupes', id: 'ios-groupes' }, liste()));

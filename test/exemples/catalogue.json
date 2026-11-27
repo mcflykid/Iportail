@@ -148,7 +148,7 @@
     },
     "disques-nexus": {
       "type": "disques",
-      "label": "Disques · Nexus",
+      "label": "Disques · Serveur",
       "config": {
         "source": "nexus"
       }
@@ -349,7 +349,7 @@
     },
     "serveur-nexus": {
       "type": "prive-serveur",
-      "label": "Nexus",
+      "label": "Serveur",
       "config": {
         "machine": "nexus"
       }
@@ -427,21 +427,21 @@
     },
     "stats-cpu": {
       "type": "prive-stats-cpu",
-      "label": "CPU de Nexus",
+      "label": "CPU du serveur",
       "config": {
         "fenetre": "24h"
       }
     },
     "stats-memoire": {
       "type": "prive-stats-memoire",
-      "label": "Mémoire de Nexus",
+      "label": "Mémoire du serveur",
       "config": {
         "fenetre": "24h"
       }
     },
     "stats-reseau": {
       "type": "prive-stats-reseau",
-      "label": "Réseau de Nexus",
+      "label": "Réseau du serveur",
       "config": {
         "fenetre": "24h"
       }

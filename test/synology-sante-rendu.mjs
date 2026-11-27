@@ -58,10 +58,35 @@ async function repondreSansPort(route) {
   const brut = Buffer.concat(reponse);
   const separation = brut.indexOf('\r\n\r\n');
   const [ligne, ...lignes] = brut.toString('latin1', 0, separation).split('\r\n');
-  const headers = Object.fromEntries(lignes.map((l) => {
+  const entetesRecues = lignes.map((l) => {
     const i = l.indexOf(':');
     return [l.slice(0, i).toLowerCase(), l.slice(i + 1).trim()];
-  }));
+  });
+  const cookies = entetesRecues.filter(([nom]) => nom === 'set-cookie').map(([, valeur]) => {
+    const [paire, ...attributs] = valeur.split(';');
+    const egal = paire.indexOf('=');
+    const cookie = { name: paire.slice(0, egal).trim(), value: paire.slice(egal + 1), url: url.origin + url.pathname };
+    for (const attribut of attributs) {
+      const [cle, ...reste] = attribut.trim().split('=');
+      const valeurAttribut = reste.join('=').trim();
+      if (cle.toLowerCase() === 'path' && valeurAttribut.startsWith('/')) {
+        if (cookie.domain) cookie.path = valeurAttribut;
+        else cookie.url = url.origin + valeurAttribut;
+      }
+      if (cle.toLowerCase() === 'domain' && valeurAttribut) { delete cookie.url; cookie.domain = valeurAttribut; cookie.path ??= '/'; }
+      if (cle.toLowerCase() === 'max-age' && /^-?\d+$/.test(valeurAttribut)) cookie.expires = Date.now() / 1000 + Number(valeurAttribut);
+      if (cle.toLowerCase() === 'expires') { const date = Date.parse(valeurAttribut); if (Number.isFinite(date)) cookie.expires = date / 1000; }
+      if (cle.toLowerCase() === 'secure') cookie.secure = true;
+      if (cle.toLowerCase() === 'httponly') cookie.httpOnly = true;
+      if (cle.toLowerCase() === 'samesite' && ['strict', 'lax', 'none'].includes(valeurAttribut.toLowerCase())) {
+        cookie.sameSite = valeurAttribut[0].toUpperCase() + valeurAttribut.slice(1).toLowerCase();
+      }
+    }
+    return cookie;
+  });
+  const headers = Object.fromEntries(entetesRecues.filter(([nom]) => nom !== 'set-cookie'));
+  // route.fulfill n’accepte pas fidèlement plusieurs Set-Cookie dans un objet ; rétablir chacun dans le contexte de test.
+  if (cookies.length) await requete.frame().page().context().addCookies(cookies);
   const donnees = brut.subarray(separation + 4);
   const body = headers['transfer-encoding'] === 'chunked' ? dechunk(donnees) : donnees;
   delete headers['transfer-encoding'];
@@ -83,7 +108,6 @@ function placer(id, type, config, col, lig, w, h, page = 1) {
 placer('syno-petit', 'prive-appareil', { appareil: 'synology' }, 0, 0, 2, 2);
 placer('syno-moyen', 'prive-serveur', { machine: 'synology' }, 2, 0, 4, 2);
 placer('syno-grand', 'disques', { source: 'synology' }, 0, 2, 4, 4);
-placer('syno-ancien-public', 'disques', { source: 'synology' }, 2, 0, 4, 2, 0);
 await writeFile(join(dossier, 'disposition.json'), JSON.stringify(d));
 const sourcesPrivees = creerSourcesPrivees({
   env: { SYNOLOGY_URL: 'https://dsm.example.test', SYNOLOGY_USERNAME: 'recette-dsm', SYNOLOGY_PASSWORD: 'fictif-local' },
@@ -119,7 +143,8 @@ for (const [width, height] of [[1920, 1080], [1080, 1920]]) {
         return [Object.keys(d.widgets), (await fetch('/api/widget/disques/synology')).status,
           (await fetch('/admin/api/prive/serveur/synology')).status];
       });
-      assert.deepEqual(publicReel, [[], 404, 404]);
+      // La route publique des baies est explicitement autorisée par la vitrine, même si cette disposition n'y pose aucun widget.
+      assert.deepEqual(publicReel, [[], 200, 404]);
       await page.goto(origine);
       assert.equal(await page.evaluate(async () => (await fetch('/admin/api/prive/serveur/synology')).status), 401);
       const statut = await page.evaluate(async (data) => (await fetch('/admin/api/connexion', {
@@ -134,10 +159,15 @@ for (const [width, height] of [[1920, 1080], [1080, 1920]]) {
       for (const id of ['syno-petit', 'syno-moyen', 'syno-grand']) {
         const carte = page.locator('[data-id="' + id + '"].equipement-synology');
         await carte.waitFor();
-        await carte.getByText('Dégradé', { exact: true }).waitFor();
+        if (id === 'syno-grand') await carte.getByText('Baie 1', { exact: true }).waitFor();
+        else {
+          const premiereBaie = carte.locator('.synology-baies .baie').first();
+          await premiereBaie.waitFor();
+          assert.match(await premiereBaie.getAttribute('aria-label'), /^Baie 1 · /);
+        }
         assert.ok(await carte.locator('.equipement-interieur').evaluate((e) =>
           e.scrollWidth <= e.clientWidth + 1 && (e.closest('.synology-compact') ? e.scrollHeight <= e.clientHeight + 1 : true)));
-        assert.equal(await carte.locator('h3').evaluate((e) => getComputedStyle(e).fontSize), '12px');
+        assert.equal(await carte.locator('h3').evaluate((e) => getComputedStyle(e).fontSize), '14px');
       }
       const grand = page.locator('[data-id="syno-grand"].equipement-synology');
       for (const texte of ['Volume 1', 'Baie 1', 'Secteurs réalloués', 'Conseiller de sécurité', 'Réseau eth0', 'Mises à jour DSM']) {

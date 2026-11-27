@@ -17,6 +17,11 @@ test('rôle public : aucune administration, aucune authentification, rien d’é
     assert.equal(app.auth, null, 'pas d’authentification');
     assert.equal(existsSync(join(dossier, 'inexistant')), false, 'aucun dossier créé');
     assert.equal(app.stockage.ecrire(defaut()).ok, false, 'écriture refusée');
+    const marqueur = join(dossier, 'sans-mot-de-passe.json');
+    writeFileSync(marqueur, '{"actif":true}');
+    const lectureSeule = creerApplication({ dossierDonnees: dossier, env: {}, role: 'public', journal() {} });
+    assert.equal(readFileSync(marqueur, 'utf8'), '{"actif":true}');
+    assert.equal(lectureSeule.auth, null);
     const base = await ecoute(app.publique);
     assert.equal((await fetch(base + '/api/disposition')).status, 200);
     assert.equal((await fetch(base + '/admin/')).status, 404);

@@ -1,7 +1,8 @@
+import { chargerInterface } from './charger-interface.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import * as calendrier from '../web/public/calendrier.js';
+const calendrier = await chargerInterface('calendrier', 'calendrier.js');
 
 test('les flèches du calendrier avancent selon la vue et respectent les fins de mois', () => {
   const avancer = calendrier.decalerPeriodeCalendrier;

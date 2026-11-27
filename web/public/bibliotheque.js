@@ -24,8 +24,8 @@ export function appsVisibles(d, { session = false, privees = false } = {}) {
 export const CATEGORIES = [
   ['Médias', ['plex', 'kavita', 'seerr', 'tautulli', 'agregarr', 'posterizarr', 'systeme:actualites']],
   ['Automatisation', ['sonarr', 'radarr', 'prowlarr', 'profilarr', 'qbittorrent']],
-  ['Appareils', ['freebox', 'synology', 'hp', 'imprimante']],
-  ['Serveur Nexus', ['admin']],
+  ['Appareils', ['freebox', 'synology', 'systeme:freebox', 'systeme:synology', 'hp', 'imprimante']],
+  ['Serveur', ['admin']],
   ['Maison', ['homeassistant', 'systeme:maison']],
   ['Utilitaires', ['systeme:reglages', 'systeme:fichiers']],   // apps natives du portail : jamais supprimées, toujours dans la bibliothèque
 ];

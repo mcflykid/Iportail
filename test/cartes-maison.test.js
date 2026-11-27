@@ -11,7 +11,7 @@ import { collecterMesuresAppareils, lireCourbe } from '../server/notifications.j
 import { mesuresValides } from '../server/supervision/index.js';
 import { ouvrirStockage } from '../server/supervision/stockage.js';
 
-test('carte Nexus lit charge Unix, dernier démarrage et température sur des montages simulés', async () => {
+test('carte Serveur lit charge Unix, dernier démarrage et température sur des montages simulés', async () => {
   const racine = await mkdtemp(join(tmpdir(), 'nexus-carte-'));
   try {
     await Promise.all(['proc', 'sys', 'volumes/data', 'class/hwmon/hwmon0'].map((p) => mkdir(join(racine, p), { recursive: true })));

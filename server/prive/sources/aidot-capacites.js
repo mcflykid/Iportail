@@ -7,7 +7,7 @@ export function capacitesAiDot(device, attr = {}) {
   const infos = [device, device.info, device.product, device.properties];
   const annonce = (cle) => infos.some(objet => objet?.[cle] === true);
   const mesure = (cle) => attr[cle] != null && Number.isFinite(Number(attr[cle]));
-  // Port de la sélection des modes de l’intégration AiDot installée sur Nexus.
+  // Port de la sélection des modes de l’intégration AiDot installée sur le serveur.
   // Une lampe RGBW gère aussi le blanc réglable. Les bornes viennent de son modèle.
   const couleur = rgbw || annonce('enable_rgbw') || annonce('rgb') || mesure('RGBW');
   const blanc = rgbw || annonce('enable_rgbw') || annonce('enable_cct') || Boolean(cct) || annonce('tunable') || mesure('CCT');

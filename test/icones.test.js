@@ -171,7 +171,7 @@ test('la comparaison locale montre toutes les sources et ne charge aucun script 
 
 test('les six familles et les neuf appareils correspondent au registre et figurent sur la planche', () => {
   const page = readFileSync(base, 'utf8');
-  const familles = FAMILLES.map((nom) => (nom === 'Serveur Nexus' ? 'Serveur' : nom).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replaceAll(' ', '-') + '.svg').sort();
+  const familles = FAMILLES.map((nom) => nom.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replaceAll(' ', '-') + '.svg').sort();
   assert.deepEqual(readdirSync(new URL('familles/', dossier)).sort(), familles);
   for (const nom of familles) {
     assert.ok(nomValide(nom));

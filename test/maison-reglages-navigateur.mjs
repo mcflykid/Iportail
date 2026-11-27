@@ -11,7 +11,7 @@ async function inclure(chemin) {
   if (Object.hasOwn(modules, 'nexus:' + chemin)) return;
   const cle = 'nexus:' + chemin;
   modules[cle] = '';
-  const source = await lire(chemin.replace(/^\/admin\/app\//, 'web/admin/').replace(/^\/app\//, 'web/public/'));
+  const source = await lire(chemin.replace(/^\/app\/modules\/([a-z0-9-]+)\//, 'modules/$1/portail/').replace(/^\/admin\/app\//, 'web/admin/').replace(/^\/app\//, 'web/public/'));
   const dependances = new Set();
   const texte = source.replace(/(\bfrom\s+|\bimport\s*\(\s*)(['"])([./][^'"]+\.js)\2/g, (_, avant, guillemet, nom) => {
     const suivant = nom.startsWith('/') ? nom : posix.join(posix.dirname(chemin), nom);
@@ -22,13 +22,13 @@ async function inclure(chemin) {
   await Promise.all([...dependances].map(inclure));
 }
 
-await Promise.all(['/app/maison.js', '/app/connexion.js', '/admin/app/editeur.js'].map(inclure));
+await Promise.all(['/app/modules/maison/maison.js', '/app/connexion.js', '/admin/app/editeur.js'].map(inclure));
 const [page, disposition, ...css] = await Promise.all([
   'web/public/index.html', 'data/disposition.defaut.json',
   'web/public/style.css', 'web/public/maison.css', 'web/admin/fenetre-reglages.css',
 ].map(lire));
 const moduleEssai = `
-import { ouvrirMaison } from 'nexus:/app/maison.js';
+import { ouvrirMaison } from 'nexus:/app/modules/maison/maison.js';
 import { setCsrf } from 'nexus:/app/connexion.js';
 import { lancerEditeur } from 'nexus:/admin/app/editeur.js';
 

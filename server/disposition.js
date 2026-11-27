@@ -59,7 +59,7 @@ const formatsDuWidget = (widget) => varianteWidget(widget.type, widget.config.va
 // les contenir. Au chargement seulement (lectureHistorique), elles sont ramenées à la taille permise la plus proche ; à l'écriture,
 // elles restent refusées. Une taille jamais permise (fichier abîmé) reste refusée dans les deux cas.
 const TAILLES_RETIREES = [
-  // Disques Nexus et Synology : plus de Grand (4 × 4).
+  // Disques du serveur et Synology : plus de Grand (4 × 4).
   { vise: (w) => w.type === 'disques' && ['nexus', 'synology'].includes(w.config.variante), tailles: [[4, 4]] },
   // Horloges à cadran, numérique et « Heure d'une ville » : plus de Moyen (4 × 2).
   { vise: (w) => w.type === 'horloge' && ['analogique', 'analogique-sombre', 'numerique', 'ville'].includes(w.config.variante), tailles: [[4, 2]] },
@@ -88,7 +88,7 @@ export const widgetRetire = (w) => (w?.type === 'prive-appareil' && w.config?.ap
   || (['prive-conteneur', 'prive-service', 'prive-catalogue'].includes(w?.type)
     && (HOME_ASSISTANT.test(String(w.config?.service ?? '')) || HOME_ASSISTANT.test(String(w.config?.conteneur ?? ''))));
 // Un widget est « privé seulement » s'il est de type prive-* : il ne peut pas être posé sur une page publique
-// (décision du propriétaire : ce que voit l'administrateur doit être ce que voit le visiteur). Les baies de disques (Nexus, Synology : pastilles d'état seulement) sont autorisées en public.
+// (décision du propriétaire : ce que voit l'administrateur doit être ce que voit le visiteur). Les baies de disques (Serveur, Synology : pastilles d'état seulement) sont autorisées en public.
 export const widgetPriveSeulement = widgetReservePrive;
 export const SERVICES_PRIVES = ['plex', 'kavita', 'tautulli', 'gluetun', 'qbittorrent', 'prowlarr', 'sonarr', 'radarr', 'seerr', 'posterizarr', 'filebrowser', 'dockhand', 'cloudflared', 'beszel', 'synology', 'freebox', 'imprimante', 'playstation', 'xbox', 'appletv', 'crossseed'];
 export function conteneursAttendus(disposition) {
@@ -101,7 +101,7 @@ export function conteneursAttendus(disposition) {
 const TYPES_ELEMENT = ['app', 'dossier', 'widget', 'systeme', 'pile'];
 // Icône système : « Réglages » (gérer le portail et débloquer les pages privées).
 // Actualités (décision du propriétaire, 24 novembre 2026) peut figurer sur une page publique : l'icône est visible, mais l'app exige une connexion.
-const SYSTEMES_PRIVES = ['maison', 'fichiers', 'electricite', 'atelier3d'];   // Calendrier et Actualités : autorisés en public (mode consultation) — décision du propriétaire, 24 novembre 2026
+const SYSTEMES_PRIVES = ['maison', 'fichiers', 'electricite', 'atelier3d', 'freebox', 'synology'];   // Calendrier et Actualités : autorisés en public (mode consultation) — décision du propriétaire, 24 novembre 2026
 const SYSTEME = ['reglages', ...SYSTEMES_PRIVES, 'actualites', 'calendrier'];
 const COULEUR = /^#[0-9a-fA-F]{6}$|^(dark|light)$/;
 
@@ -356,7 +356,7 @@ export function valider(brut, { aliasSupervision, lectureHistorique = false } = 
     if (!a || typeof a !== 'object' || Array.isArray(a)) { e(`app ${id} : définition invalide.`); continue; }
     const label = texte(a?.label, 40), icone = cheminAsset(a?.icone) ?? (typeof a?.icone === 'string' && /^\/icones-boutique\/[a-f0-9]{32}\.(png|jpg|webp)$/.test(a.icone) ? a.icone : null);
     const adresse = urlSure(a.href);
-    const ancienAtelier = lectureHistorique && adresse && label === 'Imprimante 3D' && (/kobra|anycubic/i.test(icone ?? '') || icone === '/assets/icons/imprimante.png');
+    const ancienAtelier = lectureHistorique && adresse && label === 'Imprimante 3D';
     const href = id === 'imprimante' && (a.href === ENTREE_IMPRIMANTE || ancienAtelier) ? ENTREE_IMPRIMANTE : adresse;
     if (!label) e(`app ${id} : nom manquant ou trop long.`);
     if (!href) e(`app ${id} : adresse http(s) invalide.`);

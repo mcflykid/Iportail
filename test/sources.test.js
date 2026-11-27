@@ -344,7 +344,7 @@ test('le classement et la démonstration passent à janvier à minuit à Paris, 
   }
 });
 
-test('les disques Nexus sont lus depuis Beszel sans identifiants ni volumes RAID', async (t) => {
+test('les disques Serveur sont lus depuis Beszel sans identifiants ni volumes RAID', async (t) => {
   const fichier = join(await dossier(t), 'beszel.db');
   const db = new DatabaseSync(fichier);
   db.exec(`
@@ -358,7 +358,7 @@ test('les disques Nexus sont lus depuis Beszel sans identifiants ni volumes RAID
   `);
   db.close();
   const sources = creerSources({ env: { BESZEL_DB: fichier } });
-  assert.deepEqual(await sources.lire('disques', 'nexus'), { demo: false, nom: 'Nexus', baies: [
+  assert.deepEqual(await sources.lire('disques', 'nexus'), { demo: false, nom: 'Serveur', baies: [
     { numero: 1, etat: 'ok', nom: null, temperature: 35 }, { numero: 2, etat: 'erreur', nom: null, temperature: 48 },
     { numero: 3, etat: 'attention', nom: null, temperature: null },
   ] });
@@ -441,7 +441,7 @@ test('Plex : une musique affiche l’album (jamais « S1 · É5 »)', async (t) 
   assert.equal(lectures[0].sousTitre, 'Brightest Blue');
 });
 
-test('disques Nexus : noms et températures lus dans /sys (sans smartctl), disque amovible ignoré', async (t) => {
+test('disques Serveur : noms et températures lus dans /sys (sans smartctl), disque amovible ignoré', async (t) => {
   const racine = await mkdtemp(join(tmpdir(), 'sys-'));
   t.after(() => rm(racine, { recursive: true, force: true }));
   const { mkdir } = await import('node:fs/promises');

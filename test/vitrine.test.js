@@ -11,7 +11,7 @@ function disposition() {
     version: 3, rev: 1, reglages: { grilleMoyenne: true },
     apps: { plex: { label: 'Plex', href: 'https://plex.exemple.test/', icone: '/assets/icons/plex.png' } },
     widgets: {
-      montre: { type: 'prive-serveur', label: 'Nexus', config: { machine: 'nexus', app: 'plex' } },
+      montre: { type: 'prive-serveur', label: 'Serveur', config: { machine: 'nexus', app: 'plex' } },
       absent: { type: 'prive-conteneur', label: 'Essai absent', config: { conteneur: 'secret-factice' } },
       camera: { type: 'prive-camera', label: 'Caméra', config: {} },
       lumieres: { type: 'prive-lumieres', label: 'Lumières', config: {} },

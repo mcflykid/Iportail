@@ -41,8 +41,8 @@ const WIDGETS = [
   ['prive-activite', 'Activité des appareils', 'Appareils', [[4, 2], [4, 4], [4, 6]]],
   ['prive-imprimante3d', 'Anycubic Kobra S1', 'Atelier', [[4, 2], [4, 4]]],
   ['prive-ace', 'ACE 2 Pro', 'Atelier', [[4, 2]]],
-  ...[['cpu', 'CPU Nexus'], ['memoire', 'Mémoire Nexus'], ['reseau', 'Réseau de Nexus'],
-    ['disques', 'Disques Nexus'], ['temperatures', 'Températures Nexus'], ['freebox', 'Débits Freebox'],
+  ...[['cpu', 'CPU Serveur'], ['memoire', 'Mémoire Serveur'], ['reseau', 'Réseau du serveur'],
+    ['disques', 'Disques du serveur'], ['temperatures', 'Températures du serveur'], ['freebox', 'Débits Freebox'],
     ['equipements', 'Températures des équipements'], ['buse', 'Buse'], ['plateau', 'Plateau'],
     ['ace-humidite', 'Humidité ACE'], ['ace-temperature', 'Température ACE']].map(([id, nom]) =>
     ['prive-stats-' + id, nom, 'Supervision', ['disques', 'temperatures'].includes(id) ? [[4, 4], [4, 6]] : [[4, 2], [4, 4]], { fenetre: '24h' }]),

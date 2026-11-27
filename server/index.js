@@ -60,6 +60,7 @@ const RACINE = join(dirname(fileURLToPath(import.meta.url)), '..');
 const ROBOTS = 'User-agent: *\nDisallow: /\nContent-Signal: search=no, ai-input=no, ai-train=no\n';
 const SORTES = new Set(['recents', 'livres']);
 const WIDGETS_SOURCES = new Set(['lecture', 'sorties', 'classement', 'historique']);
+const MODULES_SESSION = new Set(['atelier3d', 'synology', 'freebox']);
 const DISQUES = new Set(['nexus', 'synology']);
 // Extension de la réponse privée existante. Seuls des états bornés sortent de la base en lecture seule.
 export function lireActivitesSupervision(fichier, regles, maintenant) {
@@ -140,7 +141,7 @@ export function creerApplication(opts = {}) {
     && !Object.keys(req.headers).some((nom) => /^(?:forwarded$|x-forwarded-|x-real-ip$|cf-)/.test(nom));
   const fichierOuvert = join(dossierDonnees, 'sans-mot-de-passe.json');
   const lireOuvert = () => { try { return !signeProduction && JSON.parse(readFileSync(fichierOuvert, 'utf8')).actif === true; } catch { return false; } };
-  if (signeProduction) { try { unlinkSync(fichierOuvert); } catch { /* absent : rien à retirer */ } }   // en production, un ancien réglage « sans mot de passe » ne doit jamais se réactiver tout seul
+  if (role !== 'public' && signeProduction) { try { unlinkSync(fichierOuvert); } catch { /* absent : rien à retirer */ } }   // en production, un ancien réglage « sans mot de passe » ne doit jamais se réactiver tout seul
   let ouvertPersistant = lireOuvert();
   if (ouvertPersistant) journal('[admin] ⚠ Mot de passe désactivé par réglage (réseau privé seulement).');
   const adressePrivee = (a) => { const x = String(a || '').replace(/^::ffff:/, ''); return x === '127.0.0.1' || x === '::1' || /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(x); };
@@ -166,6 +167,7 @@ export function creerApplication(opts = {}) {
   const auth = role === 'public' ? null : creerAuth({ dossierDonnees, journal, exiger2fa: env.EXIGER_2FA !== '0', secure: cookieSecurise });
   const meteo = creerMeteo({ lireDisposition: () => stockage.lire(), appeler: opts.appelerHttp || fetch, journal });
   const vigilance = role === 'public' ? null : creerVigilance({ cle: env.METEO_FRANCE_VIGILANCE_API_KEY, jeton: env.METEO_FRANCE_VIGILANCE_TOKEN,
+    departement: env.VIGILANCE_DEPARTEMENT, zone: env.VIGILANCE_ZONE, nuts: env.VIGILANCE_NUTS,
     appeler: opts.appelerHttp || fetch, horloge: opts.horlogeSupervision, journal });
   const lireMentions = creerMentions(dossierDonnees, { journalActif: Boolean(auth) });
   const licencePolices = readFileSync(join(RACINE, 'assets', 'polices', 'LICENSE'), 'utf8');
@@ -394,7 +396,7 @@ export function creerApplication(opts = {}) {
   async function lireDiagnosticSources() {
     const widgets = Object.values(stockage.lire().widgets);
     const catalogue = new Set(widgets.filter((w) => w.type === 'prive-catalogue').map((w) => w.config.service));
-    // File Browser et Beszel sont absorbés par le portail et leurs conteneurs retirés de Nexus (vérifié le 26/11/2026) :
+    // File Browser et Beszel sont absorbés par le portail et leurs conteneurs retirés du serveur (vérifié le 26/11/2026) :
     // on ne les sonde plus, sauf si un widget de la disposition les utilise encore.
     const absorbes = new Set(['filebrowser', 'beszel'].filter((id) => !catalogue.has(id) && !widgets.some((w) => w.config?.service === id)));
     const services = new Set([...SERVICES_PRIVES, ...catalogue].filter((id) => !absorbes.has(id)).slice(0, 48));
@@ -554,22 +556,29 @@ export function creerApplication(opts = {}) {
         return repondreJson(res, 200, copie, { 'Cache-Control': 'no-store' });
       } catch { return repondreErreur(res, 503); }
     }
-    if (chemin === '/api/mentions-legales') return repondreJson(res, 200, {
-      ...lireMentions(), credits: donneesDefaut.creditsReglages, licencePolices,
-    }, { 'Cache-Control': 'public, max-age=300' });
+    if (chemin === '/api/mentions-legales') {
+      let avisAtelier;
+      if (admin && modules.has('atelier3d') && auth.session(req, { passif: true })) {
+        try { avisAtelier = readFileSync(join(racineModules, 'atelier3d', 'THIRD_PARTY_NOTICES.md'), 'utf8'); } catch { /* module facultatif */ }
+      }
+      return repondreJson(res, 200, { ...lireMentions(), credits: donneesDefaut.creditsReglages, licencePolices,
+        ...(avisAtelier && { avisAtelier }) }, { 'Cache-Control': 'private, no-store' });
+    }
     if (chemin === '/api/meteo') {
       const [v, alertes] = await Promise.all([meteo.lire(), vigilance?.()]);
       if (!v && !alertes?.length) return repondreErreur(res, 503);
-      const resultat = vigilance ? { ...(v ?? { ville: 'Paris', temperature: null }), vigilance: alertes } : v;
+      const resultat = vigilance ? { ...(v ?? { ville: 'Paris', temperature: null }),
+        vigilance: alertes, vigilanceLieu: vigilance.lieu, vigilanceDepartement: vigilance.departement } : v;
       return repondreJson(res, 200, resultat, { 'Cache-Control': 'private, max-age=60' });
     }
     if (chemin === '/api/actualites') {
       try {
         const service = await actualites;
-        if (!service && role !== 'public') return repondreErreur(res, 503);
+        if (!service && modules.has('actualites') && role !== 'public') return repondreErreur(res, 503);
         const vueApp = parametres.get('vue') === 'app';
         const donnees = service ? await service.moteur.publication.lister(vueApp)
-          : (await import('./actualites/publication.js'))[vueApp ? 'applicationDemo' : 'actualitesDemo'];
+          : modules.has('actualites') ? (await import('./actualites/publication.js'))[vueApp ? 'applicationDemo' : 'actualitesDemo']
+            : vueApp ? { demo: true, categories: [], sources: [], articles: [] } : { demo: true, elements: [] };
         return repondreJson(res, 200, donnees, { 'Cache-Control': 'no-store' });
       } catch { return repondreErreur(res, 503); }
     }
@@ -577,9 +586,10 @@ export function creerApplication(opts = {}) {
     if (articleActualites) {
       try {
         const service = await actualites;
-        if (!service && role !== 'public') return repondreErreur(res, 503);
+        if (!service && modules.has('actualites') && role !== 'public') return repondreErreur(res, 503);
         const id = articleActualites[1];
-        const article = service ? await service.moteur.publication.lire(id) : (await import('./actualites/publication.js')).articleDemo(id);
+        const article = service ? await service.moteur.publication.lire(id)
+          : modules.has('actualites') ? (await import('./actualites/publication.js')).articleDemo(id) : null;
         return article ? repondreJson(res, 200, article, { 'Cache-Control': 'no-store' }) : repondreErreur(res, 404);
       } catch (e) { return repondreErreur(res, e.statut === 404 ? 404 : 503); }
     }
@@ -681,7 +691,7 @@ export function creerApplication(opts = {}) {
 
     if (chemin === '/admin/api/prive/modules' && req.method === 'GET') {
       if (!s) return repondreErreur(res, 401);
-      return repondreJson(res, 200, { modules: [...modules.keys()].filter(id => sessionReelle || id !== 'atelier3d') }, { 'Cache-Control': 'no-store' });
+      return repondreJson(res, 200, { modules: [...modules.keys()].filter(id => sessionReelle || !MODULES_SESSION.has(id)) }, { 'Cache-Control': 'no-store' });
     }
     if (chemin === '/admin/api/installer' && req.method === 'POST') {
       if (!limiteurConnexion.verifier('i:' + ip).ok) return repondreErreur(res, 429);
@@ -1354,7 +1364,7 @@ export function creerApplication(opts = {}) {
         if (ok === undefined || res.writableEnded) return;
         if (!ok) { limiteurConnexion.echec('m:' + ip); return repondreJson(res, 400, { erreur: 'Mot de passe incorrect.' }); }
         ecrire(true); journal('[admin] ⚠ Mot de passe DÉSACTIVÉ depuis ' + ipComplete);
-        notifieur.envoyer(`Nexus : le mot de passe de l’administration a été désactivé (réseau privé) depuis ${ipComplete}.`, { priorite: 'refus' });
+        notifieur.envoyer(`Serveur : le mot de passe de l’administration a été désactivé (réseau privé) depuis ${ipComplete}.`, { priorite: 'refus' });
         return repondreJson(res, 200, { ok: true, sansAuth: true });
       }
       ecrire(false); journal('[admin] Mot de passe réactivé.');
@@ -1373,7 +1383,7 @@ export function creerApplication(opts = {}) {
       const infos = auth.session({ headers: { cookie: auth.nomCookie + '=' + nouvelle.jeton } });
       return repondreJson(res, 200, { ok: true, csrf: infos.csrf }, { 'Set-Cookie': cookieSession(auth.nomCookie, nouvelle.jeton, { maxAgeS: nouvelle.maxAgeS, secure: cookieSecurise }) });
     }
-    if (chemin === '/admin/api/disposition' && req.method === 'GET') return repondreJson(res, 200, { ...stockage.lire(), modulesActifs: [...modules.keys()].filter(id => sessionReelle || id !== 'atelier3d') }, { 'Cache-Control': 'no-store' });
+    if (chemin === '/admin/api/disposition' && req.method === 'GET') return repondreJson(res, 200, { ...stockage.lire(), modulesActifs: [...modules.keys()].filter(id => sessionReelle || !MODULES_SESSION.has(id)) }, { 'Cache-Control': 'no-store' });
     if (chemin === '/admin/api/disposition' && req.method === 'PUT') {
       const r = stockage.ecrire(await lireJson(req, 256 * 1024));
       if (r.ok) { journal('[admin] disposition enregistrée (rev ' + r.disposition.rev + ')'); return repondreJson(res, 200, r.disposition); }
@@ -1399,19 +1409,22 @@ export function creerApplication(opts = {}) {
           const module = modules.get(ressource[1]);
           if (!module?.servirInterface || !['HEAD', 'GET'].includes(req.method)) return repondreErreur(res, 404);
           if (module.portee === 'privee' && !admin) return repondreErreur(res, 404);
-          if (module.portee === 'privee' && !auth.session(req, { passif: true }) && (ressource[1] === 'atelier3d' || !accesLocalSansMotDePasse(req))) return repondreErreur(res, 401);
+          if (module.portee === 'privee' && !auth.session(req, { passif: true }) && (MODULES_SESSION.has(ressource[1]) || !accesLocalSansMotDePasse(req))) return repondreErreur(res, 401);
           return module.servirInterface(req, res, ressource[2]);
         }
         if (admin) {
           const module = [...modules.values()].find(m => m.accepte?.(chemin));
           if (module) {
             enTetesSecurite(res);
-            if (!auth.session(req, { passif: true })) return repondreErreur(res, 401);
+            const session = auth.session(req, { passif: true });
+            if (!session) return repondreErreur(res, 401);
             if (!['HEAD', 'GET'].includes(req.method)) {
               const origine = (cookieSecurise || req.socket.encrypted ? 'https://' : 'http://') + req.headers.host;
               if (!['POST', 'DELETE', 'PUT', 'PATCH'].includes(req.method) || req.headers.origin !== origine) return repondreErreur(res, 403);
+              // L’association d’un compte externe requiert le jeton de la session qui a ouvert le formulaire.
+              if (module.exigeCsrf?.(chemin) && !egalSansFuite(req.headers['x-csrf'] || '', session.csrf)) return repondreErreur(res, 403);
             }
-            return await module.servir(req, res, url);
+            return await module.servir(req, res, url, { sessionId: createHash('sha256').update(session.jeton).digest('hex') });
           }
         }
         const estAdmin = admin && (chemin === '/admin' || chemin.startsWith('/admin/'));
@@ -1428,7 +1441,7 @@ export function creerApplication(opts = {}) {
         if (chemin === ENTREE_IMPRIMANTE) {
           if (!admin || !modules.has('atelier3d')) return repondreErreur(res, 404);
           enTetesSecurite(res);
-          const destination = auth.session(req, { passif: true }) ? '/admin/atelier3d/' : '/?ouvrir=imprimante';
+          const destination = '/?ouvrir=imprimante';
           res.writeHead(303, { Location: destination, 'Cache-Control': 'private, no-store' });
           return res.end();
         }
@@ -1468,7 +1481,7 @@ export function creerApplication(opts = {}) {
         if (chemin === '/robots.txt') { res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end(req.method === 'HEAD' ? undefined : ROBOTS); }
         if (chemin === '/') {
           noterVisite(req, 'Accueil');
-          return servirWeb(req, res, 'index.html', { ...(admin && cspCamera), cacheReponse: 'private, no-store' });
+          return servirWeb(req, res, 'index.html', { ...(admin && { csp: cspCamera.csp + (modules.has('atelier3d') ? "; frame-src 'self'" : '') }), cacheReponse: 'private, no-store' });
         }
         if (chemin === '/manifest.webmanifest') return servirWeb(req, res, 'manifest.webmanifest');   // « Ajouter à l'écran d'accueil » : nom, plein écran, icône
         if (accueilPartage) {
@@ -1511,37 +1524,41 @@ export function creerApplication(opts = {}) {
     return s;
   }
   const admin = role === 'public' ? null : creer(true);
-  if (admin) {
-    if (env.NODE_ENV === 'production' && env.DEV !== '1') admin.once('listening', () => annoncesLan.demarrer());
-    admin.once('close', () => annoncesLan.arreter());
-    admin.once('close', () => connexions.fermer());
-    admin.once('listening', () => cameras.demarrer());
-    admin.once('close', () => cameras.arreter().catch(() => journal('[camera] Arrêt du relais indisponible.')));
-    if (modules.has('actualites')) admin.once('listening', () => { void ouvrirActualites().then((service) => { if (admin.listening) service?.moteur.demarrer(); }); });
-    admin.once('close', () => { void actualites?.then((service) => service?.moteur.arreter()); });
-    admin.once('listening', () => supervision.demarrer());
-    if (env.DEV !== '1' && privees.reseauConfigure) {
-      admin.once('listening', () => reseau.demarrer(privees.reseauConfigure));
-      admin.once('close', () => reseau.arreter());
-    }
-    admin.once('listening', () => echeances.demarrer());
-    admin.once('listening', () => suiviServices.demarrer());
-    admin.once('close', () => { void suiviServices.arreter()?.catch(() => {}); });
-    admin.once('close', () => echeances.arreter());
-    if (modules.has('maison')) admin.once('listening', () => privees.energieMaison?.demarrer());
-    admin.once('close', () => privees.energieMaison?.arreter());
-    if (vigilance) {
-      admin.once('listening', () => {
-        const arreter = surveillerVigilance({ lire: vigilance, fichier: join(dossierDonnees, 'supervision.sqlite'),
-          reglages: () => stockage.lire().reglages, horloge: opts.horlogeSupervision, journal, noterDiscord });
-        admin.once('close', arreter);
-      });
-    }
-    admin.once('close', () => supervision.arreter().catch(() => journal('[supervision] arrêt indisponible'))
-      .finally(() => { try { activite?.fermer(); } catch { journal('[activite] arrêt indisponible'); } }));
-  }
   const arreterModules = () => Promise.all([...modules.values()].map(m => m.arreter?.()));
-  admin?.once('close', () => { void arreterModules(); });
+  if (admin) {
+    const suivreReseau = env.DEV !== '1' && privees.reseauConfigure;
+    let arreterVigilance;
+    admin.once('listening', () => {
+      if (env.NODE_ENV === 'production' && env.DEV !== '1') annoncesLan.demarrer();
+      cameras.demarrer();
+      if (modules.has('actualites')) {
+        void ouvrirActualites().then(service => { if (admin.listening) service?.moteur.demarrer(); });
+      }
+      supervision.demarrer();
+      if (suivreReseau) reseau.demarrer(privees.reseauConfigure);
+      echeances.demarrer();
+      suiviServices.demarrer();
+      if (modules.has('maison')) privees.energieMaison?.demarrer();
+      if (vigilance) {
+        arreterVigilance = surveillerVigilance({ lire: vigilance, fichier: join(dossierDonnees, 'supervision.sqlite'),
+          reglages: () => stockage.lire().reglages, horloge: opts.horlogeSupervision, journal, noterDiscord });
+      }
+    });
+    admin.once('close', () => {
+      annoncesLan.arreter();
+      connexions.fermer();
+      void cameras.arreter().catch(() => journal('[camera] Arrêt du relais indisponible.'));
+      void actualites?.then(service => service?.moteur.arreter());
+      if (suivreReseau) reseau.arreter();
+      void suiviServices.arreter()?.catch(() => {});
+      echeances.arreter();
+      privees.energieMaison?.arreter();
+      arreterVigilance?.();
+      void supervision.arreter().catch(() => journal('[supervision] arrêt indisponible'))
+        .finally(() => { try { activite?.fermer(); } catch { journal('[activite] arrêt indisponible'); } });
+      void arreterModules();
+    });
+  }
   return { arreterModules, role, publique: role === 'prive' ? null : creer(false), admin, stockage, auth, supervision, arreterCamera: cameras?.arreter };
 }
 

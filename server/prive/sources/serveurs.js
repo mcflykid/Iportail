@@ -7,7 +7,7 @@ import { CHEMIN_STOCKAGE_DSM, mesuresSynology, lireDisquesSynology, disquesInter
 
 import { lireDsmOptionnel, lireComplementsDsm, lireAttributsSmart, sectionsSanteDsm, mesureDsm } from './synology-sante.js';
 
-const NOMS = { nexus: 'Nexus', synology: 'Synology DS1813+', freebox: 'Freebox Delta' };
+const NOMS = { nexus: 'Serveur', synology: 'Synology DS1813+', freebox: 'Freebox Delta' };
 const nombre = (v) => (typeof v === 'string' && /^-?\d+(?:\.\d+)?$/.test(v) ? Number(v) : Number.isFinite(v) ? v : null);
 const lire = (racine, f) => readFile(join(racine, f), 'utf8').catch(() => '');
 const statutThermique = (t, seuil = 55) => t === null ? 'inconnu' : t >= seuil + 15 ? 'erreur' : t >= seuil ? 'attention' : 'ok';

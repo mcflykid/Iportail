@@ -56,7 +56,7 @@ export const NOMS_TYPES = { horloge: 'Horloge', meteo: 'Météo', lecture: 'En c
   'media-recents': 'Ajouts récents Plex', 'media-livres': 'Ajouts récents Kavita', 'media-classement': 'Classement annuel', 'media-historique': 'Activité Plex',
   'prive-machines': 'Machines',
   'prive-conteneurs': 'Conteneurs', 'prive-conteneurs-sante': 'Santé des conteneurs', 'prive-consommation': 'Consommation', 'prive-lumieres': 'Lumières', 'prive-camera': 'Caméra', 'prive-conteneur': 'Conteneur', 'prive-appareil': 'Appareil réseau',
-  'prive-stats-cpu': 'CPU de Nexus', 'prive-stats-memoire': 'Mémoire de Nexus',
+  'prive-stats-cpu': 'CPU du serveur', 'prive-stats-memoire': 'Mémoire du serveur',
   'prive-stats-reseau': 'Statistiques réseau', 'prive-stats-disques': 'Statistiques disques',
   'prive-stats-temperatures': 'Statistiques températures', 'prive-serveur': 'Serveur',
   actualites: 'Actualités', 'prive-activite': 'Activité des appareils',
@@ -552,7 +552,7 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
     });
     $('pages').querySelectorAll('.element').forEach((n) => {
       const p = Number(n.closest('.page').dataset.p), type = n.dataset.type, id = n.dataset.id;
-      if (type !== 'dossier' && (type !== 'systeme' || ['maison', 'fichiers', 'actualites', 'calendrier', 'atelier3d'].includes(id))) n.append(el('button', { type: 'button', classe: 'retirer', 'aria-label': 'Retirer de la page', onpointerdown: (e) => e.stopPropagation(), onclick: (e) => { e.stopPropagation(); retirerPlacement({ p, type, id }); } }, '−'));
+      if (type !== 'dossier' && (type !== 'systeme' || ['maison', 'fichiers', 'actualites', 'calendrier', 'atelier3d', 'electricite', 'freebox', 'synology'].includes(id))) n.append(el('button', { type: 'button', classe: 'retirer', 'aria-label': 'Retirer de la page', onpointerdown: (e) => e.stopPropagation(), onclick: (e) => { e.stopPropagation(); retirerPlacement({ p, type, id }); } }, '−'));
       if (grillePleine() && (type === 'widget' || type === 'pile')) {
         const it = F().pages[p].elements.find((x) => x.type === type && x.id === id);
         const tailles = taillesDe(type, id, it);
@@ -1535,7 +1535,7 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
       }
     }
     if (type === 'widget' && objet.type === 'disques') {
-      const src = optionsChoix(['nexus', 'synology'], objet.config.source || 'nexus', (v) => (v === 'nexus' ? 'Nexus' : 'Synology'));
+      const src = optionsChoix(['nexus', 'synology'], objet.config.source || 'nexus', (v) => (v === 'nexus' ? 'Serveur' : 'Synology'));
       contenu.push(champChoix('Baie', src));
       extra = () => { objet.config = { source: src.value, ...(objet.config.variante ? { variante: src.value } : {}) }; };
     }
@@ -1712,14 +1712,14 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
     const nomAppareil = (id) => (APPAREILS_RICHES.find(([sid]) => sid === id) ?? [])[1] ?? null;
     // Le groupe « Serveur » est réparti par appareil (demande du propriétaire, 26/11/2026) : chaque appareil a son entrée.
     const APPAREIL_DU_TYPE = {
-      'prive-stats-cpu': 'Nexus', 'prive-stats-memoire': 'Nexus', 'prive-stats-reseau': 'Nexus', 'prive-stats-disques': 'Nexus',
-      'prive-stats-temperatures': 'Nexus', 'prive-conteneurs-sante': 'Conteneurs',
+      'prive-stats-cpu': 'Serveur', 'prive-stats-memoire': 'Serveur', 'prive-stats-reseau': 'Serveur', 'prive-stats-disques': 'Serveur',
+      'prive-stats-temperatures': 'Serveur', 'prive-conteneurs-sante': 'Conteneurs',
       'prive-stats-freebox': 'Freebox Delta', 'prive-reseau': 'Freebox Delta',
       'prive-imprimante3d': 'Anycubic Kobra S1', 'prive-stats-buse': 'Anycubic Kobra S1', 'prive-stats-plateau': 'Anycubic Kobra S1',
       'prive-ace': 'ACE 2 Pro', 'prive-stats-ace-humidite': 'ACE 2 Pro', 'prive-stats-ace-temperature': 'ACE 2 Pro',
     };
     const groupeWidget = (type, nom, config = {}) => Object.hasOwn(APPAREIL_DU_TYPE, type) ? APPAREIL_DU_TYPE[type]
-      : type === 'prive-serveur' && !config.variante ? NOMS_SERVEURS[config.machine] ?? 'Nexus'
+      : type === 'prive-serveur' && !config.variante ? NOMS_SERVEURS[config.machine] ?? 'Serveur'
       : type === 'prive-machines' ? (NOMS_SERVEURS[config.machine] ?? 'Machines')
       : Object.hasOwn(FORMATS_SERVICES, config.service) ? nomGroupe(config.service)
       : type === 'prive-appareil' ? (NOMS_SERVEURS[config.appareil] ?? nomAppareil(config.appareil) ?? 'Appareils')

@@ -133,7 +133,7 @@ export function creerAuth({ dossierDonnees, journal = console.log, exiger2fa = t
       if (exiger2fa) {
         const secret = base32(randomBytes(20));
         compte.totp = { secret, actif: false, dernierPas: -1, secours: [] };
-        totp = { secret, uri: `otpauth://totp/Nexus:${nomUtilisateur}?secret=${secret}&issuer=Nexus&algorithm=SHA1&digits=6&period=30` };
+        totp = { secret, uri: `otpauth://totp/Serveur:${nomUtilisateur}?secret=${secret}&issuer=Serveur&algorithm=SHA1&digits=6&period=30` };
       } else { codeInstallation = null; installation = null; journal('[admin] Mot de passe défini (sans double authentification : essai local).'); }
       sauver();
       return { ok: true, totp };

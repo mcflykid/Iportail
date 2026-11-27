@@ -1,3 +1,4 @@
+import { chargerInterface } from './charger-interface.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -7,7 +8,7 @@ import { debitLisible, resumeServeur, resumeVpn } from '../web/public/centre-con
 import { definirRegion, exemple, formaterHeure, ordreSemaine, partiesHeure, rangDansSemaine, temperature } from '../web/public/region.js';
 import { reglagesCorrespondants } from '../web/public/recherche-reglages.js';
 import { sectionsRecherche } from '../web/public/recherche.js';
-import { calendrierMois } from '../web/public/calendrier.js';
+const { calendrierMois } = await chargerInterface('calendrier', 'calendrier.js');
 
 const lire = (chemin) => readFileSync(new URL('../' + chemin, import.meta.url), 'utf8');
 

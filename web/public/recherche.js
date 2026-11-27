@@ -13,7 +13,7 @@ const correspond = (texte, mots) => mots.every((mot) => cleRecherche(texte).incl
 
 function catalogue(d, options) {
   if (d.reglages?.recherche?.apps === false) return [];
-  return [...appsVisibles(d, options), ...appsNativesVisibles(options)].flatMap(([id, app]) => {
+  return [...appsVisibles(d, options).filter(([, app]) => !app.systeme), ...appsNativesVisibles({ ...options, apps: d.apps })].flatMap(([id, app]) => {
     const lien = lienSur(app.href);
     if (!lien && !app.systeme) return [];
     return [{ type: 'App', id, label: app.label, app, lien, hote: lien && lien !== ENTREE_IMPRIMANTE ? new URL(lien).hostname : '' }];

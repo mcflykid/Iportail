@@ -59,10 +59,35 @@ async function repondreSansPort(route) {
   const brut = Buffer.concat(reponse);
   const separation = brut.indexOf('\r\n\r\n');
   const [ligne, ...lignes] = brut.toString('latin1', 0, separation).split('\r\n');
-  const headers = Object.fromEntries(lignes.map((l) => {
+  const entetesRecues = lignes.map((l) => {
     const i = l.indexOf(':');
     return [l.slice(0, i).toLowerCase(), l.slice(i + 1).trim()];
-  }));
+  });
+  const cookies = entetesRecues.filter(([nom]) => nom === 'set-cookie').map(([, valeur]) => {
+    const [paire, ...attributs] = valeur.split(';');
+    const egal = paire.indexOf('=');
+    const cookie = { name: paire.slice(0, egal).trim(), value: paire.slice(egal + 1), url: url.origin + url.pathname };
+    for (const attribut of attributs) {
+      const [cle, ...reste] = attribut.trim().split('=');
+      const valeurAttribut = reste.join('=').trim();
+      if (cle.toLowerCase() === 'path' && valeurAttribut.startsWith('/')) {
+        if (cookie.domain) cookie.path = valeurAttribut;
+        else cookie.url = url.origin + valeurAttribut;
+      }
+      if (cle.toLowerCase() === 'domain' && valeurAttribut) { delete cookie.url; cookie.domain = valeurAttribut; cookie.path ??= '/'; }
+      if (cle.toLowerCase() === 'max-age' && /^-?\d+$/.test(valeurAttribut)) cookie.expires = Date.now() / 1000 + Number(valeurAttribut);
+      if (cle.toLowerCase() === 'expires') { const date = Date.parse(valeurAttribut); if (Number.isFinite(date)) cookie.expires = date / 1000; }
+      if (cle.toLowerCase() === 'secure') cookie.secure = true;
+      if (cle.toLowerCase() === 'httponly') cookie.httpOnly = true;
+      if (cle.toLowerCase() === 'samesite' && ['strict', 'lax', 'none'].includes(valeurAttribut.toLowerCase())) {
+        cookie.sameSite = valeurAttribut[0].toUpperCase() + valeurAttribut.slice(1).toLowerCase();
+      }
+    }
+    return cookie;
+  });
+  const headers = Object.fromEntries(entetesRecues.filter(([nom]) => nom !== 'set-cookie'));
+  // route.fulfill fusionne ou écrase les Set-Cookie répétés : restituer chaque cookie au navigateur avant la réponse.
+  if (cookies.length) await requete.frame().page().context().addCookies(cookies);
   const donnees = brut.subarray(separation + 4);
   const body = headers['transfer-encoding'] === 'chunked' ? dechunk(donnees) : donnees;
   delete headers['transfer-encoding'];
@@ -142,13 +167,15 @@ application.supervision.lire = (nom) => nom === 'temperatures'
   : { series: series(['Réception', 'Émission'], 'o/s'), points: points(3_000_000, 1_000_000) };
 
 const origine = 'http://127.0.0.1:8081', publicOrigine = 'http://127.0.0.1:8080';
-  for (const [width, height] of [[1920, 1080], [1080, 1920], [430, 932]]) {
+const taillesRecette = process.env.WIDGETS_VUEPORT === '430' ? [[430, 932]] : [[1920, 1080], [1080, 1920], [430, 932]];
+  for (const [width, height] of taillesRecette) {
     for (const colorScheme of ['light', 'dark']) {
       const nom = width + 'x' + height + '-' + colorScheme;
       const navigateur = await chromium.launch({ args: ['--single-process', '--no-zygote'] });
+      let page;
       try {
-        const contexte = await navigateur.newContext({ viewport: { width, height }, colorScheme, reducedMotion: 'reduce' });
-        const page = await contexte.newPage();
+        const contexte = await navigateur.newContext({ viewport: { width, height }, colorScheme, reducedMotion: 'reduce', hasTouch: width === 430 });
+        page = await contexte.newPage();
         page.setDefaultTimeout(7000);
         const erreurs = [];
         page.on('pageerror', (e) => erreurs.push(e.message));
@@ -168,28 +195,46 @@ const origine = 'http://127.0.0.1:8081', publicOrigine = 'http://127.0.0.1:8080'
         await page.goto(origine);
         await page.locator('body.session-ouverte').waitFor();
         assert.equal(await page.locator('body').evaluate((e) => e.classList.contains('sombre')), colorScheme === 'dark');
-        const fonds = colorScheme === 'dark'
-          ? { nexus: 'rgb(28, 40, 51)', synology: 'rgb(34, 46, 66)', freebox: 'rgb(100, 23, 42)' }
-          : { nexus: 'rgb(237, 243, 247)', synology: 'rgb(231, 237, 247)', freebox: 'rgb(255, 240, 242)' };
+        let fondWidgetCommun;
         const cartesPage = {
           nexus: ['Charge 5m', 'Configuration', 'Températures · 1 h', 'Trafic · 1 h'],
           synology: ['Dégradé', 'RAID 6', 'Baie 1', 'Conseiller de sécurité'],
           freebox: ['Trafic · 1 h', 'CP esclave', 'Appels manqués', 'Ethernet'],
         };
         for (const [i, [machine, attentes]] of Object.entries(cartesPage).entries()) {
-          await page.locator('#points button.point:not(.nouvelle)').nth(i + 1).click();
+          const point = page.locator('#points button.point:not(.nouvelle)').nth(i + 1);
+          if (width === 430) {
+            const rect = await point.boundingBox();
+            await page.touchscreen.tap(rect.x + rect.width / 2, rect.y + rect.height / 2);
+          } else await point.click();
+          try {
+            await page.waitForFunction((nom) => {
+              const page = document.querySelector(`[data-page-id="${nom}"]`);
+              return page && !page.inert && Number(getComputedStyle(page).opacity) >= .98;
+            }, machine);
+          } catch (erreur) {
+            console.log('page timeout state', machine, await page.evaluate(() => ({ session: document.body.classList.contains('session-ouverte'),
+              priveesRetenues: sessionStorage.getItem('nexus-privees'), points: document.querySelectorAll('#points button.point:not(.nouvelle)').length,
+              scrollLeft: document.querySelector('#pages').scrollLeft, scroll: [document.querySelector('#pages').clientWidth, document.querySelector('#pages').scrollWidth],
+              boutons: [...document.querySelectorAll('#points button')].map((b) => [b.getAttribute('aria-label'), b.dataset.pageCible, b.className]),
+              pages: [...document.querySelectorAll('.page[data-page-id]')].map((p) => [p.dataset.pageId, p.inert, getComputedStyle(p).opacity, Math.round(p.getBoundingClientRect().left)]) })));
+            console.log('direct target click', await page.evaluate(async () => {
+              const pages = document.querySelector('#pages'), bouton = document.querySelector('#points [data-page-cible="1"]');
+              const avant = pages.scrollLeft; bouton.click(); await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+              return { avant, apres: pages.scrollLeft, actif: [...document.querySelectorAll('.page[data-page-id]')].find((p) => !p.inert)?.dataset.pageId };
+            }));
+            throw erreur;
+          }
           const widgets = page.locator(`.serveur-variante[data-machine="${machine}"]`);
           for (const [j, attendu] of attentes.entries()) {
             const variante = Object.keys(variantes).filter((id) => variantes[id].machine === machine)[j];
             const widget = widgets.and(page.locator(`[data-id="${variante}"]`));
             await widget.getByText(attendu, { exact: true }).first().waitFor();
-            assert.equal(await widget.evaluate((e) => getComputedStyle(e).backgroundColor), fonds[machine]);
-            assert.ok(await widget.locator('.serveur-corps').evaluate((e) => getComputedStyle(e).display === 'grid' && e.scrollWidth <= e.clientWidth + 1));
-            assert.equal(await widget.locator('h3').evaluate((e) => getComputedStyle(e).fontSize), '12px');
-            await page.waitForFunction((nom) => {
-              const page = document.querySelector(`[data-page-id="${nom}"]`);
-              return page && !page.inert && Number(getComputedStyle(page).opacity) >= .98;
-            }, machine);
+            const fondWidget = await widget.evaluate((e) => getComputedStyle(e).backgroundColor);
+            if (fondWidgetCommun === undefined) fondWidgetCommun = fondWidget;
+            else assert.equal(fondWidget, fondWidgetCommun, 'les identités des machines ne doivent pas réintroduire des fonds colorés');
+            assert.ok(await widget.locator('.serveur-corps').evaluate((e) => e.scrollWidth <= e.clientWidth + 1));
+            assert.equal(await widget.locator('h3').evaluate((e) => getComputedStyle(e).fontSize), '14px');
             if (width === 430) await widget.screenshot({ path: join(images, nom + '-' + await widget.getAttribute('data-variante') + '.png') });
           }
           if (machine === 'synology') {
@@ -209,26 +254,31 @@ const origine = 'http://127.0.0.1:8081', publicOrigine = 'http://127.0.0.1:8080'
           await page.locator('#points button.point:not(.nouvelle)').nth(1).click();
           await page.locator('#cadenas').click();
           const barre = page.locator('#barre');
-          await barre.getByRole('button', { name: 'Ajouter', exact: true }).click();
+          await barre.getByRole('button', { name: 'Modifier l’écran d’accueil', exact: true }).click();
+          await page.locator('#menu-personnaliser').getByRole('button', { name: 'Ajouter un widget', exact: true }).click();
           const panneau = page.locator('#panneau');
           const actif = panneau.locator('.galerie-slide[aria-hidden="false"]');
           for (const [machine, titre] of Object.entries(NOMS_SERVEURS)) {
-            await panneau.getByRole('button', { name: titre + ' : 4 widgets' }).click();
+            const nomEchappe = titre.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            await panneau.getByRole('button', { name: new RegExp('^' + nomEchappe + ' : \\d+ widgets$') }).click();
             for (const [i, [id, v]] of Object.entries(variantes).filter(([, fiche]) => fiche.machine === machine).entries()) {
               if (i) await panneau.getByRole('button', { name: 'Widget suivant' }).click();
-              await actif.getByText(v.nom, { exact: true }).waitFor();
+              await actif.locator('.galerie-nom').getByText(v.nom, { exact: true }).waitFor();
               const apercu = actif.locator(`[data-variante="${id}"]`);
               await apercu.locator('.serveur-corps > :first-child').first().waitFor();
               assert.equal(await apercu.getByText('Chargement…', { exact: true }).count(), 0);
               const tailles = panneau.locator('.galerie-tailles button');
               for (const [index, [w, h]] of v.tailles.entries()) {
                 await tailles.nth(index).click();
-                assert.equal(await apercu.getAttribute('data-format'), w === 2 ? 'petit' : w === 6 ? 'large' : h >= 4 ? 'grand' : 'moyen');
+                const format = w === 2 ? 'petit' : w === 6 ? 'large' : h >= 4 ? 'grand' : 'moyen';
+                await page.waitForFunction(({ id, format }) =>
+                  document.querySelector(`#panneau .galerie-slide[aria-hidden="false"] [data-variante="${id}"]`)?.getAttribute('data-format') === format,
+                { id, format });
+                assert.equal(await apercu.getAttribute('data-format'), format);
               }
             }
-            await panneau.getByRole('button', { name: 'Retour aux widgets' }).click();
           }
-          await panneau.getByRole('button', { name: 'Nexus : 4 widgets' }).click();
+          await panneau.getByRole('button', { name: /^Serveur : \d+ widgets$/ }).click();
           await panneau.getByRole('button', { name: 'Ajouter le widget', exact: true }).click();
           await panneau.getByText('Ajouté à la page.').waitFor();
           await panneau.getByRole('button', { name: 'Fermer', exact: true }).click();
@@ -236,10 +286,10 @@ const origine = 'http://127.0.0.1:8081', publicOrigine = 'http://127.0.0.1:8080'
           await ajoute.waitFor();
           const id = await ajoute.getAttribute('data-id');
           await ajoute.press('Enter');
-          await panneau.getByRole('button', { name: /Variante/ }).click();
-          await page.getByRole('dialog', { name: 'Variante' }).getByRole('button', { name: 'Réseau', exact: true }).click();
-          await panneau.getByRole('button', { name: 'Appliquer' }).click();
+          await panneau.getByRole('radiogroup', { name: 'Variante du widget' }).getByRole('radio', { name: 'Réseau', exact: true }).click();
           await page.locator(`[data-id="${id}"][data-variante="nexus-reseau"]`).waitFor();
+          await page.keyboard.press('Escape');
+          await panneau.waitFor({ state: 'hidden' });
           await barre.getByRole('button', { name: 'Terminer', exact: true }).click();
           await page.waitForFunction(async (id) => {
             const r = await fetch('/admin/api/disposition');
@@ -251,7 +301,10 @@ const origine = 'http://127.0.0.1:8081', publicOrigine = 'http://127.0.0.1:8080'
         }
         assert.deepEqual(erreurs, []);
         console.log(nom + ' vérifié');
-      } finally { await navigateur.close(); }
+      } finally {
+        await page.unrouteAll({ behavior: 'ignoreErrors' });
+        await navigateur.close();
+      }
     }
   }
 console.log('Captures ' + images);

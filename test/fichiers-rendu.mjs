@@ -9,7 +9,7 @@ async function inclure(chemin) {
   const cle = 'nexus:' + chemin;
   if (Object.hasOwn(imports, cle)) return;
   imports[cle] = '';
-  const source = await lire(chemin.replace(/^\/admin\/app\//, 'web/admin/').replace(/^\/app\//, 'web/public/'));
+  const source = await lire(chemin.replace(/^\/app\/modules\/([a-z0-9-]+)\//, 'modules/$1/portail/').replace(/^\/admin\/app\//, 'web/admin/').replace(/^\/app\//, 'web/public/'));
   const dependances = new Set();
   const texte = source.replace(/(\bfrom\s+)(['"])([./][^'"]+\.js)\2/g, (_, avant, quote, cible) => {
     const suivant = cible.startsWith('/') ? cible : posix.join(posix.dirname(chemin), cible);
@@ -19,11 +19,11 @@ async function inclure(chemin) {
   imports[cle] = 'data:text/javascript;base64,' + Buffer.from(texte).toString('base64');
   await Promise.all([...dependances].map(inclure));
 }
-await inclure('/admin/app/fichiers.js');
-const css = await Promise.all(['web/public/style.css', 'web/admin/fichiers.css'].map(lire));
+await inclure('/app/modules/fichiers/fichiers.js');
+const css = await Promise.all(['web/public/style.css', 'modules/fichiers/portail/fichiers.css'].map(lire));
 
 const script = String.raw`
-import { ouvrirFichiers } from 'nexus:/admin/app/fichiers.js';
+import { ouvrirFichiers } from 'nexus:/app/modules/fichiers/fichiers.js';
 const params = new URLSearchParams(location.search);
 document.body.classList.toggle('sombre', params.get('theme') === 'sombre');
 document.documentElement.style.setProperty('--echelle-texte', params.get('echelle') || '1');

@@ -1,5 +1,5 @@
 // Baies du Synology sur la route PUBLIQUE /api/widget/disques/synology (décision du propriétaire : seuls les widgets de baies
-// Nexus et Synology peuvent être publics). Le portail est un seul conteneur : la route lit le DSM par un lecteur à elle,
+// Serveur et Synology peuvent être publics). Le portail est un seul conteneur : la route lit le DSM par un lecteur à elle,
 // avec sa propre session ; il n'y a pas d'instantané intermédiaire.
 import assert from 'node:assert/strict';
 import { once } from 'node:events';

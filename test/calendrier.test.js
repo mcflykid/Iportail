@@ -1,3 +1,4 @@
+import { chargerInterface } from './charger-interface.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Readable } from 'node:stream';
@@ -158,7 +159,7 @@ test('l’icône Calendrier est autorisée sur une page publique (consultation) 
 });
 
 test('la grille commence le lundi et la fenêtre garde une semaine autour du mois', async () => {
-  const { calendrierMois } = await import('../web/public/calendrier.js');
+  const { calendrierMois } = await chargerInterface('calendrier', 'calendrier.js');
   const fevrier = calendrierMois('2024-02-29');
   assert.deepEqual(fevrier.fenetre, { debut: '2024-01-25', fin: '2024-03-08' });
   assert.equal(fevrier.jours[0], '2024-01-29');

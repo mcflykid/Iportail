@@ -96,7 +96,7 @@ test('rangées groupées et interrupteurs conservent leurs libellés et mettent 
   documentFactice(t);
   let valeur;
   const bascule = interrupteur(false, (v) => { valeur = v; });
-  const section = groupe('Affichage', [rangee({ titre: 'Afficher les pages privées', controle: bascule })], 'Réglages Nexus');
+  const section = groupe('Affichage', [rangee({ titre: 'Afficher les pages privées', controle: bascule })], 'Réglages Iportail');
   assert.equal(section.children[1].children[0].children[1], bascule);
   assert.equal(bascule.getAttribute('role'), 'switch');
   assert.equal(bascule.getAttribute('aria-label'), 'Afficher les pages privées');

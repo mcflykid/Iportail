@@ -40,7 +40,7 @@ const DEMO = {
     { date: '2026-12-03', heure: '21 h', titre: 'Blade Runner 2099', detail: 'S1 · É1–8 · Première', type: 'serie' },
     { date: '2026-12-09', heure: '09 h', titre: 'The Lord of the Rings: The Rings of Power', detail: 'S3 · É7', type: 'serie' },
   ] }),
-  disques: (source) => ({ demo: true, nom: source === 'synology' ? 'Synology DS1813+' : 'Nexus',
+  disques: (source) => ({ demo: true, nom: source === 'synology' ? 'Synology DS1813+' : 'Serveur',
     baies: Array.from({ length: source === 'synology' ? 8 : 10 }, (_, i) => ({ numero: i + 1, etat: i < (source === 'synology' ? 8 : 7) ? 'ok' : 'vide', temperature: i < 7 ? 33 + (i % 4) : null })) }),
   classement: (periode) => ({ demo: true, ...periode, elements: [
     { rang: 1, titre: 'The Good Wife', detail: 'Série · 95 h 25 min', imageId: null },
@@ -76,7 +76,7 @@ export function creerSources({ env = process.env, journal = console.log, appeler
     sorties: cacher('calendriers', creerSorties(env)),
   };
   const sourcesDisques = {
-    nexus: cacher('disques Nexus', disques.nexus),
+    nexus: cacher('disques Serveur', disques.nexus),
     // Baies du Synology : lecture lente (connexion DSM). Dernier relevé gardé 10 minutes au plus et renouvelé en arrière-plan ;
     // au-delà, ou sans relevé, la route publique répond 503 (jamais d'état périmé).
     synology: cacher('Synology', disques.synology, { enFond: true, duree: 30_000, ageMax: 10 * 60_000, reessai: 5000, cause: true, ...(horloge ? { horloge } : {}) }),

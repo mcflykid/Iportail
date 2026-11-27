@@ -241,7 +241,7 @@ try {
         await expect(actif.locator('.m-jour')).toHaveCount(5);
         await galerie.getByRole('button', { name: 'Retour aux widgets' }).click();
         await galerie.getByRole('button', { name: /Disques :/ }).click();
-        await expect(actif.locator('.galerie-nom')).toHaveText('Disques Nexus');
+        await expect(actif.locator('.galerie-nom')).toHaveText('Disques du serveur');
         await galerie.getByRole('button', { name: 'Widget suivant' }).click();
         await expect(actif.locator('.galerie-nom')).toHaveText('Disques Synology');
         await galerie.getByRole('button', { name: 'Retour aux widgets' }).click();

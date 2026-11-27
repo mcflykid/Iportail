@@ -9,7 +9,7 @@ export function reseauSimule() {
   const hotes = [
     hoteReseau('Synology DS1813+', 10, { vendor_name: 'Synology' }),
     hoteReseau('Apple TV Ethernet', 11), hoteReseau('Netgear GS308E', 12),
-    hoteReseau('Pont Philips Hue', 13), hoteReseau('PlayStation 5', 14), hoteReseau('Nexus', 15),
+    hoteReseau('Pont Philips Hue', 13), hoteReseau('PlayStation 5', 14), hoteReseau('Serveur', 15),
     ...['HP DeskJet', 'Apple TV Salon', 'iPhone', 'iPad', 'Apple Watch', 'Caméra Chambre', 'Mac mini', 'Lampe Salon', 'TV LG',
       'Anycubic Kobra S1', 'Lampe Bureau', 'Lampe Chambre', 'Ordinateur portable', 'Tablette de la cuisine', 'Enceinte'].map((nom, i) =>
       hoteReseau(nom, i + 20, { vendor_name: i >= 1 && i <= 4 || i === 6 ? 'Apple' : i === 0 ? 'HP' : undefined })),

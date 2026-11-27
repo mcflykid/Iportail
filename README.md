@@ -1,6 +1,6 @@
 # Iportail
 
-Iportail est un portail web modulaire en français. Sa page d’accueil rassemble des apps et des widgets dans une grille adaptée à la tablette. Réglages donne accès à l’administration, au Journal des visites et aux pages privées. Maison, Électricité, Actualités, Calendrier, Fichiers et l’atelier 3D sont fournis sous forme de modules.
+Iportail est un portail web modulaire en français. Sa page d’accueil rassemble des apps et des widgets dans une grille adaptée à la tablette. Réglages donne accès à l’administration, au Journal des visites et aux pages privées. Maison, Électricité, Actualités, Calendrier, Fichiers, Freebox, Synology et l’atelier 3D sont fournis sous forme de modules.
 
 ## Essayer en local
 

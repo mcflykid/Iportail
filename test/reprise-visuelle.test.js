@@ -194,7 +194,7 @@ test('Disques, pastilles et recherche alphabétique dans les deux thèmes', { sk
             const tuile=document.querySelector('[data-biblio-app] > .tuile');
             for(const px of [36,48,56,68,76]) {
               tuile.style.width=px+'px'; const t=tuile.getBoundingClientRect(), b=document.querySelector('.badge-etat').getBoundingClientRect();
-              if(Math.abs(t.right-b.right)>4 || Math.abs(t.bottom-b.bottom)>4) problemes.push('Pastille de '+px+' px');
+              if(Math.abs(t.right-b.right)>4 || Math.abs(t.top-b.top)>4) problemes.push('Pastille de '+px+' px');
             }
             return problemes;
           })()`);

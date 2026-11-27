@@ -154,7 +154,7 @@ try {
       const connexion = await api('connexion', { method: 'POST', corps: ${JSON.stringify(compte)} });
       if (!connexion.ok) throw Error('Connexion d’essai refusée : ' + connexion.statut);
       setCsrf(connexion.donnees.csrf);
-      const { ouvrirMaison } = await import('/app/maison.js');
+      const { ouvrirMaison } = await import('/app/modules/maison/maison.js');
       const maison = await ouvrirMaison();
       window.recette = {
         maison,

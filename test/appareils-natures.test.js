@@ -38,7 +38,7 @@ test('le registre range chaque chose dans une nature et une famille connues', ()
   assert.equal(natureDe('conteneur'), 'conteneur');
   assert.equal(serviceSansDocker('playstation'), true);
   assert.equal(serviceSansDocker('plex'), false);
-  for (const [id, famille] of [['xbox', 'Appareils'], ['playstation', 'Appareils'], ['sonarr', 'Automatisation'], ['plex', 'Médias'], ['prive-lumieres', 'Maison'], ['meteo', 'Utilitaires'], ['prive-stats-cpu', 'Serveur Nexus']]) {
+  for (const [id, famille] of [['xbox', 'Appareils'], ['playstation', 'Appareils'], ['sonarr', 'Automatisation'], ['plex', 'Médias'], ['prive-lumieres', 'Maison'], ['meteo', 'Utilitaires'], ['prive-stats-cpu', 'Serveur']]) {
     assert.equal(familleDe(id), famille, id);
     assert.ok(FAMILLES.includes(famille));
   }

@@ -16,4 +16,6 @@ Les configurations, comptes, clés, journaux, médias personnels, captures de pr
 
 Pour les changements d’interface, parcourir les écrans aux formats téléphone, tablette et bureau, en clair et sombre. Vérifier les libellés, les débordements, la navigation clavier, le tactile et le retour de focus. Les infobulles doivent rester lisibles aux bords, décrire la bonne donnée et se fermer de manière prévisible.
 
+Pour chaque bug confirmé, ouvrir une issue avec une reproduction sur données fictives, le résultat attendu et le test de régression. Fermer l’issue après vérification du correctif dans le dépôt. Avant de supprimer du code supposé orphelin, vérifier les imports dynamiques, les routes publiques et privées ainsi que les usages des widgets.
+
 Lancer la suite Node avant de terminer. Pour un changement d’atelier, exécuter aussi les tests Python et les parcours navigateur concernés. Distinguer dans le compte rendu les résultats simulés et les essais sur du matériel réel.

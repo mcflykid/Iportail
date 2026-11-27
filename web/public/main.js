@@ -10,7 +10,7 @@ import { ouvrirReglagesVisiteur, reglagesVisiteur } from './reglages-visiteur.js
 import { actualiserPastilles } from './pastilles-appareils.js';
 import { actionsContextuelles, installerMenuContextuel, ouvertureContextuelle } from './menu-contextuel.js';
 import { etat, demanderConnexion, api, setCsrf, lireCsrf } from './connexion.js';
-import { definirModules, moduleDisponible, sansRaccourciImprimante } from './modules-apps.js';
+import { definirModules, moduleDisponible, sansRaccourciImprimante, avecEquipementsNatifs } from './modules-apps.js';
 async function actualiserPastilleActualites(autorise) {
   if (moduleDisponible('actualites')) {
     try { await (await import('/app/modules/actualites/actualites.js')).actualiserPastilleActualites(autorise); } catch { /* pastille facultative */ }
@@ -66,7 +66,11 @@ const ouvrirMaisonPortail = (onglet) => moduleDisponible('maison') && import('/a
   surDisposition: (d) => { if (d.rev > disposition.rev) disposition = d; },
 })).catch(() => avis('Impossible d’ouvrir Maison.'));
 // L’éditeur garde toutes les positions, y compris celles d’un module retiré.
-const dispositionVisible = () => deverrouille && !moduleDisponible('atelier3d') ? sansRaccourciImprimante(disposition) : disposition;
+function dispositionVisible() {
+  let visible = disposition;
+  if (deverrouille && !moduleDisponible('atelier3d')) visible = sansRaccourciImprimante(visible);
+  return autoriseAppPrivee() ? avecEquipementsNatifs(visible) : visible;
+}
 function afficher() {
   rendre(dispositionVisible(), { privees, session: deverrouille }); majCadenas(); actualiserPastilles(deverrouille);
   actualiserCentre();
@@ -262,15 +266,28 @@ async function demarrer() {
     return reprendreSession(e, { restaurerPrivees: true });
   }).catch(() => {});
   const adresse = new URL(location.href);
+  async function ouvrirImprimante(source) {
+    const resultat = await connecterDepuisCarte(true, { sessionReelle: true });
+    if (typeof resultat === 'string') return avis(resultat);
+    if (!resultat) return;
+    if (lireCsrf() === 'essai') return avis('Une session administrateur est nécessaire pour ouvrir l’atelier.');
+    const autorise = () => deverrouille && !enEdition && !verrouillageEnCours && moduleDisponible('atelier3d');
+    if (autorise()) {
+      const { ouvrirAtelier3D } = await import('/app/modules/atelier3d/atelier3d.js');
+      await ouvrirAtelier3D({ source, autorise });
+    }
+  }
   if (adresse.searchParams.get('ouvrir') === 'imprimante') {
     adresse.searchParams.delete('ouvrir');
     history.replaceState(history.state, '', adresse);
-    void connecterDepuisCarte(true, { sessionReelle: true }).then(resultat => {
-      if (resultat === true && lireCsrf() !== 'essai') location.replace('/admin/atelier3d/');
-      else if (resultat === true) avis('Une session administrateur est nécessaire pour ouvrir l’atelier.');
-      else if (typeof resultat === 'string') avis(resultat);
-    }).catch(() => avis('Impossible d’ouvrir l’atelier.'));
+    void ouvrirImprimante().catch(() => avis('Impossible d’ouvrir l’atelier.'));
   }
+  addEventListener('click', e => {
+    const source = e.target.closest?.('a[href="/imprimante"]');
+    if (!source || enEdition || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    void ouvrirImprimante(source).catch(() => avis('Impossible d’ouvrir l’atelier.'));
+  });
   recherche = installerRecherche({ lire: () => ({ disposition: dispositionVisible(), session: deverrouille, privees,
       ouvrirReglages: (section, sous) => ouvrirReglages({ page: { section, sous } }) }),
     autorisee: () => !verrouillageEnCours && !enEdition && $('connexion').hidden && !document.querySelector('dialog[open]') });
@@ -328,6 +345,16 @@ async function demarrer() {
     void import('/app/modules/calendrier/calendrier.js').then(({ ouvrirCalendrier }) => ouvrirCalendrier({
       prive: modePrive, source: bouton, autorise: modePrive ? prive : () => !enEdition && !verrouillageEnCours,
     })).catch(() => avis('Impossible d’ouvrir Calendrier.'));
+  });
+  addEventListener('click', async (e) => {
+    const bouton = e.target.closest?.('[data-systeme="freebox"], [data-systeme="synology"]');
+    if (!bouton || !autoriseAppPrivee() || !moduleDisponible(bouton.dataset.systeme)) return;
+    const id = bouton.dataset.systeme;
+    try {
+      const ouvrir = id === 'freebox' ? (await import('/app/modules/freebox/freebox.js')).ouvrirFreebox
+        : (await import('/app/modules/synology/synology.js')).ouvrirSynology;
+      if (autoriseAppPrivee()) await ouvrir({ source: bouton, autorise: autoriseAppPrivee });
+    } catch { avis(id === 'freebox' ? 'Impossible d’ouvrir Freebox.' : 'Impossible d’ouvrir Synology.'); }
   });
   const clicSysteme = (e) => {
     const bouton = e.target.closest('[data-systeme]');

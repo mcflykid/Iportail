@@ -21,7 +21,7 @@ const hote = (nom, fin, actif = true) => ({
 
 test('les associations radio et Ethernet priment, seule une preuve rattache au switch', () => {
   const { arbre, autres, compteurs } = construireReseau({
-    hotes: [hote('Synology', '10'), hote('Netgear', '11'), hote('Nexus', '12'), hote('iPhone', '13'), hote('Xbox', '14', false)],
+    hotes: [hote('Synology', '10'), hote('Netgear', '11'), hote('Serveur', '12'), hote('iPhone', '13'), hote('Xbox', '14', false)],
     box: { ip: '192.168.1.254', nom: 'Freebox Delta' },
     profils: [{ ip: '192.168.1.11', type: 'switch' }],
     portsBox: [{ id: 1, link: 'up', speed: '1000', mac_list: [{ mac: '02:00:00:00:00:10' }] },
@@ -37,7 +37,7 @@ test('les associations radio et Ethernet priment, seule une preuve rattache au s
   const commutateur = ethernet.enfants[1].enfants.find((n) => n.type === 'switch');
   assert.equal(commutateur.enfants.length, 8);
   assert.equal(commutateur.enfants[3].rx, 123);
-  assert.equal(commutateur.enfants[3].enfants[0].nom, 'Nexus');
+  assert.equal(commutateur.enfants[3].enfants[0].nom, 'Serveur');
   assert.equal(box.enfants.find((n) => n.id === 'wifi-5').enfants[0].signal, -54);
   assert.equal(autres[0].etat, 'hors-ligne');
   assert.equal(compteurs.enLigne, 4);
@@ -101,8 +101,8 @@ test('les trois lecteurs natifs bornent les requêtes et réutilisent les accès
   const ethernet = sansTable.arbre.enfants[0].enfants[0];
   const sw = ethernet.enfants[1].enfants.find((n) => n.id === 'netgear');
   assert.equal(sw.portsDisponibles, false);
-  assert.equal(sw.enfants.find((n) => n.nom === 'Nexus').portSwitch, null);
-  assert.equal(sw.enfants.find((n) => n.nom === 'Nexus').portBox, 2);
+  assert.equal(sw.enfants.find((n) => n.nom === 'Serveur').portSwitch, null);
+  assert.equal(sw.enfants.find((n) => n.nom === 'Serveur').portBox, 2);
   assert.equal(sw.enfants[0].etat, 'indisponible');
 });
 

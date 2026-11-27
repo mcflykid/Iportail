@@ -9,7 +9,7 @@ export const FORMATS_APPAREILS_SIGNEES = Object.freeze({
   synology: [moyen],   // baies du Synology : plus de Petit (2 × 2), demande du propriétaire du 26/11/2026
 });
 
-export const NOMS_SERVEURS = Object.freeze({ nexus: 'Nexus', synology: 'Synology DS1813+', freebox: 'Freebox Delta' });
+export const NOMS_SERVEURS = Object.freeze({ nexus: 'Serveur', synology: 'Synology DS1813+', freebox: 'Freebox Delta' });
 const large = [6, 4];
 
 export const VARIANTES_WIDGETS = Object.freeze({
@@ -51,7 +51,7 @@ export const VARIANTES_WIDGETS = Object.freeze({
     'enedis-taxes': { appareil: 'enedis', nom: 'Taxes estimées', tailles: [moyen, grand] },
   },
   disques: {
-    nexus: { nom: 'Disques Nexus', tailles: FORMATS_WIDGETS.disques },
+    nexus: { nom: 'Disques du serveur', tailles: FORMATS_WIDGETS.disques },
     synology: { nom: 'Disques Synology', tailles: [moyen] },   // plus de Petit (2 × 2) depuis le 26/11/2026
   },
 });

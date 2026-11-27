@@ -75,7 +75,7 @@ if(!chrome) {
       return r.result.value;
     };
     const clic=(texte,zone='dialog[open]')=>`[...document.querySelectorAll(${JSON.stringify(zone+' button')})].find(e=>e.textContent.trim()===${JSON.stringify(texte)})?.click()`;
-    const fichiersOuverts=`(async()=>{localStorage.removeItem('nexus-fichiers-vue');await import('/app/dom.js').then(({el})=>document.head.append(el('link',{rel:'stylesheet',href:'/admin/app/fichiers.css'})));await (await import('/admin/app/fichiers.js')).ouvrirFichiers()})()`;
+    const fichiersOuverts=`(async()=>{localStorage.removeItem('nexus-fichiers-vue');await import('/app/dom.js').then(({el})=>document.head.append(el('link',{rel:'stylesheet',href:'/app/modules/fichiers/fichiers.css'})));await (await import('/app/modules/fichiers/fichiers.js')).ouvrirFichiers()})()`;
     const bibliotheque=`(async()=>{const m=await import('/app/affichage.js'); const vue=document.querySelector('.bibliotheque');
       const pages=document.querySelector('#pages'); if(vue){pages.scrollTo({left:Number(vue.dataset.bibliotheque)*pages.clientWidth,behavior:'instant'});m.majPoints()}})()`;
     const ouvrirReglages=`document.querySelector('[data-systeme=reglages],[data-dock=reglages]')?.click()`;
@@ -90,7 +90,7 @@ if(!chrome) {
       ['fichiers-liste','/',fichiersOuverts,'.fichiers-fenetre'],
       ...[['icones','Icônes'],['colonnes','Colonnes'],['selection','Sélectionner'],['corbeille','Corbeille'],['partages','Partages']]
         .map(([n,t])=>['fichiers-'+n,'/',`(async()=>{await ${fichiersOuverts}; await new Promise(r=>setTimeout(r,100)); ${clic(t)}})()`,'.fichiers-fenetre']),
-      ...['Pièces','Caméras','Appareils','Réglages'].map((t,i)=>['maison-'+i,'/',`(async()=>{await (await import('/app/maison.js')).ouvrirMaison({autorise:()=>true});${clic(t)}})()`,'.maison-fenetre']),
+      ...['Pièces','Caméras','Appareils','Réglages'].map((t,i)=>['maison-'+i,'/',`(async()=>{await (await import('/app/modules/maison/maison.js')).ouvrirMaison({autorise:()=>true});${clic(t)}})()`,'.maison-fenetre']),
       ...['general','accessibilite','apparence','notifications','accueil','apps','conteneurs'].map(p=>[
         'reglages-'+p,'/',`(async()=>{${ouvrirReglages}; await new Promise(r=>setTimeout(r,250));document.querySelector('#reglages [data-destination="${p}"]')?.click()})()`,
         '#reglages:not([hidden]) .ios-detail-contenu']),

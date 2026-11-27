@@ -6,7 +6,7 @@ const racine = document.getElementById('racine');
 const message = (type, texte, details = []) => el('div', { classe: 'msg ' + type, role: type === 'erreur' ? 'alert' : 'status' }, texte,
   details.length ? el('ul', { classe: 'details' }, details.map((d) => el('li', { texte: d }))) : null);
 
-function ecran(...noeuds) { racine.replaceChildren(el('h1', { texte: 'Administration Nexus' }), ...noeuds); }
+function ecran(...noeuds) { racine.replaceChildren(el('h1', { texte: 'Administration Iportail' }), ...noeuds); }
 
 function formulaireInstallation() {
   const code = el('input', { type: 'text', autocomplete: 'off', autocapitalize: 'characters', placeholder: 'ABCD-EFGH', 'aria-label': 'Code d’installation' });
