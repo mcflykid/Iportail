@@ -36,6 +36,19 @@ test('la vigilance sélectionne Paris, la période en vigueur et des libellés f
   assert.equal(lireCarteVigilance(carte([{ phenomenon_id: 'inattendu', phenomenon_max_color_id: 4 }]), date), null);
 });
 
+test('la carte sélectionne le département configuré parmi plusieurs domaines', () => {
+  const multi = carte([pluie]);
+  multi.product.periods[0].timelaps.domain_ids.push({ domain_id: '69', phenomenon_items: [orages] });
+  assert.deepEqual(lireCarteVigilance(multi, date, { departement: '69', zone: 'Rhône', nuts: 'FRK26' }), [orange]);
+  assert.equal(lireCarteVigilance(multi, date, { departement: '69', zone: 'Rhône', nuts: 'FRK26' }).length, 1);
+});
+
+test('la configuration de vigilance expose le nom validé et revient à Paris si elle est incomplète', () => {
+  const config = { departement: '69', zone: 'Rhône', nuts: 'FRK26' };
+  assert.equal(creerVigilance({ ...config }).lieu, 'Rhône');
+  assert.equal(creerVigilance({ departement: '69' }).lieu, 'Paris');
+});
+
 test('le flux public accepte uniquement les bulletins Paris actuels et les dates fraîches', () => {
   const fluxValide = flux([
     { evenement: 'Moderate wind warning', couleur: 'Yellow' },
@@ -54,6 +67,19 @@ test('le flux public accepte uniquement les bulletins Paris actuels et les dates
   assert.equal(lireFluxMeteoAlarm(fluxValide.replace('</feed>', ''), date), null);
   assert.equal(lireFluxMeteoAlarm(fluxValide.replace('</entry>', '</feed>'), date), null);
   assert.equal(lireFluxMeteoAlarm('<!DOCTYPE x [<!ENTITY y "z">]><feed/>', date), null);
+});
+
+test('le flux MeteoAlarm suit la zone et le code NUTS configurés', () => {
+  const config = { departement: '69', zone: 'Rhône', nuts: 'FRK26' };
+  assert.deepEqual(lireFluxMeteoAlarm(flux([{ zone: 'Rhône', geo: 'FRK26', evenement: 'Severe wind warning', couleur: 'Orange' }]), date, config),
+    [{ code: 1, phenomene: 'Vent', niveau: 'orange' }]);
+  assert.deepEqual(lireFluxMeteoAlarm(flux([{ zone: 'Paris', geo: 'FR101' }]), date, config), []);
+  assert.equal(lireFluxMeteoAlarm(flux([{ zone: 'Rhône', geo: 'FR101' }]), date, config), null);
+  const codesHistoriques = { ...config, nuts: 'FRX01, FRX02' };
+  for (const geo of ['FRX01', 'FRX02']) {
+    assert.deepEqual(lireFluxMeteoAlarm(flux([{ zone: 'Rhône', geo }]), date, codesHistoriques),
+      [{ code: 1, phenomene: 'Vent', niveau: 'jaune' }]);
+  }
 });
 
 test('le lecteur de vigilance est optionnel et mutualise les requêtes avec une échéance', async () => {

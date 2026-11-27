@@ -97,13 +97,24 @@ export function creerMeteo({ lireDisposition, appeler = fetch, journal = console
   };
 }
 
-// Carte nationale officielle en temps réel. Seule la vigilance de Paris est publiée.
+// Carte nationale officielle en temps réel ; le code public garde Paris comme configuration générique.
 const CARTE_VIGILANCE = 'https://public-api.meteofrance.fr/public/DPVigilance/v1/cartevigilance/encours';
 const FLUX_METEOALARM = 'https://feeds.meteoalarm.org/feeds/meteoalarm-legacy-atom-france';
 const PHENOMENES = ['Vent', 'Pluie-inondation', 'Orages', 'Crues', 'Neige-verglas',
   'Canicule', 'Grand froid', 'Avalanches', 'Vagues-submersion'];
 const NIVEAUX = ['vert', 'jaune', 'orange', 'rouge'];
 export const PAS_VIGILANCE = 300_000;
+export const VIGILANCE_DEFAUT = Object.freeze({ departement: '75', zone: 'Paris', nuts: Object.freeze(['FR101']) });
+
+export function configurerVigilance({ departement, zone, nuts } = {}) {
+  const dep = typeof departement === 'string' ? departement.trim().toUpperCase() : '';
+  const nom = typeof zone === 'string' ? zone.trim() : '';
+  const codes = typeof nuts === 'string' ? nuts.split(',').map((v) => v.trim().toUpperCase()).filter(Boolean) : [];
+  if (!/^(?:0[1-9]|[1-8]\d|9[0-5]|2A|2B|97[1-6]|98[0-9])$/.test(dep)
+    || !/^[\p{L}\p{M}\p{N} .’'-]{1,80}$/u.test(nom)
+    || !codes.length || codes.length > 16 || codes.some((code) => !/^FR[A-Z0-9]{3}$/.test(code))) return VIGILANCE_DEFAUT;
+  return Object.freeze({ departement: dep, zone: nom, nuts: Object.freeze([...new Set(codes)]) });
+}
 
 function periodeVigilance(carte, date) {
   const periodes = carte?.product?.periods;
@@ -112,10 +123,11 @@ function periodeVigilance(carte, date) {
     && Date.parse(p.begin_validity_time) <= date && date < Date.parse(p.end_validity_time)) ?? null;
 }
 
-export function lireCarteVigilance(carte, date) {
+export function lireCarteVigilance(carte, date, configuration = VIGILANCE_DEFAUT) {
+  const config = configurerVigilance(configuration);
   const domaines = periodeVigilance(carte, date)?.timelaps?.domain_ids;
   if (!Array.isArray(domaines)) return null;
-  const departement = domaines.find((d) => d?.domain_id === '75');
+  const departement = domaines.find((d) => String(d?.domain_id ?? '').toUpperCase() === config.departement);
   if (!Array.isArray(departement?.phenomenon_items)) return null;
   const alertes = new Map();
   for (const p of departement.phenomenon_items) {
@@ -128,9 +140,7 @@ export function lireCarteVigilance(carte, date) {
     .map(([code, couleur]) => ({ code, phenomene: PHENOMENES[code - 1], niveau: NIVEAUX[couleur - 1] }));
 }
 
-// Le flux Atom public de MeteoAlarm expose les bulletins CAP officiels par zone.
-// La France y emploie encore les codes NUTS historiques (dont FR101 pour Paris).
-const CODES_ZONE = new Set(['FR101']);
+// Le flux Atom public de MeteoAlarm expose les bulletins CAP officiels par zone NUTS.
 const PHENOMENE_METEOALARM = [
   [/\bwind\b/, 1],
   [/\brain[- ]flood\b/, 2],
@@ -160,7 +170,8 @@ function valeurXml(bloc, nom) {
   return trouve ? decodageXml(trouve[1].replace(/<[^>]*>/g, '').trim()) : null;
 }
 
-export function lireFluxMeteoAlarm(xml, date) {
+export function lireFluxMeteoAlarm(xml, date, configuration = VIGILANCE_DEFAUT) {
+  const config = configurerVigilance(configuration);
   if (typeof xml !== 'string' || xml.length > 1024 * 1024 || /<!DOCTYPE|<!ENTITY/i.test(xml)
     || !/<feed\b[^>]*xmlns="http:\/\/www\.w3\.org\/2005\/Atom"/i.test(xml)
     || !/<\/feed\s*>\s*$/i.test(xml)) return null;
@@ -183,9 +194,10 @@ export function lireFluxMeteoAlarm(xml, date) {
     const evenement = valeurXml(entree, 'event') ?? '';
     if (!codeGeo || !zone || nomGeo !== 'NUTS3' || !statut || !typeMessage
       || !Number.isFinite(debut) || !Number.isFinite(fin) || !titre || !evenement) return null;
-    if (nomGeo !== 'NUTS3' || (zone !== 'Paris' && !CODES_ZONE.has(codeGeo))) continue;
+    if (nomGeo !== 'NUTS3') continue;
+    if (zone !== config.zone && !config.nuts.includes(codeGeo)) continue;
     // Le code et le nom doivent concorder : on ne fait pas d'inférence sur une zone ambiguë.
-    if (zone !== 'Paris' || !CODES_ZONE.has(codeGeo)) return null;
+    if (zone !== config.zone || !config.nuts.includes(codeGeo)) return null;
     if (statut !== 'Actual') continue;
     // Le flux aplati ne conserve pas toujours les références CAP nécessaires pour rejouer un Cancel.
     if (typeMessage === 'Cancel' || !['Alert', 'Update'].includes(typeMessage)) return null;
@@ -203,7 +215,7 @@ export function lireFluxMeteoAlarm(xml, date) {
   return [...alertes.values()].sort((a, b) => a.code - b.code);
 }
 
-async function lireFluxPublic({ appeler, horloge }) {
+async function lireFluxPublic({ appeler, horloge, configuration }) {
   const reponse = await appeler(FLUX_METEOALARM, {
     redirect: 'error', signal: AbortSignal.timeout(4000),
     headers: { Accept: '*/*', 'User-Agent': 'NexusPortail/1.0' },
@@ -219,12 +231,13 @@ async function lireFluxPublic({ appeler, horloge }) {
     if (taille > limite) throw new Error('Flux vigilance trop volumineux');
     morceaux.push(morceau);
   }
-  const alertes = lireFluxMeteoAlarm(Buffer.concat(morceaux, taille).toString('utf8'), horloge());
+  const alertes = lireFluxMeteoAlarm(Buffer.concat(morceaux, taille).toString('utf8'), horloge(), configuration);
   if (!alertes) throw new Error('Flux vigilance invalide ou périmé');
   return alertes;
 }
 
-export function creerVigilance({ cle, jeton, appeler = fetch, horloge = Date.now, journal = console.log }) {
+export function creerVigilance({ cle, jeton, departement, zone, nuts, appeler = fetch, horloge = Date.now, journal = console.log }) {
+  const configuration = configurerVigilance({ departement, zone, nuts });
   const valide = (v) => typeof v === 'string' && /^[A-Za-z0-9._~+/=-]{1,4096}$/.test(v);
   const authentification = valide(cle) ? { apikey: cle } : valide(jeton) ? { Authorization: 'Bearer ' + jeton } : null;
   const lire = authentification
@@ -247,13 +260,13 @@ export function creerVigilance({ cle, jeton, appeler = fetch, horloge = Date.now
           morceaux.push(morceau);
         }
         const carte = JSON.parse(Buffer.concat(morceaux, taille).toString('utf8'));
-        const date = horloge(), alertes = lireCarteVigilance(carte, date);
+        const date = horloge(), alertes = lireCarteVigilance(carte, date, configuration);
         if (!alertes) throw new Error('Vigilance invalide');
         cache = { expire: Math.min(date + PAS_VIGILANCE, Date.parse(periodeVigilance(carte, date).end_validity_time)), alertes };
       } catch {
         journal('[meteo] vigilance Météo-France indisponible');
         try {
-          cache = { expire: horloge() + PAS_VIGILANCE, alertes: await lireFluxPublic({ appeler, horloge }) };
+          cache = { expire: horloge() + PAS_VIGILANCE, alertes: await lireFluxPublic({ appeler, horloge, configuration }) };
         } catch {
           cache = { expire: horloge() + TTL_ERREUR_MS, alertes: null };
           journal('[meteo] vigilance publique indisponible');
@@ -263,7 +276,7 @@ export function creerVigilance({ cle, jeton, appeler = fetch, horloge = Date.now
     }
     : async () => {
       try {
-        cache = { expire: horloge() + PAS_VIGILANCE, alertes: await lireFluxPublic({ appeler, horloge }) };
+        cache = { expire: horloge() + PAS_VIGILANCE, alertes: await lireFluxPublic({ appeler, horloge, configuration }) };
       } catch {
         cache = { expire: horloge() + TTL_ERREUR_MS, alertes: null };
         journal('[meteo] vigilance publique indisponible');
@@ -271,6 +284,9 @@ export function creerVigilance({ cle, jeton, appeler = fetch, horloge = Date.now
       return cache.alertes;
     };
   let cache = { expire: 0, alertes: null }, enCours;
-  return () => horloge() < cache.expire ? Promise.resolve(cache.alertes)
+  const lireVigilance = () => horloge() < cache.expire ? Promise.resolve(cache.alertes)
     : (enCours ??= lire().finally(() => { enCours = null; }));
+  lireVigilance.lieu = configuration.zone;
+  lireVigilance.departement = configuration.departement;
+  return lireVigilance;
 }

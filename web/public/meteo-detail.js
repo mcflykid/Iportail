@@ -6,7 +6,7 @@ import { el, tenirSurUneLigne } from './dom.js';
 import { temperature as enTemperature } from './region.js';   // Langue et région : °C ou °F
 
 export const texteVigilance = (a) => `Vigilance ${a.niveau} · ${a.phenomene}`;
-const URL_VIGILANCE = 'https://vigilance.meteofrance.fr/fr/paris';
+const URL_VIGILANCE = 'https://vigilance.meteofrance.fr/fr';
 
 export function bandeauVigilance(a, compact = false) {
   const texte = texteVigilance(a);
@@ -37,17 +37,18 @@ export function ouvrirDetailMeteo(m, { iconeMeteo, libelle, ciel, depuis }) {
   // ----- En-tête : ville, grande température, ciel, extrêmes -----
   const disponible = Number.isFinite(m.temperature);
   const alertes = m.vigilance ?? [];
+  const lieuVigilance = typeof m.vigilanceLieu === 'string' && m.vigilanceLieu.trim() ? m.vigilanceLieu : 'Paris';
   const entete = el('header', { classe: 'md-entete' },
     el('h2', { classe: 'md-ville', texte: m.ville }),
     disponible ? el('div', { classe: 'md-temp', texte: nf.format(enTemperature(m.temperature)) + '°' }) : null,
     el('div', { classe: 'md-cond', texte: disponible ? libelle(m.code) : 'Prévisions indisponibles' }),
     m.max == null || m.min == null ? null : el('div', { classe: 'md-maxmin', texte: `Max ${enTemperature(m.max)}° · Min ${enTemperature(m.min)}°` }),
     alertes.length ? el('div', { classe: 'md-vigilances' },
-      el('h3', { texte: 'Météo-France · Paris' }), ...alertes.map((a) => bandeauVigilance(a))) : null,
+      el('h3', { texte: 'Météo-France · ' + lieuVigilance }), ...alertes.map((a) => bandeauVigilance(a))) : null,
     !Array.isArray(m.vigilance) ? el('p', { classe: 'md-source' },
       'Vigilance Météo-France non affichée ici · ',
       el('a', { href: URL_VIGILANCE, target: '_blank', rel: 'noopener noreferrer',
-        texte: 'Consulter la page officielle de Paris' })) : null);
+        texte: 'Consulter la page officielle de vigilance' })) : null);
 
   // ----- Prévisions horaires (24 h) -----
   const heures = (m.prochaines && m.prochaines.length ? m.prochaines : m.heures) || [];
