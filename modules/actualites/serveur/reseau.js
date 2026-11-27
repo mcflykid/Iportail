@@ -164,6 +164,19 @@ function validateur(v) {
   return typeof v === 'string' && v.length <= 512 && /^[\x20-\x7e]+$/.test(v) ? v : '';
 }
 
+// La lecture des métadonnées éditoriales ne suit aucune redirection et réutilise le contrôle DNS des flux.
+export async function telechargerPageArticle(brut, { resoudre = lookup, requete = requeteEpinglee, annulation } = {}) {
+  const url = urlPublique(brut);
+  if (url?.protocol !== 'https:') return null;
+  const delai = AbortSignal.timeout(3500);
+  const signal = annulation ? AbortSignal.any([delai, annulation]) : delai;
+  const [adresse] = await adressesPubliques(url, resoudre, signal);
+  const types = new Set(TYPES_HTML);
+  const entetes = { Accept: TYPES_HTML.join(', '), 'Accept-Encoding': 'identity', 'User-Agent': 'Portail/Actualites' };
+  const r = await requete(url, { adresse, signal, entetes, types });
+  return r.statut === 200 && types.has(r.type) ? r.texte : null;
+}
+
 // Collecte des miniatures uniquement, avec DNS épinglé et sans suivre les redirections.
 export async function telechargerMiniature(brut, { resoudre = lookup, requete = requeteEpinglee, annulation } = {}) {
   const url = urlPublique(brut);

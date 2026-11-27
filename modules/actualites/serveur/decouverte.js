@@ -1,3 +1,4 @@
+import { attributsEntete } from './entete-html.js';
 import { lireDocumentFlux } from './formats.js';
 import { telechargerFlux, urlPublique } from './reseau.js';
 import { decoderHtml } from './xml.js';
@@ -8,24 +9,7 @@ const FLUX = new Set(['application/rss+xml', 'application/atom+xml', 'applicatio
 
 // Lit uniquement des déclarations de flux. Aucun document HTML n'est exécuté ni transmis au navigateur.
 function fluxAnnonce(html, base) {
-  const balises = /<!--[\s\S]*?(?:-->|$)|<\/?[a-z][\w:-]*(?:[^<>"']|"[^"]*"|'[^']*')*>/gi;
-  const attributs = /([^\s=/"'<>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>\x60]+)))?/g;
-  let balise;
-  while ((balise = balises.exec(html))) {
-    const texte = balise[0];
-    if (/^<\/head\b|^<body\b/i.test(texte)) break;
-    const ignorer = /^<(script|style|title|template|noscript)(?=[\s/>])/i.exec(texte)?.[1];
-    if (ignorer) {
-      const fin = new RegExp('</' + ignorer + '\\s*>', 'ig');
-      fin.lastIndex = balises.lastIndex;
-      if (!fin.exec(html)) break;
-      balises.lastIndex = fin.lastIndex;
-      continue;
-    }
-    if (!/^<link(?=[\s/>])/i.test(texte)) continue;
-    const a = Object.create(null);
-    for (const [, nom, d, s, brut] of texte.slice(5, -1).matchAll(attributs))
-      a[nom.toLowerCase()] ??= d ?? s ?? brut ?? '';
+  for (const a of attributsEntete(html, 'link')) {
     if (!a.rel?.toLowerCase().split(/\s+/).includes('alternate') || !FLUX.has(a.type?.toLowerCase().split(';')[0].trim())) continue;
     // Les références d'attribut (par exemple &amp;) sont décodées sans interpréter de balises.
     const url = urlPublique(decoderHtml(a.href ?? ''), base);

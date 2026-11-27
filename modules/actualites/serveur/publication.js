@@ -1,9 +1,10 @@
+import { illustrationsAnnoncees } from './entete-html.js';
 import { createHash, randomBytes } from 'node:crypto';
 import { imageValide, logoValide, urlPublique, verifierHotePublic } from './reseau.js';
 
 const DUREE = 120_000;
 const LIMITE_ARTICLES = 12;
-const LIMITE_IMAGES = 24; // Au plus 12 Mio, avec 512 Kio par miniature.
+const LIMITE_IMAGES = 60; // Deux pages de 30 cartes, au plus 30 Mio de miniatures.
 const DUREE_IMAGE = 35 * 60_000;
 
 export const actualitesDemo = {
@@ -114,15 +115,17 @@ function reglesPubliques(abonnements) {
 const DUREE_LOGO = 24 * 3600_000;
 const PAUSE_LOGO = 6 * 3600_000;   // une chaîne sans logo exploitable n'est pas réessayée à chaque cycle
 
-export function creerPublication({ base, horloge, resoudre, telechargerImage, telechargerLogo }) {
-  let cache, enCours, version = 0;
+export function creerPublication({ base, horloge, resoudre, telechargerImage, telechargerLogo, telechargerPage }) {
+  let cache, enCours, reglesIllustrations, version = 0;
   const miniatures = new Map();
+  const archivesPrivees = new Map();
   const logos = new Map();        // identifiant de chaîne -> { id, image, expire }
   const sansLogo = new Map();     // identifiant de chaîne -> fin de la pause
 
   function invalider() {
     version++;
     cache = null;
+    reglesIllustrations = null;
   }
 
   async function construireListe() {
@@ -155,7 +158,7 @@ export function creerPublication({ base, horloge, resoudre, telechargerImage, te
         if (!titre || !source) continue;
         const lien = url && await hotes.get(url.hostname) ? url.href : null;
         const id = idPublic(article.id);
-        const imageId = identifiantImage(article.image);
+        const imageId = identifiantImage(article.image || article.lien);
         const champs = { titre, source: source.titre, date: new Date(article.date).toISOString(), lien, imageId };
         articles.push({ ...champs, id, sourceId: source.id });
         ids.set(id, { interne: article.id, article: articles.at(-1) });
@@ -192,23 +195,82 @@ export function creerPublication({ base, horloge, resoudre, telechargerImage, te
     return miniature?.expire > horloge() ? miniature.id : null;
   }
 
+  const demandesPrivees = new Map();
+  const lectures = new Map();
+  let enAttente = 0;
+  const echecs = new Map();
+  function memoriser(table, cle, valeur, maximum) {
+    if (!table.has(cle) && table.size >= maximum) table.delete(table.keys().next().value);
+    table.set(cle, valeur);
+  }
+
+  async function chargerArticle(article, annulation, prive = false) {
+    const cle = article.image || article.lien;
+    if (!cle || annulation.aborted) return null;
+    if (identifiantImage(cle)) return miniatures.get(cle).image;
+    const archive = prive && archivesPrivees.get(cle);
+    if (archive && archive.expire > horloge()) return archive.image;
+    if (echecs.get(cle) > horloge()) return null;
+    const lectureCle = (prive ? 'prive:' : 'public:') + cle;
+    if (lectures.has(lectureCle)) return lectures.get(lectureCle);
+    if (lectures.size >= 8) {
+      if (enAttente >= 40) return null;
+      enAttente++;
+      try { await Promise.race(lectures.values()); } finally { enAttente--; }
+      return chargerArticle(article, annulation, prive);
+    }
+    const options = { resoudre, annulation };
+    const charger = async adresse => {
+      try {
+        const image = await telechargerImage(adresse, options);
+        return image && imageValide(image) ? image : null;
+      } catch { return null; }
+    };
+    const lecture = (async () => {
+      let image = article.image ? await charger(article.image) : null;
+      if (!image && article.lien && !annulation.aborted) {
+        reglesIllustrations ??= reglesPubliques(base.candidatsPublics().abonnements);
+        const lien = reglesIllustrations.lien(article.lien)?.href;
+        if (!lien) return null;
+        const html = await telechargerPage(lien, options).catch(() => null);
+        if (html) for (const adresse of illustrationsAnnoncees(html, lien)) {
+          if (adresse !== article.image && !annulation.aborted) image = await charger(adresse);
+          if (image) break;
+        }
+      }
+      if (annulation.aborted) return null;
+      if (image) {
+        memoriser(prive ? archivesPrivees : miniatures, cle, { id: randomBytes(12).toString('hex'), image, expire: horloge() + DUREE_IMAGE }, prive ? 30 : LIMITE_IMAGES);
+      } else memoriser(echecs, cle, horloge() + 15 * 60_000, 512);
+      return image;
+    })().finally(() => lectures.delete(lectureCle));
+    lectures.set(lectureCle, lecture);
+    return lecture;
+  }
+
+  // En privé, les filtres et les anciennes pages peuvent sortir du lot préchargé.
+  // Le navigateur reçoit uniquement un identifiant créé pour un article effectivement listé.
+  function identifiantPrive(article) {
+    const cle = article.image || article.lien;
+    const pret = identifiantImage(cle);
+    if (!cle || echecs.get(cle) > horloge()) return null;
+    const id = pret || idPublic('illustration:' + article.id);
+    memoriser(demandesPrivees, id, { image: article.image, lien: article.lien }, 512);
+    return id;
+  }
+
+  async function imagePrivee(id) {
+    const disponible = image(id, true);
+    if (disponible) return disponible;
+    const article = demandesPrivees.get(id);
+    return article ? chargerArticle(article, AbortSignal.timeout(7000), true) : null;
+  }
+
   async function collecterImages(annulation) {
-    const adresses = [...new Set(base.candidatsPublics().articles.map((article) => article.image).filter(Boolean))]
-      .slice(0, LIMITE_IMAGES);
-    for (const [adresse, image] of miniatures) {
-      if (image.expire <= horloge() || !adresses.includes(adresse)) miniatures.delete(adresse);
-    }
-    const manquantes = adresses.filter((adresse) => !miniatures.has(adresse));
-    while (manquantes.length && !annulation.aborted) {
-      await Promise.all(manquantes.splice(0, 4).map(async (adresse) => {
-        try {
-          const image = await telechargerImage(adresse, { resoudre, annulation });
-          if (image && imageValide(image) && !annulation.aborted) {
-            miniatures.set(adresse, { id: randomBytes(12).toString('hex'), image, expire: horloge() + DUREE_IMAGE });
-          }
-        } catch { /* Une miniature manquante ne bloque pas les titres. */ }
-      }));
-    }
+    for (const [cle, image] of miniatures) if (image.expire <= horloge()) miniatures.delete(cle);
+    const articles = base.candidatsPublics().articles.filter(a => a.image || a.lien).slice(0, LIMITE_IMAGES);
+    for (let i = 0; i < articles.length && !annulation.aborted; i += 4)
+      await Promise.all(articles.slice(i, i + 4).map(a => chargerArticle(a, annulation)));
     invalider();
   }
 
@@ -246,5 +308,5 @@ export function creerPublication({ base, horloge, resoudre, telechargerImage, te
     return null;
   }
 
-  return { lister, lire, image, identifiantImage, identifiantLogo, invalider, collecterImages, collecterLogos };
+  return { lister, lire, image, imagePrivee, identifiantPrive, identifiantImage, identifiantLogo, invalider, collecterImages, collecterLogos };
 }

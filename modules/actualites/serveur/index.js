@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { decouvrirFlux } from './decouverte.js';
 import { exporterOpml, lireDocumentFlux } from './formats.js';
 import { creerPublication } from './publication.js';
-import { telechargerFlux, telechargerLogo as telechargerLogoParDefaut, telechargerMiniature } from './reseau.js';
+import { telechargerFlux, telechargerLogo as telechargerLogoParDefaut, telechargerMiniature, telechargerPageArticle } from './reseau.js';
 import { erreur, ouvrirStockage } from './stockage.js';
 
 export { exporterOpml, importerOpml, lireFlux } from './formats.js';
@@ -12,10 +12,10 @@ export { decouvrirFlux } from './decouverte.js';
 const INTERVALLE = 30 * 60_000;
 const PAGE = 30;
 
-export function creerMoteur({ dossier, horloge = Date.now, telecharger = telechargerFlux, decouvrir = decouvrirFlux, resoudre, telechargerImage = telechargerMiniature, telechargerLogo = telechargerLogoParDefaut, journal = () => {} }) {
+export function creerMoteur({ dossier, horloge = Date.now, telecharger = telechargerFlux, decouvrir = decouvrirFlux, resoudre, telechargerImage = telechargerMiniature, telechargerLogo = telechargerLogoParDefaut, telechargerPage = telechargerPageArticle, journal = () => {} }) {
   const base = ouvrirStockage(dossier, horloge);
-  const publication = creerPublication({ base, horloge, resoudre, telechargerImage, telechargerLogo });
-  const presenterArticle = ({ image, ...article }) => ({ ...article, imageId: publication.identifiantImage(image) });
+  const publication = creerPublication({ base, horloge, resoudre, telechargerImage, telechargerLogo, telechargerPage });
+  const presenterArticle = ({ image, ...article }) => ({ ...article, imageId: publication.identifiantPrive({ id: article.id, lien: article.lien, image }) });
   const publierApres = (action) => (...args) => {
     const resultat = action(...args);
     publication.invalider();

@@ -24,7 +24,7 @@ export async function servirActualites(moteur, req, res, chemin, parametres, ses
   });
   try {
     if (image && ['GET', 'HEAD'].includes(req.method)) {
-      return servirImageActualites(req, res, moteur.publication.image(image, true));
+      return servirImageActualites(req, res, await moteur.publication.imagePrivee(image));
     }
     if (req.method === 'GET') {
       if (chemin === 'articles') return repondre(moteur.lister({ ...filtres(), page: Number(parametres.get('page') ?? 0) }));

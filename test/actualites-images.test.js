@@ -7,6 +7,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { creerMoteur } from '../server/actualites/index.js';
 import { lireDocumentFlux } from '../server/actualites/formats.js';
 
+const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a37cAAAAASUVORK5CYII=', 'base64');
+
 test('RSS récupère la première image de description HTML, décodée et relative au xml:base de l’article', () => {
   const rss = `<rss version="2.0" xml:base="https://cdn.example/root/"><channel xml:base="feed/"><title>Journal</title>
     <item xml:base="../articles/">
@@ -81,7 +83,6 @@ test('un bloc HTML mal formé reste borné et ne produit pas de miniature', () =
 test('l’image extraite traverse la collecte, sa miniature locale et la publication', async (t) => {
   const dossier = await mkdtemp(join(tmpdir(), 'actualites-images-'));
   t.after(() => rm(dossier, { recursive: true, force: true }));
-  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a37cAAAAASUVORK5CYII=', 'base64');
   const feed = `<rss version="2.0"><channel><title>Flux test</title><item><title>Article image</title>
     <guid>article-image</guid><link>https://journal.example/article/1</link>
     <description><![CDATA[<p>Texte</p><img src="https://cdn.example/photo.jpg">]]></description>
@@ -130,7 +131,6 @@ test('la mise à niveau invalide les ETag existants pour reparcourir les article
     <link>https://journal.example/article</link><description><![CDATA[Texte simple]]></description></item></channel></rss>`;
   const fluxAvecImage = `<rss version="2.0"><channel><item><title>Ancien article enrichi</title><guid>stable</guid>
     <link>https://journal.example/article</link><description><![CDATA[<p>Texte simple</p><img src="https://cdn.example/photo.jpg">]]></description></item></channel></rss>`;
-  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a37cAAAAASUVORK5CYII=', 'base64');
   const options = { dossier, horloge: () => Date.UTC(2026, 10, 27),
     resoudre: async () => [{ address: '93.184.216.34', family: 4 }],
     telechargerImage: async () => ({ type: 'image/png', octets: png }), telechargerLogo: async () => null,
@@ -157,4 +157,72 @@ test('la mise à niveau invalide les ETag existants pour reparcourir les article
   assert.match(liste.articles[0].imageId, /^[a-f0-9]{24}$/);
   assert.deepEqual(nouveau.publication.image(liste.articles[0].imageId), { type: 'image/png', octets: png });
   nouveau.arreter();
+});
+
+test('les cartes sans miniature RSS récupèrent une image éditoriale et les pages privées partagent leur lecture', async t => {
+  const dossier = await mkdtemp(join(tmpdir(), 'actualites-cartes-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  const date = Date.UTC(2026, 10, 27);
+  const articles = Array.from({ length: 70 }, (_, index) =>
+    `<item><title>Article ${index}</title><link>https://journal.example/a${index}</link><pubDate>${new Date(date - index * 1000).toUTCString()}</pubDate></item>`);
+  let pages = 0;
+  const moteur = creerMoteur({ dossier, horloge: () => date,
+    telecharger: async url => ({ url, texte: '<rss version="2.0"><channel>' + articles.join('') + '</channel></rss>' }),
+    resoudre: async () => [{ address: '93.184.216.34', family: 4 }],
+    telechargerPage: async lien => {
+      pages++;
+      return `<html><head><!--<meta property="og:image" content="/logo">--><script>'<meta property="og:image" content="/pub">'</script><meta content="${lien}/photo.png" property="og:image"></head></html>`;
+    },
+    telechargerImage: async url => url.endsWith('/photo.png') ? { type: 'image/png', octets: png } : null,
+    telechargerLogo: async () => null });
+  t.after(() => moteur.arreter());
+  moteur.abonner([{ url: 'https://journal.example/rss', titre: 'Journal', categorie: '' }]);
+  await moteur.collecter();
+  const publice = await moteur.publication.lister(true);
+  assert.equal(publice.articles.slice(0, 30).filter(a => a.imageId).length, 30);
+  const dernier = moteur.lister({ page: 2 }).articles[0];
+  assert.match(dernier.imageId, /^[a-f0-9]{24}$/);
+  assert.equal(moteur.publication.image(dernier.imageId), null);
+  const avant = pages;
+  const [image, autre] = await Promise.all([moteur.publication.imagePrivee(dernier.imageId), moteur.publication.imagePrivee(dernier.imageId)]);
+  assert.equal(image?.type, 'image/png');
+  assert.deepEqual(image, autre);
+  assert.equal(pages, avant + 1);
+  assert.equal(moteur.publication.image(publice.articles[0].imageId)?.type, 'image/png', 'la lecture privée préserve la première carte publique');
+});
+
+test('les métadonnées éditoriales refusent les destinations privées et les redirections', async () => {
+  const { telechargerPageArticle } = await import('../server/actualites/reseau.js');
+  let demandes = 0;
+  const options = { resoudre: async () => [{ address: '93.184.216.34', family: 4 }],
+    requete: async () => { demandes++; return { statut: 302, entetes: { location: 'https://ailleurs.example/' } }; } };
+  assert.equal(await telechargerPageArticle('https://127.0.0.1/', options), null);
+  assert.equal(await telechargerPageArticle('https://journal.example/article', options), null);
+  assert.equal(demandes, 1);
+});
+
+test('la miniature mobile garde la photo éditoriale et ignore les autres images', async () => {
+  const { illustrationsAnnoncees } = await import('../modules/actualites/serveur/entete-html.js');
+  const page = '<head><meta property="og:image" content="https://cdn.example/images/543210/raw"></head><body>'
+    + '<picture><source srcset="//cdn.example/111111/pub.webp 1x"></picture>'
+    + '<picture><source srcset="//cdn.example/abc543210/640/photo.webp 1x, //cdn.example/abc543210/1280/photo.webp 2x"></picture>';
+  assert.deepEqual(illustrationsAnnoncees(page, 'https://journal.example/article'),
+    ['https://cdn.example/abc543210/640/photo.webp', 'https://cdn.example/images/543210/raw']);
+});
+
+test('les pages des illustrations utilisent le lien public nettoyé, même en lecture privée', async t => {
+  const dossier = await mkdtemp(join(tmpdir(), 'actualites-adresse-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  const pages = [];
+  const moteur = creerMoteur({ dossier,
+    telecharger: async url => ({ url, texte: '<rss version="2.0"><channel>'
+      + '<item><title>Premier</title><link>https://journal.example/test?suivi=1</link></item>'
+      + '<item><title>Second</title><link>https://journal.example/session-fictive/article</link></item></channel></rss>' }),
+    telechargerPage: async url => { pages.push(url); return ''; }, telechargerLogo: async () => null });
+  t.after(() => moteur.arreter());
+  moteur.abonner([{ url: 'https://journal.example/flux?token=session-fictive', titre: 'Exemple', categorie: '' }]);
+  await moteur.collecter();
+  const fiche = moteur.lister().articles.find(a => a.titre === 'Second');
+  if (fiche.imageId) await moteur.publication.imagePrivee(fiche.imageId);
+  assert.deepEqual(pages, ['https://journal.example/test']);
 });
