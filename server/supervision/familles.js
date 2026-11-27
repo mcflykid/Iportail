@@ -31,10 +31,10 @@ export function issuesDepuisMesures(mesures, estActif = () => false, conteneursE
     issues.push({ nom, famille: nom, presente: brut >= (estActif(nom) ? retour : normal), incident, retabli });
   };
   simple('raid', mesures.raidAnomalie ?? (NOMBRE(mesures.raidDegrades) === null ? null : Number(mesures.raidDegrades > 0)),
-    1, 1, 'RAID Nexus dégradé.', 'RAID Nexus rétabli.');
+    1, 1, 'RAID du serveur dégradé.', 'RAID du serveur rétabli.');
   seuil('temperature', 'temperature', mesures.temperature, 55, 52, ['serveur-chaud', 'serveur-refroidi']);
   seuil('volume', 'espace', mesures.volume, 90, 88, ['volume-plein', 'volume-libere'], 'principal');
-  simple('memoire', mesures.memoire, 80, 78, 'Mémoire Nexus au-dessus de 80 %.', 'Mémoire Nexus revenue sous 78 %.');
+  simple('memoire', mesures.memoire, 80, 78, 'Mémoire Serveur au-dessus de 80 %.', 'Mémoire Serveur revenue sous 78 %.');
 
   for (const volume of ['systeme', 'data', 'home']) {
     seuil('volume_' + volume, 'espace', mesures['volume_' + volume], 80, 78, ['volume-plein', 'volume-libere'], volume);
@@ -95,4 +95,54 @@ export function changementsMaintenance(avant, courant) {
   return Object.entries(MESSAGES_MAINTENANCE).flatMap(([cle, message]) =>
     Number.isSafeInteger(avant[cle]) && Number.isSafeInteger(courant[cle]) && avant[cle] !== courant[cle]
       ? [[cle, message]] : []);
+}
+
+const NOM_MAINTENANCE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/;
+const IMAGE_MAINTENANCE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,59}(?::[A-Za-z0-9_][A-Za-z0-9._-]{0,59})?$/;
+const VERSION_MAINTENANCE = /^v?(?:0|[1-9]\d{0,4})\.(?:0|[1-9]\d{0,4})\.(?:0|[1-9]\d{0,4})(?:[-+][A-Za-z0-9.-]{1,24})?$/;
+
+function listeMaintenance(liste) {
+  if (!Array.isArray(liste) || liste.length > 100) return null;
+  const resultat = new Map();
+  for (const element of liste) {
+    if (!NOM_MAINTENANCE.test(element?.nom ?? '') || /(?:^|[^0-9])\d{1,3}(?:\.\d{1,3}){3}(?![0-9])/.test(element.nom) ||
+      !['running', 'exited', 'created', 'restarting', 'paused', 'dead', 'inconnu'].includes(element.etat)) continue;
+    const image = typeof element.image === 'string' && IMAGE_MAINTENANCE.test(element.image) ? element.image : null;
+    const version = typeof element.version === 'string' && VERSION_MAINTENANCE.test(element.version) ? element.version : null;
+    const empreinteImage = typeof element.empreinteImage === 'string' && /^[a-f0-9]{16}$/.test(element.empreinteImage)
+      ? element.empreinteImage : null;
+    const empreinteConteneur = typeof element.empreinteConteneur === 'string' && /^[a-f0-9]{16}$/.test(element.empreinteConteneur)
+      ? element.empreinteConteneur : null;
+    resultat.set(element.nom, { nom: element.nom, etat: element.etat, image, version, empreinteImage, empreinteConteneur });
+  }
+  return resultat;
+}
+
+// La notification ne reçoit que des noms validés et des tags d’image débarrassés des hôtes et digests.
+export function comparerInventairesMaintenance(avant, courant) {
+  const ancien = listeMaintenance(avant), actuel = listeMaintenance(courant);
+  if (!ancien || !actuel) return [];
+  const resultats = [];
+  const ajoutes = [...actuel.keys()].filter((nom) => !ancien.has(nom)).sort();
+  const retires = [...ancien.keys()].filter((nom) => !actuel.has(nom)).sort();
+  if (ajoutes.length) resultats.push({ variante: 'conteneurs-ajoutes', detail: detailConteneurs(ajoutes) });
+  if (retires.length) resultats.push({ variante: 'conteneurs-retires', detail: detailConteneurs(retires) });
+  for (const nom of [...actuel.keys()].filter((id) => ancien.has(id)).sort()) {
+    const precedent = ancien.get(nom), present = actuel.get(nom);
+    if ((precedent.empreinteImage || present.empreinteImage) && precedent.empreinteImage !== present.empreinteImage) {
+      const ancienneValeur = precedent.version ?? precedent.image?.split(':').at(-1) ?? 'inconnue';
+      const nouvelleValeur = present.version ?? present.image?.split(':').at(-1) ?? 'inconnue';
+      const detail = `${nom}|${ancienneValeur}|${nouvelleValeur}`;
+      if (detail.length <= 190) resultats.push({ variante: 'docker-image', detail });
+    }
+    if ((precedent.empreinteConteneur || present.empreinteConteneur) && precedent.empreinteConteneur !== present.empreinteConteneur)
+      resultats.push({ variante: 'conteneurs-modifies', detail: nom });
+    if (precedent.etat !== present.etat) resultats.push({ variante: 'conteneurs-etat', detail: nom });
+  }
+  return resultats;
+}
+
+export function normaliserInventaireMaintenance(liste) {
+  const valide = listeMaintenance(liste);
+  return valide ? [...valide.values()] : null;
 }

@@ -104,7 +104,7 @@ test('la table du journal est fermée, sobre et ne laisse passer ni adresse, ni 
     assert.ok([...emoji.replace(/️/g, '')].length === 1, 'un seul pictogramme : ' + type);
   }
   assert.equal(ligneJournal('type-inconnu'), null);
-  assert.equal(ligneJournal('conteneur-demarre', { nom: 'sonarr' }).texte, '🔄 Nexus · Conteneur « sonarr » démarré');
+  assert.equal(ligneJournal('conteneur-demarre', { nom: 'sonarr' }).texte, '🔄 Serveur · Conteneur « sonarr » démarré');
   for (const nom of ['192.168.1.20', 'http://x.invalid', 'a@example.org', '../secret', '', 'x'.repeat(80), null]) {
     assert.equal(ligneJournal('conteneur-demarre', { nom }), null, String(nom));
   }
@@ -124,7 +124,7 @@ test('le bilan part à l’heure réglée, et un changement d’heure s’appliq
   await avancer(paris('2026-11-25T07:25:00'));
   assert.equal(envois.filter((e) => e.salon === NEXUS).length, 0, 'pas avant 07:30');
   await avancer(paris('2026-11-25T07:30:00'));
-  const bilans = envois.filter((e) => e.salon === NEXUS && e.contenu.startsWith('Bilan Nexus'));
+  const bilans = envois.filter((e) => e.salon === NEXUS && e.contenu.startsWith('Bilan Iportail'));
   assert.equal(bilans.length, 1);
   assert.match(bilans[0].contenu, /2026-11-25 07:30/);
   assert.ok(bilans[0].image && bilans[0].image.length > 5000 && bilans[0].image.length <= 2 * 1024 * 1024);
@@ -133,16 +133,16 @@ test('le bilan part à l’heure réglée, et un changement d’heure s’appliq
   // Même jour : l’heure change, le bilan du matin ne repart pas.
   reglages(app, (r) => { r.bilans.matin.heure = '07:40'; });
   await avancer(paris('2026-11-25T07:50:00'));
-  assert.equal(envois.filter((e) => e.contenu.startsWith('Bilan Nexus')).length, 1);
+  assert.equal(envois.filter((e) => e.contenu.startsWith('Bilan Iportail')).length, 1);
   // Lendemain : la nouvelle heure est respectée, le soir est éteint.
   date = paris('2026-11-26T07:35:00');
   await app.supervision.relever();
-  assert.equal(envois.filter((e) => e.contenu.startsWith('Bilan Nexus')).length, 1, 'pas avant 07:40');
+  assert.equal(envois.filter((e) => e.contenu.startsWith('Bilan Iportail')).length, 1, 'pas avant 07:40');
   await avancer(paris('2026-11-26T07:40:00'));
-  assert.equal(envois.filter((e) => e.contenu.startsWith('Bilan Nexus')).length, 2);
+  assert.equal(envois.filter((e) => e.contenu.startsWith('Bilan Iportail')).length, 2);
   date = paris('2026-11-26T21:00:00');
   await app.supervision.relever();
-  assert.equal(envois.filter((e) => e.contenu.startsWith('Bilan Nexus')).length, 2, 'bilan du soir éteint');
+  assert.equal(envois.filter((e) => e.contenu.startsWith('Bilan Iportail')).length, 2, 'bilan du soir éteint');
   assert.ok(envois.every((e) => !/discord|C{20}/.test(e.contenu)));
 });
 
@@ -153,7 +153,7 @@ test('un bilan vide n’est jamais envoyé : NAS et imprimante se taisent sans m
   app.supervision.demarrer();
   await app.supervision.relever();
   assert.deepEqual(envois.map((e) => e.salon), [NEXUS]);
-  assert.match(envois[0].contenu, /^Bilan Nexus/);
+  assert.match(envois[0].contenu, /^Bilan Iportail/);
 });
 
 test('le bilan de l’imprimante 3D et celui du NAS portent leur image et leurs lignes utiles', async (t) => {
@@ -238,7 +238,7 @@ test('le journal respecte le silence programmé et peut être éteint ; les bila
   });
   app.supervision.demarrer();
   await app.supervision.relever();
-  assert.equal(envois.filter((e) => e.contenu.startsWith('Bilan Nexus')).length, 1, 'le bilan passe malgré le silence');
+  assert.equal(envois.filter((e) => e.contenu.startsWith('Bilan Iportail')).length, 1, 'le bilan passe malgré le silence');
   app.supervision.notifierConnexion('ok', '127.0.0.1');
   date += 20 * 60_000;
   await app.supervision.relever();
@@ -247,7 +247,7 @@ test('le journal respecte le silence programmé et peut être éteint ; les bila
   reglages(app, (r) => { r.bilans.respecterSilence = true; r.bilans.soir.heure = '23:30'; });
   date = paris('2026-11-25T23:30:00');
   await app.supervision.relever();
-  assert.equal(envois.filter((e) => e.contenu.startsWith('Bilan Nexus')).length, 1);
+  assert.equal(envois.filter((e) => e.contenu.startsWith('Bilan Iportail')).length, 1);
   // Journal éteint : plus aucune ligne.
   reglages(app, (r) => { r.silence.actif = false; r.journal = { actif: false }; });
   date += 3_600_000;
@@ -276,7 +276,7 @@ test('la route « Envoyer un bilan maintenant » exige session et CSRF et limite
   assert.equal(reponse.json.discord, true);
   assert.equal((await requete(app.admin, route + 'matin', { cookie, csrf, corps: {} })).statut, 429);
   assert.equal((await requete(app.admin, route + 'soir', { cookie, csrf, corps: {} })).statut, 200);
-  const manuels = envois.filter((e) => e.salon === NEXUS && e.contenu.startsWith('Bilan Nexus'));
+  const manuels = envois.filter((e) => e.salon === NEXUS && e.contenu.startsWith('Bilan Iportail'));
   assert.equal(manuels.length, 2);
   assert.match(manuels[0].contenu, /2026-11-25 14:00/);
   assert.ok(manuels.every((e) => e.image));

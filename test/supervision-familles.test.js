@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { changementsMaintenance, changementMisesAJour, issuesDepuisMesures } from '../server/supervision/familles.js';
+import { changementsMaintenance, comparerInventairesMaintenance, changementMisesAJour, issuesDepuisMesures } from '../server/supervision/familles.js';
 import { mesuresValides } from '../server/supervision/index.js';
 
 test('les alertes de mémoire, volumes, conteneurs et systemd ont des signaux distincts et des seuils', () => {
@@ -78,6 +78,30 @@ test('maintenance signale une seule fois les catégories dont le marqueur a chan
   assert.deepEqual(changementsMaintenance({ apt: 1, kernel: 2, docker: 3 }, { apt: 2, kernel: 2, docker: 3 }), [
     ['apt', 'Mise à jour de paquets du serveur (APT).'],
   ]);
+});
+
+test('maintenance compare les applications et ne publie les versions que si les tags sont semver', () => {
+  const avant = [
+    { nom: 'portail', etat: 'running', image: 'portail:v1.2.0', empreinteImage: 'aaaaaaaaaaaaaaaa', version: 'v1.2.0' },
+    { nom: 'media', etat: 'running', image: 'media:latest', empreinteImage: 'bbbbbbbbbbbbbbbb', version: null },
+    { nom: 'retire', etat: 'running', image: 'retire:latest', empreinteImage: 'cccccccccccccccc', version: null },
+  ];
+  const courant = [
+    { nom: 'portail', etat: 'running', image: 'portail:v1.3.0', empreinteImage: 'aaaaaaaaaaaaaaab', version: 'v1.3.0' },
+    { nom: 'media', etat: 'running', image: 'media:latest', empreinteImage: 'bbbbbbbbbbbbbbbc', version: null },
+    { nom: 'ajoute', etat: 'running', image: 'ajoute:latest', empreinteImage: 'dddddddddddddddd', version: null },
+  ];
+  assert.deepEqual(comparerInventairesMaintenance(avant, courant), [
+    { variante: 'conteneurs-ajoutes', detail: 'ajoute' },
+    { variante: 'conteneurs-retires', detail: 'retire' },
+    { variante: 'docker-image', detail: 'media|latest|latest' },
+    { variante: 'docker-image', detail: 'portail|v1.2.0|v1.3.0' },
+  ]);
+});
+
+test('maintenance ne confond pas historique absent et inventaire vide', () => {
+  assert.deepEqual(comparerInventairesMaintenance(null, [{ nom: 'portail', etat: 'running', image: null, empreinteImage: null, version: null }]), []);
+  assert.deepEqual(comparerInventairesMaintenance([{ nom: '192.168.1.2', etat: 'running', image: null, empreinteImage: null, version: null }], []), []);
 });
 
 test('les mesures supervision retiennent uniquement les champs privés numériques et bornés', () => {

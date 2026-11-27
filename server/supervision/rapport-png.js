@@ -9,7 +9,7 @@ const C = {
   blanc: '#f1f1ee', gris: '#a3a5aa', gris2: '#74777e', vert: '#55d68b',
   ambre: '#f3b64c', rouge: '#ef6870', bleu: '#68a8ff', violet: '#b392ed',
   menthe: '#64d3b2', rougeFond: '#49252b', bleuFond: '#263449',
-  // Couleur d’accent de chaque groupe : Nexus bleu-ardoise, NAS orange Synology, imprimante 3D verte.
+  // Couleur d’accent de chaque groupe : Serveur bleu-ardoise, NAS orange Synology, imprimante 3D verte.
   ardoise: '#7b9cc4', synology: '#f08a24', impression: '#4fc58b', ambreFond: '#433520', vertFond: '#233c30',
 };
 const RGB = Object.fromEntries(Object.entries(C).map(([k,v]) => [k, [1,3,5].map(i => parseInt(v.slice(i,i+2),16))]));

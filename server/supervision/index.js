@@ -1,9 +1,9 @@
 import { incidentsFreebox } from './freebox.js';
-import { graviteNotification } from './centre-notifications.js';
+import { graviteNotification, texteNotification } from './centre-notifications.js';
 import { ouvrirStockage, PAS } from './stockage.js';
 import { completerBilan, imageBilanEquipement } from './bilan.js';
 import { GROUPES_JOURNAL } from './journal.js';
-import { issuesDepuisMesures, changementsMaintenance, changementMisesAJour } from './familles.js';
+import { issuesDepuisMesures, changementsMaintenance, comparerInventairesMaintenance, normaliserInventaireMaintenance, changementMisesAJour } from './familles.js';
 import { NOM_DISQUE_PHYSIQUE, MAX_DISQUES_SUPERVISION } from '../sources/disques.js';
 
 export { creerCollecteur } from './collecte.js';
@@ -21,15 +21,15 @@ const REGLES = {
   },
   raid: {
     champ: 'raidDegrades', seuil: 1, retour: 1,
-    incident: 'RAID Nexus dégradé.', retabli: 'RAID Nexus rétabli.',
+    incident: 'RAID du serveur dégradé.', retabli: 'RAID du serveur rétabli.',
   },
   temperature: {
     champ: 'temperature', seuil: 55, retour: 52,
-    incident: 'Température élevée sur Nexus.', retabli: 'Température de Nexus revenue sous le seuil.',
+    incident: 'Température élevée sur le serveur.', retabli: 'Température du serveur revenue sous le seuil.',
   },
   volume: {
     champ: 'volume', seuil: 90, retour: 88,
-    incident: 'Volume Nexus proche de la saturation.', retabli: 'Espace de nouveau disponible sur le volume Nexus.',
+    incident: 'Volume Serveur proche de la saturation.', retabli: 'Espace de nouveau disponible sur le volume Serveur.',
   },
 };
 
@@ -144,7 +144,7 @@ function texteBilan(creneau, date, historique) {
       ? '·' : barres[Math.min(7, Math.floor(mesure[champ] * 8 / 100))]).join('');
     return `${nom} · ${valeur == null ? 'indisponible' : valeur + ' %'} · ${tendance}`;
   };
-  return [`Bilan Nexus · ${creneau} Europe/Paris`, ligne('CPU', 'cpu'), ligne('Mémoire', 'memoire')].join('\n');
+  return [`Bilan Iportail · ${creneau} Europe/Paris`, ligne('CPU', 'cpu'), ligne('Mémoire', 'memoire')].join('\n');
 }
 
 const ETATS_BILAN_IMPRIMANTE = Object.freeze({
@@ -167,7 +167,7 @@ export function creerSupervision({
   const heuresBilans = () => { try { return bilans() ?? BILANS_DEFAUT; } catch { return BILANS_DEFAUT; } };
   const optionsBilan = (extra = {}) => ({ ignorerSilence: !respecterSilenceBilans(), ...extra });
 
-  // Crée dans la file les bilans d’un créneau : Nexus (image), puis NAS et imprimante 3D s’ils ont quelque chose à dire.
+  // Crée dans la file les bilans d’un créneau : Serveur (image), puis NAS et imprimante 3D s’ils ont quelque chose à dire.
   // Appelée dans la transaction. `manuel` : bilan demandé à la main, identifiants uniques et aucune mémoire du jour.
   function fabriquerBilans({ creneau, moment, typeBilan, date, maintenant, mesures, collecte, contexte, nexus, idBilan, manuel = false }) {
     if (!creneau) return;
@@ -176,7 +176,7 @@ export function creerSupervision({
       const mesuresParDate = new Map(stockage.historique(debut, date).map((releve) => [releve.date, releve]));
       return Array.from({ length: 288 }, (_, i) => mesuresParDate.get(debut + i * PAS));
     };
-    const entete = 'Bilan Nexus · ' + creneau + ' Europe/Paris';
+    const entete = 'Bilan Iportail · ' + creneau + ' Europe/Paris';
     const suffixe = manuel ? '/manuel/' + moment + '/' + maintenant : '';
     const aliasNexus = routeBilan ?? 'bilan';
     if (acheminement) {
@@ -398,7 +398,7 @@ export function creerSupervision({
         if (mesures.raidConversion === 1) stockage.enregistrerEtat('raid_conversion', 1);
         else if (precedent === '1') {
           if (notifier('raid', 'information').discord) {
-            stockage.ajouterEnvoi('alerte/raid-conversion/' + date, routes.get('raid'), 'Conversion RAID Nexus terminée.', date);
+            stockage.ajouterEnvoi('alerte/raid-conversion/' + date, routes.get('raid'), 'Conversion RAID du serveur terminée.', date);
           }
           stockage.enregistrerEtat('raid_conversion', 0);
         }
@@ -418,11 +418,29 @@ export function creerSupervision({
         }));
         const avant = JSON.parse(stockage.lireEtat('maintenance') || 'null');
         const changements = changementsMaintenance(avant, courant);
-        // Une notification par type de changement (paquets APT, noyau, image Docker, conteneurs) : le centre affiche un texte précis.
-        const discord = changements.map(([cle]) => notifier('maintenance', cle).discord).some(Boolean);
-        if (changements.length && discord) stockage.ajouterEnvoi(`maintenance/${date}/${Object.values(courant).join('-')}`,
-          routes.get('maintenance'), changements.map(([, message]) => message).join('\n'), date);
+        const messages = [];
+        for (const [cle, message] of changements.filter(([nom]) => !['docker', 'conteneurs'].includes(nom))) {
+          if (notifier('maintenance', cle).discord) messages.push(message);
+        }
+        const dockerChange = changements.some(([nom]) => ['docker', 'conteneurs'].includes(nom));
+        const ancienInventaire = stockage.lireInventaireMaintenance();
+        const inventaire = normaliserInventaireMaintenance(collecte?.maintenanceInventaire);
+        if (dockerChange) {
+          let details = ancienInventaire && inventaire
+            ? comparerInventairesMaintenance(ancienInventaire, inventaire) : [{ variante: 'docker-historique', detail: null }];
+          if (ancienInventaire && inventaire && !details.length) {
+            details = changements.some(([nom]) => nom === 'docker') ? [{ variante: 'docker-autre', detail: null }]
+              : [{ variante: 'conteneurs-historique', detail: null }];
+          }
+          for (const { variante, detail } of details) {
+            if (notifier('maintenance', variante, false, detail).discord)
+              messages.push(texteNotification('maintenance', variante, 'info', detail));
+          }
+        }
+        if (messages.length) stockage.ajouterEnvoi(`maintenance/${date}/${Object.values(courant).join('-')}`,
+          routes.get('maintenance'), messages.join('\n').slice(0, 1750), date);
         if (Object.keys(courant).length) stockage.enregistrerEtat('maintenance', JSON.stringify({ ...avant, ...courant }));
+        if (inventaire) stockage.enregistrerInventaireMaintenance(inventaire);
       }
       if (choixBilan?.active && stockage.lireEtat('centre_bilan') !== creneau) {
         notifier(typeBilan, 'information');

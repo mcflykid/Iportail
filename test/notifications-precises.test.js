@@ -17,11 +17,11 @@ test('les variantes précises disent quoi, où et quoi faire', () => {
   assert.equal(messageNotification('conteneurs', 'conteneur-arrete', 'plex,kavita,+2'),
     'Conteneurs arrêtés ou en mauvaise santé : plex, kavita et 2 autres. À faire : le redémarrer dans Dockhand.');
   assert.equal(messageNotification('espace', 'volume-plein', 'data'),
-    'Le volume des données de Nexus dépasse 80 %. À faire : libérer de la place.');
+    'Le volume des données du serveur dépasse 80 %. À faire : libérer de la place.');
   assert.equal(messageNotification('synology', 'baie-chaude', '3'),
     'Température élevée dans la baie 3 du Synology (plus de 55 °C). À faire : vérifier la ventilation du Synology.');
   assert.equal(messageNotification('montages', 'partage-absent', '2'),
-    'Le partage Synology n° 2 est absent de Nexus. À faire : vérifier que le Synology est allumé et joignable.');
+    'Le partage Synology n° 2 est absent du serveur. À faire : vérifier que le Synology est allumé et joignable.');
   assert.equal(messageNotification('synology', 'disques-manquants', '7'),
     'Seulement 7 disques sur 8 sont visibles dans le Synology. À faire : vérifier les baies dans DSM.');
   assert.equal(messageNotification('misesajour', 'en-attente', '4'), 'Mises à jour Dockhand en attente : 4.');
@@ -29,6 +29,19 @@ test('les variantes précises disent quoi, où et quoi faire', () => {
   assert.equal(messageNotification('synology', 'baie-chaude', '9'),
     'Température élevée dans une baie du Synology. À faire : vérifier la ventilation du Synology.');
   assert.equal(messageNotification('inconnu', 'baie-chaude', '1'), null);
+});
+
+test('les notifications Maintenance détaillent les changements connus sans exposer les versions inconnues', () => {
+  assert.equal(texteNotification('maintenance', 'conteneurs-ajoutes', 'info', 'plex,radarr'), 'Applications ajoutées : plex, radarr.');
+  assert.equal(texteNotification('maintenance', 'conteneurs-retires', 'info', 'sonarr'), 'Applications retirées : sonarr.');
+  assert.equal(texteNotification('maintenance', 'docker-image', 'info', 'portail|v1.2.0|v1.3.0'),
+    'L’application portail utilise une nouvelle version : v1.2.0 → v1.3.0.');
+  assert.equal(texteNotification('maintenance', 'docker-image', 'info', 'plex|latest|latest'),
+    'L’image de plex a changé (latest → latest) ; ses versions ne sont pas identifiables.');
+  assert.equal(texteNotification('maintenance', 'docker-historique', 'info'),
+    'Un changement Docker a été détecté, mais l’historique antérieur ne permet pas d’identifier les applications ou leurs versions.');
+  assert.equal(texteNotification('maintenance', 'docker-image', 'info', 'plex|latest|private.local/key'),
+    'Une image Docker a changé ; les versions ne sont pas identifiables.');
 });
 
 test('le détail n’accepte que des valeurs validées : ni adresse, ni chemin, ni texte libre', () => {
@@ -62,7 +75,7 @@ test('le centre enregistre le détail validé, le revalide à la lecture et met 
       ['Santé des conteneurs', 'Conteneur arrêté ou en mauvaise santé : plex. À faire : le redémarrer dans Dockhand.'],
       ['Santé des conteneurs', 'Un conteneur attendu est arrêté ou en mauvaise santé. À faire : le redémarrer dans Dockhand.'],
       ['Synology · baie 3', 'Un disque du Synology est en défaut.'],
-      ['Espace disque', 'Un volume de Nexus approche de la saturation. À faire : libérer de la place.'],
+      ['Espace disque', 'Un volume du serveur approche de la saturation. À faire : libérer de la place.'],
     ]);
     assert.deepEqual(db.prepare('SELECT nom_appareil FROM centre_notifications ORDER BY id').all().map((l) => l.nom_appareil),
       ['plex', null, '3', null]);
@@ -82,8 +95,8 @@ test('les issues portent la variante et le même texte que le centre', () => {
   assert.equal(parNom.docker.incident, messageNotification('conteneurs', 'conteneur-arrete', 'kavita'));
   assert.equal(parNom['synology:baie:2:temperature'].detail, '2');
   assert.match(parNom['synology:partage:4'].incident, /partage Synology n° 4 est absent/);
-  assert.match(parNom['temperature:sdb'].incident, /disque sdb de Nexus/);
-  assert.match(parNom.volume_home.incident, /dossiers personnels de Nexus dépasse 80 %/);
+  assert.match(parNom['temperature:sdb'].incident, /disque sdb du serveur/);
+  assert.match(parNom.volume_home.incident, /dossiers personnels du serveur dépasse 80 %/);
   assert.ok(issues.every(({ incident, retabli }) => !/192\.168|\/data|\/dev/.test(incident + retabli)));
 });
 
@@ -113,6 +126,71 @@ test('une supervision réelle : Centre et Discord nomment le conteneur et chaque
     assert.match(discord, /baie 1 du Synology/);
     assert.match(discord, /baie 2 du Synology/);
     assert.match(discord, /Un disque du Synology est en défaut \(baie 5\)\./);
+  } finally {
+    stockage.fermer();
+    moteur.fermer();
+  }
+});
+
+test('Maintenance conserve un inventaire privé et décrit les ajouts, retraits et versions connues', async (t) => {
+  const dossier = await mkdtemp(join(tmpdir(), 'maintenance-detaillee-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  const fichier = join(dossier, 'supervision.sqlite');
+  let date = 1_800_000_000_000;
+  let collecte = { maint_docker: 1, maint_conteneurs: 1, maintenanceInventaire: [
+    { nom: 'portail', etat: 'running', image: 'portail:v1.2.0', version: 'v1.2.0', empreinteImage: 'aaaaaaaaaaaaaaaa', empreinteConteneur: '1111111111111111' },
+    { nom: 'retire', etat: 'running', image: 'retire:stable', version: null, empreinteImage: 'bbbbbbbbbbbbbbbb', empreinteConteneur: '2222222222222222' },
+  ] };
+  const messages = [];
+  const moteur = creerSupervision({ fichier, horloge: () => date, collecter: async () => collecte,
+    envoyer: async (_alias, texte) => { messages.push(texte); return { livre: true }; },
+    alertes: { maintenance: 'nexus' },
+    acheminement: () => ({ active: true, centre: true, banniere: false, alias: 'nexus' }) });
+  const stockage = ouvrirStockage(fichier);
+  try {
+    await moteur.relever();
+    date += PAS;
+    collecte = { maint_docker: 2, maint_conteneurs: 2, maintenanceInventaire: [
+      { nom: 'portail', etat: 'running', image: 'portail:v1.3.0', version: 'v1.3.0', empreinteImage: 'aaaaaaaaaaaaaaab', empreinteConteneur: '1111111111111111' },
+      { nom: 'ajoute', etat: 'running', image: 'ajoute:stable', version: null, empreinteImage: 'cccccccccccccccc', empreinteConteneur: '3333333333333333' },
+    ] };
+    await moteur.relever();
+    const lues = stockage.centre.lire(date).map(({ texte }) => texte);
+    assert.ok(lues.includes('Applications ajoutées : ajoute.'));
+    assert.ok(lues.includes('Applications retirées : retire.'));
+    assert.ok(lues.includes('L’application portail utilise une nouvelle version : v1.2.0 → v1.3.0.'));
+    assert.match(messages.join('\n'), /ajoute/);
+    assert.match(messages.join('\n'), /retire/);
+    assert.match(messages.join('\n'), /v1\.2\.0 → v1\.3\.0/);
+    assert.doesNotMatch(messages.join('\n'), /sha256|aaaaaaaa|bbbbbbbb|registry/i);
+    assert.equal(stockage.lireInventaireMaintenance().some(({ empreinteImage }) => empreinteImage), true);
+  } finally {
+    stockage.fermer();
+    moteur.fermer();
+  }
+});
+
+test('Maintenance explique honnêtement les changements issus de l’ancien historique incomplet', async (t) => {
+  const dossier = await mkdtemp(join(tmpdir(), 'maintenance-historique-ancien-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  const fichier = join(dossier, 'supervision.sqlite');
+  let date = 1_800_000_000_000;
+  let collecte = { maint_docker: 1 };
+  const moteur = creerSupervision({ fichier, horloge: () => date, collecter: async () => collecte,
+    envoyer: async () => ({ livre: true }), alertes: { maintenance: 'nexus' },
+    acheminement: () => ({ active: true, centre: true, banniere: false, alias: 'nexus' }) });
+  const stockage = ouvrirStockage(fichier);
+  try {
+    await moteur.relever();
+    date += PAS;
+    collecte = { maint_docker: 2, maintenanceInventaire: [
+      { nom: 'portail', etat: 'running', image: 'portail:v9.9.9', version: 'v9.9.9', empreinteImage: 'aaaaaaaaaaaaaaaa', empreinteConteneur: '1111111111111111' },
+    ] };
+    await moteur.relever();
+    const notification = stockage.centre.lire(date).find(({ type }) => type === 'maintenance');
+    assert.equal(notification.texte,
+      'Un changement Docker a été détecté, mais l’historique antérieur ne permet pas d’identifier les applications ou leurs versions.');
+    assert.doesNotMatch(notification.texte, /portail|v9\.9\.9/);
   } finally {
     stockage.fermer();
     moteur.fermer();

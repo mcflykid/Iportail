@@ -25,7 +25,7 @@ const accesNas = ['echeance-dsm-certificat', 'echeance-synology'];
 const accesMaison = ['echeance-aidot', 'echeance-hue', 'echeance-camera', 'aidot-mot-de-passe', 'aidot-mode-local'];
 
 export const THEMES_NOTIFICATIONS = Object.freeze({
-  serveur: { nom: 'Serveur Nexus', types: ['memoire', 'temperature'], groupe: 'nexus' },
+  serveur: { nom: 'Serveur', types: ['memoire', 'temperature'], groupe: 'nexus' },
   stockage: { nom: 'Synology DS1813+', types: ['synology', 'montages', 'service-synology', ...accesNas], groupe: 'synology' },
   disques: { nom: 'Disques et espace', types: ['raid', 'espace'], groupe: 'nexus' },
   sauvegardes: { nom: 'Sauvegardes', types: SOURCES_NOTIFICATIONS.sauvegardes.types, groupe: 'nexus' },
@@ -74,12 +74,12 @@ const TYPES = {
   'aidot-mode-local': ['Cloud indisponible : mode local', 'Les lampes AiDot qui répondent sur le réseau local restent accessibles.', '', 'info', null],
   ...Object.fromEntries(Object.entries(ACCES_SUIVIS).map(([id, { nom, action }]) =>
     ['echeance-' + id, [nom, action ? 'Accès indisponible. ' + action : 'Accès refusé.', '', 'critique', 'reglages']])),
-  raid: ['RAID', 'Le RAID de Nexus est dégradé.', 'Le RAID de Nexus est rétabli.', 'critique', 'nexus', 'Conversion RAID terminée.'],
+  raid: ['RAID', 'Le RAID du serveur est dégradé.', 'Le RAID du serveur est rétabli.', 'critique', 'nexus', 'Conversion RAID terminée.'],
   temperature: ['Températures', 'Une température dépasse le seuil.', 'La température est revenue sous le seuil.', 'avertissement', 'nexus'],
   espace: ['Espace disque', 'Un volume approche de la saturation.', 'De l’espace est de nouveau disponible.', 'avertissement', 'nexus'],
-  memoire: ['Mémoire', 'La mémoire de Nexus dépasse 80 %.', 'La mémoire est revenue sous 78 %.', 'avertissement', 'nexus'],
+  memoire: ['Mémoire', 'La mémoire du serveur dépasse 80 %.', 'La mémoire est revenue sous 78 %.', 'avertissement', 'nexus'],
   systemd: ['Services système', 'Un service système est en échec.', 'Les services système sont rétablis.', 'avertissement', 'nexus'],
-  montages: ['Partages Synology', 'Un partage est inaccessible depuis Nexus.', 'Un partage est de nouveau accessible.', 'avertissement', 'synology'],
+  montages: ['Partages Synology', 'Un partage est inaccessible depuis Serveur.', 'Un partage est de nouveau accessible.', 'avertissement', 'synology'],
   conteneurs: ['Santé des conteneurs', 'Un conteneur surveillé est arrêté ou en mauvaise santé.', 'Un conteneur surveillé est rétabli.', 'avertissement', 'dockhand'],
   misesajour: ['Mises à jour Dockhand', 'Le nombre de mises à jour a changé.', '', 'info', 'dockhand'],
   'nouvel-appareil': ['Nouvel appareil', 'Un appareil a rejoint le réseau.', '', 'info', 'reglages'],
@@ -92,7 +92,7 @@ const TYPES = {
   camera: ['Caméra', 'Une caméra est indisponible.', 'Une caméra répond de nouveau.', 'avertissement', 'maison'],
   bilan08: ['Bilan du matin', 'Le bilan du matin est prêt.', '', 'info'],
   bilan21: ['Bilan du soir', 'Le bilan du soir est prêt.', '', 'info'],
-  vigilance: ['Vigilance Météo-France · Paris', 'Vigilance orange à Paris.', '', 'avertissement'],
+  vigilance: ['Vigilance Météo-France', 'Vigilance orange dans le département suivi.', '', 'avertissement'],
   connexion: ['Connexion', 'Une session administrateur a été ouverte.', '', 'info', 'reglages'],
   refus: ['Connexion refusée', 'Une tentative de connexion a été refusée.', '', 'avertissement', 'reglages'],
   blocage: ['Accès bloqué', 'Un accès a été bloqué après plusieurs tentatives.', '', 'critique', 'reglages'],
@@ -115,6 +115,7 @@ const DETAILS = Object.freeze({
   nombre: /^(?:0|[1-9]\d{0,5})$/,
   disque: /^(?:sd[a-z]{1,24}|nvme[0-9]{1,24}n1)$/,       // nom de périphérique, jamais un chemin
   volume: ['principal', 'systeme', 'data', 'home'],
+  maintenanceImage: /^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}\|(?:inconnue|v?(?:0|[1-9]\d{0,4})\.(?:0|[1-9]\d{0,4})\.(?:0|[1-9]\d{0,4})(?:[-+][A-Za-z0-9.-]{1,24})?|[A-Za-z0-9_][A-Za-z0-9._-]{0,59})\|(?:inconnue|v?(?:0|[1-9]\d{0,4})\.(?:0|[1-9]\d{0,4})\.(?:0|[1-9]\d{0,4})(?:[-+][A-Za-z0-9.-]{1,24})?|[A-Za-z0-9_][A-Za-z0-9._-]{0,59})$/,
 });
 export function detailValide(sorte, valeur) {
   const regle = DETAILS[sorte];
@@ -150,26 +151,26 @@ const VARIANTES_PRECISES = {
   },
   espace: {
     'volume-plein': { detail: 'volume', aFaire: 'libérer de la place.',
-      texte: (d) => d ? `Le volume ${VOLUMES[d]} de Nexus dépasse ${SEUIL_VOLUME(d)[0]} %.` : 'Un volume de Nexus approche de la saturation.' },
+      texte: (d) => d ? `Le volume ${VOLUMES[d]} du serveur dépasse ${SEUIL_VOLUME(d)[0]} %.` : 'Un volume du serveur approche de la saturation.' },
     'volume-libere': { detail: 'volume', info: true,
-      texte: (d) => d ? `Le volume ${VOLUMES[d]} de Nexus est revenu sous ${SEUIL_VOLUME(d)[1]} %.` : 'De l’espace est de nouveau disponible sur Nexus.' },
+      texte: (d) => d ? `Le volume ${VOLUMES[d]} du serveur est revenu sous ${SEUIL_VOLUME(d)[1]} %.` : 'De l’espace est de nouveau disponible sur le serveur.' },
   },
   temperature: {
     // Texte du serveur inchangé : Discord l’envoie déjà ainsi.
-    'serveur-chaud': { texte: 'Température élevée sur Nexus.' },
-    'serveur-refroidi': { info: true, texte: 'Température de Nexus revenue sous le seuil.' },
+    'serveur-chaud': { texte: 'Température élevée sur le serveur.' },
+    'serveur-refroidi': { info: true, texte: 'Température du serveur revenue sous le seuil.' },
     'disque-chaud': { detail: 'disque', aFaire: 'vérifier la ventilation du serveur.',
-      texte: (d) => d ? `Température élevée sur le disque ${d} de Nexus.` : 'Température élevée sur un disque de Nexus.' },
+      texte: (d) => d ? `Température élevée sur le disque ${d} du serveur.` : 'Température élevée sur un disque du serveur.' },
     'disque-refroidi': { detail: 'disque', info: true,
-      texte: (d) => d ? `Température du disque ${d} de Nexus revenue sous le seuil.` : 'Température de disque Nexus revenue sous le seuil.' },
+      texte: (d) => d ? `Température du disque ${d} du serveur revenue sous le seuil.` : 'Température de disque Serveur revenue sous le seuil.' },
   },
   systemd: {
-    'service-echec': { aFaire: 'consulter les services système de Nexus.', texte: 'Un service système de Nexus est en échec.' },
-    'services-sains': { info: true, texte: 'Les services système de Nexus sont de nouveau sains.' },
+    'service-echec': { aFaire: 'consulter les services système du serveur.', texte: 'Un service système du serveur est en échec.' },
+    'services-sains': { info: true, texte: 'Les services système du serveur sont de nouveau sains.' },
   },
   montages: {
     'partage-absent': { detail: 'partage', aFaire: 'vérifier que le Synology est allumé et joignable.',
-      texte: (d) => d ? `Le partage Synology n° ${d} est absent de Nexus.` : 'Un partage Synology est absent de Nexus.' },
+      texte: (d) => d ? `Le partage Synology n° ${d} est absent du serveur.` : 'Un partage Synology est absent du serveur.' },
     'partage-remonte': { detail: 'partage', info: true,
       texte: (d) => d ? `Le partage Synology n° ${d} est de nouveau monté.` : 'Un partage Synology est de nouveau monté.' },
   },
@@ -210,7 +211,8 @@ const precise = (type, variante) => Object.hasOwn(VARIANTES_PRECISES, type) && O
 // Le détail n’est gardé que s’il correspond exactement à la sorte prévue par la variante.
 export function detailNotification(type, variante, detail) {
   const entree = precise(type, variante);
-  return entree?.detail && detailValide(entree.detail, detail) ? detail : null;
+  const sorte = entree?.detail ?? (type === 'maintenance' ? VARIANTES_MAINTENANCE[variante]?.detail : null);
+  return sorte && detailValide(sorte, detail) ? detail : null;
 }
 // Texte complet d’une variante précise (ou null), avec son « À faire ». `pourDiscord` ajoute le lieu
 // entre parenthèses, que le Centre affiche dans son titre.
@@ -228,10 +230,25 @@ function titreNotification(type, variante, detail) {
   return TYPES[type][0] + (entree?.lieu && d ? ' · ' + entree.lieu(d) : '');
 }
 const VARIANTES_MAINTENANCE = {
-  apt: 'Mise à jour de paquets du serveur (APT).',
-  kernel: 'Le noyau Linux du serveur a été mis à jour. Un redémarrage du serveur peut être nécessaire.',
-  docker: 'Une application (image Docker) a été mise à jour.',
-  conteneurs: 'La liste des applications en service a changé.',
+  apt: { texte: 'Mise à jour de paquets du serveur (APT).' },
+  kernel: { texte: 'Le noyau Linux du serveur a été mis à jour. Un redémarrage du serveur peut être nécessaire.' },
+  docker: { texte: 'Une image Docker a changé ; les anciens relevés ne permettent pas d’identifier l’application ni les versions.' },
+  conteneurs: { texte: 'La liste des applications en service a changé ; les anciens relevés ne détaillent pas les ajouts ou retraits.' },
+  'docker-historique': { texte: 'Un changement Docker a été détecté, mais l’historique antérieur ne permet pas d’identifier les applications ou leurs versions.' },
+  'docker-autre': { texte: 'Une image Docker a changé hors des images associées aux conteneurs inventoriés ; aucune version d’application n’est identifiable.' },
+  'docker-image': { detail: 'maintenanceImage', texte: (detail) => {
+    if (!detail) return 'Une image Docker a changé ; les versions ne sont pas identifiables.';
+    const [nom, avant, apres] = detail.split('|');
+    const semver = (valeur) => /^v?(?:0|[1-9]\d{0,4})\.(?:0|[1-9]\d{0,4})\.(?:0|[1-9]\d{0,4})(?:[-+][A-Za-z0-9.-]{1,24})?$/.test(valeur);
+    return semver(avant) && semver(apres)
+      ? `L’application ${nom} utilise une nouvelle version : ${avant} → ${apres}.`
+      : `L’image de ${nom} a changé (${avant} → ${apres}) ; ses versions ne sont pas identifiables.`;
+  } },
+  'conteneurs-ajoutes': { detail: 'conteneurs', texte: (detail) => 'Applications ajoutées : ' + (detail ? listeConteneurs(detail) : 'détail indisponible') + '.' },
+  'conteneurs-retires': { detail: 'conteneurs', texte: (detail) => 'Applications retirées : ' + (detail ? listeConteneurs(detail) : 'détail indisponible') + '.' },
+  'conteneurs-etat': { detail: 'conteneurs', texte: (detail) => 'État modifié pour : ' + (detail ? listeConteneurs(detail) : 'application non identifiée') + '.' },
+  'conteneurs-modifies': { detail: 'conteneurs', texte: (detail) => 'Application recréée : ' + (detail ? listeConteneurs(detail) : 'application non identifiée') + '.' },
+  'conteneurs-historique': { texte: 'La liste des conteneurs diffère, mais les relevés disponibles ne permettent pas d’identifier les ajouts ou retraits.' },
 };
 const varianteValide = (type, variante) => VARIANTES.includes(variante) ||
   (type === 'freebox' && Object.hasOwn(VARIANTES_FREEBOX, variante)) ||
@@ -378,13 +395,17 @@ export function texteNotification(type, variante, gravite, nomAppareil) {
   if (type === 'freebox' && Object.hasOwn(VARIANTES_FREEBOX, variante)) return VARIANTES_FREEBOX[variante];
   const message = messageNotification(type, variante, nomAppareil);
   if (message) return message;
-  if (type === 'maintenance' && Object.hasOwn(VARIANTES_MAINTENANCE, variante)) return VARIANTES_MAINTENANCE[variante];
+  if (type === 'maintenance' && Object.hasOwn(VARIANTES_MAINTENANCE, variante)) {
+    const entree = VARIANTES_MAINTENANCE[variante];
+    const detail = detailNotification(type, variante, nomAppareil);
+    return typeof entree.texte === 'function' ? entree.texte(detail) : entree.texte;
+  }
   if (type === 'nouvel-appareil' && nomAppareil) return 'Nouvel appareil : ' + nomAppareil;
   if (Object.hasOwn(VARIANTES_ECHEANCE, variante)) return VARIANTES_ECHEANCE[variante];
   if (variante === 'test') return 'Notification de test.';
   if (variante === 'retabli') return retabli;
   if (variante === 'information') return information ?? incident;
-  return type === 'vigilance' && gravite === 'critique' ? 'Vigilance rouge à Paris.' : incident;
+  return type === 'vigilance' && gravite === 'critique' ? 'Vigilance rouge dans le département suivi.' : incident;
 }
 
 export function creerCentreNotifications(db) {

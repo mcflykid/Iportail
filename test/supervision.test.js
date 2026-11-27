@@ -81,7 +81,7 @@ test('deux relevés distincts, hystérésis et rétablissement après redémarra
   assert.equal(messages.length, 0);
   maintenant += PAS;
   await relever();
-  assert.deepEqual(messages, ['Température élevée sur Nexus.']);
+  assert.deepEqual(messages, ['Température élevée sur le serveur.']);
 
   supervision.fermer();
   supervision = creerSupervision(configuration);
@@ -95,7 +95,7 @@ test('deux relevés distincts, hystérésis et rétablissement après redémarra
   assert.equal(messages.length, 1);
   maintenant += PAS;
   await relever();
-  assert.deepEqual(messages, ['Température élevée sur Nexus.', 'Température de Nexus revenue sous le seuil.']);
+  assert.deepEqual(messages, ['Température élevée sur le serveur.', 'Température du serveur revenue sous le seuil.']);
   const historique = supervision.historique(0);
   assert.equal(historique.length, 7);
   assert.doesNotMatch(JSON.stringify({ historique, messages }), /jeton_factice|donneePrivee/);
@@ -200,7 +200,7 @@ test('une limite Discord reste active pour une nouvelle alerte arrivant dans la 
   maintenant += PAS;
   await supervision.relever();
   assert.equal(appels, 3);
-  assert.deepEqual(messages.slice(1), ['Température élevée sur Nexus.', messages[0]]);
+  assert.deepEqual(messages.slice(1), ['Température élevée sur le serveur.', messages[0]]);
 });
 
 test('disques physiques : compteurs persistés, température facultative et disques amovibles exclus', async (t) => {

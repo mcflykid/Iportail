@@ -4,7 +4,7 @@ const ADRESSE = /^https:\/\/discord\.com\/api\/webhooks\/[1-9][0-9]{16,19}\/[A-Z
 const SEPT_JOURS = 7 * 24 * 60 * 60 * 1000;
 
 export const GROUPES_DISCORD = Object.freeze([
-  { nom: 'Nexus', detail: 'Serveur, services, réseau et Maison', salons: [['nexus', 'alertes'], ['nexus-logs', 'logs']] },
+  { nom: 'Serveur', detail: 'Serveur, services, réseau et Maison', salons: [['nexus', 'alertes'], ['nexus-logs', 'logs']] },
   { nom: 'NAS · DS1813+', detail: 'Disques, volumes et mises à jour du NAS', salons: [['synology', 'alertes'], ['synology-logs', 'logs']] },
   { nom: 'Imprimante 3D · Anycubic Kobra S1', detail: 'Imprimante et ACE 2 Pro', salons: [['anycubic-alertes', 'alertes'], ['anycubic-logs', 'logs']] },
 ]);

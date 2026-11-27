@@ -9,22 +9,13 @@ import { once } from 'node:events';
 import { Duplex } from 'node:stream';
 import { projectionPublique, valider } from '../server/disposition.js';
 import * as centre from '../server/supervision/centre-notifications.js';
-import { filtrerEntreesNotifications, formaterDateNotification } from '../web/public/notifications-filtre.js';
+import { formaterDateNotification } from '../web/public/notifications-filtre.js';
 
 const disposition = () => JSON.parse(readFileSync(new URL('./exemples/catalogue.json', import.meta.url)));
 const nuit = Date.parse('2026-11-24T22:00:00+01:00');
 const jour = Date.parse('2026-11-25T07:00:00+01:00');
 
-test('le journal se filtre localement par catégorie et par texte connu, y compris son état vide', () => {
-  const entrees = [
-    { source: 'services', nomSource: 'Services', titre: 'Plex', texte: 'Service disponible', gravite: 'info' },
-    { source: 'stockage', nomSource: 'Stockage', titre: 'NAS', texte: 'Température élevée', gravite: 'avertissement' },
-  ];
-  assert.deepEqual(filtrerEntreesNotifications(entrees, 'stockage').map((e) => e.titre), ['NAS']);
-  assert.deepEqual(filtrerEntreesNotifications(entrees, '', 'TEMPÉRATURE').map((e) => e.titre), ['NAS']);
-  assert.deepEqual(filtrerEntreesNotifications(entrees, 'services', 'température'), []);
-  assert.deepEqual(filtrerEntreesNotifications([], 'stockage'), []);
-});
+
 
 test('le repère d’un événement affiche l’heure de Paris et une date courte lisible', () => {
   assert.equal(formaterDateNotification(Date.parse('2026-11-27T13:30:00Z')), '27 nov., 14:30');
@@ -301,7 +292,7 @@ test('la météo publie seulement la vigilance de Paris et le centre reste priv�
   t.after(() => app.admin.emit('close'));
   const meteo = await requete(app.publique, '/api/meteo');
   assert.equal(meteo.statut, 200);
-  assert.deepEqual(meteo.json, { ville: 'Paris', temperature: null, vigilance: [{ code: 1, niveau: 'orange', phenomene: 'Vent' }] });
+  assert.deepEqual(meteo.json, { ville: 'Paris', temperature: null, vigilanceLieu: 'Paris', vigilanceDepartement: '75', vigilance: [{ code: 1, niveau: 'orange', phenomene: 'Vent' }] });
   assert.doesNotMatch(meteo.texte, /vigilance-fictif|interne/);
   assert.deepEqual(appels, ['Bearer ' + jeton]);
 
@@ -342,11 +333,11 @@ test('les six salons sont privés, vérifiés avant enregistrement et disponible
   const initial = await get();
   assert.deepEqual(initial.json.groupes.map(({ salons }) => salons.map(({ etat }) => etat)),
     [['absent', 'absent'], ['absent', 'ok'], ['absent', 'absent']]);
-  assert.equal((await post('nexus-logs', { adresse, nom: 'Journal Nexus' })).statut, 200);
+  assert.equal((await post('nexus-logs', { adresse, nom: 'Journal Serveur' })).statut, 200);
   assert.equal((await post('nexus-logs', { adresse: erreur })).statut, 422);
   assert.equal((await post('nexus-logs', { adresse: 'https://discord.com.example.test/' })).statut, 400);
   const final = await get();
-  assert.deepEqual(final.json.groupes[0].salons[1], { id: 'nexus-logs', canal: 'logs', nom: 'Journal Nexus', etat: 'ok', suffixe: '5678' });
+  assert.deepEqual(final.json.groupes[0].salons[1], { id: 'nexus-logs', canal: 'logs', nom: 'Journal Serveur', etat: 'ok', suffixe: '5678' });
   assert.doesNotMatch(final.texte, /discord\.com|FFFF|masque-par-le-serveur/);
   assert.match(final.entetes, /cache-control: no-store/i);
   assert.ok(appels.every((methode) => methode === 'GET'));
@@ -357,7 +348,7 @@ test('les six salons sont privés, vérifiés avant enregistrement et disponible
   assert.equal((await get()).json.groupes[1].salons[1].etat, 'absent');
 });
 
-test('un incident et son rétablissement atteignent chacun le salon Nexus prévu', async (t) => {
+test('un incident et son rétablissement atteignent chacun le salon Serveur prévu', async (t) => {
   const prefixe = 'https://discord.com/api/webhooks/1234567890123456';
   const adresse = (id) => prefixe + id + '/' + 'F'.repeat(40);
   let date = Date.parse('2026-11-25T10:00:00+01:00'), incident = false;
@@ -393,7 +384,7 @@ test('le bilan de chaque équipement est envoyé dans son propre journal', async
   });
   app.supervision.demarrer();
   await app.supervision.relever();
-  assert.match(envois.get(adresse('21') + '?wait=true'), /Bilan Nexus/);
+  assert.match(envois.get(adresse('21') + '?wait=true'), /Bilan Iportail/);
   assert.match(envois.get(adresse('22') + '?wait=true'), /Bilan DS1813\+.*\nVolume · 25 %/);
   assert.match(envois.get(adresse('23') + '?wait=true'), /Bilan Anycubic Kobra S1.*\nBuse · 235 °C/);
 });

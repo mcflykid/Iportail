@@ -34,7 +34,7 @@ test('la Boutique et le registre exposent le widget privé dans les quatre forma
   const entree = (await boutique.lister()).find(({ typeWidget }) => typeWidget === type);
   assert.equal(entree?.nom, 'Santé des conteneurs');
   assert.equal(entree.prive, true);
-  assert.equal(entree.categorie, 'Serveur Nexus');
+  assert.equal(entree.categorie, 'Serveur');
   assert.equal(entree.typeWidget, type);
   assert.deepEqual(entree.tailles, formats);
   const { declarations } = await obtenirRegistre();

@@ -8,14 +8,14 @@ const MAX_LIGNES_CONSERVEES = 300;
 const CONSERVATION = 7 * 24 * 60 * 60_000;
 
 export const GROUPES_JOURNAL = Object.freeze(['nexus', 'synology', 'anycubic']);
-export const NOMS_GROUPES = Object.freeze({ nexus: 'Nexus', synology: 'DS1813+', anycubic: 'Anycubic Kobra S1' });
+export const NOMS_GROUPES = Object.freeze({ nexus: 'Serveur', synology: 'DS1813+', anycubic: 'Anycubic Kobra S1' });
 
 // Type fermé : groupe, pictogramme (un seul au plus) et libellé français.
 export const TYPES_JOURNAL = Object.freeze({
-  'connexion-admin': { groupe: 'nexus', emoji: '🔐', libelle: 'Nexus · Connexion administrateur réussie' },
+  'connexion-admin': { groupe: 'nexus', emoji: '🔐', libelle: 'Serveur · Connexion administrateur réussie' },
   'nouvel-appareil': { groupe: 'nexus', emoji: '🆕', libelle: 'Réseau · Nouvel appareil détecté' },
-  'conteneur-demarre': { groupe: 'nexus', emoji: '🔄', libelle: 'Nexus · Conteneur « {nom} » démarré' },
-  'conteneur-arrete': { groupe: 'nexus', emoji: '⏹️', libelle: 'Nexus · Conteneur « {nom} » arrêté' },
+  'conteneur-demarre': { groupe: 'nexus', emoji: '🔄', libelle: 'Serveur · Conteneur « {nom} » démarré' },
+  'conteneur-arrete': { groupe: 'nexus', emoji: '⏹️', libelle: 'Serveur · Conteneur « {nom} » arrêté' },
   'lecture-demarree': { groupe: 'nexus', emoji: '▶️', libelle: 'Plex · Lecture démarrée' },
   'lecture-terminee': { groupe: 'nexus', emoji: '⏹️', libelle: 'Plex · Lecture terminée' },
   'sauvegarde-portail': { groupe: 'nexus', emoji: '💾', libelle: 'Sauvegarde du portail terminée' },

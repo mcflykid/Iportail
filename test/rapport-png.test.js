@@ -58,7 +58,7 @@ test('le graphique de température change avec les relevés historiques',()=>{
 test('l’aire CPU utilise plusieurs tons bleus sous sa courbe',()=>{
   const {largeur,brut}=verifierPng(rapportPngDonnees(donnees()));
   const tons=new Set();
-  // Cette zone est sous la courbe CPU dans le gabarit Nexus de démonstration.
+  // Cette zone est sous la courbe CPU dans le gabarit Serveur de démonstration.
   for(let y=640;y<686;y++)for(let x=600;x<1030;x++){
     const p=y*(largeur*4+1)+1+x*4,r=brut[p],g=brut[p+1],b=brut[p+2];
     if(b>g+3&&g>r+3&&r<100)tons.add([r,g,b].join(','));

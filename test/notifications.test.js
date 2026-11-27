@@ -23,10 +23,10 @@ test('envoi : POST JSON sans mention, sans redirection, secret absent du journal
   const n = creerNotifieur({ env: { DISCORD_WEBHOOK_FILE: f }, journal: (m) => journaux.push(m), appeler: async (url, opt) => { appels.push([url, opt]); return { ok: true }; } });
   try {
     assert.equal(n.disponible, true);
-    assert.equal(await n.envoyer('Nexus : test'), true);
+    assert.equal(await n.envoyer('Serveur : test'), true);
     const [url, opt] = appels[0];
     assert.equal(url, WEBHOOK); assert.equal(opt.method, 'POST'); assert.equal(opt.redirect, 'error');
-    const corps = JSON.parse(opt.body); assert.equal(corps.content, 'Nexus : test'); assert.deepEqual(corps.allowed_mentions, { parse: [] });
+    const corps = JSON.parse(opt.body); assert.equal(corps.content, 'Serveur : test'); assert.deepEqual(corps.allowed_mentions, { parse: [] });
     assert.ok(!journaux.join('\n').includes('AbCdEf'), 'le secret n’apparaît jamais dans le journal');
   } finally { rmSync(d, { recursive: true, force: true }); }
 });

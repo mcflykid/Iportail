@@ -1,7 +1,7 @@
 import { el, iconeMono, svg } from './dom.js';
 import { api } from './connexion.js';
 import { ICONES_APPS, imageIconeApp } from './icones-apps.js';
-import { filtrerEntreesNotifications, formaterDateNotification } from './notifications-filtre.js';
+import { formaterDateNotification } from './notifications-filtre.js';
 
 const ROUTE = 'prive/notifications/centre';
 const PARIS = 'Europe/Paris';
@@ -177,11 +177,7 @@ function pastille(nombre) {
 export function installerCentreNotifications({ surCompte } = {}) {
   const liste = el('div', { classe: 'notifications-liste' });
   const statut = el('p', { classe: 'notifications-statut', role: 'status' });
-  const selectCategorie = el('select', { classe: 'notifications-categorie', 'aria-label': 'Filtrer par catégorie',
-    onchange: () => { categorie = selectCategorie.value; afficherListe(); } }, el('option', { value: '', texte: 'Toutes les catégories' }));
-  const recherche = el('input', { type: 'search', classe: 'notifications-recherche', placeholder: 'Rechercher un événement', 'aria-label': 'Rechercher un événement',
-    oninput: () => { terme = recherche.value; afficherListe(); } });
-  const filtres = el('div', { classe: 'notifications-filtres' }, selectCategorie, recherche);
+
   const journal = el('div', { classe: 'notifications-journal', role: 'log', 'aria-live': 'polite', 'aria-label': 'Nouvelles notifications' });
   const reessayer = el('button', { type: 'button', classe: 'notifications-effacer', texte: 'Réessayer', hidden: true,
     onclick: () => { erreur = ''; void lire(); afficherListe(); } });   // la requête part d'abord : un souci d'affichage ne l'empêche plus
@@ -203,13 +199,12 @@ export function installerCentreNotifications({ surCompte } = {}) {
     el('header', { classe: 'notifications-entete' }, date, heure),
     el('div', { classe: 'notifications-contenu' },
       el('div', { classe: 'notifications-barre' }, el('h1', { id: 'notifications-titre', texte: 'Notifications' }), effacer),
-      filtres, statut, reessayer, liste), journal, accueil);
+      statut, reessayer, liste), journal, accueil);
   const annonces = el('div', { classe: 'notifications-bannieres' });
   document.body.append(panneau, annonces);
   let actif = false, minuteur, generation = 0, chargement, mutation, charge = false, plusRecente = 0, entrees = [];
   let erreur = '', banniere, derniereMinute;
   const deplies = new Set();
-  let categorie = '', terme = '';
   let confirmation, carteOuverte;
 
   function cadran(maintenant) {
@@ -317,15 +312,8 @@ export function installerCentreNotifications({ surCompte } = {}) {
     derniereMinute = Math.floor(maintenant / 60_000);
     cadran(maintenant);
     carteOuverte = null;
-    const categories = new Map(entrees.map((entree) => [entree.source, entree.nomSource]));
-    if (categorie && !categories.has(categorie)) categorie = '';
-    selectCategorie.replaceChildren(el('option', { value: '', selected: !categorie, texte: 'Toutes les catégories' }),
-      ...[...categories].sort((a, b) => a[1].localeCompare(b[1], 'fr')).map(([id, nom]) => el('option', { value: id, selected: id === categorie, texte: nom })));
-    selectCategorie.value = categorie;
-    recherche.value = terme;
-    const visibles = filtrerEntreesNotifications(entrees, categorie, terme);
     const cles = new Set();
-    liste.replaceChildren(...Array.from(regrouperEntrees(visibles, maintenant), ([section, groupes]) =>
+    liste.replaceChildren(...Array.from(regrouperEntrees(entrees, maintenant), ([section, groupes]) =>
       el('section', { classe: 'notifications-jour' }, el('h2', { texte: section }),
         ...Array.from(groupes, ([groupe, elements]) => {
           const cle = section + '/' + groupe;
@@ -336,8 +324,8 @@ export function installerCentreNotifications({ surCompte } = {}) {
     if (!cles.has(confirmation)) confirmation = null;
     effacer.hidden = !entrees.length;
     reessayer.hidden = !erreur;
-    statut.textContent = erreur || (!charge ? 'Chargement…' : visibles.length ? `${visibles.length} événement${visibles.length > 1 ? 's' : ''} affiché${visibles.length > 1 ? 's' : ''}`
-      : entrees.length ? 'Aucun événement pour ces filtres.' : 'Aucune notification.');
+    statut.textContent = erreur || (!charge ? 'Chargement…' : entrees.length ? `${entrees.length} événement${entrees.length > 1 ? 's' : ''} affiché${entrees.length > 1 ? 's' : ''}`
+      : 'Aucune notification.');
     panneau.scrollTop = position;
     const cartes = [...liste.querySelectorAll('[data-notification]')];
     const suivant = cartes[Math.min(Math.max(indice, 0), cartes.length - 1)];
@@ -438,7 +426,7 @@ export function installerCentreNotifications({ surCompte } = {}) {
       }, 8000);
       return;
     }
-    clearInterval(minuteur); chargement = null; mutation = null; entrees = []; charge = false; plusRecente = 0; erreur = ''; categorie = ''; terme = '';
+    clearInterval(minuteur); chargement = null; mutation = null; entrees = []; charge = false; plusRecente = 0; erreur = '';
     banniere?.annuler(); banniere = null; annonces.replaceChildren();
     if (panneau.open) panneau.close();
     liste.replaceChildren(); statut.textContent = '';

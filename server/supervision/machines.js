@@ -3,7 +3,7 @@ import { PAS } from './stockage.js';
 import { demoServeur } from '../prive/sources/serveurs.js';
 
 const MESURES = [
-  { id: 'nexus', nom: 'Nexus', champs: [['cpu', 'CPU'], ['memoire', 'RAM']], unite: '%' },
+  { id: 'nexus', nom: 'Serveur', champs: [['cpu', 'CPU'], ['memoire', 'RAM']], unite: '%' },
   { id: 'synology', nom: 'Synology', champs: [['nas_volume', 'Disque']], unite: '%' },
 ];
 const JOUR = 24 * 60 * 60 * 1000;

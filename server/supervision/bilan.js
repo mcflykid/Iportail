@@ -57,7 +57,7 @@ function afficher(valeur, unite) {
   return Number.isFinite(valeur) ? forme.format(valeur) + ' ' + unite : 'indisponible';
 }
 
-const HEURE_TEXTE = /^Bilan Nexus · \d{4}-\d{2}-\d{2} (\d{2}):(\d{2}) /;
+const HEURE_TEXTE = /^Bilan Iportail · \d{4}-\d{2}-\d{2} (\d{2}):(\d{2}) /;
 
 // Baies du NAS connues d’après l’historique (jusqu’à 8).
 function baiesNas(historique) {
@@ -68,7 +68,7 @@ function baiesNas(historique) {
   return indices.map((i) => ({ nom: 'Baie ' + i, cle: 'nas_t_' + i, temperature: dernier(historique, 'nas_t_' + i), seuil: 55 }));
 }
 
-// Image du bilan d’un équipement (NAS ou imprimante 3D), même gabarit et même cadence que le bilan Nexus.
+// Image du bilan d’un équipement (NAS ou imprimante 3D), même gabarit et même cadence que le bilan Serveur.
 export function imageBilanEquipement(groupe, { texte, moment, historique, journal = {}, collecte = {} }) {
   const [, hh = '21', mm = '00'] = HEURE_TEXTE.exec(texte) ?? [];
   const dernierReleve = historique.findLast((releve) => Number.isFinite(releve?.date));
@@ -118,8 +118,8 @@ export function completerBilan(texte, historique, { disques = [], plex, alertes,
     Number.isSafeInteger(alertes) ? 'Alertes actives · ' + alertes : '',
     Number.isSafeInteger(compteursDocker.actifs) && Number.isSafeInteger(compteursDocker.enDefaut)
       ? 'Docker · ' + compteursDocker.actifs + ' actif(s), ' + compteursDocker.enDefaut + ' en défaut' : '',
-    'Volumes Nexus · ' + (valeurs(volume, '%') || 'mesures indisponibles'),
-    'Températures Nexus · ' + (valeurs([['temperature', 'Processeur'], ...temperatures], '°C') || 'mesures indisponibles'),
+    'Volumes Serveur · ' + (valeurs(volume, '%') || 'mesures indisponibles'),
+    'Températures du serveur · ' + (valeurs([['temperature', 'Processeur'], ...temperatures], '°C') || 'mesures indisponibles'),
     'DS1813+ · ' + (valeurs([NAS_VOLUME], '%') || 'volume indisponible')
       + (valeurs(baies, '°C') ? ' · ' + valeurs(baies, '°C') : ''),
     plex ? 'Plex · ' + plex.lectures + ' lecture(s), ' + plex.minutes + ' min, ' + plex.spectateurs

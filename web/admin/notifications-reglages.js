@@ -1,5 +1,6 @@
 import { api } from '/app/connexion.js';
 import { el, svg } from '/app/dom.js';
+import { moduleDisponible } from '/app/modules-apps.js';
 import { groupe, interrupteur, rangee } from './composants-ios.js';
 
 const CHEMIN_DISCORD = 'prive/notifications/discord';
@@ -36,13 +37,13 @@ const TRACES = {
 const pict = (nom, couleur) => el('span', { classe: 'ios-pict', 'data-c': couleur },
   svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, (TRACES[nom] || TRACES.info).map((d) => svg('path', { d }))));
 
-// Pictogramme et couleur de chaque thème ; les trois groupes Discord ont leur couleur (Nexus ardoise, NAS orange, imprimante verte).
+// Pictogramme et couleur de chaque thème ; les trois groupes Discord ont leur couleur (Serveur ardoise, NAS orange, imprimante verte).
 const ICONES_THEMES = {
   serveur: ['serveur', 'ardoise'], stockage: ['nas', 'orange'], disques: ['disque', 'gris'], sauvegardes: ['sauvegarde', 'vert'],
   services: ['alerte', 'violet'], securite: ['cadenas', 'rouge'], misesajour: ['miseajour', 'bleu'], anycubic: ['imprimante', 'vert'],
   maison: ['maison', 'noir'], reseau: ['wifi', 'cyan'], bilans: ['bilan', 'indigo'], meteo: ['meteo', 'cyan'],
 };
-const GROUPES = { nexus: ['Nexus', 'ardoise', 'serveur'], synology: ['NAS', 'orange', 'nas'], anycubic: ['Imprimante 3D', 'vert', 'imprimante'] };
+const GROUPES = { nexus: ['Serveur', 'ardoise', 'serveur'], synology: ['NAS', 'orange', 'nas'], anycubic: ['Imprimante 3D', 'vert', 'imprimante'] };
 const groupeDeNom = (nom) => /nas|synology/i.test(nom) ? 'synology' : /imprimante|anycubic|3d/i.test(nom) ? 'anycubic' : 'nexus';
 
 // État des salons, mis en mémoire quelques secondes pour que l’en-tête ne clignote pas à chaque réaffichage.
@@ -229,7 +230,7 @@ function groupeBilans(pref, ctx, rafraichir) {
       ...parties.flatMap(({ lignes }) => lignes),
       bascule('Respecter « Ne pas déranger »', bilans.respecterSilence === true, (v) => { bilans.respecterSilence = v; ctx.marquer(); }, 'bilan-silence',
         'Sinon, les bilans partent à l’heure choisie, même pendant la pause.', pict('lune', 'gris')),
-    ], 'Heure de Paris. Le bilan du serveur part dans le salon #logs de Nexus ; ceux du NAS et de l’imprimante 3D, dans leurs propres #logs, seulement s’il y a quelque chose à dire.'),
+    ], 'Heure de Paris. Le bilan du serveur part dans le salon #logs du serveur ; ceux du NAS et de l’imprimante 3D, dans leurs propres #logs, seulement s’il y a quelque chose à dire.'),
     ...parties.map(({ retour }) => retour),
     bloc('Journal d’activité', [
       bascule('Activité dans #logs', journal.actif !== false, (v) => { journal.actif = v; ctx.marquer(); }, 'journal',
@@ -402,11 +403,13 @@ function resumeTheme(etat) {
 }
 
 export function titreNotification(id, info) {
+  if (id === 'atelier3d') return 'Discord · Imprimante 3D';
   return id === 'discord' ? 'Salons Discord' : id === 'aide' ? AIDE : info?.themes?.find((theme) => theme.id === id)?.nom;
 }
 
 export function reglagesNotifications({ ctx, info, page, ouvrir, ouvrirHistorique, rafraichir, ligne, actualiserSalons }) {
-  const r = ctx.modele().reglages, pref = r.alertesPortail;
+  const modele = ctx.modele(), r = modele.reglages, pref = r.alertesPortail;
+  const atelierDisponible = modele.modulesActifs?.includes('atelier3d') ?? moduleDisponible('atelier3d');
   const modifier = (objet, cle, valeur) => { objet[cle] = valeur; ctx.marquer(); };
   const bascule = (titre, valeur, changer, focus, sousTitre, icone) => {
     const controle = interrupteur(valeur, changer);
@@ -418,6 +421,13 @@ export function reglagesNotifications({ ctx, info, page, ouvrir, ouvrirHistoriqu
   });
   if (page === 'discord') return [pageDiscord(actualiserSalons)];
   if (page === 'aide') return [pageAide()];
+  if (page === 'atelier3d' && atelierDisponible) {
+    const zone = el('div', { classe: 'ios-atelier-notifications' }, statut('Chargement des réglages…'));
+    void import('/app/modules/atelier3d/notifications.js').then(({ notificationsImprimante }) => {
+      zone.replaceChildren(...notificationsImprimante());
+    }).catch(() => zone.replaceChildren(statut('Réglages de l’imprimante indisponibles.')));
+    return [zone];
+  }
 
   const theme = info?.themes?.find(({ id }) => id === page);
   if (theme) {
@@ -479,6 +489,8 @@ export function reglagesNotifications({ ctx, info, page, ouvrir, ouvrirHistoriqu
     }, 'actif', pref.silence.actif ? 'De ' + pref.silence.debut + ' à ' + pref.silence.fin : null, pict('lune', 'indigo')), ...(pref.silence.actif ? silence.lignes : [])],
     'Heure de Paris. Les problèmes graves peuvent toujours vous prévenir.'),
     silence.retour,
-    bloc(null, [bouton('Salons Discord', 'discord', 'Nexus, NAS et imprimante 3D', pict('discord', 'indigo')), bouton(AIDE, 'aide', null, pict('info', 'bleu'))]),
+    bloc(null, [bouton('Salons Discord', 'discord', 'Serveur, NAS et imprimante 3D', pict('discord', 'indigo')),
+      ...(atelierDisponible ? [bouton('Discord · Imprimante 3D', 'atelier3d', 'Événements de l’atelier, ACE et bilans d’impression', pict('imprimante', 'vert'))] : []),
+      bouton(AIDE, 'aide', null, pict('info', 'bleu'))]),
   ];
 }

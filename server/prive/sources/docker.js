@@ -215,11 +215,30 @@ export function creerInventaireSupervision(socketPath, appeler) {
     ]);
     if (!Array.isArray(liste) || liste.length > NOMBRE_MAX) throw new Error('Inventaire Docker indisponible');
     const lignes = liste.map((brut) => ({ brut, etat: conteneur(brut) })).filter((ligne) => ligne.etat);
-    const conteneurs = lignes.map(({ etat: { nom, etat, sante } }) => ({ nom, etat, sante }));
+    const conteneurs = lignes.flatMap(({ etat: { nom, etat, sante } }) =>
+      /(?:^|[^0-9])\d{1,3}(?:\.\d{1,3}){3}(?![0-9])/.test(nom) ? [] : [{ nom, etat, sante }]);
     const marqueurs = lignes.map(({ brut, etat }) => JSON.stringify([
       etat.nom, etat.identifiant, ID_IMAGE.test(brut.ImageID ?? '') ? brut.ImageID : null, etat.etat,
     ])).sort();
-    return { conteneurs, empreinteConteneurs: empreinte(marqueurs), empreinteImages: empreinteListeImages(inventaireImages) };
+    let maintenanceInventaire;
+    if (images && Array.isArray(inventaireImages) && inventaireImages.length <= 2000) {
+      const etiquetteParId = new Map(inventaireImages.filter((image) => ID_IMAGE.test(image?.Id ?? ''))
+        .map((image) => [image.Id, (Array.isArray(image.RepoTags) ? image.RepoTags : [])
+          .map(imageLisible).find(Boolean) ?? null]));
+      maintenanceInventaire = lignes.flatMap(({ brut, etat }) => {
+        const nom = etat.nom;
+        if (/(?:^|[^0-9])\d{1,3}(?:\.\d{1,3}){3}(?![0-9])/.test(nom)) return [];
+        const image = etiquetteParId.get(brut.ImageID) ?? imageLisible(brut.Config?.Image);
+        const tag = image?.includes(':') ? image.split(':').at(-1) : null;
+        const version = tag && /^v?(?:0|[1-9]\d{0,4})\.(?:0|[1-9]\d{0,4})\.(?:0|[1-9]\d{0,4})(?:[-+][A-Za-z0-9.-]{1,24})?$/.test(tag) ? tag : null;
+        return [{ nom, etat: etat.etat, image, version,
+          empreinteImage: ID_IMAGE.test(brut.ImageID ?? '') ? createHash('sha256').update(brut.ImageID).digest('hex').slice(0, 16) : null,
+          empreinteConteneur: typeof brut.Id === 'string' && NOM_DOCKER.test(brut.Id)
+            ? createHash('sha256').update(brut.Id).digest('hex').slice(0, 16) : null }];
+      });
+    }
+    return { conteneurs, empreinteConteneurs: empreinte(marqueurs), empreinteImages: empreinteListeImages(inventaireImages),
+      ...(maintenanceInventaire && { maintenanceInventaire }) };
   };
 }
 

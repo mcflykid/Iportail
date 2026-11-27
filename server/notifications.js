@@ -59,7 +59,7 @@ const MESURES = {
   disques: [['disqueLecture', 'Lecture', 'o/s'], ['disqueEcriture', 'Écriture', 'o/s']],
   temperatures: [['temperature', 'Processeur', '°C']],
   freebox: [['fbx_descendant', 'Descendant', 'kB/s'], ['fbx_montant', 'Montant', 'kB/s']],
-  equipements: [['t_nexus', 'Nexus', '°C'], ['t_synology', 'Synology', '°C'], ['t_freebox', 'Freebox', '°C']],
+  equipements: [['t_nexus', 'Serveur', '°C'], ['t_synology', 'Synology', '°C'], ['t_freebox', 'Freebox', '°C']],
   buse: [['kobra_buse', 'Buse', '°C']], plateau: [['kobra_plateau', 'Plateau', '°C']],
   'ace-humidite': [['ace_humidite', 'Humidité ACE 2 Pro', '%']],
   'ace-temperature': [['ace_temperature', 'Température ACE 2 Pro', '°C']],
@@ -174,7 +174,7 @@ const MOMENT_VERS_TYPE = { matin: 'bilan08', soir: 'bilan21', 8: 'bilan08', 21: 
 // Les anciens envois en attente s’appelaient « bilan » : on retrouve le moment d’après l’heure inscrite dans le texte.
 function familleEnvoi(alias, texte) {
   if (alias !== 'bilan') return alias;
-  const heure = /^Bilan Nexus · \d{4}-\d{2}-\d{2} (\d{2}):\d{2} /.exec(texte)?.[1];
+  const heure = /^Bilan [^·\r\n]{1,48} · \d{4}-\d{2}-\d{2} (\d{2}):\d{2} /.exec(texte)?.[1];
   return heure ? (Number(heure) < 12 ? 'bilan08' : 'bilan21') : '';
 }
 
@@ -392,6 +392,8 @@ export function creerCycleSupervision({
               }
               if (alertes.maintenance && Number.isSafeInteger(inventaire.empreinteConteneurs))
                 mesures.maint_conteneurs = inventaire.empreinteConteneurs;
+              if (alertes.maintenance && Array.isArray(inventaire.maintenanceInventaire))
+                mesures.maintenanceInventaire = inventaire.maintenanceInventaire;
             }
           } catch { /* Les indicateurs Docker restent inconnus si le proxy est indisponible. */ }
         }
@@ -537,7 +539,7 @@ export function creerCycleSupervision({
       }
       const texte = { ok: 'Connexion réussie', refus: 'Connexion refusée', blocage: 'Accès bloqué (trop de tentatives)' }[quoi];
       const dateParis = new Date(date).toLocaleString('fr-FR', { timeZone: 'Europe/Paris' });
-      const message = `Nexus : ${texte} depuis ${ip} (${dateParis})`;
+      const message = `Serveur : ${texte} depuis ${ip} (${dateParis})`;
       if (choix.alias) {
         const cle = 'discord-' + type;
         if (date - (derniereSecurite.get(cle) ?? -Infinity) < 60_000) return;

@@ -39,10 +39,10 @@ test('un salon est vérifié en GET avant écriture, et son adresse ne sort jama
     return new Response(JSON.stringify({ token: 'A'.repeat(40) }), { status: 200, headers: { 'Content-Type': 'application/json' } });
   } });
   assert.equal(Object.hasOwn(destinations, 'synology-logs'), true);
-  assert.equal(await salons.modifier('nexus-logs', { adresse, nom: 'Journal Nexus' }), 200);
+  assert.equal(await salons.modifier('nexus-logs', { adresse, nom: 'Journal Serveur' }), 200);
   assert.equal(Object.hasOwn(destinations, 'nexus-logs'), true);
   const reponse = JSON.stringify(await salons.lire());
-  assert.match(reponse, /Journal Nexus|5678/);
+  assert.match(reponse, /Journal Serveur|5678/);
   assert.doesNotMatch(reponse, /discord\.com|AAAA/);
   assert.ok(appels.every((methode) => methode === 'GET'));
   assert.equal(await salons.modifier('nexus-logs', { supprimer: true }), 200);

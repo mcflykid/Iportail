@@ -55,6 +55,9 @@ export function ouvrirStockage(fichier) {
       CREATE TABLE IF NOT EXISTS etats_supervision (
         nom TEXT PRIMARY KEY CHECK(length(nom) <= 40), valeur TEXT NOT NULL CHECK(length(valeur) <= 128)
       ) STRICT;
+      CREATE TABLE IF NOT EXISTS inventaire_maintenance (
+        id INTEGER PRIMARY KEY CHECK(id = 1), valeur TEXT NOT NULL CHECK(length(valeur) <= 32768)
+      ) STRICT;
     `);
     db.exec('BEGIN IMMEDIATE');
     preparerEnvois(db);
@@ -102,6 +105,9 @@ export function ouvrirStockage(fichier) {
   const lireEtat = db.prepare('SELECT valeur FROM etats_supervision WHERE nom=?');
   const enregistrerEtat = db.prepare(`INSERT INTO etats_supervision VALUES (?, ?)
     ON CONFLICT(nom) DO UPDATE SET valeur=excluded.valeur`);
+  const lireInventaireMaintenance = db.prepare('SELECT valeur FROM inventaire_maintenance WHERE id=1');
+  const ecrireInventaireMaintenance = db.prepare(`INSERT INTO inventaire_maintenance (id, valeur) VALUES (1, ?)
+    ON CONFLICT(id) DO UPDATE SET valeur=excluded.valeur`);
 
   function transaction(traiter) {
     db.exec('BEGIN IMMEDIATE');
@@ -127,6 +133,15 @@ export function ouvrirStockage(fichier) {
     enregistrerSignal: (nom, actif, consecutifs, date) => enregistrerSignal.run(nom, Number(actif), consecutifs, date),
     lireEtat(nom) { return lireEtat.get(nom)?.valeur ?? null; },
     enregistrerEtat(nom, valeur) { enregistrerEtat.run(nom, String(valeur)); },
+    lireInventaireMaintenance() {
+      try { return JSON.parse(lireInventaireMaintenance.get()?.valeur ?? 'null'); } catch { return null; }
+    },
+    enregistrerInventaireMaintenance(valeur) {
+      const texte = JSON.stringify(valeur);
+      if (typeof texte !== 'string' || texte.length > 32768) return false;
+      ecrireInventaireMaintenance.run(texte);
+      return true;
+    },
     ajouterEnvoi: (id, alias, contenu, date, bilan = null, image = null, gravite = null) => ajouterEnvoi.run(id, alias, contenu, bilan, date, image, gravite),
     trouverEnvoi: (id) => Boolean(trouverEnvoi.get(id)),
     // Pendant le silence programmé, seuls les critiques partent ; les bilans aussi, sauf si le propriétaire demande de les respecter.

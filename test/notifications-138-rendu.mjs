@@ -93,12 +93,12 @@ try {
     await contenu.getByRole('heading', {name:/Imprimante 3D/}).waitFor();
     assert.equal(await contenu.locator('.ios-notif-salon').count(), 6);
     assert.doesNotMatch(await contenu.innerText(), /\b(?:webhook|alias|route|source)\b/i);
-    const tests = contenu.getByRole('button', {name:'Envoyer un test · Nexus #alertes'});
+    const tests = contenu.getByRole('button', {name:'Envoyer un test · Serveur #alertes'});
     if (largeur === 1920) {
       await tests.click();
       await contenu.getByText('Message de test envoyé.').waitFor();
     }
-    const ajouter = contenu.getByLabel('Ajouter une adresse · Nexus #logs');
+    const ajouter = contenu.getByLabel('Ajouter une adresse · Serveur #logs');
     if (largeur === 430) await ajouter.tap(); else await ajouter.click();
     const mot = contenu.locator('input[type=password]:visible');
     assert.equal(await mot.count(), 1);
@@ -107,11 +107,11 @@ try {
       await contenu.getByRole('button', {name:'Enregistrer',exact:true}).last().click();
       await contenu.getByText('Enregistré.',{exact:true}).waitFor();
       assert.equal(await contenu.locator('input[type=password][value]').count(),0);
-      const modifier = contenu.getByLabel('Modifier le salon · Nexus #logs');
+      const modifier = contenu.getByLabel('Modifier le salon · Serveur #logs');
       await modifier.click();
-      await contenu.getByRole('textbox', { name: 'Nom affiché' }).fill('Journal Nexus');
+      await contenu.getByRole('textbox', { name: 'Nom affiché' }).fill('Journal Serveur');
       await contenu.getByRole('button', { name: 'Enregistrer', exact: true }).last().click();
-      await contenu.getByText('Journal Nexus', { exact: true }).waitFor();
+      await contenu.getByText('Journal Serveur', { exact: true }).waitFor();
       await modifier.click();
       page.once('dialog', (dialogue) => dialogue.accept());
       await contenu.getByRole('button',{name:'Retirer le salon'}).click();

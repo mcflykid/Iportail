@@ -27,7 +27,7 @@ test('chaque classe de pastille et d’en-tête utilisée par le script est styl
 });
 
 test('les trois groupes Discord gardent leur couleur et chaque thème a un pictogramme', () => {
-  assert.match(js, /nexus: \['Nexus', 'ardoise'/);
+  assert.match(js, /nexus: \['Serveur', 'ardoise'/);
   assert.match(js, /synology: \['NAS', 'orange'/);
   assert.match(js, /anycubic: \['Imprimante 3D', 'vert'/);
   for (const theme of ['serveur', 'stockage', 'disques', 'sauvegardes', 'services', 'securite', 'misesajour', 'anycubic', 'maison', 'reseau', 'bilans', 'meteo']) {
