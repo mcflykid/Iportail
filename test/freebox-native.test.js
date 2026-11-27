@@ -16,6 +16,7 @@ test('la Freebox garde le jeton d’appairage en mémoire jusqu’à l’accord 
     compteur++;
     if (url.pathname.endsWith('/authorize/')) {
       assert.equal(opt.method, 'POST');
+      assert.equal(JSON.parse(opt.body).app_id, 'org.iportail.app');
       return repond({ track_id: 42, app_token: 'jeton-fictif' });
     }
     assert.equal(url.pathname, '/api/v8/login/authorize/42');
@@ -26,6 +27,15 @@ test('la Freebox garde le jeton d’appairage en mémoire jusqu’à l’accord 
   assert.equal(coffre.size, 0);
   assert.deepEqual(await autoriser(), { etat: 'accorde' });
   assert.equal(coffre.get('FREEBOX_APP_TOKEN'), 'jeton-fictif');
+});
+
+test('l’identifiant Freebox configurable est utilisé pour demander une autorisation', async () => {
+  const autoriser = creerAutorisationFreebox({ FREEBOX_URL: adresse, FREEBOX_APP_ID: 'fr.example.portail' },
+    { ecrire() {} }, async (_url, options) => {
+      assert.equal(JSON.parse(options.body).app_id, 'fr.example.portail');
+      return repond({ track_id: 8, app_token: 'jeton-fictif' });
+    });
+  assert.deepEqual(await autoriser(), { etat: 'attente' });
 });
 
 test('la session Freebox partage un challenge HMAC et omet les mesures absentes', async () => {

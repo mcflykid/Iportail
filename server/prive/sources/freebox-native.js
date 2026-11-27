@@ -45,7 +45,7 @@ export function creerAutorisationFreebox(env, coffre, appeler = fetch, horloge =
     if (!attente) {
       const adresse = env.FREEBOX_URL;
       const r = await requete('login/authorize/', {
-        app_id: APP, app_name: 'Iportail', app_version: '1.0', device_name: 'Portail',
+        app_id: identifiantApp(env), app_name: 'Iportail', app_version: '1.0', device_name: 'Portail',
       });
       if (!Number.isSafeInteger(r.track_id) || r.track_id < 0 || !jetonValide(r.app_token)) throw new Error('Autorisation invalide');
       attente = { id: r.track_id, jeton: r.app_token, adresse, fin: horloge() + 120_000 };

@@ -1,0 +1,48 @@
+.freebox-fenetre {
+  --fb-fond: var(--ios-fond, #f5f5f7);
+  --fb-texte: var(--ios-texte, #1c1c1e);
+  --fb-secondaire: var(--ios-texte-secondaire, #6d6d72);
+  --fb-bordure: color-mix(in srgb, var(--fb-texte) 13%, transparent);
+  position: fixed; inset: 2vh 2vw; width: auto; height: auto; max-width: none; max-height: none;
+  padding: 0; overflow: hidden; border: 1px solid var(--fb-bordure); border-radius: 22px;
+  color: var(--fb-texte); background: var(--fb-fond); box-shadow: 0 18px 60px #0003;
+}
+.freebox-fenetre::backdrop { background: #10131c66; backdrop-filter: blur(8px); }
+.freebox-fenetre[open] { display: flex; flex-direction: column; }
+.freebox-entete { z-index: 2; display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 66px; padding: 8px 72px; border-bottom: 1px solid var(--fb-bordure); background: var(--fb-fond); }
+.freebox-entete h1 { margin: 0; font-size: 20px; font-weight: 650; }
+.freebox-fermer,.freebox-actualiser { min-height: 44px; padding: 0 13px; border: 1px solid var(--fb-bordure); border-radius: 12px; color: inherit; background: transparent; font: inherit; cursor: pointer; }
+.freebox-fermer { position: absolute; left: 14px; width: 44px; padding: 0; font-size: 25px; }
+.freebox-actualiser { position: absolute; right: 14px; }
+.freebox-icone svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.freebox-onglets { display: flex; gap: 4px; align-self: center; max-width: 100%; padding: 8px; overflow-x: auto; scrollbar-width: thin; }
+.freebox-onglets button { min-width: 72px; min-height: 44px; padding: 0 13px; border: 0; border-radius: 12px; color: var(--fb-secondaire); background: transparent; font: inherit; cursor: pointer; white-space: nowrap; }
+.freebox-onglets button[aria-selected="true"] { color: var(--fb-texte); background: color-mix(in srgb, var(--fb-texte) 10%, transparent); font-weight: 650; }
+.freebox-fenetre :is(button, [tabindex="0"]) :focus-visible,.freebox-fenetre button:focus-visible,.freebox-tableau:focus-visible { outline: 3px solid #527dff; outline-offset: 2px; }
+.freebox-contenu { flex: 1; min-height: 0; overflow: auto; padding: 12px clamp(16px, 3vw, 42px) 30px; }
+.freebox-grille { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 18px; max-width: 1120px; margin: 0 auto; }
+.freebox-section { min-width: 0; padding: 16px; border: 1px solid var(--fb-bordure); border-radius: 14px; background: color-mix(in srgb, var(--fb-texte) 3%, transparent); }
+.freebox-section h2 { margin: 0 0 12px; font-size: 16px; font-weight: 650; }
+.freebox-mesures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px 18px; margin: 0; }
+.freebox-ligne { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--fb-bordure); }
+.freebox-ligne dt { color: var(--fb-secondaire); }
+.freebox-ligne dd { margin: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+.freebox-tableau { max-width: 100%; overflow: auto; }
+.freebox-tableau table { width: 100%; border-collapse: collapse; text-align: left; }
+.freebox-tableau th,.freebox-tableau td { min-width: 90px; padding: 9px 10px; border-bottom: 1px solid var(--fb-bordure); }
+.freebox-tableau th { color: var(--fb-secondaire); font-size: 12px; font-weight: 600; }
+.freebox-tableau td { overflow-wrap: anywhere; }
+.freebox-resume { color: var(--fb-secondaire); }
+.freebox-vide,.freebox-statut { color: var(--fb-secondaire); }
+.freebox-statut { padding: 0 18px; text-align: center; }
+body.sombre .freebox-fenetre { --fb-fond: #23242a; --fb-texte: #f4f4f6; --fb-secondaire: #b0b0b6; }
+@media (max-width: 760px) {
+  .freebox-fenetre { inset: auto 0 0; height: min(94dvh, 920px); border-radius: 24px 24px 0 0; border-bottom: 0; }
+  .freebox-entete { min-height: 60px; padding-inline: 62px; }
+  .freebox-entete h1 { font-size: 18px; }
+  .freebox-icone { display: none; }
+  .freebox-onglets { align-self: stretch; justify-content: flex-start; }
+  .freebox-grille { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .freebox-contenu { padding: 8px 14px 24px; }
+}
+@media (prefers-reduced-motion: reduce) { .freebox-fenetre::backdrop { backdrop-filter: none; } }
