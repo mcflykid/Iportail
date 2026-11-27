@@ -877,7 +877,7 @@ def demo_portal_readings(request, key):
     return ajouter_bobines(lecture, instantane)
 
 
-def create_demo(authenticated=False):
+def create_demo(authenticated=False, *, discord_integre=False):
     """Renvoie une démonstration sans cloud ; authenticated active la connexion web réelle."""
     app = web.Application(middlewares=[access_control] if authenticated else [])
     app[CAPTURE] = PrinterCapture()
@@ -892,7 +892,7 @@ def create_demo(authenticated=False):
     app[SCENARIO] = {"name": "standard"}
     if authenticated:
         install_access(app)
-
+    if authenticated or discord_integre:
         async def demo_discord(config, event):
             """Confirme fictivement le test Discord, sans ouvrir de connexion externe."""
             return DiscordResult("sent", 200)

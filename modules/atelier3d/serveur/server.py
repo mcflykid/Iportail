@@ -240,6 +240,10 @@ async def status(req):
     if isinstance(engine, Engine):
         await engine.refresh_pending_stored_project()
     snapshot = engine.snapshot()
+    if os.environ.get("ATELIER3D_INTEGRE") == "1":
+        account = getattr(engine, "account", None)
+        credentials = getattr(account, "credentials", None)
+        snapshot["account_configured"] = bool(credentials and credentials.is_file())
     printer = snapshot.get("printer")
     if isinstance(req, web.Request) and printer:
         registry = req.app.get("printer_registry")
@@ -817,6 +821,41 @@ async def account_reconnect(req):
     )
 
 
+async def account_configure(req):
+    """Associe un compte Anycubic après validation serveur, sans journaliser ou renvoyer ses identifiants."""
+    if os.environ.get("ATELIER3D_INTEGRE") != "1":
+        raise web.HTTPNotFound()
+    if req.content_type != "application/json":
+        raise web.HTTPUnsupportedMediaType()
+    try:
+        brut = await req.content.readexactly(2049)
+    except asyncio.IncompleteReadError as error:
+        brut = error.partial
+    if len(brut) > 2048:
+        raise web.HTTPRequestEntityTooLarge(max_size=2048, actual_size=len(brut))
+    try:
+        data = json.loads(brut)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        raise ValueError("Corps JSON invalide.") from None
+    if not isinstance(data, dict):
+        raise ValueError("Corps JSON invalide.")
+    account = request_engine(req).account
+    try:
+        await account.configure(
+            request_engine(req).session,
+            data.get("email"),
+            data.get("password"),
+        )
+    except ValueError as error:
+        return web.json_response(
+            {"ok": False, "message": str(error)}, status=400, headers={"Cache-Control": "no-store"}
+        )
+    return web.json_response(
+        {"ok": True, "message": "Compte Anycubic associé."},
+        headers={"Cache-Control": "no-store"},
+    )
+
+
 async def ai_settings(req):
     """Renvoie les réglages IA en JSON ; lève ValueError sans machine ou connexion disponible."""
     engine = request_engine(req)
@@ -945,7 +984,11 @@ async def command(req):
                 return web.json_response(
                     {
                         "ok": False,
-                        "message": "Confirmez à nouveau l’action avec votre mot de passe web.",
+                        "message": (
+                            "Confirmez à nouveau cette action depuis le portail."
+                            if os.environ.get("ATELIER3D_INTEGRE") == "1"
+                            else "Confirmez à nouveau l’action avec votre mot de passe web."
+                        ),
                     },
                     status=403,
                 )
@@ -1421,6 +1464,7 @@ app.add_routes(
         web.post("/imprimante-api/history/delete", history_delete),
         web.post("/imprimante-api/machine-error/dismiss", machine_error_dismiss),
         web.post("/imprimante-api/account/reconnect", account_reconnect),
+        web.post("/imprimante-api/account/configure", account_configure),
         web.get("/imprimante-api/ai-settings", ai_settings),
         web.get("/imprimante-api/temperatures", temperatures),
         web.get("/imprimante-api/files/cloud", files),

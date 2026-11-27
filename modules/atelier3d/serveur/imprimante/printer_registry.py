@@ -220,6 +220,7 @@ async def select_printer(request, handler):
             "/imprimante-api/discord",
             "/imprimante-api/discord/reports",
             "/imprimante-api/security",
+            "/imprimante-api/account/configure",
         ]
     ):
         key = request.headers.get("X-Printer-Key") or (

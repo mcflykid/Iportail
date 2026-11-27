@@ -51,7 +51,7 @@ test('Atelier 3D : ouverture privée, vue d’ensemble, ACE et historique en nav
     if (req.url === '/temoin-atelier3d') return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(
       '<!doctype html><html lang="fr"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="data:,"><link rel="stylesheet" href="/app/style.css"><body><main id="temoin"></main><script type="module" src="/temoin-atelier3d.js"></script></body></html>');
     if (req.url === '/temoin-atelier3d.js') return res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8' }).end(
-      'import { ouvrirAtelier3D } from "/app/modules/atelier3d/atelier3d.js"; window.ouvrir = () => ouvrirAtelier3D({ autorise: () => true });');
+      'import { ouvrirAtelier3D } from "/app/modules/atelier3d/atelier3d.js"; window.ouvrir = () => ouvrirAtelier3D({ ongletInitial: "vue", autorise: () => true });');
     if (req.url === '/admin/api/prive/kobra') {
       appels.push(req.url);
       return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(snapshot));
@@ -77,7 +77,7 @@ test('Atelier 3D : ouverture privée, vue d’ensemble, ACE et historique en nav
     const { appeler, evaluer, erreurs, echecs } = navigateur;
     try {
       await appeler('Page.navigate', { url: origine + '/temoin-atelier3d' });
-      await pause(150);
+      for (let i = 0; i < 150 && !(await evaluer('typeof window.ouvrir === "function"')); i++) await pause(30);
       assert.equal(await evaluer('typeof window.ouvrir'), 'function', `module d'essai non chargé; url=${await evaluer('location.href')} requetes=${JSON.stringify(requetes)} erreurs=${JSON.stringify(erreurs)} échecs=${JSON.stringify(echecs)}`);
       await evaluer('ouvrir()');
       await evaluer('new Promise(resolve => setTimeout(resolve, 80))');
@@ -90,7 +90,7 @@ test('Atelier 3D : ouverture privée, vue d’ensemble, ACE et historique en nav
       assert.match(await evaluer("document.querySelector('.atelier3d-fenetre').textContent"), /ACE 2 Pro/);
       assert.match(await evaluer("document.querySelector('.atelier3d-fenetre').textContent"), /PLA Basic · Blue/);
       assert.match(await evaluer("document.querySelector('.atelier3d-fenetre').textContent"), /52 %/);
-      assert.equal(await evaluer("document.querySelector('.atelier3d-atelier-complet').getAttribute('href')"), '/admin/atelier3d/');
+      assert.equal(await evaluer("document.querySelector('.atelier3d-atelier-complet').tagName"), 'BUTTON');
       assert.equal(await evaluer("document.querySelectorAll('.atelier3d-fenetre iframe').length"), 0);
 
       await evaluer("document.querySelector('[data-atelier-onglet=vue]').focus()");
@@ -143,7 +143,7 @@ test('Atelier 3D : ouverture privée, vue d’ensemble, ACE et historique en nav
   }
 });
 
-test('Atelier 3D : ajout depuis la bibliothèque et ouverture par le portail authentifié', { skip: !chromium || !process.env.ATELIER3D_PYTHON }, async () => {
+test('Atelier 3D : une seule icône imprimante dans la bibliothèque et ouverture dans le portail', { skip: !chromium || !process.env.ATELIER3D_PYTHON }, async () => {
   const dossier = await mkdtemp(join(tmpdir(), 'portail-atelier3d-portail-'));
   const env = { ATELIER3D_MODE: 'demo', ATELIER3D_PYTHON: process.env.ATELIER3D_PYTHON };
   const app = creerApplication({ dossierDonnees: dossier, env, role: 'prive', journal() {} });
@@ -180,29 +180,14 @@ test('Atelier 3D : ajout depuis la bibliothèque et ouverture par le portail aut
     for (let i = 0; i < 200 && !(await evaluer('document.readyState === "complete" && !!document.querySelector("[data-systeme=reglages]") && document.body.classList.contains("session-ouverte")')); i++) await pause(40);
     assert.equal(await evaluer('document.body.classList.contains("session-ouverte")'), true, 'la vraie session admin est restaurée');
     assert.equal(await evaluer("sessionStorage.getItem('nexus-privees')"), '1');
-    await evaluer("document.querySelector('#cadenas').click()");
-    for (let i = 0; i < 200 && !(await evaluer("!!document.querySelector('.bibliotheque')")); i++) await pause(40);
-    assert.ok(await evaluer("!!document.querySelector('.bibliotheque')"), 'l’éditeur privé est ouvert');
-    await evaluer("document.querySelector('.bibliotheque-bouton').click()");
-    for (let i = 0; i < 200 && !(await evaluer("!!document.querySelector('[data-app-bibliotheque=\"systeme:atelier3d\"]')")); i++) await pause(40);
-    assert.ok(await evaluer("!!document.querySelector('[data-app-bibliotheque=\"systeme:atelier3d\"]')"), 'Atelier 3D est proposé dans la bibliothèque de la session privée');
-    await evaluer("document.querySelector('[data-app-bibliotheque=\"systeme:atelier3d\"]').click()");
-    for (let i = 0; i < 200 && !(await evaluer("!!document.querySelector('.page[data-p] [data-systeme=atelier3d]')")); i++) await pause(40);
-    assert.ok(await evaluer("!!document.querySelector('.page[data-p] [data-systeme=atelier3d]')"), 'le glisser depuis la bibliothèque ajoute l’icône à l’écran privé');
-    await evaluer("document.querySelector('button[aria-label=Terminer]')?.click()");
-    for (let i = 0; i < 200 && await evaluer("document.body.classList.contains('edition')"); i++) await pause(40);
-    // L’icône est gardée dans la disposition de travail jusqu’à la fermeture de l’éditeur.
-    if (await evaluer("!!document.querySelector('.bibliotheque-active')")) await evaluer("document.querySelector('.bibliotheque-active .biblio-fermer')?.click()");
-    // Le tableau de bord de démonstration a ses propres sources absentes; la recette ci-dessous porte sur l’app et son moteur.
-    await pause(250);
+    assert.equal(await evaluer("Boolean(document.querySelector('[data-app-bibliotheque=\"systeme:atelier3d\"]'))"), false, 'aucune seconde icône Atelier 3D');
+    assert.ok(await evaluer("document.querySelector('[data-biblio-app=imprimante]')"));
     erreurs.clear(); echecs.clear();
-    await evaluer("document.querySelector('.page[data-p] [data-systeme=atelier3d]').click()");
+    await evaluer("document.querySelector('a[data-id=imprimante]').click()");
     for (let i = 0; i < 200 && !(await evaluer("!!document.querySelector('.atelier3d-fenetre[open]')")); i++) await pause(40);
     assert.equal(await evaluer("!!document.querySelector('.atelier3d-fenetre[open]')"), true, 'le clic de la grille charge le module natif et ouvre sa fenêtre');
-    assert.equal(await evaluer("document.querySelector('.atelier3d-atelier-complet')?.getAttribute('href')"), '/admin/atelier3d/');
-    await evaluer("document.querySelector('.atelier3d-atelier-complet').click()");
-    for (let i = 0; i < 200 && !(await evaluer("location.pathname === '/admin/atelier3d/' || location.pathname.startsWith('/admin/atelier3d/')")); i++) await pause(50);
-    assert.match(await evaluer('location.pathname'), /^\/admin\/atelier3d\//, 'l’action ouvre l’atelier intégré à la même origine');
+    assert.equal(await evaluer("document.querySelector('.atelier3d-fenetre iframe')?.getAttribute('src')"), '/admin/atelier3d/');
+    assert.equal(await evaluer('location.pathname'), '/', 'l’atelier conserve l’accueil en arrière-plan');
     assert.deepEqual([...erreurs], []);
     assert.deepEqual([...echecs], []);
   } finally {

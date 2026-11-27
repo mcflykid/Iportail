@@ -121,7 +121,7 @@ function graphique(donnees, mesure) {
   return section;
 }
 
-export function vueAtelier3D(donnees) {
+export function vueAtelier3D(donnees, ouvrirPilotage) {
   const kobra = lignes(donnees?.kobra);
   const disponibilite = donnees?.availability ?? 'unknown';
   const erreur = donnees?.diagnostic;
@@ -148,7 +148,7 @@ export function vueAtelier3D(donnees) {
   }
   const titreAce = el('div', { classe: 'atelier3d-section-titre' }, el('h2', { texte: 'Boîtiers ACE' }));
   const ace = vueBoitiers(donnees);
-  const lien = el('a', { classe: 'atelier3d-atelier-complet', href: '/admin/atelier3d/', texte: 'Ouvrir l’atelier complet' });
+  const lien = el('button', { type: 'button', classe: 'atelier3d-atelier-complet', onclick: ouvrirPilotage, texte: 'Ouvrir l’atelier complet' });
   return el('div', { classe: 'atelier3d-vue' }, cards, titreAce, ace, lien);
 }
 
@@ -167,7 +167,7 @@ function vueHistorique(donnees) {
     ...['buse', 'ace-humidite', 'ace-temperature'].map((mesure) => graphique(donnees[mesure], mesure)));
 }
 
-export async function ouvrirAtelier3D({ autorise = () => document.body.classList.contains('session-ouverte') } = {}) {
+export async function ouvrirAtelier3D({ source = document.activeElement, ongletInitial = 'pilotage', autorise = () => document.body.classList.contains('session-ouverte') } = {}) {
   if (!autorise() || document.body.classList.contains('edition')) return null;
   if (restaurerFenetre('atelier3d')) return document.querySelector('.atelier3d-fenetre[open]');
   css();
@@ -181,26 +181,34 @@ export async function ouvrirAtelier3D({ autorise = () => document.body.classList
   const commandes = el('div', { classe: 'atelier3d-commandes' },
     el('button', { type: 'button', classe: 'atelier3d-actualiser', onclick: () => void actualiser() }, 'Actualiser'));
   const periodes = el('div', { classe: 'atelier3d-periodes', role: 'group', 'aria-label': 'Période historique', hidden: true });
-  const corps = el('section', { classe: 'atelier3d-corps' }, navigation, commandes, periodes, contenu);
+  const pilotage = el('div', { id: 'atelier3d-pilotage', classe: 'atelier3d-pilotage', role: 'tabpanel', 'aria-labelledby': 'atelier3d-tab-pilotage', hidden: true });
+  const corps = el('section', { classe: 'atelier3d-corps' }, navigation, commandes, periodes, contenu, pilotage);
   dialogue.append(entete, corps); document.body.append(dialogue);
   let selection = 'vue', periode = '24h', donneesKobra = null, historique = null, historiqueErreur = false, generation = 0;
 
   async function afficherOnglet(onglet) {
     selection = onglet;
+    const courant = ++generation;
     contenu.setAttribute('aria-labelledby', `atelier3d-tab-${onglet}`);
     for (const bouton of navigation.children) {
       const actif = bouton.dataset.atelierOnglet === onglet;
       bouton.setAttribute('aria-selected', String(actif)); bouton.tabIndex = actif ? 0 : -1;
     }
     periodes.hidden = onglet !== 'historique';
-    commandes.hidden = onglet === 'historique';
+    commandes.hidden = onglet !== 'vue';
+    pilotage.hidden = onglet !== 'pilotage';
+    contenu.hidden = onglet === 'pilotage';
+    if (onglet === 'pilotage') {
+      if (!pilotage.firstElementChild) pilotage.append(el('iframe', { src: '/admin/atelier3d/', title: 'Imprimante 3D · Pilotage' }));
+      return;
+    }
     if (onglet === 'vue') {
-      if (donneesKobra) { contenu.replaceChildren(vueAtelier3D(donneesKobra)); contenu.setAttribute('aria-busy', 'false'); }
+      if (donneesKobra) { contenu.replaceChildren(vueAtelier3D(donneesKobra, () => afficherOnglet('pilotage'))); contenu.setAttribute('aria-busy', 'false'); }
+      else await actualiser();
       return;
     }
     contenu.setAttribute('aria-busy', 'true');
     contenu.replaceChildren(el('p', { classe: 'atelier3d-chargement', role: 'status', texte: 'Chargement de l’historique…' }));
-    const courant = ++generation;
     try {
       historique = await lireHistorique(periode); historiqueErreur = false;
     } catch { historiqueErreur = true; }
@@ -210,9 +218,9 @@ export async function ouvrirAtelier3D({ autorise = () => document.body.classList
     contenu.setAttribute('aria-busy', 'false');
   }
 
-  for (const [id, label] of [['vue', 'Vue d’ensemble'], ['historique', 'Historique']]) {
+  for (const [id, label] of [['pilotage', 'Atelier'], ['vue', 'Vue d’ensemble'], ['historique', 'Historique']]) {
     navigation.append(el('button', { type: 'button', role: 'tab', id: `atelier3d-tab-${id}`,
-      'aria-controls': 'atelier3d-panel', 'aria-selected': String(id === 'vue'), tabIndex: id === 'vue' ? 0 : -1,
+      'aria-controls': id === 'pilotage' ? 'atelier3d-pilotage' : 'atelier3d-panel', 'aria-selected': String(id === 'vue'), tabIndex: id === 'vue' ? 0 : -1,
       'data-atelier-onglet': id, texte: label, onclick: () => void afficherOnglet(id) }));
   }
   for (const [id, label] of [['24h', '24 h'], ['7j', '7 jours'], ['30j', '30 jours']]) {
@@ -227,16 +235,16 @@ export async function ouvrirAtelier3D({ autorise = () => document.body.classList
     e.preventDefault(); boutons[(cible + boutons.length) % boutons.length].focus(); boutons[(cible + boutons.length) % boutons.length].click();
   });
 
-  equiperFenetre(dialogue, entete, { id: 'atelier3d', titre: 'Atelier 3D', systeme: 'atelier3d', privee: true, autorise });
+  equiperFenetre(dialogue, entete, { id: 'atelier3d', titre: 'Atelier 3D', systeme: 'atelier3d', privee: true, autorise, source });
   async function actualiser() {
     contenu.setAttribute('aria-busy', 'true');
     contenu.replaceChildren(el('p', { classe: 'atelier3d-chargement', role: 'status', texte: 'Lecture des données de l’imprimante…' }));
     try { donneesKobra = await jsonGet('/admin/api/prive/kobra'); }
     catch { donneesKobra = { availability: 'unavailable', kobra: [], aces: [], boitiers: [] }; }
     if (dialogue.open && selection === 'vue') {
-      contenu.replaceChildren(vueAtelier3D(donneesKobra)); contenu.setAttribute('aria-busy', 'false');
+      contenu.replaceChildren(vueAtelier3D(donneesKobra, () => afficherOnglet('pilotage'))); contenu.setAttribute('aria-busy', 'false');
     }
   }
-  await actualiser();
+  await afficherOnglet(ongletInitial);
   return dialogue;
 }

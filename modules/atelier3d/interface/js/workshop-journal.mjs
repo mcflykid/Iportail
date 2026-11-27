@@ -165,7 +165,7 @@ export function bindCommandJournal(request) {
       if (current === generation) more.disabled = false;
     }
   }
-  $('settings-logs-open').onclick = () => { dialog.showModal(); void load(); };
+  $('settings-logs-open')?.addEventListener('click', () => { dialog.showModal(); void load(); });
   dialog.addEventListener('close', () => { generation++; });
   form.onsubmit = event => { event.preventDefault(); void load(); };
   form.onchange = () => void load();

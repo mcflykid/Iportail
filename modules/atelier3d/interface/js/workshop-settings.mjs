@@ -478,7 +478,7 @@ export function createSettings(request, command, camera) {
     const remaining = Math.max(0, Math.ceil((resetDeadline - Date.now()) / 1000));
     set('reset-countdown', Math.floor(remaining / 60) + ':' + String(remaining % 60).padStart(2, '0'));
     resetSubmit.disabled = !resetTicket || !!resetAuthorization ||
-      !resetForm.elements.code.validity.valid || !resetForm.elements.password.validity.valid;
+      !resetForm.elements.code.validity.valid || resetForm.elements.password?.validity.valid === false;
     if (!remaining) {
       resetTicket = null;
       resetSubmit.disabled = true;
@@ -548,8 +548,8 @@ export function createSettings(request, command, camera) {
       return;
     }
     const controller = new AbortController(), passwordField = resetForm.elements.password;
-    const password = passwordField.value;
-    passwordField.value = '';
+    const password = passwordField?.value;
+    if (passwordField) passwordField.value = '';
     resetAuthorization = controller;
     resetSubmit.disabled = true;
     resetGetCode.disabled = true;
@@ -567,7 +567,7 @@ export function createSettings(request, command, camera) {
       } catch (error) {
         if (!controller.signal.aborted && resetDialog.open) {
           set('reset-password-state', error.message);
-          passwordField.focus();
+          (passwordField || resetSubmit).focus();
         }
         return null;
       }

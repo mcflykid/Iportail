@@ -163,9 +163,8 @@ class AccountAuth:
                 raise RuntimeError("Connexion au compte Anycubic refusée")
             return result
 
-    async def login(self, session):
-        """Échange un code lié au vérificateur PKCE et persiste la session ; propage les erreurs de connexion."""
-        c = json.loads(self.credentials.read_text())
+    async def _login_result(self, session, c):
+        """Échange un code PKCE et renvoie la session sans la persister."""
         verifier = secrets.token_urlsafe(48)
         challenge = (
             base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest())
@@ -218,7 +217,93 @@ class AccountAuth:
                 "redirect_uri": REDIRECT,
             },
         )
+        return result
+
+    async def login(self, session):
+        """Échange un code lié au vérificateur PKCE et persiste la session existante."""
+        result = await self._login_result(session, json.loads(self.credentials.read_text()))
         self.save(result)
+
+    def _ecrire_identifiants(self, contenu):
+        """Remplace atomiquement le fichier privé, avec des droits stricts dès sa création."""
+        dossier = self.credentials.parent
+        dossier.mkdir(parents=True, exist_ok=True, mode=0o700)
+        os.chmod(dossier, 0o700)
+        temporaire = dossier / ("." + self.credentials.name + "." + secrets.token_hex(8) + ".tmp")
+        fd = os.open(temporaire, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        try:
+            with os.fdopen(fd, "wb") as fichier:
+                fichier.write(contenu)
+                fichier.flush()
+                os.fsync(fichier.fileno())
+            os.replace(temporaire, self.credentials)
+            descripteur = os.open(dossier, os.O_RDONLY)
+            try:
+                os.fsync(descripteur)
+            finally:
+                os.close(descripteur)
+        except BaseException:
+            temporaire.unlink(missing_ok=True)
+            raise
+
+    async def configure(self, session, email, password):
+        """Vérifie un compte soumis, puis enregistre ses identifiants et jetons sans fuite ni écrasement sur refus."""
+        if (
+            not isinstance(email, str)
+            or len(email) > 320
+            or not _EMAIL.fullmatch(email.strip())
+            or not isinstance(password, str)
+            or not 1 <= len(password) <= 512
+            or "\x00" in password
+        ):
+            raise ValueError("Adresse e-mail ou mot de passe invalide.")
+        candidat = {"email": email.strip(), "password": password}
+        contenu = (json.dumps(candidat, ensure_ascii=False, separators=(",", ":")) + "\n").encode()
+        async with self.lock:
+            maintenant = time.monotonic()
+            if maintenant - (self.manual_attempt or -math.inf) < MANUAL_RECONNECT_PAUSE:
+                raise ValueError("Une tentative vient d’avoir lieu. Patientez quelques secondes.")
+            self.manual_attempt = maintenant
+            try:
+                resultat = await self._login_result(session, candidat)
+                ancien_etat = self.state.copy()
+                ancien_fichier = self.path.read_bytes() if self.path.is_file() else None
+                self.save(resultat)
+                try:
+                    self._ecrire_identifiants(contenu)
+                except OSError:
+                    if ancien_fichier is None:
+                        self.path.unlink(missing_ok=True)
+                        self.state = ancien_etat
+                    else:
+                        self._atomic_restore(self.path, ancien_fichier)
+                        self.state = ancien_etat
+                    raise
+                self.credentials_revision = hashlib.sha256(contenu).digest()
+                self.retry_succeeded()
+            except AccountLoginRejected:
+                raise ValueError(
+                    "Anycubic a refusé la connexion. Vérifiez les identifiants ou les contrôles du compte."
+                ) from None
+            except (OSError, ValueError, RuntimeError, TimeoutError, aiohttp.ClientError):
+                raise ValueError(
+                    "La connexion Anycubic a échoué. Vérifiez la saisie et l’état du service, puis réessayez."
+                ) from None
+
+    @staticmethod
+    def _atomic_restore(path, contenu):
+        """Rétablit l’état précédent si l’écriture coordonnée des identifiants échoue."""
+        temporaire = path.with_name("." + path.name + "." + secrets.token_hex(8) + ".tmp")
+        fd = os.open(temporaire, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        try:
+            with os.fdopen(fd, "wb") as fichier:
+                fichier.write(contenu)
+                fichier.flush()
+                os.fsync(fichier.fileno())
+            os.replace(temporaire, path)
+        except BaseException:
+            temporaire.unlink(missing_ok=True)
+            raise
 
     async def refresh(self, session):
         """Renouvelle et persiste la session, en conservant le refresh_token si le serveur l’omet."""

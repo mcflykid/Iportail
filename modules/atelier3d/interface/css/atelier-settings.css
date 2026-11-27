@@ -88,6 +88,16 @@
 /* Connexion et suivi : le libellé en gris, puis trois commandes de même largeur. */
 #tab-settings .settings-line-stack { align-items: stretch; flex-flow: column nowrap; }
 #tab-settings .settings-line-stack > span { color: var(--atelier-muted); font: var(--atelier-label); font-weight: var(--atelier-regular); }
+.account-config-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: var(--atelier-space-3);
+  padding-block: var(--atelier-space-4) !important;
+}
+.account-config-form > :is(.settings-line-text, p, button) { grid-column: 1 / -1; }
+.account-config-form .atelier-field { min-inline-size: 0; }
+.account-config-form input { box-sizing: border-box; inline-size: 100%; min-inline-size: 0; }
 .settings-follow-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--atelier-space-2); }
 #tab-settings #token-expiry { justify-content: flex-start; flex-wrap: nowrap; color: var(--atelier-muted); font: var(--atelier-label); font-weight: var(--atelier-regular); }
 #tab-settings #token-expiry:is([data-state="soon"], [data-state="expired"]) { color: var(--atelier-fg); }
@@ -221,6 +231,8 @@
   .settings-firmware-row > .atelier-status { min-inline-size: 0; }
 }
 @container settings (max-width: 420px) {
+  .account-config-form { grid-template-columns: minmax(0, 1fr); }
+  .account-config-form > :is(.settings-line-text, p, button) { grid-column: 1; }
   .settings-follow-actions { grid-template-columns: minmax(0, 1fr); }
   #tab-settings .settings-printer-name { flex-flow: column nowrap; align-items: stretch; }
   #tab-settings .settings-printer-name button { inline-size: 100%; }

@@ -53,6 +53,7 @@ INFORMATION_PAGES = {
 }
 HOME_URL_KEY = web.AppKey("home_url", str)
 TIME_ZONE_KEY = web.AppKey("time_zone", str)
+INTEGRATED_TICKETS = web.AppKey("integrated_action_tickets", dict)
 
 
 def display_timezone():
@@ -108,6 +109,7 @@ class ActionTicket:
     action: str
     printer: str
     expires: float
+    session_id: str | None = None
 
 
 @dataclass
@@ -339,6 +341,7 @@ def install_access(app):
     app[TRUSTED_PROXIES_KEY] = trusted
     app[ORIGIN_KEY] = origin
     app[ACCESS_KEY] = AccessState()
+    app[INTEGRATED_TICKETS] = {}
     reset = os.environ.get("WEB_TOTP_RESET", "false").strip().lower()
     if reset not in {"true", "false", ""}:
         raise ValueError("WEB_TOTP_RESET doit être true ou false.")
@@ -354,6 +357,16 @@ def install_access(app):
 @web.middleware
 async def access_control(request, handler):
     """Protège l’atelier par cookie, garde health public et applique Origin aux écritures authentifiées."""
+    if os.environ.get("ATELIER3D_INTEGRE") == "1":
+        try:
+            response = await handler(request)
+        except web.HTTPException as error:
+            response = web.Response(body=error.body, status=error.status, headers=error.headers)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "same-origin"
+        response.headers.setdefault("Cache-Control", "no-store")
+        response.headers["Content-Security-Policy"] = ATELIER_CSP
+        return response
     migration = None
     try:
         ui_path = request.path.startswith(UI_PREFIX + "/")
@@ -792,6 +805,25 @@ async def reauthenticate(request):
     action = data.get("action") if isinstance(data, dict) else None
     password = data.get("password") if isinstance(data, dict) else None
     printer = request.headers.get("X-Printer-Key", "")
+    if os.environ.get("ATELIER3D_INTEGRE") == "1":
+        session_id = request.headers.get("X-Iportail-Session", "")
+        if (
+            not isinstance(action, str)
+            or action not in SENSITIVE_ACTIONS
+            or not isinstance(printer, str)
+            or not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", printer)
+            or not re.fullmatch(r"[a-f0-9]{64}", session_id)
+        ):
+            return web.json_response({"message": "Demande de confirmation invalide."}, status=400)
+        now = time.monotonic()
+        tickets = request.app[INTEGRATED_TICKETS]
+        tickets.update({key: ticket for key, ticket in tickets.items() if ticket.expires > now})
+        if len(tickets) >= 128:
+            return web.json_response({"message": "Trop de confirmations en attente."}, status=429)
+        token = secrets.token_urlsafe(32)
+        digest = session_digest(token)
+        tickets[digest] = ActionTicket(digest, action, printer, now + REAUTH_SECONDS, session_id)
+        return web.json_response({"confirmation": token}, headers={"Cache-Control": "no-store"})
     if (
         not isinstance(action, str)
         or action not in SENSITIVE_ACTIONS
@@ -816,6 +848,9 @@ def password_refusal(message, status):
 
 def confirm_web_password(request, password, *, render=password_refusal):
     """Vérifie le mot de passe et applique le même quota pour toutes les actions authentifiées."""
+    # Les routes intégrées passent déjà par la session privée et le contrôle CSRF d’Iportail.
+    if os.environ.get("ATELIER3D_INTEGRE") == "1":
+        return True, None
     session = active_session(request)
     if session is None:
         return None, render("Session expirée.", 401)
@@ -839,6 +874,24 @@ def confirm_web_password(request, password, *, render=password_refusal):
 
 def consume_action_ticket(request, action, token):
     """Valide et consomme la confirmation sous le verrou qui protège l’envoi physique."""
+    if os.environ.get("ATELIER3D_INTEGRE") == "1":
+        if not isinstance(token, str) or len(token) != 43 or not token.isascii():
+            return False
+        digest = session_digest(token)
+        tickets = request.app[INTEGRATED_TICKETS]
+        ticket = tickets.get(digest)
+        session_id = request.headers.get("X-Iportail-Session", "")
+        if (
+            not ticket
+            or ticket.expires <= time.monotonic()
+            or ticket.action != action
+            or ticket.printer != request.get("printer_key")
+            or not hmac.compare_digest(ticket.session_id or "", session_id)
+            or not hmac.compare_digest(ticket.digest, digest)
+        ):
+            return False
+        del tickets[digest]
+        return True
     session = active_session(request)
     ticket = session.ticket if session else None
     if (
@@ -913,6 +966,15 @@ def render_page(
         )
     else:
         content = re.sub(r'<a class="document-brand" href="[^"]*">.*?</a>', "", content, flags=re.S)
+    if os.environ.get("ATELIER3D_INTEGRE") == "1":
+        # Retire les réglages propres à l’ancien site autonome de la page embarquée.
+        content = re.sub(
+            r"<!-- AUTONOME_DEBUT -->.*?<!-- AUTONOME_FIN -->", "", content, flags=re.S
+        )
+        content = content.replace(
+            "Imprimante, accès et conteneur de l’atelier",
+            "Imprimante et compte Anycubic",
+        )
     return content
 
 

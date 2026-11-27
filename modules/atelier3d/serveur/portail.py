@@ -9,13 +9,15 @@ import sys
 from aiohttp import web
 
 from atelier.mesures_portail import cached_readings
+from atelier.internal_gateway import InternalGateway
 from atelier.web_host import ATELIER_CSP
+from notifications.portail_settings import ROUTE as ROUTE_NOTIFICATIONS, reglages as reglages_notifications
 
 
 def application(mode):
     if mode == "demo":
         from demo import MAINTENANCE, create_demo, demo_portal_readings
-        app = create_demo()
+        app = create_demo(discord_integre=True)
         lire = demo_portal_readings
         temporaire = app[MAINTENANCE].parent
 
@@ -29,10 +31,31 @@ def application(mode):
     else:
         raise ValueError("Mode atelier inconnu")
 
+    gateway = InternalGateway(os.environ.get("PORTAIL_INTERNAL_SECRET", ""))
+
     @web.middleware
     async def interne(request, handler):
+        session_id = request.headers.get("X-Iportail-Session", "")
+        if not gateway.verify(
+            request.method,
+            request.raw_path,
+            request.headers.get("X-Iportail-Internal-Proof"),
+            session_id,
+        ):
+            raise web.HTTPForbidden(text="Passerelle interne refusée.")
         # Le lecteur du portail passe exclusivement par le socket et la route interne.
         if request.path.startswith("/imprimante-api/portail/"):
+            raise web.HTTPNotFound()
+        if request.path.startswith(ROUTE_NOTIFICATIONS):
+            if not session_id:
+                raise web.HTTPUnauthorized()
+            return await reglages_notifications(request)
+        if request.path in ("/imprimante-api/discord", "/imprimante-api/discord/reports"):
+            raise web.HTTPNotFound()
+        # L’accès du navigateur est déjà contrôlé par Iportail ; il ne reçoit aucun compte d’atelier.
+        if mode == "actif" and request.path in (
+            "/login", "/logout", "/imprimante-api/security"
+        ):
             raise web.HTTPNotFound()
         if request.path != "/interne/releve":
             return await handler(request)

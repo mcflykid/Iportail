@@ -13642,5 +13642,29 @@
     "es": "Objetivo de la boquilla aún fijado en {0}",
     "de": "Düsensollwert weiterhin auf {0}",
     "it": "Temperatura ugello ancora impostata a {0}"
+  },
+  "Un compte est associé à cet atelier.": {
+    "en": "An account is associated with this workshop.",
+    "es": "Hay una cuenta asociada a este taller.",
+    "de": "Diesem Atelier ist ein Konto zugeordnet.",
+    "it": "Un account è associato a questa officina."
+  },
+  "Vérification du compte Anycubic…": {
+    "en": "Checking the Anycubic account…",
+    "es": "Verificando la cuenta de Anycubic…",
+    "de": "Anycubic-Konto wird geprüft…",
+    "it": "Verifica dell’account Anycubic…"
+  },
+  "Session du portail indisponible. Reconnectez-vous au portail.": {
+    "en": "Portal session unavailable. Sign in to the portal again.",
+    "es": "Sesión del portal no disponible. Vuelva a iniciar sesión en el portal.",
+    "de": "Portalsitzung nicht verfügbar. Bitte erneut am Portal anmelden.",
+    "it": "Sessione del portale non disponibile. Accedi di nuovo al portale."
+  },
+  "Compte Anycubic associé. Les premières données arrivent dans quelques secondes.": {
+    "en": "Anycubic account connected. The first data should arrive shortly.",
+    "es": "Cuenta de Anycubic asociada. Los primeros datos llegarán en unos segundos.",
+    "de": "Anycubic-Konto verbunden. Die ersten Daten erscheinen in Kürze.",
+    "it": "Account Anycubic associato. I primi dati arriveranno a breve."
   }
 }

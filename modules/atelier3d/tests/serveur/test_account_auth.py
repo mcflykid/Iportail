@@ -1,11 +1,14 @@
 """Tests isolés : account auth, sans commande physique ni connexion au cloud."""
 
-import asyncio, base64, hashlib, json, pathlib, tempfile, time, unittest
+import asyncio, base64, hashlib, json, os, pathlib, tempfile, time, unittest
 from unittest.mock import AsyncMock, MagicMock
 from types import SimpleNamespace
 from unittest.mock import patch
+from aiohttp import web
+from aiohttp.test_utils import TestClient, TestServer
 import server as adapter
 from anycubic.account_auth import AccountAuth, AccountLoginRejected, AccountRefreshRejected
+from imprimante.printer_registry import select_printer
 
 
 def token(sub="owner", exp=None):
@@ -74,6 +77,38 @@ class AccountTests(unittest.IsolatedAsyncioTestCase):
         b.login = AsyncMock()
         self.assertEqual(await b.token(None), self.a.state["access_token"])
         b.login.assert_not_called()
+
+    async def test_configure_account_stores_only_after_simulated_cloud_login_succeeds(self):
+        """Un compte valide est écrit en 0600 après le parcours PKCE, sans retourner son mot de passe."""
+        self.a.post = AsyncMock(
+            side_effect=[
+                {"status": "ok", "data": "fixture-code"},
+                {"access_token": token(), "refresh_token": "fixture-refresh"},
+            ]
+        )
+        await self.a.configure(None, "fixture@example.test", "fixture-secret")
+        self.assertEqual(json.loads(self.a.credentials.read_text()), {
+            "email": "fixture@example.test", "password": "fixture-secret"
+        })
+        self.assertEqual(self.a.credentials.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(self.a.path.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(self.a.post.await_args_list[0].kwargs["body"]["username"], "fixture@example.test")
+        self.assertEqual(self.a.post.await_args_list[0].kwargs["body"]["password"], "fixture-secret")
+
+    async def test_refused_or_malformed_candidate_never_replaces_existing_working_account(self):
+        """Un mauvais formulaire ne modifie ni les identifiants ni le jeton déjà fonctionnel."""
+        self.a.save({"access_token": token(), "refresh_token": "fixture-refresh"})
+        self.a.credentials.write_text(json.dumps({"email": "old@example.test", "password": "old-only"}))
+        previous_credentials = self.a.credentials.read_bytes()
+        previous_session = self.a.path.read_bytes()
+        self.a.post = AsyncMock(side_effect=AccountLoginRejected("refus fournisseur privé"))
+        with self.assertRaisesRegex(ValueError, "identifiants ou les contrôles du compte"):
+            await self.a.configure(None, "new@example.test", "wrong-only")
+        self.assertEqual(self.a.credentials.read_bytes(), previous_credentials)
+        self.assertEqual(self.a.path.read_bytes(), previous_session)
+        with self.assertRaisesRegex(ValueError, "Adresse e-mail"):
+            await self.a.configure(None, "not-an-email", "wrong-only")
+        self.assertEqual(self.a.credentials.read_bytes(), previous_credentials)
 
     async def test_reject_account_switch_without_overwriting(self):
         """Vérifie que un autre compte ne peut pas écraser la session enregistrée."""
@@ -468,6 +503,96 @@ class AccountReconnectRouteTests(unittest.IsolatedAsyncioTestCase):
                 with self.assertRaisesRegex(ValueError, "refusée"):
                     await adapter.account_reconnect(None)
                 self.assertTrue(account.login_blocked)
+
+    async def test_http_reconnect_runs_pkce_login_with_simulated_user_center(self):
+        """Le vrai endpoint déclenche le login PKCE sans appeler le réseau externe."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            (root / "credentials").write_text(
+                json.dumps({"email": "fixture@example.test", "password": "fixture-only"})
+            )
+            account = AccountAuth(root / "credentials", root / "session", root / "fallback")
+            account.post = AsyncMock(
+                side_effect=[
+                    {"status": "ok", "data": "fixture-code"},
+                    {"access_token": token(), "refresh_token": "fixture-refresh"},
+                ]
+            )
+            owner = SimpleNamespace(account=account, session=object(), fleet_registry=None)
+            app = web.Application()
+            app.router.add_post("/imprimante-api/account/reconnect", adapter.account_reconnect)
+            with patch.object(adapter, "engine", owner):
+                async with TestClient(TestServer(app)) as client:
+                    response = await client.post("/imprimante-api/account/reconnect")
+                    self.assertEqual(response.status, 200)
+                    self.assertTrue((await response.json())["ok"])
+            self.assertEqual(account.post.await_count, 2)
+            self.assertEqual(account.post.await_args_list[0].args[1], "/api/login")
+            self.assertEqual(
+                account.post.await_args_list[1].args[1], "/api/login/oauth/access_token"
+            )
+            self.assertEqual(account.path.stat().st_mode & 0o777, 0o600)
+
+    async def test_http_configuration_associates_only_after_simulated_cloud_acceptance(self):
+        """La route intégrée n’écrit les identifiants qu’après le parcours Anycubic simulé."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            account = AccountAuth(root / "private/anycubic-account", root / "private/session", root / "private/fallback")
+            account.post = AsyncMock(
+                side_effect=[
+                    {"status": "ok", "data": "fixture-code"},
+                    {"access_token": token(), "refresh_token": "fixture-refresh"},
+                ]
+            )
+            owner = SimpleNamespace(account=account, session=object(), fleet_registry=None)
+            registry = SimpleNamespace(resolve=AsyncMock(side_effect=AssertionError("aucune imprimante ne doit être exigée pour associer un compte")))
+            app = web.Application(middlewares=[select_printer])
+            app["printer_registry"] = registry
+            app.router.add_post("/imprimante-api/account/configure", adapter.account_configure)
+            with patch.object(adapter, "engine", owner), patch.dict(
+                os.environ, {"ATELIER3D_INTEGRE": "1"}
+            ):
+                async with TestClient(TestServer(app)) as client:
+                    response = await client.post(
+                        "/imprimante-api/account/configure",
+                        json={"email": "fixture@example.test", "password": "fixture-only"},
+                    )
+                    result = await response.json()
+            self.assertEqual(response.status, 200)
+            self.assertEqual(result, {"ok": True, "message": "Compte Anycubic associé."})
+            self.assertNotIn("fixture-only", await response.text())
+            self.assertEqual(account.credentials.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(account.post.await_count, 2)
+            registry.resolve.assert_not_awaited()
+
+    async def test_http_configuration_refusal_does_not_replace_existing_account(self):
+        """Un refus du centre utilisateur garde les anciens identifiants et la session fonctionnelle."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            account = AccountAuth(root / "private/anycubic-account", root / "private/session", root / "private/fallback")
+            account.credentials.parent.mkdir(parents=True)
+            account.credentials.write_text(json.dumps({"email": "old@example.test", "password": "old-only"}))
+            account.save({"access_token": token(), "refresh_token": "fixture-refresh"})
+            before_credentials = account.credentials.read_bytes()
+            before_session = account.path.read_bytes()
+            account.post = AsyncMock(side_effect=AccountLoginRejected("fixture-secret-provider-message"))
+            owner = SimpleNamespace(account=account, session=object(), fleet_registry=None)
+            app = web.Application()
+            app.router.add_post("/imprimante-api/account/configure", adapter.account_configure)
+            with patch.object(adapter, "engine", owner), patch.dict(
+                os.environ, {"ATELIER3D_INTEGRE": "1"}
+            ):
+                async with TestClient(TestServer(app)) as client:
+                    response = await client.post(
+                        "/imprimante-api/account/configure",
+                        json={"email": "new@example.test", "password": "wrong-only"},
+                    )
+                    result = await response.json()
+            self.assertEqual(response.status, 400)
+            self.assertIn("identifiants", result["message"])
+            self.assertNotIn("fixture-secret-provider", await response.text())
+            self.assertEqual(account.credentials.read_bytes(), before_credentials)
+            self.assertEqual(account.path.read_bytes(), before_session)
 
 
 if __name__ == "__main__":

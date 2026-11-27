@@ -126,7 +126,7 @@ export function createCommands(request, refresh) {
         if (submit.disabled || (firmware && closeIfStale())) return;
         submit.disabled = true;
         set('reauth-state', tr('Vérification…'));
-        const password = form.elements.password.value;
+        const password = form.elements.password?.value;
         form.reset();
         try {
           const token = await authorize(action, target, password, controller.signal);
@@ -137,7 +137,7 @@ export function createCommands(request, refresh) {
           if (!dialog.open || controller.signal.aborted) return;
           submit.disabled = false;
           set('reauth-state', error.message);
-          form.elements.password.focus();
+          (form.elements.password || submit).focus();
         }
       };
       dialog.showModal();
