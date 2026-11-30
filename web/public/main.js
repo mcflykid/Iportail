@@ -404,7 +404,7 @@ async function demarrer() {
     }
     if (bouton.dataset.systeme === 'fichiers' && deverrouille && privees) {
       origineAnimation(bouton);
-      void ouvrirFichiers({ autorise: () => deverrouille && privees && !enEdition }).catch(() => avis('Impossible d’ouvrir Fichiers.'));
+      void ouvrirFichiers({ source: bouton, autorise: () => deverrouille && privees && !enEdition }).catch(() => avis('Impossible d’ouvrir Fichiers.'));
       return;
     }
     if (bouton.dataset.systeme === 'hp' && autoriseAppPrivee()) {

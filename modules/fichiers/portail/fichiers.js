@@ -72,8 +72,9 @@ function dessinDossier(style) {
 }
 const bouton = (texte, onclick, classe = '', icone) => el('button', { type: 'button', classe: 'fi-bouton ' + classe, onclick }, icone ? dessin(icone) : null, texte ? el('span', { texte }) : null);
 
-export async function ouvrirFichiers({ autorise = () => true } = {}) {
+export async function ouvrirFichiers({ source = document.activeElement, autorise = () => true } = {}) {
   if (!autorise() || restaurerFenetre('fichiers') || document.querySelector('.fichiers-fenetre')) return;
+  const pageSource = source?.closest('[data-page-id]')?.dataset.pageId;
   // Le jeton anti-CSRF est redemandé ici : ce module peut tenir sa propre copie de connexion.js (versions d'URL différentes selon l'écoute).
   const session = await etatSession();
   if (session?.connecte && session.csrf) setCsrf(session.csrf);
@@ -125,8 +126,6 @@ export async function ouvrirFichiers({ autorise = () => true } = {}) {
   const nombre = (n) => n + (n > 1 ? ' éléments' : ' élément');
   const lire = (p) => api(CHEMIN + 'liste?' + new URLSearchParams({ chemin: p }));
   const cleElement = (e) => e.entree ?? e.rel;
-  // Sortie toujours visible, même en plein écran (la barre de fenêtre est masquée) : pilule ronde ✕ à droite des commandes.
-  const quitter = () => pilule(boutonIcone('Fermer Fichiers', () => fenetre.close(), ICO.fermer, 'fi-quitter'));
   const boutonIcone = (nom, f, icone, classe = '') => {
     const b = bouton('', f, classe, icone);
     b.setAttribute('aria-label', nom);
@@ -142,7 +141,7 @@ export async function ouvrirFichiers({ autorise = () => true } = {}) {
 
   if (!etat.ok || !etat.donnees?.actif) {
     dessinerFil();
-    commandes.append(fil, quitter());
+    commandes.append(fil);
     // Aucun détail technique (nom de variable, chemin) : l'administrateur trouve la marche à suivre dans le guide d'exploitation.
     fil.replaceChildren(el('h1', { texte: 'Fichiers' }));
     zone.replaceChildren(el('div', { classe: 'fi-vide fi-etat-vide' }, dessin(ICO.dossier),
@@ -276,7 +275,7 @@ export async function ouvrirFichiers({ autorise = () => true } = {}) {
       controle('Explorer', () => aller(chemin), null, typeof destination === 'string'));
     commandes.replaceChildren(el('div', { classe: 'fi-navigation' }, navigation, fil), segments,
       el('div', { classe: 'fi-actions-principales' }, actions,
-        pilule(boutonIcone('Rechercher', () => basculerRecherche(true), ICO.recherche, 'fi-loupe')), quitter()));
+        pilule(boutonIcone('Rechercher', () => basculerRecherche(true), ICO.recherche, 'fi-loupe'))));
   }
   function basculerSelection(actif) {
     selMode = actif;
@@ -936,9 +935,15 @@ export async function ouvrirFichiers({ autorise = () => true } = {}) {
       if (!r.ok) { etat.textContent = r.donnees?.erreur ?? 'Enregistrement impossible.'; d.classList.add('erreur'); return false; }
       d.classList.remove('erreur'); propre = zoneTexte.value; version = r.donnees.modifie; majEtat(); return true;
     };
-    const avantFermer = (minimiser) => minimiser || zoneTexte.value === propre || boite('Abandonner les modifications ?',
-      el('p', { texte: '« ' + e.nom + ' » contient des modifications non enregistrées.' }), { valider: 'Abandonner', danger: true });
-    verifierBrouillon = avantFermer;
+    let abandonConfirme = false;
+    const avantFermer = async (minimiser) => {
+      if (minimiser || zoneTexte.value === propre) return true;
+      abandonConfirme = await boite('Abandonner les modifications ?',
+        el('p', { texte: '« ' + e.nom + ' » contient des modifications non enregistrées.' }), { valider: 'Abandonner', danger: true });
+      return abandonConfirme;
+    };
+    // L’accueil ferme l’éditeur puis Fichiers, avant que l’événement close de l’éditeur ait pu s’exécuter.
+    verifierBrouillon = (minimiser) => (!d.open && abandonConfirme) || avantFermer(minimiser);
     zoneTexte.addEventListener('input', majEtat);
     d.addEventListener('keydown', (ev) => { if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 's') { ev.preventDefault(); enregistrer(); } });
     const barreEditeur = el('header', {}, el('h2', { texte: e.nom, title: e.nom }));
@@ -1011,9 +1016,13 @@ export async function ouvrirFichiers({ autorise = () => true } = {}) {
       removeEventListener('session-expiree', sortie);
       document.body.classList.remove('fichiers-ouvert');
       fenetre.remove();
+      // Un redimensionnement de l’accueil peut remplacer le lanceur pendant l’ouverture de Fichiers.
+      if (pageSource && !source.isConnected && [document.body, document.getElementById('pages')].includes(document.activeElement)) {
+        document.querySelector(`[data-page-id="${CSS.escape(pageSource)}"] [data-systeme="fichiers"]`)?.focus({ preventScroll: true });
+      }
     }, { once: true });
     document.body.append(fenetre, feuilles);
-    equiperFenetre(fenetre, entete, { id: 'fichiers', titre: 'Fichiers', systeme: 'fichiers', privee: true, autorise,
+    equiperFenetre(fenetre, entete, { id: 'fichiers', titre: 'Fichiers', systeme: 'fichiers', privee: true, source, autorise,
       avantFermer: (minimiser) => minimiser || !verifierBrouillon || verifierBrouillon(false),
       surVisibilite: (visible) => document.body.classList.toggle('fichiers-ouvert', visible) });
   }
