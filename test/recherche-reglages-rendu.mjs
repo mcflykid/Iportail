@@ -65,6 +65,7 @@ try {
       && (!${q(groupe ?? '')} || b.closest('section')?.querySelector('h2')?.textContent === ${q(groupe ?? '')}))`;
     const ouvrirResultat = async (libelle) => {
       await chercher(libelle);
+      assert.ok(await evaluer(`Boolean(${action(libelle, 'Réglages')})`), libelle);
       await evaluer(`${action(libelle, 'Réglages')}.click()`);
       await attendre(`!!${elem(titre)} /* ${libelle} */`);
       return evaluer(`${elem(titre)}.textContent`);
@@ -91,7 +92,7 @@ try {
     assert.equal(await evaluer(`Boolean(${action('Fichiers')})`), false);
     await touche('Escape');
     await chercher('Freebox');
-    assert.ok(await evaluer(`Boolean(${action('Réseau')})`));
+    assert.equal(await evaluer(`Boolean(${action('Réseau')})`), false, 'Réseau suit la disponibilité du module Freebox');
     await touche('Escape');
 
     async function verifierDestination({ label, id }) {
@@ -101,7 +102,7 @@ try {
       await fermerReglages();
     }
     assert.ok(REGLAGES_RECHERCHABLES.length);
-    for (const reglage of REGLAGES_RECHERCHABLES) await verifierDestination(reglage);
+    for (const reglage of REGLAGES_RECHERCHABLES.filter((r) => r.section !== 'reseau')) await verifierDestination(reglage);
 
     for (const [width, height, mobile] of [[390, 844, true], [834, 1194, true], [1440, 900, false]]) {
       await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile });
@@ -144,9 +145,9 @@ try {
     await evaluer("sessionStorage.removeItem('nexus-privees')");
     await cdp('Page.reload');
     await attendre(`!!${elem('body.session-ouverte ' + recherche)}`);
-    assert.equal(await ouvrirResultat('Réseau'), 'Général');
-    assert.equal(await evaluer(`Boolean(${elem(dialogue + ' [data-destination="reseau"]')})`), false);
-    await fermerReglages();
+    await chercher('Réseau');
+    assert.equal(await evaluer(`Boolean(${action('Réseau')})`), false);
+    await touche('Escape');
 
     // Même index que la recherche : le test doit détecter un ancien résultat malgré le repli.
     const index = await evaluer(`performance.getEntriesByType('resource').find(r => new URL(r.name).pathname === '/app/recherche-reglages.js').name`);
@@ -163,7 +164,7 @@ try {
     }
     assert.deepEqual(await evaluer('erreursRecette'), []);
   }
-  console.log(`${REGLAGES_RECHERCHABLES.length} destinations vérifiées et deux destinations fictives détectées.`);
+  console.log(`${REGLAGES_RECHERCHABLES.filter((r) => r.section !== 'reseau').length} destinations vérifiées et deux destinations fictives détectées.`);
 } finally {
   await chrome?.fermer();
   await app.arreterModules();

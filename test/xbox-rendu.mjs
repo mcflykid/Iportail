@@ -2,9 +2,7 @@
 // Utilisation : PLAYWRIGHT_MODULE=… CHROMIUM_BIN=… SORTIE=<dossier> node test/xbox-rendu.mjs [prefixe] [etat,…]
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { once } from 'node:events';
-import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises';
-import { Duplex } from 'node:stream';
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { creerApplication } from './serveur-fixture.mjs';
@@ -22,50 +20,6 @@ const dossier = await mkdtemp(join(tmpdir(), 'xbox-donnees-'));
 const utilisateur = 'recette-xbox';
 const motDePasse = randomBytes(24).toString('hex');
 let application, code, etat = 'complet';
-
-function dechunk(octets) {
-  const morceaux = [];
-  let debut = 0;
-  while (debut < octets.length) {
-    const fin = octets.indexOf('\r\n', debut);
-    const taille = Number.parseInt(octets.toString('ascii', debut, fin), 16);
-    if (!taille) break;
-    debut = fin + 2;
-    morceaux.push(octets.subarray(debut, debut + taille));
-    debut += taille + 2;
-  }
-  return Buffer.concat(morceaux);
-}
-async function repondreSansPort(route) {
-  const requete = route.request();
-  const entetes = await requete.allHeaders();
-  const url = new URL(requete.url());
-  const corps = requete.postDataBuffer() ?? Buffer.alloc(0);
-  const reponse = [];
-  const socket = new Duplex({ read() {}, write(bloc, _, fin) { reponse.push(bloc); fin(); } });
-  Object.defineProperty(socket, 'remoteAddress', { value: '127.0.0.1' });
-  const fin = once(socket, 'finish');
-  application.admin.emit('connection', socket);
-  delete entetes['transfer-encoding'];
-  const champs = Object.entries({ ...entetes, host: url.host, connection: 'close', 'content-length': corps.length });
-  socket.push(Buffer.from([requete.method() + ' ' + url.pathname + url.search + ' HTTP/1.1',
-    ...champs.map(([n, v]) => n + ': ' + v), '', ''].join('\r\n')));
-  if (corps.length) socket.push(corps);
-  await fin; socket.destroy();
-  const brut = Buffer.concat(reponse);
-  const separation = brut.indexOf('\r\n\r\n');
-  const lignes = brut.subarray(0, separation).toString('latin1').split('\r\n');
-  const ligne = lignes.shift();
-  const headers = {};
-  for (const l of lignes) {
-    const i = l.indexOf(':'), nom = l.slice(0, i).toLowerCase(), v = l.slice(i + 1).trim();
-    headers[nom] = nom === 'set-cookie' && headers[nom] ? headers[nom] + '\n' + v : v;
-  }
-  const donnees = brut.subarray(separation + 4);
-  const body = headers['transfer-encoding'] === 'chunked' ? dechunk(donnees) : donnees;
-  delete headers['transfer-encoding']; delete headers.connection;
-  await route.fulfill({ status: Number(ligne.split(' ')[1]), headers, body });
-}
 
 const d = JSON.parse(await readFile(new URL('./exemples/catalogue.json', import.meta.url), 'utf8'));
 d.reglages.apparence = 'automatique';
@@ -192,7 +146,8 @@ async function parcours(page, label) {
   verifier(await page.locator('.xbox-gamertag').textContent() === 'PortailDemo', 'profil affiché après liaison accordée');
   await page.evaluate(() => document.querySelectorAll('dialog[open]').forEach((x) => x.close()));
 }
-const origine = 'http://127.0.0.1:8081';
+await new Promise(ok => application.admin.listen(0, '127.0.0.1', ok));
+const origine = 'http://127.0.0.1:' + application.admin.address().port;
 const TAILLES = [['iphone', 430, 932, true], ['ipad', 1024, 1366, true], ['ipad-paysage', 1366, 1024, true], ['bureau', 1440, 900, false]];
 const noms = etatsDemandes ?? Object.keys(ETATS);
 const moteurs = process.env.MOTEUR === 'webkit' ? [['webkit', webkit]] : [['chromium', chromium]];
@@ -204,7 +159,7 @@ try {
       page.setDefaultTimeout(8000);
       const erreurs = []; const errs = () => erreurs.join('|');
       page.on('pageerror', (e) => { erreurs.push(e.message); console.log('PAGEERROR', e.message); });
-      await page.route('**/*', (route) => route.request().url().startsWith(origine + '/') ? repondreSansPort(route) : route.abort());
+      await page.route('**/*', (route) => route.request().url().startsWith(origine + '/') ? route.continue() : route.abort());
       await page.goto(origine);
       const statutConnexion = await page.evaluate(async (data) => (await fetch('/admin/api/connexion', { method: 'POST',
         headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) })).status, { utilisateur, motDePasse });
@@ -239,4 +194,8 @@ try {
     }
     await navigateur.close();
   }
-} catch (e) { console.error(e); process.exitCode = 1; } finally { process.exit(process.exitCode ?? 0); }
+} catch (e) { console.error(e); process.exitCode = 1; } finally {
+  await application.arreterModules();
+  await new Promise(ok => { application.admin.close(ok); application.admin.closeAllConnections(); });
+  await rm(dossier, { recursive: true, force: true });
+}
