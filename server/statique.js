@@ -28,7 +28,7 @@ export function versionner(texte, version) { return texte.replace(MOTIF_ADRESSE,
 
 export function creerStatique(racine, { cache = 'no-cache', version = null } = {}) {
   const base = realpathSync(racine);
-  const reecrits = new Map();   // chemin réel -> { empreinte, corps } (fichiers réécrits, gardés en mémoire)
+  const reecrits = new Map();   // chemin réel -> { etag, corps } (fichiers réécrits, gardés en mémoire)
   return function servir(req, res, cheminRelatif, { csp, cacheReponse = cache } = {}) {
     let rel;
     try { rel = decodeURIComponent(cheminRelatif); } catch { return repondreErreur(res, 400); }
@@ -46,19 +46,18 @@ export function creerStatique(racine, { cache = 'no-cache', version = null } = {
       // Les adresses réécrites changent avec la version, même si le fichier source est identique.
       const identite = `${st.size}-${st.mtimeMs}${reecrire ? '-' + version : ''}`;
       const etag = '"' + createHash('sha1').update(identite).digest('hex').slice(0, 16) + '"';
+      let corps;
       if (reecrire) {
         let e = reecrits.get(reel);
         if (!e || e.etag !== etag) { const corps = Buffer.from(versionner(readFileSync(reel, 'utf8'), version)); e = { etag, corps }; reecrits.set(reel, e); }
-        enTetesSecurite(res, { cache: cacheReponse });
-        if (csp) res.setHeader('Content-Security-Policy', csp);
-        if (req.headers['if-none-match'] === etag) { res.writeHead(304, { ETag: etag }); return res.end(); }
-        res.writeHead(200, { 'Content-Type': type, 'Content-Length': e.corps.length, ETag: etag });
-        return req.method === 'HEAD' ? res.end() : res.end(e.corps);
+        corps = e.corps;
       }
       enTetesSecurite(res, { cache: cacheReponse });
+      if (reecrire && csp) res.setHeader('Content-Security-Policy', csp);
       if (req.headers['if-none-match'] === etag) { res.writeHead(304, { ETag: etag }); return res.end(); }
-      res.writeHead(200, { 'Content-Type': type, 'Content-Length': st.size, ETag: etag });
+      res.writeHead(200, { 'Content-Type': type, 'Content-Length': corps?.length ?? st.size, ETag: etag });
       if (req.method === 'HEAD') return res.end();
+      if (corps) return res.end(corps);
       createReadStream(reel).on('error', () => res.destroy()).pipe(res);
     } catch { return repondreErreur(res, 404); }
   };

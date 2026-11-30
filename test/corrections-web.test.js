@@ -10,11 +10,11 @@ import { creerMeteo } from '../server/meteo.js';
 
 const lire = (chemin) => readFileSync(new URL('../' + chemin, import.meta.url), 'utf8');
 
-// Petite réponse HTTP factice : on ne garde que le statut et les en-têtes.
+// Petite réponse HTTP factice pour vérifier le statut, les en-têtes et le corps.
 function faireReponse() {
   const r = { statut: 0, entetes: {}, setHeader(n, v) { this.entetes[n.toLowerCase()] = v; },
     writeHead(s, e = {}) { this.statut = s; for (const [n, v] of Object.entries(e)) this.entetes[n.toLowerCase()] = v; },
-    end() {}, destroy() {} };
+    end(corps) { this.corps = corps; }, destroy() {} };
   return r;
 }
 
@@ -34,7 +34,7 @@ test('statique : l’ETag d’un fichier réécrit change avec la version ?v=', 
   assert.equal(servir('NOUVELLE', { 'if-none-match': nouvelle.entetes.etag }).statut, 304);
 });
 
-test('statique : préserve les ETag et les réponses HEAD et 304 des fichiers bruts et versionnés', (t) => {
+test('statique : préserve le cache, la CSP, HEAD et 304 pour les fichiers bruts et versionnés', (t) => {
   const dossier = mkdtempSync(join(tmpdir(), 'statique-etag-'));
   t.after(() => rmSync(dossier, { recursive: true, force: true }));
   const texteHtml = '<script src="./main.js"></script>';
@@ -51,17 +51,28 @@ test('statique : préserve les ETag et les réponses HEAD et 304 des fichiers br
     const empreinte = createHash('sha1').update(`${size}-${mtimeMs}${suffixe}`).digest('hex').slice(0, 16);
     const etagAttendu = `"${empreinte}"`;
     const servir = creerStatique(dossier, { version: versionServeur });
+    const options = { csp: "default-src 'self'", cacheReponse: 'private, no-store' };
     const initiale = faireReponse();
-    servir({ method: 'HEAD', headers: {} }, initiale, nom);
+    servir({ method: 'HEAD', headers: {} }, initiale, nom, options);
     assert.equal(initiale.statut, 200);
     assert.equal(initiale.entetes.etag, etagAttendu);
     assert.equal(initiale.entetes['content-length'], taille);
+    assert.equal(initiale.entetes['cache-control'], 'private, no-store');
+    assert.equal(initiale.corps, undefined);
+    if (suffixe) assert.equal(initiale.entetes['content-security-policy'], options.csp);
+    else assert.match(initiale.entetes['content-security-policy'], /default-src 'none'/);
 
     const cache = faireReponse();
-    servir({ method: 'GET', headers: { 'if-none-match': etagAttendu } }, cache, nom);
+    servir({ method: 'GET', headers: { 'if-none-match': etagAttendu } }, cache, nom, options);
     assert.equal(cache.statut, 304);
     assert.equal(cache.entetes.etag, etagAttendu);
+    assert.equal(cache.entetes['content-security-policy'], initiale.entetes['content-security-policy']);
+    assert.equal(cache.entetes['cache-control'], initiale.entetes['cache-control']);
+    assert.equal(cache.corps, undefined);
   }
+  const versionnee = faireReponse();
+  creerStatique(dossier, { version })({ method: 'GET', headers: {} }, versionnee, 'index.HTML');
+  assert.equal(versionnee.corps.toString(), texteHtml.replace('./main.js', './main.js?v=abc123'));
 });
 
 test('météo : une panne longue ne resert pas indéfiniment l’ancien relevé', async () => {
