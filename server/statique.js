@@ -1,8 +1,8 @@
 // Service de fichiers statiques : liste blanche d'extensions, anti-traversée de dossiers.
 import { createReadStream, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { join, extname, sep, resolve } from 'node:path';
-import { createHash } from 'node:crypto';
-import { enTetesSecurite, repondreErreur } from './securite.js';
+import { createHash, randomBytes } from 'node:crypto';
+import { CSP, enTetesSecurite, repondreErreur } from './securite.js';
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
@@ -26,7 +26,7 @@ export function empreinteDossiers(dossiers) {
 const MOTIF_ADRESSE = /(['"`(])((?:\.{1,2}\/|\/app\/|\/admin\/app\/)[A-Za-z0-9_\/.-]+\.(?:js|css))(['"`)])/g;
 export function versionner(texte, version) { return texte.replace(MOTIF_ADRESSE, (_, a, chemin, b) => `${a}${chemin}?v=${version}${b}`); }
 
-export function creerStatique(racine, { cache = 'no-cache', version = null } = {}) {
+export function creerStatique(racine, { cache = 'no-cache', version = null, hoteNonce = '' } = {}) {
   const base = realpathSync(racine);
   const reecrits = new Map();   // chemin réel -> { etag, corps } (fichiers réécrits, gardés en mémoire)
   return function servir(req, res, cheminRelatif, { csp, cacheReponse = cache } = {}) {
@@ -52,10 +52,18 @@ export function creerStatique(racine, { cache = 'no-cache', version = null } = {
         if (!e || e.etag !== etag) { const corps = Buffer.from(versionner(readFileSync(reel, 'utf8'), version)); e = { etag, corps }; reecrits.set(reel, e); }
         corps = e.corps;
       }
-      enTetesSecurite(res, { cache: cacheReponse });
-      if (reecrire && csp) res.setHeader('Content-Security-Policy', csp);
-      if (req.headers['if-none-match'] === etag) { res.writeHead(304, { ETag: etag }); return res.end(); }
-      res.writeHead(200, { 'Content-Type': type, 'Content-Length': corps?.length ?? st.size, ETag: etag });
+      const jsd = extension === '.html' && hoteNonce && req.headers.host?.toLowerCase() === hoteNonce;
+      enTetesSecurite(res, { cache: jsd ? 'private, no-store' : cacheReponse });
+      const politique = (reecrire && csp) || CSP;
+      if (jsd) {
+        // Cloudflare reprend le nonce de l’en-tête pour son script. Un 304 pourrait réassocier un nouveau nonce à l’ancien corps.
+        const nonce = randomBytes(16).toString('base64');
+        res.setHeader('Content-Security-Policy', politique.replace("script-src 'self'", `script-src 'self' 'nonce-${nonce}'`));
+      } else {
+        if (reecrire && csp) res.setHeader('Content-Security-Policy', csp);
+        if (req.headers['if-none-match'] === etag) { res.writeHead(304, { ETag: etag }); return res.end(); }
+      }
+      res.writeHead(200, { 'Content-Type': type, 'Content-Length': corps?.length ?? st.size, ...(!jsd && { ETag: etag }) });
       if (req.method === 'HEAD') return res.end();
       if (corps) return res.end(corps);
       createReadStream(reel).on('error', () => res.destroy()).pipe(res);
