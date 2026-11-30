@@ -211,7 +211,7 @@ try {
       assert.equal(statutConnexion, 200);
       await page.evaluate(() => sessionStorage.setItem('nexus-privees', '1'));
       await page.reload();
-      await page.waitForTimeout(1500); 
+      await page.waitForTimeout(1500);
       if (process.env.INTERACTIONS) { await parcours(page, nomMoteur + '/' + taille + '/' + colorScheme); await page.close(); continue; }
       for (const nomEtat of noms) {
         etat = nomEtat;
