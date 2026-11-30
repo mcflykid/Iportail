@@ -1038,11 +1038,11 @@ function blocDocker(w, it) {
   const { conteneur: nom, service } = w.config;
   const avecService = Boolean(service);   // la partie service affiche déjà son propre message de panne
   const compact = normaliser(nom);
-  // Home Assistant garde ses tuiles réseau et Cloudflare les omet en réseau hôte.
+  // Home Assistant peut afficher ses mesures réseau et Cloudflare les masque en réseau hôte.
   const maison = service === 'homeassistant' || /^homeassistant(?:\d+)?$/.test(compact);
   const reseau = maison || !SERVICES_SANS_RESEAU.has(service) && !/^cloudflared?(?:\d+)?$/.test(compact);
   const enDebit = w.config.reseau === 'debit';
-  const grille = el('div', { classe: 'metriques mesures-conteneur' + (reseau ? '' : ' sans-reseau'),
+  const grille = el('div', { classe: 'metriques mesures-conteneur sans-reseau',
     role: 'group', 'aria-label': 'Mesures du conteneur' });
   const pastille = el('i', { classe: 'badge-etat gris', role: 'img', 'aria-label': 'Chargement…' });
   const etat = el('span', { classe: 'resume' });
@@ -1058,9 +1058,11 @@ function blocDocker(w, it) {
     if (reseau) {
       const unite = enDebit ? 'o/s' : 'o';
       for (const [libelle, valeur] of [['↓ RX', enDebit ? c?.rx : c?.rxTotal], ['↑ TX', enDebit ? c?.tx : c?.txTotal]]) {
-        mesures.push(celluleMetrique(libelle, Number.isFinite(valeur) ? formatMesure(valeur, unite) : '–', 12));
+        if (Number.isFinite(valeur)) mesures.push(celluleMetrique(libelle, formatMesure(valeur, unite), 12));
       }
     }
+    grille.classList.toggle('sans-reseau', mesures.length === 2);
+    grille.classList.toggle('reseau-partiel', mesures.length === 3);
     grille.replaceChildren(...mesures);
   }
 
@@ -1130,7 +1132,7 @@ function conteneurWidget(w, it) {
     + (sansApiMaison ? ' conteneur-maison' : ''),
     el('header', {}, el('h3', {}, docker
       ? actionDetailConteneur(nomC, titreConteneur, { classe: 'conteneur-titre', titre, mesures: docker.mesures, formater: formatMesure })
-      : titreConteneur), etat), docker?.grille, extra, docker?.pastille);   // convention : CPU, RAM, RX, TX toujours sur la première ligne
+      : titreConteneur), etat), docker?.grille, extra, docker?.pastille);
   // Teinte propre à chaque conteneur, stable à partir de son nom.
   let teinte = 0; for (const ch of String(nomC || w.label || '')) teinte = (teinte * 31 + ch.charCodeAt(0)) % 360;
   noeud.style.setProperty('--teinte', String(teinte));

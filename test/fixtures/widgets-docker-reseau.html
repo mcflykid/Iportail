@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Recette locale des mesures Docker</title>
+<link rel="stylesheet" href="/web/public/style.css">
+<body>
+<main id="cartes"></main>
+<output id="resultat"></output>
+<script type="module">
+  import { fabriquerWidget } from '/web/public/widgets.js';
+
+  const cartes = document.querySelector('#cartes');
+  const sortie = document.querySelector('#resultat');
+  const nom = 'proxy-portail-fictif';
+  const base = { nom, cpu: 2, memoire: 12000, rxTotal: 0, txTotal: 3000 };
+  const synchroniser = () => new Promise((resolve) => setTimeout(resolve, 0));
+  const refresh = [];
+  let releve = base;
+  let maintenant = Date.now();
+  Date.now = () => maintenant;
+  window.setInterval = (action) => refresh.push(action);
+  const fetchNatif = window.fetch.bind(window);
+  window.fetch = async (url, options) => {
+    if (url === '/admin/api/prive/conteneurs') {
+      return { ok: true, json: async () => ({ elements: [
+        releve, { ...releve, nom: 'tunnel-fictif', rx: 100, tx: 200 },
+      ] }) };
+    }
+    if (url.startsWith('/admin/api/prive/service-riche/')) {
+      return { ok: true, json: async () => ({}) };
+    }
+    return fetchNatif(url, options);
+  };
+
+  function verifier(condition, message) {
+    if (!condition) throw new Error(message);
+  }
+  function ajouter(w, h, reseau, conteneur = nom, service) {
+    const carte = fabriquerWidget({ type: 'prive-conteneur', config: { conteneur, reseau, service, mesures: service === 'cloudflared' ? 'docker' : 'toutes' } }, { w, h });
+    carte.style.width = w === 2 ? '172px' : '364px';
+    carte.style.height = h === 2 ? '172px' : '364px';
+    cartes.append(carte);
+    return carte;
+  }
+  function verifierCarte(carte, reseau, valeurs, contexte) {
+    const grille = carte.querySelector('.mesures-conteneur');
+    const cellules = [...grille.children];
+    const libelles = cellules.map((cellule) => cellule.querySelector('.lib').textContent);
+    verifier(libelles.join(',') === ['CPU', 'RAM', ...reseau].join(','), `${contexte} : ${grille.textContent} [${libelles.join(', ')}]`);
+    verifier(grille.classList.contains('sans-reseau') === !reseau.length, `${contexte} : classe de grille`);
+    const colonnes = getComputedStyle(grille).gridTemplateColumns;
+    const attendues = carte.classList.contains('large') ? cellules.length : 2;
+    verifier(colonnes.split(' ').length === attendues, `${contexte} : ${attendues} colonnes attendues, obtenu ${colonnes}`);
+    verifier(cellules.slice(2).map((cellule) => cellule.querySelector('b').textContent).join(',') === valeurs.join(','),
+      `${contexte} : valeurs réseau`);
+    verifier(!grille.querySelector('[tabindex], button, a[href]'), `${contexte} : grille hors de la tabulation`);
+    const cadre = carte.getBoundingClientRect();
+    for (const cellule of cellules) {
+      const r = cellule.getBoundingClientRect();
+      verifier(r.left >= cadre.left - 1 && r.right <= cadre.right + 1 && r.bottom <= cadre.bottom + 1,
+        `${contexte} : cellule hors carte`);
+    }
+  }
+
+  try {
+    for (const largeur of [390, 834, 1280]) {
+      cartes.style.width = largeur + 'px';
+      for (const sombre of [false, true]) {
+        document.documentElement.classList.toggle('sombre', sombre);
+        document.body.classList.toggle('sombre', sombre);
+        cartes.replaceChildren();
+        refresh.length = 0;
+        releve = base;
+        maintenant += 5000;
+        const formats = [[2, 2], [4, 2], [4, 4]].map(([w, h]) => ({
+          debit: ajouter(w, h, 'debit'),
+          cumul: ajouter(w, h, 'cumul'),
+          masque: ajouter(w, h, 'debit', 'tunnel-fictif', 'cloudflared'),
+        }));
+        const services = [ajouter(4, 2, 'debit', nom, 'sonarr'), ajouter(4, 4, 'debit', nom, 'radarr')];
+        await synchroniser();
+        for (const carte of services) verifierCarte(carte, [], [], 'Service avec mesures Docker');
+        for (const { debit, cumul, masque } of formats) {
+          verifierCarte(debit, [], [], 'Premier relevé sans débit');
+          verifierCarte(cumul, ['↓ RX', '↑ TX'], ['0 o', '3 Ko'], 'Cumul initial');
+          verifierCarte(masque, [], [], 'Réseau volontairement masqué');
+        }
+        for (const [mesures, libelles, valeurs] of [
+          [{ rx: 0, tx: '9' }, ['↓ RX'], ['0 o/s']],
+          [{ rx: null, tx: 1200 }, ['↑ TX'], ['1,2 Ko/s']],
+          [{}, [], []],
+          [{ rx: 200, tx: 0 }, ['↓ RX', '↑ TX'], ['200 o/s', '0 o/s']],
+        ]) {
+          const bouton = formats[0].debit.querySelector('button');
+          bouton.focus();
+          releve = { ...base, ...mesures, rxTotal: null, txTotal: 0 };
+          maintenant += 5000;
+          refresh.forEach((action) => action());
+          await synchroniser();
+          verifier(document.activeElement === bouton, 'Focus perdu au rafraîchissement');
+          for (const carte of services) verifierCarte(carte, libelles, valeurs, 'Service avec mesures Docker');
+          for (const { debit, cumul } of formats) {
+            verifierCarte(debit, libelles, valeurs, 'Débit rafraîchi');
+            verifierCarte(cumul, ['↑ TX'], ['0 o'], 'Cumul partiel');
+          }
+        }
+      }
+    }
+    sortie.textContent = 'OK';
+  } catch (erreur) {
+    sortie.textContent = erreur.stack || String(erreur);
+  }
+  await fetch('/resultat', { method: 'POST', body: sortie.textContent });
+</script>
+</body>
+</html>

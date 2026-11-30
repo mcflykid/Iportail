@@ -793,7 +793,7 @@ body.sombre .menu-contextuel .menu-danger { color: #ff858a; }
 .prive-carte.conteneur.large:not(.haut) { gap: 5px; padding: 13px 15px; justify-content: flex-start; }   /* même marge en bas qu'aux côtés */   /* le filet sous les mesures est centré entre le texte et les tuiles : 10 px de chaque côté */
 .prive-carte.conteneur.large:not(.haut) .metriques:not(.metriques-service) {
   flex: none;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--colonnes-docker, 4), minmax(0, 1fr));
   gap: 3px 8px;
   padding: 2px 9px 5px;
   border-bottom: 1px solid rgb(255 255 255 / .10);
@@ -815,7 +815,7 @@ body.sombre .menu-contextuel .menu-danger { color: #ff858a; }
 
 /* Grand (4×4) : tuiles de service au-dessus de la liste paginée. */
 .prive-carte.conteneur.large.haut { gap: 7px; padding: 13px 15px; }
-.prive-carte.conteneur.large.haut .metriques:not(.metriques-service) { grid-template-columns: repeat(4, minmax(0, 1fr)); flex: none; align-content: start; padding-bottom: 10px; border-bottom: 1px solid rgb(255 255 255 / .10); }   /* même filet de séparation que le Moyen */
+.prive-carte.conteneur.large.haut .metriques:not(.metriques-service) { grid-template-columns: repeat(var(--colonnes-docker, 4), minmax(0, 1fr)); flex: none; align-content: start; padding-bottom: 10px; border-bottom: 1px solid rgb(255 255 255 / .10); }   /* même filet de séparation que le Moyen */
 .prive-carte.conteneur.large.haut .liste-api { gap: 8px; }   /* Grand / Énorme : mesures, puis tuiles de l'API, puis la liste qui prend toute la place restante (comme le Moyen, en plus haut) */
 .prive-carte.conteneur.large.haut .metriques-service { flex: none; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--tuile-ecart); }
 .prive-carte.conteneur.large.haut .metriques-service > .metrique { padding: 6px 10px; }
@@ -2571,7 +2571,7 @@ body.sombre .choix-ios-dialogue {
 }
 
 .conteneur.conteneur-maison.sans-extra.large > .metriques {
-  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: stretch; flex: 1;
+  display: grid; grid-template-columns: repeat(var(--colonnes-docker, 4), minmax(0, 1fr)); align-items: stretch; flex: 1;
 }
 .conteneur.conteneur-maison.sans-extra.large .metrique { justify-content: center; }
 .conteneur.conteneur-maison.sans-extra.large .metrique > b { font-size: 19px; }
@@ -2579,15 +2579,14 @@ body.sombre .choix-ios-dialogue {
 /* Les mesures Docker complètent le service, avec une rangée compacte sous son contenu. */
 .prive-carte.conteneur.large.avec-mesures-conteneur > .mesures-conteneur:not(.metriques-service) {
   flex: none;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--colonnes-docker, 4), minmax(0, 1fr));
   justify-items: stretch;
   gap: 2px;
   padding: 0;
   border: 0;
 }
-.prive-carte.conteneur.large.avec-mesures-conteneur > .mesures-conteneur.sans-reseau:not(.metriques-service) {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
+.mesures-conteneur.sans-reseau { --colonnes-docker: 2; }
+.mesures-conteneur.reseau-partiel { --colonnes-docker: 3; }
 .avec-mesures-conteneur > .mesures-conteneur > .metrique {
   gap: 0;
   padding-block: 2px;
@@ -2611,9 +2610,6 @@ body.sombre .choix-ios-dialogue {
   flex: 1;
   align-content: center;
   border: 0;
-}
-.prive-carte.conteneur.sans-extra > .mesures-conteneur.sans-reseau {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .prive-carte.conteneur.service-seul:not(.large) > .metriques-service {
   display: grid;
