@@ -44,6 +44,60 @@ test('les associations radio et Ethernet priment, seule une preuve rattache au s
   assert.doesNotMatch(JSON.stringify(arbre), /203\.0\.113\.42/);
 });
 
+test('le port amont déclaré prime et les appareils conservent leurs segments observés', () => {
+  const netgear = hoteReseau('Netgear GS308E', 12);
+  const xbox = hoteReseau('Xbox Series S', 40, { switch_name: 'Netgear' });
+  const lampe = hoteReseau('Lampe AiDot', 44, { access: 'wifi' });
+  function relever(portAmontNetgear, detecte, ids = [2, 4]) {
+    const portsBox = ids.map(id => ({ id, link: 'up', mac_list: id === detecte ? [netgear.l2ident.id] : [] }));
+    const topologie = construireReseau({ hotes: [netgear, xbox, lampe], portsBox, portAmontNetgear });
+    const box = topologie.arbre.enfants[0];
+    const ethernet = box.enfants.find(n => n.id === 'ethernet');
+    const parent = [ethernet, ...ethernet.enfants].find(n => n.enfants.some(e => e.id === 'netgear'));
+    return { topologie, parent, box };
+  }
+  const { topologie, parent, box } = relever('4', null, []);
+  assert.equal(parent.id, 'box-4', 'le port déclaré existe même sans télémétrie');
+  assert.equal(topologie.diagnosticAmontNetgear, null);
+  const commutateur = parent.enfants.find(n => n.id === 'netgear');
+  const console = commutateur.enfants.find(n => n.nom === 'Xbox Series S');
+  assert.equal(console.lien, 'netgear');
+  assert.equal(console.portSwitch, null);
+  assert.equal(box.enfants.find(n => n.id === 'wifi-indetermine').enfants[0].nom, 'Lampe AiDot');
+  const { lien, bande, portBox, portSwitch } = topologie.appareils.find(a => a.nom === 'Lampe AiDot');
+  assert.deepEqual({ lien, bande, portBox, portSwitch }, { lien: 'wifi', bande: null, portBox: null, portSwitch: null });
+  assert.equal(relever('4', null).parent.id, 'box-4');
+  assert.equal(relever(undefined, null).parent.id, 'ethernet');
+  assert.equal(relever('', 2).parent.id, 'box-2');
+  assert.equal(relever('4', 4).topologie.diagnosticAmontNetgear, null);
+  const conflit = relever('4', 2);
+  assert.equal(conflit.parent.id, 'box-4');
+  assert.equal(conflit.topologie.appareils.find(a => a.nom === 'Netgear GS308E').portBox, 4);
+  assert.match(conflit.topologie.diagnosticAmontNetgear, /port Freebox 4 déclaré, port 2 détecté/);
+  for (const invalide of ['0', '2.5', '9', '2x', '3']) {
+    assert.equal(relever(invalide, null).parent.id, 'ethernet');
+    const repli = relever(invalide, 2);
+    assert.equal(repli.parent.id, 'box-2');
+    assert.match(repli.topologie.diagnosticAmontNetgear, /NETGEAR_PORT_AMONT_FREEBOX invalide/);
+  }
+});
+
+test('l’inventaire journalise un conflit de câblage sans répéter le même diagnostic', async (t) => {
+  const dossier = await mkdtemp(join(tmpdir(), 'reseau-amont-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  const d = reseauSimule();
+  const messages = [];
+  let date = 1_800_000_000_000;
+  const inventaire = creerInventaireReseau({
+    fichier: join(dossier, 'supervision.sqlite'), horloge: () => date,
+    lireSources: async () => ({ ...d, portAmontNetgear: '4' }), reglages: () => ({}), journal: message => messages.push(message),
+  });
+  await inventaire.lire();
+  date += 31_000;
+  await inventaire.lire();
+  assert.deepEqual(messages, ['[reseau] Netgear GS308E : port Freebox 4 déclaré, port 2 détecté. Port déclaré utilisé.']);
+});
+
 
 test('les trois lecteurs natifs bornent les requêtes et réutilisent les accès existants', async () => {
   const d = reseauSimule();

@@ -24,6 +24,7 @@ function avecBase(fichier, action) {
 
 export function creerInventaireReseau({ fichier, lireSources, coffre, reglages, noterDiscord, horloge = Date.now, journal = () => {} }) {
   let cache, enCours, echecJusqua = 0, minuteur, actif = false;
+  let dernierDiagnosticAmontNetgear = null;
   function notifier(db, centre, appareil, date, variante = 'incident') {
     const choix = choixNotification(reglages(), TYPE, {}, { date, test: variante === 'test' });
     if (!choix.active) return null;
@@ -122,6 +123,10 @@ export function creerInventaireReseau({ fichier, lireSources, coffre, reglages, 
         } else {
           const date = horloge();
           const topologie = construireReseau(brut);
+          if (topologie.diagnosticAmontNetgear !== dernierDiagnosticAmontNetgear) {
+            dernierDiagnosticAmontNetgear = topologie.diagnosticAmontNetgear;
+            if (dernierDiagnosticAmontNetgear) journal('[reseau] ' + dernierDiagnosticAmontNetgear);
+          }
           const routeur = topologie.arbre.enfants[0];
           for (const bande of new Set(brut.bandesWifi ?? [])) {
             if (!['2,4', '5', '6'].includes(bande)) continue;

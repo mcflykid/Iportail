@@ -95,7 +95,7 @@ function portsParMac(ports) {
 }
 
 export function construireReseau({ hotes, box = {}, connexion, portsBox, portsSwitch, stations, interfacesNas,
-  profils = [], alias, sensibles = [] }) {
+  profils = [], alias, portAmontNetgear, sensibles = [] }) {
   if (!Array.isArray(hotes)) throw new Error('Réseau indisponible');
   const racine = noeud('internet', 'Internet', 'internet', {
     etat: connexion?.state === 'up' ? 'en-ligne' : connexion?.state === 'down' ? 'hors-ligne' : 'indisponible',
@@ -150,9 +150,19 @@ export function construireReseau({ hotes, box = {}, connexion, portsBox, portsSw
     ?? (hotesSwitch.length === 1 ? hotesSwitch[0] : null);
   const macsSwitch = trouveSwitch ? identifiants(trouveSwitch) : [];
   const portParNom = ports.filter((p) => p.link !== 'down' && liste(p.mac_list).some((e) => /gs308e/i.test(e?.name ?? '')));
-  const amont = macsSwitch.map((m) => macBox.get(m)).find(Number.isInteger)
+  const amontDetecte = macsSwitch.map((m) => macBox.get(m)).find(Number.isInteger)
     ?? port(trouveSwitch?.switch_port?.id ?? trouveSwitch?.switch_port)
     ?? (portParNom.length === 1 ? port(portParNom[0].id) : null);
+  const amontSaisi = String(portAmontNetgear ?? '').trim();
+  const amontDeclare = /^[1-8]$/.test(amontSaisi) && (!ports.length || portsReseau.has(Number(amontSaisi)))
+    ? Number(amontSaisi) : null;
+  const amont = amontDeclare ?? amontDetecte;
+  let diagnosticAmontNetgear = null;
+  if (amontSaisi && amontDeclare === null) {
+    diagnosticAmontNetgear = 'NETGEAR_PORT_AMONT_FREEBOX invalide ou absent des ports remontés. Détection automatique utilisée.';
+  } else if (amontDeclare !== null && amontDetecte !== null && amontDeclare !== amontDetecte) {
+    diagnosticAmontNetgear = `Netgear GS308E : port Freebox ${amontDeclare} déclaré, port ${amontDetecte} détecté. Port déclaré utilisé.`;
+  }
   let commutateur;
   function switchLocal(porte) {
     if (!commutateur) {
@@ -216,7 +226,8 @@ export function construireReseau({ hotes, box = {}, connexion, portsBox, portsSw
     const points = [h.access, h.interface, typeof point === 'string' ? point : point?.name, point?.type, point?.kind, h.switch_name]
       .filter((v) => typeof v === 'string').join(' ');
     const bande = bandeWifi(station?.bande ?? h.band ?? point?.band);
-    const local = macs.map((m) => macBox.get(m)).find(Number.isInteger) ?? port(h.switch_port?.id ?? h.switch_port ?? h.port);
+    const local = (h === trouveSwitch ? amont : null)
+      ?? macs.map((m) => macBox.get(m)).find(Number.isInteger) ?? port(h.switch_port?.id ?? h.switch_port ?? h.port);
     const aval = macs.map((m) => macSwitch.get(m)).find(Number.isInteger) ?? null;
     const wifi = Boolean(station || bande || /wifi|wi-fi|wireless|wlan/i.test(points) || personnalisation?.segment === 'wifi');
     const viaSwitch = !wifi && (aval !== null || local !== null && local === amont || /netgear|gs308e/i.test(points) || personnalisation?.segment === 'netgear');
@@ -257,7 +268,7 @@ export function construireReseau({ hotes, box = {}, connexion, portsBox, portsSw
     appareils.push({ ...appareil, observe: false });
     autres.push(appareil);
   }
-  return { arbre: racine, appareils, autres, compteurs: compterReseau(appareils) };
+  return { arbre: racine, appareils, autres, compteurs: compterReseau(appareils), diagnosticAmontNetgear };
 }
 
 // Un export déjà disponible sur le LAN peut donner la télémétrie des ports. Pas d’authentification ni de commande.

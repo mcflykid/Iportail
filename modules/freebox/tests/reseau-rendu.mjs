@@ -19,8 +19,13 @@ const moteurNavigateur = (playwright.default ?? playwright)[moteur];
 const dossier = await mkdtemp(join(tmpdir(), 'freebox-reseau-'));
 const captures = process.argv[2];
 if (captures) await mkdir(captures, { recursive: true });
-const env = { DEV: '1', EXIGER_2FA: '0', FREEBOX_URL: 'http://192.168.99.254', FREEBOX_APP_TOKEN: 'jeton-fictif' };
+const env = { DEV: '1', EXIGER_2FA: '0', FREEBOX_URL: 'http://192.168.99.254', FREEBOX_APP_TOKEN: 'jeton-fictif',
+  NETGEAR_PORT_AMONT_FREEBOX: '2' };
 const simulation = reseauSimule();
+const netgear = simulation.hotes.find(h => h.primary_name === 'Netgear GS308E');
+for (const p of simulation.portsBox) p.mac_list = p.mac_list?.filter(({ mac }) => mac !== netgear.l2ident.id);
+Object.assign(simulation.hotes.find(h => h.primary_name === 'Xbox Series S'), { active: true, switch_name: 'Netgear' });
+Object.assign(simulation.hotes.find(h => h.primary_name === 'Lampe AiDot'), { active: true, unavailable: false, access: 'wifi' });
 const donnees = JSON.parse(await readFile(new URL('../../../test/exemples/catalogue.json', import.meta.url), 'utf8'));
 donnees.reglages.apparence = 'automatique';
 donnees.reglages.apparenceAuto = { mode: 'systeme' };
@@ -196,6 +201,13 @@ try {
         }
         assert.match(await page.locator('.fbr-resume').textContent(), /En ligne.*Hors ligne.*Nouveaux/);
         assert.equal(await page.locator('.freebox-reseau-zone').evaluate((n) => n.scrollWidth <= n.clientWidth + 1), true, 'pas de débordement');
+        const ethernet = page.locator('.fbr-branche[data-segment="ethernet"]').filter({ hasText: 'Ethernet Freebox' });
+        const portAmont = ethernet.locator('[data-noeud="port"]').filter({ has: page.locator('.fbr-port > strong').getByText('Port 2', { exact: true }) });
+        const switchConfigure = portAmont.locator('[data-noeud="switch"]');
+        assert.match(await switchConfigure.locator('.fbr-switch').textContent(), /Netgear GS308E/);
+        assert.equal(await switchConfigure.locator(':scope > .fbr-arbre > li > .fbr-appareil').filter({ hasText: 'Xbox Series S' }).count(), 1);
+        const wifiInconnu = page.locator('.fbr-branche[data-segment="wifi"]').filter({ hasText: 'Wi-Fi · bande inconnue' });
+        assert.equal(await wifiInconnu.locator('.fbr-appareil').filter({ hasText: 'Lampe AiDot' }).count(), 1);
         await capturer('reseau');
         if (width === 1920 && colorScheme === 'light') {
           const nbTotal = await page.locator('.fbr-appareil').count();
@@ -203,7 +215,7 @@ try {
           assert.equal(await page.locator('.fbr-appareil').count(), 1, 'recherche par IP');
           await page.locator('.fbr-recherche').fill('');
           await page.getByRole('button', { name: 'Hors ligne', exact: true }).click();
-          assert.equal(await page.locator('.fbr-appareil').count(), 3, 'filtre hors ligne');
+          assert.equal(await page.locator('.fbr-appareil').count(), 2, 'filtre hors ligne');
           await page.getByRole('button', { name: 'Tout', exact: true }).click();
           assert.equal(await page.locator('.fbr-appareil').count(), nbTotal);
           await page.getByRole('button', { name: 'Fiche Freebox' }).first().click();
@@ -225,11 +237,11 @@ try {
           assert.match(await page.evaluate(() => document.activeElement?.textContent ?? ''), /Apple TV Ethernet/, 'le focus revient sur le nœud de la carte');
           // … et depuis le volet replié des appareils hors ligne : il s’ouvre pour accueillir le focus.
           await page.locator('.fbr-hors summary').click();
-          await page.locator('.fbr-hors .fbr-appareil', { hasText: 'Xbox Series S' }).click();
+          await page.locator('.fbr-hors .fbr-appareil', { hasText: 'PC portable' }).click();
           await page.locator('.fbr-fiche').waitFor();
           await page.locator('.fbr-hors').count();
           await page.locator('.fbr-retour').click();
-          assert.match(await page.evaluate(() => document.activeElement?.textContent ?? ''), /Xbox Series S/, 'le focus revient sur l’appareil hors ligne');
+          assert.match(await page.evaluate(() => document.activeElement?.textContent ?? ''), /PC portable/, 'le focus revient sur l’appareil hors ligne');
           // Depuis l’Aperçu : accès repérable à la carte.
           await page.locator('#freebox-tab-0').click();
           await page.locator('.freebox-acces-carte').waitFor();

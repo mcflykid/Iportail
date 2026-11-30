@@ -177,7 +177,7 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
     const [donnees, interfacesNas, portsSwitch] = await Promise.all([
       freebox.lireTopologie(), dsmReseau.lire?.().catch(() => null), lirePortsNetgear(env.NETGEAR_PORTS_URL, appelerNatif),
     ]);
-    return { ...donnees, interfacesNas, portsSwitch, alias: env.RESEAU_ALIAS,
+    return { ...donnees, interfacesNas, portsSwitch, portAmontNetgear: env.NETGEAR_PORT_AMONT_FREEBOX, alias: env.RESEAU_ALIAS,
       profils: profilsReseau(env, nomsCameras(env), configurationAiDot(coffre)?.adresses ?? adressesAiDot()) };
   }
   function adressesAiDot() {

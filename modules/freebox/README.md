@@ -16,4 +16,6 @@ Depuis la fusion de l’app Réseau, Freebox porte aussi la topologie (Ethernet,
 
 `ouvrirFreebox({ rubrique: 'Réseau' })` ouvre directement la rubrique. Les anciens placements « Réseau » (Dock, page, dossier), le widget réseau, le long appui Freebox, la recherche et les liens vers Réglages › Réseau y mènent ; voir `redirigerReseauHistorique` dans `web/public/modules-apps.js`. La disposition enregistrée n’est jamais réécrite.
 
-Recette navigateur (Chromium + Playwright hors dépôt) : `node modules/freebox/tests/reseau-rendu.mjs <dossier-captures> dock|page|deux`.
+Quand le câblage a été vérifié, définir `NETGEAR_PORT_AMONT_FREEBOX` dans l’environnement du conteneur iPortail avec le numéro du port Ethernet **sur la Freebox**. Le réglage accepte un entier de 1 à 8, présent dans les ports remontés par la Freebox si cette liste est disponible. La valeur est facultative. Une valeur invalide est ignorée. Si la détection indique un port différent, le port déclaré détermine la branche. Les valeurs invalides et les conflits sont signalés dans le journal du serveur.
+
+Recette navigateur avec Playwright installé hors du dépôt. Indiquer son module dans `PLAYWRIGHT_MODULE` et, pour WebKit, définir `PLAYWRIGHT_ENGINE=webkit`. Lancer `node modules/freebox/tests/reseau-rendu.mjs <dossier-captures> dock|page|deux`.
