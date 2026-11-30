@@ -61,10 +61,18 @@ export const ICONES = Object.freeze({
     contour: ['M50 12a38 38 0 1 0 0 76 38 38 0 0 0 0-76z'],
     surface: ['M50 12a38 38 0 1 0 0 76 38 38 0 0 0 0-76z'],
     accent: ['path', 'M43 36.5v27a3 3 0 0 0 4.6 2.5l21-13.5a3 3 0 0 0 0-5L47.6 34a3 3 0 0 0-4.6 2.5z'] },
+  kavita:       { dossier: 'apps', role: 'contenu',
+    contour: ['M50 30C40 22 26 20 14 24v48c12-4 26-2 36 8 10-10 24-12 36-8V24C74 20 60 22 50 30z', 'M50 30v50'],
+    surface: ['M50 30C40 22 26 20 14 24v48c12-4 26-2 36 8 10-10 24-12 36-8V24C74 20 60 22 50 30z'],
+    accent: ['path', 'M64 12h12v28l-6-5-6 5z'] },
+  seerr:        { dossier: 'apps', role: 'gestion',
+    contour: ['M16 18h68a8 8 0 0 1 8 8v42a8 8 0 0 1-8 8H16a8 8 0 0 1-8-8V26a8 8 0 0 1 8-8z', 'M36 88h28'],
+    surface: ['M16 18h68a8 8 0 0 1 8 8v42a8 8 0 0 1-8 8H16a8 8 0 0 1-8-8V26a8 8 0 0 1 8-8z'],
+    accent: ['trait', 'M50 34v26M37 47h26'] },
   tv:           { dossier: 'divers', role: 'equipement',
-    contour: ['M16 20h68a6 6 0 0 1 6 6v40a6 6 0 0 1-6 6H16a6 6 0 0 1-6-6V26a6 6 0 0 1 6-6z', 'M34 86h32'],
-    surface: ['M16 20h68a6 6 0 0 1 6 6v40a6 6 0 0 1-6 6H16a6 6 0 0 1-6-6V26a6 6 0 0 1 6-6z'],
-    accent: ['circle', 50, 46, 8] },
+    contour: ['M16 32h68a8 8 0 0 1 8 8v36a8 8 0 0 1-8 8H16a8 8 0 0 1-8-8V40a8 8 0 0 1 8-8z', 'M36 14l14 18 14-18', 'M26 84v4M74 84v4'],
+    surface: ['M16 32h68a8 8 0 0 1 8 8v36a8 8 0 0 1-8 8H16a8 8 0 0 1-8-8V40a8 8 0 0 1 8-8z'],
+    accent: ['circle', 50, 58, 9] },
   homeassistant: { dossier: 'apps', role: 'domotique',
     contour: ['M10 48 50 14l40 34', 'M20 40v40a6 6 0 0 0 6 6h48a6 6 0 0 0 6-6V40', 'M36 52a20 20 0 0 1 28 0'],
     surface: ['M20 40 50 14l30 26v40a6 6 0 0 1-6 6H26a6 6 0 0 1-6-6z'],
@@ -72,8 +80,9 @@ export const ICONES = Object.freeze({
 });
 
 const num = (n) => String(Math.round(n * 100) / 100);
-function formeAccent([type, ...v]) {
+function formeAccent([type, ...v], accent) {
   if (type === 'circle') return `<circle cx="${v[0]}" cy="${v[1]}" r="${v[2]}"/>`;
+  if (type === 'trait') return `<path d="${v[0]}" fill="none" stroke="${accent}" stroke-width="${REGLES.trait + 1}"/>`;
   if (type === 'rect') return `<rect x="${v[0]}" y="${v[1]}" width="${v[2]}" height="${v[3]}" rx="${v[4]}"/>`;
   return `<path d="${v[0]}"/>`;
 }
@@ -101,7 +110,7 @@ export function construireSVG(id, sombre, taille = TAILLE) {
     `<g transform="translate(${num(decalage)} ${num(decalage)}) scale(${num(echelle)})" filter="url(#o)" stroke-linecap="round" stroke-linejoin="round">` +
     `<g fill="${c.trait}" fill-opacity="${REGLES.remplissage}" stroke="none">${d.surface.map((p) => `<path d="${p}"/>`).join('')}</g>` +
     `<g fill="none" stroke="${c.trait}" stroke-width="${REGLES.trait}">${d.contour.map((p) => `<path d="${p}"/>`).join('')}</g>` +
-    `<g fill="${c.accent}">${formeAccent(d.accent)}</g></g></svg>`;
+    `<g fill="${c.accent}">${formeAccent(d.accent, c.accent)}</g></g></svg>`;
 }
 
 // Luminance relative et rapport de contraste WCAG.

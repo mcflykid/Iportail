@@ -9,11 +9,14 @@ import { ICONES_APPS } from '../web/public/icones-apps.js';
 const racine = new URL('../assets/icons-v2/', import.meta.url);
 const empreinte = (chemin) => createHash('sha256').update(readFileSync(new URL(chemin, racine))).digest('hex');
 
-test('la famille couvre exactement les icônes qui étaient des gabarits génériques', () => {
-  assert.deepEqual(Object.keys(ICONES).sort(), ['bibliotheque', 'fichiers', 'homeassistant', 'maison', 'plex', 'reglages', 'tv']);
+test('la famille couvre les gabarits génériques et les icônes d’apps jugées peu reconnaissables', () => {
+  assert.deepEqual(Object.keys(ICONES).sort(), ['bibliotheque', 'fichiers', 'homeassistant', 'kavita', 'maison', 'plex', 'reglages', 'seerr', 'tv']);
   // Les identifiants du registre ne changent pas : plex et homeassistant gardent leur entrée et leurs alias.
   assert.deepEqual(ICONES_APPS.plex, ['Plex', 'plex.png']);
   assert.deepEqual(ICONES_APPS.homeassistant, ['Home Assistant', 'home-assistant.svg', 'homeassistant.svg']);
+  // Kavita et Seerr gardent leurs libellés, fichiers d’origine et alias (Jellyseerr).
+  assert.deepEqual(ICONES_APPS.kavita, ['Kavita', 'kavita.svg']);
+  assert.deepEqual(ICONES_APPS.seerr, ['Seerr', 'seerr.svg', 'jellyseerr.svg']);
 });
 
 test('chaque PNG de la famille est distinct : plus de gabarit identique partagé entre apps', () => {
@@ -54,4 +57,15 @@ test('les SVG générés sont plein cadre, sans ressource externe et dans la zon
 
 test('la zone de sécurité laisse au moins 20 % de marge de chaque côté', () => {
   assert.ok((1 - REGLES.tailleGlyphe) / 2 >= 0.2);
+});
+
+test('Kavita, Seerr et TV appellent trois usages distincts : rôle de couleur et pictogramme différents', () => {
+  const trio = ['kavita', 'seerr', 'tv'];
+  assert.equal(new Set(trio.map((id) => ICONES[id].role)).size, 3, 'trois tons de fond différents');
+  assert.equal(new Set(trio.map((id) => JSON.stringify(ICONES[id].contour))).size, 3);
+  // Les tracés d’origine de la famille ne reprennent ni logo tiers ni gabarit Apple : tout est dessiné par chemins locaux.
+  for (const id of trio) for (const sombre of [false, true]) assert.doesNotMatch(construireSVG(id, sombre), /<(?:text|image)\b|font/i, id);
+  assert.equal(ICONES.tv.dossier, 'divers');
+  assert.equal(ICONES.kavita.dossier, 'apps');
+  assert.equal(ICONES.seerr.dossier, 'apps');
 });

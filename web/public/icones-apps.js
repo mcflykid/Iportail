@@ -4,6 +4,7 @@ const baseTV = '/assets/icons-v2/divers/tv';
 const dossierApps = '/assets/icons-v2/apps/';
 const dossierAncien = '/assets/icons/';
 export const ICONE_TV = baseTV + '.png';
+const FICHIERS_TV = /^\/assets\/icons-v2\/divers\/tv(?:-sombre)?(?:-180)?\.png$/;
 
 // Le premier fichier d’origine sert aussi de secours à une icône choisie dans l’éditeur.
 export const ICONES_APPS = Object.freeze({
@@ -30,8 +31,17 @@ export const choixIconesGenerees = Object.entries(ICONES_APPS)
   .map(([id, [nom]]) => ({ chemin: dossierApps + id + '.png', nom, groupe: 'Apps' }));
 const choixParChemin = new Map(Object.keys(ICONES_APPS).map((id) => [dossierApps + id + '.png', id]));
 
+// Les noms d’alias (Jellyseerr, homeassistant.svg…) n’ont pas toujours de fichier dans assets/icons :
+// une disposition qui les cite sous un autre identifiant afficherait une image cassée. Aucun choix valide
+// de l’utilisateur ne porte sur un fichier absent, donc l’alias est résolu par son chemin, quel que soit l’identifiant.
+const aliasVersId = new Map(Object.entries(ICONES_APPS).flatMap(([id, [, , ...alias]]) =>
+  alias.flatMap((nom) => [[dossierAncien + nom, id], ['/assets/icons-v2/' + nom, id]])));
+
 function varianteApp(chemin, id, catalogue = false) {
-  if (chemin === ICONE_TV) return { base: baseTV, secours: ICONE_TV };
+  // Les quatre fichiers de TV sont la même icône : un ancien chemin vers un format ou un thème suit le thème courant.
+  if (typeof chemin === 'string' && FICHIERS_TV.test(chemin)) return { base: baseTV, secours: ICONE_TV };
+  const alias = aliasVersId.get(chemin);
+  if (alias) return { base: dossierApps + alias, secours: dossierAncien + ICONES_APPS[alias][1] };
   const choisie = choixParChemin.get(chemin);
   if (choisie) return { base: dossierApps + choisie, secours: dossierAncien + ICONES_APPS[choisie][1] };
   if (!Object.hasOwn(ICONES_APPS, id)) return null;

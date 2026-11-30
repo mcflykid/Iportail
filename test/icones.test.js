@@ -121,6 +121,11 @@ test('les deux thèmes de TV ont les deux tailles PNG et utilisent le petit form
   const chemin = '/assets/icons-v2/divers/tv.png';
   assert.equal(cheminIconeApp(chemin, false), '/assets/icons-v2/divers/tv-180.png');
   assert.equal(cheminIconeApp(chemin, true), '/assets/icons-v2/divers/tv-sombre-180.png');
+  // Anciens chemins vers un format ou un thème de TV : même icône, thème courant.
+  for (const ancien of ['tv-180', 'tv-sombre', 'tv-sombre-180']) {
+    assert.equal(cheminIconeApp('/assets/icons-v2/divers/' + ancien + '.png', true), '/assets/icons-v2/divers/tv-sombre-180.png');
+  }
+  assert.equal(cheminIconeApp('/assets/icons-v2/divers/tv-autre.png', true), '/assets/icons-v2/divers/tv-autre.png');
   assert.equal(cheminIconeApp('/assets/icons/freebox.svg', true), '/assets/icons/freebox.svg');
   verifierVariantes('divers', ['tv']);
   assert.notDeepEqual(entree('divers/tv-180.png'), entree('divers/tv-sombre-180.png'));
@@ -140,6 +145,16 @@ test('les apps du registre ont leurs quatre PNG et résolvent le thème sans mod
     assert.equal(cheminIconeApp(ancien, true, id), '/assets/icons-v2/apps/' + id + '-sombre-180.png');
     assert.notDeepEqual(entree('apps/' + id + '-180.png'), entree('apps/' + id + '-sombre-180.png'));
   }
+  // Alias sans fichier (Jellyseerr) : résolu par son chemin même sous un autre identifiant, sans requête vers un fichier absent.
+  for (const ancien of ['/assets/icons/jellyseerr.svg', '/assets/icons-v2/jellyseerr.svg']) {
+    assert.equal(cheminIconeApp(ancien, false, 'jelly'), '/assets/icons-v2/apps/seerr-180.png');
+    assert.equal(cheminIconeApp(ancien, true, 'jelly'), '/assets/icons-v2/apps/seerr-sombre-180.png');
+    assert.equal(cheminIconeApp(ancien, false), '/assets/icons-v2/apps/seerr-180.png');
+  }
+  assert.equal(cheminIconeApp('/assets/icons/homeassistant.svg', true, 'domotique'), '/assets/icons-v2/apps/homeassistant-sombre-180.png');
+  // Choix de l’utilisateur préservés : une autre icône, un ancien Seerr sous un autre id ou TV restent intacts.
+  assert.equal(cheminIconeApp('/assets/icons/seerr.svg', false, 'autre'), '/assets/icons/seerr.svg');
+  assert.equal(cheminIconeApp('/assets/icons/komga.svg', false, 'kavita'), '/assets/icons/komga.svg');
   assert.equal(cheminIconeApp('/assets/icons/kavita.svg', false, 'plex'), '/assets/icons/kavita.svg');
   assert.equal(cheminIconeApp('/assets/icons-v2/apps/kavita.png', true, 'plex'), '/assets/icons-v2/apps/kavita-sombre-180.png');
   assert.equal(cheminIconeApp('/assets/icons/filebrowser.svg', true, 'filebrowser'), '/assets/icons/filebrowser.svg');
@@ -183,5 +198,17 @@ test('les six familles et les neuf appareils correspondent au registre et figure
       natureDe(id) === 'materiel' && (id === 'netgear' || Object.hasOwn(ACCES, id) || SERVICES_PRIVES.includes(id)));
     verifierSVG(entree(id + '.svg'), id + '.svg');
     assert.ok(page.includes('icons-v2/' + id + '.svg"'));
+  }
+});
+
+test('les PNG de Kavita, Seerr et TV, ainsi que le résolveur, entrent dans le contexte et l’image Docker', () => {
+  const ignore = readFileSync(new URL('../.dockerignore', import.meta.url), 'utf8').split('\n');
+  const dockerfile = readFileSync(new URL('../Dockerfile', import.meta.url), 'utf8');
+  for (const motif of ['!assets/', '!assets/**', '!web/', '!web/**']) assert.ok(ignore.includes(motif), motif);
+  for (const copie of ['COPY assets ./assets', 'COPY web ./web']) assert.ok(dockerfile.includes(copie), copie);
+  // Aucune exclusion de fichier ne vise les variantes sombres ou les petits formats.
+  assert.ok(ignore.every((l) => !/^(?!#|!)\S*(?:\.png|icons-v2|-sombre|-180)/.test(l)));
+  for (const [dossierIcone, id] of [['apps', 'kavita'], ['apps', 'seerr'], ['divers', 'tv']]) {
+    for (const suffixe of ['', '-180', '-sombre', '-sombre-180']) assert.ok(entree(dossierIcone + '/' + id + suffixe + '.png').length > 0);
   }
 });
