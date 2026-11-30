@@ -1,7 +1,7 @@
 import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
 import { api } from '/app/connexion.js';
 import { el, svg } from '/app/dom.js';
-import { debit, degres, duree, lireServeur, octets, pct, rubriques, sante, tonJauge } from './serveur-modele.js';
+import { SEUILS_JAUGE, debit, degres, duree, lireServeur, octets, pct, rubriques, sante, tonJauge } from './serveur-modele.js';
 
 const HEURE = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'Europe/Paris' });
 const JOUR = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' });
@@ -36,9 +36,8 @@ const TONS = { ok: 'En bon état', attention: 'À surveiller', erreur: 'En défa
 const pastille = (ton, libelle = TONS[ton]) => el('span', { classe: 'srv-pastille', 'data-ton': ton }, el('i', { 'aria-hidden': 'true' }), el('span', { texte: libelle }));
 
 // Jauge en pourcentage : valeur, barre colorée par le seuil, légende de l’unité.
-function jauge(valeur, { avecSeuil = true } = {}) {
-  const ton = avecSeuil ? tonJauge(valeur) : 'inconnu';
-  return niveau(el('div', { classe: 'srv-jauge', 'data-ton': ton, role: 'img',
+function jauge(valeur) {
+  return niveau(el('div', { classe: 'srv-jauge', 'data-ton': tonJauge(valeur), role: 'img',
     'aria-label': valeur === null ? 'Non disponible' : pct(valeur) }, el('i')), valeur);
 }
 
@@ -133,7 +132,7 @@ export async function ouvrirApp({ autorise = () => document.body.classList.conta
     const depuis = s.enService !== null ? 'En service depuis ' + duree(s.enService) + (s.demarrage ? ' · démarré le ' + JOUR.format(new Date(s.demarrage)) : '')
       : null;
     return [synthese, tuiles, depuis ? el('p', { classe: 'srv-depuis' }, icone('horloge'), depuis) : null,
-      el('p', { classe: 'srv-aide srv-legende', texte: 'Jauges : orange à partir de ' + 80 + ' %, rouge à partir de ' + 92 + ' %. Valeurs instantanées, sans historique.' })];
+      el('p', { classe: 'srv-aide srv-legende', texte: 'Jauges : orange à partir de ' + SEUILS_JAUGE.attention + ' %, rouge à partir de ' + SEUILS_JAUGE.critique + ' %. Valeurs instantanées, sans historique.' })];
   }
 
   function pageSysteme(s) {
@@ -141,7 +140,7 @@ export async function ouvrirApp({ autorise = () => document.body.classList.conta
       groupe('Processeur et mémoire', 'sys-charge', el('div', { classe: 'srv-tuiles' },
         tuile({ nom: 'Processeur', symbole: 'processeur', valeur: pct(s.cpu), jaugeValeur: s.cpu, aide: 'Occupation actuelle' }),
         tuile({ nom: 'Mémoire', symbole: 'memoire', valeur: pct(s.ram), jaugeValeur: s.ram, aide: 'Part de la RAM utilisée' })),
-      'Pourcentages du temps de calcul et de la mémoire vive. Orange dès 80 %, rouge dès 92 %.'),
+      'Pourcentages du temps de calcul et de la mémoire vive. Orange dès ' + SEUILS_JAUGE.attention + ' %, rouge dès ' + SEUILS_JAUGE.critique + ' %.'),
       groupe('Température et charge', 'sys-temp', el('dl', { classe: 'srv-infos' },
         ligneInfo('Température du processeur', degres(s.temperature.valeur), s.temperature.valeur === null ? 'Sonde non remontée' : TONS[s.temperature.etat]),
         ligneInfo('Charge moyenne sur 5 min', s.charge === null ? null : NOMBRE.format(s.charge), 'Nombre moyen de tâches en attente de calcul')), null),
