@@ -2067,6 +2067,8 @@ button.notification-annonce { align-items: start; }
 
 /* Réglages visiteurs et carte de compte commune. */
 :root {
+  --cible-tactile: calc(44px / var(--zoom-page, 1));
+  --coche-reglages: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 12.5l5 5L20 6.5' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   --reglages-fond: #f2f3f7;
   --reglages-carte: #fff;
   --reglages-trait: #d7d9e2;
@@ -2109,12 +2111,13 @@ body.sombre .connexion-carte .retour { color: #ffaaa4; }
   align-items: center;
   gap: 6px;
   padding: 12px 16px;
-  border-bottom: 1px solid var(--reglages-trait);
-  background: var(--reglages-carte);
+  border-bottom: .5px solid var(--reglages-trait);
+  background: var(--reglages-fond);
 }
-.visiteur-entete h1 { grid-column: 2; margin: 0; font-size: calc(18px * var(--echelle-texte, 1)); }
+.visiteur-entete h1 { grid-column: 2; margin: 0; font-size: calc(17px * var(--echelle-texte, 1)); font-weight: 600; }
+.visiteur-entete h1:focus { outline: none; }
 .visiteur-retour {
-  min-height: 44px;
+  min-height: var(--cible-tactile, 44px);
   border: 0;
   border-radius: 12px;
   color: var(--reglages-accent);
@@ -2122,7 +2125,9 @@ body.sombre .connexion-carte .retour { color: #ffaaa4; }
   font: inherit;
   cursor: pointer;
 }
-.visiteur-retour { grid-column: 1; grid-row: 1; justify-self: start; padding: 0 10px; }
+.visiteur-retour { grid-column: 1; grid-row: 1; justify-self: start; display: inline-flex; align-items: center; gap: 4px; padding: 0 10px 0 4px; font-size: calc(17px * var(--echelle-texte, 1)); }
+/* Chevron « retour » dessiné en CSS : il suit la couleur d'accent et ne dépend d'aucune police. */
+.visiteur-retour::before { content: ''; flex: none; width: 10px; height: 10px; margin-inline: 6px 2px; border-style: solid; border-color: currentColor; border-width: 0 0 2.5px 2.5px; transform: rotate(45deg); }
 .visiteur-colonnes {
   display: grid;
   grid-template-columns: minmax(260px, 34%) minmax(0, 1fr);
@@ -2130,20 +2135,28 @@ body.sombre .connexion-carte .retour { color: #ffaaa4; }
   min-height: 0;
 }
 .visiteur-navigation, .visiteur-contenu { min-width: 0; padding: 20px; overflow: auto; overscroll-behavior: contain; }
-.visiteur-navigation { border-right: 1px solid var(--reglages-trait); }
-.visiteur-contenu h2 { margin: 0 0 16px; font-size: calc(22px * var(--echelle-texte, 1)); }
+.visiteur-navigation { border-right: .5px solid var(--reglages-trait); }
+/* Grand titre de la page ouverte, comme dans Réglages iOS. */
+.visiteur-contenu h2 { margin: 0 4px 18px; font-size: calc(30px * var(--echelle-texte, 1)); font-weight: 700; letter-spacing: -.02em; line-height: 1.15; overflow-wrap: anywhere; }
+.visiteur-contenu h2:focus { outline: none; }
+/* Groupes : titre, carte arrondie, explication — l'organisation des listes de Réglages sur iPhone et iPad. */
+.visiteur-section { margin: 0 0 22px; }
+.visiteur-titre-groupe { margin: 0 16px 6px; font-size: calc(13px * var(--echelle-texte, 1)); font-weight: 600; color: var(--texte-2); }
+.visiteur-pied { margin: 6px 16px 0; font-size: calc(13px * var(--echelle-texte, 1)); line-height: 1.35; color: var(--texte-2); }
 .visiteur-groupe {
-  border: 1px solid var(--reglages-trait);
-  border-radius: 14px;
+  border-radius: 12px;
   background: var(--reglages-carte);
 }
+body.contraste .visiteur-groupe { border: 1px solid var(--reglages-trait); }
+.visiteur-reglette { padding: 4px 0; }
 .visiteur-lien {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   width: 100%;
   min-height: 48px;
-  padding: 9px 13px;
+  padding: 9px 16px;
   background: transparent;
   color: inherit;
   border: 0;
@@ -2151,17 +2164,23 @@ body.sombre .connexion-carte .retour { color: #ffaaa4; }
   font: inherit;
   cursor: pointer;
 }
-.visiteur-lien + .visiteur-lien { border-top: 1px solid var(--reglages-trait); }
-.visiteur-lien:first-child { border-start-start-radius: 13px; border-start-end-radius: 13px; }
-.visiteur-lien:last-child { border-end-start-radius: 13px; border-end-end-radius: 13px; }
-.visiteur-lien span:last-of-type:not(:first-child) { margin-left: auto; color: var(--reglages-accent); }
+.visiteur-lien + .visiteur-lien::before { content: ''; position: absolute; inset: 0 0 auto 16px; height: .5px; background: var(--reglages-trait); }
+.visiteur-lien:has(.visiteur-picto) + .visiteur-lien::before { inset-inline-start: 56px; }
+.visiteur-lien:first-child { border-start-start-radius: 12px; border-start-end-radius: 12px; }
+.visiteur-lien:last-child { border-end-start-radius: 12px; border-end-end-radius: 12px; }
+.visiteur-lien span:last-of-type:not(:first-child) { margin-left: auto; color: var(--texte-2); font-size: calc(20px * var(--echelle-texte, 1)); }
 .visiteur-lien input { margin-left: auto; accent-color: var(--reglages-accent); }
+/* Choix unique : une coche à droite de la ligne choisie, le bouton radio natif reste le contrôle (clavier, lecteur d'écran). */
+.visiteur-lien input[type="radio"] { appearance: none; -webkit-appearance: none; flex: none; width: 22px; height: 22px; margin: 0 0 0 auto; border: 0; background: transparent; }
+.visiteur-lien input[type="radio"]:checked { background: var(--reglages-accent); -webkit-mask: var(--coche-reglages) center / 100% no-repeat; mask: var(--coche-reglages) center / 100% no-repeat; }
+.visiteur-lien:has(input[type="radio"]) { cursor: pointer; }
+.visiteur-lien:has(input:focus-visible) { outline: 2px solid var(--reglages-accent); outline-offset: -3px; }
 .visiteur-lien:hover, .visiteur-lien[aria-current="true"] { background: var(--reglages-selection); }
 .visiteur-picto {
   display: grid;
   place-items: center;
-  width: 27px;
-  height: 27px;
+  width: 28px;
+  height: 28px;
   border-radius: 8px;
   color: #fff;
   background: #47536c;
@@ -2169,7 +2188,7 @@ body.sombre .connexion-carte .retour { color: #ffaaa4; }
 }
 .visiteur-picto[data-picto="accessibilite"] { background: #205db0; }
 .visiteur-picto[data-picto="apparence"] { background: #554487; }
-.visiteur-themes { min-width: 0; margin: 0; padding: 0; border: 0; }
+.visiteur-picto[data-picto="multitache"] { background: #1f7a6e; }
 .compte-portail {
   display: grid;
   align-items: center;
@@ -2198,7 +2217,7 @@ button.compte-portail:hover { background: var(--reglages-selection); }
 .compte-identite { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
 .compte-identite > span { color: var(--texte-2); font-size: calc(13px * var(--echelle-texte, 1)); line-height: 1.35; }
 .compte-deconnexion {
-  min-height: 44px;
+  min-height: var(--cible-tactile, 44px);
   padding: 6px 10px;
   border: 0;
   border-radius: 10px;
@@ -2220,8 +2239,7 @@ body.sombre .visiteur-erreur { color: #ffaaa4; }
 .fenetre-visiteur .visiteur-retour { display: none; }
 @media (max-width: 650px) {
   .fenetre-visiteur { width: 100%; height: 100%; border: 0; border-radius: 0; }
-  .fenetre-visiteur .visiteur-retour:not([hidden]) { display: block; }
-  .visiteur-entete { padding-top: max(12px, env(safe-area-inset-top)); }
+  .visiteur-entete { padding-top: max(12px, env(safe-area-inset-top)); border-bottom-color: transparent; }
   .visiteur-colonnes { grid-template-columns: minmax(0, 1fr); }
   .visiteur-navigation { border-right: 0; }
   .fenetre-visiteur:not(.visiteur-detail) .visiteur-colonnes .visiteur-contenu,
@@ -2452,12 +2470,18 @@ body.reduire-animations .meteo-detail { animation: none; }
 .camera-direct.fenetre-portail .camera-direct-plein-ecran { right: 10px; }
 .fenetre-visiteur { container: visiteur / inline-size; }
 @container visiteur (max-width: 650px) {
+  /* Pile iPhone : le retour nomme la page précédente ; le grand titre de la page remplace celui de la barre. */
+  .fenetre-visiteur .visiteur-retour:not([hidden]) { display: inline-flex; }
+  .visiteur-detail .visiteur-entete h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .visiteur-colonnes { grid-template-columns: minmax(0, 1fr); }
   .visiteur-navigation { border-right: 0; }
+  /* Pas de ligne « sélectionnée » dans la pile : la liste n'est affichée que pour choisir une page. */
+  .visiteur-navigation .visiteur-lien[aria-current="true"]:not(:active) { background: transparent; }
   .fenetre-visiteur:not(.visiteur-detail) .visiteur-colonnes .visiteur-contenu,
   .visiteur-detail .visiteur-colonnes .visiteur-navigation { display: none; }
 }
-
+/* Les titres reçoivent le focus par programme (ouverture, changement de page) : pas d'anneau, comme la barre de Réglages en gestion. */
+body :is(#ecran, .fenetre-portail) :is(h1, h2)[tabindex]:focus-visible { outline: none; box-shadow: none; }
 
 body.edition #cadenas { visibility: hidden; }
 @media (hover: hover) and (pointer: fine) {
@@ -3117,7 +3141,7 @@ body.contraste .carte .etat { color: var(--texte-2); }
 body.contraste :is(#ecran, .fenetre-portail, .menu-contextuel) :is(a[href], button, input, textarea, select, [tabindex]):focus-visible,
 body.contraste .trait-accueil:focus-visible { outline-width: var(--focus-largeur); }
 body.gras { --graisse-accessible: 600; }
-body.gras :is(.etiquette, .carte .etat, .carte figcaption span, .carte .resume, .visiteur-lien, .visiteur-themes, .taille-texte-controles) {
+body.gras :is(.etiquette, .carte .etat, .carte figcaption span, .carte .resume, .visiteur-lien, .taille-texte-controles) {
   font-weight: var(--graisse-accessible);
 }
 
@@ -3130,7 +3154,7 @@ body.reduire-animations .page.defilement-actif > .element { transform: none; fil
 body.reduire-animations :is(.carte.cliquable, .lumiere):active { transform: none; }
 body.reduire-animations .app:is(:hover, :active) .tuile { transform: none; }
 
-.visiteur-lien { min-height: var(--ligne-reglages, 3.25rem); }
+.visiteur-lien { min-height: max(var(--cible-tactile, 44px), var(--ligne-reglages, 3.25rem)); }
 .visiteur-lien > span { min-width: 0; overflow-wrap: normal; }
 .visiteur-picto { flex: 0 0 28px; width: 28px; height: 28px; }
 body.texte-accessibilite .visiteur-navigation .visiteur-lien { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; padding-block: 3px; }

@@ -1120,3 +1120,20 @@ body .ios-fenetre .ios-liste-col .ios-groupe { margin-bottom: 6px; }
 .ios-atelier-champs label:has(input[type="password"], select) { display: grid; gap: 4px; }
 .ios-fenetre .ios-atelier-champs input[type="checkbox"] { width: 20px; min-height: 20px; height: 20px; flex: none; }
 .ios-atelier-champs select { min-width: 0; max-width: 100%; min-height: 38px; font: inherit; }
+
+/* Largeur compacte (pile iPhone) : la liste des catégories devient une liste à groupes, cartes arrondies sur fond de page, comme dans
+   Réglages iOS. En largeur confortable on garde le menu latéral à plat de l'iPad (lignes de 44 pt, décision du 25 novembre 2026). */
+@container reglages (max-width: 720px) {
+  body .ios-surface .ios-fenetre .ios-liste-col, body .ios-surface .ios-fenetre .ios-navigation-haut { background: var(--reg-fond); }
+  body .ios-surface .ios-fenetre .ios-liste-col .ios-groupe { margin-bottom: 20px; }
+  body .ios-surface .ios-fenetre .ios-liste-col .ios-liste { background: var(--reg-carte); border-radius: 12px; overflow: hidden; }
+  body .ios-surface .ios-fenetre .ios-liste-col .ios-ligne { min-height: max(48px, var(--cible-tactile, 44px)); border-radius: 0; background: transparent; }
+  /* La page est réduite sur téléphone (zoom < 1) : le retour garde une cible de 44 pt réels. */
+  .ios-surface .ios-fenetre .ios-barre { grid-template-columns: var(--cible-tactile, 44px) minmax(0, 1fr) var(--cible-tactile, 44px); }
+  .ios-surface .ios-fenetre .ios-barre .ios-retour { width: var(--cible-tactile, 44px); height: var(--cible-tactile, 44px); }
+  body .ios-surface .ios-fenetre .ios-liste-col .ios-ligne + .ios-ligne::before { display: block; left: 58px; }
+  body .ios-surface .ios-fenetre .ios-liste-col .ios-ligne.choisie { background: transparent; }
+  body .ios-surface .ios-fenetre .ios-liste-col .ios-ligne:active { background: var(--reg-actif); }
+}
+/* « Se déconnecter » : bouton neutre à texte rouge, comme une action destructive d'iOS, plutôt qu'une pastille bleue. */
+.ios-fenetre .compte-deconnexion { background: var(--reg-carte); }

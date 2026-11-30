@@ -12,6 +12,17 @@ const TITRES = { general: 'Général', informations: 'Informations', mentions: '
   credits: 'Crédits', multitache: 'Multitâche et fenêtres', accessibilite: 'Accessibilité', apparence: 'Apparence' };
 const PARENTS = { informations: 'general', mentions: 'informations', credits: 'informations' };
 let choix;
+let compteurGroupes = 0;
+
+// Groupe de lignes comme dans l'app Réglages d'iOS : titre au-dessus, carte arrondie, explication dessous.
+// `choix` rend le groupe lisible comme un seul choix (boutons radio) par les lecteurs d'écran.
+function groupeLignes(titre, lignes, { pied, choix: unique = false } = {}) {
+  const idTitre = titre ? `visiteur-groupe-${compteurGroupes += 1}` : null;
+  return el('section', { classe: 'visiteur-section' },
+    titre ? el('h3', { classe: 'visiteur-titre-groupe', id: idTitre, texte: titre }) : null,
+    el('div', { classe: 'visiteur-groupe', ...(unique && { role: 'radiogroup', 'aria-labelledby': idTitre }) }, lignes),
+    pied ? el('p', { classe: 'visiteur-pied', texte: pied }) : null);
+}
 
 function preferences() {
   if (choix) return choix;
@@ -63,7 +74,7 @@ export function carteCompte({ nom, connecte = false, action }) {
 
 export function ouvrirReglagesVisiteur({ connecter, lireReglages, actualiser }) {
   const titreApp = 'Réglages';
-  const titre = el('h1', { id: 'reglages-visiteur-titre', texte: titreApp });
+  const titre = el('h1', { id: 'reglages-visiteur-titre', tabindex: '-1', autofocus: '', texte: titreApp });
   const fenetre = el('dialog', { classe: 'fenetre-visiteur', 'aria-labelledby': titre.id });
   const erreur = el('p', { classe: 'visiteur-erreur', role: 'alert' });
   let section = 'general', detail = false;
@@ -73,7 +84,9 @@ export function ouvrirReglagesVisiteur({ connecter, lireReglages, actualiser }) 
     else { detail = false; dessiner(); }
     fenetre.querySelector(`[data-destination="${precedente}"]`)?.focus();
   }
-  const retour = el('button', { type: 'button', classe: 'visiteur-retour', texte: 'Retour', onclick: revenir });
+  const retour = el('button', { type: 'button', classe: 'visiteur-retour', onclick: revenir });
+  const texteRetour = el('span', { texte: titreApp });
+  retour.append(texteRetour);
   const compte = carteCompte({ action: async () => {
     compte.disabled = true;
     erreur.textContent = '';
@@ -101,10 +114,10 @@ export function ouvrirReglagesVisiteur({ connecter, lireReglages, actualiser }) 
     type: 'button', classe: 'visiteur-lien', 'data-destination': id, onclick: () => aller(id),
   }, icone && el('span', { classe: 'visiteur-picto', 'data-picto': id, 'aria-hidden': 'true', texte: icone }),
   el('span', { texte: TITRES[id] }), el('span', { 'aria-hidden': 'true', texte: '›' }));
-  const sections = [
-    ['general', '⚙'], ['accessibilite', 'Aa'], ['apparence', '◐'], ['multitache', '▣'],
-  ].map(([id, icone]) => lien(id, icone));
-  navigation.append(compte, erreur, el('div', { classe: 'visiteur-groupe' }, sections));
+  const groupesNavigation = [[['general', '⚙']], [['accessibilite', 'Aa'], ['apparence', '◐']], [['multitache', '▣']]]
+    .map((groupe) => groupe.map(([id, icone]) => lien(id, icone)));
+  const sections = groupesNavigation.flat();
+  navigation.append(compte, erreur, ...groupesNavigation.map((lignes) => groupeLignes(null, lignes)));
 
   function changer(modifier) { memoriser(modifier); actualiser(); }
   function dessiner() {
@@ -112,6 +125,9 @@ export function ouvrirReglagesVisiteur({ connecter, lireReglages, actualiser }) 
     const legal = section === 'mentions' || section === 'credits';
     fenetre.classList.toggle('visiteur-informations', legal);
     retour.hidden = !detail;
+    const parent = PARENTS[section] ? TITRES[PARENTS[section]] : titreApp;
+    texteRetour.textContent = parent;
+    retour.setAttribute('aria-label', `Retour à ${parent}`);
     titreSection.textContent = TITRES[section];
     const principale = PARENTS[PARENTS[section]] ?? PARENTS[section] ?? section;
     for (const bouton of sections) bouton.setAttribute('aria-current', bouton.dataset.destination === principale ? 'true' : 'false');
@@ -122,39 +138,40 @@ export function ouvrirReglagesVisiteur({ connecter, lireReglages, actualiser }) 
     }
     const r = lireReglages();
     let corps;
-    if (section === 'general') corps = lien('informations');
-    else if (section === 'informations') corps = [lien('mentions'), lien('credits')];
+    if (section === 'general') corps = groupeLignes(null, lien('informations'));
+    else if (section === 'informations') corps = groupeLignes(null, [lien('mentions'), lien('credits')]);
     else if (section === 'accessibilite') {
-      const options = [...BASCULES, ['etiquettesIO', 'Étiquettes I/O']];
+      const bascule = ([cle, texte]) => {
+        const input = el('input', { type: 'checkbox', role: 'switch', classe: 'ios-switch',
+          checked: cle === 'gras' ? r.accessibilite.gras === true : optionAccessibilite(r.accessibilite, cle),
+          onchange: () => {
+            if (cle === 'etiquettesIO') { memoriserAccessibilite(cle, input.checked); actualiser(); }
+            else changer((p) => { p.accessibilite[cle] = input.checked; });
+          } });
+        return el('label', { classe: 'visiteur-lien' }, el('span', { texte }), input);
+      };
       corps = [
-        controleTailleTexte(r.accessibilite.tailleTexte, (v) => changer((p) => { p.accessibilite.tailleTexte = v; })),
-        el('fieldset', { classe: 'visiteur-themes', 'aria-label': 'Zoom de l’écran' }, el('legend', { texte: 'Zoom de l’écran' }),
-          PALIERS_ZOOM.map(([id, nom]) => el('label', { classe: 'visiteur-lien' }, el('span', { texte: nom }),
-            el('input', { type: 'radio', name: 'zoom-ecran-visiteur', value: id, checked: zoomEcran() === id,
-              onchange: () => { memoriserAccessibilite('zoomEcran', id); appliquerZoomEcran(); } })))),
-        ...options.map(([cle, texte]) => {
-          const input = el('input', { type: 'checkbox', role: 'switch', classe: 'ios-switch',
-            checked: cle === 'gras' ? r.accessibilite.gras === true : optionAccessibilite(r.accessibilite, cle),
-            onchange: () => {
-              if (cle === 'etiquettesIO') { memoriserAccessibilite(cle, input.checked); actualiser(); }
-              else changer((p) => { p.accessibilite[cle] = input.checked; });
-            } });
-          return el('label', { classe: 'visiteur-lien' }, el('span', { texte }), input);
-        }),
+        groupeLignes('Taille du texte', el('div', { classe: 'visiteur-reglette' },
+          controleTailleTexte(r.accessibilite.tailleTexte, (v) => changer((p) => { p.accessibilite.tailleTexte = v; })))),
+        groupeLignes('Zoom de l’écran', PALIERS_ZOOM.map(([id, nom]) => el('label', { classe: 'visiteur-lien' }, el('span', { texte: nom }),
+          el('input', { type: 'radio', name: 'zoom-ecran-visiteur', value: id, checked: zoomEcran() === id,
+            onchange: () => { memoriserAccessibilite('zoomEcran', id); appliquerZoomEcran(); } }))),
+        { pied: 'Propre à cet appareil.', choix: true }),
+        groupeLignes('Affichage', [...BASCULES, ['etiquettesIO', 'Étiquettes I/O']].map(bascule)),
       ];
     }
     else if (section === 'multitache') {
       const mode = lireOuvertureApps();
-      corps = el('fieldset', { classe: 'visiteur-themes' }, el('legend', { texte: 'Ouverture des apps' }),
-        OUVERTURES_APPS.map(([valeur, texte]) => el('label', { classe: 'visiteur-lien' },
-          el('span', { texte }), el('input', { type: 'radio', name: 'ouverture-visiteur', value: valeur,
-            checked: mode === valeur, onchange: async () => { if (!(await choisirOuvertureApps(valeur)) && fenetre.open) dessiner(); } }))));
+      corps = groupeLignes('Ouverture des apps', OUVERTURES_APPS.map(([valeur, texte]) => el('label', { classe: 'visiteur-lien' },
+        el('span', { texte }), el('input', { type: 'radio', name: 'ouverture-visiteur', value: valeur,
+          checked: mode === valeur, onchange: async () => { if (!(await choisirOuvertureApps(valeur)) && fenetre.open) dessiner(); } }))),
+      { choix: true });
     }
-    else corps = el('fieldset', { classe: 'visiteur-themes', 'aria-label': 'Thème du portail' },
-      THEMES.map(([valeur, texte]) => el('label', { classe: 'visiteur-lien' },
-        el('span', { texte }), el('input', { type: 'radio', name: 'theme-visiteur', value: valeur,
-          checked: (r.apparence === 'automatique' && r.apparenceAuto?.mode === 'soleil' ? 'soleil' : r.apparence || 'automatique') === valeur, onchange: () => changer((p) => { p.apparence = valeur; }) }))));
-    contenu.replaceChildren(titreSection, el('div', { classe: 'visiteur-groupe' }, corps));
+    else corps = groupeLignes('Thème du portail', THEMES.map(([valeur, texte]) => el('label', { classe: 'visiteur-lien' },
+      el('span', { texte }), el('input', { type: 'radio', name: 'theme-visiteur', value: valeur,
+        checked: (r.apparence === 'automatique' && r.apparenceAuto?.mode === 'soleil' ? 'soleil' : r.apparence || 'automatique') === valeur,
+        onchange: () => changer((p) => { p.apparence = valeur; }) }))), { choix: true });
+    contenu.replaceChildren(titreSection, ...[corps].flat());
     contenu.scrollTop = 0;
   }
   const entete = el('header', { classe: 'visiteur-entete' }, retour, titre);

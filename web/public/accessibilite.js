@@ -106,7 +106,10 @@ export const lireEchellePortrait = () => echellePortrait;
 export function appliquerZoomEcran() {
   const id = zoomEcran(), palier = PALIERS_ZOOM.find(([nom]) => nom === id)[2];
   const reference = typeof innerWidth === 'number' ? echelleReference(innerWidth, innerHeight) : 1;   // sans fenêtre (tests Node) : pas de réduction
-  document.documentElement.style.setProperty('zoom', String(Math.round(palier * reference * echellePortrait * 1000) / 1000));
+  const zoom = Math.round(palier * reference * echellePortrait * 1000) / 1000;
+  document.documentElement.style.setProperty('zoom', String(zoom));
+  // Taille réelle d'une cible tactile (44 pt) malgré la réduction de la page : les Réglages s'en servent pour ne pas passer sous 44 pt.
+  document.documentElement.style.setProperty('--zoom-page', String(zoom));
   if (id !== zoomApplique || reference * echellePortrait !== echelleAppliquee) {
     zoomApplique = id;
     echelleAppliquee = reference * echellePortrait;
