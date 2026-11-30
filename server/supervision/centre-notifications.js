@@ -160,6 +160,9 @@ const SEUIL_VOLUME = (d) => d === 'principal' ? [90, 88] : [80, 78];
 // Clés : texte (chaîne ou fonction du détail), detail (sorte attendue), aFaire, info (gravité « info »),
 // lieu (affiché dans le titre du Centre quand le texte doit rester tel quel).
 const VARIANTES_PRECISES = {
+  'sauvegarde-synology': {
+    'echec-sauvegarde': { texte: 'La dernière tentative d’une tâche de sauvegarde Synology a échoué.' },
+  },
   conteneurs: {
     'conteneur-arrete': { detail: 'conteneurs', aFaire: 'le redémarrer dans Dockhand.',
       texte: (d) => !d ? 'Un conteneur attendu est arrêté ou en mauvaise santé.'

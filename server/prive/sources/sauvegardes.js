@@ -3,6 +3,10 @@ import { join } from 'node:path';
 import { creerLecteurDsm } from './synology-native.js';
 
 const TACHE_MAX = 20;
+const RESULTATS_DSM = new Map([
+  ['done', 'reussie'], ['fail', 'echec'], ['failed', 'echec'], ['interrupt', 'echec'],
+  ['running', 'en-cours'], ['backuping', 'en-cours'],
+]);
 
 async function sauvegardesPortail(dossier) {
   let derniere = 0, nombre = 0;
@@ -42,7 +46,7 @@ function lireDateDsm(valeur, fuseau) {
   return dates.length ? Math.min(...dates) : null;
 }
 
-function creerSauvegardesDsm(env, appeler) {
+function creerSauvegardesDsm(env, appeler, delaisDsm) {
   const fuseau = new Intl.DateTimeFormat('fr-CA', { timeZone: env.SYNOLOGY_SAUVEGARDES_FUSEAU || 'Europe/Paris',
     year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
   const requete = new URLSearchParams({ api: 'SYNO.Backup.Task', version: '1', method: 'list',
@@ -51,27 +55,51 @@ function creerSauvegardesDsm(env, appeler) {
     const r = await lire('/webapi/entry.cgi?' + requete);
     const taches = r?.data?.task_list;
     if (r?.success !== true || !Array.isArray(taches)) return null;
-    return taches.slice(0, TACHE_MAX).flatMap((tache) => {
+    const releves = [], ids = new Set();
+    for (const tache of taches.slice(0, TACHE_MAX)) {
       const id = tache?.repo_id;
-      if (!Number.isSafeInteger(id) || id < 0 || id > 999_999_999) return [];
-      const date = tache.last_bkp_result === 'done' ? lireDateDsm(tache.last_bkp_end_time || tache.last_bkp_time, fuseau) : null;
-      return [{ id: 'synology-' + id, date }];
-    });
-  }, appeler);
+      if (!Number.isSafeInteger(id) || id < 0 || id > 999_999_999 || ids.has(id)) return null;
+      ids.add(id);
+      // Certaines versions n’exposent le dernier succès et la progression que dans status.
+      let statut;
+      if (Number.isSafeInteger(tache.task_id) && tache.task_id >= 0 && tache.task_id <= 999_999_999) {
+        const params = new URLSearchParams(requete);
+        params.set('method', 'status');
+        params.set('task_id', tache.task_id);
+        params.set('blOnline', 'false');
+        params.set('additional', JSON.stringify(['last_bkp_time', 'last_bkp_result', 'last_bkp_progress', 'last_bkp_success_version']));
+        const r = await lire('/webapi/entry.cgi?' + params).catch(() => null);
+        if (r?.success === true) statut = r.data;
+      }
+      const lireChampDate = (champ) => lireDateDsm(statut?.[champ], fuseau) ?? lireDateDsm(tache[champ], fuseau);
+      const tentative = lireChampDate('last_bkp_time');
+      const progression = statut?.progress?.progress;
+      const resultat = RESULTATS_DSM.get(statut?.last_bkp_result ?? tache.last_bkp_result);
+      const enCours = resultat === 'en-cours' || (Number.isFinite(progression) && progression >= 0 && progression < 100);
+      const etat = enCours ? 'en-cours' : resultat ?? 'inconnu';
+      const succesDeclare = lireChampDate('last_bkp_success_time');
+      const fin = lireChampDate('last_bkp_end_time');
+      // Une progression peut coexister avec le résultat de l’exécution précédente.
+      const date = etat === 'reussie' ? Math.max(succesDeclare ?? 0, fin ?? 0, tentative ?? 0) || null : succesDeclare;
+      releves.push({ id: 'synology-' + id, date, tentative, etat });
+    }
+    return releves;
+  }, appeler, Date.now, delaisDsm);
 }
 
-export function creerLecteurSauvegardes({ env, dossierDonnees, appeler }) {
+export function creerLecteurSauvegardes({ env, dossierDonnees, appeler, delaisDsm }) {
   const dossier = join(dossierDonnees, 'sauvegardes');
   let dsm, configurationDsm;
   return async () => {
     // Recréer la session DSM quand les paramètres du coffre changent.
-    const configuration = [env.SYNOLOGY_URL, env.SYNOLOGY_USERNAME, env.SYNOLOGY_PASSWORD, env.SYNOLOGY_CERT_SHA256];
+    const configuration = [env.SYNOLOGY_URL, env.SYNOLOGY_USERNAME, env.SYNOLOGY_PASSWORD, env.SYNOLOGY_CERT_SHA256,
+      env.SYNOLOGY_SAUVEGARDES_FUSEAU, env.SYNOLOGY_USERNAME_FILE, env.SYNOLOGY_PASSWORD_FILE];
     if (!configurationDsm || configuration.some((v, i) => v !== configurationDsm[i])) {
       configurationDsm = configuration;
-      try { dsm = creerSauvegardesDsm(env, appeler); } catch { dsm = () => null; }
+      try { dsm = creerSauvegardesDsm(env, appeler, delaisDsm); } catch { dsm = () => null; }
     }
     const resultats = await Promise.allSettled([sauvegardesPortail(dossier),
-      Promise.resolve().then(() => dsm ? dsm() : [])]);
+      Promise.resolve().then(() => dsm?.())]);
     return Object.fromEntries(['portail', 'synology'].map((id, i) =>
       [id, resultats[i].status === 'fulfilled' ? resultats[i].value : null]));
   };

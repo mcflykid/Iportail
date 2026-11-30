@@ -4,6 +4,7 @@ import { performance } from 'node:perf_hooks';
 import { choixNotification, creerCentreNotifications, graviteNotification } from './centre-notifications.js';
 import { SERVICES_SUIVIS, SOURCES_SAUVEGARDES } from './services-types.js';
 import { noterJournal } from './journal.js';
+import { lireSauvegardeSynology, preparerSuiviSauvegardesSynology, releverSauvegardeSynology } from './sauvegardes-synology.js';
 import { PAS as PAS_SERVICES } from './stockage.js';
 
 export { PAS_SERVICES };
@@ -38,6 +39,7 @@ function avecBase(fichier, action) {
         PRIMARY KEY(source, id)
       ) STRICT;
     `);
+    preparerSuiviSauvegardesSynology(db);
     return action(db);
   } finally { db.close(); }
 }
@@ -80,17 +82,18 @@ function listeSauvegardes(db, seuils, maintenant) {
 }
 
 function releverSauvegardes(db, resultats, seuils, maintenant, notifier) {
-  db.prepare('DELETE FROM suivi_sauvegardes WHERE observe <= ?').run(maintenant - DERNIERE_LECTURE);
+  db.prepare("DELETE FROM suivi_sauvegardes WHERE source <> 'synology' AND observe <= ?").run(maintenant - DERNIERE_LECTURE);
   const lire = db.prepare('SELECT date FROM suivi_sauvegardes WHERE source=? AND id=?');
   const enregistrer = db.prepare('INSERT OR REPLACE INTO suivi_sauvegardes VALUES (?, ?, ?, ?)');
   const retirer = db.prepare('DELETE FROM suivi_sauvegardes WHERE source=? AND id=?');
   for (const source of Object.keys(SOURCES_SAUVEGARDES)) {
+    if (source === 'synology') continue;
     const valeurs = resultats?.[source];
     if (!Array.isArray(valeurs)) continue;
     const ids = new Set();
     let journalise = false;
     for (const { id, date } of valeurs.slice(0, 20)) {
-      if (source === 'synology' ? !/^synology-\d{1,9}$/.test(id) : id !== source) continue;
+      if (id !== source) continue;
       ids.add(id);
       if (Number.isSafeInteger(date) && date > 0 && date <= maintenant) {
         // Une sauvegarde plus récente que la précédente observée : ligne du journal d'activité (jamais au premier relevé).
@@ -113,6 +116,7 @@ function releverSauvegardes(db, resultats, seuils, maintenant, notifier) {
   const courantes = listeSauvegardes(db, seuils, maintenant);
   const signal = db.prepare('SELECT 1 FROM suivi_sauvegardes_alertes WHERE source=?');
   for (const source of Object.keys(SOURCES_SAUVEGARDES)) {
+    if (source === 'synology') continue;
     if (!Array.isArray(resultats?.[source])) continue;
     const visibles = courantes.filter((s) => s.source === source);
     if (!visibles.length) {
@@ -125,6 +129,8 @@ function releverSauvegardes(db, resultats, seuils, maintenant, notifier) {
     else db.prepare('DELETE FROM suivi_sauvegardes_alertes WHERE source=?').run(source);
     notifier('sauvegarde-' + source, ancienne ? 'incident' : 'retabli');
   }
+  releverSauvegardeSynology(db, resultats?.synology, seuils.synology, maintenant, notifier,
+    () => noterJournal(db, 'sauvegarde-synology', maintenant));
 }
 
 function lireService(lireReleves, { id, cle }, maintenant) {
@@ -217,7 +223,8 @@ export function creerSuiviServices({ fichier, sondes, lireSauvegardes, horloge =
         const lireReleves = db.prepare(`SELECT date, ok, ms FROM suivi_services_releves
           WHERE service=? AND cle=? AND date>? AND date<=? ORDER BY date`);
         return { services: sondes().flatMap((sonde) => lireService(lireReleves, sonde, maintenant)),
-          sauvegardes: listeSauvegardes(db, seuils, maintenant) };
+          sauvegardes: listeSauvegardes(db, seuils, maintenant),
+          sauvegardeSynology: lireSauvegardeSynology(db, seuils.synology, maintenant) };
       } finally { db.close(); }
     },
     demarrer() {

@@ -124,6 +124,7 @@ export function creerLecteurDsm(env, projection, appeler, horloge = Date.now, { 
       if (url.origin !== entree.origin || url.pathname !== entree.pathname) throw new Error('Requête DSM invalide');
       const cache = dureeCache > 0 ? lectures.get(chemin) : null;
       if (cache?.fin > horloge()) return cache.promesse;
+      if (signal.aborted) return Promise.reject(new Error('Requête DSM indisponible'));
       const promesse = lireJsonNatif(url, { method: 'GET', redirect: 'error', signal, headers: { Cookie: 'id=' + courante.sid } },
         { appeler: transport, types, delai: delaiLecture }).catch(() => { throw new Error('Requête DSM indisponible'); });
       if (dureeCache > 0) {
