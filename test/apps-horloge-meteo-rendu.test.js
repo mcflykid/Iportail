@@ -90,6 +90,44 @@ test('Horloge et Météo sont consultables depuis leurs modules publics', { skip
       assert.ok(weather.rect[0] >= -1 && weather.rect[1] >= -1 && weather.rect[2] <= width + 1 && weather.rect[3] <= height + 1,
         `${contexte} ${JSON.stringify(weather)}`);
       assert.ok(weather.scroll <= 1, `${contexte} ${JSON.stringify(weather)}`);
+      const contrastes = await evaluer(`(() => {
+        const dialogue = document.querySelector('#meteo-detail');
+        const cielInitial = dialogue.dataset.ciel;
+        const fond = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+        const rgb = (css) => {
+          fond.clearRect(0, 0, 1, 1);
+          fond.fillStyle = css;
+          fond.fillRect(0, 0, 1, 1);
+          return [...fond.getImageData(0, 0, 1, 1).data];
+        };
+        const superposer = (dessous, [r, g, b, a], opacite = 1) =>
+          [r, g, b].map((v, i) => dessous[i] + (v - dessous[i]) * a / 255 * opacite);
+        const luminance = (couleur) => couleur.slice(0, 3).reduce((s, composante, i) => {
+          const v = composante / 255;
+          return s + [0.2126, 0.7152, 0.0722][i] * (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+        }, 0);
+        const carte = dialogue.querySelector('.md-carte');
+        const contraste = (fond, selecteur) => {
+          const texte = getComputedStyle(dialogue.querySelector(selecteur));
+          return (luminance(superposer(fond, rgb(texte.color), Number(texte.opacity))) + 0.05) / (luminance(fond) + 0.05);
+        };
+        const resultats = ['jour', 'nuit', 'nuageux', 'pluie', 'orage', 'brouillard', 'neige'].map(ciel => {
+          dialogue.dataset.ciel = ciel;
+          const style = getComputedStyle(dialogue);
+          const haut = rgb(style.getPropertyValue('--ciel-haut').trim());
+          const bas = rgb(style.getPropertyValue('--ciel-bas').trim());
+          // Borne pessimiste : lueur maximale sur la composante la plus claire des deux arrêts.
+          const clair = haut.slice(0, 3).map((v, i) => Math.max(v, bas[i]));
+          const fond = superposer(clair, rgb(style.getPropertyValue('--ciel-lueur').trim()));
+          const fondCarte = superposer(fond, rgb(getComputedStyle(carte).backgroundColor));
+          return [ciel, contraste(fond, '.md-maxmin'), contraste(fond, '.md-source'), contraste(fondCarte, '.md-titre')];
+        });
+        dialogue.dataset.ciel = cielInitial;
+        return resultats;
+      })()`);
+      for (const [ciel, ...rapports] of contrastes) {
+        assert.ok(rapports.every(rapport => rapport >= 4.5), `${contexte} ${ciel} : ${rapports.join(', ')}`);
+      }
       await evaluer('document.querySelector("#meteo-detail [data-commande=fermer]")?.click()');
       await pause(280);
     }
