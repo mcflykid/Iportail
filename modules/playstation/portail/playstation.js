@@ -64,6 +64,16 @@ function carteEtat(titre, etat, detail, pied) {
     etatPuce(etat.libelle, etat.etat), detail ? el('p', { texte: detail }) : null, pied);
 }
 
+// Compteurs de trophées partagés par l’accueil et la vue Trophées : seules les valeurs connues sont affichées.
+function totalTrophees(t) {
+  return t.total !== null ? el('p', { classe: 'ps-total' }, el('b', { texte: nombres.format(t.total) }), ' obtenus') : null;
+}
+
+function metaux(t) {
+  return el('div', { classe: 'ps-metaux' }, METAUX.map(([libelle, cle]) => t[cle] === null ? null
+    : el('span', { 'data-metal': cle }, coupe(), el('b', { texte: nombres.format(t[cle]) }), el('small', { texte: libelle }))));
+}
+
 function vueAccueil(m) {
   const jeu = m.jeuActuel ? { titre: m.jeuActuel, imageId: m.pochetteId, role: 'En cours' }
     : m.jeux[0] ? { ...m.jeux[0], role: 'Dernier jeu' } : null;
@@ -90,9 +100,8 @@ function vueAccueil(m) {
       : el('p', { classe: 'ps-vide', texte: m.compte.etat === 'en-ligne' ? 'Aucun jeu affiché pour le moment.'
         : 'Aucun jeu en cours.' }),
     (t.total !== null || METAUX.some(([, c]) => t[c] !== null)) ? el('section', { classe: 'ps-carte ps-resume-trophees' }, el('h3', { texte: 'Trophées' }),
-      t.total !== null ? el('p', { classe: 'ps-total' }, el('b', { texte: nombres.format(t.total) }), ' obtenus') : null,
-      el('div', { classe: 'ps-metaux' }, METAUX.map(([libelle, cle]) => t[cle] === null ? null
-        : el('span', { 'data-metal': cle }, coupe(), el('b', { texte: nombres.format(t[cle]) }), el('small', { texte: libelle }))))) : null,
+      totalTrophees(t),
+      metaux(t)) : null,
   ];
 }
 
@@ -110,11 +119,10 @@ function vueTrophees(m) {
   const t = m.trophees;
   return [el('h2', { classe: 'ps-titre-vue', texte: 'Trophées' }),
     el('section', { classe: 'ps-carte ps-resume-trophees' },
-      t.total !== null ? el('p', { classe: 'ps-total' }, el('b', { texte: nombres.format(t.total) }), ' obtenus') : null,
+      totalTrophees(t),
       m.niveau !== null ? el('p', {}, 'Niveau ', el('b', { texte: nombres.format(m.niveau) })) : null,
       progression(m.progression, 'Progression vers le niveau suivant'),
-      el('div', { classe: 'ps-metaux' }, METAUX.map(([libelle, cle]) => t[cle] === null ? null
-        : el('span', { 'data-metal': cle }, coupe(), el('b', { texte: nombres.format(t[cle]) }), el('small', { texte: libelle }))))),
+      metaux(t)),
     m.tropheesRecents.length ? el('h3', { classe: 'ps-sous-titre', texte: 'Obtenus récemment' }) : null,
     m.tropheesRecents.length ? el('ul', { classe: 'ps-liste' }, m.tropheesRecents.map((x) => el('li', { classe: 'ps-carte ps-jeu' },
       jaquette(x.titre, x.imageId, 'ps-jaquette-petite'),

@@ -29,12 +29,12 @@ function listeTrophees(valeur) {
 }
 
 // Jeux d’essai originaux, uniquement pour l’aperçu quand aucun compte n’est relié.
-export const JEUX_DEMO = Object.freeze([
+const JEUX_DEMO = Object.freeze([
   { titre: 'Circuit nocturne', minutes: 1230, progression: 42, date: '2026-11-24T17:30:00Z', imageId: null },
   { titre: 'Les Phares de Brume', minutes: 480, progression: 71, date: '2026-11-20T21:10:00Z', imageId: null },
   { titre: 'Atelier des étoiles', minutes: 95, progression: 8, date: '2026-11-11T09:00:00Z', imageId: null },
 ]);
-export const TROPHEES_DEMO = Object.freeze([
+const TROPHEES_DEMO = Object.freeze([
   { titre: 'Premier tour de piste', date: '2026-11-24T17:20:00Z', imageId: null },
   { titre: 'Veilleur de la côte', date: '2026-11-20T22:02:00Z', imageId: null },
 ]);
