@@ -73,22 +73,27 @@ export function lireServeur(d) {
 // Synthèse de l’aperçu : l’état le plus grave rencontré, avec ses causes lisibles.
 export function sante(s) {
   const causes = [];
-  const ajoute = (ton, texteCause, rubrique) => causes.push({ ton, texte: texteCause, rubrique });
-  if (s.raid?.etat === 'erreur') ajoute('erreur', 'RAID dégradé', 'stockage');
+  const ajoute = (id, ton, texteCause, rubrique) => causes.push({ id, ton, texte: texteCause, rubrique });
+  if (s.raid?.etat === 'erreur') ajoute('raid', 'erreur', 'RAID dégradé', 'stockage');
   else if (s.reconstruction !== null && s.reconstruction >= 0 || s.raid?.etat === 'attention') {
-    ajoute('attention', 'Reconstruction du RAID' + (s.reconstruction !== null ? ' : ' + pct(s.reconstruction) : ''), 'stockage');
+    ajoute('raid', 'attention', 'Reconstruction du RAID' + (s.reconstruction !== null ? ' : ' + pct(s.reconstruction) : ''), 'stockage');
   }
-  if (s.temperature.etat === 'erreur') ajoute('erreur', 'Température processeur trop élevée', 'systeme');
-  else if (s.temperature.etat === 'attention') ajoute('attention', 'Température processeur élevée', 'systeme');
+  if (s.temperature.etat === 'erreur') ajoute('temperature', 'erreur', 'Température processeur trop élevée', 'systeme');
+  else if (s.temperature.etat === 'attention') ajoute('temperature', 'attention', 'Température processeur élevée', 'systeme');
   for (const x of s.disques) {
-    if (x.etat === 'erreur') ajoute('erreur', 'Disque ' + x.position + ' en défaut', 'stockage');
-    else if (x.etat === 'attention') ajoute('attention', 'Disque ' + x.position + ' à surveiller', 'stockage');
+    if (x.etat === 'erreur') ajoute('disque-' + x.position, 'erreur', 'Disque ' + x.position + ' en défaut', 'stockage');
+    else if (x.etat === 'attention') ajoute('disque-' + x.position, 'attention', 'Disque ' + x.position + ' à surveiller', 'stockage');
   }
-  if (tonJauge(s.ram) !== 'ok' && s.ram !== null) ajoute(tonJauge(s.ram), 'Mémoire fortement utilisée (' + pct(s.ram) + ')', 'systeme');
-  if (tonJauge(s.cpu) !== 'ok' && s.cpu !== null) ajoute(tonJauge(s.cpu), 'Processeur très sollicité (' + pct(s.cpu) + ')', 'systeme');
+  if (tonJauge(s.ram) !== 'ok' && s.ram !== null) ajoute('memoire', tonJauge(s.ram), 'Mémoire fortement utilisée (' + pct(s.ram) + ')', 'systeme');
+  if (tonJauge(s.cpu) !== 'ok' && s.cpu !== null) ajoute('processeur', tonJauge(s.cpu), 'Processeur très sollicité (' + pct(s.cpu) + ')', 'systeme');
   for (const v of s.volumes) {
-    if (v.occupation !== null && tonJauge(v.occupation) !== 'ok') ajoute(tonJauge(v.occupation), v.nom + ' presque plein (' + pct(v.occupation) + ')', 'stockage');
+    if (v.occupation !== null && tonJauge(v.occupation) !== 'ok') ajoute('volume-' + v.position, tonJauge(v.occupation), v.nom + ' presque plein (' + pct(v.occupation) + ')', 'stockage');
   }
+  // Aucun relevé exploitable : on ne rassure pas, on dit que l’état est inconnu.
+  const releve = s.cpu !== null || s.ram !== null || s.charge !== null || s.temperature.valeur !== null
+    || (s.raid && s.raid.etat !== 'inconnu') || s.volumes.some((v) => v.occupation !== null)
+    || s.disques.some((d) => d.etat !== 'inconnu' || d.temperature !== null);
+  if (!releve && !causes.length) return { ton: 'inconnu', titre: 'Relevés indisponibles', causes };
   const ton = causes.some((c) => c.ton === 'erreur') ? 'erreur' : causes.length ? 'attention' : 'ok';
   const titre = ton === 'ok' ? 'Serveur en bon état' : ton === 'attention' ? 'À surveiller' : 'Anomalie détectée';
   return { ton, titre, causes };

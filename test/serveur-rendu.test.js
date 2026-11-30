@@ -1,0 +1,141 @@
+// Rendu navigateur de l’app Serveur : parcours clavier, retour interne, états vides et erreurs (données fictives).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { randomBytes } from 'node:crypto';
+import { setTimeout as pause } from 'node:timers/promises';
+import { creerApplication } from './serveur-fixture.mjs';
+import { ouvrirChromium, trouverChromium } from '../outils/banc/chromium.mjs';
+
+const chromium = await trouverChromium();
+const l = (libelle, valeur, unite, etat) => ({ libelle, valeur, ...(unite ? { unite } : {}), ...(etat ? { etat } : {}) });
+const SERVEUR = {
+  complet: [200, { demo: false, nom: 'Serveur', mesures: [l('Processeur', 24, '%'), l('Charge 5m', 0.4), l('RAM', 61, '%'), l('Temp. CPU', 47, '°C', 'ok'),
+    l('Démarrage', Date.now() - 86400e3, 'date'), l('RAID', 'Normal', null, 'ok'), l('En service', 90000, 's')],
+  sections: [{ titre: 'Réseau', mesures: [l('Réception', 2_400_000, 'o/s'), l('Émission', 310_000, 'o/s')] }, { titre: 'Ventilation', mesures: [l('Ventilo 1', 1150, 'tr/min')] }],
+  volumes: [{ position: 1, nom: 'Données', utilise: 4e12, libre: 4e12, total: 8e12 }], disques: [{ position: 1, modele: 'Disque <b>fictif</b>', temperature: 33, etat: 'ok' }] }],
+  degrade: [200, { demo: false, nom: 'Serveur', mesures: [l('RAID', 'Dégradé', null, 'erreur'), l('RAM', 95, '%')], sections: [], volumes: [], disques: [] }],
+  deuxalertes: [200, { demo: false, nom: 'Serveur', mesures: [l('RAM', 88, '%'), l('Temp. CPU', 72, '°C', 'attention')], sections: [], volumes: [], disques: [] }],
+  vide: [200, { demo: false, nom: 'Serveur', mesures: [l('Processeur', null, '%'), l('RAM', null, '%'), l('Temp. CPU', null, '°C', 'inconnu'), l('RAID', null, null, 'inconnu')], sections: [], volumes: [], disques: [] }],
+  erreur: [503, {}], expire: [401, {}],
+};
+test('Serveur : parcours, focus, états et erreurs', { skip: !chromium }, async () => {
+  const dossier = await mkdtemp(join(tmpdir(), 'refonte-'));
+  const utilisateur = 'recette-ui', motDePasse = randomBytes(24).toString('hex');
+  let code, scenario = 'complet';
+  const app = creerApplication({ dossierDonnees: dossier, role: 'tout', env: { DEV: '1', EXIGER_2FA: '0' },
+    journal(msg) { code ??= String(msg).match(/Code d'installation .* : ([A-Z0-9-]+)$/)?.[1]; } });
+  assert.ok((await app.auth.installer(code, motDePasse, utilisateur)).ok);
+  const gerer = app.admin.listeners('request')[0];
+  app.admin.removeListener('request', gerer);
+  app.admin.on('request', (req, res) => {
+    const chemin = req.url.split('?')[0];
+    if (chemin === '/temoin') return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(
+      '<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/app/style.css"><body class="session-ouverte"><main id="pages"></main></body></html>');
+    if (chemin === '/admin/api/prive/serveur/nexus') { const [statut, corps] = SERVEUR[scenario]; return res.writeHead(statut, { 'Content-Type': 'application/json' }).end(JSON.stringify(corps)); }
+    return gerer(req, res);
+  });
+  let navigateur;
+  try {
+    await new Promise((ok) => app.admin.listen(0, '127.0.0.1', ok));
+    const origine = 'http://127.0.0.1:' + app.admin.address().port;
+    navigateur = await ouvrirChromium(chromium, join(dossier, 'chromium'), origine);
+    const { appeler, evaluer } = navigateur;
+    const attendre = async (expr) => { for (let i = 0; i < 120 && !(await evaluer(expr)); i++) await pause(30); assert.ok(await evaluer(expr), 'attendu : ' + expr); };
+    await appeler('Page.navigate', { url: origine + '/temoin' });
+    await attendre('document.readyState === "complete"');
+    assert.equal(await evaluer(`fetch('/admin/api/connexion', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ utilisateur: '${utilisateur}', motDePasse: '${motDePasse}' }) }).then(r => r.status)`), 200);
+    const touche = (key, extra = {}) => evaluer(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: '${key}', bubbles: true, ${Object.entries(extra).map(([k, v]) => k + ': ' + v)} }))`);
+    const ouvrir = async (app_, nom, largeur = 1280) => {
+      scenario = nom;
+      await appeler('Emulation.setDeviceMetricsOverride', { width: largeur, height: 820, deviceScaleFactor: 1, mobile: largeur < 700 });
+      await evaluer(`document.querySelectorAll('dialog[open]').forEach(d => d.close())`);
+      await attendre('!document.querySelector("dialog")');
+      await evaluer(`(async () => {
+        const { ouvrirApp } = await import('/app/modules/${app_}/${app_}.js'); ouvrirApp({ autorise: () => true }); })()`);
+      await attendre(app_ === 'serveur' ? 'document.querySelector(".srv-corps")?.getAttribute("aria-busy") === "false"'
+        : 'document.querySelector(".a3d-zone")?.getAttribute("aria-busy") === "false"');
+      await pause(60);
+    };
+    const texte = (sel) => evaluer(`document.querySelector('${sel}')?.textContent ?? ''`);
+    const sansDebordement = (sel) => evaluer(`(() => { const c = document.querySelector('${sel}'); return c.scrollWidth <= c.clientWidth + 1; })()`);
+
+    // ---- Serveur ----
+    await ouvrir('serveur', 'complet');
+    assert.equal(await evaluer('document.querySelectorAll(".srv-onglets [role=tab]").length'), 5);
+    assert.match(await texte('.srv-zone'), /Serveur en bon état/);
+    assert.doesNotMatch(await texte('.serveur-fenetre'), /null|undefined|NaN/);
+    assert.equal(await evaluer('document.querySelector(".srv-retour").hidden'), true);
+    assert.equal(await evaluer('!!document.querySelector(".srv-barre [aria-label^=Fermer]")'), false, 'aucune croix : on sort par la barre d’accueil');
+    // Détail en une action : la tuile Stockage ouvre la rubrique, le retour est explicite et rend le focus à la tuile.
+    await evaluer('document.querySelector("[data-cle=\\"tuile-Stockage\\"]").focus()');
+    await evaluer('document.activeElement.click()');
+    assert.equal(await evaluer('document.querySelector(".srv-retour").hidden'), false);
+    assert.equal(await evaluer('document.querySelector(".srv-onglets [aria-selected=true]").dataset.rubrique'), 'stockage');
+    assert.match(await texte('.srv-zone'), /50 %/);
+    assert.match(await texte('.srv-zone'), /4 To utilisés sur 8 To/);
+    assert.match(await texte('.srv-zone'), /Disque <b>fictif<\/b>/, 'les textes du serveur restent du texte');
+    await evaluer('document.querySelector(".srv-retour").click()');
+    assert.equal(await evaluer('document.activeElement.dataset.cle'), 'tuile-Stockage', 'focus rendu à la tuile');
+    assert.equal(await evaluer('document.querySelector(".srv-retour").hidden'), true);
+    // Clavier sur les rubriques.
+    await evaluer('document.querySelector(".srv-onglets [aria-selected=true]").focus()');
+    await touche('ArrowRight');
+    assert.equal(await evaluer('document.activeElement.dataset.rubrique'), 'systeme');
+    await touche('End');
+    assert.equal(await evaluer('document.activeElement.dataset.rubrique'), 'materiel');
+    assert.match(await texte('.srv-zone'), /1150 tr\/min/);
+    await evaluer('document.querySelector("[data-rubrique=reseau]").click()');
+    assert.match(await texte('.srv-zone'), /2,4 Mo\/s/);
+    assert.equal(await sansDebordement('.srv-corps'), true);
+    // Dernière lecture conservée quand l’actualisation échoue.
+    scenario = 'erreur';
+    await evaluer('document.querySelector(".srv-actualiser").click()');
+    await attendre('/conservée/.test(document.querySelector(".srv-lecture")?.textContent)');
+    assert.match(await texte('.srv-zone'), /2,4 Mo\/s/);
+    // Dégradé, téléphone.
+    await ouvrir('serveur', 'degrade', 390);
+    assert.match(await texte('.srv-zone'), /Anomalie détectée/);
+    assert.match(await texte('.srv-zone'), /RAID dégradé/);
+    assert.equal(await evaluer('document.querySelectorAll(".srv-onglets [role=tab]").length'), 3, 'seules les rubriques avec données (aperçu, système, stockage)');
+    await evaluer('document.querySelector(".srv-cause").click()');
+    assert.equal(await evaluer('document.querySelector(".srv-onglets [aria-selected=true]").dataset.rubrique'), 'stockage');
+    assert.match(await texte('.srv-zone'), /Aucun volume remonté/);
+    assert.equal(await sansDebordement('.srv-corps'), true);
+    // Réponse 200 sans aucune mesure : pas d’état rassurant.
+    await ouvrir('serveur', 'vide');
+    assert.match(await texte('.srv-synthese'), /Relevés indisponibles/);
+    assert.doesNotMatch(await texte('.srv-synthese'), /bon état/);
+    assert.equal(await evaluer('document.querySelector(".srv-synthese").dataset.ton'), 'inconnu');
+    // Deux alertes de même rubrique : le retour rend le focus à l’alerte activée.
+    await ouvrir('serveur', 'deuxalertes');
+    assert.equal(await evaluer('document.querySelectorAll(".srv-cause").length'), 2);
+    for (const i of [0, 1]) {
+      const attendu = await evaluer(`document.querySelectorAll(".srv-cause")[${i}].textContent`);
+      await evaluer(`document.querySelectorAll(".srv-cause")[${i}].focus()`);
+      await evaluer('document.activeElement.click()');
+      await evaluer('document.querySelector(".srv-retour").click()');
+      assert.equal(await evaluer('document.activeElement.textContent'), attendu, 'focus rendu à l’alerte ' + i);
+    }
+    // Erreur puis réessai : le focus reste dans l’app.
+    await ouvrir('serveur', 'erreur');
+    assert.match(await texte('.srv-zone'), /Serveur injoignable/);
+    await evaluer('document.querySelector(".srv-primaire").focus()');
+    scenario = 'complet';
+    await evaluer('document.querySelector(".srv-primaire").click()');
+    await attendre('document.querySelector(".srv-synthese")');
+    assert.equal(await evaluer('document.querySelector("dialog.serveur-fenetre").contains(document.activeElement) && document.activeElement !== document.body'), true);
+    await ouvrir('serveur', 'expire');
+    assert.match(await texte('.srv-zone'), /Session expirée/);
+
+  } finally {
+    await navigateur?.fermer?.();
+    await app.arreterModules();
+    app.admin.closeAllConnections();
+    await new Promise((ok) => app.admin.close(ok));
+    await rm(dossier, { recursive: true, force: true });
+  }
+});

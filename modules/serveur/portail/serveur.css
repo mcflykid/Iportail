@@ -75,6 +75,7 @@ body .serveur-fenetre.fenetre-portail :is(h1, h2, main)[tabindex="-1"]:focus-vis
 
 /* Synthèse de l’état */
 .srv-synthese { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 18px; border-radius: 22px; color: #eafcff; background: linear-gradient(150deg, #03323a, #045160 65%, #033a45); box-shadow: 0 10px 28px -14px #02191e; }
+.srv-synthese[data-ton="inconnu"] { background: linear-gradient(150deg, #2b3438, #3d484d 65%, #2b3438); }
 .srv-synthese[data-ton="attention"] { background: linear-gradient(150deg, #4a3205, #6b4707 65%, #4a3205); }
 .srv-synthese[data-ton="erreur"] { background: linear-gradient(150deg, #5a0f0c, #7d1a15 65%, #4e0d0a); }
 .srv-synthese-icone { inline-size: 56px; block-size: 56px; display: grid; place-items: center; border-radius: 16px; background: #ffffff1f; }

@@ -34,7 +34,7 @@ test('Serveur : les données absentes restent absentes et ne créent pas de rubr
   assert.equal(s.cpu, null);
   assert.equal(s.temperature.valeur, null);
   assert.deepEqual(rubriques(s).map((r) => r.id), ['apercu']);
-  assert.equal(sante(s).ton, 'ok');
+  assert.equal(sante(s).ton, 'inconnu');
   assert.deepEqual(lireServeur(null).volumes, []);
 });
 
@@ -53,4 +53,25 @@ test('Serveur : unités et seuils', () => {
   assert.equal(duree(90_000), '1 j 1 h');
   assert.equal(duree(null), null);
   assert.deepEqual([50, 80, 92, null].map(tonJauge), ['ok', 'attention', 'erreur', 'inconnu']);
+});
+
+test('Serveur : une réponse sans aucune mesure exploitable donne « Relevés indisponibles », jamais un état sain', () => {
+  const vide = { demo: false, nom: 'Serveur', mesures: [l('Processeur', null, '%'), l('RAM', null, '%'), l('Temp. CPU', null, '°C', 'inconnu'),
+    l('RAID', null, null, 'inconnu')], sections: [], volumes: [], disques: [] };
+  const e = sante(lireServeur(vide));
+  assert.equal(e.ton, 'inconnu');
+  assert.equal(e.titre, 'Relevés indisponibles');
+  assert.equal(sante(lireServeur({})).ton, 'inconnu');
+  assert.equal(lireServeur(vide).raid.etat, 'inconnu');
+  // Une seule mesure connue suffit à retrouver un état lisible.
+  vide.mesures[0] = l('Processeur', 10, '%');
+  assert.equal(sante(lireServeur(vide)).ton, 'ok');
+});
+
+test('Serveur : deux alertes d’une même rubrique restent distinctes', () => {
+  const d = complet();
+  d.mesures = d.mesures.map((m) => m.libelle === 'RAM' ? l('RAM', 88, '%') : m.libelle === 'Temp. CPU' ? l('Temp. CPU', 72, '°C', 'attention') : m);
+  const causes = sante(lireServeur(d)).causes.filter((c) => c.rubrique === 'systeme');
+  assert.equal(causes.length, 2);
+  assert.notEqual(causes[0].texte, causes[1].texte);
 });

@@ -116,10 +116,10 @@ export async function ouvrirApp({ autorise = () => document.body.classList.conta
         etat.causes.length
           ? el('ul', { classe: 'srv-causes' }, etat.causes.slice(0, 4).map((c) => el('li', {},
             c.rubrique && rubriques(s).some((r) => r.id === c.rubrique)
-              ? el('button', { type: 'button', classe: 'srv-cause', 'data-cle': 'cause-' + c.rubrique,
-                onclick: () => { origineDetail = true; declencheur = 'cause-' + c.rubrique; choisir(c.rubrique, false, declencheur); }, texte: c.texte })
+              ? el('button', { type: 'button', classe: 'srv-cause', 'data-cle': 'cause-' + c.id,
+                onclick: () => { origineDetail = true; declencheur = 'cause-' + c.id; choisir(c.rubrique, false, declencheur); }, texte: c.texte })
               : c.texte)))
-          : el('p', { texte: s.raid || s.cpu !== null ? 'Aucune anomalie signalée par les relevés disponibles.' : 'Aucun relevé disponible.' })),
+          : el('p', { texte: etat.ton === 'inconnu' ? 'Le serveur ne remonte aucune mesure exploitable pour le moment.' : 'Aucune anomalie signalée par les relevés disponibles.' })),
       s.demo ? el('span', { classe: 'srv-demo', texte: 'Démonstration' }) : null);
     const tuiles = el('div', { classe: 'srv-tuiles' },
       tuile({ nom: 'Processeur', symbole: 'processeur', valeur: pct(s.cpu), jaugeValeur: s.cpu, cible: 'systeme',
