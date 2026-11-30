@@ -35,7 +35,9 @@ function mesures(liste) {
   });
 }
 
-export function sectionsSource(d) {
+const ligneAppareil = (a) => [a.nom || 'Appareil', [a.enLigne ? 'En ligne' : 'Hors ligne', a.adresse].filter(Boolean).join(' · ')];
+
+function sectionsSource(d) {
   const sections = [];
   const principales = mesures(d.mesures ?? d.valeurs);
   if (principales.length) sections.push({ titre: 'Aperçu', lignes: principales });
@@ -44,12 +46,8 @@ export function sectionsSource(d) {
     disque.modele || disque.nom || 'Disque',
     [disque.etat === 'ok' ? 'Bon état' : disque.etat || 'État inconnu', disque.temperature == null ? '—' : texte(disque.temperature) + ' °C'].join(' · '),
   ]) });
-  for (const groupe of d.groupes ?? []) sections.push({ titre: groupe.titre, lignes: (groupe.appareils ?? []).map(a => [
-    a.nom || 'Appareil', [a.enLigne ? 'En ligne' : 'Hors ligne', a.adresse].filter(Boolean).join(' · '),
-  ]) });
-  if (d.autres?.length) sections.push({ titre: 'Autres appareils', lignes: d.autres.map(a => [
-    a.nom || 'Appareil', [a.enLigne ? 'En ligne' : 'Hors ligne', a.adresse].filter(Boolean).join(' · '),
-  ]) });
+  for (const groupe of d.groupes ?? []) sections.push({ titre: groupe.titre, lignes: (groupe.appareils ?? []).map(ligneAppareil) });
+  if (d.autres?.length) sections.push({ titre: 'Autres appareils', lignes: d.autres.map(ligneAppareil) });
   if (d.limites?.length) sections.push({ titre: 'Informations', lignes: d.limites.map(message => ['Information', texte(message)]) });
   return sections.length ? sections : [{ titre: 'Aperçu', lignes: [['État', texte(d.etat)]] }];
 }
