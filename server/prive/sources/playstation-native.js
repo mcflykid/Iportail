@@ -3,6 +3,7 @@ import {
 } from './appareils-riches.js';
 import { createHash } from 'node:crypto';
 import { lireJsonNatif, lireOctetsNatifs } from './natif-http.js';
+import { LIBELLE_DISPONIBILITE, LIBELLE_ETAT, NOM_PLATEFORME, libellePresence } from './playstation-presence.js';
 
 const OAUTH = 'https://ca.account.sony.com/api/authz/v3/oauth/';
 const PSN = 'https://m.np.playstation.com';
@@ -15,10 +16,6 @@ const jeton = (v) => typeof v === 'string' && /^[!-~]{1,4096}$/.test(v);
 const compte = (v) => typeof v === 'string' && /^\d{1,20}$/.test(v);
 const TROPHEES = [['Platine', 'platinum'], ['Or', 'gold'], ['Argent', 'silver'], ['Bronze', 'bronze']];
 const ETATS_PRESENCE = new Set(['online', 'offline']);
-const NOM_PLATEFORME = { PS4: 'PS4', PS5: 'PS5', MOBILE_APP: 'Appli mobile', PSPC: 'PC' };
-const LIBELLE_ETAT = { online: 'En ligne', offline: 'Hors ligne' };
-const LIBELLE_DISPONIBILITE = { ...LIBELLE_ETAT, available: 'Disponible', availableToPlay: 'Disponible', unavailable: 'Indisponible' };
-const valeurPresence = (table, cle) => typeof cle === 'string' && Object.hasOwn(table, cle) ? table[cle] : null;
 
 function minutesJeu(duree) {
   const parties = typeof duree === 'string' && /^PT(?=\d)(?:(\d{1,8})H)?(?:(\d{1,2})M)?(?:(\d{1,2})S)?$/.exec(duree);
@@ -149,8 +146,8 @@ export function creerPlayStationNative(env, coffre, appeler = fetch, horloge = D
     const statutConsole = ETATS_PRESENCE.has(presence?.primaryPlatformInfo?.onlineStatus)
       ? presence.primaryPlatformInfo.onlineStatus : null;
     const etatPublie = statutCompte ?? (ETATS_PRESENCE.has(presence?.availability) ? presence.availability : null);
-    const nomConsole = valeurPresence(NOM_PLATEFORME, presence?.primaryPlatformInfo?.platform);
-    const disponibilite = valeurPresence(LIBELLE_DISPONIBILITE, presence?.availability) ?? 'Inconnue';
+    const nomConsole = libellePresence(NOM_PLATEFORME, presence?.primaryPlatformInfo?.platform);
+    const disponibilite = libellePresence(LIBELLE_DISPONIBILITE, presence?.availability) ?? 'Inconnue';
     const jeu = listeConsole(presence?.gameTitleInfoList)[0];
     const consoleActive = etatPublie === 'online' || !etatPublie && statutConsole === 'online';
     const titre = !releve.erreur && consoleActive ? texte(jeu?.titleName) : null;
