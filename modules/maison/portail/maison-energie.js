@@ -19,15 +19,15 @@ function graphique(jours, cle, titre, formater) {
     echelleGraphique([max, max / 2, 0].map(formater)),
     el('div', { classe: 'energie-trace-zone' },
       svg('svg', { viewBox: '0 0 600 120', 'aria-hidden': 'true', class: 'maison-barres' },
-    ...[8, 63, 118].map((y) => svg('path', { d: `M0 ${y}h600`, class: 'energie-grille' })),
-    jours.flatMap((j, i) => {
-      if (j[cle] === null) return [];
-      const h = Math.max(2, j[cle] / max * 110);
-      const largeur = Math.min(65, pas * .68);
-      return [svg('rect', { x: pas * (i + .5) - largeur / 2, y: 118 - h, width: largeur, height: h, rx: Math.min(4, h / 2) }, [
-        svg('title', { texte: `${dates.format(new Date(j.date))} · ${formater(j[cle])}` }),
-      ])];
-      })),
+        ...[8, 63, 118].map((y) => svg('path', { d: `M0 ${y}h600`, class: 'energie-grille' })),
+        jours.flatMap((j, i) => {
+          if (j[cle] === null) return [];
+          const h = Math.max(2, j[cle] / max * 110);
+          const largeur = Math.min(65, pas * .68);
+          return [svg('rect', { x: pas * (i + .5) - largeur / 2, y: 118 - h, width: largeur, height: h, rx: Math.min(4, h / 2) }, [
+            svg('title', { texte: `${dates.format(new Date(j.date))} · ${formater(j[cle])}` }),
+          ])];
+        })),
       el('div', { classe: 'maison-axe-energie', 'aria-hidden': 'true' },
         el('span', { texte: dates.format(new Date(jours[0].date)) }),
         jours.length > 1 ? el('span', { texte: dates.format(new Date(jours.at(-1).date)) }) : null)));
@@ -43,6 +43,12 @@ const formateurGraduationKwh = new Intl.NumberFormat('fr-FR', { maximumFractionD
 const kwh = (wh) => formateurKwh.format((wh ?? 0) / 1000) + ' kWh';
 const graduationKwh = (wh) => formateurGraduationKwh.format(wh / 1000) + ' kWh';
 const eur = (n) => euros.format(n);
+
+// « AAAA-MM » vers « novembre 2026 » ; le 15 à midi UTC évite tout glissement de mois selon le fuseau.
+const libelleMois = (mois) => dateMois.format(new Date(mois + '-15T12:00:00Z'));
+
+// Trois lignes horizontales (haut, milieu, bas) communes aux graphiques Linky en viewBox 0 0 100 42.
+const grilleGraphique = () => [2, 21, 40].map((y) => svg('path', { d: `M0 ${y}H100`, class: 'energie-grille' }));
 
 function echelleGraphique(valeurs) {
   return el('div', { classe: 'energie-echelle', 'aria-hidden': 'true' }, ...valeurs.map((valeur) => el('span', { texte: valeur })));
@@ -114,7 +120,7 @@ function barresLinky(serie, description) {
     el('div', { classe: 'energie-graphique' }, echelleGraphique(echelle.map(graduationKwh)),
       svg('svg', { viewBox: '0 0 100 42', preserveAspectRatio: 'none', role: 'img',
       'aria-label': description + ' · ' + serie.map(({ nom, wh }) => nom + ' ' + kwh(wh)).join(', ') },
-      ...[2, 21, 40].map((y) => svg('path', { d: `M0 ${y}H100`, class: 'energie-grille' })),
+      ...grilleGraphique(),
       ...serie.map(({ nom, wh }, i) => {
         const hauteur = wh > 0 ? 39 * wh / max : .35;
         return svg('rect', { x: (i + .15) * pas, y: 40 - hauteur, width: pas * .7, height: hauteur,
@@ -131,7 +137,7 @@ function bilanLinky(d) {
   const dernier = recents.at(-1);
   const mois = moisElectricite(d).at(-1);
   const cout = d.cout?.mois;
-  const periode = mois ? dateMois.format(new Date(mois.mois + '-15T12:00:00Z')) : '';
+  const periode = mois ? libelleMois(mois.mois) : '';
   const couverture = cout?.partiel ? `${cout.joursConnus} jours relevés sur ${cout.joursCalendaires}` : '';
   return el('section', { classe: 'energie-section' },
     el('h2', { texte: d.source === 'historique' ? 'Consommation du foyer' : 'Consommation Linky' }),
@@ -172,7 +178,7 @@ function courbeTempo(jours) {
       el('div', { classe: 'energie-graphique' }, echelleGraphique(graduations.map(graduationKwh)),
         svg('svg', { viewBox: '0 0 100 42', preserveAspectRatio: 'none', role: 'img',
         'aria-label': 'Consommation quotidienne en kWh · ' + annees.map((a) => a.annee).join(', ') },
-      ...[2, 21, 40].map((y) => svg('path', { d: `M0 ${y}H100`, class: 'energie-grille' })),
+      ...grilleGraphique(),
       ...annees.map(({ points }, i) => svg('path', { class: 'energie-trace', stroke: couleurs[i % couleurs.length],
         d: traitsLinky(points.map(({ jour, wh }) => ({ jour, valeur: wh })), max,
           (p, avant) => [p.jour / 365 * 100, avant && p.jour !== avant.jour + 1]) }))))),
@@ -194,7 +200,7 @@ function repartitionMensuelle(d) {
   const part = (wh) => hc + hp > 0 ? pourcentages.format(wh / (hc + hp)) : null;
   const max = Math.max(0, ...mesures.map((m) => m.hcWh + m.hpWh)) || 100;
   const pas = 100 / mois.length;
-  const libelle = (m) => dateMois.format(new Date(m.mois + '-15T12:00:00Z'));
+  const libelle = (m) => libelleMois(m.mois);
   const barres = mois.flatMap((m, i) => {
     if (!m.joursCreuxConnus) return [];
     const creuses = 37 * m.hcWh / max;
@@ -212,7 +218,7 @@ function repartitionMensuelle(d) {
     el('figure', { classe: 'energie-figure' },
       el('div', { classe: 'energie-graphique' }, echelleGraphique([max, max / 2, 0].map(graduationKwh)),
         svg('svg', { viewBox: '0 0 100 42', preserveAspectRatio: 'none', role: 'img', 'aria-label': resume },
-          ...[2, 21, 40].map((y) => svg('path', { d: `M0 ${y}H100`, class: 'energie-grille' })), ...barres)),
+          ...grilleGraphique(), ...barres)),
       el('figcaption', { classe: 'energie-axe' }, el('span', { texte: libelle(mois[0]) }),
         mois.length > 1 ? el('span', { texte: libelle(mois.at(-1)) }) : null),
       el('p', { classe: 'energie-resume', texte: `Répartition calculée sur ${jours} jour${jours > 1 ? 's' : ''} de mesure.` })));
@@ -228,7 +234,7 @@ function consoLinky(d, etat, modifier) {
   if (periode === 'hchp') return [choix, repartitionMensuelle(d)];
   const serie = periode === 'jour'
     ? (d.jours ?? []).slice(-30).map((j) => ({ nom: dates.format(new Date(j.date)), wh: j.wh }))
-    : moisElectricite(d).slice(-12).map((m) => ({ nom: dateMois.format(new Date(m.mois + '-15T12:00:00Z')), wh: m.wh }));
+    : moisElectricite(d).slice(-12).map((m) => ({ nom: libelleMois(m.mois), wh: m.wh }));
   const titre = periode === 'jour' ? 'Consommation quotidienne' : 'Consommation mensuelle';
   return [choix, el('section', { classe: 'energie-section' }, el('h2', { texte: titre }),
     barresLinky(serie, titre + ' en kWh'))];
@@ -272,7 +278,7 @@ function puissanceLinky(d, puissanceActuelle) {
     el('div', { classe: 'energie-graphique' }, echelleGraphique(echelle.map(watts)),
       svg('svg', { viewBox: '0 0 100 42', preserveAspectRatio: 'none', role: 'img',
         'aria-label': 'Puissance en watts · ' + mesures.map((p) => p.heure + ' ' + p.valeur).join(', ') },
-      ...[2, 21, 40].map((y) => svg('path', { d: `M0 ${y}H100`, class: 'energie-grille' })),
+      ...grilleGraphique(),
       svg('path', { class: 'energie-trace energie-trace-puissance', d: chemin }), marqueur)),
     el('figcaption', { classe: 'energie-axe' }, ...['0 h', '6 h', '12 h', '18 h', '24 h'].map((texte) => el('span', { texte }))));
   return el('section', { classe: 'energie-section' },
@@ -297,7 +303,7 @@ function factureLinky(d, etat, modifier) {
   const choix = m ? el('label', { classe: 'energie-choix-mois' }, 'Mois',
     el('select', { 'data-energie-champ': 'moisFacture', onchange: (e) => modifier('moisFacture', e.target.value) },
       ...historique.map(({ mois }) => el('option', { value: mois, selected: mois === m.mois,
-        texte: dateMois.format(new Date(mois + '-15T12:00:00Z')) })))) : null;
+        texte: libelleMois(mois) })))) : null;
   return el('div', { classe: 'energie-facture' },
     lignesDeDonnees('Contrat', [['Offre', offre], ['Heures creuses', d.contrat?.creuses || '—'],
       ['Puissance souscrite', d.contrat?.puissance || '—'], ['Puissance maximale relevée', puissance], ...tarifsSaisis]),
