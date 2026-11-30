@@ -51,10 +51,18 @@ export function creerModules({ racine, env, dossierDonnees, journal, versionWeb,
   manifestes = lireManifestesModules(racine, journal), desactives = new Set() }) {
   const ignores = new Set([...(env.MODULES_DESACTIVES || '').split(',').map(id => id.trim()), ...desactives]);
   const modules = new Map();
-  for (const [id, meta] of manifestes) {
-    if (ignores.has(id) || (publicSeulement && meta.portee !== 'publique')) continue;
-    const instance = creerModule(id, meta, { racine, env, dossierDonnees, journal, versionWeb, publicSeulement });
-    if (instance) modules.set(id, instance);
+  const enAttente = new Map([...manifestes].filter(([id, meta]) =>
+    !ignores.has(id) && (!publicSeulement || meta.portee === 'publique')));
+  while (enAttente.size) {
+    const restants = enAttente.size;
+    for (const [id, meta] of enAttente) {
+      if ((meta.fiche?.dependances ?? []).some(dependance => !modules.has(dependance))) continue;
+      enAttente.delete(id);
+      const instance = creerModule(id, meta, { racine, env, dossierDonnees, journal, versionWeb, publicSeulement });
+      if (instance) modules.set(id, instance);
+    }
+    // Une dépendance exclue, défaillante ou cyclique laisse le module hors du registre.
+    if (enAttente.size === restants) break;
   }
   return modules;
 }

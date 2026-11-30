@@ -299,3 +299,36 @@ test('installer une app exige que sa dépendance soit installée ET active', asy
     assert.ok((await actifs(t, s)).includes('demo-rapports'));
   } finally { t.fin(); }
 });
+
+test('un redémarrage ne charge pas une app si le serveur exclut sa dépendance', async () => {
+  const dossier = mkdtempSync(join(tmpdir(), 'portail-catalogue-'));
+  const t = await demarrer({ dossier });
+  let bloque, restaure;
+  try {
+    const s = await connecter(t);
+    assert.equal((await operer(t, s, 'demo-notes', 'installer')).status, 200);
+    assert.equal((await operer(t, s, 'demo-rapports', 'installer')).status, 200);
+    t.fin();
+
+    bloque = await demarrer({ dossier, distribution: t.distribution, env: { MODULES_DESACTIVES: 'demo-notes' } });
+    const sb = await connecter(bloque);
+    const rapports = await trouver(bloque, sb, 'demo-rapports');
+    assert.equal(rapports.statut, 'indisponible');
+    assert.equal(rapports.motif.code, 'dependance-inactive');
+    assert.deepEqual(rapports.actions, []);
+    const modules = await actifs(bloque, sb);
+    assert.ok(!modules.includes('demo-notes') && !modules.includes('demo-rapports'));
+    bloque.fin();
+
+    restaure = await demarrer({ dossier, distribution: t.distribution });
+    const sr = await connecter(restaure);
+    assert.equal((await trouver(restaure, sr, 'demo-rapports')).statut, 'active');
+    assert.ok((await actifs(restaure, sr)).includes('demo-rapports'));
+  } finally {
+    t.fin();
+    bloque?.fin();
+    restaure?.fin();
+    rmSync(dossier, { recursive: true, force: true });
+    rmSync(t.distribution, { recursive: true, force: true });
+  }
+});

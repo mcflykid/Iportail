@@ -169,7 +169,11 @@ export function creerCatalogueApps({ dossierDonnees, racineModules, racineDistri
     const integre = estIntegre(id);
     // Entrée référencée sans manifeste lisible : portée la plus restrictive, aucune action possible.
     const meta = integres.get(id) ?? manifestesDistribues.get(id) ?? { portee: 'privee', sessionReelle: true };
-    const m = await motif(id);
+    const bloquees = voulu(id) ? dependancesManquantes(id) : [];
+    const m = await motif(id) ?? (bloquees.length ? {
+      code: 'dependance-inactive',
+      texte: 'Dépendance inactive : ' + bloquees.map(dependance => fiche(dependance)?.nom ?? dependance).join(', ') + '.',
+    } : null);
     let statut;
     if (m) statut = 'indisponible';
     else if (!estInstalle(id)) statut = 'disponible';
