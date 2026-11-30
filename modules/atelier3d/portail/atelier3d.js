@@ -100,6 +100,8 @@ export function ouvrirApp({ source, autorise }) {
   const dialogue = el('dialog', { classe: 'atelier3d-fenetre', 'aria-labelledby': 'atelier3d-titre' });
   const actualiser = el('button', { type: 'button', texte: 'Actualiser' });
   const actualiserSuivi = el('button', { type: 'button', texte: 'Actualiser' });
+  // Le même chargement est proposé dans l’en-tête du suivi et dans les Réglages.
+  const boutonsActualiser = [actualiser, actualiserSuivi];
   const boutonReglages = el('button', { type: 'button', texte: 'Réglages', 'aria-controls': 'atelier3d-reglages' });
   const retourSuivi = el('button', { type: 'button', texte: 'Retour au suivi', hidden: true });
   const titre = el('h1', { id: 'atelier3d-titre', texte: 'Atelier 3D' });
@@ -190,8 +192,7 @@ export function ouvrirApp({ source, autorise }) {
     const controle = new AbortController();
     requete = controle;
     grille.setAttribute('aria-busy', 'true');
-    actualiser.setAttribute('aria-disabled', 'true');
-    actualiserSuivi.setAttribute('aria-disabled', 'true');
+    for (const bouton of boutonsActualiser) bouton.setAttribute('aria-disabled', 'true');
     try {
       const resultat = await jsonGet(RACINE + 'etat', { signal: controle.signal });
       if (controle.signal.aborted || !visible || !autorise()) return;
@@ -213,8 +214,7 @@ export function ouvrirApp({ source, autorise }) {
       if (requete === controle) {
         requete = null;
         grille.setAttribute('aria-busy', 'false');
-        actualiser.removeAttribute('aria-disabled');
-        actualiserSuivi.removeAttribute('aria-disabled');
+        for (const bouton of boutonsActualiser) bouton.removeAttribute('aria-disabled');
       }
     }
   }
@@ -236,8 +236,7 @@ export function ouvrirApp({ source, autorise }) {
       actualisation.textContent = 'Aucune actualisation Cloud';
       grille.replaceChildren();
       messageCloud('Lecture du Cloud Anycubic…');
-    }
-    if (!resultat.ok) afficherReglages(dernier);
+    } else afficherReglages(dernier);
     void charger();
   }
   formulaire.addEventListener('submit', event => {
@@ -257,8 +256,7 @@ export function ouvrirApp({ source, autorise }) {
     void modifier('imprimante', { id: choisir.value }, retourSelection, 'Sélection en cours…',
       'Imprimante sélectionnée.', 'Sélection indisponible. Actualisez le catalogue.');
   });
-  actualiser.addEventListener('click', () => void charger());
-  actualiserSuivi.addEventListener('click', () => void charger());
+  for (const bouton of boutonsActualiser) bouton.addEventListener('click', () => void charger());
 
   const fenetre = equiperFenetre(dialogue, barre, {
     id: 'atelier3d', titre: 'Atelier 3D', systeme: 'atelier3d', source, autorise, privee: true, ouvrir: false,
