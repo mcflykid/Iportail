@@ -7,6 +7,7 @@ const nombres = new Intl.NumberFormat('fr-FR');
 const jourHeure = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' });
 const jourLong = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Paris' });
 const heure = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' });
+const XBOX_NON_CONFIGUREE = 'L’application Xbox n’est pas encore configurée. Renseignez son identifiant (ou un jeton de liaison) dans Réglages, aux accès de l’app Xbox, puis réessayez.';
 const quand = (iso, format = jourHeure) => iso ? format.format(new Date(iso)) : null;
 
 // Pictogrammes propres à iPortail (aucun logo de marque).
@@ -72,8 +73,8 @@ export async function ouvrirApp({ autorise = () => document.body.classList.conta
   // Le focus et le défilement survivent à un rendu : ligne active retrouvée par sa clé, sinon titre de l’écran.
   function monter(contenu, focus) {
     const actif = document.activeElement;
-    const cle = ecran.contains(actif) ? actif.dataset?.cle : null;
     const dedans = ecran.contains(actif);
+    const cle = dedans ? actif.dataset?.cle : null;
     const defilement = corps.scrollTop;
     ecran.replaceChildren(...[].concat(contenu));
     dialogue.dataset.vue = vue;
@@ -177,7 +178,8 @@ export async function ouvrirApp({ autorise = () => document.body.classList.conta
       actions.length ? el('div', { classe: 'xbox-actions' }, actions) : null);
   }
   // `cle` permet de retrouver le bouton (et son focus) quand l’écran est redessiné, par exemple à chaque suivi de la liaison.
-const bouton = (libelle, onclick, principal = false, cle = null) => el('button', { type: 'button', classe: 'xbox-bouton' + (principal ? ' xbox-bouton-principal' : ''), onclick, texte: libelle, 'data-cle': cle });
+  const bouton = (libelle, onclick, principal = false, cle = null) => el('button', { type: 'button',
+    classe: 'xbox-bouton' + (principal ? ' xbox-bouton-principal' : ''), onclick, texte: libelle, 'data-cle': cle });
 
   function pageLiaison(raison) {
     const intro = raison === 'expiree'
@@ -216,7 +218,7 @@ const bouton = (libelle, onclick, principal = false, cle = null) => el('button',
       const fiche = await api('prive/boutique/fiche/xbox');
       if (revision !== generationLiaison || !dialogue.isConnected) return;
       if (fiche.ok && fiche.donnees?.acces?.find((c) => c.id === 'client')?.renseigne === false) {
-        liaison = { message: 'L’application Xbox n’est pas encore configurée. Renseignez son identifiant (ou un jeton de liaison) dans Réglages, aux accès de l’app Xbox, puis réessayez.' };
+        liaison = { message: XBOX_NON_CONFIGUREE };
         rendre();
         return;
       }
@@ -224,7 +226,7 @@ const bouton = (libelle, onclick, principal = false, cle = null) => el('button',
     const r = await api('prive/xbox/autoriser', { method: 'POST' });
     if (revision !== generationLiaison || !dialogue.isConnected) return;
     const e = r.donnees?.etat;
-    if (r.statut === 400) liaison = { message: 'L’application Xbox n’est pas encore configurée. Renseignez son identifiant (ou un jeton de liaison) dans Réglages, aux accès de l’app Xbox, puis réessayez.' };
+    if (r.statut === 400) liaison = { message: XBOX_NON_CONFIGUREE };
     else if (r.statut === 429) liaison = { message: 'Trop de tentatives. Patientez quelques minutes avant de réessayer.' };
     else if (!r.ok) liaison = { message: 'La liaison est momentanément indisponible. Réessayez dans un instant.' };
     else if (e === 'accorde') { liaison = null; await charger(); return; }
@@ -277,7 +279,7 @@ const bouton = (libelle, onclick, principal = false, cle = null) => el('button',
     if (resultat === 'ok') {
       profil = lireProfil(r.donnees); miseAJour = new Date(); vue = 'ok'; liaison = null; generationLiaison++; clearTimeout(minuteurLiaison);
       annonce.textContent = silencieux ? '' : 'Xbox actualisé.';
-    } else if (profil && (resultat === 'erreur')) {
+    } else if (profil && resultat === 'erreur') {
       // Dernière lecture conservée : on garde l’écran et on prévient sans le remplacer.
       vue = 'ok'; annonce.textContent = 'Actualisation impossible. Les dernières informations sont conservées.';
     } else {
@@ -295,7 +297,7 @@ const bouton = (libelle, onclick, principal = false, cle = null) => el('button',
   void charger();
   // La présence change vite : relevé discret toutes les minutes tant que l’app est visible.
   minuteurAuto = setInterval(() => {
-    if (document.visibilityState === 'visible' && ['ok'].includes(vue) && !detail) void charger({ silencieux: true });
+    if (document.visibilityState === 'visible' && vue === 'ok' && !detail) void charger({ silencieux: true });
   }, 60_000);
   return dialogue;
 }
