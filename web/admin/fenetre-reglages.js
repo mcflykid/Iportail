@@ -186,7 +186,13 @@ export function creerFenetre(ctx) {
     racine.querySelector('.ios-feuille-acces[open]')?.close();
     surface.replaceChildren();
     resetReseau();
-    if (!fondFerme) ctx.apresFermeture();
+    if (!fondFerme) {
+      ctx.apresFermeture();
+      // Le retour de l’éditeur redessine le dock et peut remplacer le lanceur initial.
+      if (racine.classList.contains('app-plein-ecran') && !document.querySelector('dialog[open]')) {
+        document.querySelector('#dock [data-systeme="reglages"]')?.focus({ preventScroll: true });
+      }
+    }
   });
   const SECTIONS = [
     ['general', 'roue', 'gris', 2], ['accessibilite', 'acces', 'bleu', 2],

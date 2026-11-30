@@ -241,6 +241,8 @@ export function equiperFenetre(fenetre, barre, { id, titre, systeme, privee = fa
     afficherCommandes(false);
     if (modePlein) fermetureReduction = false;
     else poser(cadre);
+    // Replace le trait au-dessus du dialogue, même si son événement close est encore en attente.
+    fermerTrait();
     fenetre.showModal();
     surVisibilite(true);
     addEventListener('resize', redimensionner);
@@ -319,6 +321,8 @@ export function equiperFenetre(fenetre, barre, { id, titre, systeme, privee = fa
       e.stopImmediatePropagation();
       return;
     }
+    // Une réouverture peut précéder la livraison de l’événement close.
+    if (fenetre.open) return;
     animationEntree?.cancel();
     fermerTrait();
     surVisibilite(false);
