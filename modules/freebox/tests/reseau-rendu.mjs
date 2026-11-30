@@ -1,4 +1,4 @@
-// Recette avec Chromium et Playwright installés hors du dépôt.
+// Recette avec Playwright et ses navigateurs installés hors du dépôt.
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -8,18 +8,17 @@ import { creerApplication } from '../../../test/serveur-fixture.mjs';
 import { creerSourcesPrivees } from '../../../server/prive/sources/index.js';
 import { reseauSimule } from '../../../test/reseau-126-fixture.mjs';
 
-// Recette manuelle : ignorée par `npm test` (il faut un navigateur Chromium).
+// Recette manuelle : ignorée par `npm test` sans Playwright.
 if (!process.env.CHROMIUM_BIN && !process.env.PLAYWRIGHT_MODULE) process.exit(0);
 
 const { PLAYWRIGHT_MODULE, CHROMIUM_BIN } = process.env;
-assert.ok(PLAYWRIGHT_MODULE && CHROMIUM_BIN, 'Indiquer Playwright et Chromium');
+assert.ok(PLAYWRIGHT_MODULE, 'Indiquer Playwright');
 const playwright = await import(PLAYWRIGHT_MODULE);
-const chromium = playwright.chromium ?? playwright.default.chromium;
-const { viaMemoire } = await import('../../../test/maison-http-memoire.mjs');
+const moteur = process.env.PLAYWRIGHT_ENGINE || 'chromium';
+const moteurNavigateur = (playwright.default ?? playwright)[moteur];
 const dossier = await mkdtemp(join(tmpdir(), 'freebox-reseau-'));
 const captures = process.argv[2];
 if (captures) await mkdir(captures, { recursive: true });
-const origine = 'http://localhost:8081', publicOrigine = 'http://localhost:8080';
 const env = { DEV: '1', EXIGER_2FA: '0', FREEBOX_URL: 'http://192.168.99.254', FREEBOX_APP_TOKEN: 'jeton-fictif' };
 const simulation = reseauSimule();
 const donnees = JSON.parse(await readFile(new URL('../../../test/exemples/catalogue.json', import.meta.url), 'utf8'));
@@ -33,9 +32,13 @@ const element = (id, col) => ({ type: 'systeme', id, col, lig: 0, w: 1, h: 1 });
 donnees.widgets = {};
 donnees.piles = {};
 donnees.apps.reseau = { label: 'Réseau', href: 'https://reseau.example.org/', icone: '/assets/icons/plex.png' };
+donnees.apps['outils-reseau'] = { label: 'Réseau', href: 'https://outils.example.org/', icone: '/assets/icons/plex.png', bibliothequePublique: true };
+donnees.apps['outil-prive'] = { label: 'Outil privé', href: 'https://prive.example.org/', icone: '/assets/icons/plex.png' };
+donnees.reglages.dock = { ...donnees.reglages.dock, recentes: true };
 donnees.dock = ['plex', ...(scenario === 'page' ? [] : ['reseau']), 'reglages'];
 const elementsPrives = { dock: [element('synology', 1)], page: [element('reseau', 0), element('synology', 1)],
   deux: [element('freebox', 0), element('synology', 1)] }[scenario];
+elementsPrives.push({ ...element('outil-prive', 2), type: 'app' });
 donnees.pages = [{ id: 'public', elements: [] }, { id: 'ancienne', prive: true, elements: elementsPrives }];
 await writeFile(join(dossier, 'disposition.json'), JSON.stringify(donnees));
 const compte = { utilisateur: 'recette-reseau', motDePasse: randomBytes(24).toString('hex') };
@@ -78,43 +81,73 @@ const app = creerApplication({ env, sourcesPrivees: sources, dossierDonnees: dos
 
 try {
   assert.ok((await app.auth.installer(code, compte.motDePasse, compte.utilisateur)).ok);
+  await new Promise((ok) => app.admin.listen(0, '127.0.0.1', ok));
+  const origine = 'http://127.0.0.1:' + app.admin.address().port;
   for (const [width, height] of [[1920, 1080], [1080, 1920], [430, 932]]) {
     for (const colorScheme of ['light', 'dark']) {
-      const nom = scenario + '-' + width + 'x' + height + '-' + colorScheme;
-      const navigateur = await chromium.launch({ executablePath: CHROMIUM_BIN, args: ['--single-process', '--no-zygote'] });
+      const nom = moteur + '-' + scenario + '-' + width + 'x' + height + '-' + colorScheme;
+      const navigateur = await moteurNavigateur.launch(moteur === 'chromium' && CHROMIUM_BIN
+        ? { executablePath: CHROMIUM_BIN, args: ['--single-process', '--no-zygote'] } : {});
       try {
-        const contexte = await navigateur.newContext({ viewport: { width, height }, colorScheme, reducedMotion: 'reduce', hasTouch: width === 430 });
+        const contexte = await navigateur.newContext({ viewport: { width, height }, colorScheme, reducedMotion: 'reduce', hasTouch: width !== 1920 });
         const page = await contexte.newPage();
         page.setDefaultTimeout(7000);
         const erreurs = [];
+        let captureEnCours = false;
         page.on('pageerror', (e) => erreurs.push(e.message));
-        page.on('console', (m) => { if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) erreurs.push(m.text()); });
-        await page.route('**/*', async (route) => {
-          const req = route.request(), url = new URL(req.url());
-          if (![origine, publicOrigine].includes(url.origin)) return route.abort();
-          const rep = await viaMemoire(url.port === '8080' ? app.publique : app.admin, url.pathname + url.search, {
-            method: req.method(), headers: { ...await req.allHeaders(), host: url.host }, body: req.postData(),
-          });
-          const headers = Object.entries(rep.entetes).filter(([n]) => !['connection', 'transfer-encoding', 'content-length'].includes(n))
-            .flatMap(([n, v]) => [v].flat().map((valeur) => [n, String(valeur)]));
-          await route.fulfill({ status: rep.statut, headers: Object.fromEntries(headers), body: rep.corps });
+        page.on('console', (m) => {
+          if (m.type() !== 'error' || m.text().startsWith('Failed to load resource')) return;
+          // La feuille temporaire injectée par Playwright pour les captures déclenche cet avertissement dans WebKit.
+          if (captureEnCours && moteur === 'webkit' && m.text().startsWith('Refused to apply a stylesheet because its hash')) return;
+          erreurs.push(m.text());
         });
+        await page.route('**/*', (route) => new URL(route.request().url()).origin === origine ? route.continue() : route.abort());
         const capturer = async (suffixe) => {
           if (!captures) return;
           await page.evaluate(async () => { await document.fonts.ready; });
-          await page.screenshot({ path: join(captures, nom + '-' + suffixe + '.png') });
+          captureEnCours = true;
+          try { await page.screenshot({ path: join(captures, nom + '-' + suffixe + '.png') }); }
+          finally { captureEnCours = false; }
         };
+        const ouvrirBibliotheque = page.locator('#dock .bibliotheque-bouton');
+        const biblio = page.locator('.bibliotheque');
+        const raccourciRetire = biblio.locator('[data-systeme="reseau"], [data-biblio-app="reseau"], [data-app-bibliotheque="reseau"]');
+        const raccourciPerso = biblio.locator('[data-biblio-app="outils-reseau"]');
+        async function verifierBibliotheque(edition = false) {
+          await ouvrirBibliotheque.press('Enter');
+          await page.locator('.bibliotheque-active').waitFor();
+          assert.equal(await raccourciRetire.count(), 0, 'raccourci historique absent des catégories');
+          await biblio.getByRole('button', { name: 'Autres', exact: true }).click();
+          await biblio.locator('.biblio-ouverte').waitFor();
+          assert.equal(await raccourciRetire.count(), 0, 'raccourci historique absent de la catégorie dépliée');
+          await page.keyboard.press('Escape');
+          assert.equal(await biblio.getByRole('button', { name: 'Autres', exact: true }).evaluate(n => n === document.activeElement), true);
+          const champ = biblio.getByRole('searchbox', { name: 'Rechercher une app' });
+          await champ.focus();
+          assert.equal(await raccourciRetire.count(), 0, 'raccourci historique absent de la liste alphabétique');
+          assert.equal(await biblio.locator('.biblio-alphabetique').count(), 1);
+          assert.equal(await biblio.locator('[data-biblio-app="systeme:freebox"]').count(), 1, 'une seule entrée Freebox dans la liste complète');
+          await champ.fill('réseau');
+          assert.equal(await raccourciRetire.count(), 0, 'raccourci historique absent des résultats');
+          assert.equal(await raccourciPerso.count(), 1, 'l’app personnalisée homonyme est conservée');
+          if (edition) assert.equal(await raccourciPerso.getAttribute('aria-label'), 'Placer Réseau');
+          await capturer(edition ? 'bibliotheque-ajouter' : 'bibliotheque');
+          await page.keyboard.press('Escape');
+          await page.locator('.bibliotheque-active').waitFor({ state: 'detached' });
+          assert.equal(await ouvrirBibliotheque.evaluate(n => n === document.activeElement), true, 'le focus revient au bouton du Dock');
+        }
         // Sans session : ni app Freebox ni route Réseau.
         await page.goto(origine);
         assert.equal(await page.evaluate(async () => (await fetch('/admin/api/prive/reseau')).status), 401);
         assert.equal(await page.evaluate(async () => (await fetch('/app/modules/freebox/reseau.js')).status), 401);
         assert.equal(await page.locator('#pages [data-systeme="freebox"], #pages [data-systeme="reseau"]').count(), 0, 'rien de privé sans session sur l’accueil');
+        assert.equal(await biblio.locator('[data-biblio-app="outil-prive"]').count(), 0, 'app privée masquée sans session');
         // Le cookie de session est posé directement : la connexion elle-même est testée ailleurs (deconnexion-reglages, securite).
         await contexte.addCookies([{ name: app.auth.nomCookie, value: app.auth.creerSession().jeton, url: origine }]);
         await page.evaluate(() => sessionStorage.setItem('nexus-privees', '1'));
+        await page.evaluate(() => localStorage.setItem('nexus-apps-recentes', '["reseau","outils-reseau"]'));
         await page.goto(origine);
-        await page.locator('body.session-ouverte').waitFor()
-          .catch(async (e) => { throw new Error(e.message + ' | erreurs page : ' + erreurs.join(' ; ') + ' | etat=' + await page.evaluate(async () => JSON.stringify(await (await fetch('/admin/api/etat')).json()).slice(0, 200)) + ' | body=' + await page.evaluate(() => document.body.className + ' | ' + (document.querySelector('dialog[open]')?.outerHTML ?? '').slice(0, 300))); });
+        await page.locator('body.session-ouverte').waitFor();
         // Dock : une seule icône Freebox, jamais d’icône Réseau.
         assert.equal(await page.locator('#dock [data-systeme="freebox"]').count(), scenario === 'dock' ? 1 : 0, 'icône Freebox du Dock');
         assert.equal(await page.locator('#dock [data-systeme="reseau"], #dock [data-dock="reseau"]').count(), 0);
@@ -132,23 +165,25 @@ try {
         await page.evaluate(() => document.activeElement?.blur?.());
         await page.keyboard.press('/');
         await page.getByRole('searchbox', { name: 'Rechercher dans le portail' }).fill('réseau');
-        await page.locator('.recherche-resultats').getByText('Réseau', { exact: true }).first().waitFor();
-        assert.equal(await page.locator('.recherche-resultats').getByText('Freebox', { exact: false }).count() > 0, true, 'le résultat Réseau est rattaché à Freebox');
+        const resultatReseau = page.locator('.recherche-resultats .recherche-action').filter({ hasText: 'Freebox › Réseau' }).first();
+        await resultatReseau.waitFor();
         await capturer('recherche');
-        await page.locator('.recherche-resultats').getByText('Réseau', { exact: true }).first().click();
+        await resultatReseau.click();
         await page.locator('.freebox-fenetre[open]').waitFor();
         await page.locator('.fbr-branche[data-segment="wifi"] .fbr-appareil').first().waitFor();
         assert.equal(await page.locator('#freebox-tab-1').getAttribute('aria-selected'), 'true', 'la rubrique Réseau est sélectionnée');
         await page.evaluate(() => document.querySelector('.freebox-fenetre[open]').close());
-        // Bibliothèque : Freebox seule.
-        await page.locator('.dock-biblio, #dock [data-systeme="bibliotheque"], #dock [aria-label="Bibliothèque d’apps"]').first().click().catch(() => {});
-        const biblio = page.locator('.bibliotheque');
-        if (await biblio.count()) {
-          assert.equal(await biblio.locator('[data-systeme="reseau"]').count(), 0);
-          assert.ok(await biblio.locator('[data-systeme="freebox"]').count() <= 1);
-          await capturer('bibliotheque');
-          await page.keyboard.press('Escape');
-        }
+        assert.equal(await page.locator('.dock-apps-recentes [aria-label="Réseau"]').count(), 1, 'seul le raccourci personnalisé reste dans les récentes');
+        await verifierBibliotheque();
+        const fichier = join(dossier, 'disposition.json');
+        const avantEdition = await readFile(fichier, 'utf8');
+        await page.locator('#cadenas').click();
+        await page.locator('body.edition').waitFor();
+        await verifierBibliotheque(true);
+        await page.getByRole('button', { name: 'Terminer', exact: true }).click();
+        await page.locator('body.edition').waitFor({ state: 'detached' });
+        assert.equal(await readFile(fichier, 'utf8'), avantEdition, 'la projection ne modifie pas la disposition enregistrée');
+        await page.locator('#points button.point:not(.nouvelle)').nth(1).click();
         // Raccourci du Dock → rubrique Réseau pour l’ancien placement, Aperçu sinon.
         const tuile = scenario === 'dock' ? page.locator('#dock [data-dock="freebox"]') : page.locator('#pages .page:not(.bibliotheque) [data-systeme="freebox"]');
         await tuile.click();
@@ -238,5 +273,7 @@ try {
   }
 } finally {
   await app.supervision.arreter();
+  app.admin.closeAllConnections();
+  await new Promise(ok => app.admin.close(ok));
   await rm(dossier, { recursive: true, force: true });
 }

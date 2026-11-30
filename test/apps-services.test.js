@@ -25,3 +25,14 @@ test('une app personnalisée est conservée et aucune icône ne reprend une adre
   ].map(([id, valeur]) => [id, [{ id: 'url', secret: false, valeur }]]));
   assert.deepEqual(avecAppsServices(d, acces, icone).apps, d.apps);
 });
+
+test('un service portant l’identifiant historique Réseau ne recrée pas l’app fusionnée', () => {
+  const adresse = (id) => [{ id: 'url', valeur: 'https://' + id + '.example.test/' }];
+  const apps = { outils: { label: 'Réseau', href: 'https://outils.example.test/', icone: icone() } };
+  const acces = { reseau: adresse('reseau'), 'reseau-labo': adresse('labo') };
+  const d = { apps: {}, widgets: {} };
+  assert.deepEqual(Object.keys(avecAppsServices(d, acces, icone).apps), ['reseau-labo']);
+  const vue = avecAppsServices({ ...d, apps }, acces, icone);
+  assert.equal(vue.apps.outils, apps.outils);
+  assert.equal(Object.hasOwn(vue.apps, 'reseau'), false);
+});

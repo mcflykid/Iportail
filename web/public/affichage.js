@@ -520,13 +520,13 @@ function mesurerContenuPage(page) {
 }
 
 export function rendre(d, { privees = false, session = privees, profil = 'tout', placerApp = null, edition = false, masquees = lirePagesMasquees() } = {}) {
+  const dispositionVue = redirigerReseauHistorique(redirigerElectriciteHistorique(d));
   nomSynology = session && privees ? d.reglages.equipements?.synology ?? '' : '';
   arreterMinuteurs();                                   // les widgets de la vue précédente cessent d'interroger le serveur
-  definirApps(d.apps, session);
+  definirApps(dispositionVue.apps, session);
   if (session) installerMaintienAccueil();
   ouverturesRecentes = new WeakMap();
   const pages = $('pages');
-  const dispositionVue = redirigerReseauHistorique(redirigerElectriciteHistorique(d));
   // La grille d’accueil se calcule avec la réserve du dock, même si la bibliothèque était ouverte.
   pages.querySelector('.bibliotheque-active')?.classList.remove('bibliotheque-active');
   const dimensions = dimensionsGrille();
@@ -544,7 +544,7 @@ export function rendre(d, { privees = false, session = privees, profil = 'tout',
     const placee = grillePleine() && elements.every((it) => it.col + it.w <= cols);
     for (const it of elements) {
       if (it.type === 'systeme' && (!moduleDisponible(it.id) || ['maison', 'fichiers', 'electricite', 'freebox', 'synology', 'atelier3d'].includes(it.id) && !(session && privees))) continue;   // Calendrier et Actualités restent visibles (consultation publique)
-      const noeud = fabriquerElementPage(d, it);
+      const noeud = fabriquerElementPage(dispositionVue, it);
       if (!noeud) continue;
       noeud.classList.add('element'); noeud.style.setProperty('--i', String(page.childElementCount));
       if ((it.type === 'widget' || it.type === 'pile') && noeud.tabIndex < 0 && !noeud.querySelector('.sorties-ouvrir')) noeud.tabIndex = 0;
@@ -569,10 +569,10 @@ export function rendre(d, { privees = false, session = privees, profil = 'tout',
     if (contenu > 0 && dispo > 0) definirEchellePortrait(echellePortraitCible(lireEchellePortrait(), contenu, dispo));
   } else if (lireEchellePortrait() !== 1) definirEchellePortrait(1);
   // Les apps installées restent accessibles dans la bibliothèque même sans icône sur une page.
-  const appsAutorisees = appsVisibles(d, { session, privees });
+  const appsAutorisees = appsVisibles(dispositionVue, { session, privees });
   // L’éditeur authentifié doit aussi pouvoir placer une app encore absente de l’accueil.
-  const appsAPlacer = session && placerApp ? Object.entries(d.apps) : appsAutorisees;
-  const appsBiblio = Object.fromEntries([...appsAPlacer.filter(([, app]) => !app.systeme), ...appsNativesVisibles({ session, privees, apps: d.apps })]);
+  const appsAPlacer = session && placerApp ? Object.entries(dispositionVue.apps) : appsAutorisees;
+  const appsBiblio = Object.fromEntries([...appsAPlacer.filter(([, app]) => !app.systeme), ...appsNativesVisibles({ session, privees })]);
   const sectionBiblio = bibliotheque(appsBiblio, visibles.length,
     (app, id, action) => app.systeme ? iconeSysteme(app.systeme, { action }) : iconeApp(app, { id, action }), placerApp);
   pages.append(sectionBiblio);
@@ -610,7 +610,7 @@ export function rendre(d, { privees = false, session = privees, profil = 'tout',
   const ids = iconesDock(dispositionVue.dock);
   dock.replaceChildren(...ids.flatMap((id, i) => {
     const systeme = Object.hasOwn(SYSTEME, id) && !['actualites', 'freebox', 'synology'].includes(id);
-    const a = systeme ? iconeSysteme(id, { dansDock: true }) : iconeApp(d.apps[id], { dansDock: true, id });
+    const a = systeme ? iconeSysteme(id, { dansDock: true }) : iconeApp(dispositionVue.apps[id], { dansDock: true, id });
     if (id === 'maison' && dispositionVue.maisonEnergieDock) a.dataset.maisonEnergie = 'true';
     if (id === 'freebox' && dispositionVue.freeboxReseauDock) a.dataset.rubriqueFreebox = 'Réseau';
     a.setAttribute('data-dock', id);
@@ -623,7 +623,7 @@ export function rendre(d, { privees = false, session = privees, profil = 'tout',
     const recentes = el('span', { classe: 'dock-apps-recentes', role: 'group', 'aria-label': 'Apps récentes' });
     const actualiser = () => {
       const choix = appsRecentes(autorisees, ids);
-      recentes.replaceChildren(...choix.map((id) => iconeApp(d.apps[id], { dansDock: true, id })));
+      recentes.replaceChildren(...choix.map((id) => iconeApp(dispositionVue.apps[id], { dansDock: true, id })));
       recentes.hidden = !choix.length;
     };
     for (const [id, app] of appsAutorisees) {
