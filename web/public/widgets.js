@@ -971,7 +971,7 @@ function carteCatalogue(nom, icone, [w, h]) {
 function widgetCatalogue(w, it) {
   const avecDocker = Boolean(w.config.conteneur) && !serviceSansDocker(w.config.service);
   if (SERVICES_RICHES.includes(w.config.service) || SERVICES_CARTES.includes(w.config.service) ||
-      avecDocker && !afficheService(w, it, avecDocker)) return conteneurWidget(w, it);
+      avecDocker && (estPetitConteneur(it) || !afficheService(w, it, avecDocker))) return conteneurWidget(w, it);
   const c = carteCatalogue(w.label, w.config.icone, [it.w, it.h]);
   if (w.config.mesures === 'service') c.noeud.classList.add('service-seul');
   if (avecDocker && w.config.mesures !== 'service') {
@@ -1028,6 +1028,9 @@ function widgetMachines(w, it) {
 
 const SERVICES_CARTES = ['qbittorrent', 'gluetun', 'cloudflared'];
 
+const estPetitConteneur = ({ w, h }) => w === 2 && h === 2;
+const estMoyenArr = ({ w, h }, service) => w === 4 && h === 2 && ['sonarr', 'radarr'].includes(service);
+
 function afficheService(w, it, avecDocker) {
   if (!avecDocker) return true;
   const choix = w.config.mesures ?? MESURES_WIDGET_DEFAUT;
@@ -1041,6 +1044,7 @@ function blocDocker(w, it) {
   // Home Assistant peut afficher ses mesures réseau et Cloudflare les masque en réseau hôte.
   const maison = service === 'homeassistant' || /^homeassistant(?:\d+)?$/.test(compact);
   const reseau = maison || !SERVICES_SANS_RESEAU.has(service) && !/^cloudflared?(?:\d+)?$/.test(compact);
+  const quatreMesures = estPetitConteneur(it) || estMoyenArr(it, service);
   const enDebit = w.config.reseau === 'debit';
   const grille = el('div', { classe: 'metriques mesures-conteneur sans-reseau',
     role: 'group', 'aria-label': 'Mesures du conteneur' });
@@ -1048,23 +1052,30 @@ function blocDocker(w, it) {
   const etat = el('span', { classe: 'resume' });
   let dernieresMesures, recu = false;
 
-  function afficher(c, demo, erreur) {
-    const [couleur, statut] = etatConteneur(c, erreur);
-    pastille.className = 'badge-etat ' + couleur;
-    pastille.setAttribute('aria-label', statut);
-    pastille.title = statut;
-    etat.textContent = demo ? (it.w >= 4 ? 'démonstration' : '') : couleur === 'vert' ? '' : statut.toLowerCase();
+  function afficherMesures(c) {
     const mesures = [celluleCpu(c?.cpu), celluleMetrique('RAM', fmtMem(c?.memoire), 12)];
-    if (reseau) {
+    if (reseau || quatreMesures) {
       const unite = enDebit ? 'o/s' : 'o';
       for (const [libelle, valeur] of [['↓ RX', enDebit ? c?.rx : c?.rxTotal], ['↑ TX', enDebit ? c?.tx : c?.txTotal]]) {
-        if (Number.isFinite(valeur)) mesures.push(celluleMetrique(libelle, formatMesure(valeur, unite), 12));
+        const mesure = reseau && Number.isFinite(valeur);
+        if (mesure || quatreMesures) mesures.push(celluleMetrique(libelle, mesure ? formatMesure(valeur, unite) : '–', 12));
       }
     }
     grille.classList.toggle('sans-reseau', mesures.length === 2);
     grille.classList.toggle('reseau-partiel', mesures.length === 3);
     grille.replaceChildren(...mesures);
   }
+
+  function afficher(c, demo, erreur) {
+    const [couleur, statut] = etatConteneur(c, erreur);
+    pastille.className = 'badge-etat ' + couleur;
+    pastille.setAttribute('aria-label', statut);
+    pastille.title = statut;
+    etat.textContent = demo && it.w >= 4 ? 'démonstration' : '';
+    afficherMesures(c);
+  }
+
+  if (quatreMesures) afficherMesures();
 
   async function maj() {
     try {
@@ -1078,7 +1089,7 @@ function blocDocker(w, it) {
       dernieresMesures = undefined;
       afficher(null, false, true);
       // Convention « pas de données » : jamais reçu de mesures → « Indisponible » centré au lieu d'une rangée de tirets.
-      if (!recu && !avecService) { grille.classList.add('grille-indisponible'); grille.replaceChildren(el('p', { classe: 'equipement-message', texte: 'Indisponible' })); }
+      if (!recu && !avecService && !quatreMesures) { grille.classList.add('grille-indisponible'); grille.replaceChildren(el('p', { classe: 'equipement-message', texte: 'Indisponible' })); }
     }
   }
   maj(); planifier(maj, 5_000);
@@ -1105,8 +1116,10 @@ function conteneurWidget(w, it) {
   const { conteneur: nomC, service } = w.config;
   const sansDocker = serviceSansDocker(service);
   const avecDocker = Boolean(nomC) && !sansDocker;
-  const avecService = afficheService(w, it, avecDocker);
-  const docker = avecDocker && (w.config.mesures !== 'service' || !service || SERVICES_DOCKER_SEUL.includes(service))
+  const petitDocker = avecDocker && estPetitConteneur(it);
+  const moyenArr = avecDocker && estMoyenArr(it, service);
+  const avecService = !petitDocker && (moyenArr || afficheService(w, it, avecDocker));
+  const docker = avecDocker && (petitDocker || moyenArr || w.config.mesures !== 'service' || !service || SERVICES_DOCKER_SEUL.includes(service))
     ? blocDocker(w, it) : null;
   const icone = iconeConteneur(nomC, service);
   if (avecService) {
@@ -1133,9 +1146,6 @@ function conteneurWidget(w, it) {
     el('header', {}, el('h3', {}, docker
       ? actionDetailConteneur(nomC, titreConteneur, { classe: 'conteneur-titre', titre, mesures: docker.mesures, formater: formatMesure })
       : titreConteneur), etat), docker?.grille, extra, docker?.pastille);
-  // Teinte propre à chaque conteneur, stable à partir de son nom.
-  let teinte = 0; for (const ch of String(nomC || w.label || '')) teinte = (teinte * 31 + ch.charCodeAt(0)) % 360;
-  noeud.style.setProperty('--teinte', String(teinte));
 
   async function majService() {
     try {
@@ -1967,6 +1977,10 @@ function attacherLien(noeud, w) {
 export function fabriquerWidget(w, it) {
   const f = w && REGISTRE[w.type];
   const noeud = f ? f(w, it) : null;
+  if (noeud && ['prive-conteneur', 'prive-catalogue'].includes(w.type)
+      && w.config.conteneur && !serviceSansDocker(w.config.service)) {
+    noeud.classList.add('carte-docker');
+  }
   if (noeud && document.body.classList.contains('edition') && widgetReservePrive(w)) {
     noeud.classList.add('widget-prive-verrouille');
     noeud.append(el('span', { classe: 'widget-verrou-prive', titre: 'Privé uniquement', ariaLabel: 'Privé uniquement' },

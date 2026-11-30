@@ -124,9 +124,12 @@ for (const theme of ['clair', 'sombre']) {
     const n = cadre.firstElementChild;
     const contexte = [theme, service, w + '×' + h, cellule].join(' · ');
     verifie(bloc(n)?.children.length === (service === 'cloudflared' ? 2 : 4), contexte + ' · mesures Docker');
-    verifie(Boolean(serviceVisible(n)) === (w >= 4), contexte + ' · mesures service');
+    const arr = ['sonarr', 'radarr'].includes(service);
+    verifie(Boolean(serviceVisible(n)) === (w >= 4 && (!arr || h === 2)), contexte + ' · mesures service');
     verifie(n.querySelector('.badge-etat')?.getAttribute('aria-label') === (service === 'cloudflared' ? 'En cours' : 'Sain'), contexte + ' · pastille');
-    if (w >= 4 && bloc(n) && serviceVisible(n)) {
+    if (arr && h === 2 && serviceVisible(n)) {
+      verifie(bloc(n).getBoundingClientRect().bottom <= serviceVisible(n).getBoundingClientRect().top + 1, contexte + ' · Docker puis service');
+    } else if (w >= 4 && bloc(n) && serviceVisible(n)) {
       verifie(Boolean(serviceVisible(n).compareDocumentPosition(bloc(n)) & Node.DOCUMENT_POSITION_FOLLOWING), contexte + ' · service puis Docker');
       verifie(bloc(n).getBoundingClientRect().top >= serviceVisible(n).getBoundingClientRect().bottom, contexte + ' · séparation des blocs');
     }
@@ -142,15 +145,16 @@ for (const theme of ['clair', 'sombre']) {
     }
   }
 }
-for (const carte of [sonarrService, ...cartes.filter(({ service, w, h }) =>
-  ['sonarr', 'radarr'].includes(service) && w === 4 && h <= 4).map(({ cadre }) => cadre.firstElementChild)]) {
+for (const { cadre } of cartes.filter(({ service, w, h }) =>
+  ['sonarr', 'radarr'].includes(service) && w === 4 && h === 2)) {
+  const carte = cadre.firstElementChild;
   const radarr = carte.querySelector('h3').textContent.trim() === 'Radarr';
   const libelles = [...carte.querySelectorAll('.riche-mesures .lib')].map((n) => n.textContent);
   const attendus = radarr ? ['Recherché', 'Manquant', 'En attente', 'Films'] : ['Recherché', 'En attente', 'Séries'];
   verifie(libelles.join('|') === attendus.join('|'), 'Compteurs Homepage · ' + carte.querySelector('h3').textContent);
   verifie(!carte.textContent.includes('Disque libre'), 'Sans disque libre');
 }
-verifie(Boolean(serviceVisible(sonarrService)) && !bloc(sonarrService), 'Service seulement en Petit');
+verifie(!serviceVisible(sonarrService) && bloc(sonarrService)?.children.length === 4, 'Quatre mesures Docker en Petit');
 verifie(bloc(sonarrDocker)?.children.length === 4 && !serviceVisible(sonarrDocker), 'Conteneur seulement dans le catalogue');
 if (bloc(sonarrDebit)) verifie(valeurs(sonarrDebit).slice(2).join('|') === '9,6 Ko/s|3,2 Ko/s', 'Débits Docker formatés');
 const sonarrMoyen = cartes.find((c) => c.service === 'sonarr' && c.w === 4 && c.h === 2).cadre.firstElementChild;
@@ -158,7 +162,8 @@ if (bloc(sonarrMoyen)) verifie(valeurs(sonarrMoyen).join('|') === '1,1 %|410 Mo|
 verifie(!bloc(synology) && Boolean(serviceVisible(synology)), 'Appareil sans Docker');
 verifie(Boolean(bloc(plex) && serviceVisible(plex)), 'Catalogue standard');
 verifie(!bloc(sansDocker) && Boolean(serviceVisible(sansDocker)), 'Service sans conteneur associé');
-verifie([home, absences].every((n) => bloc(n) && valeurs(n).slice(2).join('|') === '–|–'), 'Réseau non renseigné et exception Home Assistant');
+verifie(bloc(home)?.children.length === 2, 'Réseau absent omis en moyen Home Assistant');
+verifie(bloc(absences) && valeurs(absences).slice(2).join('|') === '–|–', 'Réseau non renseigné en moyen Radarr');
 verifie(absences.querySelector('.badge-etat')?.getAttribute('aria-label') === 'Arrêté', 'État Docker arrêté');
 
 // Faire expirer le cache partagé sans attendre les rafraîchissements périodiques de l’atelier.

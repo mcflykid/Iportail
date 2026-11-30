@@ -70,7 +70,7 @@ function liste(titre, elements, parPage, vide, creer, pages = true) {
 const tuiles = (mesures, outils, grille) => el('div', { classe: 'metriques metriques-service riche-mesures', 'data-grille': grille },
   mesures.map(([libelle, valeur, unite]) => outils.cellule(libelle, outils.formater(valeur, unite), outils.docker ? 12 : undefined)));
 
-function contenuArr(donnees, nom, h, petit, outils) {
+function contenuArr(donnees, nom, h, petit, outils, afficherCompteurs) {
   const { sante, file, sorties, compteurs } = donnees;
   const prowlarr = nom === 'prowlarr';
   const mesures = prowlarr ? [['Alertes', sante?.alertes], ['Indexeurs bloqués', sante?.indexeurs]] : compteurs ?? [];
@@ -80,9 +80,11 @@ function contenuArr(donnees, nom, h, petit, outils) {
   }
   const disponible = mesures.some(([, v]) => v != null);
   const grand = h >= 4 && !prowlarr;
-  const grille = prowlarr ? (petit ? '' : 'six') : 'arr';
-  const resume = disponible ? tuiles(mesures, outils, grille) : message(INDISPONIBLE);
-  if (!grand || !disponible && file == null && sorties == null) return resume;
+  const grille = prowlarr && !petit ? 'six' : '';
+  const resume = afficherCompteurs ? (disponible ? tuiles(mesures, outils, grille) : message(INDISPONIBLE)) : null;
+  if (!grand) return resume ?? message(sante?.alertes > 0 ? ETATS.attention[1]
+    : disponible || sante?.alertes === 0 ? ETATS.ok[1] : INDISPONIBLE);
+  if (!disponible && file == null && sorties == null) return resume ?? message(INDISPONIBLE);
   const parPage = h >= 6 ? 7 : 4;
   const transferer = (e) => ligne(e.titre, [outils.formater(e.progression, '%'), outils.formater(e.debit, 'o/s'), dureeCourte(e.restant)].join(' · '));
   const annoncer = (e) => ligne(e.titre, [dateAffichee(e.date), e.heure, e.detail].filter(Boolean).join(' · '));
@@ -110,8 +112,9 @@ function contenuSeerr({ compteurs, demandes }, h, petit, outils) {
 export function carteServiceRiche(w, it, outils, exemple) {
   const nom = w.config.service, petit = it.w < 4;
   const carte = carteRiche(w, it, 'carte-service-riche', outils.icone, outils.docker);
+  const afficherCompteurs = nom === 'prowlarr' || it.w === 4 && it.h === 2;
   const afficher = (donnees) => carte.remplir(donnees, nom === 'seerr' ? contenuSeerr(donnees, it.h, petit, outils)
-    : contenuArr(donnees, nom, it.h, petit, outils));
+    : contenuArr(donnees, nom, it.h, petit, outils, afficherCompteurs));
   if (exemple) { afficher(exemple); return carte.noeud; }
   const format = (nom === 'seerr' ? petit : it.h < 4) ? 'compact' : 'complet';
   async function maj() {

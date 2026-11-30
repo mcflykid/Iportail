@@ -677,16 +677,20 @@ body.sombre .menu-contextuel .menu-danger { color: #ff858a; }
    Une tuile de mesure contient son libellé au-dessus de sa valeur. Les tailles ci-dessous
    décrivent les formats du portail : Petit (2×2), Moyen (4×2) et Grand (4×4). */
 .prive-carte.conteneur {
-  --teinte: 210;
-  --accent: hsl(var(--teinte) 85% 66%);
   container-type: inline-size;
   position: relative;
   overflow: hidden;
   gap: 12px;
   padding: 13px 15px;
-  background: linear-gradient(180deg, hsl(var(--teinte) 60% 50% / .20), transparent 46%), var(--verre-sombre);
+  background: var(--verre-sombre);
   border: 1px solid rgb(255 255 255 / .10);
 }
+/* Les cartes d’appareil et de service sans Docker réutilisent le gabarit. */
+.prive-carte.conteneur:not(.carte-docker) {
+  background-image: linear-gradient(180deg, hsl(210 60% 50% / .20), transparent 46%);
+}
+/* Le filet masqué est remplacé par le même espace. */
+.prive-carte.conteneur.carte-docker { --epaisseur-filet-mesures: 0px; }
 .prive-carte.conteneur::before { content: none; }
 .prive-carte.conteneur header { align-items: center; gap: 8px; min-width: 0; }
 .prive-carte.conteneur header h3 {
@@ -795,8 +799,8 @@ body.sombre .menu-contextuel .menu-danger { color: #ff858a; }
   flex: none;
   grid-template-columns: repeat(var(--colonnes-docker, 4), minmax(0, 1fr));
   gap: 3px 8px;
-  padding: 2px 9px 5px;
-  border-bottom: 1px solid rgb(255 255 255 / .10);
+  padding: 2px 9px calc(6px - var(--epaisseur-filet-mesures, 1px));
+  border-bottom: var(--epaisseur-filet-mesures, 1px) solid rgb(255 255 255 / .10);
 }
 .prive-carte.conteneur.large:not(.haut) .metriques.metriques-service {
   display: grid;
@@ -815,7 +819,7 @@ body.sombre .menu-contextuel .menu-danger { color: #ff858a; }
 
 /* Grand (4×4) : tuiles de service au-dessus de la liste paginée. */
 .prive-carte.conteneur.large.haut { gap: 7px; padding: 13px 15px; }
-.prive-carte.conteneur.large.haut .metriques:not(.metriques-service) { grid-template-columns: repeat(var(--colonnes-docker, 4), minmax(0, 1fr)); flex: none; align-content: start; padding-bottom: 10px; border-bottom: 1px solid rgb(255 255 255 / .10); }   /* même filet de séparation que le Moyen */
+.prive-carte.conteneur.large.haut .metriques:not(.metriques-service) { grid-template-columns: repeat(var(--colonnes-docker, 4), minmax(0, 1fr)); flex: none; align-content: start; padding-bottom: calc(11px - var(--epaisseur-filet-mesures, 1px)); border-bottom: var(--epaisseur-filet-mesures, 1px) solid rgb(255 255 255 / .10); }
 .prive-carte.conteneur.large.haut .liste-api { gap: 8px; }   /* Grand / Énorme : mesures, puis tuiles de l'API, puis la liste qui prend toute la place restante (comme le Moyen, en plus haut) */
 .prive-carte.conteneur.large.haut .metriques-service { flex: none; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--tuile-ecart); }
 .prive-carte.conteneur.large.haut .metriques-service > .metrique { padding: 6px 10px; }
@@ -2021,9 +2025,6 @@ button.notification-annonce { align-items: start; }
 .prive-carte.conteneur.carte-riche.large .metriques.metriques-service.riche-mesures:has(> :nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .prive-carte.conteneur.carte-riche.petit .metriques.metriques-service.riche-mesures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .prive-carte.conteneur.carte-riche.petit .riche-mesures > :nth-child(3):last-child { grid-column: 1 / -1; }
-.prive-carte.conteneur.carte-riche.petit .metriques.metriques-service.riche-mesures[data-grille="arr"] > .metrique { padding-inline: 1px; }
-.prive-carte.conteneur.carte-riche.petit:has(.riche-mesures[data-grille="arr"]) { padding-inline: 10px; }
-.prive-carte.conteneur.carte-riche.petit .metriques.metriques-service.riche-mesures[data-grille="arr"] > .metrique > .lib { flex-shrink: 0; white-space: normal; }
 .prive-carte.conteneur.carte-riche .metriques.metriques-service.riche-mesures[data-grille="six"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .prive-carte.conteneur.carte-riche.petit .metriques.metriques-service.riche-mesures[data-grille="compteur"] { grid-template-columns: minmax(0, 1fr); }
 .prive-carte.conteneur.carte-riche.petit .metriques.metriques-service.riche-mesures[data-grille="compteur"] .metrique > b { font-size: 33px; }
@@ -4736,6 +4737,33 @@ body.verre-renforce[data-icones="teinte"] #pages .carte.carte {
 }
 :is(body[data-icones="transparent"], body[data-icones="teinte"]) #pages .carte :is(h3, h4, small, p, li, b, strong, span, em, time, div) { color: #fff; text-shadow: 0 1px 2px rgb(0 0 0 / .25); }
 :is(body[data-icones="transparent"], body[data-icones="teinte"]) #pages .carte header :is(img, svg) { filter: grayscale(1) brightness(1.6); }   /* seulement les logos d'en-tête : les pochettes gardent leurs couleurs */
+/* Le verre des conteneurs diffuse le fond sans en reprendre les couleurs. */
+.prive-carte.conteneur.carte-docker { background-color: rgb(33 33 33 / .82); }
+body.sombre .prive-carte.conteneur.carte-docker { background-color: rgb(19 19 19 / .62); }
+body.verre-renforce:not(.transparence-reduite, .contraste) .prive-carte.conteneur.carte-docker {
+  --flou-conteneur: var(--flou-verre-large);
+  --verre-ton: rgb(30 30 30 / calc(.92 - .3 * var(--force-verre)));
+}
+body.verre-renforce.sombre:not(.transparence-reduite, .contraste) .prive-carte.conteneur.carte-docker {
+  --verre-ton: rgb(29 29 29 / calc(.9 - .48 * var(--force-verre)));
+}
+body.verre-renforce[data-icones="transparent"] #pages .carte.carte-docker {
+  --flou-conteneur: 14px;
+  background-color: rgb(38 38 38 / .36);
+}
+body.verre-renforce.sombre[data-icones="transparent"] #pages .carte.carte-docker {
+  background-color: rgb(26 26 26 / .46);
+}
+body:not(.transparence-reduite, .contraste) .prive-carte.conteneur.carte-docker {
+  --verre-surface: var(--filtre-conteneur, blur(var(--flou-conteneur, 22px)) saturate(0));
+}
+body.verre-renforce[data-icones="transparent"]:not(.transparence-reduite, .contraste) #pages .carte.carte-docker {
+  -webkit-backdrop-filter: var(--verre-surface);
+  backdrop-filter: var(--verre-surface);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .prive-carte.conteneur.carte-docker { --filtre-conteneur: none; }
+}
 /* La météo peint son ciel en dégradé avec une règle plus précise : on la neutralise explicitement pour Transparent et Teinté. */
 :is(body.verre-renforce[data-icones="transparent"], body.verre-renforce[data-icones="teinte"]) #pages .carte.carte.meteo[data-ciel] { background-image: none; }
 body.verre-renforce[data-icones="teinte"] #pages .carte.carte.meteo[data-ciel] { background-color: var(--teinte-fond); }
