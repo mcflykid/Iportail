@@ -1,5 +1,5 @@
 import { incidentsFreebox } from './freebox.js';
-import { graviteNotification, texteNotification } from './centre-notifications.js';
+import { entreeAuCentre, graviteNotification, texteNotification } from './centre-notifications.js';
 import { ouvrirStockage, PAS } from './stockage.js';
 import { completerBilan, imageBilanEquipement } from './bilan.js';
 import { GROUPES_JOURNAL } from './journal.js';
@@ -268,10 +268,9 @@ export function creerSupervision({
     stockage.transaction(() => {
       if (acheminement) {
         const choix = acheminement(typeBilan, 'info', maintenant);
-        if (choix.centre || choix.banniere || choix.pastille) stockage.centre.ajouter({ type: typeBilan, variante: 'information', gravite: 'info', date: maintenant, banniere: choix.banniere });
+        if (entreeAuCentre(choix)) stockage.centre.ajouter({ type: typeBilan, variante: 'information', gravite: 'info', date: maintenant, banniere: choix.banniere });
       }
-      const collecteConnue = { journalSources: {} };
-      fabriquerBilans({ creneau, moment, typeBilan, date, maintenant, mesures, collecte: collecteConnue, contexte,
+      fabriquerBilans({ creneau, moment, typeBilan, date, maintenant, mesures, contexte,
         nexus: true, idBilan: 'bilan/nexus/' + creneau, manuel: true });
     });
     await distribuer();
@@ -302,8 +301,9 @@ export function creerSupervision({
     // Un seul bilan automatique par moment et par jour, même si l’heure réglée change dans la journée.
     const dejaFait = Boolean(creneau) && stockage.lireEtat('bilan_' + moment)?.slice(0, 10) === creneau.slice(0, 10);
     const aCreer = Boolean(creneau) && (!acheminement || choixBilan.alias) && !dejaFait && !stockage.trouverEnvoi(idBilan);
-    const equipementsDus = Boolean(creneau) && Boolean(acheminement) && ['synology'].some((groupeBilan) =>
-      acheminement(typeBilan, 'info', maintenant, optionsBilan({ groupeBilan })).alias && !stockage.trouverEnvoi('bilan/' + groupeBilan + '/' + creneau));
+    const equipementsDus = Boolean(creneau && acheminement
+      && acheminement(typeBilan, 'info', maintenant, optionsBilan({ groupeBilan: 'synology' })).alias
+      && !stockage.trouverEnvoi('bilan/synology/' + creneau));
     let contexte;
     if ((aCreer || equipementsDus) && preparerBilan) {
       try { contexte = await preparerBilan(date); } catch { /* Les relevés locaux alimentent encore le bilan. */ }
@@ -315,7 +315,7 @@ export function creerSupervision({
       const notifier = (type, variante, critique = false, detail = null) => {
         const gravite = graviteNotification(type, variante, critique);
         const choix = acheminement?.(type, gravite, maintenant);
-        if (choix?.centre || choix?.banniere || choix?.pastille) stockage.centre.ajouter({ type, variante, gravite, date: maintenant, banniere: choix.banniere, detail });
+        if (entreeAuCentre(choix)) stockage.centre.ajouter({ type, variante, gravite, date: maintenant, banniere: choix.banniere, detail });
         return { discord: !acheminement || Boolean(choix.alias), gravite };
       };
       const signalVpn = routes.has('vpn') && traiterSignal(stockage, 'vpn', date, mesures);
@@ -410,7 +410,7 @@ export function creerSupervision({
         notifier(typeBilan, 'information');
         stockage.enregistrerEtat('centre_bilan', creneau);
       }
-      fabriquerBilans({ creneau, moment, typeBilan, date, maintenant, mesures, collecte, contexte, nexus: aCreer, idBilan });
+      fabriquerBilans({ creneau, moment, typeBilan, date, maintenant, mesures, contexte, nexus: aCreer, idBilan });
       suivreActivite(collecte?.journalSources, maintenant);
       if (journalActif()) {
         for (const groupe of GROUPES_JOURNAL) {

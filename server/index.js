@@ -18,7 +18,7 @@ import { creerStatique, empreinteDossiers } from './statique.js';
 import { creerStockage, projectionPublique, conteneursAttendus, SERVICES_PRIVES, FENETRES_SUPERVISION, MESURES_SUPERVISION } from './disposition.js';
 import { creerAuth, cookieSession, cookieEfface } from './auth.js';
 import { creerSuiviServices } from './supervision/services.js';
-import { choixNotification, decrireSourcesNotifications } from './supervision/centre-notifications.js';
+import { choixNotification, decrireSourcesNotifications, entreeAuCentre } from './supervision/centre-notifications.js';
 import { creerEcheances } from './supervision/echeances.js';
 import { surveillerVigilance } from './supervision/vigilance.js';
 import { creerMeteo, creerVigilance } from './meteo.js';
@@ -122,7 +122,7 @@ export function creerApplication(opts = {}) {
     notifierAiDot(db, centre, evenement) {
       const { type, gravite, date } = evenement;
       const choix = choixNotification(stockage.lire().reglages, type, destinations, { gravite, date });
-      if (choix.centre || choix.banniere || choix.pastille) centre.ajouter({ ...evenement, banniere: choix.banniere });
+      if (entreeAuCentre(choix)) centre.ajouter({ ...evenement, banniere: choix.banniere });
       supervision.noterDiscord(db, evenement);
     },
     variablesAutorisees: [...Object.values(ACCES).flat().map((c) => c.variable), ...camerasConfigurees.map(cleRtsp), 'PSN_REFRESH_ORIGINE', ...VARIABLES_SALONS_DISCORD] });

@@ -103,9 +103,10 @@ const APPLICATIONS = {
   maison: ['Maison', 'maison'], meteo: ['Météo'], nexus: ['Serveur'], playstation: ['PlayStation'],
   reglages: ['Réglages'], synology: ['Synology', 'synology'], xbox: ['Xbox'],
 };
+// Sources, thèmes et apps de l’atelier 3D retiré : encore acceptés à la lecture des anciens réglages, puis écartés.
 const SOURCES_RETIRES = ['kobra', 'atelier3d', 'anycubic'];
-const THEMES_RETIRES = ['anycubic', 'atelier3d', 'kobra'];
-const APPLICATIONS_RETIRES = ['kobra', 'atelier3d', 'anycubic'];
+const THEMES_RETIRES = SOURCES_RETIRES;
+const APPLICATIONS_RETIRES = SOURCES_RETIRES;
 const applicationNotification = (type) => TYPES[type]?.[4] ?? (type === 'vigilance' ? 'meteo'
   : type.startsWith('bilan') ? 'nexus' : type.startsWith('sauvegarde-') ? 'fichiers' : null);
 const REGLES_APP = ['autoriser', 'centre', 'banniere', 'pastille'];
@@ -391,6 +392,9 @@ export function graviteNotification(type, variante, insisteCritique = false) {
   if (type === 'freebox' && Object.hasOwn(VARIANTES_FREEBOX, variante) && variante !== 'fibre-coupee') return 'info';
   return insisteCritique ? 'critique' : TYPES[type]?.[3] ?? 'info';
 }
+
+// Une notification entre au Centre dès qu’elle doit y figurer, s’afficher en bannière ou marquer une app d’une pastille.
+export const entreeAuCentre = (choix) => Boolean(choix?.centre || choix?.banniere || choix?.pastille);
 
 export function choixNotification(reglages, type, destinations, { gravite = 'info', test = false, date = Date.now(), ignorerSilence = false, groupeBilan } = {}) {
   if (!Object.hasOwn(SOURCE_PAR_TYPE, type)) return { active: false, centre: false, banniere: false, pastille: false, alias: null };

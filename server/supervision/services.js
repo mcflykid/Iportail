@@ -1,7 +1,7 @@
 import { closeSync, existsSync, openSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { performance } from 'node:perf_hooks';
-import { choixNotification, creerCentreNotifications, graviteNotification } from './centre-notifications.js';
+import { choixNotification, creerCentreNotifications, entreeAuCentre, graviteNotification } from './centre-notifications.js';
 import { SERVICES_SUIVIS, SOURCES_SAUVEGARDES } from './services-types.js';
 import { noterJournal } from './journal.js';
 import { lireSauvegardeSynology, preparerSuiviSauvegardesSynology, releverSauvegardeSynology } from './sauvegardes-synology.js';
@@ -190,7 +190,7 @@ export function creerSuiviServices({ fichier, sondes, lireSauvegardes, horloge =
         const gravite = graviteNotification(type, variante);
         const choix = choixNotification(reglages(), type, {}, { gravite, date: maintenant });
         const evenement = { type, variante, gravite, date: maintenant, banniere: choix.banniere };
-        if (choix.centre || choix.banniere || choix.pastille) centre.ajouter(evenement);
+        if (entreeAuCentre(choix)) centre.ajouter(evenement);
         noterDiscord?.(db, evenement);
       };
       transaction(db, () => {
