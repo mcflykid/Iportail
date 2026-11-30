@@ -41,7 +41,7 @@ export function libelleDecalage(minutes) {
   return `${minutes < 0 ? '−' : '+'}${h} h${m ? ` ${String(m).padStart(2, '0')}` : ''}`;
 }
 
-export const estJour = (heure) => heure >= 6 && heure < 20;
+const estJour = (heure) => heure >= 6 && heure < 20;
 
 // Instants réels où la référence affiche exactement cette heure murale (ms « comme UTC »).
 // Aucun instant : l'heure est sautée (passage à l'heure d'été). Deux instants : l'heure est répétée (retour à l'heure d'hiver).
