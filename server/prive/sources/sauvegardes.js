@@ -68,8 +68,8 @@ function creerSauvegardesDsm(env, appeler, delaisDsm) {
         params.set('task_id', tache.task_id);
         params.set('blOnline', 'false');
         params.set('additional', JSON.stringify(['last_bkp_time', 'last_bkp_result', 'last_bkp_progress', 'last_bkp_success_version']));
-        const r = await lire('/webapi/entry.cgi?' + params).catch(() => null);
-        if (r?.success === true) statut = r.data;
+        const reponseStatut = await lire('/webapi/entry.cgi?' + params).catch(() => null);
+        if (reponseStatut?.success === true) statut = reponseStatut.data;
       }
       const lireChampDate = (champ) => lireDateDsm(statut?.[champ], fuseau) ?? lireDateDsm(tache[champ], fuseau);
       const tentative = lireChampDate('last_bkp_time');
