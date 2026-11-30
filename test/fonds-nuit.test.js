@@ -17,6 +17,7 @@ test('chaque fond fourni a un JPEG nuit distribué hors de la liste des fonds de
 });
 
 test('les fonds personnels conservent leur image et utilisent le filtre de nuit', () => {
+  assert.equal(varianteNuit('/assets/fond/prive.jpg?v=12b5f81f'), '/assets/fonds/prive-nuit.jpg?v=54e6b2be');
   assert.equal(varianteNuit('/fonds/0123456789abcdef.jpg'), null);
   assert.equal(varianteNuit('/assets/fond/inconnu.jpg'), null);
   assert.equal(varianteNuit('https://exemple.invalid/assets/fond/fond.jpg'), null);

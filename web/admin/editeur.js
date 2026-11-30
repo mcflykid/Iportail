@@ -2161,7 +2161,7 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
     const r = modele.reglages;
     const toile = el('div', { classe: 'mini-toile' });
     const couche = el('div', { classe: 'mini-fond' });
-    const fond = fondForce ?? (pg.prive ? { mode: 'image', chemin: '/assets/fond/prive.jpg' } : r.fond);
+    const fond = fondForce ?? (pg.prive ? { mode: 'image', chemin: '/assets/fond/prive.jpg?v=12b5f81f' } : r.fond);
     peindreApercuFond(couche, fond, { sombre: document.body.classList.contains('sombre'), luminosite: pg.prive && !fondForce ? 1 : r.luminosite });
     toile.append(couche);
     const contenu = el('div', { classe: 'page mini-contenu' });

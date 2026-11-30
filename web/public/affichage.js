@@ -87,6 +87,7 @@ export function appliquerDock(o = {}) {
 
 const FONDS_NUIT = new Set(['fond', 'accueil', 'prive']);   // fonds livrés : les deux avec une maison et celui des pages privées
 export function varianteNuit(chemin) {
+  if (chemin === '/assets/fond/prive.jpg?v=12b5f81f') return '/assets/fonds/prive-nuit.jpg?v=54e6b2be';
   if (chemin === '/assets/fond/prive.svg') return '/assets/fonds/prive-svg-nuit.jpg';
   const nom = /^\/assets\/fond\/([a-z-]+)\.(?:jpg|webp|svg)$/.exec(chemin)?.[1];
   return FONDS_NUIT.has(nom) ? `/assets/fonds/${nom}-nuit.jpg` : null;
