@@ -1,0 +1,242 @@
+// Recette avec Chromium et Playwright installés hors du dépôt.
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { creerApplication } from '../../../test/serveur-fixture.mjs';
+import { creerSourcesPrivees } from '../../../server/prive/sources/index.js';
+import { reseauSimule } from '../../../test/reseau-126-fixture.mjs';
+
+// Recette manuelle : ignorée par `npm test` (il faut un navigateur Chromium).
+if (!process.env.CHROMIUM_BIN && !process.env.PLAYWRIGHT_MODULE) process.exit(0);
+
+const { PLAYWRIGHT_MODULE, CHROMIUM_BIN } = process.env;
+assert.ok(PLAYWRIGHT_MODULE && CHROMIUM_BIN, 'Indiquer Playwright et Chromium');
+const playwright = await import(PLAYWRIGHT_MODULE);
+const chromium = playwright.chromium ?? playwright.default.chromium;
+const { viaMemoire } = await import('../../../test/maison-http-memoire.mjs');
+const dossier = await mkdtemp(join(tmpdir(), 'freebox-reseau-'));
+const captures = process.argv[2];
+if (captures) await mkdir(captures, { recursive: true });
+const origine = 'http://localhost:8081', publicOrigine = 'http://localhost:8080';
+const env = { DEV: '1', EXIGER_2FA: '0', FREEBOX_URL: 'http://192.168.99.254', FREEBOX_APP_TOKEN: 'jeton-fictif' };
+const simulation = reseauSimule();
+const donnees = JSON.parse(await readFile(new URL('../../../test/exemples/catalogue.json', import.meta.url), 'utf8'));
+donnees.reglages.apparence = 'automatique';
+donnees.reglages.apparenceAuto = { mode: 'systeme' };
+donnees.reglages.aujourdhui = [];
+// Scénarios (anciennes dispositions fictives) : « dock » (Réseau seul dans le Dock), « page » (Réseau seul sur une page),
+// « deux » (Réseau dans le Dock et Freebox sur une page : on garde l’emplacement Freebox existant).
+const scenario = ['dock', 'page', 'deux'].includes(process.argv[3]) ? process.argv[3] : 'page';
+const element = (id, col) => ({ type: 'systeme', id, col, lig: 0, w: 1, h: 1 });
+donnees.widgets = {};
+donnees.piles = {};
+donnees.apps.reseau = { label: 'Réseau', href: 'https://reseau.example.org/', icone: '/assets/icons/plex.png' };
+donnees.dock = ['plex', ...(scenario === 'page' ? [] : ['reseau']), 'reglages'];
+const elementsPrives = { dock: [element('synology', 1)], page: [element('reseau', 0), element('synology', 1)],
+  deux: [element('freebox', 0), element('synology', 1)] }[scenario];
+donnees.pages = [{ id: 'public', elements: [] }, { id: 'ancienne', prive: true, elements: elementsPrives }];
+await writeFile(join(dossier, 'disposition.json'), JSON.stringify(donnees));
+const compte = { utilisateur: 'recette-reseau', motDePasse: randomBytes(24).toString('hex') };
+const appels = [{ type: 'missed', new: true, datetime: 1750000000, name: 'Contact fictif', number: '0612345678' }];
+const maintenant = Math.floor(Date.now() / 1000);
+let complement = true;
+const donneesBox = {
+  'login/': { challenge: 'challenge-fictif' }, 'login/session/': { session_token: 'session-fictive' },
+  'connection/': simulation.connexion, 'lan/browser/interfaces/': [{ name: 'pub' }], 'lan/browser/pub/': simulation.hotes,
+  'lan/config/': { ip: simulation.box.ip }, 'switch/status/': simulation.portsBox,
+  'call/log/': appels, 'wifi/config/': { enabled: true },
+  'system/': { uptime_val: 7200, firmware_version: '4.9.1', update_available: true, temp_cpum: 48, fan_rpm: 1500 },
+  'storage/disk/': [{ temperature: 38, partitions: [{ total_bytes: 1e12, free_bytes: 6e11 }] }],
+  'rrd/': { data: [600, 250, 60].map((delta) => ({ time: maintenant - delta, rate_down: 1_000_000, rate_up: 100_000 })) },
+  'wifi/ap/': [{ id: 0, config: { band: '5g' } }, { id: 1, config: { band: '6g' } }],
+  'wifi/ap/0/stations/': [{ ...simulation.stations[1], hostname: 'Tablette', signal: -52 }],
+  'wifi/ap/1/stations/': [],
+  'connection/ftth/': { sfp_present: true, sfp_has_signal: false, sfp_pwr_rx: -1810, sfp_pwr_tx: 181 },
+  'dhcp/config/': { enabled: true, ip_range_start: '192.168.99.10', ip_range_end: '192.168.99.50' },
+  'fw/redir/': [{ enabled: true, ip_proto: 'tcp', wan_port_start: 443, lan_ip: '192.168.99.10', lan_port: 443 }],
+  player: [{ id: 1, api_version: '6.0' }],
+  'player/1/api/v6/status/': { power_state: 'running', foreground_app: { package: 'fr.freebox.tv' }, volume: 36 },
+};
+const sources = creerSourcesPrivees({ env, appelerHttp: async (url, options) => {
+  assert.equal(url.origin, env.FREEBOX_URL);
+  assert.equal(options.redirect, 'manual');
+  const chemin = url.pathname.slice('/api/v8/'.length);
+  if (chemin !== 'login/session/') assert.equal(options.method, 'GET');
+  if (chemin === 'home/nodes') return Response.json({ success: false, error_code: 'insufficient_rights' }, { status: 403 });
+  if (url.pathname === '/api_version') return Response.json({ device_type: 'FreeboxServer7,1' });
+  const resultat = donneesBox[chemin];
+  return Response.json({ success: resultat != null, result: resultat });
+} });
+const lireFreebox = sources.lireFreeboxNative;
+sources.lireFreeboxNative = (cle) => complement || cle !== 'resume' ? lireFreebox(cle) : {};
+let code;
+const app = creerApplication({ env, sourcesPrivees: sources, dossierDonnees: dossier, journal(message) {
+  code ??= /Code d'installation .* : ([A-Z0-9-]+)$/.exec(message)?.[1];
+} });
+
+try {
+  assert.ok((await app.auth.installer(code, compte.motDePasse, compte.utilisateur)).ok);
+  for (const [width, height] of [[1920, 1080], [1080, 1920], [430, 932]]) {
+    for (const colorScheme of ['light', 'dark']) {
+      const nom = scenario + '-' + width + 'x' + height + '-' + colorScheme;
+      const navigateur = await chromium.launch({ executablePath: CHROMIUM_BIN, args: ['--single-process', '--no-zygote'] });
+      try {
+        const contexte = await navigateur.newContext({ viewport: { width, height }, colorScheme, reducedMotion: 'reduce', hasTouch: width === 430 });
+        const page = await contexte.newPage();
+        page.setDefaultTimeout(7000);
+        const erreurs = [];
+        page.on('pageerror', (e) => erreurs.push(e.message));
+        page.on('console', (m) => { if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) erreurs.push(m.text()); });
+        await page.route('**/*', async (route) => {
+          const req = route.request(), url = new URL(req.url());
+          if (![origine, publicOrigine].includes(url.origin)) return route.abort();
+          const rep = await viaMemoire(url.port === '8080' ? app.publique : app.admin, url.pathname + url.search, {
+            method: req.method(), headers: { ...await req.allHeaders(), host: url.host }, body: req.postData(),
+          });
+          const headers = Object.entries(rep.entetes).filter(([n]) => !['connection', 'transfer-encoding', 'content-length'].includes(n))
+            .flatMap(([n, v]) => [v].flat().map((valeur) => [n, String(valeur)]));
+          await route.fulfill({ status: rep.statut, headers: Object.fromEntries(headers), body: rep.corps });
+        });
+        const capturer = async (suffixe) => {
+          if (!captures) return;
+          await page.evaluate(async () => { await document.fonts.ready; });
+          await page.screenshot({ path: join(captures, nom + '-' + suffixe + '.png') });
+        };
+        // Sans session : ni app Freebox ni route Réseau.
+        await page.goto(origine);
+        assert.equal(await page.evaluate(async () => (await fetch('/admin/api/prive/reseau')).status), 401);
+        assert.equal(await page.evaluate(async () => (await fetch('/app/modules/freebox/reseau.js')).status), 401);
+        assert.equal(await page.locator('#pages [data-systeme="freebox"], #pages [data-systeme="reseau"]').count(), 0, 'rien de privé sans session sur l’accueil');
+        // Le cookie de session est posé directement : la connexion elle-même est testée ailleurs (deconnexion-reglages, securite).
+        await contexte.addCookies([{ name: app.auth.nomCookie, value: app.auth.creerSession().jeton, url: origine }]);
+        await page.evaluate(() => sessionStorage.setItem('nexus-privees', '1'));
+        await page.goto(origine);
+        await page.locator('body.session-ouverte').waitFor()
+          .catch(async (e) => { throw new Error(e.message + ' | erreurs page : ' + erreurs.join(' ; ') + ' | etat=' + await page.evaluate(async () => JSON.stringify(await (await fetch('/admin/api/etat')).json()).slice(0, 200)) + ' | body=' + await page.evaluate(() => document.body.className + ' | ' + (document.querySelector('dialog[open]')?.outerHTML ?? '').slice(0, 300))); });
+        // Dock : une seule icône Freebox, jamais d’icône Réseau.
+        assert.equal(await page.locator('#dock [data-systeme="freebox"]').count(), scenario === 'dock' ? 1 : 0, 'icône Freebox du Dock');
+        assert.equal(await page.locator('#dock [data-systeme="reseau"], #dock [data-dock="reseau"]').count(), 0);
+        if (scenario === 'dock') assert.equal(await page.locator('#dock [data-dock="freebox"]').getAttribute('data-rubrique-freebox'), 'Réseau');
+        // Accueil privé : même règle.
+        await page.locator('#points button.point:not(.nouvelle)').nth(1).click();
+        assert.equal(await page.locator('#pages .page:not(.bibliotheque) [data-systeme="freebox"]').count(), scenario === 'dock' ? 0 : 1, 'icône Freebox de l’accueil');
+        assert.equal(await page.locator('#pages [data-systeme="freebox"]').count() + await page.locator('#dock [data-systeme="freebox"]').count(), 2, 'Freebox : un emplacement + la Bibliothèque, jamais de doublon');
+        const dansBiblio = await page.locator('#pages .bibliotheque [data-systeme="freebox"]').count();
+        assert.equal(dansBiblio, 1, 'une seule icône Freebox dans la Bibliothèque');
+        assert.equal(await page.locator('#pages [data-systeme="reseau"]').count(), 0, 'aucune icône Réseau (accueil et Bibliothèque)');
+        assert.equal(await page.locator('#pages [data-systeme="synology"]').count(), 1, 'les autres emplacements restent');
+        await capturer('accueil');
+        // Recherche.
+        await page.evaluate(() => document.activeElement?.blur?.());
+        await page.keyboard.press('/');
+        await page.getByRole('searchbox', { name: 'Rechercher dans le portail' }).fill('réseau');
+        await page.locator('.recherche-resultats').getByText('Réseau', { exact: true }).first().waitFor();
+        assert.equal(await page.locator('.recherche-resultats').getByText('Freebox', { exact: false }).count() > 0, true, 'le résultat Réseau est rattaché à Freebox');
+        await capturer('recherche');
+        await page.locator('.recherche-resultats').getByText('Réseau', { exact: true }).first().click();
+        await page.locator('.freebox-fenetre[open]').waitFor();
+        await page.locator('.fbr-branche[data-segment="wifi"] .fbr-appareil').first().waitFor();
+        assert.equal(await page.locator('#freebox-tab-1').getAttribute('aria-selected'), 'true', 'la rubrique Réseau est sélectionnée');
+        await page.evaluate(() => document.querySelector('.freebox-fenetre[open]').close());
+        // Bibliothèque : Freebox seule.
+        await page.locator('.dock-biblio, #dock [data-systeme="bibliotheque"], #dock [aria-label="Bibliothèque d’apps"]').first().click().catch(() => {});
+        const biblio = page.locator('.bibliotheque');
+        if (await biblio.count()) {
+          assert.equal(await biblio.locator('[data-systeme="reseau"]').count(), 0);
+          assert.ok(await biblio.locator('[data-systeme="freebox"]').count() <= 1);
+          await capturer('bibliotheque');
+          await page.keyboard.press('Escape');
+        }
+        // Raccourci du Dock → rubrique Réseau pour l’ancien placement, Aperçu sinon.
+        const tuile = scenario === 'dock' ? page.locator('#dock [data-dock="freebox"]') : page.locator('#pages .page:not(.bibliotheque) [data-systeme="freebox"]');
+        await tuile.click();
+        await page.locator('.freebox-fenetre[open]').waitFor();
+        await page.locator('.fbr-resume, .freebox-tableau').first().waitFor();
+        assert.equal(await page.locator('.fbr').count(), scenario === 'deux' ? 0 : 1, 'rubrique Réseau ouverte seulement pour l’ancien raccourci Réseau');
+        if (scenario === 'deux') {
+          await page.locator('#freebox-tab-1').click();
+          await page.locator('.fbr-resume').waitFor();
+        }
+        assert.match(await page.locator('.fbr-resume').textContent(), /En ligne.*Hors ligne.*Nouveaux/);
+        assert.equal(await page.locator('.freebox-reseau-zone').evaluate((n) => n.scrollWidth <= n.clientWidth + 1), true, 'pas de débordement');
+        await capturer('reseau');
+        if (width === 1920 && colorScheme === 'light') {
+          const nbTotal = await page.locator('.fbr-appareil').count();
+          await page.locator('.fbr-recherche').fill('192.168.99.20');
+          assert.equal(await page.locator('.fbr-appareil').count(), 1, 'recherche par IP');
+          await page.locator('.fbr-recherche').fill('');
+          await page.getByRole('button', { name: 'Hors ligne', exact: true }).click();
+          assert.equal(await page.locator('.fbr-appareil').count(), 3, 'filtre hors ligne');
+          await page.getByRole('button', { name: 'Tout', exact: true }).click();
+          assert.equal(await page.locator('.fbr-appareil').count(), nbTotal);
+          await page.getByRole('button', { name: 'Fiche Freebox' }).first().click();
+          await page.locator('.fbr-fiche').waitFor();
+          assert.equal(await page.locator('.fbr-retour').evaluate((n) => document.activeElement === n), true, 'focus sur le retour');
+          await capturer('fiche');
+          await page.locator('.fbr-retour').click();
+          await page.locator('.fbr-resume').waitFor();
+          assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Fiche Freebox', 'le focus revient sur la tuile Freebox');
+          // Carte : branches reliées (box → Ethernet/Wi-Fi → ports → switch → appareils) et traits visibles.
+          assert.ok(await page.locator('.fbr-carte .fbr-branche').count() >= 2, 'au moins deux branches sous la Freebox');
+          assert.equal(await page.locator('.fbr-branche .fbr-arbre .fbr-switch').count(), 1, 'le switch est relié à un port de la box');
+          assert.ok(await page.locator('.fbr-switch + .fbr-arbre .fbr-noeud').count() >= 1, 'des appareils sont reliés au switch');
+          assert.equal(await page.locator('.fbr-branche').nth(1).evaluate((n) => getComputedStyle(n, '::before').borderTopWidth), '2px', 'rail horizontal sous la Freebox');
+          // Focus au retour d’une fiche ouverte depuis la carte.
+          await page.locator('.fbr-carte .fbr-appareil', { hasText: 'Apple TV Ethernet' }).click();
+          await page.locator('.fbr-fiche').waitFor();
+          await page.locator('.fbr-retour').click();
+          assert.match(await page.evaluate(() => document.activeElement?.textContent ?? ''), /Apple TV Ethernet/, 'le focus revient sur le nœud de la carte');
+          // … et depuis le volet replié des appareils hors ligne : il s’ouvre pour accueillir le focus.
+          await page.locator('.fbr-hors summary').click();
+          await page.locator('.fbr-hors .fbr-appareil', { hasText: 'Xbox Series S' }).click();
+          await page.locator('.fbr-fiche').waitFor();
+          await page.locator('.fbr-hors').count();
+          await page.locator('.fbr-retour').click();
+          assert.match(await page.evaluate(() => document.activeElement?.textContent ?? ''), /Xbox Series S/, 'le focus revient sur l’appareil hors ligne');
+          // Depuis l’Aperçu : accès repérable à la carte.
+          await page.locator('#freebox-tab-0').click();
+          await page.locator('.freebox-acces-carte').waitFor();
+          await capturer('apercu');
+          await page.locator('.freebox-acces-carte').click();
+          await page.locator('.fbr-carte .fbr-branches').waitFor();
+          assert.equal(await page.locator('#freebox-tab-1').getAttribute('aria-selected'), 'true');
+          // Réglages : plus de rubrique Réseau ; la recherche mène à la carte de Freebox.
+          await page.evaluate(() => document.querySelector('.freebox-fenetre[open]').close());
+          await page.locator('#dock [data-systeme="reglages"]').click();
+          await page.locator('#ios-groupes [data-destination="general"]').waitFor();
+          assert.equal(await page.locator('#ios-groupes [data-destination="reseau"]').count(), 0, 'plus de rubrique Réseau dans Réglages');
+          await page.locator('#reglages input[type="search"]').first().fill('réseau');
+          await capturer('reglages-recherche');
+          await page.locator('#ios-groupes [data-destination="freebox-reseau"]').click();
+          await page.locator('.freebox-fenetre[open] .fbr-carte').waitFor();
+          assert.equal(await page.locator('#freebox-tab-1').getAttribute('aria-selected'), 'true');
+          // Actions locales : renommer puis marquer comme connu.
+          await page.locator('.fbr-appareil', { hasText: 'Synology DS1813+' }).click();
+          await page.locator('.fbr-nom input').fill('NAS du salon');
+          await page.locator('.fbr-nom button').click();
+          await page.getByText('Nom enregistré.').waitFor();
+          await page.getByRole('button', { name: 'Marquer comme connu' }).click();
+          await page.getByText('Appareil marqué comme connu.').waitFor();
+          await page.getByRole('button', { name: /Ignorer cet appareil/ }).click();
+          await page.getByText('Appareil ignoré.').waitFor();
+          // Actualisation et indisponibilité.
+          await page.locator('.fbr-retour').click();
+          await page.route('**/admin/api/prive/reseau', (route) => route.fulfill({ status: 503, json: {} }));
+          await page.getByRole('button', { name: 'Actualiser', exact: true }).last().click();
+          await page.getByText('Les relevés réseau sont momentanément indisponibles.').waitFor();
+          await page.unroute('**/admin/api/prive/reseau');
+          // Déconnexion : session expirée, la fenêtre privée se ferme.
+          await page.evaluate(() => dispatchEvent(new CustomEvent('session-expiree')));
+          await page.locator('.freebox-fenetre[open]').waitFor({ state: 'detached' });
+        }
+        assert.deepEqual(erreurs, []);
+        console.log(nom + ' · accueil, dock, recherche, bibliothèque, rubrique Réseau');
+      } finally { await navigateur.close(); }
+    }
+  }
+} finally {
+  await app.supervision.arreter();
+  await rm(dossier, { recursive: true, force: true });
+}

@@ -8,6 +8,7 @@ import { animerFermeture, choisirOuvertureApps, equiperFenetre, lireOuvertureApp
 // Sur petit écran (iPhone) : pile de navigation avec bouton retour. Elle pilote le même modèle que l'éditeur.
 import { el, lienSur, svg } from '/app/dom.js';
 import { api, lireCsrf, setCsrf } from '/app/connexion.js';
+import { moduleDisponible } from '/app/modules-apps.js';
 import { imageIconeApp } from '/app/icones-apps.js';
 import { contenuInformations } from '/app/informations.js';
 import { carteCompte } from '/app/reglages-visiteur.js';
@@ -23,7 +24,7 @@ const PARENTS = { informations: 'general', langue: 'general', reinitialisation: 
   texte: 'accessibilite', echeances: 'securite', pages: 'accueil', dock: 'accueil' };
 const TITRES = { general: 'Général', accessibilite: 'Accessibilité', apparence: 'Apparence',
   accueil: 'Écran d’accueil', multitache: 'Multitâche et fenêtres', recherche: 'Recherche',
-  journal: 'Journal', reseau: 'Réseau', notifications: 'Notifications', activite: 'Activité', securite: 'Code et sécurité', apps: 'Apps',
+  journal: 'Journal', notifications: 'Notifications', activite: 'Activité', securite: 'Code et sécurité', apps: 'Apps',
   conteneurs: 'Conteneurs', pages: 'Pages', dock: 'Dock',
   langue: 'Langue et région', reinitialisation: 'Réinitialiser',
   verre: 'Verre', programmation: 'Options d’apparence automatique', informations: 'Informations', credits: 'Crédits', mentions: 'Mentions légales', animation: 'Animation',
@@ -34,7 +35,7 @@ const MOTS = { general: 'langue région date fuseau réinitialiser', accueil: 'i
   accessibilite: 'contraste transparence étiquettes I/O', informations: 'version conteneurs stockage',
   credits: 'licence polices photos DejaVu', mentions: 'confidentialité conditions cookies', multitache: 'fenêtres plein écran double clic dock',
   recherche: 'Spotlight suggestions recherches récentes',
-  journal: 'connexions tentatives visites ip navigateur matériel localisation historique', reseau: 'appareils Freebox Wi-Fi Ethernet connexions', notifications: 'Discord alerte supervision', activite: 'temps écran appareil lumières historique durée', apparence: 'clair sombre verre icônes',
+  journal: 'connexions tentatives visites ip navigateur matériel localisation historique', notifications: 'Discord alerte supervision', activite: 'temps écran appareil lumières historique durée', apparence: 'clair sombre verre icônes',
   echeances: 'renouvellement certificat jeton domaine accès', animation: 'réduire mouvement', securite: 'mot de passe connexion double authentification pages privées administrateur se déconnecter' };
 
 function listeAlphabetique(entrees, nom, rendre) {
@@ -138,34 +139,12 @@ const TRACES = {
 const pictogramme = (nom, couleur) => el('span', { classe: 'ios-pict', style: null, 'data-c': couleur },
   svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, TRACES[nom].map((d) => svg('path', { d }))));
 
-const ETATS_RESEAU = { 'en-ligne': 'En ligne', 'hors-ligne': 'Hors ligne', decouvert: 'Découvert', indisponible: 'Indisponible' };
-const TYPES_RESEAU = {
-  appletv: 'Apple TV', iphone: 'iPhone', ipad: 'iPad', montre: 'Montre', mac: 'Mac', console: 'Console',
-  imprimante: 'Imprimante', nas: 'NAS', lampe: 'Lampe', camera: 'Caméra', domotique: 'Domotique', tv: 'Téléviseur',
-  switch: 'Switch', routeur: 'Routeur', ordinateur: 'Ordinateur', appareil: 'Autre appareil',
-};
-const ICONES_RESEAU = {
-  internet: 'langue', routeur: 'routeur', wifi: 'wifi', ethernet: 'reseau', port: 'reseau', switch: 'reseau',
-  appletv: 'ordinateur', iphone: 'telephone', ipad: 'tablette', montre: 'montre', mac: 'ordinateur', console: 'manette',
-  imprimante: 'imprimante', nas: 'nas', lampe: 'lampe', camera: 'camera', domotique: 'lampe', tv: 'ordinateur', ordinateur: 'ordinateur',
-};
-const DATE_RESEAU = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
-const FORMAT_RESEAU = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
-function volumeReseau(v, suffixe = '') {
-  if (!Number.isFinite(v)) return null;
-  const unite = v >= 1e9 ? [1e9, 'Go'] : v >= 1e6 ? [1e6, 'Mo'] : v >= 1000 ? [1000, 'ko'] : [1, 'o'];
-  return FORMAT_RESEAU.format(v / unite[0]) + ' ' + unite[1] + suffixe;
-}
-const debitReseau = (v) => volumeReseau(v, '/s');
-
 let rubriqueReduite, notificationReduite;
 
 export function creerFenetre(ctx) {
   let ouverte = false, courante = 'accueil', recherche = '', detailOuvert = false;
   let notificationCourante = null, notificationParente = null;
-  let reseau;
-  resetReseau();
-  const sectionPrivee = id => id === 'reseau' || id === 'journal';
+  const sectionPrivee = id => id === 'journal';
   const sectionsPriveesVisibles = () => ctx.privees() && Boolean(lireCsrf() && lireCsrf() !== 'essai');
   let infosSupervision = null, chargementSupervision = null, numeroChargementSupervision = 0;
   let donneesActivite = null, chargementActivite = null, numeroActivite = 0, periodeActivite = 'jour', appareilActivite = null, erreurActivite = false;
@@ -185,7 +164,6 @@ export function creerFenetre(ctx) {
     ouverte = false;
     racine.querySelector('.ios-feuille-acces[open]')?.close();
     surface.replaceChildren();
-    resetReseau();
     if (!fondFerme) {
       ctx.apresFermeture();
       // Le retour de l’éditeur redessine le dock et peut remplacer le lanceur initial.
@@ -198,7 +176,7 @@ export function creerFenetre(ctx) {
     ['general', 'roue', 'gris', 2], ['accessibilite', 'acces', 'bleu', 2],
     ['apparence', 'contraste', 'noir', 2], ['accueil', 'grille', 'bleu', 2],
     ['multitache', 'pages', 'bleu', 2], ['recherche', 'loupe', 'gris', 2],
-    ['notifications', 'cloche', 'rouge', 3], ['reseau', 'reseau', 'violet', 3],
+    ['notifications', 'cloche', 'rouge', 3],
     ['securite', 'cadenas', 'rouge', 4], ['journal', 'cadenas', 'bleu', 4], ['apps', 'grille', 'violet', 5], ['conteneurs', 'dock', 'bleu', 5],
   ].map(([id, pict, couleur, groupe]) => ({ id, titre: TITRES[id], pict, couleur, groupe }));
   let retourTexte = PARENTS.texte;
@@ -639,262 +617,9 @@ export function creerFenetre(ctx) {
   }
 
   // ---------- pages de détail ----------
-  function resetReseau() {
-    reseau = { donnees: null, chargement: false, erreur: false, appareil: null, recherche: '', etat: 'tout',
-      type: 'tout', tri: 'nom', ouverts: new Map() };
-  }
-
-  async function chargerReseau() {
-    const vue = reseau;
-    if (!sectionsPriveesVisibles() || vue.chargement) return;
-    vue.chargement = true;
-    const rep = await api('prive/reseau');
-    if (vue !== reseau || !ouverte) return;
-    vue.chargement = false;
-    if (rep.statut === 401) {
-      resetReseau();
-      dispatchEvent(new CustomEvent('session-expiree'));
-      return;
-    }
-    vue.donnees = rep.ok ? rep.donnees : null;
-    vue.erreur = !rep.ok;
-    if (sectionsPriveesVisibles() && courante === 'reseau') afficher();
-  }
-
-  function boutonReseau(texte, onclick) {
-    return el('button', { classe: 'ios-reseau-action', type: 'button', texte, onclick });
-  }
-
-  function ouvrirAppareilReseau(id) {
-    reseau.appareil = id;
-    afficherSousPage();
-  }
-
-  function ligneAppareilReseau(a) {
-    const mesure = Number.isFinite(a.signal) ? a.signal + ' dBm' : Number.isFinite(a.vitesse) ? a.vitesse + ' Mbit/s' : null;
-    return el('button', { classe: 'ios-reseau-appareil', type: 'button', 'data-appareil-reseau': a.id,
-      onclick: () => ouvrirAppareilReseau(a.id) },
-    pictogramme(ICONES_RESEAU[a.type] ?? 'appareil-reseau', 'rien'),
-    el('span', { classe: 'ios-reseau-identite' }, el('strong', { texte: a.nom }),
-      el('small', { texte: [a.ip, mesure].filter(Boolean).join(' · ') || TYPES_RESEAU[a.type] || 'Appareil' })),
-    el('span', { classe: 'ios-reseau-etat', 'data-etat': a.etat, role: 'img', 'aria-label': ETATS_RESEAU[a.etat] ?? 'État inconnu', title: ETATS_RESEAU[a.etat] ?? 'État inconnu' }),   // boule seule, sans texte (25/11/2026)
-    a.nouveau ? el('span', { classe: 'ios-reseau-nouveau', texte: 'Nouveau' }) : null);
-  }
-
-  function complementsFreebox() {
-    const zone = el('div', { classe: 'ios-freebox-details' });
-    async function charger() {
-      zone.replaceChildren(el('p', { classe: 'ios-pied', role: 'status', texte: 'Lecture de la Freebox…' }));
-      const r = await api('prive/freebox/details');
-      if (!zone.isConnected) return;
-      if (!r.ok) {
-        zone.replaceChildren(groupe(null, [ligne({ titre: 'Réessayer', onclick: charger })],
-          el('p', { classe: 'ios-pied', role: 'status', texte: 'Relevés Freebox indisponibles.' })));
-        return;
-      }
-      const d = r.donnees ?? {};
-      const champ = (titre, valeur) => valeur != null ? ligne({ titre, valeur: String(valeur) }) : null;
-      const liste = (titre, lignes) => lignes.some(Boolean) ? groupe(titre, lignes.filter(Boolean)) : null;
-      const dhcp = d.dhcp ?? {};
-      const systeme = d.systeme ?? {};
-      const fibre = d.fibre ?? {};
-      const div = [
-        liste('Système et fibre', [
-          champ('Freebox OS', systeme.firmware),
-          champ('Durée de fonctionnement', Number.isFinite(systeme.duree) ? dureeActivite(systeme.duree * 1000) : null),
-          champ('Mise à jour', typeof systeme.miseAJour === 'boolean' ? systeme.miseAJour ? 'Disponible' : 'À jour' : null),
-          champ('Signal fibre', typeof fibre.signal === 'boolean' ? fibre.signal ? 'Présent' : 'Coupé' : null),
-          champ('Réception optique', Number.isFinite(fibre.rx) ? fibre.rx + ' dBm' : null),
-          champ('Émission optique', Number.isFinite(fibre.tx) ? fibre.tx + ' dBm' : null),
-        ]),
-        liste('Appels récents', (d.appels ?? []).map((a) => ligne({
-          titre: [a.nom, a.numero].filter(Boolean).join(' · ') || a.type,
-          sousTitre: [a.type, a.date ? DATE_RESEAU.format(a.date * 1000) : null].filter(Boolean).join(' · '),
-        }))),
-        liste('DHCP', [
-          champ('Serveur DHCP', typeof dhcp.actif === 'boolean' ? dhcp.actif ? 'Activé' : 'Désactivé' : null),
-          champ('Début de plage', dhcp.debut), champ('Fin de plage', dhcp.fin),
-          ...(dhcp.baux ?? []).map((b) => champ(b.ip, b.fixe ? 'Bail statique'
-            : Number.isFinite(b.restant) ? 'Bail dynamique · ' + dureeActivite(b.restant * 1000) : 'Bail dynamique')),
-        ]),
-        liste('Redirections de ports', (d.redirections ?? []).map((p) => ligne({
-          titre: p.protocole + ' ' + p.debut + (p.fin > p.debut ? '–' + p.fin : ''),
-          sousTitre: p.destination + ' · Port ' + p.local,
-          valeur: typeof p.active === 'boolean' ? p.active ? 'Active' : 'Inactive' : null,
-        }))),
-        liste('Maison connectée', [
-          champ('Alarme', d.maison?.alarme),
-          ...(d.maison?.capteurs ?? []).flatMap((c) => c.mesures.length ? c.mesures.map((m) => ligne({
-            titre: m.libelle, sousTitre: c.nom, valeur: typeof m.valeur === 'boolean' ? m.valeur ? 'Oui' : 'Non' : String(m.valeur),
-          })) : [c.nom ? ligne({ titre: c.nom }) : null]),
-        ]),
-      ].filter(Boolean);
-      zone.replaceChildren(...div);
-    }
-    void charger();
-    return zone;
-  }
-
-  function detailReseau(a) {
-    const vue = reseau;
-    const statut = el('p', { classe: 'ios-pied', role: 'status' });
-    const champNom = el('input', { type: 'text', maxlength: 80, autocomplete: 'off', value: a.nom, placeholder: 'Nom détecté' });
-    const interfaceReseau = [a.interfaceNas,
-      a.lien === 'wifi' ? a.bande ? 'Wi-Fi ' + a.bande + ' GHz' : 'Wi-Fi'
-        : a.lien === 'netgear' ? 'Netgear GS308E' : a.lien === 'ethernet' ? 'Ethernet' : null,
-      Number.isInteger(a.portBox) ? 'Port Freebox ' + a.portBox : null,
-      Number.isInteger(a.portSwitch) ? 'Port Netgear ' + a.portSwitch : null].filter(Boolean).join(' · ');
-    const champs = [
-      ['État', ETATS_RESEAU[a.etat]], ['Type', TYPES_RESEAU[a.type]], ['Adresse IP', a.ip], ['Adresse MAC', a.mac],
-      ['Constructeur', a.constructeur], ['Interface', interfaceReseau],
-      ['Signal Wi-Fi', Number.isFinite(a.signal) ? a.signal + ' dBm' : null],
-      ['Vitesse du lien', Number.isFinite(a.vitesse) ? a.vitesse + ' Mbit/s' : null],
-      ['Débit descendant', debitReseau(a.descendant)], ['Débit montant', debitReseau(a.montant)],
-      ['Première vue', a.premiereVue ? DATE_RESEAU.format(a.premiereVue) : null],
-      ['Dernière vue', a.derniereVue ? DATE_RESEAU.format(a.derniereVue) : null],
-      ['Dernière activité', a.derniereActivite ? DATE_RESEAU.format(a.derniereActivite) : null],
-    ];
-    const url = lienSur(a.url);
-    const actions = [];
-    async function envoyer(action, nom) {
-      if (vue.sauvegarde) return;
-      vue.sauvegarde = true;
-      for (const bouton of actions) bouton.disabled = true; // raison-78: reseau-ecriture-en-cours
-      const rep = await api('prive/reseau', { method: 'POST', corps: { id: a.id, action, ...(nom === undefined ? {} : { nom }) } });
-      vue.sauvegarde = false;
-      if (vue !== reseau || !sectionsPriveesVisibles() || courante !== 'reseau' || vue.appareil !== a.id) return;
-      if (rep.statut === 401) return dispatchEvent(new CustomEvent('session-expiree'));
-      for (const bouton of actions) bouton.disabled = false;
-      if (!rep.ok) {
-        statut.textContent = rep.statut === 400 ? 'Saisissez un nom sans adresse IP ni adresse MAC.' : 'Impossible d’enregistrer. Réessayez.';
-        return;
-      }
-      vue.donnees = rep.donnees;
-      vue.statut = action === 'renommer' ? 'Nom enregistré.' : action === 'ignorer' ? 'Appareil ignoré.'
-        : action === 'reactiver' ? 'Appareil réaffiché.' : 'Appareil marqué comme connu.';
-      afficherSousPage();
-    }
-    statut.textContent = vue.statut ?? '';
-    vue.statut = null;
-    const enregistrer = el('button', { classe: 'ios-reseau-action', type: 'submit', texte: 'Enregistrer' });
-    const ignorer = boutonReseau(a.ignore ? 'Réafficher cet appareil' : 'Ignorer cet appareil', () => envoyer(a.ignore ? 'reactiver' : 'ignorer'));
-    actions.push(enregistrer);
-    if (!a.infrastructure) actions.push(ignorer);
-    if (a.nouveau) actions.push(boutonReseau('Marquer comme connu', () => envoyer('connaitre')));
-    return [
-      el('section', { classe: 'ios-reseau-fiche' },
-        el('form', { classe: 'ios-reseau-nom', onsubmit: (e) => { e.preventDefault(); envoyer('renommer', champNom.value); } },
-          el('label', {}, el('span', { texte: 'Nom de l’appareil' }), champNom), enregistrer), statut,
-        el('dl', { classe: 'ios-reseau-champs' }, champs.map(([nom, valeur]) => el('div', {},
-          el('dt', { texte: nom }), el('dd', { texte: valeur || '—' }))))),
-      el('div', { classe: 'ios-reseau-actions' },
-        url ? el('a', { classe: 'ios-reseau-action', href: url, target: '_blank', rel: 'noopener noreferrer', texte: 'Ouvrir l’interface' }) : null,
-        ...actions.slice(1)),
-      a.id === vue.donnees.arbre.enfants[0].appareil ? complementsFreebox() : null,
-    ].filter(Boolean);
-  }
-
-  function pageReseau() {
-    if (!sectionsPriveesVisibles()) return [];
-    if (!reseau.donnees && !reseau.erreur) {
-      void chargerReseau();
-      return [el('p', { classe: 'ios-pied', role: 'status', texte: 'Lecture du réseau…' })];
-    }
-    const actualiser = boutonReseau('Actualiser', async () => {
-      actualiser.disabled = true; // raison-78: reseau-lecture-en-cours
-      await chargerReseau();
-      if (actualiser.isConnected) actualiser.disabled = false;
-    });
-    if (reseau.erreur || !reseau.donnees?.configure) {
-      return [el('p', { classe: 'ios-pied', role: 'status',
-        texte: reseau.erreur ? 'Les relevés réseau sont momentanément indisponibles.' : 'Configurez l’accès Freebox pour afficher le réseau.' }), actualiser];
-    }
-    const d = reseau.donnees;
-    const box = d.arbre.enfants[0];
-    const selection = d.appareils.find((a) => a.id === reseau.appareil);
-    if (selection) return detailReseau(selection);
-    const zone = el('div', { classe: 'ios-reseau-resultats' });
-    const resultat = el('span', { classe: 'ios-visuellement-cache', role: 'status' });
-    const trier = (a, b) => {
-      if (reseau.tri === 'signal' && (a.signal ?? -Infinity) !== (b.signal ?? -Infinity)) return (b.signal ?? -Infinity) - (a.signal ?? -Infinity);
-      if (reseau.tri === 'recent' && a.derniereVue !== b.derniereVue) return (b.derniereVue ?? 0) - (a.derniereVue ?? 0);
-      return a.nom.localeCompare(b.nom, 'fr', { numeric: true });
-    };
-    function presenter() {
-      const filtre = reseau.recherche.trim();
-      const actifs = filtre || reseau.etat !== 'tout' || reseau.type !== 'tout';
-      const retenus = d.appareils.filter((a) => (!a.infrastructure || actifs) && (reseau.etat === 'ignores' ? a.ignore : !a.ignore)
-        && (['tout', 'ignores'].includes(reseau.etat) || (reseau.etat === 'nouveaux' ? a.nouveau : a.etat === reseau.etat))
-        && (reseau.type === 'tout' || a.type === reseau.type)
-        && correspondRecherche(filtre, a.nom, a.ip, a.constructeur));
-      // Carte façon Home Assistant : la Freebox en haut, puis trois colonnes (Ethernet Freebox, derrière le switch Netgear, Wi-Fi),
-      // chaque appareil en ligne avec sa pastille et son IP (demande du propriétaire, 25 novembre 2026).
-      const segmentDe = (a) => a.lien === 'wifi' ? 'wifi'
-        : (a.lien === 'netgear' || a.portSwitch != null) ? 'netgear' : 'ethernet';
-      const COLONNES = [['ethernet', 'Ethernet Freebox', 'ethernet'], ['netgear', 'Ethernet · Netgear GS308E', 'switch'], ['wifi', 'Wi-Fi Freebox', 'wifi']];
-      const enLigne = retenus.filter((a) => !a.infrastructure && a.etat === 'en-ligne');
-      const boxDev = d.appareils.find((a) => a.id === (box.appareil ?? '')) ?? null;
-      const tuileBox = boxDev ? el('button', { classe: 'ios-reseau-box', type: 'button', 'aria-label': 'Fiche ' + boxDev.nom,
-        onclick: () => ouvrirAppareilReseau(boxDev.id) },
-        el('span', { classe: 'ios-reseau-etat', 'data-etat': boxDev.etat, role: 'img',
-          'aria-label': ETATS_RESEAU[boxDev.etat] ?? 'État inconnu', title: ETATS_RESEAU[boxDev.etat] ?? 'État inconnu' }),
-        el('span', { classe: 'ios-reseau-identite' }, el('strong', { texte: boxDev.nom }),
-          el('small', { texte: boxDev.ip || 'Freebox' }))) : null;
-      const colonnes = el('div', { classe: 'ios-reseau-colonnes' }, COLONNES.map(([id, titre, icone]) => {
-        const liste = enLigne.filter((a) => segmentDe(a) === id).sort(trier);
-        return el('section', { classe: 'ios-reseau-colonne', 'data-segment': id },
-          el('header', { classe: 'ios-reseau-colonne-tete' },
-            pictogramme(ICONES_RESEAU[icone] ?? 'reseau', 'rien'),
-            el('span', {}, el('strong', { texte: titre }),
-              el('small', { texte: liste.length + (liste.length === 1 ? ' appareil' : ' appareils') }))),
-          el('div', { classe: 'ios-reseau-colonne-liste' },
-            liste.length ? liste.map(ligneAppareilReseau) : el('p', { classe: 'ios-reseau-vide', texte: 'Aucun appareil.' })));
-      }));
-      const horsArbre = retenus.filter((a) => a.etat !== 'en-ligne' || a.ignore).sort(trier);
-      // Racine « Internet » seulement quand la Freebox est connue : sans elle, son trait ne relierait rien.
-      const arbre = reseau.etat === 'ignores' ? null : el('div', { classe: 'ios-reseau-carte' },
-        tuileBox ? el('span', { classe: 'ios-reseau-internet', texte: 'Internet' }) : null, tuileBox, colonnes);
-      const volet = horsArbre.length ? el('details', { classe: 'ios-reseau-hors', open: Boolean(actifs) || reseau.ouverts.get('hors') },
-        el('summary', { texte: (reseau.etat === 'ignores' ? 'Appareils ignorés' : 'Appareils découverts ou hors ligne') + ' (' + horsArbre.length + ')',
-          onclick: (e) => reseau.ouverts.set('hors', !e.currentTarget.parentElement.open) }),
-        el('div', { classe: 'ios-reseau-hors-liste' }, horsArbre.map(ligneAppareilReseau))) : null;
-      zone.replaceChildren(...[arbre, volet, !retenus.length ? el('p', { classe: 'ios-pied', texte: actifs
-        ? 'Aucun appareil ne correspond aux filtres.' : 'Aucun appareil détecté.' }) : null].filter(Boolean));
-      resultat.textContent = retenus.length + (retenus.length === 1 ? ' appareil' : ' appareils');
-    }
-    const champ = el('input', { type: 'search', classe: 'ios-recherche', 'aria-label': 'Rechercher un appareil',
-      placeholder: 'Nom, IP ou constructeur', value: reseau.recherche, oninput(e) { reseau.recherche = e.target.value; presenter(); } });
-    const filtres = [['tout', 'Tout'], ['en-ligne', 'En ligne'], ['hors-ligne', 'Hors ligne'], ['nouveaux', 'Nouveaux'],
-      ...(d.appareils.some((a) => a.ignore) ? [['ignores', 'Ignorés']] : [])];
-    const etats = el('div', { classe: 'ios-reseau-filtres', role: 'group', 'aria-label': 'État des appareils' },
-      filtres.map(([id, texte]) => el('button', { type: 'button', texte, 'aria-pressed': String(reseau.etat === id), onclick(e) {
-        reseau.etat = id;
-        for (const bouton of etats.children) bouton.setAttribute('aria-pressed', String(bouton === e.currentTarget));
-        presenter();
-      } })));
-    const choix = (libelle, cle, options) => el('label', {}, el('span', { texte: libelle }),
-      el('select', { onchange(e) { reseau[cle] = e.target.value; presenter(); } },
-        options.map(([value, texte]) => el('option', { value, texte, selected: value === reseau[cle] }))));
-    const types = Object.entries(TYPES_RESEAU).filter(([id]) => d.appareils.some((a) => a.type === id));
-    presenter();
-    return [el('section', { classe: 'ios-reseau' },
-      el('div', { classe: 'ios-reseau-resume' },
-        ...[[d.compteurs.enLigne, 'En ligne'], [d.compteurs.horsLigne, 'Hors ligne'], [d.compteurs.nouveaux, 'Nouveaux']].map(([v, nom]) =>
-          el('div', {}, el('strong', { texte: String(v) }), el('span', { texte: nom }))),
-        el('div', { classe: 'ios-reseau-wan' }, el('span', { texte: 'Débit de la Freebox' }),
-          el('strong', { texte: '↓ ' + (debitReseau(d.arbre.descendant) ?? '—') + '  ↑ ' + (debitReseau(d.arbre.montant) ?? '—') }),
-          box.appareil ? boutonReseau('Fiche Freebox', () => ouvrirAppareilReseau(box.appareil)) : null)),
-      el('div', { classe: 'ios-reseau-outils' },
-        el('div', { classe: 'ios-reseau-barre-recherche' }, champ, actualiser),
-        el('div', { classe: 'ios-reseau-barre-filtres' }, etats,
-          el('div', { classe: 'ios-reseau-tris' }, choix('Type', 'type', [['tout', 'Tous les types'], ...types]),
-          choix('Trier par', 'tri', [['nom', 'Nom'], ['signal', 'Signal'], ['recent', 'Dernière vue']])))),
-      resultat, zone)];
-  }
 
   const detail = {
     journal: () => sectionsPriveesVisibles() ? [journalConnexions()] : [],
-    reseau: pageReseau,
     activite() {
       const attendre = () => [groupe(null, [el('p', { classe: 'ios-pied activite-message', role: erreurActivite ? 'alert' : 'status', texte: erreurActivite ? 'Activité indisponible pour le moment.' : 'Chargement de l’activité…' }),
         erreurActivite ? ligne({ titre: 'Réessayer', pict: 'activite', couleur: 'violet', onclick: () => { erreurActivite = false; chargerActivite(); afficher(); } }) : null].filter(Boolean))];
@@ -1470,9 +1195,7 @@ export function creerFenetre(ctx) {
   };
   const parentCourant = () => courante === 'texte' ? retourTexte : PARENTS[courante];
   const sectionCourante = () => navigationPrincipale(parentCourant() || courante);
-  const titreCourant = () => courante === 'reseau' && reseau.appareil
-    ? reseau.donnees?.appareils.find((a) => a.id === reseau.appareil)?.nom ?? TITRES.reseau
-    : courante === 'notifications' && notificationCourante ? titreNotification(notificationCourante, infosSupervision) || TITRES.notifications
+  const titreCourant = () => courante === 'notifications' && notificationCourante ? titreNotification(notificationCourante, infosSupervision) || TITRES.notifications
     : courante === 'activite' && appareilActivite ? detailActivite.get(appareilActivite + ':' + periodeActivite)?.donnees?.nom || 'Appareil'
     : courante === 'apps' && appCourante ? ctx.modele().apps[appCourante]?.label || TITRES.apps
       : courante === 'conteneurs' && conteneurOuvert ? ctx.modele().widgets[conteneurOuvert]?.label || TITRES.conteneurs : TITRES[courante];
@@ -1506,12 +1229,16 @@ export function creerFenetre(ctx) {
     // Interrupteur d'affichage des pages privées : en tête de la liste (il sert tous les jours), pas caché dans « Code et sécurité ».
     if (!q || correspondRecherche(q, 'Pages privées')) groupes.unshift(groupe(null, [ligne({ pict: 'oeil', couleur: 'bleu', titre: 'Pages privées',
       controle: interrupteur(ctx.privees(), (v) => { ctx.setPrivees(v); if (sectionPrivee(courante)) afficher(); else majListe(); racine.querySelector('#ios-groupes input')?.focus(); }) })]));
+    // La rubrique Réseau n’est plus dans Réglages : la recherche mène à la carte du réseau de l’app Freebox.
+    if (q && sectionsPriveesVisibles() && moduleDisponible('freebox') && correspondRecherche(q, 'Réseau', 'Freebox', 'appareils Wi-Fi Ethernet topologie carte branches')) {
+      groupes.push(groupe(null, [ligne({ pict: 'reseau', couleur: 'violet', titre: 'Réseau', sousTitre: 'Dans Freebox', chevron: true, destination: 'freebox-reseau',
+        onclick: () => { racine.addEventListener('close', () => setTimeout(() => dispatchEvent(new CustomEvent('ouvrir-freebox-reseau')), 0), { once: true }); racine.close(); } })]));
+    }
     return groupes.some(Boolean) ? groupes : [el('p', { classe: 'ios-pied', role: 'status', texte: 'Aucun réglage correspondant.' })];
   }
   const etroit = () => racine.clientWidth <= 720 || innerWidth <= 720;
   function aller(id) {
     if (attenteConteneur || sectionPrivee(id) && !sectionsPriveesVisibles()) return;
-    if (courante === 'reseau' && id !== 'reseau') resetReseau();
     if (id === 'texte') retourTexte = courante === 'apparence' ? 'apparence' : PARENTS.texte;
     if (id === 'notifications') { infosSupervision = null; numeroChargementSupervision += 1; chargementSupervision = null; }
     if (id === 'informations') informations = null;
@@ -1525,13 +1252,6 @@ export function creerFenetre(ctx) {
   }
   function retour() {
     if (attenteConteneur) return;
-    if (courante === 'reseau' && reseau.appareil) {
-      const id = reseau.appareil;
-      reseau.appareil = null;
-      afficherSousPage();
-      racine.querySelector(`[data-appareil-reseau="${CSS.escape(id)}"]`)?.focus();
-      return;
-    }
     if (courante === 'notifications' && notificationParente) {
       const id = notificationCourante;
       notificationCourante = notificationParente;
@@ -1574,7 +1294,6 @@ export function creerFenetre(ctx) {
   function afficher() {
     if (!ouverte) return;
     if (sectionPrivee(courante) && !sectionsPriveesVisibles()) {
-      resetReseau();
       courante = 'general';
       detailOuvert = false;
     }
@@ -1605,8 +1324,7 @@ export function creerFenetre(ctx) {
     informationsLegales = null;
     const titre = titreCourant();
     const contenu = el('div', { classe: 'ios-detail-contenu' + (animerDetail ? ' pousse' : '') }, ...detailAvecHero(courante));
-    if (courante === 'reseau' && !reseau.appareil) contenu.classList.add('ios-detail-reseau');
-    const sous = Boolean(courante === 'reseau' && reseau.appareil || PARENTS[courante] || courante === 'notifications' && notificationCourante || courante === 'apps' && appCourante || courante === 'conteneurs' && conteneurOuvert || courante === 'activite' && appareilActivite);
+    const sous = Boolean(PARENTS[courante] || courante === 'notifications' && notificationCourante || courante === 'apps' && appCourante || courante === 'conteneurs' && conteneurOuvert || courante === 'activite' && appareilActivite);
     const parent = notificationParente ? titreNotification(notificationParente, infosSupervision)
       : revenirAppDepuisNotification ? ctx.modele().apps[revenirAppDepuisNotification]?.label || 'Apps'
       : TITRES[parentCourant()] || (sous ? TITRES[courante] : 'Réglages');
@@ -1692,6 +1410,6 @@ export function creerFenetre(ctx) {
       racine.querySelector(etroit() && !detailOuvert ? '.ios-navigation-haut input' : '.ios-titre-barre, .informations-titre-barre')?.focus({ preventScroll: true });
     },
     fermer, rafraichir: afficher, estOuverte: () => ouverte,
-    detruire() { resetReseau(); ouverte = false; if (racine.open) racine.close(); racine.remove(); },
+    detruire() { ouverte = false; if (racine.open) racine.close(); racine.remove(); },
   };
 }

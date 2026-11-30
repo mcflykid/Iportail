@@ -52,8 +52,9 @@ body.sombre .freebox-fenetre { --fb-fond: #18181a; --fb-surface: #262628; --fb-e
 .freebox-fenetre :focus-visible { outline: 2px solid var(--fb-accent); outline-offset: 1px; }
 @container freebox (max-width: 640px) {
   .freebox-corps { grid-template-columns: minmax(0,1fr); grid-template-rows: auto minmax(0,1fr); }
-  .freebox-onglets { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); min-width: 0; padding: 4px 6px; border: 0; border-bottom: 1px solid var(--fb-filet); }
-  .freebox-onglets button { min-width: 0; justify-content: center; font-size: 13px; gap: 4px; padding: 0 3px; }
+  /* Sept rubriques : une seule rangée qui défile, comme les onglets d’iPadOS, au lieu de quatre rangées de boutons. */
+  .freebox-onglets { display: flex; flex-direction: row; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; padding: 4px 6px; border: 0; border-bottom: 1px solid var(--fb-filet); }
+  .freebox-onglets button { flex: none; min-width: 0; justify-content: center; font-size: 13px; gap: 6px; padding: 0 12px; white-space: nowrap; }
   .freebox-sous-vue { display: grid; grid-template-columns: minmax(0,1fr); }
   .freebox-barre-sous-vues { width: 100%; box-sizing: border-box; }
   .freebox-sous-vue > span { width: 100%; box-sizing: border-box; text-align: start; overflow-wrap: anywhere; }
@@ -78,3 +79,137 @@ body.sombre .freebox-fenetre { --fb-fond: #18181a; --fb-surface: #262628; --fb-e
 .freebox-fenetre.app-plein-ecran .freebox-fermer { display: none; }
 /* Mode Fenêtres de bureau : la capsule de commandes (fenetres.js) occupe le coin ; la croix se place à sa droite pour rester cliquable. */
 .freebox-fenetre:not(.app-plein-ecran) .freebox-fermer { left: 58px; }
+
+/* Rubrique Réseau : topologie, filtres et fiches (reprise de l’ancienne page Réseau de Réglages). */
+.freebox-reseau-zone { min-height: 0; min-width: 0; overflow: auto; overscroll-behavior: contain; container: fbr / inline-size; }
+.fbr {
+  --fbr-cuivre: #a05624; --fbr-radio: #1d679f; --fbr-switch: #7550a1; --fbr-actif: #1c704c;
+  --fbr-trait: color-mix(in srgb, var(--fb-encre) 14%, transparent);
+  display: grid; gap: 12px; min-width: 0; padding-bottom: 8px;
+}
+body.sombre .fbr { --fbr-cuivre: #e7a877; --fbr-radio: #83c6fb; --fbr-switch: #c4a7f4; --fbr-actif: #84dbb3; }
+.fbr small { display: block; color: var(--fb-secondaire); font-size: .82em; }
+.fbr-liste, .fbr-fiche-page { display: grid; gap: 12px; min-width: 0; }
+.fbr-resume { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 2fr); background: var(--fb-surface); border-radius: 16px; overflow: hidden; }
+.fbr-resume > div { padding: 12px 16px; display: grid; gap: 4px; align-content: center; min-width: 0; }
+.fbr-resume > div + div { border-inline-start: 1px solid var(--fbr-trait); }
+.fbr-resume span { color: var(--fb-secondaire); font-size: .86em; }
+.fbr-resume strong { font-size: 1.5em; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.fbr-resume .fbr-wan { grid-template-columns: minmax(0, 1fr) auto; }
+.fbr-wan > :is(span, strong) { grid-column: 1; }
+.fbr-wan > button { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+.fbr-resume .fbr-wan strong { font-size: 1.02em; line-height: 1.25; }
+.fbr-outils { display: grid; gap: 8px; }
+.fbr-barre-recherche { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.fbr-barre-filtres { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+.fbr :is(.fbr-recherche, select, .fbr-nom input) { min-height: 44px; width: 100%; min-width: 0; box-sizing: border-box; border: 1px solid var(--fbr-trait); border-radius: 12px; background: var(--fb-surface); color: var(--fb-encre); padding-inline: 12px; font: inherit; }
+.fbr-action, .fbr-filtres button, .fbr-retour { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 14px; border: 0; border-radius: 22px; background: var(--fb-surface); color: var(--fb-accent); font: inherit; text-decoration: none; cursor: pointer; }
+.fbr-action:disabled { opacity: .55; cursor: wait; }
+.fbr-retour { justify-self: start; background: transparent; padding-inline: 4px; }
+.fbr-filtres { display: flex; flex-wrap: wrap; gap: 4px; }
+.fbr-filtres button { background: transparent; color: var(--fb-secondaire); }
+.fbr-filtres button[aria-pressed="true"] { background: var(--fb-surface); color: var(--fb-accent); box-shadow: inset 0 0 0 1px var(--fbr-trait); }
+.fbr-tris { display: flex; flex-wrap: wrap; gap: 8px; }
+.fbr-tris label { display: flex; flex: 1; align-items: center; gap: 6px; color: var(--fb-secondaire); white-space: nowrap; }
+.fbr-cache { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.fbr-carte { display: flex; flex-direction: column; align-items: center; margin-top: 4px; min-width: 0; }
+.fbr-internet { display: flex; flex-direction: column; align-items: center; gap: 4px; color: var(--fb-secondaire); font-size: .8em; }
+.fbr-internet::after { content: ''; width: 2px; height: 12px; background: var(--fbr-trait); }
+.fbr-box { position: relative; display: flex; align-items: center; gap: 10px; min-height: 54px; padding: 10px 18px; border: 1px solid var(--fbr-trait); border-radius: 16px; background: var(--fb-surface); color: inherit; font: inherit; cursor: pointer; text-align: start; max-width: 100%; }
+.fbr-box::after { content: ''; position: absolute; inset: 100% auto auto 50%; width: 2px; height: 12px; background: var(--fbr-trait); transform: translateX(-50%); pointer-events: none; }
+.fbr-colonnes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; width: 100%; padding-top: 12px; position: relative; }
+.fbr-colonne { --seg: var(--fbr-trait); display: grid; align-content: start; gap: 8px; min-width: 0; padding: 12px; border-radius: 16px; border-top: 3px solid var(--seg); background: var(--fb-surface); }
+.fbr-colonne[data-segment="ethernet"] { --seg: var(--fbr-cuivre); }
+.fbr-colonne[data-segment="netgear"] { --seg: var(--fbr-switch); }
+.fbr-colonne[data-segment="wifi"] { --seg: var(--fbr-radio); }
+.fbr-colonne-tete { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.fbr-colonne-tete strong { font-weight: 650; overflow-wrap: anywhere; }
+.fbr-picto { width: 20px; height: 20px; flex: none; fill: none; stroke: var(--seg, var(--fb-secondaire)); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.fbr-colonne-liste, .fbr-hors-liste { display: grid; gap: 6px; min-width: 0; }
+.fbr-vide { margin: 4px 2px; color: var(--fb-secondaire); font-size: .86em; }
+.fbr-appareil { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 8px; min-width: 0; min-height: 48px; padding: 6px 8px; border: 1px solid var(--fbr-trait); border-radius: 10px; background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.freebox-fenetre :is(.fbr-appareil, .fbr-box) { color: var(--fb-encre); }
+.fbr-identite { min-width: 0; overflow-wrap: anywhere; }
+.fbr-identite strong { font-weight: 650; }
+.fbr-etat { justify-self: center; width: 10px; height: 10px; flex: none; border-radius: 50%; background: #8e8e93; }
+.fbr-etat[data-etat="en-ligne"] { background: var(--fbr-actif); box-shadow: 0 0 0 3px color-mix(in srgb, var(--fbr-actif) 22%, transparent); }
+.fbr-etat[data-etat="indisponible"] { background: #ff9f0a; }
+.fbr-etat[data-etat="decouvert"] { background: var(--fb-accent); }
+.fbr-nouveau { padding: 2px 8px; border-radius: 99px; background: color-mix(in srgb, var(--fb-accent) 16%, transparent); color: var(--fb-accent); font-size: .76em; font-weight: 650; }
+.fbr-hors { padding: 0 12px; border-radius: 12px; background: var(--fb-surface); }
+.fbr-hors summary { padding: 13px 3px; cursor: pointer; font-weight: 650; min-height: 20px; }
+.fbr-hors-liste { padding-bottom: 9px; }
+.fbr-fiche { border-radius: 20px; background: var(--fb-surface); }
+.fbr-fiche-page h3 { margin: 0; font-size: 20px; overflow-wrap: anywhere; }
+.fbr-nom { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; padding: 14px 16px; }
+.fbr-nom label { display: grid; flex: 1 1 14rem; gap: 4px; min-width: 0; color: var(--fb-secondaire); }
+.fbr-champs { margin: 0; padding: 0 16px; }
+.fbr-champs > div { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; border-top: 1px solid var(--fbr-trait); }
+.fbr-champs dt { flex: none; }
+.fbr-champs dd { margin: 0; color: var(--fb-secondaire); text-align: end; overflow-wrap: anywhere; min-width: 0; }
+.fbr-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.fbr-statut { margin: 0; padding: 4px 16px; color: var(--fb-secondaire); }
+@container fbr (max-width: 640px) {
+  .fbr-resume { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .fbr-resume > div { padding: 10px; }
+  .fbr-resume .fbr-wan { grid-column: 1 / -1; border-inline-start: 0; border-block-start: 1px solid var(--fbr-trait); }
+  .fbr-barre-filtres > * { width: 100%; }
+  .fbr-colonnes { grid-template-columns: minmax(0, 1fr); padding-top: 0; }
+}
+
+/* Carte du réseau : Internet → Freebox → branches (Ethernet, Wi-Fi) → ports et switch → appareils, reliés par des traits.
+   Étroit : arbre vertical avec rail à gauche. Large : les branches de la Freebox s’alignent en colonnes sous un rail horizontal. */
+.fbr-modes { flex: none; }
+.fbr-carte .fbr-arbre, .fbr-carte .fbr-branches { list-style: none; margin: 0; padding: 0; }
+.fbr-carte { align-items: stretch; --fbr-pas: 20px; --fbr-centre: 26px; }
+.fbr-carte > .fbr-internet, .fbr-carte > .fbr-box { align-self: flex-start; }
+.fbr-carte > .fbr-internet { margin-inline-start: 4px; align-items: flex-start; }
+.fbr-carte > .fbr-internet::after { margin-inline-start: 10px; }
+.fbr-carte > .fbr-box::after { height: 14px; inset-inline-start: 14px; transform: none; }
+.fbr-carte .fbr-arbre { margin-inline-start: 14px; padding-inline-start: var(--fbr-pas); display: grid; gap: 0; }
+.fbr-carte li { position: relative; padding-block: 3px; min-width: 0; }
+.fbr-carte .fbr-arbre > li::before, .fbr-carte .fbr-branches > li::before { content: ''; position: absolute; inset-block: 0; inset-inline-start: calc(-1 * var(--fbr-pas)); border-inline-start: 2px solid var(--fbr-trait); }
+.fbr-carte .fbr-arbre > li:last-child::before, .fbr-carte .fbr-branches > li:last-child::before { inset-block-end: auto; height: calc(var(--fbr-centre) + 3px); }
+.fbr-carte .fbr-arbre > li::after, .fbr-carte .fbr-branches > li::after { content: ''; position: absolute; inset-inline-start: calc(-1 * var(--fbr-pas)); inset-block-start: calc(var(--fbr-centre) + 3px); width: calc(var(--fbr-pas) - 4px); border-block-start: 2px solid var(--fbr-trait); }
+.fbr-carte .fbr-branches { margin-inline-start: 14px; padding-inline-start: var(--fbr-pas); margin-block-start: 0; padding-block-start: 14px; position: relative; }
+.fbr-carte .fbr-branches::before { content: ''; position: absolute; inset-block: 0 auto; inset-inline-start: calc(-1px); height: 14px; border-inline-start: 2px solid var(--fbr-trait); }
+.fbr-branche { --seg: var(--fbr-trait); }
+.fbr-branche[data-segment="ethernet"] { --seg: var(--fbr-cuivre); }
+.fbr-branche[data-segment="wifi"] { --seg: var(--fbr-radio); }
+.fbr-branche-tete { display: flex; align-items: center; gap: 8px; min-height: 46px; padding: 6px 12px; border-radius: 12px; border-inline-start: 4px solid var(--seg); background: var(--fb-surface); min-width: 0; }
+.fbr-branche-tete strong { font-weight: 650; overflow-wrap: anywhere; }
+.fbr-carte .fbr-arbre > li::before, .fbr-carte .fbr-arbre > li::after { border-color: color-mix(in srgb, var(--seg, var(--fbr-trait)) 55%, transparent); }
+.fbr-port, .fbr-groupe { display: flex; align-items: baseline; gap: 8px; min-height: 40px; padding: 6px 10px; align-content: center; flex-wrap: wrap; border-radius: 10px; border: 1px dashed var(--fbr-trait); color: var(--fb-secondaire); font-size: .92em; }
+.fbr-port strong { color: var(--fb-encre); font-weight: 600; }
+.fbr-port small { display: inline; }
+.fbr-port-libre { opacity: .7; }
+.fbr-carte .fbr-noeud { width: 100%; box-sizing: border-box; }
+.fbr-switch { border-color: var(--fbr-switch); border-width: 2px; }
+.fbr-carte-liste { align-items: center; }
+/* Large : les branches de la Freebox se lisent côte à côte, reliées à la box par un rail horizontal. */
+@container fbr (min-width: 820px) {
+  .fbr-carte > .fbr-internet, .fbr-carte > .fbr-box { align-self: center; margin-inline-start: 0; }
+  .fbr-carte > .fbr-internet { align-items: center; }
+  .fbr-carte > .fbr-internet::after { margin-inline-start: 0; }
+  .fbr-carte > .fbr-box::after { inset-inline-start: 50%; transform: translateX(-50%); }
+  .fbr-carte .fbr-branches { margin-inline: 0; padding-inline: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(210px, 1fr); gap: 14px; padding-block-start: 14px; }
+  .fbr-carte .fbr-branches::before { inset-inline-start: calc(50% - 1px); }
+  .fbr-carte .fbr-branches > li { padding-block: 16px 0; padding-inline: 0; }
+  .fbr-carte .fbr-branches > li::before { inset-block: 0 auto; inset-inline: -8px; height: 0; border-inline-start: 0; border-block-start: 2px solid var(--fbr-trait); }
+  .fbr-carte .fbr-branches > li:first-child::before { inset-inline-start: 50%; }
+  .fbr-carte .fbr-branches > li:last-child::before { inset-inline-end: 50%; height: 0; }
+  .fbr-carte .fbr-branches > li:only-child::before { display: none; }
+  .fbr-carte .fbr-branches > li::after { inset-inline-start: 50%; inset-block-start: 0; width: 0; height: 16px; border-block-start: 0; border-inline-start: 2px solid var(--fbr-trait); }
+}
+
+/* Accès à la carte du réseau depuis l’Aperçu. */
+.freebox-app-contenu:has(.freebox-acces-carte) { grid-template-rows: auto auto minmax(0,1fr); }
+.freebox-acces-carte { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 14px; border: 1px solid var(--fb-filet); border-radius: 16px; background: var(--fb-surface); color: var(--fb-encre) !important; text-align: start; }
+.freebox-acces-carte svg { width: 26px; height: 26px; flex: none; fill: none; stroke: var(--fb-accent); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.freebox-acces-carte > span:nth-of-type(1) { display: grid; flex: 1; min-width: 0; }
+.freebox-acces-carte small { color: var(--fb-secondaire); font-size: 12.5px; }
+.freebox-acces-carte > span:last-child { color: var(--fb-secondaire); font-size: 22px; }
+@container freebox (max-height: 425px) {
+  .freebox-app-contenu:has(.freebox-acces-carte) { grid-template-rows: minmax(0,1fr); }
+  .freebox-acces-carte { display: none; }
+}

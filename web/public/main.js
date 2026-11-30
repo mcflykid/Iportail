@@ -11,7 +11,7 @@ import { ouvrirReglagesVisiteur, reglagesVisiteur } from './reglages-visiteur.js
 import { actualiserPastilles } from './pastilles-appareils.js';
 import { actionsContextuelles, installerMenuContextuel, ouvertureContextuelle } from './menu-contextuel.js';
 import { etat, demanderConnexion, api, setCsrf, lireCsrf } from './connexion.js';
-import { definirModules, moduleDisponible, avecEquipementsNatifs } from './modules-apps.js';
+import { definirModules, moduleDisponible, avecEquipementsNatifs, redirigerReseauHistorique } from './modules-apps.js';
 async function actualiserPastilleActualites(autorise) {
   if (moduleDisponible('actualites')) {
     try { await (await import('/app/modules/actualites/actualites.js')).actualiserPastilleActualites(autorise); } catch { /* pastille facultative */ }
@@ -72,9 +72,13 @@ const autoriseAppPrivee = () => deverrouille && privees && !enEdition && !verrou
 const ouvrirMaisonPortail = (onglet) => moduleDisponible('maison') && import('/app/modules/maison/maison.js').then(({ ouvrirMaison }) => ouvrirMaison({ onglet, autorise: autoriseAppPrivee,
   surDisposition: (d) => { if (d.rev > disposition.rev) disposition = d; },
 })).catch(() => avis('Impossible d’ouvrir Maison.'));
+// La rubrique Réseau vit dans Freebox : les anciens liens vers Réglages › Réseau y aboutissent.
+const ouvrirFreeboxPortail = (rubrique) => moduleDisponible('freebox') && autoriseAppPrivee() && import('/app/modules/freebox/freebox.js')
+  .then(({ ouvrirFreebox }) => ouvrirFreebox({ autorise: autoriseAppPrivee, rubrique })).catch(() => avis('Impossible d’ouvrir Freebox.'));
+addEventListener('ouvrir-freebox-reseau', () => { void ouvrirFreeboxPortail('Réseau'); });   // recherche de Réglages
 // L’éditeur garde toutes les positions, y compris celles d’un module retiré.
 function dispositionVisible() {
-  return autoriseAppPrivee() ? avecEquipementsNatifs(disposition) : disposition;
+  return redirigerReseauHistorique(autoriseAppPrivee() ? avecEquipementsNatifs(disposition) : disposition);
 }
 function afficher() {
   rendre(dispositionVisible(), { privees, session: deverrouille }); majCadenas();
@@ -212,8 +216,11 @@ let ouvertureEnCours = false;   // un double clic (dock, cadenas) ne doit pas ou
 // Seuls ceux que le portail sait ouvrir sont proposés : sections de Réglages, onglets de Maison.
 function raccourcisDeLApp(systeme) {
   if (systeme === 'reglages') {
-    return [['Notifications', 'notifications'], ['Salons Discord', 'notifications', 'discord'], ['Réseau', 'reseau'], ['Activité', 'activite']]
+    return [['Notifications', 'notifications'], ['Salons Discord', 'notifications', 'discord'], ['Activité', 'activite']]
       .map(([texte, section, sous]) => ({ texte, action: () => ouvrirReglages({ page: { section, sous } }) }));
+  }
+  if (systeme === 'freebox' && privees) {
+    return ['Réseau', 'Wi-Fi'].map((texte) => ({ texte, action: () => ouvrirFreeboxPortail(texte) }));
   }
   if (systeme === 'maison' && privees) {
     return ['Lumières', 'Caméras', 'Énergie', 'Activité'].map((texte) => ({ texte, action: () => ouvrirMaisonPortail(texte) }));
@@ -223,6 +230,7 @@ function raccourcisDeLApp(systeme) {
 
 async function ouvrirReglages({ edition = false, actionInitiale, page } = {}) {
   if (enEdition || ouvertureEnCours || verrouillageEnCours) return;
+  if (page?.section === 'reseau') { void ouvrirFreeboxPortail('Réseau'); return; }   // ancien lien : la page Réseau est dans Freebox
   if (!edition && !page && restaurerFenetre('reglages')) return;
   ouvertureEnCours = true;
   try {
@@ -360,13 +368,16 @@ async function demarrer() {
     })).catch(() => avis('Impossible d’ouvrir Calendrier.'));
   });
   addEventListener('click', async (e) => {
-    const bouton = e.target.closest?.('[data-systeme="freebox"], [data-systeme="synology"]');
-    if (!bouton || commandeDansWidget(e, bouton) || !autoriseAppPrivee() || !moduleDisponible(bouton.dataset.systeme)) return;
-    const id = bouton.dataset.systeme;
+    // « reseau » est l’ancien identifiant (widgets réseau, anciens raccourcis) : il ouvre la rubrique Réseau de Freebox.
+    const bouton = e.target.closest?.('[data-systeme="freebox"], [data-systeme="reseau"], [data-systeme="synology"]');
+    if (!bouton) return;
+    const id = bouton.dataset.systeme === 'reseau' ? 'freebox' : bouton.dataset.systeme;
+    if (commandeDansWidget(e, bouton) || !autoriseAppPrivee() || !moduleDisponible(id)) return;
+    const rubrique = bouton.dataset.systeme === 'reseau' ? 'Réseau' : bouton.dataset.rubriqueFreebox;
     try {
       const ouvrir = id === 'freebox' ? (await import('/app/modules/freebox/freebox.js')).ouvrirFreebox
         : (await import('/app/modules/synology/synology.js')).ouvrirSynology;
-      if (autoriseAppPrivee()) await ouvrir({ source: bouton, autorise: autoriseAppPrivee, nom: disposition.reglages.equipements?.synology });
+      if (autoriseAppPrivee()) await ouvrir({ source: bouton, autorise: autoriseAppPrivee, nom: disposition.reglages.equipements?.synology, rubrique });
     } catch { avis(id === 'freebox' ? 'Impossible d’ouvrir Freebox.' : 'Impossible d’ouvrir Synology.'); }
   });
   const clicSysteme = (e) => {

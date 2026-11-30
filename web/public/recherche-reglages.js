@@ -21,7 +21,8 @@ const CHEMINS = [
   [['Recherche'], 'recherche', null, 'Spotlight suggestions recherches récentes'],
   [['Notifications'], 'notifications', null, 'alerte supervision bannière silence ne pas déranger'],
   [['Notifications', 'Salons Discord'], 'notifications', 'discord', 'webhook salon alertes équipements'],
-  [['Réseau'], 'reseau', null, 'appareils Freebox Wi-Fi Ethernet'],
+  // Le parcours Réseau est dans l’app Freebox : le résultat y mène (voir `ouvrirReglages` dans main.js) et exige la session privée.
+  [['Freebox', 'Réseau'], 'reseau', null, 'appareils Wi-Fi Ethernet topologie'],
   [['Activité'], 'activite', null, 'temps écran appareil lumières historique'],
   [['Code et sécurité'], 'securite', null, 'mot de passe connexion double authentification administrateur'],
   [['Code et sécurité', 'Accès et échéances'], 'echeances', null, 'renouvellement certificat jeton domaine'],
@@ -37,11 +38,11 @@ export const REGLAGES_RECHERCHABLES = CHEMINS.map(([chemin, section, sous, mots]
 }));
 
 // Entrées dont tous les mots de la requête figurent dans le chemin ou les mots-clés ; le titre exact passe en premier.
-export function reglagesCorrespondants(requete, { session = false } = {}) {
+export function reglagesCorrespondants(requete, { session = false, privees = true } = {}) {
   if (!session) return [];
   const mots = nettoyer(requete).split(/\s+/).filter(Boolean);
   if (!mots.length) return [];
   const cle = nettoyer(requete);
   const rang = (r) => { const t = nettoyer(r.label); return t === cle ? 0 : t.startsWith(cle) ? 1 : r.chemin.length; };
-  return REGLAGES_RECHERCHABLES.filter((r) => mots.every((mot) => r.cle.includes(mot))).sort((a, b) => rang(a) - rang(b));
+  return REGLAGES_RECHERCHABLES.filter((r) => (privees || r.section !== 'reseau') && mots.every((mot) => r.cle.includes(mot))).sort((a, b) => rang(a) - rang(b));
 }

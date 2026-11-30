@@ -142,19 +142,18 @@ try {
           return [r.status, r.headers.get('Cache-Control'), await r.json()];
         }), [200, 'no-store', { droits: ['home'] }]);
         const dock = page.locator('#dock [data-systeme="reglages"]');
-        if (width === 430) await dock.tap();
-        else { await dock.focus(); await page.keyboard.press('Enter'); }
-        await page.locator('#ios-groupes [data-destination="reseau"]').click();
-        await page.locator('.ios-reseau-colonne[data-segment="wifi"] .ios-reseau-appareil').first().waitFor();
-        assert.match(await page.locator('.ios-reseau-resultats').textContent(), /Port 1.*1000 Mbit\/s.*En ligne/);
+        // La rubrique Réseau n’est plus dans Réglages : elle s’ouvre dans l’app Freebox (carte du réseau).
+        await page.evaluate(() => dispatchEvent(new CustomEvent('ouvrir-freebox-reseau')));
+        await page.locator('.freebox-fenetre[open] .fbr-branche[data-segment="wifi"] .fbr-appareil').first().waitFor();
+        assert.match(await page.locator('.fbr-carte').textContent(), /Port 1.*1000 Mbit\/s/);
         await capturer('reseau');
         await page.getByRole('button', { name: 'Fiche Freebox' }).click();
-        await page.locator('.ios-freebox-details').getByText('Contact fictif · 0612345678', { exact: true }).waitFor();
-        assert.match(await page.locator('.ios-freebox-details').textContent(), /DHCP.*192\.168\.99\.50.*Redirections de ports.*TCP 443/);
-        assert.equal(await page.locator('#reglages .ios-detail-contenu').evaluate((n) => n.scrollWidth <= n.clientWidth + 1), true);
+        await page.locator('.fbr-fiche').waitFor();
         await capturer('details');
-        if (width !== 1920) await page.locator('#reglages .ios-retour.sous').click();
-        if (width === 430) await page.locator('#reglages .ios-retour').last().click();
+        await page.evaluate(() => document.querySelector('.freebox-fenetre[open]').close());
+        if (width === 430) await dock.tap();
+        else { await dock.focus(); await page.keyboard.press('Enter'); }
+        assert.equal(await page.locator('#ios-groupes [data-destination="reseau"]').count(), 0);
         await page.locator('#ios-groupes [data-destination="conteneurs"]').click();
         await page.locator('#reglages [data-destination="conteneur-freebox"]').click();
         await page.getByText('Droit à accorder', { exact: true }).waitFor();
@@ -168,14 +167,6 @@ try {
           await debits.getByText('Débit ↓', { exact: true }).waitFor();
           assert.equal(await debits.getByText('Fibre', { exact: true }).count(), 0);
           complement = true;
-          await page.route('**/admin/api/prive/freebox/details', (route) => route.fulfill({ status: 503, json: {} }));
-          await dock.click();
-          await page.locator('#ios-groupes [data-destination="reseau"]').click();
-          await page.getByRole('button', { name: 'Fiche Freebox' }).click();
-          await page.getByText('Relevés Freebox indisponibles.').waitFor();
-          await page.unroute('**/admin/api/prive/freebox/details');
-          await page.getByRole('button', { name: 'Réessayer' }).click();
-          await page.locator('.ios-freebox-details').getByText('DHCP', { exact: true }).waitFor();
         }
         assert.deepEqual(erreurs, []);
         assert.deepEqual(echecs, []);

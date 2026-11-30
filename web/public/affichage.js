@@ -1,5 +1,5 @@
 import { APPS_SOURCES } from './apps-sources-modele.js';
-import { moduleDisponible, redirigerElectriciteHistorique } from './modules-apps.js';
+import { moduleDisponible, redirigerElectriciteHistorique, redirigerReseauHistorique } from './modules-apps.js';
 import { appliquerAccessibilite, definirEchellePortrait, lireEchellePortrait, PLANCHER_PORTRAIT } from './accessibilite.js';
 import { actualiserFenetresReduites } from './fenetres.js';
 import { ouvrirDialogueDossier } from './dossiers.js';
@@ -174,7 +174,11 @@ export function appliquerFond(r, disposition) {
 
 let ouverturesRecentes = new WeakMap();
 export function iconeApp(app, { dansDock = false, id, action } = {}) {
-  if (app.systeme) return iconeSysteme(app.systeme, { dansDock, action });
+  if (app.systeme) {
+    const tuile = iconeSysteme(app.systeme, { dansDock, action });
+    if (app.rubriqueFreebox) tuile.dataset.rubriqueFreebox = app.rubriqueFreebox;   // ancien raccourci Réseau rangé dans un dossier
+    return tuile;
+  }
   const href = lienSur(app.href);
   const couleur = /^#[a-f0-9]{6}$/i.test(app.couleur ?? '') ? app.couleur : null;
   const tuile = el('span', { classe: 'tuile' + (app.couleur === 'dark' ? ' sombre' : couleur ? ' couleur-app' : '') });
@@ -393,7 +397,11 @@ export function fabriquerElementPage(d, it) {
     maison.dataset.maisonEnergie = 'true';
     return maison;
   }
-  if (it.type === 'systeme') return iconeSysteme(it.id);
+  if (it.type === 'systeme') {
+    const tuile = iconeSysteme(it.id);
+    if (it.rubriqueFreebox) tuile.dataset.rubriqueFreebox = it.rubriqueFreebox;   // ancien raccourci Réseau
+    return tuile;
+  }
   if (it.type === 'app') return iconeApp(d.apps[it.id], { id: it.id });
   if (it.type === 'dossier') return iconeDossier(d.dossiers[it.id], d.apps);
   if (it.type === 'pile') return d.piles?.[it.id] ? fabriquerPile(d.piles[it.id], d.widgets, it) : null;
@@ -517,7 +525,7 @@ export function rendre(d, { privees = false, session = privees, profil = 'tout',
   if (session) installerMaintienAccueil();
   ouverturesRecentes = new WeakMap();
   const pages = $('pages');
-  const dispositionVue = redirigerElectriciteHistorique(d);
+  const dispositionVue = redirigerReseauHistorique(redirigerElectriciteHistorique(d));
   // La grille d’accueil se calcule avec la réserve du dock, même si la bibliothèque était ouverte.
   pages.querySelector('.bibliotheque-active')?.classList.remove('bibliotheque-active');
   const dimensions = dimensionsGrille();
@@ -603,6 +611,7 @@ export function rendre(d, { privees = false, session = privees, profil = 'tout',
     const systeme = Object.hasOwn(SYSTEME, id) && !['actualites', 'freebox', 'synology'].includes(id);
     const a = systeme ? iconeSysteme(id, { dansDock: true }) : iconeApp(d.apps[id], { dansDock: true, id });
     if (id === 'maison' && dispositionVue.maisonEnergieDock) a.dataset.maisonEnergie = 'true';
+    if (id === 'freebox' && dispositionVue.freeboxReseauDock) a.dataset.rubriqueFreebox = 'Réseau';
     a.setAttribute('data-dock', id);
     // Le séparateur précède Réglages, seul dans son groupe.
     const debutGroupe = i > 0 && id === 'reglages';

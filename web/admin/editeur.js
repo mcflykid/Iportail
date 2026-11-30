@@ -1,5 +1,5 @@
 import { FORMATS_WIDGETS } from '/app/formats-widgets.js';
-import { redirigerElectriciteHistorique } from '/app/modules-apps.js';
+import { redirigerElectriciteHistorique, redirigerReseauHistorique } from '/app/modules-apps.js';
 import { fabriquerWidget } from '/app/widgets.js';
 import { FUSEAU_DEFAUT, NOMS_SERVEURS, VARIANTES_WIDGETS, VILLES_DEFAUT, varianteWidget, villeDuFuseau } from '/app/widgets-variantes.js';
 import { widgetReservePrive } from '/app/widgets-visibilite.js';
@@ -545,7 +545,7 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
     });
     $('pages').querySelectorAll('.element').forEach((n) => {
       const p = Number(n.closest('.page').dataset.p), type = n.dataset.type, id = n.dataset.id;
-      if (type !== 'dossier' && (type !== 'systeme' || ['maison', 'fichiers', 'actualites', 'calendrier', 'electricite', 'freebox', 'synology'].includes(id))) n.append(el('button', { type: 'button', classe: 'retirer', 'aria-label': 'Retirer de la page', onpointerdown: (e) => e.stopPropagation(), onclick: (e) => { e.stopPropagation(); retirerPlacement({ p, type, id }); } }, '−'));
+      if (type !== 'dossier' && (type !== 'systeme' || ['maison', 'fichiers', 'actualites', 'calendrier', 'electricite', 'freebox', 'reseau', 'synology'].includes(id))) n.append(el('button', { type: 'button', classe: 'retirer', 'aria-label': 'Retirer de la page', onpointerdown: (e) => e.stopPropagation(), onclick: (e) => { e.stopPropagation(); retirerPlacement({ p, type, id }); } }, '−'));
       if (grillePleine() && (type === 'widget' || type === 'pile')) {
         const it = F().pages[p].elements.find((x) => x.type === type && x.id === id);
         const tailles = taillesDe(type, id, it);
@@ -2172,7 +2172,7 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
     }
     contenu.style.height = piste.clientHeight + 'px';
     const groupe = creerGroupeMinuteurs();
-    const pageVue = redirigerElectriciteHistorique(modele).pages.find((page) => page.id === pg.id) ?? pg;
+    const pageVue = redirigerReseauHistorique(redirigerElectriciteHistorique(modele)).pages.find((page) => page.id === pg.id) ?? pg;
     for (const it of projeterPage(pageVue.elements, cols)) {
       const existant = [...(source?.children ?? [])].find((n) => n.dataset.type === it.type && n.dataset.id === (it.ancienId ?? it.id));
       const noeud = existant?.cloneNode(true) ?? groupe.construire(() => fabriquerElementPage(modele, it));

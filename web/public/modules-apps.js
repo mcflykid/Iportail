@@ -36,8 +36,57 @@ export function redirigerElectriciteHistorique(disposition) {
   return { ...disposition, pages, dock, maisonEnergieDock };
 }
 
+// Présentation seulement : l’app Réseau a été fusionnée dans Freebox (rubrique « Réseau »).
+// Chaque ancien emplacement garde sa place :
+//  - si Freebox est déjà placée (Dock, page ou dossier), le doublon Réseau est masqué ;
+//  - sinon le premier emplacement Réseau devient Freebox et ouvre directement la rubrique Réseau.
+// La disposition enregistrée n’est jamais réécrite : l’éditeur et le serveur gardent l’identifiant historique.
+export function redirigerReseauHistorique(disposition) {
+  const estReseau = (it) => it.type === 'systeme' && it.id === 'reseau';
+  const estFreebox = (it) => it.type === 'systeme' && it.id === 'freebox';
+  const dock = disposition.dock ?? [], dossiers = disposition.dossiers ?? {}, apps = disposition.apps ?? {};
+  const pages = disposition.pages ?? [];
+  const dansDossier = (id) => Object.values(dossiers).some((d) => d.enfants?.includes(id));
+  const reseauPlace = dock.includes('reseau') || dansDossier('reseau') || pages.some((p) => p.elements.some(estReseau));
+  if (!reseauPlace && !apps.reseau) return disposition;
+  let alias = dock.includes('freebox') || dansDossier('freebox') || pages.some((p) => p.elements.some(estFreebox));
+  let freeboxReseauDock = false, rubriqueApp = false;
+  const nouveauDock = dock.flatMap((id) => {
+    if (id !== 'reseau') return [id];
+    if (alias) return [];
+    alias = freeboxReseauDock = true;
+    return ['freebox'];
+  });
+  const nouvellesPages = pages.map((page) => ({ ...page, elements: page.elements.flatMap((it) => {
+    if (!estReseau(it)) return [it];
+    if (alias) return [];
+    alias = true;
+    return [{ ...it, id: 'freebox', ancienId: 'reseau', rubriqueFreebox: 'Réseau' }];
+  }) }));
+  const videsParMigration = new Set();
+  const nouveauxDossiers = Object.fromEntries(Object.entries(dossiers).map(([id, dossier]) => {
+    if (!dossier.enfants?.includes('reseau')) return [id, dossier];
+    const enfants = dossier.enfants.flatMap((enfant) => {
+      if (enfant !== 'reseau') return [enfant];
+      if (alias) return [];
+      alias = rubriqueApp = true;
+      return ['freebox'];
+    });
+    if (!enfants.length) videsParMigration.add(id);
+    return [id, { ...dossier, enfants }];
+  }));
+  const { reseau: ancienneApp, ...autresApps } = apps;
+  const nouvellesApps = { ...autresApps };
+  if (rubriqueApp || (freeboxReseauDock && !autresApps.freebox)) {
+    // Dans un dossier, l’icône garde celle de l’ancienne app tant que Freebox n’a pas sa propre entrée.
+    nouvellesApps.freebox = { ...(autresApps.freebox ?? ancienneApp ?? {}), label: 'Freebox', systeme: 'freebox', ...(rubriqueApp ? { rubriqueFreebox: 'Réseau' } : {}) };
+  }
+  return { ...disposition, dock: nouveauDock, apps: nouvellesApps, dossiers: nouveauxDossiers, freeboxReseauDock,
+    pages: nouvellesPages.map((page) => ({ ...page, elements: page.elements.filter((it) => !(it.type === 'dossier' && videsParMigration.has(it.id))) })) };
+}
+
 // Les anciens raccourcis privés placés dans un dossier gardent leur position quand le module est installé.
-export const EQUIPEMENTS_NATIFS = ['freebox', 'synology', 'hp', 'serveur', 'reseau', 'playstation', 'xbox', 'appletv'];
+export const EQUIPEMENTS_NATIFS = ['freebox', 'synology', 'hp', 'serveur', 'playstation', 'xbox', 'appletv'];
 export function avecEquipementsNatifs(disposition) {
   const apps = { ...disposition.apps };
   for (const id of EQUIPEMENTS_NATIFS) {

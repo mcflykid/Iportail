@@ -157,15 +157,29 @@ test('les nouvelles apps système respectent leur portée privée ou publique', 
     { type: 'systeme', id: 'horloge', col: 5, lig: 0, w: 1, h: 1 },
     { type: 'systeme', id: 'meteo', col: 6, lig: 0, w: 1, h: 1 },
   );
-  for (const [i, id] of ['serveur', 'reseau', 'playstation', 'xbox', 'appletv'].entries()) {
+  for (const [i, id] of ['serveur', 'playstation', 'xbox', 'appletv'].entries()) {
     brut.pages[1].elements.push({ type: 'systeme', id, col: i, lig: 2, w: 1, h: 1 });
   }
   const v = lire(brut).disposition;
   assert.ok(v.pages[0].elements.some((e) => e.type === 'systeme' && e.id === 'horloge'));
   assert.ok(v.pages[0].elements.some((e) => e.type === 'systeme' && e.id === 'meteo'));
-  for (const id of ['serveur', 'reseau', 'playstation', 'xbox', 'appletv']) {
+  for (const id of ['serveur', 'playstation', 'xbox', 'appletv']) {
     assert.ok(v.pages[1].elements.some((e) => e.type === 'systeme' && e.id === id), id);
   }
+});
+
+test('l’ancien raccourci Réseau (app fusionnée dans Freebox) est conservé à la lecture et à l’enregistrement suivant', () => {
+  const brut = base();
+  brut.pages[1].elements.push({ type: 'systeme', id: 'reseau', col: 0, lig: 2, w: 1, h: 1 });
+  brut.apps.reseau = { label: 'Réseau', href: 'https://reseau.example.org/', icone: '/assets/icons/plex.png' };
+  brut.dock = ['kavita', 'reseau'];
+  const lu = valider(structuredClone(brut), { lectureHistorique: true });
+  assert.equal(lu.ok, true, JSON.stringify(lu.erreurs));
+  assert.ok(lu.disposition.pages[1].elements.some((e) => e.type === 'systeme' && e.id === 'reseau'), 'placement conservé');
+  // Enregistrer un autre réglage ne supprime pas le raccourci : il figure déjà dans la disposition courante.
+  const ecrit = valider(lu.disposition, { placementsModulesAbsents: new Set(['true:reseau']) });
+  assert.equal(ecrit.ok, true, JSON.stringify(ecrit.erreurs));
+  assert.ok(ecrit.disposition.pages[1].elements.some((e) => e.id === 'reseau'));
 });
 
 test('grille moyenne : la page « suite » suit sa page d’origine dans chaque profil', () => {

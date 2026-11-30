@@ -1,9 +1,12 @@
 import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
 import { el, svg, jsonGet } from '/app/dom.js';
+import { creerRubriqueReseau } from './reseau.js';
 
-const SECTIONS = ['Aperçu', 'Wi-Fi', 'Appels', 'DHCP', 'Redirections', 'Maison'];
+// « Réseau » regroupe la topologie, les appareils et leurs fiches (ancienne app Réseau et page Réseau de Réglages).
+export const SECTIONS = ['Aperçu', 'Réseau', 'Wi-Fi', 'Appels', 'DHCP', 'Redirections', 'Maison'];
 const SYMBOLES = {
   'Aperçu': 'M3 5h8v6H3zM14 5h7v6h-7zM3 14h8v5H3zM14 14h7v5h-7z',
+  'Réseau': 'M9 3h6v5H9zM12 8v5M5 16v-3h14v3M2 16h6v5H2zM16 16h6v5h-6z',
   'Wi-Fi': 'M2 8a16 16 0 0 1 20 0M5 12a11 11 0 0 1 14 0M8.5 16a5.5 5.5 0 0 1 7 0M12 20h.01',
   'Appels': 'M6 3l3 4-2 3c2 3 4 5 7 7l3-2 4 3c-1 3-3 4-5 3C10 19 5 14 3 8c-.6-2 0-4 3-5z',
   'DHCP': 'M9 3h6v5H9zM2 16h6v5H2zM16 16h6v5h-6zM12 8v4M5 16v-4h14v4',
@@ -136,9 +139,14 @@ function paginer(vue, zone, pied) {
   return () => observateur.disconnect();
 }
 
-export async function ouvrirFreebox({ autorise = () => document.body.classList.contains('session-ouverte'), source } = {}) {
+// `rubrique` ouvre directement une rubrique (« Réseau » pour les anciens raccourcis, placements et recherches de l’app Réseau).
+export async function ouvrirFreebox({ autorise = () => document.body.classList.contains('session-ouverte'), rubrique, source } = {}) {
   if (!autorise() || document.body.classList.contains('edition')) return null;
-  if (restaurerFenetre('freebox')) return document.querySelector('.freebox-fenetre[open]');
+  if (restaurerFenetre('freebox')) {
+    const ouverte = document.querySelector('.freebox-fenetre[open]');
+    if (SECTIONS.includes(rubrique)) ouverte?.dispatchEvent(new CustomEvent('freebox-rubrique', { detail: rubrique }));
+    return ouverte;
+  }
   if (!document.querySelector('link[href="/app/modules/freebox/freebox.css"]'))
     document.head.append(el('link', { rel: 'stylesheet', href: '/app/modules/freebox/freebox.css' }));
 
@@ -159,10 +167,17 @@ export async function ouvrirFreebox({ autorise = () => document.body.classList.c
   const corps = el('div', { classe: 'freebox-corps' }, navigation, contenu);
   dialogue.append(barre, corps, statut); document.body.append(dialogue);
   let liberer = () => {}, indexVue = 0;
+  const reseau = creerRubriqueReseau();
   const idPanneauSousVue = 'freebox-sous-vue-contenu';
   const vuesParGroupe = () => contenu.clientWidth < 560 ? 2 : 4;
   function rendre() {
     liberer();
+    if (selection === 'Réseau') {
+      contenu.replaceChildren(el('h2', { texte: selection }), el('div', { classe: 'freebox-reseau-zone', tabindex: '0', 'aria-label': 'Réseau' }, reseau.noeud));
+      reseau.afficher();
+      liberer = () => reseau.masquer();
+      return;
+    }
     const vues = rubriques(selection, donnees);
     indexVue = Math.min(indexVue, vues.length - 1);
     const vue = vues[indexVue];
@@ -214,7 +229,11 @@ export async function ouvrirFreebox({ autorise = () => document.body.classList.c
     panneauSousVue.append(el('div', { classe: 'freebox-sous-vue' },
       barreSousVues ?? el('h3', { texte: vue.titre }),
       vue.note ? el('span', { texte: vue.note }) : null), zone, pied);
-    contenu.replaceChildren(titreVue, panneauSousVue);
+    // Accès repérable à la carte du réseau depuis l’Aperçu (la rubrique Réseau est le second onglet).
+    const accesCarte = selection === 'Aperçu' ? el('button', { type: 'button', classe: 'freebox-acces-carte', 'data-acces': 'reseau', onclick: () => onglet('Réseau') },
+      svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, svg('path', { d: SYMBOLES['Réseau'] })),
+      el('span', {}, el('strong', { texte: 'Carte du réseau' }), el('small', { texte: 'Box, switch, points d’accès Wi-Fi et appareils reliés' })), el('span', { 'aria-hidden': 'true', texte: '›' })) : null;
+    contenu.replaceChildren(titreVue, ...(accesCarte ? [accesCarte] : []), panneauSousVue);
     liberer = paginer(vue, zone, pied);
   }
   let donnees = {}, selection = 'Aperçu', revision = 0;
@@ -251,7 +270,7 @@ export async function ouvrirFreebox({ autorise = () => document.body.classList.c
       ['details', '/admin/api/prive/freebox/details'],
       ['appareil', '/admin/api/prive/appareil/freebox'],
     ];
-    const resultats = await Promise.allSettled(routes.map(([, route]) => jsonGet(route)));
+    const [resultats] = await Promise.all([Promise.allSettled(routes.map(([, route]) => jsonGet(route))), reseau.actualiser()]);
     if (!dialogue.isConnected || generation !== revision) return;
     donnees = Object.fromEntries(resultats.flatMap((resultat, i) => resultat.status === 'fulfilled'
       ? [[routes[i][0], routes[i][0] === 'resume' ? { ...resultat.value, ...resultat.value.complements } : resultat.value]] : []));
@@ -262,8 +281,10 @@ export async function ouvrirFreebox({ autorise = () => document.body.classList.c
     onglet(selection);
     if (annonce && !erreurs) { statut.hidden = false; statut.textContent = 'Informations actualisées.'; }
   }
+  dialogue.addEventListener('freebox-rubrique', (e) => { if (SECTIONS.includes(e.detail)) onglet(e.detail); });
   equiperFenetre(dialogue, barre, { id: 'freebox', titre: 'Freebox', privee: true, source: source ?? document.activeElement });
   dialogue.addEventListener('close', () => { revision++; liberer(); dialogue.remove(); }, { once: true });
+  if (SECTIONS.includes(rubrique)) { selection = rubrique; menuCompact.value = rubrique; }
   dialogue.showModal();
   void actualiser();
   return dialogue;
