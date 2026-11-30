@@ -1,3 +1,4 @@
+import { moduleDisponible } from './modules-apps.js';
 // Index des pages de Réglages pour la recherche rapide : chaque entrée garde son chemin (« Notifications › Salons Discord »).
 // Réservé à la session administrateur : les Réglages complets ne sont pas offerts aux visiteurs.
 // `section` et `sous` sont les identifiants compris par la fenêtre Réglages (voir web/admin/fenetre-reglages.js).
@@ -38,11 +39,12 @@ export const REGLAGES_RECHERCHABLES = CHEMINS.map(([chemin, section, sous, mots]
 }));
 
 // Entrées dont tous les mots de la requête figurent dans le chemin ou les mots-clés ; le titre exact passe en premier.
+// L’entrée « Freebox › Réseau » exige la session privée ET l’app Freebox : sinon elle fermerait la recherche sans rien ouvrir.
 export function reglagesCorrespondants(requete, { session = false, privees = true } = {}) {
   if (!session) return [];
   const mots = nettoyer(requete).split(/\s+/).filter(Boolean);
   if (!mots.length) return [];
   const cle = nettoyer(requete);
   const rang = (r) => { const t = nettoyer(r.label); return t === cle ? 0 : t.startsWith(cle) ? 1 : r.chemin.length; };
-  return REGLAGES_RECHERCHABLES.filter((r) => (privees || r.section !== 'reseau') && mots.every((mot) => r.cle.includes(mot))).sort((a, b) => rang(a) - rang(b));
+  return REGLAGES_RECHERCHABLES.filter((r) => ((privees && moduleDisponible('freebox')) || r.section !== 'reseau') && mots.every((mot) => r.cle.includes(mot))).sort((a, b) => rang(a) - rang(b));
 }

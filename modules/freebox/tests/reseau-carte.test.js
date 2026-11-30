@@ -56,3 +56,13 @@ test('Réglages ne propose plus de rubrique Réseau : la recherche mène à Free
   const reseauRecherche = REGLAGES_RECHERCHABLES.find((r) => r.section === 'reseau');
   assert.deepEqual(reseauRecherche.chemin, ['Freebox', 'Réseau']);
 });
+
+test('la recherche globale ne propose Réseau que si Freebox est disponible', async () => {
+  const { definirModules } = await import('../../../web/public/modules-apps.js');
+  const { reglagesCorrespondants } = await import('../../../web/public/recherche-reglages.js');
+  const reseau = () => reglagesCorrespondants('réseau', { session: true, privees: true }).some((r) => r.section === 'reseau');
+  definirModules(['freebox', 'synology']);
+  assert.equal(reseau(), true, 'Freebox active');
+  definirModules(['synology']);
+  assert.equal(reseau(), false, 'Freebox désactivée : pas de résultat sans destination');
+});
