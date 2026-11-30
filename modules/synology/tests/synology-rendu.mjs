@@ -10,10 +10,14 @@ if (!process.env.PLAYWRIGHT_MODULE) {
   console.log('Recette Synology ignorée : PLAYWRIGHT_MODULE doit désigner une installation Playwright existante.');
   process.exit(0);
 }
-const { chromium } = await import(process.env.PLAYWRIGHT_MODULE);
+const { chromium, webkit } = await import(process.env.PLAYWRIGHT_MODULE);
+// SYNOLOGY_MOTEUR=webkit rejoue la recette dans le moteur de Safari (WebKit de Playwright) ; Chromium par défaut.
+const moteurWebkit = process.env.SYNOLOGY_MOTEUR === 'webkit';
 const lire = (chemin) => readFile(new URL(chemin, import.meta.url), 'utf8');
 const js = await lire('../portail/synology.js');
 const css = await lire('../portail/synology.css');
+// Couche partagée chargée en production par le portail : la recette la reprend pour juger le rendu réel.
+const apparence = await lire('../../../web/public/apps-apparence.css');
 const donnees = {
   demo: true,
   nom: 'Synology DS1813+',
@@ -36,23 +40,27 @@ const routeDsm = creerModule({ env: { SYNOLOGY_DSM_URL: 'https://nas.example.tes
 let indisponible = false;
 let lecturesSynology = 0;
 let nombreDisques = 8;
+let critique = false;
 const serveur = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   if (url.pathname === '/') {
     indisponible = url.searchParams.has('offline');
     nombreDisques = url.searchParams.has('six') ? 6 : 8;
+    critique = url.searchParams.has('critique');
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-    return res.end(`<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Recette Synology</title><style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;margin:0}</style><body class="session-ouverte"><script>if(matchMedia('(prefers-color-scheme: dark)').matches)document.body.classList.add('sombre')</script><script type="module">
+    return res.end(`<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Recette Synology</title><link rel="stylesheet" href="/app/apps-apparence.css"><style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;margin:0}</style><body class="session-ouverte"><script>if(matchMedia('(prefers-color-scheme: dark)').matches)document.body.classList.add('sombre')</script><script type="module">
       const { ouvrirSynology } = await import('/app/modules/synology/synology.js');
       const dialogue = await ouvrirSynology({ nom: 'NAS de recette', autorise: () => !location.search.includes('locked') });
       window.synologyDialogue = dialogue;
     </script></body></html>`);
   }
+  if (url.pathname === '/__panne') { indisponible = url.searchParams.get('etat') === '503'; res.writeHead(204); return res.end(); }
   if (url.pathname === '/admin/api/prive/serveur/synology') {
     lecturesSynology++;
     if (indisponible) { res.writeHead(503); return res.end('{}'); }
     res.writeHead(200, { 'content-type': 'application/json' });
-    return res.end(JSON.stringify({ ...donnees, disques: donnees.disques.slice(0, nombreDisques) }));
+    return res.end(JSON.stringify({ ...donnees, mesures: critique ? donnees.mesures.map((m) => m.libelle === 'RAID' ? { ...m, valeur: 'Critique' } : m) : donnees.mesures,
+      disques: donnees.disques.slice(0, nombreDisques) }));
   }
   if (url.pathname === '/admin/api/prive/synology/dsm') return routeDsm.servir(req, res, url);
   if (url.pathname === '/app/fenetres.js') {
@@ -61,10 +69,13 @@ const serveur = createServer(async (req, res) => {
   }
   if (url.pathname === '/app/dom.js') {
     res.writeHead(200, { 'content-type': 'text/javascript' });
-    return res.end(`export function el(tag,attrs={},...children){const n=document.createElement(tag);for(const [k,v] of Object.entries(attrs)){if(v===false||v==null)continue;if(k==='classe')n.className=v;else if(k==='texte')n.textContent=v;else if(k.startsWith('on'))n.addEventListener(k.slice(2),v);else n.setAttribute(k,v===true?'':String(v))}n.append(...children.flat().filter(x=>x!=null&&x!==false));return n} export async function jsonGet(path){const r=await fetch(path);if(!r.ok)throw Error('HTTP '+r.status);return r.json()}`);
+    return res.end(`export function el(tag,attrs={},...children){const n=document.createElement(tag);for(const [k,v] of Object.entries(attrs)){if(v===false||v==null)continue;if(k==='classe')n.className=v;else if(k==='texte')n.textContent=v;else if(k.startsWith('on'))n.addEventListener(k.slice(2),v);else n.setAttribute(k,v===true?'':String(v))}n.append(...children.flat().filter(x=>x!=null&&x!==false));return n} export function svg(tag,attrs={},...children){const n=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v] of Object.entries(attrs))if(v!=null&&v!==false)n.setAttribute(k,String(v));n.append(...children.flat().filter(Boolean));return n} export async function jsonGet(path){const r=await fetch(path);if(!r.ok)throw Error('HTTP '+r.status);return r.json()}`);
   }
   if (url.pathname === '/app/modules/synology/synology.js') {
     res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(js);
+  }
+  if (url.pathname === '/app/apps-apparence.css') {
+    res.writeHead(200, { 'content-type': 'text/css' }); return res.end(apparence);
   }
   if (url.pathname === '/app/modules/synology/synology.css') {
     res.writeHead(200, { 'content-type': 'text/css' }); return res.end(css);
@@ -73,7 +84,10 @@ const serveur = createServer(async (req, res) => {
 });
 await new Promise((resolve) => serveur.listen(0, '127.0.0.1', resolve));
 const origine = `http://127.0.0.1:${serveur.address().port}`;
-const navigateur = await chromium.launch({ headless: true, executablePath: await trouverChromium() });
+// SYNOLOGY_SERVIR=1 : garde le serveur de fixtures ouvert pour un essai manuel dans le simulateur iOS (Safari).
+if (process.env.SYNOLOGY_SERVIR) { console.log('SERVI ' + origine); await new Promise(() => {}); }
+const navigateur = moteurWebkit ? await webkit.launch({ headless: true })
+  : await chromium.launch({ headless: true, executablePath: await trouverChromium() });
 if (process.env.SYNOLOGY_CAPTURE_DIR) await mkdir(process.env.SYNOLOGY_CAPTURE_DIR, { recursive: true });
 try {
   for (const [width, height, colorScheme] of [[1280, 800, 'light'], [1280, 800, 'dark'],
@@ -126,7 +140,7 @@ try {
       if (process.env.SYNOLOGY_CAPTURE_DIR) await page.screenshot({ path: join(process.env.SYNOLOGY_CAPTURE_DIR,
         `${width}x${height}-${colorScheme}-${nom.toLowerCase().replaceAll('é', 'e')}.png`), fullPage: true });
     };
-    const taillePage = width <= 1100 || height <= 740 ? 1 : 2;
+    const taillePage = width <= 1100 || height <= 900 ? 1 : 2;
     await dialogue.getByRole('tab', { name: 'Aperçu' }).focus();
     await page.keyboard.press(width <= 760 ? 'ArrowRight' : 'ArrowDown');
     assert.equal(await dialogue.getByRole('tab', { name: 'Système' }).getAttribute('aria-selected'), 'true');
@@ -161,6 +175,26 @@ try {
     await dialogue.getByText('Volume 3').waitFor();
     await page.goto(origine + '/?offline=1');
     await page.locator('.synology-erreur').waitFor();
+    // L'échec propose sa reprise sur place, avec une cible tactile d'au moins 44 px.
+    const reessayer = page.locator('.synology-erreur').getByRole('button', { name: 'Réessayer' });
+    assert.ok((await reessayer.boundingBox()).height >= 44, 'Réessayer atteint 44 px');
+    assert.equal(await page.locator('.synology-fenetre :is(.synology-fermer,.synology-action,[role=tab])').evaluateAll((noeuds) =>
+      noeuds.every((n) => n.getBoundingClientRect().width >= 43.5 && n.getBoundingClientRect().height >= 43.5)), true, 'commandes de la fenêtre ≥ 44 px');
+    // Échec répété : le focus reste sur « Réessayer ».
+    await reessayer.focus();
+    await page.keyboard.press('Enter');
+    await page.locator('.synology-erreur').getByRole('button', { name: 'Réessayer' }).waitFor();
+    assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Réessayer', 'focus conservé sur Réessayer');
+    // Reprise 503 puis 200 : après « Réessayer » réussi, le focus est sur l'onglet actif.
+    await fetch(origine + '/__panne?etat=200');
+    await page.locator('.synology-erreur').getByRole('button', { name: 'Réessayer' }).focus();
+    await page.keyboard.press('Enter');
+    await dialogue.getByRole('tab', { name: 'Aperçu' }).waitFor();
+    await page.locator('.synology-resume').waitFor();
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('role') + ':' + document.activeElement?.textContent), 'tab:Aperçu', 'focus sur l’onglet actif après reprise');
+    await fetch(origine + '/__panne?etat=503');
+    await page.getByRole('button', { name: 'Actualiser' }).click();
+    await page.locator('.synology-erreur').waitFor();
     const demandeDsm = page.context().waitForEvent('request', (requete) => requete.url().includes('/admin/api/prive/synology/dsm'));
     await page.context().route('https://nas.example.test/**', (route) => route.abort());
     const popupPromise = page.waitForEvent('popup');
@@ -170,8 +204,11 @@ try {
     const requeteDsm = await demandeDsm;
     const reponse = await requeteDsm.response();
     assert.equal(new URL(requeteDsm.url()).origin, origine);
-    assert.equal(reponse.status(), 302);
-    assert.equal(reponse.headers().location, 'https://nas.example.test:5001/', 'DSM redirige vers la cible HTTPS configurée');
+    // WebKit n'expose pas la réponse de redirection d'une fenêtre ouverte : la redirection reste vérifiée dans Chromium.
+    if (!moteurWebkit) {
+      assert.equal(reponse.status(), 302);
+      assert.equal(reponse.headers().location, 'https://nas.example.test:5001/', 'DSM redirige vers la cible HTTPS configurée');
+    }
     await popup.close();
     if (width < 600) await dialogue.getByRole('button', { name: 'Fermer Synology' }).tap();
     else await page.keyboard.press('Escape');
@@ -182,6 +219,25 @@ try {
   await interdit.goto(origine + '/?locked=1');
   assert.equal(await interdit.locator('.synology-fenetre').count(), 0, 'aucune fenêtre privée sans autorisation');
   await interdit.close();
+  // Régression : un RAID « Critique » ne prend jamais la couleur de succès (clair et sombre).
+  for (const schema of ['light', 'dark']) {
+    const rouge = await navigateur.newPage({ viewport: { width: 1280, height: 800 }, colorScheme: schema });
+    await rouge.goto(origine + '/?critique=1');
+    const valeur = rouge.locator('.synology-resume-faits dd[data-ton]').first();
+    await valeur.waitFor();
+    assert.equal(await valeur.getAttribute('data-ton'), 'erreur');
+    assert.equal(await valeur.evaluate((n) => getComputedStyle(n).color), await rouge.evaluate(() => {
+      const t = document.createElement('i'); t.style.color = getComputedStyle(document.querySelector('.synology-fenetre')).getPropertyValue('--sy-erreur');
+      document.body.append(t); return getComputedStyle(t).color; }), 'couleur d’erreur en ' + schema);
+    await rouge.close();
+  }
+  // Paysage de téléphone : aucune rubrique n'est rognée, le contenu défile.
+  const paysage = await navigateur.newPage({ viewport: { width: 667, height: 375 }, hasTouch: true });
+  await paysage.goto(origine);
+  await paysage.locator('.synology-fenetre').waitFor({ state: 'visible' });
+  await paysage.getByRole('tab', { name: 'Disques' }).tap();
+  assert.equal(await paysage.locator('.synology-contenu').evaluate((c) => getComputedStyle(c).overflowY === 'auto'), true, 'défilement possible en paysage');
+  await paysage.close();
   const sixDisques = await navigateur.newPage({ viewport: { width: 1024, height: 768 }, colorScheme: 'dark' });
   await sixDisques.goto(origine + '/?six=1');
   const dialogueSix = sixDisques.locator('.synology-fenetre');

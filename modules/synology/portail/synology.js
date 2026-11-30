@@ -1,5 +1,5 @@
 import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
-import { el, jsonGet } from '/app/dom.js';
+import { el, jsonGet, svg } from '/app/dom.js';
 
 const nombreFrancais = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
 const ONGlets = ['Aperçu', 'Système', 'Services', 'Réseau', 'Disques', 'Volumes'];
@@ -8,9 +8,20 @@ const texte = (valeur, repli = '—') => typeof valeur === 'string' && valeur.tr
 const nombre = (valeur, unite = '') => Number.isFinite(valeur)
   ? `${nombreFrancais.format(valeur)}${unite}` : '—';
 
+// Pastille d'état : la teinte accompagne toujours le texte (jamais la couleur seule). Seuls les états connus sont teintés.
+const TONS = [[/^(normal|ok|bon|à jour|actif|healthy|sain)$/i, 'ok'], [/^(dégradé|degrade|attention|avertissement|warning|reconstruction)$/i, 'alerte'],
+  [/^(critique|crashed|erreur|échec|defaillant|défaillant|panne)$/i, 'erreur']];
+const ton = (valeur) => TONS.find(([motif]) => motif.test(String(valeur).trim()))?.[1] ?? null;
+
 function ligne(libelle, valeur) {
-  return el('div', { classe: 'synology-ligne' }, el('dt', { texte: libelle }), el('dd', { texte: valeur }));
+  return el('div', { classe: 'synology-ligne' }, el('dt', { texte: libelle }), el('dd', { texte: valeur, 'data-ton': ton(valeur) }));
 }
+
+// Pictogrammes de la barre latérale : traits monochromes propres à iPortail.
+const PICTOS = { 'Aperçu': 'M4 5h7v6H4zM13 5h7v6h-7zM4 13h7v6H4zM13 13h7v6h-7z', 'Système': 'M6 6h12v12H6zM9 2v4m6-4v4M9 18v4m6-4v4M2 9h4m-4 6h4m12-6h4m-4 6h4',
+  'Services': 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5', 'Réseau': 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM4 12h16M12 4c3 3 3 13 0 16M12 4c-3 3-3 13 0 16',
+  'Disques': 'M4 7h16v10H4zM8 12h.01M12 12h4', 'Volumes': 'M5 6c0-1.7 3-3 7-3s7 1.3 7 3-3 3-7 3-7-1.3-7-3zM5 6v12c0 1.7 3 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3 3 7 3s7-1.3 7-3' };
+const picto = (nom) => svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, svg('path', { d: PICTOS[nom] }));
 
 function listeMesures(mesures) {
   const lignes = Array.isArray(mesures) ? mesures.filter((m) => m && typeof m === 'object') : [];
@@ -173,7 +184,7 @@ export async function ouvrirSynology({ source, nom, autorise = () => document.bo
 
   let donnees = null, selection = 'Aperçu', revision = 0;
   const pagesStockage = { volumes: 0, disques: 0, systeme: 0, services: 0, reseau: 0 };
-  const taillePage = () => matchMedia('(max-width: 1100px), (max-height: 740px)').matches ? 1 : 2;
+  const taillePage = () => matchMedia('(max-width: 1100px), (max-height: 900px)').matches ? 1 : 2;
   const boutons = new Map();
   const dispositionEtroite = matchMedia('(max-width: 760px)');
   const orienterOnglets = () => navigation.setAttribute('aria-orientation', dispositionEtroite.matches ? 'horizontal' : 'vertical');
@@ -195,7 +206,7 @@ export async function ouvrirSynology({ source, nom, autorise = () => document.bo
   ONGlets.forEach((nom, index) => {
     const id = `synology-tab-${nom.toLowerCase().replaceAll(' ', '-')}`;
     const bouton = el('button', { id, type: 'button', role: 'tab',
-      'aria-selected': String(index === 0), tabindex: index ? '-1' : '0', texte: nom });
+      'aria-selected': String(index === 0), tabindex: index ? '-1' : '0' }, picto(nom), nom);
     bouton.addEventListener('click', () => afficher(nom));
     bouton.addEventListener('keydown', (event) => {
       if (!['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
@@ -214,13 +225,22 @@ export async function ouvrirSynology({ source, nom, autorise = () => document.bo
     try {
       donnees = await jsonGet('/admin/api/prive/serveur/synology');
       if (!dialogue.isConnected || generation !== revision) return;
+      // Reprise réussie depuis « Réessayer » : ce bouton disparaît, le focus passe à l'onglet actif (contrôle stable).
+      const depuisErreur = document.activeElement?.closest?.('.synology-erreur') != null;
       statut.hidden = true; statut.textContent = '';
       afficher(selection);
+      if (depuisErreur) boutons.get(selection)?.focus();
       if (annonce) { statut.hidden = false; statut.textContent = 'Informations actualisées.'; }
     } catch {
       if (!dialogue.isConnected || generation !== revision) return;
       donnees = null;
-      contenu.replaceChildren(el('p', { classe: 'synology-erreur', role: 'alert', texte: 'Les informations du NAS sont indisponibles. Réessayez dans un instant.' }));
+      // Un échec répété remplace le bouton : le focus clavier doit rester sur « Réessayer ».
+      const refocaliser = document.activeElement?.closest?.('.synology-erreur') && contenu.contains(document.activeElement);
+      // Erreur : message + commande de reprise au même endroit que l'échec (plus de texte seul en bas de fenêtre).
+      contenu.replaceChildren(el('div', { classe: 'synology-erreur', role: 'alert' },
+        el('p', { texte: 'Les informations du NAS sont indisponibles. Réessayez dans un instant.' }),
+        el('button', { type: 'button', classe: 'synology-action', texte: 'Réessayer', onclick: () => void actualiser(true) })));
+      if (refocaliser) contenu.querySelector('.synology-erreur button')?.focus();
       contenu.setAttribute('aria-busy', 'false');
       statut.hidden = true;
     }

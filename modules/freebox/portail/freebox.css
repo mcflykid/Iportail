@@ -73,3 +73,8 @@ body.sombre .freebox-fenetre { --fb-fond: #18181a; --fb-surface: #262628; --fb-e
   .freebox-sous-onglets [role=tab] { padding-inline: 4px; font-size: 12px; }
   .freebox-tableau :is(th,td) { padding-block: 3px; }
 }
+
+/* Plein écran : la sortie est la barre d'accueil de fenetres.js ; la croix ferait doublon. Elle reste en mode Fenêtres de bureau. */
+.freebox-fenetre.app-plein-ecran .freebox-fermer { display: none; }
+/* Mode Fenêtres de bureau : la capsule de commandes (fenetres.js) occupe le coin ; la croix se place à sa droite pour rester cliquable. */
+.freebox-fenetre:not(.app-plein-ecran) .freebox-fermer { left: 58px; }

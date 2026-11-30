@@ -95,3 +95,6 @@ body.sombre .hp-fenetre {
 @media (prefers-reduced-motion: reduce) { .hp-fenetre *, .hp-fenetre *::before, .hp-fenetre *::after { scroll-behavior: auto; } }
 
 .hp-dashboard { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; color: var(--hp-accent); text-decoration: none; font-size: 14px; }
+
+/* Plein écran : sortie par la barre d'accueil (fenetres.js), sans croix en double ; croix gardée en mode Fenêtres. */
+.hp-fenetre.app-plein-ecran .hp-fermer { display: none !important; }

@@ -57,3 +57,7 @@ Les titres d’événements des vues Jour, Semaine et Mois gardent une taille re
 ## Cibles HTTP invalides
 
 Les deux écoutes traitent les erreurs de syntaxe de la cible HTTP à l’entrée du routeur. Une cible que le parseur d’URL refuse, par exemple `//`, reçoit une erreur 400 bornée. Les routes valides et les contrôles de session conservent leur traitement existant.
+
+## Direction artistique commune (pilote Synology)
+
+La référence est dans `docs/direction-artistique.md`. Synology sert de pilote : barre d’app, barre latérale, listes groupées, états avec « Réessayer ». La taille de page des rubriques passe à un élément jusqu’à 900 px de hauteur (740 px avant) parce que les lignes iOS sont plus hautes ; la consultation reste sans défilement. L’extraction des composants `.ios-*` vers le socle attend la fusion de la refonte des Réglages.

@@ -136,7 +136,7 @@ function paginer(vue, zone, pied) {
   return () => observateur.disconnect();
 }
 
-export async function ouvrirFreebox({ autorise = () => document.body.classList.contains('session-ouverte') } = {}) {
+export async function ouvrirFreebox({ autorise = () => document.body.classList.contains('session-ouverte'), source } = {}) {
   if (!autorise() || document.body.classList.contains('edition')) return null;
   if (restaurerFenetre('freebox')) return document.querySelector('.freebox-fenetre[open]');
   if (!document.querySelector('link[href="/app/modules/freebox/freebox.css"]'))
@@ -262,7 +262,7 @@ export async function ouvrirFreebox({ autorise = () => document.body.classList.c
     onglet(selection);
     if (annonce && !erreurs) { statut.hidden = false; statut.textContent = 'Informations actualisées.'; }
   }
-  equiperFenetre(dialogue, barre, { id: 'freebox', titre: 'Freebox', privee: true });
+  equiperFenetre(dialogue, barre, { id: 'freebox', titre: 'Freebox', privee: true, source: source ?? document.activeElement });
   dialogue.addEventListener('close', () => { revision++; liberer(); dialogue.remove(); }, { once: true });
   dialogue.showModal();
   void actualiser();

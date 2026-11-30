@@ -273,6 +273,8 @@ export function equiperFenetre(fenetre, barre, { id, titre, systeme, privee = fa
       ouvertes.delete(fiche);
       removeEventListener('resize', redimensionner);
       if (minimiser) actualiserFenetresReduites();
+      // WebKit ne rend pas toujours le focus à l'élément qui avait ouvert le dialogue : on le restitue au lanceur.
+      if ((document.activeElement === document.body || document.activeElement?.id === 'pages' || fenetre.contains(document.activeElement)) && source?.isConnected && source !== document.body && source.id !== 'pages') source.focus({ preventScroll: true });
       if (document.activeElement === document.body) document.getElementById('pages')?.focus({ preventScroll: true });
       return true;
     } finally { occupee = false; }
