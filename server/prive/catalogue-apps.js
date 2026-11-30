@@ -43,7 +43,7 @@ export function empreinteDossierSync(dossier) {
   return createHash('sha256').update(lignes.join('\n')).digest('hex');
 }
 // Version asynchrone : cède la main avant le calcul pour que l’état « en cours » reste observable.
-export async function empreinteDossier(dossier) {
+async function empreinteDossier(dossier) {
   await new Promise((fin) => setImmediate(fin));
   return empreinteDossierSync(dossier);
 }
@@ -94,15 +94,15 @@ const ERREURS = {
   'echec-chargement': [500, 'L’app n’a pas pu être chargée ; rien n’a été enregistré.'],
   ecriture: [500, 'L’état n’a pas pu être enregistré ; rien n’a été modifié.'],
 };
-export const erreurCatalogue = (code, details = {}) => ({ ok: false, code, statut: ERREURS[code][0], erreur: ERREURS[code][1], ...details });
+const erreurCatalogue = (code, details = {}) => ({ ok: false, code, statut: ERREURS[code][0], erreur: ERREURS[code][1], ...details });
 
+// `distribution` et `manifestesDistribues` peuvent être fournis par l’appelant qui les a déjà lus au démarrage.
 export function creerCatalogueApps({ dossierDonnees, racineModules, racineDistribution, env = {}, journal = () => {}, versionPortail,
-  modules, manifestes, creerInstance }) {
+  modules, manifestes, creerInstance, distribution = lireDistribution(racineDistribution, journal),
+  manifestesDistribues = racineDistribution ? lireManifestesModules(racineDistribution) : new Map() }) {
   const fichierEtat = join(dossierDonnees, FICHIER_ETAT);
   const desactivesServeur = new Set((env.MODULES_DESACTIVES || '').split(',').map((id) => id.trim()).filter(Boolean));
   const integres = lireManifestesModules(racineModules);
-  const distribution = lireDistribution(racineDistribution, journal);
-  const manifestesDistribues = racineDistribution ? lireManifestesModules(racineDistribution) : new Map();
   const inactifs = new Map();               // instances retirées à chaud : réactivables sans redémarrage
   const operations = new Map();              // id -> 'installation' | 'activation' | 'desactivation'
   let etat = lireEtat(fichierEtat, journal);
@@ -229,13 +229,13 @@ export function creerCatalogueApps({ dossierDonnees, racineModules, racineDistri
       if (estInstalle(id) && effectif(id)) return confirmer(id, { inchange: true });
       const verification = await verifierPaquet(id);
       if (!verification.ok) return erreurCatalogue(verification.code, verification.minimum ? { minimum: verification.minimum } : {});
-      const manquantes = (fiche(id)?.dependances ?? []).filter((d) => !effectif(d));   // installée et active
+      const manquantes = dependancesManquantes(id);   // installée et active
       if (manquantes.length) return { ...erreurCatalogue('non-installee'), erreur: 'Installez et activez d’abord : ' + manquantes.join(', ') + '.', dependances: manquantes };
       const precedent = etat;
       try { ecrire({ ...etat, installes: [...new Set([...etat.installes, id])], desactives: etat.desactives.filter((x) => x !== id) }); }
       catch { return erreurCatalogue('ecriture'); }
       if (!charger(id)) {
-        try { ecrire({ ...precedent }); } catch { /* l’état d’origine reste lisible : le chargement a échoué avant tout usage */ }
+        try { ecrire(precedent); } catch { /* l’état d’origine reste lisible : le chargement a échoué avant tout usage */ }
         journal('[catalogue] Chargement impossible pour ' + id + '.');
         return erreurCatalogue('echec-chargement');
       }
@@ -281,6 +281,5 @@ export function creerCatalogueApps({ dossierDonnees, racineModules, racineDistri
     });
   }
 
-  return { lister, installer, activer, desactiver, etat: () => etat, modulesDistribuesInstalles: () => [...distribution.keys()].filter((id) => etat.installes.includes(id)),
-    manifestesDistribues, distribution };
+  return { lister, installer, activer, desactiver };
 }
