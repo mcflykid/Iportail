@@ -250,10 +250,12 @@ export function carteEnedis(titreBase, format, { lire = () => jsonGet('/admin/ap
         douze.length ? barresMontants(douze) : null];
         else {
           const precedent = historique.at(-2);
-          contenu = [el('div', { classe: 'enedis-mesures' }, moisCout,
+          const mesures = el('div', { classe: 'enedis-mesures' }, moisCout,
             d.cout.hier ? mesure('Dernier jour', cout(d.cout.hier), d.cout.hier.estimee ? 'estimé' : 'calculé') : null,
-          Number.isFinite(precedent?.totalTtc) ? mesure('Mois précédent', euro(precedent.totalTtc)) : null),
-          douze.length ? barresMontants(douze) : null];
+          Number.isFinite(precedent?.totalTtc) ? mesure('Mois précédent', euro(precedent.totalTtc)) : null);
+          mesures.style.marginBlock = 'auto';
+          mesures.style.alignItems = 'start';
+          contenu = [mesures];
         }
       }
     } else if (variante === 'enedis-hchp') {

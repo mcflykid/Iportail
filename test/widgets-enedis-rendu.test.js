@@ -36,7 +36,7 @@ test('Résumé, Puissance et Coût restent lisibles aux trois formats, en clair 
   t.after(() => rm(dossier, { recursive: true, force: true }));
   const serveur = createServer(async (req, res) => {
     if (new URL(req.url, 'http://localhost').pathname === '/temoin') {
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(`<!doctype html><html lang="fr"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/app/style.css"><style>body{margin:16px}.enedis-temoin{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,364px),364px));gap:12px;justify-content:center}.widget-enedis{width:100%}</style><body><main id="grille"></main><script type="module">
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(`<!doctype html><html lang="fr"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/app/style.css"><style>body{margin:16px}.enedis-temoin{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,364px));gap:12px;justify-content:center}.widget-enedis{width:100%;max-width:100%}</style><body><main id="grille"></main><script type="module">
         import { carteEnedis } from '/app/widget-enedis.js';
         const donnees = ${JSON.stringify(donnees)};
         const formats = [
@@ -70,7 +70,7 @@ test('Résumé, Puissance et Coût restent lisibles aux trois formats, en clair 
   t.after(() => navigateur.fermer());
   await navigateur.appeler('Page.navigate', { url: origine + '/temoin' });
   for (let i = 0; i < 100 && !(await navigateur.evaluer('document.querySelectorAll(".widget-enedis").length === 8')); i++) await new Promise((r) => setTimeout(r, 30));
-  for (const [largeur, hauteur] of [[1280, 800], [1920, 1080], [1080, 1920], [430, 932]]) {
+  for (const [largeur, hauteur] of [[1280, 800], [1920, 1080], [834, 1194], [430, 932], [390, 844]]) {
     await navigateur.appeler('Emulation.setDeviceMetricsOverride', { width: largeur, height: hauteur, deviceScaleFactor: 1, mobile: largeur < 600 });
     for (let i = 0; i < 100 && !(await navigateur.evaluer('document.querySelectorAll(".widget-enedis").length === 8')); i++) await new Promise((r) => setTimeout(r, 30));
     for (const sombre of [false, true]) {
@@ -113,27 +113,34 @@ test('Résumé, Puissance et Coût restent lisibles aux trois formats, en clair 
       assert.match(resumeGrand.texte, /29 oct\./);
       assert.match(resumeGrand.texte, /27 nov\./);
       const coutMoyen = controles.find(({ id }) => id === 'cout-moyen');
-      assert.match(coutMoyen.texte, /oct\./);
-      assert.match(coutMoyen.texte, /nov\./);
+      assert.match(coutMoyen.texte, /Ce mois46,82\s€21 j relevés/);
+      assert.match(coutMoyen.texte, /Dernier jour2,34\s€calculé/);
+      assert.match(coutMoyen.texte, /Mois précédent63,47\s€/);
+      assert.equal(await navigateur.evaluer('document.querySelectorAll("#cout-moyen figure, #cout-moyen figcaption").length'), 0);
       const historique = await navigateur.evaluer('(() => ({figures: document.querySelectorAll("#resume-grand .enedis-barres").length, barres: document.querySelectorAll("#resume-grand .enedis-barres rect").length}))()');
       assert.equal(historique.figures, 1);
       assert.equal(historique.barres, 30, 'le grand Résumé montre les trente jours distincts du jeu synthétique');
-      const alignementCouts = await navigateur.evaluer(`(() => {
-        const figure = document.querySelector('#cout-moyen .enedis-barres-montants');
-        const centres = (selecteur) => [...figure.querySelectorAll(selecteur)].map((n) => { const r=n.getBoundingClientRect(); return (r.left+r.right)/2; });
-        return { barres: centres('svg rect'), etiquettes: centres('figcaption span') };
-      })()`);
-      assert.equal(alignementCouts.barres.length, 2);
-      assert.equal(alignementCouts.etiquettes.length, 2);
-      assert.ok(alignementCouts.barres.every((x, i) => Math.abs(x - alignementCouts.etiquettes[i]) <= 1),
-        `chaque mois doit être centré sous sa propre barre: ${JSON.stringify(alignementCouts)}`);
+      for (const id of ['cout-petit', 'cout-grand']) {
+        const alignementCouts = await navigateur.evaluer(`(() => {
+          const figure = document.querySelector('#${id} .enedis-barres-montants');
+          const centres = (selecteur) => [...figure.querySelectorAll(selecteur)].map((n) => {
+            const r = n.getBoundingClientRect();
+            return (r.left + r.right) / 2;
+          });
+          return { barres: centres('svg rect'), etiquettes: centres('figcaption span') };
+        })()`);
+        assert.equal(alignementCouts.barres.length, 2);
+        assert.equal(alignementCouts.etiquettes.length, 2);
+        assert.ok(alignementCouts.barres.every((x, i) => Math.abs(x - alignementCouts.etiquettes[i]) <= 1),
+          `Chaque mois doit être centré sous sa barre dans ${id}`);
+      }
     }
   }
   const coutMoyen = await navigateur.evaluer(`(() => {
     const carte = document.querySelector('#cout-moyen'), r = carte.getBoundingClientRect();
     return { largeur: r.width, hauteur: r.height };
   })()`);
-  assert.equal(coutMoyen.largeur, 364);
+  assert.equal(coutMoyen.largeur, 358);
   assert.equal(coutMoyen.hauteur, 172);
   await t.test('un titre personnalisé trop long annonce visuellement la troncature', async () => {
     const titre = await navigateur.evaluer(`(() => {
@@ -174,7 +181,12 @@ test('Résumé, Puissance et Coût restent lisibles aux trois formats, en clair 
       return { x: cartes[0].left - 8, y: cartes[0].top - 8, width: cartes.at(-1).right - cartes[0].left + 16,
         height: Math.max(...cartes.map(r => r.height)) + 16, scale: 1 };
     })()`);
-    const capture = await navigateur.appeler('Page.captureScreenshot', { format: 'png', clip: rect });
-    await writeFile(process.env.APERCU_WIDGETS_ELECTRICITE, Buffer.from(capture.data, 'base64'));
+    for (const [chemin, sombre] of [[process.env.APERCU_WIDGETS_ELECTRICITE, true],
+      [process.env.APERCU_WIDGETS_ELECTRICITE_CLAIR, false]]) {
+      if (!chemin) continue;
+      await navigateur.evaluer(`document.body.classList.toggle('sombre', ${sombre})`);
+      const capture = await navigateur.appeler('Page.captureScreenshot', { format: 'png', clip: rect });
+      await writeFile(chemin, Buffer.from(capture.data, 'base64'));
+    }
   }
 });
