@@ -1,5 +1,6 @@
 import { FORMATS_WIDGETS } from '/app/formats-widgets.js';
 import { definirModules, redirigerElectriciteHistorique, redirigerReseauHistorique } from '/app/modules-apps.js';
+import { FONDS_LIVRES, FOND_PRIVE, estFondPrive, fondLivre } from '/app/fonds-livres.js';
 import { fabriquerWidget } from '/app/widgets.js';
 import { FUSEAU_DEFAUT, NOMS_SERVEURS, VARIANTES_WIDGETS, VILLES_DEFAUT, varianteWidget, villeDuFuseau } from '/app/widgets-variantes.js';
 import { widgetReservePrive } from '/app/widgets-visibilite.js';
@@ -13,7 +14,7 @@ import { identifiantUnique as idUnique, placeDansCategorie as placePartagee, ret
 // Tout est validé de nouveau par le serveur à l'enregistrement. Seule la page est publique ou privée.
 import { creerGroupeMinuteurs, el, svg } from '/app/dom.js';
 import { preparerEditionPortrait, projeterPage, restituerEditionPortrait } from '/app/grille-accueil.js';
-import { $, dimensionsGrille, grillePleine, appliquerFond, rendre, majPoints, allerPage, prendreMaintienAccueil, fabriquerElementPage, filtrerPagesMasquees, lirePagesMasquees, memoriserPagesMasquees, varianteNuit, peindreApercuFond, peintureFond, pageCourante, pageReelle, colonnesAffichees, lignesGrille } from '/app/affichage.js';
+import { $, dimensionsGrille, grillePleine, appliquerFond, rendre, majPoints, allerPage, prendreMaintienAccueil, fabriquerElementPage, filtrerPagesMasquees, lirePagesMasquees, memoriserPagesMasquees, peindreApercuFond, peintureFond, pageCourante, pageReelle, colonnesAffichees, lignesGrille } from '/app/affichage.js';
 import { nouvelIdentifiant } from '/app/accueil-modele.js';
 import { cleRecherche } from '/app/bibliotheque.js';
 import { ICONE_TV, choixIconesGenerees, imageIconeApp } from '/app/icones-apps.js';
@@ -1930,12 +1931,14 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
     if (dialogueFond.isConnected || terminaisonEnCours || deconnexionEnCours || !modele.pages.length) return;
     const r = modele.reglages;
     const initial = r.fond;
-    const livres = [...new Map(ressources.fonds.filter((f) => !/^prive\./.test(f))
-      .map((f) => [f.replace(/\.[a-z]+$/, ''), '/assets/fond/' + f])).values()];
-    const nomFond = (chemin) => chemin.includes('accueil') ? 'Horizon' : 'Dégradé';
+    // Galerie : le catalogue livré, plus le fond actuel s'il n'en fait pas partie (image importée ou ancienne disposition).
+    const actuel = initial.mode === 'image' && (initial.chemin || initial.repli) && !fondLivre(initial.chemin || initial.repli) && !estFondPrive(initial.chemin || initial.repli)
+      ? { id: 'actuel', nom: 'Fond actuel', chemin: initial.chemin || initial.repli, repli: initial.repli || initial.chemin,
+        miniature: initial.chemin || initial.repli, x: initial.x ?? 50, y: initial.y ?? 50 } : null;
+    const livres = actuel ? [actuel, ...FONDS_LIVRES] : FONDS_LIVRES;
     const typeInitial = initial.mode === 'image' ? 'paire' : initial.mode;   // plus de photo envoyée : seules les images du portail sont proposées
     let type = typeInitial, flou = initial.flou, luminosite = r.luminosite;
-    let paire = initial.mode === 'image' && type === 'paire' ? { ...initial } : { chemin: livres[0], x: 50, y: 50 };
+    let paire = initial.mode === 'image' && type === 'paire' ? { ...initial } : { chemin: livres[0].chemin, repli: livres[0].repli, x: livres[0].x, y: livres[0].y };
     let couleur = initial.couleur || '#38617b', baseDegrade = couleur;
     let couleurFin = initial.couleurFin || '#152735';
     let enCours = false;
@@ -1996,7 +1999,7 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
       if (type === 'degrade') return { mode: 'degrade', couleur: baseDegrade, couleurFin, flou };
       const image = paire;
       return { mode: 'image', chemin: image.chemin || '',
-        repli: image.repli || (image.chemin?.startsWith('/assets/') ? image.chemin.replace(/\.webp$/, '.jpg') : image.chemin) || '',
+        repli: image.repli || (fondLivre(image.chemin)?.repli ?? image.chemin) || '',
         x: image.x, y: image.y, flou };
     }
 
@@ -2028,21 +2031,22 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
       [...liste.children].forEach((bouton, i) => bouton.setAttribute('aria-pressed', String(i === actif)));
     }
 
-    // Images du portail (la paire jour / nuit) : plus d'envoi de photo personnelle, seules les images fournies sont proposées.
+    // Images du portail : seules les images fournies sont proposées. Les miniatures sont légères et chargées à la demande :
+    // l'image pleine taille n'est demandée que pour l'aperçu du fond choisi.
+    // Classique est reconnu aussi par son ancien JPEG de repli (disposition historique), pas seulement par son chemin WebP.
+    const correspond = (fond) => paire.chemin === fond.chemin || fondLivre(paire.chemin)?.id === fond.id;
     function optionsImages() {
-      const galerie = el('div', { classe: 'fond-galerie' });
-      livres.forEach((chemin, i) => {
-        const bouton = echantillon(nomFond(chemin), { mode: 'image', chemin }, paire.chemin === chemin, () => {
-          if (paire.chemin !== chemin || !paire.repli) Object.assign(paire, { chemin, repli: '', x: 50, y: 50 });
-          actualiserEchantillons(galerie, i);
+      const galerie = el('div', { classe: 'fond-galerie fond-galerie-images', role: 'group', 'aria-label': 'Fonds d’écran proposés' });
+      livres.forEach((fond, i) => {
+        const bouton = el('button', { type: 'button', classe: 'fond-vignette', 'aria-pressed': String(correspond(fond)), onclick: () => {
+          if (!correspond(fond)) Object.assign(paire, { chemin: fond.chemin, repli: fond.repli, x: fond.x, y: fond.y });
+          [...galerie.children].forEach((b, k) => b.setAttribute('aria-pressed', String(k === i)));
           retour.textContent = '';
           actualiser(true);
-        });
-        const nuit = varianteNuit(chemin);
-        const demie = el('span', { classe: 'fond-demie', 'aria-hidden': 'true' });
-        demie.style.backgroundImage = peintureFond({ mode: 'image', chemin: nuit || chemin });
-        if (!nuit) demie.classList.add('fond-demie-teintee');
-        bouton.append(demie);
+        } },
+        el('span', { classe: 'fond-vignette-image', 'aria-hidden': 'true' },
+          el('img', { src: fond.miniature, alt: '', loading: 'lazy', decoding: 'async', draggable: 'false' })),
+        el('span', { classe: 'fond-vignette-nom', texte: fond.nom }));
         galerie.append(bouton);
       });
       zoneOptions.append(galerie);
@@ -2161,8 +2165,8 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
     const r = modele.reglages;
     const toile = el('div', { classe: 'mini-toile' });
     const couche = el('div', { classe: 'mini-fond' });
-    const fond = fondForce ?? (pg.prive ? { mode: 'image', chemin: '/assets/fond/prive.jpg?v=12b5f81f' } : r.fond);
-    peindreApercuFond(couche, fond, { sombre: document.body.classList.contains('sombre'), luminosite: pg.prive && !fondForce ? 1 : r.luminosite });
+    const prive = pg.prive === true && !fondForce;
+    peindreApercuFond(couche, prive ? FOND_PRIVE : fondForce ?? r.fond, { sombre: document.body.classList.contains('sombre'), luminosite: prive ? 1 : r.luminosite });
     toile.append(couche);
     const contenu = el('div', { classe: 'page mini-contenu' });
     contenu.style.setProperty('--cols', cols);

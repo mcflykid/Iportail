@@ -537,8 +537,26 @@ body.contraste :is(.mini-cadre) { outline: 1px solid currentColor; }
   border: 1px solid #ffffff42; background: #34343a center / cover no-repeat; cursor: pointer;
 }
 .fond-echantillon[aria-pressed="true"] { border-color: #fff; box-shadow: 0 0 0 2px #9bcbff; }
-.fond-demie { position: absolute; inset: 0; clip-path: polygon(50% 0, 100% 0, 100% 100%, 50% 100%); background: center / cover no-repeat; }
-.fond-demie-teintee { filter: brightness(.62); }
+/* Galerie des images livrées : vignettes avec leur nom, façon « Fond d'écran » d'iOS ; la sélection est cochée. */
+.fond-galerie-images {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 12px 10px;
+  max-height: min(36dvh, 232px); justify-content: stretch; align-content: start;
+}
+.fond-vignette {
+  display: grid; justify-items: center; gap: 5px; min-width: 0; padding: 0; border: 0; background: none;
+  font: inherit; font-size: .75rem; font-weight: 600; color: #e9e9ee; cursor: pointer; text-align: center;
+}
+.fond-vignette-image {
+  position: relative; width: 100%; aspect-ratio: 8 / 5; border-radius: 12px; overflow: hidden;
+  border: 1px solid #ffffff3d; background: #34343a;
+}
+.fond-vignette-image img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.fond-vignette[aria-pressed="true"] .fond-vignette-image { border-color: #fff; box-shadow: 0 0 0 2px #9bcbff; }
+.fond-vignette[aria-pressed="true"] .fond-vignette-image::after {
+  content: ''; position: absolute; right: 5px; bottom: 5px; width: 18px; height: 18px; border-radius: 50%;
+  background: #2f80ff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='m5 9.3 2.7 2.7L13 6.5' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 100% no-repeat;
+}
+.fond-vignette-nom { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fond-curseurs, .fond-couleurs {
   width: 100%; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 18px;
 }
@@ -552,7 +570,7 @@ body.contraste :is(.mini-cadre) { outline: 1px solid currentColor; }
 .fond-couleurs input { width: 44px; height: 36px; cursor: pointer; }
 .fond-retour { margin: 0; text-align: center; font-size: .875rem; }
 .fond-retour { color: #ffcbab; }
-body.contraste :is(.fond-pilule, .fond-rond, .fond-echantillon) { border-color: currentColor; }
+body.contraste :is(.fond-pilule, .fond-rond, .fond-echantillon, .fond-vignette-image) { border-color: currentColor; }
 
 @media (max-width: 480px) {
   .fond-en-tete { padding-inline: max(10px, env(safe-area-inset-left)) max(10px, env(safe-area-inset-right)); }
