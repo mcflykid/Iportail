@@ -614,7 +614,7 @@ export function valider(brut, { aliasSupervision, lectureHistorique = false, man
     for (const it of p.elements) {
       let type = it?.type, id = it?.id;
       if (!TYPES_ELEMENT.includes(type) || typeof id !== 'string') { e(`Page ${i + 1} : élément invalide.`); continue; }
-      if ((lectureHistorique && type === 'systeme' && id === 'atelier3d') || (type === 'app' && appsRetirees.has(id)) || (type === 'widget' && widgetsRetires.has(id))) {
+      if ((type === 'app' && appsRetirees.has(id)) || (type === 'widget' && widgetsRetires.has(id))) {
         pagesMigrees.add(idPage);
         continue;
       }

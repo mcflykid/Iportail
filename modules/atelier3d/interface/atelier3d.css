@@ -1,0 +1,102 @@
+.atelier3d-fenetre {
+  inline-size: min(55rem, calc(100% - 1.5rem));
+  max-block-size: calc(100% - 1.5rem);
+  padding: 0;
+  border: 1px solid var(--ios-filet, GrayText);
+  border-radius: 1.5rem;
+  background: var(--ios-fond, Canvas);
+  color: var(--ios-texte, CanvasText);
+}
+.atelier3d-entete, .atelier3d-contenu {
+  inline-size: min(100%, 70rem);
+  margin-inline: auto;
+  padding-inline: clamp(1rem, 3vw, 2rem);
+  box-sizing: border-box;
+}
+.atelier3d-entete {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem 1rem;
+  padding-block: 1.65rem .5rem;
+}
+.atelier3d-entete h1 { font-size: clamp(1.65rem, 4vw, 2.4rem); margin: 0; }
+.atelier3d-statut { min-block-size: 1.5em; }
+.atelier3d-lecture:empty { display: none; }
+.atelier3d-lecture { color: var(--ios-secondaire); font-size: .875rem; }
+
+.atelier3d-grille {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+.atelier3d-carte, .atelier3d-contenu details {
+  border: 1px solid var(--ios-filet, GrayText);
+  background: var(--ios-groupe, Canvas);
+  border-radius: 1rem;
+  padding: 1rem;
+  overflow-wrap: anywhere;
+}
+.atelier3d-carte h2, .atelier3d-carte h3 { margin-block: 0 .7rem; }
+.atelier3d-carte dl, .atelier3d-carte dd { margin: 0; }
+.atelier3d-boitier + .atelier3d-boitier { margin-block-start: 1.2rem; }
+.atelier3d-mesure {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: .5rem;
+  padding-block: .6rem;
+  border-block-start: 1px solid var(--ios-filet, GrayText);
+}
+.atelier3d-mesure small { display: block; margin-block-start: .15rem; }
+.atelier3d-mesure dd:not([data-fraicheur="fraiche"]) strong { color: var(--ios-secondaire, GrayText); }
+.atelier3d-emplacements li { padding-block: .25rem; }
+.atelier3d-emplacements strong { margin-inline-start: .7rem; }
+.atelier3d-contenu details { margin-block-start: 1rem; padding-block: .35rem; }
+.atelier3d-contenu summary { cursor: pointer; padding-block: .6rem; font-weight: 650; }
+.atelier3d-fenetre button:not(.trait-accueil):not(.fenetre-capsule):not(.fenetre-commande),
+.atelier3d-contenu input { min-block-size: 2.75rem; }
+.atelier3d-entete > button, .atelier3d-contenu form > button {
+  color: inherit;
+  background: var(--ios-groupe, Canvas);
+  border: 1px solid var(--ios-filet, GrayText);
+  border-radius: .7rem;
+  padding-inline: .9rem;
+  cursor: pointer;
+  font: inherit;
+}
+.atelier3d-entete > button[aria-disabled="true"] { cursor: progress; }
+.atelier3d-contenu form { display: grid; gap: .7rem; max-inline-size: 25rem; padding-block-end: .5rem; }
+.atelier3d-contenu label { display: grid; gap: .25rem; }
+.atelier3d-contenu input {
+  inline-size: 100%;
+  box-sizing: border-box;
+  background: var(--ios-fond, Canvas);
+  border: 1px solid var(--ios-filet, GrayText);
+  border-radius: .55rem;
+  color: inherit;
+  font: inherit;
+  padding-inline: .6rem;
+}
+.atelier3d-fenetre > .trait-accueil { color: var(--ios-texte); }
+.atelier3d-fenetre > .trait-accueil::before {
+  width: min(102px, 100%);
+  height: 4px;
+  border: 0;
+  background: currentColor;
+}
+body dialog.atelier3d-fenetre.fenetre-portail[open] {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding-block-end: var(--ios-hauteur-accueil);
+}
+.atelier3d-entete { flex: none; }
+.atelier3d-contenu {
+  min-block-size: 0;
+  overflow-y: auto;
+  padding-block-end: 1rem;
+  scrollbar-gutter: stable;
+}
+.atelier3d-fenetre > .trait-accueil-repli { position: absolute; inset-block-end: 0; }

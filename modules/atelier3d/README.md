@@ -1,0 +1,49 @@
+# Atelier 3D
+
+L’application s’ouvre depuis **Appareils** dans la Bibliothèque privée. L’interface de suivi, les ressources et les routes exigent une session iPortail. La barre d’accueil du portail ferme l’application en plein écran.
+
+## Configuration du Cloud
+
+Le volume du lecteur est le sous-dossier `atelier3d` du répertoire de données iPortail. Le lecteur réutilise `private/anycubic-account` et `private/account-session.json` de l’ancienne intégration lorsqu’ils sont déjà présents. Le formulaire **Compte Anycubic** permet de les initialiser ou de changer de compte. Les identifiants sont conservés côté serveur pour le renouvellement, dans un fichier privé lisible par son propriétaire. La confirmation du compte exige le contrôle d’origine et le jeton CSRF du portail. Le lecteur ne consulte ni processus, ni fichiers, ni journaux d’Anycubic Slicer Next.
+
+Préparer localement le profil constructeur et les certificats du client dans le volume privé, avec le compte système du portail ou des permissions équivalentes. La commande récupère les fichiers auprès de la révision amont figée indiquée dans les avis.
+
+```sh
+python3 modules/atelier3d/outils/preparer-materiel-client.py /chemin/du/volume/atelier3d
+```
+
+Le profil est chargé au démarrage du lecteur. Si le profil est installé alors que l’application a déjà été ouverte, relancer iPortail pour que le lecteur le charge. Dans le conteneur, l’installateur du module fournit Python et ses dépendances. Pour lancer iPortail hors conteneur, installer `serveur/requirements.txt` dans un environnement virtuel et configurer `ATELIER3D_PYTHON` vers son interpréteur.
+
+Le profil de signature permet la lecture HTTP. Les certificats alimentent l’abonnement MQTT aux rapports passifs. L’interface indique pour chaque mesure sa source et son heure de réception. Le lecteur regroupe les demandes des navigateurs et espace les lectures HTTP d’au moins 60 secondes. **Actualiser** relit l’état disponible, y compris les messages MQTT reçus entre deux lectures HTTP. Les mesures omises gardent leur heure d’origine. Dès cinq minutes, elles sont signalées comme anciennes. Un refus de session archive les données précédentes. Un modèle ACE inconnu peut présenter les mesures reçues, avec son modèle indiqué comme non confirmé. L’interface distingue un inventaire inconnu, invalide et explicitement vide.
+
+Pour désactiver l’application, ajouter `atelier3d` à `MODULES_DESACTIVES`. Pour une construction sans Atelier 3D, omettre son dossier avant la construction de l’image. L’application devient indisponible dans la Bibliothèque et ses routes privées sont retirées. Une icône native placée précédemment reste masquée tant que le module est absent.
+
+## Fonctions de l’atelier historique
+
+| Fonction historique | Dans cette version |
+| --- | --- |
+| Résumé et état de l’imprimante | Kobra S1, état, buse, plateau et progression si transmise. Une source limitée au catalogue est signalée. |
+| ACE et filaments | Boîtiers distincts, identification par modèle connu, température, humidité, emplacements et quantité ACE 2 Pro si qualifiée. |
+| Association du compte | Dans l’Atelier privé, avec réutilisation du compte historique et renouvellement côté serveur. |
+| Parc et mur | Une Kobra S1 attendue. En présence de plusieurs S1, l’app le signale et attend une sélection à intégrer. |
+| Profils, RFID détaillé, photos et fiches filament, séchage | Indisponibles dans le suivi. |
+| Historique, statistiques, alertes, erreurs détaillées, caméra et timelapses | Indisponibles dans le suivi. |
+| Fichiers Cloud, USB et locaux, file d’attente, envoi et impression | Indisponibles dans le suivi. |
+| Axes, chauffe, ventilateurs, réglages de machine, micrologiciel et maintenance | Indisponibles dans le suivi. |
+| Discord et notifications | Indisponibles dans le suivi. |
+
+## Piste locale Rinkhals
+
+Le Cloud reste la source de l’application. La documentation de [Rinkhals](https://github.com/rinkhals-community/Rinkhals) indique le support de la Kobra S1, notamment pour les firmwares 2.7.0.9 et 2.7.2.7. Le contrôle de faisabilité en lecture seule utilise une adresse déjà connue, sur le port Moonraker configuré, avec `GET /server/info` puis `GET /printer/objects/list`. Ensuite, `GET /printer/objects/query?webhooks=state&print_stats=state&extruder=temperature&heater_bed=temperature` permet de qualifier le suivi Kobra. Interroger `mmu` seulement si l’objet existe. Son inventaire et ses champs ACE dépendent de la version et ne garantissent pas la température ou l’humidité de l’ACE 2 Pro. Voir la [documentation primaire Moonraker](https://moonraker.readthedocs.io/en/latest/external_api/printer/).
+
+Rinkhals est présent d’après le propriétaire. La version installée, l’adresse Moonraker et l’exposition réelle des objets ACE restent à relever sur cette machine. Cette recette est distincte et n’appelle ni changement de firmware, ni commande machine.
+
+## Vérification locale
+
+```sh
+npm test
+PYTHONPATH=modules/atelier3d/serveur python3 -B -m unittest discover -s modules/atelier3d/tests -p 'test_*.py'
+node outils/recette/diagnostic-atelier3d.mjs --tous
+```
+
+Les tests automatisés et le diagnostic CLI emploient des données fictives. La recette Cloud réelle exige le Slicer fermé et des mesures attribuées séparément à la Kobra et à l’ACE, avant et après une relecture Cloud.

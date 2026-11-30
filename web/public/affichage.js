@@ -534,7 +534,7 @@ export function rendre(d, { privees = false, session = privees, profil = 'tout',
     const elements = places.toSorted((a, b) => a.lig - b.lig || a.col - b.col);
     const placee = grillePleine() && elements.every((it) => it.col + it.w <= cols);
     for (const it of elements) {
-      if (it.type === 'systeme' && (!moduleDisponible(it.id) || ['maison', 'fichiers', 'electricite', 'freebox', 'synology'].includes(it.id) && !(session && privees))) continue;   // Calendrier et Actualités restent visibles (consultation publique)
+      if (it.type === 'systeme' && (!moduleDisponible(it.id) || ['maison', 'fichiers', 'electricite', 'freebox', 'synology', 'atelier3d'].includes(it.id) && !(session && privees))) continue;   // Calendrier et Actualités restent visibles (consultation publique)
       const noeud = fabriquerElementPage(d, it);
       if (!noeud) continue;
       noeud.classList.add('element'); noeud.style.setProperty('--i', String(page.childElementCount));

@@ -1,0 +1,144 @@
+import { spawn } from 'node:child_process';
+import { access, mkdtemp, rm } from 'node:fs/promises';
+import { request } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { setTimeout as attendre } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+import { repondreJson, repondreErreur, lireJson } from '../../server/securite.js';
+import { creerStatique } from '../../server/statique.js';
+import { decrireReleve, FRAICHEUR_S } from './qualite.mjs';
+
+const PRE = '/admin/api/prive/atelier3d/';
+const ASSETS = new Set(['atelier3d.js', 'atelier3d.css']);
+const lecteur = fileURLToPath(new URL('./serveur/lecteur.py', import.meta.url));
+const cache = { 'Cache-Control': 'private, no-store' };
+
+function daterMesures(mesures, maintenant, archive, mqttConnecte) {
+  return Object.fromEntries(Object.entries(mesures).map(([nom, { valeur, source, horodatage }]) => {
+    const { age_s, fraicheur } = decrireReleve({ horodatage }, { [nom]: valeur }, maintenant);
+    return [nom, { valeur, source, horodatage: age_s === null ? null : horodatage, age_s,
+      fraicheur: (source === 'cloud_mqtt' ? !mqttConnecte : archive) ? 'archive'
+        : source === 'cloud_catalogue' && fraicheur === 'fraiche' ? 'inconnue' : fraicheur }];
+  }));
+}
+
+export function qualifierEtat(brut, maintenant = Date.now()) {
+  const archive = !['disponible', 'detail_indisponible'].includes(brut.etat);
+  const mqttConnecte = brut.mqtt === 'mqtt_connecte';
+  return { ...brut, source: 'anycubic_cloud', seuil_ancien_s: FRAICHEUR_S,
+    machine: daterMesures(brut.machine, maintenant, archive, mqttConnecte),
+    ace: { ...brut.ace, boitiers: brut.ace.boitiers.map(box => ({
+      ...box, mesures: daterMesures(box.mesures, maintenant, archive, mqttConnecte),
+    })) },
+  };
+}
+
+function appeler(socketPath, path, corps) {
+  const donnees = corps === undefined ? null : JSON.stringify(corps);
+  return new Promise((ok, echec) => {
+    const req = request({ socketPath, path, method: donnees === null ? 'GET' : 'POST',
+      headers: donnees === null ? {} : { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(donnees) },
+      signal: AbortSignal.timeout(55_000),
+    }, async res => {
+      try {
+        const morceaux = [];
+        let taille = 0;
+        for await (const bloc of res) {
+          taille += bloc.length;
+          if (taille > 64 * 1024) throw new Error('Réponse du lecteur trop grande');
+          morceaux.push(bloc);
+        }
+        ok({ statut: res.statusCode, donnees: JSON.parse(Buffer.concat(morceaux)) });
+      } catch (err) { echec(err); }
+    });
+    req.on('error', echec).end(donnees);
+  });
+}
+
+export function creerModule({ env, dossierDonnees, journal }) {
+  const servirAsset = creerStatique(fileURLToPath(new URL('./interface/', import.meta.url)), { cache: 'private, no-cache' });
+  let enfant, fin, demarrage, ferme = false, reessai = 0;
+
+  async function lancer() {
+    const tmp = await mkdtemp(join(tmpdir(), 'atelier3d-'));
+    const socket = join(tmp, 's');
+    if (ferme) {
+      await rm(tmp, { recursive: true, force: true });
+      throw new Error('Lecteur arrêté');
+    }
+    const proc = spawn(env.ATELIER3D_PYTHON || '/opt/atelier3d/bin/python', ['-B', lecteur, socket], {
+      env: { PATH: process.env.PATH, LANG: 'C.UTF-8', ATELIER3D_DONNEES: resolve(dossierDonnees, 'atelier3d'),
+        PYTHONNOUSERSITE: '1' },
+      stdio: 'ignore',
+    });
+    enfant = proc;
+    const fermeture = new Promise(ok => {
+      proc.on('error', () => {});
+      proc.once('close', ok);
+    });
+    fin = fermeture.finally(async () => {
+      enfant = null;
+      demarrage = null;
+      reessai = Date.now() + 10_000;
+      await rm(tmp, { recursive: true, force: true });
+    });
+    for (let i = 0; i < 80 && enfant === proc && !ferme; i++) {
+      try { await access(socket); return socket; }
+      catch { await attendre(75); }
+    }
+    proc.kill();
+    throw new Error('Démarrage indisponible');
+  }
+
+  async function connecter() {
+    if (ferme || Date.now() < reessai) throw new Error('Lecteur indisponible');
+    demarrage ??= lancer().catch(err => {
+      journal('[atelier3d] Lecteur Cloud indisponible.');
+      if (!enfant) demarrage = null;
+      throw err;
+    });
+    return demarrage;
+  }
+
+  return {
+    accepte: chemin => chemin.startsWith(PRE) &&
+      (ASSETS.has(chemin.slice(PRE.length)) || [PRE + 'etat', PRE + 'compte'].includes(chemin)),
+    exigeCsrf: chemin => chemin === PRE + 'compte',
+    async servir(req, res, url) {
+      res.setHeader('Cache-Control', cache['Cache-Control']);
+      const action = url.pathname.slice(PRE.length);
+      const methode = action === 'compte' ? 'POST' : 'GET';
+      if (req.method !== methode && !(ASSETS.has(action) && req.method === 'HEAD')) {
+        res.setHeader('Allow', ASSETS.has(action) ? 'GET, HEAD' : methode);
+        return repondreErreur(res, 405);
+      }
+      if (ASSETS.has(action)) return servirAsset(req, res, action);
+      if (url.search) return repondreErreur(res, 400);
+      try {
+        const corps = action === 'compte' ? await lireJson(req, 8192) : undefined;
+        if (action === 'compte' && (typeof corps?.email !== 'string' || corps.email.length > 320 ||
+            typeof corps.password !== 'string' || !corps.password || corps.password.length > 512)) {
+          return repondreErreur(res, 400);
+        }
+        const { statut, donnees } = await appeler(await connecter(), '/' + action,
+          corps && { email: corps.email, password: corps.password });
+        if (action === 'compte') return repondreJson(res, statut === 200 ? 200 : 422, { ok: statut === 200 }, cache);
+        if (statut !== 200) throw new Error('Lecteur indisponible');
+        return repondreJson(res, 200, qualifierEtat(donnees), cache);
+      } catch (err) {
+        if ([400, 413].includes(err.statut)) return repondreErreur(res, err.statut);
+        return repondreJson(res, 503, { etat: 'lecteur_indisponible' }, cache);
+      }
+    },
+    async arreter() {
+      ferme = true;
+      if (!enfant && demarrage) await demarrage.catch(() => {});
+      const proc = enfant;
+      if (!proc) return;
+      proc.kill();
+      const delai = setTimeout(() => proc.kill('SIGKILL'), 3000);
+      try { await fin; } finally { clearTimeout(delai); }
+    },
+  };
+}

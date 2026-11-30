@@ -1,0 +1,327 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Lecteur Cloud isolé sur un socket local. Aucun ordre MQTT ni commande d’impression."""
+import asyncio
+import json
+import logging
+import os
+import re
+import ssl
+import sys
+import time
+
+import aiohttp
+from aiohttp import web
+from paho.mqtt import client as mqtt
+
+from anycubic.vendor_config import load_vendor_config
+from atelier.dossiers import donnees
+
+# Le client historique initialise le profil de signature lors de son import.
+try:
+    load_vendor_config()
+    PROFIL = ("profil_disponible" if os.environ.get("ANYCUBIC_APP_SECRET")
+              else "materiel_client_absent")
+except (OSError, ValueError, TypeError, AttributeError):
+    PROFIL = "profil_invalide"
+
+from anycubic.account_auth import AccountAuth
+from anycubic.http_transport import (
+    AnycubicHTTPUnauthorized, AnycubicRateLimited, CloudHTTPTransport,
+)
+from anycubic.session_api import SessionRecovery
+from anycubic_cloud_api.const.api_endpoints import API_ENDPOINT
+from anycubic_cloud_api.const.mqtt import (
+    MQTT_HOST, MQTT_PORT, MQTT_ROOT_TOPIC_PLUS, MQTT_ROOT_TOPIC_PRINTER,
+)
+from anycubic_cloud_api.exceptions.exceptions import AnycubicAuthError, AnycubicMQTTClientError
+from anycubic_cloud_api.helpers.helpers import (
+    get_ssl_cert_directory, get_mqtt_ssl_path_ca, get_mqtt_ssl_path_cert, get_mqtt_ssl_path_key,
+)
+from anycubic_cloud_api.models.auth import AnycubicAuthMode
+from releves import MODELES_KOBRA, Releves, date, chiffre, objet
+
+
+class Compte(AccountAuth):
+    def slicer_token(self):
+        return ""
+
+
+class AccesRefuse(AnycubicAuthError):
+    pass
+
+
+class Client(SessionRecovery, CloudHTTPTransport):
+    """Réutilise la signature historique et restreint le client aux lectures et à l’échange de session."""
+    async def _fetch_ext_resp(self, *args, **kwargs):
+        await self._cloud_request_budget.acquire()
+        try:
+            return await super()._fetch_ext_resp(*args, **{**kwargs, "allow_redirects": False})
+        except AnycubicRateLimited as erreur:
+            self._cloud_request_budget.defer(erreur.retry_after)
+            raise
+
+    def session_renouvelee(self, _):
+        self.revision += 1
+
+    async def _fetch_api_resp(self, endpoint, *args, **kwargs):
+        if endpoint not in (API_ENDPOINT.auth_sig_token, API_ENDPOINT.user_info,
+                            API_ENDPOINT.printer_get_printers, API_ENDPOINT.printer_info):
+            raise ValueError("Opération hors du périmètre de lecture")
+        return await super()._fetch_api_resp(endpoint, *args, **kwargs)
+
+    async def lire(self, endpoint, **kwargs):
+        reponse = objet(await self._fetch_api_resp(endpoint, **kwargs))
+        if chiffre(reponse.get("code")) != 1 or "data" not in reponse:
+            raise ValueError("Réponse du catalogue refusée")
+        return reponse["data"]
+
+
+def contexte_tls():
+    """Compatibilité avec les signatures historiques, avec CA constructeur et contrôle du nom."""
+    racine = get_ssl_cert_directory()
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+    # Le broker et le client historique présentent des certificats signés en SHA-1.
+    ctx.set_ciphers("DEFAULT:!aNULL:!eNULL:!PSK:!SRP:@SECLEVEL=0")
+    ctx.load_cert_chain(get_mqtt_ssl_path_cert(racine), get_mqtt_ssl_path_key(racine))
+    ctx.load_verify_locations(get_mqtt_ssl_path_ca(racine))
+    return ctx
+
+
+class Suivi:
+    def __init__(self, session):
+        self.session = session
+        self.compte = Compte()
+        self.lock = asyncio.Lock()
+        self.client = None
+        self.jeton = None
+        self.cible = None
+        self.mqtt = None
+        self.mqtt_etat = "non_tente"
+        self.releves = Releves()
+        self.etat = "initialisation"
+        self.prochaine = 0
+        self.derniere_lecture = None
+        self.prochaine_mqtt = 0
+
+    async def arreter_mqtt(self, etat="non_tente"):
+        client, self.mqtt = self.mqtt, None
+        self.mqtt_etat = etat
+        if client:
+            client.disconnect()
+            await asyncio.to_thread(client.loop_stop)
+
+    async def connecter_mqtt(self, entree):
+        if time.monotonic() < self.prochaine_mqtt:
+            return
+        await self.arreter_mqtt()
+        type_machine, cle = chiffre(entree.get("machine_type")), entree.get("key")
+        if type_machine is None or not isinstance(cle, str) or not re.fullmatch(r"[\w-]{1,128}", cle, re.ASCII):
+            self.mqtt_etat = "mqtt_indisponible"
+            return
+        auth = self.client.anycubic_auth
+        boucle = asyncio.get_running_loop()
+        sujets = (f"{MQTT_ROOT_TOPIC_PRINTER}{type_machine}/{cle}/#",
+                  f"{MQTT_ROOT_TOPIC_PLUS}{type_machine}/{cle}/#")
+
+        def etat(client, valeur):
+            if client is self.mqtt:
+                self.mqtt_etat = valeur
+
+        def refuser(client):
+            if client is self.mqtt:
+                self.prochaine_mqtt = time.monotonic() + 300
+                asyncio.create_task(self.arreter_mqtt("mqtt_refuse"))
+
+        def arrivee(client, rapport):
+            if client is self.mqtt:
+                self.releves.mqtt(rapport)
+
+        def connecte(client, _, flags, raison, properties):
+            if raison.is_failure:
+                boucle.call_soon_threadsafe(refuser, client)
+                return
+            client.subscribe([(sujet, 0) for sujet in sujets])
+
+        def abonne(client, _, mid, raisons, properties):
+            if all(r.is_failure for r in raisons):
+                boucle.call_soon_threadsafe(refuser, client)
+            else:
+                boucle.call_soon_threadsafe(etat, client, "mqtt_connecte")
+
+        def connexion_impossible(client, _):
+            boucle.call_soon_threadsafe(etat, client, "mqtt_indisponible")
+
+        def deconnecte(client, _, flags, raison, properties):
+            boucle.call_soon_threadsafe(etat, client, "mqtt_indisponible")
+
+        def message(client, _, rapport):
+            # Un message retenu par le broker peut précéder la connexion de plusieurs jours.
+            if rapport.retain or len(rapport.payload) > 128 * 1024:
+                return
+            try:
+                contenu = json.loads(rapport.payload)
+            except (ValueError, UnicodeError, RecursionError):
+                return
+            if isinstance(contenu, dict):
+                boucle.call_soon_threadsafe(arrivee, client, contenu)
+
+        try:
+            client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2,
+                                 client_id=auth.get_mqtt_client_id(), protocol=mqtt.MQTTv311)
+            client.tls_set_context(contexte_tls())
+            client.username_pw_set(*auth.get_mqtt_login_info())
+            client.on_connect = connecte
+            client.on_subscribe = abonne
+            client.on_disconnect = deconnecte
+            client.on_connect_fail = connexion_impossible
+            client.on_message = message
+            client.reconnect_delay_set(5, 60)
+            client.connect_async(MQTT_HOST, MQTT_PORT, 90)
+            if client.loop_start() != mqtt.MQTT_ERR_SUCCESS:
+                raise OSError("Boucle MQTT indisponible")
+            self.mqtt = client
+            self.mqtt_etat = "mqtt_connexion"
+        except FileNotFoundError:
+            self.mqtt_etat = "mqtt_certificats_absents"
+        except (OSError, ValueError, AnycubicMQTTClientError):
+            self.mqtt_etat = "mqtt_indisponible"
+
+    async def token(self):
+        try:
+            return await self.compte.token(self.session)
+        except RuntimeError:
+            if self.compte.login_blocked:
+                raise AccesRefuse("Compte refusé") from None
+            raise
+
+    async def renouveler(self):
+        self.jeton = await self.compte.renew_after_rejection(self.session)
+        return self.jeton
+
+    async def lecture_cloud(self):
+        jeton = await self.token()
+        if not jeton:
+            self.etat = "compte_absent"
+            await self.arreter_mqtt()
+            return
+        client = self.client
+        if client is None or self.jeton != jeton:
+            client = Client(self.session, self.session.cookie_jar,
+                            auth_mode=AnycubicAuthMode.SLICER, auth_token=jeton,
+                            refresh_access=self.renouveler)
+            client.revision = 0
+            client._session_renewed = client.session_renouvelee
+            await client._get_user_token_with_access_token()
+            await client.get_user_info()
+            await self.arreter_mqtt()
+            self.client, self.jeton = client, jeton
+        revision = client.revision
+        catalogue = await client.lire(API_ENDPOINT.printer_get_printers)
+        if not isinstance(catalogue, list):
+            raise ValueError("Catalogue invalide")
+        kobras = [r for r in catalogue if isinstance(r, dict) and
+                  str(r.get("model", "")).strip().casefold().removeprefix("anycubic ") in MODELES_KOBRA]
+        if len(kobras) != 1 or chiffre(kobras[0].get("id")) is None:
+            self.etat = ("kobra_introuvable" if not kobras else
+                         "kobra_ambigue" if len(kobras) > 1 else "catalogue_indisponible")
+            self.cible = None
+            self.releves = Releves()
+            await self.arreter_mqtt()
+            return
+        entree = kobras[0]
+        cible = (chiffre(entree["id"]), entree.get("key"))
+        if cible != self.cible:
+            await self.arreter_mqtt()
+            self.cible = cible
+            self.releves = Releves()
+        # Le catalogue reste disponible même lorsque le détail échoue.
+        self.releves.cloud(entree, {})
+        self.etat = "detail_indisponible"
+        try:
+            details = await client.lire(API_ENDPOINT.printer_info, query={"id": str(cible[0])})
+            if isinstance(details, dict) and chiffre(details.get("id")) == cible[0]:
+                self.releves.cloud(entree, details)
+                self.etat = "disponible"
+        finally:
+            if self.etat in ("disponible", "detail_indisponible") and (
+                self.mqtt is None or client.revision != revision
+            ):
+                await self.connecter_mqtt(entree)
+
+    async def actualiser(self):
+        async with self.lock:
+            if time.monotonic() >= self.prochaine:
+                self.etat = "catalogue_indisponible"
+                pause = 60
+                try:
+                    if PROFIL != "profil_disponible":
+                        self.etat = PROFIL
+                    else:
+                        self.derniere_lecture = date()
+                        async with asyncio.timeout(40):
+                            await self.lecture_cloud()
+                except (AnycubicAuthError, AnycubicHTTPUnauthorized):
+                    self.etat = "session_refusee"
+                    self.client = None
+                    await self.arreter_mqtt()
+                    pause = 300
+                except AnycubicRateLimited as erreur:
+                    self.etat = "echange_limite"
+                    pause = max(60, erreur.retry_after)
+                except Exception:
+                    # Aucun corps, compte, jeton ou détail brut du fournisseur dans la réponse.
+                    if self.etat != "detail_indisponible":
+                        await self.arreter_mqtt()
+                finally:
+                    self.prochaine = time.monotonic() + pause
+            return {"etat": self.etat, "profil": PROFIL, "mqtt": self.mqtt_etat,
+                    "derniere_lecture": self.derniere_lecture,
+                    "relecture_s": max(0, round(self.prochaine - time.monotonic())),
+                    **self.releves.public()}
+
+    async def associer(self, email, password):
+        async with self.lock:
+            if PROFIL != "profil_disponible":
+                return False
+            try:
+                await self.compte.configure(self.session, email, password)
+            except ValueError:
+                return False
+            await self.arreter_mqtt()
+            self.client = self.jeton = self.cible = None
+            self.releves = Releves()
+            self.prochaine = self.prochaine_mqtt = 0
+            self.derniere_lecture = None
+            return True
+
+
+async def application():
+    session = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10),
+                                    skip_auto_headers={"User-Agent"})
+    suivi = Suivi(session)
+    app = web.Application(client_max_size=8192)
+
+    async def lecture(_):
+        return web.json_response(await suivi.actualiser())
+
+    async def compte(req):
+        data = objet(await req.json())
+        ok = await suivi.associer(data.get("email"), data.get("password"))
+        return web.json_response({"ok": ok}, status=200 if ok else 422)
+
+    async def fermer(_):
+        await suivi.arreter_mqtt()
+        await session.close()
+
+    app.router.add_get("/etat", lecture, allow_head=False)
+    app.router.add_post("/compte", compte)
+    app.on_cleanup.append(fermer)
+    return app
+
+
+if __name__ == "__main__":
+    os.umask(0o077)
+    logging.disable(logging.CRITICAL)
+    donnees("private").mkdir(parents=True, exist_ok=True, mode=0o700)
+    web.run_app(application(), path=sys.argv[1], access_log=None, print=None)

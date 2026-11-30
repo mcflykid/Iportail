@@ -258,7 +258,7 @@ test('au démarrage, une ancienne disposition se charge et ses corrections sont 
   } finally { rmSync(dossier, { recursive: true, force: true }); }
 });
 
-test('le retrait de l’ancien atelier nettoie la page, le dossier, le dock et le lien du widget', () => {
+test('le retrait de l’ancien lien Atelier préserve le raccourci natif en page privée', () => {
   const d = base();
   d.apps.imprimante = { label: 'Imprimante 3D', href: '/imprimante', icone: '/assets/icons/imprimante.png' };
   d.dossiers = { ancien: { label: 'Matériel', enfants: ['imprimante'] } };
@@ -271,7 +271,8 @@ test('le retrait de l’ancien atelier nettoie la page, le dossier, le dock et l
   assert.deepEqual(v.disposition.dossiers.ancien.enfants, []);
   assert.deepEqual(v.disposition.dock, ['reglages']);
   assert.equal(v.disposition.widgets.voisin.config.app, undefined);
-  assert.ok(v.disposition.pages.every(p => p.elements.every(e => e.id !== 'atelier3d')));
+  assert.equal(trouver(v.disposition, 'atelier3d').page.prive, true);
+  assert.equal(valider(v.disposition).ok, true);
 });
 
 test('la migration retire Kobra et ACE des pages et piles, garde les voisins, HP, pages et dock', () => {
