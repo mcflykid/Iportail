@@ -1027,6 +1027,8 @@ export function creerFenetre(ctx) {
         const ordre = ['Appareils', 'Maison', 'Information', 'Utilitaires'];
         const categories = [...parCategorie.keys()].sort((x, y) => (ordre.indexOf(x) + 1 || 99) - (ordre.indexOf(y) + 1 || 99) || x.localeCompare(y, 'fr'));
         const etat = catalogue.etat();
+        // Le rafraîchissement remplace les lignes : le focus clavier revient à la ligne qui l'avait.
+        const focusAvant = zone.contains(document.activeElement) || document.activeElement === document.body ? document.activeElement?.dataset?.destination : null;
         zone.replaceChildren(...[
           etat === 'chargement' || etat === 'attente' ? el('p', { classe: 'ios-pied', texte: 'Chargement du catalogue…' }) : null,
           etat === 'session' ? el('p', { classe: 'ios-pied', texte: 'Le catalogue est réservé à une session administrateur. Reconnectez-vous pour installer, activer ou désactiver des apps.' }) : null,
@@ -1038,6 +1040,7 @@ export function creerFenetre(ctx) {
               pict: 'grille', couleur: 'gris', titre: a.label, sousTitre: emplacementApp(m, id, ctx.pageActuelle()).libelle,
               destination: 'app-' + id, chevron: true, onclick: () => { appCourante = id; afficherSousPage(); } })) : null,
           !total && etat === 'ok' ? el('p', { classe: 'ios-pied', texte: 'Aucune app ne correspond.' }) : null].filter(Boolean));
+        if (focusAvant && !zone.contains(document.activeElement)) zone.querySelector(`[data-destination="${CSS.escape(focusAvant)}"]`)?.focus({ preventScroll: true });
       };
       dessiner(rechercheApps);
       if (catalogue.etat() !== 'chargement') void catalogue.charger().then(() => { if (zone.isConnected) dessiner(rechercheApps); });

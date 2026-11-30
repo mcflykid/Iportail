@@ -225,8 +225,8 @@ export function creerCatalogueApps({ dossierDonnees, racineModules, racineDistri
       if (estInstalle(id) && effectif(id)) return confirmer(id, { inchange: true });
       const verification = await verifierPaquet(id);
       if (!verification.ok) return erreurCatalogue(verification.code, verification.minimum ? { minimum: verification.minimum } : {});
-      const manquantes = (fiche(id)?.dependances ?? []).filter((d) => !estInstalle(d));
-      if (manquantes.length) return { ...erreurCatalogue('non-installee'), erreur: 'Installez d’abord : ' + manquantes.join(', ') + '.', dependances: manquantes };
+      const manquantes = (fiche(id)?.dependances ?? []).filter((d) => !effectif(d));   // installée et active
+      if (manquantes.length) return { ...erreurCatalogue('non-installee'), erreur: 'Installez et activez d’abord : ' + manquantes.join(', ') + '.', dependances: manquantes };
       const precedent = etat;
       try { ecrire({ ...etat, installes: [...new Set([...etat.installes, id])], desactives: etat.desactives.filter((x) => x !== id) }); }
       catch { return erreurCatalogue('ecriture'); }

@@ -282,3 +282,20 @@ test('une app publique désactivée puis réactivée quitte puis rejoint /api/mo
     assert.ok(on.modules.includes('meteo') && on.actifs.includes('meteo'), 'réactivation à chaud');
   } finally { t.fin(); }
 });
+
+test('installer une app exige que sa dépendance soit installée ET active', async () => {
+  const t = await demarrer();
+  try {
+    const s = await connecter(t);
+    assert.equal((await operer(t, s, 'demo-notes', 'installer')).status, 200);
+    assert.equal((await operer(t, s, 'demo-notes', 'desactiver')).status, 200);
+    const refus = await operer(t, s, 'demo-rapports', 'installer');
+    assert.equal(refus.status, 409);
+    assert.deepEqual((await refus.json()).dependances, ['demo-notes']);
+    assert.equal((await trouver(t, s, 'demo-rapports')).statut, 'disponible');
+    assert.ok(!(await actifs(t, s)).includes('demo-rapports'));
+    assert.equal((await operer(t, s, 'demo-notes', 'activer')).status, 200);
+    assert.equal((await operer(t, s, 'demo-rapports', 'installer')).status, 200);
+    assert.ok((await actifs(t, s)).includes('demo-rapports'));
+  } finally { t.fin(); }
+});
