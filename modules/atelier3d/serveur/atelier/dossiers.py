@@ -1,4 +1,4 @@
-"""Données du module dans l’appdata du portail. Le chemin historique sert aux tests amont."""
+"""Données du module dans l’appdata du portail ; /appdata reste le chemin historique par défaut."""
 import os
 from pathlib import Path
 

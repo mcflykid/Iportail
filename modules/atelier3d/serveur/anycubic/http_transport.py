@@ -1,4 +1,4 @@
-"""Transport HTTP propre à l'atelier : 401, 429, transferts en flux et ordres sans redirection, hors de la bibliothèque amont."""
+"""Transport HTTP propre à l'atelier : 401, 429 et requêtes sans redirection, hors de la bibliothèque amont."""
 
 from __future__ import annotations
 
@@ -6,9 +6,8 @@ import asyncio
 from email.utils import parsedate_to_datetime
 import json
 import math
-import os
 import time
-from typing import Any, BinaryIO
+from typing import Any
 
 import aiohttp
 
@@ -17,9 +16,6 @@ from anycubic_cloud_api.const.const import (
     AUTH_DOMAIN,
     MAX_API_FETCH_TIME_WARN,
     WARN_INTERVAL_API_DURATION,
-)
-from anycubic_cloud_api.exceptions.error_strings import (
-    ErrorsAPIParsing,
 )
 from anycubic_cloud_api.exceptions.exceptions import (
     AnycubicAPIParsingError,
@@ -95,7 +91,7 @@ def _is_token_exchange_rate_limited(resp: Any) -> bool:
 
 
 class CloudHTTPTransport(AnycubicAPIBase):
-    """Reprend telles quelles nos versions des méthodes HTTP de l'amont ; insérée dans CloudPageAPI avant la bibliothèque."""
+    """Remplace les méthodes HTTP de l'amont ; le lecteur l'insère avant la bibliothèque."""
 
     __slots__ = ()
 
@@ -107,7 +103,6 @@ class CloudHTTPTransport(AnycubicAPIBase):
         params: dict[str, Any] | list[Any] | str | None = DEFAULT_EMPTY,
         extra_headers: dict[str, Any] = DEFAULT_EMPTY,
         with_origin: str | None = AUTH_DOMAIN,
-        put_data: bytes | BinaryIO | None = None,
         is_json: bool = True,
         return_url: bool = False,
         *,
@@ -127,23 +122,6 @@ class CloudHTTPTransport(AnycubicAPIBase):
                 data = None
             h_coro = self._session.post(
                 url, params=query, data=data, headers=headers, allow_redirects=allow_redirects
-            )
-        elif method == HTTP_METHODS.PUT:
-            # Le transfert signé suit sa taille, indépendamment des appels API courts.
-            size = (
-                len(put_data or b"")
-                if isinstance(put_data, (bytes, type(None)))
-                else os.fstat(put_data.fileno()).st_size
-            )
-            transfer_seconds = min(3600, 120 + size / 32768)
-            h_coro = self._session.put(
-                url,
-                params=query,
-                data=put_data,
-                headers=headers,
-                timeout=aiohttp.ClientTimeout(
-                    total=transfer_seconds, sock_connect=30, sock_read=120
-                ),
             )
         else:
             if allow_redirects:
@@ -173,8 +151,6 @@ class CloudHTTPTransport(AnycubicAPIBase):
                     raise AnycubicRateLimited.from_header(resp.headers.get("Retry-After"))
                 if not allow_redirects and 300 <= status < 400:
                     raise AnycubicAPIParsingError(f"Ordre Anycubic redirigé (HTTP {status})")
-                if method == HTTP_METHODS.PUT and not 200 <= resp.status < 300:
-                    raise AnycubicAPIParsingError(f"Transfert cloud refusé (HTTP {status})")
                 if is_json:
                     resp_data: dict[str, Any] | str = await resp.json()
                 else:
@@ -216,27 +192,11 @@ class CloudHTTPTransport(AnycubicAPIBase):
                 f"Responses from server are taking over {MAX_API_FETCH_TIME_WARN}s (Took {int(time_diff)}s)"
             )
         if self._log_api_call_info:
-            destination = "stockage cloud" if method == HTTP_METHODS.PUT else "API Anycubic"
-            self._log_to_debug(f"Finished fetching {destination} in {time_diff:.2f}s.")
+            self._log_to_debug(f"Finished fetching API Anycubic in {time_diff:.2f}s.")
 
         if return_url:
             return str(response_url)
         return resp_data
-
-    async def _fetch_aws_put_resp(
-        self, final_url: str, put_data: bytes | BinaryIO
-    ) -> dict[Any, Any] | str:
-        resp = await self._fetch_ext_resp(
-            method=HTTP_METHODS.PUT,
-            base_url=final_url,
-            is_json=False,
-            put_data=put_data,
-        )
-
-        if isinstance(resp, str) and len(resp) > 0:
-            raise AnycubicAPIParsingError(ErrorsAPIParsing.api_error_aws.format(resp))
-
-        return resp
 
     async def _fetch_api_resp(
         self,
@@ -247,7 +207,7 @@ class CloudHTTPTransport(AnycubicAPIBase):
         with_origin: str | None = AUTH_DOMAIN,
         with_token: bool = True,
     ) -> dict[Any, Any]:
-        resp = await self._fetch_ext_resp(
+        return await self._fetch_ext_resp(
             method=endpoint.method,
             base_url=self._build_api_url(endpoint),
             query=query,
@@ -262,12 +222,6 @@ class CloudHTTPTransport(AnycubicAPIBase):
                 API_ENDPOINT.printer_multi_color_box_firmware_update,
             ),
         )
-        capture = getattr(self, "printer_capture", None)
-        if capture is not None and getattr(endpoint, "endpoint", None) == (
-            API_ENDPOINT.printer_info.endpoint
-        ):
-            capture.record((query or {}).get("id"), "cloud", "printer_info", resp)
-        return resp
 
     async def _get_user_token_with_access_token(self) -> None:
         params = self.anycubic_auth.auth_access_token_payload
