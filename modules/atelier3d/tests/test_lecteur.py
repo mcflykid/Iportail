@@ -63,10 +63,15 @@ class Projection(unittest.TestCase):
 
 
 class Transport(unittest.IsolatedAsyncioTestCase):
+    def compte_fictif(self):
+        compte = AsyncMock(spec=Compte)
+        compte.credentials = Path("/dossier-fictif/compte")
+        compte.token.return_value = "jeton-fictif"
+        return compte
+
     async def test_dialogue_fictif_et_refus_archivable(self):
         suivi = Suivi(AsyncMock())
-        suivi.compte = AsyncMock()
-        suivi.compte.token.return_value = "jeton-fictif"
+        suivi.compte = self.compte_fictif()
         suivi.connecter_mqtt = AsyncMock()
         faux_client = AsyncMock()
         faux_client.lire.side_effect = [[KOBRA], DETAIL]
@@ -87,8 +92,7 @@ class Transport(unittest.IsolatedAsyncioTestCase):
 
     async def test_identite_du_detail_et_absence_kobra(self):
         suivi = Suivi(AsyncMock())
-        suivi.compte = AsyncMock()
-        suivi.compte.token.return_value = "jeton-fictif"
+        suivi.compte = self.compte_fictif()
         suivi.connecter_mqtt = AsyncMock()
         client = AsyncMock()
         client.lire.side_effect = [[KOBRA], {**DETAIL, "id": 99}, []]
@@ -127,8 +131,7 @@ class Transport(unittest.IsolatedAsyncioTestCase):
 
     async def test_51000_archive_le_releve_et_se_distingue_du_catalogue_vide(self):
         suivi = Suivi(AsyncMock())
-        suivi.compte = AsyncMock()
-        suivi.compte.token.return_value = "jeton-fictif"
+        suivi.compte = self.compte_fictif()
         suivi.connecter_mqtt = AsyncMock()
         client = Client(None, None)
         with patch("lecteur.PROFIL", "profil_disponible"), patch("lecteur.Client", return_value=client), \
@@ -189,6 +192,60 @@ class Transport(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(refus.status, 422)
                     self.assertEqual(await refus.json(), {"ok": False})
                     self.assertEqual((compte.credentials.read_bytes(), compte.path.read_bytes()), avant)
+                    self.assertEqual(racine.stat().st_mode & 0o777, 0o700)
+                    compte.manual_attempt = None
+                    login.side_effect = None
+                    login.return_value = {"access_token": jeton()}
+                    with patch.object(compte, "_ecrire_identifiants", side_effect=OSError("Erreur fictive")):
+                        echec = await http.post("/compte", json={
+                            "email": "autre@example.invalid", "password": "autre-fictif"})
+                    self.assertEqual(echec.status, 422)
+                    self.assertEqual((compte.credentials.read_bytes(), compte.path.read_bytes()), avant)
+
+    async def test_reconnexion_independante_du_catalogue_et_de_lancienne_cle(self):
+        suivi = Suivi(AsyncMock())
+        suivi.compte = self.compte_fictif()
+        suivi.etat = "kobra_introuvable"
+        suivi.prochaine = time.monotonic() + 300
+        with patch("lecteur.PROFIL", "profil_disponible"), patch("lecteur.Suivi", return_value=suivi):
+            async with TestClient(TestServer(await application())) as http:
+                for headers in ({}, {"X-Printer-Key": "cle-fictive-obsolete"}):
+                    reponse = await http.post("/reconnexion", headers=headers)
+                    self.assertEqual(reponse.status, 200)
+                    self.assertEqual(await reponse.json(), {"ok": True})
+                self.assertEqual(suivi.compte.reconnect.await_count, 2)
+                self.assertEqual(suivi.prochaine, 0)
+                self.assertIsNone(suivi.client)
+                self.assertEqual((await http.post("/chauffage")).status, 404)
+
+    async def test_selection_issue_du_catalogue_et_mesures_isolees(self):
+        suivi = Suivi(AsyncMock())
+        suivi.compte = self.compte_fictif()
+        suivi.connecter_mqtt = AsyncMock()
+        autre = {**KOBRA, "id": 29, "key": "cle-fictive-autre"}
+        client = AsyncMock()
+        client.lire.side_effect = [[autre, KOBRA], [KOBRA, autre], DETAIL,
+                                   [autre, KOBRA], {**DETAIL, "id": 29, "parameter": {}}]
+        with patch("lecteur.PROFIL", "profil_disponible"), patch("lecteur.Client", return_value=client), \
+                patch("lecteur.date", return_value=INSTANT), patch("lecteur.Suivi", return_value=suivi):
+            async with TestClient(TestServer(await application())) as http:
+                init = await (await http.get("/etat")).json()
+                self.assertEqual(init["etat"], "kobra_ambigue")
+                refs = [item["id"] for item in init["imprimantes"]]
+                self.assertEqual(len(refs), 2)
+                self.assertNotIn("cle-fictive", json.dumps(init))
+                self.assertEqual(init["derniere_actualisation"], INSTANT)
+                self.assertEqual((await http.post("/imprimante", json={"id": "0" * 32})).status, 422)
+                self.assertEqual((await http.post("/imprimante", json={"id": refs[0]})).status, 200)
+                premier = await (await http.get("/etat")).json()
+                self.assertEqual(premier["imprimante"], refs[0])
+                self.assertIn("buse_c", premier["machine"])
+                self.assertEqual((await http.post("/imprimante", json={"id": refs[1]})).status, 200)
+                deuxieme = await (await http.get("/etat")).json()
+                self.assertEqual(deuxieme["imprimante"], refs[1])
+                self.assertNotIn("buse_c", deuxieme["machine"])
+                ids = [appel.kwargs["query"]["id"] for appel in client.lire.await_args_list if "query" in appel.kwargs]
+                self.assertEqual(ids, ["21", "29"])
 
 
 class Profil(unittest.TestCase):

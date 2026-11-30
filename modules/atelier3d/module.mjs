@@ -9,6 +9,7 @@ import { repondreJson, repondreErreur, lireJson } from '../../server/securite.js
 import { decrireReleve, FRAICHEUR_S } from './qualite.mjs';
 
 const PRE = '/admin/api/prive/atelier3d/';
+const ECRITURES = new Set(['compte', 'reconnexion', 'imprimante'].map(action => PRE + action));
 const lecteur = fileURLToPath(new URL('./serveur/lecteur.py', import.meta.url));
 const cache = { 'Cache-Control': 'private, no-store' };
 
@@ -54,7 +55,7 @@ function appeler(socketPath, path, corps) {
   });
 }
 
-export function creerModule({ env, dossierDonnees, journal }) {
+export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
   let enfant, fin, demarrage, ferme = false, reessai = 0;
 
   async function lancer() {
@@ -104,28 +105,35 @@ export function creerModule({ env, dossierDonnees, journal }) {
   }
 
   return {
-    accepte: chemin => chemin === PRE + 'etat' || chemin === PRE + 'compte',
-    exigeCsrf: chemin => chemin === PRE + 'compte',
+    accepte: chemin => chemin === PRE + 'etat' || ECRITURES.has(chemin),
+    exigeCsrf: chemin => ECRITURES.has(chemin),
     async servir(req, res, url) {
       res.setHeader('Cache-Control', cache['Cache-Control']);
       const action = url.pathname.slice(PRE.length);
-      const methode = action === 'compte' ? 'POST' : 'GET';
+      const methode = action === 'etat' ? 'GET' : 'POST';
       if (req.method !== methode) {
         res.setHeader('Allow', methode);
         return repondreErreur(res, 405);
       }
       if (url.search) return repondreErreur(res, 400);
       try {
-        const corps = action === 'compte' ? await lireJson(req, 8192) : undefined;
+        const corps = action === 'compte' || action === 'imprimante' ? await lireJson(req, 8192) : undefined;
         if (action === 'compte' && (typeof corps?.email !== 'string' || corps.email.length > 320 ||
             typeof corps.password !== 'string' || !corps.password || corps.password.length > 512)) {
           return repondreErreur(res, 400);
         }
-        const { statut, donnees } = await appeler(await connecter(), '/' + action,
-          corps && { email: corps.email, password: corps.password });
-        if (action === 'compte') return repondreJson(res, statut === 200 ? 200 : 422, { ok: statut === 200 }, cache);
+        if (action === 'imprimante' && (typeof corps?.id !== 'string' || !/^[a-f0-9]{32}$/.test(corps.id))) {
+          return repondreErreur(res, 400);
+        }
+        const parametres = { compte: () => ({ email: corps.email, password: corps.password }),
+          reconnexion: () => ({}), imprimante: () => ({ id: corps.id }) };
+        const { statut, donnees } = await appeler(await connecter(), '/' + action, parametres[action]?.());
+        if (methode === 'POST') {
+          if (statut !== 200 && statut !== 422) throw new Error('Lecteur indisponible');
+          return repondreJson(res, statut, { ok: statut === 200 }, cache);
+        }
         if (statut !== 200) throw new Error('Lecteur indisponible');
-        return repondreJson(res, 200, qualifierEtat(donnees), cache);
+        return repondreJson(res, 200, { ...qualifierEtat(donnees), version: versionPortail }, cache);
       } catch (err) {
         if ([400, 413].includes(err.statut)) return repondreErreur(res, err.statut);
         return repondreJson(res, 503, { etat: 'lecteur_indisponible' }, cache);

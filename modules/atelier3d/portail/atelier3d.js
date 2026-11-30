@@ -7,12 +7,12 @@ const ETATS = {
   disponible: 'Catalogue Anycubic accessible.',
   detail_indisponible: 'Le catalogue répond. Le détail de la Kobra est indisponible.',
   compte_absent: 'Associez votre compte Anycubic pour afficher l’atelier.',
-  session_refusee: 'Accès Anycubic refusé. Vérifiez l’accès dans « Compte Anycubic ».',
+  session_refusee: 'Accès Anycubic refusé. Ouvrez Réglages, puis Compte Anycubic.',
   echange_limite: 'Anycubic limite temporairement les connexions.',
   materiel_client_absent: 'Le profil client Anycubic est absent du volume privé.',
   profil_invalide: 'Le profil client Anycubic est invalide.',
   kobra_introuvable: 'Aucune Kobra S1 trouvée dans ce compte.',
-  kobra_ambigue: 'Plusieurs Kobra S1 sont présentes dans ce compte.',
+  kobra_ambigue: 'Plusieurs Kobra S1 sont disponibles. Choisissez une imprimante dans Réglages.',
   catalogue_refuse_51000: 'Anycubic refuse la lecture du catalogue (51000).',
   catalogue_indisponible: 'Le catalogue Anycubic est indisponible.',
   lecteur_indisponible: 'Le lecteur Cloud est indisponible.',
@@ -36,15 +36,22 @@ const ACE = {
 const SOURCES = { cloud_catalogue: 'Catalogue Cloud', cloud_http: 'Détail Cloud', cloud_mqtt: 'Télémétrie MQTT' };
 const FR = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
 const HEURE = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'medium' });
+const HEURE_JOUR = new Intl.DateTimeFormat('fr-FR', { timeStyle: 'medium' });
+const JOUR = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short' });
+
+function horodatage(valeur, relative = false) {
+  const date = valeur && new Date(valeur);
+  if (!date || !Number.isFinite(date.getTime())) return 'Heure inconnue';
+  const format = relative && JOUR.format(date) === JOUR.format(new Date()) ? HEURE_JOUR : HEURE;
+  return el('time', { datetime: valeur, texte: format.format(date) });
+}
 
 function qualite(mesure) {
   if (!mesure) return 'Non remonté';
   const source = SOURCES[mesure.source];
-  const instant = mesure.horodatage ? HEURE.format(new Date(mesure.horodatage)) : 'Heure inconnue';
-  const date = mesure.horodatage ? el('time', { datetime: mesure.horodatage, texte: instant }) : instant;
   const prefixe = { ancienne: 'Ancien relevé · ', archive: 'Dernier relevé avant interruption · ',
     inconnue: 'Fraîcheur inconnue · ' }[mesure.fraicheur] ?? '';
-  return [prefixe, source ? source + ' · ' : '', date];
+  return [prefixe, source ? source + ' · ' : '', horodatage(mesure.horodatage, true)];
 }
 
 const nombre = (valeur, unite) => Number.isFinite(valeur) ? FR.format(valeur) + unite : '—';
@@ -92,90 +99,166 @@ export function ouvrirApp({ source, autorise }) {
   }
   const dialogue = el('dialog', { classe: 'atelier3d-fenetre', 'aria-labelledby': 'atelier3d-titre' });
   const actualiser = el('button', { type: 'button', texte: 'Actualiser' });
+  const actualiserSuivi = el('button', { type: 'button', texte: 'Actualiser' });
+  const boutonReglages = el('button', { type: 'button', texte: 'Réglages', 'aria-controls': 'atelier3d-reglages' });
+  const retourSuivi = el('button', { type: 'button', texte: 'Retour au suivi', hidden: true });
   const titre = el('h1', { id: 'atelier3d-titre', texte: 'Atelier 3D' });
-  const barre = el('header', { classe: 'atelier3d-entete' }, titre, actualiser);
+  const barre = el('header', { classe: 'atelier3d-entete' }, titre, el('div', { classe: 'atelier3d-actions' },
+    retourSuivi, boutonReglages, actualiserSuivi));
   const statut = el('p', { role: 'status', classe: 'atelier3d-statut', texte: 'Lecture du Cloud Anycubic…' });
-  const dateLecture = el('p', { classe: 'atelier3d-lecture' });
   const grille = el('div', { classe: 'atelier3d-grille', 'aria-busy': 'true' });
   const retour = el('p', { role: 'status' });
+  const statutCompte = el('p', { texte: 'Vérification du compte…' });
   const email = el('input', { type: 'email', required: true, autocomplete: 'username', maxlength: 320 });
   const password = el('input', { type: 'password', required: true, autocomplete: 'current-password', maxlength: 512 });
-  const enregistrer = el('button', { type: 'submit', texte: 'Associer le compte' });
+  const enregistrer = el('button', { type: 'submit', texte: 'Associer le compte', disabled: true });
+  const reconnecter = el('button', { type: 'button', texte: 'Reconnecter le compte', hidden: true, disabled: true });
   const formulaire = el('form', { method: 'post' }, el('label', {}, 'Adresse e-mail', email),
-    el('label', {}, 'Mot de passe Anycubic', password), enregistrer, retour);
-  const compte = el('details', {}, el('summary', { texte: 'Compte Anycubic' }),
-    el('p', { texte: 'Pour renouveler la session, iPortail conserve les identifiants Anycubic dans le volume privé du serveur, avec accès réservé à son compte système.' }), formulaire);
+    el('label', {}, 'Mot de passe Anycubic', password), enregistrer);
+  const compte = el('details', { classe: 'atelier3d-carte' }, el('summary', { texte: 'Compte Anycubic' }),
+    statutCompte, reconnecter,
+    el('p', { texte: 'iPortail conserve les identifiants Anycubic dans son volume privé pour renouveler la session.' }),
+    formulaire, retour);
   const limites = el('details', {}, el('summary', { texte: 'Fonctions indisponibles' }),
     el('p', { texte: 'Pilotage, séchage, caméra, fichiers, lancement d’impression, historique, statistiques, maintenance et notifications ne sont pas intégrés à ce suivi.' }));
-  const corps = el('div', { classe: 'atelier3d-contenu' }, statut, dateLecture, grille, compte, limites);
+  const suivi = el('div', {}, statut, grille, limites);
+  const titreReglages = el('h2', { id: 'atelier3d-titre-reglages', tabindex: '-1', texte: 'Réglages' });
+  const connexion = el('p', { role: 'status', texte: statut.textContent });
+  const choisir = el('select', { disabled: true });
+  const retourSelection = el('p', { role: 'status' });
+  const actualisation = el('p', {}, 'Aucune actualisation Cloud');
+  const dateLecture = el('p', { classe: 'atelier3d-lecture' });
+  const numeroVersion = el('p', {}, 'Version indisponible');
+  const section = (titre, ...contenu) => el('section', { classe: 'atelier3d-carte' },
+    el('h3', { texte: titre }), ...contenu);
+  const reglages = el('section', { id: 'atelier3d-reglages', 'aria-labelledby': titreReglages.id, hidden: true },
+    titreReglages, el('div', { classe: 'atelier3d-reglages-grille' },
+      section('Connexion et suivi', connexion, el('label', {}, 'Imprimante suivie', choisir), retourSelection),
+      compte,
+      section('Dernière actualisation', actualisation, dateLecture, actualiser),
+      section('Version', numeroVersion)));
+  const corps = el('div', { classe: 'atelier3d-contenu' }, suivi, reglages);
   dialogue.append(barre, corps);
   document.body.append(dialogue);
 
-  let requete, visible = false, ferme = false, dernier;
+  function montrerReglages(ouvrir) {
+    reglages.hidden = !ouvrir;
+    suivi.hidden = ouvrir;
+    retourSuivi.hidden = !ouvrir;
+    boutonReglages.hidden = ouvrir;
+    actualiserSuivi.hidden = ouvrir;
+    corps.scrollTop = 0;
+    if (!ouvrir) password.value = '';
+    (ouvrir ? titreReglages : boutonReglages).focus();
+  }
+  boutonReglages.addEventListener('click', () => montrerReglages(true));
+  retourSuivi.addEventListener('click', () => montrerReglages(false));
+  dialogue.addEventListener('cancel', event => {
+    if (reglages.hidden) return;
+    event.preventDefault();
+    montrerReglages(false);
+  });
+  compte.addEventListener('toggle', () => { if (!compte.open) password.value = ''; });
+
+  let requete, visible = false, ferme = false, dernier, ecriture = false;
   const afficher = (machine, ace) => grille.replaceChildren(carteMachine(machine), carteAce(ace));
+  const messageCloud = message => {
+    if (statut.textContent !== message) statut.textContent = connexion.textContent = message;
+  };
+  function afficherReglages(resultat) {
+    const imprimantes = resultat?.imprimantes ?? [];
+    choisir.replaceChildren(
+      el('option', { value: '', disabled: true, texte: imprimantes.length ? 'Choisir une Kobra S1' : 'Aucune imprimante disponible' }),
+      ...imprimantes.map(({ id, nom }) => el('option', { value: id, texte: nom })));
+    choisir.value = resultat?.imprimante ?? '';
+    choisir.disabled = ecriture || !imprimantes.length;
+    reconnecter.hidden = !resultat?.compte_associe;
+    reconnecter.disabled = enregistrer.disabled = ecriture || resultat?.profil !== 'profil_disponible';
+    statutCompte.textContent = !resultat ? 'État du compte indisponible.'
+      : resultat.compte_associe ? 'Compte associé.' : 'Aucun compte associé.';
+    enregistrer.textContent = resultat?.compte_associe ? 'Remplacer le compte' : 'Associer le compte';
+    const date = resultat?.derniere_actualisation ?? dernier?.derniere_actualisation;
+    actualisation.replaceChildren(date ? horodatage(date) : 'Aucune actualisation Cloud');
+    dateLecture.replaceChildren(...(resultat?.derniere_lecture
+      ? ['Dernière tentative · ', horodatage(resultat.derniere_lecture), ' · Prochaine lecture dans ' + resultat.relecture_s + ' s']
+      : []));
+    if (resultat?.version) numeroVersion.textContent = 'iPortail ' + resultat.version;
+  }
+
   async function charger() {
-    if (!visible || !autorise() || requete) return;
+    if (!visible || !autorise() || requete || ecriture) return;
     const controle = new AbortController();
     requete = controle;
     grille.setAttribute('aria-busy', 'true');
     actualiser.setAttribute('aria-disabled', 'true');
+    actualiserSuivi.setAttribute('aria-disabled', 'true');
     try {
       const resultat = await jsonGet(RACINE + 'etat', { signal: controle.signal });
-      if (!visible || !autorise()) return;
+      if (controle.signal.aborted || !visible || !autorise()) return;
       const message = [ETATS[resultat.etat], MQTT[resultat.mqtt]].filter(Boolean).join(' ');
-      if (statut.textContent !== message) statut.textContent = message;
+      messageCloud(message);
       dernier = resultat;
       afficher(resultat.machine, resultat.ace);
-      dateLecture.textContent = resultat.derniere_lecture
-        ? 'Dernière tentative Cloud à ' + HEURE.format(new Date(resultat.derniere_lecture))
-          + ' · Nouvelle lecture possible dans ' + resultat.relecture_s + ' s'
-        : '';
-      enregistrer.disabled = resultat.profil !== 'profil_disponible';
+      afficherReglages(resultat);
     } catch {
       if (controle.signal.aborted || !visible || !autorise()) return;
-      statut.textContent = ETATS.lecteur_indisponible;
+      messageCloud(ETATS.lecteur_indisponible);
       const archiver = mesures => Object.fromEntries(Object.entries(mesures).map(([nom, mesure]) =>
         [nom, { ...mesure, fraicheur: 'archive' }]));
       if (dernier) afficher(archiver(dernier.machine), { ...dernier.ace, boitiers: dernier.ace.boitiers.map(boitier =>
         ({ ...boitier, mesures: archiver(boitier.mesures) })) });
       else afficher();
-      dateLecture.textContent = '';
-      enregistrer.disabled = true;
+      afficherReglages(null);
     } finally {
       if (requete === controle) {
         requete = null;
         grille.setAttribute('aria-busy', 'false');
         actualiser.removeAttribute('aria-disabled');
+        actualiserSuivi.removeAttribute('aria-disabled');
       }
     }
   }
 
-  let association = false;
-  formulaire.addEventListener('submit', async event => {
-    event.preventDefault();
-    if (association || enregistrer.disabled || !autorise()) return;
-    association = true;
-    compte.open = true;
-    enregistrer.disabled = true;
-    retour.textContent = 'Association en cours…';
-    const corps = { email: email.value, password: password.value };
-    password.value = '';
-    const resultat = await api('prive/atelier3d/compte', { method: 'POST', corps });
-    association = false;
+  async function modifier(action, donnees, zone, enCours, succes, erreur) {
+    if (ecriture || !autorise()) return;
+    ecriture = true;
+    requete?.abort();
+    requete = null;
+    enregistrer.disabled = reconnecter.disabled = choisir.disabled = true;
+    zone.textContent = enCours;
+    const resultat = await api('prive/atelier3d/' + action, { method: 'POST', corps: donnees });
+    ecriture = false;
     if (ferme || !autorise()) return;
-    enregistrer.disabled = false;
-    retour.textContent = resultat.ok ? 'Compte associé.' : 'Association refusée ou indisponible.';
+    zone.textContent = resultat.ok ? succes : erreur;
     if (resultat.ok) {
-      email.value = '';
+      if (action === 'compte') email.value = '';
       dernier = null;
+      actualisation.textContent = 'Aucune actualisation Cloud';
       grille.replaceChildren();
-      statut.textContent = 'Lecture du nouveau compte…';
-      requete?.abort();
-      requete = null;
-      void charger();
+      messageCloud('Lecture du Cloud Anycubic…');
     }
+    if (!resultat.ok) afficherReglages(dernier);
+    void charger();
+  }
+  formulaire.addEventListener('submit', event => {
+    event.preventDefault();
+    if (enregistrer.disabled) return;
+    const identifiants = { email: email.value, password: password.value };
+    password.value = '';
+    void modifier('compte', identifiants, retour, 'Association en cours…',
+      'Compte associé.', 'Association refusée ou indisponible.');
+  });
+  reconnecter.addEventListener('click', () => {
+    void modifier('reconnexion', {}, retour, 'Reconnexion en cours…',
+      'Compte reconnecté.', 'Reconnexion refusée ou indisponible.');
+  });
+  choisir.addEventListener('change', () => {
+    if (choisir.value === dernier?.imprimante) return;
+    void modifier('imprimante', { id: choisir.value }, retourSelection, 'Sélection en cours…',
+      'Imprimante sélectionnée.', 'Sélection indisponible. Actualisez le catalogue.');
   });
   actualiser.addEventListener('click', () => void charger());
+  actualiserSuivi.addEventListener('click', () => void charger());
 
   const fenetre = equiperFenetre(dialogue, barre, {
     id: 'atelier3d', titre: 'Atelier 3D', systeme: 'atelier3d', source, autorise, privee: true, ouvrir: false,
@@ -187,7 +270,7 @@ export function ouvrirApp({ source, autorise }) {
       } else void charger();
     },
   });
-  const minuterie = setInterval(() => { if (!document.hidden && !association) void charger(); }, 20_000);
+  const minuterie = setInterval(() => { if (!document.hidden) void charger(); }, 20_000);
   dialogue.addEventListener('close', () => {
     ferme = true;
     clearInterval(minuterie);

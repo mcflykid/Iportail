@@ -97,14 +97,9 @@ class AccountAuth:
             ):
                 raise RuntimeError("Compte Anycubic différent")
         value = {**data, "obtained_at": time.time()}
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.path.with_suffix(".tmp")
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w") as f:
-            json.dump(value, f)
-            f.flush()
-            os.fsync(f.fileno())
-        tmp.replace(self.path)
+        self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        os.chmod(self.path.parent, 0o700)
+        self._ecrire_prive(self.path, json.dumps(value).encode())
         self.state = value
 
     def rejection(self, status, body):
@@ -230,22 +225,7 @@ class AccountAuth:
         dossier = self.credentials.parent
         dossier.mkdir(parents=True, exist_ok=True, mode=0o700)
         os.chmod(dossier, 0o700)
-        temporaire = dossier / ("." + self.credentials.name + "." + secrets.token_hex(8) + ".tmp")
-        fd = os.open(temporaire, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        try:
-            with os.fdopen(fd, "wb") as fichier:
-                fichier.write(contenu)
-                fichier.flush()
-                os.fsync(fichier.fileno())
-            os.replace(temporaire, self.credentials)
-            descripteur = os.open(dossier, os.O_RDONLY)
-            try:
-                os.fsync(descripteur)
-            finally:
-                os.close(descripteur)
-        except BaseException:
-            temporaire.unlink(missing_ok=True)
-            raise
+        self._ecrire_prive(self.credentials, contenu)
 
     async def configure(self, session, email, password):
         """Vérifie un compte soumis, puis enregistre ses identifiants et jetons sans fuite ni écrasement sur refus."""
@@ -277,7 +257,7 @@ class AccountAuth:
                         self.path.unlink(missing_ok=True)
                         self.state = ancien_etat
                     else:
-                        self._atomic_restore(self.path, ancien_fichier)
+                        self._ecrire_prive(self.path, ancien_fichier)
                         self.state = ancien_etat
                     raise
                 self.credentials_revision = hashlib.sha256(contenu).digest()
@@ -292,8 +272,8 @@ class AccountAuth:
                 ) from None
 
     @staticmethod
-    def _atomic_restore(path, contenu):
-        """Rétablit l’état précédent si l’écriture coordonnée des identifiants échoue."""
+    def _ecrire_prive(path, contenu):
+        """Remplace le fichier par une écriture privée, sans réutiliser un temporaire existant."""
         temporaire = path.with_name("." + path.name + "." + secrets.token_hex(8) + ".tmp")
         fd = os.open(temporaire, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         try:
@@ -305,6 +285,14 @@ class AccountAuth:
         except BaseException:
             temporaire.unlink(missing_ok=True)
             raise
+        # Le renommage est déjà effectif. Un volume qui refuse fsync sur un
+        # répertoire ne doit pas faire passer l’écriture validée pour un échec.
+        with contextlib.suppress(OSError):
+            dossier = os.open(path.parent, os.O_RDONLY)
+            try:
+                os.fsync(dossier)
+            finally:
+                os.close(dossier)
 
     async def refresh(self, session):
         """Renouvelle et persiste la session, en conservant le refresh_token si le serveur l’omet."""

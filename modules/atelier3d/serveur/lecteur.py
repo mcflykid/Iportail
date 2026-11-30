@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Lecteur Cloud isolé sur un socket local. Aucun ordre MQTT ni commande d’impression."""
 import asyncio
+import hashlib
 import json
 import logging
 import os
 import re
+import secrets
 import ssl
 import sys
 import time
@@ -109,6 +111,10 @@ class Suivi:
         self.etat = "initialisation"
         self.prochaine = 0
         self.derniere_lecture = None
+        self.derniere_actualisation = None
+        self.imprimantes = {}
+        self.selection = None
+        self.sel_catalogue = secrets.token_bytes(32)
         self.prochaine_mqtt = 0
 
     async def arreter_mqtt(self, etat="non_tente"):
@@ -229,14 +235,22 @@ class Suivi:
             raise ValueError("Catalogue invalide")
         kobras = [r for r in catalogue if isinstance(r, dict) and
                   str(r.get("model", "")).strip().casefold().removeprefix("anycubic ") in MODELES_KOBRA]
-        if len(kobras) != 1 or chiffre(kobras[0].get("id")) is None:
-            self.etat = ("kobra_introuvable" if not kobras else
-                         "kobra_ambigue" if len(kobras) > 1 else "catalogue_indisponible")
+        self.imprimantes = {
+            hashlib.blake2s(str(identifiant).encode(), key=self.sel_catalogue, digest_size=16).hexdigest(): entree
+            for entree in sorted(kobras, key=lambda r: chiffre(r.get("id")) or 0)
+            if (identifiant := chiffre(entree.get("id"))) is not None
+        }
+        self.derniere_actualisation = date()
+        if self.selection not in self.imprimantes:
+            self.selection = next(iter(self.imprimantes)) if len(self.imprimantes) == 1 else None
+        if self.selection is None:
+            self.etat = ("kobra_ambigue" if self.imprimantes else
+                         "catalogue_indisponible" if kobras else "kobra_introuvable")
             self.cible = None
             self.releves = Releves()
             await self.arreter_mqtt()
             return
-        entree = kobras[0]
+        entree = self.imprimantes[self.selection]
         cible = (chiffre(entree["id"]), entree.get("key"))
         if cible != self.cible:
             await self.arreter_mqtt()
@@ -285,10 +299,24 @@ class Suivi:
                         await self.arreter_mqtt()
                 finally:
                     self.prochaine = time.monotonic() + pause
+            catalogue_actif = self.etat in ("disponible", "detail_indisponible", "kobra_ambigue")
             return {"etat": self.etat, "profil": PROFIL, "mqtt": self.mqtt_etat,
                     "derniere_lecture": self.derniere_lecture,
+                    "derniere_actualisation": self.derniere_actualisation,
+                    "compte_associe": self.compte.credentials.is_file(),
+                    "imprimantes": [{"id": ref, "nom": "Kobra S1" + (f" · {i}" if len(self.imprimantes) > 1 else "")}
+                                    for i, ref in enumerate(self.imprimantes, 1)] if catalogue_actif else [],
+                    "imprimante": self.selection if catalogue_actif else None,
                     "relecture_s": max(0, round(self.prochaine - time.monotonic())),
                     **self.releves.public()}
+
+    async def reinitialiser_session(self):
+        await self.arreter_mqtt()
+        self.client = self.jeton = self.cible = self.selection = None
+        self.imprimantes = {}
+        self.releves = Releves()
+        self.prochaine = self.prochaine_mqtt = 0
+        self.derniere_lecture = self.derniere_actualisation = None
 
     async def associer(self, email, password):
         async with self.lock:
@@ -298,11 +326,36 @@ class Suivi:
                 await self.compte.configure(self.session, email, password)
             except ValueError:
                 return False
-            await self.arreter_mqtt()
-            self.client = self.jeton = self.cible = None
-            self.releves = Releves()
-            self.prochaine = self.prochaine_mqtt = 0
-            self.derniere_lecture = None
+            await self.reinitialiser_session()
+            self.sel_catalogue = secrets.token_bytes(32)
+            return True
+
+    async def reconnecter(self):
+        async with self.lock:
+            if PROFIL != "profil_disponible":
+                return False
+            try:
+                await self.compte.reconnect(self.session)
+            except ValueError:
+                return False
+            # La reconnexion porte sur le compte, quelle que soit la cible précédente.
+            selection = self.selection
+            await self.reinitialiser_session()
+            self.selection = selection
+            return True
+
+    async def selectionner(self, ref):
+        async with self.lock:
+            if (not isinstance(ref, str) or ref not in self.imprimantes or
+                self.etat not in ("disponible", "detail_indisponible", "kobra_ambigue")):
+                return False
+            if ref != self.selection:
+                await self.arreter_mqtt()
+                self.cible = None
+                self.selection = ref
+                self.releves = Releves()
+                self.prochaine = self.prochaine_mqtt = 0
+                self.derniere_actualisation = None
             return True
 
 
@@ -320,12 +373,23 @@ async def application():
         ok = await suivi.associer(data.get("email"), data.get("password"))
         return web.json_response({"ok": ok}, status=200 if ok else 422)
 
+    async def reconnexion(_):
+        ok = await suivi.reconnecter()
+        return web.json_response({"ok": ok}, status=200 if ok else 422)
+
+    async def imprimante(req):
+        data = objet(await req.json())
+        ok = await suivi.selectionner(data.get("id"))
+        return web.json_response({"ok": ok}, status=200 if ok else 422)
+
     async def fermer(_):
         await suivi.arreter_mqtt()
         await session.close()
 
     app.router.add_get("/etat", lecture, allow_head=False)
     app.router.add_post("/compte", compte)
+    app.router.add_post("/reconnexion", reconnexion)
+    app.router.add_post("/imprimante", imprimante)
     app.on_cleanup.append(fermer)
     return app
 

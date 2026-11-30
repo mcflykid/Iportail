@@ -64,6 +64,16 @@ test('Atelier 3D est installé dans la Bibliothèque privée et protège les res
     body: JSON.stringify({ email: 'test@example.invalid', password: '' }),
   })).status, 400);
   assert.equal((await fetch(admin + route + 'chauffage', { headers })).status, 404);
+  for (const action of ['reconnexion', 'imprimante']) {
+    assert.equal((await fetch(admin + route + action, { method: 'POST' })).status, 401);
+    assert.equal((await fetch(admin + route + action, {
+      method: 'POST', headers: { ...headers, Origin: admin },
+    })).status, 403);
+    assert.equal((await fetch(admin + route + action, {
+      method: 'POST', headers: { ...headers, Origin: 'https://autre.invalid', 'X-CSRF': csrf },
+    })).status, 403);
+    assert.equal((await fetch(admin + route + action, { headers })).status, 405);
+  }
 });
 
 test('Atelier désactivé retire ses routes et sa tuile, en gardant le portail et ses autres modules', async t => {
@@ -86,7 +96,7 @@ test('sans dossier Atelier dans la construction, Météo et le portail réponden
   assert.equal((await fetch(admin + '/health')).status, 200);
 });
 
-test('un chemin temporaire long laisse le lecteur démarrer sur un socket compatible macOS', async t => {
+test('socket macOS et reconnexion sans imprimante ni transmission de son ancienne clé', async t => {
   const labo = await mkdtemp('/tmp/nx-atelier-');
   const precedent = process.env.TMPDIR;
   t.after(async () => {
@@ -102,17 +112,34 @@ test('un chemin temporaire long laisse le lecteur démarrer sur un socket compat
     if (Buffer.byteLength(socket) >= 104) process.exit(1);
     if (process.env.ANYCUBIC_CLIENT_FILE !== '/profil-fictif/client.json' ||
         process.env.ANYCUBIC_MQTT_DIR !== '/mqtt-fictif') process.exit(1);
-    require('node:http').createServer((req, res) => res.end(JSON.stringify({
-      etat: 'materiel_client_absent', machine: {}, ace: { boitiers: [] },
-    }))).listen(socket);
+    require('node:http').createServer(async (req, res) => {
+      if (req.url === '/reconnexion' && req.method === 'POST' && !req.headers['x-printer-key']) {
+        let recu = '';
+        for await (const bloc of req) recu += bloc;
+        if (recu !== '{}') res.statusCode = 422;
+        return res.end(JSON.stringify({ diagnostic: 'donnee-fictive-interne' }));
+      }
+      res.end(JSON.stringify({ etat: 'kobra_introuvable', imprimantes: [], machine: {}, ace: { boitiers: [] } }));
+    }).listen(socket);
   `);
   await writeFile(lanceur, `#!/bin/sh\nexec "${process.execPath}" "${moteur}" "$3"\n`, { mode: 0o700 });
-  const { admin, headers } = await demarrer(t, { python: lanceur, env: {
+  const { admin, headers, csrf } = await demarrer(t, { python: lanceur, env: {
     ANYCUBIC_CLIENT_FILE: '/profil-fictif/client.json', ANYCUBIC_MQTT_DIR: '/mqtt-fictif',
   } });
   const reponse = await fetch(admin + route + 'etat', { headers });
   assert.equal(reponse.status, 200);
-  assert.equal((await reponse.json()).etat, 'materiel_client_absent');
+  const etat = await reponse.json();
+  assert.equal(etat.etat, 'kobra_introuvable');
+  assert.deepEqual(etat.imprimantes, []);
+  assert.match(etat.version, /^\d+\.\d+\.\d+$/);
+  for (const ancienne of [{}, { 'X-Printer-Key': 'ancienne-fictive' }]) {
+    const reconnexion = await fetch(admin + route + 'reconnexion', {
+      method: 'POST', headers: { ...headers, ...ancienne, Origin: admin, 'X-CSRF': csrf },
+    });
+    assert.equal(reconnexion.status, 200);
+    assert.equal(reconnexion.headers.get('Cache-Control'), 'private, no-store');
+    assert.deepEqual(await reconnexion.json(), { ok: true });
+  }
 });
 
 test('la vraie route qualifie chaque mesure et archive les valeurs après déconnexion', () => {

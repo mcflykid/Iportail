@@ -47,7 +47,7 @@ export function lireManifestesModules(racine, journal = () => {}) {
   return manifestes;
 }
 
-export function creerModules({ racine, env, dossierDonnees, journal, versionWeb, publicSeulement = false,
+export function creerModules({ racine, env, dossierDonnees, journal, versionWeb, versionPortail, publicSeulement = false,
   manifestes = lireManifestesModules(racine, journal), desactives = new Set() }) {
   const ignores = new Set([...(env.MODULES_DESACTIVES || '').split(',').map(id => id.trim()), ...desactives]);
   const modules = new Map();
@@ -58,7 +58,7 @@ export function creerModules({ racine, env, dossierDonnees, journal, versionWeb,
     for (const [id, meta] of enAttente) {
       if ((meta.fiche?.dependances ?? []).some(dependance => !modules.has(dependance))) continue;
       enAttente.delete(id);
-      const instance = creerModule(id, meta, { racine, env, dossierDonnees, journal, versionWeb, publicSeulement });
+      const instance = creerModule(id, meta, { racine, env, dossierDonnees, journal, versionWeb, versionPortail, publicSeulement });
       if (instance) modules.set(id, instance);
     }
     // Une dépendance exclue, défaillante ou cyclique laisse le module hors du registre.
@@ -68,13 +68,13 @@ export function creerModules({ racine, env, dossierDonnees, journal, versionWeb,
 }
 
 // Instancie un seul module. Le dossier vient du manifeste : intégré (modules/) ou distribué avec l’image.
-export function creerModule(id, meta, { racine, env, dossierDonnees, journal, versionWeb, publicSeulement = false }) {
+export function creerModule(id, meta, { racine, env, dossierDonnees, journal, versionWeb, versionPortail, publicSeulement = false }) {
   const dossier = meta.dossier ?? join(racine, id);
   try {
     let instance = {};
     if (!publicSeulement && existsSync(join(dossier, 'module.mjs'))) {
       const api = charger(join(dossier, 'module.mjs'));
-      instance = api.creerModule ? api.creerModule({ env, dossierDonnees, journal }) : api;
+      instance = api.creerModule ? api.creerModule({ env, dossierDonnees, journal, versionPortail }) : api;
       if (!instance) return null;
     }
     return { ...instance, ...meta, servirInterface: existsSync(join(dossier, 'portail'))

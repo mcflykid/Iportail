@@ -1,0 +1,136 @@
+// Recette locale. PLAYWRIGHT_MODULE pointe vers une installation Playwright.
+import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { creerApplication } from '../../../test/serveur-fixture.mjs';
+
+const { chromium, webkit } = await import(process.env.PLAYWRIGHT_MODULE
+  ? pathToFileURL(process.env.PLAYWRIGHT_MODULE) : 'playwright');
+const navigateur = await (process.env.MOTEUR === 'webkit' ? webkit : chromium).launch();
+const dossierDonnees = await mkdtemp(join(tmpdir(), 'atelier3d-reglages-'));
+const app = creerApplication({ dossierDonnees, role: 'tout', env: { DEV: '1' }, journal() {} });
+const session = app.auth.creerSession();
+const cookie = app.auth.nomCookie + '=' + session.jeton;
+const csrf = app.auth.session({ headers: { cookie } }).csrf;
+const maintenant = '2026-11-30T12:05:00Z';
+const ancien = '2026-11-29T12:04:00Z';
+const recent = '2026-11-30T12:04:00Z';
+const mesure = (valeur, horodatage) => ({ valeur, horodatage, source: 'cloud_http', fraicheur: 'fraiche' });
+const id = 'a'.repeat(32);
+const base = '/admin/api/prive/atelier3d/';
+const captures = process.env.CEZ_ARTIFACTS_DIR && join(process.env.CEZ_ARTIFACTS_DIR, 'shots');
+try {
+  if (captures) await mkdir(captures, { recursive: true });
+  await new Promise(ok => app.admin.listen(0, '127.0.0.1', ok));
+  const origine = 'http://127.0.0.1:' + app.admin.address().port;
+  const html = await fetch(origine).then(r => r.text());
+  const versionWeb = html.match(/\/app\/main\.js(\?v=[^"]+)/)[1];
+  for (const [width, height] of [[402, 874], [820, 1180], [1920, 1080]]) {
+    for (const theme of ['light', 'dark']) {
+      const contexte = await navigateur.newContext({
+        viewport: { width, height }, hasTouch: width < 1000, colorScheme: theme, timezoneId: 'Europe/Paris',
+      });
+      try {
+        await contexte.addCookies([{ name: app.auth.nomCookie, value: session.jeton, url: origine }]);
+        const page = await contexte.newPage();
+        await page.clock.setFixedTime(new Date(maintenant));
+        const ecritures = [], erreurs = [];
+        let compte = false, selection = null;
+        page.on('pageerror', err => erreurs.push(err.message));
+        await page.route('**/recette', route => route.fulfill({ contentType: 'text/html', body:
+          '<!doctype html><html lang="fr"><meta name="viewport" content="width=device-width, initial-scale=1">' +
+          '<link rel="stylesheet" href="/app/style.css' + versionWeb + '"><body' + (theme === 'dark' ? ' class="sombre"' : '') +
+          '><main id="pages" tabindex="-1"><button id="ouvrir">Ouvrir Atelier 3D</button></main>' }));
+        await page.route(origine + base + '*', async route => {
+          const requete = route.request();
+          const action = new URL(requete.url()).pathname.slice(base.length);
+          if (requete.method() === 'GET') return route.fulfill({ json: {
+            etat: 'disponible', profil: 'profil_disponible', compte_associe: compte, version: '0.2.23',
+            derniere_actualisation: recent, derniere_lecture: maintenant, relecture_s: 30,
+            imprimantes: [{ id, nom: 'Kobra S1 · 1' }, { id: 'b'.repeat(32), nom: 'Kobra S1 · 2' }],
+            imprimante: selection, machine: { buse_c: mesure(20, recent), plateau_c: mesure(19, ancien) },
+            ace: { boitiers: [{ modele: 'ACE 2 Pro', mesures: {
+              temperature_c: mesure(21, recent), humidite_pct: mesure(0, ancien),
+            } }] },
+          } });
+          if (requete.headers()['x-csrf'] !== csrf) {
+            erreurs.push('Jeton CSRF manquant ou différent');
+            return route.fulfill({ status: 403, json: { ok: false } });
+          }
+          const corps = requete.postDataJSON();
+          ecritures.push([action, corps]);
+          if (action === 'compte') compte = true;
+          if (action === 'imprimante') selection = corps.id;
+          return route.fulfill({ json: { ok: true } });
+        });
+        await page.goto(origine + '/recette');
+        await page.evaluate(async ({ csrf, versionWeb }) => {
+          const { setCsrf } = await import('/app/connexion.js' + versionWeb);
+          const { ouvrirApp } = await import('/app/modules/atelier3d/atelier3d.js' + versionWeb);
+          setCsrf(csrf);
+          const source = document.querySelector('#ouvrir');
+          source.addEventListener('click', () => ouvrirApp({ source, autorise: () => true }));
+        }, { csrf, versionWeb });
+        const activer = cible => width < 1000 ? cible.tap() : cible.click();
+        await activer(page.locator('#ouvrir'));
+        const suivi = page.locator('.atelier3d-grille');
+        await suivi.getByText('ACE 2 Pro', { exact: true }).waitFor();
+        for (const index of [0, 1]) {
+          const dates = suivi.locator('section').nth(index).locator('time');
+          assert.deepEqual(await dates.allTextContents(), ['13:04:00', '29/11/2026 13:04:00']);
+          assert.deepEqual(await dates.evaluateAll(noeuds => noeuds.map(n => n.getAttribute('datetime'))), [recent, ancien]);
+        }
+        const bouton = page.getByRole('button', { name: 'Réglages', exact: true });
+        await activer(bouton);
+        const reglages = page.getByRole('region', { name: 'Réglages', exact: true });
+        await reglages.getByText('iPortail 0.2.23').waitFor();
+        assert.equal(await page.evaluate(() => document.activeElement.id), 'atelier3d-titre-reglages');
+        assert.equal(await reglages.getByText('Dernière actualisation', { exact: true }).locator('..').locator('time').first().getAttribute('datetime'), recent);
+        const grille = reglages.locator('.atelier3d-reglages-grille');
+        const rects = await grille.locator(':scope > *').evaluateAll(noeuds => noeuds.map(n => {
+          const { x, y, right } = n.getBoundingClientRect();
+          return { x, y, right };
+        }));
+        assert.equal(rects.length, 4);
+        assert.equal(new Set(rects.map(r => r.x)).size, width < 1000 ? 1 : 2);
+        if (width >= 1000) {
+          assert.equal(rects[0].y, rects[1].y);
+          assert.equal(rects[2].y, rects[3].y);
+        }
+        assert.ok(rects.every(r => r.x >= 0 && r.right <= width));
+        const choix = reglages.getByLabel('Imprimante suivie');
+        await choix.selectOption(id);
+        await reglages.getByText('Imprimante sélectionnée.').waitFor();
+        await choix.locator('option:checked').filter({ hasText: 'Kobra S1 · 1' }).waitFor({ state: 'attached' });
+        await activer(reglages.getByText('Compte Anycubic', { exact: true }));
+        await reglages.getByLabel('Adresse e-mail').fill('scene@example.invalid');
+        await reglages.getByLabel('Mot de passe Anycubic').fill('mot-de-passe-fictif');
+        await activer(reglages.getByRole('button', { name: 'Associer le compte' }));
+        await reglages.getByRole('button', { name: 'Reconnecter le compte' }).waitFor();
+        assert.equal(await reglages.getByLabel('Mot de passe Anycubic').inputValue(), '');
+        await activer(reglages.getByRole('button', { name: 'Reconnecter le compte' }));
+        await reglages.getByText('Compte reconnecté.').waitFor();
+        assert.deepEqual(ecritures.map(([action]) => action), ['imprimante', 'compte', 'reconnexion']);
+        assert.deepEqual(ecritures[0][1], { id });
+        assert.deepEqual(ecritures[2][1], {});
+        if (captures) await page.screenshot({
+          path: join(captures, `atelier-${width}-${theme}.png`),
+        });
+        await page.keyboard.press('Escape');
+        await bouton.waitFor();
+        assert.equal(await bouton.evaluate(n => n === document.activeElement), true);
+        assert.deepEqual(erreurs, []);
+        console.log(`${width} × ${height} ${theme} · OK`);
+      } finally {
+        await contexte.close();
+      }
+    }
+  }
+} finally {
+  await navigateur.close();
+  await app.arreterModules();
+  await new Promise(ok => app.admin.close(ok));
+  await rm(dossierDonnees, { recursive: true, force: true });
+}
