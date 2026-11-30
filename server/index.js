@@ -110,7 +110,8 @@ export function creerApplication(opts = {}) {
   const modules = creerModules({ ...contexteModules, manifestes, publicSeulement: role === 'public',
     desactives: new Set(etatCatalogue.desactives) });
   const catalogueApps = role === 'public' ? null : creerCatalogueApps({ dossierDonnees, racineModules, racineDistribution, env, journal,
-    versionPortail: paquet.version, modules, manifestes, creerInstance: (id, meta) => creerModule(id, meta, contexteModules) });
+    versionPortail: paquet.version, modules, manifestes, distribution: distribues, manifestesDistribues,
+    creerInstance: (id, meta) => creerModule(id, meta, contexteModules) });
   // Lues à la requête : le catalogue active et désactive des modules sans redémarrage.
   const applicationsPubliques = () => [...modules].filter(([, m]) => m.portee === 'publique').map(([id]) => id);
   const modulesAccessibles = session => [...modules].filter(([, m]) => m.portee === 'publique' || session || !m.sessionReelle).map(([id]) => id);

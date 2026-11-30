@@ -16,7 +16,7 @@ export function dossiersInterfaces(racine) {
 
 // Informations facultatives du catalogue d’apps. Un champ invalide est ignoré : il ne retire jamais le module.
 const textes = (v, n) => (Array.isArray(v) ? v : []).filter((x) => typeof x === 'string' && x.trim()).map((x) => x.trim().slice(0, 160)).slice(0, n);
-export function lireFiche(meta) {
+function lireFiche(meta) {
   const texte = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
   return {
     nom: texte(meta.libelle, 60) || texte(meta.nom, 60) || meta.id, description: texte(meta.description, 240), categorie: texte(meta.categorie, 30) || 'Autres',
