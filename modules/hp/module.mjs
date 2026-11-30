@@ -1,4 +1,3 @@
-
 // Le navigateur ouvre une route authentifiée fixe. La cible provient seulement de la configuration.
 export function creerModule({ env = {} } = {}) {
   return {

@@ -49,6 +49,7 @@ export async function ouvrirHP({ autorise = () => document.body.classList.contai
     el('span', { classe: 'hp-entete-icone' }, symbole()), el('span', { texte: 'Appareils' }), el('span', { classe: 'hp-separateur', 'aria-hidden': 'true' }, '/'), el('strong', { texte: 'HP DeskJet 2700' }));
   dialogue.append(entete, panneau);
   document.body.append(dialogue);
+  let lecture;
   const detruire = () => { lecture?.abort(); dialogue.remove(); };
   dialogue.addEventListener('close', detruire, { once: true });
   const origine = source ?? document.activeElement;
@@ -56,7 +57,6 @@ export async function ouvrirHP({ autorise = () => document.body.classList.contai
     autorise, source: origine });
   dialogue.showModal();
 
-  let lecture;
   function afficher(valeurs = [], d = {}) {
     const niveauNoir = lire(valeurs, 'Encre N.');
     const niveauCouleur = lire(valeurs, 'Encre coul');
