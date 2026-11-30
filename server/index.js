@@ -3,7 +3,8 @@ import { avecAppsServices } from './prive/apps-services.js';
 //  - PUBLIQUE (8080)  : lecture seule (GET/HEAD). C'est elle que Cloudflare expose.
 //  - ADMIN   (8081)   : la même chose + administration protégée par mot de passe. Réseau local seulement.
 import { creerEcouteAnnonces } from './prive/sources/annonces-lan.js';
-import { creerModules, proprietaireRoute, dossiersInterfaces, lireManifestesModules } from './prive/modules.js';
+import { creerModules, creerModule, proprietaireRoute, dossiersInterfaces, lireManifestesModules } from './prive/modules.js';
+import { creerCatalogueApps, empreinteDossierSync, lireDistribution, lireEtatCatalogue } from './prive/catalogue-apps.js';
 import { creerJournalConnexions, decrireConnexion } from './prive/journal-connexions.js';
 import { createServer } from 'node:http';
 import { nomsCameras } from './prive/sources/camera.js';
@@ -100,10 +101,28 @@ export function creerApplication(opts = {}) {
 
   const racineModules = opts.racineModules ?? join(RACINE, 'modules');
   const versionWeb = empreinteDossiers([join(RACINE, 'web', 'public'), join(RACINE, 'web', 'admin'), ...dossiersInterfaces(racineModules)]);
+  // Collection immuable de l’image : les modules optionnels n’y sont chargés qu’une fois installés (état dans le volume de données).
+  const racineDistribution = opts.racineDistribution ?? join(RACINE, 'distribution');
+  const etatCatalogue = role === 'public' ? { installes: [], desactives: [] } : lireEtatCatalogue(dossierDonnees, journal);
   const manifestes = lireManifestesModules(racineModules, journal);
-  const modules = creerModules({ racine: racineModules, env, dossierDonnees, journal, versionWeb, manifestes, publicSeulement: role === 'public' });
-  const applicationsPubliques = [...modules].filter(([, m]) => m.portee === 'publique').map(([id]) => id);
-  const modulesPublics = new Set(applicationsPubliques);
+  const distribues = lireDistribution(racineDistribution, journal);
+  const manifestesDistribues = lireManifestesModules(racineDistribution);
+  const installesDistribution = etatCatalogue.installes.filter(id => distribues.has(id) && manifestesDistribues.has(id) && !manifestes.has(id));
+  const versionsDistribuees = new Map();
+  for (const id of installesDistribution) {
+    // L’empreinte du paquet est contrôlée avant chaque chargement : un paquet modifié reste hors du registre.
+    try {
+      if (empreinteDossierSync(distribues.get(id).dossier) !== distribues.get(id).sha256) throw new Error();
+      versionsDistribuees.set(id, manifestesDistribues.get(id));
+    } catch { journal('[catalogue] Paquet ' + id + ' ignoré : contenu non conforme au catalogue.'); }
+  }
+  for (const [id, meta] of versionsDistribuees) manifestes.set(id, meta);
+  const modules = creerModules({ racine: racineModules, env, dossierDonnees, journal, versionWeb, manifestes, publicSeulement: role === 'public',
+    desactives: new Set(etatCatalogue.desactives) });
+  const catalogueApps = role === 'public' ? null : creerCatalogueApps({ dossierDonnees, racineModules, racineDistribution, env, journal,
+    versionPortail: paquet.version, modules, manifestes, creerInstance: (id, meta) => creerModule(id, meta, { racine: racineModules, env, dossierDonnees, journal, versionWeb }) });
+  // Lues à la requête : le catalogue active et désactive des modules sans redémarrage.
+  const applicationsPubliques = () => [...modules].filter(([, m]) => m.portee === 'publique').map(([id]) => id);
   const modulesAccessibles = session => [...modules].filter(([, m]) => m.portee === 'publique' || session || !m.sessionReelle).map(([id]) => id);
   // Coffre de clés : adresses et clés saisies dans l'interface, chiffrées dans le dossier de données (jamais dans le rôle public).
   const camerasEmbarquees = role === 'prive';
@@ -529,10 +548,10 @@ export function creerApplication(opts = {}) {
     const lien = /^\/api\/partage\/([A-Za-z0-9_-]{22})\/(info|acces|liste|fichier|zip)$/.exec(chemin);
     if (lien) return servirPartage(req, res, lien[1], lien[2]);
     if (chemin === '/health') return repondreJson(res, 200, { ok: true }, { 'Cache-Control': 'no-store' });
-    if (chemin === '/api/modules') return repondreJson(res, 200, { modules: applicationsPubliques }, { 'Cache-Control': 'no-store' });
+    if (chemin === '/api/modules') return repondreJson(res, 200, { modules: applicationsPubliques() }, { 'Cache-Control': 'no-store' });
     if (chemin === '/api/disposition') {
-      const d = projectionPublique(stockage.lire(), modulesPublics);
-      return repondreJson(res, 200, { ...d, modulesActifs: applicationsPubliques }, { 'Cache-Control': 'no-store' });
+      const d = projectionPublique(stockage.lire(), new Set(applicationsPubliques()));
+      return repondreJson(res, 200, { ...d, modulesActifs: applicationsPubliques() }, { 'Cache-Control': 'no-store' });
     }
     const routeVitrine = /^\/api\/vitrine\/([a-f0-9]{24})$/.exec(chemin);
     if (routeVitrine) {
@@ -665,7 +684,7 @@ export function creerApplication(opts = {}) {
     const ouvert = accesLocalSansMotDePasse(req, ecriture);
     const lireAppleTv = chemin === '/admin/api/prive/service/appletv';
     const telecommande = chemin === '/admin/api/prive/telecommande';
-    const sessionObligatoire = ['/admin/api/prive/journal-connexions', '/admin/api/prive/appareils-detectes'].includes(chemin) || telecommande || lireAppleTv || /^\/admin\/api\/prive\/(?:camera|reseau|freebox\/(?:details|droits)|maison\/activite|echeances|services-supervises|notifications\/(?:centre|discord))(?:\/|$)/.test(chemin)
+    const sessionObligatoire = ['/admin/api/prive/journal-connexions', '/admin/api/prive/appareils-detectes'].includes(chemin) || telecommande || lireAppleTv || /^\/admin\/api\/prive\/(?:camera|reseau|catalogue-apps|freebox\/(?:details|droits)|maison\/activite|echeances|services-supervises|notifications\/(?:centre|discord))(?:\/|$)/.test(chemin)
       || (/^\/admin\/api\/prive\/actualites(?:\/|$)/.test(chemin) && !essaiLocal(req));
     const sessionReelle = auth.session(req, { passif: req.method === 'GET' && (chemin.startsWith('/admin/api/prive/') || chemin === '/admin/api/etat') });
     const s = sessionReelle || (ouvert && !sessionObligatoire ? { jeton: 'essai', csrf: 'essai' } : null);
@@ -755,6 +774,24 @@ export function creerApplication(opts = {}) {
     // Tout ce qui suit exige une session ; les écritures exigent en plus le jeton anti-CSRF.
     if (!s) return repondreErreur(res, 401);
     if (ecriture && !egalSansFuite(req.headers['x-csrf'] || '', s.csrf)) return repondreErreur(res, 403);
+
+    // Catalogue des apps : lecture et opérations réservées à une vraie session administrateur (jamais l’accès local sans mot de passe).
+    const routeCatalogue = /^\/admin\/api\/prive\/catalogue-apps(?:\/([a-z][a-z0-9-]*)\/(installer|activer|desactiver))?$/.exec(chemin);
+    if (routeCatalogue) {
+      const cache = { 'Cache-Control': 'no-store' };
+      if (!catalogueApps) return repondreErreur(res, 404);
+      if (!sessionReelle) return repondreErreur(res, 401);
+      const [, idApp, operation] = routeCatalogue;
+      if (!idApp) {
+        if (req.method !== 'GET') { res.setHeader('Allow', 'GET'); return repondreErreur(res, 405); }
+        return repondreJson(res, 200, await catalogueApps.lister(true), cache);
+      }
+      if (req.method !== 'POST') { res.setHeader('Allow', 'POST'); return repondreErreur(res, 405); }
+      const resultat = await catalogueApps[operation](idApp);
+      if (!resultat.ok) return repondreJson(res, resultat.statut, { ok: false, code: resultat.code, erreur: resultat.erreur,
+        ...(resultat.dependances ? { dependances: resultat.dependances } : {}), ...(resultat.dependants ? { dependants: resultat.dependants } : {}) }, cache);
+      return repondreJson(res, 200, resultat, cache);
+    }
 
     if (telecommande) {
       const cache = { 'Cache-Control': 'no-store' };

@@ -2,5 +2,15 @@
   "id": "synology",
   "nom": "Synology",
   "portee": "privee",
-  "sessionReelle": true
+  "sessionReelle": true,
+  "libelle": "Synology",
+  "categorie": "Appareils",
+  "description": "NAS Synology : disques, santé et paquets.",
+  "prerequis": [
+    "NAS joignable depuis le serveur",
+    "Compte DSM à renseigner"
+  ],
+  "widgets": [
+    "Synology (disques, santé)"
+  ]
 }

@@ -998,3 +998,24 @@ body .ios-fenetre .ios-liste-col .ios-groupe { margin-bottom: 6px; }
 }
 /* « Se déconnecter » : bouton neutre à texte rouge, comme une action destructive d'iOS, plutôt qu'une pastille bleue. */
 .ios-fenetre .compte-deconnexion { background: var(--reg-carte); }
+
+/* Catalogue d'apps (Réglages > Apps) */
+.ios-fenetre .cat-segmente { display: flex; gap: 2px; padding: 3px; margin: 0 0 18px; border-radius: 12px; background: rgba(118, 118, 128, .16); }
+.ios-fenetre .cat-segmente button { flex: 1; min-width: 0; min-height: 36px; padding: 5px 8px; border: 0; border-radius: 9px; background: transparent; color: inherit; font: inherit; font-size: calc(14px * var(--echelle-texte, 1)); font-weight: 600; cursor: pointer; }
+.ios-fenetre .cat-segmente button.choisie { background: #fff; color: #000; box-shadow: 0 1px 4px rgba(0, 0, 0, .18); }
+body.sombre .ios-fenetre .cat-segmente button.choisie { background: #636366; color: #fff; }
+.ios-fenetre .cat-segmente button:focus-visible { outline: 3px solid #0a84ff; outline-offset: 1px; }
+.ios-fenetre .cat-hero { justify-items: start; }
+.ios-fenetre .cat-hero .ios-pict { width: 76px; height: 76px; border-radius: 18px; }
+.ios-fenetre .cat-hero .ios-pict svg { width: 42px; height: 42px; }
+.cat-bouton { justify-self: start; margin-block-start: 8px; min-height: 36px; padding: 6px 22px; border: 0; border-radius: 18px; font: inherit; font-weight: 700;
+  font-size: calc(15px * var(--echelle-texte, 1)); color: #fff; background: #0a84ff; cursor: pointer; }
+.cat-bouton.secondaire { color: #0a84ff; background: rgba(10, 132, 255, .14); }
+.cat-bouton:disabled, .cat-bouton[aria-busy='true'] { opacity: .6; cursor: progress; }
+span.cat-bouton { display: inline-flex; align-items: center; }
+.cat-bouton:focus-visible { outline: 3px solid #0a84ff; outline-offset: 3px; }
+.ios-ligne.cat-texte { height: auto; min-height: 0; align-items: flex-start; white-space: normal; line-height: 1.4; padding-block: 11px; font-size: calc(15px * var(--echelle-texte, 1)); }
+.ios-ligne.cat-texte span { white-space: normal; overflow-wrap: anywhere; }
+.cat-consequences { margin: 0 0 12px; padding-inline-start: 1.2em; text-align: start; font-size: calc(14px * var(--echelle-texte, 1)); line-height: 1.4; }
+.ios-fenetre .cat-statut { min-height: 1.35em; margin: 0 16px 18px; }
+.ios-fenetre .cat-statut:empty { margin: 0; min-height: 0; }

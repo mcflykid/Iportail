@@ -8,6 +8,8 @@ Dans `manifest.json`, `id` doit correspondre au nom du dossier et suivre le form
 
 Le booléen facultatif `sessionReelle` vaut `false` par défaut. Pour un module privé, `true` maintient l’obligation de session pour le catalogue et les ressources de l’application même en mode local sans mot de passe. Les routes serveur conservent leurs propres contrôles. Les placements enregistrés d’un module omis ou désactivé sont conservés dans la disposition et masqués par le catalogue actif.
 
+Le catalogue d’apps (Réglages > Apps, voir `docs/catalogue-apps.md`) lit des champs facultatifs du manifeste : `libelle`, `categorie`, `description`, `version`, `iportailMin`, `prerequis[]`, `widgets[]`, `dependances[]`, `indispensable`. Les modules optionnels vivent dans `distribution/<id>/` (collection immuable de l’image, empreintes dans `distribution/catalogue.json`, à régénérer avec `node outils/empreintes-distribution.mjs --ecrire`). L’installation enregistre seulement un état dans `DATA_DIR/modules-catalogue.json` ; `MODULES_DESACTIVES` reste prioritaire.
+
 Le dossier `portail/` et le fichier serveur `module.mjs` sont facultatifs. En rôle privé, le registre utilise les exports du module ou le résultat de `creerModule` si cette fonction est fournie. Un résultat vide écarte l’entrée. Un manifeste illisible ou invalide et une erreur d’initialisation écartent le module concerné avec un diagnostic limité à son ID. Une instance de rôle public retient uniquement les manifestes publics et ne charge aucun `module.mjs`.
 
 Chaque module doit pouvoir être désactivé par `MODULES_DESACTIVES` ou omis de la construction. Tester le démarrage et le fonctionnement des autres apps après ce retrait. Les pages privées et les opérations d’écriture exigent une authentification serveur.

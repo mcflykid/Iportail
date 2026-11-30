@@ -2,5 +2,14 @@
   "id": "hp",
   "nom": "HP DeskJet 2700",
   "portee": "privee",
-  "sessionReelle": true
+  "sessionReelle": true,
+  "libelle": "HP DeskJet 2700",
+  "categorie": "Appareils",
+  "description": "État de l’imprimante, niveaux d’encre et tableau de bord.",
+  "prerequis": [
+    "Imprimante HP déclarée dans la configuration du serveur"
+  ],
+  "widgets": [
+    "Imprimante HP"
+  ]
 }

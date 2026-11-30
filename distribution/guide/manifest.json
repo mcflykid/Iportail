@@ -1,0 +1,12 @@
+{
+  "id": "guide",
+  "nom": "Guide iPortail",
+  "libelle": "Guide iPortail",
+  "portee": "privee",
+  "categorie": "Utilitaires",
+  "description": "Mode d’emploi intégré : catalogue d’apps, raccourcis, widgets et navigation d’iPortail.",
+  "version": "1.0.0",
+  "iportailMin": "0.2.22",
+  "prerequis": [],
+  "widgets": []
+}

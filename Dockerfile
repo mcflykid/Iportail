@@ -40,6 +40,8 @@ COPY --from=compilation-go2rtc /go2rtc-portail /usr/local/bin/go2rtc-portail
 COPY --from=compilation-go2rtc /licences-go2rtc/ /usr/share/licenses/go2rtc/
 COPY package.json ./
 COPY modules ./modules
+# Collection immuable des modules optionnels : le catalogue d’apps n’y ajoute rien, il enregistre seulement leur installation dans /donnees.
+COPY distribution ./distribution
 RUN for script in modules/*/installer-image.sh; do if [ -f "$script" ]; then sh "$script" || exit 1; fi; done
 COPY server ./server
 COPY web ./web

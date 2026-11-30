@@ -1,5 +1,11 @@
 {
   "id": "fichiers",
   "nom": "Fichiers",
-  "portee": "privee"
+  "portee": "privee",
+  "libelle": "Fichiers",
+  "categorie": "Utilitaires",
+  "description": "Explorateur de fichiers du serveur avec partage par lien.",
+  "prerequis": [
+    "Dossier racine défini côté serveur (FICHIERS_RACINE)"
+  ]
 }

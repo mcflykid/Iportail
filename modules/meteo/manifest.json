@@ -1,5 +1,15 @@
 {
   "id": "meteo",
   "nom": "Météo",
-  "portee": "publique"
+  "portee": "publique",
+  "libelle": "Météo",
+  "categorie": "Information",
+  "description": "Prévisions, vigilance et widgets météo.",
+  "prerequis": [
+    "Localisation à choisir"
+  ],
+  "widgets": [
+    "Météo",
+    "Vigilance"
+  ]
 }

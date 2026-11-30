@@ -2,5 +2,15 @@
   "id": "appletv",
   "nom": "Apple TV",
   "portee": "privee",
-  "sessionReelle": true
+  "sessionReelle": true,
+  "libelle": "Apple TV",
+  "categorie": "Appareils",
+  "description": "Télécommande et état de l’Apple TV du réseau local.",
+  "prerequis": [
+    "Apple TV sur le même réseau",
+    "Jumelage à effectuer dans l’app"
+  ],
+  "widgets": [
+    "Apple TV"
+  ]
 }

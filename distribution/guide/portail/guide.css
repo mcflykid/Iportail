@@ -1,0 +1,3 @@
+.guide-contenu { display: grid; gap: 18px; align-content: start; }
+.guide-rubrique h2 { margin: 0 0 6px; }
+.guide-rubrique ul { margin: 0; padding-inline-start: 1.2em; display: grid; gap: 6px; color: var(--app-texte); line-height: 1.4; }

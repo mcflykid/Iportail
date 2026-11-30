@@ -280,6 +280,8 @@ function majStatut() {
 }
 
 async function demarrer() {
+  // Le catalogue d'apps a changé les modules actifs : l'accueil se redessine sans recharger la page.
+  addEventListener('modules-actifs', (e) => { if (Array.isArray(e.detail) && disposition) { disposition = { ...disposition, modulesActifs: e.detail }; definirModules(e.detail); afficher(); } });
   addEventListener('session-expiree', () => {
     versionSession++;
     memoriserMasquagePrivees(false);
@@ -420,6 +422,20 @@ async function demarrer() {
     }
   };
   $('pages').addEventListener('click', clicSysteme); $('dock').addEventListener('click', clicSysteme);
+  // Voie explicite pour lancer une app depuis Réglages (catalogue) : un relais éphémère dans #pages repasse par
+  // les gestionnaires communs, donc par les mêmes contrôles d'accès que depuis l'accueil.
+  addEventListener('ouvrir-app-systeme', async (e) => {
+    // Réglages se ferme avec une animation : attendre que l'éditeur ait rendu la main avant de contrôler l'accès.
+    for (let i = 0; i < 40 && enEdition; i++) await new Promise((fin) => setTimeout(fin, 25));
+    const id = String(e.detail?.id ?? '');
+    if (!/^[a-z][a-z0-9-]*$/.test(id)) return;
+    if (!moduleDisponible(id)) { avis('Cette app n’est pas disponible.'); return; }
+    const publique = APPS_SOURCES[id]?.publique === true || ['actualites', 'calendrier', 'reglages'].includes(id);
+    if (!publique && !autoriseAppPrivee()) { avis('Ouverture impossible pour le moment.'); return; }
+    const relais = el('button', { type: 'button', hidden: true, 'data-systeme': id });
+    $('pages').append(relais);
+    try { relais.click(); } finally { relais.remove(); }
+  });
   addEventListener('click', (e) => {
     const bouton = e.target.closest?.('[data-onglet-maison]');
     if (!bouton || !deverrouille || !privees || enEdition) return;

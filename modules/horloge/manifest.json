@@ -1,5 +1,11 @@
 {
   "id": "horloge",
   "nom": "Horloge",
-  "portee": "publique"
+  "portee": "publique",
+  "libelle": "Horloge",
+  "categorie": "Utilitaires",
+  "description": "Horloge, fuseaux horaires et minuteur.",
+  "widgets": [
+    "Horloge"
+  ]
 }

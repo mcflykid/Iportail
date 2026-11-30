@@ -1,5 +1,14 @@
 {
   "id": "calendrier",
   "nom": "Calendrier",
-  "portee": "publique"
+  "portee": "publique",
+  "libelle": "Calendrier",
+  "categorie": "Information",
+  "description": "Vues Jour, Semaine et Mois et widgets d’agenda.",
+  "prerequis": [
+    "Un calendrier à relier pour afficher des événements"
+  ],
+  "widgets": [
+    "Calendrier (prochains événements)"
+  ]
 }

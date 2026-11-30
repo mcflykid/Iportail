@@ -1,5 +1,15 @@
 {
   "id": "maison",
   "nom": "Maison",
-  "portee": "privee"
+  "portee": "privee",
+  "libelle": "Maison",
+  "categorie": "Maison",
+  "description": "Lumières, scènes, énergie et consommation du foyer.",
+  "prerequis": [
+    "Équipements ou compteur à relier pour voir des mesures"
+  ],
+  "widgets": [
+    "Énergie",
+    "Lumières"
+  ]
 }

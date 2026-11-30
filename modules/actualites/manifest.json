@@ -1,5 +1,14 @@
 {
   "id": "actualites",
   "nom": "Actualités",
-  "portee": "publique"
+  "portee": "publique",
+  "libelle": "Actualités",
+  "categorie": "Information",
+  "description": "Flux d’actualités du portail, avec lecture des articles et widgets d’aperçu.",
+  "prerequis": [
+    "Au moins une source d’actualités à ajouter dans l’app"
+  ],
+  "widgets": [
+    "Actualités (aperçu)"
+  ]
 }

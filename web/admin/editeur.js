@@ -1,5 +1,5 @@
 import { FORMATS_WIDGETS } from '/app/formats-widgets.js';
-import { redirigerElectriciteHistorique, redirigerReseauHistorique } from '/app/modules-apps.js';
+import { definirModules, redirigerElectriciteHistorique, redirigerReseauHistorique } from '/app/modules-apps.js';
 import { fabriquerWidget } from '/app/widgets.js';
 import { FUSEAU_DEFAUT, NOMS_SERVEURS, VARIANTES_WIDGETS, VILLES_DEFAUT, varianteWidget, villeDuFuseau } from '/app/widgets-variantes.js';
 import { widgetReservePrive } from '/app/widgets-visibilite.js';
@@ -2578,6 +2578,8 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
       return null;
     },
     modele: () => modele, ressources: () => ressources,
+    // Le catalogue a changé la disponibilité d'un module : l'accueil et la recherche suivent sans recharger la page.
+    modulesActifs: (liste) => { modele.modulesActifs = liste; definirModules(liste); redessiner(); dispatchEvent(new CustomEvent('modules-actifs', { detail: liste })); },
     pageActuelle: () => Math.min(pageReelle(), F().pages.length - 1),
     enregistrerWidgetConteneurs,
     retirerPlacementApp: (id, dock) => retirerPlacement({

@@ -2,5 +2,15 @@
   "id": "freebox",
   "nom": "Freebox",
   "portee": "privee",
-  "sessionReelle": true
+  "sessionReelle": true,
+  "libelle": "Freebox",
+  "categorie": "Appareils",
+  "description": "Box Internet : appareils connectés, Wi-Fi, carte du réseau.",
+  "prerequis": [
+    "Freebox joignable depuis le serveur",
+    "Autorisation de l’app sur la Freebox"
+  ],
+  "widgets": [
+    "Freebox (débit, appareils)"
+  ]
 }

@@ -1,0 +1,13 @@
+{
+  "id": "demo-notes",
+  "nom": "Notes de démonstration",
+  "libelle": "Notes",
+  "portee": "privee",
+  "sessionReelle": true,
+  "categorie": "Utilitaires",
+  "description": "Module fictif de test : carnet de notes.",
+  "version": "1.0.0",
+  "iportailMin": "0.2.0",
+  "prerequis": ["Aucun réglage requis"],
+  "widgets": ["Notes (dernière note)"]
+}

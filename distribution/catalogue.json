@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "paquets": [
+    {
+      "id": "guide",
+      "version": "1.0.0",
+      "sha256": "04818e850220b1c8eea56cdaf94ac2fa25a62edffd8ff1cc39a20d7615b70fc4"
+    }
+  ]
+}

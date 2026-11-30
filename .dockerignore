@@ -4,6 +4,8 @@
 !package.json
 !modules/
 !modules/**
+!distribution/
+!distribution/**
 modules/*/tests/
 modules/*/docs/
 **/__pycache__

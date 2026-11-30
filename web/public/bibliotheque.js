@@ -27,7 +27,7 @@ export const CATEGORIES = [
   ['Appareils', ['freebox', 'synology', 'systeme:freebox', 'systeme:synology', 'systeme:serveur', 'systeme:playstation', 'systeme:xbox', 'systeme:appletv', 'systeme:atelier3d', 'hp', 'imprimante']],
   ['Serveur', ['admin']],
   ['Maison', ['homeassistant', 'systeme:maison']],
-  ['Utilitaires', ['systeme:reglages', 'systeme:fichiers', 'systeme:horloge', 'systeme:meteo']],   // apps natives du portail : jamais supprimées, toujours dans la bibliothèque
+  ['Utilitaires', ['systeme:reglages', 'systeme:fichiers', 'systeme:guide', 'systeme:horloge', 'systeme:meteo']],   // apps natives du portail : jamais supprimées, toujours dans la bibliothèque
 ];
 export function categoriser(liste) {   // liste : [[id, app]] → [{ nom, apps }]
   const connues = new Set(CATEGORIES.flatMap(([, ids]) => ids));

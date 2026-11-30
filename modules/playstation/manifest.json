@@ -2,5 +2,15 @@
   "id": "playstation",
   "nom": "PlayStation",
   "portee": "privee",
-  "sessionReelle": true
+  "sessionReelle": true,
+  "libelle": "PlayStation",
+  "categorie": "Appareils",
+  "description": "Profil, amis et activité de la console PlayStation.",
+  "prerequis": [
+    "Compte PlayStation à associer",
+    "Python embarqué dans l’image"
+  ],
+  "widgets": [
+    "PlayStation"
+  ]
 }

@@ -2,5 +2,15 @@
   "id": "atelier3d",
   "nom": "Atelier 3D",
   "portee": "privee",
-  "sessionReelle": true
+  "sessionReelle": true,
+  "libelle": "Atelier 3D",
+  "categorie": "Appareils",
+  "description": "Suivi des imprimantes 3D et du filament.",
+  "prerequis": [
+    "Compte ou imprimante 3D à relier",
+    "Accès Cloud à configurer"
+  ],
+  "widgets": [
+    "Atelier 3D"
+  ]
 }

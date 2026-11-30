@@ -14,6 +14,19 @@ export function dossiersInterfaces(racine) {
     .map(e => join(racine, e.name, 'portail')).filter(chemin => existsSync(chemin)).sort();
 }
 
+// Informations facultatives du catalogue d’apps. Un champ invalide est ignoré : il ne retire jamais le module.
+const textes = (v, n) => (Array.isArray(v) ? v : []).filter((x) => typeof x === 'string' && x.trim()).map((x) => x.trim().slice(0, 160)).slice(0, n);
+export function lireFiche(meta) {
+  const texte = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
+  return {
+    nom: texte(meta.libelle, 60) || texte(meta.nom, 60) || meta.id, description: texte(meta.description, 240), categorie: texte(meta.categorie, 30) || 'Autres',
+    version: /^\d+\.\d+\.\d+$/.test(meta.version ?? '') ? meta.version : null,
+    iportailMin: /^\d+\.\d+\.\d+$/.test(meta.iportailMin ?? '') ? meta.iportailMin : null,
+    prerequis: textes(meta.prerequis, 8), widgets: textes(meta.widgets, 12),
+    dependances: textes(meta.dependances, 8).filter(identifiantModuleValide), indispensable: meta.indispensable === true,
+  };
+}
+
 export function lireManifestesModules(racine, journal = () => {}) {
   const manifestes = new Map();
   if (!existsSync(racine)) return manifestes;
@@ -26,7 +39,7 @@ export function lireManifestesModules(racine, journal = () => {}) {
       const meta = JSON.parse(readFileSync(fichier, 'utf8'));
       if (meta.id !== id || !['publique', 'privee'].includes(meta.portee)) throw new Error();
       if (meta.sessionReelle !== undefined && typeof meta.sessionReelle !== 'boolean') throw new Error();
-      manifestes.set(id, { portee: meta.portee, sessionReelle: meta.sessionReelle === true });
+      manifestes.set(id, { portee: meta.portee, sessionReelle: meta.sessionReelle === true, fiche: lireFiche(meta), dossier: join(racine, id) });
     } catch {
       journal('[modules] Impossible de charger le module ' + id + '.');
     }
@@ -35,26 +48,33 @@ export function lireManifestesModules(racine, journal = () => {}) {
 }
 
 export function creerModules({ racine, env, dossierDonnees, journal, versionWeb, publicSeulement = false,
-  manifestes = lireManifestesModules(racine, journal) }) {
-  const ignores = new Set((env.MODULES_DESACTIVES || '').split(',').map(id => id.trim()));
+  manifestes = lireManifestesModules(racine, journal), desactives = new Set() }) {
+  const ignores = new Set([...(env.MODULES_DESACTIVES || '').split(',').map(id => id.trim()), ...desactives]);
   const modules = new Map();
   for (const [id, meta] of manifestes) {
     if (ignores.has(id) || (publicSeulement && meta.portee !== 'publique')) continue;
-    const dossier = join(racine, id);
-    try {
-      let instance = {};
-      if (!publicSeulement && existsSync(join(dossier, 'module.mjs'))) {
-        const api = charger(join(dossier, 'module.mjs'));
-        instance = api.creerModule ? api.creerModule({ env, dossierDonnees, journal }) : api;
-        if (!instance) continue;
-      }
-      modules.set(id, { ...instance, ...meta, servirInterface: existsSync(join(dossier, 'portail'))
-        ? creerStatique(join(dossier, 'portail'), { cache: 'private, no-cache', version: versionWeb }) : null });
-    } catch {
-      journal('[modules] Impossible de charger le module ' + id + '.');
-    }
+    const instance = creerModule(id, meta, { racine, env, dossierDonnees, journal, versionWeb, publicSeulement });
+    if (instance) modules.set(id, instance);
   }
   return modules;
+}
+
+// Instancie un seul module. Le dossier vient du manifeste : intégré (modules/) ou distribué avec l’image.
+export function creerModule(id, meta, { racine, env, dossierDonnees, journal, versionWeb, publicSeulement = false }) {
+  const dossier = meta.dossier ?? join(racine, id);
+  try {
+    let instance = {};
+    if (!publicSeulement && existsSync(join(dossier, 'module.mjs'))) {
+      const api = charger(join(dossier, 'module.mjs'));
+      instance = api.creerModule ? api.creerModule({ env, dossierDonnees, journal }) : api;
+      if (!instance) return null;
+    }
+    return { ...instance, ...meta, servirInterface: existsSync(join(dossier, 'portail'))
+      ? creerStatique(join(dossier, 'portail'), { cache: 'private, no-cache', version: versionWeb }) : null };
+  } catch {
+    journal('[modules] Impossible de charger le module ' + id + '.');
+    return null;
+  }
 }
 
 // Les chemins historiques restent réservés lorsque le dossier de l’application a été retiré.

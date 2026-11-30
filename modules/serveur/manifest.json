@@ -2,5 +2,12 @@
   "id": "serveur",
   "nom": "Serveur",
   "portee": "privee",
-  "sessionReelle": true
+  "sessionReelle": true,
+  "libelle": "Serveur",
+  "categorie": "Appareils",
+  "description": "Santé du serveur : processeur, mémoire, disques et services.",
+  "widgets": [
+    "Serveur (mesures)",
+    "Disques"
+  ]
 }
