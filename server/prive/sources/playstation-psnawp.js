@@ -1,15 +1,12 @@
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { LIBELLE_DISPONIBILITE, LIBELLE_ETAT, NOM_PLATEFORME, libellePresence } from './playstation-presence.js';
 
 const script = fileURLToPath(new URL('../../../modules/playstation/lecteur.py', import.meta.url));
 const liste = (v) => Array.isArray(v) ? v : [];
 const entier = (v) => Number.isSafeInteger(v) && v >= 0 ? v : null;
 const texte = (v, max = 120) => typeof v === 'string' && v.trim() && v.length <= max ? v.trim() : null;
-const ETATS_PRESENCE = { online: 'En ligne', offline: 'Hors ligne' };
-const NOM_PLATEFORME = { PS4: 'PS4', PS5: 'PS5', MOBILE_APP: 'Appli mobile', PSPC: 'PC' };
-const DISPONIBILITE = { ...ETATS_PRESENCE, available: 'Disponible', availableToPlay: 'Disponible', unavailable: 'Indisponible' };
 const ACCES_PRESENCE = { accessible: 'Accessible', inaccessible: 'Inaccessible', refused: 'Refusé' };
-const enumere = (catalogue, valeur) => typeof valeur === 'string' && Object.hasOwn(catalogue, valeur) ? catalogue[valeur] : null;
 let worker = null;
 
 function demarrerWorker(npsso, python) {
@@ -81,11 +78,11 @@ export function creerPlayStationPsnawp(env, executer = executerPython, inscrireA
     const avatars = liste(brut?.avatars);
     const urlAvatar = ['xl', 'l', 'm', 's'].map((taille) => avatars.find((a) => a?.size === taille)?.url)
       .find((url) => typeof url === 'string' && /^https:\/\//.test(url));
-    const statutCompte = enumere(ETATS_PRESENCE, brut?.presence_account_status);
-    const statutConsole = enumere(ETATS_PRESENCE, brut?.presence_platform_status);
-    const plateforme = enumere(NOM_PLATEFORME, brut?.presence_platform);
-    const accesPresence = enumere(ACCES_PRESENCE, brut?.presence_access) ?? 'Inconnue';
-    const etatPublie = statutCompte ?? enumere(ETATS_PRESENCE, brut?.presence_availability);
+    const statutCompte = libellePresence(LIBELLE_ETAT, brut?.presence_account_status);
+    const statutConsole = libellePresence(LIBELLE_ETAT, brut?.presence_platform_status);
+    const plateforme = libellePresence(NOM_PLATEFORME, brut?.presence_platform);
+    const accesPresence = libellePresence(ACCES_PRESENCE, brut?.presence_access) ?? 'Inconnue';
+    const etatPublie = statutCompte ?? libellePresence(LIBELLE_ETAT, brut?.presence_availability);
     const consoleActive = accesPresence === 'Accessible' && (etatPublie === 'En ligne' || !etatPublie && statutConsole === 'En ligne');
     const titre = consoleActive ? texte(brut?.game_title) : null;
     const statut = accesPresence === 'Refusé' ? 'Présence inaccessible'
@@ -94,7 +91,7 @@ export function creerPlayStationPsnawp(env, executer = executerPython, inscrireA
           : etatPublie ?? (statutConsole ? 'Console ' + statutConsole.toLowerCase() : 'Présence du compte inconnue');
     const lignes = [['Niveau', entier(brut?.trophy_level)], ['Progression', entier(brut?.progress)],
       ['Statut', statut], ['Présence compte', statutCompte ?? 'Inconnue'],
-      ['Disponibilité', enumere(DISPONIBILITE, brut?.presence_availability) ?? 'Inconnue'],
+      ['Disponibilité', libellePresence(LIBELLE_DISPONIBILITE, brut?.presence_availability) ?? 'Inconnue'],
       ['Plateforme', plateforme ?? 'Inconnue'], ['Statut console', statutConsole ?? 'Inconnu'],
       ['Accès présence', accesPresence],
       ...compteurs, ['Total', total], ['Dern. conn', texte(brut?.last_online)],
