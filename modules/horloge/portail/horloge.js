@@ -4,14 +4,10 @@ import { VILLES_DEFAUT, villeDuFuseau } from '/app/widgets-variantes.js';
 import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
 import { fuseauxHorloge, decalageMinutes, ecartJours, libelleDecalage, frise } from './horloge-modele.js';
 
-function chargerStyle() {
-  if (document.querySelector('link[data-app-source-style]')) return;
-  document.head.append(el('link', { rel: 'stylesheet', href: '/app/app-source.css', 'data-app-source-style': '' }));
-}
-
-function chargerStyleHorloge() {
-  if (document.querySelector('link[data-horloge-style]')) return;
-  document.head.append(el('link', { rel: 'stylesheet', href: '/app/modules/horloge/horloge.css', 'data-horloge-style': '' }));
+// Chaque feuille porte un attribut marqueur : elle n’est ajoutée qu’une fois, même si l’app est rouverte.
+function chargerFeuille(href, marqueur) {
+  if (document.querySelector(`link[${marqueur}]`)) return;
+  document.head.append(el('link', { rel: 'stylesheet', href, [marqueur]: '' }));
 }
 
 // Précise les heures sautées ou répétées par un changement d'heure de la référence, pour ne pas laisser croire à une case manquante.
@@ -28,8 +24,8 @@ const majuscule = (texte) => texte.replace(/^./, (c) => c.toLocaleUpperCase());
 export function ouvrirApp({ source, autorise = () => true, maintenant = () => new Date() } = {}) {
   if (!autorise() || document.body.classList.contains('edition')) return null;
   if (restaurerFenetre('horloge')) return document.querySelector('[data-app-horloge]');
-  chargerStyle();
-  chargerStyleHorloge();
+  chargerFeuille('/app/app-source.css', 'data-app-source-style');
+  chargerFeuille('/app/modules/horloge/horloge.css', 'data-horloge-style');
   const fuseaux = fuseauxHorloge(fuseauReglages(), VILLES_DEFAUT);
   const reference = fuseaux[0];
   const locale = localeReglages();
