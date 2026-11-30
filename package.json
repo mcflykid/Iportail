@@ -1,6 +1,6 @@
 {
   "name": "iportail",
-  "version": "0.2.22",
+  "version": "0.2.23",
   "description": "Iportail : un conteneur et des applications modulaires.",
   "private": true,
   "type": "module",
