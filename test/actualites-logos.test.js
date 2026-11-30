@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { lireDocumentFlux } from '../server/actualites/formats.js';
-import { logoValide, typeLogo, telechargerLogo } from '../server/actualites/reseau.js';
+import { logoValide, typeLogo, telechargerLogo } from '../modules/actualites/serveur/reseau.js';
 
 const rss = (image) => `<?xml version="1.0"?><rss version="2.0"><channel><title>Chaîne</title>${image}
   <item><title>Article</title><link>https://exemple.org/a</link><guid>1</guid></item></channel></rss>`;

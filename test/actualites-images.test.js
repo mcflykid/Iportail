@@ -192,7 +192,7 @@ test('les cartes sans miniature RSS récupèrent une image éditoriale et les pa
 });
 
 test('les métadonnées éditoriales refusent les destinations privées et les redirections', async () => {
-  const { telechargerPageArticle } = await import('../server/actualites/reseau.js');
+  const { telechargerPageArticle } = await import('../modules/actualites/serveur/reseau.js');
   let demandes = 0;
   const options = { resoudre: async () => [{ address: '93.184.216.34', family: 4 }],
     requete: async () => { demandes++; return { statut: 302, entetes: { location: 'https://ailleurs.example/' } }; } };

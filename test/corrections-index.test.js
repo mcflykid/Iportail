@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { creerApplication } from './serveur-fixture.mjs';
 import { creerFichiers } from '../server/prive/fichiers.js';
-import { creerPartages } from '../server/prive/partages.js';
+import { creerPartages } from '../modules/fichiers/serveur/partages.js';
 import { cleAdresse } from '../server/securite.js';
 
 const ecouter = (s) => new Promise((r) => s.listen(0, '127.0.0.1', () => r('http://127.0.0.1:' + s.address().port)));

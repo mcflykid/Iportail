@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { creerFichiers } from '../server/prive/fichiers.js';
-import { creerPartages } from '../server/prive/partages.js';
+import { creerPartages } from '../modules/fichiers/serveur/partages.js';
 
 async function repertoire(t) {
   const dossier = await mkdtemp(join(tmpdir(), 'nexus-durabilite-'));

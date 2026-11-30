@@ -5,7 +5,7 @@ import { once } from 'node:events';
 import { mkdtemp, mkdir, writeFile, appendFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { creerPartages } from '../server/prive/partages.js';
+import { creerPartages } from '../modules/fichiers/serveur/partages.js';
 import { creerFichiers } from '../server/prive/fichiers.js';
 
 test('HTTP local : HEAD, reprise, annulation avant le corps et 50 téléchargements pour cinq places', async (t) => {

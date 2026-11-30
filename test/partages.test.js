@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { creerFichiers } from '../server/prive/fichiers.js';
-import { creerPartages } from '../server/prive/partages.js';
+import { creerPartages } from '../modules/fichiers/serveur/partages.js';
 import { creerApplication } from './serveur-fixture.mjs';
 
 async function monde(t) {
