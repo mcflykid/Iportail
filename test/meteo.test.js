@@ -20,9 +20,12 @@ test('météo complète : maximum, minimum et six prochaines heures à partir de
 });
 
 test('réponse partielle ou invalide : les champs facultatifs deviennent null / vide, jamais d’erreur', async () => {
-  const appeler = async () => new Response(JSON.stringify({ current: { time: 'bizarre', temperature_2m: 12, weather_code: 0, is_day: 1 }, daily: { temperature_2m_max: ['x'] }, hourly: { time: ['2026-11-23T10:00'], temperature_2m: ['y'], weather_code: [1] } }));
+  const appeler = async () => new Response(JSON.stringify({ timezone: 'Fictif/Invalide',
+    current: { time: 'bizarre', temperature_2m: 12, weather_code: 0, is_day: 1 }, daily: { temperature_2m_max: ['x'] },
+    hourly: { time: ['2026-11-23T10:00'], temperature_2m: ['y'], weather_code: [1] } }));
   const m = await creerMeteo({ lireDisposition: () => lecture, appeler }).lire();
   assert.equal(m.max, null); assert.equal(m.min, null); assert.deepEqual(m.heures, []);
+  assert.equal(m.fuseau, null);
   assert.equal(m.temperature, 12);
 });
 
@@ -31,4 +34,26 @@ test('réponse trop grosse : lecture interrompue, widget en erreur maîtrisée',
   const appeler = async () => new Response(gros);
   const m = await creerMeteo({ lireDisposition: () => lecture, appeler, journal: () => {} }).lire();
   assert.equal(m, null);
+});
+
+test('les prévisions suivent Toronto même si le portail est déjà au lendemain à Tokyo', async () => {
+  const d = { reglages: { region: { fuseau: 'Asia/Tokyo' } }, widgets: {
+    meteo: { type: 'meteo', config: { ville: 'Toronto', lat: 43.65, lon: -79.38 } },
+  } };
+  const meteo = creerMeteo({ lireDisposition: () => d, horloge: () => Date.parse('2026-11-30T23:00:00Z'),
+    appeler: async (url) => {
+      assert.equal(new URL(url).searchParams.get('timezone'), 'auto');
+      return Response.json({
+        timezone: 'America/Toronto',
+        current: { time: '2026-11-30T18:00', temperature_2m: 1, weather_code: 0 },
+        hourly: { time: ['2026-11-30T18:00'], temperature_2m: [1], weather_code: [0] },
+        daily: { time: ['2026-11-30'], temperature_2m_max: [4], temperature_2m_min: [-2],
+          weather_code: [0], sunset: ['2026-11-30T16:44'] },
+      });
+    } });
+  const resultat = await meteo.lire();
+  assert.equal(resultat.fuseau, 'America/Toronto');
+  assert.equal(resultat.jours[0].date, '2026-11-30');
+  assert.equal(resultat.heures[0].h, 18);
+  assert.equal(resultat.details.coucher, '16:44');
 });

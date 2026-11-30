@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -466,4 +466,41 @@ test('la source publique Synology ignore la configuration Home Assistant et sign
   assert.equal((await creerSources({ env }).lire('disques', 'synology')).demo, true);
   const sources = creerSources({ env: { ...env, SYNOLOGY_URL: 'https://dsm.example.test' }, journal() {} });
   await assert.rejects(sources.lire('disques', 'synology'), { statut: 503 });
+});
+
+test('la route, le classement Tautulli et son cache suivent le mois régional, avec un historique civil parisien', async (t) => {
+  const donnees = await dossier(t);
+  const disposition = JSON.parse(await readFile(new URL('../data/disposition.defaut.json', import.meta.url)));
+  disposition.reglages ??= {};
+  disposition.reglages.region = { fuseau: 'Asia/Tokyo' };
+  await writeFile(join(donnees, 'disposition.json'), JSON.stringify(disposition));
+  const lignes = ['2026-11-30T14:59:00Z', '2026-11-30T15:00:00Z'].map((date, index) => ({
+    date: Date.parse(date) / 1000, duration: 60, media_type: 'movie', title: ['Avant minuit', 'Après minuit'][index],
+  }));
+  const tautulli = await fauxService(t, () => ({ response: { result: 'success', data: { recordsFiltered: 2, data: lignes } } }));
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-11-30T15:01:00Z') });
+  const app = creerApplication({ dossierDonnees: donnees, journal() {},
+    env: { ROLE: 'public', TAUTULLI_URL: tautulli.adresse, TAUTULLI_API_KEY: CLE } });
+  app.publique.listen(0, '127.0.0.1');
+  await once(app.publique, 'listening');
+  t.after(() => new Promise((resolve) => app.publique.close(resolve)));
+  const lire = (chemin) => fetch('http://127.0.0.1:' + app.publique.address().port + '/api/widget/' + chemin);
+  const [courant, decembre, novembre, historique] = await Promise.all(
+    ['classement', 'classement/12', 'classement/11', 'historique'].map(lire));
+  for (const rep of [courant, decembre, novembre, historique]) assert.equal(rep.status, 200);
+  const mois = await courant.json();
+  assert.deepEqual(await decembre.json(), mois);
+  assert.equal(mois.numero, 12);
+  assert.deepEqual(mois.elements.map(({ titre }) => titre), ['Après minuit']);
+  assert.deepEqual((await novembre.json()).elements.map(({ titre }) => titre), ['Avant minuit']);
+  assert.deepEqual((await historique.json()).jours.at(-1), { date: '2026-11-30', minutes: 2, lectures: 2 });
+  assert.equal(tautulli.appels.length, 1);
+
+  disposition.reglages.region.fuseau = 'Europe/Paris';
+  const fichier = join(donnees, 'disposition.json');
+  await writeFile(fichier, JSON.stringify(disposition));
+  await utimes(fichier, new Date('2027-01-01'), new Date('2027-01-01'));
+  assert.equal((await lire('classement/12')).status, 404);
+  assert.equal((await (await lire('classement')).json()).numero, 11);
+  assert.equal(tautulli.appels.length, 2);
 });

@@ -14,7 +14,6 @@
       "type": "horloge",
       "label": "Horloge",
       "config": {
-        "fuseau": "Europe/Paris",
         "style": "analogique"
       }
     },

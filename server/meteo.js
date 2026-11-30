@@ -7,6 +7,16 @@ const MAX_OCTETS = 96 * 1024;
 // plutôt qu'une météo ancienne présentée comme actuelle (même règle que les instantanés : jamais de données périmées).
 const AGE_MAX_MS = 60 * 60 * 1000;
 
+function fuseauPrevisions(valeur) {
+  if (valeur === undefined) return undefined;  // anciennes réponses et fixtures
+  if (typeof valeur !== 'string') return null;
+  try {
+    return new Intl.DateTimeFormat('fr-FR', { timeZone: valeur }).resolvedOptions().timeZone;
+  } catch {
+    return null;
+  }
+}
+
 export function creerMeteo({ lireDisposition, appeler = fetch, journal = console.log, horloge = Date.now }) {
   // `releve` = date du dernier succès : elle seule dit si la valeur gardée est encore assez récente.
   let cache = { cle: '', expire: 0, valeur: null, releve: 0 };
@@ -20,7 +30,8 @@ export function creerMeteo({ lireDisposition, appeler = fetch, journal = console
   }
 
   async function chercher(p) {
-    const url = `${BASE}?latitude=${p.lat}&longitude=${p.lon}&current=temperature_2m,apparent_temperature,weather_code,is_day,relative_humidity_2m,wind_speed_10m,wind_gusts_10m,surface_pressure&daily=temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max,uv_index_max,sunrise,sunset&hourly=temperature_2m,weather_code,precipitation_probability&forecast_days=7&timezone=Europe%2FParis`;
+    // Open-Meteo choisit le fuseau des coordonnées et fournit des heures et dates civiles locales.
+    const url = `${BASE}?latitude=${p.lat}&longitude=${p.lon}&current=temperature_2m,apparent_temperature,weather_code,is_day,relative_humidity_2m,wind_speed_10m,wind_gusts_10m,surface_pressure&daily=temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max,uv_index_max,sunrise,sunset&hourly=temperature_2m,weather_code,precipitation_probability&forecast_days=7&timezone=auto`;
     const rep = await appeler(url, { redirect: 'error', signal: AbortSignal.timeout(5000), headers: { Accept: 'application/json' } });
     if (!rep.ok) throw new Error('statut ' + rep.status);
     // Lecture par fragments : on s'arrête dès que la taille maximale est dépassée (sans tout charger en mémoire).
@@ -69,7 +80,8 @@ export function creerMeteo({ lireDisposition, appeler = fetch, journal = console
     const hhmm = (v) => (typeof v === 'string' && /T\d{2}:\d{2}/.test(v) ? v.slice(11, 16) : null);
     const details = { humidite: arrondi(c.relative_humidity_2m), vent: arrondi(c.wind_speed_10m), rafales: arrondi(c.wind_gusts_10m), pression: arrondi(c.surface_pressure),
       uv: arrondi(dj?.uv_index_max?.[0]), lever: hhmm(dj?.sunrise?.[0]), coucher: hhmm(dj?.sunset?.[0]) };
-    return { ville: p.ville, temperature: Math.round(t * 10) / 10, ressenti: arrondi(c.apparent_temperature), code, jour: c.is_day === 1,
+    return { ville: p.ville, fuseau: fuseauPrevisions(j.timezone),
+      temperature: Math.round(t * 10) / 10, ressenti: arrondi(c.apparent_temperature), code, jour: c.is_day === 1,
       max: arrondi(dj?.temperature_2m_max?.[0]), min: arrondi(dj?.temperature_2m_min?.[0]), heures: prochaines.slice(0, 6), prochaines, jours, details };
   }
 

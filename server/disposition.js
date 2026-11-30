@@ -1,8 +1,6 @@
 import { FORMATS_WIDGETS } from '../web/public/formats-widgets.js';
 import { FUSEAU_DEFAUT, NOMS_SERVEURS, varianteWidget } from '../web/public/widgets-variantes.js';
-import { LOCALES_FORMAT } from '../web/public/region.js';
-
-const FUSEAUX = new Set(Intl.supportedValuesOf('timeZone'));
+import { fuseauIanaValide, fuseauValide, LOCALES_FORMAT } from '../web/public/region.js';
 // Disposition du portail : validation stricte, enregistrement atomique, sauvegardes.
 import { readFileSync, writeFileSync, renameSync, mkdirSync, existsSync, readdirSync, unlinkSync, copyFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -284,7 +282,7 @@ export function valider(brut, { aliasSupervision, lectureHistorique = false, man
     heures: (v) => ['24', '12'].includes(v),
     semaine: (v) => ['lundi', 'samedi', 'dimanche'].includes(v),
     unites: (v) => ['metrique', 'imperial'].includes(v),
-    fuseau: (v) => v === 'UTC' || FUSEAUX.has(v),
+    fuseau: fuseauValide,
     locale: (v) => Object.hasOwn(LOCALES_FORMAT, v),
   });
   sortie.reglages.equipements = options('equipements', { synology: '' }, {
@@ -458,20 +456,22 @@ export function valider(brut, { aliasSupervision, lectureHistorique = false, man
     }
     if (w.type === 'horloge') {
       if (!cfg.variante) {
-        cfg.fuseau = ['Europe/Paris', 'UTC'].includes(c.fuseau) ? c.fuseau : FUSEAU_DEFAUT;
+        if (c.fuseau !== undefined) cfg.fuseau = fuseauValide(c.fuseau) ? c.fuseau : FUSEAU_DEFAUT;
         cfg.style = ['analogique', 'numerique'].includes(c.style) ? c.style : 'analogique';
       } else if (cfg.variante === 'mondiale') {
         const villes = c.fuseaux;
         if (c.fuseau !== undefined || !Array.isArray(villes) || ![3, 4].includes(villes.length) ||
-            new Set(villes).size !== villes.length || !villes.every((f) => FUSEAUX.has(f))) {
+            new Set(villes).size !== villes.length || !villes.every(fuseauIanaValide)) {
           e(`widget ${id} : trois ou quatre fuseaux IANA distincts sont requis.`); continue;
         }
         cfg.fuseaux = [...villes];
       } else {
-        if (c.fuseaux !== undefined || !FUSEAUX.has(c.fuseau)) {
+        const valide = cfg.variante === 'ville' ? fuseauIanaValide(c.fuseau)
+          : c.fuseau === undefined || fuseauValide(c.fuseau);
+        if (c.fuseaux !== undefined || !valide) {
           e(`widget ${id} : fuseau IANA invalide.`); continue;
         }
-        cfg.fuseau = c.fuseau;
+        if (c.fuseau !== undefined) cfg.fuseau = c.fuseau;
       }
     }
     if (w.type === 'disques') cfg.source = cfg.variante ?? (['nexus', 'synology'].includes(c.source) ? c.source : 'nexus');

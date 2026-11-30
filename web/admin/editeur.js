@@ -1544,13 +1544,14 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
       function afficherFuseaux() {
         if (objet.type !== 'horloge') return;
         const v = choixVariante.value;
-        const fuseaux = Intl.supportedValuesOf('timeZone');
-        const mondiale = v === 'mondiale';
-        const valeurs = mondiale ? [...(objet.config.fuseaux ?? VILLES_DEFAUT)] : [objet.config.fuseau || FUSEAU_DEFAUT];
+        const mondiale = v === 'mondiale', simple = !mondiale && v !== 'ville';
+        const iana = Intl.supportedValuesOf('timeZone');
+        const fuseaux = simple ? ['', 'UTC', ...iana] : iana;
+        const valeurs = mondiale ? [...(objet.config.fuseaux ?? VILLES_DEFAUT)] : [objet.config.fuseau ?? (simple ? '' : FUSEAU_DEFAUT)];
         if (mondiale && valeurs.length === 3) valeurs.push('');
-        selectionFuseaux = v ? valeurs.map((f, i) => optionsChoix(i === 3 ? ['', ...fuseaux] : fuseaux,
+        selectionFuseaux = valeurs.map((f, i) => optionsChoix(i === 3 ? ['', ...fuseaux] : fuseaux,
           fuseaux.includes(f) ? f : i === 3 ? '' : FUSEAU_DEFAUT,
-          (z) => z ? `${villeDuFuseau(z)} · ${z}` : 'Aucune')) : [];
+          (z) => z ? (z === 'UTC' ? z : `${villeDuFuseau(z)} · ${z}`) : simple ? 'Fuseau du portail' : 'Aucune'));
         rangeesFuseaux.replaceChildren(...selectionFuseaux.map((c, i) =>
           champChoix(mondiale ? (i === 3 ? 'Ville 4 (facultatif)' : 'Ville ' + (i + 1)) : 'Fuseau horaire', c, { recherche: true })));
       }
@@ -1564,8 +1565,9 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
         extra = () => {
           const variante = choixVariante.value;
           const villes = selectionFuseaux.map((c) => c.value).filter(Boolean);
-          objet.config = !variante ? { ...objet.config }
-            : variante === 'mondiale' ? { variante, fuseaux: villes } : { variante, fuseau: villes[0] };
+          const { fuseau, fuseaux, ...reste } = objet.config;
+          objet.config = variante === 'mondiale' ? { ...reste, fuseaux: villes }
+            : { ...reste, ...(villes.length ? { fuseau: villes[0] } : {}) };
         };
       }
     }
@@ -1665,7 +1667,8 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
     : t.startsWith('prive-stats-') ? { fenetre: '24h' } : {};
   const configurationVariante = (type, variante) => ({
     ...configParDefaut(type), variante,
-    ...(type === 'horloge' ? (variante === 'mondiale' ? { fuseaux: [...VILLES_DEFAUT] } : { fuseau: FUSEAU_DEFAUT }) : {}),
+    ...(type === 'horloge' && variante === 'mondiale' ? { fuseaux: [...VILLES_DEFAUT] } : {}),
+    ...(type === 'horloge' && variante === 'ville' ? { fuseau: FUSEAU_DEFAUT } : {}),
     ...(type === 'disques' ? { source: variante } : {}),
     ...(type === 'prive-serveur' ? { machine: varianteWidget(type, variante).machine } : {}),
   });

@@ -1,15 +1,25 @@
 // Langue et région : format de l'heure (24 h ou 12 h), premier jour de la semaine et unités de température.
 // Les réglages viennent de la disposition (reglages.region) ; sans réglage, le comportement français d'origine est conservé
 // (heure sur 24 h, semaine commençant le lundi, degrés Celsius).
+import { FUSEAU_DEFAUT } from './widgets-variantes.js';
+
+const FUSEAUX_IANA = new Set(Intl.supportedValuesOf('timeZone'));
+export const fuseauIanaValide = (valeur) => FUSEAUX_IANA.has(valeur);
+export const fuseauValide = (valeur) => valeur === 'UTC' || fuseauIanaValide(valeur);
+export const fuseauRegional = (reglages) => {
+  const fuseau = reglages?.region?.fuseau;
+  return fuseauValide(fuseau) ? fuseau : FUSEAU_DEFAUT;
+};
+
 export const LOCALES_FORMAT = { 'fr-FR': 'Français (France)', 'en-GB': 'English (UK)', 'en-US': 'English (US)', 'es-ES': 'Español (España)' };
-const DEFAUT = { heures: '24', semaine: 'lundi', unites: 'metrique', fuseau: 'Europe/Paris', locale: 'fr-FR' };
+const DEFAUT = { heures: '24', semaine: 'lundi', unites: 'metrique', fuseau: FUSEAU_DEFAUT, locale: 'fr-FR' };
 const PREMIER_JOUR = { lundi: 1, samedi: 6, dimanche: 0 };   // numéro du jour (0 = dimanche), comme Date.getDay()
 let region = { ...DEFAUT };
 
 // Les horloges redessinent souvent la même heure avec les mêmes paramètres.
 // Réutiliser les formateurs évite leur reconstruction à chaque seconde sans figer les réglages.
 const formatsDate = new Map();
-function formatDate(locale, options) {
+export function formatDate(locale, options) {
   const cle = JSON.stringify([locale, options]);
   if (!formatsDate.has(cle)) {
     const format = new Intl.DateTimeFormat(locale, options);
@@ -26,7 +36,7 @@ export function definirRegion(reglages) {
     heures: r.heures === '12' ? '12' : '24',
     semaine: Object.hasOwn(PREMIER_JOUR, r.semaine) ? r.semaine : DEFAUT.semaine,
     unites: r.unites === 'imperial' ? 'imperial' : 'metrique',
-    fuseau: r.fuseau || DEFAUT.fuseau,
+    fuseau: fuseauRegional(reglages),
     locale: Object.hasOwn(LOCALES_FORMAT, r.locale) ? r.locale : DEFAUT.locale,
   };
 }

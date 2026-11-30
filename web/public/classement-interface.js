@@ -1,13 +1,9 @@
 // Calculs sans DOM pour le sélecteur du classement annuel.
-const PARIS = new Intl.DateTimeFormat('en-GB', {
-  month: 'numeric', year: 'numeric', timeZone: 'Europe/Paris',
-});
+import { jourCivil } from './region.js';
 
-export function dateParisMoisAnnee(instant = new Date()) {
-  const parties = Object.fromEntries(PARIS.formatToParts(instant)
-    .filter((partie) => partie.type !== 'literal')
-    .map(({ type, value }) => [type, Number(value)]));
-  return { mois: parties.month, annee: parties.year };
+export function moisAnneePortail(instant = new Date()) {
+  const [annee, mois] = jourCivil(instant).split('-').map(Number);
+  return { mois, annee };
 }
 
 // Si la sélection suivait le mois courant, elle suit le nouveau mois. Si elle

@@ -17,6 +17,7 @@ import {
 } from './supervision/centre-notifications.js';
 import { creerLecteurHoteSupervision } from './supervision/hote.js';
 import { noterJournal } from './supervision/journal.js';
+import { fuseauRegional } from '../web/public/region.js';
 
 const WEBHOOK = /^https:\/\/(?:discord|discordapp)\.com\/api\/webhooks\/[0-9]{5,25}\/[A-Za-z0-9_-]{20,120}$/;
 const MAX_PAR_MINUTE = 6;          // budget des connexions réussies (et de tout message sans priorité)
@@ -524,8 +525,8 @@ export function creerCycleSupervision({
         return;
       }
       const texte = { ok: 'Connexion réussie', refus: 'Connexion refusée', blocage: 'Accès bloqué (trop de tentatives)' }[quoi];
-      const dateParis = new Date(date).toLocaleString('fr-FR', { timeZone: 'Europe/Paris' });
-      const message = `Serveur : ${texte} depuis ${ip} (${dateParis})`;
+      const dateLocale = new Date(date).toLocaleString('fr-FR', { timeZone: fuseauRegional(reglages) });
+      const message = `Serveur : ${texte} depuis ${ip} (${dateLocale})`;
       if (choix.alias) {
         const cle = 'discord-' + type;
         if (date - (derniereSecurite.get(cle) ?? -Infinity) < 60_000) return;

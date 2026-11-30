@@ -20,10 +20,13 @@ const fermer = (s) => new Promise((resolve) => { s.close(resolve); s.closeAllCon
 
 test('les nouveaux lecteurs et la supervision exigent une session et sortent de l’écoute publique', async (t) => {
   const dossierDonnees = await mkdtemp(join(tmpdir(), 'revue-nouveautes-'));
-  t.after(() => rm(dossierDonnees, { recursive: true, force: true }));
   const app = creerApplication({ dossierDonnees, env: { ROLE: 'tout' }, journal() {} });
+  t.after(async () => {
+    await Promise.all([fermer(app.admin), fermer(app.publique)]);
+    await app.supervision.arreter();
+    await rm(dossierDonnees, { recursive: true, force: true });
+  });
   const [admin, publicUrl] = await Promise.all([ecouter(app.admin), ecouter(app.publique)]);
-  t.after(async () => { await Promise.all([fermer(app.admin), fermer(app.publique)]); await app.supervision.arreter(); });
   for (const nom of [...routes, 'supervision/cpu']) {
     const chemin = '/admin/api/prive/' + nom;
     assert.equal((await fetch(admin + chemin)).status, 401, nom);

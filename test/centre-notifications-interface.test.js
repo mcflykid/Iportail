@@ -59,3 +59,16 @@ test('une bannière DOM annonce la gravité, dure 5 s, se met en pause et se fer
   const css = readFileSync(new URL('../web/public/style.css', import.meta.url), 'utf8');
   assert.match(css, /body\.reduire-animations \.notifications-bannieres \.notification-banniere \{\s*animation: none/);
 });
+
+test('minuit à Paris ne change pas la section tant que le jour du portail continue à New York', async () => {
+  const { definirRegion } = await import('../web/public/region.js');
+  const maintenant = Date.parse('2026-11-30T23:01:00Z');
+  const entrees = [{ id: 1, date: maintenant - 120_000, source: 'serveur', type: 'raid' }];
+  try {
+    definirRegion({ region: { fuseau: 'America/New_York' } });
+    assert.deepEqual([...regrouperEntrees(entrees, maintenant).keys()], ['Récentes']);
+  } finally {
+    definirRegion({});
+  }
+  assert.deepEqual([...regrouperEntrees(entrees, maintenant).keys()], ['Plus tôt']);
+});

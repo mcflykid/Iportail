@@ -105,3 +105,18 @@ test('Dockhand : le lecteur superviseur utilise la session du coffre et la route
   assert.deepEqual(appels, ['/api/auth/login', '/api/dashboard/stats', '/api/dashboard/stats']);
   assert.equal(await creerSourcesPrivees({ env: {} }).lireMisesAJourSupervision(), null);
 });
+
+test('le message de connexion présente l’heure régionale et le centre conserve l’instant', async (t) => {
+  const dossierDonnees = await mkdtemp(join(tmpdir(), 'notification-region-'));
+  t.after(() => rm(dossierDonnees, { recursive: true, force: true }));
+  const date = Date.parse('2026-11-30T23:30:00Z');
+  const messages = [];
+  const cycle = creerCycleSupervision({
+    env: {}, dossierDonnees, destinations: {}, journal() {}, horloge: () => date,
+    lireConfiguration: () => ({ region: { fuseau: 'America/New_York' }, notifications: { echecs: true } }),
+    notifieur: { envoyer: (message) => messages.push(message) },
+  });
+  cycle.notifierConnexion('refus', '192.0.2.10');
+  assert.match(messages[0], /30\/11\/2026 18:30:00/);
+  assert.equal(cycle.lireCentre().entrees[0].date, date);
+});

@@ -64,11 +64,12 @@ export function configPourVariante(widget, id) {
   const reste = sansVariante(config);
   if (type === 'horloge') {
     delete reste.fuseau; delete reste.fuseaux; delete reste.style;
-    const fuseauAvant = config.fuseau ?? config.fuseaux?.[0] ?? FUSEAU_DEFAUT;
-    if (!id) return { type, config: { ...reste, fuseau: ['Europe/Paris', 'UTC'].includes(fuseauAvant) ? fuseauAvant : FUSEAU_DEFAUT,
+    const fuseauAvant = config.fuseau ?? config.fuseaux?.[0];
+    if (!id) return { type, config: { ...reste, ...(fuseauAvant ? { fuseau: fuseauAvant } : {}),
       style: config.variante === 'numerique' ? 'numerique' : 'analogique' } };
     if (id === 'mondiale') return { type, config: { ...reste, variante: id, fuseaux: config.fuseaux?.length >= 3 ? [...config.fuseaux] : [...VILLES_DEFAUT] } };
-    return { type, config: { ...reste, variante: id, fuseau: fuseauAvant } };
+    const fuseau = id === 'ville' && (!fuseauAvant || fuseauAvant === 'UTC') ? FUSEAU_DEFAUT : fuseauAvant;
+    return { type, config: { ...reste, variante: id, ...(fuseau ? { fuseau } : {}) } };
   }
   if (type === 'meteo') return { type, config: id ? { ...reste, variante: id } : reste };
   if (type === 'disques') return { type, config: { ...reste, source: id || config.source || 'nexus', ...(id ? { variante: id } : {}) } };

@@ -17,7 +17,7 @@ import { ouvrirDetailMeteo, texteVigilance } from './meteo-detail.js';
 import { lectureIOS } from './widget-lecture.js';
 import { formaterHeure, partiesHeure, fuseauReglages, localeReglages, temperature as enTemperature } from './region.js';
 import { api } from './connexion.js';
-import { dateParisMoisAnnee, actualiserSelectionAnnuelle } from './classement-interface.js';
+import { moisAnneePortail, actualiserSelectionAnnuelle } from './classement-interface.js';
 import { actionDetailConteneur, ageConteneur, aSurveiller, enService, statutSante } from './widgets-sante.js';
 import { widgetReservePrive } from './widgets-visibilite.js';
 
@@ -389,7 +389,7 @@ function disques(w, it) {
 // Classement annuel : on choisit le mois (de janvier au mois en cours) avec les flèches ; l'année est toujours l'année en cours (elle change toute seule).
 function classement(w, it) {
   const liste = el('ol', { classe: 'rangs' }), mois = el('p', { classe: 'etat' });
-  const initial = dateParisMoisAnnee();
+  const initial = moisAnneePortail();
   let { mois: courant, annee: anneeCourante } = initial;
   let choisi = courant, anneeChoisie = anneeCourante;
   const prec = el('button', { type: 'button', classe: 'nav', 'aria-label': 'Mois précédent', texte: '‹' });
@@ -401,7 +401,7 @@ function classement(w, it) {
   let derniereRequete = 0;
   const majBoutons = () => { prec.disabled = choisi <= 1; suiv.disabled = choisi >= courant; };
   async function charger() {
-    const date = dateParisMoisAnnee();
+    const date = moisAnneePortail();
     const selection = actualiserSelectionAnnuelle({
       moisChoisi: choisi, anneeSelection: anneeChoisie, moisPrecedent: courant,
       anneePrecedente: anneeCourante, moisCourant: date.mois, anneeCourante: date.annee,

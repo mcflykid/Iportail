@@ -20,6 +20,23 @@ async function monde(t) {
   t.after(() => rm(base, { recursive: true, force: true }));
   return { base, racine, donnees };
 }
+async function mondeHttp(t, env = {}) {
+  let app;
+  // Les hooks s'exécutent dans leur ordre d'enregistrement : arrêter les écritures avant la suppression du dossier.
+  t.after(async () => {
+    if (!app) return;
+    await Promise.all([app.admin, app.publique].map((s) => new Promise((resolve) => {
+      s.close(resolve);
+      s.closeAllConnections();
+    })));
+    await app.supervision.arreter();
+  });
+  const { racine, donnees } = await monde(t);
+  app = creerApplication({ dossierDonnees: donnees, env: { DEV: '1', AUTH_DESACTIVEE: '1', FICHIERS_RACINE: racine, ...env },
+    sourcesPrivees: { lire: async () => { throw new Error('inattendu'); } }, journal() {} });
+  const ecouter = (s) => new Promise((r) => s.listen(0, '127.0.0.1', () => r('http://127.0.0.1:' + s.address().port)));
+  return Promise.all([ecouter(app.admin), ecouter(app.publique)]);
+}
 const refus = (p, statut) => assert.rejects(p, (e) => e.statut === statut);
 
 test('partages : création validée, mot de passe haché, liste sans secret, révocation', async (t) => {
@@ -79,12 +96,7 @@ test('partages : un renommage garde le lien, une mise à la corbeille le révoqu
 });
 
 test('partage HTTP : lecture publique en GET seulement, mot de passe, confinement, zip, limite', async (t) => {
-  const { racine, donnees } = await monde(t);
-  const app = creerApplication({ dossierDonnees: donnees, env: { DEV: '1', AUTH_DESACTIVEE: '1', FICHIERS_RACINE: racine, PARTAGE_URL_PUBLIQUE: 'https://exemple.test/chemin?x=1' },
-    sourcesPrivees: { lire: async () => { throw new Error('inattendu'); } }, journal() {} });
-  const ecouter = (s) => new Promise((r) => s.listen(0, '127.0.0.1', () => r('http://127.0.0.1:' + s.address().port)));
-  const [admin, pub] = await Promise.all([ecouter(app.admin), ecouter(app.publique)]);
-  t.after(async () => { await app.supervision.arreter(); await Promise.all([app.admin, app.publique].map((s) => new Promise((r) => { s.close(r); s.closeAllConnections(); }))); });
+  const [admin, pub] = await mondeHttp(t, { PARTAGE_URL_PUBLIQUE: 'https://exemple.test/chemin?x=1' });
   const creer = async (corps) => (await fetch(admin + '/admin/api/prive/fichiers/partager', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF': 'essai' }, body: JSON.stringify(corps) })).json();
 
   // La création n'existe que côté administration.
@@ -174,12 +186,7 @@ test('partages : si l’enregistrement échoue, le lien n’est pas créé et l�
 });
 
 test('partage HTTP : HEAD ne compte pas, la limite tient en parallèle, aucun fichier ouvert ne reste', async (t) => {
-  const { racine, donnees } = await monde(t);
-  const app = creerApplication({ dossierDonnees: donnees, env: { DEV: '1', AUTH_DESACTIVEE: '1', FICHIERS_RACINE: racine },
-    sourcesPrivees: { lire: async () => { throw new Error('inattendu'); } }, journal() {} });
-  const ecouter = (s) => new Promise((r) => s.listen(0, '127.0.0.1', () => r('http://127.0.0.1:' + s.address().port)));
-  const [admin, pub] = await Promise.all([ecouter(app.admin), ecouter(app.publique)]);
-  t.after(async () => { await app.supervision.arreter(); await Promise.all([app.admin, app.publique].map((s) => new Promise((r) => { s.close(r); s.closeAllConnections(); }))); });
+  const [admin, pub] = await mondeHttp(t);
   const creer = async (corps) => (await fetch(admin + '/admin/api/prive/fichiers/partager', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF': 'essai' }, body: JSON.stringify(corps) })).json();
   const lien = await creer({ chemin: 'note.txt', limite: 1 });
   const url = `${pub}/api/partage/${lien.id}/fichier?telecharger=1`;
@@ -197,12 +204,7 @@ test('partage HTTP : HEAD ne compte pas, la limite tient en parallèle, aucun fi
 });
 
 test('ancien chemin FileBrowser : page « ce lien a changé » (410), sans reprendre l’identifiant', async (t) => {
-  const { racine, donnees } = await monde(t);
-  const app = creerApplication({ dossierDonnees: donnees, env: { DEV: '1', AUTH_DESACTIVEE: '1', FICHIERS_RACINE: racine },
-    sourcesPrivees: { lire: async () => { throw new Error('inattendu'); } }, journal() {} });
-  const ecouter = (s) => new Promise((r) => s.listen(0, '127.0.0.1', () => r('http://127.0.0.1:' + s.address().port)));
-  const [admin, pub] = await Promise.all([ecouter(app.admin), ecouter(app.publique)]);
-  t.after(async () => { await app.supervision.arreter(); await Promise.all([app.admin, app.publique].map((s) => new Promise((r) => { s.close(r); s.closeAllConnections(); }))); });
+  const [admin, pub] = await mondeHttp(t);
   for (const chemin of ['/share/abcd1234', '/share/abcd1234/photo.jpg', '/share']) {
     const r = await fetch(pub + chemin);
     assert.equal(r.status, 410, chemin);

@@ -1,14 +1,13 @@
+import { formatDate, fuseauReglages, jourCivil } from './region.js';
 import { el, iconeMono } from './dom.js';
 import { api } from './connexion.js';
 import { ICONES_APPS, imageIconeApp } from './icones-apps.js';
 import { formaterDateNotification } from './notifications-filtre.js';
 
 const ROUTE = 'prive/notifications/centre';
-const PARIS = 'Europe/Paris';
-const JOUR = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'full', timeZone: PARIS });
+const formatLocal = (date, options) =>
+  formatDate('fr-FR', { ...options, timeZone: fuseauReglages() }).format(date);
 // Date courte de l’écran verrouillé : « mer. 25 nov. », comme sur iPadOS.
-const JOUR_COURT = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', timeZone: PARIS });
-const HEURE = new Intl.DateTimeFormat('fr-FR', { timeStyle: 'short', timeZone: PARIS });
 const GRAVITES = { info: 'Info', avertissement: 'Avertissement', critique: 'Critique' };
 
 const APP_PAR_SOURCE = {
@@ -41,9 +40,9 @@ function appLiee(entree) {
 
 export function regrouperEntrees(entrees, maintenant = Date.now()) {
   const sections = new Map();
-  const jour = JOUR.format(maintenant);
+  const jour = jourCivil(maintenant);
   for (const entree of entrees.toSorted((a, b) => b.date - a.date || b.id - a.id)) {
-    const section = entree.date > maintenant || JOUR.format(entree.date) === jour ? 'Récentes' : 'Plus tôt';
+    const section = entree.date > maintenant || jourCivil(entree.date) === jour ? 'Récentes' : 'Plus tôt';
     if (!sections.has(section)) sections.set(section, new Map());
     const groupes = sections.get(section);
     const cle = entree.regroupement === 'aucun' ? 'entree/' + entree.id
@@ -62,10 +61,12 @@ function anciennete(date, maintenant) {
   return Math.floor(minutes / 1440) + ' j';
 }
 
+const repereDate = (date, maintenant) => anciennete(date, maintenant) + ' · ' + formaterDateNotification(date);
+
 function horodatage(date, maintenant) {
   if (!Number.isFinite(date)) return null;
   return el('time', { classe: 'notification-age', datetime: new Date(date).toISOString(),
-    title: JOUR.format(date) + ' à ' + HEURE.format(date), texte: anciennete(date, maintenant) + ' · ' + formaterDateNotification(date) });
+    title: formatLocal(date, { dateStyle: 'full' }) + ' à ' + formatLocal(date, { timeStyle: 'short' }), texte: repereDate(date, maintenant) });
 }
 
 function pictogramme(entree, nombre) {
@@ -203,13 +204,13 @@ export function installerCentreNotifications({ surCompte } = {}) {
   const annonces = el('div', { classe: 'notifications-bannieres' });
   document.body.append(panneau, annonces);
   let actif = false, minuteur, generation = 0, chargement, mutation, charge = false, plusRecente = 0, entrees = [];
-  let erreur = '', banniere, derniereMinute, comptesApps = new Map();
+  let erreur = '', banniere, derniereMinute, dernierJour, dernierFuseau, comptesApps = new Map();
   const deplies = new Set();
   let confirmation, carteOuverte;
 
   function cadran(maintenant) {
-    date.textContent = JOUR_COURT.format(maintenant);
-    heure.textContent = HEURE.format(maintenant);
+    date.textContent = formatLocal(maintenant, { weekday: 'short', day: 'numeric', month: 'short' });
+    heure.textContent = formatLocal(maintenant, { timeStyle: 'short' });
     date.dateTime = heure.dateTime = new Date(maintenant).toISOString();
   }
 
@@ -308,6 +309,8 @@ export function installerCentreNotifications({ surCompte } = {}) {
     const commandeActive = document.activeElement;
     const maintenant = Date.now();
     derniereMinute = Math.floor(maintenant / 60_000);
+    dernierFuseau = fuseauReglages();
+    dernierJour = jourCivil(maintenant, dernierFuseau);
     cadran(maintenant);
     carteOuverte = null;
     const cles = new Set();
@@ -423,11 +426,16 @@ export function installerCentreNotifications({ surCompte } = {}) {
       void lire();
       minuteur = setInterval(() => {
         if (document.hidden) return;
-        if (panneau.open && Math.floor(Date.now() / 60_000) !== derniereMinute) {
-          const maintenant = Date.now();
-          derniereMinute = Math.floor(maintenant / 60_000);
-          cadran(maintenant);
-          for (const t of liste.querySelectorAll('.notification-age')) t.textContent = anciennete(Date.parse(t.dateTime), maintenant);
+        if (panneau.open) {
+          const maintenant = Date.now(), fuseau = fuseauReglages();
+          const minute = Math.floor(maintenant / 60_000);
+          if (fuseau !== dernierFuseau || (minute !== derniereMinute && jourCivil(maintenant, fuseau) !== dernierJour)) {
+            afficherListe();
+          } else if (minute !== derniereMinute) {
+            derniereMinute = minute;
+            cadran(maintenant);
+            for (const t of liste.querySelectorAll('.notification-age')) t.textContent = repereDate(Date.parse(t.dateTime), maintenant);
+          }
         }
         void lire();
       }, 8000);

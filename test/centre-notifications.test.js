@@ -399,3 +399,15 @@ test('un incident et son rétablissement atteignent chacun le salon Serveur pré
   }
   assert.deepEqual(envois, [adresse('11') + '?wait=true', adresse('12') + '?wait=true']);
 });
+
+test('la date d’une notification suit le fuseau du portail autour de minuit', async () => {
+  const { definirRegion } = await import('../web/public/region.js');
+  const instant = Date.parse('2026-11-30T23:30:00Z');
+  try {
+    definirRegion({ region: { fuseau: 'America/New_York' } });
+    assert.equal(formaterDateNotification(instant), '30 nov., 18:30');
+  } finally {
+    definirRegion({});
+  }
+  assert.equal(formaterDateNotification(instant), '1 déc., 00:30');
+});

@@ -1,6 +1,9 @@
-const PARIS = new Intl.DateTimeFormat('fr-FR', {
-  timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
-});
+import { formatDate } from './region.js';
+import { FUSEAU_DEFAUT } from './widgets-variantes.js';
+
+const OPTIONS_DATE = {
+  year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+};
 const RAD = Math.PI / 180;
 const minutes = (hhmm) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3));
 
@@ -24,7 +27,13 @@ export function sombreMaintenant(mode, declencheur, meteo, systeme, date = new D
   const programmeSolaire = declencheur?.mode === 'soleil';
   const sansPosition = !Number.isFinite(meteo?.lat) || !Number.isFinite(meteo?.lon);
   if (declencheur?.mode === 'horaires' || programmeSolaire && sansPosition) {
-    const parties = Object.fromEntries(PARIS.formatToParts(date).map(({ type, value }) => [type, value]));
+    // Les heures solaires et leur date sont civiles dans le fuseau des prévisions.
+    const fuseau = programmeSolaire && meteo?.fuseau !== undefined ? meteo.fuseau : FUSEAU_DEFAUT;
+    if (typeof fuseau !== 'string') return systeme;
+    let format;
+    try { format = formatDate('fr-FR', { ...OPTIONS_DATE, timeZone: fuseau }); }
+    catch { return systeme; }
+    const parties = Object.fromEntries(format.formatToParts(date).map(({ type, value }) => [type, value]));
     const aujourdHui = [parties.year, parties.month, parties.day].join('-');
     if (programmeSolaire && meteo?.jours?.[0]?.date !== aujourdHui) return systeme;
     const [debut, fin] = (programmeSolaire

@@ -63,3 +63,16 @@ test('les horaires solaires de la météo publique suffisent et expirent en fin 
   assert.equal(sombre('2026-11-24T16:00:00Z'), true);
   assert.equal(sombre('2026-11-24T23:00:00Z'), false);
 });
+
+test('le thème solaire expire à minuit dans le fuseau du lieu des prévisions', async () => {
+  const { sombreMaintenant } = await import('../web/public/heure-apparence.js');
+  const soleil = { mode: 'soleil' };
+  const meteo = { fuseau: 'America/Toronto', jours: [{ date: '2026-11-30' }],
+    details: { lever: '07:30', coucher: '16:44' } };
+  const sombre = (date, releve = meteo) => sombreMaintenant('automatique', soleil, releve, false, new Date(date));
+  assert.equal(sombre('2026-11-30T21:43:00Z'), false);
+  assert.equal(sombre('2026-11-30T21:44:00Z'), true);
+  assert.equal(sombre('2026-11-30T23:01:00Z'), true);
+  assert.equal(sombre('2026-12-01T05:00:00Z'), false);
+  assert.equal(sombre('2026-11-30T22:00:00Z', { ...meteo, fuseau: 'Fictif/Invalide' }), false);
+});

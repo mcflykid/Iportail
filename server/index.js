@@ -32,6 +32,7 @@ import { surveillerVigilance } from './supervision/vigilance.js';
 import { creerMeteo, creerVigilance } from './meteo.js';
 import { creerMedias } from './medias/index.js';
 import { creerSources } from './sources/index.js';
+import { fuseauRegional, jourCivil } from '../web/public/region.js';
 import { creerSondeVpn } from './prive/sources/vpn.js';
 import { creerSourcesPrivees } from './prive/sources/index.js';
 import { creerFreeboxPlayer } from './prive/sources/freebox-player.js';
@@ -195,7 +196,8 @@ export function creerApplication(opts = {}) {
   const envSources = coffre ? new Proxy(env, { get: (cible, cle) => (typeof cle === 'string' && coffre.lire(cle) !== undefined ? coffre.lire(cle) : cible[cle]) }) : env;
   const appleTv = coffre && creerAppleTvCompanion(envSources, { connecter: opts.connecterAppleTv, horloge: opts.horlogeTelecommande });
   const freeboxPlayer = coffre && creerFreeboxPlayer(envSources, { appeler: opts.fetchFreeboxPlayer, horloge: opts.horlogeTelecommande });
-  const sources = opts.sources || creerSources({ env: envSources, journal });
+  const lireFuseau = () => fuseauRegional(stockage.lire().reglages);
+  const sources = opts.sources || creerSources({ env: envSources, journal, lireFuseau });
   if (!opts.sources) sources.prechauffer?.();
   let activite = null;
   const privees = role === 'public' ? null : (opts.sourcesPrivees || creerSourcesPrivees({
@@ -227,7 +229,7 @@ export function creerApplication(opts = {}) {
   // mois suivant + 7 j) est lu au démarrage puis toutes les 3 h, pour que même la première ouverture soit immédiate.
   if (privees && !opts.sourcesPrivees && env.DEV !== '1') {
     const prechaufferCalendrier = () => {
-      const jour = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+      const jour = jourCivil(Date.now(), lireFuseau());
       const decaler = (d, n) => new Date(d.getTime() + n * 86_400_000).toISOString().slice(0, 10);
       // Mois en cours et mois suivant (le plus consulté après lui), l'un après l'autre pour ne pas charger les sources.
       const fenetres = [0, 1].map((ecart) => {
@@ -601,9 +603,8 @@ export function creerApplication(opts = {}) {
     m = /^\/api\/widget\/([a-z]+)(?:\/([a-z0-9-]+))?$/.exec(chemin);
     if (m) {
       const [, nom, arg] = m;
-      // Classement : mois facultatif (1 à 12) de l'année EN COURS, jamais un mois futur ; l'année change toute seule.
-      const moisParis = Number(new Intl.DateTimeFormat('en-GB', { month: 'numeric', timeZone: 'Europe/Paris' }).format(new Date()));
-      const moisOk = nom === 'classement' && /^(?:[1-9]|1[0-2])$/.test(arg || '') && Number(arg) <= moisParis;
+      // La source du classement valide la borne régionale avec le même instant que la collecte.
+      const moisOk = nom === 'classement' && /^(?:[1-9]|1[0-2])$/.test(arg || '');
       const ok = nom === 'disques' ? DISQUES.has(arg) : WIDGETS_SOURCES.has(nom) && (arg === undefined || moisOk);
       if (!ok) return repondreErreur(res, 404);
       try { return repondreJson(res, 200, await sources.lire(nom, arg), { 'Cache-Control': 'private, max-age=15' }); }

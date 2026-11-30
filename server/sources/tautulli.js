@@ -1,7 +1,9 @@
+import { jourCivil } from '../../web/public/region.js';
+import { FUSEAU_DEFAUT } from '../../web/public/widgets-variantes.js';
 import { clientConfigure, decalerJour, jourParis, nombre, textePublic } from './commun.js';
 import { cheminPlex } from './plex.js';
 
-const MOIS_PARIS = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', month: 'long', year: 'numeric' });
+const LIBELLE_MOIS = new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', month: 'long', year: 'numeric' });
 const TAILLE_PAGE = 250;
 const LIMITE_LIGNES = 12_000;
 
@@ -12,7 +14,7 @@ export function periodeClassement(arg, jour) {
     throw Object.assign(new Error('Mois de classement inconnu'), { statut: 404 });
   }
   const repere = jour.slice(0, 4) + '-' + String(mois).padStart(2, '0') + '-01T12:00:00Z';
-  return { mois: MOIS_PARIS.format(new Date(repere)), numero: Number(mois) };
+  return { mois: LIBELLE_MOIS.format(new Date(repere)), numero: Number(mois) };
 }
 
 function dureeAffichee(secondes) {
@@ -27,14 +29,14 @@ function cheminClassement(ligne, film) {
   return cheminPlex(film ? ligne.thumb : ligne.grandparent_thumb ?? ligne.thumb);
 }
 
-function integrer(ligne, secret, jours, groupesParMois, debutAnnee, aujourdHui) {
+function integrer(ligne, secret, jours, groupesParMois, debutAnnee, jourPortail, fuseau) {
   const film = ligne?.media_type === 'movie';
   if (!film && ligne?.media_type !== 'episode') return;
   const date = nombre(ligne.date) || nombre(ligne.started);
   const duree = nombre(ligne.duration);
   if (!(date > 0 && date < 4_102_444_800 && duree > 0)) return;
-  const jour = jourParis(date * 1000);
-  const activite = jours.get(jour);
+  const jourHistorique = jourParis(date * 1000);
+  const activite = jours.get(jourHistorique);
   if (activite) {
     activite.secondes += duree;
     activite.lectures++;
@@ -47,7 +49,8 @@ function integrer(ligne, secret, jours, groupesParMois, debutAnnee, aujourdHui) 
       activite.titres.set(cle, ligneJour);
     }
   }
-  if (jour < debutAnnee || jour > aujourdHui) return;
+  const jour = fuseau === FUSEAU_DEFAUT ? jourHistorique : jourCivil(date * 1000, fuseau);
+  if (jour < debutAnnee || jour > jourPortail) return;
 
   const titre = textePublic(film ? ligne.title : ligne.grandparent_title, secret);
   if (!titre) return;
@@ -64,10 +67,13 @@ export function creerTautulli(env, referencerImage) {
   const ouvrir = clientConfigure(env.TAUTULLI_URL, env.TAUTULLI_API_KEY_FILE, env.TAUTULLI_API_KEY);
   if (!ouvrir) return null;
 
-  return async (aujourdHui) => {
-    const debutHistorique = decalerJour(aujourdHui, -363);
-    const debutAnnee = aujourdHui.slice(0, 4) + '-01-01';
-    const debut = debutHistorique < debutAnnee ? debutHistorique : debutAnnee;
+  return async (jourHistorique, jourPortail = jourHistorique, fuseau = FUSEAU_DEFAUT) => {
+    const debutHistorique = decalerJour(jourHistorique, -363);
+    const debutAnnee = jourPortail.slice(0, 4) + '-01-01';
+    // Le filtre civil de Tautulli reste côté fournisseur. Inclure la veille de la borne régionale
+    // lorsqu’elle peut commencer avant le jour homonyme dans l’historique, puis filtrer les instants localement.
+    const debutClassement = fuseau === FUSEAU_DEFAUT ? debutAnnee : decalerJour(debutAnnee, -1);
+    const debut = debutHistorique < debutClassement ? debutHistorique : debutClassement;
     const jours = new Map(Array.from({ length: 364 }, (_, i) => [
       decalerJour(debutHistorique, i), { secondes: 0, lectures: 0, titres: new Map() },
     ]));
@@ -95,7 +101,7 @@ export function creerTautulli(env, referencerImage) {
         throw new Error('Historique Tautulli incomplet');
       }
 
-      for (const ligne of lignes) integrer(ligne, client.secret, jours, groupesParMois, debutAnnee, aujourdHui);
+      for (const ligne of lignes) integrer(ligne, client.secret, jours, groupesParMois, debutAnnee, jourPortail, fuseau);
       position += lignes.length;
       totalAttendu = total;
     } while (position < totalAttendu);

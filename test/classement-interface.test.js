@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { actualiserSelectionAnnuelle, dateParisMoisAnnee } from '../web/public/classement-interface.js';
+import { actualiserSelectionAnnuelle, moisAnneePortail } from '../web/public/classement-interface.js';
 
 test('le mois courant du classement suit l’heure de Paris', () => {
-  assert.deepEqual(dateParisMoisAnnee(new Date('2026-12-31T22:30:00Z')), { mois: 12, annee: 2026 });
-  assert.deepEqual(dateParisMoisAnnee(new Date('2026-12-31T23:30:00Z')), { mois: 1, annee: 2027 });
+  assert.deepEqual(moisAnneePortail(new Date('2026-12-31T22:30:00Z')), { mois: 12, annee: 2026 });
+  assert.deepEqual(moisAnneePortail(new Date('2026-12-31T23:30:00Z')), { mois: 1, annee: 2027 });
 });
 
 test('la sélection suit le mois courant quand le mois change', () => {
@@ -26,4 +26,23 @@ test('une sélection dans l’année courante reste sélectionnée au changement
     moisChoisi: 4, anneeSelection: 2026, moisPrecedent: 5, anneePrecedente: 2026,
     moisCourant: 6, anneeCourante: 2026,
   }), { moisChoisi: 4, anneeSelection: 2026 });
+});
+
+test('le mois du portail bascule à minuit dans le fuseau régional', async () => {
+  const { definirRegion, jourCivil, formaterHeure } = await import('../web/public/region.js');
+  try {
+    definirRegion({ region: { fuseau: 'Asia/Tokyo' } });
+    const fin = new Date('2026-11-30T14:59:59Z'), debut = new Date('2026-11-30T15:00:00Z');
+    assert.equal(jourCivil(fin), '2026-11-30');
+    assert.equal(jourCivil(debut), '2026-12-01');
+    assert.deepEqual(moisAnneePortail(debut), { mois: 12, annee: 2026 });
+    definirRegion({ region: { fuseau: 'America/New_York' } });
+    const avant = new Date('2026-03-08T06:59:00Z'), apres = new Date('2026-03-08T07:00:00Z');
+    assert.deepEqual([formaterHeure(avant), formaterHeure(apres)], ['01:59', '03:00']);
+    assert.equal(jourCivil(debut), '2026-11-30');
+    definirRegion({ region: { fuseau: 'Fictif/Invalide' } });
+    assert.equal(jourCivil(debut), '2026-11-30');
+  } finally {
+    definirRegion({});
+  }
 });

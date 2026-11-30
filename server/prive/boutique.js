@@ -20,7 +20,7 @@ const CONNUS = {
   playstation: ['PlayStation', 'Appareils'], conteneur: ['Conteneur Docker', 'Infrastructure'],
 };
 const WIDGETS = [
-  ['horloge', 'Horloge', 'Utilitaires', [[2, 2]], { style: 'numerique', fuseau: 'Europe/Paris' }],
+  ['horloge', 'Horloge', 'Utilitaires', [[2, 2]], { style: 'numerique' }],
   ['meteo', 'Météo', 'Utilitaires', [[2, 2], [4, 2], [4, 4]], { ville: 'Paris', lat: 48.86, lon: 2.35 }],
   ['sorties', 'Sorties', 'Médias', [[4, 2]]],
   ['disques', 'Baies de disques', 'Infrastructure', [[4, 2]], { source: 'nexus' }],
