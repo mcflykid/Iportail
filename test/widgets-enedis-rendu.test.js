@@ -169,6 +169,59 @@ test('Résumé, Puissance et Coût restent lisibles aux trois formats, en clair 
       assert.ok(rapport >= 4.5, `Contraste ${rapport.toFixed(2)} en thème ${sombre ? 'sombre' : 'clair'}`);
     }
   });
+  await t.test('Coût distingue les zéros et les montants manquants aux trois formats', async () => {
+    for (const [largeur, hauteur] of [[430, 932], [768, 1024], [1280, 800]]) {
+      await navigateur.appeler('Emulation.setDeviceMetricsOverride', { width: largeur, height: hauteur, deviceScaleFactor: 1, mobile: largeur < 600 });
+      for (const sombre of [false, true]) {
+        const cas = await navigateur.evaluer(`(async () => {
+          const { carteEnedis } = await import('/app/widget-enedis.js');
+          document.body.classList.toggle('sombre', ${sombre});
+          const jours = [{date:'2026-10-31', wh:5000}, {date:'2026-11-26', wh:4000}, {date:'2026-11-27', wh:0}];
+          const octobre = {mois:'2026-10', totalTtc:0, abonnementTtc:2};
+          const novembre = {mois:'2026-11', totalTtc:12, abonnementTtc:2};
+          const complet = {mois:{euros:0, joursConnus:2}, hier:{euros:0}, historique:[octobre, novembre]};
+          const scenarios = {
+            complet,
+            sansAbonnement:{...complet, historique:complet.historique.map(({abonnementTtc, ...mois}) => mois)},
+            inconnus:{...complet, mois:{euros:null}, hier:{euros:null}},
+            absents:{historique:complet.historique},
+            sansHistorique:{...complet, historique:[]},
+            historiqueInconnu:{...complet, historique:[{...octobre,totalTtc:null}, {mois:'2026-11'}]},
+            unMois:{...complet, historique:[octobre]},
+            aucunJourCompte:{...complet, mois:{euros:0, joursConnus:0}},
+          };
+          const resultats = [];
+          for (const [w,h] of [[2,2],[4,2],[4,4]]) for (const [nom,cout] of Object.entries(scenarios)) {
+            const carte = carteEnedis('Électricité', {w,h,apercu:true,exemple:{jours,cout}},
+              {variante:'enedis-cout', maintenant:()=>Date.parse('2026-11-28T12:00:00Z')});
+            carte.style.cssText = 'width:' + (w === 2 ? 172 : Math.min(364, innerWidth - 32)) + 'px;height:' + (h === 2 ? 172 : 364) + 'px';
+            document.querySelector('#grille').append(carte);
+            const corps = carte.querySelector('.enedis-corps');
+            const mesures = Object.fromEntries([...carte.querySelectorAll('.enedis-mesure')].map(m =>
+              [m.querySelector('span').textContent, {valeur:m.querySelector('b').textContent,
+                detail:m.querySelector('small')?.textContent}]));
+            resultats.push({w,h,nom,mesures, texte:corps.textContent,
+              barres:carte.querySelectorAll('.enedis-barres-montants rect').length });
+            carte.remove();
+          }
+          return resultats;
+        })()`);
+        for (const {w, h, nom, mesures, texte, barres} of cas) {
+          const contexte = `${largeur}×${hauteur}, ${sombre ? 'sombre' : 'clair'}, ${w}×${h}, ${nom}`;
+          assert.doesNotMatch(texte, /NaN|undefined/, contexte);
+          const manque = ['inconnus', 'absents'].includes(nom);
+          assert.match(mesures['Ce mois'].valeur, manque ? /^—$/ : /^0,00\s€$/, contexte);
+          if (h === 2 && !manque) assert.match(mesures['Dernier jour'].valeur, /^0,00\s€$/, contexte);
+          if (w === 2 || h === 4) assert.equal(barres, ['sansHistorique', 'historiqueInconnu', 'unMois'].includes(nom) ? 0 : 2, contexte);
+          if (h === 4) assert.equal(Boolean(mesures['Fin du mois']), !manque && nom !== 'aucunJourCompte', contexte);
+          const complet = cas.find(c => c.w === w && c.h === h && c.nom === 'complet');
+          if (nom === 'sansAbonnement') assert.deepEqual({ mesures, texte, barres }, {
+            mesures: complet.mesures, texte: complet.texte, barres: complet.barres,
+          }, contexte);
+        }
+      }
+    }
+  });
   if (process.env.APERCU_WIDGETS_ELECTRICITE) {
     await navigateur.appeler('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
     await navigateur.appeler('Page.navigate', { url: origine + '/temoin?capture' });
