@@ -17,11 +17,11 @@ const ETATS = {
   lecteur_indisponible: 'Le lecteur Cloud est indisponible.',
 };
 const MQTT = {
-  mqtt_connecte: 'Télémétrie MQTT connectée',
-  mqtt_refuse: 'Connexion MQTT refusée',
-  mqtt_indisponible: 'Télémétrie MQTT indisponible',
-  mqtt_certificats_absents: 'Certificats MQTT absents',
-  mqtt_connexion: 'Connexion MQTT en cours',
+  mqtt_connecte: 'Télémétrie MQTT connectée.',
+  mqtt_refuse: 'Connexion MQTT refusée.',
+  mqtt_indisponible: 'Télémétrie MQTT indisponible.',
+  mqtt_certificats_absents: 'Certificats MQTT absents.',
+  mqtt_connexion: 'Connexion MQTT en cours.',
 };
 const MACHINE = {
   au_repos: 'Au repos', en_cours: 'Impression en cours', en_pause: 'En pause',
@@ -77,7 +77,8 @@ function carteAce(ace = {}) {
           ligne('Emplacements signalés', emplacements, v => String(v.length))),
         emplacements?.valeur.length ? el('ul', { classe: 'atelier3d-emplacements' }, emplacements.valeur.map(slot =>
           el('li', {}, el('span', { texte: 'Emplacement ' + slot.numero }),
-            el('strong', { texte: nombre(slot.quantite_pct, ' %') })))) : null);
+            el('strong', { texte: Number.isFinite(slot.quantite_pct)
+              ? nombre(slot.quantite_pct, ' %') + ' de filament restant' : 'Quantité non remontée' })))) : null);
     }) : el('p', { texte: ACE[ace.etat] ?? ACE.inventaire_inconnu }));
 }
 

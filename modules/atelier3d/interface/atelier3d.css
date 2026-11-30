@@ -22,7 +22,7 @@
   padding-block: 1.65rem .5rem;
 }
 .atelier3d-entete h1 { font-size: clamp(1.65rem, 4vw, 2.4rem); margin: 0; }
-.atelier3d-statut { min-block-size: 1.5em; }
+.atelier3d-statut { min-block-size: 1.5em; margin-block: 0 1rem; }
 .atelier3d-lecture:empty { display: none; }
 .atelier3d-lecture { color: var(--ios-secondaire); font-size: .875rem; }
 
@@ -52,7 +52,7 @@
 .atelier3d-mesure small { display: block; margin-block-start: .15rem; }
 .atelier3d-mesure dd:not([data-fraicheur="fraiche"]) strong { color: var(--ios-secondaire, GrayText); }
 .atelier3d-emplacements li { padding-block: .25rem; }
-.atelier3d-emplacements strong { margin-inline-start: .7rem; }
+.atelier3d-emplacements strong { display: block; }
 .atelier3d-contenu details { margin-block-start: 1rem; padding-block: .35rem; }
 .atelier3d-contenu summary { cursor: pointer; padding-block: .6rem; font-weight: 650; }
 .atelier3d-fenetre button:not(.trait-accueil):not(.fenetre-capsule):not(.fenetre-commande),
