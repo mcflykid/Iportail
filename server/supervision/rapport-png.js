@@ -10,7 +10,7 @@ const C = {
   ambre: '#f3b64c', rouge: '#ef6870', bleu: '#68a8ff', violet: '#b392ed',
   menthe: '#64d3b2', rougeFond: '#49252b', bleuFond: '#263449',
   // Couleurs d’accent des rapports Serveur et Synology.
-  ardoise: '#7b9cc4', synology: '#f08a24', impression: '#4fc58b', ambreFond: '#433520', vertFond: '#233c30',
+  ardoise: '#7b9cc4', synology: '#f08a24', ambreFond: '#433520', vertFond: '#233c30',
 };
 const RGB = Object.fromEntries(Object.entries(C).map(([k,v]) => [k, [1,3,5].map(i => parseInt(v.slice(i,i+2),16))]));
 function couleur(valeur){
@@ -281,7 +281,7 @@ function dessinerCourbe(toile,{x,y,w,h,series,min=0,max=100,seuil=null,labels=[]
 function tuile(toile,x,y,w,h,titre,valeur,sous,couleur,visuel){
   toile.rond(x,y,w,h,14,C.panneau);
   toile.texte(titre.toUpperCase(),x+18,y+16,11,C.gris,{gras:true,max:w-36});
-  const tailleValeur=toile.mesurer(String(valeur),27,{gras:true})>w-36?20:27;   // une valeur longue (« En impression ») rétrécit au lieu d’être coupée
+  const tailleValeur=toile.mesurer(String(valeur),27,{gras:true})>w-36?20:27;   // une valeur longue rétrécit au lieu d’être coupée
   toile.texte(String(valeur),x+18,y+(tailleValeur===27?38:42),tailleValeur,couleur,{gras:true,max:w-36});
   toile.texte(sous,x+18,y+73,11,C.gris,{max:w-36});
   const bx=x+18,by=y+h-27,bw=w-36;

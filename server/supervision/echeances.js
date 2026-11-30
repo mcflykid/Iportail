@@ -1,7 +1,7 @@
 import { closeSync, openSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { jourParis } from '../sources/commun.js';
-import { choixNotification, creerCentreNotifications } from './centre-notifications.js';
+import { choixNotification, creerCentreNotifications, entreeAuCentre } from './centre-notifications.js';
 import { ACCES_SUIVIS, EMPREINTE_DSM } from './echeances-types.js';
 
 const JOUR = 86_400_000;
@@ -62,7 +62,7 @@ export function creerEcheances({ fichier, sondes, horloge = Date.now, reglages =
     const choix = choixNotification(reglages(), type, {}, { gravite, date: maintenant });
     if (!choix.active) return false;
     const evenement = { type, variante, gravite, date: maintenant, banniere: choix.banniere };
-    const entree = (choix.centre || choix.banniere || choix.pastille) && creerCentreNotifications(db).ajouter(evenement);
+    const entree = entreeAuCentre(choix) && creerCentreNotifications(db).ajouter(evenement);
     const enFile = noterDiscord?.(db, evenement);
     return Boolean(entree || enFile);
   }

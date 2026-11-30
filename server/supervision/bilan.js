@@ -69,7 +69,7 @@ function baiesNas(historique) {
 }
 
 // Image du bilan Synology, au même format que le bilan Serveur.
-export function imageBilanEquipement(groupe, { texte, moment, historique, journal = {}, collecte = {} }) {
+export function imageBilanEquipement(groupe, { texte, moment, historique }) {
   const [, hh = '21', mm = '00'] = HEURE_TEXTE.exec(texte) ?? [];
   const dernierReleve = historique.findLast((releve) => Number.isFinite(releve?.date));
   const commun = { date: dernierReleve?.date ?? null, heure: hh + ':' + mm, heureBilan: Number(hh), moment, historique };

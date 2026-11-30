@@ -1,7 +1,7 @@
 import { closeSync, openSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { compterReseau, construireReseau, idReseauValide, nomReseau } from '../prive/sources/reseau-topologie.js';
-import { choixNotification, creerCentreNotifications } from './centre-notifications.js';
+import { choixNotification, creerCentreNotifications, entreeAuCentre } from './centre-notifications.js';
 
 const TYPE = 'nouvel-appareil';
 const DUREE_CACHE = 30_000;
@@ -30,7 +30,7 @@ export function creerInventaireReseau({ fichier, lireSources, coffre, reglages, 
     if (!choix.active) return null;
     const evenement = { type: TYPE, variante, gravite: 'info', date, banniere: choix.banniere };
     if (variante !== 'test') noterDiscord?.(db, evenement);
-    return choix.centre || choix.banniere || choix.pastille || variante === 'test'
+    return entreeAuCentre(choix) || variante === 'test'
       ? centre().ajouter({ ...evenement, nomAppareil: nomReseau(appareil?.nom) }) : null;
   }
 
