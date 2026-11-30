@@ -31,28 +31,35 @@ export const choixIconesGenerees = Object.entries(ICONES_APPS)
   .map(([id, [nom]]) => ({ chemin: dossierApps + id + '.png', nom, groupe: 'Apps' }));
 const choixParChemin = new Map(Object.keys(ICONES_APPS).map((id) => [dossierApps + id + '.png', id]));
 
-// Les noms d’alias (Jellyseerr, homeassistant.svg…) n’ont pas toujours de fichier dans assets/icons :
+// Seul l’alias Jellyseerr n’a pas de fichier dans assets/icons :
 // une disposition qui les cite sous un autre identifiant afficherait une image cassée. Aucun choix valide
 // de l’utilisateur ne porte sur un fichier absent, donc l’alias est résolu par son chemin, quel que soit l’identifiant.
-const aliasVersId = new Map(Object.entries(ICONES_APPS).flatMap(([id, [, , ...alias]]) =>
+const aliasVersId = new Map(Object.entries(ICONES_APPS).filter(([id]) => id === 'seerr').flatMap(([id, [, , ...alias]]) =>
   alias.flatMap((nom) => [[dossierAncien + nom, id], ['/assets/icons-v2/' + nom, id]])));
+
+// Kavita et Seerr ont été redessinés : leur repli est le grand PNG original, jamais l’ancien logo.
+const REDESSINEES = new Set(['kavita', 'seerr']);
+const repli = (id, ancien) => (REDESSINEES.has(id) ? dossierApps + id + '.png' : ancien);
 
 function varianteApp(chemin, id, catalogue = false) {
   // Les quatre fichiers de TV sont la même icône : un ancien chemin vers un format ou un thème suit le thème courant.
   if (typeof chemin === 'string' && FICHIERS_TV.test(chemin)) return { base: baseTV, secours: ICONE_TV };
   const alias = aliasVersId.get(chemin);
-  if (alias) return { base: dossierApps + alias, secours: dossierAncien + ICONES_APPS[alias][1] };
+  if (alias) return { base: dossierApps + alias, secours: repli(alias, dossierAncien + ICONES_APPS[alias][1]) };
   const choisie = choixParChemin.get(chemin);
-  if (choisie) return { base: dossierApps + choisie, secours: dossierAncien + ICONES_APPS[choisie][1] };
+  if (choisie) return { base: dossierApps + choisie, secours: repli(choisie, dossierAncien + ICONES_APPS[choisie][1]) };
   if (!Object.hasOwn(ICONES_APPS, id)) return null;
   const [, ...anciens] = ICONES_APPS[id];
   // La substitution est réservée aux icônes d’origine. Une autre icône choisie reste prioritaire.
   const origine = anciens.some((nom) => chemin === dossierAncien + nom || chemin === '/assets/icons-v2/' + nom);
   if (catalogue || origine) {
-    return { base: dossierApps + id, secours: chemin || dossierAncien + anciens[0] };
+    return { base: dossierApps + id, secours: repli(id, chemin || dossierAncien + anciens[0]) };
   }
   return null;
 }
+
+// Image demandée si le petit format échoue (ou chemin d’origine hors famille).
+export const cheminSecoursApp = (chemin, id, catalogue = false) => varianteApp(chemin, id, catalogue)?.secours ?? chemin;
 
 const petitFormat = (base, sombre) => base + (sombre ? '-sombre' : '') + '-180.png';
 

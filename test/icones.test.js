@@ -151,7 +151,8 @@ test('les apps du registre ont leurs quatre PNG et résolvent le thème sans mod
     assert.equal(cheminIconeApp(ancien, true, 'jelly'), '/assets/icons-v2/apps/seerr-sombre-180.png');
     assert.equal(cheminIconeApp(ancien, false), '/assets/icons-v2/apps/seerr-180.png');
   }
-  assert.equal(cheminIconeApp('/assets/icons/homeassistant.svg', true, 'domotique'), '/assets/icons-v2/apps/homeassistant-sombre-180.png');
+  // Seul l’alias Seerr est étendu : Home Assistant garde son comportement d’origine.
+  assert.equal(cheminIconeApp('/assets/icons/homeassistant.svg', true, 'domotique'), '/assets/icons/homeassistant.svg');
   // Choix de l’utilisateur préservés : une autre icône, un ancien Seerr sous un autre id ou TV restent intacts.
   assert.equal(cheminIconeApp('/assets/icons/seerr.svg', false, 'autre'), '/assets/icons/seerr.svg');
   assert.equal(cheminIconeApp('/assets/icons/komga.svg', false, 'kavita'), '/assets/icons/komga.svg');
@@ -211,4 +212,17 @@ test('les PNG de Kavita, Seerr et TV, ainsi que le résolveur, entrent dans le c
   for (const [dossierIcone, id] of [['apps', 'kavita'], ['apps', 'seerr'], ['divers', 'tv']]) {
     for (const suffixe of ['', '-180', '-sombre', '-sombre-180']) assert.ok(entree(dossierIcone + '/' + id + suffixe + '.png').length > 0);
   }
+});
+
+test('le repli de Kavita et Seerr garde les nouveaux dessins, sans ancien logo', async () => {
+  const { cheminSecoursApp } = await import('../web/public/icones-apps.js');
+  assert.equal(cheminSecoursApp('/assets/icons/kavita.svg', 'kavita'), '/assets/icons-v2/apps/kavita.png');
+  assert.equal(cheminSecoursApp('/assets/icons/jellyseerr.svg', 'jelly'), '/assets/icons-v2/apps/seerr.png');
+  assert.equal(cheminSecoursApp('/assets/icons/seerr.svg', 'seerr'), '/assets/icons-v2/apps/seerr.png');
+  assert.equal(cheminSecoursApp('/assets/icons-v2/apps/kavita.png', 'x'), '/assets/icons-v2/apps/kavita.png');
+  assert.equal(cheminSecoursApp('/assets/icons-v2/divers/tv-180.png', 'tv'), '/assets/icons-v2/divers/tv.png');
+  assert.equal(cheminSecoursApp(null, 'seerr', true), '/assets/icons-v2/apps/seerr.png');
+  // Les autres apps gardent leur repli d’origine ; un choix personnalisé n’est pas touché.
+  assert.equal(cheminSecoursApp('/assets/icons/sonarr.svg', 'sonarr'), '/assets/icons/sonarr.svg');
+  assert.equal(cheminSecoursApp('/assets/icons/komga.svg', 'kavita'), '/assets/icons/komga.svg');
 });
