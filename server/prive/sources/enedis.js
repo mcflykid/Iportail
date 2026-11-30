@@ -58,13 +58,18 @@ function dernierReleveEnedis(maintenant = Date.now()) {
 export function creerPlanificateurEnedis({ actualiser, initialiser = actualiser, configuree = () => true,
   horloge = Date.now, programmer = setTimeout, annuler = clearTimeout } = {}) {
   let actif = false, minuterie = null, travail = null;
+  // Lance une lecture (si Enedis est configuré) puis programme le créneau suivant, même après un échec.
+  function lancer(lecture) {
+    travail = Promise.resolve().then(() => configuree() ? lecture() : null)
+      .catch(() => {})
+      .finally(() => { travail = null; programmerSuite(); });
+    return travail;
+  }
   function programmerSuite() {
     if (!actif) return;
     minuterie = programmer(() => {
       minuterie = null;
-      travail = Promise.resolve().then(() => configuree() ? actualiser() : null)
-        .catch(() => {})
-        .finally(() => { travail = null; programmerSuite(); });
+      lancer(actualiser);
     }, Math.max(0, prochainReleveEnedis(horloge()) - horloge()));
     minuterie?.unref?.();
   }
@@ -72,10 +77,7 @@ export function creerPlanificateurEnedis({ actualiser, initialiser = actualiser,
     demarrer() {
       if (actif) return travail ?? Promise.resolve();
       actif = true;
-      travail = Promise.resolve().then(() => configuree() ? initialiser() : null)
-        .catch(() => {})
-        .finally(() => { travail = null; programmerSuite(); });
-      return travail;
+      return lancer(initialiser);
     },
     arreter() {
       actif = false;
@@ -470,7 +472,7 @@ export function creerEnedis(env, { appeler = fetch, horloge = Date.now, dossier,
         }
         courbe = fusionnerCourbesEnedis(historique, recente);
       }
-      catch { /* Courbe non activée ou fournisseur indisponible : conserver le relevé existant. */ }   // courbe de charge non activée : le quotidien suffit
+      catch { /* Courbe non activée ou fournisseur indisponible : conserver le relevé existant. */ }
       let mesuresPuissance = null;
       if (v2) {
         try { mesuresPuissance = await lire(chemins.puissance(decaler(aujourdhui, -365), aujourdhui)); }
@@ -511,6 +513,9 @@ export function creerEnedis(env, { appeler = fetch, horloge = Date.now, dossier,
     }
   }
 
+  // Une seule collecte à la fois : les lectures simultanées attendent la même promesse.
+  const rechargerUneFois = () => (enCours ??= recharger().finally(() => { enCours = null; }));
+
   async function lireEnedis() {
     await lireDisque();
     const t = horloge();
@@ -518,7 +523,7 @@ export function creerEnedis(env, { appeler = fetch, horloge = Date.now, dossier,
     const premierTest = !initialisee;
     initialisee = true;
     if ((!memoire || premierTest || (rafraichirSurLecture && perime)) && t - echec >= REESSAI) {
-      enCours ??= recharger().finally(() => { enCours = null; });
+      rechargerUneFois();
       if (!memoire) await enCours;
       else await Promise.race([enCours, new Promise((r) => setTimeout(r, 50))]).catch(() => {});
     }
@@ -551,8 +556,7 @@ export function creerEnedis(env, { appeler = fetch, horloge = Date.now, dossier,
   lireEnedis.actualiser = async () => {
     await lireDisque();
     initialisee = true;
-    enCours ??= recharger().finally(() => { enCours = null; });
-    await enCours;
+    await rechargerUneFois();
     return lireEnedis();
   };
   return lireEnedis;
