@@ -1,10 +1,12 @@
-import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
+import { equiperFenetre, lireOuvertureApps, restaurerFenetre } from '/app/fenetres.js';
+import { contexteApp } from '/app/contexte-app.js';
 import { el, jsonGet, svg } from '/app/dom.js';
 import { jourCivil, localeReglages, ordreSemaine, rangDansSemaine } from '/app/region.js';
 
 const FILTRES = { serie: 'Séries', film: 'Films', album: 'Albums', demande: 'Demandes' };
 const SOURCES = { sonarr: 'Sonarr', radarr: 'Radarr', seerr: 'Seerr' };
 const ETATS = { telecharge: 'Téléchargé', 'en-cours': 'En cours', manquant: 'Manquant' };
+const VUES = ['Jour', 'Semaine', 'Mois', 'Année', 'Agenda'];
 const FLECHES = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
 const date = (jour) => new Date(jour + 'T00:00:00Z');
 const iso = (d) => d.toISOString().slice(0, 10);
@@ -71,7 +73,9 @@ function fiche(e) {
 
 export function ouvrirCalendrier({ prive = false, autorise = () => true, lire = jsonGet, source, maintenant = new Date() } = {}) {
   if (!autorise() || document.body.classList.contains('edition') || document.querySelector('dialog[open]')) return null;
-  if (restaurerFenetre('calendrier')) return document.querySelector('.cal-fenetre[open]');
+  const id = prive ? 'calendrier-prive' : 'calendrier';
+  if (restaurerFenetre(id)) return document.querySelector('.cal-fenetre[open]');
+  const contexte = contexteApp({ id: 'calendrier', prive, mode: lireOuvertureApps(), choix: VUES, accueil: 'Mois', autorise });
   const aujourdHui = jourCivil(maintenant);
   const locale = localeReglages();
   const format = (options) => new Intl.DateTimeFormat(locale, { timeZone: 'UTC', ...options });
@@ -81,7 +85,7 @@ export function ouvrirCalendrier({ prive = false, autorise = () => true, lire = 
   const DATE_COURTE = format({ day: 'numeric', month: 'short' });
   const semaineCourte = format({ weekday: 'short' });
   const JOURS = Array.from({ length: 7 }, (_, i) => semaineCourte.format(new Date(Date.UTC(2026, 10, 23 + i))));
-  let jour = aujourdHui, vue = 'Mois', jourDetail, origineDetail, lecture, cleLue;
+  let jour = aujourdHui, vue = contexte.ouvrir(), jourDetail, origineDetail, lecture, cleLue;
   let donnees = null;
   const filtres = new Set(Object.keys(FILTRES));
   const dialogue = el('dialog', { classe: 'cal-fenetre', 'aria-label': 'Calendrier des sorties' });
@@ -103,10 +107,11 @@ export function ouvrirCalendrier({ prive = false, autorise = () => true, lire = 
 
   function choisirVue(nom) {
     vue = nom;
+    contexte.retenir(nom);
     recherche.value = '';
     naviguer(jour);
   }
-  const segments = ['Jour', 'Semaine', 'Mois', 'Année'].map((nom) => bouton(nom, () => choisirVue(nom),
+  const segments = VUES.filter((nom) => nom !== 'Agenda').map((nom) => bouton(nom, () => choisirVue(nom),
     { 'aria-pressed': String(vue === nom) }));
   const recherche = el('input', { type: 'search', placeholder: 'Rechercher', 'aria-label': 'Rechercher les sorties du mois affiché',
     autocomplete: 'off', oninput: () => rendre(), onkeydown: (e) => {
@@ -375,7 +380,11 @@ export function ouvrirCalendrier({ prive = false, autorise = () => true, lire = 
     if (vue === 'Année') return el('div', { classe: 'cal-annee' }, Array.from({ length: 12 }, (_, i) => {
       const debut = jour.slice(0, 4) + '-' + String(i + 1).padStart(2, '0') + '-01';
       const { jours } = calendrierMois(debut);
-      const b = bouton('', () => { vue = 'Mois'; naviguer(debut); }, { 'aria-label': MOIS.format(date(debut)), 'data-mois': debut });
+      const b = bouton('', () => {
+        vue = 'Mois';
+        contexte.retenir(vue);
+        naviguer(debut);
+      }, { 'aria-label': MOIS.format(date(debut)), 'data-mois': debut });
       b.append(el('strong', { texte: NOM_MOIS.format(date(debut)) }),
         el('span', { classe: 'cal-annee-jours', 'aria-hidden': 'true' }, jours.map((cle) =>
           el('span', { texte: cle.startsWith(debut.slice(0, 7)) ? Number(cle.slice(8)) : '',
@@ -421,7 +430,7 @@ export function ouvrirCalendrier({ prive = false, autorise = () => true, lire = 
 
   document.body.append(dialogue, detail, filtresDialogue);
   rendre();
-  equiperFenetre(dialogue, outils, { id: 'calendrier', titre: 'Calendrier', systeme: 'calendrier', privee: prive,
+  equiperFenetre(dialogue, outils, { id, titre: 'Calendrier', systeme: 'calendrier', privee: prive,
     conserver: false, autorise, source, rappel: () => ouvrirCalendrier({ prive, autorise, lire, source, maintenant }) });
   void actualiser();
   return dialogue;

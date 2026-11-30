@@ -1,4 +1,5 @@
-import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
+import { equiperFenetre, fermerFenetreReduite, lireOuvertureApps, restaurerFenetre } from '/app/fenetres.js';
+import { contexteApp } from '/app/contexte-app.js';
 // Fenêtre Maison : lumières, aperçu protégé de la caméra et appareils du foyer.
 import { el, svg, jsonGet } from '/app/dom.js';
 import { api } from '/app/connexion.js';
@@ -27,7 +28,7 @@ const heureFrise = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '
 const dessinerIcone = (nom) => svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, (ICONES_PIECES[iconePiece(nom)] || ICONES_PIECES.maison).map((d) => svg('path', { d })));
 
 
-function fabriquerFenetre(onglet, pieceInitiale, exemple, surDisposition) {
+function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposition }) {
   const dialogue = el('dialog', { classe: 'maison-fenetre', 'aria-label': 'Maison', closedby: 'any' });
   const feuilles = el('div', { classe: 'maison-feuilles' });
   const titre = el('h1', { texte: 'Maison', autofocus: true, tabindex: -1 });
@@ -54,6 +55,10 @@ function fabriquerFenetre(onglet, pieceInitiale, exemple, surDisposition) {
   const statut = el('p', { classe: 'maison-statut', role: 'status', 'aria-live': 'polite', hidden: true });
   dialogue.append(barre, contenu, statut, onglets);
   const vues = exemple ? ['Lumières', 'Caméras', 'Énergie', 'Activité'] : ['Lumières', 'Caméras', 'Énergie', 'Activité', 'Appareils'];
+  const contexte = contexteApp({
+    id: 'maison', prive: true, mode: lireOuvertureApps(), choix: vues, accueil: 'Lumières',
+    autorise: () => !exemple && autorise(),
+  });
   let piece = pieceInitiale, donneesEnergie = exemple ? DEMO_ENERGIE : null,
     donneesEnedis = exemple ? { alerte: 'indisponible' } : null, periode = 'jour', appareil = '';
   const navigationEnergie = { ...NAVIGATION_ENERGIE };
@@ -76,14 +81,14 @@ function fabriquerFenetre(onglet, pieceInitiale, exemple, surDisposition) {
     panneaux.set(nom, panneau);
     contenu.append(panneau);
     const b = el('button', { type: 'button', role: 'tab', id, 'aria-controls': panneau.id, 'aria-selected': 'false', tabindex: '-1', texte: nom });
-    b.addEventListener('click', () => afficherVue(nom));
+    b.addEventListener('click', () => selectionnerVue(nom));
     b.addEventListener('keydown', (e) => {
       if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) return;
       e.preventDefault();
       const i = vues.indexOf(nom);
       const prochain = e.key === 'Home' ? vues[0] : e.key === 'End' ? vues.at(-1)
         : vues[(i + (e.key === 'ArrowRight' ? 1 : vues.length - 1)) % vues.length];
-      boutons.get(prochain).focus(); afficherVue(prochain);
+      boutons.get(prochain).focus(); selectionnerVue(prochain);
     });
     boutons.set(nom, b); onglets.append(b);
   }
@@ -362,7 +367,7 @@ function fabriquerFenetre(onglet, pieceInitiale, exemple, surDisposition) {
       [l.id, l.nom, l.groupe, l.capacites, l.kelvin?.min, l.kelvin?.max])]));
     if (inventaire === description) return;
     inventaire = description;
-    if (lampes.length && !groupes.some((g) => g.nom === piece)) piece = null;
+    if (piece !== null && !groupes.some((g) => g.nom === piece)) piece = null;
     if (navigationPieces.childElementCount === 0) afficherScenes();
     navigation(navigationPieces, [[null, 'Toutes les pièces'], ...groupes.map((p) => [p.nom, p.nom])], piece,
       (id) => { piece = id; afficherFiltres(); });
@@ -604,6 +609,11 @@ function fabriquerFenetre(onglet, pieceInitiale, exemple, surDisposition) {
     else if (actif === 'Appareils') void afficherAppareils();
   }
 
+  function selectionnerVue(nom) {
+    contexte.retenir(nom);
+    afficherVue(nom);
+  }
+
   function afficherVue(nom) {
     if (actif === nom) return;
     // Remettre le défilement à zéro avant le changement évite de forcer le calcul de la nouvelle vue.
@@ -655,7 +665,7 @@ function fabriquerFenetre(onglet, pieceInitiale, exemple, surDisposition) {
     dialogue.remove();
     document.body.classList.remove('maison-ouverte');
   }, { once: true });
-  afficherVue(vues.includes(onglet) ? onglet : 'Lumières');
+  afficherVue(contexte.ouvrir(onglet === undefined && pieceInitiale !== null ? 'Lumières' : onglet));
   if (!exemple) {
     scenesChargees = lire('scenes', 'scenes', Infinity, (d) => {
       scenesNatives = Array.isArray(d.elements) ? d.elements.slice(0, 70) : [];
@@ -673,20 +683,20 @@ function fabriquerFenetre(onglet, pieceInitiale, exemple, surDisposition) {
 export async function ouvrirMaison({ onglet, piece = null, exemple = false, surDisposition = () => {},
   autorise = () => document.body.classList.contains('session-ouverte') } = {}) {
   if (!autorise() || document.body.classList.contains('edition')) return null;
-  if (restaurerFenetre('maison')) {
-    const dialogue = document.querySelector('.maison-fenetre[open]');
-    if (onglet) [...dialogue.querySelectorAll('[role="tab"]')].find((bouton) => bouton.textContent === onglet)?.click();
-    return dialogue;
-  }
+  const id = exemple ? 'maison-exemple' : 'maison';
+  // Une destination explicite repart de ses propres paramètres, même si une fenêtre est réduite.
+  if (onglet !== undefined || piece !== null) fermerFenetreReduite(id);
+  else if (restaurerFenetre(id)) return document.querySelector('.maison-fenetre[open]');
   if (document.querySelector('.maison-fenetre')) return null;
   // La fenêtre et ses images de caméra attendent le chargement de la règle de flou.
   await chargerFeuilleMaison();
   if (!autorise() || document.body.classList.contains('edition') || document.querySelector('.maison-fenetre')) return null;
-  const { dialogue, feuilles } = fabriquerFenetre(onglet, piece, exemple, (disposition) => { if (autorise()) surDisposition(disposition); });
+  const { dialogue, feuilles } = fabriquerFenetre({ onglet, pieceInitiale: piece, exemple, autorise,
+    surDisposition: (disposition) => { if (autorise()) surDisposition(disposition); } });
   // Les feuilles sont des dialogues autonomes, empilés au-dessus de Maison.
   document.body.append(dialogue, feuilles);
   equiperFenetre(dialogue, dialogue.querySelector('.maison-entete'), {
-    id: 'maison', titre: 'Maison', systeme: 'maison', privee: true, autorise,
+    id, titre: 'Maison', systeme: 'maison', privee: true, autorise,
     surVisibilite(visible) {
       document.body.classList.toggle('maison-ouverte', visible);
       if (!visible) {

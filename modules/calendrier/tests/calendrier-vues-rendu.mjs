@@ -10,6 +10,7 @@ if (!process.env.PLAYWRIGHT_MODULE) {
 }
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE);
 const js = await readFile(new URL('../portail/calendrier.js', import.meta.url), 'utf8');
+const contexte = await readFile(new URL('../../../web/public/contexte-app.js', import.meta.url), 'utf8');
 const css = await readFile(new URL('../../../web/public/style.css', import.meta.url), 'utf8');
 const donnees = [
   { date: '2026-11-28', heure: '', titre: 'Journée complète', detail: '', type: 'album', source: 'radarr', etat: 'en-cours' },
@@ -33,6 +34,7 @@ const serveur = createServer((req, res) => {
         autorise:()=>true, lire:async()=>({demo:false,elements:${JSON.stringify(elements)},indisponibles:[]}) });`);
   }
   if (url.pathname === '/app/modules/calendrier/calendrier.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(js); }
+  if (url.pathname === '/app/contexte-app.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(contexte); }
   if (url.pathname === '/app/dom.js') {
     res.writeHead(200, { 'content-type': 'text/javascript' });
     return res.end(`export function el(t,a={},...c){const n=document.createElement(t);for(const[k,v]of Object.entries(a)){if(v==null||v===false)continue;if(k==='classe')n.className=v;else if(k==='texte')n.textContent=v;else if(k.startsWith('on'))n.addEventListener(k.slice(2),v);else n.setAttribute(k,v===true?'':String(v))}n.append(...c.flat().filter(x=>x!=null&&x!==false));return n}export function svg(t,a={},...c){const n=document.createElementNS('http://www.w3.org/2000/svg',t);for(const[k,v]of Object.entries(a))if(v!=null)n.setAttribute(k,String(v));n.append(...c);return n}export async function jsonGet(u,{signal}={}){const r=await fetch(u,{signal});if(!r.ok)throw Error('HTTP '+r.status);return r.json()}`);
@@ -43,7 +45,7 @@ const serveur = createServer((req, res) => {
   }
   if (url.pathname === '/app/fenetres.js') {
     res.writeHead(200, { 'content-type': 'text/javascript' });
-    return res.end(`export function restaurerFenetre(){return null}export function equiperFenetre(d){d.classList.add('fenetre-portail','fenetre-plein-ecran','app-plein-ecran');const t=document.createElement('div');t.className='trait-accueil';d.append(t);d.showModal()}`);
+    return res.end(`export function lireOuvertureApps(){return 'plein-ecran'}export function restaurerFenetre(){return null}export function equiperFenetre(d){d.classList.add('fenetre-portail','fenetre-plein-ecran','app-plein-ecran');const t=document.createElement('div');t.className='trait-accueil';d.append(t);d.showModal()}`);
   }
   res.writeHead(404); return res.end();
 });

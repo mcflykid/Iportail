@@ -2,20 +2,36 @@
 // l'administration et les pages privées. Aucun secret ici : tout est vérifié par le serveur.
 import { equiperFenetre } from './fenetres.js';
 import { el } from './dom.js';
+import { renouvelerContextesPrives } from './contexte-app.js';
 
 let csrf = null;
-export const setCsrf = (v) => { csrf = v; };
+const sessionsNavigateur = typeof window !== 'undefined' && typeof window.BroadcastChannel === 'function'
+  ? new window.BroadcastChannel('iportail-session') : null;
+sessionsNavigateur?.addEventListener('message', ({ data }) => {
+  if (data === 'deconnexion') renouvelerContextesPrives(false);
+});
+
+export const setCsrf = (v) => {
+  if (v !== csrf) renouvelerContextesPrives(Boolean(v && v !== 'essai'));
+  csrf = v;
+};
 export const lireCsrf = () => csrf;   // pour les envois de fichiers (corps binaire, hors JSON)
+globalThis.addEventListener?.('session-expiree', () => renouvelerContextesPrives(false));
 
 export async function api(chemin, { method = 'GET', corps } = {}) {
+  const sessionRequete = csrf;
   const entetes = { Accept: 'application/json' };
   if (corps !== undefined) entetes['Content-Type'] = 'application/json';
-  if (csrf && method !== 'GET') entetes['X-CSRF'] = csrf;
+  if (sessionRequete && method !== 'GET') entetes['X-CSRF'] = sessionRequete;
   let r;
   try { r = await fetch('/admin/api/' + chemin, { method, headers: entetes, body: corps === undefined ? undefined : JSON.stringify(corps), credentials: 'same-origin' }); }
   catch { return { ok: false, statut: 0, donnees: null }; }
   let donnees = null;
   try { donnees = await r.json(); } catch { /* corps vide */ }
+  if (sessionRequete === csrf && chemin === 'deconnexion' && method === 'POST' && (r.ok || r.status === 401)) {
+    renouvelerContextesPrives(false);
+    sessionsNavigateur?.postMessage('deconnexion');
+  }
   return { ok: r.ok, statut: r.status, donnees };
 }
 
