@@ -23,6 +23,22 @@ test('PSNAWP NPSSO seul projette profil, trophées, présence et avatar opaque s
   assert.doesNotMatch(JSON.stringify(lignes), /A{64}|https:|NPSSO/);
 });
 
+test('PSNAWP présente un compte en ligne lorsque sa plateforme est hors ligne', async () => {
+  const lire = creerPlayStationPsnawp({ PSN_NPSSO: NPSSO }, async () => ({
+    online_id: 'Profil simulé',
+    availability: 'online',
+    presence_account_status: 'online',
+    presence_availability: 'unavailable',
+    presence_platform: 'PS5',
+    presence_platform_status: 'offline',
+    presence_access: 'accessible',
+  }));
+  const lignes = Object.fromEntries(await lire());
+  assert.equal(lignes.Statut, 'En ligne');
+  assert.equal(lignes['Présence compte'], 'En ligne');
+  assert.equal(lignes['Statut console'], 'Hors ligne');
+});
+
 test('PSNAWP distingue hors ligne, invisibilité, valeur inconnue et présence vide', async () => {
   for (const [presence_account_status, presence_platform_status, expected] of [
     ['offline', 'online', 'Hors ligne'],
