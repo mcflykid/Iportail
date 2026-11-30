@@ -1,0 +1,105 @@
+// Lecture de la carte « Serveur » (route privée /serveur/nexus) : fonctions pures, sans DOM, testées sous Node.
+// Rien n’est déduit au-delà de ce que la route expose : une valeur absente reste absente (null).
+
+const NOMBRE = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
+const entier = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 });
+
+const fini = (v) => typeof v === 'number' && Number.isFinite(v) ? v : null;
+const texte = (v, max = 80) => typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null;
+const tonValide = (e) => ['ok', 'attention', 'erreur'].includes(e) ? e : 'inconnu';
+
+// Seuils d’affichage des jauges (processeur, mémoire, stockage). Ils colorent la jauge, rien d’autre :
+// l’état du serveur, lui, ne vient que de ce que la route signale (RAID, températures, disques).
+export const SEUILS_JAUGE = { attention: 80, critique: 92 };
+export const tonJauge = (pct) => pct === null ? 'inconnu' : pct >= SEUILS_JAUGE.critique ? 'erreur' : pct >= SEUILS_JAUGE.attention ? 'attention' : 'ok';
+
+export function octets(v) {
+  if (fini(v) === null || v < 0) return null;
+  const unites = ['o', 'Ko', 'Mo', 'Go', 'To', 'Po'];
+  let x = v, i = 0;
+  while (x >= 1000 && i < unites.length - 1) { x /= 1000; i++; }
+  return NOMBRE.format(x) + ' ' + unites[i];
+}
+export const debit = (v) => { const o = octets(v); return o === null ? null : o + '/s'; };
+
+export function duree(s) {
+  if (fini(s) === null || s < 0) return null;
+  const j = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), min = Math.floor(s % 3600 / 60);
+  if (j) return j + ' j ' + h + ' h';
+  if (h) return h + ' h ' + min + ' min';
+  return Math.max(1, min) + ' min';
+}
+
+export const pct = (v) => fini(v) === null ? null : (v >= 10 ? entier : NOMBRE).format(v) + ' %';
+export const degres = (v) => fini(v) === null ? null : NOMBRE.format(v) + ' °C';
+
+function mesure(liste, libelle) {
+  const m = (Array.isArray(liste) ? liste : []).find((x) => x?.libelle === libelle);
+  return m ? { valeur: m.valeur ?? null, unite: m.unite ?? null, etat: tonValide(m.etat) } : null;
+}
+const section = (d, titre) => (Array.isArray(d.sections) ? d.sections : []).find((s) => s?.titre === titre)?.mesures ?? [];
+
+export function lireServeur(d) {
+  d = d && typeof d === 'object' ? d : {};
+  const m = (l) => mesure(d.mesures, l);
+  const num = (l) => fini(m(l)?.valeur);
+  const volumes = (Array.isArray(d.volumes) ? d.volumes : []).slice(0, 16).map((v, i) => {
+    const total = fini(v?.total), utilise = fini(v?.utilise), libre = fini(v?.libre);
+    const occupation = total > 0 && utilise !== null && utilise >= 0 && utilise <= total ? utilise / total * 100 : null;
+    return { position: fini(v?.position) ?? i + 1, nom: texte(v?.nom) ?? 'Volume ' + (i + 1), total, utilise, libre, occupation };
+  });
+  const disques = (Array.isArray(d.disques) ? d.disques : []).slice(0, 24).map((x, i) => ({
+    position: fini(x?.position) ?? i + 1, modele: texte(x?.modele, 60), etat: tonValide(x?.etat), temperature: fini(x?.temperature),
+  }));
+  const ventilation = section(d, 'Ventilation').map((x) => ({ nom: texte(x?.libelle) ?? 'Ventilateur', rpm: fini(x?.valeur) })).filter((x) => x.rpm !== null);
+  const raid = m('RAID');
+  const temp = m('Temp. CPU');
+  const debutDate = m('Démarrage')?.valeur;
+  return {
+    demo: d.demo === true,
+    nom: texte(d.nom) ?? 'Serveur',
+    cpu: num('Processeur'), charge: num('Charge 5m'), ram: num('RAM'),
+    temperature: { valeur: fini(temp?.valeur), etat: temp?.etat ?? 'inconnu' },
+    demarrage: fini(debutDate) !== null && Math.abs(debutDate) < 8.64e15 ? new Date(debutDate).toISOString() : null,
+    enService: num('En service'),
+    raid: raid ? { libelle: texte(raid.valeur, 30), etat: raid.etat } : null,
+    reconstruction: num('Reconst.'),
+    configuration: fini(mesure(section(d, 'Espace disque'), 'Config.')?.valeur) ?? null,
+    reception: fini(mesure(section(d, 'Réseau'), 'Réception')?.valeur), emission: fini(mesure(section(d, 'Réseau'), 'Émission')?.valeur),
+    ventilation, volumes, disques,
+  };
+}
+
+// Synthèse de l’aperçu : l’état le plus grave rencontré, avec ses causes lisibles.
+export function sante(s) {
+  const causes = [];
+  const ajoute = (ton, texteCause, rubrique) => causes.push({ ton, texte: texteCause, rubrique });
+  if (s.raid?.etat === 'erreur') ajoute('erreur', 'RAID dégradé', 'stockage');
+  else if (s.reconstruction !== null && s.reconstruction >= 0 || s.raid?.etat === 'attention') {
+    ajoute('attention', 'Reconstruction du RAID' + (s.reconstruction !== null ? ' : ' + pct(s.reconstruction) : ''), 'stockage');
+  }
+  if (s.temperature.etat === 'erreur') ajoute('erreur', 'Température processeur trop élevée', 'systeme');
+  else if (s.temperature.etat === 'attention') ajoute('attention', 'Température processeur élevée', 'systeme');
+  for (const x of s.disques) {
+    if (x.etat === 'erreur') ajoute('erreur', 'Disque ' + x.position + ' en défaut', 'stockage');
+    else if (x.etat === 'attention') ajoute('attention', 'Disque ' + x.position + ' à surveiller', 'stockage');
+  }
+  if (tonJauge(s.ram) !== 'ok' && s.ram !== null) ajoute(tonJauge(s.ram), 'Mémoire fortement utilisée (' + pct(s.ram) + ')', 'systeme');
+  if (tonJauge(s.cpu) !== 'ok' && s.cpu !== null) ajoute(tonJauge(s.cpu), 'Processeur très sollicité (' + pct(s.cpu) + ')', 'systeme');
+  for (const v of s.volumes) {
+    if (v.occupation !== null && tonJauge(v.occupation) !== 'ok') ajoute(tonJauge(v.occupation), v.nom + ' presque plein (' + pct(v.occupation) + ')', 'stockage');
+  }
+  const ton = causes.some((c) => c.ton === 'erreur') ? 'erreur' : causes.length ? 'attention' : 'ok';
+  const titre = ton === 'ok' ? 'Serveur en bon état' : ton === 'attention' ? 'À surveiller' : 'Anomalie détectée';
+  return { ton, titre, causes };
+}
+
+// Rubriques utiles : une rubrique sans aucune donnée n’est pas proposée.
+export function rubriques(s) {
+  const r = [{ id: 'apercu', libelle: 'Aperçu' }];
+  if (s.cpu !== null || s.ram !== null || s.charge !== null || s.temperature.valeur !== null || s.enService !== null) r.push({ id: 'systeme', libelle: 'Système' });
+  if (s.volumes.length || s.disques.length || s.raid || s.configuration !== null) r.push({ id: 'stockage', libelle: 'Stockage' });
+  if (s.reception !== null || s.emission !== null) r.push({ id: 'reseau', libelle: 'Réseau' });
+  if (s.ventilation.length || s.disques.some((x) => x.temperature !== null)) r.push({ id: 'materiel', libelle: 'Matériel' });
+  return r;
+}
