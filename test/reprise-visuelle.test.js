@@ -19,19 +19,23 @@ test('Disques, pastilles et recherche alphabétique dans les deux thèmes', { sk
   app.admin.removeListener('request', gerer);
   const series = ['SanDisk', 'Disque de secours', 'Disque de travail', 'Archive'].map(nom => ({ nom, unite: 'o/s' }));
   const points = Array.from({ length: 8 }, (_, i) => ({ date: Date.UTC(2026,10,24,i), valeurs: [23841,454322,89999999,675432].map(v => v * (i + 1)) }));
+  let lecturesEtat = 0;
   app.admin.on('request', (req, res) => {
     const json = data => res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(data));
     if (req.url === '/temoin') return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(
-      '<!doctype html><html lang="fr"><meta name="viewport" content="width=device-width"><link rel="icon" href="data:,"><link rel="stylesheet" href="/app/style.css"><link rel="stylesheet" href="/admin/app/fenetre-reglages.css"><body><main id="temoin"></main></body></html>');
+      '<!doctype html><html lang="fr"><meta name="viewport" content="width=device-width"><link rel="icon" href="data:,"><link rel="stylesheet" href="/app/style.css"><link rel="stylesheet" href="/app/infobulles-disques.css"><link rel="stylesheet" href="/admin/app/fenetre-reglages.css"><body><main id="temoin"></main></body></html>');
     if (req.url === '/api/vitrine/' + 'a'.repeat(24)) return json(presenterVitrine({type:'prive-conteneur'}, {cpuPct:18,memoirePct:24}));
     if (req.url.startsWith('/admin/api/prive/serveur/synology')) return json({
       titre:'Synology DS1813+', mesures:[], disques:[
         {position:1,modele:'WD Red Plus',etat:'ok',temperature:35},
-        {position:2,modele:'IronWolf',etat:'ok',temperature:38},
+        {position:2,modele:'IronWolf',etat:'attention',temperature:0},
         {position:3,modele:'',etat:'inconnu',temperature:null}]});
     if (req.url === '/admin/api/prive/diagnostic') return json({ sources: {} });
     if (req.url.startsWith('/admin/api/prive/supervision/disques')) return json({ series, points });
-    if (req.url.startsWith('/admin/api/prive/appareil/')) return json({ etat: 'hors' });
+    if (req.url.startsWith('/admin/api/prive/appareil/')) {
+      lecturesEtat++;
+      return json({ etat: req.url.endsWith('/freebox') ? 'ok' : 'hors' });
+    }
     return gerer(req,res);
   });
   try {
@@ -48,6 +52,11 @@ test('Disques, pastilles et recherche alphabétique dans les deux thèmes', { sk
       };
       const session = app.auth.creerSession();
       await envoyer('Network.setCookie',{url:origine,name:app.auth.nomCookie,value:session.jeton});
+      if (process.env.MESURE_CSS) {
+        await envoyer('DOM.enable');
+        await envoyer('CSS.enable');
+        await envoyer('CSS.startRuleUsageTracking');
+      }
       await fetch(origine+'/');
       await envoyer('Page.navigate',{url:origine+'/temoin'});
       await envoyer('Page.bringToFront');
@@ -66,12 +75,14 @@ test('Disques, pastilles et recherche alphabétique dans les deux thèmes', { sk
         const temoin = document.querySelector('#temoin');
         const tuile = iconeApp({label:'NetGear GS308E', icone:'/assets/icons/netgear.svg', href:'#'}, {id:'netgear'});
         tuile.dataset.biblioApp = 'netgear';
+        const tuileVerte = iconeApp({label:'Box de test', icone:'/assets/icons/netgear.svg', href:'#'}, {id:'freebox'});
+        tuileVerte.dataset.biblioApp = 'freebox';
         const disques = fabriquerWidget({type:'prive-stats-disques',config:{fenetre:'24h'},label:'Disques'}, {w:4,h:6});
         const vitrine = fabriquerWidget({type:'vitrine',label:'Serveur',config:{id:'a'.repeat(24)}},{w:2,h:2});
         vitrine.style.cssText='width:144px;height:144px;position:fixed;right:0;top:0';
-        temoin.append(tuile,disques,vitrine);
+        temoin.append(tuile,tuileVerte,disques,vitrine);
         disques.style.cssText='width:min(364px, 85vw);height:min(500px, 55vh);margin:14px';
-        actualiserPastilles(true);
+        for (let i=0;i<5;i++) actualiserPastilles(true, { freebox:'freebox', netgear:'netgear' });
         for(const [i,nom] of ['Aster','Zèbre','Archive'].entries()) {
           modele.apps['temoin'+i]={label:nom,href:'https://example.org/'};
           modele.widgets['temoin'+i]={label:nom,type:'prive-conteneur',config:{conteneur:'temoin'+i}};
@@ -79,7 +90,8 @@ test('Disques, pastilles et recherche alphabétique dans les deux thèmes', { sk
         window.fenetreTemoin=creerFenetre({modele:()=>modele, privees:()=>window.pagesPriveesTemoin, ressources:()=>({icones:[]}), conteneursInfos:()=>[], conteneursConnus:()=>[], pageActuelle:()=>0, modifie:()=>false, apresFermeture(){}});
         window.nResize=0; addEventListener('resize',e=>{if(e.isTrusted) nResize++});
       })()`);
-      await attendre('!!document.querySelector(".stats-mini path") && !!document.querySelector(".badge-etat")');
+      await attendre('!!document.querySelector(".stats-mini path") && !!document.querySelector(".badge-etat.rouge") && !!document.querySelector(".badge-etat.vert")');
+      assert.equal(lecturesEtat, 2, 'les nouveaux rendus partagent la dernière lecture des appareils associés');
       if (process.env.MESURE_DISQUES) console.log('Nœuds du graphique commun',await evaluer("document.querySelector('.stats-zone').querySelectorAll('*').length"));
       assert.equal(await evaluer("document.querySelector('.stats-zone').childElementCount"), 0, 'Grand graphique caché inutile');
       await evaluer(`(async()=>{
@@ -87,7 +99,7 @@ test('Disques, pastilles et recherche alphabétique dans les deux thèmes', { sk
         const {installerModaliteEntree}=await import('/app/modalite-entree.js');installerModaliteEntree();
         const {equipementServeur}=await import('/app/widgets-maison.js');
         const nas=equipementServeur({label:'Synology DS1813+',config:{machine:'synology'}},{w:4,h:2});
-        nas.style.cssText='position:fixed;left:180px;top:0;width:330px;height:165px';document.body.append(nas);
+        nas.style.cssText='position:fixed;right:8px;top:8px;width:min(364px,calc(100vw - 16px));height:172px';document.body.append(nas);
         const dossier=document.createElement('div');dossier.className='dossier-grille';dossier.id='focus-retour-temoin';
         dossier.style.cssText='position:fixed;top:8px;left:8px;z-index:20';
         const bouton=document.createElement('button');bouton.className='app';bouton.textContent='Ouvrir';
@@ -99,17 +111,26 @@ test('Disques, pastilles et recherche alphabétique dans les deux thèmes', { sk
         };
       })()`);
       await attendre("document.querySelectorAll('.synology-baies .baie').length===8");
+      if (process.env.RECETTE_CAPTURES) {
+        await evaluer("document.querySelector('.synology-baies .baie').focus()");
+        await mkdir(process.env.RECETTE_CAPTURES, { recursive: true });
+        const capture = await envoyer('Page.captureScreenshot', { format: 'png' });
+        await writeFile(join(process.env.RECETTE_CAPTURES, 'pastille-et-infobulle.png'), Buffer.from(capture.data, 'base64'));
+      }
       assert.deepEqual(await evaluer(`(()=>{
         const baies=document.querySelector('.synology-baies'), cases=baies.querySelectorAll('.baie'), bulle=baies.querySelector('[role=tooltip]');
+        const lire=()=>bulle.hidden ? null : Array.from(bulle.children, e=>e.textContent);
         const event=(index,mode)=>cases[index].dispatchEvent(new PointerEvent('pointerover',{bubbles:true,pointerType:mode}));
-        event(0,'mouse'); const a=bulle.querySelector('strong').textContent;
+        event(0,'mouse'); const a=lire();
         event(1,'touch'); cases[1].dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,pointerType:'touch'}));
         baies.dispatchEvent(new PointerEvent('pointerleave',{pointerType:'touch'}));
-        const b=!bulle.hidden && bulle.querySelector('strong').textContent;
-        cases[2].focus(); const c=bulle.querySelector('strong').textContent;
-        cases[3].focus(); const vide=bulle.textContent;
-        baies.closest('.equipement-synology').remove();return [a,b,c,vide];
-      })()`),['Baie 1 · WD Red Plus','Baie 2 · IronWolf','Baie 3 · Modèle non communiqué','Baie 4Baie vide']);
+        const b=lire();
+        cases[2].focus(); const c=lire();
+        cases[3].focus(); const vide=lire();
+        cases[3].blur(); baies.closest('.equipement-synology').style.display='none';
+        return [a,b,c,vide,cases[0].getAttribute('aria-label')];
+      })()`),[['WD Red Plus','Bon état · 35 °C'],['IronWolf','Attention · 0 °C'],
+        ['Modèle non communiqué','État inconnu · température inconnue'],['Vide'],'Baie 1 · WD Red Plus · Bon état · 35 °C']);
       const cliquerTemoin = await evaluer("(()=>{const r=document.querySelector('#focus-retour-temoin button').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()");
       for (const type of ['mousePressed','mouseReleased']) {
         await envoyer('Input.dispatchMouseEvent',{type,...cliquerTemoin,button:'left',clickCount:1});
@@ -182,6 +203,14 @@ test('Disques, pastilles et recherche alphabétique dans les deux thèmes', { sk
           const anomalies = await evaluer(`(() => {
             const problemes=[];
             const dans=(a,b)=>a.left>=b.left-1 && a.right<=b.right+1 && a.top>=b.top-1 && a.bottom<=b.bottom+1;
+            const nas=document.querySelector('.equipement-synology');
+            nas.style.display='';
+            const baie=nas.querySelector('.baie');
+            baie.dispatchEvent(new PointerEvent('pointerover',{bubbles:true,pointerType:'mouse'}));
+            const bulleNas=document.querySelector('.bulle-disque-flottante[role=tooltip]');
+            if (!bulleNas || bulleNas.hidden || getComputedStyle(bulleNas).flexDirection !== 'row' ||
+              !dans(bulleNas.getBoundingClientRect(),{left:0,top:0,right:innerWidth,bottom:innerHeight})) problemes.push('Infobulle Synology '+JSON.stringify(bulleNas ? {hidden:bulleNas.hidden,dir:getComputedStyle(bulleNas).flexDirection,rect:bulleNas.getBoundingClientRect().toJSON(),width:innerWidth,height:innerHeight}:null));
+            nas.style.display='none';
             for(const carte of document.querySelectorAll('.stats-carte')) {
               const mini=carte.querySelector('svg'),r=mini.getBoundingClientRect();
               if(!dans(r,carte.getBoundingClientRect()) || !r.width || !r.height) problemes.push('Courbe hors carte');
@@ -191,10 +220,17 @@ test('Disques, pastilles et recherche alphabétique dans les deux thèmes', { sk
               mini.dispatchEvent(new PointerEvent('pointerleave'));
               if(document.querySelector('.stats-bulle:not([popover])')) problemes.push('Bulle persistante');
             }
-            const tuile=document.querySelector('[data-biblio-app] > .tuile');
-            for(const px of [36,48,56,68,76]) {
-              tuile.style.width=px+'px'; const t=tuile.getBoundingClientRect(), b=document.querySelector('.badge-etat').getBoundingClientRect();
-              if(Math.abs(t.right-b.right)>4 || Math.abs(t.top-b.top)>4) problemes.push('Pastille de '+px+' px');
+            for (const tuile of document.querySelectorAll('[data-biblio-app] > .tuile')) {
+              for(const px of [36,48,56,68,76]) {
+                tuile.style.width=px+'px';
+                const t=tuile.getBoundingClientRect(), pastille=tuile.querySelector('.badge-etat'), b=pastille.getBoundingClientRect();
+                const rouge=pastille.classList.contains('rouge');
+                if(b.right<=t.right || b.left>=t.right || b.top>=t.top || b.bottom<=t.top ||
+                    Math.abs((b.top+b.bottom)/2-t.top)>7 || Math.abs((b.left+b.right)/2-t.right)>7 ||
+                    pastille.textContent!==(rouge?'!':'') || pastille.getAttribute('aria-label')!==(rouge?'ne répond pas':'répond')) {
+                  problemes.push((rouge?'Pastille rouge de ':'Pastille verte de ')+px+' px');
+                }
+              }
             }
             return problemes;
           })()`);
@@ -208,6 +244,9 @@ test('Disques, pastilles et recherche alphabétique dans les deux thèmes', { sk
               const erreurs=[];
               if(!champ || document.querySelector('.ios-onglets-ac')) erreurs.push('Recherche en tête');
               if(getComputedStyle(index).overflowY==='auto' || getComputedStyle(index).overflowY==='scroll') erreurs.push('Double défilement');
+              if(getComputedStyle(zone).scrollbarWidth!=='thin') erreurs.push('Barre épaisse');
+              const limite=zone.getBoundingClientRect().left+zone.clientLeft+zone.clientWidth;
+              if(index.getBoundingClientRect().right>limite+1) erreurs.push('Index dans la barre de défilement');
               if(getComputedStyle(actif).color===getComputedStyle(vide).color) erreurs.push('Couleurs de l’index');
               if(champ){champ.value='zzzz';champ.dispatchEvent(new Event('input',{bubbles:true}));if(zone.querySelector('.ios-index')) erreurs.push('Filtrage');}
               if(champ){champ.value='';champ.dispatchEvent(new Event('input',{bubbles:true}));}
@@ -218,6 +257,16 @@ test('Disques, pastilles et recherche alphabétique dans les deux thèmes', { sk
             anomalies.push(...pb.map(v=>rubrique+' : '+v));
             await evaluer('fenetreTemoin.fermer(false,{immediat:true})');
           }
+          await evaluer("fenetreTemoin.ouvrir('langue')");
+          await attendre(`!!document.querySelector('#reglages[open] select[aria-label="Fuseau horaire"]')`);
+          const region = await evaluer(`(() => {
+            const select=document.querySelector('#reglages select[aria-label="Fuseau horaire"]');
+            const dialogue=document.querySelector('#reglages');
+            const rect=select.getBoundingClientRect(), zone=dialogue.getBoundingClientRect();
+            return select.value==='Europe/Paris' && rect.width>0 && rect.right<=zone.right+1;
+          })()`);
+          if (!region) anomalies.push('Réglages de langue et fuseau');
+          await evaluer('fenetreTemoin.fermer(false,{immediat:true})');
           await evaluer("fenetreTemoin.ouvrir('journal')");
           await attendre('!!document.querySelector(".journal-lignes details")');
           await pause(320);
@@ -242,6 +291,18 @@ test('Disques, pastilles et recherche alphabétique dans les deux thèmes', { sk
           if(stable!==await evaluer('nResize')) anomalies.push('Redimensionnement spontané');
           assert.deepEqual([...anomalies,...erreurs,...echecs],[],width+'×'+height+' '+theme);
         }
+      }
+      if (process.env.MESURE_CSS) {
+        const { ruleUsage } = await envoyer('CSS.stopRuleUsageTracking');
+        const utilisees = new Set(ruleUsage.filter(regle => regle.used).map(r => [r.styleSheetId, r.startOffset, r.endOffset].join(':'))).size;
+        const feuillesTemoin = await evaluer(`(() => {
+          const compter = (regles) => Array.from(regles).reduce((n, r) => n + Number(r.type === CSSRule.STYLE_RULE)
+            + (r.cssRules ? compter(r.cssRules) : 0), 0);
+          const noms = ['style.css', 'fenetre-reglages.css'];
+          const feuilles = [...document.styleSheets].filter(s => s.href && noms.includes(new URL(s.href).pathname.split('/').at(-1)));
+          return feuilles.reduce((n, s) => n + compter(s.cssRules), 0);
+        })()`);
+        console.log('CSS en recette :', { utilisees, reglesFeuillesTemoin: feuillesTemoin });
       }
     } finally { await navigateur.fermer(); }
   } finally {

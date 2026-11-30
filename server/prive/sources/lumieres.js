@@ -10,9 +10,6 @@ export const DEMO_LUMIERES = [
   { nom: 'Bureau', piece: 'Bureau', etat: 'indisponible', luminosite: null },
 ];
 
-async function lireJson(fichier) {
-  try { return JSON.parse(await readFile(fichier, 'utf8')); } catch { return null; }
-}
 const texte = (v, max = 60) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max) : '');
 const MEMBRES_GROUPE = Symbol('membres internes du groupe Maison');
 const MAX_GROUPES = 20, MAX_MEMBRES_GROUPE = 10, MAX_CONFIGURATION = 16 * 1024;

@@ -4,8 +4,7 @@ import { APPAREILS_ACTIVITE } from './activite-tableaux.js';
 import { creerAvatars } from './avatars.js';
 import { creerScenes } from './scenes.js';
 import { APPAREILS_RICHES, presenterAppareil, texteAppareil } from './appareils-riches.js';
-import { creerLecteurKobra, presenterKobra } from './kobra.js';
-import { creerEnedis, demoEnedis } from './enedis.js';
+import { creerEnedis, creerPlanificateurEnedis, demoEnedis } from './enedis.js';
 import { lirePortsNetgear, profilsReseau } from './reseau-topologie.js';
 import { creerLecteurInterfacesDsm } from './synology-native.js';
 import { presenterReseau, DEMO_RESEAU } from './reseau-natif.js';
@@ -46,7 +45,6 @@ const DEMO_CONTENEURS = [
   ['profilarr', 0.2, 0.2, 900, 400],
   ['agregarr', 0.3, 0.3, 5_600, 1_800],
   ['posterizarr', null, null, null, null],
-  ['anycubic-cloud-page', 0.3, 0.2, 4_400, 1_600],
   ['portail', 0.1, 0.1, 2_200, 5_000],
 ].map(([nom, cpu, memGo, rx, tx]) => ({
   nom,
@@ -138,7 +136,7 @@ function memoriser(charger, duree, journaliser, { perime = 0, delaiErreur = 5000
   };
 }
 
-export function creerSourcesPrivees({ env: envBrut = process.env, journal = console.log, appelerHttp, appelerDocker, atelier3d, coffre = null, releverLampes, lireFriseLampes, dossierDonnees, executerPlayStation } = {}) {
+export function creerSourcesPrivees({ env: envBrut = process.env, journal = console.log, appelerHttp, appelerDocker, coffre = null, releverLampes, lireFriseLampes, dossierDonnees, executerPlayStation } = {}) {
   // Les valeurs du coffre (saisies dans l'interface) passent avant le .env ; elles sont relues à chaque changement, sans redémarrage.
   const env = coffre ? new Proxy(envBrut, { get: (cible, cle) => (typeof cle === 'string' && coffre.lire(cle) !== undefined ? coffre.lire(cle) : cible[cle]) }) : envBrut;
   const inventaire = creerInventaireSupervision(env.DOCKER_SOCKET, appelerDocker);
@@ -147,8 +145,6 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
   const conteneurs = memoriser(creerConteneurs(env.DOCKER_SOCKET, appelerDocker), 5_000,
     () => journal('Source privée Docker indisponible'));
   const appelerNatif = appelerHttp ?? fetch;
-  // Les deux widgets, l'activité et la supervision partagent le relevé de la même minute.
-  const lireKobra = creerLecteurKobra(envBrut, atelier3d?.lireReleve);
   const avatars = creerAvatars(appelerNatif, Date.now, journal);
   let actualites;
   function lireActualites() {
@@ -355,9 +351,14 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
   // Lecteur Enedis recréé quand le coffre change (PDL ou jeton saisi dans Réglages), sans redémarrage.
   function lecteurEnedisCourant() {
     const version = coffre?.version() ?? 0;
-    if (version !== enedisVersion) { enedisVersion = version; lecteurEnedis = creerEnedis(env, { appeler: appelerNatif, dossier: dossierDonnees, journal }); }
+    if (version !== enedisVersion) { enedisVersion = version; lecteurEnedis = creerEnedis(env, { appeler: appelerNatif, dossier: dossierDonnees, journal, rafraichirSurLecture: false }); }
     return lecteurEnedis;
   }
+  const planificateurEnedis = creerPlanificateurEnedis({
+    configuree: () => Boolean(lecteurEnedisCourant()),
+    initialiser: () => lecteurEnedisCourant()?.initialiser(),
+    actualiser: () => lecteurEnedisCourant()?.actualiser(),
+  });
   const energieMaison = dossierDonnees && creerEnergieMaison({ dossier: dossierDonnees, env,
     // Consommation de la maison par Linky, quand l’accès natif est configuré.
     lireConsoMaison: async () => {
@@ -403,7 +404,6 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
     'Hors ligne': 'offline', 'En jeu': 'playing', Allumée: 'on', Veille: 'off', Joignable: 'available', Injoignable: 'unavailable', 'Veille ou injoignable': 'unavailable',
     'En impression': 'printing', Inactive: 'idle', Prête: 'idle', 'En pause': 'paused', 'En erreur': 'error' };
   async function lireEtatNatif(source) {
-    if (['kobra', 'ace'].includes(source)) return (await lireKobra?.())?.etats?.[source] ?? null;
     if (source.startsWith('hue:')) {
       const { hue, cache } = lampesCourantes();
       return hue ? (await cache())?.find((lampe) => lampe.id === source)?.etat ?? null : null;
@@ -425,10 +425,11 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
     return { appareils, lampes, dateLampes };
   };
   return {
+    demarrerEnedis: () => planificateurEnedis.demarrer(),
+    arreterEnedis: () => planificateurEnedis.arreter(),
     lireEtatNatif, lireServiceRiche, lireSorties, lireCalendrier,
     imageAvatar: avatars.image,
     lireCarteSynology: () => cartesServeurs.get('synology')(),
-    lireKobraNatif: () => lireKobra?.() ?? Promise.resolve(null),
     verifierAccesNatif(nom) {
       if (nom === 'freebox') return obtenirFreebox()?.verifierAcces();
       const lecteur = obtenirService(nom);
@@ -460,13 +461,7 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
       if (nom === 'reseau') return appareilsNatifs().reseau();
       if (nom === 'enedis') {
         // Lecteur recréé quand le coffre change (PDL ou jeton saisi dans Réglages), sans redémarrage.
-        const version = coffre?.version() ?? 0;
         return lecteurEnedisCourant()?.() ?? demoEnedis();
-      }
-      if (nom === 'kobra') {
-        const etat = lireKobra ? await lireKobra() : presenterKobra(null);
-        return { demo: atelier3d?.demo === true || !lireKobra, availability: etat.availability, diagnostic: etat.diagnostic,
-          kobra: etat.kobra, ace: etat.ace, aces: etat.aces, boitiers: etat.boitiers };
       }
       if (nom === 'autoriser-freebox') return autoriserFreebox();
       if (nom === 'autoriser-xbox') return autoriserXbox();

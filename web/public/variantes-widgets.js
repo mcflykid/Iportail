@@ -5,7 +5,6 @@ import { FUSEAU_DEFAUT, NOMS_SERVEURS, VARIANTES_WIDGETS, VILLES_DEFAUT } from '
 import { FORMATS_WIDGETS } from './formats-widgets.js';
 import { formatsAppareil } from './services-modele.js';
 
-const PETIT_MOYEN = [[2, 2], [4, 2]];
 // Appareils dont la carte « classique » (type prive-appareil) peut passer à une variante riche (type prive-serveur).
 const APPAREILS_AVEC_VARIANTES = Object.freeze(['freebox', 'synology']);
 
@@ -49,7 +48,7 @@ export function tailleAdaptee(tailles, courante, colonnesMax = Infinity) {
   if (!valides.length) return null;
   if (courante && valides.some(([w, h]) => w === courante.w && h === courante.h)) return [courante.w, courante.h];
   if (!courante) return valides[0];
-  const proche = (liste) => [...liste].sort((a, b) => Math.abs(a[1] - courante.h) - Math.abs(b[1] - courante.h))[0];
+  const proche = (liste) => liste.toSorted((a, b) => Math.abs(a[1] - courante.h) - Math.abs(b[1] - courante.h))[0];
   const memeLargeur = valides.filter(([w]) => w === courante.w);
   return proche(memeLargeur.length ? memeLargeur : valides);
 }

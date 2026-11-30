@@ -162,9 +162,9 @@ test('validation : chevauchement, adresse, icône et références', () => {
   assert.equal(essai((d) => { d.dock = ['inconnu']; }).ok, false, 'dock inconnu');
   assert.equal(essai((d) => { d.pages[0].elements.push({ type: 'widget', id: 'horloge', col: 11, lig: 15, w: 3, h: 1 }); }).ok, false, 'hors grille');
   assert.equal(essai((d) => { d.widgets.meteo.config.lat = 999; }).ok, false, 'latitude absurde');
-  const trop = essai((d) => { d.dock = ['plex', 'kavita', 'seerr', 'imprimante', 'qbittorrent', 'reglages']; });
+  const trop = essai((d) => { d.dock = ['plex', 'kavita', 'seerr', 'tautulli', 'qbittorrent', 'reglages']; });
   assert.equal(trop.ok, true, 'un dock trop long (ancien fichier) est raccourci, sans erreur');
-  assert.deepEqual(trop.disposition.dock, ['plex', 'kavita', 'seerr', 'imprimante', 'reglages'], 'dock limité à 4 icônes, Réglages en dernier');
+  assert.deepEqual(trop.disposition.dock, ['plex', 'kavita', 'seerr', 'tautulli', 'reglages'], 'dock limité à 4 icônes, Réglages en dernier');
   assert.equal(essai((d) => { d.pages = []; }).ok, false, 'au moins une page');
 });
 

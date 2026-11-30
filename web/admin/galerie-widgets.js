@@ -24,8 +24,6 @@ const DESCRIPTIONS = {
   'prive-activite': 'Ce que font vos appareils, heure par heure.',
   'prive-reseau': 'Les appareils connectés à votre réseau.',
   actualites: 'Les derniers articles de vos flux.',
-  'prive-imprimante3d': 'L’avancement de l’impression en cours.',
-  'prive-ace': 'L’état du séchoir et des bobines.',
 };
 const PAR_PREFIXE = [['prive-stats-', 'Une courbe de l’historique récent, pour repérer ce qui change.']];
 

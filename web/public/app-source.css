@@ -1,0 +1,218 @@
+.app-source-fenetre {
+  --app-fond:#f2f2f7;
+  --app-surface:#fff;
+  --app-texte:#1c1c1e;
+  --app-secondaire:#636366;
+  --app-filet:#d9d9df;
+  --app-accent:#0066cc;
+  position:fixed;
+  inset:0;
+  margin:auto;
+  width:min(1060px,96vw);
+  height:min(800px,94dvh);
+  max-height:none;
+  max-width:100%;
+  box-sizing:border-box;
+  border:1px solid var(--app-filet);
+  border-radius:22px;
+  padding:0;
+  background:var(--app-fond);
+  color:var(--app-texte);
+  overflow:clip;
+  font-family:-apple-system,BlinkMacSystemFont,system-ui,sans-serif;
+  container:app-source/inline-size;
+}
+
+body.sombre .app-source-fenetre {
+  --app-fond:#1c1c1e;
+  --app-surface:#2c2c2e;
+  --app-texte:#f2f2f7;
+  --app-secondaire:#b1b1b7;
+  --app-filet:#424246;
+  --app-accent:#75baff;
+  color-scheme:dark;
+}
+
+.app-source-fenetre[open] {
+  display:flex;
+  flex-direction:column;
+}
+
+.app-source-fenetre [hidden] {
+  display:none;
+}
+
+.app-source-fenetre button {
+  min-height:44px;
+  min-width:44px;
+  font:inherit;
+  border:0;
+  background:transparent;
+  color:var(--app-accent);
+  cursor:pointer;
+}
+
+.app-source-fenetre :focus-visible {
+  outline:2px solid var(--app-accent);
+  outline-offset:2px;
+}
+
+.app-source-barre {
+  flex:none;
+  min-height:56px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  padding:0 20px 0 65px;
+  border-bottom:1px solid var(--app-filet);
+}
+
+.app-source-barre h1 {
+  font-size:17px;
+  margin:0;
+  font-weight:650;
+}
+
+.app-source-corps {
+  display:grid;
+  grid-template-columns:210px minmax(0,1fr);
+  flex:1;
+  min-height:0;
+}
+
+.app-source-navigation {
+  display:flex;
+  flex-direction:column;
+  padding:14px 10px;
+  gap:4px;
+  border-right:1px solid var(--app-filet);
+}
+
+.app-source-navigation button {
+  border-radius:12px;
+  text-align:start;
+  padding:4px 12px;
+  color:inherit;
+}
+
+.app-source-navigation [aria-current=page] {
+  /* Même sélection que Freebox : le texte reste contrasté dans les deux thèmes. */
+  background:#0064c8;
+  color:#fff;
+  font-weight:600;
+}
+
+.app-source-contenu {
+  padding:20px 28px;
+  min-width:0;
+  min-height:0;
+  box-sizing:border-box;
+}
+
+.app-source-contenu h2 {
+  margin:0 0 16px;
+  font-size:30px;
+  letter-spacing:-.025em;
+  line-height:1.12;
+}
+
+.app-source-lignes {
+  margin:0;
+  border-radius:12px;
+  background:var(--app-surface);
+}
+
+.app-source-lignes > div {
+  display:flex;
+  justify-content:space-between;
+  gap:14px;
+  padding:12px 16px;
+  min-height:44px;
+  box-sizing:border-box;
+  align-items:center;
+}
+
+.app-source-lignes > div+div {
+  border-top:1px solid var(--app-filet);
+}
+
+.app-source-lignes dt {
+  font-size:14px;
+  min-width:0;
+  overflow-wrap:anywhere;
+}
+
+.app-source-lignes dd {
+  margin:0;
+  color:var(--app-secondaire);
+  text-align:end;
+  font-size:14px;
+  font-variant-numeric:tabular-nums;
+  overflow-wrap:anywhere;
+}
+
+.app-source-pagination {
+  display:flex;
+  justify-content:end;
+  align-items:center;
+  gap:12px;
+  margin-top:10px;
+  color:var(--app-secondaire);
+  font-size:13px;
+}
+
+.app-source-statut {
+  margin:0;
+  padding:0 16px 8px;
+  font-size:13px;
+  color:var(--app-secondaire);
+}
+
+.app-source-statut:empty {
+  padding:0;
+}
+
+@container app-source (max-width:640px) {
+  .app-source-corps {
+    grid-template-columns:minmax(0,1fr);
+    grid-template-rows:auto minmax(0,1fr);
+  }
+
+  .app-source-navigation {
+    display:grid;
+    grid-template-columns:repeat(3,minmax(0,1fr));
+    padding:5px;
+    border-right:0;
+    border-bottom:1px solid var(--app-filet);
+    gap:2px;
+  }
+
+  .app-source-navigation button {
+    font-size:12px;
+    text-align:center;
+    padding:2px;
+  }
+
+  .app-source-contenu {
+    padding:12px;
+  }
+
+  .app-source-contenu h2 {
+    font-size:25px;
+  }
+
+  .app-source-lignes > div {
+    padding:10px;
+  }
+
+}
+
+@media (max-width:640px) {
+  .app-source-fenetre {
+    width:100vw;
+    height:100dvh;
+    border:0;
+    border-radius:0;
+  }
+
+}

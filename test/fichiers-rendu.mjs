@@ -162,6 +162,12 @@ async function tester(fenetre) {
   verifier(menu && [...menu.querySelectorAll('button')].map((b) => b.textContent.trim()).join('|') ===
     'Copier|Déplacer|Partager|Lire les informations|Renommer|Dupliquer|Personnaliser le dossier…|Ajouter aux favoris|Supprimer', 'Menu du dossier et ordre');
   verifier(bouton('Supprimer', menu).classList.contains('danger'), 'Action destructive en rouge');
+  const cadreMenu = menu.getBoundingClientRect();
+  const marge = { clientX: cadreMenu.left + 3, clientY: cadreMenu.top + 3, bubbles: true };
+  menu.dispatchEvent(new PointerEvent('pointerdown', { ...marge, isPrimary: true, pointerId: 1 }));
+  menu.dispatchEvent(new PointerEvent('pointerup', { ...marge, isPrimary: true, pointerId: 1 }));
+  menu.dispatchEvent(new MouseEvent('click', marge));
+  verifier(menu.open, 'Un clic dans la marge intérieure garde le menu ouvert');
   menu.close();
   await attendre(() => !chercher('.fi-menu'), 'Fermeture du menu');
   const notes = bouton('Notes.txt');

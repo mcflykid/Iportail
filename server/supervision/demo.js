@@ -7,8 +7,6 @@ const SPECS = {
   temperatures: [['Processeur', '°C', 40, 56], ['Disque 1', '°C', 34, 38]],
   freebox: [['Descendant', 'kB/s', 500, 40000], ['Montant', 'kB/s', 100, 900]],
   equipements: [['Serveur', '°C', 42, 48], ['Synology', '°C', 41, 45], ['Freebox', '°C', 80, 88]],
-  buse: [['Buse', '°C', 205, 215]], plateau: [['Plateau', '°C', 53, 57]],
-  'ace-humidite': [['Humidité', '%', 18, 24]], 'ace-temperature': [['Température', '°C', 38, 42]],
 };
 const DUREES = { '1h': 3600e3, '6h': 6 * 3600e3, '24h': 24 * 3600e3, '7j': 7 * 86400e3, '30j': 30 * 86400e3 };
 export function mesureDemo(mesure, fenetre = '24h', maintenant = Date.now()) {

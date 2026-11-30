@@ -26,7 +26,7 @@ export function actionsContextuelles({ session, ouvrir, tailles = [], type, chan
   }
   if (session && (type === 'widget' || type === 'pile')) {
     // Comme sur iPadOS : une rangée de pictogrammes de taille en tête du menu (la taille actuelle est cochée).
-    if (tailles.length) actions.unshift({ texte: 'Taille', formats: [...tailles].sort((a, b) => a.w * a.h - b.w * b.h).map(({ w, h, coche }) => ({
+    if (tailles.length) actions.unshift({ texte: 'Taille', formats: tailles.toSorted((a, b) => a.w * a.h - b.w * b.h).map(({ w, h, coche }) => ({
       w, h, coche, texte: nomTaille(w, h), action: () => changer('taille', [w, h]),
     })) });
     if (type === 'widget') {

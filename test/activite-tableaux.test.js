@@ -13,18 +13,18 @@ test('les tableaux et le journal natifs restent bornés et projettent seulement 
   try {
     assert.equal(source.lireTableaux().demo, true);
     const lampe = { id: 'hue:identifiant-test', nom: 'Nom Confidentiel', etat: 'off' };
-    const relever = (t, kobra, etat = 'off') => source.releverTableaux({ lampes: [{ ...lampe, etat }],
-      appareils: { kobra, xbox: 'valeur-privee', inconnu: 'playing' } }, t);
-    relever(date, 'idle');
+    const relever = (t, playstation, etat = 'off') => source.releverTableaux({ lampes: [{ ...lampe, etat }],
+      appareils: { playstation, xbox: 'valeur-privee', inconnu: 'playing' } }, t);
+    relever(date, 'offline');
     let resultat = source.lireTableaux();
     assert.equal(resultat.groupes[0].appareils[0].dernierChangement, null);
     assert.equal(resultat.groupes[1].appareils.find((a) => a.nom === 'Xbox').libelleEtat, 'Inconnu');
     assert.equal(resultat.groupes[1].appareils.find((a) => a.nom === 'Apple TV').dernierChangement, null);
-    relever(date + 1000, 'printing', 'on');
-    relever(date - 1000, 'idle');
+    relever(date + 1000, 'online', 'on');
+    relever(date - 1000, 'offline');
     resultat = source.lireTableaux();
     assert.equal(resultat.groupes[0].appareils[0].dernierChangement, new Date(date + 1000).toISOString());
-    for (let i = 2; i <= 225; i++) relever(date + i * 1000, i % 2 ? 'printing' : 'idle', 'on');
+    for (let i = 2; i <= 225; i++) relever(date + i * 1000, i % 2 ? 'online' : 'offline', 'on');
     const journal = source.lireJournal();
     assert.equal(journal.length, 200);
     assert.ok(journal[0].quand > journal.at(-1).quand);

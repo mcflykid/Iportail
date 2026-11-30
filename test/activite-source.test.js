@@ -66,81 +66,21 @@ test('la liste des appareils est fermée et rejette les catégories inconnues', 
   ]) } }), /Configuration Activité invalide/);
 });
 
+test('la configuration ignore les anciennes sources Kobra et ACE avec les appareils valides', () => {
+  const source = creerActivite({ env: { ACTIVITE_APPAREILS: JSON.stringify([
+    { categorie: 'appareils', nom: 'Ancienne Kobra', entite: 'sensor.kobra', actifs: ['on'], source: 'kobra' },
+    { categorie: 'appareils', nom: 'Ancien ACE', entite: 'sensor.ace', actifs: ['on'], source: 'ace' },
+    { categorie: 'appareils', nom: 'Console', entite: 'media_player.console', actifs: ['playing'], source: 'playstation' },
+  ]) } });
+  assert.deepEqual(source.lire('jour').appareils.map(({ nom }) => nom), ['Console']);
+  source.fermer();
+  assert.throws(() => creerActivite({ env: { ACTIVITE_APPAREILS: JSON.stringify([
+    { categorie: 'appareils', nom: 'Inconnue', entite: 'sensor.inconnue', actifs: ['on'], source: 'libre' },
+  ]) } }), /Configuration Activité invalide/);
+});
+
 test('sans appareil configuré, la source ne crée ni n’ouvre de stockage', () => {
   const source = creerActivite({ env: {}, fichierSupervision: '/chemin-inexistant/supervision.sqlite' });
   assert.deepEqual(source.lire('jour').appareils, []);
   source.fermer();
-});
-
-test('les lecteurs natifs peuvent enregistrer des états dans le stockage supervisé', async (t) => {
-  const { mkdtemp, rm } = await import('node:fs/promises');
-  const { tmpdir } = await import('node:os');
-  const { join } = await import('node:path');
-  const dossier = await mkdtemp(join(tmpdir(), 'activite-native-'));
-  t.after(() => rm(dossier, { recursive: true, force: true }));
-  const maintenant = Date.UTC(2026, 10, 24, 11);
-  const source = creerActivite({ env: { ACTIVITE_APPAREILS: JSON.stringify([
-    { categorie: 'atelier', nom: 'Kobra S1', entite: 'sensor.kobra', actifs: ['printing'], source: 'kobra' },
-  ]) }, fichierSupervision: join(dossier, 'supervision.sqlite'), horloge: () => maintenant });
-  t.after(() => source.fermer());
-  source.enregistrerEtat('sensor.kobra', 'printing', Date.UTC(2026, 10, 24, 8));
-  source.enregistrerEtat('sensor.kobra', 'printing', Date.UTC(2026, 10, 24, 9));
-  source.enregistrerEtat('sensor.kobra', 'idle', Date.UTC(2026, 10, 24, 10));
-
-  const resume = source.lire('jour');
-  assert.equal(resume.appareils[0].etat, 'Au repos');
-  assert.equal(resume.appareils[0].duree, 2 * 60 * 60 * 1000);
-  assert.equal(source.lireAppareil(resume.appareils[0].id, 'jour').changements.length, 2);
-});
-
-test('un relevé natif lit une fois chaque source et conserve les états reconnus', async (t) => {
-  const { mkdtemp, rm } = await import('node:fs/promises');
-  const { tmpdir } = await import('node:os');
-  const { join } = await import('node:path');
-  const dossier = await mkdtemp(join(tmpdir(), 'activite-releve-'));
-  t.after(() => rm(dossier, { recursive: true, force: true }));
-  const maintenant = Date.UTC(2026, 10, 24, 11);
-  const source = creerActivite({ env: { ACTIVITE_APPAREILS: JSON.stringify([
-    { categorie: 'atelier', nom: 'Kobra S1', entite: 'sensor.kobra', actifs: ['printing'], source: 'kobra' },
-    { categorie: 'atelier', nom: 'ACE 2 Pro', entite: 'sensor.ace', actifs: ['on'], source: 'ace' },
-  ]) }, fichierSupervision: join(dossier, 'supervision.sqlite'), horloge: () => maintenant });
-  t.after(() => source.fermer());
-  const appels = [];
-  const nombre = await source.relever(async (id) => { appels.push(id); return id === 'kobra' ? 'printing' : 'on'; }, maintenant);
-  const resume = source.lire('jour');
-  assert.deepEqual(appels, ['kobra', 'ace']);
-  assert.equal(nombre, 2);
-  assert.deepEqual(resume.appareils.map((a) => a.actif), [true, true]);
-});
-
-test('une ancienne configuration Home Assistant ne fournit pas l’historique d’activité', async (t) => {
-  const { DatabaseSync } = await import('node:sqlite');
-  const { mkdtemp, rm } = await import('node:fs/promises');
-  const { tmpdir } = await import('node:os');
-  const { join } = await import('node:path');
-  const dossier = await mkdtemp(join(tmpdir(), 'activite-priorite-'));
-  t.after(() => rm(dossier, { recursive: true, force: true }));
-  const fichierHa = join(dossier, 'ha.sqlite');
-  const base = new DatabaseSync(fichierHa);
-  base.exec('CREATE TABLE states (state_id INTEGER PRIMARY KEY, metadata_id INTEGER, state TEXT, last_changed_ts REAL); CREATE TABLE states_meta (metadata_id INTEGER PRIMARY KEY, entity_id TEXT);');
-  base.prepare('INSERT INTO states_meta VALUES (1, ?)').run('sensor.kobra');
-  const maintenant = Date.UTC(2026, 10, 24, 11);
-  base.prepare('INSERT INTO states (metadata_id, state, last_changed_ts) VALUES (1, ?, ?)').run('printing', (maintenant - 3 * 60 * 60 * 1000) / 1000);
-  base.close();
-  const source = creerActivite({ env: { HOME_ASSISTANT_DB: fichierHa, ACTIVITE_APPAREILS: JSON.stringify([
-    { categorie: 'atelier', nom: 'Kobra S1', entite: 'sensor.kobra', actifs: ['printing'], source: 'kobra' },
-  ]) }, fichierSupervision: join(dossier, 'supervision.sqlite'), horloge: () => maintenant });
-  t.after(() => source.fermer());
-  await source.relever(async () => null, maintenant - 60 * 60 * 1000);
-  let resume = source.lire('jour');
-  assert.equal(resume.appareils[0].etat, 'Inconnu');
-  assert.equal(resume.appareils[0].duree, 0);
-  source.enregistrerEtat('sensor.kobra', 'idle', maintenant - 60 * 60 * 1000);
-  resume = source.lire('jour');
-  assert.equal(resume.appareils[0].etat, 'Au repos');
-  assert.equal(resume.appareils[0].duree, 0);
-  await source.relever(async () => null, maintenant);
-  resume = source.lire('jour');
-  assert.equal(resume.appareils[0].etat, 'Inconnu');
-  assert.equal(resume.appareils[0].actif, false);
 });

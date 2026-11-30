@@ -2,7 +2,7 @@ import { creerCentreNotifications } from './centre-notifications.js';
 import { closeSync, openSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { creerStockageLampes } from './lampes.js';
-import { changementsConteneurs, compterJournal, dernieresImpressions, lotJournal, marquerJournalEnvoye, noterJournal, preparerJournal, purgerJournal } from './journal.js';
+import { changementsConteneurs, compterJournal, lotJournal, marquerJournalEnvoye, noterJournal, preparerJournal, purgerJournal } from './journal.js';
 
 export const PAS = 5 * 60 * 1000;
 const JOUR = 24 * 60 * 60 * 1000;
@@ -162,7 +162,6 @@ export function ouvrirStockage(fichier) {
       lot: (groupe, maintenant, dernier) => lotJournal(db, groupe, maintenant, dernier),
       marquer: (ids, date) => marquerJournalEnvoye(db, ids, date),
       compter: (type, depuis) => compterJournal(db, type, depuis),
-      impressions: (depuis) => dernieresImpressions(db, depuis),
       purger: (date) => purgerJournal(db, date),
     },
     dernierBilan: () => prendreDernierBilan.get()?.dernier ?? null,

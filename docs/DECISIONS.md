@@ -1,0 +1,59 @@
+# Décisions techniques
+
+## Maison → Énergie
+
+Le bilan ouvre l’onglet Énergie. Les consommations, la puissance, la facture et les appareils restent accessibles depuis une barre fixe. Une seule vue est affichée à la fois. La comparaison annuelle présente six mois par page et l’historique des coûts utilise un sélecteur de mois. La fenêtre reste en place. Si le grossissement du texte ou la hauteur disponible l’exige, le défilement se limite à la vue active.
+
+Les courbes de charge et Tempo conservent un trait de 1,25 px quelle que soit leur largeur. Les traits sont interrompus quand un relevé manque. La position sur la courbe de charge correspond à la fin de l’intervalle fourni par Enedis.
+
+Les graphiques indiquent l’unité et l’échelle des mesures. Les résumés des consommations utilisent les relevés disponibles et incluent les valeurs mesurées à zéro.
+
+Le bilan Tempo indique les dates couvertes et calcule l’écart sur les mêmes dates dans deux saisons consécutives. La vue HC / HP indique la couverture des mesures et ne répartit pas les jours sans courbe. Un sélecteur permet de lire la puissance à chaque heure relevée au clavier ou au toucher.
+
+La facture présente les tarifs actuellement configurés dans Iportail. Ces valeurs servent au calcul des coûts affichés.
+
+Les widgets HC / HP calculent les moyennes mensuelles par jour où les deux mesures sont connues, afin qu’un mois incomplet ne paraisse pas inférieur à un mois complet. L’historique Tempo compare la saison en cours à la même période de la saison précédente; les courbes de charge gardent leur unité kW et signalent le pic dans l’infobulle.
+
+Iportail récupère les relevés Linky auprès de MyElectricalData à 00 h, 08 h, 12 h et 21 h en heure de Paris, même si aucune page du portail n’est ouverte. Les changements d’heure sont pris en compte. La récupération et l’affichage partagent le même cache.
+
+Le grand widget Résumé présente la consommation quotidienne et la période couverte par les barres. Dans Puissance, les valeurs de la courbe sont en kW et la pointe mesurée par le compteur est en kVA. Les repères suivent les coordonnées du tracé pour que l’heure et la puissance se lisent correctement. Dans Coût, chaque mois est centré sous sa barre, même quand l’historique ne contient que deux mois.
+
+## Retrait de l’atelier 3D et de ses widgets
+
+Le catalogue Cloud n’a fourni aucune mesure vérifiable pour ces widgets. À la demande du propriétaire, le portail retire ces éléments. À la lecture d’une ancienne disposition, il conserve les autres éléments et leurs placements.
+
+## Consultation des appareils
+
+Dans Freebox et Synology, les rubriques et leurs pages donnent accès à tous les relevés en fonction de la place disponible dans la fenêtre. La vue Mois du Calendrier réserve la hauteur restante à ses six semaines. Ces choix permettent de garder le contexte de navigation visible sur tablette. Le raccourci HP déjà placé ouvre la vue privée du périphérique réseau et réutilise la collecte IPP du portail.
+
+## Collecte HP DeskJet
+
+Le serveur web de la DeskJet répond en veille alors que son service IPP peut expirer. La collecte utilise les documents HP LEDM sur la même machine déclarée dans la configuration. Les autres modèles gardent IPP. Les valeurs absentes restent inconnues et les identifiants des cartouches sont ignorés. Le lien du tableau de bord passe par une route privée fixe et ouvre un nouvel onglet.
+
+## Infobulles des disques
+
+Les widgets rognent leur contenu pour respecter leurs coins arrondis. Les infobulles de disques utilisent donc la couche supérieure du navigateur et une position bornée à la fenêtre. Elles sont retirées quand le widget disparaît, au défilement et à Échap. Un toucher peut garder le focus sans fermer immédiatement la bulle.
+
+## Dernière courbe Linky
+
+La plage annuelle de la passerelle peut répondre avec une courbe en retard même si la veille est publiée. Aux créneaux existants, la collecte demande la semaine récente sans le cache du fournisseur et fusionne ses points avec l’historique déjà enregistré. Le premier chargement peut compléter l’année sans empêcher le relevé récent. Aucune donnée du jour n’est inventée.
+
+## Optimisation à résultat conservé
+
+Les formateurs des horloges sont réutilisés par configuration dans un cache borné à 64 entrées. Les tableaux des équipements partagent leurs formateurs de nombres et de dates. Le rapport PNG calcule une seule fois le maximum de la série de charge au lieu de reparcourir cette série pour chaque point. Les comparaisons portent sur les textes des différents fuseaux et sur les octets du PNG.
+
+## Applications et widgets associés
+
+Chaque famille de widgets possède une icône d’application dans la bibliothèque. Les services externes conservent leur destination configurée. Les nouveaux écrans de consultation réutilisent les sources déjà collectées par le portail et restent des modules retirables. Les icônes d’app sont uniques dans les pages, dossiers et dock ; les widgets peuvent être répétés. La taille bornée du document et la validation des placements restent appliquées.
+
+Les rubriques des apps de consultation remplacent leur contenu lors d’un changement de page. Le rendu conserve donc le focus sur la commande active ; à la dernière page, il choisit la commande de pagination encore disponible. Cette règle évite de faire recommencer la navigation au clavier après chaque activation.
+
+Les dates numériques et ISO sont affichées en date et heure locales françaises. Les durées composées conservent leurs secondes ; les volumes utilisent les unités usuelles. Cette présentation agit uniquement sur le texte affiché, sans modifier les réponses des sources.
+
+## Lisibilité des événements du Calendrier
+
+Les titres d’événements des vues Jour, Semaine et Mois gardent une taille relative lisible sur tablette et téléphone. La vue Mois adapte déjà le nombre de titres visibles à la hauteur de chaque jour et conserve l’accès au détail complet. Ce mécanisme permet d’agrandir le texte tout en gardant les six semaines dans la fenêtre.
+
+## Cibles HTTP invalides
+
+Les deux écoutes traitent les erreurs de syntaxe de la cible HTTP à l’entrée du routeur. Une cible que le parseur d’URL refuse, par exemple `//`, reçoit une erreur 400 bornée. Les routes valides et les contrôles de session conservent leur traitement existant.

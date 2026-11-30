@@ -5,6 +5,11 @@ const script = fileURLToPath(new URL('../../../modules/playstation/lecteur.py', 
 const liste = (v) => Array.isArray(v) ? v : [];
 const entier = (v) => Number.isSafeInteger(v) && v >= 0 ? v : null;
 const texte = (v, max = 120) => typeof v === 'string' && v.trim() && v.length <= max ? v.trim() : null;
+const ETATS_PRESENCE = { online: 'En ligne', offline: 'Hors ligne' };
+const NOM_PLATEFORME = { PS4: 'PS4', PS5: 'PS5', MOBILE_APP: 'Appli mobile', PSPC: 'PC' };
+const DISPONIBILITE = { ...ETATS_PRESENCE, available: 'Disponible', availableToPlay: 'Disponible', unavailable: 'Indisponible' };
+const ACCES_PRESENCE = { accessible: 'Accessible', inaccessible: 'Inaccessible', refused: 'Refusé' };
+const enumere = (catalogue, valeur) => typeof valeur === 'string' && Object.hasOwn(catalogue, valeur) ? catalogue[valeur] : null;
 let worker = null;
 
 function demarrerWorker(npsso, python) {
@@ -76,12 +81,24 @@ export function creerPlayStationPsnawp(env, executer = executerPython, inscrireA
     const avatars = liste(brut?.avatars);
     const urlAvatar = ['xl', 'l', 'm', 's'].map((taille) => avatars.find((a) => a?.size === taille)?.url)
       .find((url) => typeof url === 'string' && /^https:\/\//.test(url));
-    const etat = String(brut?.availability ?? '').toLowerCase();
-    const enLigne = ['online', 'availabletoplay'].includes(etat);
+    const statutCompte = enumere(ETATS_PRESENCE, brut?.presence_account_status);
+    const statutConsole = enumere(ETATS_PRESENCE, brut?.presence_platform_status);
+    const plateforme = enumere(NOM_PLATEFORME, brut?.presence_platform);
+    const accesPresence = enumere(ACCES_PRESENCE, brut?.presence_access) ?? 'Inconnue';
+    const etatPublie = statutCompte ?? enumere(ETATS_PRESENCE, brut?.presence_availability);
+    const consoleActive = accesPresence === 'Accessible' && (etatPublie === 'En ligne' || !etatPublie && statutConsole === 'En ligne');
+    const titre = consoleActive ? texte(brut?.game_title) : null;
+    const statut = accesPresence === 'Refusé' ? 'Présence inaccessible'
+      : accesPresence === 'Inaccessible' ? 'Présence indisponible'
+        : etatPublie === 'En ligne' && titre ? 'En jeu'
+          : etatPublie ?? (statutConsole ? 'Console ' + statutConsole.toLowerCase() : 'Présence du compte inconnue');
     const lignes = [['Niveau', entier(brut?.trophy_level)], ['Progression', entier(brut?.progress)],
-      ['Statut', enLigne ? (texte(brut?.game_title) ? 'En jeu' : 'En ligne') : etat === 'offline' ? 'Hors ligne' : null],
+      ['Statut', statut], ['Présence compte', statutCompte ?? 'Inconnue'],
+      ['Disponibilité', enumere(DISPONIBILITE, brut?.presence_availability) ?? 'Inconnue'],
+      ['Plateforme', plateforme ?? 'Inconnue'], ['Statut console', statutConsole ?? 'Inconnu'],
+      ['Accès présence', accesPresence],
       ...compteurs, ['Total', total], ['Dern. conn', texte(brut?.last_online)],
-      ['En cours', enLigne ? texte(brut?.game_title) : null], ['Pseudo', texte(brut?.online_id)],
+      ['En cours', titre], ['Pseudo', texte(brut?.online_id)],
       ['Avatar', urlAvatar ? inscrireAvatar('playstation', urlAvatar) : null]].filter(([, valeur]) => valeur !== null);
     return lignes;
   };

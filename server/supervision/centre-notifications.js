@@ -10,7 +10,7 @@ export const SOURCES_NOTIFICATIONS = Object.freeze({
   reseau: { nom: 'Réseau', couleur: 'violet', types: ['vpn'] },
   stockage: { nom: 'Stockage', couleur: 'orange', types: ['synology'] },
   maintenance: { nom: 'Maintenance', couleur: 'gris', types: ['maintenance'] },
-  appareils: { nom: 'Appareils', couleur: 'vert', types: ['freebox', 'kobra', 'imprimante', 'camera'] },
+  appareils: { nom: 'Appareils', couleur: 'vert', types: ['freebox', 'imprimante', 'camera'] },
   bilans: { nom: 'Bilans', couleur: 'bleu', types: ['bilan08', 'bilan21'] },
   meteo: { nom: 'Météo', couleur: 'orange', types: ['vigilance'] },
   echeances: { nom: 'Accès et échéances', couleur: 'rouge', types: [...Object.keys(ACCES_SUIVIS).map((id) => 'echeance-' + id), 'aidot-mot-de-passe', 'aidot-mode-local'] },
@@ -33,7 +33,6 @@ export const THEMES_NOTIFICATIONS = Object.freeze({
   securite: { nom: 'Connexions et sécurité', types: [...SOURCES_NOTIFICATIONS.securite.types,
     ...echeances.filter((id) => !accesNas.includes(id) && !accesMaison.includes(id))], groupe: 'nexus' },
   misesajour: { nom: 'Mises à jour', types: ['misesajour', 'maintenance'], groupe: 'nexus' },
-  anycubic: { nom: 'Imprimante 3D Anycubic', types: ['kobra'], groupe: 'anycubic' },
   maison: { nom: 'Maison et appareils', types: ['camera', 'imprimante', ...accesMaison], groupe: 'nexus' },
   reseau: { nom: 'Réseau et nouveaux appareils', types: ['vpn', 'freebox', 'nouvel-appareil'], groupe: 'nexus' },
   bilans: { nom: 'Bilans du matin et du soir', types: ['bilan08', 'bilan21'], groupe: 'nexus' },
@@ -46,7 +45,7 @@ export function salonParDefaut(type, gravite) {
   const groupe = type === 'sauvegarde-synology' ? 'synology' : THEMES_NOTIFICATIONS[THEME_PAR_TYPE[type]]?.groupe;
   if (!groupe) return null;
   if (gravite === 'info') return groupe + '-logs';
-  return groupe === 'anycubic' ? 'anycubic-alertes' : groupe;
+  return groupe;
 }
 
 export function decrireThemesNotifications() {
@@ -54,7 +53,7 @@ export function decrireThemesNotifications() {
     id, nom, groupe, types,
     sources: [...new Set(types.map((type) => SOURCE_PAR_TYPE[type]))],
     salons: [...new Set(types.flatMap((type) => {
-      if (type.startsWith('bilan')) return ['nexus-logs', 'synology-logs', 'anycubic-logs'];
+      if (type.startsWith('bilan')) return ['nexus-logs', 'synology-logs'];
       if (['misesajour', 'maintenance', 'nouvel-appareil', 'connexion', 'aidot-mode-local'].includes(type)) {
         return [salonParDefaut(type, 'info')];
       }
@@ -87,7 +86,6 @@ const TYPES = {
   synology: ['Synology', 'La supervision a détecté une anomalie sur le Synology.', 'Un indicateur du Synology est rétabli.', 'avertissement', 'synology', 'Le nettoyage du stockage a commencé.'],
   maintenance: ['Maintenance', 'Un changement de maintenance a été détecté sur le serveur.', '', 'info', 'nexus'],
   freebox: ['Freebox', 'La Freebox est indisponible.', 'La Freebox répond de nouveau.', 'avertissement', 'freebox'],
-  kobra: ['Imprimante 3D', 'L’imprimante 3D est indisponible ou en erreur.', 'L’imprimante 3D répond de nouveau.', 'avertissement', 'kobra'],
   imprimante: ['Imprimante', 'L’imprimante signale un arrêt ou ne répond pas.', 'L’imprimante répond de nouveau.', 'avertissement', 'hp'],
   camera: ['Caméra', 'Une caméra est indisponible.', 'Une caméra répond de nouveau.', 'avertissement', 'maison'],
   bilan08: ['Bilan du matin', 'Le bilan du matin est prêt.', '', 'info'],
@@ -97,6 +95,25 @@ const TYPES = {
   refus: ['Connexion refusée', 'Une tentative de connexion a été refusée.', '', 'avertissement', 'reglages'],
   blocage: ['Accès bloqué', 'Un accès a été bloqué après plusieurs tentatives.', '', 'critique', 'reglages'],
 };
+
+const APPLICATIONS = {
+  actualites: ['Actualités', 'actualites'], appletv: ['Apple TV'], calendrier: ['Calendrier', 'calendrier'],
+  dockhand: ['Dockhand'], fichiers: ['Fichiers', 'fichiers'],
+  freebox: ['Freebox', 'freebox'], gluetun: ['Gluetun'], hp: ['Imprimante HP'],
+  maison: ['Maison', 'maison'], meteo: ['Météo'], nexus: ['Serveur'], playstation: ['PlayStation'],
+  reglages: ['Réglages'], synology: ['Synology', 'synology'], xbox: ['Xbox'],
+};
+const SOURCES_RETIRES = ['kobra', 'atelier3d', 'anycubic'];
+const THEMES_RETIRES = ['anycubic', 'atelier3d', 'kobra'];
+const APPLICATIONS_RETIRES = ['kobra', 'atelier3d', 'anycubic'];
+const applicationNotification = (type) => TYPES[type]?.[4] ?? (type === 'vigilance' ? 'meteo'
+  : type.startsWith('bilan') ? 'nexus' : type.startsWith('sauvegarde-') ? 'fichiers' : null);
+const REGLES_APP = ['autoriser', 'centre', 'banniere', 'pastille'];
+
+export function decrireApplicationsNotifications(typesDisponibles) {
+  const applications = new Set([...typesDisponibles].map(applicationNotification));
+  return Object.entries(APPLICATIONS).map(([id, [nom, module]]) => ({ id, nom, module, source: applications.has(id) }));
+}
 
 const SOURCE_PAR_TYPE = Object.fromEntries(Object.entries(SOURCES_NOTIFICATIONS)
   .flatMap(([id, source]) => source.types.map((type) => [type, id])));
@@ -286,14 +303,24 @@ export function validerAlertesPortail(brut, erreur, aliasAutorises) {
   const silence = v.silence ?? {};
   const sources = v.sources ?? {};
   const verifier = (ok) => { if (!ok) erreur('Réglages des notifications invalides.'); };
-  verifier((brut === undefined || objet(brut, ['autoriser', 'centre', 'bannieres', 'discord', 'silence', 'sources', 'themes', 'bilans', 'journal'])) &&
+  verifier((brut === undefined || objet(brut, ['autoriser', 'centre', 'bannieres', 'discord', 'silence', 'sources', 'themes', 'bilans', 'journal', 'applications'])) &&
     ['autoriser', 'centre', 'bannieres', 'discord'].every((cle) => booleen(v[cle])));
   verifier((v.silence === undefined || objet(v.silence, ['actif', 'debut', 'fin'])) && booleen(silence.actif) &&
     ['debut', 'fin'].every((cle) => silence[cle] === undefined || typeof silence[cle] === 'string' && HEURE.test(silence[cle])) &&
     (silence.debut ?? '22:00') !== (silence.fin ?? '07:00'));
   // Les échéances suivent l’interrupteur général du Centre. Aucun réglage de source à migrer.
   const sourcesReglables = Object.keys(SOURCES_NOTIFICATIONS).filter((id) => id !== 'echeances');
-  verifier(v.sources === undefined || objet(v.sources, sourcesReglables));
+  verifier(v.sources === undefined || objet(v.sources, [...sourcesReglables, ...SOURCES_RETIRES]));
+  for (const id of SOURCES_RETIRES) {
+    const choix = sources[id];
+    if (choix === undefined) continue;
+    verifier(objet(choix, Object.keys(reglageDefaut)) &&
+      ['autoriser', 'banniere', 'pastille'].every((cle) => choix[cle] === undefined || booleen(choix[cle])) &&
+      (choix.discord === undefined || choix.discord === null || booleen(choix.discord)) &&
+      (choix.alias === undefined || choix.alias === null || typeof choix.alias === 'string' && ALIAS.test(choix.alias)) &&
+      (choix.regroupement === undefined || REGROUPEMENTS.includes(choix.regroupement)) &&
+      (choix.gravite === undefined || GRAVITES.includes(choix.gravite)));
+  }
   const bilansBruts = v.bilans ?? {};
   verifier((v.bilans === undefined || objet(v.bilans, ['matin', 'soir', 'respecterSilence'])) && booleen(bilansBruts.respecterSilence));
   for (const moment of ['matin', 'soir']) {
@@ -325,15 +352,24 @@ export function validerAlertesPortail(brut, erreur, aliasAutorises) {
     }];
   }));
   const themes = v.themes ?? {};
-  verifier(v.themes === undefined || objet(v.themes, Object.keys(THEMES_NOTIFICATIONS)));
+  verifier(v.themes === undefined || objet(v.themes, [...Object.keys(THEMES_NOTIFICATIONS), ...THEMES_RETIRES]));
   for (const choix of Object.values(themes)) {
     verifier(objet(choix, ['autoriser', 'discord', 'gravite', 'alias']) &&
       booleen(choix.autoriser) && booleen(choix.discord) &&
       (choix.gravite === undefined || GRAVITES.includes(choix.gravite)) &&
       (choix.alias === undefined || choix.alias === null || typeof choix.alias === 'string' && ALIAS.test(choix.alias)));
   }
+  const applications = v.applications ?? {};
+  verifier(v.applications === undefined || objet(v.applications, [...Object.keys(APPLICATIONS), ...APPLICATIONS_RETIRES]));
+  for (const [id, choix] of Object.entries(applications)) {
+    const obsolete = APPLICATIONS_RETIRES.includes(id);
+    verifier(objet(choix, REGLES_APP) && REGLES_APP.every((cle) => choix[cle] === undefined || booleen(choix[cle])) &&
+      (obsolete || REGLES_APP.every((cle) => booleen(choix[cle]))));
+  }
+  const themesActifs = Object.fromEntries(Object.entries(themes).filter(([id]) => !THEMES_RETIRES.includes(id)));
+  const applicationsActives = Object.fromEntries(Object.entries(applications).filter(([id]) => !APPLICATIONS_RETIRES.includes(id)));
   return { autoriser: v.autoriser !== false, centre: v.centre !== false, bannieres: v.bannieres !== false,
-    discord: v.discord !== false, themes, bilans, journal: { actif: v.journal?.actif !== false },
+    discord: v.discord !== false, themes: themesActifs, applications: applicationsActives, bilans, journal: { actif: v.journal?.actif !== false },
     silence: { actif: silence.actif === true, debut: silence.debut ?? '22:00', fin: silence.fin ?? '07:00' }, sources: regles };
 }
 
@@ -354,7 +390,7 @@ export function graviteNotification(type, variante, insisteCritique = false) {
 }
 
 export function choixNotification(reglages, type, destinations, { gravite = 'info', test = false, date = Date.now(), ignorerSilence = false, groupeBilan } = {}) {
-  if (!Object.hasOwn(SOURCE_PAR_TYPE, type)) return { active: false, centre: false, banniere: false, alias: null };
+  if (!Object.hasOwn(SOURCE_PAR_TYPE, type)) return { active: false, centre: false, banniere: false, pastille: false, alias: null };
   const pref = reglages.alertesPortail;
   const choix = pref?.sources?.[SOURCE_PAR_TYPE[type]] ?? reglageDefaut;
   const theme = pref?.themes?.[THEME_PAR_TYPE[type]];
@@ -372,21 +408,29 @@ export function choixNotification(reglages, type, destinations, { gravite = 'inf
   const personnalise = herite && !adaptables.includes(herite);
   const alias = Object.hasOwn(theme ?? {}, 'alias') ? theme.alias ?? automatique
     : personnalise ? herite : Object.hasOwn(destinations, automatique) ? automatique : herite ?? automatique;
-  return { active: Boolean(active), centre: Boolean(active && pref?.centre !== false),
-    banniere: Boolean(active && choix.banniere && pref?.bannieres !== false && !silence),
+  const application = applicationNotification(type);
+  const app = pref?.applications?.[application];
+  const autoriseApp = active && app?.autoriser !== false;
+  return { active: Boolean(active), centre: Boolean(autoriseApp && app?.centre !== false && pref?.centre !== false),
+    banniere: Boolean(autoriseApp && app?.banniere !== false && choix.banniere && pref?.bannieres !== false && !silence),
+    pastille: Boolean(autoriseApp && application && (app?.pastille ?? (choix.pastille && pref?.centre !== false))),
     alias: active && permis && pref?.discord !== false && !silence && Object.hasOwn(destinations, alias) ? alias : null };
 }
 
 export function presenterNotifications(entrees, reglages, date = Date.now()) {
-  return entrees.filter((entree) => reglages.alertesPortail?.centre !== false || entree.banniere).map((entree) => {
+  return entrees.flatMap((entree) => {
+    const pref = reglages.alertesPortail;
     const source = SOURCE_PAR_TYPE[entree.type];
-    const choix = reglages.alertesPortail?.sources?.[source] ?? reglageDefaut;
-    const apps = TYPES[entree.type][4];
-    const actif = reglages.alertesPortail?.autoriser !== false &&
-      (reglages.alertesPortail?.themes?.[THEME_PAR_TYPE[entree.type]]?.autoriser ?? choix.autoriser);
-    return { ...entree, centre: reglages.alertesPortail?.centre !== false, source, nomSource: SOURCES_NOTIFICATIONS[source].nom, regroupement: choix.regroupement,
-      banniere: Boolean(actif && reglages.alertesPortail?.bannieres !== false && choix.banniere && entree.banniere && !enSilence(reglages, date, entree.gravite)),
-      app: actif && reglages.alertesPortail?.centre !== false && choix.pastille ? apps ?? null : null };
+    const choix = pref?.sources?.[source] ?? reglageDefaut;
+    const application = applicationNotification(entree.type);
+    const app = pref?.applications?.[application];
+    const actif = app?.autoriser !== false && pref?.autoriser !== false &&
+      (pref?.themes?.[THEME_PAR_TYPE[entree.type]]?.autoriser ?? choix.autoriser);
+    const centre = app?.autoriser !== false && app?.centre !== false && pref?.centre !== false;
+    const banniere = Boolean(actif && app?.banniere !== false && pref?.bannieres !== false && choix.banniere && entree.banniere && !enSilence(reglages, date, entree.gravite));
+    const pastille = actif && (app?.pastille ?? (choix.pastille && pref?.centre !== false)) ? application : null;
+    return centre || banniere || pastille ? [{ ...entree, centre, source, nomSource: SOURCES_NOTIFICATIONS[source].nom,
+      regroupement: choix.regroupement, banniere, app: pastille }] : [];
   });
 }
 

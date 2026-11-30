@@ -5,7 +5,7 @@ import test from 'node:test';
 import modele from './exemples/catalogue.json' with { type: 'json' };
 import { valider, projectionPublique } from '../server/disposition.js';
 import { debitLisible, resumeServeur, resumeVpn } from '../web/public/centre-controle.js';
-import { definirRegion, exemple, formaterHeure, ordreSemaine, partiesHeure, rangDansSemaine, temperature } from '../web/public/region.js';
+import { definirRegion, exemple, formaterHeure, jourCivil, ordreSemaine, partiesHeure, rangDansSemaine, temperature } from '../web/public/region.js';
 import { reglagesCorrespondants } from '../web/public/recherche-reglages.js';
 import { sectionsRecherche } from '../web/public/recherche.js';
 const { calendrierMois } = await chargerInterface('calendrier', 'calendrier.js');
@@ -42,14 +42,28 @@ test('le centre de contrôle n’invente aucune route de redémarrage (tuile Con
 
 test('la région est validée et projetée au public', () => {
   const d = valider(modele).disposition;
-  assert.deepEqual(d.reglages.region, { heures: '24', semaine: 'lundi', unites: 'metrique' });
-  for (const region of [{ heures: '13' }, { semaine: 'mardi' }, { unites: 'kelvin' }, { inconnu: true }]) {
+  assert.deepEqual(d.reglages.region, { heures: '24', semaine: 'lundi', unites: 'metrique', fuseau: 'Europe/Paris', locale: 'fr-FR' });
+  for (const region of [{ heures: '13' }, { semaine: 'mardi' }, { unites: 'kelvin' }, { fuseau: 'Non/Valide' }, { locale: 'x-toto' }, { inconnu: true }]) {
     const r = valider({ ...modele, reglages: { ...modele.reglages, region } });
     assert.equal(r.ok, false, JSON.stringify(region));
   }
-  const choisi = valider({ ...modele, reglages: { ...modele.reglages, region: { heures: '12', semaine: 'dimanche', unites: 'imperial' } } });
+  const region = { heures: '12', semaine: 'dimanche', unites: 'imperial', fuseau: 'America/New_York', locale: 'en-US' };
+  const choisi = valider({ ...modele, reglages: { ...modele.reglages, region } });
   assert.equal(choisi.ok, true);
-  assert.deepEqual(projectionPublique(choisi.disposition).reglages.region, { heures: '12', semaine: 'dimanche', unites: 'imperial' });
+  assert.deepEqual(projectionPublique(choisi.disposition).reglages.region, region);
+});
+
+test('le nom privé du NAS et les associations de pastilles ne sont jamais publiés', () => {
+  const id = Object.keys(modele.apps)[0];
+  const choix = { ...modele.reglages, equipements: { synology: '  NAS de test  ' }, pastillesAppareils: { netgear: id } };
+  const r = valider({ ...modele, reglages: choix });
+  assert.equal(r.ok, true);
+  assert.equal(r.disposition.reglages.equipements.synology, 'NAS de test');
+  assert.equal(r.disposition.reglages.pastillesAppareils.netgear, id);
+  const publique = projectionPublique(r.disposition);
+  assert.equal(publique.reglages.equipements, undefined);
+  assert.equal(publique.reglages.pastillesAppareils, undefined);
+  assert.equal(valider({ ...modele, reglages: { ...choix, pastillesAppareils: { arbitraire: id } } }).ok, false);
 });
 
 test('Langue et région : heure, semaine, unités et exemple', () => {
@@ -67,6 +81,10 @@ test('Langue et région : heure, semaine, unités et exemple', () => {
   assert.ok(exemple().temperature.endsWith('°F'));
   // Le calendrier du mois commence le premier jour choisi (dimanche) : le 1er novembre 2026 est un dimanche.
   assert.equal(calendrierMois('2026-11-15').jours[0], '2026-11-01');
+  definirRegion({ region: { fuseau: 'America/New_York', locale: 'en-US' } });
+  assert.equal(formaterHeure(date), '12:07');
+  assert.equal(exemple(undefined, date).date, 'Wednesday, November 25, 2026');
+  assert.equal(jourCivil(new Date('2026-11-25T01:07:00Z')), '2026-11-24');
   definirRegion({ region: { heures: '24', semaine: 'samedi', unites: 'metrique' } });
   assert.deepEqual(ordreSemaine(['lun', 'mar', 'mer', 'jeu', 'ven', 'sam', 'dim']), ['sam', 'dim', 'lun', 'mar', 'mer', 'jeu', 'ven']);
   definirRegion({});

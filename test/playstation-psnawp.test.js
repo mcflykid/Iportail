@@ -7,6 +7,8 @@ const NPSSO = 'A'.repeat(64);
 const releve = { online_id: 'Profil simulé', avatars: [{ size: 'm', url: 'https://static-resource.np.community.playstation.net/avatar.png' },
   { size: 'l', url: 'https://static-resource.np.community.playstation.net/avatar.png' }], trophy_level: 120, progress: 0,
 earned_trophies: { platinum: 0, gold: 3, silver: 4, bronze: 5 }, availability: 'online',
+presence_account_status: 'online', presence_availability: 'availableToPlay', presence_platform: 'PS5',
+presence_platform_status: 'online', presence_access: 'accessible',
 last_online: '2026-11-27T10:00:00Z', game_title: 'Jeu simulé' };
 
 test('PSNAWP NPSSO seul projette profil, trophées, présence et avatar opaque sans publier le jeton', async () => {
@@ -22,12 +24,49 @@ test('PSNAWP NPSSO seul projette profil, trophées, présence et avatar opaque s
 });
 
 test('PSNAWP distingue hors ligne, invisibilité, valeur inconnue et présence vide', async () => {
-  for (const [availability, expected] of [['offline', 'Hors ligne'], ['invisible', undefined], ['unknown', undefined], [null, undefined]]) {
-    const lire = creerPlayStationPsnawp({ PSN_NPSSO: NPSSO }, async () => ({ ...releve, availability }));
+  for (const [presence_account_status, presence_platform_status, expected] of [
+    ['offline', 'online', 'Hors ligne'],
+    [null, 'offline', 'Console hors ligne'],
+    [null, 'online', 'Console en ligne'],
+    [null, null, 'Présence du compte inconnue'],
+  ]) {
+    const lire = creerPlayStationPsnawp({ PSN_NPSSO: NPSSO }, async () => ({
+      ...releve, presence_account_status, presence_platform_status,
+    }));
     const lignes = Object.fromEntries(await lire());
     assert.equal(lignes.Statut, expected);
-    assert.equal(lignes['En cours'], undefined);
+    assert.equal(lignes['En cours'], presence_account_status === null && presence_platform_status === 'online' ? 'Jeu simulé' : undefined);
   }
+});
+
+test('PSNAWP distingue compte inconnu et console hors ligne', async () => {
+  const lire = creerPlayStationPsnawp({ PSN_NPSSO: NPSSO }, async () => ({
+    ...releve,
+    availability: 'offline',
+    presence_account_status: null,
+    presence_availability: 'unavailable',
+    presence_platform: 'PS5',
+    presence_platform_status: 'offline',
+    presence_access: 'accessible',
+  }));
+  const lignes = Object.fromEntries(await lire());
+  assert.equal(lignes.Statut, 'Console hors ligne');
+  assert.equal(lignes['Présence compte'], 'Inconnue');
+  assert.equal(lignes.Disponibilité, 'Indisponible');
+  assert.equal(lignes.Plateforme, 'PS5');
+  assert.equal(lignes['Statut console'], 'Hors ligne');
+  assert.equal(lignes['Accès présence'], 'Accessible');
+  assert.equal(lignes['En cours'], undefined);
+});
+
+test('PSNAWP signale le refus sans masquer le profil', async () => {
+  const lire = creerPlayStationPsnawp({ PSN_NPSSO: NPSSO }, async () => ({
+    ...releve, presence_access: 'refused', presence_account_status: null, presence_platform_status: null,
+  }));
+  const lignes = Object.fromEntries(await lire());
+  assert.equal(lignes.Statut, 'Présence inaccessible');
+  assert.equal(lignes['Accès présence'], 'Refusé');
+  assert.equal(lignes.Niveau, 120);
 });
 
 test('les identifiants OAuth du propriétaire conservent la priorité sur la voie PSNAWP', async () => {

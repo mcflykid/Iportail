@@ -71,12 +71,6 @@ try {
       assert.equal(await bascule.isChecked(), true);
     }
     if (captures) await page.screenshot({ animations: 'disabled', path: join(captures, 'principal-' + largeur + '.png') });
-    await contenu.getByRole('button', {name:/Imprimante 3D Anycubic/}).click();
-    await contenu.getByRole('button', {name:/Aucun salon Discord/}).click();
-    await contenu.getByRole('heading', {name:/Imprimante 3D/}).waitFor();
-    await page.getByRole('button', {name:'Retour à Imprimante 3D Anycubic'}).click();
-    await contenu.getByRole('switch', {name:'Envoyer sur Discord'}).waitFor();
-    await page.getByRole('button', {name:'Retour à Notifications'}).click();
     await contenu.getByRole('switch', { name: 'Programmer une pause' }).focus();
     await page.keyboard.press('Space');
     assert.equal(await contenu.getByLabel('Début', {exact:true}).count(),1);
@@ -90,7 +84,7 @@ try {
     await contenu.getByText('Gardez un historique à consulter dans le portail.').waitFor();
     await page.getByRole('button',{ name:'Retour à Notifications' }).click();
     await contenu.getByRole('button', {name:/Salons Discord/}).click();
-    await contenu.getByRole('heading', {name:/Imprimante 3D/}).waitFor();
+    await contenu.getByRole('heading', {name:/Salons Discord/}).waitFor();
     assert.equal(await contenu.locator('.ios-notif-salon').count(), 6);
     assert.doesNotMatch(await contenu.innerText(), /\b(?:webhook|alias|route|source)\b/i);
     const tests = contenu.getByRole('button', {name:'Envoyer un test · Serveur #alertes'});

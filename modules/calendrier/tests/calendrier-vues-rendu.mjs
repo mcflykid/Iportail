@@ -1,0 +1,114 @@
+// Recette navigateur hors réseau : événements fictifs, feuilles et DOM du module réels.
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { trouverChromium } from '../../../outils/banc/chromium.mjs';
+
+if (!process.env.PLAYWRIGHT_MODULE) {
+  console.log('Recette Calendrier ignorée : PLAYWRIGHT_MODULE doit désigner Playwright.');
+  process.exit(0);
+}
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE);
+const js = await readFile(new URL('../portail/calendrier.js', import.meta.url), 'utf8');
+const css = await readFile(new URL('../../../web/public/style.css', import.meta.url), 'utf8');
+const donnees = [
+  { date: '2026-11-28', heure: '', titre: 'Journée complète', detail: '', type: 'album', source: 'radarr', etat: 'en-cours' },
+  { date: '2026-11-28', heure: '10:30', titre: 'Sortie à dix heures', detail: 'Détail de recette', type: 'film', source: 'radarr', etat: 'manquant' },
+  { date: '2026-11-25', heure: '17:15', titre: 'Sortie du mercredi', detail: '', type: 'serie', source: 'sonarr', etat: 'telecharge' },
+  { date: '2026-12-02', heure: '', titre: 'Sortie future', detail: '', type: 'film', source: 'radarr', etat: 'en-cours' },
+];
+const serveur = createServer((req, res) => {
+  const url = new URL(req.url, 'http://localhost');
+  if (url.pathname === '/') {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    return res.end(`<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/style.css"><title>Recette Calendrier</title><body id="ecran" class="${url.searchParams.get('theme') === 'sombre' ? 'sombre' : ''}"><div id="pages"></div><script type="module" src="/boot.js?${url.searchParams.toString()}"></script></body></html>`);
+  }
+  if (url.pathname === '/style.css') { res.writeHead(200, { 'content-type': 'text/css' }); return res.end(css); }
+  if (url.pathname === '/boot.js') {
+    res.writeHead(200, { 'content-type': 'text/javascript' });
+    const elements = url.searchParams.get('donnees') === 'chargees' ? donnees : [];
+    return res.end(`localStorage.setItem('nexus-ouverture-apps','plein-ecran');
+      const { ouvrirCalendrier } = await import('/app/modules/calendrier/calendrier.js');
+      window.calendrier = await ouvrirCalendrier({ prive:true, maintenant:new Date('2026-11-28T12:00:00Z'),
+        autorise:()=>true, lire:async()=>({demo:false,elements:${JSON.stringify(elements)},indisponibles:[]}) });`);
+  }
+  if (url.pathname === '/app/modules/calendrier/calendrier.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(js); }
+  if (url.pathname === '/app/dom.js') {
+    res.writeHead(200, { 'content-type': 'text/javascript' });
+    return res.end(`export function el(t,a={},...c){const n=document.createElement(t);for(const[k,v]of Object.entries(a)){if(v==null||v===false)continue;if(k==='classe')n.className=v;else if(k==='texte')n.textContent=v;else if(k.startsWith('on'))n.addEventListener(k.slice(2),v);else n.setAttribute(k,v===true?'':String(v))}n.append(...c.flat().filter(x=>x!=null&&x!==false));return n}export function svg(t,a={},...c){const n=document.createElementNS('http://www.w3.org/2000/svg',t);for(const[k,v]of Object.entries(a))if(v!=null)n.setAttribute(k,String(v));n.append(...c);return n}export async function jsonGet(u,{signal}={}){const r=await fetch(u,{signal});if(!r.ok)throw Error('HTTP '+r.status);return r.json()}`);
+  }
+  if (url.pathname === '/app/region.js') {
+    res.writeHead(200, { 'content-type': 'text/javascript' });
+    return res.end(`export const jourCivil=d=>new Intl.DateTimeFormat('fr-CA',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);export const localeReglages=()=> 'fr-FR';export const ordreSemaine=a=>a;export const rangDansSemaine=n=>(n+6)%7`);
+  }
+  if (url.pathname === '/app/fenetres.js') {
+    res.writeHead(200, { 'content-type': 'text/javascript' });
+    return res.end(`export function restaurerFenetre(){return null}export function equiperFenetre(d){d.classList.add('fenetre-portail','fenetre-plein-ecran','app-plein-ecran');const t=document.createElement('div');t.className='trait-accueil';d.append(t);d.showModal()}`);
+  }
+  res.writeHead(404); return res.end();
+});
+await new Promise((ok) => serveur.listen(0, '127.0.0.1', ok));
+const origine = `http://127.0.0.1:${serveur.address().port}`;
+const navigateur = await chromium.launch({ headless: true, executablePath: await trouverChromium() });
+const formats = [[1366, 1024], [1024, 1366], [768, 1024], [390, 844]];
+try {
+  for (const [largeur, hauteur] of formats) for (const theme of ['clair', 'sombre']) for (const etat of ['vides', 'chargees']) {
+    const page = await navigateur.newPage({ viewport: { width: largeur, height: hauteur }, colorScheme: theme === 'sombre' ? 'dark' : 'light', hasTouch: largeur < 600 });
+    await page.goto(`${origine}?theme=${theme}&donnees=${etat}`);
+    const fenetre = page.locator('.cal-fenetre');
+    await fenetre.waitFor({ state: 'visible' });
+    for (const vue of ['Jour', 'Semaine', 'Mois', 'Année', 'Agenda']) {
+      await fenetre.getByRole('button', { name: vue, exact: true }).click();
+      await page.waitForTimeout(40);
+      const mesures = await fenetre.evaluate((d) => {
+        const p=d.querySelector('.cal-principale'), z=d.querySelector('.cal-zone'), c=d.querySelector('.cal-corps'),
+          gr=z.querySelector('.cal-grille, .cal-planning'), an=z.querySelector('.cal-annee'), agenda=z.querySelector('.cal-agenda'),
+          vide=z.querySelector('.cal-liste-vide'), plan=z.querySelector('.cal-planning'), planningVide=z.querySelector('.cal-planning-vide'), corps=d.querySelector('.cal-corps');
+        const rect=(n)=>n&&{w:Math.round(n.getBoundingClientRect().width),h:Math.round(n.getBoundingClientRect().height)};
+        return {d:rect(d),c:rect(c),p:rect(p),z:rect(z),g:rect(gr),a:rect(an),agenda:rect(agenda),vide:rect(vide),plan:rect(plan),
+          cols:an&&getComputedStyle(an).gridTemplateColumns.trim().split(/\s+/).length,
+          rangs:plan&&plan.querySelectorAll('.cal-planning-heure').length, planningVide:!!planningVide,
+          joursEntete:plan&&[...plan.querySelectorAll('.cal-planning-jour')].map((n)=>({texte:n.textContent,rect:n.getBoundingClientRect().toJSON(),display:getComputedStyle(n).display})),
+          moisCases:z.querySelectorAll('.cal-grille .cal-jour').length,
+          touteJournee:plan&&plan.querySelector('.cal-planning-toute-journee .cal-planning-evenement')!==null,
+          heureReelle:plan&&plan.querySelector('.cal-planning-evenement[data-heure="10:30"]')!==null,
+          titresSorties:plan&&[...plan.querySelectorAll('.cal-planning-evenement strong')].map((n)=>n.textContent),
+          policesEvenements:[...d.querySelectorAll('.cal-titre-evt, .cal-planning-evenement strong')]
+            .filter(n=>n.getBoundingClientRect().width>0).map(n=>parseFloat(getComputedStyle(n).fontSize)),
+          scroll:corps&&{client:corps.clientHeight,height:corps.scrollHeight}};
+      });
+      assert.ok(mesures.policesEvenements.every(taille=>taille>=12),
+        `${vue} garde ses événements lisibles à ${largeur}×${hauteur}: ${mesures.policesEvenements}`);
+      if (vue === 'Semaine' || vue === 'Jour') {
+        assert.ok(mesures.g.w >= mesures.z.w - 4, `${vue} doit remplir la largeur ${largeur}x${hauteur} ${theme}/${etat}: ${JSON.stringify(mesures)}`);
+        assert.equal(mesures.rangs, 24, `${vue} garde les 24 heures sans créer de durée`);
+        assert.equal(mesures.joursEntete.length, vue === 'Semaine' ? 7 : 1, `${vue} affiche ses jours`);
+        assert.ok(mesures.joursEntete.every((n) => n.texte), `${vue} donne le nom et le numéro des jours`);
+        assert.ok(mesures.g.h >= mesures.z.h - 12, `${vue} doit occuper la hauteur disponible: ${JSON.stringify(mesures)}`);
+        assert.equal(mesures.planningVide, etat === 'vides', `${vue} état vide structuré: ${JSON.stringify(mesures)}`);
+        if (etat === 'chargees' && vue === 'Jour') {
+          assert.ok(mesures.touteJournee, 'la sortie sans heure reste dans Toute la journée');
+          assert.ok(mesures.heureReelle, 'la sortie chronométrée reste à son heure réelle');
+          assert.ok(mesures.titresSorties.includes('Journée complète') && mesures.titresSorties.includes('Sortie à dix heures'),
+            'le planning montre les titres des sorties');
+        }
+      }
+      if (vue === 'Mois') {
+        assert.equal(mesures.moisCases, 42, 'la vue Mois garde ses six semaines');
+        assert.ok(mesures.g.w >= mesures.z.w - 4 && mesures.g.h >= mesures.z.h - 12,
+          `Mois doit remplir son conteneur: ${JSON.stringify(mesures)}`);
+      }
+      if (vue === 'Année') assert.ok(mesures.a.w >= mesures.z.w - 4, `${vue} doit remplir la largeur: ${JSON.stringify(mesures)}`);
+      if (vue === 'Agenda' && etat === 'chargees') assert.ok(mesures.agenda.w >= mesures.z.w - 4, `${vue} doit remplir la largeur: ${JSON.stringify(mesures)}`);
+      if (vue === 'Agenda' && etat === 'vides') assert.ok(mesures.vide.w >= mesures.z.w - 4, `${vue} vide doit remplir la largeur: ${JSON.stringify(mesures)}`);
+      if (vue === 'Agenda' && etat === 'vides') assert.ok(mesures.vide.h >= mesures.z.h - 12, `${vue} vide doit remplir la hauteur: ${JSON.stringify(mesures)}`);
+      if (vue === 'Année') assert.ok(mesures.cols >= (largeur >= 1200 && largeur > hauteur ? 4 : largeur >= 641 && largeur > hauteur ? 4 : largeur >= 641 ? 3 : 2),
+        `${vue} doit rester en grille: ${JSON.stringify(mesures)}`);
+      if (theme === 'clair' && etat === 'chargees') console.log(`${largeur}×${hauteur} ${vue}: ${JSON.stringify({ ...mesures, joursEntete: mesures.joursEntete?.length })}`);
+      if (process.env.CALENDRIER_CAPTURE && largeur === 1366 && theme === 'clair' && etat === 'chargees' && vue === 'Semaine') {
+        await fenetre.screenshot({ path: process.env.CALENDRIER_CAPTURE });
+      }
+    }
+    await page.close();
+  }
+} finally { await navigateur.close(); await new Promise((ok) => serveur.close(ok)); }

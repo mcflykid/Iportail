@@ -39,11 +39,6 @@
       "href": "https://qbittorrent.example.org/",
       "icone": "/assets/icons/qbittorrent.svg"
     },
-    "imprimante": {
-      "label": "Imprimante 3D",
-      "href": "/imprimante",
-      "icone": "/assets/icons/imprimante.png"
-    },
     "admin": {
       "label": "Administration",
       "href": "https://admin.example.org/",
@@ -281,13 +276,6 @@
         "service": "posterizarr"
       }
     },
-    "ctr-anycubic-cloud-page": {
-      "type": "prive-conteneur",
-      "label": "Anycubic Cloud",
-      "config": {
-        "conteneur": "anycubic-cloud-page"
-      }
-    },
     "ctr-portail": {
       "type": "prive-conteneur",
       "label": "Portail",
@@ -373,44 +361,6 @@
       "label": "Réseau domestique",
       "config": {}
     },
-    "kobra": {
-      "type": "prive-imprimante3d",
-      "label": "Anycubic Kobra S1",
-      "config": {}
-    },
-    "ace": {
-      "type": "prive-ace",
-      "label": "ACE 2 Pro",
-      "config": {}
-    },
-    "stats-buse": {
-      "type": "prive-stats-buse",
-      "label": "Buse",
-      "config": {
-        "fenetre": "24h"
-      }
-    },
-    "stats-plateau": {
-      "type": "prive-stats-plateau",
-      "label": "Plateau",
-      "config": {
-        "fenetre": "24h"
-      }
-    },
-    "stats-ace-humidite": {
-      "type": "prive-stats-ace-humidite",
-      "label": "Humidité ACE 2 Pro",
-      "config": {
-        "fenetre": "24h"
-      }
-    },
-    "stats-ace-temperature": {
-      "type": "prive-stats-ace-temperature",
-      "label": "Température ACE 2 Pro",
-      "config": {
-        "fenetre": "24h"
-      }
-    },
     "stats-freebox": {
       "type": "prive-stats-freebox",
       "label": "Débits Freebox · 24 h",
@@ -488,14 +438,6 @@
           "id": "qbittorrent",
           "col": 11,
           "lig": 0,
-          "w": 1,
-          "h": 1
-        },
-        {
-          "type": "app",
-          "id": "imprimante",
-          "col": 10,
-          "lig": 1,
           "w": 1,
           "h": 1
         },
@@ -829,60 +771,6 @@
           "lig": 0,
           "w": 10,
           "h": 6
-        }
-      ]
-    },
-    {
-      "id": "page-7",
-      "prive": true,
-      "elements": [
-        {
-          "type": "widget",
-          "id": "kobra",
-          "col": 0,
-          "lig": 0,
-          "w": 4,
-          "h": 2
-        },
-        {
-          "type": "widget",
-          "id": "ace",
-          "col": 0,
-          "lig": 2,
-          "w": 4,
-          "h": 2
-        },
-        {
-          "type": "widget",
-          "id": "stats-buse",
-          "col": 4,
-          "lig": 0,
-          "w": 4,
-          "h": 2
-        },
-        {
-          "type": "widget",
-          "id": "stats-plateau",
-          "col": 4,
-          "lig": 2,
-          "w": 4,
-          "h": 2
-        },
-        {
-          "type": "widget",
-          "id": "stats-ace-humidite",
-          "col": 0,
-          "lig": 4,
-          "w": 4,
-          "h": 2
-        },
-        {
-          "type": "widget",
-          "id": "stats-ace-temperature",
-          "col": 4,
-          "lig": 4,
-          "w": 4,
-          "h": 2
         }
       ]
     },

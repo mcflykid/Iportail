@@ -68,7 +68,7 @@ try {
     assert.fail(condition);
   }
   await attendre('Boolean(window.recette)');
-  const tailles = [[1920, 1080, 12], [2560, 1440, 12], [1366, 768, 10], [1280, 720, 10], [900, 1260, 8], [1080, 1920, 8]];
+  const tailles = [[1920, 1080, 12], [2560, 1440, 12], [1366, 768, 12], [1280, 720, 12], [900, 1260, 8], [1080, 1920, 8]];
   for (const [width, height, cols] of tailles) {
     await appeler('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
     const resultat = await evaluer(`(() => {

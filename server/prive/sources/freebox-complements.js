@@ -1,5 +1,4 @@
 // Projections de Freebox OS. Les libellés et listes envoyés au navigateur sont bornés.
-import { texteAppareil } from './appareils-riches.js';
 
 export const listeFreebox = (v, max) => Array.isArray(v) ? v.slice(0, max).filter((x) => x && typeof x === 'object') : [];
 export const idFreebox = (v) => Number.isInteger(v) && v >= 0 && v <= 9999;

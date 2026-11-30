@@ -1,7 +1,7 @@
 import { journalConnexions } from './journal-connexions.js';
 import { PALIERS_ZOOM, appliquerZoomEcran, controleTailleTexte, libelleTailleTexte, memoriserAccessibilite, optionAccessibilite, zoomEcran } from '/app/accessibilite.js';
 import { peindreApercuFond } from '/app/affichage.js';
-import { definirRegion, exemple as exempleRegion } from '/app/region.js';
+import { definirRegion, exemple as exempleRegion, LOCALES_FORMAT } from '/app/region.js';
 import { coordonneesMeteo, sombreMaintenant } from '/app/heure-apparence.js';
 import { animerFermeture, choisirOuvertureApps, equiperFenetre, lireOuvertureApps, OUVERTURES_APPS } from '/app/fenetres.js';
 // Fenêtre « Réglages » façon iPadOS : liste à gauche (titre, recherche, groupes, icônes colorées), détail à droite.
@@ -1031,8 +1031,14 @@ export function creerFenetre(ctx) {
         .map(([id, nom]) => ({ id, nom })), g.semaine, (v) => change('semaine', v));
       const unites = menuChoix('Température', [{ id: 'metrique', nom: 'Celsius (°C)' }, { id: 'imperial', nom: 'Fahrenheit (°F)' }],
         g.unites, (v) => change('unites', v));
+      const langue = menuChoix('Langue des formats', Object.entries(LOCALES_FORMAT).map(([id, nom]) => ({ id, nom })),
+        g.locale ?? 'fr-FR', (v) => change('locale', v));
+      const fuseaux = [...new Set(['UTC', 'Europe/Paris', ...Intl.supportedValuesOf('timeZone')])];
+      const fuseau = el('select', { 'aria-label': 'Fuseau horaire', onchange: (event) => change('fuseau', event.target.value) },
+        ...fuseaux.map((id) => el('option', { value: id, selected: id === (g.fuseau ?? 'Europe/Paris'), texte: id.replaceAll('_', ' ') })));
       return [
-        groupe(null, [ligne({ titre: 'Langue', valeur: 'Français' }), ligne({ titre: 'Fuseau horaire', valeur: 'Europe/Paris' })]),
+        groupe(null, [ligne({ titre: 'Langue des formats', controle: langue.bouton }), ligne({ titre: 'Fuseau horaire', controle: fuseau })],
+          'La langue des formats s’applique aux dates et aux heures du portail. Les menus sont en français.'),
         groupe('Heure', [champLigne('Format 24 h', interrupteur(g.heures !== '12', (v) => change('heures', v ? '24' : '12')))],
           'Sur 12 h, l’heure s’affiche avec AM ou PM dans la barre d’état et les horloges.'),
         groupe('Région', [ligne({ titre: 'Premier jour de la semaine', controle: semaine.bouton }),
@@ -1214,12 +1220,13 @@ export function creerFenetre(ctx) {
         const etat = emplacementApp(m, id, ctx.pageActuelle());
         const notification = el('div', { hidden: true });
         api('prive/supervision/notifications').then((rep) => {
+          const application = rep.donnees?.applications?.find((app) => app.id === id);
           const type = rep.donnees?.sources?.flatMap((s) => s.types).find((t) => t.app === id);
           const source = rep.donnees?.themes?.find((t) => t.types.includes(type?.id));
-          if (!rep.ok || !source || !notification.isConnected) return;
-          const acces = ligne({ titre: 'Notifications', sousTitre: 'Bannières, Sons, Pastilles',
+          if (!rep.ok || (!application && !source) || !notification.isConnected) return;
+          const acces = ligne({ titre: 'Notifications', sousTitre: 'Centre, bannières et pastilles',
             pict: 'cloche', couleur: 'rouge', chevron: true, destination: 'app-notifications', onclick: () => {
-              infosSupervision = rep.donnees; notificationCourante = source.id;
+              infosSupervision = rep.donnees; notificationCourante = application ? 'app-' + application.id : source.id;
               revenirAppDepuisNotification = id; courante = 'notifications'; afficherSousPage();
             } });
           notification.replaceWith(acces);
@@ -1516,9 +1523,10 @@ export function creerFenetre(ctx) {
       return;
     }
     if (courante === 'notifications' && notificationParente) {
+      const id = notificationCourante;
       notificationCourante = notificationParente;
       notificationParente = null; animerDetail = true; afficher();
-      racine.querySelector('[data-destination="notif-discord"]')?.focus({ preventScroll: true });
+      racine.querySelector(`[data-destination="notif-${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
       return;
     }
     if (courante === 'notifications' && revenirAppDepuisNotification) {

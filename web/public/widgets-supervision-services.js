@@ -33,7 +33,7 @@ function creerHistorique(service) {
   tableau.append(corps);
   details.addEventListener('toggle', () => {
     if (!details.open || corps.childNodes.length) return;
-    corps.append(...service.historique.slice().reverse().map(({ date, reussites, observations }) => el('tr', {},
+    corps.append(...service.historique.toReversed().map(({ date, reussites, observations }) => el('tr', {},
       el('th', { scope: 'row', texte: dateHeure.format(date) }), el('td', { texte: reussites }), el('td', { texte: observations }))));
   });
   return details;
@@ -117,7 +117,7 @@ export function widgetSupervisionServices(widget, emplacement) {
       const anciennes = sauvegardes.filter((s) => s.ancienne).length;
       bilan.textContent = services.length ? `${actifs}/${services.length} disponibles`
         : sauvegardes.length ? `${sauvegardes.length} sauvegarde${sauvegardes.length > 1 ? 's' : ''}` : 'Aucun relevé';
-      const lignes = services.slice().sort((a, b) => Number(a.disponible) - Number(b.disponible)).slice(0, h >= 4 ? 6 : w >= 4 ? 2 : 0)
+      const lignes = services.toSorted((a, b) => Number(a.disponible) - Number(b.disponible)).slice(0, h >= 4 ? 6 : w >= 4 ? 2 : 0)
         .map((service) => el('li', {}, el('span', { texte: service.nom, title: service.nom }),
           h >= 4 && Number.isFinite(service.disponibilite24h) ? el('span', { texte: pourcent(service.disponibilite24h), title: 'Disponibilité 24 h' }) : null,
           texteEtat(service)));

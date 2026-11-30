@@ -49,7 +49,10 @@ test('lecture enrichie v2 : trois ans de jours, un an de courbe et puissance max
   assert.ok(datesDemandees.some(({ url }) => url.pathname.startsWith('/api/enedis/power/')));
   assert.ok(datesDemandees.some(({ url }) => url.pathname.startsWith('/api/enedis/consumption/detail/')));
   const detail = datesDemandees.find(({ url }) => url.pathname.startsWith('/api/enedis/consumption/detail/')).url;
-  assert.equal(detail.searchParams.get('use_cache'), 'true');
+  assert.equal(detail.searchParams.get('use_cache'), 'false');
+  assert.equal(detail.searchParams.get('start'), '2026-11-20');
+  assert.ok(datesDemandees.some(({url}) => url.pathname.includes('/consumption/detail/') &&
+    url.searchParams.get('use_cache') === 'true'), 'le premier chargement conserve la demande d’historique');
   assert.equal(detail.searchParams.get('end'), '2026-11-27');
   assert.ok(Number.isFinite(Date.parse(detail.searchParams.get('start') + 'T00:00:00Z')));
   assert.ok(!JSON.stringify(donnees).includes(PDL), 'le PDL ne sort pas de la source privée');

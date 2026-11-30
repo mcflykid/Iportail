@@ -29,7 +29,7 @@ FROM ${NODE_BASE_IMAGE}
 LABEL org.opencontainers.image.title="Iportail" \
       org.opencontainers.image.description="Portail web façon tablette : pages publiques, administration protégée, un seul conteneur et des applications modulaires." \
       org.opencontainers.image.licenses="NOASSERTION"
-ENV ATELIER3D_PYTHON=/opt/atelier3d/bin/python PSNAWP_PYTHON=/opt/playstation/bin/python NODE_ENV=production ROLE=unique DATA_DIR=/donnees PORT_ADMIN=8081
+ENV PSNAWP_PYTHON=/opt/playstation/bin/python NODE_ENV=production ROLE=unique DATA_DIR=/donnees PORT_ADMIN=8081
 WORKDIR /app
 
 # Vérifie le module présent dans l’image sélectionnée, sans installer de paquet.
@@ -49,9 +49,12 @@ COPY outils/importer-flux-go2rtc.mjs ./outils/
 
 # Contrôle des fichiers de l'image, en root avant de passer à l'utilisateur sans privilège.
 COPY outils/verifier-image.mjs /tmp/verifier-image.mjs
-RUN node /tmp/verifier-image.mjs /app && rm /tmp/verifier-image.mjs
+# Les répertoires d'un contexte extrait sous umask 077 doivent rester traversables par le processus.
+RUN node /tmp/verifier-image.mjs /app && rm /tmp/verifier-image.mjs \
+    && find /app -type d -exec chmod a+rx {} +
 
 USER 1000:1000
+RUN node --input-type=module -e "await import('./server/disposition.js')"
 EXPOSE 8081
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 --start-period=10s \
   CMD ["node", "-e", "const host=(process.env.HOTES_ADMIN||'').split(',').map(h=>h.trim()).find(Boolean); require('node:http').get({hostname:'127.0.0.1',port:process.env.PORT_ADMIN||8081,path:'/health',headers:host?{host}:{},signal:AbortSignal.timeout(4000)},r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"]

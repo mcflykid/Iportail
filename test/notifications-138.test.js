@@ -8,11 +8,10 @@ import { creerSalonsDiscord } from '../server/supervision/webhooks.js';
 test('chaque événement existant appartient à un seul thème et utilise le salon de son équipement', () => {
   const types = Object.values(SOURCES_NOTIFICATIONS).flatMap(({ types }) => types).sort();
   assert.deepEqual(Object.values(THEMES_NOTIFICATIONS).flatMap(({ types }) => types).sort(), types);
-  const salons = Object.fromEntries(['nexus', 'nexus-logs', 'synology', 'synology-logs', 'anycubic-alertes', 'anycubic-logs'].map((id) => [id, {}]));
+  const salons = Object.fromEntries(['nexus', 'nexus-logs', 'synology', 'synology-logs'].map((id) => [id, {}]));
   for (const [type, gravite, attendu] of [
     ['raid', 'critique', 'nexus'], ['raid', 'info', 'nexus-logs'], ['bilan08', 'info', 'nexus-logs'],
     ['synology', 'info', 'synology-logs'], ['synology', 'critique', 'synology'],
-    ['kobra', 'avertissement', 'anycubic-alertes'], ['kobra', 'info', 'anycubic-logs'],
     ['sauvegarde-portail', 'avertissement', 'nexus'], ['imprimante', 'avertissement', 'nexus'],
   ]) assert.equal(choixNotification({}, type, salons, { gravite }).alias, attendu, type);
 });
@@ -23,7 +22,7 @@ test('les choix historiques restent enregistrés et les interrupteurs généraux
   assert.equal(choixNotification(ancien, 'raid', salons, { gravite: 'critique' }).alias, 'personnel');
   ancien.alertesPortail.centre = false;
   assert.deepEqual(choixNotification(ancien, 'raid', salons, { gravite: 'critique' }),
-    { active: true, centre: false, banniere: true, alias: 'personnel' });
+    { active: true, centre: false, banniere: true, pastille: false, alias: 'personnel' });
   ancien.alertesPortail.discord = false;
   assert.equal(choixNotification(ancien, 'raid', salons, { gravite: 'critique' }).alias, null);
   assert.equal(ancien.supervision.raid.alias, 'personnel');
@@ -69,10 +68,10 @@ test('le coffre recharge le salon sans stocker son adresse en clair', async (t) 
   const adresse = 'https://discord.com/api/webhooks/123456789012345678/' + 'H'.repeat(40);
   const destinations = destinationsSupervision({}, coffre);
   const salons = creerSalonsDiscord({ coffre, destinations, appeler: async () => Response.json({}) });
-  assert.equal(await salons.modifier('anycubic-logs', { adresse }), 200);
+  assert.equal(await salons.modifier('synology-logs', { adresse }), 200);
   const fichier = join(dossier, 'coffre.json');
   assert.doesNotMatch(await readFile(fichier, 'utf8'), /discord\.com|HHHH/);
   assert.equal((await stat(fichier)).mode & 0o777, 0o600);
   const recharge = destinationsSupervision({}, creerCoffre(options));
-  assert.equal(recharge['anycubic-logs'].valeur, adresse);
+  assert.equal(recharge['synology-logs'].valeur, adresse);
 });

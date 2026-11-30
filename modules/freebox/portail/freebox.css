@@ -1,48 +1,75 @@
 .freebox-fenetre {
-  --fb-fond: var(--ios-fond, #f5f5f7);
-  --fb-texte: var(--ios-texte, #1c1c1e);
-  --fb-secondaire: var(--ios-texte-secondaire, #6d6d72);
-  --fb-bordure: color-mix(in srgb, var(--fb-texte) 13%, transparent);
-  position: fixed; inset: 2vh 2vw; width: auto; height: auto; max-width: none; max-height: none;
-  padding: 0; overflow: hidden; border: 1px solid var(--fb-bordure); border-radius: 22px;
-  color: var(--fb-texte); background: var(--fb-fond); box-shadow: 0 18px 60px #0003;
+  --fb-fond: #f2f2f7; --fb-surface: #fff; --fb-encre: #1c1c1e; --fb-secondaire: #595962;
+  --fb-accent: #0064c8; --fb-filet: color-mix(in srgb, var(--fb-encre) 14%, transparent);
+  position: fixed; inset: 0; margin: auto; width: min(1060px, 96vw); height: min(800px, 94dvh);
+  max-width: 100%; max-height: 100%; box-sizing: border-box; padding: 0; overflow: clip;
+  container: freebox / size; background: var(--fb-fond); color: var(--fb-encre);
+  border: 1px solid var(--fb-filet); border-radius: 22px; box-shadow: 0 16px 56px #0003;
+  font: 15px/1.35 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
 }
-.freebox-fenetre::backdrop { background: #10131c66; backdrop-filter: blur(8px); }
+body.sombre .freebox-fenetre { --fb-fond: #18181a; --fb-surface: #262628; --fb-encre: #f5f5f7; --fb-secondaire: #b5b5be; --fb-accent: #75baff; color-scheme: dark; }
+.freebox-fenetre::backdrop { background: #10131c66; }
 .freebox-fenetre[open] { display: flex; flex-direction: column; }
-.freebox-entete { z-index: 2; display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 66px; padding: 8px 72px; border-bottom: 1px solid var(--fb-bordure); background: var(--fb-fond); }
-.freebox-entete h1 { margin: 0; font-size: 20px; font-weight: 650; }
-.freebox-fermer,.freebox-actualiser { min-height: 44px; padding: 0 13px; border: 1px solid var(--fb-bordure); border-radius: 12px; color: inherit; background: transparent; font: inherit; cursor: pointer; }
-.freebox-fermer { position: absolute; left: 14px; width: 44px; padding: 0; font-size: 25px; }
-.freebox-actualiser { position: absolute; right: 14px; }
-.freebox-icone svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.freebox-onglets { display: flex; gap: 4px; align-self: center; max-width: 100%; padding: 8px; overflow-x: auto; scrollbar-width: thin; }
-.freebox-onglets button { min-width: 72px; min-height: 44px; padding: 0 13px; border: 0; border-radius: 12px; color: var(--fb-secondaire); background: transparent; font: inherit; cursor: pointer; white-space: nowrap; }
-.freebox-onglets button[aria-selected="true"] { color: var(--fb-texte); background: color-mix(in srgb, var(--fb-texte) 10%, transparent); font-weight: 650; }
-.freebox-fenetre :is(button, [tabindex="0"]) :focus-visible,.freebox-fenetre button:focus-visible,.freebox-tableau:focus-visible { outline: 3px solid #527dff; outline-offset: 2px; }
-.freebox-contenu { flex: 1; min-height: 0; overflow: auto; padding: 12px clamp(16px, 3vw, 42px) 30px; }
-.freebox-grille { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 18px; max-width: 1120px; margin: 0 auto; }
-.freebox-section { min-width: 0; padding: 16px; border: 1px solid var(--fb-bordure); border-radius: 14px; background: color-mix(in srgb, var(--fb-texte) 3%, transparent); }
-.freebox-section h2 { margin: 0 0 12px; font-size: 16px; font-weight: 650; }
-.freebox-mesures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px 18px; margin: 0; }
-.freebox-ligne { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--fb-bordure); }
-.freebox-ligne dt { color: var(--fb-secondaire); }
-.freebox-ligne dd { margin: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
-.freebox-tableau { max-width: 100%; overflow: auto; }
-.freebox-tableau table { width: 100%; border-collapse: collapse; text-align: left; }
-.freebox-tableau th,.freebox-tableau td { min-width: 90px; padding: 9px 10px; border-bottom: 1px solid var(--fb-bordure); }
+.freebox-fenetre [hidden] { display: none !important; }
+.freebox-entete { flex: none; position: relative; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; min-width: 0; padding-inline: 62px; border-bottom: 1px solid var(--fb-filet); }
+.freebox-entete h1 { margin: 0; font-size: 17px; font-weight: 650; }
+.freebox-menu-compact { display: none; }
+.freebox-icone svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
+.freebox-fenetre :is(button,select) { min-height: 44px; font: inherit; cursor: pointer; color: var(--fb-accent); }
+.freebox-entete button { position: absolute; border: 0; background: transparent; }
+.freebox-fermer { left: 13px; min-width: 44px; font-size: 23px !important; }
+.freebox-actualiser { right: 13px; width: 84px; padding-inline: 4px; white-space: nowrap; font-size: 14px !important; text-align: end; }
+.freebox-corps { display: grid; grid-template-columns: clamp(165px, 21%, 230px) minmax(0,1fr); flex: 1; min-height: 0; min-width: 0; }
+.freebox-onglets { display: flex; flex-direction: column; gap: 2px; padding: 18px 10px; border-right: 1px solid var(--fb-filet); background: color-mix(in srgb, var(--fb-surface) 40%, var(--fb-fond)); }
+.freebox-onglets button { border: 0; display: flex; align-items: center; gap: 10px; border-radius: 22px; background: transparent; color: inherit; padding: 0 14px; text-align: start; }
+.freebox-onglets svg { width: 19px; height: 19px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.freebox-onglets button[aria-selected=true] { color: white; background: #0064c8; font-weight: 650; }
+.freebox-app-contenu { box-sizing: border-box; display: grid; grid-template-rows: auto minmax(0,1fr); gap: 10px; min-height: 0; min-width: 0; padding: clamp(12px, 3cqi, 32px); }
+.freebox-app-contenu h2 { margin: 0; font-size: clamp(23px, 3.2cqi, 33px); line-height: 1.12; letter-spacing: -.035em; }
+.freebox-sous-panneau { display: grid; grid-template-rows: auto minmax(0,1fr) auto; gap: 10px; min-height: 0; min-width: 0; }
+.freebox-sous-vue { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.freebox-sous-vue h3,.freebox-sous-vue span { margin: 0; color: var(--fb-secondaire); font-size: 14px; }
+.freebox-barre-sous-vues { display: flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; }
+.freebox-sous-onglets { display: flex; flex: 1 1 auto; align-items: stretch; gap: 3px; min-width: 0; }
+.freebox-sous-onglets [role=tab] { flex: 1 1 0; min-width: 0; min-height: 44px !important; padding: 0 8px; border: 0; border-bottom: 2px solid transparent; border-radius: 8px 8px 0 0; background: transparent; color: var(--fb-secondaire); font-size: 13px; font-weight: 550; white-space: normal; overflow-wrap: anywhere; }
+.freebox-sous-onglets [role=tab][aria-selected=true] { border-bottom-color: var(--fb-accent); color: var(--fb-encre); font-weight: 700; }
+.freebox-barre-sous-vues .freebox-groupe { flex: none; min-width: 44px; min-height: 44px; padding: 0; border: 0; border-radius: 50%; background: var(--fb-surface); }
+.freebox-groupe-compteur { flex: none; color: var(--fb-secondaire); font-size: 11px !important; white-space: nowrap; }
+.freebox-tableau { min-height: 0; min-width: 0; }
+.freebox-tableau table { width: 100%; border-spacing: 0; table-layout: fixed; text-align: start; background: var(--fb-surface); border-radius: 14px; }
+.freebox-tableau :is(th,td) { padding: 9px clamp(5px, 1.4cqi, 16px); overflow-wrap: anywhere; text-align: start; }
+.freebox-tableau tr:not(:last-child) td,.freebox-tableau th { border-bottom: 1px solid var(--fb-filet); }
 .freebox-tableau th { color: var(--fb-secondaire); font-size: 12px; font-weight: 600; }
-.freebox-tableau td { overflow-wrap: anywhere; }
-.freebox-resume { color: var(--fb-secondaire); }
-.freebox-vide,.freebox-statut { color: var(--fb-secondaire); }
-.freebox-statut { padding: 0 18px; text-align: center; }
-body.sombre .freebox-fenetre { --fb-fond: #23242a; --fb-texte: #f4f4f6; --fb-secondaire: #b0b0b6; }
-@media (max-width: 760px) {
-  .freebox-fenetre { inset: auto 0 0; height: min(94dvh, 920px); border-radius: 24px 24px 0 0; border-bottom: 0; }
-  .freebox-entete { min-height: 60px; padding-inline: 62px; }
-  .freebox-entete h1 { font-size: 18px; }
-  .freebox-icone { display: none; }
-  .freebox-onglets { align-self: stretch; justify-content: flex-start; }
-  .freebox-grille { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-  .freebox-contenu { padding: 8px 14px 24px; }
+.freebox-tableau td { font-variant-numeric: tabular-nums; }
+.freebox-fiche thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.freebox-fiche td:first-child { font-weight: 500; }
+.freebox-fiche td:last-child { text-align: end; color: var(--fb-secondaire); }
+.freebox-pages { display: flex; align-items: center; justify-content: end; min-height: 44px; gap: 10px; color: var(--fb-secondaire); font-size: 13px; }
+.freebox-pages button { min-width: 44px; border: 0; border-radius: 50%; background: var(--fb-surface); font-size: 23px; }
+.freebox-pages button:disabled { opacity: .45; cursor: default; }
+.freebox-vide,.freebox-app-statut { margin: 0; color: var(--fb-secondaire); }
+.freebox-app-statut { padding: 6px 16px; text-align: center; }
+.freebox-fenetre :focus-visible { outline: 2px solid var(--fb-accent); outline-offset: 1px; }
+@container freebox (max-width: 640px) {
+  .freebox-corps { grid-template-columns: minmax(0,1fr); grid-template-rows: auto minmax(0,1fr); }
+  .freebox-onglets { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); min-width: 0; padding: 4px 6px; border: 0; border-bottom: 1px solid var(--fb-filet); }
+  .freebox-onglets button { min-width: 0; justify-content: center; font-size: 13px; gap: 4px; padding: 0 3px; }
+  .freebox-sous-vue { display: grid; grid-template-columns: minmax(0,1fr); }
+  .freebox-barre-sous-vues { width: 100%; box-sizing: border-box; }
+  .freebox-sous-vue > span { width: 100%; box-sizing: border-box; text-align: start; overflow-wrap: anywhere; }
+  .freebox-tableau td { font-size: 13px; }
 }
-@media (prefers-reduced-motion: reduce) { .freebox-fenetre::backdrop { backdrop-filter: none; } }
+@media (max-width: 640px) {
+  .freebox-fenetre { width: auto; height: 100dvh; inset: 0; border-width: 0; border-radius: 0; }
+}
+
+@container freebox (max-height: 425px) {
+  .freebox-onglets,.freebox-entete :is(h1,.freebox-icone),.freebox-app-contenu > h2 { display: none; }
+  .freebox-menu-compact { display: block; border: 0; background: transparent; }
+  .freebox-corps { grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(0,1fr); }
+  .freebox-app-contenu { grid-template-rows: minmax(0,1fr); gap: 2px; padding: 3px 10px; }
+  .freebox-sous-panneau { gap: 3px; }
+  .freebox-sous-onglets { gap: 1px; }
+  .freebox-sous-onglets [role=tab] { padding-inline: 4px; font-size: 12px; }
+  .freebox-tableau :is(th,td) { padding-block: 3px; }
+}

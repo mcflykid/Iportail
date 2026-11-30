@@ -23,5 +23,5 @@ test-results/
 playwright-report/
 .recette-98.html
 docs/captures-banc/
-modules/atelier3d/interface/js/agora-rtc.js
 deploiement/nexus/
+anycubic-widgets.json

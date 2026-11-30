@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { definitions } from '../server/catalogue/definitions.js';
 import { creerBoutique } from '../server/prive/boutique.js';
-import { ACCES, creerAcces } from '../server/prive/acces.js';
+import { creerAcces } from '../server/prive/acces.js';
 import { MESURES_SUPERVISION, SERVICES_PRIVES } from '../server/disposition.js';
 import { FAMILLES, NATURES, familleDe, natureDe } from '../web/public/services-modele.js';
 

@@ -58,7 +58,7 @@ test('le site public ne révèle rien des pages privées', async () => {
     assert.equal(gluetunPrive.valeurs.find((v) => v.libelle === 'IP publique').valeur, ipFictive);
     const cont = await (await fetch(adm + '/admin/api/prive/conteneurs', { headers: h })).json();
     assert.ok(cont.elements.length > 0 && cont.elements[0].nom);
-    for (const chemin of ['serveur/nexus', 'serveur/synology', 'serveur/freebox', 'kobra', 'reseau']) {
+    for (const chemin of ['serveur/nexus', 'serveur/synology', 'serveur/freebox', 'reseau']) {
       const r = await fetch(adm + '/admin/api/prive/' + chemin, { headers: h });
       assert.equal(r.status, 200, chemin);
       assert.equal(r.headers.get('cache-control'), 'no-store', chemin);
@@ -77,7 +77,7 @@ test('le site public ne révèle rien des pages privées', async () => {
     assert.equal((await fetch(adm + '/admin/api/prive/conteneurs', { method: 'POST', headers: { ...h, 'content-type': 'application/json' }, body: '{}' })).status, 403, 'lecture seule : aucune action possible');
     const complet = await (await fetch(adm + '/admin/api/disposition', { headers: h })).json();
     assert.ok(!JSON.stringify(complet).includes(ipFictive));
-    assert.equal(complet.pages.length, 9, 'les pages privées est servie avec une session');   // 8 pages + la suite de la page 3 (grille moyenne 12 × 6)
+    assert.equal(complet.pages.length, defaut().pages.length, 'la session donne aussi accès aux pages privées');
     assert.equal(complet.pages[2].prive, true);
     assert.ok(complet.pages[2].elements.some((it) => it.type === 'systeme' && it.id === 'maison'));
     assert.ok(Object.values(complet.widgets).some((w) => w.type === 'prive-conteneur'));
@@ -136,8 +136,8 @@ test('le dock : 4 icônes au plus, Réglages toujours présent en dernier', () =
   assert.ok(v.dock.length <= 5 && v.dock.at(-1) === 'reglages');
   const sans = essai((d) => { d.dock = d.dock.filter((x) => x !== 'reglages'); });
   assert.equal(sans.ok, true); assert.ok(sans.disposition.dock.includes('reglages'), 'Réglages remis dans le dock');
-  const trop = essai((d) => { d.dock = ['plex', 'kavita', 'seerr', 'imprimante', 'qbittorrent']; });
-  assert.deepEqual(trop.disposition.dock, ['plex', 'kavita', 'seerr', 'imprimante', 'reglages'], 'Réglages prend toujours la dernière place');
+  const trop = essai((d) => { d.dock = ['plex', 'kavita', 'seerr', 'tautulli', 'qbittorrent']; });
+  assert.deepEqual(trop.disposition.dock, ['plex', 'kavita', 'seerr', 'tautulli', 'reglages'], 'Réglages prend toujours la dernière place');
   assert.equal(essai((d) => { d.dock = ['inconnu']; }).ok, false, 'application inconnue refusée');
   assert.ok(!('reglages' in projectionPublique(v).apps), 'Réglages n’est pas une application publiée');
 });

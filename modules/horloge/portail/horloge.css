@@ -1,0 +1,18 @@
+.app-source-fenetre[data-app-horloge] .app-source-lignes dd {
+  display: grid;
+  gap: 2px;
+  color: var(--app-texte);
+}
+
+.app-source-fenetre[data-app-horloge] .app-source-lignes time {
+  font-size: clamp(20px, 2.5cqi, 28px);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.app-source-fenetre[data-app-horloge] .app-source-lignes small {
+  color: var(--app-secondaire);
+  font-size: 12px;
+  text-align: end;
+}

@@ -19,7 +19,7 @@ export function enregistrerVigilance(db, alertes, date, reglages, noterDiscord) 
       const gravite = aggravation === 4 ? 'critique' : 'avertissement';
       const choix = choixNotification(reglages, 'vigilance', {}, { gravite, date });
       const evenement = { type: 'vigilance', variante: 'incident', gravite, date, banniere: choix.banniere };
-      if (choix.centre || choix.banniere) centre.ajouter(evenement);
+      if (choix.centre || choix.banniere || choix.pastille) centre.ajouter(evenement);
       noterDiscord?.(db, evenement);
     }
     db.prepare('INSERT OR REPLACE INTO vigilance_var (id, niveaux) VALUES (1, ?)').run(JSON.stringify(niveaux));

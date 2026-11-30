@@ -7,13 +7,7 @@
     "fond": "/assets/fond/fond.webp",
     "fondRepli": "/assets/fond/fond.jpg"
   },
-  "apps": {
-    "imprimante": {
-      "label": "Imprimante 3D",
-      "href": "/imprimante",
-      "icone": "/assets/icons/imprimante.png"
-    }
-  },
+  "apps": {},
   "dossiers": {},
   "widgets": {
     "horloge": {
@@ -53,14 +47,6 @@
           "lig": 0,
           "w": 2,
           "h": 2
-        },
-        {
-          "type": "app",
-          "id": "imprimante",
-          "col": 4,
-          "lig": 0,
-          "w": 1,
-          "h": 1
         },
         {
           "type": "systeme",

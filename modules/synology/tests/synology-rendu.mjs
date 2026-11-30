@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { creerModule } from '../module.mjs';
+import { trouverChromium } from '../../../outils/banc/chromium.mjs';
 
 if (!process.env.PLAYWRIGHT_MODULE) {
   console.log('Recette Synology ignorée : PLAYWRIGHT_MODULE doit désigner une installation Playwright existante.');
@@ -20,28 +21,38 @@ const donnees = {
     { libelle: 'Temp. NAS', valeur: 43, unite: '°C' }, { libelle: 'Démarrage', valeur: 1800000000000, unite: 'date' },
     { libelle: 'RAID', valeur: 'Normal' }],
   sections: [{ titre: 'Mises à jour DSM', mesures: [{ libelle: 'État', valeur: 'À jour' }] },
-    { titre: 'Températures', mesures: [{ libelle: 'Processeur', valeur: 42, unite: '°C' }] }],
-  volumes: [{ position: 1, etat: 'Normal', total: 1000000000000, utilise: 520000000000, libre: 480000000000 }],
+    { titre: 'Températures', mesures: [{ libelle: 'Processeur', valeur: 42, unite: '°C' }] },
+    { titre: 'Services', mesures: [{ libelle: 'Sauvegarde', valeur: 'À jour' }] },
+    { titre: 'Réseau', mesures: [{ libelle: 'Interface LAN', valeur: 'Bond 1' }] },
+    { titre: 'Volume 1', mesures: [{ libelle: 'RAID', valeur: 'SHR' }, { libelle: 'Reconstruction', valeur: 'Inactif' }] }],
+  volumes: Array.from({ length: 3 }, (_, index) => ({ position: index + 1, etat: 'Normal', total: 1000000000000,
+    utilise: 520000000000, libre: 480000000000 })),
   disquesDisponibles: true,
-  disques: [{ position: 1, etat: 'ok', modele: 'Disque de démonstration', temperature: 35,
-    smart: { etat: 'ok', heures: 1200, secteursRealloues: 0, vieRestante: 98 } }],
+  disques: Array.from({ length: 8 }, (_, index) => ({ position: index + 1, etat: 'ok',
+    modele: index === 0 ? 'Disque de démonstration' : `Disque ${index + 1}`, temperature: 35 + index,
+    smart: { etat: 'ok', heures: 1200 + index, secteursRealloues: index, vieRestante: 98 - index } })),
 };
 const routeDsm = creerModule({ env: { SYNOLOGY_DSM_URL: 'https://nas.example.test:5001/' } });
 let indisponible = false;
+let lecturesSynology = 0;
+let nombreDisques = 8;
 const serveur = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   if (url.pathname === '/') {
     indisponible = url.searchParams.has('offline');
+    nombreDisques = url.searchParams.has('six') ? 6 : 8;
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     return res.end(`<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Recette Synology</title><style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;margin:0}</style><body class="session-ouverte"><script>if(matchMedia('(prefers-color-scheme: dark)').matches)document.body.classList.add('sombre')</script><script type="module">
       const { ouvrirSynology } = await import('/app/modules/synology/synology.js');
-      const dialogue = await ouvrirSynology({ autorise: () => !location.search.includes('locked') });
+      const dialogue = await ouvrirSynology({ nom: 'NAS de recette', autorise: () => !location.search.includes('locked') });
       window.synologyDialogue = dialogue;
     </script></body></html>`);
   }
   if (url.pathname === '/admin/api/prive/serveur/synology') {
+    lecturesSynology++;
     if (indisponible) { res.writeHead(503); return res.end('{}'); }
-    res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify(donnees));
+    res.writeHead(200, { 'content-type': 'application/json' });
+    return res.end(JSON.stringify({ ...donnees, disques: donnees.disques.slice(0, nombreDisques) }));
   }
   if (url.pathname === '/admin/api/prive/synology/dsm') return routeDsm.servir(req, res, url);
   if (url.pathname === '/app/fenetres.js') {
@@ -62,18 +73,30 @@ const serveur = createServer(async (req, res) => {
 });
 await new Promise((resolve) => serveur.listen(0, '127.0.0.1', resolve));
 const origine = `http://127.0.0.1:${serveur.address().port}`;
-const navigateur = await chromium.launch({ headless: true });
+const navigateur = await chromium.launch({ headless: true, executablePath: await trouverChromium() });
 if (process.env.SYNOLOGY_CAPTURE_DIR) await mkdir(process.env.SYNOLOGY_CAPTURE_DIR, { recursive: true });
 try {
   for (const [width, height, colorScheme] of [[1280, 800, 'light'], [1280, 800, 'dark'],
-    [430, 932, 'light'], [430, 932, 'dark'], [320, 700, 'light']]) {
+    [430, 932, 'light'], [430, 932, 'dark'], [1920, 1080, 'light'], [1920, 1080, 'dark'],
+    [1080, 1920, 'light'], [1080, 1920, 'dark'], [320, 700, 'light']]) {
     const page = await navigateur.newPage({ viewport: { width, height }, colorScheme, hasTouch: width < 600 });
     await page.goto(origine);
     const dialogue = page.locator('.synology-fenetre');
     await dialogue.waitFor({ state: 'visible' });
-    await page.getByText('Disque de démonstration').waitFor();
+    await page.getByRole('heading', { name: 'Vue d’ensemble' }).waitFor();
+    assert.equal(await dialogue.locator('.synology-contenu').evaluate((contenu) => contenu.scrollHeight <= contenu.clientHeight + 1),
+      true, `aucun défilement vertical requis dans Aperçu à ${width} × ${height}`);
+    assert.equal(await dialogue.locator('.synology-onglets').evaluate((nav) => nav.scrollWidth <= nav.clientWidth + 1),
+      true, `navigation entièrement visible à ${width} × ${height}`);
+    assert.equal(await dialogue.locator('.synology-onglets').getAttribute('aria-orientation'), width <= 760 ? 'horizontal' : 'vertical');
+    await dialogue.getByText('État du RAID', { exact: true }).waitFor();
+    assert.equal(await dialogue.locator('.synology-resume').getByText('Normal', { exact: true }).count(), 1);
+    assert.equal(await dialogue.getByText('Disque de démonstration', { exact: true }).count(), 0,
+      'l’aperçu synthétique ne recopie pas les détails de stockage');
     assert.equal(await dialogue.evaluate((dialogue) => dialogue.getBoundingClientRect().right <= innerWidth + 1), true, 'fenêtre dans les bords');
     assert.equal(await dialogue.locator('.synology-contenu').evaluate((contenu) => contenu.scrollWidth <= contenu.clientWidth + 1), true, 'pas de débordement horizontal');
+    assert.equal(await dialogue.locator('.synology-grille').evaluate((grille) => getComputedStyle(grille).gridTemplateColumns.trim().split(/\s+/).length),
+      height > width ? 1 : 2, 'colonnes adaptées à l’orientation');
     assert.equal(await dialogue.evaluate((dialogue) => {
       const titre = dialogue.querySelector('h1').getBoundingClientRect();
       return [...dialogue.querySelectorAll('.synology-fermer,.synology-action')].every((bouton) => {
@@ -83,36 +106,96 @@ try {
     }), true, 'titre et commandes séparés');
     if (process.env.SYNOLOGY_CAPTURE_DIR) await page.screenshot({ path: join(process.env.SYNOLOGY_CAPTURE_DIR,
       `${width}x${height}-${colorScheme}.png`), fullPage: true });
-    assert.equal(await dialogue.locator('h1').textContent(), 'Synology DS1813+');
+    assert.equal(await dialogue.locator('h1').textContent(), 'NAS de recette');
     const lien = dialogue.getByRole('link', { name: 'Ouvrir DSM dans un nouvel onglet' });
     assert.equal(await lien.getAttribute('target'), '_blank');
     assert.equal(await lien.getAttribute('rel'), 'noopener noreferrer');
     assert.equal(await lien.getAttribute('href'), '/admin/api/prive/synology/dsm');
+    const lecturesAvant = lecturesSynology;
+    if (width < 600) await dialogue.getByRole('button', { name: 'Actualiser' }).tap();
+    else await dialogue.getByRole('button', { name: 'Actualiser' }).click();
+    await dialogue.getByText('Informations actualisées.').waitFor();
+    assert.ok(lecturesSynology > lecturesAvant, 'Actualiser relit les données du NAS');
+    const activerOnglet = async (nom) => {
+      const onglet = dialogue.getByRole('tab', { name: nom });
+      if (width < 600) await onglet.tap(); else await onglet.click();
+      assert.equal(await onglet.getAttribute('aria-selected'), 'true');
+      const hauteur = await dialogue.locator('.synology-contenu').evaluate((contenu) => ({ scroll: contenu.scrollHeight, visible: contenu.clientHeight }));
+      assert.equal(hauteur.scroll <= hauteur.visible + 1, true,
+        `aucun défilement vertical requis dans ${nom} à ${width} × ${height} (${hauteur.scroll}/${hauteur.visible})`);
+      if (process.env.SYNOLOGY_CAPTURE_DIR) await page.screenshot({ path: join(process.env.SYNOLOGY_CAPTURE_DIR,
+        `${width}x${height}-${colorScheme}-${nom.toLowerCase().replaceAll('é', 'e')}.png`), fullPage: true });
+    };
+    const taillePage = width <= 1100 || height <= 740 ? 1 : 2;
     await dialogue.getByRole('tab', { name: 'Aperçu' }).focus();
-    await page.keyboard.press('ArrowRight');
-    assert.equal(await dialogue.getByRole('tab', { name: 'Stockage' }).getAttribute('aria-selected'), 'true');
-    await page.keyboard.press('Enter');
-    await dialogue.getByText('Volume 1').waitFor();
+    await page.keyboard.press(width <= 760 ? 'ArrowRight' : 'ArrowDown');
+    assert.equal(await dialogue.getByRole('tab', { name: 'Système' }).getAttribute('aria-selected'), 'true');
+    await activerOnglet('Système');
+    await dialogue.getByText('Mesures du NAS').waitFor();
+    if (taillePage === 1) {
+      await dialogue.getByRole('button', { name: 'Suivant' }).click();
+      await dialogue.getByText('Mises à jour DSM').waitFor();
+      await dialogue.getByRole('button', { name: 'Suivant' }).click();
+    } else await dialogue.getByRole('button', { name: 'Suivant' }).click();
+    await dialogue.getByText('Températures').waitFor();
+    assert.equal(await dialogue.locator('.synology-contenu').evaluate((contenu) => contenu.scrollHeight <= contenu.clientHeight + 1), true,
+      'la deuxième rubrique système est accessible sans défilement');
+    await activerOnglet('Services');
+    await dialogue.getByText('Sauvegarde').waitFor();
+    await activerOnglet('Réseau');
+    await dialogue.getByText('Interface LAN').waitFor();
+    await activerOnglet('Disques');
     await dialogue.getByText('Baie 1').waitFor();
-    await dialogue.getByRole('tab', { name: 'Système' }).click();
-    await dialogue.getByText('Mises à jour DSM').waitFor();
+    for (let pageDisques = 0; pageDisques < Math.ceil(8 / taillePage) - 1; pageDisques++) {
+      await dialogue.getByRole('button', { name: 'Suivant' }).click();
+      await dialogue.getByText(`Baie ${pageDisques * taillePage + taillePage + 1}`).waitFor();
+    }
+    await dialogue.getByText('Baie 8').waitFor();
+    await dialogue.getByRole('button', { name: 'Précédent' }).click();
+    await dialogue.getByText(`Baie ${8 - taillePage * 2 + 1}`).waitFor();
+    await activerOnglet('Volumes');
+    await dialogue.getByText('Volume 1').waitFor();
+    await dialogue.getByText('SHR').waitFor();
+    for (let pageVolumes = 0; pageVolumes < Math.ceil(3 / taillePage) - 1; pageVolumes++)
+      await dialogue.getByRole('button', { name: 'Suivant' }).click();
+    await dialogue.getByText('Volume 3').waitFor();
     await page.goto(origine + '/?offline=1');
     await page.locator('.synology-erreur').waitFor();
     const demandeDsm = page.context().waitForEvent('request', (requete) => requete.url().includes('/admin/api/prive/synology/dsm'));
+    await page.context().route('https://nas.example.test/**', (route) => route.abort());
     const popupPromise = page.waitForEvent('popup');
     if (width < 600) await page.locator('.synology-fenetre a.synology-dsm').tap();
     else await page.locator('.synology-fenetre a.synology-dsm').click();
     const popup = await popupPromise;
     const requeteDsm = await demandeDsm;
+    const reponse = await requeteDsm.response();
     assert.equal(new URL(requeteDsm.url()).origin, origine);
+    assert.equal(reponse.status(), 302);
+    assert.equal(reponse.headers().location, 'https://nas.example.test:5001/', 'DSM redirige vers la cible HTTPS configurée');
     await popup.close();
+    if (width < 600) await dialogue.getByRole('button', { name: 'Fermer Synology' }).tap();
+    else await page.keyboard.press('Escape');
+    await dialogue.waitFor({ state: 'detached' });
     await page.close();
   }
   const interdit = await navigateur.newPage({ viewport: { width: 430, height: 932 } });
   await interdit.goto(origine + '/?locked=1');
   assert.equal(await interdit.locator('.synology-fenetre').count(), 0, 'aucune fenêtre privée sans autorisation');
   await interdit.close();
-  console.log('Synology rendu privé : résumé, stockage, système, erreur réseau, nouvel onglet, clavier et tactile vérifiés sur bureau/téléphone et thèmes clair/sombre.');
+  const sixDisques = await navigateur.newPage({ viewport: { width: 1024, height: 768 }, colorScheme: 'dark' });
+  await sixDisques.goto(origine + '/?six=1');
+  const dialogueSix = sixDisques.locator('.synology-fenetre');
+  await dialogueSix.waitFor({ state: 'visible' });
+  await dialogueSix.getByRole('tab', { name: 'Disques' }).click();
+  for (const baie of [1, 2, 3, 4, 5, 6]) {
+    await dialogueSix.getByText(`Baie ${baie}`).waitFor();
+    assert.equal(await dialogueSix.locator('.synology-contenu').evaluate((contenu) => contenu.scrollHeight <= contenu.clientHeight + 1), true,
+      'six disques sans défilement à chaque page');
+    if (baie < 6) await dialogueSix.getByRole('button', { name: 'Suivant' }).click();
+  }
+  assert.equal(await dialogueSix.getByRole('button', { name: 'Suivant' }).isDisabled(), true, 'les six disques sont tous accessibles');
+  await sixDisques.close();
+  console.log('Synology rendu privé : six et huit disques, volumes paginés, six rubriques sans défilement, clavier, tactile, thèmes clair/sombre et redirection DSM vérifiés.');
 } finally {
   await navigateur.close();
   await new Promise((resolve) => serveur.close(resolve));

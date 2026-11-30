@@ -3,7 +3,6 @@ import test from 'node:test';
 import { mkdir, mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { presenterKobra } from '../server/prive/sources/kobra.js';
 import { creerCarteNexus, lireCarteSynology } from '../server/prive/sources/serveurs.js';
 import { creerLecteurHoteSupervision } from '../server/supervision/hote.js';
 import { creerMedias } from '../server/medias/index.js';
@@ -58,20 +57,6 @@ test('Serveur : mêmes neuf températures, RAID et montages manquants que les ca
   assert.deepEqual(carte.disques.map((d) => d.temperature), ha.temperatures);
   assert.equal(carte.mesures.find((m) => m.libelle === 'RAID').valeur, ha.raid);
   assert.deepEqual(Object.entries(montages).filter(([, manquant]) => manquant).map(([id]) => Number(id.slice(5))), ha.montagesManquants);
-});
-
-test('Kobra S1 et ACE 2 Pro : mêmes températures, progression, durée et séchage que les capteurs HA simulés', async () => {
-  const ha = { buse: 211, plateau: 57, progression: 42, restant: 95, temperatureAce: 45, humidite: 24, sechage: 'on', restantAce: 25 };
-  const { kobra, ace, mesures, etats } = presenterKobra({ availability: 'online',
-    printer: { job_state: 'printing', curr_nozzle_temp: 211, curr_hotbed_temp: 57,
-      job_progress: 42, job_time_remaining: 95, boxes: [{ temperature: 45, humidity: 24, drying: { is_drying: true, remaining_time: 25 } }] },
-  });
-  assert.deepEqual(mesures, { kobra_buse: ha.buse, kobra_plateau: ha.plateau, ace_temperature: ha.temperatureAce, ace_humidite: ha.humidite });
-  assert.ok(kobra.some(([l, v, unite]) => l === 'Avancement' && v === ha.progression && unite === '%'));
-  assert.ok(kobra.some(([l, v, unite]) => l === 'Restant' && v === ha.restant && unite === 'min'));
-  assert.equal(etats.ace, ha.sechage);
-  assert.ok(ace.some(([l, v, unite]) => l === 'Restant' && v === ha.restantAce && unite === 'min'));
-  assert.deepEqual(ace[0], ['Séchage', 'En cours']);
 });
 
 test('Plex et Tautulli couvrent les lectures et les ajouts du script HA simulé', async (t) => {

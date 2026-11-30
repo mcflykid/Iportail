@@ -8,7 +8,7 @@ export function correspondRecherche(recherche, ...textes) {
 
 export function groupesAlphabetiques(entrees, nom, { chiffresFin = false } = {}) {
   const groupes = new Map();
-  for (const entree of [...entrees].sort((a, b) => nom(a).localeCompare(nom(b), 'fr', { numeric: true, sensitivity: 'base' }))) {
+  for (const entree of entrees.toSorted((a, b) => nom(a).localeCompare(nom(b), 'fr', { numeric: true, sensitivity: 'base' }))) {
     const initiale = cleRecherche(nom(entree)).trim().charAt(0).toUpperCase();
     const cle = /^[A-Z]$/.test(initiale) ? initiale : '#';
     if (!groupes.has(cle)) groupes.set(cle, []);

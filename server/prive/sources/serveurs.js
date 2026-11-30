@@ -167,7 +167,6 @@ export async function lireCarteSynology(json, _env, horloge = Date.now, sensible
   const ram = nombre(memoire.real_usage ?? memoire.usage);
   let mesuresStockage = {};
   try { mesuresStockage = mesuresSynology(stockage, info); } catch { /* détail stockage indisponible */ }
-  const liste = lireDisquesSynology(stockage);
   const volumes = lireVolumes(stockage);
   const sections = volumes.length ? volumes.map(({ position, etat, total, utilise, libre, raid, reconstruction }) =>
     section('Volume ' + position, [ligne('Utilisé', utilise, 'o'), ligne('Occupation', pourcentage(utilise, total), '%'),

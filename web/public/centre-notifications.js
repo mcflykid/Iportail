@@ -1,4 +1,4 @@
-import { el, iconeMono, svg } from './dom.js';
+import { el, iconeMono } from './dom.js';
 import { api } from './connexion.js';
 import { ICONES_APPS, imageIconeApp } from './icones-apps.js';
 import { formaterDateNotification } from './notifications-filtre.js';
@@ -16,10 +16,10 @@ const APP_PAR_SOURCE = {
   maintenance: 'nexus', bilans: 'nexus', sauvegardes: 'fichiers', securite: 'reglages', echeances: 'reglages',
 };
 const APP_PAR_TYPE = {
-  montages: 'synology', freebox: 'freebox', kobra: 'imprimante', imprimante: 'hp', camera: 'maison',
+  montages: 'synology', freebox: 'freebox', imprimante: 'hp', camera: 'maison',
   'service-imprimante': 'hp', 'sauvegarde-synology': 'synology', 'sauvegarde-homeassistant': 'homeassistant',
 };
-const ALIAS_APPS = { nexus: 'admin', kobra: 'imprimante' };
+const ALIAS_APPS = { nexus: 'admin' };
 const GLYPHES = {
   serveur: 'activite', conteneurs: 'liste', reseau: 'vpn', stockage: 'disques',
   sauvegardes: 'disques', appareils: 'appareil', bilans: 'activite', securite: 'vpn', echeances: 'vpn',
@@ -42,7 +42,7 @@ function appLiee(entree) {
 export function regrouperEntrees(entrees, maintenant = Date.now()) {
   const sections = new Map();
   const jour = JOUR.format(maintenant);
-  for (const entree of [...entrees].sort((a, b) => b.date - a.date || b.id - a.id)) {
+  for (const entree of entrees.toSorted((a, b) => b.date - a.date || b.id - a.id)) {
     const section = entree.date > maintenant || JOUR.format(entree.date) === jour ? 'Récentes' : 'Plus tôt';
     if (!sections.has(section)) sections.set(section, new Map());
     const groupes = sections.get(section);
@@ -203,7 +203,7 @@ export function installerCentreNotifications({ surCompte } = {}) {
   const annonces = el('div', { classe: 'notifications-bannieres' });
   document.body.append(panneau, annonces);
   let actif = false, minuteur, generation = 0, chargement, mutation, charge = false, plusRecente = 0, entrees = [];
-  let erreur = '', banniere, derniereMinute;
+  let erreur = '', banniere, derniereMinute, comptesApps = new Map();
   const deplies = new Set();
   let confirmation, carteOuverte;
 
@@ -227,16 +227,14 @@ export function installerCentreNotifications({ surCompte } = {}) {
   }
 
   function actualiserPastilles() {
-    for (const n of document.querySelectorAll(':is(.app, [data-biblio-app], [data-dock], [data-notification-app]) > .badge-notifications')) n.remove();
+    for (const n of document.querySelectorAll('.tuile > .badge-notifications')) n.remove();
     if (!actif) { surCompte?.(0); return; }
     const nonLues = entrees.filter((e) => !e.lu);
     surCompte?.(nonLues.length);
-    const comptes = new Map();
-    for (const { app } of nonLues) if (app) comptes.set(app, (comptes.get(app) ?? 0) + 1);
-    for (const [id, nombre] of comptes) {
+    for (const [id, nombre] of comptesApps) {
       const cle = CSS.escape(id);
       for (const n of document.querySelectorAll(`.app[data-type="app"][data-id="${cle}"], [data-biblio-app="${cle}"], [data-dock="${cle}"], [data-notification-app="${cle}"], .app[data-systeme="${cle}"]`)) {
-        n.append(pastille(nombre));
+        n.querySelector(':scope > .tuile')?.append(pastille(nombre));
       }
     }
   }
@@ -366,13 +364,22 @@ export function installerCentreNotifications({ surCompte } = {}) {
     const historique = nouvelles.filter((entree) => entree.centre !== false);
     const different = JSON.stringify(entrees) !== JSON.stringify(historique);
     entrees = historique;
-    for (const entree of [...nouvelles].reverse()) {
+    const comptes = new Map();
+    for (const { app, lu } of nouvelles) {
+      if (!app || lu) continue;
+      const id = ALIAS_APPS[app] ?? app;
+      comptes.set(id, (comptes.get(id) ?? 0) + 1);
+    }
+    const pastillesModifiees = comptesApps.size !== comptes.size || [...comptes].some(([id, nombre]) => comptesApps.get(id) !== nombre);
+    comptesApps = comptes;
+    for (const entree of nouvelles.toReversed()) {
       if (!entree.lu && entree.banniere && charge && entree.id > plusRecente && Date.now() - entree.date < 60_000) annoncer(entree);
     }
     plusRecente = Math.max(plusRecente, ...nouvelles.map((e) => e.id));
     const redessiner = different || !charge || erreur;
     charge = true; erreur = '';
-    if (redessiner) { actualiserPastilles(); if (panneau.open) afficherListe(); }
+    if (redessiner || pastillesModifiees) actualiserPastilles();
+    if (redessiner && panneau.open) afficherListe();
   }
 
   async function lire() {
@@ -426,7 +433,7 @@ export function installerCentreNotifications({ surCompte } = {}) {
       }, 8000);
       return;
     }
-    clearInterval(minuteur); chargement = null; mutation = null; entrees = []; charge = false; plusRecente = 0; erreur = '';
+    clearInterval(minuteur); chargement = null; mutation = null; entrees = []; comptesApps.clear(); charge = false; plusRecente = 0; erreur = '';
     banniere?.annuler(); banniere = null; annonces.replaceChildren();
     if (panneau.open) panneau.close();
     liste.replaceChildren(); statut.textContent = '';

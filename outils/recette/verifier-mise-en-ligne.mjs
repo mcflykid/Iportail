@@ -100,10 +100,15 @@ export async function verifierMiseEnLigne({ adresse = 'http://localhost:8081', v
       .every((r) => [403,404].includes(r.statut))),
     verifier('Fond et icône publics', async () => {
       const r = await disposition;
-      const fond = JSON.parse(r.corps)?.reglages?.fond;
-      if (!/^\/(?:assets\/fond|fonds)\/[\w.-]+\.(?:webp|png|jpe?g)$/i.test(fond ?? '')) return false;
-      return (await Promise.all([get(fond),get('/assets/icons/portail.png')]))
-        .every((v) => v.statut === 200 && /^image\//.test(v.entetes.get('content-type') ?? ''));
+      const choix = JSON.parse(r.corps)?.reglages?.fond;
+      const images = ['/assets/icons/portail.png'];
+      if (typeof choix === 'string' || choix?.mode === 'image') {
+        const fond = typeof choix === 'string' ? choix : choix.chemin || choix.repli;
+        if (!/^\/(?:assets\/fonds?|fonds)\/[\w.-]+\.(?:webp|png|jpe?g|svg)$/i.test(fond ?? '')) return false;
+        images.push(fond);
+      } else if (!['couleur', 'degrade'].includes(choix?.mode)) return false;
+      return (await Promise.all(images.map(chemin => get(chemin))))
+        .every(v => v.statut === 200 && /^image\//.test(v.entetes.get('content-type') ?? ''));
     }),
   ]);
 
@@ -124,7 +129,10 @@ export async function verifierMiseEnLigne({ adresse = 'http://localhost:8081', v
       for (const [i, r] of resultats.entries()) {
         const p = lot[i], js = p.split('?')[0].endsWith('.js');
         if (r.statut !== 200 || !(js ? /^(?:text|application)\/javascript/ : /^text\/css/).test(r.entetes.get('content-type') ?? '')) return false;
-        if (!/no-cache|no-store|max-age=0\b/i.test(r.entetes.get('cache-control') ?? '')) cacheModules = false;
+        // Le CDN peut mettre en cache les seules ressources dont l’URL change à chaque version.
+        const cache = r.entetes.get('cache-control') ?? '';
+        const versionnee = new URL(p, origine).searchParams.get('v') === servie;
+        if (!/no-cache|no-store|max-age=0\b/i.test(cache) && !(versionnee && /\bmax-age=\d+\b/i.test(cache))) cacheModules = false;
         vus.add(p);
         for (const [, brut] of r.corps.matchAll(MODULE)) {
           const chemin = brut.replace(/^\.\//, '/app/');

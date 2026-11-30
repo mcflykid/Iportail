@@ -61,7 +61,7 @@ test('les profils filtrent par identifiants stables et respectent la session et 
   const d = base();
   for (const p of d.pages) delete p.id;
   const migree = valider(d).disposition;
-  assert.deepEqual(migree.pages.map((p) => p.id), ['page-1', 'page-2', 'page-3', 'page-4', 'page-5', 'page-6', 'page-7', 'page-8', 'page-9']);   // 9 pages : la suite de la page 3 (grille moyenne 12 × 6)
+  assert.deepEqual(migree.pages.map((p) => p.id), d.pages.map((_, i) => `page-${i + 1}`));
   assert.deepEqual(migree.profils.map((p) => p.id), ['tout']);
   migree.profils.push(
     { id: 'maison', nom: 'Maison', icone: 'maison', public: true, pages: ['page-2', 'page-3'] },

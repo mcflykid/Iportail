@@ -8,5 +8,4 @@ export const FORMATS_WIDGETS = {
   'media-historique': [[4, 2], [2, 2], [4, 4]],
   'prive-camera': [[4, 2], [2, 2], [4, 4]],
   'prive-serveur': [[4, 6], [2, 2], [4, 2], [4, 4]],
-  'prive-ace': [[4, 2], [2, 2], [4, 4]],
 };

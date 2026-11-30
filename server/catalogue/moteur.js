@@ -1,4 +1,4 @@
-import { validerDefinition, adresseValide } from './validation.js';
+import { adresseValide } from './validation.js';
 import { creerCatalogue } from './catalogue.js';
 import { requeteJson, requeteJsonSession, ouvrirSession, ouvrirSessionEntete } from './transport.js';
 import { definitions as definitionsNatives } from './definitions.js';

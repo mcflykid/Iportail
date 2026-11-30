@@ -1,5 +1,7 @@
 import { FORMATS_APPAREILS_SIGNEES } from './widgets-variantes.js';
 
+export const SOURCES_PASTILLES = { freebox: 'Box Internet', netgear: 'Commutateur', hp: 'Imprimante réseau' };
+
 // Registre unique des « natures » et des « familles » (importé par le serveur ET par le navigateur : aucune dépendance au DOM).
 //
 // NATURE = ce qu'il faut pour brancher la chose (et donc ce que la Boutique demande dans « Obtenir ») :
@@ -44,7 +46,7 @@ export const MESURES_WIDGET = Object.freeze({
 });
 export const MESURES_WIDGET_DEFAUT = 'toutes';
 
-const MATERIEL = new Set(['synology', 'freebox', 'imprimante', 'playstation', 'xbox', 'appletv', 'netgear', 'hue', 'imprimante3d', 'ace', 'enedis']);
+const MATERIEL = new Set(['synology', 'freebox', 'imprimante', 'playstation', 'xbox', 'appletv', 'netgear', 'hue', 'enedis']);
 export const natureDe = (id) => (id === 'prive-machines' || MATERIEL.has(id) ? 'materiel' : id === 'conteneur' ? 'conteneur' : 'service');
 export const serviceSansDocker = (service) => natureDe(service) === 'materiel';   // ancien nom, conservé pour le code existant
 
@@ -55,12 +57,12 @@ const PAR_ID = Object.freeze({
   sonarr: 'Automatisation', radarr: 'Automatisation', prowlarr: 'Automatisation', profilarr: 'Automatisation', qbittorrent: 'Automatisation', gluetun: 'Automatisation',
   homeassistant: 'Maison', hue: 'Maison', enedis: 'Maison', 'prive-lumieres': 'Maison', 'prive-camera': 'Maison', 'prive-consommation': 'Maison',
   freebox: 'Appareils', synology: 'Appareils', imprimante: 'Appareils', playstation: 'Appareils', xbox: 'Appareils', appletv: 'Appareils', netgear: 'Appareils',
-  'prive-actualites': 'Médias', 'prive-activite': 'Maison', 'prive-reseau': 'Appareils', 'prive-imprimante3d': 'Appareils', 'prive-ace': 'Appareils',
+  'prive-actualites': 'Médias', 'prive-activite': 'Maison', 'prive-reseau': 'Appareils',
   conteneur: 'Serveur', 'prive-conteneurs': 'Serveur', 'prive-serveur': 'Serveur', 'prive-machines': 'Serveur', disques: 'Serveur',
   horloge: 'Utilitaires', meteo: 'Utilitaires',
   crossseed: 'Automatisation', 'prive-telechargements': 'Automatisation',
   'prive-lectures': 'Médias',
-  imprimante3d: 'Appareils', ace: 'Appareils', 'prive-appareil': 'Appareils',
+  'prive-appareil': 'Appareils',
   beszel: 'Serveur', cloudflared: 'Serveur', dockhand: 'Serveur', filebrowser: 'Serveur',
   'prive-conteneur': 'Serveur', 'prive-catalogue': 'Serveur', 'prive-service': 'Serveur',
 });
@@ -70,7 +72,7 @@ const PAR_CATEGORIE = Object.freeze({
 });
 export function familleDe(id, categorie = '') {
   if (Object.hasOwn(PAR_ID, id)) return PAR_ID[id];
-  if (String(id).startsWith('prive-stats-')) return id.endsWith('freebox') || id.includes('buse') || id.includes('plateau') || id.includes('ace') || id.endsWith('equipements') ? 'Appareils' : 'Serveur';
+  if (String(id).startsWith('prive-stats-')) return id.endsWith('freebox') || id.endsWith('equipements') ? 'Appareils' : 'Serveur';
   return Object.hasOwn(PAR_CATEGORIE, categorie) ? PAR_CATEGORIE[categorie] : 'Serveur';
 }
 

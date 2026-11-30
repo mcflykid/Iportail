@@ -22,10 +22,6 @@ function exempleReconnu(nom, categorie, valeur) {
       ['10.0.0.0', '172.16.0.0', '192.168.0.0'].includes(valeur);
   }
   if (categorie !== 'adresse de courriel') return false;
-  if (nom.startsWith('modules/atelier3d/interface/vendor/moxen/'))
-    return ["contacto@moxen.cl", 'nombre@empresa.com'].includes(valeur);
-  if (nom.startsWith('modules/atelier3d/tests/serveur/'))
-    return ["user@anycubic.com", "user@wiki.anycubic.com", "x@anycubic.com"].includes(valeur);
   return nom.startsWith('test/') && /\.(?:example|invalid)$/.test(valeur);
 }
 

@@ -4,7 +4,7 @@ import test from 'node:test';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { calculerCout, creerEnedis, demoEnedis, lectures, plagesCreuses, repartirCourbe } from '../server/prive/sources/enedis.js';
+import { calculerCout, creerEnedis, creerPlanificateurEnedis, demoEnedis, lectures, plagesCreuses, repartirCourbe, prochainReleveEnedis } from '../server/prive/sources/enedis.js';
 import { bilanEnedis } from '../web/public/widget-enedis.js';
 
 const PDL = '12345678901234', JETON = 'jeton-de-test-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
@@ -77,6 +77,7 @@ test('lecteur : adresse fixe, jeton en en-tête, cache de 6 h, rien de privé re
     assert.deepEqual(d.jours.map((j) => j.wh), [8000, 9000]);
     assert.equal(d.contrat.puissance, '6 kVA');
     assert.equal(d.contrat.creuses, '22:00-06:00');
+    assert.deepEqual(d.tarifs, { hc: 0.1589, hp: 0.2142, abonnement: 15.86 });
     assert.ok(d.cout.hier.euros > 0);
     const texte = JSON.stringify(d);
     assert.ok(!texte.includes(PDL) && !texte.includes(JETON), 'PDL ou jeton renvoyé au navigateur');
@@ -99,6 +100,140 @@ test('lecteur : rien sans PDL et jeton valides ; démonstration complète', () =
   assert.equal(demo.jours.at(-1).date, '2026-11-25');
   assert.equal(demo.courbe.points.length, 48);
   assert.ok(demo.cout.hier.euros > 0);
+});
+
+test('actualisation planifiée : force une lecture, mais les pages partagent les mêmes appels en cours', async () => {
+  let t = Date.parse('2026-11-26T09:00:00Z');
+  const appels = [];
+  const appeler = async (url) => {
+    appels.push(url.pathname);
+    if (url.pathname.startsWith('/daily_consumption/')) return json({ meter_reading: { reading_type: { unit: 'Wh' }, interval_reading: [jour(8000, '2026-11-25')] } });
+    if (url.pathname.startsWith('/consumption_load_curve/')) return json({ meter_reading: { reading_type: { unit: 'W' }, interval_reading: [] } });
+    if (url.pathname.startsWith('/contracts/')) return json({ customer: { usage_points: [{ contracts: {} }] } });
+    throw new Error('chemin inattendu ' + url.pathname);
+  };
+  const lire = creerEnedis({ ENEDIS_PDL: PDL, MYELECTRICALDATA_TOKEN: JETON }, { appeler, horloge: () => t });
+  await lire();
+  t += 60_000;
+  await Promise.all([lire.actualiser(), lire(), lire.actualiser()]);
+  assert.equal(appels.length, 5, 'la seconde collecte planifiée ne doit pas être sautée par le cache');
+  assert.equal(appels.filter((chemin) => chemin.startsWith('/daily_consumption/')).length, 2, 'une requête par source et par collecte');
+});
+
+test('lectures de production : les widgets réutilisent le cache hors créneaux planifiés', async () => {
+  let t = Date.parse('2026-11-26T07:30:00Z');
+  const appels = [];
+  const appeler = async (url) => {
+    appels.push(url.pathname);
+    if (url.pathname.startsWith('/daily_consumption/')) return json({ meter_reading: { reading_type: { unit: 'Wh' }, interval_reading: [jour(8000, '2026-11-25')] } });
+    if (url.pathname.startsWith('/consumption_load_curve/')) return json({ meter_reading: { reading_type: { unit: 'W' }, interval_reading: [] } });
+    if (url.pathname.startsWith('/contracts/')) return json({ customer: { usage_points: [{ contracts: {} }] } });
+    throw new Error('chemin inattendu ' + url.pathname);
+  };
+  const lire = creerEnedis({ ENEDIS_PDL: PDL, MYELECTRICALDATA_TOKEN: JETON }, { appeler, horloge: () => t, rafraichirSurLecture: false });
+  await lire(); // Le premier test de connexion reste actif, même si le rafraîchissement passif est coupé.
+  t = Date.parse('2026-11-26T15:00:00Z');
+  await lire();
+  assert.equal(appels.length, 3, 'une consultation des pages ne relance pas la passerelle');
+  await lire.actualiser();
+  assert.equal(appels.length, 5, 'le cycle serveur peut toujours forcer sa collecte');
+});
+
+test('initialisation serveur : conserve le cache du créneau courant et rattrape un créneau manqué', async () => {
+  let t = Date.parse('2026-11-26T07:30:00Z');
+  const appels = [];
+  const appeler = async (url) => {
+    appels.push(url.pathname);
+    if (url.pathname.startsWith('/daily_consumption/')) return json({ meter_reading: { reading_type: { unit: 'Wh' }, interval_reading: [jour(8000, '2026-11-25')] } });
+    if (url.pathname.startsWith('/consumption_load_curve/')) return json({ meter_reading: { reading_type: { unit: 'W' }, interval_reading: [] } });
+    if (url.pathname.startsWith('/contracts/')) return json({ customer: { usage_points: [{ contracts: {} }] } });
+    throw new Error('chemin inattendu ' + url.pathname);
+  };
+  const lire = creerEnedis({ ENEDIS_PDL: PDL, MYELECTRICALDATA_TOKEN: JETON }, { appeler, horloge: () => t });
+  await lire.initialiser();
+  assert.equal(appels.length, 3);
+  t = Date.parse('2026-11-26T08:00:00Z'); // toujours dans le créneau de 08:00 Paris
+  await lire.initialiser();
+  assert.equal(appels.length, 3, 'un cache du créneau courant ne provoque pas une collecte au redémarrage');
+  t = Date.parse('2026-11-26T11:15:00Z'); // 12:15 Paris, le créneau de midi est à rattraper
+  await lire.initialiser();
+  assert.equal(appels.length, 5, 'un seul rattrapage est fait pour le créneau courant');
+});
+
+test('chargement disque concurrent : l’initialisation et une page partagent le cache du même créneau', async () => {
+  const dossier = await mkdtemp(join(tmpdir(), 'iportail-enedis-cache-'));
+  try {
+    let t = Date.parse('2026-11-26T07:30:00Z');
+    const env = { ENEDIS_PDL: PDL, MYELECTRICALDATA_TOKEN: JETON };
+    const reponses = async (url) => {
+      if (url.pathname.startsWith('/daily_consumption/')) return json({ meter_reading: { reading_type: { unit: 'Wh' }, interval_reading: [jour(8000, '2026-11-25')] } });
+      if (url.pathname.startsWith('/consumption_load_curve/')) return json({ meter_reading: { reading_type: { unit: 'W' }, interval_reading: [] } });
+      if (url.pathname.startsWith('/contracts/')) return json({ customer: { usage_points: [{ contracts: {} }] } });
+      throw new Error('chemin inattendu ' + url.pathname);
+    };
+    await creerEnedis(env, { appeler: reponses, horloge: () => t, dossier }).initialiser();
+    t = Date.parse('2026-11-26T08:00:00Z');
+    let appels = 0;
+    const redemarre = creerEnedis(env, { appeler: async (url) => { appels++; return reponses(url); }, horloge: () => t,
+      dossier, rafraichirSurLecture: false });
+    const [initial, page] = await Promise.all([redemarre.initialiser(), redemarre()]);
+    assert.equal(appels, 0, 'la lecture du cache sur disque ne redéclenche pas la passerelle');
+    assert.deepEqual(initial.jours, page.jours);
+    assert.deepEqual(page.jours, [{ date: '2026-11-25', wh: 8000 }]);
+    const appelsTest = [];
+    const testConnexion = creerEnedis(env, { appeler: async (url) => { appelsTest.push(url.pathname); return reponses(url); },
+      horloge: () => t, dossier, rafraichirSurLecture: false });
+    await testConnexion();
+    assert.equal(appelsTest.length, 2, 'un nouveau lecteur conserve le contrôle de connexion après un changement de réglages');
+  } finally { await rm(dossier, { recursive: true, force: true }); }
+});
+
+test('prochaine récupération : créneaux Europe/Paris, y compris autour des changements d’heure', () => {
+  assert.equal(new Date(prochainReleveEnedis(Date.parse('2026-11-26T06:30:00Z'))).toISOString(), '2026-11-26T07:00:00.000Z'); // 08:00 Paris
+  assert.equal(new Date(prochainReleveEnedis(Date.parse('2026-03-29T00:30:00Z'))).toISOString(), '2026-03-29T06:00:00.000Z'); // 08:00 après le saut
+  assert.equal(new Date(prochainReleveEnedis(Date.parse('2026-10-25T00:30:00Z'))).toISOString(), '2026-10-25T07:00:00.000Z'); // 08:00 après le retour
+  assert.equal(new Date(prochainReleveEnedis(Date.parse('2026-11-26T11:30:00Z'))).toISOString(), '2026-11-26T20:00:00.000Z'); // 21:00 Paris
+  assert.equal(new Date(prochainReleveEnedis(Date.parse('2026-11-26T22:30:00Z'))).toISOString(), '2026-11-26T23:00:00.000Z'); // minuit Paris
+  assert.equal(new Date(prochainReleveEnedis(Date.parse('2026-11-26T23:30:00Z'))).toISOString(), '2026-11-27T07:00:00.000Z'); // 08:00 le lendemain
+});
+
+test('planificateur : initialise une seule fois, suit les créneaux et s’arrête avec le serveur', async () => {
+  let t = Date.parse('2026-11-26T06:30:00Z'), initialise = 0, actualise = 0;
+  const minuteurs = [];
+  const planificateur = creerPlanificateurEnedis({
+    horloge: () => t, configuree: () => true,
+    initialiser: async () => { initialise++; }, actualiser: async () => { actualise++; },
+    programmer: (fn, delai) => { const m = { fn, delai, annule: false, unref() {} }; minuteurs.push(m); return m; },
+    annuler: (m) => { if (m) m.annule = true; },
+  });
+  await planificateur.demarrer();
+  planificateur.demarrer();
+  assert.equal(initialise, 1);
+  assert.equal(minuteurs[0].delai, 30 * 60_000);
+  t = Date.parse('2026-11-26T07:00:00Z');
+  minuteurs[0].fn();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(actualise, 1);
+  assert.equal(minuteurs[1].delai, 4 * 60 * 60_000);
+  await planificateur.arreter();
+  assert.equal(minuteurs[1].annule, true);
+});
+
+test('planificateur : une source non configurée ne contacte jamais la passerelle', async () => {
+  let t = Date.parse('2026-11-26T06:30:00Z'), appels = 0;
+  const minuteurs = [];
+  const planificateur = creerPlanificateurEnedis({
+    horloge: () => t, configuree: () => false,
+    initialiser: async () => { appels++; }, actualiser: async () => { appels++; },
+    programmer: (fn, delai) => { const m = { fn, delai, unref() {} }; minuteurs.push(m); return m; }, annuler() {},
+  });
+  await planificateur.demarrer();
+  assert.equal(appels, 0);
+  t += minuteurs[0].delai;
+  minuteurs[0].fn();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(appels, 0);
+  await planificateur.arreter();
 });
 
 test('widget : bilan d’hier, du mois et écart avec la veille', () => {

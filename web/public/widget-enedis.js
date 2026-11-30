@@ -1,17 +1,19 @@
 // Widget « Électricité » : consommation du compteur Linky, lue chez MyElectricalData par le serveur
 // (route privée /admin/api/prive/enedis ; ni PDL ni jeton n'arrivent ici). Demande du propriétaire, 26 novembre 2026.
-// Petit : hier et l'écart avec la veille. Moyen : hier, le mois, 7 jours en barres. Grand : hier, le mois, 12 mois,
-// 30 jours en barres et la courbe d'hier par demi-heure. Enedis ne publie que les données de la veille.
-import { el, svg, planifier, jsonGet, iconeMono } from './dom.js';
-import { comparaisonMois, moisElectricite } from './electricite-modele.js';
+// Le résumé donne le dernier total, la courbe montre la puissance et la tendance rassemble les 30 jours.
+import { el, svg, planifier, jsonGet, iconeMono, tenirSurUneLigne } from './dom.js';
+import { bilansTempo, comparaisonMois, courbesTempo, moisElectricite } from './electricite-modele.js';
 
 const unDecimal = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const entier = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 });
 const jourSemaine = new Intl.DateTimeFormat('fr-FR', { weekday: 'narrow', timeZone: 'UTC' });
 const jourLong = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+const jourCourt = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+const moisAbrege = new Intl.DateTimeFormat('fr-FR', { month: 'short', timeZone: 'UTC' });
 const nomMois = new Intl.DateTimeFormat('fr-FR', { month: 'long', timeZone: 'UTC' });
 const dateUtc = (jour) => new Date(jour + 'T12:00:00Z');
 const euros = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' });
+const euro = (valeur) => Number.isFinite(valeur) ? euros.format(valeur) : '—';
 export const kwh = (wh) => (wh >= 100_000 ? entier.format(wh / 1000) : unDecimal.format(wh / 1000)) + ' kWh';
 
 // Chiffres du widget, calculés une fois (fonction pure, testée).
@@ -31,7 +33,7 @@ export function bilanEnedis(jours, aujourdhui) {
   };
 }
 
-function barres(jours, { etiquettes = false } = {}) {
+function barres(jours, { etiquettes = false, bornes = false } = {}) {
   if (!jours.length) return null;
   const max = Math.max(1, ...jours.map((j) => j.wh)), n = jours.length, largeur = 100 / n;
   const description = jours.map((j) => jourLong.format(dateUtc(j.date)) + ' · ' + kwh(j.wh)).join(', ');
@@ -42,52 +44,63 @@ function barres(jours, { etiquettes = false } = {}) {
         return svg('rect', { x: i * largeur + largeur * 0.15, y: 40 - h, width: largeur * 0.7, height: h, rx: Math.min(1.2, largeur * 0.2),
           class: i === n - 1 ? 'dernier' : '' }, svg('title', { texte: jourLong.format(dateUtc(j.date)) + ' · ' + kwh(j.wh) }));
       })),
-    etiquettes ? el('figcaption', { 'aria-hidden': 'true' }, jours.map((j) => el('span', { texte: jourSemaine.format(dateUtc(j.date)) }))) : null);
+    etiquettes ? el('figcaption', { 'aria-hidden': 'true' }, jours.map((j) => el('span', { texte: jourSemaine.format(dateUtc(j.date)) }))) : null,
+    bornes ? el('figcaption', { classe: 'enedis-bornes', 'aria-hidden': 'true' },
+      el('span', { texte: jourCourt.format(dateUtc(jours[0].date)) }),
+      jours.length > 1 ? el('span', { texte: jourCourt.format(dateUtc(jours.at(-1).date)) }) : null) : null);
 }
 
 function courbeJour(courbe) {
   const points = courbe?.points ?? [];
   if (points.length < 4) return null;
-  const max = Math.max(1, ...points.map((p) => p.w)), pic = points.reduce((a, b) => (b.w > a.w ? b : a));
-  const x = (i) => (i / (points.length - 1)) * 100, y = (w) => 38 - (36 * w) / max;
-  const ligne = points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(2)} ${y(p.w).toFixed(2)}`).join(' ');
+  const valides = points.filter((p) => Number.isFinite(p.w) && /^\d\d:\d\d$/.test(p.heure));
+  if (valides.length < 4) return null;
+  const max = Math.max(1, ...valides.map((p) => p.w)), pic = valides.reduce((a, b) => (b.w > a.w ? b : a));
+  const pas = Number.isFinite(courbe.intervalleMinutes) ? courbe.intervalleMinutes : 30;
+  const position = (p) => { const [h, m] = p.heure.split(':').map(Number); return h * 60 + m; };
+  const x = (p) => (position(p) / 1440) * 120 + 5, y = (w) => 36 - (32 * w) / max;
+  const ligne = valides.map((p, i) => {
+    const discontinu = i > 0 && position(p) - position(valides[i - 1]) > pas * 1.5;
+    return `${i === 0 || discontinu ? 'M' : 'L'}${x(p).toFixed(2)} ${y(p.w).toFixed(2)}`;
+  }).join(' ');
   const cadence = courbe.intervalleMinutes === 30 ? 'demi-heure' : Number.isFinite(courbe.intervalleMinutes) ? `pas de ${courbe.intervalleMinutes} minutes` : 'pas variable';
-  const resume = `Puissance d’hier, ${cadence}, pic ${unDecimal.format(pic.w / 1000)} kW à ${pic.heure}`;
+  const date = /^\d{4}-\d\d-\d\d$/.test(courbe.date) ? jourCourt.format(dateUtc(courbe.date)) : '';
+  const resume = `Puissance ${date ? 'du ' + date + ', ' : ''}${cadence}, pic ${unDecimal.format(pic.w / 1000)} kW à ${pic.heure}`;
+  const niveau = max / 1000;
+  const graduations = [niveau, niveau / 2, 0];
   return el('section', { classe: 'enedis-courbe' },
-    el('h4', {}, el('span', { texte: 'Hier · courbe de charge' }), el('small', { texte: `pic ${unDecimal.format(pic.w / 1000)} kW · ${pic.heure}` })),
-    svg('svg', { viewBox: '0 0 100 40', preserveAspectRatio: 'none', role: 'img', 'aria-label': resume },
-      svg('path', { class: 'aire', d: `${ligne} L100 40 L0 40 Z` }), svg('path', { class: 'trait', d: ligne })),
-    el('div', { classe: 'enedis-heures', 'aria-hidden': 'true' }, ['0 h', '6 h', '12 h', '18 h', '24 h'].map((h) => el('span', { texte: h }))));
-}
-
-// Hier : part des heures creuses et pleines (barre partagée).
-function repartitionHier(hc, hp, creuses) {
-  const part = Math.round((100 * hc) / (hc + hp));
-  const barre = el('span', { classe: 'enedis-hchp-barre', 'aria-hidden': 'true' }, el('i'));
-  barre.firstChild.style.setProperty('--part', String(part));
-  const texte = `Heures creuses ${part} % (${kwh(hc)}) · pleines ${100 - part} % (${kwh(hp)})`;
-  return el('div', { classe: 'enedis-hchp', role: 'img', 'aria-label': 'Hier : ' + texte + (creuses ? ' · creuses ' + creuses : ''), title: creuses ? 'Heures creuses : ' + creuses : '' },
-    barre, el('small', { texte: `Creuses ${part} % · pleines ${100 - part} %` }));
+    el('h4', {}, date ? el('span', { texte: date }) : null, el('small', { texte: `Pic ${unDecimal.format(pic.w / 1000)} kW · ${pic.heure}` })),
+    el('div', { classe: 'enedis-courbe-zone' },
+      el('div', { classe: 'enedis-echelle', 'aria-hidden': 'true' }, graduations.map((w) => el('span', { texte: unDecimal.format(w) + ' kW' }))),
+      svg('svg', { viewBox: '0 0 130 40', preserveAspectRatio: 'none', role: 'img', 'aria-label': resume },
+        ...[4, 20, 36].map((y) => svg('path', { class: 'grille', d: `M5 ${y}H125` })),
+        svg('path', { class: 'aire', d: `${ligne} L${x(valides.at(-1)).toFixed(2)} 36 L${x(valides[0]).toFixed(2)} 36 Z` }),
+        svg('path', { class: 'trait', d: ligne }),
+        svg('circle', { class: 'pic', cx: x(pic).toFixed(2), cy: y(pic.w).toFixed(2), r: 1.7 },
+          svg('title', { texte: `${unDecimal.format(pic.w / 1000)} kW · ${pic.heure}` }))),
+      el('div', { classe: 'enedis-heures', 'aria-hidden': 'true' }, ['0 h', '6 h', '12 h', '18 h', '24 h'].map((h) => el('span', { texte: h })))));
 }
 
 const mesure = (libelle, valeur, detail, classe = '') => {
-  const chiffre = el('b', { texte: valeur, title: valeur });
-  chiffre.style.fontSize = Math.max(11, Math.min(18, 145 / Math.max(8, valeur.length))) + 'px';
+  const texte = valeur ?? '—';
+  const chiffre = el('b', { texte, title: texte });
+  chiffre.style.setProperty('--enedis-longueur', Math.max(1, texte.length));
   return el('div', { classe: 'enedis-mesure ' + classe }, el('span', { texte: libelle, title: libelle }), chiffre,
     detail ? el('small', { texte: detail, title: detail }) : null);
 };
 
-// Consommation mois par mois (12 derniers mois), pour la variante Historique en grand.
-export function parMois(jours) {
-  const mois = new Map();
-  for (const j of Array.isArray(jours) ? jours : []) mois.set(j.date.slice(0, 7), (mois.get(j.date.slice(0, 7)) ?? 0) + j.wh);
-  return [...mois].sort(([a], [b]) => a.localeCompare(b)).slice(-12).map(([m, wh]) => ({ date: m + '-15', wh }));
+function legendeMois(mois) {
+  return el('figcaption', { 'aria-hidden': 'true' }, mois.map((m) => {
+    const date = dateUtc(m.mois + '-15');
+    const texte = mois.length <= 6 ? moisAbrege.format(date) : nomMois.format(date).slice(0, 1).toUpperCase();
+    return el('span', { texte });
+  }));
 }
 
 function barresMontants(mois) {
   if (mois.length < 2) return null;
   const max = Math.max(1, ...mois.map((m) => m.totalTtc ?? 0)), largeur = 100 / mois.length;
-  return el('figure', { classe: 'enedis-barres enedis-barres-montants' },
+  const figure = el('figure', { classe: 'enedis-barres enedis-barres-montants' },
     svg('svg', { viewBox: '0 0 100 40', preserveAspectRatio: 'none', role: 'img',
       'aria-label': 'Coût par mois : ' + mois.map((m) => m.mois + ' · ' + euros.format(m.totalTtc ?? 0)).join(', ') },
     ...mois.map((m, i) => {
@@ -96,7 +109,47 @@ function barresMontants(mois) {
       return svg('rect', { x: i * largeur + largeur * .15, y: 40 - h, width: largeur * .7, height: h, rx: 1,
         class: i === mois.length - 1 ? 'dernier' : '' }, svg('title', { texte: m.mois + ' · ' + euros.format(montant) }));
     })),
-    el('figcaption', { 'aria-hidden': 'true' }, mois.map((m) => el('span', { texte: nomMois.format(dateUtc(m.mois + '-15')).slice(0, 1).toUpperCase() }))));
+    legendeMois(mois));
+  figure.style.setProperty('--enedis-points', String(mois.length));
+  return figure;
+}
+
+function barresMensuelles(mois) {
+  if (!mois.length) return null;
+  const valides = mois.filter((m) => Number.isFinite(m.wh));
+  if (!valides.length) return null;
+  const max = Math.max(1, ...valides.map((m) => m.wh)), largeur = 100 / mois.length;
+  const figure = el('figure', { classe: 'enedis-barres enedis-barres-mensuelles' },
+    svg('svg', { viewBox: '0 0 100 40', preserveAspectRatio: 'none', role: 'img',
+      'aria-label': 'Énergie par mois : ' + valides.map((m) => m.mois + ' · ' + kwh(m.wh)).join(', ') },
+    ...mois.map((m, i) => {
+      const wh = Number.isFinite(m.wh) ? m.wh : 0;
+      const hauteur = Math.max(wh > 0 ? 1.5 : 0, 38 * wh / max);
+      return svg('rect', { x: i * largeur + largeur * .15, y: 40 - hauteur, width: largeur * .7, height: hauteur, rx: 1,
+        class: i === mois.length - 1 ? 'dernier' : '' }, svg('title', { texte: m.mois + ' · ' + kwh(wh) }));
+    })),
+    legendeMois(mois));
+  figure.style.setProperty('--enedis-points', String(mois.length));
+  return figure;
+}
+
+// Les mois incomplets sont comparés en moyenne par jour HC/HP effectivement relevé.
+function barresHCmensuelles(mois) {
+  const valides = mois.filter((m) => Number.isFinite(m.hcWh) && Number.isFinite(m.hpWh) && m.joursCreuxConnus > 0).slice(-6);
+  if (!valides.length) return null;
+  const valeurs = valides.map((m) => ({ ...m, hcJour: m.hcWh / m.joursCreuxConnus, hpJour: m.hpWh / m.joursCreuxConnus }));
+  const max = Math.max(1, ...valeurs.map((m) => m.hcJour + m.hpJour));
+  const largeur = 100 / valeurs.length;
+  const descriptif = valeurs.map((m) => `${m.mois}: creuses ${kwh(m.hcJour)}/jour, pleines ${kwh(m.hpJour)}/jour, ${m.joursCreuxConnus} jours`).join('; ');
+  return el('figure', { classe: 'enedis-barres enedis-hchp-mois' },
+    svg('svg', { viewBox: '0 0 100 36', preserveAspectRatio: 'none', role: 'img', 'aria-label': `Moyennes HC et HP par jour relevé, six derniers mois disponibles. ${descriptif}` },
+      ...valeurs.flatMap((m, i) => {
+        const hHC = 32 * m.hcJour / max, hHP = 32 * m.hpJour / max, x = i * largeur + largeur * .2, w = largeur * .6;
+        const titre = `${m.mois} · HC ${kwh(m.hcJour)}/j · HP ${kwh(m.hpJour)}/j · ${m.joursCreuxConnus} j relevés`;
+        return [svg('rect', { x, y: 34 - hHC, width: w, height: hHC, class: 'hc' }, svg('title', { texte: titre })),
+          svg('rect', { x, y: 34 - hHC - hHP, width: w, height: hHP, class: 'hp' }, svg('title', { texte: titre }))];
+      })),
+    legendeMois(valeurs));
 }
 
 function barreTaxes(taxes) {
@@ -115,7 +168,7 @@ function barreTaxes(taxes) {
 }
 
 const NOMS_VARIANTES = {
-  'enedis-courbe': 'Hier / aujourd’hui', 'enedis-historique': 'Tendance', 'enedis-cout': 'Coût',
+  'enedis-courbe': 'Puissance', 'enedis-historique': 'Tendance', 'enedis-cout': 'Coût',
   'enedis-hchp': 'Heures creuses / pleines', 'enedis-comparaison-12m': '12 mois glissants',
   'enedis-comparaison-mois': 'Ce mois / l’an dernier', 'enedis-taxes': 'Taxes estimées',
 };
@@ -127,75 +180,113 @@ export function carteEnedis(titreBase, format, { lire = () => jsonGet('/admin/ap
   const etat = el('small', { classe: 'enedis-alerte', role: 'status' });
   const corps = el('div', { classe: 'enedis-corps', role: 'status', texte: 'Chargement…' });
   const carte = el('article', { classe: 'carte widget-enedis', 'data-variante': variante, 'data-format': petit ? 'petit' : grand ? 'grand' : 'moyen' },
-    el('header', {}, el('h3', {}, iconeMono('activite'), el('span', { texte: titre, title: titre })), badge, etat), corps);
+    el('header', {}, el('h3', {}, iconeMono('activite'), tenirSurUneLigne(el('span', { classe: 'enedis-titre', texte: titre, title: titre }))), badge, etat), corps);
 
   function afficher(d) {
     badge.hidden = !d.demo;
-    etat.textContent = d.alerte === 'consentement' ? 'Accès à renouveler' : d.alerte ? 'Relevé ancien' : '';
+    etat.textContent = d.alerte === 'consentement' ? 'Accès à renouveler' : '';
     etat.title = d.alerte === 'consentement' ? 'Renouvelez votre consentement sur myelectricaldata.fr' : '';
     const aujourdhui = new Intl.DateTimeFormat('fr-CA', { dateStyle: 'short', timeZone: 'Europe/Paris' }).format(maintenant());
     const b = bilanEnedis(d.jours, aujourdhui);
     if (!b.dernier) { corps.replaceChildren(el('p', { classe: 'enedis-vide', texte: 'Aucun relevé pour le moment.' })); return; }
-    const libelleJour = b.estHier ? 'Hier' : jourLong.format(dateUtc(b.dernier.date));
+    const libelleJour = b.estHier ? 'Hier' : jourCourt.format(dateUtc(b.dernier.date));
     const ecart = b.variation === null ? null : `${b.variation > 0 ? '▲' : b.variation < 0 ? '▼' : '='} ${Math.abs(b.variation)} % / veille`;
+    const ecartCompact = b.variation === null ? null : `${b.variation > 0 ? '▲' : b.variation < 0 ? '▼' : '='} ${Math.abs(b.variation)} %`;
     // Coût (si les prix sont saisis dans Réglages) : « ≈ » quand il est estimé (part d'heures creuses moyenne).
-    const cout = (c) => (c ? (c.estimee ? '≈ ' : '') + euros.format(c.euros) : null);
-    const principal = mesure(libelleJour, kwh(b.dernier.wh), [ecart, petit ? null : cout(d.cout?.hier)].filter(Boolean).join(' · ') || null, 'principale');
+    const cout = (c) => (Number.isFinite(c?.euros) ? (c.estimee ? '≈ ' : '') + euro(c.euros) : '—');
+    const principal = mesure(libelleJour, kwh(b.dernier.wh), petit ? ecartCompact : ecart, 'principale');
     if (b.variation !== null) principal.dataset.sens = b.variation > 0 ? 'hausse' : b.variation < 0 ? 'baisse' : 'egal';
     const moisTexte = b.mois ? nomMois.format(dateUtc(b.mois + '-15')) : '';
     const comparaison = comparaisonMois(d, aujourdhui);
     const historique = moisElectricite(d);
     const hc = d.cout?.hier?.whCreuses, hp = d.cout?.hier?.whPleines;
-    const repartitionToujours = Number.isFinite(hc) && Number.isFinite(hp) && hc + hp > 0 ? repartitionHier(hc, hp, d.contrat?.creuses) : null;
     let contenu;
     if (variante === 'enedis-courbe') {
-      // Cette variante reste centrée sur la courbe et la puissance de fond, sans répéter les coûts ni la répartition HC/HP.
+      // La courbe garde son contexte de relevé et la limite du contrat à côté des mesures calculées.
       const points = d.courbe?.points ?? [];
-      const fond = points.length ? Math.min(...points.map((p) => p.w)) : null;
+      const watts = points.map((p) => p.w).filter(Number.isFinite);
+      const moyenne = watts.length ? watts.reduce((s, w) => s + w, 0) / watts.length : null;
       contenu = [courbeJour(d.courbe) ?? el('p', { classe: 'enedis-vide', texte: 'Courbe horaire indisponible (à activer chez Enedis).' }),
-        el('div', { classe: 'enedis-mesures' }, mesure('Hier', kwh(b.dernier.wh), null, 'principale'),
-          fond !== null ? mesure('Consommation de fond', unDecimal.format(fond / 1000) + ' kW', 'puissance minimale') : null)];
+        watts.length ? el('div', { classe: 'enedis-mesures' },
+          mesure('Moyenne', `${unDecimal.format(moyenne / 1000)} kW`),
+          mesure('Maximum', `${unDecimal.format(Math.max(...watts) / 1000)} kW`),
+          grand ? mesure('Minimum', `${unDecimal.format(Math.min(...watts) / 1000)} kW`) : null,
+          grand ? mesure('Pointe mesurée', Number.isFinite(d.puissanceMax?.va) ? `${unDecimal.format(d.puissanceMax.va / 1000)} kVA` : '—', d.puissanceMax?.date ? `relevée le ${jourCourt.format(dateUtc(d.puissanceMax.date))}` : 'historique Enedis') : null,
+          grand ? mesure('Puissance souscrite', d.contrat?.puissance ?? '—', 'limite du contrat') : null) : null];
     } else if (variante === 'enedis-historique') {
       const total30 = b.trente.reduce((s, j) => s + j.wh, 0);
-      contenu = [el('div', { classe: 'enedis-mesures' }, mesure('30 jours', kwh(total30)),
-        comparaison.courant && comparaison.precedent ? mesure('Ce mois / l’an dernier',
-          (comparaison.ecartPourcent > 0 ? '+' : '') + comparaison.ecartPourcent + ' %',
-          kwh(comparaison.courant.wh) + ' / ' + kwh(comparaison.precedent.wh)) : null),
-      barres(b.trente, { etiquettes: !grand })];
+      const douzeMois = historique.slice(-12);
+      const saison = grand ? bilansTempo(courbesTempo(d.jours)).at(-1) : null;
+      const variation = saison?.variation === null || !saison ? null : Math.round(saison.variation * 100);
+      contenu = grand
+        ? [el('div', { classe: 'enedis-mesures' }, mesure('12 mois disponibles', kwh(douzeMois.reduce((s, m) => s + m.wh, 0)),
+            `${douzeMois.length} mois relevés`, 'principale'),
+          mesure('Moyenne / mois', douzeMois.length ? kwh(douzeMois.reduce((s, m) => s + m.wh, 0) / douzeMois.length) : '—'),
+          mesure('30 derniers jours', kwh(total30)),
+          saison ? mesure('Saison Tempo', kwh(saison.wh), `${saison.annee.replace('-', '–')} · ${variation === null
+            ? 'comparaison indisponible' : `${variation > 0 ? '+' : ''}${variation} % sur ${saison.joursCommuns} j commun${saison.joursCommuns > 1 ? 's' : ''}`}`) : null),
+          barresMensuelles(douzeMois)]
+        : [el('div', { classe: 'enedis-mesures' }, mesure('30 jours', kwh(total30), null, 'principale'),
+          mesure('Moyenne / jour', kwh(total30 / b.trente.length))), barres(b.trente)];
     } else if (variante === 'enedis-cout') {
       if (!d.cout) contenu = [el('p', { classe: 'enedis-vide', texte: 'Saisissez vos prix dans Réglages pour voir le coût.' })];
       else {
         const [an, mo] = (b.mois ?? '2000-01').split('-').map(Number);
         const joursDuMois = new Date(Date.UTC(an, mo, 0)).getUTCDate();
-        const fin = b.joursMois ? (d.cout.mois.euros / b.joursMois) * joursDuMois : null;
-        const moisCout = mesure('Ce mois', cout(d.cout.mois), `${moisTexte} · ${d.cout.joursConnus ?? b.joursMois} j relevés`, 'principale');
-        const douze = historique.slice(-12);
-        const totalDouze = douze.reduce((s, m) => s + (m.totalTtc ?? 0), 0);
-        contenu = [el('div', { classe: 'enedis-mesures' }, moisCout,
+        const moisEnCours = b.mois === aujourdhui.slice(0, 7);
+        const joursConnus = Number.isFinite(d.cout.mois?.joursConnus) ? d.cout.mois.joursConnus : b.joursMois;
+        const fin = moisEnCours && joursConnus > 0 && Number.isFinite(d.cout.mois?.euros)
+          ? (d.cout.mois.euros / joursConnus) * joursDuMois : null;
+        const moisCout = mesure(moisEnCours ? 'Ce mois' : 'Mois · ' + moisTexte, cout(d.cout.mois), `${joursConnus} j relevés`, 'principale');
+        const douze = historique.slice(-12).filter((m) => Number.isFinite(m.totalTtc));
+        if (petit) contenu = [el('div', { classe: 'enedis-mesures' }, moisCout,
+          d.cout.hier ? mesure('Dernier jour', cout(d.cout.hier), d.cout.hier.estimee ? 'estimé' : 'calculé') : null),
+        douze.length ? barresMontants(douze) : null];
+        else if (grand) contenu = [el('div', { classe: 'enedis-mesures' }, moisCout,
           fin !== null ? mesure('Fin du mois', '≈ ' + euros.format(fin), 'estimation') : null,
-          mesure('12 derniers mois', euros.format(totalDouze))),
-        null];
+          douze.length ? mesure('12 derniers mois', euros.format(douze.reduce((s, m) => s + m.totalTtc, 0)), `${douze.length} mois tarifés`) : null,
+          joursConnus > 0 && Number.isFinite(d.cout.mois?.euros)
+            ? mesure('Moyenne / jour', euro(d.cout.mois.euros / joursConnus), `${joursConnus} jours relevés`) : null),
+        douze.length ? barresMontants(douze) : null];
+        else {
+          const precedent = historique.at(-2);
+          contenu = [el('div', { classe: 'enedis-mesures' }, moisCout,
+            d.cout.hier ? mesure('Dernier jour', cout(d.cout.hier), d.cout.hier.estimee ? 'estimé' : 'calculé') : null,
+          Number.isFinite(precedent?.totalTtc) ? mesure('Mois précédent', euro(precedent.totalTtc)) : null),
+          douze.length ? barresMontants(douze) : null];
+        }
       }
     } else if (variante === 'enedis-hchp') {
-      contenu = [repartitionToujours ?? el('p', { classe: 'enedis-vide', texte: 'Répartition indisponible.' }),
-        d.contrat?.creuses ? el('p', { classe: 'enedis-ligne', texte: 'Heures creuses · ' + d.contrat.creuses }) : null];
+      const dernierHCHP = d.repartition?.[b.dernier.date];
+      const hcMesure = Number.isFinite(dernierHCHP?.hcWh) ? dernierHCHP.hcWh : hc;
+      const hpMesure = Number.isFinite(dernierHCHP?.hpWh) ? dernierHCHP.hpWh : hp;
+      const hcMensuel = barresHCmensuelles(historique);
+      const partJourHC = Number.isFinite(hcMesure) && Number.isFinite(hpMesure) && hcMesure + hpMesure > 0
+        ? Math.round(hcMesure * 100 / (hcMesure + hpMesure)) : null;
+      contenu = [Number.isFinite(hcMesure) && Number.isFinite(hpMesure) ? el('div', { classe: 'enedis-mesures' },
+        mesure('Creuses · hier', kwh(hcMesure), partJourHC === null ? null : `${partJourHC} % du jour`, 'principale'),
+        mesure('Pleines · hier', kwh(hpMesure), partJourHC === null ? null : `${100 - partJourHC} % du jour`)) : null,
+      hcMensuel ?? el('p', { classe: 'enedis-vide', texte: 'Historique HC/HP indisponible.' })];
     } else if (variante === 'enedis-comparaison-12m') {
       const glissants = historique.slice(-12), precedents = historique.slice(-24, -12);
-      const total = (l, cle) => l.reduce((s, m) => s + (m[cle] ?? 0), 0);
+      const total = (l, cle) => l.reduce((s, m) => s + (Number.isFinite(m[cle]) ? m[cle] : 0), 0);
       const courantWh = total(glissants, 'wh'), precedentWh = total(precedents, 'wh');
-      const courantEuros = total(glissants, 'totalTtc'), precedentEuros = total(precedents, 'totalTtc');
+      const coutsCourants = glissants.filter((m) => Number.isFinite(m.totalTtc));
+      const coutsPrecedents = precedents.filter((m) => Number.isFinite(m.totalTtc));
+      const courantEuros = total(coutsCourants, 'totalTtc'), precedentEuros = total(coutsPrecedents, 'totalTtc');
       const ecart = (a, b) => b > 0 ? Math.round((a - b) * 100 / b) : null;
+      const ecartWh = ecart(courantWh, precedentWh), ecartEuros = ecart(courantEuros, precedentEuros);
       contenu = [el('div', { classe: 'enedis-mesures' },
-        mesure('12 mois', euros.format(courantEuros), 'contre ' + euros.format(precedentEuros), 'principale'),
-        mesure('Énergie', kwh(courantWh), ecart(courantWh, precedentWh) === null ? 'comparaison en cours'
-          : (ecart(courantWh, precedentWh) > 0 ? '+' : '') + ecart(courantWh, precedentWh) + ' %'),
-        mesure('Coût', ecart(courantEuros, precedentEuros) === null ? '—'
-          : (ecart(courantEuros, precedentEuros) > 0 ? '+' : '') + ecart(courantEuros, precedentEuros) + ' %')),
-      barresMontants(glissants)];
+        mesure('Énergie · 12 mois', kwh(courantWh), `${glissants.length} mois`, 'principale'),
+        mesure('Écart d’énergie', ecartWh === null ? '—' : `${ecartWh > 0 ? '+' : ''}${ecartWh} %`, ecartWh === null ? 'comparaison en cours'
+          : 'vs période précédente'),
+        coutsCourants.length && coutsPrecedents.length ? mesure('Coût · 12 mois', euro(courantEuros),
+          ecartEuros === null ? 'comparaison indisponible' : `${ecartEuros > 0 ? '+' : ''}${ecartEuros} % vs période précédente`) : null),
+      barresMensuelles(glissants)];
     } else if (variante === 'enedis-comparaison-mois') {
       contenu = [el('div', { classe: 'enedis-mesures' },
         mesure('Ce mois', comparaison.courant ? kwh(comparaison.courant.wh) : '—', null, 'principale'),
-        mesure('Même mois l’an dernier', comparaison.precedent ? kwh(comparaison.precedent.wh) : '—', null),
+        mesure('Il y a un an', comparaison.precedent ? kwh(comparaison.precedent.wh) : '—', null),
         mesure('Écart', comparaison.ecartPourcent === null ? '—'
           : (comparaison.ecartPourcent > 0 ? '+' : '') + comparaison.ecartPourcent + ' %')),
       comparaison.courant && comparaison.precedent ? barres([
@@ -206,18 +297,30 @@ export function carteEnedis(titreBase, format, { lire = () => jsonGet('/admin/ap
       const taxes = d.cout?.taxesMois;
       if (!taxes) contenu = [el('p', { classe: 'enedis-vide', texte: !d.cout ? 'Saisissez vos prix pour estimer les taxes.' : 'Ventilation historique disponible à partir de février 2025.' })];
       else contenu = [barreTaxes(taxes), el('div', { classe: 'enedis-taxes-legende' },
-        mesure('Énergie HT', euros.format(taxes.energieHt)), mesure('Accise', euros.format(taxes.accise)),
-        mesure('Abonnement HT · CTA incluse', euros.format(taxes.abonnementHt)), mesure('TVA', euros.format(taxes.tva))),
-      el('p', { classe: 'enedis-ligne', texte: `Total TTC estimé · ${euros.format(taxes.totalTtc)}${taxes.partiel ? ` · ${taxes.joursConnus}/${taxes.joursMois} jours relevés` : ''}` })];
+        mesure('Énergie HT', euro(taxes.energieHt)), mesure('Accise', euro(taxes.accise)),
+        mesure('Abonn. HT + CTA', euro(taxes.abonnementHt)), mesure('TVA', euro(taxes.tva))),
+      tenirSurUneLigne(el('p', { classe: 'enedis-ligne', texte: `TTC estimé · ${euro(taxes.totalTtc)}${taxes.partiel ? ` · ${taxes.joursConnus}/${taxes.joursMois} j` : ''}` }))];
     } else {
-      contenu = [el('div', { classe: 'enedis-mesures' }, principal), barres(grand ? b.trente : b.sept, { etiquettes: !grand })];
+      const totalSemaine = b.sept.reduce((s, j) => s + j.wh, 0);
+      const totalTrente = b.trente.reduce((s, j) => s + j.wh, 0);
+      contenu = petit
+        ? [el('div', { classe: 'enedis-mesures' }, principal, mesure('7 jours', kwh(totalSemaine))), barres(b.sept)]
+        : grand
+          ? [el('div', { classe: 'enedis-mesures' }, principal,
+            b.totalMois !== null ? mesure(b.mois === aujourdhui.slice(0, 7) ? 'Mois en cours' : moisTexte, kwh(b.totalMois), `${b.joursMois} j`) : null,
+            mesure('30 jours', kwh(totalTrente)),
+            mesure('Moyenne / jour', b.trente.length ? kwh(totalTrente / b.trente.length) : '—')),
+          barres(b.trente, { bornes: true })]
+          : [el('div', { classe: 'enedis-mesures' }, principal,
+            b.totalMois !== null ? mesure(b.mois === aujourdhui.slice(0, 7) ? 'Mois en cours' : moisTexte, kwh(b.totalMois), `${b.joursMois} j`) : mesure('7 jours', kwh(totalSemaine))),
+          barres(b.sept)];
     }
     corps.replaceChildren(...contenu.filter(Boolean));
   }
 
   async function maj() {
     try { afficher(await lire()); }
-    catch { if (!corps.querySelector('.enedis-mesures')) corps.replaceChildren(el('p', { classe: 'enedis-vide', texte: 'Consommation indisponible.' })); }
+    catch { if (!corps.querySelector('.enedis-mesures, .enedis-courbe, .enedis-hchp, .enedis-taxes-barre')) corps.replaceChildren(el('p', { classe: 'enedis-vide', texte: 'Consommation indisponible.' })); }
   }
   if (format.apercu && format.exemple) afficher(format.exemple); else { maj(); planifier(maj, 15 * 60_000); }
   return carte;

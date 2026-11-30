@@ -1,4 +1,4 @@
-import { el } from './dom.js';
+import { el, fermerAuClicExterieur } from './dom.js';
 
 export function renommerDossier(disposition, id, nom) {
   if (typeof nom !== 'string' || !Object.hasOwn(disposition.dossiers, id)) return false;
@@ -51,16 +51,13 @@ export function ouvrirDialogueDossier({ label, titre, grille, message, depuis, e
   const zone = document.getElementById('dossier');
   const entete = el('header', { classe: 'dossier-entete' }, titre);
   const panneau = el('div', { classe: 'dossier-panneau' }, grille, message);
-  const dialog = el('dialog', { classe: 'dossier-carte dossier-accueil', 'aria-label': label, closedby: 'any' }, entete, panneau);
+  const dialog = el('dialog', { classe: 'dossier-carte dossier-accueil', 'aria-label': label }, entete, panneau);
   if (depuis) {
     const r = depuis.getBoundingClientRect();
     dialog.style.setProperty('--origine', `calc(${r.left + r.width / 2}px - (100vw - 100%) / 2) calc(${r.top + r.height / 2}px - (100dvh - 100%) / 2)`);
   }
-  let dehors = false;
-  dialog.addEventListener('pointerdown', (e) => { dehors = e.target === dialog; });
-  dialog.addEventListener('click', (e) => {
-    if (e.target === dialog && dehors || !edition && entete.contains(e.target)) dialog.close();
-  });
+  fermerAuClicExterieur(dialog);
+  if (!edition) entete.addEventListener('click', () => dialog.close());
   dialog.addEventListener('close', () => {
     if (zone.firstElementChild !== dialog) return;
     document.body.classList.remove('dossier-ouvert');

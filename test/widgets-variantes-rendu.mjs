@@ -86,16 +86,13 @@ function placer(p, id, type, config, col, lig, w, h, label = id) {
 placer(0, 'ville', 'horloge', { variante: 'ville', fuseau: 'Asia/Tokyo' }, 0, 0, 2, 2);
 placer(0, 'monde', 'horloge', { variante: 'mondiale', fuseaux: ['Europe/Paris', 'Asia/Tokyo', 'America/New_York', 'Europe/London'] }, 2, 0, 4, 2);
 placer(0, 'historique', 'horloge', { style: 'numerique', fuseau: 'UTC' }, 6, 0, 2, 2);
-placer(1, 'petit', 'prive-appareil', { appareil: 'playstation' }, 0, 0, 2, 2, 'PlayStation');
-placer(1, 'moyen', 'prive-appareil', { appareil: 'playstation' }, 2, 0, 4, 2, 'PlayStation');
-placer(1, 'grand', 'prive-appareil', { appareil: 'playstation' }, 0, 2, 4, 4, 'PlayStation');
-placer(1, 'xbox', 'prive-appareil', { appareil: 'xbox' }, 4, 2, 4, 4, 'Xbox');
-placer(1, 'tv', 'prive-appareil', { appareil: 'appletv' }, 4, 6, 4, 2, 'Apple TV');
+placer(1, 'playstation', 'prive-appareil', { appareil: 'playstation' }, 0, 0, 4, 2, 'PlayStation');
+placer(1, 'xbox', 'prive-appareil', { appareil: 'xbox' }, 4, 0, 4, 4, 'Xbox');
+placer(1, 'tv', 'prive-appareil', { appareil: 'appletv' }, 4, 4, 4, 2, 'Apple TV');
 placer(2, 'freebox-petit', 'prive-appareil', { appareil: 'freebox' }, 0, 0, 2, 2, 'Freebox');
 placer(2, 'freebox-moyen', 'prive-appareil', { appareil: 'freebox' }, 2, 0, 4, 2, 'Freebox');
 placer(2, 'freebox-grand', 'prive-appareil', { appareil: 'freebox' }, 0, 2, 4, 4, 'Freebox');
 placer(2, 'xbox-vertical', 'prive-appareil', { appareil: 'xbox' }, 4, 2, 4, 6, 'Xbox');
-placer(2, 'ps-panoramique', 'prive-appareil', { appareil: 'playstation' }, 0, 8, 6, 4, 'PlayStation');
 await writeFile(join(dossier, 'disposition.json'), JSON.stringify(d));
 const sources = creerSourcesPrivees({ env: {} });
 const lire = sources.lire;
@@ -155,22 +152,17 @@ try {
         await expect(page.locator('.horloge-villes[data-variante="ville"] h3')).toHaveText('Tokyo');
         await expect(page.locator('[data-id="historique"].horloge')).toBeVisible();
         await page.locator('#points button').nth(1).click();
-        const consolePetit = page.locator('[data-id="petit"].appareil-multimedia');
-        const consoleMoyen = page.locator('[data-id="moyen"].appareil-multimedia');
-        const consoleGrand = page.locator('[data-id="grand"].appareil-multimedia');
-        await expect(consoleGrand).toHaveCSS('background-color', colorScheme === 'dark' ? 'rgb(8, 25, 68)' : 'rgb(10, 36, 93)');
-        await expect(page.locator('[data-id="xbox"]')).toHaveCSS('background-color', colorScheme === 'dark' ? 'rgb(11, 16, 10)' : 'rgb(17, 23, 16)');
-        await expect(consolePetit.locator('.console-profil')).toHaveText('Joueur de démoEn ligne');
-        await expect(consolePetit.locator('.console-score')).toContainText('Niveau');
-        await expect(consolePetit.locator('.console-logo')).toBeVisible();
+        const consoleMoyen = page.locator('[data-id="playstation"].appareil-multimedia');
+        assert.equal(await consoleMoyen.evaluate((e) => getComputedStyle(e).backgroundColor),
+          await page.locator('[data-id="xbox"]').evaluate((e) => getComputedStyle(e).backgroundColor),
+          'PlayStation et Xbox utilisent le même verre que les autres widgets');
         await expect(consoleMoyen.locator('.appareil-profil')).toContainText('Joueur de démo');
         await expect(consoleMoyen.locator('.console-infos')).toContainText('Aujourd’hui');
         await expect(consoleMoyen.locator('.appareil-details time').first()).toHaveAttribute('aria-label', /Dernière connexion/);
-        await expect(consoleGrand.locator('.appareil-jeux .appareil-ligne')).toHaveCount(3);
-        await expect(consoleGrand.locator('.appareil-historique rect')).toHaveCount(7);
+        await expect(consoleMoyen.locator('.console-logo')).toBeVisible();
         await expect(page.locator('[data-id="xbox"] .appareil-historique')).toBeVisible();
         await expect(page.locator('[data-id="tv"] .appareil-titre')).toHaveText('Vidéo de démonstration');
-        for (const carte of [consolePetit, consoleMoyen, consoleGrand]) {
+        for (const carte of [consoleMoyen]) {
           const mesure = await carte.evaluate((e) => ({
             titre: getComputedStyle(e.querySelector('h3')).fontSize,
             logo: getComputedStyle(e.querySelector('.console-logo')).filter,
@@ -188,7 +180,9 @@ try {
         const moyenFree = page.locator('[data-id="freebox-moyen"]');
         const grandFree = page.locator('[data-id="freebox-grand"]');
         await expect(petitFree.locator('.freebox-debits b')).toHaveCount(2);
-        await expect(grandFree).toHaveCSS('background-color', colorScheme === 'dark' ? 'rgb(44, 25, 30)' : 'rgb(255, 246, 243)');
+        assert.equal(await grandFree.evaluate((e) => getComputedStyle(e).backgroundColor),
+          await page.locator('[data-id="xbox"]').evaluate((e) => getComputedStyle(e).backgroundColor),
+          'Freebox conserve le verre commun aux widgets');
         await expect(petitFree.locator('.freebox-infos')).toHaveCount(0);
         await expect(moyenFree.locator('.freebox-courbe h4')).toHaveText('Débits · 5 min');
         await expect(moyenFree.locator('.freebox-infos')).toContainText('1 h 02');
@@ -196,7 +190,6 @@ try {
         await expect(grandFree.locator('.freebox-hotes li')).toHaveCount(2);
         await expect(grandFree.locator('.freebox-hotes li').last()).toHaveText('Portable');
         await expect(grandFree.locator('.freebox-infos')).toContainText('Appels manqués');
-        await expect(page.locator('[data-id="ps-panoramique"][data-format="panoramique"]')).toBeAttached();
         await expect(page.locator('[data-id="xbox-vertical"][data-format="vertical"]')).toBeVisible();
         for (const carte of [petitFree, moyenFree, grandFree]) {
           assert.ok(await carte.evaluate((e) => [...e.querySelectorAll('header, .freebox-debits, .freebox-infos, .freebox-courbe, .freebox-hotes')].every(
@@ -206,7 +199,8 @@ try {
         }
         await page.screenshot({ animations: 'disabled', path: join(images, nom + '-freebox.png') });
         await page.locator('#cadenas').click();
-        await page.locator('#barre').getByRole('button', { name: 'Ajouter', exact: true }).click();
+        await page.locator('#barre').getByRole('button', { name: 'Modifier l’écran d’accueil', exact: true }).click();
+        await page.locator('#menu-personnaliser').getByRole('button', { name: 'Ajouter un widget', exact: true }).click();
         const galeriePrivee = page.locator('#panneau');
         await galeriePrivee.getByRole('button', { name: /Appareils :/ }).click();
         const apercuActif = galeriePrivee.locator('.galerie-slide[aria-hidden="false"]');
@@ -218,10 +212,10 @@ try {
         for (const appareil of ['Synology', 'Imprimante HP', 'PlayStation', 'Xbox']) {
           await galeriePrivee.getByRole('button', { name: 'Widget suivant' }).click();
           await expect(apercuActif.locator('.galerie-nom')).toHaveText(appareil);
-          const taille = { PlayStation: '6×4', Xbox: 'Énorme' }[appareil];
+          const taille = { Xbox: 'Énorme' }[appareil];
           if (taille) {
             await galeriePrivee.getByRole('button', { name: taille, exact: true }).click();
-            await expect(apercuActif.locator('.appareil-multimedia')).toHaveAttribute('data-format', appareil === 'Xbox' ? 'vertical' : 'panoramique');
+            await expect(apercuActif.locator('.appareil-multimedia')).toHaveAttribute('data-format', 'vertical');
             await page.screenshot({ animations: 'disabled', path: join(images, nom + '-' + appareil + '.png') });
           }
         }

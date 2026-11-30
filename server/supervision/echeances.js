@@ -62,7 +62,7 @@ export function creerEcheances({ fichier, sondes, horloge = Date.now, reglages =
     const choix = choixNotification(reglages(), type, {}, { gravite, date: maintenant });
     if (!choix.active) return false;
     const evenement = { type, variante, gravite, date: maintenant, banniere: choix.banniere };
-    const entree = (choix.centre || choix.banniere) && creerCentreNotifications(db).ajouter(evenement);
+    const entree = (choix.centre || choix.banniere || choix.pastille) && creerCentreNotifications(db).ajouter(evenement);
     const enFile = noterDiscord?.(db, evenement);
     return Boolean(entree || enFile);
   }

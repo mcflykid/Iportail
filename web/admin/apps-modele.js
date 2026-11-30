@@ -1,5 +1,16 @@
 import { nouvelIdentifiant } from '/app/accueil-modele.js';
 
+// Les IDs sont des clés persistées dans la disposition ; ne pas laisser le compteur de clones dépasser la validation serveur.
+export function identifiantUnique(base, table, longueurMax = 48) {
+  const racine = String(base || 'element').slice(0, longueurMax) || 'element';
+  let id = racine, numero = 2;
+  while (Object.hasOwn(table, id)) {
+    const suffixe = '-' + numero++;
+    id = racine.slice(0, Math.max(1, longueurMax - suffixe.length)) + suffixe;
+  }
+  return id;
+}
+
 // Ordre de placement des sorties de pile/dossier dans l’éditeur.
 export function placeDansCategorie(pages, p, w, h, premierLibre, prive = pages[p]?.prive === true) {
   const ordre = pages.flatMap((page, i) => (page.prive === true) === prive ? [i] : []);
@@ -8,7 +19,6 @@ export function placeDansCategorie(pages, p, w, h, premierLibre, prive = pages[p
     const pos = premierLibre(q, w, h);
     if (pos) return { q, pos };
   }
-  if (pages.length >= 50) return null;
   pages.push({ id: nouvelIdentifiant('page', pages), elements: [], ...(prive ? { prive: true } : {}) });
   return { q: pages.length - 1, pos: { col: 0, lig: 0 }, nouvelle: true };
 }

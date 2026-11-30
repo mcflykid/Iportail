@@ -49,6 +49,38 @@ test('le silence de Paris commence à 22 h, finit à 7 h et épargne les alertes
   assert.equal(centre.presenterNotifications([delai], r, nuit)[0].banniere, false);
 });
 
+test('chaque application choisit séparément son centre, ses bannières et sa pastille', () => {
+  const r = { alertesPortail: { applications: { synology: { centre: false, banniere: false, pastille: true } } } };
+  const entree = (type) => ({ type, gravite: 'info', date: jour, banniere: true });
+  const persistance = centre.choixNotification(r, 'synology', {}, { date: jour });
+  assert.equal(persistance.pastille, true);
+  assert.equal(persistance.centre, false);
+  const [synology, freebox] = centre.presenterNotifications([entree('synology'), entree('freebox')], r, jour);
+  assert.deepEqual([synology.app, synology.centre, synology.banniere], ['synology', false, false]);
+  assert.deepEqual([freebox.app, freebox.centre, freebox.banniere], ['freebox', true, true]);
+  const d = disposition();
+  d.reglages.alertesPortail = r.alertesPortail;
+  const resultat = valider(d);
+  assert.equal(resultat.ok, true);
+  assert.deepEqual(resultat.disposition.reglages.alertesPortail.applications, r.alertesPortail.applications);
+  assert.equal(projectionPublique(resultat.disposition).reglages.alertesPortail, undefined);
+});
+
+test('les anciennes préférences Kobra et atelier sont ignorées sans invalider la disposition', () => {
+  const d = disposition();
+  d.reglages.alertesPortail = {
+    sources: { kobra: { autoriser: false, alias: 'anycubic-alertes' }, atelier3d: { autoriser: false } },
+    themes: { anycubic: { autoriser: false, discord: false, alias: 'anycubic-alertes' } },
+    applications: { kobra: { autoriser: false, centre: false, banniere: false, pastille: false },
+      atelier3d: { autoriser: false, centre: false, banniere: false, pastille: false } },
+  };
+  const resultat = valider(d);
+  assert.equal(resultat.ok, true, JSON.stringify(resultat.erreurs));
+  assert.equal(Object.hasOwn(resultat.disposition.reglages.alertesPortail.sources, 'kobra'), false);
+  assert.equal(Object.hasOwn(resultat.disposition.reglages.alertesPortail.themes, 'anycubic'), false);
+  assert.equal(Object.hasOwn(resultat.disposition.reglages.alertesPortail.applications, 'kobra'), false);
+});
+
 test('le centre borne les entrées, ne stocke que des codes connus et permet de lire ou effacer', () => {
   const db = new DatabaseSync(':memory:');
   try {
@@ -309,7 +341,7 @@ test('la météo publie seulement la vigilance de Paris et le centre reste priv�
   assert.equal(appels.length, 1);
 });
 
-test('les six salons sont privés, vérifiés avant enregistrement et disponibles sans redémarrer', async (t) => {
+test('les salons Serveur et NAS sont privés, vérifiés avant enregistrement et disponibles sans redémarrer', async (t) => {
   const adresse = 'https://discord.com/api/webhooks/123456789012345678/' + 'F'.repeat(40);
   const erreur = adresse.replace('5678/', '5679/');
   const appels = [];
@@ -332,7 +364,7 @@ test('les six salons sont privés, vérifiés avant enregistrement et disponible
   assert.equal((await post('nexus-logs', { adresse }, 'invalide')).statut, 403);
   const initial = await get();
   assert.deepEqual(initial.json.groupes.map(({ salons }) => salons.map(({ etat }) => etat)),
-    [['absent', 'absent'], ['absent', 'ok'], ['absent', 'absent']]);
+    [['absent', 'absent'], ['absent', 'ok']]);
   assert.equal((await post('nexus-logs', { adresse, nom: 'Journal Serveur' })).statut, 200);
   assert.equal((await post('nexus-logs', { adresse: erreur })).statut, 422);
   assert.equal((await post('nexus-logs', { adresse: 'https://discord.com.example.test/' })).statut, 400);
@@ -366,25 +398,4 @@ test('un incident et son rétablissement atteignent chacun le salon Serveur pré
     for (let i = 0; i < 2; i++) { date += 300_000; await app.supervision.relever(); }
   }
   assert.deepEqual(envois, [adresse('11') + '?wait=true', adresse('12') + '?wait=true']);
-});
-
-test('le bilan de chaque équipement est envoyé dans son propre journal', async (t) => {
-  const adresse = (suffixe) => 'https://discord.com/api/webhooks/1234567890123456' + suffixe + '/' + 'B'.repeat(40);
-  const envois = new Map();
-  const app = await application(t, {
-    env: { SUPERVISION_ACTIVE: '1', SUPERVISION_WEBHOOK_NEXUS_LOGS: adresse('21'),
-      SUPERVISION_WEBHOOK_JOURNAUX_SYNOLOGY: adresse('22'), SUPERVISION_WEBHOOK_ANYCUBIC_LOGS: adresse('23') },
-    horlogeSupervision: () => Date.parse('2026-11-25T21:00:00+01:00'),
-    mesurerSupervision: async () => ({ cpu: 35, memoire: 40, nas_volume: 25, kobra_buse: 235, ace_humidite: 24 }),
-    appelerSupervision: async (url, { body }) => {
-      const { content } = JSON.parse(body instanceof FormData ? body.get('payload_json') : body);
-      envois.set(url, content);
-      return Response.json({});
-    },
-  });
-  app.supervision.demarrer();
-  await app.supervision.relever();
-  assert.match(envois.get(adresse('21') + '?wait=true'), /Bilan Iportail/);
-  assert.match(envois.get(adresse('22') + '?wait=true'), /Bilan DS1813\+.*\nVolume · 25 %/);
-  assert.match(envois.get(adresse('23') + '?wait=true'), /Bilan Anycubic Kobra S1.*\nBuse · 235 °C/);
 });

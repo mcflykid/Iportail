@@ -1,4 +1,3 @@
-# Conserver les octets des conditions tierces et du fichier d’impression témoin.
+# Conserver les octets des conditions tierces.
 assets/polices/LICENSE -whitespace
 modules/playstation/LICENSE-PSNAWP -whitespace
-modules/atelier3d/interface/temoin/piece-temoin.gcode -whitespace

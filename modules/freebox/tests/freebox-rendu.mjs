@@ -31,13 +31,13 @@ const resume = {
   demo: false, nom: 'Freebox Delta', mesures: [
     { libelle: 'État', valeur: 'En ligne' }, { libelle: 'Débit ↓', valeur: 2500000 }, { libelle: 'Débit ↑', valeur: 130000 },
   ], systeme: { modele: 'Freebox Delta', firmware: '4.9.2', duree: 90000 },
-  fibre: { etat: 'Connectée' }, bornes: [{ numero: 1, bande: '5', total: 1,
-    stations: [{ nom: '<img src=x onerror=alert(1)>', signal: -42, descendant: 520, montant: 110 }] }],
+  fibre: { etat: 'Connectée' }, bornes: Array.from({ length: 7 }, (_, i) => ({ numero: i + 1, bande: i % 2 ? '2,4' : '5', total: 1,
+    stations: [{ nom: i === 0 ? '<img src=x onerror=alert(1)>' : `Appareil fictif ${i + 1}`, signal: -42, descendant: 520, montant: 110 }] })),
   ports: [{ numero: 1, lien: true, vitesse: 2500 }],
   appels: [{ type: 'Manqué', nom: 'A. B.', date: 1800000000 }],
 };
 const details = {
-  appels: [{ type: 'Manqué', nom: 'Contact fictif', numero: '•••• 42', date: 1800000000 }],
+  appels: Array.from({ length: 53 }, (_, i) => ({ type: 'Manqué', nom: i === 52 ? 'Dernier appel' : 'Contact fictif', numero: '•••• 42', date: 1800000000 })),
   dhcp: { actif: true, debut: '192.0.2.10', fin: '192.0.2.200', baux: [{ ip: '192.0.2.42', fixe: true, restant: 1200 }] },
   redirections: [{ protocole: 'TCP', debut: 8080, fin: 8080, destination: '192.0.2.8', local: 80, active: true }],
   maison: { alarme: 'Désarmée', capteurs: [{ nom: 'Entrée', mesures: [{ libelle: 'Ouverture', valeur: false }] }] },
@@ -88,23 +88,75 @@ const serveur = createServer((req, res) => {
       await new Promise((resolve) => setTimeout(resolve, 100));
       verifie(Boolean(dialogue?.open), 'dialog ouvert');
       if (location.search.includes('offline')) {
-        verifie(dialogue.querySelector('.freebox-statut').textContent.includes('indisponible'), 'erreur explicite');
+        verifie(dialogue.querySelector('.freebox-app-statut').textContent.includes('indisponible'), 'erreur explicite');
       } else {
         verifie(dialogue.textContent.includes('Freebox Delta'), 'nom du matériel');
         verifie(dialogue.textContent.includes('Connectée'), 'fibre');
         const couleurClaire = getComputedStyle(dialogue).backgroundColor;
-        const wiFi = [...dialogue.querySelectorAll('[role=tab]')].find((bouton) => bouton.textContent === 'Wi-Fi');
+        const ongletsPrincipaux = dialogue.querySelectorAll('.freebox-onglets [role=tab]');
+        const wiFi = [...ongletsPrincipaux].find((bouton) => bouton.textContent === 'Wi-Fi');
         wiFi.focus();
         wiFi.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
-        verifie(dialogue.querySelector('[role=tab][aria-selected=true]').textContent === 'Appels', 'onglets clavier');
-        verifie([...dialogue.querySelectorAll('[role=tab]')].every((bouton) => parseFloat(getComputedStyle(bouton).minHeight) >= 44), 'cibles tactiles');
-        for (const [onglet, attendu] of [['Wi-Fi', 'Borne 1'], ['Appels', 'Contact fictif'], ['DHCP', '192.0.2.42'], ['Redirections', '192.0.2.8:80'], ['Maison', 'Désarmée']]) {
-          dialogue.querySelectorAll('[role=tab]').forEach((bouton) => { if (bouton.textContent === onglet) bouton.click(); });
+        verifie([...ongletsPrincipaux].find((bouton) => bouton.getAttribute('aria-selected') === 'true').textContent === 'Appels', 'navigation principale clavier');
+        verifie([...ongletsPrincipaux].every((bouton) => parseFloat(getComputedStyle(bouton).minHeight) >= 44), 'cibles tactiles principales');
+        for (const [onglet, attendu] of [['Wi-Fi', 'Borne 1'], ['Appels', 'Contact fictif'], ['DHCP', '192.0.2.10'], ['Redirections', '192.0.2.8:80'], ['Maison', 'Désarmée']]) {
+          [...ongletsPrincipaux].forEach((bouton) => { if (bouton.textContent === onglet) bouton.click(); });
           verifie(dialogue.querySelector('[role=tabpanel]').textContent.includes(attendu), 'onglet ' + onglet);
         }
+        const rubrique = nom => [...ongletsPrincipaux].find(b => b.textContent === nom).click();
+        rubrique('DHCP');
+        const ongletsDHCP = dialogue.querySelector('.freebox-sous-onglets');
+        ongletsDHCP.querySelector('[role=tab]:not([aria-selected=true])').click();
+        verifie(dialogue.querySelector('table').textContent.includes('192.0.2.42'), 'baux accessibles');
+        rubrique('Wi-Fi');
+        const bornesVisitees = new Set();
+        for (let groupe = 0; groupe < 10; groupe++) {
+          const nomsDuGroupe = [...dialogue.querySelectorAll('.freebox-sous-onglets [role=tab]')].map(b => b.textContent);
+          for (const nomBorne of nomsDuGroupe) {
+            const ongletBorne = [...dialogue.querySelectorAll('.freebox-sous-onglets [role=tab]')].find(b => b.textContent === nomBorne);
+            if (!ongletBorne) continue;
+            bornesVisitees.add(nomBorne);
+            if (ongletBorne.getAttribute('aria-selected') !== 'true') ongletBorne.click();
+            verifie(dialogue.querySelector('#freebox-sous-vue-contenu').textContent.includes(nomBorne.split(' · ')[0]), 'contenu borne sélectionnée');
+          }
+          const vuesWiFi = dialogue.querySelector('.freebox-sous-onglets');
+          const suivantGroupe = dialogue.querySelector('.freebox-barre-sous-vues [aria-label="Vues suivantes"]');
+          if (!suivantGroupe) break;
+          suivantGroupe.click();
+        }
+        verifie(bornesVisitees.size === 7 && [...bornesVisitees].some(n => n.includes('Borne 7')), 'tous les points d’accès sont accessibles par groupes: ' + [...bornesVisitees].join(', '));
+        const vuesWiFi = dialogue.querySelector('.freebox-sous-onglets');
+        const ongletActif = vuesWiFi.querySelector('[role=tab][aria-selected=true]');
+        ongletActif.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
+        verifie(dialogue.querySelector('.freebox-sous-onglets [role=tab][aria-selected=true]').textContent.includes('Borne 1'), 'navigation clavier des sous-vues');
+        rubrique('Appels');
+        const zone = dialogue.querySelector('.freebox-tableau');
+        const suivant = dialogue.querySelector('[aria-label="Page suivante"]');
+        verifie(!suivant.disabled, 'liste longue paginée');
+        let clics = 0;
+        while (!suivant.disabled && clics++ < 100) {
+          verifie(zone.querySelector('table').offsetHeight <= zone.clientHeight + 1, 'les lignes tiennent dans la fenêtre');
+          suivant.click();
+        }
+        verifie([...zone.querySelectorAll('tr:not([hidden])')].some(r => r.textContent.includes('Dernier appel')), 'dernière ligne accessible');
+        verifie(dialogue.scrollHeight <= dialogue.clientHeight + 1 && dialogue.scrollWidth <= dialogue.clientWidth + 1, 'fenêtre sans défilement');
+        verifie(dialogue.querySelector('.freebox-onglets').scrollWidth <= dialogue.querySelector('.freebox-onglets').clientWidth + 1, 'rubriques accessibles sans débordement');
+        const barreSousVues = dialogue.querySelector('.freebox-barre-sous-vues');
+        if (barreSousVues) verifie(barreSousVues.scrollWidth <= barreSousVues.clientWidth + 1, 'sous-vues sans débordement');
+        const bordDialogue = dialogue.getBoundingClientRect();
+        const debordements = [...dialogue.querySelectorAll('button,nav,section,table,span,h2,header')].flatMap(e => {
+          const r = e.getBoundingClientRect();
+          return getComputedStyle(e).display !== 'none' && e.getClientRects().length && (r.left < -1 || r.right > innerWidth + 1)
+            ? [e.tagName + '.' + String(e.className).replaceAll(' ', '.') + ': ' + Math.round(r.left) + '–' + Math.round(r.right)] : [];
+        });
+        verifie(bordDialogue.left >= -1 && bordDialogue.right <= innerWidth + 1 && debordements.length === 0,
+          'éléments hors viewport ' + innerWidth + 'px (dialog ' + Math.round(bordDialogue.left) + '–' + Math.round(bordDialogue.right) + '): ' + debordements.join(', '));
         verifie(!dialogue.querySelector('img'), 'texte distant traité comme texte');
         verifie(document.documentElement.scrollWidth <= innerWidth, 'pas de débordement horizontal');
-        dialogue.querySelectorAll('[role=tab]').forEach((bouton) => { if (bouton.textContent === 'Aperçu') bouton.click(); });
+        rubrique('Wi-Fi');
+        while (dialogue.querySelector('[aria-label="Vues suivantes"]')) dialogue.querySelector('[aria-label="Vues suivantes"]').click();
+        [...dialogue.querySelectorAll('.freebox-sous-onglets [role=tab]')].at(-1).click();
+        verifie(dialogue.querySelector('.freebox-sous-vue [aria-selected="true"]')?.textContent.includes('Borne 7'), 'borne finale affichée');
         document.body.classList.add('sombre');
         verifie(getComputedStyle(dialogue).backgroundColor !== couleurClaire, 'thème sombre distinct');
       }
@@ -137,10 +189,11 @@ const serveur = createServer((req, res) => {
 await new Promise((resolve) => serveur.listen(0, '127.0.0.1', resolve));
 try {
   const adresse = `http://127.0.0.1:${serveur.address().port}/`;
-  for (const [largeur, hauteur] of [[1280, 800], [768, 1024], [430, 932]]) {
+  for (const [largeur, hauteur] of [[1280, 800], [1920, 1080], [1080, 1920], [768, 1024], [430, 932]]) {
     let rendu;
     try {
-      const capture = process.env.FREEBOX_CAPTURE && largeur === 1280 ? [`--screenshot=${process.env.FREEBOX_CAPTURE}`] : [];
+      const cheminCapture = largeur === 1280 ? process.env.FREEBOX_CAPTURE : largeur === 430 ? process.env.FREEBOX_CAPTURE_430 : null;
+      const capture = cheminCapture ? [`--screenshot=${cheminCapture}`] : [];
       ({ stdout: rendu } = await executer(chrome, ['--headless', '--no-sandbox', '--disable-gpu', '--disable-breakpad', '--disable-crash-reporter', '--disable-background-networking', '--disable-dev-shm-usage',
         `--window-size=${largeur},${hauteur}`, '--virtual-time-budget=1500', ...capture, '--dump-dom', adresse],
       { encoding: 'utf8', timeout: 20_000, maxBuffer: 4 * 1024 * 1024 }));
@@ -152,7 +205,7 @@ try {
   { encoding: 'utf8', timeout: 20_000, maxBuffer: 4 * 1024 * 1024 });
   assert.match(renduIndisponible, /<output id="resultat">OK<\/output>/,
     `erreur explicite: ${renduIndisponible.match(/<output id="resultat">(.*?)<\/output>/s)?.[1]}`);
-  console.log('Freebox native · six onglets, texte non fiable, erreur, 1280×800, 768×1024, 430×932, clair/sombre simulé.');
+  console.log('Freebox · six rubriques, 53 appels accessibles par pages, cinq formats, clair/sombre et état indisponible.');
 } finally {
   await new Promise((resolve) => serveur.close(resolve));
 }

@@ -9,7 +9,7 @@ const C = {
   blanc: '#f1f1ee', gris: '#a3a5aa', gris2: '#74777e', vert: '#55d68b',
   ambre: '#f3b64c', rouge: '#ef6870', bleu: '#68a8ff', violet: '#b392ed',
   menthe: '#64d3b2', rougeFond: '#49252b', bleuFond: '#263449',
-  // Couleur d’accent de chaque groupe : Serveur bleu-ardoise, NAS orange Synology, imprimante 3D verte.
+  // Couleurs d’accent des rapports Serveur et Synology.
   ardoise: '#7b9cc4', synology: '#f08a24', impression: '#4fc58b', ambreFond: '#433520', vertFond: '#233c30',
 };
 const RGB = Object.fromEntries(Object.entries(C).map(([k,v]) => [k, [1,3,5].map(i => parseInt(v.slice(i,i+2),16))]));
@@ -405,7 +405,7 @@ function dessinerComplet(data,{synology=false,heureBilan=21}={}){
   entete(toile,{machine:synology?'DS1813+':'NEXUS',date,heure:typeof data.heure==='string'&&/^\d{2}:\d{2}$/.test(data.heure)?data.heure:null,
     moment:data.moment,heureBilan,accent:synology?C.synology:C.ardoise,niveau:statut,
     texte:statut==='ok'?'tout est normal':surveiller.length+' point'+(surveiller.length>1?'s':'')+' à surveiller'});
-  const tileW=242,gap=16,labels=synology?[
+  const tileW=242,labels=synology?[
     ['Groupe',raid,raid==='7/7 · clean'?C.vert:C.gris,'baies détectées',{type:'carres',colors:nasDs.map(d=>d.current===null?C.gris2:d.current>d.seuil?C.ambre:C.vert).slice(0,8)}],
     ['Plus chaud',chaud===null?'—':formater(chaud,0)+' °C',chaud!==null&&chaud>50?C.ambre:C.vert,chaudDs?.nom||'sondes disponibles',{type:'spark',values:temps,color:C.bleu}],
     ['Volume 1',pct(num(last.nas_volume,0,100)),couleurPct(num(last.nas_volume,0,100)),'occupation actuelle',num(last.nas_volume,0,100)===null?null:{type:'barre',value:last.nas_volume/100}],
@@ -450,9 +450,12 @@ function dessinerComplet(data,{synology=false,heureBilan=21}={}){
     y+=244;
     const memory=num(last.memoire,0,100),temp=num(last.temperature,-40,150);
     const reseau='↓ '+formater(num(last.reseauRx24h,0),1)+' ↑ '+formater(num(last.reseauTx24h,0),1);
+    // La courbe normalise toute la série : la préparer ici évite de rescanner l’historique pour chaque point.
+    const chargeSerie=histVal(hist,'charge1');
+    const maxCharge=chargeSerie.reduce((max,v)=>Number.isFinite(v)?Math.max(max,v):max,1);
     [['Mémoire',pct(memory),'moyenne 24 h : '+pct(moyenne(histVal(hist,'memoire'))),C.violet,memory===null?null:{type:'barre',value:memory/100}],
       ['Temp. CPU',temp===null?'—':formater(temp,0)+' °C','dernier relevé',C.bleu,{type:'spark',values:histVal(hist,'temperature').map(v=>v===null?null:Math.max(0,(v-20)*100/60)),color:C.bleu}],
-      ['Charge 1 min',formater(num(last.charge1,0,1000),1),'dernier relevé',C.bleu,{type:'spark',values:histVal(hist,'charge1').map(v=>v===null?null:v*100/Math.max(1,...histVal(hist,'charge1').filter(Number.isFinite))),color:C.menthe}],
+      ['Charge 1 min',formater(num(last.charge1,0,1000),1),'dernier relevé',C.bleu,{type:'spark',values:chargeSerie.map(v=>v===null?null:v*100/maxCharge),color:C.menthe}],
       ['Réseau 24 h',reseau,'cumul',C.bleu,null]]
       .forEach((a,i)=>tuile(toile,32+i*254,y,242,126,a[0],a[1],a[2],a[3],a[4]));
     y+=142;
@@ -493,88 +496,10 @@ function dessinerComplet(data,{synology=false,heureBilan=21}={}){
   return toile.png();
 }
 
-const ETATS_IMPRIMANTE = {printing:'En impression',preheating:'Préchauffage',paused:'En pause',finished:'Terminée',idle:'Au repos',
-  stopped:'Arrêtée',error:'En erreur',unavailable:'Hors ligne'};
-function duree(minutes){
-  const m=num(minutes,0,100000);if(m===null)return '—';
-  const r=Math.round(m);return r>=60?Math.floor(r/60)+' h '+String(r%60).padStart(2,'0'):r+' min';
-}
-function jourHeure(date){
-  if(!Number.isFinite(date))return '—';
-  return new Intl.DateTimeFormat('fr-FR',{timeZone:'Europe/Paris',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(date)).replace(',',' ·');
-}
-
-// Bilan de l’imprimante 3D : état, températures sur 24 h, dernières impressions et consommables de l’ACE 2 Pro.
-function dessinerImprimante(data,{heureBilan=21}={}){
-  const hist=Array.isArray(data.historique)?data.historique.slice(-288):[];
-  const last=hist.filter(Boolean).at(-1)||{};
-  const etat=Object.hasOwn(ETATS_IMPRIMANTE,data.etat)?data.etat:null;
-  const impressions=(Array.isArray(data.impressions)?data.impressions:[]).filter(i=>Number.isFinite(i?.date))
-    .sort((a,b)=>b.date-a.date).slice(0,5).map(i=>({date:i.date,ok:i.etat==='terminee',minutes:num(i.minutes,0,100000)}));
-  const ace=data.ace&&typeof data.ace==='object'?data.ace:{};
-  const humidite=num(ace.humidite??last.ace_humidite,0,100),tempAce=num(ace.temperature??last.ace_temperature,-40,150);
-  const buse=num(last.kobra_buse,-40,500),plateau=num(last.kobra_plateau,-40,200);
-  const surveiller=[];
-  if(etat==='error')surveiller.push({niveau:'alerte',texte:'L’imprimante signale une erreur'});
-  if(humidite!==null&&humidite>=50)surveiller.push({niveau:'attention',texte:'Humidité de l’ACE 2 Pro élevée · '+pct(humidite)});
-  if(impressions[0]&&!impressions[0].ok)surveiller.push({niveau:'attention',texte:'Dernière impression arrêtée avant la fin'});
-  const decal=panneauHauteur(surveiller)?panneauHauteur(surveiller)+14:0;
-  const lignes=Math.max(1,impressions.length);
-  const height=100+126+decal+32+ 20+260+ 30+lignes*36 + 30+3*36 + 110;
-  const toile=new Toile(Math.min(MAX_HAUTEUR,height));
-  for(let i=0;i<toile.p.length;i+=4){toile.p[i]=RGB.fond[0];toile.p[i+1]=RGB.fond[1];toile.p[i+2]=RGB.fond[2];toile.p[i+3]=255;}
-  const niveau=surveiller.some(i=>i.niveau==='alerte')?'alerte':surveiller.length?'attention':'ok';
-  entete(toile,{machine:'ANYCUBIC KOBRA S1',date:jourParis(data.date),heure:/^\d{2}:\d{2}$/.test(data.heure||'')?data.heure:null,
-    moment:data.moment,heureBilan,accent:C.impression,niveau,
-    texte:niveau==='ok'?'tout est normal':surveiller.length+' point'+(surveiller.length>1?'s':'')+' à surveiller'});
-  const couleurEtat=etat==='error'?C.rouge:etat==='printing'?C.impression:etat==='unavailable'||etat===null?C.gris:C.bleu;
-  const serie=(cle,max)=>histVal(hist,cle).map(v=>v===null?null:Math.min(100,Math.max(0,v*100/max)));
-  const tuiles=[
-    ['État',etat===null?'—':ETATS_IMPRIMANTE[etat],couleurEtat,Number.isFinite(data.avancement)&&etat==='printing'?num(data.avancement,0,100)+' % · reste '+duree(data.restant):'dernier relevé',
-      etat==='printing'&&Number.isFinite(data.avancement)?{type:'barre',value:data.avancement/100}:null],
-    ['Buse',buse===null?'—':formater(buse,0)+' °C',C.bleu,'dernier relevé',{type:'spark',values:serie('kobra_buse',260),color:C.bleu}],
-    ['Plateau',plateau===null?'—':formater(plateau,0)+' °C',C.menthe,'dernier relevé',{type:'spark',values:serie('kobra_plateau',110),color:C.menthe}],
-    ['Humidité ACE 2 Pro',humidite===null?'—':pct(humidite),humidite!==null&&humidite>=50?C.ambre:C.vert,'consommables au sec',humidite===null?null:{type:'barre',value:humidite/100}],
-  ];
-  tuiles.forEach(([t,v,c,sous,visuel],i)=>tuile(toile,32+i*258,100,242,126,t,v,sous,c,visuel));
-  if(decal)panneauSurveiller(toile,244,surveiller);
-  let y=258+decal;
-  toile.texte('Températures · 24 h',32,y,20,C.blanc,{gras:true});y+=26;
-  toile.texte('Buse en bleu · plateau en vert',32,y,11,C.gris);y+=14;
-  dessinerCourbe(toile,{x:32,y,w:1016,h:230,series:[{values:histVal(hist,'kobra_buse'),color:C.bleu},{values:histVal(hist,'kobra_plateau'),color:C.menthe}],
-    min:0,max:260,labels:etiquettesHeures(heureBilan)});
-  y+=262;
-  toile.texte('Dernières impressions',32,y,20,C.blanc,{gras:true});y+=34;
-  if(!impressions.length){toile.rond(32,y,1016,30,8,C.panneau);toile.texte('Aucune impression terminée sur 24 h',46,y+8,13,C.gris);y+=36;}
-  for(const [i,im] of impressions.entries()){
-    toile.rond(32,y,1016,30,8,i%2?C.panneau2:C.panneau);
-    toile.cercle(52,y+15,5,im.ok?C.vert:C.ambre);
-    toile.texte(jourHeure(im.date),68,y+8,13,C.blanc,{mono:true,max:200});
-    toile.texte(im.ok?'Terminée':'Arrêtée',290,y+8,13,im.ok?C.vert:C.ambre,{gras:true,max:120});
-    toile.texte(duree(im.minutes),440,y+8,13,C.gris,{max:200});
-    y+=36;
-  }
-  y+=12;toile.texte('Consommables · ACE 2 Pro',32,y,20,C.blanc,{gras:true});y+=34;
-  const sechage=ace.sechage===true?'Séchage en cours':ace.sechage===false?'Séchage inactif':'Séchage inconnu';
-  for(const [i,[nom,val,couleur,barre]] of [['Humidité',pct(humidite),humidite!==null&&humidite>=50?C.ambre:C.vert,humidite],
-    ['Température',tempAce===null?'—':formater(tempAce,0)+' °C',C.bleu,tempAce===null?null:Math.min(100,tempAce*100/70)],['Séchage',sechage,ace.sechage===true?C.impression:C.gris,null]].entries()){
-    toile.rond(32,y,1016,30,8,i%2?C.panneau2:C.panneau);
-    toile.texte(nom,46,y+8,13,C.blanc,{gras:true,max:150});
-    if(barre!==null){toile.rond(240,y+10,420,10,5,C.trait);toile.rond(240,y+10,420*barre/100,10,5,couleur);}
-    toile.texte(val,700,y+8,13,couleur,{gras:true,max:300});
-    y+=36;
-  }
-  toile.texte('Sources · imprimante · ACE 2 Pro',32,toile.h/E-34,11,C.gris);
-  toile.texte('heure de Paris',896,toile.h/E-34,11,C.gris,{max:120});
-  return toile.png();
-}
-
-// Produit le bilan complet, Synology ou imprimante 3D à partir des métriques disponibles.
-export function rapportPngDonnees(data,variant='nexus'){
-  if(variant==='alerte')return rapportAlertePng(data);
-  const heureBilan=Number.isInteger(data.heureBilan)&&data.heureBilan>=0&&data.heureBilan<=23?data.heureBilan:21;
-  if(variant==='anycubic')return dessinerImprimante(data,{heureBilan});
-  return dessinerComplet(data,{synology:variant==='synology',heureBilan});
+export function rapportPngDonnees(data, variant = 'nexus') {
+  if (variant === 'alerte') return rapportAlertePng(data);
+  const heureBilan = Number.isInteger(data.heureBilan) && data.heureBilan >= 0 && data.heureBilan <= 23 ? data.heureBilan : 21;
+  return dessinerComplet(data, { synology: variant === 'synology', heureBilan });
 }
 
 // Gabarit court pour une alerte, sans inventer les relevés manquants.

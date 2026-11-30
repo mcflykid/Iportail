@@ -1,6 +1,7 @@
-import { ENTREE_IMPRIMANTE, moduleDisponible } from './modules-apps.js';
+import { APPS_SOURCES } from './apps-sources-modele.js';
+import { moduleDisponible, redirigerElectriciteHistorique } from './modules-apps.js';
 import { appliquerAccessibilite, definirEchellePortrait, lireEchellePortrait, PLANCHER_PORTRAIT } from './accessibilite.js';
-import { actualiserFenetresReduites, equiperFenetre, restaurerFenetre } from './fenetres.js';
+import { actualiserFenetresReduites } from './fenetres.js';
 import { ouvrirDialogueDossier } from './dossiers.js';
 // Affichage du portail, partagé par la page publique et l'éditeur d'administration.
 import { calculerGrille, projeterPage } from './grille-accueil.js';
@@ -11,6 +12,7 @@ import { coordonneesMeteo, sombreMaintenant } from './heure-apparence.js';
 import { appsRecentes, appsVisibles, bibliotheque, compterOuverture, noterAppRecente } from './bibliotheque.js';
 import { imageIconeApp } from './icones-apps.js';
 import { fabriquerWidget, fabriquerPile, definirApps } from './widgets.js';
+import { fuseauReglages, localeReglages } from './region.js';
 
 export const $ = (id) => document.getElementById(id);
 let grille = { placee: false, portrait: false, cols: 10, lignes: 6 };
@@ -115,7 +117,6 @@ export function appliquerFond(r, disposition) {
   const choix = r.fond;
   demandeFond = null;
   fond.style.removeProperty('--image-nuit');
-  fond.style.removeProperty('--filtre-nuit');
   fond.style.backgroundPosition = `${choix?.x ?? 50}% ${choix?.y ?? 50}%`;
   if (choix?.mode === 'image' && (choix.chemin || choix.repli)) {
     const img = new Image();
@@ -131,7 +132,6 @@ export function appliquerFond(r, disposition) {
       nuit.onload = () => {
         if (demandeFond !== img) return;
         fond.style.setProperty('--image-nuit', peintureFond({ mode: 'image', chemin: nuit.src }));
-        fond.style.setProperty('--filtre-nuit', 'none');
       };
       nuit.src = variante;
     };
@@ -144,7 +144,7 @@ export function appliquerFond(r, disposition) {
     img.src = chemin;
   } else {
     fond.style.backgroundImage = peintureFond(choix);
-    fond.style.setProperty('--filtre-nuit', 'none');
+    fond.style.setProperty('--image-nuit', 'none');
     fond.classList.add('pret');
   }
   appliquerAccessibilite(r.accessibilite);
@@ -188,11 +188,11 @@ export function iconeApp(app, { dansDock = false, id, action } = {}) {
     if (e.key !== 'Enter' && e.key !== ' ') return;
     e.preventDefault();
     if (!e.repeat) e.currentTarget.click();
-  } } : { href: href || null, target: href === ENTREE_IMPRIMANTE ? '_self' : '_blank', rel: 'noopener noreferrer' };
+  } } : { href: href || null, target: '_blank', rel: 'noopener noreferrer' };
   return el('a', { classe: 'app', ...attributs, onclick: action ?? ((e) => {
     compterOuverture(href);
     const doitNoter = href && !e.defaultPrevented && !document.body.classList.contains('edition');
-    if (href !== ENTREE_IMPRIMANTE) ouvrirAppAnimee(e);
+    ouvrirAppAnimee(e);
     if (doitNoter) ouverturesRecentes.get(app)?.(e.currentTarget);
   }), 'aria-label': app.label, title: app.label, draggable: 'false' }, tuile,
     dansDock ? null : el('span', { classe: 'etiquette', texte: app.label }));
@@ -200,19 +200,21 @@ export function iconeApp(app, { dansDock = false, id, action } = {}) {
 
 // Libellés et tracés de secours des apps système.
 const SYSTEME = {
+  ...APPS_SOURCES,
   reglages: { label: 'Réglages', couleur: 'gris', chemins: ['M10.325 4.317c.426 -1.756 2.924 -1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543 -.94 3.31 .826 2.37 2.37a1.724 1.724 0 0 0 1.065 2.572c1.756 .426 1.756 2.924 0 3.35a1.724 1.724 0 0 0 -1.066 2.573c.94 1.543 -.826 3.31 -2.37 2.37a1.724 1.724 0 0 0 -2.572 1.065c-.426 1.756 -2.924 1.756 -3.35 0a1.724 1.724 0 0 0 -2.573 -1.066c-1.543 .94 -3.31 -.826 -2.37 -2.37a1.724 1.724 0 0 0 -1.065 -2.572c-1.756 -.426 -1.756 -2.924 0 -3.35a1.724 1.724 0 0 0 1.066 -2.573c-.94 -1.543 .826 -3.31 2.37 -2.37c1 .608 2.296 .07 2.572 -1.065z', 'M9 12a3 3 0 1 0 6 0a3 3 0 0 0 -6 0'] },
   actualites: { label: 'Actualités', chemins: ['M5 4h12v16H7a2 2 0 01-2-2z', 'M17 8h2v10a2 2 0 01-2 2', 'M8 8h6M8 12h6M8 16h4'] },
   fichiers: { label: 'Fichiers', couleur: 'fichiers', chemins: ['M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'] },
   calendrier: { label: 'Calendrier' },
   maison: { label: 'Maison', couleur: 'maison', chemins: ['M3 10.5L12 3l9 7.5', 'M5 9v11h14V9', 'M9.5 20v-6h5v6'] },
-  electricite: { label: 'Électricité', couleur: 'maison', chemins: ['M13 2 5 13h6l-1 9 9-12h-6z'] },
   freebox: { label: 'Freebox', chemins: ['M3 9h18v8H3z', 'M6 13h2m2 0h2'] },
-  synology: { label: 'Synology DS1813+', chemins: ['M3 6h18v12H3z', 'M7 9v6m3-6v6m3-6v6m3-6v6'] },
-  atelier3d: { label: 'Imprimante 3D', couleur: 'atelier3d', chemins: ['M4 7h16v13H4z', 'M8 7V4h8v3', 'M8 12h8m-8 4h5'] },
+  synology: { label: 'Synology', chemins: ['M3 6h18v12H3z', 'M7 9v6m3-6v6m3-6v6m3-6v6'] },
+  hp: { label: 'HP DeskJet 2700', chemins: ['M7 8V3h10v5', 'M7 17H3V8h18v9h-4', 'M7 14h10v7H7z'] },
 };
+let nomSynology = '';
+const libelleSysteme = (id) => (id === 'synology' ? nomSynology : '') || SYSTEME[id].label;
 export function appsNativesVisibles({ session = false, privees = false, apps = {} } = {}) {
-  const ids = session && privees ? Object.keys(SYSTEME) : ['reglages'];
-  return ids.filter(id => moduleDisponible(id) && !(id === 'atelier3d' && apps.imprimante?.href === ENTREE_IMPRIMANTE)).map((id) => ['systeme:' + id, { label: SYSTEME[id].label, systeme: id }]);
+  const ids = session && privees ? Object.keys(SYSTEME) : ['reglages', 'actualites', 'calendrier', ...Object.keys(APPS_SOURCES).filter(id => APPS_SOURCES[id].publique)];
+  return ids.filter(moduleDisponible).map((id) => ['systeme:' + id, { label: libelleSysteme(id), systeme: id }]);
 }
 
 export function noterOuvertureApp(app) {
@@ -230,8 +232,7 @@ function rouePrincipale() {
 let observateurIconesSysteme;
 function tuileSysteme(id, classe, dessin) {
   const tuile = el('span', { classe: 'tuile' + (classe ? ' ' + classe : ''), 'aria-hidden': 'true' }, dessin);
-  // Atelier 3D est livré avec son tracé natif, sans fichier d’icône séparé dans assets.
-  if (id === 'atelier3d') return tuile;
+  if (Object.hasOwn(APPS_SOURCES, id)) return tuile;
   const image = el('img', {
     classe: 'image-systeme', 'data-icone-systeme': id, alt: '', draggable: 'false', decoding: 'async',
     onload: () => tuile.classList.add('tuile-generee'),
@@ -267,21 +268,22 @@ function cheminIconeSysteme(id, sombre) {
 
 export function iconeSysteme(id, { dansDock = false, action } = {}) {
   const d = SYSTEME[id];
-  const attributs = { classe: 'app systeme', type: 'button', 'data-systeme': id, 'aria-label': d.label, title: d.label, onclick: action };
+  const libelle = libelleSysteme(id);
+  const attributs = { classe: 'app systeme', type: 'button', 'data-systeme': id, 'aria-label': libelle, title: libelle, onclick: action };
   if (id === 'calendrier') {
     const jour = new Date();
-    const options = { timeZone: 'Europe/Paris' };
-    const semaine = jour.toLocaleDateString('fr-FR', { ...options, weekday: 'short' }).replace(/\.$/, '');
+    const options = { timeZone: fuseauReglages() }, locale = localeReglages();
+    const semaine = jour.toLocaleDateString(locale, { ...options, weekday: 'short' });
     return el('button', attributs,
       el('span', { classe: 'tuile cal-icone', 'aria-hidden': 'true' },
-        el('small', { texte: semaine[0].toLocaleUpperCase('fr-FR') + semaine.slice(1) + '.' }),
-        el('b', { texte: jour.toLocaleDateString('fr-FR', { ...options, day: 'numeric' }) })),
-      dansDock ? null : el('span', { classe: 'etiquette', texte: d.label }));
+        el('small', { texte: semaine.replace(/^./, (lettre) => lettre.toLocaleUpperCase(locale)) }),
+        el('b', { texte: jour.toLocaleDateString(locale, { ...options, day: 'numeric' }) })),
+      dansDock ? null : el('span', { classe: 'etiquette', texte: libelle }));
   }
   const dessin = id === 'reglages' ? rouePrincipale() : svg('svg', { viewBox: '0 0 24 24', class: 'ico-systeme', 'aria-hidden': 'true' }, d.chemins.map((c) => svg('path', { d: c })));
   return el('button', attributs,
     id === 'actualites' ? el('span', { classe: 'tuile actualites-icone', 'aria-hidden': 'true' }, dessin) : tuileSysteme(id, d.couleur, dessin),
-    id === 'actualites' ? el('span', { classe: 'actualites-pastille', hidden: true, 'aria-hidden': 'true' }) : null, dansDock ? null : el('span', { classe: 'etiquette', texte: d.label }));
+    id === 'actualites' ? el('span', { classe: 'actualites-pastille', hidden: true, 'aria-hidden': 'true' }) : null, dansDock ? null : el('span', { classe: 'etiquette', texte: libelle }));
 }
 
 function iconeDossier(dossier, apps) {
@@ -386,6 +388,11 @@ export function filtrerPagesMasquees(pages, masquees) {
 }
 
 export function fabriquerElementPage(d, it) {
+  if (it.type === 'systeme' && it.id === 'maison' && it.ongletMaison === 'Énergie') {
+    const maison = iconeSysteme('maison');
+    maison.dataset.maisonEnergie = 'true';
+    return maison;
+  }
   if (it.type === 'systeme') return iconeSysteme(it.id);
   if (it.type === 'app') return iconeApp(d.apps[it.id], { id: it.id });
   if (it.type === 'dossier') return iconeDossier(d.dossiers[it.id], d.apps);
@@ -504,16 +511,18 @@ function mesurerContenuPage(page) {
 }
 
 export function rendre(d, { privees = false, session = privees, profil = 'tout', placerApp = null, edition = false, masquees = lirePagesMasquees() } = {}) {
+  nomSynology = session && privees ? d.reglages.equipements?.synology ?? '' : '';
   arreterMinuteurs();                                   // les widgets de la vue précédente cessent d'interroger le serveur
   definirApps(d.apps, session);
   if (session) installerMaintienAccueil();
   ouverturesRecentes = new WeakMap();
   const pages = $('pages');
+  const dispositionVue = redirigerElectriciteHistorique(d);
   // La grille d’accueil se calcule avec la réserve du dock, même si la bibliothèque était ouverte.
   pages.querySelector('.bibliotheque-active')?.classList.remove('bibliotheque-active');
   const dimensions = dimensionsGrille();
   const { cols, portrait } = dimensions;
-  const visibles = filtrerPagesMasquees(pagesSelonProfil(d, { session, privees, profil }), masquees).map(({ p, i }) =>
+  const visibles = filtrerPagesMasquees(pagesSelonProfil(dispositionVue, { session, privees, profil }), masquees).map(({ p, i }) =>
     ({ p, i, elements: portrait ? projeterPage(p.elements, cols) : p.elements }));
   const debout = !portrait && $('ecran').clientHeight > $('ecran').clientWidth;   // téléphone ou tablette debout : la page entière doit tenir en hauteur
   const maximum = portrait || edition || debout ? Math.max(0, ...visibles.flatMap(({ elements }) => elements.map((it) => it.lig + it.h))) : 0;
@@ -522,16 +531,15 @@ export function rendre(d, { privees = false, session = privees, profil = 'tout',
   pages.replaceChildren();
   visibles.forEach(({ p, i, elements: places }, rang) => {
     const page = el('section', { classe: p.prive ? 'page privee' : 'page', 'aria-label': `Page ${rang + 1}` + (p.prive ? ' (privée)' : ''), 'data-p': i, 'data-page-id': p.id });
-    const elements = [...places].sort((a, b) => a.lig - b.lig || a.col - b.col);
+    const elements = places.toSorted((a, b) => a.lig - b.lig || a.col - b.col);
     const placee = grillePleine() && elements.every((it) => it.col + it.w <= cols);
     for (const it of elements) {
-      if (it.type === 'systeme' && it.id === 'atelier3d' && d.apps.imprimante?.href === ENTREE_IMPRIMANTE) continue;
-      if (it.type === 'systeme' && (!moduleDisponible(it.id) || ['maison', 'fichiers', 'electricite', 'atelier3d', 'freebox', 'synology'].includes(it.id) && !(session && privees))) continue;   // Calendrier et Actualités restent visibles (consultation publique)
+      if (it.type === 'systeme' && (!moduleDisponible(it.id) || ['maison', 'fichiers', 'electricite', 'freebox', 'synology'].includes(it.id) && !(session && privees))) continue;   // Calendrier et Actualités restent visibles (consultation publique)
       const noeud = fabriquerElementPage(d, it);
       if (!noeud) continue;
       noeud.classList.add('element'); noeud.style.setProperty('--i', String(page.childElementCount));
       if ((it.type === 'widget' || it.type === 'pile') && noeud.tabIndex < 0 && !noeud.querySelector('.sorties-ouvrir')) noeud.tabIndex = 0;
-      noeud.setAttribute('data-type', it.type); noeud.setAttribute('data-id', it.id);
+      noeud.setAttribute('data-type', it.type); noeud.setAttribute('data-id', it.ancienId ?? it.id);
       if (placee) { noeud.style.gridColumn = `${it.col + 1} / span ${it.w}`; noeud.style.gridRow = `${it.lig + 1} / span ${it.h}`; }
       else { noeud.style.gridColumn = `span ${Math.min(it.w, cols)}`; noeud.style.gridRow = `span ${it.h}`; }      // fenêtre étroite : les éléments se réempilent
       page.append(noeud);
@@ -590,10 +598,11 @@ export function rendre(d, { privees = false, session = privees, profil = 'tout',
     } }, tuileSysteme('bibliotheque', '',
       svg('svg', { viewBox: '0 0 24 24', class: 'icone-biblio' }, [[3.5, 3.5], [13.5, 3.5], [3.5, 13.5], [13.5, 13.5]].map(([x, y], i) => svg('rect', { x, y, width: 7, height: 7, rx: 2, class: 'biblio-c' + i })))));
   const dock = $('dock');
-  const ids = iconesDock(d.dock);
+  const ids = iconesDock(dispositionVue.dock);
   dock.replaceChildren(...ids.flatMap((id, i) => {
     const systeme = Object.hasOwn(SYSTEME, id) && !['actualites', 'freebox', 'synology'].includes(id);
     const a = systeme ? iconeSysteme(id, { dansDock: true }) : iconeApp(d.apps[id], { dansDock: true, id });
+    if (id === 'maison' && dispositionVue.maisonEnergieDock) a.dataset.maisonEnergie = 'true';
     a.setAttribute('data-dock', id);
     // Le séparateur précède Réglages, seul dans son groupe.
     const debutGroupe = i > 0 && id === 'reglages';

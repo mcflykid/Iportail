@@ -1,3 +1,5 @@
+import { montrerBulleDisque, masquerBulleDisque } from './infobulles-disques.js';
+import { moduleDisponible } from './modules-apps.js';
 import { creerCommandesLampe, envoyerCommandeLampe } from './maison-commandes.js';
 import { chargerFeuilleMaison, creerFeuilleLampe, installerAppuiLong } from './maison-lampe.js';
 import { ATELIER_MAISON, DEMO_ENERGIE, bilanEnergie, formatWh, joursEnergie } from './maison-energie.js';
@@ -9,11 +11,11 @@ import { carteFreebox } from './widgets-freebox.js';
 import { carteEnedis } from './widget-enedis.js';
 import { equiperFenetre, fermerFenetreReduite } from './fenetres.js';
 // Widgets du portail. Chacun reçoit son bloc et se remplit lui-même (sans innerHTML).
-import { el, svg, jsonGet, planifier, lienSur, tenirSurUneLigne, iconeMono, sansDonnees } from './dom.js';
-import { equipementServeur, equipementKobra, equipementReseau, equipementActualites, equipementActivite } from './widgets-maison.js';
+import { el, svg, jsonGet, planifier, lienSur, tenirSurUneLigne, iconeMono, sansDonnees, fermerAuClicExterieur } from './dom.js';
+import { equipementServeur, equipementReseau, equipementActualites, equipementActivite } from './widgets-maison.js';
 import { ouvrirDetailMeteo, texteVigilance } from './meteo-detail.js';
 import { lectureIOS } from './widget-lecture.js';
-import { formaterHeure, partiesHeure, temperature as enTemperature } from './region.js';
+import { formaterHeure, partiesHeure, fuseauReglages, localeReglages, temperature as enTemperature } from './region.js';
 import { api } from './connexion.js';
 import { dateParisMoisAnnee, actualiserSelectionAnnuelle } from './classement-interface.js';
 import { actionDetailConteneur, ageConteneur, aSurveiller, enService, statutSante } from './widgets-sante.js';
@@ -25,8 +27,7 @@ let compteur = 0;
 const carte = (classe, ...e) => el('article', { classe: 'carte ' + classe }, ...e);
 
 // ---------- Horloge : analogique façon iOS (par défaut) ou numérique ----------
-function heureDans(fuseau) {
-  const f = new Intl.DateTimeFormat('en-GB', { hour: 'numeric', minute: 'numeric', second: 'numeric', hourCycle: 'h23', timeZone: fuseau });
+function heureDans(f) {
   const o = {}; for (const p of f.formatToParts(new Date())) if (p.type !== 'literal') o[p.type] = Number(p.value);
   return { h: o.hour, m: o.minute, s: o.second };
 }
@@ -38,7 +39,7 @@ function horloge(w, it) {
 }
 function horlogeVilles(w, it) {
   const mondiale = w.config.variante === 'mondiale';
-  const fuseaux = mondiale ? w.config.fuseaux ?? VILLES_DEFAUT : [w.config.fuseau || 'Europe/Paris'];
+  const fuseaux = mondiale ? w.config.fuseaux ?? VILLES_DEFAUT : [w.config.fuseau || fuseauReglages()];
   const liste = el('ul', { classe: 'horloge-villes-liste' });
   const titre = mondiale ? 'Horloge mondiale' : villeDuFuseau(fuseaux[0]);
   const noeud = carte('horloge-villes', el('header', {}, el('h3', {}, iconeMono('activite'), el('span', { texte: titre }))), liste);
@@ -49,7 +50,7 @@ function horlogeVilles(w, it) {
     const heure = el('time');
     const date = el('small');
     liste.append(el('li', {}, mondiale ? el('span', { texte: ville, title: ville }) : null, heure, date));
-    const fd = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', timeZone: fuseau });
+    const fd = new Intl.DateTimeFormat(localeReglages(), { weekday: 'short', day: 'numeric', month: 'short', timeZone: fuseau });
     return (maintenant) => {
       heure.textContent = formaterHeure(maintenant, { fuseau });   // 24 h ou 12 h selon Langue et région
       heure.dateTime = maintenant.toISOString();
@@ -65,7 +66,7 @@ function horlogeVilles(w, it) {
   return noeud;
 }
 function horlogeAnalogique(w, it) {
-  const fuseau = w.config.fuseau || 'Europe/Paris', ville = (fuseau.split('/')[1] || fuseau).replace(/_/g, ' ');
+  const fuseau = w.config.fuseau || fuseauReglages(), ville = (fuseau.split('/')[1] || fuseau).replace(/_/g, ' ');
   const traits = Array.from({ length: 60 }, (_, i) => svg('line', { x1: 0, y1: i % 5 === 0 ? -80 : -88, x2: 0, y2: -92, class: i % 5 === 0 ? 'cad-heure' : 'cad-minute', transform: `rotate(${i * 6})` }));
   const chiffres = [[12, 0, -64], [3, 64, 0], [6, 0, 64], [9, -64, 0]].map(([n, x, y]) => svg('text', { x, y, class: 'cad-chiffre', 'text-anchor': 'middle', 'dominant-baseline': 'central', texte: String(n) }));
   const aigH = svg('line', { x1: 0, y1: 8, x2: 0, y2: -46, class: 'cad-aig-h' }), aigM = svg('line', { x1: 0, y1: 10, x2: 0, y2: -68, class: 'cad-aig-m' });
@@ -77,9 +78,10 @@ function horlogeAnalogique(w, it) {
   const noeud = carte('horloge-ios' + (it.w >= 4 ? ' large' : ''), el('div', { classe: 'cad-zone' }, cadran), it.w >= 4 ? el('div', { classe: 'cad-texte' }, numerique, date) : null);
   if (w.config.variante) noeud.dataset.cadran = w.config.variante === 'analogique-sombre' ? 'sombre' : 'clair';
   noeud.setAttribute('role', 'img');
-  const fd = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: fuseau });
+  const formatHorloge = new Intl.DateTimeFormat('en-GB', { hour: 'numeric', minute: 'numeric', second: 'numeric', hourCycle: 'h23', timeZone: fuseau });
+  const fd = new Intl.DateTimeFormat(localeReglages(), { weekday: 'long', day: 'numeric', month: 'long', timeZone: fuseau });
   function tick() {
-    const { h, m, s } = heureDans(fuseau);
+    const { h, m, s } = heureDans(formatHorloge);
     aigH.setAttribute('transform', `rotate(${(h % 12) * 30 + m * 0.5})`);
     aigM.setAttribute('transform', `rotate(${m * 6 + s * 0.1})`);
     aigS.setAttribute('transform', `rotate(${s * 6})`);
@@ -93,18 +95,16 @@ function horlogeAnalogique(w, it) {
 // ---------- Horloge numérique : heure bleue, minutes roses, croisement violet ----------
 function horlogeNumerique(w, it) {
   const id = 'mm-' + (++compteur);
-  const fuseau = w.config.fuseau || 'Europe/Paris';
+  const fuseau = w.config.fuseau || fuseauReglages();
   const hh = svg('text', { x: 12, y: 82 }), mm = svg('text', { x: 52, y: 116 });
   const hhSur = svg('text', { class: 'chiffre croise', x: 12, y: 82, 'clip-path': `url(#${id})` });
   const mmForme = svg('text', { class: 'chiffre', x: 52, y: 116 });
   hh.setAttribute('class', 'chiffre h'); mm.setAttribute('class', 'chiffre m');
   const dessin = svg('svg', { viewBox: '2.5 1 148 148', 'aria-hidden': 'true' },
     svg('defs', {}, svg('clipPath', { id }, mmForme)), mm, hh, hhSur);
-  const date = el('div', { classe: 'date' });
   const noeud = carte('horloge', el('div', { classe: 'heure' }, dessin));
   noeud.setAttribute('role', 'img');
   // Chiffres seuls : en-GB évite le « 17 h » du format français.
-  const fd = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', timeZone: fuseau });
   const fl = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'full', timeStyle: 'short', timeZone: fuseau });
   function tick() {
     const n = new Date();
@@ -298,25 +298,6 @@ function vitrine(w, it) {
   return noeud;
 }
 const nombreFr = new Intl.NumberFormat('fr-FR');
-const mention = (d) => (d.demo ? el('p', { classe: 'etat', texte: 'Données de démonstration' }) : null);
-
-function lecture(w) {
-  const corps = el('div', { classe: 'lecture-corps' });
-  const noeud = carte('lecture', el('header', {}, el('h3', {}, iconeMono('lecture'), el('span', { texte: w.label }))), corps);
-  vivant(noeud, '/api/widget/lecture', (d) => {
-    if (!d.lectures.length) { corps.replaceChildren(el('p', { classe: 'repos', texte: 'Aucune lecture en cours' }), mention(d)); return; }
-    const l = d.lectures[0];
-    corps.replaceChildren(
-      el('div', { classe: 'lecture-ligne' }, affiche({ titre: l.titre, imageId: l.imageId }),
-        el('div', { classe: 'lecture-texte' }, el('strong', { texte: l.titre }), el('span', { texte: l.sousTitre || '' }),
-          el('span', { classe: 'etat-lecture', texte: l.etat === 'pause' ? 'En pause' : 'En lecture' }))),
-      el('div', { classe: 'barre', role: 'progressbar', 'aria-valuenow': Math.round(l.progression), 'aria-valuemin': 0, 'aria-valuemax': 100 },
-        (() => { const b = el('i'); b.style.width = Math.max(0, Math.min(100, l.progression)) + '%'; return b; })()),
-      d.lectures.length > 1 ? el('p', { classe: 'etat', texte: `+ ${d.lectures.length - 1} autre(s) lecture(s)` }) : null);
-  }, { toutes: 10 });
-  return noeud;
-}
-
 const MOIS_COURT = new Intl.DateTimeFormat('fr-FR', { weekday: 'short' });
 const dateParis = new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Europe/Paris' });
 function jourParis() {
@@ -370,14 +351,16 @@ function disques(w, it) {
   const montrer = (b) => {
     const t = b.dataset.temperature, etat = ETATS_BAIE[b.dataset.etat] ?? 'État inconnu';
     bulle.replaceChildren(el('strong', { texte: b.dataset.nom }), el('span', { classe: 'bulle-total', texte: b.dataset.etat === 'vide' ? 'Baie vide' : [etat, t ? `${t} °C` : 'température inconnue'].join(' · ') }));
-    bulle.hidden = false;
-    const cadre = noeud.getBoundingClientRect(), r = b.getBoundingClientRect(), moitie = bulle.offsetWidth / 2;
-    bulle.style.setProperty('--x', Math.min(Math.max(r.left - cadre.left + r.width / 2, moitie + 6), cadre.width - moitie - 6) + 'px');
-    bulle.style.setProperty('--y', (r.top - cadre.top + 8) + 'px');   // dans le haut de la carte (elle coupe ce qui dépasse)
+    montrerBulleDisque(bulle, b);
   };
   baies.addEventListener('pointerover', (e) => { const b = e.target.closest?.('.baie'); if (b && baies.contains(b)) montrer(b); });
   baies.addEventListener('focusin', (e) => { const b = e.target.closest?.('.baie'); if (b) montrer(b); });
-  for (const ev of ['pointerleave', 'focusout']) baies.addEventListener(ev, () => { bulle.hidden = true; });
+  baies.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch') masquerBulleDisque(bulle); });
+  baies.addEventListener('focusout', e => { if (!baies.contains(e.relatedTarget)) masquerBulleDisque(bulle); });
+  baies.addEventListener('pointerdown', e => {
+    const baie = e.target.closest?.('.baie');
+    if (e.pointerType === 'touch' && baie) { baie.focus({ preventScroll: true }); montrer(baie); }
+  });
   const afficher = (d) => {
     titreTexte.textContent = d.nom;
     if (petit) {
@@ -554,7 +537,7 @@ export function etatConteneur(c, erreur = false) {
 export function trierConteneursParCpu(elements) {
   const rang = (c) => (c?.etat !== 'running' ? 2 : Number.isFinite(c.cpu) ? 0 : 1);
   const cpu = (c) => (Number.isFinite(c?.cpu) ? Math.round(c.cpu * 10) : -1);
-  return [...elements].sort((a, b) => rang(a) - rang(b) || cpu(b) - cpu(a) || String(a.nom).localeCompare(String(b.nom), 'fr'));
+  return elements.toSorted((a, b) => rang(a) - rang(b) || cpu(b) - cpu(a) || String(a.nom).localeCompare(String(b.nom), 'fr'));
 }
 
 function conteneurs(w) {
@@ -614,10 +597,6 @@ const STATS = {
   'prive-stats-disques': { suffixe: 'disques', titre: 'Disques', unite: 'o/s' },
   'prive-stats-freebox': { suffixe: 'freebox', titre: 'Débits Freebox', unite: 'kB/s' },
   'prive-stats-equipements': { suffixe: 'equipements', titre: 'Températures des équipements', unite: '°C' },
-  'prive-stats-buse': { suffixe: 'buse', titre: 'Buse', unite: '°C' },
-  'prive-stats-plateau': { suffixe: 'plateau', titre: 'Plateau', unite: '°C' },
-  'prive-stats-ace-humidite': { suffixe: 'ace-humidite', titre: 'Humidité ACE 2 Pro', unite: '%' },
-  'prive-stats-ace-temperature': { suffixe: 'ace-temperature', titre: 'Température ACE 2 Pro', unite: '°C' },
   'prive-stats-temperatures': { suffixe: 'temperatures', titre: 'Températures', unite: '°C' },
 };
 const fenetresStats = { '24h': '24 h', '7j': '7 jours', '30j': '30 jours' };
@@ -800,7 +779,7 @@ function statsPrivees(w, it) {
   const ancien = el('p', { classe: 'stats-ancien', hidden: true, texte: 'Données anciennes' });
   const resume = el('p', { classe: 'stats-resume' });
   const tableau = el('table', { classe: 'sr-only' });
-  const machine = tenirSurUneLigne(el('span', { classe: 'stats-machine', hidden: historiqueAppareils || ['buse', 'plateau', 'ace-humidite', 'ace-temperature'].includes(metadonnees.suffixe), texte: 'Serveur' }), 8);
+  const machine = tenirSurUneLigne(el('span', { classe: 'stats-machine', hidden: historiqueAppareils, texte: 'Serveur' }), 8);
   const cartes = el('div', { classe: 'stats-cartes' });
   const noeud = carte('prive-stats ' + (grand ? 'stats-grand' : 'stats-moyen') + (compactSansNoms ? ' stats-sans-noms' : '') + (enorme ? ' stats-enorme' : ''),
     el('header', {}, titre, machine, el('span', { classe: 'stats-periode', texte: fenetresStats[periode] })),
@@ -1026,7 +1005,7 @@ function celluleCpu(cpu) {
 }
 
 // Icône devant le titre d'un widget de conteneur : l'icône de l'app du même nom si elle existe, sinon un petit cube générique.
-const ALIAS_ICONES = { 'anycubic-cloud-page': 'imprimante', 'anycubic-caddy': 'imprimante', anycubic: 'imprimante', caddy: 'imprimante', 'proxy-portail': 'socket-proxy', 'proxy-serveur': 'socket-proxy' };
+const ALIAS_ICONES = { 'proxy-portail': 'socket-proxy', 'proxy-serveur': 'socket-proxy' };
 const ICONES_DIRECTES = { portail: '/assets/icons/portail.png',
   ...Object.fromEntries([...SERVICES_RICHES, 'qbittorrent', 'gluetun', 'cloudflared'].map((nom) => [nom, '/assets/icons/' + nom + '.svg'])) };
 const normaliser = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -1191,7 +1170,41 @@ function conteneurWidget(w, it) {
 
 const APPAREILS = { enedis: 'Électricité', freebox: 'Freebox', netgear: 'NetGear GS308E', imprimante: 'Imprimante HP', synology: 'Synology', playstation: 'PlayStation', xbox: 'Xbox', appletv: 'Apple TV' };
 // Appareils dont le widget montre des valeurs détaillées (même affichage que les services) ; les autres (NetGear) n'ont qu'une pastille d'état.
-const APPAREILS_RICHES = new Set(['imprimante']);
+// L’imprimante a une disposition adaptée à sa taille, indépendante des métriques Docker.
+function imprimanteWidget(w, it) {
+  const petit = it.w === 2;
+  const etat = el('span', { classe: 'hp-widget-etat', texte: 'Connexion…' });
+  const encres = el('div', { classe: 'hp-widget-encres' });
+  const details = el('div', { classe: 'hp-widget-details' });
+  const noeud = carte('prive-carte widget-imprimante',
+    el('header', {}, el('h3', {}, svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' },
+      svg('path', { d: 'M7 8V3h10v5M7 17H3V8h18v9h-4M7 14h10v7H7z' })),
+      el('span', { texte: w.label || 'Imprimante HP' }))), etat, encres, details);
+  noeud.dataset.format = petit ? 'petit' : 'moyen';
+  const montrer = (valeurs = []) => {
+    const lire = cle => valeurs.find(v => v.libelle === cle)?.valeur;
+    etat.textContent = typeof lire('État') === 'string' ? lire('État') : 'État inconnu';
+    etat.title = etat.textContent;
+    encres.replaceChildren(...CARTOUCHES.map(([cle, nom, teinte]) => {
+      const v = lire(cle), connu = Number.isFinite(v) && v >= 0 && v <= 100;
+      const jauge = connu ? el('progress', { max: '100', value: String(v), 'aria-label': 'Encre ' + nom.toLowerCase() })
+        : el('span', { classe: 'hp-widget-inconnue', 'aria-label': 'Niveau inconnu' });
+      return el('div', { classe: 'hp-widget-cartouche', 'data-teinte': teinte },
+        el('span', { texte: nom }), el('strong', { texte: connu ? nombreMetrique.format(v) + ' %' : '—' }), jauge);
+    }));
+    details.replaceChildren(...[['Impressions', lire('Impressions')], ['Connexion', lire('Connexion')]]
+      .filter(([, v]) => v !== undefined && v !== null)
+      .map(([cle, v]) => el('div', {}, el('span', { texte: cle }), el('b', { texte: String(v) }))));
+  };
+  montrer();
+  async function actualiser() {
+    try { const d = await partage('/admin/api/prive/service/imprimante', 4000); montrer(d.valeurs); }
+    catch { etat.textContent = 'Lecture indisponible'; }
+  }
+  void actualiser(); planifier(actualiser, 30_000);
+  return noeud;
+}
+
 const ETATS_APPAREILS = { ok: ['vert', 'En ligne'], 'hors-ligne': ['rouge', 'Hors ligne'], inconnu: ['gris', 'État inconnu'] };
 function appareilWidget(w, it) {
   const id = w.config.appareil;
@@ -1202,17 +1215,21 @@ function appareilWidget(w, it) {
   if (APPAREILS_MULTIMEDIAS.includes(id)) return carteAppareilMultimedia(w.label || APPAREILS[id], id, it,
     el('img', { classe: 'ctr-icone', src: '/assets/icons-v2/' + id + '.svg', alt: '', draggable: 'false' }),
     () => partage('/admin/api/prive/service/' + id, 20_000));
-  if (APPAREILS_RICHES.has(id)) return conteneurWidget({ ...w, label: w.label || APPAREILS[id], config: { ...w.config, conteneur: id, service: id } }, it);
+  if (id === 'imprimante') return imprimanteWidget(w, it);
   const pastille = el('i', { classe: 'badge-etat gris', role: 'img', 'aria-label': 'État inconnu' });
   // L'état s'écrit aussi en toutes lettres : une simple pastille n'était pas reconnaissable (audit du 25/11/2026).
-  const libelleEtat = el('p', { classe: 'appareil-etat', role: 'status', texte: 'Chargement…' });
+  const libelleEtat = el('p', { classe: 'appareil-simple-etat', role: 'status', texte: 'Chargement…' });
   const noeud = carte('prive-carte appareil-simple', el('header', {}, el('h3', {}, iconeMono('appareil'), el('span', { texte: w.label || APPAREILS[id], title: w.label || APPAREILS[id] }))), libelleEtat, pastille);
   function afficher(etat, ms) {
-    const [couleur, texte] = ETATS_APPAREILS[etat] || ETATS_APPAREILS.inconnu;
+    const etatValide = Object.hasOwn(ETATS_APPAREILS, etat) ? etat : 'inconnu';
+    const [couleur, texte] = ETATS_APPAREILS[etatValide];
     pastille.className = `badge-etat ${couleur}`;
     pastille.setAttribute('aria-label', texte);
     pastille.title = texte;
-    libelleEtat.textContent = Number.isFinite(ms) && etat === 'ok' ? `${texte} · ${ms} ms` : texte;
+    const detail = Number.isFinite(ms) && etatValide === 'ok' ? `${texte} · ${ms} ms` : texte;
+    libelleEtat.dataset.etat = etatValide;
+    libelleEtat.textContent = detail;
+    libelleEtat.title = detail;
   }
   async function maj() {
     try { const d = await partage('/admin/api/prive/appareil/' + id, 10_000); afficher(d.etat, d.ms); }
@@ -1847,7 +1864,7 @@ export function cameraWidget(w, { rafraichir = true, w: largeur, h: hauteur, ape
       surFermeture?.();
     };
     dialogue.addEventListener('close', fin);
-    dialogue.addEventListener('click', (e) => { if (e.target === dialogue) dialogue.close(); });
+    fermerAuClicExterieur(dialogue);
     document.body.append(dialogue);
     equiperFenetre(dialogue, barre, { id: 'camera', titre, privee: true, conserver: false,
       source: noeud, rappel: () => { if (noeud.isConnected) ouvrirDirect(); } });
@@ -1869,7 +1886,6 @@ const REGISTRE = {
   'prive-services': widgetSupervisionServices,
   'prive-conteneurs': conteneurs, 'prive-conteneurs-sante': conteneursSante, 'prive-conteneur': conteneurWidget, 'prive-catalogue': widgetCatalogue,
   'prive-machines': widgetMachines, 'prive-serveur': equipementServeur, 'prive-reseau': equipementReseau, actualites: equipementActualites, 'prive-actualites': equipementActualites, 'prive-activite': equipementActivite,
-  'prive-imprimante3d': equipementKobra, 'prive-ace': equipementKobra,
   'prive-appareil': appareilWidget, 'prive-consommation': consommationWidget, 'prive-lumieres': lumieresWidget, 'prive-camera': cameraWidget,
   ...Object.fromEntries(Object.keys(STATS).map((type) => [type, statsPrivees])),
   horloge, meteo,
@@ -1884,13 +1900,27 @@ export const definirApps = (apps, session = false) => { appsConnues = apps || {}
 const normal = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
 function appDuWidget(w) {
   const choix = w.config && w.config.app;
-  if (choix === 'aucune') return null;
   if (choix && appsConnues[choix]) return appsConnues[choix];
-  if (w.type === 'media-recents' || w.type === 'media-livres') return null;
-  const parType = { lecture: 'plex', 'media-classement': 'plex', 'media-historique': 'plex' };
+  const prive = sessionWidgets;
+  const natifs = {
+    horloge: 'horloge', meteo: 'meteo', sorties: 'calendrier',
+    actualites: 'actualites', 'prive-actualites': 'actualites',
+    'prive-serveur': w.config?.machine === 'synology' ? 'synology' : w.config?.machine === 'freebox' ? 'freebox' : 'serveur',
+    'prive-reseau': 'reseau', 'prive-lumieres': 'maison', 'prive-camera': 'maison',
+    'prive-consommation': 'maison', 'prive-activite': 'maison', 'prive-machines': 'serveur', 'prive-conteneurs': 'serveur',
+    'prive-services': 'serveur', 'prive-conteneurs-sante': 'serveur',
+    disques: w.config?.source === 'synology' ? 'synology' : 'serveur',
+  };
+  const appareil = w.config?.appareil;
+  const idNatif = w.type === 'prive-appareil' ? ({ imprimante: 'hp', enedis: 'maison', netgear: 'reseau' }[appareil] || appareil)
+    : w.type.startsWith('prive-stats-') ? 'serveur' : natifs[w.type];
+  if (idNatif && moduleDisponible(idNatif) && (prive || ['meteo', 'horloge', 'actualites', 'calendrier'].includes(idNatif))) {
+    return { systeme: idNatif };
+  }
+  const parType = { lecture: 'plex', 'media-recents': 'plex', 'media-livres': 'kavita', 'media-classement': 'plex', 'media-historique': 'plex' };
   if (parType[w.type] && appsConnues[parType[w.type]]) return appsConnues[parType[w.type]];
   if (w.type === 'disques' && w.config.source === 'synology') return appsConnues.synology || null;
-  if (w.type === 'prive-conteneur' || w.type === 'prive-appareil') {
+  if (w.type === 'prive-conteneur' || w.type === 'prive-appareil' || w.type === 'prive-catalogue') {
     const noms = [w.config.service, w.config.conteneur, w.config.appareil].map(normal).filter(Boolean);
     for (const [id, a] of Object.entries(appsConnues)) if (noms.includes(normal(id)) || noms.includes(normal(a.label))) return a;
   }
@@ -1900,7 +1930,16 @@ function appDuWidget(w) {
 // dans un nouvel onglet quand on le touche. Sans réglage, il reste un simple affichage (Plex / Kavita récents, etc. aussi).
 function attacherLien(noeud, w) {
   if (['prive-services', 'prive-camera', 'meteo', 'prive-lumieres', 'actualites', 'prive-actualites'].includes(w.type) || w.type.startsWith('prive-stats-')) return noeud;
-  const app = appDuWidget(w), href = app && lienSur(app.href);
+  const app = appDuWidget(w);
+  if (app?.systeme) {
+    noeud.dataset.systeme = app.systeme;
+    noeud.title = 'Ouvrir l’app';
+
+    noeud.tabIndex = 0; noeud.setAttribute('role', 'link');
+    noeud.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target === noeud) noeud.click(); });
+    return noeud;
+  }
+  const href = app && lienSur(app.href);
   if (!href) return noeud;
   const ouvrir = () => { if (!document.body.classList.contains('edition')) window.open(href, '_blank', 'noopener,noreferrer'); };
   noeud.dataset.lienWidget = href;

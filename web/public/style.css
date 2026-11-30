@@ -2,7 +2,11 @@
   --verre-voile: blur(7px);
   --verre-commande: blur(14px) saturate(1.2);
   --verre-surface: blur(22px) saturate(1.35);
+  --verre-min-surface: 4px;
+  --verre-plage-surface: 26px;
 }
+dialog:modal { overscroll-behavior: contain; }
+dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
 body.verre-renforce {
   --verre-surface: blur(var(--flou-verre-large)) saturate(calc(1 + .5 * var(--force-verre)));
 }
@@ -136,17 +140,8 @@ html:not([data-entree='pointeur']) .dossier-grille .app:focus-visible .tuile { b
 .sans-js { position: fixed; z-index: 20; top: 40%; left: 0; right: 0; text-align: center; color: #fff; font-size: 18px; text-shadow: 0 1px 4px rgba(0, 0, 0, .5); }
 /* ---------- Widgets alimentés par les sources ---------- */
 .hors-ligne::after { content: 'Données indisponibles'; position: absolute; right: 10px; top: 8px; font-size: 10.5px; color: #b3261e; background: rgba(255, 255, 255, .85); padding: 2px 6px; border-radius: 6px; }
-.lecture, .disques { background: #2c2c2e; color: #fff; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
-.lecture-corps { display: flex; flex-direction: column; gap: 8px; flex: 1; justify-content: center; }
-.repos { font-size: 14px; font-weight: 600; color: #d1d1d6; text-align: center; }
-.lecture .etat, .disques .etat { color: var(--verre-texte-2); }
-.lecture-ligne { display: flex; gap: 10px; align-items: center; }
-.lecture-ligne .affiche { width: 46px; flex: none; max-height: none; }
-.lecture-texte { display: flex; flex-direction: column; min-width: 0; gap: 2px; font-size: 12px; }
-.lecture-texte strong { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.etat-lecture { color: #e5a00d; font-weight: 600; }
-.barre { height: 5px; border-radius: 3px; background: rgba(255, 255, 255, .2); overflow: hidden; }
-.barre i { display: block; height: 100%; background: #e5a00d; }
+.disques { background: #2c2c2e; color: #fff; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
+.disques .etat { color: var(--verre-texte-2); }
 
 .carte.sorties { display: flex; flex-direction: column; gap: 4px; }
 .carte.sorties > ul { flex: 1; min-height: 0; list-style: none; padding: 0; display: flex; flex-direction: column; justify-content: space-between; }
@@ -234,7 +229,7 @@ html:not([data-entree='pointeur']) .dossier-grille .app:focus-visible .tuile { b
 .media, .carte.classement, .carte.historique { background: var(--verre-clair); }
 .rangs li { background: rgba(255, 255, 255, .38); }
 .nav { background: rgba(60, 60, 67, .14); }
-.lecture, .disques, .prive-carte { background: var(--verre-sombre); border-color: rgba(255, 255, 255, .16); color: #fff; }
+.disques, .prive-carte { background: var(--verre-sombre); border-color: rgba(255, 255, 255, .16); color: #fff; }
 .baie { background: rgba(255, 255, 255, .16); } .baie.vide { background: rgba(255, 255, 255, .07); }
 /* Météo : comme l'app Météo d'Apple */
 .meteo { background: linear-gradient(180deg, rgba(64, 138, 232, .93) 0%, rgba(138, 188, 246, .9) 100%); color: #fff; border-color: rgba(255, 255, 255, .35); }
@@ -597,7 +592,7 @@ body:not(.edition):not(.reduire-animations) .page.defilement-actif > .element {
 body.verre-renforce {
   --force-verre: .55;
   /* Intensité du verre : 0 % = presque opaque et peu flou ; 100 % = très transparent et très flou (l'effet se voit nettement). */
-  --flou-verre-large: calc(4px + 26px * var(--force-verre));
+  --flou-verre-large: calc(var(--verre-min-surface) + var(--verre-plage-surface) * var(--force-verre));
   --flou-verre-fin: calc(1px + 3px * var(--force-verre));
   --reflet-verre: rgb(255 255 255 / calc(.16 + .28 * var(--force-verre)));
   --verre-ton: rgb(245 249 255 / calc(.9 - .5 * var(--force-verre)));
@@ -762,8 +757,6 @@ body.sombre .menu-contextuel .menu-danger { color: #ff858a; }
   letter-spacing: -.02em;
   font-variant-numeric: tabular-nums;
 }
-.prive-carte.conteneur .metrique .barre { width: 70%; margin-inline: auto; }
-.prive-carte.conteneur .metrique-cpu .barre { display: none; }
 .prive-carte.conteneur .metrique.valeur-longue > b { font-size: 12.5px; line-height: 1.15; }
 .prive-carte.conteneur .metrique-ip > b { color: #fff; font-size: 12px; }   /* toutes les valeurs sont blanches : jamais de couleur d'accent (l'IP n'est plus rose / rouge) */
 .prive-carte.conteneur .metriques { display: grid; min-width: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 8px; }
@@ -938,8 +931,10 @@ body[data-icones="sombre"] :where(#pages) .chaleur-legende i[data-n='4'] { backg
 .chaleur-bulle .bulle-total { margin-bottom: 3px; color: #ffd596; font-size: 11.5px; }
 .chaleur-bulle.dessous { transform: translate(-50%, 0); }
 .chaleur-bulle.flottante { position: fixed; left: var(--x, 0); top: var(--y, 0); z-index: 100000; transform: translateX(-50%); }
-.disques .chaleur-bulle { max-width: none; flex-direction: row; align-items: baseline; gap: 8px; white-space: nowrap; }
-.disques .chaleur-bulle .bulle-total { margin: 0; }
+:is(.disques, .synology-baies) .chaleur-bulle { flex-direction: row; align-items: baseline; gap: 2px 8px; }
+:is(.disques, .synology-baies) .chaleur-bulle .bulle-total { margin: 0; }
+.disques .chaleur-bulle { max-width: none; white-space: nowrap; }
+.synology-baies .chaleur-bulle { width: max-content; max-width: 92%; flex-wrap: wrap; overflow-wrap: anywhere; }
 
 
 .liste-paginee .telechargements { flex: 1; }
@@ -1065,7 +1060,7 @@ body.reduire-animations .lumiere { transition: none; }
 
 /* Message d'état d'un widget (« Service indisponible », « Aucun téléchargement »…) : centré horizontalement et verticalement dans la carte. */
 
-.tele-vide, .repos, .stats-vide { text-align: center; }
+.tele-vide, .stats-vide { text-align: center; }
 
 /* Widget avec site de référence : toucher = ouvrir le service (comme Homepage). */
 .carte.cliquable { cursor: pointer; }
@@ -1540,13 +1535,14 @@ body:not(.edition) #points .point.prive.actif::before { background: #ff453a; }
   content: '';
   position: absolute;
   inset: 0;
-  background: inherit;
-  background-image: var(--image-nuit, inherit);
-  filter: var(--filtre-nuit, none);
+  background: transparent center / cover no-repeat;
+  background-position: inherit;
+  background-image: var(--image-nuit, none);
   opacity: 0;
   transition: opacity .30s ease;
 }
-#fond { --filtre-nuit: brightness(.62); }
+/* WebKit peut perdre le rendu de l’image si un deuxième filtre est appliqué sur le voile. */
+#fond { --image-nuit: linear-gradient(rgb(0 0 0 / .38), rgb(0 0 0 / .38)); }
 #fond-prive { --image-nuit: url('/assets/fonds/prive-nuit.jpg'); }
 body.sombre :is(#fond, #fond-prive)::after { opacity: 1; }
 
@@ -1691,9 +1687,6 @@ body.reduire-animations dialog:is(.connexion-carte, .maison-fenetre, .fichiers-f
 .horloge svg { display: block; width: 100%; height: 100%; }
 .chiffre { font-size: 80px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .chiffre.h { fill: var(--h); } .chiffre.m { fill: var(--m); } .chiffre.croise { fill: var(--croise); }
-.horloge .date { position: absolute; left: 10px; right: 10px; bottom: 12px; text-align: center; font-size: 13.5px; font-weight: 600; color: rgba(0, 0, 0, .62); white-space: nowrap; overflow: hidden; }
-body.sombre .horloge .date,
-body[data-icones="sombre"] :where(#pages) .horloge .date { color: rgba(255, 255, 255, .72); }
 
 /* L’image couvre la tuile entière. Le tracé reste visible si le PNG est indisponible. */
 .tuile > img.image-systeme { display: none; width: 100%; height: 100%; border-radius: 0; }
@@ -1709,30 +1702,30 @@ body[data-icones="sombre"] :where(#pages) .carte { border: 0; box-shadow: inset 
 @supports (corner-shape: superellipse(2)) { .carte { corner-shape: superellipse(2.4); } }
 
 /* Mode clair : les widgets à texte blanc gardent un verre sombre (ou bleu pour la Météo) ; sur le verre blanc commun leur texte était illisible. */
-body:not(.sombre).verre-renforce :is(.lecture, .disques, .prive-carte) { --verre-ton: rgb(28 30 40 / calc(.92 - .3 * var(--force-verre))); }
+body:not(.sombre).verre-renforce :is(.disques, .prive-carte) { --verre-ton: rgb(28 30 40 / calc(.92 - .3 * var(--force-verre))); }
 body:not(.sombre, [data-icones="sombre"]).verre-renforce .meteo { --verre-ton: rgb(52 118 210 / .9); }
 
 /* Centre de notifications et annonces réservés à la session administrateur. Plus de cloche dans la barre d'état depuis le
    25 novembre 2026 : le centre s'ouvre depuis la tuile « Notifications » du Centre de contrôle (web/public/centre-controle.js). */
-.badge-notifications {
+.badge-notifications, .app > .tuile > .badge-etat.rouge {
   position: absolute;
   z-index: 3;
-  inset: -4px -5px auto auto;
+  inset: -9px -9px auto auto;
   min-width: 21px;
   min-height: 21px;
   padding: 2px 4px;
   display: grid;
   place-items: center;
   border-radius: 999px;
-  border: 1px solid #ff9e98;
+  border: 1px solid rgb(255 255 255 / .4);
   color: #fff;
-  background: #bf251c;
-  font: 700 11px/1 system-ui, sans-serif;
+  background: #d5241c;
+  font: 700 12px/1 system-ui, sans-serif;
   pointer-events: none;
 }
-.app > .badge-notifications { inset-inline-end: calc(50% - min(28px, 50%) - 8px); }
-#pages .page > .app > .badge-notifications { inset-inline-end: calc(50% - min(calc(28px * var(--zoom-el, 1)), 50%) - 8px); }
-body.sans-pastilles :is(.app, [data-biblio-app]) > .badge-notifications,
+.app > .tuile:has(> .badge-notifications) { position: relative; }
+.tuile:has(> .badge-notifications) > .badge-etat { display: none; }
+body.sans-pastilles .app .badge-notifications,
 body.sans-pastilles-biblio .bibliotheque .badge-notifications { display: none; }
 
 /* La feuille et les cartes reprennent le verre du portail et ses réglages d’accessibilité. */
@@ -2679,25 +2672,6 @@ body.sombre .choix-ios-dialogue {
 .equipement-centre .equipement-mesures .metrique { justify-content: center; }
 .equipement-centre .equipement-mesures .metrique > b { font-size: 18px; }
 .equipement-serveur-grand .equipement-mesures .metrique { min-height: 44px; }
-.equipement-ace-grand .equipement-interieur { display: flex; flex-direction: column; gap: 8px; }
-.equipement-ace-multi .equipement-interieur {
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; align-items: start; gap: 6px;
-}
-.equipement-ace-compact-multi .equipement-interieur { display: block; }
-.ace-boitier { margin-block: 4px; }
-.ace-boitier h4 { margin: 0 0 4px; }
-.equipement-ace-multi .ace-boitier .equipement-mesures { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
-.equipement-ace-multi .ace-boitier .metrique { padding: 3px 2px; }
-.ace-tableau-compact { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 9px; }
-.ace-tableau-compact th, .ace-tableau-compact td { padding: 3px 2px; text-align: center; white-space: nowrap; }
-.ace-tableau-compact thead th:first-child, .ace-tableau-compact tbody th { width: 40%; text-align: start; font-weight: 550; }
-.ace-tableau-compact td { font-size: 10px; font-weight: 650; }
-.equipement-ace-grand .ace-courbe {
-  flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 6px;
-  border-radius: var(--tuile-rayon); background: var(--tuile-fond); padding: 10px; font-size: 11px;
-}
-.ace-courbe svg { flex: 1; min-height: 0; width: 100%; }
-
 body[data-icones="transparent"] :is(#pages, #dock) .tuile,
 [data-style-apercu="transparent"] .tuile {
   background: rgb(240 245 255 / .23); border-color: rgb(255 255 255 / .58);
@@ -3110,7 +3084,7 @@ body.contraste {
 }
 body.sombre.contraste { --opaque-lisere: #bcbcc3; --texte-2: #e0e0e5; }
 body[data-icones="sombre"].contraste :where(#pages) { --opaque-lisere: #bcbcc3; --texte-2: #e0e0e5; }
-body:not(.sombre):is(.contraste, .transparence-reduite) .carte:is(.lecture, .lecture-ios, .disques, .prive-carte):not(.prive-stats) {
+body:not(.sombre):is(.contraste, .transparence-reduite) .carte:is(.lecture-ios, .disques, .prive-carte):not(.prive-stats) {
   --opaque-carte: #18181b;
   --opaque-lisere: rgb(255 255 255 / .55);
   --texte-2: #e0e0e5;
@@ -3699,7 +3673,7 @@ body:not(.sombre, [data-icones="sombre"]) .prive-carte.conteneur.serveur-variant
   background: var(--serveur-tuile);
   white-space: nowrap;
 }
-.serveur-baies small { font-size: 9px; overflow: hidden; text-overflow: ellipsis; }
+.serveur-variante .serveur-baies small { color: inherit; font-size: 9px; overflow: hidden; text-overflow: ellipsis; }
 .serveur-baies > span { opacity: .65; }
 .serveur-baies > button { cursor: pointer; }
 .serveur-baies > button[aria-pressed="true"],
@@ -3739,6 +3713,10 @@ body:not(.sombre, [data-icones="sombre"]) .prive-carte.conteneur.serveur-variant
   .serveur-variante[data-format="moyen"][data-variante="synology-sante"] .serveur-mesures,
   .serveur-variante[data-format="moyen"][data-variante="freebox-thermique"] .serveur-mesures {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  /* Six sondes Freebox doivent tenir au-dessus des mesures de ventilation en 4 × 2. */
+  .serveur-variante[data-format="moyen"][data-variante="freebox-thermique"] .serveur-bloc:first-child .serveur-mesures {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 @container (min-width: 232px) {
@@ -3860,7 +3838,7 @@ body dialog.fenetre-plein-ecran:is(.fichiers-fenetre, .cal-fenetre, .maison-fene
 .cal-recherche svg { flex: none; color: var(--cal-secondaire); }
 .cal-recherche input { width: 100%; min-width: 0; min-height: 38px; border: 0; background: transparent; color: inherit; font: inherit; }
 .cal-recherche input:focus-visible { border-radius: 10px; }
-.cal-corps { display: block; min-height: 0; flex: 1; overflow: auto; overscroll-behavior: contain; }
+.cal-corps { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; overscroll-behavior: contain; }
 .cal-mini { display: block; }
 .cal-filtres { margin-top: 14px; }
 .cal-detail { min-width: min(320px, calc(100% - 24px)); }
@@ -3876,12 +3854,11 @@ body dialog.fenetre-plein-ecran:is(.fichiers-fenetre, .cal-fenetre, .maison-fene
   background: color-mix(in srgb, var(--ios-rouge) 78%, #5e0805);
   border-color: transparent;
 }
-.cal-annee { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12em), 1fr)); gap: 16px; }
-.cal-annee button { border-radius: 14px; text-align: start; padding: 10px; background: var(--ios-groupe); }
-.cal-annee button strong { display: block; margin-block-end: 6px; }
-.cal-annee-jours { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-auto-rows: minmax(1.6em, auto); text-align: center; font-size: .82rem; }
+.cal-annee { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(0, 1fr)); gap: 10px; width: 100%; height: 100%; min-width: 0; min-height: 0; }
+.cal-annee button { display: flex; flex-direction: column; min-width: 0; min-height: 0; width: 100%; height: 100%; border: 1px solid var(--cal-filet); border-radius: 10px; padding: 7px; color: var(--cal-texte); text-align: start; background: var(--cal-lateral); overflow: hidden; }
+.cal-annee button strong { display: block; flex: none; margin-block-end: 4px; }
+.cal-annee-jours { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: repeat(6, minmax(0, 1fr)); flex: 1; min-height: 0; text-align: center; font-size: clamp(.58rem, .8vw, .78rem); }
 .cal-annee-jours span { border-radius: 999px; }
-.cal-jour-liste .cal-evenement { border-block-start: 1px solid var(--ios-filet); }
 .cal-titre-recherche { margin-block-end: 8px; font-size: 1.125rem; }
 .cal-fenetre :is(button, input):focus-visible { outline-width: var(--ios-focus-largeur); }
 .cal-agenda h2 button { text-transform: none; }
@@ -3910,9 +3887,9 @@ body:has(#ecran) .fenetre-portail :is(.fi-entete, .cal-periode, .cal-outils, .ma
   box-shadow: none;
 }
 .cal-fenetre > .trait-accueil:hover { background: transparent; }
-.cal-principale:has(.cal-zone > .cal-grille:not(.cal-semaine)) { min-height: 100%; display: flex; flex-direction: column; }
-.cal-zone:has(> .cal-grille:not(.cal-semaine)) { display: flex; flex: 1; }
-.cal-zone > .cal-grille:not(.cal-semaine) { display: grid; grid-template-rows: auto; grid-auto-rows: 1fr; width: 100%; }
+.cal-principale { display: flex; flex: 1; flex-direction: column; width: 100%; min-width: 0; min-height: 0; }
+.cal-zone { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; overflow: auto; }
+.cal-zone > .cal-grille:not(.cal-semaine) { display: grid; flex: 1 1 0; grid-template-rows: auto; grid-auto-rows: 1fr; width: 100%; min-height: 0; }
 
 
 /* Les trois appareils gardent leur palette, y compris dans les aperçus de galerie. */
@@ -3990,7 +3967,7 @@ body[data-icones="sombre"] :where(#pages) .carte.widget-freebox {
 .freebox-mesure span, .freebox-legende { color: var(--freebox-secondaire); font-size: 10px; }
 .freebox-mesure b, .freebox-hotes b, .freebox-legende b { font-variant-numeric: tabular-nums; line-height: 1.1; }
 .freebox-debits b { color: var(--freebox-rouge); font-size: clamp(13px, 10cqi, 25px); letter-spacing: -.045em; }
-.widget-freebox[data-format='petit'] .freebox-debits { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+.widget-freebox[data-format='petit'] .freebox-debits { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
 .widget-freebox[data-format='moyen'] .freebox-contenu { grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr); align-items: center; }
 .widget-freebox[data-format='moyen'] .freebox-debits b { font-size: clamp(15px, 6cqi, 25px); }
 .widget-freebox[data-format='moyen'] .freebox-infos { grid-column: 1 / -1; border-top: 1px solid var(--freebox-trait); padding-top: 5px; }
@@ -4043,24 +4020,30 @@ body .appareil-multimedia[data-marque='playstation'] {
   --console-fond: #0a245d;
   --console-secondaire: #caddff;
   --console-trait: #385695;
-  --console-accent: #9ac9ff;
+  --console-accent: #0057b8;
   --console-tile: #143776;
   --console-reflet: radial-gradient(ellipse at 95% 10%, #1c4d9e, transparent 70%);
   background-image: var(--console-reflet);
 }
 body.sombre .appareil-multimedia[data-marque='playstation'],
-body[data-icones="sombre"] :where(#pages) .appareil-multimedia[data-marque='playstation'] { --console-fond: #081944; }
+body[data-icones="sombre"] :where(#pages) .appareil-multimedia[data-marque='playstation'] {
+  --console-fond: #081944;
+  --console-accent: #9ac9ff;
+}
 body .appareil-multimedia[data-marque='xbox'] {
   --console-fond: #111710;
   --console-secondaire: #c0d4b9;
   --console-trait: #405a36;
-  --console-accent: #a5ed71;
+  --console-accent: #16752a;
   --console-tile: #21301c;
   --console-reflet: linear-gradient(140deg, #212f1e, transparent 55%);
   background-image: var(--console-reflet);
 }
 body.sombre .appareil-multimedia[data-marque='xbox'],
-body[data-icones="sombre"] :where(#pages) .appareil-multimedia[data-marque='xbox'] { --console-fond: #0b100a; }
+body[data-icones="sombre"] :where(#pages) .appareil-multimedia[data-marque='xbox'] {
+  --console-fond: #0b100a;
+  --console-accent: #a5ed71;
+}
 body.verre-renforce:not(.transparence-reduite):not(.contraste) .appareil-multimedia[data-marque] {
   background-image: var(--console-reflet);
 }
@@ -4734,7 +4717,7 @@ body.verre-renforce[data-icones="transparent"] #pages .carte.carte.meteo[data-ci
 body.verre-renforce.sombre[data-icones="transparent"] #pages .carte.carte.meteo[data-ciel] { background-color: rgb(24 26 36 / .46); }
 
 /* Audit widgets, famille « appareils et maison » (25 novembre 2026) : en-têtes alignés sur la convention (14 px en haut, 16 px à gauche, icône 16 px, titre 12 px / 650),
-   zones tactiles du titre de Maison à 44 px sans changer la mise en page, Kobra en deux rangées au format Moyen. */
+   zones tactiles du titre de Maison à 44 px sans changer la mise en page. */
 .carte header .raccourci-maison { min-height: 44px; margin-block: -13px; }
 .prive-carte.lumieres.lumieres-moyen { padding-block: 14px; }
 .carte.widget-freebox, body .carte.appareil-multimedia[data-marque] { padding: 14px 16px; }
@@ -4788,9 +4771,15 @@ body .carte.appareil-multimedia[data-marque='playstation'][data-format='petit'] 
 .carte header .conteneur-action { min-height: 44px; margin-block: -13px; }
 .appareil-multimedia header .telecommande-raccourci { min-width: 44px; min-height: 44px; margin-block: -13px; }
 
-/* Appareil réseau simple (NetGear…) : l'état est écrit sous le titre, centré, sur une ligne. */
+/* Appareil réseau simple (NetGear…) : l'état reste complet sous le titre et peut se replier sur plusieurs lignes. */
 .appareil-simple { display: flex; flex-direction: column; }
-.appareil-simple .appareil-etat { flex: 1; display: flex; align-items: center; justify-content: center; margin: 0; font-size: 14px; font-weight: 650; white-space: nowrap; }
+.appareil-simple .appareil-simple-etat {
+  width: 100%; height: auto; min-width: 0; min-height: 0; flex: 1; align-self: stretch;
+  display: flex; align-items: center; justify-content: center; margin: 0; padding: 4px 8px;
+  border-radius: 0; background: transparent; color: inherit;
+  font-size: clamp(11px, 8cqi, 14px); font-weight: 650; line-height: 1.25; text-align: center;
+  white-space: normal; overflow-wrap: anywhere;
+}
 /* Cibles tactiles : le bouton du titre d'un widget de conteneur (22 px) et les flèches de pagination (24 px) gardent leur apparence,
    leur zone d'appui est élargie à 44 px par un pseudo-élément (les lignes de liste, déjà pleine largeur, ne sont pas concernées). */
 /* Variante Serveur Disques en 4×4 : neuf disques réels dépassaient de 8 px ; des lignes de 16 px suffisent. */
@@ -4867,6 +4856,8 @@ body[data-icones="sombre"] :where(#pages) :is(.appareil-multimedia[data-marque],
   --console-tile: rgb(255 255 255 / .08); --freebox-fond-section: rgb(255 255 255 / .07);
   --console-secondaire: #a1a1a6; --freebox-secondaire: #a1a1a6;
 }
+body.sombre .appareil-multimedia[data-marque],
+body[data-icones="sombre"] :where(#pages) .appareil-multimedia[data-marque] { --console-secondaire: #b6b7bc; }
 body.verre-renforce:not(.transparence-reduite):not(.contraste) .appareil-multimedia[data-marque] { background-image: none; }
 
 /* Tuiles de service étroites avec une valeur en toutes lettres (« Veille », « Hors ligne ») : elles s'empilent au lieu de
@@ -5103,45 +5094,71 @@ body :is(#cadenas, #ouvrir-recherche, #bouton-centre-controle) { min-width: 30px
 .cartouche > b { font-size: 13px; font-variant-numeric: tabular-nums; min-width: 3.2em; text-align: end; }
 
 /* Widget « Électricité » (consommation Linky via MyElectricalData, 26 novembre 2026). Aucun texte à la ligne. */
-.carte.widget-enedis { --enedis: #2f9e6e; --enedis-hp: #e08a1e; display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; box-sizing: border-box; }   /* marges des autres widgets (en-tête à 14 px du haut, 16 px du bord) */
-body.sombre .carte.widget-enedis, body[data-icones="sombre"] :where(#pages) .carte.widget-enedis { --enedis: #4cd08f; --enedis-hp: #ffb547; }
+.carte.widget-enedis { --enedis: #2f9e6e; --enedis-texte: #1e6f4d; --enedis-hp: #e08a1e; display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; box-sizing: border-box; }   /* marges des autres widgets (en-tête à 14 px du haut, 16 px du bord) */
+body.sombre .carte.widget-enedis, body[data-icones="sombre"] :where(#pages) .carte.widget-enedis { --enedis: #4cd08f; --enedis-texte: var(--enedis); --enedis-hp: #ffb547; }
 .widget-enedis > header { display: flex; align-items: center; gap: 6px; }
 .widget-enedis > header h3 { flex: 1; min-width: 0; }
 .enedis-demo, .enedis-alerte { font-size: 11px; white-space: nowrap; color: var(--texte-2); }
 .enedis-alerte:empty { display: none; }
 .enedis-alerte { color: #ff9f0a; }
-.enedis-corps { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
-.enedis-mesures { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; }
-.enedis-mesure { display: grid; min-width: 0; }
-.enedis-mesure > span, .enedis-mesure > small { font-size: 11.5px; color: var(--texte-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.enedis-corps { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
+.enedis-mesures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px 12px; }
+.enedis-mesure { display: grid; min-width: 0; container-type: inline-size; --enedis-chiffre-max: 17px; }
+.enedis-mesure > span, .enedis-mesure > small { overflow: hidden; font-size: 11.5px; color: var(--texte-2); white-space: nowrap; text-overflow: ellipsis; }
 .enedis-mesure > span::first-letter { text-transform: uppercase; }
-.enedis-mesure > b { font-size: 17px; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.enedis-mesure.principale > b { font-size: 22px; color: var(--enedis); }
-.widget-enedis[data-format="petit"] .enedis-mesure.principale > b { font-size: 24px; }
+.enedis-mesure > b { display: block; max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 17px; font-size: clamp(11px, calc(145cqi / var(--enedis-longueur, 8)), var(--enedis-chiffre-max)); font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.enedis-mesure.principale { --enedis-chiffre-max: 22px; }
+.enedis-mesure.principale > b { color: var(--enedis-texte); }
+.widget-enedis[data-format="petit"] .enedis-mesure.principale { --enedis-chiffre-max: 24px; }
 .enedis-mesure[data-sens="hausse"] > small { color: #e5484d; }
-.enedis-mesure[data-sens="baisse"] > small { color: var(--enedis); }
-.enedis-barres { flex: 1; min-height: 28px; margin: 0; display: flex; flex-direction: column; gap: 2px; }
+.enedis-mesure[data-sens="baisse"] > small { color: var(--enedis-texte); }
+.enedis-barres { flex: 1 1 0; min-height: 24px; margin: 0; display: flex; flex-direction: column; gap: 2px; }
 .enedis-barres svg { flex: 1; width: 100%; min-height: 0; }
+.enedis-taxes-barre { flex: none; width: 100%; height: 10px; min-height: 10px; margin: 0; }
+.enedis-taxes-barre svg { display: block; width: 100%; height: 10px; }
 .enedis-barres rect { fill: color-mix(in srgb, var(--enedis) 45%, transparent); }
 .enedis-barres rect.dernier { fill: var(--enedis); }
+.enedis-barres figcaption.enedis-bornes { display: flex; flex-direction: row; justify-content: space-between; }
 .enedis-barres figcaption { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); font-size: 10px; color: var(--texte-2); text-align: center; }
 .enedis-courbe { display: flex; flex-direction: column; gap: 2px; min-height: 0; flex: 1; }
 .enedis-courbe h4 { display: flex; justify-content: space-between; gap: 8px; margin: 0; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
 .enedis-courbe h4 small { font-weight: 400; color: var(--texte-2); }
-.enedis-courbe svg { flex: 1; width: 100%; min-height: 36px; }
+.enedis-courbe-zone { display: grid; grid-template-columns: 37px minmax(0, 1fr); grid-template-rows: minmax(28px, 1fr) auto; gap: 2px 4px; flex: 1; min-height: 0; }
+.enedis-courbe-zone svg { width: 100%; min-width: 0; height: 100%; min-height: 28px; overflow: visible; }
+.enedis-echelle { position: relative; font-size: 9px; color: var(--texte-2); white-space: nowrap; }
+/* Les trois lignes du graphique sont à 4, 20 et 36 dans une vue haute de 40. */
+.enedis-echelle span { position: absolute; left: 0; top: 50%; transform: translateY(-50%); }
+.enedis-echelle span:first-child { top: 10%; }
+.enedis-echelle span:last-child { top: 90%; }
 .enedis-courbe .aire { fill: color-mix(in srgb, var(--enedis) 22%, transparent); }
-.enedis-courbe .trait { fill: none; stroke: var(--enedis); stroke-width: 1.4; vector-effect: non-scaling-stroke; }
-.enedis-heures { display: flex; justify-content: space-between; font-size: 10px; color: var(--texte-2); }
-.enedis-hchp { display: grid; gap: 3px; }
-.enedis-hchp-barre { height: 6px; border-radius: 3px; background: var(--enedis-hp); overflow: hidden; }
-.enedis-hchp-barre > i { display: block; height: 100%; width: calc(var(--part, 0) * 1%); background: var(--enedis); }
-.enedis-hchp small { font-size: 11px; color: var(--texte-2); white-space: nowrap; }
+.enedis-courbe .grille { fill: none; stroke: color-mix(in srgb, var(--texte-2) 22%, transparent); stroke-width: .5; vector-effect: non-scaling-stroke; }
+.enedis-courbe .trait { fill: none; stroke: var(--enedis); stroke-width: 1.25; vector-effect: non-scaling-stroke; }
+.enedis-courbe .pic { fill: var(--enedis); stroke: var(--fond-carte, #fff); stroke-width: 1; vector-effect: non-scaling-stroke; }
+/* Le tracé laisse 5 unités libres de chaque côté dans une vue large de 130. */
+.enedis-heures { grid-column: 2; margin-inline: calc(100% * 5 / 130); display: flex; justify-content: space-between; font-size: 10px; color: var(--texte-2); }
+.enedis-heures span { inline-size: 0; display: grid; justify-content: center; white-space: nowrap; }
+.enedis-hchp-mois { flex: 1 1 30px; min-height: 30px; max-height: 40px; }
+.enedis-hchp-mois rect.hc { fill: var(--enedis); }
+.enedis-hchp-mois rect.hp { fill: var(--enedis-hp); }
+.widget-enedis[data-variante="enedis-hchp"] .enedis-mesures { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 12px; }
+.widget-enedis[data-variante="enedis-hchp"] .enedis-mesure > small { font-size: 10px; }
 .enedis-vide { margin: auto 0; font-size: 13px; color: var(--texte-2); }
-.enedis-ligne { margin: 0; font-size: 12px; color: var(--texte-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.widget-enedis[data-variante="enedis-cout"][data-format="petit"] .enedis-mesure.principale > b { font-size: 24px; }
-.widget-enedis[data-format="moyen"] .enedis-mesures:has(> :nth-child(3)) .enedis-mesure > b { font-size: 17px; }   /* trois chiffres côte à côte : rien ne doit être coupé */
-.widget-enedis[data-variante="enedis-courbe"] .enedis-courbe svg { min-height: 48px; }
-.widget-enedis[data-variante="enedis-courbe"] .enedis-courbe h4 > span { visibility: hidden; }   /* le titre du widget le dit déjà */
+.enedis-ligne { display: flex; justify-content: space-between; gap: 8px; min-width: 0; margin: 0; font-size: 12px; color: var(--texte-2); white-space: nowrap; }
+.enedis-ligne b { overflow: hidden; color: inherit; font-weight: 600; text-overflow: ellipsis; }
+.enedis-taxes-legende { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
+.enedis-barres-mensuelles figcaption, .enedis-barres-montants figcaption { grid-template-columns: repeat(var(--enedis-points, 12), minmax(0, 1fr)); }
+.widget-enedis[data-format="grand"] .enedis-mesures { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; }
+.widget-enedis[data-format="grand"] .enedis-taxes-legende { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.widget-enedis[data-format="grand"] .enedis-barres { min-height: 72px; }
+.widget-enedis[data-format="grand"][data-variante="enedis-resume"] .enedis-barres { min-height: 120px; }
+.widget-enedis[data-format="grand"] .enedis-corps { gap: 12px; }
+.widget-enedis[data-format="petit"] .enedis-corps { gap: 6px; }
+.widget-enedis[data-format="petit"] .enedis-mesures { gap: 4px 8px; }
+.widget-enedis[data-format="moyen"] .enedis-mesures:has(> :nth-child(3)) { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.widget-enedis[data-variante="enedis-cout"] .enedis-mesures { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 14px; }
+.widget-enedis[data-format="petit"][data-variante="enedis-cout"] .enedis-mesures { grid-template-columns: minmax(0, 1fr); gap: 3px; }
+.widget-enedis[data-variante="enedis-courbe"] .enedis-mesures { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; }
+.widget-enedis[data-variante="enedis-courbe"] .enedis-courbe-zone { min-height: 32px; }
 .synology-baies { position: relative; }   /* repère de l’infobulle des baies (26/11/2026) */
 /* Icônes d'apps : l'image reprend l'arrondi de sa case, partout (accueil, dock, dossiers, bibliothèque). Les logos à fond plein
    (Agregarr, Dockhand, TV, Posterizarr…) gardaient des coins carrés, contrairement à iOS (signalé le 26/11/2026). */
@@ -5164,10 +5181,9 @@ body.sombre .carte.widget-enedis, body[data-icones="sombre"] :where(#pages) .car
 /* Calendrier, vue Mois : les six semaines tiennent sans défilement (26/11/2026, demande du propriétaire). La hauteur d'une case
    est la place restante (fenêtre moins barre d'outils, en-têtes et marges, environ 300 px) divisée par six, entre 40 et 102 px. */
 .cal-zone .cal-grille:not(.cal-semaine) .cal-jour { min-height: clamp(40px, calc((100dvh - 300px) / 6), 102px); }
-/* Pastille d'état d'un appareil sur son icône (Freebox, NetGear, HP) : petite et en bas à droite, pour ne plus la confondre
-   avec une pastille de notification rouge en haut (signalé le 26/11/2026 sur l'icône NetGear). */
+/* Les deux états s’ancrent au coin supérieur droit de la tuile. Le point vert reste plus petit que l’alerte rouge. */
 .app > .tuile:has(> .badge-etat) { position: relative; }
-.app > .tuile > .badge-etat { inset: 3% 3% auto auto; width: 10px; height: 10px; border-width: 1.5px; }
+.app > .tuile > .badge-etat.vert { inset: -3px -3px auto auto; width: 10px; height: 10px; border-width: 1.5px; }
 
 /* Convention commune « pas de données » (26/11/2026, demande du propriétaire : messages placés n'importe où, widgets vides) :
    tout message d'absence de données (indisponible, aucune donnée, chargement) occupe la place libre de la carte, centré dans
@@ -5204,3 +5220,131 @@ html.transition-app::view-transition { pointer-events: none; }
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(ouverture-depuis-icone) { animation-duration: 0s; }
 }
+
+/* Le calendrier utilise une hiérarchie de planning et conserve toute sa grille à l’écran. */
+:is(.cal-fenetre, .cal-detail), .sombre :is(.cal-fenetre, .cal-detail) {
+  --cal-fond: #f7f8fa; --cal-lateral: #edf0f4; --cal-texte: #17222d;
+  --cal-secondaire: #586979; --cal-filet: #d5dde5; --cal-rouge: #a3223a;
+  --cal-appui: #f5e6ea; --cal-focus: #8d2035;
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+}
+.sombre :is(.cal-fenetre, .cal-detail) {
+  --cal-fond: #171e25; --cal-lateral: #202a33; --cal-texte: #e8eff4;
+  --cal-secondaire: #a8b8c5; --cal-filet: #35444f; --cal-rouge: #f07889;
+  --cal-appui: #3b2a32; --cal-focus: #ff9ba9;
+}
+.cal-fenetre[open] { color-scheme: light; }
+.sombre .cal-fenetre[open] { color-scheme: dark; }
+.cal-outils { position: static; padding-block: 9px; border-bottom: 1px solid var(--cal-filet); }
+.cal-outils :is(.cal-commandes, .cal-segments, .cal-recherche) { background: var(--cal-lateral); backdrop-filter: none; }
+.cal-segments { border-radius: 9px; }
+.cal-segments button, .cal-segments button[aria-pressed="true"] { border-radius: 7px; }
+.cal-segments button[aria-pressed="true"] { color: var(--cal-texte); background: var(--cal-fond); box-shadow: 0 1px 2px #10202a24; }
+.cal-principale { padding-block: 12px 18px; }
+.cal-navigation { flex: none; align-items: center; margin-bottom: 6px; }
+.cal-periode { color: var(--cal-texte); font-size: clamp(1.55rem, 3vw, 2.25rem); font-weight: 720; letter-spacing: -.035em; }
+.cal-navigation > div { gap: 5px; }
+.cal-navigation button[aria-label^="Période"] {
+  min-width: 34px; min-height: 34px; padding: 0; border: 1px solid var(--cal-filet);
+  border-radius: 8px; color: var(--cal-secondaire); font-size: 1.25rem;
+}
+.cal-navigation .cal-aujourdhui {
+  margin-inline-end: 5px; padding-inline: 10px; border-radius: 7px;
+  color: var(--cal-rouge); font-size: .84rem; font-weight: 700;
+}
+.cal-statut { flex: none; margin-bottom: 6px; }
+.cal-zone { min-height: 0; }
+.cal-fenetre .cal-corps { display: flex; flex: 1 1 0; flex-direction: column; width: 100%; min-width: 0; min-height: 0; overflow: hidden; }
+.cal-fenetre .cal-principale { display: flex; flex: 1 1 0; flex-direction: column; width: 100%; min-width: 0; min-height: 0; }
+.cal-fenetre .cal-zone { display: flex; flex: 1 1 0; flex-direction: column; width: 100%; min-width: 0; min-height: 0; overflow: auto; }
+.cal-fenetre .cal-zone > .cal-planning { display: flex; flex: 1 1 0; flex-direction: column; width: 100%; min-width: 0; min-height: 0; overflow: hidden; }
+.cal-planning-grille { display: grid; flex: 1 1 0; grid-template-rows: 38px 38px repeat(24, minmax(0, 1fr)); min-width: 0; min-height: 0; overflow: hidden; border: 1px solid var(--cal-filet); border-radius: 10px; background: var(--cal-fond); }
+.cal-planning-semaine .cal-planning-grille { grid-template-columns: 45px repeat(7, minmax(0, 1fr)); }
+.cal-planning:not(.cal-planning-semaine) .cal-planning-grille { grid-template-columns: 45px minmax(0, 1fr); }
+.cal-planning-entete, .cal-planning-toute-journee, .cal-planning-heure { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; min-width: 0; min-height: 0; }
+.cal-planning-entete { border-bottom: 1px solid var(--cal-filet); }
+.cal-planning-toute-journee { border-bottom: 1px solid var(--cal-filet); background: var(--cal-lateral); }
+.cal-planning-heure { border-bottom: 1px solid var(--cal-filet); }
+.cal-planning-heure:last-child { border-bottom: 0; }
+.cal-planning-legende, .cal-planning-heure > time { display: flex; align-items: flex-start; justify-content: flex-end; min-width: 0; padding: 3px 4px; color: var(--cal-secondaire); font-size: .62rem; white-space: nowrap; }
+.cal-planning-jour { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-width: 0; border: 0; border-left: 1px solid var(--cal-filet); color: var(--cal-texte); background: transparent; }
+.cal-planning-jour small { color: var(--cal-secondaire); font-size: .65rem; text-transform: capitalize; }
+.cal-planning-jour strong { display: grid; place-items: center; width: 25px; height: 25px; border-radius: 50%; }
+.cal-planning-jour[aria-current="date"] strong { color: #fff; background: var(--cal-rouge); }
+.cal-planning-cellule { position: relative; min-width: 0; min-height: 0; border-left: 1px solid var(--cal-filet); }
+.cal-planning-heure .cal-planning-cellule { border-top: 0; }
+.cal-planning-evenement { display: flex; align-items: center; gap: 4px; width: calc(100% - 2px); min-width: 0; min-height: 0; padding: 1px 3px; border: 0; border-radius: 4px; color: var(--cal-texte); text-align: start; background: var(--cal-appui); overflow: hidden; }
+.cal-planning-evenement strong { min-width: 0; overflow: hidden; font-size: .8rem; text-overflow: ellipsis; white-space: nowrap; }
+.cal-planning-evenement small { flex: none; font-size: .6rem; }
+.cal-planning-vide { align-self: center; flex: none; margin: 0; padding: 4px 8px; color: var(--cal-secondaire); font-size: .76rem; pointer-events: none; }
+.cal-agenda { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: 12px; width: 100%; min-height: 100%; }
+.cal-agenda > section { min-width: 0; padding: 10px 12px; border: 1px solid var(--cal-filet); border-radius: 10px; background: var(--cal-lateral); }
+.cal-agenda h2 { margin: 0 0 6px; font-size: .92rem; }
+.cal-agenda ul { margin: 0; padding: 0; list-style: none; }
+.cal-liste-vide { display: grid; align-content: center; justify-items: center; gap: 6px; flex: 1; width: 100%; min-height: 100%; color: var(--cal-secondaire); text-align: center; }
+.cal-liste-vide strong { color: var(--cal-texte); }
+.cal-zone > .cal-grille:not(.cal-semaine) {
+  grid-template-rows: 28px repeat(6, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr);
+  min-height: 0; border-radius: 10px;
+}
+.cal-zone .cal-jours span { padding-block: 4px; }
+.cal-zone [role="gridcell"] { min-height: 0; }
+.cal-fenetre .cal-jour { min-height: 0; padding: 4px 3px; gap: 3px; }
+.cal-jour[aria-current="date"] > .cal-numero { color: #fff; background: var(--cal-rouge); border-color: var(--cal-rouge); }
+.cal-zone .cal-weekend { background: color-mix(in srgb, var(--cal-lateral) 64%, transparent); }
+.cal-titres { gap: 3px; }
+/* Le module adapte le nombre de titres à la hauteur disponible et conserve une police lisible. */
+.cal-titre-evt { font-size: .8rem; }
+.cal-navigation button:hover { background: var(--cal-appui); }
+@media (max-width: 640px) {
+  .cal-outils { gap: 7px; }
+  .cal-segments { flex-wrap: nowrap; overflow-x: auto; }
+  .cal-segments button { padding-inline: 8px; font-size: .8rem; }
+  .cal-principale { padding: 8px 8px 12px; }
+  .cal-navigation { gap: 4px; }
+  .cal-periode { font-size: 1.35rem; }
+  .cal-navigation button[aria-label^="Période"] { min-width: 32px; min-height: 32px; }
+  .cal-navigation .cal-aujourdhui { margin-inline-end: 0; padding-inline: 6px; font-size: .78rem; }
+  .cal-zone > .cal-grille:not(.cal-semaine) { grid-template-rows: 25px repeat(6, minmax(0, 1fr)); }
+  .cal-annee { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: none; grid-auto-rows: minmax(170px, 32vh); height: auto; }
+  .cal-planning-grille { grid-template-rows: 32px 34px repeat(24, minmax(0, 1fr)); }
+  .cal-planning-semaine .cal-planning-grille { grid-template-columns: 35px repeat(7, minmax(0, 1fr)); }
+  .cal-planning:not(.cal-planning-semaine) .cal-planning-grille { grid-template-columns: 35px minmax(0, 1fr); }
+  .cal-planning-jour small { font-size: .55rem; }
+  .cal-planning-evenement { padding-inline: 1px; }
+  .cal-planning-evenement strong { font-size: .75rem; }
+  .cal-planning-evenement small { display: none; }
+  .cal-agenda { grid-template-columns: minmax(0, 1fr); }
+  .cal-titres { display: flex; justify-content: center; flex-wrap: wrap; gap: 3px; }
+  .cal-titre-texte, .cal-plus { display: none; }
+}
+@media (min-width: 641px) and (max-width: 1100px) and (orientation: portrait) {
+  .cal-annee { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(4, minmax(0, 1fr)); }
+}
+
+/* HP : état lisible et cartouches côte à côte, même dans une case 2 × 2. */
+.carte.widget-imprimante { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; box-sizing: border-box; min-height: 0; }
+.widget-imprimante > header { flex: none; }
+.widget-imprimante > header h3 { min-width: 0; display: flex; gap: 6px; align-items: center; }
+.widget-imprimante > header h3 svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; }
+.widget-imprimante > header h3 span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hp-widget-etat { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: .8; }
+.hp-widget-encres { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; min-width: 0; flex: 1; align-content: center; }
+.hp-widget-cartouche { display: grid; gap: 3px; min-width: 0; }
+.hp-widget-cartouche > span { font-size: 12px; white-space: nowrap; }
+.hp-widget-cartouche > strong { font-size: 25px; line-height: 1.15; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hp-widget-cartouche progress { width: 100%; height: 6px; border: 0; border-radius: 3px; overflow: hidden; appearance: none; background: #ffffff28; }
+.hp-widget-cartouche progress::-webkit-progress-bar { background: #ffffff28; }
+.hp-widget-cartouche progress::-webkit-progress-value { background: #efeff4; }
+.hp-widget-cartouche progress::-moz-progress-bar { background: #efeff4; }
+.hp-widget-cartouche[data-teinte=couleur] progress::-webkit-progress-value { background: #74c7ec; }
+.hp-widget-cartouche[data-teinte=couleur] progress::-moz-progress-bar { background: #74c7ec; }
+.hp-widget-inconnue { height: 6px; border-radius: 3px; background: #ffffff28; }
+.hp-widget-details { display: grid; gap: 9px; grid-template-columns: repeat(2,minmax(0,1fr)); font-size: 12px; }
+.hp-widget-details > div { display: grid; gap: 4px; }
+.hp-widget-details > div > span { opacity: .7; }
+.widget-imprimante[data-format=petit] { gap: 5px; }
+.widget-imprimante[data-format=petit] .hp-widget-cartouche > strong { font-size: 21px; }
+.widget-imprimante[data-format=petit] .hp-widget-encres { gap: 10px; }
+.widget-imprimante[data-format=petit] .hp-widget-details { display: none; }
+.widget-imprimante[data-format=moyen] .hp-widget-details > div { display: flex; justify-content: space-between; gap: 5px; }

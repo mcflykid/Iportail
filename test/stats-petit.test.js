@@ -23,7 +23,7 @@ test('CPU, mémoire et réseau acceptent 2×2, 4×2 et 4×4', () => {
 });
 
 test('les autres widgets de supervision refusent toujours le format Petit', () => {
-  for (const type of ['prive-stats-disques', 'prive-stats-temperatures', 'prive-stats-freebox', 'prive-stats-buse']) {
+  for (const type of ['prive-stats-disques', 'prive-stats-temperatures', 'prive-stats-freebox']) {
     assert.equal(accepte(type, 2, 2), false, `${type} 2×2`);
   }
 });

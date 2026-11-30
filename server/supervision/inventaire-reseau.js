@@ -29,7 +29,7 @@ export function creerInventaireReseau({ fichier, lireSources, coffre, reglages, 
     if (!choix.active) return null;
     const evenement = { type: TYPE, variante, gravite: 'info', date, banniere: choix.banniere };
     if (variante !== 'test') noterDiscord?.(db, evenement);
-    return choix.centre || choix.banniere || variante === 'test'
+    return choix.centre || choix.banniere || choix.pastille || variante === 'test'
       ? centre().ajouter({ ...evenement, nomAppareil: nomReseau(appareil?.nom) }) : null;
   }
 

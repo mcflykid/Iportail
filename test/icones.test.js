@@ -128,7 +128,7 @@ test('les deux thèmes de TV ont les deux tailles PNG et utilisent le petit form
 
 test('les apps du registre ont leurs quatre PNG et résolvent le thème sans modifier la disposition', async () => {
   const { ICONES_APPS, cheminIconeApp } = await import('../web/public/icones-apps.js');
-  const ids = 'plex kavita seerr qbittorrent imprimante homeassistant tautulli prowlarr sonarr radarr profilarr agregarr posterizarr synology freebox hp netgear dockhand'.split(' ');
+  const ids = 'plex kavita seerr qbittorrent homeassistant tautulli prowlarr sonarr radarr profilarr agregarr posterizarr synology freebox hp netgear dockhand'.split(' ');
   assert.deepEqual(Object.keys(ICONES_APPS).sort(), ids.sort());
   const actifs = readdirSync(new URL('apps/', dossier));
   assert.equal(actifs.length, ids.length * 4);

@@ -49,7 +49,7 @@ test('la démonstration est disponible par source et le catalogue est fermé', a
   assert.deepEqual(demo.elements.map(({ nom }) => nom), [
     'plex', 'kavita', 'tautulli', 'gluetun', 'qbittorrent', 'cross-seed', 'prowlarr', 'sonarr',
     'radarr', 'seerr', 'profilarr', 'agregarr', 'posterizarr',
-    'anycubic-cloud-page', 'portail',
+    'portail',
   ]);
   assert.deepEqual(demo.elements.map(({ rx, tx }) => [rx, tx]).filter(([rx, tx]) => rx === null || tx === null), [[null, null]]);
   const posterizarr = demo.elements.find(({ nom }) => nom === 'posterizarr');

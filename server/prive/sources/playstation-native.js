@@ -8,9 +8,17 @@ const OAUTH = 'https://ca.account.sony.com/api/authz/v3/oauth/';
 const PSN = 'https://m.np.playstation.com';
 const PROFIL_HISTORIQUE = 'https://us-prof.np.community.playstation.net/userProfile/v1/users/';
 const REDIRECTION = 'com.scee.psxandroid.scecompcall://redirect';
+const CHAMPS_PRESENCE = new URLSearchParams({
+  type: 'primary', platforms: 'PS4,PS5,MOBILE_APP,PSPC', withOwnGameTitleInfo: 'true',
+});
 const jeton = (v) => typeof v === 'string' && /^[!-~]{1,4096}$/.test(v);
 const compte = (v) => typeof v === 'string' && /^\d{1,20}$/.test(v);
 const TROPHEES = [['Platine', 'platinum'], ['Or', 'gold'], ['Argent', 'silver'], ['Bronze', 'bronze']];
+const ETATS_PRESENCE = new Set(['online', 'offline']);
+const NOM_PLATEFORME = { PS4: 'PS4', PS5: 'PS5', MOBILE_APP: 'Appli mobile', PSPC: 'PC' };
+const LIBELLE_ETAT = { online: 'En ligne', offline: 'Hors ligne' };
+const LIBELLE_DISPONIBILITE = { ...LIBELLE_ETAT, available: 'Disponible', availableToPlay: 'Disponible', unavailable: 'Indisponible' };
+const valeurPresence = (table, cle) => typeof cle === 'string' && Object.hasOwn(table, cle) ? table[cle] : null;
 
 function minutesJeu(duree) {
   const parties = typeof duree === 'string' && /^PT(?=\d)(?:(\d{1,8})H)?(?:(\d{1,2})M)?(?:(\d{1,2})S)?$/.exec(duree);
@@ -129,7 +137,7 @@ export function creerPlayStationNative(env, coffre, appeler = fetch, horloge = D
     const profil = brut?.profile ?? brut;
     const id = [profil?.accountId, brut?.accountId, trophees?.accountId].find(compte);
     const [releve, listeJeux, listeTrophees] = compte(id) ? await Promise.all([
-      lire('presence', '/api/userProfile/v1/internal/users/' + id + '/basicPresences', (r) => Boolean(r?.basicPresence)),
+      lire('presence', '/api/userProfile/v1/internal/users/' + id + '/basicPresences?' + CHAMPS_PRESENCE, (r) => Boolean(r?.basicPresence)),
       lire('jeux', '/api/gamelist/v2/users/' + id + '/titles?limit=8', (r) => Array.isArray(r?.titles)),
       lire('tropheesJeux', '/api/trophy/v1/users/' + id + '/trophyTitles?limit=8', (r) => Array.isArray(r?.trophyTitles)),
     ]) : [{}, {}, {}];
@@ -137,9 +145,23 @@ export function creerPlayStationNative(env, coffre, appeler = fetch, horloge = D
 
     const texte = (valeur) => texteAppareil(valeur, [id, npsso, rafraichissement, acces?.jeton, secretClient]);
     const presence = releve.valeur?.basicPresence;
-    const etat = presence?.primaryPlatformInfo?.onlineStatus ?? presence?.availability;
+    const statutCompte = ETATS_PRESENCE.has(presence?.onlineStatus) ? presence.onlineStatus : null;
+    const statutConsole = ETATS_PRESENCE.has(presence?.primaryPlatformInfo?.onlineStatus)
+      ? presence.primaryPlatformInfo.onlineStatus : null;
+    const etatPublie = statutCompte ?? (ETATS_PRESENCE.has(presence?.availability) ? presence.availability : null);
+    const nomConsole = valeurPresence(NOM_PLATEFORME, presence?.primaryPlatformInfo?.platform);
+    const disponibilite = valeurPresence(LIBELLE_DISPONIBILITE, presence?.availability) ?? 'Inconnue';
     const jeu = listeConsole(presence?.gameTitleInfoList)[0];
-    const titre = !releve.erreur && ['online', 'availableToPlay'].includes(etat) ? texte(jeu?.titleName) : null;
+    const consoleActive = etatPublie === 'online' || !etatPublie && statutConsole === 'online';
+    const titre = !releve.erreur && consoleActive ? texte(jeu?.titleName) : null;
+    const statut = releve.erreur?.statutHttp === 403 ? 'Présence inaccessible'
+      : releve.erreur ? (releve.date ? 'Présence périmée' : 'Présence indisponible')
+        : etatPublie === 'online' ? (titre ? 'En jeu' : 'En ligne')
+          : etatPublie === 'offline' ? 'Hors ligne'
+            : statutConsole === 'offline' ? 'Console hors ligne'
+              : statutConsole === 'online' ? 'Console en ligne' : 'Présence du compte inconnue';
+    const accesPresence = releve.erreur?.statutHttp === 403 ? 'Refusé'
+      : releve.erreur ? 'Inaccessible' : presence ? 'Accessible' : 'Inconnue';
     const pseudo = texte(profil?.onlineId ?? brut?.onlineId);
     const avatars = listeConsole(profil?.avatarUrls ?? profil?.avatars ?? brut?.avatarUrls ?? brut?.avatars);
     const imageId = ['xl', 'l', 'm', 's'].map((taille) => avatars.find((avatar) => avatar?.size === taille)?.url)
@@ -175,11 +197,13 @@ export function creerPlayStationNative(env, coffre, appeler = fetch, horloge = D
       .filter((r) => r.erreur && r.date).map((r) => r.date);
     const dateProfil = [...datesProfil, ...realisations.dates].sort()[0];
     return [['Niveau', entierConsole(trophees?.trophyLevel)], ['Progression', pourcentageConsole(trophees?.progress)],
-      ['Statut', { online: titre ? 'En jeu' : 'En ligne', offline: 'Hors ligne', availableToPlay: titre ? 'En jeu' : 'En ligne' }[etat] ?? null],
+      ['Statut', statut], ['Présence compte', LIBELLE_ETAT[statutCompte] ?? 'Inconnue'],
+      ['Disponibilité', disponibilite], ['Plateforme', nomConsole ?? 'Inconnue'],
+      ['Statut console', LIBELLE_ETAT[statutConsole] ?? 'Inconnu'], ['Accès présence', accesPresence],
       ...compteurs, ['Total', total], ['Dern. conn', derniere],
       ['PS Plus', [1, true].includes(plus) ? 'Actif' : [0, false].includes(plus) ? 'Inactif' : null],
       ['En cours', titre], ['Pseudo', pseudo], ['Avatar', imageId], ['Pochette', pochette],
-      ['Présence relevée', releve.erreur || (etat === 'offline' && !derniere) ? releve.date : null],
+      ['Présence relevée', releve.erreur || (etatPublie === 'offline' && !derniere) ? releve.date : null],
       ['Profil relevé', dateProfil], ['Jeux récents', jeux], ['Réalisations récentes', realisations.elements]].filter(([, v]) => v != null);
   };
   return Object.assign(lireDonnees, { verifierAcces });

@@ -1,3 +1,4 @@
+import { montrerBulleDisque, masquerBulleDisque } from './infobulles-disques.js';
 import { carteVarianteServeur } from './widgets-serveurs.js';
 import { equiperFenetre, restaurerFenetre } from './fenetres.js';
 import { moduleDisponible } from './modules-apps.js';
@@ -5,25 +6,18 @@ import { el, svg, jsonGet, planifier, tenirSurUneLigne, lienSur } from './dom.js
 
 const dates = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', timeZone: 'Europe/Paris' });   // court : « 22 nov. » tient dans une tuile
 const datesCompletes = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', day: 'numeric', month: 'short', year: 'numeric' });
-const jourKobra = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' });
-const heureKobra = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', timeStyle: 'medium', hourCycle: 'h23' });
+const jour = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' });
+const heure = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', timeStyle: 'medium', hourCycle: 'h23' });
 const nombres = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
 const ETATS = { ok: 'Normal', attention: 'À surveiller', erreur: 'Anomalie', inconnu: 'Inconnu' };
-let kobraEnCours = null;
-
-function lireKobraPartagee() {
-  if (kobraEnCours) return kobraEnCours;
-  kobraEnCours = jsonGet('/admin/api/prive/kobra').finally(() => { kobraEnCours = null; });
-  return kobraEnCours;
-}
 
 function valeur(v, unite) {
   if (v == null || v === '—') return '—';
   if (unite === 'heure' || unite === 'date-heure') {
     const d = new Date(v);
     if (!Number.isFinite(+d)) return '—';
-    return unite === 'heure' && jourKobra.format(d) === jourKobra.format(new Date()) ? heureKobra.format(d)
-      : `${datesCompletes.format(d)} · ${heureKobra.format(d)}`;
+    return unite === 'heure' && jour.format(d) === jour.format(new Date()) ? heure.format(d)
+      : `${datesCompletes.format(d)} · ${heure.format(d)}`;
   }
   if (unite === 'date' || (typeof v === 'string' && /^\d{4}-\d\d-\d\dT/.test(v))) {
     const d = new Date(v);
@@ -132,11 +126,11 @@ function equipementSynology(w, it) {
     const baies = el('div', { classe: 'baies synology-baies', role: 'group', 'aria-label': 'Baies du Synology' },
       Array.from({ length: nombre }, (_, i) => {
         const x = parPosition.get(i + 1), etat = x ? (['ok', 'attention', 'erreur'].includes(x.etat) ? x.etat : 'inconnu') : 'vide';
-        const etatTexte = { ok: 'Bon état', attention: 'Attention', erreur: 'Erreur', inconnu: 'État inconnu', vide: 'Baie vide' }[etat];
-        const nomDisque = x ? x.modele?.trim() || 'Modèle non communiqué' : '';
-        const titre = ['Baie ' + (i + 1), nomDisque].filter(Boolean).join(' · ');
-        const detail = [etatTexte, x?.temperature != null ? x.temperature + ' °C' : ''].filter(Boolean).join(' · ');
-        const titreBaie = titre + ' · ' + detail;
+        const etatTexte = { ok: 'Bon état', attention: 'Attention', erreur: 'Erreur', inconnu: 'État inconnu' }[etat];
+        const titre = x ? x.modele?.trim() || 'Modèle non communiqué' : 'Vide';
+        const temperature = x?.temperature != null ? `${x.temperature} °C` : 'température inconnue';
+        const detail = x ? `${etatTexte} · ${temperature}` : '';
+        const titreBaie = ['Baie ' + (i + 1), titre, detail].filter(Boolean).join(' · ');
         const c = el('div', { classe: 'baie ' + etat, tabindex: '0', role: 'img', 'aria-label': titreBaie }, el('i', { classe: 'led' }), el('span', { texte: etat === 'erreur' ? '!' : String(i + 1) }));
         c.dataset.titre = titre; c.dataset.detail = detail;
         return c;
@@ -145,11 +139,9 @@ function equipementSynology(w, it) {
     // Infobulle immédiate au survol ou au toucher, comme les baies du serveur (signalé le 26/11/2026 : l'infobulle native tardait).
     const bulle = el('div', { classe: 'chaleur-bulle dessous', role: 'tooltip', hidden: true });
     const montrer = (b) => {
-      bulle.replaceChildren(el('strong', { texte: b.dataset.titre }), el('span', { classe: 'bulle-total', texte: b.dataset.detail }));
-      bulle.hidden = false;
-      const cadreBaies = baies.getBoundingClientRect(), r = b.getBoundingClientRect(), moitie = bulle.offsetWidth / 2;
-      bulle.style.setProperty('--x', Math.min(Math.max(r.left - cadreBaies.left + r.width / 2, moitie + 6), cadreBaies.width - moitie - 6) + 'px');
-      bulle.style.setProperty('--y', (r.top - cadreBaies.top + 8) + 'px');
+      bulle.replaceChildren(el('strong', { texte: b.dataset.titre }));
+      if (b.dataset.detail) bulle.append(el('span', { classe: 'bulle-total', texte: b.dataset.detail }));
+      montrerBulleDisque(bulle, b);
     };
     baies.addEventListener('pointerover', (e) => { const b = e.target.closest?.('.baie'); if (b && baies.contains(b)) montrer(b); });
     baies.addEventListener('focusin', (e) => { const b = e.target.closest?.('.baie'); if (b) montrer(b); });
@@ -157,8 +149,8 @@ function equipementSynology(w, it) {
       const baie = e.target.closest?.('.baie');
       if (e.pointerType === 'touch' && baie) { baie.focus({preventScroll:true}); montrer(baie); }
     });
-    baies.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch') bulle.hidden = true; });
-    baies.addEventListener('focusout', e => { if (!baies.contains(e.relatedTarget)) bulle.hidden = true; });
+    baies.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch') masquerBulleDisque(bulle); });
+    baies.addEventListener('focusout', e => { if (!baies.contains(e.relatedTarget)) masquerBulleDisque(bulle); });
     baies.append(bulle);
     // En 4 × 2 : seulement les baies, comme le widget des disques du serveur (le propriétaire ne veut plus les mesures ici).
     if (compact) return parPosition.size ? [baies] : principales.length ? [resume] : [el('p', { texte: 'Aucun relevé disponible' })];
@@ -220,110 +212,6 @@ export function equipementServeur(w, it = { w: 4, h: 6 }) {
   }, { titreRecu: true, intervalle: 15_000 });
   if (moyen) noeud.classList.add('equipement-centre', petit ? 'equipement-deux' : 'equipement-ligne');
   if (grand) noeud.classList.add('equipement-serveur-grand', 'equipement-ligne');
-  return noeud;
-}
-
-export function equipementKobra(w, it = { w: 4, h: 2 }) {
-  const ace = w.type === 'prive-ace';
-  let graphique;
-  const adapterLibelles = (lignes, availability, compact = false) => lignes.map((entree) => {
-    if (!Array.isArray(entree)) return entree;
-    const [libelle, valeurRecue, unite] = entree;
-    if (libelle === 'Restant') return ['Temps restant', valeurRecue, unite];
-    if (libelle === 'Temp.') return compact
-      ? { libelle: 'Température actuelle', libelleCourt: 'Temp.', valeur: valeurRecue, unite }
-      : ['Température actuelle', valeurRecue, unite];
-    if (libelle === 'Relevé') return ['Dernier relevé', valeurRecue,
-      valeurRecue === '—' ? undefined : availability === 'stale' ? 'date-heure' : 'heure'];
-    if (libelle === 'Séchage' && valeurRecue === '—') {
-      return { libelle: 'Séchage', valeur: '—', ariaLabel: availability === 'online' ? 'État du séchage inconnu' : 'État du séchage indisponible' };
-    }
-    return entree;
-  });
-  const disponibilite = (d) => ({
-    online: null,
-    offline: 'Kobra hors ligne',
-    stale: 'Données périmées',
-    unavailable: 'Source Anycubic indisponible',
-    unknown: 'État de la Kobra inconnu',
-    unmonitored: 'Imprimante non suivie',
-  })[d.availability] ?? null;
-  const diagnostic = (d) => ({
-    authentification_refusee: 'Connexion à la source Anycubic refusée. Vérifiez ses paramètres.',
-    imprimante_introuvable: 'Imprimante introuvable sur le compte Anycubic. Vérifiez l’imprimante suivie.',
-    identifiant_imprimante_invalide: 'Identifiant d’imprimante invalide.',
-    configuration_compte_absente: 'Activez le module Atelier 3D dans le portail.',
-    transport_indisponible: 'Le Cloud Anycubic ne répond pas.',
-  })[d.diagnostic] ?? disponibilite(d);
-  const erreurRequete = (erreur) => erreur?.message === 'HTTP 404'
-    ? 'Source Anycubic introuvable. Vérifiez le lecteur configuré.'
-    : erreur?.message === 'HTTP 401' ? 'Session administrateur expirée. Reconnectez-vous.' : 'Lecteur Anycubic indisponible.';
-  const tableauAces = (boitiers, availability) => {
-    const lignes = [
-      ['Séchage', 'Séchage'], ['Température actuelle', 'Temp.'], ['Humidité', 'Humidité'], ['Temps restant', 'Restant'],
-    ];
-    const colonne = (boite, libelle) => {
-      const entree = adapterLibelles(boite, availability).find((mesure) =>
-        (Array.isArray(mesure) ? mesure[0] : mesure.libelle) === libelle);
-      if (!entree) return { valeur: '—', ariaLabel: `${libelle} indisponible` };
-      return Array.isArray(entree)
-        ? { valeur: valeur(entree[1], entree[2]), ariaLabel: `${libelle} · ${valeur(entree[1], entree[2])}` }
-        : { valeur: valeur(entree.valeur, entree.unite), ariaLabel: entree.ariaLabel ?? `${libelle} · ${valeur(entree.valeur, entree.unite)}` };
-    };
-    const entetes = [el('th', { scope: 'col', texte: 'Mesure' }),
-      ...boitiers.map((_, index) => el('th', { scope: 'col', texte: `ACE ${index + 1}` }))];
-    const corps = lignes.map(([libelle, visible]) => {
-      const cellules = boitiers.map((boite) => {
-        const mesure = colonne(boite, libelle);
-        return el('td', { texte: mesure.valeur, 'aria-label': mesure.ariaLabel });
-      });
-      return el('tr', {}, el('th', { scope: 'row', texte: visible, title: libelle, 'aria-label': libelle }), cellules);
-    });
-    return el('table', { classe: 'ace-tableau-compact', 'aria-label': 'Mesures des boîtiers ACE' },
-      el('thead', {}, el('tr', {}, entetes)), el('tbody', {}, corps));
-  };
-  const noeud = cadre(w.label, '/admin/api/prive/kobra', (d) => {
-    if (!ace) return [mesures(adapterLibelles(d.kobra ?? [], d.availability))];
-    const boitiers = Array.isArray(d.aces) && d.aces.length ? d.aces : [d.ace ?? []];
-    noeud.classList.toggle('equipement-ace-multi', boitiers.length > 1);
-    noeud.classList.toggle('equipement-ace-compact-multi', it.w === 2 && boitiers.length > 1);
-    if (!boitiers.some((lignes) => lignes.length)) {
-      return [el('p', { classe: 'equipement-message', role: 'status', texte: 'Aucun boîtier ACE disponible' }), graphique].filter(Boolean);
-    }
-    if (it.w === 2 && boitiers.length > 1) return [tableauAces(boitiers, d.availability), graphique].filter(Boolean);
-    const contenu = boitiers.map((lignes, index) => {
-      const mesuresBoitier = adapterLibelles(lignes, d.availability, it.w === 2);
-      return boitiers.length > 1
-        ? el('section', { classe: 'ace-boitier' }, el('h4', { texte: `ACE ${index + 1}` }),
-          mesures(mesuresBoitier))
-        : mesures(mesuresBoitier);
-    });
-    return [...contenu, graphique].filter(Boolean);
-  }, { intervalle: 60_000, diagnostic, messageErreur: erreurRequete, lire: lireKobraPartagee });
-  if (!ace) { if (it.w >= 4) noeud.classList.add('equipement-ligne'); return noeud; }   // Kobra : six mesures sur deux rangées de quatre (sinon la troisième est coupée au format Moyen)
-  if (it.w === 2) noeud.classList.add('equipement-deux');
-  else noeud.classList.add('equipement-ligne');
-  if (it.h <= 2) { noeud.classList.add('equipement-centre'); return noeud; }
-  noeud.classList.add('equipement-ace-grand');
-  graphique = el('div', { classe: 'ace-courbe' });
-  const maj = async () => {
-    try {
-      const d = await jsonGet('/admin/api/prive/supervision/ace-temperature?fenetre=24h');
-      const points = d.points ?? [], valeurs = points.map((p) => p.valeurs[0]).filter(Number.isFinite);
-      if (valeurs.length < 2) { graphique.textContent = 'Historique de température en cours de collecte'; return; }
-      const min = Math.min(...valeurs), ecart = Math.max(1, Math.max(...valeurs) - min);
-      let trace = '', ouvert = false;
-      points.forEach(({ valeurs: [v] }, i) => {
-        if (!Number.isFinite(v)) { ouvert = false; return; }
-        trace += `${ouvert ? 'L' : 'M'}${i / (points.length - 1) * 300} ${72 - (v - min) / ecart * 64} `;
-        ouvert = true;
-      });
-      graphique.replaceChildren(el('span', { texte: 'Température · 24 h' }),
-        svg('svg', { viewBox: '0 0 300 80', preserveAspectRatio: 'none', role: 'img', 'aria-label': 'Évolution de la température de l’ACE' },
-          svg('path', { d: trace.trim(), fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'vector-effect': 'non-scaling-stroke' })));
-    } catch { graphique.textContent = 'Historique indisponible'; }
-  };
-  maj(); planifier(maj, 60_000);
   return noeud;
 }
 

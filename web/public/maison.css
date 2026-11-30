@@ -1,3 +1,5 @@
+@import url('/app/electricite.css');
+
 body.maison-ouverte #ecran { filter: blur(12px); transform: scale(.975); transition: filter .25s ease, transform .25s ease; }
 body.reduire-animations.maison-ouverte #ecran { transition: none; }
 .maison-fenetre {
@@ -130,7 +132,6 @@ button.maison-lumiere-corps { border-radius: 10px; }
 .maison-frise-segment { fill: #8e8e9380; }
 .maison-frise-segment.on { fill: #efae36; }
 .maison-frise-segment.indisponible { fill: #cf7922; }
-.maison-energie { display: grid; gap: 14px; }
 .maison-mesures { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 12px; }
 .maison-mesure { min-width: 0; border: 1px solid #8e8e9330; border-radius: 20px; padding: 16px; background: var(--fond-carte, #fff); }
 .maison-mesure h2 { margin: 0 0 10px; font-size: 15px; }

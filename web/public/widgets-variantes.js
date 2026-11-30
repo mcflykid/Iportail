@@ -42,7 +42,7 @@ export const VARIANTES_WIDGETS = Object.freeze({
   // Électricité : des lectures distinctes pour la courbe, les coûts et les comparaisons.
   'prive-appareil': {
     'enedis-resume': { appareil: 'enedis', nom: 'Consommation', tailles: [petit, moyen, grand] },
-    'enedis-courbe': { appareil: 'enedis', nom: 'Hier / aujourd’hui', tailles: [moyen, grand] },
+    'enedis-courbe': { appareil: 'enedis', nom: 'Puissance', tailles: [moyen, grand] },
     'enedis-historique': { appareil: 'enedis', nom: 'Tendance', tailles: [moyen, grand] },
     'enedis-cout': { appareil: 'enedis', nom: 'Coût', tailles: [petit, moyen, grand] },
     'enedis-hchp': { appareil: 'enedis', nom: 'Heures creuses / pleines', tailles: [moyen] },

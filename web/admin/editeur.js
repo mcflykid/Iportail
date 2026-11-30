@@ -1,5 +1,5 @@
 import { FORMATS_WIDGETS } from '/app/formats-widgets.js';
-import { ENTREE_IMPRIMANTE } from '/app/modules-apps.js';
+import { redirigerElectriciteHistorique } from '/app/modules-apps.js';
 import { fabriquerWidget } from '/app/widgets.js';
 import { FUSEAU_DEFAUT, NOMS_SERVEURS, VARIANTES_WIDGETS, VILLES_DEFAUT, varianteWidget, villeDuFuseau } from '/app/widgets-variantes.js';
 import { widgetReservePrive } from '/app/widgets-visibilite.js';
@@ -8,7 +8,7 @@ import { serviceSansDocker, FORMATS_MACHINES, FORMATS_SERVICES, SERVICES_PETIT_E
   MESURES_WIDGET, MESURES_WIDGET_DEFAUT, SERVICES_DOCKER_SEUL, SERVICES_RETIRES_DU_PORTAIL, adresseLocale } from '/app/services-modele.js';
 import { calculerPoussee, placementsValides } from './poussee.js';
 import { couleurDuGroupe, descriptionWidget } from './galerie-widgets.js';
-import { placeDansCategorie as placePartagee, retirerAppDeLaDisposition } from './apps-modele.js';
+import { identifiantUnique as idUnique, placeDansCategorie as placePartagee, retirerAppDeLaDisposition } from './apps-modele.js';
 // Éditeur visuel façon iOS, directement sur la vraie page : icônes qui tremblent, glisser-déposer d'une page à l'autre, « − ».
 // Tout est validé de nouveau par le serveur à l'enregistrement. Seule la page est publique ou privée.
 import { creerGroupeMinuteurs, el, svg } from '/app/dom.js';
@@ -20,7 +20,7 @@ import { ICONE_TV, choixIconesGenerees, imageIconeApp } from '/app/icones-apps.j
 import { reinitialiserAccueil } from '/app/reinitialiser.js';
 import { ajouterAppAuDossier, ouvrirDialogueDossier, renommerDossier, sortirAppDuDossier } from '/app/dossiers.js';
 import { installerRecherche } from '/app/recherche.js';
-import { api, setCsrf } from '/app/connexion.js';
+import { api } from '/app/connexion.js';
 import { creerFenetre } from '/admin/app/fenetre-reglages.js';
 import { creerPersonnaliser } from './personnaliser.js';
 import { bordFeuille, groupe, horsRectangle, interrupteur, menuChoix, piloterFeuille, rangee, segmente } from './composants-ios.js';
@@ -46,10 +46,8 @@ export const TAILLES_AUTORISEES = {
   'prive-catalogue': [[2, 2], [4, 2], [4, 4], [4, 6]],
   'prive-stats-temperatures': [[4, 4], [4, 6]],
   actualites: [[2, 2], [4, 2], [4, 4], [4, 6]], 'prive-activite': [[4, 2], [4, 4], [4, 6]],
-  'prive-reseau': [[4, 6], [8, 6], [10, 6]], 'prive-imprimante3d': [[4, 2], [4, 4]],
+  'prive-reseau': [[4, 6], [8, 6], [10, 6]],
   'prive-stats-freebox': [[4, 2], [4, 4]], 'prive-stats-equipements': [[4, 2], [4, 4]],
-  'prive-stats-buse': [[4, 2], [4, 4]], 'prive-stats-plateau': [[4, 2], [4, 4]],
-  'prive-stats-ace-humidite': [[4, 2], [4, 4]], 'prive-stats-ace-temperature': [[4, 2], [4, 4]],
 };
 // Noms affichés des types de widget (liste « Nouveau widget »).
 export const NOMS_TYPES = { horloge: 'Horloge', meteo: 'Météo', lecture: 'En cours sur Plex', sorties: 'Sorties', disques: 'Disques',
@@ -60,10 +58,9 @@ export const NOMS_TYPES = { horloge: 'Horloge', meteo: 'Météo', lecture: 'En c
   'prive-stats-reseau': 'Statistiques réseau', 'prive-stats-disques': 'Statistiques disques',
   'prive-stats-temperatures': 'Statistiques températures', 'prive-serveur': 'Serveur',
   actualites: 'Actualités', 'prive-activite': 'Activité des appareils',
-  'prive-reseau': 'Réseau domestique', 'prive-imprimante3d': 'Anycubic Kobra S1', 'prive-ace': 'ACE 2 Pro',
+  'prive-reseau': 'Réseau domestique',
   'prive-stats-freebox': 'Débits Freebox', 'prive-stats-equipements': 'Températures des équipements',
-  'prive-stats-buse': 'Buse', 'prive-stats-plateau': 'Plateau',
-  'prive-stats-ace-humidite': 'Humidité ACE 2 Pro', 'prive-stats-ace-temperature': 'Température ACE 2 Pro' };
+};
 // Taille par défaut d'un nouveau widget : la première taille autorisée de son type.
 const TAILLES = Object.fromEntries(Object.entries(TAILLES_AUTORISEES).map(([type, liste]) => [type, liste[0]]));
 let conteneursInfos = [];                                        // { nom, etat } lus sur le serveur (Docker)
@@ -262,13 +259,10 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
   const feuille = piloterFeuille(panneau, () => panneau.replaceChildren());
   const msg = el('span', { classe: 'barre-msg', role: 'status' });
   const marquer = () => { modifie = true; boutonAnnuler.hidden = false; msg.textContent = ''; };
-  const idUnique = (base, table) => { let id = base, n = 2; while (table[id]) id = `${base}-${n++}`; return id; };
   // Le dock est commun aux deux formats : on écrit toujours les deux.
   const setDock = (liste) => { modele.dock = [...liste]; };
   const pageEstPrivee = (p) => F().pages[p]?.prive === true;
   const widgetExigePrive = (widget) => widgetReservePrive(widget);
-  const typeDe = (type, id) => (type === 'widget' ? modele.widgets[id]?.type || ''
-    : type === 'pile' ? ((modele.piles[id]?.widgets || []).some((m) => widgetExigePrive(modele.widgets[m])) ? 'prive-conteneur' : 'pile') : '');
   const appPrivee = (id) => adresseLocale(modele.apps[id]?.href);
   const estElementPrive = (type, id) => (type === 'systeme' && ['maison', 'fichiers'].includes(id))
     || (type === 'app' && appPrivee(id))
@@ -434,7 +428,6 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
   function placerWidgetDetecte(k, widget, [lw, lh]) {
     let p = F().pages.findIndex((pg, i) => pageEstPrivee(i) && premierLibre(i, lw, lh));
     if (p < 0) {                                                  // pas de place : on crée une nouvelle page privée
-      if (F().pages.length >= 50) return '50 pages au maximum.';
       F().pages.push({ id: nouvelIdentifiant('page', F().pages), elements: [], prive: true }); p = F().pages.length - 1;
     }
     modele.widgets[k] = widget;
@@ -552,7 +545,7 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
     });
     $('pages').querySelectorAll('.element').forEach((n) => {
       const p = Number(n.closest('.page').dataset.p), type = n.dataset.type, id = n.dataset.id;
-      if (type !== 'dossier' && (type !== 'systeme' || ['maison', 'fichiers', 'actualites', 'calendrier', 'atelier3d', 'electricite', 'freebox', 'synology'].includes(id))) n.append(el('button', { type: 'button', classe: 'retirer', 'aria-label': 'Retirer de la page', onpointerdown: (e) => e.stopPropagation(), onclick: (e) => { e.stopPropagation(); retirerPlacement({ p, type, id }); } }, '−'));
+      if (type !== 'dossier' && (type !== 'systeme' || ['maison', 'fichiers', 'actualites', 'calendrier', 'electricite', 'freebox', 'synology'].includes(id))) n.append(el('button', { type: 'button', classe: 'retirer', 'aria-label': 'Retirer de la page', onpointerdown: (e) => e.stopPropagation(), onclick: (e) => { e.stopPropagation(); retirerPlacement({ p, type, id }); } }, '−'));
       if (grillePleine() && (type === 'widget' || type === 'pile')) {
         const it = F().pages[p].elements.find((x) => x.type === type && x.id === id);
         const tailles = taillesDe(type, id, it);
@@ -973,7 +966,6 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
   // Clic sur le rond « + » : nouvelle page vide (publique, ou privée si les pages privées sont affichées).
   function surNouvellePage() {
     if (!document.body.classList.contains('edition')) return;
-    if (F().pages.length >= 50) { msg.textContent = '50 pages au maximum.'; return; }
     F().pages.push({ id: nouvelIdentifiant('page', F().pages), elements: [], ...(privees ? { prive: true } : {}) });
     msg.textContent = 'Nouvelle page ajoutée.'; marquer(); redessiner();
   }
@@ -983,7 +975,6 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
     const prive = estElementPrive(type, id);
     const nouvelle = q === 'nouvelle';
     if (nouvelle) {
-      if (F().pages.length >= 50) { msg.textContent = '50 pages au maximum.'; return false; }
       q = F().pages.length;
       F().pages.push({ id: nouvelIdentifiant('page', F().pages), elements: [], ...(prive ? { prive: true } : {}) });
     }
@@ -1139,8 +1130,7 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
 
   function formApp(id, apres) {
     const a = clone(modele.apps[id]);
-    const integree = id === 'imprimante' && a.href === ENTREE_IMPRIMANTE;
-    const nom = el('input', { type: 'text', maxlength: 40, value: a.label }), url = el('input', { type: 'url', value: a.href });
+    const nom = el('input', { type: 'text', maxlength: 40, value: a.label }), url = el('input', { type: 'url', value: a.href.startsWith('/') ? '' : a.href });
     const filtre = el('input', { type: 'search', autocomplete: 'off' });
     const icone = el('select');
     let choisie = a.icone;
@@ -1169,16 +1159,14 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
     const sombre = interrupteur(a.couleur === 'dark');
     const publier = interrupteur(a.bibliothequePublique === true);
     const zone = retourPanneau();
-    return [section('Identité', champ('Nom', nom), ...(integree ? [] : [champ('Adresse', url)])),
+    return [section('Identité', champ('Nom', nom), champ('Adresse', url)),
       section('Apparence', champ('Rechercher une icône', filtre), champ('Icône', apercu), bascule('Tuile sombre', sombre)),
       section('Bibliothèque', bascule('Publier même sans emplacement', publier)), zone,
       bouton('Appliquer', () => {
         if (!nom.value.trim()) return void (zone.textContent = 'Le nom est requis.');
-        let adresse = ENTREE_IMPRIMANTE;
-        if (!integree) {
-          try { const u = new URL(url.value); if (!/^https?:$/.test(u.protocol)) throw 0; adresse = u.href; }
-          catch { return void (zone.textContent = 'Adresse http(s) invalide.'); }
-        }
+        let adresse;
+        try { const u = new URL(url.value); if (!/^https?:$/.test(u.protocol)) throw 0; adresse = u.href; }
+        catch { return void (zone.textContent = 'Adresse http(s) invalide.'); }
         const ajoutee = a.ajoutee;
         const objet = { label: nom.value.trim(), href: adresse, icone: choisie,
           ...(sombre.checked ? { couleur: 'dark' } : {}), ...(ajoutee ? { ajoutee } : {}),
@@ -1691,7 +1679,6 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
     // Tous les widgets sont proposés, même depuis une page publique : un widget privé (serveur, conteneur, maison…) est alors posé sur la
     // première page privée qui existe (demande du propriétaire, 25 novembre 2026 : « le maximum de widgets possible »).
     const ajouterWidget = (k, w1, h1, cible) => {
-      const type = modele.widgets[k]?.type ?? '';
       const courante = cible?.page ?? Math.min(pageReelle(), F().pages.length - 1);
       let page = cible?.page, pos = cible;
       if (widgetExigePrive(modele.widgets[k]) && !pageEstPrivee(courante)) {
@@ -1715,8 +1702,6 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
       'prive-stats-cpu': 'Serveur', 'prive-stats-memoire': 'Serveur', 'prive-stats-reseau': 'Serveur', 'prive-stats-disques': 'Serveur',
       'prive-stats-temperatures': 'Serveur', 'prive-conteneurs-sante': 'Conteneurs',
       'prive-stats-freebox': 'Freebox Delta', 'prive-reseau': 'Freebox Delta',
-      'prive-imprimante3d': 'Anycubic Kobra S1', 'prive-stats-buse': 'Anycubic Kobra S1', 'prive-stats-plateau': 'Anycubic Kobra S1',
-      'prive-ace': 'ACE 2 Pro', 'prive-stats-ace-humidite': 'ACE 2 Pro', 'prive-stats-ace-temperature': 'ACE 2 Pro',
     };
     const groupeWidget = (type, nom, config = {}) => Object.hasOwn(APPAREIL_DU_TYPE, type) ? APPAREIL_DU_TYPE[type]
       : type === 'prive-serveur' && !config.variante ? NOMS_SERVEURS[config.machine] ?? 'Serveur'
@@ -1734,7 +1719,7 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
     // `hote` : conteneur de la colonne de droite en grand écran (sans bouton retour ni titre d'app, la liste de gauche les remplace).
     function galerie(groupe, liste, hote = zone) {
       const lateral = hote !== zone;
-      const trier = (tailles) => [...tailles].sort((a, b) => a[0] * a[1] - b[0] * b[1]);
+      const trier = (tailles) => tailles.toSorted((a, b) => a[0] * a[1] - b[0] * b[1]);
       const vues = liste.flatMap((e, i) => trier(e.tailles).map((t) => ({ e, i, t })));
       const choix = liste.map((e) => e.tailles[0]);
       const rang = (i, t) => Math.max(0, vues.findIndex((v) => v.i === i && v.t[0] === t[0] && v.t[1] === t[1]));
@@ -1815,15 +1800,14 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
       if (!lateral) titre.focus({ preventScroll: true });
     }
     const widgetsOnglet = () => {
-      // Widgets déjà configurés mais rangés (retirés d'une page). Le widget Conteneurs est toujours proposé par son type : son
-      // exemplaire rangé ferait un doublon (« Conteneurs · 2 widgets », signalé le 25 novembre 2026).
+      // Les widgets déjà configurés restent plaçables sous leur propre ID; Conteneurs et Machines se clonent depuis leur type ci-dessous.
       const libres = Object.entries(modele.widgets).filter(([k, w]) => !['prive-conteneurs', 'prive-machines'].includes(w.type) && listeTailles(w).length
         && !dejaPlace('widget', k) && filtre(w.label));
       // Le type générique « Conteneur » n'est plus proposé : chaque conteneur a déjà son entrée (ci-dessous), et ce modèle sans nom
       // tombait dans la première app de la liste (une variante « Conteneur » en trop dans Agregarr, signalé le 25 novembre 2026).
       // « Températures des équipements » n'est plus proposé (demande du propriétaire, 26/11/2026 : « supprimer la variante 12 »).
-      // « Machines » et « Activité des appareils » (Maison, variante 4) ne sont plus proposés non plus (même jour).
-      const types = Object.keys(TAILLES).filter((t) => !['prive-appareil', 'prive-catalogue', 'prive-conteneur', 'prive-stats-equipements', 'prive-machines', 'prive-activite'].includes(t));
+      // « Activité des appareils » (Maison, variante 4) n'est pas proposée (décision propriétaire, 26/11/2026).
+      const types = Object.keys(TAILLES).filter((t) => !['prive-appareil', 'prive-catalogue', 'prive-conteneur', 'prive-stats-equipements', 'prive-activite'].includes(t));
       // Horloge numérique retirée de la galerie : elle faisait double emploi avec l'horloge par défaut (26/11/2026).
       const VARIANTES_MASQUEES = new Set(['horloge:numerique']);
       // Home Assistant n'a plus de widget (demande du propriétaire, 25 novembre 2026) ; son conteneur reste dans le widget Conteneurs.
@@ -1951,7 +1935,7 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
     let paire = initial.mode === 'image' && type === 'paire' ? { ...initial } : { chemin: livres[0], x: 50, y: 50 };
     let couleur = initial.couleur || '#38617b', baseDegrade = couleur;
     let couleurFin = initial.couleurFin || '#152735';
-    let selection = 0, enCours = false;
+    let enCours = false;
     let teinte = decomposerCouleur(couleur)[0];
     let degradeInitialise = initial.mode === 'degrade';
     const page = modele.pages[pageReelle()];
@@ -2046,7 +2030,6 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
       const galerie = el('div', { classe: 'fond-galerie' });
       livres.forEach((chemin, i) => {
         const bouton = echantillon(nomFond(chemin), { mode: 'image', chemin }, paire.chemin === chemin, () => {
-          selection++;
           if (paire.chemin !== chemin || !paire.repli) Object.assign(paire, { chemin, repli: '', x: 50, y: 50 });
           actualiserEchantillons(galerie, i);
           retour.textContent = '';
@@ -2186,8 +2169,9 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
     }
     contenu.style.height = piste.clientHeight + 'px';
     const groupe = creerGroupeMinuteurs();
-    for (const it of projeterPage(pg.elements, cols)) {
-      const existant = [...(source?.children ?? [])].find((n) => n.dataset.type === it.type && n.dataset.id === it.id);
+    const pageVue = redirigerElectriciteHistorique(modele).pages.find((page) => page.id === pg.id) ?? pg;
+    for (const it of projeterPage(pageVue.elements, cols)) {
+      const existant = [...(source?.children ?? [])].find((n) => n.dataset.type === it.type && n.dataset.id === (it.ancienId ?? it.id));
       const noeud = existant?.cloneNode(true) ?? groupe.construire(() => fabriquerElementPage(modele, it));
       if (!noeud) continue;
       noeud.classList.add('element');
@@ -2407,7 +2391,6 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
         return carte;
       });
       const ajout = el('button', { type: 'button', classe: 'carte-page nouvelle', onclick: () => {
-        if (pages.length >= 50) return;
         const id = nouvelIdentifiant('page', pages);
         pages.push({ id, elements: [] });
         marquer();
@@ -2420,7 +2403,7 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
         }
         msg.textContent = 'Ajoutez une app ou un widget pour conserver cette page.';
       } }, el('span', { classe: 'mini-cadre nouvelle-vide', 'aria-hidden': 'true', texte: '+' }), el('span', { texte: 'Nouvelle page' }));
-      grille.replaceChildren(...cartes, ...(pages.length < 50 ? [ajout] : []));
+      grille.replaceChildren(...cartes, ajout);
       numeroter();
     }
 

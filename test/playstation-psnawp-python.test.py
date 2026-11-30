@@ -80,6 +80,34 @@ class PlayStationFacadeTests(unittest.TestCase):
         self.assertEqual(resultat["trophy_level"], 11)
         self.assertIsNone(resultat["availability"])
         self.assertIsNone(resultat["game_title"])
+        self.assertEqual(resultat["presence_access"], "inaccessible")
+        user.get_presence = lambda: {"basicPresence": {"primaryPlatformInfo": None, "gameTitleInfoList": None}}
+        self.assertIsNone(lecteur.lire_client(psnawp, user, client)["presence_account_status"])
+
+    def test_presence_du_compte_avant_celle_d_une_plateforme(self):
+        resume = SimpleNamespace(trophy_level=1, progress=0,
+                                 earned_trophies=SimpleNamespace(platinum=0, gold=0, silver=0, bronze=0))
+        client = SimpleNamespace(trophy_summary=lambda: resume)
+        presence = {"basicPresence": {"onlineStatus": "online", "availability": "unavailable",
+                                     "primaryPlatformInfo": {"onlineStatus": "offline", "platform": "PS5"}}}
+        user = SimpleNamespace(online_id="Profil fictif", profile=lambda: {}, get_presence=lambda: presence)
+        resultat = lecteur.lire_client(None, user, client)
+        self.assertEqual(resultat["availability"], "online")
+        self.assertEqual(resultat["presence_account_status"], "online")
+        self.assertEqual(resultat["presence_availability"], "unavailable")
+        self.assertEqual(resultat["presence_platform"], "PS5")
+        self.assertEqual(resultat["presence_platform_status"], "offline")
+        self.assertEqual(resultat["presence_access"], "accessible")
+
+    def test_presence_hors_ligne_du_compte_prevaut_sur_une_plateforme_en_ligne(self):
+        resume = SimpleNamespace(trophy_level=1, progress=0,
+                                 earned_trophies=SimpleNamespace(platinum=0, gold=0, silver=0, bronze=0))
+        client = SimpleNamespace(trophy_summary=lambda: resume)
+        presence = {"basicPresence": {"onlineStatus": "offline", "availability": "availableToPlay",
+                                     "primaryPlatformInfo": {"onlineStatus": "online"},
+                                     "gameTitleInfoList": [{"titleName": "Jeu fictif"}]}}
+        user = SimpleNamespace(online_id="Profil fictif", profile=lambda: {}, get_presence=lambda: presence)
+        self.assertEqual(lecteur.lire_client(None, user, client)["availability"], "offline")
 
     @unittest.skipIf(Psnawp is None or PsnawpClient is None or PsnawpUser is None, "installer psnawp==3.0.3 pour l’autospec du contrat amont")
     def test_signature_et_methode_autospec_sur_psnawp_303(self):
@@ -105,6 +133,10 @@ class PlayStationFacadeTests(unittest.TestCase):
         psnawp.me.assert_called_once_with()
         utilisateur.profile.assert_called_once_with()
         utilisateur.get_presence.assert_called_once_with()
+        utilisateur.get_presence.side_effect = lecteur.PSNAWPForbiddenError("réponse simulée")
+        with patch.dict(os.environ, {"PSN_NPSSO": "C" * 64}):
+            resultat = lecteur.lire(lambda code: psnawp)
+        self.assertEqual(resultat["presence_access"], "refused")
 
     def _user_for_account(self, arguments, user):
         self.assertEqual(arguments, {"online_id": "me"})

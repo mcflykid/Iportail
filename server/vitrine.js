@@ -15,8 +15,6 @@ const CHAMPS_PAR_TYPE = Object.freeze({
   'prive-services': ['etat', 'sante', 'disponible', 'demo', 'total', 'elements', 'services', 'sauvegardes', 'running', 'stopped', 'erreur', 'attention', 'tempsReponseMs', 'disponibilite24h', 'disponibilite7j', 'observations24h', 'observations7j', 'historique', 'reussites', 'observations', 'ageMs', 'seuilJours', 'ancienne'],
   'prive-catalogue': ['etat', 'sante', 'disponible', 'demo', 'total', 'elements', 'valeur', 'valeurs', 'liste', 'mesure', 'pourcentage', 'progression'],
   'prive-consommation': ['etat', 'disponible', 'demo', 'maison', 'valeur', 'valeurs', 'mesure', 'mesures', 'points', 'series', 'puissance', 'energie', 'consommation', 'historique', 'debut', 'fin', 'horodatage', 'jours', 'wh', 'watts', 'minutes', 'estimee'],
-  'prive-imprimante3d': ['etat', 'sante', 'disponible', 'demo', 'valeur', 'pourcentage', 'progression', 'temperature', 'buse', 'plateau', 'vitesse', 'temps', 'secondes'],
-  'prive-ace': ['etat', 'sante', 'disponible', 'demo', 'valeur', 'pourcentage', 'humidite', 'temperature', 'elements'],
   'prive-actualites': ['etat', 'disponible', 'demo', 'total', 'elements'],
   'prive-activite': ['etat', 'disponible', 'demo', 'maison', 'tableaux', 'elements', 'total', 'valeurs', 'historique', 'horodatage'],
   'prive-lectures': ['etat', 'disponible', 'demo', 'total', 'elements'],
@@ -27,23 +25,18 @@ const CHAMPS_PAR_TYPE = Object.freeze({
   'prive-stats-disques': ['etat', 'disponible', 'demo', 'fenetre', 'debut', 'fin', 'moyenne', 'maximum', 'valeurs', 'points', 'series', 'horodatage', 'timestamp', 'lecture', 'ecriture'],
   'prive-stats-freebox': ['etat', 'disponible', 'demo', 'fenetre', 'debut', 'fin', 'moyenne', 'maximum', 'valeurs', 'points', 'series', 'horodatage', 'timestamp', 'rx', 'tx'],
   'prive-stats-equipements': ['etat', 'disponible', 'demo', 'fenetre', 'debut', 'fin', 'moyenne', 'maximum', 'valeurs', 'points', 'series', 'horodatage', 'timestamp', 'temperature', 'humidite'],
-  'prive-stats-buse': ['etat', 'disponible', 'demo', 'fenetre', 'debut', 'fin', 'moyenne', 'maximum', 'valeurs', 'points', 'series', 'horodatage', 'timestamp', 'temperature'],
-  'prive-stats-plateau': ['etat', 'disponible', 'demo', 'fenetre', 'debut', 'fin', 'moyenne', 'maximum', 'valeurs', 'points', 'series', 'horodatage', 'timestamp', 'temperature'],
-  'prive-stats-ace-humidite': ['etat', 'disponible', 'demo', 'fenetre', 'debut', 'fin', 'moyenne', 'maximum', 'valeurs', 'points', 'series', 'horodatage', 'timestamp', 'humidite'],
-  'prive-stats-ace-temperature': ['etat', 'disponible', 'demo', 'fenetre', 'debut', 'fin', 'moyenne', 'maximum', 'valeurs', 'points', 'series', 'horodatage', 'timestamp', 'temperature'],
   'prive-stats-temperatures': ['etat', 'disponible', 'demo', 'fenetre', 'debut', 'fin', 'moyenne', 'maximum', 'valeurs', 'points', 'series', 'horodatage', 'timestamp', 'temperature'],
 });
 const LIBELLES = Object.freeze({
   'prive-serveur': 'Serveur', 'prive-appareil': 'Appareil', 'prive-conteneur': 'Conteneur',
   'prive-conteneurs': 'Conteneurs', 'prive-conteneurs-sante': 'Santé des conteneurs',
   'prive-machines': 'Machines', 'prive-services': 'Services', 'prive-consommation': 'Électricité',
-  'prive-imprimante3d': 'Imprimante 3D', 'prive-ace': 'ACE 2 Pro', 'prive-actualites': 'Actualités',
+  'prive-actualites': 'Actualités',
   'prive-activite': 'Activité', 'prive-catalogue': 'Service', 'prive-lectures': 'Lectures',
   'prive-telechargements': 'Téléchargements', 'prive-stats-cpu': 'Processeur',
   'prive-stats-memoire': 'Mémoire', 'prive-stats-reseau': 'Réseau', 'prive-stats-disques': 'Disques',
   'prive-stats-temperatures': 'Températures', 'prive-stats-freebox': 'Débits Freebox',
-  'prive-stats-equipements': 'Équipements', 'prive-stats-buse': 'Buse', 'prive-stats-plateau': 'Plateau',
-  'prive-stats-ace-humidite': 'Humidité ACE 2 Pro', 'prive-stats-ace-temperature': 'Température ACE 2 Pro',
+  'prive-stats-equipements': 'Équipements',
 });
 
 export function widgetsPosesPublics(disposition) {
@@ -124,40 +117,7 @@ const LIBELLES_MESURES = Object.freeze({
 });
 
 // L'API ne renvoie que les lignes réellement présentées et une courte série pour le graphe.
-// L'atelier fournit des tableaux de présentation privée. La copie publique garde
-// les libellés fixes et les mesures numériques de la seule carte choisie.
-function presenterAtelierPublic(type, donnees) {
-  const imprimante = type === 'prive-imprimante3d';
-  const source = imprimante ? donnees?.kobra : donnees?.ace;
-  if (!Array.isArray(source)) return null;
-  const mesures = new Map(source.filter(Array.isArray).map(([nom, valeur]) => [nom, valeur]));
-  const disponibilites = { offline: 'Hors ligne', stale: 'Relevé périmé', unavailable: 'Cloud indisponible',
-    unknown: 'Inconnu', unmonitored: 'Non suivie' };
-  const etats = imprimante
-    ? ['En impression', 'Préchauffage', 'En pause', 'Terminée', 'Inactive', 'Arrêtée', 'En erreur', 'Échec',
-      'Téléchargement', 'Vérification', 'Préparation', 'Nivellement', 'Inconnue']
-    : ['En cours', 'Inactif'];
-  const caracteristique = imprimante ? 'État' : 'Séchage';
-  const etat = mesures.get(caracteristique);
-  const disponible = donnees.availability === 'online' && !donnees.diagnostic;
-  let valeurEtat = 'Indisponible';
-  if (disponible) valeurEtat = etats.includes(etat) ? etat : '—';
-  else if (!donnees.diagnostic && Object.hasOwn(disponibilites, donnees.availability)) valeurEtat = disponibilites[donnees.availability];
-  const lignes = [{ nom: disponible ? caracteristique : 'État', valeur: valeurEtat }];
-  const unites = imprimante ? [['Avancement', '%'], ['Restant', 'min'], ['Buse', '°C'], ['Plateau', '°C']]
-    : [['Temp.', '°C'], ['Humidité', '%'], ['Restant', 'min']];
-  for (const [nom, unite] of unites) {
-    const valeur = mesures.get(nom);
-    lignes.push({ nom, valeur: disponible && Number.isFinite(valeur) ? `${valeur} ${unite}` : '—' });
-  }
-  return { lignes };
-}
-
 export function presenterVitrine(widget, donnees) {
-  if ((widget?.type === 'prive-imprimante3d' && Array.isArray(donnees?.kobra))
-      || (widget?.type === 'prive-ace' && Array.isArray(donnees?.ace))) {
-    return presenterAtelierPublic(widget.type, donnees);
-  }
   const propre = nettoyerVitrine(widget, donnees);
   if (propre === null) return null;
   const lignes = [];

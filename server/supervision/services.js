@@ -184,7 +184,7 @@ export function creerSuiviServices({ fichier, sondes, lireSauvegardes, horloge =
         const gravite = graviteNotification(type, variante);
         const choix = choixNotification(reglages(), type, {}, { gravite, date: maintenant });
         const evenement = { type, variante, gravite, date: maintenant, banniere: choix.banniere };
-        if (choix.centre || choix.banniere) centre.ajouter(evenement);
+        if (choix.centre || choix.banniere || choix.pastille) centre.ajouter(evenement);
         noterDiscord?.(db, evenement);
       };
       transaction(db, () => {

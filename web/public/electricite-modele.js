@@ -48,6 +48,39 @@ export function comparaisonMois(donnees, aujourdhui) {
   };
 }
 
+export function comparaisonAnnuelle(jours) {
+  const releves = new Map();
+  for (const jour of Array.isArray(jours) ? jours.filter(dateValide) : []) {
+    releves.set(jour.date, (releves.get(jour.date) ?? 0) + jour.wh);
+  }
+  if (!releves.size) return null;
+  const annee = Math.max(...Array.from(releves.keys(), (date) => Number(date.slice(0, 4))));
+  const total = (valeurs) => valeurs.reduce((somme, wh) => somme + wh, 0);
+  const mois = Array.from({ length: 12 }, (_, i) => {
+    const numero = i + 1;
+    const suffixe = '-' + String(numero).padStart(2, '0') + '-';
+    const courant = [], precedent = [], commun = [];
+    for (let jour = 1; jour <= 31; jour++) {
+      const fin = suffixe + String(jour).padStart(2, '0');
+      const a = releves.get(annee + fin);
+      const b = releves.get(annee - 1 + fin);
+      if (a !== undefined) courant.push(a);
+      if (b !== undefined) precedent.push(b);
+      if (a !== undefined && b !== undefined) commun.push([a, b]);
+    }
+    // Une différence entre mois partiels ne doit jamais mélanger des jours différents.
+    const joursCommuns = commun.length;
+    if (joursCommuns) {
+      const a = total(commun.map(([wh]) => wh));
+      const b = total(commun.map(([, wh]) => wh));
+      return { numero, courant: a, precedent: b, ecart: a - b, joursCommuns };
+    }
+    return { numero, courant: courant.length ? total(courant) : null,
+      precedent: precedent.length ? total(precedent) : null, ecart: null, joursCommuns };
+  });
+  return { annee, mois };
+}
+
 export function courbesTempo(jours) {
   const groupes = new Map();
   for (const jour of Array.isArray(jours) ? jours.filter(dateValide) : []) {
@@ -62,4 +95,21 @@ export function courbesTempo(jours) {
   }
   return [...groupes].sort(([a], [b]) => a.localeCompare(b)).map(([annee, points]) => ({ annee,
     points: points.sort((a, b) => a.jour - b.jour) }));
+}
+
+export function bilansTempo(annees) {
+  const total = (points) => points.reduce((somme, point) => somme + point.wh, 0);
+  // Comparer les mêmes dates du calendrier, y compris après un 29 février.
+  const datePoint = (annee, jour) => new Date(Date.UTC(Number(annee.slice(0, 4)), 8, 1 + jour)).toISOString().slice(0, 10);
+  const saisons = new Map(annees.map(({ annee, points }) => [annee,
+    new Map(points.map(({ jour, wh }) => [datePoint(annee, jour).slice(5), wh]))]));
+  return annees.map(({ annee, points }) => {
+    const debut = Number(annee.slice(0, 4));
+    const precedent = saisons.get(`${debut - 1}-${debut}`);
+    const communs = [...saisons.get(annee)].filter(([jour]) => precedent?.has(jour));
+    const avant = communs.reduce((somme, [jour]) => somme + precedent.get(jour), 0);
+    const actuel = communs.reduce((somme, [, wh]) => somme + wh, 0);
+    return { annee, wh: total(points), debut: datePoint(annee, points[0].jour), fin: datePoint(annee, points.at(-1).jour),
+      joursCommuns: communs.length, variation: avant > 0 ? (actuel - avant) / avant : null };
+  });
 }

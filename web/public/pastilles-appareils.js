@@ -1,41 +1,49 @@
-// Pastilles d'état façon notification iOS sur les icônes Freebox, NetGear et HP : verte = répond, rouge = ne répond pas.
+// Pastilles des appareils associés aux icônes dans Réglages.
 // Visibles seulement avec une session ouverte (l'état du réseau local est une donnée privée).
 import { el, jsonGet } from './dom.js';
 
-const APPAREILS = ['freebox', 'netgear', 'hp'];
 const etats = new Map();
-let minuteur = null, generation = 0;
+let minuteur = null, generation = 0, associations = [], signature = '';
 
 export function poserPastilles() {
-  for (const id of APPAREILS) {
+  for (const pastille of document.querySelectorAll('.app > .tuile > .badge-etat')) pastille.remove();
+  for (const [source, id] of associations) {
     // Sur l'accueil et dans la bibliothèque d'apps (repère data-biblio-app).
-    for (const noeud of document.querySelectorAll(`.element[data-type="app"][data-id="${id}"], [data-biblio-app="${id}"]`)) {
+    for (const noeud of document.querySelectorAll(`.element[data-type="app"][data-id="${CSS.escape(id)}"], [data-biblio-app="${CSS.escape(id)}"]`)) {
       const tuile = noeud.querySelector(':scope > .tuile');
       if (!tuile) continue;
-      tuile.querySelector('.badge-etat')?.remove();
-      const etat = etats.get(id);
+      const etat = etats.get(source);
       if (!etat) continue;
-      tuile.append(el('i', { classe: 'badge-etat ' + (etat === 'ok' ? 'vert' : 'rouge'), role: 'img', 'aria-label': etat === 'ok' ? 'répond' : 'ne répond pas' }));
+      tuile.append(el('i', { classe: 'badge-etat ' + (etat === 'ok' ? 'vert' : 'rouge'), role: 'img',
+        'aria-label': etat === 'ok' ? 'répond' : 'ne répond pas', texte: etat === 'ok' ? null : '!' }));
     }
   }
 }
 addEventListener('bibliotheque-rendue', () => { if (etats.size) poserPastilles(); });
 
 async function lire(courante) {
-  await Promise.all(APPAREILS.map(async (id) => {
-    const donnees = await jsonGet('/admin/api/prive/appareil/' + id).catch(() => null);
+  await Promise.all(associations.map(async ([source]) => {
+    const donnees = await jsonGet('/admin/api/prive/appareil/' + encodeURIComponent(source)).catch(() => null);
     if (courante !== generation) return;
-    if (donnees) etats.set(id, donnees.etat === 'ok' ? 'ok' : 'hors');
-    else etats.delete(id);
+    if (donnees) etats.set(source, donnees.etat === 'ok' ? 'ok' : 'hors');
+    else etats.delete(source);
   }));
   if (courante === generation) poserPastilles();
 }
 
 // À appeler après chaque rendu : actif seulement quand `actif` est vrai (session ouverte).
-export function actualiserPastilles(actif) {
+export function actualiserPastilles(actif, choix = {}) {
+  const nouveauxLiens = actif ? Object.entries(choix).sort(([a], [b]) => a.localeCompare(b)) : [];
+  const prochaineSignature = JSON.stringify(nouveauxLiens);
+  // Un changement de page redessine les pastilles à partir du cache. Il ne relance pas les sondes.
+  if (prochaineSignature === signature) { poserPastilles(); return; }
+  signature = prochaineSignature;
   const courante = ++generation;
+  associations = nouveauxLiens;
+  etats.clear();
   clearInterval(minuteur); minuteur = null;
-  if (!actif) { etats.clear(); poserPastilles(); return; }
-  poserPastilles(); lire(courante);
+  poserPastilles();
+  if (!associations.length) return;
+  void lire(courante);
   minuteur = setInterval(() => lire(courante), 60_000);
 }

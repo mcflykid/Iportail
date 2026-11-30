@@ -134,24 +134,3 @@ test('la réponse vitrine ne contient que six lignes présentées et au plus vin
   assert.equal(courbe.points[0], 16);
   assert.equal(JSON.stringify({ resultat, courbe }).includes('secret'), false);
 });
-
-test('les vitrines Kobra et ACE publient leurs propres mesures et gardent le diagnostic dans la partie privée', () => {
-  const releve = {
-    availability: 'online', kobra: [['État', 'En impression'], ['Buse', 0], ['Avancement', 12], ['Inconnu', 'privé']],
-    ace: [['Séchage', 'Inactif'], ['Humidité', 0], ['Temp.', null], ['Jeton', 'privé']],
-  };
-  const imprimante = presenterVitrine({ type: 'prive-imprimante3d' }, releve);
-  const boitier = presenterVitrine({ type: 'prive-ace' }, releve);
-  assert.deepEqual(imprimante.lignes.slice(0, 2), [{ nom: 'État', valeur: 'En impression' }, { nom: 'Avancement', valeur: '12 %' }]);
-  assert.ok(imprimante.lignes.some(l => l.nom === 'Buse' && l.valeur === '0 °C'));
-  assert.deepEqual(boitier.lignes, [
-    { nom: 'Séchage', valeur: 'Inactif' }, { nom: 'Temp.', valeur: '—' },
-    { nom: 'Humidité', valeur: '0 %' }, { nom: 'Restant', valeur: '—' },
-  ]);
-  const perime = presenterVitrine({ type: 'prive-ace' }, { ...releve, availability: 'stale' });
-  assert.equal(perime.lignes[0].valeur, 'Relevé périmé');
-  assert.ok(perime.lignes.slice(1).every(l => l.valeur === '—'));
-  const erreur = presenterVitrine({ type: 'prive-imprimante3d' }, { ...releve, diagnostic: 'authentification_refusee' });
-  assert.equal(erreur.lignes[0].valeur, 'Indisponible');
-  assert.doesNotMatch(JSON.stringify([imprimante, boitier, erreur]), /privé|Jeton|authentification/i);
-});

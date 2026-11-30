@@ -41,12 +41,11 @@ const BORNES = {
   dockerActifs: [0, 200], dockerEnDefaut: [0, 200], systemdEchecs: [0, 1000], misesAJour: [0, 100000],
   fbx_descendant: [0, Number.MAX_SAFE_INTEGER], fbx_montant: [0, Number.MAX_SAFE_INTEGER],
   t_nexus: [-40, 150], t_synology: [-40, 150], t_freebox: [-40, 150],
-  kobra_buse: [-40, 500], kobra_plateau: [-40, 200], ace_humidite: [0, 100], ace_temperature: [-40, 150],
   nas_count: [0, 8], nas_indisponible: [0, 1], nas_raid: [0, 1], nas_scrub: [0, 1], nas_maj: [0, 1], nas_volume: [0, 100], nas_smb: [0, 1],
   volume_systeme: [0, 100], volume_data: [0, 100], volume_home: [0, 100],
 };
 
-const FAMILLES = new Set(['vpn', 'raid', 'temperature', 'espace', 'memoire', 'conteneurs', 'systemd', 'synology', 'montages', 'maintenance', 'misesajour', 'freebox', 'kobra', 'imprimante', 'camera']);
+const FAMILLES = new Set(['vpn', 'raid', 'temperature', 'espace', 'memoire', 'conteneurs', 'systemd', 'synology', 'montages', 'maintenance', 'misesajour', 'freebox', 'imprimante', 'camera']);
 const MARQUEURS = new Set(['apt', 'kernel', 'docker', 'conteneurs']);
 
 export function mesuresValides(mesures) {
@@ -62,7 +61,7 @@ export function mesuresValides(mesures) {
       propres[cle] = Number.isSafeInteger(valeur) && valeur >= 0 ? valeur : null;
       continue;
     }
-    const [, devSeuil, _typeMesure, devMesure] = /^(?:seuil_(.+)|(dl|de|t)_(.+))$/.exec(cle) ?? [];
+    const [, devSeuil, , devMesure] = /^(?:seuil_(.+)|(dl|de|t)_(.+))$/.exec(cle) ?? [];
     if (devSeuil || devMesure) {
       const nomDev = devSeuil ?? devMesure;
       if (!NOM_DISQUE_PHYSIQUE.test(nomDev) || (!disques.has(nomDev) && disques.size >= MAX_DISQUES_SUPERVISION)) continue;
@@ -147,11 +146,6 @@ function texteBilan(creneau, date, historique) {
   return [`Bilan Iportail · ${creneau} Europe/Paris`, ligne('CPU', 'cpu'), ligne('Mémoire', 'memoire')].join('\n');
 }
 
-const ETATS_BILAN_IMPRIMANTE = Object.freeze({
-  printing: 'en impression', preheating: 'préchauffage', paused: 'en pause', finished: 'terminée', idle: 'au repos',
-  stopped: 'arrêtée', error: 'en erreur',
-});
-
 // Aucun minuteur autonome : l'intégrateur déclenche relever() puis attend sa fin avant de fermer.
 export function creerSupervision({
   fichier, collecter, envoyer, horloge = Date.now, alertes = {}, bilan, preparerBilan,
@@ -167,9 +161,9 @@ export function creerSupervision({
   const heuresBilans = () => { try { return bilans() ?? BILANS_DEFAUT; } catch { return BILANS_DEFAUT; } };
   const optionsBilan = (extra = {}) => ({ ignorerSilence: !respecterSilenceBilans(), ...extra });
 
-  // Crée dans la file les bilans d’un créneau : Serveur (image), puis NAS et imprimante 3D s’ils ont quelque chose à dire.
+  // Crée dans la file les bilans du serveur puis du NAS.
   // Appelée dans la transaction. `manuel` : bilan demandé à la main, identifiants uniques et aucune mémoire du jour.
-  function fabriquerBilans({ creneau, moment, typeBilan, date, maintenant, mesures, collecte, contexte, nexus, idBilan, manuel = false }) {
+  function fabriquerBilans({ creneau, moment, typeBilan, date, maintenant, mesures, contexte, nexus, idBilan, manuel = false }) {
     if (!creneau) return;
     const historiqueBilan = () => {
       const debut = date - 287 * PAS;
@@ -189,22 +183,14 @@ export function creerSupervision({
           mesures.nas_maj != null && 'DSM · ' + (mesures.nas_maj === 1 ? 'mise à jour disponible' : 'à jour'),
         ].filter(Boolean);
       };
-      const etatKobra = collecte?.journalSources?.kobra;
-      const impressions24h = stockage.journal.impressions(date - 24 * 3_600_000);
       const bilansEquipements = [
         ['synology', 'DS1813+', [['Volume', 'nas_volume', '%'], ['Température', 't_synology', '°C']], nasLignes],
-        ['anycubic', 'Anycubic Kobra S1', [['Buse', 'kobra_buse', '°C'], ['Plateau', 'kobra_plateau', '°C'],
-          ['Humidité ACE 2 Pro', 'ace_humidite', '%'], ['Température ACE 2 Pro', 'ace_temperature', '°C']], () => [
-          typeof etatKobra === 'string' && ETATS_BILAN_IMPRIMANTE[etatKobra] && 'État · ' + ETATS_BILAN_IMPRIMANTE[etatKobra],
-          impressions24h.length > 0 && 'Impressions · ' + impressions24h.filter(({ type }) => type === 'impression-terminee').length
-            + ' terminée(s) sur 24 h',
-        ].filter(Boolean)],
       ];
       for (const [groupeBilan, nom, champs, supplements] of bilansEquipements) {
         if (!acheminement(typeBilan, 'info', maintenant, optionsBilan({ groupeBilan })).alias) continue;
         const id = 'bilan/' + groupeBilan + '/' + creneau + suffixe;
         if (stockage.trouverEnvoi(id)) continue;
-        // Pas de bilan vide : sans mesure, sans état et sans impression, rien n’est envoyé.
+        // Pas de bilan vide : sans mesure ni indicateur NAS, rien n’est envoyé.
         const lignes = [...champs.flatMap(([libelle, champ, unite]) => mesures[champ] == null ? [] : [
           libelle + ' · ' + mesures[champ] + ' ' + unite,
         ]), ...supplements()];
@@ -212,11 +198,7 @@ export function creerSupervision({
         let image = null;
         if (preparerBilan) {
           try {
-            image = imageBilanEquipement(groupeBilan, {
-              texte: entete, moment, historique: historiqueBilan(), journal: { impressions: impressions24h },
-              collecte: { kobra: etatKobra, avancement: collecte?.journalSources?.avancement,
-                restant: collecte?.journalSources?.restant, sechage: collecte?.journalSources?.sechage },
-            });
+            image = imageBilanEquipement(groupeBilan, { texte: entete, moment, historique: historiqueBilan() });
             if (image.length > 262144) image = null;
           } catch { image = null; }
         }
@@ -239,24 +221,6 @@ export function creerSupervision({
   function suivreActivite(source, maintenant) {
     const noter = (type, detail) => stockage.journal.noter(type, maintenant, detail);
     if (source && typeof source === 'object') {
-      const etat = source.kobra;
-      if (typeof etat === 'string' && /^[a-z_]{1,20}$/.test(etat) && etat !== 'unavailable') {
-        const enCoursImpression = ['printing', 'paused', 'preheating'].includes(etat);
-        const avant = stockage.lireEtat('journal_kobra');
-        if (enCoursImpression && avant !== 'printing') {
-          noter('impression-demarree');
-          stockage.enregistrerEtat('journal_kobra_debut', maintenant);
-        } else if (!enCoursImpression && avant === 'printing') {
-          const debut = Number(stockage.lireEtat('journal_kobra_debut'));
-          noter(['finished', 'idle'].includes(etat) ? 'impression-terminee' : 'impression-arretee',
-            { minutes: Number.isFinite(debut) && debut > 0 ? (maintenant - debut) / 60_000 : null });
-        }
-        stockage.enregistrerEtat('journal_kobra', enCoursImpression ? 'printing' : etat);
-      }
-      if (typeof source.sechage === 'boolean') {
-        if (source.sechage && stockage.lireEtat('journal_ace') === '0') noter('ace-sechage');
-        stockage.enregistrerEtat('journal_ace', source.sechage ? '1' : '0');
-      }
       if (Number.isSafeInteger(source.lectures) && source.lectures >= 0 && source.lectures <= 50) {
         const avant = stockage.lireEtat('journal_lectures');
         if (avant !== null) {
@@ -304,9 +268,9 @@ export function creerSupervision({
     stockage.transaction(() => {
       if (acheminement) {
         const choix = acheminement(typeBilan, 'info', maintenant);
-        if (choix.centre || choix.banniere) stockage.centre.ajouter({ type: typeBilan, variante: 'information', gravite: 'info', date: maintenant, banniere: choix.banniere });
+        if (choix.centre || choix.banniere || choix.pastille) stockage.centre.ajouter({ type: typeBilan, variante: 'information', gravite: 'info', date: maintenant, banniere: choix.banniere });
       }
-      const collecteConnue = { journalSources: { kobra: stockage.lireEtat('journal_kobra') ?? undefined } };
+      const collecteConnue = { journalSources: {} };
       fabriquerBilans({ creneau, moment, typeBilan, date, maintenant, mesures, collecte: collecteConnue, contexte,
         nexus: true, idBilan: 'bilan/nexus/' + creneau, manuel: true });
     });
@@ -338,7 +302,7 @@ export function creerSupervision({
     // Un seul bilan automatique par moment et par jour, même si l’heure réglée change dans la journée.
     const dejaFait = Boolean(creneau) && stockage.lireEtat('bilan_' + moment)?.slice(0, 10) === creneau.slice(0, 10);
     const aCreer = Boolean(creneau) && (!acheminement || choixBilan.alias) && !dejaFait && !stockage.trouverEnvoi(idBilan);
-    const equipementsDus = Boolean(creneau) && Boolean(acheminement) && ['synology', 'anycubic'].some((groupeBilan) =>
+    const equipementsDus = Boolean(creneau) && Boolean(acheminement) && ['synology'].some((groupeBilan) =>
       acheminement(typeBilan, 'info', maintenant, optionsBilan({ groupeBilan })).alias && !stockage.trouverEnvoi('bilan/' + groupeBilan + '/' + creneau));
     let contexte;
     if ((aCreer || equipementsDus) && preparerBilan) {
@@ -351,7 +315,7 @@ export function creerSupervision({
       const notifier = (type, variante, critique = false, detail = null) => {
         const gravite = graviteNotification(type, variante, critique);
         const choix = acheminement?.(type, gravite, maintenant);
-        if (choix?.centre || choix?.banniere) stockage.centre.ajouter({ type, variante, gravite, date: maintenant, banniere: choix.banniere, detail });
+        if (choix?.centre || choix?.banniere || choix?.pastille) stockage.centre.ajouter({ type, variante, gravite, date: maintenant, banniere: choix.banniere, detail });
         return { discord: !acheminement || Boolean(choix.alias), gravite };
       };
       const signalVpn = routes.has('vpn') && traiterSignal(stockage, 'vpn', date, mesures);
@@ -361,9 +325,9 @@ export function creerSupervision({
       }
       const issues = issuesDepuisMesures(mesures, (nom) => Boolean(stockage.signal(nom)?.actif), collecte?.dockerNomsEnDefaut);
       for (const [famille, presente] of Object.entries(collecte?.appareilsNotifications ?? {})) {
-        if (!['freebox', 'kobra', 'imprimante', 'camera'].includes(famille) || typeof presente !== 'boolean') continue;
+        if (!['freebox', 'imprimante', 'camera'].includes(famille) || typeof presente !== 'boolean') continue;
         if (famille === 'freebox' && collecte.freebox) continue;
-        const nom = { freebox: 'La Freebox', kobra: 'L’imprimante 3D', imprimante: 'L’imprimante', camera: 'Une caméra' }[famille];
+        const nom = { freebox: 'La Freebox', imprimante: 'L’imprimante', camera: 'Une caméra' }[famille];
         issues.push({ nom: famille, famille, presente, incident: nom + ' ne répond pas ou signale une erreur.',
           retabli: nom + ' répond de nouveau.' });
       }

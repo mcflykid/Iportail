@@ -165,8 +165,8 @@ export function carteAppareilMultimedia(nom, appareil, format, logo, charger) {
       telecommande = boutonTelecommande('appletv', { compact: true });
       if (telecommande) entete.append(telecommande);
     }
-    pastille.dataset.etat = ['En ligne', 'En jeu', 'Allumée', 'Lecture'].includes(statut) ? 'actif'
-      : ['Hors ligne', 'Éteinte'].includes(statut) ? 'hors-ligne'
+    pastille.dataset.etat = ['En ligne', 'En jeu', 'Console en ligne', 'Allumée', 'Lecture'].includes(statut) ? 'actif'
+      : ['Hors ligne', 'Console hors ligne', 'Éteinte'].includes(statut) ? 'hors-ligne'
         : ['Absent', 'En pause', 'Veille', 'Veille ou injoignable'].includes(statut) ? 'veille' : 'inconnu';
     pastille.setAttribute('aria-label', statut || 'État indisponible');
     pastille.title = statut || 'État indisponible';

@@ -29,6 +29,9 @@ const erreurs = [];
 const disposition = JSON.parse(await readFile(new URL('./exemples/catalogue.json', import.meta.url)));
 disposition.reglages.apparence = 'automatique';
 disposition.reglages.apparenceAuto = { mode: 'systeme' };
+// Préférences retirées de l’interface : elles restent compatibles avec les anciennes dispositions.
+disposition.reglages.equipements = { synology: 'NAS hérité' };
+disposition.reglages.pastillesAppareils = { freebox: 'freebox', hp: 'hp' };
 disposition.widgets['ctr-qbittorrent'].config.app = 'aucune';
 disposition.widgets['catalogue-sonarr-essai'] = { type: 'prive-catalogue', label: 'Sonarr du catalogue', config: { service: 'sonarr' } };
 disposition.pages.push({ id: 'page-recette-116', prive: true, elements: [
@@ -122,6 +125,9 @@ try {
     await attendre(presence('body.session-ouverte ' + dock));
     await clic(dock);
     await attendre(presence('#reglages[open] .ios-titre-barre'));
+    const general = await texte(detail);
+    assert.doesNotMatch(general, /Nom du Synology|Box Internet|Commutateur|Imprimante réseau|Choisissez quelle icône affiche l’état de chaque appareil\./);
+    assert.ok(!await evaluer(`document.querySelector(${JSON.stringify(detail)}).querySelector('input[aria-label="Nom du Synology"]')`));
     await clic('#ios-groupes [data-destination="conteneurs"]');
     await clic(cible('ctr-qbittorrent'));
     const etat = `document.querySelector(${JSON.stringify(detail)})?.textContent`;
@@ -189,6 +195,8 @@ try {
     assert.deepEqual(enregistree.widgets['ctr-qbittorrent'], {
       ...disposition.widgets['ctr-qbittorrent'], label: 'Téléchargements essai',
     });
+    assert.deepEqual(enregistree.reglages.equipements, { synology: 'NAS hérité' });
+    assert.deepEqual(enregistree.reglages.pastillesAppareils, { freebox: 'freebox', hp: 'hp' });
     assert.ok(enregistree.pages.some((page) => page.elements.some(({ id }) => id === 'catalogue-sonarr-essai')));
 
     await retour();

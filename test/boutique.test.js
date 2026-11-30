@@ -45,7 +45,7 @@ test('une disposition déjà enregistrée conserve son widget et son app liés �
     { type: 'app', id, col: 3 * (i % 3), lig: 2 * Math.floor(i / 3), w: 1, h: 1 },
     { type: 'widget', id: `widget-${id}`, col: 3 * (i % 3) + 1, lig: 2 * Math.floor(i / 3), w: 2, h: 2 },
   ]);
-  const disposition = JSON.stringify({ version: 3, rev: 1, apps, widgets,
+  const disposition = JSON.stringify({ version: 3, rev: 1, reglages: { widgetsCloudPlaces: true }, apps, widgets,
     pages: [{ id: 'publique', label: 'Publique', elements: [] },
       { id: 'privee', label: 'Privée', prive: true, elements }], dock: [] });
   await writeFile(fichier, disposition);
@@ -114,7 +114,7 @@ test('les anciennes références aux services de la tâche 114 gardent des widge
   widgets.comptes = { type: 'prive-catalogue', label: 'Comptes', config: { service: 'immich' } };
   const elements = services.map((id, i) => ({ type: 'widget', id, col: 4 * (i % 3), lig: 4 * Math.floor(i / 3), w: 4, h: 4 }));
   // Disposition déjà convertie à la grille moyenne (marqueur) : ces widgets de 4 × 4 posés sur 12 lignes restent où ils sont.
-  const brut = { version: 3, rev: 1, reglages: { grilleMoyenne: true }, apps, widgets, dock: ['lidarr'],
+  const brut = { version: 3, rev: 1, reglages: { grilleMoyenne: true, widgetsCloudPlaces: true }, apps, widgets, dock: ['lidarr'],
     piles: { medias: { widgets: ['comptes', 'torrent'] } },
     pages: [{ id: 'publique', elements: [] }, { id: 'privee', prive: true, elements: [
       ...elements, { type: 'pile', id: 'medias', col: 8, lig: 8, w: 4, h: 2 },

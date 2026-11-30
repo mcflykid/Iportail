@@ -1,5 +1,5 @@
 #!/bin/sh
-# Module amovible PlayStation : dépendance Python isolée du moteur de l’atelier.
+# Module amovible PlayStation : dépendance Python isolée du reste du portail.
 set -eu
 apk add --no-cache python3 py3-pip
 python3 -m venv /opt/playstation

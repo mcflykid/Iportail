@@ -73,7 +73,7 @@ export function grilleMoyenne(pages, { colonnes = COLONNES, lignes = LIGNES, sui
     const gardes = elements.filter((e) => e.lig + e.h <= lignes);
     const plan = creerPlan(colonnes, lignes);
     for (const e of gardes) plan.poser(e.col, e.lig, e.w, e.h);
-    const ordonnes = [...hors].sort((a, b) => a.lig - b.lig || a.col - b.col);
+    const ordonnes = hors.toSorted((a, b) => a.lig - b.lig || a.col - b.col);
     const reste = [];
     for (const e of ordonnes) {
       const place = plan.premiere(e.w, e.h);

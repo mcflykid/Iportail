@@ -1,4 +1,24 @@
-import { ENTREE_IMPRIMANTE } from './modules-apps.js';
+// Certains Safari ignorent closedby. Seul un geste entièrement sur le voile ferme la fenêtre.
+export function fermerAuClicExterieur(dialogue) {
+  dialogue.setAttribute('closedby', 'any');
+  if ('closedBy' in HTMLDialogElement.prototype) return;
+
+  const horsFenetre = ({ clientX, clientY }) => {
+    const { left, right, top, bottom } = dialogue.getBoundingClientRect();
+    return clientX < left || clientX > right || clientY < top || clientY > bottom;
+  };
+  let appuiExterieur = null;
+  dialogue.addEventListener('pointerdown', (e) => {
+    appuiExterieur = e.isPrimary && e.button === 0 && horsFenetre(e) ? e.pointerId : null;
+  });
+  dialogue.addEventListener('pointercancel', () => { appuiExterieur = null; });
+  dialogue.addEventListener('pointerup', (e) => {
+    const fermer = e.pointerId === appuiExterieur && horsFenetre(e);
+    appuiExterieur = null;
+    if (fermer) dialogue.close();
+  });
+}
+
 // Petits outils DOM. Règle du projet : jamais d'innerHTML avec des données.
 export function el(tag, attrs = {}, ...enfants) {
   const n = document.createElement(tag);
@@ -26,7 +46,6 @@ export function svg(tag, attrs = {}, ...enfants) {
 
 // Un lien n'est utilisé que s'il est en http(s) (le serveur le vérifie déjà : double sécurité).
 export function lienSur(v) {
-  if (v === ENTREE_IMPRIMANTE) return v;
   try { const u = new URL(v); return u.protocol === 'https:' || u.protocol === 'http:' ? u.href : null; } catch { return null; }
 }
 

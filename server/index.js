@@ -1,9 +1,9 @@
+import { avecAppsServices } from './prive/apps-services.js';
 // Iportail : Node porte les deux écoutes et supervise les modules locaux.
 //  - PUBLIQUE (8080)  : lecture seule (GET/HEAD). C'est elle que Cloudflare expose.
 //  - ADMIN   (8081)   : la même chose + administration protégée par mot de passe. Réseau local seulement.
 import { creerEcouteAnnonces } from './prive/sources/annonces-lan.js';
 import { creerModules, proprietaireRoute, dossiersInterfaces } from './prive/modules.js';
-import { ENTREE_IMPRIMANTE, sansRaccourciImprimante } from '../web/public/modules-apps.js';
 import { creerJournalConnexions, decrireConnexion } from './prive/journal-connexions.js';
 import { createServer } from 'node:http';
 import { nomsCameras } from './prive/sources/camera.js';
@@ -60,7 +60,7 @@ const RACINE = join(dirname(fileURLToPath(import.meta.url)), '..');
 const ROBOTS = 'User-agent: *\nDisallow: /\nContent-Signal: search=no, ai-input=no, ai-train=no\n';
 const SORTES = new Set(['recents', 'livres']);
 const WIDGETS_SOURCES = new Set(['lecture', 'sorties', 'classement', 'historique']);
-const MODULES_SESSION = new Set(['atelier3d', 'synology', 'freebox']);
+const MODULES_SESSION = new Set(['synology', 'freebox', 'hp', 'serveur', 'reseau', 'playstation', 'xbox', 'appletv']);
 const DISQUES = new Set(['nexus', 'synology']);
 // Extension de la réponse privée existante. Seuls des états bornés sortent de la base en lecture seule.
 export function lireActivitesSupervision(fichier, regles, maintenant) {
@@ -109,7 +109,7 @@ export function creerApplication(opts = {}) {
     notifierAiDot(db, centre, evenement) {
       const { type, gravite, date } = evenement;
       const choix = choixNotification(stockage.lire().reglages, type, destinations, { gravite, date });
-      if (choix.centre || choix.banniere) centre.ajouter({ ...evenement, banniere: choix.banniere });
+      if (choix.centre || choix.banniere || choix.pastille) centre.ajouter({ ...evenement, banniere: choix.banniere });
       supervision.noterDiscord(db, evenement);
     },
     variablesAutorisees: [...Object.values(ACCES).flat().map((c) => c.variable), ...camerasConfigurees.map(cleRtsp), 'PSN_REFRESH_ORIGINE', ...VARIABLES_SALONS_DISCORD] });
@@ -195,10 +195,9 @@ export function creerApplication(opts = {}) {
   const freeboxPlayer = coffre && creerFreeboxPlayer(envSources, { appeler: opts.fetchFreeboxPlayer, horloge: opts.horlogeTelecommande });
   const sources = opts.sources || creerSources({ env: envSources, journal });
   if (!opts.sources) sources.prechauffer?.();
-  const atelier3d = modules.get('atelier3d');
   let activite = null;
   const privees = role === 'public' ? null : (opts.sourcesPrivees || creerSourcesPrivees({
-    env, journal, coffre, dossierDonnees, atelier3d, releverLampes: (lampes, date) => activite?.releverTableaux({ lampes }, date),
+    env, journal, coffre, dossierDonnees, releverLampes: (lampes, date) => activite?.releverTableaux({ lampes }, date),
     lireFriseLampes: (fin) => activite?.lireFriseLampes(fin),
   }));
   // Le rôle public ne charge ni le moteur de flux ni son stockage.
@@ -321,7 +320,6 @@ export function creerApplication(opts = {}) {
       const donnees = privees.energieMaison?.lire() ?? { maison: null };
       return { maison: donnees.maison };
     }
-    if (type === 'prive-imprimante3d' || type === 'prive-ace') return privees.lire('kobra');
     if (type === 'prive-actualites') {
       const service = await ouvrirActualites();
       return service?.moteur.widget() ?? privees.lire('actualites');
@@ -404,7 +402,7 @@ export function creerApplication(opts = {}) {
       ['docker', () => privees.lire('conteneurs')],
       ...['nexus', 'synology', 'freebox'].map((id) => ['serveur-' + id, () => privees.lire('serveur', id)]),
       ...['netgear', 'hp'].map((id) => ['appareil-' + id, () => privees.lire('appareil', id)]),
-      ...['lumieres', 'reseau', 'kobra', 'sorties'].map((id) => [id, () => privees.lire(id)]),
+      ...['lumieres', 'reseau', 'sorties'].map((id) => [id, () => privees.lire(id)]),
       ['cameras', async () => {
         const noms = cameras?.noms() ?? [];
         if (!noms.length) return { etat: 'inconnu' };
@@ -529,8 +527,7 @@ export function creerApplication(opts = {}) {
     if (chemin === '/health') return repondreJson(res, 200, { ok: true }, { 'Cache-Control': 'no-store' });
     if (chemin === '/api/modules') return repondreJson(res, 200, { modules: applicationsPubliques }, { 'Cache-Control': 'no-store' });
     if (chemin === '/api/disposition') {
-      const projection = projectionPublique(stockage.lire());
-      const d = admin && modules.has('atelier3d') ? projection : sansRaccourciImprimante(projection);
+      const d = projectionPublique(stockage.lire());
       for (const page of d.pages) page.elements = page.elements.filter(it =>
         it.type !== 'systeme' || it.id === 'reglages' || applicationsPubliques.includes(it.id));
       return repondreJson(res, 200, { ...d, modulesActifs: applicationsPubliques }, { 'Cache-Control': 'no-store' });
@@ -557,12 +554,8 @@ export function creerApplication(opts = {}) {
       } catch { return repondreErreur(res, 503); }
     }
     if (chemin === '/api/mentions-legales') {
-      let avisAtelier;
-      if (admin && modules.has('atelier3d') && auth.session(req, { passif: true })) {
-        try { avisAtelier = readFileSync(join(racineModules, 'atelier3d', 'THIRD_PARTY_NOTICES.md'), 'utf8'); } catch { /* module facultatif */ }
-      }
       return repondreJson(res, 200, { ...lireMentions(), credits: donneesDefaut.creditsReglages, licencePolices,
-        ...(avisAtelier && { avisAtelier }) }, { 'Cache-Control': 'private, no-store' });
+      }, { 'Cache-Control': 'private, no-store' });
     }
     if (chemin === '/api/meteo') {
       const [v, alertes] = await Promise.all([meteo.lire(), vigilance?.()]);
@@ -996,17 +989,17 @@ export function creerApplication(opts = {}) {
       } catch { return repondreErreur(res, 503); }
     }
     const carteServeur = /^\/admin\/api\/prive\/serveur\/(nexus|synology|freebox)$/.exec(chemin)?.[1];
-    const carteAppareil = chemin === '/admin/api/prive/kobra' ? 'kobra' : chemin === '/admin/api/prive/enedis' ? 'enedis' : null;
-    if ((carteServeur || carteAppareil) && req.method === 'GET') {
+    const carteEnedis = chemin === '/admin/api/prive/enedis';
+    if ((carteServeur || carteEnedis) && req.method === 'GET') {
       try {
         const [donnees, complements] = await Promise.all([
-          privees.lire(carteServeur ? 'serveur' : carteAppareil, carteServeur),
+          privees.lire(carteServeur ? 'serveur' : 'enedis', carteServeur),
           carteServeur === 'freebox' ? privees.lireFreeboxNative?.('resume') : null,
         ]);
         return repondreJson(res, 200, complements ? { ...donnees, complements } : donnees, { 'Cache-Control': 'no-store' });
       } catch (e) {
         // Électricité : la raison (clés refusées ou consentement Enedis) sert au bouton « Tester la connexion » (26/11/2026).
-        if (carteAppareil === 'enedis' && ['connexion', 'consentement'].includes(e?.raison)) return repondreJson(res, 503, { erreur: e.raison });
+        if (carteEnedis && ['connexion', 'consentement'].includes(e?.raison)) return repondreJson(res, 503, { erreur: e.raison });
         return repondreErreur(res, 503);
       }
     }
@@ -1383,7 +1376,20 @@ export function creerApplication(opts = {}) {
       const infos = auth.session({ headers: { cookie: auth.nomCookie + '=' + nouvelle.jeton } });
       return repondreJson(res, 200, { ok: true, csrf: infos.csrf }, { 'Set-Cookie': cookieSession(auth.nomCookie, nouvelle.jeton, { maxAgeS: nouvelle.maxAgeS, secure: cookieSecurise }) });
     }
-    if (chemin === '/admin/api/disposition' && req.method === 'GET') return repondreJson(res, 200, { ...stockage.lire(), modulesActifs: [...modules.keys()].filter(id => sessionReelle || !MODULES_SESSION.has(id)) }, { 'Cache-Control': 'no-store' });
+    if (chemin === '/admin/api/disposition' && req.method === 'GET') {
+      const disposition = stockage.lire();
+      const etats = acces?.etat() ?? {};
+      const servicesImportes = new Set(Object.values(disposition.widgets)
+        .filter(w => w.type === 'prive-catalogue').map(w => w.config?.service).filter(Boolean));
+      for (const id of servicesImportes) if (!Object.hasOwn(etats, id) && boutique) {
+        try { etats[id] = (await boutique.fiche(id)).acces ?? []; }
+        catch { /* Un service retiré du catalogue ne bloque pas la bibliothèque. */ }
+      }
+      return repondreJson(res, 200, {
+        ...avecAppsServices(disposition, etats, id => iconesPortail.get(id) ?? '/assets/icons/portail.png'),
+        modulesActifs: [...modules.keys()].filter(id => sessionReelle || !MODULES_SESSION.has(id)),
+      }, { 'Cache-Control': 'no-store' });
+    }
     if (chemin === '/admin/api/disposition' && req.method === 'PUT') {
       const r = stockage.ecrire(await lireJson(req, 256 * 1024));
       if (r.ok) { journal('[admin] disposition enregistrée (rev ' + r.disposition.rev + ')'); return repondreJson(res, 200, r.disposition); }
@@ -1400,7 +1406,10 @@ export function creerApplication(opts = {}) {
     return async (req, res) => {
       try {
         if (admin && hotesAdmin.length && !hotesAdmin.includes((req.headers.host || '').toLowerCase())) return repondreErreur(res, 403);
-        const url = new URL(req.url, 'http://x');
+        // Une cible HTTP invalide reçoit une erreur client bornée.
+        let url;
+        try { url = new URL(req.url, 'http://x'); }
+        catch { return repondreErreur(res, 400); }
         const chemin = url.pathname;
         const proprietaire = proprietaireRoute(chemin);
         if (proprietaire && !modules.has(proprietaire)) return repondreErreur(res, 404);
@@ -1438,13 +1447,6 @@ export function creerApplication(opts = {}) {
         if (documentNavigue && chemin !== '/' && !accueilPartage && !(estAdmin && ['/admin', '/admin/'].includes(chemin))) {
           noterVisite(req, 'Autre page');
         }
-        if (chemin === ENTREE_IMPRIMANTE) {
-          if (!admin || !modules.has('atelier3d')) return repondreErreur(res, 404);
-          enTetesSecurite(res);
-          const destination = '/?ouvrir=imprimante';
-          res.writeHead(303, { Location: destination, 'Cache-Control': 'private, no-store' });
-          return res.end();
-        }
         if (estAdmin) {
           enTetesSecurite(res);
           if (chemin === '/admin') { res.writeHead(308, { Location: '/admin/' }); return res.end(); }
@@ -1481,7 +1483,7 @@ export function creerApplication(opts = {}) {
         if (chemin === '/robots.txt') { res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end(req.method === 'HEAD' ? undefined : ROBOTS); }
         if (chemin === '/') {
           noterVisite(req, 'Accueil');
-          return servirWeb(req, res, 'index.html', { ...(admin && { csp: cspCamera.csp + (modules.has('atelier3d') ? "; frame-src 'self'" : '') }), cacheReponse: 'private, no-store' });
+          return servirWeb(req, res, 'index.html', { ...(admin && { csp: cspCamera.csp }), cacheReponse: 'private, no-store' });
         }
         if (chemin === '/manifest.webmanifest') return servirWeb(req, res, 'manifest.webmanifest');   // « Ajouter à l'écran d'accueil » : nom, plein écran, icône
         if (accueilPartage) {
@@ -1538,6 +1540,7 @@ export function creerApplication(opts = {}) {
       if (suivreReseau) reseau.demarrer(privees.reseauConfigure);
       echeances.demarrer();
       suiviServices.demarrer();
+      void privees.demarrerEnedis?.();
       if (modules.has('maison')) privees.energieMaison?.demarrer();
       if (vigilance) {
         arreterVigilance = surveillerVigilance({ lire: vigilance, fichier: join(dossierDonnees, 'supervision.sqlite'),
@@ -1552,6 +1555,7 @@ export function creerApplication(opts = {}) {
       if (suivreReseau) reseau.arreter();
       void suiviServices.arreter()?.catch(() => {});
       echeances.arreter();
+      void privees.arreterEnedis?.();
       privees.energieMaison?.arreter();
       arreterVigilance?.();
       void supervision.arreter().catch(() => journal('[supervision] arrêt indisponible'))

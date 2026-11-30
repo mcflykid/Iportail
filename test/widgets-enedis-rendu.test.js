@@ -1,0 +1,180 @@
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { readFile, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { join, extname, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
+import test from 'node:test';
+import { trouverChromium, ouvrirChromium } from '../outils/banc/chromium.mjs';
+import { contraste } from '../outils/banc/mesure-atelier.mjs';
+
+const chrome = await trouverChromium();
+const racine = resolve(new URL('..', import.meta.url).pathname);
+const fichier = (url) => url.startsWith('/app/') ? join(racine, 'web/public', url.slice(5))
+  : url.startsWith('/assets/') ? join(racine, url.slice(1)) : null;
+const types = { '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp' };
+
+const aujourdhui = '2026-11-27';
+const jours = Array.from({ length: 35 }, (_, index) => {
+  const date = new Date(Date.parse(aujourdhui + 'T12:00:00Z') - (34 - index) * 86_400_000).toISOString().slice(0, 10);
+  return { date, wh: index % 9 === 0 ? 0 : 4200 + (index * 137) % 8300 };
+});
+const mois = Array.from({ length: 12 }, (_, index) => {
+  const date = new Date(Date.UTC(2025, 11 + index, 15)).toISOString().slice(0, 7);
+  return { mois: date, wh: 152_000 + index * 9000, totalTtc: 42.17 + index * 2.13, joursConnus: 18 + index % 8 };
+});
+const donnees = {
+  jours, contrat: { puissance: '6 kVA' }, puissanceMax: { va: 5100, date: '2026-11-26' },
+  courbe: { date: aujourdhui, intervalleMinutes: 30, points: Array.from({ length: 48 }, (_, i) => ({
+    heure: `${String(Math.floor(i / 2)).padStart(2, '0')}:${i % 2 ? '30' : '00'}`, w: i === 0 ? 0 : 850 + (i * 419) % 4200,
+  })) },
+  cout: { mois: { euros: 46.82, estimee: false, joursConnus: 21 }, hier: { euros: 2.34, estimee: false },
+    historique: mois },
+};
+
+test('Résumé, Puissance et Coût restent lisibles aux trois formats, en clair et sombre', { skip: !chrome }, async (t) => {
+  const dossier = await mkdtemp(join(tmpdir(), 'iportail-enedis-rendu-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  const serveur = createServer(async (req, res) => {
+    if (new URL(req.url, 'http://localhost').pathname === '/temoin') {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(`<!doctype html><html lang="fr"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/app/style.css"><style>body{margin:16px}.enedis-temoin{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,364px),364px));gap:12px;justify-content:center}.widget-enedis{width:100%}</style><body><main id="grille"></main><script type="module">
+        import { carteEnedis } from '/app/widget-enedis.js';
+        const donnees = ${JSON.stringify(donnees)};
+        const formats = [
+          ['resume-petit','enedis-resume',2,2],['resume-moyen','enedis-resume',4,2],['resume-grand','enedis-resume',4,4],
+          ['puissance-moyen','enedis-courbe',4,2],['puissance-grand','enedis-courbe',4,4],
+          ['cout-petit','enedis-cout',2,2],['cout-moyen','enedis-cout',4,2],['cout-grand','enedis-cout',4,4],
+        ];
+        document.querySelector('#grille').className = 'enedis-temoin';
+        const visibles = location.search.includes('capture')
+          ? formats.filter(([id]) => ['resume-grand','puissance-grand','cout-moyen'].includes(id)) : formats;
+        for (const [id,variante,w,h] of visibles) {
+          const titre = id === 'cout-petit' ? 'Consommation de démonstration du logement' : 'Électricité';
+          const carte = carteEnedis(titre, {w,h}, {variante, lire: async () => donnees, maintenant: () => Date.parse('2026-11-28T12:00:00Z')});
+          carte.id = id;
+          carte.style.width = w === 2 ? '172px' : '364px';
+          carte.style.height = h === 2 ? '172px' : '364px';
+          document.querySelector('#grille').append(carte);
+        }
+      </script></body></html>`);
+      return;
+    }
+    const chemin = fichier(new URL(req.url, 'http://localhost').pathname);
+    if (!chemin || !chemin.startsWith(racine + '/')) { res.writeHead(404).end(); return; }
+    try { res.writeHead(200, { 'Content-Type': types[extname(chemin)] ?? 'application/octet-stream' }).end(await readFile(chemin)); }
+    catch { res.writeHead(404).end(); }
+  });
+  await new Promise((resolve) => serveur.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise((resolve) => serveur.close(resolve)));
+  const origine = `http://127.0.0.1:${serveur.address().port}`;
+  const navigateur = await ouvrirChromium(chrome, join(dossier, 'chrome'), origine);
+  t.after(() => navigateur.fermer());
+  await navigateur.appeler('Page.navigate', { url: origine + '/temoin' });
+  for (let i = 0; i < 100 && !(await navigateur.evaluer('document.querySelectorAll(".widget-enedis").length === 8')); i++) await new Promise((r) => setTimeout(r, 30));
+  for (const [largeur, hauteur] of [[1280, 800], [1920, 1080], [1080, 1920], [430, 932]]) {
+    await navigateur.appeler('Emulation.setDeviceMetricsOverride', { width: largeur, height: hauteur, deviceScaleFactor: 1, mobile: largeur < 600 });
+    for (let i = 0; i < 100 && !(await navigateur.evaluer('document.querySelectorAll(".widget-enedis").length === 8')); i++) await new Promise((r) => setTimeout(r, 30));
+    for (const sombre of [false, true]) {
+      await navigateur.evaluer(`document.body.classList.toggle('sombre', ${sombre})`);
+      const controles = await navigateur.evaluer(`(() => [...document.querySelectorAll('.widget-enedis')].map((carte) => {
+        const r = carte.getBoundingClientRect(), corps = carte.querySelector('.enedis-corps').getBoundingClientRect();
+        const dansCarte = (n) => { const x = n.getBoundingClientRect(); return x.left >= r.left - 1 && x.right <= r.right + 1 && x.top >= r.top - 1 && x.bottom <= r.bottom + 1; };
+        const chevauchement = (a,b) => { const x=a.getBoundingClientRect(), y=b.getBoundingClientRect(); return x.left < y.right-1 && x.right > y.left+1 && x.top < y.bottom-1 && x.bottom > y.top+1; };
+        const mesures = [...carte.querySelectorAll('.enedis-mesure')].map((m) => {
+          const lignes = [...m.children].filter((n) => ['SPAN','B','SMALL'].includes(n.tagName) && n.getBoundingClientRect().width > 0);
+          return { horsCarte: lignes.some((n) => !dansCarte(n)), chevauchement: lignes.some((n,i) => lignes.slice(i+1).some((s) => chevauchement(n,s))) };
+        });
+        return { id: carte.id, largeur: r.width, hauteur: r.height, contenuDepasse: corps.bottom > r.bottom + 1,
+          chiffres: [...carte.querySelectorAll('.enedis-mesure > b')].map((n) => n.scrollWidth > n.clientWidth + 1), mesures,
+          texte: carte.textContent };
+      }))()`);
+      assert.equal(controles.length, 8);
+      for (const carte of controles) {
+        assert.equal(carte.contenuDepasse, false, `${largeur}×${hauteur} ${carte.id} déborde en ${sombre ? 'sombre' : 'clair'}`);
+        assert.ok(carte.chiffres.every((depasse) => !depasse), `${largeur}×${hauteur} ${carte.id} contient un chiffre rogné`);
+        assert.ok(carte.mesures.every(({ horsCarte, chevauchement }) => !horsCarte && !chevauchement),
+          `${largeur}×${hauteur} ${carte.id} contient un libellé ou montant hors carte ou chevauché`);
+      }
+      const ecartDesAxes = await navigateur.evaluer(`(() => {
+        const figure = document.querySelector('#puissance-grand .enedis-courbe');
+        const echelle = figure.querySelector('svg').getScreenCTM();
+        const ecarts = (selecteur, direction, coordonnees) => [...figure.querySelectorAll(selecteur)].map((n, i) => {
+          const r = n.getBoundingClientRect(), point = new DOMPoint(...coordonnees[i]).matrixTransform(echelle);
+          return Math.abs(direction === 'x' ? point.x - (r.x + r.width / 2) : point.y - (r.y + r.height / 2));
+        });
+        return [...ecarts('.enedis-heures span', 'x', [[5,0],[35,0],[65,0],[95,0],[125,0]]),
+          ...ecarts('.enedis-echelle span', 'y', [[0,4],[0,20],[0,36]])];
+      })()`);
+      assert.ok(ecartDesAxes.every(ecart => ecart < 1), 'chaque graduation correspond à sa position sur la courbe');
+      assert.match(controles.find(({ id }) => id === 'puissance-grand').texte, /6 kVA/);
+      assert.match(controles.find(({ id }) => id === 'puissance-grand').texte, /5,1 kVA/);
+      assert.match(controles.find(({ id }) => id === 'cout-grand').texte, /Moyenne \/ jour/);
+      const resumeGrand = controles.find(({ id }) => id === 'resume-grand');
+      assert.match(resumeGrand.texte, /30 jours/);
+      assert.match(resumeGrand.texte, /29 oct\./);
+      assert.match(resumeGrand.texte, /27 nov\./);
+      const coutMoyen = controles.find(({ id }) => id === 'cout-moyen');
+      assert.match(coutMoyen.texte, /oct\./);
+      assert.match(coutMoyen.texte, /nov\./);
+      const historique = await navigateur.evaluer('(() => ({figures: document.querySelectorAll("#resume-grand .enedis-barres").length, barres: document.querySelectorAll("#resume-grand .enedis-barres rect").length}))()');
+      assert.equal(historique.figures, 1);
+      assert.equal(historique.barres, 30, 'le grand Résumé montre les trente jours distincts du jeu synthétique');
+      const alignementCouts = await navigateur.evaluer(`(() => {
+        const figure = document.querySelector('#cout-moyen .enedis-barres-montants');
+        const centres = (selecteur) => [...figure.querySelectorAll(selecteur)].map((n) => { const r=n.getBoundingClientRect(); return (r.left+r.right)/2; });
+        return { barres: centres('svg rect'), etiquettes: centres('figcaption span') };
+      })()`);
+      assert.equal(alignementCouts.barres.length, 2);
+      assert.equal(alignementCouts.etiquettes.length, 2);
+      assert.ok(alignementCouts.barres.every((x, i) => Math.abs(x - alignementCouts.etiquettes[i]) <= 1),
+        `chaque mois doit être centré sous sa propre barre: ${JSON.stringify(alignementCouts)}`);
+    }
+  }
+  const coutMoyen = await navigateur.evaluer(`(() => {
+    const carte = document.querySelector('#cout-moyen'), r = carte.getBoundingClientRect();
+    return { largeur: r.width, hauteur: r.height };
+  })()`);
+  assert.equal(coutMoyen.largeur, 364);
+  assert.equal(coutMoyen.hauteur, 172);
+  await t.test('un titre personnalisé trop long annonce visuellement la troncature', async () => {
+    const titre = await navigateur.evaluer(`(() => {
+      const titre = document.querySelector('#cout-petit .enedis-titre');
+      return { texte: titre.textContent, libelleComplet: titre.title,
+        tronque: titre.scrollWidth > titre.clientWidth, debordement: getComputedStyle(titre).textOverflow };
+    })()`);
+    assert.equal(titre.texte, 'Consommation de démonstration du logement · Coût');
+    assert.equal(titre.libelleComplet, titre.texte);
+    assert.equal(titre.tronque, true);
+    assert.equal(titre.debordement, 'ellipsis');
+  });
+  await t.test('les montants principaux en petits caractères atteignent un contraste de 4,5', async () => {
+    for (const sombre of [false, true]) {
+      const couleurs = await navigateur.evaluer(`(() => {
+        document.body.classList.toggle('sombre', ${sombre});
+        const carte = document.querySelector('#cout-moyen');
+        const chiffre = carte.querySelector('.enedis-mesure.principale > b');
+        const couleur = (noeud, propriete) => getComputedStyle(noeud)[propriete].match(/[0-9.]+/g).map(Number);
+        const [r, v, b, alpha = 1] = couleur(carte, 'backgroundColor');
+        const fond = ${sombre} ? [70, 82, 79] : [228, 228, 233];
+        return { texte: couleur(chiffre, 'color'),
+          fond: [r, v, b].map((canal, i) => canal * alpha + fond[i] * (1 - alpha)) };
+      })()`);
+      const rapport = contraste(couleurs.texte, couleurs.fond);
+      assert.ok(rapport >= 4.5, `Contraste ${rapport.toFixed(2)} en thème ${sombre ? 'sombre' : 'clair'}`);
+    }
+  });
+  if (process.env.APERCU_WIDGETS_ELECTRICITE) {
+    await navigateur.appeler('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+    await navigateur.appeler('Page.navigate', { url: origine + '/temoin?capture' });
+    for (let i = 0; i < 100 && !(await navigateur.evaluer('document.querySelectorAll(".enedis-barres rect").length >= 30')); i++) {
+      await new Promise(resolve => setTimeout(resolve, 30));
+    }
+    await navigateur.evaluer('document.body.classList.add("sombre")');
+    const rect = await navigateur.evaluer(`(() => {
+      const cartes = [...document.querySelectorAll('.widget-enedis')].map(n => n.getBoundingClientRect());
+      return { x: cartes[0].left - 8, y: cartes[0].top - 8, width: cartes.at(-1).right - cartes[0].left + 16,
+        height: Math.max(...cartes.map(r => r.height)) + 16, scale: 1 };
+    })()`);
+    const capture = await navigateur.appeler('Page.captureScreenshot', { format: 'png', clip: rect });
+    await writeFile(process.env.APERCU_WIDGETS_ELECTRICITE, Buffer.from(capture.data, 'base64'));
+  }
+});

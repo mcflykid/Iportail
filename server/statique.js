@@ -33,7 +33,8 @@ export function creerStatique(racine, { cache = 'no-cache', version = null } = {
     let rel;
     try { rel = decodeURIComponent(cheminRelatif); } catch { return repondreErreur(res, 400); }
     if (rel.includes('\0') || rel.includes('\\') || rel.split('/').some((s) => s === '..' || s.startsWith('.'))) return repondreErreur(res, 404);
-    const type = TYPES[extname(rel).toLowerCase()];
+    const extension = extname(rel).toLowerCase();
+    const type = TYPES[extension];
     if (!type) return repondreErreur(res, 404);
     let reel;
     try {
@@ -41,11 +42,11 @@ export function creerStatique(racine, { cache = 'no-cache', version = null } = {
       if (reel !== base && !reel.startsWith(base + sep)) return repondreErreur(res, 404);
       const st = statSync(reel);
       if (!st.isFile()) return repondreErreur(res, 404);
-      const etag = '"' + createHash('sha1').update(`${st.size}-${st.mtimeMs}`).digest('hex').slice(0, 16) + '"';
-      if (version && ['.html', '.js', '.css'].includes(extname(rel).toLowerCase())) {
-        // Le contenu envoyé contient « ?v=<version> » : l'ETag doit donc dépendre aussi de la version. Sinon, après une mise à jour
-        // qui ne touche pas ce fichier, le navigateur reçoit 304 et garde les anciennes adresses ?v= (ancien JavaScript).
-        const etag = '"' + createHash('sha1').update(`${st.size}-${st.mtimeMs}-${version}`).digest('hex').slice(0, 16) + '"';
+      const reecrire = version && ['.html', '.js', '.css'].includes(extension);
+      // Les adresses réécrites changent avec la version, même si le fichier source est identique.
+      const identite = `${st.size}-${st.mtimeMs}${reecrire ? '-' + version : ''}`;
+      const etag = '"' + createHash('sha1').update(identite).digest('hex').slice(0, 16) + '"';
+      if (reecrire) {
         let e = reecrits.get(reel);
         if (!e || e.etag !== etag) { const corps = Buffer.from(versionner(readFileSync(reel, 'utf8'), version)); e = { etag, corps }; reecrits.set(reel, e); }
         enTetesSecurite(res, { cache: cacheReponse });

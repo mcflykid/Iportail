@@ -61,7 +61,13 @@ for (const theme of ['clair', 'sombre']) {
     const contexte = theme + ' · ' + cellule + ' · ' + w + '×' + h;
     verifie(noeud.querySelectorAll('.freebox-mesure').length === total, contexte + ' · mesures');
     verifie(Boolean(noeud.querySelector('.freebox-courbe svg')) === graph, contexte + ' · courbe');
-    verifie(noeud.querySelector('header').textContent.includes('En ligne'), contexte + ' · état');
+    verifie(noeud.querySelector('.freebox-statut').textContent.includes('En ligne'), contexte + ' · état');
+    if (w === 2 && h === 2) {
+      const titre = noeud.querySelector('h3').getBoundingClientRect();
+      const etat = noeud.querySelector('.freebox-statut').getBoundingClientRect();
+      verifie(titre.right <= etat.left || etat.right <= titre.left || titre.bottom <= etat.top || etat.bottom <= titre.top,
+        contexte + ' · le nom et l’état ne se chevauchent pas');
+    }
     verifie(!noeud.querySelector('button, input, [role="switch"]'), contexte + ' · lecture seule');
     const limites = noeud.getBoundingClientRect();
     for (const n of noeud.querySelectorAll('header, .freebox-mesure, .freebox-courbe svg, .freebox-legende, h4')) {

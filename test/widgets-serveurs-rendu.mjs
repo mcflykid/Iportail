@@ -167,7 +167,9 @@ application.supervision.lire = (nom) => nom === 'temperatures'
   : { series: series(['Réception', 'Émission'], 'o/s'), points: points(3_000_000, 1_000_000) };
 
 const origine = 'http://127.0.0.1:8081', publicOrigine = 'http://127.0.0.1:8080';
-const taillesRecette = process.env.WIDGETS_VUEPORT === '430' ? [[430, 932]] : [[1920, 1080], [1080, 1920], [430, 932]];
+const taillesRecette = process.env.WIDGETS_VUEPORT === '430' ? [[430, 932]]
+  : process.env.WIDGETS_VUEPORT === '1280' ? [[1280, 800]]
+  : [[1280, 800], [1920, 1080], [1080, 1920], [430, 932]];
   for (const [width, height] of taillesRecette) {
     for (const colorScheme of ['light', 'dark']) {
       const nom = width + 'x' + height + '-' + colorScheme;
@@ -207,10 +209,19 @@ const taillesRecette = process.env.WIDGETS_VUEPORT === '430' ? [[430, 932]] : [[
             const rect = await point.boundingBox();
             await page.touchscreen.tap(rect.x + rect.width / 2, rect.y + rect.height / 2);
           } else await point.click();
+          // L’application anime le carrousel; fixer la position de la page évite de dépendre du minutage
+          // du scroll lisse dans cette recette de rendu, puis synchronise l’état clavier de la page.
+          await page.evaluate((rang) => {
+            const zone = document.querySelector('#pages');
+            zone.scrollTo({ left: rang * zone.clientWidth, behavior: 'instant' });
+            zone.dispatchEvent(new Event('scroll'));
+          }, i + 1);
           try {
             await page.waitForFunction((nom) => {
               const page = document.querySelector(`[data-page-id="${nom}"]`);
-              return page && !page.inert && Number(getComputedStyle(page).opacity) >= .98;
+              if (!page || page.inert || Number(getComputedStyle(page).opacity) < .98) return false;
+              const r = page.getBoundingClientRect();
+              return Math.abs(r.left) < 2 && r.width > 0;
             }, machine);
           } catch (erreur) {
             console.log('page timeout state', machine, await page.evaluate(() => ({ session: document.body.classList.contains('session-ouverte'),
@@ -230,11 +241,29 @@ const taillesRecette = process.env.WIDGETS_VUEPORT === '430' ? [[430, 932]] : [[
             const variante = Object.keys(variantes).filter((id) => variantes[id].machine === machine)[j];
             const widget = widgets.and(page.locator(`[data-id="${variante}"]`));
             await widget.getByText(attendu, { exact: true }).first().waitFor();
+            if (machine === 'synology' && variante === 'synology-disques') {
+              const etatBaie = widget.locator('.serveur-baies button small').first();
+              const couleurEtat = await etatBaie.evaluate((e) => getComputedStyle(e).color);
+              const couleurTexte = await widget.evaluate((e) => getComputedStyle(e).color);
+              assert.equal(couleurEtat, couleurTexte, 'l’état de baie doit garder le contraste du texte principal');
+            }
             const fondWidget = await widget.evaluate((e) => getComputedStyle(e).backgroundColor);
             if (fondWidgetCommun === undefined) fondWidgetCommun = fondWidget;
             else assert.equal(fondWidget, fondWidgetCommun, 'les identités des machines ne doivent pas réintroduire des fonds colorés');
             assert.ok(await widget.locator('.serveur-corps').evaluate((e) => e.scrollWidth <= e.clientWidth + 1));
             assert.equal(await widget.locator('h3').evaluate((e) => getComputedStyle(e).fontSize), '14px');
+            if (machine === 'freebox' && variante === 'freebox-thermique') {
+              const dernier = widget.locator('.serveur-mesures dd').nth(5);
+              await dernier.waitFor();
+              const mesure = await dernier.evaluate((e) => {
+                const corps = e.closest('.serveur-corps');
+                const valeur = e.getBoundingClientRect(), limite = corps.getBoundingClientRect();
+                return { texte: e.textContent.trim(), valeur: [valeur.top, valeur.bottom], limite: [limite.top, limite.bottom], hauteur: corps.clientHeight, defilement: corps.scrollHeight };
+              });
+              assert.equal(mesure.texte, '47 °C');
+              assert.ok(mesure.valeur[1] <= mesure.limite[1] + 1, JSON.stringify(mesure));
+              assert.ok(mesure.valeur[0] >= mesure.limite[0] - 1, JSON.stringify(mesure));
+            }
             if (width === 430) await widget.screenshot({ path: join(images, nom + '-' + await widget.getAttribute('data-variante') + '.png') });
           }
           if (machine === 'synology') {

@@ -4,7 +4,7 @@ import { creerStockageLampes } from '../../supervision/lampes.js';
 const TITRES = ['Lumières', 'Appareils', 'Atelier'];
 export const APPAREILS_ACTIVITE = {
   appletv: ['Apple TV', 1], imprimante: ['Imprimante HP', 1], playstation: ['PlayStation', 1],
-  xbox: ['Xbox', 1], freebox: ['Freebox', 1], kobra: ['Kobra S1', 2], ace: ['Séchage ACE 2 Pro', 2],
+  xbox: ['Xbox', 1], freebox: ['Freebox', 1],
 };
 const ETATS = {
   on: 'Allumé', off: 'Éteint', available: 'Joignable', online: 'En ligne', offline: 'Hors ligne',
@@ -22,7 +22,7 @@ export function demoActivite() {
   const liste = groupes();
   liste[0].appareils.push(carte('Lampe 1', 'on', DEMO_DATE), carte('Lampe 2', 'off', DEMO_DATE - 3600000));
   for (const [id, [nom, groupe]] of Object.entries(APPAREILS_ACTIVITE)) {
-    const etat = { appletv: 'standby', imprimante: 'idle', playstation: 'offline', xbox: 'online', freebox: 'online', kobra: 'printing', ace: 'drying' }[id];
+    const etat = { appletv: 'standby', imprimante: 'idle', playstation: 'offline', xbox: 'online', freebox: 'online' }[id];
     liste[groupe].appareils.push(carte(nom, etat, DEMO_DATE - 900000));
   }
   return { demo: true, groupes: liste };

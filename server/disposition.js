@@ -1,13 +1,13 @@
 import { FORMATS_WIDGETS } from '../web/public/formats-widgets.js';
 import { FUSEAU_DEFAUT, NOMS_SERVEURS, varianteWidget } from '../web/public/widgets-variantes.js';
+import { LOCALES_FORMAT } from '../web/public/region.js';
 
 const FUSEAUX = new Set(Intl.supportedValuesOf('timeZone'));
 // Disposition du portail : validation stricte, enregistrement atomique, sauvegardes.
 import { readFileSync, writeFileSync, renameSync, mkdirSync, existsSync, readdirSync, unlinkSync, copyFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { validerAlertesPortail } from './supervision/centre-notifications.js';
-import { serviceSansDocker, FORMATS_MACHINES, formatsAppareil, MESURES_WIDGET, SERVICES_RETIRES_DU_PORTAIL, adresseLocale } from '../web/public/services-modele.js';
-import { ENTREE_IMPRIMANTE } from '../web/public/modules-apps.js';
+import { serviceSansDocker, FORMATS_MACHINES, formatsAppareil, MESURES_WIDGET, SERVICES_RETIRES_DU_PORTAIL, SOURCES_PASTILLES, adresseLocale } from '../web/public/services-modele.js';
 import { ICONES_PROFILS, PROFIL_TOUT, widgetsAujourdHui } from '../web/public/accueil-modele.js';
 import { grilleMoyenne, creerPlan } from './grille-moyenne.js';
 import { identifiantVitrine, libelleVitrine, widgetsPosesPublics } from './vitrine.js';
@@ -17,12 +17,12 @@ export { widgetReservePrive } from '../web/public/widgets-visibilite.js';
 // Une seule disposition : une grille de 12 colonnes au plus (10 ou 12 selon la largeur de l'écran). Sur une fenêtre plus étroite, l'affichage réorganise les éléments tout seul.
 export const GRILLE = { colonnes: 12, lignes: 16, dockMax: 5 };
 const ID = /^[a-z0-9][a-z0-9_-]{0,47}$/;
-const TYPES_WIDGET = ['prive-services', 'prive-machines', 'horloge', 'meteo', 'lecture', 'sorties', 'disques', 'media-recents', 'media-livres', 'media-classement', 'media-historique', 'prive-conteneurs', 'prive-conteneurs-sante', 'prive-conteneur', 'prive-appareil', 'prive-telechargements', 'prive-lectures', 'prive-lumieres', 'prive-consommation', 'prive-camera', 'prive-serveur', 'prive-reseau', 'prive-imprimante3d', 'prive-ace', 'prive-catalogue', 'actualites', 'prive-actualites', 'prive-activite'];
+const TYPES_WIDGET = ['prive-services', 'prive-machines', 'horloge', 'meteo', 'lecture', 'sorties', 'disques', 'media-recents', 'media-livres', 'media-classement', 'media-historique', 'prive-conteneurs', 'prive-conteneurs-sante', 'prive-conteneur', 'prive-appareil', 'prive-telechargements', 'prive-lectures', 'prive-lumieres', 'prive-consommation', 'prive-camera', 'prive-serveur', 'prive-reseau', 'prive-catalogue', 'actualites', 'prive-actualites', 'prive-activite'];
 // Matériel du réseau : un widget `prive-appareil` ne contient que l'identifiant de l'appareil, jamais d'adresse ni de nom Docker.
 // « hp » est l'ancien nom de l'imprimante (migré en « imprimante »).
 const APPAREILS = ['freebox', 'netgear', 'imprimante', 'synology', 'playstation', 'xbox', 'appletv', 'enedis'];
 export const FENETRES_SUPERVISION = Object.freeze(['24h', '7j', '30j']);
-export const MESURES_SUPERVISION = Object.freeze(['cpu', 'memoire', 'reseau', 'disques', 'temperatures', 'freebox', 'equipements', 'buse', 'plateau', 'ace-humidite', 'ace-temperature']);
+export const MESURES_SUPERVISION = Object.freeze(['cpu', 'memoire', 'reseau', 'disques', 'temperatures', 'freebox', 'equipements']);
 export const FAMILLES_SUPERVISION = Object.freeze({
   raid: 'RAID', smart: 'SMART', temperature: 'Températures', espace: 'Espace disque',
   memoire: 'Mémoire', conteneurs: 'Santé des conteneurs', systemd: 'Services système',
@@ -36,8 +36,6 @@ const HAUTEURS_STATS = Object.freeze({
   'prive-stats-cpu': [2, 4], 'prive-stats-memoire': [2, 4], 'prive-stats-reseau': [2, 4],
   'prive-stats-disques': [4, 6], 'prive-stats-temperatures': [4, 6],
   'prive-stats-freebox': [2, 4], 'prive-stats-equipements': [2, 4],
-  'prive-stats-buse': [2, 4], 'prive-stats-plateau': [2, 4],
-  'prive-stats-ace-humidite': [2, 4], 'prive-stats-ace-temperature': [2, 4],
 });
 // Widgets de supervision qui existent aussi en Petit (2×2).
 const PETITS_STATS = new Set(['prive-stats-cpu', 'prive-stats-memoire', 'prive-stats-reseau']);
@@ -48,7 +46,6 @@ const FORMATS_SPECIFIQUES = {
   'prive-catalogue': [[2, 2], [4, 2], [4, 4], [4, 6]],
   ...Object.fromEntries(Object.entries(FORMATS_WIDGETS).filter(([type]) => type.startsWith('prive-'))),
   'prive-reseau': [[4, 6], [8, 6], [10, 6]],
-  'prive-imprimante3d': [[4, 2], [4, 4]],
   'prive-consommation': [[2, 2], [4, 2]],
   actualites: [[2, 2], [4, 2], [4, 4], [4, 6]], 'prive-activite': [[4, 2], [4, 4], [4, 6]],
 };
@@ -77,11 +74,12 @@ function tailleDeRemplacement(widgets, w, h) {
   const permises = listes[0].filter(([x, y]) => listes.every((l) => l.some(([a, b]) => a === x && b === y)));
   const aire = ([x, y]) => x * y;
   const dedans = permises.filter(([x, y]) => x <= w && y <= h).sort((a, b) => aire(b) - aire(a));
-  return dedans[0] ?? [...permises].sort((a, b) => aire(a) - aire(b))[0] ?? null;
+  return dedans[0] ?? permises.toSorted((a, b) => aire(a) - aire(b))[0] ?? null;
 }
 const NOM_CONTENEUR = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/;
 // Identifiant conservé uniquement pour migrer les dispositions enregistrées avant le retrait.
 const FRESHRSS_RETIRE = 'freshrss';
+const STATS_IMPRESSION_RETIREES = new Set(['prive-stats-buse', 'prive-stats-plateau', 'prive-stats-ace-humidite', 'prive-stats-ace-temperature']);
 // Widgets retirés du catalogue le 25 novembre 2026 : Home Assistant (conteneur ou service) et NetGear (appareil).
 const HOME_ASSISTANT = /^home-?assistant\d*$/;
 export const widgetRetire = (w) => (w?.type === 'prive-appareil' && w.config?.appareil === 'netgear')
@@ -101,8 +99,9 @@ export function conteneursAttendus(disposition) {
 const TYPES_ELEMENT = ['app', 'dossier', 'widget', 'systeme', 'pile'];
 // Icône système : « Réglages » (gérer le portail et débloquer les pages privées).
 // Actualités (décision du propriétaire, 24 novembre 2026) peut figurer sur une page publique : l'icône est visible, mais l'app exige une connexion.
-const SYSTEMES_PRIVES = ['maison', 'fichiers', 'electricite', 'atelier3d', 'freebox', 'synology'];   // Calendrier et Actualités : autorisés en public (mode consultation) — décision du propriétaire, 24 novembre 2026
-const SYSTEME = ['reglages', ...SYSTEMES_PRIVES, 'actualites', 'calendrier'];
+// « electricite » garde son accès privé dans les anciennes dispositions qui ouvrent maintenant Maison → Énergie.
+const SYSTEMES_PRIVES = ['maison', 'fichiers', 'electricite', 'freebox', 'synology', 'hp', 'serveur', 'reseau', 'playstation', 'xbox', 'appletv'];
+const SYSTEME = ['reglages', ...SYSTEMES_PRIVES, 'actualites', 'calendrier', 'horloge', 'meteo'];
 const COULEUR = /^#[0-9a-fA-F]{6}$|^(dark|light)$/;
 
 const texte = (v, max, requis = true) => {
@@ -213,7 +212,7 @@ function validerProfils(brut, pages, pagesMigreesRetirees, signaler, suites = ne
         Object.keys(p).some((k) => !['id', 'nom', 'icone', 'public', 'pages'].includes(k)) ||
         typeof p.id !== 'string' || !ID.test(p.id) || ids.has(p.id) ||
         !texte(p.nom, 40) || !Object.hasOwn(ICONES_PROFILS, p.icone) || typeof p.public !== 'boolean' ||
-        !Array.isArray(p.pages) || p.pages.length > 50 || new Set(p.pages).size !== p.pages.length ||
+        !Array.isArray(p.pages) || new Set(p.pages).size !== p.pages.length ||
         p.pages.some((id) => !pagesConnues.has(id) && !pagesMigreesRetirees.has(id))) {
       signaler('Profil ou référence de page invalide.');
       continue;
@@ -278,11 +277,17 @@ export function valider(brut, { aliasSupervision, lectureHistorique = false } = 
   sortie.reglages.recherche = options('recherche', { suggestions: 0, recentes: false, apps: true, serveur: true, pages: true },
     { suggestions: (n) => entier(n, 0, 8) !== null });
   // Langue et région : format de l'heure, premier jour de la semaine et unités (appliqués aux horloges, au calendrier et à la météo).
-  sortie.reglages.region = options('region', { heures: '24', semaine: 'lundi', unites: 'metrique' }, {
+  sortie.reglages.region = options('region', { heures: '24', semaine: 'lundi', unites: 'metrique', fuseau: FUSEAU_DEFAUT, locale: 'fr-FR' }, {
     heures: (v) => ['24', '12'].includes(v),
     semaine: (v) => ['lundi', 'samedi', 'dimanche'].includes(v),
     unites: (v) => ['metrique', 'imperial'].includes(v),
+    fuseau: (v) => v === 'UTC' || FUSEAUX.has(v),
+    locale: (v) => Object.hasOwn(LOCALES_FORMAT, v),
   });
+  sortie.reglages.equipements = options('equipements', { synology: '' }, {
+    synology: (v) => v === '' || Boolean(texte(v, 40)),
+  });
+  if (sortie.reglages.equipements.synology) sortie.reglages.equipements.synology = sortie.reglages.equipements.synology.trim();
   sortie.reglages.multitache = options('multitache', { mode: 'fenetres', doubleClic: false },
     { mode: (v) => ['plein-ecran', 'fenetres'].includes(v) });
 
@@ -350,14 +355,16 @@ export function valider(brut, { aliasSupervision, lectureHistorique = false } = 
     return [nom, { active: regle.active === true, alias }];
   }));
 
+  const appsRetirees = new Set([FRESHRSS_RETIRE]);
   for (const [id, a] of Object.entries(brut.apps || {})) {
-    if (id === FRESHRSS_RETIRE) continue;
+    // L’identifiant imprimante sert aussi aux imprimantes de bureau personnalisées.
+    if (lectureHistorique && a && (a.href === '/imprimante' || a.href === '/admin/atelier3d/' ||
+        (id === 'imprimante' && a.label === 'Imprimante 3D'))) appsRetirees.add(id);
+    if (appsRetirees.has(id)) continue;
     if (!ID.test(id) || id === 'boutique') { e(`app « ${id} » : identifiant invalide.`); continue; }
     if (!a || typeof a !== 'object' || Array.isArray(a)) { e(`app ${id} : définition invalide.`); continue; }
     const label = texte(a?.label, 40), icone = cheminAsset(a?.icone) ?? (typeof a?.icone === 'string' && /^\/icones-boutique\/[a-f0-9]{32}\.(png|jpg|webp)$/.test(a.icone) ? a.icone : null);
-    const adresse = urlSure(a.href);
-    const ancienAtelier = lectureHistorique && adresse && label === 'Imprimante 3D';
-    const href = id === 'imprimante' && (a.href === ENTREE_IMPRIMANTE || ancienAtelier) ? ENTREE_IMPRIMANTE : adresse;
+    const href = urlSure(a.href);
     if (!label) e(`app ${id} : nom manquant ou trop long.`);
     if (!href) e(`app ${id} : adresse http(s) invalide.`);
     if (!icone) e(`app ${id} : icône /assets/… invalide.`);
@@ -370,11 +377,22 @@ export function valider(brut, { aliasSupervision, lectureHistorique = false } = 
       ...(a.bibliothequePublique === true ? { bibliothequePublique: true } : {}),
     };
   }
+  // Avant ce réglage, une icône du même nom que la source recevait automatiquement la pastille.
+  const anciennesPastilles = Object.fromEntries(Object.keys(SOURCES_PASTILLES)
+    .filter((id) => Object.hasOwn(sortie.apps, id)).map((id) => [id, id]));
+  const pastilles = r.pastillesAppareils === undefined ? anciennesPastilles : r.pastillesAppareils;
+  if (!pastilles || typeof pastilles !== 'object' || Array.isArray(pastilles)
+    || Object.entries(pastilles).some(([id, app]) => !Object.hasOwn(SOURCES_PASTILLES, id) || typeof app !== 'string' || !ID.test(app))
+    || new Set(Object.values(pastilles)).size !== Object.keys(pastilles).length) {
+    e('Attribution des pastilles d’appareils invalide.');
+  }
+  sortie.reglages.pastillesAppareils = Object.fromEntries(Object.entries(pastilles ?? {})
+    .filter(([id, app]) => Object.hasOwn(SOURCES_PASTILLES, id) && Object.hasOwn(sortie.apps, app)));
 
   for (const [id, d] of Object.entries(brut.dossiers || {})) {
     if (!ID.test(id)) { e(`dossier « ${id} » : identifiant invalide.`); continue; }
     const label = texte(d?.label, 40);
-    const enfants = Array.isArray(d?.enfants) ? d.enfants.filter((id) => id !== FRESHRSS_RETIRE) : null;
+    const enfants = Array.isArray(d?.enfants) ? d.enfants.filter((id) => !appsRetirees.has(id)) : null;
     if (!label || !enfants || enfants.length > 24) { e(`dossier ${id} : nom ou contenu invalide.`); continue; }
     for (const c of enfants) if (!Object.hasOwn(sortie.apps, c)) e(`dossier ${id} : app inconnue « ${c} ».`);
     sortie.dossiers[id] = { label, enfants: enfants.filter((c) => Object.hasOwn(sortie.apps, c)) };
@@ -384,8 +402,8 @@ export function valider(brut, { aliasSupervision, lectureHistorique = false } = 
   for (const [id, w] of Object.entries(brut.widgets || {})) {
     // Le widget VPN autonome a été retiré le 24 novembre 2026 ; les widgets Home Assistant et NetGear le 25 novembre 2026
     // (demande du propriétaire). Leurs intégrations restent : seuls le widget et sa place disparaissent.
-    if (w?.type === 'vpn' || (['prive-conteneur', 'prive-service', 'prive-catalogue'].includes(w?.type) &&
-        (w.config?.service === FRESHRSS_RETIRE || w.config?.conteneur === FRESHRSS_RETIRE)) || widgetRetire(w)) {
+    if (['prive-imprimante3d', 'prive-ace'].includes(w?.type) || STATS_IMPRESSION_RETIREES.has(w?.type) || w?.type === 'vpn' || (['prive-conteneur', 'prive-service', 'prive-catalogue'].includes(w?.type) &&
+        (w.config?.service === FRESHRSS_RETIRE || w.config?.conteneur === FRESHRSS_RETIRE || ['anycubic-cloud-page', 'anycubic-cloud-page-next'].includes(w.config?.conteneur))) || widgetRetire(w)) {
       widgetsRetires.add(id);
       continue;
     }
@@ -503,7 +521,7 @@ export function valider(brut, { aliasSupervision, lectureHistorique = false } = 
       if (!serviceRetire || c.mesures !== 'service') cfg.mesures = c.mesures;
     }
     // Application ouverte au clic sur le widget : une app existante, « aucune », ou automatique (absent).
-    if (type !== 'actualites' && c.app !== undefined && c.app !== '' && c.app !== FRESHRSS_RETIRE) {
+    if (type !== 'actualites' && c.app !== undefined && c.app !== '' && !appsRetirees.has(c.app)) {
       if (SERVICES_RETIRES_DU_PORTAIL.includes(c.app)) cfg.app = 'aucune';
       else if (c.app === 'aucune' || (typeof c.app === 'string' && Object.hasOwn(sortie.apps, c.app))) cfg.app = c.app;
       else { e(`widget ${id} : application « ${String(c.app).slice(0, 40)} » inconnue.`); continue; }
@@ -531,7 +549,7 @@ export function valider(brut, { aliasSupervision, lectureHistorique = false } = 
   // Dock : 4 icônes au plus (puis séparateur), « Réglages » toujours présent en dernière place. Les applications en trop (anciens fichiers) sont ignorées.
   const dockApps = [], dockVersPrive = [];
   for (const id of Array.isArray(source.dock) ? source.dock : []) {
-    if (['reglages', 'boutique', FRESHRSS_RETIRE].includes(id) || dockApps.includes(id)) continue;
+    if (['reglages', 'boutique', 'atelier3d'].includes(id) || appsRetirees.has(id) || dockApps.includes(id)) continue;
     if (Object.hasOwn(sortie.apps, id)) {
       if (!adresseLocale(sortie.apps[id].href)) dockApps.push(id);
       // Ancien fichier : l'app locale quitte le dock pour une page privée ajoutée à la fin (rien n'est perdu).
@@ -573,7 +591,7 @@ export function valider(brut, { aliasSupervision, lectureHistorique = false } = 
       page.elements.push(place);
     }
   };
-  if (!Array.isArray(source.pages) || source.pages.length < 1 || source.pages.length > 50) e('Il faut entre 1 et 50 pages.');
+  if (!Array.isArray(source.pages) || source.pages.length < 1) e('Il faut au moins une page.');
   else source.pages.forEach((p, i) => {
     let idPage = p?.id;
     if (idPage === undefined) {
@@ -585,11 +603,14 @@ export function valider(brut, { aliasSupervision, lectureHistorique = false } = 
     const items = [], versPrive = [], aReloger = [];
     const occupe = new Set();
     const privee = p?.prive === true;
-    if (!Array.isArray(p?.elements) || p.elements.length > 120) { e(`Page ${i + 1} : liste d'éléments invalide.`); sortie.pages.push({ id: idPage, elements: [], ...(privee ? { prive: true } : {}) }); return; }
+    if (!Array.isArray(p?.elements)) {
+      e(`Page ${i + 1} : liste d'éléments invalide.`);
+      sortie.pages.push({ id: idPage, elements: [], ...(privee ? { prive: true } : {}) }); return;
+    }
     for (const it of p.elements) {
       let type = it?.type, id = it?.id;
       if (!TYPES_ELEMENT.includes(type) || typeof id !== 'string') { e(`Page ${i + 1} : élément invalide.`); continue; }
-      if ((type === 'app' && id === FRESHRSS_RETIRE) || (type === 'widget' && widgetsRetires.has(id))) {
+      if ((lectureHistorique && type === 'systeme' && id === 'atelier3d') || (type === 'app' && appsRetirees.has(id)) || (type === 'widget' && widgetsRetires.has(id))) {
         pagesMigrees.add(idPage);
         continue;
       }
@@ -686,16 +707,16 @@ export function valider(brut, { aliasSupervision, lectureHistorique = false } = 
       aujourd.some((id) => typeof id !== 'string' || !Object.hasOwn(sortie.widgets, id))) e('Widgets de la vue Aujourd’hui invalides.');
   else sortie.reglages.aujourdhui = [...aujourd];
   // Comme sur iPadOS : une app n'existe qu'une seule fois (dock, page ou dossier). Priorité au dock, puis aux pages dans l'ordre, puis aux dossiers.
-  const dejaPlacee = new Set(sortie.dock.filter((id) => id !== 'reglages'));
+  const cleApp = (id) => `app:${id}`;
+  const dejaPlacee = new Set(sortie.dock.filter((id) => id !== 'reglages').map(cleApp));
   for (const p of sortie.pages) p.elements = p.elements.filter((it) => {
     if (it.type !== 'app' && it.type !== 'systeme') return true;
-    const cle = it.type + ':' + it.id;
-    if (it.type === 'app' && dejaPlacee.has(it.id)) return false;
-    if (it.type === 'systeme') { if (dejaPlacee.has(cle)) return false; dejaPlacee.add(cle); return true; }
-    dejaPlacee.add(it.id); return true;
+    const cle = it.type === 'systeme' ? `systeme:${it.id}` : cleApp(it.id);
+    if (dejaPlacee.has(cle)) return false;
+    dejaPlacee.add(cle); return true;
   });
   for (const dos of Object.values(sortie.dossiers)) {
-    dos.enfants = dos.enfants.filter((c) => { if (dejaPlacee.has(c)) return false; dejaPlacee.add(c); return true; });
+    dos.enfants = dos.enfants.filter((c) => { const cle = cleApp(c); if (dejaPlacee.has(cle)) return false; dejaPlacee.add(cle); return true; });
   }
   // Comme sur iPadOS : une page vide n'existe pas (on garde toujours au moins une page publique).
   const gardees = sortie.pages.filter((p) => p.elements.length > 0);
@@ -821,7 +842,7 @@ export function projectionPublique(d) {
     if (app.bibliothequePublique && !prives.has(id)) apps.add(id);
   }
   for (const id of [...apps]) if (adresseLocale(d.apps[id]?.href)) apps.delete(id);   // jamais d'adresse locale dans la disposition publique
-  const { supervision, notifications, alertesPortail, maison, actualites, ...reglages } = d.reglages;
+  const { supervision, notifications, alertesPortail, maison, actualites, equipements, pastillesAppareils, ...reglages } = d.reglages;
   const placesVitrine = widgetsPosesPublics(d);
   reglages.aujourdhui = widgetsAujourdHui(d).filter((id) => !d.widgets[id]?.type.startsWith('prive-') || placesVitrine.has(id));
   for (const id of reglages.aujourdhui) widgets.add(id);

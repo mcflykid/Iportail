@@ -1,7 +1,8 @@
 // Corrections de la revue du 26 novembre 2026 (interface et fichiers statiques) : chaque test vise un défaut constaté.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, readFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, readFileSync, statSync, rmSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { creerStatique } from '../server/statique.js';
@@ -31,6 +32,36 @@ test('statique : l’ETag d’un fichier réécrit change avec la version ?v=', 
   // Le navigateur qui présente l'ancien ETag reçoit la nouvelle page, pas un 304.
   assert.equal(servir('NOUVELLE', { 'if-none-match': ancienne.entetes.etag }).statut, 200);
   assert.equal(servir('NOUVELLE', { 'if-none-match': nouvelle.entetes.etag }).statut, 304);
+});
+
+test('statique : préserve les ETag et les réponses HEAD et 304 des fichiers bruts et versionnés', (t) => {
+  const dossier = mkdtempSync(join(tmpdir(), 'statique-etag-'));
+  t.after(() => rmSync(dossier, { recursive: true, force: true }));
+  const texteHtml = '<script src="./main.js"></script>';
+  const version = 'abc123';
+  writeFileSync(join(dossier, 'index.HTML'), texteHtml);
+  writeFileSync(join(dossier, 'icone.png'), 'octets fictifs');
+
+  for (const [nom, versionServeur, suffixe, taille] of [
+    ['index.HTML', version, '-' + version, Buffer.byteLength(texteHtml) + '?v=abc123'.length],
+    ['index.HTML', null, '', Buffer.byteLength(texteHtml)],
+    ['icone.png', version, '', Buffer.byteLength('octets fictifs')],
+  ]) {
+    const { size, mtimeMs } = statSync(join(dossier, nom));
+    const empreinte = createHash('sha1').update(`${size}-${mtimeMs}${suffixe}`).digest('hex').slice(0, 16);
+    const etagAttendu = `"${empreinte}"`;
+    const servir = creerStatique(dossier, { version: versionServeur });
+    const initiale = faireReponse();
+    servir({ method: 'HEAD', headers: {} }, initiale, nom);
+    assert.equal(initiale.statut, 200);
+    assert.equal(initiale.entetes.etag, etagAttendu);
+    assert.equal(initiale.entetes['content-length'], taille);
+
+    const cache = faireReponse();
+    servir({ method: 'GET', headers: { 'if-none-match': etagAttendu } }, cache, nom);
+    assert.equal(cache.statut, 304);
+    assert.equal(cache.entetes.etag, etagAttendu);
+  }
 });
 
 test('météo : une panne longue ne resert pas indéfiniment l’ancien relevé', async () => {

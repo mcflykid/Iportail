@@ -32,7 +32,7 @@ export function creerMoteur({ dossier, horloge = Date.now, telecharger = telecha
       if (apercus.size >= 40) apercus.delete(apercus.keys().next().value);
       const id = randomUUID();
       apercus.set(id, { url: flux.url, titre: flux.titre, session, expire: horloge() + 10 * 60_000 });
-      return { id, url: flux.url, titre: flux.titre, articles: [...flux.articles].sort((a, b) => (b.date ?? 0) - (a.date ?? 0))
+      return { id, url: flux.url, titre: flux.titre, articles: flux.articles.toSorted((a, b) => (b.date ?? 0) - (a.date ?? 0))
         .slice(0, 5).map(({ titre, date }) => ({ titre, date })) };
     } finally { previsualisations--; }
   }

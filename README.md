@@ -1,10 +1,10 @@
 # Iportail
 
-Iportail est un portail web modulaire en français. Sa page d’accueil rassemble des apps et des widgets dans une grille adaptée à la tablette. Réglages donne accès à l’administration, au Journal des visites et aux pages privées. Maison, Électricité, Actualités, Calendrier, Fichiers, Freebox, Synology et l’atelier 3D sont fournis sous forme de modules.
+Iportail est un portail web modulaire en français. Sa page d’accueil rassemble des apps et des widgets dans une grille adaptée à la tablette. Réglages donne accès à l’administration, au Journal des visites et aux pages privées. Maison, Actualités, Calendrier, Fichiers, Freebox, Synology et HP DeskJet sont fournis sous forme de modules. Dans Maison, l’onglet Énergie regroupe les relevés des appareils et du compteur Linky.
 
 ## Essayer en local
 
-Avec Node.js 22.13 ou ultérieur, exécuter `npm run dev` depuis la racine, puis ouvrir l’adresse locale affichée au démarrage. L’accueil de démonstration contient une horloge, la météo de Paris et un accès à l’atelier. Les comptes et appareils se configurent sur chaque installation. Les données d’exécution sont écrites dans `data/runtime/` ou dans le dossier indiqué par `DATA_DIR`.
+Avec Node.js 22.13 ou ultérieur, exécuter `npm run dev` depuis la racine, puis ouvrir l’adresse locale affichée au démarrage. L’accueil de démonstration contient une horloge et la météo de Paris. Les comptes et appareils se configurent sur chaque installation. Les données d’exécution sont écrites dans `data/runtime/` ou dans le dossier indiqué par `DATA_DIR`.
 
 ## Construire le conteneur
 
@@ -12,11 +12,11 @@ Avec Node.js 22.13 ou ultérieur, exécuter `npm run dev` depuis la racine, puis
 docker compose up --build -d
 ```
 
-Ouvrir le portail sur le port 8081 de la boucle locale. Le volume nommé conserve ses données. Lors de la première configuration, utiliser le code d’installation fourni par le processus. Renseigner les accès de services par les Réglages ou les fichiers privés de l’installation. Pour le moteur Anycubic, consulter le [guide de l’atelier 3D](modules/atelier3d/README.md).
+Ouvrir le portail sur le port 8081 de la boucle locale. Le volume nommé conserve ses données. Lors de la première configuration, utiliser le code d’installation fourni par le processus. Renseigner les accès de services par les Réglages ou les fichiers privés de l’installation.
 
 ## Vérifier le projet
 
-`npm test` exécute les tests du portail et des modules. Les essais en navigateur requièrent Chromium. Les tests du moteur 3D utilisent les dépendances du module. Les modèles de workflows fournis dans `outils/ci/` sont des références pour une installation qui souhaite les activer.
+`npm test` exécute les tests du portail et des modules. Les essais en navigateur requièrent Chromium. Les modèles de workflows fournis dans `outils/ci/` sont des références pour une installation qui souhaite les activer.
 
 ## Contenu distribué
 

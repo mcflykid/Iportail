@@ -24,10 +24,10 @@ export function appsVisibles(d, { session = false, privees = false } = {}) {
 export const CATEGORIES = [
   ['Médias', ['plex', 'kavita', 'seerr', 'tautulli', 'agregarr', 'posterizarr', 'systeme:actualites']],
   ['Automatisation', ['sonarr', 'radarr', 'prowlarr', 'profilarr', 'qbittorrent']],
-  ['Appareils', ['freebox', 'synology', 'systeme:freebox', 'systeme:synology', 'hp', 'imprimante']],
+  ['Appareils', ['freebox', 'synology', 'systeme:freebox', 'systeme:synology', 'systeme:serveur', 'systeme:reseau', 'systeme:playstation', 'systeme:xbox', 'systeme:appletv', 'hp', 'imprimante']],
   ['Serveur', ['admin']],
   ['Maison', ['homeassistant', 'systeme:maison']],
-  ['Utilitaires', ['systeme:reglages', 'systeme:fichiers']],   // apps natives du portail : jamais supprimées, toujours dans la bibliothèque
+  ['Utilitaires', ['systeme:reglages', 'systeme:fichiers', 'systeme:horloge', 'systeme:meteo']],   // apps natives du portail : jamais supprimées, toujours dans la bibliothèque
 ];
 export function categoriser(liste) {   // liste : [[id, app]] → [{ nom, apps }]
   const connues = new Set(CATEGORIES.flatMap(([, ids]) => ids));

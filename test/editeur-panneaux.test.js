@@ -170,8 +170,9 @@ test('pile et dossier priorisent la page source, puis une page de même visibili
     { q: 3, pos: { col: 0, lig: 0 }, nouvelle: true });
   assert.equal(pages[3].prive, true);
   const maximum = Array.from({ length: 50 }, () => ({ elements: [] }));
-  assert.equal(trouverPlaceDeSortie(maximum, 0, 1, 1, () => null), null);
-  assert.equal(maximum.length, 50);
+  assert.deepEqual(trouverPlaceDeSortie(maximum, 0, 1, 1, () => null),
+    { q: 50, pos: { col: 0, lig: 0 }, nouvelle: true });
+  assert.equal(maximum.length, 51);
 });
 
 test('une app sort à la première case libre de la page du dossier', () => {

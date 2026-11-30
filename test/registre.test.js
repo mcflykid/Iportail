@@ -10,7 +10,11 @@ const service = { id: 'exemple', nature: 'service', explicite: true, famille: 'M
 
 test('le CLI charge le vrai catalogue, ses fiches et les types de widget persistés', async () => {
   const { lignes, declarations } = await obtenirRegistre();
-  assert.ok(lignes.length >= 65);
+  const ids = new Set(lignes.map(ligne => ligne.id));
+  for (const [origine, attendus] of declarations) {
+    for (const id of attendus) assert.ok(ids.has(id), id + ' manque pour ' + origine);
+  }
+  assert.ok(!ids.has('prive-imprimante3d') && !ids.has('prive-ace'));
   assert.equal(declarations.find(([origine]) => origine === 'les définitions du catalogue')[1].length, 6);
   assert.ok(lignes.every(({ id }) => !['homebridge', 'navidrome', 'readarr', 'speedtest'].includes(id)));
   assert.equal(lignes.find(({ id }) => id === 'xbox').nature, 'materiel');

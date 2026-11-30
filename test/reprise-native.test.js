@@ -204,8 +204,7 @@ test('les libellés des mesures d’appareils et de serveurs tiennent en dix car
   for (const nom of ['nexus', 'synology', 'freebox']) cartes.push(await demo.lire('serveur', nom));
   cartes.push(await creerSourcesPrivees({ env: ENV_DSM, appelerHttp: dsm() }).lire('serveur', 'synology'));
   cartes.push(await creerSourcesPrivees({ env: ENV_FBX, appelerHttp: freebox() }).lire('serveur', 'freebox'));
-  const { kobra, ace } = await demo.lire('kobra');
-  const libelles = [...kobra, ...ace].map(([libelle]) => libelle);
+  const libelles = [];
   for (const carte of cartes) {
     const mesures = [...(carte.valeurs ?? carte.mesures), ...(carte.sections ?? []).flatMap((s) => s.mesures)];
     libelles.push(...mesures.map((m) => m.libelle));

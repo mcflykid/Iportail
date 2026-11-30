@@ -2,7 +2,7 @@ import { equiperFenetre, fermerFenetreReduite, restaurerFenetre } from '/app/fen
 // Fenêtre « Fichiers » : remplace FileBrowser. Parcourir, aperçu, envoyer, renommer, déplacer, mettre à la corbeille.
 // Toutes les données viennent du serveur (administration, session ouverte). Affichage sans innerHTML (textContent / createElement).
 import { creerHistorique, nomDossierDisponible, trierFichiers, typeFichier } from './fichiers-modele.js';
-import { el, svg } from '/app/dom.js';
+import { el, svg, fermerAuClicExterieur } from '/app/dom.js';
 import { api as appelAdmin, lireCsrf, etat as etatSession, setCsrf } from '/app/connexion.js';
 
 const CHEMIN = 'prive/fichiers/';
@@ -660,7 +660,7 @@ export async function ouvrirFichiers({ autorise = () => true } = {}) {
       ...groupes.filter((g) => g.length).map((g) => el('div', { classe: 'fi-groupe-menu' }, g.map(entree))));
     menu.classList.add('fi-menu-ancre');
     ancre.classList.add('fi-ancre-active');
-    menu.addEventListener('click', (ev) => { if (ev.target === menu) menu.close(); });
+    fermerAuClicExterieur(menu);
     menu.addEventListener('close', () => {
       if (menuOuvert === menu) menuOuvert = null;
       if (menuOuvert?.ancre !== ancre) ancre.classList.remove('fi-ancre-active');

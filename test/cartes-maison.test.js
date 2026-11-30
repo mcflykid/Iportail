@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { creerCarteNexus, lireCarteFreebox, lireCarteSynology } from '../server/prive/sources/serveurs.js';
-import { presenterKobra } from '../server/prive/sources/kobra.js';
 import { presenterReseau } from '../server/prive/sources/reseau-natif.js';
 import { collecterMesuresAppareils, lireCourbe } from '../server/notifications.js';
 import { mesuresValides } from '../server/supervision/index.js';
@@ -69,21 +68,11 @@ test('réseau regroupe les accès et ne transmet pas de MAC ni les adresses inva
   assert.doesNotMatch(JSON.stringify(d), /AA:BB/i);
 });
 
-test('Kobra et ACE gardent les mesures disponibles quand le plateau est inconnu', () => {
-  const etat = presenterKobra({ availability: 'online', updated_at: 1800000000, printer: {
-    job_state: 'printing', job_progress: 22, curr_nozzle_temp: 189, curr_hotbed_temp: null,
-    boxes: [{ temperature: 45, humidity: 19, drying: { is_drying: true, remaining_time: 72 } }],
-  } });
-  assert.deepEqual(etat.kobra[0], ['État', 'En impression']);
-  assert.deepEqual(etat.mesures, { kobra_buse: 189, kobra_plateau: null, ace_temperature: 45, ace_humidite: 19 });
-});
-
-test('la supervision conserve les octets/s et renvoie les courbes privées dans leurs unités', async () => {
+test('la supervision conserve les octets/s et renvoie les courbes de réseau et de serveur', async () => {
   const date = 1800000000000;
   const mesures = await collecterMesuresAppareils({
     lireFreeboxNative: async (cle) => cle === 'connexion' ? { rate_down: 3_700_000, rate_up: 16_000 } : { sensors: [{ id: 'CPU-1', value: 84 }] },
     lireCarteSynology: async () => ({ mesures: [{ libelle: 'Temp. NAS', valeur: 42 }] }),
-    lireKobraNatif: async () => ({ mesures: { kobra_buse: 205, ace_humidite: 22, ace_temperature: 9000 } }),
   }, { temperature: 58 });
   assert.equal(mesures.fbx_descendant, 3_700_000);
   assert.equal((await collecterMesuresAppareils({ lireCarteSynology: async () => { throw new Error(); } }, {})).t_synology, null);
@@ -92,7 +81,6 @@ test('la supervision conserve les octets/s et renvoie les courbes privées dans 
   assert.equal((await collecterMesuresAppareils({ lireCarteSynology: async () =>
     ({ mesures: [{ libelle: 'Température interne', valeur: 0 }] }) }, {})).t_synology, 0);
   const propres = mesuresValides(mesures);
-  assert.equal(propres.ace_temperature, null);
   const dossier = await mkdtemp(join(tmpdir(), 'nexus-courbes-'));
   try {
     const fichier = join(dossier, 'supervision.sqlite');
@@ -102,7 +90,6 @@ test('la supervision conserve les octets/s et renvoie les courbes privées dans 
     try {
       assert.deepEqual(lireCourbe(db, 'freebox', '24h', date).points.at(-1).valeurs, [3700, 16]);
       assert.deepEqual(lireCourbe(db, 'equipements', '24h', date).points.at(-1).valeurs, [58, 42, 84]);
-      assert.deepEqual(lireCourbe(db, 'buse', '24h', date).points.at(-1).valeurs, [205]);
     } finally { db.close(); stockage.fermer(); }
   } finally { await rm(dossier, { recursive: true, force: true }); }
 });

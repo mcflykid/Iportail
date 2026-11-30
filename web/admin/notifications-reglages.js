@@ -1,5 +1,7 @@
 import { api } from '/app/connexion.js';
+import { iconeSysteme } from '/app/affichage.js';
 import { el, svg } from '/app/dom.js';
+import { imageIconeApp } from '/app/icones-apps.js';
 import { moduleDisponible } from '/app/modules-apps.js';
 import { groupe, interrupteur, rangee } from './composants-ios.js';
 
@@ -40,11 +42,11 @@ const pict = (nom, couleur) => el('span', { classe: 'ios-pict', 'data-c': couleu
 // Pictogramme et couleur de chaque thème ; les trois groupes Discord ont leur couleur (Serveur ardoise, NAS orange, imprimante verte).
 const ICONES_THEMES = {
   serveur: ['serveur', 'ardoise'], stockage: ['nas', 'orange'], disques: ['disque', 'gris'], sauvegardes: ['sauvegarde', 'vert'],
-  services: ['alerte', 'violet'], securite: ['cadenas', 'rouge'], misesajour: ['miseajour', 'bleu'], anycubic: ['imprimante', 'vert'],
+  services: ['alerte', 'violet'], securite: ['cadenas', 'rouge'], misesajour: ['miseajour', 'bleu'],
   maison: ['maison', 'noir'], reseau: ['wifi', 'cyan'], bilans: ['bilan', 'indigo'], meteo: ['meteo', 'cyan'],
 };
-const GROUPES = { nexus: ['Serveur', 'ardoise', 'serveur'], synology: ['NAS', 'orange', 'nas'], anycubic: ['Imprimante 3D', 'vert', 'imprimante'] };
-const groupeDeNom = (nom) => /nas|synology/i.test(nom) ? 'synology' : /imprimante|anycubic|3d/i.test(nom) ? 'anycubic' : 'nexus';
+const GROUPES = { nexus: ['Serveur', 'ardoise', 'serveur'], synology: ['NAS', 'orange', 'nas'] };
+const groupeDeNom = (nom) => /nas|synology/i.test(nom) ? 'synology' : 'nexus';
 
 // État des salons, mis en mémoire quelques secondes pour que l’en-tête ne clignote pas à chaque réaffichage.
 const memoire = { liste: null, ts: 0, attente: null };
@@ -230,7 +232,7 @@ function groupeBilans(pref, ctx, rafraichir) {
       ...parties.flatMap(({ lignes }) => lignes),
       bascule('Respecter « Ne pas déranger »', bilans.respecterSilence === true, (v) => { bilans.respecterSilence = v; ctx.marquer(); }, 'bilan-silence',
         'Sinon, les bilans partent à l’heure choisie, même pendant la pause.', pict('lune', 'gris')),
-    ], 'Heure de Paris. Le bilan du serveur part dans le salon #logs du serveur ; ceux du NAS et de l’imprimante 3D, dans leurs propres #logs, seulement s’il y a quelque chose à dire.'),
+    ], 'Heure de Paris. Le serveur et le NAS publient chacun leur bilan dans leur salon, lorsqu’il y a des événements à signaler.'),
     ...parties.map(({ retour }) => retour),
     bloc('Journal d’activité', [
       bascule('Activité dans #logs', journal.actif !== false, (v) => { journal.actif = v; ctx.marquer(); }, 'journal',
@@ -403,13 +405,12 @@ function resumeTheme(etat) {
 }
 
 export function titreNotification(id, info) {
-  if (id === 'atelier3d') return 'Discord · Imprimante 3D';
+  if (id?.startsWith('app-')) return info?.applications?.find((app) => 'app-' + app.id === id)?.nom;
   return id === 'discord' ? 'Salons Discord' : id === 'aide' ? AIDE : info?.themes?.find((theme) => theme.id === id)?.nom;
 }
 
 export function reglagesNotifications({ ctx, info, page, ouvrir, ouvrirHistorique, rafraichir, ligne, actualiserSalons }) {
   const modele = ctx.modele(), r = modele.reglages, pref = r.alertesPortail;
-  const atelierDisponible = modele.modulesActifs?.includes('atelier3d') ?? moduleDisponible('atelier3d');
   const modifier = (objet, cle, valeur) => { objet[cle] = valeur; ctx.marquer(); };
   const bascule = (titre, valeur, changer, focus, sousTitre, icone) => {
     const controle = interrupteur(valeur, changer);
@@ -419,14 +420,40 @@ export function reglagesNotifications({ ctx, info, page, ouvrir, ouvrirHistoriqu
   const bouton = (titre, id, sousTitre, icone) => ligne({
     titre, sousTitre, icone, destination: 'notif-' + id, chevron: true, onclick: () => ouvrir(id),
   });
+  const applications = (info?.applications ?? []).filter(({ id, module, source }) => source ||
+    (module && (modele.modulesActifs?.includes(module) ?? moduleDisponible(module))) || Object.hasOwn(modele.apps, id) ||
+    Object.values(modele.widgets).some((w) => w.config?.appareil === id))
+    .sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
+  const application = applications.find(({ id }) => 'app-' + id === page);
+  const prefsApp = (id) => pref.applications?.[id] ?? {};
+  const iconeApplication = ({ id, module }) => {
+    const cle = id === 'nexus' ? 'admin' : id;
+    const chemin = modele.apps[cle]?.icone;
+    if (chemin) return imageIconeApp(chemin, { classe: 'ios-pict photo' }, { id: cle });
+    const image = module ? iconeSysteme(module).querySelector('img') : null;
+    if (image) { image.classList.add('ios-pict', 'photo'); return image; }
+    const [trace, couleur] = ICONES_THEMES[id] ?? ['liste', 'indigo'];
+    return pict(trace, couleur);
+  };
   if (page === 'discord') return [pageDiscord(actualiserSalons)];
   if (page === 'aide') return [pageAide()];
-  if (page === 'atelier3d' && atelierDisponible) {
-    const zone = el('div', { classe: 'ios-atelier-notifications' }, statut('Chargement des réglages…'));
-    void import('/app/modules/atelier3d/notifications.js').then(({ notificationsImprimante }) => {
-      zone.replaceChildren(...notificationsImprimante());
-    }).catch(() => zone.replaceChildren(statut('Réglages de l’imprimante indisponibles.')));
-    return [zone];
+  if (application) {
+    const { id, nom, source } = application;
+    const regles = prefsApp(id);
+    const autoriser = regles.autoriser !== false;
+    const changer = (cle, valeur) => {
+      modifier((pref.applications ??= {})[id] ??= {}, cle, valeur);
+      rafraichir(cle);
+    };
+    return [
+      bloc(null, [bascule('Autoriser les notifications', autoriser, (v) => changer('autoriser', v), 'autoriser', null, iconeApplication(application))]),
+      ...(autoriser ? [bloc('Afficher dans iPortail', [
+        bascule('Centre de notifications', regles.centre !== false, (v) => changer('centre', v), 'centre', null, pict('cloche', 'rouge')),
+        bascule('Bannières', regles.banniere !== false, (v) => changer('banniere', v), 'banniere', null, pict('banniere', 'bleu')),
+        bascule('Pastilles', regles.pastille ?? pref.centre !== false, (v) => changer('pastille', v), 'pastille', null, pict('cloche', 'rouge')),
+      ], !pref.autoriser ? 'Les notifications sont en pause dans les réglages généraux.'
+        : source ? null : `${nom} ne publie aucun événement actuellement.`)] : []),
+    ];
   }
 
   const theme = info?.themes?.find(({ id }) => id === page);
@@ -470,6 +497,15 @@ export function reglagesNotifications({ ctx, info, page, ouvrir, ouvrirHistoriqu
       ['discord', 'Sur Discord', 'discord', 'indigo'],
     ].map(([id, titre, trace, couleur]) => bascule(titre, pref[id], (v) => { modifier(pref, id, v); rafraichir(id); }, id, null, pict(trace, couleur))),
     'Vous pouvez activer plusieurs endroits à la fois.'),
+    ...(applications.length ? [bloc('Notifications des apps', applications.map((application) => {
+      const { id, nom, source } = application;
+      const regles = prefsApp(id);
+      const supports = [regles.centre !== false && 'Centre', regles.banniere !== false && 'Bannières',
+        (regles.pastille ?? pref.centre !== false) && 'Pastilles'].filter(Boolean);
+      const resume = regles.autoriser === false ? 'Désactivées' : !pref.autoriser ? 'En pause'
+        : source ? supports.join(', ') || 'Aucun affichage' : 'Aucun événement';
+      return bouton(nom, 'app-' + id, resume, iconeApplication(application));
+    }))] : []),
     info?.themes?.length ? bloc('Quoi recevoir', info.themes.map((t) => {
       const etat = etatTheme(t, r, info);
       const [trace, couleur] = ICONES_THEMES[t.id] ?? ['info', 'gris'];
@@ -489,8 +525,7 @@ export function reglagesNotifications({ ctx, info, page, ouvrir, ouvrirHistoriqu
     }, 'actif', pref.silence.actif ? 'De ' + pref.silence.debut + ' à ' + pref.silence.fin : null, pict('lune', 'indigo')), ...(pref.silence.actif ? silence.lignes : [])],
     'Heure de Paris. Les problèmes graves peuvent toujours vous prévenir.'),
     silence.retour,
-    bloc(null, [bouton('Salons Discord', 'discord', 'Serveur, NAS et imprimante 3D', pict('discord', 'indigo')),
-      ...(atelierDisponible ? [bouton('Discord · Imprimante 3D', 'atelier3d', 'Événements de l’atelier, ACE et bilans d’impression', pict('imprimante', 'vert'))] : []),
+    bloc(null, [bouton('Salons Discord', 'discord', 'Serveur et NAS', pict('discord', 'indigo')),
       bouton(AIDE, 'aide', null, pict('info', 'bleu'))]),
   ];
 }

@@ -1,5 +1,4 @@
 import { raccourciRecherche } from './navigation-clavier.js';
-import { ENTREE_IMPRIMANTE } from './modules-apps.js';
 import { appsNativesVisibles, iconeSysteme, noterOuvertureApp } from './affichage.js';
 import { el, lienSur, svg } from './dom.js';
 import { appsVisibles, cleRecherche, suggestions } from './bibliotheque.js';
@@ -16,7 +15,7 @@ function catalogue(d, options) {
   return [...appsVisibles(d, options).filter(([, app]) => !app.systeme), ...appsNativesVisibles({ ...options, apps: d.apps })].flatMap(([id, app]) => {
     const lien = lienSur(app.href);
     if (!lien && !app.systeme) return [];
-    return [{ type: 'App', id, label: app.label, app, lien, hote: lien && lien !== ENTREE_IMPRIMANTE ? new URL(lien).hostname : '' }];
+    return [{ type: 'App', id, label: app.label, app, lien, hote: lien ? new URL(lien).hostname : '' }];
   });
 }
 
@@ -100,7 +99,7 @@ export function suggestionsRecherche(disposition, options = {}, apps = catalogue
   const frequentes = suggestions(apps.filter((a) => a.lien).map((a) => [a.id, a.app]), undefined, nombre);
   const rangs = new Map(frequentes.map(([id], i) => [id, i]));
   const rang = (a) => rangs.get(a.id) ?? Infinity;
-  return [...apps].sort((a, b) => rang(a) - rang(b) || ordre.compare(a.label, b.label)).slice(0, nombre);
+  return apps.toSorted((a, b) => rang(a) - rang(b) || ordre.compare(a.label, b.label)).slice(0, nombre);
 }
 
 function iconeResultat(entree) {
@@ -162,8 +161,7 @@ export function installerRecherche({ lire, autorisee }) {
       if (autorisee.type === 'Réglage') { lire().ouvrirReglages?.(autorisee.section, autorisee.sous); return; }
       if (autorisee.lien) {
         noterOuvertureApp(autorisee.app);
-        if (autorisee.lien === ENTREE_IMPRIMANTE) location.assign(autorisee.lien);
-        else window.open(autorisee.lien, '_blank', 'noopener,noreferrer');
+        window.open(autorisee.lien, '_blank', 'noopener,noreferrer');
         return;
       }
       if (autorisee.app?.systeme) {

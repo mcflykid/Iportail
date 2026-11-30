@@ -11,15 +11,14 @@ const JOUR = 24 * 60 * 60 * 1000;
 const RETENTION = 30 * JOUR;
 const MAX_APPAREILS = 80;
 const MAX_CHANGEMENTS = 50_000;
-const SOURCES_NATIVES = new Set(['kobra', 'ace', 'imprimante', 'appletv', 'playstation', 'xbox', 'camera']);
+const SOURCES_NATIVES = new Set(['imprimante', 'appletv', 'playstation', 'xbox', 'camera']);
 const CATEGORIES = {
   lumieres: { titre: 'Lumières', couleur: '#ff9f0a' },
   appareils: { titre: 'Appareils', couleur: '#0a84ff' },
-  atelier: { titre: 'Atelier', couleur: '#30b0c7' },
 };
 const LIBELLES = {
   on: 'Allumé', off: 'Éteint', playing: 'En lecture', paused: 'En pause', idle: 'Au repos',
-  printing: 'En impression', home: 'À la maison', not_home: 'Absent', online: 'En ligne',
+  home: 'À la maison', not_home: 'Absent', online: 'En ligne',
   offline: 'Hors ligne', unavailable: 'Indisponible', unknown: 'Inconnu', standby: 'En veille',
 };
 const PARIS = new Intl.DateTimeFormat('fr-CA', {
@@ -36,7 +35,10 @@ const idOpaque = (entite) => createHash('sha256').update('activite\0' + entite).
 function configurer(env) {
   let entree;
   try { entree = JSON.parse(env.ACTIVITE_APPAREILS || '[]'); } catch { throw new Error('Configuration Activité invalide'); }
-  if (!Array.isArray(entree) || entree.length > MAX_APPAREILS) throw new Error('Configuration Activité invalide');
+  if (!Array.isArray(entree)) throw new Error('Configuration Activité invalide');
+  // Ignorer les deux anciennes sources retirées lors de la lecture des réglages persistés.
+  entree = entree.filter((e) => !['kobra', 'ace'].includes(e?.source));
+  if (entree.length > MAX_APPAREILS) throw new Error('Configuration Activité invalide');
   const ids = new Set();
   return entree.map((e) => {
     const categorie = typeof e?.categorie === 'string' && Object.hasOwn(CATEGORIES, e.categorie) ? e.categorie : null;

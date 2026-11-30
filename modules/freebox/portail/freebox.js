@@ -2,16 +2,26 @@ import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
 import { el, svg, jsonGet } from '/app/dom.js';
 
 const SECTIONS = ['Aperçu', 'Wi-Fi', 'Appels', 'DHCP', 'Redirections', 'Maison'];
+const SYMBOLES = {
+  'Aperçu': 'M3 5h8v6H3zM14 5h7v6h-7zM3 14h8v5H3zM14 14h7v5h-7z',
+  'Wi-Fi': 'M2 8a16 16 0 0 1 20 0M5 12a11 11 0 0 1 14 0M8.5 16a5.5 5.5 0 0 1 7 0M12 20h.01',
+  'Appels': 'M6 3l3 4-2 3c2 3 4 5 7 7l3-2 4 3c-1 3-3 4-5 3C10 19 5 14 3 8c-.6-2 0-4 3-5z',
+  'DHCP': 'M9 3h6v5H9zM2 16h6v5H2zM16 16h6v5h-6zM12 8v4M5 16v-4h14v4',
+  'Redirections': 'M3 7h16m-4-4 4 4-4 4M21 17H5m4-4-4 4 4 4',
+  'Maison': 'm3 11 9-8 9 8M6 10v11h12V10M10 21v-6h4v6',
+};
 const etats = new Set(['En ligne', 'Hors ligne', 'Connexion', 'Déconnexion']);
+const nombreFrancais = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
+const dateFrancaise = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
 const texte = (v, repli = '—') => typeof v === 'string' && v.trim() ? v
   : typeof v === 'boolean' ? (v ? 'Oui' : 'Non')
-    : typeof v === 'number' && Number.isFinite(v) ? new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 }).format(v) : repli;
+    : typeof v === 'number' && Number.isFinite(v) ? nombreFrancais.format(v) : repli;
 const valeur = (v, unite = '') => v == null || typeof v === 'object' ? '—' : `${v}${unite}`;
-const nombre = (v, unite = '') => typeof v === 'number' && Number.isFinite(v) ? `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 }).format(v)}${unite}` : '—';
+const nombre = (v, unite = '') => typeof v === 'number' && Number.isFinite(v) ? `${nombreFrancais.format(v)}${unite}` : '—';
 const temps = (v) => typeof v === 'number' && Number.isFinite(v) && v > 0
-  ? new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(v * 1000)) : '—';
+  ? dateFrancaise.format(new Date(v * 1000)) : '—';
 const debit = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0
-  ? `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 }).format(v >= 1_000_000 ? v / 1_000_000 : v >= 1_000 ? v / 1_000 : v)} ${v >= 1_000_000 ? 'Mo/s' : v >= 1_000 ? 'Ko/s' : 'o/s'}` : '—';
+  ? `${nombreFrancais.format(v >= 1_000_000 ? v / 1_000_000 : v >= 1_000 ? v / 1_000 : v)} ${v >= 1_000_000 ? 'Mo/s' : v >= 1_000 ? 'Ko/s' : 'o/s'}` : '—';
 const cellule = (cle, v) => cle === 'date' ? temps(v)
   : cle === 'descendant' || cle === 'montant' ? debit(v)
     : cle === 'vitesse' ? nombre(v, ' Mbit/s')
@@ -22,93 +32,108 @@ function icone() {
     svg('path', { d: 'M12 4.5c.9 0 1.7.5 2.3 1.4l4.5 6.5c.7 1 .1 2.4-1.1 2.4H6.3c-1.2 0-1.8-1.4-1.1-2.4l4.5-6.5c.6-.9 1.4-1.4 2.3-1.4zM4.5 17.5h15M9 20h.01M12 20h.01M15 20h.01' }));
 }
 
-function ligne(libelle, contenu) {
-  return el('div', { classe: 'freebox-ligne' }, el('dt', { texte: libelle }), el('dd', { texte: contenu }));
+function tableau(titre, elements, colonnes, vide) {
+  return { titre, elements: elements ?? [], colonnes, vide };
 }
 
-function listeTableau(titre, elements, colonnes, vide) {
-  const section = el('section', { classe: 'freebox-section' }, el('h2', { texte: titre }));
-  if (!Array.isArray(elements) || !elements.length) {
-    section.append(el('p', { classe: 'freebox-vide', role: 'status', texte: vide }));
-    return section;
+function rubriques(nom, { resume = {}, details = {}, appareil = {} }) {
+  const bornes = resume.bornes ?? [];
+  const appels = [['type', 'Type'], ['nom', 'Contact'], ['numero', 'Numéro'], ['date', 'Date']];
+  const mesures = (titre, elements) => tableau(titre, elements.map(([libelle, valeur]) => ({ libelle, valeur })),
+    [['libelle', 'Information'], ['valeur', 'Valeur']], 'Aucune mesure disponible.');
+  if (nom === 'Aperçu') {
+    const systeme = resume.systeme ?? details.systeme ?? {};
+    const fibre = resume.fibre ?? details.fibre ?? {};
+    const lire = (libelle) => resume.mesures?.find(m => m.libelle === libelle)?.valeur;
+    const sondes = (resume.sections ?? []).flatMap(s => s.mesures ?? []).filter(m => /temp|cpu|disque/i.test(m.libelle ?? ''));
+    return [
+      mesures('État et connexion', [
+        ['État', etats.has(lire('État')) ? lire('État') : texte(appareil.etat, 'Indisponible')],
+        ['Débit descendant', debit(lire('Débit ↓'))], ['Débit montant', debit(lire('Débit ↑'))],
+        ['Fibre', texte(fibre.etat ?? fibre.etatFibre)],
+        ['Fabricant / modèle', [systeme.fabricant, systeme.modele].filter(Boolean).join(' · ') || texte(appareil.nom)],
+        ['Micrologiciel', texte(systeme.firmware)],
+        ['Durée de fonctionnement', typeof systeme.duree === 'number' ? Math.floor(systeme.duree / 86400) + ' j' : '—'],
+        ...sondes.map(m => [m.libelle, valeur(m.valeur, m.unite ? ' ' + m.unite : '')]),
+      ]),
+      tableau('Points d’accès Wi-Fi', bornes, [['numero', 'Borne'], ['bande', 'Bande (GHz)'], ['total', 'Appareils']], 'Aucun point d’accès disponible.'),
+      tableau('Ports Ethernet', resume.ports, [['numero', 'Port'], ['lien', 'Lien'], ['vitesse', 'Vitesse']], 'Aucune information de port disponible.'),
+      tableau('Appels récents', resume.appels ?? details.appels, appels, 'Aucun appel récent disponible.'),
+    ];
   }
-  const table = el('table', {},
-    el('thead', {}, el('tr', {}, ...colonnes.map(([, libelle]) => el('th', { scope: 'col', texte: libelle })))),
-    el('tbody', {}, ...elements.map((item) => el('tr', {}, ...colonnes.map(([cle]) => el('td', { texte: cellule(cle, item?.[cle]) }))))));
-  section.append(el('div', { classe: 'freebox-tableau', role: 'region', 'aria-label': titre, tabindex: '0' }, table));
-  return section;
-}
-
-function apercu(resume, detail, appareil) {
-  const mesures = Array.isArray(resume?.mesures) ? resume.mesures : [];
-  const systeme = resume?.systeme ?? detail?.systeme ?? {};
-  const fibre = resume?.fibre ?? detail?.fibre ?? {};
-  const carte = el('section', { classe: 'freebox-section' }, el('h2', { texte: 'État et connexion' }));
-  const details = el('dl', { classe: 'freebox-mesures' });
-  details.append(
-    ligne('État', etats.has(mesures.find((m) => m.libelle === 'État')?.valeur) ? mesures.find((m) => m.libelle === 'État').valeur : texte(appareil?.etat, 'Indisponible')),
-    ligne('Débit descendant', debit(mesures.find((m) => m.libelle === 'Débit ↓')?.valeur)),
-    ligne('Débit montant', debit(mesures.find((m) => m.libelle === 'Débit ↑')?.valeur)),
-    ligne('Fibre', texte(fibre.etat ?? fibre.etatFibre)),
-    ligne('Fabricant / modèle', [systeme.fabricant, systeme.modele].filter(Boolean).join(' · ') || texte(appareil?.nom)),
-    ligne('Micrologiciel', texte(systeme.firmware)),
-    ligne('Durée de fonctionnement', typeof systeme.duree === 'number' ? `${Math.floor(systeme.duree / 86400)} j` : '—'),
-  );
-  carte.append(details);
-  const mesuresServeur = Array.isArray(resume?.sections) ? resume.sections.flatMap((s) => s.mesures ?? []) : [];
-  const thermiques = mesuresServeur.filter((m) => /temp|cpu|disque/i.test(m.libelle ?? ''));
-  if (thermiques.length) carte.append(el('dl', { classe: 'freebox-mesures' },
-    ...thermiques.map((m) => ligne(m.libelle, valeur(m.valeur, m.unite ? ' ' + m.unite : '')))));
-  const bornes = Array.isArray(resume?.bornes) ? resume.bornes : [];
-  const reseau = el('section', { classe: 'freebox-section' }, el('h2', { texte: 'Points d’accès Wi-Fi' }));
-  if (!bornes.length) reseau.append(el('p', { classe: 'freebox-vide', role: 'status', texte: 'Aucun point d’accès Wi-Fi disponible.' }));
-  else reseau.append(...bornes.map((b) => el('p', { classe: 'freebox-resume', texte: `Borne ${valeur(b.numero)} · bande ${texte(b.bande)} GHz · ${valeur(b.total)} appareil(s)` })));
-  return el('div', { classe: 'freebox-grille' }, carte, reseau,
-    listeTableau('Ports Ethernet', resume?.ports, [['numero', 'Port'], ['lien', 'Lien'], ['vitesse', 'Vitesse']], 'Aucune information de port disponible.'),
-    listeTableau('Appels récents', Array.isArray(resume?.appels) ? resume.appels : detail?.appels,
-      [['type', 'Type'], ['nom', 'Contact'], ['date', 'Date']], 'Aucun appel récent disponible.'));
-}
-
-function wifi(resume) {
-  const bornes = Array.isArray(resume?.bornes) ? resume.bornes : [];
-  const contenu = el('div', { classe: 'freebox-grille' });
-  if (!bornes.length) contenu.append(el('p', { classe: 'freebox-vide', role: 'status', texte: 'Les points d’accès Wi-Fi ne sont pas accessibles avec les droits actuels.' }));
-  for (const borne of bornes) {
-    contenu.append(el('section', { classe: 'freebox-section' },
-      el('h2', { texte: `Borne ${valeur(borne.numero)} · ${texte(borne.bande)} GHz` }),
-      el('p', { classe: 'freebox-resume', texte: `${valeur(borne.total)} appareil(s) associé(s)` }),
-      listeTableau('Appareils associés', borne.stations, [['nom', 'Nom'], ['signal', 'Signal'], ['descendant', 'Émis'], ['montant', 'Reçu']], 'Aucun appareil associé détecté.')));
+  if (nom === 'Wi-Fi') return bornes.length ? bornes.map(b => ({
+    ...tableau('Borne ' + valeur(b.numero) + ' · ' + texte(b.bande) + ' GHz', b.stations,
+      [['nom', 'Appareil'], ['signal', 'Signal'], ['descendant', 'Émis'], ['montant', 'Reçu']], 'Aucun appareil associé.'),
+    note: valeur(b.total) + ' appareil(s) associé(s)',
+  })) : [tableau('Points d’accès', [], [], 'Les points d’accès Wi-Fi ne sont pas accessibles avec les droits actuels.')];
+  if (nom === 'Appels') return [tableau('Journal des appels', details.appels, appels, 'Aucun appel accessible.')];
+  if (nom === 'DHCP') {
+    const dhcp = details.dhcp ?? {};
+    return [
+      mesures('Plage DHCP', [['Service', dhcp.actif === true ? 'Actif' : dhcp.actif === false ? 'Désactivé' : '—'],
+        ['Début', texte(dhcp.debut)], ['Fin', texte(dhcp.fin)]]),
+      tableau('Baux attribués', dhcp.baux?.map(b => ({ ...b, type: b.fixe ? 'Réservé' : 'Dynamique', restant: nombre(b.restant, ' s') })),
+        [['ip', 'Adresse locale'], ['type', 'Type'], ['restant', 'Bail restant']], 'Aucun bail DHCP accessible.'),
+    ];
   }
-  return contenu;
+  if (nom === 'Redirections') return [tableau('Redirections de ports', details.redirections?.map(r => ({
+    protocole: r.protocole, port: r.debut === r.fin || r.fin == null ? r.debut : r.debut + '–' + r.fin,
+    destination: r.destination + ':' + r.local, active: r.active === true ? 'Active' : r.active === false ? 'Désactivée' : '—',
+  })), [['protocole', 'Protocole'], ['port', 'Port externe'], ['destination', 'Destination'], ['active', 'État']], 'Aucune redirection accessible.')];
+  const maison = details.maison ?? {};
+  return [
+    { ...mesures('Alarme', [['État', texte(maison.alarme, 'État non disponible')]]),
+      note: details.droits?.includes('home') ? 'La Freebox n’a pas accordé le droit de lecture Maison.' : '' },
+    tableau('Capteurs', maison.capteurs?.flatMap(c => (c.mesures ?? []).map(x => ({ nom: c.nom, mesure: x.libelle, valeur: valeur(x.valeur) }))),
+      [['nom', 'Capteur'], ['mesure', 'Mesure'], ['valeur', 'Valeur']], 'Aucun capteur accessible.'),
+  ];
 }
 
-function maison(detail) {
-  const m = detail?.maison ?? {};
-  const contenu = el('div', { classe: 'freebox-grille' },
-    el('section', { classe: 'freebox-section' }, el('h2', { texte: 'Alarme' }),
-      el('p', { classe: 'freebox-etat', texte: texte(m.alarme, 'État non disponible') })),
-    listeTableau('Capteurs', Array.isArray(m.capteurs) ? m.capteurs.flatMap((c) => (c.mesures ?? []).map((x) => ({ nom: c.nom, mesure: x.libelle, valeur: valeur(x.valeur) }))) : [],
-      [['nom', 'Capteur'], ['mesure', 'Mesure'], ['valeur', 'Valeur']], 'Aucun capteur accessible.'));
-  if ((detail?.droits ?? []).includes('home')) contenu.prepend(el('p', { classe: 'freebox-vide', role: 'status', texte: 'La Freebox n’a pas accordé le droit de lecture Maison.' }));
-  return contenu;
-}
-
-function renduSection(nom, donnees) {
-  if (nom === 'Aperçu') return apercu(donnees.resume, donnees.details, donnees.appareil);
-  if (nom === 'Wi-Fi') return wifi(donnees.resume);
-  if (nom === 'Appels') return listeTableau('Journal des appels', donnees.details?.appels,
-    [['type', 'Type'], ['nom', 'Contact'], ['numero', 'Numéro'], ['date', 'Date']], 'Aucun appel accessible.');
-  if (nom === 'DHCP') return el('div', { classe: 'freebox-grille' },
-    el('section', { classe: 'freebox-section' }, el('h2', { texte: 'Plage DHCP' }), el('dl', { classe: 'freebox-mesures' },
-      ligne('Service', donnees.details?.dhcp?.actif === true ? 'Actif' : donnees.details?.dhcp?.actif === false ? 'Désactivé' : '—'),
-      ligne('Début', texte(donnees.details?.dhcp?.debut)), ligne('Fin', texte(donnees.details?.dhcp?.fin)))),
-    listeTableau('Baux attribués', donnees.details?.dhcp?.baux?.map((b) => ({ ...b, type: b.fixe ? 'Réservé' : 'Dynamique', restant: nombre(b.restant, ' s') })),
-      [['ip', 'Adresse IP locale'], ['type', 'Type'], ['restant', 'Bail restant']], 'Aucun bail DHCP accessible.'));
-  if (nom === 'Redirections') return listeTableau('Redirections de ports', donnees.details?.redirections?.map((r) => ({
-    protocole: r.protocole, port: r.debut === r.fin || r.fin == null ? r.debut : `${r.debut}–${r.fin}`,
-    destination: `${r.destination}:${r.local}`, active: r.active === true ? 'Active' : r.active === false ? 'Désactivée' : '—',
-  })), [['protocole', 'Protocole'], ['port', 'Port externe'], ['destination', 'Destination locale'], ['active', 'État']], 'Aucune redirection accessible.');
-  return maison(donnees.details);
+// La hauteur d’une ligne dépend de son contenu et de la largeur réelle de la fenêtre.
+function paginer(vue, zone, pied) {
+  if (!vue.elements.length) {
+    zone.replaceChildren(el('p', { classe: 'freebox-vide', role: 'status', texte: vue.vide }));
+    pied.replaceChildren();
+    return () => {};
+  }
+  const entete = el('thead', {}, el('tr', {}, ...vue.colonnes.map(([, libelle]) => el('th', { scope: 'col', texte: libelle }))));
+  const lignes = vue.elements.map(item => el('tr', {}, ...vue.colonnes.map(([cle]) => el('td', { texte: cellule(cle, item?.[cle]) }))));
+  const table = el('table', { 'aria-label': vue.titre, classe: vue.colonnes[0]?.[0] === 'libelle' ? 'freebox-fiche' : undefined }, entete, el('tbody', {}, ...lignes));
+  zone.replaceChildren(table);
+  const precedent = el('button', { type: 'button', 'aria-label': 'Page précédente', texte: '‹' });
+  const suivant = el('button', { type: 'button', 'aria-label': 'Page suivante', texte: '›' });
+  const compteur = el('span', { 'aria-live': 'polite' });
+  pied.replaceChildren(precedent, compteur, suivant);
+  let page = 0, debuts = [0];
+  function afficher() {
+    const debut = debuts[page], fin = debuts[page + 1] ?? lignes.length;
+    lignes.forEach((ligne, i) => { ligne.hidden = i < debut || i >= fin; });
+    precedent.disabled = page === 0;
+    suivant.disabled = fin === lignes.length;
+    precedent.hidden = suivant.hidden = debuts.length === 1;
+    compteur.textContent = debuts.length === 1 ? '' : (debut + 1) + '–' + fin + ' sur ' + lignes.length;
+  }
+  function mesurer() {
+    if (!zone.clientHeight) return;
+    const ancre = debuts[page];
+    lignes.forEach(ligne => { ligne.hidden = false; });
+    const hauteur = zone.clientHeight - entete.offsetHeight - 2;
+    debuts = [0];
+    let occupe = 0;
+    lignes.forEach((ligne, i) => {
+      const h = ligne.offsetHeight;
+      if (occupe && occupe + h > hauteur) { debuts.push(i); occupe = 0; }
+      occupe += h;
+    });
+    page = debuts.findLastIndex(debut => debut <= ancre);
+    afficher();
+  }
+  precedent.onclick = () => { if (page > 0) { page--; afficher(); } };
+  suivant.onclick = () => { if (page + 1 < debuts.length) { page++; afficher(); } };
+  const observateur = new ResizeObserver(mesurer);
+  observateur.observe(zone);
+  mesurer();
+  return () => observateur.disconnect();
 }
 
 export async function ouvrirFreebox({ autorise = () => document.body.classList.contains('session-ouverte') } = {}) {
@@ -124,30 +149,96 @@ export async function ouvrirFreebox({ autorise = () => document.body.classList.c
     el('span', { classe: 'freebox-icone' }, icone()), titre,
     el('button', { type: 'button', classe: 'freebox-actualiser', onclick: () => void actualiser(true) }, 'Actualiser'));
   const navigation = el('nav', { classe: 'freebox-onglets', role: 'tablist', 'aria-label': 'Sections Freebox' });
-  const contenu = el('main', { classe: 'freebox-contenu', id: 'freebox-contenu', role: 'tabpanel', tabindex: '0', 'aria-live': 'polite', 'aria-busy': 'true' },
+  const contenu = el('main', { classe: 'freebox-app-contenu', id: 'freebox-app-contenu', role: 'tabpanel', tabindex: '0', 'aria-live': 'polite', 'aria-busy': 'true' },
     el('p', { classe: 'freebox-vide', role: 'status', texte: 'Lecture des informations de la Freebox…' }));
-  const statut = el('p', { classe: 'freebox-statut', role: 'status', 'aria-live': 'polite', hidden: true });
-  dialogue.append(barre, navigation, contenu, statut); document.body.append(dialogue);
+  const statut = el('p', { classe: 'freebox-app-statut', role: 'status', 'aria-live': 'polite', hidden: true });
+  const menuCompact = el('select', { classe: 'freebox-menu-compact', 'aria-label': 'Rubrique Freebox' },
+    ...SECTIONS.map(nom => el('option', { value: nom, texte: nom })));
+  menuCompact.onchange = () => onglet(menuCompact.value);
+  barre.append(menuCompact);
+  const corps = el('div', { classe: 'freebox-corps' }, navigation, contenu);
+  dialogue.append(barre, corps, statut); document.body.append(dialogue);
+  let liberer = () => {}, indexVue = 0;
+  const idPanneauSousVue = 'freebox-sous-vue-contenu';
+  const vuesParGroupe = () => contenu.clientWidth < 560 ? 2 : 4;
+  function rendre() {
+    liberer();
+    const vues = rubriques(selection, donnees);
+    indexVue = Math.min(indexVue, vues.length - 1);
+    const vue = vues[indexVue];
+    const titreVue = el('h2', { texte: selection });
+    const debutGroupe = Math.floor(indexVue / vuesParGroupe()) * vuesParGroupe();
+    const barreSousVues = vues.length > 1 ? el('div', { classe: 'freebox-barre-sous-vues' }) : null;
+    const ongletsSousVue = barreSousVues ? el('nav', {
+      classe: 'freebox-sous-onglets', role: 'tablist', 'aria-label': 'Vues ' + selection,
+    }) : null;
+    const panneauSousVue = el('section', {
+      classe: 'freebox-sous-panneau', id: idPanneauSousVue, role: 'tabpanel', tabindex: '0',
+    });
+    if (ongletsSousVue) {
+      if (debutGroupe > 0) {
+        const precedent = el('button', { type: 'button', classe: 'freebox-groupe', 'aria-label': 'Vues précédentes', texte: '‹' });
+        precedent.onclick = () => { indexVue = Math.max(0, debutGroupe - 1); rendre(); contenu.querySelector(`#freebox-sous-vue-tab-${indexVue}`)?.focus(); };
+        barreSousVues.append(precedent);
+      }
+      for (let i = debutGroupe; i < Math.min(vues.length, debutGroupe + vuesParGroupe()); i++) {
+        const bouton = el('button', {
+          type: 'button', role: 'tab', id: `freebox-sous-vue-tab-${i}`,
+          'aria-selected': String(i === indexVue), tabindex: i === indexVue ? '0' : '-1', texte: vues[i].titre,
+        });
+        bouton.addEventListener('click', () => { indexVue = i; rendre(); });
+        bouton.addEventListener('keydown', (event) => {
+          if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return;
+          event.preventDefault();
+          const prochain = event.key === 'Home' ? 0 : event.key === 'End' ? vues.length - 1
+            : Math.max(0, Math.min(vues.length - 1, i + (event.key === 'ArrowRight' ? 1 : -1)));
+          indexVue = prochain; rendre();
+          contenu.querySelector(`#freebox-sous-vue-tab-${prochain}`)?.focus();
+        });
+        ongletsSousVue.append(bouton);
+      }
+      if (debutGroupe + vuesParGroupe() < vues.length) {
+        const suivant = el('button', { type: 'button', classe: 'freebox-groupe', 'aria-label': 'Vues suivantes', texte: '›' });
+        suivant.onclick = () => { indexVue = debutGroupe + vuesParGroupe(); rendre(); contenu.querySelector(`#freebox-sous-vue-tab-${indexVue}`)?.focus(); };
+        barreSousVues.append(suivant);
+      }
+      barreSousVues.append(el('span', {
+        classe: 'freebox-groupe-compteur', 'aria-live': 'polite',
+        texte: `${debutGroupe + 1}–${Math.min(vues.length, debutGroupe + vuesParGroupe())} sur ${vues.length}`,
+      }));
+      barreSousVues.insertBefore(ongletsSousVue, barreSousVues.children[debutGroupe > 0 ? 1 : 0] ?? null);
+      panneauSousVue.setAttribute('aria-labelledby', `freebox-sous-vue-tab-${indexVue}`);
+    }
+    const zone = el('div', { classe: 'freebox-tableau' });
+    const pied = el('div', { classe: 'freebox-pages' });
+    panneauSousVue.append(el('div', { classe: 'freebox-sous-vue' },
+      barreSousVues ?? el('h3', { texte: vue.titre }),
+      vue.note ? el('span', { texte: vue.note }) : null), zone, pied);
+    contenu.replaceChildren(titreVue, panneauSousVue);
+    liberer = paginer(vue, zone, pied);
+  }
   let donnees = {}, selection = 'Aperçu', revision = 0;
   const boutons = new Map();
   function onglet(nom) {
-    selection = nom;
+    if (selection !== nom) indexVue = 0;
+    selection = nom; menuCompact.value = nom;
     contenu.setAttribute('aria-labelledby', `freebox-tab-${SECTIONS.indexOf(nom)}`);
     for (const [libelle, bouton] of boutons) {
       const actif = libelle === nom;
       bouton.setAttribute('aria-selected', String(actif)); bouton.tabIndex = actif ? 0 : -1;
     }
-    contenu.replaceChildren(renduSection(nom, donnees)); contenu.setAttribute('aria-busy', 'false');
+    rendre(); contenu.setAttribute('aria-busy', 'false');
   }
   for (const [index, nom] of SECTIONS.entries()) {
-    const bouton = el('button', { type: 'button', role: 'tab', id: `freebox-tab-${index}`, 'aria-controls': 'freebox-contenu', 'aria-selected': 'false', tabindex: '-1', texte: nom });
+    const bouton = el('button', { type: 'button', role: 'tab', id: `freebox-tab-${index}`, 'aria-controls': 'freebox-app-contenu', 'aria-selected': 'false', tabindex: '-1', texte: nom });
+    bouton.prepend(svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, svg('path', { d: SYMBOLES[nom] })));
     bouton.addEventListener('click', () => onglet(nom));
     bouton.addEventListener('keydown', (event) => {
-      if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return;
+      if (!['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
       event.preventDefault();
       const i = SECTIONS.indexOf(nom);
       const prochain = event.key === 'Home' ? SECTIONS[0] : event.key === 'End' ? SECTIONS.at(-1)
-        : SECTIONS[(i + (event.key === 'ArrowRight' ? 1 : SECTIONS.length - 1)) % SECTIONS.length];
+        : SECTIONS[(i + (['ArrowRight', 'ArrowDown'].includes(event.key) ? 1 : SECTIONS.length - 1)) % SECTIONS.length];
       boutons.get(prochain).focus(); onglet(prochain);
     });
     boutons.set(nom, bouton); navigation.append(bouton);
@@ -172,7 +263,7 @@ export async function ouvrirFreebox({ autorise = () => document.body.classList.c
     if (annonce && !erreurs) { statut.hidden = false; statut.textContent = 'Informations actualisées.'; }
   }
   equiperFenetre(dialogue, barre, { id: 'freebox', titre: 'Freebox', privee: true });
-  dialogue.addEventListener('close', () => { revision++; dialogue.remove(); }, { once: true });
+  dialogue.addEventListener('close', () => { revision++; liberer(); dialogue.remove(); }, { once: true });
   dialogue.showModal();
   void actualiser();
   return dialogue;

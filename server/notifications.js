@@ -12,7 +12,7 @@ import { lireInfosDisques, MAX_DISQUES_SUPERVISION } from './sources/disques.js'
 import { lireCapacitesVolumes } from './supervision/collecte.js';
 import { temperatureFreebox } from './prive/sources/freebox-native.js';
 import {
-  choixNotification, creerCentreNotifications, decrireSourcesNotifications, decrireThemesNotifications, enSilence,
+  choixNotification, creerCentreNotifications, decrireApplicationsNotifications, decrireSourcesNotifications, decrireThemesNotifications, enSilence,
   graviteNotification, presenterNotifications, SOURCES_NOTIFICATIONS, texteNotification,
 } from './supervision/centre-notifications.js';
 import { creerLecteurHoteSupervision } from './supervision/hote.js';
@@ -60,9 +60,6 @@ const MESURES = {
   temperatures: [['temperature', 'Processeur', '°C']],
   freebox: [['fbx_descendant', 'Descendant', 'kB/s'], ['fbx_montant', 'Montant', 'kB/s']],
   equipements: [['t_nexus', 'Serveur', '°C'], ['t_synology', 'Synology', '°C'], ['t_freebox', 'Freebox', '°C']],
-  buse: [['kobra_buse', 'Buse', '°C']], plateau: [['kobra_plateau', 'Plateau', '°C']],
-  'ace-humidite': [['ace_humidite', 'Humidité ACE 2 Pro', '%']],
-  'ace-temperature': [['ace_temperature', 'Température ACE 2 Pro', '°C']],
 };
 const MINUTE = 60_000;
 const FENETRES = {
@@ -191,24 +188,18 @@ export function lireBilansReglages(configuration) {
 // Les relevés annexes n’interrompent ni les alertes ni les mesures du serveur.
 export async function collecterMesuresAppareils(privees, mesures, indisponibilites, types = new Set()) {
   const tenter = (f) => Promise.resolve().then(f).catch(() => null);
-  const [connexion, systeme, synology, kobra] = await Promise.all([
+  const [connexion, systeme, synology] = await Promise.all([
     tenter(() => privees?.lireFreeboxNative?.('connexion')), tenter(() => privees?.lireFreeboxNative?.('systeme')),
-    tenter(() => privees?.lireCarteSynology?.()), tenter(() => privees?.lireKobraNatif?.()),
+    tenter(() => privees?.lireCarteSynology?.()),
   ]);
   if (types.has('freebox')) indisponibilites.freebox = connexion == null;
-  if (types.has('kobra')) indisponibilites.kobra = kobra == null || ['unavailable', 'error'].includes(kobra.etats?.kobra);
   return {
-    ...kobra?.mesures,
     fbx_descendant: connexion?.rate_down ?? null, fbx_montant: connexion?.rate_up ?? null,
     t_nexus: mesures.temperature ?? null,
     // DSM fournit la température du châssis sous « Temp. NAS » depuis la refonte de la carte.
     t_synology: synology?.demo === true ? null : synology?.mesures?.find((m) =>
       m.libelle === 'Temp. NAS' || m.libelle === 'Température interne')?.valeur ?? null,
     t_freebox: temperatureFreebox(systeme),
-    // Non numériques : lus seulement par le journal d’activité, jamais enregistrés avec les mesures.
-    kobraEtat: kobra?.etats?.kobra ?? null, aceSechage: kobra?.etats?.ace === 'on' ? true : kobra?.etats?.ace === 'off' ? false : null,
-    kobraAvancement: kobra?.kobra?.find?.(([libelle]) => libelle === 'Avancement')?.[1] ?? null,
-    kobraRestant: kobra?.kobra?.find?.(([libelle]) => libelle === 'Restant')?.[1] ?? null,
   };
 }
 
@@ -255,7 +246,6 @@ export function creerCycleSupervision({
   }).slice(0, 8);
   const lireAppareils = () => [
     ...(envSources.FREEBOX_URL && envSources.FREEBOX_APP_TOKEN ? ['freebox'] : []),
-    ...(envSources.ATELIER3D_MODE === 'actif' && !(envSources.MODULES_DESACTIVES || '').split(',').map(id => id.trim()).includes('atelier3d') ? ['kobra'] : []),
     ...(envSources.IMPRIMANTE_URL ? ['imprimante'] : []),
     ...(nomsCameras().length ? ['camera'] : []),
   ];
@@ -291,8 +281,8 @@ export function creerCycleSupervision({
   }
 
   async function acheminer(famille, texte, image, gravite = 'info') {
-    const journalGroupe = /^journal-(nexus|synology|anycubic)$/.exec(famille)?.[1];
-    const bilanEquipement = /^bilan-(synology|anycubic)-(matin|soir|08|21)$/.exec(famille);
+    const journalGroupe = /^journal-(nexus|synology)$/.exec(famille)?.[1];
+    const bilanEquipement = /^bilan-(synology)-(matin|soir|08|21)$/.exec(famille);
     const bilanNexus = /^bilan-(matin|soir)$/.exec(famille);
     const type = bilanEquipement ? MOMENT_VERS_TYPE[bilanEquipement[2]] : bilanNexus ? MOMENT_VERS_TYPE[bilanNexus[1]] : familleEnvoi(famille, texte);
     // Le silence programmé retient les messages dans la file ; il ne s’applique aux bilans que si le propriétaire l’a demandé.
@@ -429,10 +419,6 @@ export function creerCycleSupervision({
         if (typeof etatImprimante === 'string') anomalies.imprimante = ['off', 'unavailable', 'error'].includes(etatImprimante);
         mesures.appareilsNotifications = anomalies;
         mesures.journalSources = {
-          kobra: typeof mesures.kobraEtat === 'string' ? mesures.kobraEtat : undefined,
-          sechage: typeof mesures.aceSechage === 'boolean' ? mesures.aceSechage : undefined,
-          avancement: Number.isFinite(mesures.kobraAvancement) ? mesures.kobraAvancement : undefined,
-          restant: Number.isFinite(mesures.kobraRestant) ? mesures.kobraRestant : undefined,
           lectures: await lectures, conteneurs: mesures.dockerEtats,
         };
         await activite;
@@ -523,7 +509,7 @@ export function creerCycleSupervision({
       const type = quoi === 'ok' ? 'connexion' : quoi === 'refus' ? 'refus' : 'blocage';
       const date = horloge(), gravite = graviteNotification(type, 'incident');
       const choix = acheminement(type, gravite, date);
-      if ((choix.centre || choix.banniere) && (type === 'connexion' || date - (derniereSecurite.get(type) ?? -Infinity) >= 60_000)) {
+      if ((choix.centre || choix.banniere || choix.pastille) && (type === 'connexion' || date - (derniereSecurite.get(type) ?? -Infinity) >= 60_000)) {
         derniereSecurite.set(type, date);
         try { avecCentre((centre) => centre.ajouter({ type, variante: 'incident', gravite, date, banniere: choix.banniere })); }
         catch { avertir(); }
@@ -564,9 +550,11 @@ export function creerCycleSupervision({
     notifications() {
       let enAttente = 0;
       if (demarre && moteur) enAttente = ouvrirLecture().prepare('SELECT count(*) AS n FROM envois WHERE livre IS NULL').get().n;
+      const types = typesDisponibles();
       return {
         disponible: Boolean(demarre && moteur), alias: Object.keys(destinations).sort(), dernierEnvoi, enAttente,
-        themes: decrireThemesNotifications(), sources: decrireSourcesNotifications(typesDisponibles()), discordSecurite: Boolean(notifieur?.disponible),
+        themes: decrireThemesNotifications(), sources: decrireSourcesNotifications(types), applications: decrireApplicationsNotifications(types),
+        discordSecurite: Boolean(notifieur?.disponible),
         salonsConnus: Object.keys(destinations),
         familles: Object.entries(FAMILLES_SUPERVISION).map(([id, libelle]) => ({ id, libelle, disponible: DISPONIBLES.has(id) })),
       };

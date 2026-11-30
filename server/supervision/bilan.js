@@ -68,7 +68,7 @@ function baiesNas(historique) {
   return indices.map((i) => ({ nom: 'Baie ' + i, cle: 'nas_t_' + i, temperature: dernier(historique, 'nas_t_' + i), seuil: 55 }));
 }
 
-// Image du bilan d’un équipement (NAS ou imprimante 3D), même gabarit et même cadence que le bilan Serveur.
+// Image du bilan Synology, au même format que le bilan Serveur.
 export function imageBilanEquipement(groupe, { texte, moment, historique, journal = {}, collecte = {} }) {
   const [, hh = '21', mm = '00'] = HEURE_TEXTE.exec(texte) ?? [];
   const dernierReleve = historique.findLast((releve) => Number.isFinite(releve?.date));
@@ -80,11 +80,7 @@ export function imageBilanEquipement(groupe, { texte, moment, historique, journa
       dsmDisponible: dernier(historique, 'nas_maj') === 1,
     }, 'synology');
   }
-  return rapportPngDonnees({
-    ...commun, etat: collecte.kobra, avancement: collecte.avancement, restant: collecte.restant,
-    impressions: (journal.impressions ?? []).map(({ date, type, minutes }) => ({ date, etat: type === 'impression-terminee' ? 'terminee' : 'arretee', minutes })),
-    ace: { humidite: dernier(historique, 'ace_humidite'), temperature: dernier(historique, 'ace_temperature'), sechage: collecte.sechage },
-  }, 'anycubic');
+  return null;
 }
 
 export function completerBilan(texte, historique, { disques = [], plex, alertes, docker, moment } = {}) {

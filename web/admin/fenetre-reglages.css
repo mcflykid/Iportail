@@ -280,7 +280,18 @@ body :is(.ios-fenetre, .actualites-reglages) :is(.ios-valeur,.ios-sous,.ios-titr
 .ios-echantillon > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -1; }
 .ios-choix-visuel > .ios-echantillon { width: 100%; max-width: 230px; aspect-ratio: 16 / 9; }
 .ios-verre-apercu, .ios-apercu-dock { min-height: 112px; margin: 14px; }
-.ios-verre-apercu > span { align-self: center; padding: 12px 22px; background: rgb(240 248 255 / calc(.92 - var(--verre-apercu, .55) * .64)); border: 1px solid #fff9; border-radius: 14px; color: #172b43; backdrop-filter: blur(calc(var(--verre-apercu, .55) * 20px)); }
+.ios-verre-apercu > span {
+  --force-verre: var(--verre-apercu, .55);
+  --verre-surface: blur(calc(var(--verre-min-surface) + var(--verre-plage-surface) * var(--force-verre))) saturate(calc(1 + .5 * var(--force-verre)));
+  align-self: center; padding: 12px 22px;
+  background: rgb(240 248 255 / calc(.92 - var(--force-verre) * .64));
+  border: 1px solid #fff9; border-radius: 14px; color: #172b43;
+  backdrop-filter: var(--verre-surface);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .ios-verre-apercu > span { --verre-surface: none; }
+}
+body:is(.transparence-reduite, .contraste) .ios-verre-apercu > span { --verre-surface: none; }
 .ios-apercu-texte { padding: 18px; font-size: calc(16px * var(--texte-apercu, 1)); color: var(--reg-encre); }
 .ios-apercu-texte p { margin-top: 5px; }
 .ios-apercu-texte.gras { font-weight: 600; }

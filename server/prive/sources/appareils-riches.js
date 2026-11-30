@@ -95,7 +95,7 @@ export function presenterAppareil(nom, lignes, sensibles = []) {
   const consoleJeu = nom === 'playstation' || nom === 'xbox';
   const ordre = PRIORITES[nom] ?? [];
   const classe = ([libelle]) => (ordre.indexOf(libelle) + 1 || ordre.length + 1);
-  const valeurs = [...lignes].sort((a, b) => classe(a) - classe(b)).flatMap(([libelle, valeur, unite]) => {
+  const valeurs = lignes.toSorted((a, b) => classe(a) - classe(b)).flatMap(([libelle, valeur, unite]) => {
     if (valeur === '—' || valeur == null) return [];
     if (nom === 'freebox' && Array.isArray(valeur)) {
       const mesure = mesureFreebox(libelle, valeur, sensibles);

@@ -8,7 +8,7 @@ export function typeFichier(e) {
 }
 
 export function trierFichiers(elements, cle, sens) {
-  return [...elements].sort((a, b) => {
+  return elements.toSorted((a, b) => {
     const nom = ordreNom.compare(a.nom, b.nom);
     if (cle === 'nom') return sens * nom;
     if (cle === 'type') return sens * ordreNom.compare(typeFichier(a), typeFichier(b)) || nom;

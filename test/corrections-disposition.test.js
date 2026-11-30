@@ -6,7 +6,7 @@ import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { valider, creerStockage, projectionPublique } from '../server/disposition.js';
+import { valider, creerStockage } from '../server/disposition.js';
 import { grilleMoyenne } from '../server/grille-moyenne.js';
 
 const app = (id, col, lig) => ({ type: 'app', id, col, lig, w: 1, h: 1 });
@@ -112,6 +112,62 @@ test('une taille jamais permise reste refusée, même à la lecture', () => {
   assert.equal(valider(brut, { lectureHistorique: true }).ok, false);
 });
 
+test('les icônes d’app restent uniques et les widgets clonés survivent à la migration', () => {
+  const brut = base();
+  brut.dock = ['kavita', 'plex'];
+  brut.pages[0].elements.push(app('plex', 4, 0), widget('cadran-2', 6, 0, 2, 2), widget('cadran-3', 8, 0, 2, 2),
+    { type: 'systeme', id: 'actualites', col: 10, lig: 0, w: 1, h: 1 });
+  brut.pages[1].elements.push(app('kavita', 0, 2));
+  brut.pages.push({ id: 'suite-apps', elements: [app('plex', 0, 0),
+    { type: 'systeme', id: 'actualites', col: 2, lig: 0, w: 1, h: 1 }, widget('cadran-4', 4, 0, 2, 2)] });
+  brut.widgets['cadran-2'] = { type: 'horloge', label: 'Horloge 2', config: { fuseau: 'Europe/Paris', style: 'analogique' } };
+  brut.widgets['cadran-3'] = { type: 'horloge', label: 'Horloge 3', config: { fuseau: 'Europe/Paris', style: 'analogique' } };
+  brut.widgets['cadran-4'] = { type: 'horloge', label: 'Horloge 4', config: { fuseau: 'Europe/Paris', style: 'analogique' } };
+  brut.dossiers = { raccourcis: { label: 'Raccourcis', enfants: ['plex', 'kavita'] } };
+
+  const v = lire(brut).disposition;
+  assert.deepEqual(v.dock.slice(0, 2), ['kavita', 'plex']);
+  assert.equal(v.pages.flatMap((p) => p.elements).filter((e) => e.type === 'app' && e.id === 'plex').length, 0);
+  assert.equal(v.pages.flatMap((p) => p.elements).filter((e) => e.type === 'app' && e.id === 'kavita').length, 0);
+  assert.equal(v.dossiers.raccourcis.enfants.length, 0);
+  assert.equal(v.pages.flatMap((p) => p.elements).filter((e) => e.type === 'systeme' && e.id === 'actualites').length, 1);
+  for (const id of ['cadran', 'cadran-2', 'cadran-3', 'cadran-4', 'voisin']) assert.ok(trouver(v, id), `widget conservé : ${id}`);
+  assert.ok(v.pages.some((p) => p.id === 'suite-apps' && p.elements.some((e) => e.type === 'widget')),
+    'la page de widgets n’est pas supprimée avec les icônes doublonnées');
+});
+
+test('les widgets peuvent occuper plus de 50 pages et les profils les référencent tous', () => {
+  const brut = base();
+  const nouvelles = Array.from({ length: 51 }, (_, i) => {
+    const id = 'clone-' + i;
+    brut.widgets[id] = { type: 'horloge', label: 'Horloge ' + i, config: { fuseau: 'Europe/Paris', style: 'analogique' } };
+    return { id: 'page-clone-' + i, elements: [widget(id, 0, 0, 2, 2)] };
+  });
+  brut.pages.push(...nouvelles);
+  brut.profils = [profil('nombreux', brut.pages.map((p) => p.id))];
+  const v = lire(brut).disposition;
+  assert.ok(v.pages.length > 50);
+  assert.equal(v.profils.find((p) => p.id === 'nombreux').pages.length, v.pages.length);
+  assert.equal(v.pages.flatMap((p) => p.elements).filter((e) => e.type === 'widget').length, 53);
+});
+
+test('les nouvelles apps système respectent leur portée privée ou publique', () => {
+  const brut = base();
+  brut.pages[0].elements.push(
+    { type: 'systeme', id: 'horloge', col: 5, lig: 0, w: 1, h: 1 },
+    { type: 'systeme', id: 'meteo', col: 6, lig: 0, w: 1, h: 1 },
+  );
+  for (const [i, id] of ['serveur', 'reseau', 'playstation', 'xbox', 'appletv'].entries()) {
+    brut.pages[1].elements.push({ type: 'systeme', id, col: i, lig: 2, w: 1, h: 1 });
+  }
+  const v = lire(brut).disposition;
+  assert.ok(v.pages[0].elements.some((e) => e.type === 'systeme' && e.id === 'horloge'));
+  assert.ok(v.pages[0].elements.some((e) => e.type === 'systeme' && e.id === 'meteo'));
+  for (const id of ['serveur', 'reseau', 'playstation', 'xbox', 'appletv']) {
+    assert.ok(v.pages[1].elements.some((e) => e.type === 'systeme' && e.id === id), id);
+  }
+});
+
 test('grille moyenne : la page « suite » suit sa page d’origine dans chaque profil', () => {
   const brut = base();
   brut.reglages = {};   // ancien fichier : pas encore converti
@@ -202,13 +258,49 @@ test('au démarrage, une ancienne disposition se charge et ses corrections sont 
   } finally { rmSync(dossier, { recursive: true, force: true }); }
 });
 
-test('l’icône Atelier 3D est enregistrable en privé et exclue de la disposition publique', () => {
+test('le retrait de l’ancien atelier nettoie la page, le dossier, le dock et le lien du widget', () => {
   const d = base();
-  const atelier = { type: 'systeme', id: 'atelier3d', col: 0, lig: 0, w: 1, h: 1 };
-  d.pages[1].elements.push(atelier);
-  const resultat = valider(d);
-  assert.equal(resultat.ok, true, JSON.stringify(resultat.erreurs));
-  assert.equal(JSON.stringify(projectionPublique(resultat.disposition)).includes('atelier3d'), false);
-  d.pages[0].elements.push({ ...atelier, col: 8 });
-  assert.equal(valider(d).ok, false);
+  d.apps.imprimante = { label: 'Imprimante 3D', href: '/imprimante', icone: '/assets/icons/imprimante.png' };
+  d.dossiers = { ancien: { label: 'Matériel', enfants: ['imprimante'] } };
+  d.dock = ['imprimante', 'reglages'];
+  d.widgets.voisin.config.app = 'imprimante';
+  d.pages[1].elements.push({ type: 'systeme', id: 'atelier3d', col: 8, lig: 0, w: 1, h: 1 });
+  const v = valider(d, { lectureHistorique: true });
+  assert.equal(v.ok, true, JSON.stringify(v.erreurs));
+  assert.equal(v.disposition.apps.imprimante, undefined);
+  assert.deepEqual(v.disposition.dossiers.ancien.enfants, []);
+  assert.deepEqual(v.disposition.dock, ['reglages']);
+  assert.equal(v.disposition.widgets.voisin.config.app, undefined);
+  assert.ok(v.disposition.pages.every(p => p.elements.every(e => e.id !== 'atelier3d')));
+});
+
+test('la migration retire Kobra et ACE des pages et piles, garde les voisins, HP, pages et dock', () => {
+  const d = base();
+  d.widgets.kobra = { type: 'prive-imprimante3d', label: 'Anycubic Kobra S1', config: {} };
+  d.widgets.ace = { type: 'prive-ace', label: 'ACE 2 Pro', config: {} };
+  d.widgets.horloge2 = { type: 'horloge', label: 'Horloge perso', config: {} };
+  d.piles = {
+    mixte: { label: 'Pile mixte', widgets: ['ace', 'horloge2'], auto: true, secondes: 10 },
+    'uniquement-anycubic': { label: 'Pile ACE', widgets: ['kobra', 'ace'], auto: false, secondes: 10 },
+  };
+  d.pages.push(
+    { id: 'page-anycubic', prive: true, elements: [widget('kobra', 0, 0, 4, 2)] },
+    { id: 'page-pile', prive: true, elements: [{ type: 'pile', id: 'mixte', col: 0, lig: 0, w: 2, h: 2 }, { type: 'pile', id: 'uniquement-anycubic', col: 2, lig: 0, w: 2, h: 2 }] },
+  );
+  d.apps.hp = { label: 'HP DeskJet', href: 'https://hp.example/', icone: '/assets/icons/plex.png' };
+  d.dock = ['hp', 'kavita'];
+  d.reglages.aujourdhui = ['kobra', 'ace', 'horloge2'];
+  d.profils = [profil('maison', ['publique', 'privee', 'page-anycubic', 'page-pile'])];
+
+  const v = lire(d);
+  assert.deepEqual(Object.keys(v.disposition.widgets).sort(), ['cadran', 'horloge2', 'voisin']);
+  assert.deepEqual(Object.keys(v.disposition.piles), []);
+  assert.ok(!v.disposition.pages.some((p) => p.id === 'page-anycubic'));
+  assert.equal(trouver(v.disposition, 'horloge2').page.id, 'page-pile');
+  assert.deepEqual(trouver(v.disposition, 'horloge2').element, widget('horloge2', 0, 0, 2, 2));
+  assert.deepEqual(v.disposition.dock, ['hp', 'kavita', 'reglages']);
+  assert.equal(v.disposition.apps.hp.label, 'HP DeskJet');
+  assert.deepEqual(v.disposition.reglages.aujourdhui, ['horloge2']);
+  assert.deepEqual(v.disposition.profils.find((p) => p.id === 'maison').pages, ['publique', 'privee', 'page-pile']);
+  assert.equal(valider(structuredClone(v.disposition), { lectureHistorique: true }).ok, true, 'migration idempotente');
 });

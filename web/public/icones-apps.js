@@ -11,7 +11,6 @@ export const ICONES_APPS = Object.freeze({
   kavita: ['Kavita', 'kavita.svg'],
   seerr: ['Seerr', 'seerr.svg', 'jellyseerr.svg'],
   qbittorrent: ['qBittorrent', 'qbittorrent.svg'],
-  imprimante: ['Imprimante 3D', 'imprimante.png', 'imprimante.svg'],
   homeassistant: ['Home Assistant', 'home-assistant.svg', 'homeassistant.svg'],
   tautulli: ['Tautulli', 'tautulli.svg'],
   prowlarr: ['Prowlarr', 'prowlarr.svg'],

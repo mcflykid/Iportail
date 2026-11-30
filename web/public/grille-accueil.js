@@ -25,7 +25,7 @@ export function calculerGrille(largeur, hauteur, hauteurPages, lignesUtilisees =
 
 export function projeterPage(elements, cols) {
   if (elements.every((it) => it.col + it.w <= cols)) return elements;
-  const ordonnes = [...elements].sort((a, b) => a.lig - b.lig || a.col - b.col);
+  const ordonnes = elements.toSorted((a, b) => a.lig - b.lig || a.col - b.col);
   const places = Array(ordonnes.length).fill(null);
   const occupees = [];
 
@@ -59,7 +59,7 @@ export function preparerEditionPortrait(modele, cols) {
     const origine = page.elements;
     const projetes = projeterPage(origine, cols);
     if (projetes === origine) continue;
-    const ordonnes = [...origine].sort((a, b) => a.lig - b.lig || a.col - b.col);
+    const ordonnes = origine.toSorted((a, b) => a.lig - b.lig || a.col - b.col);
     projetes.forEach((it, i) => { if (it.w !== ordonnes[i].w) tailles.set(it, { w: ordonnes[i].w, h: it.h, affichee: it.w }); });
     pages.set(page.id, { origine, projetes: empreinte(projetes) });
     page.elements = projetes;

@@ -49,7 +49,6 @@ export function profilsReseau(env, cameras, adressesLampes) {
     ['appletv', 'Apple TV', 'appletv', env.APPLETV_ADRESSE || env.APPLETV_HOTE, false],
     ['hp', 'HP DeskJet', 'imprimante', env.HP_DESKJET_URL, true],
     ['ipp', 'Imprimante', 'imprimante', env.IMPRIMANTE_URL, false],
-    ['kobra', 'Anycubic Kobra S1', 'imprimante', env.KOBRA_ADRESSE_LAN, false],
     ...cameras.map((n) => ['camera-' + n, 'Caméra ' + n, 'camera', env['CAMERA_' + n.toUpperCase() + '_URL'] || env['CAMERA_' + n.toUpperCase() + '_RTSP'], false]),
     ...Object.values(adressesLampes ?? {}).slice(0, 32).map((ip) => ['lampe-' + ip, 'Lampe AiDot', 'lampe', ip, false]),
   ];

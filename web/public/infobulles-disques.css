@@ -1,0 +1,10 @@
+.chaleur-bulle.bulle-disque-flottante {
+  position: fixed; inset: auto; left: var(--bulle-disque-x, 8px); top: var(--bulle-disque-y, 8px);
+  margin: 0; padding: 8px 12px; width: max-content; max-width: calc(100vw - 16px);
+  box-sizing: border-box; transform: none; z-index: 100000; border: 0;
+  display: flex; flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 3px 8px;
+  white-space: normal; overflow-wrap: anywhere; pointer-events: none;
+}
+.chaleur-bulle.bulle-disque-flottante[hidden] { display: none; }
+.chaleur-bulle.bulle-disque-flottante strong { text-transform: none; }
+.chaleur-bulle.bulle-disque-flottante .bulle-total { margin: 0; }

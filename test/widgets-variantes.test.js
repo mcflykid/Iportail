@@ -82,7 +82,7 @@ test('PlayStation réutilise le profil et la présence pour le pseudo et la poch
   horsLigne = true;
   temps += 900_000;
   const absence = Object.fromEntries(await lecteur());
-  assert.equal(absence.Statut, 'Hors ligne');
+  assert.equal(absence.Statut, 'Console hors ligne');
   assert.equal(absence.Pseudo, 'Joueur-test');
   assert.equal(absence.Niveau, 42);
   assert.ok(absence['Profil relevé']);

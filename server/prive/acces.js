@@ -100,7 +100,7 @@ export function creerAcces({ coffre, env = process.env }) {
     // de révélation qui exige le mot de passe (demande du propriétaire, 26/11/2026). null si rien à révéler.
     reveler(service, id) {
       const def = Object.hasOwn(ACCES, service) ? ACCES[service].find((c) => c.id === id && c.secret) : null;
-      if (!def) return null;
+      if (!def || def.revelable === false) return null;
       // Coffre d'abord, puis la configuration du conteneur (« Fourni par le serveur ») : le propriétaire veut tout voir (26/11/2026).
       const valeur = coffre.existe(def.variable) ? coffre.lire(def.variable) : env[def.variable];
       return typeof valeur === 'string' && valeur.trim() ? valeur.trim() : null;

@@ -7,7 +7,7 @@ const baseXml = (n, base) => n?.attrs['xml:base'] ? urlPublique(n.attrs['xml:bas
 const imagesHtml = (html, base) => {
   const decoded = decoderHtml(html);
   const image = /<img\b/gi;
-  for (let m; (m = image.exec(decoded));) {
+  while (image.exec(decoded)) {
     const fin = decoded.indexOf('>', image.lastIndex);
     if (fin < 0) break;
     const balise = decoded.slice(image.lastIndex, fin);

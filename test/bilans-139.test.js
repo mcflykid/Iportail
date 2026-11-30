@@ -14,7 +14,7 @@ import { rapportPngDonnees } from '../server/supervision/rapport-png.js';
 
 const disposition = () => JSON.parse(readFileSync(new URL('./exemples/catalogue.json', import.meta.url)));
 const adresse = (suffixe) => 'https://discord.com/api/webhooks/1234567890123456' + suffixe + '/' + 'C'.repeat(40);
-const NEXUS = adresse('31'), NAS = adresse('32'), IMPRIMANTE = adresse('33');
+const NEXUS = adresse('31'), NAS = adresse('32');
 const paris = (texte) => Date.parse(texte + '+01:00');
 const PAS = 300_000;
 
@@ -23,7 +23,7 @@ async function application(t, options = {}) {
   const dossier = await mkdtemp(join(tmpdir(), 'nexus-bilans-139-'));
   const app = creerApplication({ dossierDonnees: dossier, journal() {}, ...options, env: {
     SUPERVISION_ACTIVE: '1', SUPERVISION_WEBHOOK_NEXUS_LOGS: NEXUS, SUPERVISION_WEBHOOK_JOURNAUX_SYNOLOGY: NAS,
-    SUPERVISION_WEBHOOK_ANYCUBIC_LOGS: IMPRIMANTE, ...options.env,
+    ...options.env,
   } });
   t.after(async () => {
     await app.supervision?.arreter();
@@ -108,8 +108,6 @@ test('la table du journal est fermée, sobre et ne laisse passer ni adresse, ni 
   for (const nom of ['192.168.1.20', 'http://x.invalid', 'a@example.org', '../secret', '', 'x'.repeat(80), null]) {
     assert.equal(ligneJournal('conteneur-demarre', { nom }), null, String(nom));
   }
-  assert.match(ligneJournal('impression-terminee', { minutes: 130 }).texte, /Impression terminée \(2 h 10\)/);
-  assert.doesNotMatch(ligneJournal('impression-terminee', { minutes: -3 }).texte, /\(/);
 });
 
 test('le bilan part à l’heure réglée, et un changement d’heure s’applique à chaud', async (t) => {
@@ -156,24 +154,23 @@ test('un bilan vide n’est jamais envoyé : NAS et imprimante se taisent sans m
   assert.match(envois[0].contenu, /^Bilan Iportail/);
 });
 
-test('le bilan de l’imprimante 3D et celui du NAS portent leur image et leurs lignes utiles', async (t) => {
+test('le bilan du NAS porte son image et ses lignes utiles', async (t) => {
   const { envois, appeler } = transport();
   const app = await application(t, { horlogeSupervision: () => paris('2026-11-25T21:00:00'), appelerSupervision: appeler,
     mesurerSupervision: async () => ({ cpu: 30, memoire: 40, nas_volume: 62, nas_raid: 0, nas_count: 8, nas_maj: 1, nas_smb: 1,
-      kobra_buse: 24, kobra_plateau: 22, ace_humidite: 31 }) });
+    }) });
   app.supervision.demarrer();
   await app.supervision.relever();
-  const nas = envois.find((e) => e.salon === NAS), imprimante = envois.find((e) => e.salon === IMPRIMANTE);
+  const nas = envois.find((e) => e.salon === NAS);
   assert.match(nas.contenu, /Stockage · sain/);
   assert.match(nas.contenu, /DSM · mise à jour disponible/);
-  assert.match(imprimante.contenu, /^Bilan Anycubic Kobra S1 · 2026-11-25 21:00\nBuse · 24 °C/);
-  for (const e of [nas, imprimante]) assert.ok(e.image && e.image.length <= 262144, 'image dans la file');
+  assert.ok(nas.image && nas.image.length <= 262144, 'image dans la file');
 });
 
 test('sans salon #logs, le bilan reste consultable dans le Centre sans erreur', async (t) => {
   const { envois, appeler } = transport();
   const app = await application(t, { horlogeSupervision: () => paris('2026-11-25T08:00:00'), appelerSupervision: appeler,
-    env: { SUPERVISION_WEBHOOK_NEXUS_LOGS: '', SUPERVISION_WEBHOOK_JOURNAUX_SYNOLOGY: '', SUPERVISION_WEBHOOK_ANYCUBIC_LOGS: '' },
+    env: { SUPERVISION_WEBHOOK_NEXUS_LOGS: '', SUPERVISION_WEBHOOK_JOURNAUX_SYNOLOGY: '' },
     mesurerSupervision: async () => ({ cpu: 30, memoire: 40 }) });
   app.supervision.demarrer();
   await app.supervision.relever();
@@ -185,15 +182,14 @@ test('sans salon #logs, le bilan reste consultable dans le Centre sans erreur', 
 test('le journal regroupe les lignes : un message par groupe toutes les 10 minutes, sans IP ni identité', async (t) => {
   const { envois, appeler } = transport();
   let date = paris('2026-11-25T10:00:00');
-  let etatImprimante = 'idle', lectures = 0, conteneurs = [['sonarr', 'running'], ['radarr', 'running']];
+  let lectures = 0, conteneurs = [['sonarr', 'running'], ['radarr', 'running']];
   const app = await application(t, { horlogeSupervision: () => date, appelerSupervision: appeler,
     mesurerSupervision: async () => ({ cpu: 30, memoire: 40 }),
     sourcesPrivees: {
-      lireKobraNatif: async () => ({ etats: { kobra: etatImprimante, ace: 'off' }, mesures: {}, kobra: [] }),
       lireInventaireSupervision: async () => ({ conteneurs: conteneurs.map(([nom, etat]) => ({ nom, etat, sante: 'none' })) }),
     },
     sources: { lireLecturePrivee: async () => ({ demo: false, lectures: Array.from({ length: lectures }, () => ({ etat: 'lecture', titre: 'Titre Secret', sousTitre: 'Utilisateur Prive' })) }) },
-    env: { KOBRA_ADRESSE_LAN: 'http://192.0.2.50', DOCKER_SOCKET: '/var/run/docker-factice.sock' } });
+    env: { DOCKER_SOCKET: '/var/run/docker-factice.sock' } });
   const d = structuredClone(app.stockage.lire());
   d.reglages.notifications = { connexion: true, echecs: true };
   assert.equal(app.stockage.ecrire(d).ok, true);
@@ -201,7 +197,7 @@ test('le journal regroupe les lignes : un message par groupe toutes les 10 minut
   const tic = async (minutes = 5) => { date += minutes * 60_000; await app.supervision.relever(); };
   const lignes = () => envois.filter((e) => e.contenu.startsWith('Journal d’activité'));
   await app.supervision.relever();                               // état de départ : aucune ligne
-  etatImprimante = 'printing'; lectures = 1;
+  lectures = 1;
   conteneurs = [['sonarr', 'exited'], ['radarr', 'running']];
   app.supervision.notifierConnexion('ok', '203.0.113.9');
   await tic();
@@ -211,7 +207,6 @@ test('le journal regroupe les lignes : un message par groupe toutes les 10 minut
   assert.match(premier[0].contenu, /Plex · Lecture démarrée/);
   assert.match(premier[0].contenu, /Conteneur « sonarr » arrêté/);
   assert.match(premier[0].contenu, /^\d{2}:\d{2} · /m);
-  assert.match(lignes().find((e) => e.salon === IMPRIMANTE).contenu, /Impression démarrée/);
   // Pas plus d’un message toutes les 10 minutes.
   conteneurs = [['sonarr', 'running'], ['radarr', 'running']];
   await tic();
@@ -220,9 +215,6 @@ test('le journal regroupe les lignes : un message par groupe toutes les 10 minut
   const suite = lignes().filter((e) => e.salon === NEXUS);
   assert.equal(suite.length, 2);
   assert.match(suite[1].contenu, /Conteneur « sonarr » démarré/);
-  etatImprimante = 'finished';
-  await tic(); await tic(10);
-  assert.match(lignes().filter((e) => e.salon === IMPRIMANTE).at(-1).contenu, /Impression terminée \(\d+ min\)/);
   const tout = JSON.stringify(envois.map((e) => e.contenu));
   assert.doesNotMatch(tout, /203\.0\.113|192\.0\.2|Titre Secret|Utilisateur Prive|discord|https?:/);
 });
@@ -285,10 +277,10 @@ test('la route « Envoyer un bilan maintenant » exige session et CSRF et limite
   assert.doesNotMatch(JSON.stringify(reponse.json), /discord\.com|webhook|C{20}/);
 });
 
-test('les rendus PNG des trois groupes restent bornés (≤ 2 Mo) et déterministes', () => {
+test('les rendus PNG du serveur et du NAS restent bornés (≤ 2 Mo) et déterministes', () => {
   const historique = Array.from({ length: 288 }, (_, i) => ({
     date: Date.UTC(2026, 10, 24, 7) + i * PAS, cpu: 20 + i % 30, memoire: 50 + i % 10, temperature: 45 + i % 6, charge1: 0.5,
-    kobra_buse: 190 + i % 40, kobra_plateau: 55 + i % 5, ace_humidite: 28, ace_temperature: 31, nas_t_1: 36 + i % 4, nas_volume: 62,
+    nas_t_1: 36 + i % 4, nas_volume: 62,
     volume_systeme: 58, volume_data: 82, raidDegrades: 0, t_sda: 38 + i % 5,
   }));
   const base = { date: historique.at(-1).date, heure: '08:00', moment: 'matin', heureBilan: 8, historique };
@@ -296,15 +288,12 @@ test('les rendus PNG des trois groupes restent bornés (≤ 2 Mo) et déterminis
     rapportPngDonnees({ ...base, disques: [{ dev: 'sda', nom: 'IronWolf 8 To', temperature: 52, seuil: 55 }],
       volumes: [{ nom: 'Data', pourcentage: 82 }], docker: { actifs: 30, enDefaut: 2 }, alertes: 1 }, 'nexus'),
     rapportPngDonnees({ ...base, nasDisques: [{ nom: 'Baie 1', cle: 'nas_t_1', temperature: 37, seuil: 55 }], nasRaid: 0, smb: true, dsmDisponible: true }, 'synology'),
-    rapportPngDonnees({ ...base, etat: 'printing', avancement: 42, restant: 75, ace: { humidite: 55, temperature: 31, sechage: false },
-      impressions: [{ date: base.date - 3_600_000, etat: 'terminee', minutes: 130 }, { date: base.date - 7_200_000, etat: 'arretee', minutes: 12 }] }, 'anycubic'),
   ];
   for (const image of rendus) {
     assert.ok(image.length > 5000 && image.length <= 262144, 'taille ' + image.length);
     assert.equal(image.readUInt32BE(16), 1080);
     assert.ok(image.readUInt32BE(20) <= 2400);
   }
-  assert.deepEqual(rapportPngDonnees({ ...base, etat: 'idle' }, 'anycubic'), rapportPngDonnees({ ...base, etat: 'idle' }, 'anycubic'));
 });
 
 test('une sauvegarde plus récente ajoute une ligne au journal, jamais au tout premier relevé', async (t) => {

@@ -9,9 +9,52 @@ import { ouvrirChromium, trouverChromium } from '../outils/banc/chromium.mjs';
 
 const chromium = await trouverChromium();
 
+// La recette des sessions ne dépend pas de la disponibilité du fournisseur météo.
+const appelerHttp = async adresse => {
+  assert.ok(String(adresse).startsWith('https://api.open-meteo.com/'), 'seule la météo attendue est simulée');
+  return new Response(JSON.stringify({ current: { time: '2026-11-28T12:00', temperature_2m: 15,
+    weather_code: 0, is_day: 1 }, daily: { temperature_2m_max: [17], temperature_2m_min: [9] } }));
+};
+
+test('la reprise de session démarre pendant le chargement du bureau public', { skip: !chromium }, async () => {
+  const dossier = await mkdtemp(join(tmpdir(), 'session-au-chargement-'));
+  const app = creerApplication({ dossierDonnees: dossier, role: 'tout', env: {}, appelerHttp, journal() {} });
+  const servir = app.admin.listeners('request')[0];
+  const disposition = Promise.withResolvers();
+  const sessionDemandee = Promise.withResolvers();
+  app.admin.removeListener('request', servir);
+  app.admin.on('request', async (req, res) => {
+    if (req.url === '/api/disposition') await disposition.promise;
+    if (req.url === '/admin/api/etat') sessionDemandee.resolve();
+    servir(req, res);
+  });
+  let navigateur;
+  try {
+    await new Promise(resolve => app.admin.listen(0, '127.0.0.1', resolve));
+    const origine = 'http://127.0.0.1:' + app.admin.address().port;
+    navigateur = await ouvrirChromium(chromium, join(dossier, 'chromium'), origine);
+    await navigateur.appeler('Page.navigate', { url: origine + '/' });
+    const controle = new AbortController();
+    try {
+      const demarree = await Promise.race([sessionDemandee.promise.then(() => true), pause(6000, false, { signal: controle.signal })]);
+      assert.ok(demarree, 'la requête de session part avant la première réponse de disposition');
+    } finally { controle.abort(); }
+    disposition.resolve();
+    for (let i = 0; i < 150 && !await navigateur.evaluer('document.body.classList.contains("pret")'); i++) await pause(30);
+    assert.ok(await navigateur.evaluer('document.body.classList.contains("pret")'));
+  } finally {
+    disposition.resolve();
+    await navigateur?.fermer();
+    app.admin.closeAllConnections();
+    if (app.admin.listening) await new Promise(resolve => app.admin.close(resolve));
+    app.connexions?.fermer?.();
+    await rm(dossier, { recursive: true, force: true });
+  }
+});
+
 test('déconnexion depuis la carte Administrateur ferme uniquement la session courante', { skip: !chromium }, async () => {
   const dossier = await mkdtemp(join(tmpdir(), 'deconnexion-reglages-'));
-  const app = creerApplication({ dossierDonnees: dossier, role: 'tout', env: {}, journal() {} });
+  const app = creerApplication({ dossierDonnees: dossier, role: 'tout', env: {}, appelerHttp, journal() {} });
   let navigateur;
   try {
     await new Promise((resolve) => app.admin.listen(0, '127.0.0.1', resolve));

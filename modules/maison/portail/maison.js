@@ -5,7 +5,8 @@ import { api } from '/app/connexion.js';
 import { curseurLumiere as curseur, temperatureLumiere } from '/app/curseur-lumiere.js';
 import { FILTRES_ACTIVITE, jourActiviteMaison, rendreActiviteMaison } from './maison-activite.js';
 import { chargerFeuilleMaison, creerFeuilleLampe, installerAppuiLong } from '/app/maison-lampe.js';
-import { vueEnergie, formatDuree, DEMO_ENERGIE } from '/app/maison-energie.js';
+import { formatDuree, DEMO_ENERGIE } from '/app/maison-energie.js';
+import { NAVIGATION_ENERGIE, vueEnergie } from './maison-energie.js';
 import { ouvrirReglagesMaison } from './maison-reglages.js';
 import { cameraWidget, fermerDirectCamera } from '/app/widgets.js';
 import { resumeAppleTv } from '/app/widgets-appareils.js';
@@ -53,7 +54,9 @@ function fabriquerFenetre(onglet, pieceInitiale, exemple, surDisposition) {
   const statut = el('p', { classe: 'maison-statut', role: 'status', 'aria-live': 'polite', hidden: true });
   dialogue.append(barre, contenu, statut, onglets);
   const vues = exemple ? ['Lumières', 'Caméras', 'Énergie', 'Activité'] : ['Lumières', 'Caméras', 'Énergie', 'Activité', 'Appareils'];
-  let piece = pieceInitiale, donneesEnergie = exemple ? DEMO_ENERGIE : null, periode = 'jour', appareil = '';
+  let piece = pieceInitiale, donneesEnergie = exemple ? DEMO_ENERGIE : null,
+    donneesEnedis = exemple ? { alerte: 'indisponible' } : null, periode = 'jour', appareil = '';
+  const navigationEnergie = { ...NAVIGATION_ENERGIE };
   const lectures = new Map();
   const controle = new AbortController();
   const panneaux = new Map();
@@ -447,33 +450,58 @@ function fabriquerFenetre(onglet, pieceInitiale, exemple, surDisposition) {
 
   function afficherEnergie(focus) {
     const panneau = panneaux.get('Énergie');
-    const cle = JSON.stringify([periode, appareil]);
+    const element = document.activeElement;
+    if (!focus && panneau.contains(element)) {
+      const { vueEnergie: vue, energieChamp: champ, periodeLinky, periode: periodeAppareil } = element.dataset;
+      if (vue) focus = `[data-vue-energie="${vue}"]`;
+      else if (champ) focus = `[data-energie-champ="${champ}"]`;
+      else if (periodeLinky) focus = `[data-periode-linky="${periodeLinky}"]`;
+      else if (periodeAppareil) focus = `[data-periode="${periodeAppareil}"]`;
+    }
+    const cle = JSON.stringify([periode, appareil, navigationEnergie]);
     if (!vuesEnergie.has(cle)) {
       if (vuesEnergie.size >= 8) vuesEnergie.delete(vuesEnergie.keys().next().value);
       vuesEnergie.set(cle, vueEnergie(donneesEnergie, periode,
-        (id) => { periode = id; afficherEnergie('[aria-pressed="true"]'); },
-        appareil, (id) => { appareil = id; afficherEnergie('select'); }));
+        (id) => { periode = id; afficherEnergie(`[data-periode="${id}"]`); },
+        appareil, (id) => { appareil = id; afficherEnergie('[data-energie-champ="appareil"]'); }, donneesEnedis,
+        { ...navigationEnergie }, (champ, valeur) => {
+          navigationEnergie[champ] = valeur;
+          afficherEnergie(champ === 'vue' ? `[data-vue-energie="${valeur}"]`
+            : champ === 'periodeLinky' ? `[data-periode-linky="${valeur}"]` : `[data-energie-champ="${champ}"]`);
+        }));
     }
     const vue = vuesEnergie.get(cle);
     if (panneau.firstChild !== vue) panneau.replaceChildren(vue);
-    if (focus) vue.querySelector(focus)?.focus();
+    if (focus) vue.querySelector(focus)?.focus({ preventScroll: true });
   }
 
   function actualiserEnergie(force = false) {
     if (exemple) return;
     const enCours = lectures.get('energie')?.promesse;
     if (force && enCours) return enCours.then(() => actualiserEnergie(true));
-    return lire('energie', 'maison/energie', 60_000, (d) => {
+    const lampes = lire('energie', 'maison/energie', 60_000, (d) => {
       donneesEnergie = d;
       vuesEnergie.clear();
       energieParLampe = new Map((d.lampes ?? []).map((l) => [l.id, l.jours.find((j) => j.date === d.aujourdhui)?.minutes]));
       for (const carte of cartes.values()) carte.actualiserSuivi();
-      const panneau = panneaux.get('Énergie');
-      if (energieAffichee) afficherEnergie(panneau.querySelector('select:focus') ? 'select'
-        : panneau.querySelector('[data-periode]:focus') ? '[aria-pressed="true"]' : null);
+      if (energieAffichee) afficherEnergie();
     }, () => {
       if (donneesEnergie && !donneesEnergie.erreur) return;
       donneesEnergie = { erreur: true };
+      vuesEnergie.clear();
+      if (energieAffichee) afficherEnergie();
+    }, force);
+    return Promise.all([lampes, actualiserEnedis(force)]);
+  }
+
+  function actualiserEnedis(force = false) {
+    return lire('enedis', 'enedis', 60_000, (d) => {
+      donneesEnedis = d;
+      vuesEnergie.clear();
+      if (energieAffichee) afficherEnergie();
+    }, () => {
+      if (donneesEnedis?.jours?.length) return;
+      donneesEnedis = { alerte: 'indisponible' };
       vuesEnergie.clear();
       if (energieAffichee) afficherEnergie();
     }, force);
@@ -653,7 +681,6 @@ export async function ouvrirMaison({ onglet, piece = null, exemple = false, surD
   if (document.querySelector('.maison-fenetre')) return null;
   // La fenêtre et ses images de caméra attendent le chargement de la règle de flou.
   await chargerFeuilleMaison();
-  if (!document.querySelector('link[href="/app/electricite.css"]')) document.head.append(el('link', { rel: 'stylesheet', href: '/app/electricite.css' }));
   if (!autorise() || document.body.classList.contains('edition') || document.querySelector('.maison-fenetre')) return null;
   const { dialogue, feuilles } = fabriquerFenetre(onglet, piece, exemple, (disposition) => { if (autorise()) surDisposition(disposition); });
   // Les feuilles sont des dialogues autonomes, empilés au-dessus de Maison.

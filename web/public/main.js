@@ -1,8 +1,9 @@
+import { APPS_SOURCES } from './apps-sources-modele.js';
 import { fenetresDeLApp, fermerFenetresPrivees, restaurerFenetre } from './fenetres.js';
 import { directionPage } from './navigation-clavier.js';
 // Page du portail : Réglages s’ouvre en visiteur, la session débloque la gestion.
 import { el, svg, jsonGet } from './dom.js';
-import { $, appliquerFond, rendre, majPoints, pageCourante, pageReelle, allerPage } from './affichage.js';
+import { $, appliquerFond, rendre, majPoints, pageCourante, allerPage } from './affichage.js';
 import { suivreDefilement } from './defilement.js';
 import { installerRecherche } from './recherche.js';
 import { installerCentreNotifications } from './centre-notifications.js';
@@ -10,13 +11,13 @@ import { ouvrirReglagesVisiteur, reglagesVisiteur } from './reglages-visiteur.js
 import { actualiserPastilles } from './pastilles-appareils.js';
 import { actionsContextuelles, installerMenuContextuel, ouvertureContextuelle } from './menu-contextuel.js';
 import { etat, demanderConnexion, api, setCsrf, lireCsrf } from './connexion.js';
-import { definirModules, moduleDisponible, sansRaccourciImprimante, avecEquipementsNatifs } from './modules-apps.js';
+import { definirModules, moduleDisponible, avecEquipementsNatifs } from './modules-apps.js';
 async function actualiserPastilleActualites(autorise) {
   if (moduleDisponible('actualites')) {
     try { await (await import('/app/modules/actualites/actualites.js')).actualiserPastilleActualites(autorise); } catch { /* pastille facultative */ }
   }
 }
-import { definirRegion, formaterHeure } from './region.js';
+import { definirRegion, formaterHeure, fuseauReglages, localeReglages } from './region.js';
 import { installerCentreControle } from './centre-controle.js';
 import { installerModaliteEntree } from './modalite-entree.js';
 
@@ -61,18 +62,23 @@ function actualiserCentre() {
   });
   centreControle?.actualiser(sessionCentre);
 }
+function commandeDansWidget(e, bouton) {
+  if (e.defaultPrevented) return true;
+  if (!bouton?.classList.contains('carte')) return false;
+  const commande = e.target.closest?.('button, a, input, select, textarea, [role="button"]');
+  return Boolean(commande && commande !== bouton);
+}
 const autoriseAppPrivee = () => deverrouille && privees && !enEdition && !verrouillageEnCours;
 const ouvrirMaisonPortail = (onglet) => moduleDisponible('maison') && import('/app/modules/maison/maison.js').then(({ ouvrirMaison }) => ouvrirMaison({ onglet, autorise: autoriseAppPrivee,
   surDisposition: (d) => { if (d.rev > disposition.rev) disposition = d; },
 })).catch(() => avis('Impossible d’ouvrir Maison.'));
 // L’éditeur garde toutes les positions, y compris celles d’un module retiré.
 function dispositionVisible() {
-  let visible = disposition;
-  if (deverrouille && !moduleDisponible('atelier3d')) visible = sansRaccourciImprimante(visible);
-  return autoriseAppPrivee() ? avecEquipementsNatifs(visible) : visible;
+  return autoriseAppPrivee() ? avecEquipementsNatifs(disposition) : disposition;
 }
 function afficher() {
-  rendre(dispositionVisible(), { privees, session: deverrouille }); majCadenas(); actualiserPastilles(deverrouille);
+  rendre(dispositionVisible(), { privees, session: deverrouille }); majCadenas();
+  actualiserPastilles(deverrouille, disposition.reglages.pastillesAppareils);
   actualiserCentre();
   void actualiserPastilleActualites(autoriseAppPrivee);
 }
@@ -239,13 +245,16 @@ async function ouvrirReglages({ edition = false, actionInitiale, page } = {}) {
 
 // Barre d'état comme sur iPad : heure et date à gauche, cadenas à droite quand la session est ouverte.
 function majStatut() {
-  const n = new Date(), tz = { timeZone: 'Europe/Paris' };
+  const n = new Date(), locale = localeReglages();
   $('st-heure').textContent = formaterHeure(n);
-  $('st-date').textContent = n.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', ...tz }).replace(/^./, (c) => c.toUpperCase());
+  $('st-date').textContent = n.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long', timeZone: fuseauReglages() })
+    .replace(/^./, (c) => c.toLocaleUpperCase(locale));
   majCadenas();
 }
 
 async function demarrer() {
+  // La vérification de session et la lecture de la disposition publique sont indépendantes.
+  const etatInitial = etat();
   // Portail injoignable au chargement (redémarrage, mise en ligne) : la page se remet seule dès qu'il répond, sans rechargement
   // à la main (amélioration du 26/11/2026). Nouvel essai toutes les 5 s, puis toutes les 30 s après une minute.
   try { await chargerPublic(); }
@@ -261,33 +270,10 @@ async function demarrer() {
   }
   document.body.classList.add('pret', 'entree'); setTimeout(() => document.body.classList.remove('entree'), 1800);   // entrée en cascade des éléments
   // Session déjà ouverte (rechargement de la page, ou mode essai) : on la reprend pour afficher le cadenas, sans rien débloquer de visible.
-  repriseSession = etat().then((e) => {
+  repriseSession = etatInitial.then((e) => {
     if (e?.connecte === false) memoirePrivees(false);
     return reprendreSession(e, { restaurerPrivees: true });
   }).catch(() => {});
-  const adresse = new URL(location.href);
-  async function ouvrirImprimante(source) {
-    const resultat = await connecterDepuisCarte(true, { sessionReelle: true });
-    if (typeof resultat === 'string') return avis(resultat);
-    if (!resultat) return;
-    if (lireCsrf() === 'essai') return avis('Une session administrateur est nécessaire pour ouvrir l’atelier.');
-    const autorise = () => deverrouille && !enEdition && !verrouillageEnCours && moduleDisponible('atelier3d');
-    if (autorise()) {
-      const { ouvrirAtelier3D } = await import('/app/modules/atelier3d/atelier3d.js');
-      await ouvrirAtelier3D({ source, autorise });
-    }
-  }
-  if (adresse.searchParams.get('ouvrir') === 'imprimante') {
-    adresse.searchParams.delete('ouvrir');
-    history.replaceState(history.state, '', adresse);
-    void ouvrirImprimante().catch(() => avis('Impossible d’ouvrir l’atelier.'));
-  }
-  addEventListener('click', e => {
-    const source = e.target.closest?.('a[href="/imprimante"]');
-    if (!source || enEdition || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    e.preventDefault();
-    void ouvrirImprimante(source).catch(() => avis('Impossible d’ouvrir l’atelier.'));
-  });
   recherche = installerRecherche({ lire: () => ({ disposition: dispositionVisible(), session: deverrouille, privees,
       ouvrirReglages: (section, sous) => ouvrirReglages({ page: { section, sous } }) }),
     autorisee: () => !verrouillageEnCours && !enEdition && $('connexion').hidden && !document.querySelector('dialog[open]') });
@@ -348,17 +334,29 @@ async function demarrer() {
   });
   addEventListener('click', async (e) => {
     const bouton = e.target.closest?.('[data-systeme="freebox"], [data-systeme="synology"]');
-    if (!bouton || !autoriseAppPrivee() || !moduleDisponible(bouton.dataset.systeme)) return;
+    if (!bouton || commandeDansWidget(e, bouton) || !autoriseAppPrivee() || !moduleDisponible(bouton.dataset.systeme)) return;
     const id = bouton.dataset.systeme;
     try {
       const ouvrir = id === 'freebox' ? (await import('/app/modules/freebox/freebox.js')).ouvrirFreebox
         : (await import('/app/modules/synology/synology.js')).ouvrirSynology;
-      if (autoriseAppPrivee()) await ouvrir({ source: bouton, autorise: autoriseAppPrivee });
+      if (autoriseAppPrivee()) await ouvrir({ source: bouton, autorise: autoriseAppPrivee, nom: disposition.reglages.equipements?.synology });
     } catch { avis(id === 'freebox' ? 'Impossible d’ouvrir Freebox.' : 'Impossible d’ouvrir Synology.'); }
   });
   const clicSysteme = (e) => {
     const bouton = e.target.closest('[data-systeme]');
-    if (!bouton || enEdition || !moduleDisponible(bouton.dataset.systeme)) return;
+    if (!bouton || commandeDansWidget(e, bouton) || enEdition || !moduleDisponible(bouton.dataset.systeme)) return;
+    const idSource = bouton.dataset.systeme;
+    if (Object.hasOwn(APPS_SOURCES, idSource)) {
+      const autorise = APPS_SOURCES[idSource].publique
+        ? () => !enEdition && !verrouillageEnCours : autoriseAppPrivee;
+      if (autorise()) {
+        origineAnimation(bouton);
+        void import('/app/modules/' + idSource + '/' + idSource + '.js?v=' + (new URL(import.meta.url).searchParams.get('v') || 'dev'))
+          .then(({ ouvrirApp }) => { if (autorise()) return ouvrirApp({ source: bouton, autorise }); })
+          .catch(() => avis('Impossible d’ouvrir ' + APPS_SOURCES[idSource].label + '.'));
+      }
+      return;
+    }
     if (bouton.dataset.systeme === 'reglages') { ouvrirReglages(); return; }
     if (bouton.dataset.systeme === 'actualites') {
       const autorise = () => deverrouille && !enEdition && !verrouillageEnCours;
@@ -371,21 +369,16 @@ async function demarrer() {
       void ouvrirFichiers({ autorise: () => deverrouille && privees && !enEdition }).catch(() => avis('Impossible d’ouvrir Fichiers.'));
       return;
     }
-    if (bouton.dataset.systeme === 'maison' && deverrouille && privees) {
+    if (bouton.dataset.systeme === 'hp' && autoriseAppPrivee()) {
       origineAnimation(bouton);
-      void ouvrirMaisonPortail();
+      void import('/app/modules/hp/hp.js').then(({ ouvrirHP }) => ouvrirHP({ source: bouton, autorise: autoriseAppPrivee }))
+        .catch(() => avis('Impossible d’ouvrir l’imprimante HP.'));
       return;
     }
-    if (bouton.dataset.systeme === 'electricite' && deverrouille && privees) {
+    if (bouton.dataset.systeme === 'maison' && deverrouille && privees) {
       origineAnimation(bouton);
-      void import('/app/modules/electricite/electricite-app.js').then(({ ouvrirElectricite }) => ouvrirElectricite({ autorise: () => deverrouille && privees && !enEdition }))
-        .catch(() => avis('Impossible d’ouvrir Électricité.'));
-    }
-    if (bouton.dataset.systeme === 'atelier3d' && deverrouille && privees) {
-      origineAnimation(bouton);
-      void import('/app/modules/atelier3d/atelier3d.js').then(({ ouvrirAtelier3D }) =>
-        ouvrirAtelier3D({ autorise: autoriseAppPrivee }))
-        .catch(() => avis('Impossible d’ouvrir Atelier 3D.'));
+      void ouvrirMaisonPortail(bouton.dataset.maisonEnergie === 'true' ? 'Énergie' : undefined);
+      return;
     }
   };
   $('pages').addEventListener('click', clicSysteme); $('dock').addEventListener('click', clicSysteme);

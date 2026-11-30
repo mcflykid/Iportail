@@ -17,7 +17,8 @@ function sony(url) {
     avatars: [{ size: 'm', url: IMAGE_PS }], aboutMe: 'Biographie privée' };
   if (url.pathname.endsWith('/trophySummary')) return { trophyLevel: 309, progress: 64,
     earnedTrophies: { platinum: 2, gold: 184, silver: 537, bronze: 2320 } };
-  if (url.pathname.endsWith('/basicPresences')) return { basicPresence: { availability: 'offline', lastOnlineDate: HORS_LIGNE,
+  if (url.pathname.endsWith('/basicPresences')) return { basicPresence: { onlineStatus: 'offline', availability: 'unavailable', lastOnlineDate: HORS_LIGNE,
+    primaryPlatformInfo: { platform: 'PS5', onlineStatus: 'offline' },
     gameTitleInfoList: [{ titleName: 'Ancienne présence' }] } };
   if (url.pathname.endsWith('/titles')) return { titles: [{ name: 'Circuit nocturne', playDuration: 'PT200H30M',
     lastPlayedDateTime: HORS_LIGNE, imageUrl: IMAGE_PS }, { name: 'Titre ' + ID }] };
@@ -49,6 +50,75 @@ function xbox(url) {
     default: throw new Error('Route imprévue');
   }
 }
+
+test('PlayStation demande toutes les plateformes et donne la priorité au statut du compte', async () => {
+  let requetePresence;
+  const lire = creerPlayStationNative(PSN, null, async (url) => {
+    if (url.pathname.endsWith('/basicPresences')) {
+      requetePresence = url.searchParams;
+      return Response.json({ basicPresence: {
+        onlineStatus: 'online', availability: 'unavailable',
+        primaryPlatformInfo: { onlineStatus: 'offline', platform: 'PS5' },
+        gameTitleInfoList: [{ titleName: 'Jeu fictif' }],
+      } });
+    }
+    return Response.json(sony(url));
+  });
+  const lignes = Object.fromEntries(await lire());
+  assert.equal(lignes.Statut, 'En jeu');
+  assert.equal(lignes['Présence compte'], 'En ligne');
+  assert.equal(lignes.Disponibilité, 'Indisponible');
+  assert.equal(lignes.Plateforme, 'PS5');
+  assert.equal(lignes['Statut console'], 'Hors ligne');
+  assert.equal(lignes['Accès présence'], 'Accessible');
+  assert.equal(lignes['En cours'], 'Jeu fictif');
+  assert.equal(requetePresence.get('type'), 'primary');
+  assert.equal(requetePresence.get('platforms'), 'PS4,PS5,MOBILE_APP,PSPC');
+  assert.equal(requetePresence.get('withOwnGameTitleInfo'), 'true');
+});
+
+test('PlayStation ne déduit pas En ligne d’une plateforme quand le compte est Hors ligne', async () => {
+  const lire = creerPlayStationNative(PSN, null, async (url) => {
+    if (url.pathname.endsWith('/basicPresences')) return Response.json({ basicPresence: {
+      onlineStatus: 'offline', availability: 'availableToPlay',
+      primaryPlatformInfo: { onlineStatus: 'online' },
+      gameTitleInfoList: [{ titleName: 'Jeu fictif' }],
+    } });
+    return Response.json(sony(url));
+  });
+  const lignes = Object.fromEntries(await lire());
+  assert.equal(lignes.Statut, 'Hors ligne');
+  assert.equal(lignes['Présence compte'], 'Hors ligne');
+  assert.equal(lignes['En cours'], undefined);
+});
+
+test('PlayStation signale séparément une console hors ligne si le compte est inconnu', async () => {
+  const lire = creerPlayStationNative(PSN, null, async (url) => {
+    if (url.pathname.endsWith('/basicPresences')) return Response.json({ basicPresence: {
+      availability: 'unavailable', primaryPlatformInfo: { onlineStatus: 'offline', platform: 'PS5' },
+    } });
+    return Response.json(sony(url));
+  });
+  const lignes = Object.fromEntries(await lire());
+  assert.equal(lignes.Statut, 'Console hors ligne');
+  assert.equal(lignes['Présence compte'], 'Inconnue');
+  assert.equal(lignes.Disponibilité, 'Indisponible');
+  assert.equal(lignes.Plateforme, 'PS5');
+  assert.equal(lignes['Statut console'], 'Hors ligne');
+  assert.equal(lignes['Accès présence'], 'Accessible');
+  assert.equal(lignes['En cours'], undefined);
+});
+
+test('PlayStation n’appelle pas Masquée une présence refusée par l’API', async () => {
+  const lire = creerPlayStationNative(PSN, null, async (url) => {
+    if (url.pathname.endsWith('/basicPresences')) return new Response(null, { status: 403 });
+    return Response.json(sony(url));
+  });
+  const lignes = Object.fromEntries(await lire());
+  assert.equal(lignes.Statut, 'Présence inaccessible');
+  assert.equal(lignes['Présence compte'], 'Inconnue');
+  assert.equal(lignes['Accès présence'], 'Refusé');
+});
 
 for (const [nom, env, simuler, creer] of [
   ['playstation', PSN, sony, creerPlayStationNative], ['xbox', XBOX, xbox, creerXboxNatif],
@@ -99,7 +169,7 @@ for (const [nom, env, simuler, creer] of [
       maintenant += 15 * 60_000;
       const donnees = Object.fromEntries(await lire());
       assert.equal(donnees.Pseudo, 'PortailDemo');
-      assert.equal(donnees.Statut, 'Hors ligne');
+      assert.equal(donnees.Statut, nom === 'playstation' ? 'Présence périmée' : 'Hors ligne');
       assert.equal(donnees['Présence relevée'], '2026-11-24T20:01:00.000Z');
       assert.equal(donnees['Profil relevé'], '2026-11-24T20:00:00.000Z');
     }

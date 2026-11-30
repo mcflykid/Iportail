@@ -72,12 +72,4 @@ docs
 
 # Avis de redistribution des composants embarqués.
 !modules/*/THIRD_PARTY_NOTICES.md
-!modules/atelier3d/README.md
-modules/atelier3d/docs/**
-!modules/atelier3d/docs/
-!modules/atelier3d/docs/guides/
-!modules/atelier3d/docs/guides/CHANGELOG-DEVELOPPEMENT.md
-!modules/atelier3d/docs/guides/FICHES-FILAMENT.md
-!modules/atelier3d/docs/guides/TROUBLESHOOTING.md
-!modules/atelier3d/docs/protocole/
-!modules/atelier3d/docs/protocole/SOURCES.md
+**/anycubic-widgets.json
