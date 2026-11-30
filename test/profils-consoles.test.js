@@ -3,6 +3,8 @@ import test from 'node:test';
 import { creerSourcesPrivees } from '../server/prive/sources/index.js';
 import { creerPlayStationNative } from '../server/prive/sources/playstation-native.js';
 import { creerXboxNatif } from '../server/prive/sources/xbox-native.js';
+import { creerGroupeMinuteurs } from '../web/public/dom.js';
+import { carteAppareilMultimedia } from '../web/public/widgets-appareils.js';
 
 const PSN = { PSN_CLIENT_ID: 'client-fictif', PSN_CLIENT_SECRET: 'secret-fictif', PSN_REFRESH_TOKEN: 'renouvellement-fictif' };
 const XBOX = { XBOX_CLIENT_ID: 'application-fictive', XBOX_REFRESH_TOKEN: 'renouvellement-fictif' };
@@ -50,6 +52,68 @@ function xbox(url) {
     default: throw new Error('Route imprévue');
   }
 }
+
+test('le widget PlayStation conserve le statut projeté par les deux lecteurs', async (t) => {
+  class Noeud extends EventTarget {
+    constructor(tag) { super(); this.tag = tag; }
+    attributs = {};
+    dataset = {};
+    enfants = [];
+    classList = { remove() {} };
+    setAttribute(nom, valeur) { this.attributs[nom] = valeur; }
+    append(...enfants) { this.enfants.push(...enfants); }
+    replaceChildren(...enfants) { this.enfants = enfants; }
+    lister() { return [this, ...this.enfants.flatMap((enfant) => enfant.lister())]; }
+  }
+  globalThis.document = {
+    createElement: (tag) => new Noeud(tag),
+    createElementNS: (_, tag) => new Noeud(tag),
+  };
+  t.after(() => { delete globalThis.document; });
+  const minuteurs = creerGroupeMinuteurs();
+  t.after(minuteurs.arreter);
+
+  const cas = [
+    ['online', 'offline', 'En ligne', 'actif'],
+    ['offline', 'online', 'Hors ligne', 'hors-ligne', 'Jeu de la plateforme'],
+    [undefined, 'online', 'Console en ligne', 'actif'],
+    [undefined, 'offline', 'Console hors ligne', 'hors-ligne'],
+    [undefined, undefined, 'Présence du compte inconnue', 'inconnu'],
+  ];
+  for (const lecteur of ['OAuth natif', 'PSNAWP']) {
+    for (const [compte, plateforme, statut, etat, jeu] of cas) {
+      await t.test(lecteur + ' · ' + statut, async () => {
+        const source = creerSourcesPrivees(lecteur === 'OAuth natif' ? {
+          env: PSN,
+          appelerHttp: async (url) => Response.json(url.pathname.endsWith('/basicPresences') ? {
+            basicPresence: { onlineStatus: compte, availability: 'unavailable',
+              primaryPlatformInfo: { onlineStatus: plateforme },
+              gameTitleInfoList: jeu ? [{ titleName: jeu }] : [] },
+          } : sony(url)),
+        } : {
+          env: { PSN_NPSSO: 'A'.repeat(64) },
+          executerPlayStation: async () => ({
+            online_id: 'Profil fictif', availability: compte ?? plateforme ?? 'unavailable',
+            presence_account_status: compte, presence_platform_status: plateforme,
+            presence_availability: 'unavailable', presence_access: 'accessible', game_title: jeu,
+          }),
+        });
+        const carte = await source.lire('service', 'playstation');
+        assert.equal(carte.demo, false);
+        const widget = minuteurs.construire(() => carteAppareilMultimedia('PlayStation', 'playstation',
+          { w: 4, h: 2 }, null, async () => carte));
+        await Promise.resolve();
+        const noeuds = widget.lister();
+        const pastille = noeuds.find((noeud) => noeud.className === 'appareil-etat');
+        const identite = noeuds.find((noeud) => noeud.className === 'console-identite');
+        assert.equal(identite.enfants.find((noeud) => noeud.tag === 'small')?.textContent, statut);
+        assert.equal(pastille.attributs['aria-label'], statut);
+        assert.equal(pastille.dataset.etat, etat);
+        assert.equal(noeuds.some((noeud) => noeud.className === 'appareil-titre'), false);
+      });
+    }
+  }
+});
 
 test('PlayStation demande toutes les plateformes et donne la priorité au statut du compte', async () => {
   let requetePresence;
