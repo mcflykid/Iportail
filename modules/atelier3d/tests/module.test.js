@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cp, mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { creerApplication } from '../../../test/serveur-fixture.mjs';
@@ -10,7 +10,7 @@ import { qualifierEtat } from '../module.mjs';
 
 const route = '/admin/api/prive/atelier3d/';
 
-async function demarrer(t, { desactive = '', omis = false } = {}) {
+async function demarrer(t, { desactive = '', omis = false, python = '/chemin-fictif/python' } = {}) {
   const dossierDonnees = await mkdtemp(join(tmpdir(), 'nx-test-3d-'));
   const racineModules = omis ? join(dossierDonnees, 'modules') : undefined;
   if (omis) {
@@ -18,7 +18,7 @@ async function demarrer(t, { desactive = '', omis = false } = {}) {
     await cp(new URL('../../meteo/', import.meta.url), join(racineModules, 'meteo'), { recursive: true });
   }
   const app = creerApplication({ dossierDonnees, racineModules, role: 'tout', journal() {}, env: {
-    DEV: '1', MODULES_DESACTIVES: desactive, ATELIER3D_PYTHON: '/chemin-fictif/python',
+    DEV: '1', MODULES_DESACTIVES: desactive, ATELIER3D_PYTHON: python,
   } });
   const serveurs = [app.publique, app.admin];
   await Promise.all(serveurs.map(s => new Promise(ok => s.listen(0, '127.0.0.1', ok))));
@@ -73,6 +73,31 @@ test('sans dossier Atelier dans la construction, Météo et le portail réponden
   assert.equal((await fetch(publique + '/app/modules/meteo/meteo.js')).status, 200);
   assert.equal((await fetch(admin + route + 'etat', { headers })).status, 404);
   assert.equal((await fetch(admin + '/health')).status, 200);
+});
+
+test('un chemin temporaire long laisse le lecteur démarrer sur un socket compatible macOS', async t => {
+  const labo = await mkdtemp('/tmp/nx-atelier-');
+  const precedent = process.env.TMPDIR;
+  t.after(async () => {
+    if (precedent === undefined) delete process.env.TMPDIR;
+    else process.env.TMPDIR = precedent;
+    await rm(labo, { recursive: true, force: true });
+  });
+  process.env.TMPDIR = join(labo, 'temporaire-'.repeat(10));
+  await mkdir(process.env.TMPDIR);
+  const moteur = join(labo, 'moteur.cjs'), lanceur = join(labo, 'lanceur');
+  await writeFile(moteur, `
+    const socket = process.argv[2];
+    if (Buffer.byteLength(socket) >= 104) process.exit(1);
+    require('node:http').createServer((req, res) => res.end(JSON.stringify({
+      etat: 'materiel_client_absent', machine: {}, ace: { boitiers: [] },
+    }))).listen(socket);
+  `);
+  await writeFile(lanceur, `#!/bin/sh\nexec "${process.execPath}" "${moteur}" "$3"\n`, { mode: 0o700 });
+  const { admin, headers } = await demarrer(t, { python: lanceur });
+  const reponse = await fetch(admin + route + 'etat', { headers });
+  assert.equal(reponse.status, 200);
+  assert.equal((await reponse.json()).etat, 'materiel_client_absent');
 });
 
 test('la vraie route qualifie chaque mesure et archive les valeurs après déconnexion', () => {

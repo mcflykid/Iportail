@@ -61,7 +61,9 @@ export function creerModule({ env, dossierDonnees, journal }) {
   let enfant, fin, demarrage, ferme = false, reessai = 0;
 
   async function lancer() {
-    const tmp = await mkdtemp(join(tmpdir(), 'atelier3d-'));
+    const prefixe = join(tmpdir(), 'atelier3d-');
+    // Sur macOS, sockaddr_un réserve 104 octets, terminateur compris.
+    const tmp = await mkdtemp(Buffer.byteLength(prefixe + 'XXXXXX/s') >= 104 ? '/tmp/atelier3d-' : prefixe);
     const socket = join(tmp, 's');
     if (ferme) {
       await rm(tmp, { recursive: true, force: true });
