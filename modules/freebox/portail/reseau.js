@@ -25,6 +25,9 @@ const debit = (v) => volume(v, '/s');
 const cle = (t) => String(t ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const correspond = (filtre, ...champs) => { const mots = cle(filtre).split(/\s+/).filter(Boolean);
   const texte = cle(champs.join(' ')); return mots.every((m) => texte.includes(m)); };
+const nombreAppareils = (n) => n + (n === 1 ? ' appareil' : ' appareils');
+// Mesure du lien affichée sous le nom : signal Wi-Fi, sinon vitesse Ethernet.
+const mesureLien = (x) => Number.isFinite(x.signal) ? x.signal + ' dBm' : Number.isFinite(x.vitesse) ? x.vitesse + ' Mbit/s' : null;
 const segmentDe = (a) => a.lien === 'wifi' ? 'wifi' : (a.lien === 'netgear' || a.portSwitch != null) ? 'netgear' : 'ethernet';
 
 function pictogramme(chemin) {
@@ -87,7 +90,7 @@ export function creerRubriqueReseau({ surFiche = () => {} } = {}) {
   }
 
   function ligne(a) {
-    const mesure = Number.isFinite(a.signal) ? a.signal + ' dBm' : Number.isFinite(a.vitesse) ? a.vitesse + ' Mbit/s' : null;
+    const mesure = mesureLien(a);
     return el('button', { classe: 'fbr-appareil', type: 'button', 'data-appareil-reseau': a.id, onclick: () => ouvrirFiche(a.id) },
       el('span', { classe: 'fbr-identite' }, el('strong', { texte: a.nom }),
         el('small', { texte: [a.ip, mesure].filter(Boolean).join(' · ') || TYPES[a.type] || 'Appareil' })),
@@ -161,7 +164,7 @@ export function creerRubriqueReseau({ surFiche = () => {} } = {}) {
         'data-appareil-reseau': appareil.id, 'data-type': n.type, onclick: () => ouvrirFiche(appareil.id) },
       el('span', { classe: 'fbr-identite' }, el('strong', { texte: n.nom ?? appareil.nom }),
         el('small', { texte: [n.type === 'switch' ? 'Switch' : null, n.ip ?? appareil.ip,
-          Number.isFinite(n.signal) ? n.signal + ' dBm' : Number.isFinite(n.vitesse) ? n.vitesse + ' Mbit/s' : null].filter(Boolean).join(' · ') || TYPES[n.type] || 'Appareil' })),
+          mesureLien(n)].filter(Boolean).join(' · ') || TYPES[n.type] || 'Appareil' })),
       pastille(appareil), appareil.nouveau ? el('span', { classe: 'fbr-nouveau', texte: 'Nouveau' }) : null);
     } else if (n.type === 'port') {
       const libre = n.etat !== 'en-ligne' && !(n.enfants ?? []).length;
@@ -196,7 +199,7 @@ export function creerRubriqueReseau({ surFiche = () => {} } = {}) {
       const segment = b.type === 'wifi' ? 'wifi' : 'ethernet';
       return el('li', { classe: 'fbr-branche', 'data-segment': segment },
         el('header', { classe: 'fbr-branche-tete' }, pictogramme(COLONNES.find(([id]) => id === segment)[2]),
-          el('span', {}, el('strong', { texte: b.nom }), el('small', { texte: total + (total === 1 ? ' appareil' : ' appareils') }))),
+          el('span', {}, el('strong', { texte: b.nom }), el('small', { texte: nombreAppareils(total) }))),
         (b.enfants ?? []).length ? liensCarte(b.enfants, parId) : null);
     }));
     return el('div', { classe: 'fbr-carte', role: 'group', 'aria-label': 'Carte du réseau' },
@@ -228,7 +231,7 @@ export function creerRubriqueReseau({ surFiche = () => {} } = {}) {
         const membres = enLigne.filter((a) => segmentDe(a) === id).sort(trier);
         return el('section', { classe: 'fbr-colonne', 'data-segment': id },
           el('header', { classe: 'fbr-colonne-tete' }, pictogramme(chemin),
-            el('span', {}, el('strong', { texte: titre }), el('small', { texte: membres.length + (membres.length === 1 ? ' appareil' : ' appareils') }))),
+            el('span', {}, el('strong', { texte: titre }), el('small', { texte: nombreAppareils(membres.length) }))),
           el('div', { classe: 'fbr-colonne-liste' }, membres.length ? membres.map(ligne) : el('p', { classe: 'fbr-vide', texte: 'Aucun appareil.' })));
       }));
       const horsArbre = retenus.filter((a) => a.etat !== 'en-ligne' || a.ignore).sort(trier);
@@ -241,7 +244,7 @@ export function creerRubriqueReseau({ surFiche = () => {} } = {}) {
         el('div', { classe: 'fbr-hors-liste' }, horsArbre.map(ligne))) : null;
       zone.replaceChildren(...[arbre, volet, retenus.length ? null : el('p', { classe: 'fbr-vide',
         texte: actifs ? 'Aucun appareil ne correspond aux filtres.' : 'Aucun appareil détecté.' })].filter(Boolean));
-      annonce.textContent = retenus.length + (retenus.length === 1 ? ' appareil' : ' appareils');
+      annonce.textContent = nombreAppareils(retenus.length);
     }
     const champ = el('input', { type: 'search', classe: 'fbr-recherche', 'aria-label': 'Rechercher un appareil',
       placeholder: 'Nom, IP ou constructeur', value: vue.recherche, oninput(e) { vue.recherche = e.target.value; presenter(); } });
@@ -252,22 +255,21 @@ export function creerRubriqueReseau({ surFiche = () => {} } = {}) {
     });
     const filtres = [['tout', 'Tout'], ['en-ligne', 'En ligne'], ['hors-ligne', 'Hors ligne'], ['nouveaux', 'Nouveaux'],
       ...(d.appareils.some((a) => a.ignore) ? [['ignores', 'Ignorés']] : [])];
-    const etats = el('div', { classe: 'fbr-filtres', role: 'group', 'aria-label': 'État des appareils' },
-      filtres.map(([id, texte]) => el('button', { type: 'button', texte, 'aria-pressed': String(vue.etat === id), onclick(e) {
-        vue.etat = id;
-        for (const b of etats.children) b.setAttribute('aria-pressed', String(b === e.currentTarget));
-        presenter();
-      } })));
+    // Groupe de boutons à bascule : un seul pressé à la fois, qui fixe `vue[nom]`.
+    const bascules = (nom, classe, libelle, options) => {
+      const groupe = el('div', { classe, role: 'group', 'aria-label': libelle },
+        options.map(([id, texte]) => el('button', { type: 'button', texte, 'aria-pressed': String(vue[nom] === id), onclick(e) {
+          vue[nom] = id;
+          for (const b of groupe.children) b.setAttribute('aria-pressed', String(b === e.currentTarget));
+          presenter();
+        } })));
+      return groupe;
+    };
+    const etats = bascules('etat', 'fbr-filtres', 'État des appareils', filtres);
     const choix = (libelle, nom, options) => el('label', {}, el('span', { texte: libelle }),
       el('select', { onchange(e) { vue[nom] = e.target.value; presenter(); } },
         options.map(([value, texte]) => el('option', { value, texte, selected: value === vue[nom] }))));
-    const modes = el('div', { classe: 'fbr-filtres fbr-modes', role: 'group', 'aria-label': 'Présentation du réseau' },
-      [['carte', 'Carte'], ['liste', 'Liste']].map(([id, texte]) => el('button', { type: 'button', texte, 'aria-pressed': String(vue.mode === id),
-        onclick(e) {
-          vue.mode = id;
-          for (const b of modes.children) b.setAttribute('aria-pressed', String(b === e.currentTarget));
-          presenter();
-        } })));
+    const modes = bascules('mode', 'fbr-filtres fbr-modes', 'Présentation du réseau', [['carte', 'Carte'], ['liste', 'Liste']]);
     const types = Object.entries(TYPES).filter(([id]) => d.appareils.some((a) => a.type === id));
     presenter();
     const compteurs = d.compteurs ?? {};
