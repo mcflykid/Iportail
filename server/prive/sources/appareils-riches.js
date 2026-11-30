@@ -31,7 +31,7 @@ export const dateConsole = (valeur) => typeof valeur === 'string' && /^\d{4}-\d\
 // réponse exploitable pour la même adresse et attend le prochain cycle avant de réessayer.
 export function creerCacheConsole(horloge) {
   const ressources = new Map();
-  return async function relever(nom, adresse, charger, verifier) {
+  return async function relever(nom, adresse, charger, verifier, { oublierSurRefus = false } = {}) {
     let entree = ressources.get(nom);
     if (entree?.adresse !== adresse || !entree) {
       entree = { adresse, prochain: -Infinity };
@@ -43,7 +43,13 @@ export function creerCacheConsole(horloge) {
         entree.valeur = valeur;
         entree.date = new Date(horloge()).toISOString();
         entree.erreur = null;
-      }).catch((erreur) => { entree.erreur = erreur; }).finally(() => {
+      }).catch((erreur) => {
+        entree.erreur = erreur;
+        if (oublierSurRefus && erreur?.statutHttp === 403) {
+          entree.valeur = undefined;
+          entree.date = undefined;
+        }
+      }).finally(() => {
         entree.prochain = horloge() + (nom === 'presence' ? 60_000 : 900_000);
         entree.enCours = null;
       });

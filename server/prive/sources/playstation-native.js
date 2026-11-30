@@ -96,7 +96,7 @@ export function creerPlayStationNative(env, coffre, appeler = fetch, horloge = D
         if (erreur.statutHttp === 401 && acces === utilise) acces.fin = 0;
         throw erreur;
       }
-    }, verifier);
+    }, verifier, { oublierSurRefus: nom === 'presence' });
   }
 
   async function dernieresRealisations(titres, id, texte) {

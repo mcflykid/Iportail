@@ -184,6 +184,47 @@ test('PlayStation n’appelle pas Masquée une présence refusée par l’API', 
   assert.equal(lignes['Accès présence'], 'Refusé');
 });
 
+test('PlayStation oublie la présence mise en cache après un refus', async () => {
+  let maintenant = Date.parse('2026-11-24T20:00:00Z');
+  let reponsePresence = 200;
+  const lire = creerPlayStationNative(PSN, null, async (url) => {
+    if (!url.pathname.endsWith('/basicPresences')) return Response.json(sony(url));
+    if (reponsePresence !== 200) return new Response(null, { status: reponsePresence });
+    return Response.json({ basicPresence: {
+      onlineStatus: 'online', availability: 'availableToPlay', lastOnlineDate: HORS_LIGNE,
+      primaryPlatformInfo: { onlineStatus: 'online', platform: 'PS5' },
+      gameTitleInfoList: [{ titleName: 'Jeu fictif' }],
+    } });
+  }, () => maintenant);
+
+  const initial = Object.fromEntries(await lire());
+  assert.equal(initial.Statut, 'En jeu');
+  assert.equal(initial['En cours'], 'Jeu fictif');
+
+  for (const [code, statut, acces] of [
+    [403, 'Présence inaccessible', 'Refusé'],
+    [503, 'Présence indisponible', 'Inaccessible'],
+  ]) {
+    maintenant += 60_000;
+    reponsePresence = code;
+    const lignes = Object.fromEntries(await lire());
+    assert.equal(lignes.Statut, statut);
+    assert.equal(lignes['Accès présence'], acces);
+    assert.equal(lignes['Présence compte'], 'Inconnue');
+    assert.equal(lignes.Disponibilité, 'Inconnue');
+    assert.equal(lignes.Plateforme, 'Inconnue');
+    assert.equal(lignes['Statut console'], 'Inconnu');
+    assert.equal(lignes['Dern. conn'], undefined);
+    assert.equal(lignes['Présence relevée'], undefined);
+    assert.equal(lignes['En cours'], undefined);
+    assert.equal(lignes.Niveau, 309);
+  }
+
+  maintenant += 60_000;
+  reponsePresence = 200;
+  assert.equal(Object.fromEntries(await lire()).Statut, 'En jeu');
+});
+
 for (const [nom, env, simuler, creer] of [
   ['playstation', PSN, sony, creerPlayStationNative], ['xbox', XBOX, xbox, creerXboxNatif],
 ]) {
