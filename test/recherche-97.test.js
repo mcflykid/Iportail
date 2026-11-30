@@ -45,6 +45,18 @@ test('la recherche respecte la session et le commutateur des pages privées', ()
   assert.deepEqual(ids('ecran serveur', { session: true, privees: true }), ['prive']);
 });
 
+test('la recherche propose les chemins de Réglages uniquement pendant une session', () => {
+  for (const [requete, id, chemin] of [
+    ['Accessibilite', 'accessibilite', ['Accessibilité']],
+    ['Salons Discord', 'notifications/discord', ['Notifications', 'Salons Discord']],
+  ]) {
+    assert.deepEqual(sectionsRecherche(disposition, requete, { privees: true }).reglages, []);
+    const [reglage] = sectionsRecherche(disposition, requete, { session: true }).reglages;
+    assert.equal(reglage.id, id);
+    assert.deepEqual(reglage.chemin, chemin);
+  }
+});
+
 test('le catalogue du public garde les références publiques et range les catégories en français', () => {
   const catalogue = appsVisibles(disposition);
   assert.deepEqual(catalogue.map(([id]) => id), ['publique', 'libre', 'dossier']);

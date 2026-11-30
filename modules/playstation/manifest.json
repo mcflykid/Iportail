@@ -1,5 +1,6 @@
 {
   "id": "playstation",
   "nom": "PlayStation",
-  "portee": "privee"
+  "portee": "privee",
+  "sessionReelle": true
 }

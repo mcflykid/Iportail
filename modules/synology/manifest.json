@@ -1,5 +1,6 @@
 {
   "id": "synology",
   "nom": "Synology",
-  "portee": "privee"
+  "portee": "privee",
+  "sessionReelle": true
 }

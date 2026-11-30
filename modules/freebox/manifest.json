@@ -1,5 +1,6 @@
 {
   "id": "freebox",
   "nom": "Freebox",
-  "portee": "privee"
+  "portee": "privee",
+  "sessionReelle": true
 }

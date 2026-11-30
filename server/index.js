@@ -3,7 +3,7 @@ import { avecAppsServices } from './prive/apps-services.js';
 //  - PUBLIQUE (8080)  : lecture seule (GET/HEAD). C'est elle que Cloudflare expose.
 //  - ADMIN   (8081)   : la même chose + administration protégée par mot de passe. Réseau local seulement.
 import { creerEcouteAnnonces } from './prive/sources/annonces-lan.js';
-import { creerModules, proprietaireRoute, dossiersInterfaces } from './prive/modules.js';
+import { creerModules, proprietaireRoute, dossiersInterfaces, lireManifestesModules } from './prive/modules.js';
 import { creerJournalConnexions, decrireConnexion } from './prive/journal-connexions.js';
 import { createServer } from 'node:http';
 import { nomsCameras } from './prive/sources/camera.js';
@@ -60,7 +60,6 @@ const RACINE = join(dirname(fileURLToPath(import.meta.url)), '..');
 const ROBOTS = 'User-agent: *\nDisallow: /\nContent-Signal: search=no, ai-input=no, ai-train=no\n';
 const SORTES = new Set(['recents', 'livres']);
 const WIDGETS_SOURCES = new Set(['lecture', 'sorties', 'classement', 'historique']);
-const MODULES_SESSION = new Set(['synology', 'freebox', 'hp', 'serveur', 'reseau', 'playstation', 'xbox', 'appletv']);
 const DISQUES = new Set(['nexus', 'synology']);
 // Extension de la réponse privée existante. Seuls des états bornés sortent de la base en lecture seule.
 export function lireActivitesSupervision(fichier, regles, maintenant) {
@@ -100,8 +99,11 @@ export function creerApplication(opts = {}) {
 
   const racineModules = opts.racineModules ?? join(RACINE, 'modules');
   const versionWeb = empreinteDossiers([join(RACINE, 'web', 'public'), join(RACINE, 'web', 'admin'), ...dossiersInterfaces(racineModules)]);
-  const modules = creerModules({ racine: racineModules, env, dossierDonnees, journal, versionWeb, publicSeulement: role === 'public' });
+  const manifestes = lireManifestesModules(racineModules, journal);
+  const modules = creerModules({ racine: racineModules, env, dossierDonnees, journal, versionWeb, manifestes, publicSeulement: role === 'public' });
   const applicationsPubliques = [...modules].filter(([, m]) => m.portee === 'publique').map(([id]) => id);
+  const modulesPublics = new Set(applicationsPubliques);
+  const modulesAccessibles = session => [...modules].filter(([, m]) => m.portee === 'publique' || session || !m.sessionReelle).map(([id]) => id);
   // Coffre de clés : adresses et clés saisies dans l'interface, chiffrées dans le dossier de données (jamais dans le rôle public).
   const camerasEmbarquees = role === 'prive';
   const camerasConfigurees = camerasEmbarquees ? nomsCameras(env, { inclureReserves: true }) : [];
@@ -117,7 +119,7 @@ export function creerApplication(opts = {}) {
   const salonsDiscord = coffre && creerSalonsDiscord({ coffre, destinations, appeler: opts.appelerSupervision, horloge: opts.horlogeSupervision });
   const stockage = creerStockage({
     dossierDonnees, fichierDefaut: opts.fichierDefaut ?? join(RACINE, 'data', 'disposition.defaut.json'),
-    lectureSeule: role === 'public',
+    lectureSeule: role === 'public', manifestes,
   });
   // Le conteneur public n'a ni mot de passe ni session : l'authentification n'y existe pas.
   const notifieur = opts.notifieur || creerNotifieur({ env, journal });
@@ -527,9 +529,7 @@ export function creerApplication(opts = {}) {
     if (chemin === '/health') return repondreJson(res, 200, { ok: true }, { 'Cache-Control': 'no-store' });
     if (chemin === '/api/modules') return repondreJson(res, 200, { modules: applicationsPubliques }, { 'Cache-Control': 'no-store' });
     if (chemin === '/api/disposition') {
-      const d = projectionPublique(stockage.lire());
-      for (const page of d.pages) page.elements = page.elements.filter(it =>
-        it.type !== 'systeme' || it.id === 'reglages' || applicationsPubliques.includes(it.id));
+      const d = projectionPublique(stockage.lire(), modulesPublics);
       return repondreJson(res, 200, { ...d, modulesActifs: applicationsPubliques }, { 'Cache-Control': 'no-store' });
     }
     const routeVitrine = /^\/api\/vitrine\/([a-f0-9]{24})$/.exec(chemin);
@@ -684,7 +684,7 @@ export function creerApplication(opts = {}) {
 
     if (chemin === '/admin/api/prive/modules' && req.method === 'GET') {
       if (!s) return repondreErreur(res, 401);
-      return repondreJson(res, 200, { modules: [...modules.keys()].filter(id => sessionReelle || !MODULES_SESSION.has(id)) }, { 'Cache-Control': 'no-store' });
+      return repondreJson(res, 200, { modules: modulesAccessibles(sessionReelle) }, { 'Cache-Control': 'no-store' });
     }
     if (chemin === '/admin/api/installer' && req.method === 'POST') {
       if (!limiteurConnexion.verifier('i:' + ip).ok) return repondreErreur(res, 429);
@@ -1387,7 +1387,7 @@ export function creerApplication(opts = {}) {
       }
       return repondreJson(res, 200, {
         ...avecAppsServices(disposition, etats, id => iconesPortail.get(id) ?? '/assets/icons/portail.png'),
-        modulesActifs: [...modules.keys()].filter(id => sessionReelle || !MODULES_SESSION.has(id)),
+        modulesActifs: modulesAccessibles(sessionReelle),
       }, { 'Cache-Control': 'no-store' });
     }
     if (chemin === '/admin/api/disposition' && req.method === 'PUT') {
@@ -1418,7 +1418,7 @@ export function creerApplication(opts = {}) {
           const module = modules.get(ressource[1]);
           if (!module?.servirInterface || !['HEAD', 'GET'].includes(req.method)) return repondreErreur(res, 404);
           if (module.portee === 'privee' && !admin) return repondreErreur(res, 404);
-          if (module.portee === 'privee' && !auth.session(req, { passif: true }) && (MODULES_SESSION.has(ressource[1]) || !accesLocalSansMotDePasse(req))) return repondreErreur(res, 401);
+          if (module.portee === 'privee' && !auth.session(req, { passif: true }) && (module.sessionReelle || !accesLocalSansMotDePasse(req))) return repondreErreur(res, 401);
           return module.servirInterface(req, res, ressource[2]);
         }
         if (admin) {

@@ -2692,6 +2692,6 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
     surMenu(actionContextuelle);
     if (actionInitiale) actionContextuelle(...actionInitiale);
     else if (demarrerEnEdition) { demarrerEdition(); if (!enEdition) { quitter(); surFin(enregistree, privees); } }   // cadenas : on passe directement en modification
-    else fenetre.ouvrir(pageReglages?.section ?? 'general', pageReglages?.sous);   // recherche rapide : ouverture directe d'une page de Réglages
+    else fenetre.ouvrir(pageReglages?.section, pageReglages?.sous);   // recherche rapide : ouverture directe d'une page de Réglages
   })();
 }

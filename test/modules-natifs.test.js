@@ -1,20 +1,33 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { creerApplication } from './serveur-fixture.mjs';
+import { creerModules } from '../server/prive/modules.js';
 import { definirModules, moduleDisponible, redirigerElectriciteHistorique, avecEquipementsNatifs } from '../web/public/modules-apps.js';
 import { appsNativesVisibles } from '../web/public/affichage.js';
 
 const PROJET = resolve(import.meta.dirname, '..');
-const IDS = ['maison', 'actualites', 'calendrier', 'fichiers', 'freebox', 'synology', 'hp'];
-const ASSETS = {
-  maison: ['maison.js', 'maison.css', 'maison-energie.js'],
-  actualites: ['actualites.js', 'actualites-gestion.js'], calendrier: ['calendrier.js'],
-  freebox: ['freebox.js', 'freebox.css'], synology: ['synology.js', 'synology.css'],
-  fichiers: ['fichiers.js', 'fichiers.css'], hp: ['hp.js', 'hp.css'],
-};
+const RACINE_MODULES = join(PROJET, 'modules');
+const LIVRES = new Map();
+for (const entree of await readdir(RACINE_MODULES, { withFileTypes: true })) {
+  if (!entree.isDirectory()) continue;
+  const id = entree.name;
+  const contenu = await readFile(join(RACINE_MODULES, id, 'manifest.json'), 'utf8').catch(erreur => {
+    if (erreur.code === 'ENOENT') return null;
+    throw erreur;
+  });
+  if (contenu !== null) LIVRES.set(id, JSON.parse(contenu));
+}
+const IDS = [...LIVRES.keys()];
+const ASSETS = Object.fromEntries(await Promise.all(IDS.map(async id => {
+  const fichiers = await readdir(join(RACINE_MODULES, id, 'portail')).catch(erreur => {
+    if (erreur.code === 'ENOENT') return [];
+    throw erreur;
+  });
+  return [id, fichiers.filter(nom => /\.(css|js)$/.test(nom))];
+})));
 const ROUTES = {
   synology: '/admin/api/prive/synology/dsm',
   maison: '/admin/api/prive/maison/activite',
@@ -25,6 +38,152 @@ const ROUTES_PARTAGEES = [
   '/admin/api/prive/maison/energie', '/admin/api/prive/sorties?debut=2026-11-26&fin=2026-11-27',
   '/admin/api/prive/service/imprimante', '/admin/api/prive/appareil/hp',
 ];
+
+test('chaque manifeste livré respecte le contrat et est découvert par le registre', async () => {
+  const racine = join(PROJET, 'modules');
+  const attendus = new Map();
+  assert.ok(LIVRES.size);
+  for (const [id, manifeste] of LIVRES) {
+    assert.match(id, /^[a-z][a-z0-9-]*$/);
+    assert.equal(manifeste.id, id);
+    assert.ok(['publique', 'privee'].includes(manifeste.portee), id);
+    assert.ok(typeof manifeste.nom === 'string' && manifeste.nom.trim(), id);
+    assert.ok(manifeste.sessionReelle === undefined || typeof manifeste.sessionReelle === 'boolean', id);
+    attendus.set(id, { portee: manifeste.portee, sessionReelle: manifeste.sessionReelle === true });
+  }
+  const journal = [];
+  for (const publicSeulement of [false, true]) {
+    const modules = creerModules({ racine, env: {}, journal: message => journal.push(message), publicSeulement });
+    const projection = new Map([...modules].map(([id, { portee, sessionReelle }]) => [id, { portee, sessionReelle }]));
+    assert.deepEqual(projection, new Map([...attendus].filter(([, { portee }]) => !publicSeulement || portee === 'publique')));
+  }
+  assert.deepEqual(journal, []);
+});
+
+test('le registre isole les modules invalides et le rôle public ignore leur code serveur', async t => {
+  const racine = await mkdtemp(join(tmpdir(), 'nx-manifestes-'));
+  const instances = [];
+  t.after(async () => {
+    for (const { app, serveur } of instances) {
+      await app.arreterModules();
+      await new Promise(ok => { serveur.close(ok); serveur.closeAllConnections(); });
+    }
+    await rm(racine, { recursive: true, force: true });
+  });
+  const route = '/admin/api/prive/fixture-module';
+  const journal = [];
+  const modules = [
+    ['a-json', '{', ''],
+    ['b-id', { id: 'autre', portee: 'privee' }, ''],
+    ['c-portee', { id: 'c-portee', portee: 'inconnue' }, ''],
+    ['d-panne', { id: 'd-panne', portee: 'privee' },
+      'export function creerModule() { throw new Error("marqueur interne fictif"); }'],
+    ['e-voisin', { id: 'e-voisin', portee: 'privee' }, `
+      import { writeFileSync } from 'node:fs';
+      writeFileSync(new URL('./importe', import.meta.url), '');
+      export function creerModule() {
+        return {
+          accepte: chemin => chemin === ${JSON.stringify(route)},
+          servir: (_req, res) => res.end('donnee-privee-fictive'),
+        };
+      }`],
+    ['f-public', { id: 'f-public', portee: 'publique' }, `
+      import { writeFileSync } from 'node:fs';
+      writeFileSync(new URL('./importe', import.meta.url), '');`],
+    ['g-interface', { id: 'g-interface', portee: 'publique' }],
+    ['h-session-invalide', { id: 'h-session-invalide', portee: 'privee', sessionReelle: 'oui' }, ''],
+    ['i-session', { id: 'i-session', portee: 'privee', sessionReelle: true }],
+  ];
+  for (const [id, manifeste, code] of modules) {
+    const dossier = join(racine, id);
+    await mkdir(join(dossier, 'portail'), { recursive: true });
+    await writeFile(join(dossier, 'manifest.json'), typeof manifeste === 'string' ? manifeste : JSON.stringify(manifeste));
+    await writeFile(join(dossier, 'portail', 'fixture.js'), '/* interface fictive */');
+    if (code !== undefined) await writeFile(join(dossier, 'module.mjs'), code);
+  }
+
+  const dossierDonnees = join(racine, 'donnees');
+  await mkdir(dossierDonnees);
+  const fixture = JSON.parse(await readFile(join(PROJET, 'test/exemples/catalogue.json'), 'utf8'));
+  const place = id => ({ type: 'systeme', id, col: 0, lig: 0, w: 1, h: 1 });
+  fixture.pages.push(
+    { id: 'public-fixture', elements: [place('g-interface')] },
+    { id: 'prive-fixture', prive: true, elements: [place('i-session')] },
+  );
+  await writeFile(join(dossierDonnees, 'disposition.json'), JSON.stringify(fixture));
+
+  async function ouvrir(role, env = {}) {
+    const app = creerApplication({
+      role, env, racineModules: racine, dossierDonnees,
+      journal: message => journal.push(message),
+    });
+    const serveur = app.admin ?? app.publique;
+    instances.push({ app, serveur });
+    await new Promise(ok => serveur.listen(0, '127.0.0.1', ok));
+    const base = `http://127.0.0.1:${serveur.address().port}`;
+    return { app, lire: (chemin, options) => fetch(base + chemin, options) };
+  }
+
+  const publicSeul = await ouvrir('public');
+  assert.equal(publicSeul.app.admin, null);
+  assert.deepEqual((await (await publicSeul.lire('/api/modules')).json()).modules.sort(), ['f-public', 'g-interface']);
+  assert.equal((await publicSeul.lire('/app/modules/f-public/fixture.js')).status, 200);
+  assert.equal((await publicSeul.lire('/app/modules/e-voisin/fixture.js')).status, 404);
+  assert.equal((await publicSeul.lire('/app/modules/i-session/fixture.js')).status, 404);
+  assert.equal((await publicSeul.lire(route)).status, 404);
+  const projection = await (await publicSeul.lire('/api/disposition')).json();
+  assert.deepEqual(projection.modulesActifs.sort(), ['f-public', 'g-interface']);
+  assert.deepEqual(projection.pages.find(page => page.id === 'public-fixture').elements, [place('g-interface')]);
+  assert.equal(projection.pages.some(page => page.id === 'prive-fixture'), false);
+  for (const id of ['e-voisin', 'f-public'])
+    await assert.rejects(readFile(join(racine, id, 'importe')), { code: 'ENOENT' });
+
+  const prive = await ouvrir('prive', { AUTH_DESACTIVEE: '1' });
+  const cheminModules = '/admin/api/prive/modules';
+  const cheminDisposition = '/admin/api/disposition';
+  const lireJson = async (chemin, options) => {
+    const reponse = await prive.lire(chemin, options);
+    assert.equal(reponse.status, 200);
+    return reponse.json();
+  };
+  assert.equal((await lireJson('/admin/api/etat')).csrf, 'essai');
+  const catalogueLocal = ['e-voisin', 'f-public', 'g-interface'];
+  assert.deepEqual((await lireJson(cheminModules)).modules.sort(), catalogueLocal);
+  const dispositionLocale = await lireJson(cheminDisposition);
+  assert.deepEqual(dispositionLocale.modulesActifs.sort(), catalogueLocal);
+  // Le modèle d’édition garde l’emplacement même quand son raccourci n’est pas disponible.
+  assert.deepEqual(dispositionLocale.pages.find(page => page.id === 'prive-fixture').elements, [place('i-session')]);
+  assert.equal((await prive.lire('/app/modules/i-session/fixture.js')).status, 401);
+  assert.equal((await prive.lire('/app/modules/e-voisin/fixture.js')).status, 200);
+  const visiteur = { headers: { cookie: 'nexus_visiteur_local=1' } };
+  assert.equal((await prive.lire(cheminModules, visiteur)).status, 401);
+  assert.equal((await prive.lire(cheminDisposition, visiteur)).status, 401);
+  assert.equal((await prive.lire('/app/modules/e-voisin/fixture.js', visiteur)).status, 401);
+  const session = prive.app.auth.creerSession();
+  const options = { headers: { cookie: `${prive.app.auth.nomCookie}=${session.jeton}` } };
+  const cataloguePrive = [...catalogueLocal, 'i-session'];
+  assert.deepEqual((await lireJson(cheminModules, options)).modules.sort(), cataloguePrive);
+  assert.deepEqual((await lireJson(cheminDisposition, options)).modulesActifs.sort(), cataloguePrive);
+  assert.equal((await prive.lire('/app/modules/i-session/fixture.js', options)).status, 200);
+  const placementPublicInvalide = structuredClone(prive.app.stockage.lire());
+  placementPublicInvalide.pages.push({ id: 'placement-invalide', elements: [place('e-voisin')] });
+  const refus = prive.app.stockage.ecrire(placementPublicInvalide);
+  assert.equal(refus.ok, false);
+  assert.match(refus.erreurs.join(' '), /cette icône exige une page privée/);
+  const suivant = structuredClone(prive.app.stockage.lire());
+  suivant.pages.find(page => page.id === 'prive-fixture').elements.push({ ...place('e-voisin'), col: 1 });
+  assert.equal(prive.app.stockage.ecrire(suivant).ok, true);
+  assert.equal((await prive.lire(route)).status, 401);
+  assert.equal(await (await prive.lire(route, options)).text(), 'donnee-privee-fictive');
+  for (const id of ['e-voisin', 'f-public']) assert.equal(await readFile(join(racine, id, 'importe'), 'utf8'), '');
+  const invalidesManifestes = ['a-json', 'b-id', 'c-portee', 'h-session-invalide'];
+  const invalides = [...invalidesManifestes, 'd-panne'];
+  for (const id of invalides)
+    assert.equal((await prive.lire(`/app/modules/${id}/fixture.js`, options)).status, 404);
+  assert.deepEqual(journal.filter(message => message.startsWith('[modules]')).sort(), [
+    ...invalidesManifestes, ...invalides,
+  ].map(id => `[modules] Impossible de charger le module ${id}.`).sort());
+});
 
 async function preparerModules(dossier, { retirer = [], desactiver = [] } = {}) {
   const racine = join(dossier, 'modules');
@@ -67,9 +226,11 @@ async function demarrer(t, dossier, options = {}) {
 }
 
 function ajouterAnciennesPlaces(disposition) {
+  const places = ids => ids.map((id, col) => ({ type: 'systeme', id, col, lig: 0, w: 1, h: 1 }));
+  const ids = portee => IDS.filter(id => LIVRES.get(id).portee === portee);
   disposition.pages.push(
-    { id: 'apps-publiques', prive: false, elements: ['actualites', 'calendrier'].map((id, col) => ({ type: 'systeme', id, col, lig: 0, w: 1, h: 1 })) },
-    { id: 'apps-privees', prive: true, elements: ['maison', 'electricite', 'fichiers', 'freebox', 'synology', 'hp'].map((id, col) => ({ type: 'systeme', id, col, lig: 0, w: 1, h: 1 })) },
+    { id: 'apps-publiques', prive: false, elements: places(ids('publique')) },
+    { id: 'apps-privees', prive: true, elements: places([...ids('privee'), 'electricite']) },
   );
   return disposition;
 }
@@ -148,6 +309,9 @@ test('désactiver une app masque son icône disponible et ses routes, sans coupe
     const etat = await (await fetch(port.admin + '/admin/api/disposition', { headers: { cookie: port.cookie } })).json();
     assert.equal(etat.modulesActifs.includes(id), false, `${id} absent du catalogue actif`);
     assert.ok(etat.pages.some(p => p.elements.some(e => e.type === 'systeme' && e.id === id)), `${id} reste dans l’ancienne disposition`);
+    const publique = await (await fetch(port.publique + '/api/disposition')).json();
+    assert.equal(publique.modulesActifs.includes(id), false);
+    assert.equal(publique.pages.some(p => p.elements.some(e => e.type === 'systeme' && e.id === id)), false);
     const api = ROUTES[id];
     if (api) assert.equal((await fetch(port.admin + api, { headers: { cookie: port.cookie } })).status, 404, `${id} API historique désactivée`);
     for (const route of ROUTES_PARTAGEES) {
@@ -177,6 +341,10 @@ test('un dossier de module physiquement absent ne démarre pas, et son retrait c
     await writeFile(marqueur, '{"conserve":true}');
     const modules = await (await fetch(port.admin + '/admin/api/prive/modules', { headers: { cookie: port.cookie } })).json();
     assert.equal(modules.modules.includes(id), false);
+    const publique = await (await fetch(port.publique + '/api/disposition')).json();
+    assert.equal(publique.modulesActifs.includes(id), false);
+    assert.equal(publique.pages.some(p => p.elements.some(e => e.type === 'systeme' && e.id === id)), false);
+    assert.equal(port.app.stockage.ecrire(port.app.stockage.lire()).ok, true, 'un autre enregistrement conserve la disposition malgré le dossier absent');
     const api = ROUTES[id];
     if (api) assert.equal((await fetch(port.admin + api, { headers: { cookie: port.cookie } })).status, 404);
     for (const route of ROUTES_PARTAGEES) {

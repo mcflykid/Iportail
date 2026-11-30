@@ -1,5 +1,5 @@
 import { APPS_SOURCES } from './apps-sources-modele.js';
-import { fenetresDeLApp, fermerFenetresPrivees, restaurerFenetre } from './fenetres.js';
+import { fenetresDeLApp, fermerFenetreReduite, fermerFenetresPrivees, restaurerFenetre } from './fenetres.js';
 import { directionPage } from './navigation-clavier.js';
 // Page du portail : Réglages s’ouvre en visiteur, la session débloque la gestion.
 import { el, svg, jsonGet } from './dom.js';
@@ -207,10 +207,11 @@ function raccourcisDeLApp(systeme) {
 
 async function ouvrirReglages({ edition = false, actionInitiale, page } = {}) {
   if (enEdition || ouvertureEnCours || verrouillageEnCours) return;
-  if (!edition && restaurerFenetre('reglages')) return;
+  if (!edition && !page && restaurerFenetre('reglages')) return;
   ouvertureEnCours = true;
   try {
     if (!(await sessionActive())) { ouvrirModeVisiteur(ouvrirReglages); return; }
+    if (page) fermerFenetreReduite('reglages');
     origineAnimation(document.querySelector('[data-systeme="reglages"]'));
     enEdition = true;
     if (!document.querySelector('link[href="/admin/app/editeur.css"]')) {

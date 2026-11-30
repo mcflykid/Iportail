@@ -12,6 +12,8 @@ import { ICONES_PROFILS, PROFIL_TOUT, widgetsAujourdHui } from '../web/public/ac
 import { grilleMoyenne, creerPlan } from './grille-moyenne.js';
 import { identifiantVitrine, libelleVitrine, widgetsPosesPublics } from './vitrine.js';
 import { widgetReservePrive } from '../web/public/widgets-visibilite.js';
+import { fileURLToPath } from 'node:url';
+import { identifiantModuleValide, lireManifestesModules } from './prive/modules.js';
 export { widgetReservePrive } from '../web/public/widgets-visibilite.js';
 
 // Une seule disposition : une grille de 12 colonnes au plus (10 ou 12 selon la largeur de l'écran). Sur une fenêtre plus étroite, l'affichage réorganise les éléments tout seul.
@@ -97,11 +99,11 @@ export function conteneursAttendus(disposition) {
   }))];
 }
 const TYPES_ELEMENT = ['app', 'dossier', 'widget', 'systeme', 'pile'];
-// Icône système : « Réglages » (gérer le portail et débloquer les pages privées).
-// Actualités (décision du propriétaire, 24 novembre 2026) peut figurer sur une page publique : l'icône est visible, mais l'app exige une connexion.
-// « electricite » garde son accès privé dans les anciennes dispositions qui ouvrent maintenant Maison → Énergie.
-const SYSTEMES_PRIVES = ['maison', 'fichiers', 'electricite', 'freebox', 'synology', 'hp', 'serveur', 'reseau', 'playstation', 'xbox', 'appletv'];
-const SYSTEME = ['reglages', ...SYSTEMES_PRIVES, 'actualites', 'calendrier', 'horloge', 'meteo'];
+// Réglages appartient au socle. L’ancien raccourci Électricité ouvre Maison → Énergie.
+const porteeSysteme = (id, manifestes) => id === 'reglages' ? 'publique'
+  : id === 'electricite' ? 'privee' : manifestes.get(id)?.portee;
+const manifestesLivres = lireManifestesModules(fileURLToPath(new URL('../modules/', import.meta.url)));
+const modulesPublicsLivres = new Set([...manifestesLivres].filter(([, meta]) => meta.portee === 'publique').map(([id]) => id));
 const COULEUR = /^#[0-9a-fA-F]{6}$|^(dark|light)$/;
 
 const texte = (v, max, requis = true) => {
@@ -230,7 +232,8 @@ function validerProfils(brut, pages, pagesMigreesRetirees, signaler, suites = ne
   return profils;
 }
 
-export function valider(brut, { aliasSupervision, lectureHistorique = false } = {}) {
+export function valider(brut, { aliasSupervision, lectureHistorique = false, manifestes = manifestesLivres,
+  placementsModulesAbsents = new Set() } = {}) {
   const erreurs = [];
   const e = (m) => erreurs.push(m);
   // Lecture d'une disposition déjà enregistrée : ce qui a été permis autrefois est corrigé sans perte et noté ici
@@ -619,13 +622,16 @@ export function valider(brut, { aliasSupervision, lectureHistorique = false } = 
         if (id === undefined) { pagesMigrees.add(idPage); continue; }
         type = 'widget';
       }
-      const existe = type === 'systeme' ? SYSTEME.includes(id) : type === 'app' ? Object.hasOwn(sortie.apps, id) : type === 'dossier' ? Object.hasOwn(sortie.dossiers, id) : type === 'pile' ? Object.hasOwn(sortie.piles, id) : Object.hasOwn(sortie.widgets, id);
+      const portee = type === 'systeme' ? porteeSysteme(id, manifestes) : undefined;
+      const systemeConnu = Boolean(portee) || (identifiantModuleValide(id)
+        && (lectureHistorique || placementsModulesAbsents.has(`${privee}:${id}`)));
+      const existe = type === 'systeme' ? systemeConnu : type === 'app' ? Object.hasOwn(sortie.apps, id) : type === 'dossier' ? Object.hasOwn(sortie.dossiers, id) : type === 'pile' ? Object.hasOwn(sortie.piles, id) : Object.hasOwn(sortie.widgets, id);
       if (!existe) { e(`Page ${i + 1} : ${type} inconnu « ${id} ».`); continue; }
       // Élément réservé aux pages privées posé sur une page publique : refusé à l'écriture ; dans un ancien fichier, il est
       // déplacé sur une page privée ajoutée juste après (rien ne devient public, rien n'est perdu, le démarrage n'échoue pas).
       const exigePrive = privee ? null
         : type === 'app' && adresseLocale(sortie.apps[id]?.href) ? `l'app « ${sortie.apps[id].label} » pointe vers le réseau local : elle exige une page privée`
-        : type === 'systeme' && SYSTEMES_PRIVES.includes(id) ? 'cette icône exige une page privée'
+        : portee === 'privee' ? 'cette icône exige une page privée'
         : type === 'widget' && widgetPriveSeulement(sortie.widgets[id]) ? `le widget « ${id} » n'est autorisé que sur une page privée`
         : type === 'pile' && sortie.piles[id].widgets.some((m) => widgetPriveSeulement(sortie.widgets[m])) ? `la pile « ${id} » contient un widget privé`
         : null;
@@ -732,7 +738,7 @@ export function valider(brut, { aliasSupervision, lectureHistorique = false } = 
 
 // lectureSeule : conteneur public. Il ne crée ni n'écrit rien ; il relit la disposition quand le fichier change
 // (l'écriture est faite par le conteneur privé, qui partage le même dossier de données).
-export function creerStockage({ dossierDonnees, fichierDefaut, lectureSeule = false, aliasSupervision,
+export function creerStockage({ dossierDonnees, fichierDefaut, lectureSeule = false, aliasSupervision, manifestes = manifestesLivres,
   journal = (m) => console.log(new Date().toISOString() + ' ' + m) }) {
   const fichier = join(dossierDonnees, 'disposition.json');
   const sauvegardes = join(dossierDonnees, 'sauvegardes');
@@ -741,9 +747,8 @@ export function creerStockage({ dossierDonnees, fichierDefaut, lectureSeule = fa
   const marque = () => { try { return statSync(fichier).mtimeMs; } catch { return -1; } };
   function charger() {
     const source = existsSync(fichier) ? fichier : fichierDefaut;
-    // Tolérer uniquement les anciennes cartes Disques/Températures en 4×2 à la lecture.
-    // Toute écriture passe toujours par valider() en mode strict.
-    const v = valider(JSON.parse(readFileSync(source, 'utf8')), { lectureHistorique: true });
+    // Adapter les formats historiques à la lecture et retenir les raccourcis de modules absents.
+    const v = valider(JSON.parse(readFileSync(source, 'utf8')), { lectureHistorique: true, manifestes });
     if (!v.ok) throw new Error('Disposition invalide : ' + v.erreurs.join(' | '));
     // Corrections faites sur un ancien fichier : notées dans le journal (le fichier lui-même n'est réécrit qu'au prochain enregistrement).
     for (const m of v.avertissements ?? []) journal('[disposition] Ancienne donnée corrigée au chargement : ' + m);
@@ -780,7 +785,11 @@ export function creerStockage({ dossierDonnees, fichierDefaut, lectureSeule = fa
     },
     ecrire(brut) {
       if (lectureSeule) return { ok: false, erreurs: ['Ce conteneur est en lecture seule.'] };
-      const v = valider(brut, { aliasSupervision });
+      // Garder les placements masqués d’une app absente lors de l’enregistrement des autres réglages.
+      const placementsModulesAbsents = new Set(courante.pages.flatMap(page => page.elements
+        .filter(it => it.type === 'systeme' && !porteeSysteme(it.id, manifestes))
+        .map(it => `${Boolean(page.prive)}:${it.id}`)));
+      const v = valider(brut, { aliasSupervision, manifestes, placementsModulesAbsents });
       if (!v.ok) return { ok: false, erreurs: v.erreurs };
       if (brut.rev !== courante.rev) return { ok: false, conflit: true, erreurs: ['La disposition a changé entre-temps. Rechargez avant d’enregistrer.'] };
       const suivante = { ...v.disposition, rev: courante.rev + 1 };
@@ -798,13 +807,13 @@ export function creerStockage({ dossierDonnees, fichierDefaut, lectureSeule = fa
 
 
 // Ce que le site public a le droit de savoir : jamais les pages privées, ni les applications ou widgets qui n'y figurent que là.
-export function projectionPublique(d) {
+export function projectionPublique(d, modulesPublics = modulesPublicsLivres) {
   const apps = new Set(), dossiers = new Set(), widgets = new Set();
   const estWidgetPrive = (id) => widgetPriveSeulement(d.widgets[id]);
   const pages = d.pages.filter((p) => !p.prive).map((p) => ({
     ...p,
     elements: p.elements.filter((it) => {
-      if (it.type === 'systeme' && SYSTEMES_PRIVES.includes(it.id)) return false;
+      if (it.type === 'systeme') return it.id === 'reglages' || modulesPublics.has(it.id);
       if (it.type === 'widget') return !estWidgetPrive(it.id);
       if (it.type === 'pile') return !d.piles?.[it.id]?.widgets.some(estWidgetPrive);
       return true;

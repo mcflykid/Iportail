@@ -1188,7 +1188,11 @@ export function creerFenetre(ctx) {
         }).finally(() => {
           if (numero !== numeroChargementSupervision) return;
           chargementSupervision = null;
-          if (ouverte && courante === 'notifications') afficher();
+          if (ouverte && courante === 'notifications') {
+            const titreActif = document.activeElement === racine.querySelector('.ios-titre-barre');
+            afficher();
+            if (titreActif) racine.querySelector('.ios-titre-barre')?.focus({ preventScroll: true });
+          }
         });
       }
       return reglagesNotifications({
@@ -1647,13 +1651,15 @@ export function creerFenetre(ctx) {
     if (racine.open) racine.close();
   }
   return {
-    ouvrir(section = 'general', sousPage = null) {
-      const depuisReduction = section === 'general' && Boolean(rubriqueReduite);
-      if (depuisReduction) section = rubriqueReduite;
+    ouvrir(section, sousPage = null) {
+      const depuisReduction = section == null && Boolean(rubriqueReduite);
+      section ??= rubriqueReduite ?? 'general';
       const sourceReduite = depuisReduction ? notificationReduite : null;
       rubriqueReduite = notificationReduite = undefined;
       // Conserve l'entrée historique de l'éditeur pour les anciens liens de navigation.
       if (section === 'lisibilite') section = 'accessibilite';
+      // Un raccourci peut survivre à la suppression de sa page. Les pages légales ont leur propre rendu.
+      if (!Object.hasOwn(detail, section) && section !== 'mentions' && section !== 'credits') section = 'general';
       if (section === 'notifications') { infosSupervision = null; numeroChargementSupervision += 1; chargementSupervision = null; }
       if (!commandes) commandes = equiperFenetre(racine, null, {
         id: 'reglages', titre: 'Réglages', systeme: 'reglages', privee: true, conserver: false,
@@ -1671,7 +1677,10 @@ export function creerFenetre(ctx) {
       revenirAppDepuisNotification = notificationParente = null;
       focusNotificationsApp = false;
       retourTexte = PARENTS.texte;
-      courante = section; notificationCourante = sourceReduite ?? (section === 'notifications' ? sousPage : null); appCourante = null; conteneurOuvert = null; detailOuvert = section !== 'general'; recherche = ''; ouverte = true;
+      courante = section;
+      // Les sous-pages dynamiques restent accessibles par la navigation interne ou la reprise d’une fenêtre réduite.
+      notificationCourante = sourceReduite ?? (section === 'notifications' && titreNotification(sousPage, null) ? sousPage : null);
+      appCourante = null; conteneurOuvert = null; detailOuvert = section !== 'general'; recherche = ''; ouverte = true;
       fondFerme = false; animerOuverture = true; afficher();
       if (!racine.open) commandes.montrer();
       racine.querySelector(etroit() && !detailOuvert ? '.ios-navigation-haut input' : '.ios-titre-barre, .informations-titre-barre')?.focus({ preventScroll: true });

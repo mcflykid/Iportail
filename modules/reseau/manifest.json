@@ -1,5 +1,6 @@
 {
   "id": "reseau",
   "nom": "Réseau",
-  "portee": "privee"
+  "portee": "privee",
+  "sessionReelle": true
 }
