@@ -598,7 +598,7 @@ export function creerApplication(opts = {}) {
     if (m) {
       if (!SORTES.has(m[1])) return repondreErreur(res, 404);
       try { return repondreJson(res, 200, await medias.lister(m[1]), { 'Cache-Control': 'private, max-age=30' }); }
-      catch (e) { journal('[medias] ' + m[1] + ' : ' + (e.message || 'échec')); return repondreErreur(res, 503); }
+      catch { journal('[medias] ' + m[1] + ' : indisponible'); return repondreErreur(res, 503); }
     }
     m = /^\/api\/widget\/([a-z]+)(?:\/([a-z0-9-]+))?$/.exec(chemin);
     if (m) {
@@ -608,7 +608,7 @@ export function creerApplication(opts = {}) {
       const ok = nom === 'disques' ? DISQUES.has(arg) : WIDGETS_SOURCES.has(nom) && (arg === undefined || moisOk);
       if (!ok) return repondreErreur(res, 404);
       try { return repondreJson(res, 200, await sources.lire(nom, arg), { 'Cache-Control': 'private, max-age=15' }); }
-      catch (e) { if (e.statut === 404) return repondreErreur(res, 404); journal('[sources] ' + nom + ' : ' + (e.message || 'échec')); return repondreErreur(res, 503); }
+      catch (e) { if (e.statut === 404) return repondreErreur(res, 404); journal('[sources] ' + nom + ' : indisponible'); return repondreErreur(res, 503); }
     }
     m = /^\/api\/image\/([a-f0-9]{24})$/.exec(chemin);
     if (m) {
@@ -618,7 +618,7 @@ export function creerApplication(opts = {}) {
         enTetesSecurite(res, { cache: 'private, max-age=300' });
         res.writeHead(200, { 'Content-Type': img.type, 'Content-Length': img.octets.length });
         return res.end(req.method === 'HEAD' ? undefined : img.octets);
-      } catch (e) { journal('[medias] image : ' + (e.message || 'échec')); return repondreErreur(res, 404); }
+      } catch { journal('[medias] image : indisponible'); return repondreErreur(res, 404); }
     }
     return null;
   }

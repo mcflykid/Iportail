@@ -56,6 +56,34 @@ test('l’administration exige une connexion', async () => {
   assert.equal((await fetch(adm + '/admin/api/disposition', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: '{}' })).status, 401);
 });
 
+test('les erreurs des fournisseurs publics gardent leurs détails hors des réponses et des journaux', async (t) => {
+  const marqueur = 'DETAIL_INTERNE_FICTIF';
+  const pannes = [];
+  const indisponible = async () => { throw new Error(marqueur); };
+  const application = creerApplication({
+    dossierDonnees: dossier, env: { ROLE: 'public' }, journal: (message) => pannes.push(message),
+    medias: { lister: indisponible, image: indisponible },
+    sources: { lire: indisponible },
+  });
+  t.after(() => application.publique.close());
+  const base = await ecoute(application.publique);
+  for (const [chemin, statut, erreur] of [
+    ['/api/medias/recents', 503, 'Indisponible'],
+    ['/api/widget/lecture', 503, 'Indisponible'],
+    ['/api/image/' + 'a'.repeat(24), 404, 'Introuvable'],
+  ]) {
+    const reponse = await fetch(base + chemin);
+    assert.equal(reponse.status, statut);
+    assert.deepEqual(await reponse.json(), { erreur });
+  }
+  assert.equal(pannes.filter(message => /^\[(medias|sources)\]/.test(message)).some(message => message.includes(marqueur)), false);
+  assert.deepEqual(pannes.filter(message => /^\[(medias|sources)\]/.test(message)), [
+    '[medias] recents : indisponible',
+    '[sources] lecture : indisponible',
+    '[medias] image : indisponible',
+  ]);
+});
+
 test('installation : mauvais code et mot de passe trop court refusés', async () => {
   assert.ok(code, 'le code d’installation doit être dans le journal');
   assert.equal((await fetch(adm + '/admin/api/installer', json({ code: 'AAAA-AAAA', utilisateur: 'proprietaire', motDePasse: MDP }))).status, 400);
