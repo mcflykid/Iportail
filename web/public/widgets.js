@@ -1785,7 +1785,13 @@ export function cameraWidget(w, { rafraichir = true, w: largeur, h: hauteur, ape
     // Volume : curseur à côté du bouton du son, réglage mémorisé dans ce navigateur (le son reste coupé à l'ouverture).
     let volumeInitial = 70;
     try { const brut = localStorage.getItem('nexus-camera-volume'); const v = Number(brut); if (brut !== null && Number.isFinite(v) && v >= 0 && v <= 100) volumeInitial = v; } catch { /* stockage indisponible */ }
-    video.volume = volumeInitial / 100;
+    // Sur Safari mobile, le niveau peut rester piloté par le système.
+    let volumeReglable = false;
+    try {
+      video.volume = 0.5;
+      volumeReglable = video.volume === 0.5;
+      if (volumeReglable) video.volume = volumeInitial / 100;
+    } catch { /* niveau réservé au système */ }
     const volume = el('input', { type: 'range', classe: 'camera-direct-volume', min: '0', max: '100', step: '5', value: String(volumeInitial),
       'aria-label': 'Volume', title: 'Volume' });
     volume.addEventListener('input', () => {
@@ -1796,19 +1802,22 @@ export function cameraWidget(w, { rafraichir = true, w: largeur, h: hauteur, ape
       else if (v === 0 && !video.muted) son.click();
     });
     const fixe = el('span', { classe: 'camera-direct-fixe', role: 'status', hidden: true, texte: 'Image fixe' });
-    let racinePleinEcran = document.documentElement;   // remplacé par la fenêtre de la caméra : c'est elle (et non toute la page) qui passe en plein écran
-    const demanderPleinEcran = racinePleinEcran.requestFullscreen || racinePleinEcran.webkitRequestFullscreen;
+    const audio = el('div', { classe: 'camera-direct-audio', role: 'group', 'aria-label': 'Audio du direct', hidden: true },
+      son, volumeReglable ? volume : el('span', { classe: 'camera-direct-volume-systeme', texte: 'Volume système' }));
+    // Un dialogue ne peut pas être la cible de requestFullscreen.
+    const scene = el('div', { classe: 'camera-direct-scene' }, direct, video, fixe);
+    const demanderPleinEcran = scene.requestFullscreen || scene.webkitRequestFullscreen;
     const pleinEcran = el('button', { type: 'button', classe: 'camera-direct-plein-ecran',
       'aria-label': 'Plein écran', texte: '⛶', hidden: !demanderPleinEcran && typeof video.webkitEnterFullscreen !== 'function' });
     const barre = el('header', { classe: 'detail-entete camera-barre' });
-    const dialogue = el('dialog', { classe: 'camera-direct', 'aria-label': w.label || 'Caméra' }, barre, direct, video, son, volume, fixe, pleinEcran);
-    racinePleinEcran = dialogue;
+    scene.append(pleinEcran, audio);
+    const dialogue = el('dialog', { classe: 'camera-direct', 'aria-label': w.label || 'Caméra' }, barre, scene);
     dialogueCamera = dialogue;
     // Plein écran du navigateur : on demande la page entière (une fenêtre modale ne peut pas être mise seule en plein écran) ; Safari utilise l'écriture préfixée.
     const sortirPleinEcran = () => (document.exitFullscreen || document.webkitExitFullscreen)?.call(document);
     pleinEcran.addEventListener('click', () => {
       if (document.fullscreenElement || document.webkitFullscreenElement) { try { Promise.resolve(sortirPleinEcran()).catch(() => {}); } catch { /* déjà sorti */ } }
-      else if (demanderPleinEcran) { try { Promise.resolve(demanderPleinEcran.call(racinePleinEcran)).catch(() => {}); } catch { /* refusé par le navigateur */ } }
+      else if (demanderPleinEcran) { try { Promise.resolve(demanderPleinEcran.call(scene)).catch(() => {}); } catch { /* refusé par le navigateur */ } }
       else if (!video.hidden) video.webkitEnterFullscreen?.();
     });
     dialogue.addEventListener('close', () => { if (document.fullscreenElement || document.webkitFullscreenElement) { try { Promise.resolve(sortirPleinEcran()).catch(() => {}); } catch { /* déjà sorti */ } } }, { once: true });
@@ -1839,13 +1848,15 @@ export function cameraWidget(w, { rafraichir = true, w: largeur, h: hauteur, ape
       fixe.hidden = !indisponible;
       direct.hidden = false;
       video.hidden = true;
+      if (audio.contains(document.activeElement)) (pleinEcran.hidden ? dialogue : pleinEcran).focus();
+      audio.hidden = true;
       if (relancer) suivante();
     };
     video.addEventListener('playing', () => {
       if (!ouvert || !dialogue.open) return;
       lecture = true;
       clearTimeout(boucle);
-      video.hidden = false; direct.hidden = true; fixe.hidden = true;
+      video.hidden = false; direct.hidden = true; fixe.hidden = true; audio.hidden = false;
     });
     const quandMasquee = () => { if (document.hidden) dialogue.close(); };
     document.addEventListener('visibilitychange', quandMasquee);

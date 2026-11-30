@@ -1191,10 +1191,17 @@ body.reduire-animations .lumiere { transition: none; }
 .carte header svg.ctr-icone, .prive-carte header svg.ctr-icone, .lec-tete svg.ctr-icone { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; opacity: .72; }
 .carte header img.ctr-icone, .prive-carte header img.ctr-icone { filter: grayscale(1) brightness(1.15); opacity: .8; border-radius: 3px; }
 
-/* Fenêtre caméra : vidéo avec son (coupé au départ) et bouton son rond, en haut à gauche. */
+/* Fenêtre caméra : commandes audio regroupées sous le plein écran. */
 .camera-direct-video { display: block; width: 100%; height: auto; max-height: calc(100vh - 40px); object-fit: contain; background: #000; }
-.camera-direct-video[hidden], .camera-direct-image[hidden], .camera-direct-son[hidden] { display: none; }
-.camera-direct-son { position: absolute; top: 10px; left: 10px; width: 34px; height: 34px; display: grid; place-items: center; border: 0; border-radius: 50%; background: rgb(0 0 0 / .55); color: #fff; cursor: pointer; }
+.camera-direct-video[hidden], .camera-direct-image[hidden], .camera-direct-audio[hidden] { display: none; }
+.camera-direct-audio {
+  position: absolute; top: 52px; right: 10px; max-width: calc(100% - 20px);
+  display: flex; align-items: center; gap: 8px; padding: 4px 10px 4px 4px;
+  border-radius: 999px; background: #252525; color: #fff; color-scheme: dark;
+}
+.camera-direct-volume { min-width: 0; width: 96px; height: 34px; margin: 0; accent-color: #0a84ff; cursor: pointer; }
+.camera-direct-volume-systeme { font-size: .75rem; }
+.camera-direct-son { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border: 0; border-radius: 50%; background: rgb(0 0 0 / .55); color: #fff; cursor: pointer; }
 .camera-direct-son[aria-pressed='true'] { background: #0a84ff; }
 .camera-son-ico { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
@@ -1214,7 +1221,7 @@ body.reduire-animations .lumiere { transition: none; }
 
 .camera-direct-fixe { position: absolute; top: 10px; left: 10px; border-radius: 999px; padding: 5px 9px; background: #252525; color: #fff; font-size: 12px; }
 .camera-direct-plein-ecran { position: absolute; top: 10px; right: 52px; width: 34px; height: 34px; border: 0; border-radius: 50%; background: #252525; color: #fff; cursor: pointer; }
-.camera-direct:fullscreen { display: grid; place-items: center; width: 100%; }
+
 
 
 /* Étiquettes d'icônes : ne jamais se laisser écraser par la hauteur de la case (elles débordent dans l'espacement). */
@@ -2466,7 +2473,7 @@ body.reduire-animations .meteo-detail { animation: none; }
 .meteo-detail[open] { width: 100%; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden; }
 .meteo-barre { position: absolute; top: 8px; left: 12px; right: 12px; z-index: 3; min-height: 32px; }
 .camera-barre { position: absolute; z-index: 2; top: 10px; left: 10px; width: calc(100% - 60px); }
-.camera-direct.fenetre-portail:not(.fenetre-plein-ecran) :is(.camera-direct-son, .camera-direct-fixe) { top: 40px; }
+.camera-direct.fenetre-portail:not(.fenetre-plein-ecran) .camera-direct-fixe { top: 40px; }
 .camera-direct.fenetre-portail .camera-direct-plein-ecran { right: 10px; }
 .fenetre-visiteur { container: visiteur / inline-size; }
 @container visiteur (max-width: 650px) {
@@ -3079,10 +3086,6 @@ body #ecran .biblio-recherche input:focus-visible { outline: none; box-shadow: n
 
 /* Réglages en plein écran : une croix toujours visible (en haut à droite) pour en sortir à la souris ; Échap et le trait en bas restent possibles. */
 
-/* Curseur de volume de la caméra, à droite du bouton du son. */
-.camera-direct-volume { position: absolute; top: 19px; left: 52px; width: 96px; height: 16px; margin: 0; accent-color: #0a84ff; cursor: pointer; }
-.camera-direct.fenetre-portail:not(.fenetre-plein-ecran) .camera-direct-volume { top: 49px; }
-
 /* Accessibilité. Les classes reflètent le choix du portail ou la préférence de l’appareil. */
 body {
   --opaque-carte: #fff;
@@ -3243,8 +3246,8 @@ html:not([data-entree='pointeur']) .lumiere:focus-visible { outline: none; box-s
 .element:is([data-type="widget"], [data-type="pile"]):focus-visible { outline: none; }
 html:not([data-entree='pointeur']) :is(.app:focus-visible .tuile, .pile:focus-visible, .carte.cliquable:focus-visible) { filter: brightness(1.14); }
 /* Caméra : la fenêtre s'ouvre à moitié de l'ancienne taille ; le bouton plein écran met la caméra seule en plein écran (fond noir, image entière). */
-.camera-direct:fullscreen { display: grid; place-items: center; border-radius: 0; background: #000; }
-.camera-direct:fullscreen :is(.camera-direct-video, .camera-direct-image) { width: 100%; height: 100%; max-height: none; object-fit: contain; }
+.camera-direct-scene:fullscreen { display: grid; place-items: center; border-radius: 0; background: #000; }
+.camera-direct-scene:fullscreen :is(.camera-direct-video, .camera-direct-image) { width: 100%; height: 100%; max-height: none; object-fit: contain; }
 
 /* Les titres et miniatures du widget Actualités gardent le même gabarit dans les deux vues. */
 .carte.actu { padding: 14px 16px; }
