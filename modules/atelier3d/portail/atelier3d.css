@@ -1,4 +1,6 @@
 .atelier3d-fenetre {
+  --atelier3d-accent: #a63e0b;
+  --atelier3d-accent-fond: #fff0e4;
   inline-size: min(55rem, calc(100% - 1.5rem));
   max-block-size: calc(100% - 1.5rem);
   padding: 0;
@@ -6,6 +8,10 @@
   border-radius: 1.5rem;
   background: var(--ios-fond, Canvas);
   color: var(--ios-texte, CanvasText);
+}
+body.sombre .atelier3d-fenetre {
+  --atelier3d-accent: #ffad76;
+  --atelier3d-accent-fond: #3a251a;
 }
 .atelier3d-entete, .atelier3d-contenu {
   inline-size: min(100%, 70rem);
@@ -54,6 +60,14 @@
 }
 .atelier3d-carte h2, .atelier3d-carte h3 { margin-block: 0 .7rem; }
 .atelier3d-carte dl, .atelier3d-carte dd { margin: 0; }
+.atelier3d-grille .atelier3d-carte h2 {
+  color: var(--atelier3d-accent);
+  font-size: 1.15rem;
+}
+.atelier3d-grille .atelier3d-mesure dd > strong {
+  font-size: 1.08rem;
+  font-variant-numeric: tabular-nums;
+}
 .atelier3d-boitier + .atelier3d-boitier { margin-block-start: 1.2rem; }
 .atelier3d-mesure {
   display: grid;
@@ -64,8 +78,19 @@
 }
 .atelier3d-mesure small { display: block; margin-block-start: .15rem; }
 .atelier3d-mesure dd:not([data-fraicheur="fraiche"]) strong { color: var(--ios-secondaire, GrayText); }
-.atelier3d-emplacements li { padding-block: .25rem; }
-.atelier3d-emplacements strong { display: block; }
+.atelier3d-emplacements {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: .55rem;
+  padding-inline-start: 0;
+  list-style: none;
+}
+.atelier3d-emplacements li {
+  padding: .65rem .75rem;
+  border-radius: .75rem;
+  background: var(--atelier3d-accent-fond);
+}
+.atelier3d-emplacements strong { display: block; margin-block-start: .2rem; }
 .atelier3d-contenu details { margin-block-start: 1rem; padding-block: .35rem; }
 .atelier3d-contenu summary { cursor: pointer; padding-block: .6rem; font-weight: 650; }
 .atelier3d-fenetre button:not(.trait-accueil):not(.fenetre-capsule):not(.fenetre-commande),
