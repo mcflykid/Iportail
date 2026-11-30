@@ -5181,6 +5181,8 @@ body.sombre .carte.widget-enedis, body[data-icones="sombre"] :where(#pages) .car
 .widget-enedis[data-format="moyen"] .enedis-mesures:has(> :nth-child(3)) { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .widget-enedis[data-variante="enedis-cout"] .enedis-mesures { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 14px; }
 .widget-enedis[data-format="petit"][data-variante="enedis-cout"] .enedis-mesures { grid-template-columns: minmax(0, 1fr); gap: 3px; }
+.widget-enedis[data-format="petit"][data-variante="enedis-cout"] .enedis-mesure { line-height: 1; }
+.widget-enedis[data-format="petit"][data-variante="enedis-cout"] .enedis-mesure.principale { --enedis-chiffre-max: 20px; }
 .widget-enedis[data-variante="enedis-courbe"] .enedis-mesures { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; }
 .widget-enedis[data-variante="enedis-courbe"] .enedis-courbe-zone { min-height: 32px; }
 .synology-baies { position: relative; }   /* repère de l’infobulle des baies (26/11/2026) */

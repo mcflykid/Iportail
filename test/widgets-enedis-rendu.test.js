@@ -199,15 +199,18 @@ test('Résumé, Puissance et Coût restent lisibles aux trois formats, en clair 
             const corps = carte.querySelector('.enedis-corps');
             const mesures = Object.fromEntries([...carte.querySelectorAll('.enedis-mesure')].map(m =>
               [m.querySelector('span').textContent, {valeur:m.querySelector('b').textContent,
-                detail:m.querySelector('small')?.textContent}]));
+                detail:m.querySelector('small')?.textContent, colonne:m.offsetLeft}]));
             resultats.push({w,h,nom,mesures, texte:corps.textContent,
-              barres:carte.querySelectorAll('.enedis-barres-montants rect').length });
+              barres:carte.querySelectorAll('.enedis-barres-montants rect').length,
+              deborde: [corps.scrollHeight - corps.clientHeight,
+                ...[...corps.querySelectorAll('.enedis-mesure > *')].filter(n => n.scrollWidth > n.clientWidth + 1).map(n => n.textContent)]});
             carte.remove();
           }
           return resultats;
         })()`);
-        for (const {w, h, nom, mesures, texte, barres} of cas) {
+        for (const {w, h, nom, mesures, texte, barres, deborde} of cas) {
           const contexte = `${largeur}×${hauteur}, ${sombre ? 'sombre' : 'clair'}, ${w}×${h}, ${nom}`;
+          assert.ok(deborde[0] <= 1 && deborde.length === 1, contexte + " " + JSON.stringify(deborde));
           assert.doesNotMatch(texte, /NaN|undefined/, contexte);
           const manque = ['inconnus', 'absents'].includes(nom);
           assert.match(mesures['Ce mois'].valeur, manque ? /^—$/ : /^0,00\s€$/, contexte);
@@ -215,6 +218,22 @@ test('Résumé, Puissance et Coût restent lisibles aux trois formats, en clair 
           if (w === 2 || h === 4) assert.equal(barres, ['sansHistorique', 'historiqueInconnu', 'unMois'].includes(nom) ? 0 : 2, contexte);
           if (h === 4) assert.equal(Boolean(mesures['Fin du mois']), !manque && nom !== 'aucunJourCompte', contexte);
           const complet = cas.find(c => c.w === w && c.h === h && c.nom === 'complet');
+          if (manque) assert.equal(mesures['Ce mois'].detail, 'Coût indisponible', contexte);
+          if (h === 2 && manque) assert.equal(mesures['Dernier jour'].detail,
+            nom === 'absents' ? 'Coût non fourni' : 'Coût indisponible', contexte);
+          if (w === 4 && h === 2) {
+            assert.equal(barres, 0, contexte);
+            if (mesures['Mois précédent']) {
+              assert.match(mesures['Mois précédent'].valeur, /^0,00\s€$/, contexte);
+              assert.equal(mesures['Mois précédent'].colonne, complet.mesures['Mois précédent'].colonne, contexte);
+            }
+          }
+          if (h === 4 && manque) assert.equal(mesures['12 derniers mois'].colonne, complet.mesures['12 derniers mois'].colonne, contexte);
+          if (['sansHistorique', 'historiqueInconnu'].includes(nom)) {
+            if (w === 2) assert.match(texte, /Sans historique/, contexte);
+            if (h === 4) assert.match(texte, /Historique indisponible/, contexte);
+          }
+          if (w === 2 && nom === 'unMois') assert.match(texte, /Un seul mois tarifé/, contexte);
           if (nom === 'sansAbonnement') assert.deepEqual({ mesures, texte, barres }, {
             mesures: complet.mesures, texte: complet.texte, barres: complet.barres,
           }, contexte);

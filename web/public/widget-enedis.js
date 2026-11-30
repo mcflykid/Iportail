@@ -237,22 +237,31 @@ export function carteEnedis(titreBase, format, { lire = () => jsonGet('/admin/ap
         const joursConnus = Number.isFinite(d.cout.mois?.joursConnus) ? d.cout.mois.joursConnus : b.joursMois;
         const fin = moisEnCours && joursConnus > 0 && Number.isFinite(d.cout.mois?.euros)
           ? (d.cout.mois.euros / joursConnus) * joursDuMois : null;
-        const moisCout = mesure(moisEnCours ? 'Ce mois' : 'Mois · ' + moisTexte, cout(d.cout.mois), `${joursConnus} j relevés`, 'principale');
+        const moisCout = mesure(moisEnCours ? 'Ce mois' : 'Mois · ' + moisTexte, cout(d.cout.mois),
+          Number.isFinite(d.cout.mois?.euros) ? `${joursConnus} j relevés` : 'Coût indisponible', 'principale');
         const douze = historique.slice(-12).filter((m) => Number.isFinite(m.totalTtc));
-        if (petit) contenu = [el('div', { classe: 'enedis-mesures' }, moisCout,
-          d.cout.hier ? mesure('Dernier jour', cout(d.cout.hier), d.cout.hier.estimee ? 'estimé' : 'calculé') : null),
-        douze.length ? barresMontants(douze) : null];
-        else if (grand) contenu = [el('div', { classe: 'enedis-mesures' }, moisCout,
-          fin !== null ? mesure('Fin du mois', '≈ ' + euros.format(fin), 'estimation') : null,
-          douze.length ? mesure('12 derniers mois', euros.format(douze.reduce((s, m) => s + m.totalTtc, 0)), `${douze.length} mois tarifés`) : null,
-          joursConnus > 0 && Number.isFinite(d.cout.mois?.euros)
-            ? mesure('Moyenne / jour', euro(d.cout.mois.euros / joursConnus), `${joursConnus} jours relevés`) : null),
-        douze.length ? barresMontants(douze) : null];
-        else {
+        const jour = d.cout.hier;
+        const jourCout = () => mesure('Dernier jour', cout(jour),
+          !jour ? 'Coût non fourni' : !Number.isFinite(jour.euros) ? 'Coût indisponible' : jour.estimee ? 'estimé' : 'calculé');
+        const tendance = () => barresMontants(douze) ?? el('p', { classe: 'enedis-ligne',
+          texte: douze.length ? 'Un seul mois tarifé' : 'Sans historique' });
+        if (petit) contenu = [el('div', { classe: 'enedis-mesures' }, moisCout, jourCout()), tendance()];
+        else if (grand) {
+          const bilan = douze.length
+            ? mesure('12 derniers mois', euros.format(douze.reduce((s, m) => s + m.totalTtc, 0)), `${douze.length} mois tarifés`)
+            : mesure('12 derniers mois', '—', 'Historique indisponible');
+          const moyenne = joursConnus > 0 && Number.isFinite(d.cout.mois?.euros)
+            ? mesure('Moyenne / jour', euro(d.cout.mois.euros / joursConnus), `${joursConnus} jours relevés`) : null;
+          if (fin === null) moisCout.style.gridColumn = '1 / -1';
+          if (!moyenne) bilan.style.gridColumn = '1 / -1';
+          contenu = [el('div', { classe: 'enedis-mesures' }, moisCout,
+            fin !== null ? mesure('Fin du mois', '≈ ' + euros.format(fin), 'estimation') : null,
+            bilan, moyenne), barresMontants(douze)];
+        } else {
           const precedent = historique.at(-2);
-          const mesures = el('div', { classe: 'enedis-mesures' }, moisCout,
-            d.cout.hier ? mesure('Dernier jour', cout(d.cout.hier), d.cout.hier.estimee ? 'estimé' : 'calculé') : null,
-          Number.isFinite(precedent?.totalTtc) ? mesure('Mois précédent', euro(precedent.totalTtc)) : null);
+          const montantPrecedent = Number.isFinite(precedent?.totalTtc)
+            ? mesure('Mois précédent', euro(precedent.totalTtc)) : null;
+          const mesures = el('div', { classe: 'enedis-mesures' }, moisCout, jourCout(), montantPrecedent);
           mesures.style.marginBlock = 'auto';
           mesures.style.alignItems = 'start';
           contenu = [mesures];
