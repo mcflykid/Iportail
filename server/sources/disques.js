@@ -1,9 +1,6 @@
-import { texteAppareil } from '../prive/sources/appareils-riches.js';
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { nombre } from './commun.js';
-import { creerLecteurDsm } from '../prive/sources/synology-native.js';
-import { lireInventaireDisquesSynology } from '../supervision/synology.js';
 
 const ETATS_OK = new Set(['ok', 'passed', 'healthy', 'normal']);
 const ETATS_ERREUR = new Set(['failed', 'failing', 'bad', 'error', 'critical', 'crashed']);
@@ -51,7 +48,11 @@ function lireBeszel(fichier) {
   });
 }
 
-async function lireSynology(json, _env, _horloge, sensibles = []) {   // « sensibles » est absent quand la source est appelée par la route publique
+async function lireSynology(json, _env, _horloge, sensibles = []) {
+  const [{ texteAppareil }, { lireInventaireDisquesSynology }] = await Promise.all([
+    import('../prive/sources/appareils-riches.js'),
+    import('../supervision/synology.js'),
+  ]);
   const disques = await lireInventaireDisquesSynology(json);
   return { nom: 'Synology', baies: disques.flatMap(({ position, etat, temperature, modele }) =>
     etat === 'inconnu' ? [] : [{ numero: position, etat, nom: texteAppareil(modele, sensibles), temperature }]) };
@@ -116,7 +117,10 @@ export function creerDisques(env, appeler, delais) {
   return {
     nexus: DISQUES_SYS ? () => lireSysteme(DISQUES_SYS) : BESZEL_DB ? () => lireBeszel(BESZEL_DB) : null,
     synology: env.SYNOLOGY_URL ? async () => {
-      lireDsm ??= creerLecteurDsm(env, lireSynology, appeler, Date.now, delais);
+      if (!lireDsm) {
+        const { creerLecteurDsm } = await import('../prive/sources/synology-native.js');
+        lireDsm ??= creerLecteurDsm(env, lireSynology, appeler, Date.now, delais);
+      }
       if (!lireDsm) throw new Error('Configuration DSM incomplète');
       return lireDsm();
     } : null,

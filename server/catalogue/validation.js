@@ -1,6 +1,8 @@
 import { isIP } from 'node:net';
 import { SERVICES_RETIRES } from './services-retires.js';
 
+export const NOM_ICONE_BOUTIQUE = /^[a-f0-9]{32}\.(png|jpg|webp)$/;
+
 const ID = /^[a-z][a-z0-9-]{1,39}$/;
 const FORMATS = new Set(['nombre', 'pourcentage', 'octets', 'octets-par-seconde', 'octets/s', 'duree', 'texte', 'etat']);
 const TAILLES = new Set(['petit', 'moyen', 'grand', 'enorme']);

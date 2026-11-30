@@ -114,9 +114,10 @@ export function creerSources({ env = process.env, journal = console.log, appeler
     },
     lireLecturePrivee,
     // Préchauffage : le premier visiteur n'attend pas les 12 mois d'historique Tautulli.
-    prechauffer() {
+    prechauffer({ synology = true } = {}) {
       if (tautulli) lireTautulli(...contexteTautulli()).catch(() => {});
-      sourcesDisques.synology?.().catch(() => {});   // la session DSM est ouverte avant le premier visiteur
+      // En rôle public, le lecteur DSM est chargé lors de la première demande de baies.
+      if (synology) sourcesDisques.synology?.().catch(() => {});
     },
     image: images.image,
   };

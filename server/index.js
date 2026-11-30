@@ -1,17 +1,12 @@
-import { avecAppsServices } from './prive/apps-services.js';
 // Iportail : Node porte les deux écoutes et supervise les modules locaux.
 //  - PUBLIQUE (8080)  : lecture seule (GET/HEAD). C'est elle que Cloudflare expose.
 //  - ADMIN   (8081)   : la même chose + administration protégée par mot de passe. Réseau local seulement.
-import { creerEcouteAnnonces } from './prive/sources/annonces-lan.js';
 import { creerModules, creerModule, proprietaireRoute, dossiersInterfaces, lireManifestesModules } from './prive/modules.js';
 import { creerCatalogueApps, empreinteDossierSync, lireDistribution, lireEtatCatalogue } from './prive/catalogue-apps.js';
 import { creerJournalConnexions, decrireConnexion } from './prive/journal-connexions.js';
 import { createServer } from 'node:http';
-import { nomsCameras } from './prive/sources/camera.js';
-import { cleRtsp, creerCamerasPortail } from './prive/sources/camera-portail.js';
-import { identifiantMaison } from './prive/sources/energie-maison.js';
-import { etatLumiereActuel, causeLumiere, LIBELLES_CAUSES } from './prive/sources/lumieres.js';
-import { creerReglagesAiDot } from './prive/sources/aidot-reglages.js';
+import { createRequire } from 'node:module';
+import { NOM_ICONE_BOUTIQUE } from './catalogue/validation.js';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync, unlinkSync } from 'node:fs';
@@ -22,42 +17,25 @@ import { CSP, enTetesSecurite, repondreJson, repondreErreur, lireJson, creerLimi
 import { creerStatique, empreinteDossiers } from './statique.js';
 import { creerStockage, projectionPublique, conteneursAttendus, SERVICES_PRIVES, FENETRES_SUPERVISION, MESURES_SUPERVISION } from './disposition.js';
 import { creerAuth, cookieSession, cookieEfface } from './auth.js';
-import { creerSondesServices } from './prive/sources/supervision-services.js';
-import { creerLecteurSauvegardes } from './prive/sources/sauvegardes.js';
 import { creerSuiviServices } from './supervision/services.js';
-import { creerInventaireReseau, TYPE_NOTIFICATION_RESEAU } from './supervision/inventaire-reseau.js';
 import { choixNotification, decrireSourcesNotifications } from './supervision/centre-notifications.js';
 import { creerEcheances } from './supervision/echeances.js';
-import { creerSondesEcheances } from './prive/sources/echeances.js';
 import { surveillerVigilance } from './supervision/vigilance.js';
 import { creerMeteo, creerVigilance } from './meteo.js';
 import { creerMedias } from './medias/index.js';
 import { creerSources } from './sources/index.js';
 import { fuseauRegional, jourCivil } from '../web/public/region.js';
-import { creerSondeVpn } from './prive/sources/vpn.js';
-import { creerSourcesPrivees } from './prive/sources/index.js';
-import { creerFreeboxPlayer } from './prive/sources/freebox-player.js';
-import { creerAppleTvCompanion, toucheAppleTvValide, texteAppleTvValide } from './prive/sources/appletv-native.js';
-import { presenterAppleTvCompanion } from './prive/sources/appareils-riches.js';
-import { ErreurSessionXbox } from './prive/sources/xbox-native.js';
-import { periodeCalendrier } from './prive/sources/services-riches.js';
-import { nomConteneurDetailValide } from './prive/sources/docker.js';
-import { creerCoffre } from './prive/coffre.js';
 import { creerMentions } from './mentions.js';
-import { creerActivite } from './prive/sources/activite.js';
-import { creerBoutique, NOM_ICONE_BOUTIQUE } from './prive/boutique.js';
 import { creerSalonsDiscord } from './supervision/webhooks.js';
-import { creerAcces, ACCES, VARIABLES_SALONS_DISCORD } from './prive/acces.js';
-import { creerCycleSupervision, creerNotifieur, destinationsSupervision } from './notifications.js';
 import { mesurerAvecFreebox } from './supervision/freebox.js';
 import { creerLecteurActiviteBilan } from './supervision/bilan.js';
 import paquet from '../package.json' with { type: 'json' };
 import donneesDefaut from '../data/disposition.defaut.json' with { type: 'json' };
 import { PAS } from './supervision/stockage.js';
-import { creerLecteurMachines } from './supervision/machines.js';
 import { mesureDemo } from './supervision/demo.js';
 import { creerCacheVitrine, presenterVitrine, trouverWidgetVitrine } from './vitrine.js';
 
+const charger = createRequire(import.meta.url);
 const RACINE = join(dirname(fileURLToPath(import.meta.url)), '..');
 const ROBOTS = 'User-agent: *\nDisallow: /\nContent-Signal: search=no, ai-input=no, ai-train=no\n';
 const SORTES = new Set(['recents', 'livres']);
@@ -95,6 +73,17 @@ export function creerApplication(opts = {}) {
   const roleDemande = opts.role || env.ROLE || 'tout';
   if (!['public', 'prive', 'unique', 'tout'].includes(roleDemande)) throw new Error('ROLE invalide : unique, public, prive ou tout');
   const role = roleDemande === 'unique' ? 'prive' : roleDemande;
+  // Comme le registre des modules, le chargement ESM synchrone conserve le contrat de creerApplication.
+  const {
+    creerEcouteAnnonces, nomsCameras, cleRtsp, creerCamerasPortail, identifiantMaison,
+    etatLumiereActuel, causeLumiere, LIBELLES_CAUSES, creerReglagesAiDot,
+    creerSondesServices, creerLecteurSauvegardes, creerInventaireReseau, TYPE_NOTIFICATION_RESEAU,
+    creerSondesEcheances, creerSondeVpn, creerSourcesPrivees, creerFreeboxPlayer,
+    creerAppleTvCompanion, toucheAppleTvValide, texteAppleTvValide, presenterAppleTvCompanion,
+    ErreurSessionXbox, periodeCalendrier, nomConteneurDetailValide, creerActivite,
+    creerBoutique, creerCycleSupervision, creerNotifieur, destinationsSupervision, creerLecteurMachines,
+    creerCoffre, creerAcces, ACCES, VARIABLES_SALONS_DISCORD, avecAppsServices,
+  } = role === 'public' ? {} : charger('./prive/demarrage.js');
   const journal = opts.journal || ((m) => console.log(new Date().toISOString() + ' ' + m));
   const dossierDonnees = opts.dossierDonnees || env.DATA_DIR || join(RACINE, 'data', 'runtime');
   if (role !== 'public') mkdirSync(dossierDonnees, { recursive: true, mode: 0o700 });
@@ -142,7 +131,7 @@ export function creerApplication(opts = {}) {
     lectureSeule: role === 'public', manifestes,
   });
   // Le conteneur public n'a ni mot de passe ni session : l'authentification n'y existe pas.
-  const notifieur = opts.notifieur || creerNotifieur({ env, journal });
+  const notifieur = role === 'public' ? null : (opts.notifieur || creerNotifieur({ env, journal }));
   // Les routes d’authentification transmettent leur résultat au centre privé.
   const alerter = (quoi, ip) => supervision?.notifierConnexion(quoi, ip);
   const cookieSecurise = env.COOKIE_SECURE === '1';
@@ -217,7 +206,7 @@ export function creerApplication(opts = {}) {
   const freeboxPlayer = coffre && creerFreeboxPlayer(envSources, { appeler: opts.fetchFreeboxPlayer, horloge: opts.horlogeTelecommande });
   const lireFuseau = () => fuseauRegional(stockage.lire().reglages);
   const sources = opts.sources || creerSources({ env: envSources, journal, lireFuseau });
-  if (!opts.sources) sources.prechauffer?.();
+  if (!opts.sources) sources.prechauffer?.({ synology: role !== 'public' });
   let activite = null;
   const privees = role === 'public' ? null : (opts.sourcesPrivees || creerSourcesPrivees({
     env, journal, coffre, dossierDonnees, releverLampes: (lampes, date) => activite?.releverTableaux({ lampes }, date),

@@ -9,6 +9,8 @@ import { mesureDemo } from '../supervision/demo.js';
 import { demoMachines } from '../supervision/machines.js';
 import { familleDe, natureDe, FORMATS_MACHINES, FORMATS_SERVICES, SERVICES_RICHES, formatsAppareil } from '../../web/public/services-modele.js';
 
+export { NOM_ICONE_BOUTIQUE } from '../catalogue/validation.js';
+
 const TAILLES = { petit: [2, 2], moyen: [4, 2], grand: [4, 4], enorme: [4, 6] };
 const CONNUS = {
   plex: ['Plex', 'Médias'], kavita: ['Kavita', 'Médias'], tautulli: ['Tautulli', 'Médias'],
@@ -48,7 +50,6 @@ const WIDGETS = [
 const GROUPES = { lecture: 'plex', 'media-recents': 'plex', 'media-classement': 'plex', 'media-historique': 'plex',
   'media-livres': 'kavita', 'prive-stats-freebox': 'freebox' };
 const FIXES = new Set([...SERVICES_PRIVES, ...Object.keys(ACCES), 'conteneur', ...WIDGETS.map(([id]) => id)]);
-export const NOM_ICONE_BOUTIQUE = /^[a-f0-9]{32}\.(png|jpg|webp)$/;
 const generique = '/assets/icons/portail.png';
 const erreur = (statut, message) => Object.assign(new Error(message), { statut });
 function objet(o) { return o && typeof o === 'object' && !Array.isArray(o); }
