@@ -10,7 +10,7 @@ import { el, svg, lienSur, arreterMinuteurs, jsonGet } from './dom.js';
 import { ouvrirAppAnimee } from './ouverture-app.js';
 import { coordonneesMeteo, sombreMaintenant } from './heure-apparence.js';
 import { appsRecentes, appsVisibles, bibliotheque, compterOuverture, noterAppRecente } from './bibliotheque.js';
-import { imageIconeApp } from './icones-apps.js';
+import { ICONES_SYSTEME, cheminIconeSysteme, imageIconeApp } from './icones-apps.js';
 import { fabriquerWidget, fabriquerPile, definirApps } from './widgets.js';
 import { fuseauReglages, localeReglages } from './region.js';
 
@@ -237,7 +237,7 @@ function rouePrincipale() {
 let observateurIconesSysteme;
 function tuileSysteme(id, classe, dessin) {
   const tuile = el('span', { classe: 'tuile' + (classe ? ' ' + classe : ''), 'aria-hidden': 'true' }, dessin);
-  if (Object.hasOwn(APPS_SOURCES, id)) return tuile;
+  if (Object.hasOwn(APPS_SOURCES, id) && !Object.hasOwn(ICONES_SYSTEME, id)) return tuile;
   const image = el('img', {
     classe: 'image-systeme', 'data-icone-systeme': id, alt: '', draggable: 'false', decoding: 'async',
     onload: () => tuile.classList.add('tuile-generee'),
@@ -265,12 +265,6 @@ function tuileSysteme(id, classe, dessin) {
   return tuile;
 }
 
-function cheminIconeSysteme(id, sombre) {
-  if (['freebox', 'synology', 'hp'].includes(id)) return `/assets/icons-v2/apps/${id}${sombre ? '-sombre' : ''}-180.png`;
-  const icone = id === 'electricite' ? 'maison' : id;
-  return `/assets/icons-v2/systeme/${icone}${sombre ? '-sombre' : ''}-180.png`;
-}
-
 export function iconeSysteme(id, { dansDock = false, action } = {}) {
   const d = SYSTEME[id];
   const libelle = libelleSysteme(id);
@@ -287,7 +281,7 @@ export function iconeSysteme(id, { dansDock = false, action } = {}) {
   }
   const dessin = id === 'reglages' ? rouePrincipale() : svg('svg', { viewBox: '0 0 24 24', class: 'ico-systeme', 'aria-hidden': 'true' }, d.chemins.map((c) => svg('path', { d: c })));
   return el('button', attributs,
-    id === 'actualites' ? el('span', { classe: 'tuile actualites-icone', 'aria-hidden': 'true' }, dessin) : tuileSysteme(id, d.couleur, dessin),
+    tuileSysteme(id, id === 'actualites' ? 'actualites-icone' : d.couleur, dessin),
     id === 'actualites' ? el('span', { classe: 'actualites-pastille', hidden: true, 'aria-hidden': 'true' }) : null, dansDock ? null : el('span', { classe: 'etiquette', texte: libelle }));
 }
 

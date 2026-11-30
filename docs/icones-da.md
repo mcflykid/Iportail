@@ -37,7 +37,24 @@ Le rendu utilise Chromium sans interface (variable `CHROMIUM`, sinon celui de Pl
 
 ## Reste à faire hors de ce périmètre
 
-Actualités, Calendrier, Météo, Horloge, Serveur, Réseau, PlayStation, Xbox, Apple TV et HP DeskJet restent dessinés en SVG par `web/public/affichage.js` (`SYSTEME`, `APPS_SOURCES`) sur les fonds de `web/public/style.css`. Les décliner dans cette famille demande de brancher des PNG dans `cheminIconeSysteme()` et `tuileSysteme()` : fichiers partagés par la refonte « Harmoniser la direction artistique des apps iPortail ». À faire une fois cette branche intégrée ; les entrées se déclarent dans `ICONES` de `outils/icones/famille.mjs`.
+Calendrier (tuile datée dynamique) et HP DeskJet restent dessinés par `web/public/affichage.js` (`SYSTEME`, `APPS_SOURCES`) ou par leur logo. Une app native entre dans la famille en trois gestes : une entrée dans `ICONES` (`outils/icones/famille.mjs`), les PNG générés, puis son identifiant dans `ICONES_SYSTEME` (`web/public/icones-apps.js`), qui sert à `cheminIconeSysteme()` et `tuileSysteme()`. Le tracé SVG d’origine reste le repli si le PNG ne charge pas.
+
+## Huit apps natives redessinées
+
+Apple TV, Atelier 3D, PlayStation, Serveur, Xbox, Actualités, Météo et Horloge ont leur pictogramme dans la famille. Les silhouettes s’inspirent des repères d’usage de chaque appareil ou service, sans reprendre de logo ni de visuel de marque (références consultées en lecture seule, aucun fichier copié).
+
+| Icône | Rôle (fond) | Dessin | Signature | Dossier |
+| --- | --- | --- | --- | --- |
+| Apple TV | contenu (violet) | boîtier plat + télécommande à pavé tactile | lecture + pavé plein | `apps` |
+| Atelier 3D | fabrique (cuivre) | portique d’imprimante, buse et couches empilées | buse pleine | `apps` |
+| PlayStation | console (bleu) | manette large, croix directionnelle | quatre symboles de face | `apps` |
+| Serveur | système (ardoise) | deux unités de rack et socle | voyants de supervision | `apps` |
+| Xbox | jeu (vert) | sphère barrée d’un X courbe | X plein | `apps` |
+| Actualités | édition (rouge) | journal plié, manchette et colonnes | manchette pleine | `systeme` |
+| Météo | ciel (bleu) | soleil derrière un nuage | soleil plein | `apps` |
+| Horloge | temps (graphite) | cadran 10 h 10, quatre repères | axe plein orange | `apps` |
+
+PlayStation (manette, bleu) et Xbox (sphère, vert) diffèrent par la silhouette et le ton ; Apple TV (boîtier + télécommande, violet) ne se confond pas avec TV (antenne, sarcelle). Six rôles ont été ajoutés à `PALETTE` : `console`, `jeu`, `edition`, `ciel`, `temps`, `fabrique`, avec les mêmes seuils de contraste. Les identifiants, libellés, dispositions et choix d’icônes enregistrés sont inchangés.
 
 ## Kavita, Seerr et TV (reconnaissance)
 

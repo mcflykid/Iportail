@@ -10,7 +10,7 @@ const racine = new URL('../assets/icons-v2/', import.meta.url);
 const empreinte = (chemin) => createHash('sha256').update(readFileSync(new URL(chemin, racine))).digest('hex');
 
 test('la famille couvre les gabarits génériques et les icônes d’apps jugées peu reconnaissables', () => {
-  assert.deepEqual(Object.keys(ICONES).sort(), ['bibliotheque', 'fichiers', 'homeassistant', 'kavita', 'maison', 'plex', 'reglages', 'seerr', 'tv']);
+  assert.deepEqual(Object.keys(ICONES).sort(), ['actualites', 'appletv', 'atelier3d', 'bibliotheque', 'fichiers', 'homeassistant', 'horloge', 'kavita', 'maison', 'meteo', 'playstation', 'plex', 'reglages', 'seerr', 'serveur', 'tv', 'xbox']);
   // Les identifiants du registre ne changent pas : plex et homeassistant gardent leur entrée et leurs alias.
   assert.deepEqual(ICONES_APPS.plex, ['Plex', 'plex.png']);
   assert.deepEqual(ICONES_APPS.homeassistant, ['Home Assistant', 'home-assistant.svg', 'homeassistant.svg']);

@@ -6,6 +6,19 @@ const dossierAncien = '/assets/icons/';
 export const ICONE_TV = baseTV + '.png';
 const FICHIERS_TV = /^\/assets\/icons-v2\/divers\/tv(?:-sombre)?(?:-180)?\.png$/;
 
+// Apps natives et système dont la tuile est un PNG de la famille iPortail : identifiant → dossier de assets/icons-v2.
+// Chacune a ses quatre fichiers (clair/sombre, 1024 et 180). Sans image chargée, le tracé SVG de la tuile reste affiché.
+export const ICONES_SYSTEME = Object.freeze({
+  reglages: 'systeme', bibliotheque: 'systeme', fichiers: 'systeme', maison: 'systeme', actualites: 'systeme',
+  freebox: 'apps', synology: 'apps', hp: 'apps',
+  appletv: 'apps', atelier3d: 'apps', playstation: 'apps', serveur: 'apps', xbox: 'apps', meteo: 'apps', horloge: 'apps',
+});
+
+export function cheminIconeSysteme(id, sombre) {
+  const icone = id === 'electricite' ? 'maison' : id;   // l’énergie réutilise l’icône Maison
+  return `/assets/icons-v2/${ICONES_SYSTEME[icone] ?? 'systeme'}/${icone}${sombre ? '-sombre' : ''}-180.png`;
+}
+
 // Le premier fichier d’origine sert aussi de secours à une icône choisie dans l’éditeur.
 export const ICONES_APPS = Object.freeze({
   plex: ['Plex', 'plex.png'],

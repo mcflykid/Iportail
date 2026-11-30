@@ -110,8 +110,8 @@ function verifierVariantes(repertoire, noms) {
   }
 }
 
-test('les quatre icônes système existent en clair et en sombre dans les deux tailles PNG', () => {
-  const noms = ['reglages', 'bibliotheque', 'fichiers', 'maison'];
+test('les icônes système existent en clair et en sombre dans les deux tailles PNG', () => {
+  const noms = ['reglages', 'bibliotheque', 'fichiers', 'maison', 'actualites'];
   assert.equal(readdirSync(new URL('systeme/', dossier)).length, noms.length * 4);
   verifierVariantes('systeme', noms);
 });
@@ -135,8 +135,9 @@ test('les apps du registre ont leurs quatre PNG et résolvent le thème sans mod
   const { ICONES_APPS, cheminIconeApp } = await import('../web/public/icones-apps.js');
   const ids = 'plex kavita seerr qbittorrent homeassistant tautulli prowlarr sonarr radarr profilarr agregarr posterizarr synology freebox hp netgear dockhand'.split(' ');
   assert.deepEqual(Object.keys(ICONES_APPS).sort(), ids.sort());
+  const natives = ['appletv', 'atelier3d', 'playstation', 'serveur', 'xbox', 'meteo', 'horloge'];   // voir test/icones-natives.test.js
   const actifs = readdirSync(new URL('apps/', dossier));
-  assert.equal(actifs.length, ids.length * 4);
+  assert.equal(actifs.length, (ids.length + natives.length) * 4);
   verifierVariantes('apps', ids);
   const disposition = JSON.parse(readFileSync(new URL('../data/disposition.defaut.json', import.meta.url)));
   for (const id of ids) {

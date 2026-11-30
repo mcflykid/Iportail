@@ -430,8 +430,15 @@ export function reglagesNotifications({ ctx, info, page, ouvrir, ouvrirHistoriqu
     const cle = id === 'nexus' ? 'admin' : id;
     const chemin = modele.apps[cle]?.icone;
     if (chemin) return imageIconeApp(chemin, { classe: 'ios-pict photo' }, { id: cle });
-    const image = module ? iconeSysteme(module).querySelector('img') : null;
-    if (image) { image.classList.add('ios-pict', 'photo'); return image; }
+    const tuile = module ? iconeSysteme(module).querySelector('.tuile') : null;
+    const image = tuile?.querySelector('img');
+    if (image) {
+      image.classList.add('ios-pict', 'photo');
+      // Si le PNG ne charge pas, la ligne reprend le tracé SVG de secours resté dans la tuile d’origine.
+      const trace = tuile.querySelector('svg');
+      if (trace) image.addEventListener('error', () => image.replaceWith(el('span', { classe: 'ios-pict', 'data-c': 'ardoise' }, trace)), { once: true });
+      return image;
+    }
     const [trace, couleur] = ICONES_THEMES[id] ?? ['liste', 'indigo'];
     return pict(trace, couleur);
   };
