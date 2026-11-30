@@ -73,14 +73,15 @@ const tuiles = (mesures, outils, grille) => el('div', { classe: 'metriques metri
 function contenuArr(donnees, nom, h, petit, outils) {
   const { sante, file, sorties, compteurs } = donnees;
   const prowlarr = nom === 'prowlarr';
-  const mesures = [['Alertes', sante?.alertes], [prowlarr ? 'Indexeurs bloqués' : 'Alertes indexeurs', sante?.indexeurs]];
+  const mesures = prowlarr ? [['Alertes', sante?.alertes], ['Indexeurs bloqués', sante?.indexeurs]] : compteurs ?? [];
   if (prowlarr) {
     const valeurs = compteurs ?? [['Captures', null], ['Requêtes', null], ['Captures échouées', null], ['Demandes échouées', null]];
     mesures.push(...(petit ? valeurs.slice(2) : valeurs));
-  } else mesures.push(['Disque libre', sante?.libre, 'o']);
+  }
   const disponible = mesures.some(([, v]) => v != null);
   const grand = h >= 4 && !prowlarr;
-  const resume = disponible ? tuiles(mesures, outils, prowlarr && !petit ? 'six' : '') : message(INDISPONIBLE);
+  const grille = prowlarr ? (petit ? '' : 'six') : 'arr';
+  const resume = disponible ? tuiles(mesures, outils, grille) : message(INDISPONIBLE);
   if (!grand || !disponible && file == null && sorties == null) return resume;
   const parPage = h >= 6 ? 7 : 4;
   const transferer = (e) => ligne(e.titre, [outils.formater(e.progression, '%'), outils.formater(e.debit, 'o/s'), dureeCourte(e.restant)].join(' · '));

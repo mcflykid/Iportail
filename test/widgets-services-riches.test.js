@@ -35,18 +35,74 @@ test('Sonarr normalise la file et partage les sorties sur sept jours avec le Cal
       })));
     },
     '/api/v3/health': [{ source: 'IndexerStatusCheck', type: 'error', message: 'Adresse http://service.invalid' }],
-    '/api/v3/diskspace': [{ path: '/volume/interne', freeSpace: 450, totalSpace: 900 }],
   });
   const resultat = await privees.lireServiceRiche('sonarr');
   assert.deepEqual(resultat.file, [{ titre: 'Épisode test', progression: 50, debit: 50, restant: 30 }]);
   assert.equal(resultat.sante.alertes, 1);
   assert.equal(resultat.sante.indexeurs, 1);
-  assert.equal(resultat.sante.libre, 450);
+  assert.equal(resultat.sante.libre, null);
   assert.deepEqual(await privees.lire('sorties', 'sonarr'), { demo: false, elements: resultat.sorties });
   assert.equal(resultat.sorties.length, 1);
   assert.equal(resultat.sorties[0].date, decalerJour(debut, 1));
   assert.equal(resultat.sorties[0].type, 'serie');
   assert.doesNotMatch(JSON.stringify(resultat), /service\.invalid|volume\/interne|cle-fictive/);
+});
+
+test('les formats Sonarr partagent les compteurs du lecteur simple, y compris les zéros et les trous', async () => {
+  let appelsFile = 0;
+  const privees = sources('sonarr', {
+    '/api/v3/queue': () => { appelsFile++; return Response.json({ totalRecords: 0 }); },
+    '/api/v3/wanted/missing': {},
+    '/api/v3/series': [],
+  });
+  const [compact, complet, simple] = await Promise.all([
+    privees.lireServiceRiche('sonarr', { format: 'compact' }),
+    privees.lireServiceRiche('sonarr'),
+    privees.lire('service', 'sonarr'),
+  ]);
+  assert.deepEqual(compact.compteurs, [['Recherché', null], ['En attente', 0], ['Séries', 0]]);
+  assert.deepEqual(complet.compteurs, compact.compteurs);
+  assert.deepEqual(simple.valeurs.map(({ libelle, valeur }) => [libelle, valeur]), compact.compteurs);
+  assert.equal(appelsFile, 1);
+});
+
+test('la configuration Boutique de Radarr partage le résumé entre les formats', async () => {
+  const privees = sources('radarr', {});
+  const appels = [];
+  const config = {
+    url: 'http://boutique.invalid', cle: CLE,
+    async lireJson(adresse) {
+      const url = new globalThis.URL(adresse);
+      assert.equal(url.origin, 'http://boutique.invalid');
+      appels.push(url.pathname);
+      if (url.pathname === '/api/v3/queue/status') return { totalCount: 0 };
+      if (url.pathname === '/api/v3/movie') return [{ monitored: true, hasFile: false, isAvailable: true }];
+      return [];
+    },
+  };
+  const [compact, complet] = await Promise.all([
+    privees.lireServiceRiche('radarr', { format: 'compact', config }),
+    privees.lireServiceRiche('radarr', { config }),
+  ]);
+  assert.equal(compact.demo, false);
+  assert.deepEqual(compact.compteurs, [['Recherché', 1], ['Manquant', 1], ['En attente', 0], ['Films', 0]]);
+  assert.deepEqual(complet.compteurs, compact.compteurs);
+  assert.equal(appels.filter((chemin) => chemin === '/api/v3/movie').length, 1);
+  assert.equal(appels.filter((chemin) => chemin === '/api/v3/queue/status').length, 1);
+  assert.ok(!appels.includes('/api/v3/diskspace'));
+});
+
+test('Radarr conserve les compteurs indépendants quand la disponibilité ou la file manque', async () => {
+  const partiel = await sources('radarr', {
+    '/api/v3/movie': [{ monitored: true, hasFile: false }, { monitored: false, hasFile: true }],
+  }).lireServiceRiche('radarr');
+  assert.deepEqual(partiel.compteurs, [['Recherché', null], ['Manquant', 1], ['En attente', null], ['Films', 1]]);
+  const vide = await sources('radarr', {
+    '/api/v3/movie': [], '/api/v3/queue/status': { totalCount: 0 },
+  }).lireServiceRiche('radarr');
+  assert.deepEqual(vide.compteurs.map(([, v]) => v), [0, 0, 0, 0]);
+  const panne = await sources('radarr', {}).lireServiceRiche('radarr');
+  assert.deepEqual(panne.compteurs.map(([, v]) => v), [null, null, null, null]);
 });
 
 test('Prowlarr additionne les deux orthographes et préfère le champ officiel lorsqu’ils coexistent', async () => {
@@ -91,12 +147,11 @@ test('Radarr distingue les dates cinéma, numérique et physique, avec une file 
     '/api/v3/calendar': [{ title: 'Film test', inCinemas: date, digitalRelease: decalerJour(date, 1),
       physicalRelease: decalerJour(date, 2) }],
     '/api/v3/health': [],
-    '/api/v3/diskspace': [{ freeSpace: 990, totalSpace: 1000 }, { freeSpace: 150, totalSpace: 500 }],
   });
   const data = await privees.lireServiceRiche('radarr');
   assert.deepEqual(data.file, []);
   assert.deepEqual(data.sorties.map(({ detail }) => detail), ['Au cinéma', 'En numérique', 'En physique']);
-  assert.equal(data.sante.libre, 150);
+  assert.equal(data.sante.libre, null);
 });
 
 test('Gluetun relève le port transféré et sait lire la route historique', async () => {

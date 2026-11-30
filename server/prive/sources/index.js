@@ -24,7 +24,7 @@ import { creerLumieres, commanderLumiere, DEMO_LUMIERES, lampesPourEnergie } fro
 import { creerFichesConteneurs, creerConteneurs, creerInventaireSupervision } from './docker.js';
 import { sonderSmbSynology } from '../../supervision/synology.js';
 import { creerLecteurConnecte, creerLecteurInfrastructure, creerLecteurSynologySupervision, creerLecteurDockhandSupervision, DEMO_INFRASTRUCTURE } from './infrastructure.js';
-import { comparerSorties, creerLecteurServiceRiche, demoServiceRiche } from './services-riches.js';
+import { comparerSorties, creerLecteurServiceRiche, demoServiceRiche, sonarrRadarrDemo } from './services-riches.js';
 import { decalerJour, jourParis } from '../../sources/commun.js';
 import { SERVICES_RICHES } from '../../../web/public/services-modele.js';
 import { creerLecteurService } from './services.js';
@@ -69,8 +69,7 @@ const DEMO_SERVICES = {
   gluetun: [['IP publique', '203.0.113.11'], ['Région', 'Hollande-Septentrionale'], ['Pays', 'Pays-Bas'], ['Port ouvert', 42001]],
   qbittorrent: [['En téléchargement', 5], ['Réception', 12_400_000, 'o/s'], ['En partage', 18], ['Envoi', 1_800_000, 'o/s']],
   prowlarr: [['Captures', 1149], ['Requêtes', 1850], ['Captures échouées', 21], ['Demandes échouées', 6]],
-  sonarr: [['Recherché', 7], ['En attente', 2], ['Séries', 87]],
-  radarr: [['Recherché', 3], ['Manquant', 6], ['En attente', 1], ['Films', 154]],
+  ...sonarrRadarrDemo,
   seerr: [['En attente', 2], ['Validées', 41], ['Complétées', 38]],
   posterizarr: [['Affiches', 1072], ['Saisons', 640]],
   ...DEMO_INFRASTRUCTURE,
@@ -255,11 +254,13 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
       const resultat = await lire(format === 'compact' ? 'compact' : 'resume');
       return { demo, compteurs: resultat?.compteurs ?? null, demandes: resultat?.demandes ?? null };
     }
-    const [resume, file, sorties] = await Promise.all([
+    const [resume, file, sorties, compteurs] = await Promise.all([
       lire('resume'), format === 'complet' && nom !== 'prowlarr' ? lire('file') : null,
       format === 'complet' && nom !== 'prowlarr' ? lire('sorties') : null,
+      // Les cartes et le lecteur simple partagent le même chargement et son cache.
+      !demo && !config && nom !== 'prowlarr' ? obtenirService(nom).charger().catch(() => null) : null,
     ]);
-    return { demo, sante: resume?.sante ?? null, compteurs: resume?.compteurs ?? null, file, sorties };
+    return { demo, sante: resume?.sante ?? null, compteurs: compteurs ?? resume?.compteurs ?? null, file, sorties };
   }
 
   async function lireSorties(choix, obtenirConfig = () => undefined) {
@@ -455,7 +456,11 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
       if (nom === 'service' && Object.hasOwn(DEMO_SERVICES, arg)) {
         const { charger } = obtenirService(arg);
         if (!charger) return presenterService(arg, DEMO_SERVICES[arg], true, avatars.demo(arg));
-        return presenterService(arg, await charger(), false);
+        const mesures = await charger();
+        if (['sonarr', 'radarr'].includes(arg) && mesures.every(([, valeur]) => valeur == null)) {
+          throw Object.assign(new Error('Source privée indisponible'), { statut: 503 });
+        }
+        return presenterService(arg, mesures, false);
       }
       if (nom === 'serveur' && cartesServeurs.has(arg)) return cartesServeurs.get(arg)();
       if (nom === 'reseau') return appareilsNatifs().reseau();

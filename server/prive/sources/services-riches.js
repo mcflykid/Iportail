@@ -4,7 +4,7 @@ import { requeteJson } from '../../catalogue/transport.js';
 import { lireSecret } from '../../medias/secret.js';
 import { liste } from './mesures.js';
 
-import { prowlarr as lireCompteursProwlarr } from './services.js';
+import { prowlarr as lireCompteursProwlarr, sonarr as lireCompteursSonarr, radarr as lireCompteursRadarr } from './services.js';
 const HEURE = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const ISO_INSTANT = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/i;
 const instant = (v) => typeof v === 'string' && ISO_INSTANT.test(v) ? Date.parse(v) : NaN;
@@ -91,17 +91,14 @@ async function lireCalendrier(json, secret, sonarr, maintenant, fenetre) {
 
 async function lireSante(json, prowlarr, maintenant) {
   const prefixe = prowlarr ? '/api/v1/' : '/api/v3/';
-  const [sante, volumes, blocages] = await Promise.all([
+  const [sante, blocages] = await Promise.all([
     lireBloc(json(prefixe + 'health').then(liste)),
-    prowlarr ? null : lireBloc(json(prefixe + 'diskspace').then(liste)),
     prowlarr ? lireBloc(json(prefixe + 'indexerstatus').then(liste)) : null,
   ]);
   const alertes = sante?.filter((ligne) => ['warning', 'error'].includes(ligne?.type));
-  const libres = (volumes ?? []).flatMap((v) => quantite(v?.freeSpace) !== null &&
-    quantite(v?.totalSpace) !== null && v.totalSpace >= v.freeSpace ? [v.freeSpace] : []);
   const indexeurs = prowlarr ? blocages?.filter((v) => instant(v?.disabledTill) > maintenant).length
     : alertes?.filter((v) => ['IndexerStatusCheck', 'IndexerLongTermStatusCheck'].includes(v.source)).length;
-  return { alertes: alertes?.length ?? null, libre: libres.length ? Math.min(...libres) : null, indexeurs: indexeurs ?? null };
+  return { alertes: alertes?.length ?? null, libre: null, indexeurs: indexeurs ?? null };
 }
 
 async function titreDemande(r, json, secret, medias) {
@@ -181,12 +178,19 @@ export function creerLecteurServiceRiche(nom, env, appeler, config) {
     if (section === 'sorties') return lireCalendrier(json, cle, sonarr, maintenant);
     if (section === 'file') return lireFile(json, cle, sonarr, maintenant);
     if (nom === 'seerr') return lireSeerr(json, cle, section !== 'compact');
+    const lireArr = sonarr ? lireCompteursSonarr : lireCompteursRadarr;
     const [sante, compteurs] = await Promise.all([
-      lireSante(json, prowlarr, maintenant), prowlarr ? lireBloc(lireCompteursProwlarr(json)) : null,
+      lireSante(json, prowlarr, maintenant), prowlarr ? lireBloc(lireCompteursProwlarr(json))
+        : config ? lireBloc(lireArr(json)) : null,
     ]);
     return { sante, compteurs };
   };
 }
+
+export const sonarrRadarrDemo = {
+  sonarr: [['Recherché', 7], ['En attente', 2], ['Séries', 87]],
+  radarr: [['Recherché', 3], ['Manquant', 6], ['En attente', 1], ['Films', 154]],
+};
 
 export function demoServiceRiche(nom, section) {
   if (section === 'sorties') return Array.from({ length: 7 }, (_, i) => ({
@@ -204,6 +208,6 @@ export function demoServiceRiche(nom, section) {
       titre: 'Demande de démonstration ' + (i + 1), demandeur: ['Camille', 'Lou', 'Alex'][i % 3], date: decalerJour(jourParis(), -i),
     })),
   };
-  return { sante: { alertes: 2, indexeurs: 1, libre: nom === 'prowlarr' ? null : 420_000_000_000 },
-    compteurs: nom === 'prowlarr' ? [['Captures', 1149], ['Requêtes', 1850], ['Captures échouées', 21], ['Demandes échouées', 6]] : null };
+  return { sante: { alertes: 2, indexeurs: 1, libre: null },
+    compteurs: nom === 'prowlarr' ? [['Captures', 1149], ['Requêtes', 1850], ['Captures échouées', 21], ['Demandes échouées', 6]] : sonarrRadarrDemo[nom] };
 }

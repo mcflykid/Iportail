@@ -2021,6 +2021,9 @@ button.notification-annonce { align-items: start; }
 .prive-carte.conteneur.carte-riche.large .metriques.metriques-service.riche-mesures:has(> :nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .prive-carte.conteneur.carte-riche.petit .metriques.metriques-service.riche-mesures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .prive-carte.conteneur.carte-riche.petit .riche-mesures > :nth-child(3):last-child { grid-column: 1 / -1; }
+.prive-carte.conteneur.carte-riche.petit .metriques.metriques-service.riche-mesures[data-grille="arr"] > .metrique { padding-inline: 1px; }
+.prive-carte.conteneur.carte-riche.petit:has(.riche-mesures[data-grille="arr"]) { padding-inline: 10px; }
+.prive-carte.conteneur.carte-riche.petit .metriques.metriques-service.riche-mesures[data-grille="arr"] > .metrique > .lib { flex-shrink: 0; white-space: normal; }
 .prive-carte.conteneur.carte-riche .metriques.metriques-service.riche-mesures[data-grille="six"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .prive-carte.conteneur.carte-riche.petit .metriques.metriques-service.riche-mesures[data-grille="compteur"] { grid-template-columns: minmax(0, 1fr); }
 .prive-carte.conteneur.carte-riche.petit .metriques.metriques-service.riche-mesures[data-grille="compteur"] .metrique > b { font-size: 33px; }

@@ -142,6 +142,14 @@ for (const theme of ['clair', 'sombre']) {
     }
   }
 }
+for (const carte of [sonarrService, ...cartes.filter(({ service, w, h }) =>
+  ['sonarr', 'radarr'].includes(service) && w === 4 && h <= 4).map(({ cadre }) => cadre.firstElementChild)]) {
+  const radarr = carte.querySelector('h3').textContent.trim() === 'Radarr';
+  const libelles = [...carte.querySelectorAll('.riche-mesures .lib')].map((n) => n.textContent);
+  const attendus = radarr ? ['Recherché', 'Manquant', 'En attente', 'Films'] : ['Recherché', 'En attente', 'Séries'];
+  verifie(libelles.join('|') === attendus.join('|'), 'Compteurs Homepage · ' + carte.querySelector('h3').textContent);
+  verifie(!carte.textContent.includes('Disque libre'), 'Sans disque libre');
+}
 verifie(Boolean(serviceVisible(sonarrService)) && !bloc(sonarrService), 'Service seulement en Petit');
 verifie(bloc(sonarrDocker)?.children.length === 4 && !serviceVisible(sonarrDocker), 'Conteneur seulement dans le catalogue');
 if (bloc(sonarrDebit)) verifie(valeurs(sonarrDebit).slice(2).join('|') === '9,6 Ko/s|3,2 Ko/s', 'Débits Docker formatés');

@@ -93,29 +93,39 @@ export async function prowlarr(json) {
       ?? rapport?.[champ.replace('Failed', 'Fail')]), 0))]);
 }
 
-async function sonarr(json) {
-  const [file, manquants, series] = await Promise.all([
-    json('/api/v3/queue' + PAGINATION), json('/api/v3/wanted/missing' + PAGINATION), json('/api/v3/series'),
+const lireMesure = (promesse, transformer) => promesse.then(transformer).catch(() => null);
+
+export async function sonarr(json) {
+  const [recherches, attente, series] = await Promise.all([
+    lireMesure(json('/api/v3/wanted/missing' + PAGINATION), (v) => compteur(v?.totalRecords)),
+    lireMesure(json('/api/v3/queue' + PAGINATION), (v) => compteur(v?.totalRecords)),
+    lireMesure(json('/api/v3/series'), (v) => liste(v).length),
   ]);
-  return [['Recherché', compteur(manquants?.totalRecords)], ['En attente', compteur(file?.totalRecords)],
-    ['Séries', liste(series).length]];
+  return [['Recherché', recherches], ['En attente', attente], ['Séries', series]];
 }
 
-async function radarr(json) {
-  const [file, films] = await Promise.all([
-    json('/api/v3/queue/status'), json('/api/v3/movie'),
-  ]);
+function compterFilms(films) {
   let recherches = 0, manquants = 0, avecFichier = 0;
   for (const film of liste(films)) {
-    if (typeof film?.hasFile !== 'boolean' || typeof film.monitored !== 'boolean') throw new Error('Film Radarr invalide');
+    if (typeof film?.hasFile !== 'boolean') throw new Error('Film Radarr invalide');
     if (film.hasFile) avecFichier++;
+    else if (typeof film.monitored !== 'boolean') recherches = manquants = null;
     else if (film.monitored) {
-      manquants++;
-      if (film.isAvailable === true) recherches++;
+      if (manquants !== null) manquants++;
+      if (typeof film.isAvailable !== 'boolean') recherches = null;
+      else if (film.isAvailable && recherches !== null) recherches++;
     }
   }
-  return [['Recherché', recherches], ['Manquant', manquants],
-    ['En attente', compteur(file?.totalCount)], ['Films', avecFichier]];
+  return { recherches, manquants, avecFichier };
+}
+
+export async function radarr(json) {
+  const [attente, films] = await Promise.all([
+    lireMesure(json('/api/v3/queue/status'), (v) => compteur(v?.totalCount)),
+    lireMesure(json('/api/v3/movie'), compterFilms),
+  ]);
+  return [['Recherché', films?.recherches ?? null], ['Manquant', films?.manquants ?? null],
+    ['En attente', attente], ['Films', films?.avecFichier ?? null]];
 }
 
 async function seerr(json) {
