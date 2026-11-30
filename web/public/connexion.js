@@ -8,7 +8,7 @@ let csrf = null;
 const sessionsNavigateur = typeof window !== 'undefined' && typeof window.BroadcastChannel === 'function'
   ? new window.BroadcastChannel('iportail-session') : null;
 sessionsNavigateur?.addEventListener('message', ({ data }) => {
-  if (data === 'deconnexion') renouvelerContextesPrives(false);
+  if (data === 'deconnexion') window.dispatchEvent(new Event('session-expiree'));
 });
 
 export const setCsrf = (v) => {

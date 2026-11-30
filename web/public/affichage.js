@@ -261,7 +261,7 @@ function tuileSysteme(id, classe, dessin) {
 }
 
 function cheminIconeSysteme(id, sombre) {
-  if (id === 'freebox' || id === 'synology') return `/assets/icons-v2/apps/${id}${sombre ? '-sombre' : ''}-180.png`;
+  if (['freebox', 'synology', 'hp'].includes(id)) return `/assets/icons-v2/apps/${id}${sombre ? '-sombre' : ''}-180.png`;
   const icone = id === 'electricite' ? 'maison' : id;
   return `/assets/icons-v2/systeme/${icone}${sombre ? '-sombre' : ''}-180.png`;
 }

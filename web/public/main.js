@@ -32,7 +32,7 @@ async function ouvrirFichiers(options) {
 
 let vueEditeur = null, actionEditeur = null, fermerMenu = () => {};
 let dernierePublique, repriseSession, nomAdministrateur, centreNotifications, centreControle;
-let fenetreVisiteur;
+let fenetreVisiteur, versionSession = 0;
 let disposition = null, deverrouille = false, enEdition = false, privees = false, recherche, verrouillageEnCours = false;
 
 const avis = (texte) => {
@@ -53,7 +53,7 @@ function actualiserCentre() {
       const masquer = privees && !visibles;
       privees = Boolean(visibles);
       if (masquer) fermerFenetresPrivees();
-      memoirePrivees(privees); appliquerReglages(); afficher();
+      memoriserMasquagePrivees(!privees); appliquerReglages(); afficher();
     },
     ouvrirReglages: () => ouvrirReglages(),
     ouvrirNotifications: () => centreNotifications?.ouvrir(),
@@ -86,9 +86,18 @@ function afficher() {
 // En modification, le CSS fait s'effacer le cadenas en fondu pendant que la pastille « Terminer » prend sa place.
 function majCadenas() { const c = $('cadenas'); if (c) c.hidden = !deverrouille; document.body.classList.toggle('session-ouverte', deverrouille); }
 
-// Le choix « Pages privées » (affichées ou non) est retenu pendant la session, même si on recharge la page ; il s'efface quand la session se ferme.
-const memoirePrivees = (v) => { try { if (v) sessionStorage.setItem('nexus-privees', '1'); else sessionStorage.removeItem('nexus-privees'); } catch { /* stockage indisponible : le choix n'est simplement pas retenu */ } };
-const priveesRetenues = () => { try { return sessionStorage.getItem('nexus-privees') === '1'; } catch { return false; } };
+// Seul le masquage volontaire est conservé lors du rechargement de l’onglet.
+function memoriserMasquagePrivees(masquees) {
+  try {
+    if (masquees) sessionStorage.setItem('nexus-privees', '0');
+    else sessionStorage.removeItem('nexus-privees');
+  } catch { /* stockage indisponible */ }
+}
+
+function masquagePriveesRetenu() {
+  try { return sessionStorage.getItem('nexus-privees') === '0'; }
+  catch { return false; }
+}
 
 // Les fenêtres s'ouvrent depuis l'élément touché (comme l'ouverture d'une app sur iPad) : on mémorise son centre.
 function origineAnimation(n) { if (!n) return; const r = n.getBoundingClientRect(); document.documentElement.style.setProperty('--origine', `${Math.round(r.left + r.width / 2)}px ${Math.round(r.top + r.height / 2)}px`); }
@@ -111,13 +120,20 @@ async function chargerPublic() {
 // La disposition complète reste en mémoire pendant la session. Son affichage privé dépend du commutateur.
 async function reprendreSession(e, { restaurerPrivees = false } = {}) {
   if (!e?.connecte) return false;
-  setCsrf(e.csrf);
+  if (!restaurerPrivees) memoriserMasquagePrivees(false);
+  const version = versionSession;
   const r = await api('disposition');
-  if (!r.ok) { setCsrf(null); return false; }
+  if (version !== versionSession) return false;
+  if (!r.ok || !Array.isArray(r.donnees?.pages)) {
+    setCsrf(null);
+    if (r.statut === 401) memoriserMasquagePrivees(false);
+    return false;
+  }
+  setCsrf(e.csrf);
   disposition = r.donnees;
   definirModules(disposition.modulesActifs);
   nomAdministrateur = e.nomAdministrateur;
-  privees = restaurerPrivees && priveesRetenues();
+  privees = !(restaurerPrivees && masquagePriveesRetenu());
   deverrouille = true;
   appliquerReglages();
   afficher();
@@ -130,7 +146,7 @@ async function reverrouiller(message, retourReglages = false) {
   privees = false;
   nomAdministrateur = null;
   setCsrf(null);
-  memoirePrivees(false);
+  memoriserMasquagePrivees(false);
   centreNotifications?.actualiser(false);
   centreControle?.actualiser(false);
   fermerFenetresPrivees();
@@ -218,9 +234,11 @@ async function ouvrirReglages({ edition = false, actionInitiale, page } = {}) {
       document.head.append(el('link', { rel: 'stylesheet', href: '/admin/app/editeur.css' }));
     }
     const { lancerEditeur } = await import('/admin/app/editeur.js');
+    if (!deverrouille) { enEdition = false; return; }
     lancerEditeur({
       disposition, privees, nomAdministrateur, demarrerEnEdition: edition, actionInitiale, surMenu: (f) => { actionEditeur = f; },
       ouvrirCentreNotifications: () => centreNotifications?.ouvrir(),
+      surChoixPrivees: (visibles) => memoriserMasquagePrivees(!visibles),
       pageReglages: page, surVue: (modele, privees) => { vueEditeur = { modele, privees }; actualiserCentre(); },
       surFin: (d, visibles) => {
         vueEditeur = null; enEdition = false;
@@ -229,7 +247,7 @@ async function ouvrirReglages({ edition = false, actionInitiale, page } = {}) {
         const masquerPrivees = privees && !visibles;
         privees = Boolean(visibles);
         if (masquerPrivees) fermerFenetresPrivees();
-        memoirePrivees(privees); appliquerReglages(); afficher();
+        appliquerReglages(); afficher();
       },
       verrouiller: (retourReglages, expiree) => {
         vueEditeur = null; enEdition = false;
@@ -254,7 +272,14 @@ function majStatut() {
 }
 
 async function demarrer() {
+  addEventListener('session-expiree', () => {
+    versionSession++;
+    memoriserMasquagePrivees(false);
+    // Quand l’éditeur est actif, son écouteur ferme ses fenêtres avant de reverrouiller.
+    if (deverrouille && !vueEditeur) void reverrouiller('Session expirée.');
+  });
   // La vérification de session et la lecture de la disposition publique sont indépendantes.
+  const versionInitiale = versionSession;
   const etatInitial = etat();
   // Portail injoignable au chargement (redémarrage, mise en ligne) : la page se remet seule dès qu'il répond, sans rechargement
   // à la main (amélioration du 26/11/2026). Nouvel essai toutes les 5 s, puis toutes les 30 s après une minute.
@@ -270,9 +295,10 @@ async function demarrer() {
     return;
   }
   document.body.classList.add('pret', 'entree'); setTimeout(() => document.body.classList.remove('entree'), 1800);   // entrée en cascade des éléments
-  // Session déjà ouverte (rechargement de la page, ou mode essai) : on la reprend pour afficher le cadenas, sans rien débloquer de visible.
+  // Session déjà ouverte : la disposition privée ne s’affiche qu’après sa lecture autorisée.
   repriseSession = etatInitial.then((e) => {
-    if (e?.connecte === false) memoirePrivees(false);
+    if (versionSession !== versionInitiale) return false;
+    if (e?.connecte === false) memoriserMasquagePrivees(false);
     return reprendreSession(e, { restaurerPrivees: true });
   }).catch(() => {});
   recherche = installerRecherche({ lire: () => ({ disposition: dispositionVisible(), session: deverrouille, privees,
@@ -392,7 +418,6 @@ async function demarrer() {
   const cad = $('cadenas');
   cad.append(svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, svg('rect', { x: 5, y: 11, width: 14, height: 9, rx: 2 }), svg('path', { d: 'M8 11V8a4 4 0 0 1 8 0v3' })));
   cad.addEventListener('click', () => { if (!enEdition && !document.querySelector('.bibliotheque-active')) ouvrirReglages({ edition: true }); });   // pas de déverrouillage depuis la bibliothèque d'apps
-  addEventListener('session-expiree', () => { if (deverrouille && !enEdition) reverrouiller('Session expirée.'); });
   const pages = $('pages');
   const accueilActif = () => !enEdition && !document.querySelector('dialog[open], .menu-contextuel:not([hidden])') && $('connexion').hidden;
   function changerPage(delta) {

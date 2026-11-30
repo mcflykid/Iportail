@@ -185,7 +185,7 @@ function composerCouleur(h, s, l) {
   }).join('');
 }
 
-export function lancerEditeur({ disposition, privees: priveesDepart = false, nomAdministrateur, surFin, verrouiller, ouvrirCentreNotifications, surVue = () => {}, surMenu = () => {}, actionInitiale, demarrerEnEdition = false, pageReglages }) {
+export function lancerEditeur({ disposition, privees: priveesDepart = false, nomAdministrateur, surFin, verrouiller, ouvrirCentreNotifications, surVue = () => {}, surMenu = () => {}, actionInitiale, demarrerEnEdition = false, pageReglages, surChoixPrivees = () => {} }) {
   let modele = clone(disposition); modele.piles ??= {};
   let enregistree = clone(disposition);
   let projectionPortrait, colonnesProjection, annulerGlisser, pousseeModifiee = false;
@@ -2598,7 +2598,7 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
       retirerAppDeLaDisposition(modele, id); F().dock.splice(F().dock.indexOf('reglages'), 0, id);
       marquer(); redessiner();
     },
-    privees: () => privees, setPrivees: (v) => { privees = v; msg.textContent = v ? 'Pages privées affichées.' : 'Pages privées masquées.'; redessiner(); },
+    privees: () => privees, setPrivees: (v) => { privees = v; surChoixPrivees(v); msg.textContent = v ? 'Pages privées affichées.' : 'Pages privées masquées.'; redessiner(); },
     marquer, redessiner, redessinerDiffere, contenuPages, ajouterConteneur, ajouterAppareilDetecte, ajouterConteneurDetecte: (nom) => ajouterConteneur(nom, serviceDuConteneur(nom)), retirerConteneur, reglerConteneur, widgetDuConteneur, pageDuConteneur, conteneursInfos: () => conteneursInfos, conteneursConnus: () => conteneursConnus, services: SERVICES, formApp: (id, apres) => formApp(id, apres), modifie: changements, enregistrer: sauver,
     modifierAccueil: () => { fenetre.fermer(false, { silencieux: true }); demarrerEdition(); },
     nomAdministrateur, verrouiller: verrouillerSession, ouvrirCentreNotifications,
