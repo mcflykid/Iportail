@@ -22,7 +22,7 @@ test('la Boutique conserve la fiche Gluetun après le retrait du widget VPN', as
   await assert.rejects(boutique.fiche('vpn'), { statut: 404 });
   const gluetun = await boutique.fiche('gluetun');
   assert.equal(gluetun.nom, 'Gluetun');
-  assert.ok(gluetun.tailles.length);
+  assert.deepEqual(gluetun.tailles, [[2, 2], [4, 2]]);
 });
 
 test('le dock garde cinq apps puis Réglages ; l’ancien identifiant « boutique » est ignoré', () => {

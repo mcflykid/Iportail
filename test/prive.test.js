@@ -52,12 +52,15 @@ test('le site public ne révèle rien des pages privées', async () => {
     assert.equal(dot.headers.get('cache-control'), 'no-store');
     assert.deepEqual(await dot.json(), { etat: 'inconnu', ms: null });
     assert.equal((await fetch(adm + '/admin/api/prive/appareil/inconnu', { headers: h })).status, 404);
+    const dispositionPrivee = await (await fetch(adm + '/admin/api/disposition', { headers: h })).json();
+    assert.equal(dispositionPrivee.apps.gluetun, undefined);
+    assert.ok(dispositionPrivee.widgets['ctr-gluetun']);
     const prive = await fetch(adm + '/admin/api/prive/service/gluetun', { headers: h });
     assert.equal(prive.headers.get('cache-control'), 'no-store');
     const gluetunPrive = await prive.json();
     assert.equal(gluetunPrive.valeurs.find((v) => v.libelle === 'IP publique').valeur, ipFictive);
     const cont = await (await fetch(adm + '/admin/api/prive/conteneurs', { headers: h })).json();
-    assert.ok(cont.elements.length > 0 && cont.elements[0].nom);
+    assert.ok(cont.elements.some(({ nom }) => nom === 'gluetun'));
     for (const chemin of ['serveur/nexus', 'serveur/synology', 'serveur/freebox', 'reseau']) {
       const r = await fetch(adm + '/admin/api/prive/' + chemin, { headers: h });
       assert.equal(r.status, 200, chemin);
@@ -272,4 +275,34 @@ test('la migration du widget VPN libère sa place et nettoie les piles, Aujourd�
   assert.deepEqual(routeAbsente, await route('/api/widget/inconnu'));
   assert.equal((await route('/admin/api/prive/service/gluetun')).statut, 404);
   assert.deepEqual(JSON.parse(readFileSync(fichier, 'utf8')), ancien);
+});
+
+test('les anciens raccourcis Gluetun disparaissent sans déplacer les widgets', () => {
+  const d = defaut();
+  const autre = { label: 'Autre', href: 'https://exemple.test/', icone: '/assets/icons/portail.png' };
+  d.apps.gluetun = { ...autre, label: 'VPN' };
+  d.apps['ancien-vpn'] = { ...autre, label: 'Gluetun' };
+  d.apps.autre = autre;
+  d.apps.dossierapp = autre;
+  d.dock = ['gluetun', 'autre', 'reglages'];
+  d.dossiers.test = { label: 'Réseau', enfants: ['ancien-vpn', 'dossierapp'] };
+  d.widgets['ctr-gluetun'].config.app = 'ancien-vpn';
+  const widget = { type: 'widget', id: 'ctr-gluetun', col: 2, lig: 0, w: 4, h: 2 };
+  d.reglages.grilleMoyenne = true;
+  d.pages = [{ id: 'publique', elements: [] }, { id: 'privee', prive: true, elements: [
+    { type: 'app', id: 'ancien-vpn', col: 0, lig: 0, w: 1, h: 1 },
+    widget,
+  ] }];
+  d.profils = undefined;
+  const lue = valider(d, { lectureHistorique: true });
+  assert.equal(lue.ok, true, JSON.stringify(lue.erreurs));
+  const { disposition } = lue;
+  assert.deepEqual(disposition.apps.autre, autre);
+  assert.equal(disposition.apps.gluetun, undefined);
+  assert.equal(disposition.apps['ancien-vpn'], undefined);
+  assert.deepEqual(disposition.dock, ['autre', 'reglages']);
+  assert.deepEqual(disposition.dossiers.test.enfants, ['dossierapp']);
+  assert.deepEqual(disposition.pages.find(p => p.id === 'privee').elements, [widget]);
+  assert.deepEqual(disposition.widgets['ctr-gluetun'].config, { conteneur: 'gluetun', service: 'gluetun' });
+  assert.deepEqual(valider(disposition), { ok: true, disposition });
 });

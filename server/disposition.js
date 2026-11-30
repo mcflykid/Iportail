@@ -356,8 +356,9 @@ export function valider(brut, { aliasSupervision, lectureHistorique = false, man
     return [nom, { active: regle.active === true, alias }];
   }));
 
-  const appsRetirees = new Set([FRESHRSS_RETIRE]);
+  const appsRetirees = new Set([FRESHRSS_RETIRE, 'gluetun']);
   for (const [id, a] of Object.entries(brut.apps || {})) {
+    if (typeof a?.label === 'string' && a.label.trim().toLowerCase() === 'gluetun') appsRetirees.add(id);
     // L’identifiant imprimante sert aussi aux imprimantes de bureau personnalisées.
     if (lectureHistorique && a && (a.href === '/imprimante' || a.href === '/admin/atelier3d/' ||
         (id === 'imprimante' && a.label === 'Imprimante 3D'))) appsRetirees.add(id);
