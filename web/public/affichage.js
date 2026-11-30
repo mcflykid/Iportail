@@ -637,7 +637,11 @@ export function rendre(d, { privees = false, session = privees, profil = 'tout',
     actualiser();
     dock.append(recentes);
   }
-  if (d.reglages.dock?.bibliotheque !== false) dock.append(bibli);
+  if (d.reglages.dock?.bibliotheque !== false) {
+    // Réglages est seul à gauche : la bibliothèque forme alors le second groupe.
+    if (ids.length === 1) dock.append(el('span', { classe: 'sep-dock sep-dock-biblio', 'aria-hidden': 'true' }));
+    dock.append(bibli);
+  }
   dock.hidden = false;
   actualiserFenetresReduites();
   const points = $('points');

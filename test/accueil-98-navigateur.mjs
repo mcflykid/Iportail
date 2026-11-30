@@ -56,6 +56,12 @@ document.body.classList.toggle('sombre', test.get('theme') === 'sombre');
 window.fetch = async (_url, options) => Response.json(options?.method === 'PUT'
   ? JSON.parse(options.body) : { elements: [], icones: [], fonds: [] });
 rendre(depart);
+if (!$('#dock > .sep-dock-biblio + .bibliotheque-bouton')) throw new Error('Séparateur absent entre Réglages et la bibliothèque.');
+const sansBibliotheque = structuredClone(depart);
+sansBibliotheque.reglages.dock = { ...sansBibliotheque.reglages.dock, bibliotheque: false };
+rendre(sansBibliotheque);
+if ($('#dock > .sep-dock')) throw new Error('Séparateur isolé alors que seul Réglages est visible.');
+rendre(depart);
 installerMenuContextuel({
   autorise: () => !document.querySelector('dialog[open]'),
   options(n) {

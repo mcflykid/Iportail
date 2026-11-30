@@ -1489,6 +1489,7 @@ body[data-icones="sombre"] :where(#pages) .actu-source { color: #ff6b81; }
   border-inline-start: 1px solid rgb(255 255 255 / .38);
 }
 body.edition #dock .dock-apps-recentes { display: none; }
+body:not(.edition) #dock:has(.dock-apps-recentes:not([hidden])) > .sep-dock-biblio { display: none; }
 @media (max-width: 720px) {
   #dock:has(.dock-apps-recentes:not([hidden])) { gap: 5px; padding-inline: 8px; }
   body #dock:has(.dock-apps-recentes:not([hidden])) .tuile {
