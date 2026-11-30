@@ -6,11 +6,9 @@ import { join, resolve } from 'node:path';
 import { setTimeout as attendre } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { repondreJson, repondreErreur, lireJson } from '../../server/securite.js';
-import { creerStatique } from '../../server/statique.js';
 import { decrireReleve, FRAICHEUR_S } from './qualite.mjs';
 
 const PRE = '/admin/api/prive/atelier3d/';
-const ASSETS = new Set(['atelier3d.js', 'atelier3d.css']);
 const lecteur = fileURLToPath(new URL('./serveur/lecteur.py', import.meta.url));
 const cache = { 'Cache-Control': 'private, no-store' };
 
@@ -57,7 +55,6 @@ function appeler(socketPath, path, corps) {
 }
 
 export function creerModule({ env, dossierDonnees, journal }) {
-  const servirAsset = creerStatique(fileURLToPath(new URL('./interface/', import.meta.url)), { cache: 'private, no-cache' });
   let enfant, fin, demarrage, ferme = false, reessai = 0;
 
   async function lancer() {
@@ -71,7 +68,10 @@ export function creerModule({ env, dossierDonnees, journal }) {
     }
     const proc = spawn(env.ATELIER3D_PYTHON || '/opt/atelier3d/bin/python', ['-B', lecteur, socket], {
       env: { PATH: process.env.PATH, LANG: 'C.UTF-8', ATELIER3D_DONNEES: resolve(dossierDonnees, 'atelier3d'),
-        PYTHONNOUSERSITE: '1' },
+        PYTHONNOUSERSITE: '1',
+        ...(env.ANYCUBIC_CLIENT_FILE && { ANYCUBIC_CLIENT_FILE: env.ANYCUBIC_CLIENT_FILE }),
+        ...(env.ANYCUBIC_MQTT_DIR && { ANYCUBIC_MQTT_DIR: env.ANYCUBIC_MQTT_DIR }),
+      },
       stdio: 'ignore',
     });
     enfant = proc;
@@ -104,18 +104,16 @@ export function creerModule({ env, dossierDonnees, journal }) {
   }
 
   return {
-    accepte: chemin => chemin.startsWith(PRE) &&
-      (ASSETS.has(chemin.slice(PRE.length)) || [PRE + 'etat', PRE + 'compte'].includes(chemin)),
+    accepte: chemin => chemin === PRE + 'etat' || chemin === PRE + 'compte',
     exigeCsrf: chemin => chemin === PRE + 'compte',
     async servir(req, res, url) {
       res.setHeader('Cache-Control', cache['Cache-Control']);
       const action = url.pathname.slice(PRE.length);
       const methode = action === 'compte' ? 'POST' : 'GET';
-      if (req.method !== methode && !(ASSETS.has(action) && req.method === 'HEAD')) {
-        res.setHeader('Allow', ASSETS.has(action) ? 'GET, HEAD' : methode);
+      if (req.method !== methode) {
+        res.setHeader('Allow', methode);
         return repondreErreur(res, 405);
       }
-      if (ASSETS.has(action)) return servirAsset(req, res, action);
       if (url.search) return repondreErreur(res, 400);
       try {
         const corps = action === 'compte' ? await lireJson(req, 8192) : undefined;

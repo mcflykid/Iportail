@@ -1,15 +1,20 @@
 import base64
 import json
+import os
+import subprocess
+import sys
 from pathlib import Path
 import tempfile
 import time
 import unittest
 from unittest.mock import AsyncMock, patch
 
-from anycubic.account_auth import UC
+from aiohttp.test_utils import TestClient, TestServer
+
+from anycubic.account_auth import AccountLoginRejected, UC
 from anycubic.http_transport import AnycubicHTTPUnauthorized
 from anycubic_cloud_api.const.api_endpoints import API_ENDPOINT
-from lecteur import Client, Compte, Suivi
+from lecteur import Client, Compte, Suivi, application
 from releves import Releves
 
 INSTANT = "2026-11-30T16:00:00.000Z"
@@ -118,3 +123,93 @@ class Transport(unittest.IsolatedAsyncioTestCase):
         client = Client(None, None)
         with self.assertRaises(ValueError):
             await client._fetch_api_resp(API_ENDPOINT.send_order)
+
+
+    async def test_51000_archive_le_releve_et_se_distingue_du_catalogue_vide(self):
+        suivi = Suivi(AsyncMock())
+        suivi.compte = AsyncMock()
+        suivi.compte.token.return_value = "jeton-fictif"
+        suivi.connecter_mqtt = AsyncMock()
+        client = Client(None, None)
+        with patch("lecteur.PROFIL", "profil_disponible"), patch("lecteur.Client", return_value=client), \
+                patch.object(client, "_get_user_token_with_access_token", new_callable=AsyncMock), \
+                patch.object(client, "get_user_info", new_callable=AsyncMock), \
+                patch.object(client, "_fetch_api_resp", side_effect=[
+                    {"code": 1, "data": [KOBRA]}, {"code": 1, "data": DETAIL},
+                    {"code": 51000, "data": []}, {"code": "51000", "data": None}, {"code": 1, "data": []},
+                ]):
+            premier = await suivi.actualiser()
+            self.assertEqual(premier["etat"], "disponible")
+            buse = premier["machine"]["buse_c"]
+            for _ in range(2):
+                suivi.prochaine = 0
+                refus = await suivi.actualiser()
+                self.assertEqual(refus["etat"], "catalogue_refuse_51000")
+                self.assertEqual(refus["machine"]["buse_c"], buse)
+                self.assertEqual(suivi.cible[0], KOBRA["id"])
+            suivi.prochaine = 0
+            vide = await suivi.actualiser()
+            self.assertEqual(vide["etat"], "kobra_introuvable")
+            self.assertFalse(vide["machine"])
+
+    async def test_premiere_association_ouvre_et_reutilise_la_session_http(self):
+        def jeton():
+            contenu = {"sub": "fictif", "iss": UC, "exp": time.time() + 3600, "tokenType": "access-token"}
+            corps = base64.urlsafe_b64encode(json.dumps(contenu).encode()).decode().rstrip("=")
+            return "fictif." + corps + ".fictif"
+
+        with tempfile.TemporaryDirectory() as dossier:
+            racine = Path(dossier)
+            compte = Compte(racine / "compte", racine / "session", racine / "slicer")
+            client_cloud = AsyncMock()
+            client_cloud.lire.side_effect = [[], [KOBRA], DETAIL]
+
+            async def authentifier(session, _):
+                self.assertFalse(session.closed)
+                self.assertFalse(compte.credentials.exists())
+                return {"access_token": jeton()}
+
+            with patch("lecteur.PROFIL", "profil_disponible"), patch("lecteur.Compte", return_value=compte), \
+                    patch("lecteur.Client", return_value=client_cloud) as nouveau_client, \
+                    patch.object(Suivi, "connecter_mqtt", new_callable=AsyncMock), \
+                    patch.object(compte, "_login_result", side_effect=authentifier) as login:
+                async with TestClient(TestServer(await application())) as http:
+                    reponse = await http.post("/compte", json={"email": "test@example.invalid", "password": "fictif"})
+                    self.assertEqual(reponse.status, 200)
+                    self.assertEqual(await reponse.json(), {"ok": True})
+                    avant = compte.credentials.read_bytes(), compte.path.read_bytes()
+                    self.assertEqual(compte.credentials.stat().st_mode & 0o777, 0o600)
+                    self.assertEqual(compte.path.stat().st_mode & 0o777, 0o600)
+                    lecture = await http.get("/etat")
+                    self.assertEqual((await lecture.json())["etat"], "kobra_introuvable")
+                    self.assertIs(login.await_args.args[0], nouveau_client.call_args.args[0])
+                    compte.manual_attempt = None
+                    login.side_effect = AccountLoginRejected("Refus fictif")
+                    refus = await http.post("/compte", json={"email": "autre@example.invalid", "password": "fictif"})
+                    self.assertEqual(refus.status, 422)
+                    self.assertEqual(await refus.json(), {"ok": False})
+                    self.assertEqual((compte.credentials.read_bytes(), compte.path.read_bytes()), avant)
+
+
+class Profil(unittest.TestCase):
+    def test_profil_externe_absent_illisible_ou_valide_et_contexte_mqtt(self):
+        with tempfile.TemporaryDirectory() as dossier:
+            racine = Path(dossier)
+            profil = racine / "externe.json"
+            mqtt = racine / "mqtt"
+            valeurs = (
+                (None, "materiel_client_absent"),
+                ("{", "profil_invalide"),
+                ('{"app_secret":"fictif"}', "profil_disponible"),
+            )
+            for contenu, attendu in valeurs:
+                if contenu is not None:
+                    profil.write_text(contenu)
+                env = {**os.environ, "ATELIER3D_DONNEES": str(racine / "volume"),
+                       "ANYCUBIC_CLIENT_FILE": str(profil), "ANYCUBIC_MQTT_DIR": str(mqtt)}
+                env.pop("ANYCUBIC_APP_SECRET", None)
+                res = subprocess.check_output([sys.executable, "-B", "-c",
+                    "import os, lecteur; assert os.environ['ANYCUBIC_MQTT_DIR'] == os.environ['ATTENDU_MQTT'];"
+                    "print(lecteur.PROFIL)"], env={**env, "ATTENDU_MQTT": str(mqtt)}, text=True)
+                self.assertEqual(res.strip(), attendu)
+                self.assertFalse((racine / "volume").exists())

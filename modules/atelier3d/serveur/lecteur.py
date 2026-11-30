@@ -50,6 +50,10 @@ class AccesRefuse(AnycubicAuthError):
     pass
 
 
+class CatalogueRefuse51000(ValueError):
+    pass
+
+
 class Client(SessionRecovery, CloudHTTPTransport):
     """Réutilise la signature historique et restreint le client aux lectures et à l’échange de session."""
     async def _fetch_ext_resp(self, *args, **kwargs):
@@ -71,7 +75,10 @@ class Client(SessionRecovery, CloudHTTPTransport):
 
     async def lire(self, endpoint, **kwargs):
         reponse = objet(await self._fetch_api_resp(endpoint, **kwargs))
-        if chiffre(reponse.get("code")) != 1 or "data" not in reponse:
+        code = chiffre(reponse.get("code"))
+        if endpoint == API_ENDPOINT.printer_get_printers and code == 51000:
+            raise CatalogueRefuse51000()
+        if code != 1 or "data" not in reponse:
             raise ValueError("Réponse du catalogue refusée")
         return reponse["data"]
 
@@ -261,6 +268,9 @@ class Suivi:
                         self.derniere_lecture = date()
                         async with asyncio.timeout(40):
                             await self.lecture_cloud()
+                except CatalogueRefuse51000:
+                    self.etat = "catalogue_refuse_51000"
+                    await self.arreter_mqtt()
                 except (AnycubicAuthError, AnycubicHTTPUnauthorized):
                     self.etat = "session_refusee"
                     self.client = None

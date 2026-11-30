@@ -25,7 +25,7 @@ def private_write(path, content):
     temp.replace(path)
 
 
-def prepare(output):
+def prepare(output, *, http_seul=False):
     """Prépare le client amont figé dans le répertoire privé indiqué ; lève RuntimeError si le secret attendu manque, propage les erreurs réseau et fichier."""
     out = pathlib.Path(output)
     source = urllib.request.urlopen(BASE + "const/const.py", timeout=30).read().decode()
@@ -38,6 +38,8 @@ def prepare(output):
     if not isinstance(value, str) or not value:
         raise RuntimeError("Le format du client amont a changé.")
     private_write(out / "client.json", json.dumps({"app_secret": value}).encode())
+    if http_seul:
+        return
     for name in [
         "anycubic_mqqt_tls_ca.crt",
         "anycubic_mqqt_tls_client.crt",
@@ -51,12 +53,13 @@ def prepare(output):
 if __name__ == "__main__":
     analyseur = argparse.ArgumentParser(description=__doc__)
     analyseur.add_argument("volume", type=pathlib.Path, help="Dossier de données Atelier 3D hors Git")
+    analyseur.add_argument("--http-seul", action="store_true", help="Installer seulement le profil HTTP")
     args = analyseur.parse_args()
     volume = args.volume.resolve()
     if any((parent / ".git").exists() for parent in (volume, *volume.parents)):
         analyseur.error("Indiquez un volume privé hors d’une copie Git.")
     os.umask(0o077)
     try:
-        prepare(volume / "private" / "vendor")
+        prepare(volume / "private" / "vendor", http_seul=args.http_seul)
     except (OSError, RuntimeError, ValueError, SyntaxError):
         raise SystemExit("Préparation du matériel constructeur indisponible.") from None

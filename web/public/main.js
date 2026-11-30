@@ -352,8 +352,7 @@ async function demarrer() {
         ? () => !enEdition && !verrouillageEnCours : autoriseAppPrivee;
       if (autorise()) {
         origineAnimation(bouton);
-        const entree = APPS_SOURCES[idSource].entree || '/app/modules/' + idSource + '/' + idSource + '.js';
-        void import(entree + '?v=' + (new URL(import.meta.url).searchParams.get('v') || 'dev'))
+        void import('/app/modules/' + idSource + '/' + idSource + '.js?v=' + (new URL(import.meta.url).searchParams.get('v') || 'dev'))
           .then(({ ouvrirApp }) => { if (autorise()) return ouvrirApp({ source: bouton, autorise }); })
           .catch(() => avis('Impossible d’ouvrir ' + APPS_SOURCES[idSource].label + '.'));
       }

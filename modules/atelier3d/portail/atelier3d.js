@@ -13,6 +13,7 @@ const ETATS = {
   profil_invalide: 'Le profil client Anycubic est invalide.',
   kobra_introuvable: 'Aucune Kobra S1 trouvée dans ce compte.',
   kobra_ambigue: 'Plusieurs Kobra S1 sont présentes dans ce compte.',
+  catalogue_refuse_51000: 'Anycubic refuse la lecture du catalogue (51000).',
   catalogue_indisponible: 'Le catalogue Anycubic est indisponible.',
   lecteur_indisponible: 'Le lecteur Cloud est indisponible.',
 };
@@ -87,7 +88,7 @@ export function ouvrirApp({ source, autorise }) {
   if (restaurerFenetre('atelier3d')) return document.querySelector('.atelier3d-fenetre');
   const version = new URL(import.meta.url).search;
   if (!document.querySelector('link[data-atelier3d]')) {
-    document.head.append(el('link', { rel: 'stylesheet', href: RACINE + 'atelier3d.css' + version, 'data-atelier3d': '' }));
+    document.head.append(el('link', { rel: 'stylesheet', href: new URL('atelier3d.css' + version, import.meta.url).href, 'data-atelier3d': '' }));
   }
   const dialogue = el('dialog', { classe: 'atelier3d-fenetre', 'aria-labelledby': 'atelier3d-titre' });
   const actualiser = el('button', { type: 'button', texte: 'Actualiser' });
@@ -100,7 +101,7 @@ export function ouvrirApp({ source, autorise }) {
   const email = el('input', { type: 'email', required: true, autocomplete: 'username', maxlength: 320 });
   const password = el('input', { type: 'password', required: true, autocomplete: 'current-password', maxlength: 512 });
   const enregistrer = el('button', { type: 'submit', texte: 'Associer le compte' });
-  const formulaire = el('form', {}, el('label', {}, 'Adresse e-mail', email),
+  const formulaire = el('form', { method: 'post' }, el('label', {}, 'Adresse e-mail', email),
     el('label', {}, 'Mot de passe Anycubic', password), enregistrer, retour);
   const compte = el('details', {}, el('summary', { texte: 'Compte Anycubic' }),
     el('p', { texte: 'Pour renouveler la session, iPortail conserve les identifiants Anycubic dans le volume privé du serveur, avec accès réservé à son compte système.' }), formulaire);

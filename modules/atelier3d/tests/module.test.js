@@ -8,9 +8,10 @@ import { appsNativesVisibles } from '../../../web/public/affichage.js';
 import { definirModules } from '../../../web/public/modules-apps.js';
 import { qualifierEtat } from '../module.mjs';
 
+const assets = '/app/modules/atelier3d/';
 const route = '/admin/api/prive/atelier3d/';
 
-async function demarrer(t, { desactive = '', omis = false, python = '/chemin-fictif/python' } = {}) {
+async function demarrer(t, { desactive = '', omis = false, python = '/chemin-fictif/python', env = {} } = {}) {
   const dossierDonnees = await mkdtemp(join(tmpdir(), 'nx-test-3d-'));
   const racineModules = omis ? join(dossierDonnees, 'modules') : undefined;
   if (omis) {
@@ -18,7 +19,7 @@ async function demarrer(t, { desactive = '', omis = false, python = '/chemin-fic
     await cp(new URL('../../meteo/', import.meta.url), join(racineModules, 'meteo'), { recursive: true });
   }
   const app = creerApplication({ dossierDonnees, racineModules, role: 'tout', journal() {}, env: {
-    DEV: '1', MODULES_DESACTIVES: desactive, ATELIER3D_PYTHON: python,
+    DEV: '1', MODULES_DESACTIVES: desactive, ATELIER3D_PYTHON: python, ...env,
   } });
   const serveurs = [app.publique, app.admin];
   await Promise.all(serveurs.map(s => new Promise(ok => s.listen(0, '127.0.0.1', ok))));
@@ -30,20 +31,23 @@ async function demarrer(t, { desactive = '', omis = false, python = '/chemin-fic
   const s = app.auth.creerSession();
   const headers = { cookie: app.auth.nomCookie + '=' + s.jeton };
   return { publique: 'http://127.0.0.1:' + app.publique.address().port,
-    admin: 'http://127.0.0.1:' + app.admin.address().port, headers };
+    admin: 'http://127.0.0.1:' + app.admin.address().port, headers, csrf: app.auth.session({ headers }).csrf };
 }
 
 test('Atelier 3D est installé dans la Bibliothèque privée et protège les ressources et les lectures', async t => {
-  const { publique, admin, headers } = await demarrer(t);
+  const { publique, admin, headers, csrf } = await demarrer(t, { env: { AUTH_DESACTIVEE: '1' } });
   const actifs = await fetch(admin + '/admin/api/prive/modules', { headers }).then(r => r.json());
   definirModules(actifs.modules);
   assert.ok(appsNativesVisibles({ session: true, privees: true }).some(([id]) => id === 'systeme:atelier3d'));
   assert.ok(!appsNativesVisibles().some(([id]) => id === 'systeme:atelier3d'));
-  for (const chemin of ['atelier3d.js', 'atelier3d.css', 'etat']) {
-    assert.equal((await fetch(publique + route + chemin, { headers })).status, 404);
-    assert.equal((await fetch(admin + route + chemin)).status, 401);
+  const local = await fetch(admin + '/admin/api/prive/modules').then(r => r.json());
+  assert.ok(!local.modules.includes('atelier3d'));
+  for (const chemin of [assets + 'atelier3d.js', assets + 'atelier3d.css', route + 'etat']) {
+    assert.equal((await fetch(publique + chemin, { headers })).status, 404);
+    assert.equal((await fetch(admin + chemin)).status, 401);
+    assert.equal((await fetch(admin + chemin, { headers })).status, chemin.endsWith('etat') ? 503 : 200);
   }
-  assert.equal((await fetch(admin + route + 'atelier3d.js', { headers })).status, 200);
+  assert.equal((await fetch(admin + route + 'atelier3d.js', { headers })).status, 404);
   assert.equal((await fetch(admin + route + 'etat?cible=autre', { headers })).status, 400);
   const reponse = await fetch(admin + route + 'etat', { headers });
   assert.equal(reponse.status, 503);
@@ -52,6 +56,13 @@ test('Atelier 3D est installé dans la Bibliothèque privée et protège les res
     method: 'POST', headers: { ...headers, Origin: admin, 'Content-Type': 'application/json' },
     body: JSON.stringify({ email: 'test@example.invalid', password: 'fictif' }),
   })).status, 403);
+  assert.equal((await fetch(admin + route + 'compte', {
+    method: 'POST', headers: { ...headers, Origin: 'https://autre.invalid', 'X-CSRF': csrf },
+  })).status, 403);
+  assert.equal((await fetch(admin + route + 'compte', {
+    method: 'POST', headers: { ...headers, Origin: admin, 'X-CSRF': csrf, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: 'test@example.invalid', password: '' }),
+  })).status, 400);
   assert.equal((await fetch(admin + route + 'chauffage', { headers })).status, 404);
 });
 
@@ -62,7 +73,7 @@ test('Atelier désactivé retire ses routes et sa tuile, en gardant le portail e
   assert.ok(actifs.modules.includes('fichiers'));
   assert.ok(!appsNativesVisibles({ session: true, privees: true }).some(([id]) => id === 'systeme:atelier3d'));
   assert.equal((await fetch(admin + route + 'etat', { headers })).status, 404);
-  assert.equal((await fetch(admin + route + 'atelier3d.js', { headers })).status, 404);
+  assert.equal((await fetch(admin + assets + 'atelier3d.js', { headers })).status, 404);
   assert.equal((await fetch(admin + '/health')).status, 200);
 });
 
@@ -89,12 +100,16 @@ test('un chemin temporaire long laisse le lecteur démarrer sur un socket compat
   await writeFile(moteur, `
     const socket = process.argv[2];
     if (Buffer.byteLength(socket) >= 104) process.exit(1);
+    if (process.env.ANYCUBIC_CLIENT_FILE !== '/profil-fictif/client.json' ||
+        process.env.ANYCUBIC_MQTT_DIR !== '/mqtt-fictif') process.exit(1);
     require('node:http').createServer((req, res) => res.end(JSON.stringify({
       etat: 'materiel_client_absent', machine: {}, ace: { boitiers: [] },
     }))).listen(socket);
   `);
   await writeFile(lanceur, `#!/bin/sh\nexec "${process.execPath}" "${moteur}" "$3"\n`, { mode: 0o700 });
-  const { admin, headers } = await demarrer(t, { python: lanceur });
+  const { admin, headers } = await demarrer(t, { python: lanceur, env: {
+    ANYCUBIC_CLIENT_FILE: '/profil-fictif/client.json', ANYCUBIC_MQTT_DIR: '/mqtt-fictif',
+  } });
   const reponse = await fetch(admin + route + 'etat', { headers });
   assert.equal(reponse.status, 200);
   assert.equal((await reponse.json()).etat, 'materiel_client_absent');
