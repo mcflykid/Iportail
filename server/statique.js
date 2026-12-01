@@ -40,7 +40,7 @@ function accepteGzip(entete = '') {
 export function creerStatique(racine, { cache = 'no-cache', version = null, hoteNonce = '', compression = false, transformer } = {}) {
   const base = realpathSync(racine);
   const reecrits = new Map();   // Un corps réécrit et au plus une variante gzip par fichier réel.
-  return function servir(req, res, cheminRelatif, { csp, cacheReponse = cache, cadrageMemeOrigine = false, etagContenu } = {}) {
+  return function servir(req, res, cheminRelatif, { csp, cacheReponse = cache, etagContenu } = {}) {
     let rel;
     try { rel = decodeURIComponent(cheminRelatif); } catch { return repondreErreur(res, 400); }
     if (rel.includes('\0') || rel.includes('\\') || rel.split('/').some((s) => s === '..' || s.startsWith('.'))) return repondreErreur(res, 404);
@@ -86,7 +86,6 @@ export function creerStatique(racine, { cache = 'no-cache', version = null, hote
       }
       const jsd = extension === '.html' && hoteNonce && req.headers.host?.toLowerCase() === hoteNonce;
       enTetesSecurite(res, { cache: jsd ? 'private, no-store' : cacheReponse });
-      if (cadrageMemeOrigine) res.setHeader('X-Frame-Options', 'SAMEORIGIN');
       const politique = (reecrire && csp) || CSP;
       if (jsd) {
         // Cloudflare reprend le nonce de l’en-tête pour son script. Un 304 pourrait réassocier un nouveau nonce à l’ancien corps.

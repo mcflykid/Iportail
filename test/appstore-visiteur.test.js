@@ -26,10 +26,25 @@ test('la disposition et les modules publics ne contiennent pas l’App Store, av
     const admin = await ecouter(prive.admin);
     const vitrine = await ecouter(publique.publique);
     const cookie = prive.auth.nomCookie + '=' + prive.auth.creerSession().jeton;
-    // Témoin : l’App Store est bien posé sur une page privée de cette installation.
+    // Témoin : l’App Store est bien dans le Dock privé de cette installation.
     const complete = await (await fetch(admin + '/admin/api/disposition', { headers: { cookie } })).json();
-    assert.ok(complete.pages.some((p) => p.prive && p.elements.some((e) => e.id === 'appstore')), 'témoin : App Store posé en privé');
+    assert.deepEqual(complete.dock.slice(-2), ['appstore', 'reglages']);
+    assert.ok(complete.pages.every((p) => p.elements.every((e) => e.id !== 'appstore')));
     assert.ok(complete.modulesActifs.includes('appstore'));
+    const catalogue = '/admin/api/prive/catalogue-apps';
+    assert.equal((await fetch(admin + catalogue)).status, 401);
+    assert.equal((await fetch(vitrine + catalogue, { headers: { cookie } })).status, 404);
+    const locale = await fetch(admin + '/admin/api/disposition');
+    if (locale.ok) assert.equal((await locale.json()).dock.includes('appstore'), false);
+    else assert.equal(locale.status, 401);
+    const { csrf } = await (await fetch(admin + '/admin/api/etat', { headers: { cookie } })).json();
+    const sansAppStore = { ...complete, dock: complete.dock.filter((id) => id !== 'appstore') };
+    const entetes = { cookie, origin: admin, 'content-type': 'application/json' };
+    const corps = { method: 'PUT', body: JSON.stringify(sansAppStore) };
+    assert.equal((await fetch(admin + '/admin/api/disposition', { ...corps, headers: entetes })).status, 403);
+    const sauvegarde = await fetch(admin + '/admin/api/disposition', { ...corps, headers: { ...entetes, 'x-csrf': csrf } });
+    assert.equal(sauvegarde.status, 200);
+    assert.deepEqual((await sauvegarde.json()).dock, complete.dock);
     for (const [origine, entetes] of [[admin, {}], [admin, { cookie }], [vitrine, {}], [vitrine, { cookie }]]) {
       const d = await (await fetch(origine + '/api/disposition', { headers: entetes })).json();
       assert.equal(JSON.stringify(d).includes('appstore'), false, origine + ' : accueil, Dock, apps et réglages publics');
@@ -45,6 +60,26 @@ test('la disposition et les modules publics ne contiennent pas l’App Store, av
     await prive.arreterModules();
     await fermer(prive.admin);
     await fermer(publique.publique);
+    await rm(dossier, { recursive: true, force: true });
+  }
+});
+
+test('MODULES_DESACTIVES retire l’App Store du Dock d’une vraie session', async () => {
+  const dossier = await mkdtemp(join(tmpdir(), 'appstore-desactive-'));
+  const app = creerApplication({ role: 'tout', dossierDonnees: dossier,
+    env: { DEV: '1', MODULES_DESACTIVES: 'appstore' }, journal() {} });
+  try {
+    const origine = await ecouter(app.admin);
+    const cookie = app.auth.nomCookie + '=' + app.auth.creerSession().jeton;
+    const rep = await fetch(origine + '/admin/api/disposition', { headers: { cookie } });
+    assert.equal(rep.status, 200);
+    const d = await rep.json();
+    assert.equal(d.modulesActifs.includes('appstore'), false);
+    assert.equal(d.dock.includes('appstore'), false);
+    assert.equal(d.dock.at(-1), 'reglages');
+  } finally {
+    await app.arreterModules();
+    await fermer(app.admin);
     await rm(dossier, { recursive: true, force: true });
   }
 });

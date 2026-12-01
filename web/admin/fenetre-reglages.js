@@ -11,7 +11,7 @@ import { animerFermeture, choisirOuvertureApps, equiperFenetre, lireOuvertureApp
 import { el, lienSur, svg } from '/app/dom.js';
 import { api, lireCsrf, setCsrf } from '/app/connexion.js';
 import { moduleDisponible } from '/app/modules-apps.js';
-import { imageIconeApp } from '/app/icones-apps.js';
+import { cheminIconeSysteme, imageIconeApp } from '/app/icones-apps.js';
 import { contenuInformations } from '/app/informations.js';
 import { carteCompte } from '/app/reglages-visiteur.js';
 import { correspondRecherche, emplacementApp, groupesAlphabetiques, valeursCategories } from './reglages-modele.js';
@@ -1238,7 +1238,8 @@ export function creerFenetre(ctx) {
       const r = ctx.modele().reglages; r.dock ??= { taille: 'moyen', agrandir: true, masquer: false, bibliotheque: true };
       const d = r.dock;
       const change = (cle, v) => { d[cle] = v; modifier(); };
-      const dessinerDock = () => el('span', { classe: 'ios-echantillon-dock' }, ...ctx.modele().dock.slice(0, 5).map((id) => {
+      const dessinerDock = () => el('span', { classe: 'ios-echantillon-dock' }, ...ctx.modele().dock.map((id) => {
+        if (id === 'appstore') return el('img', { src: cheminIconeSysteme(id, document.body.classList.contains('sombre')), alt: '' });
         const app = ctx.modele().apps[id];
         return app ? el('img', { src: app.icone, alt: '' }) : el('i', { texte: '⚙' });
       }));
@@ -1599,7 +1600,16 @@ export function creerFenetre(ctx) {
       courante = section;
       // Les sous-pages dynamiques restent accessibles par la navigation interne ou la reprise d’une fenêtre réduite.
       notificationCourante = sourceReduite ?? (section === 'notifications' && titreNotification(sousPage, null) ? sousPage : null);
-      appCourante = null; conteneurOuvert = null; detailOuvert = section !== 'general'; recherche = ''; ouverte = true;
+      appCourante = null;
+      conteneurOuvert = null;
+      if (section === 'conteneurs' && sousPage) {
+        const m = ctx.modele(), config = Object.hasOwn(m.widgets, sousPage) ? m.widgets[sousPage].config : null;
+        const entrees = entreesConteneurs(m).flatMap(([, liste]) => liste);
+        const source = config?.appareil || config?.service || config?.machine;
+        conteneurOuvert = (entrees.find(({ id }) => id === sousPage) ||
+          (source && entrees.find(entree => entree.source === source)))?.id ?? null;
+      }
+      detailOuvert = section !== 'general'; recherche = ''; ouverte = true;
       fondFerme = false; animerOuverture = true; afficher();
       if (!racine.open) commandes.montrer();
       racine.querySelector(etroit() && !detailOuvert ? '.ios-navigation-haut input' : '.ios-titre-barre, .informations-titre-barre')?.focus({ preventScroll: true });

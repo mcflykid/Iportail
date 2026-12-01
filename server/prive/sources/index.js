@@ -7,7 +7,7 @@ import { creerScenes } from './scenes.js';
 import { APPAREILS_RICHES, presenterAppareil, texteAppareil } from './appareils-riches.js';
 import { creerEnedis, creerPlanificateurEnedis, demoEnedis } from './enedis.js';
 import { construireReseau, lirePortsNetgear, profilsReseau } from './reseau-topologie.js';
-import { creerLecteurInterfacesDsm } from './synology-native.js';
+import { creerLecteurDsm, creerLecteurInterfacesDsm } from './synology-native.js';
 import { presenterReseau, DEMO_RESEAU } from './reseau-natif.js';
 import { creerCarteNexus, lireCarteSynology, lireCarteFreebox, demoServeur } from './serveurs.js';
 import { creerCamera, nomsCameras } from './camera.js';
@@ -24,7 +24,7 @@ import { configurationAiDot } from './aidot-reglages.js';
 import { creerLumieres, commanderLumiere, DEMO_LUMIERES, lampesPourEnergie } from './lumieres.js';
 import { creerFichesConteneurs, creerConteneurs, creerInventaireSupervision, creerListeDocker, creerProxyDockerPartage } from './docker.js';
 import { sonderSmbSynology } from '../../supervision/synology.js';
-import { creerLecteurConnecte, creerLecteurInfrastructure, creerLecteurSynologySupervision, creerLecteurDockhandSupervision, DEMO_INFRASTRUCTURE } from './infrastructure.js';
+import { creerLecteurInfrastructure, creerLecteurSynologySupervision, creerLecteurDockhandSupervision, DEMO_INFRASTRUCTURE } from './infrastructure.js';
 import { comparerSorties, creerLecteurServiceRiche, demoServiceRiche, sonarrRadarrDemo } from './services-riches.js';
 import { CADENCES, cadenceService } from '../../../web/public/cadences-sources.js';
 import { cacheSource, decalerJour, jourParis } from '../../sources/commun.js';
@@ -120,7 +120,7 @@ function memoriser(charger, duree, journaliser, { perime = 0,
   });
 }
 
-export function creerSourcesPrivees({ env: envBrut = process.env, journal = console.log, appelerHttp, appelerDocker, coffre = null, releverLampes, lireFriseLampes, dossierDonnees, executerPlayStation } = {}) {
+export function creerSourcesPrivees({ env: envBrut = process.env, journal = console.log, appelerHttp, appelerDocker, coffre = null, releverLampes, lireFriseLampes, dossierDonnees, executerPlayStation, horlogeDsm = Date.now } = {}) {
   // Les valeurs du coffre (saisies dans l'interface) passent avant le .env ; elles sont relues à chaque changement, sans redémarrage.
   const env = creerEnvironnementPrive(envBrut, coffre);
   const proxyDocker = !appelerDocker && env.DOCKER_SOCKET && env.DOCKER_PROXY_PARTAGE === '1'
@@ -314,24 +314,33 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
       .filter(({ date }) => date >= fenetre.debut && date < fenetre.fin).sort(comparerSorties) };
   }
   const lecteursSupervision = new Map();
-  const supervision = async (creer) => {
+  const supervision = async (creer, ...parametres) => {
     const version = coffre ? coffre.version() : 0;
     let entree = lecteursSupervision.get(creer);
     if (!entree || entree.version !== version) {
       entree = { version, charger: creer(env, appelerHttp) };
       lecteursSupervision.set(creer, entree);
     }
-    return entree.charger ? entree.charger() : null;
+    return entree.charger ? entree.charger(...parametres) : null;
   };
   const appareils = new Map([...creerSondesAppareils(env, appelerHttp)].map(([nom, sonder]) =>
     [nom, memoriser(sonder, CADENCES.sonde, () => journal('Sonde privée indisponible'))]));
 
   const cameras = new Map(nomsCameras(env).map((nom) => [nom, creerCamera(env, appelerHttp, nom)]));
   const nexus = creerCarteNexus(env);
-  const fabriqueSynology = (e, appeler) => creerLecteurConnecte('synology', e, appeler, lireCarteSynology, 4000);
+  const fabriqueSynology = (e, appeler) => {
+    const charger = creerLecteurDsm(e, lireCarteSynology, appeler, horlogeDsm);
+    if (!charger) return null;
+    // Ce cache appartient au lecteur DSM et disparaît quand les réglages du coffre changent.
+    const baies = cacheSource(() => charger(true), () => journal('Baies Synology indisponibles'), {
+      duree: CADENCES.serveur, enFond: true, ageMax: CADENCES.historique, horloge: horlogeDsm,
+    });
+    return (baiesSeules) => baiesSeules ? baies() : charger();
+  };
   const cartesServeurs = new Map([
     ['nexus', memoriser(nexus, CADENCES.serveur, () => {}) ?? (() => demoServeur('nexus'))],
     ['synology', memoriser(async () => await supervision(fabriqueSynology) ?? demoServeur('synology'), CADENCES.serveur, () => {})],
+    ['synology/baies', async () => await supervision(fabriqueSynology, true) ?? demoServeur('synology')],
     ['freebox', memoriser(async () => {
       const fbx = obtenirFreebox();
       return fbx ? lireCarteFreebox(fbx.lire, Date.now(), async () => {
@@ -467,7 +476,7 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
     },
     lireTopologieNatif,
     reseauConfigure: () => Boolean(env.FREEBOX_URL && env.FREEBOX_APP_TOKEN),
-    lireFreeboxNative: (cle) => obtenirFreebox()?.lire(cle) ?? Promise.resolve(null),
+    lireFreeboxNative: (cle, options) => obtenirFreebox()?.lire(cle, options) ?? Promise.resolve(null),
     lireInventaireSupervision: (options) => inventaire?.(options) ?? Promise.resolve(null),
     lireSmbSynology: () => sonderSmbSynology(env.SYNOLOGY_URL),
     lireSupervisionSynology: () => supervision(creerLecteurSynologySupervision),

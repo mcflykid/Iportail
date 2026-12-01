@@ -1,6 +1,6 @@
 // Recette locale de l’App Store (données fictives) :
 // PLAYWRIGHT_MODULE=/chemin/vers/@playwright/test/index.mjs [CAPTURES=/dossier] node test/appstore-rendu.mjs
-// Parcours : icône de l’accueil privé, Découvrir, Catégories, Recherche, Installées, Nouveautés, fiche, Obtenir puis Ouvrir,
+// Parcours : icône du Dock privé, Découvrir, Catégories, Recherche, Installées, Nouveautés, fiche, Obtenir puis Ouvrir,
 // au clavier (bureau) et au toucher (téléphone, iPad), en clair et en sombre, avec Chromium et WebKit.
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
@@ -35,7 +35,6 @@ const dossier = await mkdtemp(join(tmpdir(), 'iportail-appstore-'));
 const modele = JSON.parse(await readFile(new URL('./exemples/catalogue.json', import.meta.url), 'utf8'));
 modele.reglages.apparence = 'automatique';
 modele.reglages.apparenceAuto = { mode: 'systeme' };
-delete modele.reglages.appStorePropose;
 await writeFile(join(dossier, 'disposition.json'), JSON.stringify(modele));
 let code;
 const application = creerApplication({ dossierDonnees: dossier, env: { EXIGER_2FA: '0' },
@@ -59,19 +58,22 @@ try {
             const page = await contexte.newPage();
             const erreurs = [];
             page.on('pageerror', (erreur) => erreurs.push(erreur.stack ?? erreur.message));
+            if (ecran.nom === 'bureau') await page.addInitScript(() => {
+              if (sessionStorage.getItem('recette-dock')) return;
+              sessionStorage.setItem('recette-dock', '1');
+              sessionStorage.setItem('nexus-privees', '0');
+            });
             await page.goto(origine + '/admin/');
             await expect(page.locator('body.sombre')).toHaveCount(theme === 'dark' ? 1 : 0);
             const activer = (cible) => ecran.toucher ? cible.tap() : cible.press('Enter');
             const anomalies = [];
 
-            // 1. L’icône a été posée par la migration sur une page privée de l’accueil.
-            const lanceur = page.locator('#pages .page.privee [data-systeme="appstore"]');
-            await expect(lanceur).toHaveCount(1);
-            const index = await lanceur.evaluate((b) => b.closest('.page').dataset.p);
-            await page.locator(`[data-page-cible="${index}"]`).evaluate((b) => b.click());
-            if (captures) await page.waitForTimeout(1500);   // fin de l’animation de page avant la capture
+            // 1. Le Dock privé présente l’App Store immédiatement avant Réglages.
+            const lanceur = page.locator('#dock [data-systeme="appstore"]');
+            await expect(page.locator('#dock [data-systeme="appstore"] + [data-systeme="reglages"]')).toBeVisible();
+            await expect(page.locator('#pages .page[data-p] [data-systeme="appstore"]')).toHaveCount(0);
             await photographier(page, moteur.name(), ecran.nom, theme, '0-accueil');
-            await lanceur.evaluate((b) => { b.focus({ preventScroll: true }); b.click(); });
+            await activer(lanceur);
             const store = page.locator('.appstore-fenetre[open]');
             await expect(store.getByRole('heading', { name: 'Découvrir', level: 2 })).toBeVisible();
             await expect(store.locator('.appstore-vedette [data-destination="vedette-guide"]')).toBeVisible();
@@ -83,6 +85,15 @@ try {
             const rubrique = (nom) => store.getByRole('navigation', { name: 'Rubriques de l’App Store' }).getByRole('button', { name: nom, exact: true });
             const libellesEntiers = await store.locator('.appstore-rubriques button').evaluateAll((boutons) => boutons.every((b) => b.scrollWidth <= b.clientWidth + 1));
             if (!libellesEntiers) anomalies.push('une rubrique est tronquée');
+
+            if (ecran.nom === 'bureau') {
+              await page.keyboard.press('Escape');
+              await expect(store).toBeHidden();
+              await page.evaluate(() => sessionStorage.removeItem('nexus-privees'));
+              await page.reload();
+              await lanceur.press('Enter');
+              await expect(store.getByRole('heading', { name: 'Découvrir', level: 2 })).toBeVisible();
+            }
 
             // 2. Catégories : tuiles bascules, rayon filtré.
             await activer(rubrique('Catégories'));
@@ -172,7 +183,7 @@ try {
             assert.equal(remise.status, 200);
 
             // 7. Découvrir : le Guide est à la une ET dans Utilitaires. Obtenir dans le rayon garde le focus dans le rayon.
-            await lanceur.evaluate((b) => { b.focus({ preventScroll: true }); b.click(); });
+            await activer(lanceur);
             await expect(store.getByRole('heading', { name: 'Découvrir', level: 2 })).toBeVisible();
             const dansRayon = store.locator('.appstore-rayon .appstore-app[data-app="guide"] .appstore-pastille');
             await expect(dansRayon).toHaveText('Obtenir');
@@ -189,6 +200,22 @@ try {
             await page.keyboard.press('Escape');
             await expect(store).toBeHidden();
             if (!ecran.toucher) await expect(lanceur).toBeFocused();
+            // 9. En édition, les deux icônes fixes partagent le même état visuel et les mêmes protections.
+            await page.locator('#pages .page').first().evaluate((n) => n.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })));
+            await expect(page.locator('body')).toHaveClass(/edition/);
+            const fixes = page.locator('#dock [data-dock-fixe]');
+            await expect(fixes).toHaveCount(2);
+            await expect(fixes.locator('.retirer')).toHaveCount(0);
+            await expect(page.locator('#dock [data-dock]:not([data-dock-fixe]) .retirer').first()).toBeVisible();
+            assert.deepEqual(await fixes.evaluateAll((icones) => icones.map((n) => getComputedStyle(n).cursor)), ['pointer', 'pointer']);
+            if (!ecran.toucher) {
+              const r = await lanceur.boundingBox();
+              await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
+              await page.mouse.down();
+              await page.mouse.move(r.x - 110, r.y - 100, { steps: 12 });
+              await page.mouse.up();
+              await expect(page.locator('#dock [data-systeme="appstore"] + [data-systeme="reglages"]')).toBeVisible();
+            }
             assert.deepEqual(anomalies, [], etiquette + ' ' + JSON.stringify(anomalies));
             assert.deepEqual(erreurs, [], etiquette);
             console.log(etiquette, 'OK');
