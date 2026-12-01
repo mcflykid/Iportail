@@ -66,6 +66,8 @@ test('toutes les cartes de widget partagent la matière et les couleurs du thèm
         const attention = getComputedStyle(sonde).color;
         sonde.style.color = 'var(--erreur)';
         const erreur = getComputedStyle(sonde).color;
+        sonde.style.color = 'var(--voile)';
+        const voile = getComputedStyle(sonde).color;
         sonde.remove();
         const lire = (id) => {
           const carte = document.getElementById(id), s = getComputedStyle(carte);
@@ -85,7 +87,7 @@ test('toutes les cartes de widget partagent la matière et les couleurs du thèm
         const resoudre = (nom) => { const i = document.createElement('i'); jauge.parentElement.append(i); i.style.color = 'var(' + nom + ')'; const c = getComputedStyle(i).color; i.remove(); return c; };
         const encre = { valeur: resoudre('--jauge-valeur'), rail: resoudre('--jauge-rail'), fond: getComputedStyle(jauge).backgroundColor };
         const baies = [...document.querySelectorAll('#serveur .serveur-baies > *')].map((b) => getComputedStyle(b).borderTopColor);
-        return JSON.stringify({ secondaire, attention, erreur, baies, lumieres, encre, camera: { texte: camera.color, fond: camera.backgroundColor }, santeEtat, sante: lire('sante'), serveur: lire('serveur'), public: lire('public'), prive: lire('prive'), disques: lire('disques'), stats: lire('stats'), lib, etat });
+        return JSON.stringify({ secondaire, attention, erreur, voile, baies, lumieres, encre, camera: { texte: camera.color, fond: camera.backgroundColor }, santeEtat, sante: lire('sante'), serveur: lire('serveur'), public: lire('public'), prive: lire('prive'), disques: lire('disques'), stats: lire('stats'), lib, etat });
       })()`));
       // Transparent et Teinté écrivent tous les textes en blanc sur le fond, comme les widgets teintés d’iPadOS.
       const secondaire = ['transparent', 'teinte'].includes(icones) ? 'rgb(255, 255, 255)' : mesures.secondaire;
@@ -104,6 +106,8 @@ test('toutes les cartes de widget partagent la matière et les couleurs du thèm
       // Bandeau d’état de la caméra : texte du widget sur un fond dérivé, jamais un aplat sombre en clair.
       assert.equal(mesures.camera.texte, mesures.public.texte, `${nom} : bandeau de la caméra`);
       assert.notEqual(mesures.camera.fond, 'rgb(38, 38, 44)', `${nom} : fond du bandeau de la caméra`);
+      // Sur une teinte (Transparent, Teinté), le texte blanc du bandeau garde une protection sombre, jamais un voile blanc.
+      if (['transparent', 'teinte'].includes(icones)) assert.equal(mesures.camera.fond, mesures.voile, `${nom} : protection du bandeau`);
       // Lampe éteinte : nom, icône et message suivent le thème, comme les autres textes.
       assert.equal(mesures.lumieres.nom, mesures.lumieres.titre, `${nom} : nom d’une lampe éteinte`);
       assert.equal(mesures.lumieres.tuile, mesures.public.texte, `${nom} : texte de la tuile de lampe`);
