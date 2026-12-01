@@ -15,7 +15,7 @@ const SCENARIOS = {
     ['Présence compte', 'En ligne'], ['Statut console', 'En ligne'], ['Plateforme', 'PS5'], ['Accès présence', 'Accessible'],
     ['Platine', 2], ['Or', 184], ['Argent', 537], ['Bronze', 2320], ['Total', 3043], ['PS Plus', 'Actif'], ['En cours', 'Jeu <b>fictif</b>'],
     ['Dern. conn', '2026-11-24T17:30:00Z'],
-    ['Jeux récents', [{ titre: 'Circuit nocturne', minutes: 1230, progression: 42 }, { titre: 'Les Phares de Brume', minutes: 95, progression: 71 }]],
+    ['Jeux récents', [{ titre: 'Circuit nocturne', minutes: 1230, progression: 42, date: '2026-01-01T00:30:00Z' }, { titre: 'Les Phares de Brume', minutes: 95, progression: 71 }]],
     ['Réalisations récentes', [{ titre: 'Premier podium', date: '2026-11-24T17:20:00Z' }]]]) } },
   contradictoire: { statut: 200, corps: { demo: false, pseudo: 'PortailDemo', valeurs: v([['Niveau', 12], ['Statut', 'Hors ligne'],
     ['Présence compte', 'Hors ligne'], ['Statut console', 'En ligne'], ['Plateforme', 'PS5'], ['Accès présence', 'Accessible']]) } },
@@ -38,6 +38,11 @@ test('l’app PlayStation affiche profil, états distincts, vues conditionnelles
   app.admin.on('request', (req, res) => {
     if (req.url === '/temoin-ps') return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(
       '<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/app/style.css"><body class="session-ouverte"><main id="pages"></main></body></html>');
+    if (req.url === '/admin/api/prive/service/xbox') {
+      return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
+        demo: false, pseudo: 'PortailDemo', valeurs: v([['Statut', 'Hors ligne'], ['Dern. conn', '2026-01-01T00:30:00Z']]),
+      }));
+    }
     if (req.url === '/admin/api/prive/service/playstation') {
       const s = SCENARIOS[scenario];
       return res.writeHead(s.statut, { 'Content-Type': 'application/json' }).end(JSON.stringify(s.corps));
@@ -51,10 +56,15 @@ test('l’app PlayStation affiche profil, états distincts, vues conditionnelles
     navigateur = await ouvrirChromium(chromium, join(dossier, 'chromium'), origine);
     const { appeler, evaluer } = navigateur;
     const attendre = async (expr) => { for (let i = 0; i < 100 && !(await evaluer(expr)); i++) await pause(30); };
+    const fermerApp = async () => {
+      await evaluer("document.querySelector('dialog[open]')?.close()");
+      await attendre("!document.querySelector('.ps-fenetre, .xbox-fenetre')");
+    };
     const ouvrir = async (nom, largeur = 1280, sombre = false) => {
       scenario = nom;
+      await fermerApp();
       await appeler('Emulation.setDeviceMetricsOverride', { width: largeur, height: largeur < 700 ? 800 : 820, deviceScaleFactor: 1, mobile: largeur < 700 });
-      await evaluer(`(async () => { document.querySelector('dialog[open]')?.close(); document.body.classList.toggle('sombre', ${sombre});
+      await evaluer(`(async () => { document.body.classList.toggle('sombre', ${sombre});
         const { ouvrirApp } = await import('/app/modules/playstation/playstation.js'); ouvrirApp({ autorise: () => true }); })()`);
       await attendre('document.querySelector(".ps-contenu")?.textContent.length > 5 && !document.querySelector(".ps-contenu[aria-busy]")');
       await attendre('document.querySelector("link[data-playstation-style]")?.sheet');
@@ -70,6 +80,25 @@ test('l’app PlayStation affiche profil, états distincts, vues conditionnelles
     assert.equal(await evaluer(`fetch('/admin/api/connexion', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ utilisateur: '${utilisateur}', motDePasse: '${motDePasse}' }) }).then(r => r.status)`), 200);
 
+    await ouvrir('complet');
+    const urlRegion = await evaluer("performance.getEntriesByType('resource').find(e => new URL(e.name).pathname === '/app/region.js').name");
+    for (const [fuseau, jour] of [['Europe/Paris', '1 janv.'], ['America/Toronto', '31 déc.']]) {
+      await evaluer(`(async () => {
+        const { definirRegion } = await import(${JSON.stringify(urlRegion)});
+        definirRegion({ region: { fuseau: '${fuseau}', locale: 'fr-FR' } });
+      })()`);
+      await ouvrir('complet');
+      await evaluer('document.querySelectorAll(".ps-onglets [role=tab]")[1].click()');
+      assert.equal(await evaluer(`document.querySelector('.ps-contenu time[datetime="2026-01-01T00:30:00Z"]')?.textContent`), jour);
+      await fermerApp();
+      await evaluer(`(async () => {
+        const { ouvrirApp } = await import('/app/modules/xbox/xbox.js');
+        await ouvrirApp({ autorise: () => true });
+      })()`);
+      await attendre('document.querySelector(".xbox-note")');
+      assert.ok(await evaluer(`document.querySelector('.xbox-corps').textContent.includes('${jour}')`));
+    }
+    await evaluer(`import(${JSON.stringify(urlRegion)}).then(({ definirRegion }) => definirRegion({}))`);
     await ouvrir('complet');
     assert.equal(await evaluer('document.querySelectorAll(".ps-onglets [role=tab]").length'), 3);
     const texte = await evaluer('document.querySelector(".ps-contenu").textContent');

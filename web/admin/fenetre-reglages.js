@@ -776,10 +776,11 @@ export function creerFenetre(ctx) {
         .map(([id, nom]) => ({ id, nom })), g.semaine, (v) => change('semaine', v));
       const unites = menuChoix('Température', [{ id: 'metrique', nom: 'Celsius (°C)' }, { id: 'imperial', nom: 'Fahrenheit (°F)' }],
         g.unites, (v) => change('unites', v));
-      const langue = menuChoix('Langue des formats', Object.entries(LOCALES_FORMAT).map(([id, nom]) => ({ id, nom })),
+      const langue = menuChoix('Langue des formats', Object.entries({ auto: 'Automatique', ...LOCALES_FORMAT }).map(([id, nom]) => ({ id, nom })),
         g.locale ?? 'fr-FR', (v) => change('locale', v));
       const fuseaux = [...new Set(['UTC', 'Europe/Paris', ...Intl.supportedValuesOf('timeZone')])];
       const fuseau = el('select', { 'aria-label': 'Fuseau horaire', onchange: (event) => change('fuseau', event.target.value) },
+        el('option', { value: 'auto', selected: g.fuseau === 'auto', texte: 'Automatique (appareil)' }),
         ...fuseaux.map((id) => el('option', { value: id, selected: id === (g.fuseau ?? 'Europe/Paris'), texte: id.replaceAll('_', ' ') })));
       return [
         groupe(null, [ligne({ titre: 'Langue des formats', controle: langue.bouton }), ligne({ titre: 'Fuseau horaire', controle: fuseau })],
