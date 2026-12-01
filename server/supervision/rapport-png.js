@@ -19,9 +19,6 @@ function couleur(valeur){
   if(typeof hex==='string'&&/^#[0-9a-f]{6}$/i.test(hex))return [1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));
   return RGB[valeur]||[0,0,0];
 }
-const police = new URL('../../assets/polices/DejaVuSans.ttf', import.meta.url);
-const mono = new URL('../../assets/polices/DejaVuSansMono.ttf', import.meta.url);
-
 class TrueType {
   constructor(url) {
     this.b = readFileSync(url);
@@ -116,10 +113,14 @@ class TrueType {
   }
   f2(p){return this.s16(p)/16384;}
 }
-const sans=new TrueType(police), monoFont=new TrueType(mono);
-const sansGras=new TrueType(new URL('../../assets/polices/DejaVuSans-Bold.ttf', import.meta.url));
-const monoGras=new TrueType(new URL('../../assets/polices/DejaVuSansMono-Bold.ttf', import.meta.url));
-const choisirPolice = (mono, gras) => mono ? (gras ? monoGras : monoFont) : (gras ? sansGras : sans);
+// Les rôles qui ne produisent aucun rapport n'ont pas besoin de lire les fichiers TTF.
+const polices = ['DejaVuSans', 'DejaVuSans-Bold', 'DejaVuSansMono', 'DejaVuSansMono-Bold']
+  .map(nom => ({ url: new URL(`../../assets/polices/${nom}.ttf`, import.meta.url), fonte: null }));
+
+function choisirPolice(mono, gras) {
+  const police = polices[(mono ? 2 : 0) + (gras ? 1 : 0)];
+  return police.fonte ??= new TrueType(police.url);
+}
 
 export function ajusterTexteRapport(text, max, taille, { mono=false, gras=false }={}) {
   const font=choisirPolice(mono, gras);
