@@ -69,3 +69,9 @@ Avant la mise à jour, sauvegardez le volume à froid. Pour revenir à une image
 Le démarrage privé vérifie et reprend les apps installées ou désactivées dans le coffre avant de retirer l’ancien fichier d’état. Les modifications suivantes sont chiffrées. Après une restauration, redémarrez Iportail pour appliquer ces choix. Les paquets doivent être présents dans l’image et `MODULES_DESACTIVES` reste prioritaire.
 
 En cas de retour à une image qui lisait le JSON du catalogue, restaurez une copie de la sauvegarde du volume créée avant cette reprise. Vérifiez le catalogue, les apps natives et les paquets optionnels avant de reprendre l’exploitation.
+
+## Compte Anycubic de l’Atelier 3D
+
+Le démarrage privé vérifie et reprend le fichier historique du compte Anycubic dans le coffre. Après relecture et contrôle d’empreinte, il retire l’ancien fichier. En cas de conflit, le fichier historique reste en place et un diagnostic indique la reprise à vérifier. Le lecteur reçoit les identifiants par un canal réservé et confirme les mises à jour après écriture dans le coffre.
+
+Après réinstallation, redémarrez Iportail et vérifiez le compte dans l’Atelier. Le lecteur renouvelle sa session. Pour reprendre avec une image qui lisait le fichier historique, restaurez une copie de la sauvegarde chiffrée créée avant la mise à jour. Les certificats MQTT suivent la procédure de l’Atelier.

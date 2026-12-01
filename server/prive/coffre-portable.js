@@ -135,6 +135,11 @@ export function creerPortabiliteCoffre(coffre, env, { dossier } = {}) {
       const historique = cheminHistoriqueFichiers(chemins, nom);
       if (historique && lstatSync(historique, { throwIfNoEntry: false })) { conflits.push(nom); continue; }
       const precedente = lire(nom);
+      const historique = coffre.lireReglageHistorique?.(nom);
+      if (historique !== undefined && historique !== valeur) {
+        conflits.push(nom);
+        continue;
+      }
       if (CAMERA.test(nom)) {
         let adresse;
         try { adresse = adresseRtsp(valeur); } catch { throw archiveInvalide(); }

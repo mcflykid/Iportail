@@ -31,6 +31,7 @@ except (OSError, ValueError, TypeError, AttributeError):
     PROFIL = "profil_invalide"
 
 from anycubic.account_auth import AccountAuth
+from atelier.identifiants_coffre import IdentifiantsCoffre
 from anycubic.http_transport import (
     AnycubicHTTPUnauthorized, AnycubicRateLimited, CloudHTTPTransport,
 )
@@ -138,14 +139,14 @@ def contexte_tls():
 
 
 class Suivi:
-    def __init__(self, session, archives_thermiques=None, fiches_filament=None, file_attente=None):
+    def __init__(self, session, archives_thermiques=None, fiches_filament=None, file_attente=None, *, coffre_compte=None):
         self.session = session
         self.fiches_filament = fiches_filament
         self.archives_thermiques = archives_thermiques
         self.file_attente = file_attente
         self.verrou_thermique = asyncio.Lock()
         self.lecture_tendances = False
-        self.compte = Compte()
+        self.compte = Compte(coffre=coffre_compte)
         self.lock = asyncio.Lock()
         self.client = None
         self.jeton = None
@@ -233,7 +234,7 @@ class Suivi:
             compte = "absent"
         elif self.client is not None:
             compte = "session_obtenue"
-        elif not self.compte.credentials.is_file():
+        elif not self.compte.identifiants_disponibles():
             compte = "absent"
         return {"certificats": self.tls_mqtt, "compte": compte, "flux": self.etat_flux_mqtt(instant),
                 "dernier_rapport_mqtt": self.dernier_mqtt_le}
@@ -515,7 +516,7 @@ class Suivi:
                     "connexion": self.etat_connexion(time.monotonic()),
                     "derniere_lecture": self.derniere_lecture,
                     "derniere_actualisation": self.derniere_actualisation,
-                    "compte_associe": self.compte.credentials.is_file(),
+                    "compte_associe": self.compte.identifiants_disponibles(),
                     "imprimantes": [{"id": ref, "nom": "Kobra S1" + (f" · {i}" if len(self.imprimantes) > 1 else "")}
                                     for i, ref in enumerate(self.imprimantes, 1)] if catalogue_actif else [],
                     "imprimante": self.selection if catalogue_actif else None,
@@ -1717,11 +1718,12 @@ class Suivi:
 
 
 async def application():
+    coffre_compte = IdentifiantsCoffre.ouvrir() if os.environ.get("ATELIER3D_COMPTE_COFFRE") == "1" else None
     session = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10),
                                     skip_auto_headers={"User-Agent"})
     dossier_prive = donnees("private")
     fiches = FichesFilament(dossier_prive)
-    suivi = Suivi(session, ArchivesThermiques(dossier_prive), fiches, FileAttente(dossier_prive))
+    suivi = Suivi(session, ArchivesThermiques(dossier_prive), fiches, FileAttente(dossier_prive), coffre_compte=coffre_compte)
     app = web.Application(client_max_size=TAILLE_REQUETE)
     commandes_actives = os.environ.get("ATELIER3D_COMMANDES") == "1"
     journal = JournalCommandes(dossier_prive)
@@ -2049,6 +2051,8 @@ async def application():
             await suivi.arreter_mqtt()
             await suivi.archiver_temperatures()
             await session.close()
+            if coffre_compte is not None:
+                coffre_compte.fermer()
 
     app.router.add_get("/etat", lecture, allow_head=False)
     app.router.add_get("/apercu-impression", apercu, allow_head=False)
