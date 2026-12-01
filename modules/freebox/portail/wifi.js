@@ -1,5 +1,6 @@
-import { el } from '/app/dom.js';
+import { el, svg } from '/app/dom.js';
 import { debit } from './freebox-resume.js';
+import { DUREE_OCCUPATION } from './occupation.js';
 
 const nombres = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
 const entiers = new Intl.NumberFormat('fr-FR');
@@ -23,12 +24,31 @@ function octets(v) {
 const titre = (carte) => 'Borne ' + carte.numero + (carte.bande ? ' · ' + carte.bande + ' GHz' : '');
 const ligne = (libelle, valeur) => el('div', {}, el('dt', { texte: libelle }), el('dd', {}, valeur));
 
-function carteRadio(carte) {
-  const canal = Number.isFinite(carte.canal) ? String(carte.canal) + (carte.secondaire > 0 ? ' / ' + carte.secondaire : '') : '—';
+function canalRadio(carte) {
+  return Number.isFinite(carte.canal) ? String(carte.canal) + (carte.secondaire > 0 ? ' / ' + carte.secondaire : '') : '—';
+}
+
+function carteRadio(carte, canal, occupation) {
   return el('article', { classe: 'freebox-radio' }, el('h3', { texte: titre(carte) }),
     el('dl', {}, ligne('État', carte.etat ?? '—'), carte.normes ? ligne('Normes activées', carte.normes) : null,
       ligne('Canal', canal), ligne('Largeur', nombre(carte.largeur, ' MHz')),
-      ligne('Occupation du canal', nombre(carte.occupation, ' %')), ligne('Stations', nombre(carte.total))));
+      ligne('Stations', nombre(carte.total))), occupation);
+}
+
+function courbeOccupation({ date, points, occupation }) {
+  let precedent;
+  const dessin = [], positions = [];
+  for (const p of points) {
+    const x = 2 + 196 * (p.date - date + DUREE_OCCUPATION) / DUREE_OCCUPATION;
+    const y = 38 - 36 * p.valeur / 100;
+    dessin.push((precedent != null && p.date - precedent <= 30_000 ? 'L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1));
+    positions.push(svg('circle', { cx: x, cy: y, r: 1.4 }));
+    precedent = p.date;
+  }
+  return el('figure', { classe: 'freebox-occupation-courbe' },
+    el('figcaption', { texte: 'Occupation du canal, relevée par Iportail' }),
+    svg('svg', { viewBox: '0 0 200 40', role: 'img', 'aria-label': 'Cinq dernières minutes, dernier relevé ' + nombre(occupation, ' %') },
+      svg('path', { d: dessin.join(' '), 'vector-effect': 'non-scaling-stroke' }), ...positions));
 }
 
 function signal(niveau) {
@@ -39,7 +59,22 @@ function signal(niveau) {
 
 export function creerVueWifi() {
   let selection;
-  return function afficher(cartes, message) {
+  let releves = new Map();
+  const zonesOccupation = new Map();
+  function actualiserOccupation(cartes) {
+    releves = cartes;
+    for (const [numero, { carte, canal, zone }] of zonesOccupation) {
+      const r = releves.get(numero);
+      canal.textContent = r?.canal != null && r.canal !== carte.canal ? String(r.canal) : canalRadio(carte);
+      zone.hidden = !r;
+      zone.replaceChildren(...(r ? [el('dl', {},
+        Number.isFinite(r.bruit) ? ligne('Bruit', nombre(r.bruit, ' dB')) : null,
+        Number.isFinite(r.occupation) ? ligne('Occupation', nombre(r.occupation, ' %')) : null),
+        ...(r.points.length ? [courbeOccupation(r)] : [])] : []));
+    }
+  }
+  function afficher(cartes, message) {
+    zonesOccupation.clear();
     if (!cartes.length) return el('p', { classe: 'freebox-vide', role: 'status', texte: message || 'Aucune carte Wi-Fi relevée.' });
     const stations = new Map();
     const groupes = cartes.flatMap(carte => {
@@ -51,7 +86,13 @@ export function creerVueWifi() {
         return el('option', { value: cle, texte: nom });
       }))];
     });
-    const radios = el('div', { classe: 'freebox-radios', role: 'group', 'aria-label': 'Cartes Wi-Fi' }, ...cartes.map(carteRadio));
+    const radios = el('div', { classe: 'freebox-radios', role: 'group', 'aria-label': 'Cartes Wi-Fi' }, ...cartes.map(carte => {
+      const canal = el('span', { texte: canalRadio(carte) });
+      const zone = el('div', { classe: 'freebox-occupation', hidden: true });
+      zonesOccupation.set(carte.numero, { carte, canal, zone });
+      return carteRadio(carte, canal, zone);
+    }));
+    actualiserOccupation(releves);
     const zone = el('section', { classe: 'freebox-wifi', 'aria-label': 'Wi-Fi' }, radios,
       message ? el('p', { classe: 'freebox-vide', role: 'status', texte: message }) : null);
     if (!stations.size) return zone;
@@ -79,5 +120,6 @@ export function creerVueWifi() {
     zone.append(el('section', { classe: 'freebox-station' },
       el('label', { for: menu.id, texte: 'Station' }), menu, details, vide));
     return zone;
-  };
+  }
+  return { afficher, actualiserOccupation };
 }
