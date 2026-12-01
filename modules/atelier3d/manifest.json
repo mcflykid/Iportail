@@ -3,6 +3,7 @@
   "nom": "Atelier 3D",
   "portee": "privee",
   "sessionReelle": true,
+  "activationAChaud": true,
   "libelle": "Atelier 3D",
   "categorie": "Appareils",
   "description": "Suivi des imprimantes 3D et du filament.",

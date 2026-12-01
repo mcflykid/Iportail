@@ -451,7 +451,11 @@ class Profil(unittest.TestCase):
                        "ANYCUBIC_CLIENT_FILE": str(profil), "ANYCUBIC_MQTT_DIR": str(mqtt)}
                 env.pop("ANYCUBIC_APP_SECRET", None)
                 res = subprocess.check_output([sys.executable, "-B", "-c",
-                    "import os, lecteur; assert os.environ['ANYCUBIC_MQTT_DIR'] == os.environ['ATTENDU_MQTT'];"
+                    "import os, lecteur;"
+                    "from anycubic_cloud_api.const.const import AC_KNOWN_SEC;"
+                    "assert AC_KNOWN_SEC == ('fictif' if lecteur.PROFIL == 'profil_disponible' else '');"
+                    "assert 'ANYCUBIC_APP_SECRET' not in os.environ;"
+                    "assert os.environ['ANYCUBIC_MQTT_DIR'] == os.environ['ATTENDU_MQTT'];"
                     "print(lecteur.PROFIL)"], env={**env, "ATTENDU_MQTT": str(mqtt)}, text=True)
                 self.assertEqual(res.strip(), attendu)
                 self.assertFalse((racine / "volume").exists())

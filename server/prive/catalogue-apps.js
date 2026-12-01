@@ -178,10 +178,12 @@ export function creerCatalogueApps({ dossierDonnees, racineModules, racineDistri
     try { return creerInstance(id, meta); } catch { return null; }
   }
 
-  function publierModule(id, instance) {
+  async function publierModule(id, instance) {
     manifestes.set(id, manifestes.get(id) ?? manifestesDistribues.get(id));
     modules.set(id, instance);
     inactifs.delete(id);
+    try { await instance.demarrer?.(); }
+    catch { journal('[catalogue] Démarrage indisponible pour ' + id + '.'); }
   }
 
   // Motif d’indisponibilité lisible : une app absente ou incompatible n’affiche aucune action.
@@ -286,7 +288,7 @@ export function creerCatalogueApps({ dossierDonnees, racineModules, racineDistri
       }
       try { ecrire({ ...etat, installes: [...etat.installes, id], desactives: etat.desactives.filter((x) => x !== id) }); }
       catch { return erreurCatalogue('ecriture'); }
-      publierModule(id, instance);
+      await publierModule(id, instance);
       journal('[catalogue] ' + id + ' installé.');
       return confirmer(id);
     });
@@ -303,7 +305,7 @@ export function creerCatalogueApps({ dossierDonnees, racineModules, racineDistri
       }
       const manquantes = dependancesManquantes(id);
       if (manquantes.length) return { ...erreurCatalogue('non-installee'), erreur: 'Activez d’abord : ' + manquantes.join(', ') + '.', dependances: manquantes };
-      const redemarrageRequis = estIntegre(id) && !effectif(id) && !inactifs.has(id);
+      const redemarrageRequis = estIntegre(id) && !effectif(id) && !inactifs.has(id) && !manifestes.get(id)?.activationAChaud;
       const instance = effectif(id) || redemarrageRequis ? null : preparerModule(id);
       if (!effectif(id) && !redemarrageRequis && !instance) return erreurCatalogue('echec-chargement');
       const dejaVoulu = !etat.desactives.includes(id);
@@ -315,7 +317,7 @@ export function creerCatalogueApps({ dossierDonnees, racineModules, racineDistri
         if (!dejaVoulu) journal('[catalogue] ' + id + ' réactivé : redémarrage requis.');
         return confirmer(id, { redemarrageRequis: true, ...(dejaVoulu ? { inchange: true } : {}) });
       }
-      if (instance) publierModule(id, instance);
+      if (instance) await publierModule(id, instance);
       journal('[catalogue] ' + id + ' activé.');
       return confirmer(id);
     });
@@ -330,7 +332,12 @@ export function creerCatalogueApps({ dossierDonnees, racineModules, racineDistri
       if (dependants.length) return { ...erreurCatalogue('indispensable'), erreur: 'Désactivez d’abord : ' + dependants.join(', ') + '.', dependants };
       try { ecrire({ ...etat, desactives: [...new Set([...etat.desactives, id])] }); } catch { return erreurCatalogue('ecriture'); }
       const instance = modules.get(id);
-      if (instance) { inactifs.set(id, instance); modules.delete(id); }
+      if (instance) {
+        inactifs.set(id, instance);
+        modules.delete(id);
+        try { await instance.suspendre?.(); }
+        catch { journal('[catalogue] Arrêt indisponible pour ' + id + '.'); }
+      }
       journal('[catalogue] ' + id + ' désactivé.');
       return confirmer(id);
     });
