@@ -101,10 +101,19 @@ try {
               console.log('  Silhouettes 29 px', JSON.stringify(comparaisons));
               await page.evaluate(ton => { document.body.dataset.icones = ton; }, sombre ? 'clair' : 'sombre');
               await chargement(page, '.fi-dossier-charge > img', sombre ? 'dossiers/bleu-180.png' : 'dossiers/bleu-sombre-180.png');
-              await page.route('**/assets/icons-v2/dossiers/bleu' + suffixe, route => route.abort());
-              await page.evaluate(ton => { document.body.dataset.icones = ton; }, sombre ? 'sombre' : 'clair');
-              await chargement(page, '.fi-dossier-charge > img', 'dossiers/bleu.svg');
-              await page.locator('.fi-dossier-charge .fi-dossier-symbole').first().waitFor({ state: 'visible' });
+              const suffixeRepli = sombre ? '-180.png' : '-sombre-180.png';
+              let pannes = 0;
+              await page.route('**/assets/icons-v2/dossiers/rouge' + suffixeRepli, async route => {
+                pannes++;
+                await route.abort();
+              });
+              await page.evaluate(async () => {
+                const version = new URL(document.querySelector('script[type="module"][src^="/app/main.js"]').src).search;
+                const { imageIconeApp } = await import('/app/icones-apps.js' + version);
+                document.body.append(imageIconeApp('/assets/icons-v2/dossiers/rouge.svg', { id: 'repli-dossier' }));
+              });
+              await chargement(page, '#repli-dossier', 'dossiers/rouge.svg');
+              assert.equal(pannes, 1, 'le navigateur a demandé le PNG indisponible');
             }
             console.log(`${moteur.name()} · ${ecran} · ${colorScheme} · accueil, Dock, bibliothèque, recherche, catalogue, dossiers Fichiers`);
           } finally { await ctx.close(); }
