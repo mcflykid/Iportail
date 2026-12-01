@@ -1,8 +1,10 @@
 import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
 import { el, jsonGet, svg } from '/app/dom.js';
-import { etatBaie, resumeBaies } from './synology-facade.js';
+import { debutPage, etatBaie, resumeBaies } from './synology-facade.js';
 
 const nombreFrancais = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
+// Sous cette hauteur, la façade montre quatre baies par page au lieu de huit.
+const ECRAN_BAS = '(max-height: 700px)';
 const ONGlets = ['Aperçu', 'Système', 'Services', 'Réseau', 'Disques', 'Volumes'];
 const nomMesure = (mesure) => typeof mesure?.libelle === 'string' ? mesure.libelle : '';
 const texte = (valeur, repli = '—') => typeof valeur === 'string' && valeur.trim() ? valeur : repli;
@@ -52,7 +54,7 @@ function controlePage(titre, total, debut, taille, changer) {
 
 function vueDisques(donnees, debut = 0, taille = 2, changer = () => {}) {
   const disques = Array.isArray(donnees?.disques) ? donnees.disques : [];
-  const page = Math.min(debut, Math.max(0, Math.floor((disques.length - 1) / taille) * taille));
+  const page = debutPage(debut, disques.length, taille);
   const visibles = disques.slice(page, page + taille);
   const disponibilite = donnees?.disquesDisponibles === true ? 'Inventaire disponible'
     : donnees?.disquesDisponibles === false ? 'Inventaire indisponible' : 'Disponibilité inconnue';
@@ -78,7 +80,7 @@ function vueDisques(donnees, debut = 0, taille = 2, changer = () => {}) {
 function vueVolumes(volumes, sections, debut = 0, taille = 2, changer = () => {}) {
   if (!Array.isArray(volumes) || !volumes.length) return el('section', { classe: 'synology-section' },
     el('h2', { texte: 'Volumes' }), el('p', { classe: 'synology-vide', role: 'status', texte: 'Aucun détail de volume disponible.' }));
-  const page = Math.min(debut, Math.max(0, Math.floor((volumes.length - 1) / taille) * taille));
+  const page = debutPage(debut, volumes.length, taille);
   return el('section', { classe: 'synology-section' }, el('h2', { texte: 'Volumes' }),
     controlePage('volumes', volumes.length, page, taille, changer),
     el('div', { classe: 'synology-volumes' }, ...volumes.slice(page, page + taille).map((volume, index) => {
@@ -128,7 +130,7 @@ function resumeApercu(donnees, mesures) {
 // La phrase compte toutes les baies ; les tiroirs se paginent pour rester visibles sans défilement.
 function facade(donnees, debut = 0, taille = 8, changer = () => {}) {
   const { titre, ton: tonFacade, baies: toutes } = resumeBaies(donnees);
-  const page = Math.min(debut, Math.max(0, Math.floor((toutes.length - 1) / taille) * taille));
+  const page = debutPage(debut, toutes.length, taille);
   const baies = toutes.slice(page, page + taille);
   return el('section', { classe: 'synology-section synology-facade', 'aria-labelledby': 'synology-facade-titre' },
     el('h2', { id: 'synology-facade-titre', texte: 'État des disques' }),
@@ -152,13 +154,13 @@ function vue(donnees, onglet, pages, changerPage, taillePage) {
   const paginerSections = (titre, elements, cle) => {
     if (!elements.length) return el('section', { classe: 'synology-section' },
       el('h2', { texte: titre }), el('p', { classe: 'synology-vide', role: 'status', texte: `Aucune donnée ${titre.toLowerCase()} disponible.` }));
-    const debut = Math.min(pages[cle] ?? 0, Math.max(0, Math.floor((elements.length - 1) / taillePage) * taillePage));
+    const debut = debutPage(pages[cle] ?? 0, elements.length, taillePage);
     return el('div', { classe: 'synology-grille' },
       controlePage(titre.toLowerCase(), elements.length, debut, taillePage, (page, direction) => changerPage(cle, page, direction)),
       ...elements.slice(debut, debut + taillePage).map(sectionMesures));
   };
   if (onglet === 'Aperçu') return el('div', { classe: 'synology-grille' },
-    facade(donnees, pages.baies ?? 0, matchMedia('(max-height: 700px)').matches ? 4 : 8,
+    facade(donnees, pages.baies ?? 0, matchMedia(ECRAN_BAS).matches ? 4 : 8,
       (debut, direction) => changerPage('baies', debut, direction)), resumeApercu(donnees, mesures),
     el('section', { classe: 'synology-section synology-reperes', 'aria-labelledby': 'synology-reperes-titre' },
       el('h2', { id: 'synology-reperes-titre', texte: 'Repères système' }),
@@ -208,6 +210,10 @@ export async function ouvrirSynology({ source, nom, autorise = () => document.bo
   const orienterOnglets = () => navigation.setAttribute('aria-orientation', dispositionEtroite.matches ? 'horizontal' : 'vertical');
   orienterOnglets();
   dispositionEtroite.addEventListener('change', orienterOnglets);
+  // Les tailles de page dépendent de l'écran : au franchissement d'un seuil, la vue se redessine et ses pages se réalignent.
+  const seuilsPages = ['(max-width: 1100px), (max-height: 900px)', ECRAN_BAS].map((requete) => matchMedia(requete));
+  const repaginer = () => { if (donnees) afficher(selection); };
+  for (const seuil of seuilsPages) seuil.addEventListener('change', repaginer);
   function afficher(nom) {
     selection = nom;
     for (const [libelle, bouton] of boutons) {
@@ -268,6 +274,7 @@ export async function ouvrirSynology({ source, nom, autorise = () => document.bo
     autorise, source: source ?? document.activeElement });
   dialogue.addEventListener('close', () => {
     dispositionEtroite.removeEventListener('change', orienterOnglets);
+    for (const seuil of seuilsPages) seuil.removeEventListener('change', repaginer);
     revision++;
     dialogue.remove();
   }, { once: true });

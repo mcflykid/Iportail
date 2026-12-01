@@ -10,6 +10,14 @@ const INCONNU = { libelle: 'Inconnu', ton: null };
 const BAIES_MAX = 64;
 const pluriel = (n, mot) => `${n} ${mot}${n > 1 ? 's' : ''}`;
 
+// Début de page aligné sur la taille courante : quand la taille change (seuil de hauteur franchi),
+// la page retenue contient toujours la première baie qui était affichée, sans répétition ni saut.
+export function debutPage(debut, total, taille) {
+  const derniere = Math.max(0, Math.floor((total - 1) / taille) * taille);
+  const voulu = Number.isFinite(debut) && debut > 0 ? debut : 0;
+  return Math.min(Math.floor(voulu / taille) * taille, derniere);
+}
+
 export function etatBaie(etat) {
   return typeof etat === 'string' && Object.hasOwn(ETATS, etat) ? { ...ETATS[etat] } : { ...INCONNU };
 }
