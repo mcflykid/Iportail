@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, scrypt as calculerCle, timingSafeEqual } from 'node:crypto';
-import { promisify } from 'node:util';
+import { isDeepStrictEqual, promisify } from 'node:util';
 import { lstatSync } from 'node:fs';
 import { cheminsDonnees } from '../chemins-donnees.js';
 import { cheminHistoriqueFichiers } from './fichiers-coffre.js';
@@ -10,6 +10,10 @@ import { ACCES, adresseValide, VARIABLES_SALONS_DISCORD } from './acces.js';
 import { adresseRtsp } from './sources/go2rtc-embarque.js';
 import { origineAutorisee, origineService } from './sources/destinations.js';
 import { ACCES_FOURNIS_PAR_SERVEUR } from './reprendre-acces.js';
+import { definitions } from '../catalogue/definitions.js';
+import { cleCoffreBoutique } from '../catalogue/services-retires.js';
+import { CLE_CONNECTEURS, NOM_ACCES_CONNECTEUR, destinationConnecteurAutorisee, encoderConnecteurs,
+  lireConnecteurs, selectionConnecteurs } from './coffre-connecteurs.js';
 
 const scrypt = promisify(calculerCle);
 const FORMAT = 'iportail-coffre';
@@ -22,9 +26,9 @@ export const VARIABLES_COFFRE = Object.freeze([...Object.values(ACCES).flat().ma
   'PSN_REFRESH_ORIGINE', ...VARIABLES_SALONS_DISCORD, ...ACCES_FOURNIS_PAR_SERVEUR]);
 const VARIABLES_TRANSPORTABLES = new Set([...VARIABLES_COFFRE, 'AIDOT_CONFIGURATION_TOKEN']);
 const CAMERA = /^CAMERA_[A-Z][A-Z0-9_]{0,23}_RTSP$/;
-const NOMS_DYNAMIQUES = /^(?:BOUTIQUE_[A-F0-9]{20}_TOKEN|RESEAU_NOM_[A-Z0-9_]+_KEY)$/;
+const NOMS_DYNAMIQUES = /^RESEAU_NOM_[A-Z0-9_]+_KEY$/;
 const transportable = nom => VARIABLES_TRANSPORTABLES.has(nom) || Object.hasOwn(REGLAGES_PRIVES_COFFRE, nom) ||
-  CAMERA.test(nom) || NOMS_DYNAMIQUES.test(nom);
+  CAMERA.test(nom) || NOMS_DYNAMIQUES.test(nom) || NOM_ACCES_CONNECTEUR.test(nom);
 const ADRESSES = Object.values(ACCES).flat().filter(c => c.id === 'url').map(c => c.variable);
 const SERVICES_LIES = Object.values(ACCES).flatMap(champs => {
   const variable = champs.find(c => c.id === 'url')?.variable;
@@ -39,6 +43,86 @@ let calculEnCours = false;
 const erreur = (message, statut = 400) => Object.assign(new Error(message), { statutCoffre: statut });
 const archiveInvalide = () => erreur('Phrase incorrecte ou fichier altéré.');
 const objet = valeur => valeur !== null && typeof valeur === 'object' && !Array.isArray(valeur);
+const champsConnecteur = def => new Set(['url', ...def.acces.map(({ id }) => id)]);
+
+function accesConnecteurAutorise(env, def, valeur) {
+  let acces;
+  try { acces = JSON.parse(valeur); } catch { return false; }
+  const cles = champsConnecteur(def);
+  return objet(acces) && Object.entries(acces).every(([nom, v]) => cles.has(nom) && typeof v === 'string' &&
+    v.length <= 512 && !/[\u0000-\u001f\u007f]/.test(v)) && destinationConnecteurAutorisee(env, def.id, acces.url);
+}
+
+function copieAccesConnecteur(def, valeur) {
+  try {
+    const acces = JSON.parse(valeur);
+    if (!objet(acces) || !adresseValide(acces.url)) return null;
+    const cles = champsConnecteur(def);
+    return JSON.stringify(Object.fromEntries(Object.entries(acces).filter(([nom]) => cles.has(nom))));
+  } catch { return null; }
+}
+
+function preparerConnecteurs(env, coffre, valeurs, conflits) {
+  if (!Object.hasOwn(valeurs, CLE_CONNECTEURS) && !Object.keys(valeurs).some(nom => NOM_ACCES_CONNECTEUR.test(nom))) {
+    return { parAcces: new Map(), valeur: null };
+  }
+  const natives = new Map(definitions.map(def => [def.id, def]));
+  let stockees, locales, importees;
+  try {
+    stockees = lireConnecteurs(coffre.lire(CLE_CONNECTEURS));
+    locales = coffre.lireConnecteursLocaux?.() ?? new Map();
+    importees = lireConnecteurs(valeurs[CLE_CONNECTEURS]);
+  } catch { throw archiveInvalide(); }
+  const actives = new Map([...natives, ...stockees, ...locales]);
+  const fusion = new Map(stockees);
+  let aCompleter = false;
+  for (const [id, def] of importees) {
+    const memeDefinition = isDeepStrictEqual(actives.get(id), def);
+    const stockageDifferent = stockees.has(id) && !isDeepStrictEqual(stockees.get(id), def);
+    if ((def.adresseParDefaut && !destinationConnecteurAutorisee(env, id, def.adresseParDefaut)) ||
+      stockageDifferent || (!memeDefinition && (locales.has(id) || def.connexion.certificatLocal || coffre.lire(cleCoffreBoutique(id))))) {
+      conflits.push(CLE_CONNECTEURS);
+    }
+    if (!locales.has(id)) actives.set(id, def);
+    if (!stockees.has(id)) {
+      fusion.set(id, def);
+      aCompleter = true;
+    }
+  }
+  let valeur = null;
+  if (aCompleter) {
+    try { valeur = encoderConnecteurs(fusion); }
+    catch { conflits.push(CLE_CONNECTEURS); }
+  }
+  const parAcces = new Map([...actives].filter(([id, def]) => isDeepStrictEqual(def, importees.get(id) ?? natives.get(id)))
+    .map(([id, def]) => [cleCoffreBoutique(id), def]));
+  return { parAcces, valeur };
+}
+
+function inclureConnecteurs(coffre, valeurs) {
+  const noms = Object.keys(valeurs).filter(nom => NOM_ACCES_CONNECTEUR.test(nom));
+  const locales = coffre.lireConnecteursLocaux?.() ?? new Map();
+  if (!noms.length && !locales.size && !Object.hasOwn(valeurs, CLE_CONNECTEURS)) return;
+  const stockees = lireConnecteurs(valeurs[CLE_CONNECTEURS]);
+  const effectives = new Map([...stockees, ...locales]);
+  const transportees = selectionConnecteurs(effectives);
+  if (transportees.size) valeurs[CLE_CONNECTEURS] = encoderConnecteurs(transportees);
+  else delete valeurs[CLE_CONNECTEURS];
+  const connus = new Map([...definitions.filter(def => !effectives.has(def.id)), ...transportees.values()]
+    .map(def => [cleCoffreBoutique(def.id), def]));
+  let accesOmis = 0;
+  for (const nom of noms) {
+    const def = connus.get(nom);
+    const copie = def && copieAccesConnecteur(def, valeurs[nom]);
+    if (copie) valeurs[nom] = copie;
+    else {
+      delete valeurs[nom];
+      accesOmis++;
+    }
+  }
+  const definitionsOmises = effectives.size - transportees.size;
+  if (definitionsOmises || accesOmis) return { definitions: definitionsOmises, acces: accesOmis };
+}
 
 function binaire(champ, longueur) {
   if (typeof champ !== 'string') throw archiveInvalide();
@@ -118,6 +202,7 @@ export function creerPortabiliteCoffre(coffre, env, { dossier, compteHistorique 
     if (!objet(valeurs) || !objet(destinations) ||
         Object.keys(valeurs).length > MAX_VALEURS_HORS_COMPTE + Number(Object.hasOwn(valeurs, CLE_COMPTE_ADMIN))) throw archiveInvalide();
     const ajouts = [], identiques = [], conflits = [], conserves = [];
+    const connecteurs = preparerConnecteurs(env, coffre, valeurs, conflits);
     const choisir = nom => Object.hasOwn(valeurs, nom) ? valeurs[nom] : lire(nom);
     const originesCible = origines(valeurs, choisir);
     if (Object.keys(destinations).length !== Object.keys(originesCible).length) throw archiveInvalide();
@@ -142,11 +227,17 @@ export function creerPortabiliteCoffre(coffre, env, { dossier, compteHistorique 
       }
       const fichierHistorique = cheminHistoriqueFichiers(chemins, nom);
       if (fichierHistorique && lstatSync(fichierHistorique, { throwIfNoEntry: false })) { conflits.push(nom); continue; }
-      const precedente = lire(nom);
-      const historique = coffre.lireReglageHistorique?.(nom);
-      if (historique !== undefined && historique !== valeur) {
-        conflits.push(nom);
+      if (nom === CLE_CONNECTEURS) {
+        (connecteurs.valeur === null ? identiques : ajouts).push(nom);
         continue;
+      }
+      const precedente = lire(nom);
+      if (NOM_ACCES_CONNECTEUR.test(nom)) {
+        const def = connecteurs.parAcces.get(nom);
+        if (!def || !accesConnecteurAutorise(env, def, valeur)) {
+          conflits.push(nom);
+          continue;
+        }
       }
       if (CAMERA.test(nom)) {
         let adresse;
@@ -166,28 +257,31 @@ export function creerPortabiliteCoffre(coffre, env, { dossier, compteHistorique 
     const plan = { ajouts, identiques, conflits: [...new Set(conflits)].sort(), ...(conserves.length ? { conserves } : {}) };
     const h = secret ? createHmac('sha256', secret).update(String(coffre.version())) : createHash('sha256');
     const empreinte = h.update(archive).update(JSON.stringify(plan)).digest('hex');
-    return { ...plan, empreinte };
+    return { plan: { ...plan, empreinte }, connecteurs: connecteurs.valeur };
   }
   return {
     async exporter(phrase, { inclureCompte = false } = {}) {
       const noms = coffre.noms().sort().filter(nom => transportable(nom) && coffre.nomValide(nom) &&
         (nom !== CLE_COMPTE_ADMIN || inclureCompte) && !REGLAGES_PRIVES_COFFRE[nom]?.estDefaut?.(coffre.lire(nom)));
       const valeurs = Object.fromEntries(noms.map(nom => [nom, coffre.lire(nom)]));
-      return { archive: await chiffrer({ valeurs, destinations: origines(valeurs, lire) }, phrase), nombre: noms.length };
+      const omissionsConnecteurs = inclureConnecteurs(coffre, valeurs);
+      return { archive: await chiffrer({ valeurs, destinations: origines(valeurs, lire) }, phrase), nombre: Object.keys(valeurs).length,
+        ...(omissionsConnecteurs && { omissionsConnecteurs }),
+      };
     },
     async apercu(archive, phrase, secret) {
-      return examiner(await dechiffrer(archive, phrase), archive, secret);
+      return examiner(await dechiffrer(archive, phrase), archive, secret).plan;
     },
     async importer(archive, phrase, empreinte, secret, autorise = () => true) {
       const contenu = await dechiffrer(archive, phrase);
-      const plan = examiner(contenu, archive, secret);
+      const { plan, connecteurs } = examiner(contenu, archive, secret);
       if (typeof empreinte !== 'string' || !/^[0-9a-f]{64}$/.test(empreinte) ||
           !timingSafeEqual(Buffer.from(empreinte), Buffer.from(plan.empreinte))) {
         throw erreur('L’aperçu a changé. Vérifiez le contenu avant de confirmer.', 409);
       }
       if (plan.conflits.length) throw erreur('Import impossible : conflit avec la configuration de cette installation.', 409);
       if (!autorise()) throw erreur('Session expirée.', 401);
-      if (plan.ajouts.length) coffre.ecrireLot(plan.ajouts.map(nom => [nom, contenu.valeurs[nom]]));
+      if (plan.ajouts.length) coffre.ecrireLot(plan.ajouts.map(nom => [nom, nom === CLE_CONNECTEURS ? connecteurs : contenu.valeurs[nom]]));
       return plan;
     },
   };

@@ -8,6 +8,8 @@ La sauvegarde du volume couvre le coffre, la projection publique, sa clé mété
 
 La sauvegarde du volume inclut la copie publiée des mentions légales et le coffre qui conserve leur texte pour un transfert.
 
+La sauvegarde inclut les définitions de connecteurs dans le coffre et les fichiers encore présents sous `catalogue/`. Les autorisations de destination définies dans l’environnement sont à conserver avec la configuration du conteneur.
+
 ## Préparer la copie
 
 1. Arrêter les instances qui utilisent le volume, y compris les outils d’import. Le contrôle des modifications pendant la copie complète cet arrêt. Il ne rend pas cohérentes des écritures simultanées dans plusieurs fichiers.

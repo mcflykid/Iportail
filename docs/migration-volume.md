@@ -65,6 +65,13 @@ Au démarrage du rôle privé ou unique, le texte publié des mentions légales 
 
 Une source locale présente mais invalide bloque l’import des mentions. Elle reste en place pour contrôle. Pour revenir à l’image antérieure, restaurez une [sauvegarde du volume d’origine](sauvegarde-volume.md). Cette image lit une copie normalisée jusqu’à 200 Kio. Pour les copies plus grandes, restaurez le fichier de mentions depuis la sauvegarde d’origine.
 
+
+## Connecteurs personnalisés
+
+Au démarrage, Iportail reprend dans le coffre les définitions de connecteurs valides du dossier `catalogue/`. Il contrôle l’empreinte du lot relu dans le coffre et l’identité des fichiers avant leur retrait. Les fichiers non reconnus restent sur le volume. Une reprise interrompue peut être relancée. L’export reprend aussi les définitions locales ajoutées pendant que le serveur tourne et leur associe leurs accès. Il emporte jusqu’à 64 définitions et 192 Kio de catalogue compact. Réglages et l’outil du conteneur indiquent le nombre de définitions et d’accès laissés sur l’installation d’origine. L’import ajoute les nouveaux identifiants et vérifie ceux déjà configurés.
+
+Une image antérieure a besoin des fichiers originaux. Pour un retour, arrêtez les écritures et restaurez la [sauvegarde du volume d’origine](sauvegarde-volume.md) sur un volume séparé.
+
 Avant de mettre à jour l’image, créez la [sauvegarde chiffrée du volume](sauvegarde-volume.md). Pour revenir à une image qui lisait le JSON des alias, restaurez cette archive sur un autre volume selon la procédure ci-dessus. Vérifiez les groupes de lampes et le rattachement de leurs relevés avant de reprendre l’exploitation. Gardez à part la sauvegarde du volume après migration si des écritures plus récentes doivent être préservées.
 
 ## Favoris, styles et liens Fichiers
