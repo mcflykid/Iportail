@@ -52,7 +52,7 @@ test('le Dock ignore les apps invisibles, supprimées et déjà épinglées', ()
 
 // Appel du véritable routeur avec un transport mémoire, utilisable sans ouverture de port.
 function requete(serveur, url, cookie, method = 'GET') {
-  const req = { url, method, headers: cookie ? { cookie } : {}, socket: { remoteAddress: '127.0.0.1' } };
+  const req = { url, method, headers: { host: 'localhost', ...(cookie && { cookie }) }, socket: { remoteAddress: '127.0.0.1' } };
   const entetes = {};
   return new Promise((resolve, reject) => {
     const res = {
