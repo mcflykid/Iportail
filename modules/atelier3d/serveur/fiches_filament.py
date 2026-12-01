@@ -132,6 +132,14 @@ def photos_referencees(fiches):
     return {fichier_photo(f["id"], f["empreintePhoto"]) for f in fiches if f.get("empreintePhoto")}
 
 
+def signature_photo(dossier, nom):
+    try:
+        info = os.stat(nom, dir_fd=dossier, follow_symlinks=False)
+        return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+    except OSError:
+        return None
+
+
 def supprimer_photos(dossier, noms):
     for nom in noms:
         try:
@@ -147,6 +155,7 @@ class FichesFilament:
         self.verrou = Lock()
         self.memoire = None
         self.empreinte_memoire = None
+        self.etat_photos = {}
         self.coffre = coffre
 
     def _lire(self, dossier):
@@ -212,11 +221,14 @@ class FichesFilament:
                 os.fsync(dossier)
         if contenu is None:
             return [], empreinte
-        if self.memoire is not None and self.empreinte_memoire == empreinte:
+        if (self.memoire is not None and self.empreinte_memoire == empreinte and
+                all(signature_photo(dossier, nom) == etat for nom, etat in self.etat_photos.items())):
             return self.memoire[:], empreinte
         document = json.loads(contenu)
         if not isinstance(document, dict) or document.get("v") != 1:
             raise ValueError("Fiches invalides")
+
+        signatures = {}
 
         def lire_photo(fiche):
             cle = fiche.get("empreintePhoto")
@@ -224,8 +236,10 @@ class FichesFilament:
             if cle is not None:
                 if not isinstance(cle, str) or not re.fullmatch(r"[a-f0-9]{64}", cle):
                     raise ValueError("Photo invalide")
+                nom = fichier_photo(fiche["id"], cle)
+                signatures[nom] = signature_photo(dossier, nom)
                 try:
-                    octets = lire_fichier_prive(dossier, fichier_photo(fiche["id"], cle), TAILLE_PHOTO)
+                    octets = lire_fichier_prive(dossier, nom, TAILLE_PHOTO)
                     if octets is not None and hashlib.sha256(octets).hexdigest() == cle:
                         photo = photo_png(base64.b64encode(octets).decode("ascii"))
                 except (OSError, ValueError):
@@ -234,6 +248,7 @@ class FichesFilament:
 
         self.memoire = fiches_validees(document.get("fiches"), lire_photo)
         self.empreinte_memoire = empreinte
+        self.etat_photos = signatures
         return self.memoire[:], empreinte
 
     def lire(self):
@@ -285,5 +300,6 @@ class FichesFilament:
                 with self._ecriture_photos(dossier) as nouvelles:
                     contenu, metadonnees = self._preparer_coffre(dossier, fiches, nouvelles)
                     self.coffre.ecrire(contenu, empreinte)
+                self.memoire = None
                 supprimer_photos(dossier, anciennes_photos - photos_referencees(metadonnees))
             return identifiant

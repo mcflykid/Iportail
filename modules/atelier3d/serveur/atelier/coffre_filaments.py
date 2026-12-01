@@ -28,11 +28,14 @@ class CanalFilaments:
             if not ligne.endswith(b"\n"):
                 raise ValueError()
             reponse = json.loads(ligne)
-            if not isinstance(reponse, dict) or reponse.get("ok") is not True:
+            if not isinstance(reponse, dict) or type(reponse.get("ok")) is not bool:
                 raise ValueError()
-            return reponse
         except (OSError, ValueError):
+            self.fermer()
             raise OSError("Coffre des fiches indisponible") from None
+        if not reponse["ok"]:
+            raise OSError("Écriture ou lecture des fiches refusée")
+        return reponse
 
     def lire(self):
         reponse = self._demander({"action": "lire"})

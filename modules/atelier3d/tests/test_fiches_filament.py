@@ -1,5 +1,7 @@
+import base64
 import hashlib
 import json
+import socket
 import tempfile
 import unittest
 from pathlib import Path
@@ -7,6 +9,7 @@ from unittest.mock import patch
 
 from aiohttp.test_utils import TestClient, TestServer
 
+from atelier.coffre_filaments import CanalFilaments
 from fiches_filament import FichesFilament, rapprochement
 from lecteur import application
 from releves import Releves, mesures_slot
@@ -79,8 +82,12 @@ class Filaments(unittest.TestCase):
             photo, = list(Path(dossier).glob("filament-*.png"))
             photo.write_bytes(b"fichier endommage fictif" * 8000)
             self.assertIsNone(depot.lire()[0]["photo"])
+            photo.write_bytes(base64.b64decode(IMAGE))
+            self.assertEqual(depot.lire()[0]["photo"], IMAGE)
+            photo.write_bytes(b"fichier endommage fictif" * 8000)
+            self.assertIsNone(depot.lire()[0]["photo"])
             depot.modifier({"action": "enregistrer", "id": identifiant, **self.fiche(photo=IMAGE)})
-            self.assertEqual(FichesFilament(dossier, coffre=coffre).lire()[0]["photo"], IMAGE)
+            self.assertEqual(depot.lire()[0]["photo"], IMAGE)
 
     def test_un_refus_enleve_uniquement_les_nouvelles_photos_sans_reference(self):
         coffre = CoffreFictif()
@@ -100,6 +107,21 @@ class Filaments(unittest.TestCase):
                 depot.modifier({"action": "enregistrer", **self.fiche(photo=IMAGE)})
             self.assertEqual(depot.lire()[0]["photo"], IMAGE)
             self.assertEqual(len(list(Path(dossier).glob("filament-*.png"))), 1)
+
+    def test_un_delai_depasse_ferme_le_canal(self):
+        sortie, entree = socket.socketpair()
+        canal = CanalFilaments(sortie)
+        try:
+            sortie.settimeout(0.02)
+            with self.assertRaises(OSError):
+                canal.lire()
+            self.assertEqual(sortie.fileno(), -1)
+            entree.settimeout(0.2)
+            self.assertIn(b'"lire"', entree.recv(1024))
+            self.assertEqual(entree.recv(1024), b"")
+        finally:
+            canal.fermer()
+            entree.close()
 
     def test_sku_prive_et_retrait(self):
         connu = mesures_slot({"edit_status": 0, "status": 5, "sku": "AHPLBK-105"}, "ACE Pro")
