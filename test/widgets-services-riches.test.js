@@ -5,7 +5,7 @@ import { jourParis, decalerJour } from '../server/sources/commun.js';
 
 const CLE = 'cle-fictive-atelier-84';
 const URL = 'http://service.invalid';
-function sources(nom, reponses) {
+function sources(nom, reponses, appels) {
   return creerSourcesPrivees({
     env: { [nom.toUpperCase() + '_URL']: URL, [nom.toUpperCase() + '_API_KEY']: CLE },
     journal() {},
@@ -16,8 +16,9 @@ function sources(nom, reponses) {
       assert.equal(options.redirect, 'error');
       assert.ok(options.signal);
       assert.equal(options.headers['X-Api-Key'], CLE);
+      appels?.push(u.pathname + u.search);
       const rep = reponses[u.pathname];
-      if (typeof rep === 'function') return rep(u);
+      if (typeof rep === 'function') return rep(u, options);
       return rep === undefined ? new Response(null, { status: 404 }) : Response.json(rep);
     },
   });
@@ -48,11 +49,12 @@ test('Sonarr normalise la file et partage les sorties sur sept jours avec le Cal
   assert.doesNotMatch(JSON.stringify(resultat), /service\.invalid|volume\/interne|cle-fictive/);
 });
 
-test('les formats Sonarr partagent les compteurs du lecteur simple, y compris les zéros et les trous', async () => {
+test('les formats Sonarr partagent les compteurs du lecteur simple, y compris les zéros', async () => {
   let appelsFile = 0;
   const privees = sources('sonarr', {
     '/api/v3/queue': () => { appelsFile++; return Response.json({ totalRecords: 0 }); },
-    '/api/v3/wanted/missing': {},
+    '/api/v3/wanted/missing': { totalRecords: 0 },
+    '/api/v3/calendar': [],
     '/api/v3/series': [],
   });
   const [compact, complet, simple] = await Promise.all([
@@ -60,10 +62,100 @@ test('les formats Sonarr partagent les compteurs du lecteur simple, y compris le
     privees.lireServiceRiche('sonarr'),
     privees.lire('service', 'sonarr'),
   ]);
-  assert.deepEqual(compact.compteurs, [['Recherché', null], ['En attente', 0], ['Séries', 0]]);
+  assert.deepEqual(compact.compteurs, [['Recherché', 0], ['Manquant', 0], ['En attente', 0], ['Séries', 0]]);
   assert.deepEqual(complet.compteurs, compact.compteurs);
   assert.deepEqual(simple.valeurs.map(({ libelle, valeur }) => [libelle, valeur]), compact.compteurs);
   assert.equal(appelsFile, 1);
+});
+
+const JOUR_MS = 86_400_000;
+
+test('Sonarr calcule Manquant avec deux appels, même pour 150 séries', async () => {
+  const appels = [];
+  const avant = Date.now();
+  const privees = sources('sonarr', {
+    '/api/v3/wanted/missing': { totalRecords: 5 },
+    '/api/v3/queue': { totalRecords: 1 },
+    '/api/v3/series': Array.from({ length: 150 }, (_, i) => ({ id: i + 1 })),
+    '/api/v3/calendar': (u) => {
+      const debut = Date.parse(u.searchParams.get('start'));
+      const fin = Date.parse(u.searchParams.get('end'));
+      assert.ok(debut >= avant && debut <= Date.now());
+      assert.equal(fin - debut, 365 * JOUR_MS);
+      assert.equal(u.searchParams.get('unmonitored'), 'false');
+      assert.ok(!u.searchParams.has('includeSeries') && !u.searchParams.has('includeEpisodeImages') && !u.searchParams.has('includeEpisodeFile'));
+      const episode = (date, champs) => ({ airDateUtc: new Date(date).toISOString(), monitored: true, hasFile: false, ...champs });
+      return Response.json([
+        episode(debut + 1), episode(fin),
+        episode(debut), episode(debut - JOUR_MS), episode(fin + 1),
+        episode(debut + JOUR_MS, { airDateUtc: null }),
+        episode(debut + JOUR_MS, { monitored: false }),
+        episode(debut + JOUR_MS, { hasFile: true }),
+      ]);
+    },
+  }, appels);
+  const { valeurs } = await privees.lire('service', 'sonarr');
+  assert.deepEqual(valeurs.map(({ libelle, valeur }) => [libelle, valeur]),
+    [['Recherché', 5], ['Manquant', 7], ['En attente', 1], ['Séries', 150]]);
+  const chemins = appels.map((appel) => appel.startsWith('/api/v3/calendar?') ? '/api/v3/calendar' : appel);
+  assert.deepEqual(chemins.toSorted(), [
+    '/api/v3/calendar', '/api/v3/queue?page=1&pageSize=1', '/api/v3/series', '/api/v3/wanted/missing?page=1&pageSize=1',
+  ]);
+});
+
+test('Sonarr compte tout un calendrier volumineux sans le tronquer ni le recharger', async () => {
+  const appels = [];
+  const privees = sources('sonarr', {
+    '/api/v3/wanted/missing': { totalRecords: 25 },
+    '/api/v3/queue': { totalRecords: 0 },
+    '/api/v3/series': [{ id: 1 }],
+    '/api/v3/calendar': (u) => Response.json(Array.from({ length: 1800 }, (_, id) => ({
+      id, monitored: true, hasFile: false,
+      airDateUtc: new Date(Date.parse(u.searchParams.get('start')) + JOUR_MS).toISOString(),
+      overview: 'Épisode de démonstration. '.repeat(9),
+    }))),
+  }, appels);
+  const { valeurs } = await privees.lire('service', 'sonarr');
+  assert.deepEqual(valeurs.find(({ libelle }) => libelle === 'Manquant'), { libelle: 'Manquant', valeur: 1825 });
+  assert.equal(appels.filter((appel) => appel.startsWith('/api/v3/calendar?')).length, 1);
+});
+
+test('Sonarr distingue un calendrier trop volumineux, une panne et un total Wanted illisible', async () => {
+  for (const [calendrier, wanted, recherches] of [
+    [() => new Response(null, { status: 503 }), { totalRecords: 3 }, 3],
+    [() => Response.json([{ overview: 'x'.repeat(1024 * 1024) }]), { totalRecords: 3 }, 3],
+    [[], {}, null],
+  ]) {
+    const privees = sources('sonarr', {
+      '/api/v3/wanted/missing': wanted,
+      '/api/v3/queue': { totalRecords: 0 },
+      '/api/v3/series': [{ id: 1 }],
+      '/api/v3/calendar': calendrier,
+    });
+    const { compteurs } = await privees.lireServiceRiche('sonarr', { format: 'compact' });
+    assert.deepEqual(compteurs, [['Recherché', recherches], ['Manquant', null], ['En attente', 0], ['Séries', 1]]);
+  }
+});
+
+test('Sonarr interrompt la lecture du calendrier à l’échéance sans perdre les autres valeurs', async (t) => {
+  const echeance = new AbortController();
+  const appels = [];
+  const delai = t.mock.method(AbortSignal, 'timeout', () => echeance.signal);
+  const privees = sources('sonarr', {
+    '/api/v3/wanted/missing': { totalRecords: 3 },
+    '/api/v3/queue': { totalRecords: 0 },
+    '/api/v3/series': [{ id: 1 }],
+    '/api/v3/calendar': (_url, { signal }) => new Promise((_resolve, reject) => {
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+      echeance.abort(new DOMException('Échéance de test', 'TimeoutError'));
+    }),
+  }, appels);
+  const { valeurs } = await privees.lire('service', 'sonarr');
+  assert.deepEqual(valeurs.map(({ libelle, valeur }) => [libelle, valeur]),
+    [['Recherché', 3], ['Manquant', null], ['En attente', 0], ['Séries', 1]]);
+  assert.equal(appels.filter((appel) => appel.startsWith('/api/v3/calendar?')).length, 1);
+  assert.ok(echeance.signal.aborted);
+  assert.deepEqual(delai.mock.calls.map(({ arguments: args }) => args), [[4000]]);
 });
 
 test('la configuration Boutique de Radarr partage le résumé entre les formats', async () => {
@@ -246,6 +338,9 @@ test('la Boutique propose les formats prévus et une disposition ancienne conser
       assert.deepEqual(fiche.tailles, formats);
       assert.ok(fiche.apercuRiche);
     }
+    const sonarr = catalogue.find(({ id }) => id === 'sonarr').apercuRiche;
+    assert.deepEqual(sonarr.compteurs, [['Recherché', 7], ['Manquant', 12], ['En attente', 2], ['Séries', 87]]);
+    assert.ok(['cpu', 'memoire', 'rx', 'tx'].every((champ) => Number.isFinite(sonarr.conteneur[champ])));
     const brut = { version: 3, rev: 1, apps: {}, dock: [], widgets: {
       prowlarr: { type: 'prive-catalogue', label: 'Prowlarr', config: { service: 'prowlarr' } },
       cloudflare: { type: 'prive-conteneur', label: 'Cloudflare', config: { conteneur: 'cloudflare', service: 'cloudflare' } },

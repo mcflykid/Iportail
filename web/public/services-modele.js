@@ -45,6 +45,7 @@ export const MESURES_WIDGET = Object.freeze({
   conteneur: 'Conteneur seulement',
 });
 export const MESURES_WIDGET_DEFAUT = 'toutes';
+export const modeReseauWidget = ({ reseau, service }) => reseau ?? (service === 'sonarr' ? 'debit' : 'cumul');
 
 const MATERIEL = new Set(['synology', 'freebox', 'imprimante', 'playstation', 'xbox', 'appletv', 'netgear', 'hue', 'enedis']);
 export const natureDe = (id) => (id === 'prive-machines' || MATERIEL.has(id) ? 'materiel' : id === 'conteneur' ? 'conteneur' : 'service');

@@ -32,7 +32,7 @@ import { creerLecteurService } from './services.js';
 import { creerSondesAppareils } from './appareils.js';
 import { DEMO_FREEBOX } from './freebox.js';
 
-const DEMO_CONTENEURS = [
+export const DEMO_CONTENEURS = [
   ['plex', 8.2, 2.1, 1_200_000, 80_000],
   ['kavita', 0.4, 0.3, 6_400, 2_100],
   ['tautulli', 0.2, 0.2, 1_400, 800],

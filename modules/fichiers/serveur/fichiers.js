@@ -72,6 +72,16 @@ export async function ecrireJsonDurable(chemin, valeur) {
 const identique = (a, b) => a.dev === b.dev && a.ino === b.ino;
 const linux = process.platform === 'linux';
 
+// Comparer les identités inclut les alias directs d’un même dossier monté deux fois.
+async function contientDossier(identite, chemin) {
+  for (;;) {
+    if (identique(identite, await stat(chemin))) return true;
+    const parent = dirname(chemin);
+    if (parent === chemin) return false;
+    chemin = parent;
+  }
+}
+
 export function creerFichiers({ racine, dossierDonnees, journal = () => {}, limiteEnvoi = 2 * 1024 ** 3, surChemin = () => {}, limitesZip = {} }) {
   const limZip = { ...LIMITES_ZIP, ...limitesZip };
   if (!racine || typeof racine !== 'string' || !racine.startsWith('/')) return null;
@@ -91,7 +101,15 @@ export function creerFichiers({ racine, dossierDonnees, journal = () => {}, limi
     return initialisation ??= (async () => {
       const origine = await lstat(racine);
       if (!origine.isDirectory()) throw erreur(503, 'Racine de Fichiers indisponible.');
-      vraieRacine = await realpath(racine);
+      const canonique = await realpath(racine);
+      if (dossierDonnees) {
+        const donnees = await realpath(dossierDonnees);
+        if (await contientDossier(origine, donnees) || await contientDossier(await stat(donnees), canonique)) {
+          journal('[fichiers] La racine de partage et les données du portail doivent être disjointes.');
+          throw erreur(503, 'Racine de Fichiers indisponible.');
+        }
+      }
+      vraieRacine = canonique;
       identites.set(vraieRacine, origine);
     })().catch(() => { initialisation = null; throw erreur(503, 'Racine de Fichiers indisponible.'); });
   }

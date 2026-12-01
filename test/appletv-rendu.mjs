@@ -188,7 +188,7 @@ try {
   if (captures) await page.screenshot({ path: join(captures, 'player-incompatible-430x932-sombre.png') });
   await page.evaluate(() => document.body.classList.remove('session-ouverte'));
   await feuille.waitFor({ state: 'detached' });
-  await maison.getByRole('button', { name: 'Fermer Maison' }).click();
+  await maison.getByRole('button', { name: 'Accueil', exact: true }).click();
   await maison.waitFor({ state: 'detached' });
   delete env.FREEBOX_PLAYER_ADRESSE;
   delete env.APPLETV_ADRESSE;

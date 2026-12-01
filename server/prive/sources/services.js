@@ -95,13 +95,34 @@ export async function prowlarr(json) {
 
 const lireMesure = (promesse, transformer) => promesse.then(transformer).catch(() => null);
 
+function compterEpisodesAVenir(calendrier, debut, fin) {
+  let total = 0;
+  for (const episode of liste(calendrier)) {
+    const diffusion = Date.parse(episode?.airDateUtc);
+    // Le calendrier est daté. Les épisodes sans date et ceux au-delà de l’horizon ne sont pas comptés.
+    if (!(diffusion > debut && diffusion <= fin) || episode.monitored === false || episode.hasFile === true) continue;
+    if (episode.monitored !== true || episode.hasFile !== false) throw new Error('Épisode Sonarr illisible');
+    total++;
+  }
+  return total;
+}
+
 export async function sonarr(json) {
-  const [recherches, attente, series] = await Promise.all([
+  const maintenant = Date.now(), horizon = maintenant + 365 * 86_400_000;
+  // Sonarr v3/v4 filtre aussi la surveillance de la série. Les séries, fichiers et images joints sont omis par défaut.
+  const calendrier = new URLSearchParams({
+    start: new Date(maintenant).toISOString(), end: new Date(horizon).toISOString(), unmonitored: 'false',
+  });
+  const [recherches, aVenir, attente, series] = await Promise.all([
+    // Recherché : Wanted > Missing compte les épisodes surveillés et diffusés, sans fichier.
     lireMesure(json('/api/v3/wanted/missing' + PAGINATION), (v) => compteur(v?.totalRecords)),
+    lireMesure(json('/api/v3/calendar?' + calendrier), (v) => compterEpisodesAVenir(v, maintenant, horizon)),
+    // En attente : nombre de lignes de la file. Séries : taille de la bibliothèque.
     lireMesure(json('/api/v3/queue' + PAGINATION), (v) => compteur(v?.totalRecords)),
     lireMesure(json('/api/v3/series'), (v) => liste(v).length),
   ]);
-  return [['Recherché', recherches], ['En attente', attente], ['Séries', series]];
+  const manquants = recherches === null || aVenir === null ? null : recherches + aVenir;
+  return [['Recherché', recherches], ['Manquant', manquants], ['En attente', attente], ['Séries', series]];
 }
 
 function compterFilms(films) {

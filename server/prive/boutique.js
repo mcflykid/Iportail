@@ -6,6 +6,7 @@ import { SERVICES_PRIVES } from '../disposition.js';
 import { creerMoteur, definitions, validerAdresse } from '../catalogue/index.js';
 import { SERVICES_RETIRES, cleCoffreBoutique } from '../catalogue/services-retires.js';
 import { demoServiceRiche } from './sources/services-riches.js';
+import { DEMO_CONTENEURS } from './sources/index.js';
 import { DEMO_FREEBOX } from './sources/freebox.js';
 import { mesureDemo } from '../supervision/demo.js';
 import { demoMachines } from '../supervision/machines.js';
@@ -88,8 +89,10 @@ function apercuRiche(id) {
   }
   if (SERVICES_RICHES.includes(id)) {
     const resume = demoServiceRiche(id, 'resume');
+    if (id === 'sonarr') return { apercuRiche: { ...resume,
+      conteneur: DEMO_CONTENEURS.find(({ nom }) => nom === id) } };
     return { apercuRiche: { ...resume,
-      ...(['sonarr', 'radarr'].includes(id) ? { file: demoServiceRiche(id, 'file'), sorties: demoServiceRiche(id, 'sorties') } : {}) } };
+      ...(id === 'radarr' ? { file: demoServiceRiche(id, 'file'), sorties: demoServiceRiche(id, 'sorties') } : {}) } };
   }
   if (Object.hasOwn(APERCUS_MOYENS, id)) {
     const { valeurs, transfert } = APERCUS_MOYENS[id];

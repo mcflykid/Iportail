@@ -10,7 +10,7 @@ import { createRequire } from 'node:module';
 import { NOM_ICONE_BOUTIQUE } from './catalogue/validation.js';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { mkdirSync, readdirSync, readFileSync, writeFileSync, unlinkSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, unlinkSync } from 'node:fs';
 import { lstat, opendir, statfs } from 'node:fs/promises';
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
@@ -93,7 +93,9 @@ export function creerApplication(opts = {}) {
   // Collection immuable de l’image : les modules optionnels n’y sont chargés qu’une fois installés (état dans le volume de données).
   const racineDistribution = opts.racineDistribution ?? join(RACINE, 'distribution');
   const empreinteWeb = empreinteDossiers([join(RACINE, 'web', 'public'), join(RACINE, 'web', 'admin'), ...dossiersInterfaces(racineModules)]);
-  const etatCatalogue = role === 'public' ? { installes: [], desactives: [] } : lireEtatCatalogue(dossierDonnees, journal);
+  const etatCatalogue = role === 'public' ? { installes: [], desactives: [] } : lireEtatCatalogue(dossierDonnees, journal, {
+    hpDeplace: existsSync(join(racineDistribution, 'hp', 'manifest.json')) && !existsSync(join(racineModules, 'hp', 'manifest.json')),
+  });
   const manifestes = lireManifestesModules(racineModules, journal);
   const distribues = role === 'public' ? new Map() : lireDistribution(racineDistribution, journal);
   const manifestesDistribues = role === 'public' ? new Map() : lireManifestesModules(racineDistribution);
@@ -115,7 +117,7 @@ export function creerApplication(opts = {}) {
   const modules = creerModules({ ...contexteModules, manifestes, publicSeulement: role === 'public',
     desactives: new Set(etatCatalogue.desactives) });
   const catalogueApps = role === 'public' ? null : creerCatalogueApps({ dossierDonnees, racineModules, racineDistribution, env, journal,
-    versionPortail: paquet.version, modules, manifestes, distribution: distribues, manifestesDistribues,
+    versionPortail: paquet.version, modules, manifestes, etatInitial: etatCatalogue, distribution: distribues, manifestesDistribues,
     creerInstance: (id, meta) => creerModule(id, meta, contexteModules) });
   // Lues à la requête : le catalogue active et désactive des modules sans redémarrage.
   const applicationsPubliques = () => [...modules].filter(([, m]) => m.portee === 'publique').map(([id]) => id);
@@ -1485,8 +1487,7 @@ export function creerApplication(opts = {}) {
             if (!['HEAD', 'GET'].includes(req.method)) {
               const origine = (cookieSecurise || req.socket.encrypted ? 'https://' : 'http://') + req.headers.host;
               if (!['POST', 'DELETE', 'PUT', 'PATCH'].includes(req.method) || req.headers.origin !== origine) return repondreErreur(res, 403);
-              // L’association d’un compte externe requiert le jeton de la session qui a ouvert le formulaire.
-              if (module.exigeCsrf?.(chemin) && !egalSansFuite(req.headers['x-csrf'] || '', session.csrf)) return repondreErreur(res, 403);
+              if (!egalSansFuite(req.headers['x-csrf'] || '', session.csrf)) return repondreErreur(res, 403);
             }
             return await module.servir(req, res, url, { sessionId: createHash('sha256').update(session.jeton).digest('hex') });
           }

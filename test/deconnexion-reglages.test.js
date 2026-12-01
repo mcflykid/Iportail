@@ -125,6 +125,8 @@ test('les pages privées suivent la session et le masquage explicite', { skip: !
     { id: 'publique', elements: [{ type: 'systeme', id: 'actualites', col: 0, lig: 0, w: 1, h: 1 }] },
     { id: 'privee', prive: true, elements: [{ type: 'systeme', id: 'hp', col: 0, lig: 0, w: 1, h: 1 }] },
   ] }));
+  // Le scénario de masquage part d’une installation où l’utilisateur a choisi l’app HP.
+  await writeFile(join(dossier, 'modules-catalogue.json'), JSON.stringify({ version: 1, installes: ['hp'] }));
   let code;
   const app = creerApplication({ dossierDonnees: dossier, fichierDefaut, role: 'tout',
     env: { EXIGER_2FA: '0' }, appelerHttp, journal(message) {

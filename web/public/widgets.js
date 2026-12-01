@@ -4,7 +4,7 @@ import { moduleDisponible } from './modules-apps.js';
 import { creerCommandesLampe, envoyerCommandeLampe } from './maison-commandes.js';
 import { chargerFeuilleMaison, creerFeuilleLampe, installerAppuiLong } from './maison-lampe.js';
 import { ATELIER_MAISON, DEMO_ENERGIE, bilanEnergie, formatWh, joursEnergie } from './maison-energie.js';
-import { serviceSansDocker, SERVICES_RICHES, SERVICES_DOCKER_SEUL, MESURES_WIDGET_DEFAUT, APPAREILS_MULTIMEDIAS } from './services-modele.js';
+import { serviceSansDocker, SERVICES_RICHES, SERVICES_DOCKER_SEUL, MESURES_WIDGET_DEFAUT, APPAREILS_MULTIMEDIAS, modeReseauWidget } from './services-modele.js';
 import { VILLES_DEFAUT, villeDuFuseau } from './widgets-variantes.js';
 import { widgetSupervisionServices } from './widgets-supervision-services.js';
 import { carteAppareilMultimedia } from './widgets-appareils.js';
@@ -992,8 +992,8 @@ function widgetCatalogue(w, it) {
 function messageCatalogueIndisponible() { return el('span', { classe: 'etat-service', texte: 'Service indisponible' }); }
 
 // CPU sans jauge, comme les autres mesures Docker.
-function celluleCpu(cpu) {
-  const cellule = celluleMetrique('CPU', formatMesure(cpu, '%'), 12);
+function celluleCpu(cpu, indisponible) {
+  const cellule = celluleMetrique('CPU', formatMesure(cpu ?? indisponible, '%'), 12);
   cellule.classList.add('metrique-cpu');   // pas de barre sous le CPU (convention du propriétaire)
   return cellule;
 }
@@ -1038,8 +1038,10 @@ function blocDocker(w, it) {
   // Home Assistant peut afficher ses mesures réseau et Cloudflare les masque en réseau hôte.
   const maison = service === 'homeassistant' || /^homeassistant(?:\d+)?$/.test(compact);
   const reseau = maison || !SERVICES_SANS_RESEAU.has(service) && !/^cloudflared?(?:\d+)?$/.test(compact);
-  const quatreMesures = estPetitConteneur(it) || estMoyenArr(it, service);
-  const enDebit = w.config.reseau === 'debit';
+  const sonarr = service === 'sonarr';
+  const quatreMesures = sonarr || estPetitConteneur(it) || estMoyenArr(it, service);
+  const indisponible = sonarr ? '—' : '–';
+  const enDebit = modeReseauWidget(w.config) === 'debit';
   const grille = el('div', { classe: 'metriques mesures-conteneur sans-reseau',
     role: 'group', 'aria-label': 'Mesures du conteneur' });
   const pastille = el('i', { classe: 'badge-etat gris', role: 'img', 'aria-label': 'Chargement…' });
@@ -1047,12 +1049,12 @@ function blocDocker(w, it) {
   let dernieresMesures, recu = false;
 
   function afficherMesures(c) {
-    const mesures = [celluleCpu(c?.cpu), celluleMetrique('RAM', fmtMem(c?.memoire), 12)];
+    const mesures = [celluleCpu(c?.cpu, indisponible), celluleMetrique('RAM', c?.memoire == null ? indisponible : fmtMem(c.memoire), 12)];
     if (reseau || quatreMesures) {
       const unite = enDebit ? 'o/s' : 'o';
       for (const [libelle, valeur] of [['↓ RX', enDebit ? c?.rx : c?.rxTotal], ['↑ TX', enDebit ? c?.tx : c?.txTotal]]) {
         const mesure = reseau && Number.isFinite(valeur);
-        if (mesure || quatreMesures) mesures.push(celluleMetrique(libelle, mesure ? formatMesure(valeur, unite) : '–', 12));
+        if (mesure || quatreMesures) mesures.push(celluleMetrique(libelle, mesure ? formatMesure(valeur, unite) : indisponible, 12));
       }
     }
     grille.classList.toggle('sans-reseau', mesures.length === 2);
@@ -1289,7 +1291,7 @@ const atelierMaison = () => globalThis.location?.pathname === ATELIER_MAISON;
 function consommationWidget(w) {
   const bouton = el('button', { type: 'button', classe: 'raccourci-maison', texte: w.label, 'data-onglet-maison': 'Énergie' });
   bouton.addEventListener('click', () => {
-    if (atelierMaison()) void import('/app/modules/maison/maison.js').then(({ ouvrirMaison }) => ouvrirMaison({ onglet: 'Énergie', exemple: true, autorise: atelierMaison })).catch(() => {});
+    if (atelierMaison()) void import('/app/modules/maison/maison.js').then(({ ouvrirMaison }) => ouvrirMaison({ onglet: 'Énergie', exemple: true, source: bouton, autorise: atelierMaison })).catch(() => {});
   });
   const corps = el('div', { classe: 'consommation-mesures', role: 'status', texte: 'Chargement…' });
   const noeud = carte('prive-carte consommation', el('header', {}, el('h3', {}, iconeMono('activite'), bouton)), corps);
