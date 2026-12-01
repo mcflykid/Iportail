@@ -1177,21 +1177,21 @@ export function creerFenetre(ctx) {
       const retour = el('p', { classe: 'ios-pied', role: 'status' });
       const secours = el('span', { classe: 'ios-valeur', texte: '…' });
       api('journal-acces').then((r) => { secours.textContent = r.ok ? String(r.donnees.secoursRestants) : 'Indisponible'; });
-      // Interrupteur « Demander le mot de passe » : réseau privé seulement ; pour le couper, on confirme avec le mot de passe.
+      // Interrupteur « Demander le mot de passe » : essai sur le poste local.
       const interrupteurMdp = interrupteur(true, async (v) => {
         const r = await api('securite/mot-de-passe-requis', { method: 'POST', corps: { requis: v, motDePasse: actuel.value } });
         actuel.value = '';
         if (!r.ok) { interrupteurMdp.checked = !v; retour.textContent = r.donnees?.erreur || 'Échec.'; retour.classList.add('rouge'); return; }
-        if (r.donnees.csrf) setCsrf(r.donnees.csrf);
+        if (r.donnees.reconnexion) { window.location.reload(); return; }
         retour.classList.remove('rouge');
-        retour.textContent = v ? 'Mot de passe réactivé.' : 'Mot de passe désactivé : l’administration est ouverte sur le réseau privé.';
+        retour.textContent = v ? 'Mot de passe réactivé.' : 'Mot de passe désactivé sur le poste local.';
       });
       interrupteurMdp.disabled = true; // raison-78: politique-mot-de-passe
       api('etat').then((r) => {
         if (!r.ok) return;
         interrupteurMdp.checked = r.donnees.sansAuth !== true;
         interrupteurMdp.disabled = r.donnees.modifiable !== true; // raison-78: politique-mot-de-passe
-        if (r.donnees.sansAuth) retour.textContent = 'Attention : l’administration est ouverte, sans mot de passe (réseau privé seulement).';
+        if (r.donnees.sansAuth) retour.textContent = 'L’administration est ouverte sans mot de passe sur le poste local.';
       });
       return [
         groupe('Mot de passe', [champLigne('Demander le mot de passe', interrupteurMdp), champLigne('Mot de passe actuel', actuel), champLigne('Nouveau mot de passe', nouveau),
@@ -1200,7 +1200,7 @@ export function creerFenetre(ctx) {
             actuel.value = ''; nouveau.value = '';
             if (r.ok) { setCsrf(r.donnees.csrf); retour.textContent = 'Mot de passe changé. Les autres sessions sont fermées.'; retour.classList.remove('rouge'); }
             else { retour.textContent = r.donnees?.erreur || 'Échec.'; retour.classList.add('rouge'); }
-          } })], 'Pour couper le mot de passe (réseau privé seulement), saisissez le mot de passe actuel puis basculez l’interrupteur ; le réactiver ne demande rien.'), retour,
+          } })], 'Pour désactiver le mot de passe en essai local, saisissez le mot de passe actuel puis basculez l’interrupteur. Après réactivation, connectez-vous si votre session a expiré.'), retour,
         // « Exporter le coffre » (26/11/2026) : fichier .env de toutes les clés, après le mot de passe saisi plus haut.
         groupe('Sauvegarde', [ligne({ titre: 'Exporter le coffre (.env)', accent: true, onclick: async () => {
           const motDePasse = actuel.value;

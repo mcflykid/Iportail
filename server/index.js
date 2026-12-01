@@ -137,37 +137,28 @@ export function creerApplication(opts = {}) {
   // Les routes d’authentification transmettent leur résultat au centre privé.
   const alerter = (quoi, ip) => supervision?.notifierConnexion(quoi, ip);
   const cookieSecurise = env.COOKIE_SECURE === '1';
-  // Interrupteur d'ESSAI : AUTH_DESACTIVEE=1 supprime le mot de passe et la double authentification (administration ouverte).
-  // Refusé dès qu'un signe de production apparaît (HTTPS forcé, tunnel de confiance, rôle public) : impossible à activer par erreur sur Internet.
+  const signeProduction = env.NODE_ENV === 'production' || env.COOKIE_SECURE === '1' || env.TRUST_PROXY === '1' || roleDemande === 'public';
+  // L’image de production refuse les deux modes sans mot de passe, même sans signal émis par un proxy.
   const sansAuth = env.AUTH_DESACTIVEE === '1';
-  if (sansAuth && (env.COOKIE_SECURE === '1' || env.TRUST_PROXY === '1' || roleDemande === 'public'))
-    throw new Error('AUTH_DESACTIVEE=1 est interdit en production (COOKIE_SECURE, TRUST_PROXY ou ROLE=public détecté).');
-  if (sansAuth) journal('[admin] ⚠ MODE ESSAI : mot de passe DÉSACTIVÉ. Accès limité au poste local et au réseau privé. Ne jamais l’utiliser sur Internet.');
-  // Interrupteur PERSISTANT « Demander le mot de passe » (Réglages > Sécurité). Désactivé = administration ouverte,
-  // mais seulement depuis le poste local ou le réseau privé, jamais derrière un tunnel / HTTPS forcé / rôle public.
-  const signeProduction = env.COOKIE_SECURE === '1' || env.TRUST_PROXY === '1' || roleDemande === 'public';
-  const modeEssai = env.DEV === '1' && !signeProduction && env.NODE_ENV !== 'production'
+  if (sansAuth && signeProduction) throw new Error('AUTH_DESACTIVEE=1 est interdit en production.');
+  if (sansAuth) journal('[admin] ⚠ MODE ESSAI : mot de passe DÉSACTIVÉ. Accès limité au poste local.');
+  const modeEssai = env.DEV === '1' && !signeProduction
     && ['prive', 'tout'].includes(roleDemande);
   const boucleLocale = (adresse) => ['127.0.0.1', '::1'].includes(String(adresse).replace(/^::ffff:/, ''));
-  const essaiLocal = (req) => modeEssai && boucleLocale(req.socket.remoteAddress)
+  const connexionLocale = (req) => boucleLocale(req.socket.remoteAddress)
     && /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(req.headers.host ?? '')
     && !Object.keys(req.headers).some((nom) => /^(?:forwarded$|x-forwarded-|x-real-ip$|cf-)/.test(nom));
   const fichierOuvert = join(dossierDonnees, 'sans-mot-de-passe.json');
-  const lireOuvert = () => { try { return !signeProduction && JSON.parse(readFileSync(fichierOuvert, 'utf8')).actif === true; } catch { return false; } };
+  const essaiLocal = (req) => modeEssai && connexionLocale(req);
+  const lireOuvert = () => { try { return modeEssai && JSON.parse(readFileSync(fichierOuvert, 'utf8')).actif === true; } catch { return false; } };
   if (role !== 'public' && signeProduction) { try { unlinkSync(fichierOuvert); } catch { /* absent : rien à retirer */ } }   // en production, un ancien réglage « sans mot de passe » ne doit jamais se réactiver tout seul
   let ouvertPersistant = lireOuvert();
-  if (ouvertPersistant) journal('[admin] ⚠ Mot de passe désactivé par réglage (réseau privé seulement).');
-  const adressePrivee = (a) => { const x = String(a || '').replace(/^::ffff:/, ''); return x === '127.0.0.1' || x === '::1' || /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(x); };
+  if (ouvertPersistant) journal('[admin] ⚠ Mot de passe désactivé par réglage (poste local seulement).');
   // L’exception locale existante s’applique de la même façon aux routes et à leurs modules.
   function modeLocalPermis(req, ecriture = false) {
-    if (!adressePrivee(req.socket.remoteAddress)) return false;
+    if (!connexionLocale(req)) return false;
     if (sansAuth) return true;
-    if (!ouvertPersistant) return false;
-    const h = req.headers;
-    if (ecriture && !h.origin) return false;
-    if (['cf-connecting-ip', 'cf-ray', 'x-forwarded-for', 'x-forwarded-host', 'x-real-ip', 'forwarded'].some((n) => h[n] !== undefined)) return false;
-    const hote = String(h.host || '').replace(/:\d+$/, '').replace(/^\[|\]$/g, '').toLowerCase();
-    return hote === 'localhost' || hote === '::1' || /\.(local|lan)$/.test(hote) || adressePrivee(hote) || hotesAdmin.includes(hote);
+    return ouvertPersistant && (!ecriture || Boolean(req.headers.origin));
   }
   // Ce choix de navigateur permet de rester visiteur après une déconnexion sur un portail local ouvert.
   const choixVisiteurLocal = req => /(?:^|;\s*)nexus_visiteur_local=1(?:;|$)/.test(req.headers.cookie || '');
@@ -672,7 +663,7 @@ export function creerApplication(opts = {}) {
     const ip = cleAdresse(ipComplete);                                    // pour les compteurs : IPv6 regroupée par /64
     const ecriture = req.method !== 'GET' && req.method !== 'HEAD';
     if (ecriture && !memeOrigine(req)) return repondreErreur(res, 403);
-    if (sansAuth && !adressePrivee(req.socket.remoteAddress)) return repondreErreur(res, 403);
+    if (sansAuth && !connexionLocale(req)) return repondreErreur(res, 403);
     const ouvert = accesLocalSansMotDePasse(req, ecriture);
     const lireAppleTv = chemin === '/admin/api/prive/service/appletv';
     const telecommande = chemin === '/admin/api/prive/telecommande';
@@ -689,7 +680,7 @@ export function creerApplication(opts = {}) {
       return repondreJson(res, 200, {
         configure: modeLocalPermis(req) || auth.configure(), ...(choixVisiteurLocal(req) && modeLocalPermis(req) ? { repriseLocale: true } : {}), connecte: Boolean(s), csrf: s?.csrf ?? null,
         exige2fa: !ouvert && auth.exiger2fa, utilisateur: !ouvert && auth.utilisateurRequis(),
-        sansAuth: ouvert, modifiable: !sansAuth && !signeProduction && auth.configure(),
+        sansAuth: ouvert, modifiable: !sansAuth && essaiLocal(req) && auth.configure(),
         ...(sessionReelle ? { nomAdministrateur: auth.nomUtilisateur() } : {}),
       }, { 'Cache-Control': 'no-store' });
     }
@@ -1374,26 +1365,23 @@ export function creerApplication(opts = {}) {
       return repondreJson(res, 200, { icones: lister('icons', /\.(svg|png|webp)$/i), fonds: lister('fond', /\.(webp|jpg|png|svg)$/i) }, { 'Cache-Control': 'no-store' });
     }
     if (chemin === '/admin/api/securite/mot-de-passe-requis' && req.method === 'POST') {
-      if (signeProduction || sansAuth) return repondreJson(res, 403, { erreur: 'Réglage indisponible sur ce serveur.' });
+      if (sansAuth || !essaiLocal(req)) return repondreJson(res, 403, { erreur: 'Réglage indisponible sur ce serveur.' });
       if (!auth.configure()) return repondreJson(res, 400, { erreur: 'Définissez d’abord un mot de passe.' });
       const c = await lireJson(req, 4096);
       if (typeof c?.requis !== 'boolean') return repondreJson(res, 400, { erreur: 'Demande invalide.' });
       const ecrire = (actif) => { writeFileSync(fichierOuvert, JSON.stringify({ actif }), { mode: 0o600 }); ouvertPersistant = actif; };
       if (c.requis === false) {
-        if (!adressePrivee(req.socket.remoteAddress)) return repondreJson(res, 403, { erreur: 'Possible seulement depuis le réseau privé.' });
         const lim = limiteurConnexion.verifier('m:' + ip);
         if (!lim.ok) return repondreErreur(res, 429);
         const ok = await surCalcul(res, () => auth.verifierMotDePasse(c.motDePasse));
         if (ok === undefined || res.writableEnded) return;
         if (!ok) { limiteurConnexion.echec('m:' + ip); return repondreJson(res, 400, { erreur: 'Mot de passe incorrect.' }); }
         ecrire(true); journal('[admin] ⚠ Mot de passe DÉSACTIVÉ depuis ' + ipComplete);
-        notifieur.envoyer(`Serveur : le mot de passe de l’administration a été désactivé (réseau privé) depuis ${ipComplete}.`, { priorite: 'refus' });
+        notifieur.envoyer(`Serveur : le mot de passe de l’administration a été désactivé (poste local) depuis ${ipComplete}.`, { priorite: 'refus' });
         return repondreJson(res, 200, { ok: true, sansAuth: true });
       }
       ecrire(false); journal('[admin] Mot de passe réactivé.');
-      const nouvelle = auth.creerSession();                  // l'utilisateur reste connecté après la réactivation
-      const infos = auth.session({ headers: { cookie: auth.nomCookie + '=' + nouvelle.jeton } });
-      return repondreJson(res, 200, { ok: true, sansAuth: false, csrf: infos.csrf }, { 'Set-Cookie': cookieSession(auth.nomCookie, nouvelle.jeton, { maxAgeS: nouvelle.maxAgeS, secure: cookieSecurise }) });
+      return repondreJson(res, 200, { ok: true, sansAuth: false, reconnexion: !sessionReelle });
     }
     if (chemin === '/admin/api/mot-de-passe' && req.method === 'POST') {
       const lim = limiteurConnexion.verifier('m:' + ip);

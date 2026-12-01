@@ -35,7 +35,7 @@ test('une app nulle est refusée proprement (pas d’exception)', () => {
 test('administration sans mot de passe : ignorée si un en-tête de proxy ou un hôte public est présent', async () => {
   const dossier = mkdtempSync(join(tmpdir(), 'portail-revue-'));
   writeFileSync(join(dossier, 'sans-mot-de-passe.json'), JSON.stringify({ actif: true }));
-  const app = creerApplication({ dossierDonnees: dossier, env: { EXIGER_2FA: '0' }, role: 'prive', journal() {} });
+  const app = creerApplication({ dossierDonnees: dossier, env: { DEV: '1', EXIGER_2FA: '0' }, role: 'prive', journal() {} });
   const url = await new Promise((ok) => app.admin.listen(0, '127.0.0.1', () => ok(`http://127.0.0.1:${app.admin.address().port}`)));
   try {
     const direct = await (await fetch(url + '/admin/api/etat')).json();
@@ -53,7 +53,7 @@ test('en production, un ancien réglage « sans mot de passe » est effacé', ()
   const dossier = mkdtempSync(join(tmpdir(), 'portail-revue2-'));
   const f = join(dossier, 'sans-mot-de-passe.json');
   writeFileSync(f, JSON.stringify({ actif: true }));
-  creerApplication({ dossierDonnees: dossier, env: { COOKIE_SECURE: '1', EXIGER_2FA: '0' }, role: 'prive', journal() {} });
+  creerApplication({ dossierDonnees: dossier, env: { NODE_ENV: 'production', EXIGER_2FA: '0' }, role: 'prive', journal() {} });
   assert.equal(existsSync(f), false);
   rmSync(dossier, { recursive: true, force: true });
 });
