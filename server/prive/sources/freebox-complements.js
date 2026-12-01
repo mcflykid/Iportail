@@ -27,11 +27,11 @@ export function systemeFreebox(r) {
 
 const NUMERO_PORT = /^[1-9]\d{0,3}$/;
 
-export function relevesPortsFreebox(r) {
+export function relevesPortsFreebox(r, dernierPort = 9999) {
   const ports = new Map();
   for (const p of listeFreebox(r, 160)) {
     const id = typeof p.id === 'string' && NUMERO_PORT.test(p.id) ? Number(p.id) : p.id;
-    if (Number.isInteger(id) && id >= 1 && id <= 9999 && !ports.has(id)) ports.set(id, { ...p, id });
+    if (Number.isInteger(id) && id >= 1 && id <= dernierPort && !ports.has(id)) ports.set(id, { ...p, id });
   }
   return [...ports.values()].sort((a, b) => a.id - b.id);
 }
@@ -42,8 +42,8 @@ export function lirePortsAgregation(v) {
   return numeros[0] !== numeros[1] ? numeros : [];
 }
 
-export function portsFreebox(r) {
-  return relevesPortsFreebox(r).map((p) => champsFreebox({
+export function portsFreebox(r, dernierPort) {
+  return relevesPortsFreebox(r, dernierPort).map((p) => champsFreebox({
     numero: p.id, lien: p.link === 'up' || p.link === true ? true : p.link === 'down' || p.link === false ? false : null,
     vitesse: p.link === 'down' || p.link === false ? null : vitesse(p.speed),
   }));
