@@ -80,3 +80,6 @@ Toutes les fenêtres du socle passent en un volet au même seuil de 760 px utile
 
 Les widgets de l’accueil sont séparés de 20 px sur téléphone, tablette et paysage, soit 17 à 26 % d’une case, comme sur l’accueil d’un iPad. Le portrait à 14 lignes des grands écrans verticaux, réglé sur la hauteur, garde 12 px pour que ses cases restent lisibles. Le Dock a le rayon de Dock du socle et se pose à 8 px au-dessus de la zone sûre ; les pastilles de pages et la réserve des pages suivent cette zone. La recherche rapide est une feuille flottante, et le résultat choisi au clavier se distingue du focus par une teinte.
 
+## App Store visible
+
+L’App Store devient une app privée avec son icône. Il réutilise le catalogue de Réglages, ses routes et ses contrôles. Une installation existante le reçoit une seule fois sur la première case libre de sa première page privée. Le Dock reste réservé aux apps publiques, car il apparaît aussi aux visiteurs. Le marqueur `appStorePropose` évite de reposer l’icône après un retrait. Sur iPad et bureau, la fiche d’une app répartit ses informations en colonnes pour tenir sur un écran.

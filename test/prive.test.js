@@ -196,6 +196,7 @@ test('une ancienne disposition retire FreshRSS à la validation et au chargement
   ancien.widgets.actualites = { type: 'prive-actualites', label: 'Actualités', config: { app: 'freshrss' } };
   ancien.piles = { rss: { widgets: ['rss-service', 'actualites'] }, obsolete: { widgets: ['rss-api', 'rss-catalogue'] } };
   ancien.reglages.aujourdhui = ['rss-service'];
+  ancien.reglages.appStorePropose = true;   // App Store déjà proposé : le test ne porte que sur cette migration
   const placer = (type, id, lig) => ({ type, id, col: 0, lig, w: 4, h: 2 });
   ancien.pages = [
     { id: 'publique', elements: [placer('app', 'freshrss', 0), placer('dossier', 'lecture', 1)] },
@@ -227,6 +228,7 @@ test('la migration du widget VPN libère sa place et nettoie les piles, Aujourd�
   const vpn = { type: 'vpn', label: 'VPN', config: {} };
   Object.assign(ancien.widgets, { vpn, tunnel: vpn });
   ancien.reglages.aujourdhui = ['tunnel', 'horloge'];
+  ancien.reglages.appStorePropose = true;   // App Store déjà proposé : le test ne porte que sur cette migration
   ancien.piles = {
     mixte: { widgets: ['vpn', 'horloge'] },
     conservee: { widgets: ['tunnel', 'horloge', 'meteo'] },

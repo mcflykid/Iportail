@@ -7,6 +7,7 @@ import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync, renameSync, mkdirSync, rmSync } from 'node:fs';
 import { SERVICES_RETIRES_DU_PORTAIL } from '../../web/public/services-modele.js';
 import { cleCoffreBoutique } from '../catalogue/services-retires.js';
+import { CLE_MATERIEL_ATELIER3D, validerMaterielAtelier3d } from './coffre-materiel-atelier3d.js';
 import { CLE_ALIAS_LUMIERES, LIMITE_ALIAS_LUMIERES, aliasEncodesValides } from './sources/maison-alias.js';
 import { REGLAGES_COFFRE_FICHIERS } from './fichiers-coffre.js';
 
@@ -52,7 +53,7 @@ function lireCle(dossier, env, exigerCleExistante) {
 export function creerCoffre({ dossier, env = process.env, journal = () => {}, variablesAutorisees = [], lectureStricte = false, notifierAiDot }) {
   const autorisees = new Set(variablesAutorisees);
   const valide = (nom) => typeof nom === 'string' && NOM.test(nom) && !variableRetiree(nom) &&
-    nom !== CONTEXTE_AIDOT && !STOCKAGE_AIDOT.has(nom) &&
+    nom !== CONTEXTE_AIDOT && nom !== CLE_MATERIEL_ATELIER3D && !STOCKAGE_AIDOT.has(nom) &&
     (SUFFIXES.test(nom) || FLUX_CAMERA.test(nom) || Object.hasOwn(REGLAGES_PRIVES_COFFRE, nom) || autorisees.has(nom));
   const { coffre: fichier, coffreIllisible } = cheminsDonnees(dossier);
   // Un coffre illisible (clé disparue, autre clé, fichier abîmé) n'est plus jamais écrasé : il est mis de côté sous
@@ -73,14 +74,14 @@ export function creerCoffre({ dossier, env = process.env, journal = () => {}, va
   let valeurs = new Map();
   let version = 0;
 
-  function charger() {
-    if (!existsSync(fichier)) return;
+  function lireValeurs() {
+    if (!existsSync(fichier)) return new Map();
     const { iv, tag, data } = JSON.parse(readFileSync(fichier, 'utf8'));
     const d = createDecipheriv('aes-256-gcm', cle, Buffer.from(iv, 'base64'));
     d.setAuthTag(Buffer.from(tag, 'base64'));
     const clair = Buffer.concat([d.update(Buffer.from(data, 'base64')), d.final()]).toString('utf8');
     // Les anciennes valeurs restent chiffrées sur disque jusqu’à la prochaine écriture.
-    valeurs = new Map(Object.entries(JSON.parse(clair)).filter(([nom]) => !variableRetiree(nom)));
+    return new Map(Object.entries(JSON.parse(clair)).filter(([nom]) => !variableRetiree(nom)));
   }
   function sauver(prochaines) {
     const iv = randomBytes(12);
@@ -95,7 +96,7 @@ export function creerCoffre({ dossier, env = process.env, journal = () => {}, va
       throw erreur;
     }
   }
-  try { charger(); } catch {
+  try { valeurs = lireValeurs(); } catch {
     if (lectureStricte) throw new Error('Coffre illisible');
     mettreDeCote('Coffre illisible avec la clé actuelle');
     journal('[coffre] Les valeurs du .env restent utilisées.');
@@ -136,11 +137,29 @@ export function creerCoffre({ dossier, env = process.env, journal = () => {}, va
     lire: (nom) => STOCKAGE_AIDOT.has(nom) ? valeurs.get(nom) : undefined,
     ecrire: (nom, valeur) => ecrireLot([[nom, valeur]], true),
   });
+  const lireMateriel = source => {
+    const item = source.get(CLE_MATERIEL_ATELIER3D);
+    return item === undefined ? null : structuredClone(validerMaterielAtelier3d(item));
+  };
+  const materielAtelier3d = Object.freeze({
+    lire: () => lireMateriel(valeurs),
+    relire: () => lireMateriel(lireValeurs()),
+    ecrire(item) {
+      validerMaterielAtelier3d(item);
+      if (JSON.stringify(valeurs.get(CLE_MATERIEL_ATELIER3D)) === JSON.stringify(item)) return;
+      if (!valeurs.has(CLE_MATERIEL_ATELIER3D) && valeurs.size >= MAX_VALEURS) throw new Error('Coffre plein');
+      const prochaines = new Map(valeurs).set(CLE_MATERIEL_ATELIER3D, structuredClone(item));
+      sauver(prochaines);
+      valeurs = prochaines;
+    },
+  });
+  const interne = nom => nom === CLE_MATERIEL_ATELIER3D || STOCKAGE_AIDOT.has(nom);
   return {
     nomValide: valide,
-    lire: (nom) => nom === CONTEXTE_AIDOT ? contexteAiDot : STOCKAGE_AIDOT.has(nom) ? undefined : valeurs.get(nom),
-    noms: () => [...valeurs.keys()].filter((nom) => !STOCKAGE_AIDOT.has(nom)),
-    existe: (nom) => !STOCKAGE_AIDOT.has(nom) && valeurs.has(nom),
+    lire: (nom) => nom === CONTEXTE_AIDOT ? contexteAiDot : interne(nom) ? undefined : valeurs.get(nom),
+    noms: () => [...valeurs.keys()].filter(nom => !interne(nom)),
+    existe: (nom) => !interne(nom) && valeurs.has(nom),
+    materielAtelier3d,
     version: () => version,
     ecrire(nom, valeur) {
       ecrireLot([[nom, valeur]]);

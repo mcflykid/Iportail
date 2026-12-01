@@ -2995,8 +2995,11 @@ body .tuile.cal-icone {
   display: flex; flex-direction: column; gap: 5px; align-items: center; width: 100%; height: 100%;
   min-height: clamp(54px, 11dvh, 102px); padding: 7px 3px; font-size: .93rem; font-weight: 660;
 }
+/* Numéro du jour : un cercle de diamètre fixe (2 em, jamais plus large que la case), chiffre centré.
+   Rapport 1:1 imposé : la pastille du jour ne devient jamais ovale (signalé le 1er décembre 2026). */
 .cal-numero {
-  display: grid; place-items: center; min-width: 29px; min-height: 29px; border: 2px solid transparent; border-radius: 50%;
+  display: grid; place-items: center; flex: none; width: min(2em, 100%); aspect-ratio: 1; min-width: 0; min-height: 0;
+  line-height: 1; font-variant-numeric: tabular-nums; border: 2px solid transparent; border-radius: 50%; box-sizing: border-box;
 }
 .cal-jour[aria-current="date"] > .cal-numero { color: var(--cal-rouge); border-color: currentColor; }
 .cal-points { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px; }
@@ -3014,7 +3017,7 @@ body .tuile.cal-icone {
 .sombre [data-categorie="demande"],
 [data-icones="sombre"] :where(#pages) [data-categorie="demande"] { --cal-categorie: #fa87bd; }
 .cal-mini .cal-jour { min-height: 27px; padding: 0; font-size: .73rem; justify-content: center; border-radius: 7px; }
-.cal-mini .cal-numero { min-width: 23px; min-height: 23px; }
+.cal-mini .cal-numero { width: min(23px, 100%); }
 .cal-mini .cal-jours { font-size: .64rem; }
 .cal-semaine .cal-jour { min-height: clamp(130px, 49dvh, 495px); }
 .cal-resume-jour { display: grid; gap: 5px; width: 100%; font-size: .75rem; text-align: left; }
@@ -3832,7 +3835,9 @@ body dialog.fenetre-plein-ecran:is(.fichiers-fenetre, .cal-fenetre, .maison-fene
 .cal-annee button { display: flex; flex-direction: column; min-width: 0; min-height: 0; width: 100%; height: 100%; border: 1px solid var(--cal-filet); border-radius: 10px; padding: 7px; color: var(--cal-texte); text-align: start; background: var(--cal-lateral); overflow: hidden; }
 .cal-annee button strong { display: block; flex: none; margin-block-end: 4px; }
 .cal-annee-jours { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: repeat(6, minmax(0, 1fr)); flex: 1; min-height: 0; text-align: center; font-size: clamp(.58rem, .8vw, .78rem); }
-.cal-annee-jours span { border-radius: 999px; }
+.cal-annee-jours span { display: grid; place-items: center; min-width: 0; min-height: 0; line-height: 1; font-variant-numeric: tabular-nums; }
+/* Jour courant : un cercle parfait centré dans sa case, jamais plus haut que la rangée (l'ovale débordait, signalé le 1er décembre 2026). */
+.cal-annee-jours span[data-aujourdhui] { justify-self: center; align-self: center; width: auto; height: 100%; max-height: 2em; aspect-ratio: 1; border-radius: 50%; }
 .cal-titre-recherche { margin-block-end: 8px; font-size: 1.125rem; }
 .cal-fenetre :is(button, input):focus-visible { outline-width: var(--ios-focus-largeur); }
 .cal-agenda h2 button { text-transform: none; }
@@ -3840,7 +3845,6 @@ body dialog.fenetre-plein-ecran:is(.fichiers-fenetre, .cal-fenetre, .maison-fene
   .cal-outils { grid-template-columns: auto minmax(0, 1fr); }
   .cal-segments { justify-content: center; flex-wrap: wrap; }
   .cal-recherche { grid-column: 1 / -1; width: 100%; }
-  .cal-numero { min-width: min(2em, 100%); }
 }
 body:is(.transparence-reduite, .contraste) .cal-outils :is(.cal-commandes, .cal-segments, .cal-recherche) { backdrop-filter: none; }
 @media (prefers-reduced-transparency: reduce) {
@@ -5166,9 +5170,10 @@ body.sombre .carte.widget-enedis, body[data-icones="sombre"] :where(#pages) .car
    dépliages animés jusqu'à leur hauteur réelle. */
 :root { accent-color: #0a84ff; interpolate-size: allow-keywords; }
 :is(.ios-fenetre, #panneau, dialog) :is(h1, h2) { text-wrap: balance; }
-/* Calendrier, vue Mois : les six semaines tiennent sans défilement (26/11/2026, demande du propriétaire). La hauteur d'une case
-   est la place restante (fenêtre moins barre d'outils, en-têtes et marges, environ 300 px) divisée par six, entre 40 et 102 px. */
-.cal-zone .cal-grille:not(.cal-semaine) .cal-jour { min-height: clamp(40px, calc((100dvh - 300px) / 6), 102px); }
+/* Calendrier, vue Mois : les six semaines tiennent sans défilement (26/11/2026, demande du propriétaire). Les rangées de la grille
+   se partagent la hauteur restante ; aucune hauteur minimale de case, sinon une fenêtre basse coupait la dernière semaine
+   (le plancher de 40 px rognait la sixième rangée à 400 px de haut, 1er décembre 2026). */
+.cal-zone .cal-grille:not(.cal-semaine) .cal-jour { min-height: 0; }
 /* Les deux états s’ancrent au coin supérieur droit de la tuile. Le point vert reste plus petit que l’alerte rouge. */
 .app > .tuile:has(> .badge-etat) { position: relative; }
 .app > .tuile > .badge-etat.vert { inset: -3px -3px auto auto; width: 10px; height: 10px; border-width: 1.5px; }
@@ -5278,6 +5283,10 @@ html.transition-app::view-transition { pointer-events: none; }
 .cal-zone .cal-jours span { padding-block: 4px; }
 .cal-zone [role="gridcell"] { min-height: 0; }
 .cal-fenetre .cal-jour { min-height: 0; padding: 4px 3px; gap: 3px; }
+/* Vue Mois : la case du jour est un conteneur de taille ; la pastille ne dépasse jamais sa largeur ni sa hauteur utile,
+   même dans une fenêtre très basse avec un texte agrandi (le cercle était coupé par la grille, 1er décembre 2026). */
+.cal-zone > .cal-grille:not(.cal-semaine) .cal-jour { container-type: size; }
+.cal-zone > .cal-grille:not(.cal-semaine) .cal-numero { width: min(2em, 100cqw, 100cqh); }
 .cal-jour[aria-current="date"] > .cal-numero { color: #fff; background: var(--cal-rouge); border-color: var(--cal-rouge); }
 .cal-zone .cal-weekend { background: color-mix(in srgb, var(--cal-lateral) 64%, transparent); }
 .cal-titres { gap: 3px; }

@@ -4,6 +4,7 @@
 
 import argparse
 import ast
+from base64 import b64encode
 from contextlib import ExitStack
 from hashlib import sha256
 from http.client import HTTPException
@@ -69,6 +70,16 @@ def profil_http():
             if isinstance(valeur, str) and valeur:
                 return json.dumps({"app_secret": valeur}).encode()
     raise RuntimeError("Le format du client amont a changé.")
+
+
+def lot_coffre(mqtt_seul=False):
+    def emballer(contenu):
+        return {"base64": b64encode(contenu).decode("ascii"), "sha256": sha256(contenu).hexdigest()}
+
+    profil = None if mqtt_seul else emballer(profil_http())
+    mqtt = {cle: emballer(telecharger("resources/" + nom))
+            for cle, nom in zip(("ca", "certificat", "cle"), CERTIFICATS)}
+    return {"v": 1, "installeeLe": None, "profil": profil, "mqtt": mqtt}
 
 
 def verifier_hors_git(dossier):
@@ -169,12 +180,25 @@ def prepare(volume, *, http_seul=False, conserver_profil=False):
 
 if __name__ == "__main__":
     analyseur = argparse.ArgumentParser(description=__doc__)
-    analyseur.add_argument("volume", type=Path, help="Dossier de données Atelier 3D hors Git")
+    analyseur.add_argument("volume", nargs="?", type=Path, help="Dossier de données Atelier 3D hors Git")
     analyseur.add_argument("--http-seul", action="store_true", help="Installer seulement le profil HTTP")
     analyseur.add_argument("--conserver-profil", action="store_true", help="Garder le profil HTTP déjà présent")
+    analyseur.add_argument("--vers-coffre", action="store_true", help=argparse.SUPPRESS)
+    analyseur.add_argument("--mqtt-seul", action="store_true", help=argparse.SUPPRESS)
     args = analyseur.parse_args()
     os.umask(0o077)
     try:
+        if args.vers_coffre and args.volume is None and not (args.http_seul or args.conserver_profil):
+            with os.fdopen(3, "wb") as sortie:
+                # Le descripteur est réservé au parent. Ne jamais utiliser un fichier ni un terminal.
+                from stat import S_ISFIFO, S_ISSOCK
+                mode = os.fstat(sortie.fileno()).st_mode
+                if not (S_ISFIFO(mode) or S_ISSOCK(mode)):
+                    raise OSError("Canal privé indisponible")
+                sortie.write(json.dumps(lot_coffre(args.mqtt_seul)).encode("ascii"))
+            raise SystemExit(0)
+        if args.volume is None or args.vers_coffre or args.mqtt_seul:
+            analyseur.error("Indiquez le volume de préparation.")
         prepare(args.volume, http_seul=args.http_seul, conserver_profil=args.conserver_profil)
     except (OSError, HTTPException, RuntimeError, ValueError, SyntaxError):
         raise SystemExit("Préparation du matériel constructeur indisponible.") from None

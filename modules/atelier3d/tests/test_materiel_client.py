@@ -116,6 +116,17 @@ class TestMaterielClient(unittest.TestCase):
             INSTALLATEUR.prepare(self.volume)
         self.assertFalse(self.vendor.exists())
 
+    def test_le_lot_du_coffre_est_verifie_avant_de_quitter_la_memoire(self):
+        lot = INSTALLATEUR.lot_coffre()
+        self.assertEqual(lot["v"], 1)
+        self.assertEqual(lot["mqtt"]["cle"]["sha256"], self.source["empreintes"]["resources/" + CERTIFICATS[-1]])
+        self.assertEqual(set(lot["mqtt"]), {"ca", "certificat", "cle"})
+        self.assertFalse(self.volume.exists())
+        self.fichiers["resources/" + CERTIFICATS[-1]] = b"fichier-altere"
+        with self.assertRaises(RuntimeError):
+            INSTALLATEUR.lot_coffre(mqtt_seul=True)
+        self.assertFalse(self.volume.exists())
+
     def test_reseau_indisponible_necrit_rien(self):
         self.fichiers["resources/" + CERTIFICATS[-1]] = None
         with self.assertRaises(OSError):
