@@ -1,6 +1,7 @@
 import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
 import { el, svg, jsonGet } from '/app/dom.js';
 import { creerRubriqueReseau } from './reseau.js';
+import { debit, resumeConnexion } from './freebox-resume.js';
 
 // « Réseau » regroupe la topologie, les appareils et leurs fiches (ancienne app Réseau et page Réseau de Réglages).
 export const SECTIONS = ['Aperçu', 'Réseau', 'Wi-Fi', 'Appels', 'DHCP', 'Redirections', 'Maison'];
@@ -23,8 +24,6 @@ const valeur = (v, unite = '') => v == null || typeof v === 'object' ? '—' : `
 const nombre = (v, unite = '') => typeof v === 'number' && Number.isFinite(v) ? `${nombreFrancais.format(v)}${unite}` : '—';
 const temps = (v) => typeof v === 'number' && Number.isFinite(v) && v > 0
   ? dateFrancaise.format(new Date(v * 1000)) : '—';
-const debit = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0
-  ? `${nombreFrancais.format(v >= 1_000_000 ? v / 1_000_000 : v >= 1_000 ? v / 1_000 : v)} ${v >= 1_000_000 ? 'Mo/s' : v >= 1_000 ? 'Ko/s' : 'o/s'}` : '—';
 const cellule = (cle, v) => cle === 'date' ? temps(v)
   : cle === 'descendant' || cle === 'montant' ? debit(v)
     : cle === 'vitesse' ? nombre(v, ' Mbit/s')
@@ -234,7 +233,16 @@ export async function ouvrirFreebox({ autorise = () => document.body.classList.c
     const accesCarte = selection === 'Aperçu' ? el('button', { type: 'button', classe: 'freebox-acces-carte', 'data-acces': 'reseau', onclick: () => onglet('Réseau') },
       svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, svg('path', { d: SYMBOLES['Réseau'] })),
       el('span', {}, el('strong', { texte: 'Carte du réseau' }), el('small', { texte: 'Box, switch, points d’accès Wi-Fi et appareils reliés' })), el('span', { 'aria-hidden': 'true', texte: '›' })) : null;
-    contenu.replaceChildren(titreVue, ...(accesCarte ? [accesCarte] : []), panneauSousVue);
+    // Signature de l’Aperçu : l’état écrit, puis la réception et l’émission en grand (étude iportail-7).
+    const signature = selection === 'Aperçu' ? (() => {
+      const r = resumeConnexion(donnees);
+      const mesure = (libelle, valeurDebit, fleche) => el('div', { classe: 'freebox-debit' },
+        el('small', {}, el('span', { 'aria-hidden': 'true', texte: fleche + ' ' }), libelle), el('strong', { texte: valeurDebit }));
+      return el('section', { classe: 'freebox-signature', 'aria-label': 'Connexion' },
+        el('p', { classe: 'freebox-etat', 'data-ton': r.ton }, el('i', { 'aria-hidden': 'true' }), r.etat),
+        mesure('Réception', r.reception, '↓'), mesure('Émission', r.emission, '↑'));
+    })() : null;
+    contenu.replaceChildren(titreVue, ...(signature ? [signature] : []), ...(accesCarte ? [accesCarte] : []), panneauSousVue);
     liberer = paginer(vue, zone, pied);
   }
   let donnees = {}, selection = 'Aperçu', revision = 0;

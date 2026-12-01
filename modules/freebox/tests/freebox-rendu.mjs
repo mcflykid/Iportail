@@ -52,6 +52,7 @@ const fichiers = new Map([
   ['/app/modules/freebox/freebox.js', lire('modules/freebox/portail/freebox.js')],
   ['/app/modules/freebox/freebox.css', lire('modules/freebox/portail/freebox.css')],
   ['/app/modules/freebox/reseau.js', lire('modules/freebox/portail/reseau.js')],
+  ['/app/modules/freebox/freebox-resume.js', lire('modules/freebox/portail/freebox-resume.js')],
   ['/app/connexion.js', lire('web/public/connexion.js')],
   ['/app/contexte-app.js', lire('web/public/contexte-app.js')],
 ]);
