@@ -365,13 +365,13 @@ body.sombre .ios-fenetre :is(.ios-ligne,.ios-pied).rouge { color: #ff9caa; }
     cursor: pointer;
   }
   .ios-choix-apparence .ios-choix-visuel > input:checked {
-    background: var(--reg-accent);
-    border-color: var(--reg-accent);
+    background: var(--accent-plein);
+    border-color: var(--accent-plein);
   }
   .ios-choix-apparence .ios-choix-visuel > input:checked::after {
     content: '';
     width: .5rem; height: .28rem;
-    border: solid #fff; border-width: 0 0 2px 2px;
+    border: solid var(--sur-accent-plein); border-width: 0 0 2px 2px;
     transform: translateY(-1px) rotate(-45deg);
   }
   .ios-choix-apparence .ios-choix-visuel > input:focus-visible { outline-offset: 3px; }
@@ -405,7 +405,7 @@ body.transparence-reduite .ios-verre-apercu > span { background: var(--reg-carte
 /* Contrôle segmenté (style des icônes) : cinq choix sur une ligne, le choix actuel en surbrillance. */
 .ios-segments { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; padding: 3px; border-radius: 12px; background: rgb(118 118 128 / .24); }
 .ios-segment { border: 0; padding: 7px 4px; border-radius: 9px; background: transparent; color: inherit; font: inherit; font-size: calc(13px * var(--echelle-texte, 1)); cursor: pointer; white-space: nowrap; }
-.ios-segment.actif { background: var(--reg-accent, #0a84ff); color: #fff; font-weight: 600; box-shadow: 0 1px 4px rgb(0 0 0 / .25); }
+.ios-segment.actif { background: var(--accent-plein); color: var(--sur-accent-plein); font-weight: 600; box-shadow: 0 1px 4px rgb(0 0 0 / .25); }
 .ios-segment:not(.actif):hover { background: rgb(255 255 255 / .1); }
 
 /* Pages : vignettes plus petites (quatre par ligne) pour que la page tienne sans défilement. */

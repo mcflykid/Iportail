@@ -2,7 +2,7 @@
 // accueil au style d’icônes sombre, fenêtres d’app élevées, réduction de transparence.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setTimeout as pause } from 'node:timers/promises';
@@ -13,18 +13,23 @@ const chromium = await trouverChromium();
 const temoin = '<!doctype html><html lang="fr"><meta charset="utf-8">'
   + '<link rel="stylesheet" href="/app/jetons.css"><link rel="stylesheet" href="/app/style.css">'
   + '<link rel="stylesheet" href="/app/apps-apparence.css"><link rel="stylesheet" href="/app/maison.css">'
+  + '<link rel="stylesheet" href="/temoin-playstation.css">'
   + '<body><main id="pages"><div id="sur-pages"></div></main>'
   + '<div class="maison-fenetre" id="maison"></div><div class="cal-fenetre" id="cal"></div>'
-  + '<div class="atelier3d-fenetre" id="atelier"></div></body></html>';
+  + '<div class="atelier3d-fenetre" id="atelier"></div><div class="app-source-fenetre ps-fenetre" id="ps"></div></body></html>';
 
 test('les alias des jetons suivent le thème, l’accueil sombre et les fenêtres élevées', { skip: !chromium }, async () => {
   const dossier = await mkdtemp(join(tmpdir(), 'jetons-rendu-'));
   const app = creerApplication({ dossierDonnees: dossier, role: 'tout', env: { DEV: '1' }, journal() {} });
   const gerer = app.admin.listeners('request')[0];
   app.admin.removeListener('request', gerer);
-  app.admin.on('request', (req, res) => (req.url === '/temoin-jetons'
-    ? res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(temoin)
-    : gerer(req, res)));
+  // Feuille d’un module privé servie telle quelle, sans session.
+  const playstation = await readFile(new URL('../modules/playstation/portail/playstation.css', import.meta.url), 'utf8');
+  app.admin.on('request', (req, res) => {
+    if (req.url === '/temoin-jetons') return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(temoin);
+    if (req.url === '/temoin-playstation.css') return res.writeHead(200, { 'Content-Type': 'text/css; charset=utf-8' }).end(playstation);
+    return gerer(req, res);
+  });
   let navigateur;
   try {
     await new Promise(ok => app.admin.listen(0, '127.0.0.1', ok));
@@ -32,7 +37,7 @@ test('les alias des jetons suivent le thème, l’accueil sombre et les fenêtre
     navigateur = await ouvrirChromium(chromium, join(dossier, 'chromium'), origine);
     const { appeler, evaluer } = navigateur;
     await appeler('Page.navigate', { url: origine + '/temoin-jetons' });
-    for (let i = 0; i < 100 && !(await evaluer('document.readyState === "complete" && document.styleSheets.length === 4')); i++) await pause(30);
+    for (let i = 0; i < 100 && !(await evaluer('document.readyState === "complete" && document.styleSheets.length === 5')); i++) await pause(30);
     // Valeurs calculées des variables pour un état de <body>.
     const lire = (classes, icones = '') => evaluer(`(() => {
       document.body.className = ${JSON.stringify(classes)};
@@ -42,6 +47,7 @@ test('les alias des jetons suivent le thème, l’accueil sombre et les fenêtre
         fond: v('body', '--ios-fond'), texte: v('body', '--ios-texte'), pages: v('#sur-pages', '--ios-texte'),
         cal: v('#cal', '--cal-fond'), calIos: v('#cal', '--ios-groupe'), maison: v('#maison', '--texte-secondaire'),
         maisonCarte: v('#maison', '--fond-carte'), atelier: v('#atelier', '--ios-fond'),
+        psFond: v('#ps', '--app-fond'), psAccent: v('#ps', '--app-accent'), psHero: v('#ps', '--ps-hero-a'),
         verre: v('body', '--verre-surface'), carteVerre: v('body', '--carte-verre'), focus: v('body', '--focus-largeur'),
       });
     })()`).then(JSON.parse);
@@ -64,6 +70,10 @@ test('les alias des jetons suivent le thème, l’accueil sombre et les fenêtre
     assert.equal(sombre.maison, '#aeaeb2');
     assert.equal(sombre.maisonCarte, '#2c2c2e');
     assert.equal(sombre.atelier, '#101012');
+    // La couche partagée l’emporte aussi en sombre sur les feuilles de module.
+    assert.equal(sombre.psHero, '#0d2a78', 'la feuille PlayStation est chargée');
+    assert.equal(sombre.psFond, '#1c1c1e');
+    assert.equal(sombre.psAccent, '#4da3ff');
 
     const reduit = await lire('transparence-reduite verre-renforce');
     assert.equal(reduit.verre, 'none', 'la réduction l’emporte sur le verre renforcé');
