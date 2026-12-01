@@ -202,6 +202,9 @@ async function preparerModules(dossier, { retirer = [], desactiver = [] } = {}) 
   await cp(join(PROJET, 'server', 'prive', 'coffre-materiel-atelier3d.js'),
     join(dossier, 'server', 'prive', 'coffre-materiel-atelier3d.js'));
   await cp(join(PROJET, 'server', 'prive', 'zip.js'), join(dossier, 'server', 'prive', 'zip.js'));
+  await cp(join(PROJET, 'server', 'prive', 'fichiers-coffre.js'), join(dossier, 'server', 'prive', 'fichiers-coffre.js'));
+  await mkdir(join(dossier, 'server', 'stockage'), { recursive: true });
+  await cp(join(PROJET, 'server', 'stockage', 'reprise-coffre.js'), join(dossier, 'server', 'stockage', 'reprise-coffre.js'));
   await mkdir(join(dossier, 'server', 'prive', 'sources'), { recursive: true });
   for (const nom of ['natif-http.js','http.js']) await cp(join(PROJET,'server','prive','sources',nom), join(dossier,'server','prive','sources',nom));
   await mkdir(join(dossier, 'web', 'public'), { recursive: true });

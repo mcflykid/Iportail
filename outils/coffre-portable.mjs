@@ -53,7 +53,7 @@ try {
     const verrou = reserverVolume(dossier, true);
     try {
       const coffre = creerCoffre({ dossier, env, variablesAutorisees: VARIABLES_COFFRE, lectureStricte: true });
-      const outil = creerPortabiliteCoffre(coffre, env);
+      const outil = creerPortabiliteCoffre(coffre, env, { dossier });
       if (action === 'exporter') {
         const { archive, nombre } = await outil.exporter(phrase);
         const fd = await open(fichier, 'wx', 0o600);
