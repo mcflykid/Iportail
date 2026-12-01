@@ -31,7 +31,7 @@ test('chemins de chargement : thème et dossier, ancien identifiant « electrici
 });
 
 test('le registre natif utilise les identifiants attendus et exclut Plex', () => {
-  const attendus = ['reglages', 'bibliotheque', 'fichiers', 'maison', 'freebox', 'synology', 'hp', 'guide', 'calendrier', ...HUIT].sort();
+  const attendus = ['reglages', 'bibliotheque', 'fichiers', 'maison', 'freebox', 'synology', 'hp', 'guide', 'appstore', 'calendrier', ...HUIT].sort();
   assert.deepEqual(Object.keys(ICONES_SYSTEME).sort(), attendus);
   assert.equal(ICONES_SYSTEME.plex, undefined);
   // Les identifiants des apps natives du registre restent ceux de toujours.
@@ -98,7 +98,7 @@ test('Guide et Calendrier disposent chacun des quatre PNG dans le registre publi
 
 test('les SVG natifs de l’étude sont locaux, bornés et conçus sur un carré de 1024 px', () => {
   const sources = new URL('outils/icones/sources-natives/', racine);
-  for (const id of ['actualites', 'appletv', 'atelier3d', 'calendrier', 'fichiers', 'freebox', 'guide',
+  for (const id of ['actualites', 'appletv', 'appstore', 'atelier3d', 'calendrier', 'fichiers', 'freebox', 'guide',
     'horloge', 'hp', 'maison', 'meteo', 'playstation', 'serveur', 'synology', 'xbox']) {
     for (const ton of ['clair', 'sombre']) {
       const fichier = `${id}-${ton}.svg`;
