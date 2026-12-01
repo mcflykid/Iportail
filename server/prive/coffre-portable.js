@@ -10,7 +10,7 @@ import { CLE_COMPTE_ADMIN, lireCompteEncode } from './compte-coffre.js';
 import { ACCES, adresseValide, VARIABLES_SALONS_DISCORD } from './acces.js';
 import { adresseRtsp } from './sources/go2rtc-embarque.js';
 import { origineAutorisee, origineService } from './sources/destinations.js';
-import { ACCES_FOURNIS_PAR_SERVEUR } from './reprendre-acces.js';
+import { ACCES_FOURNIS_PAR_SERVEUR, compacterAdressesAiDot, lireAdressesAiDotConfigurees } from './reprendre-acces.js';
 
 const scrypt = promisify(calculerCle);
 const FORMAT = 'iportail-coffre';
@@ -149,7 +149,11 @@ export function creerPortabiliteCoffre(coffre, env, { dossier, compteHistorique 
         conflits.push(nom);
         continue;
       }
-      const precedente = lire(nom);
+      const enregistree = coffre.lire(nom);
+      const aiDot = nom === 'AIDOT_ADRESSES';
+      const precedente = enregistree ?? (aiDot ? lireAdressesAiDotConfigurees(env) ?? env[nom] : env[nom]);
+      const adresses = aiDot ? compacterAdressesAiDot(valeur) : undefined;
+      const identique = precedente === valeur || (adresses !== undefined && compacterAdressesAiDot(precedente) === adresses);
       const historique = coffre.lireReglageHistorique?.(nom);
       if (historique !== undefined && historique !== valeur) {
         conflits.push(nom);
@@ -165,9 +169,9 @@ export function creerPortabiliteCoffre(coffre, env, { dossier, compteHistorique 
       }
       if (ADRESSES.includes(nom) && (!adresseValide(valeur) || !origineAutorisee(env, nom, valeur))) conflits.push(nom);
       else if (precedente === undefined && env[nom + '_FILE']) conflits.push(nom);
-      else if (precedente !== undefined && precedente !== '' && precedente !== valeur &&
-          !REGLAGES_PRIVES_COFFRE[nom]?.estDefaut?.(coffre.lire(nom))) conflits.push(nom);
-      else if (coffre.lire(nom) === valeur) identiques.push(nom);
+      else if (precedente !== undefined && precedente !== '' && !identique &&
+          !REGLAGES_PRIVES_COFFRE[nom]?.estDefaut?.(enregistree)) conflits.push(nom);
+      else if (typeof enregistree === 'string' && identique) identiques.push(nom);
       else ajouts.push(nom);
     }
     const plan = { ajouts, identiques, conflits: [...new Set(conflits)].sort(), ...(conserves.length ? { conserves } : {}) };

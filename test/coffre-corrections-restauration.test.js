@@ -98,9 +98,9 @@ test('un flux RTSP invalide empêche l’export avec une erreur sans valeur priv
   assert.equal(coffre.lire('CAMERA_TEST_RTSP'), adresse);
 });
 
-test('reprend le JSON AiDot multiligne provenant d’une variable ou d’un fichier', async t => {
+test('reprend et compare le JSON AiDot multiligne provenant d’une variable ou d’un fichier', async t => {
   const { dossier, ouvrir } = await laboratoire(t);
-  const adresses = { 'appareil-fictif': '192.168.10.5' };
+  const adresses = { 'appareil-fictif': '192.168.10.5', 'autre-fictif': '192.168.10.6' };
   const texte = JSON.stringify(adresses, null, 2);
   const fichier = join(dossier, 'adresses-fictives.json');
   await writeFile(fichier, texte, { mode: 0o600 });
@@ -110,4 +110,19 @@ test('reprend le JSON AiDot multiligne provenant d’une variable ou d’un fich
   assert.equal(reprendreAccesServeur(monte, { AIDOT_ADRESSES_FILE: fichier }), 1);
   for (const coffre of [direct, monte]) assert.equal(coffre.lire('AIDOT_ADRESSES'), JSON.stringify(adresses));
   assert.equal(await readFile(fichier, 'utf8'), texte);
+
+  const { archive } = await creerPortabiliteCoffre(direct, {}).exporter(phrase);
+  const inverse = JSON.stringify(Object.fromEntries(Object.entries(adresses).reverse()), null, 2);
+  for (const [nom, env] of [['cible-directe', { AIDOT_ADRESSES: inverse }], ['cible-montee', { AIDOT_ADRESSES_FILE: fichier }]]) {
+    const cible = ouvrir(nom).coffre;
+    const outil = creerPortabiliteCoffre(cible, env);
+    const plan = await outil.apercu(archive, phrase);
+    assert.deepEqual(plan.conflits, []);
+    assert.deepEqual(plan.ajouts, ['AIDOT_ADRESSES']);
+    await outil.importer(archive, phrase, plan.empreinte);
+    assert.equal(cible.lire('AIDOT_ADRESSES'), JSON.stringify(adresses));
+  }
+  const different = texte.replace('192.168.10.6', '192.168.10.7');
+  const outil = creerPortabiliteCoffre(ouvrir('cible-differente').coffre, { AIDOT_ADRESSES: different });
+  assert.deepEqual((await outil.apercu(archive, phrase)).conflits, ['AIDOT_ADRESSES']);
 });

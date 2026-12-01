@@ -29,11 +29,24 @@ function lireFichierConfigure(chemin, limite) {
   finally { if (fd !== undefined) closeSync(fd); }
 }
 
-function compacterAdressesAiDot(valeur) {
+function lireValeurConfiguree(nom, env, limite) {
+  const brut = env[nom] || (env[nom + '_FILE'] && lireFichierConfigure(env[nom + '_FILE'], limite * 4 + 8));
+  return typeof brut === 'string' ? brut.trim() : '';
+}
+
+export function compacterAdressesAiDot(valeur) {
+  const limite = limiteValeurCoffre('AIDOT_ADRESSES');
+  if (typeof valeur !== 'string' || valeur.length > limite * 4 + 8) return;
   try {
     const adresses = JSON.parse(valeur);
-    return adresses && typeof adresses === 'object' && !Array.isArray(adresses) ? JSON.stringify(adresses) : '';
-  } catch { return ''; }
+    if (!adresses || typeof adresses !== 'object' || Array.isArray(adresses)) return;
+    const compacte = JSON.stringify(Object.fromEntries(Object.keys(adresses).sort().map(cle => [cle, adresses[cle]])));
+    if (compacte.length <= limite) return compacte;
+  } catch { /* La source reste disponible. */ }
+}
+
+export function lireAdressesAiDotConfigurees(env) {
+  return compacterAdressesAiDot(lireValeurConfiguree('AIDOT_ADRESSES', env, limiteValeurCoffre('AIDOT_ADRESSES')));
 }
 
 export function reprendreAccesServeur(coffre, env) {
@@ -42,11 +55,7 @@ export function reprendreAccesServeur(coffre, env) {
   for (const nom of new Set([...DECLARES, ...ACCES_FOURNIS_PAR_SERVEUR, ...flux])) {
     if (coffre.existe(nom)) continue;
     const limite = limiteValeurCoffre(nom);
-    const brut = env[nom] || (env[nom + '_FILE'] && lireFichierConfigure(env[nom + '_FILE'], limite * 4 + 8));
-    let valeur = typeof brut === 'string' ? brut.trim() : '';
-    if (nom === 'AIDOT_ADRESSES' && /[\r\n\t]/.test(valeur) && valeur.length <= limite * 4 + 8) {
-      valeur = compacterAdressesAiDot(valeur);
-    }
+    const valeur = nom === 'AIDOT_ADRESSES' ? lireAdressesAiDotConfigurees(env) : lireValeurConfiguree(nom, env, limite);
     if (!valeur || valeur.length > limite) continue;
     try { coffre.ecrire(nom, valeur); repris++; } catch { /* La configuration du serveur reste disponible. */ }
   }
