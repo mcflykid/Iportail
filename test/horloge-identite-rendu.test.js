@@ -65,6 +65,43 @@ test('Horloge montre un cadran juste, l’heure en texte et les villes sur un é
       await evaluer('window.horloge.querySelector("[data-commande=fermer]")?.click() ?? window.horloge.close()');
       await pause(280);
     }
+    // Format 12 h (« 10:08:30 AM », plus large) en bas de la plage à deux colonnes : la date de la carte locale garde sa place.
+    // Le module servi importe region.js avec une version (?v=…) : on importe exactement la même instance.
+    await evaluer(`(async () => { const source = await (await fetch('/app/modules/horloge/horloge.js')).text();
+      const { definirRegion } = await import(/'(\\/app\\/region\\.js[^']*)'/.exec(source)[1]); definirRegion({ region: { heures: '12' } }); })()`);
+    // Cas le plus serré : la plus petite largeur où cadran et villes passent en deux colonnes, puis deux largeurs courantes.
+    const ouvrir = async (width, height) => {
+      await appeler('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+      await evaluer(`(async () => { const { ouvrirApp } = await import('/app/modules/horloge/horloge.js');
+        window.horloge = ouvrirApp({ autorise: () => true, maintenant: () => new Date('2026-09-30T08:08:30Z') }); })()`);   // « Mercredi 30 septembre »
+      await pause(250);
+    };
+    let seuil = null;
+    for (let w = 640; w <= 1000 && !seuil; w += 6) {
+      await ouvrir(w, 1024);
+      if (await evaluer(`getComputedStyle(document.querySelector('.horloge-disposition')).gridTemplateColumns.trim().split(/\\s+/).length === 2`)) seuil = w;
+      await evaluer('window.horloge.close()'); await pause(200);
+    }
+    assert.ok(seuil, 'deux colonnes atteintes');
+    for (const [width, height] of [[seuil, 1024], [760, 1024], [820, 1180]]) {
+      await ouvrir(width, height);
+      const c = await evaluer(`(() => {
+        const l = document.querySelector('[data-app-horloge] .horloge-local'), t = l.querySelector('time').getBoundingClientRect();
+        const texte = l.querySelector('.horloge-texte').getBoundingClientRect(), date = l.querySelector('small');
+        return { carte: Math.round(l.getBoundingClientRect().width), tempsL: Math.round(t.width), texteL: Math.round(texte.width),
+          fenetre: Math.round(document.querySelector('[data-app-horloge]').getBoundingClientRect().width), date: date.textContent,
+          heure: l.querySelector('time').textContent, separes: texte.right <= t.left + 1 || t.top >= texte.bottom - 1,
+          dateEntiere: date.scrollWidth <= date.clientWidth + 1 };
+      })()`);
+      const ou = `${width}×${height} en 12 h`;
+      assert.match(c.heure, /AM|PM/, `${ou} : format 12 h actif (${c.heure})`);
+      assert.ok(c.separes, `${ou} : heure et date ne se chevauchent pas ${JSON.stringify(c)}`);
+      assert.ok(c.dateEntiere, `${ou} : date entière ${JSON.stringify(c)}`);
+      // La date garde une vraie largeur (elle se coupait lettre à lettre dans 19 px).
+      assert.ok(c.texteL >= 110, `${ou} : largeur utile de la date ${c.texteL} px ${JSON.stringify(c)}`);
+      await evaluer('window.horloge.close()');
+      await pause(280);
+    }
   } finally {
     await navigateur?.fermer?.();
     await new Promise((resolve) => app.publique.close(resolve));
