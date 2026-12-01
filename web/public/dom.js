@@ -97,7 +97,20 @@ export async function jsonGet(chemin, { signal } = {}) {
     if (reessai) erreur.reessaiMs = /^\d+$/.test(reessai) ? Number(reessai) * 1000 : Math.max(0, Date.parse(reessai) - Date.now());
     throw erreur;
   }
-  return r.json();
+  const donnees = await r.json();
+  const releve = lireEnteteReleve(r.headers);
+  if (releve && donnees && typeof donnees === 'object') Object.defineProperty(donnees, RELEVE, { value: releve, configurable: true });
+  return donnees;
+}
+
+// Âge du relevé servi par une source de widget (en-têtes posés par server/releve.js). Propriété symbole,
+// donc invisible pour les widgets qui parcourent ou recopient la donnée. `recu` sert à vieillir l'âge à l'affichage.
+export const RELEVE = Symbol('releve');
+export function lireEnteteReleve(entetes, maintenant = Date.now()) {
+  const age = Number(entetes?.get?.('X-Releve-Age'));
+  const cycle = Number(entetes?.get?.('X-Releve-Cycle'));
+  if (!Number.isFinite(age) || age < 0 || !(cycle > 0)) return null;
+  return { age: age * 1000, cycle: cycle * 1000, echec: entetes.get('X-Releve-Echec') === '1', recu: maintenant };
 }
 
 // Convention des widgets : un titre ou un libellé reste sur UNE ligne. La police se réduit (10 px au minimum) jusqu'à ce que le texte tienne.

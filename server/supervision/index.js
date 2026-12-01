@@ -273,7 +273,7 @@ export function creerSupervision({
     stockage.transaction(() => {
       if (acheminement) {
         const choix = acheminement(typeBilan, 'info', maintenant);
-        if (entreeAuCentre(choix)) stockage.centre.ajouter({ type: typeBilan, variante: 'information', gravite: 'info', date: maintenant, banniere: choix.banniere });
+        stockage.centre.ajouter({ type: typeBilan, variante: 'information', gravite: 'info', date: maintenant, banniere: choix.banniere, masquee: !entreeAuCentre(choix) });
       }
       fabriquerBilans({ creneau, moment, typeBilan, date, maintenant, mesures, contexte,
         nexus: true, idBilan: 'bilan/nexus/' + creneau, manuel: true });
@@ -322,7 +322,8 @@ export function creerSupervision({
       const notifier = (type, variante, critique = false, detail = null) => {
         const gravite = graviteNotification(type, variante, critique);
         const choix = acheminement?.(type, gravite, maintenant);
-        if (entreeAuCentre(choix)) stockage.centre.ajouter({ type, variante, gravite, date: maintenant, banniere: choix.banniere, detail });
+        // Une notification coupée dans Réglages reste dans l’historique, masquée du volet, des bannières et des pastilles.
+        if (choix) stockage.centre.ajouter({ type, variante, gravite, date: maintenant, banniere: choix.banniere, detail, masquee: !entreeAuCentre(choix) });
         return { discord: !acheminement || Boolean(choix.alias), gravite };
       };
       const signalVpn = routes.has('vpn') && traiterSignal(stockage, 'vpn', date, mesures);

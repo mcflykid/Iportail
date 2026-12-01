@@ -14,7 +14,7 @@ import { carteFreebox } from './widgets-freebox.js';
 import { carteEnedis } from './widget-enedis.js';
 import { equiperFenetre, fermerFenetreReduite } from './fenetres.js';
 import { ICONES_APPS, cheminsIconeApp, imageIconeApp } from './icones-apps.js';
-import { chiffreHeros, miniCourbe } from './visualisation.js';
+import { barreCapacite, chiffreHeros, etat, miniCourbe, niveauRatio } from './visualisation.js';
 // Widgets du portail. Chacun reçoit son bloc et se remplit lui-même (sans innerHTML).
 import { auNettoyage, el, svg, planifier, lienSur, tenirSurUneLigne, iconeMono, sansDonnees, fermerAuClicExterieur } from './dom.js';
 import { equipementSynology, valeur as valeurEquipement, equipementActualites, equipementActivite } from './widgets-maison.js';
@@ -23,7 +23,7 @@ import { lectureIOS } from './widget-lecture.js';
 import { formaterHeure, partiesHeure, fuseauReglages, localeReglages, temperature as enTemperature } from './region.js';
 import { api } from './connexion.js';
 import { moisAnneePortail, actualiserSelectionAnnuelle } from './classement-interface.js';
-import { actionDetailConteneur, ageConteneur, aSurveiller, enService, statutSante } from './widgets-sante.js';
+import { actionDetailConteneur, ageConteneur, aSurveiller, enService, niveauConteneur, statutSante } from './widgets-sante.js';
 import { widgetReservePrive } from './widgets-visibilite.js';
 
 import { carteServiceRiche, carteServiceMoyen, carteMachines } from './widgets-services.js';
@@ -919,27 +919,34 @@ function conteneursSante(w, it) {
     try {
       const d = await lire();
       if (contenu.matches(':focus-within') || noeud.querySelector('dialog[open]')) return;
+      // Idée 7 (choix du propriétaire, 1er décembre 2026) : chaque état en forme + mot ; si tout va bien, un seul résumé,
+      // sinon seulement les conteneurs en défaut (le grand format garde la liste complète, chacun avec sa forme).
+      const surveiller = d.elements.filter(aSurveiller);
+      const pire = surveiller.some((c) => niveauConteneur(c) === 'critique') ? 'critique' : 'attention';
+      // En 2 × 2, le résumé court tient aussi dans Safari (« Tout est en service » y était coupé).
+      const resume = d.elements.length && !surveiller.length ? etat('ok', petit ? 'Aucune panne' : 'Tout est en service') : null;
       if (petit) {
-        contenu.replaceChildren(celluleMetrique('En service', d.elements.filter(enService).length + ' / ' + d.elements.length));
+        contenu.replaceChildren(chiffreHeros(d.elements.filter(enService).length + ' / ' + d.elements.length, 'En service'),
+          resume ?? (surveiller.length ? etat(pire, surveiller.length + ' à surveiller') : message('Aucun conteneur')));
         return;
       }
-      const elements = moyen ? d.elements.filter(aSurveiller).slice(0, 3) : d.elements;
+      if (moyen && resume) { contenu.replaceChildren(resume); return; }
+      const elements = moyen ? surveiller.slice(0, 3) : d.elements;
       const liste = el('ul', { classe: 'sante-liste', 'aria-label': moyen ? 'Conteneurs à surveiller' : 'Santé des conteneurs' });
       for (const c of elements) {
         const statut = statutSante(c);
-        const nom = el('span', { classe: 'sante-nom', texte: c.nom, title: c.nom });
-        const etat = el('small', { texte: statut, title: statut });
+        const ligne = etat(niveauConteneur(c), c.nom + ' · ' + statut);
+        ligne.title = c.nom + ' · ' + statut;
         const age = 'Âge : ' + ageConteneur(c.age);
         const redemarrages = 'Redémarrages : ' + (c.redemarrages ?? 'inconnue');
         const infos = detaille ? el('span', { classe: 'sante-infos' },
           el('small', { texte: age, title: age }), el('small', { texte: redemarrages, title: redemarrages })) : null;
-        const bouton = actionDetailConteneur(c.nom, [el('span', { classe: 'sante-ligne' }, nom, etat), infos],
+        const bouton = actionDetailConteneur(c.nom, [el('span', { classe: 'sante-ligne' }, ligne), infos],
           { classe: 'sante-tuile', formater: formatMesure });
         liste.append(el('li', {}, bouton));
       }
       const defilement = contenu.firstElementChild?.scrollTop;
-      contenu.replaceChildren(elements.length ? liste
-        : message(moyen && d.elements.length ? 'Tout est en service' : 'Aucun conteneur'));
+      contenu.replaceChildren(elements.length ? liste : message('Aucun conteneur'));
       if (defilement) liste.scrollTop = defilement;
     } catch {
       if (!contenu.matches(':focus-within') && !noeud.querySelector('dialog[open]')) {
@@ -1109,17 +1116,27 @@ function blocDocker(w, it) {
 
 // Imprimante HP en moyen et plus : ses deux cartouches (noire, trois couleurs) avec une jauge et le pourcentage restant
 // (demande du propriétaire, 25 novembre 2026). Sans relevé, « — » : jamais de niveau inventé.
+// Idée 2 de la planche (1er décembre 2026) : la jauge est la barre de capacité du socle ; une encre basse prend la couleur
+// d’état et son mot (à surveiller à 15 % ou moins, critique à 5 % ou moins).
 const CARTOUCHES = [['Encre N.', 'Noir', 'noir'], ['Encre coul', 'Couleur', 'couleur']];
+const SEUILS_ENCRE = Object.freeze({ attention: 0.15, critique: 0.05, sens: 'bas' });
+function jaugeEncre(v, nom) {
+  if (!(Number.isFinite(v) && v >= 0 && v <= 100)) return el('span', { classe: 'viz-capacite', 'aria-hidden': 'true' });
+  return barreCapacite(v / 100, { libelle: 'Cartouche ' + (nom === 'Noir' ? 'noire' : 'couleur'), texte: nombreMetrique.format(v) + ' %', seuils: SEUILS_ENCRE });
+}
+const encreConnue = (v) => Number.isFinite(v) && v >= 0 && v <= 100;
+// Nom de la cartouche : une encre basse porte aussi la forme de son niveau (! ou ×), la couleur ne suffit jamais.
+function nomEncre(nom, v, nomNormal) {
+  const niveau = encreConnue(v) ? niveauRatio(v / 100, SEUILS_ENCRE) : 'normal';
+  return niveau === 'normal' ? nomNormal : etat(niveau, nom);
+}
 export function cartouchesImprimante(valeurs) {
   const lire = (cle) => (Array.isArray(valeurs) ? valeurs : []).find((v) => v?.libelle === cle)?.valeur;
   return CARTOUCHES.map(([cle, nom, teinte]) => {
-    const v = lire(cle), connu = Number.isFinite(v) && v >= 0 && v <= 100;
-    const jauge = el('span', { classe: 'cartouche-jauge', 'aria-hidden': 'true' }, el('i'));
-    jauge.firstChild.style.setProperty('--v', String(connu ? v : 0));
-    return el('div', { classe: 'cartouche', 'data-teinte': teinte, role: 'group',
-      'aria-label': `Cartouche ${nom.toLowerCase()} : ${connu ? v + ' %' : 'niveau inconnu'}` },
-    el('span', { classe: 'cartouche-pastille', 'aria-hidden': 'true' }), el('span', { classe: 'cartouche-nom', texte: nom }),
-    jauge, el('b', { texte: connu ? nombreMetrique.format(v) + ' %' : '—' }));
+    const v = lire(cle);
+    return el('div', { classe: 'cartouche', 'data-teinte': teinte },
+      el('span', { classe: 'cartouche-pastille', 'aria-hidden': 'true' }), nomEncre(nom, v, el('span', { classe: 'cartouche-nom', texte: nom })),
+      jaugeEncre(v, nom), el('b', { texte: encreConnue(v) ? nombreMetrique.format(v) + ' %' : '—' }));
   });
 }
 
@@ -1210,11 +1227,9 @@ function imprimanteWidget(w, it) {
     etat.textContent = typeof lire('État') === 'string' ? lire('État') : 'État inconnu';
     etat.title = etat.textContent;
     encres.replaceChildren(...CARTOUCHES.map(([cle, nom, teinte]) => {
-      const v = lire(cle), connu = Number.isFinite(v) && v >= 0 && v <= 100;
-      const jauge = connu ? el('progress', { max: '100', value: String(v), 'aria-label': 'Encre ' + nom.toLowerCase() })
-        : el('span', { classe: 'hp-widget-inconnue', 'aria-label': 'Niveau inconnu' });
+      const v = lire(cle);
       return el('div', { classe: 'hp-widget-cartouche', 'data-teinte': teinte },
-        el('span', { texte: nom }), el('strong', { texte: connu ? nombreMetrique.format(v) + ' %' : '—' }), jauge);
+        nomEncre(nom, v, el('span', { texte: nom })), el('strong', { texte: encreConnue(v) ? nombreMetrique.format(v) + ' %' : '—' }), jaugeEncre(v, nom));
     }));
     details.replaceChildren(...[['Impressions', lire('Impressions')], ['Connexion', lire('Connexion')]]
       .filter(([, v]) => v !== undefined && v !== null)
@@ -1229,7 +1244,8 @@ function imprimanteWidget(w, it) {
   return noeud;
 }
 
-const ETATS_APPAREILS = { ok: ['vert', 'En ligne'], 'hors-ligne': ['rouge', 'Hors ligne'], inconnu: ['gris', 'État inconnu'] };
+// « perime » : relevé de plus de 2 cycles (voir releve.js), jamais affiché en vert.
+const ETATS_APPAREILS = { ok: ['vert', 'En ligne'], 'hors-ligne': ['rouge', 'Hors ligne'], perime: ['gris', 'Relevé périmé'], inconnu: ['gris', 'État inconnu'] };
 function appareilWidget(w, it) {
   const id = w.config.appareil;
   if (!Object.hasOwn(APPAREILS, id)) return null;

@@ -199,7 +199,7 @@ async function preparerModules(dossier, { retirer = [], desactiver = [] } = {}) 
   const racine = join(dossier, 'modules');
   // Ces utilitaires sont partagés par l’hôte et le module; les garder aux chemins relatifs du dépôt rend la fixture fidèle.
   await mkdir(join(dossier, 'server', 'prive'), { recursive: true });
-  await cp(join(PROJET, 'server', 'securite.js'), join(dossier, 'server', 'securite.js'));
+  for (const nom of ['securite.js', 'releve.js']) await cp(join(PROJET, 'server', nom), join(dossier, 'server', nom));
   await cp(join(PROJET, 'server', 'chemins-donnees.js'), join(dossier, 'server', 'chemins-donnees.js'));
   await cp(join(PROJET, 'server', 'prive', 'coffre-materiel-atelier3d.js'),
     join(dossier, 'server', 'prive', 'coffre-materiel-atelier3d.js'));

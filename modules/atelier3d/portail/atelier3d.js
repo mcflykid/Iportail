@@ -1,6 +1,6 @@
 import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
 import { actionBarre, equiperBarreApp } from '/app/barre-app.js';
-import { el, jsonGet } from '/app/dom.js';
+import { el, jsonGet, svg } from '/app/dom.js';
 import { api } from '/app/connexion.js';
 import { carteThermique } from './thermique.js';
 import { creerAlertesThermiques } from './alertes-thermiques.js';
@@ -154,6 +154,7 @@ const HEURE_JOUR = new Intl.DateTimeFormat('fr-FR', { timeStyle: 'medium' });
 const JOUR = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short' });
 const FIN_HEURE = new Intl.DateTimeFormat('fr-FR', { timeStyle: 'short' });
 const FIN_DATE = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
+const FIN_JOUR = new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: '2-digit' });
 
 function horodatage(valeur, relative = false) {
   const date = valeur && new Date(valeur);
@@ -206,11 +207,17 @@ function carteMachine(mesures = {}, nom = 'Kobra S1') {
       mesures.consigne_plateau_c && ligne('Consigne du plateau', mesures.consigne_plateau_c, v => nombre(v, ' °C'))));
 }
 
+// Fin estimée courte pour tenir dans le bandeau : « 16:58 », « demain 00:42 », puis « 03/12 09:15 ».
+// La date complète reste dans l’infobulle et dans l’attribut datetime.
 function finEstimee(valeur) {
   const date = valeur && new Date(valeur);
   if (!date || !Number.isFinite(date.getTime())) return '—';
-  const format = JOUR.format(date) === JOUR.format(new Date()) ? FIN_HEURE : FIN_DATE;
-  return el('time', { datetime: valeur, texte: format.format(date) });
+  const aujourdhui = new Date(), demain = new Date(aujourdhui);
+  demain.setDate(demain.getDate() + 1);
+  const heure = FIN_HEURE.format(date);
+  const texte = JOUR.format(date) === JOUR.format(aujourdhui) ? heure
+    : JOUR.format(date) === JOUR.format(demain) ? 'demain ' + heure : FIN_JOUR.format(date) + ' ' + heure;
+  return el('time', { datetime: valeur, texte, title: FIN_DATE.format(date) });
 }
 
 function miniatureImpression(reference) {
@@ -306,6 +313,26 @@ function nomCouleur(hex) {
   if (h >= 15 && h < 45 && l < .35) return 'Marron';
   return h < 15 || h >= 340 ? 'Rouge' : h < 45 ? 'Orange' : h < 70 ? 'Jaune' : h < 165 ? 'Vert'
     : h < 195 ? 'Turquoise' : h < 255 ? 'Bleu' : h < 290 ? 'Violet' : 'Rose';
+}
+
+// Pictogrammes des actions de fichier (tracés maison, trait de 2 px comme la barre d’app).
+const TRACES_ACTIONS = {
+  apercu: ['M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z', 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z'],
+  telecharger: ['M12 4v11', 'M7 10l5 5 5-5', 'M5 20h14'],
+  gerer: ['M5 12h.01', 'M12 12h.01', 'M19 12h.01'],
+  imprimer: ['M7 9V4h10v5', 'M6 18H4v-7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v7h-2', 'M7 14h10v6H7z'],
+  file: ['M4 6h11', 'M4 12h11', 'M4 18h7', 'M18 15v6', 'M15 18h6'],
+};
+
+// Une action de fichier devient un pictogramme de 44 px : son libellé visible passe en infobulle et reste
+// dans le document ; son nom accessible complet (« Gérer … », « Télécharger … ») ne change pas.
+function pictogrammer(action, nom) {
+  const libelle = action.textContent;
+  action.title = libelle;
+  action.classList.add('atelier3d-action-icone');
+  action.replaceChildren(svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true', focusable: 'false', class: 'atelier3d-icone-action' },
+    TRACES_ACTIONS[nom].map(d => svg('path', { d }))), el('span', { classe: 'atelier3d-libelle-action', texte: libelle }));
+  return action;
 }
 
 function nuancier(couleurs = []) {
@@ -558,7 +585,7 @@ export function ouvrirApp({ source, autorise }) {
   const fichiersPrecedents = el('button', { type: 'button', texte: 'Précédente' });
   const fichiersSuivants = el('button', { type: 'button', texte: 'Suivante' });
   const relireFichiers = el('button', { type: 'button', texte: 'Actualiser' });
-  const listeFichiers = el('ul', { classe: 'atelier3d-impressions' });
+  const listeFichiers = el('ul', { classe: 'atelier3d-impressions atelier3d-liste-fichiers' });
   const choisirFichiers = el('button', { type: 'button', texte: 'Sélectionner', hidden: true });
   const gererSelection = el('button', { type: 'button', texte: 'Gérer la sélection', hidden: true, 'aria-haspopup': 'dialog' });
   const nombreSelection = el('span', { role: 'status', hidden: true });
@@ -575,7 +602,7 @@ export function ouvrirApp({ source, autorise }) {
         bouton.setAttribute('aria-disabled', String(occupee));
       }
     });
-  const panneauCloud = el('div', {}, quotaFichiers, envoiFichier.element, fileAttente.element,
+  const panneauCloud = el('div', { classe: 'atelier3d-panneau-cloud' }, quotaFichiers, envoiFichier.element, fileAttente.element,
     filtreDossier, etatFichiers, retourGestion, resultatsGestion,
     el('div', { classe: 'atelier3d-actions atelier3d-pagination' }, fichiersPrecedents, fichiersSuivants, relireFichiers),
     outilsSelection, listeFichiers);
@@ -824,28 +851,28 @@ export function ouvrirApp({ source, autorise }) {
       destinationsFichiers = [...chemins].filter(([ref]) => ref !== 'racine' && ref !== reference);
       listeFichiers.replaceChildren(...r.fichiers.map(fichier => {
         const actions = [
-          fichier.apercu && el('button', { type: 'button', texte: 'Afficher l’aperçu',
+          fichier.apercu && pictogrammer(el('button', { type: 'button', texte: 'Afficher l’aperçu',
             'aria-label': 'Aperçu de ' + fichier.nom, 'aria-haspopup': 'dialog',
-            onclick: event => apercuFichier.ouvrir(fichier, event.currentTarget) }),
-          fichier.telechargeable && lienTelecharger(fichier),
-          dernier?.commandes_actives === true && el('button', { type: 'button', texte: 'Gérer',
+            onclick: event => apercuFichier.ouvrir(fichier, event.currentTarget) }), 'apercu'),
+          fichier.telechargeable && pictogrammer(lienTelecharger(fichier), 'telecharger'),
+          dernier?.commandes_actives === true && pictogrammer(el('button', { type: 'button', texte: 'Gérer',
             'aria-label': 'Gérer ' + fichier.nom, 'aria-haspopup': 'dialog',
-            onclick: event => gestionFichiers.ouvrir(fichier, event.currentTarget, destinationsFichiers) }),
+            onclick: event => gestionFichiers.ouvrir(fichier, event.currentTarget, destinationsFichiers) }), 'gerer'),
           dernier?.commandes_actives && fichier.gcode_associe && /\.gcode$/i.test(fichier.nom)
-            && el('button', { type: 'button', texte: 'Préparer l’impression',
+            && pictogrammer(el('button', { type: 'button', texte: 'Préparer l’impression',
               'aria-label': 'Préparer l’impression de ' + fichier.nom,
-              'aria-haspopup': 'dialog', onclick: event => void preparerLancement(fichier, event.currentTarget) }),
+              'aria-haspopup': 'dialog', onclick: event => void preparerLancement(fichier, event.currentTarget) }), 'imprimer'),
           dernier?.commandes_actives && dernier.imprimante && fichier.gcode_associe && /\.gcode$/i.test(fichier.nom)
-            && el('button', { type: 'button', texte: 'Ajouter à la file d’attente',
+            && pictogrammer(el('button', { type: 'button', texte: 'Ajouter à la file d’attente',
               'aria-label': 'Ajouter ' + fichier.nom + ' à la file d’attente',
               'data-ajout-file': '', 'aria-disabled': String(fileAttente.occupee()),
-              onclick: event => void fileAttente.ajouter(fichier, event.currentTarget) }),
+              onclick: event => void fileAttente.ajouter(fichier, event.currentTarget) }), 'file'),
         ].filter(Boolean);
         const caseFichier = el('input', { type: 'checkbox', hidden: true, disabled: true, onchange: actualiserSelectionFichiers });
         const groupeActions = actions.length ? el('div', { classe: 'atelier3d-actions atelier3d-actions-fichier' }, actions) : null;
         casesFichiers.push({ caseFichier, fichier, actions: groupeActions });
         return el('li', {},
-          el('label', { classe: 'atelier3d-selection-fichier' }, caseFichier, el('strong', { texte: fichier.nom })),
+          el('label', { classe: 'atelier3d-selection-fichier' }, caseFichier, el('strong', { texte: fichier.nom, title: fichier.nom })),
           el('span', { texte: [tailleFichier(fichier.octets), fichier.gcode_associe && 'G-code associé'].filter(Boolean).join(' · ') }),
           fichier.ajoute_le ? horodatage(fichier.ajoute_le) : null,
           groupeActions);
@@ -1376,8 +1403,8 @@ export function ouvrirApp({ source, autorise }) {
       const contexte = date && Number.isFinite(date.getTime()) ? ' du ' + HEURE.format(date) : '';
       const fiche = typeof reference === 'string' && /^[a-f0-9]{32}$/.test(reference)
         ? el('button', { type: 'button', classe: 'atelier3d-ouvrir-fiche', texte: nom, 'aria-haspopup': 'dialog',
-          'aria-label': 'Ouvrir la fiche de ' + nom + contexte,
-        }) : el('strong', { texte: nom });
+          'aria-label': 'Ouvrir la fiche de ' + nom + contexte, title: nom,
+        }) : el('strong', { texte: nom, title: nom });
       if (fiche.tagName === 'BUTTON') fiche.addEventListener('click', () => void ouvrirDetail(impression, fiche));
       return el('li', { classe: 'atelier3d-carte' },
         fiche,

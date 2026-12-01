@@ -16,12 +16,24 @@ const chromium = await trouverChromium();
 const BASE = '/admin/api/prive/atelier3d/';
 const FILE = ['Boîte à vis.gcode', 'Clip de câble ×8.gcode', 'Pied de lampe.gcode', 'Crochet mural ×4.gcode']
   .map((nom, i) => ({ reference: String(i + 1).repeat(32), nom }));
+// Horloge figée (fuseau Europe/Paris) : les heures affichées, et donc la mise en page, ne dépendent plus du
+// moment du test. Le cas « nuit » place la fin d'impression le lendemain (texte plus long).
+const JOUR = Date.parse('2026-11-30T11:00:00+01:00');
+const NUIT = Date.parse('2026-11-30T23:30:00+01:00');
+const horlogeFigee = (instant) => `(() => {
+  const Origine = Date, decalage = ${instant} - Origine.now();
+  class DateFigee extends Origine {
+    constructor(...valeurs) { if (valeurs.length) super(...valeurs); else super(Origine.now() + decalage); }
+    static now() { return Origine.now() + decalage; }
+  }
+  globalThis.Date = DateFigee;
+})();`;
 const FORMATS = [['ipad-paysage', 1194, 834], ['ipad-portrait', 834, 1194], ['bureau', 1440, 900], ['telephone', 390, 844]];
 
 test('le résumé de l’Atelier 3D tient sur un écran en tablette et sur bureau', { skip: !chromium }, async (t) => {
   const dossier = await mkdtemp(join(tmpdir(), 'atelier3d-resume-'));
   const app = creerApplication({ dossierDonnees: dossier, role: 'prive', env: { SUPERVISION_ACTIVE: '0' }, journal() {} });
-  let alerte = false, panne = false, navigateur;
+  let alerte = false, panne = false, maintenant = JOUR, navigateur;
   const ecritures = [];
   const [servir] = app.admin.listeners('request');
   app.admin.off('request', servir);
@@ -31,7 +43,7 @@ test('le résumé de l’Atelier 3D tient sur un écran en tablette et sur burea
     if (!app.auth.session(req)) return json(401, { ok: false });
     if (req.method !== 'GET') { ecritures.push(req.url); return json(403, { ok: false }); }
     const chemin = req.url.slice(BASE.length).split('?')[0];
-    if (chemin === 'etat') return panne ? json(503, {}) : json(200, etatResume({ alerte }));
+    if (chemin === 'etat') return panne ? json(503, {}) : json(200, etatResume({ alerte, maintenant }));
     if (chemin === 'certificats') return json(200, { installee_le: '2026-11-30T12:00:00Z', en_cours: false });
     if (chemin === 'commandes/journal') return json(200, { journal: [] });
     if (chemin === 'file-attente') return json(200, { imprimante: 'a'.repeat(32), entrees: FILE });
@@ -59,8 +71,16 @@ test('le résumé de l’Atelier 3D tient sur un écran en tablette et sur burea
   const captures = process.env.ATELIER3D_CAPTURES;
   if (captures) await mkdir(captures, { recursive: true });
 
-  for (const [format, width, height] of FORMATS) for (const sombre of [false, true]) for (const avecAlerte of [false, true]) {
-    const cas = `${format} ${sombre ? 'sombre' : 'clair'}${avecAlerte ? ' avec alerte' : ''}`;
+  await appeler('Emulation.setTimezoneOverride', { timezoneId: 'Europe/Paris' });
+  const CAS = FORMATS.flatMap(([format, width, height]) => [false, true].flatMap((sombre) => [false, true]
+    .map((avecAlerte) => ({ format, width, height, sombre, avecAlerte, nuit: false }))));
+  CAS.push({ format: 'ipad-paysage', width: 1194, height: 834, sombre: false, avecAlerte: true, nuit: true });
+  let scriptHorloge;
+  for (const { format, width, height, sombre, avecAlerte, nuit } of CAS) {
+    const cas = `${format} ${sombre ? 'sombre' : 'clair'}${avecAlerte ? ' avec alerte' : ''}${nuit ? ' de nuit' : ''}`;
+    maintenant = nuit ? NUIT : JOUR;
+    if (scriptHorloge) await appeler('Page.removeScriptToEvaluateOnNewDocument', { identifier: scriptHorloge });
+    ({ identifier: scriptHorloge } = await appeler('Page.addScriptToEvaluateOnNewDocument', { source: horlogeFigee(maintenant) }));
     alerte = avecAlerte;
     await appeler('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 });
     await appeler('Page.navigate', { url: origine + '/' });
@@ -110,7 +130,7 @@ test('le résumé de l’Atelier 3D tient sur un écran en tablette et sur burea
     })()`);
     if (captures) {
       const { data } = await appeler('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
-      await writeFile(join(captures, `${format}-${sombre ? 'sombre' : 'clair'}${avecAlerte ? '-alerte' : ''}.png`), Buffer.from(data, 'base64'));
+      await writeFile(join(captures, `${format}-${sombre ? 'sombre' : 'clair'}${avecAlerte ? '-alerte' : ''}${nuit ? '-nuit' : ''}.png`), Buffer.from(data, 'base64'));
     }
     assert.ok(m.bandeauAvantGrille, `bandeau d’impression au-dessus de la grille (${cas})`);
     assert.equal(m.progression, 47, `progression dans le bandeau (${cas})`);

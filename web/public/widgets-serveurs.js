@@ -1,6 +1,6 @@
 import { lireSource, surveillerSource } from './rafraichissement.js';
 import { el, svg } from './dom.js';
-import { chiffreHeros, etat, miniCourbe } from './visualisation.js';
+import { chiffreHeros, etat, listeBarres, miniCourbe } from './visualisation.js';
 import { NOMS_SERVEURS, varianteWidget } from './widgets-variantes.js';
 
 const ETATS = { ok: 'Normal', attention: 'À surveiller', erreur: 'En défaut', vide: 'Vide' };
@@ -30,32 +30,46 @@ function mesures(lignes, formater, titre) {
     })));
 }
 
-function occupation(volumes, formater, anneaux, compact) {
-  if (!volumes?.length) return null;
-  return el('section', { classe: 'serveur-bloc' },
-    anneaux ? null : el('h4', { texte: 'Volumes' }),
-    el('div', { classe: 'serveur-volumes' }, volumes.map((v) => {
-      const pct = Number.isFinite(v.utilise) && v.total > 0 ? v.utilise / v.total * 100 : null;
-      const pourcent = pct === null ? null : formater(pct, '%');
-      const reconstruction = v.reconstruction === true ? 'En cours'
-        : Number.isFinite(v.reconstruction) ? formater(v.reconstruction, '%') : null;
-      const libelle = v.nom ?? 'Volume ' + v.position;
-      const jauge = pct === null ? null : anneaux ? el('div', { classe: 'serveur-anneau', 'aria-hidden': 'true' },
-        svg('svg', { viewBox: '0 0 40 40' },
-          svg('circle', { cx: 20, cy: 20, r: 16, pathLength: 100 }),
-          svg('circle', { cx: 20, cy: 20, r: 16, pathLength: 100, 'stroke-dasharray': pct + ' 100' })),
-        el('b', { texte: pourcent })) : el('meter', { min: 0, max: 100, value: pct, 'aria-label': 'Occupation · ' + libelle });
-      const espace = [Number.isFinite(v.utilise) ? formater(v.utilise, 'o') + ' utilisés' : null,
-        pourcent && !anneaux ? pourcent : null].filter(Boolean).join(' · ');
-      return el('div', { classe: 'serveur-volume', 'data-statut': v.etat },
-        jauge, el('div', {},
-          el('h4', { texte: libelle, title: libelle }),
-          anneaux && pourcent ? el('span', { classe: 'sr-only', texte: 'Occupation ' + pourcent }) : null,
-          espace ? el('p', { texte: espace, title: espace }) : null,
-          !compact && Number.isFinite(v.libre) ? el('p', { texte: formater(v.libre, 'o') + ' libres' }) : null,
-          mesures([mesure('État', etatConnu(v.etat)), mesure('RAID', v.raid),
-            mesure('Reconstruction', reconstruction)], formater)));
-    })));
+// Idées 2 et 3 de la planche (choix du propriétaire, 1er décembre 2026) : une barre de capacité par volume, toutes alignées,
+// le pourcentage écrit, et la couleur d’état avec son mot à partir de 80 % (à surveiller) puis 90 % (critique).
+// Le grand format ajoute les valeurs exactes, l’état, le RAID et la reconstruction de chaque volume.
+const SEUILS_VOLUME = Object.freeze({ attention: 0.8, critique: 0.9 });
+// Niveau du socle tiré de l’état d’un volume (forme + mot) : sert quand sa taille est inconnue.
+const NIVEAUX_VOLUME = { ok: 'ok', attention: 'attention', erreur: 'critique' };
+function occupation(volumes, formater, compact) {
+  // Tous les volumes restent affichés : un volume en panne dont DSM ne donne plus les tailles est justement celui à signaler.
+  const lignes = (volumes ?? []).filter(Boolean).map((v) => {
+    const connu = Number.isFinite(v.utilise) && v.total > 0;
+    const ratio = connu ? Math.min(1, Math.max(0, v.utilise / v.total)) : null;
+    return { v, nom: v.nom ?? 'Volume ' + v.position, ratio, texte: connu ? Math.round(ratio * 100) + ' %' : null };
+  });
+  if (!lignes.length) return null;
+  const sansTaille = ({ v, nom }) => etat(NIVEAUX_VOLUME[v.etat] ?? 'neutre', [nom, etatConnu(v.etat) ?? 'État inconnu', 'taille inconnue'].join(' · '));
+  const mesurees = lignes.filter((l) => l.ratio !== null);
+  if (compact) {
+    return el('section', { classe: 'serveur-bloc serveur-volumes' },
+      mesurees.length ? listeBarres(mesurees, { seuils: SEUILS_VOLUME }) : null,
+      ...lignes.filter((l) => l.ratio === null).map(sansTaille));
+  }
+  return el('section', { classe: 'serveur-bloc serveur-volumes' }, lignes.map(({ v, ...ligne }) => {
+    const reconstruction = v.reconstruction === true ? 'En cours'
+      : Number.isFinite(v.reconstruction) ? formater(v.reconstruction, '%') : null;
+    const details = mesures([mesure('État', etatConnu(v.etat)), mesure('RAID', v.raid), mesure('Reconstruction', reconstruction)], formater);
+    if (ligne.ratio === null) return el('div', { classe: 'serveur-volume', 'data-statut': v.etat }, sansTaille({ v, nom: ligne.nom }), details);
+    const espace = [formater(v.utilise, 'o') + ' utilisés sur ' + formater(v.total, 'o'),
+      Number.isFinite(v.libre) ? formater(v.libre, 'o') + ' libres' : null].filter(Boolean).join(' · ');
+    return el('div', { classe: 'serveur-volume', 'data-statut': v.etat },
+      listeBarres([ligne], { seuils: SEUILS_VOLUME }), el('p', { classe: 'viz-texte', texte: espace, title: espace }), details);
+  }));
+}
+
+// RAID en forme + mot (idée 7, 1er décembre 2026) : « ✓ RAID normal », « ! RAID en reconstruction », « × RAID dégradé ».
+const RAID = { ok: ['ok', 'RAID normal'], attention: ['attention', 'RAID en reconstruction'], erreur: ['critique', 'RAID dégradé'] };
+function etatRaid(data) {
+  const raid = choix(data, 'RAID').find(connue);
+  if (!raid) return null;
+  const [niveau, mot] = RAID[raid.etat] ?? ['neutre', 'RAID : ' + raid.valeur];
+  return etat(niveau, mot);
 }
 
 function chassis(disques, formater, selection) {
@@ -251,12 +265,12 @@ export function carteVarianteServeur(w, it, formater) {
     let contenu;
     switch (variante) {
       case 'synology-resume': {
-        const lignes = systeme('Temp. NAS');
-        contenu = grand ? [bloc(lignes.slice(0, 4), 'Système'), bloc(lignes.slice(4), 'Fonctionnement')] : [bloc(lignes)];
+        const lignes = systeme('Temp. NAS').filter((m) => m.libelle !== 'RAID');
+        contenu = grand ? [etatRaid(d), bloc(lignes.slice(0, 4), 'Système'), bloc(lignes.slice(4), 'Fonctionnement')] : [etatRaid(d), bloc(lignes)];
         break;
       }
       case 'synology-volumes':
-        contenu = [bloc(choix(d, 'RAID')), occupation(d.volumes, formater, true, !grand)];
+        contenu = [etatRaid(d), occupation(d.volumes, formater, !grand)];
         break;
       case 'synology-disques':
         contenu = [chassis(d.disques, formater, selection)];
@@ -309,7 +323,15 @@ export function carteVarianteServeur(w, it, formater) {
         const appels = choix(d, 'Manqués', 'Démarrage').map((m) => m.libelle === 'Manqués' ? { ...m, libelle: 'Appels manqués' } : m);
         const recents = (fbx.appels ?? []).map((a) => mesure(
           Number.isFinite(a.date) ? formatDate.format(a.date * 1000) : 'Appel', [a.type, a.nom, a.numero].filter(Boolean).join(' · ')));
-        contenu = [bloc([...stockage, ...thermometres], grand ? 'Disque' : null), bloc(appels, grand ? 'Téléphonie et système' : null),
+        // Idée 2 (1er décembre 2026) : l’occupation du disque en barre de capacité, l’espace libre écrit à côté.
+        const libre = stockage.find((m) => m.libelle === 'Libre' && m.unite === '%' && Number.isFinite(m.valeur));
+        const espaceLibre = stockage.find((m) => m.libelle === 'Espace libre');
+        const occupe = libre ? Math.min(1, Math.max(0, 1 - libre.valeur / 100)) : null;
+        const disque = libre ? el('section', { classe: 'serveur-bloc serveur-disque' }, grand ? el('h4', { texte: 'Disque' }) : null,
+          listeBarres([{ nom: 'Disque', ratio: occupe, texte: Math.round(occupe * 100) + ' %' }], { seuils: SEUILS_VOLUME }),
+          el('p', { classe: 'viz-texte', texte: [Math.round(libre.valeur) + ' % libres', espaceLibre ? formater(espaceLibre.valeur, 'o') : null].filter(Boolean).join(' · ') })) : null;
+        const autres = stockage.filter((m) => m !== libre && m !== espaceLibre);
+        contenu = [disque, bloc([...autres, ...thermometres], grand && !disque ? 'Disque' : null), bloc(appels, grand ? 'Téléphonie et système' : null),
           bloc(recents, 'Appels récents')];
         break;
       }
