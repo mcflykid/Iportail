@@ -1,12 +1,14 @@
+import { vueDhcp } from './dhcp.js';
 import { vueRedirections } from './redirections.js';
 import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
+import { creerVueSwitch } from './switch.js';
 import { el, svg, jsonGet } from '/app/dom.js';
 import { creerRubriqueReseau } from './reseau.js';
 import { debit, etatSource, joignabilite, resumeConnexion } from './freebox-resume.js';
 import { creerVueWifi } from './wifi.js';
 
 // « Réseau » regroupe la topologie, les appareils et leurs fiches (ancienne app Réseau et page Réseau de Réglages).
-export const SECTIONS = ['Aperçu', 'Réseau', 'Wi-Fi', 'Appels', 'DHCP', 'Redirections', 'Maison'];
+export const SECTIONS = ['Aperçu', 'Réseau', 'Wi-Fi', 'Appels', 'DHCP', 'Redirections', 'Maison', 'Switch'];
 const SYMBOLES = {
   'Aperçu': 'M3 5h8v6H3zM14 5h7v6h-7zM3 14h8v5H3zM14 14h7v5h-7z',
   'Réseau': 'M9 3h6v5H9zM12 8v5M5 16v-3h14v3M2 16h6v5H2zM16 16h6v5h-6z',
@@ -15,6 +17,7 @@ const SYMBOLES = {
   'DHCP': 'M9 3h6v5H9zM2 16h6v5H2zM16 16h6v5h-6zM12 8v4M5 16v-4h14v4',
   'Redirections': 'M3 7h16m-4-4 4 4-4 4M21 17H5m4-4-4 4 4 4',
   'Maison': 'm3 11 9-8 9 8M6 10v11h12V10M10 21v-6h4v6',
+  'Switch': 'M3 8h18v8H3zM7 12h.01M11 12h.01M15 12h.01',
 };
 const nombreFrancais = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
 const dateFrancaise = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
@@ -66,15 +69,6 @@ function rubriques(nom, { resume = {}, details = {}, appareil = {} }) {
     ];
   }
   if (nom === 'Appels') return [tableau('Journal des appels', details.appels, appels, 'Aucun appel accessible.')];
-  if (nom === 'DHCP') {
-    const dhcp = details.dhcp ?? {};
-    return [
-      mesures('Plage DHCP', [['Service', dhcp.actif === true ? 'Actif' : dhcp.actif === false ? 'Désactivé' : '—'],
-        ['Début', texte(dhcp.debut)], ['Fin', texte(dhcp.fin)]]),
-      tableau('Baux attribués', dhcp.baux?.map(b => ({ ...b, type: b.fixe ? 'Réservé' : 'Dynamique', restant: nombre(b.restant, ' s') })),
-        [['ip', 'Adresse locale'], ['type', 'Type'], ['restant', 'Bail restant']], 'Aucun bail DHCP accessible.'),
-    ];
-  }
   const maison = details.maison ?? {};
   return [
     { ...mesures('Alarme', [['État', texte(maison.alarme, 'État non disponible')]]),
@@ -161,6 +155,7 @@ export async function ouvrirFreebox({ autorise = () => document.body.classList.c
   menuCompact.onchange = () => onglet(menuCompact.value);
   barre.append(menuCompact);
   const corps = el('div', { classe: 'freebox-corps' }, navigation, contenu);
+  const vueSwitch = creerVueSwitch();
   dialogue.append(barre, corps, statut); document.body.append(dialogue);
   let liberer = () => {}, indexVue = 0;
   const reseau = creerRubriqueReseau();
@@ -169,6 +164,10 @@ export async function ouvrirFreebox({ autorise = () => document.body.classList.c
   const vuesParGroupe = () => contenu.clientWidth < 560 ? 2 : 4;
   function rendre() {
     liberer();
+    if (selection === 'Switch') {
+      contenu.replaceChildren(el('h2', { texte: selection }), vueSwitch.noeud);
+      return;
+    }
     if (selection === 'Redirections') {
       contenu.replaceChildren(el('h2', { texte: selection }), vueRedirections(donnees.details));
       return;
@@ -184,6 +183,10 @@ export async function ouvrirFreebox({ autorise = () => document.body.classList.c
       const message = wifi === undefined ? 'Lecture des cartes Wi-Fi…' : wifi === null ? 'Relevés Wi-Fi détaillés indisponibles.' : '';
       contenu.replaceChildren(el('h2', { texte: selection }), vueWifi(wifi?.cartes ?? donnees.resume?.bornes ?? [], message));
       if (focusStation) contenu.querySelector('#freebox-wifi-station')?.focus();
+      return;
+    }
+    if (selection === 'DHCP') {
+      contenu.replaceChildren(el('h2', { texte: selection }), vueDhcp(donnees.details?.dhcp));
       return;
     }
     const vues = rubriques(selection, donnees);
@@ -267,6 +270,7 @@ export async function ouvrirFreebox({ autorise = () => document.body.classList.c
       boutons.get(nom)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
     rendre(); contenu.setAttribute('aria-busy', 'false');
+    if (nom === 'Switch') void vueSwitch.actualiser();
     if (nom === 'Wi-Fi' && wifi === undefined) void actualiserWifi();
   }
   async function actualiserWifi() {
