@@ -6,11 +6,19 @@ import socket
 
 import aiohttp
 
+from anycubic.http_transport import AnycubicRateLimited
 from anycubic_cloud_api.const.api_endpoints import API_ENDPOINT
 
 HOTE = "cloud-universe.anycubic.com"
 RACINE = f"https://{HOTE}/p/p/workbench/api"
 TAILLE_MAX = 128 * 1024
+ORDRES = {"pause": 2, "reprise": 3, "arreter": 4}
+PHASES_PILOTABLES = {
+    "pause": {"en_cours"},
+    "reprise": {"en_pause"},
+    "arreter": {"en_cours", "en_pause", "prechauffage", "nivellement"},
+}
+
 
 
 class ResolveurCloud(aiohttp.abc.AbstractResolver):
@@ -44,6 +52,8 @@ async def _requete_cloud(methode, endpoint, en_tetes, *, query=None, corps=None)
                                          timeout=aiohttp.ClientTimeout(total=10)) as client:
             async with client.request(methode, RACINE + endpoint.endpoint, params=query,
                                       json=corps, headers=en_tetes, allow_redirects=False) as rep:
+                if rep.status == 429:
+                    raise AnycubicRateLimited.from_header(rep.headers.get("Retry-After"))
                 if rep.status != 200:
                     raise ValueError("Réponse Cloud refusée")
                 brut = bytearray()
@@ -66,20 +76,22 @@ async def lire_details(en_tetes, imprimante):
     return await _requete_cloud("GET", API_ENDPOINT.printer_info, en_tetes, query={"id": str(imprimante)})
 
 
-async def transmettre_pause(en_tetes, imprimante, tache):
+async def transmettre_commande(en_tetes, action, imprimante, tache):
     async def transport(corps):
         return await _requete_cloud("POST", API_ENDPOINT.send_order, en_tetes, corps=corps)
 
-    return await envoyer_une_fois(transport, "pause", imprimante, tache)
+    return await envoyer_une_fois(transport, action, imprimante, tache)
 
 
 async def envoyer_une_fois(transmettre, action, imprimante, tache):
-    if action != "pause" or not identifiant(imprimante) or not identifiant(tache):
+    if not isinstance(action, str) or action not in ORDRES or not identifiant(imprimante) or not identifiant(tache):
         raise ValueError("Ordre ou cible invalide")
-    corps = {"order_id": 2, "printer_id": imprimante, "project_id": tache,
+    corps = {"order_id": ORDRES[action], "printer_id": imprimante, "project_id": tache,
              "data": None, "ams_info": None, "settings": None}
     try:
         reponse = await transmettre(corps)
+    except AnycubicRateLimited:
+        raise
     except Exception:
         return "incertaine"
     if not isinstance(reponse, dict):

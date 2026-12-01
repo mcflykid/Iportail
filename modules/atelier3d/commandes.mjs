@@ -4,6 +4,8 @@ const REFERENCE = /^[a-f0-9]{32}$/;
 const SESSION = /^[a-f0-9]{64}$/;
 const ACTIONS = new Map([
   ['pause', new Set(['en_cours'])],
+  ['reprise', new Set(['en_pause'])],
+  ['arreter', new Set(['en_cours', 'en_pause', 'prechauffage', 'nivellement'])],
 ]);
 const VIE_CONFIRMATION_MS = 60_000;
 const ETAT_MAX_AGE_MS = 15_000;
@@ -33,7 +35,7 @@ export class ControleCommandes {
   }
 
   async etatPour(action) {
-    const etat = await this.lireEtat();
+    const etat = await this.lireEtat(action);
     const age = this.horloge() - etat?.luA;
     if (typeof etat?.imprimante !== 'string' || !REFERENCE.test(etat.imprimante) ||
         !Number.isSafeInteger(etat.tache) || etat.tache <= 0 ||

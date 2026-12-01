@@ -10,6 +10,14 @@ const RESULTATS_COMMANDES = {
   rejetee: 'Non envoyée',
   incertaine: 'Résultat incertain',
 };
+const ACTIONS_IMPRESSION = {
+  pause: { phases: ['en_cours'], bouton: 'Mettre en pause', nom: 'Pause',
+    question: 'Mettre l’impression en pause ?', confirmer: 'Confirmer la pause' },
+  reprise: { phases: ['en_pause'], bouton: 'Reprendre', nom: 'Reprise',
+    question: 'Reprendre l’impression ?', confirmer: 'Confirmer la reprise' },
+  arreter: { phases: ['en_cours', 'en_pause', 'prechauffage', 'nivellement'], bouton: 'Arrêter', nom: 'Arrêt',
+    question: 'Arrêter l’impression ?', confirmer: 'Confirmer l’arrêt' },
+};
 const ETATS = {
   disponible: 'Catalogue Anycubic accessible.',
   detail_indisponible: 'Le catalogue répond. Le détail de la Kobra est indisponible.',
@@ -207,21 +215,22 @@ export function ouvrirApp({ source, autorise }) {
     texte: RECUPERER_CERTIFICATS, hidden: true });
   const retourCertificatsSuivi = el('span', { role: 'status' });
   const suiviCertificats = el('div', { classe: 'atelier3d-certificats-suivi' }, retourCertificatsSuivi, boutonCertificatsSuivi);
-  const boutonPause = el('button', { type: 'button', texte: 'Mettre en pause', 'aria-haspopup': 'dialog' });
+  const boutonsCommande = Object.fromEntries(Object.entries(ACTIONS_IMPRESSION).map(([action, spec]) =>
+    [action, el('button', { type: 'button', texte: spec.bouton, 'aria-haspopup': 'dialog' })]));
   const retourCommande = el('span', { role: 'status' });
   const listeCommandes = el('ul', { classe: 'atelier3d-impressions' });
   const etatJournal = el('p', { role: 'status' });
   const journal = el('details', {}, el('summary', { texte: 'Journal des commandes' }), etatJournal, listeCommandes);
   const commandes = el('section', { classe: 'atelier3d-commandes', 'aria-label': 'Commandes', hidden: true },
-    el('div', { classe: 'atelier3d-actions atelier3d-pilotage' }, boutonPause, retourCommande), journal);
+    el('div', { classe: 'atelier3d-actions atelier3d-pilotage' }, ...Object.values(boutonsCommande), retourCommande), journal);
   const suivi = el('div', { id: 'atelier3d-suivi' }, statut, suiviCertificats, commandes, grille);
-  const nomPause = el('p', { id: 'atelier3d-cible-pause' });
-  const confirmerPause = el('dialog', { classe: 'atelier3d-confirmation atelier3d-carte',
-    'aria-labelledby': 'atelier3d-titre-pause', 'aria-describedby': nomPause.id },
-    el('h1', { id: 'atelier3d-titre-pause', texte: 'Mettre l’impression en pause ?' }), nomPause,
+  const titreConfirmation = el('h1', { id: 'atelier3d-titre-commande' });
+  const nomCommande = el('p', { id: 'atelier3d-cible-commande' });
+  const confirmer = el('button', { type: 'submit', value: 'confirmer' });
+  const confirmation = el('dialog', { classe: 'atelier3d-confirmation atelier3d-carte',
+    'aria-labelledby': titreConfirmation.id, 'aria-describedby': nomCommande.id }, titreConfirmation, nomCommande,
     el('form', { method: 'dialog', classe: 'atelier3d-actions' },
-      el('button', { type: 'submit', value: 'annuler', autofocus: true, texte: 'Annuler' }),
-      el('button', { type: 'submit', value: 'pause', texte: 'Confirmer la pause' })));
+      el('button', { type: 'submit', value: 'annuler', autofocus: true, texte: 'Annuler' }), confirmer));
   const titreHistorique = el('h2', { id: 'atelier3d-titre-historique', tabindex: '-1', texte: 'Historique des impressions' });
   const statutHistorique = el('p', { role: 'status' });
   const liste = el('ul', { classe: 'atelier3d-impressions' });
@@ -260,7 +269,7 @@ export function ouvrirApp({ source, autorise }) {
       section('Certificats MQTT', etatCertificats, boutonCertificats)));
   const corps = el('div', { classe: 'atelier3d-contenu' }, suivi, historique, reglages);
   dialogue.append(barre, corps);
-  document.body.append(dialogue, confirmerPause);
+  document.body.append(dialogue, confirmation);
 
   function montrer(vue) {
     const origine = !reglages.hidden ? boutonReglages : boutonHistorique;
@@ -289,7 +298,7 @@ export function ouvrirApp({ source, autorise }) {
   compte.addEventListener('toggle', () => { if (!compte.open) password.value = ''; });
 
   let requete, visible = false, ferme = false, dernier, ecriture = false;
-  let ticketPause, operationEnCours = false;
+  let ticketCommande, operationEnCours = false;
   let requeteHistorique, pageHistorique = 1, suiteHistorique = false, impressions = [];
   const afficher = (machine, ace, nom) => grille.replaceChildren(carteMachine(machine, nom), carteAce(ace), carteStatistiques(machine));
   const messageCloud = message => {
@@ -299,11 +308,12 @@ export function ouvrirApp({ source, autorise }) {
   function actualiserCommandes(resultat) {
     commandes.hidden = resultat?.commandes_actives !== true;
     const statut = resultat?.machine?.statut;
-    boutonPause.hidden = resultat?.etat !== 'disponible' || !resultat.imprimante ||
-      statut?.valeur !== 'en_cours' || statut?.fraicheur !== 'fraiche';
-    if (confirmerPause.open && (commandes.hidden || boutonPause.hidden || ticketPause?.imprimante !== resultat?.imprimante)) {
-      confirmerPause.close('annuler');
+    for (const [action, bouton] of Object.entries(boutonsCommande)) {
+      bouton.hidden = resultat?.etat !== 'disponible' || !resultat.imprimante ||
+        statut?.fraicheur !== 'fraiche' || !ACTIONS_IMPRESSION[action].phases.includes(statut.valeur);
     }
+    if (confirmation.open && (commandes.hidden || boutonsCommande[ticketCommande.action].hidden ||
+        ticketCommande.imprimante !== resultat?.imprimante)) confirmation.close('annuler');
   }
 
   async function chargerJournal() {
@@ -311,50 +321,62 @@ export function ouvrirApp({ source, autorise }) {
     const r = await api('prive/atelier3d/commandes/journal');
     if (!journal.open || !visible || !autorise()) return;
     const lignes = r.ok && Array.isArray(r.donnees?.journal) ? r.donnees.journal.filter(ligne =>
-      ligne.action === 'pause' && Object.hasOwn(RESULTATS_COMMANDES, ligne.resultat) &&
+      Object.hasOwn(ACTIONS_IMPRESSION, ligne.action) && Object.hasOwn(RESULTATS_COMMANDES, ligne.resultat) &&
       Number.isSafeInteger(ligne.date) && ligne.date >= 0 && ligne.date <= 9_999_999_999_999) : [];
     etatJournal.textContent = !r.ok ? 'Journal indisponible.' : lignes.length ? '' : 'Aucune commande enregistrée.';
     listeCommandes.replaceChildren(...lignes.map(ligne => el('li', {},
-      el('span', { texte: 'Pause · ' + RESULTATS_COMMANDES[ligne.resultat] }), horodatage(new Date(ligne.date).toISOString()))));
+      el('span', { texte: ACTIONS_IMPRESSION[ligne.action].nom + ' · ' + RESULTATS_COMMANDES[ligne.resultat] }), horodatage(new Date(ligne.date).toISOString()))));
   }
   journal.addEventListener('toggle', () => void chargerJournal());
 
-  boutonPause.addEventListener('click', async () => {
-    if (operationEnCours || confirmerPause.open || !visible || !autorise() || boutonPause.hidden) return;
-    const imprimante = dernier.imprimante;
-    operationEnCours = true;
-    boutonPause.setAttribute('aria-disabled', 'true');
-    retourCommande.textContent = 'Vérification de l’impression…';
-    const r = await api('prive/atelier3d/commandes/pause/preparer', { method: 'POST' });
-    operationEnCours = false;
-    boutonPause.removeAttribute('aria-disabled');
-    if (!visible || !autorise() || suivi.hidden) return;
-    retourCommande.textContent = '';
-    if (!r.ok || !/^[a-f0-9]{32}$/.test(r.donnees?.jeton ?? '') ||
-        r.donnees?.imprimante !== imprimante || dernier.imprimante !== imprimante || boutonPause.hidden) {
-      retourCommande.textContent = 'Pause indisponible. Actualisez le suivi de l’impression.';
-      return;
+  function indiquerOperation(active) {
+    operationEnCours = active;
+    for (const bouton of Object.values(boutonsCommande)) {
+      if (active) bouton.setAttribute('aria-disabled', 'true');
+      else bouton.removeAttribute('aria-disabled');
     }
-    ticketPause = r.donnees;
-    nomPause.textContent = dernier.imprimantes?.find(machine => machine.id === imprimante)?.nom ?? 'Kobra S1';
-    boutonPause.focus({ preventScroll: true });
-    confirmerPause.showModal();
-  });
-  confirmerPause.addEventListener('close', async () => {
-    const ticket = ticketPause;
-    ticketPause = null;
-    const choix = confirmerPause.returnValue;
-    confirmerPause.returnValue = '';
-    if (choix !== 'pause' || !ticket || !visible || !autorise() || ticket.imprimante !== dernier?.imprimante) return;
-    operationEnCours = true;
-    boutonPause.setAttribute('aria-disabled', 'true');
+  }
+
+  for (const [action, bouton] of Object.entries(boutonsCommande)) {
+    bouton.addEventListener('click', async () => {
+      if (operationEnCours || confirmation.open || !visible || !autorise() || bouton.hidden) return;
+      const imprimante = dernier.imprimante;
+      indiquerOperation(true);
+      retourCommande.textContent = 'Vérification de l’impression…';
+      const r = await api('prive/atelier3d/commandes/' + action + '/preparer', { method: 'POST' });
+      indiquerOperation(false);
+      if (!visible || !autorise() || suivi.hidden) return;
+      retourCommande.textContent = '';
+      if (!r.ok || !/^[a-f0-9]{32}$/.test(r.donnees?.jeton ?? '') ||
+          r.donnees?.imprimante !== imprimante || dernier.imprimante !== imprimante || bouton.hidden) {
+        retourCommande.textContent = 'Commande indisponible. Actualisez le suivi de l’impression.';
+        return;
+      }
+      ticketCommande = { jeton: r.donnees.jeton, imprimante, action };
+      const spec = ACTIONS_IMPRESSION[action];
+      titreConfirmation.textContent = spec.question;
+      confirmer.textContent = spec.confirmer;
+      confirmer.classList.toggle('atelier3d-arret', action === 'arreter');
+      nomCommande.textContent = dernier.imprimantes?.find(machine => machine.id === imprimante)?.nom ?? 'Kobra S1';
+      bouton.focus({ preventScroll: true });
+      confirmation.showModal();
+    });
+  }
+  confirmation.addEventListener('close', async () => {
+    const ticket = ticketCommande;
+    ticketCommande = null;
+    const choix = confirmation.returnValue;
+    confirmation.returnValue = '';
+    if (choix !== 'confirmer' || !ticket || !visible || !autorise() || ticket.imprimante !== dernier?.imprimante) return;
+    indiquerOperation(true);
     retourCommande.textContent = 'Envoi de la demande…';
     const r = await api('prive/atelier3d/commandes/confirmer', { method: 'POST', corps: { jeton: ticket.jeton } });
-    operationEnCours = false;
-    boutonPause.removeAttribute('aria-disabled');
+    indiquerOperation(false);
     if (!visible || !autorise()) return;
-    if (r.donnees?.resultat === 'acceptee') retourCommande.textContent = 'Demande de pause reçue par Anycubic.';
-    else if (r.donnees?.resultat === 'rejetee' || r.statut === 409) retourCommande.textContent = 'Pause non envoyée.';
+    if (r.donnees?.resultat === 'acceptee') retourCommande.textContent = 'Demande de ' + { pause: 'pause', reprise: 'reprise', arreter: 'fin d’impression' }[ticket.action] + ' reçue par Anycubic.';
+    else if (r.donnees?.resultat === 'rejetee' || r.donnees?.erreur === 'journal_indisponible' || r.statut === 409) {
+      retourCommande.textContent = 'Commande non envoyée.';
+    }
     else retourCommande.textContent = 'Résultat incertain. Vérifiez l’état avant un nouvel envoi.';
     void chargerJournal();
     void charger();
@@ -621,7 +643,7 @@ export function ouvrirApp({ source, autorise }) {
     surVisibilite(affichee) {
       visible = affichee;
       if (!visible) {
-        if (confirmerPause.open) confirmerPause.close('annuler');
+        if (confirmation.open) confirmation.close('annuler');
         requete?.abort();
         requeteHistorique?.abort();
         password.value = '';
@@ -634,7 +656,7 @@ export function ouvrirApp({ source, autorise }) {
   const minuterie = setInterval(() => { if (!document.hidden) void charger(); }, 20_000);
   dialogue.addEventListener('close', () => {
     ferme = true;
-    confirmerPause.remove();
+    confirmation.remove();
     requeteHistorique?.abort();
     clearInterval(minuterie);
     dialogue.remove();

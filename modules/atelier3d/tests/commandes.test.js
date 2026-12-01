@@ -88,3 +88,16 @@ test('un changement de tâche pendant la journalisation bloque le départ', asyn
   assert.equal(await contexte.controle.executer(ticket, session), 'rejetee');
   assert.deepEqual(contexte.transmissions, []);
 });
+
+test('pause, reprise et arrêt se partagent la fréquence et la confirmation lie exactement l’action', async () => {
+  const { controle, changer, avancer, transmissions } = fixture();
+  const { jeton: pause } = await controle.preparer('pause', session);
+  assert.equal(await controle.executer(pause, session), 'acceptee');
+  changer({ phase: 'en_pause' });
+  const { jeton: reprise } = await controle.preparer('reprise', session);
+  await assert.rejects(() => controle.executer(reprise, session), { code: 'frequence_limitee' });
+  avancer(6000);
+  const { jeton: arret } = await controle.preparer('arreter', session);
+  assert.equal(await controle.executer(arret, session), 'acceptee');
+  assert.deepEqual(transmissions.map(({action}) => action), ['pause', 'arreter']);
+});

@@ -43,7 +43,7 @@ from anycubic_cloud_api.models.auth import AnycubicAuthMode
 from etat_impression import PHASES_ACTIVES, TERMINAUX
 from impressions import TAILLE_PAGE, compteurs, historique
 from journal_commandes import JournalCommandes
-from pilotage import identifiant, lire_details, transmettre_pause
+from pilotage import PHASES_PILOTABLES, identifiant, lire_details, transmettre_commande
 from releves import MODELES_KOBRA, Releves, date, chiffre, objet
 
 SILENCE_MQTT_S = 300
@@ -388,58 +388,85 @@ class Suivi:
         return {**self.client._web_headers(),
                 **self.client.anycubic_auth.get_auth_headers(with_token=True)}
 
-    def tache_active_pilotable(self):
+    def tache_active_pilotable(self, action):
         tache = self.releves.tache
         phase = self.releves.machine.get("statut", {}).get("valeur")
         if (self.etat == "disponible" and self.client and self.cible and self.selection
-                and identifiant(self.cible[0]) and identifiant(tache) and phase == "en_cours"):
-            return tache
+                and identifiant(self.cible[0]) and identifiant(tache)
+                and isinstance(action, str) and phase in PHASES_PILOTABLES.get(action, ())):
+            return tache, phase
         return None
 
-    async def verifier_pilotage(self, tache):
+    async def verifier_pilotage(self, action, etat):
         maintenant = time.monotonic()
+        budget = self.client._cloud_request_budget
         try:
-            await self.client._cloud_request_budget.acquire()
+            await budget.acquire()
+        except AnycubicRateLimited:
+            return False
+        try:
             reponse = objet(await lire_details(self.entetes_pilotage(), self.cible[0]))
+        except AnycubicRateLimited as erreur:
+            budget.defer(erreur.retry_after)
+            return False
         except Exception:
             return False
         if chiffre(reponse.get("code")) != 1 or time.monotonic() - maintenant > 10:
             return False
         details = objet(reponse.get("data"))
         projet = objet(details.get("project"))
+        tache, phase = etat
+        code, pause = {"en_cours": (1, 0), "en_pause": (1, 1),
+                       "prechauffage": (6, 0), "nivellement": (9, 0)}[phase]
         return (chiffre(details.get("id")) == self.cible[0]
-                and chiffre(projet.get("id", projet.get("taskid"))) == tache == self.tache_active_pilotable()
-                and chiffre(projet.get("print_status")) == 1 and chiffre(projet.get("pause")) == 0)
+                and chiffre(projet.get("id", projet.get("taskid"))) == tache
+                and self.tache_active_pilotable(action) == etat
+                and chiffre(projet.get("print_status")) == code and chiffre(projet.get("pause")) == pause)
 
-    async def lire_etat_pilotage(self):
+    async def lire_etat_pilotage(self, action):
         async with self.lock:
-            tache = self.tache_active_pilotable()
-            if tache is None:
+            etat = self.tache_active_pilotable(action)
+            if etat is None:
                 return {}
+            tache, phase = etat
             avant = self.etat_pilotage
             debut = time.monotonic()
-            if avant and avant[1]["imprimante"] == self.selection and avant[1]["tache"] == tache and debut - avant[0] < 5:
+            if avant and (avant[1]["imprimante"], avant[1]["tache"], avant[1]["phase"]) == (
+                    self.selection, tache, phase) and debut - avant[0] < 5:
                 return avant[1]
-            if not await self.verifier_pilotage(tache):
+            if not await self.verifier_pilotage(action, etat):
                 self.etat_pilotage = None
                 return {}
-            etat = {"imprimante": self.selection, "tache": tache, "phase": "en_cours",
-                    "luA": round(time.time() * 1000)}
-            self.etat_pilotage = (debut, etat)
-            return etat
+            observation = {"imprimante": self.selection, "tache": tache, "phase": phase,
+                           "luA": round(time.time() * 1000)}
+            self.etat_pilotage = (debut, observation)
+            return observation
 
-    async def mettre_en_pause(self, ordre):
+    async def executer_commande(self, ordre):
         async with self.lock:
             self.etat_pilotage = None
             tache = ordre.get("tache")
             expire = ordre.get("expireA")
-            if (set(ordre) != {"action", "imprimante", "tache", "expireA"} or ordre.get("action") != "pause"
+            action = ordre.get("action")
+            etat = self.tache_active_pilotable(action)
+            if (set(ordre) != {"action", "imprimante", "tache", "expireA"}
                     or type(expire) is not int or not 0 < expire - time.time() * 1000 <= 60_000
                     or not identifiant(tache) or ordre.get("imprimante") != self.selection
-                    or tache != self.tache_active_pilotable() or not await self.verifier_pilotage(tache)
-                    or time.time() * 1000 >= expire):
+                    or etat is None or tache != etat[0] or not await self.verifier_pilotage(action, etat)):
                 return "rejetee"
-            return await transmettre_pause(self.entetes_pilotage(), self.cible[0], tache)
+            budget = self.client._cloud_request_budget
+            verifie = time.monotonic()
+            try:
+                await budget.acquire()
+            except AnycubicRateLimited:
+                return "rejetee"
+            if self.tache_active_pilotable(action) != etat or time.monotonic() - verifie > 5 or time.time() * 1000 >= expire:
+                return "rejetee"
+            try:
+                return await transmettre_commande(self.entetes_pilotage(), action, self.cible[0], tache)
+            except AnycubicRateLimited as erreur:
+                budget.defer(erreur.retry_after)
+                return "incertaine"
 
     async def lire_historique(self, ref, page):
         async with self.lock:
@@ -531,12 +558,15 @@ async def application():
     if os.environ.get("ATELIER3D_COMMANDES") == "1":
         journal = JournalCommandes(donnees("private"))
 
-        async def etat_pilotage(_):
-            return web.json_response(await suivi.lire_etat_pilotage())
+        async def etat_pilotage(req):
+            corps = objet(await req.json())
+            if set(corps) != {"action"}:
+                raise web.HTTPBadRequest()
+            return web.json_response(await suivi.lire_etat_pilotage(corps["action"]))
 
-        async def pause(req):
+        async def executer(req):
             ordre = objet(await req.json())
-            return web.json_response({"resultat": await suivi.mettre_en_pause(ordre)})
+            return web.json_response({"resultat": await suivi.executer_commande(ordre)})
 
         async def lire_journal(_):
             try:
@@ -553,7 +583,7 @@ async def application():
             return web.json_response({"ok": True})
 
         app.router.add_post("/pilotage/etat", etat_pilotage)
-        app.router.add_post("/pilotage/pause", pause)
+        app.router.add_post("/pilotage/commande", executer)
         app.router.add_get("/pilotage/journal", lire_journal, allow_head=False)
         app.router.add_post("/pilotage/journal", noter)
 

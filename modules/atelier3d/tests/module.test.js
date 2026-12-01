@@ -289,7 +289,7 @@ test('les commandes sont privées, protégées et désactivées par défaut', as
   assert.equal((await envoyer(admin, preparer, { ...autorise, 'X-CSRF': 'fictif' })).status, 403);
   assert.equal((await envoyer(admin, preparer, autorise)).status, 409);
   assert.equal((await envoyer(admin, route + 'commandes/confirmer', autorise)).status, 409);
-  assert.equal((await envoyer(admin, route + 'commandes/reprise/preparer', autorise)).status, 404);
+  assert.equal((await envoyer(admin, route + 'commandes/factice/preparer', autorise)).status, 404);
   const lecture = await fetch(admin + route + 'commandes/journal', { headers });
   assert.equal(lecture.status, 200);
   assert.deepEqual(await lecture.json(), { actives: false, journal: [] });

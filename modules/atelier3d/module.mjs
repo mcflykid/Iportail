@@ -11,8 +11,13 @@ import { decrireReleve, FRAICHEUR_S } from './qualite.mjs';
 
 const PRE = '/admin/api/prive/atelier3d/';
 const LECTURES = new Set(['etat', 'historique', 'commandes/journal'].map(action => PRE + action));
-const ECRITURES = new Set(['compte', 'reconnexion', 'imprimante', 'certificats', 'commandes/pause/preparer',
-  'commandes/confirmer'].map(action => PRE + action));
+const PREPARATIONS = new Map([
+  ['commandes/pause/preparer', 'pause'],
+  ['commandes/reprise/preparer', 'reprise'],
+  ['commandes/arreter/preparer', 'arreter'],
+]);
+const ECRITURES = new Set(['compte', 'reconnexion', 'imprimante', 'certificats', 'commandes/confirmer',
+  ...PREPARATIONS.keys()].map(action => PRE + action));
 const lecteur = fileURLToPath(new URL('./serveur/lecteur.py', import.meta.url));
 const preparateur = fileURLToPath(new URL('./outils/preparer-materiel-client.py', import.meta.url));
 const certificats = ['ca.crt', 'client.crt', 'client.key'].map(nom => 'anycubic_mqqt_tls_' + nom);
@@ -167,9 +172,9 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
 
   const commandes = new ControleCommandes({
     actif: commandesActives,
-    lireEtat: () => appelerCommande('/pilotage/etat', {}),
+    lireEtat: action => appelerCommande('/pilotage/etat', { action }),
     noter: entree => appelerCommande('/pilotage/journal', entree),
-    transmettre: async ordre => (await appelerCommande('/pilotage/pause', ordre)).resultat,
+    transmettre: async ordre => (await appelerCommande('/pilotage/commande', ordre)).resultat,
   });
 
   async function servirCommande(req, res, action, sessionId) {
@@ -184,11 +189,11 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
     }
     ecritures++;
     try {
-      if (action === 'commandes/pause/preparer') {
+      if (PREPARATIONS.has(action)) {
         if (req.headers['transfer-encoding'] || Number(req.headers['content-length'] || 0) !== 0) {
           return repondreErreur(res, 400);
         }
-        return repondreJson(res, 200, await commandes.preparer('pause', sessionId), cache);
+        return repondreJson(res, 200, await commandes.preparer(PREPARATIONS.get(action), sessionId), cache);
       }
       const corps = await lireJson(req, 128);
       if (!corps || Object.keys(corps).length !== 1 || typeof corps.jeton !== 'string'
@@ -219,6 +224,9 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
         try { return await servirCommande(req, res, action, contexte?.sessionId); }
         catch (err) {
           if ([400, 413].includes(err.statut)) return repondreErreur(res, err.statut);
+          if (err.code === 'journal_indisponible') {
+            return repondreJson(res, 503, { erreur: err.code }, cache);
+          }
           if (['etat_ancien', 'etat_incompatible', 'tache_modifiee', 'confirmation_invalide',
             'commande_en_cours', 'frequence_limitee', 'confirmations_limitees'].includes(err.code)) {
             return repondreJson(res, 409, { erreur: err.code }, cache);
