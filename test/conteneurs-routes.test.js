@@ -23,6 +23,8 @@ test('les routes conteneurs vérifient la session, le nom, la méthode et la pro
   const dossier = await mkdtemp('/tmp/nexus-routes-');
   const socket = join(dossier, 'proxy.sock');
   const vus = [];
+  let maintenant = Date.now();
+  t.mock.method(Date, 'now', () => maintenant);
   const proxy = createServer((req, res) => {
     vus.push([req.method, req.url]);
     const donnees = req.url === '/containers/json?all=true'
@@ -75,6 +77,14 @@ test('les routes conteneurs vérifient la session, le nom, la méthode et la pro
   assert.doesNotMatch(JSON.stringify(detail), /EXEMPLE|jeton-fictif|trace-fictive|192\.0\.2|\/hote|dossier-fictif|\/interne/);
 
   await fermer(proxy);
+  for (const chemin of [DETAIL + NOM, RESUME]) {
+    const r = await connecter(chemin);
+    assert.equal(r.status, 200, 'la lecture récente est partagée avec les autres vues');
+    await r.json();
+  }
+  assert.deepEqual(vus.map(([, chemin]) => chemin).sort(),
+    ['/containers/json?all=true', '/containers/' + NOM + '/json', '/images/json'].sort());
+  maintenant += 61_000;
   for (const chemin of [DETAIL + NOM, RESUME]) {
     const r = await connecter(chemin);
     assert.equal(r.status, 503);

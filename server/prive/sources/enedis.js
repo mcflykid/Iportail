@@ -500,8 +500,8 @@ export function creerEnedis(env, { appeler = fetch, horloge = Date.now, dossier,
       }
       derniereRaison = e?.etape === 'connexion' ? 'connexion' : alerte;
       journal(e?.etape === 'connexion'
-        ? `[enedis] connexion à MyElectricalData refusée : Client ID ou Client Secret non acceptés${e?.statutHttp ? ' (HTTP ' + e.statutHttp + ')' : ''}${e?.detail ? ' : ' + e.detail : ''}`
-        : `[enedis] lecture impossible (${alerte}${e?.statutHttp ? ', HTTP ' + e.statutHttp : ''}${e?.detail ? ' : ' + e.detail : ''})`);
+        ? `[enedis] connexion à MyElectricalData refusée : Client ID ou Client Secret non acceptés${e?.statutHttp ? ' (HTTP ' + e.statutHttp + ')' : ''}`
+        : `[enedis] lecture impossible (${alerte}${e?.statutHttp ? ', HTTP ' + e.statutHttp : ''})`);
       if (!memoire) throw Object.assign(new Error('Enedis indisponible'), { statut: 503, raison: derniereRaison });
       memoire = { ...memoire, alerte };
     }

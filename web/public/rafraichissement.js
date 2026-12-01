@@ -173,7 +173,7 @@ export function surveillerSource(noeud, chemin, actualiser, {
 
 export function choixRythmeWidgets() {
   commun();
-  const select = el('select', { 'aria-label': 'Rythme d’actualisation des widgets' },
+  const select = el('select', { classe: 'choix-rythme-widgets', 'aria-label': 'Rythme d’actualisation des widgets' },
     RYTHMES.map((secondes) => el('option', { value: secondes, texte: `${secondes} s` })));
   select.value = String(choix);
   select.addEventListener('change', () => {

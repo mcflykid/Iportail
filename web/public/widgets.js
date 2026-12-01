@@ -393,7 +393,8 @@ function classement(w, it) {
   const noeud = carte('classement', el('header', {}, el('h3', {}, iconeMono('classement'), el('span', { texte: w.label })), nav), mois, liste);
   if (it.h <= 2) noeud.classList.add('classement-podium');
   if (it.h === 4) noeud.classList.add('classement-cinq');
-  let derniereRequete = 0;
+  let derniereRequete = 0, cheminActuel, arreter;
+  const cheminClassement = () => '/api/widget/classement' + (choisi === courant ? '' : '/' + choisi);
   const majBoutons = () => { prec.disabled = choisi <= 1; suiv.disabled = choisi >= courant; };
   async function charger(lire) {
     const date = moisAnneePortail();
@@ -403,6 +404,7 @@ function classement(w, it) {
     });
     choisi = selection.moisChoisi; anneeChoisie = selection.anneeSelection;
     courant = date.mois; anneeCourante = date.annee;
+    if (cheminClassement() !== cheminActuel) { suivreMois(); return; }
     const requete = ++derniereRequete;
     majBoutons();
     try {
@@ -419,12 +421,11 @@ function classement(w, it) {
       }
     }
   }
-  let arreter;
   function suivreMois() {
     derniereRequete++;
     arreter?.();
-    arreter = surveillerSource(noeud, '/api/widget/classement' + (choisi === courant ? '' : '/' + choisi),
-      charger, { gererCycle: false });
+    cheminActuel = cheminClassement();
+    arreter = surveillerSource(noeud, cheminActuel, charger, { gererCycle: false });
   }
   prec.addEventListener('click', () => { if (choisi > 1) { choisi -= 1; anneeChoisie = anneeCourante; suivreMois(); } });
   suiv.addEventListener('click', () => { if (choisi < courant) { choisi += 1; anneeChoisie = anneeCourante; suivreMois(); } });

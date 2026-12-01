@@ -33,7 +33,6 @@ export const CADENCES = Object.freeze({
   energieMaison: 60_000,
   enedis: 900_000,
   collecteEnedis: 86_400_000,
-  atelier3d: 60_000,
 });
 
 export function cadenceService(nom) {

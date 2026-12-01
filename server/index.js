@@ -536,6 +536,15 @@ export function creerApplication(opts = {}) {
     return repondreErreur(res, 404);
   }
 
+  const dernieresPannesWidgets = new Map();
+  function signalerPanneWidget(message) {
+    // Les appelants fournissent des libellés fixes ou des noms de route validés.
+    const maintenant = Date.now();
+    if (maintenant < (dernieresPannesWidgets.get(message) ?? 0)) return;
+    dernieresPannesWidgets.set(message, maintenant + CADENCES.meteo);
+    journal(message);
+  }
+
   async function apiPublique(req, res, chemin, parametres, admin) {
     const lien = /^\/api\/partage\/([A-Za-z0-9_-]{22})\/(info|acces|liste|fichier|zip)$/.exec(chemin);
     if (lien) return servirPartage(req, res, lien[1], lien[2]);
@@ -609,7 +618,7 @@ export function creerApplication(opts = {}) {
     if (m) {
       if (!SORTES.has(m[1])) return repondreErreur(res, 404);
       try { return repondreJson(res, 200, await medias.lister(m[1]), { 'Cache-Control': 'private, max-age=30' }); }
-      catch { journal('[medias] ' + m[1] + ' : indisponible'); return repondreErreur(res, 503); }
+      catch { signalerPanneWidget('[medias] ' + m[1] + ' : indisponible'); return repondreErreur(res, 503); }
     }
     m = /^\/api\/widget\/([a-z]+)(?:\/([a-z0-9-]+))?$/.exec(chemin);
     if (m) {
@@ -619,7 +628,11 @@ export function creerApplication(opts = {}) {
       const ok = nom === 'disques' ? DISQUES.has(arg) : WIDGETS_SOURCES.has(nom) && (arg === undefined || moisOk);
       if (!ok) return repondreErreur(res, 404);
       try { return repondreJson(res, 200, await sources.lire(nom, arg), { 'Cache-Control': 'private, max-age=15' }); }
-      catch (e) { if (e.statut === 404) return repondreErreur(res, 404); journal('[sources] ' + nom + ' : indisponible'); return repondreErreur(res, 503); }
+      catch (e) {
+        if (e.statut === 404) return repondreErreur(res, 404);
+        signalerPanneWidget('[sources] ' + nom + ' : indisponible');
+        return repondreErreur(res, 503);
+      }
     }
     m = /^\/api\/image\/([a-f0-9]{24})$/.exec(chemin);
     if (m) {
@@ -629,7 +642,7 @@ export function creerApplication(opts = {}) {
         enTetesSecurite(res, { cache: 'private, max-age=300' });
         res.writeHead(200, { 'Content-Type': img.type, 'Content-Length': img.octets.length });
         return res.end(req.method === 'HEAD' ? undefined : img.octets);
-      } catch { journal('[medias] image : indisponible'); return repondreErreur(res, 404); }
+      } catch { signalerPanneWidget('[medias] image : indisponible'); return repondreErreur(res, 404); }
     }
     return null;
   }
@@ -973,7 +986,7 @@ export function creerApplication(opts = {}) {
     if (chemin === '/admin/api/prive/lecture' && req.method === 'GET') {
       if (typeof sources.lireLecturePrivee !== 'function') return repondreErreur(res, 404);
       try { return repondreJson(res, 200, await sources.lireLecturePrivee(), { 'Cache-Control': 'no-store' }); }
-      catch (e) { journal('[sources] lecture privée : ' + (e.message || 'échec')); return repondreErreur(res, 503); }
+      catch { return repondreErreur(res, 503); }
     }
     // Les états de lecture et les réglages restent derrière la session et le contrôle CSRF commun.
     const sousRouteActualites = chemin.startsWith('/admin/api/prive/actualites/') && chemin.slice('/admin/api/prive/actualites/'.length);
