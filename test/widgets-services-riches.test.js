@@ -49,11 +49,12 @@ test('Sonarr normalise la file et partage les sorties sur sept jours avec le Cal
   assert.doesNotMatch(JSON.stringify(resultat), /service\.invalid|volume\/interne|cle-fictive/);
 });
 
-test('les formats Sonarr partagent les compteurs du lecteur simple, y compris les zéros et les trous', async () => {
+test('les formats Sonarr partagent les compteurs du lecteur simple, y compris les zéros', async () => {
   let appelsFile = 0;
   const privees = sources('sonarr', {
     '/api/v3/queue': () => { appelsFile++; return Response.json({ totalRecords: 0 }); },
-    '/api/v3/wanted/missing': {},
+    '/api/v3/wanted/missing': { totalRecords: 0 },
+    '/api/v3/calendar': [],
     '/api/v3/series': [],
   });
   const [compact, complet, simple] = await Promise.all([
@@ -61,110 +62,99 @@ test('les formats Sonarr partagent les compteurs du lecteur simple, y compris le
     privees.lireServiceRiche('sonarr'),
     privees.lire('service', 'sonarr'),
   ]);
-  assert.deepEqual(compact.compteurs, [['Recherché', null], ['Manquant', 0], ['En attente', 0], ['Séries', 0]]);
+  assert.deepEqual(compact.compteurs, [['Recherché', 0], ['Manquant', 0], ['En attente', 0], ['Séries', 0]]);
   assert.deepEqual(complet.compteurs, compact.compteurs);
   assert.deepEqual(simple.valeurs.map(({ libelle, valeur }) => [libelle, valeur]), compact.compteurs);
   assert.equal(appelsFile, 1);
 });
 
-test('Sonarr compte les épisodes surveillés sans fichier, même à venir ou sans date', async () => {
-  const consultees = [];
-  const privees = sources('sonarr', {
-    '/api/v3/wanted/missing': (u) => {
-      assert.equal(u.searchParams.get('pageSize'), '1');
-      return Response.json({ totalRecords: 1 });
-    },
-    '/api/v3/queue': { totalRecords: 4 },
-    '/api/v3/series': [
-      { id: 1, monitored: true, statistics: { totalEpisodeCount: 5, episodeFileCount: 1 } },
-      { id: 2, monitored: false },
-      { id: 3, monitored: true, statistics: { totalEpisodeCount: 5, episodeFileCount: 5 } },
-      { id: 4, monitored: true, statistics: { totalEpisodeCount: 4, episodeCount: 4, episodeFileCount: 3 } },
-    ],
-    '/api/v3/episode': (u) => {
-      consultees.push(u.searchParams.get('seriesId'));
-      return Response.json([
-        { monitored: true, hasFile: false, airDateUtc: '2000-01-01T00:00:00Z' },
-        { monitored: true, hasFile: false, airDateUtc: '2099-01-01T00:00:00Z' },
-        { monitored: true, hasFile: false },
-        { monitored: false, hasFile: false },
-        { monitored: true, hasFile: true },
-      ]);
-    },
-  });
-  const { compteurs } = await privees.lireServiceRiche('sonarr', { format: 'compact' });
-  assert.deepEqual(compteurs, [['Recherché', 1], ['Manquant', 4], ['En attente', 4], ['Séries', 4]]);
-  assert.deepEqual(consultees, ['1']);
-});
+const JOUR_MS = 86_400_000;
 
-test('Sonarr garde les trois autres mesures quand les épisodes sont illisibles', async () => {
-  const privees = sources('sonarr', {
-    '/api/v3/wanted/missing': { totalRecords: 3 },
-    '/api/v3/queue': { totalRecords: 0 },
-    '/api/v3/series': [{ id: 42, monitored: true }],
-    '/api/v3/episode': () => new Response(null, { status: 503 }),
-  });
-  const { compteurs } = await privees.lireServiceRiche('sonarr', { format: 'compact' });
-  assert.deepEqual(compteurs, [['Recherché', 3], ['Manquant', null], ['En attente', 0], ['Séries', 1]]);
-});
-
-test('Sonarr calcule les épisodes manquants de douze séries en trois vagues de quatre', async () => {
+test('Sonarr calcule Manquant avec deux appels, même pour 150 séries', async () => {
   const appels = [];
-  const vagues = [];
-  let enCours = 0;
+  const avant = Date.now();
   const privees = sources('sonarr', {
-    '/api/v3/wanted/missing': { totalRecords: 2 },
-    '/api/v3/queue': { totalRecords: 1 },
-    '/api/v3/series': Array.from({ length: 12 }, (_, i) => ({ id: i + 1, monitored: true })),
-    '/api/v3/episode': async (u) => {
-      if (enCours === 0) vagues.push([]);
-      vagues.at(-1).push(Number(u.searchParams.get('seriesId')));
-      enCours++;
-      await new Promise((resolve) => setImmediate(resolve));
-      enCours--;
-      return Response.json([{ monitored: true, hasFile: false }]);
-    },
-  }, appels);
-  const { compteurs } = await privees.lireServiceRiche('sonarr', { format: 'compact' });
-  assert.deepEqual(compteurs, [['Recherché', 2], ['Manquant', 12], ['En attente', 1], ['Séries', 12]]);
-  assert.deepEqual(vagues, [[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12]]);
-  assert.equal(appels.length, 16, 'douze lectures détaillées et quatre lectures de résumé');
-});
-
-test('Sonarr garde les autres compteurs dans le budget de quatre requêtes pour 150 séries', async (t) => {
-  const appels = [];
-  const delai = t.mock.method(AbortSignal, 'timeout');
-  const privees = sources('sonarr', {
-    '/api/v3/health': [],
     '/api/v3/wanted/missing': { totalRecords: 5 },
     '/api/v3/queue': { totalRecords: 1 },
-    '/api/v3/series': Array.from({ length: 150 }, (_, i) => ({
-      id: i + 1, monitored: true, statistics: { totalEpisodeCount: 20, episodeCount: 19, episodeFileCount: 18 },
-    })),
+    '/api/v3/series': Array.from({ length: 150 }, (_, i) => ({ id: i + 1 })),
+    '/api/v3/calendar': (u) => {
+      const debut = Date.parse(u.searchParams.get('start'));
+      const fin = Date.parse(u.searchParams.get('end'));
+      assert.ok(debut >= avant && debut <= Date.now());
+      assert.equal(fin - debut, 365 * JOUR_MS);
+      assert.equal(u.searchParams.get('unmonitored'), 'false');
+      assert.ok(!u.searchParams.has('includeSeries') && !u.searchParams.has('includeEpisodeImages') && !u.searchParams.has('includeEpisodeFile'));
+      const episode = (date, champs) => ({ airDateUtc: new Date(date).toISOString(), monitored: true, hasFile: false, ...champs });
+      return Response.json([
+        episode(debut + 1), episode(fin),
+        episode(debut), episode(debut - JOUR_MS), episode(fin + 1),
+        episode(debut + JOUR_MS, { airDateUtc: null }),
+        episode(debut + JOUR_MS, { monitored: false }),
+        episode(debut + JOUR_MS, { hasFile: true }),
+      ]);
+    },
   }, appels);
-  const { compteurs } = await privees.lireServiceRiche('sonarr', { format: 'compact' });
-  assert.deepEqual(compteurs, [['Recherché', 5], ['Manquant', null], ['En attente', 1], ['Séries', 150]]);
-  assert.deepEqual(appels.toSorted(), [
-    '/api/v3/health', '/api/v3/queue?page=1&pageSize=1', '/api/v3/series', '/api/v3/wanted/missing?page=1&pageSize=1',
+  const { valeurs } = await privees.lire('service', 'sonarr');
+  assert.deepEqual(valeurs.map(({ libelle, valeur }) => [libelle, valeur]),
+    [['Recherché', 5], ['Manquant', 7], ['En attente', 1], ['Séries', 150]]);
+  const chemins = appels.map((appel) => appel.startsWith('/api/v3/calendar?') ? '/api/v3/calendar' : appel);
+  assert.deepEqual(chemins.toSorted(), [
+    '/api/v3/calendar', '/api/v3/queue?page=1&pageSize=1', '/api/v3/series', '/api/v3/wanted/missing?page=1&pageSize=1',
   ]);
-  assert.deepEqual(delai.mock.calls.map(({ arguments: args }) => args), [[4000], [4000]]);
 });
 
-test('Sonarr interrompt la lecture des épisodes à l’échéance sans perdre les autres valeurs', async (t) => {
+test('Sonarr compte tout un calendrier volumineux sans le tronquer ni le recharger', async () => {
+  const appels = [];
+  const privees = sources('sonarr', {
+    '/api/v3/wanted/missing': { totalRecords: 25 },
+    '/api/v3/queue': { totalRecords: 0 },
+    '/api/v3/series': [{ id: 1 }],
+    '/api/v3/calendar': (u) => Response.json(Array.from({ length: 1800 }, (_, id) => ({
+      id, monitored: true, hasFile: false,
+      airDateUtc: new Date(Date.parse(u.searchParams.get('start')) + JOUR_MS).toISOString(),
+      overview: 'Épisode de démonstration. '.repeat(9),
+    }))),
+  }, appels);
+  const { valeurs } = await privees.lire('service', 'sonarr');
+  assert.deepEqual(valeurs.find(({ libelle }) => libelle === 'Manquant'), { libelle: 'Manquant', valeur: 1825 });
+  assert.equal(appels.filter((appel) => appel.startsWith('/api/v3/calendar?')).length, 1);
+});
+
+test('Sonarr distingue un calendrier trop volumineux, une panne et un total Wanted illisible', async () => {
+  for (const [calendrier, wanted, recherches] of [
+    [() => new Response(null, { status: 503 }), { totalRecords: 3 }, 3],
+    [() => Response.json([{ overview: 'x'.repeat(1024 * 1024) }]), { totalRecords: 3 }, 3],
+    [[], {}, null],
+  ]) {
+    const privees = sources('sonarr', {
+      '/api/v3/wanted/missing': wanted,
+      '/api/v3/queue': { totalRecords: 0 },
+      '/api/v3/series': [{ id: 1 }],
+      '/api/v3/calendar': calendrier,
+    });
+    const { compteurs } = await privees.lireServiceRiche('sonarr', { format: 'compact' });
+    assert.deepEqual(compteurs, [['Recherché', recherches], ['Manquant', null], ['En attente', 0], ['Séries', 1]]);
+  }
+});
+
+test('Sonarr interrompt la lecture du calendrier à l’échéance sans perdre les autres valeurs', async (t) => {
   const echeance = new AbortController();
+  const appels = [];
   const delai = t.mock.method(AbortSignal, 'timeout', () => echeance.signal);
   const privees = sources('sonarr', {
     '/api/v3/wanted/missing': { totalRecords: 3 },
     '/api/v3/queue': { totalRecords: 0 },
-    '/api/v3/series': [{ id: 1, monitored: true }],
-    '/api/v3/episode': (_url, { signal }) => new Promise((_resolve, reject) => {
+    '/api/v3/series': [{ id: 1 }],
+    '/api/v3/calendar': (_url, { signal }) => new Promise((_resolve, reject) => {
       signal.addEventListener('abort', () => reject(signal.reason), { once: true });
       echeance.abort(new DOMException('Échéance de test', 'TimeoutError'));
     }),
-  });
+  }, appels);
   const { valeurs } = await privees.lire('service', 'sonarr');
   assert.deepEqual(valeurs.map(({ libelle, valeur }) => [libelle, valeur]),
     [['Recherché', 3], ['Manquant', null], ['En attente', 0], ['Séries', 1]]);
+  assert.equal(appels.filter((appel) => appel.startsWith('/api/v3/calendar?')).length, 1);
+  assert.ok(echeance.signal.aborted);
   assert.deepEqual(delai.mock.calls.map(({ arguments: args }) => args), [[4000]]);
 });
 
