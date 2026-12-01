@@ -2,8 +2,13 @@
 // Le texte est un fichier du propriétaire (<DATA_DIR>/mentions-legales.json), jamais dans Git (il contient un contact).
 // Format : { confidentialite|conditions|cookies: { title, date, blocks: [ ['h2'|'p', [ 'texte' | { text, href? } ]] ] } }
 import { cheminsDonnees } from './chemins-donnees.js';
-import { readFileSync, statSync } from 'node:fs';
+import { createHash, randomBytes } from 'node:crypto';
+import { renameSync, rmSync, writeFileSync } from 'node:fs';
+import { lireSourcePrivee, preparerSourcePrivee, synchroniserDossier } from './stockage/reprise-coffre.js';
 
+export const CLE_MENTIONS = 'PORTAIL_MENTIONS_LEGALES';
+const LIMITE = 200 * 1024;
+export const LIMITE_MENTIONS_ENCODEES = Math.ceil(LIMITE / 3) * 4;
 const RUBRIQUES = ['confidentialite', 'conditions', 'cookies'];
 const DEFAUT = Object.fromEntries(RUBRIQUES.map((cle, i) => [cle, {
   title: ['Politique de confidentialité', 'Conditions d’utilisation', 'Cookies'][i], date: '',
@@ -26,7 +31,49 @@ export function validerMentions(brut) {
   return sortie;
 }
 
-export function creerMentions(dossier, { journalActif = false } = {}) {
+export function mentionsEncodeesValides(valeur) {
+  try {
+    const octets = Buffer.from(valeur, 'base64');
+    return octets.length <= LIMITE && octets.toString('base64') === valeur &&
+      JSON.stringify(validerMentions(JSON.parse(octets))) === octets.toString();
+  } catch { return false; }
+}
+
+function synchroniserMentions(dossier, coffre) {
+  const { mentions, coffre: fichierCoffre } = cheminsDonnees(dossier);
+  const preparer = () => preparerSourcePrivee(dossier, mentions, LIMITE);
+  let source;
+  try { source = preparer(); } catch { return; }
+  const avant = coffre.lire(CLE_MENTIONS);
+  let publication;
+  if (source) {
+    try { publication = Buffer.from(JSON.stringify(validerMentions(JSON.parse(source.contenu)))); }
+    catch { return; }
+  } else if (avant !== undefined) publication = Buffer.from(avant, 'base64');
+  else return;
+
+  const erreur = () => new Error('Reprise des mentions légales indisponible. Vérifiez le volume et le coffre.');
+  const valeur = publication.toString('base64');
+  if (!mentionsEncodeesValides(valeur)) throw erreur();
+  if (valeur !== avant) coffre.ecrire(CLE_MENTIONS, valeur);
+  const relue = coffre.relireReglage(CLE_MENTIONS);
+  const empreinte = octets => createHash('sha256').update(octets).digest('hex');
+  if (!relue || empreinte(Buffer.from(relue, 'base64')) !== empreinte(publication)) throw erreur();
+  synchroniserDossier(fichierCoffre);
+  if (source?.contenu.equals(publication)) return;
+
+  const temporaire = mentions + '.' + randomBytes(8).toString('hex') + '.tmp';
+  try {
+    writeFileSync(temporaire, publication, { mode: 0o600, flag: 'wx', flush: true });
+    if (source) source.verifier();
+    else if (preparer()) throw erreur();
+    renameSync(temporaire, mentions);
+    synchroniserDossier(mentions);
+  } finally { rmSync(temporaire, { force: true }); }
+}
+
+export function creerMentions(dossier, { journalActif = false, coffre } = {}) {
+  if (coffre) synchroniserMentions(dossier, coffre);
   let fichier;
   let cache = null, lu = 0;
   return () => {
@@ -34,7 +81,10 @@ export function creerMentions(dossier, { journalActif = false } = {}) {
     if (cache && suivant === fichier && Date.now() - lu < 60_000) return cache;
     fichier = suivant;
     let brut = null;
-    try { if (statSync(fichier).size <= 200 * 1024) brut = JSON.parse(readFileSync(fichier, 'utf8')); } catch { /* fichier absent ou invalide : texte par défaut */ }
+    try {
+      const octets = lireSourcePrivee(dossier, fichier, LIMITE);
+      if (octets) brut = JSON.parse(octets);
+    } catch { /* fichier absent ou invalide : texte par défaut */ }
     cache = validerMentions(brut);
     if (journalActif) {
       const rubrique = cache.confidentialite;

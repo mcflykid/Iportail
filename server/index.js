@@ -198,7 +198,7 @@ export function creerApplication(opts = {}) {
   const vigilance = role === 'public' ? null : creerVigilance({ cle: env.METEO_FRANCE_VIGILANCE_API_KEY, jeton: env.METEO_FRANCE_VIGILANCE_TOKEN,
     departement: env.VIGILANCE_DEPARTEMENT, zone: env.VIGILANCE_ZONE, nuts: env.VIGILANCE_NUTS,
     appeler: opts.appelerHttp || fetch, horloge: opts.horlogeSupervision, journal });
-  const lireMentions = creerMentions(dossierDonnees, { journalActif: Boolean(auth) });
+  const lireMentions = creerMentions(dossierDonnees, { journalActif: Boolean(auth), coffre });
   const licencePolices = readFileSync(join(RACINE, 'assets', 'polices', 'LICENSE'), 'utf8');
   const medias = opts.medias || creerMedias({ env, journal });
   // Données privées : instanciées seulement hors du rôle public (le public n'a ni clés ni accès aux services).
@@ -1743,7 +1743,14 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if ((env.ROLE || 'tout') !== 'public') {
     const { reserverVolume } = charger('./stockage/verrou-volume.js');
     const dossier = dossierDonneesConfigure(env);
-    const { maisonAlias } = cheminsDonnees(dossier);
+    const { maisonAlias, mentions } = cheminsDonnees(dossier);
+    if (existsSync(mentions)) {
+      const exclusif = reserverVolume(dossier, true);
+      try {
+        const { creerCoffre } = charger('./prive/coffre.js');
+        creerMentions(dossier, { coffre: creerCoffre({ dossier, env, lectureStricte: true }) });
+      } finally { exclusif.close(); }
+    }
     if (existsSync(maisonAlias)) {
       try {
         const exclusif = reserverVolume(dossier, true);
