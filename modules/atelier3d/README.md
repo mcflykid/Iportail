@@ -69,6 +69,12 @@ L’accusé Cloud figure dans le journal. Le lecteur attend un rapport de fin co
 | Axes, chauffe, ventilateurs, réglages de machine, micrologiciel et maintenance | Indisponibles dans le suivi. |
 | Discord et notifications | Indisponibles dans le suivi. |
 
+## Parc d’imprimantes
+
+Le bouton **Parc** rassemble jusqu’à 32 Kobra S1 du catalogue Cloud. Chaque carte indique l’état de connexion, l’activité rapportée et l’heure du dernier relevé. Une erreur Cloud se distingue d’un état hors ligne. Les relevés âgés de plus de deux minutes sont signalés comme anciens. Une mise hors ligne observée sur au moins trois minutes ouvre un incident. Les huit dernières transitions sont consultables tant que le lecteur et le compte restent actifs.
+
+Le mur réutilise la cadence de lecture existante du catalogue. Le détail HTTP et le flux MQTT restent liés à la machine suivie. **Ouvrir le suivi** depuis une carte utilise la sélection privée de l’Atelier.
+
 ## Épisodes de chauffe dans le Suivi
 
 L’Atelier compare mesure et consigne d’un même rapport de la buse ou du plateau, séparément par tâche. Pendant le préchauffage, il signale un écart supérieur à 5 °C observé au moins cinq minutes pour la buse ou dix minutes pour le plateau. Pendant l’impression, une baisse supérieure à 10 °C doit durer une minute et suivre une stabilisation à la même consigne. Les seuils de retour sont de 3 °C et 5 °C. Un relevé hors plage de mesure avec une consigne valide est signalé à part.

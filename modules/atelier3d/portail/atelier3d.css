@@ -418,3 +418,23 @@ body dialog.atelier3d-fenetre.fenetre-portail[open] {
 .atelier3d-alertes-thermiques h3 { margin: 0; }
 .atelier3d-alertes-thermiques p:empty { display: none; }
 .atelier3d-alertes-thermiques button { margin-block-start: .35rem; }
+
+#atelier3d-parc header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; }
+#atelier3d-parc h2 { margin: 0; }
+#atelier3d-parc [role="status"]:empty { display: none; }
+.atelier3d-mur {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: .75rem;
+  padding-inline-start: 0;
+  list-style: none;
+  margin-block: 1rem;
+}
+.atelier3d-mur > li { display: flex; flex-direction: column; align-items: start; gap: .4rem; min-inline-size: 0; }
+.atelier3d-mur :is(h3, p) { margin: 0; overflow-wrap: anywhere; }
+.atelier3d-mur button { margin-block-start: auto; }
+.atelier3d-etat-parc { font-weight: 650; color: var(--ios-secondaire, GrayText); }
+.atelier3d-etat-parc[data-etat="en_ligne"] { color: var(--ios-texte, CanvasText); }
+.atelier3d-etat-parc[data-etat="hors_ligne"] { color: var(--atelier3d-accent); }
+.atelier3d-journal-parc { padding-inline-start: 1.15rem; overflow-wrap: anywhere; margin-block-end: 0; }
+.atelier3d-journal-parc li + li { margin-block-start: .4rem; }

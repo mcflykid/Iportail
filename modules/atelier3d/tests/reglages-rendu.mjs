@@ -150,6 +150,10 @@ try {
                 .map(phase => mesure(phase, recent)) }),
             derniere_actualisation: recent, derniere_lecture: maintenant, relecture_s: 30,
             imprimantes: [{ id, nom: 'Kobra S1 · 1' }, { id: 'b'.repeat(32), nom: 'Kobra S1 · 2' }],
+            parc: { etat: 'disponible', total: 2, imprimantes: [
+              { id, nom: 'Kobra S1 · 1', etat: 'en_ligne', activite: 'impression', horodatage: recent },
+              { id: 'b'.repeat(32), nom: 'Kobra S1 · 2', etat: 'hors_ligne', incident: true, horodatage: recent },
+            ], evenements: [{ id: 'b'.repeat(32), type: 'hors_ligne', horodatage: recent }] },
             imprimante: selection, machine: {
               ...(fluxMqtt && { statut: { ...mesure(phaseCommande ?? { repos: 'au_repos', muet: 'en_cours', actif: 'nivellement' }[fluxMqtt], recent),
                 source: fluxMqtt === 'actif' ? 'cloud_mqtt' : 'cloud_http' } }),
@@ -777,6 +781,37 @@ try {
         await activer(ouvrirHistorique);
         await historique.getByText('Sélectionnez une Kobra dans les Réglages pour consulter son historique.').waitFor();
         assert.equal(await historique.getByRole('form', { name: 'Recherche dans l’historique' }).count(), 0);
+        await page.keyboard.press('Escape');
+        const boutonParc = page.getByRole('button', { name: 'Parc', exact: true });
+        await activer(boutonParc);
+        const parc = page.getByRole('region', { name: 'Parc d’imprimantes' });
+        const titreParc = parc.getByRole('heading', { name: 'Parc d’imprimantes' });
+        assert.equal(await titreParc.evaluate(n => n === document.activeElement), true);
+        const premiereKobra = parc.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Kobra S1 · 1' }) });
+        const autreKobra = parc.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Kobra S1 · 2' }) });
+        await premiereKobra.getByText('En ligne', { exact: true }).waitFor();
+        await premiereKobra.getByText('Impression en cours', { exact: true }).waitFor();
+        await autreKobra.getByText('Hors ligne', { exact: true }).waitFor();
+        assert.equal(await autreKobra.getByText('Impression en cours', { exact: true }).count(), 0);
+        await parc.getByRole('region', { name: 'Connexions récentes' }).getByText(/Hors ligne depuis au moins 3 min/).waitFor();
+        assert.equal(await parc.evaluate(n => n.scrollWidth <= n.clientWidth), true);
+        if (captures) await page.screenshot({ path: join(captures, `parc-${process.env.MOTEUR}-${width}-${theme}.png`) });
+        const nbEcrituresAvant = ecritures.length;
+        await page.keyboard.press('Escape');
+        assert.equal(await boutonParc.evaluate(n => n === document.activeElement), true);
+        assert.equal(ecritures.length, nbEcrituresAvant);
+        await activer(boutonParc);
+        lecteurEnPanne = true;
+        await activer(parc.getByRole('button', { name: 'Actualiser', exact: true }));
+        await parc.getByText('Le catalogue Cloud est indisponible.', { exact: true }).waitFor();
+        assert.equal(await autreKobra.getByRole('button').isDisabled(), true);
+        lecteurEnPanne = false;
+        await activer(parc.getByRole('button', { name: 'Actualiser', exact: true }));
+        await autreKobra.getByText('Hors ligne', { exact: true }).waitFor();
+        await activer(autreKobra.getByRole('button'));
+        await parc.waitFor({ state: 'hidden' });
+        await suivi.getByRole('heading', { name: 'Kobra S1 · 2', exact: true }).waitFor();
+        assert.deepEqual(ecritures.slice(nbEcrituresAvant), [['imprimante', { id: 'b'.repeat(32) }]]);
         assert.deepEqual(erreurs, []);
         console.log(`${width} × ${height} ${theme} · OK`);
       } finally {

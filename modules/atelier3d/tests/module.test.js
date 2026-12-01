@@ -67,6 +67,8 @@ test('Atelier 3D est installé dans la Bibliothèque privée et protège les res
   assert.equal((await fetch(admin + historique, {
     method: 'POST', headers: { ...headers, Origin: admin, 'X-CSRF': csrf },
   })).status, 405);
+  assert.equal((await fetch(publique + assets + 'parc.js', { headers })).status, 404);
+  assert.equal((await fetch(admin + assets + 'parc.js')).status, 401);
   assert.equal((await fetch(publique + route + 'etat')).status, 404);
   const tendances = route + 'tendances?jours=7&imprimante=' + 'a'.repeat(32);
   assert.equal((await fetch(publique + tendances)).status, 404);
@@ -185,6 +187,7 @@ test('socket macOS et reconnexion sans imprimante ni transmission de son ancienn
         return res.end(JSON.stringify({ diagnostic: 'donnee-fictive-interne' }));
       }
       res.end(JSON.stringify({ etat: 'kobra_introuvable', imprimantes: [], machine: {}, ace: { boitiers: [] },
+        parc: { etat: 'disponible', imprimantes: [{ nom: 'Kobra fictive', etat: 'en_ligne' }], evenements: [] },
         alertes_thermiques: [{ zone: 'plateau', type: 'lente', id: 'a'.repeat(32), suspendue: true }] }));
     }).listen(socket);
   `);
@@ -196,6 +199,7 @@ test('socket macOS et reconnexion sans imprimante ni transmission de son ancienn
   assert.equal(reponse.status, 200);
   const etat = await reponse.json();
   assert.equal(etat.etat, 'kobra_introuvable');
+  assert.equal(etat.parc.imprimantes[0].nom, 'Kobra fictive');
   assert.deepEqual(etat.alertes_thermiques, [{ zone: 'plateau', type: 'lente', id: 'a'.repeat(32), suspendue: true }]);
   const apercu = await fetch(admin + route + 'apercu-impression?ref=' + 'a'.repeat(32), { headers });
   assert.equal(apercu.status, 200);

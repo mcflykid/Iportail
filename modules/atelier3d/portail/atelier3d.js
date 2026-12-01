@@ -4,6 +4,7 @@ import { api } from '/app/connexion.js';
 import { carteThermique } from './thermique.js';
 import { creerAlertesThermiques } from './alertes-thermiques.js';
 import { creerTendances } from './tendances.js';
+import { creerParc } from './parc.js';
 import { creerCatalogueFilaments } from './filaments.js';
 import { PLAGE_PAR_DEFAUT, PLAGES_HISTORIQUE, rechercherHistorique, TAILLE_PAGE } from './historique.js';
 
@@ -286,15 +287,16 @@ export function ouvrirApp({ source, autorise }) {
   const dialogue = el('dialog', { classe: 'atelier3d-fenetre', 'aria-labelledby': 'atelier3d-titre' });
   const actualiser = el('button', { type: 'button', texte: 'Actualiser' });
   const actualiserSuivi = el('button', { type: 'button', texte: 'Actualiser' });
-  // Le même chargement est proposé dans l’en-tête du suivi et dans les Réglages.
-  const boutonsActualiser = [actualiser, actualiserSuivi];
+  const parc = creerParc(horodatage, ouvrirDepuisParc);
+  const boutonsActualiser = [actualiser, actualiserSuivi, parc.actualiser];
+  const boutonParc = el('button', { type: 'button', texte: 'Parc', 'aria-controls': parc.element.id });
   const boutonReglages = el('button', { type: 'button', texte: 'Réglages', 'aria-controls': 'atelier3d-reglages' });
   const boutonHistorique = el('button', { type: 'button', texte: 'Historique', 'aria-controls': 'atelier3d-historique' });
   const boutonFichiers = el('button', { type: 'button', texte: 'Fichiers Cloud', 'aria-controls': 'atelier3d-fichiers' });
   const retourSuivi = el('button', { type: 'button', texte: 'Retour au résumé', hidden: true });
   const titre = el('h1', { id: 'atelier3d-titre', texte: 'Atelier 3D' });
   const barre = el('header', { classe: 'atelier3d-entete' }, titre, el('div', { classe: 'atelier3d-actions' },
-    retourSuivi, boutonHistorique, boutonFichiers, boutonReglages, actualiserSuivi));
+    retourSuivi, boutonParc, boutonHistorique, boutonFichiers, boutonReglages, actualiserSuivi));
   const statut = el('p', { role: 'status', tabindex: '-1', classe: 'atelier3d-statut', texte: 'Lecture du Cloud Anycubic…' });
   const grille = el('div', { classe: 'atelier3d-grille', 'aria-busy': 'true' });
   const alerteMachine = el('section', { classe: 'atelier3d-carte atelier3d-alerte-machine',
@@ -437,14 +439,19 @@ export function ouvrirApp({ source, autorise }) {
       section('Dernière actualisation', actualisation, dateLecture, actualiser),
       section('Version', numeroVersion),
       section('Certificats MQTT', etatCertificats, boutonCertificats)));
-  const corps = el('div', { classe: 'atelier3d-contenu' }, suivi, historique, fichiers, reglages);
+  const corps = el('div', { classe: 'atelier3d-contenu' }, suivi, parc.element, historique, fichiers, reglages);
   dialogue.append(barre, corps);
   const tendances = creerTendances(RACINE, () => visible && autorise() && dernier?.imprimante, nombre, duree);
   const catalogueFilaments = creerCatalogueFilaments(() => visible && autorise(), () => charger());
   document.body.append(dialogue, confirmation, dialogueFiche, tendances.dialogue, catalogueFilaments.dialogue);
 
+  const vues = new Map([
+    [parc.element, [boutonParc, parc.titre]], [historique, [boutonHistorique, titreHistorique]],
+    [fichiers, [boutonFichiers, titreFichiers]], [reglages, [boutonReglages, titreReglages]],
+  ]);
   function montrer(vue) {
-    const origine = !reglages.hidden ? boutonReglages : !fichiers.hidden ? boutonFichiers : boutonHistorique;
+    const origine = [...vues].find(([page]) => !page.hidden)?.[1][0] ?? boutonParc;
+    parc.element.hidden = vue !== parc.element;
     reglages.hidden = vue !== reglages;
     historique.hidden = vue !== historique;
     fichiers.hidden = vue !== fichiers;
@@ -454,7 +461,8 @@ export function ouvrirApp({ source, autorise }) {
       catalogueFilaments.fermer();
     }
     retourSuivi.hidden = !suivi.hidden;
-    boutonReglages.hidden = boutonHistorique.hidden = boutonFichiers.hidden = actualiserSuivi.hidden = suivi.hidden;
+    for (const [bouton] of vues.values()) bouton.hidden = suivi.hidden;
+    actualiserSuivi.hidden = suivi.hidden;
     corps.scrollTop = 0;
     if (reglages.hidden) password.value = '';
     if (historique.hidden) {
@@ -467,14 +475,15 @@ export function ouvrirApp({ source, autorise }) {
     }
     if (fichiers.hidden) requeteFichiers?.abort();
     else void chargerFichiers('racine', 1);
-    (vue === suivi ? origine : vue === reglages ? titreReglages : vue === fichiers ? titreFichiers : titreHistorique).focus();
+    (vue === suivi ? origine : vues.get(vue)[1]).focus();
   }
   boutonReglages.addEventListener('click', () => montrer(reglages));
   boutonHistorique.addEventListener('click', () => montrer(historique));
+  boutonParc.addEventListener('click', () => montrer(parc.element));
   boutonFichiers.addEventListener('click', () => montrer(fichiers));
   retourSuivi.addEventListener('click', () => montrer(suivi));
   dialogue.addEventListener('cancel', event => {
-    if (reglages.hidden && historique.hidden && fichiers.hidden) return;
+    if (!suivi.hidden) return;
     event.preventDefault();
     montrer(suivi);
   });
@@ -1199,6 +1208,7 @@ export function ouvrirApp({ source, autorise }) {
         resultat.chronologie_impression, resultat.apercu_impression, resultat.alertes_thermiques);
       actualiserCommandes(resultat);
       afficherReglages(resultat);
+      parc.afficher(resultat);
       if (selectionChangee) {
         tendances.fermer();
         fermerDetail();
@@ -1221,6 +1231,7 @@ export function ouvrirApp({ source, autorise }) {
       } else afficher();
       actualiserCommandes(null);
       afficherReglages(null);
+      parc.afficher(dernier, true);
     } finally {
       await lectureCertificats;
       if (requete === controle) {
@@ -1249,10 +1260,21 @@ export function ouvrirApp({ source, autorise }) {
       actualisation.textContent = 'Aucune actualisation Cloud';
       grille.replaceChildren();
       alertesThermiques.afficher();
+      if (action !== 'imprimante') parc.afficher();
       messageCloud('Lecture du Cloud Anycubic…');
     } else afficherReglages(dernier);
     void charger();
+    return resultat.ok;
   }
+
+  async function ouvrirDepuisParc(id, zone) {
+    if (!autorise() || !visible) return;
+    if (id === dernier?.imprimante || await modifier('imprimante', { id }, zone, 'Sélection en cours…',
+      '', 'Sélection indisponible. Actualisez le parc.')) {
+      if (!parc.element.hidden) montrer(suivi);
+    }
+  }
+
   formulaire.addEventListener('submit', event => {
     event.preventDefault();
     if (enregistrer.disabled) return;
