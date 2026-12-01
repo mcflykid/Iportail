@@ -184,7 +184,7 @@ export function creerCatalogue({ ligne, groupe, segmente, rafraichir, ouvrirPlac
   }
 
   // ---------- fiche ----------
-  function fiche(id, { racine, placee }) {
+  function fiche(id, { racine, placee, compacte = false }) {
     const e = trouver(id);
     const statut = el('p', { classe: 'ios-pied cat-statut', tabindex: '-1', role: 'status', 'aria-live': 'polite' });
     if (message) { statut.textContent = message.texte; statut.classList.toggle('rouge', !message.ok); }
@@ -203,25 +203,50 @@ export function creerCatalogue({ ligne, groupe, segmente, rafraichir, ouvrirPlac
     if (e.motif) blocs.push(groupe('Indisponible', [texte(e.motif.texte)], e.motif.code === 'serveur' ? 'Le serveur a retiré cette app. Elle ne peut être rétablie que par son administrateur.' : null));
     if (e.redemarrageRequis) blocs.push(groupe('En attente de redémarrage', [texte('Cette app est activée dans le catalogue, mais le serveur ne l’a pas chargée au démarrage. Elle sera disponible après son prochain redémarrage ; son état sera alors reconfirmé ici.')]));
     blocs.push(groupe('Rôle', [texte(e.description || 'Aucune description.')]));
-    blocs.push(groupe('Informations', [
+    const compatibilite = ligne({ titre: 'Compatibilité', valeur: e.iportailMin ? `Iportail ${e.iportailMin} ou ultérieur` : 'Version livrée d’Iportail' });
+    const emplacement = ligne({ titre: 'Emplacement', valeur: e.emplacementDonnees || 'Non renseigné', classe: 'cat-info' });
+    const taille = Number.isFinite(e.taille) && e.taille >= 0
+      ? new Intl.NumberFormat('fr', { maximumFractionDigits: 1 }).format(e.taille / 1000) + ' ko' : null;
+    const informations = [
       ligne({ titre: 'Portée', valeur: e.portee === 'publique' ? 'Publique' : e.sessionReelle ? 'Privée · session requise' : 'Privée' }),
       ligne({ titre: 'Origine', valeur: e.origine === 'integre' ? 'Intégrée à l’image' : 'Distribuée avec iPortail' }),
-      ligne({ titre: 'Compatibilité', valeur: e.iportailMin ? `Iportail ${e.iportailMin} ou ultérieur` : 'Version livrée d’Iportail' }),
       ligne({ titre: 'Version', valeur: version(e) }),
-      ligne({ titre: 'Taille du code', valeur: Number.isFinite(e.taille)
-        ? new Intl.NumberFormat('fr', { maximumFractionDigits: 1 }).format(e.taille / 1000) + ' ko' : 'Non renseignée' }),
-    ]));
-    if (e.nouveautes?.length) blocs.push(groupe('Nouveautés', e.nouveautes.map(texte)));
-    blocs.push(groupe('Données et accès réseau', [
-      ligne({ titre: 'Emplacement', valeur: e.emplacementDonnees || 'Non renseigné', classe: 'cat-info' }),
+      taille || !compacte ? ligne({ titre: 'Taille du code', valeur: taille ?? 'Non renseignée' }) : null,
+    ].filter(Boolean);
+    const notes = (e.nouveautes ?? []).map(texte);
+    const donnees = [
       texte(e.donnees?.length ? 'Données utilisées : ' + e.donnees.join(', ') : 'Données utilisées : non renseignées.'),
       texte(e.accesReseau?.length ? 'Accès réseau : ' + e.accesReseau.join(', ') : 'Accès réseau : non renseigné.'),
-    ]));
-    if (e.prerequis.length) blocs.push(groupe('Prérequis à configurer', e.prerequis.map(texte), 'Le catalogue ne modifie aucune configuration : ces éléments restent à régler dans l’app ou sur le serveur.'));
-    if (e.widgets.length) blocs.push(groupe('Widgets associés', e.widgets.map(texte), 'Les widgets lisent des sources partagées du portail. Désactiver l’app retire seulement leur lien vers elle.'));
-    if (e.dependances.length) blocs.push(groupe('Dépend de', e.dependances.map((d) => ligne({ titre: trouver(d)?.nom ?? d, valeur: trouver(d) ? libelleEtat(trouver(d)) : 'Inconnue' }))));
-    if (e.dependants.length) blocs.push(groupe('Utilisée par', e.dependants.map((d) => ligne({ titre: trouver(d)?.nom ?? d, valeur: 'Active' })),
-      `Désactivez d’abord ${dependantsTexte(e.dependants)} pour désactiver cette app.`));
+    ];
+    const prerequis = e.prerequis.length ? groupe('Prérequis à configurer', e.prerequis.map(texte),
+      'Le catalogue ne modifie aucune configuration : ces éléments restent à régler dans l’app ou sur le serveur.') : null;
+    const dependances = e.dependances.length ? groupe('Dépend de', e.dependances.map((d) =>
+      ligne({ titre: trouver(d)?.nom ?? d, valeur: trouver(d) ? libelleEtat(trouver(d)) : 'Inconnue' }))) : null;
+    const dependants = e.dependants.length ? groupe('Utilisée par', e.dependants.map((d) =>
+      ligne({ titre: trouver(d)?.nom ?? d, valeur: 'Active' })),
+      `Désactivez d’abord ${dependantsTexte(e.dependants)} pour désactiver cette app.`) : null;
+    if (compacte) {
+      const repli = (libelle, ...contenus) => el('details', { classe: 'cat-fiche-detail', name: 'cat-fiche-detail' },
+        el('summary', { texte: libelle }), ...contenus);
+      blocs.push(groupe('Compatibilité, widgets et données', [
+        compatibilite,
+        ligne({ titre: 'Widgets', valeur: e.widgets.length ? e.widgets.join(', ') : 'Aucun widget associé' }),
+        emplacement,
+      ]));
+      if (notes.length) blocs.push(repli('Notes de version', el('div', { classe: 'ios-liste' }, notes)));
+      blocs.push(repli('Informations complémentaires', groupe('Informations', informations),
+        groupe('Données et accès réseau', donnees), prerequis, dependances, dependants));
+    } else {
+      informations.splice(2, 0, compatibilite);
+      blocs.push(groupe('Informations', informations));
+      if (notes.length) blocs.push(groupe('Nouveautés', notes));
+      blocs.push(groupe('Données et accès réseau', [emplacement, ...donnees]));
+      if (prerequis) blocs.push(prerequis);
+      if (e.widgets.length) blocs.push(groupe('Widgets associés', e.widgets.map(texte),
+        'Les widgets lisent des sources partagées du portail. Désactiver l’app retire seulement leur lien vers elle.'));
+      if (dependances) blocs.push(dependances);
+      if (dependants) blocs.push(dependants);
+    }
     if (raccourcis && (e.installee || placee)) {
       blocs.push(groupe('Affichage', [placee
         ? ligne({ titre: 'Raccourcis', sousTitre: 'Accueil, Dock et bibliothèque', chevron: true, destination: 'placement', onclick: () => ouvrirPlacement(id) })
