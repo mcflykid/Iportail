@@ -23,7 +23,7 @@ import { lectureIOS } from './widget-lecture.js';
 import { formaterHeure, partiesHeure, fuseauReglages, localeReglages, temperature as enTemperature } from './region.js';
 import { api } from './connexion.js';
 import { moisAnneePortail, actualiserSelectionAnnuelle } from './classement-interface.js';
-import { actionDetailConteneur, ageConteneur, aSurveiller, enService, statutSante } from './widgets-sante.js';
+import { actionDetailConteneur, ageConteneur, aSurveiller, enService, niveauConteneur, statutSante } from './widgets-sante.js';
 import { widgetReservePrive } from './widgets-visibilite.js';
 
 import { carteServiceRiche, carteServiceMoyen, carteMachines } from './widgets-services.js';
@@ -919,27 +919,34 @@ function conteneursSante(w, it) {
     try {
       const d = await lire();
       if (contenu.matches(':focus-within') || noeud.querySelector('dialog[open]')) return;
+      // Idée 7 (choix du propriétaire, 1er décembre 2026) : chaque état en forme + mot ; si tout va bien, un seul résumé,
+      // sinon seulement les conteneurs en défaut (le grand format garde la liste complète, chacun avec sa forme).
+      const surveiller = d.elements.filter(aSurveiller);
+      const pire = surveiller.some((c) => niveauConteneur(c) === 'critique') ? 'critique' : 'attention';
+      // En 2 × 2, le résumé court tient aussi dans Safari (« Tout est en service » y était coupé).
+      const resume = d.elements.length && !surveiller.length ? etat('ok', petit ? 'Aucune panne' : 'Tout est en service') : null;
       if (petit) {
-        contenu.replaceChildren(celluleMetrique('En service', d.elements.filter(enService).length + ' / ' + d.elements.length));
+        contenu.replaceChildren(chiffreHeros(d.elements.filter(enService).length + ' / ' + d.elements.length, 'En service'),
+          resume ?? (surveiller.length ? etat(pire, surveiller.length + ' à surveiller') : message('Aucun conteneur')));
         return;
       }
-      const elements = moyen ? d.elements.filter(aSurveiller).slice(0, 3) : d.elements;
+      if (moyen && resume) { contenu.replaceChildren(resume); return; }
+      const elements = moyen ? surveiller.slice(0, 3) : d.elements;
       const liste = el('ul', { classe: 'sante-liste', 'aria-label': moyen ? 'Conteneurs à surveiller' : 'Santé des conteneurs' });
       for (const c of elements) {
         const statut = statutSante(c);
-        const nom = el('span', { classe: 'sante-nom', texte: c.nom, title: c.nom });
-        const etat = el('small', { texte: statut, title: statut });
+        const ligne = etat(niveauConteneur(c), c.nom + ' · ' + statut);
+        ligne.title = c.nom + ' · ' + statut;
         const age = 'Âge : ' + ageConteneur(c.age);
         const redemarrages = 'Redémarrages : ' + (c.redemarrages ?? 'inconnue');
         const infos = detaille ? el('span', { classe: 'sante-infos' },
           el('small', { texte: age, title: age }), el('small', { texte: redemarrages, title: redemarrages })) : null;
-        const bouton = actionDetailConteneur(c.nom, [el('span', { classe: 'sante-ligne' }, nom, etat), infos],
+        const bouton = actionDetailConteneur(c.nom, [el('span', { classe: 'sante-ligne' }, ligne), infos],
           { classe: 'sante-tuile', formater: formatMesure });
         liste.append(el('li', {}, bouton));
       }
       const defilement = contenu.firstElementChild?.scrollTop;
-      contenu.replaceChildren(elements.length ? liste
-        : message(moyen && d.elements.length ? 'Tout est en service' : 'Aucun conteneur'));
+      contenu.replaceChildren(elements.length ? liste : message('Aucun conteneur'));
       if (defilement) liste.scrollTop = defilement;
     } catch {
       if (!contenu.matches(':focus-within') && !noeud.querySelector('dialog[open]')) {
