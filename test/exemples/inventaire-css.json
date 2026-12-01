@@ -39,7 +39,7 @@
     "public/electricite.css": {
       "couleurs": 16,
       "flous": 0,
-      "rayons": 6
+      "rayons": 8
     },
     "public/infobulles-disques.css": {
       "couleurs": 0,
@@ -59,7 +59,7 @@
     "public/style.css": {
       "couleurs": 1009,
       "flous": 7,
-      "rayons": 183
+      "rayons": 184
     },
     "public/widget-lecture.css": {
       "couleurs": 19,
