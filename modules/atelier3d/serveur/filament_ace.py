@@ -4,6 +4,7 @@ from prevol_machine import ace_unique, alimentation_au_repos, verifier_machine_a
 from releves import boitiers, chiffre, emplacement_charge, objet, slots
 
 ORDRES_FILAMENT = {"charger": 1, "decharger": 2}
+DELAI_FIN_S = 15 * 60
 
 
 def emplacement_admis(choix):
@@ -44,8 +45,11 @@ class OperationFilament:
         self.debut = debut
         self.phase = "attente"
 
+    def verrouille(self):
+        return self.phase not in ("termine", "repos_retabli")
+
     def observer(self, rapport, instant):
-        if (instant <= self.debut or self.phase == "termine" or rapport.get("type") != "multiColorBox"
+        if (instant <= self.debut or not self.verrouille() or rapport.get("type") != "multiColorBox"
                 or rapport.get("action") != "feedFilament" or rapport.get("state") != "done"
                 or rapport.get("code") not in (None, 0, 200)):
             return
@@ -74,7 +78,7 @@ class OperationFilament:
             self.phase = "termine"
 
     def constater_cloud(self, cible, detail, instant):
-        if instant <= self.debut or self.phase == "termine":
+        if instant <= self.debut or not self.verrouille():
             return
         try:
             verifier_machine_au_repos(cible, detail)
@@ -82,17 +86,19 @@ class OperationFilament:
         except ValueError:
             return
         donnees = objet(boite.get("feed_status"))
-        if donnees.get("code") not in (None, 0, "0"):
-            return
         etape = chiffre(donnees.get("current_status"))
         type_ordre = chiffre(donnees.get("type"))
         charge = emplacement_charge(boite)
-        if ((self.action == "charger" and etape == 10 and type_ordre == 1 and charge == self.emplacement)
-                or (self.action == "decharger" and etape == 11 and type_ordre in (2, 3) and charge == 0)):
+        fin_coherente = ((self.action == "charger" and etape == 10 and type_ordre == 1 and charge == self.emplacement)
+                         or (self.action == "decharger" and etape == 11 and type_ordre in (2, 3) and charge == 0))
+        if fin_coherente and donnees.get("code") in (None, 0, "0"):
             self.phase = "termine"
+        elif instant - self.debut > DELAI_FIN_S and charge is not None and alimentation_au_repos(boite):
+            # Un état au repos débloque la suite. Il ne prouve pas l'issue de la demande.
+            self.phase = "repos_retabli"
 
     def public(self, instant):
         phase = self.phase
-        if phase != "termine" and instant - self.debut > 900:
+        if self.verrouille() and instant - self.debut > DELAI_FIN_S:
             phase = "non_confirme"
         return {"action": self.action, "emplacement": self.emplacement, "phase": phase}

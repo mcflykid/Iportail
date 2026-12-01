@@ -1,7 +1,7 @@
 import time
 import unittest
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 from lecteur import Suivi
 
@@ -97,3 +97,36 @@ class FilamentAce(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await suivi.preparer_sechage("secher"), {})
             self.assertEqual(suivi.operation_filament().phase, "attente")
             envoyer.assert_awaited_once()
+
+    def test_apres_le_delai_seul_un_repos_explicite_libere_le_verrou_sans_inventer_la_fin(self):
+        mouvement = OperationFilament("charger", 2, 1)
+        mouvement.constater_cloud(CIBLE, DETAIL, 800)
+        self.assertEqual(mouvement.phase, "attente")
+        mouvement.constater_cloud(CIBLE, detail(loaded_slot=None), 902)
+        self.assertEqual(mouvement.public(903)["phase"], "non_confirme")
+        mouvement.constater_cloud(CIBLE, detail(feed_status={"current_status": 3}), 904)
+        self.assertTrue(mouvement.verrouille())
+        mouvement.constater_cloud(CIBLE, detail(feed_status={"current_status": 0}), 905)
+        self.assertEqual(mouvement.public(906)["phase"], "repos_retabli")
+        self.assertFalse(mouvement.verrouille())
+
+    async def test_un_429_explicite_ne_conserve_pas_doperation(self):
+        from anycubic.http_transport import AnycubicRateLimited
+
+        suivi = Suivi(None)
+        suivi.entetes_pilotage = lambda: {}
+        budget = SimpleNamespace(acquire=AsyncMock(), defer=Mock())
+        suivi.client = SimpleNamespace(revision=0, _cloud_request_budget=budget)
+        suivi.etat, suivi.selection, suivi.cible = "disponible", "a" * 32, (12, None)
+        suivi.releves.machine["statut"] = {"valeur": "au_repos"}
+        with (patch("lecteur.lire_stockage", new_callable=AsyncMock, return_value={"code": 1, "data": [CIBLE]}),
+              patch("lecteur.lire_details", new_callable=AsyncMock, return_value={"code": 1, "data": DETAIL}),
+              patch("lecteur.transmettre_filament", new_callable=AsyncMock, side_effect=AnycubicRateLimited(90)) as envoyer):
+            fiche = await suivi.preparer_filament("charger", 2)
+            ordre = {"action": "charger", "choix": 2, "imprimante": suivi.selection, "preuve": fiche["preuve"],
+                     "expireA": round(time.time() * 1000) + 59_000}
+            self.assertEqual(await suivi.executer_filament(ordre), "rejetee")
+            envoyer.assert_awaited_once()
+            budget.defer.assert_called_once_with(90)
+            self.assertIsNone(suivi.operation_filament())
+            self.assertIn("preuve", await suivi.preparer_filament("charger", 2))
