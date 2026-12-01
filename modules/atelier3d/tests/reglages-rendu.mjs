@@ -862,7 +862,9 @@ try {
         await activer(gererDepose);
         await boiteGestion.getByLabel('Action', { exact: true }).selectOption('supprimer');
         await activer(boiteGestion.getByRole('button', { name: 'Continuer', exact: true }));
-        await boiteGestion.getByLabel(/Saisissez SUPPRIMER/).fill('SUPPRIMER');
+        const saisieGestion = boiteGestion.getByLabel(/Saisissez SUPPRIMER/);
+        await saisieGestion.fill('SUPPRIMER');
+        assert.ok((await saisieGestion.boundingBox()).height >= 44);
         assert.equal(await boiteGestion.evaluate(n => n.scrollWidth <= n.clientWidth), true);
         if (captures) await page.screenshot({ path: join(captures, `gestion-fichier-${process.env.MOTEUR}-${width}-${theme}.png`) });
         await activer(supprimer);

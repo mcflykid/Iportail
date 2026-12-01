@@ -69,6 +69,15 @@ body.sombre .atelier3d-fenetre, body.sombre .atelier3d-confirmation {
 }
 .atelier3d-saisie-arret:not([hidden]) { display: grid; gap: .4rem; margin-block-end: 1rem; }
 .atelier3d-saisie-arret input { box-sizing: border-box; inline-size: 100%; min-block-size: 2.75rem; font: inherit; }
+.atelier3d-gestion-champ:not([hidden]) { display: grid; gap: .4rem; margin-block-end: 1rem; }
+.atelier3d-gestion-champ :is(input, select), .atelier3d-gestion-fichier select {
+  box-sizing: border-box;
+  min-block-size: 2.75rem;
+  max-inline-size: 100%;
+  font: inherit;
+}
+.atelier3d-gestion-champ input { inline-size: 100%; }
+.atelier3d-gestion-fichier p { overflow-wrap: anywhere; }
 .atelier3d-confirmation-plateau {
   display: flex;
   align-items: center;
