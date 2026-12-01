@@ -269,7 +269,7 @@ export function creerLecteurFreeboxNatif(env, appeler) {
     return {
       ...champsFreebox({ fibre: resume.fibre, systeme: resume.systeme }), droits: [...droits].sort(),
       appels: appelsFreebox(journal.r, (v) => texte(v, journal.jeton, [], false), true),
-      dhcp: dhcpFreebox(config.r, statiques.r, dynamiques.r),
+      dhcp: dhcpFreebox(config.r, statiques.r, dynamiques.r, (v, mac) => texte(v, dynamiques.jeton, [statiques.jeton, mac])),
       redirections: redirectionsFreebox(redirections.r), maison,
     };
   }

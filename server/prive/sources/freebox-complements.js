@@ -161,14 +161,21 @@ function ipPrivee(v) {
 }
 const port = (v) => Number.isInteger(v) ? mesure(v, 1, 65535) : null;
 
-export function dhcpFreebox(config, statiques, dynamiques) {
-  const baux = (r, fixe) => listeFreebox(r, 24).flatMap((b) => {
+export function dhcpFreebox(config, statiques, dynamiques, texte) {
+  const baux = (r, reservation) => listeFreebox(r, 64).flatMap(b => {
     const ip = ipPrivee(b.ip);
-    return ip ? [champsFreebox({ ip, fixe, restant: mesure(b.lease_remaining, 0, 31_536_000) })] : [];
+    if (!ip) return [];
+    return [champsFreebox({
+      ip, fixe: reservation ? true : bool(b.is_static),
+      nom: texte(b.hostname ?? b.host?.primary_name, b.mac), type: texte(b.host?.host_type, b.mac),
+      restant: mesure(b.lease_remaining, 0, 31_536_000),
+      attribution: mesure(b.assign_time, 1, 4_102_444_800), actualisation: mesure(b.refresh_time, 1, 4_102_444_800),
+    })];
   });
   return champsFreebox({
     actif: bool(config?.enabled), debut: ipPrivee(config?.ip_range_start), fin: ipPrivee(config?.ip_range_end),
-    baux: Array.isArray(statiques) || Array.isArray(dynamiques) ? [...baux(statiques, true), ...baux(dynamiques, false)] : null,
+    baux: Array.isArray(dynamiques) ? baux(dynamiques, false) : null,
+    reservations: Array.isArray(statiques) ? baux(statiques, true) : null,
   });
 }
 

@@ -1,3 +1,4 @@
+import { vueDhcp } from './dhcp.js';
 import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
 import { creerVueSwitch } from './switch.js';
 import { el, svg, jsonGet } from '/app/dom.js';
@@ -67,15 +68,6 @@ function rubriques(nom, { resume = {}, details = {}, appareil = {} }) {
     ];
   }
   if (nom === 'Appels') return [tableau('Journal des appels', details.appels, appels, 'Aucun appel accessible.')];
-  if (nom === 'DHCP') {
-    const dhcp = details.dhcp ?? {};
-    return [
-      mesures('Plage DHCP', [['Service', dhcp.actif === true ? 'Actif' : dhcp.actif === false ? 'Désactivé' : '—'],
-        ['Début', texte(dhcp.debut)], ['Fin', texte(dhcp.fin)]]),
-      tableau('Baux attribués', dhcp.baux?.map(b => ({ ...b, type: b.fixe ? 'Réservé' : 'Dynamique', restant: nombre(b.restant, ' s') })),
-        [['ip', 'Adresse locale'], ['type', 'Type'], ['restant', 'Bail restant']], 'Aucun bail DHCP accessible.'),
-    ];
-  }
   if (nom === 'Redirections') return [tableau('Redirections de ports', details.redirections?.map(r => ({
     protocole: r.protocole, port: r.debut === r.fin || r.fin == null ? r.debut : r.debut + '–' + r.fin,
     destination: r.destination + ':' + r.local, active: r.active === true ? 'Active' : r.active === false ? 'Désactivée' : '—',
@@ -190,6 +182,10 @@ export async function ouvrirFreebox({ autorise = () => document.body.classList.c
       const message = wifi === undefined ? 'Lecture des cartes Wi-Fi…' : wifi === null ? 'Relevés Wi-Fi détaillés indisponibles.' : '';
       contenu.replaceChildren(el('h2', { texte: selection }), vueWifi(wifi?.cartes ?? donnees.resume?.bornes ?? [], message));
       if (focusStation) contenu.querySelector('#freebox-wifi-station')?.focus();
+      return;
+    }
+    if (selection === 'DHCP') {
+      contenu.replaceChildren(el('h2', { texte: selection }), vueDhcp(donnees.details?.dhcp));
       return;
     }
     const vues = rubriques(selection, donnees);
