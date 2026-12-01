@@ -94,8 +94,10 @@ try {
     await feuilleDe(page).waitFor({ state: 'detached' });
     await page.reload();
     await feuilleDe(page).waitFor();
+    const marque = page.waitForResponse(r => r.url().endsWith('/admin/api/prive/securite/nouveautes/vu') && r.status() === 200);
     await feuilleDe(page).getByRole('button', { name: 'J’ai vu' }).click();
     await feuilleDe(page).waitFor({ state: 'detached' });
+    await marque;
     await page.reload();
     await page.waitForTimeout(1500);
     assert.equal(await page.locator('dialog.nouveautes-feuille').count(), 0, 'rien de nouveau : rien ne s’affiche');
