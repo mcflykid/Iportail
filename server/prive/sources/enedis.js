@@ -279,11 +279,15 @@ export function presenterEnedis({ quotidien, courbe, maj, alerte = null, reparti
     parJour.get(jour).push({ heure: p.heure, w: p.w, ...(p.intervalleMinutes ? { intervalleMinutes: p.intervalleMinutes } : {}) });
   }
   const dernierJour = [...parJour.keys()].sort().at(-1);
+  // Les 7 derniers jours de courbe (carte de chaleur heure × jour, décision du propriétaire du 1er décembre 2026) : la courbe
+  // est déjà conservée dans le relevé du volume ; ici, 7 jours au plus, 144 points au plus par jour, heure et puissance seulement.
+  const semaine = [...parJour.keys()].sort().slice(-7)
+    .map((date) => ({ date, points: parJour.get(date).slice(0, 144).map(({ heure, w }) => ({ heure, w })) }));
   const repartitionPublique = Object.fromEntries(Object.entries(repartition)
     .filter(([date, valeurs]) => /^\d{4}-\d\d-\d\d$/.test(date) && Number.isFinite(valeurs?.hc) && Number.isFinite(valeurs?.hp))
     .sort(([a], [b]) => a.localeCompare(b)).slice(-HISTORIQUE)
     .map(([date, valeurs]) => [date, { hcWh: Math.round(valeurs.hc), hpWh: Math.round(valeurs.hp) }]));
-  return { demo, maj, alerte, jours, contrat, repartition: repartitionPublique,
+  return { demo, maj, alerte, jours, contrat, repartition: repartitionPublique, semaine,
     ...(Number.isFinite(tarif?.hc) && Number.isFinite(tarif?.hp) ? { tarifs: {
       hc: tarif.hc, hp: tarif.hp, abonnement: Number.isFinite(tarif.abonnement) ? tarif.abonnement : null,
     } } : {}),
@@ -304,11 +308,13 @@ export function demoEnedis(maintenant = Date.now()) {
     const semaine = new Date(date + 'T12:00:00Z').getUTCDay() % 6 === 0 ? 1.15 : 1;
     return { date, value: String(Math.round((9000 + 5000 * hiver) * semaine + ((i * 7919) % 2300))) };
   }) } };
-  const courbe = { meter_reading: { reading_type: { unit: 'W' }, interval_reading: Array.from({ length: 48 }, (_, i) => {
+  // Sept jours de démonstration (carte de chaleur) ; le dernier est « hier ».
+  const courbe = { meter_reading: { reading_type: { unit: 'W' }, interval_reading: Array.from({ length: 7 * 48 }, (_, n) => {
+    const k = Math.floor(n / 48), i = n % 48, jour = decaler(hier, k - 6);
     const h = (i + 1) / 2;
     const base = 220 + (h > 6.5 && h < 9 ? 1400 : 0) + (h > 18.5 && h < 22.5 ? 1900 : 0) + (h > 12 && h < 13.5 ? 900 : 0);
     const heure = String(Math.floor(h) % 24).padStart(2, '0') + ':' + (i % 2 ? '00' : '30');
-    return { date: (i === 47 ? decaler(hier, 1) : hier) + ' ' + heure + ':00', value: String(base + ((i * 131) % 180)) };
+    return { date: (i === 47 ? decaler(jour, 1) : jour) + ' ' + heure + ':00', value: String(base + ((i * 131 + k * 97) % 180)) };
   }) } };
   const tarif = { hc: 0.2, hp: 0.25, abonnement: 15 };
   return presenterEnedis({ quotidien, courbe, maj: new Date(maintenant).toISOString(), tarif,
