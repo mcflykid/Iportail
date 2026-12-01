@@ -50,9 +50,11 @@ function lireTexte(contenu) {
 export function lireMentionsLocales(dossier) {
   try {
     const fichier = cheminsDonnees(dossier).mentions;
-    const texte = lireTexte(lireSourcePrivee(dossier, fichier, LIMITE_PUBLICATION));
-    return texte ? Buffer.from(JSON.stringify(texte)).toString('base64') : undefined;
-  } catch { return undefined; }
+    const contenu = lireSourcePrivee(dossier, fichier, LIMITE_PUBLICATION);
+    if (!contenu) return undefined;
+    const texte = lireTexte(contenu);
+    return texte ? Buffer.from(JSON.stringify(texte)).toString('base64') : '';
+  } catch { return ''; }
 }
 
 function synchroniserMentions(dossier, coffre) {

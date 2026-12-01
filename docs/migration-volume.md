@@ -29,6 +29,6 @@ Au démarrage du rôle privé ou unique, Iportail reprend le fichier historique 
 
 Au démarrage du rôle privé ou unique, le texte publié des mentions légales est validé, enregistré dans le coffre et relu avant de publier sa copie normalisée. Le rôle public utilise cette copie en lecture seule. Sur un volume neuf, le redémarrage après import la recrée à partir du coffre. Après un changement manuel de `mentions-legales.json`, redémarrez avant d’exporter le coffre.
 
-Pour revenir à l’image antérieure, restaurez une [sauvegarde du volume d’origine](sauvegarde-volume.md). La copie normalisée reste également lisible par l’ancienne image.
+Une source locale présente mais invalide bloque l’import des mentions. Elle reste en place pour contrôle. Pour revenir à l’image antérieure, restaurez une [sauvegarde du volume d’origine](sauvegarde-volume.md). Cette image lit une copie normalisée jusqu’à 200 Kio. Pour les copies plus grandes, restaurez le fichier de mentions depuis la sauvegarde d’origine.
 
 Avant de mettre à jour l’image, créez la [sauvegarde chiffrée du volume](sauvegarde-volume.md). Pour revenir à une image qui lisait le JSON des alias, restaurez cette archive sur un autre volume selon la procédure ci-dessus. Vérifiez les groupes de lampes et le rattachement de leurs relevés avant de reprendre l’exploitation. Gardez à part la sauvegarde du volume après migration si des écritures plus récentes doivent être préservées.

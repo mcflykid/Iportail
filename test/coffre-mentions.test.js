@@ -70,6 +70,13 @@ test('un import hors ligne refuse un texte local différent avant toute écritur
   await assert.rejects(portable.importer(archive, phrase, plan.empreinte), /conflit/);
   assert.equal(cible.coffre.lire(nom), undefined);
   assert.equal(creerMentions(cible.dossier)().conditions.title, 'Conditions locales fictives');
+  const tronque = '{"conditions":';
+  writeFileSync(cible.fichier, tronque, { mode: 0o600 });
+  const planTronque = await portable.apercu(archive, phrase);
+  assert.deepEqual(planTronque.conflits, [nom]);
+  await assert.rejects(portable.importer(archive, phrase, planTronque.empreinte), /conflit/);
+  assert.equal(cible.coffre.lire(nom), undefined);
+  assert.equal(readFileSync(cible.fichier, 'utf8'), tronque);
 });
 
 test('une source valide proche de 200 Kio conserve sa taille et le journal remplace la confidentialité vide', t => {
