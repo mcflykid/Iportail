@@ -1,4 +1,5 @@
 import { choixRythmeWidgets } from '/app/rafraichissement.js';
+import { estCompact } from '/app/seuils.js';
 import { journalConnexions } from './journal-connexions.js';
 import { PALIERS_ZOOM, appliquerZoomEcran, controleTailleTexte, libelleTailleTexte, memoriserAccessibilite, optionAccessibilite, zoomEcran } from '/app/accessibilite.js';
 import { peindreApercuFond } from '/app/affichage.js';
@@ -1303,7 +1304,7 @@ export function creerFenetre(ctx) {
     }
     return groupes.some(Boolean) ? groupes : [el('p', { classe: 'ios-pied', role: 'status', texte: 'Aucun réglage correspondant.' })];
   }
-  const etroit = () => racine.clientWidth <= 720 || innerWidth <= 720;
+  const etroit = () => estCompact(racine.clientWidth) || estCompact(innerWidth);
   function aller(id) {
     if (attenteConteneur || sectionPrivee(id) && !sectionsPriveesVisibles()) return;
     if (id === 'texte') retourTexte = courante === 'apparence' ? 'apparence' : PARENTS.texte;

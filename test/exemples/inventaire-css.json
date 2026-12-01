@@ -29,7 +29,7 @@
     "public/apps-apparence.css": {
       "couleurs": 0,
       "flous": 0,
-      "rayons": 1
+      "rayons": 0
     },
     "public/centre-controle.css": {
       "couleurs": 36,
@@ -57,9 +57,9 @@
       "rayons": 5
     },
     "public/style.css": {
-      "couleurs": 974,
+      "couleurs": 968,
       "flous": 7,
-      "rayons": 184
+      "rayons": 182
     },
     "public/widget-lecture.css": {
       "couleurs": 19,

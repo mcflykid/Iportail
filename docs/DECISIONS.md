@@ -72,3 +72,7 @@ La référence est dans `docs/direction-artistique.md`. Synology sert de pilote 
 
 Comme sur l’accueil d’un iPad, tous les widgets d’un écran ont la même matière : verre clair et texte foncé en thème clair, verre sombre et texte clair en thème sombre. Les cartes privées (conteneurs, imprimante, caméra, lumières) et Disques ne restent plus sombres en thème clair. La réduction de transparence et le contraste leur donnent le même aplat opaque qu’aux autres widgets. Le contenu garde son identité : ciel de Météo, affiches, cadran, accents de marque. En petit format, un widget de statistiques en échec affiche son message d’état.
 
+## Gabarit des fenêtres
+
+Toutes les fenêtres du socle passent en un volet au même seuil de 760 px utiles, comme une app iPad en espace réduit. Les commandes de fenêtre offrent une cible de 44 pt réels, prennent la matière des commandes du thème et restent visibles au toucher quand une fenêtre est agrandie. En mode Plein écran, elles restent masquées : on sort par le trait d’accueil. Une fenêtre posée a un rayon de 28 px et une ombre de premier plan. Les apps du socle partagent le trait d’accueil blanc cerclé, toujours visible.
+

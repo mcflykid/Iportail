@@ -172,7 +172,7 @@ body.sombre .app-source-fenetre {
   padding:0;
 }
 
-@container app-source (max-width:640px) {
+@container app-source (max-width:760px) {
   .app-source-corps {
     grid-template-columns:minmax(0,1fr);
     grid-template-rows:auto minmax(0,1fr);

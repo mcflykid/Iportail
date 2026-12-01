@@ -51,9 +51,10 @@ test('les commandes sont des boutons nommés et les flèches commandent la régi
   assert.match(fenetres, /showModal\(/);
 });
 
-test('les pastilles, le trait et les flèches possèdent une cible d’au moins 28 px', () => {
+test('les pastilles, le trait et les flèches possèdent une cible tactile suffisante', () => {
   const css = lire('web/public/style.css');
-  assert.match(css, /\.commande-fenetre\s*\{[^}]*width: 28px;[^}]*height: 28px/);
+  // Commandes de fenêtre : cible iPad de 44 px (jeton --cible), pastille visible de 16 px.
+  assert.match(css, /\.commande-fenetre\s*\{[^}]*width: var\(--cible-tactile, var\(--cible\)\);[^}]*height: var\(--cible-tactile, var\(--cible\)\)/);
   assert.match(css, /\.trait-accueil\s*\{[^}]*height: 28px/);
   assert.match(css, /\.page-fleche\s*\{[^}]*min-width: 36px;[^}]*min-height: 36px/);
 });

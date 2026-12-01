@@ -60,7 +60,7 @@ img.ios-pict.photo { object-fit: cover; padding: 0; background: #e5e5ea; }
 .ios-fenetre .case { display: flex; align-items: center; gap: 10px; margin: 10px 0; font-size: calc(17px * var(--echelle-texte, 1)); }
 .ios-fenetre [role='alert'] { color: #ff3b30; font-size: calc(13px * var(--echelle-texte, 1)); }
 /* iPhone : pile de navigation */
-@media (max-width: 720px) {
+@media (max-width: 760px) {
   .ios-fenetre { grid-template-columns: 1fr; }
   .ios-liste-col { border-right: 0; }
   .ios-detail-col { display: none; }
@@ -134,7 +134,7 @@ body.sombre .ios-liste-col .ios-ligne.choisie { background: rgba(120, 120, 128, 
 body.sombre .ios-hero { background: #1c1c1e; } body.sombre .ios-hero p { color: #98989f; }
 body.sombre .ios-recherche-cadre { background: rgba(118, 118, 128, .22); }
 body.sombre .ios-barre { background: transparent; }
-@media (max-width: 720px) { .ios-fenetre { grid-template-columns: 1fr; } .ios-detail-contenu { padding: 8px 18px 40px; } }
+@media (max-width: 760px) { .ios-fenetre { grid-template-columns: 1fr; } .ios-detail-contenu { padding: 8px 18px 40px; } }
 .ios-pict[data-c='noir'] { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .28); }
 .ios-pict[data-c='violet'] { background: #af52de; }
 
@@ -308,7 +308,7 @@ body:is(.transparence-reduite, .contraste) .ios-verre-apercu > span { --verre-su
 [data-volume='data'] { --disque: #2b886f; }
 [data-volume='home'] { --disque: #a36624; }
 body:is(.transparence-reduite,.contraste) .ios-fenetre :is(.ios-retour,.ios-verre-apercu span) { backdrop-filter: none; }
-@media (max-width: 720px) {
+@media (max-width: 760px) {
   .ios-fenetre .ios-barre { padding-inline: 12px; }
   .ios-choix-visuels { padding: 10px; gap: 5px; }
   .ios-choix-visuel { padding: 5px; }
@@ -478,11 +478,11 @@ body.sombre .ios-fenetre .ios-choix-visuels { color-scheme: dark; }
 }
 .ios-mode-fenetre.plein-ecran .ios-fenetre-miniature { inset: 0; }
 .ios-fenetre .ios-index button { color: var(--reg-accent); }
-@media (min-width: 721px) {
+@media (min-width: 761px) {
   .ios-fenetre { grid-template-columns: max(320px, 15.625rem) minmax(0, 1fr); }
   .ios-fenetre .ios-liste-col .ios-chevron { display: none; }
 }
-@media (max-width: 720px) {
+@media (max-width: 760px) {
   .ios-fenetre .ios-liste-col .ios-chevron { display: inline-block; }
 }
 
@@ -521,7 +521,7 @@ body.sombre .ios-notif-heure input { color-scheme: dark; }
 #reglages::backdrop { background: #10142088; }
 .ios-surface { flex: 1; min-height: 0; }
 .ios-surface .ios-fenetre { width: 100%; height: 100%; min-height: 0; grid-template-rows: minmax(0, 1fr); }
-@container reglages (max-width: 720px) {
+@container reglages (max-width: 760px) {
   .ios-surface .ios-fenetre { grid-template-columns: minmax(0, 1fr); }
   .ios-surface .ios-detail-col { display: none; }
   .ios-surface .ios-fenetre.detail .ios-liste-col { display: none; }
@@ -535,7 +535,7 @@ body #reglages.fenetre-placee:not(.fenetre-plein-ecran)[open] {
   height: var(--fenetre-h);
 }
 #reglages.fenetre-plein-ecran .ios-surface .ios-fenetre { grid-template-columns: max(320px, 15.625rem) minmax(0, 1fr); }
-@container reglages (max-width: 720px) {
+@container reglages (max-width: 760px) {
   #reglages.fenetre-plein-ecran .ios-surface .ios-fenetre { grid-template-columns: minmax(0, 1fr); }
 }
 #reglages:not(.fenetre-plein-ecran) .ios-statut { padding-inline-start: 54px; }
@@ -914,7 +914,7 @@ body.sombre .ios-groupe-notifications .ios-notif-supprimer { color: #ff7b72; }
 /* Barre latérale de Réglages : lignes de 52 pt et sélection en pilule, comme sur l'iPad
    (relevé du 25 novembre 2026, iPad Air 13" : pas de 52 pt, sélection arrondie à fond). Tablettes et ordinateurs
    seulement ; la colonne défile quand l'écran est trop bas, comme sur l'iPad. */
-@media (min-width: 721px) {
+@media (min-width: 761px) {
   body .ios-fenetre .ios-liste-col .ios-ligne { min-height: 52px; border-radius: 26px; }
 }
 
@@ -942,8 +942,8 @@ body .ios-fenetre .ios-liste-col .ios-groupe { margin-bottom: 6px; }
 .ios-acces-reveler .ios-pied { margin: 0; text-align: center; }
 /* Réglages dans le portail : c'est la largeur réelle de la fenêtre (requête de conteneur) qui décide entre « deux colonnes »
    et « pile iPhone », jamais la largeur de l'écran. En portrait réduit (page zoomée), l'écran mesure 699 px mais la fenêtre plus
-   de 720 px CSS : la règle d'écran cachait la colonne de droite d'une fenêtre à deux colonnes (colonne vide, vu le 26/11/2026). */
-@container reglages (min-width: 721px) {
+   de 760 px CSS : la règle d’écran cachait la colonne de droite d'une fenêtre à deux colonnes (colonne vide, vu le 26/11/2026). */
+@container reglages (min-width: 761px) {
   .ios-surface .ios-fenetre .ios-detail-col, .ios-surface .ios-fenetre.detail .ios-detail-col { display: flex; }
   .ios-surface .ios-fenetre .ios-liste-col, .ios-surface .ios-fenetre.detail .ios-liste-col { display: block; }
   .ios-surface .ios-retour:not(.sous) { display: none; }
@@ -1016,7 +1016,7 @@ body .ios-fenetre .ios-liste-col .ios-groupe { margin-bottom: 6px; }
 
 /* Largeur compacte (pile iPhone) : la liste des catégories devient une liste à groupes, cartes arrondies sur fond de page, comme dans
    Réglages iOS. En largeur confortable on garde le menu latéral à plat de l'iPad (lignes de 44 pt, décision du 25 novembre 2026). */
-@container reglages (max-width: 720px) {
+@container reglages (max-width: 760px) {
   body .ios-surface .ios-fenetre .ios-liste-col, body .ios-surface .ios-fenetre .ios-navigation-haut { background: var(--reg-fond); }
   body .ios-surface .ios-fenetre .ios-liste-col .ios-groupe { margin-bottom: 20px; }
   body .ios-surface .ios-fenetre .ios-liste-col .ios-liste { background: var(--reg-carte); border-radius: 12px; overflow: hidden; }
