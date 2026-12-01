@@ -55,12 +55,13 @@ test('Calendrier et Maison reprennent leur vue depuis le portail et respectent l
   const maison = '.maison-fenetre';
   const onglet = (nom) => attendre(`document.querySelector('${maison}[open] [role="tab"][aria-selected="true"]')?.textContent === ${JSON.stringify(nom)}`);
   const vue = (nom) => attendre(`document.querySelector('${calendrier}[open] .cal-segments [aria-pressed="true"]')?.textContent === ${JSON.stringify(nom)}`);
-  async function ouvrir(attributs) {
+  async function ouvrir(attributs, focus = true) {
     await evaluer(`(() => {
       const bouton = document.createElement('button');
       Object.assign(bouton.dataset, ${JSON.stringify(attributs)});
       document.getElementById('dock').append(bouton);
-      bouton.focus();
+      bouton.dataset.lanceurRecette = 'true';
+      if (${focus}) bouton.focus();
       bouton.click();
     })()`);
   }
@@ -82,12 +83,13 @@ test('Calendrier et Maison reprennent leur vue depuis le portail et respectent l
   await vue('Semaine');
   await fermer(calendrier);
 
-  await ouvrir({ systeme: 'maison' });
+  await ouvrir({ systeme: 'maison' }, false);
   await onglet('Lumières');
   await evaluer(`document.querySelector('${maison} [aria-selected="true"]').focus()`);
   await touche('End', 35);
   await onglet('Appareils');
   await fermer(maison);
+  assert.equal(await evaluer("document.activeElement.dataset.lanceurRecette === 'true' && document.activeElement.dataset.systeme === 'maison'"), true);
   await ouvrir({ systeme: 'maison' });
   await onglet('Appareils');
   await fermer(maison);

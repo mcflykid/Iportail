@@ -23,6 +23,60 @@ app.admin.on('request', (req, res) => {
   res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(
     '<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="icon" href="data:,"><link rel="stylesheet" href="/app/style.css"><body class="session-ouverte"><main id="ecran"></main></body></html>');
 });
+async function verifierFermeture(page, moteur, tactile) {
+  const maison = page.locator('.maison-fenetre');
+  await page.keyboard.press('Escape');
+  await maison.waitFor({ state: 'detached' });
+  await page.evaluate(async () => {
+    const { ouvrirMaison } = await import('/app/modules/maison/maison.js');
+    const icone = document.createElement('button');
+    icone.id = 'lancer-maison';
+    icone.textContent = 'Ouvrir Maison';
+    icone.addEventListener('click', () => void ouvrirMaison({ exemple: true, source: icone }));
+    document.querySelector('#ecran').append(icone);
+  });
+  const icone = page.getByRole('button', { name: 'Ouvrir Maison' });
+  const ouvrir = async (mode) => {
+    await page.evaluate((choix) => localStorage.setItem('nexus-ouverture-apps', choix), mode);
+    await (tactile ? icone.tap() : icone.click());
+    await maison.waitFor();
+    assert.equal(await maison.locator('.maison-fermer').count(), 0);
+  };
+  const retour = async () => {
+    await maison.waitFor({ state: 'detached' });
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'lancer-maison');
+  };
+
+  await ouvrir('plein-ecran');
+  await page.keyboard.press('Escape');
+  await retour();
+
+  await ouvrir('plein-ecran');
+  const accueil = maison.getByRole('button', { name: 'Accueil', exact: true });
+  assert.ok((await accueil.boundingBox()).height >= 44);
+  if (tactile && moteur === 'chromium') {
+    const cdp = await page.context().newCDPSession(page);
+    try {
+      const r = await accueil.boundingBox();
+      const x = r.x + r.width / 2, y = r.y + r.height / 2;
+      for (const [type, touchPoints] of [['touchStart', [{ x, y }]],
+        ['touchMove', [{ x, y: y - 45 }]], ['touchEnd', []]]) {
+        await cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+      }
+    } finally { await cdp.detach(); }
+  } else if (tactile) await accueil.tap();
+  else await accueil.click();
+  await retour();
+
+  await ouvrir('fenetres');
+  const capsule = maison.getByRole('button', { name: 'Afficher les commandes de la fenêtre' });
+  assert.equal(await capsule.isVisible(), true);
+  await (tactile ? capsule.tap() : capsule.click());
+  const fermer = maison.getByRole('button', { name: 'Fermer', exact: true });
+  await (tactile ? fermer.tap() : fermer.click());
+  await retour();
+}
+
 try {
   if (captures) await mkdir(captures, { recursive: true });
   await new Promise((ok, echec) => {
@@ -136,6 +190,7 @@ try {
                 assert.equal(await page.evaluate(() => document.activeElement.dataset.energieChamp), 'tarif');
               }
             }
+            if (mode !== 'avant') await verifierFermeture(page, moteur, format !== 'bureau');
             assert.deepEqual(erreurs, []);
             console.log(moteur, format, theme, 'OK');
           } finally { await page.close(); }
