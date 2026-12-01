@@ -2,15 +2,15 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { creerApplication } from './serveur-fixture.mjs';
 import { creerJournalConnexions, decrireConnexion } from '../server/prive/journal-connexions.js';
+import { exigerNavigateur } from '../outils/navigateur.mjs';
+// Sans navigateur, la recette est ignorée (code 77) ou échoue si IPORTAIL_EXIGER_NAVIGATEUR=1.
+const { playwright: PLAYWRIGHT } = await exigerNavigateur('Accueil dans Réglages', { playwright: true });
 
-const modulePlaywright = process.env.PLAYWRIGHT_MODULE;
-if (!modulePlaywright) throw new Error('Indiquer PLAYWRIGHT_MODULE vers le module Playwright.');
-const { chromium, webkit } = createRequire(import.meta.url)(modulePlaywright);
+const { chromium, webkit } = PLAYWRIGHT;
 const dossier = await mkdtemp(join(tmpdir(), 'nexus138-navigateur-'));
 const captures = process.argv[2];
 let app, serveur;
@@ -66,7 +66,6 @@ try {
     }
   });
   const page = await contexte.newPage();
-
 
   const lanceur = page.locator('#dock [data-systeme="reglages"]');
   const reglages = page.locator('#reglages[open]');
@@ -167,7 +166,6 @@ try {
   await pageFenetre.getByRole('button', { name: 'Restaurer Réglages' }).click();
   await fenetre.locator('.trait-accueil:popover-open').waitFor();
   console.log('Réglages : défilement, activations, focus, sauvegarde et réouvertures vérifiés.');
-
 
 } finally {
   await navigateur?.close();

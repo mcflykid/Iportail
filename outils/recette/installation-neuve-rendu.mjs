@@ -8,9 +8,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { creerApplication } from '../../server/index.js';
 import { totpCode } from '../../server/auth.js';
+import { exigerNavigateur } from '../navigateur.mjs';
+// Sans navigateur, la recette est ignorée (code 77) ou échoue si IPORTAIL_EXIGER_NAVIGATEUR=1.
+const { playwright: PLAYWRIGHT } = await exigerNavigateur('Installation neuve', { playwright: true });
 
-if (!process.env.PLAYWRIGHT_MODULE) throw new Error('Renseignez PLAYWRIGHT_MODULE avec le chemin du module Playwright.');
-const importe = await import(process.env.PLAYWRIGHT_MODULE);
+const importe = PLAYWRIGHT;
 const playwright = importe.chromium ? importe : importe.default;
 const tailles = [
   ['téléphone', { width: 390, height: 844 }, true],

@@ -3,7 +3,7 @@ import test from 'node:test';
 import { once } from 'node:events';
 import { setTimeout as pause } from 'node:timers/promises';
 import { creerApplication } from './serveur-fixture.mjs';
-import { ouvrirChromium, trouverChromium } from '../outils/banc/chromium.mjs';
+import { ouvrirChromium } from '../outils/banc/chromium.mjs';
 import { creerBoutique } from '../server/prive/boutique.js';
 import { projectionPublique, valider } from '../server/disposition.js';
 import { aSurveiller, enService, statutSante } from '../web/public/widgets-sante.js';
@@ -11,6 +11,7 @@ import { obtenirRegistre } from '../outils/verifier-registre.mjs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { mkdtemp, rm } from 'node:fs/promises';
+import { chromiumPourTests, chromiumSurDemande } from '../outils/navigateur.mjs';
 
 const type = 'prive-conteneurs-sante';
 const formats = [[2, 2], [4, 2], [4, 4], [4, 6]];
@@ -66,8 +67,8 @@ test('la santé distingue le démarrage Docker, l’absence de sonde et les red�
 });
 
 test('l’atelier rend les quatre formats aux quatre échelles dans les deux thèmes', async (t) => {
-  if (process.env.AVEC_CHROMIUM !== '1') return t.skip('Chromium sur demande : AVEC_CHROMIUM=1.');
-  const executable = await trouverChromium();
+  if (!chromiumSurDemande()) return t.skip('Chromium sur demande : AVEC_CHROMIUM=1.');
+  const executable = await chromiumPourTests();
   if (!executable) return t.skip('Chromium absent.');
   const dossier = await mkdtemp(join(tmpdir(), 'nexus-sante-atelier-'));
   const app = creerApplication({

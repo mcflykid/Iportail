@@ -1,5 +1,3 @@
-// Sans navigateur désigné, cette recette ne fait rien (elle ne bloque pas `npm test`).
-if (!process.env.CHROMIUM_BIN) process.exit(0);
 // Recette de l’atelier sans ouverture de port. CHROMIUM_BIN désigne un Chromium déjà installé.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -8,9 +6,12 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { join } from 'node:path';
 import { valider } from '../server/disposition.js';
 import { creerSourcesPrivees } from '../server/prive/sources/index.js';
+import { exigerNavigateur, argumentsChromium } from '../outils/navigateur.mjs';
 
-const navigateur = process.env.CHROMIUM_BIN;
-if (!navigateur) throw new Error('Définir CHROMIUM_BIN pour lancer la recette des widgets.');
+// Sans navigateur, la recette est ignorée (code 77) ou échoue si IPORTAIL_EXIGER_NAVIGATEUR=1.
+const { chromium: CHROMIUM } = await exigerNavigateur('Widgets des services', { chromium: true });
+
+const navigateur = CHROMIUM;
 const url = (chemin) => new URL('../' + chemin, import.meta.url).href;
 const dossier = await mkdtemp(fileURLToPath(new URL('./.services-rendu-', import.meta.url)));
 const services = ['sonarr', 'radarr', 'prowlarr', 'seerr', 'gluetun', 'cloudflared', 'qbittorrent'];
@@ -215,7 +216,7 @@ if (choix) {
 document.querySelector('#resultat').textContent = erreurs.length ? JSON.stringify(erreurs) : 'OK';
 `);
   const rendu = execFileSync(navigateur, [
-    '--headless', '--single-process', '--no-sandbox', '--disable-breakpad', '--disable-crash-reporter', '--disable-gpu', '--disable-gpu-compositing',
+    '--headless', ...argumentsChromium(), '--no-sandbox', '--disable-breakpad', '--disable-crash-reporter', '--disable-gpu', '--disable-gpu-compositing',
     '--allow-file-access-from-files', '--disable-background-networking', '--window-size=1440,900',
     '--user-data-dir=' + join(dossier, 'profil'), '--virtual-time-budget=1500', '--dump-dom', pathToFileURL(page).href,
   ], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 30_000, maxBuffer: 4 * 1024 * 1024 });

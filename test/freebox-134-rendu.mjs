@@ -7,13 +7,12 @@ import { join } from 'node:path';
 import { creerApplication } from './serveur-fixture.mjs';
 import { creerSourcesPrivees } from '../server/prive/sources/index.js';
 import { cablageSimule } from './reseau-126-fixture.mjs';
+import { exigerNavigateur, argumentsChromium } from '../outils/navigateur.mjs';
+// Sans navigateur, la recette est ignorée (code 77) ou échoue si IPORTAIL_EXIGER_NAVIGATEUR=1.
+const { chromium: CHROMIUM, playwright: PLAYWRIGHT } = await exigerNavigateur('Freebox 134', { chromium: true, playwright: true });
 
-// Recette manuelle : ignorée par `npm test` (il faut un navigateur Chromium).
-if (!process.env.CHROMIUM_BIN && !process.env.PLAYWRIGHT_MODULE) process.exit(0);
-
-const { PLAYWRIGHT_MODULE, CHROMIUM_BIN } = process.env;
-assert.ok(PLAYWRIGHT_MODULE && CHROMIUM_BIN, 'Indiquer Playwright et Chromium');
-const { chromium } = await import(PLAYWRIGHT_MODULE);
+const { chromium } = PLAYWRIGHT;
+const CHROMIUM_BIN = CHROMIUM;
 const { viaMemoire } = await import('./maison-http-memoire.mjs');
 const dossier = await mkdtemp(join(tmpdir(), 'freebox-134-'));
 const captures = process.argv[2];
@@ -89,7 +88,7 @@ try {
   for (const [width, height] of [[1920, 1080], [1080, 1920], [430, 932]]) {
     for (const colorScheme of ['light', 'dark']) {
       const nom = width + 'x' + height + '-' + colorScheme;
-      const navigateur = await chromium.launch({ executablePath: CHROMIUM_BIN, args: ['--single-process', '--no-zygote'] });
+      const navigateur = await chromium.launch({ executablePath: CHROMIUM_BIN, args: argumentsChromium() });
       try {
         const contexte = await navigateur.newContext({ viewport: { width, height }, colorScheme,
           reducedMotion: 'reduce', hasTouch: width === 430 });

@@ -3,12 +3,11 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { trouverChromium } from '../../../outils/banc/chromium.mjs';
+import { exigerNavigateur } from '../../../outils/navigateur.mjs';
+// Sans navigateur, la recette est ignorée (code 77) ou échoue si IPORTAIL_EXIGER_NAVIGATEUR=1.
+const { playwright: PLAYWRIGHT } = await exigerNavigateur('Vues du Calendrier', { playwright: true });
 
-if (!process.env.PLAYWRIGHT_MODULE) {
-  console.log('Recette Calendrier ignorée : PLAYWRIGHT_MODULE doit désigner Playwright.');
-  process.exit(0);
-}
-const { chromium } = await import(process.env.PLAYWRIGHT_MODULE);
+const { chromium } = PLAYWRIGHT;
 const js = await readFile(new URL('../portail/calendrier.js', import.meta.url), 'utf8');
 const contexte = await readFile(new URL('../../../web/public/contexte-app.js', import.meta.url), 'utf8');
 const css = (await readFile(new URL('../../../web/public/jetons.css', import.meta.url), 'utf8')) + '\n'

@@ -6,9 +6,11 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { creerApplication } from './serveur-fixture.mjs';
+import { exigerNavigateur } from '../outils/navigateur.mjs';
+// Sans navigateur, la recette est ignorée (code 77) ou échoue si IPORTAIL_EXIGER_NAVIGATEUR=1.
+const { playwright: PLAYWRIGHT } = await exigerNavigateur('Vigilance Météo', { playwright: true });
 
-if (!process.env.PLAYWRIGHT_MODULE) throw new Error('Indiquer PLAYWRIGHT_MODULE vers Playwright installé hors du dépôt.');
-const { chromium, expect } = await import(process.env.PLAYWRIGHT_MODULE);
+const { chromium, expect } = PLAYWRIGHT;
 const dossier = await mkdtemp(join(tmpdir(), 'iportail-meteo-widget-'));
 const brut = JSON.parse(await readFile(new URL('./exemples/catalogue.json', import.meta.url), 'utf8'));
 const alerte = { code: 1, niveau: 'jaune', phenomene: 'Vent' };

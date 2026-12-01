@@ -9,12 +9,11 @@ import { join } from 'node:path';
 import { creerApplication } from './serveur-fixture.mjs';
 import { donnees } from './fixtures/synology-sante.js';
 import { creerSourcesPrivees } from '../server/prive/sources/index.js';
+import { exigerNavigateur, argumentsChromium } from '../outils/navigateur.mjs';
+// Sans navigateur, la recette est ignorée (code 77) ou échoue si IPORTAIL_EXIGER_NAVIGATEUR=1.
+const { playwright: PLAYWRIGHT } = await exigerNavigateur('Santé Synology', { playwright: true });
 
-// Recette manuelle : ignorée par `npm test` (il faut un navigateur, indiqué par CHROMIUM_BIN).
-if (!process.env.CHROMIUM_BIN && !process.env.PLAYWRIGHT_MODULE) process.exit(0);
-
-if (!process.env.PLAYWRIGHT_MODULE) throw new Error('Indiquer le module Playwright existant dans PLAYWRIGHT_MODULE.');
-const { chromium } = await import(process.env.PLAYWRIGHT_MODULE);
+const { chromium } = PLAYWRIGHT;
 const dossier = await mkdtemp(join(tmpdir(), 'nexus-120-donnees-'));
 const images = await mkdtemp(join(tmpdir(), 'nexus-120-captures-'));
 const utilisateur = 'recette-widgets';
@@ -129,7 +128,7 @@ const originePublique = 'http://127.0.0.1:8080';
 for (const [width, height] of [[1920, 1080], [1080, 1920]]) {
   for (const colorScheme of ['light', 'dark']) {
     const nom = width + 'x' + height + '-' + colorScheme;
-    const navigateur = await chromium.launch({ args: ['--single-process', '--no-zygote'] });
+    const navigateur = await chromium.launch({ args: argumentsChromium() });
     try {
       const contexte = await navigateur.newContext({ viewport: { width, height }, colorScheme, reducedMotion: 'reduce' });
       const page = await contexte.newPage();

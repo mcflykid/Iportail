@@ -9,13 +9,11 @@ import { Readable, Writable } from 'node:stream';
 import { setTimeout as pause } from 'node:timers/promises';
 import { creerApplication } from './serveur-fixture.mjs';
 import { avecChromium } from './chromium-94.mjs';
-import { trouverChromium } from '../outils/banc/chromium.mjs';
+import { exigerNavigateur } from '../outils/navigateur.mjs';
+// Sans navigateur, la recette est ignorée (code 77) ou échoue si IPORTAIL_EXIGER_NAVIGATEUR=1.
+const { chromium: CHROMIUM } = await exigerNavigateur('Informations', { chromium: true });
 
-// Recette manuelle : ignorée par `npm test` (il faut un navigateur Chromium).
-if (!process.env.CHROMIUM_BIN && !process.env.PLAYWRIGHT_MODULE) process.exit(0);
-
-const executable = await trouverChromium();
-assert.ok(executable, 'Indiquez un Chromium local avec CHROMIUM_BIN.');
+const executable = CHROMIUM;
 const dossier = await mkdtemp(join(tmpdir(), 'nexus-117-rendu-'));
 const origine = 'http://localhost:8081';
 const publique = 'http://localhost:8080';

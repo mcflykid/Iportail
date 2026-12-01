@@ -7,9 +7,10 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setTimeout as pause } from 'node:timers/promises';
 import { creerApplication } from './serveur-fixture.mjs';
-import { ouvrirChromium, trouverChromium } from '../outils/banc/chromium.mjs';
+import { ouvrirChromium } from '../outils/banc/chromium.mjs';
+import { chromiumPourTests } from '../outils/navigateur.mjs';
 
-const chromium = await trouverChromium();
+const chromium = await chromiumPourTests();
 // Journée fictive la plus chargée : 24 heures, 7 jours, tous les détails et deux vigilances.
 const METEO = { ville: 'Villefictive', temperature: 14, code: 2, jour: true, min: 9, max: 17, ressenti: 12,
   heures: Array.from({ length: 24 }, (_, i) => ({ h: (10 + i) % 24, code: [2, 3, 61, 1][i % 4], temperature: 14 - (i % 6), pluie: i % 5 ? 0 : 30 })),

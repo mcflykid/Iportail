@@ -8,12 +8,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { creerApplication } from './serveur-fixture.mjs';
 import { creerSourcesPrivees } from '../server/prive/sources/index.js';
+import { exigerNavigateur } from '../outils/navigateur.mjs';
+// Sans navigateur, la recette est ignorée (code 77) ou échoue si IPORTAIL_EXIGER_NAVIGATEUR=1.
+const { playwright: PLAYWRIGHT } = await exigerNavigateur('Variantes des widgets', { playwright: true });
 
-// Recette manuelle : ignorée par `npm test` (il faut un navigateur, indiqué par CHROMIUM_BIN).
-if (!process.env.CHROMIUM_BIN && !process.env.PLAYWRIGHT_MODULE) process.exit(0);
-
-if (!process.env.PLAYWRIGHT_MODULE) throw new Error('Indiquer le module Playwright existant dans PLAYWRIGHT_MODULE.');
-const { chromium, expect } = await import(process.env.PLAYWRIGHT_MODULE);
+const { chromium, expect } = PLAYWRIGHT;
 const dossier = await mkdtemp(join(tmpdir(), 'nexus-106-donnees-'));
 const images = await mkdtemp(join(tmpdir(), 'nexus-106-captures-'));
 const utilisateur = 'recette-widgets';

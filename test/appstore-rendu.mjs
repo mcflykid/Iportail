@@ -9,8 +9,11 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { creerApplication } from './serveur-fixture.mjs';
+import { exigerNavigateur } from '../outils/navigateur.mjs';
+// Sans navigateur, la recette est ignorée (code 77) ou échoue si IPORTAIL_EXIGER_NAVIGATEUR=1.
+const { playwright: PLAYWRIGHT } = await exigerNavigateur('App Store', { playwright: true });
 
-const { chromium, webkit, expect } = await import(process.env.PLAYWRIGHT_MODULE);
+const { chromium, webkit, expect } = PLAYWRIGHT;
 const captures = process.env.CAPTURES;
 if (captures) await mkdir(captures, { recursive: true });
 const ECRANS = [

@@ -6,16 +6,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 import { creerApplication } from './serveur-fixture.mjs';
-import { trouverChromium } from '../outils/banc/chromium.mjs';
 import { avecChromium } from './chromium-94.mjs';
+import { exigerNavigateur } from '../outils/navigateur.mjs';
+// Sans navigateur, la recette est ignorée (code 77) ou échoue si IPORTAIL_EXIGER_NAVIGATEUR=1.
+const { chromium: CHROMIUM } = await exigerNavigateur('Réglages 116', { chromium: true });
 
-// Recette manuelle : ignorée par `npm test` (il faut un navigateur Chromium).
-if (!process.env.CHROMIUM_BIN && !process.env.PLAYWRIGHT_MODULE) process.exit(0);
-
-assert.ok(process.env.CHROMIUM_BIN, 'Indiquer CHROMIUM_BIN vers Chromium');
 const { viaMemoire } = await import('./maison-http-memoire.mjs');
-const navigateur = await trouverChromium();
-assert.ok(navigateur, 'Indiquer CHROMIUM_BIN vers Chromium');
+const navigateur = CHROMIUM;
 const dossier = await mkdtemp(join(tmpdir(), 'nexus-116-rendu-'));
 const captures = process.argv[2];
 const origine = 'http://localhost:8081';

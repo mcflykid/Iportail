@@ -3,8 +3,11 @@ import assert from 'node:assert/strict';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { creerSourcesPrivees } from '../server/prive/sources/index.js';
+import { exigerNavigateur } from '../outils/navigateur.mjs';
+// Sans navigateur, la recette est ignorée (code 77) ou échoue si IPORTAIL_EXIGER_NAVIGATEUR=1.
+const { playwright: PLAYWRIGHT } = await exigerNavigateur('Widget Sonarr', { playwright: true });
 
-const { chromium, webkit } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const { chromium, webkit } = PLAYWRIGHT;
 const dossier = process.argv[2];
 if (dossier) await mkdir(dossier, { recursive: true });
 const avant = process.env.SONARR_AVANT === '1';

@@ -5,8 +5,11 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { creerApplication } from '../server/index.js';
+import { exigerNavigateur } from '../outils/navigateur.mjs';
+// Sans navigateur, la recette est ignorée (code 77) ou échoue si IPORTAIL_EXIGER_NAVIGATEUR=1.
+const { playwright: PLAYWRIGHT } = await exigerNavigateur('Centres de session', { playwright: true });
 
-const { chromium, webkit } = await import(process.env.PLAYWRIGHT_MODULE);
+const { chromium, webkit } = PLAYWRIGHT;
 const dossierDonnees = await mkdtemp(join(tmpdir(), 'iportail-centres-'));
 let code;
 const application = creerApplication({

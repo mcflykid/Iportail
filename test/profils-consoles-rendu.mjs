@@ -8,12 +8,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { creerApplication } from './serveur-fixture.mjs';
 import { creerSourcesPrivees } from '../server/prive/sources/index.js';
+import { exigerNavigateur, argumentsChromium } from '../outils/navigateur.mjs';
+// Sans navigateur, la recette est ignorée (code 77) ou échoue si IPORTAIL_EXIGER_NAVIGATEUR=1.
+const { playwright: PLAYWRIGHT } = await exigerNavigateur('Profils des consoles', { playwright: true });
 
-// Recette manuelle : ignorée par `npm test`.
-if (!process.env.CHROMIUM_BIN && !process.env.PLAYWRIGHT_MODULE) process.exit(0);
-
-if (!process.env.PLAYWRIGHT_MODULE) throw new Error('Indiquer le module Playwright existant dans PLAYWRIGHT_MODULE.');
-const { chromium, expect } = await import(process.env.PLAYWRIGHT_MODULE);
+const { chromium, expect } = PLAYWRIGHT;
 const dossier = await mkdtemp(join(tmpdir(), 'nexus-128-donnees-'));
 const images = await mkdtemp(join(tmpdir(), 'nexus-128-captures-'));
 const utilisateur = 'recette-widgets';
@@ -122,7 +121,7 @@ try {
     for (const colorScheme of ['light', 'dark']) {
       const navigateur = await chromium.launch({
         executablePath: process.env.CHROMIUM_BIN || undefined,
-        args: ['--single-process', '--no-zygote'],
+        args: argumentsChromium(),
       });
       try {
         const page = await navigateur.newPage({ viewport: { width, height }, colorScheme, reducedMotion: 'reduce' });

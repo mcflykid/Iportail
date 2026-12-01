@@ -7,11 +7,11 @@ import { empreinteDossiers } from '../server/statique.js';
 import { creerApplication } from './serveur-fixture.mjs';
 import { viaMemoire } from './maison-http-memoire.mjs';
 import { acces, simuler } from './appletv-simulation.js';
+import { exigerNavigateur, argumentsChromium } from '../outils/navigateur.mjs';
+// Sans navigateur, la recette est ignorée (code 77) ou échoue si IPORTAIL_EXIGER_NAVIGATEUR=1.
+const { playwright: PLAYWRIGHT } = await exigerNavigateur('Apple TV', { playwright: true });
 
-// Recette manuelle : ignorée par `npm test` (il faut un navigateur Chromium).
-if (!process.env.CHROMIUM_BIN && !process.env.PLAYWRIGHT_MODULE) process.exit(0);
-
-const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const { chromium } = PLAYWRIGHT;
 const dossier = await mkdtemp(join(tmpdir(), 'nexus135-rendu-'));
 const captures = process.argv[2];
 const version = empreinteDossiers(['web/public', 'web/admin']);
@@ -38,7 +38,7 @@ try {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...compte, code }),
   })).statut, 200);
   if (captures) await mkdir(captures, { recursive: true });
-  navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN, args: ['--single-process', '--disable-breakpad', '--disable-gpu'] });
+  navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN, args: [...argumentsChromium(), '--disable-breakpad', '--disable-gpu'] });
   // Un seul contexte pour Chromium en mode processus unique, qui contourne ici l’absence d’écoute locale.
   const contexte = await navigateur.newContext({ hasTouch: true, reducedMotion: 'reduce' });
   const page = await contexte.newPage();

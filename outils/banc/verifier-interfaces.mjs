@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
 import { setTimeout as pause } from 'node:timers/promises';
 import { creerApplication } from '../../server/index.js';
+import { CODE_IGNOREE, navigateurExige } from '../navigateur.mjs';
 
 const cache=join(homedir(),'Library/Caches/ms-playwright');
 const installations=await readdir(cache).catch(()=>[]);
@@ -13,7 +14,8 @@ const chemins=[process.env.CHROMIUM_BIN, '/Applications/Google Chrome.app/Conten
 let chrome;
 for(const chemin of chemins) { try { await access(chemin,1); chrome=chemin; break; } catch { /* candidat suivant */ } }
 if(!chrome) {
-  console.log('Banc ignoré. Chromium indisponible. CHROMIUM_BIN permet de préciser son chemin.');
+  console.log('IGNORÉE · Banc des interfaces : Chromium indisponible, CHROMIUM_BIN permet de préciser son chemin. Rien n’a été vérifié.');
+  process.exitCode = navigateurExige() ? 1 : CODE_IGNOREE;
 } else {
   const travail=await mkdtemp(join(tmpdir(),'nexus-banc-'));
   const donnees=join(travail,'donnees'), fichiers=join(travail,'fichiers');

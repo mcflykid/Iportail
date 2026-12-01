@@ -6,8 +6,11 @@ import { join } from 'node:path';
 import { creerApplication } from './serveur-fixture.mjs';
 import { demoEnedis } from '../server/prive/sources/enedis.js';
 import { DEMO_ENERGIE } from '../web/public/maison-energie.js';
+import { exigerNavigateur } from '../outils/navigateur.mjs';
+// Sans navigateur, la recette est ignorée (code 77) ou échoue si IPORTAIL_EXIGER_NAVIGATEUR=1.
+const { playwright: PLAYWRIGHT } = await exigerNavigateur('Énergie de Maison', { playwright: true });
 
-const { chromium, webkit } = await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright');
+const { chromium, webkit } = PLAYWRIGHT;
 const [captures, mode] = process.argv.slice(2);
 const dossier = await mkdtemp(join(tmpdir(), 'maison-energie-playwright-'));
 const linky = demoEnedis(Date.parse('2026-11-24T10:00:00Z'));

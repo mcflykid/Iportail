@@ -3,8 +3,11 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { creerApplication } from './serveur-fixture.mjs';
+import { exigerNavigateur } from '../outils/navigateur.mjs';
+// Sans navigateur, la recette est ignorée (code 77) ou échoue si IPORTAIL_EXIGER_NAVIGATEUR=1.
+const { playwright: PLAYWRIGHT } = await exigerNavigateur('Icône du Calendrier', { playwright: true });
 
-const { chromium, webkit } = await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright');
+const { chromium, webkit } = PLAYWRIGHT;
 const dossierDonnees = await mkdtemp(join(tmpdir(), 'iportail-calendrier-icone-'));
 const { publique, arreterModules } = creerApplication({ dossierDonnees, role: 'public', env: { DEV: '1' }, journal() {} });
 const ecarts = [];

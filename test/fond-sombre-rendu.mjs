@@ -1,9 +1,11 @@
 // PLAYWRIGHT_MODULE=/chemin/vers/playwright/index.mjs node test/fond-sombre-rendu.mjs
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { exigerNavigateur } from '../outils/navigateur.mjs';
+// Sans navigateur, la recette est ignorée (code 77) ou échoue si IPORTAIL_EXIGER_NAVIGATEUR=1.
+const { playwright: PLAYWRIGHT } = await exigerNavigateur('Fond sombre', { playwright: true });
 
-if (!process.env.PLAYWRIGHT_MODULE) throw new Error('Indiquer PLAYWRIGHT_MODULE.');
-const { chromium, webkit } = await import(process.env.PLAYWRIGHT_MODULE);
+const { chromium, webkit } = PLAYWRIGHT;
 const origine = 'https://recette.invalid';
 const pageFond = `<!doctype html><html lang="fr"><meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="stylesheet" href="/app/jetons.css"><link rel="stylesheet" href="/app/style.css">

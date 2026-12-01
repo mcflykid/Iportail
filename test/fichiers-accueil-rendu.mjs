@@ -2,12 +2,14 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { creerApplication } from './serveur-fixture.mjs';
+import { exigerNavigateur } from '../outils/navigateur.mjs';
+// Sans navigateur, la recette est ignorée (code 77) ou échoue si IPORTAIL_EXIGER_NAVIGATEUR=1.
+const { playwright: PLAYWRIGHT } = await exigerNavigateur('Fichiers sur l’accueil', { playwright: true });
 
-const { webkit } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE);
+const { webkit } = PLAYWRIGHT;
 const dossier = await mkdtemp(join(tmpdir(), 'iportail-fichiers-accueil-'));
 let app, navigateur;
 try {

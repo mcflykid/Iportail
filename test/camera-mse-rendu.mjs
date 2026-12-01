@@ -1,5 +1,4 @@
 // Essai MSE avec une mire MP4, sans réseau, navigateur ni caméra de production.
-if (!process.env.CHROMIUM_BIN) process.exit(0);
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -7,6 +6,9 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { verifierDansChromium } from './chromium-94.mjs';
+import { exigerNavigateur, CODE_IGNOREE } from '../outils/navigateur.mjs';
+// Sans navigateur, la recette est ignorée (code 77) ou échoue si IPORTAIL_EXIGER_NAVIGATEUR=1.
+const { chromium: CHROMIUM } = await exigerNavigateur('Caméra MSE', { chromium: true });
 
 const dossier = await mkdtemp(fileURLToPath(new URL('./.camera-94-', import.meta.url)));
 try {
@@ -18,8 +20,8 @@ try {
       '-c:a', 'aac', '-movflags', 'frag_every_frame+empty_moov+default_base_moof', '-f', 'mp4', 'pipe:1']);
   } catch (e) {
     if (e.code !== 'ENOENT') throw e;
-    console.log('Recette MP4 ignorée. FFmpeg indisponible, préciser FFMPEG_BIN.');
-    process.exitCode = 0;
+    console.log('IGNORÉE · Caméra MSE : FFmpeg introuvable, préciser FFMPEG_BIN. Rien n’a été vérifié.');
+    process.exitCode = CODE_IGNOREE;
   }
   if (mire) {
     const page = join(dossier, 'index.html');
@@ -51,7 +53,7 @@ try {
         resultat.textContent = lecture && annulation.aborted && !video.hasAttribute('src') ? 'OK' : 'Flux ou fermeture incorrects';
       }, { once: true });
     `);
-    const resultat = await verifierDansChromium(process.env.CHROMIUM_BIN, join(dossier, 'profil'), pathToFileURL(page).href,
+    const resultat = await verifierDansChromium(CHROMIUM, join(dossier, 'profil'), pathToFileURL(page).href,
       "document.querySelector('output')?.textContent.replace(/^En attente$/, '')");
     assert.equal(resultat, 'OK');
     console.log('Chromium · MP4 H.264 et AAC décodé via MSE, lecture muette et fermeture.');

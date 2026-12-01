@@ -6,16 +6,14 @@ import { pathToFileURL } from 'node:url';
 import { tmpdir } from 'node:os';
 import { setTimeout as pause } from 'node:timers/promises';
 import { avecChromium } from './chromium-94.mjs';
-import { trouverChromium } from '../outils/banc/chromium.mjs';
 import { viaMemoire } from './maison-http-memoire.mjs';
-
-// Recette manuelle : ignorée par `npm test` (il faut un navigateur Chromium).
-if (!process.env.CHROMIUM_BIN && !process.env.PLAYWRIGHT_MODULE) process.exit(0);
+import { exigerNavigateur } from '../outils/navigateur.mjs';
+// Sans navigateur, la recette est ignorée (code 77) ou échoue si IPORTAIL_EXIGER_NAVIGATEUR=1.
+const { chromium: CHROMIUM } = await exigerNavigateur('Maison', { chromium: true });
 
 const [racine = '.', captures = '', mode] = process.argv.slice(2);
 const avant = mode === 'avant';
-const navigateur = await trouverChromium();
-assert(navigateur, 'Indiquer CHROMIUM_BIN vers Chromium ou Chrome Headless Shell');
+const navigateur = CHROMIUM;
 const { creerApplication } = await import(pathToFileURL(resolve(racine, 'server/index.js')));
 const { empreinteDossiers, versionner } = await import(pathToFileURL(resolve(racine, 'server/statique.js')));
 const version = empreinteDossiers(['web/public', 'web/admin'].map((d) => resolve(racine, d)));

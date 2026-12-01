@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { ouvrirChromium, trouverChromium } from '../outils/banc/chromium.mjs';
+import { ouvrirChromium } from '../outils/banc/chromium.mjs';
 import { contraste, intersection, mesurerAtelier } from '../outils/banc/mesure-atelier.mjs';
+import { chromiumPourTests, chromiumSurDemande } from '../outils/navigateur.mjs';
 
 test('le banc calcule le contraste et l’intersection avec les seuils usuels', () => {
   assert.equal(contraste([255, 255, 255], [0, 0, 0]), 21);
@@ -15,8 +16,8 @@ test('le banc calcule le contraste et l’intersection avec les seuils usuels', 
 
 test('petites cartes : repère débordement, superposition, contraste, image cassée et démo', async (t) => {
   // Le navigateur de test ne se lance que sur demande (AVEC_CHROMIUM=1) : sous le bac à sable de certains outils il plante et macOS affiche des alertes « Google Chrome for Testing a quitté de manière inattendue ».
-  if (process.env.AVEC_CHROMIUM !== '1') return t.skip('Chromium sur demande : AVEC_CHROMIUM=1.');
-  const executable = await trouverChromium();
+  if (!chromiumSurDemande()) return t.skip('Chromium sur demande : AVEC_CHROMIUM=1.');
+  const executable = await chromiumPourTests();
   if (!executable) return t.skip('Chromium absent. CHROMIUM_BIN permet de préciser son chemin.');
   const profil = await mkdtemp(tmpdir() + '/nexus-mesure-');
   let chrome;
