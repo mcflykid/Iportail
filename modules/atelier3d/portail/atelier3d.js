@@ -418,8 +418,9 @@ export function ouvrirApp({ source, autorise }) {
   const fichiersSuivants = el('button', { type: 'button', texte: 'Suivante' });
   const relireFichiers = el('button', { type: 'button', texte: 'Actualiser' });
   const listeFichiers = el('ul', { classe: 'atelier3d-impressions' });
+  const envoiFichier = creerEnvoiFichier(autorise, () => void chargerFichiers('racine', 1));
   const fichiers = el('section', { id: 'atelier3d-fichiers', 'aria-labelledby': titreFichiers.id, hidden: true },
-    titreFichiers, quotaFichiers, creerEnvoiFichier(autorise, () => void chargerFichiers('racine', 1)),
+    titreFichiers, quotaFichiers, envoiFichier,
     filtreDossier, etatFichiers, retourLancement,
     el('div', { classe: 'atelier3d-actions atelier3d-pagination' }, fichiersPrecedents, fichiersSuivants, relireFichiers),
     listeFichiers);
@@ -808,6 +809,7 @@ export function ouvrirApp({ source, autorise }) {
 
   function actualiserCommandes(resultat) {
     commandes.hidden = resultat?.commandes_actives !== true;
+    envoiFichier.hidden = commandes.hidden;
     const statut = resultat?.machine?.statut;
     for (const [action, bouton] of Object.entries(boutonsCommande)) {
       bouton.hidden = resultat?.etat !== 'disponible' || !resultat.imprimante ||

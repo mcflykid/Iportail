@@ -474,6 +474,13 @@ try {
         assert.equal(await etatImpression.evaluate(n => n.scrollWidth <= n.clientWidth), true);
         const boutonPause = page.getByRole('button', { name: 'Mettre en pause', exact: true });
         assert.equal(await boutonPause.isVisible(), false);
+        const boutonCloud = page.getByRole('button', { name: 'Fichiers Cloud', exact: true });
+        const vueCloud = page.getByRole('region', { name: 'Fichiers Cloud' });
+        await activer(boutonCloud);
+        await vueCloud.getByText('<Plateau>.gcode', { exact: true }).waitFor();
+        await vueCloud.getByRole('link', { name: 'Télécharger <Plateau>.gcode' }).waitFor();
+        assert.equal(await vueCloud.getByText('Envoyer un fichier', { exact: true }).isVisible(), false);
+        await activer(page.getByRole('button', { name: 'Retour au résumé', exact: true }));
         fluxMqtt = 'muet';
         commandesActives = true;
         await activer(page.getByRole('button', { name: 'Actualiser', exact: true }));
@@ -614,9 +621,7 @@ try {
         await bobine.waitFor();
         assert.equal(await ace.getByText(/Fin du mouvement confirmée/).count(), 0);
 
-        const boutonCloud = page.getByRole('button', { name: 'Fichiers Cloud', exact: true });
         await activer(boutonCloud);
-        const vueCloud = page.getByRole('region', { name: 'Fichiers Cloud' });
         await vueCloud.getByText('<Plateau>.gcode', { exact: true }).waitFor();
         await vueCloud.getByText('0 o utilisés sur 10 Mo', { exact: true }).waitFor();
         assert.equal(await vueCloud.getByRole('heading').evaluate(n => n === document.activeElement), true);

@@ -61,17 +61,6 @@ test('Atelier 3D est installé dans la Bibliothèque privée et protège les res
     assert.equal((await fetch(admin + chemin + '&url=https://exemple.invalid/a', { headers })).status, 400);
     assert.equal((await fetch(admin + chemin, { method: 'HEAD', headers })).status, 405);
   }
-  const envoi = route + 'fichiers-cloud/envoi';
-  const fichier = Buffer.from(['G90', 'G1 X3'].join(String.fromCharCode(10)));
-  assert.equal((await fetch(admin + envoi, { method: 'POST', body: fichier })).status, 401);
-  assert.equal((await fetch(admin + envoi, { method: 'POST', headers: { ...headers, Origin: admin }, body: fichier })).status, 403);
-  const headersEnvoi = { ...headers, Origin: admin, 'X-CSRF': csrf, 'Content-Type': 'application/octet-stream' };
-  assert.equal((await fetch(admin + envoi, { method: 'POST', headers: {
-    ...headersEnvoi, 'X-Atelier-Fichier': '..%2Ffictif.gcode',
-  }, body: fichier })).status, 400);
-  assert.equal((await fetch(admin + envoi + '?url=https://exemple.invalid/a', { method: 'POST', headers: {
-    ...headersEnvoi, 'X-Atelier-Fichier': 'fictif.gcode',
-  }, body: fichier })).status, 400);
   const detail = route + 'historique/detail?ref=' + 'a'.repeat(32);
   assert.equal((await fetch(publique + detail, { headers })).status, 404);
   assert.equal((await fetch(admin + detail)).status, 401);
@@ -160,6 +149,18 @@ test('sans dossier Atelier dans la construction, Météo et le portail réponden
   assert.equal((await fetch(admin + '/health')).status, 200);
 });
 
+test('le dépôt Cloud retourne 403 si les commandes sont absentes ou à 0', async t => {
+  for (const env of [{}, { ATELIER3D_COMMANDES: '0' }]) {
+    const { admin, headers, csrf } = await demarrer(t, { env });
+    const rep = await fetch(admin + route + 'fichiers-cloud/envoi', {
+      method: 'POST', headers: { ...headers, Origin: admin, 'X-CSRF': csrf,
+        'Content-Type': 'application/octet-stream', 'X-Atelier-Fichier': 'fictif.gcode' },
+      body: Buffer.from('G90'),
+    });
+    assert.equal(rep.status, 403);
+  }
+});
+
 test('socket macOS et reconnexion sans imprimante ni transmission de son ancienne clé', async t => {
   const labo = await mkdtemp('/tmp/nx-atelier-');
   const precedent = process.env.TMPDIR;
@@ -232,8 +233,8 @@ test('socket macOS et reconnexion sans imprimante ni transmission de son ancienn
     }).listen(socket);
   `);
   await writeFile(lanceur, `#!/bin/sh\nexec "${process.execPath}" "${moteur}" "$3"\n`, { mode: 0o700 });
-  const { admin, headers, csrf } = await demarrer(t, { python: lanceur, env: {
-    ANYCUBIC_CLIENT_FILE: '/profil-fictif/client.json', ANYCUBIC_MQTT_DIR: '/mqtt-fictif',
+  const { admin, publique, headers, csrf } = await demarrer(t, { python: lanceur, env: {
+    ATELIER3D_COMMANDES: '1', ANYCUBIC_CLIENT_FILE: '/profil-fictif/client.json', ANYCUBIC_MQTT_DIR: '/mqtt-fictif',
   } });
   const reponse = await fetch(admin + route + 'etat', { headers });
   assert.equal(reponse.status, 200);
@@ -249,11 +250,19 @@ test('socket macOS et reconnexion sans imprimante ni transmission de son ancienn
   assert.equal(Buffer.from(await apercu.arrayBuffer()).subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
   assert.deepEqual(etat.imprimantes, []);
   assert.match(etat.version, /^\d+\.\d+\.\d+$/);
-  const envoi = await fetch(admin + route + 'fichiers-cloud/envoi', {
-    method: 'POST', headers: { ...headers, Origin: admin, 'X-CSRF': csrf,
-      'Content-Type': 'application/octet-stream', 'X-Atelier-Fichier': 'Pi%C3%A8ce.gcode' },
-    body: Buffer.from(['G90', 'G1 X3'].join(String.fromCharCode(10))),
-  });
+  const cheminEnvoi = route + 'fichiers-cloud/envoi';
+  const fichier = Buffer.from(['G90', 'G1 X3'].join(String.fromCharCode(10)));
+  const entetesFichier = { 'Content-Type': 'application/octet-stream', 'X-Atelier-Fichier': 'Pi%C3%A8ce.gcode' };
+  const envoyer = (url, entetes) => fetch(url, { method: 'POST', headers: entetes, body: fichier });
+  const avecSession = { ...entetesFichier, ...headers, Origin: admin };
+  const autorise = { ...avecSession, 'X-CSRF': csrf };
+  assert.equal((await envoyer(publique + cheminEnvoi, autorise)).status, 405);
+  assert.equal((await envoyer(admin + cheminEnvoi, entetesFichier)).status, 401);
+  assert.equal((await envoyer(admin + cheminEnvoi, avecSession)).status, 403);
+  assert.equal((await envoyer(admin + cheminEnvoi, { ...autorise, Origin: 'https://exemple.invalid' })).status, 403);
+  assert.equal((await envoyer(admin + cheminEnvoi, { ...autorise, 'X-Atelier-Fichier': '..%2Ffictif.gcode' })).status, 400);
+  assert.equal((await envoyer(admin + cheminEnvoi + '?url=https://exemple.invalid/a', autorise)).status, 400);
+  const envoi = await envoyer(admin + cheminEnvoi, autorise);
   assert.equal(envoi.status, 200);
   assert.deepEqual(await envoi.json(), { etat: 'indexe', reservation_liberee: true });
   const miniatureFichier = await fetch(admin + route + 'fichiers-cloud/apercu?ref=' + 'a'.repeat(32), { headers });

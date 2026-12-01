@@ -1220,6 +1220,7 @@ async def application():
     fiches = FichesFilament(dossier_prive)
     suivi = Suivi(session, ArchivesThermiques(dossier_prive), fiches)
     app = web.Application(client_max_size=TAILLE_REQUETE)
+    commandes_actives = os.environ.get("ATELIER3D_COMMANDES") == "1"
 
     async def lire_filaments(req):
         reference = req.query.get("ref")
@@ -1256,7 +1257,7 @@ async def application():
 
     app.router.add_get("/filaments", lire_filaments, allow_head=False)
     app.router.add_post("/filaments/modifier", modifier_filaments)
-    if os.environ.get("ATELIER3D_COMMANDES") == "1":
+    if commandes_actives:
         journal = JournalCommandes(donnees("private"))
 
         async def etat_pilotage(req):
@@ -1378,6 +1379,8 @@ async def application():
         return web.json_response({"png": base64.b64encode(image).decode("ascii")})
 
     async def envoi_fichier(req):
+        if not commandes_actives:
+            raise web.HTTPForbidden()
         return web.json_response(await suivi.envoi_fichier_cloud(req, dossier_prive))
 
     async def telechargement_fichier(req):
