@@ -14,6 +14,8 @@ import { chiffrer, erreur, lireArchive, MAX_ENTREES, MAX_MANIFESTE, MAX_OCTETS }
 export const IMAGE = /^sha256:[a-f0-9]{64}$/;
 const MAGIE_SQLITE = Buffer.from('SQLite format 3\0');
 const MARGE = 1024 ** 2;
+// Deux fichiers Fichiers de 4 Mio sont encodés dans le coffre, puis chiffrés et encodés ensemble.
+const LIMITE_COFFRE_SAUVEGARDE = 20 * 1024 ** 2;
 const present = chemin => lstat(chemin).catch(e => { if (e.code !== 'ENOENT') throw e; });
 const identique = (a, b) => ['dev', 'ino', 'size', 'mtimeMs', 'ctimeMs'].every(cle => a[cle] === b[cle]);
 const cheminValide = nom => typeof nom === 'string' && Buffer.byteLength(nom) <= 512 &&
@@ -71,7 +73,7 @@ async function verifierCoffre(volume, cleCoffre, travail, entree) {
     const cle = materiel.toString('utf8').trim();
     if (!/^[a-f0-9]{64}$/i.test(cle)) throw new Error();
     if (!info) return;
-    if (!info.isFile() || info.size > 2 * 1024 ** 2) throw new Error();
+    if (!info.isFile() || info.size > LIMITE_COFFRE_SAUVEGARDE) throw new Error();
     // L’ouverture du coffre réutilise la clé déjà lue et n’accède qu’à une copie privée.
     if (travail) await ecrire(cheminsDonnees(travail).coffre, blocsFichier(entree));
     creerCoffre({ dossier: travail ?? volume, env: { COFFRE_CLE: cle }, lectureStricte: true });
