@@ -1,12 +1,42 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import test from 'node:test';
 
 const lire = nom => readFile(new URL('../' + nom, import.meta.url), 'utf8');
+
+test('la sélection garde tous les modules par défaut et retire seulement les modules Python omis', async t => {
+  const dossier = await mkdtemp(join(tmpdir(), 'iportail-modules-image-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  const script = join(dossier, 'selection.sh');
+  await writeFile(script, await lire('outils/selectionner-modules-image.sh'));
+  const modules = join(dossier, 'modules');
+  const attendus = ['appletv', 'atelier3d', 'horloge', 'playstation'];
+  await Promise.all(attendus.map(nom => mkdir(join(modules, nom), { recursive: true })));
+  const selectionner = (...options) => spawnSync('sh', [script, ...options], { cwd: modules, encoding: 'utf8' });
+  assert.notEqual(selectionner('0', 'invalide', '0').status, 0);
+  assert.deepEqual((await readdir(modules)).sort(), attendus);
+  assert.equal(selectionner('1', '1', '1').status, 0);
+  assert.deepEqual((await readdir(modules)).sort(), attendus);
+  assert.equal(selectionner('0', '1', '0').status, 0);
+  assert.deepEqual((await readdir(modules)).sort(), ['atelier3d', 'horloge']);
+});
+
+test('la cible sans go2rtc précède les compilations et la cible intégrale reste la dernière', async () => {
+  const dockerfile = await lire('Dockerfile');
+  const cibles = [...dockerfile.matchAll(/^FROM \S+ AS (\S+)$/gm)].map(([, nom]) => nom);
+  assert.deepEqual(cibles, ['selection-modules', 'sans-go2rtc', 'sources-go2rtc', 'compilation-go2rtc', 'complet']);
+  const commun = dockerfile.split(' AS sans-go2rtc\n')[1].split(' AS sources-go2rtc')[0];
+  assert.match(commun, /^COPY --from=selection-modules .* \.\/modules$/m);
+  assert.match(commun, /for script in modules\/\*\/installer-image\.sh/);
+  assert.doesNotMatch(commun, /COPY --from=compilation-go2rtc/);
+  const complet = dockerfile.split('FROM sans-go2rtc AS complet\n')[1];
+  assert.match(complet, /^COPY --from=compilation-go2rtc \/go2rtc-portail /m);
+  assert.match(complet, /^COPY --from=compilation-go2rtc \/licences-go2rtc\//m);
+});
 
 test('la construction vérifie les empreintes des roues Python de chaque module', async () => {
   for (const module of ['playstation', 'appletv', 'atelier3d']) {

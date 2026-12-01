@@ -25,6 +25,7 @@ modules/*/docs/
 !outils/importer-flux-go2rtc.mjs
 !outils/verifier-image.mjs
 !outils/installer-apk-image.sh
+!outils/selectionner-modules-image.sh
 !outils/verrous/
 !outils/verrous/alpine-*.lock
 !outils/etat-prive.mjs
