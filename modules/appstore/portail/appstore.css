@@ -30,7 +30,7 @@ body.sombre .appstore-fenetre { color-scheme: dark; }
 .appstore-fenetre.app-plein-ecran .appstore-fermer { display: none; }
 
 /* Rubriques : contrôle segmenté sur UNE ligne au centre de la barre d’app (barre d’onglets de l’App Store d’iPadOS),
-   jamais en colonne ; si la place manque (téléphone, fenêtre étroite), la rangée défile horizontalement. Pastille de 44 px. */
+   jamais en colonne ; si la place manque (téléphone, fenêtre étroite), la rangée défile horizontalement. Cibles tactiles du socle. */
 .appstore-corps { display: flex; flex: 1; min-height: 0; }
 .appstore-rubriques { min-width: 0; max-inline-size: 100%; }
 .appstore-rubriques ul {
@@ -39,7 +39,7 @@ body.sombre .appstore-fenetre { color-scheme: dark; }
 }
 .appstore-rubriques li { flex: none; }
 .appstore-rubriques button {
-  display: flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 var(--espace-4);
+  display: flex; align-items: center; justify-content: center; min-height: var(--cible-tactile, var(--cible)); padding: 0 var(--espace-4);
   border: 0; border-radius: var(--rayon-pilule); color: var(--texte-principal); background: transparent;
   font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer;
 }
@@ -59,6 +59,8 @@ body.sombre .appstore-fenetre { color-scheme: dark; }
 }
 .appstore-recherche::placeholder { color: var(--texte-secondaire); }
 /* Le focus du champ suit l’anneau bicolore commun aux fenêtres du socle (style.css) : pas de second anneau sur le cadre. */
+/* Fenêtre réduite à l’échelle (iPad) : la cible tactile du socle grandit pour rester à 44 px à l’écran ; la barre la contient. */
+html body .appstore-entete.barre-fenetre.barre-app { block-size: auto; max-block-size: none; min-block-size: var(--entete-app); padding-block: 4px; }
 /* Téléphone : la recherche passe sous la barre, sur toute la largeur (comme le Calendrier). */
 @media (max-width: 640px) {
   html body .appstore-entete.barre-fenetre.barre-app { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: minmax(var(--entete-app), auto) auto; block-size: auto; max-block-size: none; padding-block-end: 8px; }
