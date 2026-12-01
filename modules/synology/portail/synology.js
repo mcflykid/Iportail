@@ -1,4 +1,4 @@
-import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
+import { equiperFenetre, fermerFenetreReduite, restaurerFenetre } from '/app/fenetres.js';
 import { el, jsonGet, svg } from '/app/dom.js';
 import { capaciteVolumes, etatBaie, formaterDebit, resumeBaies } from './synology-facade.js';
 
@@ -183,6 +183,8 @@ export async function ouvrirSynology({ source, nom, rubrique, autorise = () => d
     if (selectionInitiale) fenetre?.dispatchEvent(new CustomEvent('selection-synology', { detail: selectionInitiale }));
     return fenetre;
   }
+  // Serveur peut garder son dialogue ouvert et empêcher la restauration de Synology.
+  fermerFenetreReduite('synology');
   if (!document.querySelector('link[href="/app/modules/synology/synology.css"]'))
     document.head.append(el('link', { rel: 'stylesheet', href: '/app/modules/synology/synology.css' }));
 

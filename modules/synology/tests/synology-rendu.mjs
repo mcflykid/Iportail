@@ -78,7 +78,7 @@ const serveur = createServer(async (req, res) => {
   if (url.pathname === '/admin/api/prive/synology/dsm') return routeDsm.servir(req, res, url);
   if (url.pathname === '/app/fenetres.js') {
     res.writeHead(200, { 'content-type': 'text/javascript' });
-    return res.end(`export function restaurerFenetre(){return false} export function equiperFenetre(){}`);
+    return res.end(`export function fermerFenetreReduite(){} export function restaurerFenetre(){return false} export function equiperFenetre(){}`);
   }
   if (url.pathname === '/app/dom.js') {
     res.writeHead(200, { 'content-type': 'text/javascript' });
