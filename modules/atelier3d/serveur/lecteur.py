@@ -11,6 +11,7 @@ import secrets
 import ssl
 import sys
 import time
+from collections import Counter
 from contextlib import suppress
 from datetime import datetime, timezone
 
@@ -55,6 +56,7 @@ from impressions import (
 )
 from journal_commandes import JournalCommandes
 from lancement_cloud import prevol
+from parc import ParcMachines
 from pilotage import (PHASES_PILOTABLES, identifiant, lire_details, lire_fiche_cloud, lire_stockage,
                       transmettre_commande, transmettre_filament, transmettre_lancement, transmettre_sechage)
 from releves import MODELES_KOBRA, Releves, date, chiffre, objet
@@ -144,6 +146,8 @@ class Suivi:
         self.derniere_lecture = None
         self.derniere_actualisation = None
         self.imprimantes = {}
+        self.parc = ParcMachines()
+        self.catalogue_parc_dispo = False
         self.selection = None
         self.sel_catalogue = secrets.token_bytes(32)
         self.prochaine_mqtt = 0
@@ -344,6 +348,7 @@ class Suivi:
     async def lecture_cloud(self):
         jeton = await self.token()
         if not jeton:
+            self.parc = ParcMachines()
             self.etat = "compte_absent"
             await self.arreter_mqtt()
             return
@@ -358,6 +363,7 @@ class Suivi:
             await client.get_user_info()
             await self.arreter_mqtt()
             if self.compte_thermique(self.client) != self.compte_thermique(client):
+                self.parc = ParcMachines()
                 await self.archiver_temperatures()
                 self.changer_releves()
             self.client, self.jeton = client, jeton
@@ -367,12 +373,15 @@ class Suivi:
             raise ValueError("Catalogue invalide")
         kobras = [r for r in catalogue if isinstance(r, dict) and
                   str(r.get("model", "")).strip().casefold().removeprefix("anycubic ") in MODELES_KOBRA]
+        identifiants = Counter(chiffre(entree.get("id")) for entree in kobras)
         self.imprimantes = {
-            hashlib.blake2s(str(identifiant).encode(), key=self.sel_catalogue, digest_size=16).hexdigest(): entree
+            hashlib.blake2s(str(numero).encode(), key=self.sel_catalogue, digest_size=16).hexdigest(): entree
             for entree in sorted(kobras, key=lambda r: chiffre(r.get("id")) or 0)
-            if (identifiant := chiffre(entree.get("id"))) is not None
+            if identifiant(numero := chiffre(entree.get("id"))) and identifiants[numero] == 1
         }
         self.derniere_actualisation = date()
+        self.parc.noter(self.imprimantes, self.derniere_actualisation, time.monotonic())
+        self.catalogue_parc_dispo = True
         if self.selection not in self.imprimantes:
             self.selection = next(iter(self.imprimantes)) if len(self.imprimantes) == 1 else None
         if self.selection is None:
@@ -416,6 +425,7 @@ class Suivi:
         async with self.lock:
             if time.monotonic() >= self.prochaine:
                 self.etat = "catalogue_indisponible"
+                self.catalogue_parc_dispo = False
                 pause = 60
                 try:
                     if PROFIL != "profil_disponible":
@@ -429,6 +439,7 @@ class Suivi:
                     await self.arreter_mqtt()
                 except (AnycubicAuthError, AnycubicHTTPUnauthorized):
                     self.etat = "session_refusee"
+                    self.parc = ParcMachines()
                     await self.arreter_mqtt()
                     await self.archiver_temperatures()
                     self.client = None
@@ -448,6 +459,7 @@ class Suivi:
                     fiches = await asyncio.to_thread(self.fiches_filament.lire)
             operation = self.operation_filament()
             catalogue_actif = self.etat in ("disponible", "detail_indisponible", "kobra_ambigue")
+            parc = self.parc.public(time.monotonic(), self.catalogue_parc_dispo)
             return {"etat": self.etat, "profil": PROFIL, "mqtt": self.mqtt_etat,
                     "connexion": self.etat_connexion(time.monotonic()),
                     "derniere_lecture": self.derniere_lecture,
@@ -456,6 +468,7 @@ class Suivi:
                     "imprimantes": [{"id": ref, "nom": "Kobra S1" + (f" · {i}" if len(self.imprimantes) > 1 else "")}
                                     for i, ref in enumerate(self.imprimantes, 1)] if catalogue_actif else [],
                     "imprimante": self.selection if catalogue_actif else None,
+                    "parc": parc,
                     "relecture_s": max(0, round(self.prochaine - time.monotonic())),
                     "filament_ace": operation.public(time.monotonic()) if operation and catalogue_actif else None,
                     "apercu_impression": self.reference_apercu(),
@@ -615,6 +628,7 @@ class Suivi:
         self.pages_impressions.clear()
         self.fiches_impressions.clear()
         self.etat = "session_refusee"
+        self.parc = ParcMachines()
         await self.arreter_mqtt()
         await self.archiver_temperatures()
         self.client = None
@@ -971,6 +985,8 @@ class Suivi:
         self.cache_apercu = None
         self.cle_filament = secrets.token_bytes(32)
         self.imprimantes = {}
+        self.parc = ParcMachines()
+        self.catalogue_parc_dispo = False
         self.changer_releves()
         self.pages_impressions.clear()
         self.fiches_impressions.clear()
