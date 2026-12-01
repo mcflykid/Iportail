@@ -23,6 +23,8 @@ const temoin = '<!doctype html><html lang="fr"><meta charset="utf-8">'
   + `<article class="carte prive-carte lumieres" id="lumieres">${tete('Lumières')}<div class="lumieres-grille">`
   + '<button type="button" class="lumiere"><svg class="lumiere-ico" viewBox="0 0 24 24"><path d="M9 18h6"/></svg>'
   + '<b>Lampadaire</b><small>Éteinte</small></button></div><p class="lumieres-message">Pont injoignable</p></article>'
+  + `<article class="carte prive-carte widget-imprimante" id="imprimante">${tete('Imprimante HP')}<div class="hp-widget-encres">`
+  + '<div class="hp-widget-cartouche"><span>Noir</span><strong>50 %</strong><progress value="50" max="100"></progress></div></div></article>'
   + '</div></main></body></html>';
 
 test('toutes les cartes de widget partagent la matière et les couleurs du thème', { skip: !chromium }, async () => {
@@ -69,7 +71,11 @@ test('toutes les cartes de widget partagent la matière et les couleurs du thèm
         const lumieres = { nom: getComputedStyle(lampe.querySelector('b')).color, titre: getComputedStyle(document.querySelector('#public h3 > span')).color,
           ico: getComputedStyle(lampe.querySelector('.lumiere-ico')).stroke, tuile: getComputedStyle(lampe).color,
           message: getComputedStyle(document.querySelector('.lumieres-message')).color };
-        return JSON.stringify({ secondaire, lumieres, public: lire('public'), prive: lire('prive'), disques: lire('disques'), stats: lire('stats'), lib, etat });
+        const jauge = document.querySelector('#imprimante progress');
+        // Les pseudo-éléments de <progress> ne sont pas lisibles par getComputedStyle : on lit leurs variables résolues.
+        const resoudre = (nom) => { const i = document.createElement('i'); jauge.parentElement.append(i); i.style.color = 'var(' + nom + ')'; const c = getComputedStyle(i).color; i.remove(); return c; };
+        const encre = { valeur: resoudre('--jauge-valeur'), rail: resoudre('--jauge-rail'), fond: getComputedStyle(jauge).backgroundColor };
+        return JSON.stringify({ secondaire, lumieres, encre, public: lire('public'), prive: lire('prive'), disques: lire('disques'), stats: lire('stats'), lib, etat });
       })()`));
       // Transparent et Teinté écrivent tous les textes en blanc sur le fond, comme les widgets teintés d’iPadOS.
       const secondaire = ['transparent', 'teinte'].includes(icones) ? 'rgb(255, 255, 255)' : mesures.secondaire;
@@ -84,6 +90,10 @@ test('toutes les cartes de widget partagent la matière et les couleurs du thèm
       assert.equal(mesures.lumieres.nom, mesures.lumieres.titre, `${nom} : nom d’une lampe éteinte`);
       assert.equal(mesures.lumieres.tuile, mesures.public.texte, `${nom} : texte de la tuile de lampe`);
       assert.equal(mesures.lumieres.ico, mesures.secondaire, `${nom} : icône d’une lampe éteinte`);
+      // Jauge d’encre noire : couleur du texte du widget sur un rail dérivé de cette couleur.
+      assert.equal(mesures.encre.valeur, mesures.public.texte, `${nom} : jauge d’encre noire`);
+      assert.equal(mesures.encre.fond, mesures.encre.rail, `${nom} : rail de la jauge`);
+      assert.notEqual(mesures.encre.rail, mesures.encre.valeur, `${nom} : rail distinct de l’encre`);
       // Convention commune des messages d’absence : couleur du widget.
       if (!['transparent', 'teinte'].includes(icones)) assert.equal(mesures.lumieres.message, mesures.public.texte, `${nom} : message des Lumières`);
       assert.notEqual(mesures.etat, 'none', `${nom} : message d’état visible en petit format`);

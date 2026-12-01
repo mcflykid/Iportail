@@ -5298,13 +5298,14 @@ html.transition-app::view-transition { pointer-events: none; }
 .hp-widget-cartouche { display: grid; gap: 3px; min-width: 0; }
 .hp-widget-cartouche > span { font-size: 12px; white-space: nowrap; }
 .hp-widget-cartouche > strong { font-size: 25px; line-height: 1.15; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.hp-widget-cartouche progress { width: 100%; height: 6px; border: 0; border-radius: 3px; overflow: hidden; appearance: none; background: #ffffff28; }
-.hp-widget-cartouche progress::-webkit-progress-bar { background: #ffffff28; }
-.hp-widget-cartouche progress::-webkit-progress-value { background: #efeff4; }
-.hp-widget-cartouche progress::-moz-progress-bar { background: #efeff4; }
-.hp-widget-cartouche[data-teinte=couleur] progress::-webkit-progress-value { background: #74c7ec; }
-.hp-widget-cartouche[data-teinte=couleur] progress::-moz-progress-bar { background: #74c7ec; }
-.hp-widget-inconnue { height: 6px; border-radius: 3px; background: #ffffff28; }
+/* Jauges d’encre : encre noire = couleur du texte du widget, rail dérivé de cette couleur, lisibles en clair comme en sombre. */
+.hp-widget-cartouche { --jauge-rail: color-mix(in srgb, currentColor 16%, transparent); --jauge-valeur: currentColor; }
+.hp-widget-cartouche[data-teinte=couleur] { --jauge-valeur: color-mix(in srgb, #74c7ec 72%, currentColor); }
+.hp-widget-cartouche progress { width: 100%; height: 6px; border: 0; border-radius: 3px; overflow: hidden; appearance: none; background: var(--jauge-rail); }
+.hp-widget-cartouche progress::-webkit-progress-bar { background: var(--jauge-rail); }
+.hp-widget-cartouche progress::-webkit-progress-value { background: var(--jauge-valeur); }
+.hp-widget-cartouche progress::-moz-progress-bar { background: var(--jauge-valeur); }
+.hp-widget-inconnue { height: 6px; border-radius: 3px; background: color-mix(in srgb, currentColor 16%, transparent); }
 .hp-widget-details { display: grid; gap: 9px; grid-template-columns: repeat(2,minmax(0,1fr)); font-size: 12px; }
 .hp-widget-details > div { display: grid; gap: 4px; }
 .hp-widget-details > div > span { opacity: .7; }
