@@ -3,7 +3,7 @@
   "nom": "AirVPN",
   "portee": "privee",
   "sessionReelle": true,
-  "categorie": "Infrastructure",
+  "categorie": "Utilitaires",
   "sousTitre": "Tunnel Gluetun et compte AirVPN",
   "description": "État du VPN, sessions actives, abonnement et charge des serveurs.",
   "prerequis": ["Gluetun configuré pour le tunnel", "Clé d’API AirVPN pour les données du compte"],
