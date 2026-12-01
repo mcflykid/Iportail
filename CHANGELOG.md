@@ -6,10 +6,11 @@
 - **Apps.** PlayStation et Xbox ont chacune leur apparence. Freebox présente plus clairement l’état de la ligne. Synology affiche ses baies par pages. Serveur met en avant ce qui tourne et donne accès aux détails. (#322, #325, #330, #335)
 - **Atelier 3D, suivi.** Retrouvez le parc de Kobra, le détail d’une impression, la recherche par dates, les fiches et les tendances quotidiennes. L’Atelier signale les écarts de chauffe et propose un catalogue de filaments. (#303, #306, #308, #317, #318, #319)
 - **Atelier 3D, fichiers Cloud.** Consultez les aperçus et les originaux. Lorsque les commandes sont activées, un administrateur peut aussi déposer un G-code, renommer, déplacer ou supprimer un fichier. (#320, #323, #326, #332)
-- **Atelier 3D, ACE et caméra.** Les commandes ACE ajoutent le réglage du remplacement automatique et la configuration des bobines sans RFID. Une visionneuse privée permet de consulter la caméra d’une Kobra S1 compatible avec une session administrateur. Les commandes ACE restent désactivées par défaut. (#327, #328, #336)
+- **Atelier 3D, ACE et caméra.** Les commandes ACE ajoutent le réglage du remplacement automatique et la configuration des bobines sans RFID. Une session administrateur permet d’ouvrir la caméra d’une Kobra S1 compatible d’un clic, même quand les commandes sont désactivées. Le flux s’arrête à la fermeture ou automatiquement après trois minutes au maximum. Les commandes ACE restent désactivées par défaut. (#327, #328, #336)
 - **Aperçu visiteur.** L’éditeur permet de revoir ce que verront les visiteurs avant de publier une disposition. (#312)
 - **Suggestions de services.** Docker peut proposer des services d’après les étiquettes des conteneurs détectés. (#293)
 - **Chargement.** Plusieurs icônes ont été allégées, les centres privés et les polices des rapports sont chargés à la demande, et les ressources Web versionnées sont mieux mises en cache. (#292, #296, #300, #302, #310)
+- **Images Docker.** Une installation qui se passe des trois modules Python et de go2rtc peut utiliser une image environ 51 % plus petite sur amd64. L’image complète conserve toutes ses apps et la même taille mesurée. (#339)
 - **Stockage et vérifications.** Un outil hors ligne permet de préparer un rangement versionné et de revenir à l’ancien. Cette version ne l’active pas automatiquement. Les tests de l’aperçu visiteur et des partages ont été renforcés. (#315, #316, #333)
 
 ## 0.2.31
