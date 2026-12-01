@@ -16,6 +16,7 @@ import { lstat, opendir, statfs } from 'node:fs/promises';
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { CSP, enTetesSecurite, repondreJson, repondreErreur, lireJson, creerLimiteur, egalSansFuite, ipClient, cleAdresse, listeAutorisee, configurerHsts } from './securite.js';
+import { bornerReceptionCorps, DELAI_CORPS_REQUETE, DELAI_CORPS_TRANSFERT } from './securite.js';
 import { creerStatique, empreinteDossiers } from './statique.js';
 import { creerVersionsIcones } from './versions-icones.js';
 import { ICONES_APPS, cheminSecoursApp } from '../web/public/icones-apps.js';
@@ -1562,8 +1563,9 @@ export function creerApplication(opts = {}) {
   const cspCadreVisiteur = { csp: CSP.replace("frame-ancestors 'none'", "frame-ancestors 'self'"), cadrageMemeOrigine: true };
 
   // ---------- Routage commun ----------
-  function gestionnaire(admin) {
+  function gestionnaire(admin, depotsLongs) {
     return async (req, res) => {
+      const reception = depotsLongs ? bornerReceptionCorps(req, res) : undefined;
       try {
         if (admin && hotesAdmin.length && !hotesAdmin.includes((req.headers.host || '').toLowerCase())) return repondreErreur(res, 403);
         if (admin && relaisAdminRequis) {
@@ -1597,7 +1599,10 @@ export function creerApplication(opts = {}) {
               if (!['POST', 'DELETE', 'PUT', 'PATCH'].includes(req.method) || req.headers.origin !== origine) return repondreErreur(res, 403);
               if (!egalSansFuite(req.headers['x-csrf'] || '', session.csrf)) return repondreErreur(res, 403);
             }
-            return await module.servir(req, res, url, { sessionId: createHash('sha256').update(session.jeton).digest('hex') });
+            return await module.servir(req, res, url, {
+              sessionId: createHash('sha256').update(session.jeton).digest('hex'),
+              prolongerReception: module === modules.get('atelier3d') ? reception : undefined,
+            });
           }
         }
         const estAdmin = admin && (chemin === '/admin' || chemin.startsWith('/admin/'));
@@ -1700,8 +1705,11 @@ export function creerApplication(opts = {}) {
   }
 
   function creer(admin) {
-    const s = createServer({ maxHeaderSize: 16 * 1024 }, gestionnaire(admin));
-    s.headersTimeout = 10_000; s.requestTimeout = 15_000; s.keepAliveTimeout = 5_000; s.maxRequestsPerSocket = 200;
+    const depotsLongs = admin && env.ATELIER3D_COMMANDES === '1';
+    const headersTimeout = 10_000;
+    const requestTimeout = depotsLongs ? headersTimeout + DELAI_CORPS_TRANSFERT : DELAI_CORPS_REQUETE;
+    const s = createServer({ maxHeaderSize: 16 * 1024, headersTimeout, requestTimeout }, gestionnaire(admin, depotsLongs));
+    s.keepAliveTimeout = 5_000; s.maxRequestsPerSocket = 200;
     return s;
   }
   const admin = role === 'public' ? null : creer(true);
