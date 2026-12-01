@@ -1,4 +1,5 @@
 // Lit le fichier monté en lecture seule. Le coffre doit être hors service pendant l’import.
+import { dossierDonneesConfigure } from '../server/chemins-donnees.js';
 import { constants } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { isIP } from 'node:net';
@@ -84,7 +85,7 @@ function lireFlux(configuration) {
 
 try {
   const env = process.env;
-  const dossier = env.DATA_DIR || '/donnees';
+  const dossier = dossierDonneesConfigure(env, '/donnees');
   if (process.argv.length !== 3 || !isAbsolute(dossier) || !['unique', 'prive'].includes(env.ROLE || 'unique')) refuser();
   const flux = lireFlux(await lireConfiguration(process.argv[2]));
   const entrees = [...flux].map(([nom, adresse]) => [cleRtsp(nom), adresse]);

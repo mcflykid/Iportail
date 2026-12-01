@@ -1,5 +1,5 @@
+import { cheminsDonnees } from '../../chemins-donnees.js';
 import { creerEnvironnementPrive } from '../acces.js';
-import { join } from 'node:path';
 import { creerActualites, DEMO_ACTUALITES } from './actualites.js';
 import { APPAREILS_ACTIVITE } from './activite-tableaux.js';
 import { creerAvatars } from './avatars.js';
@@ -208,7 +208,7 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
       };
     },
     imprimante: () => creerImprimanteIPP(env, appelerHttp, Date.now,
-      { fichier: dossierDonnees ? join(dossierDonnees, 'imprimante-encre.json') : undefined }),
+      { fichier: dossierDonnees ? cheminsDonnees(dossierDonnees).imprimanteEncre : undefined }),
     playstation: () => {
       // Les identifiants OAuth enregistrés par le propriétaire restent prioritaires.
       if (env.PSN_CLIENT_ID && env.PSN_CLIENT_SECRET) return creerPlayStationNative(env, coffre, appelerNatif, Date.now, avatars.inscrire);

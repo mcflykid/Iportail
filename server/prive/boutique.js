@@ -1,6 +1,6 @@
+import { cheminsDonnees } from '../chemins-donnees.js';
 import { cadenceService } from '../../web/public/cadences-sources.js';
 import { cacheSource } from '../sources/commun.js';
-import { join } from 'node:path';
 import { ACCES } from './acces.js';
 import { SERVICES_PRIVES } from '../disposition.js';
 import { creerMoteur, definitions, validerAdresse } from '../catalogue/index.js';
@@ -100,7 +100,7 @@ function apercuRiche(id) {
 
 export function creerBoutique({ dossier, coffre, acces, privees, journal = () => {}, iconeLocale = () => generique, transport }) {
   const options = transport ?? {};
-  const moteur = creerMoteur({ dossierDefinitions: join(dossier, 'catalogue'), definitions, journal,
+  const moteur = creerMoteur({ dossierDefinitions: cheminsDonnees(dossier).catalogueSources, definitions, journal,
     ...(options.lireJson ? { lireJson: options.lireJson } : {}) });
   const catalogue = moteur.catalogue;
   const natifs = new Set(definitions.map((d) => d.id));

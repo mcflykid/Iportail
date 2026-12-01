@@ -1,3 +1,4 @@
+import { cheminsDonnees } from '../../server/chemins-donnees.js';
 import { spawn } from 'node:child_process';
 import { access, mkdtemp, rm, stat } from 'node:fs/promises';
 import { request } from 'node:http';
@@ -66,7 +67,7 @@ function appeler(socketPath, path, corps, limite = 64 * 1024) {
 export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
   const python = env.ATELIER3D_PYTHON || '/opt/atelier3d/bin/python';
   const commandesActives = env.ATELIER3D_COMMANDES === '1';
-  const volumeAtelier = () => resolve(dossierDonnees, 'atelier3d');
+  const volumeAtelier = () => resolve(cheminsDonnees(dossierDonnees).atelier);
   const environnement = volume => ({ PATH: process.env.PATH, LANG: 'C.UTF-8', ATELIER3D_DONNEES: volume,
     PYTHONNOUSERSITE: '1',
   });
@@ -74,7 +75,7 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
   let relance;
 
   async function dateCertificats() {
-    const mqtt = env.ANYCUBIC_MQTT_DIR || join(volumeAtelier(), 'private/vendor/mqtt');
+    const mqtt = env.ANYCUBIC_MQTT_DIR || resolve(cheminsDonnees(dossierDonnees).atelierMqtt);
     const fichiers = await Promise.all(certificats.map(nom => stat(join(mqtt, nom)).catch(() => null)));
     return fichiers.every(fichier => fichier?.isFile())
       ? new Date(Math.max(...fichiers.map(fichier => fichier.mtimeMs))).toISOString() : null;
@@ -239,9 +240,9 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
         if (req.headers['transfer-encoding'] || Number(req.headers['content-length'] || 0) !== 0) {
           return repondreErreur(res, 400);
         }
-        const vendor = join(volumeAtelier(), 'private/vendor');
-        if ((env.ANYCUBIC_CLIENT_FILE && resolve(env.ANYCUBIC_CLIENT_FILE) !== join(vendor, 'client.json')) ||
-            (env.ANYCUBIC_MQTT_DIR && resolve(env.ANYCUBIC_MQTT_DIR) !== join(vendor, 'mqtt'))) {
+        const { atelierClient, atelierMqtt } = cheminsDonnees(dossierDonnees);
+        if ((env.ANYCUBIC_CLIENT_FILE && resolve(env.ANYCUBIC_CLIENT_FILE) !== resolve(atelierClient)) ||
+            (env.ANYCUBIC_MQTT_DIR && resolve(env.ANYCUBIC_MQTT_DIR) !== resolve(atelierMqtt))) {
           return repondreErreur(res, 409, 'L’installation nécessite le volume géré de l’Atelier 3D.');
         }
         if (installation || ecritures) return repondreErreur(res, 409);

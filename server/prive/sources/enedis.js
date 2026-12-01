@@ -1,3 +1,4 @@
+import { cheminsDonnees } from '../../chemins-donnees.js';
 import { CADENCES } from '../../../web/public/cadences-sources.js';
 // Consommation électrique du compteur Linky, lue chez MyElectricalData (passerelle gratuite vers l'API Enedis Data-Connect),
 // comme le fait Home Assistant. Demande du propriétaire, 26 novembre 2026.
@@ -7,7 +8,6 @@ import { CADENCES } from '../../../web/public/cadences-sources.js';
 //   de la passerelle (50 appels par jour), et on garde le dernier relevé sur disque pour survivre à un redémarrage.
 // - Variantes « /cache/ » de la passerelle : elle garde une copie chiffrée et rend la lecture plus rapide.
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { lireJsonNatif } from './natif-http.js';
 
 const BASE = 'https://www.myelectricaldata.fr';
@@ -414,7 +414,7 @@ export function creerEnedis(env, { appeler = fetch, horloge = Date.now, dossier,
     contrat: () => v2 ? `/enedis/contract/${pdl}?use_cache=true` : `/contracts/${pdl}/cache/`,
     puissance: (debut, fin) => v2 ? `/enedis/power/${pdl}?start=${debut}&end=${fin}&use_cache=true` : null,
   };
-  const fichier = dossier ? join(dossier, 'enedis.json') : null;
+  const fichier = dossier ? cheminsDonnees(dossier).enedis : null;
   const tarifSaisi = () => {
     const hc = prix(env.ENEDIS_PRIX_HC), hp = prix(env.ENEDIS_PRIX_HP);
     return hc !== null && hp !== null ? { hc, hp, abonnement: prix(env.ENEDIS_ABONNEMENT) } : null;

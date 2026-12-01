@@ -1,9 +1,8 @@
+import { cheminsDonnees, dossierDonneesConfigure } from '../chemins-donnees.js';
 import { adresseValide } from './validation.js';
 import { creerCatalogue } from './catalogue.js';
 import { requeteJson, requeteJsonSession, ouvrirSession, ouvrirSessionEntete } from './transport.js';
 import { definitions as definitionsNatives } from './definitions.js';
-import { join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 function chercher(objet, chemin) {
   let valeur = objet;
@@ -50,7 +49,7 @@ const UNITES = { pourcentage: '%', octets: 'o', 'octets-par-seconde': 'o/s', 'oc
 const uniteChamp = (champ) => champ.unite ?? UNITES[champ.format];
 
 export function creerMoteur({ dossierDefinitions, definitions = [], env = process.env, journal = () => {}, resoudre, lireJson = requeteJson } = {}) {
-  const dossierStockage = dossierDefinitions ?? join(env.DATA_DIR || resolve(fileURLToPath(new URL('../../data/runtime', import.meta.url))), 'catalogue');
+  const dossierStockage = dossierDefinitions ?? cheminsDonnees(dossierDonneesConfigure(env)).catalogueSources;
   const catalogue = creerCatalogue({ dossier: dossierStockage, definitionsInitiales: [...definitionsNatives, ...definitions] });
   return {
     catalogue,

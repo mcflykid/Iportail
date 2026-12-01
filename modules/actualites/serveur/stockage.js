@@ -1,6 +1,6 @@
+import { cheminsDonnees } from '../../../server/chemins-donnees.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
-import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { abonnement, MAX_ARTICLES, MAX_FLUX } from './formats.js';
 import { LONGUEUR_RESUME, motifRecherche, normaliserRecherche, termeRecherche } from './recherche.js';
@@ -95,9 +95,8 @@ function nomVue(nom) {
 }
 
 export function ouvrirStockage(dossier, horloge) {
-  const rep = join(dossier, 'actualites');
+  const { actualites: rep, actualitesBase: fichier } = cheminsDonnees(dossier);
   mkdirSync(rep, { recursive: true, mode: 0o700 });
-  const fichier = join(rep, 'actualites.sqlite');
   // Connexions courtes : le portail et l'outil OPML partagent les mêmes transactions.
   function avecBase(action) {
     const db = new DatabaseSync(fichier);
