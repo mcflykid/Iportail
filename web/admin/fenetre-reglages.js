@@ -24,14 +24,14 @@ import { creerCatalogue, PREFIXE_FICHE, filtrerCatalogue } from './catalogue-app
 
 const PARENTS = { informations: 'general', langue: 'general', reinitialisation: 'general',
   verre: 'apparence', programmation: 'apparence', credits: 'informations', mentions: 'informations', animation: 'accessibilite',
-  texte: 'accessibilite', echeances: 'securite', pages: 'accueil', dock: 'accueil' };
+  texte: 'accessibilite', echeances: 'securite', airvpn: 'securite', pages: 'accueil', dock: 'accueil' };
 const TITRES = { general: 'Général', accessibilite: 'Accessibilité', apparence: 'Apparence',
   accueil: 'Écran d’accueil', multitache: 'Multitâche et fenêtres', recherche: 'Recherche',
   journal: 'Journal', notifications: 'Notifications', activite: 'Activité', securite: 'Code et sécurité', apps: 'Apps',
   conteneurs: 'Conteneurs', pages: 'Pages', dock: 'Dock',
   langue: 'Langue et région', reinitialisation: 'Réinitialiser',
   verre: 'Verre', programmation: 'Options d’apparence automatique', informations: 'Informations', credits: 'Crédits', mentions: 'Mentions légales', animation: 'Animation',
-  texte: 'Affichage et taille du texte', echeances: 'Accès et échéances' };
+  texte: 'Affichage et taille du texte', echeances: 'Accès et échéances', airvpn: 'AirVPN' };
 const navigationPrincipale = (id) => PARENTS[id] ? navigationPrincipale(PARENTS[id]) : id;
 const MOTS = { general: 'langue région date fuseau réinitialiser', accueil: 'icônes activités lecture Plex',
   dock: 'taille survol masquer bibliothèque', texte: 'gras taille police',
@@ -147,7 +147,7 @@ let rubriqueReduite, notificationReduite;
 export function creerFenetre(ctx) {
   let ouverte = false, courante = 'accueil', recherche = '', detailOuvert = false;
   let notificationCourante = null, notificationParente = null;
-  const sectionPrivee = id => id === 'journal';
+  const sectionPrivee = id => id === 'journal' || id === 'airvpn';
   const sectionsPriveesVisibles = () => ctx.privees() && Boolean(lireCsrf() && lireCsrf() !== 'essai');
   let infosSupervision = null, chargementSupervision = null, numeroChargementSupervision = 0;
   let donneesActivite = null, chargementActivite = null, numeroActivite = 0, periodeActivite = 'jour', appareilActivite = null, erreurActivite = false;
@@ -378,7 +378,7 @@ export function creerFenetre(ctx) {
     // les clés du coffre sont demandées au serveur seulement à ce moment-là, puis oubliées quand on masque ou quitte l'onglet.
     let reveler = false, cles = {};
     const afficherChamps = (champs, focus) => {
-      const visibles = champs.filter((champ) => champ.secret ? champ.etat !== 'absent' : champ.valeur);
+      const visibles = champs.filter((champ) => champ.secret ? champ.revelable !== false && champ.etat !== 'absent' : champ.valeur);
       const texte = (champ) => champ.secret
         ? (champ.etat !== 'absent' ? (reveler ? cles[champ.id] ?? '(fichier secret du serveur)' : '••••••••') : null)
         : champ.valeur ? (reveler ? champ.choix?.find(([id]) => id === champ.valeur)?.[1] ?? champ.valeur : '••••••••') : null;
@@ -400,9 +400,9 @@ export function creerFenetre(ctx) {
             if (reveler) masquer();
           });
         }) }));
-      const test = champs.length ? groupe(null, [ligne({ titre: 'Tester la connexion', onclick: () => void tester() })], resultatTest) : null;
-      zone.replaceChildren(...(champs.length ? [groupe('Accès à l’API', boutons, 'Ces accès sont enregistrés dans le coffre du serveur. Modifier ou effacer une clé demande le mot de passe administrateur.'), test] : []), droits);
-      if (focus && !champs.find(c => c.id === focus)?.cablage) void tester();
+      const test = champs.length && service !== 'airvpn' ? groupe(null, [ligne({ titre: 'Tester la connexion', onclick: () => void tester() })], resultatTest) : null;
+      zone.replaceChildren(...(champs.length ? [groupe('Accès à l’API', boutons, 'Ces accès sont enregistrés dans le coffre du serveur. Modifier ou effacer une clé demande le mot de passe administrateur.'), ...(test ? [test] : [])] : []), droits);
+      if (test && focus && !champs.find(c => c.id === focus)?.cablage) void tester();
       if (focus) boutons[champs.findIndex(({ id }) => id === focus) + (visibles.length ? 1 : 0)]?.focus({ preventScroll: true });
     };
     async function charger() {
@@ -1259,6 +1259,7 @@ export function creerFenetre(ctx) {
       ];
     },
     echeances() { return [reglagesEcheances()]; },
+    airvpn() { return sectionsPriveesVisibles() && moduleDisponible('airvpn') ? [accesDuService('airvpn')] : []; },
     securite() {
       const actuel = el('input', { type: 'password', autocomplete: 'current-password', 'aria-label': 'Mot de passe actuel', placeholder: 'Requis' });
       const nouveau = el('input', { type: 'password', autocomplete: 'new-password', 'aria-label': 'Nouveau mot de passe', placeholder: '12 caractères minimum' });
@@ -1376,7 +1377,8 @@ export function creerFenetre(ctx) {
             else { retour.textContent = r.donnees?.erreur || 'Échec.'; retour.classList.add('rouge'); }
           } })], 'Pour désactiver le mot de passe en essai local, saisissez le mot de passe actuel puis basculez l’interrupteur. Après réactivation, connectez-vous si votre session a expiré.'), retour,
         sauvegarde,
-        groupe(null, [lienPage(TITRES.echeances, 'echeances')]),
+        groupe(null, [lienPage(TITRES.echeances, 'echeances'),
+          ...(sectionsPriveesVisibles() && moduleDisponible('airvpn') ? [lienPage(TITRES.airvpn, 'airvpn')] : [])]),
         groupe('Double authentification', [ligne({ titre: 'Codes de secours restants', controle: secours })], 'Chaque code de secours ne sert qu’une fois, si vous perdez votre téléphone.'),
         groupe('Verrouillage automatique', [ligne({ titre: 'Durée de la session', valeur: '7 jours' })],
           'Le serveur applique cette durée fixe.'),
@@ -1411,7 +1413,7 @@ export function creerFenetre(ctx) {
   function liste() {
     const q = recherche.trim();
     const valeurs = valeursCategories(ctx.modele(), ctx.conteneursConnus().length, document.body.classList.contains('sombre'));
-    const visibles = (q ? indexe : SECTIONS).filter((s) => (!sectionPrivee(s.id) || sectionsPriveesVisibles()) && correspondRecherche(q, s.titre, s.sous, MOTS[s.id], valeurs[s.id]));
+    const visibles = (q ? indexe : SECTIONS).filter((s) => (s.id !== 'airvpn' || moduleDisponible('airvpn')) && (!sectionPrivee(s.id) || sectionsPriveesVisibles()) && correspondRecherche(q, s.titre, s.sous, MOTS[s.id], valeurs[s.id]));
     const groupes = [2, 3, 4, 5, 6].map((g) => {
       const lignes = visibles.filter((s) => s.groupe === g).map((s) =>
         ligne({ pict: s.pict, couleur: s.couleur, titre: s.titre, sousTitre: s.sous,
