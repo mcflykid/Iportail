@@ -60,7 +60,6 @@ function listeMesures(nom, balise, classe, lignes) {
     'aria-label': nom, 'data-cle': 'inventaire-' + nom, tabindex: '0' }, liste);
 }
 
-
 export async function ouvrirApp({ autorise = () => document.body.classList.contains('session-ouverte'), source } = {}) {
   if (!autorise() || document.body.classList.contains('edition')) return null;
   if (restaurerFenetre('serveur')) return document.querySelector('dialog.serveur-fenetre[open]');
@@ -218,6 +217,10 @@ export async function ouvrirApp({ autorise = () => document.body.classList.conta
     const dedans = zone.contains(actif) || onglets.contains(actif);
     const cle = zone.contains(actif) ? actif.dataset?.cle : null;
     const defilement = corps.scrollTop;
+    const positions = new Map();
+    if (!focus) for (const inventaire of zone.querySelectorAll('.srv-inventaire-long')) {
+      positions.set(inventaire.dataset.cle, inventaire.scrollTop);
+    }
     const s = donnees ? lireServeur(donnees) : null;
     dialogue.dataset.vue = vue;
     corps.setAttribute('aria-busy', String(vue === 'chargement'));
@@ -251,6 +254,9 @@ export async function ouvrirApp({ autorise = () => document.body.classList.conta
       (cible || onglets.contains(actif) && boutons.get(actif.dataset.rubrique) || zone.querySelector('h2[tabindex]') || titre).focus({ preventScroll: true });
     }
     corps.scrollTop = focus ? 0 : defilement;
+    if (positions.size) for (const inventaire of zone.querySelectorAll('.srv-inventaire-long')) {
+      inventaire.scrollTop = positions.get(inventaire.dataset.cle) ?? 0;
+    }
     // Retour d'un détail : la tuile qui l'avait ouvert reprend le focus et revient dans la zone visible.
     if (focus === 'declencheur' && zone.contains(document.activeElement)) document.activeElement.scrollIntoView?.({ block: 'nearest' });
   }
