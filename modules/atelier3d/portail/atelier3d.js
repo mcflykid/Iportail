@@ -5,6 +5,7 @@ import { carteThermique } from './thermique.js';
 import { creerAlertesThermiques } from './alertes-thermiques.js';
 import { creerTendances } from './tendances.js';
 import { creerParc } from './parc.js';
+import { creerApercuFichier, lienTelecharger } from './consultation-fichiers.js';
 import { creerCatalogueFilaments } from './filaments.js';
 import { PLAGE_PAR_DEFAUT, PLAGES_HISTORIQUE, rechercherHistorique, TAILLE_PAGE } from './historique.js';
 
@@ -403,6 +404,7 @@ export function ouvrirApp({ source, autorise }) {
   const dialogueFiche = el('dialog', { classe: 'atelier3d-confirmation atelier3d-carte atelier3d-fiche-historique',
     'aria-labelledby': titreFiche.id }, titreFiche, etatFiche, contenuFiche,
     el('div', { classe: 'atelier3d-actions' }, fermerFiche));
+  const apercuFichier = creerApercuFichier();
   const titreFichiers = el('h2', { id: 'atelier3d-titre-fichiers', tabindex: '-1', texte: 'Fichiers Cloud' });
   const etatFichiers = el('p', { role: 'status' });
   const retourLancement = el('p', { role: 'status' });
@@ -443,7 +445,7 @@ export function ouvrirApp({ source, autorise }) {
   dialogue.append(barre, corps);
   const tendances = creerTendances(RACINE, () => visible && autorise() && dernier?.imprimante, nombre, duree);
   const catalogueFilaments = creerCatalogueFilaments(() => visible && autorise(), () => charger());
-  document.body.append(dialogue, confirmation, dialogueFiche, tendances.dialogue, catalogueFilaments.dialogue);
+  document.body.append(dialogue, confirmation, dialogueFiche, tendances.dialogue, catalogueFilaments.dialogue, apercuFichier.dialogue);
 
   const vues = new Map([
     [parc.element, [boutonParc, parc.titre]], [historique, [boutonHistorique, titreHistorique]],
@@ -473,8 +475,10 @@ export function ouvrirApp({ source, autorise }) {
       reinitialiserRecherche();
       void chargerHistorique(1);
     }
-    if (fichiers.hidden) requeteFichiers?.abort();
-    else void chargerFichiers('racine', 1);
+    if (fichiers.hidden) {
+      apercuFichier.fermer();
+      requeteFichiers?.abort();
+    } else void chargerFichiers('racine', 1);
     (vue === suivi ? origine : vues.get(vue)[1]).focus();
   }
   boutonReglages.addEventListener('click', () => montrer(reglages));
@@ -553,6 +557,7 @@ export function ouvrirApp({ source, autorise }) {
 
   async function chargerFichiers(reference, page) {
     if (fichiers.hidden || !visible || !autorise()) return;
+    apercuFichier.fermer();
     requeteFichiers?.abort();
     const controle = new AbortController();
     requeteFichiers = controle;
@@ -586,15 +591,23 @@ export function ouvrirApp({ source, autorise }) {
       quotaFichiers.textContent = r.quota
         ? tailleFichier(r.quota.utilise) + ' utilisés sur ' + tailleFichier(r.quota.total)
         : 'Quota indisponible.';
-      listeFichiers.replaceChildren(...r.fichiers.map(fichier => el('li', {},
-        el('strong', { texte: fichier.nom }),
-        el('span', { texte: [tailleFichier(fichier.octets), fichier.gcode_associe && 'G-code associé'].filter(Boolean).join(' · ') }),
-        fichier.ajoute_le ? horodatage(fichier.ajoute_le) : null,
-        dernier?.commandes_actives && fichier.gcode_associe && /\.gcode$/i.test(fichier.nom)
-          ? el('div', { classe: 'atelier3d-actions' }, el('button', { type: 'button',
-              texte: 'Préparer l’impression', 'aria-label': 'Préparer l’impression de ' + fichier.nom,
-              'aria-haspopup': 'dialog', onclick: event => void preparerLancement(fichier, event.currentTarget) }))
-          : null)));
+      listeFichiers.replaceChildren(...r.fichiers.map(fichier => {
+        const actions = [
+          fichier.apercu && el('button', { type: 'button', texte: 'Afficher l’aperçu',
+            'aria-label': 'Aperçu de ' + fichier.nom, 'aria-haspopup': 'dialog',
+            onclick: event => apercuFichier.ouvrir(fichier, event.currentTarget) }),
+          fichier.telechargeable && lienTelecharger(fichier),
+          dernier?.commandes_actives && fichier.gcode_associe && /\.gcode$/i.test(fichier.nom)
+            && el('button', { type: 'button', texte: 'Préparer l’impression',
+              'aria-label': 'Préparer l’impression de ' + fichier.nom,
+              'aria-haspopup': 'dialog', onclick: event => void preparerLancement(fichier, event.currentTarget) }),
+        ].filter(Boolean);
+        return el('li', {},
+          el('strong', { texte: fichier.nom }),
+          el('span', { texte: [tailleFichier(fichier.octets), fichier.gcode_associe && 'G-code associé'].filter(Boolean).join(' · ') }),
+          fichier.ajoute_le ? horodatage(fichier.ajoute_le) : null,
+          actions.length ? el('div', { classe: 'atelier3d-actions' }, actions) : null);
+      }));
     } catch {
       if (!controle.signal.aborted && visible && !fichiers.hidden && autorise()) {
         etatFichiers.textContent = 'Les fichiers Cloud sont indisponibles.';
@@ -1301,6 +1314,7 @@ export function ouvrirApp({ source, autorise }) {
       if (!visible) {
         if (confirmation.open) confirmation.close('annuler');
         catalogueFilaments.fermer();
+        apercuFichier.fermer();
         tendances.fermer();
         fermerDetail();
         requete?.abort();
@@ -1324,6 +1338,8 @@ export function ouvrirApp({ source, autorise }) {
     tendances.dialogue.remove();
     catalogueFilaments.fermer();
     catalogueFilaments.dialogue.remove();
+    apercuFichier.fermer();
+    apercuFichier.dialogue.remove();
     requeteHistorique?.abort();
     requeteFichiers?.abort();
     clearInterval(minuterie);

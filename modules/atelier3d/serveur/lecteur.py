@@ -14,6 +14,7 @@ import time
 from collections import Counter
 from contextlib import suppress
 from datetime import datetime, timezone
+from urllib.parse import quote
 
 import aiohttp
 from aiohttp import web
@@ -46,9 +47,10 @@ from anycubic_cloud_api.helpers.helpers import (
 from anycubic_cloud_api.models.auth import AnycubicAuthMode
 from apercu_impression import telecharger_apercu, url_apercu
 from archives_thermiques import ArchivesThermiques
+from consultation_fichiers import LIMITE_OCTETS, origine_stockage, ouvrir_telechargement, url_telechargement
 from etat_impression import PHASES_ACTIVES, TERMINAUX
 from fiches_filament import FABRICANT, ID as ID_FICHE_FILAMENT, TAILLE_REQUETE, FichesFilament
-from fichiers_cloud import BibliothequeCloud
+from fichiers_cloud import BibliothequeCloud, entier
 from filament_ace import ORDRES_FILAMENT, OperationFilament, emplacement_admis, prevol_filament
 from impressions import (
     CHAMPS_FICHE, TAILLE_PAGE, compteurs, detail_correspond, detail_historique,
@@ -163,6 +165,7 @@ class Suivi:
         self.cle_apercu = secrets.token_bytes(32)
         self.cache_apercu = None
         self.apercu_en_cours = False
+        self.telechargement_en_cours = False
         self.cle_filament = secrets.token_bytes(32)
 
     def recevoir_mqtt(self, rapport, instant):
@@ -742,6 +745,101 @@ class Suivi:
             except Exception:
                 return {"etat": "catalogue_indisponible"}
 
+    def contexte_fichiers(self):
+        if (self.client is None or self.bibliotheque_cloud is None
+                or self.etat in ("compte_absent", "session_refusee", "profil_invalide")):
+            return None
+        identite, _ = self.bibliotheque_cloud
+        return self.bibliotheque_cloud if identite == (self.client, self.client.revision) else None
+
+    async def lire_apercu_fichier(self, reference):
+        if self.apercu_en_cours:
+            return None
+        self.apercu_en_cours = True
+        try:
+            async with asyncio.timeout(22):
+                async with self.lock:
+                    contexte = self.contexte_fichiers()
+                    if not contexte:
+                        return None
+                    catalogue = contexte[1].catalogue
+                    fichier = catalogue.fichier_interne(reference)
+                    media = catalogue.media_interne(reference)
+                    if not fichier or not media:
+                        return None
+                    image, _ = media
+                    if not image and fichier[1]:
+                        detail = objet(await self.lire_cloud_bornee(lire_stockage, API_ENDPOINT.project_gcode_info_fdm,
+                                                                    query={"id": str(fichier[1])}))
+                        if (entier(detail.get("file_id"), 2**53 - 1) == fichier[0]
+                                and entier(detail.get("gcode_id"), 2**53 - 1) == fichier[1]):
+                            image = url_apercu(detail)
+                if origine_stockage(image) and contexte is self.contexte_fichiers():
+                    contenu = await telecharger_apercu(image)
+                    if (contexte is self.contexte_fichiers()
+                            and catalogue.fichier_interne(reference) == fichier
+                            and catalogue.media_interne(reference) == media):
+                        return contenu
+        except (aiohttp.ClientError, TimeoutError, ValueError, AnycubicRateLimited):
+            return None
+        finally:
+            self.apercu_en_cours = False
+        return None
+
+    async def telecharger_fichier(self, reference, req):
+        if self.telechargement_en_cours:
+            raise web.HTTPConflict()
+        self.telechargement_en_cours = True
+        response = None
+        try:
+            async with asyncio.timeout(22):
+                async with self.lock:
+                    contexte = self.contexte_fichiers()
+                    if not contexte:
+                        raise web.HTTPNotFound()
+                    catalogue = contexte[1].catalogue
+                    fichier = catalogue.fichier_interne(reference)
+                    media = catalogue.media_interne(reference)
+                    if not fichier or not media:
+                        raise web.HTTPNotFound()
+                    _, annonce = media
+                    if annonce is not None and not 0 < annonce <= LIMITE_OCTETS:
+                        raise web.HTTPNotFound()
+
+                    async def lire(endpoint, **donnees):
+                        return await self.lire_cloud_bornee(lire_stockage, endpoint, **donnees)
+
+                    url = await url_telechargement(lire, fichier[0])
+            if not url or contexte is not self.contexte_fichiers():
+                raise web.HTTPNotFound()
+            async with ouvrir_telechargement(url, annonce) as (blocs, taille):
+                if contexte is not self.contexte_fichiers():
+                    raise web.HTTPNotFound()
+                nom = quote(fichier[3], safe="", errors="replace")
+                response = web.StreamResponse(headers={
+                    "Content-Type": "application/octet-stream", "Content-Length": str(taille),
+                    "Content-Disposition": f"attachment; filename=\"fichier-cloud\"; filename*=UTF-8''{nom}",
+                })
+                await response.prepare(req)
+                recus = 0
+                async for bloc in blocs:
+                    recus += len(bloc)
+                    if recus > taille or contexte is not self.contexte_fichiers():
+                        raise ConnectionResetError("Transfert interrompu")
+                    await response.write(bloc)
+                if recus != taille:
+                    raise ConnectionResetError("Transfert incomplet")
+                await response.write_eof()
+                return response
+        except (aiohttp.ClientError, TimeoutError, ValueError, OSError, AnycubicRateLimited):
+            if response is not None and response.prepared:
+                if req.transport:
+                    req.transport.close()
+                return response
+            raise web.HTTPNotFound() from None
+        finally:
+            self.telechargement_en_cours = False
+
     def lancement_disponible(self):
         travail = self.travail_mqtt
         occupe = travail and travail[0] == "busy" and time.monotonic() - travail[1] < 90
@@ -1189,6 +1287,21 @@ async def application():
             raise web.HTTPBadRequest()
         return web.json_response(await suivi.lire_detail_historique(reference))
 
+    def reference_fichier(req):
+        reference = req.query.get("ref", "")
+        if len(req.query) != 1 or not re.fullmatch(r"[a-f0-9]{32}", reference):
+            raise web.HTTPBadRequest()
+        return reference
+
+    async def apercu_fichier(req):
+        image = await suivi.lire_apercu_fichier(reference_fichier(req))
+        if not image:
+            raise web.HTTPNotFound()
+        return web.json_response({"png": base64.b64encode(image).decode("ascii")})
+
+    async def telechargement_fichier(req):
+        return await suivi.telecharger_fichier(reference_fichier(req), req)
+
     async def fichiers_cloud(req):
         ref = req.query.get("dossier", "")
         page = chiffre(req.query.get("page"))
@@ -1234,6 +1347,8 @@ async def application():
     app.router.add_get("/tendances", tendances, allow_head=False)
     app.router.add_get("/historique/detail", detail_impression, allow_head=False)
     app.router.add_get("/fichiers-cloud", fichiers_cloud, allow_head=False)
+    app.router.add_get("/fichiers-cloud/apercu", apercu_fichier, allow_head=False)
+    app.router.add_get("/fichiers-cloud/telechargement", telechargement_fichier, allow_head=False)
     app.router.add_post("/compte", compte)
     app.router.add_post("/reconnexion", reconnexion)
     app.router.add_post("/imprimante", imprimante)

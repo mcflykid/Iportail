@@ -23,8 +23,10 @@ PHASES_PILOTABLES = {
 HISTORIQUE_DETAIL_CLOUD = AnycubicAPIEndpoint(HTTP_METHODS.GET, "/v5/project/printHistory/detail")
 DOSSIERS_CLOUD = AnycubicAPIEndpoint(HTTP_METHODS.GET, "/v5/cloud-file/folder/list")
 FICHIERS_DOSSIER_CLOUD = AnycubicAPIEndpoint(HTTP_METHODS.POST, "/work/index/userFiles")
+TELECHARGEMENTS_CLOUD = AnycubicAPIEndpoint(HTTP_METHODS.POST, "/work/index/getDownloadUrls")
 LECTURES_FICHIERS = {DOSSIERS_CLOUD: "GET", FICHIERS_DOSSIER_CLOUD: "POST", API_ENDPOINT.user_store: "POST",
-                     API_ENDPOINT.project_gcode_info_fdm: "GET", API_ENDPOINT.printer_get_printers: "GET"}
+                     API_ENDPOINT.project_gcode_info_fdm: "GET", API_ENDPOINT.printer_get_printers: "GET",
+                     TELECHARGEMENTS_CLOUD: "POST"}
 
 
 async def _requete_cloud(methode, endpoint, en_tetes, *, query=None, corps=None):

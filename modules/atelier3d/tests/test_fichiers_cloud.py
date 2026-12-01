@@ -32,7 +32,7 @@ class CatalogueTest(unittest.TestCase):
         self.assertEqual(len(page["fichiers"]), 1)
         self.assertFalse(page["suite"])
         vue = page["fichiers"][0]
-        self.assertEqual(set(vue), {"reference", "nom", "octets", "ajoute_le", "gcode_associe"})
+        self.assertEqual(set(vue), {"reference", "nom", "octets", "ajoute_le", "gcode_associe", "apercu", "telechargeable"})
         self.assertEqual(vue["nom"], "<Étiquette>.gcode")
         self.assertEqual(vue["octets"], 0)
         self.assertTrue(vue["gcode_associe"])

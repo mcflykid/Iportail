@@ -5,6 +5,8 @@ import re
 import time
 from collections import defaultdict, deque
 from datetime import datetime, timezone
+from apercu_impression import url_apercu
+from consultation_fichiers import LIMITE_OCTETS
 from pilotage import DOSSIERS_CLOUD, FICHIERS_DOSSIER_CLOUD
 from anycubic_cloud_api.const.api_endpoints import API_ENDPOINT
 
@@ -43,6 +45,7 @@ class CatalogueCloud:
         self.cle = cle
         self.refs_dossiers = {"racine": 0}
         self.refs_fichiers = {}
+        self.medias = {}
 
     def reference(self, domaine, identifiant):
         return hashlib.blake2s(f"{domaine}:{identifiant}".encode(), key=self.cle, digest_size=16).hexdigest()
@@ -53,9 +56,13 @@ class CatalogueCloud:
     def fichier_interne(self, reference):
         return self.refs_fichiers.get(reference)
 
+    def media_interne(self, reference):
+        return self.medias.get(reference)
+
     def dossiers(self, lignes):
         self.refs_dossiers = {"racine": 0}
         self.refs_fichiers = {}
+        self.medias = {}
         if not isinstance(lignes, list) or len(lignes) > DOSSIERS_MAX:
             raise ValueError("Arborescence Cloud invalide")
         enfants = defaultdict(list)
@@ -86,6 +93,7 @@ class CatalogueCloud:
 
     def fichiers(self, lignes, dossier):
         self.refs_fichiers = {}
+        self.medias = {}
         if not isinstance(lignes, list) or len(lignes) > TAILLE_PAGE:
             raise ValueError("Page Cloud invalide")
         fichiers = []
@@ -104,8 +112,12 @@ class CatalogueCloud:
                 continue
             gcode = entier(ligne.get("gcode_id"), 2**53 - 1) or None
             self.refs_fichiers[ref] = (identifiant, gcode, dossier, nom)
+            image = url_apercu({"img": ligne.get("thumbnail")}) or url_apercu(ligne)
+            octets = entier(ligne.get("size"), 2**53 - 1)
+            self.medias[ref] = (image, octets)
             date = entier(ligne.get("time"), 253_402_300_799)
-            fichiers.append({"reference": ref, "nom": nom, "octets": entier(ligne.get("size"), 2**53 - 1),
+            fichiers.append({"reference": ref, "nom": nom, "octets": octets, "apercu": image is not None or gcode is not None,
+                             "telechargeable": octets is None or 0 < octets <= LIMITE_OCTETS,
                              "ajoute_le": datetime.fromtimestamp(date, timezone.utc).isoformat() if date else None,
                              "gcode_associe": gcode is not None})
         return {"fichiers": fichiers, "suite": len(lignes) == TAILLE_PAGE}

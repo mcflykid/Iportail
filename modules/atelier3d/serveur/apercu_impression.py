@@ -5,6 +5,7 @@ import re
 from urllib.parse import urlsplit
 
 import aiohttp
+from yarl import URL
 
 from anycubic.http_transport import ResolveurPublic
 from anycubic_cloud_api.const.const import PROJECT_IMAGE_URL_BASE
@@ -65,7 +66,7 @@ async def telecharger_apercu(url):
         connecteur = aiohttp.TCPConnector(resolver=resolveur, use_dns_cache=False)
         async with aiohttp.ClientSession(connector=connecteur, trust_env=False, auto_decompress=False,
                                          timeout=aiohttp.ClientTimeout(total=7)) as client:
-            async with client.get(url, allow_redirects=False, headers={"Accept-Encoding": "identity"}) as reponse:
+            async with client.get(URL(url, encoded=True), allow_redirects=False, headers={"Accept-Encoding": "identity"}) as reponse:
                 return await lire_png(reponse)
     except (aiohttp.ClientError, TimeoutError, ValueError):
         return None
