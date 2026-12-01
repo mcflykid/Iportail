@@ -1,4 +1,5 @@
 import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
+import { actionBarre, equiperBarreApp } from '/app/barre-app.js';
 import { el, jsonGet } from '/app/dom.js';
 import { api } from '/app/connexion.js';
 import { carteThermique } from './thermique.js';
@@ -350,17 +351,20 @@ export function ouvrirApp({ source, autorise }) {
   if (restaurerFenetre('atelier3d')) return document.querySelector('.atelier3d-fenetre');
   const dialogue = el('dialog', { classe: 'atelier3d-fenetre', 'aria-labelledby': 'atelier3d-titre' });
   const actualiser = el('button', { type: 'button', texte: 'Actualiser' });
-  const actualiserSuivi = el('button', { type: 'button', texte: 'Actualiser' });
+  const actualiserSuivi = actionBarre('Actualiser', 'actualiser');
   const parc = creerParc(horodatage, ouvrirDepuisParc);
   const boutonsActualiser = [actualiser, actualiserSuivi, parc.actualiser];
   const boutonParc = el('button', { type: 'button', texte: 'Parc', 'aria-controls': parc.element.id });
   const boutonReglages = el('button', { type: 'button', texte: 'Réglages', 'aria-controls': 'atelier3d-reglages' });
   const boutonHistorique = el('button', { type: 'button', texte: 'Historique', 'aria-controls': 'atelier3d-historique' });
-  const boutonFichiers = el('button', { type: 'button', texte: 'Fichiers Cloud', 'aria-controls': 'atelier3d-fichiers' });
-  const retourSuivi = el('button', { type: 'button', texte: 'Retour au résumé', hidden: true });
-  const titre = el('h1', { id: 'atelier3d-titre', texte: 'Atelier 3D' });
-  const barre = el('header', { classe: 'atelier3d-entete' }, titre, el('div', { classe: 'atelier3d-actions' },
-    retourSuivi, boutonParc, boutonHistorique, boutonFichiers, boutonReglages, actualiserSuivi));
+  const boutonFichiers = el('button', { type: 'button', texte: 'Fichiers', 'aria-controls': 'atelier3d-fichiers' });
+  const retourSuivi = el('button', { type: 'button', texte: 'Résumé', 'aria-controls': 'atelier3d-suivi', 'aria-pressed': 'true' });
+  // Barre d’app commune (#431), variante à contrôle segmenté comme le Calendrier : les rubriques au centre, toujours
+  // sur une ligne ; « Atelier 3D » reste le nom de la fenêtre pour les lecteurs d’écran.
+  const titre = el('h1', { id: 'atelier3d-titre', classe: 'sr-only', texte: 'Atelier 3D' });
+  const segments = el('div', { classe: 'atelier3d-segments', role: 'group', 'aria-label': 'Rubriques de l’Atelier 3D' },
+    retourSuivi, boutonFichiers, boutonHistorique, boutonParc, boutonReglages);
+  const barre = equiperBarreApp(el('header', { classe: 'atelier3d-entete' }, titre), { centre: segments, fin: [actualiserSuivi] });
   const statut = el('p', { role: 'status', tabindex: '-1', classe: 'atelier3d-statut', texte: 'Lecture du Cloud Anycubic…' });
   // Résumé : trois zones persistantes ; seules les cartes de mesures sont reconstruites à chaque lecture,
   // pour ne pas déplacer le focus posé sur une commande, la caméra ou le journal.
@@ -612,6 +616,7 @@ export function ouvrirApp({ source, autorise }) {
     [parc.element, [boutonParc, parc.titre]], [historique, [boutonHistorique, titreHistorique]],
     [fichiers, [boutonFichiers, titreFichiers]], [reglages, [boutonReglages, titreReglages]],
   ]);
+  for (const [bouton] of vues.values()) bouton.setAttribute('aria-pressed', 'false');
   function montrer(vue) {
     const origine = [...vues].find(([page]) => !page.hidden)?.[1][0] ?? boutonParc;
     parc.element.hidden = vue !== parc.element;
@@ -624,8 +629,8 @@ export function ouvrirApp({ source, autorise }) {
       tendances.fermer();
       catalogueFilaments.fermer();
     }
-    retourSuivi.hidden = !suivi.hidden;
-    for (const [bouton] of vues.values()) bouton.hidden = suivi.hidden;
+    retourSuivi.setAttribute('aria-pressed', String(!suivi.hidden));
+    for (const [page, [bouton]] of vues) bouton.setAttribute('aria-pressed', String(!page.hidden));
     actualiserSuivi.hidden = suivi.hidden;
     corps.scrollTop = 0;
     if (reglages.hidden) {
@@ -649,7 +654,8 @@ export function ouvrirApp({ source, autorise }) {
       fichiersImprimante.fermer();
     } else afficherSourceFichiers();
     if (vue === suivi) void apercuFile.actualiser(dernier?.imprimante);
-    (vue === suivi ? origine : vues.get(vue)[1]).focus();
+    // Le segment « Résumé » reste visible : il garde le focus ; Échap le rend à la rubrique quittée.
+    (vue !== suivi ? vues.get(vue)[1] : document.activeElement === retourSuivi ? retourSuivi : origine).focus();
   }
   // « Gérer la file » ouvre la file complète dans Fichiers Cloud, où restent l’ordre, le retrait et le lancement.
   function gererFile() {
