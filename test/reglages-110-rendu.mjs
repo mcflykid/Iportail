@@ -191,16 +191,15 @@ try {
     await clic(privees);
     assert.ok(await evaluer(`document.querySelector(${JSON.stringify(privees)}).checked`));
     await clic(privees);
+    // Refonte, étape 3a : la taille du texte se règle directement dans Accessibilité.
     await rubrique('accessibilite');
-    await clic('.ios-detail-contenu [data-destination="texte"]');
     await evaluer(`(() => {
-      const select = document.querySelector('[aria-label="Palier de taille du texte"]');
-      select.value='140'; select.dispatchEvent(new Event('change'));
+      const curseur = document.querySelector('.ios-detail-contenu input[type="range"][aria-label="Taille du texte"]');
+      curseur.value='140'; curseur.dispatchEvent(new Event('input'));
     })()`);
     await attendre(`getComputedStyle(document.documentElement).getPropertyValue('--echelle-texte') === '1.4'`);
     await rubrique('accessibilite');
-    await clic('.ios-detail-contenu .ios-switch');
-    await clic('.ios-detail-contenu [data-destination="texte"]');
+    await evaluer(`[...document.querySelectorAll('.ios-detail-contenu label')].find(n=>n.textContent==='Contraste renforcé').querySelector('input').click()`);
     await evaluer(`(() => {
       const t = [...document.querySelectorAll('.ios-detail-contenu label')].find(n=>n.textContent==='Réduire la transparence');
       if (!t.querySelector('input').checked) t.querySelector('input').click();
@@ -228,12 +227,9 @@ try {
     await theme(false);
     await attendre(`!document.body.classList.contains('sombre')`);
     await rubrique('apparence');
-    await clic('.ios-detail-contenu [data-destination="programmation"]');
-    assert.equal(await evaluer(`document.querySelector('[aria-label="Options d’apparence"]').value`), 'systeme');
-    await clic('.ios-retour');
-    await clic('.ios-detail-contenu [data-destination="verre"]');
-    assert.ok(await evaluer(`!!document.querySelector('input[aria-label="Intensité du verre"]')`));
-    await clic('.ios-retour');
+    // Refonte, étape 3a : programme automatique (en retrait) et verre sont sur le panneau Apparence.
+    assert.ok(await evaluer(`!!document.querySelector('.ios-detail-contenu [data-destination="programme-systeme"] .ios-coche')`));
+    assert.ok(await evaluer(`!!document.querySelector('.ios-detail-contenu input[aria-label="Intensité du verre"]')`));
     assert.equal(await evaluer(`document.querySelectorAll('.ios-choix-apparence input:checked').length`), 0);
     await clic('.ios-choix-apparence input[value="clair"]');
     await attendre(`!document.querySelector('[aria-label="Automatique"]').checked`);

@@ -23,8 +23,7 @@ import { serviceSansDocker } from '/app/services-modele.js';
 import { creerCatalogue, PREFIXE_FICHE, filtrerCatalogue } from './catalogue-apps.js';
 
 const PARENTS = { informations: 'general', langue: 'general', reinitialisation: 'general',
-  verre: 'apparence', programmation: 'apparence', credits: 'informations', mentions: 'informations', animation: 'accessibilite',
-  texte: 'accessibilite', echeances: 'securite', airvpn: 'securite', pages: 'accueil', dock: 'accueil' };
+  credits: 'informations', mentions: 'informations', echeances: 'securite', airvpn: 'securite', pages: 'accueil', dock: 'accueil' };
 const TITRES = { general: 'Général', accessibilite: 'Accessibilité', apparence: 'Apparence',
   accueil: 'Écran d’accueil', multitache: 'Multitâche et fenêtres', recherche: 'Recherche',
   journal: 'Journal', notifications: 'Notifications', activite: 'Activité', securite: 'Compte et sécurité', apps: 'Apps',
@@ -32,14 +31,16 @@ const TITRES = { general: 'Général', accessibilite: 'Accessibilité', apparenc
   langue: 'Langue et région', reinitialisation: 'Réinitialiser',
   verre: 'Verre', programmation: 'Options d’apparence automatique', informations: 'Informations', credits: 'Crédits', mentions: 'Mentions légales', animation: 'Animation',
   texte: 'Affichage et taille du texte', echeances: 'Accès et échéances', airvpn: 'AirVPN' };
+// Anciennes sous-pages d’une ligne, remontées dans leur rubrique (refonte, étape 3a) : les liens directs y mènent encore.
+const ANCIENNES_PAGES = { lisibilite: 'accessibilite', texte: 'accessibilite', animation: 'accessibilite', verre: 'apparence', programmation: 'apparence' };
 const navigationPrincipale = (id) => PARENTS[id] ? navigationPrincipale(PARENTS[id]) : id;
 const MOTS = { general: 'langue région date fuseau réinitialiser', accueil: 'icônes activités lecture Plex',
-  dock: 'taille survol masquer bibliothèque', texte: 'gras taille police',
-  accessibilite: 'contraste transparence étiquettes I/O', informations: 'version conteneurs stockage',
+  dock: 'taille survol masquer bibliothèque',
+  accessibilite: 'contraste transparence étiquettes I/O taille texte police gras zoom animation mouvement réduire', informations: 'version conteneurs stockage',
   credits: 'licence polices photos DejaVu', mentions: 'confidentialité conditions cookies', multitache: 'fenêtres plein écran double clic dock',
   recherche: 'Spotlight suggestions recherches récentes',
-  journal: 'connexions tentatives visites refus limitations sessions ip navigateur matériel localisation historique', notifications: 'Discord alerte supervision', activite: 'temps écran appareil lumières historique durée', apparence: 'clair sombre verre icônes',
-  echeances: 'renouvellement certificat jeton domaine accès', animation: 'réduire mouvement', securite: 'mot de passe connexion double authentification pages privées administrateur se déconnecter' };
+  journal: 'connexions tentatives visites refus limitations sessions ip navigateur matériel localisation historique', notifications: 'Discord alerte supervision', activite: 'temps écran appareil lumières historique durée', apparence: 'clair sombre automatique programme horaires soleil verre flou icônes style teinte',
+  echeances: 'renouvellement certificat jeton domaine accès', securite: 'mot de passe connexion double authentification pages privées administrateur se déconnecter' };
 
 function listeAlphabetique(entrees, nom, rendre) {
   const index = el('nav', { classe: 'ios-index', 'aria-label': 'Index alphabétique' });
@@ -186,7 +187,6 @@ export function creerFenetre(ctx) {
     // groupe 1, montré seulement dans les résultats de recherche.
     ['securite', 'cadenas', 'rouge', 1], ['journal', 'liste', 'bleu', 4], ['apps', 'grille', 'violet', 5], ['conteneurs', 'dock', 'bleu', 5],
   ].map(([id, pict, couleur, groupe]) => ({ id, titre: TITRES[id], pict, couleur, groupe }));
-  let retourTexte = PARENTS.texte;
   let appCourante = null;                       // sous-page « Apps » : null (liste), l'identifiant d'une app ou « module:<id> » (fiche du catalogue)
   let retourCatalogue = null;
   let retourFiche = null;                       // fiche du catalogue d'où l'on a ouvert les raccourcis d'une app
@@ -213,9 +213,9 @@ export function creerFenetre(ctx) {
   // Grande carte d'en-tête en haut de chaque page principale (icône, titre, description), comme dans Réglages d'iPadOS.
   const DESCRIPTIONS = {
     general: 'Informations sur le portail, langue et fuseau horaire.',
-    accessibilite: 'Animations réduites, contraste renforcé et texte en gras pour mieux lire le portail.',
+    accessibilite: 'Taille et graisse du texte, contraste, transparence, zoom et mouvement.',
     activite: 'Durées d’activité et derniers changements de vos appareils.',
-    apparence: 'Clair ou sombre, verre, taille du texte et zoom.',
+    apparence: 'Clair, sombre ou automatique, verre et style des icônes.',
     accueil: 'Icônes, widgets, Dock, pastilles et pages.',
     multitache: 'Ouverture des apps et comportement des fenêtres.',
     recherche: 'Suggestions et sources de la recherche du portail.',
@@ -223,7 +223,7 @@ export function creerFenetre(ctx) {
   };
   // Panneaux faits de listes groupées : les groupes se répartissent en colonnes quand la place le permet (voir le CSS).
   const EN_COLONNES = new Set(['general', 'accessibilite', 'apparence', 'accueil', 'multitache', 'recherche', 'securite',
-    'informations', 'langue', 'reinitialisation', 'texte', 'animation', 'programmation', 'verre', 'dock']);
+    'informations', 'langue', 'reinitialisation', 'dock']);
   // Pastilles d’origine d’un réglage : enregistré dans ce navigateur, ou imposé par le serveur (raison en infobulle).
   const pastille = (texte, type, raison) => el('span', { classe: 'ios-pastille ' + type, texte, title: raison });
   const pastilleAppareil = () => pastille('Cet appareil', 'appareil', 'Enregistré dans ce navigateur seulement');
@@ -760,7 +760,6 @@ export function creerFenetre(ctx) {
         return bouton;
       };
       return [
-        reglagesIcones(r),
         avecPastille(groupe('Widgets', [el('label', { classe: 'ios-ligne' },
           el('span', { texte: 'Rythme d’actualisation' }), choixRythmeWidgets())],
         'Certaines sources se mettent à jour moins souvent. Ce réglage s’applique à ce navigateur.'), pastilleAppareil()),
@@ -874,34 +873,34 @@ export function creerFenetre(ctx) {
     },
     accessibilite() {
       const a = ctx.modele().reglages.accessibilite;
-      return [groupe('Vision', [lienPage(TITRES.texte, 'texte', libelleTailleTexte(a.tailleTexte), 'contraste', 'bleu'),
-        lienPage(TITRES.animation, 'animation', optionAccessibilite(a, 'animations') ? 'Réduite' : 'Standard', 'activite', 'vert')]),
-      groupe('Général', [basculeAccessibilite('Contraste renforcé', a, 'contraste'),
-        basculeAccessibilite('Étiquettes I/O', a, 'etiquettesIO')])];
-    },
-    animation() {
-      const a = ctx.modele().reglages.accessibilite;
-      const pastille = el('span', { classe: 'ios-mouvement-pastille', 'aria-hidden': 'true' });
-      const apercu = el('div', { classe: 'ios-mouvement-apercu' }, pastille,
-        el('button', { type: 'button', texte: 'Jouer l’aperçu', onclick: () => {
-          pastille.getAnimations().forEach((animation) => animation.cancel());
-          if (optionAccessibilite(a, 'animations')) {
-            pastille.animate([{ opacity: .15 }, { opacity: 1 }], { duration: 260 });
-            return;
-          }
-          pastille.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(88px)' }, { transform: 'translateX(0)' }], { duration: 540 });
-        } }));
-      return [groupe('Aperçu', [apercu]), groupe('Mouvement', [basculeAccessibilite('Réduire les animations', a, 'animations')],
-        'Réduit les transitions et le mouvement des icônes.')];
-    },
-    texte() {
-      const a = ctx.modele().reglages.accessibilite;
+      // Vision (anciennement « Affichage et taille du texte ») : aperçu, taille et graisse du texte.
       const exemple = el('div', { classe: 'ios-apercu-texte' }, el('strong', { texte: 'Page d’accueil' }), el('p', { texte: 'Les titres et les libellés suivent la taille de texte choisie.' }));
       const maj = () => { exemple.style.setProperty('--texte-apercu', (a.tailleTexte ?? 100) / 100); exemple.classList.toggle('gras', a.gras); };
       maj();
-      return [groupe('Aperçu', [exemple, controleTailleTexte(a.tailleTexte, (v) => { a.tailleTexte = v; maj(); modifier(); }),
-        champLigne('Texte en gras', interrupteur(a.gras, (v) => { a.gras = v; maj(); modifier(); }))]),
-      groupe(null, [basculeAccessibilite('Réduire la transparence', a, 'transparenceReduite')], 'Réduit le flou et augmente l’opacité des surfaces.')];
+      // Mouvement (anciennement « Animation ») : un aperçu montre l’effet du réglage.
+      const point = el('span', { classe: 'ios-mouvement-pastille', 'aria-hidden': 'true' });
+      const apercu = el('div', { classe: 'ios-mouvement-apercu' }, point,
+        el('button', { type: 'button', texte: 'Jouer l’aperçu', onclick: () => {
+          point.getAnimations().forEach((animation) => animation.cancel());
+          if (optionAccessibilite(a, 'animations')) {
+            point.animate([{ opacity: .15 }, { opacity: 1 }], { duration: 260 });
+            return;
+          }
+          point.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(88px)' }, { transform: 'translateX(0)' }], { duration: 540 });
+        } }));
+      return [
+        groupe('Vision', [exemple, controleTailleTexte(a.tailleTexte, (v) => { a.tailleTexte = v; maj(); modifier(); }),
+          champLigne('Texte en gras', interrupteur(a.gras, (v) => { a.gras = v; maj(); modifier(); })),
+          basculeAccessibilite('Réduire la transparence', a, 'transparenceReduite'),
+          basculeAccessibilite('Contraste renforcé', a, 'contraste'),
+          basculeAccessibilite('Étiquettes I/O', a, 'etiquettesIO')]),
+        // Zoom de l’écran : réglage local à cet appareil (stocké dans le navigateur, jamais dans la disposition).
+        avecPastille(groupe('Zoom de l’écran', PALIERS_ZOOM.map(([id, nom]) => ligne({ titre: nom, coche: zoomEcran() === id,
+          onclick: () => { memoriserAccessibilite('zoomEcran', id); appliquerZoomEcran(); afficher(); } })),
+        'Agrandit ou réduit tout le portail, sur cet appareil seulement.'), pastilleAppareil()),
+        groupe('Mouvement', [apercu, basculeAccessibilite('Réduire les animations', a, 'animations')],
+          'Réduit les transitions et le mouvement des icônes.'),
+      ];
     },
     apparence() {
       const r = ctx.modele().reglages;
@@ -923,28 +922,12 @@ export function creerFenetre(ctx) {
       const choix = choixVisuels('Choisir une apparence',
         [['clair', 'Claire', apercu('ios-mode-clair')], ['sombre', 'Sombre', apercu('ios-mode-sombre')]],
         r.apparence, (v) => choisir(v, '.ios-choix-apparence input:checked'), true);
-      return [
-        groupe('Apparence', [choix, champLigne('Automatique', auto)],
-          'Le mode Automatique peut suivre l’appareil, le lever et le coucher du soleil ou vos horaires.'),
-        groupe(null, [
-          ...(automatique ? [lienPage(TITRES.programmation, 'programmation', null, 'contraste', 'gris')] : []),
-          lienPage(TITRES.verre, 'verre', r.intensiteVerre == null || r.intensiteVerre === 15 ? 'Par défaut' : r.intensiteVerre + ' %', 'photo', 'cyan'),
-          lienPage('Taille du texte', 'texte', libelleTailleTexte(r.accessibilite.tailleTexte), 'contraste', 'bleu'),
-          bascule('Texte en gras', r.accessibilite, 'gras'),
-        ]),
-        // Zoom de l’écran : réglage local à cet appareil (stocké dans le navigateur, jamais dans la disposition).
-        avecPastille(groupe('Zoom de l’écran', PALIERS_ZOOM.map(([id, nom]) => ligne({ titre: nom, coche: zoomEcran() === id,
-          onclick: () => { memoriserAccessibilite('zoomEcran', id); appliquerZoomEcran(); afficher(); } })),
-        'Agrandit ou réduit tout le portail, sur cet appareil seulement.'), pastilleAppareil()),
-        groupe('Options d’accessibilité', [basculeAccessibilite('Réduire les animations', r.accessibilite, 'animations')]),
-      ];
-    },
-    programmation() {
-      const r = ctx.modele().reglages, horaire = r.apparenceAuto;
-      const options = [['systeme', 'Système'], ['soleil', 'Sombre jusqu’au lever du soleil'], ['horaires', 'Programme personnalisé']];
-      // Comme iPadOS : une liste de choix à coche (plus de menu déroulant du système).
-      const choisir = (v) => { horaire.mode = v; modifier(); afficher(); };
-      const lignesProgramme = options.map(([v, nom]) => ligne({ titre: nom, coche: horaire.mode === v, onclick: () => choisir(v) }));
+      // Programme de l’apparence automatique (anciennement une sous-page) : en retrait sous « Automatique », comme Réglages Système.
+      const programme = [['systeme', 'Système'], ['soleil', 'Sombre jusqu’au lever du soleil'], ['horaires', 'Programme personnalisé']]
+        .map(([v, nom]) => ligne({ titre: nom, coche: horaire.mode === v, classe: 'retrait', destination: 'programme-' + v, onclick: () => {
+          horaire.mode = v; modifier(); afficher();
+          racine.querySelector(`[data-destination="programme-${v}"]`)?.focus({ preventScroll: true });
+        } }));
       const heure = (cle, label) => {
         const input = el('input', { type: 'time', value: horaire[cle], required: true, 'aria-label': label });
         input.addEventListener('change', () => {
@@ -958,19 +941,24 @@ export function creerFenetre(ctx) {
           }
           horaire[cle] = input.value; modifier();
         });
-        return champLigne(label, input);
+        const ligneHeure = champLigne(label, input);
+        ligneHeure.classList.add('retrait');
+        return ligneHeure;
       };
-      return [groupe('Options', lignesProgramme),
-        ...(horaire.mode === 'horaires' ? [groupe('Horaires', [heure('debut', 'Sombre à'), heure('fin', 'Claire à')])] : [])];
-    },
-    verre() {
-      const r = ctx.modele().reglages;
+      // Verre (anciennement une sous-page) : aperçu et curseur sur place.
       const verre = apercuFond(r, 'ios-verre-apercu', el('span', { texte: 'Serveur' }));
       const montrerVerre = (v) => verre.style.setProperty('--verre-apercu', v / 100);
       montrerVerre(r.intensiteVerre ?? 15);
-      return [groupe(null, [verre, curseur('Intensité du verre', 0, 100, r.intensiteVerre ?? 15, ['◇', '◆'], (v) => {
-        r.intensiteVerre = v; montrerVerre(v); modifier();
-      })])];
+      return [
+        groupe('Apparence', [choix, champLigne('Automatique', auto),
+          ...(automatique ? [...programme, ...(horaire.mode === 'horaires' ? [heure('debut', 'Sombre à'), heure('fin', 'Claire à')] : [])] : [])],
+        'Le mode Automatique peut suivre l’appareil, le lever et le coucher du soleil ou vos horaires.'),
+        groupe('Verre', [verre, curseur('Intensité du verre', 0, 100, r.intensiteVerre ?? 15, ['◇', '◆'], (v) => {
+          r.intensiteVerre = v; montrerVerre(v); modifier();
+        })]),
+        // Style des icônes : déplacé depuis Écran d’accueil, comme dans Réglages Système (décision du propriétaire).
+        reglagesIcones(r),
+      ];
     },
     notifications() {
       if (infosSupervision === null && !chargementSupervision) {
@@ -1427,7 +1415,7 @@ export function creerFenetre(ctx) {
       ];
     },
   };
-  const parentCourant = () => courante === 'texte' ? retourTexte : PARENTS[courante];
+  const parentCourant = () => PARENTS[courante];
   const sectionCourante = () => navigationPrincipale(parentCourant() || courante);
   const titreCourant = () => courante === 'apps' && !appCourante ? 'App Store d’Iportail'
     : courante === 'notifications' && notificationCourante ? titreNotification(notificationCourante, infosSupervision) || TITRES.notifications
@@ -1483,7 +1471,7 @@ export function creerFenetre(ctx) {
   const etroit = () => estCompact(racine.clientWidth) || estCompact(innerWidth);
   function aller(id) {
     if (attenteConteneur || sectionPrivee(id) && !sectionsPriveesVisibles()) return;
-    if (id === 'texte') retourTexte = courante === 'apparence' ? 'apparence' : PARENTS.texte;
+    id = ANCIENNES_PAGES[id] ?? id;
     if (id === 'notifications') { infosSupervision = null; numeroChargementSupervision += 1; chargementSupervision = null; }
     if (id === 'informations') informations = null;
     if (id !== 'activite') appareilActivite = null;
@@ -1640,7 +1628,7 @@ export function creerFenetre(ctx) {
       const sourceReduite = depuisReduction ? notificationReduite : null;
       rubriqueReduite = notificationReduite = undefined;
       // Conserve l'entrée historique de l'éditeur pour les anciens liens de navigation.
-      if (section === 'lisibilite') section = 'accessibilite';
+      section = ANCIENNES_PAGES[section] ?? section;
       // Un raccourci peut survivre à la suppression de sa page. Les pages légales ont leur propre rendu.
       if (!Object.hasOwn(detail, section) && section !== 'mentions' && section !== 'credits') section = 'general';
       if (section === 'notifications') { infosSupervision = null; numeroChargementSupervision += 1; chargementSupervision = null; }
@@ -1659,7 +1647,6 @@ export function creerFenetre(ctx) {
       diagnostic = etatsDocker = null;
       revenirAppDepuisNotification = notificationParente = null;
       focusNotificationsApp = false;
-      retourTexte = PARENTS.texte;
       courante = section;
       // Les sous-pages dynamiques restent accessibles par la navigation interne ou la reprise d’une fenêtre réduite.
       notificationCourante = sourceReduite ?? (section === 'notifications' && titreNotification(sousPage, null) ? sousPage : null);

@@ -108,6 +108,8 @@ Réglages suit la grammaire de Réglages Système (conception : `docs/superpower
 
 Les panneaux faits de listes groupées se répartissent sur deux colonnes dès que le panneau a 760 px utiles ; l’en-tête de niveau 1 est une bande compacte sur toute la largeur. Un réglage enregistré dans le navigateur porte la pastille « Cet appareil » ; un réglage imposé par le serveur porte « Géré par le serveur », avec sa raison en infobulle.
 
+Accessibilité réunit Vision (taille et graisse du texte, transparence, contraste, étiquettes I/O), Zoom de l’écran et Mouvement ; Apparence réunit le mode (avec son programme automatique en retrait), le verre et le style des icônes. Les sous-pages d’une ligne (Texte, Animation, Verre, Programmation) disparaissent : leurs anciens liens ouvrent la rubrique qui contient le réglage. « Texte en gras » et « Réduire les animations » n’existent plus qu’une fois.
+
 ## Contrôle de publication
 
 `outils/verifier-publication.mjs` signale le plan du réseau réel (192.168.0.x, passerelle comprise) dans tous les fichiers suivis, tests compris. Les dossiers `test/` et `modules/<id>/tests/` n’admettent que des plans privés fictifs listés dans l’outil (10.0.0.x, 10.20.30.x, 10.99.x.x, 192.168.1.x, 192.168.10.x, 192.168.42.x et 192.168.99.x), car le code Freebox, les filtres de destination et l’Atelier n’acceptent ou ne refusent que des IPv4 privées. Un nouveau plan s’ajoute à cette liste après vérification. Ailleurs, toute adresse privée reste signalée. Quand le code accepte n’importe quelle adresse, les tests utilisent les plages de documentation (192.0.2.x, 198.51.100.x, 203.0.113.x, 2001:db8::/32) et des MAC administrées localement. Une valeur de remplacement ne reprend pas le dernier octet d’une adresse réelle.
