@@ -49,8 +49,17 @@ function groupe(titre, id, contenu, aide) {
     el('h2', { id: 'srv-' + id, texte: titre }), aide ? el('p', { classe: 'srv-aide', texte: aide }) : null, contenu);
 }
 const indisponible = (texte) => el('p', { classe: 'srv-indisponible', texte });
-const ligneInfo = (nom, valeur, aide) => el('div', { classe: 'srv-info' }, el('dt', { texte: nom }),
+const ligneInfo = (nom, valeur, aide, precision) => el('div', { classe: 'srv-info' },
+  el('dt', {}, nom, precision ? el('small', { texte: precision }) : null),
   el('dd', {}, valeur === null || valeur === undefined ? el('span', { classe: 'srv-nd', texte: 'Non disponible' }) : valeur, aide ? el('small', { texte: aide }) : null));
+
+function listeMesures(nom, balise, classe, lignes) {
+  const liste = el(balise, { classe }, lignes);
+  // Les inventaires de taille courante s'affichent entièrement. Seuls les inventaires longs ont leur propre défilement.
+  return lignes.length < 16 ? liste : el('div', { classe: 'srv-inventaire-long', role: 'region',
+    'aria-label': nom, 'data-cle': 'inventaire-' + nom, tabindex: '0' }, liste);
+}
+
 
 export async function ouvrirApp({ autorise = () => document.body.classList.contains('session-ouverte'), source } = {}) {
   if (!autorise() || document.body.classList.contains('edition')) return null;
@@ -74,37 +83,7 @@ export async function ouvrirApp({ autorise = () => document.body.classList.conta
 
   let vue = 'chargement', donnees = null, rubrique = 'apercu', origineDetail = false, declencheur = null, lu = null, generation = 0, minuterie;
   const boutons = new Map();
-  const pagesMesures = new Map();
   const capteurs = creerVueCapteurs(dialogue);
-
-  function listePaginee(id, nom, balise, classe, lignes, taille) {
-    const liste = el(balise, { classe });
-    const total = Math.ceil(lignes.length / taille);
-    if (total <= 1) {
-      liste.append(...lignes);
-      return liste;
-    }
-
-    let page = Math.min(pagesMesures.get(id) ?? 0, total - 1);
-    const compteur = el('span', { role: 'status' });
-    const commande = (sens, texte, symbole) => el('button', { type: 'button', 'aria-label': nom + ' : ' + texte,
-      'data-cle': id + '-' + sens, onclick: () => afficher(page + sens, sens) }, icone(symbole));
-    const precedente = commande(-1, 'page précédente', 'retour');
-    const suivante = commande(1, 'page suivante', 'suite');
-    function afficher(index, sens) {
-      page = index;
-      pagesMesures.set(id, page);
-      liste.replaceChildren(...lignes.slice(page * taille, (page + 1) * taille));
-      compteur.textContent = 'Page ' + (page + 1) + ' sur ' + total;
-      precedente.disabled = page === 0;
-      suivante.disabled = page === total - 1;
-      if (sens < 0 && precedente.disabled) suivante.focus({ preventScroll: true });
-      if (sens > 0 && suivante.disabled) precedente.focus({ preventScroll: true });
-    }
-    afficher(page);
-    return el('div', { classe: 'srv-liste-paginee' }, liste,
-      el('div', { classe: 'srv-pagination', role: 'group', 'aria-label': 'Pages · ' + nom }, precedente, compteur, suivante));
-  }
 
   function synchroniserOnglets(liste) {
     boutons.clear();
@@ -184,18 +163,18 @@ export async function ouvrirApp({ autorise = () => document.body.classList.conta
   }
 
   function pageStockage(s) {
-    const volumes = s.volumes.length ? listePaginee('volumes', 'Volumes', 'ul', 'srv-liste', s.volumes.map((v) => el('li', { classe: 'srv-volume', 'data-ton': tonJauge(v.occupation) },
+    const volumes = s.volumes.length ? listeMesures('Volumes', 'ul', 'srv-liste', s.volumes.map((v) => el('li', { classe: 'srv-volume', 'data-ton': tonJauge(v.occupation) },
       el('div', { classe: 'srv-volume-tete' }, el('strong', { texte: v.nom }), el('span', { texte: pct(v.occupation) ?? 'Occupation inconnue' })),
       jauge(v.occupation),
-      el('small', { texte: v.total !== null ? (octets(v.utilise) ?? '—') + ' utilisés sur ' + octets(v.total) + (v.libre !== null ? ' · ' + octets(v.libre) + ' libres' : '') : 'Capacité non remontée' }))), 4)
+      el('small', { texte: v.total !== null ? (octets(v.utilise) ?? '—') + ' utilisés sur ' + octets(v.total) + (v.libre !== null ? ' · ' + octets(v.libre) + ' libres' : '') : 'Capacité non remontée' }))))
       : indisponible('Aucun volume remonté par le serveur.');
     const raid = s.raid ? el('dl', { classe: 'srv-infos' }, el('div', { classe: 'srv-info' }, el('dt', { texte: 'Grappe RAID' }),
       el('dd', {}, pastille(s.raid.etat, s.raid.libelle ?? TONS[s.raid.etat]),
         s.reconstruction !== null ? el('small', { texte: 'Reconstruction : ' + pct(s.reconstruction) }) : null))) : indisponible('État RAID non remonté.');
-    const disques = s.disques.length ? listePaginee('disques', 'Disques', 'ul', 'srv-liste', s.disques.map((d) => el('li', { classe: 'srv-disque', 'data-ton': d.etat },
+    const disques = s.disques.length ? listeMesures('Disques', 'ul', 'srv-liste', s.disques.map((d) => el('li', { classe: 'srv-disque', 'data-ton': d.etat },
       icone('stockage'), el('div', {}, el('strong', { texte: 'Disque ' + d.position }), el('small', { texte: d.modele ?? 'Modèle non remonté' })),
       el('span', { classe: 'srv-disque-temp', texte: degres(d.temperature) ?? 'Température inconnue' }),
-      pastille(d.etat))), 4) : indisponible('Aucun disque remonté par le serveur.');
+      pastille(d.etat)))) : indisponible('Aucun disque remonté par le serveur.');
     return [groupe('RAID', 'sto-raid', raid),
       groupe('Volumes', 'sto-vol', volumes, 'Occupation en pourcentage de la capacité (1 Go = 1 000 Mo).'),
       groupe('Disques', 'sto-dis', disques, 'L’état d’un disque vient de sa température et de ses seuils.')];
@@ -212,10 +191,10 @@ export async function ouvrirApp({ autorise = () => document.body.classList.conta
     const temperatures = s.disques.filter((d) => d.temperature !== null);
     return [
       !s.demo && groupe('Températures par capteur', 'mat-capteurs', capteurs.noeud),
-      groupe('Températures des disques', 'mat-temp', temperatures.length ? listePaginee('temperatures', 'Températures des disques', 'dl', 'srv-infos',
-        temperatures.map((d) => ligneInfo('Disque ' + d.position + (d.modele ? ' · ' + d.modele : ''), degres(d.temperature), TONS[d.etat])), 3) : indisponible('Aucune sonde de disque remontée.')),
-      groupe('Ventilation', 'mat-vent', s.ventilation.length ? listePaginee('ventilation', 'Ventilation', 'dl', 'srv-infos',
-        s.ventilation.map((v) => ligneInfo(v.nom, v.rpm + ' tr/min')), 3) : indisponible('Aucun ventilateur lisible sur ce serveur.')),
+      groupe('Températures des disques', 'mat-temp', temperatures.length ? listeMesures('Températures des disques', 'dl', 'srv-infos',
+        temperatures.map((d) => ligneInfo('Disque ' + d.position, degres(d.temperature), TONS[d.etat], d.modele))) : indisponible('Aucune sonde de disque remontée.')),
+      groupe('Ventilation', 'mat-vent', s.ventilation.length ? listeMesures('Ventilation', 'dl', 'srv-infos',
+        s.ventilation.map((v) => ligneInfo(v.nom, v.rpm + ' tr/min'))) : indisponible('Aucun ventilateur lisible sur ce serveur.')),
     ];
   }
 

@@ -27,6 +27,10 @@ SERVEUR.dense = [200, {
   disques: Array.from({ length: 9 }, (_, i) => ({ position: i + 1, modele: 'Disque de recette ' + (i + 1), temperature: 33 + i, etat: 'ok' })),
   sections: [SERVEUR.complet[1].sections[0], { titre: 'Ventilation', mesures: Array.from({ length: 6 }, (_, i) => l('Ventilo ' + (i + 1), 1200, 'tr/min')) }],
 }];
+SERVEUR.inventaire = [200, {
+  ...SERVEUR.dense[1],
+  disques: Array.from({ length: 24 }, (_, i) => ({ position: i + 1, modele: 'Disque de recette ' + (i + 1), temperature: 35, etat: 'ok' })),
+}];
 test('Serveur : parcours, focus, états et erreurs', { skip: !chromium }, async () => {
   const dossier = await mkdtemp(join(tmpdir(), 'refonte-'));
   const captures = process.env.SERVEUR_CAPTURES;
@@ -89,9 +93,9 @@ test('Serveur : parcours, focus, états et erreurs', { skip: !chromium }, async 
       const verifierHauteur = async (contexte) => {
         const dimensions = await evaluer(`(() => {
           const corps = document.querySelector('.srv-corps');
-          return { contenu: corps.scrollHeight, visible: corps.clientHeight };
+          return { contenu: corps.scrollHeight, visible: corps.clientHeight, horizontal: corps.scrollWidth > corps.clientWidth };
         })()`);
-        if (dimensions.contenu > dimensions.visible) debordements.push({ ...contexte, ...dimensions });
+        if (dimensions.contenu > dimensions.visible || dimensions.horizontal) debordements.push({ ...contexte, ...dimensions });
       };
       for (const [largeur, hauteur] of [[1280, 720], [1024, 768], [768, 1024]]) {
         for (const sombre of [false, true]) {
@@ -105,30 +109,25 @@ test('Serveur : parcours, focus, états et erreurs', { skip: !chromium }, async 
               const image = await appeler('Page.captureScreenshot', { format: 'png' });
               await writeFile(join(captures, `${largeur}x${hauteur}-${sombre ? 'sombre' : 'clair'}-${rubrique}.png`), Buffer.from(image.data, 'base64'));
             }
-            const listes = { stockage: [['sto-vol', 5, 4], ['sto-dis', 9, 4]], materiel: [['mat-temp', 9, 3], ['mat-vent', 6, 3]] };
-            for (const [id, nombre, taille] of listes[rubrique] ?? []) {
+            const listes = { stockage: [['sto-vol', 5], ['sto-dis', 9]], materiel: [['mat-temp', 9], ['mat-vent', 6]] };
+            for (const [id, nombre] of listes[rubrique] ?? []) {
               const selecteur = `[aria-labelledby="srv-${id}"]`;
-              const recensees = new Set();
-              const pages = Math.ceil(nombre / taille);
-              for (let page = 1; page <= pages; page++) {
-                const libelles = await evaluer(`[...document.querySelectorAll('${selecteur} li, ${selecteur} dt')].map(e => e.textContent)`);
-                for (const libelle of libelles) recensees.add(libelle);
-                await verifierHauteur({ largeur, hauteur, sombre, rubrique, id, page });
-                if (page === pages) break;
-                await evaluer(`(() => {
-                  const b = document.querySelector('${selecteur} .srv-pagination button:last-child');
-                  b.focus();
-                  b.click();
-                })()`);
-              }
-              assert.equal(recensees.size, nombre, 'Toutes les mesures sont consultables · ' + id);
-              assert.equal(await evaluer(`document.activeElement === document.querySelector('${selecteur} .srv-pagination button:first-child')`),
-                true, 'Focus sur « page précédente » à la dernière page');
+              const resultat = await evaluer(`(() => {
+                const groupe = document.querySelector('${selecteur}');
+                const corps = groupe.closest('.srv-corps').getBoundingClientRect();
+                const lignes = [...groupe.querySelectorAll('li, .srv-info')];
+                return { nombre: lignes.length, visibles: lignes.every(ligne => {
+                  const cadre = ligne.getBoundingClientRect();
+                  return cadre.height > 0 && cadre.top >= corps.top && cadre.bottom <= corps.bottom;
+                }), navigation: !!groupe.querySelector('.srv-pagination, .srv-inventaire-long') };
+              })()`);
+              if (resultat.nombre !== nombre || !resultat.visibles || resultat.navigation)
+                debordements.push({ largeur, hauteur, sombre, rubrique, id, attendu: nombre, ...resultat });
             }
           }
         }
       }
-      assert.deepEqual(debordements, [], 'Chaque onglet tient dans la hauteur visible, sur iPad et bureau');
+      assert.deepEqual(debordements, [], 'Toutes les mesures sont visibles ensemble sur iPad et bureau');
     };
     if (disposition) return await verifierHauteurs();
 
@@ -235,6 +234,18 @@ test('Serveur : parcours, focus, états et erreurs', { skip: !chromium }, async 
     assert.match(await texte('.srv-zone'), /Session expirée/);
 
     await verifierHauteurs();
+    await ouvrir('serveur', 'inventaire', 1280, 720);
+    await evaluer('document.querySelector("[data-rubrique=stockage]").click()');
+    assert.equal(await evaluer(`(() => {
+      const zone = document.querySelector('.srv-inventaire-long[aria-label="Disques"]');
+      const corps = zone.closest('.srv-corps');
+      zone.focus();
+      zone.scrollTop = zone.scrollHeight;
+      const dernier = zone.querySelector('li:last-child').getBoundingClientRect();
+      return zone.querySelectorAll('li').length === 24 && document.activeElement === zone &&
+        zone.scrollTop > 0 && dernier.bottom <= zone.getBoundingClientRect().bottom + 1 &&
+        corps.scrollHeight <= corps.clientHeight;
+    })()`), true, 'Les 24 disques restent accessibles dans la zone de défilement interne');
 
   } finally {
     await navigateur?.fermer?.();
