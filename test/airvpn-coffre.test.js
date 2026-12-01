@@ -47,7 +47,7 @@ test('AirVPN restaure la clé et l’appareil depuis une archive chiffrée', asy
   const coffre = ouvrir(dossier);
   const acces = creerAcces({ coffre, env: {} });
   const appareil = () => acces.etat().airvpn.find(c => c.id === 'appareil');
-  assert.equal(appareil()?.valeur, 'NEXUS');
+  assert.equal(appareil()?.valeur, '', 'aucun appareil épinglé par défaut');
   assert.throws(() => acces.ecrire('airvpn', { appareil: 'https://exemple.test' }), /Nom d’appareil invalide/);
   const cle = 'cle-fictive-airvpn-archive';
   acces.ecrire('airvpn', { cle, appareil: 'Appareil de test' });
@@ -65,7 +65,7 @@ test('AirVPN restaure la clé et l’appareil depuis une archive chiffrée', asy
   assert.equal(restaure.lire('AIRVPN_APPAREIL'), 'Appareil de test');
   assert.equal(creerAcces({ coffre: restaure, env: {} }).reveler('airvpn', 'cle'), null);
   acces.ecrire('airvpn', {}, ['appareil']);
-  assert.equal(appareil().valeur, 'NEXUS');
+  assert.equal(appareil().valeur, '');
 });
 
 test('Réglages AirVPN exige une vraie session, son origine et son jeton CSRF', async t => {

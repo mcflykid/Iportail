@@ -1,0 +1,113 @@
+// Barre latérale de Réglages (refonte, étape 1) : carte de compte, Pages privées, Activité, groupes et clavier.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { mkdtemp, mkdir, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { setTimeout as pause } from 'node:timers/promises';
+import { creerApplication } from './serveur-fixture.mjs';
+import { ouvrirChromium, trouverChromium } from '../outils/banc/chromium.mjs';
+
+const chromium = await trouverChromium();
+const TEMOIN = '<!doctype html><html lang="fr"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="data:,">'
+  + '<link rel="stylesheet" href="/app/jetons.css"><link rel="stylesheet" href="/app/style.css"><link rel="stylesheet" href="/admin/app/fenetre-reglages.css"><body></body></html>';
+
+test('la barre latérale de Réglages suit la grammaire validée', { skip: !chromium }, async () => {
+  const dossier = await mkdtemp(join(tmpdir(), 'reglages-barre-'));
+  const app = creerApplication({ dossierDonnees: dossier, role: 'prive', env: { AUTH_DESACTIVEE: '1' }, journal() {} });
+  const servir = app.admin.listeners('request')[0];
+  app.admin.removeListener('request', servir);
+  app.admin.on('request', (req, res) => req.url === '/temoin'
+    ? res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(TEMOIN) : servir(req, res));
+  let navigateur;
+  try {
+    await new Promise((resolve) => app.admin.listen(0, '127.0.0.1', resolve));
+    const origine = `http://127.0.0.1:${app.admin.address().port}`;
+    const session = app.auth.creerSession();
+    const profil = join(dossier, 'chromium');
+    await mkdir(profil);
+    navigateur = await ouvrirChromium(chromium, profil, origine);
+    const { appeler, evaluer } = navigateur;
+    await appeler('Network.setCookie', { url: origine, name: app.auth.nomCookie, value: session.jeton });
+    const attendre = async (expression) => {
+      for (let i = 0; i < 150 && !(await evaluer(expression)); i++) await pause(40);
+      assert.ok(await evaluer(expression), expression);
+    };
+
+    for (const [largeur, hauteur] of [[1180, 820], [820, 1180], [1440, 900]]) {
+      await appeler('Emulation.setDeviceMetricsOverride', { width: largeur, height: hauteur, deviceScaleFactor: 1, mobile: false });
+      await appeler('Page.navigate', { url: origine + '/temoin' });
+      await attendre('document.readyState === "complete"');
+      await evaluer(`(async () => {
+        const module = await import('/admin/app/fenetre-reglages.js');
+        const connexion = performance.getEntriesByType('resource').find((r) => r.name.includes('/app/connexion.js'));
+        const { setCsrf } = await import(connexion?.name || '/app/connexion.js');
+        setCsrf((await (await fetch('/admin/api/etat')).json()).csrf);
+        const modele = await (await fetch('/admin/api/disposition')).json();
+        let privees = true;
+        window.fenetre = module.creerFenetre({ modele: () => modele, privees: () => privees, setPrivees: (v) => { privees = v; },
+          ressources: () => ({ icones: [] }), conteneursInfos: () => [], conteneursConnus: () => [], pageActuelle: () => 0,
+          modifie: () => false, apresFermeture() {}, nomAdministrateur: 'administrateur-fictif', verrouiller: async () => null });
+        window.fenetre.ouvrir('general');
+      })()`);
+      await attendre('!!document.querySelector("#reglages[open] #ios-groupes [data-destination]")');
+
+      const rubriques = await evaluer('[...document.querySelectorAll("#ios-groupes [data-destination]")].map((n) => n.dataset.destination)');
+      assert.deepEqual(rubriques, ['general', 'accessibilite', 'apparence', 'accueil', 'multitache', 'recherche',
+        'notifications', 'activite', 'journal', 'apps', 'conteneurs'], 'ordre et groupes des rubriques');
+      assert.equal(await evaluer('document.querySelectorAll(".ios-liste-col .compte-deconnexion").length'), 0, 'plus de déconnexion dans la barre');
+      assert.equal(await evaluer('document.querySelector(".ios-liste-col").scrollHeight <= document.querySelector(".ios-liste-col").clientHeight + 1'),
+        true, `la barre latérale tient sans défiler à ${largeur} × ${hauteur}`);
+      // Pictogrammes : couleur et tracé uniques par rubrique.
+      const picts = await evaluer('[...document.querySelectorAll("#ios-groupes [data-destination] .ios-pict")].map((p) => p.dataset.c + p.innerHTML)');
+      assert.equal(new Set(picts).size, picts.length, 'pictogrammes uniques');
+      // « Pages privées » suit immédiatement la carte de compte.
+      assert.equal(await evaluer(`(() => {
+        const carte = document.querySelector('.ios-liste-col button.compte-portail[data-destination="securite"]');
+        const suivant = carte?.closest('.compte-bloc')?.querySelector('[role="switch"]');
+        return suivant?.getAttribute('aria-label');
+      })()`), 'Pages privées');
+    }
+
+    // La carte ouvre Compte et sécurité, qui garde « Se déconnecter ».
+    await evaluer('document.querySelector(\'.ios-liste-col button.compte-portail[data-destination="securite"]\').click()');
+    await attendre('document.querySelector("#reglages .ios-titre-barre")?.textContent === "Compte et sécurité"');
+    assert.equal(await evaluer('document.querySelector(\'.ios-liste-col button.compte-portail\').getAttribute("aria-current")'), 'page');
+    assert.equal(await evaluer('!!document.querySelector(".ios-detail-contenu .compte-deconnexion")'), true, 'déconnexion dans Compte et sécurité');
+
+    // La recherche retrouve Compte et sécurité, qui n’a plus de ligne dans les groupes.
+    await evaluer(`(() => { const c = document.querySelector('#reglages input.ios-recherche'); c.value = 'mot de passe'; c.dispatchEvent(new Event('input')); })()`);
+    await attendre('!!document.querySelector(\'#ios-groupes [data-destination="securite"]\')');
+    await evaluer(`(() => { const c = document.querySelector('#reglages input.ios-recherche'); c.value = ''; c.dispatchEvent(new Event('input')); })()`);
+    await attendre('!document.querySelector(\'#ios-groupes [data-destination="securite"]\')');
+
+    // Flèche bas depuis la recherche : la carte Administrateur reçoit le focus (elle n’est pas sautée).
+    await evaluer('document.querySelector("#reglages input.ios-recherche").focus()');
+    await appeler('Input.dispatchKeyEvent', { type: 'keyDown', key: 'ArrowDown', code: 'ArrowDown', windowsVirtualKeyCode: 40 });
+    await appeler('Input.dispatchKeyEvent', { type: 'keyUp', key: 'ArrowDown', code: 'ArrowDown', windowsVirtualKeyCode: 40 });
+    assert.equal(await evaluer('document.activeElement?.dataset.destination'), 'securite', 'flèche bas depuis la recherche');
+
+    // Flèches : de Notifications à Activité, puis retour.
+    await evaluer('document.querySelector(\'#ios-groupes [data-destination="notifications"]\').focus()');
+    await appeler('Input.dispatchKeyEvent', { type: 'keyDown', key: 'ArrowDown', code: 'ArrowDown', windowsVirtualKeyCode: 40 });
+    await appeler('Input.dispatchKeyEvent', { type: 'keyUp', key: 'ArrowDown', code: 'ArrowDown', windowsVirtualKeyCode: 40 });
+    assert.equal(await evaluer('document.activeElement?.dataset.destination'), 'activite', 'flèche bas');
+    await appeler('Input.dispatchKeyEvent', { type: 'keyDown', key: 'ArrowUp', code: 'ArrowUp', windowsVirtualKeyCode: 38 });
+    await appeler('Input.dispatchKeyEvent', { type: 'keyUp', key: 'ArrowUp', code: 'ArrowUp', windowsVirtualKeyCode: 38 });
+    assert.equal(await evaluer('document.activeElement?.dataset.destination'), 'notifications', 'flèche haut');
+    // Fenêtre étroite : Carte → Compte et sécurité → Retour rend le focus à la carte.
+    await appeler('Emulation.setDeviceMetricsOverride', { width: 420, height: 900, deviceScaleFactor: 1, mobile: true });
+    await evaluer('document.querySelector(\'.ios-liste-col button.compte-portail[data-destination="securite"]\').click()');
+    await attendre('document.querySelector("#reglages .ios-titre-barre")?.textContent === "Compte et sécurité"');
+    await evaluer('document.querySelector("#reglages .ios-retour").click()');
+    await attendre('!!document.querySelector(\'.ios-liste-col button.compte-portail\')');
+    assert.equal(await evaluer('document.activeElement?.dataset.destination'), 'securite', 'retour de focus sur la carte');
+    assert.deepEqual([...navigateur.erreurs], [], 'aucune erreur navigateur');
+  } finally {
+    await navigateur?.fermer();
+    await app.arreterModules?.();
+    app.admin.closeAllConnections();
+    if (app.admin.listening) await new Promise((resolve) => app.admin.close(resolve));
+    await rm(dossier, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
