@@ -98,6 +98,8 @@ test('toutes les cartes de widget partagent la matière et les couleurs du thèm
       assert.equal(mesures.lib, secondaire, `${nom} : libellé de mesure`);
       // Baies d’un serveur : le filet d’état suit les jetons sémantiques du thème, lisibles sur la matière commune.
       assert.deepEqual(mesures.baies, [mesures.attention, mesures.erreur], `${nom} : filets d’état des baies`);
+      // Transparent et Teinté écrivent le texte en blanc sur la teinte : les repères d’état prennent la paire sombre, lisible à côté.
+      if (['transparent', 'teinte'].includes(icones)) assert.deepEqual(mesures.baies, ['rgb(255, 211, 139)', 'rgb(255, 129, 121)'], `${nom} : filets sur une teinte`);
       assert.equal(mesures.santeEtat, secondaire, `${nom} : état d’un conteneur dans Santé Docker`);
       // Bandeau d’état de la caméra : texte du widget sur un fond dérivé, jamais un aplat sombre en clair.
       assert.equal(mesures.camera.texte, mesures.public.texte, `${nom} : bandeau de la caméra`);

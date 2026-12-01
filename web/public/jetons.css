@@ -151,6 +151,12 @@ body:is(.transparence-reduite, .contraste) :where(#pages) {
   --carte-verre: var(--carte-opaque); --commande-verre: var(--commande-opaque);
 }
 
+/* Styles d’icônes Transparent et Teinté : les widgets écrivent leur texte en blanc sur la teinte (style.css).
+   Leurs repères d’état prennent donc la paire du thème sombre, lisible à côté de ce texte. */
+:is(body[data-icones="transparent"], body[data-icones="teinte"]) #pages .carte {
+  --succes: #78dca0; --attention: #ffd38b; --erreur: #ff8179; --info: #a8c8ff;
+}
+
 /* Couleurs forcées (Windows) : les rôles prennent les couleurs du système. */
 @media (forced-colors: active) {
   :root, body.sombre, body[data-icones="sombre"] :where(#pages),
