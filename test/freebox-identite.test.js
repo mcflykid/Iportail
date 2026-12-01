@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { resumeConnexion } from '../modules/freebox/portail/freebox-resume.js';
+import { etatSource, resumeConnexion } from '../modules/freebox/portail/freebox-resume.js';
 
 const css = readFileSync(new URL('../modules/freebox/portail/freebox.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 const luminance = (hex) => [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16) / 255)
@@ -20,6 +20,16 @@ test('l’Aperçu écrit l’état de la connexion et les débits de réception 
   // Donnée absente ou inattendue : rien n’est inventé.
   assert.deepEqual(resumeConnexion({}), { etat: 'État indisponible', ton: 'inconnu', reception: '—', emission: '—' });
   assert.equal(resumeConnexion(resume('<b>Inconnu</b>', -1, 'x')).etat, 'État indisponible');
+  // Même repli que le tableau « État et connexion » : sans mesure d’état dans le résumé, l’état de l’appareil fait foi.
+  assert.equal(resumeConnexion({ appareil: { etat: 'En ligne' } }).etat, 'Connexion active');
+  // Réponse réellement servie : l’état vient du relevé serveur (etatConnexion), sans mesure « État ».
+  assert.equal(resumeConnexion({ resume: { etatConnexion: 'En ligne', mesures: [{ libelle: 'Débit ↓', valeur: 5 }] } }).etat, 'Connexion active');
+  assert.equal(resumeConnexion({ resume: { etatConnexion: 'Hors ligne' }, appareil: { etat: 'En ligne' } }).etat, 'Connexion coupée');
+  assert.equal(etatSource({ resume: { etatConnexion: 'Connexion' } }), 'Connexion');
+  assert.equal(etatSource({ appareil: { etat: 'Hors ligne' } }), 'Hors ligne');
+  assert.equal(etatSource({}), null);
+  assert.equal(resumeConnexion({ resume: { mesures: [] }, appareil: { etat: 'Hors ligne' } }).etat, 'Connexion coupée');
+  assert.equal(resumeConnexion({ ...resume('Hors ligne', 0, 0), appareil: { etat: 'En ligne' } }).etat, 'Connexion coupée', 'le résumé reste prioritaire');
 });
 
 test('Freebox porte le rouge réseau de son étude, lisible en clair et en sombre, avec une barre de 56 px', () => {
@@ -33,4 +43,6 @@ test('Freebox porte le rouge réseau de son étude, lisible en clair et en sombr
   assert.match(css, /\.freebox-fenetre \{[^}]*border-radius: var\(--rayon-fenetre\)/);
   assert.match(css, /\.freebox-fenetre \{[^}]*font: 15px\/1\.35 var\(--police\)/);
   assert.match(css, /\.freebox-signature/, 'signature de l’Aperçu stylée');
+  // La signature ne prend la place des relevés que s’il en reste : masquée jusqu’à 600 px de hauteur utile.
+  assert.match(css, /@container freebox \(max-height: 600px\) \{\s*\.freebox-app-contenu:has\(\.freebox-signature\) \{ grid-template-rows: auto auto minmax\(0,1fr\); \}\s*\.freebox-signature \{ display: none; \}/);
 });
