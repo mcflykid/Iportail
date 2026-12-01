@@ -1346,9 +1346,7 @@ body[data-icones="sombre"] :where(#pages) .actu-source { color: #ff6b81; }
   text-overflow: ellipsis;
 }
 .prive-carte.conteneur.sante-conteneurs {
-  color: #fff;
-  background: rgb(25 25 31 / .94);
-  padding: 14px 16px;
+  padding: 14px 16px;   /* matière et textes communs des widgets */
 }
 .sante-contenu { flex: 1; min-height: 0; display: grid; }
 .sante-contenu > .metrique,
@@ -1388,7 +1386,7 @@ body[data-icones="sombre"] :where(#pages) .actu-source { color: #ff6b81; }
   border-radius: var(--tuile-rayon);
   background: var(--tuile-fond);
 }
-.sante-tuile:hover { background: rgb(255 255 255 / .14); }
+.sante-tuile:hover { background: color-mix(in srgb, currentColor 14%, transparent); }
 .sante-ligne, .sante-infos {
   display: flex;
   align-items: baseline;
@@ -1408,16 +1406,16 @@ body[data-icones="sombre"] :where(#pages) .actu-source { color: #ff6b81; }
   width: min(500px, calc(100% - 32px));
   max-height: min(80vh, 100% - 32px);
   padding: 20px;
-  border: 1px solid rgb(255 255 255 / .16);
-  border-radius: 24px;
-  color: #fff;
-  background: rgb(25 25 31 / .96);
+  border: 1px solid var(--filet-couleur);
+  border-radius: var(--rayon-feuille);
+  color: var(--texte-principal);
+  background: var(--commande-verre);   /* feuille de détail : matière des commandes du thème */
   backdrop-filter: var(--verre-surface);
   overflow: auto;
 }
 .conteneur-detail::backdrop { background: rgb(0 0 0 / .45); }
 .conteneur-detail h2 { margin: 0 0 12px; font-size: 20px; }
-.conteneur-detail-note, .conteneur-detail dt { color: var(--verre-texte-2); }
+.conteneur-detail-note, .conteneur-detail dt { color: var(--texte-secondaire); }
 .conteneur-detail-note { margin: 0 0 10px; font-size: 12px; }
 .conteneur-detail dl {
   display: grid;
@@ -2675,7 +2673,7 @@ body.sombre .choix-ios-dialogue {
 .plex-semaine :is(span, b) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .plex-barre { display: flex; align-items: end; justify-content: center; background: rgb(120 120 135 / .13); border-radius: 6px; }
 .plex-barre i { width: 100%; height: var(--barre); border-radius: 6px; background: #1470cb; }
-.camera-etat { margin: 0; padding: 5px 10px; text-align: center; font-size: 12px; color: #fff; background: #26262c; }
+.camera-etat { margin: 0; padding: 5px 10px; text-align: center; font-size: 12px; color: inherit; background: color-mix(in srgb, currentColor 8%, transparent); }
 .stats-grand .stats-legende-courte span { overflow: hidden; text-overflow: ellipsis; }
 .stats-autres { margin-top: 4px; padding: 4px 6px; border: 0; border-radius: 7px; font: inherit; font-size: 11px; color: inherit; background: rgb(128 128 140 / .23); cursor: pointer; }
 .choix-ios-dialogue .stats-legende { grid-template-columns: 1fr; margin: 0; }
@@ -3141,7 +3139,7 @@ body:is(.contraste, .transparence-reduite) :is(.carte, #dock, #cadenas, .dossier
 }
 body:is(.contraste, .transparence-reduite) .carte { --opaque-surface: var(--opaque-carte); }
 body:is(.contraste, .transparence-reduite) #dock { --opaque-surface: var(--opaque-dock); }
-body:is(.contraste, .transparence-reduite) .conteneur-detail { --opaque-surface: #19191f; }
+body:is(.contraste, .transparence-reduite) .conteneur-detail { --opaque-surface: var(--commande-opaque); }
 body:is(.contraste, .transparence-reduite) .notification-banniere[data-gravite="critique"] { box-shadow: inset 3px 0 #ff453a; }
 body.transparence-reduite dialog::backdrop { -webkit-backdrop-filter: none; backdrop-filter: none; }
 body:is(.contraste, .transparence-reduite) #pages > .bibliotheque { background: var(--opaque-biblio); }
@@ -3561,42 +3559,32 @@ body.sombre.contraste .informations-panneau {
   --serveur-trace-2: #ffd18b;
   --serveur-trace-3: #92ddad;
   --serveur-trace-4: #d3baff;
-  --serveur-fond: #1c2833;
-  --verre-ton: var(--serveur-fond);
-  --opaque-carte: var(--serveur-fond);
+  /* La carte garde le verre commun des widgets ; la machine ne se distingue que par ses accents. */
   --serveur-trait: rgb(255 255 255 / .16);
   --serveur-tuile: rgb(255 255 255 / .07);
-  background: var(--serveur-fond);
   border-color: var(--serveur-trait);
-  color: #fff;
+  color: var(--texte);
   gap: 7px;
 }
 .prive-carte.conteneur.serveur-variante[data-machine="synology"] {
   --serveur-accent: #add8fa;
-  --serveur-fond: #222e42;
 }
 .prive-carte.conteneur.serveur-variante[data-machine="freebox"] {
   --serveur-accent: #ffbdc6;
-  --serveur-fond: #64172a;
 }
 body:not(.sombre, [data-icones="sombre"]) .prive-carte.conteneur.serveur-variante {
   --serveur-accent: #365c73;
   --serveur-trace-2: #85540a;
   --serveur-trace-3: #17663e;
   --serveur-trace-4: #6841a0;
-  --serveur-fond: #edf3f7;
-  --verre-ton: var(--serveur-fond);
   --serveur-trait: rgb(31 51 72 / .22);
   --serveur-tuile: rgb(29 57 83 / .07);
-  color: #1c2833;
 }
 body:not(.sombre, [data-icones="sombre"]) .prive-carte.conteneur.serveur-variante[data-machine="synology"] {
   --serveur-accent: #245582;
-  --serveur-fond: #e7edf7;
 }
 body:not(.sombre, [data-icones="sombre"]) .prive-carte.conteneur.serveur-variante[data-machine="freebox"] {
   --serveur-accent: #a51b39;
-  --serveur-fond: #fff0f2;
 }
 .prive-carte.conteneur.serveur-variante header { min-height: 18px; }
 .serveur-variante header svg { color: var(--serveur-accent); }
@@ -5214,7 +5202,7 @@ html.transition-app::view-transition { pointer-events: none; }
   --cal-fond: #f7f8fa; --cal-lateral: #edf0f4; --cal-texte: #17222d;
   --cal-secondaire: #586979; --cal-filet: #d5dde5; --cal-rouge: #a3223a;
   --cal-appui: #f5e6ea; --cal-focus: #8d2035;
-  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--police);
 }
 .sombre :is(.cal-fenetre, .cal-detail) {
   --cal-fond: #171e25; --cal-lateral: #202a33; --cal-texte: #e8eff4;

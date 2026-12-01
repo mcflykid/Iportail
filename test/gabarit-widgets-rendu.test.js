@@ -25,6 +25,9 @@ const temoin = '<!doctype html><html lang="fr"><meta charset="utf-8">'
   + '<b>Lampadaire</b><small>Éteinte</small></button></div><p class="lumieres-message">Pont injoignable</p></article>'
   + `<article class="carte prive-carte widget-imprimante" id="imprimante">${tete('Imprimante HP')}<div class="hp-widget-encres">`
   + '<div class="hp-widget-cartouche"><span>Noir</span><strong>50 %</strong><progress value="50" max="100"></progress></div></div></article>'
+  + `<article class="carte prive-carte conteneur sante-conteneurs" id="sante">${tete('Santé Docker')}<ul class="sante-liste"><li><button type="button" class="sante-tuile"><span class="sante-nom">sonarr</span><small>Sain</small></button></li></ul></article>`
+  + `<article class="carte prive-carte conteneur serveur-variante" data-machine="synology" id="serveur">${tete('Synology')}<p>Volume 1</p></article>`
+  + `<article class="carte prive-carte camera" id="camera">${tete('Caméra')}<p class="camera-etat">Aperçu en cours de chargement</p></article>`
   + '</div></main></body></html>';
 
 test('toutes les cartes de widget partagent la matière et les couleurs du thème', { skip: !chromium }, async () => {
@@ -66,6 +69,8 @@ test('toutes les cartes de widget partagent la matière et les couleurs du thèm
             resume: getComputedStyle(carte.querySelector('.resume')).color };
         };
         const lib = getComputedStyle(document.querySelector('#prive .lib')).color;
+        const camera = getComputedStyle(document.querySelector('#camera .camera-etat'));
+        const santeEtat = getComputedStyle(document.querySelector('#sante .sante-tuile small')).color;
         const etat = getComputedStyle(document.querySelector('#stats .stats-etat')).display;
         const lampe = document.querySelector('#lumieres .lumiere');
         const lumieres = { nom: getComputedStyle(lampe.querySelector('b')).color, titre: getComputedStyle(document.querySelector('#public h3 > span')).color,
@@ -75,17 +80,21 @@ test('toutes les cartes de widget partagent la matière et les couleurs du thèm
         // Les pseudo-éléments de <progress> ne sont pas lisibles par getComputedStyle : on lit leurs variables résolues.
         const resoudre = (nom) => { const i = document.createElement('i'); jauge.parentElement.append(i); i.style.color = 'var(' + nom + ')'; const c = getComputedStyle(i).color; i.remove(); return c; };
         const encre = { valeur: resoudre('--jauge-valeur'), rail: resoudre('--jauge-rail'), fond: getComputedStyle(jauge).backgroundColor };
-        return JSON.stringify({ secondaire, lumieres, encre, public: lire('public'), prive: lire('prive'), disques: lire('disques'), stats: lire('stats'), lib, etat });
+        return JSON.stringify({ secondaire, lumieres, encre, camera: { texte: camera.color, fond: camera.backgroundColor }, santeEtat, sante: lire('sante'), serveur: lire('serveur'), public: lire('public'), prive: lire('prive'), disques: lire('disques'), stats: lire('stats'), lib, etat });
       })()`));
       // Transparent et Teinté écrivent tous les textes en blanc sur le fond, comme les widgets teintés d’iPadOS.
       const secondaire = ['transparent', 'teinte'].includes(icones) ? 'rgb(255, 255, 255)' : mesures.secondaire;
-      for (const id of ['prive', 'disques', 'stats']) {
+      for (const id of ['prive', 'disques', 'stats', 'sante', 'serveur']) {
         for (const cle of ['fond', 'image', 'filtre', 'texte']) {
           assert.equal(mesures[id][cle], mesures.public[cle], `${nom} : ${cle} de #${id}`);
         }
         if (id !== 'disques') assert.equal(mesures[id].resume, secondaire, `${nom} : texte secondaire de #${id}`);
       }
       assert.equal(mesures.lib, secondaire, `${nom} : libellé de mesure`);
+      assert.equal(mesures.santeEtat, secondaire, `${nom} : état d’un conteneur dans Santé Docker`);
+      // Bandeau d’état de la caméra : texte du widget sur un fond dérivé, jamais un aplat sombre en clair.
+      assert.equal(mesures.camera.texte, mesures.public.texte, `${nom} : bandeau de la caméra`);
+      assert.notEqual(mesures.camera.fond, 'rgb(38, 38, 44)', `${nom} : fond du bandeau de la caméra`);
       // Lampe éteinte : nom, icône et message suivent le thème, comme les autres textes.
       assert.equal(mesures.lumieres.nom, mesures.lumieres.titre, `${nom} : nom d’une lampe éteinte`);
       assert.equal(mesures.lumieres.tuile, mesures.public.texte, `${nom} : texte de la tuile de lampe`);
