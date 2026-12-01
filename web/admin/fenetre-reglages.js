@@ -239,6 +239,15 @@ export function creerFenetre(ctx) {
       ? [el('section', { classe: 'ios-hero' }, pictogramme(section.pict, section.couleur), el('h3', { texte: section.titre }), el('p', { texte: DESCRIPTIONS[id] }))] : [];
     return [...hero, ...detail[id]()];
   }
+  // Contenu d’un panneau. Pour les panneaux en colonnes, les groupes vont dans une enveloppe de hauteur automatique :
+  // le contenu qui défile reste vertical (un conteneur multicolonne de hauteur fixe créerait des colonnes de
+  // débordement vers la droite). L’en-tête reste au-dessus.
+  function blocsDetail(id) {
+    const blocs = detailAvecHero(id);
+    if (!EN_COLONNES.has(id)) return blocs;
+    const hero = blocs[0]?.classList?.contains('ios-hero') ? [blocs.shift()] : [];
+    return [...hero, el('div', { classe: 'ios-colonnes' }, ...blocs)];
+  }
   const lienPage = (titre, id, valeur, pict, couleur) =>
     ligne({ titre, valeur, pict, couleur, chevron: true, destination: id, onclick: () => aller(id) });
   function afficherSousPage() {
@@ -584,7 +593,7 @@ export function creerFenetre(ctx) {
           const contenu = racine.querySelector('.ios-detail-contenu');
           const active = document.activeElement;
           const destination = contenu?.contains(active) && active.dataset.destination;
-          contenu?.replaceChildren(...detailAvecHero(courante));
+          contenu?.replaceChildren(...blocsDetail(courante));
           if (destination === 'mentions' || destination === 'credits') {
             contenu.querySelector(`[data-destination="${destination}"]`)?.focus({ preventScroll: true });
           }
@@ -1572,8 +1581,8 @@ export function creerFenetre(ctx) {
     }
     informationsLegales = null;
     const titre = titreCourant();
-    const enColonnes = EN_COLONNES.has(courante);
-    const contenu = el('div', { classe: 'ios-detail-contenu' + (enColonnes ? ' colonnes' : '') + (animerDetail ? ' pousse' : '') }, ...detailAvecHero(courante));
+    const contenu = el('div', { classe: 'ios-detail-contenu' + (EN_COLONNES.has(courante) ? ' colonnes' : '') + (animerDetail ? ' pousse' : '') },
+      ...blocsDetail(courante));
     const sous = Boolean(PARENTS[courante] || courante === 'notifications' && notificationCourante || courante === 'apps' && appCourante || courante === 'conteneurs' && conteneurOuvert || courante === 'activite' && appareilActivite);
     const parent = notificationParente ? titreNotification(notificationParente, infosSupervision)
       : revenirAppDepuisNotification ? ctx.modele().apps[revenirAppDepuisNotification]?.label || 'Apps'

@@ -4,7 +4,7 @@ import test from 'node:test';
 import { chromium, temoinReglages } from './temoin-reglages.mjs';
 
 // Nombre de colonnes réellement occupées par les groupes du panneau.
-const COLONNES = `new Set([...document.querySelectorAll('#reglages .ios-detail-contenu > .ios-groupe')]
+const COLONNES = `new Set([...document.querySelectorAll('#reglages .ios-detail-contenu .ios-groupe')]
   .map((g) => g.getBoundingClientRect()).filter((r) => r.width > 0).map((r) => Math.round(r.left))).size`;
 const DEBORDE = `(() => { const c = document.querySelector('#reglages .ios-detail-contenu'); return c.scrollHeight - c.clientHeight; })()`;
 
@@ -48,6 +48,14 @@ test('les panneaux de Réglages se répartissent en colonnes et gardent un en-t�
       return p && { texte: p.textContent, raison: p.title };
     })()`);
     assert.deepEqual(geree, { texte: 'Géré par le serveur', raison: 'Le serveur applique cette durée fixe.' });
+    // Panneau trop long : un panneau plus long que deux hauteurs défile vers le bas, jamais vers la droite.
+    // Fenêtre basse (bureau réduit) et texte agrandi : le panneau dépasse largement deux hauteurs.
+    await ouvrir('accueil', 1180, 480);
+    await evaluer(`document.documentElement.style.setProperty('--echelle-texte', '1.6')`);
+    const defilement = await evaluer(`(() => { const c = document.querySelector('#reglages .ios-detail-contenu');
+      return { horizontal: c.scrollWidth - c.clientWidth, vertical: c.scrollHeight - c.clientHeight }; })()`);
+    assert.ok(defilement.horizontal <= 1, `pas de débordement horizontal (${defilement.horizontal} px)`);
+    assert.ok(defilement.vertical > 0, 'le surplus défile verticalement');
     assert.deepEqual([...temoin.erreurs], [], 'aucune erreur navigateur');
   } finally {
     await temoin.fermer();
