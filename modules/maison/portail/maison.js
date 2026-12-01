@@ -654,7 +654,12 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
 
   const filtresActivite = el('nav', { classe: 'maison-pastilles', 'aria-label': 'Filtrer l’activité' });
   const journalActivite = el('div', { classe: 'maison-activite-journal' });
-  let evenements, signatureActivite, filtreActivite = 'tout', appleTvPresente = false;
+  let evenements, signatureActivite, filtreActivite = 'tout', pageActivite = 0, appleTvPresente = false;
+  const plusRecent = el('button', { type: 'button', texte: 'Plus récent', onclick: () => afficherPageActivite(pageActivite - 1) });
+  const plusAncien = el('button', { type: 'button', texte: 'Plus ancien', onclick: () => afficherPageActivite(pageActivite + 1) });
+  const numeroPageActivite = el('span', { role: 'status' });
+  const paginationActivite = el('nav', { classe: 'maison-pagination-activite', 'aria-label': 'Pages de l’activité', hidden: true },
+    plusRecent, numeroPageActivite, plusAncien);
   const resumeTv = el('p', { classe: 'maison-appletv-etat' });
   const sectionTv = el('section', { classe: 'maison-appletv', hidden: true },
     el('h2', { texte: 'Apple TV' }), resumeTv);
@@ -676,6 +681,21 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
     });
   }
 
+  function afficherPageActivite(index = pageActivite) {
+    const focus = document.activeElement;
+    const { page, pages } = rendreActiviteMaison(journalActivite, evenements, filtreActivite, { page: index });
+    pageActivite = page;
+    paginationActivite.hidden = pages < 2;
+    numeroPageActivite.textContent = pages > 1 ? `Page ${page + 1} sur ${pages}` : '';
+    plusRecent.disabled = page === 0;
+    plusAncien.disabled = page + 1 >= pages;
+    if (paginationActivite.contains(focus)) {
+      if (paginationActivite.hidden) boutons.get('Activité').focus({ preventScroll: true });
+      else if (focus === plusRecent && plusRecent.disabled) plusAncien.focus({ preventScroll: true });
+      else if (focus === plusAncien && plusAncien.disabled) plusRecent.focus({ preventScroll: true });
+    }
+  }
+
   function afficherActivite() {
     const panneau = panneaux.get('Activité');
     panneau.classList.add('maison-panneau-activite');
@@ -683,10 +703,10 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
       navigation(filtresActivite, FILTRES_ACTIVITE, filtreActivite, (id) => {
         filtreActivite = id;
         if (!exemple) void actualiserAppleTv();
-        if (evenements) rendreActiviteMaison(journalActivite, evenements, filtreActivite);
+        if (evenements) afficherPageActivite(0);
       });
-      panneau.append(filtresActivite, sectionTv, journalActivite);
-      if (exemple) { evenements = []; rendreActiviteMaison(journalActivite, evenements, filtreActivite); }
+      panneau.append(filtresActivite, sectionTv, journalActivite, paginationActivite);
+      if (exemple) { evenements = []; afficherPageActivite(0); }
       else journalActivite.append(vide('Chargement de l’activité…'));
     }
     if (exemple) return;
@@ -696,7 +716,7 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
       if (signature === signatureActivite) return;
       signatureActivite = signature;
       evenements = d.evenements ?? [];
-      rendreActiviteMaison(journalActivite, evenements, filtreActivite);
+      afficherPageActivite();
     }, () => {
       if (!evenements) journalActivite.replaceChildren(vide('Activité indisponible.'));
     });
