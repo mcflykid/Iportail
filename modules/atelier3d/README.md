@@ -49,7 +49,8 @@ Le bouton **Mettre en pause** apparaît pendant une impression dont le relevé e
 | Historique des impressions | Consultation paginée des tâches remontées par Anycubic pour la Kobra sélectionnée, avec statut, date et durée lorsque ces champs sont disponibles. Recherche par nom et filtre par état sur la page affichée. Chaque page peut être réutilisée pendant une minute. |
 | Statistiques | Nombre d’impressions, temps cumulé et filament utilisé, selon les compteurs transmis par le détail Cloud. |
 | Alertes, erreurs détaillées, caméra et timelapses | Indisponibles dans le suivi. |
-| Fichiers Cloud, USB et locaux, file d’attente, envoi et impression | Indisponibles dans le suivi. |
+| Bibliothèque Cloud | Consultation des dossiers, des fichiers paginés et du quota du compte. |
+| Fichiers USB et locaux, file d’attente, envoi et lancement | Indisponibles dans le suivi. |
 | Axes, chauffe, ventilateurs, réglages de machine, micrologiciel et maintenance | Indisponibles dans le suivi. |
 | Discord et notifications | Indisponibles dans le suivi. |
 

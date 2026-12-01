@@ -85,6 +85,13 @@ function horodatage(valeur, relative = false) {
   return el('time', { datetime: valeur, texte: format.format(date) });
 }
 
+function tailleFichier(octets) {
+  if (!Number.isSafeInteger(octets) || octets < 0) return '';
+  const [unite, diviseur] = octets >= 1e9 ? ['Go', 1e9] : octets >= 1e6 ? ['Mo', 1e6]
+    : octets >= 1e3 ? ['ko', 1e3] : ['o', 1];
+  return FR.format(octets / diviseur) + ' ' + unite;
+}
+
 function qualite(mesure) {
   if (!mesure) return 'Non remonté';
   const source = SOURCES[mesure.source];
@@ -185,10 +192,11 @@ export function ouvrirApp({ source, autorise }) {
   const boutonsActualiser = [actualiser, actualiserSuivi];
   const boutonReglages = el('button', { type: 'button', texte: 'Réglages', 'aria-controls': 'atelier3d-reglages' });
   const boutonHistorique = el('button', { type: 'button', texte: 'Historique', 'aria-controls': 'atelier3d-historique' });
+  const boutonFichiers = el('button', { type: 'button', texte: 'Fichiers Cloud', 'aria-controls': 'atelier3d-fichiers' });
   const retourSuivi = el('button', { type: 'button', texte: 'Retour au résumé', hidden: true });
   const titre = el('h1', { id: 'atelier3d-titre', texte: 'Atelier 3D' });
   const barre = el('header', { classe: 'atelier3d-entete' }, titre, el('div', { classe: 'atelier3d-actions' },
-    retourSuivi, boutonHistorique, boutonReglages, actualiserSuivi));
+    retourSuivi, boutonHistorique, boutonFichiers, boutonReglages, actualiserSuivi));
   const statut = el('p', { role: 'status', tabindex: '-1', classe: 'atelier3d-statut', texte: 'Lecture du Cloud Anycubic…' });
   const grille = el('div', { classe: 'atelier3d-grille', 'aria-busy': 'true' });
   const retour = el('p', { role: 'status' });
@@ -238,6 +246,21 @@ export function ouvrirApp({ source, autorise }) {
   const historique = el('section', { id: 'atelier3d-historique', 'aria-labelledby': titreHistorique.id, hidden: true },
     titreHistorique, statutHistorique,
     filtres, el('div', { classe: 'atelier3d-actions atelier3d-pagination' }, precedent, suivant, relireHistorique), liste);
+  const titreFichiers = el('h2', { id: 'atelier3d-titre-fichiers', tabindex: '-1', texte: 'Fichiers Cloud' });
+  const etatFichiers = el('p', { role: 'status' });
+  const quotaFichiers = el('p', {});
+  const dossierCloud = el('select', { id: 'atelier3d-dossier-cloud', name: 'dossier' });
+  const filtreDossier = el('form', { classe: 'atelier3d-filtres atelier3d-actions', hidden: true, 'aria-label': 'Dossier Cloud' },
+    el('div', {}, el('label', { for: dossierCloud.id, texte: 'Dossier' }), dossierCloud),
+    el('button', { type: 'submit', texte: 'Ouvrir le dossier' }));
+  const fichiersPrecedents = el('button', { type: 'button', texte: 'Précédente' });
+  const fichiersSuivants = el('button', { type: 'button', texte: 'Suivante' });
+  const relireFichiers = el('button', { type: 'button', texte: 'Actualiser' });
+  const listeFichiers = el('ul', { classe: 'atelier3d-impressions' });
+  const fichiers = el('section', { id: 'atelier3d-fichiers', 'aria-labelledby': titreFichiers.id, hidden: true },
+    titreFichiers, quotaFichiers, filtreDossier, etatFichiers,
+    el('div', { classe: 'atelier3d-actions atelier3d-pagination' }, fichiersPrecedents, fichiersSuivants, relireFichiers),
+    listeFichiers);
   const titreReglages = el('h2', { id: 'atelier3d-titre-reglages', tabindex: '-1', texte: 'Réglages' });
   const connexion = el('p', { role: 'status', texte: statut.textContent });
   const etapesConnexion = el('dl', {});
@@ -258,17 +281,18 @@ export function ouvrirApp({ source, autorise }) {
       section('Dernière actualisation', actualisation, dateLecture, actualiser),
       section('Version', numeroVersion),
       section('Certificats MQTT', etatCertificats, boutonCertificats)));
-  const corps = el('div', { classe: 'atelier3d-contenu' }, suivi, historique, reglages);
+  const corps = el('div', { classe: 'atelier3d-contenu' }, suivi, historique, fichiers, reglages);
   dialogue.append(barre, corps);
   document.body.append(dialogue, confirmerPause);
 
   function montrer(vue) {
-    const origine = !reglages.hidden ? boutonReglages : boutonHistorique;
+    const origine = !reglages.hidden ? boutonReglages : !fichiers.hidden ? boutonFichiers : boutonHistorique;
     reglages.hidden = vue !== reglages;
     historique.hidden = vue !== historique;
+    fichiers.hidden = vue !== fichiers;
     suivi.hidden = vue !== suivi;
     retourSuivi.hidden = !suivi.hidden;
-    boutonReglages.hidden = boutonHistorique.hidden = actualiserSuivi.hidden = suivi.hidden;
+    boutonReglages.hidden = boutonHistorique.hidden = boutonFichiers.hidden = actualiserSuivi.hidden = suivi.hidden;
     corps.scrollTop = 0;
     if (reglages.hidden) password.value = '';
     if (historique.hidden) requeteHistorique?.abort();
@@ -276,13 +300,16 @@ export function ouvrirApp({ source, autorise }) {
       recherche.value = filtre.value = '';
       void chargerHistorique(1);
     }
-    (vue === suivi ? origine : vue === reglages ? titreReglages : titreHistorique).focus();
+    if (fichiers.hidden) requeteFichiers?.abort();
+    else void chargerFichiers('racine', 1);
+    (vue === suivi ? origine : vue === reglages ? titreReglages : vue === fichiers ? titreFichiers : titreHistorique).focus();
   }
   boutonReglages.addEventListener('click', () => montrer(reglages));
   boutonHistorique.addEventListener('click', () => montrer(historique));
+  boutonFichiers.addEventListener('click', () => montrer(fichiers));
   retourSuivi.addEventListener('click', () => montrer(suivi));
   dialogue.addEventListener('cancel', event => {
-    if (reglages.hidden && historique.hidden) return;
+    if (reglages.hidden && historique.hidden && fichiers.hidden) return;
     event.preventDefault();
     montrer(suivi);
   });
@@ -291,10 +318,82 @@ export function ouvrirApp({ source, autorise }) {
   let requete, visible = false, ferme = false, dernier, ecriture = false;
   let ticketPause, operationEnCours = false;
   let requeteHistorique, pageHistorique = 1, suiteHistorique = false, impressions = [];
+  let requeteFichiers, pageFichiers = 1, dossierActif = 'racine', suiteFichiers = false;
   const afficher = (machine, ace, nom) => grille.replaceChildren(carteMachine(machine, nom), carteAce(ace), carteStatistiques(machine));
   const messageCloud = message => {
     if (statut.textContent !== message) statut.textContent = connexion.textContent = message;
   };
+
+  function paginationFichiers(bloquee) {
+    fichiersPrecedents.setAttribute('aria-disabled', String(bloquee || pageFichiers <= 1));
+    fichiersSuivants.setAttribute('aria-disabled', String(bloquee || !suiteFichiers));
+  }
+
+  async function chargerFichiers(reference, page) {
+    if (fichiers.hidden || !visible || !autorise()) return;
+    requeteFichiers?.abort();
+    const controle = new AbortController();
+    requeteFichiers = controle;
+    paginationFichiers(true);
+    listeFichiers.setAttribute('aria-busy', 'true');
+    listeFichiers.replaceChildren();
+    quotaFichiers.textContent = '';
+    etatFichiers.textContent = 'Lecture des fichiers Cloud…';
+    try {
+      const parametres = new URLSearchParams({ page, dossier: reference });
+      const r = await jsonGet(RACINE + 'fichiers-cloud?' + parametres, { signal: controle.signal });
+      if (controle.signal.aborted || !visible || fichiers.hidden || !autorise()) return;
+      if (r.etat === 'dossier_indisponible' && reference !== 'racine') return void chargerFichiers('racine', 1);
+      if (r.etat !== 'disponible') throw new Error();
+      const chemins = new Map([['racine', '']]);
+      const options = [el('option', { value: 'racine', texte: 'Racine' })];
+      for (const dossier of r.dossiers) {
+        const parent = chemins.get(dossier.parent);
+        if (parent === undefined) continue;
+        const chemin = parent ? parent + ' › ' + dossier.nom : dossier.nom;
+        chemins.set(dossier.reference, chemin);
+        options.push(el('option', { value: dossier.reference, texte: chemin }));
+      }
+      dossierCloud.replaceChildren(...options);
+      dossierCloud.value = reference;
+      filtreDossier.hidden = options.length <= 1;
+      dossierActif = reference;
+      pageFichiers = page;
+      suiteFichiers = r.suite && page < 1000;
+      etatFichiers.textContent = r.fichiers.length ? 'Page ' + page : 'Ce dossier ne contient aucun fichier sur cette page.';
+      quotaFichiers.textContent = r.quota
+        ? tailleFichier(r.quota.utilise) + ' utilisés sur ' + tailleFichier(r.quota.total)
+        : 'Quota indisponible.';
+      listeFichiers.replaceChildren(...r.fichiers.map(fichier => el('li', {},
+        el('strong', { texte: fichier.nom }),
+        el('span', { texte: [tailleFichier(fichier.octets), fichier.gcode_associe && 'G-code associé'].filter(Boolean).join(' · ') }),
+        fichier.ajoute_le ? horodatage(fichier.ajoute_le) : null)));
+    } catch {
+      if (!controle.signal.aborted && visible && !fichiers.hidden && autorise()) {
+        etatFichiers.textContent = 'Les fichiers Cloud sont indisponibles.';
+        quotaFichiers.textContent = '';
+        listeFichiers.replaceChildren();
+        suiteFichiers = false;
+      }
+    } finally {
+      if (requeteFichiers === controle) {
+        requeteFichiers = null;
+        paginationFichiers(false);
+        listeFichiers.removeAttribute('aria-busy');
+      }
+    }
+  }
+  filtreDossier.addEventListener('submit', event => {
+    event.preventDefault();
+    void chargerFichiers(dossierCloud.value, 1);
+  });
+  fichiersPrecedents.addEventListener('click', () => {
+    if (!requeteFichiers && pageFichiers > 1) void chargerFichiers(dossierActif, pageFichiers - 1);
+  });
+  fichiersSuivants.addEventListener('click', () => {
+    if (!requeteFichiers && suiteFichiers) void chargerFichiers(dossierActif, pageFichiers + 1);
+  });
+  relireFichiers.addEventListener('click', () => void chargerFichiers(dossierActif, pageFichiers));
 
   function actualiserCommandes(resultat) {
     commandes.hidden = resultat?.commandes_actives !== true;
@@ -624,10 +723,12 @@ export function ouvrirApp({ source, autorise }) {
         if (confirmerPause.open) confirmerPause.close('annuler');
         requete?.abort();
         requeteHistorique?.abort();
+        requeteFichiers?.abort();
         password.value = '';
       } else {
         void charger();
         if (!historique.hidden) void chargerHistorique(pageHistorique);
+        if (!fichiers.hidden) void chargerFichiers(dossierActif, pageFichiers);
       }
     },
   });
@@ -636,6 +737,7 @@ export function ouvrirApp({ source, autorise }) {
     ferme = true;
     confirmerPause.remove();
     requeteHistorique?.abort();
+    requeteFichiers?.abort();
     clearInterval(minuterie);
     dialogue.remove();
   }, { once: true });
