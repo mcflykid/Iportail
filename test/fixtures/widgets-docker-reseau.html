@@ -126,23 +126,40 @@
         verifierCarte(formats[0].debit, libellesReseau, ['–', '–'], 'Proxy Portail en chargement');
         await synchroniser();
         const sain = formats[0].debit;
-        const couleurs = [sain, arrete, formats[1].debit, ...services.map(({ moyen }) => moyen)];
-        cartes.style.background = 'linear-gradient(90deg, #f01b55 50%, #125bfa 50%)';
-        for (const mode of ['normal', 'renforce', 'transparent']) {
-          document.body.classList.toggle('verre-renforce', mode !== 'normal');
-          if (mode === 'transparent') document.body.dataset.icones = 'transparent';
-          else delete document.body.dataset.icones;
-          const fond = getComputedStyle(sain).backgroundColor;
-          const canaux = fond.match(/\d+/g).slice(0, 3);
-          verifier(canaux.every((canal) => canal === canaux[0]), mode + ' : fond gris calculé, obtenu ' + fond);
-          for (const carte of couleurs) {
-            const style = getComputedStyle(carte);
-            verifier(style.backgroundColor === fond && style.backgroundImage === 'none', mode + ' : fond commun aux conteneurs');
-            verifier(style.backdropFilter.includes('blur(') && style.backdropFilter.includes('saturate(0)'), mode + ' : flou désaturé, obtenu ' + style.backdropFilter);
-            verifier(Boolean(carte.querySelector('.ctr-icone')), mode + ' : icône du conteneur conservée');
+        const conteneurs = [sain, arrete, formats[1].debit, ...services.map(({ moyen }) => moyen)];
+        const temoin = document.createElement('article');
+        temoin.className = 'carte prive-carte';
+        cartes.append(temoin);
+        const preference = new URLSearchParams(location.search).get('transparence');
+        const systemeReduit = matchMedia('(prefers-reduced-transparency: reduce)').matches;
+        if (preference) verifier(systemeReduit === (preference === 'reduce'), 'Préférence système émulée');
+        for (const fond of ['linear-gradient(90deg, #f01b55 50%, #125bfa 50%)',
+          'linear-gradient(90deg, #10243b, #344254)']) {
+          cartes.style.backgroundImage = fond;
+          for (const [mode, renforce, reduite] of [
+            ['automatique', false, false], ['automatique', true, false],
+            ['transparent', true, false], ['teinte', true, false],
+            ['automatique', true, true], ['transparent', true, true],
+          ]) {
+            document.body.dataset.icones = mode;
+            document.body.classList.toggle('verre-renforce', renforce);
+            document.body.classList.toggle('transparence-reduite', reduite);
+            const reference = getComputedStyle(temoin);
+            for (const carte of conteneurs) {
+              const style = getComputedStyle(carte);
+              const contexte = [largeur, sombre ? 'sombre' : 'clair', mode, renforce, reduite, fond].join(' · ');
+              verifier(style.backgroundColor === reference.backgroundColor && style.backgroundImage === reference.backgroundImage,
+                contexte + ' : fond commun, obtenu ' + style.backgroundColor);
+              const filtre = style.backdropFilter ?? style.webkitBackdropFilter;
+              verifier(filtre === (reference.backdropFilter ?? reference.webkitBackdropFilter),
+                contexte + ' : filtre commun, obtenu ' + filtre);
+              if (reduite || systemeReduit) verifier(!filtre || filtre === 'none', contexte + ' : aucun flou en réduction');
+              verifier(Boolean(carte.querySelector('.ctr-icone')), contexte + ' : icône du conteneur conservée');
+            }
           }
         }
-        document.body.classList.remove('verre-renforce');
+        temoin.remove();
+        document.body.classList.remove('verre-renforce', 'transparence-reduite');
         delete document.body.dataset.icones;
         const pastille = (carte) => carte.querySelector('.badge-etat');
         verifier(pastille(sain).classList.contains('vert') && pastille(sain).getAttribute('aria-label') === 'Sain', 'Pastille saine');

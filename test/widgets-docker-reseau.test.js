@@ -10,7 +10,13 @@ import { ouvrirChromium, trouverChromium } from '../outils/banc/chromium.mjs';
 const safari = process.env.IPORTAIL_TEST_SAFARI === '1';
 const chrome = safari ? null : await trouverChromium();
 
-test('Les widgets Docker rendent chaque mesure réseau disponible dans le mode choisi', { skip: !safari && !chrome, timeout: 45_000 }, async (t) => {
+for (const preference of safari ? [null] : ['no-preference', 'reduce']) {
+  const titre = 'Les widgets Docker rendent les mesures réseau et le verre commun'
+    + (preference === 'reduce' ? ' avec transparence réduite' : '');
+  test(titre, { skip: !safari && !chrome, timeout: 45_000 }, (t) => verifierRendu(t, preference));
+}
+
+async function verifierRendu(t, preference) {
   let terminer;
   const resultat = new Promise((resolve) => { terminer = resolve; });
   const serveur = createServer(async (req, res) => {
@@ -42,7 +48,10 @@ test('Les widgets Docker rendent chaque mesure réseau disponible dans le mode c
     const dossier = await mkdtemp(join(tmpdir(), 'iportail-docker-reseau-'));
     const navigateur = await ouvrirChromium(chrome, join(dossier, 'chrome'), origine);
     t.after(async () => { await navigateur.fermer(); await rm(dossier, { recursive: true, force: true }); });
-    await navigateur.appeler('Page.navigate', { url: origine });
+    await navigateur.appeler('Emulation.setEmulatedMedia', { features: [
+      { name: 'prefers-reduced-transparency', value: preference },
+    ] });
+    await navigateur.appeler('Page.navigate', { url: origine + '?transparence=' + preference });
   }
   assert.equal(await resultat, 'OK');
-});
+}
