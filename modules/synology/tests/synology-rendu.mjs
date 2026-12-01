@@ -144,7 +144,7 @@ try {
     assert.equal(await ficheBaie.getByText('Disque de démonstration').isVisible(), true);
     await page.keyboard.press('Escape');
     await ficheBaie.waitFor({ state: 'hidden' });
-    await baie.locator('xpath=.[@aria-expanded="false"]').waitFor();
+    await dialogue.locator('button.synology-baie[aria-label="Baie 1"][aria-expanded="false"]').waitFor();
     assert.equal(await baie.evaluate((n) => n === document.activeElement), true);
     assert.equal(await baie.getAttribute('aria-expanded'), 'false');
     // Signature : l'Aperçu s'ouvre sur l'état des disques, une baie par tiroir, dans l'ordre physique.
