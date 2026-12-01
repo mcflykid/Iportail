@@ -230,16 +230,17 @@ test('accès des services : tous les champs déclarés s’enregistrent (Xbox, P
 test('coffre : accepte TOUTES les variables d’accès déclarées par le portail (garde-fou contre un nouveau nom de variable)', async (t) => {
   const { creerCoffre } = await import('../server/prive/coffre.js');
   const { readFileSync } = await import('node:fs');
+  const { VARIABLES_COFFRE } = await import('../server/prive/coffre-portable.js');
   const dossier = await mkdtemp(join(tmpdir(), 'nexus-coffre-acces-'));
   t.after(() => rm(dossier, { recursive: true, force: true }));
   const variables = Object.values(ACCES).flat().map((c) => c.variable);
-  const avec = creerCoffre({ dossier, env: {}, journal() {}, variablesAutorisees: variables });
+  const avec = creerCoffre({ dossier, env: {}, journal() {}, variablesAutorisees: VARIABLES_COFFRE });
   assert.deepEqual(variables.filter((v) => !avec.nomValide(v)), []);
   // Sans la liste, plusieurs seraient refusées : c'est le défaut qui bloquait « Obtenir » sur Xbox.
   const sans = creerCoffre({ dossier, env: {}, journal() {} });
   assert.ok(variables.some((v) => !sans.nomValide(v)));
   // Et le serveur transmet bien cette liste au coffre.
-  assert.match(readFileSync(new URL('../server/index.js', import.meta.url), 'utf8'), /variablesAutorisees: \[\.\.\.Object\.values\(ACCES\)/);
+  assert.match(readFileSync(new URL('../server/index.js', import.meta.url), 'utf8'), /variablesAutorisees: portabiliteCoffre\.VARIABLES_COFFRE/);
   // Une variable quelconque n'est pas acceptée pour autant.
   assert.equal(avec.nomValide('PATH'), false); assert.equal(avec.nomValide('XBOX_QUELQUE_CHOSE'), false);
 });

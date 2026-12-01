@@ -18,3 +18,5 @@ Le renommage de `stockage.json` publie le rangement après synchronisation. Une 
 ## Retour à l’image d’origine
 
 Arrêter les écrivains du candidat. Si des écritures ont eu lieu depuis la bascule, sauvegarder également le volume migré avec l’outil de l’étape 3 et le garder à part. Restaurer l’archive d’origine vers un volume neuf, puis relancer l’image binaire d’origine avec les points de montage habituels. La restauration revient à la date de l’archive. Les écritures ultérieures restent dans le volume migré et son archive.
+
+Pour transférer les accès du coffre vers un volume neuf, suivre la procédure [réinstaller depuis un export du coffre](installation.md#réinstaller-depuis-un-export-du-coffre). La migration de rangement conserve le volume et ses données à l’identique.

@@ -1,0 +1,169 @@
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, scrypt as calculerCle, timingSafeEqual } from 'node:crypto';
+import { promisify } from 'node:util';
+import { ACCES, adresseValide, VARIABLES_SALONS_DISCORD } from './acces.js';
+import { adresseRtsp } from './sources/go2rtc-embarque.js';
+import { origineAutorisee, origineService } from './sources/destinations.js';
+
+const scrypt = promisify(calculerCle);
+const FORMAT = 'iportail-coffre';
+const VERSION = 1;
+const CONTEXTE = Buffer.from(FORMAT + ':' + VERSION);
+const LIMITE_CLAIR = 1024 * 1024;
+export const LIMITE_ARCHIVE_COFFRE = Math.ceil(LIMITE_CLAIR / 3) * 4 + 256;
+export const LIMITE_REQUETE_COFFRE = LIMITE_ARCHIVE_COFFRE + 8192;
+const PARAMETRES = { N: 2 ** 17, r: 8, p: 1, maxmem: 160 * 1024 * 1024 };
+export const VARIABLES_COFFRE = Object.freeze([...Object.values(ACCES).flat().map(c => c.variable),
+  'PSN_REFRESH_ORIGINE', ...VARIABLES_SALONS_DISCORD]);
+const VARIABLES_TRANSPORTABLES = new Set([...VARIABLES_COFFRE,
+  'AIDOT_CONFIGURATION_TOKEN', 'FREEBOX_APP_TOKEN', 'HUE_APP_KEY', 'PSN_REFRESH_TOKEN', 'XBOX_REFRESH_TOKEN']);
+const CAMERA = /^CAMERA_[A-Z][A-Z0-9_]{0,23}_RTSP$/;
+const NOMS_DYNAMIQUES = /^(?:BOUTIQUE_[A-F0-9]{20}_TOKEN|RESEAU_NOM_[A-Z0-9_]+_KEY)$/;
+const transportable = nom => VARIABLES_TRANSPORTABLES.has(nom) || CAMERA.test(nom) || NOMS_DYNAMIQUES.test(nom);
+const ADRESSES = Object.values(ACCES).flat().filter(c => c.id === 'url').map(c => c.variable);
+const SERVICES_LIES = Object.values(ACCES).flatMap(champs => {
+  const variable = champs.find(c => c.id === 'url')?.variable;
+  if (!variable) return [];
+  const secrets = champs.filter(c => c.secret && !c.facultatif && c.variable !== 'RESEAU_ALIAS').map(c => c.variable);
+  if (variable === 'HUE_URL') secrets.push('HUE_APP_KEY');
+  if (variable === 'FREEBOX_URL') secrets.push('FREEBOX_APP_TOKEN');
+  return [{ variable, secrets }];
+});
+let calculEnCours = false;
+
+const erreur = (message, statut = 400) => Object.assign(new Error(message), { statutCoffre: statut });
+const archiveInvalide = () => erreur('Phrase incorrecte ou fichier altéré.');
+const objet = valeur => valeur !== null && typeof valeur === 'object' && !Array.isArray(valeur);
+
+function binaire(champ, longueur) {
+  if (typeof champ !== 'string') throw archiveInvalide();
+  const buffer = Buffer.from(champ, 'base64');
+  if (buffer.length !== longueur || buffer.toString('base64') !== champ) throw archiveInvalide();
+  return buffer;
+}
+
+async function avecCle(phrase, sel, traiter) {
+  if (typeof phrase !== 'string' || [...phrase].length < 12 || Buffer.byteLength(phrase) > 1024) {
+    throw erreur('La phrase de passe doit compter au moins 12 caractères et tenir dans 1 Kio.');
+  }
+  if (calculEnCours) throw erreur('Un autre traitement du coffre est en cours. Réessayez.', 429);
+  calculEnCours = true;
+  let cle;
+  try {
+    cle = await scrypt(phrase, sel, 32, PARAMETRES);
+    return traiter(cle);
+  } finally {
+    cle?.fill(0);
+    calculEnCours = false;
+  }
+}
+
+async function chiffrer(contenu, phrase) {
+  const clair = Buffer.from(JSON.stringify(contenu));
+  try {
+    if (clair.length > LIMITE_CLAIR) throw erreur('Le contenu du coffre dépasse la taille maximale.');
+    const sel = randomBytes(32);
+    const iv = randomBytes(12);
+    return await avecCle(phrase, sel, cle => {
+      const c = createCipheriv('aes-256-gcm', cle, iv);
+      c.setAAD(CONTEXTE);
+      const data = Buffer.concat([c.update(clair), c.final()]);
+      return JSON.stringify({ format: FORMAT, version: VERSION, sel: sel.toString('base64'), iv: iv.toString('base64'),
+        tag: c.getAuthTag().toString('base64'), data: data.toString('base64') });
+    });
+  } finally { clair.fill(0); }
+}
+
+async function dechiffrer(archive, phrase) {
+  if (typeof archive !== 'string' || Buffer.byteLength(archive) > LIMITE_ARCHIVE_COFFRE) throw archiveInvalide();
+  let fichier;
+  try { fichier = JSON.parse(archive); } catch { throw archiveInvalide(); }
+  if (!objet(fichier) || fichier.format !== FORMAT) throw archiveInvalide();
+  if (fichier.version !== VERSION) throw erreur('Version du fichier de coffre non prise en charge.');
+  if (Object.keys(fichier).length !== 6) throw archiveInvalide();
+  const sel = binaire(fichier.sel, 32);
+  const iv = binaire(fichier.iv, 12);
+  const tag = binaire(fichier.tag, 16);
+  const taille = typeof fichier.data === 'string' ? Buffer.from(fichier.data, 'base64').length : 0;
+  if (taille < 1 || taille > LIMITE_CLAIR) throw archiveInvalide();
+  const data = binaire(fichier.data, taille);
+  return avecCle(phrase, sel, cle => {
+    let morceau, clair;
+    try {
+      const d = createDecipheriv('aes-256-gcm', cle, iv);
+      d.setAAD(CONTEXTE);
+      d.setAuthTag(tag);
+      morceau = d.update(data);
+      clair = Buffer.concat([morceau, d.final()]);
+      return JSON.parse(clair.toString('utf8'));
+    } catch { throw archiveInvalide(); }
+    finally { morceau?.fill(0); clair?.fill(0); }
+  });
+}
+
+export function creerPortabiliteCoffre(coffre, env) {
+  const lire = nom => coffre.lire(nom) ?? env[nom];
+  function origines(valeurs, lireAdresse) {
+    return Object.fromEntries(SERVICES_LIES.filter(({ secrets }) => secrets.some(nom => Object.hasOwn(valeurs, nom)))
+      .map(({ variable }) => [variable, origineService(lireAdresse(variable))]));
+  }
+  function examiner(contenu, archive, secret) {
+    const { valeurs, destinations } = contenu ?? {};
+    if (!objet(valeurs) || !objet(destinations) || Object.keys(valeurs).length > 200) throw archiveInvalide();
+    const ajouts = [], identiques = [], conflits = [];
+    const choisir = nom => Object.hasOwn(valeurs, nom) ? valeurs[nom] : lire(nom);
+    const originesCible = origines(valeurs, choisir);
+    if (Object.keys(destinations).length !== Object.keys(originesCible).length) throw archiveInvalide();
+    for (const [adresse, origine] of Object.entries(originesCible)) {
+      if (destinations[adresse] !== origine || (origine !== null && !origineAutorisee(env, adresse, choisir(adresse)))) {
+        conflits.push(adresse);
+      }
+    }
+    for (const { variable, secrets } of SERVICES_LIES) {
+      if (Object.hasOwn(valeurs, variable) && origineService(lire(variable)) !== origineService(valeurs[variable]) &&
+          secrets.some(nom => lire(nom) && !Object.hasOwn(valeurs, nom))) conflits.push(variable);
+    }
+    for (const nom of Object.keys(valeurs).sort()) {
+      const valeur = valeurs[nom];
+      if (!transportable(nom) || !coffre.nomValide(nom) || typeof valeur !== 'string' || !valeur || valeur !== valeur.trim()) throw archiveInvalide();
+      const precedente = lire(nom);
+      if (CAMERA.test(nom)) {
+        let adresse;
+        try { adresse = adresseRtsp(valeur); } catch { throw archiveInvalide(); }
+        if (!origineAutorisee(env, nom, adresse, ['rtsp:', 'rtsps:'])) {
+          conflits.push(nom);
+          continue;
+        }
+      }
+      if (ADRESSES.includes(nom) && (!adresseValide(valeur) || !origineAutorisee(env, nom, valeur))) conflits.push(nom);
+      else if (precedente === undefined && env[nom + '_FILE']) conflits.push(nom);
+      else if (precedente !== undefined && precedente !== '' && precedente !== valeur) conflits.push(nom);
+      else if (coffre.lire(nom) === valeur) identiques.push(nom);
+      else ajouts.push(nom);
+    }
+    const plan = { ajouts, identiques, conflits: [...new Set(conflits)].sort() };
+    const h = secret ? createHmac('sha256', secret).update(String(coffre.version())) : createHash('sha256');
+    const empreinte = h.update(archive).update(JSON.stringify(plan)).digest('hex');
+    return { ...plan, empreinte };
+  }
+  return {
+    async exporter(phrase) {
+      const valeurs = Object.fromEntries(coffre.noms().sort().filter(nom => transportable(nom) && coffre.nomValide(nom)).map(nom => [nom, coffre.lire(nom)]));
+      return { archive: await chiffrer({ valeurs, destinations: origines(valeurs, lire) }, phrase), nombre: Object.keys(valeurs).length };
+    },
+    async apercu(archive, phrase, secret) {
+      return examiner(await dechiffrer(archive, phrase), archive, secret);
+    },
+    async importer(archive, phrase, empreinte, secret, autorise = () => true) {
+      const contenu = await dechiffrer(archive, phrase);
+      const plan = examiner(contenu, archive, secret);
+      if (typeof empreinte !== 'string' || !/^[0-9a-f]{64}$/.test(empreinte) ||
+          !timingSafeEqual(Buffer.from(empreinte), Buffer.from(plan.empreinte))) {
+        throw erreur('L’aperçu a changé. Vérifiez le contenu avant de confirmer.', 409);
+      }
+      if (plan.conflits.length) throw erreur('Import impossible : conflit avec la configuration de cette installation.', 409);
+      if (!autorise()) throw erreur('Session expirée.', 401);
+      if (plan.ajouts.length) coffre.ecrireLot(plan.ajouts.map(nom => [nom, contenu.valeurs[nom]]));
+      return plan;
+    },
+  };
+}

@@ -4,6 +4,9 @@ Les réglages peuvent être désactivés en fonction de la session, de la sélec
 
 - `acces-en-cours`
 - `acces-hors-coffre`
+- `coffre-apercu-requis`
+- `coffre-en-cours`
+- `coffre-fichier-requis`
 - `deconnexion-en-cours`
 - `politique-mot-de-passe`
 - `reseau-ecriture-en-cours`

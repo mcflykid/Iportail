@@ -9,6 +9,7 @@ import { SERVICES_RETIRES_DU_PORTAIL } from '../../web/public/services-modele.js
 import { cleCoffreBoutique } from '../catalogue/services-retires.js';
 
 const NOM = /^[A-Z][A-Z0-9_]{2,63}$/;
+const FLUX_CAMERA = /^CAMERA_(?!LISTE_RTSP$|FLUX_RTSP$)[A-Z][A-Z0-9_]{0,23}_RTSP$/;
 const SUFFIXES = /_(URL|API_KEY|KEY|TOKEN|USERNAME|PASSWORD|ACCOUNT_ID|TUNNEL_ID)$/;
 const ACCES_BOUTIQUE_RETIRES = new Set(SERVICES_RETIRES_DU_PORTAIL.map(cleCoffreBoutique));
 const PREFIXES_RETIRES = ['BESZEL_AGENT_', ...SERVICES_RETIRES_DU_PORTAIL.flatMap((id) => {
@@ -45,7 +46,7 @@ function lireCle(dossier, env, exigerCleExistante) {
 export function creerCoffre({ dossier, env = process.env, journal = () => {}, variablesAutorisees = [], lectureStricte = false, notifierAiDot }) {
   const autorisees = new Set(variablesAutorisees);
   const valide = (nom) => typeof nom === 'string' && NOM.test(nom) && !variableRetiree(nom) &&
-    nom !== CONTEXTE_AIDOT && !STOCKAGE_AIDOT.has(nom) && (SUFFIXES.test(nom) || autorisees.has(nom));
+    nom !== CONTEXTE_AIDOT && !STOCKAGE_AIDOT.has(nom) && (SUFFIXES.test(nom) || FLUX_CAMERA.test(nom) || autorisees.has(nom));
   const { coffre: fichier, coffreIllisible } = cheminsDonnees(dossier);
   // Un coffre illisible (clé disparue, autre clé, fichier abîmé) n'est plus jamais écrasé : il est mis de côté sous
   // « coffre.illisible-<date>.json », récupérable si l'on retrouve la bonne clé (amélioration du 26 novembre 2026 ;
