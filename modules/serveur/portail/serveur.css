@@ -194,3 +194,41 @@ body .serveur-fenetre.fenetre-portail :is(h1, h2, main)[tabindex="-1"]:focus-vis
 .srv-trace-capteur .stats-trace { block-size: clamp(8rem, 27vw, 18rem); }
 .srv-reperes-capteur { display: flex; justify-content: space-between; gap: var(--espace-2); }
 .srv-resume-capteur, .srv-reperes-capteur { margin: 0; color: var(--sv-secondaire); font-size: .875rem; }
+
+.srv-liste-paginee { display: grid; gap: 6px; align-content: start; }
+.srv-pagination { display: flex; justify-content: center; align-items: center; gap: 8px; color: var(--sv-secondaire); font-size: .875rem; }
+.srv-pagination button { display: grid; place-items: center; min-inline-size: 44px; min-block-size: 44px; padding: 0; border: 0; border-radius: 12px; background: var(--sv-relief); color: var(--sv-texte); cursor: pointer; }
+.srv-pagination button:disabled { visibility: hidden; }
+.srv-pagination span { font-variant-numeric: tabular-nums; }
+.srv-volume-tete strong { min-inline-size: 0; overflow-wrap: anywhere; }
+.srv-disque strong { overflow-wrap: anywhere; }
+
+@container serveur (min-width: 640px) {
+  .srv-corps { padding-block-start: 10px; padding-block-end: 44px; }
+  .srv-zone { gap: 12px 16px; }
+  .srv-zone[data-rubrique="systeme"],
+  .srv-zone[data-rubrique="stockage"],
+  .srv-zone[data-rubrique="materiel"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .srv-groupe { align-content: start; gap: 6px; min-inline-size: 0; }
+  .srv-groupe[aria-labelledby="srv-sys-charge"],
+  .srv-groupe[aria-labelledby="srv-sto-raid"],
+  .srv-groupe[aria-labelledby="srv-mat-capteurs"] { grid-column: 1 / -1; }
+  .srv-zone:is([data-rubrique="stockage"], [data-rubrique="materiel"]) .srv-info { padding: 8px 12px; }
+  .srv-liste { gap: 6px; }
+  .srv-volume { gap: 5px; padding: 9px 12px; }
+  .srv-disque { grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px 8px; padding: 8px 12px; }
+  .srv-disque > :nth-child(-n+2) { grid-row: 1 / span 2; }
+  .srv-disque > :nth-child(n+3) { grid-column: 3; justify-self: end; text-align: end; }
+  .srv-disque-temp { font-size: .875rem; }
+  .srv-trace-capteur .stats-trace { block-size: clamp(7rem, 16dvh, 12rem); }
+}
+
+@container serveur (min-width: 880px) {
+  .srv-zone:has(> [aria-labelledby="srv-mat-capteurs"]) { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+  .srv-zone:has(> [aria-labelledby="srv-mat-capteurs"]) > .srv-groupe { grid-column: 2; }
+  .srv-zone > .srv-groupe[aria-labelledby="srv-mat-capteurs"] {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+  }
+  .srv-trace-capteur .stats-trace { block-size: clamp(9rem, 24dvh, 14rem); }
+}
