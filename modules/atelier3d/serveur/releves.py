@@ -7,6 +7,7 @@ import re
 from ace_telemetry import ace2_pro_telemetry
 from apercu_impression import url_apercu
 from etat_impression import PHASES_ACTIVES, TERMINAUX, EtatImpression
+from fiches_filament import SKU, rapprochement
 from thermique import TemperaturesRecentes
 from ventilation import libelles_modes, reglages_projet
 
@@ -105,9 +106,13 @@ def mesures_slot(slot, modele):
     if not couleurs or not all(couleurs):
         couleur = couleur_rgb(slot.get("color"))
         couleurs = [couleur] if couleur else None
+    sku = slot.get("sku")
+    charge = chiffre(slot.get("status")) == 5
     percent = ace2_pro_telemetry(slot)["percent"] if modele == "ACE 2 Pro" else None
     return {
-        "occupation": "occupe" if edition in (0, 1) or chiffre(slot.get("status")) == 5 else None,
+        "occupation": "occupe" if edition in (0, 1) or charge else None,
+        "rfid": edition == 0 if charge and edition in (0, 1) else None,
+        "sku": sku if charge and edition == 0 and isinstance(sku, str) and SKU.fullmatch(sku) else None,
         "matiere": matiere if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 +._/-]{0,31}", matiere) else None,
         "couleurs": couleurs,
         "quantite_pct": percent,
@@ -373,13 +378,20 @@ class Releves:
             for i, ligne in (boitiers(lignes) or {}).items():
                 self.noter_ace(i, ligne, "cloud_mqtt", instant)
 
-    def public(self):
+    def public(self, fiches=()):
+        def publier_bobine(mesures):
+            vues = {champ: mesure for champ, mesure in mesures.items() if champ not in ("rfid", "sku")}
+            if rfid := mesures.get("rfid"):
+                vues["identification"] = {**rfid, "valeur": rapprochement(rfid["valeur"],
+                                                                       mesures.get("sku", {}).get("valeur"), fiches)}
+            return vues
+
         machine = self.machine.copy()
         mode = machine.get("mode_vitesse")
         if mode and (libelle := self.libelles_vitesse.get(mode["valeur"])):
             machine["mode_vitesse_libelle"] = {**mode, "valeur": libelle}
         boitiers_ace = [
-            {**box, "emplacements": [{"numero": numero, "mesures": mesures}
+            {**box, "emplacements": [{"numero": numero, "mesures": publier_bobine(mesures)}
                                      for numero, mesures in sorted(box["emplacements"].items())]}
             for _, box in sorted(self.ace.items())
         ]

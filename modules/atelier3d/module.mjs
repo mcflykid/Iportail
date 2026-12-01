@@ -11,7 +11,7 @@ import { ACTIONS_FILAMENT, ACTIONS_SECHAGE, ControleCommandes, emplacementAdmis,
 import { decrireReleve, FRAICHEUR_S } from './qualite.mjs';
 
 const PRE = '/admin/api/prive/atelier3d/';
-const LECTURES = new Set(['etat', 'historique', 'historique/detail', 'tendances', 'fichiers-cloud', 'apercu-impression', 'commandes/journal'].map(action => PRE + action));
+const LECTURES = new Set(['etat', 'historique', 'historique/detail', 'tendances', 'filaments', 'fichiers-cloud', 'apercu-impression', 'commandes/journal'].map(action => PRE + action));
 const PREPARATIONS = new Map([
   ['commandes/pause/preparer', 'pause'],
   ['commandes/reprise/preparer', 'reprise'],
@@ -19,7 +19,7 @@ const PREPARATIONS = new Map([
   ['commandes/lancer/preparer', 'lancer'],
   ...[...ACTIONS_SECHAGE, ...ACTIONS_FILAMENT].map(action => ['commandes/' + action + '/preparer', action]),
 ]);
-const ECRITURES = new Set(['compte', 'reconnexion', 'imprimante', 'certificats', 'commandes/confirmer',
+const ECRITURES = new Set(['compte', 'reconnexion', 'imprimante', 'certificats', 'filaments/modifier', 'commandes/confirmer',
   ...PREPARATIONS.keys()].map(action => PRE + action));
 const lecteur = fileURLToPath(new URL('./serveur/lecteur.py', import.meta.url));
 const preparateur = fileURLToPath(new URL('./outils/preparer-materiel-client.py', import.meta.url));
@@ -255,6 +255,10 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
         if (url.searchParams.size !== 2 || !['7', '30'].includes(jours) ||
             !/^[a-f0-9]{32}$/.test(imprimante ?? '')) return repondreErreur(res, 400);
         chemin += '?' + new URLSearchParams({ jours, imprimante });
+      } else if (action === 'filaments' && url.search) {
+        const ref = url.searchParams.get('ref');
+        if (url.searchParams.size !== 1 || !/^(?:fab-)?[a-f0-9]{32}$/.test(ref ?? '')) return repondreErreur(res, 400);
+        chemin += '?' + new URLSearchParams({ ref });
       } else if (action === 'fichiers-cloud') {
         const page = url.searchParams.get('page');
         const dossier = url.searchParams.get('dossier');
@@ -266,6 +270,21 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
         if (url.searchParams.size !== 1 || !/^[a-f0-9]{32}$/.test(ref ?? '')) return repondreErreur(res, 400);
         chemin += '?' + new URLSearchParams({ ref });
       } else if (url.search) return repondreErreur(res, 400);
+      if (action === 'filaments' || action === 'filaments/modifier') {
+        const ecriture = action === 'filaments/modifier';
+        if (ecriture && installation) return repondreErreur(res, 409);
+        if (ecriture) ecritures++;
+        try {
+          const corps = ecriture ? await lireJson(req, 144 * 1024) : undefined;
+          const { statut, donnees } = await appeler(await connecter(), chemin, corps, 144 * 1024);
+          if (statut === 200) return repondreJson(res, 200, donnees, cache);
+          return repondreErreur(res, [400, 404, 413].includes(statut) ? statut : 503);
+        } catch (err) {
+          return repondreErreur(res, [400, 413].includes(err.statut) ? err.statut : 503);
+        } finally {
+          if (ecriture) ecritures--;
+        }
+      }
       if (action.startsWith('commandes/')) {
         try { return await servirCommande(req, res, action, contexte?.sessionId); }
         catch (err) {

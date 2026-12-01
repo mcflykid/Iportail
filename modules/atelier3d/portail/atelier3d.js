@@ -3,6 +3,7 @@ import { el, jsonGet } from '/app/dom.js';
 import { api } from '/app/connexion.js';
 import { carteThermique } from './thermique.js';
 import { creerTendances } from './tendances.js';
+import { creerCatalogueFilaments } from './filaments.js';
 import { PLAGE_PAR_DEFAUT, PLAGES_HISTORIQUE, rechercherHistorique, TAILLE_PAGE } from './historique.js';
 
 const RACINE = '/admin/api/prive/atelier3d/';
@@ -229,10 +230,11 @@ function carteStatistiques(mesures = {}, action) {
       ligne('Filament utilisé', mesures.filament_kg, v => v < 1 ? nombre(v * 1000, ' g') : nombre(v, ' kg'))), action);
 }
 
-function carteAce(ace = {}) {
+function carteAce(ace = {}, catalogue) {
   const boitiers = ace.boitiers ?? [];
   return el('section', { classe: 'atelier3d-carte', 'aria-labelledby': 'atelier3d-ace' },
     el('h2', { id: 'atelier3d-ace', texte: 'ACE et filaments' }),
+    catalogue.bouton,
     boitiers.length ? boitiers.map(({ modele, mesures, emplacements, numero }) => {
       return el('div', { classe: 'atelier3d-boitier' },
         el('h3', { texte: (modele ?? 'ACE · modèle non confirmé') + ' · Boîtier ' + numero }),
@@ -241,7 +243,7 @@ function carteAce(ace = {}) {
           ligne('Séchage', mesures.sechage, v => v === 'en_cours' ? 'En cours' : 'Inactif'),
           ligne('Filament chargé', mesures.emplacement_charge, v => v === 0 ? 'Aucun' : 'Emplacement ' + v)),
         emplacements?.length
-          ? el('ul', { classe: 'atelier3d-emplacements' }, emplacements.map(carteBobine))
+          ? el('ul', { classe: 'atelier3d-emplacements' }, emplacements.map(emplacement => carteBobine(emplacement, catalogue.ouvrir)))
           : el('p', {}, mesures.emplacements ? 'Aucun emplacement signalé · ' : '', qualite(mesures.emplacements)));
     }) : el('p', { texte: ACE[ace.etat] ?? ACE.inventaire_inconnu }));
 }
@@ -254,15 +256,23 @@ function nuancier(couleurs = []) {
   }));
 }
 
-function carteBobine({ numero, mesures }) {
+function carteBobine({ numero, mesures }, ouvrirFiche) {
   const { occupation, matiere, couleurs, quantite_pct: restant, quantite_non_qualifiee: nonQualifiee } = mesures;
+  const identification = mesures.identification;
+  const fiche = identification?.valeur;
+  const libelles = { manuel: 'Réglage manuel', sans_reference: 'RFID sans référence',
+    inconnu: 'RFID sans fiche associée', ambigu: 'RFID associé à plusieurs fiches' };
+  const lien = fiche?.etat === 'exact' ? el('button', { type: 'button', texte: 'Voir la fiche ' + fiche.nom,
+    onclick: event => ouvrirFiche(fiche.id, event.currentTarget) }) : null;
   return el('li', {}, el('h4', { texte: 'Emplacement ' + numero }),
     el('dl', {}, occupation?.valeur === 'vide' ? ligne('État', occupation, () => 'Vide') : [
       ligne('Matière', matiere, v => v),
       ligne('Couleur', couleurs, v => v.join(' · '), couleurs && nuancier(couleurs.valeur)),
       ligne('Restant', restant ?? nonQualifiee, () => restant ? nombre(restant.valeur, ' %') : 'Non qualifié',
         restant && jauge('meter', restant.valeur, 'Filament restant, emplacement ' + numero)),
-    ]));
+      identification && ligne('Identification', identification, v => v.etat === 'exact'
+        ? ['RFID', v.nom, v.sku].filter(Boolean).join(' · ') : libelles[v.etat]),
+    ]), lien);
 }
 
 export function ouvrirApp({ source, autorise }) {
@@ -428,7 +438,8 @@ export function ouvrirApp({ source, autorise }) {
   const corps = el('div', { classe: 'atelier3d-contenu' }, suivi, historique, fichiers, reglages);
   dialogue.append(barre, corps);
   const tendances = creerTendances(RACINE, () => visible && autorise() && dernier?.imprimante, nombre, duree);
-  document.body.append(dialogue, confirmation, dialogueFiche, tendances.dialogue);
+  const catalogueFilaments = creerCatalogueFilaments(() => visible && autorise(), () => charger());
+  document.body.append(dialogue, confirmation, dialogueFiche, tendances.dialogue, catalogueFilaments.dialogue);
 
   function montrer(vue) {
     const origine = !reglages.hidden ? boutonReglages : !fichiers.hidden ? boutonFichiers : boutonHistorique;
@@ -436,7 +447,10 @@ export function ouvrirApp({ source, autorise }) {
     historique.hidden = vue !== historique;
     fichiers.hidden = vue !== fichiers;
     suivi.hidden = vue !== suivi;
-    if (suivi.hidden) tendances.fermer();
+    if (suivi.hidden) {
+      tendances.fermer();
+      catalogueFilaments.fermer();
+    }
     retourSuivi.hidden = !suivi.hidden;
     boutonReglages.hidden = boutonHistorique.hidden = boutonFichiers.hidden = actualiserSuivi.hidden = suivi.hidden;
     corps.scrollTop = 0;
@@ -504,7 +518,8 @@ export function ouvrirApp({ source, autorise }) {
   const afficher = (machine, ace, nom, temperatures, archive, chronologie, apercu) => {
     const focusAce = pilotageAce.contains(document.activeElement) ? document.activeElement : null;
     const focusTendances = tendances.bouton === document.activeElement;
-    const carteBoitiers = carteAce(ace);
+    const focusFilaments = document.activeElement === catalogueFilaments.bouton;
+    const carteBoitiers = carteAce(ace, catalogueFilaments);
     carteBoitiers.append(pilotageAce);
     const cartes = [carteMachine(machine, nom), carteBoitiers, carteImpressionActive(machine, chronologie, apercu, archive),
       carteVentilation(machine),
@@ -512,6 +527,7 @@ export function ouvrirApp({ source, autorise }) {
     grille.replaceChildren(...cartes.filter(Boolean));
     if (focusAce) focusAce.focus({ preventScroll: true });
     if (focusTendances) tendances.bouton.focus({ preventScroll: true });
+    if (focusFilaments) catalogueFilaments.bouton.focus({ preventScroll: true });
     afficherAlerte(machine?.erreur_machine);
   };
   const messageCloud = message => {
@@ -1258,6 +1274,7 @@ export function ouvrirApp({ source, autorise }) {
       visible = affichee;
       if (!visible) {
         if (confirmation.open) confirmation.close('annuler');
+        catalogueFilaments.fermer();
         tendances.fermer();
         fermerDetail();
         requete?.abort();
@@ -1279,6 +1296,8 @@ export function ouvrirApp({ source, autorise }) {
     dialogueFiche.remove();
     tendances.fermer();
     tendances.dialogue.remove();
+    catalogueFilaments.fermer();
+    catalogueFilaments.dialogue.remove();
     requeteHistorique?.abort();
     requeteFichiers?.abort();
     clearInterval(minuterie);
