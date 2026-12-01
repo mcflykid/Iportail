@@ -148,6 +148,17 @@ const modeSombre = () => document.body.dataset.icones === 'sombre' ||
 const rendus = new WeakMap();
 let observateur;
 
+// Icône d’une app pour l’en-tête d’un widget (choix du propriétaire, 1er décembre 2026) : les petits formats du catalogue,
+// versionnés par empreinte, en clair et en sombre. Apps natives (ICONES_SYSTEME) d’abord, puis apps tierces (ICONES_APPS).
+export function cheminsIconeApp(id) {
+  if (id === 'electricite' || Object.hasOwn(ICONES_SYSTEME, id)) return { clair: cheminIconeSysteme(id, false), sombre: cheminIconeSysteme(id, true) };
+  if (Object.hasOwn(ICONES_APPS, id)) {
+    const variante = varianteApp(null, id, true);
+    return variante && { clair: petitFormat(variante, false), sombre: petitFormat(variante, true) };
+  }
+  return null;
+}
+
 export function imageIconeApp(chemin, attributs = {}, { id, catalogue, surVariante } = {}) {
   const variante = varianteApp(chemin, id, catalogue);
   const image = el('img', { alt: '', draggable: 'false', decoding: 'async', ...attributs });

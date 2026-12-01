@@ -225,7 +225,7 @@ html:not([data-entree='pointeur']) .dossier-grille .app:focus-visible .tuile { b
 .meteo { background: linear-gradient(180deg, rgba(64, 138, 232, .93) 0%, rgba(138, 188, 246, .9) 100%); color: #fff; border-color: rgba(255, 255, 255, .35); }
 .meteo.nuit { background: linear-gradient(180deg, rgba(28, 38, 78, .92) 0%, rgba(62, 78, 128, .86) 100%); }
 /* Icônes : forme « squircle » et étiquettes blanches avec ombre légère, comme sur l'écran d'accueil iPadOS */
-.tuile { border-radius: 23%; }
+.tuile { border-radius: var(--rayon-icone-app); }
 .etiquette { color: #fff; text-shadow: 0 1px 4px rgba(0, 0, 0, .6), 0 0 1px rgba(0, 0, 0, .35); font-weight: 500; }
 
 /* ==========================================================================
@@ -715,7 +715,7 @@ body.sombre .menu-contextuel .menu-danger { color: #ff858a; }
 .prive-carte.conteneur header h3 > span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .prive-carte.conteneur header .resume { order: 2; margin-left: 0; }
 .prive-carte.conteneur header .pastille { order: 3; margin-left: 4px; }
-.prive-carte.conteneur .ctr-icone { flex: none; width: 16px; height: 16px; border-radius: 5px; object-fit: contain; }
+.prive-carte.conteneur .ctr-icone { flex: none; width: 20px; height: 20px; border-radius: var(--rayon-icone-app); object-fit: cover; }   /* gabarit commun des en-têtes */
 .prive-carte.conteneur .pastille { flex: none; width: 8px; height: 8px; box-shadow: 0 0 0 2px rgb(255 255 255 / .08), 0 0 7px currentColor; }
 .prive-carte.conteneur .pastille.vert { color: #34c759; }
 .prive-carte.conteneur .pastille.bleu { color: #0a84ff; }
@@ -1165,12 +1165,23 @@ body.reduire-animations .lumiere { transition: none; }
 .carte.sorties, .carte.lecture-ios { padding-top: 14px; padding-left: 16px; padding-right: 16px; }
 .carte.sorties { padding-bottom: 14px; }                   /* même marge en bas qu'en haut : la dernière ligne ne touche plus le bord */
 
-/* Convention de titre, identique pour tous les widgets : icône monochrome 16 px (couleur du texte) puis le titre, même taille et même graisse. */
+/* Convention de titre, identique pour tous les widgets : mini-icône de l’app en couleur (20 px, gabarit d’icône d’Iportail) puis le titre,
+   même taille et même graisse (choix du propriétaire, 1er décembre 2026). Plus de pictogramme gris ni de logo désaturé. */
 .carte header h3, .prive-carte header h3 { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .carte header h3 > span, .prive-carte header h3 > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .carte header .ctr-icone, .prive-carte header .ctr-icone, .lec-tete .ctr-icone { flex: none; width: 18px; height: 18px; padding: 0; border-radius: 0; }
 .carte header svg.ctr-icone, .prive-carte header svg.ctr-icone, .lec-tete svg.ctr-icone { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; opacity: .72; }
-.carte header img.ctr-icone, .prive-carte header img.ctr-icone { filter: grayscale(1) brightness(1.15); opacity: .8; border-radius: 3px; }
+.carte header img.ctr-icone, .prive-carte header img.ctr-icone { width: 20px; height: 20px; border-radius: var(--rayon-icone-app); box-shadow: inset 0 0 0 var(--filet) var(--filet-couleur); object-fit: cover; }
+/* L’icône vient de deux variables posées sur la carte (widgets.js, poserIconeApp) : elle survit aux en-têtes redessinés et suit le thème. */
+:is(.icone-app-widget > header, .icone-app-widget > .lec-corps > .lec-tete) > h3::before {
+  content: ''; flex: none; width: 20px; height: 20px; border-radius: var(--rayon-icone-app);
+  background: var(--icone-app-clair) center / cover no-repeat; box-shadow: inset 0 0 0 var(--filet) var(--filet-couleur);
+}
+body.sombre:not([data-icones="clair"]) :is(.icone-app-widget > header, .icone-app-widget > .lec-corps > .lec-tete) > h3::before,
+body[data-icones="sombre"] :is(.icone-app-widget > header, .icone-app-widget > .lec-corps > .lec-tete) > h3::before {
+  background-image: var(--icone-app-sombre);
+}
+:is(.icone-app-widget > header, .icone-app-widget > .lec-corps > .lec-tete) > h3 > :is(svg, img.ctr-icone):first-child { display: none; }
 
 /* Fenêtre caméra : commandes audio regroupées sous le plein écran. */
 .camera-direct-video { display: block; width: 100%; height: auto; max-height: calc(100vh - 40px); object-fit: contain; background: #000; }
