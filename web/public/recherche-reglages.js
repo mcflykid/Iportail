@@ -25,8 +25,8 @@ const CHEMINS = [
   // Le parcours Réseau est dans l’app Freebox : le résultat y mène (voir `ouvrirReglages` dans main.js) et exige la session privée.
   [['Freebox', 'Réseau'], 'reseau', null, 'appareils Wi-Fi Ethernet topologie'],
   [['Activité'], 'activite', null, 'temps écran appareil lumières historique'],
-  [['Code et sécurité'], 'securite', null, 'mot de passe connexion double authentification administrateur'],
-  [['Code et sécurité', 'Accès et échéances'], 'echeances', null, 'renouvellement certificat jeton domaine'],
+  [['Compte et sécurité'], 'securite', null, 'code mot de passe connexion double authentification administrateur compte session déconnexion'],
+  [['Compte et sécurité', 'Accès et échéances'], 'echeances', null, 'renouvellement certificat jeton domaine'],
   [['Apps'], 'apps', null, 'applications placer retirer'],
   [['Conteneurs'], 'conteneurs', null, 'docker services'],
 ];
