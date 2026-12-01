@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { creerCollecteur, lireCapacitesVolumes } from '../../supervision/collecte.js';
 import { texteAppareil } from './appareils-riches.js';
 import { lireInfosDisques } from '../../sources/disques.js';
+import { CADENCES } from '../../../web/public/cadences-sources.js';
 import { CHEMIN_STOCKAGE_DSM, mesuresSynology, lireDisquesSynology, disquesInternesSynology, numeroBaieSynology, etatSmartSynology } from '../../supervision/synology.js';
 
 import { lireDsmOptionnel, lireComplementsDsm, lireAttributsSmart, sectionsSanteDsm, mesureDsm } from './synology-sante.js';
@@ -136,22 +137,43 @@ async function lireDisquesCarteSynology(json, stockage) {
   }
   const disques = await Promise.all((liste ?? []).map(async (disque) => {
     const brut = interne.get(disque.position);
+    const avecSeries = { ...disque, series: [brut.serial, brut.serial_number, brut.sn] };
+    if (!json) return avecSeries;
     const { temperature, ...attributs } = await lireAttributsSmart(json, brut);
     const smart = Object.fromEntries(Object.entries({ etat: etatSmartSynology(brut), ...attributs }).filter(([, v]) => v !== null));
-    return { ...disque, temperature, ...(Object.keys(smart).length ? { smart } : {}),
-      series: [brut.serial, brut.serial_number, brut.sn] };
+    return { ...avecSeries, temperature, ...(Object.keys(smart).length ? { smart } : {}) };
   }));
   return { stockage, disquesDisponibles: liste !== null, disques };
 }
 
-export async function lireCarteSynology(json, _env, horloge = Date.now, sensibles = []) {
-  const lire = (url) => lireDsmOptionnel(json, url);
+export async function lireCarteSynology(json, _env, horloge = Date.now, sensibles = [], baiesSeules = false) {
+  const lire = (url, cache) => lireDsmOptionnel(json, url, cache);
+  const informationEnCours = lire(DETAILS_DSM.info, CADENCES.serveur);
+  const stockageEnCours = lire(DETAILS_DSM.stockage, CADENCES.serveur);
+  const lireSysteme = (lireAvecDelai = lire) =>
+    lireAvecDelai(DETAILS_DSM.systeme).then((rep) => rep ?? lireAvecDelai(DETAILS_DSM.ancien));
+  const nom = (info) => texteAppareil(info?.model ?? info?.model_name, [...sensibles, info?.serial]) ?? NOMS.synology;
+  const projeterDisques = (disques, info) => disques.map(({ modele, series, ...disque }) =>
+    ({ ...disque, modele: texteAppareil(modele, [...sensibles, info?.serial, ...series]) ?? '' }));
+
+  if (baiesSeules) {
+    const [information, stockage] = await Promise.all([informationEnCours, stockageEnCours]);
+    const { disquesDisponibles, disques } = await lireDisquesCarteSynology(null, stockage);
+    if (disquesDisponibles && disques.length) {
+      const info = information?.model || information?.model_name ? information : { ...await lireSysteme(), ...information };
+      return { demo: false, nom: nom(info), disques: projeterDisques(disques, info) };
+    }
+    // Sans inventaire exploitable, le widget compact affiche les mesures disponibles du NAS.
+  }
+
+  // Le stockage peut avoir épuisé son délai. Le résumé de secours peut encore lire le système avec la même session.
+  const lireMesures = baiesSeules ? (url) => lireDsmOptionnel((chemin) => json(chemin, 0, { nouveauDelai: true }), url) : lire;
   const [information, systeme, usage, resultatStockage, complements] = await Promise.all([
-    lire(DETAILS_DSM.info),
-    lire(DETAILS_DSM.systeme).then((rep) => rep ?? lire(DETAILS_DSM.ancien)),
-    lire(DETAILS_DSM.usage),
-    lire(DETAILS_DSM.stockage).then((stockage) => lireDisquesCarteSynology(json, stockage)),
-    lireComplementsDsm(json),
+    informationEnCours,
+    lireSysteme(lireMesures),
+    lireMesures(DETAILS_DSM.usage),
+    stockageEnCours.then((stockage) => lireDisquesCarteSynology(json, stockage)),
+    baiesSeules ? {} : lireComplementsDsm(json),
   ]);
   const { stockage, disquesDisponibles, disques } = resultatStockage;
   const info = { ...systeme, ...information };
@@ -177,15 +199,14 @@ export async function lireCarteSynology(json, _env, horloge = Date.now, sensible
     : [section('Espace disque', [ligne('Occupation', mesuresStockage.nas_volume, '%')])];
   sections.push(...sectionsSanteDsm(complements, systeme, usage, ligne));
   const connues = (lignes) => lignes.filter((m) => m.valeur != null);
-  return { demo: false, nom: texteAppareil(info.model ?? info.model_name, [...sensibles, info.serial]) ?? NOMS.synology, mesures: connues([
+  return { demo: false, nom: nom(info), mesures: connues([
     ligne('Processeur', occupationCpu >= 0 && occupationCpu <= 100 ? occupationCpu : null, '%'), ligne('Charge 5m', charge),
     ligne('RAM', ram >= 0 && ram <= 100 ? ram : null, '%'),
     ligne('Temp. NAS', t, '°C', statutThermique(t)),
     ligne('Démarrage', demarrage(duree, horloge()), 'date'), ligne('En service', duree, 's'),
     raid(mesuresStockage.nas_raid, volumes.some((v) => v.reconstruction !== undefined)),
   ]), sections: sections.map((s) => section(s.titre, connues(s.mesures))).filter((s) => s.mesures.length),
-  volumes, disquesDisponibles, disques: disques.map(({ modele, series, ...disque }) =>
-    ({ ...disque, modele: texteAppareil(modele, [...sensibles, info.serial, ...series]) ?? '' })) };
+  volumes, disquesDisponibles, disques: projeterDisques(disques, info) };
 }
 
 const SONDES_FREEBOX = { temp_cpum: 'CP maître', temp_cpus: 'CP esclave', temp_cpuap: 'CPU AP',

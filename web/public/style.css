@@ -14,6 +14,8 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
   color: var(--texte);
 }
 *, *::before, *::after { box-sizing: border-box; margin: 0; }
+/* Le reset ne doit pas annuler le centrage des dialogues modaux. */
+:where(dialog:modal) { position: fixed; inset: 0; margin: auto; }
 html, body { height: 100%; overflow: hidden; background: #8a9a98; }
 body { color: var(--texte); }
 button { font: inherit; color: inherit; cursor: pointer; }
@@ -4155,7 +4157,14 @@ dialog.suivi-services-detail {
 .suivi-services-fiche caption { padding: 4px 0; text-align: start; }
 .suivi-services-fiche th, .suivi-services-fiche td { padding: 2px; text-align: start; }
 dialog.fiche-etat-service { width: min(560px, calc(100vw - 32px)); }
-.fiche-etat-service .suivi-services-panneau { overflow-wrap: anywhere; }
+.fiche-etat-service .suivi-services-panneau { gap: 12px; overflow-wrap: anywhere; }
+.fiche-service-conseil h3 { margin: 0 0 .25em; font-size: 1em; }
+.fiche-service-conseil p { margin: 0; }
+.fiche-service-acces {
+  min-height: calc(44px / var(--zoom-page, 1)); margin-top: 6px; padding: 4px 12px; border: 0; border-radius: 12px;
+  background: var(--commande-verre); color: var(--accent); font: inherit; cursor: pointer;
+}
+.fiche-service-acces:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .fiche-etat-service .suivi-services-panneau > p:empty { display: none; }
 .fiche-etat-service .suivi-services-fiche :is(h3, dl) { font-size: 1em; }
 .fiche-etat-service .suivi-services-fiche .suivi-services-etat { font-size: .85em; }
@@ -4555,7 +4564,7 @@ body.reduire-animations .app.menu-ancre .tuile { transform: none; transition: no
   .element.menu-ancre:is([data-type="widget"], [data-type="pile"]) { scale: 1; }
   .app.menu-ancre .tuile { transform: none; transition: none; }
 }
-body.session-ouverte :is(.page > .element, #dock [data-dock]:not([data-dock="reglages"])) {
+body.session-ouverte :is(.page > .element, #dock [data-dock]:not([data-dock-fixe])) {
   touch-action: none;
   user-select: none;
 }

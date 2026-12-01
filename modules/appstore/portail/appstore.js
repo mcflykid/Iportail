@@ -238,7 +238,7 @@ export function ouvrirApp({ source, autorise = () => document.body.classList.con
     resultats.textContent = '';
 
     if (ficheOuverte) {
-      const [entete, statutFiche, ...groupes] = catalogue.fiche(ficheOuverte, { racine: dialogue, placee: false });
+      const [entete, statutFiche, ...groupes] = catalogue.fiche(ficheOuverte, { racine: dialogue, placee: false, compacte: true });
       const nomRetour = NOMS[rubrique];
       contenu.replaceChildren(el('div', { classe: 'appstore-fiche' },
         el('button', { type: 'button', classe: 'appstore-retour', 'data-destination': 'retour', onclick: fermerFiche },
@@ -285,7 +285,7 @@ export function ouvrirApp({ source, autorise = () => document.body.classList.con
   dialogue.addEventListener('close', () => {
     // Une installation redessine l’accueil : l’icône qui a ouvert l’App Store a pu être remplacée. Le focus revient à la nouvelle.
     if (!lanceur?.isConnected && !dialogue.open) {
-      document.querySelector('#pages [data-systeme="appstore"], #dock [data-systeme="appstore"]')?.focus({ preventScroll: true });
+      document.querySelector('#dock [data-systeme="appstore"]')?.focus({ preventScroll: true });
     }
     dialogue.remove();
   }, { once: true });

@@ -1011,7 +1011,10 @@ body .ios-fenetre .ios-liste-col .ios-groupe { margin-bottom: 6px; }
 .journal-fiche::backdrop { background: color-mix(in srgb, currentColor 32%, transparent); }
 .journal-fiche header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-block-end: 8px; }
 .journal-fiche :is(h3, dl, dd) { margin: 0; }
-.journal-fiche .ios-ligne { gap: 8px; }
+.journal-fiche .ios-ligne { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.journal-fiche .ios-liste > .ios-ligne + .ios-ligne::before {
+  inset-inline: 16px; height: 1px; background: var(--ios-filet);
+}
 .journal-fiche dt { color: var(--reg-secondaire); }
 .journal-fiche dd { text-align: end; min-width: 0; }
 

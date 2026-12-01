@@ -73,6 +73,10 @@ html body .freebox-entete.barre-app > .freebox-menu-compact { grid-area: 1 / 2; 
 .freebox-signal i:nth-child(3) { height: 9px; }
 .freebox-signal i:nth-child(4) { height: 11px; }
 .freebox-signal i[data-remplie] { background: var(--fb-accent); }
+.freebox-occupation-courbe { margin: 4px 0 0; color: var(--fb-secondaire); font-size: 11px; }
+.freebox-occupation-courbe svg { display: block; width: 100%; height: 38px; color: var(--fb-accent); }
+.freebox-occupation-courbe path { fill: none; stroke: currentColor; stroke-width: 1.25; }
+.freebox-occupation-courbe circle { fill: currentColor; }
 @container freebox (max-width: 640px) {
   .freebox-corps { grid-template-columns: minmax(0,1fr); grid-template-rows: auto minmax(0,1fr); }
   /* Sept rubriques : une seule rangée qui défile, comme les onglets d’iPadOS, au lieu de quatre rangées de boutons. */
@@ -296,11 +300,12 @@ body.sombre .fbr { --fbr-radio: #83c6fb; --fbr-switch: #c4a7f4; --fbr-actif: #84
 }
 
 
-.freebox-dhcp { min-width: 0; min-height: 0; display: grid; align-content: start; gap: 12px; overflow: auto; }
-.freebox-dhcp section { padding: 10px 12px; background: var(--fb-surface); border-radius: 14px; min-width: 0; }
-.freebox-dhcp h3 { margin: 0 0 5px; font-size: 15px; }
-.freebox-dhcp dl { margin: 0; display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,165px),1fr)); gap: 4px 12px; }
-.freebox-dhcp dl > div { display: flex; justify-content: space-between; gap: 5px; padding-block: 4px; border-top: 1px solid var(--fb-filet); }
-.freebox-dhcp dt { color: var(--fb-secondaire); }
-.freebox-dhcp dd { margin: 0; text-align: end; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
-.freebox-dhcp select { display: block; max-width: 100%; margin-block: 4px 8px; border: 0; border-radius: 10px; padding-inline: 8px; background: var(--fb-segment); }
+:is(.freebox-dhcp,.freebox-redirections) { min-width: 0; min-height: 0; display: grid; align-content: start; gap: 12px; overflow: auto; }
+:is(.freebox-dhcp,.freebox-redirections) section { padding: 10px 12px; background: var(--fb-surface); border-radius: 14px; min-width: 0; }
+:is(.freebox-dhcp,.freebox-redirections) h3 { margin: 0 0 5px; font-size: 15px; }
+:is(.freebox-dhcp,.freebox-redirections) dl { margin: 0; display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,165px),1fr)); gap: 4px 12px; }
+:is(.freebox-dhcp,.freebox-redirections) dl > div { display: flex; justify-content: space-between; gap: 5px; padding-block: 4px; border-top: 1px solid var(--fb-filet); }
+:is(.freebox-dhcp,.freebox-redirections) dt { color: var(--fb-secondaire); }
+:is(.freebox-dhcp,.freebox-redirections) dd { margin: 0; text-align: end; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+:is(.freebox-dhcp,.freebox-redirections) select { display: block; max-width: 100%; margin-block: 4px 8px; border: 0; border-radius: 10px; padding-inline: 8px; background: var(--fb-segment); }
+.freebox-etats-reseau { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,160px),1fr)); gap: 8px; }

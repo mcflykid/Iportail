@@ -1,8 +1,7 @@
 // Génère les fonds d'écran livrés d'iPortail (créations originales, dessinées par ce script : aucune photo, aucune image tierce).
 // Usage : PLAYWRIGHT_MODULE=/chemin/vers/playwright/index.mjs node outils/fonds/generer-fonds.mjs
 // Sorties : assets/fond/<id>.webp (2048 × 1280), assets/fond/miniatures/<id>.webp (360 × 225).
-// Les miniatures de « classique » et « horizon » (fonds historiques) ne viennent pas de ce script : elles ont été réduites une fois
-// depuis assets/fond/fond.webp et accueil.jpg. Dépend de `cwebp` (libwebp). Le résultat est déterministe : un générateur pseudo-aléatoire à graine fixe remplace Math.random.
+// Dépend de `cwebp` (libwebp). Un générateur pseudo-aléatoire à graine fixe rend le résultat déterministe.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

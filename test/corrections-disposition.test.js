@@ -244,7 +244,7 @@ test('élément réservé au privé sur une page publique : refusé à l’écri
   assert.deepEqual(deplaces.elements.map((e) => e.id).sort(), ['imprimante', 'maison', 'voisin']);
   assert.ok(sain(deplaces.elements));
   assert.equal(trouver(v.disposition, 'voisin').element.w, 4);
-  assert.deepEqual(v.disposition.dock, ['kavita', 'reglages']);
+  assert.deepEqual(v.disposition.dock, ['kavita', 'appstore', 'reglages']);
   assert.equal(trouver(v.disposition, 'routeur').page.prive, true);
   assert.deepEqual(v.disposition.profils.find((p) => p.id === 'bureau').pages, ['publique', 'publique-prive']);
   assert.ok(v.avertissements.length >= 4);
@@ -283,7 +283,7 @@ test('le retrait de l’ancien lien Atelier préserve le raccourci natif en page
   assert.equal(v.ok, true, JSON.stringify(v.erreurs));
   assert.equal(v.disposition.apps.imprimante, undefined);
   assert.deepEqual(v.disposition.dossiers.ancien.enfants, []);
-  assert.deepEqual(v.disposition.dock, ['reglages']);
+  assert.deepEqual(v.disposition.dock, ['appstore', 'reglages']);
   assert.equal(v.disposition.widgets.voisin.config.app, undefined);
   assert.equal(trouver(v.disposition, 'atelier3d').page.prive, true);
   assert.equal(valider(v.disposition).ok, true);
@@ -313,7 +313,7 @@ test('la migration retire Kobra et ACE des pages et piles, garde les voisins, HP
   assert.ok(!v.disposition.pages.some((p) => p.id === 'page-anycubic'));
   assert.equal(trouver(v.disposition, 'horloge2').page.id, 'page-pile');
   assert.deepEqual(trouver(v.disposition, 'horloge2').element, widget('horloge2', 0, 0, 2, 2));
-  assert.deepEqual(v.disposition.dock, ['hp', 'kavita', 'reglages']);
+  assert.deepEqual(v.disposition.dock, ['hp', 'kavita', 'appstore', 'reglages']);
   assert.equal(v.disposition.apps.hp.label, 'HP DeskJet');
   assert.deepEqual(v.disposition.reglages.aujourdhui, ['horloge2']);
   assert.deepEqual(v.disposition.profils.find((p) => p.id === 'maison').pages, ['publique', 'privee', 'page-pile']);

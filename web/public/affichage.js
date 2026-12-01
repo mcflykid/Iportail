@@ -6,7 +6,7 @@ import { actualiserFenetresReduites } from './fenetres.js';
 import { ouvrirDialogueDossier } from './dossiers.js';
 // Affichage du portail, partagé par la page publique et l'éditeur d'administration.
 import { calculerGrille, projeterPage } from './grille-accueil.js';
-import { iconesDock, pagesSelonProfil } from './accueil-modele.js';
+import { dockFixe, iconesDock, pagesSelonProfil } from './accueil-modele.js';
 import { el, svg, lienSur, arreterMinuteurs } from './dom.js';
 import { ouvrirAppAnimee } from './ouverture-app.js';
 import { coordonneesMeteo, sombreMaintenant } from './heure-apparence.js';
@@ -89,12 +89,11 @@ export function appliquerDock(o = {}) {
   document.body.classList.toggle('dock-masque', o.masquer === true);
 }
 
-const FONDS_NUIT = new Set(['fond', 'accueil', 'prive']);   // fonds livrés : les deux avec une maison et celui des pages privées
 export function varianteNuit(chemin) {
   if (chemin === '/assets/fond/prive.jpg?v=12b5f81f') return '/assets/fonds/prive-nuit.jpg?v=54e6b2be';
   if (chemin === '/assets/fond/prive.svg') return '/assets/fonds/prive-svg-nuit.jpg';
-  const nom = /^\/assets\/fond\/([a-z-]+)\.(?:jpg|webp|svg)$/.exec(chemin)?.[1];
-  return FONDS_NUIT.has(nom) ? `/assets/fonds/${nom}-nuit.jpg` : null;
+  if (chemin === '/assets/fond/prive.jpg') return '/assets/fonds/prive-nuit.jpg';
+  return null;
 }
 
 // La même peinture sert à l’accueil et aux aperçus, y compris pendant un changement de thème.
@@ -106,8 +105,9 @@ export function peintureFond(fond) {
 export const flouFondPx = (fond) => Math.round((fond?.flou ?? 0) * 24 / 100);
 
 export function peindreApercuFond(couche, fond, { sombre, luminosite = 1 } = {}) {
-  const nuit = sombre && fond.mode === 'image' && varianteNuit(fond.chemin || fond.repli);
-  const image = nuit ? { ...fond, chemin: nuit } : fond;
+  const chemin = fond.chemin || fond.repli;
+  const nuit = sombre && fond.mode === 'image' && varianteNuit(chemin);
+  const image = fond.mode === 'image' ? { ...fond, chemin: nuit || chemin } : fond;
   const flou = flouFondPx(fond);
   const assombrissement = sombre && !nuit && fond.mode === 'image' ? .62 : 1;
   couche.style.backgroundImage = peintureFond(image);
@@ -466,7 +466,7 @@ function installerMaintienAccueil() {
     clearTimeout(maintien?.minuteur); maintien = null; clic = null; repriseAccueil = null;
     if (!document.body.classList.contains('session-ouverte') || document.body.classList.contains('edition')
         || document.querySelector('dialog[open]') || !$('connexion').hidden) return;
-    const noeud = e.target.closest('#pages .element[data-type], #dock [data-dock]:not([data-dock="reglages"])');
+    const noeud = e.target.closest('#pages .element[data-type], #dock [data-dock]:not([data-dock-fixe])');
     if (!noeud || e.target.closest('.retirer, .redim-widget')) return;
     const p = noeud.closest('.page');
     maintien = { noeud, debut: e, id: noeud.dataset.id ?? noeud.dataset.dock, type: noeud.dataset.type, pageId: p?.dataset.pageId };
@@ -607,15 +607,16 @@ export function rendre(d, { privees = false, session = privees, profil = 'tout',
     } }, tuileSysteme('bibliotheque', '',
       svg('svg', { viewBox: '0 0 24 24', class: 'icone-biblio' }, [[3.5, 3.5], [13.5, 3.5], [3.5, 13.5], [13.5, 13.5]].map(([x, y], i) => svg('rect', { x, y, width: 7, height: 7, rx: 2, class: 'biblio-c' + i })))));
   const dock = $('dock');
-  const ids = iconesDock(dispositionVue.dock);
+  const ids = iconesDock(dispositionVue.dock, { appStoreVisible: session && moduleDisponible('appstore') });
+  const debutFixes = ids.findIndex(dockFixe);
   dock.replaceChildren(...ids.flatMap((id, i) => {
     const systeme = Object.hasOwn(SYSTEME, id) && !['actualites', 'freebox', 'synology'].includes(id);
     const a = systeme ? iconeSysteme(id, { dansDock: true }) : iconeApp(dispositionVue.apps[id], { dansDock: true, id });
     if (id === 'maison' && dispositionVue.maisonEnergieDock) a.dataset.maisonEnergie = 'true';
     if (id === 'freebox' && dispositionVue.freeboxReseauDock) a.dataset.rubriqueFreebox = 'Réseau';
     a.setAttribute('data-dock', id);
-    // Le séparateur précède Réglages, seul dans son groupe.
-    const debutGroupe = i > 0 && id === 'reglages';
+    if (dockFixe(id)) a.setAttribute('data-dock-fixe', '');
+    const debutGroupe = i > 0 && i === debutFixes;
     return debutGroupe ? [el('span', { classe: 'sep-dock', 'aria-hidden': 'true' }), a] : [a];
   }));
   if (d.reglages.dock?.recentes === true) {

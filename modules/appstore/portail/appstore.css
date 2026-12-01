@@ -246,3 +246,21 @@ body.reduire-animations .appstore-etat.chargement p::before { animation: none; }
   .appstore-fiche-groupes { columns: 3 240px; }
   .appstore-fenetre .ios-ligne { min-height: 36px; padding-block: 4px; }
 }
+
+.appstore-fiche-groupes > .cat-fiche-detail {
+  break-inside: avoid;
+  margin-block-end: var(--espace-3);
+  border-radius: var(--rayon-commande);
+  background: var(--surface);
+}
+.cat-fiche-detail > summary {
+  min-block-size: var(--cible-tactile, var(--cible));
+  align-content: center;
+  padding-inline: var(--espace-3);
+  border-radius: var(--rayon-commande);
+  color: var(--accent);
+  font-weight: 600;
+  cursor: pointer;
+}
+.cat-fiche-detail > summary:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
+.cat-fiche-detail > .ios-groupe { padding-inline: var(--espace-2); }
