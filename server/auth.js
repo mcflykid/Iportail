@@ -4,14 +4,14 @@
 import { cheminsDonnees } from './chemins-donnees.js';
 import { scrypt, randomBytes, randomInt, createHmac, createHash } from 'node:crypto';
 import { promisify } from 'node:util';
-import { readFileSync, writeFileSync, renameSync, existsSync, unlinkSync } from 'node:fs';
+import { readFileSync, writeFileSync, renameSync, unlinkSync } from 'node:fs';
 import { egalSansFuite } from './securite.js';
+import { CLE_COMPTE_ADMIN, lireCompteAdmin, UTILISATEUR } from './prive/compte-coffre.js';
 
 const scryptAsync = promisify(scrypt);
 const PARAMS = { N: 32768, r: 8, p: 1, longueur: 64 };
 const MAXMEM = 128 * PARAMS.N * PARAMS.r * 2;
 export const MOT_DE_PASSE_MIN = 12;
-const UTILISATEUR = /^[a-z0-9][a-z0-9._-]{2,39}$/;
 // Session longue, voulue par le propriétaire : connecté pendant 7 jours, puis le code à 6 chiffres est redemandé pour les pages privées.
 const DUREE_MAX_MS = 7 * 24 * 3600 * 1000;
 const INACTIVITE_MS = DUREE_MAX_MS;         // pas de coupure d'inactivité : seule la durée totale compte
@@ -64,9 +64,9 @@ function codesSecours() {
 
 const DUREE_CODE_MS = 15 * 60 * 1000;               // durée de vie du code d'installation
 
-export function creerAuth({ dossierDonnees, journal = console.log, exiger2fa = true, secure = false, codeDansFichier = false }) {
+export function creerAuth({ dossierDonnees, coffre, journal = console.log, exiger2fa = true, secure = false, codeDansFichier = false }) {
   const { auth: fichier, sessions: fichierSessions, codeInstallation: fichierCode } = cheminsDonnees(dossierDonnees);
-  let compte = existsSync(fichier) ? JSON.parse(readFileSync(fichier, 'utf8')) : null;
+  let compte = lireCompteAdmin(dossierDonnees, coffre);
   // Sessions conservées sur disque (empreintes SHA-256 des jetons, jamais les jetons) : un redémarrage ou une mise à jour du
   // portail ne déconnecte pas le propriétaire pendant ses 7 jours.
   const sessions = new Map();
@@ -89,10 +89,17 @@ export function creerAuth({ dossierDonnees, journal = console.log, exiger2fa = t
   const nomCookie = secure ? '__Host-nexus_session' : 'nexus_session';
   const complet = () => Boolean(compte) && (!exiger2fa || compte.totp?.actif === true);
 
-  function sauver() {
-    const tmp = fichier + '.tmp';
-    writeFileSync(tmp, JSON.stringify(compte), { mode: 0o600 });
-    renameSync(tmp, fichier);
+  function sauver(nouveau) {
+    if (coffre) {
+      const contenu = Buffer.from(JSON.stringify(nouveau));
+      try { coffre.ecrire(CLE_COMPTE_ADMIN, contenu.toString('base64')); }
+      finally { contenu.fill(0); }
+    } else {
+      const tmp = fichier + '.tmp';
+      writeFileSync(tmp, JSON.stringify(nouveau), { mode: 0o600 });
+      renameSync(tmp, fichier);
+    }
+    compte = nouveau;
   }
   function retirerFichierCode() {
     try { unlinkSync(fichierCode); }
@@ -145,15 +152,19 @@ export function creerAuth({ dossierDonnees, journal = console.log, exiger2fa = t
       const sel = randomBytes(16).toString('hex');
       let hash;
       try { hash = await hacher(motDePasse, sel); } catch (e) { installation = null; throw e; }
-      compte = { utilisateur: nomUtilisateur, algo: 'scrypt', N: PARAMS.N, r: PARAMS.r, p: PARAMS.p, longueur: PARAMS.longueur, sel, hash };
+      const nouveau = { utilisateur: nomUtilisateur, algo: 'scrypt', N: PARAMS.N, r: PARAMS.r, p: PARAMS.p, longueur: PARAMS.longueur, sel, hash };
       let totp = null;
       if (exiger2fa) {
         const secret = base32(randomBytes(20));
-        compte.totp = { secret, actif: false, dernierPas: -1, secours: [] };
+        nouveau.totp = { secret, actif: false, dernierPas: -1, secours: [] };
         totp = { secret, uri: `otpauth://totp/Serveur:${nomUtilisateur}?secret=${secret}&issuer=Serveur&algorithm=SHA1&digits=6&period=30` };
-      } else { codeInstallation = null; installation = null; journal('[admin] Mot de passe défini (sans double authentification : essai local).'); }
-      sauver();
-      if (!exiger2fa && codeDansFichier) retirerFichierCode();
+      }
+      try { sauver(nouveau); } catch (e) { installation = null; throw e; }
+      if (!exiger2fa) {
+        codeInstallation = null; installation = null;
+        journal('[admin] Mot de passe défini (sans double authentification : essai local).');
+        if (codeDansFichier) retirerFichierCode();
+      }
       return { ok: true, totp };
     },
 
@@ -164,8 +175,8 @@ export function creerAuth({ dossierDonnees, journal = console.log, exiger2fa = t
       const pas = verifierTotp(compte.totp.secret, codeTotp, -1);
       if (pas === null) return { ok: false, erreur: 'Code à 6 chiffres incorrect.' };
       const secours = codesSecours();
-      compte.totp = { ...compte.totp, actif: true, dernierPas: pas, secours: secours.map(empreinte) };
-      sauver(); codeInstallation = null; installation = null;
+      sauver({ ...compte, totp: { ...compte.totp, actif: true, dernierPas: pas, secours: secours.map(empreinte) } });
+      codeInstallation = null; installation = null;
       if (codeDansFichier) retirerFichierCode();
       journal('[admin] Installation terminée (mot de passe + double authentification).');
       return { ok: true, secours };
@@ -182,10 +193,17 @@ export function creerAuth({ dossierDonnees, journal = console.log, exiger2fa = t
       let secondOk = false;
       if (typeof codeTotp === 'string') {
         const pas = verifierTotp(compte.totp.secret, codeTotp, compte.totp.dernierPas);
-        if (pas !== null) { secondOk = true; if (mdpOk) { compte.totp.dernierPas = pas; sauver(); } }
+        if (pas !== null) { secondOk = true; if (mdpOk) sauver({ ...compte, totp: { ...compte.totp, dernierPas: pas } }); }
         else if (/^[A-Za-z0-9-]{11}$/.test(codeTotp.trim())) {                    // code de secours (usage unique)
           const e = empreinte(codeTotp), i = compte.totp.secours.indexOf(e);
-          if (i >= 0) { secondOk = true; if (mdpOk) { compte.totp.secours.splice(i, 1); sauver(); journal(`[admin] Code de secours utilisé (${compte.totp.secours.length} restant(s)).`); } }
+          if (i >= 0) {
+            secondOk = true;
+            if (mdpOk) {
+              const secours = compte.totp.secours.filter((_, n) => n !== i);
+              sauver({ ...compte, totp: { ...compte.totp, secours } });
+              journal(`[admin] Code de secours utilisé (${secours.length} restant(s)).`);
+            }
+          }
         }
       }
       return mdpOk && secondOk;
@@ -203,8 +221,9 @@ export function creerAuth({ dossierDonnees, journal = console.log, exiger2fa = t
       if (!egalSansFuite(h, compte.hash)) return { ok: false, erreur: 'Mot de passe actuel incorrect.' };
       if (typeof nouveau !== 'string' || nouveau.length < MOT_DE_PASSE_MIN || nouveau.length > 200) return { ok: false, erreur: `Nouveau mot de passe : ${MOT_DE_PASSE_MIN} caractères minimum.` };
       const sel = randomBytes(16).toString('hex');
-      compte = { ...compte, algo: 'scrypt', N: PARAMS.N, r: PARAMS.r, p: PARAMS.p, longueur: PARAMS.longueur, sel, hash: await hacher(nouveau, sel) };
-      sauver(); sessions.clear(); sauverSessions();
+      const hash = await hacher(nouveau, sel);
+      sauver({ ...compte, algo: 'scrypt', N: PARAMS.N, r: PARAMS.r, p: PARAMS.p, longueur: PARAMS.longueur, sel, hash });
+      sessions.clear(); sauverSessions();
       journal('[admin] Mot de passe changé, toutes les sessions fermées.');
       return { ok: true };
     },

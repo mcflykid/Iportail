@@ -49,11 +49,81 @@ export function portsFreebox(r, dernierPort) {
   }));
 }
 
-export function stationFreebox(s, texte) {
-  return champsFreebox({
+const COMPTEURS_SWITCH = [
+  ['Réception', [
+    ['rx_good_packets', 'Paquets valides'], ['rx_broadcast_packets', 'Broadcast'],
+    ['rx_multicast_packets', 'Multicast'], ['rx_unicast_packets', 'Unicast'],
+    ['rx_good_bytes', 'Octets valides'], ['rx_bytes_rate', 'Débit', 'o/s'], ['rx_packets_rate', 'Paquets/s'],
+  ]],
+  ['Émission', [
+    ['tx_packets', 'Paquets'], ['tx_broadcast_packets', 'Broadcast'], ['tx_multicast_packets', 'Multicast'],
+    ['tx_unicast_packets', 'Unicast'], ['tx_bytes', 'Octets'], ['tx_bytes_rate', 'Débit', 'o/s'], ['tx_packets_rate', 'Paquets/s'],
+  ]],
+  ['Erreurs en réception', [
+    ['rx_err_packets', 'Paquets en erreur'], ['rx_bad_bytes', 'Octets en erreur'], ['rx_undersize_packets', 'Sous-taille'],
+    ['rx_fragments_packets', 'Fragments'], ['rx_oversize_packets', 'Sur-taille'], ['rx_jabber_packets', 'Jabber'], ['rx_fcs_packets', 'Erreurs FCS'],
+  ]],
+  ['Erreurs en émission', [
+    ['tx_deferred', 'Différés'], ['tx_late', 'Retardés'], ['tx_collisions', 'Collisions'],
+    ['tx_excessive', 'Collisions excessives'], ['tx_fcs', 'Erreurs FCS'],
+  ]],
+];
+
+export function compteursSwitch(r) {
+  return COMPTEURS_SWITCH.flatMap(([titre, champs]) => {
+    const mesures = champs.flatMap(([cle, libelle, unite]) => {
+      const valeur = mesure(r?.[cle], 0, Number.MAX_SAFE_INTEGER);
+      return valeur === null ? [] : [champsFreebox({ libelle, valeur, unite })];
+    });
+    return mesures.length ? [{ titre, mesures }] : [];
+  });
+}
+
+export function historiqueSwitch(r, port, debut, fin) {
+  const points = new Map();
+  for (const p of listeFreebox(r?.data, 10_000)) {
+    if (!Number.isSafeInteger(p.time) || p.time < debut || p.time > fin) continue;
+    points.set(p.time, {
+      date: p.time, valeurs: [mesure(p['rx_' + port], 0, 1e10), mesure(p['tx_' + port], 0, 1e10)],
+    });
+  }
+  const ordonnes = [...points.values()].sort((a, b) => a.date - b.date);
+  const pas = Math.max(1, Math.ceil(ordonnes.length / 360));
+  return ordonnes.filter((_, i) => i % pas === 0 || i === ordonnes.length - 1);
+}
+
+export function stationFreebox(s, texte, detail = false) {
+  const resume = {
     nom: texte(s.hostname),
     signal: mesure(s.signal ?? s.rssi, -150, -1),
     descendant: mesure(s.tx_rate, 0, 1e10), montant: mesure(s.rx_rate, 0, 1e10),
+  };
+  if (!detail) return champsFreebox(resume);
+  const lien = (v) => mesure(v, 0, 1e6) === null ? null : v / 10;
+  return champsFreebox({
+    ...resume, nom: resume.nom ?? texte(s.host?.primary_name),
+    authentifie: bool(s.flags?.authorized) ?? etat(s.state, { authenticated: true, associated: false }),
+    duree: mesure(s.conn_duration, 0, 315_576_000), inactif: mesure(s.inactive, 0, 315_576_000),
+    actif: bool(s.host?.active), type: texte(s.host?.host_type),
+    lienRecu: lien(s.last_rx?.bitrate), lienEmis: lien(s.last_tx?.bitrate),
+    octetsRecus: mesure(s.rx_bytes, 0, Number.MAX_SAFE_INTEGER), octetsEmis: mesure(s.tx_bytes, 0, Number.MAX_SAFE_INTEGER),
+    compatibilite: s.flags?.vht === true ? '802.11ac' : s.flags?.ht === true ? '802.11n' : null,
+  });
+}
+
+export function radioFreebox(stat, bande, canaux, ht) {
+  const entier = (v, min, max) => {
+    const n = typeof v === 'string' && /^\d{1,3}$/.test(v) ? Number(v) : v;
+    return Number.isInteger(n) ? mesure(n, min, max) : null;
+  };
+  const canal = entier(stat?.primary_channel, 1, 255);
+  const occupation = listeFreebox(canaux, 256).find(c => c.channel === canal && bandeFreebox(c.band) === bande);
+  const normes = [ht?.ht_enabled === true ? '802.11n' : null, ht?.ac_enabled === true ? '802.11ac' : null].filter(Boolean).join(' / ');
+  return champsFreebox({
+    canal, secondaire: entier(stat?.secondary_channel, 0, 255), largeur: entier(stat?.channel_width, 1, 320),
+    occupation: mesure(occupation?.rx_busy_percent, 0, 100), normes: normes || null,
+    etat: etat(stat?.state, { active: 'Active', disabled: 'Désactivée', disabled_planning: 'Désactivée par la planification',
+      failed: 'Indisponible', dfs: 'Sélection du canal', acs: 'Sélection du canal', scanning: 'Analyse des canaux' }),
   });
 }
 
@@ -91,14 +161,21 @@ function ipPrivee(v) {
 }
 const port = (v) => Number.isInteger(v) ? mesure(v, 1, 65535) : null;
 
-export function dhcpFreebox(config, statiques, dynamiques) {
-  const baux = (r, fixe) => listeFreebox(r, 24).flatMap((b) => {
+export function dhcpFreebox(config, statiques, dynamiques, texte) {
+  const baux = (r, reservation) => listeFreebox(r, 64).flatMap(b => {
     const ip = ipPrivee(b.ip);
-    return ip ? [champsFreebox({ ip, fixe, restant: mesure(b.lease_remaining, 0, 31_536_000) })] : [];
+    if (!ip) return [];
+    return [champsFreebox({
+      ip, fixe: reservation ? true : bool(b.is_static),
+      nom: texte(b.hostname ?? b.host?.primary_name, b.mac), type: texte(b.host?.host_type, b.mac),
+      restant: mesure(b.lease_remaining, 0, 31_536_000),
+      attribution: mesure(b.assign_time, 1, 4_102_444_800), actualisation: mesure(b.refresh_time, 1, 4_102_444_800),
+    })];
   });
   return champsFreebox({
     actif: bool(config?.enabled), debut: ipPrivee(config?.ip_range_start), fin: ipPrivee(config?.ip_range_end),
-    baux: Array.isArray(statiques) || Array.isArray(dynamiques) ? [...baux(statiques, true), ...baux(dynamiques, false)] : null,
+    baux: Array.isArray(dynamiques) ? baux(dynamiques, false) : null,
+    reservations: Array.isArray(statiques) ? baux(statiques, true) : null,
   });
 }
 

@@ -75,3 +75,9 @@ En cas de retour à une image qui lisait le JSON du catalogue, restaurez une cop
 Le démarrage privé vérifie et reprend le fichier historique du compte Anycubic dans le coffre. Après relecture et contrôle d’empreinte, il retire l’ancien fichier. En cas de conflit, le fichier historique reste en place et un diagnostic indique la reprise à vérifier. Le lecteur reçoit les identifiants par un canal réservé et confirme les mises à jour après écriture dans le coffre.
 
 Après réinstallation, redémarrez Iportail et vérifiez le compte dans l’Atelier. Le lecteur renouvelle sa session. Pour reprendre avec une image qui lisait le fichier historique, restaurez une copie de la sauvegarde chiffrée créée avant la mise à jour. Les certificats MQTT suivent la procédure de l’Atelier.
+
+## Compte administrateur
+
+Avant la mise à jour, sauvegardez le volume, gardez sa clé de coffre et vérifiez que le mot de passe et le second facteur du compte sont disponibles. Le démarrage privé vérifie et reprend `auth.json` dans le coffre avant de retirer l’ancien fichier. Il s’interrompt en cas de copie différente ou de coffre illisible. Le compte et les sessions restent utilisables après une reprise réussie.
+
+Pour reprendre avec une image qui lisait encore `auth.json`, restaurez la sauvegarde chiffrée antérieure sur un autre volume selon la procédure ci-dessus. Gardez le volume plus récent et son archive jusqu’au contrôle. Un ancien instantané retrouve l’état des codes de secours à la date de cette sauvegarde.

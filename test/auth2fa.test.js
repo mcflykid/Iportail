@@ -2,7 +2,7 @@
 // adresse réelle du visiteur derrière Cloudflare, cookie __Host-, HSTS, journal des accès.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, readFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { creerApplication } from './serveur-fixture.mjs';
@@ -50,7 +50,9 @@ test('installation en deux étapes : mot de passe puis code TOTP, avec codes de 
     assert.ok(c.secours.every((x) => /^[A-Z2-9]{5}-[A-Z2-9]{5}$/.test(x)));
     etat = await (await fetch(t.base + '/admin/api/etat')).json();
     assert.equal(etat.configure, true);
-    const stocke = readFileSync(join(t.dossier, 'auth.json'), 'utf8');
+    assert.equal(existsSync(join(t.dossier, 'auth.json')), false);
+    const stocke = readFileSync(join(t.dossier, 'coffre.json'), 'utf8');
+    assert.ok(!stocke.includes(a.totp.secret));
     for (const x of c.secours) assert.ok(!stocke.includes(x), 'codes de secours stockés hachés');
     assert.ok(!stocke.includes(MDP));
   } finally { t.fin(); }

@@ -2,7 +2,7 @@
 
 L’outil autonome `outils/sauvegarde-volume.mjs` fonctionne avec Node.js 22.16 ou plus récent. Il traite le volume indiqué par `DATA_DIR` en conservant ses chemins relatifs. L’archive chiffre le contenu, les noms et l’inventaire. Elle associe les fichiers à l’identifiant immuable de l’image d’origine. Conserver cette image séparément pour pouvoir la redémarrer.
 
-Pour refaire une installation propre avec les accès déjà enregistrés dans le coffre, utilisez aussi [l’export portable chiffré](installation.md#réinstaller-depuis-un-export-du-coffre). Gardez une sauvegarde du volume pour reprendre l’état complet, notamment les comptes, historiques et bases SQLite. Sauvegardez séparément les montages externes et la racine Fichiers.
+Pour refaire une installation propre avec les accès déjà enregistrés dans le coffre, utilisez aussi [l’export portable chiffré](installation.md#réinstaller-depuis-un-export-du-coffre). Gardez une sauvegarde du volume pour reprendre l’état complet, notamment les sessions, historiques et bases SQLite. Le compte du portail et sa double authentification sont désormais chiffrés dans le coffre du volume. Sauvegardez séparément les montages externes et la racine Fichiers.
 
 ## Préparer la copie
 

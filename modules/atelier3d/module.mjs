@@ -26,6 +26,10 @@ const PREPARER_SUPPRESSION_IMPRIMANTE = FICHIERS_IMPRIMANTE + '/supprimer/prepar
 const CONFIRMER_SUPPRESSION_IMPRIMANTE = FICHIERS_IMPRIMANTE + '/supprimer/confirmer';
 const TELECHARGER = 'fichiers-cloud/telechargement';
 const ENVOYER = 'fichiers-cloud/envoi';
+const ORIGINAUX = 'historique/originaux';
+const LIRE_ORIGINAL = ORIGINAUX + '/telechargement';
+const DEPOSER_ORIGINAL = ORIGINAUX + '/depot';
+const RETIRER_ORIGINAL = ORIGINAUX + '/retirer';
 const FILE_ATTENTE = 'file-attente';
 const MODIFIER_FILE_ATTENTE = FILE_ATTENTE + '/modifier';
 const ACTIONS_FILE_ATTENTE = new Set(['ajouter', 'retirer', 'monter', 'descendre']);
@@ -50,7 +54,7 @@ const RESULTATS_ENVOI = new Set(['indexe', 'refuse', 'incertain', 'quota_indispo
 const LIMITE_TELECHARGEMENT = 128 * 1024 * 1024;
 const LECTURES = new Set(['etat', 'historique', 'historique/detail', 'tendances', 'filaments', 'fichiers-cloud', FILE_ATTENTE,
   FICHIERS_IMPRIMANTE, APERCU_IMPRIMANTE, ...APERCUS, TELECHARGER, VISIONNEUSE_AGORA, SDK_AGORA,
-  'commandes/journal'].map(action => PRE + action));
+  ORIGINAUX, LIRE_ORIGINAL, 'commandes/journal'].map(action => PRE + action));
 const PREPARATIONS = new Map([
   ['commandes/pause/preparer', 'pause'],
   ['commandes/reprise/preparer', 'reprise'],
@@ -60,7 +64,7 @@ const PREPARATIONS = new Map([
 ]);
 const ECRITURES = new Set(['compte', 'reconnexion', 'imprimante', 'certificats', 'filaments/modifier', ENVOYER,
   PREPARER_SUPPRESSION_IMPRIMANTE, CONFIRMER_SUPPRESSION_IMPRIMANTE, ...ACTIONS_CAMERA, ...GESTION_FICHIERS.keys(), 'commandes/confirmer',
-  MODIFIER_FILE_ATTENTE, ...PREPARATIONS.keys()].map(action => PRE + action));
+  MODIFIER_FILE_ATTENTE, DEPOSER_ORIGINAL, RETIRER_ORIGINAL, ...PREPARATIONS.keys()].map(action => PRE + action));
 const lecteur = fileURLToPath(new URL('./serveur/lecteur.py', import.meta.url));
 const cache = { 'Cache-Control': 'private, no-store' };
 
@@ -109,14 +113,15 @@ function appeler(socketPath, path, corps, limite = 64 * 1024) {
   });
 }
 
-function transfertIndisponible(res, statut) {
+function transfertIndisponible(res, statut, original = false) {
   const contenu = statut === 409 ? 'Un transfert est déjà en cours. Réessayez dans quelques instants.'
-    : 'Téléchargement Cloud indisponible. Actualisez le dossier puis réessayez.';
+    : original ? 'Original indisponible. Rouvrez la fiche puis réessayez.'
+      : 'Téléchargement Cloud indisponible. Actualisez le dossier puis réessayez.';
   res.writeHead(statut, { ...cache, 'Content-Type': 'text/plain; charset=utf-8' });
   res.end(contenu);
 }
 
-async function relayerFichier(socketPath, path, res) {
+async function relayerFichier(socketPath, path, res, original = false) {
   if (res.destroyed) return;
   const interruption = new AbortController();
   const annuler = () => interruption.abort();
@@ -128,12 +133,12 @@ async function relayerFichier(socketPath, path, res) {
     });
     const taille = transfert.headers['content-length'];
     const disposition = transfert.headers['content-disposition'];
-    const nomAdmis = /^attachment; filename="fichier-cloud"; filename\*=UTF-8''[a-zA-Z0-9%._~-]{1,4096}$/;
+    const nomAdmis = /^attachment; filename="(fichier-cloud|original)"; filename\*=UTF-8''[a-zA-Z0-9%._~-]{1,4096}$/;
     if (transfert.statusCode !== 200 || transfert.headers['content-type'] !== 'application/octet-stream' ||
         !/^[1-9]\d{0,8}$/.test(taille ?? '') || Number(taille) > LIMITE_TELECHARGEMENT ||
-        !nomAdmis.test(disposition ?? '')) {
+        nomAdmis.exec(disposition ?? '')?.[1] !== (original ? 'original' : 'fichier-cloud')) {
       transfert.destroy();
-      return transfertIndisponible(res, transfert.statusCode === 409 ? 409 : 404);
+      return transfertIndisponible(res, transfert.statusCode === 409 ? 409 : 404, original);
     }
     res.writeHead(200, { ...cache, 'Content-Type': 'application/octet-stream', 'Content-Length': taille,
       'Content-Disposition': disposition, 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' });
@@ -141,27 +146,28 @@ async function relayerFichier(socketPath, path, res) {
   } catch {
     if (res.destroyed) return;
     if (res.headersSent) res.destroy();
-    else transfertIndisponible(res, 503);
+    else transfertIndisponible(res, 503, original);
   } finally { res.off('close', annuler); }
 }
 
-function nomEnvoi(entete) {
+function nomEnvoi(entete, original = false) {
   if (typeof entete !== 'string' || entete.length > 2160) return null;
   try {
     const nom = decodeURIComponent(entete);
-    return nom.length <= 180 && nom.trim().length > '.gcode'.length && /\.gcode$/i.test(nom)
+    const format = original ? /^.+\.gcode(?:\.3mf)?$/i : /\.gcode$/i;
+    return nom.length <= 180 && nom.trim().length > '.gcode'.length && format.test(nom) && (!original || nom === nom.trim())
       && !/[\/\\\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/u.test(nom) ? nom : null;
   } catch { return null; }
 }
 
-async function relayerEnvoi(socketPath, req, res, nom, taille) {
+async function relayerEnvoi(socketPath, req, res, nom, taille, chemin = '/' + ENVOYER) {
   if (res.destroyed) return;
   const interruption = new AbortController();
   const annuler = () => interruption.abort();
   res.once('close', annuler);
   try {
     const signal = AbortSignal.any([interruption.signal, AbortSignal.timeout(185_000)]);
-    const envoi = request({ socketPath, path: '/' + ENVOYER, method: 'POST', signal, headers: {
+    const envoi = request({ socketPath, path: chemin, method: 'POST', signal, headers: {
       'Content-Length': taille, 'Content-Type': 'application/octet-stream',
       'X-Atelier-Fichier': encodeURIComponent(nom),
     } });
@@ -169,7 +175,7 @@ async function relayerEnvoi(socketPath, req, res, nom, taille) {
     const [, reponse] = await Promise.all([pipeline(req, envoi, { signal }), retour]);
     if (reponse.statusCode !== 200) {
       reponse.resume();
-      return repondreErreur(res, [400, 403, 409, 429].includes(reponse.statusCode) ? reponse.statusCode : 503);
+      return repondreErreur(res, [400, 403, 404, 409, 429].includes(reponse.statusCode) ? reponse.statusCode : 503);
     }
     const morceaux = [];
     let recus = 0;
@@ -179,6 +185,10 @@ async function relayerEnvoi(socketPath, req, res, nom, taille) {
       morceaux.push(bloc);
     }
     const resultat = JSON.parse(Buffer.concat(morceaux).toString('utf8'));
+    if (chemin.startsWith('/' + DEPOSER_ORIGINAL + '?')) {
+      if (resultat.etat !== 'archive') throw new Error('Dépôt incomplet');
+      return repondreJson(res, 200, { etat: 'archive' }, cache);
+    }
     if (!RESULTATS_ENVOI.has(resultat.etat)) throw new Error('Résultat invalide');
     const reference = resultat.etat === 'indexe' && typeof resultat.reference === 'string'
       && /^[a-f0-9]{32}$/.test(resultat.reference) ? resultat.reference : null;
@@ -186,7 +196,7 @@ async function relayerEnvoi(socketPath, req, res, nom, taille) {
       reservation_liberee: typeof resultat.reservation_liberee === 'boolean' ? resultat.reservation_liberee : null,
       ...(reference && { reference }) }, cache);
   } catch {
-    if (!res.destroyed) repondreErreur(res, 503);
+    if (!res.destroyed && !res.headersSent) repondreErreur(res, 503);
   } finally { res.off('close', annuler); }
 }
 
@@ -198,6 +208,7 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
     PYTHONNOUSERSITE: '1',
   });
   let enfant, fin, demarrage, installation, ferme = false, reessai = 0, ecritures = 0, transfertCloud = false, envoiCloud = false, gestionCloud = false;
+  let operationArchive = false;
   let relance, canalInstallation, cameraContactee = false, refusMigration = null;
 
   function migrer() {
@@ -336,7 +347,7 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
 
   function demanderInstallation() {
     const { clientMonte, mqttMonte } = cheminsMateriel(dossierDonnees, env);
-    if (clientMonte || mqttMonte || installation || ecritures || transfertCloud || ferme || !coffreAtelier3d) {
+    if (clientMonte || mqttMonte || installation || ecritures || transfertCloud || operationArchive || ferme || !coffreAtelier3d) {
       return null;
     }
     installation = installerCertificats().finally(() => { installation = null; });
@@ -618,6 +629,13 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
           return repondreErreur(res, 400);
         }
         chemin += '?' + new URLSearchParams({ source, [champ]: ref });
+      } else if ([ORIGINAUX, LIRE_ORIGINAL, DEPOSER_ORIGINAL, RETIRER_ORIGINAL].includes(action)) {
+        const ref = url.searchParams.get('ref');
+        const avecOriginal = action === LIRE_ORIGINAL || action === RETIRER_ORIGINAL;
+        const original = url.searchParams.get('original');
+        if (url.searchParams.size !== (avecOriginal ? 2 : 1) || !referenceFichier(ref) ||
+            (avecOriginal && !/^[a-f0-9]{64}$/.test(original ?? ''))) return repondreErreur(res, 400);
+        chemin += '?' + new URLSearchParams(avecOriginal ? { ref, original } : { ref });
       } else if (APERCUS.has(action) || action === TELECHARGER || action === 'historique/detail') {
         const ref = url.searchParams.get('ref');
         if (url.searchParams.size !== 1 || !/^[a-f0-9]{32}$/.test(ref ?? '')) return repondreErreur(res, 400);
@@ -632,20 +650,61 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
       if (action === PREPARER_SUPPRESSION_IMPRIMANTE || action === CONFIRMER_SUPPRESSION_IMPRIMANTE) {
         return servirSuppressionImprimante(req, res, action, contexte?.sessionId);
       }
-      if (action === ENVOYER) {
+      if (action === ORIGINAUX || action === RETIRER_ORIGINAL) {
+        const retrait = action === RETIRER_ORIGINAL;
+        if (retrait && !commandesActives) return repondreErreur(res, 403);
+        if (retrait && (operationArchive || installation)) return repondreErreur(res, 409);
+        if (retrait) {
+          operationArchive = true;
+          ecritures++;
+        }
+        try {
+          if (retrait) {
+            const corps = await lireJson(req, 64);
+            if (!corps || Array.isArray(corps) || typeof corps !== 'object' || Object.keys(corps).length)
+              return repondreErreur(res, 400);
+          }
+          const { statut, donnees } = await appeler(await connecter(), chemin, retrait ? {} : undefined);
+          if (statut === 200) return repondreJson(res, 200, donnees, cache);
+          return repondreErreur(res, [400, 403, 404, 409].includes(statut) ? statut : 503);
+        } catch (err) {
+          return repondreErreur(res, [400, 413].includes(err.statut) ? err.statut : 503);
+        } finally {
+          if (retrait) {
+            operationArchive = false;
+            ecritures--;
+          }
+        }
+      }
+      if (action === LIRE_ORIGINAL) {
+        if (operationArchive || installation) return transfertIndisponible(res, 409, true);
+        operationArchive = true;
+        try { return await relayerFichier(await connecter(), chemin, res, true); }
+        catch { if (!res.destroyed) return transfertIndisponible(res, 503, true); }
+        finally { operationArchive = false; }
+      }
+      if (action === ENVOYER || action === DEPOSER_ORIGINAL) {
+        const original = action === DEPOSER_ORIGINAL;
         if (!commandesActives) return repondreErreur(res, 403);
-        const nom = nomEnvoi(req.headers['x-atelier-fichier']);
+        const nom = nomEnvoi(req.headers['x-atelier-fichier'], original);
         const longueur = req.headers['content-length'];
         const taille = /^[1-9]\d{0,8}$/.test(longueur ?? '') ? Number(longueur) : 0;
         if (taille > LIMITE_ENVOI) return repondreErreur(res, 413);
         if (!taille || !nom || req.headers['content-type'] !== 'application/octet-stream'
             || req.headers['content-encoding'] || req.headers['transfer-encoding']) return repondreErreur(res, 400);
-        if (envoiCloud || gestionCloud || installation) return repondreErreur(res, 409);
-        envoiCloud = true;
+        if (installation || (original ? operationArchive : envoiCloud || gestionCloud)) return repondreErreur(res, 409);
+        if (original) {
+          contexte?.prolongerReception?.();
+          operationArchive = true;
+        } else envoiCloud = true;
         ecritures++;
-        try { return await relayerEnvoi(await connecter(), req, res, nom, taille); }
+        try { return await relayerEnvoi(await connecter(), req, res, nom, taille, chemin); }
         catch { if (!res.destroyed) return repondreErreur(res, 503); }
-        finally { envoiCloud = false; ecritures--; }
+        finally {
+          if (original) operationArchive = false;
+          else envoiCloud = false;
+          ecritures--;
+        }
       }
       if (action === TELECHARGER) {
         if (transfertCloud || gestionCloud || installation) return transfertIndisponible(res, 409);

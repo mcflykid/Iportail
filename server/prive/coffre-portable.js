@@ -3,7 +3,8 @@ import { promisify } from 'node:util';
 import { lstatSync } from 'node:fs';
 import { cheminsDonnees } from '../chemins-donnees.js';
 import { cheminHistoriqueFichiers } from './fichiers-coffre.js';
-import { REGLAGES_PRIVES_COFFRE } from './coffre.js';
+import { MAX_VALEURS_HORS_COMPTE, REGLAGES_PRIVES_COFFRE } from './coffre.js';
+import { CLE_COMPTE_ADMIN, lireCompteEncode } from './compte-coffre.js';
 import { ACCES, adresseValide, VARIABLES_SALONS_DISCORD } from './acces.js';
 import { adresseRtsp } from './sources/go2rtc-embarque.js';
 import { origineAutorisee, origineService } from './sources/destinations.js';
@@ -105,7 +106,7 @@ async function dechiffrer(archive, phrase) {
   });
 }
 
-export function creerPortabiliteCoffre(coffre, env, { dossier } = {}) {
+export function creerPortabiliteCoffre(coffre, env, { dossier, compteHistorique = false } = {}) {
   const chemins = dossier && cheminsDonnees(dossier);
   const lire = nom => coffre.lire(nom) ?? env[nom];
   function origines(valeurs, lireAdresse) {
@@ -114,8 +115,9 @@ export function creerPortabiliteCoffre(coffre, env, { dossier } = {}) {
   }
   function examiner(contenu, archive, secret) {
     const { valeurs, destinations } = contenu ?? {};
-    if (!objet(valeurs) || !objet(destinations) || Object.keys(valeurs).length > 200) throw archiveInvalide();
-    const ajouts = [], identiques = [], conflits = [];
+    if (!objet(valeurs) || !objet(destinations) ||
+        Object.keys(valeurs).length > MAX_VALEURS_HORS_COMPTE + Number(Object.hasOwn(valeurs, CLE_COMPTE_ADMIN))) throw archiveInvalide();
+    const ajouts = [], identiques = [], conflits = [], conserves = [];
     const choisir = nom => Object.hasOwn(valeurs, nom) ? valeurs[nom] : lire(nom);
     const originesCible = origines(valeurs, choisir);
     if (Object.keys(destinations).length !== Object.keys(originesCible).length) throw archiveInvalide();
@@ -132,6 +134,12 @@ export function creerPortabiliteCoffre(coffre, env, { dossier } = {}) {
       const valeur = valeurs[nom];
       if (!transportable(nom) || !coffre.nomValide(nom) || typeof valeur !== 'string' || !valeur || valeur !== valeur.trim()) throw archiveInvalide();
       if (Object.hasOwn(REGLAGES_PRIVES_COFFRE, nom) && !REGLAGES_PRIVES_COFFRE[nom].valider(valeur)) throw archiveInvalide();
+      if (nom === CLE_COMPTE_ADMIN) {
+        if (secret) { conserves.push(nom); continue; }
+        const compte = lireCompteEncode(valeur);
+        const exige2fa = env.NODE_ENV === 'production' || env.EXIGER_2FA !== '0';
+        if (compteHistorique || (exige2fa && !compte.totp?.actif)) { conflits.push(nom); continue; }
+      }
       const fichierHistorique = cheminHistoriqueFichiers(chemins, nom);
       if (fichierHistorique && lstatSync(fichierHistorique, { throwIfNoEntry: false })) { conflits.push(nom); continue; }
       const precedente = lire(nom);
@@ -155,16 +163,17 @@ export function creerPortabiliteCoffre(coffre, env, { dossier } = {}) {
       else if (coffre.lire(nom) === valeur) identiques.push(nom);
       else ajouts.push(nom);
     }
-    const plan = { ajouts, identiques, conflits: [...new Set(conflits)].sort() };
+    const plan = { ajouts, identiques, conflits: [...new Set(conflits)].sort(), ...(conserves.length ? { conserves } : {}) };
     const h = secret ? createHmac('sha256', secret).update(String(coffre.version())) : createHash('sha256');
     const empreinte = h.update(archive).update(JSON.stringify(plan)).digest('hex');
     return { ...plan, empreinte };
   }
   return {
-    async exporter(phrase) {
-      const valeurs = Object.fromEntries(coffre.noms().sort().filter(nom => transportable(nom) && coffre.nomValide(nom) &&
-        !REGLAGES_PRIVES_COFFRE[nom]?.estDefaut?.(coffre.lire(nom))).map(nom => [nom, coffre.lire(nom)]));
-      return { archive: await chiffrer({ valeurs, destinations: origines(valeurs, lire) }, phrase), nombre: Object.keys(valeurs).length };
+    async exporter(phrase, { inclureCompte = false } = {}) {
+      const noms = coffre.noms().sort().filter(nom => transportable(nom) && coffre.nomValide(nom) &&
+        (nom !== CLE_COMPTE_ADMIN || inclureCompte) && !REGLAGES_PRIVES_COFFRE[nom]?.estDefaut?.(coffre.lire(nom)));
+      const valeurs = Object.fromEntries(noms.map(nom => [nom, coffre.lire(nom)]));
+      return { archive: await chiffrer({ valeurs, destinations: origines(valeurs, lire) }, phrase), nombre: noms.length };
     },
     async apercu(archive, phrase, secret) {
       return examiner(await dechiffrer(archive, phrase), archive, secret);

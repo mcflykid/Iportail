@@ -8,6 +8,7 @@ import { creerParc } from './parc.js';
 import { creerApercuFichier, lienTelecharger } from './consultation-fichiers.js';
 import { creerEnvoiFichier } from './envoi-fichier.js';
 import { creerFileAttente } from './file-attente.js';
+import { creerOriginaux } from './originaux.js';
 import { creerGestionFichiers } from './gestion-fichiers.js';
 import { creerFichiersImprimante } from './fichiers-imprimante.js';
 import { creerVisionneuseCamera } from './visionneuse-camera.js';
@@ -456,9 +457,10 @@ export function ouvrirApp({ source, autorise }) {
   const titreFiche = el('h2', { id: 'atelier3d-titre-fiche' });
   const etatFiche = el('p', { role: 'status' });
   const contenuFiche = el('div', {});
+  const originaux = creerOriginaux(() => autorise() && dernier?.commandes_actives === true);
   const fermerFiche = el('button', { type: 'button', autofocus: true, texte: 'Fermer' });
   const dialogueFiche = el('dialog', { classe: 'atelier3d-confirmation atelier3d-carte atelier3d-fiche-historique',
-    'aria-labelledby': titreFiche.id }, titreFiche, etatFiche, contenuFiche,
+    'aria-labelledby': titreFiche.id }, titreFiche, etatFiche, contenuFiche, originaux.element,
     el('div', { classe: 'atelier3d-actions' }, fermerFiche));
   const apercuFichier = creerApercuFichier();
   const titreFichiers = el('h2', { id: 'atelier3d-titre-fichiers', tabindex: '-1', texte: 'Fichiers Cloud' });
@@ -1221,6 +1223,7 @@ export function ouvrirApp({ source, autorise }) {
   function fermerDetail() {
     requeteFiche?.abort();
     requeteFiche = null;
+    originaux.fermer();
     if (dialogueFiche.open) dialogueFiche.close();
   }
 
@@ -1275,6 +1278,7 @@ export function ouvrirApp({ source, autorise }) {
       }
       etatFiche.textContent = resultat.fiche.complet ? '' : 'Détails supplémentaires indisponibles pour cette impression.';
       afficherFiche(resultat.fiche, reference);
+      originaux.afficherFiche(resultat.fiche, reference);
     } catch {
       if (!controle.signal.aborted && autorise()) etatFiche.textContent = 'Fiche indisponible. Actualisez l’historique.';
     } finally {
