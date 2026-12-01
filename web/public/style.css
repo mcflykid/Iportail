@@ -2369,7 +2369,8 @@ dialog.fenetre-portail .capsule-fenetre > span { display: grid; place-items: cen
 @media (hover: none) {
   .fenetre-plein-ecran:not(.app-plein-ecran) .commandes-flottantes > * { opacity: 1; pointer-events: auto; }
   /* La barre d’app garde alors la place de la capsule, comme en fenêtre : aucun bouton de l’app dessous. */
-  .fenetre-portail.fenetre-plein-ecran:not(.app-plein-ecran) .barre-fenetre { padding-inline-start: max(62px, 5%); }
+  .fenetre-portail.fenetre-plein-ecran:not(.app-plein-ecran) .barre-fenetre { --reserve-capsule: max(62px, 5%); }
+  .fenetre-portail.fenetre-plein-ecran:not(.app-plein-ecran) .barre-fenetre:not(.barre-app) { padding-inline-start: var(--reserve-capsule); }
 }
 dialog.fenetre-portail .commande-fenetre {
   display: grid;
@@ -3078,7 +3079,9 @@ body .tuile.cal-icone {
 }
 
 /* Réserver à la capsule sa place dans l’en-tête de l’app en mode flottant. */
-.fenetre-portail:not(.fenetre-plein-ecran) .barre-fenetre { touch-action: none; padding-inline-start: max(62px, 5%); }
+/* La barre d’app commune (apps-apparence.css) garde son titre centré : seul son groupe de gauche se décale de la réserve. */
+.fenetre-portail:not(.fenetre-plein-ecran) .barre-fenetre { touch-action: none; --reserve-capsule: max(62px, 5%); }
+.fenetre-portail:not(.fenetre-plein-ecran) .barre-fenetre:not(.barre-app) { padding-inline-start: var(--reserve-capsule); }
 .fenetre-portail.fenetre-plein-ecran .ios-surface .ios-fenetre.entre,
 body.reduire-animations .fenetre-portail.fenetre-plein-ecran .ios-surface .ios-fenetre.entre { animation: none; }
 .fenetre-portail.fenetre-plein-ecran :is(.meteo-barre, .camera-barre) { display: none; }
@@ -3858,10 +3861,18 @@ body dialog.fenetre-plein-ecran:is(.fichiers-fenetre, .cal-fenetre, .maison-fene
 .cal-titre-recherche { margin-block-end: 8px; font-size: 1.125rem; }
 .cal-fenetre :is(button, input):focus-visible { outline-width: var(--ios-focus-largeur); }
 .cal-agenda h2 button { text-transform: none; }
+/* Téléphone : la barre garde 56 px pour les options et les vues ; la recherche passe dessous, sur toute la largeur. */
 @media (max-width: 640px) {
-  .cal-outils { grid-template-columns: auto minmax(0, 1fr); }
-  .cal-segments { justify-content: center; flex-wrap: wrap; }
-  .cal-recherche { grid-column: 1 / -1; width: 100%; }
+  /* Plus spécifique que la forme commune (apps-apparence.css, chargée après). */
+  html body .cal-outils.barre-fenetre.barre-app { grid-template-rows: minmax(var(--entete-app), auto) auto; block-size: auto; max-block-size: none; padding-block-end: 8px; }
+  html body .cal-outils.barre-fenetre.barre-app > .barre-app-fin { grid-area: 2 / 1 / 3 / -1; justify-self: stretch; }
+  /* Jamais de seconde ligne de segments : la rangée défile horizontalement si la place manque. */
+  /* Centrés par des marges automatiques (et non justify-content: center) : si la rangée déborde, le premier segment reste atteignable. */
+  .cal-segments { justify-content: flex-start; flex-wrap: nowrap; max-inline-size: 100%; overflow-x: auto; scrollbar-width: none; }
+  .cal-segments button { flex: none; }
+  .cal-segments > :first-child { margin-inline-start: auto; }
+  .cal-segments > :last-child { margin-inline-end: auto; }
+  .cal-recherche { width: 100%; }
 }
 body:is(.transparence-reduite, .contraste) .cal-outils :is(.cal-commandes, .cal-segments, .cal-recherche) { backdrop-filter: none; }
 @media (prefers-reduced-transparency: reduce) {
@@ -3879,7 +3890,7 @@ body:is(.transparence-reduite, .contraste) .cal-outils :is(.cal-commandes, .cal-
 .cal-detail ul { list-style: none; padding: 0; }
 
 /* Le titre et les barres donnent le contexte initial du dialogue au lecteur d’écran. */
-body:has(#ecran) .fenetre-portail :is(.fi-entete, .cal-periode, .cal-outils, .maison-titre h1):focus {
+body:has(#ecran) .fenetre-portail :is(.fi-entete, .cal-periode, .cal-outils, .maison-entete h1):focus {
   outline: none;
   box-shadow: none;
 }

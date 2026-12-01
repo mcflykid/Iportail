@@ -32,6 +32,9 @@ body.sombre .atelier3d-fenetre, body.sombre .atelier3d-confirmation {
 }
 .atelier3d-entete h1 { font-size: clamp(1.65rem, 4vw, 2.4rem); margin: 0; }
 .atelier3d-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+/* Rangée de la barre : toujours sur une ligne (contrôles segmentés, demande du propriétaire) ; défilement horizontal si la place manque. */
+.atelier3d-entete > .atelier3d-actions { flex-wrap: nowrap; max-inline-size: 100%; overflow-x: auto; scrollbar-width: none; }
+.atelier3d-entete > .atelier3d-actions > * { flex: none; }
 .atelier3d-statut { min-block-size: 1.5em; margin-block: 0 1rem; }
 .atelier3d-commandes { margin-block-end: 1rem; }
 .atelier3d-commandes .atelier3d-pilotage { align-items: center; }

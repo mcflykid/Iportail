@@ -16,6 +16,7 @@ const moteurWebkit = process.env.SYNOLOGY_MOTEUR === 'webkit';
 const lire = (chemin) => readFile(new URL(chemin, import.meta.url), 'utf8');
 const js = await lire('../portail/synology.js');
 const facade = await lire('../portail/synology-facade.js');
+const barreApp = await lire('../../../web/public/barre-app.js');
 const css = await lire('../portail/synology.css');
 // Couche partagée chargée en production par le portail : la recette la reprend pour juger le rendu réel.
 const apparence = await lire('../../../web/public/apps-apparence.css');
@@ -87,6 +88,9 @@ const serveur = createServer(async (req, res) => {
   }
   if (url.pathname === '/app/modules/synology/synology.js') {
     res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(js);
+  }
+  if (url.pathname === '/app/barre-app.js') {
+    res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(barreApp);
   }
   if (url.pathname === '/app/modules/synology/synology-facade.js') {
     res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(facade);
