@@ -171,7 +171,7 @@ export function creerLecteurFreeboxNatif(env, appeler) {
       entree.fin = releve + 10_000;
       return { ...v, releve };
     }).catch((e) => {
-      if (e.droitRefuse && !e.sessionRefusee) refus.set(chemin, Date.now() + 60_000);
+      if (stockage === lectures && e.droitRefuse && !e.sessionRefusee) refus.set(chemin, Date.now() + 60_000);
       if (refus.size > 64) refus.delete(refus.keys().next().value);
       const occupationIndisponible = stockage === occupations && [403, 404].includes(e.statutHttp);
       entree.fin = Date.now() + (e.droitRefuse || occupationIndisponible ? 60_000 : 10_000);

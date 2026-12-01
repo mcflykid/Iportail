@@ -86,4 +86,5 @@ test('deux lectures partagent la requête lente du canal actif et ignorent les r
   assert.equal(a.cartes.length, 1);
   for (const id of [1, 2, 3]) assert.equal(appels.filter(p => p === 'wifi/ap/' + id + '/channel_usage/').length, 1);
   assert.ok(appels.every(p => !/stations|scan/.test(p)));
+  assert.deepEqual((await lecteur.lire('details')).droits, [], 'le radar optionnel ne signale pas de droit manquant');
 });
