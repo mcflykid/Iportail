@@ -17,7 +17,7 @@ import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { CSP, enTetesSecurite, repondreJson, repondreErreur, lireJson, creerLimiteur, egalSansFuite, ipClient, cleAdresse, listeAutorisee, configurerHsts } from './securite.js';
 import { creerStatique, empreinteDossiers } from './statique.js';
-import { creerStockage, projectionPublique, conteneursAttendus, SERVICES_PRIVES, FENETRES_SUPERVISION, MESURES_SUPERVISION } from './disposition.js';
+import { creerStockage, valider, projectionPublique, conteneursAttendus, SERVICES_PRIVES, FENETRES_SUPERVISION, MESURES_SUPERVISION } from './disposition.js';
 import { creerAuth, cookieSession, cookieEfface } from './auth.js';
 import { creerSuiviServices } from './supervision/services.js';
 import { cartesDuService } from '../web/public/services-cartes.js';
@@ -561,14 +561,18 @@ export function creerApplication(opts = {}) {
     journal(message);
   }
 
+  function dispositionPublique(disposition) {
+    const modulesActifs = applicationsPubliques();
+    return { ...projectionPublique(disposition, new Set(modulesActifs)), modulesActifs };
+  }
+
   async function apiPublique(req, res, chemin, parametres, admin) {
     const lien = /^\/api\/partage\/([A-Za-z0-9_-]{22})\/(info|acces|liste|fichier|zip)$/.exec(chemin);
     if (lien) return servirPartage(req, res, lien[1], lien[2]);
     if (chemin === '/health') return repondreJson(res, 200, { ok: true }, { 'Cache-Control': 'no-store' });
     if (chemin === '/api/modules') return repondreJson(res, 200, { modules: applicationsPubliques() }, { 'Cache-Control': 'no-store' });
     if (chemin === '/api/disposition') {
-      const d = projectionPublique(stockage.lire(), new Set(applicationsPubliques()));
-      return repondreJson(res, 200, { ...d, modulesActifs: applicationsPubliques() }, { 'Cache-Control': 'no-store' });
+      return repondreJson(res, 200, dispositionPublique(stockage.lire()), { 'Cache-Control': 'no-store' });
     }
     const routeVitrine = /^\/api\/vitrine\/([a-f0-9]{24})$/.exec(chemin);
     if (routeVitrine) {
@@ -706,13 +710,14 @@ export function creerApplication(opts = {}) {
     const ip = cleAdresse(ipComplete);                                    // pour les compteurs : IPv6 regroupée par /64
     const ecriture = req.method !== 'GET' && req.method !== 'HEAD';
     const actualitesSensible = /^\/admin\/api\/prive\/actualites\/(?:vues|import-opml)(?:\/|$)/.test(chemin);
-    if (ecriture && (actualitesSensible ? req.headers.origin !== origineAdmin(req) : !memeOrigine(req))) return repondreErreur(res, 403);
+    const apercuVisiteur = chemin === '/admin/api/disposition/apercu-visiteur';
+    if (ecriture && (actualitesSensible || apercuVisiteur ? req.headers.origin !== origineAdmin(req) : !memeOrigine(req))) return repondreErreur(res, 403);
     if (sansAuth && !connexionLocale(req)) return repondreErreur(res, 403);
     const ouvert = accesLocalSansMotDePasse(req, ecriture);
     const lireAppleTv = chemin === '/admin/api/prive/service/appletv';
     const telecommande = chemin === '/admin/api/prive/telecommande';
     const suggestionsDocker = chemin === '/admin/api/prive/suggestions-docker';
-    const sessionObligatoire = suggestionsDocker || actualitesSensible || ['/admin/api/prive/journal-connexions', '/admin/api/prive/appareils-detectes', '/admin/api/prive/supervision/capteurs'].includes(chemin) || telecommande || lireAppleTv || /^\/admin\/api\/prive\/(?:camera|reseau|catalogue-apps|freebox\/(?:details|droits)|maison\/activite|echeances|services-supervises|notifications\/(?:centre|discord))(?:\/|$)/.test(chemin)
+    const sessionObligatoire = apercuVisiteur || suggestionsDocker || actualitesSensible || ['/admin/api/prive/journal-connexions', '/admin/api/prive/appareils-detectes', '/admin/api/prive/supervision/capteurs'].includes(chemin) || telecommande || lireAppleTv || /^\/admin\/api\/prive\/(?:camera|reseau|catalogue-apps|freebox\/(?:details|droits)|maison\/activite|echeances|services-supervises|notifications\/(?:centre|discord))(?:\/|$)/.test(chemin)
       || (/^\/admin\/api\/prive\/actualites(?:\/|$)/.test(chemin) && !essaiLocal(req));
     const sessionReelle = auth.session(req, { passif: req.method === 'GET' && (chemin.startsWith('/admin/api/prive/') || chemin === '/admin/api/etat') });
     const s = sessionReelle || (ouvert && !sessionObligatoire ? { jeton: 'essai', csrf: 'essai' } : null);
@@ -1484,6 +1489,17 @@ export function creerApplication(opts = {}) {
       const infos = auth.session({ headers: { cookie: auth.nomCookie + '=' + nouvelle.jeton } });
       return repondreJson(res, 200, { ok: true, csrf: infos.csrf }, { 'Set-Cookie': cookieSession(auth.nomCookie, nouvelle.jeton, { maxAgeS: nouvelle.maxAgeS, secure: cookieSecurise }) });
     }
+    if (apercuVisiteur) {
+      if (req.method !== 'POST') return repondreErreur(res, 405);
+      if (parametres.size) return repondreErreur(res, 400);
+      const brouillon = await lireJson(req, 256 * 1024);
+      try {
+        // La lecture historique normalise aussi les placements privés provisoires du brouillon.
+        const resultat = valider(brouillon, { lectureHistorique: true, manifestes });
+        if (resultat.ok) return repondreJson(res, 200, dispositionPublique(resultat.disposition), { 'Cache-Control': 'no-store' });
+      } catch { /* Un brouillon invalide ne doit livrer aucun détail de son contenu. */ }
+      return repondreErreur(res, 400, 'La disposition ne peut pas être prévisualisée.');
+    }
     if (chemin === '/admin/api/disposition' && req.method === 'GET') {
       const disposition = stockage.lire();
       const etats = acces?.etat() ?? {};
@@ -1508,6 +1524,8 @@ export function creerApplication(opts = {}) {
 
   // Le lecteur du direct construit une URL MSE locale dans ces seuls documents.
   const cspCamera = { csp: CSP.replace("media-src 'self'", "media-src 'self' blob:") };
+  const cspAccueilEditeur = { csp: cspCamera.csp + "; frame-src 'self'" };
+  const cspCadreVisiteur = { csp: CSP.replace("frame-ancestors 'none'", "frame-ancestors 'self'"), cadrageMemeOrigine: true };
 
   // ---------- Routage commun ----------
   function gestionnaire(admin) {
@@ -1569,9 +1587,13 @@ export function creerApplication(opts = {}) {
           if (chemin === '/admin/') {
             if (installation || session || ouvert) noterVisite(req, 'Administration', admin);
             if (installation) return servirAdminWeb(req, res, 'installation.html');
-            if (session || ouvert) return servirAdminWeb(req, res, 'index.html', cspCamera);
+            if (session || ouvert) return servirAdminWeb(req, res, 'index.html', session ? cspAccueilEditeur : cspCamera);
             res.writeHead(303, { Location: '/' });
             return res.end();
+          }
+          if (chemin === '/admin/app/apercu-visiteur.html') {
+            if (!session) return repondreErreur(res, 401);
+            return servirAdminWeb(req, res, 'apercu-visiteur.html', cspCadreVisiteur);
           }
           if (chemin.startsWith('/admin/app/')) {
             const relatif = chemin.slice('/admin/app/'.length);
@@ -1584,6 +1606,7 @@ export function creerApplication(opts = {}) {
               if ((!sansAuth || !ouvert) && !session) return repondreErreur(res, 401);
               return servirAdminWeb(req, res, nom, nom === 'atelier.html' ? cspCamera : undefined);
             }
+            if (nom.toLowerCase() === 'apercu-visiteur.html') return repondreErreur(res, 404);
             if (installation && ['installation.js', 'admin.css'].includes(nom)) return servirAdminWeb(req, res, relatif);
             if (!session && !ouvert) return repondreErreur(res, 401);
             return servirAdminWeb(req, res, relatif);
@@ -1595,7 +1618,7 @@ export function creerApplication(opts = {}) {
         if (chemin === '/robots.txt') { res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end(req.method === 'HEAD' ? undefined : ROBOTS); }
         if (chemin === '/') {
           noterVisite(req, 'Accueil', admin);
-          return servirWeb(req, res, 'index.html', { ...(admin && { csp: cspCamera.csp }), cacheReponse: 'private, no-store' });
+          return servirWeb(req, res, 'index.html', { ...(admin && cspAccueilEditeur), cacheReponse: 'private, no-store' });
         }
         if (chemin === '/manifest.webmanifest') return servirWeb(req, res, 'manifest.webmanifest');   // « Ajouter à l'écran d'accueil » : nom, plein écran, icône
         if (accueilPartage) {

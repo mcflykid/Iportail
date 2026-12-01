@@ -812,10 +812,15 @@ export function creerStockage({ dossierDonnees, fichierDefaut, lectureSeule = fa
 export function projectionPublique(d, modulesPublics = modulesPublicsLivres) {
   const apps = new Set(), dossiers = new Set(), widgets = new Set();
   const estWidgetPrive = (id) => widgetPriveSeulement(d.widgets[id]);
+  const appPublique = (id) => Object.hasOwn(d.apps, id) && !adresseLocale(d.apps[id].href);
+  const dock = d.dock.filter((id) => id === 'reglages' || appPublique(id));
+  const dossierPublic = (id) => d.dossiers[id].enfants.some(appPublique);
   const pages = d.pages.filter((p) => !p.prive).map((p) => ({
     ...p,
     elements: p.elements.filter((it) => {
       if (it.type === 'systeme') return it.id === 'reglages' || modulesPublics.has(it.id);
+      if (it.type === 'app') return appPublique(it.id);
+      if (it.type === 'dossier') return dossierPublic(it.id);
       if (it.type === 'widget') return !estWidgetPrive(it.id);
       if (it.type === 'pile') return !d.piles?.[it.id]?.widgets.some(estWidgetPrive);
       return true;
@@ -823,16 +828,25 @@ export function projectionPublique(d, modulesPublics = modulesPublicsLivres) {
   }));
   const pagesVisibles = pages.filter((p) => p.elements.length > 0);   // pas de page vide à l'affichage public non plus
   if (pagesVisibles.length) pages.splice(0, pages.length, ...pagesVisibles);
-  for (const id of d.dock) if (!['reglages', 'boutique'].includes(id)) apps.add(id);
+  for (const id of dock) if (id !== 'reglages') apps.add(id);
   for (const pg of pages) for (const it of pg.elements) {
     if (it.type === 'app') apps.add(it.id);
     else if (it.type === 'dossier') dossiers.add(it.id);
     else if (it.type === 'widget') widgets.add(it.id);
   }
-  for (const id of dossiers) for (const c of d.dossiers[id].enfants) apps.add(c);
+  const dossiersPublics = Object.fromEntries([...dossiers].map((id) => {
+    const dossier = d.dossiers[id];
+    const enfants = dossier.enfants.filter(appPublique);
+    for (const enfant of enfants) apps.add(enfant);
+    return [id, { ...dossier, enfants }];
+  }));
   // La position exacte (latitude, longitude) du widget météo ne sort jamais en public : le serveur calcule la météo, le navigateur n'a besoin que de la ville.
   const widgetsPublics = (table) => Object.fromEntries(Object.entries(table).map(([k, w]) => {
     if (w.type === 'actualites') return [k, { type: w.type, label: w.label, config: {} }];
+    if (w.config?.app && !apps.has(w.config.app) && w.config.app !== 'aucune') {
+      const { app, ...config } = w.config;
+      w = { ...w, config };
+    }
     if (w.type !== 'meteo') return [k, w];
     const { lat, lon, ...config } = w.config ?? {};
     return [k, { ...w, config }];
@@ -850,9 +864,8 @@ export function projectionPublique(d, modulesPublics = modulesPublicsLivres) {
     if (it.type === 'pile') for (const id of d.piles?.[it.id]?.widgets ?? []) prives.add(d.widgets[id]?.config?.app);
   }
   for (const [id, app] of Object.entries(d.apps)) {
-    if (app.bibliothequePublique && !prives.has(id)) apps.add(id);
+    if (app.bibliothequePublique && !prives.has(id) && appPublique(id)) apps.add(id);
   }
-  for (const id of [...apps]) if (adresseLocale(d.apps[id]?.href)) apps.delete(id);   // jamais d'adresse locale dans la disposition publique
   const { supervision, notifications, alertesPortail, maison, actualites, equipements, pastillesAppareils, ...reglages } = d.reglages;
   const placesVitrine = widgetsPosesPublics(d);
   reglages.aujourdhui = widgetsAujourdHui(d).filter((id) => !d.widgets[id]?.type.startsWith('prive-') || placesVitrine.has(id));
@@ -885,5 +898,5 @@ export function projectionPublique(d, modulesPublics = modulesPublicsLivres) {
   const pilesRendues = Object.fromEntries([...piles].map((id) => [id, { ...d.piles[id],
     widgets: d.piles[id].widgets.map((widgetId) => identifiantsPublics.get(widgetId) ?? widgetId) }]));
   reglages.aujourdhui = reglages.aujourdhui.map((id) => identifiantsPublics.get(id) ?? id);
-  return { version: d.version, rev: d.rev, reglages, profils, apps: garder(d.apps, apps), dossiers: garder(d.dossiers, dossiers), widgets: widgetsRendus, piles: pilesRendues, pages: pagesVitrine, dock: d.dock.filter((id) => id !== 'boutique') };
+  return { version: d.version, rev: d.rev, reglages, profils, apps: garder(d.apps, apps), dossiers: dossiersPublics, widgets: widgetsRendus, piles: pilesRendues, pages: pagesVitrine, dock };
 }
