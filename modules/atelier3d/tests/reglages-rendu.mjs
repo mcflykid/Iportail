@@ -206,6 +206,11 @@ try {
         await activer(page.locator('#ouvrir'));
         const suivi = page.locator('.atelier3d-grille');
         await suivi.getByRole('heading', { name: 'ACE 2 Pro · Boîtier 1', exact: true }).waitFor();
+        await activer(page.getByRole('button', { name: 'Historique', exact: true }));
+        const historiqueSansKobra = page.getByRole('region', { name: 'Historique des impressions' });
+        await historiqueSansKobra.getByText('Sélectionnez une Kobra dans les Réglages pour consulter son historique.').waitFor();
+        assert.equal(await historiqueSansKobra.getByRole('form', { name: 'Recherche dans l’historique' }).count(), 0);
+        await page.keyboard.press('Escape');
         for (const [index, libelles] of [/^(Buse|Plateau)$/, /^(Température|Humidité)$/].entries()) {
           const dates = suivi.locator('section').nth(index).locator('dt').filter({ hasText: libelles })
             .locator('..').locator('time');
@@ -570,6 +575,7 @@ try {
         const termeHistorique = historique.getByLabel('Nom du fichier', { exact: true });
         const plageHistorique = historique.getByLabel('Plage de recherche', { exact: true });
         const rechercherHistorique = historique.getByRole('button', { name: 'Rechercher', exact: true });
+        assert.equal(await plageHistorique.evaluate(n => n.getBoundingClientRect().height >= 44), true);
         await termeHistorique.fill('ELEPHANT');
         await plageHistorique.selectOption('20');
         await historique.getByLabel('État', { exact: true }).selectOption('arretee');

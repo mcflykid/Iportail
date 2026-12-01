@@ -364,17 +364,18 @@ export function ouvrirApp({ source, autorise }) {
   plage.value = String(PLAGE_PAR_DEFAUT);
   const lancerRecherche = el('button', { type: 'submit', texte: 'Rechercher' });
   const effacerRecherche = el('button', { type: 'button', texte: 'Effacer les filtres', hidden: true });
-  const filtres = el('form', { classe: 'atelier3d-filtres', hidden: true, 'aria-label': 'Recherche dans l’historique' },
+  const filtres = el('form', { classe: 'atelier3d-filtres', 'aria-label': 'Recherche dans l’historique' },
     el('label', {}, 'Nom du fichier', recherche),
     el('div', {}, el('label', { for: filtre.id, texte: 'État' }), filtre),
     el('div', {}, el('label', { for: plage.id, texte: 'Plage de recherche' }), plage),
     el('div', { classe: 'atelier3d-actions atelier3d-actions-recherche' }, lancerRecherche, effacerRecherche));
+  const zoneRecherche = el('search', { hidden: true }, filtres);
   const precedent = el('button', { type: 'button', texte: 'Précédente' });
   const suivant = el('button', { type: 'button', texte: 'Suivante' });
   const relireHistorique = el('button', { type: 'button', texte: 'Actualiser' });
   const historique = el('section', { id: 'atelier3d-historique', 'aria-labelledby': titreHistorique.id, hidden: true },
     titreHistorique, statutHistorique,
-    el('search', {}, filtres), el('div', { classe: 'atelier3d-actions atelier3d-pagination' }, precedent, suivant, relireHistorique), liste);
+    zoneRecherche, el('div', { classe: 'atelier3d-actions atelier3d-pagination' }, precedent, suivant, relireHistorique), liste);
   const titreFichiers = el('h2', { id: 'atelier3d-titre-fichiers', tabindex: '-1', texte: 'Fichiers Cloud' });
   const etatFichiers = el('p', { role: 'status' });
   const retourLancement = el('p', { role: 'status' });
@@ -917,7 +918,7 @@ export function ouvrirApp({ source, autorise }) {
     resultatRecherche = null;
     pageHistorique = page;
     suiteHistorique = false;
-    filtres.hidden = !imprimante;
+    zoneRecherche.hidden = !imprimante;
     liste.replaceChildren();
     liste.removeAttribute('aria-busy');
     pagination(Boolean(imprimante));
