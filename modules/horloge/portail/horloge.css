@@ -1,10 +1,13 @@
-/* Présentation propre à iPortail : l'heure locale en carte principale, puis les villes à comparer. */
+/* Présentation propre à iPortail, identité « ambre sur graphite » (étude iportail-7, fiche 7) : grand cadran et heure locale,
+   puis les villes à comparer ; sur tablette et bureau, cadran et villes en regard. */
 .app-source-fenetre[data-app-horloge] {
+  --accent: #85511a; --focus: var(--accent);
   --h-jour: #f5c04a;
   --h-nuit: #3a4a6b;
   --h-repere: var(--app-accent);
 }
 body.sombre .app-source-fenetre[data-app-horloge] {
+  --accent: #ffca88;
   --h-jour: #c99a2e;
   --h-nuit: #1b2540;
 }
@@ -38,6 +41,27 @@ body.sombre .app-source-fenetre[data-app-horloge] {
 .horloge-frise i[data-jour="jour"] { background: var(--h-jour); }
 .horloge-frise i[data-jour="absente"] { background: repeating-linear-gradient(135deg, var(--app-filet) 0 2px, transparent 2px 4px); }
 .horloge-frise i[data-actuelle] { box-shadow: inset 0 0 0 2px var(--h-repere); outline: 2px solid var(--h-repere); outline-offset: -2px; }
+.horloge-disposition { display: grid; gap: 14px; }
+.horloge-principale { display: grid; justify-items: center; gap: 12px; min-width: 0; }
+.horloge-principale > .horloge-liste { justify-self: stretch; }
+.horloge-cadran { width: min(100%, 220px); aspect-ratio: 1; }
+.horloge-cadran .cadran-fond { fill: var(--app-surface); stroke: var(--app-filet); stroke-width: 1.5; }
+.horloge-cadran .graduation { stroke: var(--app-secondaire); stroke-width: 2; stroke-linecap: round; }
+.horloge-cadran .graduation.repere { stroke: var(--app-texte); stroke-width: 5; }
+.horloge-cadran .aiguille { stroke: var(--app-texte); stroke-linecap: round; }
+.horloge-cadran .aiguille-heures { stroke-width: 8; }
+.horloge-cadran .aiguille-minutes { stroke-width: 5; }
+.horloge-cadran .aiguille-secondes { stroke: var(--accent); stroke-width: 2; }
+.horloge-cadran .cadran-centre { fill: var(--accent); }
+/* Les listes reposent sur le fond de la fenêtre : seules les cartes de ville ont une surface. */
+.app-source-fenetre[data-app-horloge] .horloge-liste { background: none; }
+/* Tablette et bureau : cadran et heure locale à gauche, villes à droite, un seul écran. */
+@container app-source (min-width: 700px) {
+  .horloge-disposition { grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); align-items: start; gap: 18px; }
+  .horloge-cadran { width: min(100%, 300px); }
+  /* Sous le cadran, la colonne est plus étroite : l'heure locale reste grande sans écraser la date. */
+  .horloge-principale .horloge-local time { font-size: clamp(32px, 5.2cqi, 56px); }
+}
 .horloge-legende { margin: 10px 4px 0; color: var(--app-secondaire); font-size: 12px; }
 .horloge-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @container app-source (max-width: 420px) {
