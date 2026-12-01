@@ -14,7 +14,7 @@ import { lireInfosDisques, MAX_DISQUES_SUPERVISION } from './sources/disques.js'
 import { lireCapacitesVolumes } from './supervision/collecte.js';
 import { temperatureFreebox } from './prive/sources/freebox-native.js';
 import {
-  choixNotification, creerCentreNotifications, decrireApplicationsNotifications, decrireSourcesNotifications, decrireThemesNotifications, echeancePause, enSilence,
+  choixNotification, creerCentreNotifications, decrireApplicationsNotifications, decrireSourcesNotifications, decrireThemesNotifications, echeancePause, enSilence, RETENTION_CENTRE,
   graviteNotification, presenterNotifications, sortDiscord, sourceNotification, SOURCES_NOTIFICATIONS, texteNotification,
 } from './supervision/centre-notifications.js';
 import { creerLecteurHoteSupervision } from './supervision/hote.js';
@@ -571,7 +571,7 @@ export function creerCycleSupervision({
     // App Notifications : historique complet des 7 jours, pauses en cours, lecture et effacement groupés.
     lireHistorique() {
       const date = horloge();
-      return { entrees: avecCentre((centre) => centre.historique(date)), pauses: this.pauses(date) };
+      return { entrees: avecCentre((centre) => centre.historique(date)), pauses: this.pauses(date), retention: RETENTION_CENTRE };
     },
     marquerLues(ids) { avecCentre((centre) => centre.marquerSelection(ids)); },
     effacerHistorique(ids) { avecCentre((centre) => centre.effacerSelection(ids)); },
