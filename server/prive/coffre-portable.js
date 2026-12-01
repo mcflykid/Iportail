@@ -1,12 +1,12 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, scrypt as calculerCle, timingSafeEqual } from 'node:crypto';
-import { promisify } from 'node:util';
+import { isDeepStrictEqual, promisify } from 'node:util';
 import { REGLAGES_PRIVES_COFFRE } from './coffre.js';
 import { ACCES, adresseValide, VARIABLES_SALONS_DISCORD } from './acces.js';
 import { adresseRtsp } from './sources/go2rtc-embarque.js';
 import { origineAutorisee, origineService } from './sources/destinations.js';
 import { definitions } from '../catalogue/definitions.js';
 import { cleCoffreBoutique } from '../catalogue/services-retires.js';
-import { CLE_CONNECTEURS, NOM_ACCES_CONNECTEUR, destinationConnecteurAutorisee, lireConnecteurs } from './coffre-connecteurs.js';
+import { CLE_CONNECTEURS, NOM_ACCES_CONNECTEUR, destinationConnecteurAutorisee, encoderConnecteurs, lireConnecteurs } from './coffre-connecteurs.js';
 
 const scrypt = promisify(calculerCle);
 const FORMAT = 'iportail-coffre';
@@ -49,19 +49,33 @@ function accesConnecteurAutorise(env, def, valeur) {
 
 function preparerConnecteurs(env, coffre, valeurs, conflits) {
   if (!Object.hasOwn(valeurs, CLE_CONNECTEURS) && !Object.keys(valeurs).some(nom => NOM_ACCES_CONNECTEUR.test(nom))) return new Map();
-  const actives = new Map(definitions.map(def => [def.id, def]));
-  let importees;
+  const natives = new Map(definitions.map(def => [def.id, def]));
+  let stockees, locales, importees;
   try {
-    for (const [id, def] of lireConnecteurs(coffre.lire(CLE_CONNECTEURS))) actives.set(id, def);
+    stockees = lireConnecteurs(coffre.lire(CLE_CONNECTEURS));
+    locales = coffre.lireConnecteursLocaux?.() ?? new Map();
     importees = lireConnecteurs(valeurs[CLE_CONNECTEURS]);
   } catch { throw archiveInvalide(); }
+  const actives = new Map([...natives, ...stockees, ...locales]);
   for (const [id, def] of importees) {
-    const memeDefinition = JSON.stringify(actives.get(id)) === JSON.stringify(def);
+    const memeDefinition = isDeepStrictEqual(actives.get(id), def);
     if ((def.adresseParDefaut && !destinationConnecteurAutorisee(env, id, def.adresseParDefaut)) ||
-      (!memeDefinition && (def.connexion.certificatLocal || coffre.lire(cleCoffreBoutique(id))))) conflits.push(CLE_CONNECTEURS);
-    actives.set(id, def);
+      (!memeDefinition && (locales.has(id) || def.connexion.certificatLocal || coffre.lire(cleCoffreBoutique(id))))) conflits.push(CLE_CONNECTEURS);
+    if (!locales.has(id)) actives.set(id, def);
   }
-  return new Map([...actives.values()].map(def => [cleCoffreBoutique(def.id), def]));
+  return new Map([...actives].filter(([id, def]) => isDeepStrictEqual(def, importees.get(id) ?? natives.get(id)))
+    .map(([id, def]) => [cleCoffreBoutique(id), def]));
+}
+
+function inclureConnecteurs(coffre, valeurs) {
+  const noms = Object.keys(valeurs).filter(nom => NOM_ACCES_CONNECTEUR.test(nom));
+  const locales = coffre.lireConnecteursLocaux?.() ?? new Map();
+  if (!noms.length && !locales.size && !Object.hasOwn(valeurs, CLE_CONNECTEURS)) return;
+  const stockees = lireConnecteurs(valeurs[CLE_CONNECTEURS]);
+  const transportees = new Map([...stockees, ...locales]);
+  if (transportees.size) valeurs[CLE_CONNECTEURS] = encoderConnecteurs(transportees);
+  const connus = new Set([...definitions.map(def => def.id), ...transportees.keys()].map(cleCoffreBoutique));
+  for (const nom of noms) if (!connus.has(nom)) delete valeurs[nom];
 }
 
 function binaire(champ, longueur) {
@@ -187,6 +201,7 @@ export function creerPortabiliteCoffre(coffre, env) {
   return {
     async exporter(phrase) {
       const valeurs = Object.fromEntries(coffre.noms().sort().filter(nom => transportable(nom) && coffre.nomValide(nom)).map(nom => [nom, coffre.lire(nom)]));
+      inclureConnecteurs(coffre, valeurs);
       return { archive: await chiffrer({ valeurs, destinations: origines(valeurs, lire) }, phrase), nombre: Object.keys(valeurs).length };
     },
     async apercu(archive, phrase, secret) {

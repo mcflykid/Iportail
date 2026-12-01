@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto';
-import { readdirSync, unlinkSync } from 'node:fs';
-import { join } from 'node:path';
+import { unlinkSync } from 'node:fs';
 import { cheminsDonnees } from '../chemins-donnees.js';
+import { lireDefinitionsLocales } from '../catalogue/catalogue-local.js';
 import { adresseValide, validerDefinition } from '../catalogue/validation.js';
-import { preparerSourcePrivee, synchroniserDossier } from '../stockage/reprise-coffre.js';
+import { synchroniserDossier } from '../stockage/reprise-coffre.js';
 import { origineAutorisee } from './sources/destinations.js';
 
 export const CLE_CONNECTEURS = 'PORTAIL_DEFINITIONS_CONNECTEURS';
@@ -12,7 +12,6 @@ const LIMITE = 192 * 1024;
 const MAX = 64;
 const LIMITE_DEFINITION = 32 * 1024;
 export const LIMITE_CONNECTEURS_ENCODES = Math.ceil(LIMITE / 3) * 4;
-const NOM = /^[a-z][a-z0-9-]{1,39}\.json$/;
 const erreur = () => new Error('Définitions de connecteurs invalides.');
 const empreinte = octets => createHash('sha256').update(octets).digest('hex');
 
@@ -42,34 +41,32 @@ export function destinationConnecteurAutorisee(env, id, adresse) {
   return adresseValide(adresse) && origineAutorisee(env, variable, adresse);
 }
 
-export function reprendreConnecteurs(dossier, coffre) {
-  const { catalogueSources, coffre: fichierCoffre } = cheminsDonnees(dossier);
-  let noms;
-  try { noms = readdirSync(catalogueSources).filter(nom => NOM.test(nom)).sort(); }
-  catch (e) { if (e.code === 'ENOENT') return; throw e; }
-  const definitions = lireConnecteurs(coffre.lire(CLE_CONNECTEURS));
-  const reprises = [];
-  for (const nom of noms) {
-    const chemin = join(catalogueSources, nom);
-    try {
-      const source = preparerSourcePrivee(dossier, chemin, LIMITE_DEFINITION);
-      if (!source) continue;
-      const def = validerDefinition(JSON.parse(source.contenu));
-      if (nom !== def.id + '.json') continue;
-      definitions.set(def.id, def);
-      reprises.push({ source, chemin });
-    } catch { /* Les fichiers déjà refusés par le catalogue restent à disposition de l’exploitant. */ }
-  }
-  if (!reprises.length) return;
+export function encoderConnecteurs(definitions) {
   const contenu = Buffer.from(JSON.stringify({ v: 1, definitions: [...definitions].sort(([a], [b]) => a.localeCompare(b)).map(([, def]) => def) }));
   const valeur = contenu.toString('base64');
   if (!connecteursValides(valeur)) throw erreur();
+  return valeur;
+}
+
+export function lireConnecteursLocaux(dossier) {
+  const { catalogueSources } = cheminsDonnees(dossier);
+  return new Map([...lireDefinitionsLocales(catalogueSources, dossier)].map(([id, { definition }]) => [id, definition]));
+}
+
+export function reprendreConnecteurs(dossier, coffre) {
+  const { catalogueSources, coffre: fichierCoffre } = cheminsDonnees(dossier);
+  const locales = lireDefinitionsLocales(catalogueSources, dossier, { preuves: true });
+  if (!locales.size) return;
+  const definitions = lireConnecteurs(coffre.lire(CLE_CONNECTEURS));
+  for (const [id, { definition }] of locales) definitions.set(id, definition);
+  const valeur = encoderConnecteurs(definitions);
+  const contenu = Buffer.from(valeur, 'base64');
   if (coffre.lire(CLE_CONNECTEURS) !== valeur) coffre.ecrire(CLE_CONNECTEURS, valeur);
   const relue = coffre.relireReglage(CLE_CONNECTEURS);
   if (!relue || empreinte(Buffer.from(relue, 'base64')) !== empreinte(contenu)) throw erreur();
   synchroniserDossier(fichierCoffre);
-  for (const { source } of reprises) source.verifier();
-  for (const { source, chemin } of reprises) {
+  for (const { source } of locales.values()) source.verifier();
+  for (const { source, chemin } of locales.values()) {
     source.verifier();
     unlinkSync(chemin);
     synchroniserDossier(chemin);

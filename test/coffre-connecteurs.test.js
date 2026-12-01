@@ -96,3 +96,50 @@ test('l’archive seule ne peut écarter la vérification du certificat TLS', as
   assert.deepEqual(plan.conflits, [nom]);
   await assert.rejects(portable.importer(archive, phrase, plan.empreinte), /conflit/);
 });
+
+test('l’aperçu refuse une définition locale différente qui aurait priorité sur celle de l’archive', async t => {
+  const source = volume(t);
+  const cible = volume(t);
+  for (const installation of [source, cible]) {
+    const { catalogueSources } = cheminsDonnees(installation.dossier);
+    mkdirSync(catalogueSources, { mode: 0o700 });
+    const document = installation === source ? def : { ...def, nom: 'Autre définition locale fictive' };
+    writeFileSync(join(catalogueSources, id + '.json'), JSON.stringify(document), { mode: 0o600 });
+  }
+  source.ouvrir();
+  source.coffre.ecrire(token, JSON.stringify({ url: origine, cle: 'cle-factice-connecteur' }));
+  const { archive } = await creerPortabiliteCoffre(source.coffre, {}).exporter(phrase);
+  const portable = creerPortabiliteCoffre(cible.coffre, autorisations);
+  const plan = await portable.apercu(archive, phrase);
+  assert.deepEqual(plan.conflits, [token, nom].sort());
+  await assert.rejects(portable.importer(archive, phrase, plan.empreinte), /conflit/);
+  assert.deepEqual(cible.coffre.noms(), []);
+});
+
+test('une définition locale ajoutée en cours de service part avec son accès, sans exporter un accès orphelin', async t => {
+  const source = volume(t);
+  const boutique = source.ouvrir();
+  const { catalogueSources } = cheminsDonnees(source.dossier);
+  mkdirSync(catalogueSources, { mode: 0o700 });
+  writeFileSync(join(catalogueSources, id + '.json'), JSON.stringify(def), { mode: 0o600 });
+  await boutique.modifierAcces(id, { url: origine, cle: 'cle-factice-connecteur' });
+  source.coffre.ecrire(cleCoffreBoutique('orphelin-factice'), JSON.stringify({ url: origine, cle: 'orphelin-factice' }));
+  assert.equal(source.coffre.lire(nom), undefined);
+  const { archive } = await creerPortabiliteCoffre(source.coffre, {}).exporter(phrase);
+  const cible = volume(t);
+  const portable = creerPortabiliteCoffre(cible.coffre, autorisations);
+  const plan = await portable.apercu(archive, phrase);
+  assert.deepEqual(plan.conflits, []);
+  assert.deepEqual(plan.ajouts, [token, nom].sort());
+});
+
+test('la reprise compacte une définition historique mise en forme au-delà de 32 Kio', async t => {
+  const source = volume(t);
+  const { catalogueSources } = cheminsDonnees(source.dossier);
+  mkdirSync(catalogueSources, { mode: 0o700 });
+  const fichier = join(catalogueSources, id + '.json');
+  writeFileSync(fichier, JSON.stringify(def) + ' '.repeat(64 * 1024), { mode: 0o600 });
+  assert.equal((await source.ouvrir().fiche(id)).nom, def.nom);
+  assert.equal(existsSync(fichier), false);
+  assert.ok(source.coffre.lire(nom));
+});
