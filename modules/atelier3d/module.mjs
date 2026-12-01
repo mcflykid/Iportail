@@ -8,7 +8,7 @@ import { setTimeout as attendre } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { pipeline } from 'node:stream/promises';
 import { repondreJson, repondreErreur, lireJson } from '../../server/securite.js';
-import { ACTIONS_FILAMENT, ACTIONS_REGLAGE_ACE, choixBobineAdmis, ControleCommandes, emplacementAdmis, SAISIES } from './commandes.mjs';
+import { ACTIONS_FILAMENT, ACTIONS_REGLAGE_ACE, choixBobineAdmis, ControleCommandes, emplacementAdmis, LANCEMENTS, SAISIES } from './commandes.mjs';
 import { SDK_AGORA, servirCameraAgora, VISIONNEUSE_AGORA } from './camera-agora.mjs';
 import { decrireReleve, FRAICHEUR_S } from './qualite.mjs';
 import { cheminsMateriel, materialiserPourLecteur, migrerMateriel, telechargerMateriel } from './materiel-client.mjs';
@@ -50,7 +50,7 @@ const PREPARATIONS = new Map([
   ['commandes/pause/preparer', 'pause'],
   ['commandes/reprise/preparer', 'reprise'],
   ['commandes/arreter/preparer', 'arreter'],
-  ['commandes/lancer/preparer', 'lancer'],
+  ...[...LANCEMENTS].map(action => ['commandes/' + action + '/preparer', action]),
   ...[...ACTIONS_REGLAGE_ACE, ...ACTIONS_FILAMENT].map(action => ['commandes/' + action + '/preparer', action]),
 ]);
 const ECRITURES = new Set(['compte', 'reconnexion', 'imprimante', 'certificats', 'filaments/modifier', ENVOYER,
@@ -318,6 +318,7 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
     actif: commandesActives,
     lireEtat(action, reference) {
       if (action === 'lancer') return appelerCommande('/pilotage/prevol-cloud', { reference });
+      if (LANCEMENTS.has(action)) return appelerCommande('/pilotage/prevol-source', { action, reference });
       if (ACTIONS_REGLAGE_ACE.has(action)) return appelerCommande('/pilotage/prevol-reglage-ace',
         { action, ...(action === 'modifier-bobine' && { choix: reference }) });
       if (ACTIONS_FILAMENT.has(action)) return appelerCommande('/pilotage/prevol-filament', { action, choix: reference ?? null });
@@ -327,6 +328,7 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
     async transmettre(ordre) {
       let chemin = '/pilotage/commande';
       if (ordre.action === 'lancer') chemin = '/pilotage/lancement-cloud';
+      else if (LANCEMENTS.has(ordre.action)) chemin = '/pilotage/lancement-source';
       if (ACTIONS_REGLAGE_ACE.has(ordre.action)) chemin = '/pilotage/reglage-ace';
       if (ACTIONS_FILAMENT.has(ordre.action)) chemin = '/pilotage/filament';
       return (await appelerCommande(chemin, ordre)).resultat;
@@ -443,7 +445,7 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
 
   async function servirCommande(req, res, action, sessionId) {
     if (!commandesActives) {
-      if (action !== 'commandes/journal') return repondreErreur(res, 409);
+      if (action !== 'commandes/journal') return repondreErreur(res, 403);
       const reponse = await appelerCommande('/pilotage/journal').catch(() => null);
       const journal = Array.isArray(reponse?.journal) ? reponse.journal.filter(
         ligne => ['ouvrir-camera', 'fermer-camera'].includes(ligne?.action)) : [];
@@ -457,11 +459,12 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
     ecritures++;
     try {
       if (PREPARATIONS.has(action)) {
-        if (action === 'commandes/lancer/preparer') {
+        const preparation = PREPARATIONS.get(action);
+        if (LANCEMENTS.has(preparation)) {
           const corps = await lireJson(req, 128);
           if (!corps || Object.keys(corps).length !== 1 || typeof corps.reference !== 'string'
               || !/^[a-f0-9]{32}$/.test(corps.reference)) return repondreErreur(res, 400);
-          return repondreJson(res, 200, await commandes.preparer('lancer', sessionId, corps.reference), cache);
+          return repondreJson(res, 200, await commandes.preparer(preparation, sessionId, corps.reference), cache);
         }
         if (action === 'commandes/modifier-bobine/preparer') {
           const corps = await lireJson(req, 128);
