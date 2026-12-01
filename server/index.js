@@ -153,7 +153,7 @@ export function creerApplication(opts = {}) {
   const sansAppStore = (d, session) => session ? d : { ...d, dock: d.dock.filter((id) => id !== 'appstore') };
   const stockage = creerStockage({
     dossierDonnees, fichierDefaut: opts.fichierDefaut ?? join(RACINE, 'data', 'disposition.defaut.json'),
-    lectureSeule: role === 'public', manifestes, appStoreActif: () => modules.get('appstore')?.portee === 'privee',
+    lectureSeule: role === 'public', manifestes, coffre, appStoreActif: () => modules.get('appstore')?.portee === 'privee',
   });
   // Le conteneur public n'a ni mot de passe ni session : l'authentification n'y existe pas.
   const notifieur = role === 'public' ? null : (opts.notifieur || creerNotifieur({ env, journal }));
@@ -1766,7 +1766,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   verifierRangementDemarrage(env, role, volume);
   if (role !== 'public') {
     const { reserverVolume } = charger('./stockage/verrou-volume.js');
-    const { auth: fichierCompte, maisonAlias, catalogueModules, fichiersReglages, fichiersPartages, atelierCompte } = cheminsDonnees(volume);
+    const { auth: fichierCompte, maisonAlias, catalogueModules, fichiersReglages, fichiersPartages, atelierCompte, disposition, sauvegardes } = cheminsDonnees(volume);
     const compteAncien = existsSync(fichierCompte);
     const reprises = [
       { fichiers: [maisonAlias], module: './prive/sources/maison-alias.js', migrer: 'migrerAliasLumieres', nom: 'des alias Maison' },
@@ -1774,6 +1774,15 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       { fichiers: [fichiersReglages, fichiersPartages], module: './prive/fichiers-coffre.js', migrer: 'migrerFichiersDansCoffre', nom: 'de Fichiers' },
       { fichiers: [atelierCompte], module: './prive/coffre-compte-atelier3d.js', migrer: 'migrerCompteAtelier3d', nom: 'du compte Anycubic' },
     ].filter(({ fichiers }) => fichiers.some(fichier => existsSync(fichier)));
+    const { repriseDispositionNecessaire } = charger('./prive/disposition-coffre.js');
+    if (repriseDispositionNecessaire(volume, disposition, sauvegardes)) {
+      const exclusif = reserverVolume(volume, true);
+      try {
+        const { creerCoffre } = charger('./prive/coffre.js');
+        creerStockage({ dossierDonnees: volume, fichierDefaut: join(RACINE, 'data', 'disposition.defaut.json'),
+          coffre: creerCoffre({ dossier: volume, env, lectureStricte: true }) });
+      } finally { exclusif.close(); }
+    }
     if (compteAncien || reprises.length) {
       let exclusif;
       const signaler = nom => console.error(`[coffre] Reprise ${nom} interrompue. Vérifiez le volume et le coffre.`);

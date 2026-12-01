@@ -9,6 +9,7 @@ import { conteneursAttendus, valider } from '../server/disposition.js';
 import { ACCES } from '../server/prive/acces.js';
 import { creerBoutique } from '../server/prive/boutique.js';
 import { creerCoffre } from '../server/prive/coffre.js';
+import { CLE_DISPOSITION } from '../server/prive/disposition-coffre.js';
 import { definitions } from '../server/catalogue/definitions.js';
 import { iconesDock } from '../web/public/accueil-modele.js';
 
@@ -60,8 +61,7 @@ test('une disposition déjà enregistrée conserve son widget et son app liés �
   coffre.ecrireLot(variables.map((nom) => [nom, JSON.stringify({ url: 'http://127.0.0.1:1234', cle: 'acces-factice' })]));
   const { ecrireCatalogueCoffre, MIGRATION_HP } = await import('../server/prive/catalogue-coffre.js');
   ecrireCatalogueCoffre(coffre, dossier, { version: 1, rev: 1, installes: ['hp'], desactives: [], migrations: [MIGRATION_HP] });
-  const fichierCoffre = join(dossier, 'coffre.json');
-  const archiveCoffre = await readFile(fichierCoffre);
+  coffre.ecrire('PLEX_TOKEN', 'lecture-fictive');
   for (const id of [...services, 'freshrss']) {
     await writeFile(join(dossier, 'catalogue', id + '.json'), JSON.stringify({ ...modele, id, nom: id }));
   }
@@ -96,8 +96,9 @@ test('une disposition déjà enregistrée conserve son widget et son app liés �
   }
   assert.deepEqual(lectures, []);
   await assert.rejects(boutique.lire('inexistant'), { statut: 404 });
-  assert.equal(await readFile(fichier, 'utf8'), disposition);
-  assert.deepEqual(await readFile(fichierCoffre), archiveCoffre);
+  const relu = creerCoffre({ dossier, env, lectureStricte: true });
+  assert.equal(Buffer.from(relu.lire(CLE_DISPOSITION), 'base64').toString(), disposition);
+  assert.equal(relu.lire('PLEX_TOKEN'), 'lecture-fictive');
 });
 
 test('les anciennes références aux services de la tâche 114 gardent des widgets Docker sans API', async (t) => {
@@ -151,7 +152,8 @@ test('les anciennes références aux services de la tâche 114 gardent des widge
   const application = creerApplication({ dossierDonnees: dossier, env: { DEV: '1' }, journal() {} });
   t.after(() => application.supervision.arreter());
   assert.deepEqual(application.stockage.lire(), resultat.disposition);
-  assert.deepEqual(JSON.parse(await readFile(fichier, 'utf8')), brut);
+  const relu = creerCoffre({ dossier, env: {}, lectureStricte: true });
+  assert.deepEqual(JSON.parse(Buffer.from(relu.lire(CLE_DISPOSITION), 'base64')), brut);
 
   const boutique = creerBoutique({ dossier, coffre: { lire() { return undefined; } } });
   const catalogue = await boutique.lister();

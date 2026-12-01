@@ -4,6 +4,8 @@ L’outil autonome `outils/sauvegarde-volume.mjs` fonctionne avec Node.js 22.16 
 
 Pour refaire une installation propre avec les accès déjà enregistrés dans le coffre, utilisez aussi [l’export portable chiffré](installation.md#réinstaller-depuis-un-export-du-coffre). Gardez une sauvegarde du volume pour reprendre l’état complet, notamment les sessions, historiques et bases SQLite. Le compte du portail et sa double authentification sont désormais chiffrés dans le coffre du volume. Sauvegardez séparément les montages externes et la racine Fichiers.
 
+La sauvegarde du volume couvre le coffre, la projection publique, sa clé météo locale et les copies `sauvegardes/disposition-*.json.enc`. Les copies historiques utilisent la clé du coffre d’origine. Conservez son montage si cette clé est externe. L’export portable comprend la disposition courante et la réinstallation crée sa propre clé météo locale.
+
 ## Préparer la copie
 
 1. Arrêter les instances qui utilisent le volume, y compris les outils d’import. Le contrôle des modifications pendant la copie complète cet arrêt. Il ne rend pas cohérentes des écritures simultanées dans plusieurs fichiers.

@@ -5,6 +5,7 @@ import { cheminsDonnees } from '../chemins-donnees.js';
 import { cheminHistoriqueFichiers } from './fichiers-coffre.js';
 import { MAX_VALEURS_HORS_COMPTE, REGLAGES_PRIVES_COFFRE } from './coffre.js';
 import { CLE_COMPTE_ADMIN, lireCompteEncode } from './compte-coffre.js';
+import { LIMITE_ARCHIVE_COFFRE, LIMITE_CLAIR_COFFRE } from '../../web/public/coffre-limites.js';
 import { ACCES, adresseValide, VARIABLES_SALONS_DISCORD } from './acces.js';
 import { adresseRtsp } from './sources/go2rtc-embarque.js';
 import { origineAutorisee, origineService } from './sources/destinations.js';
@@ -14,8 +15,7 @@ const scrypt = promisify(calculerCle);
 const FORMAT = 'iportail-coffre';
 const VERSION = 1;
 const CONTEXTE = Buffer.from(FORMAT + ':' + VERSION);
-const LIMITE_CLAIR = 12 * 1024 * 1024;
-export const LIMITE_ARCHIVE_COFFRE = Math.ceil(LIMITE_CLAIR / 3) * 4 + 256;
+export { LIMITE_ARCHIVE_COFFRE };
 export const LIMITE_REQUETE_COFFRE = LIMITE_ARCHIVE_COFFRE + 8192;
 const PARAMETRES = { N: 2 ** 17, r: 8, p: 1, maxmem: 160 * 1024 * 1024 };
 export const VARIABLES_COFFRE = Object.freeze([...Object.values(ACCES).flat().map(c => c.variable),
@@ -66,7 +66,7 @@ async function avecCle(phrase, sel, traiter) {
 async function chiffrer(contenu, phrase) {
   const clair = Buffer.from(JSON.stringify(contenu));
   try {
-    if (clair.length > LIMITE_CLAIR) throw erreur('Le contenu du coffre dépasse la taille maximale.');
+    if (clair.length > LIMITE_CLAIR_COFFRE) throw erreur('Le contenu du coffre dépasse la taille maximale.');
     const sel = randomBytes(32);
     const iv = randomBytes(12);
     return await avecCle(phrase, sel, cle => {
@@ -90,7 +90,7 @@ async function dechiffrer(archive, phrase) {
   const iv = binaire(fichier.iv, 12);
   const tag = binaire(fichier.tag, 16);
   const taille = typeof fichier.data === 'string' ? Buffer.from(fichier.data, 'base64').length : 0;
-  if (taille < 1 || taille > LIMITE_CLAIR) throw archiveInvalide();
+  if (taille < 1 || taille > LIMITE_CLAIR_COFFRE) throw archiveInvalide();
   const data = binaire(fichier.data, taille);
   return avecCle(phrase, sel, cle => {
     let morceau, clair;
