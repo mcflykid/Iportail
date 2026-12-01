@@ -111,22 +111,49 @@ class Originaux(unittest.IsolatedAsyncioTestCase):
         suivi.etat, suivi.selection, suivi.cible = "disponible", "a" * 32, (12, None)
         suivi.client = SimpleNamespace(revision=0, anycubic_auth=SimpleNamespace(api_user_id=314))
         ref = suivi.memoriser_fiche_historique(41, {"print_status": 2})
-        cle = suivi.cle_original(ref)
+        cle, admis = suivi.autoriser_original(ref)
         self.assertRegex(cle, r"^[a-f0-9]{64}$")
         active = suivi.memoriser_fiche_historique(42, {"print_status": 1})
-        self.assertIsNone(suivi.cle_original(active))
+        self.assertIsNone(suivi.autoriser_original(active))
+        suivi.fiches_impressions[ref]["expire"] = 0
+        self.assertIsNone(suivi.autoriser_original(ref))
+        self.assertTrue(admis())
+        suivi.etat = "indisponible"
+        self.assertTrue(admis())
+        suivi.etat = "disponible"
         suivi.client.revision += 1
-        self.assertIsNone(suivi.cle_original(ref))
+        self.assertFalse(admis())
         ref = suivi.memoriser_fiche_historique(41, {"print_status": 3})
-        self.assertEqual(suivi.cle_original(ref), cle)
+        relue, admis = suivi.autoriser_original(ref)
+        self.assertEqual(relue, cle)
+        suivi.cible = (13, None)
+        self.assertFalse(admis())
+        suivi.cible = (12, None)
         suivi.client.anycubic_auth.api_user_id = 315
-        self.assertNotEqual(suivi.cle_original(ref), cle)
+        self.assertFalse(admis())
+        self.assertNotEqual(suivi.autoriser_original(ref)[0], cle)
+
+    async def test_rotation_hors_ligne_libere_le_quota_et_conserve_la_copie_privee(self):
+        with patch("originaux.MAX_OCTETS_ARCHIVE", len(self.gcode)):
+            ancienne_entree = await self.deposer()
+            self.assertFalse(self.archive.lister(self.autre)["place_disponible"])
+            sauvegarde = self.prive.parent / "sauvegarde" / "private"
+            sauvegarde.mkdir(parents=True, mode=0o700)
+            (self.prive / "originaux").rename(sauvegarde / "originaux")
+            neuf = ArchiveOriginaux(self.prive)
+            self.assertTrue(neuf.lister(self.autre)["place_disponible"])
+            with self.assertRaises(FileNotFoundError):
+                neuf.ouvrir(self.autre, ancienne_entree["reference"])
+            await neuf.deposer(self.autre, "Nouveau.gcode", len(self.gcode), blocs(self.gcode), lambda: True)
+            _, source = ArchiveOriginaux(sauvegarde).ouvrir(self.cle, ancienne_entree["reference"])
+            with source:
+                self.assertEqual(source.read(), self.gcode)
 
     async def test_routes_du_lecteur_conservent_et_servent_seulement_la_fiche_admise(self):
         refer = "a" * 32
         route = "/historique/originaux"
         with patch.dict(os.environ, {"ATELIER3D_DONNEES": str(self.prive.parent), "ATELIER3D_COMMANDES": "1"}), \
-                patch.object(Suivi, "cle_original", lambda _, ref: self.cle if ref == refer else None):
+                patch.object(Suivi, "autoriser_original", lambda _, ref: (self.cle, lambda: True) if ref == refer else None):
             async with TestClient(TestServer(await application())) as client:
                 cible = {"ref": refer}
                 entetes = {"Content-Type": "application/octet-stream", "X-Atelier-Fichier": "Cube.gcode"}

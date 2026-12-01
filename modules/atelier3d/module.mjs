@@ -195,7 +195,7 @@ async function relayerEnvoi(socketPath, req, res, nom, taille, chemin = '/' + EN
       reservation_liberee: typeof resultat.reservation_liberee === 'boolean' ? resultat.reservation_liberee : null,
       ...(reference && { reference }) }, cache);
   } catch {
-    if (!res.destroyed) repondreErreur(res, 503);
+    if (!res.destroyed && !res.headersSent) repondreErreur(res, 503);
   } finally { res.off('close', annuler); }
 }
 
@@ -678,8 +678,10 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
         if (!taille || !nom || req.headers['content-type'] !== 'application/octet-stream'
             || req.headers['content-encoding'] || req.headers['transfer-encoding']) return repondreErreur(res, 400);
         if (installation || (original ? operationArchive : envoiCloud || gestionCloud)) return repondreErreur(res, 409);
-        if (original) operationArchive = true;
-        else envoiCloud = true;
+        if (original) {
+          contexte?.prolongerReception?.();
+          operationArchive = true;
+        } else envoiCloud = true;
         ecritures++;
         try { return await relayerEnvoi(await connecter(), req, res, nom, taille, chemin); }
         catch { if (!res.destroyed) return repondreErreur(res, 503); }

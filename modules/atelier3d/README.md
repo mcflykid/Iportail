@@ -140,6 +140,10 @@ Dans une fiche terminée ou arrêtée, ouvrez **Originaux archivés**. Vous pouv
 
 L’archive accepte jusqu’à 100 Mio par fichier, 12 fichiers par fiche, 2 000 fichiers et 512 Mio de contenu au total. Un dépôt identique dans la même fiche ne crée qu’une copie. La consultation et le téléchargement restent disponibles en lecture seule. Déposer et retirer exigent une session administrateur et `ATELIER3D_COMMANDES=1`.
 
+Si un compte a été remplacé, une imprimante retirée ou des fiches effacées d’Anycubic, leurs originaux peuvent encore occuper le quota. Pour libérer cet espace, téléchargez d’abord les originaux encore accessibles que vous souhaitez conserver dans la nouvelle archive. Arrêtez Iportail et déplacez **le seul répertoire `private/originaux` de l’Atelier 3D** vers un emplacement de sauvegarde privé hors du volume actif. Conservez les permissions du dossier (`0700`) et des fichiers (`0600`). Après redémarrage, la consultation affiche une archive vide qui dispose de tout le quota. Le prochain dépôt recrée le répertoire.
+
+Cette rotation porte sur toute l’archive. La sauvegarde reste isolée du compte actif. Pour la restaurer, arrêtez Iportail, mettez l’éventuelle nouvelle archive de côté et remettez l’ancien dossier à son emplacement. Les fiches et le compte correspondant restent nécessaires pour consulter les originaux restaurés.
+
 ## Parc d’imprimantes
 
 Le bouton **Parc** rassemble jusqu’à 32 Kobra S1 du catalogue Cloud. Chaque carte indique l’état de connexion, l’activité rapportée et l’heure du dernier relevé. Une erreur Cloud se distingue d’un état hors ligne. Les relevés âgés de plus de deux minutes sont signalés comme anciens. Une mise hors ligne observée sur au moins trois minutes ouvre un incident. Les huit dernières transitions sont consultables tant que le lecteur et le compte restent actifs.

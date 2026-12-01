@@ -707,14 +707,21 @@ class Suivi:
             return fiche
         return None
 
-    def cle_original(self, reference):
+    def autoriser_original(self, reference):
         fiche = self.fiche_historique_admise(reference)
         if not fiche or chiffre(fiche["ligne"]["print_status"]) not in (2, 3):
             return None
         cible = self.cle_thermique()
-        if cible:
-            return hashlib.sha256(f"{cible}:{fiche['tache']}".encode()).hexdigest()
-        return None
+        if not cible:
+            return None
+        contexte = fiche["contexte"]
+        cle = hashlib.sha256(f"{cible}:{fiche['tache']}".encode()).hexdigest()
+
+        def admis():
+            return (self.client is contexte[0] and self.client.revision == contexte[1]
+                    and self.selection == contexte[2] and self.cle_thermique() == cible)
+
+        return cle, admis
 
     async def refuser_session_historique(self):
         self.pages_impressions.clear()
@@ -1947,12 +1954,10 @@ async def application():
         if (len(req.query) != (2 if vise_original else 1) or not reference_admise(reference)
                 or vise_original and not re.fullmatch(r"[a-f0-9]{64}", original)):
             raise web.HTTPBadRequest()
-        cle = suivi.cle_original(reference)
-        if not cle:
+        autorisation = suivi.autoriser_original(reference)
+        if not autorisation:
             raise web.HTTPNotFound()
-
-        def admis():
-            return suivi.cle_original(reference) == cle
+        cle, admis = autorisation
 
         try:
             if action is None:

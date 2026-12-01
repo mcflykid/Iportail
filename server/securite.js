@@ -81,6 +81,30 @@ export function repondreErreur(res, statut, message = '') {
   repondreJson(res, statut, { erreur: message || textes[statut] || 'Erreur' });
 }
 
+export const DELAI_CORPS_REQUETE = 15_000;
+export const DELAI_CORPS_TRANSFERT = 185_000;
+
+// Node borne la réception par écoute. Le routeur garde en plus une borne par requête.
+export function bornerReceptionCorps(req, res) {
+  let minuteur;
+  const arreter = () => clearTimeout(minuteur);
+  const programmer = delai => {
+    arreter();
+    if (req.complete || req.destroyed) return;
+    minuteur = setTimeout(() => {
+      if (req.complete || req.destroyed) return;
+      if (res.headersSent) return req.destroy();
+      res.writeHead(408, { Connection: 'close', 'Cache-Control': 'no-store' });
+      res.end(() => req.destroy());
+    }, delai);
+    minuteur.unref();
+  };
+  req.once('end', arreter);
+  req.once('close', arreter);
+  programmer(DELAI_CORPS_REQUETE);
+  return () => programmer(DELAI_CORPS_TRANSFERT);
+}
+
 // Lecture d'un corps JSON borné (protège la mémoire).
 export function lireJson(req, limite = 256 * 1024) {
   return new Promise((resolve, reject) => {

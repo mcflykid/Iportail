@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { chmod, cp, lstat, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -39,7 +40,7 @@ async function demarrer(t, { desactive = '', omis = false, python = '/chemin-fic
   const s = app.auth.creerSession();
   const headers = { cookie: app.auth.nomCookie + '=' + s.jeton };
   return { dossierDonnees, publique: 'http://127.0.0.1:' + app.publique.address().port,
-    admin: 'http://127.0.0.1:' + app.admin.address().port, headers, csrf: app.auth.session({ headers }).csrf };
+    admin: 'http://127.0.0.1:' + app.admin.address().port, serveurAdmin: app.admin, headers, csrf: app.auth.session({ headers }).csrf };
 }
 
 test('la visionneuse Agora et sa copie vérifiée exigent une session réelle et isolent la CSP', async t => {
@@ -325,7 +326,7 @@ test('socket macOS et reconnexion sans imprimante ni transmission de son ancienn
     }).listen(socket);
   `);
   await writeFile(lanceur, `#!/bin/sh\nexec "${process.execPath}" "${moteur}" "$3"\n`, { mode: 0o700 });
-  const { admin, publique, headers, csrf } = await demarrer(t, { python: lanceur, env: {
+  const { admin, publique, serveurAdmin, headers, csrf } = await demarrer(t, { python: lanceur, env: {
     ATELIER3D_COMMANDES: '1', ANYCUBIC_CLIENT_FILE: '/profil-fictif/client.json', ANYCUBIC_MQTT_DIR: '/mqtt-fictif',
   } });
   const reponse = await fetch(admin + route + 'etat', { headers });
@@ -420,6 +421,26 @@ test('socket macOS et reconnexion sans imprimante ni transmission de son ancienn
     assert.equal(reconnexion.status, 200);
     assert.equal(reconnexion.headers.get('Cache-Control'), 'private, no-store');
     assert.deepEqual(await reconnexion.json(), { ok: true });
+  }
+
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const reception = new Promise(ok => serveurAdmin.once('request', ok));
+    let envoiLent;
+    const terminerEnvoi = new Promise((ok, echec) => {
+      envoiLent = request(archive + '/depot' + refArchive, { method: 'POST', headers: {
+        ...autorise, 'Content-Length': fichier.length, 'X-Atelier-Fichier': 'Pi%C3%A8ce.gcode.3mf',
+      } }, reponse => reponse.resume().once('end', () => ok(reponse.statusCode)));
+      envoiLent.once('error', echec).write(fichier.subarray(0, 1));
+    });
+    const requeteRecue = await reception;
+    assert.equal(requeteRecue.complete, false);
+    t.mock.timers.tick(85_000);
+    assert.equal(requeteRecue.destroyed, false);
+    envoiLent.end(fichier.subarray(1));
+    assert.equal(await terminerEnvoi, 200);
+  } finally {
+    t.mock.timers.reset();
   }
 });
 
