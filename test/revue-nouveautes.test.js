@@ -213,7 +213,8 @@ test('T66-5 : le contrôle de publication refuse chemins privés, liens et grand
   const git = (...args) => execFileSync('git', args, { cwd: racine, stdio: 'ignore' });
   git('init', '-q');
   await writeFile(join(racine, 'deploiement/nexus/fichier-prive-fictif.txt'), 'hors publication');
-  await writeFile(join(racine, 'dessin-fictif.svg'), '<svg>\n<text>test-publication@example-invalid.invalid</text>\n</svg>');
+  // Courriel fictif hors domaine réservé, composé pour ne pas être signalé dans ce fichier de test.
+  await writeFile(join(racine, 'dessin-fictif.svg'), '<svg>\n<text>test-publication' + '@exemple-fictif.fr</text>\n</svg>');
   await writeFile(join(racine, 'grand-fictif.txt'), Buffer.alloc(4 * 1024 * 1024 + 1, 65));
   await writeFile(join(dossier, 'exterieur.txt'), 'exterieur-fictif@invalid.invalid');
   await symlink(join(dossier, 'exterieur.txt'), join(racine, 'lien-fictif.svg'));
