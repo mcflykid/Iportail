@@ -10,7 +10,7 @@
 - **Aperçu visiteur.** L’éditeur permet de revoir ce que verront les visiteurs avant de publier une disposition. (#312)
 - **Suggestions de services.** Docker peut proposer des services d’après les étiquettes des conteneurs détectés. (#293)
 - **Chargement.** Plusieurs icônes ont été allégées, les centres privés et les polices des rapports sont chargés à la demande, et les ressources Web versionnées sont mieux mises en cache. (#292, #296, #300, #302, #310)
-- **Images Docker.** Une installation qui se passe des trois modules Python et de go2rtc peut utiliser une image environ 51 % plus petite sur amd64. L’image complète conserve toutes ses apps et la même taille mesurée. (#339)
+- **Images Docker.** Une installation qui se passe des trois modules Python et de go2rtc peut utiliser une image environ 51 % plus petite sur amd64. L’image complète conserve toutes ses apps et la même taille mesurée. Le guide d’installation explique comment choisir une variante. (#339)
 - **Stockage et vérifications.** Un outil hors ligne permet de préparer un rangement versionné et de revenir à l’ancien. Cette version ne l’active pas automatiquement. Les tests de l’aperçu visiteur et des partages ont été renforcés. (#315, #316, #333)
 
 ## 0.2.31
