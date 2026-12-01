@@ -2762,22 +2762,24 @@ body[data-icones="sombre"] :where(#pages) .classement .rangs li > div:not(.affic
   line-height: 16px; font-variant-numeric: tabular-nums; box-shadow: 0 1px 4px #0004; pointer-events: none;
 }
 .sans-pastilles .actualites-pastille { display: none; }
+/* Identité « framboise » (étude iportail-7, fiche 1) : accent, focus et repère des articles ; les autres --actu-* viennent
+   de apps-apparence.css, qui lit --accent sur la fenêtre. */
 .actualites-fenetre {
-  --actu-rose: #ff2d55;   /* les autres couleurs --actu-* viennent de apps-apparence.css */
+  --accent: #98334f; --focus: var(--accent); --actu-rose: var(--accent); --selection: color-mix(in srgb, var(--accent) 16%, transparent);
   width: min(1150px, calc(100% - 24px)); height: min(830px, calc(100% - 24px)); max-width: none; max-height: none;
-  margin: auto; padding: 0; overflow: hidden; border: 1px solid var(--actu-bord); border-radius: 24px;
-  background: var(--actu-fond); color: var(--actu-texte); box-shadow: 0 24px 80px #0005;
+  margin: auto; padding: 0; overflow: hidden; border: 1px solid var(--actu-bord); border-radius: var(--rayon-fenetre);
+  background: var(--actu-fond); color: var(--actu-texte); box-shadow: var(--ombre-flottante);
   container: actualites / inline-size;
   font-size: 1rem;
   color-scheme: light;
 }
 .sombre .actualites-fenetre {
-  --actu-rose: #ff375f;
+  --accent: #ffa8bf;
   color-scheme: dark;
 }
 .actualites-fenetre[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
 .actualites-fenetre[open]:focus { outline: none; }
-.actualites-fenetre::backdrop { background: #0006; }
+.actualites-fenetre::backdrop { background: var(--voile); }
 .actualites-entete {
   display: flex; align-items: center; gap: .7em; min-height: 56px;
   padding: max(9px, env(safe-area-inset-top)) clamp(14px, 3vw, 28px) 9px;
