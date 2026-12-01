@@ -72,7 +72,7 @@ const serveur = createServer(async (req, res) => {
     if (indisponible) { res.writeHead(503); return res.end('{}'); }
     res.writeHead(200, { 'content-type': 'application/json' });
     return res.end(JSON.stringify({ ...donnees, mesures: critique ? donnees.mesures.map((m) => m.libelle === 'RAID' ? { ...m, valeur: 'Critique' } : m) : donnees.mesures,
-      disques: vingtCinq ? Array.from({ length: 25 }, (_, i) => ({ position: i + 1, etat: i === 24 ? 'erreur' : 'ok', modele: 'Disque fictif', temperature: 34 }))
+      disques: vingtCinq ? Array.from({ length: 32 }, (_, i) => ({ position: i + 1, etat: i === 31 ? 'erreur' : 'ok', modele: 'Disque fictif', temperature: 34 }))
         : donnees.disques.slice(0, nombreDisques) }));
   }
   if (url.pathname === '/admin/api/prive/synology/dsm') return routeDsm.servir(req, res, url);
@@ -263,29 +263,40 @@ try {
       document.body.append(t); return getComputedStyle(t).color; }), 'couleur d’erreur en ' + schema);
     await rouge.close();
   }
-  // NAS de 25 baies : la façade ne se pagine qu'au-delà de douze baies ; chaque baie reste joignable, dans l'ordre.
-  for (const [largeur, hauteur] of [[390, 600], [1280, 800]]) {
+  // NAS de 32 baies (maximum renvoyé par DSM) : liste bornée, donc toutes les baies ensemble, en grille dense, sans pagination.
+  for (const [largeur, hauteur] of [[1280, 800], [820, 1180], [1440, 900], [390, 844]]) {
     const grand = await navigateur.newPage({ viewport: { width: largeur, height: hauteur } });
     await grand.goto(origine + '/?vingtcinq=1');
     const fenetre = grand.locator('.synology-fenetre');
     await fenetre.locator('.synology-tiroir').first().waitFor();
     assert.equal(await fenetre.locator('.synology-facade-etat').textContent(), '1 disque en défaut');
+    assert.equal(await fenetre.locator('.synology-facade .synology-pages').count(), 0, `façade sans pagination à ${largeur} × ${hauteur}`);
+    assert.deepEqual(await fenetre.locator('.synology-tiroir strong').allTextContents(), Array.from({ length: 32 }, (_, i) => `Baie ${i + 1}`),
+      `les 32 baies ensemble, dans l'ordre, à ${largeur} × ${hauteur}`);
+    assert.equal(await fenetre.locator('.synology-tiroir[data-ton="erreur"] strong').textContent(), 'Baie 32');
+    assert.equal(await fenetre.locator('.synology-tiroir').evaluateAll((t) => t.every((n) => n.scrollWidth <= n.clientWidth + 1)), true, `tiroirs entiers à ${largeur} × ${hauteur}`);
+    if (largeur > 760) assert.equal(await fenetre.locator('.synology-contenu').evaluate((c) => c.scrollHeight <= c.clientHeight + 1), true,
+      `Aperçu de 32 baies sans défilement à ${largeur} × ${hauteur}`);
     assert.equal(await valeursSurUneLigne(fenetre), true, `valeurs entières à ${largeur} × ${hauteur}`);
-    const vues = [];
-    for (let tour = 0; tour < 25; tour++) {
-      if (largeur > 760) assert.equal(await fenetre.locator('.synology-contenu').evaluate((c) => c.scrollHeight <= c.clientHeight + 1), true,
-        `façade sans défilement à ${largeur} × ${hauteur}, page ${tour + 1}`);
-      vues.push(...await fenetre.locator('.synology-tiroir strong').allTextContents());
-      const suivant = fenetre.locator('.synology-facade').getByRole('button', { name: 'Suivant' });
-      if (!await suivant.count() || await suivant.isDisabled()) break;
-      await suivant.click();
-      await grand.waitForFunction(() => document.activeElement?.closest('.synology-facade .synology-pages'), null, { timeout: 2000 });
-    }
-    assert.deepEqual(vues, Array.from({ length: 25 }, (_, i) => `Baie ${i + 1}`), `toutes les baies dans l'ordre à ${largeur} × ${hauteur}`);
-    assert.equal(await fenetre.locator('.synology-tiroir[data-ton="erreur"] strong').textContent(), 'Baie 25');
-    assert.equal(await fenetre.locator('.synology-tiroir').count(), 1, 'dernière page : la vingt-cinquième baie');
     await grand.close();
   }
+  // Téléphone : un autre onglet s'ouvre en haut de son contenu ; une actualisation garde la position dans l'onglet courant.
+  const tel = await navigateur.newPage({ viewport: { width: 390, height: 600 }, hasTouch: true });
+  await tel.goto(origine);
+  const fenetreTel = tel.locator('.synology-fenetre');
+  await fenetreTel.locator('.synology-tiroir').first().waitFor();
+  const contenuTel = fenetreTel.locator('.synology-contenu');
+  await fenetreTel.getByRole('tab', { name: 'Disques' }).tap();
+  await contenuTel.evaluate((c) => { c.scrollTop = c.scrollHeight; });
+  assert.ok(await contenuTel.evaluate((c) => c.scrollTop) > 0, 'Disques défile sur téléphone');
+  await fenetreTel.getByRole('tab', { name: 'Système' }).tap();
+  assert.equal(await contenuTel.evaluate((c) => c.scrollTop), 0, 'Système s’ouvre en haut');
+  await contenuTel.evaluate((c) => { c.scrollTop = 120; });
+  const avant = await contenuTel.evaluate((c) => c.scrollTop);
+  await fenetreTel.getByRole('button', { name: 'Actualiser' }).tap();
+  await fenetreTel.getByText('Informations actualisées.').waitFor();
+  assert.equal(await contenuTel.evaluate((c) => c.scrollTop), avant, 'une actualisation garde la position');
+  await tel.close();
   // Thème clair avec icônes sombres : ce style ne vise que l'accueil, la fenêtre garde la sarcelle claire.
   const iconesSombres = await navigateur.newPage({ viewport: { width: 1280, height: 800 }, colorScheme: 'light' });
   await iconesSombres.addInitScript(() => document.addEventListener('DOMContentLoaded', () => document.body.dataset.icones = 'sombre'));
@@ -311,7 +322,7 @@ try {
   assert.equal(await dialogueSix.locator('.synology-contenu').evaluate((contenu) => contenu.scrollHeight <= contenu.clientHeight + 1), true,
     'six disques sans défilement à 1024 × 768');
   await sixDisques.close();
-  console.log('Synology rendu privé : chaque onglet sur un écran (820 × 1180, 1440 × 900…), sans pagination, six et huit disques, 25 baies, clavier, tactile, thèmes clair/sombre et redirection DSM vérifiés.');
+  console.log('Synology rendu privé : chaque onglet sur un écran (820 × 1180, 1440 × 900…), sans pagination, six et huit disques, 32 baies sans pagination, défilement remis en haut au changement d’onglet, clavier, tactile, thèmes clair/sombre et redirection DSM vérifiés.');
 } finally {
   await navigateur.close();
   await new Promise((resolve) => serveur.close(resolve));

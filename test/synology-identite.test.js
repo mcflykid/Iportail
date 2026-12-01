@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { debutPage, etatBaie, formaterDebit, resumeBaies } from '../modules/synology/portail/synology-facade.js';
+import { etatBaie, formaterDebit, resumeBaies } from '../modules/synology/portail/synology-facade.js';
 import { demoServeur } from '../server/prive/sources/serveurs.js';
 
 const lire = (chemin) => readFileSync(new URL(chemin, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
@@ -59,16 +59,6 @@ test('la façade borne et assainit les données reçues', () => {
   assert.equal(resume25.baies.length, 25);
   assert.deepEqual(resume25.baies.at(-1), { nom: 'Baie 25', etat: 'En défaut', ton: 'erreur', temperature: '34 °C' });
   assert.equal(resumeBaies({ disquesDisponibles: true, disques: Array.from({ length: 200 }, (_, i) => disque(i + 1, 'ok')) }).baies.length, 64, 'borne de sûreté');
-});
-
-test('la page de baies reste alignée sur sa taille, même quand la taille change', () => {
-  assert.equal(debutPage(4, 25, 8), 0, 'baies 5 à 8 → page 1 à 8, qui les contient');
-  assert.equal(debutPage(12, 25, 8), 8);
-  assert.equal(debutPage(8, 25, 4), 8);
-  assert.equal(debutPage(99, 25, 8), 24, 'au-delà de la fin : dernière page');
-  assert.equal(debutPage(-3, 25, 8), 0);
-  assert.equal(debutPage(Number.NaN, 25, 8), 0);
-  assert.equal(debutPage(5, 0, 8), 0);
 });
 
 test('les débits réseau s’écrivent en unités lisibles, sans inventer de valeur', () => {

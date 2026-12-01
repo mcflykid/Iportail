@@ -270,4 +270,8 @@ body.sombre .synology-fenetre {
 .synology-disque .synology-ligne dt { color: var(--sy-secondaire); font-size: 12px; }
 .synology-disque .synology-ligne dd { font-size: 15px; text-align: start; }
 .synology-disque .synology-ligne dd:not([data-ton]) { color: var(--sy-texte); }   /* les états gardent leur couleur (Normal en vert) */
-
+/* Grand NAS (plus de douze baies, 32 au plus) : toutes les baies d'un coup, tiroirs plus étroits et plus serrés. */
+.synology-chassis:has(> :nth-child(13)) { grid-template-columns: repeat(auto-fill, minmax(min(100%, 92px), 1fr)); gap: 4px; }
+.synology-chassis:has(> :nth-child(13)) .synology-tiroir { gap: 0 6px; padding: 4px 7px; line-height: 1.15; }
+.synology-chassis:has(> :nth-child(13)) .synology-tiroir strong { font-size: 12.5px; }
+.synology-chassis:has(> :nth-child(13)) .synology-tiroir span { font-size: 11.5px; }
