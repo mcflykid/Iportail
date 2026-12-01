@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { etatBaie, formaterDebit, resumeBaies } from '../modules/synology/portail/synology-facade.js';
+import { etatBaie, formaterDebit, resumeBaies, capaciteVolumes } from '../modules/synology/portail/synology-facade.js';
 import { demoServeur } from '../server/prive/sources/serveurs.js';
 
 const lire = (chemin) => readFileSync(new URL(chemin, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
@@ -103,4 +103,13 @@ test('Synology porte la sarcelle de son étude, lisible en clair et en sombre, a
   // Le style d’icônes sombre ne vise que l’accueil : la fenêtre reste claire et garde la sarcelle claire.
   assert.doesNotMatch(css, /data-icones/, 'le thème de la fenêtre suit seulement body.sombre');
   assert.doesNotMatch(css, /#007aff|#0a84ff|#0062cc|#5eb0ff/i, 'plus aucun bleu système');
+});
+
+test('le résumé additionne les capacités connues et refuse un total incomplet', () => {
+  assert.deepEqual(capaciteVolumes([{ utilise: 0, libre: 30 }, { utilise: 20, libre: 10 }]),
+    { utilise: 20, libre: 40 });
+  assert.deepEqual(capaciteVolumes([{ utilise: 20, libre: null }, { utilise: 1, libre: 15 }]),
+    { utilise: 21, libre: null });
+  assert.deepEqual(capaciteVolumes([{ utilise: -1, libre: '20' }]), { utilise: null, libre: null });
+  assert.deepEqual(capaciteVolumes([]), { utilise: null, libre: null });
 });

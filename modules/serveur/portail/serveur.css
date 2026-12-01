@@ -232,3 +232,15 @@ body .serveur-fenetre.fenetre-portail :is(h1, h2, main)[tabindex="-1"]:focus-vis
   }
   .srv-trace-capteur .stats-trace { block-size: clamp(9rem, 24dvh, 14rem); }
 }
+
+.srv-lien-synology {
+  min-block-size: var(--cible-tactile, 44px);
+  padding-inline: 14px;
+  border: 0;
+  border-radius: var(--rayon-commande);
+  background: var(--sv-relief);
+  color: var(--sv-texte);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
