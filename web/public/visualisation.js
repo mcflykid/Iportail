@@ -39,7 +39,9 @@ function traces(valeurs, largeur, hauteur, min, max) {
 }
 
 // Idée 1 : mini-courbe (24 h) dans la teinte d’accent, repère sur la valeur actuelle. Nom : valeur actuelle, minimum, maximum.
-export function miniCourbe(valeurs, { libelle = '', unite = '', hauteur = 40, largeur = 300, min, max } = {}) {
+export function miniCourbe(valeurs, { libelle = '', unite = '', hauteur = 40, largeur = 300, min, max, formater } = {}) {
+  // formater(valeur, unite) : le format des widgets (octets par seconde, etc.) ; sinon un nombre français et l’unité.
+  const texte = (v) => (formater && nombre(v) ? formater(v, unite) : valeurTexte(v, unite));
   const points = liste(valeurs).slice(-2000).map((v) => (nombre(v) ? v : null));
   const connues = points.filter(nombre);
   const bas = nombre(min) ? min : Math.min(...connues), haut = nombre(max) ? max : Math.max(...connues);
@@ -47,7 +49,7 @@ export function miniCourbe(valeurs, { libelle = '', unite = '', hauteur = 40, la
   // Une série qui finit par un trou n’a pas de valeur « actuelle » : on annonce la dernière valeur connue.
   const qualificatif = nombre(points.at(-1)) ? '' : 'dernière valeur connue ';
   const nom = connues.length
-    ? `${libelle} : ${qualificatif}${valeurTexte(actuelle, unite)}, minimum ${valeurTexte(Math.min(...connues), unite)}, maximum ${valeurTexte(Math.max(...connues), unite)}`
+    ? `${libelle} : ${qualificatif}${texte(actuelle)}, minimum ${texte(Math.min(...connues))}, maximum ${texte(Math.max(...connues))}`
     : `${libelle} : aucune donnée`;
   const figure = svg('svg', { class: 'viz-courbe', viewBox: `0 0 ${largeur} ${hauteur}`, role: 'img', 'aria-label': nom });
   if (!connues.length) return figure;
@@ -58,6 +60,12 @@ export function miniCourbe(valeurs, { libelle = '', unite = '', hauteur = 40, la
   }
   if (point) figure.append(svg('circle', { class: 'viz-point', cx: point[0], cy: point[1], r: 3.5 }));
   return figure;
+}
+
+// Idée 1 : le chiffre d’abord. Libellé facultatif au-dessus (12 px), valeur en grand (34 px), à l’échelle du texte du portail.
+export function chiffreHeros(valeur, libelle = '') {
+  return el('div', { classe: 'viz-heros' }, libelle ? el('span', { classe: 'viz-heros-libelle', texte: String(libelle) }) : null,
+    el('b', { classe: 'viz-heros-valeur', texte: String(valeur ?? '—') }));
 }
 
 // Idée 2 : barre de capacité (un ratio) sur une piste de la même teinte ; au-delà d’un seuil, la couleur d’état.
