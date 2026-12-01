@@ -207,6 +207,12 @@ async def transmettre_camera(en_tetes, action, imprimante):
     return await envoyer_camera(transport, action, imprimante)
 
 
+async def transmettre_stockage_imprimante(en_tetes, ordre):
+    if ordre.get("order_id") not in (101, 102, 103, 104, 1239) or not identifiant(ordre.get("printer_id")):
+        raise ValueError("Ordre de stockage hors contrat")
+    return await _requete_cloud("POST", API_ENDPOINT.send_order, en_tetes, corps=ordre)
+
+
 async def envoyer_camera(transmettre, action, imprimante):
     codes = {"ouvrir": 1001, "fermer": 1002}
     if not isinstance(action, str) or action not in codes or not identifiant(imprimante):

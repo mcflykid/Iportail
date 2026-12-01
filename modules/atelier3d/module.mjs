@@ -14,6 +14,11 @@ import { decrireReleve, FRAICHEUR_S } from './qualite.mjs';
 
 const PRE = '/admin/api/prive/atelier3d/';
 const APERCUS = new Set(['apercu-impression', 'fichiers-cloud/apercu']);
+const FICHIERS_IMPRIMANTE = 'fichiers-imprimante';
+const APERCU_IMPRIMANTE = FICHIERS_IMPRIMANTE + '/apercu';
+const SOURCES_IMPRIMANTE = new Set(['interne', 'usb']);
+const PREPARER_SUPPRESSION_IMPRIMANTE = FICHIERS_IMPRIMANTE + '/supprimer/preparer';
+const CONFIRMER_SUPPRESSION_IMPRIMANTE = FICHIERS_IMPRIMANTE + '/supprimer/confirmer';
 const TELECHARGER = 'fichiers-cloud/telechargement';
 const ENVOYER = 'fichiers-cloud/envoi';
 const ACTIONS_CAMERA = new Set(['camera/ouvrir', 'camera/presence', 'camera/fermer']);
@@ -35,7 +40,9 @@ function selectionFichiersAdmise(references) {
 const LIMITE_ENVOI = 100 * 1024 * 1024;
 const RESULTATS_ENVOI = new Set(['indexe', 'refuse', 'incertain', 'quota_indisponible']);
 const LIMITE_TELECHARGEMENT = 128 * 1024 * 1024;
-const LECTURES = new Set(['etat', 'historique', 'historique/detail', 'tendances', 'filaments', 'fichiers-cloud', ...APERCUS, TELECHARGER, VISIONNEUSE_AGORA, SDK_AGORA, 'commandes/journal'].map(action => PRE + action));
+const LECTURES = new Set(['etat', 'historique', 'historique/detail', 'tendances', 'filaments', 'fichiers-cloud',
+  FICHIERS_IMPRIMANTE, APERCU_IMPRIMANTE, ...APERCUS, TELECHARGER, VISIONNEUSE_AGORA, SDK_AGORA,
+  'commandes/journal'].map(action => PRE + action));
 const PREPARATIONS = new Map([
   ['commandes/pause/preparer', 'pause'],
   ['commandes/reprise/preparer', 'reprise'],
@@ -43,7 +50,8 @@ const PREPARATIONS = new Map([
   ['commandes/lancer/preparer', 'lancer'],
   ...[...ACTIONS_REGLAGE_ACE, ...ACTIONS_FILAMENT].map(action => ['commandes/' + action + '/preparer', action]),
 ]);
-const ECRITURES = new Set(['compte', 'reconnexion', 'imprimante', 'certificats', 'filaments/modifier', ENVOYER, ...ACTIONS_CAMERA, ...GESTION_FICHIERS.keys(), 'commandes/confirmer',
+const ECRITURES = new Set(['compte', 'reconnexion', 'imprimante', 'certificats', 'filaments/modifier', ENVOYER,
+  PREPARER_SUPPRESSION_IMPRIMANTE, CONFIRMER_SUPPRESSION_IMPRIMANTE, ...ACTIONS_CAMERA, ...GESTION_FICHIERS.keys(), 'commandes/confirmer',
   ...PREPARATIONS.keys()].map(action => PRE + action));
 const lecteur = fileURLToPath(new URL('./serveur/lecteur.py', import.meta.url));
 const preparateur = fileURLToPath(new URL('./outils/preparer-materiel-client.py', import.meta.url));
@@ -353,6 +361,33 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
     }
   }
 
+  async function servirSuppressionImprimante(req, res, action, session) {
+    if (!commandesActives) return repondreErreur(res, 403);
+    if (installation || gestionCloud) return repondreErreur(res, 409);
+    if (typeof session !== 'string' || !/^[a-f0-9]{64}$/.test(session)) return repondreErreur(res, 401);
+    const preparation = action === PREPARER_SUPPRESSION_IMPRIMANTE;
+    ecritures++;
+    try {
+      const corps = await lireJson(req, 256);
+      if (!corps || Object.keys(corps).length !== 2 || (preparation
+        ? !referenceFichier(corps.reference) || !SOURCES_IMPRIMANTE.has(corps.source)
+        : !referenceFichier(corps.jeton) || corps.saisie !== 'SUPPRIMER')) return repondreErreur(res, 400);
+      const { statut, donnees } = await appeler(await connecter(), '/' + action, { ...corps, session }, 4096);
+      if (statut !== 200) return repondreErreur(res, [400, 409].includes(statut) ? statut : 503);
+      if (preparation) {
+        const { jeton, fichier } = donnees;
+        if (!referenceFichier(jeton) || typeof fichier !== 'string' || !fichier || fichier.length > 512) {
+          return repondreErreur(res, 503);
+        }
+        return repondreJson(res, 200, { jeton, fichier }, cache);
+      }
+      if (!ETATS_GESTION.has(donnees.etat)) return repondreErreur(res, 503);
+      return repondreJson(res, 200, { etat: donnees.etat }, cache);
+    } catch (err) {
+      return repondreErreur(res, [400, 413].includes(err.statut) ? err.statut : 503);
+    } finally { ecritures--; }
+  }
+
   async function servirActionCamera(req, res, action, session) {
     if (typeof session !== 'string' || !/^[a-f0-9]{64}$/.test(session)) return repondreErreur(res, 401);
     if (installation && action !== 'camera/fermer') return repondreErreur(res, 409);
@@ -460,6 +495,15 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
         if (url.searchParams.size !== 2 || !/^(?:[1-9]\d{0,2}|1000)$/.test(page ?? '') ||
             !/^(?:racine|[a-f0-9]{32})$/.test(dossier ?? '')) return repondreErreur(res, 400);
         chemin += '?' + new URLSearchParams({ page, dossier });
+      } else if (action === FICHIERS_IMPRIMANTE || action === APERCU_IMPRIMANTE) {
+        const source = url.searchParams.get('source');
+        const champ = action === FICHIERS_IMPRIMANTE ? 'dossier' : 'ref';
+        const ref = url.searchParams.get(champ);
+        const racine = champ === 'dossier' && ref === 'racine';
+        if (url.searchParams.size !== 2 || !SOURCES_IMPRIMANTE.has(source) || (!racine && !referenceFichier(ref))) {
+          return repondreErreur(res, 400);
+        }
+        chemin += '?' + new URLSearchParams({ source, [champ]: ref });
       } else if (APERCUS.has(action) || action === TELECHARGER || action === 'historique/detail') {
         const ref = url.searchParams.get('ref');
         if (url.searchParams.size !== 1 || !/^[a-f0-9]{32}$/.test(ref ?? '')) return repondreErreur(res, 400);
@@ -468,6 +512,9 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
       if (action === VISIONNEUSE_AGORA || action === SDK_AGORA) return servirCameraAgora(res, action);
       if (ACTIONS_CAMERA.has(action)) return servirActionCamera(req, res, action, contexte?.sessionId);
       if (GESTION_FICHIERS.has(action)) return servirGestionFichiers(req, res, action, contexte?.sessionId);
+      if (action === PREPARER_SUPPRESSION_IMPRIMANTE || action === CONFIRMER_SUPPRESSION_IMPRIMANTE) {
+        return servirSuppressionImprimante(req, res, action, contexte?.sessionId);
+      }
       if (action === ENVOYER) {
         if (!commandesActives) return repondreErreur(res, 403);
         const nom = nomEnvoi(req.headers['x-atelier-fichier']);
@@ -554,7 +601,19 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
         const parametres = { compte: () => ({ email: corps.email, password: corps.password }),
           reconnexion: () => ({}), imprimante: () => ({ id: corps.id }) };
         const { statut, donnees } = await appeler(await (relance ?? connecter()), chemin, parametres[action]?.(),
-          APERCUS.has(action) ? 720 * 1024 : action === 'fichiers-cloud' ? 512 * 1024 : undefined);
+          APERCUS.has(action) || action === APERCU_IMPRIMANTE ? 720 * 1024
+            : action === FICHIERS_IMPRIMANTE ? 1024 * 1024 : action === 'fichiers-cloud' ? 512 * 1024 : undefined);
+        if (action === APERCU_IMPRIMANTE) {
+          if (statut !== 200 || typeof donnees.image !== 'string') return repondreErreur(res, 404);
+          const image = Buffer.from(donnees.image, 'base64');
+          const png = donnees.format === 'png' && image.subarray(0, 8).toString('hex') === '89504e470d0a1a0a';
+          const jpeg = donnees.format === 'jpeg' && image.subarray(0, 2).toString('hex') === 'ffd8' &&
+            image.subarray(-2).toString('hex') === 'ffd9';
+          if (image.length < 33 || image.length > 512 * 1024 || (!png && !jpeg)) return repondreErreur(res, 404);
+          res.writeHead(200, { ...cache, 'Content-Type': png ? 'image/png' : 'image/jpeg', 'Content-Length': image.length,
+            'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' });
+          return res.end(image);
+        }
         if (APERCUS.has(action)) {
           if (statut !== 200 || typeof donnees.png !== 'string') return repondreErreur(res, 404);
           const image = Buffer.from(donnees.png, 'base64');
@@ -569,7 +628,9 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
           return repondreJson(res, statut, { ok: statut === 200 }, cache);
         }
         if (statut !== 200) throw new Error('Lecteur indisponible');
-        if (['historique', 'historique/detail', 'tendances', 'fichiers-cloud'].includes(action)) return repondreJson(res, 200, donnees, cache);
+        if (['historique', 'historique/detail', 'tendances', 'fichiers-cloud', FICHIERS_IMPRIMANTE].includes(action)) {
+          return repondreJson(res, 200, donnees, cache);
+        }
         return repondreJson(res, 200, {
           ...qualifierEtat(donnees), version: versionPortail, commandes_actives: commandesActives,
         }, cache);

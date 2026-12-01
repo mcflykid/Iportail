@@ -1,6 +1,7 @@
 import { el } from '/app/dom.js';
 
 const RACINE = '/admin/api/prive/atelier3d/fichiers-cloud/';
+const APERCU_IMPRIMANTE = '/admin/api/prive/atelier3d/fichiers-imprimante/apercu';
 
 function adresse(action, reference) {
   return RACINE + action + '?' + new URLSearchParams({ ref: reference });
@@ -33,8 +34,9 @@ export function creerApercuFichier() {
   fermerBouton.addEventListener('click', fermer);
   dialogue.addEventListener('close', () => { if (!dialogue.open) effacer(); });
 
-  function ouvrir(fichier, bouton) {
+  function ouvrir(fichier, bouton, source = null) {
     if (dialogue.open) return;
+    titre.textContent = source ? 'Aperçu du fichier' : 'Aperçu du fichier Cloud';
     nom.textContent = fichier.nom;
     statut.textContent = 'Chargement de l’aperçu…';
     const image = el('img', { alt: 'Aperçu de ' + fichier.nom, hidden: true });
@@ -49,7 +51,8 @@ export function creerApercuFichier() {
     contenu.replaceChildren(image);
     bouton.focus({ preventScroll: true });
     dialogue.showModal();
-    image.src = adresse('apercu', fichier.reference);
+    image.src = source ? APERCU_IMPRIMANTE + '?' +
+      new URLSearchParams({ source, ref: fichier.reference }) : adresse('apercu', fichier.reference);
   }
 
   return { dialogue, ouvrir, fermer };
