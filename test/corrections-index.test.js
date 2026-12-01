@@ -16,24 +16,34 @@ const fermer = (app) => Promise.all([app.admin, app.publique].filter(Boolean).ma
 async function dossiers(t) {
   const base = await realpath(await mkdtemp(join(tmpdir(), 'nexus-corrections-')));
   const racine = join(base, 'shared'), donnees = join(base, 'donnees');
+  let application;
+  t.after(async () => {
+    if (application) {
+      await fermer(application);
+      await Promise.all([
+        application.supervision?.arreter(),
+        application.arreterCamera?.(),
+        application.arreterModules(),
+      ]);
+    }
+    await rm(base, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+  });
   await mkdir(racine, { recursive: true }); await mkdir(donnees);
   await writeFile(join(racine, 'note.txt'), 'bonjour');
-  t.after(() => rm(base, { recursive: true, force: true }));
-  return { racine, donnees };
+  return { racine, donnees, suivre: (app) => { application = app; return app; } };
 }
 
 // Portail derrière un « tunnel » de test : l'adresse du visiteur est lue dans CF-Connecting-IP.
 // Le lien est créé directement dans le fichier des partages (TRUST_PROXY interdit le mode d'essai sans mot de passe).
 async function portailAvecLien(t, lien) {
-  const { racine, donnees } = await dossiers(t);
+  const { racine, donnees, suivre } = await dossiers(t);
   const p = creerPartages({ dossierDonnees: donnees, fichiers: creerFichiers({ racine, dossierDonnees: donnees }) });
   const cree = await p.creer(lien);
   await p.attendre();
-  const app = creerApplication({ dossierDonnees: donnees, role: 'tout', journal() {},
+  const app = suivre(creerApplication({ dossierDonnees: donnees, role: 'tout', journal() {},
     env: { FICHIERS_RACINE: racine, EXIGER_2FA: '0', TRUST_PROXY: '1', PROXY_AUTORISES: '127.0.0.1,::1' },
-    sourcesPrivees: { lire: async () => { throw new Error('inattendu'); } } });
+    sourcesPrivees: { lire: async () => { throw new Error('inattendu'); } } }));
   const pub = await ecouter(app.publique); await ecouter(app.admin);
-  t.after(async () => { await app.supervision?.arreter?.(); await fermer(app); });
   return { pub, id: cree.id };
 }
 
@@ -70,35 +80,38 @@ test('partage : plafond par lien, tous visiteurs confondus', async (t) => {
 });
 
 test('partage limité : un GET sans « telecharger » compte, une plage aussi ; HEAD reste gratuit', async (t) => {
-  const { racine, donnees } = await dossiers(t);
-  const app = creerApplication({ dossierDonnees: donnees, env: { DEV: '1', AUTH_DESACTIVEE: '1', FICHIERS_RACINE: racine },
-    sourcesPrivees: { lire: async () => { throw new Error('inattendu'); } }, journal() {} });
+  const { racine, donnees, suivre } = await dossiers(t);
+  const app = suivre(creerApplication({ dossierDonnees: donnees, env: { DEV: '1', AUTH_DESACTIVEE: '1', FICHIERS_RACINE: racine },
+    sourcesPrivees: { lire: async () => { throw new Error('inattendu'); } }, journal() {} }));
   const [admin, pub] = await Promise.all([ecouter(app.admin), ecouter(app.publique)]);
-  t.after(async () => { await app.supervision.arreter(); await fermer(app); });
   const creer = async (corps) => (await fetch(admin + '/admin/api/prive/fichiers/partager', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF': 'essai' }, body: JSON.stringify(corps) })).json();
+  const statut = async (adresse, options) => {
+    const reponse = await fetch(adresse, options);
+    await reponse.arrayBuffer();
+    return reponse.status;
+  };
 
   const a = await creer({ chemin: 'note.txt', limite: 1 });
   const url = `${pub}/api/partage/${a.id}/fichier`;
-  assert.equal((await fetch(url, { method: 'HEAD' })).status, 200);
+  assert.equal(await statut(url, { method: 'HEAD' }), 200);
   const premier = await fetch(url);
   assert.equal(premier.status, 200); assert.equal(await premier.text(), 'bonjour');
-  assert.equal((await fetch(url)).status, 404, 'le second GET est refusé');
-  assert.equal((await fetch(url + '?telecharger=1')).status, 404);
+  assert.equal(await statut(url), 404, 'le second GET est refusé');
+  assert.equal(await statut(url + '?telecharger=1'), 404);
 
   const b = await creer({ chemin: 'note.txt', limite: 1 });
   const u2 = `${pub}/api/partage/${b.id}/fichier`;
   const plage = await fetch(u2, { headers: { Range: 'bytes=1-' } });
   assert.equal(plage.status, 206); await plage.text();
-  assert.equal((await fetch(u2)).status, 404, 'une plage qui ne commence pas à 0 a aussi consommé le téléchargement');
+  assert.equal(await statut(u2), 404, 'une plage qui ne commence pas à 0 a aussi consommé le téléchargement');
 });
 
 test('connexion : le plafond global et la limite de l’adresse ne bloquent pas un appareil de confiance', async (t) => {
-  const { donnees } = await dossiers(t);
+  const { donnees, suivre } = await dossiers(t);
   const journaux = [];
-  const app = creerApplication({ dossierDonnees: donnees, role: 'tout', journal: (m) => journaux.push(m),
-    env: { EXIGER_2FA: '0', TRUST_PROXY: '1', PROXY_AUTORISES: '127.0.0.1,::1' } });
+  const app = suivre(creerApplication({ dossierDonnees: donnees, role: 'tout', journal: (m) => journaux.push(m),
+    env: { EXIGER_2FA: '0', TRUST_PROXY: '1', PROXY_AUTORISES: '127.0.0.1,::1' } }));
   const adm = await ecouter(app.admin); await ecouter(app.publique);
-  t.after(async () => { await app.supervision?.arreter?.(); await fermer(app); });
   const MDP = 'un-mot-de-passe-de-test-solide';
   const post = (corps, extra = {}) => fetch(adm + '/admin/api/connexion', { method: 'POST', headers: { 'content-type': 'application/json', 'CF-Connecting-IP': '203.0.113.50', ...extra }, body: JSON.stringify(corps) });
   const code = /: ([A-Z0-9]{4}-[A-Z0-9]{4})/.exec(journaux.join('\n'))?.[1];
