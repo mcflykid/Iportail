@@ -1,6 +1,6 @@
 import { isIP } from 'node:net';
 import { creerClient } from '../../server/medias/http.js';
-import { creerTransportPrive } from '../../server/prive/sources/destinations.js';
+import { creerTransportPrive, origineAutorisee, origineService } from '../../server/prive/sources/destinations.js';
 import { cacheSource, nombre, textePublic } from '../../server/sources/commun.js';
 
 const AIRVPN = 'https://airvpn.org';
@@ -42,32 +42,42 @@ function respecterReessai(appeler, horloge) {
 }
 
 export function creerSourcesAirvpn({ env = {}, lireCle = () => undefined, lireCleGluetun = () => env.GLUETUN_API_KEY,
+  lireAdresseGluetun = () => env.GLUETUN_URL,
   appelerAirvpn = creerTransportPrive(AIRVPN, { publiqueSeulement: true, delai: 4000 }),
-  appelerGluetun = creerTransportPrive(env.GLUETUN_URL, { localeSeulement: true, boucleLocale: true, delai: 4000 }),
+  appelerGluetun,
   horloge = Date.now, journal = () => {},
 } = {}) {
   const cache = (nom, lire, duree) => cacheSource(lire, () => journal('Source AirVPN indisponible : ' + nom), { duree, horloge });
   const signal = () => AbortSignal.timeout(4000);
   const transportAirvpn = respecterReessai(appelerAirvpn, horloge);
 
-  const lireGluetun = cache('Gluetun', async () => {
-    const ouvrir = creerClient(env.GLUETUN_URL, env.GLUETUN_API_KEY_FILE, lireCleGluetun(), {
-      typesJson: ['application/json', 'text/plain'], appeler: appelerGluetun,
-    });
-    if (!ouvrir) throw new Error('Accès Gluetun incomplet');
-    const client = await ouvrir();
-    const options = { method: 'GET', headers: { 'X-API-Key': client.secret } };
-    const lire = chemin => client.json(chemin, options, signal());
-    const vpn = await lire('/v1/vpn/status');
-    const releve = horloge();
-    if (vpn?.status !== 'running') return { etat: vpn?.status === 'stopped' ? 'coupe' : 'inconnu', releve };
-    const [ip, port] = await Promise.all([
-      lireSiDisponible(() => lire('/v1/publicip/ip')),
-      lireSiDisponible(() => lire('/v1/portforward')),
-    ]);
-    const premierPort = Array.isArray(port?.ports) ? port.ports[0] : undefined;
-    return { etat: 'actif', ip: ipValide(ip?.public_ip), port: entier(premierPort ?? port?.port, 1, 65535), releve };
-  }, 30_000);
+  function origineGluetun() {
+    // L’accès existant sélectionne une origine déclarée côté serveur. Les trois chemins restent fixes.
+    const origine = origineService(lireAdresseGluetun());
+    return origineAutorisee(env, 'GLUETUN_URL', origine) ? origine : null;
+  }
+
+  function creerLectureGluetun(origine) {
+    const appeler = appelerGluetun ?? creerTransportPrive(origine, { localeSeulement: true, boucleLocale: true, delai: 4000 });
+    return cache('Gluetun', async () => {
+      const ouvrir = creerClient(origine, env.GLUETUN_API_KEY_FILE, lireCleGluetun(), {
+        typesJson: ['application/json', 'text/plain'], appeler,
+      });
+      if (!ouvrir) throw new Error('Accès Gluetun incomplet');
+      const client = await ouvrir();
+      const options = { method: 'GET', headers: { 'X-API-Key': client.secret } };
+      const lire = chemin => client.json(chemin, options, signal());
+      const vpn = await lire('/v1/vpn/status');
+      const releve = horloge();
+      if (vpn?.status !== 'running') return { etat: vpn?.status === 'stopped' ? 'coupe' : 'inconnu', releve };
+      const [ip, port] = await Promise.all([
+        lireSiDisponible(() => lire('/v1/publicip/ip')),
+        lireSiDisponible(() => lire('/v1/portforward')),
+      ]);
+      const premierPort = Array.isArray(port?.ports) ? port.ports[0] : undefined;
+      return { etat: 'actif', ip: ipValide(ip?.public_ip), port: entier(premierPort ?? port?.port, 1, 65535), releve };
+    }, 30_000);
+  }
 
   const lireServeurs = cache('statut public', async () => {
     const ouvrir = creerClient(AIRVPN, null, 'acces-anonyme', { appeler: transportAirvpn });
@@ -109,35 +119,38 @@ export function creerSourcesAirvpn({ env = {}, lireCle = () => undefined, lireCl
     }, 60_000);
   }
 
+  let derniereOrigine, lireGluetun;
   return async () => {
     const cle = lireCle();
     actualiserCompte(cle);
-    const [vpn, compteObserve] = await Promise.all([
-      env.GLUETUN_URL ? lireSiDisponible(lireGluetun) : { etat: 'non-configure' },
+    const origine = origineGluetun();
+    if (origine !== derniereOrigine) {
+      derniereOrigine = origine;
+      lireGluetun = origine && creerLectureGluetun(origine);
+    }
+    const [vpnObserve, compteObserve] = await Promise.all([
+      lireGluetun ? lireSiDisponible(lireGluetun) : null,
       cle ? lireSiDisponible(lireCompte) : null,
     ]);
-    const compteCourant = cle === lireCle() ? compteObserve : null;
+    const sessionsObservees = cle === lireCle() ? compteObserve?.sessions ?? [] : [];
+    const noms = new Map(sessionsObservees.filter(s => s.serveur).map(s => [s.serveur.toLowerCase(), s.serveur]));
+    const statut = noms.size ? await lireSiDisponible(lireServeurs) : null;
+    // Une mise à jour des accès pendant une lecture rend son résultat caduc.
+    const cleCourante = lireCle(), origineCourante = origineGluetun();
+    const compteCourant = cle === cleCourante ? compteObserve : null;
+    const vpn = origine === origineCourante ? vpnObserve : null;
     const sessions = compteCourant?.sessions ?? [];
     const candidates = vpn?.ip ? sessions.filter(session => session.ip === vpn.ip) : [];
     const session = candidates.length === 1 ? candidates[0] : null;
     const gluetun = {
-      etat: vpn?.etat ?? 'indisponible', ip: vpn?.ip ?? null, port: vpn?.port ?? null,
+      etat: vpn?.etat ?? (origineCourante ? 'indisponible' : 'non-configure'), ip: vpn?.ip ?? null, port: vpn?.port ?? null,
       serveur: session?.serveur ?? null, pays: session?.pays ?? null, depuis: session?.depuis ?? null,
     };
-    const noms = new Map(sessions.filter(s => s.serveur).map(s => [s.serveur.toLowerCase(), s.serveur]));
-    const statut = noms.size ? await lireSiDisponible(lireServeurs) : null;
-    // Le compte peut changer pendant la lecture du statut public.
-    if (compteCourant && cle !== lireCle()) {
-      return {
-        gluetun: { ...gluetun, serveur: null, pays: null, depuis: null },
-        compte: { etat: lireCle() ? 'indisponible' : 'non-configure' }, sessions: [], serveurs: [], releve: vpn?.releve ?? null,
-      };
-    }
     return {
       gluetun,
-      compte: compteCourant?.compte ?? { etat: lireCle() ? 'indisponible' : 'non-configure' },
+      compte: compteCourant?.compte ?? { etat: cleCourante ? 'indisponible' : 'non-configure' },
       sessions: sessions.map(({ ip, ...donnees }) => donnees),
-      serveurs: [...noms].map(([id, nom]) => ({ nom, ...(statut?.get(id) ?? { charge: null, etat: null }) })),
+      serveurs: compteCourant ? [...noms].map(([id, nom]) => ({ nom, ...(statut?.get(id) ?? { charge: null, etat: null }) })) : [],
       releve: Math.max(vpn?.releve ?? 0, compteCourant?.releve ?? 0) || null,
     };
   };

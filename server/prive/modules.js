@@ -57,7 +57,7 @@ export function lireManifestesModules(racine, journal = () => {}) {
 }
 
 export function creerModules({ racine, env, dossierDonnees, journal, versionWeb, versionPortail, coffreAtelier3d, coffreCompteAtelier3d, lireAdresseFreebox,
-  lireCleGluetun, lireCleAirvpn, publicSeulement = false,
+  lireAdresseGluetun, lireCleGluetun, lireCleAirvpn, publicSeulement = false,
   manifestes = lireManifestesModules(racine, journal), desactives = new Set() }) {
   const ignores = new Set([...(env.MODULES_DESACTIVES || '').split(',').map(id => id.trim()), ...desactives]);
   const modules = new Map();
@@ -69,7 +69,7 @@ export function creerModules({ racine, env, dossierDonnees, journal, versionWeb,
       if ((meta.fiche?.dependances ?? []).some(dependance => !modules.has(dependance))) continue;
       enAttente.delete(id);
       const instance = creerModule(id, meta, { racine, env, dossierDonnees, journal, versionWeb, versionPortail,
-        coffreAtelier3d, coffreCompteAtelier3d, lireAdresseFreebox, lireCleGluetun, lireCleAirvpn, publicSeulement });
+        coffreAtelier3d, coffreCompteAtelier3d, lireAdresseFreebox, lireAdresseGluetun, lireCleGluetun, lireCleAirvpn, publicSeulement });
       if (instance) modules.set(id, instance);
     }
     // Une dépendance exclue, défaillante ou cyclique laisse le module hors du registre.
@@ -80,7 +80,7 @@ export function creerModules({ racine, env, dossierDonnees, journal, versionWeb,
 
 // Instancie un seul module. Le dossier vient du manifeste : intégré (modules/) ou distribué avec l’image.
 export function creerModule(id, meta, { racine, env, dossierDonnees, journal, versionWeb, versionPortail, coffreAtelier3d, coffreCompteAtelier3d, lireAdresseFreebox,
-  lireCleGluetun, lireCleAirvpn, publicSeulement = false }) {
+  lireAdresseGluetun, lireCleGluetun, lireCleAirvpn, publicSeulement = false }) {
   const dossier = meta.dossier ?? join(racine, id);
   try {
     let instance = {};
@@ -89,7 +89,7 @@ export function creerModule(id, meta, { racine, env, dossierDonnees, journal, ve
       instance = api.creerModule ? api.creerModule({ env, dossierDonnees, journal, versionPortail,
         ...(id === 'atelier3d' && { coffreAtelier3d, coffreCompteAtelier3d }),
         ...(id === 'freebox' && { lireAdresseFreebox }),
-        ...(id === 'airvpn' && { lireCleGluetun, lireCleAirvpn }) }) : api;
+        ...(id === 'airvpn' && { lireAdresseGluetun, lireCleGluetun, lireCleAirvpn }) }) : api;
       if (!instance) return null;
     }
     return { ...instance, ...meta, servirInterface: existsSync(join(dossier, 'portail'))

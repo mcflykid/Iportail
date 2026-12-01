@@ -1,5 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { creerEnvironnementPrive } from '../../../server/prive/acces.js';
+import { creerCoffre } from '../../../server/prive/coffre.js';
 import { creerSourcesAirvpn } from '../sources.mjs';
 
 const origineAirvpn = 'https://airvpn.org';
@@ -10,7 +15,7 @@ const session = {
   connected_since_unix: 1_800_000_000, bytes_read: '42', bytes_write: 0,
 };
 
-function sources() {
+function sources(options = {}) {
   let cle = cleFictive;
   const appels = [];
   const reponses = {
@@ -30,6 +35,7 @@ function sources() {
     lire: creerSourcesAirvpn({
       env: { GLUETUN_URL: origineGluetun, GLUETUN_API_KEY: 'cle-fictive-gluetun' },
       lireCle: () => cle, appelerAirvpn: appeler, appelerGluetun: appeler, horloge: () => 1_800_001_000_000,
+      ...options,
     }),
   };
 }
@@ -86,6 +92,25 @@ test('Gluetun peut remplacer son champ port historique par une liste', async () 
   const { lire, reponses } = sources();
   reponses['/v1/portforward'] = { ports: [42425, 42426] };
   assert.equal((await lire()).gluetun.port, 42425);
+});
+
+test('Gluetun suit la seule origine serveur sélectionnée dans le coffre et garde des chemins fixes', async t => {
+  const dossier = await mkdtemp(join(tmpdir(), 'iportail-gluetun-airvpn-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  const autre = 'http://gluetun-b.test:8000';
+  const env = { GLUETUN_URL_ORIGINES: origineGluetun + ',' + autre, GLUETUN_API_KEY: 'cle-fictive-gluetun' };
+  const coffre = creerCoffre({ dossier, env: {} });
+  const selection = creerEnvironnementPrive(env, coffre);
+  const { lire, appels } = sources({ env, lireAdresseGluetun: () => selection.GLUETUN_URL, lireCle: () => undefined });
+  assert.equal((await lire()).gluetun.etat, 'non-configure');
+  coffre.ecrire('GLUETUN_URL', origineGluetun + '/chemin-fictif');
+  assert.equal((await lire()).gluetun.etat, 'actif');
+  coffre.ecrire('GLUETUN_URL', autre);
+  assert.equal((await lire()).gluetun.etat, 'actif');
+  coffre.ecrire('GLUETUN_URL', 'http://autre-origine.test:8000');
+  assert.equal((await lire()).gluetun.etat, 'non-configure');
+  assert.deepEqual(appels.map(([url]) => url.href), [origineGluetun, autre].flatMap(origine =>
+    ['/v1/vpn/status', '/v1/publicip/ip', '/v1/portforward'].map(chemin => origine + chemin)));
 });
 
 test('un retrait ou changement de clé rend immédiatement l’ancien compte inaccessible', async () => {

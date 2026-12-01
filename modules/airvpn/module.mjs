@@ -5,8 +5,8 @@ const ETAT = '/admin/api/prive/airvpn/etat';
 const ESPACE_CLIENT = '/admin/api/prive/airvpn/client';
 const ENTETES = { 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer' };
 
-export function creerModule({ env, lireCleGluetun, lireCleAirvpn, journal } = {}) {
-  const lire = creerSourcesAirvpn({ env, lireCleGluetun, lireCle: lireCleAirvpn, journal });
+export function creerModule({ env, lireAdresseGluetun, lireCleGluetun, lireCleAirvpn, journal } = {}) {
+  const lire = creerSourcesAirvpn({ env, lireAdresseGluetun, lireCleGluetun, lireCle: lireCleAirvpn, journal });
   return {
     accepte: chemin => chemin === ETAT || chemin === ESPACE_CLIENT,
     async servir(req, res, url) {
