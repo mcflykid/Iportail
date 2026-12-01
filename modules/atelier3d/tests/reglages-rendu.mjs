@@ -70,8 +70,8 @@ try {
             derniere_actualisation: recent, derniere_lecture: maintenant, relecture_s: 30,
             imprimantes: [{ id, nom: 'Kobra S1 · 1' }, { id: 'b'.repeat(32), nom: 'Kobra S1 · 2' }],
             imprimante: selection, machine: {
-              statut: fluxMqtt ? mesure(fluxMqtt === 'repos' ? 'au_repos' : 'en_cours', recent)
-                : { ...mesure('nivellement', recent), source: 'cloud_mqtt' },
+              ...(fluxMqtt && { statut: { ...mesure({ repos: 'au_repos', muet: 'en_cours', actif: 'nivellement' }[fluxMqtt], recent),
+                source: fluxMqtt === 'actif' ? 'cloud_mqtt' : 'cloud_http' } }),
               buse_c: mesure(20, recent), plateau_c: mesure(19, ancien),
               ...(selection && { progression_pct: mesure(42, recent) }),
               impressions_total: mesure(0, recent), impressions_minutes: mesure(125, recent), filament_kg: mesure(.85, recent) },
@@ -118,11 +118,6 @@ try {
         const activer = cible => width < 1000 ? cible.tap() : cible.click();
         await activer(page.locator('#ouvrir'));
         const suivi = page.locator('.atelier3d-grille');
-        const etatImpression = suivi.getByText('État', { exact: true }).locator('..');
-        await etatImpression.getByText('Nivellement', { exact: true }).waitFor();
-        await etatImpression.getByText(/MQTT/).waitFor();
-        assert.equal(await etatImpression.locator('time').getAttribute('datetime'), recent);
-        assert.equal(await etatImpression.evaluate(n => n.scrollWidth <= n.clientWidth), true);
         await suivi.getByRole('heading', { name: 'ACE 2 Pro · Boîtier 1', exact: true }).waitFor();
         for (const [index, libelles] of [/^(Buse|Plateau)$/, /^(Température|Humidité)$/].entries()) {
           const dates = suivi.locator('section').nth(index).locator('dt').filter({ hasText: libelles })
@@ -225,6 +220,11 @@ try {
           await activer(page.getByRole('button', { name: 'Actualiser', exact: true }));
           await suivi.locator('..').getByRole('status').filter({ hasText: texte }).waitFor();
         }
+        const etatImpression = suivi.getByText('État', { exact: true }).locator('..');
+        await etatImpression.getByText('Nivellement', { exact: true }).waitFor();
+        await etatImpression.getByText(/MQTT/).waitFor();
+        assert.equal(await etatImpression.locator('time').getAttribute('datetime'), recent);
+        assert.equal(await etatImpression.evaluate(n => n.scrollWidth <= n.clientWidth), true);
         const ouvrirHistorique = page.getByRole('button', { name: 'Historique', exact: true });
         await activer(ouvrirHistorique);
         const historique = page.getByRole('region', { name: 'Historique des impressions' });
