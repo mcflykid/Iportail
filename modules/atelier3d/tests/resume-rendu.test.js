@@ -90,6 +90,13 @@ test('le résumé de l’Atelier 3D tient sur un écran en tablette et sur burea
         chargees: [...suivi.querySelectorAll('.atelier3d-emplacements > li')].map((li) => li.textContent.includes('Chargée')),
         // Cibles en px CSS (offsetWidth/Height ignorent le zoom global du portail).
         fiches: [...suivi.querySelectorAll('.atelier3d-emplacements li > button')].map((b) => [b.offsetWidth, b.offsetHeight]),
+        barre: (() => {
+          const b = document.querySelector('.atelier3d-entete');
+          const seg = [...b.querySelectorAll('.atelier3d-segments > button')];
+          return { commune: b.classList.contains('barre-app'), hauteur: b.offsetHeight, noms: seg.map((s) => s.textContent),
+            actifs: seg.map((s) => s.getAttribute('aria-pressed')), rangees: new Set(seg.map((s) => Math.round(s.getBoundingClientRect().y))).size,
+            actualiser: !!b.querySelector('.barre-app-fin button[aria-label="Actualiser"][title="Actualiser"]') };
+        })(),
         nomsCouleur: [...suivi.querySelectorAll('.atelier3d-emplacements .atelier3d-nom-couleur')].filter(visible).map((n) => n.textContent),
         titresTronques: [...suivi.querySelectorAll('.atelier3d-emplacements .atelier3d-mesure:nth-child(4) strong, .atelier3d-apercu-file bdi, .atelier3d-infos-impression bdi')]
           .map((n) => (n.closest('[title]')?.getAttribute('title') ?? '') === n.textContent),
@@ -112,6 +119,12 @@ test('le résumé de l’Atelier 3D tient sur un écran en tablette et sur burea
     assert.ok(m.provenances > 10 && m.textesProvenance, `provenances conservées dans le document (${cas})`);
     assert.equal(m.provenancesVisibles, 0, `provenances en infobulle, masquées au repos (${cas})`);
     assert.ok(m.defilementH <= 1 && m.pageH <= 1, `aucun débordement horizontal (${cas})`);
+    // Barre d’app commune (#431) avec les rubriques en contrôle segmenté, toujours sur une seule ligne.
+    assert.ok(m.barre.commune && m.barre.hauteur >= 56, `barre d’app commune de 56 px (${cas})`);
+    assert.deepEqual(m.barre.noms, ['Résumé', 'Fichiers', 'Historique', 'Parc', 'Réglages'], `rubriques dans l’ordre (${cas})`);
+    assert.deepEqual(m.barre.actifs, ['true', 'false', 'false', 'false', 'false'], `Résumé marqué actif (${cas})`);
+    assert.equal(m.barre.rangees, 1, `rubriques sur une seule ligne (${cas})`);
+    assert.ok(m.barre.actualiser, `Actualiser en icône avec infobulle (${cas})`);
     assert.equal(m.bobines.length, 4, `quatre bobines (${cas})`);
     assert.ok(m.fiches.length === 2 && m.fiches.every(([l, h]) => l >= 44 && h >= 44), `boutons « Fiche » de 44 × 44 px au moins (${cas}) : ${JSON.stringify(m.fiches)}`);
     assert.deepEqual(m.nomsCouleur, ['Blanc', 'Bleu', 'Orange', 'Noir'], `couleur nommée en texte (${cas})`);
@@ -145,7 +158,7 @@ test('le résumé de l’Atelier 3D tient sur un écran en tablette et sur burea
   await evaluer(`dispatchEvent(new CustomEvent('ouvrir-app-systeme', { detail: { id: 'atelier3d' } }))`);
   await attendre("document.querySelectorAll('.atelier3d-apercu-file li').length > 0", 'aperçu de la file rempli');
   panne = true;
-  await evaluer(`[...document.querySelectorAll('.atelier3d-entete button')].find((b) => b.textContent === 'Actualiser').click()`);
+  await evaluer(`document.querySelector('.atelier3d-entete button[aria-label="Actualiser"]').click()`);
   await attendre("document.querySelector('.atelier3d-carte-file [role=status]')?.textContent === 'File d’attente indisponible.'", 'aperçu marqué indisponible');
   assert.equal(await evaluer("document.querySelectorAll('.atelier3d-apercu-file li').length"), 0, 'aperçu vidé en cas de panne');
   assert.equal(await evaluer("document.querySelector('.atelier3d-nombre-file').textContent"), '', 'nombre de fichiers retiré en cas de panne');

@@ -15,26 +15,13 @@ body.sombre .atelier3d-fenetre, body.sombre .atelier3d-confirmation {
   --atelier3d-accent: #ffad76;
   --atelier3d-accent-fond: #3a251a;
 }
-.atelier3d-entete, .atelier3d-contenu {
+.atelier3d-contenu {
   inline-size: min(100%, 70rem);
   margin-inline: auto;
   padding-inline: clamp(1rem, 3vw, 2rem);
   box-sizing: border-box;
 }
-.atelier3d-entete {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  flex: none;
-  gap: .5rem 1rem;
-  padding-block: 1.65rem .5rem;
-}
-.atelier3d-entete h1 { font-size: clamp(1.65rem, 4vw, 2.4rem); margin: 0; }
 .atelier3d-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
-/* Rangée de la barre : toujours sur une ligne (contrôles segmentés, demande du propriétaire) ; défilement horizontal si la place manque. */
-.atelier3d-entete > .atelier3d-actions { flex-wrap: nowrap; max-inline-size: 100%; overflow-x: auto; scrollbar-width: none; }
-.atelier3d-entete > .atelier3d-actions > * { flex: none; }
 .atelier3d-statut { min-block-size: 1.5em; margin-block: 0 1rem; }
 .atelier3d-commandes { margin-block-end: 1rem; }
 .atelier3d-commandes .atelier3d-pilotage { align-items: center; }
@@ -620,10 +607,8 @@ body dialog.atelier3d-fenetre.fenetre-portail[open] {
    Sur tablette et bureau, le résumé tient sur un écran : bandeau d’impression, puis trois zones
    (caméra et historique récent · Kobra · ACE), deux en iPad portrait, une sur téléphone.
    Les colonnes suivent la largeur de la fenêtre (requêtes de conteneur), pas celle de l’écran. */
-.atelier3d-entete { padding-block: .7rem .45rem; }
-.atelier3d-entete h1 { font-size: 1.35rem; }
 /* Seul le résumé occupe toute la largeur ; les autres rubriques gardent leur mesure jusqu’à leur propre reprise. */
-.atelier3d-fenetre:has(#atelier3d-suivi:not([hidden])) :is(.atelier3d-entete, .atelier3d-contenu) { inline-size: min(100%, 110rem); }
+.atelier3d-fenetre:has(#atelier3d-suivi:not([hidden])) .atelier3d-contenu { inline-size: min(100%, 110rem); }
 #atelier3d-suivi:not([hidden]) {
   container: atelier3d-resume / inline-size;
   display: grid;
@@ -928,3 +913,37 @@ body dialog.atelier3d-fenetre.fenetre-portail[open] {
   font-weight: 600;
 }
 #atelier3d-suivi .atelier3d-carte-file > button { justify-self: start; margin-block-start: .3rem; font-size: .85rem; }
+
+/* ── Barre d’app commune et rubriques en contrôle segmenté (#438, étape 3) ──
+   Comme le Calendrier : pilules au centre de la barre, segment actif sur la teinte de sélection.
+   Une seule ligne en toutes circonstances ; sur une fenêtre étroite, le groupe défile horizontalement. */
+.atelier3d-fenetre > .atelier3d-entete.barre-app { inline-size: auto; margin: 0; }
+.atelier3d-segments {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 2px;
+  max-inline-size: 100%;
+  padding: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-radius: var(--rayon-pilule);
+  background: var(--remplissage);
+}
+.atelier3d-segments::-webkit-scrollbar { display: none; }
+.atelier3d-fenetre .atelier3d-segments > button {
+  flex: none;
+  min-block-size: max(2.5rem, var(--cible-tactile, 44px));
+  padding-inline: clamp(.6rem, 1.2vw, 1.1rem);
+  border: 0;
+  border-radius: var(--rayon-pilule);
+  background: transparent;
+  color: var(--ios-texte);
+  font: inherit;
+  font-size: .875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.atelier3d-fenetre .atelier3d-segments > button[aria-pressed="true"] { background: var(--ios-groupe); color: var(--atelier3d-accent); }
+.atelier3d-fenetre .atelier3d-segments > button:focus-visible { outline: 3px solid var(--atelier3d-accent); outline-offset: -3px; }
+.atelier3d-fenetre .atelier3d-entete .barre-app-action { color: var(--atelier3d-accent); }
