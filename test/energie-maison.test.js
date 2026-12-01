@@ -183,8 +183,11 @@ test('le routeur refuse la lecture anonyme et publique et fournit les données p
     return res;
   }
   const chemin = '/admin/api/prive/maison/energie';
-  assert.equal((await demander(app.publique, chemin, true)).statut, 404);
-  assert.equal((await demander(app.admin, chemin, false)).statut, 401);
+  for (const route of [chemin, '/admin/api/prive/enedis']) {
+    assert.equal((await demander(app.publique, route, false)).statut, 404);
+    assert.equal((await demander(app.publique, route, true)).statut, 404);
+    assert.equal((await demander(app.admin, route, false)).statut, 401);
+  }
   const reponse = await demander(app.admin, chemin, true);
   assert.equal(reponse.statut, 200);
   assert.equal(reponse.entetes['Cache-Control'], 'no-store');

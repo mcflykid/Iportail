@@ -41,14 +41,7 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
       svg('circle', { cx: 12, cy: 12, r: 3 }),
       svg('path', { d: 'M10 2h4l.6 2.7 1.6.9 2.7-.8 2 3.4-2 2v1.9l2 2-2 3.4-2.8-.8-1.5.9L14 21h-4l-.6-2.7-1.6-.9-2.7.8-2-3.4 2-2v-1.9l-2-2 2-3.4 2.7.8 1.6-.9z' }));
     barre.append(el('button', { type: 'button', classe: 'maison-ouvrir-reglages', 'aria-label': 'Réglages de Maison',
-      'aria-haspopup': 'dialog', title: 'Réglages de Maison', onclick: () => ouvrirReglagesMaison(feuilles, {
-        scenes: scenesChargees,
-        apresTarif: (disposition) => {
-          surDisposition(disposition);
-          if (dialogue.open) void actualiserEnergie(true);
-        },
-        apresLumieres: () => { if (dialogue.open) void actualiserLampes(true); },
-      }) }, icone));
+      'aria-haspopup': 'dialog', title: 'Réglages de Maison', onclick: () => afficherReglages() }, icone));
   }
   const onglets = el('div', { classe: 'maison-onglets', role: 'tablist', 'aria-label': 'Sections Maison' });
   const contenu = el('div', { classe: 'maison-contenu' });
@@ -60,7 +53,7 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
     autorise: () => !exemple && autorise(),
   });
   let piece = pieceInitiale, donneesEnergie = exemple ? DEMO_ENERGIE : null,
-    donneesEnedis = exemple ? { alerte: 'indisponible' } : null, periode = 'jour', appareil = '';
+    donneesEnedis = exemple ? { ...DEMO_ENERGIE.maison, demo: true } : null, periode = 'jour', appareil = '';
   const navigationEnergie = { ...NAVIGATION_ENERGIE };
   const lectures = new Map();
   const controle = new AbortController();
@@ -453,9 +446,34 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
     });
   }
 
+  function afficherReglages(focusTarif = false) {
+    ouvrirReglagesMaison(feuilles, {
+      scenes: scenesChargees, focusTarif,
+      apresTarif: (disposition) => {
+        surDisposition(disposition);
+        if (dialogue.open) void actualiserEnergie(true);
+      },
+      apresLumieres: () => { if (dialogue.open) void actualiserLampes(true); },
+    });
+  }
+
+  async function reessayerEnergie(bouton, actualiser) {
+    if (bouton.getAttribute('aria-disabled') === 'true') return;
+    bouton.setAttribute('aria-disabled', 'true');
+    bouton.textContent = 'Chargement…';
+    await actualiser();
+    bouton.removeAttribute('aria-disabled');
+    bouton.textContent = 'Réessayer';
+  }
+
   function afficherEnergie(focus) {
     const panneau = panneaux.get('Énergie');
     const element = document.activeElement;
+    const ancienPanneau = panneau.querySelector('.energie-panneau');
+    const memeVue = ancienPanneau?.dataset.vue === navigationEnergie.vue;
+    const position = memeVue ? ancienPanneau.scrollTop : 0;
+    const releve = memeVue && panneau.contains(element) && element.dataset.energieChamp?.startsWith('releve-')
+      ? element.selectedOptions[0]?.textContent : null;
     if (!focus && panneau.contains(element)) {
       const { vueEnergie: vue, energieChamp: champ, periodeLinky, periode: periodeAppareil } = element.dataset;
       if (vue) focus = `[data-vue-energie="${vue}"]`;
@@ -470,20 +488,32 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
         (id) => { periode = id; afficherEnergie(`[data-periode="${id}"]`); },
         appareil, (id) => { appareil = id; afficherEnergie('[data-energie-champ="appareil"]'); }, donneesEnedis,
         { ...navigationEnergie }, (champ, valeur) => {
-          navigationEnergie[champ] = valeur;
+          navigationEnergie[champ === 'analyse' ? 'periodeLinky' : champ] = valeur;
           afficherEnergie(champ === 'vue' ? `[data-vue-energie="${valeur}"]`
             : champ === 'periodeLinky' ? `[data-periode-linky="${valeur}"]` : `[data-energie-champ="${champ}"]`);
+        }, exemple ? {} : {
+          ouvrirTarif: () => afficherReglages(true),
+          reessayerLinky: (e) => void reessayerEnergie(e.currentTarget, () => actualiserEnedis(true)),
+          reessayerAppareils: (e) => void reessayerEnergie(e.currentTarget, () => actualiserEnergie(true, false)),
         }));
     }
     const vue = vuesEnergie.get(cle);
-    if (panneau.firstChild !== vue) panneau.replaceChildren(vue);
-    if (focus) vue.querySelector(focus)?.focus({ preventScroll: true });
+    if (panneau.firstChild === vue) return;
+    panneau.replaceChildren(vue);
+    const nouveauPanneau = vue.querySelector('.energie-panneau');
+    nouveauPanneau.scrollTop = position;
+    if (focus) {
+      const cible = vue.querySelector(focus) ?? vue.querySelector('[aria-selected="true"]');
+      const option = releve && [...(cible.options ?? [])].find((o) => o.textContent === releve);
+      if (option) cible.value = option.value;
+      cible.focus({ preventScroll: true });
+    }
   }
 
-  function actualiserEnergie(force = false) {
+  function actualiserEnergie(force = false, avecLinky = true) {
     if (exemple) return;
     const enCours = lectures.get('energie')?.promesse;
-    if (force && enCours) return enCours.then(() => actualiserEnergie(true));
+    if (force && enCours) return enCours.then(() => actualiserEnergie(true, avecLinky));
     const lampes = lire('energie', 'maison/energie', 60_000, (d) => {
       donneesEnergie = d;
       vuesEnergie.clear();
@@ -496,7 +526,7 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
       vuesEnergie.clear();
       if (energieAffichee) afficherEnergie();
     }, force);
-    return Promise.all([lampes, actualiserEnedis(force)]);
+    return avecLinky ? Promise.all([lampes, actualiserEnedis(force)]) : lampes;
   }
 
   function actualiserEnedis(force = false) {
@@ -505,8 +535,7 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
       vuesEnergie.clear();
       if (energieAffichee) afficherEnergie();
     }, () => {
-      if (donneesEnedis?.jours?.length) return;
-      donneesEnedis = { alerte: 'indisponible' };
+      donneesEnedis = { ...donneesEnedis, alerte: 'indisponible' };
       vuesEnergie.clear();
       if (energieAffichee) afficherEnergie();
     }, force);

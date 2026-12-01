@@ -2,24 +2,29 @@ import { el } from '/app/dom.js';
 import { api } from '/app/connexion.js';
 import { vueReglagesAiDot } from './aidot-reglages.js';
 
-export function ouvrirReglagesMaison(feuilles, { scenes, apresTarif, apresLumieres }) {
+export function ouvrirReglagesMaison(feuilles, { scenes, apresTarif, apresLumieres, focusTarif = false }) {
   if (feuilles.querySelector('.maison-feuille[open]')) return;
+  const retour = document.activeElement;
   const titre = el('h1', { id: 'maison-feuille-titre', texte: 'Réglages de Maison' });
   const terminer = el('button', { type: 'submit', classe: 'maison-action', autofocus: true, texte: 'Terminé' });
   const barre = el('header', { classe: 'maison-feuille-entete' }, titre, el('form', { method: 'dialog' }, terminer));
   const listeScenes = el('ul', { classe: 'maison-feuille-groupe' });
   const contenu = el('div', { classe: 'maison-feuille-corps' },
-    vueTarif(apresTarif), vueReglagesAiDot(apresLumieres),
+    vueTarif(apresTarif, focusTarif), vueReglagesAiDot(apresLumieres),
     el('section', {}, el('h2', { texte: 'Scènes' }), listeScenes));
   const feuille = el('dialog', { classe: 'maison-feuille', 'aria-labelledby': titre.id }, barre, contenu);
-  feuille.addEventListener('close', () => feuille.remove(), { once: true });
+  feuille.addEventListener('close', () => {
+    feuille.remove();
+    if (retour?.isConnected) retour.focus();
+    else document.querySelector('.maison-ouvrir-reglages')?.focus();
+  }, { once: true });
   feuilles.append(feuille);
   feuille.showModal();
-  void scenes.then((liste) => listeScenes.replaceChildren(...liste.map((scene) =>
+  void Promise.resolve(scenes ?? []).then((liste) => listeScenes.replaceChildren(...liste.map((scene) =>
     el('li', { classe: 'maison-feuille-ligne', texte: scene.nom }))));
 }
 
-function vueTarif(apresTarif) {
+function vueTarif(apresTarif, focusTarif) {
   const tarif = el('input', { type: 'number', min: 0, max: 100, step: 'any', inputmode: 'decimal', disabled: true,
     'aria-describedby': 'maison-tarif-aide' });
   const enregistrer = el('button', { type: 'submit', classe: 'maison-enregistrer', disabled: true, texte: 'Enregistrer' });
@@ -50,7 +55,9 @@ function vueTarif(apresTarif) {
     if (!r.ok || !r.donnees) { etat.textContent = 'Tarif indisponible.'; return; }
     tarif.value = r.donnees.tarifKwh ?? '';
     tarif.disabled = enregistrer.disabled = false;
+    const feuille = tarif.closest('dialog');
+    if (focusTarif && feuille?.open && document.activeElement?.matches('.maison-action')) tarif.focus();
   });
   return el('section', {}, el('h2', { texte: 'Énergie' }), formulaire,
-    el('p', { id: 'maison-tarif-aide', classe: 'maison-feuille-note', texte: 'Facultatif. Le tarif sert à estimer le coût de la consommation.' }));
+    el('p', { id: 'maison-tarif-aide', classe: 'maison-feuille-note', texte: 'Indiquez le prix TTC du kWh figurant sur votre facture. Ce prix sert aux estimations hors abonnement quand aucun tarif Enedis n’est configuré, et au calcul du coût des appareils.' }));
 }

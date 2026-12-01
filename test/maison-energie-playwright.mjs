@@ -1,0 +1,146 @@
+// Recette isolée : PLAYWRIGHT_MODULE pointe vers l’installation locale de Playwright.
+import assert from 'node:assert/strict';
+import { mkdtemp, mkdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { creerApplication } from './serveur-fixture.mjs';
+import { demoEnedis } from '../server/prive/sources/enedis.js';
+import { DEMO_ENERGIE } from '../web/public/maison-energie.js';
+
+const { chromium, webkit } = await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright');
+const [captures, mode] = process.argv.slice(2);
+const dossier = await mkdtemp(join(tmpdir(), 'maison-energie-playwright-'));
+const linky = demoEnedis(Date.parse('2026-11-24T10:00:00Z'));
+const app = creerApplication({ dossierDonnees: dossier, role: 'prive',
+  env: { AUTH_DESACTIVEE: '1' }, sourcesPrivees: {
+    energieMaison: { lire: () => DEMO_ENERGIE, demarrer() {}, arreter() {} },
+    lire: async (nom) => nom === 'enedis' ? linky : { elements: [] },
+  }, journal() {} });
+const gerer = app.admin.listeners('request')[0];
+app.admin.removeListener('request', gerer);
+app.admin.on('request', (req, res) => {
+  if (req.url !== '/recette') return gerer(req, res);
+  res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(
+    '<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="icon" href="data:,"><link rel="stylesheet" href="/app/style.css"><body class="session-ouverte"><main id="ecran"></main></body></html>');
+});
+try {
+  if (captures) await mkdir(captures, { recursive: true });
+  await new Promise((ok, echec) => {
+    app.admin.once('error', echec);
+    app.admin.listen(0, '127.0.0.1', ok);
+  });
+  const origine = 'http://127.0.0.1:' + app.admin.address().port;
+  for (const [moteur, navigateur] of Object.entries({ chromium, webkit })) {
+    if (mode === 'avant' && moteur !== 'chromium') continue;
+    const instance = await navigateur.launch();
+    try {
+      for (const [format, width, height] of [['telephone', 390, 844], ['tablette', 768, 1024], ['bureau', 1280, 800]]) {
+        for (const [theme, colorScheme] of [['clair', 'light'], ['sombre', 'dark']]) {
+          const page = await instance.newPage({ viewport: { width, height }, colorScheme,
+            hasTouch: format !== 'bureau', reducedMotion: 'reduce' });
+          try {
+            page.setDefaultTimeout(7500);
+            const erreurs = [];
+            page.on('pageerror', (erreur) => erreurs.push(erreur.message));
+            await page.goto(origine + '/recette');
+            await page.evaluate(async (theme) => {
+              document.body.classList.toggle('sombre', theme === 'sombre');
+              const { ouvrirMaison } = await import('/app/modules/maison/maison.js');
+              await ouvrirMaison({ onglet: 'Énergie' });
+            }, theme);
+            await page.locator('.energie-figure').first().waitFor();
+            if (captures && moteur === 'chromium') {
+              await page.screenshot({ path: join(captures, `${mode ?? 'apres'}-${format}-${theme}.png`) });
+            }
+            if (mode !== 'avant') {
+              const panneau = page.locator('.energie-panneau');
+              const titre = panneau.getByRole('heading', { name: 'Électricité du foyer' });
+              assert.ok(await titre.isVisible());
+              assert.match(await panneau.innerText(), /Aujourd’hui\s+—\s+Relevé attendu/);
+              const ayantDesBords = panneau.locator('.energie-graphique > svg').first();
+              const trace = await ayantDesBords.boundingBox();
+              const lire = async (position) => {
+                if (format === 'bureau') await ayantDesBords.click({ position });
+                else await ayantDesBords.tap({ position });
+                return panneau.locator('output').first().textContent();
+              };
+              assert.match(await lire({ x: 2, y: trace.height / 2 }), /17 novembre · .* kWh/);
+              assert.match(await lire({ x: trace.width - 2, y: trace.height / 2 }), /23 novembre · .* kWh/);
+              const onglet = page.getByRole('tab', { name: 'Bilan' });
+              await onglet.focus();
+              await onglet.press('ArrowRight');
+              assert.equal(await page.evaluate(() => document.activeElement.dataset.vueEnergie), 'conso');
+              for (const [nom, points] of [['Jour', 1], ['Semaine', 7], ['Mois', 30], ['Année', 12]]) {
+                const filtre = panneau.getByRole('button', { name: nom, exact: true });
+                await filtre.focus();
+                await filtre.press('Enter');
+                assert.equal(await filtre.getAttribute('aria-pressed'), 'true');
+                assert.ok((await filtre.boundingBox()).height >= 44);
+                assert.equal(await panneau.locator('.energie-valeurs li').count(), points);
+                assert.ok(await panneau.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+              }
+              await panneau.getByLabel('Autres analyses').selectOption('comparaison');
+              assert.equal(await panneau.getByRole('row').count(), 7);
+              await panneau.getByLabel('Autres analyses').selectOption('annee');
+              assert.ok(await panneau.getByLabel('Saison à explorer').isVisible());
+              await panneau.getByLabel('Autres analyses').selectOption('hchp');
+              assert.match(await panneau.innerText(), /Heures (creuses|pleines)/i);
+              await page.getByRole('tab', { name: 'Puissance' }).click();
+              assert.match(await panneau.innerText(), /Moyenne · .* W/);
+              const heure = panneau.getByLabel('Relevé', { exact: true });
+              await heure.selectOption({ index: 0 });
+              await heure.focus();
+              assert.match(await panneau.locator('output').textContent(), /00:30 · .* W/);
+              await heure.press('Escape');
+              assert.match(await panneau.locator('output').textContent(), /Sélectionnez un relevé/);
+              assert.equal(await page.evaluate(() => Boolean(document.querySelector('.maison-fenetre[open]'))), true);
+              await page.getByRole('tab', { name: 'Coûts' }).click();
+              assert.match(await panneau.locator('.energie-echelle').innerText(), /€/);
+              await panneau.getByText('Toutes les valeurs', { exact: true }).click();
+              assert.ok(await panneau.locator('.energie-valeurs li').first().isVisible());
+              await page.getByRole('tab', { name: 'Appareils', exact: true }).first().click();
+              assert.match(await panneau.innerText(), /Estimation incluse/);
+              assert.ok(await panneau.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+              if (format === 'bureau' && theme === 'clair') {
+                let tentative = 0;
+                await page.route('**/admin/api/prive/enedis', async (route) => {
+                  tentative++;
+                  if (tentative === 1) await route.fulfill({ json: { jours: [] } });
+                  else if (tentative === 2) await route.fulfill({ status: 503, json: { erreur: 'connexion' } });
+                  else await route.fulfill({ json: { ...linky, cout: null, tarifs: null } });
+                });
+                await page.reload();
+                await page.evaluate(async () => {
+                  const { ouvrirMaison } = await import('/app/modules/maison/maison.js');
+                  await ouvrirMaison({ onglet: 'Énergie' });
+                });
+                await panneau.getByText('Aucun relevé Enedis disponible.').waitFor();
+                assert.match(await panneau.innerText(), /MyElectricalData/);
+                const reessayer = panneau.getByRole('button', { name: 'Réessayer' });
+                await reessayer.focus();
+                await reessayer.press('Enter');
+                await panneau.getByText('Impossible de récupérer les relevés Enedis.').waitFor();
+                const requete = page.waitForResponse('**/admin/api/prive/enedis');
+                await reessayer.press('Enter');
+                await requete;
+                await reessayer.waitFor({ state: 'hidden' });
+                assert.equal(await page.evaluate(() => document.activeElement.dataset.vueEnergie), 'bilan');
+                const tarif = panneau.getByRole('button', { name: 'Renseigner mon tarif' });
+                await tarif.focus();
+                await tarif.press('Enter');
+                await page.getByRole('spinbutton').waitFor();
+                await page.getByRole('button', { name: 'Terminé' }).click();
+                assert.equal(await page.evaluate(() => document.activeElement.dataset.energieChamp), 'tarif');
+              }
+            }
+            assert.deepEqual(erreurs, []);
+            console.log(moteur, format, theme, 'OK');
+          } finally { await page.close(); }
+        }
+      }
+    } finally { await instance.close(); }
+  }
+} finally {
+  await new Promise((ok) => app.admin.close(ok));
+  await rm(dossier, { recursive: true, force: true });
+}

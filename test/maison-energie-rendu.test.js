@@ -9,7 +9,7 @@ import { ouvrirChromium, trouverChromium } from '../outils/banc/chromium.mjs';
 
 const chromium = await trouverChromium();
 
-test('Maison → Énergie affiche des vues compactes et des traits fins', { skip: !chromium }, async () => {
+test('Maison → Énergie garde la navigation fixe et des graphiques lisibles', { skip: !chromium }, async () => {
   const dossier = await mkdtemp(join(tmpdir(), 'maison-energie-rendu-'));
   const app = creerApplication({ dossierDonnees: dossier, role: 'prive', env: { AUTH_DESACTIVEE: '1' }, journal() {} });
   const gerer = app.admin.listeners('request')[0];
@@ -49,7 +49,7 @@ test('Maison → Énergie affiche des vues compactes et des traits fins', { skip
       const navigation = { ...NAVIGATION_ENERGIE };
       function dessiner(linky = donnees, appareils = DEMO_ENERGIE) {
         root.replaceChildren(vueEnergie(appareils, 'jour', () => {}, '', () => {}, linky, navigation, (cle, valeur) => {
-          navigation[cle] = valeur;
+          navigation[cle === 'analyse' ? 'periodeLinky' : cle] = valeur;
           dessiner(linky, appareils);
           const selecteur = cle === 'vue' ? '[aria-selected="true"]' : cle === 'periodeLinky' ? '[aria-pressed="true"]' : '[data-energie-champ="' + cle + '"]';
           root.querySelector(selecteur)?.focus({ preventScroll: true });
@@ -108,14 +108,13 @@ test('Maison → Énergie affiche des vues compactes et des traits fins', { skip
         assert.equal(mesures.actif, vue, contexte);
         assert.equal(mesures.panneaux, 1, contexte);
         assert.ok(mesures.largeur <= 1 && mesures.defilementPage <= 1, `${contexte} : ${JSON.stringify(mesures)}`);
-        if ([1280, 430].includes(largeur)) assert.ok(mesures.hauteur <= 1, `${contexte} : ${JSON.stringify(mesures)}`);
         if (courbe) assert.deepEqual([mesures.largeurTrait, mesures.echelleTrait], ['1.25px', 'non-scaling-stroke'], contexte);
         if (mesures.directionAxe !== null) assert.equal(mesures.directionAxe, 'row', contexte);
         if (vue === 'puissance') assert.equal(mesures.coupures, 2, 'le créneau absent interrompt la courbe');
       }
     await appeler('Emulation.setDeviceMetricsOverride', { width: 430, height: 932, deviceScaleFactor: 1, mobile: true });
     const chiffres = await evaluer(`(() => {
-      navigationEnergie.vue = 'conso'; navigationEnergie.periodeLinky = 'jour';
+      navigationEnergie.vue = 'conso'; navigationEnergie.periodeLinky = 'mois';
       dessinerEnergie(energieDonneesLinky);
       const figure = document.querySelector('.energie-panneau .energie-figure');
       const svg = figure.querySelector('svg');
@@ -134,7 +133,6 @@ test('Maison → Énergie affiche des vues compactes et des traits fins', { skip
     assert.match(chiffres.zero, /0 kWh$/, 'un relevé nul reste visible comme valeur mesurée');
     assert.equal(chiffres.figcaptionDirect, true, 'la légende reste un figcaption direct du graphe');
     assert.ok(chiffres.axeDebut <= 1 && chiffres.axeFin <= 1, `l’axe horizontal suit la zone tracée : ${JSON.stringify(chiffres)}`);
-    assert.ok(chiffres.hauteur <= 1, `430×932, bilan quotidien : ${JSON.stringify(chiffres)}`);
     const echelles = await evaluer(`(() => {
       const base = energieDonneesLinky;
       const tracer = (wh) => {
@@ -283,7 +281,7 @@ test('Maison → Énergie affiche des vues compactes et des traits fins', { skip
     await appeler('Emulation.setDeviceMetricsOverride', { width: 430, height: 932, deviceScaleFactor: 1, mobile: true });
     await appeler('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
     const point = await evaluer(`(() => {
-      const bouton = document.querySelector('[data-periode-linky="annee"]');
+      const bouton = document.querySelector('[data-periode-linky="annuel"]');
       bouton.scrollIntoView({ block: 'center' });
       const r = bouton.getBoundingClientRect();
       return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
@@ -291,7 +289,11 @@ test('Maison → Énergie affiche des vues compactes et des traits fins', { skip
     await appeler('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
     await appeler('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await pause(120);
-    assert.equal(await evaluer(`document.querySelector('[data-periode-linky="annee"]').getAttribute('aria-pressed')`), 'true');
+    assert.equal(await evaluer(`document.querySelector('[data-periode-linky="annuel"]').getAttribute('aria-pressed')`), 'true');
+    await evaluer(`(() => {
+      const analyse = document.querySelector('[data-energie-champ="analyse"]');
+      analyse.value = 'annee'; analyse.dispatchEvent(new Event('change'));
+    })()`);
     assert.equal(await evaluer('document.querySelector(".energie-saisons dt").textContent'), '2026-2027');
     assert.equal(await evaluer('document.querySelector(".energie-saisons").textContent.includes("j communs")'), true);
     await evaluer(`(() => {
@@ -301,7 +303,7 @@ test('Maison → Énergie affiche des vues compactes et des traits fins', { skip
     })()`);
     assert.match(await evaluer('document.querySelector(".energie-repartition").textContent'), /25\s*%.*75\s*%/);
     assert.equal(await evaluer('document.querySelectorAll(".energie-figure rect").length'), 2);
-    assert.equal(await evaluer('document.querySelector(".energie-resume").textContent.includes("1 jour de mesure")'), true);
+    assert.equal(await evaluer('document.querySelector(".energie-resume").textContent.includes("1 jour avec les deux mesures")'), true);
     assert.equal(await evaluer(`(() => { const p = document.querySelector('[role="tabpanel"]'); return p.scrollWidth <= p.clientWidth + 1; })()`), true);
     await evaluer(`dessinerEnergie({...energieDonneesLinky, repartition: {}});`);
     assert.match(await evaluer('document.querySelector(".energie-section").textContent'), /nécessite des relevés/);
@@ -311,17 +313,17 @@ test('Maison → Énergie affiche des vues compactes et des traits fins', { skip
       const select = document.querySelector('.energie-releve select');
       select.value = '0'; select.dispatchEvent(new Event('change'));
     })()`);
-    assert.match(await evaluer('document.querySelector(".energie-releve output").textContent'), /300 W à 00:30/);
+    assert.match(await evaluer('document.querySelector(".energie-releve output").textContent'), /00:00–00:30 · 300 W/);
     assert.equal(await evaluer('document.querySelector(".energie-repere-puissance").getAttribute("x1")'), '2.08');
     await evaluer(`navigationEnergie.vue = 'facture';
       dessinerEnergie({...energieDonneesLinky, tarifs: {hc: 0, hp: 0.2345, abonnement: 11.80}});`);
     assert.match(await evaluer('document.querySelector(".energie-facture").textContent'), /Prix en heures creuses0,00\s*€\/kWh/);
     assert.match(await evaluer('document.querySelector(".energie-facture").textContent'), /0,2345\s*€\/kWh/);
     await evaluer(`navigationEnergie.vue = 'bilan'; dessinerEnergie(energieDonneesLinky, {erreur: true});`);
-    assert.equal(await evaluer('document.querySelector(".maison-energie").textContent.includes("Consommation Linky")'), true,
+    assert.equal(await evaluer('document.querySelector(".maison-energie").textContent.includes("Électricité du foyer")'), true,
       'une panne des relevés de lampes ne masque pas les données Linky');
     await evaluer(`navigationEnergie.vue = 'appareils'; dessinerEnergie({alerte: 'indisponible'});`);
-    assert.equal(await evaluer('document.querySelector(".maison-energie").textContent.includes("Consommation estimée")'), true,
+    assert.equal(await evaluer('document.querySelector(".maison-energie").textContent.includes("Estimation incluse")'), true,
       'une panne Linky ne masque pas les mesures de lampes étiquetées estimées');
     await evaluer(`navigationEnergie.vue = 'puissance'; dessinerEnergie({...energieDonneesLinky, courbe: null});`);
     assert.equal(await evaluer('document.querySelector(".maison-energie").textContent.includes("La courbe de charge n’est pas disponible.")'), true,

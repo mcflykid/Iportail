@@ -6,11 +6,11 @@ Le bilan ouvre l’onglet Énergie. Les consommations, la puissance, la facture 
 
 Les courbes de charge et Tempo conservent un trait de 1,25 px quelle que soit leur largeur. Les traits sont interrompus quand un relevé manque. La position sur la courbe de charge correspond à la fin de l’intervalle fourni par Enedis.
 
-Les graphiques indiquent l’unité et l’échelle des mesures. Les résumés des consommations utilisent les relevés disponibles et incluent les valeurs mesurées à zéro.
+Le bilan affiche le mois en cours, aujourd’hui et hier. La comparaison mensuelle utilise uniquement les numéros de jour relevés dans les deux mois. Le délai et la date de collecte du compteur sont affichés. Les graphiques indiquent leur période, leur unité et leur moyenne, conservent les zéros mesurés et signalent les relevés absents. Une lecture sous le graphique reste accessible au toucher et par le sélecteur au clavier.
 
 Le bilan Tempo indique les dates couvertes et calcule l’écart sur les mêmes dates dans deux saisons consécutives. La vue HC / HP indique la couverture des mesures et ne répartit pas les jours sans courbe. Un sélecteur permet de lire la puissance à chaque heure relevée au clavier ou au toucher.
 
-La facture présente les tarifs actuellement configurés dans Iportail. Ces valeurs servent au calcul des coûts affichés.
+La vue Coûts présente les tarifs configurés dans Iportail. En l’absence de tarif Enedis, le prix du kWh saisi dans les réglages de Maison permet d’estimer l’énergie seule, hors abonnement. La répartition par appareil indique quand une estimation est incluse.
 
 Les widgets HC / HP calculent les moyennes mensuelles par jour où les deux mesures sont connues, afin qu’un mois incomplet ne paraisse pas inférieur à un mois complet. L’historique Tempo compare la saison en cours à la même période de la saison précédente; les courbes de charge gardent leur unité kW et signalent le pic dans l’infobulle.
 
