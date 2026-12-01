@@ -11,8 +11,8 @@ const origineAirvpn = 'https://airvpn.org';
 const origineGluetun = 'http://gluetun.test:8000';
 const cleFictive = 'cle-fictive-airvpn';
 const session = {
-  device_name: 'NEXUS', server_location: 'Ville de test', server_bw: 2000,
-  speed_read: 20000, speed_write: 15000, exit_ipv6: '2001:db8::10', vpn_ipv4: '10.0.0.2', vpn_ipv6: 'fd00::2',
+  device_name: 'Routeur Exemple', server_location: 'Ville de test', server_bw: 2000,
+  speed_read: 20000, speed_write: 15000, exit_ipv6: '2001:db8::10', vpn_ipv4: '198.51.100.2', vpn_ipv6: 'fd00::2',
   server_name: 'Serveur Démo', server_country_code: 'fr', exit_ip: '203.0.113.42',
   connected_since_unix: 1_800_000_000, bytes_read: '42', bytes_write: 0,
 };
@@ -54,17 +54,18 @@ test('la collecte projette les données de lecture et applique un cache commun',
   });
   assert.deepEqual(donnees.compte, { etat: 'disponible', actif: true, expiration: 1_810_000_000, joursRestants: 100 });
   assert.deepEqual(donnees.sessions, []);
-  assert.equal(donnees.sessionSuivie.appareil, 'NEXUS');
+  assert.equal(donnees.sessionSuivie.appareil, 'Routeur Exemple');
+  assert.equal(donnees.appareilSuivi, 'Routeur Exemple');
   assert.equal(donnees.sessionSuivie.ville, 'Ville de test');
   assert.equal(donnees.sessionSuivie.debitEnvoi, 20000);
   assert.equal(donnees.sessionSuivie.debitReception, 15000);
   assert.equal(donnees.sessionSuivie.capacite, 2000);
   assert.equal(donnees.sessionSuivie.adressesDisponibles, true);
-  assert.doesNotMatch(JSON.stringify(donnees), /203\.0\.113|2001:db8|10\.0\.0\.2/);
+  assert.doesNotMatch(JSON.stringify(donnees), /203\.0\.113|2001:db8|198\.51\.100/);
   const detail = await lire({ adresses: true });
   assert.equal(detail.sessionSuivie.adresses.sortie, '203.0.113.42');
   assert.equal(detail.sessionSuivie.adresses.sortie6, '2001:db8::10');
-  assert.equal(detail.sessionSuivie.adresses.vpn4, '10.0.0.2');
+  assert.equal(detail.sessionSuivie.adresses.vpn4, '198.51.100.2');
   assert.equal(appels.length, 5);
   assert.deepEqual(donnees.serveurs, [{ nom: 'Serveur Démo', charge: 38, etat: 'ok' }]);
   assert.doesNotMatch(JSON.stringify(donnees), /cle-fictive/);
@@ -98,17 +99,55 @@ test('plusieurs sessions sur une même IP ne désignent pas la session Gluetun',
   assert.equal(sessions.length, 2);
 });
 
-test('le nom de l’appareil suivi est modifiable et comparé sans distinction de casse', async () => {
-  let appareil = 'nExUs';
+test('sans appareil épinglé, la session de la connexion Gluetun est suivie, sinon la première si l’IP Gluetun est inconnue', async () => {
+  const tablette = { ...session, device_name: 'Tablette Exemple', exit_ip: '198.51.100.9', server_name: 'Autre Démo' };
+  const connecte = sources();
+  connecte.reponses['/api/userinfo/'].sessions = [tablette, session];
+  const suivie = await connecte.lire();
+  assert.equal(suivie.appareilSuivi, 'Routeur Exemple');
+  assert.equal(suivie.sessionSuivie.appareil, 'Routeur Exemple');
+  assert.deepEqual(suivie.sessions.map(s => s.appareil), ['Tablette Exemple']);
+
+  // Une IP Gluetun connue qu'aucune session ne porte prouve qu'aucune n'est celle de Gluetun.
+  const sansCorrespondance = sources();
+  sansCorrespondance.reponses['/api/userinfo/'].sessions = [tablette, session];
+  sansCorrespondance.reponses['/v1/publicip/ip'] = { public_ip: '192.0.2.77' };
+  const autreSortie = await sansCorrespondance.lire();
+  assert.equal(autreSortie.appareilSuivi, null);
+  assert.equal(autreSortie.sessionSuivie, null);
+  assert.equal(autreSortie.gluetun.serveur, null);
+  assert.equal(autreSortie.gluetun.depuis, null);
+  assert.equal(autreSortie.sessions.length, 2);
+
+  // IP Gluetun inconnue : la première session du compte est suivie.
+  const ipInconnue = sources();
+  ipInconnue.reponses['/api/userinfo/'].sessions = [tablette, session];
+  delete ipInconnue.reponses['/v1/publicip/ip'];
+  const premiere = await ipInconnue.lire();
+  assert.equal(premiere.gluetun.ipDisponible, false);
+  assert.equal(premiere.appareilSuivi, 'Tablette Exemple');
+  assert.equal(premiere.sessionSuivie.appareil, 'Tablette Exemple');
+
+  const vide = sources();
+  vide.reponses['/api/userinfo/'].sessions = [];
+  const aucune = await vide.lire();
+  assert.equal(aucune.appareilSuivi, null);
+  assert.equal(aucune.sessionSuivie, null);
+});
+
+test('un appareil épinglé est comparé sans distinction de casse et n’a pas de repli', async () => {
+  let appareil = 'rOuTeUr eXeMpLe';
   const { lire, reponses } = sources({ lireAppareil: () => appareil });
-  reponses['/api/userinfo/'].sessions.push({ ...session, device_name: 'TABLETTE', server_name: 'Autre Démo' });
-  assert.equal((await lire()).sessionSuivie.appareil, 'NEXUS');
-  appareil = 'tablette';
+  reponses['/api/userinfo/'].sessions.push({ ...session, device_name: 'Tablette Exemple', server_name: 'Autre Démo' });
+  assert.equal((await lire()).sessionSuivie.appareil, 'Routeur Exemple');
+  appareil = 'tablette exemple';
   const autre = await lire();
-  assert.equal(autre.sessionSuivie.appareil, 'TABLETTE');
-  assert.equal(autre.sessions[0].appareil, 'NEXUS');
+  assert.equal(autre.sessionSuivie.appareil, 'Tablette Exemple');
+  assert.equal(autre.sessions[0].appareil, 'Routeur Exemple');
   appareil = 'inconnu';
-  assert.equal((await lire()).sessionSuivie, null);
+  const absent = await lire();
+  assert.equal(absent.sessionSuivie, null);
+  assert.equal(absent.appareilSuivi, 'inconnu');
 });
 
 test('Gluetun peut remplacer son champ port historique par une liste', async () => {
@@ -172,8 +211,24 @@ test('la rotation de la clé reste soumise au plafond partagé des deux lectures
   const lecturesAirvpn = () => appels.filter(([url]) => url.origin === origineAirvpn).length;
   assert.equal(lecturesAirvpn(), 12);
   avancer(600_000);
+  // La valeur expirée est servie tout de suite ; le renouvellement part en fond et compte dans le plafond.
   assert.equal((await lire()).compte.etat, 'disponible');
+  await lire.attendre();
   assert.equal(lecturesAirvpn(), 14);
+});
+
+test('une lecture de fond reste soumise au plafond partagé', async () => {
+  const { lire, changerCle, appels, avancer } = sources();
+  for (let i = 0; i < 13; i++) {
+    changerCle('cle-fictive-' + i);
+    await lire();
+  }
+  const lecturesAirvpn = () => appels.filter(([url]) => url.origin === origineAirvpn).length;
+  assert.equal(lecturesAirvpn(), 12);
+  avancer(61_000);                    // le cache du compte expire, la fenêtre de 10 min reste pleine
+  await lire();                       // sert le cache et lance le renouvellement de fond
+  await lire.attendre();
+  assert.equal(lecturesAirvpn(), 12); // le plafond refuse aussi la lecture de fond
 });
 
 test('une adresse IPv6 avec zone ne rend pas les autres données indisponibles', async () => {

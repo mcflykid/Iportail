@@ -14,12 +14,12 @@ const logo = '/app/modules/airvpn/airvpn-logo.png';
 const ouvrir = serveur => new Promise(ok => serveur.listen(0, '127.0.0.1', () => ok('http://127.0.0.1:' + serveur.address().port)));
 const ferme = serveur => new Promise(ok => { serveur.close(ok); serveur.closeAllConnections(); });
 const noms = ['Serveur Démo', 'Exemple A', 'Exemple B', 'Exemple C', 'Exemple D', 'Exemple E'];
-const adresses = { sortie: '203.0.113.42', sortie6: '2001:db8::10', vpn4: '10.0.0.2', vpn6: 'fd00::2' };
+const adresses = { sortie: '203.0.113.42', sortie6: '2001:db8::10', vpn4: '198.51.100.2', vpn6: 'fd00::2' };
 const donnees = {
-  appareilSuivi: 'NEXUS',
+  appareilSuivi: 'Routeur Exemple',
   gluetun: { etat: 'actif', ipDisponible: true, port: 42424 },
   compte: { etat: 'disponible', actif: true, expiration: 1_810_000_000, joursRestants: 100 },
-  sessionSuivie: { appareil: 'NEXUS', serveur: noms[0], ville: 'Ville de test', pays: 'NL', depuis: Math.floor(Date.now() / 1000) - 4132,
+  sessionSuivie: { appareil: 'Routeur Exemple', serveur: noms[0], ville: 'Ville de test', pays: 'NL', depuis: Math.floor(Date.now() / 1000) - 4132,
     envoyes: 64_000_000, recus: 2_100_000_000, debitEnvoi: 20_000, debitReception: 15_000, capacite: 2000, adressesDisponibles: true },
   sessions: noms.slice(1).map((serveur, i) => ({ appareil: 'Appareil ' + serveur, serveur, pays: 'FR',
     depuis: Math.floor(Date.now() / 1000) - 4132 - i * 120, envoyes: i * 32_000, recus: 2_100_000_000 })),
@@ -51,13 +51,14 @@ try {
           const page = await contexte.newPage();
           const erreurs = [];
           page.on('pageerror', erreur => erreurs.push(erreur.message));
-          let panne = false;
+          let panne = false, sansAppareil = false;
           let total = 0, totalAdresses = 0;
           await page.route(url => url.pathname === prive + 'etat', async route => {
             total++;
             const demandeAdresses = new URL(route.request().url()).searchParams.get('adresses') === '1';
             if (demandeAdresses) totalAdresses++;
-            const json = demandeAdresses ? { ...donnees, sessionSuivie: { ...donnees.sessionSuivie, adresses } } : donnees;
+            const json = sansAppareil ? { ...donnees, appareilSuivi: null, sessionSuivie: null }
+              : demandeAdresses ? { ...donnees, sessionSuivie: { ...donnees.sessionSuivie, adresses } } : donnees;
             await route.fulfill(panne ? { status: 503, json: {} } : { json });
           });
           await page.goto(origine + '/');
@@ -75,7 +76,7 @@ try {
           }, theme);
           const lanceurPortail = page.locator('#airvpn-recette-lancer');
           const fenetre = page.getByRole('dialog', { name: 'AirVPN', exact: true });
-          await fenetre.getByRole('heading', { name: /Gluetun · NEXUS/i }).waitFor();
+          await fenetre.getByRole('heading', { name: /Gluetun · Routeur Exemple/i }).waitFor();
           await fenetre.getByText('42424', { exact: true }).waitFor();
           await fenetre.getByText('Autres appareils · 5', { exact: true }).waitFor();
           await fenetre.getByText('Ville de test · 🇳🇱 Pays-Bas', { exact: true }).waitFor();
@@ -122,6 +123,14 @@ try {
             await fenetre.getByRole('button', { name: 'Actualiser' }).tap();
             await fenetre.getByText('42424', { exact: true }).waitFor();
             assert.ok(total >= 3);
+            // Sans appareil épinglé ni session identifiée, le titre ne garde que « Connexion Gluetun ».
+            sansAppareil = true;
+            await fenetre.getByRole('button', { name: 'Actualiser' }).tap();
+            await fenetre.getByRole('heading', { name: 'Connexion Gluetun', exact: true }).waitFor();
+            await fenetre.getByText('Aucune session identifiée', { exact: true }).waitFor();
+            sansAppareil = false;
+            await fenetre.getByRole('button', { name: 'Actualiser' }).tap();
+            await fenetre.getByRole('heading', { name: /Gluetun · Routeur Exemple/i }).waitFor();
           }
           await fenetre.getByRole('button', { name: 'Fermer AirVPN', exact: true }).press('Escape');
           await fenetre.waitFor({ state: 'hidden' });

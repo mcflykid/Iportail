@@ -60,6 +60,12 @@ Côté navigateur, les sources visibles démarrent toutes ensemble au premier pa
 
 Le cache de l’historique Tautulli, auparavant sans limite d’âge, suit désormais la borne commune de dix minutes. Le panneau Diagnostic attend le renouvellement déjà lancé et signale une source en échec, même lorsque sa dernière valeur vient d’être servie. Le banc `outils/banc/latence-widgets.mjs` mesure ce contrat avec des délais fictifs. Il ne remplace pas une mesure sur le matériel du propriétaire.
 
+## Arrêt des collectes
+
+À la fermeture d’une application, `fermer()` suspend les nouvelles collectes, attend celles déjà en vol, puis arrête la supervision et les modules ; le retour de la fonction garantit qu’aucune écriture ne survient ensuite. Le même ordre s’applique à l’arrêt du serveur. Une nouvelle application réactive les collectes partagées.
+
+Les lectures de fond comptent dans le plafond AirVPN de douze lectures sur dix minutes. Une lecture expirée est servie immédiatement, puis son renouvellement reste soumis au même plafond ; le test attend ce renouvellement avant de compter, sans abaisser l’exigence.
+
 ## Applications et widgets associés
 
 Chaque famille de widgets possède une icône d’application dans la bibliothèque. Les services externes conservent leur destination configurée. Les nouveaux écrans de consultation réutilisent les sources déjà collectées par le portail et restent des modules retirables. Les icônes d’app sont uniques dans les pages, dossiers et dock ; les widgets peuvent être répétés. La taille bornée du document et la validation des placements restent appliquées.
@@ -101,3 +107,13 @@ L’App Store devient une app privée avec son icône. Il réutilise le catalogu
 Réglages suit la grammaire de Réglages Système (conception : `docs/superpowers/specs/2026-12-01-refonte-reglages-design.md`). La carte Administrateur, en tête, ouvre Compte et sécurité, où se trouve « Se déconnecter » ; l’interrupteur « Pages privées » la suit. Les rubriques forment quatre groupes : Système, Attention (Notifications, Activité), Sécurité (Journal) et Contenus (Apps, Conteneurs). Compte et sécurité n’a plus de ligne dans les groupes mais reste trouvable par la recherche. Chaque rubrique a un pictogramme unique ; les flèches haut et bas passent d’une rubrique à l’autre. La fenêtre Réglages visiteur garde sa carte avec « Se déconnecter » (1er décembre 2026, décision du propriétaire).
 
 Les panneaux faits de listes groupées se répartissent sur deux colonnes dès que le panneau a 760 px utiles ; l’en-tête de niveau 1 est une bande compacte sur toute la largeur. Un réglage enregistré dans le navigateur porte la pastille « Cet appareil » ; un réglage imposé par le serveur porte « Géré par le serveur », avec sa raison en infobulle.
+
+## Contrôle de publication
+
+`outils/verifier-publication.mjs` signale le plan du réseau réel (192.168.0.x, passerelle comprise) dans tous les fichiers suivis, tests compris. Les dossiers `test/` et `modules/<id>/tests/` n’admettent que des plans privés fictifs listés dans l’outil (10.0.0.x, 10.20.30.x, 10.99.x.x, 192.168.1.x, 192.168.10.x, 192.168.42.x et 192.168.99.x), car le code Freebox, les filtres de destination et l’Atelier n’acceptent ou ne refusent que des IPv4 privées. Un nouveau plan s’ajoute à cette liste après vérification. Ailleurs, toute adresse privée reste signalée. Quand le code accepte n’importe quelle adresse, les tests utilisent les plages de documentation (192.0.2.x, 198.51.100.x, 203.0.113.x, 2001:db8::/32) et des MAC administrées localement. Une valeur de remplacement ne reprend pas le dernier octet d’une adresse réelle.
+
+Un courriel n’est pas signalé lorsque son domaine est réservé par les RFC 2606 et 6761 (`.test`, `.example`, `.invalid`, `.localhost`, `example.com`, `example.net`, `example.org`) : aucune boîte réelle ne peut y exister. Les textes de licence tiers (`licences/*.txt`, `LICENSE`, `NOTICE`, `COPYING`) sont recopiés à l’identique, y compris le contact de l’auteur dans l’avis de copyright exigé par leur licence. Le test `test/verifier-publication.test.js` exige zéro constat sur le dépôt : la suite Node bloque désormais toute nouvelle donnée signalée, au lieu de la découvrir au moment de la publication.
+
+## AirVPN : session suivie
+
+Aucun nom d’appareil n’est codé en dur. Par défaut, la fenêtre suit la session AirVPN de la connexion Gluetun, reconnue à son IP de sortie. Si cette IP est inconnue, elle suit la première session du compte ; si elle est connue et qu’aucune session ne la porte, aucune session n’est suivie. Plusieurs sessions sur la même IP de sortie restent ambiguës et aucune n’est désignée. Le réglage « Appareil suivi », vide par défaut, épingle un appareil précis ; il n’a alors pas de repli.
