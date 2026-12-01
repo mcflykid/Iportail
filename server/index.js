@@ -138,6 +138,8 @@ export function creerApplication(opts = {}) {
   const envSources = coffre ? creerEnvironnementPrive(env, coffre) : env;
   const contexteModules = { racine: racineModules, env, dossierDonnees, journal, versionWeb, versionPortail: paquet.version,
     lireAdresseFreebox: () => envSources.FREEBOX_URL,
+    lireCleGluetun: () => envSources.GLUETUN_API_KEY,
+    lireCleAirvpn: () => coffre?.lire('AIRVPN_API_KEY'),
     coffreAtelier3d: coffre?.materielAtelier3d,
     coffreCompteAtelier3d: coffre && !existsSync(chemins.atelierCompte) ? coffre.compteAtelier3d : null };
   const modules = creerModules({ ...contexteModules, manifestes, publicSeulement: role === 'public',

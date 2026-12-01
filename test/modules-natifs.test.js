@@ -31,6 +31,7 @@ const ASSETS = Object.fromEntries(await Promise.all(IDS.map(async id => {
 const ROUTES = {
   freebox: '/admin/api/prive/freebox/interface',
   synology: '/admin/api/prive/synology/dsm',
+  airvpn: '/admin/api/prive/airvpn/etat',
   maison: '/admin/api/prive/maison/activite',
   actualites: '/admin/api/prive/actualites/articles', fichiers: '/admin/api/prive/fichiers/liste',
 };
@@ -208,7 +209,11 @@ async function preparerModules(dossier, { retirer = [], desactiver = [] } = {}) 
   await mkdir(join(dossier, 'server', 'stockage'), { recursive: true });
   await cp(join(PROJET, 'server', 'stockage', 'reprise-coffre.js'), join(dossier, 'server', 'stockage', 'reprise-coffre.js'));
   await mkdir(join(dossier, 'server', 'prive', 'sources'), { recursive: true });
-  for (const nom of ['natif-http.js','http.js']) await cp(join(PROJET,'server','prive','sources',nom), join(dossier,'server','prive','sources',nom));
+  for (const nom of ['natif-http.js','http.js','destinations.js']) await cp(join(PROJET,'server','prive','sources',nom), join(dossier,'server','prive','sources',nom));
+  await mkdir(join(dossier, 'server', 'sources'), { recursive: true });
+  await cp(join(PROJET, 'server', 'sources', 'commun.js'), join(dossier, 'server', 'sources', 'commun.js'));
+  await mkdir(join(dossier, 'server', 'medias'), { recursive: true });
+  for (const nom of ['http.js', 'secret.js']) await cp(join(PROJET, 'server', 'medias', nom), join(dossier, 'server', 'medias', nom));
   await mkdir(join(dossier, 'web', 'public'), { recursive: true });
   await cp(join(PROJET, 'web', 'public', 'cadences-sources.js'), join(dossier, 'web', 'public', 'cadences-sources.js'));
   await mkdir(racine, { recursive: true });
@@ -291,6 +296,18 @@ test('les apps natives s’ouvrent par leurs routes et leurs assets de portée p
   assert.equal((await fetch(`${port.publique}/app/modules/hp/hp.js`)).status, 404, 'HP reste absent du serveur public');
   assert.equal((await fetch(port.publique + '/api/actualites')).status, 200, 'Actualités garde sa route publique');
   assert.equal((await fetch(port.admin + ROUTES.maison, { headers: { cookie: port.cookie } })).status, 200);
+  const airvpn = ROUTES.airvpn;
+  assert.equal((await fetch(port.admin + airvpn)).status, 401);
+  assert.equal((await fetch(port.publique + airvpn, { headers: { cookie: port.cookie } })).status, 404);
+  const vpn = await fetch(port.admin + airvpn, { headers: { cookie: port.cookie } });
+  assert.equal(vpn.status, 200);
+  assert.equal(vpn.headers.get('cache-control'), 'private, no-store');
+  assert.equal((await vpn.json()).compte.etat, 'non-configure');
+  const client = await fetch(port.admin + '/admin/api/prive/airvpn/client?cible=https://exemple.test', {
+    headers: { cookie: port.cookie }, redirect: 'manual',
+  });
+  assert.equal(client.status, 302);
+  assert.equal(client.headers.get('location'), 'https://airvpn.org/client/');
   assert.notEqual((await fetch(port.admin + '/admin/api/prive/enedis', { headers: { cookie: port.cookie } })).status, 404,
     'la lecture Enedis est aussi utilisée par le widget partagé');
   assert.equal((await fetch(port.admin + ROUTES.fichiers + '?chemin=', { headers: { cookie: port.cookie } })).status, 200);
