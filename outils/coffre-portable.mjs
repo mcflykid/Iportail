@@ -56,7 +56,7 @@ try {
       const compteHistorique = Boolean(lstatSync(cheminsDonnees(dossier).auth, { throwIfNoEntry: false }));
       const outil = creerPortabiliteCoffre(coffre, env, { compteHistorique });
       if (action === 'exporter') {
-        const { archive, nombre } = await outil.exporter(phrase);
+        const { archive, nombre } = await outil.exporter(phrase, { inclureCompte: true });
         const fd = await open(fichier, 'wx', 0o600);
         try { await fd.writeFile(archive); await fd.sync(); }
         finally { await fd.close(); }

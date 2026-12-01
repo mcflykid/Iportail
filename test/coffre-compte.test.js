@@ -38,7 +38,7 @@ test('migre le compte ancien et transfère son accès sans les sessions', async 
   const reprise = creerAuth({ dossierDonnees: dossier, coffre: source, journal() {} });
   assert.equal(await reprise.verifier(motDePasse, totpCode(secret, pas() + 1), utilisateur), true);
   assert.equal(await reprise.verifier(motDePasse, secours[0], utilisateur), true);
-  const { archive } = await creerPortabiliteCoffre(source, {}).exporter(phrase);
+  const { archive } = await creerPortabiliteCoffre(source, {}).exporter(phrase, { inclureCompte: true });
   assert.ok([motDePasse, secret, secours[0], session.jeton].every(valeur => !archive.includes(valeur)));
   const destination = join(dossier, 'vierge');
   const coffre = creerCoffre({ dossier: destination, env: {} });
@@ -59,7 +59,7 @@ test('la restauration depuis une session garde le compte de l’installation cib
   const source = creerCoffre({ dossier: join(dossier, 'source'), env: {} });
   await installer(join(dossier, 'source'), source);
   source.ecrire('RADARR_API_KEY', 'jeton-fictif-pour-test');
-  const { archive } = await creerPortabiliteCoffre(source, {}).exporter(phrase);
+  const { archive } = await creerPortabiliteCoffre(source, {}).exporter(phrase, { inclureCompte: true });
   const cible = creerCoffre({ dossier: join(dossier, 'cible'), env: {} });
   await installer(join(dossier, 'cible'), cible);
   const compte = cible.lire(CLE_COMPTE_ADMIN);
@@ -85,7 +85,7 @@ test('une installation de production refuse un compte sans double authentificati
     journal: m => journaux.push(m) });
   const code = /: ([A-Z0-9]{4}-[A-Z0-9]{4})/.exec(journaux[0])?.[1];
   assert.ok((await auth.installer(code, motDePasse, utilisateur)).ok);
-  const { archive } = await creerPortabiliteCoffre(source, {}).exporter(phrase);
+  const { archive } = await creerPortabiliteCoffre(source, {}).exporter(phrase, { inclureCompte: true });
   const coffre = creerCoffre({ dossier: join(dossier, 'cible'), env: {} });
   const outil = creerPortabiliteCoffre(coffre, { NODE_ENV: 'production', EXIGER_2FA: '0' });
   const plan = await outil.apercu(archive, phrase);

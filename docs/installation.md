@@ -33,7 +33,7 @@ Pour sélectionner une intégration qui lit un dossier, déclarez un volume déd
 3. Dans **Réglages → Sécurité → Coffre**, choisissez l’archive et saisissez le mot de passe de l’installation cible et la phrase de l’archive. Sélectionnez **Vérifier le fichier**. Vérifiez la liste des valeurs à restaurer.
 4. Si l’aperçu indique un conflit, corrigez la configuration cible ou utilisez un volume neuf. L’import ne remplace aucune valeur différente. Pour confirmer, ressaisissez le mot de passe et la phrase, puis sélectionnez **Restaurer le coffre**. Redémarrez Iportail et vérifiez les intégrations restaurées.
 
-L’archive v1 utilise scrypt avec un sel aléatoire et AES-256-GCM. Elle transporte les entrées utilisables déjà enregistrées dans le coffre, indépendamment de la clé de l’installation d’origine. Les alias Lumières repris dans le coffre sont inclus. L’import dans Réglages garde le compte administrateur de l’installation cible. L’historique, les médias et les réglages qui résident encore hors du coffre se reprennent selon le [guide du volume](sauvegarde-volume.md).
+L’archive v1 utilise scrypt avec un sel aléatoire et AES-256-GCM. Elle transporte les entrées utilisables déjà enregistrées dans le coffre, indépendamment de la clé de l’installation d’origine. Les alias Lumières repris dans le coffre sont inclus. L’export dans Réglages exclut le compte administrateur et l’import y garde le compte de l’installation cible. L’historique, les médias et les réglages qui résident encore hors du coffre se reprennent selon le [guide du volume](sauvegarde-volume.md).
 
 ### Utiliser l’outil du conteneur
 
@@ -47,7 +47,7 @@ DATA_DIR=/donnees node outils/coffre-portable.mjs importer /transfert/coffre.ipc
 
 La commande d’export exige un nom de fichier neuf. La commande d’aperçu de la cible renvoie l’empreinte à passer à l’import. Relancez l’aperçu si la configuration a changé. Un nouvel import de la même archive après vérification retrouve les valeurs identiques et ne les réécrit pas.
 
-Pour reprendre le compte administrateur d’origine, faites l’aperçu puis l’import hors ligne **avant le premier démarrage** de la destination. Le volume cible doit être vierge de tout compte. Gardez le mot de passe du compte d’origine et son application d’authentification. En production, la restauration accepte un compte dont le second facteur était déjà confirmé. Les sessions restent propres à l’installation et la première connexion exige une nouvelle authentification.
+Pour reprendre le compte administrateur d’origine, exportez d’abord le coffre avec l’outil du conteneur sur l’installation d’origine arrêtée. Faites l’aperçu puis l’import hors ligne **avant le premier démarrage** de la destination. Le volume cible doit être vierge de tout compte. Gardez le mot de passe du compte d’origine et son application d’authentification. En production, la restauration accepte un compte dont le second facteur était déjà confirmé. Les sessions restent propres à l’installation et la première connexion exige une nouvelle authentification.
 
 ## Construire une image allégée
 

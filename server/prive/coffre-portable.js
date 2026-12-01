@@ -156,9 +156,11 @@ export function creerPortabiliteCoffre(coffre, env, { compteHistorique = false }
     return { ...plan, empreinte };
   }
   return {
-    async exporter(phrase) {
-      const valeurs = Object.fromEntries(coffre.noms().sort().filter(nom => transportable(nom) && coffre.nomValide(nom)).map(nom => [nom, coffre.lire(nom)]));
-      return { archive: await chiffrer({ valeurs, destinations: origines(valeurs, lire) }, phrase), nombre: Object.keys(valeurs).length };
+    async exporter(phrase, { inclureCompte = false } = {}) {
+      const noms = coffre.noms().sort().filter(nom => transportable(nom) && coffre.nomValide(nom) &&
+        (nom !== CLE_COMPTE_ADMIN || inclureCompte));
+      const valeurs = Object.fromEntries(noms.map(nom => [nom, coffre.lire(nom)]));
+      return { archive: await chiffrer({ valeurs, destinations: origines(valeurs, lire) }, phrase), nombre: noms.length };
     },
     async apercu(archive, phrase, secret) {
       return examiner(await dechiffrer(archive, phrase), archive, secret);
