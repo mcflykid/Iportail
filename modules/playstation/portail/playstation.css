@@ -1,8 +1,12 @@
-/* Styles propres à l’app PlayStation : tout est préfixé ps- ou limité à .ps-fenetre. */
+/* Styles propres à l’app PlayStation : tout est préfixé ps- ou limité à .ps-fenetre.
+   Identité (étude iportail-7) : bleu indigo sur le socle iOS commun. L’accent remplace celui du socle dans la fenêtre ;
+   le bandeau de profil reste d’un indigo moyen, plus lumineux que celui de Xbox, pour distinguer les consoles sans couleur. */
 .ps-fenetre {
-  --app-accent:#0b57d0;
-  --ps-hero-a:#0a3a9e;
-  --ps-hero-b:#2a7bff;
+  --accent:#284ca0;
+  --accent-plein:#284ca0;
+  --focus:#284ca0;
+  --ps-hero-a:#284ca0;
+  --ps-hero-b:#3b62c4;
   --ps-carte:#fff;
   --ps-bleu-doux:#e6efff;
   --ps-ok:#0d7a3e;
@@ -15,14 +19,11 @@
 }
 
 body.sombre .ps-fenetre {
-  --app-fond:#0b1226;
-  --app-surface:#141d38;
-  --app-filet:#26335a;
-  --app-texte:#eef2ff;
-  --app-secondaire:#aab6d6;
-  --app-accent:#7fb0ff;
-  --ps-hero-a:#0d2a78;
-  --ps-hero-b:#1f5fd9;
+  --accent:#adbeff;
+  --accent-plein:#4466cc;
+  --focus:#adbeff;
+  --ps-hero-a:#1d3a85;
+  --ps-hero-b:#2f55b0;
   --ps-carte:#141d38;
   --ps-bleu-doux:#1b2a55;
   --ps-ok:#5fd68f;
@@ -33,7 +34,7 @@ body.sombre .ps-fenetre {
   --ps-bronze:#e09a6a;
 }
 
-.ps-fenetre .app-source-barre { background:var(--ps-carte); }
+.ps-fenetre .app-source-barre { background:var(--ps-carte); min-height: var(--entete-app); box-sizing:border-box; }
 .ps-fenetre .app-source-barre button:disabled { opacity:.5; cursor:default; }
 
 .ps-corps { flex:1; min-height:0; display:flex; flex-direction:column; }
