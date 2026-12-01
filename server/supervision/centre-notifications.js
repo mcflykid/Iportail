@@ -296,6 +296,32 @@ const TYPES_SECURITE = JSON.stringify(SOURCES_NOTIFICATIONS.securite.types);
 // Sort Discord d’une entrée : nom de salon (même forme que ALIAS_SUPERVISION) ou raison du non-envoi. Jamais une adresse.
 const SORT_DISCORD = /^[a-z][a-z0-9-]{0,31}$/;
 const sortDiscordValide = (sort) => typeof sort === 'string' && SORT_DISCORD.test(sort) ? sort : null;
+
+// Pause des envois Discord d’une source pendant une maintenance (la collecte et l’historique continuent).
+export const DUREES_PAUSE = Object.freeze({ '30min': 1_800_000, '1h': 3_600_000, '4h': 14_400_000, '8h': null });
+export const PAUSE_MAX = 86_400_000;
+const PARIS_COMPLET = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit',
+  day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
+// Instant UTC de l’heure civile de Paris (année, mois, jour, heure) : décalage relu à cet instant, changement d’heure compris.
+function instantParis(annee, mois, jour, heure) {
+  const naif = Date.UTC(annee, mois - 1, jour, heure);
+  const decalage = (date) => {
+    const p = Object.fromEntries(PARIS_COMPLET.formatToParts(date).map(({ type, value }) => [type, Number(value)]));
+    return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - date;
+  };
+  return naif - decalage(naif - decalage(naif));
+}
+export function echeancePause(duree, date) {
+  if (typeof duree !== 'string' || !Object.hasOwn(DUREES_PAUSE, duree) || !Number.isSafeInteger(date)) return null;
+  if (DUREES_PAUSE[duree] !== null) return date + DUREES_PAUSE[duree];
+  const p = Object.fromEntries(PARIS_COMPLET.formatToParts(date).map(({ type, value }) => [type, Number(value)]));
+  let huit = instantParis(p.year, p.month, p.day, 8);
+  if (huit <= date) huit = instantParis(p.year, p.month, p.day + 1, 8);
+  return Math.min(huit, date + PAUSE_MAX);
+}
+export const sourceNotification = (type) => SOURCE_PAR_TYPE[type] ?? null;
+// Sort Discord à enregistrer : le salon choisi, sinon la raison de l’absence d’envoi.
+export const sortDiscord = (choix) => choix?.alias ?? (choix?.pause ? 'pause' : choix?.silence ? 'silence' : 'aucun');
 const reglageDefaut = { autoriser: true, banniere: true, pastille: true, discord: null, alias: null, regroupement: 'auto', gravite: 'info' };
 
 export function decrireSourcesNotifications(typesDisponibles) {

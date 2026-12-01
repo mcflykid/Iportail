@@ -14,8 +14,8 @@ import { lireInfosDisques, MAX_DISQUES_SUPERVISION } from './sources/disques.js'
 import { lireCapacitesVolumes } from './supervision/collecte.js';
 import { temperatureFreebox } from './prive/sources/freebox-native.js';
 import {
-  choixNotification, creerCentreNotifications, decrireApplicationsNotifications, decrireSourcesNotifications, decrireThemesNotifications, enSilence,
-  graviteNotification, presenterNotifications, SOURCES_NOTIFICATIONS, texteNotification,
+  choixNotification, creerCentreNotifications, decrireApplicationsNotifications, decrireSourcesNotifications, decrireThemesNotifications, echeancePause, enSilence,
+  graviteNotification, presenterNotifications, sortDiscord, sourceNotification, SOURCES_NOTIFICATIONS, texteNotification,
 } from './supervision/centre-notifications.js';
 import { creerLecteurHoteSupervision } from './supervision/hote.js';
 import { noterJournal } from './supervision/journal.js';
@@ -259,8 +259,30 @@ export function creerCycleSupervision({
     disque: env.SUPERVISION_DISQUE, volume: env.SUPERVISION_VOLUME, fichierEtat: supervisionCompteurs,
   }) : null);
   const configuration = () => lireConfiguration?.() ?? { supervision: lireReglages?.() };
-  const acheminement = (nom, gravite, date, options) =>
-    choixNotification(configuration(), nom, destinations, { gravite, date, ...options });
+  // Pauses par source : base de supervision (elles survivent à un redémarrage) et reflet en mémoire.
+  let pauses = null;
+  function lirePauses() {
+    if (pauses) return pauses;
+    pauses = new Map();
+    try {
+      avecBase((db) => {
+        db.exec('CREATE TABLE IF NOT EXISTS pauses_notifications (source TEXT PRIMARY KEY, jusqua INTEGER NOT NULL) STRICT');
+        for (const { source, jusqua } of db.prepare('SELECT source, jusqua FROM pauses_notifications').all()) {
+          if (Object.hasOwn(SOURCES_NOTIFICATIONS, source) && source !== 'securite' && Number.isSafeInteger(jusqua)) pauses.set(source, jusqua);
+        }
+      });
+    } catch { avertir(); }
+    return pauses;
+  }
+  const sourceEnPause = (type, date) => {
+    const source = sourceNotification(type);
+    return Boolean(source && source !== 'securite' && (lirePauses().get(source) ?? -Infinity) > date);
+  };
+  // Une source en pause garde tout sauf son salon Discord.
+  const acheminement = (nom, gravite, date, options) => {
+    const choix = choixNotification(configuration(), nom, destinations, { gravite, date, ...options });
+    return choix.alias && sourceEnPause(nom, date) ? { ...choix, alias: null, pause: true } : choix;
+  };
   const derniereSecurite = new Map(), dernierBilanManuel = new Map();
 
   function avecBase(action) {
@@ -531,6 +553,8 @@ export function creerCycleSupervision({
     },
     noterDiscord(db, { type, variante, gravite, date }) {
       const choix = actif ? acheminement(type, gravite, date) : null;
+      // Le sort (salon ou raison) accompagne l’entrée de l’historique ajoutée juste avant.
+      try { creerCentreNotifications(db).noterDiscord(type, date, sortDiscord(choix)); } catch { avertir(); }
       if (!choix?.alias) return false;
       // Un nouvel appareil est une information : une ligne du journal d’activité (sans nom ni adresse) plutôt qu’un message isolé.
       if (type === 'nouvel-appareil' && variante !== 'test' && choix.alias.endsWith('-logs')) {
@@ -544,6 +568,39 @@ export function creerCycleSupervision({
       return { entrees: avecCentre((centre) => presenterNotifications(centre.lire(date), configuration(), date)) };
     },
     // Même règle que le volet : entrées du centre non lues (les masquées n’y figurent pas).
+    // App Notifications : historique complet des 7 jours, pauses en cours, lecture et effacement groupés.
+    lireHistorique() {
+      const date = horloge();
+      return { entrees: avecCentre((centre) => centre.historique(date)), pauses: this.pauses(date) };
+    },
+    marquerLues(ids) { avecCentre((centre) => centre.marquerSelection(ids)); },
+    effacerHistorique(ids) { avecCentre((centre) => centre.effacerSelection(ids)); },
+    pauses(date = horloge()) {
+      return [...lirePauses()].filter(([, jusqua]) => jusqua > date).map(([source, jusqua]) => ({ source, jusqua }))
+        .sort((a, b) => a.source.localeCompare(b.source));
+    },
+    // Renvoie l’échéance, ou null si la source ou la durée est refusée (la sécurité ne se met jamais en pause).
+    mettreEnPause(source, duree, date = horloge()) {
+      if (typeof source !== 'string' || !Object.hasOwn(SOURCES_NOTIFICATIONS, source) || source === 'securite') return null;
+      const jusqua = echeancePause(duree, date);
+      if (jusqua === null) return null;
+      avecBase((db) => {
+        db.exec('CREATE TABLE IF NOT EXISTS pauses_notifications (source TEXT PRIMARY KEY, jusqua INTEGER NOT NULL) STRICT');
+        db.prepare('DELETE FROM pauses_notifications WHERE jusqua <= ?').run(date);
+        db.prepare('INSERT OR REPLACE INTO pauses_notifications (source, jusqua) VALUES (?, ?)').run(source, jusqua);
+      });
+      lirePauses().set(source, jusqua);
+      return { source, jusqua };
+    },
+    reprendre(source) {
+      if (typeof source !== 'string' || !lirePauses().has(source)) return false;
+      avecBase((db) => {
+        db.exec('CREATE TABLE IF NOT EXISTS pauses_notifications (source TEXT PRIMARY KEY, jusqua INTEGER NOT NULL) STRICT');
+        db.prepare('DELETE FROM pauses_notifications WHERE source = ?').run(source);
+      });
+      lirePauses().delete(source);
+      return true;
+    },
     compterNonLues() {
       return this.lireCentre().entrees.filter((entree) => entree.centre !== false && !entree.lu).length;
     },
