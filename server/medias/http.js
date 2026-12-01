@@ -4,7 +4,7 @@ const TYPES_JSON = ['application/json'];
 const TYPES_IMAGE = ['image/jpeg', 'image/png', 'image/webp'];
 
 // typesJson : par défaut « application/json » seulement. Gluetun répond du JSON avec l'en-tête « text/plain » : on l'autorise pour lui seul.
-export function creerClient(adresse, fichierSecret, valeurSecret, { typesJson = TYPES_JSON } = {}) {
+export function creerClient(adresse, fichierSecret, valeurSecret, { typesJson = TYPES_JSON, appeler = fetch } = {}) {
   async function ouvrir() {
     const base = new URL(adresse);
     if (!['http:', 'https:'].includes(base.protocol) || base.username || base.password || base.search || base.hash) {
@@ -16,11 +16,11 @@ export function creerClient(adresse, fichierSecret, valeurSecret, { typesJson = 
     return {
       secret,
       async json(chemin, options, signal) {
-        const { octets } = await recevoir(racine + chemin, options, signal, typesJson, 1024 * 1024);
+        const { octets } = await recevoir(appeler, racine + chemin, options, signal, typesJson, 1024 * 1024);
         return JSON.parse(octets.toString('utf8'));
       },
       async image(chemin, options) {
-        return recevoir(racine + chemin, options, AbortSignal.timeout(4000), TYPES_IMAGE, 768 * 1024);
+        return recevoir(appeler, racine + chemin, options, AbortSignal.timeout(4000), TYPES_IMAGE, 768 * 1024);
       },
     };
   }
@@ -28,10 +28,10 @@ export function creerClient(adresse, fichierSecret, valeurSecret, { typesJson = 
   return adresse && (fichierSecret || valeurSecret?.trim()) ? ouvrir : null;
 }
 
-async function recevoir(url, options, signal, types, limite) {
+async function recevoir(appeler, url, options, signal, types, limite) {
   const controle = new AbortController();
   try {
-    const reponse = await fetch(url, {
+    const reponse = await appeler(url, {
       ...options,
       headers: { accept: types.join(', '), ...options.headers },
       redirect: 'error',

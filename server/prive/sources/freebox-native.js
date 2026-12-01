@@ -1,3 +1,4 @@
+import { creerTransportPrive } from './destinations.js';
 import { createHmac } from 'node:crypto';
 import { texteAppareil } from './appareils-riches.js';
 import {
@@ -36,11 +37,11 @@ function api(adresse, appeler) {
   };
 }
 
-export function creerAutorisationFreebox(env, coffre, appeler = fetch, horloge = Date.now) {
+export function creerAutorisationFreebox(env, coffre, appeler, horloge = Date.now) {
   let attente, enCours;
   const avancer = async () => {
     if (!coffre || !env.FREEBOX_URL) throw Object.assign(new Error('Adresse Freebox absente'), { statut: 400 });
-    const requete = api(env.FREEBOX_URL, appeler);
+    const requete = api(env.FREEBOX_URL, appeler ?? creerTransportPrive(env.FREEBOX_URL));
     if (attente && (attente.fin < horloge() || attente.adresse !== env.FREEBOX_URL)) attente = null;
     if (!attente) {
       const adresse = env.FREEBOX_URL;
@@ -77,10 +78,10 @@ export function temperatureFreebox(systeme) {
   return valeurs.length ? Math.max(...valeurs) : null;
 }
 
-export function creerLecteurFreeboxNatif(env, appeler = fetch) {
+export function creerLecteurFreeboxNatif(env, appeler) {
   if (!env.FREEBOX_URL || !jetonValide(env.FREEBOX_APP_TOKEN)) return null;
   const base = adresseNative(env.FREEBOX_URL);
-  const requete = api(base, appeler);
+  const requete = api(base, appeler ?? creerTransportPrive(base));
   const appToken = env.FREEBOX_APP_TOKEN;
   let session, permissions, datePermissions;
   const refus = new Map(), lectures = new Map();
