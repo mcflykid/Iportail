@@ -276,7 +276,7 @@ export function ouvrirApp({ source, autorise = () => document.body.classList.con
   dialogue.addEventListener('close', () => {
     // Une installation redessine l’accueil : l’icône qui a ouvert l’App Store a pu être remplacée. Le focus revient à la nouvelle.
     if (!lanceur?.isConnected && !dialogue.open) {
-      document.querySelector('#pages [data-systeme="appstore"], #dock [data-systeme="appstore"]')?.focus({ preventScroll: true });
+      document.querySelector('#dock [data-systeme="appstore"]')?.focus({ preventScroll: true });
     }
     dialogue.remove();
   }, { once: true });
