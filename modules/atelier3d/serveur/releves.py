@@ -4,6 +4,7 @@ from collections import Counter
 from datetime import datetime, timezone
 
 from ace_telemetry import ace2_pro_telemetry
+from etat_impression import EtatImpression
 
 MODELES_KOBRA = {"kobra s1", "kobra s1 combo"}
 MODELES_ACE = {"ace pro": "ACE Pro", "ace 2 pro": "ACE 2 Pro"}
@@ -65,6 +66,7 @@ def slots(ligne, modele):
 class Releves:
     def __init__(self, horloge=date):
         self.horloge = horloge
+        self.etat_impression = EtatImpression()
         self.machine = {}
         self.ace = {}
         self.inventaire = "inventaire_inconnu"
@@ -102,7 +104,10 @@ class Releves:
             self.machine.pop("statut", None)
         if statut not in ("en_cours", "en_pause"):
             self.machine.pop("progression_pct", None)
-        self.noter(self.machine, "cloud_http" if details else "cloud_catalogue", instant, statut=statut,
+        reference = chiffre(projet.get("id", projet.get("taskid")))
+        phase = self.etat_impression.cloud(statut, reference if reference and reference > 0 else None,
+                                          chiffre(projet.get("print_status")), instant)
+        self.noter(self.machine, "cloud_http" if details else "cloud_catalogue", instant, statut=phase,
                    progression_pct=borne(chiffre(projet.get("progress")), 0, 100)
                    if statut in ("en_cours", "en_pause") else None)
         if etat == 1:
@@ -131,6 +136,9 @@ class Releves:
             return
         kind, action, state = (rapport.get(k) for k in ("type", "action", "state"))
         instant = self.horloge()
+        if kind == "print" and isinstance(action, str) and isinstance(state, str):
+            phase = self.etat_impression.mqtt(action, state, chiffre(data.get("taskid")), instant)
+            self.noter(self.machine, "cloud_mqtt", instant, statut=phase)
         impression = kind == "print" and action in ("update", "start") and state == "updated"
         if kind in ("tempature", "fan") or impression:
             self.temperatures(data, "cloud_mqtt", instant)

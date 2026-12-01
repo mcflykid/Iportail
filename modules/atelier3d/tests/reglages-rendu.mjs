@@ -62,7 +62,9 @@ try {
             etat: 'disponible', profil: 'profil_disponible', compte_associe: compte, version: '0.2.23',
             derniere_actualisation: recent, derniere_lecture: maintenant, relecture_s: 30,
             imprimantes: [{ id, nom: 'Kobra S1 · 1' }, { id: 'b'.repeat(32), nom: 'Kobra S1 · 2' }],
-            imprimante: selection, machine: { buse_c: mesure(20, recent), plateau_c: mesure(19, ancien),
+            imprimante: selection, machine: {
+              statut: { ...mesure('nivellement', recent), source: 'cloud_mqtt' },
+              buse_c: mesure(20, recent), plateau_c: mesure(19, ancien),
               ...(selection && { progression_pct: mesure(42, recent) }),
               impressions_total: mesure(0, recent), impressions_minutes: mesure(125, recent), filament_kg: mesure(.85, recent) },
             ace: { boitiers: [{ modele: 'ACE 2 Pro', mesures: {
@@ -97,6 +99,10 @@ try {
         const activer = cible => width < 1000 ? cible.tap() : cible.click();
         await activer(page.locator('#ouvrir'));
         const suivi = page.locator('.atelier3d-grille');
+        const etatImpression = suivi.getByText('État', { exact: true }).locator('..');
+        await etatImpression.getByText('Nivellement', { exact: true }).waitFor();
+        await etatImpression.getByText(/Télémétrie MQTT/).waitFor();
+        assert.equal(await etatImpression.evaluate(n => n.scrollWidth <= n.clientWidth), true);
         await suivi.getByText('ACE 2 Pro', { exact: true }).waitFor();
         for (const index of [0, 1]) {
           const dates = suivi.locator('section').nth(index).locator('time');

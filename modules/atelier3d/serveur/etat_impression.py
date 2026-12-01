@@ -1,0 +1,77 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""États d'impression connus dans les rapports Anycubic."""
+from datetime import datetime
+
+PHASES_HTTP = {
+    1: "en_cours",
+    2: "terminee",
+    3: "arretee",
+    4: "telechargement",
+    5: "verification",
+    6: "prechauffage",
+    7: "tranchage",
+    9: "nivellement",
+}
+PHASES_MQTT = {
+    ("start", "downloading"): "telechargement",
+    ("start", "checking"): "verification",
+    ("start", "preheating"): "prechauffage",
+    ("start", "nozzle_purging"): "preparation",
+    ("start", "nozzle_heating"): "prechauffage",
+    ("start", "hotbed_heating"): "prechauffage",
+    ("start", "nozzle_wiping"): "preparation",
+    ("start", "auto_leveling"): "nivellement",
+    ("start", "z_offset_calibrating"): "nivellement",
+    ("start", "printing"): "en_cours",
+    ("start", "finished"): "terminee",
+    ("pause", "pausing"): "pause_en_cours",
+    ("pause", "paused"): "en_pause",
+    ("resume", "resuming"): "reprise_en_cours",
+    ("resume", "resumed"): "en_cours",
+    ("start", "stopping"): "arret_en_cours",
+    ("stop", "stopping"): "arret_en_cours",
+    ("start", "stoped"): "arretee",
+    ("stop", "stoped"): "arretee",
+}
+TERMINAUX = {"terminee", "arretee"}
+
+
+class EtatImpression:
+    def __init__(self):
+        self.projet = None
+        self.phase_mqtt = None
+        self.fin = None
+
+    def cloud(self, statut, projet, phase_http, instant):
+        if statut not in ("en_cours", "en_pause"):
+            self.projet = None
+            self.phase_mqtt = None
+            return statut
+        # Le catalogue ne fournit pas de projet. Un relevé partiel ne doit
+        # effacer ni la phase détaillée ni l’association MQTT existante.
+        if projet is None:
+            return statut if self.projet is None else None
+        if projet != self.projet:
+            self.projet = projet
+            self.phase_mqtt = None
+        if self.fin and projet == self.fin[0]:
+            return PHASES_HTTP.get(phase_http) if PHASES_HTTP.get(phase_http) in TERMINAUX else None
+        if self.phase_mqtt:
+            age = datetime.fromisoformat(instant) - datetime.fromisoformat(self.phase_mqtt)
+            if age.total_seconds() < 60:
+                return None  # Garder le relevé MQTT avec sa provenance et son heure.
+        phase = PHASES_HTTP.get(phase_http, statut)
+        if phase in TERMINAUX:
+            self.fin = (projet, phase)
+            return phase
+        return statut if statut == "en_pause" else phase
+
+    def mqtt(self, action, etat, projet, instant):
+        if self.projet is None or projet != self.projet or (self.fin and projet == self.fin[0]):
+            return None
+        phase = PHASES_MQTT.get((action, etat))
+        if phase:
+            self.phase_mqtt = instant
+            if phase in TERMINAUX:
+                self.fin = (projet, phase)
+        return phase

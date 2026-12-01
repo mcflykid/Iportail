@@ -28,6 +28,10 @@ const MQTT = {
 const MACHINE = {
   au_repos: 'Au repos', en_cours: 'Impression en cours', en_pause: 'En pause',
   hors_ligne: 'Hors ligne', erreur: 'Erreur signalée',
+  telechargement: 'Téléchargement du fichier', verification: 'Vérification',
+  preparation: 'En préparation', prechauffage: 'Préchauffage', nivellement: 'Nivellement',
+  tranchage: 'Tranchage', pause_en_cours: 'Mise en pause', reprise_en_cours: 'Reprise en cours',
+  arret_en_cours: 'Arrêt en cours', arretee: 'Impression arrêtée', terminee: 'Impression terminée',
 };
 const IMPRESSIONS = {
   preparation: 'En préparation', en_cours: 'En cours', terminee: 'Terminée', arretee: 'Arrêtée',
