@@ -1,8 +1,8 @@
-import { el } from '/app/dom.js';
+import { el, svg } from '/app/dom.js';
 import { fuseauReglages, localeReglages, formaterHeure } from '/app/region.js';
 import { VILLES_DEFAUT, villeDuFuseau } from '/app/widgets-variantes.js';
 import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
-import { fuseauxHorloge, decalageMinutes, ecartJours, libelleDecalage, frise } from './horloge-modele.js';
+import { anglesAiguilles, fuseauxHorloge, decalageMinutes, ecartJours, libelleDecalage, frise } from './horloge-modele.js';
 
 // Chaque feuille porte un attribut marqueur : elle n’est ajoutée qu’une fois, même si l’app est rouverte.
 function chargerFeuille(href, marqueur) {
@@ -20,6 +20,22 @@ function notesBascule(cases, ville) {
 }
 
 const majuscule = (texte) => texte.replace(/^./, (c) => c.toLocaleUpperCase());
+
+// Grand cadran de l'heure locale, dessiné pour iPortail : douze graduations dont quatre repères marqués, aiguilles larges,
+// trotteuse ambre. Purement décoratif : l'heure reste écrite en texte juste à côté.
+function cadran() {
+  const graduations = Array.from({ length: 12 }, (_, i) => svg('line', { class: i % 3 ? 'graduation' : 'graduation repere',
+    x1: 100, y1: i % 3 ? 16 : 12, x2: 100, y2: i % 3 ? 26 : 34, transform: `rotate(${i * 30} 100 100)` }));
+  const aiguille = (classe, longueur) => svg('line', { class: 'aiguille ' + classe, x1: 100, y1: 112, x2: 100, y2: 100 - longueur, transform: 'rotate(0 100 100)' });
+  const aiguilles = { heures: aiguille('aiguille-heures', 48), minutes: aiguille('aiguille-minutes', 72), secondes: aiguille('aiguille-secondes', 80) };
+  const noeud = svg('svg', { class: 'horloge-cadran', viewBox: '0 0 200 200', 'aria-hidden': 'true' },
+    svg('circle', { class: 'cadran-fond', cx: 100, cy: 100, r: 96 }), ...graduations,
+    aiguilles.heures, aiguilles.minutes, aiguilles.secondes, svg('circle', { class: 'cadran-centre', cx: 100, cy: 100, r: 5 }));
+  return { noeud, regler(angles) {
+    if (!angles) return;
+    for (const [nom, angle] of Object.entries(angles)) aiguilles[nom].setAttribute('transform', `rotate(${angle} 100 100)`);
+  } };
+}
 
 export function ouvrirApp({ source, autorise = () => true, maintenant = () => new Date() } = {}) {
   if (!autorise() || document.body.classList.contains('edition')) return null;
@@ -48,9 +64,14 @@ export function ouvrirApp({ source, autorise = () => true, maintenant = () => ne
     return { fuseau, local, heure, date, relatif, bande, formatDate, ligne, cle: '' };
   });
   const [local, ...autres] = lignes;
+  const aiguilles = cadran();
+  // Tablette et bureau : cadran et heure locale d'un côté, villes de l'autre ; téléphone : tout suit le même axe vertical.
   const contenu = el('main', { classe: 'app-source-contenu horloge-contenu' },
     el('h2', { classe: 'horloge-titre', texte: 'Heure locale et internationale' }),
-    el('ul', { classe: 'horloge-liste', 'aria-label': 'Heure dans les villes configurées' }, local.ligne, ...autres.map((l) => l.ligne)),
+    el('div', { classe: 'horloge-disposition' },
+      el('section', { classe: 'horloge-principale', 'aria-label': 'Heure locale' }, aiguilles.noeud,
+        el('ul', { classe: 'horloge-liste' }, local.ligne)),
+      autres.length ? el('ul', { classe: 'horloge-liste horloge-villes', 'aria-label': 'Heure dans les villes configurées' }, ...autres.map((l) => l.ligne)) : null),
     note,
     el('p', { classe: 'horloge-legende', texte: `Frises : les 24 heures de ${villeReference}, clair pour le jour (6 h–20 h) dans chaque ville ; le repère marque l’heure actuelle.` }));
   const dialogue = el('dialog', { classe: 'app-source-fenetre', 'data-app-horloge': '', 'aria-label': 'Horloge' },
@@ -58,6 +79,7 @@ export function ouvrirApp({ source, autorise = () => true, maintenant = () => ne
     el('p', { classe: 'app-source-statut', role: 'status', texte: 'Les heures suivent les fuseaux configurés.' }));
   function actualiser() {
     const t = maintenant();
+    aiguilles.regler(anglesAiguilles(t, reference));
     for (const l of lignes) {
       l.heure.textContent = formaterHeure(t, { fuseau: l.fuseau, secondes: true });
       l.heure.dateTime = t.toISOString();

@@ -69,3 +69,11 @@ export function frise(date, fuseau, reference) {
     return { heure, jour: estJour(heure), inexistante: false, repetee: instants.length > 1, actuelle };
   });
 }
+
+// Angles (en degrés, sens horaire depuis midi) des trois aiguilles du cadran pour l'heure murale du fuseau.
+// L'aiguille des heures avance avec les minutes et les secondes, celle des minutes avec les secondes.
+export function anglesAiguilles(date, fuseau) {
+  if (!(date instanceof Date) || Number.isNaN(date.getTime())) return null;
+  const { hour, minute, second } = partiesLocales(date, fuseau);
+  return { heures: (hour % 12) * 30 + minute / 2 + second / 120, minutes: minute * 6 + second / 10, secondes: second * 6 };
+}
