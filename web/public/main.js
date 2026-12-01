@@ -69,7 +69,7 @@ function commandeDansWidget(e, bouton) {
   return Boolean(commande && commande !== bouton);
 }
 const autoriseAppPrivee = () => deverrouille && privees && !enEdition && !verrouillageEnCours;
-const ouvrirMaisonPortail = (onglet) => moduleDisponible('maison') && import('/app/modules/maison/maison.js').then(({ ouvrirMaison }) => ouvrirMaison({ onglet, autorise: autoriseAppPrivee,
+const ouvrirMaisonPortail = (onglet, source) => moduleDisponible('maison') && import('/app/modules/maison/maison.js').then(({ ouvrirMaison }) => ouvrirMaison({ onglet, source, autorise: autoriseAppPrivee,
   surDisposition: (d) => { if (d.rev > disposition.rev) disposition = d; },
 })).catch(() => avis('Impossible d’ouvrir Maison.'));
 // La rubrique Réseau vit dans Freebox : les anciens liens vers Réglages › Réseau y aboutissent.
@@ -214,7 +214,7 @@ function ouvrirModeVisiteur(suite) {
 let ouvertureEnCours = false;   // un double clic (dock, cadenas) ne doit pas ouvrir deux éditeurs
 // Raccourcis propres à une app du portail dans son menu d'appui long (comme « Wi-Fi », « Bluetooth » sur iPadOS).
 // Seuls ceux que le portail sait ouvrir sont proposés : sections de Réglages, onglets de Maison.
-function raccourcisDeLApp(systeme) {
+function raccourcisDeLApp(systeme, source) {
   if (systeme === 'reglages') {
     return [['Notifications', 'notifications'], ['Salons Discord', 'notifications', 'discord'], ['Activité', 'activite']]
       .map(([texte, section, sous]) => ({ texte, action: () => ouvrirReglages({ page: { section, sous } }) }));
@@ -223,7 +223,7 @@ function raccourcisDeLApp(systeme) {
     return ['Réseau', 'Wi-Fi'].map((texte) => ({ texte, action: () => ouvrirFreeboxPortail(texte) }));
   }
   if (systeme === 'maison' && privees) {
-    return ['Lumières', 'Caméras', 'Énergie', 'Activité'].map((texte) => ({ texte, action: () => ouvrirMaisonPortail(texte) }));
+    return ['Lumières', 'Caméras', 'Énergie', 'Activité'].map((texte) => ({ texte, action: () => ouvrirMaisonPortail(texte, source) }));
   }
   return [];
 }
@@ -348,7 +348,7 @@ async function demarrer() {
         const d = vueEditeur?.modele || disposition;
         const tailles = taillesContextuelles(d, cible);
         return actionsContextuelles({ session, ouvrir, type: cible.type, tailles, fenetres,
-          raccourcis: raccourcisDeLApp(cible.type === 'systeme' ? systeme : null),
+          raccourcis: raccourcisDeLApp(cible.type === 'systeme' ? systeme : null, n),
           variantes: variantesContextuelles(d, cible), empilable: empilableContextuel(d, cible),
           supprimable: cible.id !== 'reglages' && (cible.type !== 'systeme' || Boolean(page)),
           widgetActif: d.widgets[cible.widgetActif],
@@ -417,7 +417,7 @@ async function demarrer() {
     }
     if (bouton.dataset.systeme === 'maison' && deverrouille && privees) {
       origineAnimation(bouton);
-      void ouvrirMaisonPortail(bouton.dataset.maisonEnergie === 'true' ? 'Énergie' : undefined);
+      void ouvrirMaisonPortail(bouton.dataset.maisonEnergie === 'true' ? 'Énergie' : undefined, bouton);
       return;
     }
   };
@@ -440,7 +440,7 @@ async function demarrer() {
     const bouton = e.target.closest?.('[data-onglet-maison]');
     if (!bouton || !deverrouille || !privees || enEdition) return;
     origineAnimation(bouton);
-    void ouvrirMaisonPortail(bouton.dataset.ongletMaison);
+    void ouvrirMaisonPortail(bouton.dataset.ongletMaison, bouton);
   });
   const cad = $('cadenas');
   cad.append(svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, svg('rect', { x: 5, y: 11, width: 14, height: 9, rx: 2 }), svg('path', { d: 'M8 11V8a4 4 0 0 1 8 0v3' })));

@@ -1295,7 +1295,7 @@ const lireEnergieWidget = () => atelierMaison() ? Promise.resolve(DEMO_ENERGIE) 
 function consommationWidget(w) {
   const bouton = el('button', { type: 'button', classe: 'raccourci-maison', texte: w.label, 'data-onglet-maison': 'Énergie' });
   bouton.addEventListener('click', () => {
-    if (atelierMaison()) void import('/app/modules/maison/maison.js').then(({ ouvrirMaison }) => ouvrirMaison({ onglet: 'Énergie', exemple: true, autorise: atelierMaison })).catch(() => {});
+    if (atelierMaison()) void import('/app/modules/maison/maison.js').then(({ ouvrirMaison }) => ouvrirMaison({ onglet: 'Énergie', exemple: true, source: bouton, autorise: atelierMaison })).catch(() => {});
   });
   const corps = el('div', { classe: 'consommation-mesures', role: 'status', texte: 'Chargement…' });
   const noeud = carte('prive-carte consommation', el('header', {}, el('h3', {}, iconeMono('activite'), bouton)), corps);
