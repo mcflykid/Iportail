@@ -41,7 +41,7 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
       svg('circle', { cx: 12, cy: 12, r: 3 }),
       svg('path', { d: 'M10 2h4l.6 2.7 1.6.9 2.7-.8 2 3.4-2 2v1.9l2 2-2 3.4-2.8-.8-1.5.9L14 21h-4l-.6-2.7-1.6-.9-2.7.8-2-3.4 2-2v-1.9l-2-2 2-3.4 2.7.8 1.6-.9z' }));
     barre.append(el('button', { type: 'button', classe: 'maison-ouvrir-reglages', 'aria-label': 'Réglages de Maison',
-      'aria-haspopup': 'dialog', title: 'Réglages de Maison', onclick: () => afficherReglages() }, icone));
+      'aria-haspopup': 'dialog', title: 'Réglages de Maison', onclick: (e) => afficherReglages(e.currentTarget) }, icone));
   }
   const onglets = el('div', { classe: 'maison-onglets', role: 'tablist', 'aria-label': 'Sections Maison' });
   const contenu = el('div', { classe: 'maison-contenu' });
@@ -446,9 +446,9 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
     });
   }
 
-  function afficherReglages(focusTarif = false) {
+  function afficherReglages(retour, focusTarif = false) {
     ouvrirReglagesMaison(feuilles, {
-      scenes: scenesChargees, focusTarif,
+      scenes: scenesChargees, retour, focusTarif,
       apresTarif: (disposition) => {
         surDisposition(disposition);
         if (dialogue.open) void actualiserEnergie(true);
@@ -492,7 +492,7 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
           afficherEnergie(champ === 'vue' ? `[data-vue-energie="${valeur}"]`
             : champ === 'periodeLinky' ? `[data-periode-linky="${valeur}"]` : `[data-energie-champ="${champ}"]`);
         }, exemple ? {} : {
-          ouvrirTarif: () => afficherReglages(true),
+          ouvrirTarif: (e) => afficherReglages(e.currentTarget, true),
           reessayerLinky: (e) => void reessayerEnergie(e.currentTarget, () => actualiserEnedis(true)),
           reessayerAppareils: (e) => void reessayerEnergie(e.currentTarget, () => actualiserEnergie(true, false)),
         }));
