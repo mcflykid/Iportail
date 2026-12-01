@@ -3,6 +3,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { ipClient, listeAutorisee } from '../server/securite.js';
 import { creerApplication } from './serveur-fixture.mjs';
 
 async function creerPortail(t, env) {
@@ -43,4 +44,16 @@ test('le profil HTTPS accepte les requêtes administratives du seul pair configu
   assert.equal(await demander(app, '/admin/api/etat', { host, pair: '::ffff:' + pair }), 200);
   assert.equal(await demander(app, '/admin/api/etat', { host: 'autre.example.test:8443', pair }), 403);
   assert.equal(await demander(app, '/health', { host }), 200);
+});
+
+test('le profil HTTPS distingue les clients du proxy et ignore une adresse transmise par un autre pair', async () => {
+  const compose = await readFile(new URL('../compose.https.yaml', import.meta.url), 'utf8');
+  const valeurs = Object.fromEntries([...compose.matchAll(/^\s+(TRUST_PROXY|PROXY_AUTORISES): "([^"]*)"$/gm)].map(([, cle, valeur]) => [cle, valeur]));
+  const confiance = { proxyFiable: valeurs.TRUST_PROXY === '1', autorises: listeAutorisee(valeurs.PROXY_AUTORISES) };
+  const adresse = (pair, client) => ipClient({ socket: { remoteAddress: pair }, headers: { 'cf-connecting-ip': client } }, confiance);
+  assert.equal(adresse('192.0.2.2', '198.51.100.10'), '198.51.100.10');
+  assert.equal(adresse('192.0.2.2', '198.51.100.11'), '198.51.100.11');
+  assert.equal(adresse('192.0.2.3', '198.51.100.10'), '192.0.2.3');
+  const caddy = await readFile(new URL('../deploiement/https/Caddyfile', import.meta.url), 'utf8');
+  assert.match(caddy, /^\s+header_up CF-Connecting-IP \{remote_host\}$/m);
 });

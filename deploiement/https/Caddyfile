@@ -7,6 +7,6 @@
 https://{$IPORTAIL_ADMIN_HOTE:localhost}:8443 {
 	tls internal
 	reverse_proxy portail:8081 {
-		header_up -CF-Connecting-IP
+		header_up CF-Connecting-IP {remote_host}
 	}
 }
