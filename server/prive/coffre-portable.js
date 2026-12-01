@@ -3,6 +3,8 @@ import { isDeepStrictEqual, promisify } from 'node:util';
 import { lstatSync } from 'node:fs';
 import { cheminsDonnees } from '../chemins-donnees.js';
 import { cheminHistoriqueFichiers } from './fichiers-coffre.js';
+import { abonnementsHistoriquesEnConflit, CLE_ABONNEMENTS } from './actualites-coffre.js';
+import { catalogueHistoriqueEnConflit, CLE_CATALOGUE } from './catalogue-coffre.js';
 import { MAX_VALEURS_HORS_COMPTE, REGLAGES_PRIVES_COFFRE } from './coffre.js';
 import { CLE_COMPTE_ADMIN, lireCompteEncode } from './compte-coffre.js';
 import { LIMITE_ARCHIVE_COFFRE, LIMITE_CLAIR_COFFRE } from '../../web/public/coffre-limites.js';
@@ -10,7 +12,7 @@ import { CLE_MATERIEL_ATELIER3D, validerMaterielAtelier3d } from './coffre-mater
 import { ACCES, adresseValide, VARIABLES_SALONS_DISCORD } from './acces.js';
 import { adresseRtsp } from './sources/go2rtc-embarque.js';
 import { origineAutorisee, origineService } from './sources/destinations.js';
-import { ACCES_FOURNIS_PAR_SERVEUR } from './reprendre-acces.js';
+import { ACCES_FOURNIS_PAR_SERVEUR, compacterAdressesAiDot, lireAdressesAiDotConfigurees } from './reprendre-acces.js';
 import { definitions } from '../catalogue/definitions.js';
 import { cleCoffreBoutique } from '../catalogue/services-retires.js';
 import { CLE_CONNECTEURS, NOM_ACCES_CONNECTEUR, destinationConnecteurAutorisee, encoderConnecteurs,
@@ -240,7 +242,16 @@ export function creerPortabiliteCoffre(coffre, env, { dossier, compteHistorique 
         (connecteurs.valeur === null ? identiques : ajouts).push(nom);
         continue;
       }
-      const precedente = lire(nom);
+      if (chemins && ((nom === CLE_ABONNEMENTS && abonnementsHistoriquesEnConflit(dossier, chemins.actualitesBase, valeur)) ||
+          (nom === CLE_CATALOGUE && catalogueHistoriqueEnConflit(dossier, chemins.catalogueModules, valeur)))) {
+        conflits.push(nom);
+        continue;
+      }
+      const enregistree = coffre.lire(nom);
+      const aiDot = nom === 'AIDOT_ADRESSES';
+      const precedente = enregistree ?? (aiDot ? lireAdressesAiDotConfigurees(env) ?? env[nom] : env[nom]);
+      const adresses = aiDot ? compacterAdressesAiDot(valeur) : undefined;
+      const identique = precedente === valeur || (adresses !== undefined && compacterAdressesAiDot(precedente) === adresses);
       if (NOM_ACCES_CONNECTEUR.test(nom)) {
         const def = connecteurs.parAcces.get(nom);
         if (!def || !accesConnecteurAutorise(env, def, valeur)) {
@@ -263,9 +274,9 @@ export function creerPortabiliteCoffre(coffre, env, { dossier, compteHistorique 
       }
       if (ADRESSES.includes(nom) && (!adresseValide(valeur) || !origineAutorisee(env, nom, valeur))) conflits.push(nom);
       else if (precedente === undefined && env[nom + '_FILE']) conflits.push(nom);
-      else if (precedente !== undefined && precedente !== '' && precedente !== valeur &&
-          !REGLAGES_PRIVES_COFFRE[nom]?.estDefaut?.(coffre.lire(nom))) conflits.push(nom);
-      else if (coffre.lire(nom) === valeur) identiques.push(nom);
+      else if (precedente !== undefined && precedente !== '' && !identique &&
+          !REGLAGES_PRIVES_COFFRE[nom]?.estDefaut?.(enregistree)) conflits.push(nom);
+      else if (typeof enregistree === 'string' && identique) identiques.push(nom);
       else ajouts.push(nom);
     }
     if (materielAtelier3d !== undefined) {
@@ -287,6 +298,10 @@ export function creerPortabiliteCoffre(coffre, env, { dossier, compteHistorique 
         (nom !== CLE_COMPTE_ADMIN || inclureCompte) && !REGLAGES_PRIVES_COFFRE[nom]?.estDefaut?.(coffre.lire(nom)));
       const valeurs = Object.fromEntries(noms.map(nom => [nom, coffre.lire(nom)]));
       const omissionsConnecteurs = inclureConnecteurs(coffre, valeurs);
+      for (const nom of noms.filter(nom => CAMERA.test(nom))) {
+        try { adresseRtsp(valeurs[nom]); }
+        catch { throw erreur('Un flux caméra est invalide. Vérifiez son adresse RTSP ou RTSPS avant l’export.'); }
+      }
       const materielAtelier3d = coffre.materielAtelier3d?.lire();
       const contenu = { valeurs, destinations: origines(valeurs, lire) };
       if (materielAtelier3d) contenu.materielAtelier3d = materielAtelier3d;
