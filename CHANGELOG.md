@@ -3,14 +3,21 @@
 ## 0.2.32
 
 - **Accueil et Dock.** L’accueil reprend les repères de l’iPad. Le Dock, la recherche, les widgets et les fenêtres ont été harmonisés, avec des ajustements de lisibilité en thème clair et sombre. (#286, #305, #314)
-- **Apps.** PlayStation et Xbox ont chacune leur apparence. Freebox présente plus clairement l’état de la ligne. Synology affiche ses baies par pages. Serveur met en avant ce qui tourne et donne accès aux détails. (#322, #325, #330, #335)
+- **Apps.** PlayStation et Xbox ont chacune leur apparence. Freebox présente plus clairement l’état de la ligne. Synology renouvelle la façade de ses baies. Serveur met en avant ce qui tourne et donne accès aux détails. (#322, #325, #330, #335)
+- **Icônes.** Les anciens raccourcis TV et Apple TV suivent le thème. Le portail charge la bonne version des images après une mise à jour. Freebox reçoit un nouveau pictogramme, et Cross-seed, Profilarr Parser, Imagemaid et FlareSolverr ont chacun leur icône. (#346, #348, #364, #369, #373)
+- **Widgets et Calendrier.** Les mesures occupent mieux la hauteur des petits widgets de conteneur. Le mois affiche six semaines et la pastille du jour reste dans sa case en vue Année. (#350, #356)
+- **Maison.** Les relevés d’énergie sont alignés sur les bonnes périodes. Sur grand écran, les vues d’énergie et des pièces tiennent mieux dans la fenêtre. Le journal d’activité est paginé, la caméra de l’imprimante apparaît dans Maison et les alias des lumières sont conservés dans le coffre. (#362, #370, #372, #375, #378, #382)
+- **Fichiers.** Les menus s’ouvrent près de leur bouton dans Safari. (#363)
+- **Serveur et Synology.** Serveur présente les mesures et les rubriques sur un seul écran et conserve la position dans les inventaires longs. Les onglets Synology s’ouvrent en haut et la façade présente les baies ensemble. (#376, #384, #393)
+- **App Store.** L’App Store est accessible comme une app depuis une page privée. (#386)
 - **Atelier 3D, suivi.** Retrouvez le parc de Kobra, le détail d’une impression, la recherche par dates, les fiches et les tendances quotidiennes. L’Atelier signale les écarts de chauffe et propose un catalogue de filaments. (#303, #306, #308, #317, #318, #319)
-- **Atelier 3D, fichiers Cloud.** Consultez les aperçus et les originaux. Lorsque les commandes sont activées, un administrateur peut aussi déposer un G-code, renommer, déplacer ou supprimer un fichier. (#320, #323, #326, #332)
+- **Atelier 3D, fichiers.** Consultez les aperçus et les originaux Cloud, ainsi que les fichiers internes et USB de l’imprimante. Lorsque les commandes sont activées, un administrateur peut déposer un G-code et gérer les fichiers Cloud, y compris les déplacements et suppressions groupés. (#320, #323, #326, #332, #365)
 - **Atelier 3D, ACE et caméra.** Les commandes ACE ajoutent le réglage du remplacement automatique et la configuration des bobines sans RFID. Une session administrateur permet d’ouvrir la caméra d’une Kobra S1 compatible d’un clic, même quand les commandes sont désactivées. Le flux s’arrête à la fermeture ou automatiquement après trois minutes au maximum. Les commandes ACE restent désactivées par défaut. (#327, #328, #336)
 - **Aperçu visiteur.** L’éditeur permet de revoir ce que verront les visiteurs avant de publier une disposition. (#312)
 - **Suggestions de services.** Docker peut proposer des services d’après les étiquettes des conteneurs détectés. (#293)
 - **Chargement.** Plusieurs icônes ont été allégées, les centres privés et les polices des rapports sont chargés à la demande, et les ressources Web versionnées sont mieux mises en cache. (#292, #296, #300, #302, #310)
 - **Images Docker.** Une installation qui se passe des trois modules Python et de go2rtc peut utiliser une image environ 51 % plus petite sur amd64. L’image complète conserve toutes ses apps et la même taille mesurée. Le guide d’installation explique comment choisir une variante. (#339)
+- **Coffre.** Les accès peuvent être exportés dans une archive chiffrée et restaurés. L’Atelier peut installer et conserver le matériel nécessaire à MQTT dans le coffre. (#367, #377)
 - **Stockage et vérifications.** Un outil hors ligne permet de préparer un rangement versionné et de revenir à l’ancien. Cette version ne l’active pas automatiquement. Les tests de l’aperçu visiteur et des partages ont été renforcés. (#315, #316, #333)
 
 ## 0.2.31
