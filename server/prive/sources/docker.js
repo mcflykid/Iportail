@@ -84,7 +84,7 @@ export function creerProxyDockerPartage(socketPath, journal) {
     incident = message;
     if (message) journal('[docker] ' + message);
   }
-  async function verifier(renouveler = false) {
+  async function verifier() {
     let socket, infos;
     try {
       socket = await resoudreSocket(socketPath);
@@ -96,7 +96,7 @@ export function creerProxyDockerPartage(socketPath, journal) {
       throw indisponible();
     }
     const identite = `${socket}:${infos.dev}:${infos.ino}:${infos.ctimeMs}`;
-    if (controle?.identite !== identite || (!controle.enCours && (renouveler || performance.now() >= controle.expiration))) {
+    if (controle?.identite !== identite || (!controle.enCours && performance.now() >= controle.expiration)) {
       const essai = { identite, enCours: true };
       controle = essai;
       essai.resultat = sonderProxyPartage(socket).catch(() => false).then(accepte => {
@@ -110,7 +110,11 @@ export function creerProxyDockerPartage(socketPath, journal) {
     if (!await essai.resultat || controle !== essai) throw indisponible();
     return socket;
   }
-  const controler = () => verifier(true).catch(() => {});
+  function controler() {
+    // Fermer l’accès avant de résoudre la socket pour que les lectures concurrentes attendent la sonde.
+    if (controle && !controle.enCours) controle.expiration = -Infinity;
+    return verifier().catch(() => {});
+  }
   return {
     verifier,
     async appeler(options) {
