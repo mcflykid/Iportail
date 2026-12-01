@@ -254,6 +254,38 @@ test('T66-6 : l’image Node est figée et le contrôle des fichiers inclus refu
   }
 });
 
+test('les contrôles de publication et de l’image refusent les états privés fictifs', async (t) => {
+  const dossier = await mkdtemp(join(tmpdir(), 'iportail-etats-fictifs-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  const image = join(dossier, 'image');
+  const copie = join(image, 'modules', 'exemple', 'profond');
+  await mkdir(copie, { recursive: true });
+  await writeFile(join(dossier, '.gitignore'), await lire('.gitignore'));
+  const lancer = (commande, args) => spawnSync(commande, args, { cwd: dossier, encoding: 'utf8', timeout: 5000 });
+  assert.equal(lancer('git', ['init', '-q']).status, 0);
+  const verifier = (outil, ...args) => lancer(process.execPath, [fileURLToPath(new URL('../outils/' + outil + '.mjs', import.meta.url)), ...args]);
+
+  for (const nom of ['auth.json.tmp', 'sessions.json~', 'coffre.illisible-fixture.json', 'appareils-confiance.cle.bak', 'fichiers-partages.json.save']) {
+    const fichier = join(copie, nom);
+    await writeFile(fichier, 'sentinelle synthétique');
+    const resultat = verifier('verifier-image', image);
+    assert.equal(resultat.status, 1, nom);
+    assert.doesNotMatch(resultat.stderr, /sentinelle|profond/);
+    assert.equal(lancer('git', ['check-ignore', '-q', fichier]).status, 0, nom);
+    await rm(fichier);
+  }
+  const renommee = join(copie, 'notice.txt');
+  await writeFile(renommee, JSON.stringify({ v: 1, iv: 'fictif', tag: 'fictif', data: 'sentinelle synthétique' }));
+  assert.equal(verifier('verifier-image', image).status, 1);
+  assert.equal(lancer('git', ['add', renommee]).status, 0);
+  const publication = verifier('verifier-publication');
+  assert.equal(publication.status, 1);
+  assert.doesNotMatch(publication.stdout + publication.stderr, /sentinelle|profond/);
+  await writeFile(renommee, JSON.stringify({ version: 1, description: 'fixture publique' }));
+  assert.equal(verifier('verifier-image', image).status, 0);
+  assert.equal(verifier('verifier-publication').status, 0);
+});
+
 test('T83 : l’image installe uniquement le relais construit et corrigé, compatible avec Docker classique', async () => {
   const docker = (await lire('Dockerfile')).replace(/^\s*#.*$/gm, '');
   assert.doesNotMatch(docker, /<<|--(?:mount|platform)(?:=|\s)/);

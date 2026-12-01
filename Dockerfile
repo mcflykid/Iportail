@@ -50,9 +50,9 @@ COPY data/disposition.defaut.json ./data/disposition.defaut.json
 COPY outils/importer-flux-go2rtc.mjs ./outils/
 
 # Contrôle des fichiers de l'image, en root avant de passer à l'utilisateur sans privilège.
-COPY outils/verifier-image.mjs /tmp/verifier-image.mjs
+COPY outils/verifier-image.mjs outils/etat-prive.mjs /tmp/
 # Les répertoires d'un contexte extrait sous umask 077 doivent rester traversables par le processus.
-RUN node /tmp/verifier-image.mjs /app && rm /tmp/verifier-image.mjs \
+RUN node /tmp/verifier-image.mjs /app && rm /tmp/verifier-image.mjs /tmp/etat-prive.mjs \
     && find /app -type d -exec chmod a+rx {} +
 
 USER 1000:1000
