@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, lstat, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -11,12 +11,14 @@ import { creerApplication } from '../../../test/serveur-fixture.mjs';
 import { appsNativesVisibles } from '../../../web/public/affichage.js';
 import { definirModules } from '../../../web/public/modules-apps.js';
 import { qualifierEtat } from '../module.mjs';
+import { socketInstallation } from '../installation-locale.mjs';
 
 const assets = '/app/modules/atelier3d/';
 const route = '/admin/api/prive/atelier3d/';
 
-async function demarrer(t, { desactive = '', omis = false, python = '/chemin-fictif/python', env = {} } = {}) {
+async function demarrer(t, { desactive = '', omis = false, python = '/chemin-fictif/python', env = {}, initialiser } = {}) {
   const dossierDonnees = await mkdtemp(join(tmpdir(), 'nx-test-3d-'));
+  await initialiser?.(dossierDonnees);
   const racineModules = omis ? join(dossierDonnees, 'modules') : undefined;
   if (omis) {
     await mkdir(racineModules);
@@ -423,6 +425,10 @@ test('les certificats sont installés une fois, puis le lecteur est relancé seu
   assert.equal(await readFile(evenements, 'utf8'), 'lecteur sans certificats\ninstallation\n');
 
   await writeFile(validation, '');
+  const historiqueIncomplet = join(dossierDonnees, 'atelier3d/private/vendor/mqtt');
+  await mkdir(historiqueIncomplet, { recursive: true, mode: 0o700 });
+  const fichierConserve = join(historiqueIncomplet, 'anycubic_mqqt_tls_ca.crt');
+  await writeFile(fichierConserve, 'ancien-ca-fictif', { mode: 0o600 });
   const premier = installer();
   let enCours = false;
   for (let i = 0; i < 30 && !enCours; i++) {
@@ -435,6 +441,7 @@ test('les certificats sont installés une fois, puis le lecteur est relancé seu
   assert.equal(resultat.status, 200);
   assert.equal(resultat.headers.get('Cache-Control'), 'private, no-store');
   const installe = await resultat.json();
+  assert.equal(await readFile(fichierConserve, 'utf8'), 'ancien-ca-fictif');
   assert.deepEqual(Object.keys(installe), ['installee_le']);
   assert.ok(Number.isFinite(Date.parse(installe.installee_le)));
   assert.deepEqual(await statut(), { ...installe, en_cours: false });
@@ -453,6 +460,26 @@ test('les certificats sont installés une fois, puis le lecteur est relancé seu
   assert.equal(rapport.stderr, '');
   assert.equal(rapport.stdout.trim(), 'Matériel MQTT vérifié et rangé dans le coffre.');
   assert.doesNotMatch(await readFile(evenements, 'utf8'), /profil-fictif-atelier|octets-mqtt-fictifs/);
+});
+
+test('le canal MQTT suit l’activation et la désactivation de l’Atelier à chaud', async t => {
+  const { admin, headers, csrf, dossierDonnees } = await demarrer(t, {
+    initialiser: dossier => writeFile(join(dossier, 'modules-catalogue.json'),
+      JSON.stringify({ version: 1, rev: 1, installes: [], desactives: ['atelier3d'] })),
+  });
+  const chemin = socketInstallation(dossierDonnees);
+  const changer = action => fetch(admin + '/admin/api/prive/catalogue-apps/atelier3d/' + action, {
+    method: 'POST', headers: { ...headers, Origin: admin, 'X-CSRF': csrf, 'Content-Type': 'application/json' }, body: '{}',
+  });
+  await assert.rejects(lstat(chemin), { code: 'ENOENT' });
+  const actif = await changer('activer');
+  assert.equal(actif.status, 200);
+  assert.equal((await actif.json()).app.statut, 'active');
+  assert.equal((await lstat(chemin)).isSocket(), true);
+  assert.equal((await changer('desactiver')).status, 200);
+  await assert.rejects(lstat(chemin), { code: 'ENOENT' });
+  assert.equal((await changer('activer')).status, 200);
+  assert.equal((await lstat(chemin)).isSocket(), true);
 });
 
 test('les montages MQTT configurés se consultent et restent hors de l’installation web', async t => {

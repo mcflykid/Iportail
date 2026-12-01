@@ -46,7 +46,9 @@ export function lireManifestesModules(racine, journal = () => {}) {
       const meta = JSON.parse(readFileSync(fichier, 'utf8'));
       if (meta.id !== id || !['publique', 'privee'].includes(meta.portee)) throw new Error();
       if (meta.sessionReelle !== undefined && typeof meta.sessionReelle !== 'boolean') throw new Error();
-      manifestes.set(id, { portee: meta.portee, sessionReelle: meta.sessionReelle === true, fiche: lireFiche(meta), dossier: join(racine, id) });
+      if (meta.activationAChaud !== undefined && typeof meta.activationAChaud !== 'boolean') throw new Error();
+      manifestes.set(id, { portee: meta.portee, sessionReelle: meta.sessionReelle === true,
+        activationAChaud: meta.activationAChaud === true, fiche: lireFiche(meta), dossier: join(racine, id) });
     } catch {
       journal('[modules] Impossible de charger le module ' + id + '.');
     }

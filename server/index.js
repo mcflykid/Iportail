@@ -1699,7 +1699,7 @@ export function creerApplication(opts = {}) {
     const suivreReseau = env.DEV !== '1' && privees.reseauConfigure;
     let arreterVigilance;
     admin.once('listening', () => {
-      modules.get('atelier3d')?.demarrer();
+      modules.get('atelier3d')?.demarrer?.();
       if (env.NODE_ENV === 'production' && env.DEV !== '1') annoncesLan.demarrer();
       cameras.demarrer();
       if (modules.has('actualites')) {

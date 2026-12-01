@@ -25,8 +25,9 @@ def load_vendor_config():
         if len(brut) > 64 * 1024:
             raise ValueError("Profil client invalide")
         valeur = json.loads(brut).get("app_secret")
-        if not isinstance(valeur, str) or not 1 <= len(valeur) <= 4096:
-            raise ValueError("Profil client invalide")
-        _secret = valeur
+        if valeur:
+            if not isinstance(valeur, str) or len(valeur) > 4096:
+                raise ValueError("Profil client invalide")
+            _secret = valeur
     os.environ.setdefault("ANYCUBIC_MQTT_DIR", str(donnees("private/vendor/mqtt")))
     return bool(_secret)

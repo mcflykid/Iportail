@@ -200,6 +200,14 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
     catch { journal('[atelier3d] Migration du matériel client indisponible.'); }
   }
 
+  function lireMateriel() {
+    try { return coffreAtelier3d?.lire(); }
+    catch {
+      journal('[atelier3d] Matériel client indisponible dans le coffre.');
+      return null;
+    }
+  }
+
   async function dateCertificats() {
     const mqtt = cheminsMateriel(dossierDonnees, env).mqttMonte;
     if (!mqtt) {
@@ -222,8 +230,8 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
 
   async function installerCertificats() {
     const volume = volumeAtelier();
-    migrerMateriel(cheminsMateriel(dossierDonnees, env), coffreAtelier3d);
-    const actuel = coffreAtelier3d.lire();
+    migrer();
+    const actuel = lireMateriel();
     const item = await telechargerMateriel(python, environnement(volume), actuel?.profil);
     if (!item.mqtt || !item.profil || ferme) throw new Error('Installation indisponible');
     coffreAtelier3d.ecrire(item);
@@ -253,7 +261,7 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
     try {
       const chemins = cheminsMateriel(dossierDonnees, env);
       const envPython = { ...environnement(volumeAtelier()),
-        ...await materialiserPourLecteur(tmp, coffreAtelier3d?.lire(), chemins),
+        ...await materialiserPourLecteur(tmp, lireMateriel(), chemins),
         ...(commandesActives && { ATELIER3D_COMMANDES: '1' }),
       };
       if (ferme) throw new Error('Lecteur arrêté');
@@ -482,9 +490,20 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
     } finally { ecritures--; }
   }
 
+  async function arreter() {
+    ferme = true;
+    if (installation) await installation.catch(() => {});
+    const fermerCanal = await canalInstallation;
+    canalInstallation = null;
+    await fermerCanal?.();
+    await arreterLecteur();
+  }
+
   return {
     demarrer() {
-      if (canalInstallation || !coffreAtelier3d) return;
+      if (canalInstallation || !coffreAtelier3d) return canalInstallation;
+      ferme = false;
+      reessai = 0;
       migrer();
       canalInstallation = ouvrirInstallationLocale(dossierDonnees, async () => {
         const enCours = demanderInstallation();
@@ -492,7 +511,9 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
         await enCours;
         return 200;
       }).catch(() => { journal('[atelier3d] Canal d’installation local indisponible.'); });
+      return canalInstallation;
     },
+    suspendre: arreter,
     accepte: chemin => LECTURES.has(chemin) || ECRITURES.has(chemin),
     async servir(req, res, url, contexte) {
       res.setHeader('Cache-Control', cache['Cache-Control']);
@@ -670,12 +691,6 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
         if (ecriture) ecritures--;
       }
     },
-    async arreter() {
-      ferme = true;
-      if (installation) await installation.catch(() => {});
-      const fermerCanal = await canalInstallation;
-      await fermerCanal?.();
-      await arreterLecteur();
-    },
+    arreter,
   };
 }
