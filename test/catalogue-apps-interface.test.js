@@ -33,3 +33,12 @@ test('la recherche couvre le nom, la catégorie, la description et l’état, sa
   assert.deepEqual(filtrerCatalogue(apps, { recherche: 'desactivee' }).map((a) => a.id), ['c']);
   assert.deepEqual(filtrerCatalogue(apps, { recherche: 'guide', vue: 'installees' }), []);
 });
+
+test('les rubriques filtrent par catégorie, sous-titre et présence même si une app installée est bloquée', () => {
+  const bloquee = { ...apps[3], installee: true, sousTitre: 'Impression et cartouches' };
+  const enrichies = [...apps.slice(0, 3), bloquee];
+  assert.deepEqual(filtrerCatalogue(enrichies, { vue: 'installees' }).map((app) => app.id), ['a', 'c', 'd']);
+  assert.deepEqual(filtrerCatalogue(enrichies, { vue: 'categories', categorie: 'Information' }), [apps[2]]);
+  assert.deepEqual(filtrerCatalogue(enrichies, { vue: 'recherche', recherche: 'cartouches' }), [bloquee]);
+  assert.equal(libelleEtat({ ...bloquee, operation: 'desinstallation' }), 'Désinstallation en cours…');
+});

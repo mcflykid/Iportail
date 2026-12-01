@@ -2,7 +2,7 @@
 //  - PUBLIQUE (8080)  : lecture seule (GET/HEAD). C'est elle que Cloudflare expose.
 //  - ADMIN   (8081)   : la même chose + administration protégée par mot de passe. Réseau local seulement.
 import { creerModules, creerModule, proprietaireRoute, dossiersInterfaces, lireManifestesModules } from './prive/modules.js';
-import { creerCatalogueApps, empreinteDossierSync, lireDistribution, lireEtatCatalogue } from './prive/catalogue-apps.js';
+import { creerCatalogueApps, empreinteDossierSync, lireDistribution, lireEtatCatalogue, versionAuMoins } from './prive/catalogue-apps.js';
 import { creerJournalConnexions, decrireConnexion } from './prive/journal-connexions.js';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
@@ -89,16 +89,20 @@ export function creerApplication(opts = {}) {
   if (role !== 'public') mkdirSync(dossierDonnees, { recursive: true, mode: 0o700 });
 
   const racineModules = opts.racineModules ?? join(RACINE, 'modules');
-  const versionWeb = empreinteDossiers([join(RACINE, 'web', 'public'), join(RACINE, 'web', 'admin'), ...dossiersInterfaces(racineModules)]);
   // Collection immuable de l’image : les modules optionnels n’y sont chargés qu’une fois installés (état dans le volume de données).
   const racineDistribution = opts.racineDistribution ?? join(RACINE, 'distribution');
+  const empreinteWeb = empreinteDossiers([join(RACINE, 'web', 'public'), join(RACINE, 'web', 'admin'), ...dossiersInterfaces(racineModules)]);
   const etatCatalogue = role === 'public' ? { installes: [], desactives: [] } : lireEtatCatalogue(dossierDonnees, journal);
   const manifestes = lireManifestesModules(racineModules, journal);
-  const distribues = lireDistribution(racineDistribution, journal);
-  const manifestesDistribues = lireManifestesModules(racineDistribution);
+  const distribues = role === 'public' ? new Map() : lireDistribution(racineDistribution, journal);
+  const manifestesDistribues = role === 'public' ? new Map() : lireManifestesModules(racineDistribution);
+  const versionWeb = distribues.size ? createHash('sha1').update(empreinteWeb)
+    .update([...distribues.values()].map(({ sha256 }) => sha256).join('')).digest('hex').slice(0, 10) : empreinteWeb;
   const installesDistribution = etatCatalogue.installes.filter(id => distribues.has(id) && manifestesDistribues.has(id) && !manifestes.has(id));
   const versionsDistribuees = new Map();
   for (const id of installesDistribution) {
+    const minimum = manifestesDistribues.get(id).fiche.iportailMin;
+    if (minimum && !versionAuMoins(paquet.version, minimum)) continue;
     // L’empreinte du paquet est contrôlée avant chaque chargement : un paquet modifié reste hors du registre.
     try {
       if (empreinteDossierSync(distribues.get(id).dossier) !== distribues.get(id).sha256) throw new Error();
@@ -764,7 +768,7 @@ export function creerApplication(opts = {}) {
     if (ecriture && !egalSansFuite(req.headers['x-csrf'] || '', s.csrf)) return repondreErreur(res, 403);
 
     // Catalogue des apps : lecture et opérations réservées à une vraie session administrateur (jamais l’accès local sans mot de passe).
-    const routeCatalogue = /^\/admin\/api\/prive\/catalogue-apps(?:\/([a-z][a-z0-9-]*)\/(installer|activer|desactiver))?$/.exec(chemin);
+    const routeCatalogue = /^\/admin\/api\/prive\/catalogue-apps(?:\/([a-z][a-z0-9-]*)\/(installer|activer|desactiver|desinstaller|supprimer-donnees))?$/.exec(chemin);
     if (routeCatalogue) {
       const cache = { 'Cache-Control': 'no-store' };
       if (!catalogueApps) return repondreErreur(res, 404);
@@ -775,6 +779,12 @@ export function creerApplication(opts = {}) {
         return repondreJson(res, 200, await catalogueApps.lister(true), cache);
       }
       if (req.method !== 'POST') { res.setHeader('Allow', 'POST'); return repondreErreur(res, 405); }
+      if (operation === 'supprimer-donnees') {
+        let corps;
+        try { corps = await lireJson(req, 256); } catch { return repondreErreur(res, 400); }
+        if (corps?.confirmer !== true || Object.keys(corps).length !== 1) return repondreErreur(res, 400);
+        if (!auth.session(req, { passif: true })) return repondreErreur(res, 401);
+      }
       const resultat = await catalogueApps[operation](idApp);
       if (!resultat.ok) return repondreJson(res, resultat.statut, { ok: false, code: resultat.code, erreur: resultat.erreur,
         ...(resultat.dependances ? { dependances: resultat.dependances } : {}), ...(resultat.dependants ? { dependants: resultat.dependants } : {}) }, cache);

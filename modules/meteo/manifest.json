@@ -11,5 +11,13 @@
   "widgets": [
     "Météo",
     "Vigilance"
+  ],
+  "sousTitre": "Prévisions et vigilance",
+  "donnees": [
+    "Ville et prévisions météo"
+  ],
+  "emplacementDonnees": "Sources météo et réglages Iportail",
+  "accesReseau": [
+    "Open-Meteo et sources de vigilance"
   ]
 }

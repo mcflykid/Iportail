@@ -11,5 +11,13 @@
   ],
   "widgets": [
     "Imprimante HP"
+  ],
+  "sousTitre": "État et niveaux d’encre",
+  "donnees": [
+    "État de l’imprimante et dernier niveau d’encre connu"
+  ],
+  "emplacementDonnees": "Imprimante et cache partagé dans le volume Iportail",
+  "accesReseau": [
+    "Imprimante sur le réseau local"
   ]
 }

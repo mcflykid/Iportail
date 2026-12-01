@@ -5,9 +5,9 @@ import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
 // Rubriques du guide : titre court, puis une liste de repères. Le texte reste statique et n’interroge aucune source.
 export const RUBRIQUES = [
   { id: 'catalogue', titre: 'Le catalogue d’apps', points: [
-    'Ouvrez Réglages, puis Apps : le catalogue liste toutes les apps d’iPortail, avec une recherche et les vues Tout et Installées.',
+    'Ouvrez Réglages, puis Apps : l’App Store présente Découvrir, Catégories, Recherche, Installées et Nouveautés.',
     'Une app peut être disponible, installée et active, installée et désactivée, ou indisponible avec son motif.',
-    'Installer ajoute une app proposée avec iPortail ; Activer et Désactiver changent sa disponibilité ; Ouvrir la lance.',
+    'Installer ajoute une app proposée avec iPortail ; Activer et Désactiver changent sa disponibilité ; Ouvrir la lance. Désinstaller retire une app optionnelle en conservant ses données.',
   ] },
   { id: 'desactiver', titre: 'Désactiver sans rien perdre', points: [
     'Une app désactivée disparaît de la recherche, de l’accueil et de la bibliothèque, mais ses réglages et ses données restent en place.',

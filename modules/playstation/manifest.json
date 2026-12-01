@@ -4,7 +4,7 @@
   "portee": "privee",
   "sessionReelle": true,
   "libelle": "PlayStation",
-  "categorie": "Appareils",
+  "categorie": "Jeux et médias",
   "description": "Profil, amis et activité de la console PlayStation.",
   "prerequis": [
     "Compte PlayStation à associer",
@@ -12,5 +12,13 @@
   ],
   "widgets": [
     "PlayStation"
+  ],
+  "sousTitre": "Vos jeux, trophées et présence",
+  "donnees": [
+    "Profil, jeux et trophées accessibles avec le compte"
+  ],
+  "emplacementDonnees": "PlayStation et coffre Iportail",
+  "accesReseau": [
+    "Services PlayStation"
   ]
 }

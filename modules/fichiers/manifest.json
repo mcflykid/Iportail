@@ -7,5 +7,13 @@
   "description": "Explorateur de fichiers du serveur avec partage par lien.",
   "prerequis": [
     "Dossier racine défini côté serveur (FICHIERS_RACINE)"
+  ],
+  "sousTitre": "Vos dossiers, fichiers et partages",
+  "donnees": [
+    "Fichiers, favoris et liens de partage"
+  ],
+  "emplacementDonnees": "Dossier de fichiers configuré et volume Iportail",
+  "accesReseau": [
+    "Dossier monté, selon la configuration"
   ]
 }

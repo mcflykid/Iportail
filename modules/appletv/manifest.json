@@ -4,7 +4,7 @@
   "portee": "privee",
   "sessionReelle": true,
   "libelle": "Apple TV",
-  "categorie": "Appareils",
+  "categorie": "Jeux et médias",
   "description": "Télécommande et état de l’Apple TV du réseau local.",
   "prerequis": [
     "Apple TV sur le même réseau",
@@ -12,5 +12,13 @@
   ],
   "widgets": [
     "Apple TV"
+  ],
+  "sousTitre": "Le média en cours et la télécommande",
+  "donnees": [
+    "Appareils associés et média en cours"
+  ],
+  "emplacementDonnees": "Réseau local et coffre Iportail",
+  "accesReseau": [
+    "Apple TV sur le réseau local"
   ]
 }

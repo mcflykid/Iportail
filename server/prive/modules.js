@@ -20,8 +20,15 @@ function lireFiche(meta) {
   const texte = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
   return {
     nom: texte(meta.libelle, 60) || texte(meta.nom, 60) || meta.id, description: texte(meta.description, 240), categorie: texte(meta.categorie, 30) || 'Autres',
-    version: /^\d+\.\d+\.\d+$/.test(meta.version ?? '') ? meta.version : null,
-    iportailMin: /^\d+\.\d+\.\d+$/.test(meta.iportailMin ?? '') ? meta.iportailMin : null,
+    sousTitre: texte(meta.sousTitre, 90),
+    aLaUne: meta.aLaUne === true,
+    nouveautes: textes(meta.nouveautes, 8),
+    donnees: textes(meta.donnees, 10),
+    emplacementDonnees: texte(meta.emplacementDonnees, 160),
+    accesReseau: textes(meta.accesReseau, 8),
+    reglagesEffacables: meta.reglagesEffacables === true,
+    version: typeof meta.version === 'string' && /^\d+\.\d+\.\d+$/.test(meta.version) ? meta.version : null,
+    iportailMin: typeof meta.iportailMin === 'string' && /^\d+\.\d+\.\d+$/.test(meta.iportailMin) ? meta.iportailMin : null,
     prerequis: textes(meta.prerequis, 8), widgets: textes(meta.widgets, 12),
     dependances: textes(meta.dependances, 8).filter(identifiantModuleValide), indispensable: meta.indispensable === true,
   };

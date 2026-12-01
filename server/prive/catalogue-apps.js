@@ -7,7 +7,7 @@
 // - MODULES_DESACTIVES reste prioritaire : le catalogue ne peut pas réactiver ce que le serveur a coupé ;
 // - aucun succès n’est annoncé avant la relecture de l’état effectif.
 import { createHash } from 'node:crypto';
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { identifiantModuleValide, lireManifestesModules } from './modules.js';
 
@@ -25,7 +25,8 @@ export function versionAuMoins(version, minimum) {
 }
 
 // Empreinte d’un dossier de paquet : chemins triés et contenu. Liens symboliques et fichiers spéciaux sont refusés.
-export function empreinteDossierSync(dossier) {
+function inspecterDossier(dossier, calculerEmpreinte = true) {
+  if (!lstatSync(dossier).isDirectory()) throw new Error('type-interdit');
   const lignes = [];
   let fichiers = 0, octets = 0;
   const parcourir = (chemin, prefixe) => {
@@ -36,16 +37,20 @@ export function empreinteDossierSync(dossier) {
       if (info.isDirectory()) { parcourir(complet, relatif + '/'); continue; }
       if (!info.isFile()) throw new Error('type-interdit');
       if (++fichiers > LIMITE_FICHIERS || (octets += info.size) > LIMITE_OCTETS) throw new Error('trop-volumineux');
-      lignes.push(relatif + '\0' + createHash('sha256').update(readFileSync(complet)).digest('hex'));
+      if (calculerEmpreinte) lignes.push(relatif + '\0' + createHash('sha256').update(readFileSync(complet)).digest('hex'));
     }
   };
   parcourir(dossier, '');
-  return createHash('sha256').update(lignes.join('\n')).digest('hex');
+  return { octets, empreinte: calculerEmpreinte ? createHash('sha256').update(lignes.join('\n')).digest('hex') : null };
+}
+
+export function empreinteDossierSync(dossier) {
+  return inspecterDossier(dossier).empreinte;
 }
 // Version asynchrone : cède la main avant le calcul pour que l’état « en cours » reste observable.
-async function empreinteDossier(dossier) {
+async function inspecterPaquet(dossier) {
   await new Promise((fin) => setImmediate(fin));
-  return empreinteDossierSync(dossier);
+  return inspecterDossier(dossier);
 }
 
 // Lit le catalogue de distribution livré dans l’image. Un fichier absent ou illisible équivaut à une collection vide.
@@ -86,7 +91,10 @@ const ERREURS = {
   'non-installee': [409, 'Installez d’abord cette app.'],
   serveur: [409, 'Cette app est désactivée par la configuration du serveur (MODULES_DESACTIVES).'],
   indispensable: [409, 'Cette app est indispensable et ne peut pas être désactivée.'],
-  'operation-en-cours': [409, 'Une opération est déjà en cours pour cette app.'],
+  'operation-en-cours': [409, 'Une opération est déjà en cours dans le catalogue.'],
+  'deja-installee': [409, 'Désinstallez d’abord cette app.'],
+  'donnees-protegees': [409, 'La suppression des données n’est pas proposée pour cette app.'],
+  'effacement-impossible': [500, 'Les réglages de cette app n’ont pas pu être supprimés.'],
   'paquet-absent': [409, 'Le paquet n’est pas présent dans cette image.'],
   integrite: [409, 'Le contenu du paquet ne correspond pas au catalogue de distribution.'],
   incompatible: [409, 'Cette app demande une version plus récente d’Iportail.'],
@@ -104,7 +112,11 @@ export function creerCatalogueApps({ dossierDonnees, racineModules, racineDistri
   const desactivesServeur = new Set((env.MODULES_DESACTIVES || '').split(',').map((id) => id.trim()).filter(Boolean));
   const integres = lireManifestesModules(racineModules);
   const inactifs = new Map();               // instances retirées à chaud : réactivables sans redémarrage
-  const operations = new Map();              // id -> 'installation' | 'activation' | 'desactivation'
+  const operations = new Map();
+  const taillesIntegrees = new Map([...integres].map(([id, meta]) => {
+    try { return [id, inspecterDossier(meta.dossier, false).octets]; }
+    catch { return [id, null]; }
+  }));
   let etat = lireEtat(fichierEtat, journal);
 
   const fiche = (id) => (integres.get(id) ?? manifestesDistribues.get(id))?.fiche;
@@ -128,33 +140,32 @@ export function creerCatalogueApps({ dossierDonnees, racineModules, racineDistri
     if (!meta) return { ok: false, code: 'invalide' };
     const minimum = meta.fiche?.iportailMin;
     if (minimum && !versionAuMoins(versionPortail, minimum)) return { ok: false, code: 'incompatible', minimum };
-    let empreinte;
-    try { empreinte = await empreinteDossier(paquet.dossier); } catch { return { ok: false, code: 'integrite' }; }
-    return empreinte === paquet.sha256 ? { ok: true } : { ok: false, code: 'integrite' };
+    let contenu;
+    try { contenu = await inspecterPaquet(paquet.dossier); } catch { return { ok: false, code: 'integrite' }; }
+    return contenu.empreinte === paquet.sha256 ? { ok: true, octets: contenu.octets } : { ok: false, code: 'integrite' };
   }
 
   const dependantsActifs = (id) => [...modules.keys()].filter((autre) => autre !== id && (fiche(autre)?.dependances ?? []).includes(id));
   const dependancesManquantes = (id) => (fiche(id)?.dependances ?? []).filter((d) => !effectif(d));
 
-  function charger(id) {
+  function preparerModule(id) {
     const reprise = inactifs.get(id);
-    if (reprise) { modules.set(id, reprise); inactifs.delete(id); return true; }
+    if (reprise) return reprise;
     const meta = manifestes.get(id) ?? manifestesDistribues.get(id);
-    if (!meta) return false;
-    try {
-      const instance = creerInstance(id, meta);
-      if (!instance) return false;
-      manifestes.set(id, meta);
-      modules.set(id, instance);
-      return true;
-    } catch { return false; }
+    if (!meta) return null;
+    try { return creerInstance(id, meta); } catch { return null; }
+  }
+
+  function publierModule(id, instance) {
+    manifestes.set(id, manifestes.get(id) ?? manifestesDistribues.get(id));
+    modules.set(id, instance);
+    inactifs.delete(id);
   }
 
   // Motif d’indisponibilité lisible : une app absente ou incompatible n’affiche aucune action.
-  async function motif(id) {
+  function motif(id, verification) {
     if (desactivesServeur.has(id)) return { code: 'serveur', texte: 'Désactivée par la configuration du serveur (MODULES_DESACTIVES).' };
     if (estIntegre(id)) return null;
-    const verification = await verifierPaquet(id);
     if (verification.ok) return null;
     return { code: verification.code, texte: ({
       'paquet-absent': 'Le paquet n’est pas présent dans cette image Iportail.',
@@ -164,13 +175,28 @@ export function creerCatalogueApps({ dossierDonnees, racineModules, racineDistri
     })[verification.code] };
   }
 
-  async function entree(id, session) {
+  // L’effacement ne peut atteindre qu’un fichier réservé au module, jamais un chemin fourni par la requête.
+  function fichierReglages(id) {
+    const racine = join(dossierDonnees, 'modules');
+    const dossier = join(racine, id);
+    const fichier = join(dossier, 'reglages.json');
+    try {
+      if (![racine, dossier].every((chemin) => lstatSync(chemin).isDirectory())) return null;
+      return lstatSync(fichier).isFile() ? fichier : null;
+    } catch (erreur) {
+      if (erreur.code === 'ENOENT') return null;
+      throw erreur;
+    }
+  }
+
+  async function entree(id, session, confirmee = false) {
     const f = fiche(id) ?? {};
     const integre = estIntegre(id);
     // Entrée référencée sans manifeste lisible : portée la plus restrictive, aucune action possible.
     const meta = integres.get(id) ?? manifestesDistribues.get(id) ?? { portee: 'privee', sessionReelle: true };
+    const verification = integre ? null : await verifierPaquet(id);
     const bloquees = voulu(id) ? dependancesManquantes(id) : [];
-    const m = await motif(id) ?? (bloquees.length ? {
+    const m = motif(id, verification) ?? (bloquees.length ? {
       code: 'dependance-inactive',
       texte: 'Dépendance inactive : ' + bloquees.map(dependance => fiche(dependance)?.nom ?? dependance).join(', ') + '.',
     } : null);
@@ -179,7 +205,7 @@ export function creerCatalogueApps({ dossierDonnees, racineModules, racineDistri
     else if (!estInstalle(id)) statut = 'disponible';
     else statut = voulu(id) ? 'active' : 'desactivee';
     const enAttente = estInstalle(id) && !m && voulu(id) && !effectif(id);
-    const operation = operations.get(id) ?? null;
+    const operation = confirmee ? null : operations.get(id) ?? null;
     const reel = Boolean(session);
     const actions = [];
     if (reel && !operation && statut === 'disponible') actions.push('installer');
@@ -187,8 +213,15 @@ export function creerCatalogueApps({ dossierDonnees, racineModules, racineDistri
     if (reel && !operation && statut === 'active' && !f.indispensable) actions.push('desactiver');
     const accessible = effectif(id) && (meta.portee === 'publique' || session || !meta.sessionReelle);
     if (statut === 'active' && accessible) actions.push('ouvrir');
+    if (reel && !operation && !integre && !f.indispensable && estInstalle(id)) actions.push('desinstaller');
+    if (reel && !operation && verification?.ok && !estInstalle(id) && f.reglagesEffacables) {
+      try { if (fichierReglages(id)) actions.push('supprimer-donnees'); } catch { /* volume inaccessible */ }
+    }
     return {
-      id, nom: f.nom ?? id, description: f.description ?? '', categorie: f.categorie ?? 'Autres', version: f.version ?? null,
+      id, sousTitre: f.sousTitre ?? '', aLaUne: f.aLaUne === true, nouveautes: f.nouveautes ?? [],
+      donnees: f.donnees ?? [], emplacementDonnees: f.emplacementDonnees ?? '', accesReseau: f.accesReseau ?? [],
+      iportailMin: f.iportailMin ?? null, taille: integre ? taillesIntegrees.get(id) : verification?.octets ?? null,
+      installee: estInstalle(id), versionImage: versionPortail, nom: f.nom ?? id, description: f.description ?? '', categorie: f.categorie ?? 'Autres', version: f.version ?? null,
       portee: meta.portee, sessionReelle: meta.sessionReelle === true, prerequis: f.prerequis ?? [], dependances: f.dependances ?? [],
       widgets: f.widgets ?? [], indispensable: f.indispensable === true, origine: integre ? 'integre' : 'distribution',
       statut, motif: m, operation, actions, redemarrageRequis: enAttente,
@@ -200,45 +233,39 @@ export function creerCatalogueApps({ dossierDonnees, racineModules, racineDistri
   async function lister(session) {
     const ids = [...new Set([...integres.keys(), ...distribution.keys()])].sort();
     const entrees = [];
-    for (const id of ids) {
-      const e = await entree(id, session);
-      if (e.statut === 'indisponible') e.actions = e.actions.filter((a) => a === 'ouvrir');
-      entrees.push(e);
-    }
+    for (const id of ids) entrees.push(await entree(id, session));
     return { rev: etat.rev, apps: entrees, distribution: distribution.size > 0 };
   }
 
   async function executer(id, nom, action) {
     if (!estIntegre(id) && !distribution.has(id)) return erreurCatalogue('inconnu');
-    if (operations.has(id)) return erreurCatalogue('operation-en-cours');
+    if (operations.size) return erreurCatalogue('operation-en-cours');
     operations.set(id, nom);
     try { return await action(); }
     finally { operations.delete(id); }
   }
 
   async function confirmer(id, details = {}) {
-    operations.delete(id);                   // l’état renvoyé doit proposer les actions suivantes, pas celles d’une opération en cours
-    const apps = (await lister(true)).apps;
-    return { ok: true, app: apps.find((a) => a.id === id), ...details };
+    return { ok: true, app: await entree(id, true, true), ...details };
   }
 
   async function installer(id) {
     return executer(id, 'installation', async () => {
       if (estIntegre(id)) return erreurCatalogue('deja-integre');
       if (desactivesServeur.has(id)) return erreurCatalogue('serveur');
-      if (estInstalle(id) && effectif(id)) return confirmer(id, { inchange: true });
+      if (estInstalle(id)) return confirmer(id, { inchange: true });
       const verification = await verifierPaquet(id);
       if (!verification.ok) return erreurCatalogue(verification.code, verification.minimum ? { minimum: verification.minimum } : {});
       const manquantes = dependancesManquantes(id);   // installée et active
       if (manquantes.length) return { ...erreurCatalogue('non-installee'), erreur: 'Installez et activez d’abord : ' + manquantes.join(', ') + '.', dependances: manquantes };
-      const precedent = etat;
-      try { ecrire({ ...etat, installes: [...new Set([...etat.installes, id])], desactives: etat.desactives.filter((x) => x !== id) }); }
-      catch { return erreurCatalogue('ecriture'); }
-      if (!charger(id)) {
-        try { ecrire(precedent); } catch { /* l’état d’origine reste lisible : le chargement a échoué avant tout usage */ }
+      const instance = preparerModule(id);
+      if (!instance) {
         journal('[catalogue] Chargement impossible pour ' + id + '.');
         return erreurCatalogue('echec-chargement');
       }
+      try { ecrire({ ...etat, installes: [...etat.installes, id], desactives: etat.desactives.filter((x) => x !== id) }); }
+      catch { return erreurCatalogue('ecriture'); }
+      publierModule(id, instance);
       journal('[catalogue] ' + id + ' installé.');
       return confirmer(id);
     });
@@ -255,12 +282,19 @@ export function creerCatalogueApps({ dossierDonnees, racineModules, racineDistri
       }
       const manquantes = dependancesManquantes(id);
       if (manquantes.length) return { ...erreurCatalogue('non-installee'), erreur: 'Activez d’abord : ' + manquantes.join(', ') + '.', dependances: manquantes };
-      try { ecrire({ ...etat, desactives: etat.desactives.filter((x) => x !== id) }); } catch { return erreurCatalogue('ecriture'); }
-      // Un module intégré non chargé au démarrage a besoin du redémarrage : son câblage se fait à l’ouverture du service.
-      if (!effectif(id) && ((estIntegre(id) && !inactifs.has(id)) || !charger(id))) {
-        journal('[catalogue] ' + id + ' réactivé : redémarrage requis.');
-        return confirmer(id, { redemarrageRequis: true });
+      const redemarrageRequis = estIntegre(id) && !effectif(id) && !inactifs.has(id);
+      const instance = effectif(id) || redemarrageRequis ? null : preparerModule(id);
+      if (!effectif(id) && !redemarrageRequis && !instance) return erreurCatalogue('echec-chargement');
+      const dejaVoulu = !etat.desactives.includes(id);
+      if (!dejaVoulu) {
+        try { ecrire({ ...etat, desactives: etat.desactives.filter((x) => x !== id) }); }
+        catch { return erreurCatalogue('ecriture'); }
       }
+      if (redemarrageRequis) {
+        if (!dejaVoulu) journal('[catalogue] ' + id + ' réactivé : redémarrage requis.');
+        return confirmer(id, { redemarrageRequis: true, ...(dejaVoulu ? { inchange: true } : {}) });
+      }
+      if (instance) publierModule(id, instance);
       journal('[catalogue] ' + id + ' activé.');
       return confirmer(id);
     });
@@ -281,5 +315,39 @@ export function creerCatalogueApps({ dossierDonnees, racineModules, racineDistri
     });
   }
 
-  return { lister, installer, activer, desactiver };
+  async function desinstaller(id) {
+    return executer(id, 'desinstallation', async () => {
+      if (estIntegre(id)) return erreurCatalogue('deja-integre');
+      if (fiche(id)?.indispensable) return erreurCatalogue('indispensable');
+      if (!estInstalle(id)) return confirmer(id, { inchange: true });
+      const dependants = dependantsActifs(id);
+      if (dependants.length) return { ...erreurCatalogue('indispensable'), erreur: 'Désactivez d’abord : ' + dependants.join(', ') + '.', dependants };
+      try {
+        ecrire({ ...etat, installes: etat.installes.filter((x) => x !== id), desactives: etat.desactives.filter((x) => x !== id) });
+      } catch { return erreurCatalogue('ecriture'); }
+      modules.delete(id);
+      manifestes.delete(id);
+      inactifs.delete(id);
+      journal('[catalogue] ' + id + ' désinstallé.');
+      return confirmer(id);
+    });
+  }
+
+  async function supprimerDonnees(id) {
+    return executer(id, 'effacement', async () => {
+      if (estInstalle(id)) return erreurCatalogue('deja-installee');
+      if (!fiche(id)?.reglagesEffacables || !manifestesDistribues.has(id)) return erreurCatalogue('donnees-protegees');
+      const verification = await verifierPaquet(id);
+      if (!verification.ok) return erreurCatalogue(verification.code);
+      try {
+        const fichier = fichierReglages(id);
+        if (!fichier) return confirmer(id, { inchange: true });
+        unlinkSync(fichier);
+      } catch { return erreurCatalogue('effacement-impossible'); }
+      journal('[catalogue] Réglages effacés pour ' + id + '.');
+      return confirmer(id);
+    });
+  }
+
+  return { lister, installer, activer, desactiver, desinstaller, 'supprimer-donnees': supprimerDonnees };
 }

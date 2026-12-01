@@ -1,4 +1,4 @@
-// Catalogue d’apps dans Réglages > Apps : liste, fiche et actions (installer, activer, désactiver, ouvrir).
+// App Store de Réglages : découverte, fiches et administration des modules de l’image.
 // Le serveur reste la source de vérité : l’écran n’annonce un résultat qu’après la réponse confirmée de l’opération.
 import { el } from '/app/dom.js';
 import { api } from '/app/connexion.js';
@@ -16,25 +16,35 @@ const ICONES = {
 const COULEURS = { Appareils: 'bleu', Maison: 'orange', Information: 'cyan', Utilitaires: 'gris', Autres: 'gris' };
 const CHEMIN_DEFAUT = ['M4 4h7v7H4z', 'M13 4h7v7h-7z', 'M4 13h7v7H4z', 'M13 13h7v7h-7z'];
 
-export const ETATS = {
-  disponible: 'Disponible', active: 'Installée', desactivee: 'Désactivée', indisponible: 'Indisponible',
+const VUES = [
+  ['decouvrir', 'Découvrir'], ['categories', 'Catégories'], ['recherche', 'Recherche'],
+  ['installees', 'Installées'], ['nouveautes', 'Nouveautés'],
+];
+const ETATS_OPERATION = {
+  installer: 'installation', activer: 'activation', desactiver: 'desactivation',
+  desinstaller: 'desinstallation', 'supprimer-donnees': 'effacement',
+};
+const PROGRESSION = {
+  installation: 'Installation en cours…', activation: 'Activation en cours…', desactivation: 'Désactivation en cours…',
+  desinstallation: 'Désinstallation en cours…', effacement: 'Suppression des données en cours…',
 };
 export function libelleEtat(e) {
-  if (e.operation) return { installation: 'Installation en cours…', activation: 'Activation en cours…', desactivation: 'Désactivation en cours…' }[e.operation];
+  if (e.operation) return PROGRESSION[e.operation] ?? 'Opération en cours…';
   if (e.statut === 'active') return e.redemarrageRequis ? 'En attente de redémarrage' : 'Installée · active';
   if (e.statut === 'desactivee') return 'Installée · désactivée';
   if (e.statut === 'indisponible') return 'Indisponible';
   return 'Disponible';
 }
 
-// Filtre commun à la liste et aux tests : « Tout » ou « Installées », puis la recherche texte.
-export function filtrerCatalogue(apps, { vue = 'tout', recherche = '' } = {}) {
-  return apps.filter((a) => (vue === 'tout' || a.statut === 'active' || a.statut === 'desactivee')
-    && correspondRecherche(recherche, a.nom, a.categorie, a.description, libelleEtat(a)));
+export function filtrerCatalogue(apps, { vue = 'decouvrir', recherche = '', categorie = '' } = {}) {
+  return apps.filter((a) =>
+    (vue !== 'installees' || (a.installee ?? ['active', 'desactivee'].includes(a.statut)))
+    && (!categorie || a.categorie === categorie)
+    && correspondRecherche(recherche, a.nom, a.sousTitre, a.categorie, a.description, libelleEtat(a)));
 }
 
 export function creerCatalogue({ ligne, groupe, segmente, rafraichir, ouvrirPlacement, fermerReglages, modele, changerModules }) {
-  let apps = [], etat = 'attente', vue = 'tout', recherche = '', message = null, enCours = null;
+  let apps = [], etat = 'attente', vue = 'decouvrir', categorie = '', message = null, enCours = null;
 
   async function charger() {
     etat = 'chargement';
@@ -65,10 +75,9 @@ export function creerCatalogue({ ligne, groupe, segmente, rafraichir, ouvrirPlac
     if (enCours) return;
     enCours = id; message = null;
     const e = trouver(id);
-    if (e) e.operation = { installer: 'installation', activer: 'activation', desactiver: 'desactivation' }[operation];
+    if (e) e.operation = ETATS_OPERATION[operation];
     rafraichir();
-    const r = await api(`prive/catalogue-apps/${encodeURIComponent(id)}/${operation}`, { method: 'POST', corps: {} });
-    enCours = null;
+    const r = await api(`prive/catalogue-apps/${encodeURIComponent(id)}/${operation}`, { method: 'POST', corps: operation === 'supprimer-donnees' ? { confirmer: true } : {} });
     if (e) e.operation = null;
     if (r.ok && r.donnees?.app) {
       apps = apps.map((a) => (a.id === id ? r.donnees.app : a));
@@ -77,48 +86,85 @@ export function creerCatalogue({ ligne, groupe, segmente, rafraichir, ouvrirPlac
     } else {
       message = { ok: false, texte: r.donnees?.erreur ?? (r.statut === 401 ? 'Session expirée : reconnectez-vous.' : 'Le serveur n’a pas répondu. Aucune modification n’est confirmée.') };
     }
-    await charger();       // relit l’état réel (dépendances, attente de redémarrage)
-    changerModules(modulesActifs());
+    if (await charger() === 'ok' || r.ok) changerModules(modulesActifs());
+    enCours = null;
     rafraichir();
   }
 
-  function confirmerDesactivation(e, racine, lancer) {
-    const titre = el('h1', { id: 'cat-desactiver-titre', texte: `Désactiver « ${e.nom} » ?` });
-    const consequences = [
-      'L’app disparaît de la recherche, de l’accueil et de la bibliothèque, et ses routes privées sont fermées.',
-      'Réglages et données sont conservés : l’app revient telle quelle à la réactivation.',
-      ...(e.widgets.length ? ['Les widgets (' + e.widgets.join(', ') + ') gardent leurs mesures ; seul leur lien vers l’app est retiré.'] : []),
-    ];
-    const feuille = el('dialog', { classe: 'ios-feuille-actions', 'aria-labelledby': titre.id }, titre,
-      el('ul', { classe: 'cat-consequences' }, consequences.map((t) => el('li', { texte: t }))),
+  function confirmer(e, racine, libelle, consequences, source, lancer) {
+    const titre = el('h2', { id: 'cat-confirmation-titre', texte: `${libelle} « ${e.nom} » ?` });
+    const feuille = el('dialog', { classe: 'ios-feuille-actions cat-confirmation', 'aria-labelledby': titre.id,
+      'aria-describedby': 'cat-confirmation-consequences' }, titre,
+      el('ul', { classe: 'cat-consequences', id: 'cat-confirmation-consequences' }, consequences.map((t) => el('li', { texte: t }))),
       el('form', { method: 'dialog' },
-        el('button', { type: 'submit', value: 'oui', classe: 'rouge', texte: 'Désactiver' }),
-        el('button', { type: 'submit', value: 'non', autofocus: true, texte: 'Annuler' })));
+        el('button', { type: 'submit', value: 'non', autofocus: true, texte: 'Annuler' }),
+        el('button', { type: 'submit', value: 'oui', classe: 'rouge', texte: libelle })));
     racine.append(feuille);
-    feuille.addEventListener('close', () => { const oui = feuille.returnValue === 'oui'; feuille.remove(); if (oui) lancer(); }, { once: true });
+    feuille.addEventListener('close', () => {
+      const oui = feuille.returnValue === 'oui';
+      feuille.remove();
+      source.focus({ preventScroll: true });
+      if (oui) lancer();
+    }, { once: true });
     feuille.showModal();
   }
 
   const dependantsTexte = (ids) => ids.map((id) => trouver(id)?.nom ?? id).join(', ');
 
   // ---------- liste ----------
-  function ligneApp(e, ouvrir) {
-    return ligne({ icone: icone(e), titre: e.nom, sousTitre: `${e.categorie} · ${libelleEtat(e)}`, chevron: true,
-      destination: 'app-' + e.id, onclick: () => ouvrir(PREFIXE_FICHE + e.id), classe: 'cat-ligne' });
+  function ligneApp(e, ouvrir, sousTitre = e.sousTitre) {
+    return ligne({ icone: icone(e), titre: e.nom, sousTitre: sousTitre || e.categorie, valeur: libelleEtat(e), chevron: true,
+      destination: 'app-' + e.id, onclick: () => ouvrir(PREFIXE_FICHE + e.id, 'app-' + e.id), classe: 'cat-ligne' });
   }
-  function controles(zone, redessiner) {
-    const choix = segmente('Afficher', [['tout', 'Tout'], ['installees', 'Installées']], vue, (v) => { vue = v; redessiner(); }, { classe: 'cat-segmente' });
-    return choix;
+
+  function controles(changer) {
+    const commandes = segmente('Rubriques de l’App Store', VUES, vue, (v) => {
+      vue = v;
+      categorie = '';
+      changer(v);
+    }, { classe: 'cat-segmente' });
+    [...commandes.children].forEach((bouton, index) => { bouton.dataset.vueCatalogue = VUES[index][0]; });
+    return commandes;
+  }
+
+  function miseEnAvant(entrees, ouvrir) {
+    const app = entrees.find((e) => e.aLaUne && e.statut !== 'indisponible');
+    if (!app) return null;
+    return el('section', { classe: 'cat-vedette', 'aria-label': 'À découvrir' }, el('div', {},
+      el('h3', { texte: app.nom }),
+      el('p', { texte: app.sousTitre || app.description }),
+      el('button', { type: 'button', classe: 'cat-bouton', 'data-destination': 'vedette-' + app.id, texte: 'Voir la fiche',
+        onclick: () => ouvrir(PREFIXE_FICHE + app.id, 'vedette-' + app.id) })), icone(app));
+  }
+
+  function choisirCategorie(entrees, changer) {
+    const noms = [...new Set(entrees.map((e) => e.categorie))].sort((a, b) => a.localeCompare(b, 'fr'));
+    return el('label', { classe: 'cat-categories' }, el('span', { texte: 'Catégorie' }),
+      el('select', { 'aria-label': 'Catégorie', 'data-destination': 'categorie-module', onchange: (e) => { categorie = e.target.value; changer(); } },
+        [['', 'Toutes les catégories'], ...noms.map((nom) => [nom, nom])].map(([value, texte]) =>
+          el('option', { value, texte, selected: value === categorie }))));
+  }
+
+  function version(e) {
+    return e.version ?? (e.versionImage ? `Iportail ${e.versionImage}` : 'Non renseignée');
+  }
+
+  function nouvelles(entrees, ouvrir) {
+    const ordonnees = [...entrees].sort((a, b) => Number(Boolean(b.nouveautes?.length)) - Number(Boolean(a.nouveautes?.length))
+      || a.nom.localeCompare(b.nom, 'fr'));
+    return [el('p', { classe: 'ios-pied cat-intro', texte: 'Les nouvelles versions des apps arrivent avec les mises à jour d’Iportail.' }),
+      groupe('Versions livrées', ordonnees.flatMap((e) => [ligneApp(e, ouvrir, version(e)),
+        ...(e.nouveautes ?? []).map((note) => el('p', { classe: 'cat-note', texte: note }))]))];
   }
 
   // ---------- fiche ----------
   function fiche(id, { racine, placee }) {
     const e = trouver(id);
-    const statut = el('p', { classe: 'ios-pied cat-statut', role: 'status', 'aria-live': 'polite' });
+    const statut = el('p', { classe: 'ios-pied cat-statut', tabindex: '-1', role: 'status', 'aria-live': 'polite' });
     if (message) { statut.textContent = message.texte; statut.classList.toggle('rouge', !message.ok); }
     if (!e) return [el('p', { classe: 'ios-pied', texte: etat === 'chargement' || etat === 'attente' ? 'Chargement du catalogue…' : 'Cette app n’est plus dans le catalogue.' }), statut];
     const occupe = Boolean(e.operation) || enCours !== null;
-    const bouton = (texte, operation, succes, { principal = true } = {}) => el('button', { type: 'button', classe: 'cat-bouton' + (principal ? '' : ' secondaire'),
+    const bouton = (texte, operation, succes) => el('button', { type: 'button', classe: 'cat-bouton',
       disabled: occupe, 'aria-busy': e.operation ? 'true' : null, 'data-action': operation, texte: e.operation ? libelleEtat(e) : texte,
       onclick: () => operer(id, operation, succes) });
     // L’ouverture passe par le gestionnaire commun de l’accueil (mêmes contrôles d’accès) ; Réglages se ferme d’abord.
@@ -133,7 +179,8 @@ export function creerCatalogue({ ligne, groupe, segmente, rafraichir, ouvrirPlac
             onclick: ouvrirApp })
             : null;
     const entete = el('section', { classe: 'ios-hero ios-hero-conteneur cat-hero', 'aria-label': 'Fiche de l’app' }, icone(e, 'ios-pict photo'),
-      el('h3', { texte: e.nom }), el('p', { texte: `${e.categorie} · ${libelleEtat(e)}` }), capsule);
+      el('h3', { texte: e.nom }), e.sousTitre ? el('p', { texte: e.sousTitre }) : null,
+      el('p', { texte: `${e.categorie} · ${libelleEtat(e)}` }), capsule);
     const texte = (t) => el('div', { classe: 'ios-ligne cat-texte' }, el('span', { texte: t }));
     const blocs = [entete, statut];
     if (e.motif) blocs.push(groupe('Indisponible', [texte(e.motif.texte)], e.motif.code === 'serveur' ? 'Le serveur a retiré cette app. Elle ne peut être rétablie que par son administrateur.' : null));
@@ -142,27 +189,49 @@ export function creerCatalogue({ ligne, groupe, segmente, rafraichir, ouvrirPlac
     blocs.push(groupe('Informations', [
       ligne({ titre: 'Portée', valeur: e.portee === 'publique' ? 'Publique' : e.sessionReelle ? 'Privée · session requise' : 'Privée' }),
       ligne({ titre: 'Origine', valeur: e.origine === 'integre' ? 'Intégrée à l’image' : 'Distribuée avec iPortail' }),
-      ligne({ titre: 'Compatibilité', valeur: e.motif?.code === 'incompatible' ? e.motif.texte : 'Compatible avec cette version' }),
-      ...(e.version ? [ligne({ titre: 'Version', valeur: e.version })] : []),
+      ligne({ titre: 'Compatibilité', valeur: e.iportailMin ? `Iportail ${e.iportailMin} ou ultérieur` : 'Version livrée d’Iportail' }),
+      ligne({ titre: 'Version', valeur: version(e) }),
+      ligne({ titre: 'Taille du code', valeur: Number.isFinite(e.taille)
+        ? new Intl.NumberFormat('fr', { maximumFractionDigits: 1 }).format(e.taille / 1000) + ' ko' : 'Non renseignée' }),
+    ]));
+    if (e.nouveautes?.length) blocs.push(groupe('Nouveautés', e.nouveautes.map(texte)));
+    blocs.push(groupe('Données et accès réseau', [
+      ligne({ titre: 'Emplacement', valeur: e.emplacementDonnees || 'Non renseigné', classe: 'cat-info' }),
+      texte(e.donnees?.length ? 'Données utilisées : ' + e.donnees.join(', ') : 'Données utilisées : non renseignées.'),
+      texte(e.accesReseau?.length ? 'Accès réseau : ' + e.accesReseau.join(', ') : 'Accès réseau : non renseigné.'),
     ]));
     if (e.prerequis.length) blocs.push(groupe('Prérequis à configurer', e.prerequis.map(texte), 'Le catalogue ne modifie aucune configuration : ces éléments restent à régler dans l’app ou sur le serveur.'));
     if (e.widgets.length) blocs.push(groupe('Widgets associés', e.widgets.map(texte), 'Les widgets lisent des sources partagées du portail. Désactiver l’app retire seulement leur lien vers elle.'));
     if (e.dependances.length) blocs.push(groupe('Dépend de', e.dependances.map((d) => ligne({ titre: trouver(d)?.nom ?? d, valeur: trouver(d) ? libelleEtat(trouver(d)) : 'Inconnue' }))));
     if (e.dependants.length) blocs.push(groupe('Utilisée par', e.dependants.map((d) => ligne({ titre: trouver(d)?.nom ?? d, valeur: 'Active' })),
       `Désactivez d’abord ${dependantsTexte(e.dependants)} pour désactiver cette app.`));
-    if (e.statut === 'active' || e.statut === 'desactivee') {
+    if (e.installee || placee) {
       blocs.push(groupe('Affichage', [placee
         ? ligne({ titre: 'Raccourcis', sousTitre: 'Accueil, Dock et bibliothèque', chevron: true, destination: 'placement', onclick: () => ouvrirPlacement(id) })
         : ligne({ titre: 'Raccourcis', valeur: 'Bibliothèque d’apps' })],
       'Placer un raccourci est un réglage distinct : il n’installe ni n’active l’app.'));
     }
     const actions = [];
-    if (e.actions.includes('desactiver')) actions.push(ligne({ titre: 'Désactiver', rouge: true, desactive: occupe,
-      onclick: () => confirmerDesactivation(e, racine, () => operer(id, 'desactiver', (a) => `L’app ${a.nom} est désactivée. Réglages et données conservés.`)) }));
-    if (actions.length) blocs.push(groupe(null, actions, e.indispensable ? null : 'Une app désactivée conserve ses réglages et ses données.'));
+    function ajouterAction(operation, libelle, consequences, succes) {
+      if (!e.actions.includes(operation)) return;
+      actions.push(ligne({ titre: libelle, rouge: true, desactive: occupe, destination: operation,
+        onclick: (event) => confirmer(e, racine, libelle, consequences, event.currentTarget, () => operer(id, operation, succes)) }));
+    }
+    ajouterAction('desactiver', 'Désactiver', [
+      'L’app disparaît de la recherche, de l’accueil et de la bibliothèque. Ses routes privées sont fermées.',
+      'Réglages et données sont conservés.',
+      ...(e.widgets.length ? ['Les widgets qui utilisent des sources partagées gardent leurs mesures.'] : []),
+    ], (a) => `L’app ${a.nom} est désactivée. Réglages et données conservés.`);
+    ajouterAction('desinstaller', 'Désinstaller', [
+      'L’app est retirée du portail. Ses réglages et données sont conservés pour une réinstallation.',
+    ], (a) => `L’app ${a.nom} est désinstallée. Réglages et données conservés.`);
+    ajouterAction('supprimer-donnees', 'Supprimer les données', [
+      'Le fichier de réglages de cette app sera définitivement supprimé.',
+    ], (a) => `Les réglages de ${a.nom} ont été supprimés.`);
+    if (actions.length) blocs.push(groupe('Gestion de l’app', actions));
     return blocs;
   }
 
-  return { charger, fiche, ligneApp, controles, trouver, icone, etat: () => etat, apps: () => apps, vue: () => vue, recherche: (v) => { if (v !== undefined) recherche = v; return recherche; },
-    message: () => message, effacerMessage: () => { message = null; } };
+  return { charger, fiche, ligneApp, controles, trouver, miseEnAvant, choisirCategorie, nouvelles,
+    etat: () => etat, apps: () => apps, vue: () => vue, categorie: () => categorie };
 }

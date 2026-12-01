@@ -3,8 +3,8 @@
   "paquets": [
     {
       "id": "guide",
-      "version": "1.0.0",
-      "sha256": "04818e850220b1c8eea56cdaf94ac2fa25a62edffd8ff1cc39a20d7615b70fc4"
+      "version": "1.1.0",
+      "sha256": "4f82ff8ace74b8a801f7d43142ea9ff4078aa84991f4673f8e3062f326e8eb7e"
     }
   ]
 }

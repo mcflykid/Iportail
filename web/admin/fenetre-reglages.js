@@ -182,6 +182,7 @@ export function creerFenetre(ctx) {
   ].map(([id, pict, couleur, groupe]) => ({ id, titre: TITRES[id], pict, couleur, groupe }));
   let retourTexte = PARENTS.texte;
   let appCourante = null;                       // sous-page « Apps » : null (liste), l'identifiant d'une app ou « module:<id> » (fiche du catalogue)
+  let retourCatalogue = null;
   let retourFiche = null;                       // fiche du catalogue d'où l'on a ouvert les raccourcis d'une app
 
   // ---------- briques de l'interface ----------
@@ -192,7 +193,12 @@ export function creerFenetre(ctx) {
   const champLigne = (libelle, entree) => el('label', { classe: 'ios-ligne champ' }, el('span', { classe: 'ios-titre', texte: libelle }), entree);
   // Catalogue d'apps : l'état vient du serveur ; après chaque opération, la liste des modules actifs est rediffusée au portail.
   const catalogue = creerCatalogue({ ligne, groupe, segmente, modele: () => ctx.modele(),
-    rafraichir: () => { afficher(); racine.querySelector('.cat-hero .cat-bouton')?.focus({ preventScroll: true }); },
+    rafraichir: () => {
+      const depuisFiche = racine.querySelector('.cat-hero');
+      const focus = depuisFiche && (racine.contains(document.activeElement) || document.activeElement === document.body);
+      afficher();
+      if (focus) (racine.querySelector('.cat-hero .cat-bouton') ?? racine.querySelector('.cat-statut'))?.focus({ preventScroll: true });
+    },
     ouvrirPlacement: (id) => { retourFiche = id; appCourante = id; afficherSousPage(); },
     fermerReglages: () => fermer(false),
     changerModules: (liste) => ctx.modulesActifs?.(liste) });
@@ -960,7 +966,7 @@ export function creerFenetre(ctx) {
       const statut = el('p', { classe: 'ios-pied', role: 'status' });
       if (appCourante?.startsWith(PREFIXE_FICHE)) {
         const id = appCourante.slice(PREFIXE_FICHE.length);
-        if (!catalogue.trouver(id) && catalogue.etat() !== 'chargement') void catalogue.charger().then(() => { if (appCourante === PREFIXE_FICHE + id) afficher(); });
+        if (!catalogue.trouver(id) && catalogue.etat() === 'attente') void catalogue.charger().then(() => { if (appCourante === PREFIXE_FICHE + id) afficher(); });
         return catalogue.fiche(id, { racine, placee: Object.hasOwn(m.apps, id) });
       }
       if (appCourante && Object.hasOwn(m.apps, appCourante)) {
@@ -1009,44 +1015,63 @@ export function creerFenetre(ctx) {
           }) })])] : []), statut];
       }
 
-      const modulesCatalogue = () => catalogue.apps();
-      const zone = el('div');
+      const zone = el('div', { classe: 'cat-vue' });
       const resultats = el('p', { classe: 'ios-visuellement-cache', role: 'status' });
-      const ouvrirFiche = (cle) => { appCourante = cle; afficherSousPage(); };
-      const dessiner = (valeur) => {
+      const ouvrirFiche = (cle, destination) => { retourCatalogue = destination; appCourante = cle; afficherSousPage(); };
+      const champ = rechercheDetail('Rechercher dans les apps', rechercheApps, (valeur) => {
         rechercheApps = valeur;
-        const idsModules = new Set(modulesCatalogue().map((a) => a.id));
+        if (catalogue.vue() === 'recherche') dessiner();
+        else vues.querySelector('[data-vue-catalogue="recherche"]').click();
+      }, zone);
+      champ.querySelector('input').dataset.destination = 'recherche-catalogue';
+      function dessiner() {
+        const apps = catalogue.apps();
+        const idsModules = new Set(apps.map((a) => a.id));
         const vue = catalogue.vue();
-        const entrees = filtrerCatalogue(modulesCatalogue(), { vue, recherche: valeur });
-        // Un raccourci déjà présent dans le catalogue n'a pas de seconde ligne : il s'ouvre depuis la fiche.
-        const autres = Object.entries(m.apps).filter(([id, a]) => !idsModules.has(id) && !idsModules.has(a.systeme)
-          && correspondRecherche(valeur, a.label, emplacementApp(m, id, ctx.pageActuelle()).libelle));
+        const activeRecherche = vue === 'recherche';
+        const entrees = filtrerCatalogue(apps, { vue, recherche: activeRecherche ? rechercheApps : '',
+          categorie: vue === 'categories' ? catalogue.categorie() : '' });
+        // Les services et liens personnels restent éditables depuis Découvrir et Recherche.
+        const autres = ['decouvrir', 'recherche'].includes(vue) ? Object.entries(m.apps).filter(([id, a]) =>
+          !idsModules.has(id) && !idsModules.has(a.systeme)
+          && correspondRecherche(activeRecherche ? rechercheApps : '', a.label, emplacementApp(m, id, ctx.pageActuelle()).libelle)) : [];
         const total = entrees.length + autres.length;
-        resultats.textContent = `${total} résultat${total === 1 ? '' : 's'}`;
+        resultats.textContent = activeRecherche ? `${total} résultat${total === 1 ? '' : 's'}` : '';
         const parCategorie = Map.groupBy(entrees, (a) => a.categorie);
-        const ordre = ['Appareils', 'Maison', 'Information', 'Utilitaires'];
-        const categories = [...parCategorie.keys()].sort((x, y) => (ordre.indexOf(x) + 1 || 99) - (ordre.indexOf(y) + 1 || 99) || x.localeCompare(y, 'fr'));
+        const categories = [...parCategorie.keys()].sort((a, b) => a.localeCompare(b, 'fr'));
         const etat = catalogue.etat();
-        // Le rafraîchissement remplace les lignes : le focus clavier revient à la ligne qui l'avait.
-        const focusAvant = zone.contains(document.activeElement) || document.activeElement === document.body ? document.activeElement?.dataset?.destination : null;
+        const focusAvant = zone.contains(document.activeElement) ? document.activeElement.dataset.destination : null;
         zone.replaceChildren(...[
-          etat === 'chargement' || etat === 'attente' ? el('p', { classe: 'ios-pied', texte: 'Chargement du catalogue…' }) : null,
-          etat === 'session' ? el('p', { classe: 'ios-pied', texte: 'Le catalogue est réservé à une session administrateur. Reconnectez-vous pour installer, activer ou désactiver des apps.' }) : null,
-          etat === 'erreur' ? el('p', { classe: 'ios-pied rouge', texte: 'Le catalogue est momentanément indisponible. Vos apps restent accessibles.' }) : null,
-          ...categories.map((c) => groupe(c, parCategorie.get(c).map((a) => catalogue.ligneApp(a, ouvrirFiche)))),
+          etat === 'chargement' || etat === 'attente' ? el('p', { classe: 'ios-pied', role: 'status', texte: 'Chargement du catalogue…' }) : null,
+          etat === 'session' ? el('p', { classe: 'ios-pied', texte: 'Connectez-vous avec une session administrateur pour gérer les apps.' }) : null,
+          etat === 'erreur' ? el('div', { classe: 'cat-intro' }, el('p', { classe: 'ios-pied rouge', texte: 'Le catalogue est momentanément indisponible.' }),
+            el('button', { type: 'button', classe: 'cat-bouton', texte: 'Réessayer', onclick: charger })) : null,
+          vue === 'decouvrir' ? catalogue.miseEnAvant(entrees, ouvrirFiche) : null,
+          vue === 'categories' && apps.length ? catalogue.choisirCategorie(apps, dessiner) : null,
+          ...(vue === 'nouveautes' && entrees.length ? catalogue.nouvelles(entrees, ouvrirFiche)
+            : categories.map((c) => groupe(c, parCategorie.get(c).map((a) => catalogue.ligneApp(a, ouvrirFiche))))),
           autres.length ? el('h3', { classe: 'ios-titre-groupe', texte: 'Services et raccourcis' }) : null,
           autres.length ? listeAlphabetique(autres, ([, a]) => a.label, ([id, a]) =>
             ligne({ icone: a.icone ? imageIconeApp(a.icone, { classe: 'ios-pict photo' }, { id }) : null,
               pict: 'grille', couleur: 'gris', titre: a.label, sousTitre: emplacementApp(m, id, ctx.pageActuelle()).libelle,
-              destination: 'app-' + id, chevron: true, onclick: () => { appCourante = id; afficherSousPage(); } })) : null,
-          !total && etat === 'ok' ? el('p', { classe: 'ios-pied', texte: 'Aucune app ne correspond.' }) : null].filter(Boolean));
-        if (focusAvant && !zone.contains(document.activeElement)) zone.querySelector(`[data-destination="${CSS.escape(focusAvant)}"]`)?.focus({ preventScroll: true });
-      };
-      dessiner(rechercheApps);
-      if (catalogue.etat() !== 'chargement') void catalogue.charger().then(() => { if (zone.isConnected) dessiner(rechercheApps); });
-      const vues = catalogue.controles(zone, () => dessiner(rechercheApps));
-      return [rechercheDetail('Rechercher dans les apps', rechercheApps, dessiner, zone), vues,
-        statut, resultats, zone];
+              destination: 'app-' + id, chevron: true, onclick: () => ouvrirFiche(id, 'app-' + id) })) : null,
+          !total && etat === 'ok' ? el('p', { classe: 'ios-pied', texte: 'Aucune app à afficher.' }) : null].filter(Boolean));
+        if (focusAvant) zone.querySelector(`[data-destination="${CSS.escape(focusAvant)}"]`)?.focus({ preventScroll: true });
+      }
+      async function charger() {
+        const attente = catalogue.charger();
+        dessiner();
+        await attente;
+        if (zone.isConnected) dessiner();
+      }
+      const vues = catalogue.controles((vue) => {
+        dessiner();
+        if (vue === 'recherche') champ.querySelector('input').focus();
+      });
+      dessiner();
+      if (catalogue.etat() === 'attente') void charger();
+      return [champ, statut, el('div', { classe: 'cat-boutique' },
+        vues, el('div', { classe: 'cat-corps' }, resultats, zone))];
     },
     conteneurs() {
       const m = ctx.modele();
@@ -1230,7 +1255,8 @@ export function creerFenetre(ctx) {
   };
   const parentCourant = () => courante === 'texte' ? retourTexte : PARENTS[courante];
   const sectionCourante = () => navigationPrincipale(parentCourant() || courante);
-  const titreCourant = () => courante === 'notifications' && notificationCourante ? titreNotification(notificationCourante, infosSupervision) || TITRES.notifications
+  const titreCourant = () => courante === 'apps' && !appCourante ? 'App Store d’Iportail'
+    : courante === 'notifications' && notificationCourante ? titreNotification(notificationCourante, infosSupervision) || TITRES.notifications
     : courante === 'activite' && appareilActivite ? detailActivite.get(appareilActivite + ':' + periodeActivite)?.donnees?.nom || 'Appareil'
     : courante === 'apps' && appCourante ? (appCourante.startsWith(PREFIXE_FICHE) ? catalogue.trouver(appCourante.slice(PREFIXE_FICHE.length))?.nom : ctx.modele().apps[appCourante]?.label) || TITRES.apps
       : courante === 'conteneurs' && conteneurOuvert ? ctx.modele().widgets[conteneurOuvert]?.label || TITRES.conteneurs : TITRES[courante];
@@ -1312,7 +1338,9 @@ export function creerFenetre(ctx) {
       const id = appCourante, versFiche = retourFiche === id;
       // Depuis les raccourcis d'une app du catalogue, Retour revient à sa fiche.
       appCourante = versFiche ? PREFIXE_FICHE + id : null; retourFiche = null; afficherSousPage();
-      racine.querySelector(`[data-destination="app-${CSS.escape(id.replace(PREFIXE_FICHE, ''))}"], [data-destination="placement"]`)?.focus();
+      const destination = versFiche ? 'placement' : retourCatalogue ?? 'app-' + id.replace(PREFIXE_FICHE, '');
+      racine.querySelector(`[data-destination="${CSS.escape(destination)}"]`)?.focus({ preventScroll: true });
+      if (!versFiche) retourCatalogue = null;
       return;
     }
     if (courante === 'conteneurs' && conteneurOuvert) { retourConteneur(); return; }
@@ -1364,7 +1392,7 @@ export function creerFenetre(ctx) {
     const parent = notificationParente ? titreNotification(notificationParente, infosSupervision)
       : revenirAppDepuisNotification ? ctx.modele().apps[revenirAppDepuisNotification]?.label || 'Apps'
       : TITRES[parentCourant()] || (sous ? TITRES[courante] : 'Réglages');
-    const champDetail = contenu.querySelector('.ios-recherche-detail');
+    const champDetail = contenu.querySelector(':scope > .ios-recherche-detail');
     if (champDetail) contenu.prepend(champDetail);
     const barre = el('header', { classe: 'ios-barre' },
       el('button', { type: 'button', classe: 'ios-retour' + (sous ? ' sous' : ''), 'aria-label': `Retour à ${parent}`, title: `Retour à ${parent}`, onclick: retour }),
