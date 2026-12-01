@@ -112,7 +112,8 @@ function presenterService(nom, mesures, demo, avatarDemo = null) {
 
 // perime (ms) : pendant ce délai après l'expiration, l'ancienne valeur est servie tout de suite et la relecture se fait
 // en arrière-plan (Calendrier, 26/11/2026 : la première ouverture après 10 min attendait 2,6 s Sonarr, Radarr et Seerr).
-function memoriser(charger, duree, journaliser, { perime = 0, delaiErreur = 5000 } = {}) {
+function memoriser(charger, duree, journaliser, { perime = 0, delaiErreur = 5000,
+  projeterErreur = (e) => e instanceof ErreurSessionXbox ? e : null } = {}) {
   if (!charger) return null;
   let cache;
   let enCours;
@@ -121,7 +122,7 @@ function memoriser(charger, duree, journaliser, { perime = 0, delaiErreur = 5000
   }).catch((erreur) => {
     // Une valeur encore servable est gardée ; sinon on mémorise l'erreur 5 s.
     if (cache?.valeur && cache.limite > Date.now()) cache = { ...cache, expiration: Date.now() + delaiErreur };
-    else cache = { expiration: Date.now() + delaiErreur, erreur: erreur instanceof ErreurSessionXbox ? erreur : null };
+    else cache = { expiration: Date.now() + delaiErreur, erreur: projeterErreur(erreur) };
     try { journaliser(); } catch { /* La réponse reste générique si le journal est indisponible. */ }
   }).finally(() => { enCours = null; }));
   return async () => {
@@ -181,7 +182,14 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
       let lire = null;
       try { lire = creerLecteurInterfacesDsm(env, appelerHttp); } catch { /* DSM optionnel. */ }
       const lireInterfaces = memoriser(lire, 300_000, () => {});
-      topologieNatif = { freebox, lire: memoriser(() => releverTopologie(freebox, lireInterfaces), 10_000, () => {}) };
+      topologieNatif = { freebox, lire: memoriser(() => releverTopologie(freebox, lireInterfaces), 10_000, () => {}, {
+        // Le journal distingue ces cas sans reprendre le texte de la réponse distante.
+        projeterErreur: (e) => {
+          const droitRefuse = e?.droitRefuse === true, sessionRefusee = e?.sessionRefusee === true, expire = e?.expire === true;
+          return droitRefuse || sessionRefusee || expire
+            ? Object.assign(new Error('Freebox indisponible'), { statut: 503, droitRefuse, sessionRefusee, expire }) : null;
+        },
+      }) };
     }
     return topologieNatif.lire();
   }
