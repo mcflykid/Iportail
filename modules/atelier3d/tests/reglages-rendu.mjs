@@ -98,6 +98,8 @@ try {
         let compte = false, selection = null, certificats = null, tentatives = 0, lecteurEnPanne = false;
         depotCloud = false;
         let dossierDepot = 'racine', nomDepot = 'Bobine fictive.gcode', gestionCloud, gestionGroupee;
+        const dossierUsb = '8'.repeat(32), fichierUsb = '9'.repeat(32);
+        let usbSupprime = false;
         attenteDepot = null;
         let attentePrevol;
         let dateAlerte = recent, episodesThermiques = [];
@@ -142,6 +144,21 @@ try {
             assert.equal(url.searchParams.size, 1);
             if (url.searchParams.get('ref') === id) return route.fulfill({ contentType: 'image/png', body: png });
             return route.fulfill({ status: 404 });
+          }
+          if (action === 'fichiers-imprimante') {
+            const source = url.searchParams.get('source'), dossier = url.searchParams.get('dossier');
+            assert.equal(url.searchParams.size, 2);
+            assert.ok(['interne', 'usb'].includes(source));
+            if (source === 'interne') return route.fulfill({ json: { etat: 'disponible', navigation: [], entrees: [] } });
+            if (dossier === 'racine') return route.fulfill({ json: { etat: 'disponible', navigation: [],
+              entrees: [{ reference: dossierUsb, nom: 'Projets USB', dossier: true }] } });
+            assert.equal(dossier, dossierUsb);
+            return route.fulfill({ json: { etat: 'disponible', navigation: [{ reference: dossierUsb, nom: 'Projets USB' }],
+              entrees: usbSupprime ? [] : [{ reference: fichierUsb, nom: 'Cube USB.gcode', dossier: false, octets: 8 }] } });
+          }
+          if (action === 'fichiers-imprimante/apercu') {
+            assert.deepEqual(Object.fromEntries(url.searchParams), { source: 'usb', ref: fichierUsb });
+            return route.fulfill({ contentType: 'image/png', body: png });
           }
           if (action === 'fichiers-cloud') {
             const page = url.searchParams.get('page'), dossier = url.searchParams.get('dossier');
@@ -267,6 +284,15 @@ try {
           }
           const corps = requete.postData() ? requete.postDataJSON() : null;
           ecritures.push([action, corps]);
+          if (action === 'fichiers-imprimante/supprimer/preparer') {
+            assert.deepEqual(corps, { source: 'usb', reference: fichierUsb });
+            return route.fulfill({ json: { jeton: 'd'.repeat(32), fichier: 'Cube USB.gcode' } });
+          }
+          if (action === 'fichiers-imprimante/supprimer/confirmer') {
+            assert.deepEqual(corps, { jeton: 'd'.repeat(32), saisie: 'SUPPRIMER' });
+            usbSupprime = true;
+            return route.fulfill({ json: { etat: 'acceptee' } });
+          }
           if (action === 'fichiers-cloud/gestion/preparer') {
             gestionCloud = corps.action;
             gestionGroupee = Array.isArray(corps.references);
@@ -928,8 +954,45 @@ try {
         await vueCloud.getByLabel('Dossier', { exact: true }).selectOption(dossierExemple);
         await activer(vueCloud.getByRole('button', { name: 'Ouvrir le dossier', exact: true }));
         await vueCloud.getByText('Ce dossier ne contient aucun fichier sur cette page.', { exact: true }).waitFor();
+        const vueStockage = page.locator('#atelier3d-fichiers');
+        const source = vueStockage.getByLabel('Source des fichiers', { exact: true });
+        await source.selectOption('interne');
+        await vueStockage.getByRole('heading', { name: 'Fichiers internes', exact: true }).waitFor();
+        await vueStockage.getByText('Ce dossier ne contient aucun fichier.', { exact: true }).waitFor();
+        await source.selectOption('usb');
+        const ouvrirDossierUsb = vueStockage.getByRole('button', { name: 'Ouvrir le dossier Projets USB', exact: true });
+        await activer(ouvrirDossierUsb);
+        const filDossiers = vueStockage.getByRole('navigation', { name: 'Dossiers de l’imprimante' });
+        await filDossiers.getByText('Projets USB', { exact: true }).waitFor();
+        assert.equal(await filDossiers.getByText('Projets USB', { exact: true }).getAttribute('aria-current'), 'location');
+        await activer(vueStockage.getByRole('button', { name: 'Aperçu de Cube USB.gcode', exact: true }));
+        const apercuUsb = page.getByRole('dialog', { name: 'Aperçu du fichier', exact: true });
+        await apercuUsb.getByRole('img', { name: 'Aperçu de Cube USB.gcode' }).waitFor();
+        await activer(apercuUsb.getByRole('button', { name: 'Fermer' }));
+        const supprimerUsb = vueStockage.getByRole('button', { name: 'Supprimer Cube USB.gcode', exact: true });
+        assert.equal(await supprimerUsb.isVisible(), false);
+        await page.keyboard.press('Escape');
+        phaseCommande = 'au_repos';
+        await activer(actualiserAtelier);
+        await suivi.getByText('Au repos', { exact: true }).waitFor();
+        await activer(boutonCloud);
+        await activer(ouvrirDossierUsb);
+        await activer(supprimerUsb);
+        await activer(boiteGestion.getByRole('button', { name: 'Continuer', exact: true }));
+        const saisieUsb = boiteGestion.getByLabel(/Saisissez SUPPRIMER/);
+        await saisieUsb.waitFor();
+        assert.equal(await supprimer.isDisabled(), true);
+        if (captures) await page.screenshot({ path: join(captures, `stockage-usb-${process.env.MOTEUR}-${width}-${theme}.png`) });
+        await saisieUsb.fill('SUPPRIMER');
+        await saisieUsb.press('Enter');
+        await vueStockage.getByText('Suppression confirmée par l’imprimante.', { exact: true }).waitFor();
+        await vueStockage.getByText('Ce dossier ne contient aucun fichier.', { exact: true }).waitFor();
+        await activer(filDossiers.getByRole('button', { name: 'Clé USB', exact: true }));
+        await ouvrirDossierUsb.waitFor();
         await page.keyboard.press('Escape');
         assert.equal(await boutonCloud.evaluate(n => n === document.activeElement), true);
+        phaseCommande = 'telechargement';
+        await activer(actualiserAtelier);
         await suivi.getByText('Téléchargement du fichier', { exact: true }).waitFor();
         detailActif = 1;
         phaseCommande = 'en_cours';

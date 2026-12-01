@@ -255,6 +255,16 @@ body .atelier3d-fenetre :is(#atelier3d-suivi, #atelier3d-reglages)
 #atelier3d-historique .atelier3d-filtres select { block-size: max(2.75rem, var(--cible-tactile, 44px)); }
 .atelier3d-filtres > .atelier3d-actions-recherche { display: flex; grid-column: 1 / -1; gap: .5rem; }
 .atelier3d-pagination { margin-block: .6rem 1rem; }
+.atelier3d-source-fichiers { max-inline-size: 15rem; margin-block: .65rem 1rem; }
+.atelier3d-source-fichiers label { margin-block-end: .25rem; }
+.atelier3d-fil-dossiers {
+  align-items: center;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow-wrap: anywhere;
+}
+.atelier3d-fil-dossiers li + li::before { content: "›"; margin-inline-end: .5rem; }
 .atelier3d-impressions {
   display: grid;
   gap: .5rem;

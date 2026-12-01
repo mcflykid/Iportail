@@ -55,6 +55,8 @@ from etat_impression import PHASES_ACTIVES, TERMINAUX
 from envoi_fichier_cloud import MAX_OCTETS, deposer, envoyer_octets, fichier_prive, nom_gcode, recevoir
 from fiches_filament import FABRICANT, ID as ID_FICHE_FILAMENT, TAILLE_REQUETE, FichesFilament
 from fichiers_cloud import BibliothequeCloud, entier
+from fichiers_imprimante import (SOURCES as SOURCES_IMPRIMANTE, TAILLE_RAPPORT_APERCU, CatalogueImprimante,
+                                RapportsFichiers, decoder_apercu, ordre_fichier)
 from filament_ace import ORDRES_FILAMENT, OperationFilament, emplacement_admis, prevol_filament
 from gestion_fichiers_cloud import GestionFichiers
 from impressions import (
@@ -65,8 +67,10 @@ from journal_commandes import JournalCommandes
 from lancement_cloud import prevol
 from parc import ParcMachines
 from pilotage import (PHASES_PILOTABLES, identifiant, lire_details, lire_fiche_cloud, lire_stockage,
-                      modifier_stockage, transmettre_camera, transmettre_commande, transmettre_emplacement, transmettre_filament, transmettre_lancement, transmettre_relais,
-                      transmettre_sechage)
+                      modifier_stockage, transmettre_camera, transmettre_commande, transmettre_emplacement,
+                      transmettre_filament, transmettre_lancement, transmettre_relais, transmettre_sechage,
+                      transmettre_stockage_imprimante)
+from prevol_machine import verifier_machine_au_repos
 from releves import MODELES_KOBRA, Releves, date, chiffre, objet
 from relais_ace import ETATS_AVANT_RELAIS, prevol_relais
 from sechage_ace import ETATS_AVANT_SECHAGE, prevol_sechage
@@ -180,8 +184,13 @@ class Suivi:
         self.derniere_modification_cloud = float("-inf")
         self.envois_cloud = {}
         self.cle_filament = secrets.token_bytes(32)
+        self.rapports_fichiers = RapportsFichiers()
+        self.catalogue_imprimante = CatalogueImprimante(secrets.token_bytes(32))
+        self.tickets_stockage = {}
+        self.derniere_suppression_imprimante = float("-inf")
 
     def recevoir_mqtt(self, rapport, instant):
+        self.rapports_fichiers.recevoir(self.mqtt, rapport)
         avant = self.releves.numero_releve
         self.releves.mqtt(rapport)
         if (rapport.get("type") == "status" and rapport.get("action") == "workReport"
@@ -254,11 +263,18 @@ class Suivi:
         self.dernier_mqtt = self.dernier_mqtt_le = self.impression_depuis = None
         self.travail_mqtt = None
         self.etat_pilotage = None
+        self.reinitialiser_stockage_imprimante()
+
+    def reinitialiser_stockage_imprimante(self):
+        self.rapports_fichiers.couper()
+        self.catalogue_imprimante = CatalogueImprimante(secrets.token_bytes(32))
+        self.tickets_stockage.clear()
 
     async def arreter_mqtt(self, etat="non_tente"):
         client, self.mqtt = self.mqtt, None
         self.mqtt_etat = etat
         self.abonnement_mqtt = None
+        self.reinitialiser_stockage_imprimante()
         if client:
             client.disconnect()
             await asyncio.to_thread(client.loop_stop)
@@ -280,6 +296,8 @@ class Suivi:
             if client is self.mqtt:
                 self.mqtt_etat = valeur
                 self.abonnement_mqtt = time.monotonic() if valeur == "mqtt_connecte" else None
+                if valeur != "mqtt_connecte":
+                    self.reinitialiser_stockage_imprimante()
 
         def refuser(client):
             if client is self.mqtt:
@@ -310,13 +328,18 @@ class Suivi:
 
         def message(client, _, rapport):
             # Un message retenu par le broker peut précéder la connexion de plusieurs jours.
-            if rapport.retain or len(rapport.payload) > 128 * 1024:
+            grand = len(rapport.payload) > 128 * 1024
+            attente = self.rapports_fichiers.attente
+            if rapport.retain or (grand and (
+                    len(rapport.payload) > TAILLE_RAPPORT_APERCU or attente is None
+                    or attente.connexion is not client or attente.action != "fileDetails")):
                 return
             try:
                 contenu = json.loads(rapport.payload)
             except (ValueError, UnicodeError, RecursionError):
                 return
-            if isinstance(contenu, dict):
+            if isinstance(contenu, dict) and (not grand or (
+                    contenu.get("type") == "file" and contenu.get("action") == "fileDetails")):
                 boucle.call_soon_threadsafe(arrivee, client, contenu)
 
         try:
@@ -492,7 +515,7 @@ class Suivi:
                     "imprimantes": [{"id": ref, "nom": "Kobra S1" + (f" · {i}" if len(self.imprimantes) > 1 else "")}
                                     for i, ref in enumerate(self.imprimantes, 1)] if catalogue_actif else [],
                     "imprimante": self.selection if catalogue_actif else None,
-                    "camera_disponible": self.cible_camera() is not None,
+                    "camera_disponible": self.cible_en_ligne() is not None,
                     "parc": parc,
                     "relecture_s": max(0, round(self.prochaine - time.monotonic())),
                     "filament_ace": operation.public(time.monotonic()) if operation and catalogue_actif else None,
@@ -538,7 +561,7 @@ class Suivi:
         return {**self.client._web_headers(),
                 **self.client.anycubic_auth.get_auth_headers(with_token=True)}
 
-    def cible_camera(self):
+    def cible_en_ligne(self):
         if (self.client is not None and self.cible and self.etat == "disponible"
                 and self.selection in self.imprimantes and identifiant(self.cible[0])
                 and chiffre(self.imprimantes[self.selection].get("device_status")) == 1):
@@ -547,7 +570,7 @@ class Suivi:
 
     async def ouvrir_camera(self, session, lecteur, reference):
         async with self.lock:
-            cible = self.cible_camera()
+            cible = self.cible_en_ligne()
             if cible is None or self.selection != reference:
                 return "indisponible", None
             client = self.client
@@ -557,7 +580,7 @@ class Suivi:
             async def envoyer(action):
                 try:
                     await budget.acquire()
-                    if action == "ouvrir" and (client.revision != revision or cible != self.cible_camera()):
+                    if action == "ouvrir" and (client.revision != revision or cible != self.cible_en_ligne()):
                         raise ValueError("Cible caméra modifiée")
                     entetes = {**client._web_headers(), **client.anycubic_auth.get_auth_headers(with_token=True)}
                     return await transmettre_camera(entetes, action, cible)
@@ -802,6 +825,147 @@ class Suivi:
             return None
         identite, _ = self.bibliotheque_cloud
         return self.bibliotheque_cloud if identite == (self.client, self.client.revision) else None
+
+    def contexte_stockage_imprimante(self):
+        imprimante = self.cible_en_ligne()
+        if imprimante is not None and self.mqtt_etat == "mqtt_connecte" and self.mqtt:
+            return self.client, self.client.revision, self.mqtt, imprimante, self.catalogue_imprimante
+        return None
+
+    async def demander_stockage_imprimante(self, contexte, action, source, dossier, nom=None):
+        client, _, mqtt, imprimante, _ = contexte
+        code, rapport, donnees = ordre_fichier(action, source, dossier, nom)
+
+        async def envoyer():
+            budget = client._cloud_request_budget
+            await budget.acquire()
+            if (contexte != self.contexte_stockage_imprimante()
+                    or (action == "supprimer" and not self.lancement_disponible())):
+                raise ValueError("Imprimante modifiée")
+            try:
+                resultat = objet(await transmettre_stockage_imprimante(self.entetes_pilotage(), {
+                    "order_id": code, "printer_id": imprimante, "project_id": 0, "data": donnees,
+                }))
+            except AnycubicRateLimited as erreur:
+                budget.defer(erreur.retry_after)
+                raise
+            if chiffre(resultat.get("code")) != 1:
+                raise ValueError("Consultation refusée")
+            return objet(resultat.get("data")).get("msgid")
+
+        resultat = await self.rapports_fichiers.demander(mqtt, rapport, envoyer)
+        if contexte != self.contexte_stockage_imprimante():
+            raise ValueError("Imprimante modifiée")
+        return resultat
+
+    async def relever_dossier_imprimante(self, contexte, source, dossier):
+        rapport = await self.demander_stockage_imprimante(contexte, "lire", source, dossier)
+        if rapport.get("state") != "done":
+            raise ValueError("Dossier indisponible")
+        donnees = objet(rapport.get("data"))
+        annonce = donnees.get("path")
+        if annonce is not None and (not isinstance(annonce, str) or annonce.strip("/") != "/".join(dossier)):
+            raise ValueError("Réponse liée à un autre dossier")
+        return donnees.get("records")
+
+    async def lire_stockage_imprimante(self, source, reference):
+        try:
+            async with asyncio.timeout(25), self.lock:
+                contexte = self.contexte_stockage_imprimante()
+                if contexte is None:
+                    return {"etat": "imprimante_indisponible"}
+                catalogue = contexte[-1]
+                dossier = catalogue.dossier(source, reference)
+                if dossier is None:
+                    return {"etat": "dossier_indisponible"}
+                lignes = await self.relever_dossier_imprimante(contexte, source, dossier)
+                entrees = catalogue.projeter(source, dossier, lignes)
+                navigation = [{"reference": catalogue.reference(source, dossier[:n]), "nom": nom}
+                              for n, nom in enumerate(dossier, 1)]
+                return {"etat": "disponible", "navigation": navigation, "entrees": entrees}
+        except (ValueError, AnycubicRateLimited, aiohttp.ClientError, OSError, TimeoutError):
+            return {"etat": "dossier_indisponible"}
+
+    async def lire_apercu_imprimante(self, source, reference):
+        try:
+            async with asyncio.timeout(25), self.lock:
+                contexte = self.contexte_stockage_imprimante()
+                fichier = contexte[-1].fichier(source, reference) if contexte else None
+                if fichier:
+                    return decoder_apercu(await self.demander_stockage_imprimante(
+                        contexte, "apercu", source, fichier.dossier, fichier.nom))
+        except (ValueError, AnycubicRateLimited, aiohttp.ClientError, OSError, TimeoutError):
+            pass
+        return None
+
+    async def preparer_suppression_imprimante(self, session, source, reference):
+        if self.lock.locked():
+            return {}
+        async with self.lock:
+            contexte = self.contexte_stockage_imprimante()
+            fichier = contexte[-1].fichier(source, reference) if contexte else None
+            if not fichier or fichier.octets is None or not self.lancement_disponible():
+                return {}
+            maintenant = time.monotonic()
+            self.tickets_stockage = {cle: ticket for cle, ticket in self.tickets_stockage.items()
+                                    if ticket[0] != session and ticket[1] > maintenant}
+            if len(self.tickets_stockage) >= 64:
+                return {}
+            jeton = secrets.token_hex(16)
+            self.tickets_stockage[jeton] = session, maintenant + 60, contexte, source, reference, fichier
+            return {"jeton": jeton, "fichier": fichier.nom}
+
+    async def supprimer_fichier_imprimante(self, session, jeton, saisie, journal):
+        if self.lock.locked():
+            return "occupee"
+        async with self.lock:
+            ticket = self.tickets_stockage.get(jeton)
+            if not ticket or ticket[0] != session:
+                return "rejetee"
+            _, expiration, contexte, source, reference, fichier = self.tickets_stockage.pop(jeton)
+            if (saisie != "SUPPRIMER" or expiration <= time.monotonic()
+                    or contexte != self.contexte_stockage_imprimante() or not self.lancement_disponible()):
+                return "rejetee"
+            if time.monotonic() - self.derniere_suppression_imprimante < 3:
+                return "occupee"
+            try:
+                async with asyncio.timeout(min(26, expiration - time.monotonic())):
+                    lignes = await self.relever_dossier_imprimante(contexte, source, fichier.dossier)
+                    catalogue = CatalogueImprimante(contexte[-1].cle)
+                    catalogue.projeter(source, fichier.dossier, lignes)
+                    if catalogue.fichier(source, reference) != fichier:
+                        return "rejetee"
+                    verifier_machine_au_repos(*await self.lire_machine_pour_prevol(contexte[-2]))
+            except (ValueError, AnycubicRateLimited, aiohttp.ClientError, OSError, TimeoutError):
+                return "rejetee"
+            if (expiration <= time.monotonic() or contexte != self.contexte_stockage_imprimante()
+                    or not self.lancement_disponible()):
+                return "rejetee"
+            evenement = {"id": str(uuid4()), "action": "supprimer-fichier-imprimante",
+                         "date": int(time.time() * 1000), "resultat": "en_cours"}
+            try:
+                await asyncio.to_thread(journal.noter, evenement)
+            except (ValueError, OSError):
+                return "journal_indisponible"
+            resultat = "rejetee"
+            if (expiration > time.monotonic() and contexte == self.contexte_stockage_imprimante()
+                    and self.lancement_disponible()):
+                resultat = "incertaine"
+                self.derniere_suppression_imprimante = time.monotonic()
+                try:
+                    async with asyncio.timeout(expiration - time.monotonic()):
+                        rapport = await self.demander_stockage_imprimante(
+                            contexte, "supprimer", source, fichier.dossier, fichier.nom)
+                    if rapport.get("state") == "success" and rapport.get("code") in (None, 0, 200):
+                        resultat = "acceptee"
+                except (ValueError, AnycubicRateLimited, aiohttp.ClientError, OSError, TimeoutError):
+                    pass
+                contexte[-1].fichiers.pop(source, None)
+            try:
+                await asyncio.to_thread(journal.noter, {**evenement, "resultat": resultat})
+            except (ValueError, OSError):
+                return "incertaine"
+            return resultat
 
     async def preparer_modification_cloud(self, session, choix):
         async with self.lock:
@@ -1613,6 +1777,47 @@ async def application():
             raise web.HTTPBadRequest()
         return web.json_response(await suivi.lire_fichiers(ref, page))
 
+    def reference_stockage_imprimante(req, champ, racine=False):
+        source, ref = req.query.get("source"), req.query.get(champ, "")
+        if (len(req.query) != 2 or source not in SOURCES_IMPRIMANTE
+                or not (racine and ref == "racine") and not re.fullmatch(r"[a-f0-9]{32}", ref)):
+            raise web.HTTPBadRequest()
+        return source, ref
+
+    async def fichiers_imprimante(req):
+        source, ref = reference_stockage_imprimante(req, "dossier", racine=True)
+        return web.json_response(await suivi.lire_stockage_imprimante(source, ref))
+
+    async def apercu_imprimante(req):
+        source, ref = reference_stockage_imprimante(req, "ref")
+        apercu = await suivi.lire_apercu_imprimante(source, ref)
+        if not apercu:
+            raise web.HTTPNotFound()
+        format_image, image = apercu
+        return web.json_response({"format": format_image, "image": base64.b64encode(image).decode("ascii")})
+
+    async def preparer_suppression_imprimante(req):
+        if not commandes_actives:
+            raise web.HTTPForbidden()
+        corps = objet(await req.json())
+        if (set(corps) != {"session", "source", "reference"} or corps["source"] not in SOURCES_IMPRIMANTE
+                or not isinstance(corps["session"], str) or not re.fullmatch(r"[a-f0-9]{64}", corps["session"])
+                or not isinstance(corps["reference"], str) or not re.fullmatch(r"[a-f0-9]{32}", corps["reference"])):
+            raise web.HTTPBadRequest()
+        plan = await suivi.preparer_suppression_imprimante(corps["session"], corps["source"], corps["reference"])
+        return web.json_response(plan, status=200 if plan else 409)
+
+    async def confirmer_suppression_imprimante(req):
+        if not commandes_actives:
+            raise web.HTTPForbidden()
+        corps = objet(await req.json())
+        if (set(corps) != {"session", "jeton", "saisie"} or corps["saisie"] != "SUPPRIMER"
+                or not isinstance(corps["session"], str) or not re.fullmatch(r"[a-f0-9]{64}", corps["session"])
+                or not isinstance(corps["jeton"], str) or not re.fullmatch(r"[a-f0-9]{32}", corps["jeton"])):
+            raise web.HTTPBadRequest()
+        resultat = await suivi.supprimer_fichier_imprimante(corps["session"], corps["jeton"], corps["saisie"], journal)
+        return web.json_response({"etat": resultat})
+
     async def compte(req):
         data = objet(await req.json())
         ok = await suivi.associer(data.get("email"), data.get("password"))
@@ -1650,6 +1855,10 @@ async def application():
     app.router.add_get("/tendances", tendances, allow_head=False)
     app.router.add_get("/historique/detail", detail_impression, allow_head=False)
     app.router.add_get("/fichiers-cloud", fichiers_cloud, allow_head=False)
+    app.router.add_get("/fichiers-imprimante", fichiers_imprimante, allow_head=False)
+    app.router.add_get("/fichiers-imprimante/apercu", apercu_imprimante, allow_head=False)
+    app.router.add_post("/fichiers-imprimante/supprimer/preparer", preparer_suppression_imprimante)
+    app.router.add_post("/fichiers-imprimante/supprimer/confirmer", confirmer_suppression_imprimante)
     app.router.add_get("/fichiers-cloud/apercu", apercu_fichier, allow_head=False)
     app.router.add_get("/fichiers-cloud/telechargement", telechargement_fichier, allow_head=False)
     app.router.add_post("/fichiers-cloud/envoi", envoi_fichier)

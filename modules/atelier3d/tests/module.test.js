@@ -600,6 +600,30 @@ test('la gestion groupée relaie les références privées et projette le résul
   assert.deepEqual(await resultat.json(), { etat: 'lot', resultats: ['acceptee', 'incertaine'] });
 });
 
+test('les fichiers internes et USB sont privés et refusent les chemins fournis', async t => {
+  const { publique, admin, headers, csrf } = await demarrer(t, { env: { AUTH_DESACTIVEE: '1' } });
+  const chemin = route + 'fichiers-imprimante';
+  const lecteur = '?source=usb&dossier=racine';
+  assert.equal((await fetch(publique + chemin + lecteur, { headers })).status, 404);
+  assert.equal((await fetch(admin + chemin + lecteur)).status, 401);
+  for (const suffixe of ['?source=lan&dossier=racine', '?source=usb&dossier=%2FProjets', lecteur + '&path=%2F']) {
+    assert.equal((await fetch(admin + chemin + suffixe, { headers })).status, 400);
+  }
+  assert.equal((await fetch(admin + chemin + '/apercu?source=usb&ref=racine', { headers })).status, 400);
+  const suppression = (base, phase, entetes, corps) => fetch(base + chemin + '/supprimer/' + phase, {
+    method: 'POST', headers: { ...entetes, 'Content-Type': 'application/json' }, body: JSON.stringify(corps),
+  });
+  const choix = { source: 'usb', reference: 'a'.repeat(32) };
+  assert.equal((await suppression(publique, 'preparer', headers, choix)).status, 405);
+  assert.equal((await suppression(admin, 'preparer', {}, choix)).status, 401);
+  assert.equal((await suppression(admin, 'preparer', { ...headers, Origin: admin, 'X-CSRF': csrf }, choix)).status, 403);
+  const active = await demarrer(t, { env: { ATELIER3D_COMMANDES: '1' } });
+  const autorise = { ...active.headers, Origin: active.admin, 'X-CSRF': active.csrf };
+  assert.equal((await suppression(active.admin, 'preparer', { ...autorise, 'X-CSRF': 'fictif' }, choix)).status, 403);
+  assert.equal((await suppression(active.admin, 'preparer', autorise, { ...choix, chemin: '/Fictif' })).status, 400);
+  assert.equal((await suppression(active.admin, 'confirmer', autorise, { jeton: choix.reference })).status, 400);
+});
+
 test('le flux caméra authentifié fonctionne avec commandes physiques désactivées et une action fermée', async t => {
   const temporaire = await mkdtemp('/tmp/atelier-camera-');
   t.after(() => rm(temporaire, { recursive: true, force: true }));
