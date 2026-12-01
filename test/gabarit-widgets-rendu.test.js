@@ -66,7 +66,7 @@ test('toutes les cartes de widget partagent la matière et les couleurs du thèm
         const attention = getComputedStyle(sonde).color;
         sonde.style.color = 'var(--erreur)';
         const erreur = getComputedStyle(sonde).color;
-        sonde.style.color = 'var(--voile)';
+        sonde.style.color = 'var(--voile-texte)';
         const voile = getComputedStyle(sonde).color;
         sonde.remove();
         const lire = (id) => {
