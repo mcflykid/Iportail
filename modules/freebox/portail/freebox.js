@@ -1,3 +1,4 @@
+import { vueRedirections } from './redirections.js';
 import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
 import { el, svg, jsonGet } from '/app/dom.js';
 import { creerRubriqueReseau } from './reseau.js';
@@ -74,10 +75,6 @@ function rubriques(nom, { resume = {}, details = {}, appareil = {} }) {
         [['ip', 'Adresse locale'], ['type', 'Type'], ['restant', 'Bail restant']], 'Aucun bail DHCP accessible.'),
     ];
   }
-  if (nom === 'Redirections') return [tableau('Redirections de ports', details.redirections?.map(r => ({
-    protocole: r.protocole, port: r.debut === r.fin || r.fin == null ? r.debut : r.debut + '–' + r.fin,
-    destination: r.destination + ':' + r.local, active: r.active === true ? 'Active' : r.active === false ? 'Désactivée' : '—',
-  })), [['protocole', 'Protocole'], ['port', 'Port externe'], ['destination', 'Destination'], ['active', 'État']], 'Aucune redirection accessible.')];
   const maison = details.maison ?? {};
   return [
     { ...mesures('Alarme', [['État', texte(maison.alarme, 'État non disponible')]]),
@@ -172,6 +169,10 @@ export async function ouvrirFreebox({ autorise = () => document.body.classList.c
   const vuesParGroupe = () => contenu.clientWidth < 560 ? 2 : 4;
   function rendre() {
     liberer();
+    if (selection === 'Redirections') {
+      contenu.replaceChildren(el('h2', { texte: selection }), vueRedirections(donnees.details));
+      return;
+    }
     if (selection === 'Réseau') {
       contenu.replaceChildren(el('h2', { texte: selection }), el('div', { classe: 'freebox-reseau-zone', tabindex: '0', 'aria-label': 'Réseau' }, reseau.noeud));
       reseau.afficher();

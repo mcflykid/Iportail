@@ -275,3 +275,13 @@ body.sombre .fbr { --fbr-radio: #83c6fb; --fbr-switch: #c4a7f4; --fbr-actif: #84
   .freebox-app-contenu:has(.freebox-signature) { grid-template-rows: minmax(0,1fr); }
 }
 
+
+.freebox-redirections { min-width: 0; min-height: 0; display: grid; align-content: start; gap: 12px; overflow: auto; }
+.freebox-etats-reseau { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,160px),1fr)); gap: 8px; }
+.freebox-redirections section { padding: 10px 12px; background: var(--fb-surface); border-radius: 14px; min-width: 0; }
+.freebox-redirections h3 { margin: 0 0 5px; font-size: 15px; }
+.freebox-redirections dl { margin: 0; display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,165px),1fr)); gap: 4px 12px; }
+.freebox-redirections dl > div { display: flex; justify-content: space-between; gap: 5px; padding-block: 4px; border-top: 1px solid var(--fb-filet); }
+.freebox-redirections dt { color: var(--fb-secondaire); }
+.freebox-redirections dd { margin: 0; text-align: end; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.freebox-redirections select { display: block; max-width: 100%; margin-block: 4px 8px; border: 0; border-radius: 10px; padding-inline: 8px; background: var(--fb-segment); }

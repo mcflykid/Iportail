@@ -49,7 +49,14 @@ const resume = {
 const details = {
   appels: Array.from({ length: 53 }, (_, i) => ({ type: 'Manqué', nom: i === 52 ? 'Dernier appel' : 'Contact fictif', numero: '•••• 42', date: 1800000000 })),
   dhcp: { actif: true, debut: '192.0.2.10', fin: '192.0.2.200', baux: [{ ip: '192.0.2.42', fixe: true, restant: 1200 }] },
-  redirections: [{ protocole: 'TCP', debut: 8080, fin: 8080, destination: '192.0.2.8', local: 80, active: true }],
+  redirections: [
+    { protocole: 'TCP', debut: 15441, fin: 15442, destination: '192.0.2.8', local: 25441, active: true,
+      source: '198.51.100.45', commentaire: 'Service de démonstration' },
+    { protocole: 'UDP', debut: 15449, destination: '192.0.2.9', local: 25449, active: false },
+  ],
+  dmz: { actif: false },
+  upnp: { actif: true, version: 2, regles: [{ protocole: 'UDP', externe: 15443, local: 25443, destination: '192.0.2.11',
+    source: '198.51.100.46', description: 'Flux Démo', restant: 180 }] },
   maison: { alarme: 'Désarmée', capteurs: [{ nom: 'Entrée', mesures: [{ libelle: 'Ouverture', valeur: false }] }] },
 };
 const reponses = {
@@ -61,6 +68,7 @@ const reponses = {
 };
 const fichiers = new Map([
   ['/app/modules/freebox/freebox.js', lire('modules/freebox/portail/freebox.js')],
+  ['/app/modules/freebox/redirections.js', lire('modules/freebox/portail/redirections.js')],
   ['/app/modules/freebox/freebox.css', lire('modules/freebox/portail/freebox.css')],
   ['/app/modules/freebox/reseau.js', lire('modules/freebox/portail/reseau.js')],
   ['/app/modules/freebox/wifi.js', lire('modules/freebox/portail/wifi.js')],
@@ -130,7 +138,7 @@ const serveur = createServer((req, res) => {
         wiFi.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
         verifie([...ongletsPrincipaux].find((bouton) => bouton.getAttribute('aria-selected') === 'true').textContent === 'Appels', 'navigation principale clavier');
         verifie([...ongletsPrincipaux].every((bouton) => parseFloat(getComputedStyle(bouton).minHeight) >= 44), 'cibles tactiles principales');
-        for (const [onglet, attendu] of [['Réseau', 'En ligne'], ['Wi-Fi', 'Borne 1'], ['Appels', 'Contact fictif'], ['DHCP', '192.0.2.10'], ['Redirections', '192.0.2.8:80'], ['Maison', 'Désarmée']]) {
+        for (const [onglet, attendu] of [['Réseau', 'En ligne'], ['Wi-Fi', 'Borne 1'], ['Appels', 'Contact fictif'], ['DHCP', '192.0.2.10'], ['Redirections', 'Service de démonstration'], ['Maison', 'Désarmée']]) {
           [...ongletsPrincipaux].forEach((bouton) => { if (bouton.textContent === onglet) bouton.click(); });
           verifie(dialogue.querySelector('[role=tabpanel]').textContent.includes(attendu), 'onglet ' + onglet);
         }
@@ -193,6 +201,17 @@ const serveur = createServer((req, res) => {
         verifie(!dialogue.querySelector('img'), 'texte distant traité comme texte');
         verifie(document.documentElement.scrollWidth <= innerWidth, 'pas de débordement horizontal');
         rubrique('Wi-Fi');
+        rubrique('Redirections');
+        const nat = dialogue.querySelector('.freebox-redirections');
+        verifie(nat.textContent.includes('Désactivé') && nat.textContent.includes('UPnP IGD') && nat.textContent.includes('Flux Démo'),
+          'états DMZ et UPnP');
+        const choixRegle = nat.querySelector('#freebox-regle-nat');
+        choixRegle.focus();
+        choixRegle.value = '1';
+        choixRegle.dispatchEvent(new Event('change'));
+        verifie(document.activeElement === choixRegle && nat.textContent.includes('192.0.2.9'), 'choix de règle et focus conservé');
+        verifie(!nat.querySelector('button') && (innerWidth < 760 || nat.scrollHeight <= nat.clientHeight + 1),
+          'règles en consultation, sans défilement en tablette et bureau');
         document.body.classList.add('sombre');
         verifie(getComputedStyle(dialogue).backgroundColor !== couleurClaire, 'thème sombre distinct');
         if (location.search.includes('clair')) document.body.classList.remove('sombre');

@@ -2,8 +2,8 @@ import { creerTransportPrive } from './destinations.js';
 import { createHmac } from 'node:crypto';
 import { texteAppareil } from './appareils-riches.js';
 import {
-  appelsFreebox, bandeFreebox, champsFreebox, dhcpFreebox, fibreFreebox, idFreebox, listeFreebox,
-  maisonFreebox, playerFreebox, portsFreebox, radioFreebox, redirectionsFreebox, relevesPortsFreebox, stationFreebox, systemeFreebox,
+  appelsFreebox, bandeFreebox, champsFreebox, dhcpFreebox, dmzFreebox, fibreFreebox, idFreebox, listeFreebox,
+  maisonFreebox, playerFreebox, portsFreebox, radioFreebox, redirectionsFreebox, relevesPortsFreebox, stationFreebox, systemeFreebox, upnpFreebox,
 } from './freebox-complements.js';
 import { adresseNative, lireJsonNatif } from './natif-http.js';
 
@@ -254,9 +254,10 @@ export function creerLecteurFreeboxNatif(env, appeler) {
   }
 
   async function lireDetails() {
-    const [journal, config, statiques, dynamiques, redirections, maison, resume] = await Promise.all([
+    const [journal, config, statiques, dynamiques, redirections, maison, resume, dmz, igd, redirectionsIgd] = await Promise.all([
       optionnel('call/log/'), optionnel('dhcp/config/'), optionnel('dhcp/static_lease/'), optionnel('dhcp/dynamic_lease/'),
       optionnel('fw/redir/'), lireMaison(), lireResume(),
+      optionnel('fw/dmz/'), optionnel('upnpigd/config/'), optionnel('upnpigd/redir/'),
     ]);
     const droits = new Set();
     for (const [chemin, fin] of refus) {
@@ -268,7 +269,8 @@ export function creerLecteurFreeboxNatif(env, appeler) {
       ...champsFreebox({ fibre: resume.fibre, systeme: resume.systeme }), droits: [...droits].sort(),
       appels: appelsFreebox(journal.r, (v) => texte(v, journal.jeton, [], false), true),
       dhcp: dhcpFreebox(config.r, statiques.r, dynamiques.r),
-      redirections: redirectionsFreebox(redirections.r), maison,
+      redirections: redirectionsFreebox(redirections.r, v => texte(v, redirections.jeton)), maison,
+      dmz: dmzFreebox(dmz.r) ?? undefined, upnp: upnpFreebox(igd.r, redirectionsIgd.r, v => texte(v, redirectionsIgd.jeton)) ?? undefined,
     };
   }
 
