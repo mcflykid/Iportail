@@ -37,6 +37,7 @@ const elements = new Map([
   ['Albums', dossier('Albums')], ['Albums/Souvenirs', dossier('Souvenirs')],
   ['Notes.txt', fichier('Notes.txt', 120)], ['Inventaire.csv', fichier('Inventaire.csv', 12)],
 ]);
+if (params.has('vide')) elements.clear();
 const supprimes = new Map(), liens = [];
 const ecritures = [];
 let numero = 0;
@@ -94,6 +95,15 @@ const cliquer = (nom, parent) => {
 const touche = (el, key, options = {}) => el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...options }));
 const noms = () => [...document.querySelectorAll('.fi-liste [data-fi-element]')].map((b) => b.getAttribute('aria-label'));
 function verifier(ok, message) { if (!ok) throw new Error(message); }
+function verifierMenu(ancre, menu, auDessus = false) {
+  const origine = ancre.getBoundingClientRect();
+  const cadre = menu.getBoundingClientRect();
+  const gauche = Math.max(12, Math.min(origine.right - cadre.width, innerWidth - 12 - cadre.width));
+  const ecart = auDessus ? origine.top - cadre.bottom : cadre.top - origine.bottom;
+  verifier(Math.abs(ecart - 6) <= 1 && Math.abs(cadre.left - gauche) <= 1 &&
+    cadre.top >= 11 && cadre.bottom <= innerHeight - 11,
+  'Menu « ' + menu.getAttribute('aria-label') + ' » près de son bouton (menu : ' + cadre.x + ', ' + cadre.y + ')');
+}
 async function attendre(condition, message) {
   for (let i = 0; i < 40; i++) {
     if (condition()) return;
@@ -112,6 +122,23 @@ async function tester(fenetre) {
   verifier(getComputedStyle(fenetre).colorScheme === (params.get('theme') === 'sombre' ? 'dark' : 'light'), 'Couleurs système');
   const commandes = chercher('.fi-commandes');
   const lateral = chercher('.fi-lateral');
+  const actions = bouton('Autres actions');
+  actions.click();
+  const menuActions = chercher('.fi-menu[open]');
+  verifierMenu(actions, menuActions);
+  menuActions.close();
+  await attendre(() => !menuActions.isConnected, 'Menu fermé');
+  verifier(document.activeElement === actions, 'Focus rendu au bouton Autres actions');
+  // Place le même bouton dans un coin que la barre du haut n’occupe pas.
+  const piluleActions = actions.parentElement;
+  fenetre.append(actions);
+  Object.assign(actions.style, { position: 'fixed', inset: 'auto auto 0 0' });
+  actions.click();
+  const menuRetourne = chercher('.fi-menu[open]');
+  verifierMenu(actions, menuRetourne, true);
+  menuRetourne.close();
+  actions.removeAttribute('style');
+  piluleActions.append(actions);
   const portrait = innerWidth < innerHeight;
   verifier((getComputedStyle(lateral).display === 'none') === portrait, 'Barre latérale au démarrage');
   const basculeLateral = bouton('Barre latérale');
@@ -128,7 +155,9 @@ async function tester(fenetre) {
   bouton('Notes.txt').focus();
   touche(bouton('Notes.txt'), 'ArrowDown');
   verifier(document.activeElement === bouton('Inventaire.csv'), 'Navigation par flèche');
-  cliquer('Options de présentation');
+  const options = bouton('Options de présentation');
+  options.click();
+  verifierMenu(options, chercher('.fi-menu[open]'));
   cliquer('Type', chercher('.fi-menu[open]'));
   verifier(![...document.querySelectorAll('th')].some((th) => th.textContent.trim() === 'Type'), 'Masquer une colonne');
   cliquer('Options de présentation');
@@ -159,6 +188,7 @@ async function tester(fenetre) {
   const archives = bouton('Archives');
   archives.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
   let menu = chercher('.fi-menu[open]');
+  verifierMenu(archives, menu);
   verifier(menu && [...menu.querySelectorAll('button')].map((b) => b.textContent.trim()).join('|') ===
     'Copier|Déplacer|Partager|Lire les informations|Renommer|Dupliquer|Personnaliser le dossier…|Ajouter aux favoris|Supprimer', 'Menu du dossier et ordre');
   verifier(bouton('Supprimer', menu).classList.contains('danger'), 'Action destructive en rouge');
@@ -193,6 +223,11 @@ async function tester(fenetre) {
   cliquer('Tout désélect.');
   cliquer('Archives'); cliquer('Notes.txt');
   verifier(chercher('.fi-compteur').textContent.includes('2 éléments') && document.querySelectorAll('.selectionne').length === 2, 'Sélection multiple');
+  const actionsSelection = bouton('Autres actions de sélection');
+  actionsSelection.click();
+  menu = chercher('.fi-menu[open]');
+  verifierMenu(actionsSelection, menu);
+  menu.close();
   touche(bouton('Archives'), 'Delete');
   await attendre(() => !noms().includes('Archives') && supprimes.size === 2, 'Suppression vers la corbeille sans boîte');
   verifier(!chercher('.fi-boite[open]'), 'Aucune alerte de purge pour la mise à la corbeille');
@@ -220,8 +255,10 @@ async function tester(fenetre) {
   verifier(chercher('.fi-etat-vide svg'), 'Illustration de l’état vide');
   cliquer('Explorer');
   await attendre(() => chercher('h1').textContent === 'Partage', 'Explorer après restauration');
-  cliquer('Autres actions');
+  const boutonVue = bouton('Autres actions');
+  boutonVue.click();
   cliquer('Présentation', chercher('.fi-menu[open]'));
+  verifierMenu(boutonVue, chercher('.fi-menu[open]'));
   cliquer('Icônes', chercher('.fi-menu[open]'));
   verifier(chercher('.fi-icones') && noms().includes('Notes.txt'), 'Vue Icônes');
   cliquer('Autres actions');

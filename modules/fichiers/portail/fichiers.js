@@ -81,6 +81,26 @@ function dessinDossier(style) {
 }
 const bouton = (texte, onclick, classe = '', icone) => el('button', { type: 'button', classe: 'fi-bouton ' + classe, onclick }, icone ? dessin(icone) : null, texte ? el('span', { texte }) : null);
 
+function placerMenu(menu, ancre) {
+  // WebKit reconnaît anchor() mais peut perdre l’ancre entre deux dialogues modaux.
+  const vue = window.visualViewport;
+  const marge = 12, ecart = 6;
+  const gauche = (vue?.offsetLeft ?? 0) + marge;
+  const haut = (vue?.offsetTop ?? 0) + marge;
+  const droite = gauche + (vue?.width ?? innerWidth) - 2 * marge;
+  const bas = haut + (vue?.height ?? innerHeight) - 2 * marge;
+  const origine = ancre.getBoundingClientRect();
+  menu.style.maxWidth = Math.max(0, droite - gauche) + 'px';
+  const largeur = menu.getBoundingClientRect().width;
+  const hauteur = menu.scrollHeight + menu.offsetHeight - menu.clientHeight;
+  const dessus = Math.min(bas, origine.top - ecart);
+  const dessous = Math.max(haut, origine.bottom + ecart);
+  const auDessus = hauteur > bas - dessous && dessus - haut > bas - dessous;
+  menu.style.setProperty('--fi-menu-hauteur', Math.max(0, auDessus ? dessus - haut : bas - dessous) + 'px');
+  menu.style.left = Math.max(gauche, Math.min(origine.right - largeur, droite - largeur)) + 'px';
+  menu.style.top = (auDessus ? dessus - menu.getBoundingClientRect().height : dessous) + 'px';
+}
+
 export async function ouvrirFichiers({ source = document.activeElement, autorise = () => true } = {}) {
   if (!autorise() || restaurerFenetre('fichiers') || document.querySelector('.fichiers-fenetre')) return;
   const pageSource = source?.closest('[data-page-id]')?.dataset.pageId;
@@ -657,23 +677,30 @@ export async function ouvrirFichiers({ source = document.activeElement, autorise
   function ouvrirMenu(ancre, nom, groupes, { rapide = null, e = null, focus = ancre } = {}) {
     menuOuvert?.close();
     const menu = el('dialog', { classe: 'fi-menu', 'aria-label': nom });
+    const ecoutes = new AbortController();
+    const repositionner = () => { if (menu.open) placerMenu(menu, ancre); };
+    let actionLancee = false;
     const entree = ([texte, action, icone, classe = '', detail = '', disabled = false]) => {
       const b = el('button', { type: 'button', classe: 'fi-action-menu ' + classe, disabled,
-        onclick: () => { menu.close(); focus?.focus({ preventScroll: true }); action(); } },
+        onclick: () => {
+          actionLancee = true;
+          menu.close();
+          focus?.focus({ preventScroll: true });
+          action();
+        } },
       el('span', {}, el('span', { texte }), detail ? el('small', { texte: detail }) : null), icone ? dessin(icone) : null);
       return b;
     };
     menu.append(...(e ? [el('div', { classe: 'fi-element-menu' }, iconeElement(e), el('strong', { classe: 'fi-texte', texte: e.nom }))] : []),
       ...(rapide?.length ? [el('div', { classe: 'fi-actions-rapides' }, rapide.map(entree))] : []),
       ...groupes.filter((g) => g.length).map((g) => el('div', { classe: 'fi-groupe-menu' }, g.map(entree))));
-    menu.classList.add('fi-menu-ancre');
-    ancre.classList.add('fi-ancre-active');
     fermerAuClicExterieur(menu);
     menu.addEventListener('close', () => {
-      if (menuOuvert === menu) menuOuvert = null;
-      if (menuOuvert?.ancre !== ancre) ancre.classList.remove('fi-ancre-active');
+      ecoutes.abort();
       menu.remove();
-      if (focus?.isConnected && document.activeElement === document.body) focus.focus({ preventScroll: true });
+      if (menuOuvert !== menu) return;
+      menuOuvert = null;
+      if (!actionLancee && fenetre.open && focus?.isConnected) focus.focus({ preventScroll: true });
     }, { once: true });
     menu.addEventListener('keydown', (ev) => {
       if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(ev.key)) return;
@@ -684,8 +711,12 @@ export async function ouvrirFichiers({ source = document.activeElement, autorise
     });
     feuilles.append(menu);
     menuOuvert = menu;
-    menu.ancre = ancre;
     menu.showModal();
+    repositionner();
+    const options = { signal: ecoutes.signal, passive: true };
+    window.addEventListener('resize', repositionner, options);
+    window.visualViewport?.addEventListener('resize', repositionner, options);
+    window.visualViewport?.addEventListener('scroll', repositionner, options);
   }
 
   function informations(e) {
