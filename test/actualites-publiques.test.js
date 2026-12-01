@@ -58,7 +58,7 @@ test('la route publique est bornée, filtre les données du moteur et sert uniqu
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a37cAAAAASUVORK5CYII=', 'base64');
   let imagesCollectees = 0;
   const options = { horloge,
-    resoudre: async (hote) => [{ address: hote === 'intranet.example' ? '192.168.0.8' : '8.8.8.8', family: 4 }],
+    resoudre: async (hote) => [{ address: hote === 'intranet.example' ? '10.99.0.8' : '8.8.8.8', family: 4 }],
     telechargerImage: async () => { imagesCollectees++; return { type: 'image/png', octets: png }; },
     telecharger: async (url) => {
       const items = url === visible ? Array.from({ length: 245 }, (_, i) => {

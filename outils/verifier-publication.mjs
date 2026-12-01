@@ -16,14 +16,26 @@ const MOTIFS = [
   ['jeton ou secret probable', /\b(?:ghp_|github_pat_|xox[baprs]-|sk-[A-Za-z0-9]{20,}|eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,})/g],
 ];
 
-// Ces valeurs documentent les plages réservées et les mentions des composants distribués.
+// Dossiers de tests : la racine test/ et les tests propres à chaque module.
+const DOSSIER_TESTS = /^(?:test|modules\/[a-z][a-z0-9-]*\/tests)\//;
+// Plan du réseau réel : il reste signalé partout, tests compris.
+const PLAN_REEL = /^192\.168\.0\.\d{1,3}$/;
+// Domaines réservés par les RFC 2606 et 6761 : aucune boîte réelle ne peut y exister.
+const DOMAINE_RESERVE = /@(?:[a-z0-9-]+\.)*(?:(?:test|example|invalid|localhost)|example\.(?:com|net|org))$/i;
+// Textes de licence tiers recopiés à l'identique : l'avis de copyright (contact de l'auteur compris) doit être conservé.
+const TEXTE_LICENCE = /(?:^|\/)(?:licences?\/[^/]+\.txt|(?:LICEN[CS]E|NOTICE|COPYING)(?:[.-][^/]*)?)$/;
+
+// Ces valeurs documentent les plages réservées, les jeux d'essai et les mentions des composants distribués.
 function exempleReconnu(nom, categorie, valeur) {
   if (categorie === 'adresse du réseau local') {
+    // Le code Freebox, les filtres de destination et l'Atelier n'acceptent ou ne refusent que des IPv4 privées :
+    // leurs tests ont besoin d'adresses privées fictives. Seul le plan réel y reste interdit.
+    if (DOSSIER_TESTS.test(nom)) return !PLAN_REEL.test(valeur);
     return ['server/prive/sources/mesures.js', 'server/prive/sources/destinations.js', 'modules/actualites/serveur/reseau.js'].includes(nom) &&
       ['10.0.0.0', '172.16.0.0', '192.168.0.0'].includes(valeur);
   }
   if (categorie !== 'adresse de courriel') return false;
-  return nom.startsWith('test/') && /\.(?:example|invalid)$/.test(valeur);
+  return DOMAINE_RESERVE.test(valeur) || TEXTE_LICENCE.test(nom);
 }
 
 function verifierFichier(racine, nom) {
@@ -92,7 +104,6 @@ function controler() {
     if (contientEtatPrive(texte)) { noter('état privé ou secret embarqué'); continue; }
     texte.split('\n').forEach((ligne, i) => {
       for (const [categorie, motif, tolere] of MOTIFS) {
-        if (categorie === 'adresse du réseau local' && nom.startsWith('test/')) continue;
         for (const [valeur] of ligne.matchAll(motif)) {
           if (!exempleReconnu(nom, categorie, valeur) && (!tolere || !tolere.test(valeur))) { noter(categorie, i + 1); break; }
         }

@@ -95,3 +95,9 @@ Les widgets de l’accueil sont séparés de 20 px sur téléphone, tablette et 
 ## App Store visible
 
 L’App Store devient une app privée avec son icône. Il réutilise le catalogue de Réglages, ses routes et ses contrôles. En session privée, le Dock fixe l’App Store immédiatement avant Réglages, en plus des quatre places disponibles pour les apps ordinaires. La lecture d’une ancienne disposition retire son raccourci de page et l’ancien marqueur `appStorePropose`. Le Dock visiteur conserve Réglages. L’App Store disparaît lorsque son module est désactivé. Sur iPad et bureau, la fiche d’une app répartit ses informations en colonnes pour tenir sur un écran.
+
+## Contrôle de publication
+
+`outils/verifier-publication.mjs` signale le plan du réseau réel (192.168.0.x, hors passerelle générique) dans tous les fichiers suivis, tests compris. Les dossiers `test/` et `modules/<id>/tests/` peuvent employer d’autres adresses privées fictives, car le code Freebox, les filtres de destination et l’Atelier n’acceptent ou ne refusent que des IPv4 privées. Ailleurs, toute adresse privée reste signalée. Quand le code accepte n’importe quelle adresse, les tests utilisent les plages de documentation (192.0.2.x, 198.51.100.x, 203.0.113.x, 2001:db8::/32) et des MAC administrées localement.
+
+Un courriel n’est pas signalé lorsque son domaine est réservé par les RFC 2606 et 6761 (`.test`, `.example`, `.invalid`, `.localhost`, `example.com`, `example.net`, `example.org`) : aucune boîte réelle ne peut y exister. Les textes de licence tiers (`licences/*.txt`, `LICENSE`, `NOTICE`, `COPYING`) sont recopiés à l’identique, y compris le contact de l’auteur dans l’avis de copyright exigé par leur licence. Le test `test/verifier-publication.test.js` exige zéro constat sur le dépôt : la suite Node bloque désormais toute nouvelle donnée signalée, au lieu de la découvrir au moment de la publication.

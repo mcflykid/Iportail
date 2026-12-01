@@ -14,7 +14,7 @@ const logo = '/app/modules/airvpn/airvpn-logo.png';
 const ouvrir = serveur => new Promise(ok => serveur.listen(0, '127.0.0.1', () => ok('http://127.0.0.1:' + serveur.address().port)));
 const ferme = serveur => new Promise(ok => { serveur.close(ok); serveur.closeAllConnections(); });
 const noms = ['Serveur Démo', 'Exemple A', 'Exemple B', 'Exemple C', 'Exemple D', 'Exemple E'];
-const adresses = { sortie: '203.0.113.42', sortie6: '2001:db8::10', vpn4: '10.0.0.2', vpn6: 'fd00::2' };
+const adresses = { sortie: '203.0.113.42', sortie6: '2001:db8::10', vpn4: '198.51.100.2', vpn6: 'fd00::2' };
 const donnees = {
   appareilSuivi: 'NEXUS',
   gluetun: { etat: 'actif', ipDisponible: true, port: 42424 },

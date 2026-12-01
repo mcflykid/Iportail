@@ -12,7 +12,7 @@ const origineGluetun = 'http://gluetun.test:8000';
 const cleFictive = 'cle-fictive-airvpn';
 const session = {
   device_name: 'NEXUS', server_location: 'Ville de test', server_bw: 2000,
-  speed_read: 20000, speed_write: 15000, exit_ipv6: '2001:db8::10', vpn_ipv4: '10.0.0.2', vpn_ipv6: 'fd00::2',
+  speed_read: 20000, speed_write: 15000, exit_ipv6: '2001:db8::10', vpn_ipv4: '198.51.100.2', vpn_ipv6: 'fd00::2',
   server_name: 'Serveur Démo', server_country_code: 'fr', exit_ip: '203.0.113.42',
   connected_since_unix: 1_800_000_000, bytes_read: '42', bytes_write: 0,
 };
@@ -60,11 +60,11 @@ test('la collecte projette les données de lecture et applique un cache commun',
   assert.equal(donnees.sessionSuivie.debitReception, 15000);
   assert.equal(donnees.sessionSuivie.capacite, 2000);
   assert.equal(donnees.sessionSuivie.adressesDisponibles, true);
-  assert.doesNotMatch(JSON.stringify(donnees), /203\.0\.113|2001:db8|10\.0\.0\.2/);
+  assert.doesNotMatch(JSON.stringify(donnees), /203\.0\.113|2001:db8|198\.51\.100/);
   const detail = await lire({ adresses: true });
   assert.equal(detail.sessionSuivie.adresses.sortie, '203.0.113.42');
   assert.equal(detail.sessionSuivie.adresses.sortie6, '2001:db8::10');
-  assert.equal(detail.sessionSuivie.adresses.vpn4, '10.0.0.2');
+  assert.equal(detail.sessionSuivie.adresses.vpn4, '198.51.100.2');
   assert.equal(appels.length, 5);
   assert.deepEqual(donnees.serveurs, [{ nom: 'Serveur Démo', charge: 38, etat: 'ok' }]);
   assert.doesNotMatch(JSON.stringify(donnees), /cle-fictive/);
