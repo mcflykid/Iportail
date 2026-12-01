@@ -77,7 +77,11 @@ html body :is(.maison-fenetre, .actualites-fenetre, .cal-fenetre, .fichiers-fene
 html body :is(.actualites-fenetre, .cal-fenetre, .fichiers-fenetre,
   .freebox-fenetre, .hp-fenetre, .synology-fenetre, .app-source-fenetre) {
   border-color: var(--app-filet);
-  border-radius: 20px;
+}
+/* En fenêtre, le rayon de fenêtre du socle ; en plein écran, l’app suit les coins de l’écran. */
+html body :is(.actualites-fenetre, .cal-fenetre, .fichiers-fenetre,
+  .freebox-fenetre, .hp-fenetre, .synology-fenetre, .app-source-fenetre):not(.fenetre-plein-ecran) {
+  border-radius: var(--rayon-fenetre);
 }
 
 @media (forced-colors: active) {

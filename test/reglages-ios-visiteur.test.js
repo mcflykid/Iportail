@@ -28,11 +28,11 @@ test('Réglages visiteur : le retour nomme la page précédente et rend le focus
 
 test('Réglages : la pile à retour dépend de la largeur de la fenêtre, jamais de celle de l’écran', () => {
   // Une fenêtre iPad redimensionnée garde sa page ouverte : le bouton Retour apparaît avec la colonne unique, pas avec la largeur écran.
-  const requete = /@container visiteur \(max-width: 650px\) \{([\s\S]*?)\n\}/.exec(style)?.[1] ?? '';
+  const requete = /@container visiteur \(max-width: 760px\) \{([\s\S]*?)\n\}/.exec(style)?.[1] ?? '';
   assert.match(requete, /\.visiteur-retour:not\(\[hidden\]\) \{ display: inline-flex; \}/);
   const ecran = /@media \(max-width: 650px\) \{([\s\S]*?)\n\}/.exec(style)?.[1] ?? '';
   assert.doesNotMatch(ecran, /visiteur-retour/);
-  assert.match(admin, /@container reglages \(max-width: 720px\) \{[^@]*ios-liste-col \.ios-liste \{ background: var\(--reg-carte\)/);
+  assert.match(admin, /@container reglages \(max-width: 760px\) \{[^@]*ios-liste-col \.ios-liste \{ background: var\(--reg-carte\)/);
 });
 
 test('Réglages : les cibles tactiles tiennent compte de la réduction de la page', () => {

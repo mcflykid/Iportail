@@ -1,4 +1,5 @@
 import { el } from '/app/dom.js';
+import { estCompact } from '/app/seuils.js';
 
 export function groupe(titre, lignes, pied, { panneau = false } = {}) {
   const description = typeof pied === 'string' && pied ? el('p', { classe: 'ios-pied', texte: pied }) : pied || null;
@@ -69,7 +70,7 @@ export function segmente(libelle, options, valeur, changer, {
 }
 
 export function bordFeuille(rect, largeur, largeurFeuille, marge = 12) {
-  if (!rect || largeur <= 760) return 'droite';
+  if (!rect || estCompact(largeur)) return 'droite';
   const chevauche = (gauche) => Math.max(0, Math.min(rect.right, gauche + largeurFeuille) - Math.max(rect.left, gauche));
   return chevauche(marge) < chevauche(largeur - marge - largeurFeuille) ? 'gauche' : 'droite';
 }

@@ -27,7 +27,8 @@ test('le panneau utilise les résultats enregistrés, puis les deux actions expl
   assert.match(integrateur, /lienPage\(TITRES.echeances, 'echeances'\)/);
   const dom = new URL('../web/public/dom.js', import.meta.url).href;
   const connexion = new URL('../web/public/connexion.js', import.meta.url).href;
-  const composants = moduleJs(lire('../web/admin/composants-ios.js').replace('/app/dom.js', dom));
+  const seuils = new URL('../web/public/seuils.js', import.meta.url).href;
+  const composants = moduleJs(lire('../web/admin/composants-ios.js').replace('/app/dom.js', dom).replace('/app/seuils.js', seuils));
   const panneau = moduleJs(lire('../web/admin/echeances-reglages.js').replace('/app/dom.js', dom)
     .replace('/app/connexion.js', connexion).replace('./composants-ios.js', composants));
   const precedent = globalThis.document;

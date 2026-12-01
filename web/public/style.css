@@ -2306,50 +2306,61 @@ body dialog.fenetre-portail.fenetre-plein-ecran[open] {
   animation: none;
   transform-origin: center;
 }
+/* Commandes de fenêtre façon iPadOS : pastilles visibles de 28 px dans des cibles tactiles de 44 pt réels (malgré la réduction de la page),
+   sur la matière des commandes du thème (opaque en transparence réduite ou en contraste). */
 .commandes-flottantes {
   position: absolute;
-  inset: 4px auto auto 8px;
+  inset: 0 auto auto 2px;
   translate: 0 var(--fenetre-defilement, 0px);
   z-index: 15;
-  color: #202126;
+  color: var(--texte-principal);
 }
 .commandes-flottantes[hidden], .commandes-fenetre[hidden] { display: none; }
-dialog.fenetre-portail .capsule-fenetre, .commandes-fenetre {
-  width: max-content;
-  border: 1px solid #fff7;
-  border-radius: 99px;
-  background: #e8e8ed;
-  box-shadow: 0 1px 4px #0003;
+dialog.fenetre-portail .capsule-fenetre > span, .commandes-fenetre {
+  border: 1px solid var(--filet-couleur);
+  border-radius: var(--rayon-pilule);
+  background: var(--commande-verre);
+  -webkit-backdrop-filter: var(--verre-commande);
+  backdrop-filter: var(--verre-commande);
+  box-shadow: 0 1px 4px rgb(0 0 0 / .2);
 }
 dialog.fenetre-portail .capsule-fenetre {
   display: grid;
   place-items: center;
-  min-width: 42px;
-  min-height: 28px;
-  padding: 0 6px;
-  color: #303138;
-  font: 13px/1 system-ui;
+  min-width: var(--cible-tactile, var(--cible));
+  min-height: var(--cible-tactile, var(--cible));
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: 13px/1 var(--police);
   cursor: pointer;
 }
+dialog.fenetre-portail .capsule-fenetre > span { display: grid; place-items: center; min-width: 42px; height: 28px; padding: 0 6px; box-sizing: border-box; }
 .commandes-fenetre {
   position: absolute;
   inset: 0 auto auto 0;
+  width: max-content;
   display: flex;
   align-items: center;
 }
 .fenetre-plein-ecran .commandes-flottantes { inset: 0 0 auto; height: 8px; padding: 0 8px; }
 .fenetre-plein-ecran .commandes-flottantes .commandes-fenetre { left: 8px; }
 .fenetre-plein-ecran .commandes-flottantes:not(:hover, :focus-within) > * { opacity: 0; pointer-events: none; }
+/* Sans survol possible (iPad, téléphone), une fenêtre agrandie garde sa capsule visible : on la retrouve au doigt. */
+@media (hover: none) {
+  .fenetre-plein-ecran:not(.app-plein-ecran) .commandes-flottantes > * { opacity: 1; pointer-events: auto; }
+}
 dialog.fenetre-portail .commande-fenetre {
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: var(--cible-tactile, var(--cible));
+  height: var(--cible-tactile, var(--cible));
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--rayon-pilule);
   padding: 0;
   background: transparent;
-  color: #141822;
+  color: inherit;
   cursor: pointer;
 }
 .commande-fenetre span {
@@ -2358,15 +2369,17 @@ dialog.fenetre-portail .commande-fenetre {
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  border: 1px solid #20242c65;
+  border: 1px solid color-mix(in srgb, currentColor 40%, transparent);
   background: var(--pastille-fenetre);
   color: transparent;
-  font: bold 13px/1 system-ui;
+  font: bold 13px/1 var(--police);
 }
 [data-commande="fermer"] { --pastille-fenetre: #ff6359; }
 [data-commande="reduire"] { --pastille-fenetre: #ffc342; }
 [data-commande="agrandir"] { --pastille-fenetre: #64d976; }
 .commandes-fenetre:is(:hover, :focus-within) .commande-fenetre span { color: #171a20; }
+/* Cadre d’une fenêtre posée sur l’accueil : rayon de fenêtre et ombre flottante, comme une app en fenêtre sur iPad. */
+dialog.fenetre-portail.fenetre-placee[open]:not(.fenetre-plein-ecran) { border-radius: var(--rayon-fenetre); box-shadow: var(--ombre-flottante); }
 .dossier-entete, .detail-entete { display: flex; align-items: center; gap: 10px; }
 .trait-accueil {
   position: fixed;
@@ -2450,7 +2463,7 @@ body.reduire-animations .meteo-detail { animation: none; }
 .camera-direct.fenetre-portail:not(.fenetre-plein-ecran) .camera-direct-fixe { top: 40px; }
 .camera-direct.fenetre-portail .camera-direct-plein-ecran { right: 10px; }
 .fenetre-visiteur { container: visiteur / inline-size; }
-@container visiteur (max-width: 650px) {
+@container visiteur (max-width: 760px) {
   /* Pile iPhone : le retour nomme la page précédente ; le grand titre de la page remplace celui de la barre. */
   .fenetre-visiteur .visiteur-retour:not([hidden]) { display: inline-flex; }
   .visiteur-detail .visiteur-entete h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -2877,7 +2890,7 @@ body:is(.transparence-reduite, .contraste) .actualites-verre { background: var(-
 .actualites-edition-chaine { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; border-bottom: 1px solid var(--actu-bord); }
 .actualites-edition-chaine > button { flex: 1 1 14em; min-width: 0; }
 .actualites-ordre { display: flex; gap: 4px; margin: 0 10px 4px auto; }
-@container actualites (max-width: 710px) {
+@container actualites (max-width: 760px) {
   .actualites-fenetre .actualites-navigation { display: inline-flex; align-items: center; }
   .actualites-corps { grid-template-columns: minmax(0, 1fr); }
   .actualites-corps:not([data-navigation="true"]) .actualites-filtres,
@@ -3752,13 +3765,7 @@ body dialog.fenetre-plein-ecran:is(.fichiers-fenetre, .cal-fenetre, .maison-fene
   padding-block-end: var(--ios-hauteur-accueil);
   box-shadow: none;
 }
-:is(.fichiers-fenetre, .cal-fenetre, .maison-fenetre) > .trait-accueil { height: var(--ios-hauteur-accueil); color: var(--ios-texte); }
-:is(.fichiers-fenetre, .cal-fenetre, .maison-fenetre) > .trait-accueil::before {
-  width: min(102px, 100%);
-  height: 4px;
-  border: 0;
-  background: currentColor;
-}
+:is(.fichiers-fenetre, .cal-fenetre, .maison-fenetre) > .trait-accueil { height: var(--ios-hauteur-accueil); }   /* trait commun, toujours visible (règle plus bas) */
 .trait-accueil-repli { flex: none; }
 
 /* Calendrier */
@@ -4777,8 +4784,7 @@ html[data-entree='pointeur'] body :is(#ecran, .fenetre-portail, .menu-contextuel
 
 /* Trait d'accueil de la fenêtre Actualités : même rendu que dans Fichiers, Calendrier, Maison et Boutique (un simple trait,
    sans fond ni cadre). Il héritait du style général des boutons de la fenêtre (rectangle sombre de 44 px, signalé le 25 novembre 2026). */
-.actualites-fenetre > .trait-accueil { height: 28px; color: var(--actu-texte); }
-.actualites-fenetre > .trait-accueil::before { width: min(102px, 100%); height: 4px; border: 0; background: currentColor; }
+.actualites-fenetre > .trait-accueil { height: 28px; }   /* trait commun, toujours visible (règle plus bas) */
 
 /* Logos des chaînes (récupérés par le portail) : dans la pastille ronde et au centre de la vignette d'un article sans photo.
    Fond clair derrière le logo : beaucoup de logos sont sombres ou transparents. */
