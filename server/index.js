@@ -1607,7 +1607,12 @@ export function creerApplication(opts = {}) {
           res.writeHead(410, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': pageAncienLien.length });
           return res.end(req.method === 'HEAD' ? undefined : pageAncienLien);
         }
-        if (chemin.startsWith('/app/')) return servirWeb(req, res, chemin.slice('/app/'.length));
+        if (chemin.startsWith('/app/')) {
+          // Seules les adresses exactes des scripts et styles du socle portent cette empreinte.
+          const versionne = url.search === '?v=' + versionWeb && /\.(?:js|css)$/.test(chemin);
+          return servirWeb(req, res, chemin.slice('/app/'.length),
+            versionne ? { cacheReponse: 'public, max-age=86400, immutable' } : undefined);
+        }
         if (chemin.startsWith('/icones-boutique/')) {
           const nom = chemin.slice('/icones-boutique/'.length);
           if (!NOM_ICONE_BOUTIQUE.test(nom)) return repondreErreur(res, 404);

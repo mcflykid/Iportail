@@ -18,16 +18,21 @@ async function lire(origine, chemin, { method = 'GET', headers = {} } = {}) {
   return { statut: res.statusCode, entetes: res.headers, corps: Buffer.concat(morceaux) };
 }
 
-test('la feuille de style publique compresse au moins 70 % du corps sans changer ses octets décompressés', async (t) => {
+async function ouvrirServeur(t, role = 'public') {
   const dossierDonnees = await mkdtemp(join(tmpdir(), 'compression-iportail-'));
-  const { publique } = creerApplication({ role: 'public', dossierDonnees, env: {}, sources: {}, journal() {} });
-  publique.listen(0, '127.0.0.1');
-  await once(publique, 'listening');
+  const { admin, publique } = creerApplication({ role, dossierDonnees, env: {}, sources: {}, journal() {} });
+  const serveur = admin ?? publique;
+  serveur.listen(0, '127.0.0.1');
+  await once(serveur, 'listening');
   t.after(async () => {
-    await new Promise(resolve => publique.close(resolve));
+    await new Promise(resolve => serveur.close(resolve));
     await rm(dossierDonnees, { recursive: true, force: true });
   });
-  const origine = 'http://127.0.0.1:' + publique.address().port;
+  return 'http://127.0.0.1:' + serveur.address().port;
+}
+
+test('la feuille de style publique compresse au moins 70 % du corps sans changer ses octets décompressés', async (t) => {
+  const origine = await ouvrirServeur(t);
   const chemin = '/app/style.css';
   const gzip = { 'accept-encoding': 'br, gzip;q=0.8' };
   const brut = await lire(origine, chemin);
@@ -77,4 +82,32 @@ test('la feuille de style publique compresse au moins 70 % du corps sans changer
   assert.equal(html.entetes['content-encoding'], undefined);
   assert.equal(html.entetes['cache-control'], 'private, no-store');
   assert.equal(html.entetes.vary, undefined);
+});
+
+test('les scripts et styles du socle sont mis en cache uniquement à leur version exacte', async (t) => {
+  const origine = await ouvrirServeur(t, 'unique');
+  const html = await lire(origine, '/');
+  assert.equal(html.entetes['cache-control'], 'private, no-store');
+  const version = html.corps.toString().match(/\/app\/style\.css\?v=([a-f0-9]{10})/)?.[1];
+  assert.ok(version);
+
+  const cache = 'public, max-age=86400, immutable';
+  for (const chemin of ['/app/style.css', '/app/main.js']) {
+    const url = chemin + '?v=' + version;
+    const headers = { 'accept-encoding': 'gzip' };
+    const initiale = await lire(origine, url, { headers });
+    assert.equal(initiale.statut, 200);
+    assert.equal(initiale.entetes['cache-control'], cache);
+    assert.equal(initiale.entetes.vary, 'Accept-Encoding');
+    const conditions = { ...headers, 'if-none-match': initiale.entetes.etag };
+    const revalide = await lire(origine, url, { headers: conditions });
+    assert.equal(revalide.statut, 304);
+    assert.equal(revalide.entetes['cache-control'], cache);
+    for (const autre of [chemin, chemin + '?v=ancienne', url + '&extra=1']) {
+      assert.equal((await lire(origine, autre)).entetes['cache-control'], 'no-cache');
+    }
+  }
+  const prive = await lire(origine, '/admin/app/installation.js?v=' + version);
+  assert.equal(prive.statut, 200);
+  assert.equal(prive.entetes['cache-control'], 'no-store');
 });
