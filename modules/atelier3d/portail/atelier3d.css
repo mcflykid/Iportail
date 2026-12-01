@@ -81,7 +81,7 @@ body.sombre .atelier3d-fenetre {
 .atelier3d-mesure dd:not([data-fraicheur="fraiche"]) strong { color: var(--ios-secondaire, GrayText); }
 .atelier3d-emplacements {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
   gap: .55rem;
   padding-inline-start: 0;
   list-style: none;
@@ -91,12 +91,21 @@ body.sombre .atelier3d-fenetre {
   border-radius: .75rem;
   background: var(--atelier3d-accent-fond);
 }
-.atelier3d-emplacements strong { display: block; margin-block-start: .2rem; }
+.atelier3d-emplacements h4 { margin: 0 0 .45rem; }
+.atelier3d-emplacements dd { overflow-wrap: anywhere; }
+.atelier3d-nuancier { display: flex; flex-wrap: wrap; gap: .3rem; margin-block: .2rem; }
+.atelier3d-nuancier > span {
+  inline-size: .85rem;
+  block-size: .85rem;
+  border: 1px solid var(--ios-secondaire, GrayText);
+  border-radius: 50%;
+}
 .atelier3d-contenu details { margin-block-start: 1rem; padding-block: .35rem; }
 .atelier3d-contenu summary { cursor: pointer; padding-block: .6rem; font-weight: 650; }
 .atelier3d-fenetre button:not(.trait-accueil):not(.fenetre-capsule):not(.fenetre-commande),
-.atelier3d-contenu :is(input, select) { min-block-size: 2.75rem; }
+.atelier3d-contenu :is(input, select) { min-block-size: max(2.75rem, var(--cible-tactile, 44px)); }
 .atelier3d-actions > button, .atelier3d-carte button {
+  min-inline-size: var(--cible-tactile, 44px);
   color: inherit;
   background: var(--ios-groupe, Canvas);
   border: 1px solid var(--ios-filet, GrayText);
@@ -114,8 +123,8 @@ body.sombre .atelier3d-fenetre {
 }
 .atelier3d-certificats-suivi > span:empty { position: absolute; }
 .atelier3d-fenetre button.atelier3d-certificats-action {
-  min-inline-size: 44px;
-  min-block-size: max(44px, 2.75rem);
+  min-inline-size: var(--cible-tactile, 44px);
+  min-block-size: max(2.75rem, var(--cible-tactile, 44px));
   max-inline-size: 100%;
   color: var(--atelier3d-accent);
   background: var(--atelier3d-accent-fond);
