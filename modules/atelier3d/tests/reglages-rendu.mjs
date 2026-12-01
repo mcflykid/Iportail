@@ -361,11 +361,14 @@ try {
         assert.equal(await confirmerArret.isDisabled(), true);
         await saisieArret.fill('ARRETER');
         assert.equal(await confirmerArret.isDisabled(), true);
+        await saisieArret.press('Enter');
+        assert.equal(await arret.isVisible(), true);
         assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, avantArret);
         await saisieArret.fill('ARRÊTER');
         assert.equal(await confirmerArret.isEnabled(), true);
-        await activer(confirmerArret);
+        await saisieArret.press('Enter');
         await page.getByText('Arrêt · Reçue par Anycubic', { exact: true }).waitFor();
+        assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, avantArret + 1);
         await boutonPause.waitFor({ state: 'hidden' });
         const boutonCloud = page.getByRole('button', { name: 'Fichiers Cloud', exact: true });
         await activer(boutonCloud);

@@ -269,6 +269,11 @@ export function ouvrirApp({ source, autorise }) {
     'aria-labelledby': titreConfirmation.id, 'aria-describedby': nomCommande.id }, titreConfirmation, nomCommande,
     formulaireCommande);
   saisieArret.addEventListener('input', () => { confirmer.disabled = saisieArret.value !== 'ARRÊTER'; });
+  saisieArret.addEventListener('keydown', event => {
+    if (event.key !== 'Enter' || event.isComposing) return;
+    event.preventDefault();
+    if (saisieArret.value === 'ARRÊTER') formulaireCommande.requestSubmit(confirmer);
+  });
   formulaireCommande.addEventListener('submit', event => {
     if (!etapeArret.hidden && event.submitter !== confirmer) {
       if (event.submitter?.value !== 'annuler') event.preventDefault();
