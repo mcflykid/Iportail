@@ -1,6 +1,7 @@
 import base64
 import json
 import os
+import ssl
 import subprocess
 import sys
 from pathlib import Path
@@ -122,7 +123,49 @@ class Projection(unittest.TestCase):
         self.assertEqual(Compte().slicer_token(), "")
 
 
+class Connexion(unittest.TestCase):
+    def test_silence_au_repos_et_pendant_une_impression(self):
+        suivi = Suivi(AsyncMock())
+        suivi.etat = "disponible"
+        suivi.mqtt_etat = "mqtt_connecte"
+        suivi.abonnement_mqtt = 10
+        suivi.releves.cloud(KOBRA, {})
+        self.assertEqual(suivi.etat_flux_mqtt(310), "repos")
+        suivi.releves.cloud({**KOBRA, "is_printing": 2}, {})
+        self.assertEqual(suivi.etat_flux_mqtt(320), "attente")
+        suivi.recevoir_mqtt({"type": "fan", "data": {"autre": 33}}, 500)
+        self.assertIsNone(suivi.dernier_mqtt)
+        self.assertEqual(suivi.etat_flux_mqtt(620), "muet")
+        suivi.recevoir_mqtt({"type": "tempature", "data": {"curr_nozzle_temp": 30}}, 621)
+        self.assertEqual(suivi.etat_flux_mqtt(621), "actif")
+        self.assertEqual(suivi.etat_flux_mqtt(921), "muet")
+        suivi.abonnement_mqtt = 922
+        self.assertEqual(suivi.etat_flux_mqtt(922), "attente")
+        suivi.etat = "echange_limite"
+        self.assertEqual(suivi.etat_flux_mqtt(1224), "inconnu")
+        suivi.etat = "disponible"
+        suivi.releves.cloud({**KOBRA, "is_printing": 2}, {"project": {"pause": 1}})
+        self.assertEqual(suivi.etat_flux_mqtt(1225), "pause")
+        suivi.releves.cloud({**KOBRA, "device_status": 0}, {})
+        self.assertEqual(suivi.etat_flux_mqtt(1226), "hors_ligne")
+
+
 class Transport(unittest.IsolatedAsyncioTestCase):
+    async def test_certificats_absents_ou_invalides_avant_toute_connexion(self):
+        suivi = Suivi(AsyncMock())
+        suivi.client = AsyncMock()
+        suivi.etat = "disponible"
+        for erreur, tls in [(FileNotFoundError(), "absents"), (ssl.SSLError(), "invalides")]:
+            with self.subTest(tls=tls), patch("lecteur.contexte_tls", side_effect=erreur), \
+                    patch("lecteur.mqtt.Client") as paho:
+                await suivi.connecter_mqtt(KOBRA)
+                self.assertEqual(suivi.mqtt_etat, "mqtt_certificats_" + tls)
+                self.assertEqual(suivi.etat_connexion(10), {
+                    "certificats": tls, "compte": "session_obtenue", "flux": "indisponible",
+                    "dernier_rapport_mqtt": None,
+                })
+                paho.assert_not_called()
+
     async def test_historique_filtre_sur_la_selection_et_cache_par_page(self):
         suivi = Suivi(AsyncMock())
         suivi.selection = "a" * 32

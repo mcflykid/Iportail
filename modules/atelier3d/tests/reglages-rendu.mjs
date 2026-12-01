@@ -38,6 +38,7 @@ try {
       try {
         await contexte.addCookies([{ name: app.auth.nomCookie, value: session.jeton, url: origine }]);
         const page = await contexte.newPage();
+        let fluxMqtt;
         await page.clock.setFixedTime(new Date(maintenant));
         const ecritures = [], erreurs = [];
         let compte = false, selection = null, certificats = null, tentatives = 0, lecteurEnPanne = false;
@@ -62,11 +63,15 @@ try {
           }
           if (requete.method() === 'GET' && lecteurEnPanne) return route.fulfill({ status: 503 });
           if (requete.method() === 'GET') return route.fulfill({ json: {
-            mqtt: certificats ? 'mqtt_connexion' : 'mqtt_certificats_absents',
+            mqtt: fluxMqtt ? 'mqtt_connecte' : certificats ? 'mqtt_connexion' : 'mqtt_certificats_absents',
+            connexion: { certificats: certificats ? 'charges' : 'absents', compte: compte ? 'session_obtenue' : 'absent',
+              flux: fluxMqtt, dernier_rapport_mqtt: fluxMqtt === 'actif' ? recent : null },
             etat: 'disponible', profil: 'profil_disponible', compte_associe: compte, version: '0.2.23',
             derniere_actualisation: recent, derniere_lecture: maintenant, relecture_s: 30,
             imprimantes: [{ id, nom: 'Kobra S1 · 1' }, { id: 'b'.repeat(32), nom: 'Kobra S1 · 2' }],
-            imprimante: selection, machine: { buse_c: mesure(20, recent), plateau_c: mesure(19, ancien),
+            imprimante: selection, machine: {
+              ...(fluxMqtt && { statut: mesure(fluxMqtt === 'repos' ? 'au_repos' : 'en_cours', recent) }),
+              buse_c: mesure(20, recent), plateau_c: mesure(19, ancien),
               ...(selection && { progression_pct: mesure(42, recent) }),
               impressions_total: mesure(0, recent), impressions_minutes: mesure(125, recent), filament_kg: mesure(.85, recent) },
             ace: { boitiers: [{ numero: 1, modele: 'ACE 2 Pro', mesures: {
@@ -138,6 +143,9 @@ try {
         await activer(bouton);
         const reglages = page.getByRole('region', { name: 'Réglages', exact: true });
         await reglages.getByText('iPortail 0.2.23').waitFor();
+        const blocConnexion = reglages.getByRole('heading', { name: 'Connexion et suivi' }).locator('..');
+        await blocConnexion.getByText('Broker MQTT', { exact: true }).waitFor();
+        await blocConnexion.getByText('État inconnu', { exact: true }).waitFor();
         assert.equal(await page.evaluate(() => document.activeElement.id), 'atelier3d-titre-reglages');
         assert.equal(await reglages.getByText('Dernière actualisation', { exact: true }).locator('..').locator('time').first().getAttribute('datetime'), recent);
         const grille = reglages.locator('.atelier3d-reglages-grille');
@@ -169,7 +177,7 @@ try {
         await choix.selectOption(id);
         await reglages.getByText('Imprimante sélectionnée.').waitFor();
         await choix.locator('option:checked').filter({ hasText: 'Kobra S1 · 1' }).waitFor({ state: 'attached' });
-        await activer(reglages.getByText('Compte Anycubic', { exact: true }));
+        await activer(reglages.locator('summary').filter({ hasText: /^Compte Anycubic$/ }));
         await reglages.getByLabel('Adresse e-mail').fill('scene@example.invalid');
         await reglages.getByLabel('Mot de passe Anycubic').fill('mot-de-passe-fictif');
         await activer(reglages.getByRole('button', { name: 'Associer le compte' }));
@@ -204,6 +212,12 @@ try {
         await stats.getByText('0', { exact: true }).waitFor();
         await stats.getByText('2 h 5 min', { exact: true }).waitFor();
         await stats.getByText('850 g', { exact: true }).waitFor();
+        for (const [etat, texte] of [['repos', /Imprimante au repos/],
+          ['muet', /Flux MQTT muet/], ['actif', /Relevés MQTT reçus/]]) {
+          fluxMqtt = etat;
+          await activer(page.getByRole('button', { name: 'Actualiser', exact: true }));
+          await suivi.locator('..').getByRole('status').filter({ hasText: texte }).waitFor();
+        }
         const ouvrirHistorique = page.getByRole('button', { name: 'Historique', exact: true });
         await activer(ouvrirHistorique);
         const historique = page.getByRole('region', { name: 'Historique des impressions' });
