@@ -25,6 +25,20 @@ test('fichiers : racine absente ou relative = module désactivé', () => {
   assert.equal(creerFichiers({ racine: 'relatif/dossier' }), null);
 });
 
+test('fichiers : la racine doit être distincte des données privées dans les deux sens', async (t) => {
+  const { racine, dehors } = await prepare(t);
+  const alias = join(dehors, 'alias');
+  await symlink(racine, alias);
+  for (const [partage, donnees] of [
+    [racine, racine], [racine, join(racine, 'Films')],
+    [join(racine, 'Films'), racine], [racine, join(alias, 'Films')],
+  ]) {
+    await refus(creerFichiers({ racine: partage, dossierDonnees: donnees }).lister(''), 503);
+  }
+  const separes = creerFichiers({ racine, dossierDonnees: dehors });
+  assert.ok((await separes.lister('')).elements.some(e => e.nom === 'note.txt'));
+});
+
 test('fichiers : noms et chemins invalides refusés (.., absolu, contrôle, corbeille)', () => {
   for (const mauvais of ['..', '.', 'a/b', 'a\\b', '', ' x', 'x\u0000', CORBEILLE, 'x'.repeat(201)]) assert.equal(nomValide(mauvais), false, mauvais);
   for (const mauvais of ['../x', 'a/../b', '/etc', 'a//b', 'a/', '.corbeille/x']) assert.throws(() => segments(mauvais), (e) => e.statut === 400, mauvais);

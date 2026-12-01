@@ -14,13 +14,14 @@ const ecoute = (s) => new Promise((ok) => s.listen(0, '127.0.0.1', () => ok(`htt
 const post = (url, corps, extra = {}) => fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', ...extra }, body: JSON.stringify(corps) });
 
 async function demarrer(env = {}, { avecPartages = false } = {}) {
-  const dossier = mkdtempSync(join(tmpdir(), 'portail-2fa-'));
-  if (avecPartages) env.FICHIERS_RACINE = mkdtempSync(join(dossier, 'partages-'));
+  const baseTemporaire = mkdtempSync(join(tmpdir(), 'portail-2fa-'));
+  const dossier = join(baseTemporaire, 'donnees');
+  if (avecPartages) env.FICHIERS_RACINE = mkdtempSync(join(baseTemporaire, 'partages-'));
   const journaux = [];
   const app = creerApplication({ dossierDonnees: dossier, env, role: 'prive', journal: (m) => journaux.push(m) });
   const base = await ecoute(app.admin);
   const code = /: ([A-Z0-9]{4}-[A-Z0-9]{4})/.exec(journaux.join('\n'))?.[1];
-  const fin = () => { app.admin.close(); app.admin.closeAllConnections(); rmSync(dossier, { recursive: true, force: true }); };
+  const fin = () => { app.admin.close(); app.admin.closeAllConnections(); rmSync(baseTemporaire, { recursive: true, force: true }); };
   return { app, base, code, dossier, journaux, fin };
 }
 
