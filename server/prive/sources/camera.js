@@ -5,7 +5,6 @@ import { request as http } from 'node:http';
 import { request as https } from 'node:https';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { CADENCES } from '../../../web/public/cadences-sources.js';
 import { cacheSource } from '../../sources/commun.js';
 import { creerRelaisEmbarque } from './go2rtc-embarque.js';
 
@@ -170,5 +169,6 @@ export function creerCamera(env, appeler = fetch, nom = 'chambre', processus = n
     for await (const m of r.body) { taille += m.byteLength; if (taille > LIMITE) throw new Error('Image trop volumineuse'); morceaux.push(m); }
     return Buffer.concat(morceaux, taille);
   }
-  return cacheSource(charger, null, { duree: CADENCES.camera });
+  // Le JPEG sert aussi de direct lorsque la vidéo est indisponible.
+  return cacheSource(charger, null, { duree: 900 });
 }
