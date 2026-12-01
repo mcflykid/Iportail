@@ -474,6 +474,7 @@ test('les certificats sont installés une fois, puis le lecteur est relancé seu
   const lanceur = join(labo, 'lanceur'), moteur = join(labo, 'moteur.cjs');
   const evenements = join(labo, 'evenements');
   const validation = join(labo, 'amont-disponible');
+  const finirTelechargement = join(labo, 'finir-le-telechargement');
   await writeFile(lanceur, `#!/bin/sh\nexec "${process.execPath}" "${moteur}" "$@"\n`, { mode: 0o700 });
   await writeFile(moteur, `
     const { appendFileSync, existsSync, statSync, writeFileSync } = require('node:fs');
@@ -500,6 +501,18 @@ test('les certificats sont installés une fois, puis le lecteur est relancé seu
       journal(installe ? 'lecteur avec certificats' : 'lecteur sans certificats');
       process.on('SIGTERM', () => { journal('arrêt'); process.exit(0); });
       require('node:http').createServer((req, res) => {
+        if (req.url === '/historique/originaux/telechargement?ref=' + 'a'.repeat(32) + '&original=' + 'b'.repeat(64)) {
+          res.writeHead(200, {
+            'Content-Type': 'application/octet-stream', 'Content-Length': 3,
+            'Content-Disposition': ['attachment; filename="original"', "filename*=UTF-8''Cube.gcode"].join('; '),
+          });
+          res.write('G');
+          const attente = setInterval(() => {
+            if (existsSync(${JSON.stringify(finirTelechargement)})) res.end('28');
+          }, 10);
+          res.once('close', () => clearInterval(attente));
+          return;
+        }
         if (installe && req.url === '/etat') journal('lecture avec certificats');
         res.end(JSON.stringify({ etat: 'disponible',
           mqtt: installe ? 'mqtt_connexion' : 'mqtt_certificats_absents',
@@ -517,6 +530,10 @@ test('les certificats sont installés une fois, puis le lecteur est relancé seu
   });
   const url = admin + route + 'certificats';
   const installer = () => fetch(url, { method: 'POST', headers: { ...headers, Origin: admin, 'X-CSRF': csrf } });
+  const outil = fileURLToPath(new URL('../../../outils/atelier3d-certificats.mjs', import.meta.url));
+  const installerLocalement = () => promisify(execFile)(process.execPath, [outil, '--installer'], {
+    env: { ...process.env, DATA_DIR: dossierDonnees }, timeout: 5000,
+  });
   const statut = () => fetch(url, { headers }).then(r => r.json());
   const lire = () => fetch(admin + route + 'etat', { headers }).then(r => r.json());
   assert.equal((await fetch(url)).status, 401);
@@ -531,6 +548,15 @@ test('les certificats sont installés une fois, puis le lecteur est relancé seu
   assert.equal((await fetch(admin + '/health')).status, 200);
   assert.deepEqual(await statut(), { installee_le: null, en_cours: false, etat: 'a_reinstaller' });
   assert.equal((await lire()).mqtt, 'mqtt_certificats_absents');
+  const fichier = await fetch(admin + route + 'historique/originaux/telechargement?ref=' + 'a'.repeat(32) +
+    '&original=' + 'b'.repeat(64), { headers });
+  assert.equal(fichier.status, 200);
+  assert.equal((await installer()).status, 409);
+  await assert.rejects(installerLocalement(), {
+    code: 1, stderr: 'Installation indisponible pendant une autre opération ou avec des fichiers montés.\n',
+  });
+  await writeFile(finirTelechargement, '');
+  assert.equal(await fichier.text(), 'G28');
   const echec = await installer();
   assert.equal(echec.status, 503);
   assert.deepEqual(await echec.json(), { erreur: 'Installation des certificats indisponible.' });
@@ -562,10 +588,7 @@ test('les certificats sont installés une fois, puis le lecteur est relancé seu
   assert.equal((await lire()).mqtt, 'mqtt_connexion');
   assert.match(await readFile(evenements, 'utf8'),
     /^lecteur sans certificats\ninstallation\ninstallation\narrêt\nlecteur avec certificats\nlecture avec certificats\n/);
-  const outil = fileURLToPath(new URL('../../../outils/atelier3d-certificats.mjs', import.meta.url));
-  const rapport = await promisify(execFile)(process.execPath, [outil, '--installer'], {
-    env: { ...process.env, DATA_DIR: dossierDonnees }, timeout: 5000,
-  });
+  const rapport = await installerLocalement();
   assert.equal(rapport.stderr, '');
   assert.equal(rapport.stdout.trim(), 'Matériel MQTT vérifié et rangé dans le coffre.');
   assert.doesNotMatch(await readFile(evenements, 'utf8'), /profil-fictif-atelier|octets-mqtt-fictifs/);

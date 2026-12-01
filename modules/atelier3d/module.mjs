@@ -332,7 +332,7 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
 
   function demanderInstallation() {
     const { clientMonte, mqttMonte } = cheminsMateriel(dossierDonnees, env);
-    if (clientMonte || mqttMonte || installation || ecritures || transfertCloud || ferme || !coffreAtelier3d) {
+    if (clientMonte || mqttMonte || installation || ecritures || transfertCloud || operationArchive || ferme || !coffreAtelier3d) {
       return null;
     }
     installation = installerCertificats().finally(() => { installation = null; });
