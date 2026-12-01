@@ -37,8 +37,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-inline-size: var(--cible);
-  min-block-size: var(--cible);
+  min-inline-size: var(--cible-tactile, var(--cible));
+  min-block-size: var(--cible-tactile, var(--cible));
   padding-inline: var(--espace-3);
   border: 0;
   border-radius: var(--rayon-pilule);
