@@ -6,6 +6,7 @@ import { directionPage } from './navigation-clavier.js';
 import { el, svg, jsonGet } from './dom.js';
 import { $, appliquerFond, rendre, majPoints, pageCourante, allerPage } from './affichage.js';
 import { suivreDefilement } from './defilement.js';
+import { dockFixe } from './accueil-modele.js';
 import { installerRecherche } from './recherche.js';
 import { ouvrirReglagesVisiteur, reglagesVisiteur } from './reglages-visiteur.js';
 import { actualiserPastilles } from './pastilles-appareils.js';
@@ -63,8 +64,7 @@ async function installerCentres() {
     surCompte: (n) => centreControle?.compte(n),
     ouvrirIncident: ({ type, incident }, source, surFermeture) => {
       if (!autoriseFiche() || !/^service-[a-z]+$/.test(type) || !Number.isSafeInteger(incident) || incident < 1) return false;
-      ouvrirFicheService(type.slice('service-'.length), { source, incident, surFermeture, autorise: autoriseFiche,
-        nomCarte: (id) => disposition.widgets[id]?.label });
+      ouvrirEtatService(type.slice('service-'.length), { source, incident, surFermeture });
       return true;
     },
   });
@@ -105,7 +105,14 @@ function commandeDansWidget(e, bouton) {
   return Boolean(commande && commande !== bouton);
 }
 const autoriseAppPrivee = () => deverrouille && privees && !enEdition && !verrouillageEnCours;
+const autoriseAppStore = () => sessionPourCentres() && !enEdition && !verrouillageEnCours;
 const autoriseFiche = () => autoriseAppPrivee() && Boolean(lireCsrf() && lireCsrf() !== 'essai');
+function ouvrirEtatService(id, options) {
+  ouvrirFicheService(id, { ...options, autorise: autoriseFiche, nomCarte: idCarte => disposition.widgets[idCarte]?.label,
+    carteAvecAcces: idCarte => ['prive-conteneur', 'prive-appareil', 'prive-catalogue'].includes(disposition.widgets[idCarte]?.type),
+    ouvrirAcces: idCarte => ouvrirReglages({ page: { section: 'conteneurs', sous: idCarte } }),
+  });
+}
 const ouvrirMaisonPortail = (onglet, source) => moduleDisponible('maison') && import('/app/modules/maison/maison.js').then(({ ouvrirMaison }) => ouvrirMaison({ onglet, source, autorise: autoriseAppPrivee,
   surDisposition: (d) => { if (d.rev > disposition.rev) disposition = d; },
 })).catch(() => avis('Impossible d’ouvrir Maison.'));
@@ -375,7 +382,7 @@ async function demarrer() {
         const placee = natif ? d.pages.some((pg) => pg.elements.some((e) => e.type === 'systeme' && e.id === id.slice(8))) || d.dock.includes(id.slice(8))
           : d.pages.some((pg) => pg.elements.some((e) => e.type === 'app' && e.id === id)) || d.dock.includes(id)
           || Object.values(d.dossiers || {}).some((x) => x.enfants.includes(id));
-        const placeDock = !natif && d.dock.filter((x) => x !== 'reglages').length < 4;
+        const placeDock = !natif && d.dock.filter((x) => !dockFixe(x)).length < 4;
         const cibleB = { type: 'app', id, biblio: true };
         return actionsContextuelles({ session, ouvrir, biblio: { placee, placeDock },
           changer: (...action) => actionEditeur ? actionEditeur(cibleB, ...action) : ouvrirReglages({ actionInitiale: [cibleB, ...action] }) });
@@ -392,14 +399,12 @@ async function demarrer() {
         const idCarte = cible.type === 'widget' ? cible.id : cible.widgetActif;
         const emplacement = d.pages[cible.p]?.elements.find((it) => it.type === cible.type && it.id === cible.id);
         const service = serviceDeCarte(d.widgets[idCarte], emplacement);
-        const etatService = service && autoriseFiche() ? () => ouvrirFicheService(service, {
-          source: n, autorise: autoriseFiche, nomCarte: (id) => disposition.widgets[id]?.label,
-        }) : null;
+        const etatService = service && autoriseFiche() ? () => ouvrirEtatService(service, { source: n }) : null;
         return actionsContextuelles({ session, ouvrir, type: cible.type, tailles, fenetres,
           etatService,
           raccourcis: raccourcisDeLApp(cible.type === 'systeme' ? systeme : null, n),
           variantes: variantesContextuelles(d, cible), empilable: empilableContextuel(d, cible),
-          supprimable: cible.id !== 'reglages' && (cible.type !== 'systeme' || Boolean(page)),
+          supprimable: !dockFixe(cible.id) && (cible.type !== 'systeme' || Boolean(page)),
           widgetActif: d.widgets[cible.widgetActif],
           changer: (...action) => actionEditeur ? actionEditeur(cible, ...action) : ouvrirReglages({ actionInitiale: [cible, ...action] }) });
       } catch { return actionsContextuelles({ session: false, ouvrir, fenetres }); }
@@ -436,7 +441,8 @@ async function demarrer() {
     const idSource = bouton.dataset.systeme;
     if (Object.hasOwn(APPS_SOURCES, idSource)) {
       const autorise = APPS_SOURCES[idSource].publique
-        ? () => !enEdition && !verrouillageEnCours : autoriseAppPrivee;
+        ? () => !enEdition && !verrouillageEnCours
+        : idSource === 'appstore' ? autoriseAppStore : autoriseAppPrivee;
       if (autorise()) {
         origineAnimation(bouton);
         void import('/app/modules/' + idSource + '/' + idSource + '.js?v=' + (new URL(import.meta.url).searchParams.get('v') || 'dev'))
@@ -479,7 +485,7 @@ async function demarrer() {
     if (!/^[a-z][a-z0-9-]*$/.test(id)) return;
     if (!moduleDisponible(id)) { avis('Cette app n’est pas disponible.'); return; }
     const publique = APPS_SOURCES[id]?.publique === true || ['actualites', 'calendrier', 'reglages'].includes(id);
-    if (!publique && !autoriseAppPrivee()) { avis('Ouverture impossible pour le moment.'); return; }
+    if (!publique && !(id === 'appstore' ? autoriseAppStore() : autoriseAppPrivee())) { avis('Ouverture impossible pour le moment.'); return; }
     const relais = el('button', { type: 'button', hidden: true, 'data-systeme': id });
     $('pages').append(relais);
     try { relais.click(); } finally { relais.remove(); }

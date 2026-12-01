@@ -1,6 +1,7 @@
 import { el } from '/app/dom.js';
 import { api } from '/app/connexion.js';
 import { vueReglagesAiDot } from './aidot-reglages.js';
+import { ouvrirFeuilleMaison } from './maison-feuille.js';
 
 export function ouvrirReglagesMaison(feuilles, { scenes, apresTarif, apresLumieres, focusTarif = false, retour = document.activeElement }) {
   if (feuilles.querySelector('.maison-feuille[open]')) return;
@@ -17,8 +18,7 @@ export function ouvrirReglagesMaison(feuilles, { scenes, apresTarif, apresLumier
     if (retour?.isConnected) retour.focus();
     else document.querySelector('.maison-ouvrir-reglages')?.focus();
   }, { once: true });
-  feuilles.append(feuille);
-  feuille.showModal();
+  ouvrirFeuilleMaison(feuilles, feuille);
   void Promise.resolve(scenes ?? []).then((liste) => listeScenes.replaceChildren(...liste.map((scene) =>
     el('li', { classe: 'maison-feuille-ligne', texte: scene.nom }))));
 }

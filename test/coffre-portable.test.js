@@ -98,6 +98,10 @@ test('les routes privées restaurent un accès avec un module désactivé et des
   await verifier(await post(prefixe + 'importer', { ...requete, empreinte }, session), 200);
   await verifier(await post(prefixe + 'importer', { ...requete, empreinte }, session), 409);
   const exporte = await verifier(await post(prefixe + 'exporter', { phrase, motDePasse }, session), 200);
+  const coffreVierge = creerCoffre({ dossier: join(dossier, 'apercu-http'), env: {} });
+  const planExport = await creerPortabiliteCoffre(coffreVierge, env).apercu(exporte.archive, phrase);
+  assert.deepEqual(planExport.ajouts, ['RADARR_API_KEY', 'RADARR_URL']);
+  assert.deepEqual(planExport.conflits, []);
   assert.equal(exporte.nombre, 2);
   assert.equal(creerCoffre({ dossier: cible, env: {} }).lire('RADARR_API_KEY'), jeton);
   const acces = await (await fetch(base + '/admin/api/prive/acces', { headers: { cookie } })).json();

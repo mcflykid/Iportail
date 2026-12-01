@@ -4,14 +4,48 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { EventEmitter } from 'node:events';
 import { creerApplication } from './serveur-fixture.mjs';
 import { valider } from '../server/disposition.js';
+import { bornerReceptionCorps } from '../server/securite.js';
 
 const MDP = 'un-mot-de-passe-de-test-solide';
 let app, dossier, pub, adm, code, journaux = [], appelsMeteo = 0;
 
 const ecoute = (s) => new Promise((ok) => s.listen(0, '127.0.0.1', () => ok(`http://127.0.0.1:${s.address().port}`)));
 const json = (corps, extra = {}) => ({ method: 'POST', headers: { 'content-type': 'application/json', ...extra }, body: JSON.stringify(corps) });
+
+test('un dépôt admis peut recevoir un fichier lent et les autres corps gardent quinze secondes', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const corps = (reponseEnvoyee = false) => {
+    const req = Object.assign(new EventEmitter(), { complete: false, destroyed: false, destroy() { this.destroyed = true; } });
+    const res = { headersSent: reponseEnvoyee, writeHead(statut) { this.statut = statut; }, end(callback) { callback(); } };
+    const admettre = bornerReceptionCorps(req, res);
+    return { req, res, admettre };
+  };
+  const transfert = corps();
+  transfert.admettre();
+  const habituel = corps();
+  const refuse = corps(true);
+  t.mock.timers.tick(14_999);
+  assert.equal(habituel.req.destroyed, false);
+  t.mock.timers.tick(1);
+  assert.equal(habituel.res.statut, 408);
+  assert.equal(habituel.req.destroyed, true);
+  assert.equal(refuse.req.destroyed, true);
+  assert.equal(transfert.req.destroyed, false);
+  t.mock.timers.tick(70_000);
+  assert.equal(transfert.req.destroyed, false);
+  transfert.req.complete = true;
+  transfert.req.emit('end');
+  t.mock.timers.tick(110_000);
+  assert.equal(transfert.req.destroyed, false);
+  const bloque = corps();
+  bloque.admettre();
+  t.mock.timers.tick(185_000);
+  assert.equal(bloque.res.statut, 408);
+  assert.equal(bloque.req.destroyed, true);
+});
 
 before(async () => {
   dossier = mkdtempSync(join(tmpdir(), 'portail-'));
@@ -104,7 +138,7 @@ test('installation puis connexion : cookie HttpOnly + SameSite=Strict', async ()
   assert.match(sc, /HttpOnly/); assert.match(sc, /SameSite=Strict/);
   cookie = sc.split(';')[0]; csrf = (await r.json()).csrf;
   assert.ok(csrf.length > 20);
-  assert.ok(!readFileSync(join(dossier, 'auth.json'), 'utf8').includes(MDP), 'le mot de passe ne doit jamais être écrit en clair');
+  assert.ok(!readFileSync(join(dossier, 'coffre.json'), 'utf8').includes(MDP), 'le mot de passe ne doit jamais être écrit en clair');
 });
 
 test('écriture : jeton anti-CSRF, origine et validation', async () => {
@@ -195,7 +229,7 @@ test('validation : chevauchement, adresse, icône et références', () => {
   assert.equal(essai((d) => { d.widgets.meteo.config.lat = 999; }).ok, false, 'latitude absurde');
   const trop = essai((d) => { d.dock = ['plex', 'kavita', 'seerr', 'tautulli', 'qbittorrent', 'reglages']; });
   assert.equal(trop.ok, true, 'un dock trop long (ancien fichier) est raccourci, sans erreur');
-  assert.deepEqual(trop.disposition.dock, ['plex', 'kavita', 'seerr', 'tautulli', 'reglages'], 'dock limité à 4 icônes, Réglages en dernier');
+  assert.deepEqual(trop.disposition.dock, ['plex', 'kavita', 'seerr', 'tautulli', 'appstore', 'reglages'], 'dock limité à quatre apps ordinaires, avant les icônes fixes');
   assert.equal(essai((d) => { d.pages = []; }).ok, false, 'au moins une page');
 });
 

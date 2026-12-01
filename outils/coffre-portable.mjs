@@ -1,6 +1,6 @@
-import { constants } from 'node:fs';
+import { constants, lstatSync } from 'node:fs';
 import { mkdir, open } from 'node:fs/promises';
-import { dossierDonneesConfigure } from '../server/chemins-donnees.js';
+import { cheminsDonnees, dossierDonneesConfigure } from '../server/chemins-donnees.js';
 import { creerCoffre } from '../server/prive/coffre.js';
 import { creerPortabiliteCoffre, LIMITE_ARCHIVE_COFFRE, VARIABLES_COFFRE } from '../server/prive/coffre-portable.js';
 import { reserverVolume } from '../server/stockage/verrou-volume.js';
@@ -53,9 +53,10 @@ try {
     const verrou = reserverVolume(dossier, true);
     try {
       const coffre = creerCoffre({ dossier, env, variablesAutorisees: VARIABLES_COFFRE, lectureStricte: true });
-      const outil = creerPortabiliteCoffre(coffre, env, { dossier });
+      const compteHistorique = Boolean(lstatSync(cheminsDonnees(dossier).auth, { throwIfNoEntry: false }));
+      const outil = creerPortabiliteCoffre(coffre, env, { dossier, compteHistorique });
       if (action === 'exporter') {
-        const { archive, nombre } = await outil.exporter(phrase);
+        const { archive, nombre } = await outil.exporter(phrase, { inclureCompte: true });
         const fd = await open(fichier, 'wx', 0o600);
         try { await fd.writeFile(archive); await fd.sync(); }
         finally { await fd.close(); }

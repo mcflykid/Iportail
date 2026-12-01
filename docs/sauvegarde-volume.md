@@ -2,7 +2,7 @@
 
 L’outil autonome `outils/sauvegarde-volume.mjs` fonctionne avec Node.js 22.16 ou plus récent. Il traite le volume indiqué par `DATA_DIR` en conservant ses chemins relatifs. L’archive chiffre le contenu, les noms et l’inventaire. Elle associe les fichiers à l’identifiant immuable de l’image d’origine. Conserver cette image séparément pour pouvoir la redémarrer.
 
-Pour refaire une installation propre avec les accès déjà enregistrés dans le coffre, utilisez aussi [l’export portable chiffré](installation.md#réinstaller-depuis-un-export-du-coffre). Gardez une sauvegarde du volume pour reprendre l’état complet, notamment les comptes, historiques et bases SQLite. Sauvegardez séparément les montages externes et la racine Fichiers.
+Pour refaire une installation propre avec les accès déjà enregistrés dans le coffre, utilisez aussi [l’export portable chiffré](installation.md#réinstaller-depuis-un-export-du-coffre). Gardez une sauvegarde du volume pour reprendre l’état complet, notamment les sessions, historiques et bases SQLite. Le compte du portail et sa double authentification sont désormais chiffrés dans le coffre du volume. Sauvegardez séparément les montages externes et la racine Fichiers.
 
 ## Préparer la copie
 
@@ -32,6 +32,24 @@ DATA_DIR="$VOLUME_A_RESTAURER" node outils/sauvegarde-volume.mjs restaurer "$ARC
 4. Contrôler une session existante, un historique et un lien avant de rouvrir le service. Conserver l’archive, l’image et le volume mis à l’écart jusqu’à validation de la reprise.
 
 La restauration vérifie l’authenticité de l’archive, l’empreinte de chaque fichier, SQLite et la clé du coffre avant de rendre le volume disponible. Une destination existante bloque l’opération. En cas d’erreur d’E/S après la publication, contrôler la présence de la destination avant toute relance.
+
+## Répéter une restauration hors production
+
+Préparez un espace temporaire privé, distinct de tout volume Iportail. Avec l’image disponible localement, relevez son identifiant immuable comme pour la sauvegarde. Dans un terminal local, sélectionnez l’archive et ses clés. Si l’installation utilise Fichiers, renseignez `FICHIERS_RACINE` avec la racine du montage d’exercice. Fournissez aussi `COFFRE_CLE_FICHIER` si la clé d’origine était montée séparément.
+
+```sh
+TMPDIR="$ESPACE_PRIVE_D_EXERCICE" node outils/repeter-restauration.mjs "$ARCHIVE" "$CLE_SAUVEGARDE" "$IMAGE_ORIGINE"
+```
+
+Le contrôle restaure une copie privée, compare l’identifiant fourni à celui de l’archive, vérifie les fichiers, SQLite et le coffre, puis efface la copie. Si une racine Fichiers est déclarée, il contrôle qu’elle est accessible en lecture. Vérifiez séparément que chaque montage d’exercice correspond au contenu attendu. La commande ne démarre pas le portail et n’utilise pas `DATA_DIR` comme destination. Après un arrêt forcé de l’outil ou de la machine, inspectez l’espace privé pour repérer les dossiers `iportail-exercice-*` avant de réessayer.
+
+Pour vérifier la reconnexion avec un second facteur, jouez le scénario local sur un compte généré pour l’essai. Ce test ouvre uniquement une écoute de boucle locale, exige un nouveau code à six chiffres, puis ferme l’écoute et retire la copie.
+
+```sh
+node --test --test-name-pattern='second facteur' test/exercice-restauration.test.js
+```
+
+Cette recette vérifie le parcours d’un compte fictif. Pour refaire un essai manuel, utilisez une nouvelle archive d’un compte de démonstration et la procédure « Restaurer et reprendre avec l’image d’origine » dans un environnement isolé. Ouvrez l’administration sur la boucle locale, sans réutiliser de cookie, puis vérifiez que le mot de passe seul est refusé et qu’un code à six chiffres valide ouvre une session.
 
 ## Espace et fichiers temporaires
 

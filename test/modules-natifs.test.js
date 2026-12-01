@@ -29,6 +29,7 @@ const ASSETS = Object.fromEntries(await Promise.all(IDS.map(async id => {
   return [id, fichiers.filter(nom => /\.(css|js)$/.test(nom))];
 })));
 const ROUTES = {
+  freebox: '/admin/api/prive/freebox/interface',
   synology: '/admin/api/prive/synology/dsm',
   maison: '/admin/api/prive/maison/activite',
   actualites: '/admin/api/prive/actualites/articles', fichiers: '/admin/api/prive/fichiers/liste',
@@ -325,7 +326,9 @@ test('désactiver une app masque son icône disponible et ses routes, sans coupe
     const avant = JSON.parse(await readFile(fichierDisposition, 'utf8'));
     const etat = await (await fetch(port.admin + '/admin/api/disposition', { headers: { cookie: port.cookie } })).json();
     assert.equal(etat.modulesActifs.includes(id), false, `${id} absent du catalogue actif`);
-    assert.ok(etat.pages.some(p => p.elements.some(e => e.type === 'systeme' && e.id === id)), `${id} reste dans l’ancienne disposition`);
+    const enPage = etat.pages.some(p => p.elements.some(e => e.type === 'systeme' && e.id === id));
+    assert.equal(enPage, id !== 'appstore', `${id} : placement de page après désactivation`);
+    if (id === 'appstore') assert.equal(etat.dock.includes(id), false);
     const publique = await (await fetch(port.publique + '/api/disposition')).json();
     assert.equal(publique.modulesActifs.includes(id), false);
     assert.equal(publique.pages.some(p => p.elements.some(e => e.type === 'systeme' && e.id === id)), false);
@@ -383,7 +386,8 @@ test('un dossier de module physiquement absent ne démarre pas, et son retrait c
     const urlAdmin = `http://127.0.0.1:${redemarre.admin.address().port}`;
     const retrouve = await (await fetch(urlAdmin + '/admin/api/disposition', { headers: { cookie } })).json();
     assert.ok(retrouve.modulesActifs.includes(id));
-    assert.ok(retrouve.pages.some(p => p.elements.some(e => e.type === 'systeme' && e.id === id)));
+    if (id === 'appstore') assert.deepEqual(retrouve.dock.slice(-2), ['appstore', 'reglages']);
+    else assert.ok(retrouve.pages.some(p => p.elements.some(e => e.type === 'systeme' && e.id === id)));
     assert.equal(await readFile(marqueur, 'utf8'), '{"conserve":true}');
     await redemarre.arreterModules();
     await new Promise(ok => { redemarre.admin.close(ok); redemarre.admin.closeAllConnections(); });

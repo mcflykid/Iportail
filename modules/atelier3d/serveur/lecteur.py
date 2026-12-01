@@ -65,6 +65,7 @@ from impressions import (
 )
 from journal_commandes import JournalCommandes
 from lancement_cloud import prevol, prevol_stockage
+from originaux import ArchiveOriginaux, ArchivePleine, nom_original
 from parc import ParcMachines
 from pilotage import (FICHIERS_DOSSIER_CLOUD, PHASES_PILOTABLES, identifiant, lire_details, lire_fiche_cloud, lire_stockage,
                       modifier_stockage, transmettre_camera, transmettre_commande, transmettre_emplacement,
@@ -706,6 +707,22 @@ class Suivi:
                 and fiche["contexte"][0] is contexte[0] and fiche["contexte"][1:] == contexte[1:]):
             return fiche
         return None
+
+    def autoriser_original(self, reference):
+        fiche = self.fiche_historique_admise(reference)
+        if not fiche or chiffre(fiche["ligne"]["print_status"]) not in (2, 3):
+            return None
+        cible = self.cle_thermique()
+        if not cible:
+            return None
+        contexte = fiche["contexte"]
+        cle = hashlib.sha256(f"{cible}:{fiche['tache']}".encode()).hexdigest()
+
+        def admis():
+            return (self.client is contexte[0] and self.client.revision == contexte[1]
+                    and self.selection == contexte[2] and self.cle_thermique() == cible)
+
+        return cle, admis
 
     async def refuser_session_historique(self):
         self.pages_impressions.clear()
@@ -1724,6 +1741,7 @@ async def application():
     dossier_prive = donnees("private")
     fiches = FichesFilament(dossier_prive)
     suivi = Suivi(session, ArchivesThermiques(dossier_prive), fiches, FileAttente(dossier_prive), coffre_compte=coffre_compte)
+    originaux = ArchiveOriginaux(dossier_prive)
     app = web.Application(client_max_size=TAILLE_REQUETE)
     commandes_actives = os.environ.get("ATELIER3D_COMMANDES") == "1"
     journal = JournalCommandes(dossier_prive)
@@ -1927,6 +1945,74 @@ async def application():
             raise web.HTTPBadRequest()
         return web.json_response(await suivi.lire_detail_historique(reference))
 
+    async def servir_originaux(req):
+        action = req.match_info.get("action")
+        ecriture = action in ("depot", "retirer")
+        if ecriture and not commandes_actives:
+            raise web.HTTPForbidden()
+        reference = req.query.get("ref", "")
+        original = req.query.get("original", "")
+        vise_original = action in ("telechargement", "retirer")
+        if (len(req.query) != (2 if vise_original else 1) or not reference_admise(reference)
+                or vise_original and not re.fullmatch(r"[a-f0-9]{64}", original)):
+            raise web.HTTPBadRequest()
+        autorisation = suivi.autoriser_original(reference)
+        if not autorisation:
+            raise web.HTTPNotFound()
+        cle, admis = autorisation
+
+        try:
+            if action is None:
+                return web.json_response(originaux.lister(cle))
+            if action == "depot":
+                nom = nom_original(unquote(req.headers.get("X-Atelier-Fichier", ""), errors="strict"))
+                taille = req.content_length
+                if (not nom or type(taille) is not int or not 1 <= taille <= MAX_OCTETS
+                        or req.content_type != "application/octet-stream" or req.headers.get("Content-Encoding")):
+                    raise web.HTTPBadRequest()
+                async with asyncio.timeout(170):
+                    await originaux.deposer(cle, nom, taille, req.content.iter_chunked(64 * 1024), admis)
+                return web.json_response({"etat": "archive"})
+            if action == "retirer":
+                if await req.json() != {}:
+                    raise web.HTTPBadRequest()
+                if not admis():
+                    raise web.HTTPNotFound()
+                originaux.retirer(cle, original)
+                return web.json_response({"etat": "retire"})
+            return await telecharger_original(req, cle, original, admis)
+        except FileNotFoundError:
+            raise web.HTTPNotFound() from None
+        except (ArchivePleine, BlockingIOError):
+            raise web.HTTPConflict() from None
+        except ValueError:
+            raise web.HTTPBadRequest() from None
+        except (OSError, aiohttp.ClientError):
+            raise web.HTTPServiceUnavailable() from None
+
+    async def telecharger_original(req, cle, original, admis):
+        meta, source = originaux.ouvrir(cle, original)
+        nom = quote(meta["nom"], safe="")
+        reponse = web.StreamResponse(headers={
+            "Content-Type": "application/octet-stream", "Content-Length": str(meta["octets"]),
+            "Content-Disposition": f"attachment; filename=\"original\"; filename*=UTF-8''{nom}",
+        })
+        try:
+            async with asyncio.timeout(85):
+                with source:
+                    await reponse.prepare(req)
+                    for bloc in iter(lambda: source.read(64 * 1024), b""):
+                        if not admis():
+                            raise ConnectionResetError("Fiche indisponible")
+                        await reponse.write(bloc)
+                    await reponse.write_eof()
+        except OSError:
+            if not reponse.prepared:
+                raise
+            if req.transport:
+                req.transport.close()
+        return reponse
+
     def reference_fichier(req):
         reference = req.query.get("ref", "")
         if len(req.query) != 1 or not re.fullmatch(r"[a-f0-9]{32}", reference):
@@ -2059,6 +2145,9 @@ async def application():
     app.router.add_get("/historique", impressions, allow_head=False)
     app.router.add_get("/tendances", tendances, allow_head=False)
     app.router.add_get("/historique/detail", detail_impression, allow_head=False)
+    app.router.add_get("/historique/originaux", servir_originaux, allow_head=False)
+    app.router.add_get(r"/historique/originaux/{action:telechargement}", servir_originaux, allow_head=False)
+    app.router.add_post(r"/historique/originaux/{action:depot|retirer}", servir_originaux)
     app.router.add_get("/fichiers-cloud", fichiers_cloud, allow_head=False)
     app.router.add_get("/file-attente", file_attente, allow_head=False)
     app.router.add_post("/file-attente/modifier", modifier_file_attente)

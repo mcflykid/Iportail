@@ -222,6 +222,71 @@ test('les relevés Ethernet natifs se limitent aux prises RJ45 du modèle connu'
   }
 });
 
+test('le Switch lit le port choisi et un historique borné pour la période demandée', async () => {
+  const chemins = [];
+  const lecteur = creerLecteurFreeboxNatif({ FREEBOX_URL: adresse, FREEBOX_APP_TOKEN: 'jeton-fictif' }, async (url, options) => {
+    chemins.push(url.pathname);
+    if (url.pathname === '/api_version') return Response.json({ device_type: 'FreeboxServer7,1' });
+    const chemin = url.pathname.slice('/api/v8/'.length);
+    if (chemin === 'login/') return repond({ challenge: 'essai' });
+    if (chemin === 'login/session/') return repond({ session_token: 'session-fictive' });
+    assert.equal(options.method, 'GET');
+    if (chemin === 'switch/status/') return repond([{ id: 5, name: 'Freeplug', link: 'up' }, { id: 2, link: 'down' }, { id: 1, link: 'up', speed: 1000 }]);
+    if (chemin === 'switch/port/2/stats') return repond({ rx_bytes_rate: 0, tx_bytes: 420, tx_late: 1, rx_fcs_packets: 0, non_documente: 25 });
+    assert.equal(chemin, 'rrd/');
+    assert.equal(url.searchParams.get('db'), 'switch');
+    const fin = Number(url.searchParams.get('date_end'));
+    assert.equal(fin - Number(url.searchParams.get('date_start')), 86_400);
+    return repond({ data: [{ time: fin - 600, rx_1: 99, rx_2: 40, tx_2: 15 },
+      { time: fin - 300, tx_2: 0 }, { time: fin + 1, rx_2: 200 }] });
+  });
+  const d = await lecteur.lire('switch-app', { periode: 'jour', port: 2 });
+  assert.deepEqual(d.ports.map(p => p.numero), [1, 2]);
+  assert.equal(d.port, 2);
+  assert.deepEqual(d.points.map(p => p.valeurs), [[40, 15], [null, 0]]);
+  assert.ok(d.groupes.flatMap(g => g.mesures).some(m => m.libelle === 'Erreurs FCS' && m.valeur === 0));
+  assert.doesNotMatch(JSON.stringify(d), /Freeplug|non_documente|session-fictive/);
+  const exclu = await lecteur.lire('switch-app', { periode: 'jour', port: 5 });
+  assert.equal(exclu.port, undefined);
+  assert.ok(!chemins.some(p => p.endsWith('/switch/port/5/stats')));
+});
+
+test('le Wi-Fi détaille chaque radio et lit l’occupation de son canal actif', async () => {
+  const cartes = [{ id: 0, bande: '2d4g', canal: 6 }, { id: 1, bande: '5g', canal: 36 }, { id: 2, bande: '5g', canal: 104 }];
+  const requetes = [];
+  const lecteur = creerLecteurFreeboxNatif({ FREEBOX_URL: adresse, FREEBOX_APP_TOKEN: 'jeton-fictif' }, async (url, options) => {
+    const chemin = url.pathname.slice('/api/v8/'.length);
+    requetes.push(chemin);
+    if (chemin === 'login/') return repond({ challenge: 'essai' });
+    if (chemin === 'login/session/') return repond({ session_token: 'session-fictive' });
+    assert.equal(options.method, 'GET');
+    if (chemin === 'wifi/ap/') return repond(cartes.map(({ id, bande, canal }) => ({
+      id, config: { band: bande }, status: { state: 'active', primary_channel: canal, secondary_channel: id ? canal + 4 : 0, channel_width: id ? '80' : '20' },
+    })));
+    const m = /^wifi\/ap\/(\d)\/(stations|channel_usage)\/$/.exec(chemin);
+    if (!m) return new Response(null, { status: 404 });
+    const { id, bande, canal } = cartes[Number(m[1])];
+    if (m[2] === 'channel_usage') return repond([
+      { band: bande, channel: canal + 4, rx_busy_percent: 66 },
+      { band: bande, channel: canal, rx_busy_percent: id * 20 },
+    ]);
+    return repond([{ hostname: 'Terminal de test', signal: -52, conn_duration: 3700, inactive: 0,
+      flags: { authorized: true, vht: true }, last_rx: { bitrate: 1200 }, last_tx: { bitrate: -1 },
+      tx_rate: 35, rx_rate: 160, rx_bytes: 4200, tx_bytes: 8400, secret: 'à exclure' }]);
+  });
+  const resume = await lecteur.lire('resume');
+  assert.equal(resume.bornes.length, 3);
+  assert.ok(requetes.every(chemin => !chemin.endsWith('/channel_usage/')));
+
+  const wifi = await lecteur.lire('wifi-app');
+  assert.deepEqual(wifi.cartes.map(({ numero, bande, canal, secondaire, largeur, occupation, total }) =>
+    [numero, bande, canal, secondaire, largeur, occupation, total]),
+  [[0, '2,4', 6, 0, 20, 0, 1], [1, '5', 36, 40, 80, 20, 1], [2, '5', 104, 108, 80, 40, 1]]);
+  assert.deepEqual(wifi.cartes[0].stations[0], { nom: 'Terminal de test', signal: -52, descendant: 35, montant: 160,
+    authentifie: true, duree: 3700, inactif: 0, lienRecu: 120, octetsRecus: 4200, octetsEmis: 8400, compatibilite: '802.11ac' });
+  assert.doesNotMatch(JSON.stringify(wifi), /à exclure|session-fictive|jeton-fictif/);
+});
+
 test('une session refusée ou des champs absents ne valent pas une panne de fibre', async () => {
   const env = { FREEBOX_URL: adresse, FREEBOX_APP_TOKEN: 'jeton-fictif' };
   const horsLigne = creerLecteurFreeboxNatif(env, async () => { throw new TypeError('fetch failed'); });

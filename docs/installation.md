@@ -11,6 +11,18 @@ docker compose ps
 
 Ouvrez [l’accueil local](http://127.0.0.1:8081/) puis [l’assistant d’administration](http://127.0.0.1:8081/admin/). Le port d’exemple est lié à la boucle locale. Le réseau local et Internet ne peuvent pas s’y connecter directement.
 
+### Vérifier l’installation avant de se connecter
+
+Depuis le poste qui exécute le service, lancez le diagnostic dans le conteneur après son démarrage.
+
+```sh
+docker compose exec portail node outils/diagnostic-installation.mjs unique
+```
+
+Le diagnostic contrôle l’accès au volume, la disponibilité sur boucle locale et le rôle effectivement servi. Le résultat indique quoi vérifier en cas d’échec. La commande renvoie 0 si tous les contrôles réussissent, 1 si un contrôle échoue et 2 si l’usage est incorrect. Elle ne modifie pas le volume. Depuis un lancement Node local, exécutez la même commande sans `docker compose exec portail`, avec le même environnement que le serveur.
+
+Pour le profil HTTPS, utilisez `docker compose -f compose.https.yaml exec portail node outils/diagnostic-installation.mjs prive`. Pour une installation séparée, lancez le diagnostic dans chaque service avec son rôle attendu. En rôle `public`, l’accès au volume est contrôlé en lecture et la sonde utilise le port public. Le rôle d’essai `tout` contrôle les deux écoutes. Le diagnostic local ne valide pas l’accès au portail depuis un autre appareil.
+
 ### Créer le compte
 
 1. Récupérez le code d’installation depuis le terminal de l’ordinateur qui fait tourner le conteneur. Suivez l’indication figurant sur l’écran d’installation. Sur les versions qui déposent un fichier protégé dans le volume, la commande est `docker compose exec portail cat /donnees/code-installation`. Sur les versions antérieures, retrouvez-le dans `docker compose logs portail`.
@@ -33,7 +45,7 @@ Pour sélectionner une intégration qui lit un dossier, déclarez un volume déd
 3. Dans **Réglages → Sécurité → Coffre**, choisissez l’archive et saisissez le mot de passe de l’installation cible et la phrase de l’archive. Sélectionnez **Vérifier le fichier**. Vérifiez la liste des valeurs à restaurer.
 4. Si l’aperçu indique un conflit, corrigez la configuration cible ou utilisez un volume neuf. L’import protège les valeurs déjà configurées. Pour le catalogue, un état créé automatiquement au premier démarrage peut être remplacé. Pour confirmer, ressaisissez le mot de passe et la phrase, puis sélectionnez **Restaurer le coffre**. Redémarrez Iportail et vérifiez les intégrations restaurées.
 
-L’archive v1 utilise scrypt avec un sel aléatoire et AES-256-GCM. Elle transporte les entrées utilisables déjà enregistrées dans le coffre, indépendamment de la clé de l’installation d’origine. Les alias Lumières, favoris, styles et liens Fichiers repris dans le coffre sont inclus. Remontez les médias Fichiers à la racine configurée sur la cible afin de retrouver les liens. Les comptes du portail, l’historique, les médias et les réglages qui résident encore hors du coffre se reprennent selon le [guide du volume](sauvegarde-volume.md).
+L’archive v1 utilise scrypt avec un sel aléatoire et AES-256-GCM. Elle transporte les entrées utilisables déjà enregistrées dans le coffre, indépendamment de la clé de l’installation d’origine. Les alias Lumières, favoris, styles et liens Fichiers repris dans le coffre sont inclus. Remontez les médias Fichiers à la racine configurée sur la cible afin de retrouver les liens. L’export dans Réglages exclut le compte administrateur et l’import y garde le compte de l’installation cible. L’historique, les médias et les réglages qui résident encore hors du coffre se reprennent selon le [guide du volume](sauvegarde-volume.md).
 
 ### Utiliser l’outil du conteneur
 
@@ -46,6 +58,8 @@ DATA_DIR=/donnees node outils/coffre-portable.mjs importer /transfert/coffre.ipc
 ```
 
 La commande d’export exige un nom de fichier neuf. La commande d’aperçu de la cible renvoie l’empreinte à passer à l’import. Relancez l’aperçu si la configuration a changé. Un nouvel import de la même archive après vérification retrouve les valeurs identiques et ne les réécrit pas.
+
+Pour reprendre le compte administrateur d’origine, exportez d’abord le coffre avec l’outil du conteneur sur l’installation d’origine arrêtée. Faites l’aperçu puis l’import hors ligne **avant le premier démarrage** de la destination. Le volume cible doit être vierge de tout compte. Gardez le mot de passe du compte d’origine et son application d’authentification. En production, la restauration accepte un compte dont le second facteur était déjà confirmé. Les sessions restent propres à l’installation et la première connexion exige une nouvelle authentification.
 
 ## Construire une image allégée
 

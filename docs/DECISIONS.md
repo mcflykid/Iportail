@@ -86,4 +86,4 @@ Les widgets de l’accueil sont séparés de 20 px sur téléphone, tablette et 
 
 ## App Store visible
 
-L’App Store devient une app privée avec son icône. Il réutilise le catalogue de Réglages, ses routes et ses contrôles. Une installation existante le reçoit une seule fois sur la première case libre de sa première page privée. Le Dock reste réservé aux apps publiques, car il apparaît aussi aux visiteurs. Le marqueur `appStorePropose` évite de reposer l’icône après un retrait. Sur iPad et bureau, la fiche d’une app répartit ses informations en colonnes pour tenir sur un écran.
+L’App Store devient une app privée avec son icône. Il réutilise le catalogue de Réglages, ses routes et ses contrôles. En session privée, le Dock fixe l’App Store immédiatement avant Réglages, en plus des quatre places disponibles pour les apps ordinaires. La lecture d’une ancienne disposition retire son raccourci de page et l’ancien marqueur `appStorePropose`. Le Dock visiteur conserve Réglages. L’App Store disparaît lorsque son module est désactivé. Sur iPad et bureau, la fiche d’une app répartit ses informations en colonnes pour tenir sur un écran.

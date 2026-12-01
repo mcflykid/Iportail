@@ -2,8 +2,8 @@ import { creerTransportPrive } from './destinations.js';
 import { createHmac } from 'node:crypto';
 import { texteAppareil } from './appareils-riches.js';
 import {
-  appelsFreebox, bandeFreebox, champsFreebox, dhcpFreebox, fibreFreebox, idFreebox, listeFreebox,
-  maisonFreebox, playerFreebox, portsFreebox, redirectionsFreebox, relevesPortsFreebox, stationFreebox, systemeFreebox,
+  appelsFreebox, bandeFreebox, champsFreebox, compteursSwitch, dhcpFreebox, dmzFreebox, fibreFreebox, historiqueSwitch, idFreebox, listeFreebox,
+  maisonFreebox, playerFreebox, portsFreebox, radioFreebox, redirectionsFreebox, relevesPortsFreebox, stationFreebox, systemeFreebox, upnpFreebox,
 } from './freebox-complements.js';
 import { adresseNative, lireJsonNatif } from './natif-http.js';
 
@@ -12,6 +12,7 @@ const RECOLTES = Object.freeze({
   connexion: 'connection/', systeme: 'system/', hotes: 'lan/browser/pub/', disques: 'storage/disk/', appels: 'call/log/', wifi: 'wifi/config/',
 });
 const ETATS = { up: 'En ligne', down: 'Hors ligne', going_up: 'Connexion', going_down: 'Déconnexion' };
+const PERIODES_SWITCH = { heure: 3600, jour: 86_400, semaine: 604_800, mois: 2_592_000 };
 // Le switch peut exposer des interfaces au-delà des prises RJ45 numérotées.
 const MODELES = {
   7: { nom: 'Freebox Delta', dernierPort: 4 },
@@ -97,7 +98,7 @@ export function creerLecteurFreeboxNatif(env, appeler) {
   const requete = api(base, transport);
   const appToken = env.FREEBOX_APP_TOKEN;
   let session, permissions, datePermissions, version;
-  const refus = new Map(), lectures = new Map();
+  const refus = new Map(), lectures = new Map(), occupations = new Map();
   const droitDe = (chemin) => chemin.startsWith('home/') ? 'home'
     : (chemin === 'player' || chemin.startsWith('player/')) ? 'player' : chemin === 'call/log/' ? 'calls' : 'settings';
   const texte = (v, jeton, sensibles = [], masquer = true) => {
@@ -125,10 +126,13 @@ export function creerLecteurFreeboxNatif(env, appeler) {
       return charger(await ouvrir());
     }
   }
-  function lire(cle) {
+  function lire(cle, options) {
     if (cle === 'resume') return lireResume();
     if (cle === 'details') return lireDetails();
+    if (cle === 'wifi-app') return lireWifiApp();
+    if (cle === 'wifi-occupation') return lireOccupationWifi();
     if (cle === 'alertes') return lireAlertes();
+    if (cle === 'switch-app') return lireSwitchApp(options);
     if (!Object.hasOwn(RECOLTES, cle)) return Promise.reject(new Error('Mesure Freebox inconnue'));
     return lireChemin(RECOLTES[cle], (r, jeton) => {
       if (cle === 'appels') {
@@ -154,24 +158,26 @@ export function creerLecteurFreeboxNatif(env, appeler) {
   }
 
   // Les appels simultanés se partagent un relevé. Un refus expire pour permettre la prise en compte d'un droit accordé.
-  function optionnel(chemin) {
+  function optionnel(chemin, stockage = lectures) {
     const maintenant = Date.now();
-    for (const [cle, entree] of lectures) if (entree.fin <= maintenant) lectures.delete(cle);
+    for (const [cle, entree] of stockage) if (entree.fin <= maintenant) stockage.delete(cle);
     for (const [cle, fin] of refus) if (fin <= maintenant) refus.delete(cle);
-    const cache = lectures.get(chemin);
+    const cache = stockage.get(chemin);
     if (cache) return cache.promesse;
     const entree = { fin: Infinity };
     entree.promesse = lireChemin(chemin, (r, jeton) => ({ r, jeton })).then((v) => {
       refus.delete(chemin);
-      entree.fin = Date.now() + 10_000;
-      return v;
+      const releve = Date.now();
+      entree.fin = releve + 10_000;
+      return { ...v, releve };
     }).catch((e) => {
-      if (e.droitRefuse && !e.sessionRefusee) refus.set(chemin, Date.now() + 60_000);
+      if (stockage === lectures && e.droitRefuse && !e.sessionRefusee) refus.set(chemin, Date.now() + 60_000);
       if (refus.size > 64) refus.delete(refus.keys().next().value);
-      entree.fin = Date.now() + (e.droitRefuse ? 60_000 : 10_000);
+      const occupationIndisponible = stockage === occupations && [403, 404].includes(e.statutHttp);
+      entree.fin = Date.now() + (e.droitRefuse || occupationIndisponible ? 60_000 : 10_000);
       return { horsLigne: !e.reponseRecue && !e.statutHttp };
     });
-    if (lectures.size < 64) lectures.set(chemin, entree);
+    if (stockage.size < 64) stockage.set(chemin, entree);
     return entree.promesse;
   }
 
@@ -183,12 +189,47 @@ export function creerLecteurFreeboxNatif(env, appeler) {
     return version;
   }
 
-  async function lireBornes() {
+  async function lireCartesWifi() {
     const { r } = await optionnel('wifi/ap/');
-    return Promise.all(listeFreebox(r, 4).filter((ap) => idFreebox(ap.id)).map(async (ap) => ({
-      id: ap.id, bande: ap.config?.band ?? ap.band,
+    const cartes = new Map(listeFreebox(r, 4).filter(ap => idFreebox(ap.id)).map(ap => [ap.id, ap]));
+    return [...cartes.values()];
+  }
+
+  async function lireBornes() {
+    const cartes = await lireCartesWifi();
+    return Promise.all(cartes.map(async (ap) => ({
+      id: ap.id, bande: ap.config?.band ?? ap.band, statut: ap.status, ht: ap.config?.ht,
       ...await optionnel('wifi/ap/' + ap.id + '/stations/'),
     })));
+  }
+
+  const occupationCarte = (id, statut) => statut?.state === 'active'
+    ? optionnel('wifi/ap/' + id + '/channel_usage/', occupations) : {};
+
+  async function lireOccupationWifi() {
+    const cartes = await lireCartesWifi();
+    const releves = await Promise.all(cartes.map(async ap => {
+      const bande = bandeFreebox(ap.config?.band ?? ap.band);
+      const { r, releve } = await occupationCarte(ap.id, ap.status);
+      const { canal, bruit, occupation } = radioFreebox(ap.status, bande, r);
+      return occupation != null || bruit != null ? champsFreebox({ numero: ap.id, bande, canal, bruit, occupation, releve }) : null;
+    }));
+    return { cartes: releves.filter(Boolean) };
+  }
+
+  async function lireWifiApp() {
+    const bornes = await lireBornes();
+    const cartes = await Promise.all(bornes.map(async ({ id, bande, statut, ht, r, jeton }) => {
+      const { r: canaux } = await occupationCarte(id, statut);
+      const bandeRadio = bandeFreebox(bande);
+      return champsFreebox({
+        numero: id, bande: bandeRadio, ...radioFreebox(statut, bandeRadio, canaux, ht),
+        total: Array.isArray(r) ? r.length : null,
+        stations: Array.isArray(r) ? listeFreebox(r, 40).map(s =>
+          stationFreebox(s, v => texte(v, jeton, [s.mac, s.bssid]), true)) : null,
+      });
+    }));
+    return { cartes };
   }
 
   async function lirePlayers() {
@@ -237,9 +278,10 @@ export function creerLecteurFreeboxNatif(env, appeler) {
   }
 
   async function lireDetails() {
-    const [journal, config, statiques, dynamiques, redirections, maison, resume] = await Promise.all([
+    const [journal, config, statiques, dynamiques, redirections, maison, resume, dmz, igd, redirectionsIgd] = await Promise.all([
       optionnel('call/log/'), optionnel('dhcp/config/'), optionnel('dhcp/static_lease/'), optionnel('dhcp/dynamic_lease/'),
       optionnel('fw/redir/'), lireMaison(), lireResume(),
+      optionnel('fw/dmz/'), optionnel('upnpigd/config/'), optionnel('upnpigd/redir/'),
     ]);
     const droits = new Set();
     for (const [chemin, fin] of refus) {
@@ -250,8 +292,9 @@ export function creerLecteurFreeboxNatif(env, appeler) {
     return {
       ...champsFreebox({ fibre: resume.fibre, systeme: resume.systeme }), droits: [...droits].sort(),
       appels: appelsFreebox(journal.r, (v) => texte(v, journal.jeton, [], false), true),
-      dhcp: dhcpFreebox(config.r, statiques.r, dynamiques.r),
-      redirections: redirectionsFreebox(redirections.r), maison,
+      dhcp: dhcpFreebox(config.r, statiques.r, dynamiques.r, (v, mac) => texte(v, dynamiques.jeton, [statiques.jeton, mac])),
+      redirections: redirectionsFreebox(redirections.r, v => texte(v, redirections.jeton)), maison,
+      dmz: dmzFreebox(dmz.r) ?? undefined, upnp: upnpFreebox(igd.r, redirectionsIgd.r, v => texte(v, redirectionsIgd.jeton)) ?? undefined,
     };
   }
 
@@ -321,6 +364,23 @@ export function creerLecteurFreeboxNatif(env, appeler) {
       }
       return [...points.values()].sort((a, b) => a.date - b.date).slice(-360);
     });
+  }
+
+  async function lireSwitchApp({ periode = 'heure', port } = {}) {
+    if (!Object.hasOwn(PERIODES_SWITCH, periode)) return { ports: [] };
+    const [{ r }, versionBox] = await Promise.all([optionnel('switch/status/'), lireVersion()]);
+    const ports = portsFreebox(r, modeleFreebox(versionBox).dernierPort);
+    const selection = port == null ? ports[0] : ports.find(p => p.numero === port);
+    if (!selection) return { ports };
+
+    const fin = Math.floor(Date.now() / 60_000) * 60;
+    const debut = fin - PERIODES_SWITCH[periode];
+    const query = new URLSearchParams({ db: 'switch', date_start: String(debut), date_end: String(fin) });
+    const [{ r: compteurs }, { r: historique }] = await Promise.all([
+      optionnel('switch/port/' + selection.numero + '/stats'), optionnel('rrd/?' + query),
+    ]);
+    return { ports, port: selection.numero, debut, fin,
+      groupes: compteursSwitch(compteurs), points: historiqueSwitch(historique, selection.numero, debut, fin) };
   }
 
   return {

@@ -10,6 +10,7 @@ import { chargerFeuilleMaison, creerFeuilleLampe, installerAppuiLong } from '/ap
 import { formatDuree, DEMO_ENERGIE } from '/app/maison-energie.js';
 import { NAVIGATION_ENERGIE, vueEnergie } from './maison-energie.js';
 import { ouvrirReglagesMaison } from './maison-reglages.js';
+import { ouvrirFeuilleMaison } from './maison-feuille.js';
 import { cameraWidget, fermerDirectCamera } from '/app/widgets.js';
 import { resumeAppleTv } from '/app/widgets-appareils.js';
 import { boutonTelecommande, etatTelecommande, messageFreebox } from '/app/telecommande.js';
@@ -179,8 +180,7 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
         feuille = null;
         reafficherTrait();
       }, { once: true });
-      feuilles.append(feuilleLampe);
-      feuilleLampe.showModal();
+      ouvrirFeuilleMaison(feuilles, feuilleLampe);
     }
     const disponible = () => !lampe.sansCommande && !demo && !controle.signal.aborted && dialogue.open;
     for (const bouton of [bascule, corps]) installerAppuiLong(bouton, () => ouvrirLampe(bouton));

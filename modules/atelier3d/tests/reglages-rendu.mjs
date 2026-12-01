@@ -103,6 +103,8 @@ try {
         attenteDepot = null;
         let attentePrevol;
         const fileAttente = [];
+        const originaux = [];
+        const originalRef = 'b'.repeat(64), nomOriginal = 'Cube <original>.gcode';
         let attenteFile, attenteModificationFile, retraitFileEnPanne = false;
         const entreeFile = new Map([[id, { reference: '6'.repeat(32), nom: '<Plateau>.gcode' }],
           [autreCloud, { reference: '7'.repeat(32), nom: 'Deuxième page.gcode' }]]);
@@ -196,6 +198,32 @@ try {
               : { nom: 'Pièce d’essai.gcode', etat: 'arretee', minutes: 1,
                   origine_duree: 'rapport', code_erreur: 10107, apercu: false, complet: true };
             return route.fulfill({ json: { etat: 'disponible', fiche } });
+          }
+          if (action.startsWith('historique/originaux')) {
+            const ref = url.searchParams.get('ref');
+            assert.ok([ficheCube, ficheArretee].includes(ref));
+            if (action === 'historique/originaux') {
+              const entrees = ref === ficheCube ? originaux : [
+                { reference: originalRef, nom: 'Original arrêté.gcode', octets: 3 },
+              ];
+              return route.fulfill({ json: { originaux: entrees,
+                octets_utilises: originaux.length * 3, quota_octets: 512 * 1024 * 1024, place_disponible: true } });
+            }
+            assert.equal(ref, ficheCube);
+            assert.equal(requete.method(), 'POST');
+            assert.ok(requete.headers()['x-csrf']);
+            if (action === 'historique/originaux/depot') {
+              assert.equal(requete.headers()['x-atelier-fichier'], encodeURIComponent(nomOriginal));
+              // L’interception WebKit peut omettre le corps d’un File.
+              if (process.env.MOTEUR !== 'webkit' || requete.postData() !== null) assert.equal(requete.postData(), 'G28');
+              originaux.push({ reference: originalRef, nom: nomOriginal, octets: 3 });
+              return route.fulfill({ json: { etat: 'archive' } });
+            }
+            assert.equal(action, 'historique/originaux/retirer');
+            assert.equal(url.searchParams.get('original'), originalRef);
+            assert.deepEqual(requete.postDataJSON(), {});
+            originaux.pop();
+            return route.fulfill({ json: { etat: 'retire' } });
           }
           if (action === 'tendances') {
             assert.equal(url.searchParams.get('imprimante'), id);
@@ -606,6 +634,15 @@ try {
         assert.equal(await vueCloud.getByText('Envoyer un fichier', { exact: true }).isVisible(), false);
         assert.equal(await vueCloud.getByRole('button', { name: 'Gérer <Plateau>.gcode' }).isVisible(), false);
         await activer(page.getByRole('button', { name: 'Retour au résumé', exact: true }));
+        await activer(page.getByRole('button', { name: 'Historique', exact: true }));
+        await activer(page.getByRole('button', { name: /Ouvrir la fiche de Pièce d’essai/ }));
+        const ficheLectureSeule = page.getByRole('dialog', { name: 'Pièce d’essai.gcode' });
+        await activer(ficheLectureSeule.getByText('Originaux archivés', { exact: true }));
+        await ficheLectureSeule.getByRole('link', { name: 'Télécharger Original arrêté.gcode' }).waitFor();
+        assert.equal(await ficheLectureSeule.getByRole('button', { name: 'Archiver le fichier' }).isVisible(), false);
+        assert.equal(await ficheLectureSeule.getByRole('button', { name: 'Retirer Original arrêté.gcode' }).count(), 0);
+        await activer(ficheLectureSeule.getByRole('button', { name: 'Fermer' }));
+        await page.keyboard.press('Escape');
         fluxMqtt = 'muet';
         commandesActives = true;
         await activer(page.getByRole('button', { name: 'Actualiser', exact: true }));
@@ -1293,6 +1330,32 @@ try {
         if (captures) await page.screenshot({path: join(captures, `reimpression-${process.env.MOTEUR}-${width}-${theme}.png`) });
         await saisiReimpression.press('Enter');
         await detailCube.getByText('Demande de réimpression reçue par Anycubic.', { exact: true }).waitFor();
+        const ouvrirOriginaux = detailCube.getByText('Originaux archivés', { exact: true });
+        await activer(ouvrirOriginaux);
+        await detailCube.getByText(/Aucun original archivé/).waitFor();
+        await detailCube.getByLabel('Fichier original', { exact: true })
+          .setInputFiles({ name: nomOriginal, mimeType: 'application/octet-stream', buffer: Buffer.from('G28') });
+        await activer(detailCube.getByRole('button', { name: 'Archiver le fichier' }));
+        await detailCube.getByText('Fichier archivé.', { exact: true }).waitFor();
+        const lienOriginal = detailCube.getByRole('link', { name: 'Télécharger ' + nomOriginal });
+        assert.ok((await lienOriginal.getAttribute('href')).endsWith('?ref=' + ficheCube + '&original=' + originalRef));
+        assert.equal(await lienOriginal.getAttribute('download'), '');
+        const retirerOriginal = detailCube.getByRole('button', { name: 'Retirer ' + nomOriginal });
+        await activer(retirerOriginal);
+        const garderOriginal = detailCube.getByRole('button', { name: 'Annuler', exact: true });
+        assert.equal(await garderOriginal.evaluate(n => n === document.activeElement), true);
+        assert.equal(await detailCube.getByRole('button', { name: 'Archiver le fichier' }).isVisible(), false);
+        assert.equal(await detailCube.evaluate(n => n.scrollWidth <= n.clientWidth), true);
+        if (captures) await page.screenshot({path: join(captures, `originaux-${process.env.MOTEUR}-${width}-${theme}.png`) });
+        await activer(garderOriginal);
+        assert.equal(await retirerOriginal.evaluate(n => n === document.activeElement), true);
+        assert.equal(originaux.length, 1);
+        await activer(retirerOriginal);
+        await activer(detailCube.getByRole('button', { name: 'Retirer de l’archive' }));
+        await detailCube.getByText('Original retiré.', { exact: true }).waitFor();
+        assert.equal(originaux.length, 0);
+        assert.equal(await ouvrirOriginaux.evaluate(n => n === document.activeElement), true);
+        assert.equal(await ouvrirOriginaux.evaluate(n => n.getBoundingClientRect().height >= 44), true);
         if (captures) await page.screenshot({path: join(captures, 'fiche-' + (process.env.MOTEUR ?? 'chromium') +
           '-' + width + '-' + theme + '.png')});
         await page.keyboard.press('Escape');
