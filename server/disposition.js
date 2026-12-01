@@ -13,6 +13,7 @@ import { identifiantVitrine, libelleVitrine, widgetsPosesPublics } from './vitri
 import { widgetReservePrive } from '../web/public/widgets-visibilite.js';
 import { fileURLToPath } from 'node:url';
 import { identifiantModuleValide, lireManifestesModules } from './prive/modules.js';
+import { creerDispositionCoffre } from './prive/disposition-coffre.js';
 export { widgetReservePrive } from '../web/public/widgets-visibilite.js';
 
 // Une seule disposition : une grille de 12 colonnes au plus (10 ou 12 selon la largeur de l'écran). Sur une fenêtre plus étroite, l'affichage réorganise les éléments tout seul.
@@ -765,16 +766,19 @@ export function proposerAppStore(disposition, manifestes = manifestesLivres) {
 
 // lectureSeule : conteneur public. Il ne crée ni n'écrit rien ; il relit la disposition quand le fichier change
 // (l'écriture est faite par le conteneur privé, qui partage le même dossier de données).
-export function creerStockage({ dossierDonnees, fichierDefaut, lectureSeule = false, aliasSupervision, manifestes = manifestesLivres,
+export function creerStockage({ dossierDonnees, fichierDefaut, lectureSeule = false, aliasSupervision, manifestes = manifestesLivres, coffre,
   journal = (m) => console.log(new Date().toISOString() + ' ' + m) }) {
-  let { disposition: fichier, sauvegardes } = cheminsDonnees(dossierDonnees);
+  let { disposition: fichier, sauvegardes, coffre: fichierCoffre } = cheminsDonnees(dossierDonnees);
   if (!lectureSeule) mkdirSync(sauvegardes, { recursive: true, mode: 0o700 });
+  const prive = !lectureSeule && coffre ? creerDispositionCoffre({ dossierDonnees, fichier, sauvegardes, fichierCoffre, coffre,
+    verifier: brut => valider(brut, { lectureHistorique: true, manifestes }).ok,
+  }) : null;
 
   const marque = () => { try { return statSync(fichier).mtimeMs; } catch { return -1; } };
-  function charger() {
+  function charger(octets) {
     const source = existsSync(fichier) ? fichier : fichierDefaut;
     // Adapter les formats historiques à la lecture et retenir les raccourcis de modules absents.
-    const v = valider(JSON.parse(readFileSync(source, 'utf8')), { lectureHistorique: true, manifestes });
+    const v = valider(JSON.parse(octets ?? readFileSync(source, 'utf8')), { lectureHistorique: true, manifestes });
     if (!v.ok) throw new Error('Disposition invalide : ' + v.erreurs.join(' | '));
     // Corrections faites sur un ancien fichier : notées dans le journal (le fichier lui-même n'est réécrit qu'au prochain enregistrement).
     for (const m of v.avertissements ?? []) journal('[disposition] Ancienne donnée corrigée au chargement : ' + m);
@@ -794,12 +798,22 @@ export function creerStockage({ dossierDonnees, fichierDefaut, lectureSeule = fa
     return proposerAppStore(v.disposition, manifestes);
   }
 
-  let courante = charger();
+  let courante = charger(prive?.charger());
+  let valeurChargee = prive ? prive.valeur() : undefined;
   let vue = marque();
+
+  function rafraichirPrive() {
+    if (prive && prive.valeur() !== valeurChargee) {
+      courante = charger(prive.actualiser());
+      valeurChargee = prive.valeur();
+      vue = marque();
+    }
+  }
 
   return {
     dernierEnregistrement() { return vue >= 0 ? new Date(vue).toISOString() : null; },
     lire() {
+      rafraichirPrive();
       if (lectureSeule) {
         const suivant = cheminsDonnees(dossierDonnees).disposition;
         const bascule = suivant !== fichier;
@@ -820,6 +834,7 @@ export function creerStockage({ dossierDonnees, fichierDefaut, lectureSeule = fa
     },
     ecrire(brut) {
       if (lectureSeule) return { ok: false, erreurs: ['Ce conteneur est en lecture seule.'] };
+      rafraichirPrive();
       // Garder les placements masqués d’une app absente lors de l’enregistrement des autres réglages.
       const placementsModulesAbsents = new Set(courante.pages.flatMap(page => page.elements
         .filter(it => it.type === 'systeme' && !porteeSysteme(it.id, manifestes))
@@ -828,6 +843,12 @@ export function creerStockage({ dossierDonnees, fichierDefaut, lectureSeule = fa
       if (!v.ok) return { ok: false, erreurs: v.erreurs };
       if (brut.rev !== courante.rev) return { ok: false, conflit: true, erreurs: ['La disposition a changé entre-temps. Rechargez avant d’enregistrer.'] };
       const suivante = { ...v.disposition, rev: courante.rev + 1 };
+      if (prive) {
+        prive.ecrire(suivante, courante.rev);
+        valeurChargee = prive.valeur();
+        courante = suivante; vue = marque();
+        return { ok: true, disposition: suivante };
+      }
       if (existsSync(fichier)) copyFileSync(fichier, join(sauvegardes, `disposition-${String(courante.rev).padStart(6, '0')}.json`));
       const tmp = fichier + '.tmp';
       writeFileSync(tmp, JSON.stringify(suivante, null, 2), { mode: 0o600 });

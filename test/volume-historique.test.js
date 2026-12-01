@@ -7,6 +7,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { creerApplication } from '../server/index.js';
+import { creerCoffre } from '../server/prive/coffre.js';
+import { CLE_DISPOSITION } from '../server/prive/disposition-coffre.js';
 
 const exemple = nom => new URL('./exemples/volume-historique/' + nom, import.meta.url);
 const droits = fichier => statSync(fichier).mode & 0o777;
@@ -35,7 +37,7 @@ const demarrer = (dossier, role) => creerApplication({
   actualites: { async telecharger() { throw new Error('Flux fictif hors ligne'); } },
 });
 
-test('un ancien volume sert les mêmes fichiers et projections sous les trois rôles', async t => {
+test('un ancien volume garde ses données et projections sous les trois rôles après reprise de la disposition', async t => {
   const temporaire = mkdtempSync(join(tmpdir(), 'iportail-historique-'));
   t.after(() => rmSync(temporaire, { recursive: true, force: true }));
   const volume = mkdtempSync(join(temporaire, 'volume-'));
@@ -112,15 +114,16 @@ test('un ancien volume sert les mêmes fichiers et projections sous les trois r�
     } finally { await fermer(app); }
   }
   assert.deepEqual(inventaire(), [
-    '.migration', '.migration/verrou.sqlite', 'actualites', 'actualites/actualites.sqlite', 'coffre.cle', 'disposition.json', 'fonds',
+    '.migration', '.migration/verrou.sqlite', 'actualites', 'actualites/actualites.sqlite', 'coffre.cle', 'coffre.json', 'disposition.json', 'fonds',
     'mentions-legales.json', 'modules-catalogue.json', 'sauvegardes', 'sessions.json',
   ]);
-  for (const nom of ['coffre.cle', 'disposition.json', 'mentions-legales.json', 'modules-catalogue.json', 'sessions.json']) {
+  for (const nom of ['coffre.cle', 'coffre.json', 'disposition.json', 'mentions-legales.json', 'modules-catalogue.json', 'sessions.json']) {
     assert.equal(droits(join(volume, nom)), 0o600, nom);
   }
   assert.equal(droits(join(volume, '.migration')), 0o700);
   assert.equal(droits(join(volume, '.migration', 'verrou.sqlite')), 0o600);
   assert.equal(droits(join(volume, 'fonds')), 0o700);
   assert.equal(droits(join(volume, 'sauvegardes')), 0o700);
-  assert.deepEqual(readFileSync(join(volume, 'disposition.json')), Buffer.from(JSON.stringify(disposition)));
+  const coffre = creerCoffre({ dossier: volume, env: {}, lectureStricte: true });
+  assert.deepEqual(Buffer.from(coffre.lire(CLE_DISPOSITION), 'base64'), Buffer.from(JSON.stringify(disposition)));
 });

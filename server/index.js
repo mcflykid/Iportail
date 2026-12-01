@@ -146,7 +146,7 @@ export function creerApplication(opts = {}) {
   const salonsDiscord = coffre && creerSalonsDiscord({ coffre, destinations, appeler: opts.appelerSupervision, horloge: opts.horlogeSupervision });
   const stockage = creerStockage({
     dossierDonnees, fichierDefaut: opts.fichierDefaut ?? join(RACINE, 'data', 'disposition.defaut.json'),
-    lectureSeule: role === 'public', manifestes,
+    lectureSeule: role === 'public', manifestes, coffre,
   });
   // Le conteneur public n'a ni mot de passe ni session : l'authentification n'y existe pas.
   const notifieur = role === 'public' ? null : (opts.notifieur || creerNotifieur({ env, journal }));
@@ -1743,7 +1743,17 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if ((env.ROLE || 'tout') !== 'public') {
     const { reserverVolume } = charger('./stockage/verrou-volume.js');
     const dossier = dossierDonneesConfigure(env);
-    const { maisonAlias } = cheminsDonnees(dossier);
+    const { maisonAlias, disposition, sauvegardes } = cheminsDonnees(dossier);
+    const { repriseDispositionNecessaire } = charger('./prive/disposition-coffre.js');
+    if (repriseDispositionNecessaire(dossier, disposition, sauvegardes)) {
+      const exclusif = reserverVolume(dossier, true);
+      try {
+        const { creerCoffre } = charger('./prive/coffre.js');
+        creerStockage({ dossierDonnees: dossier, fichierDefaut: join(RACINE, 'data', 'disposition.defaut.json'),
+          coffre: creerCoffre({ dossier, env, lectureStricte: true }),
+        });
+      } finally { exclusif.close(); }
+    }
     if (existsSync(maisonAlias)) {
       try {
         const exclusif = reserverVolume(dossier, true);

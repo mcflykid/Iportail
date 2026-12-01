@@ -14,7 +14,7 @@ async function sauvegardesPortail(dossier) {
   try {
     for await (const entree of await opendir(dossier)) {
       if (++nombre > 200) return null;
-      if (!entree.isFile() || !/^disposition-\d{6,16}\.json$/.test(entree.name)) continue;
+      if (!entree.isFile() || !/^disposition-\d{6,16}\.json(?:\.enc)?$/.test(entree.name)) continue;
       const fichier = await lstat(join(dossier, entree.name)).catch(() => null);
       if (fichier?.isFile() && fichier.size > 0) derniere = Math.max(derniere, Math.trunc(fichier.mtimeMs));
     }

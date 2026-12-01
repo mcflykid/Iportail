@@ -1,0 +1,124 @@
+import { createHash, randomBytes } from 'node:crypto';
+import { lstatSync, readdirSync, renameSync, rmSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { lireSourcePrivee, preparerSourcePrivee, synchroniserDossier } from '../stockage/reprise-coffre.js';
+
+export const CLE_DISPOSITION = 'PORTAIL_DISPOSITION';
+export const LIMITE_DISPOSITION = 512 * 1024;
+const LIMITE_CHIFFREE = Math.ceil(LIMITE_DISPOSITION / 3) * 4 + 128;
+const PRIVES = ['supervision', 'notifications', 'alertesPortail', 'maison', 'actualites', 'equipements', 'pastillesAppareils'];
+const ANCIENNE = /^disposition-\d{6,16}\.json$/;
+const HISTORIQUE = /^disposition-\d{6,16}\.json\.enc$/;
+const empreinte = contenu => createHash('sha256').update(contenu).digest('hex');
+const erreur = () => new Error('Reprise de la disposition privée impossible. Vérifiez le volume et le coffre.');
+
+function lireDocument(octets) {
+  try { return JSON.parse(octets); }
+  catch { throw erreur(); }
+}
+
+export function decoderDisposition(valeur) {
+  const octets = Buffer.from(valeur, 'base64');
+  if (!octets.length || octets.length > LIMITE_DISPOSITION || octets.toString('base64') !== valeur) throw erreur();
+  return octets;
+}
+
+export function repriseDispositionNecessaire(dossier, fichier, sauvegardes) {
+  const contenu = lireSourcePrivee(dossier, fichier, LIMITE_DISPOSITION);
+  if (contenu && lireDocument(contenu).dispositionCoffre !== 1) return true;
+  try { return readdirSync(sauvegardes).some(nom => ANCIENNE.test(nom)); }
+  catch (e) {
+    if (e.code === 'ENOENT') return false;
+    throw erreur();
+  }
+}
+
+function ecrireAtomiquement(fichier, contenu, avantPublication = () => {}, date) {
+  const temporaire = fichier + '.' + randomBytes(8).toString('hex') + '.tmp';
+  try {
+    writeFileSync(temporaire, contenu, { mode: 0o600, flag: 'wx', flush: true });
+    if (date) utimesSync(temporaire, date, date);
+    avantPublication();
+    renameSync(temporaire, fichier);
+    synchroniserDossier(fichier);
+  } finally { rmSync(temporaire, { force: true }); }
+}
+
+export function creerDispositionCoffre({ dossierDonnees, fichier, sauvegardes, fichierCoffre, coffre, verifier }) {
+  const lire = (chemin, limite = LIMITE_DISPOSITION) => lireSourcePrivee(dossierDonnees, chemin, limite);
+  const preparer = chemin => preparerSourcePrivee(dossierDonnees, chemin, LIMITE_DISPOSITION);
+  const valeur = () => coffre.lire(CLE_DISPOSITION);
+  function copieHistorique(nom, contenu, date) {
+    const chemin = join(sauvegardes, nom + '.enc');
+    let copie = lire(chemin, LIMITE_CHIFFREE);
+    if (!copie) {
+      ecrireAtomiquement(chemin, coffre.historiqueDisposition.chiffrer(nom, contenu), undefined, date);
+      copie = lire(chemin, LIMITE_CHIFFREE);
+    }
+    if (!copie || empreinte(coffre.historiqueDisposition.dechiffrer(nom, copie)) !== empreinte(contenu)) throw erreur();
+  }
+  function migrerHistorique() {
+    for (const nom of readdirSync(sauvegardes).filter(nom => ANCIENNE.test(nom))) {
+      const chemin = join(sauvegardes, nom);
+      const source = preparer(chemin);
+      if (!source) continue;
+      copieHistorique(nom, source.contenu, lstatSync(chemin).mtime);
+      source.verifier();
+      unlinkSync(chemin);
+      synchroniserDossier(chemin);
+    }
+  }
+  function publier(octets, avant = preparer(fichier)) {
+    const document = lireDocument(octets);
+    const reglages = { ...document.reglages };
+    for (const nom of PRIVES) delete reglages[nom];
+    if (reglages.activites) {
+      const { active, plex } = reglages.activites;
+      reglages.activites = { active, plex };
+    }
+    const copie = Buffer.from(JSON.stringify({ ...document, reglages, dispositionCoffre: 1 }));
+    if (avant?.contenu.equals(copie)) return;
+    ecrireAtomiquement(fichier, copie, () => {
+      if (avant) avant.verifier();
+      else if (lire(fichier)) throw erreur();
+    });
+  }
+  function conserver(octets) {
+    if (octets.length > LIMITE_DISPOSITION || !verifier(lireDocument(octets))) throw erreur();
+    const encodee = octets.toString('base64');
+    if (valeur() !== encodee) coffre.ecrire(CLE_DISPOSITION, encodee);
+    const relue = coffre.historiqueDisposition.relire();
+    if (typeof relue !== 'string' || empreinte(decoderDisposition(relue)) !== empreinte(octets)) throw erreur();
+    synchroniserDossier(fichierCoffre);
+  }
+  function charger() {
+    const source = preparer(fichier);
+    const document = source && lireDocument(source.contenu);
+    if (document?.dispositionCoffre !== 1 && source) {
+      if (valeur() !== undefined && !source.contenu.equals(decoderDisposition(valeur()))) throw erreur();
+      conserver(source.contenu);
+    }
+    if (document?.dispositionCoffre === 1 && valeur() === undefined) throw erreur();
+    migrerHistorique();
+    return actualiser(source);
+  }
+  function actualiser(source) {
+    const encodee = valeur();
+    if (encodee === undefined) return null;
+    const octets = decoderDisposition(encodee);
+    publier(octets, source);
+    return octets;
+  }
+  return {
+    charger, actualiser, valeur,
+    ecrire(disposition, rev) {
+      if (valeur() !== undefined) copieHistorique(`disposition-${String(rev).padStart(6, '0')}.json`, decoderDisposition(valeur()));
+      const octets = Buffer.from(JSON.stringify(disposition));
+      conserver(octets);
+      publier(octets);
+      const anciennes = readdirSync(sauvegardes).filter(nom => HISTORIQUE.test(nom))
+        .sort((a, b) => a.length - b.length || a.localeCompare(b));
+      for (const nom of anciennes.slice(0, -20)) unlinkSync(join(sauvegardes, nom));
+    },
+  };
+}

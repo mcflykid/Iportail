@@ -9,6 +9,8 @@ import { SERVICES_RETIRES_DU_PORTAIL } from '../../web/public/services-modele.js
 import { cleCoffreBoutique } from '../catalogue/services-retires.js';
 import { CLE_MATERIEL_ATELIER3D, validerMaterielAtelier3d } from './coffre-materiel-atelier3d.js';
 import { CLE_ALIAS_LUMIERES, LIMITE_ALIAS_LUMIERES, aliasEncodesValides } from './sources/maison-alias.js';
+import { CLE_DISPOSITION, decoderDisposition, LIMITE_DISPOSITION } from './disposition-coffre.js';
+import { valider } from '../disposition.js';
 
 const NOM = /^[A-Z][A-Z0-9_]{2,63}$/;
 const FLUX_CAMERA = /^CAMERA_(?!LISTE_RTSP$|FLUX_RTSP$)[A-Z][A-Z0-9_]{0,23}_RTSP$/;
@@ -23,6 +25,10 @@ const variableRetiree = (nom) => ACCES_BOUTIQUE_RETIRES.has(nom) ||
 const MAX_VALEURS = 200;
 export const REGLAGES_PRIVES_COFFRE = Object.freeze({
   [CLE_ALIAS_LUMIERES]: { limite: Math.ceil(LIMITE_ALIAS_LUMIERES / 3) * 4, valider: aliasEncodesValides },
+  [CLE_DISPOSITION]: { limite: Math.ceil(LIMITE_DISPOSITION / 3) * 4, valider(valeur) {
+    try { return valider(JSON.parse(decoderDisposition(valeur)), { lectureHistorique: true }).ok; }
+    catch { return false; }
+  } },
 });
 export const LIMITE_JETON_LIAISON_XBOX = 8192;
 // Les proxys d'environnement privés partagent ce contexte sans publier de champ d'accès.
@@ -151,6 +157,33 @@ export function creerCoffre({ dossier, env = process.env, journal = () => {}, va
       valeurs = prochaines;
     },
   });
+  const contexteHistorique = nom => {
+    if (!/^disposition-\d{6,16}\.json$/.test(nom)) throw new Error('Nom de copie invalide.');
+    return Buffer.from('iportail-disposition-historique:v1:' + nom);
+  };
+  const historiqueDisposition = Object.freeze({
+    relire: () => lireValeurs().get(CLE_DISPOSITION),
+    chiffrer(nom, contenu) {
+      const iv = randomBytes(12);
+      const c = createCipheriv('aes-256-gcm', cle, iv);
+      c.setAAD(contexteHistorique(nom));
+      const data = Buffer.concat([c.update(contenu), c.final()]);
+      return JSON.stringify({ v: 1, iv: iv.toString('base64'), tag: c.getAuthTag().toString('base64'), data: data.toString('base64') });
+    },
+    dechiffrer(nom, contenu) {
+      try {
+        const { v, iv, tag, data } = JSON.parse(contenu);
+        const nonce = Buffer.from(iv, 'base64'), marque = Buffer.from(tag, 'base64');
+        if (v !== 1 || nonce.length !== 12 || marque.length !== 16) throw new Error();
+        const d = createDecipheriv('aes-256-gcm', cle, nonce);
+        d.setAAD(contexteHistorique(nom));
+        d.setAuthTag(marque);
+        return Buffer.concat([d.update(Buffer.from(data, 'base64')), d.final()]);
+      } catch {
+        throw new Error('Copie de disposition chiffrée illisible.');
+      }
+    },
+  });
   const interne = nom => nom === CLE_MATERIEL_ATELIER3D || STOCKAGE_AIDOT.has(nom);
   return {
     nomValide: valide,
@@ -158,6 +191,7 @@ export function creerCoffre({ dossier, env = process.env, journal = () => {}, va
     noms: () => [...valeurs.keys()].filter(nom => !interne(nom)),
     existe: (nom) => !interne(nom) && valeurs.has(nom),
     materielAtelier3d,
+    historiqueDisposition,
     version: () => version,
     ecrire(nom, valeur) {
       ecrireLot([[nom, valeur]]);
