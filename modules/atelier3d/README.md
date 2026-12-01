@@ -26,6 +26,8 @@ Dans le conteneur, l’installateur du module fournit Python et ses dépendances
 
 L’interface indique pour chaque mesure sa source et son heure de réception. Le lecteur regroupe les demandes des navigateurs et espace les lectures HTTP d’au moins 60 secondes. **Actualiser** relit l’état disponible, y compris les messages MQTT reçus entre deux lectures HTTP. Les mesures omises gardent leur heure d’origine. Dès cinq minutes, elles sont signalées comme anciennes. Un refus de session archive les données précédentes. Un modèle ACE inconnu peut présenter les mesures reçues, avec son modèle indiqué comme non confirmé. L’interface distingue un inventaire inconnu, invalide et explicitement vide.
 
+Le Résumé montre les mesures et les consignes thermiques lorsqu’elles sont transmises. Les courbes couvrent les deux dernières heures suivies par le lecteur actif, à un relevé par minute et par mesure. Elles sont réinitialisées si la sélection, le compte ou le lecteur change. Les périodes sans mesure interrompent le trait.
+
 Pour désactiver l’application, ajouter `atelier3d` à `MODULES_DESACTIVES`. Pour une construction sans Atelier 3D, omettre son dossier avant la construction de l’image. L’application devient indisponible dans la Bibliothèque et ses routes privées sont retirées. Une icône native placée précédemment reste masquée tant que le module est absent.
 
 ## Fonctions de l’atelier historique

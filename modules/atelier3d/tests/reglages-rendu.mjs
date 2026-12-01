@@ -18,6 +18,7 @@ const maintenant = '2026-11-30T12:05:00Z';
 const ancien = '2026-11-29T12:04:00Z';
 const recent = '2026-11-30T12:04:00Z';
 const mesure = (valeur, horodatage) => ({ valeur, horodatage, source: 'cloud_http', fraicheur: 'fraiche' });
+const minute = Date.parse(recent) / 1000;
 const id = 'a'.repeat(32);
 const base = '/admin/api/prive/atelier3d/';
 const captures = process.env.CEZ_ARTIFACTS_DIR && join(process.env.CEZ_ARTIFACTS_DIR, 'shots');
@@ -63,8 +64,10 @@ try {
             derniere_actualisation: recent, derniere_lecture: maintenant, relecture_s: 30,
             imprimantes: [{ id, nom: 'Kobra S1 · 1' }, { id: 'b'.repeat(32), nom: 'Kobra S1 · 2' }],
             imprimante: selection, machine: { buse_c: mesure(20, recent), plateau_c: mesure(19, ancien),
-              ...(selection && { progression_pct: mesure(42, recent) }),
+              ...(selection && { progression_pct: mesure(42, recent), consigne_plateau_c: mesure(0, recent) }),
               impressions_total: mesure(0, recent), impressions_minutes: mesure(125, recent), filament_kg: mesure(.85, recent) },
+            temperatures_recentes: selection ? [[minute - 180, 180, null, 200, null],
+              [minute - 120, 190, 41, null, 0], [minute, 195, 40, 200, 0]] : [],
             ace: { boitiers: [{ modele: 'ACE 2 Pro', mesures: {
               temperature_c: mesure(21, recent), humidite_pct: mesure(0, ancien),
               ...(selection && { emplacements: mesure([{ numero: 1, quantite_pct: 0 }], recent) }),
@@ -177,6 +180,13 @@ try {
         await stats.getByText('0', { exact: true }).waitFor();
         await stats.getByText('2 h 5 min', { exact: true }).waitFor();
         await stats.getByText('850 g', { exact: true }).waitFor();
+        const cartesThermiques = suivi.getByRole('region', { name: 'Courbes de température' });
+        await cartesThermiques.getByRole('img', { name: /^Buse, dernier relevé/ }).waitFor();
+        const traceBuse = cartesThermiques.locator('figure').first().locator('[data-serie="mesure"]');
+        assert.equal((await traceBuse.getAttribute('d')).match(/M/g).length, 2);
+        await suivi.getByText('Consigne du plateau', { exact: true }).locator('..')
+          .getByText('0 °C', { exact: true }).waitFor();
+        assert.equal(await cartesThermiques.evaluate(n => n.scrollWidth <= n.clientWidth), true);
         const ouvrirHistorique = page.getByRole('button', { name: 'Historique', exact: true });
         await activer(ouvrirHistorique);
         const historique = page.getByRole('region', { name: 'Historique des impressions' });

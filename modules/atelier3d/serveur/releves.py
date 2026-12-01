@@ -4,6 +4,7 @@ from collections import Counter
 from datetime import datetime, timezone
 
 from ace_telemetry import ace2_pro_telemetry
+from thermique import TemperaturesRecentes
 
 MODELES_KOBRA = {"kobra s1", "kobra s1 combo"}
 MODELES_ACE = {"ace pro": "ACE Pro", "ace 2 pro": "ACE 2 Pro"}
@@ -65,6 +66,7 @@ def slots(ligne, modele):
 class Releves:
     def __init__(self, horloge=date):
         self.horloge = horloge
+        self.thermique = TemperaturesRecentes()
         self.machine = {}
         self.ace = {}
         self.inventaire = "inventaire_inconnu"
@@ -76,9 +78,14 @@ class Releves:
                 releve[cle] = {"valeur": valeur, "source": source, "horodatage": instant}
 
     def temperatures(self, data, source, instant):
-        self.noter(self.machine, source, instant,
-                   buse_c=borne(data.get("curr_nozzle_temp"), -40, 500),
-                   plateau_c=borne(data.get("curr_hotbed_temp"), -40, 200))
+        mesures = {
+            "buse_c": borne(data.get("curr_nozzle_temp"), -40, 500),
+            "plateau_c": borne(data.get("curr_hotbed_temp"), -40, 200),
+            "consigne_buse_c": borne(data.get("target_nozzle_temp"), 0, 500),
+            "consigne_plateau_c": borne(data.get("target_hotbed_temp"), 0, 200),
+        }
+        self.noter(self.machine, source, instant, **mesures)
+        self.thermique.ajouter(instant, mesures)
 
     def noter_ace(self, i, ligne, source, instant, firmware=None):
         box = self.ace.setdefault(i, {"modele": None, "mesures": {}})
@@ -150,5 +157,6 @@ class Releves:
     def public(self):
         return {
             "machine": self.machine,
+            "temperatures_recentes": self.thermique.points(self.horloge()),
             "ace": {"etat": self.inventaire, "boitiers": [self.ace[i] for i in sorted(self.ace)]},
         }
