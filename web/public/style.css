@@ -4116,6 +4116,16 @@ dialog.suivi-services-detail {
 .suivi-services-fiche table { width: 100%; text-align: start; font-variant-numeric: tabular-nums; }
 .suivi-services-fiche caption { padding: 4px 0; text-align: start; }
 .suivi-services-fiche th, .suivi-services-fiche td { padding: 2px; text-align: start; }
+dialog.fiche-etat-service { width: min(560px, calc(100vw - 32px)); }
+.fiche-etat-service .suivi-services-panneau { overflow-wrap: anywhere; }
+.fiche-etat-service .suivi-services-panneau > p:empty { display: none; }
+.fiche-etat-service .suivi-services-fiche :is(h3, dl) { font-size: 1em; }
+.fiche-etat-service .suivi-services-fiche .suivi-services-etat { font-size: .85em; }
+.fiche-etat-service .suivi-services-fiche dl { display: grid; gap: .6em; }
+.fiche-etat-cartes { margin-top: 20px; }
+.fiche-etat-cartes h3 { margin: 0 0 .45em; font-size: 1em; }
+.fiche-etat-cartes ul { margin: 0; padding-inline-start: 1.25em; }
+.fiche-etat-cartes li + li { margin-top: .3em; }
 
 /* Profil et progression des consoles, dans les cartes de marque existantes. */
 body .appareil-multimedia[data-marque] { gap: 5px; }

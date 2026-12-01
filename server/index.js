@@ -20,6 +20,7 @@ import { creerStatique, empreinteDossiers } from './statique.js';
 import { creerStockage, projectionPublique, conteneursAttendus, SERVICES_PRIVES, FENETRES_SUPERVISION, MESURES_SUPERVISION } from './disposition.js';
 import { creerAuth, cookieSession, cookieEfface } from './auth.js';
 import { creerSuiviServices } from './supervision/services.js';
+import { cartesDuService } from '../web/public/services-cartes.js';
 import { choixNotification, decrireSourcesNotifications, entreeAuCentre } from './supervision/centre-notifications.js';
 import { creerEcheances } from './supervision/echeances.js';
 import { surveillerVigilance } from './supervision/vigilance.js';
@@ -972,13 +973,20 @@ export function creerApplication(opts = {}) {
       const cookies = modeLocalPermis(req, true) ? [effacer, 'nexus_visiteur_local=1; Path=/; HttpOnly; SameSite=Strict'] : effacer;
       return repondreJson(res, 200, { ok: true }, { 'Cache-Control': 'no-store', 'Set-Cookie': cookies });
     }
-    if (chemin === '/admin/api/prive/services-supervises') {
+    const ficheService = /^\/admin\/api\/prive\/services-supervises\/([a-z][a-z0-9-]{0,39})$/.exec(chemin)?.[1];
+    if (chemin === '/admin/api/prive/services-supervises' || ficheService) {
       if (req.method !== 'GET') {
         res.setHeader('Allow', 'GET');
         return repondreErreur(res, 405);
       }
       if (parametres.size) return repondreErreur(res, 400);
-      try { return repondreJson(res, 200, suiviServices.lire(), { 'Cache-Control': 'no-store' }); }
+      try {
+        const cache = { 'Cache-Control': 'no-store' };
+        if (!ficheService) return repondreJson(res, 200, suiviServices.lire(), cache);
+        const fiche = suiviServices.lireFiche(ficheService);
+        if (!fiche) return repondreErreur(res, 404);
+        return repondreJson(res, 200, { ...fiche, cartes: cartesDuService(stockage.lire(), ficheService) }, cache);
+      }
       catch { return repondreErreur(res, 503); }
     }
     const mesure = /^\/admin\/api\/prive\/supervision\/([a-z-]+)$/.exec(chemin)?.[1];

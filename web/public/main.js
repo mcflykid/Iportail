@@ -12,6 +12,8 @@ import { ouvrirReglagesVisiteur, reglagesVisiteur } from './reglages-visiteur.js
 import { actualiserPastilles } from './pastilles-appareils.js';
 import { actionsContextuelles, installerMenuContextuel, ouvertureContextuelle } from './menu-contextuel.js';
 import { etat, demanderConnexion, api, setCsrf, lireCsrf } from './connexion.js';
+import { serviceDeCarte } from './services-cartes.js';
+import { ouvrirFicheService } from './fiche-service.js';
 import { definirModules, moduleDisponible, avecEquipementsNatifs, redirigerReseauHistorique } from './modules-apps.js';
 let arreterPastilleActualites;
 function suivrePastilleActualites(autorise) {
@@ -358,7 +360,15 @@ async function demarrer() {
         if (!deverrouille) return [];
         const d = vueEditeur?.modele || disposition;
         const tailles = taillesContextuelles(d, cible);
+        const idCarte = cible.type === 'widget' ? cible.id : cible.widgetActif;
+        const emplacement = d.pages[cible.p]?.elements.find((it) => it.type === cible.type && it.id === cible.id);
+        const service = serviceDeCarte(d.widgets[idCarte], emplacement);
+        const autoriseFiche = () => autoriseAppPrivee() && Boolean(lireCsrf() && lireCsrf() !== 'essai');
+        const etatService = service && autoriseFiche() ? () => ouvrirFicheService(service, {
+          source: n, autorise: autoriseFiche, nomCarte: (id) => disposition.widgets[id]?.label,
+        }) : null;
         return actionsContextuelles({ session, ouvrir, type: cible.type, tailles, fenetres,
+          etatService,
           raccourcis: raccourcisDeLApp(cible.type === 'systeme' ? systeme : null, n),
           variantes: variantesContextuelles(d, cible), empilable: empilableContextuel(d, cible),
           supprimable: cible.id !== 'reglages' && (cible.type !== 'systeme' || Boolean(page)),

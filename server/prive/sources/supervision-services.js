@@ -36,7 +36,8 @@ async function sonderHttp(url, appeler, catalogue) {
     const reponse = await appeler(url, { method: 'HEAD', redirect: 'manual',
       signal: AbortSignal.any([controle.signal, AbortSignal.timeout(DELAI)]) });
     // La sonde de présence du catalogue accepte une redirection locale de connexion sans lire sa cible.
-    return !reponse.redirected && (reponse.ok || catalogue && reponse.status >= 300 && reponse.status < 400);
+    if (!reponse.redirected && (reponse.ok || catalogue && reponse.status >= 300 && reponse.status < 400)) return 'ok';
+    return [401, 403].includes(reponse.status) ? 'refuse' : 'injoignable';
   } finally { controle.abort(); }
 }
 
@@ -48,10 +49,10 @@ function sondeTunnel(env, appeler) {
   const secret = configurerSecret(env, 'CLOUDFLARED_TOKEN', 'cloudflared-token');
   return [url, 'tunnel', async () => {
     const jeton = await lireSecret(secret.valeur, secret.fichier);
-    if (!jeton) return false;
+    if (!jeton) return 'non-configure';
     const r = await lireJsonNatif(url, { headers: { Authorization: 'Bearer ' + jeton }, signal: AbortSignal.timeout(DELAI) },
       { appeler, limite: 64 * 1024 });
-    return r?.success === true && r.result?.status === 'healthy';
+    return r?.success === true && r.result?.status === 'healthy' ? 'ok' : 'injoignable';
   }];
 }
 
@@ -101,9 +102,16 @@ export function creerSondesServices({ env, appeler = fetch, connecter = connect 
             mode = 'tcp';
           } else continue;
         }
+        const mesurer = sonder ?? (mode === 'tcp'
+          ? async () => await sonderTcp(url, connecter) ? 'ok' : 'injoignable'
+          : () => sonderHttp(url, appeler, mode === 'catalogue'));
+        const sonderEtat = async () => {
+          try { return await mesurer(); }
+          catch (e) { return [401, 403].includes(e?.statutHttp) ? 'refuse' : 'injoignable'; }
+        };
         sondes.set(id, {
           id, cle: createHash('sha256').update(mode + ':' + url.href).digest('hex'),
-          sonder: sonder ?? (mode === 'tcp' ? () => sonderTcp(url, connecter) : () => sonderHttp(url, appeler, mode === 'catalogue')),
+          sonderEtat, sonder: async () => await sonderEtat() === 'ok',
         });
       } catch { /* Une entrée invalide ne provoque aucune connexion. */ }
     }

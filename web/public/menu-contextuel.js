@@ -5,7 +5,7 @@ const nomTaille = (w, h) => w === 2 && h === 2 ? 'Petit' : w === 4 && h === 2 ? 
   : w === 4 && h === 6 ? 'Très grand' : `${w} × ${h}`;
 
 export function actionsContextuelles({ session, ouvrir, tailles = [], type, changer, biblio = null,
-  fenetres = [], supprimable = true, widgetActif, variantes = [], empilable = false, raccourcis = [] }) {
+  fenetres = [], supprimable = true, widgetActif, variantes = [], empilable = false, raccourcis = [], etatService }) {
   const actions = ouvrir ? [{ texte: 'Ouvrir', action: ouvrir }] : [];
   if (biblio && session) {
     if (!biblio.placee) actions.push({ texte: 'Ajouter à l’écran d’accueil', action: () => changer('ajouter-accueil') });
@@ -25,6 +25,7 @@ export function actionsContextuelles({ session, ouvrir, tailles = [], type, chan
     actions.push(commande('Renommer', 'renommer'), edition, commande('Supprimer le dossier', 'retirer', true));
   }
   if (session && (type === 'widget' || type === 'pile')) {
+    if (etatService) actions.push({ texte: 'État du service', action: etatService });
     // Comme sur iPadOS : une rangée de pictogrammes de taille en tête du menu (la taille actuelle est cochée).
     if (tailles.length) actions.unshift({ texte: 'Taille', formats: tailles.toSorted((a, b) => a.w * a.h - b.w * b.h).map(({ w, h, coche }) => ({
       w, h, coche, texte: nomTaille(w, h), action: () => changer('taille', [w, h]),
