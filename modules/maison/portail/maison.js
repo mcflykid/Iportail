@@ -560,7 +560,7 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
   const statutCameras = vide('Chargement…');
   const cameras = new Map();
   const cleImprimante = Symbol('caméra de l’imprimante');
-  let filtreCamera = null, cameraImprimante, chargementCameraImprimante, imprimanteCamera, chargerEtatImprimante, listeCameras = [];
+  let filtreCamera = null, cameraImprimante, chargementCameraImprimante, imprimanteCamera, chargerEtatImprimante, listeCameras = [], signatureGrilleCameras;
   const atelierAccessible = () => !exemple && autorise() && moduleDisponible('atelier3d') &&
     Boolean(lireCsrf() && lireCsrf() !== 'essai');
 
@@ -572,12 +572,14 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
     const zone = bas - grilleCameras.getBoundingClientRect().top;
     const { colonnes, largeur, hauteur } = dispositionCameras({ nombre, largeur: grilleCameras.clientWidth, hauteur: zone });
     const ajustee = largeur >= 200;
+    const valeurs = ajustee ? { '--camera-colonnes': String(colonnes), '--camera-largeur': Math.floor(largeur) + 'px',
+      '--camera-hauteur': Math.floor(hauteur) + 'px', '--camera-zone': Math.floor(zone) + 'px' } : {};
+    // L'observateur suit aussi la grille : on ne réécrit rien si la mesure ne change pas, pour ne jamais relancer de cycle.
+    const signature = JSON.stringify(valeurs);
+    if (signature === signatureGrilleCameras) return;
+    signatureGrilleCameras = signature;
     grilleCameras.classList.toggle('maison-camera-ajustee', ajustee);
-    if (!ajustee) return;
-    grilleCameras.style.setProperty('--camera-colonnes', String(colonnes));
-    grilleCameras.style.setProperty('--camera-largeur', Math.floor(largeur) + 'px');
-    grilleCameras.style.setProperty('--camera-hauteur', Math.floor(hauteur) + 'px');
-    grilleCameras.style.setProperty('--camera-zone', Math.floor(zone) + 'px');
+    for (const [propriete, valeur] of Object.entries(valeurs)) grilleCameras.style.setProperty(propriete, valeur);
   }
   const mesureCameras = new ResizeObserver(() => { if (actif === 'Caméras') ajusterGrilleCameras(); });
   mesureCameras.observe(contenu);
