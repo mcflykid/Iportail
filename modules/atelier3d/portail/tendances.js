@@ -22,11 +22,13 @@ export function creerTendances(racine, selection, nombre, duree) {
   const dialogue = el('dialog', { classe: 'atelier3d-confirmation atelier3d-carte atelier3d-tendances',
     'aria-labelledby': titre.id },
     el('header', {}, fermerBouton, titre, el('label', {}, 'Période', periode)), statut, contenu);
-  let requete, resultat;
+  const lectures = new Map();
+  let requete;
 
   function effacer() {
     requete?.abort();
-    requete = resultat = null;
+    requete = null;
+    lectures.clear();
     contenu.replaceChildren();
     statut.textContent = '';
   }
@@ -36,9 +38,8 @@ export function creerTendances(racine, selection, nombre, duree) {
     if (dialogue.open) dialogue.close();
   }
 
-  function afficher() {
-    if (!resultat) return;
-    const lignes = resultat.jours.slice(0, Number(periode.value));
+  function afficher(resultat) {
+    const lignes = resultat.jours;
     const temperature = plage => {
       if (!plage?.every(Number.isFinite)) return '—';
       const [min, max] = plage;
@@ -59,36 +60,48 @@ export function creerTendances(racine, selection, nombre, duree) {
           ? 'Aucune température conservée sur cette période.' : 'Archives de température indisponibles.' }));
   }
 
-  periode.addEventListener('change', afficher);
+  async function chargerPeriode() {
+    const imprimante = selection();
+    if (!imprimante || !dialogue.open) return;
+    const jours = periode.value;
+    if (lectures.has(jours)) {
+      afficher(lectures.get(jours));
+      return;
+    }
+    contenu.replaceChildren();
+    statut.textContent = 'Lecture des tendances…';
+    if (requete) return;
+    const controle = new AbortController();
+    requete = controle;
+    const courante = () => !controle.signal.aborted && dialogue.open && selection() === imprimante;
+    try {
+      const query = new URLSearchParams({ jours, imprimante });
+      const lecture = await jsonGet(racine + 'tendances?' + query, { signal: controle.signal });
+      if (!courante()) return;
+      if (lecture.etat === 'disponible') lectures.set(jours, lecture);
+      if (periode.value !== jours) return;
+      if (lecture.etat === 'disponible') afficher(lecture);
+      else statut.textContent = lecture.etat === 'lecture_en_cours'
+        ? 'Une lecture est déjà en cours. Réessayez dans quelques instants.' : 'Tendances indisponibles.';
+    } catch {
+      if (courante() && periode.value === jours) statut.textContent = 'Tendances indisponibles.';
+    } finally {
+      if (requete === controle) requete = null;
+      if (courante() && periode.value !== jours) void chargerPeriode();
+    }
+  }
+
+  periode.addEventListener('change', () => void chargerPeriode());
   fermerBouton.addEventListener('click', fermer);
   dialogue.addEventListener('close', () => {
     if (!dialogue.open) effacer();
   });
-  bouton.addEventListener('click', async () => {
-    const imprimante = selection();
-    if (!imprimante || dialogue.open) return;
-    const controle = new AbortController();
-    requete = controle;
+  bouton.addEventListener('click', () => {
+    if (!selection() || dialogue.open) return;
     periode.value = '7';
-    statut.textContent = 'Lecture des tendances…';
     bouton.focus({ preventScroll: true });
     dialogue.showModal();
-    try {
-      const query = new URLSearchParams({ jours: '30', imprimante });
-      const lecture = await jsonGet(racine + 'tendances?' + query, { signal: controle.signal });
-      if (controle.signal.aborted || !dialogue.open || selection() !== imprimante) return;
-      if (lecture.etat !== 'disponible') {
-        statut.textContent = lecture.etat === 'lecture_en_cours'
-          ? 'Une lecture est déjà en cours. Réessayez dans quelques instants.' : 'Tendances indisponibles.';
-        return;
-      }
-      resultat = lecture;
-      afficher();
-    } catch {
-      if (!controle.signal.aborted && selection() === imprimante) statut.textContent = 'Tendances indisponibles.';
-    } finally {
-      if (requete === controle) requete = null;
-    }
+    void chargerPeriode();
   });
   return { bouton, dialogue, fermer };
 }

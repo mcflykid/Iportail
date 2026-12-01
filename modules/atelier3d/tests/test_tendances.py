@@ -21,7 +21,7 @@ class Tendances(unittest.IsolatedAsyncioTestCase):
         lire = AsyncMock(side_effect=[
             {"etat": "disponible", "suite": True, "impressions": [
                 fiche("a", minutes=0), fiche("b", minutes=None, etat="arretee"),
-                fiche("c", etat="en_cours"), fiche("d", depart="2026-11-24T23:59:00+00:00"),
+                fiche("c", etat="en_cours"), fiche("d", depart="2026-11-25T00:00:00+00:00", minutes=None),
             ]},
             {"etat": "echange_limite"},
         ])
@@ -29,7 +29,7 @@ class Tendances(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(couverture)
         self.assertEqual(lire.await_count, 2)
         self.assertEqual(jours[0], {"jour": "2026-12-01", "impressions": 2, "minutes": 0, "durees_connues": 1})
-        self.assertIsNone(jours[-1]["impressions"])
+        self.assertIsNone(jours[-2]["impressions"])
 
     async def test_historique_complet_et_fiches_ambigues(self):
         ligne = fiche("a")
@@ -43,6 +43,33 @@ class Tendances(unittest.IsolatedAsyncioTestCase):
             jours, couverture = await lire_jours(lire, AUJOURDHUI, 7)
             self.assertFalse(couverture)
             self.assertEqual(jours[0]["impressions"], 1)
+
+    async def test_couverture_de_la_periode_sans_lire_la_fin_du_compte(self):
+        recente = fiche("a")
+        limite = fiche("b", depart="2026-11-25T00:00:00+00:00")
+        ancienne = fiche("c", depart="2026-11-24T23:59:00+00:00")
+        lire = AsyncMock(side_effect=[
+            {"etat": "disponible", "suite": True, "impressions": [recente, limite, ancienne]},
+            *[{"etat": "disponible", "suite": True, "impressions": []} for _ in range(10)],
+        ])
+        jours, couverture = await lire_jours(lire, AUJOURDHUI, 7)
+        self.assertTrue(couverture)
+        lire.assert_awaited_once_with(1)
+        self.assertEqual(jours[1]["impressions"], 0)
+        self.assertEqual(jours[-1]["impressions"], 1)
+
+    async def test_ordre_incoherent_ou_date_manquante_ne_prouve_pas_la_couverture(self):
+        ancienne = fiche("a", depart="2026-11-24T23:59:00+00:00")
+        plus_recente = fiche("b", depart="2026-11-30T00:00:00+00:00")
+        for lignes in ([ancienne, plus_recente], [fiche("c", depart=None, etat="en_cours"), ancienne]):
+            lire = AsyncMock(side_effect=[
+                {"etat": "disponible", "suite": True, "impressions": lignes},
+                {"etat": "echange_limite"},
+            ])
+            jours, couverture = await lire_jours(lire, AUJOURDHUI, 7)
+            self.assertFalse(couverture)
+            self.assertEqual(lire.await_count, 2)
+            self.assertIsNone(jours[0]["impressions"])
 
     async def test_parcours_borne(self):
         lire = AsyncMock(return_value={"etat": "disponible", "suite": True, "impressions": []})
