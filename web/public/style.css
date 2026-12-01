@@ -462,9 +462,17 @@ body.reduire-animations .pile-element { transition: none; }
    ni heures masquées (règle « un écran sans défilement », 1er décembre 2026). */
 .md-heures { display: grid; grid-template-columns: repeat(var(--colonnes, 12), minmax(0, 1fr)); gap: 10px 2px; overflow: hidden; }
 .md-heure { flex: 1 1 0; width: auto; min-width: 0; }
-/* Identité Météo (étude iportail-7, fiche 10) : bleu ciel pour l'anneau de focus et les liens, lisible sur chaque ciel. */
+/* Identité Météo (étude iportail-7, fiche 10) : bleu ciel pour l'anneau de focus. Les liens gardent la couleur du texte
+   et se distinguent par leur soulignement : le bleu ciel serait illisible sur les ciels clairs (jour, neige). */
 .meteo-detail { --accent: #a4d7ff; --focus: #a4d7ff; }
-.meteo-detail a { color: var(--accent); }
+.meteo-detail a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+/* Tablette peu haute : les jours et les cartes ne se tassent jamais sous leur contenu ; si l'ensemble dépasse, la vue défile
+   (en dernier recours, même sans vigilance) plutôt que de rogner les dernières lignes. */
+@media (min-width: 760px) and (min-height: 560px) {
+  .meteo-detail .md-defile { overflow-y: auto; grid-template-rows: auto auto minmax(auto, 1fr) auto; }
+  .meteo-detail .md-defile > .md-carte:nth-of-type(2), .meteo-detail .md-defile > .md-blocs, .meteo-detail .md-jours { min-height: auto; }
+  .meteo-detail .md-defile > .md-blocs { grid-template-rows: repeat(3, minmax(min-content, 1fr)); }
+}
 
 /* Détail météo, tablette et grand écran : rien ne reste vide (la hauteur est partagée entre les jours et les cartes) */
 @media (min-width: 760px) and (min-height: 560px) {

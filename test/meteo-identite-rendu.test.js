@@ -25,10 +25,12 @@ test('Météo montre toutes les heures d’un coup et tient sur un écran en tab
   app.publique.on('request', (req, res) => {
     if (req.url === '/temoin-meteo') return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(
       '<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/app/jetons.css"><link rel="stylesheet" href="/app/style.css"><link rel="stylesheet" href="/app/apps-apparence.css"><body><main id="pages"></main></body></html>');
-    if (req.url === '/api/meteo') return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(METEO));
+    // ?sans-vigilance : vigilance non configurée, la vue affiche le lien vers la page officielle.
+    if (req.url === '/api/meteo') return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(
+      sansVigilance ? { ...METEO, vigilance: undefined, code: 0 } : METEO));
     return gerer(req, res);
   });
-  let navigateur;
+  let navigateur, sansVigilance = false;
   try {
     await new Promise((resolve) => app.publique.listen(0, '127.0.0.1', resolve));
     const origine = `http://127.0.0.1:${app.publique.address().port}`;
@@ -60,6 +62,30 @@ test('Météo montre toutes les heures d’un coup et tient sur un écran en tab
       if (width >= 800) assert.ok(m.scroll <= 1, `${ou} : tient sur un écran sans défilement (${m.scroll} px de trop) ${JSON.stringify(m)}`);
       assert.equal(m.accent, '#a4d7ff', `${ou} : accent bleu ciel`);
       assert.equal(m.focus, '#a4d7ff', `${ou} : anneau de focus bleu ciel`);
+      await evaluer('document.querySelector("#meteo-detail").close()');
+      await pause(200);
+    }
+    // Lien vers la vigilance officielle : couleur du texte et soulignement, lisible sur chaque ciel (même le plus clair).
+    // Tablette peu haute : rien n’est rogné ; si le contenu dépasse, la vue défile (même sans vigilance).
+    sansVigilance = true;
+    for (const [width, height] of [[1180, 820], [820, 560]]) {
+      await appeler('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+      await evaluer(`(async () => { const { ouvrirApp } = await import('/app/modules/meteo/meteo.js'); await ouvrirApp({ autorise: () => true }); })()`);
+      for (let i = 0; i < 100 && !(await evaluer('document.querySelector("#meteo-detail")?.open')); i++) await pause(30);
+      await pause(120);
+      const v = await evaluer(`(() => {
+        const d = document.querySelector('#meteo-detail'), defile = d.querySelector('.md-defile'), a = d.querySelector('.md-source a');
+        const coupes = [...d.querySelectorAll('.md-jour, .md-bloc')].filter((n) => { const r = n.getBoundingClientRect(), c = n.parentElement.closest('.md-carte, .md-blocs').getBoundingClientRect();
+          return r.bottom > c.bottom + 1; }).length;
+        return { lien: a && getComputedStyle(a).color, texte: a && getComputedStyle(a.parentElement).color, souligne: a && getComputedStyle(a).textDecorationLine,
+          coupes, deborde: defile.scrollHeight > defile.clientHeight + 1, defilement: getComputedStyle(defile).overflowY, jours: d.querySelectorAll('.md-jour').length };
+      })()`);
+      const ou = `${width}×${height} sans vigilance`;
+      assert.equal(v.lien, v.texte, `${ou} : le lien garde la couleur du texte`);
+      assert.match(v.souligne, /underline/, `${ou} : le lien est souligné`);
+      assert.equal(v.jours, 7, `${ou} : sept jours`);
+      assert.equal(v.coupes, 0, `${ou} : aucun jour ni carte rogné ${JSON.stringify(v)}`);
+      if (v.deborde) assert.equal(v.defilement, 'auto', `${ou} : la vue défile quand le contenu dépasse`);
       await evaluer('document.querySelector("#meteo-detail").close()');
       await pause(200);
     }
