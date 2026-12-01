@@ -45,3 +45,9 @@ Pour transférer les accès du coffre vers un volume neuf, suivre la procédure 
 Au démarrage du rôle privé ou unique, Iportail reprend le fichier historique des alias Lumières du rangement actif dans le coffre. Il compare l’empreinte du contenu relu avec celle du fichier et synchronise la copie chiffrée avant le retrait du fichier. Si une copie différente existe, si la source est invalide ou si le coffre est inaccessible, le fichier historique reste en place. Vérifiez le stockage avant de relancer. Aucune valeur d’alias ne paraît dans le diagnostic. Les alias repris entrent dans le fichier portable du coffre.
 
 Avant de mettre à jour l’image, créez la [sauvegarde chiffrée du volume](sauvegarde-volume.md). Pour revenir à une image qui lisait le JSON des alias, restaurez cette archive sur un autre volume selon la procédure ci-dessus. Vérifiez les groupes de lampes et le rattachement de leurs relevés avant de reprendre l’exploitation. Gardez à part la sauvegarde du volume après migration si des écritures plus récentes doivent être préservées.
+
+## Matériel client de l’Atelier 3D
+
+Le profil client et le lot MQTT que l’Atelier a déjà rangés dans le coffre sont inclus dans le fichier portable v2. Pour finir la reprise des fichiers historiques sur l’installation source, démarrer l’Atelier et vérifier son état avant d’exporter. L’import enregistre le matériel avec les autres ajouts dans le coffre chiffré de la cible. Au redémarrage, l’Atelier prépare les fichiers nécessaires au lecteur dans son espace temporaire privé.
+
+Pour annuler un import, revenir au volume cible d’avant l’import ou restaurer sa sauvegarde sur un autre volume. Pour revenir à une image antérieure qui lisait les fichiers historiques, utiliser la sauvegarde chiffrée faite avant leur reprise, avec l’image correspondante. Conserver les montages explicites et leurs fichiers à part.

@@ -7,7 +7,7 @@ import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync, renameSync, mkdirSync, rmSync } from 'node:fs';
 import { SERVICES_RETIRES_DU_PORTAIL } from '../../web/public/services-modele.js';
 import { cleCoffreBoutique } from '../catalogue/services-retires.js';
-import { CLE_MATERIEL_ATELIER3D, validerMaterielAtelier3d } from './coffre-materiel-atelier3d.js';
+import { CLE_MATERIEL_ATELIER3D, importMaterielBloque, materielsAtelier3dIdentiques, validerMaterielAtelier3d } from './coffre-materiel-atelier3d.js';
 import { CLE_ALIAS_LUMIERES, LIMITE_ALIAS_LUMIERES, aliasEncodesValides } from './sources/maison-alias.js';
 
 const NOM = /^[A-Z][A-Z0-9_]{2,63}$/;
@@ -53,7 +53,8 @@ export function creerCoffre({ dossier, env = process.env, journal = () => {}, va
   const valide = (nom) => typeof nom === 'string' && NOM.test(nom) && !variableRetiree(nom) &&
     nom !== CONTEXTE_AIDOT && nom !== CLE_MATERIEL_ATELIER3D && !STOCKAGE_AIDOT.has(nom) &&
     (SUFFIXES.test(nom) || FLUX_CAMERA.test(nom) || Object.hasOwn(REGLAGES_PRIVES_COFFRE, nom) || autorisees.has(nom));
-  const { coffre: fichier, coffreIllisible } = cheminsDonnees(dossier);
+  const chemins = cheminsDonnees(dossier);
+  const { coffre: fichier, coffreIllisible } = chemins;
   // Un coffre illisible (clé disparue, autre clé, fichier abîmé) n'est plus jamais écrasé : il est mis de côté sous
   // « coffre.illisible-<date>.json », récupérable si l'on retrouve la bonne clé (amélioration du 26 novembre 2026 ;
   // avant, une nouvelle clé était créée en silence et la première écriture effaçait tous les jetons saisis).
@@ -101,7 +102,7 @@ export function creerCoffre({ dossier, env = process.env, journal = () => {}, va
     valeurs = new Map();
   }
 
-  function ecrireLot(entrees, interne = false) {
+  function ecrireLot(entrees, { interne = false, materiel } = {}) {
     const prochaines = new Map(valeurs);
     let aEcrire = false;
     for (const [nom, valeur] of entrees) {
@@ -123,6 +124,14 @@ export function creerCoffre({ dossier, env = process.env, journal = () => {}, va
         aEcrire = true;
       }
     }
+    if (materiel !== undefined) {
+      validerMaterielAtelier3d(materiel);
+      if (JSON.stringify(prochaines.get(CLE_MATERIEL_ATELIER3D)) !== JSON.stringify(materiel)) {
+        if (!prochaines.has(CLE_MATERIEL_ATELIER3D) && prochaines.size >= MAX_VALEURS) throw new Error('Coffre plein');
+        prochaines.set(CLE_MATERIEL_ATELIER3D, structuredClone(materiel));
+        aEcrire = true;
+      }
+    }
     if (aEcrire) {
       sauver(prochaines);
       valeurs = prochaines;
@@ -133,22 +142,30 @@ export function creerCoffre({ dossier, env = process.env, journal = () => {}, va
   const contexteAiDot = Object.freeze({
     dossier, notifier: notifierAiDot,
     lire: (nom) => STOCKAGE_AIDOT.has(nom) ? valeurs.get(nom) : undefined,
-    ecrire: (nom, valeur) => ecrireLot([[nom, valeur]], true),
+    ecrire: (nom, valeur) => ecrireLot([[nom, valeur]], { interne: true }),
   });
   const lireMateriel = source => {
     const item = source.get(CLE_MATERIEL_ATELIER3D);
     return item === undefined ? null : structuredClone(validerMaterielAtelier3d(item));
   };
+  function etatImportMateriel(item) {
+    if (importMaterielBloque(dossier, chemins, env)) return 'conflits';
+    const actuel = lireMateriel(valeurs);
+    if (actuel === null) return 'ajouts';
+    return materielsAtelier3dIdentiques(actuel, item) ? 'identiques' : 'conflits';
+  }
   const materielAtelier3d = Object.freeze({
     lire: () => lireMateriel(valeurs),
     relire: () => lireMateriel(lireValeurs()),
-    ecrire(item) {
-      validerMaterielAtelier3d(item);
-      if (JSON.stringify(valeurs.get(CLE_MATERIEL_ATELIER3D)) === JSON.stringify(item)) return;
-      if (!valeurs.has(CLE_MATERIEL_ATELIER3D) && valeurs.size >= MAX_VALEURS) throw new Error('Coffre plein');
-      const prochaines = new Map(valeurs).set(CLE_MATERIEL_ATELIER3D, structuredClone(item));
-      sauver(prochaines);
-      valeurs = prochaines;
+    ecrire(materiel) {
+      validerMaterielAtelier3d(materiel);
+      ecrireLot([], { materiel });
+    },
+    etatImport: etatImportMateriel,
+    importer(entrees, materiel) {
+      validerMaterielAtelier3d(materiel);
+      if (etatImportMateriel(materiel) !== 'ajouts') throw new Error('Matériel client déjà configuré');
+      ecrireLot(entrees, { materiel });
     },
   });
   const interne = nom => nom === CLE_MATERIEL_ATELIER3D || STOCKAGE_AIDOT.has(nom);

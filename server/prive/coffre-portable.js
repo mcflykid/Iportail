@@ -1,14 +1,16 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, scrypt as calculerCle, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { REGLAGES_PRIVES_COFFRE } from './coffre.js';
+import { CLE_MATERIEL_ATELIER3D, validerMaterielAtelier3d } from './coffre-materiel-atelier3d.js';
 import { ACCES, adresseValide, VARIABLES_SALONS_DISCORD } from './acces.js';
 import { adresseRtsp } from './sources/go2rtc-embarque.js';
 import { origineAutorisee, origineService } from './sources/destinations.js';
 
 const scrypt = promisify(calculerCle);
 const FORMAT = 'iportail-coffre';
-const VERSION = 1;
-const CONTEXTE = Buffer.from(FORMAT + ':' + VERSION);
+const VERSION_ORDINAIRE = 1;
+const VERSION_MATERIEL = 2;
+const contexte = version => Buffer.from(FORMAT + ':' + version);
 const LIMITE_CLAIR = 1024 * 1024;
 export const LIMITE_ARCHIVE_COFFRE = Math.ceil(LIMITE_CLAIR / 3) * 4 + 256;
 export const LIMITE_REQUETE_COFFRE = LIMITE_ARCHIVE_COFFRE + 8192;
@@ -59,7 +61,7 @@ async function avecCle(phrase, sel, traiter) {
   }
 }
 
-async function chiffrer(contenu, phrase) {
+async function chiffrer(contenu, phrase, version) {
   const clair = Buffer.from(JSON.stringify(contenu));
   try {
     if (clair.length > LIMITE_CLAIR) throw erreur('Le contenu du coffre dépasse la taille maximale.');
@@ -67,9 +69,9 @@ async function chiffrer(contenu, phrase) {
     const iv = randomBytes(12);
     return await avecCle(phrase, sel, cle => {
       const c = createCipheriv('aes-256-gcm', cle, iv);
-      c.setAAD(CONTEXTE);
+      c.setAAD(contexte(version));
       const data = Buffer.concat([c.update(clair), c.final()]);
-      return JSON.stringify({ format: FORMAT, version: VERSION, sel: sel.toString('base64'), iv: iv.toString('base64'),
+      return JSON.stringify({ format: FORMAT, version, sel: sel.toString('base64'), iv: iv.toString('base64'),
         tag: c.getAuthTag().toString('base64'), data: data.toString('base64') });
     });
   } finally { clair.fill(0); }
@@ -80,7 +82,9 @@ async function dechiffrer(archive, phrase) {
   let fichier;
   try { fichier = JSON.parse(archive); } catch { throw archiveInvalide(); }
   if (!objet(fichier) || fichier.format !== FORMAT) throw archiveInvalide();
-  if (fichier.version !== VERSION) throw erreur('Version du fichier de coffre non prise en charge.');
+  if (![VERSION_ORDINAIRE, VERSION_MATERIEL].includes(fichier.version)) {
+    throw erreur('Version du fichier de coffre non prise en charge.');
+  }
   if (Object.keys(fichier).length !== 6) throw archiveInvalide();
   const sel = binaire(fichier.sel, 32);
   const iv = binaire(fichier.iv, 12);
@@ -92,11 +96,15 @@ async function dechiffrer(archive, phrase) {
     let morceau, clair;
     try {
       const d = createDecipheriv('aes-256-gcm', cle, iv);
-      d.setAAD(CONTEXTE);
+      d.setAAD(contexte(fichier.version));
       d.setAuthTag(tag);
       morceau = d.update(data);
       clair = Buffer.concat([morceau, d.final()]);
-      return JSON.parse(clair.toString('utf8'));
+      const contenu = JSON.parse(clair.toString('utf8'));
+      if (!objet(contenu) || Object.hasOwn(contenu, 'materielAtelier3d') !== (fichier.version === VERSION_MATERIEL)) {
+        throw archiveInvalide();
+      }
+      return contenu;
     } catch { throw archiveInvalide(); }
     finally { morceau?.fill(0); clair?.fill(0); }
   });
@@ -109,9 +117,11 @@ export function creerPortabiliteCoffre(coffre, env) {
       .map(({ variable }) => [variable, origineService(lireAdresse(variable))]));
   }
   function examiner(contenu, archive, secret) {
-    const { valeurs, destinations } = contenu ?? {};
-    if (!objet(valeurs) || !objet(destinations) || Object.keys(valeurs).length > 200) throw archiveInvalide();
-    const ajouts = [], identiques = [], conflits = [];
+    const { valeurs, destinations, materielAtelier3d } = contenu;
+    if (!objet(valeurs) || !objet(destinations) ||
+        Object.keys(valeurs).length + Number(materielAtelier3d !== undefined) > 200) throw archiveInvalide();
+    const plan = { ajouts: [], identiques: [], conflits: [] };
+    const { ajouts, identiques, conflits } = plan;
     const choisir = nom => Object.hasOwn(valeurs, nom) ? valeurs[nom] : lire(nom);
     const originesCible = origines(valeurs, choisir);
     if (Object.keys(destinations).length !== Object.keys(originesCible).length) throw archiveInvalide();
@@ -143,7 +153,14 @@ export function creerPortabiliteCoffre(coffre, env) {
       else if (coffre.lire(nom) === valeur) identiques.push(nom);
       else ajouts.push(nom);
     }
-    const plan = { ajouts, identiques, conflits: [...new Set(conflits)].sort() };
+    if (materielAtelier3d !== undefined) {
+      try { validerMaterielAtelier3d(materielAtelier3d); } catch { throw archiveInvalide(); }
+      const etat = coffre.materielAtelier3d.etatImport(materielAtelier3d);
+      plan[etat].push(CLE_MATERIEL_ATELIER3D);
+    }
+    ajouts.sort();
+    identiques.sort();
+    plan.conflits = [...new Set(conflits)].sort();
     const h = secret ? createHmac('sha256', secret).update(String(coffre.version())) : createHash('sha256');
     const empreinte = h.update(archive).update(JSON.stringify(plan)).digest('hex');
     return { ...plan, empreinte };
@@ -151,7 +168,11 @@ export function creerPortabiliteCoffre(coffre, env) {
   return {
     async exporter(phrase) {
       const valeurs = Object.fromEntries(coffre.noms().sort().filter(nom => transportable(nom) && coffre.nomValide(nom)).map(nom => [nom, coffre.lire(nom)]));
-      return { archive: await chiffrer({ valeurs, destinations: origines(valeurs, lire) }, phrase), nombre: Object.keys(valeurs).length };
+      const materielAtelier3d = coffre.materielAtelier3d?.lire();
+      const contenu = { valeurs, destinations: origines(valeurs, lire) };
+      if (materielAtelier3d) contenu.materielAtelier3d = materielAtelier3d;
+      const version = materielAtelier3d ? VERSION_MATERIEL : VERSION_ORDINAIRE;
+      return { archive: await chiffrer(contenu, phrase, version), nombre: Object.keys(valeurs).length + Number(!!materielAtelier3d) };
     },
     async apercu(archive, phrase, secret) {
       return examiner(await dechiffrer(archive, phrase), archive, secret);
@@ -165,7 +186,10 @@ export function creerPortabiliteCoffre(coffre, env) {
       }
       if (plan.conflits.length) throw erreur('Import impossible : conflit avec la configuration de cette installation.', 409);
       if (!autorise()) throw erreur('Session expirée.', 401);
-      if (plan.ajouts.length) coffre.ecrireLot(plan.ajouts.map(nom => [nom, contenu.valeurs[nom]]));
+      const entrees = plan.ajouts.filter(nom => nom !== CLE_MATERIEL_ATELIER3D).map(nom => [nom, contenu.valeurs[nom]]);
+      if (plan.ajouts.includes(CLE_MATERIEL_ATELIER3D)) {
+        coffre.materielAtelier3d.importer(entrees, contenu.materielAtelier3d);
+      } else if (entrees.length) coffre.ecrireLot(entrees);
       return plan;
     },
   };
