@@ -72,6 +72,13 @@ Au démarrage, Iportail reprend dans le coffre les définitions de connecteurs v
 
 Une image antérieure a besoin des fichiers originaux. Pour un retour, arrêtez les écritures et restaurez la [sauvegarde du volume d’origine](sauvegarde-volume.md) sur un volume séparé.
 
+
+## Fiches de filament de l’Atelier 3D
+
+Quand l’Atelier est actif, son lecteur reprend les réglages des fiches de `private/fiches-filament.json`. Il vérifie d’abord les photos sur le volume, puis la relecture du coffre. Une reprise interrompue garde le JSON d’origine. Ce fichier est retiré après vérification. Une fiche reste modifiable si sa photo manque ou est endommagée. Si une installation de destination possède encore le JSON historique, l’aperçu signale un conflit, y compris si l’Atelier est désactivé.
+
+Pour revenir à l’image antérieure, restaurez une [sauvegarde du volume d’origine](sauvegarde-volume.md). Cette image retrouve les fiches et les photos d’avant la reprise dans le JSON d’origine.
+
 Avant de mettre à jour l’image, créez la [sauvegarde chiffrée du volume](sauvegarde-volume.md). Pour revenir à une image qui lisait le JSON des alias, restaurez cette archive sur un autre volume selon la procédure ci-dessus. Vérifiez les groupes de lampes et le rattachement de leurs relevés avant de reprendre l’exploitation. Gardez à part la sauvegarde du volume après migration si des écritures plus récentes doivent être préservées.
 
 ## Favoris, styles et liens Fichiers

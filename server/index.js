@@ -139,7 +139,8 @@ export function creerApplication(opts = {}) {
   const contexteModules = { racine: racineModules, env, dossierDonnees, journal, versionWeb, versionPortail: paquet.version,
     lireAdresseFreebox: () => envSources.FREEBOX_URL,
     coffreAtelier3d: coffre?.materielAtelier3d,
-    coffreCompteAtelier3d: coffre && !existsSync(chemins.atelierCompte) ? coffre.compteAtelier3d : null };
+    coffreCompteAtelier3d: coffre && !existsSync(chemins.atelierCompte) ? coffre.compteAtelier3d : null,
+    coffreFilaments: coffre?.fichesFilament };
   const modules = creerModules({ ...contexteModules, manifestes, publicSeulement: role === 'public',
     desactives: new Set(etatCatalogue.desactives) });
   const catalogueApps = role === 'public' ? null : creerCatalogueApps({ dossierDonnees, racineModules, racineDistribution, env, journal,

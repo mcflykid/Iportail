@@ -239,6 +239,11 @@ export function creerPortabiliteCoffre(coffre, env, { dossier, compteHistorique 
           continue;
         }
       }
+      const historique = coffre.lireReglageHistorique?.(nom);
+      if (historique !== undefined && historique !== valeur) {
+        conflits.push(nom);
+        continue;
+      }
       if (CAMERA.test(nom)) {
         let adresse;
         try { adresse = adresseRtsp(valeur); } catch { throw archiveInvalide(); }
