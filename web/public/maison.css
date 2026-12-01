@@ -366,7 +366,7 @@ body.transparence-reduite .maison-detail-lampe { background: var(--detail-fond);
 
 /* Fond commun et commandes en verre sur les deux thèmes. */
 .maison-fenetre, body.sombre .maison-fenetre {
-  --ios-hauteur-accueil: 44px;
+  --ios-hauteur-accueil: var(--cible-tactile, 44px);
   --fond-carte: var(--ios-groupe);
   --texte: var(--ios-texte);
   --texte-secondaire: var(--ios-secondaire);
@@ -422,7 +422,7 @@ body.reduire-animations .maison-titre h1 { transition: none; }
 }
 
 /* Audit widgets (25 novembre 2026) : zones tactiles de Maison à 44 px au moins (onglets, filtres, scènes, lampes, interrupteurs, sélecteur de période). */
-.maison-fenetre .maison-onglets button { min-height: 44px; }
+.maison-fenetre .maison-onglets button { min-height: var(--cible-tactile, 44px); }
 .maison-fenetre :is(.maison-pastille, .maison-scene, .maison-lumiere-corps) { min-height: 44px; }
 .maison-fenetre .maison-bascule { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
 .maison-fenetre .maison-contenu select { min-height: 44px; }
