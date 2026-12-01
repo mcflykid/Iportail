@@ -40,6 +40,12 @@ Pour revenir à l’image d’origine après un essai Compose, conserver la réf
 
 Pour transférer les accès du coffre vers un volume neuf, suivre la procédure [réinstaller depuis un export du coffre](installation.md#réinstaller-depuis-un-export-du-coffre). La migration de rangement conserve le volume et ses données à l’identique.
 
+## Accès d’intégration fournis par le serveur
+
+Au démarrage, les accès configurés pour Xbox, PlayStation, Freebox, Hue, AiDot, MyElectricalData et les flux RTSP nommés sont repris dans le coffre lorsqu’ils y manquent. La reprise accepte les variables directes et leurs fichiers montés `*_FILE`. Elle garde les valeurs déjà saisies dans le coffre. Les montages et les listes d’origines autorisées restent sous le contrôle de l’exploitant.
+
+Vérifier l’export et l’import sur un volume d’essai avant de retirer les doublons de la configuration du conteneur. Conserver une sauvegarde chiffrée et la configuration antérieure pour le retour arrière. Iportail lit les sources montées et laisse leurs fichiers à l’exploitant.
+
 ## Alias privés Maison
 
 Au démarrage du rôle privé ou unique, Iportail reprend le fichier historique des alias Lumières du rangement actif dans le coffre. Il compare l’empreinte du contenu relu avec celle du fichier et synchronise la copie chiffrée avant le retrait du fichier. Si une copie différente existe, si la source est invalide ou si le coffre est inaccessible, le fichier historique reste en place. Vérifiez le stockage avant de relancer. Aucune valeur d’alias ne paraît dans le diagnostic. Les alias repris entrent dans le fichier portable du coffre.

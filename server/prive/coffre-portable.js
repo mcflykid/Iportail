@@ -7,6 +7,7 @@ import { REGLAGES_PRIVES_COFFRE } from './coffre.js';
 import { ACCES, adresseValide, VARIABLES_SALONS_DISCORD } from './acces.js';
 import { adresseRtsp } from './sources/go2rtc-embarque.js';
 import { origineAutorisee, origineService } from './sources/destinations.js';
+import { ACCES_FOURNIS_PAR_SERVEUR } from './reprendre-acces.js';
 
 const scrypt = promisify(calculerCle);
 const FORMAT = 'iportail-coffre';
@@ -17,9 +18,8 @@ export const LIMITE_ARCHIVE_COFFRE = Math.ceil(LIMITE_CLAIR / 3) * 4 + 256;
 export const LIMITE_REQUETE_COFFRE = LIMITE_ARCHIVE_COFFRE + 8192;
 const PARAMETRES = { N: 2 ** 17, r: 8, p: 1, maxmem: 160 * 1024 * 1024 };
 export const VARIABLES_COFFRE = Object.freeze([...Object.values(ACCES).flat().map(c => c.variable),
-  'PSN_REFRESH_ORIGINE', ...VARIABLES_SALONS_DISCORD]);
-const VARIABLES_TRANSPORTABLES = new Set([...VARIABLES_COFFRE,
-  'AIDOT_CONFIGURATION_TOKEN', 'FREEBOX_APP_TOKEN', 'HUE_APP_KEY', 'PSN_REFRESH_TOKEN', 'XBOX_REFRESH_TOKEN']);
+  'PSN_REFRESH_ORIGINE', ...VARIABLES_SALONS_DISCORD, ...ACCES_FOURNIS_PAR_SERVEUR]);
+const VARIABLES_TRANSPORTABLES = new Set([...VARIABLES_COFFRE, 'AIDOT_CONFIGURATION_TOKEN']);
 const CAMERA = /^CAMERA_[A-Z][A-Z0-9_]{0,23}_RTSP$/;
 const NOMS_DYNAMIQUES = /^(?:BOUTIQUE_[A-F0-9]{20}_TOKEN|RESEAU_NOM_[A-Z0-9_]+_KEY)$/;
 const transportable = nom => VARIABLES_TRANSPORTABLES.has(nom) || Object.hasOwn(REGLAGES_PRIVES_COFFRE, nom) ||
