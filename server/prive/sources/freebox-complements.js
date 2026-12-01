@@ -1,3 +1,5 @@
+import { isIP } from 'node:net';
+
 // Projections de Freebox OS. Les libellés et listes envoyés au navigateur sont bornés.
 
 export const listeFreebox = (v, max) => Array.isArray(v) ? v.slice(0, max).filter((x) => x && typeof x === 'object') : [];
@@ -179,13 +181,36 @@ export function dhcpFreebox(config, statiques, dynamiques, texte) {
   });
 }
 
-export function redirectionsFreebox(r) {
-  return listeFreebox(r, 32).flatMap((p) => {
+const adresseSource = v => typeof v === 'string' && isIP(v) ? v : null;
+
+export function redirectionsFreebox(r, texte) {
+  return listeFreebox(r, 48).flatMap(p => {
     const destination = ipPrivee(p.lan_ip), debut = port(p.wan_port_start), local = port(p.lan_port);
     const protocole = etat(p.ip_proto, { tcp: 'TCP', udp: 'UDP' });
-    return destination && debut && local && protocole
-      ? [champsFreebox({ destination, debut, fin: port(p.wan_port_end), local, protocole, active: bool(p.enabled) })] : [];
+    return destination && debut && local && protocole ? [champsFreebox({
+      destination, debut, fin: port(p.wan_port_end), local, protocole, active: bool(p.enabled),
+      source: adresseSource(p.src_ip), commentaire: texte(p.comment),
+    })] : [];
   });
+}
+
+export function dmzFreebox(r) {
+  return propre(champsFreebox({ actif: bool(r?.enabled), destination: ipPrivee(r?.ip) }));
+}
+
+export function upnpFreebox(config, releves, texte) {
+  const regles = listeFreebox(releves, 48).flatMap(p => {
+    const destination = ipPrivee(p.int_ip), externe = port(p.ext_port), local = port(p.int_port);
+    const protocole = etat(p.proto, { tcp: 'TCP', udp: 'UDP' });
+    return p.enabled === true && destination && externe && local && protocole ? [champsFreebox({
+      destination, externe, local, protocole, source: adresseSource(p.ext_src_ip),
+      description: texte(p.desc), restant: mesure(p.remaining, 0, Number.MAX_SAFE_INTEGER),
+    })] : [];
+  });
+  return propre(champsFreebox({
+    actif: bool(config?.enabled), version: [1, 2].includes(config?.version) ? config.version : null,
+    regles: Array.isArray(releves) ? regles : null,
+  }));
 }
 
 export function maisonFreebox(noeuds, securite, texte) {

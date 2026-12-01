@@ -1,4 +1,5 @@
 import { vueDhcp } from './dhcp.js';
+import { vueRedirections } from './redirections.js';
 import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
 import { creerVueSwitch } from './switch.js';
 import { el, svg, jsonGet } from '/app/dom.js';
@@ -68,10 +69,6 @@ function rubriques(nom, { resume = {}, details = {}, appareil = {} }) {
     ];
   }
   if (nom === 'Appels') return [tableau('Journal des appels', details.appels, appels, 'Aucun appel accessible.')];
-  if (nom === 'Redirections') return [tableau('Redirections de ports', details.redirections?.map(r => ({
-    protocole: r.protocole, port: r.debut === r.fin || r.fin == null ? r.debut : r.debut + '–' + r.fin,
-    destination: r.destination + ':' + r.local, active: r.active === true ? 'Active' : r.active === false ? 'Désactivée' : '—',
-  })), [['protocole', 'Protocole'], ['port', 'Port externe'], ['destination', 'Destination'], ['active', 'État']], 'Aucune redirection accessible.')];
   const maison = details.maison ?? {};
   return [
     { ...mesures('Alarme', [['État', texte(maison.alarme, 'État non disponible')]]),
@@ -169,6 +166,10 @@ export async function ouvrirFreebox({ autorise = () => document.body.classList.c
     liberer();
     if (selection === 'Switch') {
       contenu.replaceChildren(el('h2', { texte: selection }), vueSwitch.noeud);
+      return;
+    }
+    if (selection === 'Redirections') {
+      contenu.replaceChildren(el('h2', { texte: selection }), vueRedirections(donnees.details));
       return;
     }
     if (selection === 'Réseau') {
