@@ -1,5 +1,16 @@
 # Notes de version
 
+## 0.2.30
+
+- **Ventilation de l’Atelier 3D.** Suivez la vitesse des ventilateurs quand l’imprimante la transmet. (#245)
+- **Températures de l’Atelier 3D.** Consultez les températures mesurées, les températures demandées par l’imprimante et leur évolution sur les courbes. (#247)
+- **Erreurs de l’imprimante.** Les erreurs signalées par la machine sont visibles dans l’Atelier. (#249)
+- **Fichiers de l’Atelier 3D.** Parcourez les dossiers et les fichiers du Cloud Anycubic. (#262)
+- **Recherche dans Actualités.** La recherche dans les titres et les résumés utilise un nouvel index. Iportail le construit à la première ouverture de la base existante. (#261)
+- **Filtres et abonnements Actualités.** Enregistrez vos filtres dans l’espace privé et importez une liste d’abonnements depuis un fichier OPML. (#263, #269)
+- **Apparence.** Le portail, les apps et les widgets partagent les mêmes réglages visuels pour rendre l’ensemble plus cohérent. (#266)
+- **Entretien du portail.** De nouveaux tests vérifient les fonctions disponibles selon le rôle et les modules installés. Iportail utilise un point commun pour retrouver ses fichiers de données à leur emplacement habituel. (#267, #268)
+
 ## 0.2.29
 
 - **Widgets.** Les mesures compatibles s’actualisent à un rythme partagé qui peut descendre à cinq secondes. Le widget Sonarr sollicite moins le service lorsque ses statistiques suffisent. (#145, #176)
