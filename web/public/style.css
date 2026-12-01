@@ -2799,6 +2799,23 @@ body[data-icones="sombre"] :where(#pages) .classement .rangs li > div:not(.affic
   scroll-padding-block: 18px;
 }
 .actualites-liste { max-width: 1260px; margin-inline: auto; }
+.actualites-recherche:not([hidden]) {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) 44px; align-items: center;
+  max-width: 1260px; min-height: 44px; margin: 0 auto 18px; padding-inline-start: 12px;
+  border: 1px solid var(--actu-bord); border-radius: 12px; background: var(--actu-volet);
+}
+.actualites-recherche svg { width: 20px; height: 20px; color: var(--actu-discret); }
+.actualites-recherche input {
+  min-width: 0; min-height: 44px; padding-inline: 8px; border: 0; border-radius: 8px;
+  background: transparent; color: inherit; font: inherit; font-size: max(16px, 1em);
+}
+.actualites-recherche input::placeholder { color: var(--actu-discret); opacity: 1; }
+.actualites-fenetre .actualites-recherche input:focus-visible { outline-offset: -2px; }
+.actualites-recherche input::-webkit-search-cancel-button { display: none; }
+.actualites-fenetre .actualites-recherche button {
+  width: 44px; padding: 0; background: transparent;
+}
+.actualites-recherche button svg { display: block; margin-inline: auto; }
 .actualites-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .55em; margin-block: 0 20px; }
 .actualites-titre-page { justify-content: space-between; }
 .actualites-titre-page h2 { margin: 0; font-size: clamp(1.65em, 4.5cqi, 2.9em); line-height: 1.07; overflow-wrap: anywhere; }

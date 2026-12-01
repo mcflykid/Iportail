@@ -86,7 +86,7 @@ export function creerMoteur({ dossier, horloge = Date.now, telecharger = telecha
     const articles = base.lister(filtres, PAGE + 1, page);
     const { sources, categories } = base.reglages();
     const nonLus = base.compter();
-    const selection = filtres.source !== undefined || filtres.categorie !== undefined || filtres.filtre === 'favoris';
+    const selection = filtres.source !== undefined || filtres.categorie !== undefined || filtres.filtre === 'favoris' || filtres.recherche;
     return { articles: articles.slice(0, PAGE).map(presenterArticle), suivante: articles.length > PAGE, nonLus,
       nonLusSelection: selection ? base.compter(filtres) : nonLus,
       sources: sources.filter((s) => s.visible && !s.categorieMasquee).map(({ id, titre, categorie }) => ({ id, titre, categorie, logoId: publication.identifiantLogo(id) })),
