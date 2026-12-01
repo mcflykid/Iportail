@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
+import { PROFILS_ACE } from './portail/profils-ace.js';
 
 const REFERENCE = /^[a-f0-9]{32}$/;
 const SESSION = /^[a-f0-9]{64}$/;
@@ -7,12 +8,17 @@ const ACTIONS = new Map([
   ['reprise', new Set(['en_pause'])],
   ['arreter', new Set(['en_cours', 'en_pause', 'prechauffage', 'nivellement'])],
 ]);
-export const ACTIONS_REGLAGE_ACE = new Set(['secher', 'arreter-sechage', 'activer-relais', 'desactiver-relais']);
+export const ACTIONS_REGLAGE_ACE = new Set(['secher', 'arreter-sechage', 'activer-relais', 'desactiver-relais', 'modifier-bobine']);
 export const ACTIONS_FILAMENT = new Set(['charger', 'decharger']);
 export const emplacementAdmis = valeur => Number.isInteger(valeur) && valeur >= 1 && valeur <= 4;
+export function choixBobineAdmis(choix) {
+  return choix && Object.keys(choix).length === 2 && emplacementAdmis(choix.emplacement) &&
+    typeof choix.profil === 'string' && Object.hasOwn(PROFILS_ACE, choix.profil);
+}
 export const SAISIES = new Map([
   ['arreter', 'ARRÊTER'], ['lancer', 'PLATEAU DÉGAGÉ'],
   ['charger', 'CHARGER'], ['decharger', 'DÉCHARGER'],
+  ['modifier-bobine', 'CONFIGURER'],
   ['activer-relais', 'ACTIVER'], ['desactiver-relais', 'DÉSACTIVER'],
   ['secher', 'SÉCHER'], ['arreter-sechage', 'ARRÊTER LE SÉCHAGE'],
 ]);
@@ -75,6 +81,10 @@ export class ControleCommandes {
       }
       if ((action === 'charger' && !emplacementAdmis(reference)) ||
           (action === 'decharger' && reference !== undefined)) refuser('confirmation_invalide');
+      if (action === 'modifier-bobine') {
+        if (!choixBobineAdmis(reference)) refuser('confirmation_invalide');
+        reference = { emplacement: reference.emplacement, profil: reference.profil };
+      }
       if (this.#prevolEnCours) refuser('commande_en_cours');
       this.#prevolEnCours = true;
       try { etat = await this.lireEtat(action, reference); }
@@ -94,6 +104,7 @@ export class ControleCommandes {
     this.#tickets.set(cle, { action, session, imprimante, tache, creeA, reference, preuve });
     const ticket = { jeton: cle, imprimante };
     if (action === 'lancer') return { ...ticket, fichier, bobines };
+    if (action === 'modifier-bobine') return { ...ticket, modele, emplacement, matiere, couleurs };
     if (reglageAce) return { ...ticket, modele, temperature, duree };
     if (filament) return { ...ticket, modele, emplacement, matiere, couleurs };
     return ticket;
@@ -132,7 +143,7 @@ export class ControleCommandes {
         if (ACTIONS.has(action)) ordre.tache = tache;
         else ordre.preuve = choix.preuve;
         if (action === 'lancer') ordre.reference = choix.reference;
-        if (ACTIONS_FILAMENT.has(action)) ordre.choix = choix.reference ?? null;
+        if (ACTIONS_FILAMENT.has(action) || action === 'modifier-bobine') ordre.choix = choix.reference ?? null;
         const reponse = await this.transmettre(ordre);
         if (reponse === 'acceptee' || reponse === 'rejetee') resultat = reponse;
       } catch {

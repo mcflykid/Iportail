@@ -52,6 +52,10 @@ L’accusé Cloud figure dans le journal. Le lecteur attend un rapport de fin co
 
 **ACE et filaments** indique le dernier état de remplacement automatique déclaré par le boîtier. Quand les commandes sont activées, un ACE Pro ou ACE 2 Pro unique et une Kobra au repos permettent d’agir sur un état frais et explicite. Saisissez `ACTIVER` ou `DÉSACTIVER` à la confirmation. Le lecteur revérifie l’état avant l’ordre. Le journal indique l’accusé d’Anycubic. Le relevé suivant affiche l’état déclaré, et le comportement de la machine en fin de bobine reste à vérifier sur matériel.
 
+### Emplacement sans RFID
+
+Sur une Kobra au repos avec un ACE unique, **Configurer un emplacement** propose les bobines manuelles identifiées par un relevé frais et hors du trajet chargé. Choisissez un emplacement puis l’un des quatre profils proposés, PLA ou PETG en noir ou blanc. Saisissez `CONFIGURER` après avoir vérifié le profil affiché. Le lecteur refuse une bobine RFID ou une identification inconnue et revérifie le boîtier et l’emplacement avant l’ordre. La carte affiche le dernier profil relevé par la machine.
+
 ## Fonctions de l’atelier historique
 
 | Fonction historique | Dans cette version |

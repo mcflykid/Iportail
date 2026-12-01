@@ -444,7 +444,7 @@ test('les commandes sont privées, protégées et désactivées par défaut', as
   assert.equal((await envoyer(admin, route + 'commandes/lancer/preparer', autorise)).status, 409);
   assert.equal((await envoyer(admin, route + 'commandes/lancer/preparer')).status, 401);
   assert.equal((await envoyer(admin, route + 'commandes/factice/preparer', autorise)).status, 404);
-  for (const action of ['secher', 'arreter-sechage', 'charger', 'decharger', 'activer-relais', 'desactiver-relais']) {
+  for (const action of ['secher', 'arreter-sechage', 'charger', 'decharger', 'activer-relais', 'desactiver-relais', 'modifier-bobine']) {
     const sechage = route + 'commandes/' + action + '/preparer';
     assert.equal((await envoyer(publique, sechage, autorise)).status, 405);
     assert.equal((await envoyer(admin, sechage)).status, 401);
@@ -461,6 +461,12 @@ test('la passerelle rejette les paramètres et le corps hors contrat avant tout 
   const autorise = { ...headers, Origin: admin, 'X-CSRF': csrf, 'Content-Type': 'application/json' };
   const preparer = route + 'commandes/pause/preparer';
   const confirmer = route + 'commandes/confirmer';
+  for (const choix of [{ emplacement: 1, profil: 'libre' }, { emplacement: 5, profil: 'pla-blanc' },
+    { emplacement: 1, profil: 'pla-blanc', couleur: '#FFFFFF' }]) {
+    assert.equal((await fetch(admin + route + 'commandes/modifier-bobine/preparer', {
+      method: 'POST', headers: autorise, body: JSON.stringify(choix),
+    })).status, 400);
+  }
   assert.equal((await fetch(admin + preparer + '?imprimante=fictive', {
     method: 'POST', headers: autorise,
   })).status, 400);

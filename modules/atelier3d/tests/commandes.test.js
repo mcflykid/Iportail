@@ -187,3 +187,23 @@ test('le remplacement automatique exige une saisie et journalise une action sans
   }
   assert.equal(transmissions.length, 2);
 });
+
+test('la configuration ACE lie le profil et l’emplacement au jeton de confirmation', async () => {
+  const preuve = 'd'.repeat(32);
+  const choix = { emplacement: 2, profil: 'pla-blanc' };
+  const { controle, transmissions } = fixture({ lireEtat: async (action, reference) => {
+    assert.equal(action, 'modifier-bobine');
+    assert.deepEqual(reference, choix);
+    return { imprimante, preuve, modele: 'ACE 2 Pro', emplacement: 2, matiere: 'PLA', couleurs: ['#FFFFFF'] };
+  } });
+  for (const reference of [{ ...choix, profil: 'inconnu' }, { ...choix, emplacement: 9 }, { ...choix, couleur: '#FFFFFF' }]) {
+    await assert.rejects(() => controle.preparer('modifier-bobine', session, reference), { code: 'confirmation_invalide' });
+  }
+  const plan = await controle.preparer('modifier-bobine', session, choix);
+  assert.deepEqual([plan.emplacement, plan.matiere, plan.couleurs], [2, 'PLA', ['#FFFFFF']]);
+  await assert.rejects(() => controle.executer(plan.jeton, session), { code: 'confirmation_invalide' });
+  assert.equal(transmissions.length, 0);
+  const planConfirme = await controle.preparer('modifier-bobine', session, choix);
+  assert.equal(await controle.executer(planConfirme.jeton, session, 'CONFIGURER'), 'acceptee');
+  assert.deepEqual(transmissions, [{ action: 'modifier-bobine', imprimante, preuve, choix, expireA: 160_000 }]);
+});

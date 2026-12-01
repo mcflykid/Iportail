@@ -48,6 +48,7 @@ from anycubic_cloud_api.models.auth import AnycubicAuthMode
 from apercu_impression import telecharger_apercu, url_apercu
 from archives_thermiques import ArchivesThermiques
 from consultation_fichiers import LIMITE_OCTETS, origine_stockage, ouvrir_telechargement, url_telechargement
+from emplacement_ace import prevol_emplacement, profil_admis
 from etat_impression import PHASES_ACTIVES, TERMINAUX
 from envoi_fichier_cloud import MAX_OCTETS, deposer, envoyer_octets, fichier_prive, nom_gcode, recevoir
 from fiches_filament import FABRICANT, ID as ID_FICHE_FILAMENT, TAILLE_REQUETE, FichesFilament
@@ -61,7 +62,7 @@ from journal_commandes import JournalCommandes
 from lancement_cloud import prevol
 from parc import ParcMachines
 from pilotage import (PHASES_PILOTABLES, identifiant, lire_details, lire_fiche_cloud, lire_stockage,
-                      modifier_stockage, transmettre_commande, transmettre_filament, transmettre_lancement, transmettre_relais,
+                      modifier_stockage, transmettre_commande, transmettre_emplacement, transmettre_filament, transmettre_lancement, transmettre_relais,
                       transmettre_sechage)
 from releves import MODELES_KOBRA, Releves, date, chiffre, objet
 from relais_ace import ETATS_AVANT_RELAIS, prevol_relais
@@ -1015,7 +1016,17 @@ class Suivi:
                 self.client._cloud_request_budget.defer(erreur.retry_after)
                 return "incertaine"
 
-    def reglage_ace_mqtt_compatible(self, action, depuis):
+    def reglage_ace_mqtt_compatible(self, action, depuis, choix, contexte):
+        if action == "modifier-bobine":
+            seuil = (datetime.fromisoformat(depuis) - timedelta(seconds=15)).isoformat(
+                timespec="milliseconds").replace("+00:00", "Z")
+            boite = self.releves.ace.get(0, {})
+            bobine = boite.get("emplacements", {}).get(choix["emplacement"], {})
+            charge = boite.get("mesures", {}).get("emplacement_charge", {})
+            mesures = [(charge, contexte["charge"])]
+            mesures.extend((bobine.get(champ, {}), valeur) for champ, valeur in contexte["bobine"].items())
+            return all(mesure.get("source") != "cloud_mqtt" or mesure["horodatage"] < seuil
+                       or mesure["valeur"] == valeur for mesure, valeur in mesures)
         if action in ETATS_AVANT_RELAIS:
             champ, attendu = "relais", ETATS_AVANT_RELAIS[action]
             # Un état MQTT récent peut être plus fiable qu’un détail Cloud en retard.
@@ -1030,32 +1041,42 @@ class Suivi:
                 return False
         return True
 
-    async def lire_reglage_ace(self, action, depuis):
-        if (not isinstance(action, str) or action not in (ETATS_AVANT_SECHAGE.keys() | ETATS_AVANT_RELAIS.keys())
+    async def lire_reglage_ace(self, action, depuis, choix):
+        if (not isinstance(action, str)
+                or action not in (ETATS_AVANT_SECHAGE.keys() | ETATS_AVANT_RELAIS.keys() | {"modifier-bobine"})
+                or (not profil_admis(choix) if action == "modifier-bobine" else choix is not None)
                 or not self.lancement_disponible()):
-            raise ValueError("Imprimante indisponible")
+            raise ValueError("Imprimante ou réglage indisponible")
         async with asyncio.timeout(23):
             cible, detail = await self.lire_machine_pour_prevol(self.cible[0])
-        if not self.lancement_disponible() or not self.reglage_ace_mqtt_compatible(action, depuis):
+        if action == "modifier-bobine":
+            plan = prevol_emplacement(choix, cible, detail)
+        else:
+            calculer = prevol_relais if action in ETATS_AVANT_RELAIS else prevol_sechage
+            plan = calculer(action, cible, detail)
+        if not self.lancement_disponible() or not self.reglage_ace_mqtt_compatible(action, depuis, choix, plan["contexte"]):
             raise ValueError("État modifié")
-        calculer = prevol_relais if action in ETATS_AVANT_RELAIS else prevol_sechage
-        plan = calculer(action, cible, detail)
-        contenu = json.dumps([action, self.selection, self.client.revision, plan], sort_keys=True)
+        contenu = json.dumps([action, choix, self.selection, self.client.revision, plan], sort_keys=True)
         preuve = hashlib.blake2s(contenu.encode(), key=self.cle_reglage_ace, digest_size=16).hexdigest()
-        plan.pop("contexte")
         return {"imprimante": self.selection, "preuve": preuve, **plan}
 
-    async def preparer_reglage_ace(self, action):
+    async def preparer_reglage_ace(self, action, choix=None):
         async with self.lock:
             try:
-                return await self.lire_reglage_ace(action, date())
+                plan = await self.lire_reglage_ace(action, date(), choix)
+                plan.pop("contexte")
+                return plan
             except Exception:
                 return {}
 
     async def executer_reglage_ace(self, ordre):
         async with self.lock:
             expire = ordre.get("expireA")
-            if (set(ordre) != {"action", "imprimante", "preuve", "expireA"}
+            champs = {"action", "imprimante", "preuve", "expireA"}
+            choix = ordre.get("choix")
+            if ordre.get("action") == "modifier-bobine":
+                champs.add("choix")
+            if (set(ordre) != champs
                     or ordre["imprimante"] != self.selection or type(expire) is not int
                     or not 0 < expire - time.time() * 1000 <= 60_000
                     or not self.lancement_disponible()):
@@ -1067,7 +1088,7 @@ class Suivi:
             }
             depuis = date()
             try:
-                plan = await self.lire_reglage_ace(action, depuis)
+                plan = await self.lire_reglage_ace(action, depuis, choix)
                 if plan["preuve"] != ordre["preuve"]:
                     return "rejetee"
                 if (imprimante, action) in self.derniers_reglages_ace or len(self.derniers_reglages_ace) >= 64:
@@ -1077,10 +1098,12 @@ class Suivi:
             except Exception:
                 return "rejetee"
             if (not self.lancement_disponible() or time.monotonic() - verifie > 5 or time.time() * 1000 >= expire
-                    or not self.reglage_ace_mqtt_compatible(action, depuis)):
+                    or not self.reglage_ace_mqtt_compatible(action, depuis, choix, plan["contexte"])):
                 return "rejetee"
             self.derniers_reglages_ace[imprimante, action] = time.monotonic()
             try:
+                if action == "modifier-bobine":
+                    return await transmettre_emplacement(self.entetes_pilotage(), imprimante, choix)
                 transmettre = transmettre_relais if action in ETATS_AVANT_RELAIS else transmettre_sechage
                 return await transmettre(self.entetes_pilotage(), action, imprimante)
             except AnycubicRateLimited as erreur:
@@ -1302,9 +1325,10 @@ async def application():
 
         async def prevol_reglage_ace(req):
             corps = objet(await req.json())
-            if set(corps) != {"action"}:
+            champs = {"action", "choix"} if corps.get("action") == "modifier-bobine" else {"action"}
+            if set(corps) != champs:
                 raise web.HTTPBadRequest()
-            return web.json_response(await suivi.preparer_reglage_ace(corps["action"]))
+            return web.json_response(await suivi.preparer_reglage_ace(corps["action"], corps.get("choix")))
 
         async def executer_reglage_ace(req):
             ordre = objet(await req.json())

@@ -8,7 +8,7 @@ import { setTimeout as attendre } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { pipeline } from 'node:stream/promises';
 import { repondreJson, repondreErreur, lireJson } from '../../server/securite.js';
-import { ACTIONS_FILAMENT, ACTIONS_REGLAGE_ACE, ControleCommandes, emplacementAdmis, SAISIES } from './commandes.mjs';
+import { ACTIONS_FILAMENT, ACTIONS_REGLAGE_ACE, choixBobineAdmis, ControleCommandes, emplacementAdmis, SAISIES } from './commandes.mjs';
 import { decrireReleve, FRAICHEUR_S } from './qualite.mjs';
 
 const PRE = '/admin/api/prive/atelier3d/';
@@ -265,7 +265,8 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
     actif: commandesActives,
     lireEtat(action, reference) {
       if (action === 'lancer') return appelerCommande('/pilotage/prevol-cloud', { reference });
-      if (ACTIONS_REGLAGE_ACE.has(action)) return appelerCommande('/pilotage/prevol-reglage-ace', { action });
+      if (ACTIONS_REGLAGE_ACE.has(action)) return appelerCommande('/pilotage/prevol-reglage-ace',
+        { action, ...(action === 'modifier-bobine' && { choix: reference }) });
       if (ACTIONS_FILAMENT.has(action)) return appelerCommande('/pilotage/prevol-filament', { action, choix: reference ?? null });
       return appelerCommande('/pilotage/etat', { action });
     },
@@ -297,6 +298,11 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
           if (!corps || Object.keys(corps).length !== 1 || typeof corps.reference !== 'string'
               || !/^[a-f0-9]{32}$/.test(corps.reference)) return repondreErreur(res, 400);
           return repondreJson(res, 200, await commandes.preparer('lancer', sessionId, corps.reference), cache);
+        }
+        if (action === 'commandes/modifier-bobine/preparer') {
+          const corps = await lireJson(req, 128);
+          if (!choixBobineAdmis(corps)) return repondreErreur(res, 400);
+          return repondreJson(res, 200, await commandes.preparer('modifier-bobine', sessionId, corps), cache);
         }
         if (action === 'commandes/charger/preparer') {
           const corps = await lireJson(req, 128);

@@ -89,6 +89,7 @@ try {
         const page = await contexte.newPage();
         let fluxMqtt, commandesActives = false, journalCommandes = [], bloquerJournal = false;
         let preparerCommande, phaseCommande, sechageAce, relaisAce, operationFilament, filamentCharge, detailActif;
+        let bobineManuelle = false;
         await page.clock.setFixedTime(new Date(maintenant));
         const ecritures = [], erreurs = [], pagesLues = [], periodesLues = [];
         const ficheFabricant = { id: 'fab-' + 'a'.repeat(32), nom: 'PLA Basic', conseil: '45–50 °C pendant 6–8 h' };
@@ -248,7 +249,10 @@ try {
                 identification: mesure({ etat: 'exact', id: ficheFabricant.id, nom: ficheFabricant.nom, sku: 'AHPLBK-105' }, recent),
                 quantite_pct: { ...mesure(0, recent), source: 'cloud_mqtt' },
               } },
-              { numero: 2, mesures: { occupation: mesure('vide', recent) } },
+              { numero: 2, mesures: bobineManuelle ? {
+                occupation: mesure('occupe', recent), identification: mesure({ etat: 'manuel' }, recent),
+                matiere: mesure('PETG', recent), couleurs: mesure(['#000000'], recent),
+              } : { occupation: mesure('vide', recent) } },
             ] : [] }, ...(selection && !sechageAce ? [{ numero: 3, modele: 'ACE 2 Pro',
               mesures: { sechage: mesure('en_cours', recent) },
               emplacements: [{ numero: 1, mesures: {
@@ -282,6 +286,12 @@ try {
               emplacement: 1, matiere: 'PLA', couleurs: ['#0C2D62'],
             } });
           }
+          if (action === 'commandes/modifier-bobine/preparer') {
+            preparerCommande = 'modifier-bobine';
+            assert.deepEqual(corps, { emplacement: 2, profil: 'pla-blanc' });
+            return route.fulfill({ json: { jeton: 'd'.repeat(32), imprimante: id, modele: 'ACE 2 Pro',
+              emplacement: 2, matiere: 'PLA', couleurs: ['#FFFFFF'] } });
+          }
           if (action === 'commandes/lancer/preparer') {
             assert.ok([id, fichierDepose].includes(corps?.reference));
             if (attentePrevol) await attentePrevol;
@@ -293,6 +303,7 @@ try {
           if (action === 'commandes/confirmer') {
             const saisie = { arreter: 'ARRÊTER', lancer: 'PLATEAU DÉGAGÉ', secher: 'SÉCHER',
               'activer-relais': 'ACTIVER', 'desactiver-relais': 'DÉSACTIVER',
+              'modifier-bobine': 'CONFIGURER',
               'arreter-sechage': 'ARRÊTER LE SÉCHAGE', charger: 'CHARGER', decharger: 'DÉCHARGER' }[preparerCommande];
             assert.deepEqual(corps, { jeton: 'd'.repeat(32), ...(saisie ? { saisie } : {}) });
             if (bloquerJournal) return route.fulfill({ status: 503, json: { erreur: 'journal_indisponible' } });
@@ -672,6 +683,38 @@ try {
         await ace.getByText(/La machine signale un trajet au repos/).waitFor();
         await bobine.waitFor();
         assert.equal(await ace.getByText(/Fin du mouvement confirmée/).count(), 0);
+
+        const ouvrirConfiguration = ace.getByText('Configurer un emplacement', { exact: true });
+        assert.equal(await ouvrirConfiguration.isVisible(), false);
+        bobineManuelle = true;
+        await actualiserAtelier.and(page.locator(':not([aria-disabled="true"])')).waitFor();
+        await activer(actualiserAtelier);
+        await activer(ouvrirConfiguration);
+        const emplacementConfiguration = ace.getByLabel('Emplacement sans RFID');
+        assert.deepEqual(await emplacementConfiguration.locator('option').allTextContents(),
+          ['Choisir un emplacement', 'Emplacement 2 · PETG']);
+        await emplacementConfiguration.selectOption('2');
+        const ouvrirConfirmation = ace.getByRole('button', { name: 'Configurer la bobine', exact: true });
+        assert.equal(await ouvrirConfirmation.isDisabled(), true);
+        await ace.getByLabel('Profil de la bobine').selectOption('pla-blanc');
+        await activer(ouvrirConfirmation);
+        const confirmationConfiguration = page.getByRole('dialog', { name: 'Configurer cette bobine ?' });
+        await confirmationConfiguration.getByText('Kobra S1 · 1 · ACE 2 Pro · Boîtier 1 · Emplacement 2 · PLA blanc', { exact: true }).waitFor();
+        const configurer = confirmationConfiguration.getByRole('button', { name: 'Configurer la bobine', exact: true });
+        assert.equal(await configurer.isDisabled(), true);
+        const avantConfiguration = ecritures.filter(([a]) => a === 'commandes/confirmer').length;
+        const annulerConfiguration = confirmationConfiguration.getByRole('button', { name: 'Annuler', exact: true });
+        assert.equal(await annulerConfiguration.evaluate(n => n === document.activeElement), true);
+        await activer(annulerConfiguration);
+        assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, avantConfiguration);
+        await activer(ouvrirConfirmation);
+        await confirmationConfiguration.getByRole('textbox', { name: /Saisissez « CONFIGURER »/ }).fill('CONFIGURER');
+        assert.equal(await confirmationConfiguration.evaluate(n => n.scrollWidth <= n.clientWidth), true);
+        if (captures) await page.screenshot({ path: join(captures, `emplacement-ace-${process.env.MOTEUR}-${width}-${theme}.png`) });
+        await activer(configurer);
+        await ace.getByText('Demande de configuration de la bobine reçue par Anycubic.', { exact: true }).waitFor();
+        assert.deepEqual(await emplacementConfiguration.locator('option').allTextContents(),
+          ['Choisir un emplacement', 'Emplacement 2 · PETG']);
 
         await activer(boutonCloud);
         await vueCloud.getByText('<Plateau>.gcode', { exact: true }).waitFor();

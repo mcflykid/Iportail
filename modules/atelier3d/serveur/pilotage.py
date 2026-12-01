@@ -7,6 +7,7 @@ import aiohttp
 from anycubic.http_transport import AnycubicHTTPUnauthorized, AnycubicRateLimited, ResolveurPublic
 from anycubic_cloud_api.const.api_endpoints import API_ENDPOINT
 from anycubic_cloud_api.models.http import AnycubicAPIEndpoint, HTTP_METHODS
+from emplacement_ace import profil_admis
 from filament_ace import ORDRES_FILAMENT, emplacement_admis
 from relais_ace import ETATS_AVANT_RELAIS
 from sechage_ace import DUREE_MIN, ETATS_AVANT_SECHAGE, TEMPERATURE_C
@@ -156,6 +157,25 @@ async def envoyer_relais(transmettre, action, imprimante):
     return await envoyer_valider(transmettre, {
         "order_id": 1212, "printer_id": imprimante, "project_id": 0, "ams_info": None, "settings": None,
         "data": {"multi_color_box": [{"id": 0, "auto_feed": int(action == "activer-relais")}]},
+    })
+
+
+async def transmettre_emplacement(en_tetes, imprimante, choix):
+    async def transport(corps):
+        return await _requete_cloud("POST", API_ENDPOINT.send_order, en_tetes, corps=corps)
+    return await envoyer_emplacement(transport, imprimante, choix)
+
+
+async def envoyer_emplacement(transmettre, imprimante, choix):
+    profil = profil_admis(choix)
+    if not identifiant(imprimante) or not profil:
+        raise ValueError("Ordre d’emplacement invalide")
+    matiere, rgb = profil
+    return await envoyer_valider(transmettre, {
+        "order_id": 1211, "printer_id": imprimante, "project_id": 0, "ams_info": None, "settings": None,
+        "data": {"multi_color_box": [{"id": 0, "slots": [{
+            "index": choix["emplacement"] - 1, "type": matiere, "color": list(rgb),
+        }]}]},
     })
 
 
