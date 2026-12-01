@@ -31,7 +31,7 @@ test('les signaux thermiques, RAID et Synology normalisent les états connus san
     nas_count: 7, nas_t_1: 55, nas_disk_1: 1, nas_raid: 1, nas_scrub: 1,
     nas_volume: 90, nas_smb: 1, cifs_1: 1, nas_indisponible: 1,
   };
-  const issues = issuesDepuisMesures(mesures);
+  const issues = issuesDepuisMesures(mesures, undefined, [], 8);
   assert.deepEqual(issues.map(({ nom, famille, presente }) => [nom, famille, presente]), [
     ['raid', 'raid', true],
     ['temperature', 'temperature', true],
@@ -109,7 +109,7 @@ test('les mesures supervision retiennent uniquement les champs privés numériqu
     dockerActifs: 2, dockerEnDefaut: 1, nas_count: 8, nas_t_1: 44, nas_disk_1: 1,
     cifs_1: 1, systemdEchecs: 2, misesAJour: 4, maint_apt: 123, maint_docker: 456,
     t_sda: 54, seuil_sda: 55, t_sdb: 58, seuil_sdb: 60,
-    secret: 'ne pas garder', nas_t_9: 33, cifs_9: 1, maint_kernel: 'noyau',
+    secret: 'ne pas garder', nas_t_33: 33, cifs_9: 1, maint_kernel: 'noyau',
   });
   assert.equal(mesures.dockerActifs, 2);
   assert.equal(mesures.dockerEnDefaut, 1);
@@ -119,7 +119,7 @@ test('les mesures supervision retiennent uniquement les champs privés numériqu
   assert.equal(mesures.maint_apt, 123);
   assert.equal(mesures.maint_kernel, null);
   assert.equal(mesures.secret, undefined);
-  assert.equal(mesures.nas_t_9, undefined);
+  assert.equal(mesures.nas_t_33, undefined);
   assert.equal(mesures.cifs_9, undefined);
   assert.equal(mesures.seuil_sda, 55);
 });

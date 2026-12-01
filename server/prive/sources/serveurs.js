@@ -7,7 +7,7 @@ import { CHEMIN_STOCKAGE_DSM, mesuresSynology, lireDisquesSynology, disquesInter
 
 import { lireDsmOptionnel, lireComplementsDsm, lireAttributsSmart, sectionsSanteDsm, mesureDsm } from './synology-sante.js';
 
-const NOMS = { nexus: 'Serveur', synology: 'Synology DS1813+', freebox: 'Freebox Delta' };
+const NOMS = { nexus: 'Serveur', synology: 'Synology', freebox: 'Freebox' };
 const nombre = (v) => (typeof v === 'string' && /^-?\d+(?:\.\d+)?$/.test(v) ? Number(v) : Number.isFinite(v) ? v : null);
 const lire = (racine, f) => readFile(join(racine, f), 'utf8').catch(() => '');
 const statutThermique = (t, seuil = 55) => t === null ? 'inconnu' : t >= seuil + 15 ? 'erreur' : t >= seuil ? 'attention' : 'ok';
@@ -65,7 +65,7 @@ export function creerCarteNexus(env, horloge = Date.now) {
     ]);
     const configuration = volumes.find((v) => v.id === 'systeme');
     const duree = nombre(uptime.trim().split(/\s+/)[0]);
-    return { demo: false, nom: NOMS.nexus, mesures: [
+    return { demo: false, nom: texteAppareil(env.SERVEUR_NOM) ?? NOMS.nexus, mesures: [
       ligne('Processeur', mesures.cpu, '%'), ligne('Charge 5m', nombre(charge.trim().split(/\s+/)[1])),
       ligne('RAM', mesures.memoire, '%'), ligne('Temp. CPU', mesures.temperature, '°C', statutThermique(mesures.temperature)),
       ligne('Démarrage', demarrage(duree, date), 'date'),
@@ -177,7 +177,7 @@ export async function lireCarteSynology(json, _env, horloge = Date.now, sensible
     : [section('Espace disque', [ligne('Occupation', mesuresStockage.nas_volume, '%')])];
   sections.push(...sectionsSanteDsm(complements, systeme, usage, ligne));
   const connues = (lignes) => lignes.filter((m) => m.valeur != null);
-  return { demo: false, nom: NOMS.synology, mesures: connues([
+  return { demo: false, nom: texteAppareil(info.model ?? info.model_name, [...sensibles, info.serial]) ?? NOMS.synology, mesures: connues([
     ligne('Processeur', occupationCpu >= 0 && occupationCpu <= 100 ? occupationCpu : null, '%'), ligne('Charge 5m', charge),
     ligne('RAM', ram >= 0 && ram <= 100 ? ram : null, '%'),
     ligne('Temp. NAS', t, '°C', statutThermique(t)),
@@ -236,7 +236,7 @@ export async function lireCarteFreebox(lireFreebox, date = Date.now(), lireHotes
   const degresDisque = nombre(temperatureDisque?.value);
   const duree = nombre(systeme?.uptime_val) ?? nombre(systeme?.uptime);
   const appelsConnus = Number.isSafeInteger(appels) && appels >= 0;
-  return { demo: false, nom: NOMS.freebox, mesures: [
+  return { demo: false, nom: texteAppareil(systeme?.model) ?? NOMS.freebox, mesures: [
     ligne('Débit ↓', nombre(connexion?.rate_down), 'o/s'), ligne('Débit ↑', nombre(connexion?.rate_up), 'o/s'),
     ligne('Démarrage', demarrage(duree, date), 'date'), ligne('Manqués', appelsConnus ? appels : null, null, appelsConnus ? 'ok' : 'inconnu'),
   ], sections: [section('Températures', valeurs(systeme?.sensors, '°C')),

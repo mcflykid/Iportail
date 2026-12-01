@@ -2,6 +2,9 @@ import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { nombre } from './commun.js';
 
+export const MAX_BAIES_SYNOLOGY = 32;
+export const baieSynologyValide = (numero) => Number.isInteger(numero) && numero > 0 && numero <= MAX_BAIES_SYNOLOGY;
+
 const ETATS_OK = new Set(['ok', 'passed', 'healthy', 'normal']);
 const ETATS_ERREUR = new Set(['failed', 'failing', 'bad', 'error', 'critical', 'crashed']);
 const ETATS_VIDES = new Set(['empty', 'not_present']);

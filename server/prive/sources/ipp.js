@@ -1,9 +1,10 @@
+import { texteAppareil } from './appareils-riches.js';
 import { creerTransportPrive } from './destinations.js';
 import { lireHPLEDM } from './hp-ledm.js';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { lireOctetsNatifs, adresseNative } from './natif-http.js';
 
-const ATTRIBUTS = ['printer-state', 'printer-state-reasons', 'marker-names', 'marker-levels', 'marker-colors', 'printer-up-time', 'printer-impressions-completed'];
+const ATTRIBUTS = ['printer-state', 'printer-state-reasons', 'printer-make-and-model', 'marker-names', 'marker-levels', 'marker-colors', 'printer-up-time', 'printer-impressions-completed'];
 const ETATS = { 3: 'Au repos', 4: 'Impression', 5: 'Arrêtée' };
 // Une HP ignore parfois « requested-attributes » et renvoie tout (une dizaine de Kio) : marge large.
 const LIMITE = 256 * 1024;
@@ -173,9 +174,11 @@ export function creerImprimanteIPP(env, appelerBrut, horloge = Date.now, { fichi
     memoriserEncre(noir, couleur);
     const raisons = (donnees['printer-state-reasons'] ?? []).map((r) => String(r).replace(/-(?:warning|report|error)$/, ''));
     const pages = donnees['printer-impressions-completed']?.[0];
+    const modele = texteAppareil(donnees['printer-make-and-model']?.[0]);
     return [['État', ETATS[donnees['printer-state']?.[0]] ?? 'Inconnu'],
       niveauPourcent('Encre N.', noir), niveauPourcent('Encre coul', couleur),
       ['Connexion', 'En ligne'],
+      ...(modele ? [['Modèle', modele]] : []),
       ...(raisons.includes('media-empty') ? [['Bac', 'Vide']] : raisons.includes('media-needed') ? [['Bac', 'Papier requis']] : []),
       ...(raisons.includes('media-jam') ? [['Papier', 'Bourrage']] : []),
       ...(raisons.includes('marker-supply-empty') ? [['Consommables', 'Épuisés']] : raisons.includes('marker-supply-low') ? [['Consommables', 'Niveau bas']] : []),

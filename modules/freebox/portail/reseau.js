@@ -12,7 +12,7 @@ const TYPES = {
   switch: 'Switch', routeur: 'Routeur', ordinateur: 'Ordinateur', appareil: 'Autre appareil',
 };
 const COLONNES = [['ethernet', 'Ethernet Freebox', 'M9 3h6v5H9zM12 8v5M5 16v-3h14v3M2 16h6v5H2zM16 16h6v5h-6z'],
-  ['netgear', 'Ethernet · Netgear GS308E', 'M3 8h18v8H3zM7 12h.01M11 12h.01M15 12h.01'],
+  ['netgear', 'Ethernet · Commutateur', 'M3 8h18v8H3zM7 12h.01M11 12h.01M15 12h.01'],
   ['wifi', 'Wi-Fi Freebox', 'M2 8a16 16 0 0 1 20 0M5 12a11 11 0 0 1 14 0M8.5 16a5.5 5.5 0 0 1 7 0M12 20h.01']];
 const dateFr = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
 const nombreFr = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
@@ -102,7 +102,7 @@ export function creerRubriqueReseau({ surFiche = () => {} } = {}) {
     vue.statut = '';
     const champNom = el('input', { type: 'text', maxlength: 80, autocomplete: 'off', value: a.nom, placeholder: 'Nom détecté', 'aria-label': 'Nom de l’appareil' });
     const interfaceTexte = [a.interfaceNas,
-      a.lien === 'wifi' ? (a.bande ? 'Wi-Fi ' + a.bande + ' GHz' : 'Wi-Fi') : a.lien === 'netgear' ? 'Netgear GS308E' : a.lien === 'ethernet' ? 'Ethernet' : null,
+      a.lien === 'wifi' ? (a.bande ? 'Wi-Fi ' + a.bande + ' GHz' : 'Wi-Fi') : a.lien === 'netgear' ? 'Commutateur' : a.lien === 'ethernet' ? 'Ethernet' : null,
       a.portsBox?.length > 1 ? 'Ports ' + a.portsBox.join(' + ') + ' (agrégation)'
         : Number.isInteger(a.portBox) && (a.lien !== 'netgear' || a.type === 'switch') ? 'Port Freebox ' + a.portBox : null,
       Number.isInteger(a.portSwitch) ? 'Port Netgear ' + a.portSwitch : null].filter(Boolean).join(' · ');
