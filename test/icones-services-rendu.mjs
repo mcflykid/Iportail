@@ -76,6 +76,9 @@ try {
             await ctx.route('**/*', route => route.request().url().startsWith(origine + '/') ? route.continue() : route.abort());
             const page = await ctx.newPage();
             page.setDefaultTimeout(9500);
+            await page.route('**/admin/api/prive/conteneurs', route => route.fulfill({
+              json: { elements: ['filebrowser', 'cloudflared', 'gluetun'].map(nom => ({ nom, etat: 'running' })) }
+            }));
             await page.clock.setFixedTime(new Date('2026-12-01T04:30:00Z'));
             await page.goto(origine);
             await page.locator('#pages [data-systeme="calendrier"]').first().waitFor({ state: 'attached' });
@@ -93,6 +96,14 @@ try {
             await page.keyboard.press('Escape');
             await recherche.waitFor({ state: 'hidden' });
             if (!touch) assert.equal(await ouverture.evaluate(e => document.activeElement === e), true);
+            await page.locator('#cadenas').click();
+            await page.locator('#barre').getByRole('button', { name: 'Modifier l’écran d’accueil', exact: true }).click();
+            await page.locator('#menu-personnaliser').getByRole('button', { name: 'Ajouter un widget', exact: true }).click();
+            for (const [libelle, service] of [['File Browser', 'filebrowser'], ['Cloudflare', 'cloudflared']]) {
+              await chargement(page, `.galerie-ligne[aria-label^="${libelle} :"] img`, `/apps/${service}${suffixe}`);
+            }
+            await page.locator('#panneau').getByRole('button', { name: 'Fermer', exact: true }).click();
+            await page.locator('#barre').getByRole('button', { name: 'Terminer', exact: true }).click();
             await page.locator('#dock [data-systeme="reglages"]').click();
             await page.locator('#reglages [data-destination="apps"]').first().click();
             await page.locator('#reglages .cat-ligne').first().waitFor();
@@ -116,7 +127,7 @@ try {
               });
               await chargement(page, '#repli-icone', sombre ? 'seerr-sombre.png' : 'seerr.png');
             }
-            console.log(`${moteur.name()} · ${ecran} · ${colorScheme} · accueil, Dock, bibliothèque, recherche, catalogue, conteneurs`);
+            console.log(`${moteur.name()} · ${ecran} · ${colorScheme} · accueil, Dock, bibliothèque, recherche, galerie, catalogue, conteneurs`);
           } finally { await ctx.close(); }
         }
       }

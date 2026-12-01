@@ -1656,11 +1656,10 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
     Conteneurs: 'pictos/widget-conteneur.svg', Serveur: 'pictos/widget-serveur.svg', Électricité: 'pictos/widget-activite.svg',
   };
   // Icône d'une entrée de la galerie : celle prévue, sinon l'icône du service dans assets/icons, sinon l'icône du portail.
-  const iconeGroupe = (groupe) => {
+  const iconeGroupe = (groupe, id) => {
     if (iconesGalerie[groupe]) return '/assets/icons-v2/' + iconesGalerie[groupe];
-    const nom = slug(groupe);
-    const fichier = (ressources.icones ?? []).find((f) => f.slice(0, f.lastIndexOf('.')) === nom)
-      ?? (ressources.icones ?? []).find((f) => f.slice(0, f.lastIndexOf('.')) === nom.replace(/-.*$/, ''));
+    const fichier = (ressources.icones ?? []).find((f) => f.slice(0, f.lastIndexOf('.')) === id)
+      ?? (ressources.icones ?? []).find((f) => f.slice(0, f.lastIndexOf('.')) === id.replace(/-.*$/, ''));
     return fichier ? '/assets/icons/' + fichier : '/assets/icons-v2/portail.png';
   };
   const configParDefaut = (t) => t === 'meteo' ? { ville: 'Paris', lat: 48.8566, lon: 2.3522 }
@@ -1874,6 +1873,8 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
       const detail = el('div', { classe: 'galerie-detail' });
       if (lateral && !groupes.some(([g]) => g === groupeAjout)) groupeAjout = groupes[0][0];
       const lignes = groupes.map(([groupe, liste]) => {
+        const service = liste.find(({ config }) => config.service)?.config.service;
+        const id = service ?? slug(groupe);
         const ligne = el('button', { type: 'button', classe: 'galerie-ligne', 'aria-label': `${groupe} : ${liste.length} ${liste.length > 1 ? 'widgets' : 'widget'}`,
           'aria-current': lateral ? String(groupe === groupeAjout) : null,
           onclick: () => {
@@ -1882,7 +1883,7 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
             ligne.parentElement.querySelectorAll('.galerie-ligne').forEach((n) => n.setAttribute('aria-current', String(n === ligne)));
             galerie(groupe, liste, detail);
           } },
-          imageIconeApp(iconeGroupe(groupe), { classe: 'galerie-icone' }, { id: slug(groupe).replace(/^home-assistant$/, 'homeassistant') }),
+          imageIconeApp(iconeGroupe(groupe, id), { classe: 'galerie-icone' }, { id: id === 'home-assistant' ? 'homeassistant' : id }),
           el('span', { classe: 'galerie-texte' }, el('b', { texte: groupe }), el('small', { texte: liste.length + (liste.length > 1 ? ' widgets' : ' widget') })),
           el('span', { classe: 'galerie-fleche', 'aria-hidden': 'true', texte: '›' }));
         return ligne;
