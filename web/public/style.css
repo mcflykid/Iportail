@@ -530,9 +530,10 @@ body.reduire-animations .recherche-rapide[open] { animation-name: recherche-fond
 .recherche-tuiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .recherche-action { display: flex; align-items: center; gap: 10px; text-align: left; color: inherit; width: 100%;
   background: transparent; border: 0; padding: 8px; border-radius: 10px; overflow-wrap: anywhere; }
-/* Sélection au clavier : une ligne teintée, comme sur iPad ; le focus garde son propre anneau, distinct. */
+/* Sélection au clavier : le focus reste dans le champ, la ligne choisie est donc pleine, comme dans Spotlight sur iPad
+   (au moins 3:1 avec la feuille). Le survol reste une teinte légère ; le focus garde son propre anneau. */
 .recherche-action:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
-.recherche-action.selectionne { background: var(--selection); }
+.recherche-action.selectionne, .recherche-action.selectionne:hover { background: var(--accent-plein); color: var(--sur-accent-plein); }
 .recherche-action:focus-visible { outline: var(--focus-largeur) solid var(--focus); outline-offset: -2px; }
 .recherche-liste .recherche-action { padding-block: 5px; }
 .recherche-tuiles .recherche-action { flex-direction: column; text-align: center; font-size: .88rem; }

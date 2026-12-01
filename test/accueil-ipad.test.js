@@ -43,9 +43,21 @@ test('la recherche prend la forme d’une feuille et distingue la sélection du 
   const feuille = regles(/^\s*\.recherche-rapide\s*$/).map(([, , corps]) => corps).join(';');
   assert.match(feuille, /border-radius: var\(--rayon-feuille\)/);
   assert.match(feuille, /box-shadow: var\(--ombre-flottante\)/);
-  const selection = regles(/\.recherche-action[^,]*\.selectionne/);
-  assert.ok(selection.length > 0);
-  for (const [selecteur, corps] of selection) assert.doesNotMatch(corps, /outline/, `${selecteur.trim()} : la sélection n’est pas un anneau de focus`);
+  // Le focus reste dans le champ : la ligne choisie aux flèches doit se voir seule, comme la ligne pleine de Spotlight.
+  const selection = regles(/\.recherche-action[^,]*\.selectionne/).map(([, , corps]) => corps).join(';');
+  assert.match(selection, /background: var\(--accent-plein\)/);
+  assert.match(selection, /color: var\(--sur-accent-plein\)/);
+  assert.doesNotMatch(selection, /outline/, 'la sélection n’est pas un anneau de focus');
+  // Au moins 3:1 entre la ligne choisie et la surface de la feuille, en clair et en sombre.
+  const jetons = readFileSync(new URL('../web/public/jetons.css', import.meta.url), 'utf8');
+  const valeur = (bloc, nom) => new RegExp(`${bloc}[^{]*\\{[^}]*${nom}: (#[0-9a-f]{3,6})`).exec(jetons)[1];
+  const luminance = (hex) => { const h = hex.length === 4 ? [...hex.slice(1)].map((c) => c + c).join('') : hex.slice(1);
+    return [0, 2, 4].map((i) => Number.parseInt(h.slice(i, i + 2), 16) / 255).map((c) => (c <= .03928 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4))
+      .reduce((t, c, i) => t + c * [.2126, .7152, .0722][i], 0); };
+  const ratio = (a, b) => { const [x, y] = [luminance(a), luminance(b)].sort((m, n) => n - m); return (x + .05) / (y + .05); };
+  for (const bloc of [':root', 'body\\.sombre']) {
+    assert.ok(ratio(valeur(bloc, '--accent-plein'), valeur(bloc, '--surface')) >= 3, `${bloc} : ligne choisie / surface`);
+  }
   const focus = regles(/\.recherche-action:focus-visible/).map(([, , corps]) => corps).join(';');
   assert.match(focus, /outline: var\(--focus-largeur\) solid var\(--focus\)/);
 });
