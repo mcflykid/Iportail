@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { creerAcces } from '../server/prive/acces.js';
 import { creerCoffre } from '../server/prive/coffre.js';
-import { VARIABLES_COFFRE } from '../server/prive/coffre-portable.js';
+import { creerPortabiliteCoffre, VARIABLES_COFFRE } from '../server/prive/coffre-portable.js';
 import { reprendreAccesServeur } from '../server/prive/reprendre-acces.js';
 import { creerApplication } from './serveur-fixture.mjs';
 
@@ -36,6 +36,36 @@ test('la clé API AirVPN se remplace et s’efface dans le coffre sans pouvoir �
   assert.equal(creerCoffre(options).lire('AIRVPN_API_KEY'), undefined);
   assert.equal(reprendreAccesServeur(coffre, env), 0);
   assert.equal(coffre.lire('AIRVPN_API_KEY'), undefined);
+});
+
+test('AirVPN restaure la clé et l’appareil depuis une archive chiffrée', async t => {
+  const dossier = await mkdtemp(join(tmpdir(), 'iportail-airvpn-portable-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  const destination = join(dossier, 'destination');
+  await mkdir(destination);
+  const ouvrir = dossier => creerCoffre({ dossier, env: {}, variablesAutorisees: VARIABLES_COFFRE });
+  const coffre = ouvrir(dossier);
+  const acces = creerAcces({ coffre, env: {} });
+  const appareil = () => acces.etat().airvpn.find(c => c.id === 'appareil');
+  assert.equal(appareil()?.valeur, 'NEXUS');
+  assert.throws(() => acces.ecrire('airvpn', { appareil: 'https://exemple.test' }), /Nom d’appareil invalide/);
+  const cle = 'cle-fictive-airvpn-archive';
+  acces.ecrire('airvpn', { cle, appareil: 'Appareil de test' });
+  assert.equal(appareil().valeur, 'Appareil de test');
+  assert.equal(appareil().etat, 'coffre');
+  const phrase = 'Phrase fictive pour AirVPN';
+  const { archive } = await creerPortabiliteCoffre(coffre, {}).exporter(phrase);
+  assert.ok(!archive.includes(cle));
+  const restaure = ouvrir(destination);
+  const portabilite = creerPortabiliteCoffre(restaure, {});
+  const plan = await portabilite.apercu(archive, phrase);
+  assert.deepEqual(plan.ajouts, ['AIRVPN_API_KEY', 'AIRVPN_APPAREIL']);
+  await portabilite.importer(archive, phrase, plan.empreinte);
+  assert.ok(restaure.lire('AIRVPN_API_KEY') === cle);
+  assert.equal(restaure.lire('AIRVPN_APPAREIL'), 'Appareil de test');
+  assert.equal(creerAcces({ coffre: restaure, env: {} }).reveler('airvpn', 'cle'), null);
+  acces.ecrire('airvpn', {}, ['appareil']);
+  assert.equal(appareil().valeur, 'NEXUS');
 });
 
 test('Réglages AirVPN exige une vraie session, son origine et son jeton CSRF', async t => {

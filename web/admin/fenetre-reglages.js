@@ -378,12 +378,16 @@ export function creerFenetre(ctx) {
     // les clés du coffre sont demandées au serveur seulement à ce moment-là, puis oubliées quand on masque ou quitte l'onglet.
     let reveler = false, cles = {};
     const afficherChamps = (champs, focus) => {
-      const visibles = champs.filter((champ) => champ.secret ? champ.revelable !== false && champ.etat !== 'absent' : champ.valeur);
-      const texte = (champ) => champ.secret
-        ? (champ.etat !== 'absent' ? (reveler ? cles[champ.id] ?? '(fichier secret du serveur)' : '••••••••') : null)
-        : champ.valeur ? (reveler ? champ.choix?.find(([id]) => id === champ.valeur)?.[1] ?? champ.valeur : '••••••••') : null;
+      const appareilSuivi = champ => service === 'airvpn' && champ.id === 'appareil';
+      const visibles = champs.filter(champ => !appareilSuivi(champ) &&
+        (champ.secret ? champ.revelable !== false && champ.etat !== 'absent' : champ.valeur));
+      const texte = (champ) => {
+        if (appareilSuivi(champ)) return champ.valeur;
+        if (champ.secret) return champ.etat !== 'absent' ? (reveler ? cles[champ.id] ?? '(fichier secret du serveur)' : '••••••••') : null;
+        return champ.valeur ? (reveler ? champ.choix?.find(([id]) => id === champ.valeur)?.[1] ?? champ.valeur : '••••••••') : null;
+      };
       const boutons = champs.map((champ) => ligne({
-        titre: champ.libelle, valeur: ETATS_ACCES[champ.etat], sousTitre: texte(champ),
+        titre: champ.libelle, valeur: appareilSuivi(champ) && champ.etat === 'absent' ? 'Par défaut' : ETATS_ACCES[champ.etat], sousTitre: texte(champ),
         chevron: true, onclick: () => modifierAcces(service, champ, afficherChamps, champs),
       }));
       const masquer = () => { reveler = false; cles = {}; if (zone.isConnected) afficherChamps(champs); };
