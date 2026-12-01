@@ -51,7 +51,7 @@
 }
 .airvpn-fermer { padding: 0; color: var(--texte-principal); font-size: var(--texte-titre); }
 
-.airvpn-fenetre :is(button, a, select):focus-visible {
+.airvpn-fenetre :is(button, a, select, summary):focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: var(--focus-decalage);
 }
@@ -64,7 +64,7 @@
   padding: var(--espace-3) var(--espace-6);
   font-variant-numeric: tabular-nums;
 }
-.airvpn-contenu > :nth-child(3) { grid-column: 1 / -1; }
+.airvpn-colonne { display: grid; min-inline-size: 0; gap: var(--espace-3); }
 .airvpn-groupe { min-inline-size: 0; }
 .airvpn-groupe h2 {
   margin: 0 0 var(--espace-1) var(--espace-3);
@@ -93,6 +93,17 @@
 .airvpn-rangee dd[data-ton="ok"] { color: var(--succes); }
 .airvpn-rangee dd[data-ton="warning"] { color: var(--attention); }
 .airvpn-rangee dd[data-ton="error"], .airvpn-rangee dd[data-ton="erreur"] { color: var(--erreur); }
+.airvpn-sortie { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: end; gap: var(--espace-1); }
+.airvpn-sortie > span { overflow-wrap: anywhere; }
+.airvpn-adresses { border-block-start: var(--filet) solid var(--filet-couleur); }
+.airvpn-adresses summary {
+  min-block-size: var(--cible-tactile, var(--cible));
+  align-content: center;
+  padding-inline: var(--espace-4);
+  color: var(--accent);
+  cursor: pointer;
+}
+.airvpn-adresses > dl { padding-block-end: var(--espace-2); }
 
 .airvpn-sessions {
   display: grid;
@@ -123,4 +134,4 @@
 @media (prefers-reduced-transparency: reduce) {
   .airvpn-barre { background: var(--commande-opaque); backdrop-filter: none; }
 }
-body.reduire-transparence .airvpn-barre { background: var(--commande-opaque); backdrop-filter: none; }
+body.transparence-reduite .airvpn-barre { background: var(--commande-opaque); backdrop-filter: none; }

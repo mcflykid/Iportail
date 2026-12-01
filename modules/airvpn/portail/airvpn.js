@@ -1,7 +1,7 @@
 import { el, fermerAuClicExterieur, jsonGet } from '/app/dom.js';
 import { lireCsrf } from '/app/connexion.js';
 import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
-import { duree, octets } from './airvpn-modele.js';
+import { debit, drapeau, duree, octets } from './airvpn-modele.js';
 
 const CSS = '/app/modules/airvpn/airvpn.css';
 const API = '/admin/api/prive/airvpn/';
@@ -18,7 +18,7 @@ const indisponible = 'Indisponible';
 
 function rangee(titre, valeur, ton) {
   return el('div', { classe: 'airvpn-rangee' }, el('dt', { texte: titre }),
-    el('dd', { 'data-ton': ton, texte: valeur ?? indisponible }));
+    el('dd', { 'data-ton': ton }, valeur ?? indisponible));
 }
 
 function groupe(titre, contenu) {
@@ -26,16 +26,64 @@ function groupe(titre, contenu) {
     el('h2', { texte: titre }), el('div', { classe: 'airvpn-liste' }, contenu));
 }
 
-function connexion(vpn) {
+function sortie(lireAdresses) {
+  const contenu = el('span', { id: 'airvpn-ip-sortie', role: 'status', hidden: true });
+  const bouton = el('button', { type: 'button', classe: 'airvpn-action', 'aria-controls': contenu.id,
+    'aria-expanded': 'false', texte: 'Afficher l’adresse' });
+  bouton.addEventListener('click', async () => {
+    const afficher = contenu.hidden;
+    contenu.hidden = !afficher;
+    contenu.textContent = afficher ? 'Lecture…' : '';
+    bouton.textContent = afficher ? 'Masquer l’adresse' : 'Afficher l’adresse';
+    bouton.setAttribute('aria-expanded', String(afficher));
+    if (!afficher) return;
+    const donnees = await lireAdresses();
+    if (contenu.isConnected && !contenu.hidden) {
+      contenu.textContent = donnees?.sessionSuivie?.adresses?.sortie ?? donnees?.sessionSuivie?.adresses?.sortie6
+        ?? donnees?.gluetun?.ip ?? indisponible;
+    }
+  });
+  return el('span', { classe: 'airvpn-sortie' }, bouton, contenu);
+}
+
+function detailAdresses(lireAdresses) {
+  const valeurs = el('dl');
+  const detail = el('details', { classe: 'airvpn-adresses' },
+    el('summary', { texte: 'Adresses VPN et IPv6' }), valeurs);
+  detail.addEventListener('toggle', async () => {
+    if (!detail.open) { valeurs.replaceChildren(); return; }
+    valeurs.replaceChildren(rangee('Adresses', 'Lecture…'));
+    const donnees = await lireAdresses();
+    if (!detail.open || !detail.isConnected) return;
+    const adresses = donnees?.sessionSuivie?.adresses;
+    valeurs.replaceChildren(rangee('VPN IPv4', adresses?.vpn4),
+      rangee('VPN IPv6', adresses?.vpn6), rangee('Sortie IPv6', adresses?.sortie6));
+  });
+  return detail;
+}
+
+function connexion({ gluetun: vpn, sessionSuivie: session, appareilSuivi, compte: airvpn }, serveurs, lireAdresses) {
   const [etat, ton] = ETATS[vpn.etat] ?? ETATS.inconnu;
-  return groupe('Connexion Gluetun', el('dl', {},
-    rangee('État', etat, ton),
-    rangee('IP publique', vpn.ip),
-    rangee('Serveur', vpn.serveur),
-    rangee('Pays', vpn.pays ? pays.of(vpn.pays) : null),
-    rangee('Durée', duree(vpn.depuis)),
-    rangee('Port redirigé', vpn.port ?? 'Non renseigné'),
-  ));
+  const region = session?.pays;
+  const paysServeur = region ? drapeau(region) + ' ' + pays.of(region) : null;
+  const serveur = serveurs.get(session?.serveur?.toLowerCase());
+  return groupe('Connexion Gluetun · ' + appareilSuivi, [
+    el('dl', {},
+      rangee('État du tunnel', etat, ton),
+      rangee('Session AirVPN', session ? 'Connectée' : airvpn.etat === 'disponible' ? 'Aucune session identifiée' : null,
+        session ? 'ok' : undefined),
+      rangee('Serveur', session?.serveur),
+      rangee('Lieu', [session?.ville, paysServeur].filter(Boolean).join(' · ') || null),
+      rangee('Durée', duree(session?.depuis)),
+      rangee('Port redirigé', vpn.port ?? 'Non renseigné'),
+      rangee('IP de sortie', vpn.ipDisponible || session?.adressesDisponibles ? sortie(lireAdresses) : null),
+      rangee('Débit et volume envoyés', session ? debit(session.debitEnvoi) + ' · ' + octets(session.envoyes) : null),
+      rangee('Débit et volume reçus', session ? debit(session.debitReception) + ' · ' + octets(session.recus) : null),
+      rangee('Capacité du serveur', session?.capacite == null ? null : session.capacite.toLocaleString('fr-FR') + ' Mbit/s'),
+      rangee('Charge du serveur', serveur?.charge == null ? null : serveur.charge + ' %', serveur?.etat),
+    ),
+    session?.adressesDisponibles ? detailAdresses(lireAdresses) : null,
+  ]);
 }
 
 function compte(airvpn) {
@@ -46,17 +94,19 @@ function compte(airvpn) {
   return groupe('Compte AirVPN', el('dl', {},
     rangee('Abonnement', airvpn.actif === true ? 'Actif' : airvpn.actif === false ? 'Inactif' : null,
       airvpn.actif === true ? 'ok' : undefined),
+    rangee('Jours restants', airvpn.joursRestants == null ? null : Math.max(0, airvpn.joursRestants)),
     rangee('Expiration', airvpn.expiration ? date.format(airvpn.expiration * 1000) : null),
   ));
 }
 
 function detailSession(session, serveurs) {
-  const serveur = serveurs.get(session.serveur);
+  const serveur = serveurs.get(session.serveur?.toLowerCase());
   const charge = serveur?.charge == null ? indisponible : serveur.charge + ' %';
   const sante = serveur?.etat && SANTE[serveur.etat];
   return el('article', { classe: 'airvpn-session' },
-    el('h3', { texte: session.serveur ?? 'Serveur inconnu' }),
+    el('h3', { texte: session.appareil ?? 'Appareil inconnu' }),
     el('dl', {},
+      rangee('Serveur', session.serveur),
       rangee('Durée', duree(session.depuis)),
       rangee('Envoyés', octets(session.envoyes)),
       rangee('Reçus', octets(session.recus)),
@@ -65,23 +115,23 @@ function detailSession(session, serveurs) {
 }
 
 function sessionsActives(sessions, serveurs, selection) {
-  if (!sessions.length) return groupe('Sessions actives', el('p', { texte: 'Aucune session active.' }));
-  const parNom = new Map(serveurs.map(serveur => [serveur.nom, serveur]));
-  const dernieres = sessions.slice(4);
-  const cartes = sessions.slice(0, sessions.length > 5 ? 4 : 5).map(session => detailSession(session, parNom));
-  if (sessions.length > 5) {
+  if (!sessions.length) return groupe('Autres appareils', el('p', { texte: 'Aucune autre session active.' }));
+  const dernieres = sessions.slice(2);
+  const cartes = sessions.slice(0, sessions.length > 3 ? 2 : 3).map(session => detailSession(session, serveurs));
+  if (sessions.length > 3) {
     const panneau = el('div', { classe: 'airvpn-session-detail' });
+    const afficher = i => panneau.replaceChildren(detailSession(dernieres[i], serveurs));
     const choisir = el('select', { 'aria-label': 'Autres sessions actives', onchange: () => {
       selection(Number(choisir.value));
-      panneau.replaceChildren(detailSession(dernieres[Number(choisir.value)], parNom));
+      afficher(Number(choisir.value));
     } }, dernieres.map((session, index) => el('option', {
-      value: index, texte: (index + 5) + ' · ' + (session.serveur ?? 'Serveur inconnu'),
+      value: index, texte: session.appareil ?? session.serveur ?? 'Appareil inconnu',
     })));
     choisir.value = String(Math.min(selection(), dernieres.length - 1));
-    panneau.append(detailSession(dernieres[Number(choisir.value)], parNom));
+    afficher(Number(choisir.value));
     cartes.push(el('div', { classe: 'airvpn-session-choix' }, choisir, panneau));
   }
-  return groupe('Sessions actives · ' + sessions.length, el('div', { classe: 'airvpn-sessions' }, cartes));
+  return groupe('Autres appareils · ' + sessions.length, el('div', { classe: 'airvpn-sessions' }, cartes));
 }
 
 export function ouvrirApp({ source, autorise = () => true } = {}) {
@@ -111,10 +161,27 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
   fenetre.append(barre, contenu, el('footer', { classe: 'airvpn-pied' }, releve, actualiser));
   document.body.append(fenetre);
 
-  let requete, choix = 0, minuteur;
+  let requete, lectureAdresses, donneesCourantes, choix = 0, minuteur;
   function selection(index) {
     if (index !== undefined) choix = index;
     return choix;
+  }
+  function lireAdresses() {
+    if (!fenetre.open || document.hidden || !accessible()) return Promise.resolve(null);
+    if (lectureAdresses) return lectureAdresses.promesse;
+    const controle = new AbortController();
+    const appareil = donneesCourantes?.appareilSuivi;
+    const lecture = { controle, promesse: jsonGet(API + 'etat?adresses=1', { signal: controle.signal })
+      .then(donnees => donnees.appareilSuivi === appareil ? donnees : null)
+      .catch(() => null).finally(() => { if (lectureAdresses === lecture) lectureAdresses = undefined; }) };
+    lectureAdresses = lecture;
+    return lecture.promesse;
+  }
+  function afficher(donnees) {
+    const serveurs = new Map(donnees.serveurs.map(serveur => [serveur.nom.toLowerCase(), serveur]));
+    const autre = donnees.compte.etat === 'disponible' ? sessionsActives(donnees.sessions, serveurs, selection) : null;
+    contenu.replaceChildren(connexion(donnees, serveurs, lireAdresses),
+      el('div', { classe: 'airvpn-colonne' }, compte(donnees.compte), autre));
   }
   async function charger() {
     if (requete || !fenetre.open || document.hidden || !accessible()) return;
@@ -126,12 +193,12 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
     try {
       const donnees = await jsonGet(API + 'etat', { signal: controle.signal });
       if (controle.signal.aborted || !fenetre.open || !accessible() || contenu.contains(document.activeElement)) return;
-      const sections = [connexion(donnees.gluetun), compte(donnees.compte)];
-      if (donnees.compte.etat === 'disponible') sections.push(sessionsActives(donnees.sessions, donnees.serveurs, selection));
-      contenu.replaceChildren(...sections);
+      donneesCourantes = donnees;
+      afficher(donnees);
       releve.textContent = donnees.releve ? 'Dernier relevé à ' + heure.format(donnees.releve) : '';
     } catch {
       if (controle.signal.aborted || !fenetre.open || !accessible()) return;
+      donneesCourantes = undefined;
       contenu.replaceChildren(el('p', { role: 'alert', texte: 'Les données VPN sont indisponibles. Utilisez Actualiser pour réessayer.' }));
       releve.textContent = '';
     } finally {
@@ -139,23 +206,29 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
       if (!requete) contenu.setAttribute('aria-busy', 'false');
     }
   }
+  function suivreVisibilite(visible) {
+    clearInterval(minuteur);
+    if (visible && !document.hidden) {
+      void charger();
+      minuteur = setInterval(charger, 30_000);
+    } else {
+      requete?.abort();
+      requete = undefined;
+      lectureAdresses?.controle.abort();
+      lectureAdresses = undefined;
+      if (donneesCourantes) afficher(donneesCourantes);
+    }
+  }
+  const visibiliteDocument = () => suivreVisibilite(fenetre.open);
+  document.addEventListener('visibilitychange', visibiliteDocument);
   const commandes = equiperFenetre(fenetre, barre, {
     id: 'airvpn', titre: 'AirVPN', systeme: 'airvpn', privee: true, autorise: accessible, source,
-    surVisibilite(visible) {
-      clearInterval(minuteur);
-      if (visible) {
-        void charger();
-        minuteur = setInterval(charger, 30_000);
-      } else {
-        requete?.abort();
-        requete = undefined;
-      }
-    },
+    surVisibilite: suivreVisibilite,
   });
   fermer.addEventListener('click', () => void commandes.fermer());
   fenetre.addEventListener('close', () => {
-    clearInterval(minuteur);
-    requete?.abort();
+    suivreVisibilite(false);
+    document.removeEventListener('visibilitychange', visibiliteDocument);
     fenetre.remove();
   }, { once: true });
   return fenetre;

@@ -20,3 +20,13 @@ export function duree(depuis, maintenant = Date.now()) {
   return [jours && jours + ' j', heures && heures + ' h', minutes && minutes + ' min', secondes % 60 + ' s']
     .filter(Boolean).join(' ');
 }
+
+export function debit(valeur) {
+  return Number.isSafeInteger(valeur) && valeur >= 0 ? octets(valeur) + '/s' : 'Indisponible';
+}
+
+export function drapeau(code) {
+  return typeof code === 'string' && /^[a-z]{2}$/i.test(code)
+    ? String.fromCodePoint(...[...code.toUpperCase()].map(lettre => 0x1f1e6 + lettre.charCodeAt(0) - 65))
+    : '';
+}

@@ -1,7 +1,7 @@
 # AirVPN
 
 Le module consulte le tunnel Gluetun, l’abonnement AirVPN et les sessions actives.
-Le compte se configure dans Réglages → Code et sécurité → AirVPN.
+Le compte et le nom de l’appareil suivi se configurent dans Réglages → Code et sécurité → AirVPN. L’IP de sortie se dévoile sur demande. Les adresses VPN et IPv6 sont dans le détail repliable.
 
 La connexion utilise l’origine Gluetun autorisée côté serveur
 (`GLUETUN_URL` ou `GLUETUN_URL_ORIGINES`) et la clé Gluetun existante.
