@@ -80,9 +80,9 @@ test('un journal indisponible bloque la transmission', async () => {
   assert.deepEqual(transmissions, []);
 });
 
-test('les trois sources de lancement exigent la saisie et ne prennent que la référence du ticket', async () => {
+test('les lancements depuis les sources, l’historique et la file exigent la saisie et une référence', async () => {
   const reference = 'd'.repeat(32), preuve = 'e'.repeat(32);
-  for (const action of ['lancer-interne', 'lancer-usb', 'reimprimer']) {
+  for (const action of ['lancer-interne', 'lancer-usb', 'reimprimer', 'lancer-file-attente']) {
     const { controle, transmissions } = fixture({ lireEtat: async (choix, ref) => {
       assert.equal(choix, action);
       assert.equal(ref, reference);

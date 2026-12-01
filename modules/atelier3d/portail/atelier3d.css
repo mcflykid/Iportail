@@ -193,6 +193,9 @@ body.sombre .atelier3d-fenetre, body.sombre .atelier3d-confirmation {
 }
 .atelier3d-contenu details { margin-block-start: 1rem; padding-block: .35rem; }
 .atelier3d-contenu summary { cursor: pointer; padding-block: .6rem; font-weight: 650; }
+.atelier3d-file-attente summary { min-block-size: var(--cible-tactile, 44px); align-content: center; }
+.atelier3d-file-attente [role="status"]:empty, .atelier3d-file-attente .atelier3d-actions[hidden] { display: none; }
+.atelier3d-file-attente .atelier3d-impressions { margin-block: .75rem; }
 .atelier3d-fenetre button:not(.trait-accueil):not(.fenetre-capsule):not(.fenetre-commande),
 .atelier3d-contenu :is(input, select) { min-block-size: max(2.75rem, var(--cible-tactile, 44px)); }
 .atelier3d-actions > :is(button, .atelier3d-telecharger), .atelier3d-carte button {

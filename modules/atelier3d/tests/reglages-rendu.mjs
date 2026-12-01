@@ -102,6 +102,9 @@ try {
         let usbSupprime = false;
         attenteDepot = null;
         let attentePrevol;
+        const fileAttente = [];
+        const entreeFile = new Map([[id, { reference: '6'.repeat(32), nom: '<Plateau>.gcode' }],
+          [autreCloud, { reference: '7'.repeat(32), nom: 'Deuxième page.gcode' }]]);
         let dateAlerte = recent, episodesThermiques = [];
         page.on('pageerror', err => erreurs.push(err.message));
         await page.route('**/recette', route => route.fulfill({ contentType: 'text/html', body:
@@ -174,6 +177,10 @@ try {
                   octets: 8, gcode_associe: true, apercu: true, telechargeable: page === '1', ajoute_le: recent }] : []),
               ],
             } });
+          }
+          if (action === 'file-attente') {
+            assert.deepEqual(Object.fromEntries(url.searchParams), { imprimante: id });
+            return route.fulfill({ json: { imprimante: id, entrees: fileAttente } });
           }
           if (action === 'commandes/journal') return route.fulfill({ json: { actives: commandesActives, journal: journalCommandes } });
           if (action === 'historique/detail') {
@@ -285,6 +292,21 @@ try {
           }
           const corps = requete.postData() ? requete.postDataJSON() : null;
           ecritures.push([action, corps]);
+          if (action === 'file-attente/modifier') {
+            assert.equal(corps.imprimante, id);
+            if (corps.action === 'ajouter') {
+              const entree = entreeFile.get(corps.reference);
+              assert.ok(entree);
+              fileAttente.push(entree);
+            } else {
+              const place = fileAttente.findIndex(entree => entree.reference === corps.reference);
+              assert.ok(place >= 0);
+              if (corps.action === 'retirer') fileAttente.splice(place, 1);
+              else if (corps.action === 'monter') [fileAttente[place - 1], fileAttente[place]] = [fileAttente[place], fileAttente[place - 1]];
+              else assert.fail('Action inattendue');
+            }
+            return route.fulfill({ json: { imprimante: id, entrees: fileAttente } });
+          }
           if (action === 'fichiers-imprimante/supprimer/preparer') {
             assert.deepEqual(corps, { source: 'usb', reference: fichierUsb });
             return route.fulfill({ json: { jeton: 'd'.repeat(32), fichier: 'Cube USB.gcode' } });
@@ -358,14 +380,21 @@ try {
             return route.fulfill({ json: { jeton: 'd'.repeat(32), imprimante: id,
               fichier: usb ? 'Cube USB.gcode' : 'Cube historique.gcode', bobines: ['ACE 1 · emplacement 1 · PLA'] } });
           }
+          if (action === 'commandes/lancer-file-attente/preparer') {
+            assert.deepEqual(corps, { reference: fileAttente[0]?.reference });
+            preparerCommande = 'lancer-file-attente';
+            return route.fulfill({ json: { jeton: 'd'.repeat(32), imprimante: id,
+              fichier: fileAttente[0].nom, bobines: ['ACE 1 · emplacement 1 · PLA'] } });
+          }
           if (action === 'commandes/confirmer') {
             const saisie = { arreter: 'ARRÊTER', lancer: 'PLATEAU DÉGAGÉ', 'lancer-usb': 'PLATEAU DÉGAGÉ',
-              reimprimer: 'PLATEAU DÉGAGÉ', secher: 'SÉCHER',
+              reimprimer: 'PLATEAU DÉGAGÉ', 'lancer-file-attente': 'PLATEAU DÉGAGÉ', secher: 'SÉCHER',
               'activer-relais': 'ACTIVER', 'desactiver-relais': 'DÉSACTIVER',
               'modifier-bobine': 'CONFIGURER',
               'arreter-sechage': 'ARRÊTER LE SÉCHAGE', charger: 'CHARGER', decharger: 'DÉCHARGER' }[preparerCommande];
             assert.deepEqual(corps, { jeton: 'd'.repeat(32), ...(saisie ? { saisie } : {}) });
             if (bloquerJournal) return route.fulfill({ status: 503, json: { erreur: 'journal_indisponible' } });
+            if (preparerCommande === 'lancer-file-attente') fileAttente.shift();
             phaseCommande = { pause: 'en_pause', reprise: 'en_cours', arreter: 'arretee',
               lancer: 'telechargement' }[preparerCommande] ?? phaseCommande;
             if (preparerCommande === 'secher') sechageAce = 'en_cours';
@@ -1006,6 +1035,39 @@ try {
         await vueStockage.getByText('Ce dossier ne contient aucun fichier.', { exact: true }).waitFor();
         await activer(filDossiers.getByRole('button', { name: 'Clé USB', exact: true }));
         await ouvrirDossierUsb.waitFor();
+        await source.selectOption('cloud');
+        const panneauFile = vueStockage.locator('details.atelier3d-file-attente');
+        await activer(panneauFile.locator('summary'));
+        await panneauFile.getByText('La file d’attente est vide.').waitFor();
+        const avantFile = ecritures.filter(([a]) => a === 'commandes/confirmer').length;
+        await activer(vueStockage.getByRole('button', { name: 'Ajouter <Plateau>.gcode à la file d’attente' }));
+        await panneauFile.getByText('<Plateau>.gcode', { exact: true }).waitFor();
+        await activer(vueStockage.getByRole('button', { name: 'Suivante', exact: true }));
+        await activer(vueStockage.getByRole('button', { name: 'Ajouter Deuxième page.gcode à la file d’attente' }));
+        const monter = panneauFile.getByRole('button', { name: 'Monter Deuxième page.gcode', exact: true });
+        await monter.waitFor();
+        await declencher(monter);
+        const premierFichier = panneauFile.getByRole('listitem').first().locator('strong');
+        await premierFichier.filter({ hasText: 'Deuxième page.gcode' }).waitFor();
+        if (width >= 1000) assert.equal(await panneauFile.getByRole('button', { name: 'Descendre Deuxième page.gcode' })
+          .evaluate(n => n === document.activeElement), true);
+        assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, avantFile);
+        await activer(panneauFile.getByRole('button', { name: 'Préparer la prochaine impression', exact: true }));
+        await lancement.getByText('File d’attente Cloud', { exact: true }).waitFor();
+        await activer(lancement.getByText('Le plateau est dégagé et les bobines indiquées sont prêtes.'));
+        assert.equal(await lancer.isDisabled(), true);
+        await confirmerSaisie.fill('PLATEAU DÉGAGÉ');
+        if (captures) await page.screenshot({ path: join(captures, `file-attente-${process.env.MOTEUR}-${width}-${theme}.png`) });
+        await confirmerSaisie.press('Enter');
+        await premierFichier.filter({ hasText: '<Plateau>.gcode' }).waitFor();
+        assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, avantFile + 1);
+        await activer(panneauFile.getByRole('button', { name: 'Retirer <Plateau>.gcode', exact: true }));
+        await panneauFile.getByText('La file d’attente est vide.').waitFor();
+        assert.equal(await panneauFile.evaluate(n => n.scrollWidth <= n.clientWidth), true);
+        await activer(panneauFile.locator('summary'));
+        fileAttente.push(entreeFile.get(autreCloud));
+        await activer(panneauFile.locator('summary'));
+        await premierFichier.filter({ hasText: 'Deuxième page.gcode' }).waitFor();
         await page.keyboard.press('Escape');
         assert.equal(await boutonCloud.evaluate(n => n === document.activeElement), true);
         phaseCommande = 'telechargement';

@@ -7,6 +7,7 @@ import { creerTendances } from './tendances.js';
 import { creerParc } from './parc.js';
 import { creerApercuFichier, lienTelecharger } from './consultation-fichiers.js';
 import { creerEnvoiFichier } from './envoi-fichier.js';
+import { creerFileAttente } from './file-attente.js';
 import { creerGestionFichiers } from './gestion-fichiers.js';
 import { creerFichiersImprimante } from './fichiers-imprimante.js';
 import { creerVisionneuseCamera } from './visionneuse-camera.js';
@@ -29,10 +30,12 @@ const RESULTATS_COMMANDES = {
 };
 const SOURCES_LANCEMENT = {
   lancer: 'Cloud', 'lancer-interne': 'Stockage interne', 'lancer-usb': 'Clé USB', reimprimer: 'Historique Cloud',
+  'lancer-file-attente': 'File d’attente Cloud',
 };
 const NOMS_LANCEMENT = {
   lancer: 'Lancement Cloud', 'lancer-interne': 'Lancement depuis le stockage interne',
   'lancer-usb': 'Lancement depuis la clé USB', reimprimer: 'Réimpression Cloud',
+  'lancer-file-attente': 'Lancement depuis la file d’attente',
 };
 const ACTIONS_IMPRESSION = {
   pause: { phases: ['en_cours'], bouton: 'Mettre en pause', nom: 'Pause',
@@ -498,7 +501,12 @@ export function ouvrirApp({ source, autorise }) {
   const outilsSelection = el('div', { classe: 'atelier3d-actions atelier3d-selection-cloud' },
     choisirFichiers, gererSelection, nombreSelection);
   const envoiFichier = creerEnvoiFichier(autorise, () => chargerFichiers('racine', 1), preparerLancement);
-  const panneauCloud = el('div', {}, quotaFichiers, envoiFichier.element,
+  const fileAttente = creerFileAttente(
+    () => visible && autorise() && !fichiers.hidden && sourceFichiers.value === 'cloud' ? {
+      imprimante: dernier?.imprimante, commandes: dernier?.commandes_actives, lancement: lancementPossible(dernier),
+    } : null,
+    (fichier, bouton, encoreActif) => void preparerLancement(fichier, bouton, encoreActif, 'lancer-file-attente'));
+  const panneauCloud = el('div', {}, quotaFichiers, envoiFichier.element, fileAttente.element,
     filtreDossier, etatFichiers, retourGestion, resultatsGestion,
     el('div', { classe: 'atelier3d-actions atelier3d-pagination' }, fichiersPrecedents, fichiersSuivants, relireFichiers),
     outilsSelection, listeFichiers);
@@ -562,6 +570,7 @@ export function ouvrirApp({ source, autorise }) {
       void chargerHistorique(1);
     }
     if (fichiers.hidden) {
+      fileAttente.synchroniser();
       envoiFichier.annulerPreparation();
       gestionFichiers.fermer();
       apercuFichier.fermer();
@@ -738,6 +747,10 @@ export function ouvrirApp({ source, autorise }) {
             && el('button', { type: 'button', texte: 'Préparer l’impression',
               'aria-label': 'Préparer l’impression de ' + fichier.nom,
               'aria-haspopup': 'dialog', onclick: event => void preparerLancement(fichier, event.currentTarget) }),
+          dernier?.commandes_actives && dernier.imprimante && fichier.gcode_associe && /\.gcode$/i.test(fichier.nom)
+            && el('button', { type: 'button', texte: 'Ajouter à la file d’attente',
+              'aria-label': 'Ajouter ' + fichier.nom + ' à la file d’attente',
+              onclick: event => void fileAttente.ajouter(fichier, event.currentTarget) }),
         ].filter(Boolean);
         const caseFichier = el('input', { type: 'checkbox', hidden: true, disabled: true, onchange: actualiserSelectionFichiers });
         const groupeActions = actions.length ? el('div', { classe: 'atelier3d-actions atelier3d-actions-fichier' }, actions) : null;
@@ -775,7 +788,10 @@ export function ouvrirApp({ source, autorise }) {
   fichiersSuivants.addEventListener('click', () => {
     if (!requeteFichiers && suiteFichiers) void chargerFichiers(dossierActif, pageFichiers + 1);
   });
-  relireFichiers.addEventListener('click', () => void chargerFichiers(dossierActif, pageFichiers));
+  relireFichiers.addEventListener('click', () => {
+    void chargerFichiers(dossierActif, pageFichiers);
+    void fileAttente.charger();
+  });
   sourceFichiers.addEventListener('change', afficherSourceFichiers);
 
   function afficherSourceFichiers() {
@@ -795,6 +811,7 @@ export function ouvrirApp({ source, autorise }) {
       requeteFichiers?.abort();
       void fichiersImprimante.charger(source);
     }
+    fileAttente.synchroniser();
   }
 
   function lancementPossible(resultat) {
@@ -804,7 +821,8 @@ export function ouvrirApp({ source, autorise }) {
 
   async function preparerLancement(fichier, bouton, encoreActif, action = 'lancer') {
     const reimpression = action === 'reimprimer';
-    const contexteActif = () => reimpression ? dialogueFiche.open && !historique.hidden : !fichiers.hidden;
+    const contexteActif = () => reimpression ? dialogueFiche.open && !historique.hidden
+      : !fichiers.hidden && (action !== 'lancer-file-attente' || encoreActif?.() === true);
     if (operationEnCours || confirmation.open || !visible || !autorise() || !contexteActif() || encoreActif?.() === false) return;
     const retour = reimpression ? etatFiche : retourLancement;
     if (!lancementPossible(dernier)) {
@@ -1056,6 +1074,7 @@ export function ouvrirApp({ source, autorise }) {
     camera.actualiser(boutonCamera.hidden ? null : resultat.imprimante);
     envoiFichier.afficher(!commandes.hidden, lancementPossible(resultat) ? resultat.imprimante : null);
     fichiersImprimante.actualiserCommandes();
+    fileAttente.synchroniser();
     if (commandes.hidden) {
       gestionFichiers.fermer();
       quitterSelectionFichiers();
@@ -1174,6 +1193,7 @@ export function ouvrirApp({ source, autorise }) {
       retour.textContent = 'Commande non envoyée.';
     }
     else retour.textContent = 'Résultat incertain. Vérifiez l’état avant un nouvel envoi.';
+    if (ticket.action === 'lancer-file-attente') void fileAttente.charger();
     void chargerJournal();
     void charger();
   });

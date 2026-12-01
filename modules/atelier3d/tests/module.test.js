@@ -539,6 +539,38 @@ test('les montages MQTT configurés se consultent et restent hors de l’install
   assert.equal(await readFile(join(mqtt, 'anycubic_mqqt_tls_client.key'), 'utf8'), 'donnee-fictive');
 });
 
+test('la file d’attente est privée, ses écritures et son prévol exigent le mode commandes', async t => {
+  const imprimante = 'a'.repeat(32);
+  const reference = 'b'.repeat(32);
+  const lecture = route + 'file-attente?imprimante=' + imprimante;
+  const modification = route + 'file-attente/modifier';
+  const preparation = route + 'commandes/lancer-file-attente/preparer';
+  for (const actif of [false, true]) {
+    const { admin, publique, headers, csrf } = await demarrer(t, {
+      env: { AUTH_DESACTIVEE: '1', ...(actif && { ATELIER3D_COMMANDES: '1' }) },
+    });
+    const action = { action: 'ajouter', imprimante, reference };
+    const post = (base, chemin, enTetes, corps) => fetch(base + chemin, {
+      method: 'POST', headers: { ...enTetes, 'Content-Type': 'application/json' }, body: JSON.stringify(corps),
+    });
+    const autorise = { ...headers, Origin: admin, 'X-CSRF': csrf };
+    assert.equal((await fetch(publique + lecture, { headers })).status, 404);
+    assert.equal((await fetch(admin + lecture)).status, 401);
+    assert.equal((await fetch(admin + lecture + '&chemin=inattendu', { headers })).status, 400);
+    assert.equal((await post(admin, modification, headers, action)).status, 403);
+    assert.equal((await post(admin, modification, { ...autorise, Origin: publique }, action)).status, 403);
+    if (actif) {
+      for (const corps of [{ ...action, fichier: 'cube.gcode' }, { ...action, action: 'lancer' }, { ...action, reference: '../cube.gcode' }]) {
+        assert.equal((await post(admin, modification, autorise, corps)).status, 400);
+      }
+      assert.equal((await post(admin, preparation, autorise, { reference, fichier: 'cube.gcode' })).status, 400);
+    } else {
+      assert.equal((await post(admin, modification, autorise, action)).status, 403);
+      assert.equal((await post(admin, preparation, autorise, { reference })).status, 403);
+    }
+  }
+});
+
 test('les commandes sont privées, protégées et désactivées par défaut', async t => {
   const { publique, admin, headers, csrf } = await demarrer(t, { env: { AUTH_DESACTIVEE: '1' } });
   const preparer = route + 'commandes/pause/preparer';
