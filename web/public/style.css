@@ -623,7 +623,7 @@ body:has(.bibliotheque-active):not(.edition) #cadenas { opacity: 0; pointer-even
 /* Options du dock (Réglages > Dock) */
 body[data-dock='petit'] #dock .tuile { width: calc(48px * var(--zoom-dock, 1)); } body[data-dock='grand'] #dock .tuile { width: calc(72px * var(--zoom-dock, 1)); }
 body.dock-sans-zoom #dock .app:hover .tuile { transform: none; }
-body.dock-masque:not(.edition) #dock { transform: translate(-50%, calc(100% - 8px)); opacity: .55; transition: transform .35s var(--ressort), opacity .25s; }
+body.dock-masque:not(.edition) #dock { transform: translate(-50%, calc(100% + env(safe-area-inset-bottom, 0px) - 6px));   /* 14 px visibles, zone sûre comprise */ opacity: .55; transition: transform .35s var(--ressort), opacity .25s; }
 body.dock-masque:not(.edition) #dock:hover, body.dock-masque:not(.edition) #dock:focus-within { transform: translate(-50%, 0); opacity: 1; }
 body.dock-masque:not(.edition) #dock::before { content: ''; position: absolute; left: 0; right: 0; top: -22px; height: 22px; }
 

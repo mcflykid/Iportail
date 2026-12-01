@@ -37,6 +37,9 @@ test('le Dock suit le rayon de Dock et respecte la zone sûre', () => {
   for (const [selecteur, valeur] of rayons) assert.equal(valeur, 'var(--rayon-dock)', selecteur);
   const base = regles(/^\s*#dock\s*$/).map(([, , corps]) => corps).join(';');
   assert.match(base, /bottom: calc\(8px \+ env\(safe-area-inset-bottom, 0px\)\)/);
+  // Dock masqué : il descend aussi de la zone sûre et laisse dépasser 14 px, comme avant (8 + zone sûre + hauteur − translation).
+  const masque = regles(/body\.dock-masque:not\(\.edition\) #dock\s*$/).map(([, , corps]) => corps).join(';');
+  assert.match(masque, /transform: translate\(-50%, calc\(100% \+ env\(safe-area-inset-bottom, 0px\) - 6px\)\)/);
 });
 
 test('la recherche prend la forme d’une feuille et distingue la sélection du focus', () => {
