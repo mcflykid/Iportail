@@ -1,6 +1,7 @@
 // Partages publics en lecture seule. Les mutations administratives et les
 // réservations sont validées sur disque avant de devenir visibles en mémoire.
 import { cheminsDonnees } from '../../../server/chemins-donnees.js';
+import { CLE_PARTAGES_FICHIERS, ecrireEtatFichiers, lireEtatFichiers } from '../../../server/prive/fichiers-coffre.js';
 import { createHmac, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { constants } from 'node:fs';
 import { open } from 'node:fs/promises';
@@ -21,11 +22,11 @@ function verifierChemin(cible) {
 }
 const verifierLimite = (limite) => limite === null || (Number.isInteger(limite) && limite >= 1 && limite <= MAX_TELECHARGEMENTS);
 
-export function creerPartages({ dossierDonnees, fichiers, journal = () => {}, maintenant = () => Date.now() }) {
+export function creerPartages({ dossierDonnees, fichiers, coffre, journal = () => {}, maintenant = () => Date.now() }) {
   if (!dossierDonnees || !fichiers) return null;
   const chemin = cheminsDonnees(dossierDonnees).fichiersPartages;
-  let chargement, ecriture = Promise.resolve(), panne = false;
-  async function lireEtat() {
+  let chargement, valeurCoffre, ecriture = Promise.resolve(), panne = false;
+  async function lireEtatFichier() {
     let fh;
     try { fh = await open(chemin, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK); }
     catch (e) {
@@ -38,39 +39,53 @@ export function creerPartages({ dossierDonnees, fichiers, journal = () => {}, ma
       const tampon = Buffer.alloc(infos.size + 1);
       const { bytesRead } = await fh.read(tampon, 0, tampon.length, 0);
       if (bytesRead !== infos.size) throw stockageIndisponible();
-      const brut = JSON.parse(tampon.subarray(0, bytesRead).toString('utf8'));
-      if (typeof brut?.secret !== 'string' || !HASH.test(brut.secret) ||
-          !brut.partages || typeof brut.partages !== 'object' || Array.isArray(brut.partages) ||
-          Object.keys(brut.partages).length > MAX_PARTAGES) throw stockageIndisponible();
-      const partages = {};
-      for (const [id, p] of Object.entries(brut.partages)) {
-        const sansMotDePasse = p?.hash === undefined && p?.sel === undefined;
-        const protege = typeof p?.hash === 'string' && HASH.test(p.hash) && typeof p.sel === 'string' && SEL.test(p.sel);
-        if (!idValide(id) || !verifierChemin(p?.chemin) || typeof p.nom !== 'string' || !['fichier', 'dossier'].includes(p.type) ||
-            !Number.isSafeInteger(p.cree) || p.cree < 0 || !Number.isSafeInteger(p.cree + DUREES['90j']) ||
-            (p.expire !== null && (!Number.isSafeInteger(p.expire) || p.expire < p.cree)) ||
-            !verifierLimite(p.limite) || !Number.isSafeInteger(p.telechargements) || p.telechargements < 0 ||
-            !(sansMotDePasse || protege)) continue;
-        // Les anciens liens sans échéance ont maintenant une échéance calculée depuis leur création.
-        partages[id] = { ...p, expire: Math.min(p.expire ?? Infinity, p.cree + DUREES['90j']) };
-      }
-      return { secret: brut.secret, partages };
+      return JSON.parse(tampon.subarray(0, bytesRead).toString('utf8'));
     } finally { await fh.close(); }
+  }
+  async function lireEtat() {
+    const brut = coffre ? (valeurCoffre === undefined ? { secret: randomBytes(32).toString('hex'), partages: {} }
+      : lireEtatFichiers(CLE_PARTAGES_FICHIERS, valeurCoffre)) : await lireEtatFichier();
+    if (typeof brut?.secret !== 'string' || !HASH.test(brut.secret) ||
+        !brut.partages || typeof brut.partages !== 'object' || Array.isArray(brut.partages) ||
+        Object.keys(brut.partages).length > MAX_PARTAGES) throw stockageIndisponible();
+    const partages = {};
+    for (const [id, p] of Object.entries(brut.partages)) {
+      const sansMotDePasse = p?.hash === undefined && p?.sel === undefined;
+      const protege = typeof p?.hash === 'string' && HASH.test(p.hash) && typeof p.sel === 'string' && SEL.test(p.sel);
+      if (!idValide(id) || !verifierChemin(p?.chemin) || typeof p.nom !== 'string' || !['fichier', 'dossier'].includes(p.type) ||
+          !Number.isSafeInteger(p.cree) || p.cree < 0 || !Number.isSafeInteger(p.cree + DUREES['90j']) ||
+          (p.expire !== null && (!Number.isSafeInteger(p.expire) || p.expire < p.cree)) ||
+          !verifierLimite(p.limite) || !Number.isSafeInteger(p.telechargements) || p.telechargements < 0 ||
+          !(sansMotDePasse || protege)) continue;
+      // Les anciens liens sans échéance ont maintenant une échéance calculée depuis leur création.
+      partages[id] = { ...p, expire: Math.min(p.expire ?? Infinity, p.cree + DUREES['90j']) };
+    }
+    return { secret: brut.secret, partages };
   }
   function charger() {
     if (panne) return Promise.reject(stockageIndisponible());
+    if (coffre && coffre.lire(CLE_PARTAGES_FICHIERS) !== valeurCoffre) {
+      valeurCoffre = coffre.lire(CLE_PARTAGES_FICHIERS);
+      chargement = undefined;
+    }
     return chargement ??= lireEtat().catch(() => { chargement = undefined; throw stockageIndisponible(); });
   }
   function modifier(action) {
     const courant = ecriture.then(async () => {
-      const g = await charger();
+      const chargementCourant = charger();
+      const avant = valeurCoffre;
+      const g = await chargementCourant;
+      if (coffre && coffre.lire(CLE_PARTAGES_FICHIERS) !== avant) throw stockageIndisponible();
       const copie = { ...g.partages };
       const projet = action(copie);
       if (!projet) return false;
       const suivant = { secret: g.secret, partages: copie };
       try {
         if (Buffer.byteLength(JSON.stringify(suivant)) > MAX_STOCKAGE) throw stockageIndisponible();
-        await ecrireJsonDurable(chemin, suivant);
+        if (coffre) {
+          ecrireEtatFichiers(coffre, dossierDonnees, CLE_PARTAGES_FICHIERS, suivant);
+          valeurCoffre = coffre.lire(CLE_PARTAGES_FICHIERS);
+        } else await ecrireJsonDurable(chemin, suivant);
       } catch (e) {
         // Après une erreur de synchronisation, la version durable est incertaine.
         // Suspendre les liens jusqu'au redémarrage, sans revenir à un ancien compteur.

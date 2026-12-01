@@ -140,7 +140,8 @@ export function creerApplication(opts = {}) {
       supervision.noterDiscord(db, evenement);
     },
     variablesAutorisees: portabiliteCoffre.VARIABLES_COFFRE });
-  const coffrePortable = portabiliteCoffre && portabiliteCoffre.creerPortabiliteCoffre(coffre, env);
+  const coffrePortable = portabiliteCoffre && portabiliteCoffre.creerPortabiliteCoffre(coffre, env, { dossier: dossierDonnees });
+  let requeteCoffreEnCours = false;
   const destinations = coffre ? destinationsSupervision(env, coffre) : {};
   const salonsDiscord = coffre && creerSalonsDiscord({ coffre, destinations, appeler: opts.appelerSupervision, horloge: opts.horlogeSupervision });
   const stockage = creerStockage({
@@ -299,12 +300,12 @@ export function creerApplication(opts = {}) {
   const limiteurBoutique = creerLimiteur({ max: 20, fenetreMs: 60_000 });
   // App Fichiers (remplace FileBrowser) : un seul dossier racine, administration seulement.
   let partages = null;      // créé juste après : un renommage ou une suppression dans Fichiers met à jour les liens de partage
-  const fichiers = modules.get('fichiers')?.creerFichiers?.({ racine: env.FICHIERS_RACINE, dossierDonnees, journal, surChemin: (a, n) => partages?.suivre(a, n), limiteEnvoi: Number(env.FICHIERS_ENVOI_MAX) || undefined,
+  const fichiers = modules.get('fichiers')?.creerFichiers?.({ racine: env.FICHIERS_RACINE, dossierDonnees, coffre: existsSync(chemins.fichiersReglages) ? null : coffre, journal, surChemin: (a, n) => partages?.suivre(a, n), limiteEnvoi: Number(env.FICHIERS_ENVOI_MAX) || undefined,
     quotaOctets: env.FICHIERS_QUOTA_OCTETS === undefined ? undefined : Number(env.FICHIERS_QUOTA_OCTETS),
     reserveOctets: env.FICHIERS_RESERVE_OCTETS === undefined ? undefined : Number(env.FICHIERS_RESERVE_OCTETS),
   });
   const limiteurFichiers = creerLimiteur({ max: 120, fenetreMs: 60_000 });
-  partages = fichiers ? modules.get('fichiers').creerPartages({ dossierDonnees, fichiers, journal }) : null;
+  partages = fichiers ? modules.get('fichiers').creerPartages({ dossierDonnees, fichiers, coffre: existsSync(chemins.fichiersPartages) ? null : coffre, journal }) : null;
   // Adresse publique du portail (pour afficher le lien complet à envoyer). Facultatif ; jamais utilisée pour appeler quoi que ce soit.
   const urlPubliquePartage = (() => { try { const u = new URL(env.PARTAGE_URL_PUBLIQUE ?? ''); return ['https:', 'http:'].includes(u.protocol) ? u.origin : ''; } catch { return ''; } })();
   const limiteurPartageLien = creerLimiteur({ max: 8, fenetreMs: 15 * 60 * 1000 });     // essais de mot de passe par adresse ET par lien
@@ -1400,30 +1401,34 @@ export function creerApplication(opts = {}) {
       const cleLimite = 'r:' + ip;
       if (!limiteurConnexion.verifier(cleLimite).ok) return repondreErreur(res, 429);
       const entetes = { 'Cache-Control': 'no-store' };
-      const c = await lireJson(req, actionCoffre === 'exporter' ? 4096 : portabiliteCoffre.LIMITE_REQUETE_COFFRE);
-      const ok = await surCalcul(res, () => auth.verifierMotDePasse(c?.motDePasse));
-      if (ok === undefined || res.writableEnded) return;
-      if (!ok) {
-        limiteurConnexion.echec(cleLimite);
-        return repondreJson(res, 400, { erreur: 'Mot de passe incorrect.' }, entetes);
-      }
+      if (requeteCoffreEnCours) return repondreErreur(res, 429);
+      requeteCoffreEnCours = true;
       try {
-        if (actionCoffre === 'exporter') {
-          const resultat = await coffrePortable.exporter(c.phrase);
-          journal('[admin] coffre exporté (' + resultat.nombre + ' valeurs).');
-          return repondreJson(res, 200, resultat, entetes);
+        const c = await lireJson(req, actionCoffre === 'exporter' ? 4096 : portabiliteCoffre.LIMITE_REQUETE_COFFRE);
+        const ok = await surCalcul(res, () => auth.verifierMotDePasse(c?.motDePasse));
+        if (ok === undefined || res.writableEnded) return;
+        if (!ok) {
+          limiteurConnexion.echec(cleLimite);
+          return repondreJson(res, 400, { erreur: 'Mot de passe incorrect.' }, entetes);
         }
-        const secret = sessionReelle.jeton;
-        if (actionCoffre === 'apercu') {
-          return repondreJson(res, 200, await coffrePortable.apercu(c.archive, c.phrase, secret), entetes);
+        try {
+          if (actionCoffre === 'exporter') {
+            const resultat = await coffrePortable.exporter(c.phrase);
+            journal('[admin] coffre exporté (' + resultat.nombre + ' valeurs).');
+            return repondreJson(res, 200, resultat, entetes);
+          }
+          const secret = sessionReelle.jeton;
+          if (actionCoffre === 'apercu') {
+            return repondreJson(res, 200, await coffrePortable.apercu(c.archive, c.phrase, secret), entetes);
+          }
+          const { ajouts, identiques } = await coffrePortable.importer(c.archive, c.phrase, c.empreinte, secret,
+            () => Boolean(auth.session(req, { passif: true })));
+          journal('[admin] coffre importé (' + ajouts.length + ' ajouts).');
+          return repondreJson(res, 200, { ajouts: ajouts.length, identiques: identiques.length }, entetes);
+        } catch (e) {
+          return repondreJson(res, e.statutCoffre || 503, { erreur: e.statutCoffre ? e.message : 'Opération du coffre impossible.' }, entetes);
         }
-        const { ajouts, identiques } = await coffrePortable.importer(c.archive, c.phrase, c.empreinte, secret,
-          () => Boolean(auth.session(req, { passif: true })));
-        journal('[admin] coffre importé (' + ajouts.length + ' ajouts).');
-        return repondreJson(res, 200, { ajouts: ajouts.length, identiques: identiques.length }, entetes);
-      } catch (e) {
-        return repondreJson(res, e.statutCoffre || 503, { erreur: e.statutCoffre ? e.message : 'Opération du coffre impossible.' }, entetes);
-      }
+      } finally { requeteCoffreEnCours = false; }
     }
     // Afficher une clé de service exige une session authentifiée et son jeton CSRF.
     // Le journal conserve le nom du service, sans la valeur de la clé.
@@ -1741,18 +1746,28 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if ((env.ROLE || 'tout') !== 'public') {
     const { reserverVolume } = charger('./stockage/verrou-volume.js');
     const dossier = dossierDonneesConfigure(env);
-    const { maisonAlias } = cheminsDonnees(dossier);
-    if (existsSync(maisonAlias)) {
+    const chemins = cheminsDonnees(dossier);
+    const aliasAnciens = existsSync(chemins.maisonAlias);
+    const fichiersAnciens = existsSync(chemins.fichiersReglages) || existsSync(chemins.fichiersPartages);
+    if (aliasAnciens || fichiersAnciens) {
+      let exclusif;
+      const signaler = nom => console.error(`[coffre] Reprise ${nom} interrompue. Vérifiez le volume et le coffre.`);
       try {
-        const exclusif = reserverVolume(dossier, true);
-        try {
-          const { migrerAliasLumieres } = charger('./prive/sources/maison-alias.js');
-          const { creerCoffre } = charger('./prive/coffre.js');
-          migrerAliasLumieres(dossier, () => creerCoffre({ dossier, env, lectureStricte: true }));
-        } finally { exclusif.close(); }
+        exclusif = reserverVolume(dossier, true);
+        const { creerCoffre } = charger('./prive/coffre.js');
+        const ouvrir = () => creerCoffre({ dossier, env, lectureStricte: true });
+        if (aliasAnciens) {
+          try { charger('./prive/sources/maison-alias.js').migrerAliasLumieres(dossier, ouvrir); }
+          catch { signaler('des alias Maison'); }
+        }
+        if (fichiersAnciens) {
+          try { charger('./prive/fichiers-coffre.js').migrerFichiersDansCoffre(dossier, ouvrir); }
+          catch { signaler('de Fichiers'); }
+        }
       } catch {
-        console.error('[coffre] Reprise des alias Maison interrompue. Vérifiez le volume et le coffre.');
-      }
+        if (aliasAnciens) signaler('des alias Maison');
+        if (fichiersAnciens) signaler('de Fichiers');
+      } finally { exclusif?.close(); }
     }
     const verrou = reserverVolume(dossier);
     process.once('exit', () => verrou.close());

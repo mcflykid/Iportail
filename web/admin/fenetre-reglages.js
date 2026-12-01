@@ -1300,8 +1300,8 @@ export function creerFenetre(ctx) {
           return;
         }
         const choisi = fichier.files[0];
-        if (action !== 'exporter' && (!choisi || choisi.size > 1_398_360)) {
-          bilan.textContent = 'Choisissez un fichier de coffre de moins de 1,4 Mo.';
+        if (action !== 'exporter' && (!choisi || choisi.size > 16_777_472)) {
+          bilan.textContent = 'Choisissez un fichier de coffre de moins de 17 Mo.';
           fichier.focus();
           return;
         }

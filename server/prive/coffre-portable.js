@@ -1,5 +1,8 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, scrypt as calculerCle, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
+import { lstatSync } from 'node:fs';
+import { cheminsDonnees } from '../chemins-donnees.js';
+import { cheminHistoriqueFichiers } from './fichiers-coffre.js';
 import { REGLAGES_PRIVES_COFFRE } from './coffre.js';
 import { ACCES, adresseValide, VARIABLES_SALONS_DISCORD } from './acces.js';
 import { adresseRtsp } from './sources/go2rtc-embarque.js';
@@ -9,7 +12,7 @@ const scrypt = promisify(calculerCle);
 const FORMAT = 'iportail-coffre';
 const VERSION = 1;
 const CONTEXTE = Buffer.from(FORMAT + ':' + VERSION);
-const LIMITE_CLAIR = 1024 * 1024;
+const LIMITE_CLAIR = 12 * 1024 * 1024;
 export const LIMITE_ARCHIVE_COFFRE = Math.ceil(LIMITE_CLAIR / 3) * 4 + 256;
 export const LIMITE_REQUETE_COFFRE = LIMITE_ARCHIVE_COFFRE + 8192;
 const PARAMETRES = { N: 2 ** 17, r: 8, p: 1, maxmem: 160 * 1024 * 1024 };
@@ -102,7 +105,8 @@ async function dechiffrer(archive, phrase) {
   });
 }
 
-export function creerPortabiliteCoffre(coffre, env) {
+export function creerPortabiliteCoffre(coffre, env, { dossier } = {}) {
+  const chemins = dossier && cheminsDonnees(dossier);
   const lire = nom => coffre.lire(nom) ?? env[nom];
   function origines(valeurs, lireAdresse) {
     return Object.fromEntries(SERVICES_LIES.filter(({ secrets }) => secrets.some(nom => Object.hasOwn(valeurs, nom)))
@@ -128,6 +132,8 @@ export function creerPortabiliteCoffre(coffre, env) {
       const valeur = valeurs[nom];
       if (!transportable(nom) || !coffre.nomValide(nom) || typeof valeur !== 'string' || !valeur || valeur !== valeur.trim()) throw archiveInvalide();
       if (Object.hasOwn(REGLAGES_PRIVES_COFFRE, nom) && !REGLAGES_PRIVES_COFFRE[nom].valider(valeur)) throw archiveInvalide();
+      const historique = cheminHistoriqueFichiers(chemins, nom);
+      if (historique && lstatSync(historique, { throwIfNoEntry: false })) { conflits.push(nom); continue; }
       const precedente = lire(nom);
       if (CAMERA.test(nom)) {
         let adresse;
