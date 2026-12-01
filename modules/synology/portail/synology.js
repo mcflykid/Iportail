@@ -112,17 +112,56 @@ function resumeApercu(donnees, mesures) {
       ligne('Disques internes', inventaireDisques)));
 }
 
-// Signature de l'Aperçu : la façade du NAS, l'état des disques d'abord, puis chaque baie dans l'ordre physique.
-// La phrase compte toutes les baies, et toutes sont dessinées ensemble (grille plus dense pour un grand NAS).
+function ouvrirBaie(facade, bouton, baie, disque) {
+  const fiche = el('dialog', { classe: 'synology-fiche-baie', 'aria-label': baie.nom });
+  const fermer = el('button', { type: 'button', classe: 'synology-fermer', 'aria-label': 'Fermer la fiche de la baie',
+    onclick: () => fiche.close(), autofocus: true }, '×');
+  const volume = Number.isInteger(disque.volume) && disque.volume > 0 ? `Volume ${disque.volume}` : 'Non communiqué';
+  const verification = texte(disque.verification?.etat, '');
+  const date = disque.verification?.date;
+  const age = Number.isFinite(date) && date > 0 && date <= Date.now()
+    ? new Intl.RelativeTimeFormat('fr', { numeric: 'auto' }).format(-Math.floor((Date.now() - date) / 86_400_000), 'day') : null;
+  fiche.append(el('header', {}, el('h3', { texte: baie.nom }), fermer),
+    el('dl', { classe: 'synology-mesures' }, ligne('État', baie.etat),
+      ligne('Température', baie.temperature), ligne('Volume associé', volume),
+      verification ? ligne('Vérification', verification) : null,
+      verification && age ? ligne('Dernière vérification', age) : null),
+    el('details', { classe: 'synology-technique-baie' },
+      el('summary', { texte: 'Détails techniques' }),
+      el('dl', { classe: 'synology-mesures' }, ligne('Modèle', texte(disque.modele, 'Non communiqué')),
+        disque.smart ? ligne('SMART', etatBaie(disque.smart.etat).libelle) : null,
+        disque.smart ? ligne('Heures', nombre(disque.smart.heures, ' h')) : null,
+        disque.smart ? ligne('Vie restante', nombre(disque.smart.vieRestante, ' %')) : null,
+        disque.smart ? ligne('Secteurs réalloués', nombre(disque.smart.secteursRealloues)) : null)));
+  facade.append(fiche);
+  bouton.setAttribute('aria-expanded', 'true');
+  fiche.addEventListener('close', () => {
+    fiche.remove();
+    bouton.setAttribute('aria-expanded', 'false');
+    if (bouton.isConnected) bouton.focus();
+  }, { once: true });
+  fiche.showModal();
+}
+
+// La façade suit l’ordre physique. Une baie peut ouvrir la fiche du relevé correspondant.
 function facade(donnees) {
   const { titre, ton: tonFacade, baies } = resumeBaies(donnees);
-  return el('section', { classe: 'synology-section synology-facade', 'aria-labelledby': 'synology-facade-titre' },
+  const section = el('section', { classe: 'synology-section synology-facade', 'aria-labelledby': 'synology-facade-titre' },
     el('h2', { id: 'synology-facade-titre', texte: 'État des disques' }),
-    el('p', { classe: 'synology-facade-etat', 'data-ton': tonFacade, texte: titre }),
-    baies.length ? el('ol', { classe: 'synology-chassis', 'aria-label': 'Baies du NAS' }, ...baies.map((baie) =>
-      el('li', { classe: 'synology-tiroir', 'data-ton': baie.ton }, el('strong', { texte: baie.nom }),
-        el('span', { texte: baie.etat }), el('span', { texte: baie.temperature, 'aria-label': baie.temperature === '—' ? 'Température inconnue' : null }))))
-      : null);
+    el('p', { classe: 'synology-facade-etat', 'data-ton': tonFacade, texte: titre }));
+  if (!baies.length) return section;
+  const disques = new Map(donnees.disques.filter((d) => Number.isInteger(d?.position)).map((d) => [`Baie ${d.position}`, d]));
+  section.append(el('ol', { classe: 'synology-chassis', 'aria-label': 'Baies du NAS' }, ...baies.map((baie) => {
+    const infos = [el('strong', { texte: baie.nom }), el('span', { texte: baie.etat }),
+      el('span', { texte: baie.temperature, 'aria-label': baie.temperature === '—' ? 'Température inconnue' : null })];
+    const disque = disques.get(baie.nom);
+    if (!disque) return el('li', { classe: 'synology-tiroir', 'data-ton': baie.ton }, ...infos);
+    const bouton = el('button', { type: 'button', classe: 'synology-baie', 'aria-label': baie.nom,
+      'aria-haspopup': 'dialog', 'aria-expanded': 'false' }, ...infos);
+    bouton.addEventListener('click', () => ouvrirBaie(section, bouton, baie, disque));
+    return el('li', { classe: 'synology-tiroir synology-tiroir-interactif', 'data-ton': baie.ton }, bouton);
+  })));
+  return section;
 }
 
 function vue(donnees, onglet) {

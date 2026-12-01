@@ -40,6 +40,7 @@ const donnees = {
     utilise: 520000000000, libre: 480000000000 })),
   disquesDisponibles: true,
   disques: Array.from({ length: 8 }, (_, index) => ({ position: index + 1, etat: 'ok',
+    ...(index === 0 ? { volume: 1, verification: { etat: 'Vérification terminée', date: Date.now() - 2 * 86_400_000 } } : {}),
     modele: index === 0 ? 'Disque de démonstration' : `Disque ${index + 1}`, temperature: 35 + index,
     smart: { etat: 'ok', heures: 1200 + index, secteursRealloues: index, vieRestante: 98 - index } })),
 };
@@ -125,6 +126,27 @@ try {
       true, `navigation entièrement visible à ${width} × ${height}`);
     assert.equal(await dialogue.locator('.synology-onglets').getAttribute('aria-orientation'), width <= 760 ? 'horizontal' : 'vertical');
     await dialogue.getByText('État du RAID', { exact: true }).waitFor();
+    const baie = dialogue.getByRole('button', { name: 'Baie 1' });
+    assert.ok((await baie.boundingBox()).height >= 43.5, 'la baie offre une cible tactile de 44 px');
+    await baie.focus();
+    await page.keyboard.press('Enter');
+    const ficheBaie = page.getByRole('dialog', { name: 'Baie 1' });
+    await ficheBaie.waitFor();
+    assert.equal(await baie.getAttribute('aria-expanded'), 'true');
+    for (const valeur of ['35 °C', 'Volume 1', 'Vérification terminée', 'avant-hier']) {
+      assert.equal(await ficheBaie.getByText(valeur, { exact: true }).count(), 1);
+    }
+    if (process.env.SYNOLOGY_CAPTURE_DIR) await page.screenshot({ path: join(process.env.SYNOLOGY_CAPTURE_DIR,
+      `${width}x${height}-${colorScheme}-fiche-baie.png`) });
+    const technique = ficheBaie.getByText('Détails techniques', { exact: true });
+    assert.equal(await ficheBaie.getByText('Disque de démonstration').isVisible(), false);
+    await technique.click();
+    assert.equal(await ficheBaie.getByText('Disque de démonstration').isVisible(), true);
+    await page.keyboard.press('Escape');
+    await ficheBaie.waitFor({ state: 'hidden' });
+    await baie.locator('xpath=.[@aria-expanded="false"]').waitFor();
+    assert.equal(await baie.evaluate((n) => n === document.activeElement), true);
+    assert.equal(await baie.getAttribute('aria-expanded'), 'false');
     // Signature : l'Aperçu s'ouvre sur l'état des disques, une baie par tiroir, dans l'ordre physique.
     assert.equal(await dialogue.locator('.synology-grille > .synology-section').first().getAttribute('class'), 'synology-section synology-facade');
     assert.equal(await dialogue.locator('.synology-facade-etat').textContent(), 'Tous les disques sont normaux');
