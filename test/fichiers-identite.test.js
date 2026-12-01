@@ -22,6 +22,11 @@ test('Fichiers porte le bleu de son étude, lisible en clair et en sombre', () =
   assert.match(css, /\.fi-valider \{[^}]*background: var\(--fi-action\); color: var\(--fi-sur-action\)/);
   // Les couleurs d’étiquette des dossiers (.c-bleu…) sont un choix de l’utilisateur, pas l’accent de l’app.
   assert.doesNotMatch(css, /#0a84ff|--ios-accent-action/i, 'plus de bleu système ni d’accent hérité');
+  // Tout texte ou pictogramme posé sur l’action pleine prend --fi-sur-action (le blanc serait illisible sur #9fcaff en sombre).
+  const surAction = [...css.matchAll(/([^{}]+)\{([^}]*background: var\(--fi-action\)[^}]*)\}/g)];
+  assert.ok(surAction.length >= 4, 'règles d’action pleine trouvées');
+  for (const [, selecteur, corps] of surAction) assert.doesNotMatch(corps, /color:\s*(white|#fff\b|#ffffff)/i, `texte blanc sur l’action : ${selecteur.trim()}`);
+  assert.match(css, /\.selectionne \.fi-coche::after \{[^}]*border: solid var\(--fi-sur-action\)/, 'coche de sélection lisible');
   assert.match(css, /\.fichiers-fenetre \{[^}]*font-family: var\(--police\)/);
   assert.match(css, /\.fichiers-fenetre \{[^}]*border-radius: var\(--rayon-fenetre\)/);
 });
