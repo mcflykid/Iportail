@@ -1,5 +1,5 @@
 import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
-import { el, jsonGet, lienSur } from '/app/dom.js';
+import { el, jsonGet, lienSur, svg } from '/app/dom.js';
 import { api } from '/app/connexion.js';
 
 const CHEMIN = 'prive/actualites/';
@@ -68,6 +68,7 @@ export function ouvrirActualites({ prive = true, autorise, source: origine }) {
   const apiLecture = prive ? URL_API : '/api/actualites/';
   const logoChaine = (id) => /^[a-f0-9]{24}$/.test(id ?? '') ? apiLecture + 'image/' + id : null;
   let filtre = 'tous', source, categorie, page = 0, donnees, courant, operation = 0, modification = false;
+  let recherche = '', delaiRecherche;
   let derniereLecture, positionListe = 0, vue = 'articles';
   const titre = el('h1', { id: 'actualites-titre', tabindex: '-1', texte: 'Actualités' });
   const filtres = el('nav', { id: 'actualites-navigation', classe: 'actualites-filtres', 'aria-label': 'Navigation des actualités' });
@@ -75,7 +76,37 @@ export function ouvrirActualites({ prive = true, autorise, source: origine }) {
   const liste = el('div', { classe: 'actualites-liste' });
   const lecteur = el('article', { classe: 'actualites-lecteur', hidden: true });
   const gestion = prive ? el('section', { classe: 'actualites-suivi', hidden: true }) : null;
-  const contenu = el('section', { classe: 'actualites-contenu', 'aria-label': 'Actualités' }, statut, liste, lecteur, gestion);
+  const champ = el('input', { type: 'search', name: 'recherche', maxlength: 100, enterkeyhint: 'search', autocomplete: 'off',
+    'aria-label': 'Rechercher dans les articles', placeholder: 'Rechercher un article' });
+  const loupe = svg('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'aria-hidden': 'true' },
+    svg('circle', { cx: 10.5, cy: 10.5, r: 5.5 }), svg('path', { d: 'm15 15 4 4', 'stroke-linecap': 'round' }));
+  const effacer = bouton('', () => {
+    champ.value = '';
+    champ.focus();
+    appliquerRecherche();
+  }, { 'aria-label': 'Effacer la recherche', hidden: true });
+  effacer.append(svg('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'aria-hidden': 'true' },
+    svg('path', { d: 'm7 7 10 10M17 7 7 17', 'stroke-linecap': 'round' })));
+  const barreRecherche = el('form', { role: 'search', classe: 'actualites-recherche', 'aria-label': 'Articles',
+    onsubmit: (e) => { e.preventDefault(); appliquerRecherche(); } }, loupe, champ, effacer);
+  champ.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && (e.isComposing || e.keyCode === 229)) e.preventDefault();
+    if (e.key === 'Escape' && !e.isComposing && champ.value) {
+      e.preventDefault();
+      e.stopPropagation();
+      effacer.click();
+    }
+  });
+  champ.addEventListener('input', (e) => {
+    effacer.hidden = !champ.value;
+    clearTimeout(delaiRecherche);
+    if (!e.isComposing) delaiRecherche = setTimeout(appliquerRecherche, 250);
+  });
+  champ.addEventListener('compositionend', () => {
+    clearTimeout(delaiRecherche);
+    delaiRecherche = setTimeout(appliquerRecherche, 250);
+  });
+  const contenu = el('section', { classe: 'actualites-contenu', 'aria-label': 'Actualités' }, barreRecherche, statut, liste, lecteur, gestion);
   const ouvrirNav = bouton('‹ Rubriques', () => navigation(barre.dataset.navigation !== 'true'),
     { classe: 'actualites-navigation', 'aria-controls': filtres.id, 'aria-expanded': 'false' });
   const barre = el('header', { classe: 'actualites-entete' }, ouvrirNav, titre);
@@ -98,10 +129,18 @@ export function ouvrirActualites({ prive = true, autorise, source: origine }) {
   });
 
   const active = (numero) => operation === numero && fenetre.open && autorise();
+  function appliquerRecherche() {
+    clearTimeout(delaiRecherche);
+    effacer.hidden = !champ.value;
+    if (vue !== 'articles' || !fenetre.open || modification || champ.value.trim() === recherche) return;
+    void chargerListe();
+  }
+
   function parametres() {
     const p = new URLSearchParams({ filtre });
     if (source !== undefined) p.set('source', source);
     if (categorie !== undefined) p.set('categorie', categorie);
+    if (recherche) p.set('recherche', recherche);
     return p;
   }
 
@@ -123,15 +162,18 @@ export function ouvrirActualites({ prive = true, autorise, source: origine }) {
       'data-choix': id, title: nom, onclick: action }, icone, el('span', { classe: 'actualites-libelle', texte: nom }));
     const symbole = (texte) => el('span', { classe: 'actualites-symbole', 'aria-hidden': 'true', texte });
     const principaux = (prive ? FILTRES : FILTRES.slice(0, 1)).map(([id, nom], i) => choix(nom, id,
-      vue !== 'suivi' && filtre === id && source === undefined && categorie === undefined,
-      () => changer({ filtre: id }), symbole(['▤', '○', '☆'][i])));
+      vue !== 'suivi' && filtre === id && (id === 'non-lus' || (source === undefined && categorie === undefined)),
+      () => changer(id === 'non-lus' ? { filtre: filtre === id && (source !== undefined || categorie !== undefined) ? 'tous' : id,
+        source, categorie } : { filtre: id }), symbole(['▤', '○', '☆'][i])));
     if (prive) principaux.push(choix('Suivi', 'suivi', vue === 'suivi', afficherGestion, symbole('☷')));
     filtres.replaceChildren(...[
       groupe(null, principaux),
       categories.length ? groupe('Sujets', categories.map((nom) => choix(nom, 'cat:' + nom,
-        vue !== 'suivi' && categorie === nom, () => changer({ filtre: 'tous', categorie: nom }), symbole('#')))) : null,
+        vue !== 'suivi' && categorie === nom, () => changer({ filtre: filtre === 'non-lus' ? filtre : 'tous', categorie: nom,
+          source: sources.find((s) => s.id === source)?.categorie === nom ? source : undefined }), symbole('#')))) : null,
       sources.length ? groupe('Chaînes', sources.map((s) => choix(s.titre, 'src:' + s.id, vue !== 'suivi' && source === s.id,
-        () => changer({ filtre: 'tous', source: s.id }), pastilleChaine(s.titre, s.id, logoChaine(s.logoId))))) : null,
+        () => changer({ filtre: filtre === 'non-lus' ? filtre : 'tous', source: s.id,
+          categorie: categorie === s.categorie ? categorie : undefined }), pastilleChaine(s.titre, s.id, logoChaine(s.logoId))))) : null,
     ].filter(Boolean));
     if (cle) [...filtres.querySelectorAll('button')].find((b) => b.dataset.choix === cle)?.focus({ preventScroll: true });
   }
@@ -160,6 +202,10 @@ export function ouvrirActualites({ prive = true, autorise, source: origine }) {
 
   async function chargerListe({ focus = false, retour = false } = {}) {
     if (modification) return;
+    clearTimeout(delaiRecherche);
+    const terme = champ.value.trim();
+    if (recherche !== terme) page = 0;
+    recherche = terme;
     const numero = ++operation;
     courant = null;
     vue = 'articles';
@@ -170,6 +216,7 @@ export function ouvrirActualites({ prive = true, autorise, source: origine }) {
     }
     lecteur.hidden = true;
     lecteur.replaceChildren();
+    barreRecherche.hidden = false;
     liste.hidden = false;
     liste.replaceChildren();
     contenu.scrollTop = 0;
@@ -178,13 +225,15 @@ export function ouvrirActualites({ prive = true, autorise, source: origine }) {
     const p = parametres();
     p.set('page', page);
     try {
-      const resultat = prive ? await jsonGet(URL_API + 'articles?' + p) : await jsonGet('/api/actualites?vue=app');
+      const adressePublique = '/api/actualites?vue=app' + (recherche ? '&' + p : '');
+      const resultat = await jsonGet(prive ? URL_API + 'articles?' + p : adressePublique);
       if (!active(numero)) return;
       if (prive && !resultat.articles.length && page > 0) { page--; return chargerListe({ focus }); }
       donnees = resultat;
       if (prive) majPastilleActualites(donnees.nonLus);
       dessinerFiltres();
-      statut.textContent = '';
+      statut.textContent = recherche && !prive && resultat.total > 0
+        ? `${resultat.total} résultat${resultat.total > 1 ? 's' : ''}` : '';
       dessinerListe();
       if (retour) contenu.scrollTop = positionListe;
       if (focus) {
@@ -217,15 +266,16 @@ export function ouvrirActualites({ prive = true, autorise, source: origine }) {
       if (categorie !== undefined) return sources.find((s) => s.id === a.sourceId)?.categorie === categorie;
       return true;
     });
-    const nom = categorie ?? sources.find((s) => s.id === source)?.titre ?? FILTRES.find(([id]) => id === filtre)[1];
-    const une = filtre === 'tous' && source === undefined && categorie === undefined && page === 0;
+    const nom = sources.find((s) => s.id === source)?.titre ?? categorie ?? FILTRES.find(([id]) => id === filtre)[1];
+    const une = !recherche && filtre === 'tous' && source === undefined && categorie === undefined && page === 0;
     const enTete = el('div', { classe: 'actualites-actions actualites-titre-page' }, el('h2', { tabindex: '-1', texte: nom }),
       prive && nonLusSelection > 0 ? bouton('Tout marquer comme lu', () => ecrire('tout-lire?' + parametres(), {}, () => {
         modification = false;
         void chargerListe({ focus: true });
       })) : null);
     const vide = prive && !configure ? 'Ajoutez une chaîne dans Suivi.'
-      : filtre === 'non-lus' ? 'Aucun article non lu.' : filtre === 'favoris' ? 'Aucun favori.' : 'Aucun article dans cette sélection.';
+      : recherche ? 'Aucun résultat dans cette sélection.'
+        : filtre === 'non-lus' ? 'Aucun article non lu.' : filtre === 'favoris' ? 'Aucun favori.' : 'Aucun article dans cette sélection.';
     const cartes = articles.map((a, index) => {
       const enUne = une && index === 0;
       const visuel = avecLogo(el('span', { classe: 'actualites-visuel', 'data-teinte': teinteChaine(a.sourceId), 'aria-hidden': 'true' }),
@@ -240,7 +290,7 @@ export function ouvrirActualites({ prive = true, autorise, source: origine }) {
       return carte;
     });
     liste.replaceChildren(enTete,
-      cartes.length ? el('ul', { classe: 'actualites-grille' }, cartes) : el('p', { classe: 'actualites-statut', texte: vide }),
+      cartes.length ? el('ul', { classe: 'actualites-grille' }, cartes) : el('p', { role: recherche ? 'status' : null, classe: 'actualites-statut', texte: vide }),
       ...(page || suivante ? [el('div', { classe: 'actualites-actions' },
         bouton('Précédente', () => { page--; void chargerListe({ focus: true }); }, { disabled: !page }),
         bouton('Suivante', () => { page++; void chargerListe({ focus: true }); }, { disabled: !suivante }))] : []));
@@ -277,6 +327,8 @@ export function ouvrirActualites({ prive = true, autorise, source: origine }) {
       if (!active(numero)) return;
       derniereLecture = id;
       positionListe = contenu.scrollTop;
+      clearTimeout(delaiRecherche);
+      barreRecherche.hidden = true;
       liste.hidden = true;
       lecteur.hidden = false;
       contenu.scrollTop = 0;
@@ -299,6 +351,8 @@ export function ouvrirActualites({ prive = true, autorise, source: origine }) {
     if (!active(numero)) return;
     navigation(false, false);
     vue = 'suivi';
+    clearTimeout(delaiRecherche);
+    barreRecherche.hidden = true;
     dessinerFiltres();
     const css = '/admin/app/fenetre-reglages.css';
     if (!document.querySelector(`link[href="${css}"]`)) document.head.append(el('link', { rel: 'stylesheet', href: css }));
@@ -327,6 +381,7 @@ export function ouvrirActualites({ prive = true, autorise, source: origine }) {
 
   const sessionExpiree = () => fenetre.close();
   fenetre.addEventListener('close', () => {
+    clearTimeout(delaiRecherche);
     operation++;
     if (prive) removeEventListener('session-expiree', sessionExpiree);
     fenetre.remove();

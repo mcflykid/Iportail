@@ -21,6 +21,7 @@ export async function servirActualites(moteur, req, res, chemin, parametres, ses
     filtre: parametres.get('filtre') ?? undefined,
     source: parametres.has('source') ? Number(parametres.get('source')) : undefined,
     categorie: parametres.get('categorie') ?? undefined,
+    recherche: parametres.get('recherche') ?? undefined,
   });
   try {
     if (image && ['GET', 'HEAD'].includes(req.method)) {
