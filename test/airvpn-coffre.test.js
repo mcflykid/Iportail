@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { creerAcces } from '../server/prive/acces.js';
 import { creerCoffre } from '../server/prive/coffre.js';
 import { VARIABLES_COFFRE } from '../server/prive/coffre-portable.js';
+import { reprendreAccesServeur } from '../server/prive/reprendre-acces.js';
 import { creerApplication } from './serveur-fixture.mjs';
 
 test('la clé API AirVPN se remplace et s’efface dans le coffre sans pouvoir être révélée', async t => {
@@ -33,6 +34,8 @@ test('la clé API AirVPN se remplace et s’efface dans le coffre sans pouvoir �
   assert.equal(acces.reveler('airvpn', 'cle'), null);
   assert.equal(acces.ecrire('airvpn', {}, ['cle'])[0].etat, 'absent');
   assert.equal(creerCoffre(options).lire('AIRVPN_API_KEY'), undefined);
+  assert.equal(reprendreAccesServeur(coffre, env), 0);
+  assert.equal(coffre.lire('AIRVPN_API_KEY'), undefined);
 });
 
 test('Réglages AirVPN exige une vraie session, son origine et son jeton CSRF', async t => {
