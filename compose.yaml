@@ -15,6 +15,7 @@ services:
       # Valeurs du champ Host reçues sur le port local ci-dessus.
       HOTES_ADMIN: localhost:8081,127.0.0.1:8081
       EXIGER_2FA: "1"
+      ATELIER3D_COMMANDES: ${ATELIER3D_COMMANDES:-0}
     volumes:
       # Le volume nommé conserve le compte et les réglages lors d’un redémarrage.
       - donnees-portail:/donnees

@@ -3,6 +3,7 @@ import { request as requeteHttp } from 'node:http';
 import { request as requeteHttps } from 'node:https';
 import { BlockList, isIP } from 'node:net';
 import { Readable } from 'node:stream';
+import { connect as connecterTls } from 'node:tls';
 
 const LOCALES = new BlockList();
 const INTERDITES4 = new BlockList(), INTERDITES6 = new BlockList();
@@ -16,6 +17,44 @@ for (const [adresse, bits] of [['::', 96], ['::ffff:0:0', 96], ['2001:db8::', 32
 INTERDITES6.addAddress('fd00:ec2::254', 'ipv6');
 const HOTE_SPECIAL = /^(?:localhost|metadata|instance-data)(?:\.|$)/i;
 const refus = () => new Error('Destination de service refusée');
+export const CERTIFICAT_TLS_DIFFERENT = 'CERTIFICAT_TLS_DIFFERENT';
+
+function ouvrirTlsEpingle(url, adresse, empreinte, nomTls, signal) {
+  signal.throwIfAborted();
+  const hote = url.hostname.replace(/^\[|\]$/g, '');
+  return new Promise((resolve, reject) => {
+    // Pour ce seul pont, l’empreinte approuvée remplace la vérification par une autorité.
+    // Le socket reste ici, sans requête HTTP, tant que le certificat n’a pas été vérifié.
+    const socket = connecterTls({ host: adresse, port: Number(url.port || 443), minVersion: 'TLSv1.2',
+      servername: nomTls || (isIP(hote) ? undefined : hote), rejectUnauthorized: false });
+    const couper = () => terminer(refus());
+    function terminer(erreur) {
+      signal.removeEventListener('abort', couper);
+      socket.removeListener('error', terminer);
+      socket.removeListener('close', couper);
+      socket.removeListener('secureConnect', verifier);
+      if (erreur) { socket.destroy(); reject(erreur); }
+      else resolve(socket);
+    }
+    function verifier() {
+      const certificat = socket.getPeerCertificate();
+      const date = Date.now();
+      if (certificat?.fingerprint256?.replaceAll(':', '').toLowerCase() !== empreinte) {
+        terminer(Object.assign(new Error('Certificat TLS différent'), { code: CERTIFICAT_TLS_DIFFERENT }));
+        return;
+      }
+      if (!(date >= Date.parse(certificat.valid_from) && date <= Date.parse(certificat.valid_to))) {
+        terminer(new Error('Certificat TLS hors de sa période de validité'));
+        return;
+      }
+      terminer();
+    }
+    socket.once('error', terminer);
+    socket.once('close', couper);
+    socket.once('secureConnect', verifier);
+    signal.addEventListener('abort', couper, { once: true });
+  });
+}
 
 export function origineService(adresse, protocoles = ['http:', 'https:']) {
   try {
@@ -57,7 +96,8 @@ export async function epinglerDestination(url, { signal, resoudre = lookup, loca
   return { ...pin, lookup: (_hote, options, rappel) => options.all ? rappel(null, [pin]) : rappel(null, pin.address, pin.family) };
 }
 
-export function creerTransportPrive(adresse, { resoudre, http = requeteHttp, https = requeteHttps, ca, nomTls, localeSeulement, boucleLocale = !localeSeulement, delai = 12_000 } = {}) {
+export function creerTransportPrive(adresse, { resoudre, http = requeteHttp, https = requeteHttps, ca, nomTls, empreinteTls,
+  localeSeulement, boucleLocale = !localeSeulement, delai = 12_000 } = {}) {
   const origine = origineService(adresse);
   return async (cible, options = {}) => {
     const url = new URL(cible);
@@ -65,13 +105,17 @@ export function creerTransportPrive(adresse, { resoudre, http = requeteHttp, htt
     const signal = AbortSignal.any([AbortSignal.timeout(delai), ...(options.signal ? [options.signal] : [])]);
     const pin = await epinglerDestination(url, { signal, resoudre, localeSeulement, boucleLocale });
     const tls = url.protocol === 'https:';
+    if (empreinteTls && (!tls || !/^[a-f0-9]{64}$/.test(empreinteTls))) throw refus();
+    const headers = new Headers(options.headers);
+    if (headers.has('host')) throw refus();
+    const corps = options.body instanceof URLSearchParams ? options.body.toString() : options.body;
+    if (corps !== undefined && corps !== null && !headers.has('content-length')) headers.set('content-length', Buffer.byteLength(corps));
+    const socket = empreinteTls ? await ouvrirTlsEpingle(url, pin.address, empreinteTls, nomTls, signal) : null;
     return new Promise((resolve, reject) => {
-      const headers = new Headers(options.headers);
-      if (headers.has('host')) throw refus();
-      const corps = options.body instanceof URLSearchParams ? options.body.toString() : options.body;
-      if (corps !== undefined && corps !== null && !headers.has('content-length')) headers.set('content-length', Buffer.byteLength(corps));
+      signal.throwIfAborted();
       const req = (tls ? https : http)(url, {
-        method: options.method, headers: Object.fromEntries(headers), signal, agent: false, lookup: pin.lookup,
+        method: options.method, headers: Object.fromEntries(headers), signal, lookup: pin.lookup,
+        ...(socket ? { createConnection: () => socket } : { agent: false }),
         ...(tls ? { minVersion: 'TLSv1.2', rejectUnauthorized: true, ...(ca ? { ca } : {}), ...(nomTls ? { servername: nomTls } : {}) } : {}),
       }, reponse => {
         const statut = reponse.statusCode;
@@ -90,6 +134,9 @@ export function creerTransportPrive(adresse, { resoudre, http = requeteHttp, htt
       });
       req.once('error', () => reject(refus()));
       req.end(corps);
+    }).catch(erreur => {
+      socket?.destroy();
+      throw erreur;
     });
   };
 }

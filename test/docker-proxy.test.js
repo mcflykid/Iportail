@@ -5,6 +5,68 @@ import { createServer, request } from 'node:http';
 import { join } from 'node:path';
 import test from 'node:test';
 import { creerProxyDocker } from '../server/docker-proxy.js';
+import { creerSourcesPrivees } from '../server/prive/sources/index.js';
+
+const liste = '/containers/json?all=true';
+
+async function fauxProxy(t, statutInitial, options = {}) {
+  const dossier = await mkdtemp('/tmp/iportail-proxy-fixture-');
+  const socket = join(dossier, 'partage.sock');
+  let statut = statutInitial;
+  const appels = [], messages = [];
+  const serveur = createServer(async (req, res) => {
+    let corps = '';
+    for await (const partie of req) corps += partie;
+    appels.push([req.method, req.url, corps]);
+    res.writeHead(req.method === 'POST' ? statut : 200, { 'Content-Type': 'application/json' })
+      .end(req.method === 'POST' ? '{}' : '[]');
+  }).listen(socket);
+  t.after(async () => {
+    await new Promise(resolve => { serveur.close(resolve); serveur.closeAllConnections(); });
+    await rm(dossier, { recursive: true, force: true });
+  });
+  await once(serveur, 'listening');
+  const sources = creerSourcesPrivees({ env: { DOCKER_SOCKET: socket, DOCKER_PROXY_PARTAGE: '1', ...options },
+    journal: message => messages.push(message) });
+  return { sources, appels, messages, changerStatut: valeur => { statut = valeur; } };
+}
+
+for (const statut of [403, 405]) {
+  test(`un proxy partagé qui refuse la sonde sans effet (${statut}) fournit les mesures`, async t => {
+    const { sources, appels } = await fauxProxy(t, statut);
+    assert.deepEqual(await sources.lire('conteneurs'), { demo: false, elements: [] });
+    assert.deepEqual(appels, [['POST', liste, ''], ['GET', liste, '']]);
+  });
+}
+
+for (const [profil, statut] of [['proxy permissif', 200], ['moteur brut simulé', 404], ['redirection', 302]]) {
+  test(`Docker écarte le ${profil} avant toute lecture`, async t => {
+    const { sources, appels, messages } = await fauxProxy(t, statut);
+    await assert.rejects(sources.lire('conteneurs'), { statut: 503 });
+    await assert.rejects(sources.lireInventaireSupervision(), { statut: 503 });
+    assert.deepEqual(appels, [['POST', liste, '']]);
+    assert.match(messages.join('\n'), /proxy Docker partagé.*403 ou 405/i);
+  });
+}
+
+test('Docker sonde au démarrage puis écarte les lectures après un changement de filtrage', async t => {
+  const { sources, appels, changerStatut } = await fauxProxy(t, 403);
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  t.after(() => sources.arreterDocker?.());
+  await sources.demarrerDocker?.();
+  assert.deepEqual(appels, [['POST', liste, '']]);
+  await sources.lire('conteneurs');
+  changerStatut(200);
+  t.mock.timers.tick(60_000);
+  await Promise.all(Array.from({ length: 12 }, () => assert.rejects(sources.lire('conteneurs'), { statut: 503 })));
+  assert.deepEqual(appels, [['POST', liste, ''], ['GET', liste, ''], ['POST', liste, '']]);
+});
+
+test('sans l’option proxy partagé, le marqueur du proxy dédié reste obligatoire', async t => {
+  const { sources, appels } = await fauxProxy(t, 403, { DOCKER_PROXY_PARTAGE: '' });
+  await assert.rejects(sources.lire('conteneurs'), { statut: 503 });
+  assert.deepEqual(appels, [['GET', liste, '']]);
+});
 
 function demander(socketPath, path, method = 'GET') {
   return new Promise((resolve, reject) => {

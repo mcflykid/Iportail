@@ -38,7 +38,7 @@ try {
       try {
         await contexte.addCookies([{ name: app.auth.nomCookie, value: session.jeton, url: origine }]);
         const page = await contexte.newPage();
-        let fluxMqtt;
+        let fluxMqtt, commandesActives = false, journalCommandes = [];
         await page.clock.setFixedTime(new Date(maintenant));
         const ecritures = [], erreurs = [];
         let compte = false, selection = null, certificats = null, tentatives = 0, lecteurEnPanne = false;
@@ -48,10 +48,11 @@ try {
           '<!doctype html><html lang="fr"><meta name="viewport" content="width=device-width, initial-scale=1">' +
           '<link rel="stylesheet" href="/app/style.css' + versionWeb + '"><body' + (theme === 'dark' ? ' class="sombre"' : '') +
           '><main id="pages" tabindex="-1"><button id="ouvrir">Ouvrir Atelier 3D</button></main>' }));
-        await page.route(origine + base + '*', async route => {
+        await page.route(origine + base + '**', async route => {
           const requete = route.request();
           const url = new URL(requete.url());
           const action = url.pathname.slice(base.length);
+          if (action === 'commandes/journal') return route.fulfill({ json: { actives: commandesActives, journal: journalCommandes } });
           if (action === 'historique') {
             assert.equal(url.searchParams.get('imprimante'), id);
             const premiere = url.searchParams.get('page') === '1';
@@ -68,6 +69,7 @@ try {
             connexion: { certificats: certificats ? 'charges' : 'absents', compte: compte ? 'session_obtenue' : 'absent',
               flux: fluxMqtt, dernier_rapport_mqtt: fluxMqtt === 'actif' ? recent : null },
             etat: 'disponible', profil: 'profil_disponible', compte_associe: compte, version: '0.2.23',
+            commandes_actives: commandesActives,
             derniere_actualisation: recent, derniere_lecture: maintenant, relecture_s: 30,
             imprimantes: [{ id, nom: 'Kobra S1 · 1' }, { id: 'b'.repeat(32), nom: 'Kobra S1 · 2' }],
             imprimante: selection, machine: {
@@ -102,6 +104,15 @@ try {
           }
           const corps = requete.postData() ? requete.postDataJSON() : null;
           ecritures.push([action, corps]);
+          if (action === 'commandes/pause/preparer') {
+            assert.equal(corps, null);
+            return route.fulfill({ json: { jeton: 'd'.repeat(32), imprimante: id } });
+          }
+          if (action === 'commandes/confirmer') {
+            assert.deepEqual(corps, { jeton: 'd'.repeat(32) });
+            journalCommandes = [{ action: 'pause', date: Date.parse(maintenant), resultat: 'acceptee' }];
+            return route.fulfill({ json: { resultat: 'acceptee' } });
+          }
           if (action === 'certificats') {
             await new Promise(ok => setTimeout(ok, 200));
             if (++tentatives === 1) return route.fulfill({ status: 503, json: { erreur: 'Panne fictive' } });
@@ -263,6 +274,27 @@ try {
         await etatImpression.getByText(/MQTT/).waitFor();
         assert.equal(await etatImpression.locator('time').getAttribute('datetime'), recent);
         assert.equal(await etatImpression.evaluate(n => n.scrollWidth <= n.clientWidth), true);
+        const boutonPause = page.getByRole('button', { name: 'Mettre en pause', exact: true });
+        assert.equal(await boutonPause.isVisible(), false);
+        fluxMqtt = 'muet';
+        commandesActives = true;
+        await activer(page.getByRole('button', { name: 'Actualiser', exact: true }));
+        await boutonPause.waitFor({ timeout: 5000 });
+        await activer(boutonPause);
+        const confirmation = page.getByRole('dialog', { name: 'Mettre l’impression en pause ?' });
+        const annuler = confirmation.getByRole('button', { name: 'Annuler' });
+        await annuler.waitFor();
+        assert.equal(await annuler.evaluate(n => n === document.activeElement), true);
+        await page.keyboard.press('Escape');
+        await confirmation.waitFor({ state: 'hidden' });
+        assert.equal(await boutonPause.evaluate(n => n === document.activeElement), true);
+        assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, 0);
+        await activer(boutonPause);
+        await activer(confirmation.getByRole('button', { name: 'Confirmer la pause' }));
+        await page.getByText('Demande de pause reçue par Anycubic.', { exact: true }).waitFor();
+        await activer(page.getByText('Journal des commandes', { exact: true }));
+        await page.getByText('Pause · Reçue par Anycubic', { exact: true }).waitFor();
+        assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, 1);
         const ouvrirHistorique = page.getByRole('button', { name: 'Historique', exact: true });
         await activer(ouvrirHistorique);
         const historique = page.getByRole('region', { name: 'Historique des impressions' });
