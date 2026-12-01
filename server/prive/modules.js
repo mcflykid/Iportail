@@ -56,7 +56,7 @@ export function lireManifestesModules(racine, journal = () => {}) {
   return manifestes;
 }
 
-export function creerModules({ racine, env, dossierDonnees, journal, versionWeb, versionPortail, coffreAtelier3d, publicSeulement = false,
+export function creerModules({ racine, env, dossierDonnees, journal, versionWeb, versionPortail, coffreAtelier3d, coffreFilaments, publicSeulement = false,
   manifestes = lireManifestesModules(racine, journal), desactives = new Set() }) {
   const ignores = new Set([...(env.MODULES_DESACTIVES || '').split(',').map(id => id.trim()), ...desactives]);
   const modules = new Map();
@@ -68,7 +68,7 @@ export function creerModules({ racine, env, dossierDonnees, journal, versionWeb,
       if ((meta.fiche?.dependances ?? []).some(dependance => !modules.has(dependance))) continue;
       enAttente.delete(id);
       const instance = creerModule(id, meta, { racine, env, dossierDonnees, journal, versionWeb, versionPortail,
-        coffreAtelier3d, publicSeulement });
+        coffreAtelier3d, coffreFilaments, publicSeulement });
       if (instance) modules.set(id, instance);
     }
     // Une dépendance exclue, défaillante ou cyclique laisse le module hors du registre.
@@ -78,7 +78,7 @@ export function creerModules({ racine, env, dossierDonnees, journal, versionWeb,
 }
 
 // Instancie un seul module. Le dossier vient du manifeste : intégré (modules/) ou distribué avec l’image.
-export function creerModule(id, meta, { racine, env, dossierDonnees, journal, versionWeb, versionPortail, coffreAtelier3d,
+export function creerModule(id, meta, { racine, env, dossierDonnees, journal, versionWeb, versionPortail, coffreAtelier3d, coffreFilaments,
   publicSeulement = false }) {
   const dossier = meta.dossier ?? join(racine, id);
   try {
@@ -86,7 +86,7 @@ export function creerModule(id, meta, { racine, env, dossierDonnees, journal, ve
     if (!publicSeulement && existsSync(join(dossier, 'module.mjs'))) {
       const api = charger(join(dossier, 'module.mjs'));
       instance = api.creerModule ? api.creerModule({ env, dossierDonnees, journal, versionPortail,
-        ...(id === 'atelier3d' && { coffreAtelier3d }) }) : api;
+        ...(id === 'atelier3d' && { coffreAtelier3d, coffreFilaments }) }) : api;
       if (!instance) return null;
     }
     return { ...instance, ...meta, servirInterface: existsSync(join(dossier, 'portail'))

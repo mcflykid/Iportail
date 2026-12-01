@@ -15,6 +15,7 @@ import { cheminsMateriel, DROITS_MATERIEL_HISTORIQUE, materialiserPourLecteur, m
   telechargerMateriel } from './materiel-client.mjs';
 import { ouvrirInstallationLocale } from './installation-locale.mjs';
 import { CERTIFICATS_MQTT } from '../../server/prive/coffre-materiel-atelier3d.js';
+import { DESCRIPTEUR_FILAMENTS, ouvrirCanalFilaments } from './serveur/canal-filaments.mjs';
 
 const PRE = '/admin/api/prive/atelier3d/';
 const APERCUS = new Set(['apercu-impression', 'fichiers-cloud/apercu']);
@@ -186,7 +187,7 @@ async function relayerEnvoi(socketPath, req, res, nom, taille) {
   } finally { res.off('close', annuler); }
 }
 
-export function creerModule({ env, dossierDonnees, journal, versionPortail, coffreAtelier3d }) {
+export function creerModule({ env, dossierDonnees, journal, versionPortail, coffreAtelier3d, coffreFilaments }) {
   const python = env.ATELIER3D_PYTHON || '/opt/atelier3d/bin/python';
   const commandesActives = env.ATELIER3D_COMMANDES === '1';
   const volumeAtelier = () => resolve(cheminsDonnees(dossierDonnees).atelier);
@@ -274,9 +275,13 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
       const envPython = { ...environnement(volumeAtelier()),
         ...await materialiserPourLecteur(tmp, lireMateriel(), chemins),
         ...(commandesActives && { ATELIER3D_COMMANDES: '1' }),
+        ...(coffreFilaments && { ATELIER3D_CANAL_FILAMENTS: '1' }),
       };
       if (ferme) throw new Error('Lecteur arrêté');
-      proc = spawn(python, ['-B', lecteur, socket], { env: envPython, stdio: 'ignore' });
+      proc = spawn(python, ['-B', lecteur, socket], { env: envPython,
+        stdio: coffreFilaments ? ['ignore', 'ignore', 'ignore', 'ignore', 'pipe'] : 'ignore',
+      });
+      if (coffreFilaments) ouvrirCanalFilaments(proc.stdio[DESCRIPTEUR_FILAMENTS], coffreFilaments);
     } catch (e) {
       await rm(tmp, { recursive: true, force: true });
       throw e;
@@ -525,6 +530,10 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
         await enCours;
         return 200;
       }).catch(() => { journal('[atelier3d] Canal d’installation local indisponible.'); });
+      if (coffreFilaments) {
+        void access(join(volumeAtelier(), 'private', 'fiches-filament.json'))
+          .then(() => connecter()).catch(() => {});
+      }
       return canalInstallation;
     },
     suspendre: arreter,

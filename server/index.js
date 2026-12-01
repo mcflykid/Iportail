@@ -133,7 +133,7 @@ export function creerApplication(opts = {}) {
     variablesAutorisees: portabiliteCoffre.VARIABLES_COFFRE });
   const coffrePortable = portabiliteCoffre && portabiliteCoffre.creerPortabiliteCoffre(coffre, env);
   const contexteModules = { racine: racineModules, env, dossierDonnees, journal, versionWeb, versionPortail: paquet.version,
-    coffreAtelier3d: coffre?.materielAtelier3d };
+    coffreAtelier3d: coffre?.materielAtelier3d, coffreFilaments: coffre?.fichesFilament };
   const modules = creerModules({ ...contexteModules, manifestes, publicSeulement: role === 'public',
     desactives: new Set(etatCatalogue.desactives) });
   const catalogueApps = role === 'public' ? null : creerCatalogueApps({ dossierDonnees, racineModules, racineDistribution, env, journal,

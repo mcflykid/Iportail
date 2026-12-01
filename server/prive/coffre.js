@@ -3,12 +3,14 @@
 // en lecture seule : le coffre le complète ou le remplace pour une valeur donnée, il ne l'écrit jamais.
 // Règles : une valeur n'est JAMAIS renvoyée au navigateur (seulement « enregistrée »), jamais journalisée.
 import { cheminsDonnees } from '../chemins-donnees.js';
-import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync, renameSync, mkdirSync, rmSync } from 'node:fs';
 import { SERVICES_RETIRES_DU_PORTAIL } from '../../web/public/services-modele.js';
 import { cleCoffreBoutique } from '../catalogue/services-retires.js';
 import { CLE_MATERIEL_ATELIER3D, validerMaterielAtelier3d } from './coffre-materiel-atelier3d.js';
 import { CLE_ALIAS_LUMIERES, LIMITE_ALIAS_LUMIERES, aliasEncodesValides } from './sources/maison-alias.js';
+import { CLE_FICHES_FILAMENT, LIMITE_FICHES_ENCODEES, fichesFilamentValides } from './coffre-filaments.js';
+import { synchroniserDossier } from '../stockage/reprise-coffre.js';
 
 const NOM = /^[A-Z][A-Z0-9_]{2,63}$/;
 const FLUX_CAMERA = /^CAMERA_(?!LISTE_RTSP$|FLUX_RTSP$)[A-Z][A-Z0-9_]{0,23}_RTSP$/;
@@ -23,6 +25,7 @@ const variableRetiree = (nom) => ACCES_BOUTIQUE_RETIRES.has(nom) ||
 const MAX_VALEURS = 200;
 export const REGLAGES_PRIVES_COFFRE = Object.freeze({
   [CLE_ALIAS_LUMIERES]: { limite: Math.ceil(LIMITE_ALIAS_LUMIERES / 3) * 4, valider: aliasEncodesValides },
+  [CLE_FICHES_FILAMENT]: { limite: LIMITE_FICHES_ENCODEES, valider: fichesFilamentValides },
 });
 export const LIMITE_JETON_LIAISON_XBOX = 8192;
 // Les proxys d'environnement privés partagent ce contexte sans publier de champ d'accès.
@@ -151,6 +154,21 @@ export function creerCoffre({ dossier, env = process.env, journal = () => {}, va
       valeurs = prochaines;
     },
   });
+  const empreinteFiches = valeur => valeur === undefined ? null : createHash('sha256').update(valeur).digest('hex');
+  const fichesFilament = Object.freeze({
+    lire() {
+      const valeur = valeurs.get(CLE_FICHES_FILAMENT);
+      return { valeur: valeur ?? null, empreinte: empreinteFiches(valeur) };
+    },
+    ecrire(valeur, empreinte) {
+      const actuelle = valeurs.get(CLE_FICHES_FILAMENT);
+      if (!fichesFilamentValides(valeur) || empreinte !== empreinteFiches(actuelle) ||
+        lireValeurs().get(CLE_FICHES_FILAMENT) !== actuelle) throw new Error('État des fiches modifié.');
+      if (actuelle !== valeur) ecrireLot([[CLE_FICHES_FILAMENT, valeur]]);
+      if (lireValeurs().get(CLE_FICHES_FILAMENT) !== valeur) throw new Error('Relecture des fiches impossible.');
+      synchroniserDossier(fichier);
+    },
+  });
   const interne = nom => nom === CLE_MATERIEL_ATELIER3D || STOCKAGE_AIDOT.has(nom);
   return {
     nomValide: valide,
@@ -158,6 +176,7 @@ export function creerCoffre({ dossier, env = process.env, journal = () => {}, va
     noms: () => [...valeurs.keys()].filter(nom => !interne(nom)),
     existe: (nom) => !interne(nom) && valeurs.has(nom),
     materielAtelier3d,
+    fichesFilament,
     version: () => version,
     ecrire(nom, valeur) {
       ecrireLot([[nom, valeur]]);

@@ -1,3 +1,5 @@
+import hashlib
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -8,6 +10,20 @@ from aiohttp.test_utils import TestClient, TestServer
 from fiches_filament import FichesFilament, rapprochement
 from lecteur import application
 from releves import Releves, mesures_slot
+
+
+class CoffreFictif:
+    def __init__(self):
+        self.valeur = None
+        self.refuser = False
+
+    def lire(self):
+        return self.valeur, hashlib.sha256(self.valeur).hexdigest() if self.valeur else None
+
+    def ecrire(self, valeur, empreinte):
+        if self.refuser or self.lire()[1] != empreinte:
+            raise OSError("Relecture fictive impossible")
+        self.valeur = valeur
 
 
 class Filaments(unittest.TestCase):
@@ -24,6 +40,35 @@ class Filaments(unittest.TestCase):
             self.assertEqual(FichesFilament(dossier).lire()[0]["photo"], image)
             depot.modifier({"action": "enregistrer", "id": identifiant, **self.fiche(photo=None)})
             self.assertIsNone(FichesFilament(dossier).lire()[0]["photo"])
+
+    def test_reprise_portable_et_photo_conservee_dans_le_volume(self):
+        image = ("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8"
+                 "AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC")
+        coffre = CoffreFictif()
+        with tempfile.TemporaryDirectory() as dossier, tempfile.TemporaryDirectory() as cible:
+            identifiant = FichesFilament(dossier).modifier({"action": "enregistrer", **self.fiche(photo=image)})
+            ancien = Path(dossier) / "fiches-filament.json"
+            original = ancien.read_bytes()
+            coffre.refuser = True
+            with self.assertRaises(OSError):
+                FichesFilament(dossier, coffre=coffre).lire()
+            self.assertEqual(ancien.read_bytes(), original)
+            coffre.refuser = False
+            depot = FichesFilament(dossier, coffre=coffre)
+            self.assertEqual(depot.lire()[0]["photo"], image)
+            self.assertFalse(ancien.exists())
+            enregistree, = json.loads(coffre.valeur)["fiches"]
+            self.assertNotIn("photo", enregistree)
+            self.assertEqual(enregistree["id"], identifiant)
+            photo, = list(Path(dossier).glob("filament-*.png"))
+            self.assertEqual(photo.stat().st_mode & 0o777, 0o600)
+            cible_fiches = FichesFilament(cible, coffre=coffre)
+            self.assertEqual(cible_fiches.lire()[0]["nom"], "Bobine fictive")
+            self.assertIsNone(cible_fiches.lire()[0]["photo"])
+            cible_fiches.modifier({"action": "enregistrer", "id": identifiant, **self.fiche(temperature=41)})
+            self.assertEqual(depot.lire()[0]["photo"], image)
+            depot.modifier({"action": "enregistrer", "id": identifiant, **self.fiche(photo=None)})
+            self.assertFalse(photo.exists())
 
     def test_sku_prive_et_retrait(self):
         connu = mesures_slot({"edit_status": 0, "status": 5, "sku": "AHPLBK-105"}, "ACE Pro")

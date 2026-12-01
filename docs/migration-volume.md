@@ -25,4 +25,10 @@ Pour transférer les accès du coffre vers un volume neuf, suivre la procédure 
 
 Au démarrage du rôle privé ou unique, Iportail reprend le fichier historique des alias Lumières du rangement actif dans le coffre. Il compare l’empreinte du contenu relu avec celle du fichier et synchronise la copie chiffrée avant le retrait du fichier. Si une copie différente existe, si la source est invalide ou si le coffre est inaccessible, le fichier historique reste en place. Vérifiez le stockage avant de relancer. Aucune valeur d’alias ne paraît dans le diagnostic. Les alias repris entrent dans le fichier portable du coffre.
 
+## Fiches de filament de l’Atelier 3D
+
+Quand l’Atelier est actif, son lecteur reprend les réglages des fiches de `private/fiches-filament.json`. Il vérifie d’abord les photos sur le volume, puis la relecture du coffre. Une reprise interrompue garde le JSON d’origine. Ce fichier est retiré après vérification. La fiche reste utilisable quand la photo manque.
+
+Pour revenir à l’image antérieure, restaurez une [sauvegarde du volume d’origine](sauvegarde-volume.md). Cette image retrouve les fiches et les photos d’avant la reprise dans le JSON d’origine.
+
 Avant de mettre à jour l’image, créez la [sauvegarde chiffrée du volume](sauvegarde-volume.md). Pour revenir à une image qui lisait le JSON des alias, restaurez cette archive sur un autre volume selon la procédure ci-dessus. Vérifiez les groupes de lampes et le rattachement de leurs relevés avant de reprendre l’exploitation. Gardez à part la sauvegarde du volume après migration si des écritures plus récentes doivent être préservées.

@@ -35,6 +35,8 @@ Pour sélectionner une intégration qui lit un dossier, déclarez un volume déd
 
 L’archive v1 utilise scrypt avec un sel aléatoire et AES-256-GCM. Elle transporte les entrées utilisables déjà enregistrées dans le coffre, indépendamment de la clé de l’installation d’origine. Les alias Lumières repris dans le coffre sont inclus. Les comptes du portail, l’historique, les médias et les réglages qui résident encore hors du coffre se reprennent selon le [guide du volume](sauvegarde-volume.md).
 
+Si l’Atelier 3D possède encore d’anciennes fiches de filament, démarrez-le avant l’export pour qu’il reprenne leurs réglages. Sur le volume neuf, ces réglages sont conservés dans le coffre même si l’Atelier reste désactivé. Les photos se rétablissent avec la sauvegarde du volume.
+
 ### Utiliser l’outil du conteneur
 
 Arrêtez l’instance qui écrit sur le volume. Lancez l’outil dans l’image Iportail avec l’utilisateur non privilégié de l’image, le volume privé monté en écriture et la même configuration serveur. Montez l’emplacement de l’archive séparément. Fournissez la phrase sur l’entrée standard, par un canal privé sans écho ni journalisation. Les arguments de l’outil contiennent uniquement des chemins et l’empreinte de l’aperçu.
