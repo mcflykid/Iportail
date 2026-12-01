@@ -1,0 +1,65 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { creerReceptionAgora } from '../portail/reception-agora.js';
+
+const session = {
+  appid: 'a'.repeat(32), channel: 'canal-fictif', rtc_token: 'jeton-fictif', client_uid: 12, printer_uid: 13,
+  encryption_mode: 'aes-128-gcm2', encryption_key: 'clef-fictive', encryption_kdf_salt: 'AAAA',
+  duree_s: 30,
+};
+
+function fixture({ joindre = async () => {} } = {}) {
+  const traces = [], evenements = new Map(), images = [];
+  const piste = {};
+  const autre = { uid: 14, hasVideo: true, videoTrack: { getMediaStreamTrack: () => ({}) } };
+  const imprimante = { uid: 13, hasVideo: true, videoTrack: { getMediaStreamTrack: () => piste } };
+  const client = {
+    remoteUsers: [autre, imprimante],
+    on: (nom, action) => evenements.set(nom, action),
+    removeAllListeners: () => evenements.clear(),
+    setEncryptionConfig: () => traces.push('chiffrement'),
+    join: joindre,
+    leave: async () => traces.push('quitter'),
+    subscribe: async (utilisateur, type) => traces.push([utilisateur.uid, type]),
+  };
+  const sdk = {
+    setLogLevel: niveau => traces.push(['journal', niveau]),
+    disableLogUpload: () => traces.push('couper les journaux'),
+    createClient: options => { traces.push(options); return client; },
+  };
+  const reception = creerReceptionAgora({ sdk, image: image => images.push(image), etat: etat => traces.push(etat) });
+  return { reception, traces, images, piste, evenements };
+}
+
+test('reçoit seulement la vidéo de la Kobra et quitte sur fermeture', async () => {
+  const { reception, traces, images, piste, evenements } = fixture();
+  await reception.ouvrir(session);
+  assert.deepEqual(traces.slice(0, 4), [['journal', 4], 'couper les journaux',
+    { mode: 'live', codec: 'h264', role: 'audience' }, 'chiffrement']);
+  assert.deepEqual(traces.filter(trace => Array.isArray(trace) && trace[1] === 'video'), [[13, 'video']]);
+  assert.equal(images.at(-1), piste);
+  await reception.fermer();
+  assert.equal(images.at(-1), null);
+  assert.equal(traces.at(-1), 'quitter');
+  assert.equal(evenements.size, 0);
+});
+
+test('la fermeture neutralise une ouverture qui arrive trop tard', async () => {
+  const attente = Promise.withResolvers();
+  const { reception, traces, images } = fixture({ joindre: () => attente.promise });
+  const ouverture = reception.ouvrir(session);
+  await reception.fermer();
+  attente.resolve();
+  await ouverture;
+  assert.ok(traces.includes('quitter'));
+  assert.ok(images.every(image => image === null));
+  assert.ok(!traces.includes('direct'));
+});
+
+test('une expiration quitte Agora sans renouveler le jeton', async () => {
+  const { reception, traces, evenements } = fixture();
+  await reception.ouvrir(session);
+  await evenements.get('token-privilege-did-expire')();
+  assert.ok(traces.includes('expiree'));
+  assert.ok(traces.includes('quitter'));
+});

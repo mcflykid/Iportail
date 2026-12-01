@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { pipeline } from 'node:stream/promises';
 import { repondreJson, repondreErreur, lireJson } from '../../server/securite.js';
 import { ACTIONS_FILAMENT, ACTIONS_REGLAGE_ACE, choixBobineAdmis, ControleCommandes, emplacementAdmis, SAISIES } from './commandes.mjs';
+import { SDK_AGORA, servirCameraAgora, VISIONNEUSE_AGORA } from './camera-agora.mjs';
 import { decrireReleve, FRAICHEUR_S } from './qualite.mjs';
 
 const PRE = '/admin/api/prive/atelier3d/';
@@ -26,7 +27,7 @@ function referenceFichier(valeur) {
 const LIMITE_ENVOI = 100 * 1024 * 1024;
 const RESULTATS_ENVOI = new Set(['indexe', 'refuse', 'incertain', 'quota_indisponible']);
 const LIMITE_TELECHARGEMENT = 128 * 1024 * 1024;
-const LECTURES = new Set(['etat', 'historique', 'historique/detail', 'tendances', 'filaments', 'fichiers-cloud', ...APERCUS, TELECHARGER, 'commandes/journal'].map(action => PRE + action));
+const LECTURES = new Set(['etat', 'historique', 'historique/detail', 'tendances', 'filaments', 'fichiers-cloud', ...APERCUS, TELECHARGER, VISIONNEUSE_AGORA, SDK_AGORA, 'commandes/journal'].map(action => PRE + action));
 const PREPARATIONS = new Map([
   ['commandes/pause/preparer', 'pause'],
   ['commandes/reprise/preparer', 'reprise'],
@@ -415,6 +416,7 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
         if (url.searchParams.size !== 1 || !/^[a-f0-9]{32}$/.test(ref ?? '')) return repondreErreur(res, 400);
         chemin += '?' + new URLSearchParams({ ref });
       } else if (url.search) return repondreErreur(res, 400);
+      if (action === VISIONNEUSE_AGORA || action === SDK_AGORA) return servirCameraAgora(res, action);
       if (GESTION_FICHIERS.has(action)) return servirGestionFichiers(req, res, action, contexte?.sessionId);
       if (action === ENVOYER) {
         if (!commandesActives) return repondreErreur(res, 403);

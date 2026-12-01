@@ -472,3 +472,14 @@ body dialog.atelier3d-fenetre.fenetre-portail[open] {
 .atelier3d-envoi-cloud form button { justify-self: start; }
 .atelier3d-envoi-cloud progress[hidden], .atelier3d-envoi-cloud [role="status"]:empty { display: none; }
 .atelier3d-envoi-cloud p { margin: .25rem 0; overflow-wrap: anywhere; }
+
+.atelier3d-camera { inline-size: min(52rem, calc(100% - 2rem)); }
+.atelier3d-camera-ecran iframe {
+  display: block;
+  inline-size: 100%;
+  aspect-ratio: 16 / 9;
+  max-block-size: 60dvh;
+  border: 0;
+  border-radius: .65rem;
+}
+.atelier3d-camera .atelier3d-actions { margin-block-start: .75rem; }

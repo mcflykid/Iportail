@@ -10,9 +10,15 @@ La lecture des emplacements ACE et du séchage suit les formats décrits dans la
 
 L’URL et les empreintes du lot figurent dans la table `SOURCES` du script. Pour une future rotation, comparer le nouveau lot à un paquet officiel Anycubic, contrôler les chaînes et la correspondance certificat-clé, puis mettre à jour explicitement la table et ses empreintes. L’installation utilise une seule source approuvée.
 
-Les dépendances installées sont épinglées dans `serveur/requirements.txt`. Les distributions Python livrent leurs avis de licence dans leurs métadonnées `.dist-info`. `THIRD_PARTY_NOTICES-historique.md` conserve la provenance et les avis relatifs à l’ancien Atelier, dont les éléments d’interface et de caméra ne font pas partie de cette intégration.
+Les dépendances installées sont épinglées dans `serveur/requirements.txt`. Les distributions Python livrent leurs avis de licence dans leurs métadonnées `.dist-info`. `THIRD_PARTY_NOTICES-historique.md` conserve la provenance et les avis relatifs à l’ancien Atelier.
 
 Anycubic, Kobra et ACE sont des marques de leurs titulaires. Le lecteur utilise le protocole du constructeur et ne constitue pas un service officiel.
+
+## SDK vidéo Agora
+
+La visionneuse utilise **Agora Web SDK 4.24.10**, copyright AgoraInc. L’archive [npm de cette version](https://registry.npmjs.org/agora-rtc-sdk-ng/-/agora-rtc-sdk-ng-4.24.10.tgz) déclare la licence MIT, jointe dans `tiers/agora/LICENSE`. Les [avis de composants tiers d’Agora](https://prod.agora.io/jp/third-party-licenses) complètent cette mention.
+
+`tiers/agora/agora-4.24.10.js.gz` contient `AgoraRTC_N-production.js` compressé avec `gzip -n -9`, sans modification du JavaScript. Le fichier correspond octet pour octet au [fichier public de l’éditeur](https://download.agora.io/sdk/release/AgoraRTC_N-4.24.10.js). Le serveur vérifie l’empreinte SHA-384 du JavaScript avant de le servir. Le navigateur vérifie la même empreinte par SRI.
 
 ## Références de filaments Anycubic
 
