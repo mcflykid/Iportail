@@ -64,10 +64,16 @@ export function ouvrirApp({ source, autorise = () => document.body.classList.con
     changerModules: (liste) => dispatchEvent(new CustomEvent('modules-actifs', { detail: liste })) });
 
   // ---------- focus ----------
+  // Safari ne donne pas le focus à un bouton touché : la dernière commande activée sert alors de repère.
+  let derniereCommande = null;
+  dialogue.addEventListener('click', (e) => { derniereCommande = e.target.closest?.('[data-destination], .cat-hero .cat-bouton') ?? null; }, true);
   function cibleFocus() {
     const actif = document.activeElement;
-    if (!dialogue.contains(actif)) return null;
-    return actif.closest('.cat-hero') ? 'fiche' : actif.dataset.destination ?? null;
+    if (!dialogue.contains(actif) && actif !== document.body) return null;
+    // Sous WebKit, le toucher place le focus sur la fenêtre ou la zone de contenu, pas sur le bouton.
+    const repere = actif.dataset?.destination || actif.closest('.cat-hero') ? actif : derniereCommande;
+    if (!repere) return null;
+    return repere.closest('.cat-hero') ? 'fiche' : repere.dataset.destination ?? null;
   }
   function restaurerFocus(cible) {
     if (!cible) return;
@@ -77,7 +83,7 @@ export function ouvrirApp({ source, autorise = () => document.body.classList.con
     }
     const noeud = dialogue.querySelector(`[data-destination="${CSS.escape(cible)}"]`);
     // Une pastille devenue texte (opération finie, « Indisponible ») rend le focus au nom de l’app.
-    (noeud?.matches(':disabled, span') ? noeud.closest('.appstore-app')?.querySelector('.appstore-app-lien') : noeud)
+    (noeud?.matches(':disabled, span:not([aria-busy="true"])') ? noeud.closest('.appstore-app, .appstore-vedette')?.querySelector('.appstore-app-lien') : noeud)
       ?.focus({ preventScroll: true });
   }
 
@@ -123,7 +129,9 @@ export function ouvrirApp({ source, autorise = () => document.body.classList.con
     const destination = 'action-' + e.id;
     const classe = 'appstore-pastille' + (pleine ? ' pleine' : '');
     if (e.operation || !action) {
+      // Pendant une opération, la pastille garde le focus (tabindex -1) pour le rendre ensuite au bouton qui la remplace.
       return el('span', { classe: classe + ' etat', 'data-destination': destination, 'aria-busy': e.operation ? 'true' : null,
+        tabindex: e.operation ? '-1' : null, role: e.operation ? 'status' : null,
         texte: e.statut === 'indisponible' ? 'Indisponible' : e.redemarrageRequis ? 'Au redémarrage' : libelleEtat(e) });
     }
     return el('button', { type: 'button', classe, 'data-destination': destination, 'data-action': action.operation,
@@ -135,12 +143,19 @@ export function ouvrirApp({ source, autorise = () => document.body.classList.con
   function carte(e) {
     const destination = 'app-' + e.id;
     return el('li', { classe: 'appstore-app', 'data-app': e.id },
-      catalogue.icone(e, 'ios-pict photo'),
+      icone(e, 'carte'),
       el('div', { classe: 'appstore-app-texte' },
         el('h3', {}, el('button', { type: 'button', classe: 'appstore-app-lien', 'data-destination': destination,
           onclick: () => ouvrirFiche(PREFIXE_FICHE + e.id, destination) }, e.nom)),
         el('p', { texte: e.sousTitre || e.description || e.categorie })),
       pastille(e));
+  }
+  // Icônes réutilisées d’un rendu à l’autre : recréer l’image ferait clignoter le tracé de secours pendant son chargement.
+  const icones = new Map();
+  function icone(e, emplacement) {
+    const cle = `${e.id}:${emplacement}`;
+    if (!icones.has(cle)) icones.set(cle, catalogue.icone(e, 'ios-pict photo'));
+    return icones.get(cle);
   }
   const cartes = (entrees) => el('ul', { classe: 'appstore-cartes' }, entrees.map(carte));
   const parNom = (a, b) => a.nom.localeCompare(b.nom, 'fr');
@@ -157,7 +172,7 @@ export function ouvrirApp({ source, autorise = () => document.body.classList.con
         el('p', { texte: e.sousTitre || e.description }),
         e.description && e.sousTitre ? el('p', { classe: 'appstore-vedette-detail', texte: e.description }) : null,
         pastille(e, { pleine: true })),
-      catalogue.icone(e, 'ios-pict photo'));
+      icone(e, 'vedette'));
   }
 
   function titreVue(texte, ...apres) {
@@ -253,9 +268,15 @@ export function ouvrirApp({ source, autorise = () => document.body.classList.con
     if (depuisErreur) (contenu.querySelector('[data-destination="reessayer"]') ?? contenu.querySelector('h2'))?.focus({ preventScroll: true });
   }
 
-  equiperFenetre(dialogue, barre, { id: 'appstore', titre: 'App Store', systeme: 'appstore', privee: true,
-    autorise, source: source ?? document.activeElement });
-  dialogue.addEventListener('close', () => dialogue.remove(), { once: true });
+  const lanceur = source ?? document.activeElement;
+  equiperFenetre(dialogue, barre, { id: 'appstore', titre: 'App Store', systeme: 'appstore', privee: true, autorise, source: lanceur });
+  dialogue.addEventListener('close', () => {
+    // Une installation redessine l’accueil : l’icône qui a ouvert l’App Store a pu être remplacée. Le focus revient à la nouvelle.
+    if (!lanceur?.isConnected && !dialogue.open) {
+      document.querySelector('#pages [data-systeme="appstore"], #dock [data-systeme="appstore"]')?.focus({ preventScroll: true });
+    }
+    dialogue.remove();
+  }, { once: true });
   dialogue.showModal();
   void charger();
   return dialogue;

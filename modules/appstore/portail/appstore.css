@@ -19,12 +19,12 @@ body.sombre .appstore-fenetre { color-scheme: dark; }
 
 /* Barre d’app : fermer à gauche (44 px), titre et rubrique courante. */
 .appstore-entete {
-  z-index: 2; display: grid; grid-template-columns: var(--cible) minmax(0, 1fr); align-items: center; gap: var(--espace-3);
+  z-index: 2; display: grid; grid-template-columns: var(--cible-tactile, var(--cible)) minmax(0, 1fr); align-items: center; gap: var(--espace-3);
   min-height: var(--entete-app); padding: 6px var(--espace-4); border-bottom: var(--filet) solid var(--filet-couleur);
   background: var(--commande-verre); -webkit-backdrop-filter: var(--verre-commande); backdrop-filter: var(--verre-commande);
 }
 .appstore-fermer {
-  display: inline-grid; place-items: center; width: var(--cible); height: var(--cible); padding: 0; border: 0;
+  display: inline-grid; place-items: center; width: var(--cible-tactile, var(--cible)); height: var(--cible-tactile, var(--cible)); padding: 0; border: 0;
   border-radius: var(--rayon-pilule); color: var(--texte-principal); background: var(--remplissage); font: inherit; font-size: 22px; line-height: 1; cursor: pointer;
 }
 .appstore-identite { min-width: 0; }
@@ -40,19 +40,19 @@ body.sombre .appstore-fenetre { color-scheme: dark; }
   border-right: var(--filet) solid var(--filet-couleur); background: var(--fond-navigation); overflow-y: auto;
 }
 .appstore-champ {
-  display: flex; align-items: center; gap: var(--espace-2); min-height: var(--cible); padding: 0 var(--espace-3);
+  display: flex; align-items: center; gap: var(--espace-2); min-height: var(--cible-tactile, var(--cible)); padding: 0 var(--espace-3);
   border-radius: var(--rayon-commande); background: var(--remplissage); color: var(--texte-secondaire); cursor: text;
 }
 .appstore-champ svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .appstore-recherche {
-  flex: 1; min-width: 0; min-height: var(--cible); padding: 0; border: 0; outline: 0; color: var(--texte-principal); background: none;
+  flex: 1; min-width: 0; min-height: var(--cible-tactile, var(--cible)); padding: 0; border: 0; outline: 0; color: var(--texte-principal); background: none;
   font: inherit; font-size: 16px;
 }
 .appstore-recherche::placeholder { color: var(--texte-secondaire); }
 .appstore-champ:has(.appstore-recherche:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
 .appstore-rubriques ul { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .appstore-rubriques button {
-  display: flex; align-items: center; gap: var(--espace-3); width: 100%; min-height: var(--cible); padding: 0 var(--espace-3);
+  display: flex; align-items: center; gap: var(--espace-3); width: 100%; min-height: var(--cible-tactile, var(--cible)); padding: 0 var(--espace-3);
   border: 0; border-radius: var(--rayon-commande); color: var(--texte-principal); background: transparent;
   font: inherit; font-size: 16px; font-weight: 500; text-align: start; cursor: pointer;
 }
@@ -137,11 +137,11 @@ body.sombre .appstore-fenetre { color-scheme: dark; }
 
 /* Pastilles Obtenir / Ouvrir : capsule grise et texte d’accent, cible de 44 px autour d’une capsule de 30 px. */
 .appstore-pastille {
-  position: relative; z-index: 1; display: inline-grid; place-items: center; min-width: 84px; min-height: var(--cible); padding: 0 var(--espace-4);
+  position: relative; z-index: 1; display: inline-grid; place-items: center; min-width: 84px; min-height: var(--cible-tactile, var(--cible)); padding: 0 var(--espace-4);
   border: 0; color: var(--accent); background: none; font: inherit; font-size: 15px; font-weight: 700; white-space: nowrap; cursor: pointer;
   isolation: isolate;
 }
-.appstore-pastille::before { content: ''; position: absolute; inset: 7px 0; z-index: -1; border-radius: var(--rayon-pilule); background: var(--remplissage); }
+.appstore-pastille::before { content: ''; position: absolute; inset: calc(50% - 15px) 0; z-index: -1; border-radius: var(--rayon-pilule); background: var(--remplissage); }
 .appstore-pastille.pleine { color: var(--sur-accent-plein); }
 .appstore-pastille.pleine::before { background: var(--accent-plein); }
 .appstore-pastille:active::before { filter: brightness(.92); }
@@ -166,20 +166,20 @@ body.sombre .appstore-fenetre { color-scheme: dark; }
 /* Fiche : en-tête en ligne (icône, nom, action), puis les groupes du catalogue en colonnes pour tenir sur un écran. */
 .appstore-fiche { display: grid; gap: var(--espace-3); }
 .appstore-retour {
-  display: inline-flex; align-items: center; gap: 2px; justify-self: start; min-height: var(--cible); margin-inline-start: -8px; padding: 0 var(--espace-2);
+  display: inline-flex; align-items: center; gap: 2px; justify-self: start; min-height: var(--cible-tactile, var(--cible)); margin-inline-start: -8px; padding: 0 var(--espace-2);
   border: 0; border-radius: var(--rayon-commande); color: var(--accent); background: none; font: inherit; font-size: 17px; cursor: pointer;
 }
 .appstore-retour svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-.appstore-fenetre .cat-hero {
+html body .appstore-fenetre .cat-hero {
   --as-icone: clamp(84px, 10vw, 118px);
   display: grid; grid-template-columns: var(--as-icone) minmax(0, 1fr); grid-auto-flow: dense; align-items: center; column-gap: var(--espace-6); row-gap: 4px;
   margin: 0; padding: 0; border-radius: 0; background: none; text-align: start;
 }
 .appstore-fenetre .cat-hero > :is(.ios-pict, .tuile) { grid-row: 1 / span 4; align-self: start; }
 .appstore-fenetre .cat-hero h3 { margin: 0; font-size: calc(var(--texte-grand-titre) * .85 * var(--echelle-texte, 1)); line-height: 1.12; letter-spacing: -.02em; border-radius: 6px; }
-.appstore-fenetre .cat-hero p { margin: 0; color: var(--texte-secondaire); font-size: 15px; }
+html body .appstore-fenetre .cat-hero p { margin: 0; color: var(--texte-secondaire); font-size: 15px; }
 .appstore-fenetre .cat-hero .cat-bouton {
-  justify-self: start; min-height: var(--cible); min-width: 96px; margin-block-start: var(--espace-2); padding: 0 var(--espace-6);
+  justify-self: start; min-height: var(--cible-tactile, var(--cible)); min-width: 96px; margin-block-start: var(--espace-2); padding: 0 var(--espace-6);
   border: 0; border-radius: var(--rayon-pilule); color: var(--sur-accent-plein); background: var(--accent-plein); font: inherit; font-size: 16px; font-weight: 700;
 }
 .appstore-fenetre .cat-hero span.cat-bouton { color: var(--accent); background: var(--remplissage); }
@@ -193,6 +193,8 @@ body.sombre .appstore-fenetre { color-scheme: dark; }
 .appstore-fenetre .ios-ligne + .ios-ligne::before { background: var(--filet-couleur); }
 .appstore-fenetre :is(.ios-titre-groupe, .ios-pied, .ios-sous, .ios-valeur) { color: var(--texte-secondaire); }
 .appstore-fenetre .ios-ligne.rouge { color: var(--erreur); }
+.appstore-fenetre .ios-ligne:not(.cat-texte) .ios-titre { flex: none; }
+.appstore-fenetre .ios-ligne .ios-valeur { min-width: 0; white-space: normal; overflow-wrap: break-word; text-align: end; }
 .appstore-fenetre .ios-ligne.cat-texte { font-size: 14px; padding-block: 8px; }
 .appstore-fenetre button.ios-ligne:active { background: var(--remplissage); }
 .appstore-fenetre .cat-note { color: var(--texte-secondaire); font-size: 14px; }
@@ -227,7 +229,7 @@ body.reduire-animations .appstore-etat.chargement p::before { animation: none; }
   .appstore-vedette { grid-template-columns: minmax(0, 1fr); }
   .appstore-vedette > :is(.ios-pict, .tuile) { grid-row: 1; --as-icone: 76px; }
   .appstore-fenetre { --as-icone: 56px; }
-  .appstore-fenetre .cat-hero { --as-icone: 76px; column-gap: var(--espace-4); }
+  html body .appstore-fenetre .cat-hero { --as-icone: 76px; column-gap: var(--espace-4); }
   .appstore-fenetre .cat-hero h3 { font-size: 24px; }
 }
 @media (max-width: 380px) {
@@ -237,7 +239,7 @@ body.reduire-animations .appstore-etat.chargement p::before { animation: none; }
 /* Écran bas (paysage) : la fiche se resserre pour rester sur un écran. */
 @media (min-width: 761px) and (max-height: 820px) {
   .appstore-contenu { padding-block: var(--espace-4) var(--espace-6); }
-  .appstore-fenetre .cat-hero { --as-icone: 84px; }
+  html body .appstore-fenetre .cat-hero { --as-icone: 84px; }
   .appstore-fiche-groupes { columns: 3 240px; }
   .appstore-fenetre .ios-ligne { min-height: 36px; padding-block: 4px; }
 }

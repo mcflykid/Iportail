@@ -1,0 +1,181 @@
+// Recette locale de l’App Store (données fictives) :
+// PLAYWRIGHT_MODULE=/chemin/vers/@playwright/test/index.mjs [CAPTURES=/dossier] node test/appstore-rendu.mjs
+// Parcours : icône de l’accueil privé, Découvrir, Catégories, Recherche, Installées, Nouveautés, fiche, Obtenir puis Ouvrir,
+// au clavier (bureau) et au toucher (téléphone, iPad), en clair et en sombre, avec Chromium et WebKit.
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { once } from 'node:events';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { creerApplication } from './serveur-fixture.mjs';
+
+const { chromium, webkit, expect } = await import(process.env.PLAYWRIGHT_MODULE);
+const captures = process.env.CAPTURES;
+if (captures) await mkdir(captures, { recursive: true });
+const ECRANS = [
+  { nom: 'telephone', viewport: { width: 390, height: 844 }, toucher: true },
+  { nom: 'ipad', viewport: { width: 1194, height: 834 }, toucher: true },
+  { nom: 'ipad-portrait', viewport: { width: 834, height: 1194 }, toucher: true },
+  { nom: 'bureau', viewport: { width: 1440, height: 900 }, toucher: false },
+];
+
+// Cibles tactiles visibles de moins de 44 px.
+const petites = (locator) => locator.evaluateAll((noeuds) => noeuds.filter((n) => n.checkVisibility()).map((n) => {
+  const { width, height } = n.getBoundingClientRect();
+  return { cible: n.getAttribute('aria-label') ?? n.textContent.trim(), width, height };
+}).filter(({ width, height }) => width < 44 || height < 44));
+
+async function photographier(page, moteur, ecran, theme, etape) {
+  if (!captures || moteur !== 'chromium') return;
+  await page.screenshot({ path: join(captures, `apres-${ecran}-${theme}-${etape}.png`) });
+}
+
+const dossier = await mkdtemp(join(tmpdir(), 'iportail-appstore-'));
+const modele = JSON.parse(await readFile(new URL('./exemples/catalogue.json', import.meta.url), 'utf8'));
+modele.reglages.apparence = 'automatique';
+modele.reglages.apparenceAuto = { mode: 'systeme' };
+delete modele.reglages.appStorePropose;
+await writeFile(join(dossier, 'disposition.json'), JSON.stringify(modele));
+let code;
+const application = creerApplication({ dossierDonnees: dossier, env: { EXIGER_2FA: '0' },
+  journal(texte) { code ??= /15 minutes\) : (\S+)/.exec(texte)?.[1]; } });
+try {
+  assert.ok((await application.auth.installer(code, randomBytes(24).toString('hex'), 'recette')).ok);
+  application.admin.listen(0, '127.0.0.1');
+  await once(application.admin, 'listening');
+  const origine = 'http://127.0.0.1:' + application.admin.address().port;
+  for (const moteur of (process.env.MOTEURS === "chromium" ? [chromium] : process.env.MOTEURS === "webkit" ? [webkit] : [chromium, webkit])) {
+    const navigateur = await moteur.launch();
+    try {
+      for (const ecran of ECRANS) {
+        for (const theme of ['light', 'dark']) {
+          const session = application.auth.creerSession();
+          const contexte = await navigateur.newContext({ viewport: ecran.viewport, colorScheme: theme, hasTouch: ecran.toucher, reducedMotion: 'reduce' });
+          const etiquette = `${moteur.name()} ${ecran.nom} ${theme}`;
+          try {
+            await contexte.addCookies([{ name: application.auth.nomCookie, value: session.jeton, url: origine, httpOnly: true }]);
+            await contexte.route('**/*', (route) => new URL(route.request().url()).origin === origine ? route.continue() : route.abort());
+            const page = await contexte.newPage();
+            const erreurs = [];
+            page.on('pageerror', (erreur) => erreurs.push(erreur.stack ?? erreur.message));
+            await page.goto(origine + '/admin/');
+            await expect(page.locator('body.sombre')).toHaveCount(theme === 'dark' ? 1 : 0);
+            const activer = (cible) => ecran.toucher ? cible.tap() : cible.press('Enter');
+            const anomalies = [];
+
+            // 1. L’icône a été posée par la migration sur une page privée de l’accueil.
+            const lanceur = page.locator('#pages .page.privee [data-systeme="appstore"]');
+            await expect(lanceur).toHaveCount(1);
+            const index = await lanceur.evaluate((b) => b.closest('.page').dataset.p);
+            await page.locator(`[data-page-cible="${index}"]`).evaluate((b) => b.click());
+            await photographier(page, moteur.name(), ecran.nom, theme, '0-accueil');
+            await lanceur.evaluate((b) => { b.focus({ preventScroll: true }); b.click(); });
+            const store = page.locator('.appstore-fenetre[open]');
+            await expect(store.getByRole('heading', { name: 'Découvrir', level: 2 })).toBeVisible();
+            await expect(store.locator('.appstore-vedette [data-destination="vedette-guide"]')).toBeVisible();
+            await photographier(page, moteur.name(), ecran.nom, theme, '1-decouvrir');
+            anomalies.push(...await petites(store.locator('.appstore-pastille, .appstore-rubriques button, .appstore-fermer, .appstore-recherche')));
+            const deborde = await store.locator('.appstore-contenu').evaluate((n) => n.scrollWidth > n.clientWidth + 1);
+            if (deborde) anomalies.push('Découvrir déborde horizontalement');
+
+            const rubrique = (nom) => store.getByRole('navigation', { name: 'Rubriques de l’App Store' }).getByRole('button', { name: nom, exact: true });
+            const libellesEntiers = await store.locator('.appstore-rubriques button').evaluateAll((boutons) => boutons.every((b) => b.scrollWidth <= b.clientWidth + 1));
+            if (!libellesEntiers) anomalies.push('une rubrique est tronquée');
+
+            // 2. Catégories : tuiles bascules, rayon filtré.
+            await activer(rubrique('Catégories'));
+            await expect(rubrique('Catégories')).toHaveAttribute('aria-current', 'page');
+            const utilitaires = store.locator('[data-destination="categorie-Utilitaires"]');
+            await activer(utilitaires);
+            await expect(utilitaires).toHaveAttribute('aria-pressed', 'true');
+            await expect(store.locator('.appstore-app[data-app="guide"]')).toBeVisible();
+            await expect(store.locator('.appstore-app[data-app="xbox"]')).toHaveCount(0);
+            await photographier(page, moteur.name(), ecran.nom, theme, '2-categories');
+
+            // 3. Recherche depuis le champ, résultat annoncé.
+            const champ = store.getByRole('searchbox', { name: 'Rechercher une app' });
+            await champ.fill('guide');
+            await expect(store.getByRole('heading', { name: 'Recherche', level: 2 })).toBeVisible();
+            await expect(store.locator('.appstore-app')).toHaveCount(1);
+            await photographier(page, moteur.name(), ecran.nom, theme, '3-recherche');
+            await champ.fill('zzz-introuvable');
+            await expect(store.getByText('Aucune app ne correspond à « zzz-introuvable ». Essayez un autre mot.')).toBeVisible();
+
+            // 4. Installées puis Nouveautés.
+            await activer(rubrique('Installées'));
+            await expect(store.locator('.appstore-app[data-app="guide"]')).toHaveCount(0);
+            await expect(store.locator('.appstore-app[data-app="horloge"]')).toBeVisible();
+            await photographier(page, moteur.name(), ecran.nom, theme, '4-installees');
+            await activer(rubrique('Nouveautés'));
+            await expect(store.getByText('Le guide présente les rubriques du nouvel App Store.')).toBeVisible();
+            await photographier(page, moteur.name(), ecran.nom, theme, '5-nouveautes');
+
+            // 5. Fiche depuis Découvrir, puis Obtenir et Ouvrir ; le focus suit l’action et revient à la carte.
+            await activer(rubrique('Découvrir'));
+            const carteGuide = store.locator('[data-destination="vedette-guide"]');
+            await activer(carteGuide);
+            const fiche = store.locator('.appstore-fiche');
+            await expect(fiche.getByRole('heading', { name: 'Guide iPortail', level: 3 })).toBeFocused();
+            await expect(fiche.getByRole('heading', { name: 'Données et accès réseau' })).toBeVisible();
+            if (ecran.nom !== 'telephone') {
+              const tient = await store.locator('.appstore-contenu').evaluate((n) => n.scrollHeight <= n.clientHeight + 1);
+              if (!tient) anomalies.push(`la fiche défile (${ecran.nom})`);
+            }
+            await photographier(page, moteur.name(), ecran.nom, theme, '6-fiche');
+            const obtenir = fiche.locator('.cat-hero .cat-bouton[data-action="installer"]');
+            await expect(obtenir).toHaveText('Obtenir');
+            await activer(obtenir);
+            await expect(fiche.getByText('L’app Guide iPortail est installée et active.')).toBeVisible();
+            const ouvrir = fiche.locator('.cat-hero .cat-bouton[data-action="ouvrir"]');
+            await expect(ouvrir).toBeFocused();
+            // Le portail a reçu la nouvelle liste : l’app est dans la bibliothèque.
+            await expect(page.locator('[data-biblio-app="systeme:guide"]')).toHaveCount(1);
+            await photographier(page, moteur.name(), ecran.nom, theme, '7-installee');
+            // Désinstaller avec confirmation ; Échap annule et rend le focus.
+            const retrait = fiche.locator('[data-destination="desinstaller"]');
+            await activer(retrait);
+            const confirmation = page.getByRole('dialog', { name: 'Désinstaller « Guide iPortail » ?' });
+            await expect(confirmation.getByRole('button', { name: 'Annuler' })).toBeFocused();
+            await page.keyboard.press('Escape');
+            await expect(confirmation).toBeHidden();
+            await expect(retrait).toBeFocused();
+            await activer(retrait);
+            await activer(confirmation.getByRole('button', { name: 'Désinstaller' }));
+            await expect(fiche.getByText('L’app Guide iPortail est désinstallée. Réglages et données conservés.')).toBeVisible();
+            await activer(store.locator('.appstore-retour'));
+            await expect(carteGuide).toBeFocused();
+
+            // 6. Obtenir depuis une carte (pastille) : opération serveur confirmée, annoncée en pied.
+            await activer(rubrique('Catégories'));
+            await activer(store.locator('[data-destination="categorie-Utilitaires"]'));
+            const pastille = store.locator('.appstore-app[data-app="guide"] .appstore-pastille');
+            await expect(pastille).toHaveText('Obtenir');
+            await activer(pastille);
+            await expect(store.locator('.appstore-statut')).toHaveText('L’app Guide iPortail est installée et active.');
+            await expect(pastille).toHaveText('Ouvrir');
+            await expect(pastille).toBeFocused();
+            // Remise à l’état initial pour l’écran suivant.
+            const cookie = `${application.auth.nomCookie}=${session.jeton}`;
+            const { csrf } = await (await fetch(origine + '/admin/api/etat', { headers: { cookie } })).json();
+            const remise = await fetch(origine + '/admin/api/prive/catalogue-apps/guide/desinstaller', { method: 'POST',
+              headers: { cookie, 'x-csrf': csrf, origin: origine, 'content-type': 'application/json' }, body: '{}' });
+            assert.equal(remise.status, 200);
+
+            // 7. Fermeture : Échap ferme la fenêtre et rend le focus au lanceur.
+            await page.keyboard.press('Escape');
+            await expect(store).toBeHidden();
+            if (!ecran.toucher) await expect(lanceur).toBeFocused();
+            assert.deepEqual(anomalies, [], etiquette + ' ' + JSON.stringify(anomalies));
+            assert.deepEqual(erreurs, [], etiquette);
+            console.log(etiquette, 'OK');
+          } finally { await contexte.close(); }
+        }
+      }
+    } finally { await navigateur.close(); }
+  }
+} finally {
+  application.admin.closeAllConnections();
+  await new Promise((fin) => application.admin.close(fin));
+  await rm(dossier, { recursive: true, force: true });
+}

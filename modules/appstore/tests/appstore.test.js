@@ -97,3 +97,9 @@ test('le rôle public ne sert pas l’App Store', async () => {
     await rm(dossier, { recursive: true, force: true });
   }
 });
+
+test('Réglages > Apps garde un lien vers l’App Store, seulement quand il est actif', () => {
+  const js = lire('web/admin/fenetre-reglages.js');
+  assert.match(js, /moduleDisponible\('appstore'\) \? groupe\(/);
+  assert.match(js, /new CustomEvent\('ouvrir-app-systeme', \{ detail: \{ id: 'appstore' \} \}\)/);
+});
