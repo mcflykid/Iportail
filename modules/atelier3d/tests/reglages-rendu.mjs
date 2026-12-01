@@ -102,10 +102,12 @@ try {
         const etatImpression = suivi.getByText('État', { exact: true }).locator('..');
         await etatImpression.getByText('Nivellement', { exact: true }).waitFor();
         await etatImpression.getByText(/Télémétrie MQTT/).waitFor();
+        assert.equal(await etatImpression.locator('time').getAttribute('datetime'), recent);
         assert.equal(await etatImpression.evaluate(n => n.scrollWidth <= n.clientWidth), true);
         await suivi.getByText('ACE 2 Pro', { exact: true }).waitFor();
-        for (const index of [0, 1]) {
-          const dates = suivi.locator('section').nth(index).locator('time');
+        for (const [index, libelles] of [/^(Buse|Plateau)$/, /^(Température|Humidité)$/].entries()) {
+          const dates = suivi.locator('section').nth(index).locator('dt').filter({ hasText: libelles })
+            .locator('..').locator('time');
           assert.deepEqual(await dates.allTextContents(), ['13:04:00', '29/11/2026 13:04:00']);
           assert.deepEqual(await dates.evaluateAll(noeuds => noeuds.map(n => n.getAttribute('datetime'))), [recent, ancien]);
         }
