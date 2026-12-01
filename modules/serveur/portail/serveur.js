@@ -2,7 +2,7 @@ import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
 import { api } from '/app/connexion.js';
 import { el, svg } from '/app/dom.js';
 import { creerVueCapteurs } from './serveur-capteurs.js';
-import { SEUILS_JAUGE, debit, degres, duree, lireServeur, octets, pct, rubriques, sante, tonJauge } from './serveur-modele.js';
+import { SEUILS_JAUGE, activite, debit, degres, duree, lireServeur, octets, pct, rubriques, sante, tonJauge } from './serveur-modele.js';
 
 const HEURE = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'Europe/Paris' });
 const JOUR = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' });
@@ -16,6 +16,8 @@ const ICONES = {
   temperature: 'M10 14.5V5a2 2 0 0 1 4 0v9.5a4 4 0 1 1-4 0zM12 9v7',
   stockage: 'M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6',
   reseau: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18',
+  reception: 'M12 4v14M6 12l6 6 6-6M5 21h14',
+  emission: 'M12 20V6M6 12l6-6 6 6M5 3h14',
   ventilateur: 'M12 10.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM12 10.5C12 6 13.5 3.5 16 4.5c2 .8 1 4-3 5.5M13.5 12c4.5 0 7 2 6 4.5-.8 2-4 1-5.5-3M12 13.5c0 4.5-1.5 7-4 6-2-.8-1-4 3-5.5M10.5 12C6 12 3.5 10 4.5 7.5c.8-2 4-1 5.5 3',
   actualiser: 'M20 11a8 8 0 1 0-2.3 6.1M20 4v7h-7',
   retour: 'M15 5l-7 7 7 7',
@@ -122,10 +124,9 @@ export async function ouvrirApp({ autorise = () => document.body.classList.conta
               : c.texte)))
           : el('p', { texte: etat.ton === 'inconnu' ? 'Le serveur ne remonte aucune mesure exploitable pour le moment.' : 'Aucune anomalie signalée par les relevés disponibles.' })),
       s.demo ? el('span', { classe: 'srv-demo', texte: 'Démonstration' }) : null);
-    const tuiles = el('div', { classe: 'srv-tuiles' },
-      tuile({ nom: 'Processeur', symbole: 'processeur', valeur: pct(s.cpu), jaugeValeur: s.cpu, cible: 'systeme',
-        aide: s.charge !== null ? 'Charge moyenne 5 min : ' + NOMBRE.format(s.charge) : null }),
-      tuile({ nom: 'Mémoire', symbole: 'memoire', valeur: pct(s.ram), jaugeValeur: s.ram, cible: 'systeme', aide: 'Part de la RAM utilisée' }),
+    // Ce qui tourne d'abord, en quatre mesures alignées ; température et stockage ensuite.
+    const enCours = el('div', { classe: 'srv-tuiles srv-activite', role: 'group', 'aria-label': 'Ce qui tourne' }, activite(s).map(tuile));
+    const tuiles = el('div', { classe: 'srv-tuiles srv-annexe' },
       tuile({ nom: 'Température', symbole: 'temperature', valeur: degres(s.temperature.valeur), ton: s.temperature.etat, cible: 'systeme',
         aide: s.temperature.valeur === null ? 'Sonde processeur non remontée' : TONS[s.temperature.etat] }),
       tuile({ nom: 'Stockage', symbole: 'stockage', valeur: plein ? pct(plein.occupation) : s.raid?.libelle ?? null,
@@ -133,7 +134,7 @@ export async function ouvrirApp({ autorise = () => document.body.classList.conta
         aide: plein ? plein.nom + ' · le plus rempli' : s.raid ? 'RAID' : null, ton: s.raid?.etat }));
     const depuis = s.enService !== null ? 'En service depuis ' + duree(s.enService) + (s.demarrage ? ' · démarré le ' + JOUR.format(new Date(s.demarrage)) : '')
       : null;
-    return [synthese, tuiles, depuis ? el('p', { classe: 'srv-depuis' }, icone('horloge'), depuis) : null,
+    return [synthese, enCours, tuiles, depuis ? el('p', { classe: 'srv-depuis' }, icone('horloge'), depuis) : null,
       el('p', { classe: 'srv-aide srv-legende', texte: 'Jauges : orange à partir de ' + SEUILS_JAUGE.attention + ' %, rouge à partir de ' + SEUILS_JAUGE.critique + ' %. Valeurs instantanées, sans historique.' })];
   }
 

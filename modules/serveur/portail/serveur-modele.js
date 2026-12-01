@@ -3,6 +3,7 @@
 
 const NOMBRE = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
 const entier = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 });
+const CHARGE = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
 
 const fini = (v) => typeof v === 'number' && Number.isFinite(v) ? v : null;
 const texte = (v, max = 80) => typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null;
@@ -107,4 +108,18 @@ export function rubriques(s) {
   if (s.reception !== null || s.emission !== null) r.push({ id: 'reseau', libelle: 'Réseau' });
   if (!s.demo || s.ventilation.length || s.disques.some((x) => x.temperature !== null)) r.push({ id: 'materiel', libelle: 'Matériel' });
   return r;
+}
+
+// Ce qui tourne, en tête de l’Aperçu : processeur, mémoire, réception et émission.
+// Une mesure absente reste absente (null) ; le lien vers une rubrique n’existe que si elle est proposée.
+export function activite(s) {
+  const proposees = new Set(rubriques(s).map((r) => r.id));
+  const lien = (id, valeur) => valeur !== null && proposees.has(id) ? id : undefined;
+  return [
+    { nom: 'Processeur', symbole: 'processeur', valeur: pct(s.cpu), jaugeValeur: s.cpu, cible: lien('systeme', s.cpu),
+      aide: s.charge !== null ? 'Charge moyenne 5 min : ' + CHARGE.format(s.charge) : 'Occupation actuelle' },
+    { nom: 'Mémoire', symbole: 'memoire', valeur: pct(s.ram), jaugeValeur: s.ram, cible: lien('systeme', s.ram), aide: 'Part de la RAM utilisée' },
+    { nom: 'Réception', symbole: 'reception', valeur: debit(s.reception), cible: lien('reseau', s.reception), aide: 'Octets reçus par seconde' },
+    { nom: 'Émission', symbole: 'emission', valeur: debit(s.emission), cible: lien('reseau', s.emission), aide: 'Octets émis par seconde' },
+  ];
 }
