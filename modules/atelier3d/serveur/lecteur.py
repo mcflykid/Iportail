@@ -703,7 +703,7 @@ class Suivi:
 
     def filament_en_cours(self):
         operation = self.operation_filament()
-        return operation is not None and operation.phase != "termine"
+        return operation is not None and operation.verrouille()
 
     def etat_ace_mqtt(self):
         # Comparer les valeurs qui désignent le trajet, le boîtier et la bobine, sans les mesures de confort.
@@ -769,10 +769,13 @@ class Suivi:
             emplacement = plan["emplacement"]
             self.operations_filament[imprimante] = OperationFilament(action, emplacement, time.monotonic())
             try:
-                return await transmettre_filament(self.entetes_pilotage(), action, imprimante, emplacement)
+                resultat = await transmettre_filament(self.entetes_pilotage(), action, imprimante, emplacement)
             except AnycubicRateLimited as erreur:
                 self.client._cloud_request_budget.defer(erreur.retry_after)
-                return "incertaine"
+                resultat = "rejetee"
+            if resultat == "rejetee" and self.operations_filament[imprimante].phase == "attente":
+                del self.operations_filament[imprimante]
+            return resultat
 
     async def reinitialiser_session(self):
         await self.arreter_mqtt()

@@ -46,7 +46,7 @@ Dans **ACE et filaments**, le bouton apparaît lorsque la Kobra S1 sélectionné
 
 Dans **ACE et filaments**, choisissez une bobine identifiée pour charger son filament. Si un filament est déjà chargé, le lecteur propose de décharger l’emplacement que l’ACE indique. La Kobra doit être en ligne, au repos, avec un seul boîtier identifié et hors séchage. La feuille rappelle que la buse chauffe automatiquement et qu’un mouvement va suivre. La température est choisie par la Kobra. Le prévol et la confirmation sont liés à la bobine et au trajet observé.
 
-L’accusé Cloud figure dans le journal. Le lecteur attend un rapport de fin cohérent avec le mouvement et l’emplacement avant d’afficher la fin et de permettre un autre mouvement. Si cette fin reste inconnue après quinze minutes, l’Atelier le signale et garde le verrou jusqu’à un rapport de fin qualifié. Aucun ordre supplémentaire ni renvoi n’est automatique.
+L’accusé Cloud figure dans le journal. Le lecteur attend un rapport de fin cohérent avec le mouvement et l’emplacement avant d’afficher la fin et de permettre un autre mouvement. Si la fin reste inconnue après quinze minutes, un détail Cloud frais qui confirme le retour au repos et l’emplacement chargé peut libérer le verrou. L’issue du mouvement reste affichée comme non confirmée. Un refus Cloud explicite libère le verrou immédiatement. Aucun ordre supplémentaire ni renvoi n’est automatique.
 
 ## Fonctions de l’atelier historique
 

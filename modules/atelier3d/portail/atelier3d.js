@@ -37,6 +37,7 @@ const PHASES_FILAMENT = {
   en_cours: 'Mouvement du filament signalé par la machine.',
   termine: 'Fin du mouvement confirmée par la machine.',
   non_confirme: 'Fin du mouvement non confirmée. Vérifiez le trajet du filament sur la Kobra.',
+  repos_retabli: 'Fin du mouvement non confirmée. La machine signale un trajet au repos.',
 };
 const emplacementAdmis = v => Number.isInteger(v) && v >= 1 && v <= 4;
 const ETATS = {
@@ -532,7 +533,7 @@ export function ouvrirApp({ source, autorise }) {
 
   function lancementPossible(resultat) {
     return resultat?.commandes_actives && resultat.etat === 'disponible' && resultat.imprimante &&
-      (!resultat.filament_ace || resultat.filament_ace.phase === 'termine') && resultat.machine?.statut?.valeur === 'au_repos' && resultat.machine.statut.fraicheur === 'fraiche';
+      (!resultat.filament_ace || ['termine', 'repos_retabli'].includes(resultat.filament_ace.phase)) && resultat.machine?.statut?.valeur === 'au_repos' && resultat.machine.statut.fraicheur === 'fraiche';
   }
 
   async function preparerLancement(fichier, bouton) {

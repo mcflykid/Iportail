@@ -477,10 +477,16 @@ try {
         await activer(validerRetrait);
         await ace.getByText('Emplacement 1 · En attente d’un rapport de la machine.', { exact: true }).waitFor();
         assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, avantFilament + 2);
-        operationFilament.phase = 'termine';
+        operationFilament.phase = 'non_confirme';
+        await activer(actualiserAtelier);
+        await ace.getByText(/Vérifiez le trajet du filament/).waitFor();
+        await chargerFilament.waitFor({ state: 'hidden' });
+        operationFilament.phase = 'repos_retabli';
         filamentCharge = 0;
         await activer(actualiserAtelier);
-        await ace.getByText('Emplacement 1 · Fin du mouvement confirmée par la machine.', { exact: true }).waitFor();
+        await ace.getByText(/La machine signale un trajet au repos/).waitFor();
+        await bobine.waitFor();
+        assert.equal(await ace.getByText(/Fin du mouvement confirmée/).count(), 0);
 
         const boutonCloud = page.getByRole('button', { name: 'Fichiers Cloud', exact: true });
         await activer(boutonCloud);
