@@ -73,7 +73,7 @@ try {
             await expect(page.locator('#dock [data-systeme="appstore"] + [data-systeme="reglages"]')).toBeVisible();
             await expect(page.locator('#pages .page[data-p] [data-systeme="appstore"]')).toHaveCount(0);
             await photographier(page, moteur.name(), ecran.nom, theme, '0-accueil');
-            await lanceur.evaluate((b) => { b.focus({ preventScroll: true }); b.click(); });
+            await activer(lanceur);
             const store = page.locator('.appstore-fenetre[open]');
             await expect(store.getByRole('heading', { name: 'Découvrir', level: 2 })).toBeVisible();
             await expect(store.locator('.appstore-vedette [data-destination="vedette-guide"]')).toBeVisible();
@@ -183,7 +183,7 @@ try {
             assert.equal(remise.status, 200);
 
             // 7. Découvrir : le Guide est à la une ET dans Utilitaires. Obtenir dans le rayon garde le focus dans le rayon.
-            await lanceur.evaluate((b) => { b.focus({ preventScroll: true }); b.click(); });
+            await activer(lanceur);
             await expect(store.getByRole('heading', { name: 'Découvrir', level: 2 })).toBeVisible();
             const dansRayon = store.locator('.appstore-rayon .appstore-app[data-app="guide"] .appstore-pastille');
             await expect(dansRayon).toHaveText('Obtenir');
