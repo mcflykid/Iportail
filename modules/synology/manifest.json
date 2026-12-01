@@ -12,5 +12,13 @@
   ],
   "widgets": [
     "Synology (disques, santé)"
+  ],
+  "sousTitre": "NAS, disques et sauvegardes",
+  "donnees": [
+    "État du stockage et des sauvegardes"
+  ],
+  "emplacementDonnees": "NAS et supervision Iportail",
+  "accesReseau": [
+    "Interface DSM sur le réseau configuré"
   ]
 }

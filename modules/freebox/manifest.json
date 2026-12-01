@@ -12,5 +12,13 @@
   ],
   "widgets": [
     "Freebox (débit, appareils)"
+  ],
+  "sousTitre": "Débits, fibre et appareils de votre réseau",
+  "donnees": [
+    "État de la box, appels et appareils connectés"
+  ],
+  "emplacementDonnees": "Freebox et volume Iportail",
+  "accesReseau": [
+    "Freebox sur le réseau local"
   ]
 }

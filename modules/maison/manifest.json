@@ -11,5 +11,13 @@
   "widgets": [
     "Énergie",
     "Lumières"
+  ],
+  "sousTitre": "Éclairage, caméras et consommation",
+  "donnees": [
+    "Appareils, activité, vidéos et relevés d’énergie"
+  ],
+  "emplacementDonnees": "Appareils, fournisseurs et volume Iportail",
+  "accesReseau": [
+    "Appareils locaux et services configurés"
   ]
 }

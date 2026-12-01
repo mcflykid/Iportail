@@ -10,5 +10,13 @@
   ],
   "widgets": [
     "Calendrier (prochains événements)"
+  ],
+  "sousTitre": "Dates, sorties et échéances",
+  "donnees": [
+    "Dates de sortie et échéances Iportail"
+  ],
+  "emplacementDonnees": "Sources médias et supervision Iportail",
+  "accesReseau": [
+    "Services médias configurés"
   ]
 }

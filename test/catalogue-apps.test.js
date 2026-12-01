@@ -2,7 +2,7 @@
 // Les paquets sont fictifs (test/exemples/distribution) ; le catalogue d’empreintes est calculé dans un dossier temporaire.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, mkdtempSync, rmSync, writeFileSync, existsSync, readFileSync, appendFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync, existsSync, readFileSync, appendFileSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -127,7 +127,7 @@ test('désactiver masque sans effacer ; réactiver rend l’app, avec les donné
     assert.equal((await operer(t, s, 'demo-notes', 'installer')).status, 200);
     writeFileSync(join(dossier, 'donnees-notes.txt'), 'note fictive');
     const off = await (await operer(t, s, 'demo-notes', 'desactiver')).json();
-    assert.equal(off.app.statut, 'desactivee'); assert.deepEqual(off.app.actions, ['activer']);
+    assert.equal(off.app.statut, 'desactivee'); assert.deepEqual(off.app.actions, ['activer', 'desinstaller']);
     assert.equal((await ping(t, s)).status, 404);
     assert.ok(!(await actifs(t, s)).includes('demo-notes'));
     assert.equal(readFileSync(join(dossier, 'donnees-notes.txt'), 'utf8'), 'note fictive');
@@ -315,7 +315,7 @@ test('un redémarrage ne charge pas une app si le serveur exclut sa dépendance'
     const rapports = await trouver(bloque, sb, 'demo-rapports');
     assert.equal(rapports.statut, 'indisponible');
     assert.equal(rapports.motif.code, 'dependance-inactive');
-    assert.deepEqual(rapports.actions, []);
+    assert.deepEqual(rapports.actions, ['desinstaller']);
     const modules = await actifs(bloque, sb);
     assert.ok(!modules.includes('demo-notes') && !modules.includes('demo-rapports'));
     bloque.fin();
@@ -331,4 +331,54 @@ test('un redémarrage ne charge pas une app si le serveur exclut sa dépendance'
     rmSync(dossier, { recursive: true, force: true });
     rmSync(t.distribution, { recursive: true, force: true });
   }
+});
+
+test('désinstaller conserve les données ; leur effacement séparé est confirmé, borné et idempotent', async () => {
+  const t = await demarrer();
+  const url = t.base + '/admin/api/prive/catalogue-apps/demo-notes/supprimer-donnees';
+  try {
+    const s = await connecter(t);
+    const espace = join(t.dossier, 'modules', 'demo-notes');
+    mkdirSync(espace, { recursive: true });
+    const donnees = join(espace, 'reglages.json');
+    const autre = join(espace, 'a-conserver.json');
+    writeFileSync(donnees, '{"note":"fictive"}');
+    writeFileSync(autre, '{}');
+    assert.equal((await operer(t, s, 'demo-notes', 'installer')).status, 200);
+    assert.equal((await post(url, { confirmer: true }, entetes(s))).status, 409);
+    assert.equal((await operer(t, s, 'horloge', 'desinstaller')).status, 409);
+    assert.equal((await operer(t, s, 'demo-notes', 'desinstaller')).status, 200);
+    assert.equal((await ping(t, s)).status, 404);
+    assert.ok(!(await actifs(t, s)).includes('demo-notes'));
+    assert.equal(readFileSync(donnees, 'utf8'), '{"note":"fictive"}');
+    assert.ok((await trouver(t, s, 'demo-notes')).actions.includes('supprimer-donnees'));
+    assert.equal((await (await operer(t, s, 'demo-notes', 'desinstaller')).json()).inchange, true);
+    assert.equal((await post(url, {}, entetes(s))).status, 400);
+    assert.equal((await post(url, { confirmer: true, chemin: 'a-conserver.json' }, entetes(s))).status, 400);
+    assert.equal((await post(url, { confirmer: true })).status, 401);
+    assert.equal((await post(url, { confirmer: true }, { cookie: s.cookie })).status, 403);
+    assert.equal((await post(url, { confirmer: true }, { ...entetes(s), origin: 'https://exemple.invalid' })).status, 403);
+    assert.equal((await post(url, { confirmer: true }, entetes(s))).status, 200);
+    assert.equal(existsSync(donnees), false);
+    assert.equal(existsSync(autre), true);
+    assert.equal((await (await post(url, { confirmer: true }, entetes(s))).json()).inchange, true);
+    symlinkSync(autre, donnees);
+    assert.equal((await (await post(url, { confirmer: true }, entetes(s))).json()).inchange, true);
+    assert.equal(readFileSync(autre, 'utf8'), '{}');
+  } finally { t.fin(); }
+});
+
+test('la fiche expose les informations de distribution sans rendre les champs facultatifs obligatoires', async () => {
+  const t = await demarrer();
+  try {
+    const s = await connecter(t);
+    const fiche = await trouver(t, s, 'demo-notes');
+    assert.equal(fiche.sousTitre, 'Un carnet fictif');
+    assert.deepEqual(fiche.nouveautes, ['Première version.']);
+    assert.deepEqual(fiche.accesReseau, []);
+    assert.deepEqual(fiche.donnees, ['Notes de démonstration']);
+    assert.equal(fiche.iportailMin, '0.2.0');
+    assert.ok(fiche.taille > 0);
+    assert.equal(fiche.installee, false);
+  } finally { t.fin(); }
 });

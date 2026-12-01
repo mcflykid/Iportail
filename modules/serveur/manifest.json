@@ -9,5 +9,13 @@
   "widgets": [
     "Serveur (mesures)",
     "Disques"
+  ],
+  "sousTitre": "Machines, stockage et services",
+  "donnees": [
+    "Mesures des machines et état des services"
+  ],
+  "emplacementDonnees": "Sources privées et base de supervision Iportail",
+  "accesReseau": [
+    "Hôtes et services de supervision configurés"
   ]
 }

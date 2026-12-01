@@ -8,6 +8,23 @@
   "description": "Module fictif de test : carnet de notes.",
   "version": "1.0.0",
   "iportailMin": "0.2.0",
-  "prerequis": ["Aucun réglage requis"],
-  "widgets": ["Notes (dernière note)"]
+  "prerequis": [
+    "Aucun réglage requis"
+  ],
+  "widgets": [
+    "Notes (dernière note)"
+  ],
+  "sousTitre": "Un carnet fictif",
+  "nouveautes": [
+    "Première version.",
+    false
+  ],
+  "accesReseau": {
+    "champ": "invalide"
+  },
+  "donnees": [
+    "Notes de démonstration"
+  ],
+  "emplacementDonnees": "Volume de données Iportail",
+  "reglagesEffacables": true
 }
