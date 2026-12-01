@@ -1602,13 +1602,15 @@ export function creerApplication(opts = {}) {
         const chemin = url.pathname;
         const proprietaire = proprietaireRoute(chemin);
         if (proprietaire && !modules.has(proprietaire)) return repondreErreur(res, 404);
-        const ressource = /^\/app\/modules\/([a-z][a-z0-9-]*)\/([a-zA-Z0-9_.-]+\.(?:js|css))$/.exec(chemin);
+        const ressource = /^\/app\/modules\/([a-z][a-z0-9-]*)\/([a-zA-Z0-9_.-]+\.(?:js|css))$/.exec(chemin)
+          ?? /^\/app\/modules\/(airvpn)\/(airvpn-logo\.png)$/.exec(chemin);
         if (ressource) {
           const module = modules.get(ressource[1]);
           if (!module?.servirInterface || !['HEAD', 'GET'].includes(req.method)) return repondreErreur(res, 404);
           if (module.portee === 'privee' && !admin) return repondreErreur(res, 404);
           if (module.portee === 'privee' && !auth.session(req, { passif: true }) && (module.sessionReelle || !accesLocalSansMotDePasse(req))) return repondreErreur(res, 401);
-          return module.servirInterface(req, res, ressource[2]);
+          return module.servirInterface(req, res, ressource[2], ressource[1] === 'airvpn'
+            ? { cacheReponse: 'private, no-store' } : undefined);
         }
         if (admin) {
           const module = [...modules.values()].find(m => m.accepte?.(chemin));

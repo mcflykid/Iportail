@@ -56,7 +56,7 @@ export function creerCatalogue({ ligne, groupe, segmente, rafraichir, ouvrirPlac
   const modulesActifs = () => apps.filter((a) => a.statut === 'active' && !a.redemarrageRequis).map((a) => a.id);
 
   function icone(e, classe = 'ios-pict photo') {
-    if (Object.hasOwn(ICONES_SYSTEME, e.id)) {
+    if (Object.hasOwn(ICONES_SYSTEME, e.id) || APPS_SOURCES[e.id]?.icone) {
       const tuile = iconeSysteme(e.id, { dansDock: true }).querySelector('.tuile');
       tuile.classList.add('ios-pict', 'cat-icone-native');
       return tuile;
