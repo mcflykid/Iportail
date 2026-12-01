@@ -20,7 +20,7 @@ async function inclure(chemin) {
   await Promise.all([...dependances].map(inclure));
 }
 await inclure('/app/modules/fichiers/fichiers.js');
-const css = await Promise.all(['web/public/style.css', 'modules/fichiers/portail/fichiers.css'].map(lire));
+const css = await Promise.all(['web/public/jetons.css', 'web/public/style.css', 'modules/fichiers/portail/fichiers.css'].map(lire));
 
 const script = String.raw`
 import { ouvrirFichiers } from 'nexus:/app/modules/fichiers/fichiers.js';

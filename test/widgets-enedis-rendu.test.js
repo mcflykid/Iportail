@@ -36,7 +36,7 @@ test('Résumé, Puissance et Coût restent lisibles aux trois formats, en clair 
   t.after(() => rm(dossier, { recursive: true, force: true }));
   const serveur = createServer(async (req, res) => {
     if (new URL(req.url, 'http://localhost').pathname === '/temoin') {
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(`<!doctype html><html lang="fr"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/app/style.css"><style>body{margin:16px}.enedis-temoin{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,364px));gap:12px;justify-content:center}.widget-enedis{width:100%;max-width:100%}</style><body><main id="grille"></main><script type="module">
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(`<!doctype html><html lang="fr"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/app/jetons.css"><link rel="stylesheet" href="/app/style.css"><style>body{margin:16px}.enedis-temoin{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,364px));gap:12px;justify-content:center}.widget-enedis{width:100%;max-width:100%}</style><body><main id="grille"></main><script type="module">
         import { carteEnedis } from '/app/widget-enedis.js';
         const donnees = ${JSON.stringify(donnees)};
         const formats = [

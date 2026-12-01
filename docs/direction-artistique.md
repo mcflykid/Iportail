@@ -16,8 +16,8 @@ Audit établi par lecture du code et des recettes ; captures locales sur donnée
 
 | Besoin | Existe déjà | Décision |
 |---|---|---|
-| Fond/surface/texte/secondaire/accent clair-sombre | `apps-apparence.css` (`--app-*`, `--ios-*`, `--sy-*`…, spécificité forte) | **Socle.** Les modules consomment ces variables ; ils n’ajoutent que leurs jetons propres. Cible : un seul jeu `--ios-*` (aujourd’hui 3 jeux recopiés). |
-| Verre | `--verre-voile/commande/surface` (`style.css`) | Socle, inchangé. Barre d’app = `--verre-commande`. |
+| Fond/surface/texte/secondaire/accent clair-sombre | `web/public/jetons.css` : un seul jeu de rôles ; `--ios-*`, `--app-*`, `--reg-*` et les variables des apps en sont des alias | **Socle.** Les modules consomment ces rôles ; ils n’ajoutent que leurs jetons propres. Toute nouvelle valeur écrite en dur est refusée par `test/jetons.test.js`. |
+| Verre | `--verre-voile/commande/surface` (`jetons.css`) | Socle. Barre d’app = `--verre-commande`. |
 | Liste groupée (`groupe`, `rangee`) | `admin/composants-ios.js` + CSS enfermé dans `admin/fenetre-reglages.css` (chargé par l’éditeur seulement) | **À extraire dans le socle** (JS vers `public/`, CSS vers une feuille chargée par `index.html`) — lot 0, après fusion de la refonte Réglages. |
 | Segmenté / onglets | `segmente` (classe JS `.ios-segmente` ≠ CSS Réglages `.ios-segment`) | Unifier le nom, cible 44 px — lot 0. |
 | Feuille modale | `piloterFeuille`, `menuChoix` | Socle après lot 0 (seuil compact 760 px à nommer). |

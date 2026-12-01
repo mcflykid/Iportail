@@ -16,6 +16,7 @@ try {
   const exemple = fiche.apercuRiche;
   const page = join(dossier, 'index.html');
   await writeFile(page, `<!doctype html><html lang="fr"><meta charset="utf-8"><title>Recette Freebox</title>
+<link rel="stylesheet" href="${url('web/public/jetons.css')}">
 <link rel="stylesheet" href="${url('web/public/style.css')}">
 <link rel="stylesheet" href="${url('web/admin/atelier.css')}">
 <body><output id="resultat"></output>

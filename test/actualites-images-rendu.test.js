@@ -39,7 +39,7 @@ test('les images RSS de contenu s’affichent dans la liste et le lecteur public
   app.admin.removeListener('request', gererRequete);
   app.admin.on('request', (req, res) => {
     if (req.url === '/temoin-images') return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(
-      '<!doctype html><html lang="fr"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="data:,"><link rel="stylesheet" href="/app/style.css"><body></body></html>');
+      '<!doctype html><html lang="fr"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="data:,"><link rel="stylesheet" href="/app/jetons.css"><link rel="stylesheet" href="/app/style.css"><body></body></html>');
     return gererRequete(req, res);
   });
   let navigateur;

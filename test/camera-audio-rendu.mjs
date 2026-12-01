@@ -12,6 +12,7 @@ const dossier = await mkdtemp(join(tmpdir(), 'iportail-camera-audio-'));
 try {
   const page = join(dossier, 'index.html');
   await writeFile(page, `<!doctype html><meta charset="utf-8">
+    <link rel="stylesheet" href="${new URL('../web/public/jetons.css', import.meta.url)}">
     <link rel="stylesheet" href="${new URL('../web/public/style.css', import.meta.url)}">
     <main id="ecran"></main><output></output>
     <script type="module">

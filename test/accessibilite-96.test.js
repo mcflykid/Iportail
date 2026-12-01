@@ -46,7 +46,7 @@ test('la feuille de style relie les surfaces, le focus et les fondus aux classes
   assert.match(publicCss, /--opaque-dock: #0b0b1f/);
   assert.match(publicCss, /--opaque-carte: #0f0f10/);
   assert.match(publicCss, /\.ios-switch \{[^}]*width: 62px;[^}]*height: 28px;/);
-  assert.match(publicCss, /body\.contraste[^{}]*\{[^}]*--focus-largeur: 3px/);
+  assert.match(lire('public/jetons.css'), /body\.contraste[^{}]*\{[^}]*--focus-largeur: 3px/);
   assert.match(publicCss, /@keyframes nexus-fondu-entree \{ from \{ opacity: 0; \} to \{ opacity: 1; \} \}/);
   assert.match(adminCss, /\.ios-ligne \.ios-pict \{ width: 28px; height: 28px;/);
   assert.match(adminCss, /body\.texte-accessibilite[^{}]*\.ios-liste-col \.ios-ligne\.avec-icone \{ gap: 8px; \}/);

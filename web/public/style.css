@@ -1,19 +1,6 @@
-:root {
-  --verre-voile: blur(7px);
-  --verre-commande: blur(14px) saturate(1.2);
-  --verre-surface: blur(22px) saturate(1.35);
-  --verre-min-surface: 4px;
-  --verre-plage-surface: 26px;
-}
+/* Matières, couleurs, rayons et durées : web/public/jetons.css, chargé avant cette feuille. */
 dialog:modal { overscroll-behavior: contain; }
 dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
-body.verre-renforce {
-  --verre-surface: blur(var(--flou-verre-large)) saturate(calc(1 + .5 * var(--force-verre)));
-}
-@media (prefers-reduced-transparency: reduce) {
-  :root, body.verre-renforce { --verre-voile: none; --verre-commande: none; --verre-surface: none; }
-}
-body:is(.transparence-reduite, .contraste) { --verre-voile: none; --verre-commande: none; --verre-surface: none; }
 
 /* Iportail : grille façon iOS. Aucune ressource externe (CSP stricte). */
 :root {
@@ -23,7 +10,7 @@ body:is(.transparence-reduite, .contraste) { --verre-voile: none; --verre-comman
   --tuile-fond: rgb(255 255 255 / .07); --tuile-rayon: 12px;
   --lib-taille: 9px; --val-taille: 16px; --titre-taille: 14px; --titre-poids: 650;   /* titres de widget : 14 px depuis le 25 novembre 2026 (12 px avant) : la grille moyenne laisse plus de place */
   --tuile-ecart: 6px;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  font-family: var(--police);
   color: var(--texte);
 }
 *, *::before, *::after { box-sizing: border-box; margin: 0; }
@@ -2739,9 +2726,7 @@ body[data-icones="sombre"] :where(#pages) .classement .rangs li > div:not(.affic
 }
 .sans-pastilles .actualites-pastille { display: none; }
 .actualites-fenetre {
-  --actu-fond: #fff; --actu-texte: #19191d; --actu-discret: #606069; --actu-bord: #e5e5eb;
-  --actu-volet: #f5f5f8; --actu-accent: #bd1742; --actu-rose: #ff2d55; --actu-selection: #fce4eb;
-  --actu-verre: rgb(255 255 255 / .89);
+  --actu-rose: #ff2d55;   /* les autres couleurs --actu-* viennent de apps-apparence.css */
   width: min(1150px, calc(100% - 24px)); height: min(830px, calc(100% - 24px)); max-width: none; max-height: none;
   margin: auto; padding: 0; overflow: hidden; border: 1px solid var(--actu-bord); border-radius: 24px;
   background: var(--actu-fond); color: var(--actu-texte); box-shadow: 0 24px 80px #0005;
@@ -2750,9 +2735,7 @@ body[data-icones="sombre"] :where(#pages) .classement .rangs li > div:not(.affic
   color-scheme: light;
 }
 .sombre .actualites-fenetre {
-  --actu-fond: #000; --actu-texte: #f7f7f9; --actu-discret: #b5b5bf; --actu-bord: #33333a;
-  --actu-volet: #18181c; --actu-accent: #ff6689; --actu-rose: #ff375f; --actu-selection: #38202b;
-  --actu-verre: rgb(28 28 32 / .92);
+  --actu-rose: #ff375f;
   color-scheme: dark;
 }
 .actualites-fenetre[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
@@ -3109,7 +3092,6 @@ body {
   --opaque-biblio: #646466;
   --opaque-biblio-panneau: #3d3d40;
   --opaque-lisere: rgb(0 0 0 / .18);
-  --focus-largeur: 2px;
 }
 body.sombre {
   --opaque-carte: #0f0f10;
@@ -3123,7 +3105,6 @@ body.contraste {
   --opaque-lisere: #555761;
   --texte-2: #3e3e47;
   --verre-texte-2: #f0f0f4;
-  --focus-largeur: 3px;
 }
 body.sombre.contraste { --opaque-lisere: #bcbcc3; --texte-2: #e0e0e5; }
 body[data-icones="sombre"].contraste :where(#pages) { --opaque-lisere: #bcbcc3; --texte-2: #e0e0e5; }
@@ -3768,54 +3749,8 @@ body:not(.sombre, [data-icones="sombre"]) .prive-carte.conteneur.serveur-variant
 }
 
 
-/* Surfaces et commandes communes des apps intégrées. */
-body {
-  --ios-fond: #fff;
-  --ios-texte: #1c1c1e;
-  --ios-secondaire: #58585e;
-  --ios-groupe: #f2f2f7;
-  --ios-selection: #e6e6eb;
-  --ios-filet: #d9d9df;
-  --ios-accent: #007aff;
-  --ios-accent-action: #005fca;
-  --ios-accent-plein: #005fca;
-  --ios-rouge: #ff3b30;
-  --ios-rouge-texte: #c92920;
-  --ios-verre: color-mix(in srgb, var(--ios-groupe) 84%, transparent);
-  --ios-focus-largeur: 2px;
-  --ios-hauteur-accueil: 28px;
-}
-body.sombre {
-  --ios-fond: #101012;
-  --ios-texte: #f5f5f7;
-  --ios-secondaire: #b4b4bc;
-  --ios-groupe: #1c1c1e;
-  --ios-selection: #333337;
-  --ios-filet: #414146;
-  --ios-accent: #0a84ff;
-  --ios-accent-action: #79b9ff;
-  --ios-rouge: #ff453a;
-  --ios-rouge-texte: #ff8179;
-}
-body[data-icones="sombre"] :where(#pages) { --ios-fond: #101012; --ios-texte: #f5f5f7; --ios-secondaire: #b4b4bc; --ios-groupe: #1c1c1e; --ios-selection: #333337; --ios-filet: #414146; --ios-accent: #0a84ff; --ios-accent-action: #79b9ff; --ios-rouge: #ff453a; --ios-rouge-texte: #ff8179; }
-body:is(.transparence-reduite, .contraste) { --ios-verre: var(--ios-groupe); }
-body.contraste {
-  --ios-texte: #000;
-  --ios-secondaire: #38383c;
-  --ios-filet: #75757b;
-  --ios-focus-largeur: 3px;
-}
-body.sombre.contraste {
-  --ios-fond: #000;
-  --ios-texte: #fff;
-  --ios-secondaire: #dddde2;
-  --ios-filet: #8e8e93;
-}
-body[data-icones="sombre"].contraste :where(#pages) { --ios-fond: #000; --ios-texte: #fff; --ios-secondaire: #dddde2; --ios-filet: #8e8e93; }
-@media (prefers-reduced-transparency: reduce) {
-  body { --ios-verre: var(--ios-groupe); }
-}
-
+/* Surfaces et commandes communes des apps intégrées : les couleurs --ios-* sont des alias
+   déclarés dans jetons.css. */
 /* La cible de 28 px reste utilisable dans une bande sans contenu. */
 body dialog.fenetre-plein-ecran:is(.fichiers-fenetre, .cal-fenetre, .maison-fenetre)[open] {
   padding-block-end: var(--ios-hauteur-accueil);

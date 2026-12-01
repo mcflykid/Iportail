@@ -37,7 +37,7 @@ let codeErreur = 0;
 app.admin.on('request', (req, res) => {
   if (req.url === '/temoin') {
     return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(
-      '<!doctype html><html lang="fr"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="data:,"><link rel="stylesheet" href="/app/style.css"><link rel="stylesheet" href="/admin/app/fenetre-reglages.css"><body></body></html>');
+      '<!doctype html><html lang="fr"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="data:,"><link rel="stylesheet" href="/app/jetons.css"><link rel="stylesheet" href="/app/style.css"><link rel="stylesheet" href="/admin/app/fenetre-reglages.css"><body></body></html>');
   }
   if (codeErreur && req.url.startsWith('/admin/api/prive/journal-connexions')) return res.writeHead(codeErreur).end();
   return traiter(req, res);

@@ -81,7 +81,7 @@ const app = creerApplication({
 // La route réelle présente des identifiants opaques. La source simulée comporte la même résolution que l'adaptateur.
 const { identifiantMaison } = await import(pathToFileURL(resolve(racine, 'server/prive/sources/energie-maison.js')));
 const html = Buffer.from(`<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-<title>Recette Maison</title><link rel="stylesheet" href="/app/style.css"><body class="session-ouverte"><main id="ecran"></main></body></html>`);
+<title>Recette Maison</title><link rel="stylesheet" href="/app/jetons.css"><link rel="stylesheet" href="/app/style.css"><body class="session-ouverte"><main id="ecran"></main></body></html>`);
 const apercu = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><rect width="640" height="360" fill="#585d6e"/><rect x="235" width="160" height="310" fill="#827463"/><circle cx="440" cy="245" r="80" fill="#c6b4a3"/></svg>');
 function reponse(corps, type) {
   return { statut: 200, entetes: { 'content-type': type }, corps: Buffer.from(corps) };

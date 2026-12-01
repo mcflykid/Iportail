@@ -228,13 +228,10 @@ body.reduire-animations .activite-graphique g { scroll-behavior: auto; }
 .ios-bloc .carte-page .coche-page:hover { border-color: #0a84ff; }
 
 /* Réglages Iportail : navigation compacte, panneaux à forte lisibilité, aperçus du portail. */
+/* Couleurs : alias des rôles de web/public/jetons.css, qui basculent seuls en sombre. */
 :is(.ios-fenetre, .actualites-reglages) {
-  --reg-fond: #f2f2f7; --reg-navigation: #e6e6ef; --reg-carte: #fff;
-  --reg-encre: #000; --reg-secondaire: #626267; --reg-accent: #007aff; --reg-actif: #d7dce8;
-}
-body.sombre :is(.ios-fenetre, .actualites-reglages) {
-  --reg-fond: #000; --reg-navigation: #19191c; --reg-carte: #1c1c1e;
-  --reg-encre: #fff; --reg-secondaire: #aeaeb2; --reg-accent: #0a84ff; --reg-actif: #343439;
+  --reg-fond: var(--fond-app); --reg-navigation: var(--fond-navigation); --reg-carte: var(--surface);
+  --reg-encre: var(--texte-principal); --reg-secondaire: var(--texte-secondaire); --reg-accent: var(--accent); --reg-actif: var(--selection);
 }
 .ios-fenetre, body.sombre .ios-fenetre { background: var(--reg-fond); color: var(--reg-encre); }
 .ios-fenetre .ios-liste-col, body.sombre .ios-fenetre .ios-liste-col { background: var(--reg-navigation); color: var(--reg-encre); border-color: color-mix(in srgb, var(--reg-secondaire), transparent 73%); }
@@ -598,12 +595,7 @@ body.texte-accessibilite .ios-liste-col .ios-ligne.avec-icone { gap: 8px; }
 body.gras .ios-fenetre :is(.ios-ligne, .ios-titre-groupe, .ios-pied, .ios-recherche, .ios-sous) { font-weight: var(--graisse-accessible); }
 
 body.transparence-reduite .ios-fenetre {
-  --reg-navigation: #e7e7eb;
-  --reg-recherche-opaque: #fff;
-}
-body.transparence-reduite.sombre .ios-fenetre {
-  --reg-navigation: #222225;
-  --reg-recherche-opaque: #303033;
+  --reg-recherche-opaque: var(--surface-elevee);
 }
 body.transparence-reduite .ios-fenetre :is(.ios-recherche-cadre, .ios-barre, .ios-retour) {
   background: var(--reg-recherche-opaque);
@@ -613,8 +605,6 @@ body.transparence-reduite .ios-fenetre :is(.ios-recherche-cadre, .ios-barre, .io
 body.transparence-reduite .ios-fenetre :is(.ios-navigation-haut, .ios-barre) { border-bottom: 1px solid var(--opaque-lisere); }
 body.transparence-reduite .ios-fenetre .ios-recherche-cadre,
 body.contraste .ios-fenetre :is(.ios-recherche-cadre, .ios-retour) { border: 1px solid var(--opaque-lisere); }
-body.contraste .ios-fenetre { --reg-secondaire: #404044; --reg-accent: #0056b3; }
-body.contraste.sombre .ios-fenetre { --reg-secondaire: #e3e3e6; --reg-accent: #9ccaff; }
 body.contraste .ios-fenetre .ios-ligne + .ios-ligne::before { height: 1px; background: var(--opaque-lisere); }
 body.contraste .ios-fenetre :is(button, input:not(.ios-recherche), select, a):focus-visible { outline-width: var(--focus-largeur); }
 body.contraste .ios-recherche-cadre:focus-within { box-shadow: 0 0 0 var(--focus-largeur) var(--reg-accent); }
