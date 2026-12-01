@@ -58,7 +58,7 @@ Les formateurs des horloges sont réutilisés par configuration dans un cache bo
 
 Côté navigateur, les sources visibles démarrent toutes ensemble au premier passage de l’ordonnanceur ; le rendu d’un widget rapide n’attend pas une source lente. Une requête est bornée à douze secondes, puis réessayée au cycle suivant. Le rafraîchissement de 5 s demandé par le propriétaire est conservé, sans requête supplémentaire par widget : la cadence minimale de chaque source reste celle de `cadences-sources.js`.
 
-Le banc `outils/banc/latence-widgets.mjs` mesure ce contrat avec des délais fictifs. Il ne remplace pas une mesure sur le matériel du propriétaire.
+Le cache de l’historique Tautulli, auparavant sans limite d’âge, suit désormais la borne commune de dix minutes. Le panneau Diagnostic attend le renouvellement déjà lancé et signale une source en échec, même lorsque sa dernière valeur vient d’être servie. Le banc `outils/banc/latence-widgets.mjs` mesure ce contrat avec des délais fictifs. Il ne remplace pas une mesure sur le matériel du propriétaire.
 
 ## Applications et widgets associés
 

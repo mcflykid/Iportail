@@ -201,6 +201,9 @@ export function creerBoutique({ dossier, coffre, acces, privees, journal = () =>
       throw panne;
     }
   }
+  // Cache de la source configurée dans la Boutique, pour le diagnostic : attendre un renouvellement
+  // déjà lancé et signaler un échec, sans nouvelle requête.
+  function etatCache(id) { return cache.get(id)?.lire; }
   async function fiche(id) {
     const entree = WIDGETS.find(([type]) => type === id);
     if (id === 'prive-machines' && entree) return { ...widget(entree), acces: [] };
@@ -227,7 +230,7 @@ export function creerBoutique({ dossier, coffre, acces, privees, journal = () =>
     coffre.ecrire(cleCoffreBoutique(id), JSON.stringify(preparer(def, champs)));
     cache.delete(id);
   }
-  return { lister, fiche, lire, modifierAcces,
+  return { lister, fiche, lire, modifierAcces, etatCache,
     lireServiceRiche: (id, format) => privees.lireServiceRiche(id, { format, config: configRiche(id) }),
     async tester(id, champs) {
       if (SERVICES_RETIRES.has(id)) throw erreur(404, 'Service introuvable.');

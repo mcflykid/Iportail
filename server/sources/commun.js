@@ -119,7 +119,7 @@ export function cacheSource(charger, signaler, {
     return Promise.race([promesse, garde]).finally(() => clearTimeout(minuteur));
   }
 
-  return async () => {
+  const lire = async () => {
     const t = horloge();
     const servable = () => cache != null && (!erreur || (enFond && horloge() - mesure < ageMax));
     if (t >= expiration) {
@@ -130,4 +130,9 @@ export function cacheSource(charger, signaler, {
     if (servable()) return cache;
     throw erreur ?? erreurPublique();
   };
+  // Le diagnostic (et les rares appelants qui ont besoin d'un état frais) peut attendre la collecte en cours
+  // et savoir si la dernière tentative a échoué, sans relancer une requête supplémentaire.
+  lire.echec = () => erreur != null;
+  lire.attendre = () => enCours ?? Promise.resolve();
+  return lire;
 }

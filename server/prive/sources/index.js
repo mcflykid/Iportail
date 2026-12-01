@@ -463,7 +463,20 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
     const { lampes, date: dateLampes } = await lecture;
     return { appareils, lampes, dateLampes };
   };
+  // Cache réellement utilisé par le diagnostic : il peut attendre le renouvellement déjà lancé et
+  // signaler un échec, sans ajouter de collecte. Les sources sans cache partagé renvoient null.
+  function dernierEtat(nom, arg) {
+    if (nom === 'conteneurs') return conteneurs;
+    if (nom === 'conteneurs-resume') return resumeConteneurs;
+    if (nom === 'serveur') return cartesServeurs.get(arg);
+    if (nom === 'appareil') return appareils.get(arg);
+    if (nom === 'service') return obtenirService(arg)?.charger;
+    if (nom === 'reseau') return appareilsNatifs().reseau;
+    if (nom === 'lumieres') return lampesCourantes().cache;
+    return null;
+  }
   return {
+    dernierEtat,
     lireSuggestionsDocker: proxyDocker?.lireSuggestions,
     demarrerDocker: proxyDocker?.demarrer,
     arreterDocker: proxyDocker?.arreter,
