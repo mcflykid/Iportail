@@ -42,7 +42,8 @@ const ACE = {
   inventaire_invalide: 'Inventaire ACE illisible.',
   kobra_sans_ace: 'Le détail de la Kobra ne signale aucun ACE.',
 };
-const SOURCES = { cloud_catalogue: 'Catalogue Cloud', cloud_http: 'Détail Cloud', cloud_mqtt: 'Télémétrie MQTT' };
+const SOURCES = { cloud_catalogue: 'Catalogue Cloud', cloud_http: 'Détail Cloud',
+  cloud_mqtt: 'Télémétrie MQTT', projet_cloud: 'Réglage du fichier' };
 const FR = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
 const HEURE = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'medium' });
 const HEURE_JOUR = new Intl.DateTimeFormat('fr-FR', { timeStyle: 'medium' });
@@ -92,6 +93,21 @@ function carteMachine(mesures = {}, nom = 'Kobra S1') {
       ligne('Plateau', mesures.plateau_c, v => nombre(v, ' °C')),
       progression ? ligne('Progression', progression, v => nombre(v, ' %'),
         jauge('progress', progression.valeur, 'Progression de l’impression')) : null));
+}
+
+function carteVentilation(mesures = {}) {
+  const champs = [
+    ['ventilateur_piece_pct', 'Ventilateur de pièce', ' %'],
+    ['ventilateur_auxiliaire_pct', 'Ventilateur auxiliaire', ' %'],
+    ['ventilateur_caisson_pct', 'Ventilateur de caisson', ' %'],
+    ['vitesse_pct', 'Vitesse d’impression', ' %'],
+    ['mode_vitesse', 'Mode de vitesse', ''],
+  ];
+  const lignes = champs.filter(([champ]) => mesures[champ])
+    .map(([champ, libelle, unite]) => ligne(libelle, mesures[champ], v => nombre(v, unite)));
+  if (!lignes.length) return null;
+  return el('section', { classe: 'atelier3d-carte atelier3d-ventilation', 'aria-labelledby': 'atelier3d-ventilation' },
+    el('h2', { id: 'atelier3d-ventilation', texte: 'Ventilation et vitesse' }), el('dl', {}, lignes));
 }
 
 function carteStatistiques(mesures = {}) {
@@ -227,7 +243,10 @@ export function ouvrirApp({ source, autorise }) {
 
   let requete, visible = false, ferme = false, dernier, ecriture = false;
   let requeteHistorique, pageHistorique = 1, suiteHistorique = false, impressions = [];
-  const afficher = (machine, ace, nom) => grille.replaceChildren(carteMachine(machine, nom), carteAce(ace), carteStatistiques(machine));
+  const afficher = (machine, ace, nom) => {
+    const cartes = [carteMachine(machine, nom), carteAce(ace), carteVentilation(machine), carteStatistiques(machine)];
+    grille.replaceChildren(...cartes.filter(Boolean));
+  };
   const messageCloud = message => {
     if (statut.textContent !== message) statut.textContent = connexion.textContent = message;
   };

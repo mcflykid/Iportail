@@ -4,6 +4,14 @@ from collections import Counter
 from datetime import datetime, timezone
 
 from ace_telemetry import ace2_pro_telemetry
+from ventilation import reglages_projet
+
+VENTILATEURS = {
+    "ventilateur_piece_pct": "fan_speed_pct",
+    "ventilateur_auxiliaire_pct": "aux_fan_speed_pct",
+    "ventilateur_caisson_pct": "box_fan_level",
+}
+VITESSES = {"vitesse_pct": ("print_speed_pct", 500), "mode_vitesse": ("print_speed_mode", 99)}
 
 MODELES_KOBRA = {"kobra s1", "kobra s1 combo"}
 MODELES_ACE = {"ace pro": "ACE Pro", "ace 2 pro": "ACE 2 Pro"}
@@ -65,6 +73,8 @@ def slots(ligne, modele):
 class Releves:
     def __init__(self, horloge=date):
         self.horloge = horloge
+        self.projet_vitesse = None
+        self.projet_vitesse_termine = None
         self.machine = {}
         self.ace = {}
         self.inventaire = "inventaire_inconnu"
@@ -74,6 +84,36 @@ class Releves:
         for cle, valeur in mesures.items():
             if valeur is not None:
                 releve[cle] = {"valeur": valeur, "source": source, "horodatage": instant}
+
+    def noter_ventilation(self, data, source, instant):
+        for mesure, cle in VENTILATEURS.items():
+            valeur = data.get(cle)
+            valeur = borne(chiffre(valeur) if isinstance(valeur, str) else valeur, 0, 100)
+            avant = self.machine.get(mesure)
+            if avant and source == "projet_cloud" and avant["source"] != "projet_cloud":
+                continue
+            if avant and source == "cloud_http" and avant["source"] == "cloud_mqtt":
+                age = datetime.fromisoformat(instant) - datetime.fromisoformat(avant["horodatage"])
+                if age.total_seconds() < 60:
+                    continue
+            self.noter(self.machine, source, instant, **{mesure: valeur})
+
+    def noter_vitesse(self, data, source, instant):
+        for mesure, (cle, maximum) in VITESSES.items():
+            avant = self.machine.get(mesure)
+            if source == "projet_cloud" and avant and avant["source"] == "cloud_mqtt":
+                continue
+            valeur = borne(chiffre(data.get(cle)), 0, maximum)
+            self.noter(self.machine, source, instant, **{mesure: valeur})
+
+    def selectionner_projet_vitesse(self, projet):
+        if projet != self.projet_vitesse:
+            for mesure in VITESSES:
+                self.machine.pop(mesure, None)
+            for mesure in VENTILATEURS:
+                if self.machine.get(mesure, {}).get("source") == "projet_cloud":
+                    self.machine.pop(mesure)
+            self.projet_vitesse = projet
 
     def temperatures(self, data, source, instant):
         self.noter(self.machine, source, instant,
@@ -107,6 +147,19 @@ class Releves:
                    if statut in ("en_cours", "en_pause") else None)
         if etat == 1:
             self.temperatures(objet(details.get("parameter")), "cloud_http", instant)
+        if etat == 1:
+            self.noter_ventilation(objet(details.get("parameter")), "cloud_http", instant)
+        if statut not in ("en_cours", "en_pause"):
+            self.selectionner_projet_vitesse(None)
+        elif projet:
+            reference = chiffre(projet.get("id", projet.get("taskid")))
+            actif = (reference and reference > 0 and reference != self.projet_vitesse_termine
+                     and chiffre(projet.get("print_status")) not in (2, 3))
+            self.selectionner_projet_vitesse(reference if actif else None)
+            if actif:
+                reglages = reglages_projet(projet)
+                self.noter_ventilation(reglages, "projet_cloud", instant)
+                self.noter_vitesse(reglages, "projet_cloud", instant)
         brut = details.get("multi_color_box")
         inventaire = boitiers(brut)
         if brut == []:
@@ -137,6 +190,16 @@ class Releves:
         if impression:
             self.noter(self.machine, "cloud_mqtt", instant,
                        progression_pct=borne(chiffre(data.get("progress")), 0, 100))
+        if kind == "fan":
+            self.noter_ventilation(data, "cloud_mqtt", instant)
+        if kind == "print" and self.projet_vitesse is not None and chiffre(data.get("taskid")) == self.projet_vitesse:
+            if (action, state) in (("start", "finished"), ("start", "stoped"), ("stop", "stoped")):
+                self.projet_vitesse_termine = self.projet_vitesse
+                self.selectionner_projet_vitesse(None)
+            elif action == "update" or impression:
+                reglages = objet(data.get("settings"))
+                self.noter_ventilation(reglages, "cloud_mqtt", instant)
+                self.noter_vitesse(reglages, "cloud_mqtt", instant)
         if kind == "multiColorBox":
             if action == "autoUpdateInfo" and state == "done":
                 lignes = data

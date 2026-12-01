@@ -64,6 +64,11 @@ try {
             imprimantes: [{ id, nom: 'Kobra S1 · 1' }, { id: 'b'.repeat(32), nom: 'Kobra S1 · 2' }],
             imprimante: selection, machine: { buse_c: mesure(20, recent), plateau_c: mesure(19, ancien),
               ...(selection && { progression_pct: mesure(42, recent) }),
+              ...(selection && {
+                ventilateur_piece_pct: { ...mesure(0, recent), source: 'cloud_mqtt' },
+                ventilateur_caisson_pct: { ...mesure(3, recent), source: 'cloud_mqtt' },
+                vitesse_pct: { ...mesure(100, recent), source: 'projet_cloud' },
+              }),
               impressions_total: mesure(0, recent), impressions_minutes: mesure(125, recent), filament_kg: mesure(.85, recent) },
             ace: { boitiers: [{ modele: 'ACE 2 Pro', mesures: {
               temperature_c: mesure(21, recent), humidite_pct: mesure(0, ancien),
@@ -177,6 +182,17 @@ try {
         await stats.getByText('0', { exact: true }).waitFor();
         await stats.getByText('2 h 5 min', { exact: true }).waitFor();
         await stats.getByText('850 g', { exact: true }).waitFor();
+        const ventilation = suivi.getByRole('region', { name: 'Ventilation et vitesse' });
+        for (const [libelle, valeur, source] of [
+          ['Ventilateur de pièce', '0 %', /Télémétrie MQTT/],
+          ['Ventilateur de caisson', '3 %', /Télémétrie MQTT/],
+          ['Vitesse d’impression', '100 %', /Réglage du fichier/],
+        ]) {
+          const ligne = ventilation.getByText(libelle, { exact: true }).locator('..');
+          await ligne.getByText(valeur, { exact: true }).waitFor();
+          await ligne.getByText(source).waitFor();
+          assert.equal(await ligne.evaluate(n => n.scrollWidth <= n.clientWidth), true);
+        }
         const ouvrirHistorique = page.getByRole('button', { name: 'Historique', exact: true });
         await activer(ouvrirHistorique);
         const historique = page.getByRole('region', { name: 'Historique des impressions' });

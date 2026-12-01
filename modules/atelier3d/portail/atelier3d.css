@@ -138,13 +138,13 @@ body .atelier3d-fenetre :is(#atelier3d-suivi, #atelier3d-reglages)
   margin-block-start: .25rem;
   accent-color: var(--atelier3d-accent);
 }
-.atelier3d-statistiques { grid-column: 1 / -1; }
-.atelier3d-statistiques dl {
+:is(.atelier3d-statistiques, .atelier3d-ventilation) { grid-column: 1 / -1; }
+:is(.atelier3d-statistiques, .atelier3d-ventilation) dl {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
   gap: .75rem;
 }
-.atelier3d-statistiques .atelier3d-mesure { grid-template-columns: minmax(0, 1fr); gap: .35rem; }
+:is(.atelier3d-statistiques, .atelier3d-ventilation) .atelier3d-mesure { grid-template-columns: minmax(0, 1fr); gap: .35rem; }
 .atelier3d-filtres:not([hidden]) {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
