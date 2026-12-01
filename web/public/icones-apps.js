@@ -5,6 +5,7 @@ const dossierApps = '/assets/icons-v2/apps/';
 const dossierAncien = '/assets/icons/';
 export const ICONE_TV = baseTV + '.png';
 const FICHIERS_TV = /^\/assets\/icons-v2\/divers\/tv(?:-sombre)?(?:-180)?\.png$/;
+const FICHIERS_APPLE_TV = /^\/assets\/(?:icons(?:-v2)?\/appletv\.svg|icons-v2\/apps\/appletv(?:-sombre)?(?:-180)?\.png)$/;
 
 // Apps natives et système dont la tuile est un PNG de la famille iPortail : identifiant → dossier de assets/icons-v2.
 // Chacune a ses quatre fichiers (clair/sombre, 1024 et 180). Sans image chargée, le tracé SVG de la tuile reste affiché.
@@ -109,6 +110,9 @@ function varianteNavigation(chemin) {
 function varianteApp(chemin, id, catalogue = false) {
   // Les quatre fichiers de TV sont la même icône : un ancien chemin vers un format ou un thème suit le thème courant.
   if (typeof chemin === 'string' && FICHIERS_TV.test(chemin)) return { base: baseTV, secours: ICONE_TV };
+  if (typeof chemin === 'string' && FICHIERS_APPLE_TV.test(chemin)) {
+    return { base: dossierApps + 'appletv', secours: dossierAncien + 'appletv.svg' };
+  }
   const navigation = typeof chemin === 'string' && varianteNavigation(chemin);
   if (navigation) return { ...navigation, secoursDirect: true };
   const alias = aliasVersId.get(chemin);
