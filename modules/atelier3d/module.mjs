@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { access, mkdtemp, rm } from 'node:fs/promises';
+import { access, mkdtemp, rm, stat } from 'node:fs/promises';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -10,8 +10,10 @@ import { decrireReleve, FRAICHEUR_S } from './qualite.mjs';
 
 const PRE = '/admin/api/prive/atelier3d/';
 const LECTURES = new Set([PRE + 'etat', PRE + 'historique']);
-const ECRITURES = new Set(['compte', 'reconnexion', 'imprimante'].map(action => PRE + action));
+const ECRITURES = new Set(['compte', 'reconnexion', 'imprimante', 'certificats'].map(action => PRE + action));
 const lecteur = fileURLToPath(new URL('./serveur/lecteur.py', import.meta.url));
+const preparateur = fileURLToPath(new URL('./outils/preparer-materiel-client.py', import.meta.url));
+const certificats = ['ca.crt', 'client.crt', 'client.key'].map(nom => 'anycubic_mqqt_tls_' + nom);
 const cache = { 'Cache-Control': 'private, no-store' };
 
 function daterMesures(mesures, maintenant, archive, mqttConnecte) {
@@ -57,9 +59,60 @@ function appeler(socketPath, path, corps) {
 }
 
 export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
-  let enfant, fin, demarrage, ferme = false, reessai = 0;
+  const python = env.ATELIER3D_PYTHON || '/opt/atelier3d/bin/python';
+  const volumeAtelier = () => resolve(dossierDonnees, 'atelier3d');
+  const environnement = volume => ({ PATH: process.env.PATH, LANG: 'C.UTF-8', ATELIER3D_DONNEES: volume,
+    PYTHONNOUSERSITE: '1',
+    ...(env.ANYCUBIC_CLIENT_FILE && { ANYCUBIC_CLIENT_FILE: env.ANYCUBIC_CLIENT_FILE }),
+    ...(env.ANYCUBIC_MQTT_DIR && { ANYCUBIC_MQTT_DIR: env.ANYCUBIC_MQTT_DIR }),
+  });
+  let enfant, fin, demarrage, installation, ferme = false, reessai = 0, ecritures = 0;
+  let relance;
+
+  async function dateCertificats() {
+    const mqtt = env.ANYCUBIC_MQTT_DIR || join(volumeAtelier(), 'private/vendor/mqtt');
+    const fichiers = await Promise.all(certificats.map(nom => stat(join(mqtt, nom)).catch(() => null)));
+    return fichiers.every(fichier => fichier?.isFile())
+      ? new Date(Math.max(...fichiers.map(fichier => fichier.mtimeMs))).toISOString() : null;
+  }
+
+  async function arreterLecteur() {
+    if (!enfant && demarrage) await demarrage.catch(() => {});
+    const proc = enfant;
+    if (!proc) return;
+    proc.kill();
+    const delai = setTimeout(() => proc.kill('SIGKILL'), 3000);
+    try { await fin; } finally { clearTimeout(delai); }
+  }
+
+  async function installerCertificats() {
+    const volume = volumeAtelier();
+    await new Promise((ok, echec) => {
+      const proc = spawn(python, ['-B', preparateur, '--conserver-profil', volume], {
+        env: environnement(volume), stdio: 'ignore', timeout: 40_000, killSignal: 'SIGKILL',
+      });
+      proc.on('error', echec);
+      proc.once('close', code => code === 0 ? ok() : echec(new Error('Installation indisponible')));
+    });
+    const date = await dateCertificats();
+    if (!date || ferme) throw new Error('Installation indisponible');
+
+    // Isoler le changement de socket des requêtes qui arrivent pendant le remplacement.
+    relance = (async () => {
+      await arreterLecteur();
+      reessai = 0;
+      return connecter();
+    })();
+    try {
+      const socket = await relance;
+      // Amorcer la première lecture même si l’interface a été fermée pendant l’installation.
+      void appeler(socket, '/etat').catch(() => {});
+      return date;
+    } finally { relance = null; }
+  }
 
   async function lancer() {
+    const envPython = environnement(volumeAtelier());
     const prefixe = join(tmpdir(), 'atelier3d-');
     // Sur macOS, sockaddr_un réserve 104 octets, terminateur compris.
     const tmp = await mkdtemp(Buffer.byteLength(prefixe + 'XXXXXX/s') >= 104 ? '/tmp/atelier3d-' : prefixe);
@@ -68,14 +121,7 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
       await rm(tmp, { recursive: true, force: true });
       throw new Error('Lecteur arrêté');
     }
-    const proc = spawn(env.ATELIER3D_PYTHON || '/opt/atelier3d/bin/python', ['-B', lecteur, socket], {
-      env: { PATH: process.env.PATH, LANG: 'C.UTF-8', ATELIER3D_DONNEES: resolve(dossierDonnees, 'atelier3d'),
-        PYTHONNOUSERSITE: '1',
-        ...(env.ANYCUBIC_CLIENT_FILE && { ANYCUBIC_CLIENT_FILE: env.ANYCUBIC_CLIENT_FILE }),
-        ...(env.ANYCUBIC_MQTT_DIR && { ANYCUBIC_MQTT_DIR: env.ANYCUBIC_MQTT_DIR }),
-      },
-      stdio: 'ignore',
-    });
+    const proc = spawn(python, ['-B', lecteur, socket], { env: envPython, stdio: 'ignore' });
     enfant = proc;
     const fermeture = new Promise(ok => {
       proc.on('error', () => {});
@@ -111,9 +157,9 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
     async servir(req, res, url) {
       res.setHeader('Cache-Control', cache['Cache-Control']);
       const action = url.pathname.slice(PRE.length);
-      const methode = LECTURES.has(url.pathname) ? 'GET' : 'POST';
-      if (req.method !== methode) {
-        res.setHeader('Allow', methode);
+      const methodes = action === 'certificats' ? ['GET', 'POST'] : [LECTURES.has(url.pathname) ? 'GET' : 'POST'];
+      if (!methodes.includes(req.method)) {
+        res.setHeader('Allow', methodes.join(', '));
         return repondreErreur(res, 405);
       }
       let chemin = '/' + action;
@@ -124,6 +170,21 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
             !/^[a-f0-9]{32}$/.test(imprimante ?? '')) return repondreErreur(res, 400);
         chemin += '?' + new URLSearchParams({ page, imprimante });
       } else if (url.search) return repondreErreur(res, 400);
+      if (action === 'certificats') {
+        if (req.method === 'GET') return repondreJson(res, 200, {
+          installee_le: await dateCertificats(), en_cours: Boolean(installation),
+        }, cache);
+        if (installation || ecritures) return repondreErreur(res, 409);
+        installation = installerCertificats();
+        try {
+          return repondreJson(res, 200, { installee_le: await installation }, cache);
+        } catch {
+          return repondreJson(res, 503, { erreur: 'Installation des certificats indisponible.' }, cache);
+        } finally { installation = null; }
+      }
+      const ecriture = req.method === 'POST';
+      if (ecriture && installation) return repondreErreur(res, 409);
+      if (ecriture) ecritures++;
       try {
         const corps = action === 'compte' || action === 'imprimante' ? await lireJson(req, 8192) : undefined;
         if (action === 'compte' && (typeof corps?.email !== 'string' || corps.email.length > 320 ||
@@ -135,8 +196,8 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
         }
         const parametres = { compte: () => ({ email: corps.email, password: corps.password }),
           reconnexion: () => ({}), imprimante: () => ({ id: corps.id }) };
-        const { statut, donnees } = await appeler(await connecter(), chemin, parametres[action]?.());
-        if (methode === 'POST') {
+        const { statut, donnees } = await appeler(await (relance ?? connecter()), chemin, parametres[action]?.());
+        if (ecriture) {
           if (statut !== 200 && statut !== 422) throw new Error('Lecteur indisponible');
           return repondreJson(res, statut, { ok: statut === 200 }, cache);
         }
@@ -146,16 +207,14 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
       } catch (err) {
         if ([400, 413].includes(err.statut)) return repondreErreur(res, err.statut);
         return repondreJson(res, 503, { etat: 'lecteur_indisponible' }, cache);
+      } finally {
+        if (ecriture) ecritures--;
       }
     },
     async arreter() {
       ferme = true;
-      if (!enfant && demarrage) await demarrage.catch(() => {});
-      const proc = enfant;
-      if (!proc) return;
-      proc.kill();
-      const delai = setTimeout(() => proc.kill('SIGKILL'), 3000);
-      try { await fin; } finally { clearTimeout(delai); }
+      if (installation) await installation.catch(() => {});
+      await arreterLecteur();
     },
   };
 }

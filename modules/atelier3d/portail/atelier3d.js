@@ -3,6 +3,7 @@ import { el, jsonGet } from '/app/dom.js';
 import { api } from '/app/connexion.js';
 
 const RACINE = '/admin/api/prive/atelier3d/';
+const RECUPERER_CERTIFICATS = 'Récupérer les certificats';
 const ETATS = {
   disponible: 'Catalogue Anycubic accessible.',
   detail_indisponible: 'Le catalogue répond. Le détail de la Kobra est indisponible.',
@@ -140,7 +141,7 @@ export function ouvrirApp({ source, autorise }) {
   const titre = el('h1', { id: 'atelier3d-titre', texte: 'Atelier 3D' });
   const barre = el('header', { classe: 'atelier3d-entete' }, titre, el('div', { classe: 'atelier3d-actions' },
     retourSuivi, boutonHistorique, boutonReglages, actualiserSuivi));
-  const statut = el('p', { role: 'status', classe: 'atelier3d-statut', texte: 'Lecture du Cloud Anycubic…' });
+  const statut = el('p', { role: 'status', tabindex: '-1', classe: 'atelier3d-statut', texte: 'Lecture du Cloud Anycubic…' });
   const grille = el('div', { classe: 'atelier3d-grille', 'aria-busy': 'true' });
   const retour = el('p', { role: 'status' });
   const statutCompte = el('p', { texte: 'Vérification du compte…' });
@@ -154,7 +155,11 @@ export function ouvrirApp({ source, autorise }) {
     statutCompte, reconnecter,
     el('p', { texte: 'iPortail conserve les identifiants Anycubic dans son volume privé pour renouveler la session.' }),
     formulaire, retour);
-  const suivi = el('div', {}, statut, grille);
+  const boutonCertificatsSuivi = el('button', { type: 'button', classe: 'atelier3d-certificats-action',
+    texte: RECUPERER_CERTIFICATS, hidden: true });
+  const retourCertificatsSuivi = el('span', { role: 'status' });
+  const suiviCertificats = el('div', { classe: 'atelier3d-certificats-suivi' }, retourCertificatsSuivi, boutonCertificatsSuivi);
+  const suivi = el('div', { id: 'atelier3d-suivi' }, statut, suiviCertificats, grille);
   const titreHistorique = el('h2', { id: 'atelier3d-titre-historique', tabindex: '-1', texte: 'Historique des impressions' });
   const statutHistorique = el('p', { role: 'status' });
   const liste = el('ul', { classe: 'atelier3d-impressions' });
@@ -180,12 +185,16 @@ export function ouvrirApp({ source, autorise }) {
   const numeroVersion = el('p', {}, 'Version indisponible');
   const section = (titre, ...contenu) => el('section', { classe: 'atelier3d-carte' },
     el('h3', { texte: titre }), ...contenu);
+  const etatCertificats = el('p', { role: 'status', texte: 'Vérification des certificats…' });
+  const boutonCertificats = el('button', { type: 'button', classe: 'atelier3d-certificats-action',
+    texte: RECUPERER_CERTIFICATS });
   const reglages = el('section', { id: 'atelier3d-reglages', 'aria-labelledby': titreReglages.id, hidden: true },
     titreReglages, el('div', { classe: 'atelier3d-reglages-grille' },
       section('Connexion et suivi', connexion, el('label', {}, 'Imprimante suivie', choisir), retourSelection),
       compte,
       section('Dernière actualisation', actualisation, dateLecture, actualiser),
-      section('Version', numeroVersion)));
+      section('Version', numeroVersion),
+      section('Certificats MQTT', etatCertificats, boutonCertificats)));
   const corps = el('div', { classe: 'atelier3d-contenu' }, suivi, historique, reglages);
   dialogue.append(barre, corps);
   document.body.append(dialogue);
@@ -318,12 +327,77 @@ export function ouvrirApp({ source, autorise }) {
     if (resultat?.version) numeroVersion.textContent = 'iPortail ' + resultat.version;
   }
 
+  let certificats, affichageCertificats, recuperation = false, erreurCertificats = false;
+
+  function afficherCertificats() {
+    const date = certificats?.installee_le;
+    const enCours = recuperation || certificats?.en_cours;
+    const masquer = certificats ? Boolean(date) : dernier?.mqtt !== 'mqtt_certificats_absents';
+    const rendu = JSON.stringify([date, enCours, erreurCertificats, masquer]);
+    if (rendu === affichageCertificats) return;
+    affichageCertificats = rendu;
+    const message = enCours ? 'Récupération des certificats en cours…'
+      : erreurCertificats ? 'La récupération des certificats a échoué.' : '';
+    const contenu = message ? [message] : [];
+    if (date && !enCours) {
+      if (message) contenu.push(' · ');
+      contenu.push('Présents · Installés le ', horodatage(date));
+    }
+    if (!contenu.length) contenu.push(certificats ? 'Absents.' : 'État des certificats indisponible.');
+    etatCertificats.replaceChildren(...contenu);
+    retourCertificatsSuivi.textContent = message;
+    const libelle = erreurCertificats && !enCours ? 'Réessayer' : date ? 'Remplacer' : RECUPERER_CERTIFICATS;
+    for (const bouton of [boutonCertificats, boutonCertificatsSuivi]) {
+      bouton.textContent = libelle;
+      if (enCours) bouton.setAttribute('aria-disabled', 'true');
+      else bouton.removeAttribute('aria-disabled');
+    }
+    if (masquer && document.activeElement === boutonCertificatsSuivi) statut.focus();
+    boutonCertificatsSuivi.hidden = masquer;
+    suiviCertificats.classList.toggle('atelier3d-certificats-visible', !masquer || Boolean(message));
+  }
+
+  async function chargerCertificats(signal) {
+    try {
+      const resultat = await jsonGet(RACINE + 'certificats', { signal });
+      if (signal.aborted || !visible || !autorise()) return;
+      certificats = resultat;
+    } catch {
+      if (signal.aborted || !visible || !autorise()) return;
+    }
+    afficherCertificats();
+  }
+
+  async function recupererCertificats() {
+    if (ecriture || recuperation || certificats?.en_cours || !autorise()) return;
+    recuperation = ecriture = true;
+    erreurCertificats = false;
+    requete?.abort();
+    requete = null;
+    enregistrer.disabled = reconnecter.disabled = choisir.disabled = true;
+    afficherCertificats();
+    const resultat = await api('prive/atelier3d/certificats', { method: 'POST' });
+    recuperation = ecriture = false;
+    if (ferme || !autorise()) return;
+    erreurCertificats = !resultat.ok;
+    if (resultat.ok) {
+      certificats = { ...resultat.donnees, en_cours: false };
+      messageCloud('Lecture du Cloud Anycubic…');
+    }
+    afficherCertificats();
+    afficherReglages(dernier);
+    void charger();
+  }
+  boutonCertificats.addEventListener('click', () => void recupererCertificats());
+  boutonCertificatsSuivi.addEventListener('click', () => void recupererCertificats());
+
   async function charger() {
     if (!visible || !autorise() || requete || ecriture) return;
     const controle = new AbortController();
     requete = controle;
     grille.setAttribute('aria-busy', 'true');
     for (const bouton of boutonsActualiser) bouton.setAttribute('aria-disabled', 'true');
+    const lectureCertificats = chargerCertificats(controle.signal);
     try {
       const resultat = await jsonGet(RACINE + 'etat', { signal: controle.signal });
       if (controle.signal.aborted || !visible || !autorise()) return;
@@ -331,6 +405,7 @@ export function ouvrirApp({ source, autorise }) {
       messageCloud(message);
       const selectionChangee = dernier?.imprimante !== resultat.imprimante;
       dernier = resultat;
+      if (!certificats) afficherCertificats();
       const nom = resultat.imprimantes?.find(machine => machine.id === resultat.imprimante)?.nom;
       afficher(resultat.machine, resultat.ace, nom);
       afficherReglages(resultat);
@@ -347,6 +422,7 @@ export function ouvrirApp({ source, autorise }) {
       } else afficher();
       afficherReglages(null);
     } finally {
+      await lectureCertificats;
       if (requete === controle) {
         requete = null;
         grille.setAttribute('aria-busy', 'false');

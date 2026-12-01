@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { creerApplication } from '../../../test/serveur-fixture.mjs';
@@ -30,7 +30,7 @@ async function demarrer(t, { desactive = '', omis = false, python = '/chemin-fic
   });
   const s = app.auth.creerSession();
   const headers = { cookie: app.auth.nomCookie + '=' + s.jeton };
-  return { publique: 'http://127.0.0.1:' + app.publique.address().port,
+  return { dossierDonnees, publique: 'http://127.0.0.1:' + app.publique.address().port,
     admin: 'http://127.0.0.1:' + app.admin.address().port, headers, csrf: app.auth.session({ headers }).csrf };
 }
 
@@ -72,7 +72,7 @@ test('Atelier 3D est installé dans la Bibliothèque privée et protège les res
     body: JSON.stringify({ email: 'test@example.invalid', password: '' }),
   })).status, 400);
   assert.equal((await fetch(admin + route + 'chauffage', { headers })).status, 404);
-  for (const action of ['reconnexion', 'imprimante']) {
+  for (const action of ['reconnexion', 'imprimante', 'certificats']) {
     assert.equal((await fetch(admin + route + action, { method: 'POST' })).status, 401);
     assert.equal((await fetch(admin + route + action, {
       method: 'POST', headers: { ...headers, Origin: admin },
@@ -80,7 +80,7 @@ test('Atelier 3D est installé dans la Bibliothèque privée et protège les res
     assert.equal((await fetch(admin + route + action, {
       method: 'POST', headers: { ...headers, Origin: 'https://autre.invalid', 'X-CSRF': csrf },
     })).status, 403);
-    assert.equal((await fetch(admin + route + action, { headers })).status, 405);
+    if (action !== 'certificats') assert.equal((await fetch(admin + route + action, { headers })).status, 405);
   }
 });
 
@@ -91,6 +91,7 @@ test('Atelier désactivé retire ses routes et sa tuile, en gardant le portail e
   assert.ok(actifs.modules.includes('fichiers'));
   assert.ok(!appsNativesVisibles({ session: true, privees: true }).some(([id]) => id === 'systeme:atelier3d'));
   assert.equal((await fetch(admin + route + 'etat', { headers })).status, 404);
+  assert.equal((await fetch(admin + route + 'certificats', { headers })).status, 404);
   assert.equal((await fetch(admin + assets + 'atelier3d.js', { headers })).status, 404);
   assert.equal((await fetch(admin + '/health')).status, 200);
 });
@@ -173,4 +174,73 @@ test('la vraie route qualifie chaque mesure et archive les valeurs après décon
     .ace.boitiers[0].mesures.humidite_pct.fraicheur, 'archive');
   assert.equal(qualifierEtat({ ...brut, etat: 'session_refusee' }, maintenant)
     .machine.buse_c.fraicheur, 'archive');
+});
+
+test('les certificats sont installés une fois, puis le lecteur est relancé seul', async t => {
+  const labo = await mkdtemp('/tmp/nx-certificats-');
+  t.after(() => rm(labo, { recursive: true, force: true }));
+  const lanceur = join(labo, 'lanceur'), moteur = join(labo, 'moteur.cjs');
+  const evenements = join(labo, 'evenements');
+  const validation = join(labo, 'amont-disponible');
+  await writeFile(lanceur, `#!/bin/sh\nexec "${process.execPath}" "${moteur}" "$@"\n`, { mode: 0o700 });
+  await writeFile(moteur, `
+    const { appendFileSync, existsSync, mkdirSync, writeFileSync } = require('node:fs');
+    const { join } = require('node:path');
+    const journal = event => appendFileSync(${JSON.stringify(evenements)}, event + '\\n');
+    const vendor = join(process.env.ATELIER3D_DONNEES, 'private/vendor');
+    const mqtt = join(vendor, 'mqtt');
+    if (process.argv[3].endsWith('preparer-materiel-client.py')) {
+      if (!process.argv.includes('--conserver-profil')) process.exit(2);
+      journal('installation');
+      if (!existsSync(${JSON.stringify(validation)})) process.exit(1);
+      setTimeout(() => {
+        mkdirSync(mqtt, { recursive: true });
+        for (const nom of ['ca.crt', 'client.crt', 'client.key'])
+          writeFileSync(join(mqtt, 'anycubic_mqqt_tls_' + nom), 'donnee-fictive');
+      }, 400);
+    } else {
+      const installe = existsSync(join(mqtt, 'anycubic_mqqt_tls_client.key'));
+      journal(installe ? 'lecteur avec certificats' : 'lecteur sans certificats');
+      process.on('SIGTERM', () => { journal('arrêt'); process.exit(0); });
+      require('node:http').createServer((req, res) => {
+        if (installe && req.url === '/etat') journal('lecture avec certificats');
+        res.end(JSON.stringify({ etat: 'disponible',
+          mqtt: installe ? 'mqtt_connexion' : 'mqtt_certificats_absents',
+          machine: {}, ace: { boitiers: [] } }));
+      }).listen(process.argv[4]);
+    }
+  `);
+  const { admin, publique, headers, csrf } = await demarrer(t, { python: lanceur });
+  const url = admin + route + 'certificats';
+  const installer = () => fetch(url, { method: 'POST', headers: { ...headers, Origin: admin, 'X-CSRF': csrf } });
+  const statut = () => fetch(url, { headers }).then(r => r.json());
+  const lire = () => fetch(admin + route + 'etat', { headers }).then(r => r.json());
+  assert.equal((await fetch(url)).status, 401);
+  assert.equal((await fetch(publique + route + 'certificats', { headers })).status, 404);
+  assert.deepEqual(await statut(), { installee_le: null, en_cours: false });
+  assert.equal((await lire()).mqtt, 'mqtt_certificats_absents');
+  const echec = await installer();
+  assert.equal(echec.status, 503);
+  assert.deepEqual(await echec.json(), { erreur: 'Installation des certificats indisponible.' });
+  assert.equal(await readFile(evenements, 'utf8'), 'lecteur sans certificats\ninstallation\n');
+
+  await writeFile(validation, '');
+  const premier = installer();
+  let enCours = false;
+  for (let i = 0; i < 30 && !enCours; i++) {
+    enCours = (await statut()).en_cours;
+    if (!enCours) await new Promise(ok => setTimeout(ok, 10));
+  }
+  assert.equal(enCours, true);
+  assert.equal((await installer()).status, 409);
+  const resultat = await premier;
+  assert.equal(resultat.status, 200);
+  assert.equal(resultat.headers.get('Cache-Control'), 'private, no-store');
+  const installe = await resultat.json();
+  assert.deepEqual(Object.keys(installe), ['installee_le']);
+  assert.ok(Number.isFinite(Date.parse(installe.installee_le)));
+  assert.deepEqual(await statut(), { ...installe, en_cours: false });
+  assert.equal((await lire()).mqtt, 'mqtt_connexion');
+  assert.match(await readFile(evenements, 'utf8'),
+    /^lecteur sans certificats\ninstallation\ninstallation\narrêt\nlecteur avec certificats\nlecture avec certificats\n/);
 });
