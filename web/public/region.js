@@ -8,9 +8,12 @@ export const fuseauIanaValide = (valeur) => FUSEAUX_IANA.has(valeur);
 export const fuseauValide = (valeur) => valeur === 'UTC' || fuseauIanaValide(valeur);
 export const fuseauRegional = (reglages) => {
   const fuseau = reglages?.region?.fuseau;
-  return fuseau === 'auto' ? Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
-    : fuseauValide(fuseau) ? fuseau : FUSEAU_DEFAUT;
+  return fuseauValide(fuseau) ? fuseau : FUSEAU_DEFAUT;
 };
+// Le serveur ne connaît pas le fuseau de l’appareil qui affiche le portail.
+const fuseauPourAppareil = (reglages) => reglages?.region?.fuseau === 'auto'
+  ? Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+  : fuseauRegional(reglages);
 
 export const LOCALES_FORMAT = { 'fr-FR': 'Français (France)', 'en-GB': 'English (UK)', 'en-US': 'English (US)', 'es-ES': 'Español (España)' };
 const DEFAUT = { heures: '24', semaine: 'lundi', unites: 'metrique', fuseau: FUSEAU_DEFAUT, locale: 'fr-FR' };
@@ -40,7 +43,7 @@ export function definirRegion(reglages) {
     heures: r.heures === '12' ? '12' : '24',
     semaine: Object.hasOwn(PREMIER_JOUR, r.semaine) ? r.semaine : DEFAUT.semaine,
     unites: r.unites === 'imperial' ? 'imperial' : 'metrique',
-    fuseau: fuseauRegional(reglages),
+    fuseau: fuseauPourAppareil(reglages),
     locale: langueRegionale(r.locale),
   };
 }
@@ -95,7 +98,7 @@ export const symboleTemperature = (choix = region) => choix.unites === 'imperial
 // Exemple de format, comme au bas de « Langue et région » sur iPadOS : heure, date, nombre, température.
 export function exemple(choix = region, date = new Date()) {
   const locale = choix === region ? choix.locale : langueRegionale(choix.locale);
-  const fuseau = fuseauRegional({ region: choix });
+  const fuseau = choix === region ? choix.fuseau : fuseauPourAppareil({ region: choix });
   const jour = formatDate(locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: fuseau }).format(date);
   return {
     heure: formaterHeure(date, { region: { ...choix, locale }, fuseau }),
