@@ -17,6 +17,7 @@ export async function servirActualites(moteur, req, res, chemin, parametres, ses
   const retirer = /^sources\/([1-9]\d{0,8})\/supprimer$/.exec(chemin)?.[1];
   const deplacer = /^sources\/([1-9]\d{0,8})\/deplacer$/.exec(chemin)?.[1];
   const image = /^image\/([a-f0-9]{24})$/.exec(chemin)?.[1];
+  const vue = /^vues\/([a-f0-9]{32})$/.exec(chemin)?.[1];
   const filtres = () => ({
     filtre: parametres.get('filtre') ?? undefined,
     source: parametres.has('source') ? Number(parametres.get('source')) : undefined,
@@ -28,6 +29,7 @@ export async function servirActualites(moteur, req, res, chemin, parametres, ses
       return servirImageActualites(req, res, await moteur.publication.imagePrivee(image));
     }
     if (req.method === 'GET') {
+      if (chemin === 'vues') return repondre({ vues: moteur.vues() });
       if (chemin === 'articles') return repondre(moteur.lister({ ...filtres(), page: Number(parametres.get('page') ?? 0) }));
       if (chemin === 'compteur') return repondre({ nonLus: moteur.compter() });
       if (chemin === 'reglages') return repondre(moteur.reglages());
@@ -39,6 +41,9 @@ export async function servirActualites(moteur, req, res, chemin, parametres, ses
       }
       if (id) return repondre(moteur.lire(id));
     }
+    if (chemin === 'vues' && req.method === 'POST') return repondre({ vues: moteur.ajouterVue(await lireJson(req, 2048)) });
+    if (vue && req.method === 'PATCH') return repondre({ vues: moteur.renommerVue(vue, await lireJson(req, 2048)) });
+    if (vue && req.method === 'DELETE') return repondre({ vues: moteur.supprimerVue(vue) });
     if (req.method === 'POST' && (id || source || retirer || deplacer || ['sources', 'apercu', 'categories', 'tout-lire'].includes(chemin))) {
       const corps = await lireJson(req, 8192);
       if (!corps || typeof corps !== 'object' || Array.isArray(corps)) return repondreErreur(res, 400);

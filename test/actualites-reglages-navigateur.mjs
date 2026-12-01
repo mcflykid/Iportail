@@ -146,6 +146,7 @@ try {
       assert.equal(await app.evaluate((e) => getComputedStyle(e).outlineStyle), 'none');
       assert.equal(await app.getByRole('navigation').isVisible(), largeur > hauteur);
       assert.doesNotMatch(await app.textContent(), /Suivi|Non lus|Favori|OPML|Ajouter|Marquer|Réglages/);
+      assert.doesNotMatch(await app.textContent(), /Vues enregistrées|Enregistrer cette vue/);
       assert.equal(await app.locator('.actualites-suivi, [data-action], [data-lu]').count(), 0);
       for (const cible of [app.locator('.actualites-contenu'), app.locator('.actualites-grille')]) {
         assert.ok(await cible.evaluate((e) => e.scrollWidth <= e.clientWidth + 1));
@@ -169,27 +170,24 @@ try {
       await expect(recherche).toBeFocused();
       await expect(recherche).toHaveValue('');
       await expect(article).toBeVisible();
-      if (largeur < 600) {
-        assert.deepEqual(erreurs, []);
-        console.log(taille + ' recherche tactile OK');
-        continue;
-      }
-      await article.focus();
-      await page.keyboard.press('Enter');
       const lecteur = app.locator('.actualites-lecteur');
-      const titreArticle = lecteur.getByRole('heading', { name: 'Balades sur le littoral' });
-      await expect(titreArticle).toBeFocused();
-      assert.equal(await titreArticle.evaluate((e) => getComputedStyle(e).outlineStyle), 'none');
-      await expect(lecteur.getByText('Le littoral se découvre au fil des saisons.')).toBeVisible();
-      assert.doesNotMatch(await lecteur.textContent(), /Favori|Marquer/);
-      assert.ok(await lecteur.evaluate((e) => e.clientWidth <= 680 && e.scrollWidth <= e.clientWidth + 1));
-      assert.equal(await lecteur.locator('p').first().evaluate((e) => Math.round(parseFloat(getComputedStyle(e).fontSize) * 10) / 10), 25.2);
-      await page.screenshot({ animations: 'disabled', path: join(images, taille + '-lecteur.png') });
-      await lecteur.getByRole('button', { name: 'Retour aux articles' }).click();
-      await expect(article).toBeFocused();
-      await rubriques();
-      await app.getByRole('navigation').getByRole('button', { name: 'Littoral' }).click();
-      await expect(app.getByRole('heading', { name: 'Littoral', exact: true })).toBeVisible();
+      if (largeur >= 600) {
+        await article.focus();
+        await page.keyboard.press('Enter');
+        const titreArticle = lecteur.getByRole('heading', { name: 'Balades sur le littoral' });
+        await expect(titreArticle).toBeFocused();
+        assert.equal(await titreArticle.evaluate((e) => getComputedStyle(e).outlineStyle), 'none');
+        await expect(lecteur.getByText('Le littoral se découvre au fil des saisons.')).toBeVisible();
+        assert.doesNotMatch(await lecteur.textContent(), /Favori|Marquer/);
+        assert.ok(await lecteur.evaluate((e) => e.clientWidth <= 680 && e.scrollWidth <= e.clientWidth + 1));
+        assert.equal(await lecteur.locator('p').first().evaluate((e) => Math.round(parseFloat(getComputedStyle(e).fontSize) * 10) / 10), 25.2);
+        await page.screenshot({ animations: 'disabled', path: join(images, taille + '-lecteur.png') });
+        await lecteur.getByRole('button', { name: 'Retour aux articles' }).click();
+        await expect(article).toBeFocused();
+        await rubriques();
+        await app.getByRole('navigation').getByRole('button', { name: 'Littoral' }).click();
+        await expect(app.getByRole('heading', { name: 'Littoral', exact: true })).toBeVisible();
+      }
       await page.keyboard.press('Escape');
       await expect(app).toHaveCount(0);
 
@@ -212,8 +210,53 @@ try {
       await recherche.fill('OISEAUX');
       await expect(app.getByRole('button', { name: /Les oiseaux de la rade/ })).toBeVisible();
       await expect(article).toHaveCount(0);
+      const enregistrerVue = app.getByRole('button', { name: 'Enregistrer cette vue' });
+      if (largeur < 600) await enregistrerVue.tap();
+      else { await enregistrerVue.focus(); await page.keyboard.press('Enter'); }
+      const enregistrer = app.getByRole('dialog', { name: 'Enregistrer la vue' });
+      const nomVue = enregistrer.getByRole('textbox', { name: 'Nom de la vue' });
+      await expect(nomVue).toBeFocused();
+      await nomVue.fill('Veille littoral');
+      assert.ok(await enregistrer.evaluate((e) => {
+        const r = e.getBoundingClientRect();
+        return e.scrollWidth <= e.clientWidth + 1
+          && Math.abs(r.left + r.width / 2 - innerWidth / 2) <= 2
+          && Math.abs(r.top + r.height / 2 - innerHeight / 2) <= 2;
+      }), 'la boîte de dialogue est centrée et son contenu tient dans sa largeur');
+      await page.screenshot({ animations: 'disabled', path: join(images, taille + '-vue.png') });
+      if (largeur < 600) await enregistrer.getByRole('button', { name: 'Enregistrer' }).tap();
+      else await page.keyboard.press('Enter');
+      await expect(app.getByRole('heading', { name: 'Veille littoral', exact: true })).toBeVisible();
+      await page.reload();
+      await lancer();
+      await rubriques();
+      const groupeVues = app.getByRole('group', { name: 'Vues enregistrées' });
+      await groupeVues.getByRole('button', { name: 'Veille littoral' }).click();
+      await expect(recherche).toHaveValue('OISEAUX');
+      await expect(app.getByRole('button', { name: /Les oiseaux de la rade/ })).toBeVisible();
+      await expect(article).toHaveCount(0);
+      await app.getByRole('button', { name: 'Renommer la vue' }).click();
+      const renommer = app.getByRole('dialog', { name: 'Renommer la vue' });
+      await renommer.getByRole('textbox', { name: 'Nom de la vue' }).fill('Oiseaux du littoral');
+      await renommer.getByRole('button', { name: 'Enregistrer' }).click();
+      await expect(app.getByRole('heading', { name: 'Oiseaux du littoral', exact: true })).toBeVisible();
+      const supprimerVue = app.getByRole('button', { name: 'Supprimer la vue' });
+      const confirmation = app.getByRole('dialog', { name: 'Supprimer « Oiseaux du littoral » ?' });
+      await supprimerVue.click();
+      await expect(confirmation.getByRole('button', { name: 'Annuler' })).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(supprimerVue).toBeFocused();
+      await supprimerVue.click();
+      await confirmation.getByRole('button', { name: 'Supprimer', exact: true }).click();
+      await expect(enregistrerVue).toBeFocused();
+      await expect(groupeVues).toHaveCount(0);
       await effacer.click();
       await expect(article).toBeVisible();
+      if (largeur < 600) {
+        assert.deepEqual(erreurs, []);
+        console.log(taille + ' recherche et vues tactiles OK');
+        continue;
+      }
       await article.click();
       await lecteur.getByRole('button', { name: 'Marquer lu', exact: true }).focus();
       await page.keyboard.press('Enter');

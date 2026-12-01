@@ -98,6 +98,7 @@ export function creerMoteur({ dossier, horloge = Date.now, telecharger = telecha
     previsualiser, validerApercu, configurerCategorie: publierApres(base.configurerCategorie),
     publication, deplacer: publierApres(base.deplacer),
     reglages: base.reglages, lire: (id) => presenterArticle(base.lire(id)), lister,
+    vues: base.vues, ajouterVue: base.ajouterVue, renommerVue: base.renommerVue, supprimerVue: base.supprimerVue,
     marquer: base.marquer, marquerTout: base.marquerTout, compter: base.compter,
     exporter: () => exporterOpml(base.reglages().sources),
     widget() {
