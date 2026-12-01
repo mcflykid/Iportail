@@ -117,7 +117,7 @@ test('Purge à 7 jours exactement, avec ancrage glissant', t => {
   const etat = preparer(t);
   const debut = etat.date;
   etat.journal.noter('connexion', contexte(1));
-  etat.date += 60_000;
+  etat.date += 180_000;
   etat.journal.noter('connexion', contexte(2));
   etat.date = debut + 7 * JOUR - 1;
   assert.equal(etat.journal.lire().lignes.length, 2, 'rien n’est retiré avant 7 jours');
@@ -125,6 +125,9 @@ test('Purge à 7 jours exactement, avec ancrage glissant', t => {
   const vue = etat.journal.lire();
   assert.deepEqual(vue.lignes.map(l => l.navigateur), ['Safari 2']);
   assert.equal(vue.duree, 7);
+  // L’affichage est exact à la milliseconde ; le fichier suit à la purge suivante (au plus une minute).
+  etat.date += 60_000;
+  etat.journal.lire();
   assert.equal(etat.lignes().length, 1);
   assert.equal(etat.journal.verifier().etat, 'intact');
   etat.rouvrir();
@@ -345,4 +348,35 @@ test('L’ancrage du journal vit dans le coffre, hors des valeurs listées, expo
     const rouvert = creerJournalConnexions(fichier, { ancre: relu.journalConnexions });
     try { assert.equal(rouvert.verifier().etat, 'intact'); } finally { rouvert.fermer(); }
   } finally { rmSync(dossier, { recursive: true, force: true }); }
+});
+
+test('Une écriture refusée (base verrouillée par un lecteur) ne perd aucune ligne : elle est retentée au lot suivant', t => {
+  const etat = preparer(t);
+  remplir(etat, 1);
+  for (let i = 0; i < 700; i++) etat.journal.noter('visite', contexte(1000 + i));
+  // Un lecteur (comme l’outil de vérification) garde un verrou partagé : le COMMIT du serveur échoue.
+  const lecteur = new DatabaseSync(etat.fichier);
+  lecteur.exec('BEGIN');
+  lecteur.prepare('SELECT count(*) AS n FROM connexions').get();
+  try {
+    etat.journal.noter('connexion', contexte(7, '198.51.100.70'), 'Administrateur', '', 'double');
+    assert.throws(() => etat.journal.lire());
+  } finally { lecteur.exec('COMMIT'); lecteur.close(); }
+  etat.date += 6000;
+  assert.equal(etat.journal.lire({ type: 'connexion' }).lignes[0]?.ip, '198.51.100.70', 'la connexion est écrite au lot suivant');
+  assert.equal(etat.journal.lire().totaux.visite, 700, 'aucune visite perdue, regroupements compris');
+  assert.equal(etat.journal.verifier().etat, 'intact');
+});
+
+test('La purge ne relance pas une vérification complète à chaque lot', t => {
+  const etat = preparer(t);
+  for (let i = 0; i < 20; i++) { etat.journal.noter('refus', contexte(i)); etat.date += 6000; }
+  etat.journal.lire();
+  etat.date += 7 * JOUR - 60_000;
+  const ecritures = [];
+  const ecrire = etat.ancre.ecrire;
+  etat.ancre.ecrire = texte => { ecritures.push(texte); ecrire(texte); };
+  for (let i = 0; i < 10; i++) { etat.journal.noter('refus', contexte(100 + i)); etat.date += 6000; etat.journal.lire(); }
+  assert.ok(ecritures.length <= 10 + 2 * 2, `ancrage réécrit ${ecritures.length} fois pour 10 lots`);
+  assert.equal(etat.journal.verifier().etat, 'intact');
 });

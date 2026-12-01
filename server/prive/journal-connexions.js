@@ -152,7 +152,7 @@ export function creerJournalConnexions(fichier, { horloge = Date.now, intervalle
   const attente = new Map();
   const regroupes = new Map();          // débordements du budget, écrits à la fin de leur tranche ou à la lecture
   let budget = { heure: -1, visites: 0, echecs: 0 };
-  let lignesEnBase = 0, derniereSaturation = 0;
+  let lignesEnBase = 0, derniereSaturation = 0, dernierePurge = -Infinity;
 
   const cle = () => {
     if (cleHex !== ancrage.cle) { cleHex = ancrage.cle; cleHmac = createSecretKey(Buffer.from(cleHex, 'hex')); }
@@ -175,6 +175,9 @@ export function creerJournalConnexions(fichier, { horloge = Date.now, intervalle
     try {
       // lower() de SQLite ignore les majuscules accentuées dans les noms de villes et de régions.
       nouvelle.function('cle_recherche', { deterministic: true }, cleRecherche);
+      // Un lecteur (outil de vérification, sauvegarde) peut tenir un verrou un instant : courte attente, puis le lot
+      // reste en file et sera retenté. Jamais d’attente longue sur la boucle du serveur.
+      nouvelle.exec('PRAGMA busy_timeout = 200');
       nouvelle.exec(`CREATE TABLE IF NOT EXISTS connexions (
         id INTEGER PRIMARY KEY, date INTEGER NOT NULL, evenement TEXT NOT NULL, ip TEXT NOT NULL,
         appareil TEXT NOT NULL, navigateur TEXT NOT NULL, systeme TEXT NOT NULL, origine TEXT NOT NULL,
@@ -284,14 +287,18 @@ export function creerJournalConnexions(fichier, { horloge = Date.now, intervalle
   }
 
   // Seule suppression possible : le préfixe des lignes de plus de 7 jours. Le plafond ne supprime jamais rien.
-  function purger(b) {
+  function purger(b, { forcer = false } = {}) {
     const maintenant = horloge();
+    // Au plus une purge par minute (et à chaque entretien) : la lecture filtre déjà les lignes de plus de 7 jours.
+    if (!forcer && maintenant - dernierePurge < 60_000) return;
+    dernierePurge = maintenant;
     const jeune = b.prepare('SELECT min(id) AS id FROM connexions WHERE date >= ?').get(maintenant - RETENTION_JOURNAL).id;
     const limite = jeune ?? dernier.id + 1;
     const coupe = b.prepare('SELECT id, empreinte FROM connexions WHERE id < ? ORDER BY id DESC LIMIT 1').get(limite);
     if (!coupe) return;
-    // Avant de retirer quoi que ce soit, la chaîne est relue : une altération est consignée avant d’être purgée.
-    if (!cache || maintenant - cache.date > 60_000) signaler(verifierMaintenant());
+    // Avant de retirer quoi que ce soit, la chaîne est relue (au plus toutes les 10 minutes, et à chaque entretien) :
+    // une altération est consignée avant d’être purgée.
+    if (!cache || maintenant - cache.date > 600_000 || forcer) signaler(verifierMaintenant());
     const suivante = b.prepare('SELECT min(id) AS id FROM connexions WHERE id >= ?').get(limite).id ?? dernier.id + 1;
     // Ancrage en deux temps : une coupure entre la suppression et la mise à jour ne passe pas pour une altération.
     ancrage.prochaineBase = { id: suivante, empreinte: coupe.empreinte };
@@ -302,7 +309,8 @@ export function creerJournalConnexions(fichier, { horloge = Date.now, intervalle
     if (ancrage.reprise !== undefined && ancrage.reprise <= coupe.id) delete ancrage.reprise;
     if (!derniereLigne(b)) dernier = depuisBase();
     sauverAncrage();
-    cache = null;
+    // Retirer un préfixe ne change pas le constat des lignes restantes : le cache reste valable.
+    if (cache) cache = { ...cache, ruptures: cache.ruptures.filter(r => r.id >= limite) };
   }
 
   // Plafond atteint : le journal le signale (une fois par heure) et ne détaille plus les visites ni les échecs.
@@ -316,7 +324,7 @@ export function creerJournalConnexions(fichier, { horloge = Date.now, intervalle
     return true;
   }
 
-  function ecrire({ toutRegrouper = false } = {}) {
+  function ecrire({ toutRegrouper = false, purge = false } = {}) {
     clearTimeout(minuterie); minuterie = null;
     const b = base();
     // La base doit finir là où le serveur l’a laissée : sinon des lignes ont été retirées à chaud.
@@ -326,15 +334,20 @@ export function creerJournalConnexions(fichier, { horloge = Date.now, intervalle
       dernier = fin && HEX64.test(fin.empreinte ?? '') ? { id: fin.id, empreinte: fin.empreinte } : depuisBase();
     }
     const maintenant = horloge();
-    const lignes = [...attente.values()];
-    for (const [cle, v] of regroupes) {
-      if (toutRegrouper || v.fin <= maintenant) { const { fin: _, ...ligne } = v; lignes.push(ligne); regroupes.delete(cle); }
-    }
-    attente.clear();
-    ajouter(b, lignes);
-    purger(b);
+    // Les lignes ne quittent la file qu’une fois écrites : un échec (base verrouillée) les laisse pour le lot suivant.
+    vider(b, maintenant, toutRegrouper);
+    purger(b, { forcer: purge });
     // Les constats consignés pendant la purge (altération) sont écrits tout de suite.
-    if (attente.size) { const suite = [...attente.values()]; attente.clear(); ajouter(b, suite); }
+    if (attente.size) vider(b, maintenant, false);
+  }
+  function vider(b, maintenant, toutRegrouper) {
+    const cles = [...attente.keys()];
+    const lignes = cles.map(cle => attente.get(cle));
+    const echues = [...regroupes].filter(([, v]) => toutRegrouper || v.fin <= maintenant);
+    for (const [, { fin: _, ...ligne }] of echues) lignes.push(ligne);
+    ajouter(b, lignes);
+    for (const cle of cles) attente.delete(cle);
+    for (const [cle] of echues) regroupes.delete(cle);
   }
 
   function integrite() {
@@ -373,7 +386,7 @@ export function creerJournalConnexions(fichier, { horloge = Date.now, intervalle
   function entretenir() {
     if (!db && !existsSync(fichier)) return;
     try {
-      ecrire();
+      ecrire({ purge: true });
       // Contrôle complet au moins une fois par heure (l’ouverture vient de le faire).
       if (!cache || horloge() - cache.date > 60_000) signaler(verifierMaintenant());
       if (attente.size) ecrire();
@@ -402,8 +415,11 @@ export function creerJournalConnexions(fichier, { horloge = Date.now, intervalle
         else regroupes.set(type + ':' + tranche, { ...contexte, date, evenement: type, compte, entree, methode, repere, nombre: 1,
           fin: typeof tranche === 'string' ? (heure + 1) * HEURE : (tranche + 1) * TRANCHE_REGROUPEMENT });
       } else {
-        // Grouper les rafales sans abandonner une nouvelle visite quand la file est pleine.
-        if (attente.size >= 512) { try { ecrire(); } catch { return; } }
+        // File pleine : écrire le lot. Si la base refuse, la file grandit (bornée) ; seule une visite peut être
+        // abandonnée au-delà de 8 192 entrées, jamais une connexion ni un échec.
+        if (attente.size >= 512) {
+          try { ecrire(); } catch { if (attente.size >= 8192 && type === 'visite') return; }
+        }
         if (famille) budget[famille]++;
         attente.set(cle, { ...contexte, date, evenement: type, compte, entree, methode, repere, nombre: 1 });
       }
