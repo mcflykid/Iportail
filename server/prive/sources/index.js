@@ -476,7 +476,7 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
     },
     lireTopologieNatif,
     reseauConfigure: () => Boolean(env.FREEBOX_URL && env.FREEBOX_APP_TOKEN),
-    lireFreeboxNative: (cle) => obtenirFreebox()?.lire(cle) ?? Promise.resolve(null),
+    lireFreeboxNative: (cle, options) => obtenirFreebox()?.lire(cle, options) ?? Promise.resolve(null),
     lireInventaireSupervision: (options) => inventaire?.(options) ?? Promise.resolve(null),
     lireSmbSynology: () => sonderSmbSynology(env.SYNOLOGY_URL),
     lireSupervisionSynology: () => supervision(creerLecteurSynologySupervision),

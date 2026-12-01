@@ -133,15 +133,15 @@ test('projection publique : rien de ce qui n’apparaît que sur les pages priv�
   assert.ok(!JSON.stringify(pub).includes('interne.example'));
 });
 
-test('le dock : 4 icônes au plus, Réglages toujours présent en dernier', () => {
+test('le dock : quatre apps au plus, puis App Store et Réglages', () => {
   const base = defaut();
   const essai = (f) => { const d = structuredClone(base); f(d); return valider(d); };
   const v = valider(base).disposition;
-  assert.ok(v.dock.length <= 5 && v.dock.at(-1) === 'reglages');
+  assert.ok(v.dock.length <= 6 && v.dock.at(-1) === 'reglages');
   const sans = essai((d) => { d.dock = d.dock.filter((x) => x !== 'reglages'); });
   assert.equal(sans.ok, true); assert.ok(sans.disposition.dock.includes('reglages'), 'Réglages remis dans le dock');
   const trop = essai((d) => { d.dock = ['plex', 'kavita', 'seerr', 'tautulli', 'qbittorrent']; });
-  assert.deepEqual(trop.disposition.dock, ['plex', 'kavita', 'seerr', 'tautulli', 'reglages'], 'Réglages prend toujours la dernière place');
+  assert.deepEqual(trop.disposition.dock, ['plex', 'kavita', 'seerr', 'tautulli', 'appstore', 'reglages'], 'Réglages prend toujours la dernière place');
   assert.equal(essai((d) => { d.dock = ['inconnu']; }).ok, false, 'application inconnue refusée');
   assert.ok(!('reglages' in projectionPublique(v).apps), 'Réglages n’est pas une application publiée');
 });
@@ -197,7 +197,6 @@ test('une ancienne disposition retire FreshRSS à la validation et au chargement
   ancien.widgets.actualites = { type: 'prive-actualites', label: 'Actualités', config: { app: 'freshrss' } };
   ancien.piles = { rss: { widgets: ['rss-service', 'actualites'] }, obsolete: { widgets: ['rss-api', 'rss-catalogue'] } };
   ancien.reglages.aujourdhui = ['rss-service'];
-  ancien.reglages.appStorePropose = true;   // App Store déjà proposé : le test ne porte que sur cette migration
   const placer = (type, id, lig) => ({ type, id, col: 0, lig, w: 4, h: 2 });
   ancien.pages = [
     { id: 'publique', elements: [placer('app', 'freshrss', 0), placer('dossier', 'lecture', 1)] },
@@ -209,7 +208,7 @@ test('une ancienne disposition retire FreshRSS à la validation et au chargement
   const resultat = valider(ancien);
   assert.equal(resultat.ok, true, resultat.erreurs?.join(' | '));
   const migree = resultat.disposition;
-  assert.deepEqual(migree.dock, ['plex', 'reglages']);
+  assert.deepEqual(migree.dock, ['plex', 'appstore', 'reglages']);
   assert.deepEqual(migree.dossiers.lecture.enfants, ['kavita']);
   assert.deepEqual(migree.pages[1].elements, [placer('widget', 'actualites', 2)]);
   assert.deepEqual(migree.profils[1].pages, ['privee']);
@@ -229,7 +228,6 @@ test('la migration du widget VPN libère sa place et nettoie les piles, Aujourd�
   const vpn = { type: 'vpn', label: 'VPN', config: {} };
   Object.assign(ancien.widgets, { vpn, tunnel: vpn });
   ancien.reglages.aujourdhui = ['tunnel', 'horloge'];
-  ancien.reglages.appStorePropose = true;   // App Store déjà proposé : le test ne porte que sur cette migration
   ancien.piles = {
     mixte: { widgets: ['vpn', 'horloge'] },
     conservee: { widgets: ['tunnel', 'horloge', 'meteo'] },
@@ -259,7 +257,7 @@ test('la migration du widget VPN libère sa place et nettoie les piles, Aujourd�
   const fichier = join(dossier, 'disposition.json');
   writeFileSync(fichier, JSON.stringify(ancien));
   const app = creerApplication({ dossierDonnees: dossier, env: { ROLE: 'public' }, journal() {} });
-  assert.deepEqual(app.stockage.lire(), migree);
+  assert.deepEqual(app.stockage.lire(), { ...migree, dock: migree.dock.filter((id) => id !== 'appstore') });
   const projection = projectionPublique(app.stockage.lire());
   assert.deepEqual(projection.pages, migree.pages.slice(0, 1));
   const route = async (url) => {
@@ -303,7 +301,7 @@ test('les anciens raccourcis Gluetun disparaissent sans déplacer les widgets', 
   assert.deepEqual(disposition.apps.autre, autre);
   assert.equal(disposition.apps.gluetun, undefined);
   assert.equal(disposition.apps['ancien-vpn'], undefined);
-  assert.deepEqual(disposition.dock, ['autre', 'reglages']);
+  assert.deepEqual(disposition.dock, ['autre', 'appstore', 'reglages']);
   assert.deepEqual(disposition.dossiers.test.enfants, ['dossierapp']);
   assert.deepEqual(disposition.pages.find(p => p.id === 'privee').elements, [widget]);
   assert.deepEqual(disposition.widgets['ctr-gluetun'].config, { conteneur: 'gluetun', service: 'gluetun' });

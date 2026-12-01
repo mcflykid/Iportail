@@ -15,7 +15,7 @@ import { identifiantUnique as idUnique, placeDansCategorie as placePartagee, ret
 import { creerGroupeMinuteurs, el, svg } from '/app/dom.js';
 import { preparerEditionPortrait, projeterPage, restituerEditionPortrait } from '/app/grille-accueil.js';
 import { $, dimensionsGrille, grillePleine, appliquerFond, rendre, majPoints, allerPage, prendreMaintienAccueil, fabriquerElementPage, filtrerPagesMasquees, lirePagesMasquees, memoriserPagesMasquees, peindreApercuFond, peintureFond, pageCourante, pageReelle, colonnesAffichees, lignesGrille } from '/app/affichage.js';
-import { nouvelIdentifiant } from '/app/accueil-modele.js';
+import { dockFixe, iconesDock as dockAffiche, nouvelIdentifiant } from '/app/accueil-modele.js';
 import { cleRecherche } from '/app/bibliotheque.js';
 import { ICONE_TV, choixIconesGenerees, imageIconeApp } from '/app/icones-apps.js';
 import { reinitialiserAccueil } from '/app/reinitialiser.js';
@@ -26,7 +26,7 @@ import { creerFenetre } from '/admin/app/fenetre-reglages.js';
 import { creerPersonnaliser } from './personnaliser.js';
 import { bordFeuille, groupe, horsRectangle, interrupteur, menuChoix, piloterFeuille, rangee, segmente } from './composants-ios.js';
 
-// Une seule disposition : 10 colonnes, dock de 4 icônes (Réglages compris). On ne modifie que quand la fenêtre est assez large pour les 10 colonnes.
+// Les quatre places du Dock sont réservées aux apps ordinaires, avant les icônes fixes.
 const GRILLE = { cols: 12, lignes: 16, dockMax: 5 };      // maximum ; le nombre réellement affiché (10 ou 12) vient de colonnesAffichees()
 export const libelleTaille = (w, h) => {
   if (w === 2 && h === 2) return 'Petit';
@@ -259,6 +259,9 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
   const msg = el('span', { classe: 'barre-msg', role: 'status' });
   const marquer = () => { modifie = true; boutonAnnuler.hidden = false; msg.textContent = ''; };
   // Le dock est commun aux deux formats : on écrit toujours les deux.
+  const dockOrdinaire = () => F().dock.filter((id) => !dockFixe(id));
+  const dockPlein = () => dockOrdinaire().length >= cfg().dockMax - 1;
+  const insererDansDock = (id) => F().dock.splice(dockOrdinaire().length, 0, id);
   const setDock = (liste) => { modele.dock = [...liste]; };
   const pageEstPrivee = (p) => F().pages[p]?.prive === true;
   const widgetExigePrive = (widget) => widgetReservePrive(widget);
@@ -571,7 +574,8 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
     });
     $('dock').querySelectorAll('[data-dock]').forEach((n) => {
       const id = n.dataset.dock;
-      if (id === 'reglages') { n.addEventListener('click', (e) => { e.preventDefault(); fenetre.ouvrir(); }); return; }   // l'accès aux Réglages ne se retire pas
+      if (id === 'reglages') { n.addEventListener('click', (e) => { e.preventDefault(); fenetre.ouvrir(); }); return; }
+      if (dockFixe(id)) return;
       n.append(el('button', { type: 'button', classe: 'retirer', 'aria-label': 'Retirer du dock', onpointerdown: (e) => e.stopPropagation(), onclick: (e) => { e.preventDefault(); e.stopPropagation(); retirerPlacement({ type: 'app', id, dock: true }); } }, '−'));
       activerGlisser(n, { kind: 'dock', id });
       n.addEventListener('keydown', (e) => {
@@ -590,7 +594,7 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
     pg.append(sonde); const r = sonde.getBoundingClientRect(); sonde.remove(); return { x: r.left, y: r.top };
   }
   // Position (dans le dock) où l'icône glissée serait insérée, d'après l'abscisse du pointeur ; « Réglages » reste toujours en dernier.
-  const iconesDock = (sauf) => [...$('dock').querySelectorAll('[data-dock]')].filter((n) => n.dataset.dock !== 'reglages' && n.dataset.dock !== sauf);
+  const iconesDock = (sauf) => [...$('dock').querySelectorAll('[data-dock]')].filter((n) => !dockFixe(n.dataset.dock) && n.dataset.dock !== sauf);
   const dansDock = (x, y) => { const d = $('dock'); if (d.hidden) return false; const r = d.getBoundingClientRect(); return x >= r.left - 16 && x <= r.right + 16 && y >= r.top - 20 && y <= r.bottom + 16; };
   function indexDock(x, sauf) { return iconesDock(sauf).filter((n) => { const r = n.getBoundingClientRect(); return r.left + r.width / 2 < x; }).length; }
   function repereDock(idx, sauf, ok) {
@@ -801,7 +805,7 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
       if (type === 'app' && dansDock(ev.clientX, ev.clientY)) {
         changerFusion(null); apercu('dock', null);
         const idx = indexDock(ev.clientX, id);
-        const ok = !estElementPrive(type, id) && (duDock || F().dock.filter((x) => x !== 'reglages').length < cfg().dockMax - 1);
+        const ok = !estElementPrive(type, id) && (duDock || !dockPlein());
         courant = { dock: true, idx, ok };
         repereDock(idx, id, ok); return;
       }
@@ -892,9 +896,9 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
       let change = false, dossier, arrivee;
       if (cible?.dock && cible.ok) {
         if (kind === 'page') F().pages[p].elements = F().pages[p].elements.filter((x) => x !== it);
-        const reste = F().dock.filter((x) => x !== id && x !== 'reglages');
+        const reste = dockOrdinaire().filter((x) => x !== id);
         reste.splice(cible.idx, 0, id);
-        setDock([...reste, 'reglages']); marquer();
+        setDock([...reste, ...F().dock.filter(dockFixe)]); marquer();
         msg.textContent = 'App placée dans le dock.';
         change = true;
       } else if (cible?.empiler) {
@@ -1022,6 +1026,7 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
   }
 
   function retirerPlacement({ p, type, id, dock }) {
+    if (dock && dockFixe(id)) return;
     if (dock) setDock(F().dock.filter((x) => x !== id));
     else {
       F().pages[p].elements = F().pages[p].elements.filter((x) => x.type !== type || x.id !== id);
@@ -1052,9 +1057,8 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
       if (appPlacee(cible.id)) { fini(); return; }
       if (action === 'ajouter-dock') {
         if (estElementPrive('app', cible.id)) { msg.textContent = 'Le dock accepte uniquement les apps publiques.'; return; }
-        const d = F().dock, ordinaires = d.filter((x) => x !== 'reglages');
-        if (ordinaires.length >= 4) { msg.textContent = 'Le dock est plein (4 apps).'; return; }
-        d.splice(ordinaires.length, 0, cible.id); marquer(); redessiner(); fini(); return;
+        if (dockPlein()) { msg.textContent = 'Le dock est plein (4 apps).'; return; }
+        insererDansDock(cible.id); marquer(); redessiner(); fini(); return;
       }
       placer('app', cible.id, 1, 1, pageBibliotheque('app', cible.id));
       fini();
@@ -1203,11 +1207,10 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
         if (F().dock.includes(id)) setDock(F().dock.filter((x) => x !== id));
         else {
           if (estElementPrive('app', id)) { avertissement.textContent = 'Le dock accepte uniquement les apps publiques.'; return; }
-          if (F().dock.filter((app) => app !== 'reglages').length >= cfg().dockMax - 1) {
-            avertissement.textContent = 'Le dock est plein (4 icônes au maximum, plus Réglages).'; return;
+          if (dockPlein()) {
+            avertissement.textContent = 'Le dock est plein (4 apps au maximum).'; return;
           }
-          const r = F().dock.indexOf('reglages');
-          F().dock.splice(r < 0 ? F().dock.length : r, 0, id);
+          insererDansDock(id);
           if (it) {
             F().pages[p].elements = F().pages[p].elements.filter((e) => e !== it);
             supprimerPageSiVide(p);
@@ -2623,7 +2626,13 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
     },
     modele: () => modele, ressources: () => ressources,
     // Le catalogue a changé la disponibilité d'un module : l'accueil et la recherche suivent sans recharger la page.
-    modulesActifs: (liste) => { modele.modulesActifs = liste; definirModules(liste); redessiner(); dispatchEvent(new CustomEvent('modules-actifs', { detail: liste })); },
+    modulesActifs: (liste) => {
+      modele.modulesActifs = liste;
+      definirModules(liste);
+      setDock(dockAffiche(F().dock, { appStoreVisible: liste.includes('appstore') }));
+      redessiner();
+      dispatchEvent(new CustomEvent('modules-actifs', { detail: liste }));
+    },
     pageActuelle: () => Math.min(pageReelle(), F().pages.length - 1),
     enregistrerWidgetConteneurs,
     retirerPlacementApp: (id, dock) => retirerPlacement({
@@ -2640,8 +2649,8 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
     retirerApp: (id) => { retirerAppDeLaDisposition(modele, id); marquer(); redessiner(); },
     placerAppDock: (id) => {
       if (F().dock.includes(id)) return;
-      if (F().dock.length >= cfg().dockMax) return 'Le dock est plein.';
-      retirerAppDeLaDisposition(modele, id); F().dock.splice(F().dock.indexOf('reglages'), 0, id);
+      if (dockPlein()) return 'Le dock est plein.';
+      retirerAppDeLaDisposition(modele, id); insererDansDock(id);
       marquer(); redessiner();
     },
     privees: () => privees, setPrivees: (v) => { privees = v; surChoixPrivees(v); msg.textContent = v ? 'Pages privées affichées.' : 'Pages privées masquées.'; redessiner(); },

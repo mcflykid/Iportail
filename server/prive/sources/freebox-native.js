@@ -2,7 +2,7 @@ import { creerTransportPrive } from './destinations.js';
 import { createHmac } from 'node:crypto';
 import { texteAppareil } from './appareils-riches.js';
 import {
-  appelsFreebox, bandeFreebox, champsFreebox, dhcpFreebox, fibreFreebox, idFreebox, listeFreebox,
+  appelsFreebox, bandeFreebox, champsFreebox, compteursSwitch, dhcpFreebox, fibreFreebox, historiqueSwitch, idFreebox, listeFreebox,
   maisonFreebox, playerFreebox, portsFreebox, radioFreebox, redirectionsFreebox, relevesPortsFreebox, stationFreebox, systemeFreebox,
 } from './freebox-complements.js';
 import { adresseNative, lireJsonNatif } from './natif-http.js';
@@ -12,6 +12,7 @@ const RECOLTES = Object.freeze({
   connexion: 'connection/', systeme: 'system/', hotes: 'lan/browser/pub/', disques: 'storage/disk/', appels: 'call/log/', wifi: 'wifi/config/',
 });
 const ETATS = { up: 'En ligne', down: 'Hors ligne', going_up: 'Connexion', going_down: 'Déconnexion' };
+const PERIODES_SWITCH = { heure: 3600, jour: 86_400, semaine: 604_800, mois: 2_592_000 };
 // Le switch peut exposer des interfaces au-delà des prises RJ45 numérotées.
 const MODELES = {
   7: { nom: 'Freebox Delta', dernierPort: 4 },
@@ -125,11 +126,12 @@ export function creerLecteurFreeboxNatif(env, appeler) {
       return charger(await ouvrir());
     }
   }
-  function lire(cle) {
+  function lire(cle, options) {
     if (cle === 'resume') return lireResume();
     if (cle === 'details') return lireDetails();
     if (cle === 'wifi-app') return lireWifiApp();
     if (cle === 'alertes') return lireAlertes();
+    if (cle === 'switch-app') return lireSwitchApp(options);
     if (!Object.hasOwn(RECOLTES, cle)) return Promise.reject(new Error('Mesure Freebox inconnue'));
     return lireChemin(RECOLTES[cle], (r, jeton) => {
       if (cle === 'appels') {
@@ -267,7 +269,7 @@ export function creerLecteurFreeboxNatif(env, appeler) {
     return {
       ...champsFreebox({ fibre: resume.fibre, systeme: resume.systeme }), droits: [...droits].sort(),
       appels: appelsFreebox(journal.r, (v) => texte(v, journal.jeton, [], false), true),
-      dhcp: dhcpFreebox(config.r, statiques.r, dynamiques.r),
+      dhcp: dhcpFreebox(config.r, statiques.r, dynamiques.r, (v, mac) => texte(v, dynamiques.jeton, [statiques.jeton, mac])),
       redirections: redirectionsFreebox(redirections.r), maison,
     };
   }
@@ -338,6 +340,23 @@ export function creerLecteurFreeboxNatif(env, appeler) {
       }
       return [...points.values()].sort((a, b) => a.date - b.date).slice(-360);
     });
+  }
+
+  async function lireSwitchApp({ periode = 'heure', port } = {}) {
+    if (!Object.hasOwn(PERIODES_SWITCH, periode)) return { ports: [] };
+    const [{ r }, versionBox] = await Promise.all([optionnel('switch/status/'), lireVersion()]);
+    const ports = portsFreebox(r, modeleFreebox(versionBox).dernierPort);
+    const selection = port == null ? ports[0] : ports.find(p => p.numero === port);
+    if (!selection) return { ports };
+
+    const fin = Math.floor(Date.now() / 60_000) * 60;
+    const debut = fin - PERIODES_SWITCH[periode];
+    const query = new URLSearchParams({ db: 'switch', date_start: String(debut), date_end: String(fin) });
+    const [{ r: compteurs }, { r: historique }] = await Promise.all([
+      optionnel('switch/port/' + selection.numero + '/stats'), optionnel('rrd/?' + query),
+    ]);
+    return { ports, port: selection.numero, debut, fin,
+      groupes: compteursSwitch(compteurs), points: historiqueSwitch(historique, selection.numero, debut, fin) };
   }
 
   return {
