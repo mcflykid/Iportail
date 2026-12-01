@@ -161,9 +161,17 @@ test('l’icône Calendrier est autorisée sur une page publique (consultation) 
 test('la grille commence le lundi et la fenêtre garde une semaine autour du mois', async () => {
   const { calendrierMois } = await chargerInterface('calendrier', 'calendrier.js');
   const fevrier = calendrierMois('2024-02-29');
-  assert.deepEqual(fevrier.fenetre, { debut: '2024-01-25', fin: '2024-03-08' });
+  // La lecture couvre toute la grille affichée, jours grisés du mois suivant compris (ici jusqu’au 10 mars).
+  assert.deepEqual(fevrier.fenetre, { debut: '2024-01-25', fin: '2024-03-11' });
   assert.equal(fevrier.jours[0], '2024-01-29');
   assert.ok(fevrier.jours.includes('2024-02-29'));
+  // Six semaines toujours visibles (docs/DECISIONS.md) : mois de 6, 5 et 4 semaines.
   assert.equal(calendrierMois('2026-11-01').jours.length, 42);
-  assert.equal(calendrierMois('2027-02-01').jours.length, 35);
+  const decembre = calendrierMois('2026-12-01');
+  assert.equal(decembre.jours.length, 42);
+  assert.deepEqual([decembre.jours[0], decembre.jours.at(-1)], ['2026-11-30', '2027-01-10']);
+  assert.equal(decembre.fenetre.fin, '2027-01-11');
+  const fevrier2027 = calendrierMois('2027-02-01');
+  assert.equal(fevrier2027.jours.length, 42);
+  assert.deepEqual([fevrier2027.jours[0], fevrier2027.jours.at(-1)], ['2027-02-01', '2027-03-14']);
 });

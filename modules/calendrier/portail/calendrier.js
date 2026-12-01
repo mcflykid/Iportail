@@ -24,9 +24,11 @@ export function calendrierMois(jour) {
   const suivant = date(mois);
   suivant.setUTCMonth(suivant.getUTCMonth() + 1);
   const fin = iso(suivant), lundi = ajouterJour(mois, -rangSemaine(mois));
-  const lignes = Math.max(5, Math.ceil((date(fin) - date(lundi)) / (7 * 86_400_000)));
-  const jours = Array.from({ length: lignes * 7 }, (_, i) => ajouterJour(lundi, i));
-  return { mois, fin, jours, fenetre: { debut: ajouterJour(mois, -7), fin: ajouterJour(fin, 7) } };
+  // Six semaines dans tous les mois (docs/DECISIONS.md) : la grille remplit toujours sa hauteur, jours voisins en grisé.
+  const jours = Array.from({ length: 42 }, (_, i) => ajouterJour(lundi, i));
+  // La lecture couvre une semaine autour du mois, et au moins toute la grille affichée.
+  const finGrille = ajouterJour(jours.at(-1), 1), finSemaine = ajouterJour(fin, 7);
+  return { mois, fin, jours, fenetre: { debut: ajouterJour(mois, -7), fin: finGrille > finSemaine ? finGrille : finSemaine } };
 }
 
 function decalerMois(jour, nombre) {
