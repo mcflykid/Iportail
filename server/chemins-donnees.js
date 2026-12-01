@@ -137,6 +137,7 @@ export function cheminsDonnees(racine) {
     fichiersReglages: chemin('fichiers-reglages.json'),
     fichiersPartages: chemin('fichiers-partages.json'),
     atelier,
+    atelierCompte: join(atelier, 'private', 'anycubic-account'),
     atelierClient: join(atelierVendor, 'client.json'),
     atelierMqtt: join(atelierVendor, 'mqtt'),
   };

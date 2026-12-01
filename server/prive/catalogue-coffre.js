@@ -1,0 +1,47 @@
+import { cheminsDonnees } from '../chemins-donnees.js';
+import { reprendreFichierDansCoffre, synchroniserDossier } from '../stockage/reprise-coffre.js';
+
+export const CLE_CATALOGUE = 'CATALOGUE_CHOIX_APPS';
+export const MIGRATION_HP = 'hp-optionnel';
+const LIMITE_CATALOGUE = 64 * 1024;
+const LIMITE_ENCODEE = Math.ceil(LIMITE_CATALOGUE / 3) * 4;
+const ID = /^[a-z][a-z0-9-]*$/;
+
+function analyser(contenu) {
+  try {
+    const etat = JSON.parse(contenu.toString('utf8'));
+    if (!etat || typeof etat !== 'object' || Array.isArray(etat) ||
+        (etat.version !== undefined && etat.version !== 1) ||
+        (etat.rev !== undefined && (!Number.isSafeInteger(etat.rev) || etat.rev < 0))) return;
+    if (!['installes', 'desactives', 'migrations'].every(nom => etat[nom] === undefined ||
+        (Array.isArray(etat[nom]) && etat[nom].every(id => typeof id === 'string' && ID.test(id))))) return;
+    return etat;
+  } catch { /* Le lecteur affiche un diagnostic sans contenu. */ }
+}
+
+export function lireCatalogueEncode(valeur) {
+  if (typeof valeur !== 'string' || valeur.length > LIMITE_ENCODEE) return;
+  const contenu = Buffer.from(valeur, 'base64');
+  if (contenu.length <= LIMITE_CATALOGUE && contenu.toString('base64') === valeur) return analyser(contenu);
+}
+
+export const CATALOGUE_COFFRE = Object.freeze({
+  limite: LIMITE_ENCODEE,
+  valider: lireCatalogueEncode,
+  estDefaut(valeur) {
+    const etat = lireCatalogueEncode(valeur);
+    return Boolean(etat && ((etat.rev ?? 0) <= 1) &&
+      !etat.installes?.length && !etat.desactives?.length && (etat.migrations ?? []).every(id => id === MIGRATION_HP));
+  },
+});
+
+export function migrerCatalogueApps(dossier, ouvrirCoffre) {
+  const { catalogueModules: fichier, coffre: fichierCoffre } = cheminsDonnees(dossier);
+  return reprendreFichierDansCoffre({ dossier, fichier, fichierCoffre, ouvrirCoffre,
+    nom: CLE_CATALOGUE, limite: LIMITE_CATALOGUE, valider: contenu => Boolean(analyser(contenu)) });
+}
+
+export function ecrireCatalogueCoffre(coffre, dossier, etat) {
+  coffre.ecrire(CLE_CATALOGUE, Buffer.from(JSON.stringify(etat)).toString('base64'));
+  synchroniserDossier(cheminsDonnees(dossier).coffre);
+}

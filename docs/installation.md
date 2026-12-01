@@ -31,9 +31,9 @@ Pour sélectionner une intégration qui lit un dossier, déclarez un volume déd
 1. Sur l’installation d’origine, ouvrez **Réglages → Sécurité → Coffre** depuis une session administrateur. Saisissez votre mot de passe actuel et choisissez une phrase de passe distincte, puis exportez le fichier `.ipcoffre`. Conservez le fichier et la phrase séparément.
 2. Préparez l’installation cible avec un nouveau volume. Reprenez dans sa configuration de confiance les origines exactes des services, les paramètres réseau et les montages qui lui sont nécessaires. Créez son compte administrateur et configurez la double authentification.
 3. Dans **Réglages → Sécurité → Coffre**, choisissez l’archive et saisissez le mot de passe de l’installation cible et la phrase de l’archive. Sélectionnez **Vérifier le fichier**. Vérifiez la liste des valeurs à restaurer.
-4. Si l’aperçu indique un conflit, corrigez la configuration cible ou utilisez un volume neuf. L’import ne remplace aucune valeur différente. Pour confirmer, ressaisissez le mot de passe et la phrase, puis sélectionnez **Restaurer le coffre**. Redémarrez Iportail et vérifiez les intégrations restaurées.
+4. Si l’aperçu indique un conflit, corrigez la configuration cible ou utilisez un volume neuf. L’import protège les valeurs déjà configurées. Pour le catalogue, un état créé automatiquement au premier démarrage peut être remplacé. Pour confirmer, ressaisissez le mot de passe et la phrase, puis sélectionnez **Restaurer le coffre**. Redémarrez Iportail et vérifiez les intégrations restaurées.
 
-L’archive v1 utilise scrypt avec un sel aléatoire et AES-256-GCM. Elle transporte les entrées utilisables déjà enregistrées dans le coffre, indépendamment de la clé de l’installation d’origine. Les alias Lumières repris dans le coffre sont inclus. Les comptes du portail, l’historique, les médias et les réglages qui résident encore hors du coffre se reprennent selon le [guide du volume](sauvegarde-volume.md).
+L’archive v1 utilise scrypt avec un sel aléatoire et AES-256-GCM. Elle transporte les entrées utilisables déjà enregistrées dans le coffre, indépendamment de la clé de l’installation d’origine. Les alias Lumières, favoris, styles et liens Fichiers repris dans le coffre sont inclus. Remontez les médias Fichiers à la racine configurée sur la cible afin de retrouver les liens. Les comptes du portail, l’historique, les médias et les réglages qui résident encore hors du coffre se reprennent selon le [guide du volume](sauvegarde-volume.md).
 
 ### Utiliser l’outil du conteneur
 
@@ -81,6 +81,12 @@ Pour une supervision Docker facultative, utiliser la socket d’un proxy qui lim
 ## Paramètres
 
 La [référence des variables d’environnement](variables-environnement.md) indique leur portée et leurs valeurs par défaut. L’image et les intégrations disponibles dépendent des modules livrés dans la copie du dépôt.
+
+## Reprendre les accès déjà fournis par le serveur
+
+Les accès d’intégration repris dans le coffre entrent dans le fichier portable. Vérifiez la restauration sur une cible d’essai avant de retirer les doublons de la configuration du conteneur. Conservez les montages et les listes d’origines autorisées dont les intégrations ont besoin.
+
+Les abonnements et vues d’Actualités sont repris lors de la réactivation du module. Les articles et l’historique sont récupérables avec la sauvegarde du volume.
 
 ## Pont Philips Hue en HTTPS
 

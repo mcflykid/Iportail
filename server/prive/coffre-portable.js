@@ -1,22 +1,25 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, scrypt as calculerCle, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
+import { lstatSync } from 'node:fs';
+import { cheminsDonnees } from '../chemins-donnees.js';
+import { cheminHistoriqueFichiers } from './fichiers-coffre.js';
 import { REGLAGES_PRIVES_COFFRE } from './coffre.js';
 import { ACCES, adresseValide, VARIABLES_SALONS_DISCORD } from './acces.js';
 import { adresseRtsp } from './sources/go2rtc-embarque.js';
 import { origineAutorisee, origineService } from './sources/destinations.js';
+import { ACCES_FOURNIS_PAR_SERVEUR } from './reprendre-acces.js';
 
 const scrypt = promisify(calculerCle);
 const FORMAT = 'iportail-coffre';
 const VERSION = 1;
 const CONTEXTE = Buffer.from(FORMAT + ':' + VERSION);
-const LIMITE_CLAIR = 1024 * 1024;
+const LIMITE_CLAIR = 12 * 1024 * 1024;
 export const LIMITE_ARCHIVE_COFFRE = Math.ceil(LIMITE_CLAIR / 3) * 4 + 256;
 export const LIMITE_REQUETE_COFFRE = LIMITE_ARCHIVE_COFFRE + 8192;
 const PARAMETRES = { N: 2 ** 17, r: 8, p: 1, maxmem: 160 * 1024 * 1024 };
 export const VARIABLES_COFFRE = Object.freeze([...Object.values(ACCES).flat().map(c => c.variable),
-  'PSN_REFRESH_ORIGINE', ...VARIABLES_SALONS_DISCORD]);
-const VARIABLES_TRANSPORTABLES = new Set([...VARIABLES_COFFRE,
-  'AIDOT_CONFIGURATION_TOKEN', 'FREEBOX_APP_TOKEN', 'HUE_APP_KEY', 'PSN_REFRESH_TOKEN', 'XBOX_REFRESH_TOKEN']);
+  'PSN_REFRESH_ORIGINE', ...VARIABLES_SALONS_DISCORD, ...ACCES_FOURNIS_PAR_SERVEUR]);
+const VARIABLES_TRANSPORTABLES = new Set([...VARIABLES_COFFRE, 'AIDOT_CONFIGURATION_TOKEN']);
 const CAMERA = /^CAMERA_[A-Z][A-Z0-9_]{0,23}_RTSP$/;
 const NOMS_DYNAMIQUES = /^(?:BOUTIQUE_[A-F0-9]{20}_TOKEN|RESEAU_NOM_[A-Z0-9_]+_KEY)$/;
 const transportable = nom => VARIABLES_TRANSPORTABLES.has(nom) || Object.hasOwn(REGLAGES_PRIVES_COFFRE, nom) ||
@@ -102,7 +105,8 @@ async function dechiffrer(archive, phrase) {
   });
 }
 
-export function creerPortabiliteCoffre(coffre, env) {
+export function creerPortabiliteCoffre(coffre, env, { dossier } = {}) {
+  const chemins = dossier && cheminsDonnees(dossier);
   const lire = nom => coffre.lire(nom) ?? env[nom];
   function origines(valeurs, lireAdresse) {
     return Object.fromEntries(SERVICES_LIES.filter(({ secrets }) => secrets.some(nom => Object.hasOwn(valeurs, nom)))
@@ -128,7 +132,14 @@ export function creerPortabiliteCoffre(coffre, env) {
       const valeur = valeurs[nom];
       if (!transportable(nom) || !coffre.nomValide(nom) || typeof valeur !== 'string' || !valeur || valeur !== valeur.trim()) throw archiveInvalide();
       if (Object.hasOwn(REGLAGES_PRIVES_COFFRE, nom) && !REGLAGES_PRIVES_COFFRE[nom].valider(valeur)) throw archiveInvalide();
+      const fichierHistorique = cheminHistoriqueFichiers(chemins, nom);
+      if (fichierHistorique && lstatSync(fichierHistorique, { throwIfNoEntry: false })) { conflits.push(nom); continue; }
       const precedente = lire(nom);
+      const historique = coffre.lireReglageHistorique?.(nom);
+      if (historique !== undefined && historique !== valeur) {
+        conflits.push(nom);
+        continue;
+      }
       if (CAMERA.test(nom)) {
         let adresse;
         try { adresse = adresseRtsp(valeur); } catch { throw archiveInvalide(); }
@@ -139,7 +150,8 @@ export function creerPortabiliteCoffre(coffre, env) {
       }
       if (ADRESSES.includes(nom) && (!adresseValide(valeur) || !origineAutorisee(env, nom, valeur))) conflits.push(nom);
       else if (precedente === undefined && env[nom + '_FILE']) conflits.push(nom);
-      else if (precedente !== undefined && precedente !== '' && precedente !== valeur) conflits.push(nom);
+      else if (precedente !== undefined && precedente !== '' && precedente !== valeur &&
+          !REGLAGES_PRIVES_COFFRE[nom]?.estDefaut?.(coffre.lire(nom))) conflits.push(nom);
       else if (coffre.lire(nom) === valeur) identiques.push(nom);
       else ajouts.push(nom);
     }
@@ -150,7 +162,8 @@ export function creerPortabiliteCoffre(coffre, env) {
   }
   return {
     async exporter(phrase) {
-      const valeurs = Object.fromEntries(coffre.noms().sort().filter(nom => transportable(nom) && coffre.nomValide(nom)).map(nom => [nom, coffre.lire(nom)]));
+      const valeurs = Object.fromEntries(coffre.noms().sort().filter(nom => transportable(nom) && coffre.nomValide(nom) &&
+        !REGLAGES_PRIVES_COFFRE[nom]?.estDefaut?.(coffre.lire(nom))).map(nom => [nom, coffre.lire(nom)]));
       return { archive: await chiffrer({ valeurs, destinations: origines(valeurs, lire) }, phrase), nombre: Object.keys(valeurs).length };
     },
     async apercu(archive, phrase, secret) {

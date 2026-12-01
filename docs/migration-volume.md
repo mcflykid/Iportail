@@ -40,8 +40,38 @@ Pour revenir à l’image d’origine après un essai Compose, conserver la réf
 
 Pour transférer les accès du coffre vers un volume neuf, suivre la procédure [réinstaller depuis un export du coffre](installation.md#réinstaller-depuis-un-export-du-coffre). La migration de rangement conserve le volume et ses données à l’identique.
 
+## Accès d’intégration fournis par le serveur
+
+Au démarrage, les accès configurés pour Xbox, PlayStation, Freebox, Hue, AiDot, MyElectricalData et les flux RTSP nommés sont repris dans le coffre lorsqu’ils y manquent. La reprise accepte les variables directes et leurs fichiers montés `*_FILE`. Elle garde les valeurs déjà saisies dans le coffre. Les montages et les listes d’origines autorisées restent sous le contrôle de l’exploitant.
+
+Vérifier l’export et l’import sur un volume d’essai avant de retirer les doublons de la configuration du conteneur. Conserver une sauvegarde chiffrée et la configuration antérieure pour le retour arrière. Iportail lit les sources montées et laisse leurs fichiers à l’exploitant.
+
 ## Alias privés Maison
 
 Au démarrage du rôle privé ou unique, Iportail reprend le fichier historique des alias Lumières du rangement actif dans le coffre. Il compare l’empreinte du contenu relu avec celle du fichier et synchronise la copie chiffrée avant le retrait du fichier. Si une copie différente existe, si la source est invalide ou si le coffre est inaccessible, le fichier historique reste en place. Vérifiez le stockage avant de relancer. Aucune valeur d’alias ne paraît dans le diagnostic. Les alias repris entrent dans le fichier portable du coffre.
 
 Avant de mettre à jour l’image, créez la [sauvegarde chiffrée du volume](sauvegarde-volume.md). Pour revenir à une image qui lisait le JSON des alias, restaurez cette archive sur un autre volume selon la procédure ci-dessus. Vérifiez les groupes de lampes et le rattachement de leurs relevés avant de reprendre l’exploitation. Gardez à part la sauvegarde du volume après migration si des écritures plus récentes doivent être préservées.
+
+## Favoris, styles et liens Fichiers
+
+Au démarrage, le rôle privé ou unique reprend les réglages et les liens de partage de Fichiers dans le coffre. Chaque fichier original est relu, comparé à la valeur chiffrée, puis retiré. En cas d’échec, gardez la source, consultez le diagnostic et relancez après correction. La reprise conserve les identifiants, échéances et compteurs des liens.
+
+Pour revenir à une image qui lisait les deux fichiers JSON, restaurer l’archive du volume créée avant la mise à jour dans un volume neuf. Garder à part l’archive des données plus récentes. Remettre le montage des médias et vérifier un dossier favori, un style et un lien de l’archive avant de remettre cette image en service.
+
+## Abonnements et vues Actualités
+
+Au premier démarrage du module privé, Iportail reprend les abonnements, leur ordre, les catégories et les vues enregistrées dans le coffre. Il vérifie la copie chiffrée avant de remplacer les URL de flux dans SQLite et de nettoyer son journal. La base conserve les identifiants, les articles, les favoris et l’historique de lecture. Les redirections conservées localement sont chiffrées et se reconstruisent lors des collectes.
+
+Avant la mise à jour, sauvegardez le volume à froid. Pour revenir à une image qui lisait les URL dans SQLite, restaurez cette archive d’origine sur un autre volume selon la procédure ci-dessus. Gardez le volume récent à part. Après une réinstallation depuis le coffre, le module retrouve les abonnements et vues. La sauvegarde du volume reste nécessaire pour retrouver les anciens articles. Arrêtez le portail avant d’utiliser l’outil OPML sur ce volume.
+
+## Choix d’apps du catalogue
+
+Le démarrage privé vérifie et reprend les apps installées ou désactivées dans le coffre avant de retirer l’ancien fichier d’état. Les modifications suivantes sont chiffrées. Après une restauration, redémarrez Iportail pour appliquer ces choix. Les paquets doivent être présents dans l’image et `MODULES_DESACTIVES` reste prioritaire.
+
+En cas de retour à une image qui lisait le JSON du catalogue, restaurez une copie de la sauvegarde du volume créée avant cette reprise. Vérifiez le catalogue, les apps natives et les paquets optionnels avant de reprendre l’exploitation.
+
+## Compte Anycubic de l’Atelier 3D
+
+Le démarrage privé vérifie et reprend le fichier historique du compte Anycubic dans le coffre. Après relecture et contrôle d’empreinte, il retire l’ancien fichier. En cas de conflit, le fichier historique reste en place et un diagnostic indique la reprise à vérifier. Le lecteur reçoit les identifiants par un canal réservé et confirme les mises à jour après écriture dans le coffre.
+
+Après réinstallation, redémarrez Iportail et vérifiez le compte dans l’Atelier. Le lecteur renouvelle sa session. Pour reprendre avec une image qui lisait le fichier historique, restaurez une copie de la sauvegarde chiffrée créée avant la mise à jour. Les certificats MQTT suivent la procédure de l’Atelier.
