@@ -12,6 +12,18 @@ const RECOLTES = Object.freeze({
   connexion: 'connection/', systeme: 'system/', hotes: 'lan/browser/pub/', disques: 'storage/disk/', appels: 'call/log/', wifi: 'wifi/config/',
 });
 const ETATS = { up: 'En ligne', down: 'Hors ligne', going_up: 'Connexion', going_down: 'Déconnexion' };
+// Le switch peut exposer des interfaces au-delà des prises RJ45 numérotées.
+const MODELES = {
+  7: { nom: 'Freebox Delta', dernierPort: 4 },
+  8: { nom: 'Freebox Pop', dernierPort: 3 },
+  9: { nom: 'Freebox Ultra', dernierPort: 4 },
+};
+
+function modeleFreebox(version) {
+  const numero = /^FreeboxServer([789]),/.exec(version?.device_type ?? '')?.[1]
+    ?? /^Freebox v([789])\b/.exec(version?.box_model_name ?? '')?.[1];
+  return MODELES[numero] ?? { nom: version?.box_model_name };
+}
 
 function api(adresse, appeler) {
   const base = adresseNative(adresse);
@@ -81,9 +93,10 @@ export function temperatureFreebox(systeme) {
 export function creerLecteurFreeboxNatif(env, appeler) {
   if (!env.FREEBOX_URL || !jetonValide(env.FREEBOX_APP_TOKEN)) return null;
   const base = adresseNative(env.FREEBOX_URL);
-  const requete = api(base, appeler ?? creerTransportPrive(base));
+  const transport = appeler ?? creerTransportPrive(base);
+  const requete = api(base, transport);
   const appToken = env.FREEBOX_APP_TOKEN;
-  let session, permissions, datePermissions;
+  let session, permissions, datePermissions, version;
   const refus = new Map(), lectures = new Map();
   const droitDe = (chemin) => chemin.startsWith('home/') ? 'home'
     : (chemin === 'player' || chemin.startsWith('player/')) ? 'player' : chemin === 'call/log/' ? 'calls' : 'settings';
@@ -162,6 +175,14 @@ export function creerLecteurFreeboxNatif(env, appeler) {
     return entree.promesse;
   }
 
+  function lireVersion() {
+    version ??= lireJsonNatif(new URL('/api_version', base), {}, { appeler: transport }).catch(() => {
+      version = null;
+      return null;
+    });
+    return version;
+  }
+
   async function lireBornes() {
     const { r } = await optionnel('wifi/ap/');
     return Promise.all(listeFreebox(r, 4).filter((ap) => idFreebox(ap.id)).map(async (ap) => ({
@@ -183,11 +204,11 @@ export function creerLecteurFreeboxNatif(env, appeler) {
   }
 
   async function lireResume() {
-    const [fibre, systeme, bornes, switchBox, journal, players] = await Promise.all([
+    const [fibre, systeme, bornes, switchBox, journal, players, versionBox] = await Promise.all([
       optionnel('connection/ftth/'), optionnel('system/'), lireBornes(), optionnel('switch/status/'),
-      optionnel('call/log/'), lirePlayers(),
+      optionnel('call/log/'), lirePlayers(), lireVersion(),
     ]);
-    const ports = portsFreebox(switchBox.r);
+    const ports = portsFreebox(switchBox.r, modeleFreebox(versionBox).dernierPort);
     const radios = bornes.flatMap(({ id, bande, r, jeton }) => {
       const valeur = bandeFreebox(bande);
       if (!valeur) return [];
@@ -271,12 +292,13 @@ export function creerLecteurFreeboxNatif(env, appeler) {
 
   async function lireTopologie() {
     const lireOuOmettre = (chemin) => lireChemin(chemin).catch(() => null);
-    const [hotes, connexion, ports, radios, version, lan] = await Promise.all([
+    const [hotes, connexion, ports, radios, versionBox, lan] = await Promise.all([
       lireHotes(), lireOuOmettre('connection/'), optionnel('switch/status/').then(({ r }) => r), lireBornes(),
-      lireJsonNatif(new URL('/api_version', base), {}, { appeler }).catch(() => null), lireOuOmettre('lan/config/'),
+      lireVersion(), lireOuOmettre('lan/config/'),
     ]);
+    const modele = modeleFreebox(versionBox);
     const [portsBox, stations, jeton] = await Promise.all([
-      Promise.all(relevesPortsFreebox(ports).map(async (p) => {
+      Promise.all(relevesPortsFreebox(ports, modele.dernierPort).map(async (p) => {
         if (p.link !== 'up' && p.link !== true) return p;
         const stats = await lireOuOmettre('switch/port/' + p.id + '/stats');
         return { ...p, rx_bytes: stats?.rx_good_bytes ?? stats?.rx_bytes, tx_bytes: stats?.tx_bytes,
@@ -285,11 +307,8 @@ export function creerLecteurFreeboxNatif(env, appeler) {
       radios.map(({ r, bande }) => listeFreebox(r, 40).map((s) => ({ ...s, bande }))),
       session?.catch(() => null),
     ]);
-    const modeles = { 7: 'Freebox Delta', 8: 'Freebox Pop', 9: 'Freebox Ultra' };
-    const modele = /^FreeboxServer([789]),/.exec(version?.device_type ?? '')?.[1]
-      ?? /^Freebox v([789])\b/.exec(version?.box_model_name ?? '')?.[1];
     return { hotes, connexion, portsBox, bandesWifi: radios.map(({ bande }) => bandeFreebox(bande)).filter(Boolean), stations: stations.flat(), sensibles: [appToken, jeton, connexion?.ipv4, connexion?.ipv6],
-      box: { nom: modeles[modele] ?? version?.box_model_name, ip: lan?.ip ?? base.hostname.replace(/^\[|\]$/g, ''), url: base.origin } };
+      box: { nom: modele.nom, ip: lan?.ip ?? base.hostname.replace(/^\[|\]$/g, ''), url: base.origin } };
   }
 
   function lireDebits(fin) {

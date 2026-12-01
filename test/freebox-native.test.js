@@ -182,6 +182,46 @@ test('les compléments Freebox séparent le résumé des détails privés et sig
   assert.deepEqual(alertes, { horsLigne: false, fibreCoupee: true, miseAJour: true });
 });
 
+test('les relevés Ethernet natifs se limitent aux prises RJ45 du modèle connu', async () => {
+  for (const [version, attendus] of [
+    [{ device_type: 'FreeboxServer7,1' }, [1, 2, 3, 4]],
+    [{ box_model_name: 'Freebox v8' }, [1, 2, 3]],
+    [{ device_type: 'FreeboxServer9,1' }, [1, 2, 3, 4]],
+    [{}, [1, 2, 3, 4, 5]],
+  ]) {
+    const statistiques = [];
+    let lecturesVersion = 0;
+    const lecteur = creerLecteurFreeboxNatif({ FREEBOX_URL: adresse, FREEBOX_APP_TOKEN: 'jeton-fictif' }, async (url, options) => {
+      if (url.pathname === '/api_version') {
+        assert.equal(url.origin, adresse);
+        assert.equal(options.redirect, 'manual');
+        assert.equal(options.headers?.['X-Fbx-App-Auth'], undefined);
+        lecturesVersion++;
+        return Response.json(version);
+      }
+      const chemin = url.pathname.slice('/api/v8/'.length);
+      if (chemin.endsWith('/stats')) {
+        statistiques.push(Number(chemin.split('/')[2]));
+        return repond({ rx_bytes: 128 });
+      }
+      return repond({
+        'login/': { challenge: 'essai' },
+        'login/session/': { session_token: 'session-fictive' },
+        'lan/browser/pub/': [],
+        'switch/status/': [5, 0, '4', 2, 1, 3, 3].map(id => ({
+          id, link: id === 3 ? 'down' : 'up', speed: '1000',
+        })),
+      }[chemin]);
+    });
+    const [resume, topologie] = await Promise.all([lecteur.lire('resume'), lecteur.lireTopologie()]);
+    assert.deepEqual(resume.ports.map(p => p.numero), attendus);
+    assert.deepEqual(topologie.portsBox.map(p => p.id), attendus);
+    assert.deepEqual(statistiques, attendus.filter(id => id !== 3));
+    assert.deepEqual(resume.ports.find(p => p.numero === 3), { numero: 3, lien: false });
+    assert.equal(lecturesVersion, 1);
+  }
+});
+
 test('une session refusée ou des champs absents ne valent pas une panne de fibre', async () => {
   const env = { FREEBOX_URL: adresse, FREEBOX_APP_TOKEN: 'jeton-fictif' };
   const horsLigne = creerLecteurFreeboxNatif(env, async () => { throw new TypeError('fetch failed'); });

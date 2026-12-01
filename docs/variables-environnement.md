@@ -8,6 +8,7 @@ Cette référence décrit les paramètres du service Iportail et de la construct
 | --- | --- |
 | `ROLE` | `unique` dans l’image et Compose. Le lancement Node choisit `tout` quand la variable manque. `prive` ouvre l’écoute administrateur. `public` ouvre seulement l’écoute visiteur. |
 | `DATA_DIR` | Dossier persistant. `/donnees` dans l’image et `data/runtime` en lancement Node. |
+| `IPORTAIL_RANGEMENT` | Vide par défaut. `v1` commande la [préparation du rangement via le profil facultatif](migration-volume.md#activation-commandée-au-démarrage) et exige un marqueur valide avant le démarrage privé. |
 | `NODE_ENV` | `production` dans l’image. Ce mode refuse l’accès sans mot de passe. |
 | `DEV` | `1` pour les essais locaux. Désactivé dans l’image. Avec ce réglage, les écoutes non précisées se lient à la boucle locale. |
 | `HOTE_ADMIN`, `PORT_ADMIN` | Adresse et port d’écoute administrateur. `0.0.0.0` sans `DEV`, `127.0.0.1` en développement et port 8081. Le port publié dépend de Compose ou du proxy. |

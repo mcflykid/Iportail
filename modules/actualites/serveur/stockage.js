@@ -1,9 +1,11 @@
 import { cheminsDonnees } from '../../../server/chemins-donnees.js';
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdirSync } from 'node:fs';
+import { closeSync, constants, fchmodSync, fstatSync, lstatSync, mkdirSync, openSync, realpathSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
+import { isAbsolute, relative } from 'node:path';
 import { abonnement, MAX_ARTICLES, MAX_FLUX } from './formats.js';
 import { LONGUEUR_RESUME, motifRecherche, normaliserRecherche, termeRecherche } from './recherche.js';
+import { creerCoffreActualites } from './coffre.js';
 
 const RETENTION = 90 * 86400_000;
 const ARCHIVAGE = 30 * 86400_000;
@@ -94,15 +96,38 @@ function nomVue(nom) {
   return nom.trim();
 }
 
-export function ouvrirStockage(dossier, horloge) {
+export function ouvrirStockage(dossier, horloge, { coffre } = {}) {
   const { actualites: rep, actualitesBase: fichier } = cheminsDonnees(dossier);
   mkdirSync(rep, { recursive: true, mode: 0o700 });
+  const protege = coffre && creerCoffreActualites(coffre, dossier, horloge);
+  let initialise = false;
+  if (protege) {
+    const local = relative(realpathSync(dossier), realpathSync(rep));
+    if (!local || isAbsolute(local) || local.split('/').includes('..') || !lstatSync(rep).isDirectory()) throw erreur(503);
+    const fd = openSync(fichier, constants.O_CREAT | constants.O_RDWR | constants.O_NOFOLLOW | constants.O_NONBLOCK, 0o600);
+    try {
+      const info = fstatSync(fd);
+      if (!info.isFile() || info.nlink !== 1) throw erreur(503);
+      if ((info.mode & 0o777) !== 0o600) fchmodSync(fd, 0o600);
+    } finally { closeSync(fd); }
+  }
+  function verifierMode(db) {
+    if (!protege && db.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'configuration_coffre'").get() &&
+        db.prepare('SELECT 1 FROM configuration_coffre WHERE id = 1').get()) {
+      throw erreur(503, 'Le coffre est requis pour cette base Actualités.');
+    }
+  }
   // Connexions courtes : le portail et l'outil OPML partagent les mêmes transactions.
   function avecBase(action) {
     const db = new DatabaseSync(fichier);
     try {
       db.exec('PRAGMA busy_timeout = 4000; PRAGMA temp_store = MEMORY');
       db.function('sans_accents', { deterministic: true }, normaliserRecherche);
+      verifierMode(db);
+      if (protege) {
+        db.exec('PRAGMA secure_delete = ON');
+        if (initialise) protege.synchroniser(db);
+      }
       return action(db);
     }
     finally { db.close(); }
@@ -110,13 +135,15 @@ export function ouvrirStockage(dossier, horloge) {
   function transaction(action) {
     return avecBase((db) => {
       db.exec('BEGIN IMMEDIATE');
-      try { const resultat = action(db); db.exec('COMMIT'); return resultat; }
+      try { verifierMode(db); const resultat = action(db); db.exec('COMMIT'); return resultat; }
       catch (e) { db.exec('ROLLBACK'); throw e; }
     });
   }
   avecBase((db) => db.exec('PRAGMA journal_mode = WAL'));
   transaction((db) => {
     db.exec(SCHEMA);
+    if (protege) db.exec(`CREATE TABLE IF NOT EXISTS configuration_coffre (
+      id INTEGER PRIMARY KEY, empreinte TEXT NOT NULL, assainie INTEGER NOT NULL)`);
     const colonnesArticles = db.prepare('PRAGMA table_info(articles)').all();
     if (!colonnesArticles.some(({ name }) => name === 'image')) db.exec('ALTER TABLE articles ADD COLUMN image TEXT');
     const colonnes = new Set(db.prepare('PRAGMA table_info(flux)').all().map((c) => c.name));
@@ -138,11 +165,17 @@ export function ouvrirStockage(dossier, horloge) {
     }
   });
 
-  function abonnements(db) {
+  if (protege) avecBase(protege.synchroniser);
+  initialise = true;
+  function dechiffrerAdresses(ligne, nouvelles) {
+    return protege ? { ...ligne, url: protege.adresse(ligne.url, nouvelles),
+      ...('destination' in ligne ? { destination: protege.destinationBrute(ligne.destination, ligne.id) } : {}) } : ligne;
+  }
+  function abonnements(db, nouvelles) {
     return db.prepare(`SELECT f.id, f.url, f.titre, f.categorie, f.visible, f.succes, f.echec, f.suspendu, f.logo, f.site,
       COALESCE(c.masquee, 0) AS masquee FROM flux f LEFT JOIN categories c ON c.nom = f.categorie
       WHERE f.supprime IS NULL
-      ORDER BY f.position IS NULL, f.position, f.categorie COLLATE NOCASE, f.titre COLLATE NOCASE, f.id`).all();
+      ORDER BY f.position IS NULL, f.position, f.categorie COLLATE NOCASE, f.titre COLLATE NOCASE, f.id`).all().map(row => dechiffrerAdresses(row, nouvelles));
   }
   function reglages() {
     return avecBase((db) => {
@@ -172,15 +205,15 @@ export function ouvrirStockage(dossier, horloge) {
     db.exec('DELETE FROM categories WHERE nom NOT IN (SELECT categorie FROM flux)');
   }
 
-  function vues(db) {
-    return db.prepare('SELECT * FROM vues ORDER BY rowid LIMIT ?').all(MAX_VUES)
+  function vues(db, lignes) {
+    return (lignes ?? (protege ? protege.configuration().vues : db.prepare('SELECT * FROM vues ORDER BY rowid LIMIT ?').all(MAX_VUES)))
       .map(({ id, nom, filtre, source, categorie, recherche }) => ({
         id, nom, filtres: { filtre, recherche, ...(source !== null && { source }), ...(categorie !== null && { categorie }) },
       }));
   }
 
   return {
-    vues: () => avecBase(vues),
+    vues: () => avecBase(db => vues(db)),
     ajouterVue(valeur) {
       if (!champsValides(valeur, ['nom', 'filtres']) || !champsValides(valeur.filtres, ['filtre', 'source', 'categorie', 'recherche']))
         throw erreur(400);
@@ -188,6 +221,13 @@ export function ouvrirStockage(dossier, horloge) {
       const { filtre, source, categorie } = validerFiltres(valeur.filtres);
       const recherche = valeur.filtres.recherche?.trim() ?? '';
       return transaction((db) => {
+        if (protege) {
+          const anciennes = protege.configuration().vues;
+          if (anciennes.length >= MAX_VUES) throw erreur(409, 'Vous avez déjà 20 vues enregistrées.');
+          const suivantes = [...anciennes, { id: randomUUID().replaceAll('-', ''), nom, filtre, source: source ?? null, categorie: categorie ?? null, recherche }];
+          protege.sauvegarder(db, suivantes);
+          return vues(db, suivantes);
+        }
         const resultat = db.prepare(`INSERT INTO vues (id, nom, filtre, source, categorie, recherche)
           SELECT ?, ?, ?, ?, ?, ? WHERE (SELECT count(*) FROM vues) < ?`)
           .run(randomUUID().replaceAll('-', ''), nom, filtre, source ?? null, categorie ?? null, recherche, MAX_VUES);
@@ -199,12 +239,26 @@ export function ouvrirStockage(dossier, horloge) {
       if (!champsValides(valeur, ['nom'])) throw erreur(400);
       const nom = nomVue(valeur.nom);
       return transaction((db) => {
+        if (protege) {
+          const anciennes = protege.configuration().vues;
+          if (!anciennes.some(vue => vue.id === id)) throw erreur(404);
+          const suivantes = anciennes.map(vue => vue.id === id ? { ...vue, nom } : vue);
+          protege.sauvegarder(db, suivantes);
+          return vues(db, suivantes);
+        }
         if (!db.prepare('UPDATE vues SET nom = ? WHERE id = ?').run(nom, id).changes) throw erreur(404);
         return vues(db);
       });
     },
     supprimerVue(id) {
       return transaction((db) => {
+        if (protege) {
+          const anciennes = protege.configuration().vues;
+          const suivantes = anciennes.filter(vue => vue.id !== id);
+          if (suivantes.length === anciennes.length) throw erreur(404);
+          protege.sauvegarder(db, suivantes);
+          return vues(db, suivantes);
+        }
         if (!db.prepare('DELETE FROM vues WHERE id = ?').run(id).changes) throw erreur(404);
         return vues(db);
       });
@@ -213,6 +267,7 @@ export function ouvrirStockage(dossier, horloge) {
       if (!Array.isArray(bruts) || bruts.length > MAX_FLUX) throw erreur(400);
       let sources;
       try { sources = bruts.map(abonnement); } catch { throw erreur(400); }
+      const nouvelles = protege && new Map(sources.map(({ url }) => [protege.reference(url), url]));
       return transaction((db) => {
         purger(db);
         const ajouter = db.prepare(`INSERT INTO flux (url, titre, categorie, visible) VALUES (?, ?, ?, ?)
@@ -220,10 +275,11 @@ export function ouvrirStockage(dossier, horloge) {
           supprime = NULL, suspendu = 0, visible = excluded.visible, etag = NULL, modifie = NULL, destination = NULL
           WHERE flux.supprime IS NOT NULL`);
         let ajoutes = 0;
-        for (const { url, titre, categorie } of sources) ajoutes += ajouter.run(url, titre, categorie, Number(visible)).changes;
+        for (const { url, titre, categorie } of sources) ajoutes += ajouter.run(protege ? protege.reference(url) : url, titre, categorie, Number(visible)).changes;
         if (db.prepare('SELECT count(*) AS n FROM flux WHERE supprime IS NULL').get().n > MAX_FLUX)
           throw erreur(409, 'La limite de 100 abonnements est atteinte.');
-        return bilan ? { ajoutes } : abonnements(db).map(presenterSource);
+        protege?.sauvegarder(db, undefined, nouvelles);
+        return bilan ? { ajoutes } : abonnements(db, nouvelles).map(presenterSource);
       });
     },
     configurer(id, { visible, titre, categorie, suspendu } = {}) {
@@ -233,10 +289,11 @@ export function ouvrirStockage(dossier, horloge) {
       transaction((db) => {
         const source = db.prepare('SELECT url, titre, categorie, suspendu FROM flux WHERE id = ? AND supprime IS NULL').get(id);
         if (!source) throw erreur(404);
-        const valeur = abonnement({ url: source.url, titre: titre ?? source.titre, categorie: categorie ?? source.categorie });
+        const valeur = abonnement({ url: protege ? protege.adresse(source.url) : source.url, titre: titre ?? source.titre, categorie: categorie ?? source.categorie });
         db.prepare('UPDATE flux SET visible = ?, titre = ?, categorie = ?, suspendu = ? WHERE id = ?')
           .run(Number(visible), valeur.titre, valeur.categorie, suspendu === undefined ? source.suspendu : Number(suspendu), id);
         db.exec('DELETE FROM categories WHERE nom NOT IN (SELECT categorie FROM flux)');
+        protege?.sauvegarder(db);
       });
     },
     supprimer(id) {
@@ -244,6 +301,7 @@ export function ouvrirStockage(dossier, horloge) {
         const r = db.prepare('UPDATE flux SET supprime = ? WHERE id = ? AND supprime IS NULL').run(horloge(), id);
         if (!r.changes) throw erreur(404);
         db.prepare('DELETE FROM articles WHERE flux = ? AND lu = 0').run(id);
+        protege?.sauvegarder(db);
       });
     },
     configurerCategorie(nom, visible) {
@@ -251,6 +309,7 @@ export function ouvrirStockage(dossier, horloge) {
       transaction((db) => {
         if (!db.prepare('SELECT 1 FROM flux WHERE categorie = ?').get(nom)) throw erreur(404);
         db.prepare(`INSERT INTO categories VALUES (?, ?) ON CONFLICT(nom) DO UPDATE SET masquee = excluded.masquee`).run(nom, Number(!visible));
+        protege?.sauvegarder(db);
       });
     },
     deplacer(id, direction) {
@@ -264,6 +323,7 @@ export function ouvrirStockage(dossier, horloge) {
         [ordre[index], ordre[cible]] = [ordre[cible], ordre[index]];
         const positionner = db.prepare('UPDATE flux SET position = ? WHERE id = ?');
         ordre.forEach((source, i) => positionner.run(i, source.id));
+        protege?.sauvegarder(db);
       });
     },
     reglages, lister,
@@ -273,7 +333,7 @@ export function ouvrirStockage(dossier, horloge) {
     },
     candidatsPublics(avecResume = false) {
       return avecBase((db) => {
-        const adresses = db.prepare(`SELECT url, destination FROM flux WHERE supprime IS NULL`).all();
+        const adresses = db.prepare(`SELECT id, url, destination FROM flux WHERE supprime IS NULL`).all().map(row => dechiffrerAdresses(row));
         const sources = abonnements(db).filter((s) => s.visible && !s.masquee);
         const articles = db.prepare(`SELECT a.id, a.titre, a.lien, a.date, a.image, f.titre AS source, f.id AS sourceId${avecResume ? ', a.texte' : ''}
           FROM articles a JOIN flux f ON f.id = a.flux LEFT JOIN categories c ON c.nom = f.categorie
@@ -308,7 +368,7 @@ export function ouvrirStockage(dossier, horloge) {
     aCollecter() {
       return transaction((db) => {
         purger(db);
-        return db.prepare('SELECT id, url, destination, etag, modifie FROM flux WHERE supprime IS NULL AND suspendu = 0 ORDER BY id').all();
+        return db.prepare('SELECT id, url, destination, etag, modifie FROM flux WHERE supprime IS NULL AND suspendu = 0 ORDER BY id').all().map(row => dechiffrerAdresses(row));
       });
     },
     enregistrer(source, resultat, articles, { logo, site } = {}) {
@@ -329,7 +389,7 @@ export function ouvrirStockage(dossier, horloge) {
             }
           }
           db.prepare('UPDATE flux SET etag = ?, modifie = ?, destination = ? WHERE id = ?')
-            .run(resultat.etag ?? null, resultat.modifie ?? null, resultat.url, source.id);
+            .run(resultat.etag ?? null, resultat.modifie ?? null, protege ? protege.destinationChiffree(resultat.url, source.id) : resultat.url, source.id);
           db.prepare(`DELETE FROM articles WHERE flux = ? AND id IN
             (SELECT id FROM articles WHERE flux = ? ORDER BY date DESC, id DESC LIMIT -1 OFFSET ?)`).run(source.id, source.id, MAX_ARTICLES);
         }

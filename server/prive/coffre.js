@@ -9,6 +9,11 @@ import { SERVICES_RETIRES_DU_PORTAIL } from '../../web/public/services-modele.js
 import { cleCoffreBoutique } from '../catalogue/services-retires.js';
 import { CLE_MATERIEL_ATELIER3D, validerMaterielAtelier3d } from './coffre-materiel-atelier3d.js';
 import { CLE_ALIAS_LUMIERES, LIMITE_ALIAS_LUMIERES, aliasEncodesValides } from './sources/maison-alias.js';
+import { REGLAGES_COFFRE_FICHIERS } from './fichiers-coffre.js';
+import { ABONNEMENTS_COFFRE, CLE_ABONNEMENTS } from './actualites-coffre.js';
+import { CATALOGUE_COFFRE, CLE_CATALOGUE } from './catalogue-coffre.js';
+import { CLE_COMPTE_ATELIER3D, COMPTE_ATELIER3D_COFFRE, lireCompteAtelier3dHistorique } from './coffre-compte-atelier3d.js';
+import { synchroniserDossier } from '../stockage/reprise-coffre.js';
 
 const NOM = /^[A-Z][A-Z0-9_]{2,63}$/;
 const FLUX_CAMERA = /^CAMERA_(?!LISTE_RTSP$|FLUX_RTSP$)[A-Z][A-Z0-9_]{0,23}_RTSP$/;
@@ -22,9 +27,20 @@ const variableRetiree = (nom) => ACCES_BOUTIQUE_RETIRES.has(nom) ||
   PREFIXES_RETIRES.some((prefixe) => nom.startsWith(prefixe));
 const MAX_VALEURS = 200;
 export const REGLAGES_PRIVES_COFFRE = Object.freeze({
+  ...REGLAGES_COFFRE_FICHIERS,
+  [CLE_ABONNEMENTS]: ABONNEMENTS_COFFRE,
+  [CLE_CATALOGUE]: CATALOGUE_COFFRE,
+  [CLE_COMPTE_ATELIER3D]: COMPTE_ATELIER3D_COFFRE,
   [CLE_ALIAS_LUMIERES]: { limite: Math.ceil(LIMITE_ALIAS_LUMIERES / 3) * 4, valider: aliasEncodesValides },
 });
 export const LIMITE_JETON_LIAISON_XBOX = 8192;
+const LIMITES_ACCES = Object.freeze({
+  AIDOT_ADRESSES: 16_384, PSN_CLIENT_SECRET: 4096, PSN_REFRESH_TOKEN: 4096,
+  XBOX_REFRESH_TOKEN: 8192, XBOX_LIAISON_REFRESH_TOKEN: LIMITE_JETON_LIAISON_XBOX,
+});
+export const limiteValeurCoffre = nom => Object.hasOwn(REGLAGES_PRIVES_COFFRE, nom) ? REGLAGES_PRIVES_COFFRE[nom].limite
+  : Object.hasOwn(LIMITES_ACCES, nom) ? LIMITES_ACCES[nom] : 2048;
+
 // Les proxys d'environnement privés partagent ce contexte sans publier de champ d'accès.
 export const CONTEXTE_AIDOT = 'AIDOT_CONTEXTE_INTERNE';
 const STOCKAGE_AIDOT = new Map([
@@ -53,7 +69,7 @@ export function creerCoffre({ dossier, env = process.env, journal = () => {}, va
   const valide = (nom) => typeof nom === 'string' && NOM.test(nom) && !variableRetiree(nom) &&
     nom !== CONTEXTE_AIDOT && nom !== CLE_MATERIEL_ATELIER3D && !STOCKAGE_AIDOT.has(nom) &&
     (SUFFIXES.test(nom) || FLUX_CAMERA.test(nom) || Object.hasOwn(REGLAGES_PRIVES_COFFRE, nom) || autorisees.has(nom));
-  const { coffre: fichier, coffreIllisible } = cheminsDonnees(dossier);
+  const { coffre: fichier, coffreIllisible, atelierCompte } = cheminsDonnees(dossier);
   // Un coffre illisible (clé disparue, autre clé, fichier abîmé) n'est plus jamais écrasé : il est mis de côté sous
   // « coffre.illisible-<date>.json », récupérable si l'on retrouve la bonne clé (amélioration du 26 novembre 2026 ;
   // avant, une nouvelle clé était créée en silence et la première écriture effaçait tous les jetons saisis).
@@ -109,7 +125,7 @@ export function creerCoffre({ dossier, env = process.env, journal = () => {}, va
       // Les jetons OAuth de liaison Xbox peuvent dépasser la limite des autres champs.
       const reglage = Object.hasOwn(REGLAGES_PRIVES_COFFRE, nom) ? REGLAGES_PRIVES_COFFRE[nom] : undefined;
       const limite = interne ? STOCKAGE_AIDOT.get(nom)
-        : reglage?.limite ?? (nom === 'XBOX_LIAISON_REFRESH_TOKEN' ? LIMITE_JETON_LIAISON_XBOX : 2048);
+        : limiteValeurCoffre(nom);
       if (typeof valeur !== 'string' || valeur.length > limite || /[\u0000-\u001f\u007f]/.test(valeur)) throw new Error('Valeur invalide');
       const v = valeur.trim();
       if (v && reglage && !reglage.valider(v)) throw new Error('Réglage privé invalide');
@@ -154,10 +170,19 @@ export function creerCoffre({ dossier, env = process.env, journal = () => {}, va
   const interne = nom => nom === CLE_MATERIEL_ATELIER3D || STOCKAGE_AIDOT.has(nom);
   return {
     nomValide: valide,
+    lireReglageHistorique: (nom) => nom === CLE_COMPTE_ATELIER3D ? lireCompteAtelier3dHistorique(dossier, atelierCompte) : undefined,
     lire: (nom) => nom === CONTEXTE_AIDOT ? contexteAiDot : interne(nom) ? undefined : valeurs.get(nom),
+    relireValeur: nom => valide(nom) ? lireValeurs().get(nom) : undefined,
     noms: () => [...valeurs.keys()].filter(nom => !interne(nom)),
     existe: (nom) => !interne(nom) && valeurs.has(nom),
     materielAtelier3d,
+    compteAtelier3d: Object.freeze({
+      lire: () => valeurs.get(CLE_COMPTE_ATELIER3D),
+      ecrire(valeur) {
+        ecrireLot([[CLE_COMPTE_ATELIER3D, valeur]]);
+        synchroniserDossier(fichier);
+      },
+    }),
     version: () => version,
     ecrire(nom, valeur) {
       ecrireLot([[nom, valeur]]);

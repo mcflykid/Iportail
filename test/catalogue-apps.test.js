@@ -9,6 +9,8 @@ import { fileURLToPath } from 'node:url';
 import { creerApplication } from './serveur-fixture.mjs';
 import { empreinteDossierSync, versionAuMoins } from '../server/prive/catalogue-apps.js';
 import { construireCatalogue } from '../outils/empreintes-distribution.mjs';
+import { creerCoffre } from '../server/prive/coffre.js';
+import { lireCatalogueEncode, CLE_CATALOGUE } from '../server/prive/catalogue-coffre.js';
 
 const MDP = 'un-mot-de-passe-de-test-solide';
 const EXEMPLES = fileURLToPath(new URL('./exemples/distribution/', import.meta.url));
@@ -108,7 +110,7 @@ test('installer charge réellement le module, confirme l’état et survit à un
     assert.ok((await actifs(t, s)).includes('demo-notes'));
     const encore = await (await operer(t, s, 'demo-notes', 'installer')).json();
     assert.equal(encore.inchange, true, 'opération répétée : aucun nouvel effet');
-    const etat = JSON.parse(readFileSync(join(t.dossier, 'modules-catalogue.json'), 'utf8'));
+    const etat = lireCatalogueEncode(creerCoffre({ dossier: t.dossier, env: {} }).lire(CLE_CATALOGUE));
     assert.deepEqual(etat.installes, ['demo-notes']);
     t.fin();
     t2 = await demarrer({ dossier, distribution: t.distribution });

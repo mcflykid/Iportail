@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
+import { creerCoffre } from '../server/prive/coffre.js';
 
 const modules = import('../server/actualites/index.js').then((module) => ({ module }), (erreur) => ({ erreur }));
 async function chargerMoteur() {
@@ -174,7 +175,7 @@ test('le dialogue HTTP protège la gestion et l’export et bascule le widget ap
   assert.equal((await http(application.admin, '/sources', { csrf: jeton, corps })).statut, 400);
   assert.equal(JSON.parse((await http(application.admin)).texte).demo, false);
   assert.equal((await http(application.admin, '/articles?page=-1')).statut, 400);
-  const moteur = creerMoteur({ dossier, telecharger: async (url) => ({ texte: rss(article('a')), url }) });
+  const moteur = creerMoteur({ dossier, coffre: creerCoffre({ dossier, env: {} }), telecharger: async (url) => ({ texte: rss(article('a')), url }) });
   await moteur.collecter();
   const liste = await http(application.admin, '/articles');
   assert.match(liste.entetes, /cache-control: private, no-store/i);
@@ -232,12 +233,17 @@ test('le dialogue HTTP protège la gestion et l’export et bascule le widget ap
   assert.equal(exporte.statut, 200);
   assert.match(exporte.entetes, /content-disposition: attachment/i);
   assert.match(exporte.texte, /xmlUrl="https:\/\/journal\.example\/fil"/);
-  const [premier, second] = moteur.abonner([{ url: 'https://journal.example/second', titre: 'Second', categorie: 'Nature' }]);
+  const apercuSecond = await http(application.admin, '/apercu', { csrf: jeton, corps: { url: 'https://journal.example/second' } });
+  assert.equal(apercuSecond.statut, 200);
+  const ajouteSecond = await http(application.admin, '/sources', { csrf: jeton,
+    corps: { apercu: JSON.parse(apercuSecond.texte).id, titre: 'Second', categorie: 'Nature' } });
+  assert.equal(ajouteSecond.statut, 200);
+  const [premier, second] = creerMoteur({ dossier, coffre: creerCoffre({ dossier, env: {} }) }).reglages().sources;
   const deplacer = '/sources/' + second.id + '/deplacer';
   assert.equal((await http(application.admin, deplacer, { corps: { direction: -1 } })).statut, 403);
   assert.equal((await http(application.admin, deplacer, { csrf: jeton, corps: { direction: '-1' } })).statut, 400);
   assert.equal((await http(application.admin, deplacer, { csrf: jeton, corps: { direction: -1 } })).statut, 200);
-  assert.deepEqual(creerMoteur({ dossier }).reglages().sources.map((s) => s.id), [second.id, premier.id]);
+  assert.deepEqual(creerMoteur({ dossier, coffre: creerCoffre({ dossier, env: {} }) }).reglages().sources.map((s) => s.id), [second.id, premier.id]);
 });
 
 test('les vues enregistrent au plus vingt filtres et retrouvent les nouveaux articles', async (t) => {

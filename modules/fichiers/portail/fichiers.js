@@ -174,6 +174,8 @@ export async function ouvrirFichiers({ source = document.activeElement, autorise
     commandes.remove();
     equiperBarreApp(entete, { titre: el('h1', { texte: 'Fichiers' }) });
     // Aucun détail technique (nom de variable, chemin) : l'administrateur trouve la marche à suivre dans le guide d'exploitation.
+    // Rien à parcourir : ni barre latérale vide, ni tiroir et son voile par-dessus le message (téléphone, iPad en portrait).
+    fenetre.classList.add('sans-lateral');
     zone.replaceChildren(el('div', { classe: 'fi-vide fi-etat-vide' }, dessin(ICO.dossier),
       el('h2', { texte: 'Aucun dossier à afficher' }),
       el('p', { classe: 'fi-etat-aide', texte: 'Aucun dossier n’est encore partagé avec Fichiers.' })));
