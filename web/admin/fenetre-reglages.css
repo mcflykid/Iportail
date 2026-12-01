@@ -456,6 +456,14 @@ body.sombre .panneau-message:not(.neutre) { --feuille-danger: #ff918a; }
 .ios-fenetre .ios-liste-col .compte-portail { color: var(--reg-encre); }
 .ios-fenetre .compte-bloc { margin-block: 6px 14px; }
 .ios-fenetre .compte-identite > span { color: var(--reg-secondaire); }
+/* Carte Administrateur (comme le compte en tête de Réglages Système) : une seule carte avec « Pages privées » dessous. */
+.ios-fenetre .ios-liste-col .compte-bloc { gap: 0; background: var(--reg-carte); border-radius: var(--rayon-groupe); overflow: hidden; }
+.ios-fenetre .ios-liste-col button.compte-portail { display: flex; min-height: 64px; padding: 10px 14px; border: 0; border-radius: 0; background: transparent; }
+.ios-fenetre .ios-liste-col button.compte-portail:hover { background: var(--reg-actif); }
+.ios-fenetre .ios-liste-col button.compte-portail.choisie { background: var(--reg-actif); }
+.ios-fenetre .ios-liste-col button.compte-portail > .compte-identite { flex: 1; }
+.ios-fenetre .ios-liste-col button.compte-portail > [aria-hidden="true"]:last-child { color: var(--reg-secondaire); font-size: 1.375rem; }
+.ios-fenetre .ios-liste-col .compte-bloc > .ios-groupe { margin: 0; border-top: var(--filet) solid var(--filet-couleur); }
 .ios-fenetre .ios-ligne .ios-coche:where(svg) {
   flex: none; width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 2.5;
   stroke-linecap: round; stroke-linejoin: round;
