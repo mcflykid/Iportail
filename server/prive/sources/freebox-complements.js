@@ -119,11 +119,12 @@ export function radioFreebox(stat, bande, canaux, ht) {
     return Number.isInteger(n) ? mesure(n, min, max) : null;
   };
   const canal = entier(stat?.primary_channel, 1, 255);
-  const occupation = listeFreebox(canaux, 256).find(c => c.channel === canal && bandeFreebox(c.band) === bande);
+  const occupation = canal !== null && bande
+    ? listeFreebox(canaux, 256).find(c => c.channel === canal && bandeFreebox(c.band) === bande) : null;
   const normes = [ht?.ht_enabled === true ? '802.11n' : null, ht?.ac_enabled === true ? '802.11ac' : null].filter(Boolean).join(' / ');
   return champsFreebox({
     canal, secondaire: entier(stat?.secondary_channel, 0, 255), largeur: entier(stat?.channel_width, 1, 320),
-    occupation: mesure(occupation?.rx_busy_percent, 0, 100), normes: normes || null,
+    occupation: mesure(occupation?.rx_busy_percent, 0, 100), bruit: mesure(occupation?.noise_level, -150, 0), normes: normes || null,
     etat: etat(stat?.state, { active: 'Active', disabled: 'Désactivée', disabled_planning: 'Désactivée par la planification',
       failed: 'Indisponible', dfs: 'Sélection du canal', acs: 'Sélection du canal', scanning: 'Analyse des canaux' }),
   });

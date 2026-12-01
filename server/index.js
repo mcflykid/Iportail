@@ -1086,11 +1086,11 @@ export function creerApplication(opts = {}) {
         return repondreJson(res, 200, donnees, { 'Cache-Control': 'no-store' });
       } catch (e) { return repondreErreur(res, e.statut === 404 ? 404 : 503); }
     }
-    if (chemin === '/admin/api/prive/freebox/wifi') {
+    if (chemin === '/admin/api/prive/freebox/wifi' || chemin === '/admin/api/prive/freebox/wifi/occupation') {
       if (req.method !== 'GET') { res.setHeader('Allow', 'GET'); return repondreErreur(res, 405); }
       if (parametres.size) return repondreErreur(res, 400);
       try {
-        const wifi = await privees.lireFreeboxNative?.('wifi-app');
+        const wifi = await privees.lireFreeboxNative?.(chemin.endsWith('/occupation') ? 'wifi-occupation' : 'wifi-app');
         return repondreJson(res, 200, wifi ?? { cartes: [] }, { 'Cache-Control': 'no-store' });
       } catch { return repondreErreur(res, 503); }
     }
