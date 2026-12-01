@@ -144,6 +144,10 @@ body .serveur-fenetre.fenetre-portail :is(h1, h2, main)[tabindex="-1"]:focus-vis
   .srv-zone:has(.srv-tuiles) .srv-tuiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .srv-zone .srv-groupe .srv-tuiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+/* Largeur intermédiaire : l'activité forme un carré 2 × 2 et l'annexe reprend les mêmes pistes, bords alignés. */
+@container serveur (min-width: 441px) and (max-width: 759px) {
+  .srv-activite, .srv-annexe { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @container serveur (max-width: 440px) {
   .srv-synthese { grid-template-columns: auto minmax(0, 1fr); padding: 14px; }
   .srv-demo { grid-column: 1 / -1; justify-self: start; }

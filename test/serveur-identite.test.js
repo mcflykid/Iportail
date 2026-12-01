@@ -59,5 +59,7 @@ test('Serveur porte l’ardoise de son étude, lisible en clair et en sombre, su
     assert.ok(fond, `fond de synthèse ${etat}`);
     assert.ok(ratio(texte, fond) >= 4.5, `synthèse ${etat} : ${texte} sur ${fond}`);
   }
+  // Largeur intermédiaire : activité et annexe partagent les mêmes deux pistes (2 × 2 puis 2), sans tuile orpheline.
+  assert.match(css, /@container serveur \(min-width: 441px\) and \(max-width: 759px\) \{\s*\.srv-activite, \.srv-annexe \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); \}/);
   assert.doesNotMatch(css, /#00697a|#00788c|#5fd3e6/i, 'plus aucun bleu-vert de l’ancienne console');
 });
