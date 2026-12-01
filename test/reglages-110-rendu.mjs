@@ -89,7 +89,7 @@ try {
     }
     const clic = (selecteur) => evaluer(`document.querySelector(${JSON.stringify(selecteur)}).click()`);
     const rubrique = async (id) => {
-      await clic(`#ios-groupes [data-destination="${id}"]`);
+      await clic(`.ios-liste-col [data-destination="${id}"]`);
       await pause(415);
     };
     const dimensions = (width, height) => envoyer('Emulation.setDeviceMetricsOverride', {

@@ -27,7 +27,7 @@ const PARENTS = { informations: 'general', langue: 'general', reinitialisation: 
   texte: 'accessibilite', echeances: 'securite', airvpn: 'securite', pages: 'accueil', dock: 'accueil' };
 const TITRES = { general: 'Général', accessibilite: 'Accessibilité', apparence: 'Apparence',
   accueil: 'Écran d’accueil', multitache: 'Multitâche et fenêtres', recherche: 'Recherche',
-  journal: 'Journal', notifications: 'Notifications', activite: 'Activité', securite: 'Code et sécurité', apps: 'Apps',
+  journal: 'Journal', notifications: 'Notifications', activite: 'Activité', securite: 'Compte et sécurité', apps: 'Apps',
   conteneurs: 'Conteneurs', pages: 'Pages', dock: 'Dock',
   langue: 'Langue et région', reinitialisation: 'Réinitialiser',
   verre: 'Verre', programmation: 'Options d’apparence automatique', informations: 'Informations', credits: 'Crédits', mentions: 'Mentions légales', animation: 'Animation',
@@ -138,6 +138,7 @@ const TRACES = {
   camera: ['M3 6h13v12H3z M16 10l5-3v10l-5-3'],
   'appareil-reseau': ['M5 5h14v14H5z M9 9h6v6H9zM3 9h2m-2 6h2m14-6h2m-2 6h2'],
   redemarrer: ['M3 12a9 9 0 1 1 2.6 6.4', 'M3 4v8h8'],
+  liste: ['M9 6h11M9 12h11M9 18h11', 'M4 6h.01M4 12h.01M4 18h.01'],
 };
 const pictogramme = (nom, couleur) => el('span', { classe: 'ios-pict', style: null, 'data-c': couleur },
   svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, TRACES[nom].map((d) => svg('path', { d }))));
@@ -180,8 +181,10 @@ export function creerFenetre(ctx) {
     ['general', 'roue', 'gris', 2], ['accessibilite', 'acces', 'bleu', 2],
     ['apparence', 'contraste', 'noir', 2], ['accueil', 'grille', 'bleu', 2],
     ['multitache', 'pages', 'bleu', 2], ['recherche', 'loupe', 'gris', 2],
-    ['notifications', 'cloche', 'rouge', 3],
-    ['securite', 'cadenas', 'rouge', 4], ['journal', 'cadenas', 'bleu', 4], ['apps', 'grille', 'violet', 5], ['conteneurs', 'dock', 'bleu', 5],
+    ['notifications', 'cloche', 'rouge', 3], ['activite', 'activite', 'violet', 3],
+    // Compte et sécurité s’ouvre par la carte Administrateur (comme le compte en tête de Réglages Système) :
+    // groupe 1, montré seulement dans les résultats de recherche.
+    ['securite', 'cadenas', 'rouge', 1], ['journal', 'liste', 'bleu', 4], ['apps', 'grille', 'violet', 5], ['conteneurs', 'dock', 'bleu', 5],
   ].map(([id, pict, couleur, groupe]) => ({ id, titre: TITRES[id], pict, couleur, groupe }));
   let retourTexte = PARENTS.texte;
   let appCourante = null;                       // sous-page « Apps » : null (liste), l'identifiant d'une app ou « module:<id> » (fiche du catalogue)
@@ -1414,20 +1417,29 @@ export function creerFenetre(ctx) {
       if (bouton.isConnected) { retour.textContent = 'Déconnexion impossible. Réessayez.'; groupe.append(retour); }
     } finally { bouton.disabled = false; }
   }
+  // Carte Administrateur en tête, comme le compte de Réglages Système : elle ouvre Compte et sécurité
+  // (où se trouve « Se déconnecter »). L’interrupteur des pages privées la suit : il sert tous les jours.
+  function carteAdministrateur() {
+    const pagesPrivees = interrupteur(ctx.privees(), (v) => {
+      ctx.setPrivees(v);
+      if (sectionPrivee(courante) || courante === 'conteneurs') afficher(); else majListe();
+      racine.querySelector('.compte-bloc [role="switch"]')?.focus();
+    });
+    return el('div', { classe: 'compte-bloc' },
+      carteCompte({ connecte: true, nom: ctx.nomAdministrateur, ouvrir: () => aller('securite'), choisie: !recherche.trim() && sectionCourante() === 'securite' }),
+      groupe(null, [ligne({ pict: 'oeil', couleur: 'bleu', titre: 'Pages privées', controle: pagesPrivees })]));
+  }
   function liste() {
     const q = recherche.trim();
     const valeurs = valeursCategories(ctx.modele(), ctx.conteneursConnus().length, document.body.classList.contains('sombre'));
     const visibles = (q ? indexe : SECTIONS).filter((s) => (s.id !== 'airvpn' || moduleDisponible('airvpn')) && (!sectionPrivee(s.id) || sectionsPriveesVisibles()) && correspondRecherche(q, s.titre, s.sous, MOTS[s.id], valeurs[s.id]));
-    const groupes = [2, 3, 4, 5, 6].map((g) => {
+    const groupes = (q ? [1, 2, 3, 4, 5, 6] : [2, 3, 4, 5, 6]).map((g) => {
       const lignes = visibles.filter((s) => s.groupe === g).map((s) =>
         ligne({ pict: s.pict, couleur: s.couleur, titre: s.titre, sousTitre: s.sous,
           chevron: true, destination: s.id,
           choisie: s.id === courante || (!q && s.id === sectionCourante()), onclick: () => aller(s.id) }));
       return lignes.length ? groupe(null, lignes) : null;
     });
-    // Interrupteur d'affichage des pages privées : en tête de la liste (il sert tous les jours), pas caché dans « Code et sécurité ».
-    if (!q || correspondRecherche(q, 'Pages privées')) groupes.unshift(groupe(null, [ligne({ pict: 'oeil', couleur: 'bleu', titre: 'Pages privées',
-      controle: interrupteur(ctx.privees(), (v) => { ctx.setPrivees(v); if (sectionPrivee(courante) || courante === 'conteneurs') afficher(); else majListe(); racine.querySelector('#ios-groupes input')?.focus(); }) })]));
     // La rubrique Réseau n’est plus dans Réglages : la recherche mène à la carte du réseau de l’app Freebox.
     if (q && sectionsPriveesVisibles() && moduleDisponible('freebox') && correspondRecherche(q, 'Réseau', 'Freebox', 'appareils Wi-Fi Ethernet topologie carte branches')) {
       groupes.push(groupe(null, [ligne({ pict: 'reseau', couleur: 'violet', titre: 'Réseau', sousTitre: 'Dans Freebox', chevron: true, destination: 'freebox-reseau',
@@ -1490,7 +1502,8 @@ export function creerFenetre(ctx) {
       racine.querySelector(`.ios-detail-contenu [data-destination="${enfant}"]`)?.focus({ preventScroll: true });
     } else {
       detailOuvert = false; afficher();
-      racine.querySelector(`#ios-groupes [data-destination="${courante}"]`)?.focus({ preventScroll: true });
+      // Toute la barre latérale : Compte et sécurité s’ouvre par la carte Administrateur, hors de #ios-groupes.
+      racine.querySelector(`.ios-liste-col [data-destination="${courante}"]`)?.focus({ preventScroll: true });
     }
   }
   function afficher() {
@@ -1504,13 +1517,23 @@ export function creerFenetre(ctx) {
     champ.addEventListener('input', () => { recherche = champ.value; majListe(); });
     champ.addEventListener('keydown', (e) => {
       if (e.key !== 'ArrowDown') return;
-      e.preventDefault(); racine.querySelector('#ios-groupes button, #ios-groupes input')?.focus();
+      e.preventDefault(); racine.querySelector('.ios-liste-col button.compte-portail, #ios-groupes button')?.focus();
     });
     const colonneListe = el('nav', { classe: 'ios-liste-col', 'aria-label': 'Catégories des réglages' },
       el('div', { classe: 'ios-navigation-haut' }, el('div', { classe: 'ios-statut' }, el('b', { texte: 'Réglages Iportail' })),
         el('label', { classe: 'ios-recherche-cadre' }, pictogramme('loupe', 'rien'), champ)),
-      carteCompte({ connecte: true, nom: ctx.nomAdministrateur, action: e => deconnecter(e.currentTarget) }),
+      carteAdministrateur(),
       el('div', { classe: 'ios-liste-groupes', id: 'ios-groupes' }, liste()));
+    // Flèches haut et bas d’une rubrique à l’autre, comme la liste de Réglages Système ; Tab reste disponible.
+    colonneListe.addEventListener('keydown', (e) => {
+      // Un événement déjà traité (flèche bas depuis la recherche, qui a placé le focus sur la carte) ne doit pas avancer encore.
+      if (e.defaultPrevented || e.key !== 'ArrowDown' && e.key !== 'ArrowUp' || e.altKey || e.ctrlKey || e.metaKey) return;
+      const lignes = [...colonneListe.querySelectorAll('button.compte-portail, #ios-groupes [data-destination]')];
+      const i = lignes.indexOf(document.activeElement);
+      if (i < 0) return;
+      e.preventDefault();
+      lignes[(i + (e.key === 'ArrowDown' ? 1 : -1) + lignes.length) % lignes.length].focus();
+    });
     if (courante === 'mentions' || courante === 'credits') {
       if (informationsLegales?.page !== courante) {
         informationsLegales = { page: courante, panneau: contenuInformations(courante, { retour, parent: TITRES.informations }) };
