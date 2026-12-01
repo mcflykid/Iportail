@@ -33,6 +33,24 @@ DATA_DIR="$VOLUME_A_RESTAURER" node outils/sauvegarde-volume.mjs restaurer "$ARC
 
 La restauration vérifie l’authenticité de l’archive, l’empreinte de chaque fichier, SQLite et la clé du coffre avant de rendre le volume disponible. Une destination existante bloque l’opération. En cas d’erreur d’E/S après la publication, contrôler la présence de la destination avant toute relance.
 
+## Répéter une restauration hors production
+
+Préparez un espace temporaire privé, distinct de tout volume Iportail. Avec l’image disponible localement, relevez son identifiant immuable comme pour la sauvegarde. Dans un terminal local, sélectionnez l’archive et ses clés. Si l’installation utilise Fichiers, renseignez `FICHIERS_RACINE` avec la racine du montage d’exercice. Fournissez aussi `COFFRE_CLE_FICHIER` si la clé d’origine était montée séparément.
+
+```sh
+TMPDIR="$ESPACE_PRIVE_D_EXERCICE" node outils/repeter-restauration.mjs "$ARCHIVE" "$CLE_SAUVEGARDE" "$IMAGE_ORIGINE"
+```
+
+Le contrôle restaure une copie privée, compare l’identifiant fourni à celui de l’archive, vérifie les fichiers, SQLite et le coffre, puis efface la copie. Si une racine Fichiers est déclarée, il contrôle qu’elle est accessible en lecture. Vérifiez séparément que chaque montage d’exercice correspond au contenu attendu. La commande ne démarre pas le portail et n’utilise pas `DATA_DIR` comme destination. Après un arrêt forcé de l’outil ou de la machine, inspectez l’espace privé pour repérer les dossiers `iportail-exercice-*` avant de réessayer.
+
+Pour vérifier la reconnexion avec un second facteur, jouez le scénario local sur un compte généré pour l’essai. Ce test ouvre uniquement une écoute de boucle locale, exige un nouveau code à six chiffres, puis ferme l’écoute et retire la copie.
+
+```sh
+node --test --test-name-pattern='second facteur' test/exercice-restauration.test.js
+```
+
+Cette recette vérifie le parcours d’un compte fictif. Pour refaire un essai manuel, utilisez une nouvelle archive d’un compte de démonstration et la procédure « Restaurer et reprendre avec l’image d’origine » dans un environnement isolé. Ouvrez l’administration sur la boucle locale, sans réutiliser de cookie, puis vérifiez que le mot de passe seul est refusé et qu’un code à six chiffres valide ouvre une session.
+
 ## Espace et fichiers temporaires
 
 Prévoir l’espace pour l’archive (jusqu’à la taille des données plus l’inventaire), pour la restauration dans le dossier parent du nouveau volume, et pour les copies SQLite en cours de sauvegarde. SQLite utilise un dossier privé sous `TMPDIR` ou l’emplacement temporaire système. Choisir un emplacement temporaire protégé et hors du volume, avec assez d’espace pour la copie de travail et les instantanés SQLite. Après un arrêt brutal, des dossiers privés `.iportail-sqlite-*`, `.iportail-archive-*` ou `.iportail-restauration-*` peuvent subsister. Vérifier que l’outil est arrêté avant de traiter ces restes comme des données privées.
