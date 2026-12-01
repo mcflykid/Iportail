@@ -1,6 +1,7 @@
 import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
 import { api } from '/app/connexion.js';
 import { el, svg } from '/app/dom.js';
+import { creerVueCapteurs } from './serveur-capteurs.js';
 import { SEUILS_JAUGE, debit, degres, duree, lireServeur, octets, pct, rubriques, sante, tonJauge } from './serveur-modele.js';
 
 const HEURE = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'Europe/Paris' });
@@ -71,6 +72,7 @@ export async function ouvrirApp({ autorise = () => document.body.classList.conta
 
   let vue = 'chargement', donnees = null, rubrique = 'apercu', origineDetail = false, declencheur = null, lu = null, generation = 0, minuterie;
   const boutons = new Map();
+  const capteurs = creerVueCapteurs(dialogue);
 
   function synchroniserOnglets(liste) {
     boutons.clear();
@@ -177,6 +179,7 @@ export async function ouvrirApp({ autorise = () => document.body.classList.conta
   function pageMateriel(s) {
     const temperatures = s.disques.filter((d) => d.temperature !== null);
     return [
+      !s.demo && groupe('Températures par capteur', 'mat-capteurs', capteurs.noeud),
       groupe('Températures des disques', 'mat-temp', temperatures.length ? el('dl', { classe: 'srv-infos' },
         temperatures.map((d) => ligneInfo('Disque ' + d.position + (d.modele ? ' · ' + d.modele : ''), degres(d.temperature), TONS[d.etat]))) : indisponible('Aucune sonde de disque remontée.')),
       groupe('Ventilation', 'mat-vent', s.ventilation.length ? el('dl', { classe: 'srv-infos' },
@@ -208,6 +211,7 @@ export async function ouvrirApp({ autorise = () => document.body.classList.conta
     dialogue.dataset.vue = vue;
     corps.setAttribute('aria-busy', String(vue === 'chargement'));
     if (!s) {
+      capteurs.suivre(false);
       onglets.hidden = true; lecture.hidden = true; retourBouton.hidden = true;
       zone.replaceChildren(vue === 'chargement' ? el('p', { classe: 'srv-indisponible', texte: 'Lecture du serveur…' }) : pageErreur());
       if (focus === 'titre' || dedans) (zone.querySelector('h2') ?? titre).focus({ preventScroll: true });
@@ -220,6 +224,7 @@ export async function ouvrirApp({ autorise = () => document.body.classList.conta
     retourBouton.hidden = !(origineDetail && rubrique !== 'apercu');
     titre.textContent = rubrique === 'apercu' ? s.nom : liste.find((r) => r.id === rubrique).libelle;
     zone.replaceChildren(...[].concat(PAGES[rubrique](s)).filter(Boolean));
+    capteurs.suivre(rubrique === 'materiel' && !s.demo);
     lecture.textContent = [lu ? 'Lu à ' + HEURE.format(lu) : null,
       vue === 'perime' ? 'Dernière lecture conservée : le serveur ne répond plus' : null, s.demo ? 'Données de démonstration' : null].filter(Boolean).join(' · ');
     lecture.dataset.ton = vue === 'perime' ? 'attention' : 'info';
@@ -268,7 +273,7 @@ export async function ouvrirApp({ autorise = () => document.body.classList.conta
   actualiser.addEventListener('click', () => void charger());
 
   document.body.append(dialogue);
-  dialogue.addEventListener('close', () => { generation++; clearInterval(minuterie); dialogue.remove(); }, { once: true });
+  dialogue.addEventListener('close', () => { generation++; clearInterval(minuterie); capteurs.suivre(false); dialogue.remove(); }, { once: true });
   equiperFenetre(dialogue, barre, { id: 'serveur', titre: 'Serveur', systeme: 'serveur', privee: true, autorise, source });
   dialogue.showModal();
   rendre('titre');

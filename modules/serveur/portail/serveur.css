@@ -155,3 +155,32 @@ body .serveur-fenetre.fenetre-portail :is(h1, h2, main)[tabindex="-1"]:focus-vis
   .srv-synthese { background: Canvas; color: CanvasText; border: 1px solid CanvasText; }
   .srv-jauge i { background: Highlight; }
 }
+
+.srv-capteurs {
+  min-inline-size: 0;
+  display: grid;
+  gap: var(--espace-2);
+  padding: var(--espace-3);
+  border: 1px solid var(--sv-filet);
+  border-radius: var(--rayon-groupe);
+  background: var(--sv-surface);
+}
+.srv-choix-capteurs { display: flex; flex-wrap: wrap; align-items: end; gap: var(--espace-2); }
+.srv-choix-capteurs label { display: grid; gap: var(--espace-1); min-inline-size: 0; color: var(--sv-secondaire); }
+.srv-choix-capteurs label:first-child { flex: 1 1 12rem; }
+.srv-choix-capteurs select {
+  min-inline-size: 0;
+  min-block-size: 44px;
+  max-inline-size: 100%;
+  padding-inline: var(--espace-2);
+  border: 1px solid var(--sv-filet);
+  border-radius: var(--rayon-commande);
+  background: var(--sv-surface);
+  color: var(--sv-texte);
+  font: inherit;
+}
+.srv-capteurs [role=status]:empty { position: absolute; clip-path: inset(50%); }
+.srv-trace-capteur:empty { display: none; }
+.srv-trace-capteur .stats-trace { block-size: clamp(8rem, 27vw, 18rem); }
+.srv-reperes-capteur { display: flex; justify-content: space-between; gap: var(--espace-2); }
+.srv-resume-capteur, .srv-reperes-capteur { margin: 0; color: var(--sv-secondaire); font-size: .875rem; }
