@@ -8,7 +8,7 @@ WORKDIR /sources
 RUN node /telecharger-sources-go2rtc.mjs \
     && tar -xzf /go2rtc-1.9.15.tar.gz --strip-components=1 \
     && echo '31d7520f98478f37e222a2adbbddc73bdd1ea61605b58790e27b00fe183f10b5  pkg/rtsp/client.go' | sha256sum -c - \
-    && node /corriger-go2rtc-rtsp.mjs pkg/rtsp/client.go
+    && node /corriger-go2rtc-rtsp.mjs pkg/rtsp/client.go pkg/tcp/dial.go
 
 # Index officiel Go commun à Linux amd64 et arm64. Construction classique de Docker.
 FROM golang:1.27-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS compilation-go2rtc

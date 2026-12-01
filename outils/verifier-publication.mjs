@@ -19,7 +19,7 @@ const MOTIFS = [
 // Ces valeurs documentent les plages réservées et les mentions des composants distribués.
 function exempleReconnu(nom, categorie, valeur) {
   if (categorie === 'adresse du réseau local') {
-    return ['server/prive/sources/mesures.js', 'modules/actualites/serveur/reseau.js'].includes(nom) &&
+    return ['server/prive/sources/mesures.js', 'server/prive/sources/destinations.js', 'modules/actualites/serveur/reseau.js'].includes(nom) &&
       ['10.0.0.0', '172.16.0.0', '192.168.0.0'].includes(valeur);
   }
   if (categorie !== 'adresse de courriel') return false;

@@ -46,7 +46,7 @@ test('l’accès API n’expose jamais une clé : seulement son état', () => {
   const d = mkdtempSync(join(tmpdir(), 'acces-'));
   try {
     const coffre = creerCoffre({ dossier: d, env: {} });
-    const acces = creerAcces({ coffre, env: { RADARR_API_KEY: 'depuis-le-env', RADARR_URL: 'http://radarr:7878' } });
+    const acces = creerAcces({ coffre, env: { RADARR_API_KEY: 'depuis-le-env', RADARR_URL: 'http://radarr:7878', SONARR_URL_ORIGINES: 'http://sonarr:8989' } });
     assert.equal(acces.etat().radarr.find((c) => c.id === 'cle').etat, 'serveur');
     acces.ecrire('sonarr', { url: 'http://sonarr:8989', cle: SECRET });
     const etat = acces.etat().sonarr;
@@ -66,9 +66,10 @@ test('une adresse et une clé saisies passent tout de suite du mode démonstrati
   try {
     const coffre = creerCoffre({ dossier: d, env: {} });
     const appels = [];
-    const sources = creerSourcesPrivees({ env: {}, journal() {}, coffre, appelerHttp: async (url) => { appels.push(String(url)); return new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } }); } });
+    const env = { SONARR_URL_ORIGINES: 'http://sonarr.invalid:8989' };
+    const sources = creerSourcesPrivees({ env, journal() {}, coffre, appelerHttp: async (url) => { appels.push(String(url)); return new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } }); } });
     assert.equal((await sources.lire('service', 'sonarr')).demo, true);
-    creerAcces({ coffre, env: {} }).ecrire('sonarr', { url: 'http://sonarr.invalid:8989', cle: SECRET });
+    creerAcces({ coffre, env }).ecrire('sonarr', { url: 'http://sonarr.invalid:8989', cle: SECRET });
     await assert.rejects(sources.lire('service', 'sonarr'), (e) => e.statut === 503 || appels.length > 0, 'la source tente maintenant le vrai service');
     assert.ok(appels.every((u) => !u.includes(SECRET)), 'la clé ne passe jamais dans une adresse');
   } finally { rmSync(d, { recursive: true, force: true }); }
@@ -77,7 +78,7 @@ test('une adresse et une clé saisies passent tout de suite du mode démonstrati
 test('route privée : écrire un accès demande une session, ne renvoie jamais la clé et la range chiffrée', async () => {
   const d = mkdtempSync(join(tmpdir(), 'route-'));
   const journaux = [];
-  const app = creerApplication({ dossierDonnees: d, env: { EXIGER_2FA: '0' }, role: 'prive', journal: (m) => journaux.push(m) });
+  const app = creerApplication({ dossierDonnees: d, env: { EXIGER_2FA: '0', SONARR_URL_ORIGINES: 'http://sonarr:8989' }, role: 'prive', journal: (m) => journaux.push(m) });
   const base = await new Promise((ok) => app.admin.listen(0, '127.0.0.1', () => ok(`http://127.0.0.1:${app.admin.address().port}`)));
   const MDP = 'un-mot-de-passe-de-test-solide';
   try {
@@ -195,7 +196,7 @@ test('révéler une clé : clé du coffre ou de la configuration du serveur, jam
   const d = mkdtempSync(join(tmpdir(), 'acces-'));
   try {
     const coffre = creerCoffre({ dossier: d, env: {} });
-    const acces = creerAcces({ coffre, env: { RADARR_API_KEY: 'depuis-le-env', RADARR_URL: 'http://radarr:7878' } });
+    const acces = creerAcces({ coffre, env: { RADARR_API_KEY: 'depuis-le-env', RADARR_URL: 'http://radarr:7878', SONARR_URL_ORIGINES: 'http://sonarr:8989' } });
     acces.ecrire('sonarr', { url: 'http://sonarr:8989', cle: SECRET });
     assert.equal(acces.reveler('sonarr', 'cle'), SECRET);
     assert.equal(acces.reveler('sonarr', 'url'), null);       // pas un secret : il s'affiche déjà, masqué, dans Réglages

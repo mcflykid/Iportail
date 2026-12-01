@@ -1,4 +1,4 @@
-import { request as httpsRequest } from 'node:https';
+import { creerTransportPrive } from './destinations.js';
 import { creerLecteurDsm } from './synology-native.js';
 import { clientBrut, configurerSecret, ouvrirService, LIMITE_JSON } from './http.js';
 import { lireStockageSynology } from '../../supervision/synology.js';
@@ -128,40 +128,11 @@ const ADAPTATEURS = {
   synology: { lire: synology, cle: 'synology-sid', entete: 'Cookie', prefixe: 'id=' },
 };
 
-// Appel HTTPS vers un appareil du réseau local (compatibilité avec les ponts Hue) : seulement vers une adresse privée.
-export function appelerReseauLocal(url, options = {}) {
-  return new Promise((resoudre, rejeter) => {
-    const u = new URL(url);
-    if (u.protocol !== 'https:' || !/^(?:192\.168|10|172\.(?:1[6-9]|2\d|3[01]))\./.test(u.hostname)) { rejeter(new Error('Adresse non locale')); return; }
-    const requete = httpsRequest(u, { method: options.method || 'GET', headers: options.headers, rejectUnauthorized: false, signal: options.signal }, (r) => {
-      if (Number(r.headers['content-length']) > LIMITE_JSON) {
-        r.destroy(); rejeter(new Error('Réponse trop volumineuse')); return;
-      }
-      const morceaux = [];
-      let taille = 0;
-      r.on('data', (m) => {
-        taille += m.length;
-        if (taille > LIMITE_JSON) { r.destroy(); rejeter(new Error('Réponse trop volumineuse')); }
-        else morceaux.push(m);
-      });
-      r.on('error', rejeter);
-      r.on('end', () => {
-        // Ce gestionnaire d'événement est hors de la promesse : une exception levée ici arrêterait tout le processus
-        // (site public compris). Un appareil hostile peut répondre 205 ou 600, que le constructeur Response refuse.
-        // On rejette donc les statuts hors de 200 à 599, on donne un corps nul aux statuts « sans corps »
-        // (204, 205, 304) et on transforme toute autre erreur de construction en rejet.
-        try {
-          if (!Number.isInteger(r.statusCode) || r.statusCode < 200 || r.statusCode > 599) { rejeter(new Error('Réponse invalide')); return; }
-          const entetes = new Headers();
-          for (const [k, v] of Object.entries(r.headers)) { if (Array.isArray(v)) v.forEach((x) => entetes.append(k, x)); else if (v != null) entetes.set(k, String(v)); }
-          resoudre(new Response([204, 205, 304].includes(r.statusCode) ? null : Buffer.concat(morceaux), { status: r.statusCode, headers: entetes }));
-        } catch { rejeter(new Error('Réponse invalide')); }
-      });
-    });
-    requete.on('error', rejeter);
-    if (options.body) requete.write(options.body);
-    requete.end();
-  });
+// Le pont Hue est une destination locale HTTPS. Un certificat privé peut être fourni côté serveur.
+export async function appelerReseauLocal(url, options = {}, ca) {
+  const cible = new URL(url);
+  if (cible.protocol !== 'https:') throw new Error('HTTPS local requis');
+  return creerTransportPrive(cible, { ca, localeSeulement: true })(cible, options);
 }
 
 // Dockhand et Synology : connexion avec utilisateur + mot de passe (comme Homepage). Le cookie de session reste en mémoire, jamais affiché.
@@ -169,7 +140,7 @@ export function creerLecteurConnecte(nom, env, appelerHttp, lecteur = ADAPTATEUR
   if (nom === 'synology') return creerLecteurDsm(env, lecteur, appelerHttp);
   const adresse = env[nom.toUpperCase() + '_URL'], utilisateur = env[nom.toUpperCase() + '_USERNAME'], motdepasse = env[nom.toUpperCase() + '_PASSWORD'];
   if (!adresse || !utilisateur || !motdepasse) return null;
-  const client = clientBrut(adresse, appelerHttp ?? fetch);
+  const client = clientBrut(adresse, appelerHttp);
   const connexions = {
     async dockhand(signal) {
       const { headers } = await client.lire('/api/auth/login', { corps: JSON.stringify({ username: utilisateur, password: motdepasse }),

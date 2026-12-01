@@ -1,3 +1,4 @@
+import { epinglerDestination, origineAutorisee } from './destinations.js';
 // Relais vidéo enfant, attaché à la boucle locale du conteneur.
 import { randomBytes } from 'node:crypto';
 import { setTimeout as attendre } from 'node:timers/promises';
@@ -44,15 +45,25 @@ export function configGo2rtcEmbarque(sources, port = 1986, motPasse) {
 }
 
 export function creerProcessusGo2rtc({ binaire, sources, port = 1986, journal = () => {}, lancer = spawn,
-  appeler = fetch, verifier = lancer === spawn, maintenant = Date.now } = {}) {
+  appeler = fetch, verifier = lancer === spawn, maintenant = Date.now, epingler = lancer === spawn } = {}) {
   if (!binaire || !isAbsolute(binaire)) throw note(503);
   const motPasse = randomBytes(24).toString('hex');
   const entetes = Object.freeze({ Authorization: 'Basic ' + Buffer.from('portail:' + motPasse).toString('base64') });
-  const config=configGo2rtcEmbarque(sources,port,motPasse), origine='http://127.0.0.1:'+port;
+  configGo2rtcEmbarque(sources,port,motPasse);
+  const origine='http://127.0.0.1:'+port;
   let dossier, enfant, preparation, ferme=false, pret=false, prochainEssai=0, echecs=0, debut=0;
   const miseEnRoute=async()=>{
     if (ferme || maintenant()<prochainEssai) throw note(503);
     if (!dossier) {
+      const cibles = epingler ? Object.fromEntries(await Promise.all(Object.entries(sources).map(async ([id, adresse]) => {
+        const url = new URL(adresse);
+        const pin = await epinglerDestination(url, { localeSeulement: true });
+        // Pour RTSPS, conserver le nom du certificat. Le relais résout et épingle à nouveau avant sa connexion.
+        if (url.protocol === 'rtsp:') url.hostname = pin.family === 6 ? `[${pin.address}]` : pin.address;
+        return [id, url.href];
+      }))) : sources;
+      if (ferme) throw note(503);
+      const config = configGo2rtcEmbarque(cibles, port, motPasse);
       dossier=await mkdtemp(join(tmpdir(),'nexus-go2rtc-'));
       await writeFile(join(dossier,'go2rtc.yaml'),config,{mode:0o600,flag:'wx'});
     }
@@ -125,7 +136,8 @@ export function creerGo2rtcPortail({ env = process.env, coffre, cameras, journal
   const sources = Object.fromEntries(cameras.map((nom) => {
     if (!NOM.test(nom)) throw note(503);
     const cle = 'CAMERA_' + nom.toUpperCase() + '_RTSP';
-    return [nom, coffre?.lire(cle) ?? env[cle]];
+    const adresse = coffre?.lire(cle) ?? env[cle];
+    return [nom, origineAutorisee(env, cle, adresse, ['rtsp:', 'rtsps:']) ? adresse : undefined];
   }).filter(([, adresse]) => adresse));
   if (!Object.keys(sources).length) return null;
   // Le binaire amont suit les réponses RTSP 301/302 et peut retransmettre les identifiants.

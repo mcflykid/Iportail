@@ -10,6 +10,12 @@ Avec Node.js 22.13 ou ultérieur, exécuter `npm run dev` depuis la racine, puis
 
 Le [guide d’installation](docs/installation.md) décrit le lancement local avec Compose, la création du compte administrateur et la conservation des données. La [référence des variables](docs/variables-environnement.md) couvre les intégrations facultatives et les paramètres de déploiement.
 
+### Destinations des services privés
+
+Pour chaque intégration native, déclarer l’adresse en configuration serveur avec sa variable `*_URL`. Pour autoriser sa saisie dans Réglages, ajouter au besoin la liste d’origines exactes dans `*_URL_ORIGINES`, par exemple `SONARR_URL_ORIGINES=http://sonarr:8989`. La liste contient le protocole, l’hôte et le port. Elle ne contient ni clé ni mot de passe. Pour une installation existante, déclarer les origines de ses accès avant la mise à jour. Pour les caméras, utiliser `CAMERA_<NOM>_RTSP` ou `CAMERA_<NOM>_RTSP_ORIGINES`.
+
+Les clients résolvent et contrôlent les adresses avant d’ouvrir les connexions. Les noms LAN déclarés côté serveur restent utilisables. Le pont Hue peut utiliser une autorité privée fournie dans `HUE_CA_FICHIER`. L’empreinte DSM reste configurable par `SYNOLOGY_CERT_SHA256`. Réserver les flux RTSP sans TLS au réseau des caméras.
+
 ## Vérifier le projet
 
 `npm test` exécute les tests du portail et des modules. Les essais en navigateur requièrent Chromium. Les modèles de workflows fournis dans `outils/ci/` sont des références pour une installation qui souhaite les activer.
