@@ -8,6 +8,11 @@ export const PAS = 5 * 60 * 1000;
 const JOUR = 24 * 60 * 60 * 1000;
 const RETENTION = 30 * JOUR;
 const RETENTION_ENVOIS = 7 * JOUR;
+// Processeur par conteneur (décision du propriétaire, 1er décembre 2026) : 24 h de relevés, 48 conteneurs au plus par relevé,
+// rien d’autre que le nom Docker et le pourcentage de processeur.
+export const MAX_CPU_CONTENEURS = 48;
+export const NOM_CONTENEUR = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/;
+const RETENTION_CPU_CONTENEURS = JOUR;
 
 function preparerEnvois(db) {
   db.exec(`CREATE TABLE IF NOT EXISTS envois (
@@ -58,6 +63,10 @@ export function ouvrirStockage(fichier) {
       CREATE TABLE IF NOT EXISTS inventaire_maintenance (
         id INTEGER PRIMARY KEY CHECK(id = 1), valeur TEXT NOT NULL CHECK(length(valeur) <= 32768)
       ) STRICT;
+      CREATE TABLE IF NOT EXISTS cpu_conteneurs (
+        date INTEGER NOT NULL, nom TEXT NOT NULL CHECK(length(nom) BETWEEN 1 AND 128),
+        cpu REAL NOT NULL CHECK(cpu >= 0 AND cpu <= 100000), PRIMARY KEY (date, nom)
+      ) STRICT, WITHOUT ROWID;
     `);
     db.exec('BEGIN IMMEDIATE');
     preparerEnvois(db);
@@ -100,6 +109,8 @@ export function ouvrirStockage(fichier) {
     DO UPDATE SET dernier=MAX(dernier, excluded.dernier)
   `);
   const purgerMesures = db.prepare('DELETE FROM mesures WHERE date <= ?');
+  const ajouterCpu = db.prepare('INSERT OR REPLACE INTO cpu_conteneurs VALUES (?, ?, ?)');
+  const purgerCpu = db.prepare('DELETE FROM cpu_conteneurs WHERE date <= ?');
   const purgerEnvois = db.prepare('DELETE FROM envois WHERE date <= ?');
   const purgerLimites = db.prepare('DELETE FROM limites WHERE jusqua <= ?');
   const lireEtat = db.prepare('SELECT valeur FROM etats_supervision WHERE nom=?');
@@ -125,6 +136,16 @@ export function ouvrirStockage(fichier) {
     fermer: () => db.close(),
     dernier: () => dernier.get().date,
     ajouter: (date, mesures) => ajouter.run(date, JSON.stringify(mesures)),
+    // Liste [[nom, pourcentage], …] : noms Docker valides, valeurs finies et positives ; 48 premiers par ordre alphabétique.
+    ajouterCpuConteneurs(date, liste) {
+      if (!Number.isSafeInteger(date) || !Array.isArray(liste)) return 0;
+      const valides = [...new Map(liste.filter((e) => Array.isArray(e) && typeof e[0] === 'string' && NOM_CONTENEUR.test(e[0])
+        && typeof e[1] === 'number' && Number.isFinite(e[1]) && e[1] >= 0 && e[1] <= 100000)
+        .map(([nom, cpu]) => [nom, Math.round(cpu * 100) / 100]))]
+        .sort(([a], [b]) => a.localeCompare(b)).slice(0, MAX_CPU_CONTENEURS);
+      for (const [nom, cpu] of valides) ajouterCpu.run(date, nom, cpu);   // appelé dans la transaction du cycle
+      return valides.length;
+    },
     historique(debut, fin = Number.MAX_SAFE_INTEGER) {
       return lire.all(debut, fin).reverse().map(({ date, valeurs }) => ({ date, ...JSON.parse(valeurs) }));
     },
@@ -168,6 +189,7 @@ export function ouvrirStockage(fichier) {
     purger(date) {
       centre.purger(date);
       purgerMesures.run(date - RETENTION);
+      purgerCpu.run(date - RETENTION_CPU_CONTENEURS);
       purgerEnvois.run(date - RETENTION_ENVOIS);
       purgerLimites.run(date);
     },

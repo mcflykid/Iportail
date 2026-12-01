@@ -66,6 +66,15 @@ test('les réponses redirigées ne déclenchent aucune seconde requête', async 
   assert.equal(appels, 1);
 });
 
+test('une intégration exclusivement publique refuse même une résolution locale homogène', async () => {
+  const transport = creerTransportPrive(destination, {
+    publiqueSeulement: true,
+    resoudre: async () => [{ address: '10.20.30.40', family: 4 }],
+    https() { assert.fail('Aucune connexion ne doit être ouverte'); },
+  });
+  await assert.rejects(transport(destination), /Destination/);
+});
+
 test('Hue vérifie le certificat du pont joint par IP avec son nom TLS déclaré', async t => {
   const dossier = await mkdtemp(join(tmpdir(), 'iportail-hue-fictif-'));
   t.after(() => rm(dossier, { recursive: true, force: true }));
