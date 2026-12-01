@@ -55,6 +55,14 @@ test('Compte et sécurité tient sur un écran ; mot de passe et coffre ont leur
     assert.ok((await evaluer(TEXTES)).includes('Changer le mot de passe'));
     assert.equal(await evaluer(`document.querySelector('#reglages .ios-retour').getAttribute('aria-label')`), 'Retour à Compte et sécurité');
 
+    // Coffre → Retour : le focus revient sur le lien « Coffre et transfert » (il ne doit pas être masqué pendant le chargement).
+    await ouvrir('securite', 1180, 820);
+    await evaluer(`document.querySelector('#reglages [data-destination="coffre"]').click()`);
+    await attendre(`${TITRE} === 'Coffre et transfert'`);
+    await evaluer(`document.querySelector('#reglages .ios-retour').click()`);
+    await attendre(`${TITRE} === 'Compte et sécurité'`);
+    assert.equal(await evaluer('document.activeElement?.dataset.destination'), 'coffre', 'focus rendu au lien Coffre et transfert');
+
     await ouvrir('coffre', 1180, 820);
     assert.equal(await evaluer(TITRE), 'Coffre et transfert');
     const coffre = await evaluer(`(() => { document.querySelectorAll('#reglages [hidden]').forEach((n) => { n.hidden = false; }); return ${TEXTES}; })()`);

@@ -1298,9 +1298,8 @@ export function creerFenetre(ctx) {
     securite() {
       const secours = el('span', { classe: 'ios-valeur', texte: '…' });
       api('journal-acces').then((r) => { secours.textContent = r.ok ? String(r.donnees.secoursRestants) : 'Indisponible'; });
+      // Toujours visible (et donc focalisable au retour) : sans session protégée, la sous-page explique pourquoi le coffre est indisponible.
       const lienCoffre = lienPage(TITRES.coffre, 'coffre', null, 'cadenas', 'orange');
-      lienCoffre.hidden = true;
-      api('etat').then((r) => { if (r.ok) lienCoffre.hidden = r.donnees.sansAuth || !r.donnees.connecte; });
       function dureeSession() {
         const ligneDuree = ligne({ titre: 'Durée de la session', valeur: '7 jours' });
         ligneDuree.querySelector('.ios-valeur').before(pastilleGeree('Le serveur applique cette durée fixe.'));
