@@ -242,8 +242,11 @@ export function ouvrirCalendrier({ prive = false, autorise = () => true, lire = 
           const numero = jourBouton.querySelector('.cal-numero');
           const dispo = jourBouton.clientHeight - (numero?.offsetHeight ?? 0) - 10;
           const hauteur = (lignes[0].offsetHeight || 14) + 2;
-          const tient = Math.max(1, Math.floor(dispo / hauteur));
+          const tient = Math.max(0, Math.floor(dispo / hauteur));
           if (lignes.length <= tient) continue;
+          // Pas même une ligne sous le numéro (fenêtre basse, texte agrandi) : aucun titre n'est forcé, il déborderait de la case.
+          // Le bouton du jour annonce toujours le nombre de sorties et ouvre leur détail.
+          if (!tient) { for (const l of lignes) l.hidden = true; continue; }
           const garder = Math.max(0, tient - 1);   // une ligne est réservée au « +N »
           lignes.forEach((l, i) => { l.hidden = i >= garder; });
           if (plus) { plus.hidden = false; plus.textContent = '+' + (lignes.length - garder); }
