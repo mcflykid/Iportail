@@ -207,7 +207,7 @@ html:not([data-entree='pointeur']) .dossier-grille .app:focus-visible .tuile { b
    Matière façon iPadOS : verre dépoli (fond translucide + flou), coins très arrondis,
    étiquettes blanches, icônes en « squircle », météo en dégradé bleu.
    ========================================================================== */
-:root { --verre-clair: rgba(255, 255, 255, .56); --verre-sombre: rgba(32, 32, 36, .82); --verre-texte-2: #d1d1d6; --rayon-widget: 27px; }   /* verre sombre plus dense et texte secondaire plus clair : contraste ≥ 4,5 (banc de l'atelier) */
+:root { --verre-clair: rgba(255, 255, 255, .56); --verre-texte-2: #d1d1d6; --rayon-widget: 27px; }   /* texte secondaire plus clair : contraste ≥ 4,5 (banc de l'atelier) */
 .carte {
   border-radius: var(--rayon-widget); background: var(--verre-clair); border: .5px solid rgba(255, 255, 255, .5);
   box-shadow: 0 10px 32px rgba(0, 0, 0, .14), inset 0 .5px 0 rgba(255, 255, 255, .65);
@@ -229,14 +229,14 @@ html:not([data-entree='pointeur']) .dossier-grille .app:focus-visible .tuile { b
 /* ==========================================================================
    Mode sombre (Réglages > Écran d'accueil > Apparence) : verre sombre, textes clairs, fond assombri.
    ========================================================================== */
-body.sombre { color-scheme: dark; --texte: #f2f2f7; --texte-2: #a1a1a6; --verre-clair: rgba(46, 46, 50, .56); --verre-sombre: rgba(18, 18, 22, .62); background: #46524f; }   /* teinte proche du fond d'écran assombri : pas d'écran noir avant l'image */
+body.sombre { color-scheme: dark; --texte: #f2f2f7; --texte-2: #a1a1a6; --verre-clair: rgba(46, 46, 50, .56); background: #46524f; }   /* teinte proche du fond d'écran assombri : pas d'écran noir avant l'image */
 /* Style d'icônes « Sombre » (Personnaliser), comme sur iPadOS : les widgets de l'écran d'accueil prennent leur apparence du mode
    sombre, même quand l'écran est en clair (25 novembre 2026, accord du propriétaire). Chaque règle sombre d'un widget porte une
    variante « body[data-icones="sombre"] :where(#pages) … » de même spécificité, dans la même règle (donc à la même place dans la
    cascade) ; les variables sombres sont recopiées sur #pages, et les règles « clair seulement » des widgets sont écartées.
    Fenêtres, menus, dock et fond d'écran restent clairs. Ces variantes ont été produites par un script : toute nouvelle règle
    « body.sombre » d'un widget doit recevoir la sienne. */
-body[data-icones="sombre"] :where(#pages) { color: var(--texte); color-scheme: dark; --texte: #f2f2f7; --texte-2: #a1a1a6; --verre-clair: rgba(46, 46, 50, .56); --verre-sombre: rgba(18, 18, 22, .62); }
+body[data-icones="sombre"] :where(#pages) { color: var(--texte); color-scheme: dark; --texte: #f2f2f7; --texte-2: #a1a1a6; --verre-clair: rgba(46, 46, 50, .56); }
 body.sombre .carte,
 body[data-icones="sombre"] :where(#pages) .carte { border-color: rgba(255, 255, 255, .13); box-shadow: 0 10px 32px rgba(0, 0, 0, .45), inset 0 .5px 0 rgba(255, 255, 255, .12); }
 body.sombre .nav,
