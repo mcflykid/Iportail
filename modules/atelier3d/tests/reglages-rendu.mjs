@@ -88,7 +88,7 @@ try {
         await contexte.addCookies([{ name: app.auth.nomCookie, value: session.jeton, url: origine }]);
         const page = await contexte.newPage();
         let fluxMqtt, commandesActives = false, journalCommandes = [], bloquerJournal = false;
-        let preparerCommande, phaseCommande, sechageAce, operationFilament, filamentCharge, detailActif;
+        let preparerCommande, phaseCommande, sechageAce, relaisAce, operationFilament, filamentCharge, detailActif;
         await page.clock.setFixedTime(new Date(maintenant));
         const ecritures = [], erreurs = [], pagesLues = [], periodesLues = [];
         const ficheFabricant = { id: 'fab-' + 'a'.repeat(32), nom: 'PLA Basic', conseil: '45–50 °C pendant 6–8 h' };
@@ -238,6 +238,7 @@ try {
             ace: { boitiers: [{ numero: 1, modele: 'ACE 2 Pro', mesures: {
               temperature_c: mesure(21, recent), humidite_pct: mesure(0, ancien),
               ...(sechageAce && { sechage: mesure(sechageAce, recent) }),
+              ...(relaisAce !== undefined && { relais: mesure(relaisAce, recent) }),
               ...(filamentCharge !== undefined && { emplacement_charge: mesure(filamentCharge, recent) }),
             }, emplacements: selection ? [
               { numero: 1, mesures: {
@@ -269,6 +270,11 @@ try {
               ...(preparerCommande === 'secher' && { temperature: 45, duree: 60 }),
             } });
           }
+          if (/^commandes\/(activer-relais|desactiver-relais)\/preparer$/.test(action)) {
+            preparerCommande = action.split('/')[1];
+            assert.equal(corps, null);
+            return route.fulfill({ json: { jeton: 'd'.repeat(32), imprimante: id, modele: 'ACE 2 Pro' } });
+          }
           if (/^commandes\/(charger|decharger)\/preparer$/.test(action)) {
             preparerCommande = action.split('/')[1];
             assert.deepEqual(corps, preparerCommande === 'charger' ? { emplacement: 1 } : null);
@@ -286,6 +292,7 @@ try {
           }
           if (action === 'commandes/confirmer') {
             const saisie = { arreter: 'ARRÊTER', lancer: 'PLATEAU DÉGAGÉ', secher: 'SÉCHER',
+              'activer-relais': 'ACTIVER', 'desactiver-relais': 'DÉSACTIVER',
               'arreter-sechage': 'ARRÊTER LE SÉCHAGE', charger: 'CHARGER', decharger: 'DÉCHARGER' }[preparerCommande];
             assert.deepEqual(corps, { jeton: 'd'.repeat(32), ...(saisie ? { saisie } : {}) });
             if (bloquerJournal) return route.fulfill({ status: 503, json: { erreur: 'journal_indisponible' } });
@@ -577,6 +584,44 @@ try {
         await activer(fondArretSechage.getByRole('button', { name: 'Arrêter le séchage', exact: true }));
         await ace.getByText('Demande de fin du séchage reçue par Anycubic.', { exact: true }).waitFor();
         assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, avantSechage + 2);
+        const activerRelais = ace.getByRole('button', { name: 'Activer le remplacement automatique', exact: true });
+        const desactiverRelais = ace.getByRole('button', { name: 'Désactiver le remplacement automatique', exact: true });
+        assert.equal(await activerRelais.isVisible(), false);
+        assert.equal(await desactiverRelais.isVisible(), false);
+        relaisAce = false;
+        const actualiserRelais = page.locator('.atelier3d-entete').getByRole('button', { name: 'Actualiser', exact: true });
+        await activer(actualiserRelais);
+        const releveRelais = ace.getByText('Remplacement automatique', { exact: true }).locator('..');
+        await releveRelais.getByText('Désactivé', { exact: true }).waitFor();
+        await activer(activerRelais);
+        const feuilleRelais = page.getByRole('dialog', { name: 'Activer le remplacement automatique ?' });
+        const validerRelais = feuilleRelais.getByRole('button', { name: 'Activer le remplacement automatique', exact: true });
+        const champRelais = feuilleRelais.getByRole('textbox', { name: /Saisissez « ACTIVER »/ });
+        await champRelais.waitFor();
+        assert.equal(await validerRelais.isDisabled(), true);
+        const annulerRelais = feuilleRelais.getByRole('button', { name: 'Annuler', exact: true });
+        assert.equal(await annulerRelais.evaluate(n => n === document.activeElement), true);
+        const confirmationsRelais = ecritures.filter(([a]) => a === 'commandes/confirmer').length;
+        await activer(annulerRelais);
+        assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, confirmationsRelais);
+        await activer(activerRelais);
+        await champRelais.fill('ACTIVER');
+        assert.equal(await feuilleRelais.evaluate(n => n.scrollWidth <= n.clientWidth), true);
+        if (captures) await page.screenshot({ path: join(captures, `relais-ace-${process.env.MOTEUR}-${width}-${theme}.png`) });
+        await champRelais.press('Enter');
+        await ace.getByText('Demande de mise en service du remplacement automatique reçue par Anycubic.', { exact: true }).waitFor();
+        await releveRelais.getByText('Désactivé', { exact: true }).waitFor();
+        await actualiserRelais.and(page.locator(':not([aria-disabled="true"])')).waitFor();
+        relaisAce = true;
+        await activer(actualiserRelais);
+        await releveRelais.getByText('Activé', { exact: true }).waitFor();
+        await activer(desactiverRelais);
+        const feuilleArretRelais = page.getByRole('dialog', { name: 'Désactiver le remplacement automatique ?' });
+        await feuilleArretRelais.getByRole('textbox', { name: /Saisissez « DÉSACTIVER »/ }).fill('DÉSACTIVER');
+        await activer(feuilleArretRelais.getByRole('button', { name: 'Désactiver le remplacement automatique', exact: true }));
+        await ace.getByText('Demande de désactivation du remplacement automatique reçue par Anycubic.', { exact: true }).waitFor();
+        assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, confirmationsRelais + 2);
+        await actualiserRelais.and(page.locator(':not([aria-disabled="true"])')).waitFor();
         filamentCharge = 0;
         const actualiserAtelier = page.locator('.atelier3d-entete').getByRole('button', { name: 'Actualiser', exact: true });
         await activer(actualiserAtelier);

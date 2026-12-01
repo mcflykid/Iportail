@@ -13,7 +13,7 @@ import sys
 import time
 from collections import Counter
 from contextlib import suppress
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from urllib.parse import quote, unquote
 
 import aiohttp
@@ -61,8 +61,10 @@ from journal_commandes import JournalCommandes
 from lancement_cloud import prevol
 from parc import ParcMachines
 from pilotage import (PHASES_PILOTABLES, identifiant, lire_details, lire_fiche_cloud, lire_stockage,
-                      modifier_stockage, transmettre_commande, transmettre_filament, transmettre_lancement, transmettre_sechage)
+                      modifier_stockage, transmettre_commande, transmettre_filament, transmettre_lancement, transmettre_relais,
+                      transmettre_sechage)
 from releves import MODELES_KOBRA, Releves, date, chiffre, objet
+from relais_ace import ETATS_AVANT_RELAIS, prevol_relais
 from sechage_ace import ETATS_AVANT_SECHAGE, prevol_sechage
 from tendances import PERIODES, lire_jours
 
@@ -158,8 +160,8 @@ class Suivi:
         self.fiches_impressions = {}
         self.bibliotheque_cloud = None
         self.derniers_lancements = {}
-        self.derniers_sechages = {}
-        self.cle_sechage = secrets.token_bytes(32)
+        self.derniers_reglages_ace = {}
+        self.cle_reglage_ace = secrets.token_bytes(32)
         self.etat_pilotage = None
         self.travail_mqtt = None
         self.operations_filament = {}
@@ -1013,37 +1015,44 @@ class Suivi:
                 self.client._cloud_request_budget.defer(erreur.retry_after)
                 return "incertaine"
 
-    def sechage_mqtt_compatible(self, action, depuis):
-        attendu = "inactif" if action == "secher" else "en_cours"
+    def reglage_ace_mqtt_compatible(self, action, depuis):
+        if action in ETATS_AVANT_RELAIS:
+            champ, attendu = "relais", ETATS_AVANT_RELAIS[action]
+            # Un état MQTT récent peut être plus fiable qu’un détail Cloud en retard.
+            depuis = (datetime.fromisoformat(depuis) - timedelta(seconds=15)).isoformat(
+                timespec="milliseconds").replace("+00:00", "Z")
+        else:
+            champ, attendu = "sechage", "inactif" if action == "secher" else "en_cours"
         for numero, boite in self.releves.ace.items():
-            mesure = boite["mesures"].get("sechage", {})
+            mesure = boite["mesures"].get(champ, {})
             if (mesure.get("source") == "cloud_mqtt" and mesure["horodatage"] >= depuis
                     and (numero != 0 or mesure["valeur"] != attendu)):
                 return False
         return True
 
-    async def lire_sechage(self, action, depuis):
-        if (not isinstance(action, str) or action not in ETATS_AVANT_SECHAGE
+    async def lire_reglage_ace(self, action, depuis):
+        if (not isinstance(action, str) or action not in (ETATS_AVANT_SECHAGE.keys() | ETATS_AVANT_RELAIS.keys())
                 or not self.lancement_disponible()):
             raise ValueError("Imprimante indisponible")
         async with asyncio.timeout(23):
             cible, detail = await self.lire_machine_pour_prevol(self.cible[0])
-        if not self.lancement_disponible() or not self.sechage_mqtt_compatible(action, depuis):
+        if not self.lancement_disponible() or not self.reglage_ace_mqtt_compatible(action, depuis):
             raise ValueError("État modifié")
-        plan = prevol_sechage(action, cible, detail)
+        calculer = prevol_relais if action in ETATS_AVANT_RELAIS else prevol_sechage
+        plan = calculer(action, cible, detail)
         contenu = json.dumps([action, self.selection, self.client.revision, plan], sort_keys=True)
-        preuve = hashlib.blake2s(contenu.encode(), key=self.cle_sechage, digest_size=16).hexdigest()
+        preuve = hashlib.blake2s(contenu.encode(), key=self.cle_reglage_ace, digest_size=16).hexdigest()
         plan.pop("contexte")
         return {"imprimante": self.selection, "preuve": preuve, **plan}
 
-    async def preparer_sechage(self, action):
+    async def preparer_reglage_ace(self, action):
         async with self.lock:
             try:
-                return await self.lire_sechage(action, date())
+                return await self.lire_reglage_ace(action, date())
             except Exception:
                 return {}
 
-    async def executer_sechage(self, ordre):
+    async def executer_reglage_ace(self, ordre):
         async with self.lock:
             expire = ordre.get("expireA")
             if (set(ordre) != {"action", "imprimante", "preuve", "expireA"}
@@ -1053,25 +1062,27 @@ class Suivi:
                 return "rejetee"
             imprimante, action = self.cible[0], ordre["action"]
             maintenant = time.monotonic()
-            self.derniers_sechages = {cle: instant for cle, instant in self.derniers_sechages.items()
-                                      if maintenant - instant < 30}
+            self.derniers_reglages_ace = {
+                cle: instant for cle, instant in self.derniers_reglages_ace.items() if maintenant - instant < 30
+            }
             depuis = date()
             try:
-                plan = await self.lire_sechage(action, depuis)
+                plan = await self.lire_reglage_ace(action, depuis)
                 if plan["preuve"] != ordre["preuve"]:
                     return "rejetee"
-                if (imprimante, action) in self.derniers_sechages or len(self.derniers_sechages) >= 64:
+                if (imprimante, action) in self.derniers_reglages_ace or len(self.derniers_reglages_ace) >= 64:
                     return "rejetee"
                 verifie = time.monotonic()
                 await self.client._cloud_request_budget.acquire()
             except Exception:
                 return "rejetee"
             if (not self.lancement_disponible() or time.monotonic() - verifie > 5 or time.time() * 1000 >= expire
-                    or not self.sechage_mqtt_compatible(action, depuis)):
+                    or not self.reglage_ace_mqtt_compatible(action, depuis)):
                 return "rejetee"
-            self.derniers_sechages[imprimante, action] = time.monotonic()
+            self.derniers_reglages_ace[imprimante, action] = time.monotonic()
             try:
-                return await transmettre_sechage(self.entetes_pilotage(), action, imprimante)
+                transmettre = transmettre_relais if action in ETATS_AVANT_RELAIS else transmettre_sechage
+                return await transmettre(self.entetes_pilotage(), action, imprimante)
             except AnycubicRateLimited as erreur:
                 self.client._cloud_request_budget.defer(erreur.retry_after)
                 return "incertaine"
@@ -1160,7 +1171,7 @@ class Suivi:
         await self.archiver_temperatures()
         self.client = self.jeton = self.cible = self.selection = None
         self.envois_cloud.clear()
-        self.cle_sechage = secrets.token_bytes(32)
+        self.cle_reglage_ace = secrets.token_bytes(32)
         self.cle_apercu = secrets.token_bytes(32)
         self.cache_apercu = None
         self.cle_filament = secrets.token_bytes(32)
@@ -1289,17 +1300,17 @@ async def application():
                 raise web.HTTPBadRequest()
             return web.json_response({"resultat": await suivi.lancer_cloud(ordre)})
 
-        async def prevol_sechage(req):
+        async def prevol_reglage_ace(req):
             corps = objet(await req.json())
             if set(corps) != {"action"}:
                 raise web.HTTPBadRequest()
-            return web.json_response(await suivi.preparer_sechage(corps["action"]))
+            return web.json_response(await suivi.preparer_reglage_ace(corps["action"]))
 
-        async def executer_sechage(req):
+        async def executer_reglage_ace(req):
             ordre = objet(await req.json())
             if not reference_admise(ordre.get("preuve")):
                 raise web.HTTPBadRequest()
-            return web.json_response({"resultat": await suivi.executer_sechage(ordre)})
+            return web.json_response({"resultat": await suivi.executer_reglage_ace(ordre)})
 
         async def prevol_filament(req):
             corps = objet(await req.json())
@@ -1331,8 +1342,8 @@ async def application():
         app.router.add_post("/pilotage/commande", executer)
         app.router.add_post("/pilotage/prevol-cloud", prevol_fichier)
         app.router.add_post("/pilotage/lancement-cloud", lancer_fichier)
-        app.router.add_post("/pilotage/prevol-sechage", prevol_sechage)
-        app.router.add_post("/pilotage/sechage", executer_sechage)
+        app.router.add_post("/pilotage/prevol-reglage-ace", prevol_reglage_ace)
+        app.router.add_post("/pilotage/reglage-ace", executer_reglage_ace)
         app.router.add_post("/pilotage/prevol-filament", prevol_filament)
         app.router.add_post("/pilotage/filament", executer_filament)
         app.router.add_get("/pilotage/journal", lire_journal, allow_head=False)

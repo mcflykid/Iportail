@@ -56,19 +56,19 @@ class SechageAce(unittest.IsolatedAsyncioTestCase):
         with (patch("lecteur.lire_stockage", new_callable=AsyncMock, return_value={"code": 1, "data": [CIBLE]}),
               patch("lecteur.lire_details", details),
               patch("lecteur.transmettre_sechage", new_callable=AsyncMock, return_value="incertaine") as envoyer):
-            fiche = await suivi.preparer_sechage("secher")
+            fiche = await suivi.preparer_reglage_ace("secher")
             ordre = {"action": "secher", "imprimante": suivi.selection, "preuve": fiche["preuve"],
                      "expireA": round(time.time() * 1000) + 59_000}
             suivi.client.revision = 1
-            self.assertEqual(await suivi.executer_sechage(ordre), "rejetee")
+            self.assertEqual(await suivi.executer_reglage_ace(ordre), "rejetee")
             suivi.client.revision = 0
             details.return_value = {"code": 1, "data": {**DETAIL, "multi_color_box": [{**ACE, "drying_status": {"status": 1}}]}}
-            self.assertEqual(await suivi.executer_sechage(ordre), "rejetee")
+            self.assertEqual(await suivi.executer_reglage_ace(ordre), "rejetee")
             envoyer.assert_not_awaited()
             details.return_value = {"code": 1, "data": DETAIL}
-            self.assertEqual(await suivi.executer_sechage(ordre), "incertaine")
+            self.assertEqual(await suivi.executer_reglage_ace(ordre), "incertaine")
             envoyer.assert_awaited_once()
-            self.assertEqual(await suivi.executer_sechage(ordre), "rejetee")
+            self.assertEqual(await suivi.executer_reglage_ace(ordre), "rejetee")
             envoyer.assert_awaited_once()
 
 
@@ -88,9 +88,9 @@ class SechageAce(unittest.IsolatedAsyncioTestCase):
         with (patch("lecteur.lire_stockage", new_callable=AsyncMock, return_value={"code": 1, "data": [CIBLE]}),
               patch("lecteur.lire_details", details),
               patch("lecteur.transmettre_sechage", new_callable=AsyncMock) as envoyer):
-            fiche = await suivi.preparer_sechage("secher")
+            fiche = await suivi.preparer_reglage_ace("secher")
             ordre = {"action": "secher", "imprimante": suivi.selection, "preuve": fiche["preuve"],
                      "expireA": round(time.time() * 1000) + 59_000}
             details.side_effect = cloud_en_retard
-            self.assertEqual(await suivi.executer_sechage(ordre), "rejetee")
+            self.assertEqual(await suivi.executer_reglage_ace(ordre), "rejetee")
             envoyer.assert_not_awaited()

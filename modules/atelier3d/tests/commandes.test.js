@@ -171,3 +171,19 @@ test('le chargement confirme un emplacement fermé et le déchargement ne permet
   assert.equal(await controle.executer(second.jeton, session, 'DÉCHARGER'), 'acceptee');
   assert.deepEqual(transmissions, [{ action: 'decharger', imprimante, expireA: 160_000, preuve, choix: null }]);
 });
+
+test('le remplacement automatique exige une saisie et journalise une action sans paramètre libre', async () => {
+  const preuve = 'd'.repeat(32);
+  const contexte = fixture({ lireEtat: async () => ({ imprimante, preuve, modele: 'ACE 2 Pro' }) });
+  const { controle, transmissions, journal } = contexte;
+  for (const [action, saisie] of [['activer-relais', 'ACTIVER'], ['desactiver-relais', 'DÉSACTIVER']]) {
+    const { jeton } = await controle.preparer(action, session);
+    await assert.rejects(() => controle.executer(jeton, session), { code: 'confirmation_invalide' });
+    const nouvelle = await controle.preparer(action, session);
+    assert.equal(await controle.executer(nouvelle.jeton, session, saisie), 'acceptee');
+    assert.deepEqual(transmissions.at(-1), { action, imprimante, preuve, expireA: action === 'activer-relais' ? 160_000 : 165_000 });
+    assert.equal(journal.at(-1).action, action);
+    contexte.avancer(5000);
+  }
+  assert.equal(transmissions.length, 2);
+});

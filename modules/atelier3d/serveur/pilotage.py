@@ -8,6 +8,7 @@ from anycubic.http_transport import AnycubicHTTPUnauthorized, AnycubicRateLimite
 from anycubic_cloud_api.const.api_endpoints import API_ENDPOINT
 from anycubic_cloud_api.models.http import AnycubicAPIEndpoint, HTTP_METHODS
 from filament_ace import ORDRES_FILAMENT, emplacement_admis
+from relais_ace import ETATS_AVANT_RELAIS
 from sechage_ace import DUREE_MIN, ETATS_AVANT_SECHAGE, TEMPERATURE_C
 
 HOTE = "cloud-universe.anycubic.com"
@@ -140,6 +141,21 @@ async def envoyer_sechage(transmettre, action, imprimante):
     return await envoyer_valider(transmettre, {
         "order_id": 1207, "printer_id": imprimante, "project_id": 0, "ams_info": None, "settings": None,
         "data": {"multi_color_box": [{"id": 0, "drying_status": sechage}]},
+    })
+
+
+async def transmettre_relais(en_tetes, action, imprimante):
+    async def transport(corps):
+        return await _requete_cloud("POST", API_ENDPOINT.send_order, en_tetes, corps=corps)
+    return await envoyer_relais(transport, action, imprimante)
+
+
+async def envoyer_relais(transmettre, action, imprimante):
+    if not isinstance(action, str) or action not in ETATS_AVANT_RELAIS or not identifiant(imprimante):
+        raise ValueError("Ordre de remplacement automatique invalide")
+    return await envoyer_valider(transmettre, {
+        "order_id": 1212, "printer_id": imprimante, "project_id": 0, "ams_info": None, "settings": None,
+        "data": {"multi_color_box": [{"id": 0, "auto_feed": int(action == "activer-relais")}]},
     })
 
 
