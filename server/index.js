@@ -150,9 +150,10 @@ export function creerApplication(opts = {}) {
   const modulesAccessibles = session => [...modules].filter(([, m]) => m.portee === 'publique' || session || !m.sessionReelle).map(([id]) => id);
   const destinations = coffre ? destinationsSupervision(env, coffre) : {};
   const salonsDiscord = coffre && creerSalonsDiscord({ coffre, destinations, appeler: opts.appelerSupervision, horloge: opts.horlogeSupervision });
+  const sansAppStore = (d, session) => session ? d : { ...d, dock: d.dock.filter((id) => id !== 'appstore') };
   const stockage = creerStockage({
     dossierDonnees, fichierDefaut: opts.fichierDefaut ?? join(RACINE, 'data', 'disposition.defaut.json'),
-    lectureSeule: role === 'public', manifestes,
+    lectureSeule: role === 'public', manifestes, appStoreActif: () => modules.get('appstore')?.portee === 'privee',
   });
   // Le conteneur public n'a ni mot de passe ni session : l'authentification n'y existe pas.
   const notifieur = role === 'public' ? null : (opts.notifieur || creerNotifieur({ env, journal }));
@@ -1557,13 +1558,13 @@ export function creerApplication(opts = {}) {
         catch { /* Un service retiré du catalogue ne bloque pas la bibliothèque. */ }
       }
       return repondreJson(res, 200, {
-        ...avecAppsServices(disposition, etats, id => iconesPortail.get(id) ?? '/assets/icons/portail.png'),
+        ...avecAppsServices(sansAppStore(disposition, sessionReelle), etats, id => iconesPortail.get(id) ?? '/assets/icons/portail.png'),
         modulesActifs: modulesAccessibles(sessionReelle),
       }, { 'Cache-Control': 'no-store' });
     }
     if (chemin === '/admin/api/disposition' && req.method === 'PUT') {
       const r = stockage.ecrire(await lireJson(req, 256 * 1024));
-      if (r.ok) { journal('[admin] disposition enregistrée (rev ' + r.disposition.rev + ')'); return repondreJson(res, 200, r.disposition); }
+      if (r.ok) { journal('[admin] disposition enregistrée (rev ' + r.disposition.rev + ')'); return repondreJson(res, 200, sansAppStore(r.disposition, sessionReelle)); }
       return repondreJson(res, r.conflit ? 409 : 400, { erreur: r.erreurs[0], details: r.erreurs.slice(0, 20) });
     }
     return null;

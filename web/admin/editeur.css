@@ -59,7 +59,7 @@ body.edition #pages .element > .redim-widget {
 }
 
 /* Dock : on glisse les icônes vers une page et inversement ; « Réglages » reste fixe */
-body.edition #dock [data-dock]:not([data-dock='reglages']) { cursor: grab; touch-action: none; }
+body.edition #dock [data-dock]:not([data-dock-fixe]) { cursor: grab; touch-action: none; }
 .repere-dock { position: absolute; top: 10px; bottom: 10px; width: 4px; margin-left: -2px; border-radius: 2px; background: #30d158; box-shadow: 0 0 8px rgba(48, 209, 88, .8); pointer-events: none; z-index: 6; }
 .repere-dock.non { background: #ff453a; box-shadow: 0 0 8px rgba(255, 69, 58, .8); }
 .fantome { pointer-events: none; z-index: 50; margin: 0; opacity: .92; }
