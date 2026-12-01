@@ -23,7 +23,7 @@ export const ACCES = Object.freeze({
   gluetun: [url('GLUETUN_URL'), secret('cle', 'Clé d’API', 'GLUETUN_API_KEY')],
   airvpn: [
     { ...secret('cle', 'Clé d’API AirVPN', 'AIRVPN_API_KEY'), revelable: false, coffreSeulement: true, longueurMax: 256 },
-    { ...parametre('appareil', 'Appareil suivi', 'AIRVPN_APPAREIL'), coffreSeulement: true, longueurMax: 60, defaut: 'NEXUS' },
+    { ...parametre('appareil', 'Appareil suivi', 'AIRVPN_APPAREIL'), coffreSeulement: true, longueurMax: 60 },
   ],
   qbittorrent: [url('QBITTORRENT_URL'), secret('utilisateur', 'Utilisateur', 'QBITTORRENT_USERNAME'), secret('motdepasse', 'Mot de passe', 'QBITTORRENT_PASSWORD')],
   prowlarr: [url('PROWLARR_URL'), secret('cle', 'Clé d’API', 'PROWLARR_API_KEY')],

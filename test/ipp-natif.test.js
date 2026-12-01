@@ -69,7 +69,7 @@ function trameHP({ statut = 0x0001, niveaux = [87, 52], etat = 3, raisons = ['no
       attribut(0x42, 'marker-names', 'black ink'), attribut(0x42, '', 'tri-color ink'),
       attribut(0x42, 'marker-colors', '#000000'), attribut(0x42, '', '#00FFFF#FF00FF#FFFF00'),
       attribut(0x21, 'marker-levels', niveaux[0]), attribut(0x21, '', niveaux[1]),
-      attribut(0x21, 'printer-up-time', 123456), attribut(0x45, 'printer-more-info', 'http://198.51.100.50:80/')),
+      attribut(0x21, 'printer-up-time', 123456), attribut(0x45, 'printer-more-info', 'http://198.51.100.7:80/')),
     Buffer.from([3])]);
 }
 const ipp = (octets) => new Response(octets, { headers: { 'Content-Type': 'application/ipp' } });
