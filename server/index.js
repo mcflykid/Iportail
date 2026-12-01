@@ -1502,7 +1502,8 @@ export function creerApplication(opts = {}) {
       try {
         const atelier3d = modules.get('atelier3d')?.diagnosticMigrationMqtt?.();
         return repondreJson(res, 200, { ...connexions.lire({ jours, type, recherche, avant, limite }),
-          sessionsOuvertes: auth.nombreSessions(), ...(atelier3d && { diagnostics: { atelier3d } }),
+          sessionsOuvertes: auth.nombreSessions(), sessionDepuis: sessionReelle?.depuis ?? null,
+          ...(atelier3d && { diagnostics: { atelier3d } }),
         }, { 'Cache-Control': 'private, no-store' });
       }
       catch { return repondreErreur(res, 503); }
