@@ -1,4 +1,4 @@
-import { cheminsDonnees, dossierDonneesConfigure } from './chemins-donnees.js';
+import { cheminsDonnees, dossierDonneesConfigure, verifierRangementDemarrage } from './chemins-donnees.js';
 import { CADENCES } from '../web/public/cadences-sources.js';
 // Iportail : Node porte les deux écoutes et supervise les modules locaux.
 //  - PUBLIQUE (8080)  : lecture seule (GET/HEAD). C'est elle que Cloudflare expose.
@@ -76,6 +76,8 @@ export function creerApplication(opts = {}) {
   const roleDemande = opts.role || env.ROLE || 'tout';
   if (!['public', 'prive', 'unique', 'tout'].includes(roleDemande)) throw new Error('ROLE invalide : unique, public, prive ou tout');
   const role = roleDemande === 'unique' ? 'prive' : roleDemande;
+  const dossierDonnees = opts.dossierDonnees || dossierDonneesConfigure(env);
+  verifierRangementDemarrage(env, role, dossierDonnees);
   // Comme le registre des modules, le chargement ESM synchrone conserve le contrat de creerApplication.
   const {
     creerEcouteAnnonces, nomsCameras, cleRtsp, creerCamerasPortail, identifiantMaison,
@@ -88,7 +90,6 @@ export function creerApplication(opts = {}) {
     creerCoffre, creerAcces, creerEnvironnementPrive, ACCES, VARIABLES_SALONS_DISCORD, avecAppsServices,
   } = role === 'public' ? {} : charger('./prive/demarrage.js');
   const journal = opts.journal || ((m) => console.log(new Date().toISOString() + ' ' + m));
-  const dossierDonnees = opts.dossierDonnees || dossierDonneesConfigure(env);
   const chemins = cheminsDonnees(dossierDonnees);
   if (role !== 'public') mkdirSync(dossierDonnees, { recursive: true, mode: 0o700 });
 
@@ -1711,9 +1712,12 @@ export function creerApplication(opts = {}) {
 // Démarrage direct : `node server/index.js`
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const env = process.env;
-  if ((env.ROLE || 'tout') !== 'public') {
+  const role = env.ROLE || 'tout';
+  const volume = dossierDonneesConfigure(env);
+  verifierRangementDemarrage(env, role, volume);
+  if (role !== 'public') {
     const { reserverVolume } = charger('./stockage/verrou-volume.js');
-    const verrou = reserverVolume(dossierDonneesConfigure(env));
+    const verrou = reserverVolume(volume);
     process.once('exit', () => verrou.close());
   }
   const app = creerApplication({ env });

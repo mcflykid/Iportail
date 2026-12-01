@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { lstat, mkdir, mkdtemp, open, readFile, readdir, realpath, rename, rm } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { DOSSIER_MIGRATION, DOSSIER_V1, emplacementVersionne, GENERATION, lireRangement,
   MARQUEUR_STOCKAGE, VERSION_STOCKAGE } from '../chemins-donnees.js';
 import { valider } from '../disposition.js';
@@ -74,6 +74,9 @@ async function synchroniserArbre(dossier) {
 
 // Commande hors ligne. L’ancienne image et les outils qui ignorent le verrou doivent être arrêtés.
 export async function migrerVolume(options) {
+  const archive = options.archiveAuDemarrage ? basename(options.archive) : null;
+  if (archive && !(archive.startsWith('avant-v1-') && archive.endsWith('.ipbk') &&
+      GENERATION.test(archive.slice(9, -5)))) throw new Error('Référence de sauvegarde invalide.');
   const volume = await realpath(resolve(options.volume));
   const verrou = reserverVolume(volume, true);
   let travail;
@@ -102,7 +105,7 @@ export async function migrerVolume(options) {
     const marqueur = join(travail, MARQUEUR_STOCKAGE);
     const fichier = await open(marqueur, 'wx', 0o600);
     try {
-      await fichier.writeFile(JSON.stringify({ version: VERSION_STOCKAGE, generation }) + '\n');
+      await fichier.writeFile(JSON.stringify({ version: VERSION_STOCKAGE, generation, ...(archive && { archive }) }) + '\n');
       await fichier.sync();
     } finally { await fichier.close(); }
     await rename(marqueur, join(volume, MARQUEUR_STOCKAGE));

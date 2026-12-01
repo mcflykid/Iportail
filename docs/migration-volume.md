@@ -15,6 +15,25 @@ Si le coffre dépend d’une clé externe, renseigner `COFFRE_CLE_FICHIER` avec 
 
 Le renommage de `stockage.json` publie le rangement après synchronisation. Une relance avec un marqueur valide ne crée aucune seconde génération. Après interruption avant publication, le verrou est libéré à la fin du processus. Relancer avec un **nouveau nom d’archive** après vérification de l’état du volume et de l’espace libre. Conserver les préparations privées et les générations non référencées jusqu’au contrôle, car elles peuvent contenir des données sensibles. Les noms `.migration`, `v1` et `stockage.json` sont réservés.
 
+## Activation commandée au démarrage
+
+Le démarrage habituel laisse un volume historique en place. Pour un essai isolé, le fichier facultatif `compose.rangement-v1.yaml` ajoute le service ponctuel `preparer-rangement` au profil local ou HTTPS. Avec `IPORTAIL_RANGEMENT=v1`, ce service crée une archive chiffrée, vérifie la copie et publie le marqueur. Compose attend sa réussite avant de lancer le serveur privé ou unique. Le serveur vérifie aussi la présence d’une génération valide, y compris au démarrage direct. Un rôle public reste en lecture seule et suit le marqueur. [Ordre de démarrage dans Compose](https://docs.docker.com/compose/how-tos/startup-order/)
+
+Avant un essai, arrêter chaque écrivain de l’ancien volume. Conserver l’image d’origine et son ID local `sha256:…`. Construire l’image candidate sous un tag local propre à la révision testée. Les deux services utilisent ce tag, sans téléchargement ni reconstruction par Compose. Le service de préparation reçoit seul les montages de l’archive et de sa clé. Vérifier leurs chemins physiques sur l’hôte, y compris les alias de montage. Ils doivent être disjoints du volume Iportail et l’un de l’autre. Appliquer les permissions et conditions du [guide de sauvegarde](sauvegarde-volume.md). Prévoir en plus le stockage SQLite temporaire. Le profil de préparation borne son `/tmp` à 256 Mio. Si nécessaire, remplacer ce montage par un espace temporaire privé et dimensionné.
+
+Renseigner dans l’environnement de la recette `IPORTAIL_IMAGE_CANDIDATE`, `IPORTAIL_IMAGE_ORIGINE`, `IPORTAIL_ARCHIVES_HOTE` et `IPORTAIL_CLE_SAUVEGARDE_HOTE`. Les deux derniers sont des chemins absolus sur l’hôte. Pour un coffre à clé externe, ajouter au service `preparer-rangement` le montage de cette clé en lecture seule et `COFFRE_CLE_FICHIER` pointant sur ce fichier dans le conteneur. Conserver le montage externe équivalent pour le service privé.
+
+```sh
+IPORTAIL_RANGEMENT=v1 docker compose -p recette-rangement \
+  -f compose.yaml -f compose.rangement-v1.yaml config --quiet
+IPORTAIL_RANGEMENT=v1 docker compose -p recette-rangement \
+  -f compose.yaml -f compose.rangement-v1.yaml up -d
+```
+
+Utiliser le même nom de projet et le même volume fictif avant et après l’essai. En cas d’échec, lire le diagnostic du service ponctuel. Une fois la cause corrigée, relancer le profil. Le nom de l’archive est généré pour chaque tentative. Quand la préparation au démarrage publie le marqueur, le champ `archive` de `stockage.json` désigne exactement le fichier chiffré à conserver, dans le dossier d’archives. Les démarrages suivants reconnaissent la génération publiée et réutilisent le marqueur, sans créer de nouvelle archive.
+
 ## Retour à l’image d’origine
 
 Arrêter les écrivains du candidat. Si des écritures ont eu lieu depuis la bascule, sauvegarder également le volume migré avec l’outil de l’étape 3 et le garder à part. Restaurer l’archive d’origine vers un volume neuf, puis relancer l’image binaire d’origine avec les points de montage habituels. La restauration revient à la date de l’archive. Les écritures ultérieures restent dans le volume migré et son archive.
+
+Pour revenir à l’image d’origine après un essai Compose, conserver la référence `archive` du marqueur, restaurer à part et relancer l’image d’origine avec le volume restauré et sa configuration antérieure. Le retrait de `IPORTAIL_RANGEMENT=v1` laisse le marqueur actif sur le volume migré.
