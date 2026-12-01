@@ -30,6 +30,7 @@ import { surveillerVigilance } from './supervision/vigilance.js';
 import { creerMeteo, creerVigilance } from './meteo.js';
 import { creerMedias } from './medias/index.js';
 import { creerSources } from './sources/index.js';
+import { suspendreSources, reprendreSources, attendreSources, annulerSources } from './sources/commun.js';
 import { fuseauRegional, jourCivil } from '../web/public/region.js';
 import { creerMentions } from './mentions.js';
 import { creerSalonsDiscord } from './supervision/webhooks.js';
@@ -72,7 +73,13 @@ export function lireActivitesSupervision(fichier, regles, maintenant) {
   } finally { db.close(); }
 }
 
+// Temps laissé aux collectes en vol pour finir à l'arrêt, avant leur annulation.
+const ATTENTE_COLLECTES = 4_000;
+const pause = (ms) => new Promise((resoudre) => { const minuteur = setTimeout(resoudre, ms); minuteur.unref?.(); });
+
 export function creerApplication(opts = {}) {
+  // Une nouvelle application réactive les collectes partagées, qu'une fermeture précédente avait suspendues.
+  reprendreSources();
   const env = opts.env || process.env;
   // Rôle du conteneur : 'unique' (tout le site dans un seul conteneur), ou, si on sépare un jour en deux : 'public' (affichage seul, lecture seule,
   // sans administration) et 'prive' (administration + gestion + pages privées). 'tout' = essai local.
@@ -1782,7 +1789,27 @@ export function creerApplication(opts = {}) {
       void arreterModules();
     });
   }
-  return { arreterModules, role, publique: role === 'prive' ? null : creer(false), admin, stockage, auth, supervision, arreterCamera: cameras?.arreter };
+  // Fermeture ordonnée, partagée avec l'arrêt du processus (SIGTERM) et bornée à ~5 s, sous les 10 s
+  // de `docker stop` avant SIGKILL :
+  // 1. plus aucune collecte ne démarre (un relevé encore valable reste servi) et la supervision s'arrête
+  //    aussitôt, sans attendre les collectes : elle ne relance plus de cycle ni d'alerte ;
+  // 2. les collectes en vol ont `ATTENTE_COLLECTES` pour finir, puis celles qui restent sont annulées ;
+  // 3. caméra et modules s'arrêtent ; 4. les écoutes HTTP ferment en dernier.
+  // Aucune écriture d'une source ne suit le retour de cette fonction.
+  const fermer = async ({ ecoutes = [], attente = ATTENTE_COLLECTES } = {}) => {
+    suspendreSources();
+    const arretSupervision = Promise.resolve().then(() => supervision?.arreter?.())
+      .catch(() => journal('[supervision] arrêt indisponible'));
+    await Promise.race([Promise.allSettled([arretSupervision, attendreSources(attente)]), pause(attente)]);
+    annulerSources();
+    await Promise.race([Promise.allSettled([arretSupervision, attendreSources(1_000)]), pause(1_000)]);
+    await Promise.allSettled([
+      Promise.resolve().then(() => cameras?.arreter?.()).catch(() => journal('[camera] Arrêt du relais indisponible.')),
+      arreterModules(),
+    ]);
+    await Promise.allSettled(ecoutes.filter(Boolean).map((serveur) => new Promise((resoudre) => serveur.close(() => resoudre()))));
+  };
+  return { fermer, arreterModules, role, publique: role === 'prive' ? null : creer(false), admin, stockage, auth, supervision, arreterCamera: cameras?.arreter };
 }
 
 // Démarrage direct : `node server/index.js`
@@ -1831,13 +1858,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const arret = async () => {
     if (arretEnCours) return;
     arretEnCours = true;
-    const fermer = (serveur) => serveur && new Promise((resoudre) => serveur.close(() => resoudre()));
-    setTimeout(() => process.exit(0), 25_000).unref();
-    const arretCamera = app.arreterCamera?.().catch(() => console.error('[camera] Arrêt du relais indisponible.'));
-    try {
-      await Promise.all([fermer(app.publique), fermer(app.admin), app.supervision?.arreter()]);
-    } catch { console.error('[supervision] arrêt indisponible'); }
-    await Promise.all([arretCamera, app.arreterModules()]);
+    // Même ordre que `fermer()` ; filet de sécurité avant le SIGKILL de Docker (10 s).
+    setTimeout(() => process.exit(0), 9_000).unref();
+    await app.fermer({ ecoutes: [app.publique, app.admin] });
     process.exit(0);
   };
   process.on('SIGTERM', arret); process.on('SIGINT', arret);

@@ -211,8 +211,24 @@ test('la rotation de la clé reste soumise au plafond partagé des deux lectures
   const lecturesAirvpn = () => appels.filter(([url]) => url.origin === origineAirvpn).length;
   assert.equal(lecturesAirvpn(), 12);
   avancer(600_000);
+  // La valeur expirée est servie tout de suite ; le renouvellement part en fond et compte dans le plafond.
   assert.equal((await lire()).compte.etat, 'disponible');
+  await lire.attendre();
   assert.equal(lecturesAirvpn(), 14);
+});
+
+test('une lecture de fond reste soumise au plafond partagé', async () => {
+  const { lire, changerCle, appels, avancer } = sources();
+  for (let i = 0; i < 13; i++) {
+    changerCle('cle-fictive-' + i);
+    await lire();
+  }
+  const lecturesAirvpn = () => appels.filter(([url]) => url.origin === origineAirvpn).length;
+  assert.equal(lecturesAirvpn(), 12);
+  avancer(61_000);                    // le cache du compte expire, la fenêtre de 10 min reste pleine
+  await lire();                       // sert le cache et lance le renouvellement de fond
+  await lire.attendre();
+  assert.equal(lecturesAirvpn(), 12); // le plafond refuse aussi la lecture de fond
 });
 
 test('une adresse IPv6 avec zone ne rend pas les autres données indisponibles', async () => {

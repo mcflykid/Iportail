@@ -60,6 +60,12 @@ Côté navigateur, les sources visibles démarrent toutes ensemble au premier pa
 
 Le cache de l’historique Tautulli, auparavant sans limite d’âge, suit désormais la borne commune de dix minutes. Le panneau Diagnostic attend le renouvellement déjà lancé et signale une source en échec, même lorsque sa dernière valeur vient d’être servie. Le banc `outils/banc/latence-widgets.mjs` mesure ce contrat avec des délais fictifs. Il ne remplace pas une mesure sur le matériel du propriétaire.
 
+## Arrêt des collectes
+
+À la fermeture d’une application, `fermer()` suspend les nouvelles collectes, attend celles déjà en vol, puis arrête la supervision et les modules ; le retour de la fonction garantit qu’aucune écriture ne survient ensuite. Le même ordre s’applique à l’arrêt du serveur. Une nouvelle application réactive les collectes partagées.
+
+Les lectures de fond comptent dans le plafond AirVPN de douze lectures sur dix minutes. Une lecture expirée est servie immédiatement, puis son renouvellement reste soumis au même plafond ; le test attend ce renouvellement avant de compter, sans abaisser l’exigence.
+
 ## Applications et widgets associés
 
 Chaque famille de widgets possède une icône d’application dans la bibliothèque. Les services externes conservent leur destination configurée. Les nouveaux écrans de consultation réutilisent les sources déjà collectées par le portail et restent des modules retirables. Les icônes d’app sont uniques dans les pages, dossiers et dock ; les widgets peuvent être répétés. La taille bornée du document et la validation des placements restent appliquées.

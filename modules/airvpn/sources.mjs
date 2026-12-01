@@ -154,7 +154,7 @@ export function creerSourcesAirvpn({ env = {}, lireCle = () => undefined, lireCl
   }), 60_000);
 
   let derniereRevision, lireCompte, derniereOrigine, lireGluetun;
-  return async ({ adresses = false } = {}) => {
+  const lireTout = async ({ adresses = false } = {}) => {
     const cleInitiale = etatCle();
     if (cleInitiale.revision !== derniereRevision) {
       derniereRevision = cleInitiale.revision;
@@ -202,4 +202,9 @@ export function creerSourcesAirvpn({ env = {}, lireCle = () => undefined, lireCl
       releve: Math.max(vpn?.releve ?? 0, compteCourant?.releve ?? 0) || null,
     };
   };
+  // Attendre les renouvellements de fond déjà lancés : le plafond AirVPN les compte aussi.
+  lireTout.attendre = () => Promise.allSettled([
+    lireGluetun?.attendre?.(), lireCompte?.attendre?.(), lireServeurs.attendre?.(),
+  ]);
+  return lireTout;
 }
