@@ -240,8 +240,13 @@ body.sombre .fbr { --fbr-radio: #83c6fb; --fbr-switch: #c4a7f4; --fbr-actif: #84
   .freebox-signature { grid-template-columns: repeat(2, minmax(0,1fr)); }
   .freebox-etat { grid-column: 1 / -1; }
 }
+/* La signature ne prend la place des relevés que s’il en reste assez : jusqu’à 600 px de hauteur utile, elle s’efface
+   et le tableau garde au moins une page lisible (l’état et les débits restent dans « État et connexion »). */
+@container freebox (max-height: 600px) {
+  .freebox-app-contenu:has(.freebox-signature) { grid-template-rows: auto auto minmax(0,1fr); }
+  .freebox-signature { display: none; }
+}
 @container freebox (max-height: 425px) {
   .freebox-app-contenu:has(.freebox-signature) { grid-template-rows: minmax(0,1fr); }
-  .freebox-signature { display: none; }
 }
 

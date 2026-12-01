@@ -13,8 +13,17 @@ const ETATS = {
   'Déconnexion': ['Déconnexion en cours', 'attention'],
 };
 
-export function resumeConnexion({ resume = {} } = {}) {
-  const lire = (libelle) => resume.mesures?.find?.((m) => m?.libelle === libelle)?.valeur;
-  const [etat, ton] = ETATS[lire('État')] ?? ['État indisponible', 'inconnu'];
+// État source, partagé par la signature et le tableau « État et connexion » : le relevé du serveur (etatConnexion),
+// puis une éventuelle mesure « État », puis l’état de l’appareil. Seuls les libellés connus sont retenus.
+export function etatSource({ resume = {}, appareil = {} } = {}) {
+  const connu = (v) => (typeof v === 'string' && Object.hasOwn(ETATS, v) ? v : null);
+  const mesure = resume.mesures?.find?.((m) => m?.libelle === 'État')?.valeur;
+  return connu(resume.etatConnexion) ?? connu(mesure) ?? connu(appareil?.etat);
+}
+
+export function resumeConnexion(donnees = {}) {
+  const lire = (libelle) => donnees.resume?.mesures?.find?.((m) => m?.libelle === libelle)?.valeur;
+  const source = etatSource(donnees);
+  const [etat, ton] = source ? ETATS[source] : ['État indisponible', 'inconnu'];
   return { etat, ton, reception: debit(lire('Débit ↓')), emission: debit(lire('Débit ↑')) };
 }

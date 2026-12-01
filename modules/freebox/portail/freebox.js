@@ -1,7 +1,7 @@
 import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
 import { el, svg, jsonGet } from '/app/dom.js';
 import { creerRubriqueReseau } from './reseau.js';
-import { debit, resumeConnexion } from './freebox-resume.js';
+import { debit, etatSource, resumeConnexion } from './freebox-resume.js';
 
 // « Réseau » regroupe la topologie, les appareils et leurs fiches (ancienne app Réseau et page Réseau de Réglages).
 export const SECTIONS = ['Aperçu', 'Réseau', 'Wi-Fi', 'Appels', 'DHCP', 'Redirections', 'Maison'];
@@ -14,7 +14,6 @@ const SYMBOLES = {
   'Redirections': 'M3 7h16m-4-4 4 4-4 4M21 17H5m4-4-4 4 4 4',
   'Maison': 'm3 11 9-8 9 8M6 10v11h12V10M10 21v-6h4v6',
 };
-const etats = new Set(['En ligne', 'Hors ligne', 'Connexion', 'Déconnexion']);
 const nombreFrancais = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
 const dateFrancaise = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
 const texte = (v, repli = '—') => typeof v === 'string' && v.trim() ? v
@@ -50,7 +49,7 @@ function rubriques(nom, { resume = {}, details = {}, appareil = {} }) {
     const sondes = (resume.sections ?? []).flatMap(s => s.mesures ?? []).filter(m => /temp|cpu|disque/i.test(m.libelle ?? ''));
     return [
       mesures('État et connexion', [
-        ['État', etats.has(lire('État')) ? lire('État') : texte(appareil.etat, 'Indisponible')],
+        ['État', etatSource({ resume, appareil }) ?? 'Indisponible'],   // même source que la signature de l’Aperçu
         ['Débit descendant', debit(lire('Débit ↓'))], ['Débit montant', debit(lire('Débit ↑'))],
         ['Fibre', texte(fibre.etat ?? fibre.etatFibre)],
         ['Fabricant / modèle', [systeme.fabricant, systeme.modele].filter(Boolean).join(' · ') || texte(appareil.nom)],

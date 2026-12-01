@@ -209,6 +209,9 @@ function compterAppareilsFreebox(hotes) {
     ...(inconnus ? [ligne('Non classé', inconnus)] : [])];
 }
 
+// État de la ligne Freebox (API connexion, champ state), traduit pour l’Aperçu de l’app. Toute autre valeur reste inconnue.
+const ETATS_CONNEXION_FREEBOX = { up: 'En ligne', down: 'Hors ligne', going_up: 'Connexion', going_down: 'Déconnexion' };
+
 export async function lireCarteFreebox(lireFreebox, date = Date.now(), lireHotes = () => lireFreebox('hotes')) {
   // D’après home-assistant/core, intégration freebox (Apache-2.0).
   const [connexion, systeme, stockage, appels, hotes] = await Promise.all([
@@ -236,7 +239,8 @@ export async function lireCarteFreebox(lireFreebox, date = Date.now(), lireHotes
   const degresDisque = nombre(temperatureDisque?.value);
   const duree = nombre(systeme?.uptime_val) ?? nombre(systeme?.uptime);
   const appelsConnus = Number.isSafeInteger(appels) && appels >= 0;
-  return { demo: false, nom: texteAppareil(systeme?.model) ?? NOMS.freebox, mesures: [
+  const etatConnexion = Object.hasOwn(ETATS_CONNEXION_FREEBOX, connexion?.state ?? '') ? ETATS_CONNEXION_FREEBOX[connexion.state] : null;
+  return { demo: false, nom: texteAppareil(systeme?.model) ?? NOMS.freebox, etatConnexion, mesures: [
     ligne('Débit ↓', nombre(connexion?.rate_down), 'o/s'), ligne('Débit ↑', nombre(connexion?.rate_up), 'o/s'),
     ligne('Démarrage', demarrage(duree, date), 'date'), ligne('Manqués', appelsConnus ? appels : null, null, appelsConnus ? 'ok' : 'inconnu'),
   ], sections: [section('Températures', valeurs(systeme?.sensors, '°C')),

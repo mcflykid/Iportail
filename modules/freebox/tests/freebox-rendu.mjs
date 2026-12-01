@@ -28,8 +28,9 @@ async function trouverShellHeadless() {
 const chrome = process.env.CHROMIUM_BIN || await trouverChromium() || await trouverShellHeadless();
 assert.ok(chrome, 'Chromium est requis pour le rendu Freebox');
 const resume = {
-  demo: false, nom: 'Freebox Delta', mesures: [
-    { libelle: 'État', valeur: 'En ligne' }, { libelle: 'Débit ↓', valeur: 2500000 }, { libelle: 'Débit ↑', valeur: 130000 },
+  // Forme réellement servie par lireCarteFreebox : l’état de la ligne est un champ à part, pas une mesure.
+  demo: false, nom: 'Freebox Delta', etatConnexion: 'En ligne', mesures: [
+    { libelle: 'Débit ↓', valeur: 2500000 }, { libelle: 'Débit ↑', valeur: 130000 },
   ], systeme: { modele: 'Freebox Delta', firmware: '4.9.2', duree: 90000 },
   fibre: { etat: 'Connectée' }, bornes: Array.from({ length: 7 }, (_, i) => ({ numero: i + 1, bande: i % 2 ? '2,4' : '5', total: 1,
     stations: [{ nom: i === 0 ? '<img src=x onerror=alert(1)>' : `Appareil fictif ${i + 1}`, signal: -42, descendant: 520, montant: 110 }] })),
@@ -99,6 +100,8 @@ const serveur = createServer((req, res) => {
       } else {
         verifie(dialogue.textContent.includes('Freebox Delta'), 'nom du matériel');
         verifie(dialogue.textContent.includes('Connectée'), 'fibre');
+        verifie(dialogue.querySelector('.freebox-etat')?.textContent === 'Connexion active', 'signature : état de la ligne écrit');
+        verifie(dialogue.querySelector('.freebox-signature')?.textContent.includes('2,5 Mo/s'), 'signature : réception');
         const couleurClaire = getComputedStyle(dialogue).backgroundColor;
         const ongletsPrincipaux = dialogue.querySelectorAll('.freebox-onglets [role=tab]');
         const wiFi = [...ongletsPrincipaux].find((bouton) => bouton.textContent === 'Wi-Fi');
@@ -136,6 +139,12 @@ const serveur = createServer((req, res) => {
         const ongletActif = vuesWiFi.querySelector('[role=tab][aria-selected=true]');
         ongletActif.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
         verifie(dialogue.querySelector('.freebox-sous-onglets [role=tab][aria-selected=true]').textContent.includes('Borne 1'), 'navigation clavier des sous-vues');
+        // Sous ses blocs de tête (signature, accès à la carte), l’Aperçu garde au moins une ligne de relevé réellement visible.
+        rubrique('Aperçu');
+        await new Promise((ok) => setTimeout(ok, 100));
+        const zoneApercu = dialogue.querySelector('.freebox-tableau'), premiereLigne = zoneApercu.querySelector('tbody tr');
+        verifie(premiereLigne && zoneApercu.clientHeight >= zoneApercu.querySelector('thead').offsetHeight + premiereLigne.offsetHeight,
+          'Aperçu : au moins une ligne de relevé visible (zone ' + zoneApercu.clientHeight + ' px)');
         rubrique('Appels');
         const zone = dialogue.querySelector('.freebox-tableau');
         const suivant = dialogue.querySelector('[aria-label="Page suivante"]');
