@@ -60,7 +60,9 @@ function mesures(lignes) {
   }));
 }
 
-function cadre(label, chemin, afficher, { titreRecu = false, diagnostic = null, messageErreur = null, lire = null } = {}) {
+function cadre(label, chemin, afficher, {
+  titreRecu = false, diagnostic = null, messageErreur = null, lire = null, conserverRendu = false,
+} = {}) {
   const etat = el('p', { classe: 'equipement-message', role: 'status', texte: 'Chargement…' });
   const interieur = el('div', { classe: 'equipement-interieur', role: 'region', 'aria-label': label, tabindex: '0' });
   const titre = tenirSurUneLigne(el('span', { texte: label, title: label }), 9);
@@ -68,15 +70,19 @@ function cadre(label, chemin, afficher, { titreRecu = false, diagnostic = null, 
     svg('path', { d: 'M5 4h14v6H5zM5 14h14v6H5zM8 7h1M8 17h1' }));
   const noeud = el('article', { classe: 'carte prive-carte conteneur equipement-carte' },
     el('header', {}, el('h3', {}, icone, titre)), interieur, etat);
+  let dernierReleve;
   async function actualiser(lireDonnees) {
     try {
       const donnees = await lireDonnees();
       if (titreRecu && donnees.nom) { titre.textContent = donnees.nom; titre.title = donnees.nom; }
-      const ancienDetails = interieur.querySelector('details');
-      const ouvert = ancienDetails?.open === true;
-      interieur.replaceChildren(...afficher(donnees));
-      const details = interieur.querySelector('details');
-      if (details) details.open = ouvert;
+      const releve = conserverRendu ? JSON.stringify(donnees) : null;
+      if (!conserverRendu || releve !== dernierReleve) {
+        const ouvert = interieur.querySelector('details')?.open === true;
+        interieur.replaceChildren(...afficher(donnees));
+        const details = interieur.querySelector('details');
+        if (details) details.open = ouvert;
+        dernierReleve = releve;
+      }
       etat.textContent = donnees.demo ? 'Démonstration' : '';
       etat.hidden = !donnees.demo;
       if (diagnostic) {
@@ -95,7 +101,8 @@ function cadre(label, chemin, afficher, { titreRecu = false, diagnostic = null, 
 // Photos détourées des appareils, comme sur le tableau de bord de Home Assistant.
 export function equipementSynology(w, it) {
   const petit = it.w === 2, compact = it.h <= 2;
-  const noeud = cadre(w.label, '/admin/api/prive/serveur/synology', (d) => {
+  const source = '/admin/api/prive/serveur/synology' + (compact ? '/baies' : '');
+  const noeud = cadre(w.label, source, (d) => {
     const principales = ['RAID', 'Température interne', 'Temp. NAS', 'Processeur', 'RAM', 'En service', 'Démarrage']
       .flatMap((nom) => (d.mesures ?? []).filter((m) => m.libelle === nom && m.valeur != null));
     const maj = d.sections?.find((s) => s.titre === 'Mises à jour DSM')?.mesures.find((m) => m.libelle === 'État');
@@ -162,7 +169,7 @@ export function equipementSynology(w, it) {
       ...disques,
     ];
     return contenu.length ? contenu : [el('p', { texte: 'Aucun relevé disponible' })];
-  }, { titreRecu: true });
+  }, { titreRecu: true, conserverRendu: compact });
   noeud.classList.add('equipement-synology');
   if (petit) noeud.classList.add('synology-petit');
   else noeud.classList.add('equipement-ligne');
