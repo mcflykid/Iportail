@@ -273,7 +273,11 @@ function media(sorte, titre) {
 function vivant(noeud, chemin, dessiner) {
   surveillerSource(noeud, chemin, async (lire) => {
     try { dessiner(await lire()); noeud.classList.remove('hors-ligne'); sansDonnees(noeud, false); }
-    catch { noeud.classList.add('hors-ligne'); sansDonnees(noeud, true); }
+    catch (e) {
+      // Premier chargement encore en cours côté serveur (#529) : l'état « Chargement… » reste affiché, sans alerte.
+      if (e?.preparation && !('donneesRecues' in noeud.dataset)) return;
+      noeud.classList.add('hors-ligne'); sansDonnees(noeud, true);
+    }
   });
 }
 
@@ -444,7 +448,8 @@ const dureePlexCourte = (minutes) => minutes >= 60 ? `${Math.floor(minutes / 60)
 function historique(w, it) {
   if (it.w === 2 || it.h >= 4) {
     const petit = it.w === 2;
-    const corps = el('div');
+    // État neutre jusqu'au premier agrégat : jamais une durée ni une barre inventée (#529).
+    const corps = el('div', {}, el('p', { classe: 'etat', role: 'status', texte: 'Chargement…' }));
     if (petit) corps.classList.add('plex-jour');
     else corps.classList.add('plex-semaine');
     const noeud = carte('historique', el('header', {}, el('h3', {}, iconeMono('activite'), el('span', { texte: w.label }))), corps);
@@ -468,9 +473,12 @@ function historique(w, it) {
     });
     return noeud;
   }
-  const grille = el('div', { classe: 'chaleur', role: 'img', 'aria-label': 'Activité Plex sur 12 mois' }), total = el('p', { classe: 'etat' });
+  // Avant le premier agrégat, la grille et sa légende restent cachées derrière un état neutre (#529) :
+  // une légende au-dessus d'une grille vide laissait croire à un an sans lecture.
+  const grille = el('div', { classe: 'chaleur', role: 'img', 'aria-label': 'Activité Plex sur 12 mois', hidden: true });
+  const total = el('p', { classe: 'etat', role: 'status', texte: 'Chargement…' });
   // Légende : de « moins » à « plus » de lecture dans la journée (mêmes couleurs que les carreaux).
-  const legende = el('div', { classe: 'chaleur-legende', 'aria-hidden': 'true' }, el('span', { texte: 'Moins' }),
+  const legende = el('div', { classe: 'chaleur-legende', 'aria-hidden': 'true', hidden: true }, el('span', { texte: 'Moins' }),
     ...['0', '1', '2', '3', '4'].map((n) => { const c = el('i'); c.dataset.n = n; return c; }), el('span', { texte: 'Plus de lecture' }));
   const bulle = el('div', { classe: 'chaleur-bulle', role: 'tooltip', hidden: true });
   const noeud = carte('historique', el('header', {}, el('h3', {}, iconeMono('activite'), el('span', { texte: w.label }))), grille, legende, total);
@@ -513,6 +521,7 @@ function historique(w, it) {
       c.dataset.n = sem.lectures === 0 ? '0' : String(1 + Math.min(3, Math.floor(((sem.lectures - 1) / max) * 4)));
       return c;
     }));
+    grille.hidden = false; legende.hidden = false;
     total.hidden = !d.demo; total.textContent = d.demo ? 'Données de démonstration' : '';
   });
   return noeud;

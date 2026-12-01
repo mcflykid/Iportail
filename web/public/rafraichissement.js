@@ -20,6 +20,8 @@ export function creerOrdonnanceur({ maintenant = () => performance.now(), reveil
   const cycleClient = (source) => (actifs(source).length ? delai(source) : Math.max(source.minimum, rythme));
   const prochaineLecture = (source) => {
     const base = delai(source);
+    // Source en préparation (#529) : relecture prochaine, entre 5 s et le cycle normal, au lieu du recul exponentiel.
+    if (source.preparation) return source.mesure + Math.min(base, Math.max(CADENCES.rapide, source.attente));
     return source.mesure + Math.max(base, Math.min(900_000, base * (2 ** source.echecs)), source.attente);
   };
   const reveil = () => {
@@ -36,7 +38,7 @@ export function creerOrdonnanceur({ maintenant = () => performance.now(), reveil
   };
   function sourcePour(cle, charger) {
     if (!sources.has(cle)) sources.set(cle, {
-      charger, minimum: minimum(cle), abonnes: new Set(), mesure: -Infinity, echecs: 0, attente: 0,
+      charger, minimum: minimum(cle), abonnes: new Set(), mesure: -Infinity, echecs: 0, attente: 0, preparation: false,
     });
     return sources.get(cle);
   }
@@ -46,13 +48,15 @@ export function creerOrdonnanceur({ maintenant = () => performance.now(), reveil
     source.enCours = lecture.then(
       (valeur) => {
         source.reponse = Promise.resolve(qualifierReleve(valeur, cycleClient(source)));
-        source.echecs = 0; source.attente = 0;
+        source.echecs = 0; source.attente = 0; source.preparation = false;
       },
       (erreur) => {
         source.reponse = Promise.reject(erreur);
         source.reponse.catch(() => {});
-        source.echecs = Math.min(5, source.echecs + 1);
-        source.attente = Number.isFinite(erreur?.reessaiMs) ? erreur.reessaiMs : 0;
+        source.preparation = erreur?.preparation === true;
+        // Une préparation n'est pas un échec : pas de recul exponentiel tant que le serveur collecte.
+        if (!source.preparation) source.echecs = Math.min(5, source.echecs + 1);
+        source.attente = Number.isFinite(erreur?.reessaiMs) ? erreur.reessaiMs : source.preparation ? 15_000 : 0;
       },
     ).finally(() => { source.mesure = maintenant(); source.enCours = null; reveil(); });
     return source.enCours;
