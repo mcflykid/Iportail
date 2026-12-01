@@ -116,15 +116,6 @@ export function creerApplication(opts = {}) {
     } catch { journal('[catalogue] Paquet ' + id + ' ignoré : contenu non conforme au catalogue.'); }
   }
   for (const [id, meta] of versionsDistribuees) manifestes.set(id, meta);
-  const contexteModules = { racine: racineModules, env, dossierDonnees, journal, versionWeb, versionPortail: paquet.version };
-  const modules = creerModules({ ...contexteModules, manifestes, publicSeulement: role === 'public',
-    desactives: new Set(etatCatalogue.desactives) });
-  const catalogueApps = role === 'public' ? null : creerCatalogueApps({ dossierDonnees, racineModules, racineDistribution, env, journal,
-    versionPortail: paquet.version, modules, manifestes, etatInitial: etatCatalogue, distribution: distribues, manifestesDistribues,
-    creerInstance: (id, meta) => creerModule(id, meta, contexteModules) });
-  // Lues à la requête : le catalogue active et désactive des modules sans redémarrage.
-  const applicationsPubliques = () => [...modules].filter(([, m]) => m.portee === 'publique').map(([id]) => id);
-  const modulesAccessibles = session => [...modules].filter(([, m]) => m.portee === 'publique' || session || !m.sessionReelle).map(([id]) => id);
   // Coffre de clés : adresses et clés saisies dans l'interface, chiffrées dans le dossier de données (jamais dans le rôle public).
   const camerasEmbarquees = role === 'prive';
   const camerasConfigurees = camerasEmbarquees ? nomsCameras(env, { inclureReserves: true }) : [];
@@ -136,6 +127,16 @@ export function creerApplication(opts = {}) {
       supervision.noterDiscord(db, evenement);
     },
     variablesAutorisees: [...Object.values(ACCES).flat().map((c) => c.variable), ...camerasConfigurees.map(cleRtsp), 'PSN_REFRESH_ORIGINE', ...VARIABLES_SALONS_DISCORD] });
+  const contexteModules = { racine: racineModules, env, dossierDonnees, journal, versionWeb, versionPortail: paquet.version,
+    coffreAtelier3d: coffre?.materielAtelier3d };
+  const modules = creerModules({ ...contexteModules, manifestes, publicSeulement: role === 'public',
+    desactives: new Set(etatCatalogue.desactives) });
+  const catalogueApps = role === 'public' ? null : creerCatalogueApps({ dossierDonnees, racineModules, racineDistribution, env, journal,
+    versionPortail: paquet.version, modules, manifestes, etatInitial: etatCatalogue, distribution: distribues, manifestesDistribues,
+    creerInstance: (id, meta) => creerModule(id, meta, contexteModules) });
+  // Lues à la requête : le catalogue active et désactive des modules sans redémarrage.
+  const applicationsPubliques = () => [...modules].filter(([, m]) => m.portee === 'publique').map(([id]) => id);
+  const modulesAccessibles = session => [...modules].filter(([, m]) => m.portee === 'publique' || session || !m.sessionReelle).map(([id]) => id);
   const destinations = coffre ? destinationsSupervision(env, coffre) : {};
   const salonsDiscord = coffre && creerSalonsDiscord({ coffre, destinations, appeler: opts.appelerSupervision, horloge: opts.horlogeSupervision });
   const stockage = creerStockage({
@@ -1671,6 +1672,7 @@ export function creerApplication(opts = {}) {
     const suivreReseau = env.DEV !== '1' && privees.reseauConfigure;
     let arreterVigilance;
     admin.once('listening', () => {
+      modules.get('atelier3d')?.demarrer();
       if (env.NODE_ENV === 'production' && env.DEV !== '1') annoncesLan.demarrer();
       cameras.demarrer();
       if (modules.has('actualites')) {

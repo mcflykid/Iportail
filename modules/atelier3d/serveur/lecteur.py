@@ -26,9 +26,7 @@ from atelier.dossiers import donnees
 
 # Le client historique initialise le profil de signature lors de son import.
 try:
-    load_vendor_config()
-    PROFIL = ("profil_disponible" if os.environ.get("ANYCUBIC_APP_SECRET")
-              else "materiel_client_absent")
+    PROFIL = "profil_disponible" if load_vendor_config() else "materiel_client_absent"
 except (OSError, ValueError, TypeError, AttributeError):
     PROFIL = "profil_invalide"
 

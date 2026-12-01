@@ -23,6 +23,7 @@ modules/*/docs/
 !outils/telecharger-sources-go2rtc.mjs
 !outils/corriger-go2rtc-rtsp.mjs
 !outils/importer-flux-go2rtc.mjs
+!outils/atelier3d-certificats.mjs
 !outils/verifier-image.mjs
 !outils/installer-apk-image.sh
 !outils/selectionner-modules-image.sh

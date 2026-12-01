@@ -11,6 +11,9 @@ import { repondreJson, repondreErreur, lireJson } from '../../server/securite.js
 import { ACTIONS_FILAMENT, ACTIONS_REGLAGE_ACE, choixBobineAdmis, ControleCommandes, emplacementAdmis, SAISIES } from './commandes.mjs';
 import { SDK_AGORA, servirCameraAgora, VISIONNEUSE_AGORA } from './camera-agora.mjs';
 import { decrireReleve, FRAICHEUR_S } from './qualite.mjs';
+import { cheminsMateriel, materialiserPourLecteur, migrerMateriel, telechargerMateriel } from './materiel-client.mjs';
+import { ouvrirInstallationLocale } from './installation-locale.mjs';
+import { CERTIFICATS_MQTT } from '../../server/prive/coffre-materiel-atelier3d.js';
 
 const PRE = '/admin/api/prive/atelier3d/';
 const APERCUS = new Set(['apercu-impression', 'fichiers-cloud/apercu']);
@@ -54,8 +57,6 @@ const ECRITURES = new Set(['compte', 'reconnexion', 'imprimante', 'certificats',
   PREPARER_SUPPRESSION_IMPRIMANTE, CONFIRMER_SUPPRESSION_IMPRIMANTE, ...ACTIONS_CAMERA, ...GESTION_FICHIERS.keys(), 'commandes/confirmer',
   ...PREPARATIONS.keys()].map(action => PRE + action));
 const lecteur = fileURLToPath(new URL('./serveur/lecteur.py', import.meta.url));
-const preparateur = fileURLToPath(new URL('./outils/preparer-materiel-client.py', import.meta.url));
-const certificats = ['ca.crt', 'client.crt', 'client.key'].map(nom => 'anycubic_mqqt_tls_' + nom);
 const cache = { 'Cache-Control': 'private, no-store' };
 
 function daterMesures(mesures, maintenant, archive, mqttConnecte) {
@@ -184,7 +185,7 @@ async function relayerEnvoi(socketPath, req, res, nom, taille) {
   } finally { res.off('close', annuler); }
 }
 
-export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
+export function creerModule({ env, dossierDonnees, journal, versionPortail, coffreAtelier3d }) {
   const python = env.ATELIER3D_PYTHON || '/opt/atelier3d/bin/python';
   const commandesActives = env.ATELIER3D_COMMANDES === '1';
   const volumeAtelier = () => resolve(cheminsDonnees(dossierDonnees).atelier);
@@ -192,11 +193,20 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
     PYTHONNOUSERSITE: '1',
   });
   let enfant, fin, demarrage, installation, ferme = false, reessai = 0, ecritures = 0, transfertCloud = false, envoiCloud = false, gestionCloud = false;
-  let relance, cameraContactee = false;
+  let relance, canalInstallation, cameraContactee = false;
+
+  function migrer() {
+    try { migrerMateriel(cheminsMateriel(dossierDonnees, env), coffreAtelier3d); }
+    catch { journal('[atelier3d] Migration du matériel client indisponible.'); }
+  }
 
   async function dateCertificats() {
-    const mqtt = env.ANYCUBIC_MQTT_DIR || resolve(cheminsDonnees(dossierDonnees).atelierMqtt);
-    const fichiers = await Promise.all(certificats.map(nom => stat(join(mqtt, nom)).catch(() => null)));
+    const mqtt = cheminsMateriel(dossierDonnees, env).mqttMonte;
+    if (!mqtt) {
+      try { return coffreAtelier3d?.lire()?.installeeLe ?? null; }
+      catch { return null; }
+    }
+    const fichiers = await Promise.all(Object.values(CERTIFICATS_MQTT).map(nom => stat(join(mqtt, nom)).catch(() => null)));
     return fichiers.every(fichier => fichier?.isFile())
       ? new Date(Math.max(...fichiers.map(fichier => fichier.mtimeMs))).toISOString() : null;
   }
@@ -212,15 +222,12 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
 
   async function installerCertificats() {
     const volume = volumeAtelier();
-    await new Promise((ok, echec) => {
-      const proc = spawn(python, ['-B', preparateur, '--conserver-profil', volume], {
-        env: environnement(volume), stdio: 'ignore', timeout: 40_000, killSignal: 'SIGKILL',
-      });
-      proc.on('error', echec);
-      proc.once('close', code => code === 0 ? ok() : echec(new Error('Installation indisponible')));
-    });
-    const date = await dateCertificats();
-    if (!date || ferme) throw new Error('Installation indisponible');
+    migrerMateriel(cheminsMateriel(dossierDonnees, env), coffreAtelier3d);
+    const actuel = coffreAtelier3d.lire();
+    const item = await telechargerMateriel(python, environnement(volume), actuel?.profil);
+    if (!item.mqtt || !item.profil || ferme) throw new Error('Installation indisponible');
+    coffreAtelier3d.ecrire(item);
+    if (JSON.stringify(coffreAtelier3d.relire()) !== JSON.stringify(item)) throw new Error('Installation indisponible');
 
     // Isoler le changement de socket des requêtes qui arrivent pendant le remplacement.
     relance = (async () => {
@@ -232,25 +239,29 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
       const socket = await relance;
       // Amorcer la première lecture même si l’interface a été fermée pendant l’installation.
       void appeler(socket, '/etat').catch(() => {});
-      return date;
+      return item.installeeLe;
     } finally { relance = null; }
   }
 
   async function lancer() {
-    const envPython = { ...environnement(volumeAtelier()),
-      ...(env.ANYCUBIC_CLIENT_FILE && { ANYCUBIC_CLIENT_FILE: env.ANYCUBIC_CLIENT_FILE }),
-      ...(env.ANYCUBIC_MQTT_DIR && { ANYCUBIC_MQTT_DIR: env.ANYCUBIC_MQTT_DIR }),
-      ...(commandesActives && { ATELIER3D_COMMANDES: '1' }),
-    };
+    migrer();
     const prefixe = join(tmpdir(), 'atelier3d-');
     // Sur macOS, sockaddr_un réserve 104 octets, terminateur compris.
     const tmp = await mkdtemp(Buffer.byteLength(prefixe + 'XXXXXX/s') >= 104 ? '/tmp/atelier3d-' : prefixe);
     const socket = join(tmp, 's');
-    if (ferme) {
+    let proc;
+    try {
+      const chemins = cheminsMateriel(dossierDonnees, env);
+      const envPython = { ...environnement(volumeAtelier()),
+        ...await materialiserPourLecteur(tmp, coffreAtelier3d?.lire(), chemins),
+        ...(commandesActives && { ATELIER3D_COMMANDES: '1' }),
+      };
+      if (ferme) throw new Error('Lecteur arrêté');
+      proc = spawn(python, ['-B', lecteur, socket], { env: envPython, stdio: 'ignore' });
+    } catch (e) {
       await rm(tmp, { recursive: true, force: true });
-      throw new Error('Lecteur arrêté');
+      throw e;
     }
-    const proc = spawn(python, ['-B', lecteur, socket], { env: envPython, stdio: 'ignore' });
     enfant = proc;
     const fermeture = new Promise(ok => {
       proc.on('error', () => {});
@@ -284,6 +295,15 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
     const { statut, donnees } = await appeler(await connecter(), chemin, corps);
     if (statut !== 200) throw new Error('Lecteur indisponible');
     return donnees;
+  }
+
+  function demanderInstallation() {
+    const { clientMonte, mqttMonte } = cheminsMateriel(dossierDonnees, env);
+    if (clientMonte || mqttMonte || installation || ecritures || transfertCloud || ferme || !coffreAtelier3d) {
+      return null;
+    }
+    installation = installerCertificats().finally(() => { installation = null; });
+    return installation;
   }
 
   const commandes = new ControleCommandes({
@@ -463,6 +483,16 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
   }
 
   return {
+    demarrer() {
+      if (canalInstallation || !coffreAtelier3d) return;
+      migrer();
+      canalInstallation = ouvrirInstallationLocale(dossierDonnees, async () => {
+        const enCours = demanderInstallation();
+        if (!enCours) return 409;
+        await enCours;
+        return 200;
+      }).catch(() => { journal('[atelier3d] Canal d’installation local indisponible.'); });
+    },
     accepte: chemin => LECTURES.has(chemin) || ECRITURES.has(chemin),
     async servir(req, res, url, contexte) {
       res.setHeader('Cache-Control', cache['Cache-Control']);
@@ -573,18 +603,17 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
         if (req.headers['transfer-encoding'] || Number(req.headers['content-length'] || 0) !== 0) {
           return repondreErreur(res, 400);
         }
-        const { atelierClient, atelierMqtt } = cheminsDonnees(dossierDonnees);
-        if ((env.ANYCUBIC_CLIENT_FILE && resolve(env.ANYCUBIC_CLIENT_FILE) !== resolve(atelierClient)) ||
-            (env.ANYCUBIC_MQTT_DIR && resolve(env.ANYCUBIC_MQTT_DIR) !== resolve(atelierMqtt))) {
+        const { clientMonte, mqttMonte } = cheminsMateriel(dossierDonnees, env);
+        if (clientMonte || mqttMonte) {
           return repondreErreur(res, 409, 'L’installation nécessite le volume géré de l’Atelier 3D.');
         }
-        if (installation || ecritures || transfertCloud) return repondreErreur(res, 409);
-        installation = installerCertificats();
+        const enCours = demanderInstallation();
+        if (!enCours) return repondreErreur(res, 409);
         try {
-          return repondreJson(res, 200, { installee_le: await installation }, cache);
+          return repondreJson(res, 200, { installee_le: await enCours }, cache);
         } catch {
           return repondreJson(res, 503, { erreur: 'Installation des certificats indisponible.' }, cache);
-        } finally { installation = null; }
+        }
       }
       const ecriture = req.method === 'POST';
       if (ecriture && installation) return repondreErreur(res, 409);
@@ -644,6 +673,8 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
     async arreter() {
       ferme = true;
       if (installation) await installation.catch(() => {});
+      const fermerCanal = await canalInstallation;
+      await fermerCanal?.();
       await arreterLecteur();
     },
   };
