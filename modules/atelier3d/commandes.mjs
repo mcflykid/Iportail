@@ -10,7 +10,7 @@ const ACTIONS = new Map([
 ]);
 export const ACTIONS_REGLAGE_ACE = new Set(['secher', 'arreter-sechage', 'activer-relais', 'desactiver-relais', 'modifier-bobine']);
 export const ACTIONS_FILAMENT = new Set(['charger', 'decharger']);
-export const LANCEMENTS = new Set(['lancer', 'lancer-interne', 'lancer-usb', 'reimprimer']);
+export const LANCEMENTS = new Set(['lancer', 'lancer-interne', 'lancer-usb', 'reimprimer', 'lancer-file-attente']);
 export const emplacementAdmis = valeur => Number.isInteger(valeur) && valeur >= 1 && valeur <= 4;
 export function choixBobineAdmis(choix) {
   return choix && Object.keys(choix).length === 2 && emplacementAdmis(choix.emplacement) &&
@@ -140,6 +140,7 @@ export class ControleCommandes {
       if (this.horloge() >= expireA) return await terminer('rejetee');
       this.#derniersEnvois.set(imprimante, this.horloge());
       let resultat = 'incertaine';
+      let retraitIncomplet = false;
       try {
         const ordre = { action, imprimante, expireA };
         if (ACTIONS.has(action)) ordre.tache = tache;
@@ -147,11 +148,14 @@ export class ControleCommandes {
         if (LANCEMENTS.has(action)) ordre.reference = choix.reference;
         if (ACTIONS_FILAMENT.has(action) || action === 'modifier-bobine') ordre.choix = choix.reference ?? null;
         const reponse = await this.transmettre(ordre);
+        retraitIncomplet = action === 'lancer-file-attente' && reponse === 'acceptee_retrait_incomplet';
+        if (retraitIncomplet) resultat = 'acceptee';
         if (reponse === 'acceptee' || reponse === 'rejetee') resultat = reponse;
       } catch {
         // Une réponse perdue peut suivre un ordre reçu. Une seule tentative.
       }
-      return await terminer(resultat);
+      const journalise = await terminer(resultat);
+      return retraitIncomplet && journalise === 'acceptee' ? 'acceptee_retrait_incomplet' : journalise;
     } finally {
       this.#enCours.delete(imprimante);
     }
