@@ -1,6 +1,6 @@
 /* Boutons, fenêtres d'aide et aperçu */
 .fi-bouton { font: inherit; }
-.fi-valider { border: 0; border-radius: 12px; padding: 10px 16px; background: #0a84ff; color: #fff; font-weight: 600; font-size: 14px; }
+.fi-valider { border: 0; border-radius: 12px; padding: 10px 16px; background: var(--fi-action); color: var(--fi-sur-action); font-weight: 600; font-size: 14px; }
 .fi-valider.danger { background: #d70015; color: #fff; }
 .fi-info .fi-bouton, .fi-actions .fi-bouton { border: 0; border-radius: 12px; padding: 10px 16px; background: rgb(120 120 128 / .2); font-size: 14px; font-weight: 600; }
 .fi-info .fi-bouton.danger { color: var(--fi-danger); }
@@ -63,7 +63,7 @@
 .fi-couleur[aria-pressed="true"] { border-color: var(--fi-texte); outline: 2px solid var(--fi-verre); outline-offset: -5px; }
 .fi-symbole { width: 40px; height: 40px; border: 0; border-radius: 10px; background: rgb(120 120 128 / .16); display: grid; place-items: center; color: var(--fi-texte); }
 .fi-symbole .fi-ico { width: 22px; height: 22px; }
-.fi-symbole[aria-pressed="true"] { background: var(--fi-choix); box-shadow: inset 0 0 0 2px #0a84ff; }
+.fi-symbole[aria-pressed="true"] { background: var(--fi-choix); box-shadow: inset 0 0 0 2px var(--fi-accent); }
 /* Partage par lien */
 .fi-champs { display: grid; gap: 12px; }
 .fi-champs label { display: grid; gap: 5px; font-size: 13px; color: var(--fi-texte-2); }
@@ -94,7 +94,7 @@
 .fi-editeur.erreur .fi-editeur-etat { color: var(--fi-danger); }
 
 
-/* Palette du portail : ardoise et verre bleuté, accent indigo pour les commandes. */
+/* Palette du portail sur les jetons du socle ; identité « bleu » (étude iportail-7, fiche 5) pour l'accent, les commandes et le focus. */
 :is(.fichiers-fenetre, .fi-feuilles) {
   color-scheme: light;
   --fi-texte: var(--ios-texte);
@@ -104,11 +104,14 @@
   --fi-pilule: var(--ios-verre);
   --fi-trait: var(--ios-filet);
   --fi-choix: var(--ios-selection);
-  --fi-accent: var(--ios-accent);
-  --fi-action: var(--ios-accent-plein);
+  --fi-accent: #225b91;
+  --fi-action: #225b91;
+  --fi-sur-action: #ffffff;
+  --accent: var(--fi-accent);
+  --focus: var(--fi-accent);
   --fi-danger: var(--ios-rouge-texte);
 }
-body.sombre :is(.fichiers-fenetre, .fi-feuilles) { color-scheme: dark; }
+body.sombre :is(.fichiers-fenetre, .fi-feuilles) { color-scheme: dark; --fi-accent: #9fcaff; --fi-action: #9fcaff; --fi-sur-action: #10243a; }
 .fi-feuilles { display: contents; }
 .fichiers-fenetre {
   position: fixed;
@@ -124,9 +127,9 @@ body.sombre :is(.fichiers-fenetre, .fi-feuilles) { color-scheme: dark; }
   overflow: hidden;
   color: var(--fi-texte);
   font-size: 1rem;
-  font-family: -apple-system, system-ui, sans-serif;
+  font-family: var(--police);
   border: 1px solid var(--fi-trait);
-  border-radius: 24px;
+  border-radius: var(--rayon-fenetre);
   background: var(--fi-verre);
   backdrop-filter: var(--verre-surface);
   box-shadow: 0 22px 70px #0b163347;
@@ -183,7 +186,7 @@ body.sombre :is(.fichiers-fenetre, .fi-feuilles) { color-scheme: dark; }
   font-weight: 640;
 }
 .fi-commandes .fi-ico { width: 20px; height: 20px; }
-.fi-commandes .fi-bouton:not(:disabled):hover, .fi-commandes [aria-current], .fi-commandes [aria-expanded="true"] { background: var(--fi-choix); color: var(--ios-accent-action); }
+.fi-commandes .fi-bouton:not(:disabled):hover, .fi-commandes [aria-current], .fi-commandes [aria-expanded="true"] { background: var(--fi-choix); color: var(--fi-accent); }
 .fi-commandes .fi-termine { min-width: 44px; min-height: 44px; background: var(--fi-action); color: white; }
 .fi-commandes .fi-termine:hover { background: var(--fi-action); color: white; }
 .fi-commandes .danger { color: var(--fi-danger); }
@@ -191,7 +194,7 @@ body.sombre :is(.fichiers-fenetre, .fi-feuilles) { color-scheme: dark; }
 .fi-recherche { min-width: 0; width: 100%; padding: 4px 6px; border: 0; background: transparent; font: inherit; color: var(--fi-texte); }
 .fi-fil { flex: 1 1 10rem; display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--fi-texte-2); }
 .fi-fil button, .fi-fil h1 { margin: 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.fi-fil button { flex-shrink: 2; padding: 2px; border: 0; border-radius: 4px; background: transparent; color: var(--ios-accent-action); font: inherit; }
+.fi-fil button { flex-shrink: 2; padding: 2px; border: 0; border-radius: 4px; background: transparent; color: var(--fi-accent); font: inherit; }
 .fi-fil h1 { flex-shrink: 1; color: var(--fi-texte); font-size: 1.0625rem; font-weight: 700; }
 .fi-compteur { margin-inline: 2px; font-size: .95rem; font-weight: 680; overflow-wrap: anywhere; }
 
@@ -222,7 +225,7 @@ body.sombre :is(.fichiers-fenetre, .fi-feuilles) { color-scheme: dark; }
 .fi-etat-vide h2 { margin: 0; font-size: 1.25rem; color: var(--fi-texte); overflow-wrap: anywhere; }
 
 .fi-table { width: 100%; table-layout: fixed; border-spacing: 0; text-align: left; }
-.fi-table thead { position: sticky; top: 0; z-index: 1; background: var(--fi-panneau); color: var(--ios-accent-action); }
+.fi-table thead { position: sticky; top: 0; z-index: 1; background: var(--fi-panneau); color: var(--fi-accent); }
 .fi-table th { height: 42px; border-bottom: 1px solid var(--fi-trait); font-size: .85rem; }
 .fi-table th:first-child { width: 51%; padding-inline-start: 9px; }
 .fi-table th:nth-child(2):not(:last-child) { width: 23%; }
@@ -338,7 +341,7 @@ body.sombre :is(.fichiers-fenetre, .fi-feuilles) { color-scheme: dark; }
 /* Le focus d’ouverture donne le contexte. La navigation clavier garde un repère visible. */
 .fi-entete:focus { outline: none; }
 :is(.fichiers-fenetre, .fi-feuilles) :is(button, input, textarea, select, a):focus-visible {
-  outline: var(--ios-focus-largeur) solid var(--ios-accent-action);
+  outline: var(--ios-focus-largeur) solid var(--fi-accent);
   outline-offset: -2px;
 }
 .fichiers-fenetre .fi-ligne:focus-visible td, .fichiers-fenetre .fi-tuile:focus-visible .fi-tuile-corps,
