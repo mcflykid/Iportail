@@ -61,6 +61,17 @@ test('Atelier 3D est installé dans la Bibliothèque privée et protège les res
     assert.equal((await fetch(admin + chemin + '&url=https://exemple.invalid/a', { headers })).status, 400);
     assert.equal((await fetch(admin + chemin, { method: 'HEAD', headers })).status, 405);
   }
+  const envoi = route + 'fichiers-cloud/envoi';
+  const fichier = Buffer.from(['G90', 'G1 X3'].join(String.fromCharCode(10)));
+  assert.equal((await fetch(admin + envoi, { method: 'POST', body: fichier })).status, 401);
+  assert.equal((await fetch(admin + envoi, { method: 'POST', headers: { ...headers, Origin: admin }, body: fichier })).status, 403);
+  const headersEnvoi = { ...headers, Origin: admin, 'X-CSRF': csrf, 'Content-Type': 'application/octet-stream' };
+  assert.equal((await fetch(admin + envoi, { method: 'POST', headers: {
+    ...headersEnvoi, 'X-Atelier-Fichier': '..%2Ffictif.gcode',
+  }, body: fichier })).status, 400);
+  assert.equal((await fetch(admin + envoi + '?url=https://exemple.invalid/a', { method: 'POST', headers: {
+    ...headersEnvoi, 'X-Atelier-Fichier': 'fictif.gcode',
+  }, body: fichier })).status, 400);
   const detail = route + 'historique/detail?ref=' + 'a'.repeat(32);
   assert.equal((await fetch(publique + detail, { headers })).status, 404);
   assert.equal((await fetch(admin + detail)).status, 401);
@@ -181,6 +192,16 @@ test('socket macOS et reconnexion sans imprimante ni transmission de son ancienn
         if (JSON.parse(recu).nom !== 'Bobine fictive') res.statusCode = 400;
         return res.end(JSON.stringify({ id: 'a'.repeat(32) }));
       }
+      if (req.url === '/fichiers-cloud/envoi' && req.method === 'POST') {
+        let recu = '';
+        for await (const bloc of req) recu += bloc;
+        if (recu !== ['G90', 'G1 X3'].join(String.fromCharCode(10)) ||
+            req.headers['x-atelier-fichier'] !== 'Pi%C3%A8ce.gcode' || req.headers.cookie || req.headers['x-csrf']) {
+          res.statusCode = 400;
+          return res.end();
+        }
+        return res.end(JSON.stringify({ etat: 'indexe', reservation_liberee: true, detail: 'a-exclure' }));
+      }
       if (req.url === '/fichiers-cloud/telechargement?ref=' + 'a'.repeat(32)) {
         res.writeHead(200, {
           'Content-Type': 'application/octet-stream', 'Content-Length': 8,
@@ -228,6 +249,13 @@ test('socket macOS et reconnexion sans imprimante ni transmission de son ancienn
   assert.equal(Buffer.from(await apercu.arrayBuffer()).subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
   assert.deepEqual(etat.imprimantes, []);
   assert.match(etat.version, /^\d+\.\d+\.\d+$/);
+  const envoi = await fetch(admin + route + 'fichiers-cloud/envoi', {
+    method: 'POST', headers: { ...headers, Origin: admin, 'X-CSRF': csrf,
+      'Content-Type': 'application/octet-stream', 'X-Atelier-Fichier': 'Pi%C3%A8ce.gcode' },
+    body: Buffer.from(['G90', 'G1 X3'].join(String.fromCharCode(10))),
+  });
+  assert.equal(envoi.status, 200);
+  assert.deepEqual(await envoi.json(), { etat: 'indexe', reservation_liberee: true });
   const miniatureFichier = await fetch(admin + route + 'fichiers-cloud/apercu?ref=' + 'a'.repeat(32), { headers });
   assert.equal(miniatureFichier.status, 200);
   assert.equal(miniatureFichier.headers.get('Content-Type'), 'image/png');

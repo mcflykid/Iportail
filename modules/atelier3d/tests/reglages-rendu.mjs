@@ -32,10 +32,29 @@ const ficheCube = '3'.repeat(32), ficheArretee = '4'.repeat(32);
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC', 'base64');
 const fichierActif = '<Cube>' + 'NomTrèsLong'.repeat(9) + '.gcode';
 const base = '/admin/api/prive/atelier3d/';
+let depotCloud = false;
 // Le téléchargement natif peut ouvrir un onglet avant que l’interception Playwright soit active.
 const [servirPortail] = app.admin.listeners('request');
 app.admin.off('request', servirPortail);
-app.admin.on('request', (req, res) => {
+app.admin.on('request', async (req, res) => {
+  if (req.method === 'POST' && req.url === base + 'fichiers-cloud/envoi') {
+    try {
+      assert.ok(app.auth.session(req));
+      assert.equal(req.headers['x-csrf'], csrf);
+      assert.equal(req.headers['content-type'], 'application/octet-stream');
+      assert.equal(req.headers['x-atelier-fichier'], 'Bobine%20fictive.gcode');
+      const blocs = [];
+      for await (const bloc of req) blocs.push(bloc);
+      assert.deepEqual(Buffer.concat(blocs), contenuCloud);
+      depotCloud = true;
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ etat: 'indexe', reservation_liberee: true }));
+    } catch (erreur) {
+      console.error(erreur);
+      res.writeHead(400);
+      return res.end();
+    }
+  }
   if (req.method !== 'GET' || req.url !== base + 'fichiers-cloud/telechargement?ref=' + id) {
     return servirPortail(req, res);
   }
@@ -73,6 +92,7 @@ try {
         const idBobine = '1'.repeat(32);
         let bobineLocale;
         let compte = false, selection = null, certificats = null, tentatives = 0, lecteurEnPanne = false;
+        depotCloud = false;
         let dateAlerte = recent, episodesThermiques = [];
         page.on('pageerror', err => erreurs.push(err.message));
         await page.route('**/recette', route => route.fulfill({ contentType: 'text/html', body:
@@ -107,6 +127,9 @@ try {
             }
             return route.fulfill({ json: { id: idBobine } });
           }
+          if (action === 'fichiers-cloud/envoi') {
+            return route.continue();
+          }
           if (action === 'fichiers-cloud/apercu') {
             assert.equal(requete.method(), 'GET');
             assert.equal(url.searchParams.size, 1);
@@ -120,9 +143,12 @@ try {
             return route.fulfill({ json: { etat: 'disponible', suite: racine && page === '1',
               dossiers: [{ reference: dossierExemple, parent: 'racine', nom: 'Projets' }],
               quota: { utilise: 0, total: 10_000_000 },
-              fichiers: racine ? [{ reference: page === '1' ? id : autreCloud,
-                nom: page === '1' ? '<Plateau>.gcode' : 'Deuxième page.gcode',
-                octets: 8, gcode_associe: true, apercu: true, telechargeable: page === '1', ajoute_le: recent }] : [],
+              fichiers: racine ? [
+                ...(depotCloud && page === '1' ? [{ reference: '5'.repeat(32), nom: 'Bobine fictive.gcode',
+                  octets: contenuCloud.length, gcode_associe: false, ajoute_le: recent }] : []),
+                { reference: page === '1' ? id : autreCloud, nom: page === '1' ? '<Plateau>.gcode' : 'Deuxième page.gcode',
+                  octets: 8, gcode_associe: true, apercu: true, telechargeable: page === '1', ajoute_le: recent },
+              ] : [],
             } });
           }
           if (action === 'commandes/journal') return route.fulfill({ json: { actives: commandesActives, journal: journalCommandes } });
@@ -594,6 +620,17 @@ try {
         await vueCloud.getByText('<Plateau>.gcode', { exact: true }).waitFor();
         await vueCloud.getByText('0 o utilisés sur 10 Mo', { exact: true }).waitFor();
         assert.equal(await vueCloud.getByRole('heading').evaluate(n => n === document.activeElement), true);
+        await activer(vueCloud.getByText('Envoyer un fichier', { exact: true }));
+        const formulaireEnvoi = vueCloud.getByRole('form', { name: 'Envoyer un fichier Cloud' });
+        const champEnvoi = formulaireEnvoi.getByLabel('Fichier G-code');
+        await champEnvoi.setInputFiles({ name: 'Bobine fictive.gcode', mimeType: 'application/octet-stream', buffer: contenuCloud });
+        assert.equal(await formulaireEnvoi.evaluate(n => n.scrollWidth <= n.clientWidth), true);
+        if (captures) await page.screenshot({ path: join(captures, `envoi-cloud-${process.env.MOTEUR}-${width}-${theme}.png`) });
+        const ordresAvantEnvoi = ecritures.length;
+        await activer(formulaireEnvoi.getByRole('button', { name: 'Envoyer au Cloud' }));
+        await vueCloud.getByText('Fichier ajouté au Cloud.', { exact: true }).waitFor();
+        await vueCloud.getByText('Bobine fictive.gcode', { exact: true }).waitFor();
+        assert.equal(ecritures.length, ordresAvantEnvoi);
         const apercuCloud = vueCloud.getByRole('button', { name: 'Aperçu de <Plateau>.gcode' });
         const ecrituresAvantConsultation = ecritures.length;
         await activer(apercuCloud);

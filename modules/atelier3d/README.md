@@ -69,6 +69,12 @@ L’accusé Cloud figure dans le journal. Le lecteur attend un rapport de fin co
 | Axes, chauffe, ventilateurs, réglages de machine, micrologiciel et maintenance | Indisponibles dans le suivi. |
 | Discord et notifications | Indisponibles dans le suivi. |
 
+## Dépôt d’un fichier dans le Cloud
+
+Dans **Fichiers Cloud → Envoyer un fichier**, l’administrateur peut déposer un fichier texte G-code jusqu’à 100 Mio dans le dossier Racine. Le lecteur valide le nom et le contenu avant de réserver le quota Cloud. Le transfert s’effectue vers l’hôte exact de stockage accepté pour les fichiers. L’indexation et la libération de la réservation font l’objet de réponses distinctes.
+
+Un seul dépôt est traité à la fois. Un même fichier pour le même nom et le même contexte de session est reconnu pendant cinq minutes. En cas de résultat incertain, l’Atelier invite à vérifier le dossier Racine. Le lancement d’une impression se demande séparément dans la bibliothèque.
+
 ## Aperçus et téléchargement des fichiers Cloud
 
 **Fichiers Cloud** propose un aperçu PNG lorsqu’une miniature est annoncée ou qu’un G-code associé peut être vérifié. **Télécharger** enregistre l’original depuis la session privée. L’Atelier transmet les octets en flux et conserve son nom lorsqu’il est accepté par le navigateur. Les adresses signées restent dans le lecteur.

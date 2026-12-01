@@ -14,6 +14,9 @@ import { decrireReleve, FRAICHEUR_S } from './qualite.mjs';
 const PRE = '/admin/api/prive/atelier3d/';
 const APERCUS = new Set(['apercu-impression', 'fichiers-cloud/apercu']);
 const TELECHARGER = 'fichiers-cloud/telechargement';
+const ENVOYER = 'fichiers-cloud/envoi';
+const LIMITE_ENVOI = 100 * 1024 * 1024;
+const RESULTATS_ENVOI = new Set(['indexe', 'refuse', 'incertain', 'quota_indisponible']);
 const LIMITE_TELECHARGEMENT = 128 * 1024 * 1024;
 const LECTURES = new Set(['etat', 'historique', 'historique/detail', 'tendances', 'filaments', 'fichiers-cloud', ...APERCUS, TELECHARGER, 'commandes/journal'].map(action => PRE + action));
 const PREPARATIONS = new Map([
@@ -23,7 +26,7 @@ const PREPARATIONS = new Map([
   ['commandes/lancer/preparer', 'lancer'],
   ...[...ACTIONS_SECHAGE, ...ACTIONS_FILAMENT].map(action => ['commandes/' + action + '/preparer', action]),
 ]);
-const ECRITURES = new Set(['compte', 'reconnexion', 'imprimante', 'certificats', 'filaments/modifier', 'commandes/confirmer',
+const ECRITURES = new Set(['compte', 'reconnexion', 'imprimante', 'certificats', 'filaments/modifier', ENVOYER, 'commandes/confirmer',
   ...PREPARATIONS.keys()].map(action => PRE + action));
 const lecteur = fileURLToPath(new URL('./serveur/lecteur.py', import.meta.url));
 const preparateur = fileURLToPath(new URL('./outils/preparer-materiel-client.py', import.meta.url));
@@ -111,6 +114,48 @@ async function relayerFichier(socketPath, path, res) {
   } finally { res.off('close', annuler); }
 }
 
+function nomEnvoi(entete) {
+  if (typeof entete !== 'string' || entete.length > 2160) return null;
+  try {
+    const nom = decodeURIComponent(entete);
+    return nom.length <= 180 && nom.trim().length > '.gcode'.length && /\.gcode$/i.test(nom)
+      && !/[\/\\\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/u.test(nom) ? nom : null;
+  } catch { return null; }
+}
+
+async function relayerEnvoi(socketPath, req, res, nom, taille) {
+  if (res.destroyed) return;
+  const interruption = new AbortController();
+  const annuler = () => interruption.abort();
+  res.once('close', annuler);
+  try {
+    const signal = AbortSignal.any([interruption.signal, AbortSignal.timeout(185_000)]);
+    const envoi = request({ socketPath, path: '/' + ENVOYER, method: 'POST', signal, headers: {
+      'Content-Length': taille, 'Content-Type': 'application/octet-stream',
+      'X-Atelier-Fichier': encodeURIComponent(nom),
+    } });
+    const retour = new Promise((ok, echec) => envoi.once('response', ok).once('error', echec));
+    const [, reponse] = await Promise.all([pipeline(req, envoi, { signal }), retour]);
+    if (reponse.statusCode !== 200) {
+      reponse.resume();
+      return repondreErreur(res, [400, 409, 429].includes(reponse.statusCode) ? reponse.statusCode : 503);
+    }
+    const morceaux = [];
+    let recus = 0;
+    for await (const bloc of reponse) {
+      recus += bloc.length;
+      if (recus > 1024) throw new Error('Résultat invalide');
+      morceaux.push(bloc);
+    }
+    const resultat = JSON.parse(Buffer.concat(morceaux).toString('utf8'));
+    if (!RESULTATS_ENVOI.has(resultat.etat)) throw new Error('Résultat invalide');
+    return repondreJson(res, 200, { etat: resultat.etat,
+      reservation_liberee: typeof resultat.reservation_liberee === 'boolean' ? resultat.reservation_liberee : null }, cache);
+  } catch {
+    if (!res.destroyed) repondreErreur(res, 503);
+  } finally { res.off('close', annuler); }
+}
+
 export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
   const python = env.ATELIER3D_PYTHON || '/opt/atelier3d/bin/python';
   const commandesActives = env.ATELIER3D_COMMANDES === '1';
@@ -118,7 +163,7 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
   const environnement = volume => ({ PATH: process.env.PATH, LANG: 'C.UTF-8', ATELIER3D_DONNEES: volume,
     PYTHONNOUSERSITE: '1',
   });
-  let enfant, fin, demarrage, installation, ferme = false, reessai = 0, ecritures = 0, transfertCloud = false;
+  let enfant, fin, demarrage, installation, ferme = false, reessai = 0, ecritures = 0, transfertCloud = false, envoiCloud = false;
   let relance;
 
   async function dateCertificats() {
@@ -310,6 +355,20 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
         if (url.searchParams.size !== 1 || !/^[a-f0-9]{32}$/.test(ref ?? '')) return repondreErreur(res, 400);
         chemin += '?' + new URLSearchParams({ ref });
       } else if (url.search) return repondreErreur(res, 400);
+      if (action === ENVOYER) {
+        const nom = nomEnvoi(req.headers['x-atelier-fichier']);
+        const longueur = req.headers['content-length'];
+        const taille = /^[1-9]\d{0,8}$/.test(longueur ?? '') ? Number(longueur) : 0;
+        if (taille > LIMITE_ENVOI) return repondreErreur(res, 413);
+        if (!taille || !nom || req.headers['content-type'] !== 'application/octet-stream'
+            || req.headers['content-encoding'] || req.headers['transfer-encoding']) return repondreErreur(res, 400);
+        if (envoiCloud || installation) return repondreErreur(res, 409);
+        envoiCloud = true;
+        ecritures++;
+        try { return await relayerEnvoi(await connecter(), req, res, nom, taille); }
+        catch { if (!res.destroyed) return repondreErreur(res, 503); }
+        finally { envoiCloud = false; ecritures--; }
+      }
       if (action === TELECHARGER) {
         if (transfertCloud || installation) return transfertIndisponible(res, 409);
         transfertCloud = true;

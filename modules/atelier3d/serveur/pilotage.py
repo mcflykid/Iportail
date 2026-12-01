@@ -28,10 +28,13 @@ LECTURES_FICHIERS = {DOSSIERS_CLOUD: "GET", FICHIERS_DOSSIER_CLOUD: "POST", API_
                      API_ENDPOINT.project_gcode_info_fdm: "GET", API_ENDPOINT.printer_get_printers: "GET",
                      TELECHARGEMENTS_CLOUD: "POST"}
 
+ECRITURES_STOCKAGE = {API_ENDPOINT.lock_storage_space, API_ENDPOINT.new_file_upload, API_ENDPOINT.unlock_storage_space}
+
 
 async def _requete_cloud(methode, endpoint, en_tetes, *, query=None, corps=None):
     autorises = {API_ENDPOINT.printer_info: "GET", API_ENDPOINT.send_order: "POST",
-                 HISTORIQUE_DETAIL_CLOUD: "GET", **LECTURES_FICHIERS}
+                 HISTORIQUE_DETAIL_CLOUD: "GET", **LECTURES_FICHIERS,
+                 **dict.fromkeys(ECRITURES_STOCKAGE, "POST")}
     if autorises.get(endpoint) != methode:
         raise ValueError("Requête de pilotage hors contrat")
     resolveur = ResolveurPublic(aiohttp.ThreadedResolver(), HOTE)
@@ -78,6 +81,12 @@ async def lire_stockage(en_tetes, endpoint, *, query=None, corps=None):
     if not methode:
         raise ValueError("Lecture de stockage hors contrat")
     return await _requete_cloud(methode, endpoint, en_tetes, query=query, corps=corps)
+
+
+async def modifier_stockage(en_tetes, endpoint, corps):
+    if endpoint not in ECRITURES_STOCKAGE:
+        raise ValueError("Écriture de stockage hors contrat")
+    return await _requete_cloud("POST", endpoint, en_tetes, corps=corps)
 
 
 async def transmettre_commande(en_tetes, action, imprimante, tache):

@@ -456,3 +456,10 @@ body dialog.atelier3d-fenetre.fenetre-portail[open] {
   object-fit: contain;
   margin-inline: auto;
 }
+
+.atelier3d-envoi-cloud { margin-block: .75rem; }
+.atelier3d-envoi-cloud form { gap: .5rem; }
+.atelier3d-envoi-cloud input[type="file"] { padding: .5rem; }
+.atelier3d-envoi-cloud form button { justify-self: start; }
+.atelier3d-envoi-cloud progress[hidden], .atelier3d-envoi-cloud [role="status"]:empty { display: none; }
+.atelier3d-envoi-cloud p { margin: .25rem 0; overflow-wrap: anywhere; }
