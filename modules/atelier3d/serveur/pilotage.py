@@ -201,6 +201,22 @@ async def envoyer_filament(transmettre, action, imprimante, emplacement):
     })
 
 
+async def transmettre_camera(en_tetes, action, imprimante):
+    async def transport(corps):
+        return await _requete_cloud("POST", API_ENDPOINT.send_order, en_tetes, corps=corps)
+    return await envoyer_camera(transport, action, imprimante)
+
+
+async def envoyer_camera(transmettre, action, imprimante):
+    codes = {"ouvrir": 1001, "fermer": 1002}
+    if not isinstance(action, str) or action not in codes or not identifiant(imprimante):
+        raise ValueError("Ordre caméra hors contrat")
+    corps = {"order_id": codes[action], "printer_id": imprimante}
+    if action == "ouvrir":
+        corps["shengwang_rtc_support"] = True
+    return await transmettre(corps)
+
+
 async def envoyer_valider(transmettre, corps):
     try:
         reponse = await transmettre(corps)

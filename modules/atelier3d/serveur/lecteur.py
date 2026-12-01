@@ -48,6 +48,7 @@ from anycubic_cloud_api.helpers.helpers import (
 from anycubic_cloud_api.models.auth import AnycubicAuthMode
 from apercu_impression import telecharger_apercu, url_apercu
 from archives_thermiques import ArchivesThermiques
+from camera_agora import CameraAgora
 from consultation_fichiers import LIMITE_OCTETS, origine_stockage, ouvrir_telechargement, url_telechargement
 from emplacement_ace import prevol_emplacement, profil_admis
 from etat_impression import PHASES_ACTIVES, TERMINAUX
@@ -64,7 +65,7 @@ from journal_commandes import JournalCommandes
 from lancement_cloud import prevol
 from parc import ParcMachines
 from pilotage import (PHASES_PILOTABLES, identifiant, lire_details, lire_fiche_cloud, lire_stockage,
-                      modifier_stockage, transmettre_commande, transmettre_emplacement, transmettre_filament, transmettre_lancement, transmettre_relais,
+                      modifier_stockage, transmettre_camera, transmettre_commande, transmettre_emplacement, transmettre_filament, transmettre_lancement, transmettre_relais,
                       transmettre_sechage)
 from releves import MODELES_KOBRA, Releves, date, chiffre, objet
 from relais_ace import ETATS_AVANT_RELAIS, prevol_relais
@@ -172,6 +173,7 @@ class Suivi:
         self.cache_apercu = None
         self.apercu_en_cours = False
         self.telechargement_en_cours = False
+        self.camera = None
         self.envoi_cloud_en_cours = False
         self.gestion_fichiers = GestionFichiers()
         self.modification_cloud_en_cours = False
@@ -362,12 +364,16 @@ class Suivi:
     async def lecture_cloud(self):
         jeton = await self.token()
         if not jeton:
+            if self.camera:
+                await self.camera.fermer_courante()
             self.parc = ParcMachines()
             self.etat = "compte_absent"
             await self.arreter_mqtt()
             return
         client = self.client
         if client is None or self.jeton != jeton:
+            if self.camera:
+                await self.camera.fermer_courante()
             client = Client(self.session, self.session.cookie_jar,
                             auth_mode=AnycubicAuthMode.SLICER, auth_token=jeton,
                             refresh_access=self.renouveler)
@@ -399,6 +405,8 @@ class Suivi:
         if self.selection not in self.imprimantes:
             self.selection = next(iter(self.imprimantes)) if len(self.imprimantes) == 1 else None
         if self.selection is None:
+            if self.camera:
+                await self.camera.fermer_courante()
             self.etat = ("kobra_ambigue" if self.imprimantes else
                          "catalogue_indisponible" if kobras else "kobra_introuvable")
             await self.archiver_temperatures()
@@ -411,6 +419,8 @@ class Suivi:
         entree = self.imprimantes[self.selection]
         cible = (chiffre(entree["id"]), entree.get("key"))
         if cible != self.cible:
+            if self.camera:
+                await self.camera.fermer_courante()
             await self.arreter_mqtt()
             await self.archiver_temperatures()
             self.cible = cible
@@ -482,6 +492,7 @@ class Suivi:
                     "imprimantes": [{"id": ref, "nom": "Kobra S1" + (f" · {i}" if len(self.imprimantes) > 1 else "")}
                                     for i, ref in enumerate(self.imprimantes, 1)] if catalogue_actif else [],
                     "imprimante": self.selection if catalogue_actif else None,
+                    "camera_disponible": self.cible_camera() is not None,
                     "parc": parc,
                     "relecture_s": max(0, round(self.prochaine - time.monotonic())),
                     "filament_ace": operation.public(time.monotonic()) if operation and catalogue_actif else None,
@@ -526,6 +537,35 @@ class Suivi:
     def entetes_pilotage(self):
         return {**self.client._web_headers(),
                 **self.client.anycubic_auth.get_auth_headers(with_token=True)}
+
+    def cible_camera(self):
+        if (self.client is not None and self.cible and self.etat == "disponible"
+                and self.selection in self.imprimantes and identifiant(self.cible[0])
+                and chiffre(self.imprimantes[self.selection].get("device_status")) == 1):
+            return self.cible[0]
+        return None
+
+    async def ouvrir_camera(self, session, lecteur, reference):
+        async with self.lock:
+            cible = self.cible_camera()
+            if cible is None or self.selection != reference:
+                return "indisponible", None
+            client = self.client
+            revision = client.revision
+            budget = client._cloud_request_budget
+
+            async def envoyer(action):
+                try:
+                    await budget.acquire()
+                    if action == "ouvrir" and (client.revision != revision or cible != self.cible_camera()):
+                        raise ValueError("Cible caméra modifiée")
+                    entetes = {**client._web_headers(), **client.anycubic_auth.get_auth_headers(with_token=True)}
+                    return await transmettre_camera(entetes, action, cible)
+                except AnycubicRateLimited as erreur:
+                    budget.defer(erreur.retry_after)
+                    raise
+
+            return await self.camera.ouvrir(session, lecteur, envoyer)
 
     def tache_active_pilotable(self, action):
         tache = self.releves.tache
@@ -1257,6 +1297,8 @@ class Suivi:
             return resultat
 
     async def reinitialiser_session(self):
+        if self.camera:
+            await self.camera.fermer_courante()
         await self.arreter_mqtt()
         await self.archiver_temperatures()
         self.client = self.jeton = self.cible = self.selection = None
@@ -1307,6 +1349,8 @@ class Suivi:
                 self.etat not in ("disponible", "detail_indisponible", "kobra_ambigue")):
                 return False
             if ref != self.selection:
+                if self.camera:
+                    await self.camera.fermer_courante()
                 await self.arreter_mqtt()
                 await self.archiver_temperatures()
                 self.cible = None
@@ -1327,6 +1371,39 @@ async def application():
     suivi = Suivi(session, ArchivesThermiques(dossier_prive), fiches)
     app = web.Application(client_max_size=TAILLE_REQUETE)
     commandes_actives = os.environ.get("ATELIER3D_COMMANDES") == "1"
+    journal = JournalCommandes(dossier_prive)
+    camera = suivi.camera = CameraAgora(journal)
+
+    async def action_camera(req):
+        action = req.match_info["action"]
+        corps = objet(await req.json())
+        champs = {"session", "lecteur", "imprimante"} if action == "ouvrir" else {"session", "lecteur"}
+        if req.query or set(corps) != champs or any(
+                not isinstance(corps[champ], str) or not re.fullmatch(
+                    r"[a-f0-9]{64}" if champ == "session" else r"[a-f0-9]{32}", corps[champ]) for champ in champs):
+            return web.json_response({"etat": "invalide"}, status=400)
+        session_id, lecteur = corps["session"], corps["lecteur"]
+        if action == "ouvrir":
+            etat, parametres = await suivi.ouvrir_camera(session_id, lecteur, corps["imprimante"])
+            return web.json_response({"etat": etat, **({"session": parametres} if parametres else {})})
+        etat = await (camera.maintenir(session_id, lecteur) if action == "presence" else camera.fermer(session_id, lecteur))
+        return web.json_response({"etat": etat})
+
+    async def lire_journal(_):
+        try:
+            lignes = await asyncio.to_thread(journal.lire)
+        except (OSError, ValueError):
+            return web.json_response({"journal": []}, status=503)
+        if not commandes_actives:
+            lignes = [ligne for ligne in lignes if ligne["action"] in ("ouvrir-camera", "fermer-camera")]
+        return web.json_response({"journal": lignes})
+
+    async def couper_camera(_):
+        await camera.arreter()
+
+    app.router.add_post(r"/camera/{action:ouvrir|presence|fermer}", action_camera)
+    app.router.add_get("/pilotage/journal", lire_journal, allow_head=False)
+    app.on_shutdown.append(couper_camera)
 
     async def lire_filaments(req):
         reference = req.query.get("ref")
@@ -1364,8 +1441,6 @@ async def application():
     app.router.add_get("/filaments", lire_filaments, allow_head=False)
     app.router.add_post("/filaments/modifier", modifier_filaments)
     if commandes_actives:
-        journal = JournalCommandes(donnees("private"))
-
         async def etat_pilotage(req):
             corps = objet(await req.json())
             if set(corps) != {"action"}:
@@ -1432,12 +1507,6 @@ async def application():
             resultat = await suivi.confirmer_modification_cloud(corps["session"], corps["jeton"], corps.get("saisie"), journal)
             return web.json_response({"etat": resultat})
 
-        async def lire_journal(_):
-            try:
-                return web.json_response({"journal": await asyncio.to_thread(journal.lire)})
-            except (OSError, ValueError):
-                raise web.HTTPServiceUnavailable() from None
-
         async def noter(req):
             entree = await req.json()
             try:
@@ -1456,7 +1525,6 @@ async def application():
         app.router.add_post("/pilotage/filament", executer_filament)
         app.router.add_post("/fichiers-cloud/gestion/preparer", preparer_modification_cloud)
         app.router.add_post("/fichiers-cloud/gestion/confirmer", confirmer_modification_cloud)
-        app.router.add_get("/pilotage/journal", lire_journal, allow_head=False)
         app.router.add_post("/pilotage/journal", noter)
 
     async def lecture(_):
@@ -1570,4 +1638,4 @@ if __name__ == "__main__":
     os.umask(0o077)
     logging.disable(logging.CRITICAL)
     donnees("private").mkdir(parents=True, exist_ok=True, mode=0o700)
-    web.run_app(application(), path=sys.argv[1], access_log=None, print=None)
+    web.run_app(application(), path=sys.argv[1], access_log=None, print=None, shutdown_timeout=2)

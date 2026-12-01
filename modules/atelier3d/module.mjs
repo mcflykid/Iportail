@@ -16,6 +16,8 @@ const PRE = '/admin/api/prive/atelier3d/';
 const APERCUS = new Set(['apercu-impression', 'fichiers-cloud/apercu']);
 const TELECHARGER = 'fichiers-cloud/telechargement';
 const ENVOYER = 'fichiers-cloud/envoi';
+const ACTIONS_CAMERA = new Set(['camera/ouvrir', 'camera/presence', 'camera/fermer']);
+const ETATS_CAMERA = new Set(['ouverte', 'fermee', 'occupee', 'indisponible', 'arret_en_cours', 'journal_indisponible']);
 const GESTION_FICHIERS = new Map([
   ['fichiers-cloud/gestion/preparer', new Map([['renommer', 'nom'], ['deplacer', 'destination'], ['supprimer', null]])],
   ['fichiers-cloud/gestion/confirmer', null],
@@ -35,7 +37,7 @@ const PREPARATIONS = new Map([
   ['commandes/lancer/preparer', 'lancer'],
   ...[...ACTIONS_REGLAGE_ACE, ...ACTIONS_FILAMENT].map(action => ['commandes/' + action + '/preparer', action]),
 ]);
-const ECRITURES = new Set(['compte', 'reconnexion', 'imprimante', 'certificats', 'filaments/modifier', ENVOYER, ...GESTION_FICHIERS.keys(), 'commandes/confirmer',
+const ECRITURES = new Set(['compte', 'reconnexion', 'imprimante', 'certificats', 'filaments/modifier', ENVOYER, ...ACTIONS_CAMERA, ...GESTION_FICHIERS.keys(), 'commandes/confirmer',
   ...PREPARATIONS.keys()].map(action => PRE + action));
 const lecteur = fileURLToPath(new URL('./serveur/lecteur.py', import.meta.url));
 const preparateur = fileURLToPath(new URL('./outils/preparer-materiel-client.py', import.meta.url));
@@ -176,7 +178,7 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
     PYTHONNOUSERSITE: '1',
   });
   let enfant, fin, demarrage, installation, ferme = false, reessai = 0, ecritures = 0, transfertCloud = false, envoiCloud = false, gestionCloud = false;
-  let relance;
+  let relance, cameraContactee = false;
 
   async function dateCertificats() {
     const mqtt = env.ANYCUBIC_MQTT_DIR || resolve(cheminsDonnees(dossierDonnees).atelierMqtt);
@@ -190,7 +192,7 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
     const proc = enfant;
     if (!proc) return;
     proc.kill();
-    const delai = setTimeout(() => proc.kill('SIGKILL'), 3000);
+    const delai = setTimeout(() => proc.kill('SIGKILL'), cameraContactee ? 28_000 : 3000);
     try { await fin; } finally { clearTimeout(delai); }
   }
 
@@ -332,10 +334,38 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
     }
   }
 
+  async function servirActionCamera(req, res, action, session) {
+    if (typeof session !== 'string' || !/^[a-f0-9]{64}$/.test(session)) return repondreErreur(res, 401);
+    if (installation && action !== 'camera/fermer') return repondreErreur(res, 409);
+    ecritures++;
+    try {
+      const corps = await lireJson(req, 256);
+      const ouvrir = action === 'camera/ouvrir';
+      if (!corps || Object.keys(corps).length !== (ouvrir ? 2 : 1) || !referenceFichier(corps.lecteur) ||
+          (ouvrir && !referenceFichier(corps.imprimante))) return repondreErreur(res, 400);
+      if (ouvrir) cameraContactee = true;
+      const { statut, donnees } = await appeler(await connecter(), '/' + action, { ...corps, session }, 8192);
+      if (statut !== 200 || !ETATS_CAMERA.has(donnees?.etat)) return repondreErreur(res, 503);
+      const reponse = { etat: donnees.etat };
+      if (ouvrir && reponse.etat === 'ouverte') {
+        const { appid, channel, rtc_token, client_uid, printer_uid,
+          encryption_mode, encryption_key, encryption_kdf_salt, duree_s } = donnees.session;
+        reponse.session = { appid, channel, rtc_token, client_uid, printer_uid,
+          encryption_mode, encryption_key, encryption_kdf_salt, duree_s };
+      }
+      return repondreJson(res, 200, reponse, cache);
+    } catch (err) {
+      return repondreErreur(res, [400, 413].includes(err.statut) ? err.statut : 503);
+    } finally { ecritures--; }
+  }
+
   async function servirCommande(req, res, action, sessionId) {
     if (!commandesActives) {
-      if (action === 'commandes/journal') return repondreJson(res, 200, { actives: false, journal: [] }, cache);
-      return repondreErreur(res, 409);
+      if (action !== 'commandes/journal') return repondreErreur(res, 409);
+      const reponse = await appelerCommande('/pilotage/journal').catch(() => null);
+      const journal = Array.isArray(reponse?.journal) ? reponse.journal.filter(
+        ligne => ['ouvrir-camera', 'fermer-camera'].includes(ligne?.action)) : [];
+      return repondreJson(res, 200, { actives: false, journal }, cache);
     }
     if (installation) return repondreErreur(res, 409);
     if (action === 'commandes/journal') {
@@ -417,6 +447,7 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
         chemin += '?' + new URLSearchParams({ ref });
       } else if (url.search) return repondreErreur(res, 400);
       if (action === VISIONNEUSE_AGORA || action === SDK_AGORA) return servirCameraAgora(res, action);
+      if (ACTIONS_CAMERA.has(action)) return servirActionCamera(req, res, action, contexte?.sessionId);
       if (GESTION_FICHIERS.has(action)) return servirGestionFichiers(req, res, action, contexte?.sessionId);
       if (action === ENVOYER) {
         if (!commandesActives) return repondreErreur(res, 403);

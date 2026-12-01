@@ -551,3 +551,52 @@ test('la gestion des fichiers exige l’activation, une session réelle et le CS
   assert.equal((await envoyer(active.admin, autorise, { ...choix, url: 'https://exemple.invalid/a' })).status, 400);
   assert.equal((await envoyer(active.admin, autorise, { ...choix, reference: '/faux.gcode' })).status, 400);
 });
+
+test('le flux caméra authentifié fonctionne avec commandes physiques désactivées et une action fermée', async t => {
+  const temporaire = await mkdtemp('/tmp/atelier-camera-');
+  t.after(() => rm(temporaire, { recursive: true, force: true }));
+  const moteur = join(temporaire, 'moteur.cjs'), lanceur = join(temporaire, 'lanceur');
+  await writeFile(moteur, `
+    require('node:http').createServer(async (req, res) => {
+      if (req.url === '/etat') return res.end(JSON.stringify({ camera_disponible: true }));
+      if (req.url === '/pilotage/journal') return res.end(JSON.stringify({ journal: [
+        { action: 'ouvrir-camera', date: 1, resultat: 'acceptee' }, { action: 'pause', date: 2, resultat: 'acceptee' },
+      ] }));
+      if (!['/camera/ouvrir', '/camera/presence', '/camera/fermer'].includes(req.url) || req.method !== 'POST') {
+        res.statusCode = 404; return res.end('{}');
+      }
+      let recu = '';
+      for await (const bloc of req) recu += bloc;
+      const champs = JSON.parse(recu);
+      if (!/^[a-f0-9]{64}$/.test(champs.session) || Object.hasOwn(champs, 'order_id')
+          || req.headers.cookie || req.headers['x-csrf']) {
+        res.statusCode = 400; return res.end('{}');
+      }
+      const ouvrir = req.url === '/camera/ouvrir';
+      res.end(JSON.stringify({ etat: req.url === '/camera/fermer' ? 'fermee' : 'ouverte',
+        ...(ouvrir && { session: { client_uid: 12, duree_s: 30, interne: 'fictif' } }), interne: 'fictif',
+      }));
+    }).listen(process.argv[2]);
+  `);
+  await writeFile(lanceur, `#!/bin/sh\nexec "${process.execPath}" "${moteur}" "$3"\n`, { mode: 0o700 });
+  const { admin, publique, headers, csrf } = await demarrer(t, { python: lanceur, env: { ATELIER3D_COMMANDES: '0' } });
+  const chemin = route + 'camera/';
+  const lecteur = 'a'.repeat(32), imprimante = 'b'.repeat(32);
+  const autorise = { ...headers, Origin: admin, 'X-CSRF': csrf };
+  const envoyer = (base, action, corps, entetes = autorise) => fetch(base + chemin + action, {
+    method: 'POST', headers: { ...entetes, 'Content-Type': 'application/json' }, body: JSON.stringify(corps),
+  });
+  assert.equal((await envoyer(publique, 'ouvrir', { lecteur, imprimante })).status, 405);
+  assert.equal((await envoyer(admin, 'ouvrir', { lecteur, imprimante }, {})).status, 401);
+  assert.equal((await envoyer(admin, 'ouvrir', { lecteur, imprimante }, { ...headers, Origin: admin })).status, 403);
+  assert.equal((await envoyer(admin, 'ouvrir', { lecteur, imprimante, order_id: 4 })).status, 400);
+  assert.equal((await envoyer(admin, 'fermer', { lecteur, imprimante })).status, 400);
+  const debut = await envoyer(admin, 'ouvrir', { lecteur, imprimante });
+  assert.equal(debut.status, 200);
+  assert.equal(debut.headers.get('Cache-Control'), 'private, no-store');
+  assert.deepEqual(await debut.json(), { etat: 'ouverte', session: { client_uid: 12, duree_s: 30 } });
+  assert.deepEqual(await (await envoyer(admin, 'presence', { lecteur })).json(), { etat: 'ouverte' });
+  assert.deepEqual(await (await envoyer(admin, 'fermer', { lecteur })).json(), { etat: 'fermee' });
+  const journal = await fetch(admin + route + 'commandes/journal', { headers }).then(r => r.json());
+  assert.deepEqual(journal, { actives: false, journal: [{ action: 'ouvrir-camera', date: 1, resultat: 'acceptee' }] });
+});
