@@ -374,9 +374,9 @@ function dessinerComplet(data,{synology=false,heureBilan=21}={}){
   const chaud=temps.length?Math.max(...temps):null,chaudDs=dsView.find(d=>d.current===chaud);
   const nominal = last.raidAnomalie === 0 && last.raidConversion === 0 && last.raidDegrades === 0;
   const attendus = Number.isInteger(data.raid?.attendus) && data.raid.attendus > 0 && data.raid.attendus <= 24
-    ? data.raid.attendus : nominal ? 7 : null;
+    ? data.raid.attendus : null;
   const manque = num(last.raidDegrades,0,attendus??128);
-  const niveau = Number.isInteger(data.raid?.niveau) && [0,1,5,6,10].includes(data.raid.niveau) ? data.raid.niveau : nominal ? 6 : null;
+  const niveau = Number.isInteger(data.raid?.niveau) && [0,1,5,6,10].includes(data.raid.niveau) ? data.raid.niveau : null;
   const membres = attendus !== null && manque !== null ? attendus - manque : null;
   const resumeRaid = membres === null ? (manque === null ? 'état indisponible' : manque+' manquant(s)') :
     membres+'/'+attendus+' membres'+(nominal || data.raid?.etat === 'clean' && manque === 0 ? ' · clean' : '');
@@ -402,11 +402,11 @@ function dessinerComplet(data,{synology=false,heureBilan=21}={}){
   const toile=new Toile(Math.min(MAX_HAUTEUR,height));
   for(let i=0;i<toile.p.length;i+=4){toile.p[i]=RGB.fond[0];toile.p[i+1]=RGB.fond[1];toile.p[i+2]=RGB.fond[2];toile.p[i+3]=255;}
   const date=jourParis(data.date);
-  entete(toile,{machine:synology?'DS1813+':'NEXUS',date,heure:typeof data.heure==='string'&&/^\d{2}:\d{2}$/.test(data.heure)?data.heure:null,
+  entete(toile,{machine:synology?'Synology':'Serveur',date,heure:typeof data.heure==='string'&&/^\d{2}:\d{2}$/.test(data.heure)?data.heure:null,
     moment:data.moment,heureBilan,accent:synology?C.synology:C.ardoise,niveau:statut,
     texte:statut==='ok'?'tout est normal':surveiller.length+' point'+(surveiller.length>1?'s':'')+' à surveiller'});
   const tileW=242,labels=synology?[
-    ['Groupe',raid,raid==='7/7 · clean'?C.vert:C.gris,'baies détectées',{type:'carres',colors:nasDs.map(d=>d.current===null?C.gris2:d.current>d.seuil?C.ambre:C.vert).slice(0,8)}],
+    ['Groupe',raid,raid==='OK'?C.vert:C.gris,'baies détectées',{type:'carres',colors:nasDs.map(d=>d.current===null?C.gris2:d.current>d.seuil?C.ambre:C.vert).slice(0,8)}],
     ['Plus chaud',chaud===null?'—':formater(chaud,0)+' °C',chaud!==null&&chaud>50?C.ambre:C.vert,chaudDs?.nom||'sondes disponibles',{type:'spark',values:temps,color:C.bleu}],
     ['Volume 1',pct(num(last.nas_volume,0,100)),couleurPct(num(last.nas_volume,0,100)),'occupation actuelle',num(last.nas_volume,0,100)===null?null:{type:'barre',value:last.nas_volume/100}],
     ['Partages SMB',data.smb===true?'En ligne':data.smb===false?'Indisponible':'—',data.smb?C.vert:C.gris,'vérification TCP',typeof data.smb==='boolean'?{type:'carres',colors:[data.smb?C.vert:C.rouge]}:null],

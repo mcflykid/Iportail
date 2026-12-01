@@ -1,10 +1,10 @@
 {
   "id": "hp",
   "version": "1.0.0",
-  "nom": "HP DeskJet 2700",
+  "nom": "Imprimante",
   "portee": "privee",
   "sessionReelle": true,
-  "libelle": "HP DeskJet 2700",
+  "libelle": "Imprimante",
   "categorie": "Appareils",
   "description": "État de l’imprimante, niveaux d’encre et tableau de bord.",
   "prerequis": [

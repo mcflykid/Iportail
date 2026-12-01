@@ -103,7 +103,7 @@ export function creerInventaireReseau({ fichier, lireSources, coffre, reglages, 
     }
     const widget = (a) => ({ nom: a.nom, adresse: a.ip, enLigne: a.etat === 'en-ligne',
       derniereActivite: a.derniereActivite ? new Date(a.derniereActivite).toISOString() : null });
-    const groupes = [['ethernet', 'Ethernet Freebox'], ['netgear', 'Ethernet · Netgear GS308E'], ['wifi', 'Wi-Fi Freebox']]
+    const groupes = [['ethernet', 'Ethernet Freebox'], ['netgear', 'Ethernet · Commutateur'], ['wifi', 'Wi-Fi Freebox']]
       .map(([id, titre]) => ({ id, titre, appareils: appareils.filter((a) => !a.infrastructure && !a.ignore && a.etat === 'en-ligne'
         && (a.lien === id || id === 'ethernet' && a.lien === 'inconnu')).map(widget) }));
     const compteurs = compterReseau(appareils.filter((a) => !a.ignore));

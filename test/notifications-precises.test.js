@@ -23,10 +23,10 @@ test('les variantes précises disent quoi, où et quoi faire', () => {
   assert.equal(messageNotification('montages', 'partage-absent', '2'),
     'Le partage Synology n° 2 est absent du serveur. À faire : vérifier que le Synology est allumé et joignable.');
   assert.equal(messageNotification('synology', 'disques-manquants', '7'),
-    'Seulement 7 disques sur 8 sont visibles dans le Synology. À faire : vérifier les baies dans DSM.');
+    'Seulement 7 disques sont visibles dans le Synology. À faire : vérifier les baies dans DSM.');
   assert.equal(messageNotification('misesajour', 'en-attente', '4'), 'Mises à jour Dockhand en attente : 4.');
   // Sans détail valable, le texte reste général mais exact.
-  assert.equal(messageNotification('synology', 'baie-chaude', '9'),
+  assert.equal(messageNotification('synology', 'baie-chaude', '33'),
     'Température élevée dans une baie du Synology. À faire : vérifier la ventilation du Synology.');
   assert.equal(messageNotification('inconnu', 'baie-chaude', '1'), null);
 });

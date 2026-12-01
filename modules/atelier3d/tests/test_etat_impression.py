@@ -62,3 +62,15 @@ class EtatImpression(unittest.TestCase):
         self.assertEqual(releves.machine["statut"]["valeur"], "en_cours")
         releves.cloud(entree, {"project": {"id": 7, "print_status": 1, "pause": 1}})
         self.assertEqual(releves.machine["statut"]["valeur"], "en_pause")
+
+    def test_un_etat_terminal_retire_aussi_les_couches_et_le_temps_restant(self):
+        releves = Releves()
+        entree = {"device_status": 1, "is_printing": 2}
+        projet = {"id": 7, "print_status": 1, "progress": 90, "remain_time": 10,
+                  "settings": {"curr_layer": 18, "total_layers": 20}}
+        releves.cloud(entree, {"project": projet})
+        self.assertIn("couche_actuelle", releves.machine)
+        releves.cloud(entree, {"project": {**projet, "print_status": 3}})
+        self.assertEqual(releves.machine["statut"]["valeur"], "arretee")
+        for mesure in ("progression_pct", "temps_restant_min", "couche_actuelle", "couches_total"):
+            self.assertNotIn(mesure, releves.machine)

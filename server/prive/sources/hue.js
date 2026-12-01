@@ -1,10 +1,31 @@
 // Lumières Philips Hue en direct (API locale du pont Hue v2), sans passer par Home Assistant.
 // Appairage : on appuie sur le bouton du pont, puis le portail demande une clé d'application rangée dans le coffre (HUE_APP_KEY).
-// Adresse fixe du pont (HUE_URL), certificat auto-signé accepté seulement pour une adresse privée. Aucune clé ne sort vers le navigateur.
+// Adresse fixe du pont (HUE_URL), validation TLS avec l’autorité du pont si elle est fournie localement. Aucune clé ne sort vers le navigateur.
+import { open } from 'node:fs/promises';
+import { isAbsolute } from 'node:path';
 import { lireJsonNatif } from './natif-http.js';
 import { appelerReseauLocal } from './infrastructure.js';
 
 const TEXTE = (v, max = 60) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max) : '');
+
+function transportHue(env, appeler) {
+  if (appeler) return appeler;
+  const fichier = env.HUE_CA_FICHIER;
+  const nomTls = env.HUE_NOM_TLS;
+  if (!fichier && !nomTls) return appelerReseauLocal;
+  return async (url, options) => {
+    if (nomTls && !/^[a-z0-9][a-z0-9.-]{0,252}$/i.test(nomTls)) throw new Error('Nom TLS Hue invalide');
+    if (!fichier) return appelerReseauLocal(url, options, { nomTls });
+    if (!isAbsolute(fichier)) throw new Error('Certificat Hue indisponible');
+    const fd = await open(fichier, 'r');
+    try {
+      const infos = await fd.stat();
+      if (!infos.isFile() || infos.size > 64 * 1024) throw new Error('Certificat Hue indisponible');
+      const ca = await fd.readFile();
+      return await appelerReseauLocal(url, options, { ca, nomTls });
+    } finally { await fd.close(); }
+  };
+}
 
 async function json(url, chemin, options = {}, appeler = appelerReseauLocal) {
   // Le pont répond 403 quand la clé d'application est refusée ; tout le reste est une panne de liaison.
@@ -15,7 +36,7 @@ async function json(url, chemin, options = {}, appeler = appelerReseauLocal) {
 // Appairage : renvoie 'ok' (clé obtenue), 'attente' (bouton du pont pas encore appuyé) ; lève une erreur si le pont ne répond pas.
 export async function appairerHue(env, coffre, appeler) {
   if (!env.HUE_URL) throw Object.assign(new Error('Adresse du pont absente'), { statut: 400 });
-  const r = await json(env.HUE_URL, '/api', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ devicetype: 'portail#nexus' }) }, appeler);
+  const r = await json(env.HUE_URL, '/api', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ devicetype: 'portail#nexus' }) }, transportHue(env, appeler));
   const cle = r?.[0]?.success?.username;
   if (typeof cle === 'string' && /^[A-Za-z0-9_-]{20,80}$/.test(cle)) { coffre.ecrire('HUE_APP_KEY', cle); return 'ok'; }
   if (r?.[0]?.error?.type === 101) return 'attente';
@@ -56,6 +77,7 @@ const bornesMirek = (l) => {
 export function creerHue(env, appeler) {
   const { HUE_URL, HUE_APP_KEY } = env;
   if (!HUE_URL || !HUE_APP_KEY) return null;
+  appeler = transportHue(env, appeler);
   const entetes = { 'hue-application-key': HUE_APP_KEY };
   const lire = (chemin) => json(HUE_URL, '/clip/v2/resource/' + chemin, { headers: entetes }, appeler).then((r) => r?.data ?? []);
   return {

@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Projection en lecture seule des rapports connus Châssis et ACE (protocole Cloud historique)."""
+import json
 from collections import Counter
 from datetime import datetime, timezone
 import re
@@ -9,6 +10,7 @@ from etat_impression import TERMINAUX, EtatImpression
 
 MODELES_KOBRA = {"kobra s1", "kobra s1 combo"}
 MODELES_ACE = {"ace pro": "ACE Pro", "ace 2 pro": "ACE 2 Pro"}
+MESURES_IMPRESSION = ("temps_restant_min", "couche_actuelle", "couches_total")
 
 
 def objet(valeur):
@@ -102,6 +104,8 @@ class Releves:
         self.numero_releve = 0
         self.ace = {}
         self.inventaire = "inventaire_inconnu"
+        self.tache = None
+        self.tache_terminee = None
 
     def noter(self, releve, source, instant, **mesures):
         for cle, valeur in mesures.items():
@@ -116,6 +120,52 @@ class Releves:
         self.noter(self.machine, source, instant,
                    buse_c=borne(data.get("curr_nozzle_temp"), -40, 500),
                    plateau_c=borne(data.get("curr_hotbed_temp"), -40, 200))
+
+    def effacer_impression(self):
+        self.tache = None
+        for cle in MESURES_IMPRESSION:
+            self.machine.pop(cle, None)
+
+    def noter_impression(self, data, couches, source, instant):
+        valeurs = {
+            "temps_restant_min": borne(chiffre(data.get("remain_time")), 0, 100_000),
+            "couche_actuelle": borne(chiffre(couches.get("curr_layer")), 0, 1_000_000),
+            "couches_total": borne(chiffre(couches.get("total_layers")), 1, 1_000_000),
+        }
+        for cle in valeurs:
+            avant = self.machine.get(cle)
+            if avant and source == "cloud_http" and avant["source"] == "cloud_mqtt":
+                age = datetime.fromisoformat(instant) - datetime.fromisoformat(avant["horodatage"])
+                if age.total_seconds() < 60:
+                    valeurs[cle] = None
+
+        couche = valeurs["couche_actuelle"]
+        total = valeurs["couches_total"]
+        couche_connue = self.machine.get("couche_actuelle", {}).get("valeur", 0)
+        total_connu = self.machine.get("couches_total", {}).get("valeur", 1_000_000)
+        if couche is not None and couche > (total if total is not None else total_connu):
+            valeurs["couche_actuelle"] = None
+        if total is not None and total < (couche if valeurs["couche_actuelle"] is not None else couche_connue):
+            valeurs["couches_total"] = None
+        self.noter(self.machine, source, instant, **valeurs)
+
+    def impression_cloud(self, projet, instant):
+        # Le champ taskid de MQTT désigne l'identifiant du projet HTTP.
+        identifiant = chiffre(projet.get("id", projet.get("taskid")))
+        tache = identifiant if identifiant and identifiant > 0 else None
+        if tache is None or tache != self.tache:
+            self.effacer_impression()
+        if tache is not None and tache == self.tache_terminee:
+            return
+        self.tache = tache
+        reglages = projet.get("settings")
+        # Selon le rapport HTTP, les réglages sont un objet ou une chaîne JSON.
+        if isinstance(reglages, str) and len(reglages) <= 64 * 1024:
+            try:
+                reglages = json.loads(reglages)
+            except (ValueError, RecursionError):
+                reglages = None
+        self.noter_impression(projet, objet(reglages), "cloud_http", instant)
 
     def noter_ace(self, i, ligne, source, instant, firmware=None):
         box = self.ace.setdefault(i, {"numero": i + 1, "modele": None, "mesures": {}, "emplacements": {}})
@@ -150,6 +200,7 @@ class Releves:
             self.machine.pop("statut", None)
         if statut not in ("en_cours", "en_pause"):
             self.machine.pop("progression_pct", None)
+            self.effacer_impression()
         reference = chiffre(projet.get("id", projet.get("taskid")))
         phase = self.etat_impression.cloud(statut, reference if reference and reference > 0 else None,
                                           chiffre(projet.get("print_status")), instant)
@@ -157,7 +208,10 @@ class Releves:
         self.noter(self.machine, source, instant, statut=phase)
         if self.impression_terminee():
             self.machine.pop("progression_pct", None)
+            self.effacer_impression()
         elif statut in ("en_cours", "en_pause"):
+            if projet:
+                self.impression_cloud(projet, instant)
             self.noter(self.machine, source, instant, progression_pct=borne(chiffre(projet.get("progress")), 0, 100))
         if etat == 1:
             self.temperatures(objet(details.get("parameter")), "cloud_http", instant)
@@ -196,6 +250,12 @@ class Releves:
         if impression and not self.impression_terminee():
             self.noter(self.machine, "cloud_mqtt", instant,
                        progression_pct=borne(chiffre(data.get("progress")), 0, 100))
+        if kind == "print" and self.tache is not None and chiffre(data.get("taskid")) == self.tache:
+            if (action, state) in (("start", "finished"), ("start", "stoped"), ("stop", "stoped")):
+                self.tache_terminee = self.tache
+                self.effacer_impression()
+            elif impression or (action, state) == ("start", "printing"):
+                self.noter_impression(data, data, "cloud_mqtt", instant)
         if kind == "multiColorBox":
             if action == "autoUpdateInfo" and state == "done":
                 lignes = data
