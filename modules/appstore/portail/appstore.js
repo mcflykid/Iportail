@@ -170,6 +170,8 @@ export function ouvrirApp({ source, autorise = () => document.body.classList.con
     const destination = 'vedette-' + e.id;
     return el('section', { classe: 'appstore-vedette', 'aria-label': 'À la une : ' + e.nom, 'data-app': e.id },
       el('div', { classe: 'appstore-vedette-texte' },
+        // Surtitre éditorial (comme les cartes « Today » de l’App Store) ; déjà annoncé par le nom de la section.
+        el('p', { classe: 'appstore-vedette-surtitre', 'aria-hidden': 'true', texte: 'À la une' }),
         el('h3', { id: 'appstore-vedette-' + e.id }, el('button', { type: 'button', classe: 'appstore-app-lien', 'data-destination': destination,
           onclick: () => ouvrirFiche(PREFIXE_FICHE + e.id, destination) }, e.nom)),
         el('p', { texte: e.sousTitre || e.description }),

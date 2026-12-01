@@ -34,7 +34,14 @@ test('Découvrir et la fiche d’une app tiennent sur un écran en tablette et b
   const mesurer = () => evaluer(`(() => {
     const d = document.querySelector('.appstore-fenetre[open]'), c = d.querySelector('.appstore-contenu');
     const apps = [...c.querySelectorAll('.appstore-app')];
-    return { surplus: c.scrollHeight - c.clientHeight, apps: apps.length,
+    // Contraste AA du texte d’accent sur le fond teinté des pastilles et de la mise en avant.
+    const rgb = (couleur) => { const x = document.createElement('canvas').getContext('2d'); x.fillStyle = couleur; x.fillRect(0, 0, 1, 1); return [...x.getImageData(0, 0, 1, 1).data].slice(0, 3); };
+    const lum = (couleur) => rgb(couleur).map((v) => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }).reduce((t, v, i) => t + v * [.2126, .7152, .0722][i], 0);
+    const ratio = (a, f) => { const [x, y] = [lum(a), lum(f)].sort((m, n) => n - m); return (x + .05) / (y + .05); };
+    const p = c.querySelector('.appstore-rayon .appstore-pastille:not(.etat)'), sur = c.querySelector('.appstore-vedette-surtitre');
+    const contrastes = { pastille: p && ratio(getComputedStyle(p).color, getComputedStyle(p, '::before').backgroundColor),
+      surtitre: sur && ratio(getComputedStyle(sur).color, getComputedStyle(sur.closest('.appstore-vedette')).backgroundColor) };
+    return { contrastes, surplus: c.scrollHeight - c.clientHeight, apps: apps.length,
       // Nom entier et sur une seule ligne.
       coupes: apps.map((a) => a.querySelector('h3')).filter((h) => h.scrollWidth > h.clientWidth + 1
         || h.offsetHeight > 1.5 * parseFloat(getComputedStyle(h).lineHeight)).map((h) => h.textContent),
@@ -54,6 +61,16 @@ test('Découvrir et la fiche d’une app tiennent sur un écran en tablette et b
     assert.ok(m.surplus <= 1, `${ou} : Découvrir tient sur un écran (${m.surplus} px de trop) ${JSON.stringify(m)}`);
     assert.deepEqual(m.coupes, [], `${ou} : noms d’apps entiers`);
     assert.equal(m.sansDescription, 0, `${ou} : chaque app garde sa description`);
+    for (const [nom, valeur] of Object.entries(m.contrastes)) if (valeur !== null) assert.ok(valeur >= 4.5, `${ou} : contraste AA ${nom} (${valeur?.toFixed(2)})`);
+    // Listes du catalogue (elles peuvent défiler) : noms entiers sur une ligne, comme dans Découvrir.
+    await evaluer("document.querySelector('.appstore-fenetre[open] [data-rubrique=\"installees\"]').click()");
+    await attendre("document.querySelector('.appstore-fenetre[open] #appstore-vue-titre')?.textContent === 'Installées'", 'Installées');
+    await pause(300);
+    const installees = await mesurer();
+    assert.ok(installees.apps > 0, `${ou} : apps installées affichées`);
+    assert.deepEqual(installees.coupes, [], `${ou} : noms entiers dans Installées`);
+    await evaluer("document.querySelector('.appstore-fenetre[open] [data-rubrique=\"decouvrir\"]').click()");
+    await attendre("document.querySelectorAll('.appstore-fenetre[open] .appstore-rayons .appstore-app').length > 0", 'retour à Découvrir');
     // La fiche d’une app reste sur un écran.
     await evaluer("document.querySelector('.appstore-fenetre[open] .appstore-app .appstore-app-lien').click()");
     await attendre("!!document.querySelector('.appstore-fenetre.appstore-avec-fiche')", 'fiche');
