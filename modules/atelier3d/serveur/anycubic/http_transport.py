@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import asyncio
 from email.utils import parsedate_to_datetime
+import ipaddress
 import json
 import math
+import socket
 import time
 from typing import Any
 
@@ -27,6 +29,28 @@ from anycubic_cloud_api.api.base import AnycubicAPIBase
 
 # Remplace les valeurs par défaut {} de l'amont : chaque appel reçoit un dictionnaire neuf, None garde son sens.
 DEFAULT_EMPTY: Any = object()
+
+
+class ResolveurPublic(aiohttp.abc.AbstractResolver):
+    def __init__(self, resolveur, hote):
+        self.resolveur = resolveur
+        self.hote = hote
+
+    async def resolve(self, host, port=0, family=socket.AF_UNSPEC):
+        if host != self.hote or port != 443:
+            raise OSError("Destination Cloud refusée")
+        adresses = await self.resolveur.resolve(host, port, family)
+        if not adresses:
+            raise OSError("Destination Cloud introuvable")
+        for adresse in adresses:
+            ip = ipaddress.ip_address(adresse["host"])
+            if (not ip.is_global or ip.is_multicast or ip.is_reserved
+                    or getattr(ip, "ipv4_mapped", None) or getattr(ip, "is_site_local", False)):
+                raise OSError("Adresse Cloud refusée")
+        return adresses
+
+    async def close(self):
+        await self.resolveur.close()
 
 
 class AnycubicHTTPUnauthorized(AnycubicAPIParsingError):

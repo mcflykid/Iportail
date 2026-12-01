@@ -24,6 +24,10 @@ const mesure = (valeur, horodatage) => ({ valeur, horodatage, source: 'cloud_htt
 const minute = Date.parse(recent) / 1000;
 const id = 'a'.repeat(32);
 const dossierExemple = 'e'.repeat(32);
+const miniature = 'f'.repeat(32);
+const prochaineMiniature = '7'.repeat(32);
+const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLttAAAAABJRU5ErkJggg==', 'base64');
+const fichierActif = '<Cube>' + 'NomTrèsLong'.repeat(9) + '.gcode';
 const base = '/admin/api/prive/atelier3d/';
 const captures = process.env.CEZ_ARTIFACTS_DIR && join(process.env.CEZ_ARTIFACTS_DIR, 'shots');
 try {
@@ -41,7 +45,7 @@ try {
         await contexte.addCookies([{ name: app.auth.nomCookie, value: session.jeton, url: origine }]);
         const page = await contexte.newPage();
         let fluxMqtt, commandesActives = false, journalCommandes = [], bloquerJournal = false;
-        let preparerCommande, phaseCommande, sechageAce, operationFilament, filamentCharge;
+        let preparerCommande, phaseCommande, sechageAce, operationFilament, filamentCharge, detailActif;
         await page.clock.setFixedTime(new Date(maintenant));
         const ecritures = [], erreurs = [];
         let compte = false, selection = null, certificats = null, tentatives = 0, lecteurEnPanne = false;
@@ -55,6 +59,11 @@ try {
           const requete = route.request();
           const url = new URL(requete.url());
           const action = url.pathname.slice(base.length);
+          if (action === 'apercu-impression') {
+            assert.equal(url.searchParams.size, 1);
+            if (url.searchParams.get('ref') === miniature) return route.fulfill({ contentType: 'image/png', body: png });
+            return route.fulfill({ status: 404, json: {} });
+          }
           if (action === 'fichiers-cloud') {
             const page = url.searchParams.get('page'), dossier = url.searchParams.get('dossier');
             assert.ok(['racine', dossierExemple].includes(dossier));
@@ -84,12 +93,18 @@ try {
               flux: fluxMqtt, dernier_rapport_mqtt: fluxMqtt === 'actif' ? recent : null },
             etat: 'disponible', profil: 'profil_disponible', compte_associe: compte, version: '0.2.23',
             commandes_actives: commandesActives, filament_ace: operationFilament,
+            ...(detailActif && { apercu_impression: detailActif === 1 ? miniature : prochaineMiniature,
+              chronologie_impression: (detailActif === 1 ? ['prechauffage', 'en_cours'] : ['en_pause'])
+                .map(phase => mesure(phase, recent)) }),
             derniere_actualisation: recent, derniere_lecture: maintenant, relecture_s: 30,
             imprimantes: [{ id, nom: 'Kobra S1 · 1' }, { id: 'b'.repeat(32), nom: 'Kobra S1 · 2' }],
             imprimante: selection, machine: {
               ...(fluxMqtt && { statut: { ...mesure(phaseCommande ?? { repos: 'au_repos', muet: 'en_cours', actif: 'nivellement' }[fluxMqtt], recent),
                 source: fluxMqtt === 'actif' ? 'cloud_mqtt' : 'cloud_http' } }),
               buse_c: mesure(20, recent), plateau_c: mesure(19, ancien),
+              ...(detailActif && { fichier_actif: mesure(detailActif === 1 ? fichierActif : 'Seconde tâche.gcode', recent),
+                temps_ecoule_min: mesure(detailActif === 1 ? 12 : 0, recent),
+                fin_estimee: mesure('2026-11-30T12:15:00Z', recent) }),
               ...(selection && { progression_pct: mesure(42, recent),
                 temps_restant_min: mesure(0, recent),
                 couche_actuelle: { ...mesure(42, recent), source: 'cloud_mqtt' },
@@ -519,6 +534,29 @@ try {
         await page.keyboard.press('Escape');
         assert.equal(await boutonCloud.evaluate(n => n === document.activeElement), true);
         await suivi.getByText('Téléchargement du fichier', { exact: true }).waitFor();
+        detailActif = 1;
+        phaseCommande = 'en_cours';
+        await activer(actualiserAtelier);
+        const impressionActive = suivi.getByRole('region', { name: 'Impression suivie' });
+        await impressionActive.getByText(fichierActif, { exact: true }).waitFor();
+        await impressionActive.getByText('12 min', { exact: true }).waitFor();
+        assert.equal(await impressionActive.getByText('Fin estimée', { exact: true }).locator('..')
+          .locator('time').first().getAttribute('datetime'), '2026-11-30T12:15:00Z');
+        assert.deepEqual(await impressionActive.getByRole('listitem').locator('span').allTextContents(),
+          ['Préchauffage', 'Impression en cours']);
+        const image = impressionActive.getByRole('img', { name: 'Aperçu du fichier d’impression' });
+        await image.scrollIntoViewIfNeeded();
+        await page.waitForFunction(() => document.querySelector('.atelier3d-apercu-impression')?.naturalWidth === 1);
+        assert.equal(await impressionActive.evaluate(n => n.scrollWidth <= n.clientWidth), true);
+        if (captures) await page.screenshot({path: join(captures, 'impression-active-' + (process.env.MOTEUR ?? 'chromium') +
+          '-' + width + '-' + theme + '.png')});
+        detailActif = 2;
+        phaseCommande = 'en_pause';
+        await activer(actualiserAtelier);
+        await impressionActive.getByText('Seconde tâche.gcode', { exact: true }).waitFor();
+        assert.equal(await impressionActive.getByText(fichierActif, { exact: true }).count(), 0);
+        assert.equal(await impressionActive.getByText('Fin estimée', { exact: true }).count(), 0);
+        assert.deepEqual(await impressionActive.getByRole('listitem').locator('span').allTextContents(), ['En pause']);
         const ouvrirHistorique = page.getByRole('button', { name: 'Historique', exact: true });
         await activer(ouvrirHistorique);
         const historique = page.getByRole('region', { name: 'Historique des impressions' });

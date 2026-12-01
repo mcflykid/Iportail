@@ -2,7 +2,8 @@ import time
 import unittest
 from unittest.mock import AsyncMock
 
-from pilotage import ResolveurCloud, envoyer_une_fois
+from anycubic.http_transport import ResolveurPublic
+from pilotage import HOTE, envoyer_une_fois
 
 
 class TransportFictif(unittest.IsolatedAsyncioTestCase):
@@ -25,7 +26,7 @@ class TransportFictif(unittest.IsolatedAsyncioTestCase):
         resolveur = AsyncMock()
         attendu = [{"host": "1.1.1.1"}]
         resolveur.resolve.return_value = attendu
-        filtre = ResolveurCloud(resolveur)
+        filtre = ResolveurPublic(resolveur, HOTE)
         self.assertEqual(await filtre.resolve("cloud-universe.anycubic.com", 443), attendu)
         with self.assertRaises(OSError):
             await filtre.resolve("fictif.invalid", 443)

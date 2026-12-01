@@ -124,6 +124,18 @@ body.sombre .atelier3d-fenetre, body.sombre .atelier3d-confirmation {
 }
 .atelier3d-choix-bobine select { max-inline-size: 100%; }
 .atelier3d-choix-bobine button:disabled { opacity: .6; cursor: default; }
+.atelier3d-impression-active { grid-column: 1 / -1; }
+.atelier3d-fichier-actif {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .75rem;
+  align-items: start;
+}
+.atelier3d-fichier-actif dl { flex: 1 1 15rem; min-inline-size: 0; }
+.atelier3d-fichier-actif dd { overflow-wrap: anywhere; }
+.atelier3d-fichier-actif .atelier3d-mesure:has(bdi) { grid-template-columns: minmax(0, 1fr); gap: .25rem; }
+.atelier3d-apercu-impression { object-fit: contain; max-inline-size: 100%; }
+.atelier3d-impression-active h3 { margin-block-start: .75rem; }
 .atelier3d-boitier + .atelier3d-boitier { margin-block-start: 1.2rem; }
 .atelier3d-mesure {
   display: grid;

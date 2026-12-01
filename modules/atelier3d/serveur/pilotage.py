@@ -1,12 +1,10 @@
 """Transport fermé des ordres et vérification HTTPS avant transmission."""
 
-import ipaddress
 import json
-import socket
 
 import aiohttp
 
-from anycubic.http_transport import AnycubicRateLimited
+from anycubic.http_transport import AnycubicRateLimited, ResolveurPublic
 from anycubic_cloud_api.const.api_endpoints import API_ENDPOINT
 from anycubic_cloud_api.models.http import AnycubicAPIEndpoint, HTTP_METHODS
 from filament_ace import ORDRES_FILAMENT, emplacement_admis
@@ -28,32 +26,11 @@ LECTURES_FICHIERS = {DOSSIERS_CLOUD: "GET", FICHIERS_DOSSIER_CLOUD: "POST", API_
                      API_ENDPOINT.project_gcode_info_fdm: "GET", API_ENDPOINT.printer_get_printers: "GET"}
 
 
-class ResolveurCloud(aiohttp.abc.AbstractResolver):
-    def __init__(self, resolveur):
-        self.resolveur = resolveur
-
-    async def resolve(self, host, port=0, family=socket.AF_UNSPEC):
-        if host != HOTE or port != 443:
-            raise OSError("Destination Cloud refusée")
-        adresses = await self.resolveur.resolve(host, port, family)
-        if not adresses:
-            raise OSError("Destination Cloud introuvable")
-        for adresse in adresses:
-            ip = ipaddress.ip_address(adresse["host"])
-            if (not ip.is_global or ip.is_multicast or ip.is_reserved
-                    or getattr(ip, "ipv4_mapped", None) or getattr(ip, "is_site_local", False)):
-                raise OSError("Adresse Cloud refusée")
-        return adresses
-
-    async def close(self):
-        await self.resolveur.close()
-
-
 async def _requete_cloud(methode, endpoint, en_tetes, *, query=None, corps=None):
     autorises = {API_ENDPOINT.printer_info: "GET", API_ENDPOINT.send_order: "POST", **LECTURES_FICHIERS}
     if autorises.get(endpoint) != methode:
         raise ValueError("Requête de pilotage hors contrat")
-    resolveur = ResolveurCloud(aiohttp.ThreadedResolver())
+    resolveur = ResolveurPublic(aiohttp.ThreadedResolver(), HOTE)
     try:
         connecteur = aiohttp.TCPConnector(resolver=resolveur, use_dns_cache=False)
         async with aiohttp.ClientSession(connector=connecteur, trust_env=False,

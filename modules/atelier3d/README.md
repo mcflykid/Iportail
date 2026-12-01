@@ -53,6 +53,7 @@ L’accusé Cloud figure dans le journal. Le lecteur attend un rapport de fin co
 | Fonction historique | Dans cette version |
 | --- | --- |
 | Résumé et état de l’imprimante | Kobra S1 sélectionnée, état, buse et plateau. Pendant une impression, le résumé affiche la progression, le temps restant estimé et les couches lorsqu’Anycubic les communique. Une source limitée au catalogue est signalée. |
+| Impression suivie | Nom du fichier, durée écoulée et fin estimée à partir de l’heure du relevé. La chronologie contient les phases observées pour la tâche courante. L’aperçu privé est disponible si le Cloud transmet un PNG compatible de son stockage documenté. |
 | Commandes de suivi | Pause, reprise et arrêt après activation et confirmation. |
 | ACE et filaments | Boîtiers distincts, température, humidité et état de séchage lorsqu’il est transmis. Chaque emplacement remonte sa matière, ses couleurs et le pourcentage ACE 2 Pro qualifié. Un emplacement explicitement vide masque les attributs de la bobine retirée. |
 | Association du compte | Dans l’Atelier privé, avec réutilisation du compte historique et renouvellement côté serveur. |

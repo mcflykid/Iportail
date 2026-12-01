@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Atelier Cloud isolé sur un socket local. Le MQTT reste réservé aux lectures."""
 import asyncio
+import base64
 import hashlib
 import json
 import logging
@@ -40,6 +41,7 @@ from anycubic_cloud_api.helpers.helpers import (
     get_ssl_cert_directory, get_mqtt_ssl_path_ca, get_mqtt_ssl_path_cert, get_mqtt_ssl_path_key,
 )
 from anycubic_cloud_api.models.auth import AnycubicAuthMode
+from apercu_impression import telecharger_apercu
 from etat_impression import PHASES_ACTIVES, TERMINAUX
 from fichiers_cloud import BibliothequeCloud
 from filament_ace import ORDRES_FILAMENT, OperationFilament, emplacement_admis, prevol_filament
@@ -141,6 +143,9 @@ class Suivi:
         self.etat_pilotage = None
         self.travail_mqtt = None
         self.operations_filament = {}
+        self.cle_apercu = secrets.token_bytes(32)
+        self.cache_apercu = None
+        self.apercu_en_cours = False
         self.cle_filament = secrets.token_bytes(32)
 
     def recevoir_mqtt(self, rapport, instant):
@@ -404,7 +409,33 @@ class Suivi:
                     "imprimante": self.selection if catalogue_actif else None,
                     "relecture_s": max(0, round(self.prochaine - time.monotonic())),
                     "filament_ace": operation.public(time.monotonic()) if operation and catalogue_actif else None,
+                    "apercu_impression": self.reference_apercu(),
                     **self.releves.public()}
+
+    def reference_apercu(self):
+        image = self.releves.apercu_impression
+        if self.etat != "disponible" or not self.client or not self.selection or not self.releves.tache or not image:
+            return None
+        champs = json.dumps([self.selection, self.releves.tache, self.client.revision, image]).encode()
+        return hashlib.blake2s(champs, key=self.cle_apercu, digest_size=16).hexdigest()
+
+    async def lire_apercu(self, reference):
+        if not reference or reference != self.reference_apercu():
+            return None
+        cache = self.cache_apercu
+        if cache and cache[0] == reference and cache[1] > time.monotonic():
+            return cache[2]
+        if self.apercu_en_cours:
+            return None
+        self.apercu_en_cours = True
+        try:
+            image = await telecharger_apercu(self.releves.apercu_impression)
+            if reference != self.reference_apercu():
+                return None
+            self.cache_apercu = (reference, time.monotonic() + 120, image)
+            return image
+        finally:
+            self.apercu_en_cours = False
 
     def entetes_pilotage(self):
         return {**self.client._web_headers(),
@@ -781,6 +812,8 @@ class Suivi:
         await self.arreter_mqtt()
         self.client = self.jeton = self.cible = self.selection = None
         self.cle_sechage = secrets.token_bytes(32)
+        self.cle_apercu = secrets.token_bytes(32)
+        self.cache_apercu = None
         self.cle_filament = secrets.token_bytes(32)
         self.imprimantes = {}
         self.changer_releves()
@@ -915,6 +948,15 @@ async def application():
     async def lecture(_):
         return web.json_response(await suivi.actualiser())
 
+    async def apercu(req):
+        reference = req.query.get("ref", "")
+        if len(req.query) != 1 or not re.fullmatch(r"[a-f0-9]{32}", reference):
+            return web.json_response({}, status=400)
+        image = await suivi.lire_apercu(reference)
+        if not image:
+            return web.json_response({}, status=404)
+        return web.json_response({"png": base64.b64encode(image).decode("ascii")})
+
     async def impressions(req):
         ref = req.query.get("imprimante", "")
         page = chiffre(req.query.get("page"))
@@ -949,6 +991,7 @@ async def application():
         await session.close()
 
     app.router.add_get("/etat", lecture, allow_head=False)
+    app.router.add_get("/apercu-impression", apercu, allow_head=False)
     app.router.add_get("/historique", impressions, allow_head=False)
     app.router.add_get("/fichiers-cloud", fichiers_cloud, allow_head=False)
     app.router.add_post("/compte", compte)

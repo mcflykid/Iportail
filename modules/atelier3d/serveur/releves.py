@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Projection en lecture seule des rapports connus Châssis et ACE (protocole Cloud historique)."""
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import re
 
 from ace_telemetry import ace2_pro_telemetry
-from etat_impression import TERMINAUX, EtatImpression
+from apercu_impression import url_apercu
+from etat_impression import PHASES_ACTIVES, TERMINAUX, EtatImpression
 from thermique import TemperaturesRecentes
 from ventilation import libelles_modes, reglages_projet
 
@@ -20,7 +21,9 @@ CODES_IGNORES = {10347, 10348, 10349, 10502, 11401, 11402}
 
 MODELES_KOBRA = {"kobra s1", "kobra s1 combo"}
 MODELES_ACE = {"ace pro": "ACE Pro", "ace 2 pro": "ACE 2 Pro"}
-MESURES_IMPRESSION = ("temps_restant_min", "couche_actuelle", "couches_total")
+MESURES_IMPRESSION = ("temps_restant_min", "couche_actuelle", "couches_total", "fichier_actif",
+                      "temps_ecoule_min", "fin_estimee")
+ESTIMATION_SUSPENDUE = {"pause_en_cours", "en_pause", "arret_en_cours"}
 
 
 def objet(valeur):
@@ -124,6 +127,8 @@ class Releves:
         self.inventaire = "inventaire_inconnu"
         self.tache = None
         self.tache_terminee = None
+        self.chronologie_impression = []
+        self.apercu_impression = None
 
     def noter(self, releve, source, instant, **mesures):
         for cle, valeur in mesures.items():
@@ -167,6 +172,8 @@ class Releves:
 
     def effacer_impression(self):
         self.tache = None
+        self.chronologie_impression.clear()
+        self.apercu_impression = None
         if self.machine.get("erreur_machine", {}).get("valeur", {}).get("tache"):
             self.machine.pop("erreur_machine", None)
         for cle in (*MESURES_IMPRESSION, *VITESSES):
@@ -176,9 +183,20 @@ class Releves:
                 self.machine.pop(cle)
         self.libelles_vitesse = {}
 
+    def noter_phase_impression(self, phase, instant, source):
+        if self.tache is not None and phase in ESTIMATION_SUSPENDUE:
+            self.machine.pop("fin_estimee", None)
+        dernier = self.chronologie_impression[-1] if self.chronologie_impression else None
+        if (self.tache is None or phase not in PHASES_ACTIVES | {"en_pause"} or
+                (dernier and (dernier["valeur"] == phase or dernier["horodatage"] > instant))):
+            return
+        self.chronologie_impression.append({"valeur": phase, "source": source, "horodatage": instant})
+        del self.chronologie_impression[:-12]
+
     def noter_impression(self, data, couches, source, instant):
         valeurs = {
             "temps_restant_min": borne(chiffre(data.get("remain_time")), 0, 100_000),
+            "temps_ecoule_min": borne(chiffre(data.get("print_time")), 0, 100_000) if self.tache else None,
             "couche_actuelle": borne(chiffre(couches.get("curr_layer")), 0, 1_000_000),
             "couches_total": borne(chiffre(couches.get("total_layers")), 1, 1_000_000),
         }
@@ -197,6 +215,10 @@ class Releves:
             valeurs["couche_actuelle"] = None
         if total is not None and total < (couche if valeurs["couche_actuelle"] is not None else couche_connue):
             valeurs["couches_total"] = None
+        restant = valeurs["temps_restant_min"]
+        if self.tache and restant is not None and self.machine.get("statut", {}).get("valeur") not in ESTIMATION_SUSPENDUE:
+            fin = datetime.fromisoformat(instant) + timedelta(minutes=restant)
+            valeurs["fin_estimee"] = fin.isoformat(timespec="seconds").replace("+00:00", "Z")
         self.noter(self.machine, source, instant, **valeurs)
 
     def impression_cloud(self, projet, instant):
@@ -215,6 +237,12 @@ class Releves:
         reglages = reglages_projet(projet)
         self.noter_impression(projet, reglages, "cloud_http", instant)
         if tache is not None:
+            nom = next((v.strip()[:300] for cle in ("gcode_name", "task_name", "model")
+                        if isinstance(v := projet.get(cle), str) and v.strip()), None)
+            if nom:
+                self.noter(self.machine, "cloud_http", instant, fichier_actif=nom)
+            if "img" in projet or "slice_param" in projet:
+                self.apercu_impression = url_apercu(projet)
             if "available_print_speed_modes" in reglages:
                 self.libelles_vitesse = libelles_modes(reglages["available_print_speed_modes"])
             self.noter_ventilation(reglages, "projet_cloud", instant)
@@ -276,6 +304,7 @@ class Releves:
         elif statut in ("en_cours", "en_pause"):
             if projet:
                 self.impression_cloud(projet, instant)
+                self.noter_phase_impression(phase, instant, source)
             self.noter(self.machine, source, instant, progression_pct=borne(chiffre(projet.get("progress")), 0, 100))
         if etat == 1:
             self.temperatures(objet(details.get("parameter")), "cloud_http", instant)
@@ -308,6 +337,7 @@ class Releves:
         if kind == "print" and isinstance(action, str) and isinstance(state, str):
             phase = self.etat_impression.mqtt(action, state, chiffre(data.get("taskid")), instant)
             self.noter(self.machine, "cloud_mqtt", instant, statut=phase)
+            self.noter_phase_impression(phase, instant, "cloud_mqtt")
             if phase in TERMINAUX:
                 self.machine.pop("progression_pct", None)
             if (phase == "en_cours" and chiffre(data.get("taskid")) == self.tache
@@ -356,5 +386,6 @@ class Releves:
         return {
             "machine": machine,
             "temperatures_recentes": self.thermique.points(self.horloge()),
+            "chronologie_impression": list(self.chronologie_impression),
             "ace": {"etat": self.inventaire, "boitiers": boitiers_ace},
         }

@@ -108,6 +108,8 @@ const FR = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
 const HEURE = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'medium' });
 const HEURE_JOUR = new Intl.DateTimeFormat('fr-FR', { timeStyle: 'medium' });
 const JOUR = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short' });
+const FIN_HEURE = new Intl.DateTimeFormat('fr-FR', { timeStyle: 'short' });
+const FIN_DATE = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
 
 function horodatage(valeur, relative = false) {
   const date = valeur && new Date(valeur);
@@ -148,7 +150,7 @@ function ligne(nom, mesure, formater, graphique) {
   const valeur = mesure ? formater(mesure.valeur) : '—';
   return el('div', { classe: 'atelier3d-mesure' },
     el('dt', { texte: nom }), el('dd', { 'data-fraicheur': mesure?.fraicheur ?? 'absente' },
-      el('strong', { texte: valeur }), graphique, el('small', {}, qualite(mesure))));
+      el('strong', {}, valeur), graphique, el('small', {}, qualite(mesure))));
 }
 
 function carteMachine(mesures = {}, nom = 'Kobra S1') {
@@ -165,6 +167,35 @@ function carteMachine(mesures = {}, nom = 'Kobra S1') {
       mesures.temps_restant_min && ligne('Temps restant estimé', mesures.temps_restant_min, duree),
       mesures.couche_actuelle && ligne('Couche actuelle', mesures.couche_actuelle, v => nombre(v, '')),
       mesures.couches_total && ligne('Nombre de couches', mesures.couches_total, v => nombre(v, ''))));
+}
+
+function finEstimee(valeur) {
+  const date = valeur && new Date(valeur);
+  if (!date || !Number.isFinite(date.getTime())) return '—';
+  const format = JOUR.format(date) === JOUR.format(new Date()) ? FIN_HEURE : FIN_DATE;
+  return el('time', { datetime: valeur, texte: format.format(date) });
+}
+
+function carteImpressionActive(mesures = {}, chronologie = [], apercu, archive) {
+  const fichier = mesures.fichier_actif;
+  const ecoule = mesures.temps_ecoule_min;
+  const fin = !archive && !['en_pause', 'pause_en_cours', 'arret_en_cours'].includes(mesures.statut?.valeur)
+    ? mesures.fin_estimee : null;
+  const phases = chronologie.filter(phase => Object.hasOwn(MACHINE, phase.valeur)).slice(-8);
+  if (!fichier && !ecoule && !fin && !phases.length) return null;
+  const image = !archive && typeof apercu === 'string' && /^[a-f0-9]{32}$/.test(apercu)
+    ? el('img', { classe: 'atelier3d-apercu-impression', alt: 'Aperçu du fichier d’impression', loading: 'lazy',
+      width: 112, height: 112, src: RACINE + 'apercu-impression?' + new URLSearchParams({ ref: apercu }) }) : null;
+  image?.addEventListener('error', () => image.remove(), { once: true });
+  return el('section', { classe: 'atelier3d-carte atelier3d-impression-active', 'aria-labelledby': 'atelier3d-impression-active' },
+    el('h2', { id: 'atelier3d-impression-active', texte: 'Impression suivie' }),
+    el('div', { classe: 'atelier3d-fichier-actif' }, image, el('dl', {},
+      fichier && ligne('Fichier', fichier, v => el('bdi', { texte: v })),
+      ecoule && ligne('Temps écoulé', ecoule, duree),
+      fin && ligne('Fin estimée', fin, finEstimee))),
+    phases.length ? el('div', {}, el('h3', { texte: 'Chronologie' }),
+      el('ol', { classe: 'atelier3d-impressions' }, phases.map(phase => el('li', {},
+        el('span', { texte: MACHINE[phase.valeur] }), horodatage(phase.horodatage, true))))) : null);
 }
 
 function carteVentilation(mesures = {}) {
@@ -441,11 +472,12 @@ export function ouvrirApp({ source, autorise }) {
     provenanceAlerte.replaceChildren(...qualite(mesure));
   }
 
-  const afficher = (machine, ace, nom, temperatures, archive) => {
+  const afficher = (machine, ace, nom, temperatures, archive, chronologie, apercu) => {
     const focusAce = pilotageAce.contains(document.activeElement) ? document.activeElement : null;
     const carteBoitiers = carteAce(ace);
     carteBoitiers.append(pilotageAce);
-    const cartes = [carteMachine(machine, nom), carteBoitiers, carteVentilation(machine),
+    const cartes = [carteMachine(machine, nom), carteBoitiers, carteImpressionActive(machine, chronologie, apercu, archive),
+      carteVentilation(machine),
       carteThermique(temperatures, archive), carteStatistiques(machine)];
     grille.replaceChildren(...cartes.filter(Boolean));
     if (focusAce) focusAce.focus({ preventScroll: true });
@@ -1002,7 +1034,8 @@ export function ouvrirApp({ source, autorise }) {
       if (!certificats) afficherCertificats();
       const nom = resultat.imprimantes?.find(machine => machine.id === resultat.imprimante)?.nom;
       afficher(resultat.machine, resultat.ace, nom, resultat.temperatures_recentes,
-        !['disponible', 'detail_indisponible'].includes(resultat.etat));
+        !['disponible', 'detail_indisponible'].includes(resultat.etat),
+        resultat.chronologie_impression, resultat.apercu_impression);
       actualiserCommandes(resultat);
       afficherReglages(resultat);
       if (selectionChangee) void chargerHistorique(1);
@@ -1017,7 +1050,8 @@ export function ouvrirApp({ source, autorise }) {
           ...boitier, mesures: archiver(boitier.mesures),
           emplacements: boitier.emplacements.map(slot => ({ ...slot, mesures: archiver(slot.mesures) })),
         }));
-        afficher(archiver(dernier.machine), { ...dernier.ace, boitiers }, nom, dernier.temperatures_recentes, true);
+        afficher(archiver(dernier.machine), { ...dernier.ace, boitiers }, nom, dernier.temperatures_recentes, true,
+          dernier.chronologie_impression);
       } else afficher();
       actualiserCommandes(null);
       afficherReglages(null);
