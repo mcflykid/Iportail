@@ -1,6 +1,6 @@
 """Contrôles communs des commandes qui exigent une machine au repos."""
 
-from releves import MODELES_KOBRA, chiffre, objet
+from releves import MODELES_KOBRA, boitiers, chiffre, modele_ace, objet
 
 
 def mise_a_jour(version):
@@ -21,3 +21,26 @@ def verifier_machine_au_repos(cible, detail):
                 and chiffre(projet.get("print_status")) not in (2, 3))
             or mise_a_jour(detail.get("fw_version"))):
         raise ValueError("Imprimante indisponible")
+
+
+def ace_unique(detail):
+    inventaire = detail.get("multi_color_box")
+    ace = boitiers(inventaire)
+    if not ace or set(ace) != {0} or (isinstance(inventaire, list) and len(inventaire) != 1):
+        raise ValueError("ACE unique requis")
+    boite = ace[0]
+    versions = detail.get("multi_color_box_version")
+    versions = versions if isinstance(versions, list) else [versions]
+    if any(mise_a_jour(version) for version in versions):
+        raise ValueError("Mise à jour ACE")
+    firmware = objet(versions[0]) if len(versions) == 1 else {}
+    nom = modele_ace(boite, firmware.get("box_name") if chiffre(firmware.get("box_id")) == 0 else None)
+    if not nom:
+        raise ValueError("Modèle ACE inconnu")
+    return boite, nom
+
+
+def alimentation_au_repos(boite):
+    alimentation = boite.get("feed_status")
+    return (alimentation in (None, {})
+            or chiffre(objet(alimentation).get("current_status")) in (0, 10, 11))

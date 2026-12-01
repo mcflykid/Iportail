@@ -8,8 +8,11 @@ const ACTIONS = new Map([
   ['arreter', new Set(['en_cours', 'en_pause', 'prechauffage', 'nivellement'])],
 ]);
 export const ACTIONS_SECHAGE = new Set(['secher', 'arreter-sechage']);
+export const ACTIONS_FILAMENT = new Set(['charger', 'decharger']);
+export const emplacementAdmis = valeur => Number.isInteger(valeur) && valeur >= 1 && valeur <= 4;
 export const SAISIES = new Map([
   ['arreter', 'ARRÊTER'], ['lancer', 'PLATEAU DÉGAGÉ'],
+  ['charger', 'CHARGER'], ['decharger', 'DÉCHARGER'],
   ['secher', 'SÉCHER'], ['arreter-sechage', 'ARRÊTER LE SÉCHAGE'],
 ]);
 const VIE_CONFIRMATION_MS = 60_000;
@@ -62,12 +65,15 @@ export class ControleCommandes {
   async preparer(action, session, reference) {
     this.verifierAcces(session);
     const sechage = ACTIONS_SECHAGE.has(action);
-    if (!ACTIONS.has(action) && action !== 'lancer' && !sechage) refuser('action_inconnue');
+    const filament = ACTIONS_FILAMENT.has(action);
+    if (!ACTIONS.has(action) && action !== 'lancer' && !sechage && !filament) refuser('action_inconnue');
     let etat;
-    if (action === 'lancer' || sechage) {
+    if (action === 'lancer' || sechage || filament) {
       if (action === 'lancer' && (typeof reference !== 'string' || !REFERENCE.test(reference))) {
         refuser('confirmation_invalide');
       }
+      if ((action === 'charger' && !emplacementAdmis(reference)) ||
+          (action === 'decharger' && reference !== undefined)) refuser('confirmation_invalide');
       if (this.#prevolEnCours) refuser('commande_en_cours');
       this.#prevolEnCours = true;
       try { etat = await this.lireEtat(action, reference); }
@@ -79,7 +85,7 @@ export class ControleCommandes {
     } else {
       etat = await this.etatPour(action);
     }
-    const { imprimante, tache, preuve, fichier, bobines, modele, temperature, duree } = etat;
+    const { imprimante, tache, preuve, fichier, bobines, modele, temperature, duree, emplacement, matiere, couleurs } = etat;
     const creeA = this.horloge();
     this.nettoyer(creeA);
     if (this.#tickets.size >= MAX_TICKETS) refuser('confirmations_limitees');
@@ -88,6 +94,7 @@ export class ControleCommandes {
     const ticket = { jeton: cle, imprimante };
     if (action === 'lancer') return { ...ticket, fichier, bobines };
     if (sechage) return { ...ticket, modele, temperature, duree };
+    if (filament) return { ...ticket, modele, emplacement, matiere, couleurs };
     return ticket;
   }
 
@@ -124,6 +131,7 @@ export class ControleCommandes {
         if (ACTIONS.has(action)) ordre.tache = tache;
         else ordre.preuve = choix.preuve;
         if (action === 'lancer') ordre.reference = choix.reference;
+        if (ACTIONS_FILAMENT.has(action)) ordre.choix = choix.reference ?? null;
         const reponse = await this.transmettre(ordre);
         if (reponse === 'acceptee' || reponse === 'rejetee') resultat = reponse;
       } catch {

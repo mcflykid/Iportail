@@ -151,3 +151,23 @@ test('le séchage exige sa propre saisie et garde la preuve du boîtier côté s
   assert.deepEqual(transmissions, [{ action: 'secher', imprimante, preuve, expireA: 160_000 }]);
   assert.doesNotMatch(JSON.stringify(journal), /dddddddd/);
 });
+
+test('le chargement confirme un emplacement fermé et le déchargement ne permet pas de choisir le trajet', async () => {
+  const preuve = 'd'.repeat(32);
+  const contexte = fixture({ lireEtat: async (_action, choix) => ({
+    imprimante, preuve, modele: 'ACE 2 Pro', emplacement: choix ?? 2, matiere: 'PLA', couleurs: ['#0C2D62'],
+  }) });
+  const { controle, transmissions } = contexte;
+  for (const choix of ['2', 0, 5, true]) {
+    await assert.rejects(() => controle.preparer('charger', session, choix), { code: 'confirmation_invalide' });
+  }
+  await assert.rejects(() => controle.preparer('decharger', session, 2), { code: 'confirmation_invalide' });
+  const ticket = await controle.preparer('charger', session, 2);
+  assert.equal(ticket.emplacement, 2);
+  assert.equal(Object.hasOwn(ticket, 'preuve'), false);
+  await assert.rejects(() => controle.executer(ticket.jeton, session), { code: 'confirmation_invalide' });
+  assert.deepEqual(transmissions, []);
+  const second = await controle.preparer('decharger', session);
+  assert.equal(await controle.executer(second.jeton, session, 'DÉCHARGER'), 'acceptee');
+  assert.deepEqual(transmissions, [{ action: 'decharger', imprimante, expireA: 160_000, preuve, choix: null }]);
+});
