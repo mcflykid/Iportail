@@ -17,6 +17,7 @@ import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { CSP, enTetesSecurite, repondreJson, repondreErreur, lireJson, creerLimiteur, egalSansFuite, ipClient, cleAdresse, listeAutorisee, configurerHsts } from './securite.js';
 import { creerStatique, empreinteDossiers } from './statique.js';
+import { creerVersionsIcones } from './versions-icones.js';
 import { creerStockage, valider, projectionPublique, conteneursAttendus, SERVICES_PRIVES, FENETRES_SUPERVISION, MESURES_SUPERVISION } from './disposition.js';
 import { creerAuth, cookieSession, cookieEfface } from './auth.js';
 import { creerSuiviServices } from './supervision/services.js';
@@ -40,6 +41,7 @@ import { creerCacheVitrine, presenterVitrine, trouverWidgetVitrine } from './vit
 
 const charger = createRequire(import.meta.url);
 const RACINE = join(dirname(fileURLToPath(import.meta.url)), '..');
+const iconesLivrees = creerVersionsIcones(join(RACINE, 'assets'));
 const ROBOTS = 'User-agent: *\nDisallow: /\nContent-Signal: search=no, ai-input=no, ai-train=no\n';
 const SORTES = new Set(['recents', 'livres']);
 const WIDGETS_SOURCES = new Set(['lecture', 'sorties', 'classement', 'historique']);
@@ -102,8 +104,8 @@ export function creerApplication(opts = {}) {
   const manifestes = lireManifestesModules(racineModules, journal);
   const distribues = role === 'public' ? new Map() : lireDistribution(racineDistribution, journal);
   const manifestesDistribues = role === 'public' ? new Map() : lireManifestesModules(racineDistribution);
-  const versionWeb = distribues.size ? createHash('sha1').update(empreinteWeb)
-    .update([...distribues.values()].map(({ sha256 }) => sha256).join('')).digest('hex').slice(0, 10) : empreinteWeb;
+  const versionWeb = createHash('sha1').update(empreinteWeb).update(iconesLivrees.revision)
+    .update([...distribues.values()].map(({ sha256 }) => sha256).join('')).digest('hex').slice(0, 10);
   const installesDistribution = etatCatalogue.installes.filter(id => distribues.has(id) && manifestesDistribues.has(id) && !manifestes.has(id));
   const versionsDistribuees = new Map();
   for (const id of installesDistribution) {
@@ -462,10 +464,10 @@ export function creerApplication(opts = {}) {
     }
     return Object.fromEntries(etats);
   }
-  const pageAncienLien = readFileSync(join(RACINE, 'web', 'public', 'ancien-lien.html'));
+  const pageAncienLien = Buffer.from(iconesLivrees.reecrire(readFileSync(join(RACINE, 'web', 'public', 'ancien-lien.html'), 'utf8'), '.html', 'ancien-lien.html'));
   const hoteNonce = (env.CLOUDFLARE_JSD_HOST || '').trim().toLowerCase();
-  const servirWeb = creerStatique(join(RACINE, 'web', 'public'), { version: versionWeb, hoteNonce, compression: true });
-  const servirAdminWeb = creerStatique(join(RACINE, 'web', 'admin'), { version: versionWeb, cache: 'no-store', hoteNonce });
+  const servirWeb = creerStatique(join(RACINE, 'web', 'public'), { version: versionWeb, hoteNonce, compression: true, transformer: iconesLivrees.reecrire });
+  const servirAdminWeb = creerStatique(join(RACINE, 'web', 'admin'), { version: versionWeb, cache: 'no-store', hoteNonce, transformer: iconesLivrees.reecrire });
   // Fonds d'écran ajoutés par le propriétaire : dossier `fonds/` des données (créé par l'administration, lu aussi par le rôle public).
   const dossierFonds = chemins.fonds;
   if (role !== 'public') mkdirSync(dossierFonds, { recursive: true, mode: 0o700 });
@@ -1648,7 +1650,12 @@ export function creerApplication(opts = {}) {
           return servir(req, res, nom);
         }
         if (chemin.startsWith('/fonds/')) return servirFonds(req, res, chemin.slice('/fonds/'.length));
-        if (chemin.startsWith('/assets/')) return servirAssets(req, res, chemin.slice('/assets/'.length));
+        if (chemin.startsWith('/assets/')) {
+          const empreinte = iconesLivrees.empreinte(chemin);
+          const cacheReponse = url.search === '?v=' + empreinte ? 'public, max-age=31536000, immutable' : 'no-cache';
+          return servirAssets(req, res, chemin.slice('/assets/'.length),
+            empreinte ? { cacheReponse, etagContenu: empreinte } : undefined);
+        }
         const r = await apiPublique(req, res, chemin, url.searchParams, admin);
         if (r === null) return repondreErreur(res, 404);
       } catch (e) {

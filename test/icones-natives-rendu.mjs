@@ -29,7 +29,8 @@ assert.equal(installation.status, 200);
 
 async function chargement(page, selecteur, suffixe) {
   await page.waitForFunction(([sel, fin]) => [...document.querySelectorAll(sel)].some(img =>
-    img.complete && img.naturalWidth > 0 && img.getAttribute('src').endsWith(fin)), [selecteur, suffixe]);
+    img.complete && img.naturalWidth > 0 && new URL(img.src).pathname.endsWith(fin)
+    && /^\?v=[0-9a-f]{16}$/.test(new URL(img.src).search)), [selecteur, suffixe]);
 }
 
 const paires = [
@@ -93,14 +94,16 @@ try {
                 return [avant, apres];
               });
               assert.deepEqual(resultat, ['30', '1']);
-              await page.route(/guide(?:-sombre)?-180\.png\?recette=repli$/, route => route.abort());
+              await page.route(/guide(?:-sombre)?-180\.png\?[^#]*&recette=repli$/, route => route.abort());
               const repli = await page.evaluate(async () => {
                 const version = new URL(document.querySelector('script[type="module"][src^="/app/main.js"]').src).search;
                 const { iconeSysteme } = await import('/app/affichage.js' + version);
                 const guide = iconeSysteme('guide');
                 document.body.append(guide);
                 const image = guide.querySelector('img');
-                image.src += '?recette=repli';
+                const url = new URL(image.src);
+                url.searchParams.set('recette', 'repli');
+                image.src = url.href;
                 await image.decode().catch(() => undefined);
                 return getComputedStyle(guide.querySelector('svg')).display;
               });

@@ -31,7 +31,8 @@ assert.equal(style.status, 200);
 
 async function chargement(page, selecteur, suffixe) {
   await page.waitForFunction(([sel, fin]) => [...document.querySelectorAll(sel)].some(img =>
-    img.complete && img.naturalWidth > 0 && img.getAttribute('src').endsWith(fin)), [selecteur, suffixe]);
+    img.complete && img.naturalWidth > 0 && new URL(img.src).pathname.endsWith(fin)
+    && /^\?v=[0-9a-f]{16}$/.test(new URL(img.src).search)), [selecteur, suffixe]);
 }
 
 const paires = [
@@ -103,7 +104,7 @@ try {
               await chargement(page, '.fi-dossier-charge > img', sombre ? 'dossiers/bleu-180.png' : 'dossiers/bleu-sombre-180.png');
               const suffixeRepli = sombre ? '-180.png' : '-sombre-180.png';
               let pannes = 0;
-              await page.route('**/assets/icons-v2/dossiers/rouge' + suffixeRepli, async route => {
+              await page.route(url => url.pathname === '/assets/icons-v2/dossiers/rouge' + suffixeRepli, async route => {
                 pannes++;
                 await route.abort();
               });

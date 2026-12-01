@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { gunzipSync } from 'node:zlib';
 import { creerApplication } from './serveur-fixture.mjs';
+import { creerVersionsIcones } from '../server/versions-icones.js';
 
 async function lire(origine, chemin, { method = 'GET', headers = {} } = {}) {
   const req = request(new URL(chemin, origine), { method, headers });
@@ -110,4 +112,53 @@ test('les scripts et styles du socle sont mis en cache uniquement à leur versio
   const prive = await lire(origine, '/admin/app/installation.js?v=' + version);
   assert.equal(prive.statut, 200);
   assert.equal(prive.entetes['cache-control'], 'no-store');
+});
+
+test('les icônes livrées ont une adresse par contenu et seules les adresses exactes sont immuables', async (t) => {
+  const origine = await ouvrirServeur(t);
+  const portail = '/assets/icons/portail.png';
+  const brut = await lire(origine, portail);
+  const suffixe = '?v=' + createHash('sha256').update(brut.corps).digest('hex').slice(0, 16);
+  assert.equal(brut.entetes['cache-control'], 'no-cache');
+  const html = (await lire(origine, '/')).corps.toString();
+  assert.ok(html.includes(`rel="apple-touch-icon" href="${portail}${suffixe}"`));
+  const manifeste = JSON.parse((await lire(origine, '/manifest.webmanifest')).corps);
+  assert.equal(manifeste.icons[0].src, portail + suffixe);
+
+  const dom = await lire(origine, '/app/dom.js');
+  const compresse = await lire(origine, '/app/dom.js', { headers: { 'accept-encoding': 'gzip' } });
+  assert.equal(compresse.entetes['content-encoding'], 'gzip');
+  assert.ok(compresse.corps.length < 14_000, 'budget gzip du socle DOM avec la table d’icônes');
+  const { urlIcone } = await import('data:text/javascript;base64,' + dom.corps.toString('base64'));
+  for (const chemin of [portail, '/assets/icons-v2/apps/plex-sombre-180.png', '/assets/icons-v2/divers/tv-180.png', '/assets/icons-v2/dossiers/bleu-180.png']) {
+    const versionnee = await lire(origine, urlIcone(chemin));
+    assert.match(urlIcone(chemin), /\?v=[0-9a-f]{16}$/);
+    assert.equal(versionnee.statut, 200);
+    assert.equal(versionnee.entetes['cache-control'], 'public, max-age=31536000, immutable');
+    assert.equal((await lire(origine, chemin + '?v=ancien')).entetes['cache-control'], 'no-cache');
+    assert.equal((await lire(origine, urlIcone(chemin) + '&autre=1')).entetes['cache-control'], 'no-cache');
+    const head = await lire(origine, urlIcone(chemin), { method: 'HEAD', headers: { 'if-none-match': versionnee.entetes.etag } });
+    assert.equal(head.statut, 304);
+    assert.equal(head.corps.length, 0);
+  }
+  for (const personnalisee of ['/icones-boutique/' + 'a'.repeat(32) + '.png', '/assets/fond/accueil.jpg', 'https://exemple.invalid/image.png']) {
+    assert.equal(urlIcone(personnalisee), personnalisee);
+  }
+});
+
+test('modifier les octets d’une icône renouvelle son adresse et laisse les autres en cache', async (t) => {
+  const racine = await mkdtemp(join(tmpdir(), 'empreintes-icones-'));
+  t.after(() => rm(racine, { recursive: true, force: true }));
+  await Promise.all(['icons', 'icons-v2'].map(nom => mkdir(join(racine, nom))));
+  const modifier = (nom, dessin) => writeFile(join(racine, 'icons', nom + '.svg'), `<svg xmlns="http://www.w3.org/2000/svg"><path d="${dessin}"/></svg>`);
+  await modifier('demo', 'M0 0h1');
+  await modifier('stable', 'M0 0h2');
+  const avant = creerVersionsIcones(racine);
+  await modifier('demo', 'M0 0h3');
+  const apres = creerVersionsIcones(racine);
+  const texte = '<img src="/assets/icons/demo.svg"><img src="/assets/icons/stable.svg">';
+  assert.notEqual(avant.revision, apres.revision);
+  assert.notEqual(avant.empreinte('/assets/icons/demo.svg'), apres.empreinte('/assets/icons/demo.svg'));
+  assert.equal(avant.empreinte('/assets/icons/stable.svg'), apres.empreinte('/assets/icons/stable.svg'));
+  assert.notEqual(avant.reecrire(texte, '.html'), apres.reecrire(texte, '.html'));
 });
