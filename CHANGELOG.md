@@ -1,5 +1,25 @@
 # Notes de version
 
+## 0.2.34
+
+- **Widgets plus rapides.** Chaque widget affiche tout de suite son dernier relevé connu, puis se met à jour en arrière-plan. Un service lent ne retarde plus les autres. Le diagnostic signale une source en panne au lieu de la croire à jour. (#456, #496)
+- **AirVPN.** Nouvelle app privée : état du tunnel, sessions actives, abonnement et charge des serveurs. La clé d’API se saisit uniquement dans le coffre et n’est jamais réaffichée. Sans clé, l’app indique simplement qu’elle n’est pas configurée. (#465, #470, #477, #480)
+- **Journal.** Les fenêtres sont centrées. Surveillance indique depuis quand la session en cours est ouverte. Une connexion faite après le rangement des données est bien comptée. (#485, #486)
+- **Freebox.** Compteurs et débits par prise, baux DHCP et réservations, redirections, DMZ et UPnP en lecture seule. L’occupation des canaux Wi-Fi est suivie en mémoire. (#445, #454, #455, #482)
+- **Accueil, Dock et App Store.** L’App Store reste dans le Dock privé et se manipule au toucher et au clavier. Les fiches des apps sont plus compactes. Les fonds Classique et Horizon sont remplacés par Ardoise. L’aperçu visiteur est retiré de la personnalisation. (#446, #473, #476, #478)
+- **Apparence commune.** Toutes les apps partagent la même barre. Chaque widget montre la petite icône colorée de son app devant son titre. Un socle commun de graphiques prépare les prochaines visualisations. (#431, #488, #491)
+- **Supervision et énergie.** Le processeur de chaque conteneur est conservé sur 24 heures. Linky fournit les courbes des 7 derniers jours. (#489, #490)
+- **Synology.** Le Stockage résume la capacité. Une fiche détaille chaque baie et les 32 baies restent visibles. (#471, #472)
+- **Atelier 3D.** Nouveau carnet d’entretien. Le résumé tient sur un écran, comme un tableau de bord. (#483, #487)
+- **Installation, Services et sauvegarde.** Un diagnostic est proposé avant la connexion. La fiche d’état d’un service guide le dépannage. Un exercice permet de répéter une restauration hors production. (#464, #468, #469)
+
+### À vérifier par le propriétaire
+
+- Ouvrez Réglages > Apps : l’app AirVPN doit être présente et indiquer qu’aucune clé n’est configurée. Saisissez ensuite votre clé d’API AirVPN dans le coffre, puis ouvrez l’app pour voir le tunnel, vos sessions et votre abonnement.
+- Ouvrez l’accueil et quelques apps : les widgets doivent s’afficher aussitôt, puis se mettre à jour d’eux-mêmes.
+- Dans le Journal, Surveillance doit indiquer la date d’ouverture de votre session en cours. Aucune nouvelle connexion n’est nécessaire.
+- Consultez Freebox (prises, DHCP, redirections), le Stockage Synology et le carnet d’entretien de l’Atelier. Une simple consultation suffit.
+
 ## 0.2.33
 
 - **Accueil et apps.** Météo, Horloge, Calendrier, Fichiers, Maison et Actualités adoptent des couleurs propres tout en gardant les mêmes repères. Météo affiche plus d’heures sans couper les prévisions. Horloge agrandit le cadran et place les villes à côté. Calendrier rend la date et la sélection plus lisibles.
