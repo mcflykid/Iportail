@@ -70,8 +70,13 @@ export function carteCompte({ nom, connecte = false, action, ouvrir, choisie = f
     el('span', { classe: 'compte-identite' }, el('strong', { texte: titre }), el('span', { texte: sousTitre }))];
   if (!connecte) return el('button', { type: 'button', classe: 'compte-portail', onclick: action },
     ...identite, el('span', { 'aria-hidden': 'true', texte: '›' }));
+  // Fenêtre d’administration : comme « Compte Apple » sous le nom dans Réglages Système, la carte dit où elle mène.
   if (ouvrir) return el('button', { type: 'button', classe: 'compte-portail' + (choisie ? ' choisie' : ''), onclick: ouvrir,
-    'data-destination': 'securite', 'aria-current': choisie ? 'page' : null }, ...identite, el('span', { 'aria-hidden': 'true', texte: '›' }));
+    'data-destination': 'securite', 'aria-current': choisie ? 'page' : null,
+    'aria-label': 'Compte et sécurité, Administrateur' + (nom ? ' ' + nom : '') },
+  avatar, el('span', { classe: 'compte-identite' }, el('strong', { texte: 'Administrateur' }), el('span', { texte: 'Compte et sécurité' }),
+    nom ? el('small', { classe: 'compte-pseudo', texte: nom }) : null),
+  el('span', { 'aria-hidden': 'true', texte: '›' }));
   return el('div', { classe: 'compte-bloc' }, el('div', { classe: 'compte-portail' }, ...identite),
     action ? el('button', { type: 'button', classe: 'compte-deconnexion', texte: 'Se déconnecter', onclick: action }) : null);
 }

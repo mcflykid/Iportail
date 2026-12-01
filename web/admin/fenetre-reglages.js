@@ -22,7 +22,7 @@ import { ouvrirHistoriqueDepuisReglages } from './navigation-notifications.js';
 import { serviceSansDocker } from '/app/services-modele.js';
 import { creerCatalogue, PREFIXE_FICHE, filtrerCatalogue } from './catalogue-apps.js';
 
-const PARENTS = { informations: 'general', langue: 'general', reinitialisation: 'general',
+const PARENTS = { motdepasse: 'securite', coffre: 'securite', informations: 'general', langue: 'general', reinitialisation: 'general',
   verre: 'apparence', programmation: 'apparence', credits: 'informations', mentions: 'informations', animation: 'accessibilite',
   texte: 'accessibilite', echeances: 'securite', airvpn: 'securite', pages: 'accueil', dock: 'accueil' };
 const TITRES = { general: 'Général', accessibilite: 'Accessibilité', apparence: 'Apparence',
@@ -31,7 +31,7 @@ const TITRES = { general: 'Général', accessibilite: 'Accessibilité', apparenc
   conteneurs: 'Conteneurs', pages: 'Pages', dock: 'Dock',
   langue: 'Langue et région', reinitialisation: 'Réinitialiser',
   verre: 'Verre', programmation: 'Options d’apparence automatique', informations: 'Informations', credits: 'Crédits', mentions: 'Mentions légales', animation: 'Animation',
-  texte: 'Affichage et taille du texte', echeances: 'Accès et échéances', airvpn: 'AirVPN' };
+  texte: 'Affichage et taille du texte', echeances: 'Accès et échéances', airvpn: 'AirVPN', motdepasse: 'Mot de passe', coffre: 'Coffre et transfert' };
 const navigationPrincipale = (id) => PARENTS[id] ? navigationPrincipale(PARENTS[id]) : id;
 const MOTS = { general: 'langue région date fuseau réinitialiser', accueil: 'icônes activités lecture Plex',
   dock: 'taille survol masquer bibliothèque', texte: 'gras taille police',
@@ -39,7 +39,8 @@ const MOTS = { general: 'langue région date fuseau réinitialiser', accueil: 'i
   credits: 'licence polices photos DejaVu', mentions: 'confidentialité conditions cookies', multitache: 'fenêtres plein écran double clic dock',
   recherche: 'Spotlight suggestions recherches récentes',
   journal: 'connexions tentatives visites refus limitations sessions ip navigateur matériel localisation historique', notifications: 'Discord alerte supervision', activite: 'temps écran appareil lumières historique durée', apparence: 'clair sombre verre icônes',
-  echeances: 'renouvellement certificat jeton domaine accès', animation: 'réduire mouvement', securite: 'mot de passe connexion double authentification pages privées administrateur se déconnecter' };
+  echeances: 'renouvellement certificat jeton domaine accès', animation: 'réduire mouvement', securite: 'compte mot de passe code connexion double authentification codes secours pages privées administrateur se déconnecter session coffre airvpn vpn',
+  motdepasse: 'changer demander code accès', coffre: 'export import sauvegarde phrase archive restaurer transfert' };
 
 function listeAlphabetique(entrees, nom, rendre) {
   const index = el('nav', { classe: 'ios-index', 'aria-label': 'Index alphabétique' });
@@ -223,7 +224,7 @@ export function creerFenetre(ctx) {
   };
   // Panneaux faits de listes groupées : les groupes se répartissent en colonnes quand la place le permet (voir le CSS).
   const EN_COLONNES = new Set(['general', 'accessibilite', 'apparence', 'accueil', 'multitache', 'recherche', 'securite',
-    'informations', 'langue', 'reinitialisation', 'texte', 'animation', 'programmation', 'verre', 'dock']);
+    'informations', 'langue', 'reinitialisation', 'texte', 'animation', 'programmation', 'verre', 'dock', 'motdepasse', 'coffre']);
   // Pastilles d’origine d’un réglage : enregistré dans ce navigateur, ou imposé par le serveur (raison en infobulle).
   const pastille = (texte, type, raison) => el('span', { classe: 'ios-pastille ' + type, texte, title: raison });
   const pastilleAppareil = () => pastille('Cet appareil', 'appareil', 'Enregistré dans ce navigateur seulement');
@@ -1292,12 +1293,32 @@ export function creerFenetre(ctx) {
     },
     echeances() { return [reglagesEcheances()]; },
     airvpn() { return sectionsPriveesVisibles() && moduleDisponible('airvpn') ? [accesDuService('airvpn')] : []; },
+    // Compte et sécurité (retour du propriétaire, 0.2.34) : une page courte qui tient sur un écran ;
+    // le mot de passe et le coffre ont leur sous-page, comme Compte Apple › Connexion et sécurité.
     securite() {
+      const secours = el('span', { classe: 'ios-valeur', texte: '…' });
+      api('journal-acces').then((r) => { secours.textContent = r.ok ? String(r.donnees.secoursRestants) : 'Indisponible'; });
+      // Toujours visible (et donc focalisable au retour) : sans session protégée, la sous-page explique pourquoi le coffre est indisponible.
+      const lienCoffre = lienPage(TITRES.coffre, 'coffre', null, 'cadenas', 'orange');
+      function dureeSession() {
+        const ligneDuree = ligne({ titre: 'Durée de la session', valeur: '7 jours' });
+        ligneDuree.querySelector('.ios-valeur').before(pastilleGeree('Le serveur applique cette durée fixe.'));
+        return ligneDuree;
+      }
+      return [
+        groupe('Connexion', [lienPage(TITRES.motdepasse, 'motdepasse', null, 'cadenas', 'rouge'),
+          ligne({ titre: 'Codes de secours restants', controle: secours })],
+        'Double authentification : chaque code de secours ne sert qu’une fois, si vous perdez votre téléphone.'),
+        groupe('Coffre et accès', [lienCoffre, lienPage(TITRES.echeances, 'echeances'),
+          ...(sectionsPriveesVisibles() && moduleDisponible('airvpn') ? [lienPage(TITRES.airvpn, 'airvpn')] : [])]),
+        groupe('Session', [dureeSession(), el('button', { type: 'button', classe: 'ios-ligne compte-deconnexion rouge',
+          texte: 'Se déconnecter', onclick: (e) => deconnecter(e.currentTarget) })], 'Le serveur applique cette durée fixe.'),
+      ];
+    },
+    motdepasse() {
       const actuel = el('input', { type: 'password', autocomplete: 'current-password', 'aria-label': 'Mot de passe actuel', placeholder: 'Requis' });
       const nouveau = el('input', { type: 'password', autocomplete: 'new-password', 'aria-label': 'Nouveau mot de passe', placeholder: '12 caractères minimum' });
       const retour = el('p', { classe: 'ios-pied', role: 'status' });
-      const secours = el('span', { classe: 'ios-valeur', texte: '…' });
-      api('journal-acces').then((r) => { secours.textContent = r.ok ? String(r.donnees.secoursRestants) : 'Indisponible'; });
       // Interrupteur « Demander le mot de passe » : essai sur le poste local.
       const interrupteurMdp = interrupteur(true, async (v) => {
         const r = await api('securite/mot-de-passe-requis', { method: 'POST', corps: { requis: v, motDePasse: actuel.value } });
@@ -1308,6 +1329,29 @@ export function creerFenetre(ctx) {
         retour.textContent = v ? 'Mot de passe réactivé.' : 'Mot de passe désactivé sur le poste local.';
       });
       interrupteurMdp.disabled = true; // raison-78: politique-mot-de-passe
+      api('etat').then((r) => {
+        if (!r.ok) return;
+        interrupteurMdp.checked = r.donnees.sansAuth !== true;
+        interrupteurMdp.disabled = r.donnees.modifiable !== true; // raison-78: politique-mot-de-passe
+        // Le serveur n’autorise ce choix qu’en essai sur le poste local : ailleurs, on dit pourquoi l’interrupteur est figé.
+        if (interrupteurMdp.disabled && interrupteurMdp.isConnected && !interrupteurMdp.closest('label')?.querySelector('.ios-pastille')) {
+          interrupteurMdp.before(pastilleGeree('Modifiable seulement en essai sur le poste local.'));
+        }
+        if (r.donnees.sansAuth) retour.textContent = 'L’administration est ouverte sans mot de passe sur le poste local.';
+      });
+      return [
+        groupe('Mot de passe', [champLigne('Demander le mot de passe', interrupteurMdp), champLigne('Mot de passe actuel', actuel), champLigne('Nouveau mot de passe', nouveau),
+          ligne({ titre: 'Changer le mot de passe', accent: true, onclick: async () => {
+            const r = await api('mot-de-passe', { method: 'POST', corps: { actuel: actuel.value, nouveau: nouveau.value } });
+            actuel.value = ''; nouveau.value = '';
+            if (r.ok) { setCsrf(r.donnees.csrf); retour.textContent = 'Mot de passe changé. Les autres sessions sont fermées.'; retour.classList.remove('rouge'); }
+            else { retour.textContent = r.donnees?.erreur || 'Échec.'; retour.classList.add('rouge'); }
+          } })], 'Pour désactiver le mot de passe en essai local, saisissez le mot de passe actuel puis basculez l’interrupteur. Après réactivation, connectez-vous si votre session a expiré.'), retour,
+      ];
+    },
+    coffre() {
+      // Le coffre a son propre champ « Mot de passe actuel » : il est demandé avant chaque opération (mêmes appels serveur qu’avant).
+      const actuel = el('input', { type: 'password', autocomplete: 'current-password', 'aria-label': 'Mot de passe actuel', placeholder: 'Requis' });
       const phrase = el('input', { type: 'password', autocomplete: 'off', placeholder: '12 caractères minimum' });
       const fichier = el('input', { type: 'file', accept: '.ipcoffre' });
       const bilan = el('p', { classe: 'ios-pied', role: 'status' });
@@ -1391,40 +1435,17 @@ export function creerFenetre(ctx) {
         champLigne('Phrase de passe de l’archive', phrase), exporter,
         champLigne('Archive à restaurer', fichier), apercu, importer, bilan,
       ];
-      const sauvegarde = groupe('Coffre', commandesCoffre, 'Saisissez aussi le mot de passe actuel avant chaque opération.');
+      const sauvegarde = groupe('Coffre', [champLigne('Mot de passe actuel', actuel), ...commandesCoffre],
+        'Le mot de passe actuel et la phrase de passe sont demandés avant chaque opération.');
+      const indisponible = el('p', { classe: 'ios-pied', role: 'status', hidden: true,
+        texte: 'Le coffre demande une session protégée par un mot de passe.' });
       sauvegarde.hidden = true;
       api('etat').then((r) => {
         if (!r.ok) return;
         sauvegarde.hidden = r.donnees.sansAuth || !r.donnees.connecte;
-        interrupteurMdp.checked = r.donnees.sansAuth !== true;
-        interrupteurMdp.disabled = r.donnees.modifiable !== true; // raison-78: politique-mot-de-passe
-        // Le serveur n’autorise ce choix qu’en essai sur le poste local : ailleurs, on dit pourquoi l’interrupteur est figé.
-        if (interrupteurMdp.disabled && interrupteurMdp.isConnected && !interrupteurMdp.closest('label')?.querySelector('.ios-pastille')) {
-          interrupteurMdp.before(pastilleGeree('Modifiable seulement en essai sur le poste local.'));
-        }
-        if (r.donnees.sansAuth) retour.textContent = 'L’administration est ouverte sans mot de passe sur le poste local.';
+        indisponible.hidden = !sauvegarde.hidden;
       });
-      function dureeSession() {
-        const ligneDuree = ligne({ titre: 'Durée de la session', valeur: '7 jours' });
-        ligneDuree.querySelector('.ios-valeur').before(pastilleGeree('Le serveur applique cette durée fixe.'));
-        return ligneDuree;
-      }
-      return [
-        groupe('Mot de passe', [champLigne('Demander le mot de passe', interrupteurMdp), champLigne('Mot de passe actuel', actuel), champLigne('Nouveau mot de passe', nouveau),
-          ligne({ titre: 'Changer le code d’accès', accent: true, onclick: async () => {
-            const r = await api('mot-de-passe', { method: 'POST', corps: { actuel: actuel.value, nouveau: nouveau.value } });
-            actuel.value = ''; nouveau.value = '';
-            if (r.ok) { setCsrf(r.donnees.csrf); retour.textContent = 'Mot de passe changé. Les autres sessions sont fermées.'; retour.classList.remove('rouge'); }
-            else { retour.textContent = r.donnees?.erreur || 'Échec.'; retour.classList.add('rouge'); }
-          } })], 'Pour désactiver le mot de passe en essai local, saisissez le mot de passe actuel puis basculez l’interrupteur. Après réactivation, connectez-vous si votre session a expiré.'), retour,
-        sauvegarde,
-        groupe(null, [lienPage(TITRES.echeances, 'echeances'),
-          ...(sectionsPriveesVisibles() && moduleDisponible('airvpn') ? [lienPage(TITRES.airvpn, 'airvpn')] : [])]),
-        groupe('Double authentification', [ligne({ titre: 'Codes de secours restants', controle: secours })], 'Chaque code de secours ne sert qu’une fois, si vous perdez votre téléphone.'),
-        groupe('Verrouillage automatique', [dureeSession()], 'Le serveur applique cette durée fixe.'),
-        groupe('Session', [el('button', { type: 'button', classe: 'ios-ligne compte-deconnexion rouge',
-          texte: 'Se déconnecter', onclick: (e) => deconnecter(e.currentTarget) })]),
-      ];
+      return [sauvegarde, indisponible];
     },
   };
   const parentCourant = () => courante === 'texte' ? retourTexte : PARENTS[courante];
