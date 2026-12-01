@@ -26,6 +26,29 @@ Compose conserve les données dans le volume nommé `donnees-portail`. Sauvegard
 
 Pour sélectionner une intégration qui lit un dossier, déclarez un volume dédié et le chemin **dans** le conteneur. Les chemins de l’hôte et ceux du conteneur appartiennent à deux espaces distincts. Le service Fichiers a besoin de droits d’écriture dans son volume utilisateur. Pour une source de supervision, utiliser un montage en lecture seule limité aux données nécessaires.
 
+## Construire une image allégée
+
+La commande d’installation ci-dessus construit l’image intégrale. Depuis la racine du dépôt, ces commandes créent des images locales distinctes pour les installations qui utilisent moins d’intégrations.
+
+```sh
+# Sans Apple TV, Atelier 3D ni PlayStation.
+docker build -t iportail:sans-python \
+  --build-arg AVEC_APPLETV=0 \
+  --build-arg AVEC_ATELIER3D=0 \
+  --build-arg AVEC_PLAYSTATION=0 .
+
+# Sans le relais go2rtc embarqué.
+docker build --target sans-go2rtc -t iportail:sans-go2rtc .
+
+# Combiner les deux choix.
+docker build --target sans-go2rtc -t iportail:allege \
+  --build-arg AVEC_APPLETV=0 \
+  --build-arg AVEC_ATELIER3D=0 \
+  --build-arg AVEC_PLAYSTATION=0 .
+```
+
+Chaque argument vaut `1` par défaut. Passez à `0` uniquement ceux des modules que vous voulez omettre avec leur environnement Python. Choisissez `sans-go2rtc` si votre installation se passe du relais embarqué. Cette cible ne fournit pas le direct qui dépend de ce relais. Les arguments de construction s’appliquent aux deux cibles. `MODULES_DESACTIVES` règle la disponibilité des modules à l’exécution.
+
 ## Accès distant et séparation des rôles
 
 Pour accéder à l’administration depuis un autre appareil, configurez le profil HTTPS avant d’exposer l’adresse. Autorisez les valeurs `Host` effectivement transmises, port compris si le proxy le conserve. Activez le cookie Secure et la double authentification. Faites confiance uniquement aux adresses des relais contrôlés et gardez le port d’administration inaccessible directement depuis Internet. Voir [le suivi du profil HTTPS](https://github.com/mcflykid/Iportail/issues/115).
