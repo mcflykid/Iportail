@@ -740,8 +740,10 @@ export function valider(brut, { aliasSupervision, lectureHistorique = false, man
   if (r.appStorePropose === true) sortie.reglages.appStorePropose = true;
   // Comme sur iPadOS : une page vide n'existe pas (on garde toujours au moins une page publique).
   const gardees = sortie.pages.filter((p) => p.elements.length > 0);
-  if (gardees.some((p) => !p.prive)) sortie.pages = gardees;
-  else if (sortie.pages.length) sortie.pages = [sortie.pages.find((p) => !p.prive) ?? sortie.pages[0], ...gardees.filter((p) => p.prive)];
+  if (!projectionStockee) {
+    if (gardees.some((p) => !p.prive)) sortie.pages = gardees;
+    else if (sortie.pages.length) sortie.pages = [sortie.pages.find((p) => !p.prive) ?? sortie.pages[0], ...gardees.filter((p) => p.prive)];
+  }
   for (const page of sortie.pages) pagesMigrees.delete(page.id);
   sortie.profils = validerProfils(brut.profils, sortie.pages, pagesMigrees, e, suites);
   if (sortie.pages.length && !sortie.pages.some((p) => !p.prive)) e('Il faut au moins une page publique.');

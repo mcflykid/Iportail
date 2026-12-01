@@ -4,12 +4,12 @@
 // Règles : une valeur n'est JAMAIS renvoyée au navigateur (seulement « enregistrée »), jamais journalisée.
 import { cheminsDonnees } from '../chemins-donnees.js';
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync, renameSync, mkdirSync, rmSync } from 'node:fs';
+import { closeSync, constants, existsSync, openSync, readFileSync, readSync, writeFileSync, renameSync, mkdirSync, rmSync } from 'node:fs';
 import { SERVICES_RETIRES_DU_PORTAIL } from '../../web/public/services-modele.js';
 import { cleCoffreBoutique } from '../catalogue/services-retires.js';
 import { CLE_MATERIEL_ATELIER3D, validerMaterielAtelier3d } from './coffre-materiel-atelier3d.js';
 import { CLE_ALIAS_LUMIERES, LIMITE_ALIAS_LUMIERES, aliasEncodesValides } from './sources/maison-alias.js';
-import { CLE_DISPOSITION, decoderDisposition, LIMITE_DISPOSITION } from './disposition-coffre.js';
+import { CLE_DISPOSITION, decoderDisposition, LIMITE_DISPOSITION, lireDispositionHistorique } from './disposition-coffre.js';
 import { valider } from '../disposition.js';
 
 const NOM = /^[A-Z][A-Z0-9_]{2,63}$/;
@@ -23,6 +23,7 @@ const PREFIXES_RETIRES = ['BESZEL_AGENT_', ...SERVICES_RETIRES_DU_PORTAIL.flatMa
 const variableRetiree = (nom) => ACCES_BOUTIQUE_RETIRES.has(nom) ||
   PREFIXES_RETIRES.some((prefixe) => nom.startsWith(prefixe));
 const MAX_VALEURS = 200;
+const ENTETE_DISPOSITION = Buffer.from('{"disposition":true,');
 export const REGLAGES_PRIVES_COFFRE = Object.freeze({
   [CLE_ALIAS_LUMIERES]: { limite: Math.ceil(LIMITE_ALIAS_LUMIERES / 3) * 4, valider: aliasEncodesValides },
   [CLE_DISPOSITION]: { limite: Math.ceil(LIMITE_DISPOSITION / 3) * 4, valider(valeur) {
@@ -53,13 +54,23 @@ function lireCle(dossier, env, exigerCleExistante) {
   return cle;
 }
 
+function contientDisposition(fichier) {
+  const octets = Buffer.alloc(ENTETE_DISPOSITION.length);
+  let fd;
+  try {
+    fd = openSync(fichier, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    return readSync(fd, octets) === octets.length && octets.equals(ENTETE_DISPOSITION);
+  } catch { return false; }
+  finally { if (fd !== undefined) closeSync(fd); }
+}
+
 // `variablesAutorisees` : noms de variables DÉCLARÉS par le portail pour les accès des services (par exemple XBOX_SOURCE, PSN_NPSSO) qui ne finissent pas par un suffixe ci-dessus.
 export function creerCoffre({ dossier, env = process.env, journal = () => {}, variablesAutorisees = [], lectureStricte = false, notifierAiDot }) {
   const autorisees = new Set(variablesAutorisees);
   const valide = (nom) => typeof nom === 'string' && NOM.test(nom) && !variableRetiree(nom) &&
     nom !== CONTEXTE_AIDOT && nom !== CLE_MATERIEL_ATELIER3D && !STOCKAGE_AIDOT.has(nom) &&
     (SUFFIXES.test(nom) || FLUX_CAMERA.test(nom) || Object.hasOwn(REGLAGES_PRIVES_COFFRE, nom) || autorisees.has(nom));
-  const { coffre: fichier, coffreIllisible } = cheminsDonnees(dossier);
+  const { coffre: fichier, coffreIllisible, disposition } = cheminsDonnees(dossier);
   // Un coffre illisible (clé disparue, autre clé, fichier abîmé) n'est plus jamais écrasé : il est mis de côté sous
   // « coffre.illisible-<date>.json », récupérable si l'on retrouve la bonne clé (amélioration du 26 novembre 2026 ;
   // avant, une nouvelle clé était créée en silence et la première écriture effaçait tous les jetons saisis).
@@ -71,7 +82,7 @@ export function creerCoffre({ dossier, env = process.env, journal = () => {}, va
   let cle;
   try { cle = lireCle(dossier, env, existsSync(fichier)); }
   catch (e) {
-    if (lectureStricte || e?.message !== 'Clé du coffre indisponible') throw e;
+    if (lectureStricte || contientDisposition(fichier) || e?.message !== 'Clé du coffre indisponible') throw e;
     mettreDeCote('Clé du coffre introuvable');
     cle = lireCle(dossier, env, false);
   }
@@ -92,7 +103,9 @@ export function creerCoffre({ dossier, env = process.env, journal = () => {}, va
     const c = createCipheriv('aes-256-gcm', cle, iv);
     const data = Buffer.concat([c.update(JSON.stringify(Object.fromEntries(prochaines)), 'utf8'), c.final()]);
     const tmp = fichier + '.' + randomBytes(8).toString('hex') + '.tmp';
-    writeFileSync(tmp, JSON.stringify({ v: 1, iv: iv.toString('base64'), tag: c.getAuthTag().toString('base64'), data: data.toString('base64') }),
+    // L’en-tête signale la dépendance même si la clé manque avant la première publication.
+    writeFileSync(tmp, JSON.stringify({ ...(prochaines.has(CLE_DISPOSITION) && { disposition: true }),
+      v: 1, iv: iv.toString('base64'), tag: c.getAuthTag().toString('base64'), data: data.toString('base64') }),
       { mode: 0o600, flag: 'wx', flush: true });
     try { renameSync(tmp, fichier); }
     catch (erreur) {
@@ -101,7 +114,7 @@ export function creerCoffre({ dossier, env = process.env, journal = () => {}, va
     }
   }
   try { valeurs = lireValeurs(); } catch {
-    if (lectureStricte) throw new Error('Coffre illisible');
+    if (lectureStricte || contientDisposition(fichier)) throw new Error('Coffre illisible');
     mettreDeCote('Coffre illisible avec la clé actuelle');
     journal('[coffre] Les valeurs du .env restent utilisées.');
     valeurs = new Map();
@@ -158,7 +171,7 @@ export function creerCoffre({ dossier, env = process.env, journal = () => {}, va
     },
   });
   const contexteHistorique = nom => {
-    if (!/^disposition-\d{6,16}\.json$/.test(nom)) throw new Error('Nom de copie invalide.');
+    if (!/^disposition-(?:\d{6,16}|origine(?:-\d{6,16})?)\.json$/.test(nom)) throw new Error('Nom de copie invalide.');
     return Buffer.from('iportail-disposition-historique:v1:' + nom);
   };
   const historiqueDisposition = Object.freeze({
@@ -187,6 +200,7 @@ export function creerCoffre({ dossier, env = process.env, journal = () => {}, va
   const interne = nom => nom === CLE_MATERIEL_ATELIER3D || STOCKAGE_AIDOT.has(nom);
   return {
     nomValide: valide,
+    lireReglageHistorique: (nom) => nom === CLE_DISPOSITION ? lireDispositionHistorique(dossier, disposition) : undefined,
     lire: (nom) => nom === CONTEXTE_AIDOT ? contexteAiDot : interne(nom) ? undefined : valeurs.get(nom),
     noms: () => [...valeurs.keys()].filter(nom => !interne(nom)),
     existe: (nom) => !interne(nom) && valeurs.has(nom),

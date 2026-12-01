@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -10,6 +10,8 @@ import { creerPortabiliteCoffre } from '../server/prive/coffre-portable.js';
 import { creerApplication } from '../server/index.js';
 import { creerMeteo } from '../server/meteo.js';
 import { sauvegarderVolume, restaurerVolume } from '../server/stockage/sauvegarde-volume.js';
+import { migrerVolume } from '../server/stockage/migration-volume.js';
+import { PROFIL_TOUT } from '../web/public/accueil-modele.js';
 
 const defaut = new URL('../data/disposition.defaut.json', import.meta.url);
 const alias = 'serveur-factice-disposition';
@@ -135,6 +137,91 @@ test('une mauvaise clé externe ne déplace pas le coffre nécessaire à la disp
   const app = creerApplication({ ...options, env: {} });
   try { assert.ok(app.stockage.lire().pages.length); }
   finally { await app.arreterModules(); await app.supervision.arreter(); }
+});
+
+test('une disposition reçue hors ligne reste en place si la clé manque avant la première publication', async t => {
+  const source = volume(t);
+  const coffre = source.ouvrir();
+  coffre.ecrire(nom, readFileSync(defaut).toString('base64'));
+  const attendue = readFileSync(source.chemins.coffre);
+  assert.equal(existsSync(source.chemins.disposition), false);
+  const options = { dossierDonnees: source.dossier, role: 'prive', journal() {} };
+  assert.throws(() => creerApplication({ ...options, env: { COFFRE_CLE: 'a'.repeat(64) } }), /Coffre illisible/);
+  assert.deepEqual(readFileSync(source.chemins.coffre), attendue);
+  const app = creerApplication({ ...options, env: {} });
+  try { assert.ok(app.stockage.lire().pages.length); }
+  finally { await app.arreterModules(); await app.supervision.arreter(); }
+});
+
+test('la copie publique conserve les pages devenues vides et la référence de profil', t => {
+  const source = volume(t);
+  const document = { version: 3, reglages: { grilleMoyenne: true }, apps: {}, dossiers: {}, widgets: {}, pages: [], dock: [],
+    profils: [{ ...PROFIL_TOUT, pages: [] }, { id: 'public-factice', nom: 'Profil fictif',
+      icone: PROFIL_TOUT.icone, public: true, pages: ['page-2'] }] };
+  for (const n of [1, 2]) {
+    document.apps['app-' + n] = { label: 'App fictive', href: 'http://10.23.45.' + n + '/', icone: '/assets/icons/portail.png' };
+    document.dossiers['dossier-' + n] = { label: 'Dossier fictif', enfants: ['app-' + n] };
+    document.pages.push({ id: 'page-' + n, elements: [{ id: 'dossier-' + n, type: 'dossier', col: 0, lig: 0, w: 1, h: 1 }] });
+  }
+  writeFileSync(source.chemins.disposition, JSON.stringify(document), { mode: 0o600 });
+  const options = { dossierDonnees: source.dossier, fichierDefaut: defaut };
+  const publicAvant = projectionPublique(creerStockage({ ...options, lectureSeule: true }).lire());
+  assert.equal(publicAvant.pages.length, 2);
+  creerStockage({ ...options, coffre: source.ouvrir() });
+  assert.deepEqual(projectionPublique(creerStockage({ ...options, lectureSeule: true }).lire()), publicAvant);
+});
+
+test('l’aperçu refuse une disposition historique différente avant toute écriture', async t => {
+  const source = volume(t);
+  const coffre = source.ouvrir();
+  coffre.ecrire(nom, readFileSync(defaut).toString('base64'));
+  const { archive } = await creerPortabiliteCoffre(coffre, {}).exporter(phrase);
+  const cible = volume(t);
+  const ancienne = JSON.parse(readFileSync(defaut));
+  ancienne.rev = 123;
+  const contenu = JSON.stringify(ancienne);
+  writeFileSync(cible.chemins.disposition, contenu, { mode: 0o600 });
+  const destination = cible.ouvrir();
+  const portable = creerPortabiliteCoffre(destination, {});
+  const plan = await portable.apercu(archive, phrase);
+  assert.deepEqual(plan.conflits, [nom]);
+  await assert.rejects(portable.importer(archive, phrase, plan.empreinte), /conflit/);
+  assert.equal(destination.lire(nom), undefined);
+  assert.equal(readFileSync(cible.chemins.disposition, 'utf8'), contenu);
+});
+
+test('le rangement v1 protège aussi la disposition et les révisions d’origine à la racine', async t => {
+  const source = volume(t);
+  const document = JSON.parse(readFileSync(defaut));
+  document.reglages.equipements = { synology: alias };
+  const contenu = JSON.stringify(document);
+  const historique = join(source.chemins.sauvegardes, 'disposition-000042.json');
+  mkdirSync(source.chemins.sauvegardes, { mode: 0o700 });
+  writeFileSync(source.chemins.disposition, contenu, { mode: 0o600 });
+  writeFileSync(historique, contenu, { mode: 0o600 });
+  const secours = volume(t);
+  const depot = join(secours.dossier, 'archives');
+  mkdirSync(depot, { mode: 0o700 });
+  const cle = join(secours.dossier, 'cle-archive');
+  writeFileSync(cle, Buffer.alloc(32, 7), { mode: 0o600 });
+  const options = { archive: join(depot, 'secours.ipbk'), cle, image: 'sha256:' + 'e'.repeat(64) };
+  await migrerVolume({ ...options, volume: source.dossier });
+  assert.equal(existsSync(source.chemins.disposition), true);
+  assert.equal(existsSync(historique), true);
+  const coffre = source.ouvrir();
+  const stockage = creerStockage({ dossierDonnees: source.dossier, fichierDefaut: defaut, coffre });
+  assert.equal(stockage.lire().reglages.equipements.synology, alias);
+  assert.equal(existsSync(source.chemins.disposition), false);
+  assert.equal(existsSync(historique), false);
+  const { sauvegardes } = cheminsDonnees(source.dossier);
+  for (const nomCopie of ['disposition-origine.json', 'disposition-origine-000042.json']) {
+    const enveloppe = readFileSync(join(sauvegardes, nomCopie + '.enc'));
+    assert.doesNotMatch(enveloppe.toString(), new RegExp(alias));
+    assert.equal(coffre.historiqueDisposition.dechiffrer(nomCopie, enveloppe).toString(), contenu);
+  }
+  const restaure = join(secours.dossier, 'restaure');
+  await restaurerVolume({ ...options, volume: restaure });
+  assert.equal(readFileSync(cheminsDonnees(restaure).disposition, 'utf8'), contenu);
 });
 
 test('la source reste intacte si la relecture du coffre échoue, puis la reprise aboutit au redémarrage', t => {

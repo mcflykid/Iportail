@@ -26,9 +26,20 @@ export function decoderDisposition(valeur) {
 export function repriseDispositionNecessaire(dossier, fichier, sauvegardes) {
   const contenu = lireSourcePrivee(dossier, fichier, LIMITE_DISPOSITION);
   if (contenu && lireDocument(contenu).dispositionCoffre !== VERSION_PROJECTION) return true;
-  try { return readdirSync(sauvegardes).some(nom => ANCIENNE.test(nom)); }
+  const racine = join(dossier, 'disposition.json');
+  if (fichier !== racine && (lstatSync(racine, { throwIfNoEntry: false }) || anciennesCopies(join(dossier, 'sauvegardes')).length)) return true;
+  return anciennesCopies(sauvegardes).length > 0;
+}
+
+function anciennesCopies(dossier) {
+  try {
+    const info = lstatSync(dossier, { throwIfNoEntry: false });
+    if (!info) return [];
+    if (!info.isDirectory()) throw erreur();
+    return readdirSync(dossier).filter(nom => ANCIENNE.test(nom));
+  }
   catch (e) {
-    if (e.code === 'ENOENT') return false;
+    if (e.code === 'ENOENT') return [];
     throw erreur();
   }
 }
@@ -38,6 +49,14 @@ const estProjection = document => [1, VERSION_PROJECTION].includes(document?.dis
 export function dispositionDependDuCoffre(dossier, fichier) {
   const contenu = lireSourcePrivee(dossier, fichier, LIMITE_DISPOSITION);
   return Boolean(contenu && estProjection(lireDocument(contenu)));
+}
+
+export function lireDispositionHistorique(dossier, fichier) {
+  try {
+    const contenu = lireSourcePrivee(dossier, fichier, LIMITE_DISPOSITION);
+    if (!contenu || estProjection(lireDocument(contenu))) return undefined;
+    return contenu.toString('base64');
+  } catch { return ''; }
 }
 
 function ecrireAtomiquement(fichier, contenu, avantPublication = () => {}, date) {
@@ -64,15 +83,22 @@ export function creerDispositionCoffre({ dossierDonnees, fichier, sauvegardes, f
     }
     if (!copie || empreinte(coffre.historiqueDisposition.dechiffrer(nom, copie)) !== empreinte(contenu)) throw erreur();
   }
+  function reprendreCopie(chemin, nom) {
+    const source = preparer(chemin);
+    if (!source) return;
+    copieHistorique(nom, source.contenu, lstatSync(chemin).mtime);
+    source.verifier();
+    unlinkSync(chemin);
+    synchroniserDossier(chemin);
+  }
   function migrerHistorique() {
-    for (const nom of readdirSync(sauvegardes).filter(nom => ANCIENNE.test(nom))) {
-      const chemin = join(sauvegardes, nom);
-      const source = preparer(chemin);
-      if (!source) continue;
-      copieHistorique(nom, source.contenu, lstatSync(chemin).mtime);
-      source.verifier();
-      unlinkSync(chemin);
-      synchroniserDossier(chemin);
+    for (const nom of anciennesCopies(sauvegardes)) reprendreCopie(join(sauvegardes, nom), nom);
+    const racine = join(dossierDonnees, 'disposition.json');
+    if (racine === fichier) return;
+    reprendreCopie(racine, 'disposition-origine.json');
+    const ancienDossier = join(dossierDonnees, 'sauvegardes');
+    for (const nom of anciennesCopies(ancienDossier)) {
+      reprendreCopie(join(ancienDossier, nom), nom.replace('disposition-', 'disposition-origine-'));
     }
   }
   function publier(octets, avant = preparer(fichier)) {

@@ -20,7 +20,7 @@ export function creerPositionMeteo({ dossier, fichierCle }) {
     return cle;
   }
   function lire(capsule) {
-    if (typeof capsule !== 'string' || capsule.length > 384) return null;
+    if (typeof capsule !== 'string' || capsule.length > 768) return null;
     let cle;
     try {
       const octets = Buffer.from(capsule, 'base64');
