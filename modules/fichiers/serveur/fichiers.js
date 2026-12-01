@@ -1,6 +1,7 @@
 // App « Fichiers » : remplace FileBrowser dans notre conteneur (administration seulement, session + jeton anti-CSRF).
 // Tout est confiné à UN dossier racine (FICHIERS_RACINE). Aucune dépendance. Les chemins du navigateur sont relatifs à cette racine.
 // Sécurité : pas de « .. », pas de lien symbolique sortant, pas d'écrasement silencieux, suppression = déplacement dans « .corbeille ».
+import { cheminsDonnees } from '../../../server/chemins-donnees.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash, randomUUID } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
@@ -654,7 +655,7 @@ export function creerFichiers({ racine, dossierDonnees, journal = () => {}, limi
   }
 
   // Favoris et styles de dossiers : un petit fichier JSON dans le dossier de données du portail (jamais dans le dossier partagé).
-  const fichierReglages = dossierDonnees ? join(dossierDonnees, 'fichiers-reglages.json') : null;
+  const fichierReglages = dossierDonnees ? cheminsDonnees(dossierDonnees).fichiersReglages : null;
   let reglages = null;
   async function chargerReglages() {
     if (reglages) return reglages;

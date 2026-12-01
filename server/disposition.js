@@ -1,3 +1,4 @@
+import { cheminsDonnees } from './chemins-donnees.js';
 import { FORMATS_WIDGETS } from '../web/public/formats-widgets.js';
 import { FUSEAU_DEFAUT, varianteWidget } from '../web/public/widgets-variantes.js';
 import { fuseauIanaValide, fuseauValide, LOCALES_FORMAT } from '../web/public/region.js';
@@ -742,8 +743,7 @@ export function valider(brut, { aliasSupervision, lectureHistorique = false, man
 // (l'écriture est faite par le conteneur privé, qui partage le même dossier de données).
 export function creerStockage({ dossierDonnees, fichierDefaut, lectureSeule = false, aliasSupervision, manifestes = manifestesLivres,
   journal = (m) => console.log(new Date().toISOString() + ' ' + m) }) {
-  const fichier = join(dossierDonnees, 'disposition.json');
-  const sauvegardes = join(dossierDonnees, 'sauvegardes');
+  const { disposition: fichier, sauvegardes } = cheminsDonnees(dossierDonnees);
   if (!lectureSeule) mkdirSync(sauvegardes, { recursive: true, mode: 0o700 });
 
   const marque = () => { try { return statSync(fichier).mtimeMs; } catch { return -1; } };

@@ -2,9 +2,9 @@
 // sont rangées ici, chiffrées (AES-256-GCM), dans le dossier de données du portail. Le .env du serveur reste lisible
 // en lecture seule : le coffre le complète ou le remplace pour une valeur donnée, il ne l'écrit jamais.
 // Règles : une valeur n'est JAMAIS renvoyée au navigateur (seulement « enregistrée »), jamais journalisée.
+import { cheminsDonnees } from '../chemins-donnees.js';
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync, renameSync, mkdirSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
 import { SERVICES_RETIRES_DU_PORTAIL } from '../../web/public/services-modele.js';
 import { cleCoffreBoutique } from '../catalogue/services-retires.js';
 
@@ -28,7 +28,7 @@ const STOCKAGE_AIDOT = new Map([
 function lireCle(dossier, env, exigerCleExistante) {
   const hex = env.COFFRE_CLE;
   if (typeof hex === 'string' && /^[0-9a-f]{64}$/i.test(hex)) return Buffer.from(hex, 'hex');
-  const fichier = env.COFFRE_CLE_FICHIER || join(dossier, 'coffre.cle');
+  const fichier = env.COFFRE_CLE_FICHIER || cheminsDonnees(dossier).coffreCle;
   if (existsSync(fichier)) {
     const brut = readFileSync(fichier, 'utf8').trim();
     if (/^[0-9a-f]{64}$/i.test(brut)) return Buffer.from(brut, 'hex');
@@ -46,12 +46,12 @@ export function creerCoffre({ dossier, env = process.env, journal = () => {}, va
   const autorisees = new Set(variablesAutorisees);
   const valide = (nom) => typeof nom === 'string' && NOM.test(nom) && !variableRetiree(nom) &&
     nom !== CONTEXTE_AIDOT && !STOCKAGE_AIDOT.has(nom) && (SUFFIXES.test(nom) || autorisees.has(nom));
-  const fichier = join(dossier, 'coffre.json');
+  const { coffre: fichier, coffreIllisible } = cheminsDonnees(dossier);
   // Un coffre illisible (clé disparue, autre clé, fichier abîmé) n'est plus jamais écrasé : il est mis de côté sous
   // « coffre.illisible-<date>.json », récupérable si l'on retrouve la bonne clé (amélioration du 26 novembre 2026 ;
   // avant, une nouvelle clé était créée en silence et la première écriture effaçait tous les jetons saisis).
   const mettreDeCote = (raison) => {
-    const copie = join(dossier, `coffre.illisible-${new Date().toISOString().replace(/[:.]/g, '-')}.json`);
+    const copie = coffreIllisible(new Date());
     try { renameSync(fichier, copie); journal(`[coffre] ⚠ ${raison} : ancien coffre mis de côté (${copie.split('/').pop()}). Ressaisissez les accès ou remettez la bonne clé.`); }
     catch { journal(`[coffre] ⚠ ${raison} : impossible de mettre l'ancien coffre de côté.`); }
   };

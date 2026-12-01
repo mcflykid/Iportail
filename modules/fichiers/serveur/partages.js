@@ -1,9 +1,9 @@
 // Partages publics en lecture seule. Les mutations administratives et les
 // réservations sont validées sur disque avant de devenir visibles en mémoire.
+import { cheminsDonnees } from '../../../server/chemins-donnees.js';
 import { createHmac, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { constants } from 'node:fs';
 import { open } from 'node:fs/promises';
-import { join } from 'node:path';
 import { ecrireJsonDurable, segments } from './fichiers.js';
 
 const erreur = (statut, message) => Object.assign(new Error(message), { statut });
@@ -23,7 +23,7 @@ const verifierLimite = (limite) => limite === null || (Number.isInteger(limite) 
 
 export function creerPartages({ dossierDonnees, fichiers, journal = () => {}, maintenant = () => Date.now() }) {
   if (!dossierDonnees || !fichiers) return null;
-  const chemin = join(dossierDonnees, 'fichiers-partages.json');
+  const chemin = cheminsDonnees(dossierDonnees).fichiersPartages;
   let chargement, ecriture = Promise.resolve(), panne = false;
   async function lireEtat() {
     let fh;

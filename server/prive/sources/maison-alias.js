@@ -1,5 +1,5 @@
+import { cheminsDonnees } from '../../chemins-donnees.js';
 import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
 
 const ID_ANCIEN = /^light\.[a-z0-9_]{1,80}$/;
 const ID_NATIF = /^(?:hue:[a-f0-9-]{36}|aidot:[a-zA-Z0-9_-]{1,80})$/;
@@ -8,7 +8,7 @@ const ID_NATIF = /^(?:hue:[a-f0-9-]{36}|aidot:[a-zA-Z0-9_-]{1,80})$/;
 export async function lireAliasLumieres(dossierDonnees) {
   if (!dossierDonnees) return {};
   try {
-    const brut = await readFile(join(dossierDonnees, 'maison', 'alias-lumieres.json'), 'utf8');
+    const brut = await readFile(cheminsDonnees(dossierDonnees).maisonAlias, 'utf8');
     if (Buffer.byteLength(brut, 'utf8') > 64 * 1024) return {};
     const donnees = JSON.parse(brut);
     if (donnees?.version !== 1 || !donnees.aliases || typeof donnees.aliases !== 'object' || Array.isArray(donnees.aliases)) return {};

@@ -1,5 +1,5 @@
+import { cheminsDonnees } from '../chemins-donnees.js';
 import { closeSync, openSync } from 'node:fs';
-import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { creerCentreNotifications } from './centre-notifications.js';
 
@@ -13,7 +13,7 @@ export function signalerAiDot(dossier, incident, actif, date, journal, notifier)
   if (!dossier || !Object.hasOwn(ALERTES, incident)) return false;
   let db;
   try {
-    const fichier = join(dossier, 'supervision.sqlite');
+    const fichier = cheminsDonnees(dossier).supervision;
     closeSync(openSync(fichier, 'a', 0o600));
     db = new DatabaseSync(fichier);
     db.exec('CREATE TABLE IF NOT EXISTS incidents_aidot (incident TEXT PRIMARY KEY) STRICT');

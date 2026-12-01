@@ -1,7 +1,7 @@
 // Relevés privés à la minute, cumulés par jour civil en Europe/Paris.
+import { cheminsDonnees } from '../../chemins-donnees.js';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { lireAliasLumieres } from './maison-alias.js';
 
 const MINUTE = 60_000;
@@ -59,7 +59,7 @@ function borneIntensite(n) {
 }
 
 export function creerEnergieMaison({ dossier, env, lireLampes, lirePuissances = async () => new Map(), lireConsoMaison = async () => null, horloge = Date.now, configuree = () => true }) {
-  const repertoire = join(dossier, 'maison'), fichier = join(repertoire, 'allumage.json');
+  const { maison: repertoire, maisonAllumage: fichier } = cheminsDonnees(dossier);
   let donnees, enCours, minuterie, consoLinky = null;
   const cleMesure = (m) => m ? { ...m, cle: identifiantMaison(m.cle) } : null;
   function amorcerMesures(entree, historique, capteur, date) {

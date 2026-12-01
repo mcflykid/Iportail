@@ -1,3 +1,4 @@
+import { dossierDonneesConfigure } from '../server/chemins-donnees.js';
 import { closeSync, constants, fstatSync, openSync, readSync, writeFileSync } from 'node:fs';
 import { creerMoteur, importerOpml } from '../server/actualites/index.js';
 import { TAILLE_XML } from '../server/actualites/xml.js';
@@ -21,15 +22,16 @@ function lireFichier(chemin) {
 
 try {
   const [action, fichier, ...reste] = process.argv.slice(2);
-  if (!['import', 'export'].includes(action) || !fichier || reste.length || !process.env.DATA_DIR) {
+  const dossier = dossierDonneesConfigure(process.env, null);
+  if (!['import', 'export'].includes(action) || !fichier || reste.length || !dossier) {
     throw new Error('Usage : DATA_DIR=<dossier de données> node outils/importer-opml.mjs import|export <fichier.opml>');
   }
   if (action === 'import') {
     const sources = importerOpml(lireFichier(fichier));
-    creerMoteur({ dossier: process.env.DATA_DIR }).abonner(sources);
+    creerMoteur({ dossier }).abonner(sources);
     console.log(`${sources.length} abonnement(s) traité(s).`);
   } else {
-    const texte = creerMoteur({ dossier: process.env.DATA_DIR }).exporter();
+    const texte = creerMoteur({ dossier }).exporter();
     writeFileSync(fichier, texte, { encoding: 'utf8', flag: 'wx', mode: 0o600 });
     console.log('Abonnements exportés.');
   }

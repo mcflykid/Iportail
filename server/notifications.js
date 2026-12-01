@@ -1,5 +1,6 @@
 // Alertes de sécurité vers Discord (webhook). L'adresse du webhook est un secret : elle est lue dans un fichier (DISCORD_WEBHOOK_FILE),
 // jamais affichée, jamais journalisée, jamais envoyée au navigateur. Aucune redirection suivie, délai court, débit limité.
+import { cheminsDonnees } from './chemins-donnees.js';
 import { readFile } from 'node:fs/promises';
 import { closeSync, existsSync, openSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
@@ -212,9 +213,8 @@ export function creerCycleSupervision({
   const racine = env.SUPERVISION_RACINE || '/lecture/supervision';
   const racineSys = env.DISQUES_SYS && isAbsolute(env.DISQUES_SYS) ? env.DISQUES_SYS : null;
   const hote = creerLecteurHoteSupervision({ racine, montages: env.SUPERVISION_MONTAGES });
-  const fichier = join(realpathSync(dossierDonnees), 'supervision.sqlite');
-  const heartbeat = join(dossierDonnees, 'supervision.heartbeat.json');
-  const traceEnvoi = join(dossierDonnees, 'supervision.envoi.json');
+  const fichier = cheminsDonnees(realpathSync(dossierDonnees)).supervision;
+  const { supervisionBattement: heartbeat, supervisionEnvoi: traceEnvoi, supervisionCompteurs } = cheminsDonnees(dossierDonnees);
   const envoyer = creerWebhooks({ destinations, journal, appeler });
   const limites = new Map();
   let minuteur, enCours, moteur, lecteur, signature, demarre = false, fermeture;
@@ -222,7 +222,7 @@ export function creerCycleSupervision({
   const avertir = () => { try { journal('[supervision] relevé indisponible'); } catch { /* journal facultatif */ } };
   const collecter = mesurer || (actif && isAbsolute(racine) ? creerCollecteur({
     racine, racineSys, interfaceReseau: env.SUPERVISION_INTERFACE,
-    disque: env.SUPERVISION_DISQUE, volume: env.SUPERVISION_VOLUME, fichierEtat: join(dossierDonnees, 'supervision.compteurs.json'),
+    disque: env.SUPERVISION_DISQUE, volume: env.SUPERVISION_VOLUME, fichierEtat: supervisionCompteurs,
   }) : null);
   const configuration = () => lireConfiguration?.() ?? { supervision: lireReglages?.() };
   const acheminement = (nom, gravite, date, options) =>
