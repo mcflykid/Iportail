@@ -280,15 +280,17 @@ function courbeTempo(jours, saison, modifier) {
     el('figure', { classe: 'energie-figure' },
       el('div', { classe: 'energie-graphique' }, echelleGraphique(graduations.map(graduationKwh)), trace),
       el('figcaption', { classe: 'energie-axe' }, el('span', { texte: 'Septembre' }), el('span', { texte: 'kWh/jour' }), el('span', { texte: 'Août' })),
-      el('ul', { classe: 'energie-legende energie-cle' }, ...annees.map(({ annee }, i) => el('li', {},
-        svg('svg', { viewBox: '0 0 16 8', 'aria-hidden': 'true' },
-          svg('path', { class: 'energie-trace', d: 'M1 4H15', stroke: couleurs[i % couleurs.length],
-            'stroke-dasharray': styles[i % styles.length] })), annee))),
-      legende(['moyenne', `Moyenne ${active.annee} · ${kwh(moyenne)} par jour relevé`]),
-      el('label', { classe: 'energie-choix-mois energie-saison' }, 'Saison à explorer',
-        el('select', { 'data-energie-champ': 'saison', onchange: (e) => modifier('saison', e.target.value) },
-          ...annees.toReversed().map(({ annee }) => el('option', { value: annee, selected: annee === active.annee, texte: annee })))),
-      lecture, valeursGraphique(points, kwh)));
+      el('div', { classe: 'energie-legendes-tempo' },
+        el('ul', { classe: 'energie-legende energie-cle' }, ...annees.map(({ annee }, i) => el('li', {},
+          svg('svg', { viewBox: '0 0 16 8', 'aria-hidden': 'true' },
+            svg('path', { class: 'energie-trace', d: 'M1 4H15', stroke: couleurs[i % couleurs.length],
+              'stroke-dasharray': styles[i % styles.length] })), annee))),
+        legende(['moyenne', `Moyenne ${active.annee} · ${kwh(moyenne)} par jour relevé`])),
+      el('div', { classe: 'energie-commandes-tempo' },
+        el('label', { classe: 'energie-choix-mois' }, 'Saison à explorer',
+          el('select', { 'data-energie-champ': 'saison', onchange: (e) => modifier('saison', e.target.value) },
+            ...annees.toReversed().map(({ annee }) => el('option', { value: annee, selected: annee === active.annee, texte: annee })))),
+        lecture), valeursGraphique(points, kwh)));
 }
 
 function indiceProche(points, cible, cle) {
@@ -475,7 +477,8 @@ function factureLinky(d, etat, modifier, tarif, ouvrirTarif) {
         formater: eur, graduation: eur, legende: 'Coût estimé par mois', cle: 'cout',
       }) : etatSource('Aucun coût disponible.', 'Le prix du kWh figure sur votre contrat ou votre facture.'),
       !Number.isFinite(tarif) && !d.tarifs && ouvrirTarif
-        ? el('button', { type: 'button', classe: 'energie-action', 'data-energie-champ': 'tarif', texte: 'Renseigner mon tarif', onclick: ouvrirTarif }) : null,
+        ? el('button', { type: 'button', classe: 'energie-action', 'data-energie-champ': 'tarif', texte: 'Renseigner mon tarif', onclick: ouvrirTarif }) : null),
+    el('section', { classe: 'energie-section' },
       el('h2', { texte: 'Détail d’un mois' }), choix,
       m ? lignesDeDonnees('', [['Consommation', valeurKwh(m.wh)], ['Creuses / pleines', valeurKwh(m.hcWh) + ' / ' + valeurKwh(m.hpWh)],
         ['Énergie TTC', valeurEur(m.energieTtc)], ['Abonnement TTC', valeurEur(m.abonnementTtc)], [Number.isFinite(m.totalTtc) ? 'Total TTC estimé' : 'Énergie estimée hors abonnement', valeurEur(estimation(m))]])
