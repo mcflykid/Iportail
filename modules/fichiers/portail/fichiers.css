@@ -303,7 +303,7 @@ body.sombre :is(.fichiers-fenetre, .fi-feuilles) { color-scheme: dark; --fi-acce
 .fi-boite, .fi-apercu, .fi-editeur { max-height: calc(100dvh - 24px); }
 .fi-boite h2 { overflow-wrap: anywhere; }
 .fi-boite .fi-valider { color: var(--fi-sur-action); background: var(--fi-action); }
-.fi-boite .fi-valider.danger { background: #ac2237; }
+.fi-boite .fi-valider.danger { background: #ac2237; color: #fff; }
 .fi-purge { width: min(325px, calc(100% - 24px)); text-align: center; }
 .fi-purge .fi-actions .fi-bouton { flex: 1; border-radius: 999px; }
 .fi-partager-titre { display: flex; align-items: center; gap: 10px; }
@@ -347,6 +347,8 @@ body.sombre :is(.fichiers-fenetre, .fi-feuilles) { color-scheme: dark; --fi-acce
 .fichiers-fenetre .fi-ligne:focus-visible td, .fichiers-fenetre .fi-tuile:focus-visible .fi-tuile-corps,
 .fichiers-fenetre .fi-contenu-colonne:focus-visible { background: var(--fi-choix); }
 .fichiers-fenetre .fi-bouton:focus-visible, .fichiers-fenetre .fi-commandes button:focus-visible { background: var(--fi-choix); }
+/* Commandes pleines au clavier : le fond plein reste (sinon la coche serait illisible sur le fond de sélection) ; anneau à l'extérieur. */
+.fichiers-fenetre .fi-commandes .fi-termine:focus-visible, .fichiers-fenetre .fi-renommage button:focus-visible { background: var(--fi-action); color: var(--fi-sur-action); outline-offset: 2px; }
 .fichiers-fenetre .fi-tuile, .fichiers-fenetre .fi-tuile-corps, .fichiers-fenetre .fi-ligne td { box-shadow: none; }
 
 body:is(.transparence-reduite, .contraste) :is(.fichiers-fenetre, .fi-feuilles) :is(.fi-pilule, .fi-menu, .fi-boite, .fi-apercu, .fi-editeur) {
