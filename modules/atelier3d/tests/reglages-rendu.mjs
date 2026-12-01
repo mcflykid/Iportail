@@ -23,6 +23,7 @@ const recent = '2026-11-30T12:04:00Z';
 const mesure = (valeur, horodatage) => ({ valeur, horodatage, source: 'cloud_http', fraicheur: 'fraiche' });
 const minute = Date.parse(recent) / 1000;
 const id = 'a'.repeat(32);
+const dossierExemple = 'e'.repeat(32);
 const base = '/admin/api/prive/atelier3d/';
 const captures = process.env.CEZ_ARTIFACTS_DIR && join(process.env.CEZ_ARTIFACTS_DIR, 'shots');
 try {
@@ -53,6 +54,17 @@ try {
           const requete = route.request();
           const url = new URL(requete.url());
           const action = url.pathname.slice(base.length);
+          if (action === 'fichiers-cloud') {
+            const page = url.searchParams.get('page'), dossier = url.searchParams.get('dossier');
+            assert.ok(['racine', dossierExemple].includes(dossier));
+            const racine = dossier === 'racine';
+            return route.fulfill({ json: { etat: 'disponible', suite: racine && page === '1',
+              dossiers: [{ reference: dossierExemple, parent: 'racine', nom: 'Projets' }],
+              quota: { utilise: 0, total: 10_000_000 },
+              fichiers: racine ? [{ reference: id, nom: page === '1' ? '<Plateau>.gcode' : 'Deuxième page.gcode',
+                octets: 0, gcode_associe: true, ajoute_le: recent }] : [],
+            } });
+          }
           if (action === 'commandes/journal') return route.fulfill({ json: { actives: commandesActives, journal: journalCommandes } });
           if (action === 'historique') {
             assert.equal(url.searchParams.get('imprimante'), id);
@@ -324,6 +336,20 @@ try {
         await activer(page.getByText('Journal des commandes', { exact: true }));
         await page.getByText('Pause · Reçue par Anycubic', { exact: true }).waitFor();
         assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, 1);
+        const boutonCloud = page.getByRole('button', { name: 'Fichiers Cloud', exact: true });
+        await activer(boutonCloud);
+        const vueCloud = page.getByRole('region', { name: 'Fichiers Cloud' });
+        await vueCloud.getByText('<Plateau>.gcode', { exact: true }).waitFor();
+        await vueCloud.getByText('0 o utilisés sur 10 Mo', { exact: true }).waitFor();
+        assert.equal(await vueCloud.getByRole('heading').evaluate(n => n === document.activeElement), true);
+        const suiteCloud = vueCloud.getByRole('button', { name: 'Suivante', exact: true });
+        await activer(suiteCloud);
+        await vueCloud.getByText('Deuxième page.gcode', { exact: true }).waitFor();
+        await vueCloud.getByLabel('Dossier', { exact: true }).selectOption(dossierExemple);
+        await activer(vueCloud.getByRole('button', { name: 'Ouvrir le dossier', exact: true }));
+        await vueCloud.getByText('Ce dossier ne contient aucun fichier sur cette page.', { exact: true }).waitFor();
+        await page.keyboard.press('Escape');
+        assert.equal(await boutonCloud.evaluate(n => n === document.activeElement), true);
         const ouvrirHistorique = page.getByRole('button', { name: 'Historique', exact: true });
         await activer(ouvrirHistorique);
         const historique = page.getByRole('region', { name: 'Historique des impressions' });

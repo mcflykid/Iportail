@@ -10,7 +10,7 @@ import { ControleCommandes } from './commandes.mjs';
 import { decrireReleve, FRAICHEUR_S } from './qualite.mjs';
 
 const PRE = '/admin/api/prive/atelier3d/';
-const LECTURES = new Set(['etat', 'historique', 'commandes/journal'].map(action => PRE + action));
+const LECTURES = new Set(['etat', 'historique', 'fichiers-cloud', 'commandes/journal'].map(action => PRE + action));
 const ECRITURES = new Set(['compte', 'reconnexion', 'imprimante', 'certificats', 'commandes/pause/preparer',
   'commandes/confirmer'].map(action => PRE + action));
 const lecteur = fileURLToPath(new URL('./serveur/lecteur.py', import.meta.url));
@@ -41,7 +41,7 @@ export function qualifierEtat(brut, maintenant = Date.now()) {
   };
 }
 
-function appeler(socketPath, path, corps) {
+function appeler(socketPath, path, corps, limite = 64 * 1024) {
   const donnees = corps === undefined ? null : JSON.stringify(corps);
   return new Promise((ok, echec) => {
     const req = request({ socketPath, path, method: donnees === null ? 'GET' : 'POST',
@@ -53,7 +53,7 @@ function appeler(socketPath, path, corps) {
         let taille = 0;
         for await (const bloc of res) {
           taille += bloc.length;
-          if (taille > 64 * 1024) throw new Error('Réponse du lecteur trop grande');
+          if (taille > limite) throw new Error('Réponse du lecteur trop grande');
           morceaux.push(bloc);
         }
         ok({ statut: res.statusCode, donnees: JSON.parse(Buffer.concat(morceaux)) });
@@ -214,6 +214,12 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
         if (url.searchParams.size !== 2 || !/^(?:[1-9]\d{0,2}|1000)$/.test(page ?? '') ||
             !/^[a-f0-9]{32}$/.test(imprimante ?? '')) return repondreErreur(res, 400);
         chemin += '?' + new URLSearchParams({ page, imprimante });
+      } else if (action === 'fichiers-cloud') {
+        const page = url.searchParams.get('page');
+        const dossier = url.searchParams.get('dossier');
+        if (url.searchParams.size !== 2 || !/^(?:[1-9]\d{0,2}|1000)$/.test(page ?? '') ||
+            !/^(?:racine|[a-f0-9]{32})$/.test(dossier ?? '')) return repondreErreur(res, 400);
+        chemin += '?' + new URLSearchParams({ page, dossier });
       } else if (url.search) return repondreErreur(res, 400);
       if (action.startsWith('commandes/')) {
         try { return await servirCommande(req, res, action, contexte?.sessionId); }
@@ -260,13 +266,14 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
         }
         const parametres = { compte: () => ({ email: corps.email, password: corps.password }),
           reconnexion: () => ({}), imprimante: () => ({ id: corps.id }) };
-        const { statut, donnees } = await appeler(await (relance ?? connecter()), chemin, parametres[action]?.());
+        const { statut, donnees } = await appeler(await (relance ?? connecter()), chemin, parametres[action]?.(),
+          action === 'fichiers-cloud' ? 512 * 1024 : undefined);
         if (ecriture) {
           if (statut !== 200 && statut !== 422) throw new Error('Lecteur indisponible');
           return repondreJson(res, statut, { ok: statut === 200 }, cache);
         }
         if (statut !== 200) throw new Error('Lecteur indisponible');
-        if (action === 'historique') return repondreJson(res, 200, donnees, cache);
+        if (action === 'historique' || action === 'fichiers-cloud') return repondreJson(res, 200, donnees, cache);
         return repondreJson(res, 200, {
           ...qualifierEtat(donnees), version: versionPortail, commandes_actives: commandesActives,
         }, cache);

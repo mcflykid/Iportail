@@ -7,10 +7,14 @@ import socket
 import aiohttp
 
 from anycubic_cloud_api.const.api_endpoints import API_ENDPOINT
+from anycubic_cloud_api.models.http import AnycubicAPIEndpoint, HTTP_METHODS
 
 HOTE = "cloud-universe.anycubic.com"
 RACINE = f"https://{HOTE}/p/p/workbench/api"
 TAILLE_MAX = 128 * 1024
+DOSSIERS_CLOUD = AnycubicAPIEndpoint(HTTP_METHODS.GET, "/v5/cloud-file/folder/list")
+FICHIERS_DOSSIER_CLOUD = AnycubicAPIEndpoint(HTTP_METHODS.POST, "/work/index/userFiles")
+LECTURES_FICHIERS = {DOSSIERS_CLOUD: "GET", FICHIERS_DOSSIER_CLOUD: "POST", API_ENDPOINT.user_store: "POST"}
 
 
 class ResolveurCloud(aiohttp.abc.AbstractResolver):
@@ -35,7 +39,8 @@ class ResolveurCloud(aiohttp.abc.AbstractResolver):
 
 
 async def _requete_cloud(methode, endpoint, en_tetes, *, query=None, corps=None):
-    if (methode, endpoint) not in {("GET", API_ENDPOINT.printer_info), ("POST", API_ENDPOINT.send_order)}:
+    autorises = {API_ENDPOINT.printer_info: "GET", API_ENDPOINT.send_order: "POST", **LECTURES_FICHIERS}
+    if autorises.get(endpoint) != methode:
         raise ValueError("Requête de pilotage hors contrat")
     resolveur = ResolveurCloud(aiohttp.ThreadedResolver())
     try:
@@ -64,6 +69,13 @@ async def lire_details(en_tetes, imprimante):
     if not identifiant(imprimante):
         raise ValueError("Imprimante invalide")
     return await _requete_cloud("GET", API_ENDPOINT.printer_info, en_tetes, query={"id": str(imprimante)})
+
+
+async def lire_stockage(en_tetes, endpoint, *, query=None, corps=None):
+    methode = LECTURES_FICHIERS.get(endpoint)
+    if not methode:
+        raise ValueError("Lecture de stockage hors contrat")
+    return await _requete_cloud(methode, endpoint, en_tetes, query=query, corps=corps)
 
 
 async def transmettre_pause(en_tetes, imprimante, tache):
