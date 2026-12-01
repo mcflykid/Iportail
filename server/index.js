@@ -1614,6 +1614,7 @@ export function creerApplication(opts = {}) {
       if (suivreReseau) reseau.demarrer(privees.reseauConfigure);
       echeances.demarrer();
       suiviServices.demarrer();
+      void privees.demarrerDocker?.();
       void privees.demarrerEnedis?.();
       if (modules.has('maison')) privees.energieMaison?.demarrer();
       if (vigilance) {
@@ -1629,6 +1630,7 @@ export function creerApplication(opts = {}) {
       if (suivreReseau) reseau.arreter();
       void suiviServices.arreter()?.catch(() => {});
       echeances.arreter();
+      privees.arreterDocker?.();
       void privees.arreterEnedis?.();
       privees.energieMaison?.arreter();
       arreterVigilance?.();
