@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+import json
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -155,6 +156,23 @@ class Entretien(unittest.TestCase):
         self.assertEqual(self.lire()["revision"], revision)
         self.assertEqual(list(self.prive.iterdir()), [])
 
+    def test_un_carnet_ecrit_avant_le_jour_civil_reste_lisible_et_modifiable(self):
+        # Format de #483 : les interventions n’ont pas de « jour », déduit de l’instant en UTC.
+        ancien = {"version": 1, "machines": {self.cle: {
+            "revision": "c" * 32, "buse": None, "plateau": None, "rappels": {
+                "tiges-y": {"nom": "Entretenir les tiges de l’axe Y", "intervalle": 30, "unite": "jours",
+                            "actif": True, "historique": [
+                                {"instant": 1795132800, "heures": None, "kg": None, "note": "Graissage fictif"}]}}}}}
+        descripteur = os.open(self.prive / "entretien.json", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(descripteur, "w") as fichier:
+            json.dump(ancien, fichier)
+        vue = self.lire()
+        self.assertEqual(self.rappel(vue, "tiges-y")["ecoule"], 10)
+        vue = self.ecrire(vue["revision"], "intervention", id="tiges-y", note="", heures=None, buse_remplacee=False)
+        historique = json.loads((self.prive / "entretien.json").read_text())["machines"][self.cle]["rappels"]["tiges-y"]["historique"]
+        self.assertEqual([evenement["jour"] for evenement in historique], ["2026-11-20", "2026-11-30"])
+        self.assertEqual(self.rappel(vue, "tiges-y")["ecoule"], 0)
+
 
 class APIEntretien(unittest.IsolatedAsyncioTestCase):
     def test_le_carnet_est_lie_a_la_machine_suivie_et_au_compte(self):
@@ -189,4 +207,6 @@ class APIEntretien(unittest.IsolatedAsyncioTestCase):
                         self.assertEqual(reponse.status, 409)
                     async with client.get("/entretien", params={**cible, "imprimante": "b" * 32}) as reponse:
                         self.assertEqual(reponse.status, 404)
+                    async with client.get("/entretien", params={**cible, "jour": "2026-02-31"}) as reponse:
+                        self.assertEqual(reponse.status, 400)
                 lire_cloud.assert_not_awaited()

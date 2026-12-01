@@ -1,5 +1,5 @@
 """Carnet d’entretien local, isolé par compte et imprimante."""
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from fcntl import flock, LOCK_EX, LOCK_NB
 from hashlib import blake2s
 import json
@@ -143,6 +143,10 @@ def _valider(carnet):
         if not isinstance(historique, list) or len(historique) > HISTORIQUE_MAX:
             raise ValueError("Historique invalide")
         for intervention in historique:
+            if (isinstance(intervention, dict) and set(intervention) == {"instant", "heures", "kg", "note"}
+                    and _nombre(intervention["instant"], 4_102_444_800) is not None):
+                # Carnet écrit par #483, sans jour civil : on reprend le jour UTC qu’il affichait.
+                intervention["jour"] = datetime.fromtimestamp(intervention["instant"], timezone.utc).date().isoformat()
             if (not isinstance(intervention, dict) or set(intervention) != {"instant", "jour", "heures", "kg", "note"}
                     or _nombre(intervention["instant"], 4_102_444_800) is None
                     or any(intervention[cle] is not None and _nombre(intervention[cle], 100_000) is None

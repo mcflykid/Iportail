@@ -1965,6 +1965,10 @@ async def application():
         if (len(req.query) != 3 or not reference_admise(imprimante) or instant is None
                 or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", jour)):
             raise web.HTTPBadRequest()
+        try:
+            datetime.fromisoformat(jour)  # rejette un jour inexistant, par exemple le 31 février
+        except ValueError:
+            raise web.HTTPBadRequest() from None
         modification = req.method == "POST"
         try:
             if modification and (req.content_length is None or req.content_length > 4096):
