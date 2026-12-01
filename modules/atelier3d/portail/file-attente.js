@@ -13,7 +13,7 @@ export function creerFileAttente(lireContexte, preparer, occuperAjouts) {
   const prochaine = el('button', { type: 'button', texte: 'Préparer la prochaine impression', 'aria-haspopup': 'dialog' });
   const actionsLancement = el('div', { classe: 'atelier3d-actions', hidden: true }, prochaine);
   const element = el('details', { classe: 'atelier3d-carte atelier3d-file-attente' }, titre, etat, liste, actionsLancement);
-  let vue, imprimante = null, modifiable = false, enCours = false;
+  let vue, imprimante = null, modifiable = false, enCours = false, generationLecture = 0;
   const boutons = new Map();
 
   function disponibilite() {
@@ -56,6 +56,7 @@ export function creerFileAttente(lireContexte, preparer, occuperAjouts) {
     const cible = contexte?.imprimante;
     const permis = contexte?.commandes === true;
     if (cible !== imprimante) {
+      generationLecture++;
       imprimante = cible;
       vue = null;
       etat.textContent = cible ? '' : 'Sélectionnez une imprimante pour consulter sa file.';
@@ -74,6 +75,8 @@ export function creerFileAttente(lireContexte, preparer, occuperAjouts) {
     const contexte = lireContexte();
     if (enCours || !contexte?.imprimante || (action && !contexte.commandes)) return;
     const cible = contexte.imprimante;
+    const generation = generationLecture;
+    const lecturePerimee = () => !action && (generation !== generationLecture || !element.open);
     if (action === 'ajouter' && vue?.imprimante === cible && vue.entrees.length >= 30) {
       element.open = true;
       etat.textContent = 'La file d’attente est pleine.';
@@ -87,7 +90,7 @@ export function creerFileAttente(lireContexte, preparer, occuperAjouts) {
       const resultat = action
         ? await api(ROUTE + '/modifier', { method: 'POST', corps: { imprimante: cible, action, reference } })
         : await api(ROUTE + '?' + new URLSearchParams({ imprimante: cible }));
-      if (lireContexte()?.imprimante !== cible) return;
+      if (lireContexte()?.imprimante !== cible || lecturePerimee()) return;
       if (action === 'ajouter') element.open = true;
       if (!resultat.ok || resultat.donnees?.imprimante !== cible || !Array.isArray(resultat.donnees.entrees)) {
         etat.textContent = action ? 'Modification indisponible. Actualisez les fichiers Cloud et la file.'
@@ -111,7 +114,7 @@ export function creerFileAttente(lireContexte, preparer, occuperAjouts) {
       enCours = false;
       liste.removeAttribute('aria-busy');
       disponibilite();
-      if (lireContexte()?.imprimante !== cible) synchroniser();
+      if (lireContexte()?.imprimante !== cible || lecturePerimee()) synchroniser();
     }
   }
 
@@ -123,6 +126,7 @@ export function creerFileAttente(lireContexte, preparer, occuperAjouts) {
     if (element.open) {
       if (!vue) synchroniser();
     } else {
+      generationLecture++;
       vue = null;
       etat.textContent = '';
       dessiner();
