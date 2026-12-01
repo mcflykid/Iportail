@@ -437,11 +437,15 @@ export function creerApplication(opts = {}) {
     // on ne les sonde plus, sauf si un widget de la disposition les utilise encore.
     const absorbes = new Set(['filebrowser', 'beszel'].filter((id) => !catalogue.has(id) && !widgets.some((w) => w.config?.service === id)));
     const services = new Set([...SERVICES_PRIVES, ...catalogue].filter((id) => !absorbes.has(id)).slice(0, 48));
+    // Chaque lecture est accompagnée du cache qui l'a servie : le diagnostic attend le renouvellement
+    // déjà lancé et signale un échec, même quand la dernière valeur a été servie immédiatement.
     const lectures = [
-      ['docker', () => privees.lire('conteneurs')],
-      ...['nexus', 'synology', 'freebox'].map((id) => ['serveur-' + id, () => privees.lire('serveur', id)]),
-      ...['netgear', 'hp'].map((id) => ['appareil-' + id, () => privees.lire('appareil', id)]),
-      ...['lumieres', 'reseau', 'sorties'].map((id) => [id, () => privees.lire(id)]),
+      ['docker', () => privees.lire('conteneurs'), () => privees.dernierEtat?.('conteneurs')],
+      ...['nexus', 'synology', 'freebox'].map((id) => ['serveur-' + id, () => privees.lire('serveur', id),
+        () => privees.dernierEtat?.('serveur', id)]),
+      ...['netgear', 'hp'].map((id) => ['appareil-' + id, () => privees.lire('appareil', id),
+        () => privees.dernierEtat?.('appareil', id)]),
+      ...['lumieres', 'reseau', 'sorties'].map((id) => [id, () => privees.lire(id), () => privees.dernierEtat?.(id)]),
       ['cameras', async () => {
         const noms = cameras?.noms() ?? [];
         if (!noms.length) return { etat: 'inconnu' };
@@ -452,15 +456,20 @@ export function creerApplication(opts = {}) {
       ...[...services].map((id) => ['service-' + id, async () => {
         const donnees = await boutique?.lire(id, { legacy: !catalogue.has(id) });
         return donnees ?? privees.lire('service', id);
-      }]),
+      }, () => boutique?.etatCache?.(id) ?? privees.dernierEtat?.('service', id)]),
     ];
     const etats = [];
     // Les lecteurs existants bornent leurs requêtes. Six lectures à la fois, partagées entre les sessions.
     for (let i = 0; i < lectures.length; i += 6) {
-      etats.push(...await Promise.all(lectures.slice(i, i + 6).map(async ([id, lire]) => {
+      etats.push(...await Promise.all(lectures.slice(i, i + 6).map(async ([id, lire, cache]) => {
         let etat = 'indisponible';
         try {
           const d = await lire();
+          if (cache) {
+            const entree = cache();
+            await entree?.attendre?.();
+            if (entree?.echec?.()) throw new Error('Dernière collecte en échec');
+          }
           if (d?.demo === true) etat = 'demo';
           else if (d?.etat === 'hors-ligne') etat = 'hors-ligne';
           else if (d?.etat === 'inconnu' || d?.etat === 'retire') etat = 'inconnu';

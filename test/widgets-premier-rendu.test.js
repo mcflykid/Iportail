@@ -180,3 +180,23 @@ test('la caméra garde une collecte bloquante pour une image fraîche', async ()
   assert.equal(await lire(), 'image-2');
   assert.equal(h.lire() - avant, 250);
 });
+
+test('le cache expose l’échec de sa dernière collecte et attend le renouvellement', async () => {
+  const h = horlogeFactice();
+  let livrer;
+  const lire = cacheSource(() => new Promise((resoudre, rejeter) => { livrer = { resoudre, rejeter }; }),
+    null, { duree: 1_000, horloge: h.lire });
+
+  const premier = lire();
+  await new Promise((resoudre) => setImmediate(resoudre));
+  livrer.resoudre('v1');
+  await premier;
+  assert.equal(lire.echec(), false);
+
+  h.avancer(1_001);
+  assert.equal(await lire(), 'v1');
+  await new Promise((resoudre) => setImmediate(resoudre));
+  livrer.rejeter(new Error('panne fictive'));
+  await lire.attendre();
+  assert.equal(lire.echec(), true);
+});

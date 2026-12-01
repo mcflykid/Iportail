@@ -75,3 +75,40 @@ test('le diagnostic admin est en lecture seule et projette les états sans les d
   assert.equal((await requete(app.admin, 'GET', headers, chemin + '?source=autre')).status, 400);
   assert.equal((await requete(app.admin, 'POST', { ...headers, origin: 'http://localhost', 'x-csrf': csrf })).status, 405);
 });
+
+test('le diagnostic signale une source dont la dernière collecte a échoué', async (t) => {
+  const dossierDonnees = await mkdtemp(join(tmpdir(), 'reglages-102-echec-'));
+  const app = creerApplication({ dossierDonnees, journal() {}, env: { ROLE: 'tout', DEV: '1', EXIGER_2FA: '0' },
+    sourcesPrivees: {
+      async lire() { return { demo: false, etat: 'ok' }; },
+      dernierEtat() { return { echec: () => true, attendre: async () => {} }; },
+    },
+  });
+  t.after(async () => {
+    await app.supervision.arreter();
+    await rm(dossierDonnees, { recursive: true, force: true });
+  });
+  const requete = async (serveur, method, headers, url) => {
+    const req = Object.assign(Readable.from([]), { method, url, socket: { remoteAddress: '127.0.0.1' },
+      headers: { host: 'localhost', ...headers } });
+    const entetes = new Headers();
+    let statut, contenu;
+    const res = {
+      setHeader(nom, valeur) { entetes.set(nom, valeur); },
+      writeHead(code, extra) {
+        statut = code;
+        for (const [nom, valeur] of Object.entries(extra ?? {})) this.setHeader(nom, valeur);
+      },
+      end(octets) { this.writableEnded = true; contenu = octets; },
+    };
+    await serveur.listeners('request')[0](req, res);
+    return new Response(contenu, { status: statut, headers: entetes });
+  };
+  const { jeton } = app.auth.creerSession();
+  const reponse = await requete(app.admin, 'GET', { cookie: app.auth.nomCookie + '=' + jeton }, '/admin/api/prive/diagnostic');
+  assert.equal(reponse.status, 200);
+  const diagnostic = await reponse.json();
+  for (const id of ['docker', 'serveur-nexus', 'appareil-netgear']) {
+    assert.equal(diagnostic.sources[id], 'indisponible', id);
+  }
+});

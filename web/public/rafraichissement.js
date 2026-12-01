@@ -86,8 +86,9 @@ export function creerOrdonnanceur({ maintenant = () => performance.now(), reveil
       return source.reponse;
     },
     async verifier() {
-      // Premier chargement groupé : toutes les sources dues démarrent avant la première attente. Un widget lent
-      // ne retarde donc jamais le rendu des autres ; chaque source ne collecte qu'une fois (voir `lancer`).
+      // Premier chargement groupé : toutes les sources dues démarrent avant la première attente. Le parallélisme
+      // existait déjà (`lancer` était appelé dans la boucle) ; ce regroupement le rend explicite et vérifiable :
+      // un widget lent ne retarde pas les autres, et chaque source ne collecte qu'une fois (voir `lancer`).
       const lancements = [];
       const taches = [];
       for (const source of sources.values()) {
