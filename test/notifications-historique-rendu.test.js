@@ -43,7 +43,7 @@ test('Réglages > Notifications ouvre le journal détaillé regroupé sans barre
     await appeler('Emulation.setDeviceMetricsOverride', { width: 430, height: 932, deviceScaleFactor: 1, mobile: true });
     await appeler('Page.navigate', { url: origine + '/' });
     await attendre('document.readyState === "complete" && document.body.classList.contains("session-ouverte")', 'la session réelle est restaurée sur la page complète');
-    assert.equal(await evaluer('Boolean(document.querySelector("#centre-notifications"))'), true, 'le Centre est installé pour cette session');
+    await attendre('Boolean(document.querySelector("#centre-notifications"))', 'le Centre installé pour cette session');
 
     await evaluer('document.querySelector("[data-systeme=reglages]")?.click()');
     await attendre('Boolean(document.querySelector("#reglages[open]"))', 'la fenêtre Réglages');
