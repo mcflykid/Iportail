@@ -115,7 +115,7 @@ export function creerLecteurDsm(env, projection, appeler, horloge = Date.now, { 
     session = null;
     throw Object.assign(new Error('Connexion DSM indisponible'), { statutHttp: e.statutHttp });
   }));
-  return async () => {
+  return async (...parametres) => {
     const precedente = session;
     let courante = await ouvrir();
     if (courante.fin <= horloge()) {
@@ -141,7 +141,7 @@ export function creerLecteurDsm(env, projection, appeler, horloge = Date.now, { 
       }
       return promesse;
     };
-    try { return await projection(lire, env, horloge, courante.sensibles); }
+    try { return await projection(lire, env, horloge, courante.sensibles, ...parametres); }
     catch (e) {
       if (session === essai) session = null;
       if (e.message === 'Stockage DSM indisponible') throw e;

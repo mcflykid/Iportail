@@ -1097,7 +1097,7 @@ export function creerApplication(opts = {}) {
         return repondreJson(res, 200, donnees, { 'Cache-Control': 'no-store' });
       } catch { return repondreErreur(res, 503); }
     }
-    const carteServeur = /^\/admin\/api\/prive\/serveur\/(nexus|synology|freebox)$/.exec(chemin)?.[1];
+    const carteServeur = /^\/admin\/api\/prive\/serveur\/(nexus|synology(?:\/baies)?|freebox)$/.exec(chemin)?.[1];
     const carteEnedis = chemin === '/admin/api/prive/enedis';
     if ((carteServeur || carteEnedis) && req.method === 'GET') {
       try {
