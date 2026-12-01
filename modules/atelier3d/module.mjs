@@ -7,6 +7,7 @@ import { join, resolve } from 'node:path';
 import { setTimeout as attendre } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { pipeline } from 'node:stream/promises';
+import { isDeepStrictEqual } from 'node:util';
 import { repondreJson, repondreErreur, lireJson } from '../../server/securite.js';
 import { ACTIONS_FILAMENT, ACTIONS_REGLAGE_ACE, choixBobineAdmis, ControleCommandes, emplacementAdmis, LANCEMENTS, SAISIES } from './commandes.mjs';
 import { SDK_AGORA, servirCameraAgora, VISIONNEUSE_AGORA } from './camera-agora.mjs';
@@ -245,9 +246,11 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
   async function installerCertificats() {
     const volume = volumeAtelier();
     migrer();
-    const actuel = lireMateriel();
+    const actuel = coffreAtelier3d.lire();
     const item = await telechargerMateriel(python, environnement(volume), actuel?.profil);
     if (!item.mqtt || !item.profil || ferme) throw new Error('Installation indisponible');
+    // Un import a pu écrire dans le coffre pendant le téléchargement.
+    if (!isDeepStrictEqual(coffreAtelier3d.lire(), actuel)) return null;
     coffreAtelier3d.ecrire(item);
     if (JSON.stringify(coffreAtelier3d.relire()) !== JSON.stringify(item)) throw new Error('Installation indisponible');
 
@@ -551,8 +554,7 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
       canalInstallation = ouvrirInstallationLocale(dossierDonnees, async () => {
         const enCours = demanderInstallation();
         if (!enCours) return 409;
-        await enCours;
-        return 200;
+        return (await enCours) === null ? 409 : 200;
       }).catch(() => { journal('[atelier3d] Canal d’installation local indisponible.'); });
       return canalInstallation;
     },
@@ -686,7 +688,9 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
         const enCours = demanderInstallation();
         if (!enCours) return repondreErreur(res, 409);
         try {
-          return repondreJson(res, 200, { installee_le: await enCours }, cache);
+          const installee_le = await enCours;
+          if (installee_le === null) return repondreErreur(res, 409, 'Le matériel a changé pendant le téléchargement.');
+          return repondreJson(res, 200, { installee_le }, cache);
         } catch {
           return repondreJson(res, 503, { erreur: 'Installation des certificats indisponible.' }, cache);
         }
