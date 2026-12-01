@@ -1600,7 +1600,16 @@ export function creerFenetre(ctx) {
       courante = section;
       // Les sous-pages dynamiques restent accessibles par la navigation interne ou la reprise d’une fenêtre réduite.
       notificationCourante = sourceReduite ?? (section === 'notifications' && titreNotification(sousPage, null) ? sousPage : null);
-      appCourante = null; conteneurOuvert = null; detailOuvert = section !== 'general'; recherche = ''; ouverte = true;
+      appCourante = null;
+      conteneurOuvert = null;
+      if (section === 'conteneurs' && sousPage) {
+        const m = ctx.modele(), config = Object.hasOwn(m.widgets, sousPage) ? m.widgets[sousPage].config : null;
+        const entrees = entreesConteneurs(m).flatMap(([, liste]) => liste);
+        const source = config?.appareil || config?.service || config?.machine;
+        conteneurOuvert = (entrees.find(({ id }) => id === sousPage) ||
+          (source && entrees.find(entree => entree.source === source)))?.id ?? null;
+      }
+      detailOuvert = section !== 'general'; recherche = ''; ouverte = true;
       fondFerme = false; animerOuverture = true; afficher();
       if (!racine.open) commandes.montrer();
       racine.querySelector(etroit() && !detailOuvert ? '.ios-navigation-haut input' : '.ios-titre-barre, .informations-titre-barre')?.focus({ preventScroll: true });
