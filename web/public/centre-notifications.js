@@ -175,7 +175,7 @@ function pastille(nombre) {
 
 // Plus de cloche dans la barre d'état (décision du propriétaire, 25 novembre 2026) : le centre s'ouvre depuis la tuile
 // « Notifications » du Centre de contrôle, à côté de « Réglages ». `surCompte` reçoit le nombre de notifications non lues.
-export function installerCentreNotifications({ surCompte } = {}) {
+export function installerCentreNotifications({ surCompte, ouvrirIncident } = {}) {
   const liste = el('div', { classe: 'notifications-liste' });
   const statut = el('p', { classe: 'notifications-statut', role: 'status' });
 
@@ -218,8 +218,11 @@ export function installerCentreNotifications({ surCompte } = {}) {
     void modifier('effacer', { ids: elements.map((e) => e.id) });
   }
 
-  function selectionner(entree) {
+  function selectionner(entree, source = document.activeElement) {
     if (!entree.lu) void modifier('lire', { id: entree.id });
+    if (entree.incident && ouvrirIncident?.(entree, source, () => {
+      if (panneau.open) liste.querySelector(`[data-notification="${CSS.escape(String(entree.id))}"]`)?.focus({ preventScroll: true });
+    })) return;
     const cible = destination(entree);
     if (cible) {
       if (panneau.open) panneau.close();
@@ -246,9 +249,10 @@ export function installerCentreNotifications({ surCompte } = {}) {
     const boutonCarte = el('button', { type: 'button', classe: 'notification-carte',
       'data-notification': entree.id, 'data-focus-notification': 'carte-' + entree.id,
       'aria-expanded': pile ? 'false' : null,
+      'aria-haspopup': !pile && entree.incident ? 'dialog' : null,
       'aria-label': [pile ? pile + ' notifications de ' + nom : nom, entree.titre, entree.texte,
         gravite, anciennete(entree.date, maintenant), entree.lu ? '' : 'Non lue'].filter(Boolean).join(', '),
-      onclick: () => pile ? ouvrirPile() : selectionner(entree) },
+      onclick: (e) => pile ? ouvrirPile() : selectionner(entree, e.currentTarget) },
       pictogramme(entree, pile), texteCarte(entree, nom !== entree.titre),
       el('span', { classe: 'notification-reperes' }, horodatage(entree.date, maintenant),
         el('span', { classe: 'notification-gravite', 'data-gravite': entree.gravite, texte: gravite }),

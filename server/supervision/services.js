@@ -38,6 +38,12 @@ function avecBase(fichier, action) {
         service TEXT PRIMARY KEY, cle TEXT NOT NULL, date INTEGER NOT NULL,
         etat TEXT NOT NULL, dernierSucces INTEGER
       ) STRICT;
+      CREATE TABLE IF NOT EXISTS suivi_services_incidents (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, service TEXT NOT NULL, cle TEXT NOT NULL,
+        debut INTEGER NOT NULL, date INTEGER NOT NULL, resolution INTEGER
+      ) STRICT;
+      CREATE INDEX IF NOT EXISTS suivi_services_incident_actif
+        ON suivi_services_incidents(service, cle, id DESC) WHERE resolution IS NULL;
       CREATE TABLE IF NOT EXISTS suivi_sauvegardes_alertes (source TEXT PRIMARY KEY) STRICT;
       CREATE TABLE IF NOT EXISTS suivi_sauvegardes (
         source TEXT NOT NULL, id TEXT NOT NULL, date INTEGER NOT NULL, observe INTEGER NOT NULL,
@@ -79,7 +85,16 @@ function releverService(db, { id, cle, mesure, ms }, date, notifier) {
   let consecutifs = panne !== actif ? 1 : 0;
   if (consecutifs && etat?.date === date - PAS_SERVICES) consecutifs += etat.consecutifs;
   const confirme = consecutifs >= 2;
-  if (confirme) notifier('service-' + id, panne ? 'incident' : 'retabli');
+  let incident;
+  if (confirme && panne) {
+    incident = Number(db.prepare('INSERT INTO suivi_services_incidents (service, cle, debut, date) VALUES (?, ?, ?, ?)')
+      .run(id, cle, date - PAS_SERVICES, date).lastInsertRowid);
+  } else if (actif) {
+    incident = db.prepare(`UPDATE suivi_services_incidents SET date=?, resolution=?
+      WHERE id=(SELECT id FROM suivi_services_incidents WHERE service=? AND cle=? AND resolution IS NULL ORDER BY id DESC LIMIT 1)
+      RETURNING id`).get(date, confirme ? date : null, id, cle)?.id;
+  }
+  if (confirme) notifier('service-' + id, panne ? 'incident' : 'retabli', incident);
   db.prepare('INSERT OR REPLACE INTO suivi_services_etats VALUES (?, ?, ?, ?, ?)')
     .run(id, cle, date, Number(confirme ? panne : actif), confirme ? 0 : consecutifs);
 }
@@ -205,17 +220,18 @@ export function creerSuiviServices({ fichier, sondes, lireSauvegardes, horloge =
     ]);
     avecBase(fichier, (db) => {
       const centre = creerCentreNotifications(db);
-      const notifier = (type, variante) => {
+      const notifier = (type, variante, incident) => {
         const gravite = graviteNotification(type, variante);
         const choix = choixNotification(reglages(), type, {}, { gravite, date: maintenant });
         const evenement = { type, variante, gravite, date: maintenant, banniere: choix.banniere };
-        if (entreeAuCentre(choix)) centre.ajouter(evenement);
+        if (entreeAuCentre(choix)) centre.ajouter({ ...evenement, incident });
         noterDiscord?.(db, evenement);
       };
       transaction(db, () => {
         if (aRelever && dernierCreneau(db, 'services') < date) {
           for (const releve of releves) releverService(db, releve, date, notifier);
           db.prepare('DELETE FROM suivi_services_releves WHERE date <= ?').run(date - SEMAINE);
+          db.prepare('DELETE FROM suivi_services_incidents WHERE date <= ?').run(date - DERNIERE_LECTURE);
           marquerCreneau(db, 'services', date);
         }
         if (aVerifier && dernierCreneau(db, 'sauvegardes') < dateSauvegardes) {
@@ -232,6 +248,17 @@ export function creerSuiviServices({ fichier, sondes, lireSauvegardes, horloge =
   }
   return {
     relever,
+    lireIncident(service, id) {
+      if (!existsSync(fichier)) return null;
+      const db = new DatabaseSync(fichier, { readOnly: true });
+      try {
+        db.exec('PRAGMA busy_timeout = 1000');
+        if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='suivi_services_incidents'").get()) return null;
+        const incident = db.prepare('SELECT debut, date, resolution FROM suivi_services_incidents WHERE service=? AND id=? AND date>?')
+          .get(service, id, horloge() - DERNIERE_LECTURE);
+        return incident ? { ...incident } : null;
+      } finally { db.close(); }
+    },
     lireFiche(id) {
       if (id === 'homeassistant' || !Object.hasOwn(SERVICES_SUIVIS, id)) return null;
       const fiche = { id, nom: SERVICES_SUIVIS[id], etat: 'non-configure', date: null, dernierSucces: null };

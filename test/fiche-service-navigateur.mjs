@@ -28,7 +28,7 @@ try {
   d.widgets[widget] = { type: 'lecture', label: libelle, config: {} };
   d.pages = [{ id: 'recette-service', prive: false, elements: [{ id: widget, type: 'widget', col: 0, lig: 0, w: 4, h: 2 }] }];
   await writeFile(join(dossier, 'disposition.json'), JSON.stringify(d));
-  let date = Math.floor(Date.now() / PAS_SERVICES) * PAS_SERVICES - PAS_SERVICES;
+  let date = Math.floor(Date.now() / PAS_SERVICES) * PAS_SERVICES - 2 * PAS_SERVICES;
   let statut = 200;
   const appelerHttp = async (url, options) => new Response(null, {
     status: new URL(url).hostname === 'plex.example' && options?.method === 'HEAD' ? statut : 404,
@@ -39,6 +39,9 @@ try {
   const succes = date;
   date += PAS_SERVICES;
   statut = 403;
+  await suivi.relever();
+  const debutIncident = date;
+  date += PAS_SERVICES;
   await suivi.relever();
   application = creerApplication({ dossierDonnees: dossier, env, appelerHttp, horlogeSupervision: () => date,
     journal(message) { code ??= message.match(/Code d'installation .* : ([A-Z0-9-]+)$/)?.[1]; },
@@ -97,6 +100,22 @@ try {
       await page.keyboard.press('Escape');
       await expect(fiche).toHaveCount(0);
       await expect(carte).toBeFocused();
+      if (verifierActualisation) {
+        await page.locator('#bouton-centre-controle').click();
+        await page.locator('#centre-controle [data-tuile="notifications"]').click();
+        const centre = page.locator('#centre-notifications');
+        const alerte = centre.locator('[data-notification][aria-haspopup="dialog"]').first();
+        await alerte.tap();
+        const historique = fiche.getByRole('heading', { name: 'Incident', exact: true }).locator('..');
+        await expect(historique.locator('time').first()).toHaveAttribute('datetime', new Date(debutIncident).toISOString());
+        await expect(historique.getByText('Non confirmée')).toBeVisible();
+        date += PAS_SERVICES;
+        await suivi.relever();
+        await page.clock.fastForward(61_000);
+        await expect(historique.locator('time').last()).toHaveAttribute('datetime', new Date(date).toISOString());
+        assert.ok(await fiche.evaluate((e) => e.scrollWidth <= e.clientWidth + 1));
+        await page.screenshot({ animations: 'disabled', path: join(images, 'incident-telephone.png') });
+      }
       assert.deepEqual(erreurs, []);
       console.log(width + '×' + height + ' ' + colorScheme + ' OK');
     } finally { await contexte.close(); }

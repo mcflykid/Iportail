@@ -979,13 +979,18 @@ export function creerApplication(opts = {}) {
         res.setHeader('Allow', 'GET');
         return repondreErreur(res, 405);
       }
-      if (parametres.size) return repondreErreur(res, 400);
+      const idIncident = parametres.get('incident');
+      if (parametres.size && (!ficheService || parametres.size !== 1 || !/^[1-9]\d{0,14}$/.test(idIncident ?? '')))
+        return repondreErreur(res, 400);
       try {
         const cache = { 'Cache-Control': 'no-store' };
         if (!ficheService) return repondreJson(res, 200, suiviServices.lire(), cache);
         const fiche = suiviServices.lireFiche(ficheService);
         if (!fiche) return repondreErreur(res, 404);
-        return repondreJson(res, 200, { ...fiche, cartes: cartesDuService(stockage.lire(), ficheService) }, cache);
+        const incident = idIncident ? suiviServices.lireIncident(ficheService, Number(idIncident)) : null;
+        if (idIncident && !incident) return repondreErreur(res, 404);
+        return repondreJson(res, 200, { ...fiche, cartes: cartesDuService(stockage.lire(), ficheService),
+          ...(incident && { incident }) }, cache);
       }
       catch { return repondreErreur(res, 503); }
     }
