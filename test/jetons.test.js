@@ -130,3 +130,11 @@ test('aucune nouvelle couleur, aucun nouveau flou ni rayon écrits en dur dans l
   assert.deepEqual(depassements, [], 'Utilisez les jetons de web/public/jetons.css. Après une baisse : node outils/inventaire-css.mjs --ecrire');
   assert.equal(actuel['public/jetons.css'], undefined, 'jetons.css est la source des valeurs');
 });
+
+test('les commandes pleines de Réglages gardent un texte et une coche lisibles', () => {
+  const css = lire('web/admin/fenetre-reglages.css');
+  assert.match(css, /\.ios-choix-visuel > input:checked \{[^}]*background: var\(--accent-plein\);/);
+  assert.match(css, /\.ios-choix-visuel > input:checked::after \{[^}]*border: solid var\(--sur-accent-plein\);/);
+  assert.match(css, /\.ios-segment\.actif \{[^}]*background: var\(--accent-plein\); color: var\(--sur-accent-plein\);/);
+});
+
