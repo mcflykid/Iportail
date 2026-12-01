@@ -103,6 +103,7 @@ try {
         attenteDepot = null;
         let attentePrevol;
         const fileAttente = [];
+        let attenteFile, attenteModificationFile, retraitFileEnPanne = false;
         const entreeFile = new Map([[id, { reference: '6'.repeat(32), nom: '<Plateau>.gcode' }],
           [autreCloud, { reference: '7'.repeat(32), nom: 'Deuxième page.gcode' }]]);
         let dateAlerte = recent, episodesThermiques = [];
@@ -180,6 +181,7 @@ try {
           }
           if (action === 'file-attente') {
             assert.deepEqual(Object.fromEntries(url.searchParams), { imprimante: id });
+            if (attenteFile) await attenteFile;
             return route.fulfill({ json: { imprimante: id, entrees: fileAttente } });
           }
           if (action === 'commandes/journal') return route.fulfill({ json: { actives: commandesActives, journal: journalCommandes } });
@@ -293,6 +295,7 @@ try {
           const corps = requete.postData() ? requete.postDataJSON() : null;
           ecritures.push([action, corps]);
           if (action === 'file-attente/modifier') {
+            if (attenteModificationFile) await attenteModificationFile;
             assert.equal(corps.imprimante, id);
             if (corps.action === 'ajouter') {
               const entree = entreeFile.get(corps.reference);
@@ -394,7 +397,10 @@ try {
               'arreter-sechage': 'ARRÊTER LE SÉCHAGE', charger: 'CHARGER', decharger: 'DÉCHARGER' }[preparerCommande];
             assert.deepEqual(corps, { jeton: 'd'.repeat(32), ...(saisie ? { saisie } : {}) });
             if (bloquerJournal) return route.fulfill({ status: 503, json: { erreur: 'journal_indisponible' } });
-            if (preparerCommande === 'lancer-file-attente') fileAttente.shift();
+            if (preparerCommande === 'lancer-file-attente') {
+              if (retraitFileEnPanne) fileAttente[0] = { ...fileAttente[0], a_verifier: true };
+              else fileAttente.shift();
+            }
             phaseCommande = { pause: 'en_pause', reprise: 'en_cours', arreter: 'arretee',
               lancer: 'telechargement' }[preparerCommande] ?? phaseCommande;
             if (preparerCommande === 'secher') sechageAce = 'en_cours';
@@ -403,7 +409,8 @@ try {
               operationFilament = { action: preparerCommande, emplacement: 1, phase: 'attente' };
             }
             journalCommandes.unshift({ action: preparerCommande, date: Date.parse(maintenant), resultat: 'acceptee' });
-            return route.fulfill({ json: { resultat: 'acceptee' } });
+            return route.fulfill({ json: { resultat: preparerCommande === 'lancer-file-attente' && retraitFileEnPanne
+              ? 'acceptee_retrait_incomplet' : 'acceptee' } });
           }
           if (action === 'certificats') {
             await new Promise(ok => setTimeout(ok, 200));
@@ -1037,10 +1044,25 @@ try {
         await ouvrirDossierUsb.waitFor();
         await source.selectOption('cloud');
         const panneauFile = vueStockage.locator('details.atelier3d-file-attente');
-        await activer(panneauFile.locator('summary'));
+        const ajouterPlateau = vueStockage.getByRole('button', { name: 'Ajouter <Plateau>.gcode à la file d’attente' });
+        await ajouterPlateau.waitFor();
+        const lectureFile = Promise.withResolvers();
+        attenteFile = lectureFile.promise;
+        try {
+          await activer(panneauFile.locator('summary'));
+          await panneauFile.getByText('Lecture de la file…').waitFor();
+          assert.equal(await ajouterPlateau.isDisabled(), true);
+        } finally { lectureFile.resolve(); attenteFile = null; }
         await panneauFile.getByText('La file d’attente est vide.').waitFor();
+        assert.equal(await ajouterPlateau.isEnabled(), true);
         const avantFile = ecritures.filter(([a]) => a === 'commandes/confirmer').length;
-        await activer(vueStockage.getByRole('button', { name: 'Ajouter <Plateau>.gcode à la file d’attente' }));
+        const modificationFile = Promise.withResolvers();
+        attenteModificationFile = modificationFile.promise;
+        try {
+          await activer(ajouterPlateau);
+          await panneauFile.getByText('Mise à jour de la file…').waitFor();
+          assert.equal(await ajouterPlateau.isDisabled(), true);
+        } finally { modificationFile.resolve(); attenteModificationFile = null; }
         await panneauFile.getByText('<Plateau>.gcode', { exact: true }).waitFor();
         await activer(vueStockage.getByRole('button', { name: 'Suivante', exact: true }));
         await activer(vueStockage.getByRole('button', { name: 'Ajouter Deuxième page.gcode à la file d’attente' }));
@@ -1068,6 +1090,17 @@ try {
         fileAttente.push(entreeFile.get(autreCloud));
         await activer(panneauFile.locator('summary'));
         await premierFichier.filter({ hasText: 'Deuxième page.gcode' }).waitFor();
+        retraitFileEnPanne = true;
+        const prochaine = panneauFile.getByRole('button', { name: 'Préparer la prochaine impression', exact: true });
+        await activer(prochaine);
+        await lancement.getByText('File d’attente Cloud', { exact: true }).waitFor();
+        await activer(lancement.getByText('Le plateau est dégagé et les bobines indiquées sont prêtes.'));
+        await confirmerSaisie.fill('PLATEAU DÉGAGÉ');
+        await confirmerSaisie.press('Enter');
+        await vueStockage.getByText('Demande reçue par Anycubic. Le retrait de la file a échoué.', { exact: true }).waitFor();
+        await panneauFile.getByText('Envoi à vérifier', { exact: true }).waitFor();
+        assert.equal(await prochaine.isDisabled(), true);
+        assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, avantFile + 2);
         await page.keyboard.press('Escape');
         assert.equal(await boutonCloud.evaluate(n => n === document.activeElement), true);
         phaseCommande = 'telechargement';

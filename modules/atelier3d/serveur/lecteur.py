@@ -852,7 +852,8 @@ class Suivi:
             else:
                 file = await asyncio.to_thread(self.file_attente.lire, cle)
             return {"imprimante": imprimante, "entrees": [
-                {"reference": entree["reference"], "nom": entree["fichier"][3]} for entree in file["entrees"]]}
+                {"reference": entree["reference"], "nom": entree["fichier"][3],
+                 **({"a_verifier": True} if entree.get("a_verifier") else {})} for entree in file["entrees"]]}
 
     def contexte_stockage_imprimante(self):
         imprimante = self.cible_en_ligne()
@@ -1306,7 +1307,7 @@ class Suivi:
             raise ValueError("File d’attente indisponible")
         file = await asyncio.to_thread(self.file_attente.lire, cle)
         entree = next(iter(file["entrees"]), None)
-        if not entree or entree["reference"] != reference:
+        if not entree or entree["reference"] != reference or entree.get("a_verifier"):
             raise ValueError("Prochaine impression modifiée")
         fichier = tuple(entree["fichier"])
         dossier = fichier[2]
@@ -1325,7 +1326,7 @@ class Suivi:
         plan, projet = await self.prevol_fichier_cloud(fichier)
         identite = [id(self.client), cle, file["revision"], fichier, projet]
         preuve = self.preuve_lancement_source(LANCEMENT_FILE_ATTENTE, reference, identite, plan, self.sel_catalogue)
-        return fichier[0], plan, preuve
+        return fichier[0], {**plan, "revision_file": file["revision"]}, preuve
 
     async def preparer_lancement_cloud(self, reference):
         async with self.lock:
@@ -1408,6 +1409,17 @@ class Suivi:
             except Exception:
                 return {}
 
+    async def terminer_envoi_file(self, cle, reference, resultat):
+        if resultat in ("acceptee", "rejetee"):
+            try:
+                action = "retirer" if resultat == "acceptee" else "liberer"
+                await asyncio.to_thread(self.file_attente.modifier, cle, action, reference)
+            except (OSError, ValueError):
+                logging.warning("Impossible de finaliser l’entrée de la file d’attente.")
+                if resultat == "acceptee":
+                    return "acceptee_retrait_incomplet"
+        return resultat
+
     async def lancer_cloud(self, ordre):
         async with self.lock:
             expire = ordre.get("expireA")
@@ -1435,21 +1447,30 @@ class Suivi:
                 await self.client._cloud_request_budget.acquire()
             except Exception:
                 return "rejetee"
-            if (not self.lancement_disponible() or time.monotonic() - verifie > 5
-                    or time.time() * 1000 >= expire or
-                    (self.contexte_stockage_imprimante() if source else self.contexte_historique()) != contexte):
+            def prevol_valide():
+                actuel = self.contexte_stockage_imprimante() if source else self.contexte_historique()
+                return (self.lancement_disponible() and time.monotonic() - verifie <= 5
+                        and time.time() * 1000 < expire and actuel == contexte)
+
+            if not prevol_valide():
                 return "rejetee"
+            if cle_file:
+                try:
+                    # Même après une coupure, l’entrée reste bloquée dès la première tentative.
+                    await asyncio.to_thread(self.file_attente.modifier, cle_file, "reserver", ordre["reference"],
+                                            revision=plan["revision_file"])
+                except (OSError, ValueError):
+                    return "rejetee"
+                if not prevol_valide():
+                    return await self.terminer_envoi_file(cle_file, ordre["reference"], "rejetee")
             self.derniers_lancements[imprimante] = time.monotonic()
             try:
                 if source:
                     return await transmettre_lancement_stockage(self.entetes_pilotage(), imprimante, source, fichier,
                                                                 plan["correspondances"])
                 resultat = await transmettre_lancement(self.entetes_pilotage(), imprimante, fichier, plan["correspondances"])
-                if resultat == "acceptee" and cle_file:
-                    try:
-                        await asyncio.to_thread(self.file_attente.modifier, cle_file, "retirer", ordre["reference"])
-                    except (OSError, ValueError):
-                        logging.warning("Impossible de retirer l’entrée acceptée de la file d’attente.")
+                if cle_file:
+                    return await self.terminer_envoi_file(cle_file, ordre["reference"], resultat)
                 return resultat
             except AnycubicRateLimited as erreur:
                 self.client._cloud_request_budget.defer(erreur.retry_after)

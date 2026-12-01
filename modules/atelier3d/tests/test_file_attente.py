@@ -66,6 +66,53 @@ class StockageFileAttente(unittest.TestCase):
 
 
 class LancementFileAttente(unittest.IsolatedAsyncioTestCase):
+    async def test_un_envoi_exige_un_marqueur_durable_et_un_retrait_incomplet_bloque_la_reprise(self):
+        cible = "a" * 32
+        fichiers = [{"id": 41, "gcode_id": 17, "is_folder": 0, "folder_id": 0, "old_filename": "cube.gcode"}]
+        for action_en_echec in ("reserver", "retirer"):
+            with self.subTest(action=action_en_echec), tempfile.TemporaryDirectory() as dossier:
+                stockage = FileAttente(Path(dossier))
+                suivi = Suivi(None, file_attente=stockage)
+                suivi.client = SimpleNamespace(anycubic_auth=SimpleNamespace(api_user_id=31), revision=0,
+                                               _cloud_request_budget=SimpleNamespace(acquire=AsyncMock()))
+                suivi.etat, suivi.selection, suivi.cible = "disponible", cible, (12, None)
+                suivi.releves.machine["statut"] = {"valeur": "au_repos"}
+                suivi.entetes_pilotage = lambda: {}
+                suivi.lire_machine_pour_prevol = AsyncMock(return_value=(CIBLE, DETAIL))
+                cle = suivi.cle_thermique()
+                entree = stockage.modifier(cle, "ajouter", fichier=(41, 17, 0, "cube.gcode"), page=1)["entrees"][0]
+                reference = entree["reference"]
+
+                async def lire(_fonction, endpoint, **_donnees):
+                    return fichiers if endpoint == FICHIERS_DOSSIER_CLOUD else GCODE
+
+                suivi.lire_cloud_bornee = lire
+                action = "lancer-file-attente"
+                plan = await suivi.preparer_lancement_source(action, reference)
+                ordre = {"action": action, "imprimante": cible, "reference": reference,
+                         "preuve": plan["preuve"], "expireA": round(time.time() * 1000) + 59_000}
+                modifier = stockage.modifier
+
+                def ecriture(cle, action, *args, **kwargs):
+                    if action == action_en_echec:
+                        raise OSError("Disque fictif indisponible")
+                    return modifier(cle, action, *args, **kwargs)
+
+                with patch.object(stockage, "modifier", side_effect=ecriture), patch(
+                    "lecteur.transmettre_lancement", new_callable=AsyncMock, return_value="acceptee"
+                ) as envoyer:
+                    resultat = await suivi.lancer_cloud(ordre)
+                    if action_en_echec == "reserver":
+                        self.assertEqual(resultat, "rejetee")
+                        envoyer.assert_not_awaited()
+                    else:
+                        self.assertEqual(resultat, "acceptee_retrait_incomplet")
+                        envoyer.assert_awaited_once()
+                        suivi.file_attente = FileAttente(Path(dossier))
+                        vue = await suivi.gerer_file_attente(cible)
+                        self.assertEqual(vue["entrees"][0]["a_verifier"], True)
+                        self.assertEqual(await suivi.preparer_lancement_source(action, reference), {})
+
     async def test_prevol_frais_revocable_et_retrait_apres_acceptation(self):
         with tempfile.TemporaryDirectory() as dossier:
             suivi = Suivi(None, file_attente=FileAttente(Path(dossier)))
