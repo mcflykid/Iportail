@@ -17,10 +17,11 @@ for (const [libelle, rel, attendu] of [['racine implicite', undefined, []], ['ra
   test('chemin canonique · ' + libelle, () => assert.deepEqual(segments(rel), attendu));
 }
 test('les aperçus conservent les types autorisés et les contenus actifs se téléchargent', async (t) => {
-  const racine = await mkdtemp(join(tmpdir(), 'nexus-fichiers-'));
-  t.after(() => rm(racine, { recursive: true, force: true }));
-  const donnees = join(racine, 'donnees');
-  await mkdir(donnees);
+  const dossier = await mkdtemp(join(tmpdir(), 'nexus-fichiers-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  const racine = join(dossier, 'partage');
+  const donnees = join(dossier, 'donnees');
+  await Promise.all([mkdir(racine), mkdir(donnees)]);
   const fichiers = creerFichiers({ racine, dossierDonnees: donnees });
   for (const [fichier, mime, mode] of [['fiction.html', 'application/octet-stream', 'attachment'],
     ['dessin.svg', 'application/octet-stream', 'attachment'], ['notice.txt', 'text/plain', 'inline'],
