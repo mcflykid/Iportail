@@ -26,6 +26,7 @@ test('les routes conteneurs vérifient la session, le nom, la méthode et la pro
   let maintenant = Date.now();
   t.mock.method(Date, 'now', () => maintenant);
   const proxy = createServer((req, res) => {
+    res.setHeader('X-Iportail-Docker-Proxy', '1');
     vus.push([req.method, req.url]);
     const donnees = req.url === '/containers/json?all=true'
       ? [{ Names: ['/' + NOM], State: 'running', Created: MAINTENANT - 500 }]
@@ -97,6 +98,7 @@ test('le résumé privé donne les noms réutilisables par la route du détail',
   const dossier = await mkdtemp('/tmp/nexus-resume-');
   const socket = join(dossier, 'proxy.sock');
   const proxy = createServer((req, res) => {
+    res.setHeader('X-Iportail-Docker-Proxy', '1');
     const donnees = req.url === '/containers/json?all=true'
       ? [{ Names: ['/' + NOM], State: 'running', Created: MAINTENANT - 500 }]
       : { Name: '/' + NOM, RestartCount: 4, State: { Status: 'running', Health: { Status: 'unhealthy' } } };
