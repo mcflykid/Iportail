@@ -129,6 +129,11 @@ export function creerPortabiliteCoffre(coffre, env) {
       if (!transportable(nom) || !coffre.nomValide(nom) || typeof valeur !== 'string' || !valeur || valeur !== valeur.trim()) throw archiveInvalide();
       if (Object.hasOwn(REGLAGES_PRIVES_COFFRE, nom) && !REGLAGES_PRIVES_COFFRE[nom].valider(valeur)) throw archiveInvalide();
       const precedente = lire(nom);
+      const historique = coffre.lireReglageHistorique?.(nom);
+      if (historique !== undefined && historique !== valeur) {
+        conflits.push(nom);
+        continue;
+      }
       if (CAMERA.test(nom)) {
         let adresse;
         try { adresse = adresseRtsp(valeur); } catch { throw archiveInvalide(); }

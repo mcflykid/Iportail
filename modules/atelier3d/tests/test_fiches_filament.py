@@ -11,6 +11,9 @@ from fiches_filament import FichesFilament, rapprochement
 from lecteur import application
 from releves import Releves, mesures_slot
 
+IMAGE = ("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8"
+         "AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC")
+
 
 class CoffreFictif:
     def __init__(self):
@@ -32,8 +35,7 @@ class Filaments(unittest.TestCase):
                 "temperature": 42, "heures": 3, **champs}
 
     def test_photo_rechargee_et_retiree(self):
-        image = ("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8"
-                 "AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC")
+        image = IMAGE
         with tempfile.TemporaryDirectory() as dossier:
             depot = FichesFilament(dossier)
             identifiant = depot.modifier({"action": "enregistrer", **self.fiche(photo=image)})
@@ -42,8 +44,7 @@ class Filaments(unittest.TestCase):
             self.assertIsNone(FichesFilament(dossier).lire()[0]["photo"])
 
     def test_reprise_portable_et_photo_conservee_dans_le_volume(self):
-        image = ("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8"
-                 "AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC")
+        image = IMAGE
         coffre = CoffreFictif()
         with tempfile.TemporaryDirectory() as dossier, tempfile.TemporaryDirectory() as cible:
             identifiant = FichesFilament(dossier).modifier({"action": "enregistrer", **self.fiche(photo=image)})
@@ -69,6 +70,36 @@ class Filaments(unittest.TestCase):
             self.assertEqual(depot.lire()[0]["photo"], image)
             depot.modifier({"action": "enregistrer", "id": identifiant, **self.fiche(photo=None)})
             self.assertFalse(photo.exists())
+
+    def test_une_photo_endommagee_laisse_la_fiche_modifiable(self):
+        coffre = CoffreFictif()
+        with tempfile.TemporaryDirectory() as dossier:
+            depot = FichesFilament(dossier, coffre=coffre)
+            identifiant = depot.modifier({"action": "enregistrer", **self.fiche(photo=IMAGE)})
+            photo, = list(Path(dossier).glob("filament-*.png"))
+            photo.write_bytes(b"fichier endommage fictif" * 8000)
+            self.assertIsNone(depot.lire()[0]["photo"])
+            depot.modifier({"action": "enregistrer", "id": identifiant, **self.fiche(photo=IMAGE)})
+            self.assertEqual(FichesFilament(dossier, coffre=coffre).lire()[0]["photo"], IMAGE)
+
+    def test_un_refus_enleve_uniquement_les_nouvelles_photos_sans_reference(self):
+        coffre = CoffreFictif()
+        with tempfile.TemporaryDirectory() as dossier:
+            depot = FichesFilament(dossier, coffre=coffre)
+            coffre.refuser = True
+            with self.assertRaises(OSError):
+                depot.modifier({"action": "enregistrer", **self.fiche(photo=IMAGE)})
+            self.assertFalse(list(Path(dossier).glob("filament-*.png")))
+            coffre.refuser = False
+
+            def reponse_perdue(contenu, empreinte):
+                CoffreFictif.ecrire(coffre, contenu, empreinte)
+                raise OSError("Réponse fictive perdue")
+
+            with patch.object(coffre, "ecrire", reponse_perdue), self.assertRaises(OSError):
+                depot.modifier({"action": "enregistrer", **self.fiche(photo=IMAGE)})
+            self.assertEqual(depot.lire()[0]["photo"], IMAGE)
+            self.assertEqual(len(list(Path(dossier).glob("filament-*.png"))), 1)
 
     def test_sku_prive_et_retrait(self):
         connu = mesures_slot({"edit_status": 0, "status": 5, "sku": "AHPLBK-105"}, "ACE Pro")

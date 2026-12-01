@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { creerApplication } from './serveur-fixture.mjs';
 import { creerCoffre } from '../server/prive/coffre.js';
 import { creerPortabiliteCoffre } from '../server/prive/coffre-portable.js';
+import { cheminsDonnees } from '../server/chemins-donnees.js';
 
 const nom = 'ATELIER3D_FICHES_FILAMENT';
 const phrase = 'Phrase fictive du transfert des filaments';
@@ -35,4 +36,24 @@ test('les préférences des filaments sont portables avec le module désactivé'
   try { assert.deepEqual(JSON.parse(Buffer.from(cible.lire(nom), 'base64')), etat); }
   finally { await app.arreterModules(); await app.supervision.arreter(); }
   assert.deepEqual((await portable.apercu(archive, phrase)).identiques, [nom]);
+});
+
+test('un fichier de fiches historique bloque un import même si l’Atelier est désactivé', async t => {
+  const source = creerCoffre({ dossier: volume(t), env: {} });
+  source.ecrire(nom, encoder(etat));
+  const { archive } = await creerPortabiliteCoffre(source, {}).exporter(phrase);
+  const dossier = volume(t);
+  const prive = join(cheminsDonnees(dossier).atelier, 'private');
+  mkdirSync(prive, { recursive: true, mode: 0o700 });
+  const fichier = join(prive, 'fiches-filament.json');
+  const contenu = JSON.stringify([{ ...etat.fiches[0], nom: 'Bobine locale fictive' }]);
+  writeFileSync(fichier, contenu, { mode: 0o600 });
+  const env = { MODULES_DESACTIVES: 'atelier3d' };
+  const coffre = creerCoffre({ dossier, env });
+  const portable = creerPortabiliteCoffre(coffre, env);
+  const plan = await portable.apercu(archive, phrase);
+  assert.deepEqual(plan.conflits, [nom]);
+  await assert.rejects(portable.importer(archive, phrase, plan.empreinte), /conflit/);
+  assert.equal(coffre.lire(nom), undefined);
+  assert.equal(readFileSync(fichier, 'utf8'), contenu);
 });

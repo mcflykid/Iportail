@@ -27,7 +27,7 @@ Au démarrage du rôle privé ou unique, Iportail reprend le fichier historique 
 
 ## Fiches de filament de l’Atelier 3D
 
-Quand l’Atelier est actif, son lecteur reprend les réglages des fiches de `private/fiches-filament.json`. Il vérifie d’abord les photos sur le volume, puis la relecture du coffre. Une reprise interrompue garde le JSON d’origine. Ce fichier est retiré après vérification. La fiche reste utilisable quand la photo manque.
+Quand l’Atelier est actif, son lecteur reprend les réglages des fiches de `private/fiches-filament.json`. Il vérifie d’abord les photos sur le volume, puis la relecture du coffre. Une reprise interrompue garde le JSON d’origine. Ce fichier est retiré après vérification. Une fiche reste modifiable si sa photo manque ou est endommagée. Si une installation de destination possède encore le JSON historique, l’aperçu signale un conflit, y compris si l’Atelier est désactivé.
 
 Pour revenir à l’image antérieure, restaurez une [sauvegarde du volume d’origine](sauvegarde-volume.md). Cette image retrouve les fiches et les photos d’avant la reprise dans le JSON d’origine.
 

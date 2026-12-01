@@ -7,6 +7,7 @@ import json
 import os
 import re
 import secrets
+from contextlib import contextmanager
 from pathlib import Path
 from threading import Lock
 
@@ -131,6 +132,15 @@ def photos_referencees(fiches):
     return {fichier_photo(f["id"], f["empreintePhoto"]) for f in fiches if f.get("empreintePhoto")}
 
 
+def supprimer_photos(dossier, noms):
+    for nom in noms:
+        try:
+            os.unlink(nom, dir_fd=dossier)
+            os.fsync(dossier)
+        except OSError:
+            pass
+
+
 class FichesFilament:
     def __init__(self, dossier, coffre=None):
         self.dossier = Path(dossier)
@@ -145,7 +155,23 @@ class FichesFilament:
             self.memoire = fiches_validees(json.loads(contenu) if contenu is not None else [], photo_historique)
         return self.memoire
 
-    def _preparer_coffre(self, dossier, fiches):
+    @contextmanager
+    def _ecriture_photos(self, dossier):
+        nouvelles = set()
+        try:
+            yield nouvelles
+        except (OSError, ValueError):
+            if nouvelles:
+                try:
+                    relu, _ = self.coffre.lire()
+                    document = {"v": 1, "fiches": []} if relu is None else json.loads(relu)
+                    if document.get("v") == 1 and isinstance(document.get("fiches"), list):
+                        supprimer_photos(dossier, nouvelles - photos_referencees(document["fiches"]))
+                except (OSError, ValueError, TypeError, AttributeError, KeyError):
+                    pass
+            raise
+
+    def _preparer_coffre(self, dossier, fiches, nouvelles):
         metadonnees = []
         for fiche in fiches:
             photo = fiche.get("photo")
@@ -155,7 +181,13 @@ class FichesFilament:
                 octets = base64.b64decode(photo, validate=True)
                 empreinte = hashlib.sha256(octets).hexdigest()
                 nom = fichier_photo(fiche["id"], empreinte)
-                if lire_fichier_prive(dossier, nom, TAILLE_PHOTO) is None:
+                try:
+                    actuelle = lire_fichier_prive(dossier, nom, TAILLE_PHOTO)
+                except (OSError, ValueError):
+                    actuelle = b""
+                if actuelle is None:
+                    nouvelles.add(nom)
+                if actuelle != octets:
                     remplacer_fichier_prive(dossier, nom, octets)
                 if lire_fichier_prive(dossier, nom, TAILLE_PHOTO) != octets:
                     raise OSError("Relecture de la photo impossible")
@@ -168,15 +200,16 @@ class FichesFilament:
         ancien = lire_fichier_prive(dossier, FICHIER, TAILLE_FICHIER)
         if ancien is not None:
             a_reprendre = fiches_validees(json.loads(ancien), photo_historique)
-            reprise, _ = self._preparer_coffre(dossier, a_reprendre)
-            if contenu is not None and json.loads(contenu) != json.loads(reprise):
-                raise OSError("Conflit avec les fiches historiques")
-            self.coffre.ecrire(reprise, empreinte)
-            contenu, empreinte = self.coffre.lire()
-            if contenu != reprise or lire_fichier_prive(dossier, FICHIER, TAILLE_FICHIER) != ancien:
-                raise OSError("Relecture des fiches impossible")
-            os.unlink(FICHIER, dir_fd=dossier)
-            os.fsync(dossier)
+            with self._ecriture_photos(dossier) as nouvelles:
+                reprise, _ = self._preparer_coffre(dossier, a_reprendre, nouvelles)
+                if contenu is not None and json.loads(contenu) != json.loads(reprise):
+                    raise OSError("Conflit avec les fiches historiques")
+                self.coffre.ecrire(reprise, empreinte)
+                contenu, empreinte = self.coffre.lire()
+                if contenu != reprise or lire_fichier_prive(dossier, FICHIER, TAILLE_FICHIER) != ancien:
+                    raise OSError("Relecture des fiches impossible")
+                os.unlink(FICHIER, dir_fd=dossier)
+                os.fsync(dossier)
         if contenu is None:
             return [], empreinte
         if self.memoire is not None and self.empreinte_memoire == empreinte:
@@ -191,11 +224,12 @@ class FichesFilament:
             if cle is not None:
                 if not isinstance(cle, str) or not re.fullmatch(r"[a-f0-9]{64}", cle):
                     raise ValueError("Photo invalide")
-                octets = lire_fichier_prive(dossier, fichier_photo(fiche["id"], cle), TAILLE_PHOTO)
-                if octets is not None:
-                    if hashlib.sha256(octets).hexdigest() != cle:
-                        raise ValueError("Photo invalide")
-                    photo = photo_png(base64.b64encode(octets).decode("ascii"))
+                try:
+                    octets = lire_fichier_prive(dossier, fichier_photo(fiche["id"], cle), TAILLE_PHOTO)
+                    if octets is not None and hashlib.sha256(octets).hexdigest() == cle:
+                        photo = photo_png(base64.b64encode(octets).decode("ascii"))
+                except (OSError, ValueError):
+                    pass
             return {"photo": photo, "empreintePhoto": cle}
 
         self.memoire = fiches_validees(document.get("fiches"), lire_photo)
@@ -248,12 +282,8 @@ class FichesFilament:
                 remplacer_fichier_prive(dossier, FICHIER, contenu)
                 self.memoire = fiches
             else:
-                contenu, metadonnees = self._preparer_coffre(dossier, fiches)
-                self.coffre.ecrire(contenu, empreinte)
-                for nom in anciennes_photos - photos_referencees(metadonnees):
-                    try:
-                        os.unlink(nom, dir_fd=dossier)
-                        os.fsync(dossier)
-                    except OSError:
-                        pass
+                with self._ecriture_photos(dossier) as nouvelles:
+                    contenu, metadonnees = self._preparer_coffre(dossier, fiches, nouvelles)
+                    self.coffre.ecrire(contenu, empreinte)
+                supprimer_photos(dossier, anciennes_photos - photos_referencees(metadonnees))
             return identifiant
