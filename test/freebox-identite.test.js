@@ -1,0 +1,36 @@
+// Identité de Freebox (étude iportail-7, fiche 6) : rouge réseau sur le socle iOS commun,
+// et un Aperçu qui répond d’abord à « la connexion marche-t-elle, à quel débit ? ».
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { resumeConnexion } from '../modules/freebox/portail/freebox-resume.js';
+
+const css = readFileSync(new URL('../modules/freebox/portail/freebox.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const luminance = (hex) => [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16) / 255)
+  .map((c) => (c <= .03928 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4)).reduce((t, c, i) => t + c * [.2126, .7152, .0722][i], 0);
+const ratio = (a, b) => { const [x, y] = [luminance(a), luminance(b)].sort((m, n) => n - m); return (x + .05) / (y + .05); };
+
+test('l’Aperçu écrit l’état de la connexion et les débits de réception et d’émission', () => {
+  const resume = (etat, bas, haut) => ({ resume: { mesures: [{ libelle: 'État', valeur: etat }, { libelle: 'Débit ↓', valeur: bas }, { libelle: 'Débit ↑', valeur: haut }] } });
+  assert.deepEqual(resumeConnexion(resume('En ligne', 12_400_000, 1_800_000)),
+    { etat: 'Connexion active', ton: 'ok', reception: '12,4 Mo/s', emission: '1,8 Mo/s' });
+  assert.deepEqual(resumeConnexion(resume('Hors ligne', 0, 0)),
+    { etat: 'Connexion coupée', ton: 'erreur', reception: '0 o/s', emission: '0 o/s' });   // zéro mesuré, pas absent
+  assert.equal(resumeConnexion(resume('Connexion', null, null)).etat, 'Connexion en cours');
+  // Donnée absente ou inattendue : rien n’est inventé.
+  assert.deepEqual(resumeConnexion({}), { etat: 'État indisponible', ton: 'inconnu', reception: '—', emission: '—' });
+  assert.equal(resumeConnexion(resume('<b>Inconnu</b>', -1, 'x')).etat, 'État indisponible');
+});
+
+test('Freebox porte le rouge réseau de son étude, lisible en clair et en sombre, avec une barre de 56 px', () => {
+  const clair = /\.freebox-fenetre \{[^}]*--fb-accent:\s*(#[0-9a-f]{6})/.exec(css)?.[1];
+  const sombre = /body\.sombre \.freebox-fenetre \{[^}]*--fb-accent:\s*(#[0-9a-f]{6})/.exec(css)?.[1];
+  assert.equal(clair, '#9b3d41');
+  assert.equal(sombre, '#ffabb1');
+  for (const s of ['#ffffff', '#f2f2f7']) assert.ok(ratio(clair, s) >= 4.5, `clair sur ${s}`);
+  for (const s of ['#1c1c1e', '#2c2c2e']) assert.ok(ratio(sombre, s) >= 4.5, `sombre sur ${s}`);
+  assert.match(css, /\.freebox-entete \{[^}]*min-height: var\(--entete-app\)/);
+  assert.match(css, /\.freebox-fenetre \{[^}]*border-radius: var\(--rayon-fenetre\)/);
+  assert.match(css, /\.freebox-fenetre \{[^}]*font: 15px\/1\.35 var\(--police\)/);
+  assert.match(css, /\.freebox-signature/, 'signature de l’Aperçu stylée');
+});

@@ -1,19 +1,19 @@
 .freebox-fenetre {
   --fb-fond: #f2f2f7; --fb-surface: #fff; --fb-encre: #1c1c1e; --fb-secondaire: #595962;
-  --fb-accent: #af2436; --fb-filet: color-mix(in srgb, var(--fb-encre) 14%, transparent);
+  --fb-accent: #9b3d41; --fb-filet: color-mix(in srgb, var(--fb-encre) 14%, transparent);
   --fb-selection: color-mix(in srgb, var(--fb-accent) 11%, var(--fb-surface));
   --fb-segment: color-mix(in srgb, var(--fb-encre) 7%, var(--fb-fond));
   position: fixed; inset: 0; margin: auto; width: min(1060px, 96vw); height: min(800px, 94dvh);
   max-width: 100%; max-height: 100%; box-sizing: border-box; padding: 0; overflow: clip;
   container: freebox / size; background: var(--fb-fond); color: var(--fb-encre);
-  border: 1px solid var(--fb-filet); border-radius: 22px; box-shadow: 0 16px 56px #0003;
-  font: 15px/1.35 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  border: 1px solid var(--fb-filet); border-radius: var(--rayon-fenetre); box-shadow: var(--ombre-flottante);
+  font: 15px/1.35 var(--police);
 }
-body.sombre .freebox-fenetre { --fb-fond: #18181a; --fb-surface: #262628; --fb-encre: #f5f5f7; --fb-secondaire: #b5b5be; --fb-accent: #ff9aa7; color-scheme: dark; }
+body.sombre .freebox-fenetre { --fb-fond: #18181a; --fb-surface: #262628; --fb-encre: #f5f5f7; --fb-secondaire: #b5b5be; --fb-accent: #ffabb1; color-scheme: dark; }
 .freebox-fenetre::backdrop { background: #10131c66; }
 .freebox-fenetre[open] { display: flex; flex-direction: column; }
 .freebox-fenetre [hidden] { display: none !important; }
-.freebox-entete { flex: none; position: relative; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; min-width: 0; padding-inline: 62px; border-bottom: 1px solid var(--fb-filet); }
+.freebox-entete { flex: none; position: relative; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: var(--entete-app); box-sizing: border-box; min-width: 0; padding-inline: 62px; border-bottom: 1px solid var(--fb-filet); }
 .freebox-entete h1 { margin: 0; font-size: 17px; font-weight: 650; }
 .freebox-menu-compact { display: none; }
 .freebox-icone svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
@@ -220,3 +220,28 @@ body.sombre .fbr { --fbr-radio: #83c6fb; --fbr-switch: #c4a7f4; --fbr-actif: #84
   .freebox-app-contenu:has(.freebox-acces-carte) { grid-template-rows: minmax(0,1fr); }
   .freebox-acces-carte { display: none; }
 }
+
+/* Signature de l’Aperçu (étude iportail-7, fiche 6) : l’état écrit, puis la réception et l’émission en grand. */
+.freebox-app-contenu:has(.freebox-signature) { grid-template-rows: auto auto auto minmax(0,1fr); }
+.freebox-signature {
+  display: grid; grid-template-columns: minmax(0,1.3fr) repeat(2, minmax(0,1fr)); align-items: center; gap: 6px 16px;
+  padding: 12px 16px; border: 1px solid var(--fb-filet); border-radius: var(--rayon-groupe); background: var(--fb-surface);
+}
+.freebox-etat { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 650; }
+.freebox-etat i { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--neutre); }
+.freebox-etat[data-ton=ok] i { background: var(--succes-vif); }
+.freebox-etat[data-ton=attention] i { background: var(--attention-vif); }
+.freebox-etat[data-ton=erreur] i { background: var(--erreur-vif); }
+.freebox-debit { display: grid; gap: 2px; min-width: 0; }
+.freebox-debit small { color: var(--fb-secondaire); font-size: 12.5px; }
+.freebox-debit small span { color: var(--fb-accent); font-weight: 700; }
+.freebox-debit strong { font-size: clamp(20px, 3cqi, 28px); line-height: 1.1; font-variant-numeric: tabular-nums; letter-spacing: -.02em; white-space: nowrap; }
+@container freebox (max-width: 520px) {
+  .freebox-signature { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .freebox-etat { grid-column: 1 / -1; }
+}
+@container freebox (max-height: 425px) {
+  .freebox-app-contenu:has(.freebox-signature) { grid-template-rows: minmax(0,1fr); }
+  .freebox-signature { display: none; }
+}
+
