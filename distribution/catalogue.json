@@ -5,6 +5,11 @@
       "id": "guide",
       "version": "1.1.0",
       "sha256": "4f82ff8ace74b8a801f7d43142ea9ff4078aa84991f4673f8e3062f326e8eb7e"
+    },
+    {
+      "id": "hp",
+      "version": "1.0.0",
+      "sha256": "d138114d10c4794b72e8f8e74ce71b8097443cc1de7f4da7e14f4a64b99da427"
     }
   ]
 }

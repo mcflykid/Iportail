@@ -6,12 +6,13 @@
 // - « installer » enregistre un paquet distribué et vérifié, puis le charge ; « désactiver » masque sans rien effacer ;
 // - MODULES_DESACTIVES reste prioritaire : le catalogue ne peut pas réactiver ce que le serveur a coupé ;
 // - aucun succès n’est annoncé avant la relecture de l’état effectif.
-import { createHash } from 'node:crypto';
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import { createHash, randomUUID } from 'node:crypto';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { identifiantModuleValide, lireManifestesModules } from './modules.js';
 
 const FICHIER_ETAT = 'modules-catalogue.json';
+const MIGRATION_HP = 'hp-optionnel';
 const LIMITE_FICHIERS = 2000;
 const LIMITE_OCTETS = 20 * 1024 * 1024;
 
@@ -73,16 +74,38 @@ function lireEtat(fichier, journal) {
   try {
     const brut = JSON.parse(readFileSync(fichier, 'utf8'));
     const ids = (liste) => [...new Set((Array.isArray(liste) ? liste : []).filter((id) => typeof id === 'string' && identifiantModuleValide(id)))];
-    return { version: 1, rev: Number.isInteger(brut.rev) ? brut.rev : 0, installes: ids(brut.installes), desactives: ids(brut.desactives) };
+    return { version: 1, rev: Number.isInteger(brut.rev) ? brut.rev : 0, installes: ids(brut.installes), desactives: ids(brut.desactives), migrations: ids(brut.migrations) };
   } catch (erreur) {
     if (erreur.code !== 'ENOENT') journal('[catalogue] État des modules illisible : valeurs par défaut utilisées.');
-    return { version: 1, rev: 0, installes: [], desactives: [] };
+    return { version: 1, rev: 0, installes: [], desactives: [], migrations: [] };
   }
 }
 
 // État lu au démarrage : permet à l’application de ne pas charger un module désactivé ou d’ajouter les paquets installés.
-export function lireEtatCatalogue(dossierDonnees, journal) {
-  return lireEtat(join(dossierDonnees, FICHIER_ETAT), journal);
+export function lireEtatCatalogue(dossierDonnees, journal, { hpDeplace = false } = {}) {
+  const fichier = join(dossierDonnees, FICHIER_ETAT);
+  const etat = lireEtat(fichier, journal);
+  if (!hpDeplace || etat.migrations.includes(MIGRATION_HP)) return etat;
+
+  // Au premier démarrage avec HP optionnel, un volume existant conserve l’ancienne app intégrée.
+  const installationExistante = [FICHIER_ETAT, 'disposition.json', 'auth.json', 'appareils-confiance.cle',
+    'sans-mot-de-passe.json', 'supervision.sqlite'].some((nom) => existsSync(join(dossierDonnees, nom)));
+  const suivant = {
+    ...etat, rev: etat.rev + 1, migrations: [...etat.migrations, MIGRATION_HP],
+    installes: installationExistante ? [...new Set([...etat.installes, 'hp'])] : etat.installes,
+  };
+  const temporaire = fichier + '.' + randomUUID() + '.tmp';
+  try {
+    // Un ancien état illisible reste disponible pour réparation. HP peut quand même être servi dans le registre.
+    if (existsSync(fichier)) JSON.parse(readFileSync(fichier, 'utf8'));
+    writeFileSync(temporaire, JSON.stringify(suivant, null, 2), { flag: 'wx', mode: 0o600 });
+    renameSync(temporaire, fichier);
+  } catch {
+    journal('[catalogue] Migration HP : état non enregistré, réessai au prochain démarrage.');
+  } finally {
+    try { rmSync(temporaire, { force: true }); } catch { /* L’état actif reste au chemin standard. */ }
+  }
+  return suivant;
 }
 
 const ERREURS = {
@@ -106,7 +129,7 @@ const erreurCatalogue = (code, details = {}) => ({ ok: false, code, statut: ERRE
 
 // `distribution` et `manifestesDistribues` peuvent être fournis par l’appelant qui les a déjà lus au démarrage.
 export function creerCatalogueApps({ dossierDonnees, racineModules, racineDistribution, env = {}, journal = () => {}, versionPortail,
-  modules, manifestes, creerInstance, distribution = lireDistribution(racineDistribution, journal),
+  modules, manifestes, creerInstance, etatInitial, distribution = lireDistribution(racineDistribution, journal),
   manifestesDistribues = racineDistribution ? lireManifestesModules(racineDistribution) : new Map() }) {
   const fichierEtat = join(dossierDonnees, FICHIER_ETAT);
   const desactivesServeur = new Set((env.MODULES_DESACTIVES || '').split(',').map((id) => id.trim()).filter(Boolean));
@@ -117,7 +140,7 @@ export function creerCatalogueApps({ dossierDonnees, racineModules, racineDistri
     try { return [id, inspecterDossier(meta.dossier, false).octets]; }
     catch { return [id, null]; }
   }));
-  let etat = lireEtat(fichierEtat, journal);
+  let etat = etatInitial ?? lireEtat(fichierEtat, journal);
 
   const fiche = (id) => (integres.get(id) ?? manifestesDistribues.get(id))?.fiche;
   const estIntegre = (id) => integres.has(id);
