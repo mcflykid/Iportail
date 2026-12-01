@@ -1,5 +1,21 @@
 # Notes de version
 
+## 0.2.33
+
+- **Accueil et apps.** Météo, Horloge, Calendrier, Fichiers, Maison et Actualités adoptent des couleurs propres tout en gardant les mêmes repères. Météo affiche plus d’heures sans couper les prévisions. Horloge agrandit le cadran et place les villes à côté. Calendrier rend la date et la sélection plus lisibles.
+- **Fichiers.** Un message indique clairement quand aucun dossier partagé n’est disponible. (#427)
+- **Freebox.** Les mesures correspondent aux prises Ethernet du modèle. La fiche donne accès à Freebox OS et présente le Wi-Fi et les stations connectées plus en détail. (#436, #437, #443)
+- **Atelier 3D.** La file d’attente permet de préparer plusieurs impressions et de les envoyer une à une. Les originaux d’impression peuvent être archivés et retrouvés. Si le transfert de l’ancien matériel MQTT est différé, sa cause apparaît dans l’Atelier et dans le Journal privé. (#406, #411, #416, #428)
+- **Coffre.** Le coffre protège désormais aussi les réglages et liens privés de Fichiers, les abonnements d’Actualités, le catalogue, les accès du portail, les réglages Maison concernés et le compte Atelier. Le compte administrateur rejoint le coffre en conservant le mot de passe et la double vérification déjà configurés. (#432, #380)
+- **Rangement des données.** L’installation peut activer le rangement versionné après avoir créé une archive chiffrée vérifiée. Le guide explique comment préparer la migration et revenir au rangement précédent. (#343)
+- **Tests.** Les serveurs fictifs s’arrêtent avant le nettoyage des données de test. (#408)
+
+### À vérifier par le propriétaire
+
+- Dans une nouvelle session, connectez-vous à l’administration HTTPS avec votre mot de passe puis un code de votre application de double vérification. Vérifiez que vous retrouvez les Réglages privés et confirmez le résultat.
+- Une fois la reconnexion validée, ouvrez Fichiers et Actualités pour retrouver vos dossiers, vos liens et vos abonnements. Vérifiez aussi l’App Store et la disposition de l’accueil.
+- Examinez les prises Ethernet et le Wi-Fi dans Freebox. Dans l’Atelier, ouvrez l’état MQTT, la file d’attente et les originaux. Une simple consultation suffit.
+
 ## 0.2.32
 
 - **Accueil et Dock.** L’accueil reprend les repères de l’iPad. Le Dock, la recherche, les widgets et les fenêtres ont été harmonisés, avec des ajustements de lisibilité en thème clair et sombre. (#286, #305, #314)
