@@ -3,6 +3,8 @@
 *.env
 *.local
 data/runtime/
+code-installation
+code-installation.*
 **/appdata/
 **/donnees/
 **/private/

@@ -18,6 +18,14 @@ button:disabled { opacity: .5; cursor: default; }
 ul.details { margin: 8px 0 0; padding-left: 18px; font-size: 13px; }
 a { color: #0a64d6; }
 
+@media (prefers-color-scheme: dark) {
+  body.installation { color-scheme: dark; color: #f2f2f7; background: #1c1c1e; }
+  .installation .carte { background: #2c2c2e; }
+  .installation .muet { color: #aeaeb2; }
+  .installation input { color: inherit; background: #1c1c1e; border-color: #636366; }
+  .installation a { color: #83b9ff; }
+}
+
 [role='alert'] { color: #9b1c1c; font-size: 13px; margin: 6px 0; }
 
 .cle { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 18px; letter-spacing: .08em; background: #f2f2f7; padding: 12px; border-radius: 10px; word-break: break-all; user-select: all; }
