@@ -470,11 +470,14 @@ export function creerCentreNotifications(db) {
       SELECT id FROM centre_notifications ORDER BY date DESC, id DESC LIMIT -1 OFFSET 200
     );
   END`);
-  if (!db.prepare('PRAGMA table_info(centre_notifications)').all().some(({ name }) => name === 'nom_appareil')) {
+  const colonnes = new Set(db.prepare('PRAGMA table_info(centre_notifications)').all().map(({ name }) => name));
+  if (!colonnes.has('nom_appareil')) {
     db.exec('ALTER TABLE centre_notifications ADD COLUMN nom_appareil TEXT');
   }
+  if (!colonnes.has('incident')) db.exec('ALTER TABLE centre_notifications ADD COLUMN incident INTEGER');
+  const incidentValide = (type, id) => type.startsWith('service-') && Number.isSafeInteger(id) && id > 0;
   const vif = db.prepare('DELETE FROM centre_notifications WHERE date <= ?');
-  const ajouter = db.prepare('INSERT INTO centre_notifications (type, variante, gravite, date, banniere, nom_appareil) VALUES (?, ?, ?, ?, ?, ?)');
+  const ajouter = db.prepare('INSERT INTO centre_notifications (type, variante, gravite, date, banniere, nom_appareil, incident) VALUES (?, ?, ?, ?, ?, ?, ?)');
   const liste = db.prepare('SELECT * FROM centre_notifications ORDER BY date DESC, id DESC LIMIT 200');
   const marquer = db.prepare('UPDATE centre_notifications SET lu=1 WHERE id=?');
   const effacer = db.prepare('DELETE FROM centre_notifications WHERE id<=?');
@@ -482,23 +485,25 @@ export function creerCentreNotifications(db) {
   const purger = (date) => vif.run(date - RETENTION);
   return {
     purger,
-    ajouter({ type, variante, gravite, date, banniere, nomAppareil = null, detail = null }) {
+    ajouter({ type, variante, gravite, date, banniere, nomAppareil = null, detail = null, incident }) {
       if (!Object.hasOwn(TYPES, type) || !varianteValide(type, variante) || !GRAVITES.includes(gravite) ||
         !Number.isSafeInteger(date) || date < 0) return null;
       purger(date);
       // nom_appareil : nom réseau d’un nouvel appareil, ou détail validé d’une notification précise (conteneur, baie, nombre…).
       const precision = type === 'nouvel-appareil' ? nomAppareil : detailNotification(type, variante, detail);
-      const { lastInsertRowid } = ajouter.run(type, variante, gravite, date, Number(banniere === true), precision);
+      const { lastInsertRowid } = ajouter.run(type, variante, gravite, date, Number(banniere === true), precision,
+        incidentValide(type, incident) ? incident : null);
       return Number(lastInsertRowid);
     },
     lire(date) {
       purger(date);
-      return liste.all().flatMap(({ id, type, variante, gravite, date, banniere, lu, nom_appareil: nomAppareil }) => {
+      return liste.all().flatMap(({ id, type, variante, gravite, date, banniere, lu, nom_appareil: nomAppareil, incident }) => {
         if (!Object.hasOwn(TYPES, type) || !varianteValide(type, variante) || !GRAVITES.includes(gravite)) return [];
         // Le détail relu est validé de nouveau : une base modifiée à la main n’affiche rien d’inattendu.
         const titre = titreNotification(type, variante, nomAppareil);
         const texte = texteNotification(type, variante, gravite, nomAppareil);
-        return [{ id, type, titre, texte, date, gravite, banniere: Boolean(banniere), lu: Boolean(lu) }];
+        return [{ id, type, titre, texte, date, gravite, banniere: Boolean(banniere), lu: Boolean(lu),
+          ...(incidentValide(type, incident) && { incident }) }];
       });
     },
     marquer: (id) => marquer.run(id),

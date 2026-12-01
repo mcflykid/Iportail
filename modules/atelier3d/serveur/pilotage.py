@@ -6,15 +6,24 @@ import socket
 
 import aiohttp
 
+from anycubic.http_transport import AnycubicRateLimited
 from anycubic_cloud_api.const.api_endpoints import API_ENDPOINT
 from anycubic_cloud_api.models.http import AnycubicAPIEndpoint, HTTP_METHODS
 
 HOTE = "cloud-universe.anycubic.com"
 RACINE = f"https://{HOTE}/p/p/workbench/api"
 TAILLE_MAX = 128 * 1024
+ORDRES = {"pause": 2, "reprise": 3, "arreter": 4}
+PHASES_PILOTABLES = {
+    "pause": {"en_cours"},
+    "reprise": {"en_pause"},
+    "arreter": {"en_cours", "en_pause", "prechauffage", "nivellement"},
+}
+
 DOSSIERS_CLOUD = AnycubicAPIEndpoint(HTTP_METHODS.GET, "/v5/cloud-file/folder/list")
 FICHIERS_DOSSIER_CLOUD = AnycubicAPIEndpoint(HTTP_METHODS.POST, "/work/index/userFiles")
-LECTURES_FICHIERS = {DOSSIERS_CLOUD: "GET", FICHIERS_DOSSIER_CLOUD: "POST", API_ENDPOINT.user_store: "POST"}
+LECTURES_FICHIERS = {DOSSIERS_CLOUD: "GET", FICHIERS_DOSSIER_CLOUD: "POST", API_ENDPOINT.user_store: "POST",
+                     API_ENDPOINT.project_gcode_info_fdm: "GET", API_ENDPOINT.printer_get_printers: "GET"}
 
 
 class ResolveurCloud(aiohttp.abc.AbstractResolver):
@@ -49,6 +58,8 @@ async def _requete_cloud(methode, endpoint, en_tetes, *, query=None, corps=None)
                                          timeout=aiohttp.ClientTimeout(total=10)) as client:
             async with client.request(methode, RACINE + endpoint.endpoint, params=query,
                                       json=corps, headers=en_tetes, allow_redirects=False) as rep:
+                if rep.status == 429:
+                    raise AnycubicRateLimited.from_header(rep.headers.get("Retry-After"))
                 if rep.status != 200:
                     raise ValueError("Réponse Cloud refusée")
                 brut = bytearray()
@@ -78,20 +89,47 @@ async def lire_stockage(en_tetes, endpoint, *, query=None, corps=None):
     return await _requete_cloud(methode, endpoint, en_tetes, query=query, corps=corps)
 
 
-async def transmettre_pause(en_tetes, imprimante, tache):
+async def transmettre_commande(en_tetes, action, imprimante, tache):
     async def transport(corps):
         return await _requete_cloud("POST", API_ENDPOINT.send_order, en_tetes, corps=corps)
 
-    return await envoyer_une_fois(transport, "pause", imprimante, tache)
+    return await envoyer_une_fois(transport, action, imprimante, tache)
 
 
 async def envoyer_une_fois(transmettre, action, imprimante, tache):
-    if action != "pause" or not identifiant(imprimante) or not identifiant(tache):
+    if not isinstance(action, str) or action not in ORDRES or not identifiant(imprimante) or not identifiant(tache):
         raise ValueError("Ordre ou cible invalide")
-    corps = {"order_id": 2, "printer_id": imprimante, "project_id": tache,
+    corps = {"order_id": ORDRES[action], "printer_id": imprimante, "project_id": tache,
              "data": None, "ams_info": None, "settings": None}
+    return await envoyer_valider(transmettre, corps)
+
+
+async def transmettre_lancement(en_tetes, imprimante, fichier, correspondances):
+    async def transport(corps):
+        return await _requete_cloud("POST", API_ENDPOINT.send_order, en_tetes, corps=corps)
+    return await envoyer_lancement(transport, imprimante, fichier, correspondances)
+
+
+async def envoyer_lancement(transmettre, imprimante, fichier, correspondances):
+    if not identifiant(imprimante) or not identifiant(fichier):
+        raise ValueError("Cible d’impression invalide")
+    corps = {
+        "order_id": 1, "printer_id": imprimante, "project_id": 0, "settings": None,
+        "data": {"filetype": 0, "file_key": "", "file_name": "",
+                 "task_settings": {"ai_detect": 0, "camera_timelapse": 0},
+                 "file_id": fichier, "hollow_param": None, "is_delete_file": 0, "matrix": "",
+                 "project_type": 1, "punching_param": None, "slice_param": None, "slice_size": None,
+                 "template_id": 0},
+        "ams_info": {"ams_box_mapping": correspondances, "use_ams": True} if correspondances else None,
+    }
+    return await envoyer_valider(transmettre, corps)
+
+
+async def envoyer_valider(transmettre, corps):
     try:
         reponse = await transmettre(corps)
+    except AnycubicRateLimited:
+        raise
     except Exception:
         return "incertaine"
     if not isinstance(reponse, dict):

@@ -61,3 +61,8 @@ Les deux écoutes traitent les erreurs de syntaxe de la cible HTTP à l’entré
 ## Direction artistique commune (pilote Synology)
 
 La référence est dans `docs/direction-artistique.md`. Synology sert de pilote : barre d’app, barre latérale, listes groupées, états avec « Réessayer ». La taille de page des rubriques passe à un élément jusqu’à 900 px de hauteur (740 px avant) parce que les lignes iOS sont plus hautes ; la consultation reste sans défilement. L’extraction des composants `.ios-*` vers le socle attend la fusion de la refonte des Réglages.
+
+## Une seule matière pour les widgets
+
+Comme sur l’accueil d’un iPad, tous les widgets d’un écran ont la même matière : verre clair et texte foncé en thème clair, verre sombre et texte clair en thème sombre. Les cartes privées (conteneurs, imprimante, caméra, lumières) et Disques ne restent plus sombres en thème clair. La réduction de transparence et le contraste leur donnent le même aplat opaque qu’aux autres widgets. Le contenu garde son identité : ciel de Météo, affiches, cadran, accents de marque. En petit format, un widget de statistiques en échec affiche son message d’état.
+

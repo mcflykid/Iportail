@@ -289,7 +289,9 @@ test('les commandes sont privées, protégées et désactivées par défaut', as
   assert.equal((await envoyer(admin, preparer, { ...autorise, 'X-CSRF': 'fictif' })).status, 403);
   assert.equal((await envoyer(admin, preparer, autorise)).status, 409);
   assert.equal((await envoyer(admin, route + 'commandes/confirmer', autorise)).status, 409);
-  assert.equal((await envoyer(admin, route + 'commandes/reprise/preparer', autorise)).status, 404);
+  assert.equal((await envoyer(admin, route + 'commandes/lancer/preparer', autorise)).status, 409);
+  assert.equal((await envoyer(admin, route + 'commandes/lancer/preparer')).status, 401);
+  assert.equal((await envoyer(admin, route + 'commandes/factice/preparer', autorise)).status, 404);
   const lecture = await fetch(admin + route + 'commandes/journal', { headers });
   assert.equal(lecture.status, 200);
   assert.deepEqual(await lecture.json(), { actives: false, journal: [] });
@@ -308,6 +310,11 @@ test('la passerelle rejette les paramètres et le corps hors contrat avant tout 
   })).status, 400);
   for (const corps of [{ jeton: 'incorrect' }, { jeton: 'a'.repeat(32), commande: 'fictive' }]) {
     assert.equal((await fetch(admin + confirmer, {
+      method: 'POST', headers: autorise, body: JSON.stringify(corps),
+    })).status, 400);
+  }
+  for (const corps of [{ reference: '/faux.gcode' }, { reference: 'a'.repeat(32), slot: 1 }]) {
+    assert.equal((await fetch(admin + route + 'commandes/lancer/preparer', {
       method: 'POST', headers: autorise, body: JSON.stringify(corps),
     })).status, 400);
   }

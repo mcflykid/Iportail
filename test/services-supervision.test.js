@@ -11,6 +11,22 @@ import { EventEmitter } from 'node:events';
 import { creerLecteurSauvegardes } from '../server/prive/sources/sauvegardes.js';
 import { creerApplication } from './serveur-fixture.mjs';
 import { valider, projectionPublique } from '../server/disposition.js';
+import { cartesDuService } from '../web/public/services-cartes.js';
+
+test('les cartes liées tiennent compte des mesures et du format de la pile', () => {
+  const carte = { type: 'prive-conteneur', config: { service: 'plex', conteneur: 'exemple' } };
+  const d = {
+    pages: [{ elements: [
+      { type: 'widget', id: 'mini', w: 2, h: 2 }, { type: 'widget', id: 'conteneur', w: 4, h: 2 },
+      { type: 'pile', id: 'pile', w: 4, h: 2 }, { type: 'widget', id: 'pile-plex', w: 4, h: 2 },
+    ] }],
+    piles: { pile: { widgets: ['pile-plex', 'pile-kavita'] } },
+    widgets: { mini: carte, conteneur: { ...carte, config: { ...carte.config, mesures: 'conteneur' } },
+      'pile-plex': carte, 'pile-kavita': { type: 'media-livres' } },
+  };
+  assert.deepEqual(cartesDuService(d, 'plex'), ['pile-plex']);
+  assert.deepEqual(cartesDuService(d, 'kavita'), ['pile-kavita']);
+});
 
 test('sondes fixes, HTTPS strict et catalogue sans redirection suivie', async () => {
   const env = { PLEX_URL: 'http://plex.local:32400/', FREEBOX_URL: 'https://mafreebox.local',
@@ -38,9 +54,11 @@ test('historique, observation manquante et alertes persistantes sur panne, retou
   const fichier = join(dir, 'supervision.sqlite');
   let date = Date.UTC(2026, 10, 24, 10);
   let disponible = false, sauvegarde = date - 10 * 86_400_000, replis = 0;
+  const discord = [];
   const suivi = () => creerSuiviServices({ fichier, horloge: () => date,
     sondes: () => [{ id: 'plex', cle: 'configuration', sonder: async () => disponible }],
     lireSauvegardes: async () => { replis++; return { portail: [{ id: 'portail', date: sauvegarde }] }; },
+    noterDiscord: (_, e) => { if (e.type === 'service-plex') discord.push(e); },
   });
   const lireCentre = () => {
     const db = new DatabaseSync(fichier);
@@ -51,6 +69,10 @@ test('historique, observation manquante et alertes persistantes sur panne, retou
   date += PAS_SERVICES;
   await suivi().relever();
   assert.equal(lireCentre()[0].type, 'service-plex');
+  const incident = lireCentre()[0].incident;
+  assert.ok(Number.isSafeInteger(incident));
+  assert.deepEqual(suivi().lireIncident('plex', incident), { debut: date - PAS_SERVICES, date, resolution: null });
+  assert.equal(suivi().lireIncident('kavita', incident), null);
   date += 2 * PAS_SERVICES;
   disponible = true;
   await suivi().relever();
@@ -62,6 +84,11 @@ test('historique, observation manquante et alertes persistantes sur panne, retou
   assert.equal(plex.disponibilite7j, 50);
   assert.equal(plex.historique.reduce((n, x) => n + x.observations, 0), 4);
   assert.match(lireCentre()[0].texte, /répond de nouveau/);
+  assert.equal(lireCentre()[0].incident, incident);
+  assert.equal(suivi().lireIncident('plex', incident).resolution, date);
+  await Promise.all([suivi().relever(), suivi().relever()]);
+  assert.deepEqual(discord.map((e) => e.variante), ['incident', 'retabli']);
+  assert.ok(discord.every((e) => !Object.hasOwn(e, 'incident')));
   assert.equal(sauvegardes[0].ancienne, true);
   assert.ok(replis <= 2);
   date += 60 * 60_000;
@@ -74,6 +101,40 @@ test('historique, observation manquante et alertes persistantes sur panne, retou
   const db = new DatabaseSync(fichier);
   try { assert.equal(db.prepare('SELECT COUNT(*) n FROM suivi_services_releves').get().n, 1); }
   finally { db.close(); }
+});
+
+test('la fiche distingue les quatre causes et garde le dernier succès après la purge', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'portail-fiche-service-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const fichier = join(dir, 'supervision.sqlite');
+  let date = Date.UTC(2026, 10, 24, 10), statut = 200;
+  const sondes = creerSondesServices({ env: { PLEX_URL: 'https://plex.example' }, appeler: async () => {
+    if (!statut) throw new Error('Détail fictif de transport');
+    return new Response(null, { status: statut });
+  } });
+  const suivi = () => creerSuiviServices({ fichier, sondes, horloge: () => date, lireSauvegardes: async () => ({}) });
+  assert.equal(suivi().lireFiche('kavita').etat, 'non-configure');
+  assert.equal(suivi().lireFiche('plex').etat, 'perime');
+  assert.equal(suivi().lireFiche('inconnu'), null);
+  const succes = date;
+  await suivi().relever();
+  const historiqueSeul = new DatabaseSync(fichier);
+  try { historiqueSeul.exec('DROP TABLE suivi_services_fiches'); }
+  finally { historiqueSeul.close(); }
+  assert.deepEqual(suivi().lireFiche('plex'), { id: 'plex', nom: 'Plex', etat: 'ok', date, dernierSucces: succes });
+  date += PAS_SERVICES;
+  statut = 403;
+  await suivi().relever();
+  assert.deepEqual(suivi().lireFiche('plex'), { id: 'plex', nom: 'Plex', etat: 'refuse', date, dernierSucces: succes });
+  date += PAS_SERVICES;
+  statut = 0;
+  await suivi().relever();
+  assert.equal(suivi().lireFiche('plex').etat, 'injoignable');
+  date += 2 * PAS_SERVICES;
+  assert.equal(suivi().lireFiche('plex').etat, 'perime');
+  date += 8 * 86_400_000;
+  await suivi().relever();
+  assert.deepEqual(suivi().lireFiche('plex'), { id: 'plex', nom: 'Plex', etat: 'injoignable', date, dernierSucces: succes });
 });
 
 test('sauvegardes : date locale, succès DSM et copie du portail sans consulter une ancienne adresse HA', async (t) => {
@@ -325,6 +386,41 @@ test('relevé privé : authentification, lecture seule et aucune projection publ
   assert.doesNotMatch(JSON.stringify(reponse.corps), /adresse-privee|32400|configuration/);
 
   const disposition = app.stockage.lire();
+  const fiche = chemin + '/plex';
+  assert.equal((await appel(app.admin, fiche, { avecSession: false })).statut, 401);
+  assert.equal((await appel(app.publique, fiche)).statut, 404);
+  assert.equal((await appel(app.admin, fiche, { method: 'POST' })).statut, 405);
+  assert.equal((await appel(app.admin, fiche + '?cible=https://example.test')).statut, 400);
+  assert.equal((await appel(app.admin, chemin + '/inconnu')).statut, 404);
+  const dFiche = structuredClone(disposition);
+  dFiche.widgets['carte-plex-fixture'] = { type: 'prive-catalogue', label: 'Lectures Plex', config: { service: 'plex' } };
+  dFiche.widgets['carte-sans-placement'] = structuredClone(dFiche.widgets['carte-plex-fixture']);
+  dFiche.pages = [dFiche.pages.find((p) => !p.prive), {
+    id: 'fixture-fiche', prive: true, elements: [{ id: 'carte-plex-fixture', type: 'widget', col: 0, lig: 0, w: 4, h: 2 }],
+  }];
+  assert.equal(app.stockage.ecrire(dFiche).ok, true);
+  const etat = await appel(app.admin, fiche);
+  assert.equal(etat.statut, 200);
+  assert.equal(etat.entetes['Cache-Control'], 'no-store');
+  assert.equal(etat.corps.etat, 'ok');
+  assert.ok(etat.corps.cartes.includes('carte-plex-fixture'));
+  assert.ok(!etat.corps.cartes.includes('carte-sans-placement'));
+  assert.doesNotMatch(JSON.stringify(etat.corps), /adresse-privee|32400|https?:|Lectures Plex/);
+  const dbIncident = new DatabaseSync(join(dir, 'supervision.sqlite'));
+  const maintenant = Date.now();
+  try {
+    dbIncident.prepare('INSERT INTO suivi_services_incidents VALUES (?, ?, ?, ?, ?, ?)').run(
+      42, 'plex', 'configuration-fictive', maintenant - 2000, maintenant - 1000, null);
+  } finally { dbIncident.close(); }
+  const cheminIncident = fiche + '?incident=42';
+  assert.equal((await appel(app.admin, cheminIncident, { avecSession: false })).statut, 401);
+  assert.equal((await appel(app.publique, cheminIncident)).statut, 404);
+  assert.equal((await appel(app.admin, chemin + '/kavita?incident=42')).statut, 404);
+  assert.equal((await appel(app.admin, fiche + '?incident=42&incident=43')).statut, 400);
+  const prive = await appel(app.admin, cheminIncident);
+  assert.equal(prive.statut, 200);
+  assert.deepEqual(prive.corps.incident, { debut: maintenant - 2000, date: maintenant - 1000, resolution: null });
+  assert.doesNotMatch(JSON.stringify(prive.corps), /configuration-fictive|adresse-privee/);
   disposition.widgets['essai-services'] = { type: 'prive-services', label: 'Supervision', config: {} };
   for (const [w, h] of [[2, 2], [4, 2], [4, 4], [4, 6]]) {
     const d = structuredClone(disposition);

@@ -7,7 +7,7 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
   --cell: 72px; --cell-h: 72px; --gap: 12px;
   --texte: #1c1c1e; --texte-2: #6c6c70; --carte: rgba(255, 255, 255, .94);
   --h: #3fbcf2; --m: #fe3a86; --croise: #633680;
-  --tuile-fond: rgb(255 255 255 / .07); --tuile-rayon: 12px;
+  --tuile-fond: color-mix(in srgb, currentColor 7%, transparent); --tuile-rayon: 12px;
   --lib-taille: 9px; --val-taille: 16px; --titre-taille: 14px; --titre-poids: 650;   /* titres de widget : 14 px depuis le 25 novembre 2026 (12 px avant) : la grille moyenne laisse plus de place */
   --tuile-ecart: 6px;
   font-family: var(--police);
@@ -127,7 +127,7 @@ html:not([data-entree='pointeur']) .dossier-grille .app:focus-visible .tuile { b
 .sans-js { position: fixed; z-index: 20; top: 40%; left: 0; right: 0; text-align: center; color: #fff; font-size: 18px; text-shadow: 0 1px 4px rgba(0, 0, 0, .5); }
 /* ---------- Widgets alimentés par les sources ---------- */
 .hors-ligne::after { content: 'Données indisponibles'; position: absolute; right: 10px; top: 8px; font-size: 10.5px; color: #b3261e; background: rgba(255, 255, 255, .85); padding: 2px 6px; border-radius: 6px; }
-.disques { background: #2c2c2e; color: #fff; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
+.disques { padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
 .disques .etat { color: var(--verre-texte-2); }
 
 .carte.sorties { display: flex; flex-direction: column; gap: 4px; }
@@ -192,7 +192,7 @@ html:not([data-entree='pointeur']) .dossier-grille .app:focus-visible .tuile { b
 .point.prive.actif { background: #fff; }
 
 /* ---------- Pages privées : infos du serveur (mêmes données que Homepage) ---------- */
-.prive-carte { background: rgba(30, 30, 33, .93); color: #f2f2f7; border-color: rgba(255, 255, 255, .1); padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
+.prive-carte { padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
 .prive-carte header { display: flex; align-items: center; gap: 8px; }
 .prive-carte .resume { margin-left: auto; font-size: calc(var(--titre-taille) * var(--echelle-texte, 1) * .92); color: var(--verre-texte-2); white-space: nowrap; }   /* même base que le titre : même taille sur Safari et sur Chrome */
 .pastille { flex: none; width: 9px; height: 9px; border-radius: 50%; background: #8e8e93; }
@@ -216,7 +216,8 @@ html:not([data-entree='pointeur']) .dossier-grille .app:focus-visible .tuile { b
 .media, .carte.classement, .carte.historique { background: var(--verre-clair); }
 .rangs li { background: rgba(255, 255, 255, .38); }
 .nav { background: rgba(60, 60, 67, .14); }
-.disques, .prive-carte { background: var(--verre-sombre); border-color: rgba(255, 255, 255, .16); color: #fff; }
+/* Gabarit commun : les cartes privées et Disques prennent la matière et les textes de tous les widgets, dans chaque thème. */
+.disques, .prive-carte { --verre-texte-2: var(--texte-2); }
 .baie { background: rgba(255, 255, 255, .16); } .baie.vide { background: rgba(255, 255, 255, .07); }
 /* Météo : comme l'app Météo d'Apple */
 .meteo { background: linear-gradient(180deg, rgba(64, 138, 232, .93) 0%, rgba(138, 188, 246, .9) 100%); color: #fff; border-color: rgba(255, 255, 255, .35); }
@@ -312,7 +313,7 @@ body[data-icones="sombre"] :where(#pages) .cad-pivot { fill: #1c1c1e; }
 .conteneur .metriques { gap: 8px 6px; }
 
 /* Courbes de supervision : SVG adaptatif, légende toujours lisible et état explicite. */
-.carte.prive-stats { display: flex; flex-direction: column; padding: 12px 14px; color: #222; background: var(--verre-clair); }
+.carte.prive-stats { display: flex; flex-direction: column; padding: 12px 14px; color: var(--texte); background: var(--verre-clair); }
 .prive-stats header { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .prive-stats h3 { display: flex; flex: 1; align-items: center; min-width: 0; margin: 0; gap: 7px; }
 .stats-periode { flex: none; color: var(--texte-2); font-size: 12px; }
@@ -668,14 +669,9 @@ body.sombre .menu-contextuel .menu-danger { color: #ff858a; }
   position: relative;
   overflow: hidden;
   gap: 12px;
-  padding: 13px 15px;
-  background: var(--verre-sombre);
-  border: 1px solid rgb(255 255 255 / .10);
+  padding: 14px 16px;   /* même retrait que les autres widgets : 14 px en haut, 16 px sur les côtés */
 }
-/* Les cartes d’appareil et de service sans Docker réutilisent le gabarit. */
-.prive-carte.conteneur:not(.carte-docker) {
-  background-image: linear-gradient(180deg, hsl(210 60% 50% / .20), transparent 46%);
-}
+/* Les cartes d’appareil et de service sans Docker réutilisent le gabarit et la même matière. */
 /* Le filet masqué est remplacé par le même espace. */
 .prive-carte.conteneur.carte-docker { --epaisseur-filet-mesures: 0px; }
 .prive-carte.conteneur::before { content: none; }
@@ -706,7 +702,7 @@ body.sombre .menu-contextuel .menu-danger { color: #ff858a; }
 .prive-carte.conteneur .pastille.orange { color: #ff9f0a; }
 .prive-carte.conteneur .pastille.gris { color: var(--verre-texte-2); }
 .prive-carte.conteneur .pastille.rouge { color: #ff453a; }
-.prive-carte.conteneur .resume { padding: 2px 8px; border-radius: 999px; background: rgb(255 255 255 / .09); font-size: 10.5px; letter-spacing: .02em; }
+.prive-carte.conteneur .resume { padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, currentColor 9%, transparent); font-size: 10.5px; letter-spacing: .02em; }
 .prive-carte.conteneur .resume:empty,
 .prive-carte.conteneur:not(.large) header .resume { display: none; }
 
@@ -734,14 +730,13 @@ body.sombre .menu-contextuel .menu-danger { color: #ff858a; }
   word-break: normal;
 }
 .prive-carte.conteneur .metrique > .lib {
-  color: #c7c7cc;
+  color: var(--texte-2);
   font-size: var(--lib-taille);
   line-height: 1.1;
   letter-spacing: .025em;
   text-transform: uppercase;
 }
 .prive-carte.conteneur .metrique > b {
-  color: #fff;
   font-size: var(--val-taille);
   font-weight: 650;
   line-height: 1.15;
@@ -749,7 +744,7 @@ body.sombre .menu-contextuel .menu-danger { color: #ff858a; }
   font-variant-numeric: tabular-nums;
 }
 .prive-carte.conteneur .metrique.valeur-longue > b { font-size: 12.5px; line-height: 1.15; }
-.prive-carte.conteneur .metrique-ip > b { color: #fff; font-size: 12px; }   /* toutes les valeurs sont blanches : jamais de couleur d'accent (l'IP n'est plus rose / rouge) */
+.prive-carte.conteneur .metrique-ip > b { font-size: 12px; }   /* toutes les valeurs ont la couleur du texte : jamais de couleur d'accent (l'IP n'est plus rose / rouge) */
 .prive-carte.conteneur .metriques { display: grid; min-width: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 8px; }
 .prive-carte.conteneur .metriques:not(.metriques-service) { flex: 1; align-content: center; justify-content: center; justify-items: center; margin-top: 0; padding: 0 2px; }
 .prive-carte.conteneur .metriques:not(.metriques-service) .metrique > b { font-size: 13px; }
@@ -777,7 +772,7 @@ body.sombre .menu-contextuel .menu-danger { color: #ff858a; }
 .prive-carte.conteneur:not(.large) .metriques:not(.metriques-service) { flex: 1; align-content: center; justify-content: center; margin-top: 0; }
 .prive-carte.conteneur.synology:not(.large) .metriques-service { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; flex: 1; padding: 0; background: none; }
 .prive-carte.conteneur.synology:not(.large) .metriques-service > .metrique { padding: 0; border-radius: 0; background: none; }
-.prive-carte.conteneur.synology:not(.large) .metriques-service .lib { color: #c7c7cc; font-size: var(--lib-taille); letter-spacing: .08em; text-transform: uppercase; }
+.prive-carte.conteneur.synology:not(.large) .metriques-service .lib { color: var(--texte-2); font-size: var(--lib-taille); letter-spacing: .08em; text-transform: uppercase; }
 .prive-carte.conteneur.synology:not(.large) .metriques-service .metrique > b { font-size: 13px; font-weight: 600; }
 
 /* Moyen (4×2) : mesures du conteneur, puis une seule rangée de tuiles de service. */
@@ -1012,20 +1007,20 @@ body[data-icones="sombre"] :where(#pages) :is(.prive-stats, .stats-bulle) { colo
 }
 .lumieres-moyen .lumieres-grille { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .lumiere {
-  box-sizing: border-box; appearance: none; border: 1px solid rgb(255 255 255 / .12);
+  box-sizing: border-box; appearance: none; border: 1px solid color-mix(in srgb, currentColor 12%, transparent);
   display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start;
   min-width: 0; min-height: 0; padding: 8px 9px; border-radius: 16px;
-  background: rgb(255 255 255 / .08); color: #f7f7fa;
+  background: color-mix(in srgb, currentColor 8%, transparent); color: inherit;   /* lampe éteinte : suit le thème du widget */
   text-align: left; font: inherit; cursor: pointer; transition: transform .12s, background .2s;
 }
 .lumiere b {
   flex: none; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
   overflow: hidden; overflow-wrap: anywhere; font-size: 12px; line-height: 1.15; font-weight: 650;
 }
-.lumiere small { font-size: 11px; line-height: 1.1; color: #d1d1d6; white-space: nowrap; }
+.lumiere small { font-size: 11px; line-height: 1.1; color: var(--texte-2); white-space: nowrap; }
 .lumiere-ico {
   flex: none; width: 20px; height: 20px; margin: 0 0 4px -1px; fill: none;
-  stroke: #d1d1d6; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round;
+  stroke: var(--texte-2); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round;
 }
 .lumiere.on { background: #fff2cd; color: #2e2115; border-color: #ffe4a4; }
 .lumiere.on .lumiere-ico { stroke: #935617; fill: #ffd675; }
@@ -1033,8 +1028,8 @@ body[data-icones="sombre"] :where(#pages) :is(.prive-stats, .stats-bulle) { colo
 .lumiere.indisponible { opacity: .72; }
 .lumiere:active:not(:disabled) { transform: scale(.96); }
 .lumiere:disabled { cursor: default; }
-.lumiere:focus-visible { outline: 2px solid #64b5ff; outline-offset: -2px; }
-.lumieres-message { margin: 0; font-size: 11px; color: #ffe4a4; }
+.lumiere:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.lumieres-message { margin: 0; font-size: 11px; }   /* couleur : convention commune des messages d’absence (plus bas) */
 body.reduire-animations .lumiere { transition: none; }
 .prive-carte.lumieres-moyen { padding-block: 8px; gap: 4px; }
 @container (max-height: 190px) {
@@ -1078,7 +1073,7 @@ body.reduire-animations .lumiere { transition: none; }
 .stats-carte { display: grid; grid-template-columns: minmax(0, 1fr) 70px; grid-template-rows: auto auto; column-gap: 8px; align-items: center; padding: 7px 10px; border-radius: 14px; background: rgb(255 255 255 / .07); min-width: 0; }
 .stats-carte-tete { grid-column: 1; display: flex; align-items: center; gap: 6px; min-width: 0; }
 .stats-carte-point { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--stats-couleur); }
-.stats-carte-nom { font-size: 11px; color: #c7c7cc; white-space: nowrap; overflow: hidden; }
+.stats-carte-nom { font-size: 11px; color: var(--texte-2); white-space: nowrap; overflow: hidden; }
 .stats-carte-valeur { grid-column: 1; font-size: 17px; font-weight: 650; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; }
 .stats-carte-valeur.chaud { color: #ff9f0a; } .stats-carte-valeur.tres-chaud { color: #ff453a; }
 .stats-mini { grid-column: 2; grid-row: 1 / span 2; width: 70px; height: 34px; overflow: visible; }
@@ -1109,7 +1104,7 @@ body.reduire-animations .lumiere { transition: none; }
 .catalogue-liste table { width: 100%; table-layout: fixed; border-collapse: collapse; }
 .catalogue-liste th, .catalogue-liste td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; padding: 4px; }
 .catalogue-liste th { border-bottom: 1px solid currentColor; }
-.etat-service { display: inline-block; padding: 4px 12px; border-radius: 999px; background: rgb(255 255 255 / .09); color: #c7c7cc; font-size: 11px; white-space: nowrap; }
+.etat-service { display: inline-block; padding: 4px 12px; border-radius: 999px; background: color-mix(in srgb, currentColor 9%, transparent); color: var(--texte-2); font-size: 11px; white-space: nowrap; }
 
 /* Cartes privées des équipements et de l’Atelier. */
 .equipement-carte { container-type: inline-size; }
@@ -1251,6 +1246,8 @@ body.edition #statut { justify-content: center; text-align: center; }
 /* Petit format (2×2) des mesures du serveur : la valeur actuelle en grand et une mini-courbe */
 .carte.prive-stats.stats-petit { gap: 4px; padding: 10px 12px; }
 .stats-petit .stats-machine, .stats-petit .stats-periode, .stats-petit .stats-recapitulatif, .stats-petit .stats-cartes, .stats-petit .stats-etat, .stats-petit .stats-ancien { display: none; }
+/* En échec, le petit format affiche aussi son message d’état au lieu d’une carte vide. */
+.stats-petit.hors-ligne .stats-etat { display: block; }
 .stats-petit .stats-zone { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; place-items: stretch; gap: 6px; }
 .stats-petit .stats-grosse { font-size: 36px; font-weight: 600; text-align: left; letter-spacing: -.02em; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .stats-petit .stats-petite-courbe { width: 100%; height: 32px; flex: none; }
@@ -1332,7 +1329,7 @@ body[data-icones="sombre"] :where(#pages) .actu-source { color: #ff6b81; }
   padding: 5px 4px;
   border-radius: inherit;
 }
-.conteneur-ligne:hover { background: rgb(255 255 255 / .09); }
+.conteneur-ligne:hover { background: color-mix(in srgb, currentColor 9%, transparent); }
 .conteneurs .mesure { white-space: nowrap; }
 .conteneur-titre { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 0; }
 .conteneur-titre > span,
@@ -1676,7 +1673,6 @@ body[data-icones="sombre"] :where(#pages) .carte { border: 0; box-shadow: inset 
 @supports (corner-shape: superellipse(2)) { .carte { corner-shape: superellipse(2.4); } }
 
 /* Mode clair : les widgets à texte blanc gardent un verre sombre (ou bleu pour la Météo) ; sur le verre blanc commun leur texte était illisible. */
-body:not(.sombre).verre-renforce :is(.disques, .prive-carte) { --verre-ton: rgb(28 30 40 / calc(.92 - .3 * var(--force-verre))); }
 body:not(.sombre, [data-icones="sombre"]).verre-renforce .meteo { --verre-ton: rgb(52 118 210 / .9); }
 
 /* Centre de notifications et annonces réservés à la session administrateur. Plus de cloche dans la barre d'état depuis le
@@ -3108,7 +3104,7 @@ body.contraste {
 }
 body.sombre.contraste { --opaque-lisere: #bcbcc3; --texte-2: #e0e0e5; }
 body[data-icones="sombre"].contraste :where(#pages) { --opaque-lisere: #bcbcc3; --texte-2: #e0e0e5; }
-body:not(.sombre):is(.contraste, .transparence-reduite) .carte:is(.lecture-ios, .disques, .prive-carte):not(.prive-stats) {
+body:not(.sombre):is(.contraste, .transparence-reduite) .carte.lecture-ios {
   --opaque-carte: #18181b;
   --opaque-lisere: rgb(255 255 255 / .55);
   --texte-2: #e0e0e5;
@@ -3236,7 +3232,7 @@ body.sombre .compte-bloc > .compte-deconnexion { color: #ff6961; }
 .prive-carte.lumieres .lumiere-ico { grid-row: 1 / span 2; align-self: center; width: 24px; height: 24px; margin: 0; }
 .prive-carte.lumieres .lumiere b { grid-column: 2; align-self: end; max-width: 100%; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; -webkit-line-clamp: unset; font-size: 13px; line-height: 1.2; }
 .prive-carte.lumieres .lumiere small { grid-column: 2; align-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 12px; line-height: 1.2; }
-html:not([data-entree='pointeur']) .lumiere:focus-visible { outline: none; box-shadow: inset 0 0 0 2px rgb(255 255 255 / .35); }
+html:not([data-entree='pointeur']) .lumiere:focus-visible { outline: none; box-shadow: inset 0 0 0 2px color-mix(in srgb, currentColor 35%, transparent); }
 
 /* Comme sur iPadOS : au retour d'une app (ou d'un widget) le focus clavier ne dessine aucun cadre sur l'accueil ; l'élément s'éclaircit simplement. */
 .app:focus-visible, .pile:focus-visible, .carte.cliquable:focus-visible,
@@ -4116,6 +4112,16 @@ dialog.suivi-services-detail {
 .suivi-services-fiche table { width: 100%; text-align: start; font-variant-numeric: tabular-nums; }
 .suivi-services-fiche caption { padding: 4px 0; text-align: start; }
 .suivi-services-fiche th, .suivi-services-fiche td { padding: 2px; text-align: start; }
+dialog.fiche-etat-service { width: min(560px, calc(100vw - 32px)); }
+.fiche-etat-service .suivi-services-panneau { overflow-wrap: anywhere; }
+.fiche-etat-service .suivi-services-panneau > p:empty { display: none; }
+.fiche-etat-service .suivi-services-fiche :is(h3, dl) { font-size: 1em; }
+.fiche-etat-service .suivi-services-fiche .suivi-services-etat { font-size: .85em; }
+.fiche-etat-service .suivi-services-fiche dl { display: grid; gap: .6em; }
+.fiche-etat-cartes { margin-top: 20px; }
+.fiche-etat-cartes h3 { margin: 0 0 .45em; font-size: 1em; }
+.fiche-etat-cartes ul { margin: 0; padding-inline-start: 1.25em; }
+.fiche-etat-cartes li + li { margin-top: .3em; }
 
 /* Profil et progression des consoles, dans les cartes de marque existantes. */
 body .appareil-multimedia[data-marque] { gap: 5px; }
@@ -5302,13 +5308,14 @@ html.transition-app::view-transition { pointer-events: none; }
 .hp-widget-cartouche { display: grid; gap: 3px; min-width: 0; }
 .hp-widget-cartouche > span { font-size: 12px; white-space: nowrap; }
 .hp-widget-cartouche > strong { font-size: 25px; line-height: 1.15; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.hp-widget-cartouche progress { width: 100%; height: 6px; border: 0; border-radius: 3px; overflow: hidden; appearance: none; background: #ffffff28; }
-.hp-widget-cartouche progress::-webkit-progress-bar { background: #ffffff28; }
-.hp-widget-cartouche progress::-webkit-progress-value { background: #efeff4; }
-.hp-widget-cartouche progress::-moz-progress-bar { background: #efeff4; }
-.hp-widget-cartouche[data-teinte=couleur] progress::-webkit-progress-value { background: #74c7ec; }
-.hp-widget-cartouche[data-teinte=couleur] progress::-moz-progress-bar { background: #74c7ec; }
-.hp-widget-inconnue { height: 6px; border-radius: 3px; background: #ffffff28; }
+/* Jauges d’encre : encre noire = couleur du texte du widget, rail dérivé de cette couleur, lisibles en clair comme en sombre. */
+.hp-widget-cartouche { --jauge-rail: color-mix(in srgb, currentColor 16%, transparent); --jauge-valeur: currentColor; }
+.hp-widget-cartouche[data-teinte=couleur] { --jauge-valeur: color-mix(in srgb, #74c7ec 72%, currentColor); }
+.hp-widget-cartouche progress { width: 100%; height: 6px; border: 0; border-radius: 3px; overflow: hidden; appearance: none; background: var(--jauge-rail); }
+.hp-widget-cartouche progress::-webkit-progress-bar { background: var(--jauge-rail); }
+.hp-widget-cartouche progress::-webkit-progress-value { background: var(--jauge-valeur); }
+.hp-widget-cartouche progress::-moz-progress-bar { background: var(--jauge-valeur); }
+.hp-widget-inconnue { height: 6px; border-radius: 3px; background: color-mix(in srgb, currentColor 16%, transparent); }
 .hp-widget-details { display: grid; gap: 9px; grid-template-columns: repeat(2,minmax(0,1fr)); font-size: 12px; }
 .hp-widget-details > div { display: grid; gap: 4px; }
 .hp-widget-details > div > span { opacity: .7; }

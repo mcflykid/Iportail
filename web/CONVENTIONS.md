@@ -3,6 +3,7 @@
 ## Widgets
 
 - Le catalogue, les variantes et les formats se déclarent dans `public/widgets-variantes.js`. Le widget lit sa configuration et affiche les unités dans le format retenu. Les identifiants de variantes déjà enregistrés restent valides.
+- Toutes les cartes de widget (`.carte`, `.prive-carte`, `.disques`) partagent la matière et les couleurs de texte du thème : verre clair et texte foncé en clair, verre sombre et texte clair en sombre, aplat opaque en réduction de transparence ou en contraste. Seul le contenu porte une identité (ciel de Météo, affiches, cadran, accents de marque). Les remplissages internes dérivent de `currentColor` (par exemple `color-mix(in srgb, currentColor 9%, transparent)`) pour rester visibles dans les deux thèmes. Une carte garde le retrait commun de 14 px en haut et 16 px sur les côtés.
 - Utiliser un titre court sur une ligne, une icône monochrome et un seul rôle par variante. Les graphiques gardent leurs légendes et leurs infobulles dans la carte. Rendre les valeurs et leur unité lisibles à la taille minimale.
 - Les états de chargement, d’absence de données et d’échec utilisent la place libre de la carte. Une réponse partielle affiche les mesures disponibles. Une valeur nulle s’affiche par « — » et zéro garde son unité.
 - Réutiliser `planifier` pour les rafraîchissements et le cache des lectures identiques. Les lectures privées passent par une route authentifiée. Une API expose les seules données utiles au rendu.

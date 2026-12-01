@@ -58,22 +58,32 @@ class OrdrePause(unittest.IsolatedAsyncioTestCase):
             return {"code": 1, "data": {"id": 12, "project": projet}}
 
         with (patch("lecteur.lire_details", new_callable=AsyncMock) as lire,
-              patch("lecteur.transmettre_pause", new_callable=AsyncMock) as transmettre):
+              patch("lecteur.transmettre_commande", new_callable=AsyncMock) as transmettre):
             for projet in (dict(id=34, print_status=1), dict(id=35, print_status=1, pause=0),
                            dict(id=34, print_status=2, pause=0), dict(id=34, print_status=1, pause=1)):
                 lire.return_value = detail(**projet)
-                self.assertEqual(await suivi.mettre_en_pause(ordre), "rejetee")
+                self.assertEqual(await suivi.executer_commande(ordre), "rejetee")
             lire.return_value = detail(id=34, print_status=1, pause=0)
             for invalide in ({**ordre, "imprimante": "b" * 32}, {**ordre, "action": "reprise"},
                              {**ordre, "parametre": 0}, {**ordre, "expireA": 1}):
-                self.assertEqual(await suivi.mettre_en_pause(invalide), "rejetee")
+                self.assertEqual(await suivi.executer_commande(invalide), "rejetee")
             transmettre.assert_not_awaited()
-            etat = await suivi.lire_etat_pilotage()
+            etat = await suivi.lire_etat_pilotage("pause")
             self.assertEqual((etat["imprimante"], etat["tache"], etat["phase"]),
                              (suivi.selection, 34, "en_cours"))
             transmettre.return_value = "acceptee"
-            self.assertEqual(await suivi.mettre_en_pause(ordre), "acceptee")
-            transmettre.assert_awaited_once_with({}, 12, 34)
+            self.assertEqual(await suivi.executer_commande(ordre), "acceptee")
+            transmettre.assert_awaited_once_with({}, "pause", 12, 34)
+            from anycubic.http_transport import AnycubicRateLimited
+            transmettre.reset_mock()
+            suivi.client._cloud_request_budget.acquire.side_effect = [None, AnycubicRateLimited(10)]
+            self.assertEqual(await suivi.executer_commande(ordre), "rejetee")
+            transmettre.assert_not_awaited()
+            suivi.client._cloud_request_budget.acquire.side_effect = None
+            transmettre.side_effect = AnycubicRateLimited(15)
+            self.assertEqual(await suivi.executer_commande(ordre), "incertaine")
+            suivi.client._cloud_request_budget.defer.assert_called_once_with(15)
+            transmettre.assert_awaited_once()
 
     async def test_le_mqtt_peut_annuler_pendant_la_relecture_du_cloud(self):
         from unittest.mock import Mock, patch
@@ -92,8 +102,8 @@ class OrdrePause(unittest.IsolatedAsyncioTestCase):
             return {"code": 1, "data": {"id": 12, "project": {"id": 34, "print_status": 1, "pause": 0}}}
 
         with (patch("lecteur.lire_details", side_effect=lire),
-              patch("lecteur.transmettre_pause", new_callable=AsyncMock) as transmettre):
-            self.assertEqual(await suivi.mettre_en_pause({"action": "pause", "imprimante": "a" * 32, "tache": 34,
+              patch("lecteur.transmettre_commande", new_callable=AsyncMock) as transmettre):
+            self.assertEqual(await suivi.executer_commande({"action": "pause", "imprimante": "a" * 32, "tache": 34,
                                                            "expireA": round(time.time() * 1000) + 10_000}),
                              "rejetee")
             transmettre.assert_not_awaited()

@@ -12,6 +12,8 @@ import { ouvrirReglagesVisiteur, reglagesVisiteur } from './reglages-visiteur.js
 import { actualiserPastilles } from './pastilles-appareils.js';
 import { actionsContextuelles, installerMenuContextuel, ouvertureContextuelle } from './menu-contextuel.js';
 import { etat, demanderConnexion, api, setCsrf, lireCsrf } from './connexion.js';
+import { serviceDeCarte } from './services-cartes.js';
+import { ouvrirFicheService } from './fiche-service.js';
 import { definirModules, moduleDisponible, avecEquipementsNatifs, redirigerReseauHistorique } from './modules-apps.js';
 let arreterPastilleActualites;
 function suivrePastilleActualites(autorise) {
@@ -50,7 +52,15 @@ const avis = (texte) => {
 function actualiserCentre() {
   const jeton = lireCsrf();
   const sessionCentre = deverrouille && Boolean(jeton) && jeton !== 'essai';
-  if (sessionCentre) centreNotifications ??= installerCentreNotifications({ surCompte: (n) => centreControle?.compte(n) });
+  if (sessionCentre) centreNotifications ??= installerCentreNotifications({
+    surCompte: (n) => centreControle?.compte(n),
+    ouvrirIncident: ({ type, incident }, source, surFermeture) => {
+      if (!autoriseFiche() || !/^service-[a-z]+$/.test(type) || !Number.isSafeInteger(incident) || incident < 1) return false;
+      ouvrirFicheService(type.slice('service-'.length), { source, incident, surFermeture, autorise: autoriseFiche,
+        nomCarte: (id) => disposition.widgets[id]?.label });
+      return true;
+    },
+  });
   centreNotifications?.actualiser(sessionCentre);
   // Centre de contrôle « Serveur » : même condition (session administrateur réelle), jamais sur l'écoute publique.
   if (sessionCentre) centreControle ??= installerCentreControle({
@@ -78,6 +88,7 @@ function commandeDansWidget(e, bouton) {
   return Boolean(commande && commande !== bouton);
 }
 const autoriseAppPrivee = () => deverrouille && privees && !enEdition && !verrouillageEnCours;
+const autoriseFiche = () => autoriseAppPrivee() && Boolean(lireCsrf() && lireCsrf() !== 'essai');
 const ouvrirMaisonPortail = (onglet, source) => moduleDisponible('maison') && import('/app/modules/maison/maison.js').then(({ ouvrirMaison }) => ouvrirMaison({ onglet, source, autorise: autoriseAppPrivee,
   surDisposition: (d) => { if (d.rev > disposition.rev) disposition = d; },
 })).catch(() => avis('Impossible d’ouvrir Maison.'));
@@ -358,7 +369,14 @@ async function demarrer() {
         if (!deverrouille) return [];
         const d = vueEditeur?.modele || disposition;
         const tailles = taillesContextuelles(d, cible);
+        const idCarte = cible.type === 'widget' ? cible.id : cible.widgetActif;
+        const emplacement = d.pages[cible.p]?.elements.find((it) => it.type === cible.type && it.id === cible.id);
+        const service = serviceDeCarte(d.widgets[idCarte], emplacement);
+        const etatService = service && autoriseFiche() ? () => ouvrirFicheService(service, {
+          source: n, autorise: autoriseFiche, nomCarte: (id) => disposition.widgets[id]?.label,
+        }) : null;
         return actionsContextuelles({ session, ouvrir, type: cible.type, tailles, fenetres,
+          etatService,
           raccourcis: raccourcisDeLApp(cible.type === 'systeme' ? systeme : null, n),
           variantes: variantesContextuelles(d, cible), empilable: empilableContextuel(d, cible),
           supprimable: cible.id !== 'reglages' && (cible.type !== 'systeme' || Boolean(page)),

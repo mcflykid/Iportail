@@ -32,18 +32,18 @@ Le Résumé montre les mesures et les consignes thermiques lorsqu’elles sont t
 
 Pour désactiver l’application, ajouter `atelier3d` à `MODULES_DESACTIVES`. Pour une construction sans Atelier 3D, omettre son dossier avant la construction de l’image. L’application devient indisponible dans la Bibliothèque et ses routes privées sont retirées. Une icône native placée précédemment reste masquée tant que le module est absent.
 
-## Mettre une impression en pause
+## Pause, reprise et arrêt d’une impression
 
-L’Atelier est en lecture seule par défaut pour les actions sur l’imprimante. Pour activer la pause, configurer `ATELIER3D_COMMANDES=1` dans l’environnement de l’instance privée puis redémarrer cette instance. Avec le Compose fourni, définir la valeur dans l’environnement transmis à Compose. Une valeur différente de `1` retire les commandes. Une session administrateur réelle est requise.
+L’Atelier est en lecture seule par défaut pour les actions sur l’imprimante. Pour activer les commandes, configurer `ATELIER3D_COMMANDES=1` dans l’environnement de l’instance privée puis redémarrer cette instance. Avec le Compose fourni, définir la valeur dans l’environnement transmis à Compose. Une valeur différente de `1` retire les commandes. Une session administrateur réelle est requise.
 
-Le bouton **Mettre en pause** apparaît pendant une impression dont le relevé est récent. La confirmation indique la Kobra sélectionnée. L’autorisation est liée à cette tâche et expire après une minute. Le lecteur vérifie de nouveau le détail Cloud avant d’envoyer l’ordre. Le **Journal des commandes** indique si la demande a été reçue par Anycubic, a été écartée, ou a un résultat incertain. La machine confirme son passage en pause par son état dans le suivi. En cas de réponse ambiguë, l’Atelier laisse le résultat incertain et ne renvoie pas l’ordre automatiquement.
+L’Atelier propose **Mettre en pause** pendant l’impression et **Reprendre** pendant une pause confirmée. **Arrêter** est disponible pendant ces deux phases, ainsi qu’au préchauffage et au nivellement. Ces actions exigent un relevé récent. La confirmation indique la Kobra sélectionnée. Pour arrêter définitivement l’impression, saisissez `ARRÊTER` avant de confirmer. L’autorisation est liée à la tâche et expire après une minute. Le lecteur vérifie de nouveau le détail Cloud avant d’envoyer l’ordre. Le **Journal des commandes** indique si la demande a été reçue par Anycubic, a été écartée, ou a un résultat incertain. Le suivi indique l’état constaté de la machine. En cas de réponse ambiguë, l’Atelier laisse le résultat incertain et ne renvoie pas l’ordre automatiquement.
 
 ## Fonctions de l’atelier historique
 
 | Fonction historique | Dans cette version |
 | --- | --- |
 | Résumé et état de l’imprimante | Kobra S1 sélectionnée, état, buse et plateau. Pendant une impression, le résumé affiche la progression, le temps restant estimé et les couches lorsqu’Anycubic les communique. Une source limitée au catalogue est signalée. |
-| Commandes de suivi | Mise en pause après activation et confirmation. |
+| Commandes de suivi | Pause, reprise et arrêt après activation et confirmation. |
 | ACE et filaments | Boîtiers distincts, température, humidité et état de séchage lorsqu’il est transmis. Chaque emplacement remonte sa matière, ses couleurs et le pourcentage ACE 2 Pro qualifié. Un emplacement explicitement vide masque les attributs de la bobine retirée. |
 | Association du compte | Dans l’Atelier privé, avec réutilisation du compte historique et renouvellement côté serveur. |
 | Parc et mur | Sélection d’une Kobra S1 parmi les modèles compatibles du catalogue, dans les Réglages. |
@@ -52,7 +52,8 @@ Le bouton **Mettre en pause** apparaît pendant une impression dont le relevé e
 | Statistiques | Nombre d’impressions, temps cumulé et filament utilisé, selon les compteurs transmis par le détail Cloud. |
 | Alertes, erreurs détaillées, caméra et timelapses | Indisponibles dans le suivi. |
 | Bibliothèque Cloud | Consultation des dossiers, des fichiers paginés et du quota du compte. |
-| Fichiers USB et locaux, file d’attente, envoi et lancement | Indisponibles dans le suivi. |
+| Lancement Cloud | Lancement d’un fichier `.gcode` qualifié sur une Kobra S1 sélectionnée au repos, après confirmation du plateau et des bobines. |
+| Fichiers USB et locaux, file d’attente et envoi de fichier | Indisponibles dans le suivi. |
 | Axes, chauffe, ventilateurs, réglages de machine, micrologiciel et maintenance | Indisponibles dans le suivi. |
 | Discord et notifications | Indisponibles dans le suivi. |
 

@@ -40,7 +40,8 @@ try {
       try {
         await contexte.addCookies([{ name: app.auth.nomCookie, value: session.jeton, url: origine }]);
         const page = await contexte.newPage();
-        let fluxMqtt, commandesActives = false, journalCommandes = [];
+        let fluxMqtt, commandesActives = false, journalCommandes = [], bloquerJournal = false;
+        let preparerCommande, phaseCommande;
         await page.clock.setFixedTime(new Date(maintenant));
         const ecritures = [], erreurs = [];
         let compte = false, selection = null, certificats = null, tentatives = 0, lecteurEnPanne = false;
@@ -86,7 +87,7 @@ try {
             derniere_actualisation: recent, derniere_lecture: maintenant, relecture_s: 30,
             imprimantes: [{ id, nom: 'Kobra S1 · 1' }, { id: 'b'.repeat(32), nom: 'Kobra S1 · 2' }],
             imprimante: selection, machine: {
-              ...(fluxMqtt && { statut: { ...mesure({ repos: 'au_repos', muet: 'en_cours', actif: 'nivellement' }[fluxMqtt], recent),
+              ...(fluxMqtt && { statut: { ...mesure(phaseCommande ?? { repos: 'au_repos', muet: 'en_cours', actif: 'nivellement' }[fluxMqtt], recent),
                 source: fluxMqtt === 'actif' ? 'cloud_mqtt' : 'cloud_http' } }),
               buse_c: mesure(20, recent), plateau_c: mesure(19, ancien),
               ...(selection && { progression_pct: mesure(42, recent),
@@ -126,13 +127,24 @@ try {
           }
           const corps = requete.postData() ? requete.postDataJSON() : null;
           ecritures.push([action, corps]);
-          if (action === 'commandes/pause/preparer') {
+          if (/^commandes\/(pause|reprise|arreter)\/preparer$/.test(action)) {
             assert.equal(corps, null);
+            preparerCommande = action.split('/')[1];
             return route.fulfill({ json: { jeton: 'd'.repeat(32), imprimante: id } });
           }
+          if (action === 'commandes/lancer/preparer') {
+            assert.deepEqual(corps, { reference: id });
+            preparerCommande = 'lancer';
+            return route.fulfill({ json: { jeton: 'd'.repeat(32), imprimante: id,
+              fichier: '<Plateau>.gcode', bobines: ['ACE 1 · emplacement 1 · PLA'] } });
+          }
           if (action === 'commandes/confirmer') {
-            assert.deepEqual(corps, { jeton: 'd'.repeat(32) });
-            journalCommandes = [{ action: 'pause', date: Date.parse(maintenant), resultat: 'acceptee' }];
+            const saisie = { arreter: 'ARRÊTER', lancer: 'PLATEAU DÉGAGÉ' }[preparerCommande];
+            assert.deepEqual(corps, { jeton: 'd'.repeat(32), ...(saisie ? { saisie } : {}) });
+            if (bloquerJournal) return route.fulfill({ status: 503, json: { erreur: 'journal_indisponible' } });
+            phaseCommande = { pause: 'en_pause', reprise: 'en_cours', arreter: 'arretee',
+              lancer: 'telechargement' }[preparerCommande];
+            journalCommandes.unshift({ action: preparerCommande, date: Date.parse(maintenant), resultat: 'acceptee' });
             return route.fulfill({ json: { resultat: 'acceptee' } });
           }
           if (action === 'certificats') {
@@ -330,18 +342,66 @@ try {
         await confirmation.waitFor({ state: 'hidden' });
         assert.equal(await boutonPause.evaluate(n => n === document.activeElement), true);
         assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, 0);
+        bloquerJournal = true;
+        await activer(boutonPause);
+        await activer(confirmation.getByRole('button', { name: 'Confirmer la pause' }));
+        await page.getByText('Commande non envoyée.', { exact: true }).waitFor();
+        assert.deepEqual(journalCommandes, []);
+        bloquerJournal = false;
         await activer(boutonPause);
         await activer(confirmation.getByRole('button', { name: 'Confirmer la pause' }));
         await page.getByText('Demande de pause reçue par Anycubic.', { exact: true }).waitFor();
         await activer(page.getByText('Journal des commandes', { exact: true }));
         await page.getByText('Pause · Reçue par Anycubic', { exact: true }).waitFor();
-        assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, 1);
+        assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, 2);
+        await activer(page.getByRole('button', { name: 'Reprendre', exact: true }));
+        await activer(page.getByRole('dialog', { name: 'Reprendre l’impression ?' })
+          .getByRole('button', { name: 'Confirmer la reprise' }));
+        await page.getByText('Reprise · Reçue par Anycubic', { exact: true }).waitFor();
+        await activer(page.getByRole('button', { name: 'Arrêter', exact: true }));
+        const arret = page.getByRole('dialog', { name: 'Arrêter l’impression ?' });
+        await arret.getByText('Kobra S1 · 1', { exact: true }).waitFor();
+        const confirmerArret = arret.getByRole('button', { name: 'Confirmer l’arrêt' });
+        const saisieArret = arret.getByLabel(/Saisissez ARRÊTER/);
+        const avantArret = ecritures.filter(([a]) => a === 'commandes/confirmer').length;
+        assert.equal(await arret.getByRole('button', { name: 'Annuler' }).evaluate(n => n === document.activeElement), true);
+        assert.equal(await confirmerArret.isDisabled(), true);
+        await saisieArret.fill('ARRETER');
+        assert.equal(await confirmerArret.isDisabled(), true);
+        await saisieArret.press('Enter');
+        assert.equal(await arret.isVisible(), true);
+        assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, avantArret);
+        await saisieArret.fill('ARRÊTER');
+        assert.equal(await confirmerArret.isEnabled(), true);
+        await saisieArret.press('Enter');
+        await page.getByText('Arrêt · Reçue par Anycubic', { exact: true }).waitFor();
+        assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, avantArret + 1);
+        await boutonPause.waitFor({ state: 'hidden' });
+        phaseCommande = 'au_repos';
+        await activer(page.locator('.atelier3d-entete').getByRole('button', { name: 'Actualiser', exact: true }));
+        await suivi.getByText('Au repos', { exact: true }).waitFor();
         const boutonCloud = page.getByRole('button', { name: 'Fichiers Cloud', exact: true });
         await activer(boutonCloud);
         const vueCloud = page.getByRole('region', { name: 'Fichiers Cloud' });
         await vueCloud.getByText('<Plateau>.gcode', { exact: true }).waitFor();
         await vueCloud.getByText('0 o utilisés sur 10 Mo', { exact: true }).waitFor();
         assert.equal(await vueCloud.getByRole('heading').evaluate(n => n === document.activeElement), true);
+        const preparer = vueCloud.getByRole('button', { name: 'Préparer l’impression de <Plateau>.gcode' });
+        const confirmationsAvant = ecritures.filter(([a]) => a === 'commandes/confirmer').length;
+        await activer(preparer);
+        const lancement = page.getByRole('dialog', { name: 'Lancer l’impression ?' });
+        await lancement.getByText('Kobra S1 · 1', { exact: true }).waitFor();
+        await lancement.getByText('<Plateau>.gcode', { exact: true }).waitFor();
+        await lancement.getByText('ACE 1 · emplacement 1 · PLA', { exact: true }).waitFor();
+        const lancer = lancement.getByRole('button', { name: 'Lancer l’impression', exact: true });
+        assert.equal(await lancer.isDisabled(), true);
+        await activer(lancement.getByRole('button', { name: 'Annuler' }));
+        assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, confirmationsAvant);
+        await activer(preparer);
+        await activer(lancement.getByText('Le plateau est dégagé et les bobines indiquées sont prêtes.'));
+        await activer(lancer);
+        await vueCloud.getByText('Demande de lancement reçue par Anycubic.', { exact: true }).waitFor();
+        assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, confirmationsAvant + 1);
         const suiteCloud = vueCloud.getByRole('button', { name: 'Suivante', exact: true });
         await activer(suiteCloud);
         await vueCloud.getByText('Deuxième page.gcode', { exact: true }).waitFor();
@@ -350,6 +410,7 @@ try {
         await vueCloud.getByText('Ce dossier ne contient aucun fichier sur cette page.', { exact: true }).waitFor();
         await page.keyboard.press('Escape');
         assert.equal(await boutonCloud.evaluate(n => n === document.activeElement), true);
+        await suivi.getByText('Téléchargement du fichier', { exact: true }).waitFor();
         const ouvrirHistorique = page.getByRole('button', { name: 'Historique', exact: true });
         await activer(ouvrirHistorique);
         const historique = page.getByRole('region', { name: 'Historique des impressions' });
