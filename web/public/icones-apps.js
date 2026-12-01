@@ -5,6 +5,8 @@ const dossierApps = '/assets/icons-v2/apps/';
 const dossierAncien = '/assets/icons/';
 export const ICONE_TV = baseTV + '.png';
 const FICHIERS_TV = /^\/assets\/icons-v2\/divers\/tv(?:-sombre)?(?:-180)?\.png$/;
+// Empreinte des quatre PNG TV, vérifiée par le test pour renouveler la clé du cache quand le dessin change.
+const VERSION_TV = '3c65f6fd';
 
 // Apps natives et système dont la tuile est un PNG de la famille iPortail : identifiant → dossier de assets/icons-v2.
 // Chacune a ses quatre fichiers (clair/sombre, 1024 et 180). Sans image chargée, le tracé SVG de la tuile reste affiché.
@@ -108,7 +110,7 @@ function varianteNavigation(chemin) {
 
 function varianteApp(chemin, id, catalogue = false) {
   // Les quatre fichiers de TV sont la même icône : un ancien chemin vers un format ou un thème suit le thème courant.
-  if (typeof chemin === 'string' && FICHIERS_TV.test(chemin)) return { base: baseTV, secours: ICONE_TV };
+  if (typeof chemin === 'string' && FICHIERS_TV.test(chemin)) return { base: baseTV, secours: ICONE_TV, version: VERSION_TV };
   const navigation = typeof chemin === 'string' && varianteNavigation(chemin);
   if (navigation) return { ...navigation, secoursDirect: true };
   const alias = aliasVersId.get(chemin);
@@ -125,14 +127,19 @@ function varianteApp(chemin, id, catalogue = false) {
   return null;
 }
 
-// Image demandée si le petit format échoue (ou chemin d’origine hors famille).
-export const cheminSecoursApp = (chemin, id, catalogue = false) => varianteApp(chemin, id, catalogue)?.secours ?? chemin;
+const urlVariante = (variante, chemin) => variante.version ? `${chemin}?v=${variante.version}` : chemin;
 
-const petitFormat = (base, sombre) => base + (sombre ? '-sombre' : '') + '-180.png';
+// Image demandée si le petit format échoue (ou chemin d’origine hors famille).
+export function cheminSecoursApp(chemin, id, catalogue = false) {
+  const variante = varianteApp(chemin, id, catalogue);
+  return variante ? urlVariante(variante, variante.secours) : chemin;
+}
+
+const petitFormat = (variante, sombre) => urlVariante(variante, variante.base + (sombre ? '-sombre' : '') + '-180.png');
 
 export function cheminIconeApp(chemin, sombre, id) {
   const variante = varianteApp(chemin, id);
-  return variante ? petitFormat(variante.base, sombre) : chemin;
+  return variante ? petitFormat(variante, sombre) : chemin;
 }
 
 const modeSombre = () => document.body.dataset.icones === 'sombre' ||
@@ -157,12 +164,12 @@ export function imageIconeApp(chemin, attributs = {}, { id, catalogue, surVarian
     image.src = secours;
   });
   const afficher = (sombre) => {
-    const src = petitFormat(variante.base, sombre);
+    const src = petitFormat(variante, sombre);
     if (src === demandee) return;
     demandee = src;
-    const grand = variante.base + (sombre ? '-sombre' : '') + '.png';
+    const grand = urlVariante(variante, variante.base + (sombre ? '-sombre' : '') + '.png');
     replis = variante.secoursDirect ? [variante.secours]
-      : [...new Set([grand, variante.secours, dossierAncien + 'portail.png'])];
+      : [...new Set([grand, urlVariante(variante, variante.secours), dossierAncien + 'portail.png'])];
     surVariante?.(true, image);
     image.src = src;
   };

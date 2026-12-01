@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 
@@ -117,13 +118,17 @@ test('les icônes système existent en clair et en sombre dans les deux tailles 
 });
 
 test('les deux thèmes de TV ont les deux tailles PNG et utilisent le petit format à l’affichage', async () => {
-  const { cheminIconeApp } = await import('../web/public/icones-apps.js');
-  const chemin = '/assets/icons-v2/divers/tv.png';
-  assert.equal(cheminIconeApp(chemin, false), '/assets/icons-v2/divers/tv-180.png');
-  assert.equal(cheminIconeApp(chemin, true), '/assets/icons-v2/divers/tv-sombre-180.png');
-  // Anciens chemins vers un format ou un thème de TV : même icône, thème courant.
-  for (const ancien of ['tv-180', 'tv-sombre', 'tv-sombre-180']) {
-    assert.equal(cheminIconeApp('/assets/icons-v2/divers/' + ancien + '.png', true), '/assets/icons-v2/divers/tv-sombre-180.png');
+  const { ICONE_TV, cheminIconeApp, cheminSecoursApp } = await import('../web/public/icones-apps.js');
+  const noms = ['tv-180', 'tv-sombre-180', 'tv', 'tv-sombre'];
+  const empreinte = createHash('sha256');
+  for (const nom of noms) empreinte.update(entree('divers/' + nom + '.png'));
+  const version = '?v=' + empreinte.digest('hex').slice(0, 8);
+  assert.equal(ICONE_TV, '/assets/icons-v2/divers/tv.png');
+  for (const nom of noms) {
+    const chemin = '/assets/icons-v2/divers/' + nom + '.png';
+    assert.equal(cheminIconeApp(chemin, false), '/assets/icons-v2/divers/tv-180.png' + version);
+    assert.equal(cheminIconeApp(chemin, true), '/assets/icons-v2/divers/tv-sombre-180.png' + version);
+    assert.equal(cheminSecoursApp(chemin, 'tv'), ICONE_TV + version);
   }
   assert.equal(cheminIconeApp('/assets/icons-v2/divers/tv-autre.png', true), '/assets/icons-v2/divers/tv-autre.png');
   assert.equal(cheminIconeApp('/assets/icons/freebox.svg', true), '/assets/icons/freebox.svg');
@@ -222,7 +227,6 @@ test('le repli de Kavita et Seerr garde les nouveaux dessins, sans ancien logo',
   assert.equal(cheminSecoursApp('/assets/icons/jellyseerr.svg', 'jelly'), '/assets/icons-v2/apps/seerr.png');
   assert.equal(cheminSecoursApp('/assets/icons/seerr.svg', 'seerr'), '/assets/icons-v2/apps/seerr.png');
   assert.equal(cheminSecoursApp('/assets/icons-v2/apps/kavita.png', 'x'), '/assets/icons-v2/apps/kavita.png');
-  assert.equal(cheminSecoursApp('/assets/icons-v2/divers/tv-180.png', 'tv'), '/assets/icons-v2/divers/tv.png');
   assert.equal(cheminSecoursApp(null, 'seerr', true), '/assets/icons-v2/apps/seerr.png');
   // Les autres apps gardent leur repli d’origine ; un choix personnalisé n’est pas touché.
   assert.equal(cheminSecoursApp('/assets/icons/sonarr.svg', 'sonarr'), '/assets/icons/sonarr.svg');
