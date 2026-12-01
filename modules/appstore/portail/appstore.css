@@ -69,7 +69,7 @@ body.sombre .appstore-fenetre { color-scheme: dark; }
   flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--espace-6) clamp(16px, 3.2vw, 44px) var(--espace-8);
   scroll-padding-block: var(--espace-4);
 }
-.appstore-contenu:has(> .appstore-rayons) { padding-block: var(--espace-3); }
+.appstore-contenu:has(> .appstore-rayons) { padding-block: var(--espace-2); }
 .appstore-contenu:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
 .appstore-titre-vue { display: flex; align-items: baseline; gap: var(--espace-4); margin: 0 0 var(--espace-4); }
 .appstore-titre-vue h2 {
@@ -111,6 +111,7 @@ body.sombre .appstore-fenetre { color-scheme: dark; }
 .appstore-rayons { columns: 320px 2; column-gap: var(--espace-8); }
 .appstore-rayons .appstore-cartes { grid-template-columns: minmax(0, 1fr); }   /* une carte par ligne dans chaque colonne */
 .appstore-rayon { --as-icone: 40px; margin: 0 0 var(--espace-3); break-inside: avoid; }
+.appstore-rayons .appstore-rayon { margin-block-end: var(--espace-2); }
 /* Titres de rayon sobres (17 px gras), comme les sections de l’App Store : la hiérarchie vient du titre de la vue. */
 .appstore-rayon-titre { margin: 0 0 2px; font-size: calc(17px * var(--echelle-texte, 1)); line-height: 1.3; font-weight: 700; }
 .appstore-cartes {
