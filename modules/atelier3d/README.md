@@ -70,12 +70,21 @@ Sur une Kobra au repos avec un ACE unique, **Configurer un emplacement** propose
 | Historique des impressions | Consultation paginée des tâches remontées par Anycubic pour la Kobra sélectionnée, avec statut, date et durée lorsque ces champs sont disponibles. Recherche par nom et état sur une plage de 20, 100 ou 200 fiches récentes. Le texte cherché reste dans le navigateur. La fiche privée indique le résultat, les durées, la masse totale et le code d’erreur lorsque ces valeurs sont qualifiées. Elle peut montrer un aperçu PNG du stockage documenté. Chaque page peut être réutilisée pendant une minute. |
 | Statistiques | Nombre d’impressions, temps cumulé et filament utilisé, selon les compteurs transmis par le détail Cloud. |
 | Tendances | Sur 7 ou 30 jours UTC, nombre et durée connue des impressions terminées ou arrêtées, par date de début. La lecture inspecte au plus 200 fiches Cloud et s’arrête si les dates décroissantes couvrent déjà la période. Une période partielle est signalée. La buse et le plateau ont chacun un minimum et un maximum par jour, issus des températures échantillonnées par le lecteur. Ces agrégats sont conservés dans le volume privé pendant 30 jours, pour 16 couples compte/imprimante au maximum, même après redémarrage du lecteur. |
-| Alertes, erreurs détaillées, caméra et timelapses | Indisponibles dans le suivi. |
+| Vidéo directe | Agora sur la Kobra S1 sélectionnée, dans la visionneuse privée. |
+| Timelapses | Indisponibles dans le suivi. |
 | Bibliothèque Cloud | Consultation des dossiers, des fichiers paginés et du quota du compte. |
 | Lancement Cloud | Lancement d’un fichier `.gcode` qualifié sur une Kobra S1 sélectionnée au repos, après confirmation du plateau et des bobines. |
 | Fichiers USB et locaux, file d’attente et envoi de fichier | Indisponibles dans le suivi. |
 | Axes, chauffe, ventilateurs, réglages de machine, micrologiciel et maintenance | Indisponibles dans le suivi. |
 | Discord et notifications | Indisponibles dans le suivi. |
+
+## Caméra Agora
+
+**Afficher la caméra** ouvre la vidéo de la Kobra S1 sélectionnée lorsqu’elle est en ligne. Seule la vidéo est reçue. Le navigateur n’active ni la caméra ni le microphone de l’appareil qui affiche le portail. Une vraie session administrateur est nécessaire. Le flux reste disponible quand `ATELIER3D_COMMANDES` est à `0` ou absent. Le serveur dispose uniquement des ordres Anycubic 1001 et 1002 dédiés à la caméra.
+
+Une seule visionneuse peut être active dans l’Atelier. Fermer la fenêtre, quitter la page ou changer de Kobra arrête la réception et demande l’arrêt au serveur. En l’absence de présence de la page, le serveur arrête le flux après 50 secondes. Une visionneuse ne dépasse pas trois minutes. En cas d’arrêt non confirmé, le lecteur retente l’arrêt et réserve le flux jusqu’à l’accusé. Le journal conserve les événements de démarrage et d’arrêt et leur état. Une coupure du conteneur ou du réseau peut empêcher la confirmation de l’arrêt côté Anycubic.
+
+Le SDK Agora 4.24.10 est servi localement et vérifié par SHA-384 et SRI. La politique réseau du document privé de la visionneuse autorise HTTPS et WSS vers les sous-domaines de `agora.io`, `sd-rtn.com`, `rtnsvc.com` et `rtesvc.com`. Le navigateur contacte directement Agora pour la signalisation et la vidéo WebRTC. Agora voit l’adresse IP et les paramètres de connexion nécessaires au flux. Le SDK ne publie aucun média local et l’envoi de ses journaux est désactivé. Les paramètres temporaires du flux sont transmis à la visionneuse en mémoire et ne sont ni affichés ni persistés. [Exigences réseau Agora](https://docs.agora.io/en/realtime-media/rtc/reference/firewall)
 
 ## Dépôt d’un fichier dans le Cloud
 

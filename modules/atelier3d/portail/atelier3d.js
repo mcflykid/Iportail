@@ -1,6 +1,6 @@
 import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
 import { el, jsonGet } from '/app/dom.js';
-import { api } from '/app/connexion.js';
+import { api, lireCsrf } from '/app/connexion.js';
 import { carteThermique } from './thermique.js';
 import { creerAlertesThermiques } from './alertes-thermiques.js';
 import { creerTendances } from './tendances.js';
@@ -8,10 +8,12 @@ import { creerParc } from './parc.js';
 import { creerApercuFichier, lienTelecharger } from './consultation-fichiers.js';
 import { creerEnvoiFichier } from './envoi-fichier.js';
 import { creerGestionFichiers } from './gestion-fichiers.js';
+import { creerVisionneuseCamera } from './visionneuse-camera.js';
 import { creerCatalogueFilaments } from './filaments.js';
 import { PROFILS_ACE } from './profils-ace.js';
 import { PLAGE_PAR_DEFAUT, PLAGES_HISTORIQUE, rechercherHistorique, TAILLE_PAGE } from './historique.js';
 
+const ACTIONS_CAMERA = { 'ouvrir-camera': 'Démarrage caméra', 'fermer-camera': 'Arrêt caméra' };
 const GESTIONS_FICHIER = {
   'renommer-fichier': 'Renommage Cloud', 'deplacer-fichier': 'Déplacement Cloud', 'supprimer-fichier': 'Suppression Cloud',
 };
@@ -349,7 +351,30 @@ export function ouvrirApp({ source, autorise }) {
   const etatJournal = el('p', { role: 'status' });
   const journal = el('details', {}, el('summary', { texte: 'Journal des commandes' }), etatJournal, listeCommandes);
   const commandes = el('section', { classe: 'atelier3d-commandes', 'aria-label': 'Commandes', hidden: true },
-    el('div', { classe: 'atelier3d-actions atelier3d-pilotage' }, ...Object.values(boutonsCommande), retourCommande), journal);
+    el('div', { classe: 'atelier3d-actions atelier3d-pilotage' }, ...Object.values(boutonsCommande), retourCommande));
+  const boutonCamera = el('button', { type: 'button', texte: 'Afficher la caméra',
+    hidden: true, 'aria-haspopup': 'dialog' });
+  const camera = creerVisionneuseCamera({
+    autorise: imprimante => visible && !suivi.hidden && autorise() && dernier?.imprimante === imprimante &&
+      dernier.camera_disponible === true,
+    async obtenir(imprimante, lecteur) {
+      const r = await api('prive/atelier3d/camera/ouvrir', { method: 'POST', corps: { imprimante, lecteur } });
+      void chargerJournal();
+      return r.ok ? r.donnees : null;
+    },
+    async maintenir(lecteur) {
+      const r = await api('prive/atelier3d/camera/presence', { method: 'POST', corps: { lecteur } });
+      return r.ok ? r.donnees?.etat : null;
+    },
+    async liberer(_imprimante, lecteur) {
+      const csrf = lireCsrf();
+      if (!csrf) return;
+      await fetch(RACINE + 'camera/fermer', { method: 'POST', keepalive: true, credentials: 'same-origin',
+        headers: { 'X-CSRF': csrf, 'Content-Type': 'application/json' }, body: JSON.stringify({ lecteur }) });
+      void chargerJournal();
+    },
+  });
+  boutonCamera.addEventListener('click', () => camera.ouvrir(dernier?.imprimante, boutonCamera));
   const boutonSechage = el('button', { type: 'button', 'aria-haspopup': 'dialog', hidden: true });
   const boutonRelais = el('button', { type: 'button', 'aria-haspopup': 'dialog', hidden: true });
   const retourSechage = el('p', { role: 'status', hidden: true });
@@ -374,7 +399,8 @@ export function ouvrirApp({ source, autorise }) {
   const etatFilament = el('p', { role: 'status' });
   const pilotageAce = el('div', {}, el('div', { classe: 'atelier3d-actions' }, boutonSechage, boutonDecharger, boutonRelais),
     choixChargement, configurationAce, retourSechage, etatFilament);
-  const suivi = el('div', { id: 'atelier3d-suivi' }, statut, suiviCertificats, alerteMachine, alertesThermiques.element, commandes, grille);
+  const suivi = el('div', { id: 'atelier3d-suivi' }, statut, suiviCertificats, alerteMachine, alertesThermiques.element,
+    el('div', { classe: 'atelier3d-actions' }, boutonCamera), commandes, journal, grille);
   const titreConfirmation = el('h1', { id: 'atelier3d-titre-commande' });
   const nomCommande = el('p', { id: 'atelier3d-cible-commande' });
   const confirmer = el('button', { type: 'submit', value: 'confirmer' });
@@ -493,7 +519,7 @@ export function ouvrirApp({ source, autorise }) {
   dialogue.append(barre, corps);
   const tendances = creerTendances(RACINE, () => visible && autorise() && dernier?.imprimante, nombre, duree);
   const catalogueFilaments = creerCatalogueFilaments(() => visible && autorise(), () => charger());
-  document.body.append(dialogue, confirmation, dialogueFiche, tendances.dialogue, catalogueFilaments.dialogue, apercuFichier.dialogue, gestionFichiers.dialogue);
+  document.body.append(dialogue, confirmation, dialogueFiche, tendances.dialogue, catalogueFilaments.dialogue, apercuFichier.dialogue, gestionFichiers.dialogue, camera.dialogue);
 
   const vues = new Map([
     [parc.element, [boutonParc, parc.titre]], [historique, [boutonHistorique, titreHistorique]],
@@ -507,6 +533,7 @@ export function ouvrirApp({ source, autorise }) {
     fichiers.hidden = vue !== fichiers;
     suivi.hidden = vue !== suivi;
     if (suivi.hidden) {
+      camera.fermer();
       tendances.fermer();
       catalogueFilaments.fermer();
     }
@@ -942,6 +969,8 @@ export function ouvrirApp({ source, autorise }) {
 
   function actualiserCommandes(resultat) {
     commandes.hidden = resultat?.commandes_actives !== true;
+    boutonCamera.hidden = resultat?.camera_disponible !== true;
+    camera.actualiser(boutonCamera.hidden ? null : resultat.imprimante);
     envoiFichier.afficher(!commandes.hidden, lancementPossible(resultat) ? resultat.imprimante : null);
     if (commandes.hidden) gestionFichiers.fermer();
     const statut = resultat?.machine?.statut;
@@ -975,12 +1004,12 @@ export function ouvrirApp({ source, autorise }) {
     if (!journal.open || !visible || !autorise()) return;
     const lignes = r.ok && Array.isArray(r.donnees?.journal) ? r.donnees.journal.filter(ligne =>
       (ligne.action === 'lancer' || Object.hasOwn(ACTIONS_IMPRESSION, ligne.action) || Object.hasOwn(ACTIONS_ACE, ligne.action) ||
-        Object.hasOwn(GESTIONS_FICHIER, ligne.action)) &&
+        Object.hasOwn(GESTIONS_FICHIER, ligne.action) || Object.hasOwn(ACTIONS_CAMERA, ligne.action)) &&
       Object.hasOwn(RESULTATS_COMMANDES, ligne.resultat) &&
       Number.isSafeInteger(ligne.date) && ligne.date >= 0 && ligne.date <= 9_999_999_999_999) : [];
     etatJournal.textContent = !r.ok ? 'Journal indisponible.' : lignes.length ? '' : 'Aucune commande enregistrée.';
     listeCommandes.replaceChildren(...lignes.map(ligne => el('li', {},
-      el('span', { texte: (ligne.action === 'lancer' ? 'Lancement Cloud' : (ACTIONS_IMPRESSION[ligne.action] ?? ACTIONS_ACE[ligne.action])?.nom ?? GESTIONS_FICHIER[ligne.action]) +
+      el('span', { texte: (ligne.action === 'lancer' ? 'Lancement Cloud' : (ACTIONS_IMPRESSION[ligne.action] ?? ACTIONS_ACE[ligne.action])?.nom ?? GESTIONS_FICHIER[ligne.action] ?? ACTIONS_CAMERA[ligne.action]) +
         ' · ' + RESULTATS_COMMANDES[ligne.resultat] }), horodatage(new Date(ligne.date).toISOString()))));
   }
   journal.addEventListener('toggle', () => void chargerJournal());
@@ -1460,6 +1489,7 @@ export function ouvrirApp({ source, autorise }) {
     surVisibilite(affichee) {
       visible = affichee;
       if (!visible) {
+        camera.fermer();
         envoiFichier.annulerPreparation();
         if (confirmation.open) confirmation.close('annuler');
         catalogueFilaments.fermer();
@@ -1481,6 +1511,7 @@ export function ouvrirApp({ source, autorise }) {
   const minuterie = setInterval(() => { if (!document.hidden) void charger(); }, 20_000);
   dialogue.addEventListener('close', () => {
     ferme = true;
+    camera.detruire();
     confirmation.remove();
     fermerDetail();
     dialogueFiche.remove();
