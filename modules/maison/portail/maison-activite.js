@@ -15,13 +15,16 @@ const pictos = {
   appareils: ['maison-activite-appareils', 'M4 5h16v11H4zM8 20h8m-4-4v4'],
 };
 
-export function grouperEvenementsMaison(evenements, filtre, maintenant = Date.now()) {
+function trierEvenements(evenements, filtre) {
+  return evenements.map((e) => ({ ...e, date: Date.parse(e.quand) }))
+    .filter((e) => Number.isFinite(e.date) && (filtre === 'tout' || filtre === e.categorie))
+    .sort((a, b) => b.date - a.date);
+}
+
+function grouperDates(dates, maintenant) {
   const aujourdHui = jourParis.format(maintenant);
   const hier = jourParis.format(Date.parse(aujourdHui + 'T12:00:00Z') - 86_400_000);
   const jours = new Map();
-  const dates = evenements.map((e) => ({ ...e, date: Date.parse(e.quand) }))
-    .filter((e) => Number.isFinite(e.date) && (filtre === 'tout' || filtre === e.categorie))
-    .sort((a, b) => b.date - a.date);
   for (const evenement of dates) {
     const jour = jourParis.format(evenement.date);
     if (!jours.has(jour)) jours.set(jour, {
@@ -33,10 +36,19 @@ export function grouperEvenementsMaison(evenements, filtre, maintenant = Date.no
   return [...jours.values()];
 }
 
-const QUALITES = { mesure: 'Mesuré', estime: 'Heure estimée', absent: 'Relevé absent' };
+export function grouperEvenementsMaison(evenements, filtre, maintenant = Date.now()) {
+  return grouperDates(trierEvenements(evenements, filtre), maintenant);
+}
 
-export function rendreActiviteMaison(zone, evenements, filtre, vide) {
-  const groupes = grouperEvenementsMaison(evenements, filtre);
+const QUALITES = { mesure: 'Mesuré', estime: 'Heure estimée', absent: 'Relevé absent' };
+const TAILLE_PAGE = 5;
+
+export function rendreActiviteMaison(zone, evenements, filtre, { vide, page } = {}) {
+  const dates = trierEvenements(evenements, filtre);
+  const pages = Math.ceil(dates.length / TAILLE_PAGE);
+  const index = Math.max(0, Math.min(page ?? 0, pages - 1));
+  const lignes = page === undefined ? dates : dates.slice(index * TAILLE_PAGE, (index + 1) * TAILLE_PAGE);
+  const groupes = grouperDates(lignes, Date.now());
   zone.replaceChildren(...groupes.map(({ titre, evenements }) =>
     el('section', { classe: 'maison-activite-jour' },
       el('h2', { texte: titre }),
@@ -50,6 +62,7 @@ export function rendreActiviteMaison(zone, evenements, filtre, vide) {
       })))));
   if (!groupes.length) zone.append(el('p', { classe: 'maison-vide', role: 'status',
     texte: vide ?? (filtre === 'tout' ? 'Aucune activité récente.' : 'Aucun événement dans cette catégorie.') }));
+  return { page: index, pages };
 }
 
 export function ouvrirHistoriqueMaison(feuilles, { id, nom, source, fin, autorise, surFermeture }) {
@@ -75,7 +88,7 @@ export function ouvrirHistoriqueMaison(feuilles, { id, nom, source, fin, autoris
       if (!feuille.open || !autorise()) return;
       const nouvelle = JSON.stringify([jourActiviteMaison(), evenements]);
       if (nouvelle !== signature) {
-        rendreActiviteMaison(frise, evenements, 'tout', 'Aucun événement enregistré pour cet appareil.');
+        rendreActiviteMaison(frise, evenements, 'tout', { vide: 'Aucun événement enregistré pour cet appareil.' });
         signature = nouvelle;
       }
       charge = true;

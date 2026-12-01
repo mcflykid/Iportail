@@ -399,6 +399,30 @@ body .maison-fenetre.fenetre-plein-ecran { background: var(--ios-fond); }
 .maison-panneau-lumieres .maison-grille-lumieres { grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); }
 .maison-panneau-lumieres .maison-lumiere:not(.ouverte) { max-inline-size: 30rem; }
 .maison-panneau.maison-panneau-activite { max-width: 60rem; }
+.maison-panneau-activite .maison-activite-journal { gap: 8px; }
+.maison-panneau-activite .maison-activite-ligne { min-block-size: 48px; padding-block: 6px; }
+.maison-pagination-activite:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 12px;
+  margin-block-start: 10px;
+  font-size: .875rem;
+  font-variant-numeric: tabular-nums;
+}
+.maison-pagination-activite button {
+  min-block-size: var(--cible-tactile, 44px);
+  padding-inline: 12px;
+  border: 1px solid var(--ios-filet);
+  border-radius: var(--ios-rayon-controle);
+  background: var(--ios-groupe);
+  color: inherit;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+.maison-pagination-activite button:disabled { opacity: .5; cursor: default; }
 .maison-activite-liste { background: var(--ios-groupe); }
 .maison-panneau-activite .maison-appletv {
   max-width: 24rem;
