@@ -38,6 +38,26 @@ Pour une supervision Docker facultative, Iportail doit lire exclusivement le soc
 
 La [référence des variables d’environnement](variables-environnement.md) indique leur portée et leurs valeurs par défaut. L’image et les intégrations disponibles dépendent des modules livrés dans la copie du dépôt.
 
+## Pont Philips Hue en HTTPS
+
+Définir `HUE_URL` avec l’adresse HTTPS locale du pont et garder la clé d’application dans le coffre. Pour un certificat reconnu, le portail vérifie la chaîne de confiance et le nom du pont. Avec une autorité privée déjà approuvée, monter le fichier PEM en lecture seule et déclarer `HUE_CA_FICHIER`. Pour une connexion par IP, `HUE_NOM_TLS` indique le nom certifié du pont.
+
+Si la chaîne du pont est inconnue, l’administrateur peut approuver l’empreinte SHA‑256 du certificat présenté par son pont. Effectuer ce premier contrôle depuis un réseau local maîtrisé et confirmer l’identité du pont avant d’enregistrer l’empreinte. Comparer à une valeur obtenue par un canal de confiance quand elle est disponible. La commande suivante lit le certificat TLS sans transmettre de clé Hue. Remplacer l’adresse d’exemple et le port par ceux du pont local.
+
+```sh
+openssl s_client -connect pont-hue.example.test:443 -showcerts </dev/null |
+  openssl x509 -noout -subject -fingerprint -sha256
+```
+
+Recopier les 32 octets hexadécimaux de l’empreinte dans `HUE_CERT_SHA256` dans l’environnement du service `portail`. L’empreinte peut contenir des deux-points. Ce réglage donne la priorité à l’empreinte, même si `HUE_CA_FICHIER` est renseigné. Tant que le certificat présenté correspond et reste dans sa période de validité, Iportail peut utiliser le pont par IP. Si le certificat change, Iportail bloque les échanges avec le pont et signale le changement dans son journal. Vérifier la cause du changement avant d’approuver une nouvelle empreinte et de redémarrer Iportail.
+
+## Origines de l’imprimante et du direct de la caméra
+
+Si les adresses de ces services sont enregistrées dans le coffre, autoriser leurs origines exactes dans l’environnement du service `portail`. Reprendre le protocole, l’hôte et le port tel qu’il figure dans l’adresse, sans chemin, identifiant ni mot de passe. Si l’adresse omet le port, l’omettre aussi dans l’origine.
+
+- **Imprimante**. Déduire `IMPRIMANTE_URL_ORIGINES` de l’adresse `IMPRIMANTE_URL` existante, par exemple `http://imprimante.example.test:631`. Garder le réglage `HP_DESKJET_URL` si utilisé. Le complément HP et la collecte IPP doivent viser le même hôte.
+- **Direct de la caméra Chambre**. Déduire `CAMERA_CHAMBRE_RTSP_ORIGINES` de l’adresse du flux enregistrée, par exemple `rtsp://camera.example.test:554`. Si le flux utilise RTSPS, conserver `rtsps://` et son port. Garder `CAMERA_CHAMBRE_URL` pour l’aperçu et les identifiants du direct dans le coffre.
+
 ## Lecture de Docker
 
 Le portail fonctionne sans accès à Docker. Pour activer les mesures et les fiches des conteneurs sur un hôte Linux, relever le GID de la socket du moteur avec `stat -c '%g' /var/run/docker.sock`, puis renseigner `DOCKER_SOCKET_GID`. Ajouter le fichier de composition du proxy au profil utilisé, par exemple `docker compose -f compose.yaml -f compose.docker.yaml up --build -d`.

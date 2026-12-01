@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { X509Certificate } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { createServer } from 'node:https';
@@ -8,7 +9,8 @@ import { join } from 'node:path';
 import { EventEmitter } from 'node:events';
 import { Readable } from 'node:stream';
 import test from 'node:test';
-import { creerHue } from '../server/prive/sources/hue.js';
+import { appairerHue, creerHue } from '../server/prive/sources/hue.js';
+import { appelerReseauLocal } from '../server/prive/sources/infrastructure.js';
 import { creerTransportPrive, epinglerDestination } from '../server/prive/sources/destinations.js';
 
 const destination = new URL('https://service.example.test:8443');
@@ -85,4 +87,56 @@ test('Hue vérifie le certificat du pont joint par IP avec son nom TLS déclaré
   assert.equal(appels, 0);
   assert.deepEqual(await creerHue(env).verifierAcces(), { ok: true });
   assert.equal(appels, 1);
+});
+
+test('Hue autorise seulement le certificat épinglé avant les lectures et l’appairage', async t => {
+  const dossier = await mkdtemp(join(tmpdir(), 'iportail-hue-fictif-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  async function certificat(nom) {
+    const cle = join(dossier, nom + '-cle.pem'), fichier = join(dossier, nom + '.pem');
+    const fabrication = spawnSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
+      '-subj', '/CN=pont.example.test', '-addext', 'subjectAltName=DNS:pont.example.test', '-keyout', cle, '-out', fichier]);
+    if (fabrication.error?.code === 'ENOENT') return null;
+    assert.equal(fabrication.status, 0);
+    return { cert: await readFile(fichier), key: await readFile(cle), fichier };
+  }
+  const premier = await certificat('premier');
+  if (!premier) return t.skip('OpenSSL absent');
+  const second = await certificat('second');
+  const appels = [], messages = [];
+  const serveur = createServer(premier, (req, res) => {
+    appels.push([req.method, req.url, Boolean(req.headers['hue-application-key'])]);
+    res.writeHead(200, { 'Content-Type': 'application/json' })
+      .end(req.method === 'POST' ? '[{"error":{"type":101}}]' : '{"data":[]}');
+  }).listen(0, '127.0.0.1');
+  t.after(() => new Promise(resolve => { serveur.close(resolve); serveur.closeAllConnections(); }));
+  await once(serveur, 'listening');
+  const empreinte = new X509Certificate(premier.cert).fingerprint256;
+  const autreEmpreinte = new X509Certificate(second.cert).fingerprint256;
+  const env = { HUE_URL: 'https://127.0.0.1:' + serveur.address().port, HUE_APP_KEY: 'cle-fictive-du-pont' };
+  const options = { journal: message => messages.push(message),
+    appelerLocal: (url, options, tls) => appelerReseauLocal(url, options, { ...tls, boucleLocale: true }) };
+  const configurationCa = { ...env, HUE_CA_FICHIER: premier.fichier, HUE_NOM_TLS: 'pont.example.test' };
+  await assert.rejects(creerHue({ ...configurationCa, HUE_CERT_SHA256: autreEmpreinte }, undefined, options).verifierAcces(), /Pont Hue indisponible/);
+  await assert.rejects(creerHue(env, undefined, options).verifierAcces(), /Pont Hue indisponible/);
+  await assert.rejects(creerHue({ ...env, HUE_CERT_SHA256: 'invalide' }, undefined, options).verifierAcces(), /Pont Hue indisponible/);
+  assert.deepEqual(appels, []);
+
+  const configuration = { ...env, HUE_CERT_SHA256: empreinte };
+  const hue = creerHue(configuration, undefined, options);
+  assert.deepEqual(await hue.verifierAcces(), { ok: true });
+  assert.equal(await appairerHue(configuration, null, undefined, options), 'attente');
+  assert.deepEqual(appels, [['GET', '/clip/v2/resource/light', true], ['POST', '/api', false]]);
+
+  serveur.setSecureContext(second);
+  await assert.rejects(hue.verifierAcces(), /Pont Hue indisponible/);
+  await assert.rejects(appairerHue(configuration, null, undefined, options), /Pont Hue indisponible/);
+  assert.equal(appels.length, 2);
+  assert.ok(messages.some(message => /certificat.*chang[ée]/i.test(message)));
+  assert.ok(messages.every(message => !message.includes(autreEmpreinte) && !message.includes(env.HUE_APP_KEY)));
+  const approuve = creerHue({ ...env, HUE_CERT_SHA256: autreEmpreinte }, undefined, options);
+  assert.deepEqual(await approuve.verifierAcces(), { ok: true });
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse(new X509Certificate(second.cert).validTo) + 1000 });
+  await assert.rejects(approuve.verifierAcces(), /Pont Hue indisponible/);
+  assert.equal(appels.length, 3);
 });
