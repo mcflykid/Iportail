@@ -17,7 +17,9 @@ const APPS = (process.env.BARRE_APPS?.split(',')) ?? ['horloge', 'calendrier', '
 // Apps dont l’identité vit dans une variable de module : l’accent du socle doit la reprendre (thème clair).
 // Variante à contrôle segmenté (comme iPadOS) : le segmenté occupe le centre à la place du titre ; sur téléphone, la recherche passe dessous.
 const SEGMENTEES = new Set(['calendrier', 'appstore']);
-const ACCENTS = { xbox: 'rgb(50, 100, 29)', freebox: 'rgb(155, 61, 65)', serveur: 'rgb(67, 91, 104)' };
+// Accent attendu par thème (clair, sombre).
+const ACCENTS = { xbox: ['rgb(50, 100, 29)', 'rgb(171, 223, 149)'], freebox: ['rgb(155, 61, 65)', 'rgb(255, 171, 177)'],
+  serveur: ['rgb(67, 91, 104)', 'rgb(171, 208, 224)'] };
 
 test('chaque app porte la barre d’app commune', { skip: !chromium }, async (t) => {
   const dossier = await mkdtemp(join(tmpdir(), 'barre-app-rendu-'));
@@ -40,8 +42,10 @@ test('chaque app porte la barre d’app commune', { skip: !chromium }, async (t)
     assert.fail('absent : ' + quoi);
   };
   // Quatrième cas : mode Fenêtres du bureau, fenêtre réduite à sa largeur minimale (320 px).
-  for (const [width, height, etroite = false] of [[1440, 900], [820, 1180], [390, 844], [320, 700], [1440, 900, true]]) {
+  // Le thème est imposé (et non celui du poste) : tous les formats en clair, le bureau aussi en sombre.
+  for (const [width, height, etroite = false, theme = 'light'] of [[1440, 900], [820, 1180], [390, 844], [320, 700], [1440, 900, true], [1440, 900, false, 'dark']]) {
     await appeler('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 });
+    await appeler('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
     for (const id of APPS) {
       // Les variantes segmentées n’ont pas de forme étroite en fenêtre : leur recherche ne passe sous la barre que sur téléphone.
       if (etroite && SEGMENTEES.has(id)) continue;
@@ -60,6 +64,9 @@ test('chaque app porte la barre d’app commune', { skip: !chromium }, async (t)
         const b = d.querySelector('.barre-fenetre'), r = b.getBoundingClientRect(), sb = getComputedStyle(b);
         const visible = (n) => { const x = n.getBoundingClientRect(); return x.width > 0 && x.height > 0 && getComputedStyle(n).visibility !== 'hidden'; };
         const sonde = document.createElement('i'); sonde.style.color = 'var(--accent)'; b.append(sonde);
+        // Cible tactile du socle en pixels de mise en page (elle compense la réduction d’échelle de la page).
+        const cible = document.createElement('i'); cible.style.cssText = 'display:block;position:absolute;inline-size:var(--cible-tactile, var(--cible))'; b.append(cible);
+        const cibleTactile = cible.offsetWidth; cible.remove();
         const accent = getComputedStyle(sonde).color; sonde.remove();
         const titre = b.querySelector(':scope > .barre-app-titre');
         const st = titre && getComputedStyle(titre), rt = titre?.getBoundingClientRect();
@@ -67,6 +74,7 @@ test('chaque app porte la barre d’app commune', { skip: !chromium }, async (t)
         const gauche = r.left + parseFloat(sb.paddingLeft), droite = r.right - parseFloat(sb.paddingRight);
         const actions = [...b.querySelectorAll(':scope > .barre-app-fin :is(button, a)')].filter(visible).map((a) => ({
           texte: a.textContent.trim(), icone: !!a.querySelector('svg'), nom: a.getAttribute('aria-label') ?? '', bulle: a.title,
+          ecran: [Math.round(a.getBoundingClientRect().width), Math.round(a.getBoundingClientRect().height)],
           couleur: getComputedStyle(a).color }));
         // Hauteur de mise en page : la fenêtre peut être réduite à l’échelle sur tablette (transform).
         // Tout pictogramme seul de la barre (retour, options, actions) porte une infobulle égale à son libellé.
@@ -91,19 +99,20 @@ test('chaque app porte la barre d’app commune', { skip: !chromium }, async (t)
           const avant = titre.textContent; titre.textContent = 'NAS Synology DS1813+ du bureau, au fond du couloir';
           fautesLong = chevauche(); titre.textContent = avant;
         }
-        return { fautes, fautesLong, sansBulle, app: b.classList.contains('barre-app'), hauteur: b.offsetHeight, accent, actions,
+        return { cibleTactile, fautes, fautesLong, sansBulle, app: b.classList.contains('barre-app'), hauteur: b.offsetHeight, accent, actions,
           titre: titre && { texte: titre.textContent.trim(), taille: st.fontSize, graisse: Number(st.fontWeight), visible: visible(titre),
             ecart: Math.round(rt.left + rt.width / 2 - (gauche + droite) / 2), coupe: titre.scrollWidth > titre.clientWidth + 1 },
           doubleTitre: !!d.querySelector('.horloge-titre') };
       })()`);
-      const ou = `${id} ${width}×${height}${etroite ? ' fenêtre de 320 px' : ''}`;
+      const ou = `${id} ${width}×${height}${etroite ? ' fenêtre de 320 px' : ''} ${theme === 'dark' ? 'sombre' : 'clair'}`;
       assert.deepEqual(m.fautes, [], `${ou} : commandes et titre sans chevauchement ${JSON.stringify(m)}`);
       assert.deepEqual(m.fautesLong, [], `${ou} : titre long sans chevauchement`);
       assert.ok(m.app, `${ou} : barre d’app commune`);
       // Sur téléphone, le Calendrier peut passer sa recherche sous la barre.
       // Variante segmentée : 56 px au moins ; elle grandit pour garder des cibles de 44 px à l’écran quand la fenêtre est réduite.
       if (SEGMENTEES.has(id)) assert.ok(m.hauteur >= 56 && (width < 600 || m.hauteur <= 72), `${ou} : barre de 56 px au moins ${JSON.stringify(m)}`);
-      else assert.equal(m.hauteur, 56, `${ou} : barre de 56 px ${JSON.stringify(m)}`);
+      // 56 px, ou plus quand la page est réduite : la barre contient des cibles de 44 points à l’écran.
+      else assert.ok(Math.abs(m.hauteur - Math.max(56, m.cibleTactile + 8)) <= 1, `${ou} : barre de 56 px (ou la cible tactile + 8) ${JSON.stringify(m)}`);
       if (!SEGMENTEES.has(id)) {
         assert.ok(m.titre?.visible, `${ou} : titre visible ${JSON.stringify(m)}`);
         assert.equal(m.titre.taille, '17px', `${ou} : titre de 17 px`);
@@ -117,9 +126,10 @@ test('chaque app porte la barre d’app commune', { skip: !chromium }, async (t)
         assert.ok(a.icone, `${ou} : action avec pictogramme`);
         assert.ok(a.nom, `${ou} : libellé accessible`);
         assert.equal(a.bulle, a.nom, `${ou} : infobulle identique au libellé`);
+        assert.ok(a.ecran[0] >= 44 && a.ecran[1] >= 44, `${ou} : « ${a.nom} » mesure ${a.ecran.join('×')} à l’écran (44 au moins)`);
         assert.equal(a.couleur, m.accent, `${ou} : « ${a.nom} » à la couleur d’accent`);
       }
-      if (ACCENTS[id]) assert.equal(m.accent, ACCENTS[id], `${ou} : accent de l’app`);
+      if (ACCENTS[id]) assert.equal(m.accent, ACCENTS[id][theme === 'dark' ? 1 : 0], `${ou} : accent de l’app`);
       assert.deepEqual(m.sansBulle, [], `${ou} : infobulle sur chaque pictogramme`);
       assert.equal(m.doubleTitre, false, `${ou} : un seul titre`);
     }
