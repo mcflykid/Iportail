@@ -2,6 +2,7 @@ import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
 import { el, svg, jsonGet } from '/app/dom.js';
 import { creerRubriqueReseau } from './reseau.js';
 import { debit, etatSource, joignabilite, resumeConnexion } from './freebox-resume.js';
+import { creerVueWifi } from './wifi.js';
 
 // « Réseau » regroupe la topologie, les appareils et leurs fiches (ancienne app Réseau et page Réseau de Réglages).
 export const SECTIONS = ['Aperçu', 'Réseau', 'Wi-Fi', 'Appels', 'DHCP', 'Redirections', 'Maison'];
@@ -63,11 +64,6 @@ function rubriques(nom, { resume = {}, details = {}, appareil = {} }) {
       tableau('Appels récents', resume.appels ?? details.appels, appels, 'Aucun appel récent disponible.'),
     ];
   }
-  if (nom === 'Wi-Fi') return bornes.length ? bornes.map(b => ({
-    ...tableau('Borne ' + valeur(b.numero) + ' · ' + texte(b.bande) + ' GHz', b.stations,
-      [['nom', 'Appareil'], ['signal', 'Signal'], ['descendant', 'Émis'], ['montant', 'Reçu']], 'Aucun appareil associé.'),
-    note: valeur(b.total) + ' appareil(s) associé(s)',
-  })) : [tableau('Points d’accès', [], [], 'Les points d’accès Wi-Fi ne sont pas accessibles avec les droits actuels.')];
   if (nom === 'Appels') return [tableau('Journal des appels', details.appels, appels, 'Aucun appel accessible.')];
   if (nom === 'DHCP') {
     const dhcp = details.dhcp ?? {};
@@ -171,6 +167,7 @@ export async function ouvrirFreebox({ autorise = () => document.body.classList.c
   dialogue.append(barre, corps, statut); document.body.append(dialogue);
   let liberer = () => {}, indexVue = 0;
   const reseau = creerRubriqueReseau();
+  const vueWifi = creerVueWifi();
   const idPanneauSousVue = 'freebox-sous-vue-contenu';
   const vuesParGroupe = () => contenu.clientWidth < 560 ? 2 : 4;
   function rendre() {
@@ -179,6 +176,13 @@ export async function ouvrirFreebox({ autorise = () => document.body.classList.c
       contenu.replaceChildren(el('h2', { texte: selection }), el('div', { classe: 'freebox-reseau-zone', tabindex: '0', 'aria-label': 'Réseau' }, reseau.noeud));
       reseau.afficher();
       liberer = () => reseau.masquer();
+      return;
+    }
+    if (selection === 'Wi-Fi') {
+      const focusStation = document.activeElement?.id === 'freebox-wifi-station';
+      const message = wifi === undefined ? 'Lecture des cartes Wi-Fi…' : wifi === null ? 'Relevés Wi-Fi détaillés indisponibles.' : '';
+      contenu.replaceChildren(el('h2', { texte: selection }), vueWifi(wifi?.cartes ?? donnees.resume?.bornes ?? [], message));
+      if (focusStation) contenu.querySelector('#freebox-wifi-station')?.focus();
       return;
     }
     const vues = rubriques(selection, donnees);
@@ -248,7 +252,7 @@ export async function ouvrirFreebox({ autorise = () => document.body.classList.c
     contenu.replaceChildren(titreVue, ...(signature ? [signature] : []), ...(accesCarte ? [accesCarte] : []), panneauSousVue);
     liberer = paginer(vue, zone, pied);
   }
-  let donnees = {}, selection = 'Aperçu', revision = 0;
+  let donnees = {}, selection = 'Aperçu', revision = 0, wifi, wifiEnCours = false;
   const boutons = new Map();
   function onglet(nom) {
     if (selection !== nom) indexVue = 0;
@@ -262,6 +266,15 @@ export async function ouvrirFreebox({ autorise = () => document.body.classList.c
       boutons.get(nom)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
     rendre(); contenu.setAttribute('aria-busy', 'false');
+    if (nom === 'Wi-Fi' && wifi === undefined) void actualiserWifi();
+  }
+  async function actualiserWifi() {
+    if (wifiEnCours) return;
+    wifiEnCours = true;
+    try { wifi = await jsonGet('/admin/api/prive/freebox/wifi'); }
+    catch { wifi = null; }
+    finally { wifiEnCours = false; }
+    if (selection === 'Wi-Fi' && dialogue.open) rendre();
   }
   for (const [index, nom] of SECTIONS.entries()) {
     const bouton = el('button', { type: 'button', role: 'tab', id: `freebox-tab-${index}`, 'aria-controls': 'freebox-app-contenu', 'aria-selected': 'false', tabindex: '-1', texte: nom });
@@ -278,6 +291,7 @@ export async function ouvrirFreebox({ autorise = () => document.body.classList.c
     boutons.set(nom, bouton); navigation.append(bouton);
   }
   async function actualiser(annonce = false) {
+    if (annonce && selection === 'Wi-Fi') void actualiserWifi();
     const generation = ++revision;
     contenu.setAttribute('aria-busy', 'true');
     const routes = [
