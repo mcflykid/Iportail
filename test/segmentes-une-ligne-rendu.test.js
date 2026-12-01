@@ -46,7 +46,7 @@ test('les contrôles segmentés restent sur une ligne', { skip: !chromium }, asy
     assert.fail('absent : ' + quoi);
   };
   let verifies = 0;
-  for (const [width, height] of [[1180, 820], [820, 1180], [1440, 900], [390, 844]]) {
+  for (const [width, height] of [[1180, 820], [820, 1180], [1440, 900], [390, 844], [320, 700]]) {
     await appeler('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 });
     for (const [id, selecteur, avant] of GROUPES) {
       if (process.env.SEGMENTES_APPS && !process.env.SEGMENTES_APPS.split(',').includes(id)) continue;
@@ -63,14 +63,19 @@ test('les contrôles segmentés restent sur une ligne', { skip: !chromium }, asy
           .filter((n) => getComputedStyle(n).display !== 'none' && n.getBoundingClientRect().width > 0);
         const rangees = new Set(boutons.map((n) => Math.round(n.getBoundingClientRect().top / 4))).size;
         // Hauteur de mise en page (la fenêtre peut être réduite à l’échelle sur tablette).
-        return { boutons: boutons.length, rangees, hauteur: Math.min(...boutons.map((n) => n.offsetHeight)),
+        // Chaque segment reste atteignable : le premier commence dans la rangée (un contenu centré qui déborde perdrait sa gauche).
+        let rangee = boutons[0]?.parentElement;
+        while (rangee && !boutons.every((n) => rangee.contains(n))) rangee = rangee.parentElement;
+        const premier = boutons[0]?.getBoundingClientRect().left - rangee?.getBoundingClientRect().left;
+        return { boutons: boutons.length, rangees, premier: Math.round(premier), hauteur: Math.min(...boutons.map((n) => n.offsetHeight)),
           textes: boutons.map((n) => n.textContent.trim()) };
       })()`);
       assert.ok(m.boutons >= 2, `${ou} : segments affichés ${JSON.stringify(m)}`);
       assert.equal(m.rangees, 1, `${ou} : une seule ligne ${JSON.stringify(m)}`);
+      assert.ok(m.premier >= -1, `${ou} : premier segment atteignable (${m.premier} px hors de la rangée)`);
       if (id !== "atelier3d") assert.ok(m.hauteur >= 36, `${ou} : segments assez hauts pour le doigt (${m.hauteur} px)`);
       verifies++;
     }
   }
-  if (!process.env.SEGMENTES_APPS) assert.equal(verifies, GROUPES.length * 4);
+  if (!process.env.SEGMENTES_APPS) assert.equal(verifies, GROUPES.length * 5);
 });

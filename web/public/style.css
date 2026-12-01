@@ -3867,8 +3867,11 @@ body dialog.fenetre-plein-ecran:is(.fichiers-fenetre, .cal-fenetre, .maison-fene
   html body .cal-outils.barre-fenetre.barre-app { grid-template-rows: minmax(var(--entete-app), auto) auto; block-size: auto; max-block-size: none; padding-block-end: 8px; }
   html body .cal-outils.barre-fenetre.barre-app > .barre-app-fin { grid-area: 2 / 1 / 3 / -1; justify-self: stretch; }
   /* Jamais de seconde ligne de segments : la rangée défile horizontalement si la place manque. */
-  .cal-segments { justify-content: center; flex-wrap: nowrap; max-inline-size: 100%; overflow-x: auto; scrollbar-width: none; }
+  /* Centrés par des marges automatiques (et non justify-content: center) : si la rangée déborde, le premier segment reste atteignable. */
+  .cal-segments { justify-content: flex-start; flex-wrap: nowrap; max-inline-size: 100%; overflow-x: auto; scrollbar-width: none; }
   .cal-segments button { flex: none; }
+  .cal-segments > :first-child { margin-inline-start: auto; }
+  .cal-segments > :last-child { margin-inline-end: auto; }
   .cal-recherche { width: 100%; }
 }
 body:is(.transparence-reduite, .contraste) .cal-outils :is(.cal-commandes, .cal-segments, .cal-recherche) { backdrop-filter: none; }
