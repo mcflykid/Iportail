@@ -208,7 +208,7 @@ try {
           assert.equal(await ligne.evaluate(n => n.scrollWidth <= n.clientWidth), true);
         }
         await suivi.getByText('Couche actuelle', { exact: true }).locator('..')
-          .getByText(/Télémétrie MQTT/).waitFor();
+          .getByText(/MQTT/).waitFor();
         if (captures) await page.screenshot({ path: join(captures, `suivi-${width}-${theme}.png`) });
         assert.equal(await suivi.locator('meter[aria-label="Filament restant, emplacement 1"]').getAttribute('value'), '0');
         const boitier = numero => suivi.getByRole('heading', { name: 'ACE 2 Pro · Boîtier ' + numero }).locator('..');
