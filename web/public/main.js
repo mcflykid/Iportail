@@ -63,8 +63,7 @@ async function installerCentres() {
     surCompte: (n) => centreControle?.compte(n),
     ouvrirIncident: ({ type, incident }, source, surFermeture) => {
       if (!autoriseFiche() || !/^service-[a-z]+$/.test(type) || !Number.isSafeInteger(incident) || incident < 1) return false;
-      ouvrirFicheService(type.slice('service-'.length), { source, incident, surFermeture, autorise: autoriseFiche,
-        nomCarte: (id) => disposition.widgets[id]?.label });
+      ouvrirEtatService(type.slice('service-'.length), { source, incident, surFermeture });
       return true;
     },
   });
@@ -106,6 +105,12 @@ function commandeDansWidget(e, bouton) {
 }
 const autoriseAppPrivee = () => deverrouille && privees && !enEdition && !verrouillageEnCours;
 const autoriseFiche = () => autoriseAppPrivee() && Boolean(lireCsrf() && lireCsrf() !== 'essai');
+function ouvrirEtatService(id, options) {
+  ouvrirFicheService(id, { ...options, autorise: autoriseFiche, nomCarte: idCarte => disposition.widgets[idCarte]?.label,
+    carteAvecAcces: idCarte => ['prive-conteneur', 'prive-appareil', 'prive-catalogue'].includes(disposition.widgets[idCarte]?.type),
+    ouvrirAcces: idCarte => ouvrirReglages({ page: { section: 'conteneurs', sous: idCarte } }),
+  });
+}
 const ouvrirMaisonPortail = (onglet, source) => moduleDisponible('maison') && import('/app/modules/maison/maison.js').then(({ ouvrirMaison }) => ouvrirMaison({ onglet, source, autorise: autoriseAppPrivee,
   surDisposition: (d) => { if (d.rev > disposition.rev) disposition = d; },
 })).catch(() => avis('Impossible d’ouvrir Maison.'));
@@ -392,9 +397,7 @@ async function demarrer() {
         const idCarte = cible.type === 'widget' ? cible.id : cible.widgetActif;
         const emplacement = d.pages[cible.p]?.elements.find((it) => it.type === cible.type && it.id === cible.id);
         const service = serviceDeCarte(d.widgets[idCarte], emplacement);
-        const etatService = service && autoriseFiche() ? () => ouvrirFicheService(service, {
-          source: n, autorise: autoriseFiche, nomCarte: (id) => disposition.widgets[id]?.label,
-        }) : null;
+        const etatService = service && autoriseFiche() ? () => ouvrirEtatService(service, { source: n }) : null;
         return actionsContextuelles({ session, ouvrir, type: cible.type, tailles, fenetres,
           etatService,
           raccourcis: raccourcisDeLApp(cible.type === 'systeme' ? systeme : null, n),
