@@ -75,6 +75,31 @@ test('la restauration depuis une session garde le compte de l’installation cib
   await assert.rejects(outil.importer(archive, phrase, horsLigne.empreinte), /conflit/);
 });
 
+test('réserve une place au compte au-delà des 200 entrées ordinaires', async t => {
+  const { migrerCompteAdmin, CLE_COMPTE_ADMIN } = await import('../server/prive/compte-coffre.js');
+  const racine = await mkdtemp(join(tmpdir(), 'iportail-compte-coffre-plein-'));
+  t.after(() => rm(racine, { recursive: true, force: true }));
+  const dossier = await mkdtemp(join(racine, 'source-'));
+  await installer(dossier);
+  const ouvrir = () => creerCoffre({ dossier, env: {}, lectureStricte: true });
+  const entrees = Array.from({ length: 200 }, (_, i) => ['RESEAU_NOM_FICTIF_' + i + '_KEY', 'valeur-fictive']);
+  ouvrir().ecrireLot(entrees);
+  assert.equal(migrerCompteAdmin(dossier, ouvrir), true);
+  await assert.rejects(readFile(join(dossier, 'auth.json')), { code: 'ENOENT' });
+  const source = ouvrir();
+  assert.throws(() => source.ecrire('RESEAU_NOM_SUPPLEMENTAIRE_KEY', 'valeur-fictive'), /Coffre plein/);
+  const exporte = await creerPortabiliteCoffre(source, {}).exporter(phrase, { inclureCompte: true });
+  assert.equal(exporte.nombre, 201);
+
+  const cible = creerCoffre({ dossier: join(racine, 'cible'), env: {} });
+  const outil = creerPortabiliteCoffre(cible, {});
+  const plan = await outil.apercu(exporte.archive, phrase);
+  assert.equal(plan.ajouts.length, 201);
+  await outil.importer(exporte.archive, phrase, plan.empreinte);
+  assert.ok(cible.lire(CLE_COMPTE_ADMIN));
+  assert.deepEqual(entrees.map(([nom]) => [nom, cible.lire(nom)]), entrees);
+});
+
 test('une installation de production refuse un compte sans double authentification', async (t) => {
   const { CLE_COMPTE_ADMIN } = await import('../server/prive/compte-coffre.js');
   const dossier = await mkdtemp(join(tmpdir(), 'iportail-compte-politique-'));

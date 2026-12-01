@@ -3,7 +3,7 @@ import { promisify } from 'node:util';
 import { lstatSync } from 'node:fs';
 import { cheminsDonnees } from '../chemins-donnees.js';
 import { cheminHistoriqueFichiers } from './fichiers-coffre.js';
-import { REGLAGES_PRIVES_COFFRE } from './coffre.js';
+import { MAX_VALEURS_HORS_COMPTE, REGLAGES_PRIVES_COFFRE } from './coffre.js';
 import { CLE_COMPTE_ADMIN, lireCompteEncode } from './compte-coffre.js';
 import { ACCES, adresseValide, VARIABLES_SALONS_DISCORD } from './acces.js';
 import { adresseRtsp } from './sources/go2rtc-embarque.js';
@@ -115,7 +115,8 @@ export function creerPortabiliteCoffre(coffre, env, { dossier, compteHistorique 
   }
   function examiner(contenu, archive, secret) {
     const { valeurs, destinations } = contenu ?? {};
-    if (!objet(valeurs) || !objet(destinations) || Object.keys(valeurs).length > 200) throw archiveInvalide();
+    if (!objet(valeurs) || !objet(destinations) ||
+        Object.keys(valeurs).length > MAX_VALEURS_HORS_COMPTE + Number(Object.hasOwn(valeurs, CLE_COMPTE_ADMIN))) throw archiveInvalide();
     const ajouts = [], identiques = [], conflits = [], conserves = [];
     const choisir = nom => Object.hasOwn(valeurs, nom) ? valeurs[nom] : lire(nom);
     const originesCible = origines(valeurs, choisir);

@@ -26,7 +26,12 @@ const PREFIXES_RETIRES = ['BESZEL_AGENT_', ...SERVICES_RETIRES_DU_PORTAIL.flatMa
 })];
 const variableRetiree = (nom) => ACCES_BOUTIQUE_RETIRES.has(nom) ||
   PREFIXES_RETIRES.some((prefixe) => nom.startsWith(prefixe));
-const MAX_VALEURS = 200;
+export const MAX_VALEURS_HORS_COMPTE = 200;
+function verifierPlace(valeurs, nom) {
+  const placeCompte = Number(nom === CLE_COMPTE_ADMIN || valeurs.has(CLE_COMPTE_ADMIN));
+  if (!valeurs.has(nom) && valeurs.size >= MAX_VALEURS_HORS_COMPTE + placeCompte) throw new Error('Coffre plein');
+}
+
 export const REGLAGES_PRIVES_COFFRE = Object.freeze({
   [CLE_COMPTE_ADMIN]: { limite: Math.ceil(LIMITE_COMPTE / 3) * 4, valider: lireCompteEncode },
   ...REGLAGES_COFFRE_FICHIERS,
@@ -132,7 +137,7 @@ export function creerCoffre({ dossier, env = process.env, journal = () => {}, va
       const v = valeur.trim();
       if (v && reglage && !reglage.valider(v)) throw new Error('Réglage privé invalide');
       if (v) {
-        if (!prochaines.has(nom) && prochaines.size >= MAX_VALEURS) throw new Error('Coffre plein');
+        verifierPlace(prochaines, nom);
         if (!interne || prochaines.get(nom) !== v) {
           prochaines.set(nom, v);
           aEcrire = true;
@@ -163,7 +168,7 @@ export function creerCoffre({ dossier, env = process.env, journal = () => {}, va
     ecrire(item) {
       validerMaterielAtelier3d(item);
       if (JSON.stringify(valeurs.get(CLE_MATERIEL_ATELIER3D)) === JSON.stringify(item)) return;
-      if (!valeurs.has(CLE_MATERIEL_ATELIER3D) && valeurs.size >= MAX_VALEURS) throw new Error('Coffre plein');
+      verifierPlace(valeurs, CLE_MATERIEL_ATELIER3D);
       const prochaines = new Map(valeurs).set(CLE_MATERIEL_ATELIER3D, structuredClone(item));
       sauver(prochaines);
       valeurs = prochaines;
