@@ -101,7 +101,7 @@ try {
               await page.getByRole('tab', { name: 'Appareils', exact: true }).first().click();
               assert.match(await panneau.innerText(), /Estimation incluse/);
               assert.ok(await panneau.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
-              if (format === 'bureau' && theme === 'clair') {
+              if (format !== 'telephone' && theme === 'clair') {
                 let tentative = 0;
                 await page.route('**/admin/api/prive/enedis', async (route) => {
                   tentative++;
@@ -126,9 +126,12 @@ try {
                 await reessayer.waitFor({ state: 'hidden' });
                 assert.equal(await page.evaluate(() => document.activeElement.dataset.vueEnergie), 'bilan');
                 const tarif = panneau.getByRole('button', { name: 'Renseigner mon tarif' });
-                await tarif.focus();
-                await tarif.press('Enter');
-                await page.getByRole('spinbutton').waitFor();
+                if (format === 'tablette') await tarif.tap();
+                else {
+                  await tarif.focus();
+                  await tarif.press('Enter');
+                }
+                await page.waitForFunction(() => document.activeElement.matches('.maison-feuille input[type=number]'));
                 await page.getByRole('button', { name: 'Terminé' }).click();
                 assert.equal(await page.evaluate(() => document.activeElement.dataset.energieChamp), 'tarif');
               }

@@ -2,9 +2,8 @@ import { el } from '/app/dom.js';
 import { api } from '/app/connexion.js';
 import { vueReglagesAiDot } from './aidot-reglages.js';
 
-export function ouvrirReglagesMaison(feuilles, { scenes, apresTarif, apresLumieres, focusTarif = false }) {
+export function ouvrirReglagesMaison(feuilles, { scenes, apresTarif, apresLumieres, focusTarif = false, retour = document.activeElement }) {
   if (feuilles.querySelector('.maison-feuille[open]')) return;
-  const retour = document.activeElement;
   const titre = el('h1', { id: 'maison-feuille-titre', texte: 'Réglages de Maison' });
   const terminer = el('button', { type: 'submit', classe: 'maison-action', autofocus: true, texte: 'Terminé' });
   const barre = el('header', { classe: 'maison-feuille-entete' }, titre, el('form', { method: 'dialog' }, terminer));

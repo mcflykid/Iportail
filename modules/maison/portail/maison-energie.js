@@ -244,7 +244,7 @@ function traitsLinky(points, maximum, position) {
 function courbeTempo(jours, saison, modifier) {
   const annees = courbesTempo(jours);
   if (!annees.length) return vide('Aucune année Tempo disponible.');
-  const styles = ['', '5 3', '2 3', '7 3 2 3'];
+  const styles = ['', '5 3', '2 3', '7 3 2 3', '10 4'];
   const couleurs = ['var(--energie-accent)', 'var(--energie-creuses)', 'var(--ios-texte)', 'var(--ios-secondaire)'];
   const active = annees.find((a) => a.annee === saison) ?? annees.at(-1);
   const annee = Number(active.annee.slice(0, 4));
