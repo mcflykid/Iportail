@@ -26,6 +26,57 @@ DETAIL = {"id": 21, "parameter": {"curr_nozzle_temp": 21},
 
 
 class Projection(unittest.TestCase):
+    def test_bobines_par_boitier_et_rapport_mqtt_partiel(self):
+        releves = Releves(lambda: INSTANT)
+        releves.cloud(KOBRA, {"multi_color_box": [
+            {"id": 0, "model_id": 40002, "slots": [
+                {"index": 0, "type": "PLA", "color": [12, 45, 98], "edit_status": 0,
+                 "status": 5, "consumables_percent": 0},
+                {"index": 1, "type": "PETG", "color": [8, 90, 3], "edit_status": 2},
+            ]},
+            {"id": 2, "model_id": 40002, "slots": [
+                {"index": 0, "type": "ABS", "status": 5, "edit_status": 1, "consumables_percent": 72},
+            ]},
+        ]})
+        premier, second = releves.public()["ace"]["boitiers"]
+        self.assertEqual(second["numero"], 3)
+        bobine, vide = premier["emplacements"]
+        self.assertEqual(bobine["mesures"]["matiere"]["valeur"], "PLA")
+        self.assertEqual(bobine["mesures"]["couleurs"]["valeur"], ["#0C2D62"])
+        self.assertEqual(bobine["mesures"]["quantite_pct"]["valeur"], 0)
+        self.assertEqual(vide["mesures"]["occupation"]["valeur"], "vide")
+        self.assertNotIn("matiere", vide["mesures"])
+        self.assertEqual(second["emplacements"][0]["mesures"]["quantite_non_qualifiee"]["valeur"], True)
+
+        plus_tard = "2026-11-30T16:05:00.000Z"
+        releves.horloge = lambda: plus_tard
+        releves.mqtt({"type": "multiColorBox", "action": "autoUpdateDryStatus", "state": "success",
+                      "data": {"multi_color_box": [{"id": 2, "drying_status": {"status": 1}}]}})
+        releves.mqtt({"type": "multiColorBox", "action": "autoUpdateInfo", "state": "done",
+                      "data": {"id": 0, "slots": [{"index": 0, "type": "ASA", "edit_status": 1,
+                      "color_group": [[185, 90, 30, 255], [3, 10, 36, 255]]}]}})
+        premier, second = releves.public()["ace"]["boitiers"]
+        bobine, vide = premier["emplacements"]
+        self.assertEqual(bobine["mesures"]["matiere"], {
+            "valeur": "ASA", "horodatage": plus_tard, "source": "cloud_mqtt",
+        })
+        self.assertNotIn("quantite_pct", bobine["mesures"])
+        self.assertEqual(bobine["mesures"]["couleurs"]["valeur"], ["#B95A1E", "#030A24"])
+        self.assertEqual(vide["mesures"]["occupation"]["horodatage"], INSTANT)
+        self.assertEqual(second["emplacements"][0]["mesures"]["matiere"]["horodatage"], INSTANT)
+        self.assertEqual(second["mesures"]["sechage"]["valeur"], "en_cours")
+
+        releves.mqtt({"type": "multiColorBox", "action": "refresh", "state": "success",
+                      "data": {"multi_color_box": [{"id": 0, "slots": [{"type": "ABS"}]}]}})
+        self.assertEqual(releves.ace[0]["emplacements"][1]["matiere"]["valeur"], "ASA")
+        releves.cloud(KOBRA, {"multi_color_box": {"id": 0, "temp": 18}})
+        self.assertEqual([box["numero"] for box in releves.public()["ace"]["boitiers"]], [1, 3])
+        releves.mqtt({"type": "multiColorBox", "action": "refresh", "state": "success",
+                      "data": {"multi_color_box": [{"id": 2, "slots": [
+                          {"index": 0, "edit_status": 2, "type": "ABS"},
+                      ]}]}})
+        self.assertEqual(releves.ace[2]["emplacements"][1]["occupation"]["valeur"], "vide")
+
     def test_compteurs_cumules_distincts_des_valeurs_absentes(self):
         self.assertEqual(compteurs({"print_count": "0", "print_totaltime": "12hour15min",
                                     "material_used": "850 g"}),
