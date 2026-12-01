@@ -69,6 +69,12 @@ L’accusé Cloud figure dans le journal. Le lecteur attend un rapport de fin co
 | Axes, chauffe, ventilateurs, réglages de machine, micrologiciel et maintenance | Indisponibles dans le suivi. |
 | Discord et notifications | Indisponibles dans le suivi. |
 
+## Catalogue de filaments
+
+Dans **Suivi → ACE et filaments**, le catalogue s’ouvre à partir de la carte ACE ou de la fiche associée à un emplacement. La référence est rapprochée par égalité exacte et uniquement lorsque le relevé indique une identification RFID. Une référence absente, inconnue ou liée à plusieurs fiches ne déclenche aucun choix. Les réglages manuels, les bobines retirées et les anciennes mesures conservent leurs indications propres.
+
+Le catalogue intégré fonctionne hors ligne. Les conseils de séchage disponibles renvoient à leur fiche fabricant. Une fiche locale peut comporter une référence fabricant, une photo et un conseil de séchage. Jusqu’à 24 fiches sont conservées dans le volume privé. Les photos choisies dans le navigateur sont réduites à 160 pixels sur leur côté le plus long et conservées en PNG. L’ajout, la modification et la suppression exigent une vraie session administrateur, une origine valide et un jeton CSRF. Les conseils de séchage sont consultatifs.
+
 ## Filament consommé par bobine
 
 Le total « Filament utilisé » provient du détail Cloud de la Kobra. Le parcours d’historique paginé ne dispose pas d’une consommation qualifiée pour chaque bobine d’une tâche passée. Le Cloud peut fournir, dans le parcours des tâches, une longueur totale extrudée et des estimations en grammes pour les couleurs prévues par le trancheur. Ces couleurs et leurs index ne désignent pas les bobines physiques utilisées, notamment lorsque deux bobines ont la même couleur ou qu’un emplacement est rechargé entre deux tâches. Le pourcentage restant de l’ACE décrit la bobine présente lors du relevé.

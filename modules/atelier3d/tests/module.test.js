@@ -77,6 +77,20 @@ test('Atelier 3D est installé dans la Bibliothèque privée et protège les res
   assert.equal((await fetch(admin + tendances, {
     method: 'POST', headers: { ...headers, Origin: admin, 'X-CSRF': csrf },
   })).status, 405);
+  const filaments = route + 'filaments';
+  const modifierFilaments = filaments + '/modifier';
+  assert.equal((await fetch(publique + filaments, { headers })).status, 404);
+  assert.equal((await fetch(admin + filaments)).status, 401);
+  assert.equal((await fetch(admin + filaments + '?ref=../bobine.png', { headers })).status, 400);
+  assert.equal((await fetch(admin + modifierFilaments, {
+    method: 'POST', headers: { ...headers, Origin: admin },
+  })).status, 403);
+  assert.equal((await fetch(admin + modifierFilaments, {
+    method: 'POST', headers: { ...headers, Origin: 'https://exemple.invalid', 'X-CSRF': csrf },
+  })).status, 403);
+  assert.equal((await fetch(admin + modifierFilaments, {
+    method: 'GET', headers,
+  })).status, 405);
   const reponse = await fetch(admin + route + 'etat', { headers });
   assert.equal(reponse.status, 503);
   assert.deepEqual(await reponse.json(), { etat: 'lecteur_indisponible' });
@@ -148,6 +162,15 @@ test('socket macOS et reconnexion sans imprimante ni transmission de son ancienn
       if (req.url === '/tendances?jours=7&imprimante=' + 'a'.repeat(32) && req.method === 'GET') {
         return res.end(JSON.stringify({ etat: 'disponible', historique_complet: false, jours: [] }));
       }
+      if (req.url === '/filaments' && req.method === 'GET') {
+        return res.end(JSON.stringify({ fiches: [{ id: 'a'.repeat(32), nom: 'Bobine fictive', locale: true }] }));
+      }
+      if (req.url === '/filaments/modifier' && req.method === 'POST') {
+        let recu = '';
+        for await (const bloc of req) recu += bloc;
+        if (JSON.parse(recu).nom !== 'Bobine fictive') res.statusCode = 400;
+        return res.end(JSON.stringify({ id: 'a'.repeat(32) }));
+      }
       if (req.url === '/apercu-impression?ref=' + 'a'.repeat(32)) {
         return res.end(JSON.stringify({ png: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC' }));
       }
@@ -191,6 +214,16 @@ test('socket macOS et reconnexion sans imprimante ni transmission de son ancienn
   assert.equal(tendances.status, 200);
   assert.equal(tendances.headers.get('Cache-Control'), 'private, no-store');
   assert.deepEqual(await tendances.json(), { etat: 'disponible', historique_complet: false, jours: [] });
+  const filaments = await fetch(admin + route + 'filaments', { headers });
+  assert.equal(filaments.status, 200);
+  assert.equal(filaments.headers.get('Cache-Control'), 'private, no-store');
+  assert.equal((await filaments.json()).fiches[0].nom, 'Bobine fictive');
+  const fiche = await fetch(admin + route + 'filaments/modifier', {
+    method: 'POST', headers: { ...headers, Origin: admin, 'X-CSRF': csrf, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'enregistrer', nom: 'Bobine fictive', matiere: 'PLA' }),
+  });
+  assert.equal(fiche.status, 200);
+  assert.equal((await fiche.json()).id, 'a'.repeat(32));
   for (const ancienne of [{}, { 'X-Printer-Key': 'ancienne-fictive' }]) {
     const reconnexion = await fetch(admin + route + 'reconnexion', {
       method: 'POST', headers: { ...headers, ...ancienne, Origin: admin, 'X-CSRF': csrf },

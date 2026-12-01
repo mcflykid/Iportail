@@ -13,3 +13,10 @@ L’URL et les empreintes du lot figurent dans la table `SOURCES` du script. Pou
 Les dépendances installées sont épinglées dans `serveur/requirements.txt`. Les distributions Python livrent leurs avis de licence dans leurs métadonnées `.dist-info`. `THIRD_PARTY_NOTICES-historique.md` conserve la provenance et les avis relatifs à l’ancien Atelier, dont les éléments d’interface et de caméra ne font pas partie de cette intégration.
 
 Anycubic, Kobra et ACE sont des marques de leurs titulaires. Le lecteur utilise le protocole du constructeur et ne constitue pas un service officiel.
+
+## Références de filaments Anycubic
+
+La table `serveur/sku-filaments.json` provient d’Anycubic Cloud Page Next
+(`mcflykid/anycubic-cloud-page-next`, révision `23027c244c9825fc729e4d3a6317ef4b66ce5701`,
+chemin `serveur/imprimante/filament-profile-skus.json`), sous licence GNU GPL v3.
+Les conseils de séchage repris dans les fiches sont sourcés dans le catalogue.

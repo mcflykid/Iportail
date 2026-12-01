@@ -49,6 +49,9 @@ try {
         let preparerCommande, phaseCommande, sechageAce, operationFilament, filamentCharge, detailActif;
         await page.clock.setFixedTime(new Date(maintenant));
         const ecritures = [], erreurs = [], pagesLues = [], periodesLues = [];
+        const ficheFabricant = { id: 'fab-' + 'a'.repeat(32), nom: 'PLA Basic', conseil: '45–50 °C pendant 6–8 h' };
+        const idBobine = '1'.repeat(32);
+        let bobineLocale;
         let compte = false, selection = null, certificats = null, tentatives = 0, lecteurEnPanne = false;
         let dateAlerte = recent;
         page.on('pageerror', err => erreurs.push(err.message));
@@ -64,6 +67,25 @@ try {
             assert.equal(url.searchParams.size, 1);
             if ([miniature, ficheCube].includes(url.searchParams.get('ref'))) return route.fulfill({ contentType: 'image/png', body: png });
             return route.fulfill({ status: 404, json: {} });
+          }
+          if (action === 'filaments') {
+            const ref = url.searchParams.get('ref');
+            if (ref === ficheFabricant.id) return route.fulfill({ json: ficheFabricant });
+            if (ref === idBobine && bobineLocale) return route.fulfill({ json: bobineLocale });
+            return route.fulfill({ json: { fiches: bobineLocale ? [bobineLocale, ficheFabricant] : [ficheFabricant] } });
+          }
+          if (action === 'filaments/modifier') {
+            assert.equal(requete.headers()['x-csrf'], csrf);
+            const valeur = requete.postDataJSON();
+            if (valeur.action === 'supprimer') {
+              assert.equal(valeur.id, idBobine);
+              bobineLocale = null;
+            } else {
+              assert.equal(valeur.action, 'enregistrer');
+              assert.equal(valeur.sku, 'FICTIF-1');
+              bobineLocale = { ...bobineLocale, ...valeur, id: idBobine, locale: true };
+            }
+            return route.fulfill({ json: { id: idBobine } });
           }
           if (action === 'fichiers-cloud') {
             const page = url.searchParams.get('page'), dossier = url.searchParams.get('dossier');
@@ -159,6 +181,7 @@ try {
                 occupation: mesure('occupe', recent),
                 matiere: filamentCharge === undefined ? { ...mesure('PLA', ancien), fraicheur: 'ancienne' } : mesure('PLA', recent),
                 couleurs: mesure(['#0C2D62'], recent),
+                identification: mesure({ etat: 'exact', id: ficheFabricant.id, nom: ficheFabricant.nom, sku: 'AHPLBK-105' }, recent),
                 quantite_pct: { ...mesure(0, recent), source: 'cloud_mqtt' },
               } },
               { numero: 2, mesures: { occupation: mesure('vide', recent) } },
@@ -587,6 +610,37 @@ try {
         assert.equal(await impressionActive.getByText(fichierActif, { exact: true }).count(), 0);
         assert.equal(await impressionActive.getByText('Fin estimée', { exact: true }).count(), 0);
         assert.deepEqual(await impressionActive.getByRole('listitem').locator('span').allTextContents(), ['En pause']);
+        await suivi.getByText('RFID · PLA Basic · AHPLBK-105', { exact: true }).waitFor();
+        const boutonFiche = suivi.getByRole('button', { name: 'Voir la fiche PLA Basic' });
+        await activer(boutonFiche);
+        const catalogueFilaments = page.getByRole('dialog', { name: 'Catalogue de filaments' });
+        await catalogueFilaments.getByText('Conseil de séchage · 45–50 °C pendant 6–8 h').waitFor();
+        await activer(catalogueFilaments.getByRole('button', { name: 'Ajouter une fiche locale' }));
+        const nomLocal = catalogueFilaments.getByLabel('Nom', { exact: true });
+        assert.equal(await nomLocal.evaluate(n => n === document.activeElement), true);
+        await nomLocal.fill('Bobine de test');
+        await catalogueFilaments.getByLabel('Matière', { exact: true }).fill('PLA');
+        await catalogueFilaments.getByLabel('Référence fabricant (facultative)').fill('FICTIF-1');
+        await catalogueFilaments.getByLabel('Température en °C').fill('45');
+        await catalogueFilaments.getByLabel('Durée en heures').fill('3');
+        await catalogueFilaments.getByLabel('Photo (facultative)').setInputFiles({ name: 'bobine.png', mimeType: 'image/png', buffer: png });
+        assert.equal(await catalogueFilaments.evaluate(n => n.scrollWidth <= n.clientWidth), true);
+        const fermerFilaments = catalogueFilaments.getByRole('button', { name: 'Fermer', exact: true });
+        assert.equal(await fermerFilaments.evaluate(n => n.scrollWidth <= n.clientWidth && getComputedStyle(n).whiteSpace === 'nowrap'), true);
+        if (captures) await page.screenshot({ path: join(captures, `filaments-formulaire-${process.env.MOTEUR}-${width}-${theme}.png`) });
+        await activer(catalogueFilaments.getByRole('button', { name: 'Enregistrer la fiche' }));
+        await catalogueFilaments.getByText('Fiche enregistrée.').waitFor();
+        await catalogueFilaments.getByRole('img', { name: 'Photo de Bobine de test' }).waitFor();
+        await page.waitForFunction(() => document.querySelector('.atelier3d-photo-filament')?.naturalWidth === 1);
+        await activer(catalogueFilaments.getByRole('button', { name: 'Modifier la fiche' }));
+        await catalogueFilaments.getByLabel('Durée en heures').fill('4');
+        await activer(catalogueFilaments.getByRole('button', { name: 'Enregistrer la fiche' }));
+        await catalogueFilaments.getByText('Conseil de séchage · 45 °C pendant 4 h').waitFor();
+        await activer(catalogueFilaments.getByRole('button', { name: 'Supprimer la fiche' }));
+        await activer(catalogueFilaments.getByRole('button', { name: 'Confirmer la suppression' }));
+        await catalogueFilaments.getByText('Fiche supprimée.').waitFor();
+        await page.keyboard.press('Escape');
+        await catalogueFilaments.waitFor({ state: 'hidden' });
         const tendances = suivi.getByRole('button', { name: 'Voir les tendances' });
         await activer(tendances);
         const feuilleTendances = page.getByRole('dialog', { name: 'Tendances' });

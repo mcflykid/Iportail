@@ -46,6 +46,7 @@ from anycubic_cloud_api.models.auth import AnycubicAuthMode
 from apercu_impression import telecharger_apercu, url_apercu
 from archives_thermiques import ArchivesThermiques
 from etat_impression import PHASES_ACTIVES, TERMINAUX
+from fiches_filament import FABRICANT, ID as ID_FICHE_FILAMENT, TAILLE_REQUETE, FichesFilament
 from fichiers_cloud import BibliothequeCloud
 from filament_ace import ORDRES_FILAMENT, OperationFilament, emplacement_admis, prevol_filament
 from impressions import (
@@ -119,8 +120,9 @@ def contexte_tls():
 
 
 class Suivi:
-    def __init__(self, session, archives_thermiques=None):
+    def __init__(self, session, archives_thermiques=None, fiches_filament=None):
         self.session = session
+        self.fiches_filament = fiches_filament
         self.archives_thermiques = archives_thermiques
         self.verrou_thermique = asyncio.Lock()
         self.lecture_tendances = False
@@ -440,6 +442,10 @@ class Suivi:
                         await self.arreter_mqtt()
                 finally:
                     self.prochaine = time.monotonic() + pause
+            fiches = ()
+            if self.fiches_filament is not None:
+                with suppress(OSError, ValueError):
+                    fiches = await asyncio.to_thread(self.fiches_filament.lire)
             operation = self.operation_filament()
             catalogue_actif = self.etat in ("disponible", "detail_indisponible", "kobra_ambigue")
             return {"etat": self.etat, "profil": PROFIL, "mqtt": self.mqtt_etat,
@@ -453,7 +459,7 @@ class Suivi:
                     "relecture_s": max(0, round(self.prochaine - time.monotonic())),
                     "filament_ace": operation.public(time.monotonic()) if operation and catalogue_actif else None,
                     "apercu_impression": self.reference_apercu(),
-                    **self.releves.public()}
+                    **self.releves.public(fiches)}
 
     def reference_apercu(self):
         image = self.releves.apercu_impression
@@ -1018,8 +1024,46 @@ class Suivi:
 async def application():
     session = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10),
                                     skip_auto_headers={"User-Agent"})
-    suivi = Suivi(session, ArchivesThermiques(donnees("private")))
-    app = web.Application(client_max_size=8192)
+    dossier_prive = donnees("private")
+    fiches = FichesFilament(dossier_prive)
+    suivi = Suivi(session, ArchivesThermiques(dossier_prive), fiches)
+    app = web.Application(client_max_size=TAILLE_REQUETE)
+
+    async def lire_filaments(req):
+        reference = req.query.get("ref")
+        if reference is not None and (len(req.query) != 1 or not ID_FICHE_FILAMENT.fullmatch(reference)):
+            raise web.HTTPBadRequest()
+        if reference is None and req.query:
+            raise web.HTTPBadRequest()
+        try:
+            locales = await asyncio.to_thread(fiches.lire)
+        except (OSError, ValueError):
+            raise web.HTTPServiceUnavailable() from None
+        fabricants = [{k: v for k, v in fiche.items() if k != "skus"} for fiche in FABRICANT]
+        if reference is None:
+            return web.json_response({"fiches": [{"id": f["id"], "nom": f["nom"], "locale": True} for f in locales] +
+                                               [{"id": f["id"], "nom": f["nom"], "locale": False} for f in fabricants]})
+        for fiche in fabricants:
+            if fiche["id"] == reference:
+                return web.json_response(fiche)
+        for fiche in locales:
+            if fiche["id"] == reference:
+                return web.json_response({**fiche, "locale": True})
+        raise web.HTTPNotFound()
+
+    async def modifier_filaments(req):
+        if req.query:
+            raise web.HTTPBadRequest()
+        try:
+            identifiant = await asyncio.to_thread(fiches.modifier, await req.json())
+        except ValueError:
+            raise web.HTTPBadRequest() from None
+        except OSError:
+            raise web.HTTPServiceUnavailable() from None
+        return web.json_response({"id": identifiant})
+
+    app.router.add_get("/filaments", lire_filaments, allow_head=False)
+    app.router.add_post("/filaments/modifier", modifier_filaments)
     if os.environ.get("ATELIER3D_COMMANDES") == "1":
         journal = JournalCommandes(donnees("private"))
 
