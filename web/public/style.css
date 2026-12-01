@@ -4738,33 +4738,6 @@ body.verre-renforce[data-icones="teinte"] #pages .carte.carte {
 }
 :is(body[data-icones="transparent"], body[data-icones="teinte"]) #pages .carte :is(h3, h4, small, p, li, b, strong, span, em, time, div) { color: #fff; text-shadow: 0 1px 2px rgb(0 0 0 / .25); }
 :is(body[data-icones="transparent"], body[data-icones="teinte"]) #pages .carte header :is(img, svg) { filter: grayscale(1) brightness(1.6); }   /* seulement les logos d'en-tête : les pochettes gardent leurs couleurs */
-/* Le verre des conteneurs diffuse le fond sans en reprendre les couleurs. */
-.prive-carte.conteneur.carte-docker { background-color: rgb(33 33 33 / .82); }
-body.sombre .prive-carte.conteneur.carte-docker { background-color: rgb(19 19 19 / .62); }
-body.verre-renforce:not(.transparence-reduite, .contraste) .prive-carte.conteneur.carte-docker {
-  --flou-conteneur: var(--flou-verre-large);
-  --verre-ton: rgb(30 30 30 / calc(.92 - .3 * var(--force-verre)));
-}
-body.verre-renforce.sombre:not(.transparence-reduite, .contraste) .prive-carte.conteneur.carte-docker {
-  --verre-ton: rgb(29 29 29 / calc(.9 - .48 * var(--force-verre)));
-}
-body.verre-renforce[data-icones="transparent"] #pages .carte.carte-docker {
-  --flou-conteneur: 14px;
-  background-color: rgb(38 38 38 / .36);
-}
-body.verre-renforce.sombre[data-icones="transparent"] #pages .carte.carte-docker {
-  background-color: rgb(26 26 26 / .46);
-}
-body:not(.transparence-reduite, .contraste) .prive-carte.conteneur.carte-docker {
-  --verre-surface: var(--filtre-conteneur, blur(var(--flou-conteneur, 22px)) saturate(0));
-}
-body.verre-renforce[data-icones="transparent"]:not(.transparence-reduite, .contraste) #pages .carte.carte-docker {
-  -webkit-backdrop-filter: var(--verre-surface);
-  backdrop-filter: var(--verre-surface);
-}
-@media (prefers-reduced-transparency: reduce) {
-  .prive-carte.conteneur.carte-docker { --filtre-conteneur: none; }
-}
 /* La météo peint son ciel en dégradé avec une règle plus précise : on la neutralise explicitement pour Transparent et Teinté. */
 :is(body.verre-renforce[data-icones="transparent"], body.verre-renforce[data-icones="teinte"]) #pages .carte.carte.meteo[data-ciel] { background-image: none; }
 body.verre-renforce[data-icones="teinte"] #pages .carte.carte.meteo[data-ciel] { background-color: var(--teinte-fond); }
