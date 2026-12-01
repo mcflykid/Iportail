@@ -1,5 +1,5 @@
 // Interrupteur « Demander le mot de passe » : confirmation par mot de passe, réseau privé seulement,
-// refusé en production, réactivation sans mot de passe, persistance après redémarrage.
+// refusé en production, réactivation sans créer de session, persistance après redémarrage.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, existsSync } from 'node:fs';
@@ -15,7 +15,7 @@ const post = (url, corps, extra = {}) => fetch(url, { method: 'POST', headers: {
 
 async function demarrer(env = {}, dossier = mkdtempSync(join(tmpdir(), 'portail-mdp-')), role = 'prive') {
   const journaux = [];
-  const app = creerApplication({ dossierDonnees: dossier, env: { EXIGER_2FA: '0', ...env }, role, journal: (m) => journaux.push(m) });
+  const app = creerApplication({ dossierDonnees: dossier, env: { DEV: '1', EXIGER_2FA: '0', ...env }, role, journal: (m) => journaux.push(m) });
   const base = await ecoute(app.admin);
   const code = /: ([A-Z0-9]{4}-[A-Z0-9]{4})/.exec(journaux.join('\n'))?.[1];
   const fin = () => { app.admin.close(); app.admin.closeAllConnections(); };
@@ -43,18 +43,18 @@ test('couper le mot de passe : mauvais mot de passe refusé, bon accepté, puis 
     const t2 = await demarrer({}, t.dossier);
     try {
       assert.equal((await (await fetch(t2.base + '/admin/api/etat')).json()).sansAuth, true);
-      // réactivation sans mot de passe : une session réelle est rendue
       const r = await post(t2.base + '/admin/api/securite/mot-de-passe-requis', { requis: true }, { 'x-csrf': 'essai' });
       assert.equal(r.status, 200);
-      assert.ok(r.headers.get('set-cookie'));
+      assert.equal(r.headers.get('set-cookie'), null);
+      assert.equal((await r.json()).reconnexion, true);
       const apres = await (await fetch(t2.base + '/admin/api/etat')).json();
       assert.equal(apres.sansAuth, false); assert.equal(apres.connecte, false, 'sans cookie : de nouveau fermé');
     } finally { t2.fin(); }
   } finally { rmSync(t.dossier, { recursive: true, force: true }); }
 });
 
-test('refusé et ignoré en production (COOKIE_SECURE, TRUST_PROXY) : le mot de passe reste exigé', async () => {
-  for (const env of [{ COOKIE_SECURE: '1' }, { TRUST_PROXY: '1', PROXY_AUTORISES: '127.0.0.1' }]) {
+test('refusé en production : le mot de passe reste exigé', async () => {
+  for (const env of [{ NODE_ENV: 'production' }, { COOKIE_SECURE: '1' }, { TRUST_PROXY: '1', PROXY_AUTORISES: '127.0.0.1' }]) {
     const t = await demarrer(env);
     try {
       const extra = env.COOKIE_SECURE ? { origin: 'https://' + new URL(t.base).host } : {};   // en HTTPS forcé, l'origine doit être https

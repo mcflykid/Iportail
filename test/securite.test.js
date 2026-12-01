@@ -217,6 +217,7 @@ test('mode essai AUTH_DESACTIVEE : refusé en production, sinon administration o
   const dossier = mkdtempSync(join(tmpdir(), 'nexus-essai-'));
   try {
     assert.throws(() => creerApplication({ dossierDonnees: dossier, journal: () => {}, env: { AUTH_DESACTIVEE: '1', COOKIE_SECURE: '1' } }), /interdit en production/);
+    assert.throws(() => creerApplication({ dossierDonnees: dossier, journal: () => {}, env: { AUTH_DESACTIVEE: '1', NODE_ENV: 'production' } }), /interdit en production/);
     assert.throws(() => creerApplication({ dossierDonnees: dossier, journal: () => {}, env: { AUTH_DESACTIVEE: '1', TRUST_PROXY: '1' } }), /interdit en production/);
     assert.throws(() => creerApplication({ dossierDonnees: dossier, journal: () => {}, env: { AUTH_DESACTIVEE: '1', ROLE: 'public' } }), /interdit en production/);
   } finally { rmSync(dossier, { recursive: true, force: true }); }
