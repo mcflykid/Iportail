@@ -18,7 +18,7 @@ export function creerEnvoiFichier(autorise, actualiser) {
   const form = el('form', { 'aria-label': 'Envoyer un fichier Cloud' },
     el('label', {}, 'Fichier G-code', fichier),
     el('p', { texte: 'Dépôt dans le dossier Racine, jusqu’à 100 Mio.' }), bouton);
-  const element = el('details', { classe: 'atelier3d-carte atelier3d-envoi-cloud' },
+  const element = el('details', { classe: 'atelier3d-carte atelier3d-envoi-cloud', hidden: true },
     el('summary', { texte: 'Envoyer un fichier' }), form, envoi, statut);
   let enCours = false;
 
@@ -26,7 +26,7 @@ export function creerEnvoiFichier(autorise, actualiser) {
     evenement.preventDefault();
     const choisi = fichier.files[0];
     const csrf = lireCsrf();
-    if (enCours || !choisi || !csrf || !autorise()) return;
+    if (element.hidden || enCours || !choisi || !csrf || !autorise()) return;
     if (!/\.gcode$/i.test(choisi.name) || choisi.size === 0 || choisi.size > MAX_OCTETS) {
       statut.textContent = 'Choisissez un fichier G-code de 100 Mio maximum.';
       fichier.focus();

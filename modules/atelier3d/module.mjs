@@ -138,7 +138,7 @@ async function relayerEnvoi(socketPath, req, res, nom, taille) {
     const [, reponse] = await Promise.all([pipeline(req, envoi, { signal }), retour]);
     if (reponse.statusCode !== 200) {
       reponse.resume();
-      return repondreErreur(res, [400, 409, 429].includes(reponse.statusCode) ? reponse.statusCode : 503);
+      return repondreErreur(res, [400, 403, 409, 429].includes(reponse.statusCode) ? reponse.statusCode : 503);
     }
     const morceaux = [];
     let recus = 0;
@@ -356,6 +356,7 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
         chemin += '?' + new URLSearchParams({ ref });
       } else if (url.search) return repondreErreur(res, 400);
       if (action === ENVOYER) {
+        if (!commandesActives) return repondreErreur(res, 403);
         const nom = nomEnvoi(req.headers['x-atelier-fichier']);
         const longueur = req.headers['content-length'];
         const taille = /^[1-9]\d{0,8}$/.test(longueur ?? '') ? Number(longueur) : 0;

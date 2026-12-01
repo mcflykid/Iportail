@@ -65,6 +65,19 @@ class Depot(unittest.IsolatedAsyncioTestCase):
 
 
 class RouteDepot(unittest.IsolatedAsyncioTestCase):
+    async def test_le_lecteur_refuse_le_depot_en_lecture_seule(self):
+        suivi = Suivi(None)
+        suivi.envoi_fichier_cloud = AsyncMock()
+        with tempfile.TemporaryDirectory() as dossier, \
+                patch.dict("os.environ", {"ATELIER3D_DONNEES": dossier, "ATELIER3D_COMMANDES": "0"}), \
+                patch("lecteur.Suivi", return_value=suivi):
+            async with TestClient(TestServer(await application())) as client:
+                reponse = await client.post("/fichiers-cloud/envoi", data=b"G90\n", headers={
+                    "Content-Type": "application/octet-stream", "X-Atelier-Fichier": "cube.gcode",
+                })
+                self.assertEqual(reponse.status, 403)
+                suivi.envoi_fichier_cloud.assert_not_awaited()
+
     async def test_compte_modifie_pendant_reservation_bloque_transfert(self):
         suivi = Suivi(None)
         suivi.client = MagicMock(revision=0)
@@ -80,7 +93,8 @@ class RouteDepot(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(corps, {"id": 5, "is_delete_cos": 0})
             return {"code": 1, "data": {}}
 
-        with tempfile.TemporaryDirectory() as dossier, patch.dict("os.environ", {"ATELIER3D_DONNEES": dossier}), \
+        with tempfile.TemporaryDirectory() as dossier, \
+                patch.dict("os.environ", {"ATELIER3D_DONNEES": dossier, "ATELIER3D_COMMANDES": "1"}), \
                 patch("lecteur.Suivi", return_value=suivi), \
                 patch("lecteur.lire_stockage", return_value={"code": 1, "data": {"available_bytes": 100}}), \
                 patch("lecteur.modifier_stockage", side_effect=ecrire) as modifier, \
@@ -107,7 +121,8 @@ class RouteDepot(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(list((Path(dossier) / "private").iterdir()), [])
             return {"etat": "indexe", "reservation_liberee": True}
 
-        with tempfile.TemporaryDirectory() as dossier, patch.dict("os.environ", {"ATELIER3D_DONNEES": dossier}), \
+        with tempfile.TemporaryDirectory() as dossier, \
+                patch.dict("os.environ", {"ATELIER3D_DONNEES": dossier, "ATELIER3D_COMMANDES": "1"}), \
                 patch("lecteur.Suivi", return_value=suivi), patch("lecteur.deposer", side_effect=valider) as depot:
             (Path(dossier) / "private").mkdir(mode=0o700)
             async with TestClient(TestServer(await application())) as client:
