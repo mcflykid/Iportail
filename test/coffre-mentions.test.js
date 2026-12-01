@@ -46,10 +46,48 @@ test('la relecture du coffre précède le remplacement du fichier hérité', t =
   const source = volume(t);
   const brut = readFileSync(exemple);
   writeFileSync(source.fichier, brut, { mode: 0o600 });
-  assert.throws(() => creerMentions(source.dossier, { coffre: { ...source.coffre, relireReglage: () => undefined } }),
-    /Reprise des mentions légales indisponible/);
+  const journaux = [];
+  const lire = creerMentions(source.dossier, { coffre: { ...source.coffre, relireReglage: () => undefined },
+    journal: message => journaux.push(message),
+  });
+  assert.equal(lire().conditions.title, 'Conditions du portail fictif');
+  assert.ok(journaux.some(m => m.includes('Reprise des mentions légales')));
   assert.deepEqual(readFileSync(source.fichier), brut);
   assert.equal(creerMentions(source.dossier, { coffre: source.coffre })().conditions.title, 'Conditions du portail fictif');
+});
+
+test('un import hors ligne refuse un texte local différent avant toute écriture', async t => {
+  const source = volume(t);
+  writeFileSync(source.fichier, readFileSync(exemple), { mode: 0o600 });
+  creerMentions(source.dossier, { coffre: source.coffre });
+  const { archive } = await creerPortabiliteCoffre(source.coffre, {}).exporter(phrase);
+  const cible = volume(t);
+  const autre = { ...JSON.parse(readFileSync(exemple)), conditions: { title: 'Conditions locales fictives', blocks: [['p', ['Autre texte']]] } };
+  writeFileSync(cible.fichier, JSON.stringify(autre), { mode: 0o600 });
+  const portable = creerPortabiliteCoffre(cible.coffre, {});
+  const plan = await portable.apercu(archive, phrase);
+  assert.deepEqual(plan.conflits, [nom]);
+  await assert.rejects(portable.importer(archive, phrase, plan.empreinte), /conflit/);
+  assert.equal(cible.coffre.lire(nom), undefined);
+  assert.equal(creerMentions(cible.dossier)().conditions.title, 'Conditions locales fictives');
+});
+
+test('une source valide proche de 200 Kio conserve sa taille et le journal remplace la confidentialité vide', t => {
+  const source = volume(t);
+  const fragments = ['p', Array(40).fill('a'.repeat(4000))];
+  const reste = ['p', [...Array(11).fill('b'.repeat(4000)), '']];
+  const brut = { conditions: { title: 'Conditions longues fictives', blocks: [fragments, reste] } };
+  reste[1][11] = 'c'.repeat(200 * 1024 - Buffer.byteLength(JSON.stringify(brut)) - 10);
+  const texte = JSON.stringify(brut);
+  assert.equal(Buffer.byteLength(texte), 200 * 1024 - 10);
+  writeFileSync(source.fichier, texte, { mode: 0o600 });
+  const publique = creerMentions(source.dossier)();
+  const relue = creerMentions(source.dossier, { coffre: source.coffre, journalActif: true })();
+  assert.deepEqual(creerMentions(source.dossier)(), publique);
+  assert.ok(source.coffre.lire(nom));
+  assert.ok(Buffer.byteLength(readFileSync(source.fichier)) > 200 * 1024);
+  assert.equal(relue.confidentialite.blocks[0][0], 'h2');
+  assert.equal(relue.confidentialite.blocks[0][1][0], 'Journal des accès');
 });
 
 test('un lien de mentions est ignoré dans les deux rôles et reste en place', t => {

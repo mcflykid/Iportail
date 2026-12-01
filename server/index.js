@@ -198,7 +198,9 @@ export function creerApplication(opts = {}) {
   const vigilance = role === 'public' ? null : creerVigilance({ cle: env.METEO_FRANCE_VIGILANCE_API_KEY, jeton: env.METEO_FRANCE_VIGILANCE_TOKEN,
     departement: env.VIGILANCE_DEPARTEMENT, zone: env.VIGILANCE_ZONE, nuts: env.VIGILANCE_NUTS,
     appeler: opts.appelerHttp || fetch, horloge: opts.horlogeSupervision, journal });
-  const lireMentions = creerMentions(dossierDonnees, { journalActif: Boolean(auth), coffre });
+  const lireMentions = creerMentions(dossierDonnees, { journalActif: Boolean(auth), journal,
+    coffre: opts.reprendreMentions === false ? null : coffre,
+  });
   const licencePolices = readFileSync(join(RACINE, 'assets', 'polices', 'LICENSE'), 'utf8');
   const medias = opts.medias || creerMedias({ env, journal });
   // Données privées : instanciées seulement hors du rôle public (le public n'a ni clés ni accès aux services).
@@ -1740,16 +1742,22 @@ export function creerApplication(opts = {}) {
 // Démarrage direct : `node server/index.js`
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const env = process.env;
+  let repriseMentionsTentee = false;
   if ((env.ROLE || 'tout') !== 'public') {
     const { reserverVolume } = charger('./stockage/verrou-volume.js');
     const dossier = dossierDonneesConfigure(env);
     const { maisonAlias, mentions } = cheminsDonnees(dossier);
     if (existsSync(mentions)) {
-      const exclusif = reserverVolume(dossier, true);
+      repriseMentionsTentee = true;
       try {
-        const { creerCoffre } = charger('./prive/coffre.js');
-        creerMentions(dossier, { coffre: creerCoffre({ dossier, env, lectureStricte: true }) });
-      } finally { exclusif.close(); }
+        const exclusif = reserverVolume(dossier, true);
+        try {
+          const { creerCoffre } = charger('./prive/coffre.js');
+          creerMentions(dossier, { coffre: creerCoffre({ dossier, env, lectureStricte: true }), journal: message => console.error(message) });
+        } finally { exclusif.close(); }
+      } catch {
+        console.error('[coffre] Reprise des mentions légales indisponible. Le texte local reste en service.');
+      }
     }
     if (existsSync(maisonAlias)) {
       try {
@@ -1766,7 +1774,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const verrou = reserverVolume(dossier);
     process.once('exit', () => verrou.close());
   }
-  const app = creerApplication({ env });
+  const app = creerApplication({ env, reprendreMentions: !repriseMentionsTentee });
   const hotePublic = env.HOTE_PUBLIC || (env.DEV ? '127.0.0.1' : '0.0.0.0'), hoteAdmin = env.HOTE_ADMIN || (env.DEV ? '127.0.0.1' : '0.0.0.0');
   const portPublic = Number(env.PORT_PUBLIC || 8080), portAdmin = Number(env.PORT_ADMIN || 8081);
   console.log(`Rôle : ${app.role}`);

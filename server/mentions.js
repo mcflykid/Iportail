@@ -7,8 +7,9 @@ import { renameSync, rmSync, writeFileSync } from 'node:fs';
 import { lireSourcePrivee, preparerSourcePrivee, synchroniserDossier } from './stockage/reprise-coffre.js';
 
 export const CLE_MENTIONS = 'PORTAIL_MENTIONS_LEGALES';
-const LIMITE = 200 * 1024;
-export const LIMITE_MENTIONS_ENCODEES = Math.ceil(LIMITE / 3) * 4;
+const LIMITE_SOURCE = 200 * 1024;
+const LIMITE_PUBLICATION = 208 * 1024;
+export const LIMITE_MENTIONS_ENCODEES = Math.ceil(LIMITE_PUBLICATION / 3) * 4;
 const RUBRIQUES = ['confidentialite', 'conditions', 'cookies'];
 const DEFAUT = Object.fromEntries(RUBRIQUES.map((cle, i) => [cle, {
   title: ['Politique de confidentialité', 'Conditions d’utilisation', 'Cookies'][i], date: '',
@@ -34,20 +35,39 @@ export function validerMentions(brut) {
 export function mentionsEncodeesValides(valeur) {
   try {
     const octets = Buffer.from(valeur, 'base64');
-    return octets.length <= LIMITE && octets.toString('base64') === valeur &&
+    return octets.length <= LIMITE_PUBLICATION && octets.toString('base64') === valeur &&
       JSON.stringify(validerMentions(JSON.parse(octets))) === octets.toString();
   } catch { return false; }
 }
 
+function lireTexte(contenu) {
+  if (!contenu) return null;
+  const texte = validerMentions(JSON.parse(contenu));
+  if (contenu.length > LIMITE_SOURCE && !contenu.equals(Buffer.from(JSON.stringify(texte)))) return null;
+  return texte;
+}
+
+export function lireMentionsLocales(dossier) {
+  try {
+    const fichier = cheminsDonnees(dossier).mentions;
+    const texte = lireTexte(lireSourcePrivee(dossier, fichier, LIMITE_PUBLICATION));
+    return texte ? Buffer.from(JSON.stringify(texte)).toString('base64') : undefined;
+  } catch { return undefined; }
+}
+
 function synchroniserMentions(dossier, coffre) {
   const { mentions, coffre: fichierCoffre } = cheminsDonnees(dossier);
-  const preparer = () => preparerSourcePrivee(dossier, mentions, LIMITE);
+  const preparer = () => preparerSourcePrivee(dossier, mentions, LIMITE_PUBLICATION);
   let source;
   try { source = preparer(); } catch { return; }
   const avant = coffre.lire(CLE_MENTIONS);
   let publication;
   if (source) {
-    try { publication = Buffer.from(JSON.stringify(validerMentions(JSON.parse(source.contenu)))); }
+    try {
+      const texte = lireTexte(source.contenu);
+      if (!texte) return;
+      publication = Buffer.from(JSON.stringify(texte));
+    }
     catch { return; }
   } else if (avant !== undefined) publication = Buffer.from(avant, 'base64');
   else return;
@@ -72,23 +92,25 @@ function synchroniserMentions(dossier, coffre) {
   } finally { rmSync(temporaire, { force: true }); }
 }
 
-export function creerMentions(dossier, { journalActif = false, coffre } = {}) {
-  if (coffre) synchroniserMentions(dossier, coffre);
+export function creerMentions(dossier, { journalActif = false, coffre, journal = () => {} } = {}) {
+  if (coffre) {
+    try { synchroniserMentions(dossier, coffre); }
+    catch { journal('[coffre] Reprise des mentions légales indisponible. Le texte local reste en service.'); }
+  }
   let fichier;
   let cache = null, lu = 0;
   return () => {
     const suivant = cheminsDonnees(dossier).mentions;
     if (cache && suivant === fichier && Date.now() - lu < 60_000) return cache;
     fichier = suivant;
-    let brut = null;
+    let texte = null;
     try {
-      const octets = lireSourcePrivee(dossier, fichier, LIMITE);
-      if (octets) brut = JSON.parse(octets);
+      texte = lireTexte(lireSourcePrivee(dossier, fichier, LIMITE_PUBLICATION));
     } catch { /* fichier absent ou invalide : texte par défaut */ }
-    cache = validerMentions(brut);
+    cache = texte ?? validerMentions(null);
     if (journalActif) {
       const rubrique = cache.confidentialite;
-      const blocs = rubrique.blocks === DEFAUT.confidentialite.blocks ? [] : rubrique.blocks;
+      const blocs = JSON.stringify(rubrique.blocks) === JSON.stringify(DEFAUT.confidentialite.blocks) ? [] : rubrique.blocks;
       cache.confidentialite = { ...rubrique, blocks: [...blocs,
         ['h2', ['Journal des accès']],
         ['p', ['Pour suivre les accès au portail, le serveur enregistre les ouvertures de page, les tentatives de connexion et les déconnexions. Il conserve la date, l’adresse IP, le navigateur, le système et le type d’appareil déclarés. Le lieu approximatif est indiqué quand le réseau le fournit. Une session authentifiée est associée au nom du compte.']],
