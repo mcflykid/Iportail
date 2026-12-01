@@ -102,15 +102,15 @@ test('La feuille « Depuis votre dernière visite » suit chaque appareil et un 
   assert.equal((await nouveautes(proprietaire.repere)).status, 401, 'session exigée');
 });
 
-test('Une faute de frappe sur son propre appareil n’est pas présentée comme une nouveauté', async t => {
+test('Une faute de frappe sur un appareil déjà repéré n’est pas présentée comme une nouveauté', async t => {
   const { origine } = await demarrer(t);
-  const refus = await fetch(origine + '/admin/api/connexion', { method: 'POST', headers: { origin: origine, 'Content-Type': 'application/json', 'user-agent': IPAD },
-    body: JSON.stringify({ utilisateur: UTILISATEUR, motDePasse: 'faute-de-frappe-fictive' }) });
+  const premiere = await connecter(origine, { agent: IPAD });
+  const refus = await fetch(origine + '/admin/api/connexion', { method: 'POST', headers: { origin: origine, 'Content-Type': 'application/json',
+    'user-agent': IPAD, cookie: premiere.repere }, body: JSON.stringify({ utilisateur: UTILISATEUR, motDePasse: 'faute-de-frappe-fictive' }) });
   assert.equal(refus.status, 401);
-  const repere = refus.headers.getSetCookie().find(c => c.startsWith('iportail_repere='))?.split(';')[0];
-  assert.match(repere ?? '', /^iportail_repere=[0-9a-f]{64}$/, 'le repère est posé dès la première tentative');
-  const proprietaire = await connecter(origine, { agent: IPAD, repere });
-  const vue = await fetch(origine + '/admin/api/prive/securite/nouveautes', { headers: { cookie: cookies(proprietaire.session, repere) } }).then(r => r.json());
+  assert.equal(refus.headers.has('set-cookie'), false, 'un essai refusé ne reçoit aucun cookie');
+  const retour = await connecter(origine, { agent: IPAD, repere: premiere.repere });
+  const vue = await fetch(origine + '/admin/api/prive/securite/nouveautes', { headers: { cookie: cookies(retour.session, premiere.repere) } }).then(r => r.json());
   assert.deepEqual(vue.lignes, []);
 });
 

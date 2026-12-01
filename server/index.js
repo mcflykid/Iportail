@@ -811,19 +811,18 @@ export function creerApplication(opts = {}) {
       const methode = auth.exiger2fa ? 'double' : 'mot-de-passe';
       // Appareil de confiance : son propre compteur, hors plafond global (voir cleAppareils plus haut).
       const appareil = appareilConfiance(req);
-      // Repère posé dès la première tentative : les essais de cet appareil (fautes de frappe comprises) ne lui
-      // seront pas présentés comme venus d’ailleurs. Ceux d’un autre navigateur portent un autre repère.
+      // Repère de l’appareil : un essai refusé ne reçoit jamais de cookie ; le repère n’est posé qu’à la réussite.
+      // Les essais d’un appareil déjà repéré (fautes de frappe comprises) ne lui sont pas présentés comme venus d’ailleurs.
       const repereConnu = lireRepere(req), repere = repereConnu || randomBytes(32).toString('hex');
-      const poserRepere = repereConnu ? {} : { 'Set-Cookie': cookieRepere(repere) };
       const cle = appareil ? 'a:' + appareil : 'c:' + ip;
       const lim = limiteurConnexion.verifier(cle), glob = appareil ? { ok: true } : limiteurGlobal.verifier('g');
-      if (!lim.ok || !glob.ok) { noterConnexion('blocage', req, false, '', methode, repere); alerter('blocage', ipComplete); return repondreJson(res, 429, { erreur: 'Trop de tentatives. Réessayez plus tard.' }, { 'Retry-After': Math.ceil((lim.ok ? glob : lim).reessayerMs / 1000), ...poserRepere }); }
+      if (!lim.ok || !glob.ok) { noterConnexion('blocage', req, false, '', methode, repereConnu); alerter('blocage', ipComplete); return repondreJson(res, 429, { erreur: 'Trop de tentatives. Réessayez plus tard.' }, { 'Retry-After': Math.ceil((lim.ok ? glob : lim).reessayerMs / 1000) }); }
       // On réserve la tentative AVANT le calcul coûteux (sinon un afflux simultané passerait la limite) ; une réussite la rend.
       limiteurConnexion.echec(cle); if (!appareil) limiteurGlobal.echec('g');
       const c = await lireJson(req, 4096);
       const ok = await surCalcul(res, () => auth.verifier(c?.motDePasse, c?.code2fa, c?.utilisateur));
       if (ok === undefined || res.writableEnded) {
-        if (res.statusCode === 429) noterConnexion('blocage', req, false, '', methode, repere);
+        if (res.statusCode === 429) noterConnexion('blocage', req, false, '', methode, repereConnu);
         return;
       }
       if (ok) {
@@ -837,9 +836,9 @@ export function creerApplication(opts = {}) {
           ...(repereConnu ? [] : [cookieRepere(repere)]),
         ] });
       }
-      noterConnexion('refus', req, false, '', methode, repere); alerter('refus', ipComplete); journal('[admin] connexion refusée');
+      noterConnexion('refus', req, false, '', methode, repereConnu); alerter('refus', ipComplete); journal('[admin] connexion refusée');
       await new Promise((r) => setTimeout(r, 400));        // ralentit les essais en rafale
-      return repondreJson(res, 401, { erreur: 'Identifiants incorrects.' }, poserRepere);          // même message quel que soit l'élément faux
+      return repondreJson(res, 401, { erreur: 'Identifiants incorrects.' });          // même message quel que soit l'élément faux
     }
 
     if (chemin === '/admin/api/prive/informations' && req.method === 'GET') {
