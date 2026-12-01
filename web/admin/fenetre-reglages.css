@@ -1141,3 +1141,6 @@ span.cat-bouton { display: inline-flex; align-items: center; }
 .ios-pastille { display: inline-flex; align-items: center; margin-inline: 6px; padding: 1px 8px; border-radius: var(--rayon-pilule);
   background: var(--remplissage); color: var(--reg-secondaire); font-size: calc(12px * var(--echelle-texte, 1)); font-weight: 600;
   line-height: 1.5; white-space: nowrap; vertical-align: middle; text-transform: none; letter-spacing: 0; }
+
+/* Carte de compte : « Compte et sécurité » sous « Administrateur », le pseudo en plus petit (comme « Compte Apple »). */
+.ios-fenetre .ios-liste-col .compte-identite > .compte-pseudo { color: var(--reg-secondaire); font-size: calc(12px * var(--echelle-texte, 1)); }

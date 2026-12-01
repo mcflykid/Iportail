@@ -200,8 +200,10 @@ test('les pages privées suivent la session et le masquage explicite', { skip: !
       await attendre(`Array.from(document.querySelectorAll('.page.privee img[data-icone-systeme="hp"]'))
         .some(image => image.getAttribute('src') === '${adresse}' && image.naturalWidth === 180)`);
     }
-    await cliquer('#bouton-centre-controle');
-    await cliquer('#centre-controle [data-tuile="privees"]');
+    // Tuile « Pages privées » retirée du Centre de contrôle (maquette validée le 1er décembre 2026) : Réglages porte ce choix.
+    await cliquer('#dock [data-systeme="reglages"]');
+    await cliquer('#reglages[open] input[aria-label="Pages privées"]');
+    await cliquer('#reglages[open] .trait-accueil');
     await attendre(`!${privee}`);
     assert.equal(await evaluer("sessionStorage.getItem('nexus-privees')"), '0');
     await recharger();
