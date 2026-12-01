@@ -194,19 +194,12 @@ function ligne(nom, mesure, formater, graphique) {
 }
 
 function carteMachine(mesures = {}, nom = 'Kobra S1') {
-  const progression = mesures.progression_pct;
   return el('section', { classe: 'atelier3d-carte', 'aria-labelledby': 'atelier3d-kobra' },
     el('h2', { id: 'atelier3d-kobra', texte: nom }),
-    el('dl', {}, ligne('État', mesures.statut, v => MACHINE[v] ?? '—'),
-      ligne('Buse', mesures.buse_c, v => nombre(v, ' °C')),
+    el('dl', {}, ligne('Buse', mesures.buse_c, v => nombre(v, ' °C')),
       ligne('Plateau', mesures.plateau_c, v => nombre(v, ' °C')),
       mesures.consigne_buse_c && ligne('Consigne de buse', mesures.consigne_buse_c, v => nombre(v, ' °C')),
-      mesures.consigne_plateau_c && ligne('Consigne du plateau', mesures.consigne_plateau_c, v => nombre(v, ' °C')),
-      progression ? ligne('Progression', progression, v => nombre(v, ' %'),
-        jauge('progress', progression.valeur, 'Progression de l’impression')) : null,
-      mesures.temps_restant_min && ligne('Temps restant estimé', mesures.temps_restant_min, duree),
-      mesures.couche_actuelle && ligne('Couche actuelle', mesures.couche_actuelle, v => nombre(v, '')),
-      mesures.couches_total && ligne('Nombre de couches', mesures.couches_total, v => nombre(v, ''))));
+      mesures.consigne_plateau_c && ligne('Consigne du plateau', mesures.consigne_plateau_c, v => nombre(v, ' °C'))));
 }
 
 function finEstimee(valeur) {
@@ -224,23 +217,34 @@ function miniatureImpression(reference) {
   return image;
 }
 
-function carteImpressionActive(mesures = {}, chronologie = [], apercu, archive) {
-  const fichier = mesures.fichier_actif;
-  const ecoule = mesures.temps_ecoule_min;
+// Bandeau d’impression du résumé : état, fichier, progression et durées, toujours au-dessus de la grille.
+// Les commandes d’impression, persistantes, sont rangées à côté par ouvrirApp().
+function infosImpression(mesures = {}, apercu, archive) {
+  const progression = mesures.progression_pct;
   const fin = !archive && !['en_pause', 'pause_en_cours', 'arret_en_cours'].includes(mesures.statut?.valeur)
     ? mesures.fin_estimee : null;
-  const phases = chronologie.filter(phase => Object.hasOwn(MACHINE, phase.valeur)).slice(-8);
-  if (!fichier && !ecoule && !fin && !phases.length) return null;
   const image = archive ? null : miniatureImpression(apercu);
-  return el('section', { classe: 'atelier3d-carte atelier3d-impression-active', 'aria-labelledby': 'atelier3d-impression-active' },
-    el('h2', { id: 'atelier3d-impression-active', texte: 'Impression suivie' }),
-    el('div', { classe: 'atelier3d-fichier-actif' }, image, el('dl', {},
-      fichier && ligne('Fichier', fichier, v => el('bdi', { texte: v })),
-      ecoule && ligne('Temps écoulé', ecoule, duree),
-      fin && ligne('Fin estimée', fin, finEstimee))),
-    phases.length ? el('div', {}, el('h3', { texte: 'Chronologie' }),
-      el('ol', { classe: 'atelier3d-impressions' }, phases.map(phase => el('li', {},
-        el('span', { texte: MACHINE[phase.valeur] }), horodatage(phase.horodatage, true))))) : null);
+  return el('div', { classe: 'atelier3d-infos-impression' },
+    el('h2', { id: 'atelier3d-impression-active', classe: 'sr-only', texte: 'Impression suivie' }), image,
+    el('dl', {},
+      mesures.fichier_actif && ligne('Fichier', mesures.fichier_actif, v => el('bdi', { texte: v })),
+      ligne('État', mesures.statut, v => MACHINE[v] ?? '—'),
+      progression ? ligne('Progression', progression, v => nombre(v, ' %'),
+        jauge('progress', progression.valeur, 'Progression de l’impression')) : null,
+      mesures.couche_actuelle && ligne('Couche actuelle', mesures.couche_actuelle, v => nombre(v, '')),
+      mesures.couches_total && ligne('Nombre de couches', mesures.couches_total, v => nombre(v, '')),
+      mesures.temps_restant_min && ligne('Temps restant estimé', mesures.temps_restant_min, duree),
+      mesures.temps_ecoule_min && ligne('Temps écoulé', mesures.temps_ecoule_min, duree),
+      fin && ligne('Fin estimée', fin, finEstimee)));
+}
+
+function carteChronologie(chronologie = []) {
+  const phases = chronologie.filter(phase => Object.hasOwn(MACHINE, phase.valeur)).slice(-8);
+  if (!phases.length) return null;
+  return el('section', { classe: 'atelier3d-carte atelier3d-chronologie', 'aria-labelledby': 'atelier3d-chronologie' },
+    el('h2', { id: 'atelier3d-chronologie', texte: 'Chronologie' }),
+    el('ol', { classe: 'atelier3d-impressions' }, phases.map(phase => el('li', {},
+      el('span', { texte: MACHINE[phase.valeur] }), horodatage(phase.horodatage, true)))));
 }
 
 function carteVentilation(mesures = {}) {
@@ -330,7 +334,12 @@ export function ouvrirApp({ source, autorise }) {
   const barre = el('header', { classe: 'atelier3d-entete' }, titre, el('div', { classe: 'atelier3d-actions' },
     retourSuivi, boutonParc, boutonHistorique, boutonFichiers, boutonReglages, actualiserSuivi));
   const statut = el('p', { role: 'status', tabindex: '-1', classe: 'atelier3d-statut', texte: 'Lecture du Cloud Anycubic…' });
-  const grille = el('div', { classe: 'atelier3d-grille', 'aria-busy': 'true' });
+  // Résumé : trois zones persistantes ; seules les cartes de mesures sont reconstruites à chaque lecture,
+  // pour ne pas déplacer le focus posé sur une commande, la caméra ou le journal.
+  const infosBandeau = el('div', { classe: 'atelier3d-infos-impression' });
+  const zoneChronologie = el('div', { classe: 'atelier3d-zone-chronologie' });
+  const colonneMachine = el('div', { classe: 'atelier3d-colonne atelier3d-colonne-machine' });
+  const colonneAce = el('div', { classe: 'atelier3d-colonne atelier3d-colonne-ace' });
   const alerteMachine = el('section', { classe: 'atelier3d-carte atelier3d-alerte-machine',
     'aria-labelledby': 'atelier3d-alerte-titre', hidden: true });
   const provenanceAlerte = el('p');
@@ -353,13 +362,15 @@ export function ouvrirApp({ source, autorise }) {
   const retourCertificatsSuivi = el('span', { role: 'status' });
   const suiviCertificats = el('div', { classe: 'atelier3d-certificats-suivi' }, retourCertificatsSuivi, boutonCertificatsSuivi);
   const boutonsCommande = Object.fromEntries(Object.entries(ACTIONS_IMPRESSION).map(([action, spec]) =>
-    [action, el('button', { type: 'button', texte: spec.bouton, 'aria-haspopup': 'dialog' })]));
+    [action, el('button', { type: 'button', texte: spec.bouton, 'aria-haspopup': 'dialog', 'data-action': action })]));
   const retourCommande = el('span', { role: 'status' });
   const listeCommandes = el('ul', { classe: 'atelier3d-impressions' });
   const etatJournal = el('p', { role: 'status' });
   const journal = el('details', {}, el('summary', { texte: 'Journal des commandes' }), etatJournal, listeCommandes);
   const commandes = el('section', { classe: 'atelier3d-commandes', 'aria-label': 'Commandes', hidden: true },
     el('div', { classe: 'atelier3d-actions atelier3d-pilotage' }, ...Object.values(boutonsCommande), retourCommande));
+  const bandeau = el('section', { classe: 'atelier3d-bandeau', 'aria-labelledby': 'atelier3d-impression-active' },
+    infosBandeau, commandes);
   const boutonCamera = el('button', { type: 'button', texte: 'Afficher la caméra',
     hidden: true, 'aria-haspopup': 'dialog' });
   const camera = creerVisionneuseCamera({
@@ -368,6 +379,9 @@ export function ouvrirApp({ source, autorise }) {
     surCommande: () => void chargerJournal(),
   });
   boutonCamera.addEventListener('click', () => camera.ouvrir(dernier?.imprimante, boutonCamera));
+  const consigneCamera = el('p', { texte: 'Caméra indisponible pour cette imprimante.' });
+  const tuileCamera = el('section', { classe: 'atelier3d-tuile-camera', 'aria-label': 'Caméra' },
+    consigneCamera, boutonCamera);
   const boutonSechage = el('button', { type: 'button', 'aria-haspopup': 'dialog', hidden: true });
   const boutonRelais = el('button', { type: 'button', 'aria-haspopup': 'dialog', hidden: true });
   const retourSechage = el('p', { role: 'status', hidden: true });
@@ -392,8 +406,22 @@ export function ouvrirApp({ source, autorise }) {
   const etatFilament = el('p', { role: 'status' });
   const pilotageAce = el('div', {}, el('div', { classe: 'atelier3d-actions' }, boutonSechage, boutonDecharger, boutonRelais),
     choixChargement, configurationAce, retourSechage, etatFilament);
-  const suivi = el('div', { id: 'atelier3d-suivi' }, statut, suiviCertificats, alerteMachine, alertesThermiques.element,
-    el('div', { classe: 'atelier3d-actions' }, boutonCamera), commandes, journal, grille);
+  // La provenance de chaque mesure reste lue par les lecteurs d’écran ; ce bouton l’affiche pour tous,
+  // au toucher comme au clavier, quitte à laisser le résumé défiler.
+  const boutonProvenance = el('button', { type: 'button', classe: 'atelier3d-bouton-provenance', texte: 'Provenance',
+    'aria-pressed': 'false', 'aria-controls': 'atelier3d-suivi' });
+  const zoneThermique = el('div', { classe: 'atelier3d-zone-thermique' });
+  const grille = el('div', { classe: 'atelier3d-grille', 'aria-busy': 'true' },
+    el('div', { classe: 'atelier3d-colonne atelier3d-colonne-camera' }, tuileCamera, zoneChronologie, zoneThermique, journal,
+      el('div', { classe: 'atelier3d-pied' }, statut, boutonProvenance)),
+    colonneMachine, colonneAce);
+  const suivi = el('div', { id: 'atelier3d-suivi' }, suiviCertificats, alerteMachine, alertesThermiques.element,
+    bandeau, grille);
+  boutonProvenance.addEventListener('click', () => {
+    const affichee = boutonProvenance.getAttribute('aria-pressed') !== 'true';
+    boutonProvenance.setAttribute('aria-pressed', String(affichee));
+    suivi.classList.toggle('atelier3d-provenance-visible', affichee);
+  });
   const titreConfirmation = el('h1', { id: 'atelier3d-titre-commande' });
   const nomCommande = el('p', { id: 'atelier3d-cible-commande' });
   const confirmer = el('button', { type: 'submit', value: 'confirmer' });
@@ -639,10 +667,12 @@ export function ouvrirApp({ source, autorise }) {
     const focusFilaments = document.activeElement === catalogueFilaments.bouton;
     const carteBoitiers = carteAce(ace, catalogueFilaments);
     carteBoitiers.append(pilotageAce);
-    const cartes = [carteMachine(machine, nom), carteBoitiers, carteImpressionActive(machine, chronologie, apercu, archive),
-      carteVentilation(machine),
-      carteThermique(temperatures, archive), carteStatistiques(machine, dernier?.imprimante ? tendances.bouton : null)];
-    grille.replaceChildren(...cartes.filter(Boolean));
+    infosBandeau.replaceChildren(...infosImpression(machine, apercu, archive).childNodes);
+    zoneChronologie.replaceChildren(...[carteChronologie(chronologie)].filter(Boolean));
+    zoneThermique.replaceChildren(...[carteThermique(temperatures, archive)].filter(Boolean));
+    colonneMachine.replaceChildren(...[carteMachine(machine, nom), carteVentilation(machine),
+      carteStatistiques(machine, dernier?.imprimante ? tendances.bouton : null)].filter(Boolean));
+    colonneAce.replaceChildren(carteBoitiers);
     if (focusAce) focusAce.focus({ preventScroll: true });
     if (focusTendances) tendances.bouton.focus({ preventScroll: true });
     if (focusFilaments) catalogueFilaments.bouton.focus({ preventScroll: true });
@@ -1077,6 +1107,8 @@ export function ouvrirApp({ source, autorise }) {
   function actualiserCommandes(resultat) {
     commandes.hidden = resultat?.commandes_actives !== true;
     boutonCamera.hidden = resultat?.camera_disponible !== true;
+    consigneCamera.textContent = boutonCamera.hidden ? 'Caméra indisponible pour cette imprimante.'
+      : 'La caméra s’allume seulement à votre demande.';
     camera.actualiser(boutonCamera.hidden ? null : resultat.imprimante);
     envoiFichier.afficher(!commandes.hidden, lancementPossible(resultat) ? resultat.imprimante : null);
     fichiersImprimante.actualiserCommandes();
@@ -1573,7 +1605,7 @@ export function ouvrirApp({ source, autorise }) {
       dernier = null;
       tendances.fermer();
       actualisation.textContent = 'Aucune actualisation Cloud';
-      grille.replaceChildren();
+      for (const zone of [infosBandeau, zoneChronologie, zoneThermique, colonneMachine, colonneAce]) zone.replaceChildren();
       alertesThermiques.afficher();
       if (action !== 'imprimante') parc.afficher();
       messageCloud('Lecture du Cloud Anycubic…');

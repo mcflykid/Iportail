@@ -198,12 +198,3 @@ body.sombre :where(.maison-fenetre, .actualites-fenetre, .cal-fenetre, .fichiers
   --ios-hauteur-accueil: 28px;
 }
 
-/* L’Atelier 3D garde son rendu d’origine (en clair : fenêtre blanche, groupes gris)
-   jusqu’à sa reprise dans son propre chantier. */
-body:not(.sombre) :where(.atelier3d-fenetre) {
-  --ios-fond: var(--surface);
-  --ios-groupe: var(--fond-app);
-}
-body.sombre :where(.atelier3d-fenetre) {
-  --ios-fond: #101012;
-}
