@@ -283,12 +283,16 @@ try {
       // Le seuil de 700 px franchi : la page se réaligne sur la nouvelle taille, sans répétition dans un sens ni dans l'autre.
       await grand.goto(origine + '/?vingtcinq=1');
       await fenetre.locator('.synology-tiroir').first().waitFor();
-      await fenetre.locator('.synology-facade').getByRole('button', { name: 'Suivant' }).click();
+      // Au clavier : le focus reste sur « Suivant » à travers le redessin, Entrée poursuit le parcours.
+      await fenetre.locator('.synology-facade').getByRole('button', { name: 'Suivant' }).focus();
+      await grand.keyboard.press('Enter');
       await fenetre.getByText('Baie 5', { exact: true }).waitFor();
+      await grand.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Suivant');
       await grand.setViewportSize({ width: 390, height: 800 });
       await grand.waitForFunction(() => document.querySelectorAll('.synology-tiroir').length === 8);
       assert.deepEqual(await fenetre.locator('.synology-tiroir strong').allTextContents(), Array.from({ length: 8 }, (_, i) => `Baie ${i + 1}`));
-      await fenetre.locator('.synology-facade').getByRole('button', { name: 'Suivant' }).click();
+      assert.equal(await grand.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Suivant', 'focus rendu à « Suivant » après le redessin');
+      await grand.keyboard.press('Enter');
       await fenetre.getByText('Baie 9', { exact: true }).waitFor();
       assert.equal(await fenetre.locator('.synology-tiroir strong').first().textContent(), 'Baie 9');
     }
