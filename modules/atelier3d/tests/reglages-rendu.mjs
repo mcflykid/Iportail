@@ -185,7 +185,11 @@ try {
             } });
           }
           if (action === 'file-attente') {
-            assert.deepEqual(Object.fromEntries(url.searchParams), { imprimante: id });
+            // Le résumé lit aussi la file (aperçu) de l’imprimante sélectionnée, quelle qu’elle soit.
+            const cible = url.searchParams.get('imprimante');
+            assert.equal(url.searchParams.size, 1);
+            assert.ok([id, 'b'.repeat(32)].includes(cible));
+            if (cible !== id) return route.fulfill({ json: { imprimante: cible, entrees: [] } });
             const entrees = [...fileAttente];
             if (attenteFile) await attenteFile;
             return route.fulfill({ json: { imprimante: id, entrees } });

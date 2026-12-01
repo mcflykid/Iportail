@@ -9,6 +9,7 @@ import { creerApercuFichier, lienTelecharger } from './consultation-fichiers.js'
 import { creerEnvoiFichier } from './envoi-fichier.js';
 import { creerEntretien } from './entretien.js';
 import { creerFileAttente } from './file-attente.js';
+import { creerApercuFile } from './apercu-file.js';
 import { creerOriginaux } from './originaux.js';
 import { creerGestionFichiers } from './gestion-fichiers.js';
 import { creerFichiersImprimante } from './fichiers-imprimante.js';
@@ -229,7 +230,7 @@ function infosImpression(mesures = {}, apercu, archive) {
   return el('div', { classe: 'atelier3d-infos-impression' },
     el('h2', { id: 'atelier3d-impression-active', classe: 'sr-only', texte: 'Impression suivie' }), image,
     el('dl', {},
-      mesures.fichier_actif && ligne('Fichier', mesures.fichier_actif, v => el('bdi', { texte: v })),
+      mesures.fichier_actif && ligne('Fichier', mesures.fichier_actif, v => el('bdi', { texte: v, title: v })),
       ligne('État', mesures.statut, v => MACHINE[v] ?? '—'),
       progression ? ligne('Progression', progression, v => nombre(v, ' %'),
         jauge('progress', progression.valeur, 'Progression de l’impression')) : null,
@@ -287,9 +288,23 @@ function carteAce(ace = {}, catalogue) {
           ligne('Remplacement automatique', mesures.relais, v => v === true ? 'Activé' : v === false ? 'Désactivé' : '—'),
           ligne('Filament chargé', mesures.emplacement_charge, v => v === 0 ? 'Aucun' : 'Emplacement ' + v)),
         emplacements?.length
-          ? el('ul', { classe: 'atelier3d-emplacements' }, emplacements.map(emplacement => carteBobine(emplacement, catalogue.ouvrir)))
+          ? el('ul', { classe: 'atelier3d-emplacements' }, emplacements.map(emplacement =>
+            carteBobine(emplacement, catalogue.ouvrir, mesures.emplacement_charge?.valeur === emplacement.numero)))
           : el('p', {}, mesures.emplacements ? 'Aucun emplacement signalé · ' : '', qualite(mesures.emplacements)));
     }) : el('p', { texte: ACE[ace.etat] ?? ACE.inventaire_inconnu }));
+}
+
+// Nom approché d’une couleur déclarée, pour ne pas confier l’information au seul nuancier.
+function nomCouleur(hex) {
+  if (!/^#[0-9A-F]{6}$/i.test(hex)) return null;
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2, d = max - min;
+  const s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
+  if (s < .15 || d < .08) return l > .85 ? 'Blanc' : l > .6 ? 'Gris clair' : l > .3 ? 'Gris' : 'Noir';
+  const h = 60 * (max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4);
+  if (h >= 15 && h < 45 && l < .35) return 'Marron';
+  return h < 15 || h >= 340 ? 'Rouge' : h < 45 ? 'Orange' : h < 70 ? 'Jaune' : h < 165 ? 'Vert'
+    : h < 195 ? 'Turquoise' : h < 255 ? 'Bleu' : h < 290 ? 'Violet' : 'Rose';
 }
 
 function nuancier(couleurs = []) {
@@ -300,22 +315,33 @@ function nuancier(couleurs = []) {
   }));
 }
 
-function carteBobine({ numero, mesures }, ouvrirFiche) {
+// Une valeur que la tuile tronque garde son texte entier en infobulle.
+function avecTitre(ligneMesure) {
+  const valeur = ligneMesure.querySelector('dd > strong');
+  if (valeur) valeur.title = valeur.textContent;
+  return ligneMesure;
+}
+
+// Tuile de bobine du résumé : la pastille reprend la couleur déclarée, la bobine chargée est signalée.
+function carteBobine({ numero, mesures }, ouvrirFiche, chargee = false) {
   const { occupation, matiere, couleurs, quantite_pct: restant, quantite_non_qualifiee: nonQualifiee } = mesures;
   const identification = mesures.identification;
   const fiche = identification?.valeur;
   const libelles = { manuel: 'Réglage manuel', sans_reference: 'RFID sans référence',
     inconnu: 'RFID sans fiche associée', ambigu: 'RFID associé à plusieurs fiches' };
-  const lien = fiche?.etat === 'exact' ? el('button', { type: 'button', texte: 'Voir la fiche ' + fiche.nom,
-    onclick: event => ouvrirFiche(fiche.id, event.currentTarget) }) : null;
-  return el('li', {}, el('h4', { texte: 'Emplacement ' + numero }),
+  const lien = fiche?.etat === 'exact' ? el('button', { type: 'button', texte: 'Fiche', 'aria-label': 'Voir la fiche ' + fiche.nom,
+    title: 'Voir la fiche ' + fiche.nom, onclick: event => ouvrirFiche(fiche.id, event.currentTarget) }) : null;
+  return el('li', { classe: chargee ? 'atelier3d-bobine-chargee' : null },
+    el('h4', {}, el('span', { classe: 'atelier3d-mot-emplacement', texte: 'Emplacement ' }), String(numero)),
+    chargee ? el('span', { classe: 'atelier3d-badge-chargee', texte: 'Chargée' }) : null,
     el('dl', {}, occupation?.valeur === 'vide' ? ligne('État', occupation, () => 'Vide') : [
       ligne('Matière', matiere, v => v),
-      ligne('Couleur', couleurs, v => v.join(' · '), couleurs && nuancier(couleurs.valeur)),
+      ligne('Couleur', couleurs, v => v.join(' · '), couleurs && [nuancier(couleurs.valeur),
+        el('span', { classe: 'atelier3d-nom-couleur', texte: couleurs.valeur.map(nomCouleur).filter(Boolean).join(' · ') })]),
       ligne('Restant', restant ?? nonQualifiee, () => restant ? nombre(restant.valeur, ' %') : 'Non qualifié',
         restant && jauge('meter', restant.valeur, 'Filament restant, emplacement ' + numero)),
-      identification && ligne('Identification', identification, v => v.etat === 'exact'
-        ? ['RFID', v.nom, v.sku].filter(Boolean).join(' · ') : libelles[v.etat]),
+      identification && avecTitre(ligne('Identification', identification, v => v.etat === 'exact'
+        ? ['RFID', v.nom, v.sku].filter(Boolean).join(' · ') : libelles[v.etat])),
     ]), lien);
 }
 
@@ -341,7 +367,10 @@ export function ouvrirApp({ source, autorise }) {
   const infosBandeau = el('div', { classe: 'atelier3d-infos-impression' });
   const zoneChronologie = el('div', { classe: 'atelier3d-zone-chronologie' });
   const colonneMachine = el('div', { classe: 'atelier3d-colonne atelier3d-colonne-machine' });
-  const colonneAce = el('div', { classe: 'atelier3d-colonne atelier3d-colonne-ace' });
+  const zoneAce = el('div', { classe: 'atelier3d-zone-ace' });
+  const apercuFile = creerApercuFile(() => gererFile(), () => !suivi.hidden && corps.scrollHeight > corps.clientHeight + 1 &&
+    getComputedStyle(grille).gridTemplateColumns.split(' ').length > 1);
+  const colonneAce = el('div', { classe: 'atelier3d-colonne atelier3d-colonne-ace' }, zoneAce, apercuFile.element);
   const alerteMachine = el('section', { classe: 'atelier3d-carte atelier3d-alerte-machine',
     'aria-labelledby': 'atelier3d-alerte-titre', hidden: true });
   const provenanceAlerte = el('p');
@@ -619,7 +648,15 @@ export function ouvrirApp({ source, autorise }) {
       requeteFichiers?.abort();
       fichiersImprimante.fermer();
     } else afficherSourceFichiers();
+    if (vue === suivi) void apercuFile.actualiser(dernier?.imprimante);
     (vue === suivi ? origine : vues.get(vue)[1]).focus();
+  }
+  // « Gérer la file » ouvre la file complète dans Fichiers Cloud, où restent l’ordre, le retrait et le lancement.
+  function gererFile() {
+    sourceFichiers.value = 'cloud';
+    montrer(fichiers);
+    fileAttente.element.open = true;
+    fileAttente.element.querySelector('summary')?.focus();
   }
   boutonReglages.addEventListener('click', () => montrer(reglages));
   boutonHistorique.addEventListener('click', () => montrer(historique));
@@ -681,7 +718,8 @@ export function ouvrirApp({ source, autorise }) {
     zoneThermique.replaceChildren(...[carteThermique(temperatures, archive)].filter(Boolean));
     colonneMachine.replaceChildren(...[carteMachine(machine, nom), carteVentilation(machine),
       carteStatistiques(machine, dernier?.imprimante ? tendances.bouton : null)].filter(Boolean));
-    colonneAce.replaceChildren(carteBoitiers);
+    zoneAce.replaceChildren(carteBoitiers);
+    apercuFile.ajuster();
     if (focusAce) focusAce.focus({ preventScroll: true });
     if (focusTendances) tendances.bouton.focus({ preventScroll: true });
     if (focusFilaments) catalogueFilaments.bouton.focus({ preventScroll: true });
@@ -1565,6 +1603,7 @@ export function ouvrirApp({ source, autorise }) {
         !['disponible', 'detail_indisponible'].includes(resultat.etat),
         resultat.chronologie_impression, resultat.apercu_impression, resultat.alertes_thermiques);
       actualiserCommandes(resultat);
+      if (!suivi.hidden) void apercuFile.actualiser(resultat.imprimante);
       afficherReglages(resultat);
       parc.afficher(resultat);
       if (selectionChangee) {
@@ -1577,6 +1616,7 @@ export function ouvrirApp({ source, autorise }) {
     } catch {
       if (controle.signal.aborted || !visible || !autorise()) return;
       messageCloud(ETATS.lecteur_indisponible);
+      apercuFile.vider();
       const archiver = mesures => Object.fromEntries(Object.entries(mesures).map(([nom, mesure]) =>
         [nom, { ...mesure, fraicheur: 'archive' }]));
       if (dernier) {
@@ -1617,7 +1657,7 @@ export function ouvrirApp({ source, autorise }) {
       dernier = null;
       tendances.fermer();
       actualisation.textContent = 'Aucune actualisation Cloud';
-      for (const zone of [infosBandeau, zoneChronologie, zoneThermique, colonneMachine, colonneAce]) zone.replaceChildren();
+      for (const zone of [infosBandeau, zoneChronologie, zoneThermique, colonneMachine, zoneAce]) zone.replaceChildren();
       alertesThermiques.afficher();
       if (action !== 'imprimante') parc.afficher();
       messageCloud('Lecture du Cloud Anycubic…');
@@ -1681,8 +1721,12 @@ export function ouvrirApp({ source, autorise }) {
     },
   });
   const minuterie = setInterval(() => { if (!document.hidden) void charger(); }, 20_000);
+  const ajusterFile = () => apercuFile.ajuster();
+  addEventListener('resize', ajusterFile);
   dialogue.addEventListener('close', () => {
     ferme = true;
+    apercuFile.oublier();
+    removeEventListener('resize', ajusterFile);
     camera.detruire();
     confirmation.remove();
     fermerDetail();
