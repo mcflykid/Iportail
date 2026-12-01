@@ -8,6 +8,7 @@ from aiohttp.test_utils import TestClient, TestServer
 from anycubic_cloud_api.const.api_endpoints import API_ENDPOINT
 from apercu_impression import HOTE_APERCU
 from envoi_fichier_cloud import Gcode, deposer, nom_gcode
+from fichiers_cloud import BibliothequeCloud
 from lecteur import Suivi, application
 
 
@@ -37,7 +38,7 @@ class Depot(unittest.IsolatedAsyncioTestCase):
         ])
         transferer = AsyncMock()
         resultat = await deposer("Pièce.gcode", 8, None, appel, transferer)
-        self.assertEqual(resultat, {"etat": "indexe", "reservation_liberee": True})
+        self.assertEqual(resultat, {"etat": "indexe", "reservation_liberee": True, "id_interne": 7})
         self.assertEqual([a.args[0] for a in appel.await_args_list],
                          [API_ENDPOINT.user_store, API_ENDPOINT.lock_storage_space,
                           API_ENDPOINT.new_file_upload, API_ENDPOINT.unlock_storage_space])
@@ -113,13 +114,15 @@ class RouteDepot(unittest.IsolatedAsyncioTestCase):
         suivi = Suivi(None)
         suivi.client = MagicMock(revision=0)
         suivi.entetes_pilotage = lambda: {}
+        catalogue = BibliothequeCloud(b"fixture")
+        suivi.bibliotheque_cloud = ((suivi.client, 0), catalogue)
         contenu = b"; Test fictif\nG90\nG1 X3"
         en_tetes = {"Content-Type": "application/octet-stream", "X-Atelier-Fichier": "Pi%C3%A8ce.gcode"}
 
         async def valider(nom, taille, fichier, _appeler, _transferer):
             self.assertEqual((nom, taille, fichier.read()), ("Pièce.gcode", len(contenu), contenu))
             self.assertEqual(list((Path(dossier) / "private").iterdir()), [])
-            return {"etat": "indexe", "reservation_liberee": True}
+            return {"etat": "indexe", "reservation_liberee": True, "id_interne": 42}
 
         with tempfile.TemporaryDirectory() as dossier, \
                 patch.dict("os.environ", {"ATELIER3D_DONNEES": dossier, "ATELIER3D_COMMANDES": "1"}), \
@@ -133,5 +136,9 @@ class RouteDepot(unittest.IsolatedAsyncioTestCase):
                 for _ in range(2):
                     reponse = await client.post(chemin, data=contenu, headers=en_tetes)
                     self.assertEqual(reponse.status, 200)
-                    self.assertEqual(await reponse.json(), {"etat": "indexe", "reservation_liberee": True})
+                    self.assertEqual(await reponse.json(), {"etat": "indexe", "reservation_liberee": True,
+                                                           "reference": catalogue.catalogue.reference("fichier", 42)})
                 depot.assert_awaited_once()
+                suivi.client.revision += 1
+                reponse = await client.post(chemin, data=contenu, headers=en_tetes)
+                self.assertEqual(await reponse.json(), {"etat": "indexe", "reservation_liberee": True})

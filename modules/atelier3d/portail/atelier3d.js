@@ -355,23 +355,27 @@ export function ouvrirApp({ source, autorise }) {
   const resumeLancement = el('ul', { classe: 'atelier3d-impressions' });
   const etapeLancement = el('div', { hidden: true }, resumeLancement,
     el('label', { classe: 'atelier3d-confirmation-plateau' }, plateauDegage, 'Le plateau est dégagé et les bobines indiquées sont prêtes.'));
-  const formulaireCommande = el('form', { method: 'dialog' }, etapeArret, etapeLancement,
+  const formulaireCommande = el('form', { method: 'dialog' }, etapeLancement, etapeArret,
     el('div', { classe: 'atelier3d-actions' },
       el('button', { type: 'submit', value: 'annuler', autofocus: true, texte: 'Annuler' }), confirmer));
   const confirmation = el('dialog', { classe: 'atelier3d-confirmation atelier3d-carte',
     'aria-labelledby': titreConfirmation.id, 'aria-describedby': nomCommande.id }, titreConfirmation, nomCommande,
     formulaireCommande);
-  saisieArret.addEventListener('input', () => { confirmer.disabled = saisieArret.value !== saisieAttendue; });
-  plateauDegage.addEventListener('change', () => { confirmer.disabled = !plateauDegage.checked; });
+  function actualiserConfirmation() {
+    confirmer.disabled = (!etapeArret.hidden && saisieArret.value !== saisieAttendue) ||
+      (!etapeLancement.hidden && !plateauDegage.checked);
+  }
+  saisieArret.addEventListener('input', actualiserConfirmation);
+  plateauDegage.addEventListener('change', actualiserConfirmation);
   saisieArret.addEventListener('keydown', event => {
     if (event.key !== 'Enter' || event.isComposing) return;
     event.preventDefault();
-    if (saisieArret.value === saisieAttendue) formulaireCommande.requestSubmit(confirmer);
+    if (!confirmer.disabled) formulaireCommande.requestSubmit(confirmer);
   });
   formulaireCommande.addEventListener('submit', event => {
     if (!etapeArret.hidden && event.submitter !== confirmer) {
       if (event.submitter?.value !== 'annuler') event.preventDefault();
-    } else if (!etapeArret.hidden && saisieArret.value !== saisieAttendue) event.preventDefault();
+    } else if (event.submitter === confirmer && confirmer.disabled) event.preventDefault();
   });
   const titreHistorique = el('h2', { id: 'atelier3d-titre-historique', tabindex: '-1', texte: 'Historique des impressions' });
   const statutHistorique = el('p', { role: 'status' });
@@ -418,9 +422,9 @@ export function ouvrirApp({ source, autorise }) {
   const fichiersSuivants = el('button', { type: 'button', texte: 'Suivante' });
   const relireFichiers = el('button', { type: 'button', texte: 'Actualiser' });
   const listeFichiers = el('ul', { classe: 'atelier3d-impressions' });
-  const envoiFichier = creerEnvoiFichier(autorise, () => void chargerFichiers('racine', 1));
+  const envoiFichier = creerEnvoiFichier(autorise, () => chargerFichiers('racine', 1), preparerLancement);
   const fichiers = el('section', { id: 'atelier3d-fichiers', 'aria-labelledby': titreFichiers.id, hidden: true },
-    titreFichiers, quotaFichiers, envoiFichier,
+    titreFichiers, quotaFichiers, envoiFichier.element,
     filtreDossier, etatFichiers, retourLancement,
     el('div', { classe: 'atelier3d-actions atelier3d-pagination' }, fichiersPrecedents, fichiersSuivants, relireFichiers),
     listeFichiers);
@@ -479,6 +483,7 @@ export function ouvrirApp({ source, autorise }) {
       void chargerHistorique(1);
     }
     if (fichiers.hidden) {
+      envoiFichier.annulerPreparation();
       apercuFichier.fermer();
       requeteFichiers?.abort();
     } else void chargerFichiers('racine', 1);
@@ -611,6 +616,7 @@ export function ouvrirApp({ source, autorise }) {
           fichier.ajoute_le ? horodatage(fichier.ajoute_le) : null,
           actions.length ? el('div', { classe: 'atelier3d-actions' }, actions) : null);
       }));
+      return r.fichiers;
     } catch {
       if (!controle.signal.aborted && visible && !fichiers.hidden && autorise()) {
         etatFichiers.textContent = 'Les fichiers Cloud sont indisponibles.';
@@ -643,8 +649,8 @@ export function ouvrirApp({ source, autorise }) {
       (!resultat.filament_ace || ['termine', 'repos_retabli'].includes(resultat.filament_ace.phase)) && resultat.machine?.statut?.valeur === 'au_repos' && resultat.machine.statut.fraicheur === 'fraiche';
   }
 
-  async function preparerLancement(fichier, bouton) {
-    if (operationEnCours || confirmation.open || !visible || !autorise() || fichiers.hidden) return;
+  async function preparerLancement(fichier, bouton, encoreActif) {
+    if (operationEnCours || confirmation.open || !visible || !autorise() || fichiers.hidden || encoreActif?.() === false) return;
     if (!lancementPossible(dernier)) {
       retourLancement.textContent = 'Sélectionnez une imprimante en ligne et au repos.';
       return;
@@ -655,6 +661,10 @@ export function ouvrirApp({ source, autorise }) {
     const r = await api('prive/atelier3d/commandes/lancer/preparer',
       { method: 'POST', corps: { reference: fichier.reference } });
     indiquerOperation(false);
+    if (encoreActif?.() === false) {
+      retourLancement.textContent = '';
+      return;
+    }
     if (!visible || !autorise() || fichiers.hidden || !bouton.isConnected) return;
     const plan = r.donnees;
     if (!r.ok || !lancementPossible(dernier) || plan?.imprimante !== imprimante || dernier.imprimante !== imprimante ||
@@ -664,12 +674,16 @@ export function ouvrirApp({ source, autorise }) {
       return;
     }
     retourLancement.textContent = '';
-    ticketCommande = { jeton: plan.jeton, imprimante, action: 'lancer' };
+    const saisieRequise = Boolean(encoreActif);
+    ticketCommande = { jeton: plan.jeton, imprimante, action: 'lancer', saisieRequise };
     titreConfirmation.textContent = 'Lancer l’impression ?';
     nomCommande.textContent = dernier.imprimantes?.find(machine => machine.id === imprimante)?.nom ?? 'Kobra S1';
     resumeLancement.replaceChildren(el('li', { texte: plan.fichier }),
       ...plan.bobines.map(bobine => el('li', { texte: bobine })));
-    etapeArret.hidden = true;
+    etapeArret.hidden = !saisieRequise;
+    saisieAttendue = 'PLATEAU DÉGAGÉ';
+    libelleSaisie.textContent = 'Saisissez PLATEAU DÉGAGÉ pour confirmer.';
+    saisieArret.value = '';
     etapeLancement.hidden = false;
     plateauDegage.checked = false;
     confirmer.textContent = 'Lancer l’impression';
@@ -809,7 +823,7 @@ export function ouvrirApp({ source, autorise }) {
 
   function actualiserCommandes(resultat) {
     commandes.hidden = resultat?.commandes_actives !== true;
-    envoiFichier.hidden = commandes.hidden;
+    envoiFichier.afficher(!commandes.hidden, lancementPossible(resultat) ? resultat.imprimante : null);
     const statut = resultat?.machine?.statut;
     for (const [action, bouton] of Object.entries(boutonsCommande)) {
       bouton.hidden = resultat?.etat !== 'disponible' || !resultat.imprimante ||
@@ -896,13 +910,14 @@ export function ouvrirApp({ source, autorise }) {
     if (ace && (saisie !== ace.saisie || suivi.hidden)) return;
     if (Object.hasOwn(ACTIONS_SECHAGE, ticket.action) && actionSechage(dernier) !== ticket.action) return;
     if (Object.hasOwn(ACTIONS_FILAMENT, ticket.action) && !bobinePilotable(dernier, ticket.action, ticket.emplacement)) return;
-    if (ticket.action === 'lancer' && (!plateauDegage.checked || fichiers.hidden || !lancementPossible(dernier))) return;
+    if (ticket.action === 'lancer' && (!plateauDegage.checked || fichiers.hidden || !lancementPossible(dernier) ||
+        (ticket.saisieRequise && saisie !== 'PLATEAU DÉGAGÉ'))) return;
     const retour = ticket.action === 'lancer' ? retourLancement : ace ? retourSechage : retourCommande;
     indiquerOperation(true);
     retour.textContent = 'Envoi de la demande…';
     const corps = { jeton: ticket.jeton };
     if (ticket.action === 'arreter' || ace) corps.saisie = saisie;
-    if (ticket.action === 'lancer') corps.saisie = 'PLATEAU DÉGAGÉ';
+    if (ticket.action === 'lancer') corps.saisie = ticket.saisieRequise ? saisie : 'PLATEAU DÉGAGÉ';
     const r = await api('prive/atelier3d/commandes/confirmer', { method: 'POST', corps });
     indiquerOperation(false);
     if (!visible || !autorise()) return;
@@ -1316,6 +1331,7 @@ export function ouvrirApp({ source, autorise }) {
     surVisibilite(affichee) {
       visible = affichee;
       if (!visible) {
+        envoiFichier.annulerPreparation();
         if (confirmation.open) confirmation.close('annuler');
         catalogueFilaments.fermer();
         apercuFichier.fermer();

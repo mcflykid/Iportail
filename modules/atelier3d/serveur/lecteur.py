@@ -904,11 +904,15 @@ class Suivi:
                     raise web.HTTPTooManyRequests()
                 self.envois_cloud[identite] = (maintenant + 300, {"etat": "incertain", "reservation_liberee": None})
                 resultat = await deposer(nom, annonce, fichier, appeler, transferer)
-                if session_admise():
-                    self.envois_cloud[identite] = (time.monotonic() + 300, resultat)
+                identifiant_cloud = resultat.pop("id_interne", None)
                 contexte = self.contexte_fichiers()
                 if contexte and session_admise() and resultat["etat"] == "indexe":
-                    contexte[1].espace = None
+                    bibliotheque = contexte[1]
+                    bibliotheque.espace = None
+                    if identifiant_cloud:
+                        resultat["reference"] = bibliotheque.catalogue.reference("fichier", identifiant_cloud)
+                if session_admise():
+                    self.envois_cloud[identite] = (time.monotonic() + 300, resultat)
                 return resultat
         except (ValueError, aiohttp.ClientPayloadError, TimeoutError):
             raise web.HTTPBadRequest() from None

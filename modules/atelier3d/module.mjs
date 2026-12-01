@@ -149,8 +149,11 @@ async function relayerEnvoi(socketPath, req, res, nom, taille) {
     }
     const resultat = JSON.parse(Buffer.concat(morceaux).toString('utf8'));
     if (!RESULTATS_ENVOI.has(resultat.etat)) throw new Error('Résultat invalide');
+    const reference = resultat.etat === 'indexe' && typeof resultat.reference === 'string'
+      && /^[a-f0-9]{32}$/.test(resultat.reference) ? resultat.reference : null;
     return repondreJson(res, 200, { etat: resultat.etat,
-      reservation_liberee: typeof resultat.reservation_liberee === 'boolean' ? resultat.reservation_liberee : null }, cache);
+      reservation_liberee: typeof resultat.reservation_liberee === 'boolean' ? resultat.reservation_liberee : null,
+      ...(reference && { reference }) }, cache);
   } catch {
     if (!res.destroyed) repondreErreur(res, 503);
   } finally { res.off('close', annuler); }
