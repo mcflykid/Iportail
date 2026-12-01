@@ -68,6 +68,7 @@ function synchroniser(chemin) {
 }
 
 export function migrerMateriel(chemins, coffre) {
+  if (chemins.clientMonte && chemins.mqttMonte) return;
   const vendor = dirname(chemins.atelierClient);
   const relatif = relative(chemins.racineMateriel, vendor);
   if (!relatif || relatif.split(sep).includes('..')) throw new Error('Dossier du matériel non confiné');

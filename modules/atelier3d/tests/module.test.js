@@ -540,13 +540,33 @@ test('les montages MQTT configurés se consultent et restent hors de l’install
   for (const nom of ['ca.crt', 'client.crt', 'client.key']) {
     await writeFile(join(mqtt, 'anycubic_mqqt_tls_' + nom), 'donnee-fictive');
   }
-  const { admin, headers, csrf } = await demarrer(t, { env: { ANYCUBIC_MQTT_DIR: mqtt } });
-  const url = admin + route + 'certificats';
-  const etat = await fetch(url, { headers }).then(r => r.json());
-  assert.ok(Number.isFinite(Date.parse(etat.installee_le)));
-  assert.equal((await fetch(url, {
-    method: 'POST', headers: { ...headers, Origin: admin, 'X-CSRF': csrf },
-  })).status, 409);
+  const profil = join(mqtt, 'client.json');
+  await writeFile(profil, JSON.stringify({ app_secret: 'profil-fictif-monte' }), { mode: 0o600 });
+  for (const clientMonte of [false, true]) {
+    await t.test(clientMonte ? 'deux montages externes' : 'profil encore géré', async t => {
+      const { admin, headers, csrf } = await demarrer(t, {
+        env: { ANYCUBIC_MQTT_DIR: mqtt, ...(clientMonte && { ANYCUBIC_CLIENT_FILE: profil }) },
+        async initialiser(dossier) {
+          const atelier = join(dossier, 'atelier3d');
+          await mkdir(atelier);
+          await chmod(atelier, 0o775);
+          if (!clientMonte) {
+            const vendor = join(atelier, 'private/vendor');
+            await mkdir(vendor, { recursive: true, mode: 0o700 });
+            await cp(profil, join(vendor, 'client.json'));
+          }
+        },
+      });
+      const url = admin + route + 'certificats';
+      const etat = await fetch(url, { headers }).then(r => r.json());
+      assert.ok(Number.isFinite(Date.parse(etat.installee_le)));
+      const journal = await fetch(admin + '/admin/api/prive/journal-connexions', { headers }).then(r => r.json());
+      assert.deepEqual(journal.diagnostics, clientMonte ? undefined : { atelier3d: 'droits_dossier' });
+      assert.equal((await fetch(url, {
+        method: 'POST', headers: { ...headers, Origin: admin, 'X-CSRF': csrf },
+      })).status, 409);
+    });
+  }
   assert.equal(await readFile(join(mqtt, 'anycubic_mqqt_tls_client.key'), 'utf8'), 'donnee-fictive');
 });
 
