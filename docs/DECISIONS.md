@@ -76,3 +76,7 @@ Comme sur l’accueil d’un iPad, tous les widgets d’un écran ont la même m
 
 Toutes les fenêtres du socle passent en un volet au même seuil de 760 px utiles, comme une app iPad en espace réduit. Les commandes de fenêtre offrent une cible de 44 pt réels, prennent la matière des commandes du thème et restent visibles au toucher quand une fenêtre est agrandie. En mode Plein écran, elles restent masquées : on sort par le trait d’accueil. Une fenêtre posée a un rayon de 28 px et une ombre de premier plan. Les apps du socle partagent le trait d’accueil blanc cerclé, toujours visible.
 
+## Accueil et Dock
+
+Les widgets de l’accueil sont séparés de 20 px sur téléphone, tablette et paysage, soit 17 à 26 % d’une case, comme sur l’accueil d’un iPad. Le portrait à 14 lignes des grands écrans verticaux, réglé sur la hauteur, garde 12 px pour que ses cases restent lisibles. Le Dock a le rayon de Dock du socle et se pose à 8 px au-dessus de la zone sûre ; les pastilles de pages et la réserve des pages suivent cette zone. La recherche rapide est une feuille flottante, et le résultat choisi au clavier se distingue du focus par une teinte.
+
