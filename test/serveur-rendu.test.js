@@ -56,9 +56,9 @@ test('Serveur : parcours, focus, états et erreurs', { skip: !chromium }, async 
     assert.equal(await evaluer(`fetch('/admin/api/connexion', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ utilisateur: '${utilisateur}', motDePasse: '${motDePasse}' }) }).then(r => r.status)`), 200);
     const touche = (key, extra = {}) => evaluer(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: '${key}', bubbles: true, ${Object.entries(extra).map(([k, v]) => k + ': ' + v)} }))`);
-    const ouvrir = async (app_, nom, largeur = 1280) => {
+    const ouvrir = async (app_, nom, largeur = 1280, hauteur = 820) => {
       scenario = nom;
-      await appeler('Emulation.setDeviceMetricsOverride', { width: largeur, height: 820, deviceScaleFactor: 1, mobile: largeur < 700 });
+      await appeler('Emulation.setDeviceMetricsOverride', { width: largeur, height: hauteur, deviceScaleFactor: 1, mobile: largeur < 700 });
       await evaluer(`document.querySelectorAll('dialog[open]').forEach(d => d.close())`);
       await attendre('!document.querySelector("dialog")');
       await evaluer(`(async () => {
@@ -71,6 +71,14 @@ test('Serveur : parcours, focus, états et erreurs', { skip: !chromium }, async 
     const sansDebordement = (sel) => evaluer(`(() => { const c = document.querySelector('${sel}'); return c.scrollWidth <= c.clientWidth + 1; })()`);
 
     // ---- Serveur ----
+    // Fenêtre étroite et basse : au retour d'un détail, la tuile qui l'avait ouvert reprend le focus ET reste visible.
+    await ouvrir('serveur', 'complet', 390, 320);
+    await evaluer(`document.querySelector('[data-cle="tuile-Réception"]').focus(); document.querySelector('[data-cle="tuile-Réception"]').click()`);
+    await attendre('document.querySelector(".srv-onglets [aria-selected=true]")?.dataset.rubrique === "reseau"');
+    await touche('ArrowLeft', { altKey: true });
+    await attendre('document.activeElement?.dataset?.cle === "tuile-Réception"');
+    assert.equal(await evaluer(`(() => { const t = document.activeElement.getBoundingClientRect(), c = document.querySelector('.srv-corps').getBoundingClientRect();
+      return t.top >= c.top - 1 && t.bottom <= c.bottom + 1; })()`), true, 'tuile Réception visible après le retour');
     // Ce qui tourne et l'annexe partagent les mêmes pistes à chaque largeur : bords alignés, aucune tuile orpheline.
     for (const largeur of [1280, 710, 400]) {
       await ouvrir('serveur', 'complet', largeur);
@@ -83,7 +91,6 @@ test('Serveur : parcours, focus, états et erreurs', { skip: !chromium }, async 
       const { alignees, pleines } = JSON.parse(grille);
       assert.ok(alignees && pleines, `grille de l'Aperçu à ${largeur} px : ${grille}`);
     }
-    // ---- Serveur ----
     await ouvrir('serveur', 'complet');
     assert.equal(await evaluer('document.querySelectorAll(".srv-onglets [role=tab]").length'), 5);
     assert.match(await texte('.srv-zone'), /Serveur en bon état/);

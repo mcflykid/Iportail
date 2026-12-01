@@ -240,6 +240,8 @@ export async function ouvrirApp({ autorise = () => document.body.classList.conta
       (cible || onglets.contains(actif) && boutons.get(actif.dataset.rubrique) || zone.querySelector('h2[tabindex]') || titre).focus({ preventScroll: true });
     }
     corps.scrollTop = focus ? 0 : defilement;
+    // Retour d'un détail : la tuile qui l'avait ouvert reprend le focus et revient dans la zone visible.
+    if (focus === 'declencheur' && zone.contains(document.activeElement)) document.activeElement.scrollIntoView?.({ block: 'nearest' });
   }
 
   function choisir(id, deplacerFocus = false, depuisCle = null) {
