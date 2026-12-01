@@ -174,9 +174,10 @@ export function creerApplication(opts = {}) {
   const modeEssai = env.DEV === '1' && !signeProduction
     && ['prive', 'tout'].includes(roleDemande);
   const boucleLocale = (adresse) => ['127.0.0.1', '::1'].includes(String(adresse).replace(/^::ffff:/, ''));
-  const connexionLocale = (req) => boucleLocale(req.socket.remoteAddress)
-    && /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(req.headers.host ?? '')
+  const connexionDirecteLocale = (req) => boucleLocale(req.socket.remoteAddress)
     && !Object.keys(req.headers).some((nom) => /^(?:forwarded$|x-forwarded-|x-real-ip$|cf-)/.test(nom));
+  const connexionLocale = (req) => connexionDirecteLocale(req)
+    && /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(req.headers.host ?? '');
   const fichierOuvert = chemins.modeLocal;
   const essaiLocal = (req) => modeEssai && connexionLocale(req);
   const lireOuvert = () => { try { return modeEssai && JSON.parse(readFileSync(fichierOuvert, 'utf8')).actif === true; } catch { return false; } };
@@ -577,7 +578,13 @@ export function creerApplication(opts = {}) {
   async function apiPublique(req, res, chemin, parametres, admin) {
     const lien = /^\/api\/partage\/([A-Za-z0-9_-]{22})\/(info|acces|liste|fichier|zip)$/.exec(chemin);
     if (lien) return servirPartage(req, res, lien[1], lien[2]);
-    if (chemin === '/health') return repondreJson(res, 200, { ok: true }, { 'Cache-Control': 'no-store' });
+    if (chemin === '/health') {
+      const entetes = { 'Cache-Control': 'no-store' };
+      if (req.method === 'GET' && req.headers['x-iportail-diagnostic'] === '1' && connexionDirecteLocale(req)) {
+        entetes['X-Iportail-Role'] = roleDemande;
+      }
+      return repondreJson(res, 200, { ok: true }, entetes);
+    }
     if (chemin === '/api/modules') return repondreJson(res, 200, { modules: applicationsPubliques() }, { 'Cache-Control': 'no-store' });
     if (chemin === '/api/disposition') {
       return repondreJson(res, 200, dispositionPublique(stockage.lire()), { 'Cache-Control': 'no-store' });
