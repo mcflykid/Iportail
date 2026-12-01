@@ -3,7 +3,7 @@ import { el, iconeMono } from './dom.js';
 
 const ETATS = {
   ok: ['vert', 'En service'], attention: ['orange', 'À surveiller'],
-  erreur: ['rouge', 'Incident'], inconnu: ['gris', 'État inconnu'],
+  erreur: ['rouge', 'Incident'], perime: ['gris', 'Relevé périmé'], inconnu: ['gris', 'État inconnu'],
 };
 const dateCourte = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 const dateAffichee = (date) => date ? dateCourte.format(new Date(date)) : '–';

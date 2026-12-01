@@ -1,5 +1,7 @@
 import { auNettoyage, el, jsonGet } from './dom.js';
 import { CADENCES, minimumSource } from './cadences-sources.js';
+import { marquerReleve, qualifierReleve } from './releve.js';
+import { RELEVE } from './dom.js';
 
 const RYTHMES = [5, 10, 30, 60];
 const CLE = 'iportail-rythme-widgets';
@@ -14,6 +16,8 @@ export function creerOrdonnanceur({ maintenant = () => performance.now(), reveil
   const actifs = (source) => [...source.abonnes].filter((a) => visible && a.visible && !a.occupe);
   const delai = (source) => Math.max(source.minimum, rythme, eco ? 30_000 : 0,
     Math.min(...actifs(source).map((a) => a.intervalle)));
+  // Cycle vu par le navigateur : rythme réel des abonnés visibles, ou rythme général pour une lecture ponctuelle.
+  const cycleClient = (source) => (actifs(source).length ? delai(source) : Math.max(source.minimum, rythme));
   const prochaineLecture = (source) => {
     const base = delai(source);
     return source.mesure + Math.max(base, Math.min(900_000, base * (2 ** source.echecs)), source.attente);
@@ -40,7 +44,10 @@ export function creerOrdonnanceur({ maintenant = () => performance.now(), reveil
     if (source.enCours) return source.enCours;
     const lecture = Promise.resolve().then(source.charger);
     source.enCours = lecture.then(
-      (valeur) => { source.reponse = Promise.resolve(valeur); source.echecs = 0; source.attente = 0; },
+      (valeur) => {
+        source.reponse = Promise.resolve(qualifierReleve(valeur, cycleClient(source)));
+        source.echecs = 0; source.attente = 0;
+      },
       (erreur) => {
         source.reponse = Promise.reject(erreur);
         source.reponse.catch(() => {});
@@ -86,6 +93,10 @@ export function creerOrdonnanceur({ maintenant = () => performance.now(), reveil
       return source.reponse;
     },
     async verifier() {
+      // Premier chargement groupé : toutes les sources dues démarrent avant la première attente. Le parallélisme
+      // existait déjà (`lancer` était appelé dans la boucle) ; ce regroupement le rend explicite et vérifiable :
+      // un widget lent ne retarde pas les autres, et chaque source ne collecte qu'une fois (voir `lancer`).
+      const lancements = [];
       const taches = [];
       for (const source of sources.values()) {
         const abonnes = actifs(source);
@@ -93,10 +104,13 @@ export function creerOrdonnanceur({ maintenant = () => performance.now(), reveil
         const t = maintenant();
         if (t >= prochaineLecture(source) ||
           (source.echecs === 0 && t >= source.mesure + source.minimum && abonnes.some((a) => a.reprise))) {
-          taches.push(lancer(source).then(() => Promise.all(actifs(source).map((a) => livrer(a, source)))));
+          lancements.push([source, lancer(source)]);
         } else if (source.echecs === 0) {
           for (const a of abonnes.filter((a) => a.reprise)) taches.push(livrer(a, source));
         }
+      }
+      for (const [source, lecture] of lancements) {
+        taches.push(lecture.then(() => Promise.all(actifs(source).map((a) => livrer(a, source)))));
       }
       reveil();
       await Promise.all(taches);
@@ -142,7 +156,8 @@ function commun() {
   return ordonnanceur;
 }
 
-const json = (chemin) => jsonGet(chemin, { signal: AbortSignal.timeout(30_000) });
+// Délai borné : une source silencieuse est réessayée au cycle suivant au lieu de bloquer le widget 30 s.
+const json = (chemin) => jsonGet(chemin, { signal: AbortSignal.timeout(12_000) });
 export function lireSource(chemin, charger = () => json(chemin)) {
   return commun().lire(chemin, charger);
 }
@@ -152,8 +167,11 @@ export function viderSourcesPrivees() { ordonnanceur?.viderPrive(); }
 export function surveillerSource(noeud, chemin, actualiser, {
   charger = () => json(chemin), global = false, gererCycle = true, intervalle = 0,
 } = {}) {
-  const abonne = commun().abonner(chemin, charger, (lecture) => {
-    if (global || noeud.isConnected !== false) return actualiser(() => lecture);
+  const abonne = commun().abonner(chemin, charger, async (lecture) => {
+    if (!global && noeud.isConnected === false) return;
+    try { return await actualiser(() => lecture); }
+    // Après le rendu du widget : mention « relevé de il y a X » si le relevé n'est plus frais (voir releve.js).
+    finally { if (!global) await lecture.then((v) => marquerReleve(noeud, v?.[RELEVE]), () => marquerReleve(noeud, null)); }
   }, intervalle);
   const arreter = () => {
     abonne.arreter();

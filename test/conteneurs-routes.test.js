@@ -86,13 +86,18 @@ test('les routes conteneurs vérifient la session, le nom, la méthode et la pro
   }
   assert.deepEqual(vus.map(([, chemin]) => chemin).sort(),
     ['/containers/json?all=true', '/containers/' + NOM + '/json', '/images/json'].sort());
-  maintenant += 61_000;
+  // Après la fermeture du proxy, le cache partagé continue de servir le dernier relevé connu
+  // (contrat stale-while-revalidate des widgets) sans attendre une collecte vouée à l'échec.
   for (const chemin of [DETAIL + NOM, RESUME]) {
     const r = await connecter(chemin);
-    assert.equal(r.status, 503);
+    assert.equal(r.status, 200, 'le dernier relevé reste servi pendant la panne');
     assert.equal(r.headers.get('cache-control'), 'no-store');
-    assert.deepEqual(await r.json(), { erreur: 'Indisponible' });
+    await r.json();
   }
+  // Sans aucun relevé préalable, la même lecture reste stricte : 503, jamais de démonstration privée.
+  const { creerSourcesPrivees } = await import('../server/prive/sources/index.js');
+  const sansReleve = creerSourcesPrivees({ env: { DOCKER_SOCKET: join(dossier, 'absent.sock') }, journal() {} });
+  await assert.rejects(sansReleve.lire('conteneur-detail', NOM), { statut: 503 });
 });
 
 test('le résumé privé donne les noms réutilisables par la route du détail', async (t) => {

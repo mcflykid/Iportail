@@ -7,6 +7,7 @@ import { creerModules, creerModule, proprietaireRoute, dossiersInterfaces, lireM
 import { creerCatalogueApps, empreinteDossierSync, lireDistribution, lireEtatCatalogue, versionAuMoins } from './prive/catalogue-apps.js';
 import { creerJournalConnexions, decrireConnexion } from './prive/journal-connexions.js';
 import { createServer } from 'node:http';
+import { avecReleves } from './releve.js';
 import { createRequire } from 'node:module';
 import { NOM_ICONE_BOUTIQUE } from './catalogue/validation.js';
 import { fileURLToPath } from 'node:url';
@@ -30,6 +31,7 @@ import { surveillerVigilance } from './supervision/vigilance.js';
 import { creerMeteo, creerVigilance } from './meteo.js';
 import { creerMedias } from './medias/index.js';
 import { creerSources } from './sources/index.js';
+import { suspendreSources, reprendreSources, attendreSources, annulerSources } from './sources/commun.js';
 import { fuseauRegional, jourCivil } from '../web/public/region.js';
 import { creerMentions } from './mentions.js';
 import { creerSalonsDiscord } from './supervision/webhooks.js';
@@ -72,7 +74,13 @@ export function lireActivitesSupervision(fichier, regles, maintenant) {
   } finally { db.close(); }
 }
 
+// Temps laissé aux collectes en vol pour finir à l'arrêt, avant leur annulation.
+const ATTENTE_COLLECTES = 4_000;
+const pause = (ms) => new Promise((resoudre) => { const minuteur = setTimeout(resoudre, ms); minuteur.unref?.(); });
+
 export function creerApplication(opts = {}) {
+  // Une nouvelle application réactive les collectes partagées, qu'une fermeture précédente avait suspendues.
+  reprendreSources();
   const env = opts.env || process.env;
   // Rôle du conteneur : 'unique' (tout le site dans un seul conteneur), ou, si on sépare un jour en deux : 'public' (affichage seul, lecture seule,
   // sans administration) et 'prive' (administration + gestion + pages privées). 'tout' = essai local.
@@ -448,11 +456,15 @@ export function creerApplication(opts = {}) {
     // on ne les sonde plus, sauf si un widget de la disposition les utilise encore.
     const absorbes = new Set(['filebrowser', 'beszel'].filter((id) => !catalogue.has(id) && !widgets.some((w) => w.config?.service === id)));
     const services = new Set([...SERVICES_PRIVES, ...catalogue].filter((id) => !absorbes.has(id)).slice(0, 48));
+    // Chaque lecture est accompagnée du cache qui l'a servie : le diagnostic attend le renouvellement
+    // déjà lancé et signale un échec, même quand la dernière valeur a été servie immédiatement.
     const lectures = [
-      ['docker', () => privees.lire('conteneurs')],
-      ...['nexus', 'synology', 'freebox'].map((id) => ['serveur-' + id, () => privees.lire('serveur', id)]),
-      ...['netgear', 'hp'].map((id) => ['appareil-' + id, () => privees.lire('appareil', id)]),
-      ...['lumieres', 'reseau', 'sorties'].map((id) => [id, () => privees.lire(id)]),
+      ['docker', () => privees.lire('conteneurs'), () => privees.dernierEtat?.('conteneurs')],
+      ...['nexus', 'synology', 'freebox'].map((id) => ['serveur-' + id, () => privees.lire('serveur', id),
+        () => privees.dernierEtat?.('serveur', id)]),
+      ...['netgear', 'hp'].map((id) => ['appareil-' + id, () => privees.lire('appareil', id),
+        () => privees.dernierEtat?.('appareil', id)]),
+      ...['lumieres', 'reseau', 'sorties'].map((id) => [id, () => privees.lire(id), () => privees.dernierEtat?.(id)]),
       ['cameras', async () => {
         const noms = cameras?.noms() ?? [];
         if (!noms.length) return { etat: 'inconnu' };
@@ -463,15 +475,20 @@ export function creerApplication(opts = {}) {
       ...[...services].map((id) => ['service-' + id, async () => {
         const donnees = await boutique?.lire(id, { legacy: !catalogue.has(id) });
         return donnees ?? privees.lire('service', id);
-      }]),
+      }, () => boutique?.etatCache?.(id) ?? privees.dernierEtat?.('service', id)]),
     ];
     const etats = [];
     // Les lecteurs existants bornent leurs requêtes. Six lectures à la fois, partagées entre les sessions.
     for (let i = 0; i < lectures.length; i += 6) {
-      etats.push(...await Promise.all(lectures.slice(i, i + 6).map(async ([id, lire]) => {
+      etats.push(...await Promise.all(lectures.slice(i, i + 6).map(async ([id, lire, cache]) => {
         let etat = 'indisponible';
         try {
           const d = await lire();
+          if (cache) {
+            const entree = cache();
+            await entree?.attendre?.();
+            if (entree?.echec?.()) throw new Error('Dernière collecte en échec');
+          }
           if (d?.demo === true) etat = 'demo';
           else if (d?.etat === 'hors-ligne') etat = 'hors-ligne';
           else if (d?.etat === 'inconnu' || d?.etat === 'retire') etat = 'inconnu';
@@ -1521,7 +1538,8 @@ export function creerApplication(opts = {}) {
       try {
         const atelier3d = modules.get('atelier3d')?.diagnosticMigrationMqtt?.();
         return repondreJson(res, 200, { ...connexions.lire({ jours, type, recherche, avant, limite }),
-          sessionsOuvertes: auth.nombreSessions(), ...(atelier3d && { diagnostics: { atelier3d } }),
+          sessionsOuvertes: auth.nombreSessions(), sessionDepuis: sessionReelle?.depuis ?? null,
+          ...(atelier3d && { diagnostics: { atelier3d } }),
         }, { 'Cache-Control': 'private, no-store' });
       }
       catch { return repondreErreur(res, 503); }
@@ -1590,7 +1608,9 @@ export function creerApplication(opts = {}) {
 
   // ---------- Routage commun ----------
   function gestionnaire(admin, depotsLongs) {
-    return async (req, res) => {
+    // Chaque requête a son propre relevé des sources servies (âge, échec), lu par `repondreJson`.
+    return (req, res) => avecReleves(() => traiter(req, res));
+    async function traiter(req, res) {
       const reception = depotsLongs ? bornerReceptionCorps(req, res) : undefined;
       try {
         if (admin && hotesAdmin.length && !hotesAdmin.includes((req.headers.host || '').toLowerCase())) return repondreErreur(res, 403);
@@ -1606,13 +1626,15 @@ export function creerApplication(opts = {}) {
         const chemin = url.pathname;
         const proprietaire = proprietaireRoute(chemin);
         if (proprietaire && !modules.has(proprietaire)) return repondreErreur(res, 404);
-        const ressource = /^\/app\/modules\/([a-z][a-z0-9-]*)\/([a-zA-Z0-9_.-]+\.(?:js|css))$/.exec(chemin);
+        const ressource = /^\/app\/modules\/([a-z][a-z0-9-]*)\/([a-zA-Z0-9_.-]+\.(?:js|css))$/.exec(chemin)
+          ?? /^\/app\/modules\/(airvpn)\/(airvpn-logo\.png)$/.exec(chemin);
         if (ressource) {
           const module = modules.get(ressource[1]);
           if (!module?.servirInterface || !['HEAD', 'GET'].includes(req.method)) return repondreErreur(res, 404);
           if (module.portee === 'privee' && !admin) return repondreErreur(res, 404);
           if (module.portee === 'privee' && !auth.session(req, { passif: true }) && (module.sessionReelle || !accesLocalSansMotDePasse(req))) return repondreErreur(res, 401);
-          return module.servirInterface(req, res, ressource[2]);
+          return module.servirInterface(req, res, ressource[2], ressource[1] === 'airvpn'
+            ? { cacheReponse: 'private, no-store' } : undefined);
         }
         if (admin) {
           const module = [...modules.values()].find(m => m.accepte?.(chemin));
@@ -1722,7 +1744,7 @@ export function creerApplication(opts = {}) {
         if (statut === 500) journal('[erreur] ' + (e && e.message ? e.message : 'inconnue'));
         repondreErreur(res, statut);
       }
-    };
+    }
   }
 
   function creer(admin) {
@@ -1774,7 +1796,27 @@ export function creerApplication(opts = {}) {
       void arreterModules();
     });
   }
-  return { arreterModules, role, publique: role === 'prive' ? null : creer(false), admin, stockage, auth, supervision, arreterCamera: cameras?.arreter };
+  // Fermeture ordonnée, partagée avec l'arrêt du processus (SIGTERM) et bornée à ~5 s, sous les 10 s
+  // de `docker stop` avant SIGKILL :
+  // 1. plus aucune collecte ne démarre (un relevé encore valable reste servi) et la supervision s'arrête
+  //    aussitôt, sans attendre les collectes : elle ne relance plus de cycle ni d'alerte ;
+  // 2. les collectes en vol ont `ATTENTE_COLLECTES` pour finir, puis celles qui restent sont annulées ;
+  // 3. caméra et modules s'arrêtent ; 4. les écoutes HTTP ferment en dernier.
+  // Aucune écriture d'une source ne suit le retour de cette fonction.
+  const fermer = async ({ ecoutes = [], attente = ATTENTE_COLLECTES } = {}) => {
+    suspendreSources();
+    const arretSupervision = Promise.resolve().then(() => supervision?.arreter?.())
+      .catch(() => journal('[supervision] arrêt indisponible'));
+    await Promise.race([Promise.allSettled([arretSupervision, attendreSources(attente)]), pause(attente)]);
+    annulerSources();
+    await Promise.race([Promise.allSettled([arretSupervision, attendreSources(1_000)]), pause(1_000)]);
+    await Promise.allSettled([
+      Promise.resolve().then(() => cameras?.arreter?.()).catch(() => journal('[camera] Arrêt du relais indisponible.')),
+      arreterModules(),
+    ]);
+    await Promise.allSettled(ecoutes.filter(Boolean).map((serveur) => new Promise((resoudre) => serveur.close(() => resoudre()))));
+  };
+  return { fermer, arreterModules, role, publique: role === 'prive' ? null : creer(false), admin, stockage, auth, supervision, arreterCamera: cameras?.arreter };
 }
 
 // Démarrage direct : `node server/index.js`
@@ -1823,13 +1865,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const arret = async () => {
     if (arretEnCours) return;
     arretEnCours = true;
-    const fermer = (serveur) => serveur && new Promise((resoudre) => serveur.close(() => resoudre()));
-    setTimeout(() => process.exit(0), 25_000).unref();
-    const arretCamera = app.arreterCamera?.().catch(() => console.error('[camera] Arrêt du relais indisponible.'));
-    try {
-      await Promise.all([fermer(app.publique), fermer(app.admin), app.supervision?.arreter()]);
-    } catch { console.error('[supervision] arrêt indisponible'); }
-    await Promise.all([arretCamera, app.arreterModules()]);
+    // Même ordre que `fermer()` ; filet de sécurité avant le SIGKILL de Docker (10 s).
+    setTimeout(() => process.exit(0), 9_000).unref();
+    await app.fermer({ ecoutes: [app.publique, app.admin] });
     process.exit(0);
   };
   process.on('SIGTERM', arret); process.on('SIGINT', arret);

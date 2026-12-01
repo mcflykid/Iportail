@@ -68,7 +68,7 @@ function ouvrirFiche(ligne, bouton, maintenant) {
   dialogue.showModal();
 }
 
-function dessinerBilan(zone, { bilan, sessionsOuvertes, diagnostics }) {
+function dessinerBilan(zone, { bilan, sessionsOuvertes, sessionDepuis, diagnostics }) {
   const colonnes = ['heures24', 'jours7'];
   const lignes = [
     ['Connexions réussies', 'connexions'], ['Connexions refusées', 'refus'],
@@ -83,6 +83,10 @@ function dessinerBilan(zone, { bilan, sessionsOuvertes, diagnostics }) {
     el('p', { classe: 'journal-derniere' }, 'Dernière réussite · ',
       bilan.derniereConnexion === null ? 'Aucune dans le journal' : heure(bilan.derniereConnexion)),
     el('p', { classe: 'journal-derniere', texte: pluriel(sessionsOuvertes, 'session administrateur active', 'sessions administrateur actives') }),
+    // Une session conservée après un redémarrage reste active : dater son ouverture évite de croire à une connexion absente.
+    Number.isFinite(sessionDepuis)
+      ? el('p', { classe: 'journal-derniere' }, 'Session courante ouverte le ', heure(sessionDepuis))
+      : null,
   ]));
   if (diagnostics?.atelier3d === 'droits_dossier') {
     zone.prepend(groupe('Atelier 3D', [rangee({

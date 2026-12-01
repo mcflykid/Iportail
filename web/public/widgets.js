@@ -13,7 +13,8 @@ import { carteAppareilMultimedia } from './widgets-appareils.js';
 import { carteFreebox } from './widgets-freebox.js';
 import { carteEnedis } from './widget-enedis.js';
 import { equiperFenetre, fermerFenetreReduite } from './fenetres.js';
-import { ICONES_APPS, imageIconeApp } from './icones-apps.js';
+import { ICONES_APPS, cheminsIconeApp, imageIconeApp } from './icones-apps.js';
+import { barreCapacite, chiffreHeros, etat, miniCourbe, niveauRatio } from './visualisation.js';
 // Widgets du portail. Chacun reçoit son bloc et se remplit lui-même (sans innerHTML).
 import { auNettoyage, el, svg, planifier, lienSur, tenirSurUneLigne, iconeMono, sansDonnees, fermerAuClicExterieur } from './dom.js';
 import { equipementSynology, valeur as valeurEquipement, equipementActualites, equipementActivite } from './widgets-maison.js';
@@ -600,6 +601,8 @@ const dateStats = new Intl.DateTimeFormat('fr-FR', {
   hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
 });
 const couleurStats = (i) => 'stats-couleur-' + i;
+// Heure du pic, dans le fuseau réglé du portail (lu à chaque rendu : un changement de réglage s’applique sans recharger).
+const heureStats = (date) => new Intl.DateTimeFormat('fr-FR', { timeZone: fuseauReglages(), hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(date);
 const valeurStats = (v, unite) => Number.isFinite(v) ? formatMesure(v, unite) : 'Indisponible';
 
 export function placerBulleStats(x, haut, bas, largeur, hauteur, vueLarge, vueHaute) {
@@ -740,7 +743,9 @@ function statsPrivees(w, it) {
   const historiqueAppareils = metadonnees.suffixe === 'freebox';
   const periode = fenetresStats[w.config.fenetre] ? w.config.fenetre : '24h';
   const grand = it?.w >= 4 && it?.h >= 4;
-  const petit = !(it?.w >= 4) && ['cpu', 'memoire', 'reseau'].includes(metadonnees.suffixe);   // petit 2×2 : la valeur en grand et une mini-courbe
+  const petit = !(it?.w >= 4) && ['cpu', 'memoire', 'reseau', 'freebox'].includes(metadonnees.suffixe);   // petit 2×2 : la valeur en grand et une mini-courbe
+  // Petit et moyen formats (idée 1, choix du propriétaire du 1er décembre 2026) : le chiffre d’abord, puis la mini-courbe du socle.
+  const vueChiffre = !grand && ['cpu', 'memoire', 'reseau', 'freebox'].includes(metadonnees.suffixe);
   const enorme = it?.w >= 4 && it?.h >= 6 && ['disques', 'temperatures'].includes(STATS[w.type].suffixe);   // Énorme : une carte par disque sous le graphique
   const compactSansNoms = !grand && ['disques', 'temperatures'].includes(metadonnees.suffixe);
   // Petite icône devant le titre (une par ressource), dessinée en SVG.
@@ -790,7 +795,7 @@ function statsPrivees(w, it) {
       const mesuresDisponibles = Boolean(dernier);
       if (metadonnees.suffixe === 'reseau') machine.textContent = 'interface ' + (d.interface || 'inconnue');
       if (enorme && mesuresDisponibles) graphique.replaceChildren();
-      else graphique.replaceChildren(mesuresDisponibles && series.length ? graphiqueStats({ points, series, lisser: metadonnees.suffixe === 'temperatures', escalier: metadonnees.suffixe === 'buse', historique: historiqueAppareils && periode === '24h', palette: historiqueAppareils, ratio: graphique.clientHeight > 40 ? graphique.clientWidth / graphique.clientHeight : 0 }, metadonnees.titre) :
+      else if (!vueChiffre) graphique.replaceChildren(mesuresDisponibles && series.length ? graphiqueStats({ points, series, lisser: metadonnees.suffixe === 'temperatures', escalier: metadonnees.suffixe === 'buse', historique: historiqueAppareils && periode === '24h', palette: historiqueAppareils, ratio: graphique.clientHeight > 40 ? graphique.clientWidth / graphique.clientHeight : 0 }, metadonnees.titre) :
         el('p', { classe: 'stats-vide', texte: ['disques', 'temperatures'].includes(metadonnees.suffixe)
           ? 'Collecte en cours : les courbes par disque apparaissent dans quelques minutes.'
           : 'Aucune mesure disponible pour cette période.' }));
@@ -836,16 +841,29 @@ function statsPrivees(w, it) {
       }) : []));
       remplirTableauStats(tableau, dernier, series);
       resume.replaceChildren();   // plus de ligne « min · moy · max » sous la courbe (retirée à la demande du propriétaire) ; les valeurs restent dans l'infobulle
-      if (petit) {                                                       // petit format : valeur actuelle + mini-courbe de la première série
-        const s0 = series[0], valeurs = points.map((pt) => pt.valeurs?.[0]), reels = valeurs.filter(Number.isFinite);
-        const trace = svg('svg', { viewBox: '0 0 100 30', preserveAspectRatio: 'none', class: 'stats-mini stats-petite-courbe ' + couleurStats(0), 'aria-hidden': 'true' });
-        if (reels.length > 1) {
-          const bas = Math.min(...reels), haut = Math.max(...reels), ecart = haut - bas || 1;
-          let dd = '', ouvert = false;
-          valeurs.forEach((v, k) => { if (!Number.isFinite(v)) { ouvert = false; return; } dd += `${ouvert ? 'L' : 'M'}${(k / Math.max(1, valeurs.length - 1) * 100).toFixed(1)} ${(27 - ((v - bas) / ecart) * 24).toFixed(1)}`; ouvert = true; });
-          trace.append(svg('path', { d: dd.trim(), fill: 'none' }));
+      if (vueChiffre) {
+        // La valeur actuelle en grand, puis la courbe de la période (mêmes relevés, aucune donnée ajoutée) ; deux sens côte à côte.
+        legende.replaceChildren();
+        const unite = (i) => series[i]?.unite || metadonnees.unite;
+        const valeursDe = (i) => points.map((pt) => pt.valeurs?.[i]);
+        if (!mesuresDisponibles || !series.length) {
+          graphique.replaceChildren(el('p', { classe: 'stats-vide', texte: 'Aucune mesure disponible pour cette période.' }));
+        } else if (series.length === 1) {
+          const vals = valeursDe(0), reels = vals.filter(Number.isFinite);
+          const enfants = [chiffreHeros(valeurStats(dernier.valeurs[0], unite(0))),
+            miniCourbe(vals, { libelle: titreTexte, unite: unite(0), formater: valeurStats, hauteur: petit ? 34 : 40 })];
+          if (!petit && reels.length) {
+            const iPic = vals.indexOf(Math.max(...reels)), moyenne = reels.reduce((t, v) => t + v, 0) / reels.length;
+            enfants.push(el('p', { classe: 'viz-resume', texte: `Moyenne ${valeurStats(moyenne, unite(0))} · pic ${valeurStats(vals[iPic], unite(0))} à ${heureStats(points[iPic].date)}` }));
+          }
+          graphique.replaceChildren(el('div', { classe: 'viz-chiffre' }, enfants));
+        } else {
+          const toutes = [0, 1].flatMap(valeursDe).filter(Number.isFinite);
+          const bas = Math.min(0, ...toutes), haut = Math.max(1, ...toutes);
+          graphique.replaceChildren(el('div', { classe: 'viz-duo' }, series.slice(0, 2).map((s, i) => el('div', { classe: 'viz-chiffre' },
+            chiffreHeros(valeurStats(dernier.valeurs[i], unite(i)), ['↓ ', '↑ '][i] + s.nom, petit ? { court: ['↓', '↑'][i] } : {}),
+            miniCourbe(valeursDe(i), { libelle: s.nom, unite: unite(i), formater: valeurStats, min: bas, max: haut, largeur: 160, hauteur: 30 })))));
         }
-        graphique.replaceChildren(tenirSurUneLigne(el('div', { classe: 'stats-grosse', texte: mesuresDisponibles ? valeurStats(dernier?.valeurs[0], s0?.unite || metadonnees.unite) : '–' }), 13), trace);
       }
       const age = Number.isFinite(d.ageSecondes) ? `Dernier relevé il y a ${Math.max(0, Math.floor(d.ageSecondes / 60))} min` : 'Aucun relevé';
       etat.textContent = age;   // ni « N trous » ni « mesures partielles » : le détail reste dans les données
@@ -1013,8 +1031,10 @@ function iconeConteneur(nom, service) {
   if (trouvee?.[1]?.icone) return imageIconeApp(trouvee[1].icone, attributs, { id: trouvee[0] });
   const id = cles.map(cle => ICONES_CONTENEURS.get(cle)).find(Boolean);
   if (id) return imageIconeApp(null, attributs, { id, catalogue: true });
-  return svg('svg', { viewBox: '0 0 24 24', class: 'ctr-icone ctr-icone-defaut', 'aria-hidden': 'true' },
-    [svg('path', { d: 'M12 3l8 4.5v9L12 21l-8-4.5v-9z' }), svg('path', { d: 'M12 12l8-4.5M12 12v9M12 12L4 7.5' })]);
+  // Conteneur sans icône connue : l’icône de Serveur, l’app native des conteneurs (suit le thème comme les tuiles du Dock).
+  const serveur = cheminsIconeApp('serveur');
+  const sombre = document.body.classList.contains('sombre') && document.body.dataset.icones !== 'clair' || document.body.dataset.icones === 'sombre';
+  return el('img', { ...attributs, src: sombre ? serveur.sombre : serveur.clair, alt: '', draggable: 'false', decoding: 'async', 'data-icone-systeme': 'serveur' });
 }
 
 function outilsServices(icone) {
@@ -1089,17 +1109,27 @@ function blocDocker(w, it) {
 
 // Imprimante HP en moyen et plus : ses deux cartouches (noire, trois couleurs) avec une jauge et le pourcentage restant
 // (demande du propriétaire, 25 novembre 2026). Sans relevé, « — » : jamais de niveau inventé.
+// Idée 2 de la planche (1er décembre 2026) : la jauge est la barre de capacité du socle ; une encre basse prend la couleur
+// d’état et son mot (à surveiller à 15 % ou moins, critique à 5 % ou moins).
 const CARTOUCHES = [['Encre N.', 'Noir', 'noir'], ['Encre coul', 'Couleur', 'couleur']];
+const SEUILS_ENCRE = Object.freeze({ attention: 0.15, critique: 0.05, sens: 'bas' });
+function jaugeEncre(v, nom) {
+  if (!(Number.isFinite(v) && v >= 0 && v <= 100)) return el('span', { classe: 'viz-capacite', 'aria-hidden': 'true' });
+  return barreCapacite(v / 100, { libelle: 'Cartouche ' + (nom === 'Noir' ? 'noire' : 'couleur'), texte: nombreMetrique.format(v) + ' %', seuils: SEUILS_ENCRE });
+}
+const encreConnue = (v) => Number.isFinite(v) && v >= 0 && v <= 100;
+// Nom de la cartouche : une encre basse porte aussi la forme de son niveau (! ou ×), la couleur ne suffit jamais.
+function nomEncre(nom, v, nomNormal) {
+  const niveau = encreConnue(v) ? niveauRatio(v / 100, SEUILS_ENCRE) : 'normal';
+  return niveau === 'normal' ? nomNormal : etat(niveau, nom);
+}
 export function cartouchesImprimante(valeurs) {
   const lire = (cle) => (Array.isArray(valeurs) ? valeurs : []).find((v) => v?.libelle === cle)?.valeur;
   return CARTOUCHES.map(([cle, nom, teinte]) => {
-    const v = lire(cle), connu = Number.isFinite(v) && v >= 0 && v <= 100;
-    const jauge = el('span', { classe: 'cartouche-jauge', 'aria-hidden': 'true' }, el('i'));
-    jauge.firstChild.style.setProperty('--v', String(connu ? v : 0));
-    return el('div', { classe: 'cartouche', 'data-teinte': teinte, role: 'group',
-      'aria-label': `Cartouche ${nom.toLowerCase()} : ${connu ? v + ' %' : 'niveau inconnu'}` },
-    el('span', { classe: 'cartouche-pastille', 'aria-hidden': 'true' }), el('span', { classe: 'cartouche-nom', texte: nom }),
-    jauge, el('b', { texte: connu ? nombreMetrique.format(v) + ' %' : '—' }));
+    const v = lire(cle);
+    return el('div', { classe: 'cartouche', 'data-teinte': teinte },
+      el('span', { classe: 'cartouche-pastille', 'aria-hidden': 'true' }), nomEncre(nom, v, el('span', { classe: 'cartouche-nom', texte: nom })),
+      jaugeEncre(v, nom), el('b', { texte: encreConnue(v) ? nombreMetrique.format(v) + ' %' : '—' }));
   });
 }
 
@@ -1190,11 +1220,9 @@ function imprimanteWidget(w, it) {
     etat.textContent = typeof lire('État') === 'string' ? lire('État') : 'État inconnu';
     etat.title = etat.textContent;
     encres.replaceChildren(...CARTOUCHES.map(([cle, nom, teinte]) => {
-      const v = lire(cle), connu = Number.isFinite(v) && v >= 0 && v <= 100;
-      const jauge = connu ? el('progress', { max: '100', value: String(v), 'aria-label': 'Encre ' + nom.toLowerCase() })
-        : el('span', { classe: 'hp-widget-inconnue', 'aria-label': 'Niveau inconnu' });
+      const v = lire(cle);
       return el('div', { classe: 'hp-widget-cartouche', 'data-teinte': teinte },
-        el('span', { texte: nom }), el('strong', { texte: connu ? nombreMetrique.format(v) + ' %' : '—' }), jauge);
+        nomEncre(nom, v, el('span', { texte: nom })), el('strong', { texte: encreConnue(v) ? nombreMetrique.format(v) + ' %' : '—' }), jaugeEncre(v, nom));
     }));
     details.replaceChildren(...[['Impressions', lire('Impressions')], ['Connexion', lire('Connexion')]]
       .filter(([, v]) => v !== undefined && v !== null)
@@ -1209,7 +1237,8 @@ function imprimanteWidget(w, it) {
   return noeud;
 }
 
-const ETATS_APPAREILS = { ok: ['vert', 'En ligne'], 'hors-ligne': ['rouge', 'Hors ligne'], inconnu: ['gris', 'État inconnu'] };
+// « perime » : relevé de plus de 2 cycles (voir releve.js), jamais affiché en vert.
+const ETATS_APPAREILS = { ok: ['vert', 'En ligne'], 'hors-ligne': ['rouge', 'Hors ligne'], perime: ['gris', 'Relevé périmé'], inconnu: ['gris', 'État inconnu'] };
 function appareilWidget(w, it) {
   const id = w.config.appareil;
   if (!Object.hasOwn(APPAREILS, id)) return null;
@@ -1974,9 +2003,37 @@ function attacherLien(noeud, w) {
   noeud.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target === noeud) ouvrir(); });
   return noeud;
 }
+// Mini-icône de l’app en couleur devant le titre (choix du propriétaire, 1er décembre 2026, proposition A) : l’app native ou tierce
+// qui correspond au widget ; sans app propre, l’app native associée (Serveur pour la supervision et la vitrine). Les conteneurs
+// gardent leur logo du catalogue (iconeConteneur). Rendu par style.css à partir de deux variables : il survit aux en-têtes redessinés.
+const ICONES_NATIVES = {
+  horloge: 'horloge', meteo: 'meteo', sorties: 'calendrier', actualites: 'actualites', 'prive-actualites': 'actualites',
+  'prive-lumieres': 'maison', 'prive-camera': 'maison', 'prive-consommation': 'maison', 'prive-activite': 'maison',
+  'prive-machines': 'serveur', 'prive-conteneurs': 'serveur', 'prive-services': 'serveur', 'prive-conteneurs-sante': 'serveur',
+  lecture: 'plex', 'media-recents': 'plex', 'media-classement': 'plex', 'media-historique': 'plex', 'media-livres': 'kavita', vitrine: 'serveur',
+};
+export function appIconeWidget(w) {
+  if (!w?.type || ['prive-conteneur', 'prive-catalogue'].includes(w.type)) return null;
+  if (w.type === 'disques') return w.config?.source === 'synology' ? 'synology' : 'serveur';
+  if (w.type === 'prive-serveur' || w.type === 'prive-stats-freebox') return /freebox/.test(`${w.type} ${w.config?.variante ?? ''} ${w.config?.machine ?? ''}`) ? 'freebox' : 'serveur';
+  if (w.type.startsWith('prive-stats-')) return 'serveur';
+  if (w.type === 'prive-appareil') {
+    const id = ({ imprimante: 'hp', enedis: 'maison' })[w.config?.appareil] ?? w.config?.appareil;
+    return cheminsIconeApp(id) ? id : 'serveur';
+  }
+  return ICONES_NATIVES[w.type] ?? 'serveur';
+}
+function poserIconeApp(noeud, w) {
+  const chemins = cheminsIconeApp(appIconeWidget(w));
+  if (!chemins) return;
+  noeud.classList.add('icone-app-widget');
+  noeud.style.setProperty('--icone-app-clair', `url("${chemins.clair}")`);
+  noeud.style.setProperty('--icone-app-sombre', `url("${chemins.sombre}")`);
+}
 export function fabriquerWidget(w, it) {
   const f = w && REGISTRE[w.type];
   const noeud = f ? f(w, it) : null;
+  if (noeud) poserIconeApp(noeud, w);
   if (noeud && ['prive-conteneur', 'prive-catalogue'].includes(w.type)
       && w.config.conteneur && !serviceSansDocker(w.config.service)) {
     noeud.classList.add('carte-docker');

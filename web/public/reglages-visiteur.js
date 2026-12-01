@@ -55,7 +55,8 @@ function memoriser(modifier) {
   try { localStorage.setItem(CLE, JSON.stringify(choix)); } catch { /* le choix reste utilisable dans cet onglet */ }
 }
 
-export function carteCompte({ nom, connecte = false, action }) {
+// `ouvrir` (fenêtre d’administration) : la carte devient un bouton vers Compte et sécurité, sans déconnexion.
+export function carteCompte({ nom, connecte = false, action, ouvrir, choisie = false }) {
   const titre = connecte ? 'Administrateur' : 'Visiteur';
   const sousTitre = connecte ? nom || 'Gestion du portail'
     : 'Connectez-vous pour gérer le portail et accéder aux pages privées';
@@ -69,6 +70,8 @@ export function carteCompte({ nom, connecte = false, action }) {
     el('span', { classe: 'compte-identite' }, el('strong', { texte: titre }), el('span', { texte: sousTitre }))];
   if (!connecte) return el('button', { type: 'button', classe: 'compte-portail', onclick: action },
     ...identite, el('span', { 'aria-hidden': 'true', texte: '›' }));
+  if (ouvrir) return el('button', { type: 'button', classe: 'compte-portail' + (choisie ? ' choisie' : ''), onclick: ouvrir,
+    'data-destination': 'securite', 'aria-current': choisie ? 'page' : null }, ...identite, el('span', { 'aria-hidden': 'true', texte: '›' }));
   return el('div', { classe: 'compte-bloc' }, el('div', { classe: 'compte-portail' }, ...identite),
     action ? el('button', { type: 'button', classe: 'compte-deconnexion', texte: 'Se déconnecter', onclick: action }) : null);
 }

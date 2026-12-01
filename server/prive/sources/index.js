@@ -27,7 +27,7 @@ import { sonderSmbSynology } from '../../supervision/synology.js';
 import { creerLecteurInfrastructure, creerLecteurSynologySupervision, creerLecteurDockhandSupervision, DEMO_INFRASTRUCTURE } from './infrastructure.js';
 import { comparerSorties, creerLecteurServiceRiche, demoServiceRiche, sonarrRadarrDemo } from './services-riches.js';
 import { CADENCES, cadenceService } from '../../../web/public/cadences-sources.js';
-import { cacheSource, decalerJour, jourParis } from '../../sources/commun.js';
+import { cacheSource, decalerJour, jourParis, reprendreSources } from '../../sources/commun.js';
 import { SERVICES_RICHES } from '../../../web/public/services-modele.js';
 import { creerLecteurService } from './services.js';
 import { creerSondesAppareils } from './appareils.js';
@@ -112,15 +112,19 @@ function presenterService(nom, mesures, demo, avatarDemo = null) {
     ...(nom === 'tautulli' ? { sessions: demo ? DEMO_LECTURES : (sessions || []) } : {}) };
 }
 
-function memoriser(charger, duree, journaliser, { perime = 0,
+function memoriser(charger, duree, journaliser, { perime = CADENCES.historique,
   projeterErreur = (erreur) => erreur instanceof ErreurSessionXbox ? erreur : null } = {}) {
+  // Toutes les sources de widgets suivent le même contrat : dernier relevé servi immédiatement, renouvellement
+  // en arrière-plan, une seule collecte en vol, premier chargement borné. Au-delà de `duree + perime`, la
+  // valeur n'est plus servie (une panne durable donne 503, jamais un état périmé).
   return charger && cacheSource(charger, journaliser, {
-    duree, enFond: perime > 0, ageMax: duree + perime,
+    duree, enFond: true, ageMax: duree + perime,
     erreurPublique: (erreur) => projeterErreur(erreur) ?? Object.assign(new Error('Source privée indisponible'), { statut: 503 }),
   });
 }
 
 export function creerSourcesPrivees({ env: envBrut = process.env, journal = console.log, appelerHttp, appelerDocker, coffre = null, releverLampes, lireFriseLampes, dossierDonnees, executerPlayStation, horlogeDsm = Date.now } = {}) {
+  reprendreSources();
   // Les valeurs du coffre (saisies dans l'interface) passent avant le .env ; elles sont relues à chaque changement, sans redémarrage.
   const env = creerEnvironnementPrive(envBrut, coffre);
   const proxyDocker = !appelerDocker && env.DOCKER_SOCKET && env.DOCKER_PROXY_PARTAGE === '1'
@@ -460,7 +464,20 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
     const { lampes, date: dateLampes } = await lecture;
     return { appareils, lampes, dateLampes };
   };
+  // Cache réellement utilisé par le diagnostic : il peut attendre le renouvellement déjà lancé et
+  // signaler un échec, sans ajouter de collecte. Les sources sans cache partagé renvoient null.
+  function dernierEtat(nom, arg) {
+    if (nom === 'conteneurs') return conteneurs;
+    if (nom === 'conteneurs-resume') return resumeConteneurs;
+    if (nom === 'serveur') return cartesServeurs.get(arg);
+    if (nom === 'appareil') return appareils.get(arg);
+    if (nom === 'service') return obtenirService(arg)?.charger;
+    if (nom === 'reseau') return appareilsNatifs().reseau;
+    if (nom === 'lumieres') return lampesCourantes().cache;
+    return null;
+  }
   return {
+    dernierEtat,
     lireSuggestionsDocker: proxyDocker?.lireSuggestions,
     demarrerDocker: proxyDocker?.demarrer,
     arreterDocker: proxyDocker?.arreter,

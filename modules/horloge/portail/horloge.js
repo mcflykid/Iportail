@@ -2,6 +2,7 @@ import { el, svg } from '/app/dom.js';
 import { fuseauReglages, localeReglages, formaterHeure } from '/app/region.js';
 import { VILLES_DEFAUT, villeDuFuseau } from '/app/widgets-variantes.js';
 import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
+import { equiperBarreApp } from '/app/barre-app.js';
 import { anglesAiguilles, fuseauxHorloge, decalageMinutes, ecartJours, libelleDecalage, frise } from './horloge-modele.js';
 
 // Chaque feuille porte un attribut marqueur : elle n’est ajoutée qu’une fois, même si l’app est rouverte.
@@ -67,7 +68,6 @@ export function ouvrirApp({ source, autorise = () => true, maintenant = () => ne
   const aiguilles = cadran();
   // Tablette et bureau : cadran et heure locale d'un côté, villes de l'autre ; téléphone : tout suit le même axe vertical.
   const contenu = el('main', { classe: 'app-source-contenu horloge-contenu' },
-    el('h2', { classe: 'horloge-titre', texte: 'Heure locale et internationale' }),
     el('div', { classe: 'horloge-disposition' },
       el('section', { classe: 'horloge-principale', 'aria-label': 'Heure locale' }, aiguilles.noeud,
         el('ul', { classe: 'horloge-liste' }, local.ligne)),
@@ -103,7 +103,9 @@ export function ouvrirApp({ source, autorise = () => true, maintenant = () => ne
     }
   }
   document.body.append(dialogue);
-  equiperFenetre(dialogue, dialogue.querySelector('.app-source-barre'), {
+  // Un seul titre, celui de la barre d’app commune.
+  const barre = equiperBarreApp(dialogue.querySelector('.app-source-barre'), { titre: dialogue.querySelector('.app-source-barre > h1') });
+  equiperFenetre(dialogue, barre, {
     id: 'horloge', titre: 'Horloge', systeme: 'horloge', source, autorise,
   });
   actualiser();

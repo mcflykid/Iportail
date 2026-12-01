@@ -1,5 +1,6 @@
 import { el, svg, jsonGet } from '/app/dom.js';
 import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
+import { actionBarre, equiperBarreApp } from '/app/barre-app.js';
 import { formaterDateRegionale } from '/app/region.js';
 import { modelePlayStation, dureeJeu, METAUX } from './playstation-modele.js';
 
@@ -141,9 +142,9 @@ export function ouvrirApp({ source, autorise = () => document.body.classList.con
   const statut = el('p', { classe: 'app-source-statut', role: 'status', texte: 'Chargement…' });
   const onglets = el('div', { classe: 'ps-onglets', role: 'tablist', 'aria-label': 'Rubriques PlayStation' });
   const zone = el('main', { classe: 'ps-contenu', role: 'tabpanel', tabindex: '-1' });
-  const actualiser = el('button', { type: 'button', texte: 'Actualiser', onclick: () => void lire() });
+  const actualiser = actionBarre('Actualiser PlayStation', 'actualiser', () => void lire());
   const dialogue = el('dialog', { classe: 'app-source-fenetre ps-fenetre', 'data-app-source': 'playstation', 'aria-label': 'PlayStation' },
-    el('header', { classe: 'app-source-barre' }, el('h1', { texte: 'PlayStation' }), actualiser),
+    equiperBarreApp(el('header', { classe: 'app-source-barre' }), { titre: el('h1', { texte: 'PlayStation' }), fin: [actualiser] }),
     el('div', { classe: 'ps-corps' }, onglets, zone), statut);
   let modele = null, vue = 'accueil', generation = 0;
 

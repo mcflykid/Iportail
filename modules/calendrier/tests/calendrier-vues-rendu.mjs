@@ -12,7 +12,9 @@ const { chromium } = await import(process.env.PLAYWRIGHT_MODULE);
 const js = await readFile(new URL('../portail/calendrier.js', import.meta.url), 'utf8');
 const contexte = await readFile(new URL('../../../web/public/contexte-app.js', import.meta.url), 'utf8');
 const css = (await readFile(new URL('../../../web/public/jetons.css', import.meta.url), 'utf8')) + '\n'
-  + await readFile(new URL('../../../web/public/style.css', import.meta.url), 'utf8');
+  + await readFile(new URL('../../../web/public/style.css', import.meta.url), 'utf8') + '\n'
+  + await readFile(new URL('../../../web/public/apps-apparence.css', import.meta.url), 'utf8');
+const barreApp = await readFile(new URL('../../../web/public/barre-app.js', import.meta.url), 'utf8');
 const donnees = [
   { date: '2026-11-28', heure: '', titre: 'Journée complète', detail: '', type: 'album', source: 'radarr', etat: 'en-cours' },
   { date: '2026-11-28', heure: '10:30', titre: 'Sortie à dix heures', detail: 'Détail de recette', type: 'film', source: 'radarr', etat: 'manquant' },
@@ -44,6 +46,10 @@ const serveur = createServer((req, res) => {
   if (url.pathname === '/app/region.js') {
     res.writeHead(200, { 'content-type': 'text/javascript' });
     return res.end(`export const jourCivil=d=>new Intl.DateTimeFormat('fr-CA',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);export const localeReglages=()=> 'fr-FR';export const ordreSemaine=a=>a;export const rangDansSemaine=n=>(n+6)%7`);
+  }
+  if (url.pathname === '/app/barre-app.js') {
+    res.writeHead(200, { 'content-type': 'text/javascript' });
+    return res.end(barreApp);
   }
   if (url.pathname === '/app/fenetres.js') {
     res.writeHead(200, { 'content-type': 'text/javascript' });

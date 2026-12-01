@@ -1,4 +1,5 @@
 import { equiperFenetre, fermerFenetreReduite, restaurerFenetre } from '/app/fenetres.js';
+import { actionBarre, equiperBarreApp, iconeBarre } from '/app/barre-app.js';
 import { el, jsonGet, svg } from '/app/dom.js';
 import { capaciteVolumes, etatBaie, formaterDebit, resumeBaies } from './synology-facade.js';
 
@@ -230,19 +231,19 @@ export async function ouvrirSynology({ source, nom, rubrique, autorise = () => d
   const libelle = nom || 'Synology';
   const dialogue = el('dialog', { classe: 'synology-fenetre', 'aria-label': libelle, closedby: 'any' });
   const titre = el('h1', { id: 'synology-titre', texte: libelle });
-  const identite = el('div', { classe: 'synology-identite' }, titre,
-    el('p', { texte: 'Surveillance et stockage' }));
   const navigation = el('nav', { classe: 'synology-onglets', role: 'tablist', 'aria-label': 'Sections Synology' });
   const contenu = el('main', { id: 'synology-contenu', classe: 'synology-contenu', role: 'tabpanel', tabindex: '0', 'aria-live': 'polite', 'aria-busy': 'true' },
     el('p', { classe: 'synology-vide', role: 'status', texte: 'Lecture des informations du NAS…' }));
   const statut = el('p', { classe: 'synology-statut', role: 'status', 'aria-live': 'polite', hidden: true });
-  const boutonActualiser = el('button', { type: 'button', classe: 'synology-action', texte: 'Actualiser' });
+  const boutonActualiser = actionBarre('Actualiser Synology', 'actualiser', null, 'synology-action');
   // Le lien passe par une route privée, qui n'accepte que la cible DSM validée depuis la configuration.
   const lienDsm = el('a', { classe: 'synology-action synology-dsm', href: '/admin/api/prive/synology/dsm',
-    target: '_blank', rel: 'noopener noreferrer', 'aria-label': 'Ouvrir DSM dans un nouvel onglet', texte: 'Ouvrir DSM ↗' });
-  const commandes = el('div', { classe: 'synology-commandes' }, lienDsm, boutonActualiser);
-  const barre = el('header', { classe: 'synology-entete' }, el('button', { type: 'button', classe: 'synology-fermer',
-    'aria-label': 'Fermer Synology', onclick: () => dialogue.close() }, '×'), identite, commandes);
+    target: '_blank', rel: 'noopener noreferrer', 'aria-label': 'Ouvrir DSM dans un nouvel onglet', title: 'Ouvrir DSM dans un nouvel onglet' },
+    iconeBarre('externe'));
+  // Barre d’app commune : croix (mode Fenêtres de bureau) à gauche, titre centré, DSM et actualisation en icônes.
+  const barre = equiperBarreApp(el('header', { classe: 'synology-entete' }), { titre,
+    debut: [el('button', { type: 'button', classe: 'synology-fermer', 'aria-label': 'Fermer Synology', onclick: () => dialogue.close() }, '×')],
+    fin: [lienDsm, boutonActualiser] });
   dialogue.append(barre, el('div', { classe: 'synology-corps' }, navigation, contenu), statut); document.body.append(dialogue);
 
   let donnees = null, selection = 'Aperçu', revision = 0;

@@ -185,7 +185,11 @@ try {
             } });
           }
           if (action === 'file-attente') {
-            assert.deepEqual(Object.fromEntries(url.searchParams), { imprimante: id });
+            // Le résumé lit aussi la file (aperçu) de l’imprimante sélectionnée, quelle qu’elle soit.
+            const cible = url.searchParams.get('imprimante');
+            assert.equal(url.searchParams.size, 1);
+            assert.ok([id, 'b'.repeat(32)].includes(cible));
+            if (cible !== id) return route.fulfill({ json: { imprimante: cible, entrees: [] } });
             const entrees = [...fileAttente];
             if (attenteFile) await attenteFile;
             return route.fulfill({ json: { imprimante: id, entrees } });
@@ -739,14 +743,14 @@ try {
         assert.equal(await etatImpression.evaluate(n => n.scrollWidth <= n.clientWidth), true);
         const boutonPause = page.getByRole('button', { name: 'Mettre en pause', exact: true });
         assert.equal(await boutonPause.isVisible(), false);
-        const boutonCloud = page.getByRole('button', { name: 'Fichiers Cloud', exact: true });
+        const boutonCloud = page.getByRole('button', { name: 'Fichiers', exact: true });
         const vueCloud = page.getByRole('region', { name: 'Fichiers Cloud' });
         await activer(boutonCloud);
         await vueCloud.getByText('<Plateau>.gcode', { exact: true }).waitFor();
         await vueCloud.getByRole('link', { name: 'Télécharger <Plateau>.gcode' }).waitFor();
         assert.equal(await vueCloud.getByText('Envoyer un fichier', { exact: true }).isVisible(), false);
         assert.equal(await vueCloud.getByRole('button', { name: 'Gérer <Plateau>.gcode' }).isVisible(), false);
-        await activer(page.getByRole('button', { name: 'Retour au résumé', exact: true }));
+        await activer(page.getByRole('button', { name: 'Résumé', exact: true }));
         await activer(page.getByRole('button', { name: 'Historique', exact: true }));
         await activer(page.getByRole('button', { name: /Ouvrir la fiche de Pièce d’essai/ }));
         const ficheLectureSeule = page.getByRole('dialog', { name: 'Pièce d’essai.gcode' });

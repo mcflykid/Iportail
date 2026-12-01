@@ -1,5 +1,7 @@
 .freebox-fenetre {
   --fb-fond: #f2f2f7; --fb-surface: #fff; --fb-encre: #1c1c1e; --fb-secondaire: #595962;
+  /* L’accent du socle reprend le rouge de Freebox : actions de la barre d’app commune. */
+  --accent: var(--fb-accent);
   --fb-accent: #9b3d41; --fb-filet: color-mix(in srgb, var(--fb-encre) 14%, transparent);
   --fb-selection: color-mix(in srgb, var(--fb-accent) 11%, var(--fb-surface));
   --fb-segment: color-mix(in srgb, var(--fb-encre) 7%, var(--fb-fond));
@@ -13,17 +15,15 @@ body.sombre .freebox-fenetre { --fb-fond: #18181a; --fb-surface: #262628; --fb-e
 .freebox-fenetre::backdrop { background: #10131c66; }
 .freebox-fenetre[open] { display: flex; flex-direction: column; }
 .freebox-fenetre [hidden] { display: none !important; }
-.freebox-entete { flex: none; position: relative; display: grid; grid-template-columns: minmax(104px,1fr) auto minmax(max-content,1fr); align-items: center; gap: 8px; min-height: var(--entete-app); box-sizing: border-box; min-width: 0; padding-inline: 8px 13px; border-bottom: 1px solid var(--fb-filet); }
-.freebox-identite { display: flex; grid-column: 2; align-items: center; gap: 8px; }
-.freebox-commandes { display: flex; grid-column: 3; grid-row: 1; align-items: center; justify-self: end; gap: 4px; }
-.freebox-entete h1 { margin: 0; font-size: 17px; font-weight: 650; }
-.freebox-menu-compact { display: none; grid-column: 2; grid-row: 1; min-width: 0; }
+.freebox-entete { flex: none; position: relative; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: var(--entete-app); box-sizing: border-box; min-width: 0; padding-inline: 62px; border-bottom: 1px solid var(--fb-filet); }
+.freebox-entete h1 { display: inline-flex; align-items: center; gap: 8px; margin: 0; }
+.freebox-icone { display: inline-flex; }
+/* Fenêtre très basse : le menu des rubriques prend la place du titre, au centre de la barre d’app commune. */
+.freebox-menu-compact { display: none; }
+html body .freebox-entete.barre-app > .freebox-menu-compact { grid-area: 1 / 2; min-width: 0; }
 .freebox-icone svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
 .freebox-fenetre :is(button,select) { min-height: var(--cible-tactile, 44px); font: inherit; cursor: pointer; color: var(--fb-accent); }
-.freebox-entete button { border: 0; background: transparent; }
-.freebox-fermer { position: absolute; left: 13px; min-width: 44px; font-size: 23px !important; }
-.freebox-actualiser { padding-inline: 4px; white-space: nowrap; font-size: 14px !important; }
-.freebox-interface { display: inline-flex; min-width: var(--cible-tactile, 44px); min-height: var(--cible-tactile, 44px); align-items: center; justify-content: center; gap: 4px; padding-inline: 8px; box-sizing: border-box; border-radius: 999px; background: var(--fb-segment); color: var(--fb-accent); font-size: 14px; font-weight: 600; text-decoration: none; white-space: nowrap; }
+.freebox-fermer { min-width: 44px; border: 0; background: transparent; font-size: 23px !important; }
 .freebox-corps { display: grid; grid-template-columns: clamp(165px, 21%, 230px) minmax(0,1fr); flex: 1; min-height: 0; min-width: 0; }
 .freebox-onglets { display: flex; flex-direction: column; gap: 2px; padding: 18px 10px; border-right: 1px solid var(--fb-filet); background: color-mix(in srgb, var(--fb-surface) 40%, var(--fb-fond)); }
 .freebox-onglets button { border: 0; display: flex; align-items: center; gap: 10px; border-radius: 22px; background: transparent; color: inherit; padding: 0 14px; text-align: start; }
@@ -91,12 +91,11 @@ body.sombre .freebox-fenetre { --fb-fond: #18181a; --fb-surface: #262628; --fb-e
   .freebox-fenetre { width: auto; height: 100dvh; inset: 0; border-width: 0; border-radius: 0; }
 }
 @container freebox (max-width: 460px) {
-  .freebox-entete { gap: 4px; }
-  .freebox-entete :is(.freebox-icone,.freebox-interface-texte) { display: none; }
+  .freebox-entete .freebox-icone { display: none; }
 }
 
 @container freebox (max-height: 425px) {
-  .freebox-onglets,.freebox-identite,.freebox-app-contenu > h2 { display: none; }
+  .freebox-onglets,.freebox-entete h1,.freebox-app-contenu > h2 { display: none; }
   .freebox-menu-compact { display: block; border: 0; background: transparent; }
   .freebox-corps { grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(0,1fr); }
   .freebox-app-contenu { grid-template-rows: minmax(0,1fr); gap: 2px; padding: 3px 10px; }
@@ -108,8 +107,6 @@ body.sombre .freebox-fenetre { --fb-fond: #18181a; --fb-surface: #262628; --fb-e
 
 /* Plein écran : la sortie est la barre d'accueil de fenetres.js ; la croix ferait doublon. Elle reste en mode Fenêtres de bureau. */
 .freebox-fenetre.app-plein-ecran .freebox-fermer { display: none; }
-/* Mode Fenêtres de bureau : la capsule de commandes (fenetres.js) occupe le coin ; la croix se place à sa droite pour rester cliquable. */
-.freebox-fenetre:not(.app-plein-ecran) .freebox-fermer { left: 58px; }
 
 .freebox-switch { min-width: 0; min-height: 0; display: grid; align-content: start; gap: 8px; overflow: auto; }
 .freebox-switch-commandes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }

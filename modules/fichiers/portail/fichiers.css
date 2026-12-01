@@ -151,7 +151,8 @@ body.sombre :is(.fichiers-fenetre, .fi-feuilles) { color-scheme: dark; --fi-acce
 }
 .fi-texte, .fi-detail { display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .fi-detail, .fi-aide { color: var(--fi-texte-2); font-size: .8rem; }
-.fi-entete { z-index: 1; display: grid; gap: 9px; padding: 10px clamp(12px, 2cqw, 30px); }
+/* Barre d’outils de 56 px (barre d’app commune, variante à contrôle segmenté) : pastilles de 44 px et 6 px de marge. */
+.fi-entete { z-index: 1; display: grid; gap: 9px; box-sizing: border-box; min-block-size: var(--entete-app); padding: 6px clamp(12px, 2cqw, 30px); }
 .fi-commandes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
 .fi-navigation, .fi-actions-principales { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .fi-navigation > .fi-pilule { flex: none; }

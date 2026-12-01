@@ -10,6 +10,8 @@
   --xb-filet: var(--filet-couleur);
   --xb-accent: #32641d;
   --xb-bouton: #32641d;
+  /* L’accent du socle reprend le vert de Xbox : actions de la barre d’app commune. */
+  --accent: var(--xb-accent);
   --xb-bouton-texte: #fff;
   --xb-relief: var(--remplissage);
   --xb-attention: var(--attention);

@@ -27,7 +27,7 @@ const PARENTS = { informations: 'general', langue: 'general', reinitialisation: 
   texte: 'accessibilite', echeances: 'securite', airvpn: 'securite', pages: 'accueil', dock: 'accueil' };
 const TITRES = { general: 'Général', accessibilite: 'Accessibilité', apparence: 'Apparence',
   accueil: 'Écran d’accueil', multitache: 'Multitâche et fenêtres', recherche: 'Recherche',
-  journal: 'Journal', notifications: 'Notifications', activite: 'Activité', securite: 'Code et sécurité', apps: 'Apps',
+  journal: 'Journal', notifications: 'Notifications', activite: 'Activité', securite: 'Compte et sécurité', apps: 'Apps',
   conteneurs: 'Conteneurs', pages: 'Pages', dock: 'Dock',
   langue: 'Langue et région', reinitialisation: 'Réinitialiser',
   verre: 'Verre', programmation: 'Options d’apparence automatique', informations: 'Informations', credits: 'Crédits', mentions: 'Mentions légales', animation: 'Animation',
@@ -138,6 +138,7 @@ const TRACES = {
   camera: ['M3 6h13v12H3z M16 10l5-3v10l-5-3'],
   'appareil-reseau': ['M5 5h14v14H5z M9 9h6v6H9zM3 9h2m-2 6h2m14-6h2m-2 6h2'],
   redemarrer: ['M3 12a9 9 0 1 1 2.6 6.4', 'M3 4v8h8'],
+  liste: ['M9 6h11M9 12h11M9 18h11', 'M4 6h.01M4 12h.01M4 18h.01'],
 };
 const pictogramme = (nom, couleur) => el('span', { classe: 'ios-pict', style: null, 'data-c': couleur },
   svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, TRACES[nom].map((d) => svg('path', { d }))));
@@ -180,8 +181,10 @@ export function creerFenetre(ctx) {
     ['general', 'roue', 'gris', 2], ['accessibilite', 'acces', 'bleu', 2],
     ['apparence', 'contraste', 'noir', 2], ['accueil', 'grille', 'bleu', 2],
     ['multitache', 'pages', 'bleu', 2], ['recherche', 'loupe', 'gris', 2],
-    ['notifications', 'cloche', 'rouge', 3],
-    ['securite', 'cadenas', 'rouge', 4], ['journal', 'cadenas', 'bleu', 4], ['apps', 'grille', 'violet', 5], ['conteneurs', 'dock', 'bleu', 5],
+    ['notifications', 'cloche', 'rouge', 3], ['activite', 'activite', 'violet', 3],
+    // Compte et sécurité s’ouvre par la carte Administrateur (comme le compte en tête de Réglages Système) :
+    // groupe 1, montré seulement dans les résultats de recherche.
+    ['securite', 'cadenas', 'rouge', 1], ['journal', 'liste', 'bleu', 4], ['apps', 'grille', 'violet', 5], ['conteneurs', 'dock', 'bleu', 5],
   ].map(([id, pict, couleur, groupe]) => ({ id, titre: TITRES[id], pict, couleur, groupe }));
   let retourTexte = PARENTS.texte;
   let appCourante = null;                       // sous-page « Apps » : null (liste), l'identifiant d'une app ou « module:<id> » (fiche du catalogue)
@@ -212,13 +215,38 @@ export function creerFenetre(ctx) {
     general: 'Informations sur le portail, langue et fuseau horaire.',
     accessibilite: 'Animations réduites, contraste renforcé et texte en gras pour mieux lire le portail.',
     activite: 'Durées d’activité et derniers changements de vos appareils.',
+    apparence: 'Clair ou sombre, verre, taille du texte et zoom.',
+    accueil: 'Icônes, widgets, Dock, pastilles et pages.',
+    multitache: 'Ouverture des apps et comportement des fenêtres.',
+    recherche: 'Suggestions et sources de la recherche du portail.',
+    securite: 'Mot de passe, double authentification, session et coffre.',
   };
+  // Panneaux faits de listes groupées : les groupes se répartissent en colonnes quand la place le permet (voir le CSS).
+  const EN_COLONNES = new Set(['general', 'accessibilite', 'apparence', 'accueil', 'multitache', 'recherche', 'securite',
+    'informations', 'langue', 'reinitialisation', 'texte', 'animation', 'programmation', 'verre', 'dock']);
+  // Pastilles d’origine d’un réglage : enregistré dans ce navigateur, ou imposé par le serveur (raison en infobulle).
+  const pastille = (texte, type, raison) => el('span', { classe: 'ios-pastille ' + type, texte, title: raison });
+  const pastilleAppareil = () => pastille('Cet appareil', 'appareil', 'Enregistré dans ce navigateur seulement');
+  const pastilleGeree = (raison) => pastille('Géré par le serveur', 'geree', raison);
+  function avecPastille(bloc, p) {
+    bloc.querySelector('.ios-titre-groupe')?.append(' ', p);
+    return bloc;
+  }
   function detailAvecHero(id) {
     const section = SECTIONS.find((s) => s.id === id);
     const sousPage = PARENTS[id] || (id === 'notifications' && notificationCourante) || (id === 'apps' && appCourante) || (id === 'conteneurs' && conteneurOuvert) || (id === 'activite' && appareilActivite);
     const hero = section && DESCRIPTIONS[id] && !sousPage
       ? [el('section', { classe: 'ios-hero' }, pictogramme(section.pict, section.couleur), el('h3', { texte: section.titre }), el('p', { texte: DESCRIPTIONS[id] }))] : [];
     return [...hero, ...detail[id]()];
+  }
+  // Contenu d’un panneau. Pour les panneaux en colonnes, les groupes vont dans une enveloppe de hauteur automatique :
+  // le contenu qui défile reste vertical (un conteneur multicolonne de hauteur fixe créerait des colonnes de
+  // débordement vers la droite). L’en-tête reste au-dessus.
+  function blocsDetail(id) {
+    const blocs = detailAvecHero(id);
+    if (!EN_COLONNES.has(id)) return blocs;
+    const hero = blocs[0]?.classList?.contains('ios-hero') ? [blocs.shift()] : [];
+    return [...hero, el('div', { classe: 'ios-colonnes' }, ...blocs)];
   }
   const lienPage = (titre, id, valeur, pict, couleur) =>
     ligne({ titre, valeur, pict, couleur, chevron: true, destination: id, onclick: () => aller(id) });
@@ -565,7 +593,7 @@ export function creerFenetre(ctx) {
           const contenu = racine.querySelector('.ios-detail-contenu');
           const active = document.activeElement;
           const destination = contenu?.contains(active) && active.dataset.destination;
-          contenu?.replaceChildren(...detailAvecHero(courante));
+          contenu?.replaceChildren(...blocsDetail(courante));
           if (destination === 'mentions' || destination === 'credits') {
             contenu.querySelector(`[data-destination="${destination}"]`)?.focus({ preventScroll: true });
           }
@@ -733,9 +761,9 @@ export function creerFenetre(ctx) {
       };
       return [
         reglagesIcones(r),
-        groupe('Widgets', [el('label', { classe: 'ios-ligne' },
+        avecPastille(groupe('Widgets', [el('label', { classe: 'ios-ligne' },
           el('span', { texte: 'Rythme d’actualisation' }), choixRythmeWidgets())],
-        'Certaines sources se mettent à jour moins souvent. Ce réglage s’applique à ce navigateur.'),
+        'Certaines sources se mettent à jour moins souvent. Ce réglage s’applique à ce navigateur.'), pastilleAppareil()),
         groupe('Nouvelles apps téléchargées', [
           destination('Sur l’écran d’accueil', false), destination('Bibliothèque d’apps seulement', true),
         ], 'Les nouvelles apps apparaissent dans la bibliothèque. Choisissez si elles sont aussi placées sur la page d’accueil actuelle.'),
@@ -762,7 +790,7 @@ export function creerFenetre(ctx) {
           for (const input of choix.querySelectorAll('input[type="radio"]')) input.checked = input.value === valide;
         }
       });
-      return [groupe('Ouverture des apps', [choix], 'Ce choix est mémorisé dans ce navigateur.'),
+      return [avecPastille(groupe('Ouverture des apps', [choix], 'Ce choix est mémorisé dans ce navigateur.'), pastilleAppareil()),
         groupe('Fenêtres et Dock', [bascule('Double clic sur la barre de titre pour agrandir', m, 'doubleClic'),
           bascule('Afficher et masquer automatiquement le Dock', r.dock, 'masquer')])];
     },
@@ -905,9 +933,9 @@ export function creerFenetre(ctx) {
           bascule('Texte en gras', r.accessibilite, 'gras'),
         ]),
         // Zoom de l’écran : réglage local à cet appareil (stocké dans le navigateur, jamais dans la disposition).
-        groupe('Zoom de l’écran', PALIERS_ZOOM.map(([id, nom]) => ligne({ titre: nom, coche: zoomEcran() === id,
+        avecPastille(groupe('Zoom de l’écran', PALIERS_ZOOM.map(([id, nom]) => ligne({ titre: nom, coche: zoomEcran() === id,
           onclick: () => { memoriserAccessibilite('zoomEcran', id); appliquerZoomEcran(); afficher(); } })),
-        'Agrandit ou réduit tout le portail, sur cet appareil seulement.'),
+        'Agrandit ou réduit tout le portail, sur cet appareil seulement.'), pastilleAppareil()),
         groupe('Options d’accessibilité', [basculeAccessibilite('Réduire les animations', r.accessibilite, 'animations')]),
       ];
     },
@@ -1370,8 +1398,17 @@ export function creerFenetre(ctx) {
         sauvegarde.hidden = r.donnees.sansAuth || !r.donnees.connecte;
         interrupteurMdp.checked = r.donnees.sansAuth !== true;
         interrupteurMdp.disabled = r.donnees.modifiable !== true; // raison-78: politique-mot-de-passe
+        // Le serveur n’autorise ce choix qu’en essai sur le poste local : ailleurs, on dit pourquoi l’interrupteur est figé.
+        if (interrupteurMdp.disabled && interrupteurMdp.isConnected && !interrupteurMdp.closest('label')?.querySelector('.ios-pastille')) {
+          interrupteurMdp.before(pastilleGeree('Modifiable seulement en essai sur le poste local.'));
+        }
         if (r.donnees.sansAuth) retour.textContent = 'L’administration est ouverte sans mot de passe sur le poste local.';
       });
+      function dureeSession() {
+        const ligneDuree = ligne({ titre: 'Durée de la session', valeur: '7 jours' });
+        ligneDuree.querySelector('.ios-valeur').before(pastilleGeree('Le serveur applique cette durée fixe.'));
+        return ligneDuree;
+      }
       return [
         groupe('Mot de passe', [champLigne('Demander le mot de passe', interrupteurMdp), champLigne('Mot de passe actuel', actuel), champLigne('Nouveau mot de passe', nouveau),
           ligne({ titre: 'Changer le code d’accès', accent: true, onclick: async () => {
@@ -1384,8 +1421,7 @@ export function creerFenetre(ctx) {
         groupe(null, [lienPage(TITRES.echeances, 'echeances'),
           ...(sectionsPriveesVisibles() && moduleDisponible('airvpn') ? [lienPage(TITRES.airvpn, 'airvpn')] : [])]),
         groupe('Double authentification', [ligne({ titre: 'Codes de secours restants', controle: secours })], 'Chaque code de secours ne sert qu’une fois, si vous perdez votre téléphone.'),
-        groupe('Verrouillage automatique', [ligne({ titre: 'Durée de la session', valeur: '7 jours' })],
-          'Le serveur applique cette durée fixe.'),
+        groupe('Verrouillage automatique', [dureeSession()], 'Le serveur applique cette durée fixe.'),
         groupe('Session', [el('button', { type: 'button', classe: 'ios-ligne compte-deconnexion rouge',
           texte: 'Se déconnecter', onclick: (e) => deconnecter(e.currentTarget) })]),
       ];
@@ -1414,20 +1450,29 @@ export function creerFenetre(ctx) {
       if (bouton.isConnected) { retour.textContent = 'Déconnexion impossible. Réessayez.'; groupe.append(retour); }
     } finally { bouton.disabled = false; }
   }
+  // Carte Administrateur en tête, comme le compte de Réglages Système : elle ouvre Compte et sécurité
+  // (où se trouve « Se déconnecter »). L’interrupteur des pages privées la suit : il sert tous les jours.
+  function carteAdministrateur() {
+    const pagesPrivees = interrupteur(ctx.privees(), (v) => {
+      ctx.setPrivees(v);
+      if (sectionPrivee(courante) || courante === 'conteneurs') afficher(); else majListe();
+      racine.querySelector('.compte-bloc [role="switch"]')?.focus();
+    });
+    return el('div', { classe: 'compte-bloc' },
+      carteCompte({ connecte: true, nom: ctx.nomAdministrateur, ouvrir: () => aller('securite'), choisie: !recherche.trim() && sectionCourante() === 'securite' }),
+      groupe(null, [ligne({ pict: 'oeil', couleur: 'bleu', titre: 'Pages privées', controle: pagesPrivees })]));
+  }
   function liste() {
     const q = recherche.trim();
     const valeurs = valeursCategories(ctx.modele(), ctx.conteneursConnus().length, document.body.classList.contains('sombre'));
     const visibles = (q ? indexe : SECTIONS).filter((s) => (s.id !== 'airvpn' || moduleDisponible('airvpn')) && (!sectionPrivee(s.id) || sectionsPriveesVisibles()) && correspondRecherche(q, s.titre, s.sous, MOTS[s.id], valeurs[s.id]));
-    const groupes = [2, 3, 4, 5, 6].map((g) => {
+    const groupes = (q ? [1, 2, 3, 4, 5, 6] : [2, 3, 4, 5, 6]).map((g) => {
       const lignes = visibles.filter((s) => s.groupe === g).map((s) =>
         ligne({ pict: s.pict, couleur: s.couleur, titre: s.titre, sousTitre: s.sous,
           chevron: true, destination: s.id,
           choisie: s.id === courante || (!q && s.id === sectionCourante()), onclick: () => aller(s.id) }));
       return lignes.length ? groupe(null, lignes) : null;
     });
-    // Interrupteur d'affichage des pages privées : en tête de la liste (il sert tous les jours), pas caché dans « Code et sécurité ».
-    if (!q || correspondRecherche(q, 'Pages privées')) groupes.unshift(groupe(null, [ligne({ pict: 'oeil', couleur: 'bleu', titre: 'Pages privées',
-      controle: interrupteur(ctx.privees(), (v) => { ctx.setPrivees(v); if (sectionPrivee(courante) || courante === 'conteneurs') afficher(); else majListe(); racine.querySelector('#ios-groupes input')?.focus(); }) })]));
     // La rubrique Réseau n’est plus dans Réglages : la recherche mène à la carte du réseau de l’app Freebox.
     if (q && sectionsPriveesVisibles() && moduleDisponible('freebox') && correspondRecherche(q, 'Réseau', 'Freebox', 'appareils Wi-Fi Ethernet topologie carte branches')) {
       groupes.push(groupe(null, [ligne({ pict: 'reseau', couleur: 'violet', titre: 'Réseau', sousTitre: 'Dans Freebox', chevron: true, destination: 'freebox-reseau',
@@ -1490,7 +1535,8 @@ export function creerFenetre(ctx) {
       racine.querySelector(`.ios-detail-contenu [data-destination="${enfant}"]`)?.focus({ preventScroll: true });
     } else {
       detailOuvert = false; afficher();
-      racine.querySelector(`#ios-groupes [data-destination="${courante}"]`)?.focus({ preventScroll: true });
+      // Toute la barre latérale : Compte et sécurité s’ouvre par la carte Administrateur, hors de #ios-groupes.
+      racine.querySelector(`.ios-liste-col [data-destination="${courante}"]`)?.focus({ preventScroll: true });
     }
   }
   function afficher() {
@@ -1504,13 +1550,23 @@ export function creerFenetre(ctx) {
     champ.addEventListener('input', () => { recherche = champ.value; majListe(); });
     champ.addEventListener('keydown', (e) => {
       if (e.key !== 'ArrowDown') return;
-      e.preventDefault(); racine.querySelector('#ios-groupes button, #ios-groupes input')?.focus();
+      e.preventDefault(); racine.querySelector('.ios-liste-col button.compte-portail, #ios-groupes button')?.focus();
     });
     const colonneListe = el('nav', { classe: 'ios-liste-col', 'aria-label': 'Catégories des réglages' },
       el('div', { classe: 'ios-navigation-haut' }, el('div', { classe: 'ios-statut' }, el('b', { texte: 'Réglages Iportail' })),
         el('label', { classe: 'ios-recherche-cadre' }, pictogramme('loupe', 'rien'), champ)),
-      carteCompte({ connecte: true, nom: ctx.nomAdministrateur, action: e => deconnecter(e.currentTarget) }),
+      carteAdministrateur(),
       el('div', { classe: 'ios-liste-groupes', id: 'ios-groupes' }, liste()));
+    // Flèches haut et bas d’une rubrique à l’autre, comme la liste de Réglages Système ; Tab reste disponible.
+    colonneListe.addEventListener('keydown', (e) => {
+      // Un événement déjà traité (flèche bas depuis la recherche, qui a placé le focus sur la carte) ne doit pas avancer encore.
+      if (e.defaultPrevented || e.key !== 'ArrowDown' && e.key !== 'ArrowUp' || e.altKey || e.ctrlKey || e.metaKey) return;
+      const lignes = [...colonneListe.querySelectorAll('button.compte-portail, #ios-groupes [data-destination]')];
+      const i = lignes.indexOf(document.activeElement);
+      if (i < 0) return;
+      e.preventDefault();
+      lignes[(i + (e.key === 'ArrowDown' ? 1 : -1) + lignes.length) % lignes.length].focus();
+    });
     if (courante === 'mentions' || courante === 'credits') {
       if (informationsLegales?.page !== courante) {
         informationsLegales = { page: courante, panneau: contenuInformations(courante, { retour, parent: TITRES.informations }) };
@@ -1525,7 +1581,8 @@ export function creerFenetre(ctx) {
     }
     informationsLegales = null;
     const titre = titreCourant();
-    const contenu = el('div', { classe: 'ios-detail-contenu' + (animerDetail ? ' pousse' : '') }, ...detailAvecHero(courante));
+    const contenu = el('div', { classe: 'ios-detail-contenu' + (EN_COLONNES.has(courante) ? ' colonnes' : '') + (animerDetail ? ' pousse' : '') },
+      ...blocsDetail(courante));
     const sous = Boolean(PARENTS[courante] || courante === 'notifications' && notificationCourante || courante === 'apps' && appCourante || courante === 'conteneurs' && conteneurOuvert || courante === 'activite' && appareilActivite);
     const parent = notificationParente ? titreNotification(notificationParente, infosSupervision)
       : revenirAppDepuisNotification ? ctx.modele().apps[revenirAppDepuisNotification]?.label || 'Apps'
