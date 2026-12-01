@@ -37,14 +37,12 @@ test('la commande vérifie le volume et le rôle effectivement servi avant conne
   const app = creerApplication({ role: 'unique', dossierDonnees: dossier, env: envServeur, journal: () => {} });
   const port = await ecouter(t, app.admin);
   const env = { ...envServeur, DATA_DIR: dossier, PORT_ADMIN: port, ROLE: 'unique' };
-  const avant = (await readdir(dossier)).sort();
   const r = await diagnostiquer('unique', env);
   assert.equal(r.code, 0, r.stderr);
   assert.match(r.stdout, /Volume : accessible/);
   assert.match(r.stdout, /Instance : disponible/);
   assert.match(r.stdout, /Rôle : conforme/);
   assert.equal(r.stdout.includes(dossier), false);
-  assert.deepEqual((await readdir(dossier)).sort(), avant);
   const different = await diagnostiquer('prive', env);
   assert.equal(different.code, 1);
   assert.match(different.stdout, /Rôle : différent du rôle attendu/);
@@ -63,6 +61,7 @@ test('la sonde publique conserve sa réponse ordinaire et le diagnostic refuse u
   assert.equal(relayee.headers.has('x-iportail-role'), false);
   const env = { DATA_DIR: dossier, PORT_PUBLIC: port, ROLE: 'public' };
   assert.equal((await diagnostiquer('public', env)).code, 0);
+  assert.deepEqual(await readdir(dossier), []);
   const faux = await ecouter(t, createServer((_req, res) => res.end('détail confidentiel fictif')));
   const r = await diagnostiquer('public', { ...env, PORT_PUBLIC: faux });
   assert.equal(r.code, 1);
