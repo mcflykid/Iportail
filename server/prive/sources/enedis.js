@@ -511,7 +511,7 @@ export function creerEnedis(env, { appeler = fetch, horloge = Date.now, dossier,
   const rechargerUneFois = () => (enCours ??= recharger().finally(() => { enCours = null; }));
 
   const reprisePossible = (t) => !Number.isFinite(echec) || (rafraichirSurLecture
-    ? t - echec >= REESSAI : releveDuJour(echec) < releveDuJour(t));
+    ? t - echec >= REESSAI : dernierReleveEnedis(echec) < dernierReleveEnedis(t));
 
   async function lireEnedis() {
     await lireDisque();

@@ -143,6 +143,33 @@ test('lectures de production : les widgets réutilisent le cache hors créneaux 
     'deux jours et deux collectes, indépendamment des lecteurs');
 });
 
+test('en production, un échec à 8 h laisse le relevé de midi reprendre', async () => {
+  let t = Date.parse('2026-11-26T07:00:00Z');
+  let collectes = 0;
+  const appeler = async (url) => {
+    if (url.pathname.startsWith('/daily_consumption/')) {
+      collectes++;
+      return collectes === 1 ? new Response(null, { status: 503 })
+        : json({ meter_reading: { reading_type: { unit: 'Wh' }, interval_reading: [jour(8000, '2026-11-25')] } });
+    }
+    if (url.pathname.startsWith('/consumption_load_curve/')) return json({ meter_reading: { interval_reading: [] } });
+    if (url.pathname.startsWith('/contracts/')) return json({ customer: { usage_points: [{ contracts: {} }] } });
+    throw new Error('Chemin inattendu');
+  };
+  const lire = creerEnedis({ ENEDIS_PDL: PDL, MYELECTRICALDATA_TOKEN: JETON }, {
+    appeler, horloge: () => t, rafraichirSurLecture: false,
+  });
+  await assert.rejects(lire.initialiser(), { statut: 503 });
+
+  t = Date.parse('2026-11-26T10:59:00Z');
+  await assert.rejects(lire.actualiser(), { statut: 503 });
+  assert.equal(collectes, 1);
+
+  t = Date.parse('2026-11-26T11:00:00Z');
+  assert.deepEqual((await lire.actualiser()).jours, [{ date: '2026-11-25', wh: 8000 }]);
+  assert.equal(collectes, 2);
+});
+
 test('initialisation serveur : conserve le cache du créneau courant et rattrape un créneau manqué', async () => {
   let t = Date.parse('2026-11-26T07:30:00Z');
   const appels = [];
