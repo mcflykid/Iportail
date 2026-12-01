@@ -3,7 +3,7 @@ import { createHmac } from 'node:crypto';
 import { texteAppareil } from './appareils-riches.js';
 import {
   appelsFreebox, bandeFreebox, champsFreebox, compteursSwitch, dhcpFreebox, fibreFreebox, historiqueSwitch, idFreebox, listeFreebox,
-  maisonFreebox, playerFreebox, portsFreebox, redirectionsFreebox, relevesPortsFreebox, stationFreebox, systemeFreebox,
+  maisonFreebox, playerFreebox, portsFreebox, radioFreebox, redirectionsFreebox, relevesPortsFreebox, stationFreebox, systemeFreebox,
 } from './freebox-complements.js';
 import { adresseNative, lireJsonNatif } from './natif-http.js';
 
@@ -129,6 +129,7 @@ export function creerLecteurFreeboxNatif(env, appeler) {
   function lire(cle, options) {
     if (cle === 'resume') return lireResume();
     if (cle === 'details') return lireDetails();
+    if (cle === 'wifi-app') return lireWifiApp();
     if (cle === 'alertes') return lireAlertes();
     if (cle === 'switch-app') return lireSwitchApp(options);
     if (!Object.hasOwn(RECOLTES, cle)) return Promise.reject(new Error('Mesure Freebox inconnue'));
@@ -187,10 +188,26 @@ export function creerLecteurFreeboxNatif(env, appeler) {
 
   async function lireBornes() {
     const { r } = await optionnel('wifi/ap/');
-    return Promise.all(listeFreebox(r, 4).filter((ap) => idFreebox(ap.id)).map(async (ap) => ({
-      id: ap.id, bande: ap.config?.band ?? ap.band,
+    const cartes = new Map(listeFreebox(r, 4).filter(ap => idFreebox(ap.id)).map(ap => [ap.id, ap]));
+    return Promise.all([...cartes.values()].map(async (ap) => ({
+      id: ap.id, bande: ap.config?.band ?? ap.band, statut: ap.status, ht: ap.config?.ht,
       ...await optionnel('wifi/ap/' + ap.id + '/stations/'),
     })));
+  }
+
+  async function lireWifiApp() {
+    const bornes = await lireBornes();
+    const cartes = await Promise.all(bornes.map(async ({ id, bande, statut, ht, r, jeton }) => {
+      const { r: canaux } = statut?.state === 'active' ? await optionnel('wifi/ap/' + id + '/channel_usage/') : {};
+      const bandeRadio = bandeFreebox(bande);
+      return champsFreebox({
+        numero: id, bande: bandeRadio, ...radioFreebox(statut, bandeRadio, canaux, ht),
+        total: Array.isArray(r) ? r.length : null,
+        stations: Array.isArray(r) ? listeFreebox(r, 40).map(s =>
+          stationFreebox(s, v => texte(v, jeton, [s.mac, s.bssid]), true)) : null,
+      });
+    }));
+    return { cartes };
   }
 
   async function lirePlayers() {

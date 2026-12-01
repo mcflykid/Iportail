@@ -105,6 +105,7 @@ export function proprietaireRoute(p) {
   if (/^\/(?:admin\/api\/prive\/fichiers|(?:api\/)?partage)(?:\/|$)/.test(p)) return 'fichiers';
   if (p === '/admin/api/prive/freebox/switch') return 'freebox';
   if (p === '/admin/api/prive/maison/activite') return 'maison';
+  if (p === '/admin/api/prive/freebox/wifi') return 'freebox';
   // Les données Enedis et l’énergie Maison sont aussi lues par des widgets sans icône d’app.
   return null;
 }

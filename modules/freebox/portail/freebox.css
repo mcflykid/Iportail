@@ -55,6 +55,24 @@ body.sombre .freebox-fenetre { --fb-fond: #18181a; --fb-surface: #262628; --fb-e
 .freebox-vide,.freebox-app-statut { margin: 0; color: var(--fb-secondaire); }
 .freebox-app-statut { padding: 6px 16px; text-align: center; }
 .freebox-fenetre :focus-visible { outline: 2px solid var(--fb-accent); outline-offset: 1px; }
+.freebox-wifi { display: grid; align-content: start; gap: 12px; min-height: 0; min-width: 0; overflow: auto; }
+.freebox-radios { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,150px),1fr)); gap: 8px; }
+.freebox-radio,.freebox-station { min-width: 0; padding: 10px 12px; border-radius: 14px; background: var(--fb-surface); }
+.freebox-radio h3 { margin: 0 0 5px; font-size: 15px; }
+.freebox-wifi dl { margin: 0; font-size: 13px; }
+.freebox-wifi dl > div { display: flex; justify-content: space-between; align-items: baseline; gap: 5px; padding-block: 4px; border-top: 1px solid var(--fb-filet); }
+.freebox-wifi dt { color: var(--fb-secondaire); }
+.freebox-wifi dd { flex: 0 0 auto; max-width: 60%; margin: 0; font-variant-numeric: tabular-nums; text-align: end; overflow-wrap: anywhere; }
+.freebox-station { display: grid; grid-template-columns: auto minmax(0,1fr); align-items: center; gap: 8px; }
+.freebox-station select { max-width: 100%; justify-self: start; border: 0; border-radius: 10px; padding-inline: 8px; background: var(--fb-segment); }
+.freebox-station-mesures { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,170px),1fr)); column-gap: 12px; }
+.freebox-signal { display: inline-flex; gap: 4px; align-items: baseline; white-space: nowrap; }
+.freebox-signal > span { display: inline-flex; gap: 2px; align-items: end; }
+.freebox-signal i { width: 3px; height: 5px; border-radius: 1px; background: var(--fb-filet); }
+.freebox-signal i:nth-child(2) { height: 7px; }
+.freebox-signal i:nth-child(3) { height: 9px; }
+.freebox-signal i:nth-child(4) { height: 11px; }
+.freebox-signal i[data-remplie] { background: var(--fb-accent); }
 @container freebox (max-width: 640px) {
   .freebox-corps { grid-template-columns: minmax(0,1fr); grid-template-rows: auto minmax(0,1fr); }
   /* Sept rubriques : une seule rangée qui défile, comme les onglets d’iPadOS, au lieu de quatre rangées de boutons. */

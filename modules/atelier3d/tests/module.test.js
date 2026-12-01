@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { chmod, cp, lstat, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -39,7 +40,7 @@ async function demarrer(t, { desactive = '', omis = false, python = '/chemin-fic
   const s = app.auth.creerSession();
   const headers = { cookie: app.auth.nomCookie + '=' + s.jeton };
   return { dossierDonnees, publique: 'http://127.0.0.1:' + app.publique.address().port,
-    admin: 'http://127.0.0.1:' + app.admin.address().port, headers, csrf: app.auth.session({ headers }).csrf };
+    admin: 'http://127.0.0.1:' + app.admin.address().port, serveurAdmin: app.admin, headers, csrf: app.auth.session({ headers }).csrf };
 }
 
 test('la visionneuse Agora et sa copie vérifiée exigent une session réelle et isolent la CSP', async t => {
@@ -193,6 +194,36 @@ test('le dépôt Cloud retourne 403 si les commandes sont absentes ou à 0', asy
   }
 });
 
+test('les originaux de l’historique restent privés et l’archive est en lecture seule par défaut', async t => {
+  const { admin, publique, headers, csrf } = await demarrer(t, { env: { AUTH_DESACTIVEE: '1' } });
+  const ref = 'a'.repeat(32), original = 'b'.repeat(64);
+  const racine = route + 'historique/originaux';
+  const q = '?ref=' + ref;
+  for (const chemin of [racine + q, racine + '/telechargement' + q + '&original=' + original, assets + 'originaux.js']) {
+    assert.equal((await fetch(publique + chemin)).status, 404);
+    assert.equal((await fetch(publique + chemin, { headers })).status, 404);
+    assert.equal((await fetch(admin + chemin)).status, 401);
+  }
+  for (const chemin of [racine + q + '&url=https://exemple.invalid/a',
+    racine + '/telechargement' + q + '&original=../fictif.gcode']) {
+    assert.equal((await fetch(admin + chemin, { headers })).status, 400);
+  }
+  const autorise = { ...headers, Origin: admin, 'X-CSRF': csrf };
+  for (const [chemin, type, body] of [
+    [racine + '/depot' + q, 'application/octet-stream', 'G28'],
+    [racine + '/retirer' + q + '&original=' + original, 'application/json', '{}'],
+  ]) {
+    const poster = (origine, entetes) => fetch(origine + chemin, { method: 'POST', headers: {
+      ...entetes, 'Content-Type': type, 'X-Atelier-Fichier': 'Cube.gcode',
+    }, body });
+    assert.equal((await poster(publique, autorise)).status, 405);
+    assert.equal((await poster(admin, {})).status, 401);
+    assert.equal((await poster(admin, { ...headers, Origin: admin })).status, 403);
+    assert.equal((await poster(admin, autorise)).status, 403);
+  }
+  assert.equal((await fetch(admin + racine + '/retirer' + q + '&original=' + original, { headers })).status, 405);
+});
+
 test('socket macOS et reconnexion sans imprimante ni transmission de son ancienne clé', async t => {
   const labo = await mkdtemp('/tmp/nx-atelier-');
   const precedent = process.env.TMPDIR;
@@ -236,6 +267,35 @@ test('socket macOS et reconnexion sans imprimante ni transmission de son ancienn
         return res.end(JSON.stringify({ etat: 'indexe', reservation_liberee: true,
           reference: '5'.repeat(32), id_interne: 42, detail: 'a-exclure' }));
       }
+      const archive = '/historique/originaux';
+      const fiche = '?ref=' + 'a'.repeat(32);
+      const original = '&original=' + 'c'.repeat(64);
+      if (req.url === archive + fiche && req.method === 'GET') {
+        return res.end(JSON.stringify({ originaux: [], octets_utilises: 0 }));
+      }
+      if (req.url === archive + '/depot' + fiche && req.method === 'POST') {
+        let recu = '';
+        for await (const bloc of req) recu += bloc;
+        if (recu !== ['G90', 'G1 X3'].join(String.fromCharCode(10)) ||
+            req.headers['x-atelier-fichier'] !== 'Pi%C3%A8ce.gcode.3mf' || req.headers.cookie || req.headers['x-csrf']) {
+          res.statusCode = 400;
+          return res.end();
+        }
+        return res.end(JSON.stringify({ etat: 'archive' }));
+      }
+      if (req.url === archive + '/telechargement' + fiche + original && req.method === 'GET') {
+        res.writeHead(200, {
+          'Content-Type': 'application/octet-stream', 'Content-Length': 3,
+          'Content-Disposition': ['attachment; filename="original"', "filename*=UTF-8''Pi%C3%A8ce.gcode"].join('; '),
+        });
+        return res.end('G28');
+      }
+      if (req.url === archive + '/retirer' + fiche + original && req.method === 'POST') {
+        let recu = '';
+        for await (const bloc of req) recu += bloc;
+        if (recu !== '{}') res.statusCode = 400;
+        return res.end(JSON.stringify({ etat: 'retire' }));
+      }
       if (req.url === '/fichiers-cloud/telechargement?ref=' + 'a'.repeat(32)) {
         res.writeHead(200, {
           'Content-Type': 'application/octet-stream', 'Content-Length': 8,
@@ -266,7 +326,7 @@ test('socket macOS et reconnexion sans imprimante ni transmission de son ancienn
     }).listen(socket);
   `);
   await writeFile(lanceur, `#!/bin/sh\nexec "${process.execPath}" "${moteur}" "$3"\n`, { mode: 0o700 });
-  const { admin, publique, headers, csrf } = await demarrer(t, { python: lanceur, env: {
+  const { admin, publique, serveurAdmin, headers, csrf } = await demarrer(t, { python: lanceur, env: {
     ATELIER3D_COMMANDES: '1', ANYCUBIC_CLIENT_FILE: '/profil-fictif/client.json', ANYCUBIC_MQTT_DIR: '/mqtt-fictif',
   } });
   const reponse = await fetch(admin + route + 'etat', { headers });
@@ -298,6 +358,28 @@ test('socket macOS et reconnexion sans imprimante ni transmission de son ancienn
   const envoi = await envoyer(admin + cheminEnvoi, autorise);
   assert.equal(envoi.status, 200);
   assert.deepEqual(await envoi.json(), { etat: 'indexe', reservation_liberee: true, reference: '5'.repeat(32) });
+  const archive = admin + route + 'historique/originaux';
+  const refArchive = '?ref=' + 'a'.repeat(32), original = '&original=' + 'c'.repeat(64);
+  const lectureArchive = await fetch(archive + refArchive, { headers });
+  assert.equal(lectureArchive.status, 200);
+  assert.equal(lectureArchive.headers.get('Cache-Control'), 'private, no-store');
+  assert.deepEqual(await lectureArchive.json(), { originaux: [], octets_utilises: 0 });
+  assert.equal((await envoyer(archive + '/depot' + refArchive, { ...autorise, Origin: publique })).status, 403);
+  const archivee = await envoyer(archive + '/depot' + refArchive, { ...autorise, 'X-Atelier-Fichier': 'Pi%C3%A8ce.gcode.3mf' });
+  assert.equal(archivee.status, 200);
+  assert.deepEqual(await archivee.json(), { etat: 'archive' });
+  const octetsOriginaux = await fetch(archive + '/telechargement' + refArchive + original, { headers });
+  assert.equal(octetsOriginaux.status, 200);
+  assert.equal(octetsOriginaux.headers.get('Content-Type'), 'application/octet-stream');
+  assert.equal(octetsOriginaux.headers.get('Cache-Control'), 'private, no-store');
+  assert.match(octetsOriginaux.headers.get('Content-Disposition'), /^attachment; filename="original"/);
+  assert.equal(await octetsOriginaux.text(), 'G28');
+  const retirer = (enTetes, corps) => fetch(archive + '/retirer' + refArchive + original, {
+    method: 'POST', headers: { ...enTetes, 'Content-Type': 'application/json' }, body: JSON.stringify(corps),
+  });
+  assert.equal((await retirer({ ...headers, Origin: admin }, {})).status, 403);
+  assert.equal((await retirer(autorise, { chemin: 'fictif' })).status, 400);
+  assert.deepEqual(await (await retirer(autorise, {})).json(), { etat: 'retire' });
   const miniatureFichier = await fetch(admin + route + 'fichiers-cloud/apercu?ref=' + 'a'.repeat(32), { headers });
   assert.equal(miniatureFichier.status, 200);
   assert.equal(miniatureFichier.headers.get('Content-Type'), 'image/png');
@@ -340,6 +422,26 @@ test('socket macOS et reconnexion sans imprimante ni transmission de son ancienn
     assert.equal(reconnexion.headers.get('Cache-Control'), 'private, no-store');
     assert.deepEqual(await reconnexion.json(), { ok: true });
   }
+
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const reception = new Promise(ok => serveurAdmin.once('request', ok));
+    let envoiLent;
+    const terminerEnvoi = new Promise((ok, echec) => {
+      envoiLent = request(archive + '/depot' + refArchive, { method: 'POST', headers: {
+        ...autorise, 'Content-Length': fichier.length, 'X-Atelier-Fichier': 'Pi%C3%A8ce.gcode.3mf',
+      } }, reponse => reponse.resume().once('end', () => ok(reponse.statusCode)));
+      envoiLent.once('error', echec).write(fichier.subarray(0, 1));
+    });
+    const requeteRecue = await reception;
+    assert.equal(requeteRecue.complete, false);
+    t.mock.timers.tick(85_000);
+    assert.equal(requeteRecue.destroyed, false);
+    envoiLent.end(fichier.subarray(1));
+    assert.equal(await terminerEnvoi, 200);
+  } finally {
+    t.mock.timers.reset();
+  }
 });
 
 test('la vraie route qualifie chaque mesure et archive les valeurs après déconnexion', () => {
@@ -372,6 +474,7 @@ test('les certificats sont installés une fois, puis le lecteur est relancé seu
   const lanceur = join(labo, 'lanceur'), moteur = join(labo, 'moteur.cjs');
   const evenements = join(labo, 'evenements');
   const validation = join(labo, 'amont-disponible');
+  const finirTelechargement = join(labo, 'finir-le-telechargement');
   await writeFile(lanceur, `#!/bin/sh\nexec "${process.execPath}" "${moteur}" "$@"\n`, { mode: 0o700 });
   await writeFile(moteur, `
     const { appendFileSync, existsSync, statSync, writeFileSync } = require('node:fs');
@@ -398,6 +501,18 @@ test('les certificats sont installés une fois, puis le lecteur est relancé seu
       journal(installe ? 'lecteur avec certificats' : 'lecteur sans certificats');
       process.on('SIGTERM', () => { journal('arrêt'); process.exit(0); });
       require('node:http').createServer((req, res) => {
+        if (req.url === '/historique/originaux/telechargement?ref=' + 'a'.repeat(32) + '&original=' + 'b'.repeat(64)) {
+          res.writeHead(200, {
+            'Content-Type': 'application/octet-stream', 'Content-Length': 3,
+            'Content-Disposition': ['attachment; filename="original"', "filename*=UTF-8''Cube.gcode"].join('; '),
+          });
+          res.write('G');
+          const attente = setInterval(() => {
+            if (existsSync(${JSON.stringify(finirTelechargement)})) res.end('28');
+          }, 10);
+          res.once('close', () => clearInterval(attente));
+          return;
+        }
         if (installe && req.url === '/etat') journal('lecture avec certificats');
         res.end(JSON.stringify({ etat: 'disponible',
           mqtt: installe ? 'mqtt_connexion' : 'mqtt_certificats_absents',
@@ -415,6 +530,10 @@ test('les certificats sont installés une fois, puis le lecteur est relancé seu
   });
   const url = admin + route + 'certificats';
   const installer = () => fetch(url, { method: 'POST', headers: { ...headers, Origin: admin, 'X-CSRF': csrf } });
+  const outil = fileURLToPath(new URL('../../../outils/atelier3d-certificats.mjs', import.meta.url));
+  const installerLocalement = () => promisify(execFile)(process.execPath, [outil, '--installer'], {
+    env: { ...process.env, DATA_DIR: dossierDonnees }, timeout: 5000,
+  });
   const statut = () => fetch(url, { headers }).then(r => r.json());
   const lire = () => fetch(admin + route + 'etat', { headers }).then(r => r.json());
   assert.equal((await fetch(url)).status, 401);
@@ -429,6 +548,15 @@ test('les certificats sont installés une fois, puis le lecteur est relancé seu
   assert.equal((await fetch(admin + '/health')).status, 200);
   assert.deepEqual(await statut(), { installee_le: null, en_cours: false, etat: 'a_reinstaller' });
   assert.equal((await lire()).mqtt, 'mqtt_certificats_absents');
+  const fichier = await fetch(admin + route + 'historique/originaux/telechargement?ref=' + 'a'.repeat(32) +
+    '&original=' + 'b'.repeat(64), { headers });
+  assert.equal(fichier.status, 200);
+  assert.equal((await installer()).status, 409);
+  await assert.rejects(installerLocalement(), {
+    code: 1, stderr: 'Installation indisponible pendant une autre opération ou avec des fichiers montés.\n',
+  });
+  await writeFile(finirTelechargement, '');
+  assert.equal(await fichier.text(), 'G28');
   const echec = await installer();
   assert.equal(echec.status, 503);
   assert.deepEqual(await echec.json(), { erreur: 'Installation des certificats indisponible.' });
@@ -460,10 +588,7 @@ test('les certificats sont installés une fois, puis le lecteur est relancé seu
   assert.equal((await lire()).mqtt, 'mqtt_connexion');
   assert.match(await readFile(evenements, 'utf8'),
     /^lecteur sans certificats\ninstallation\ninstallation\narrêt\nlecteur avec certificats\nlecture avec certificats\n/);
-  const outil = fileURLToPath(new URL('../../../outils/atelier3d-certificats.mjs', import.meta.url));
-  const rapport = await promisify(execFile)(process.execPath, [outil, '--installer'], {
-    env: { ...process.env, DATA_DIR: dossierDonnees }, timeout: 5000,
-  });
+  const rapport = await installerLocalement();
   assert.equal(rapport.stderr, '');
   assert.equal(rapport.stdout.trim(), 'Matériel MQTT vérifié et rangé dans le coffre.');
   assert.doesNotMatch(await readFile(evenements, 'utf8'), /profil-fictif-atelier|octets-mqtt-fictifs/);
