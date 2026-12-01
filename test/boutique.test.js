@@ -58,6 +58,8 @@ test('une disposition déjà enregistrée conserve son widget et son app liés �
   const coffre = creerCoffre({ dossier, env });
   const variables = services.map((id) => `BOUTIQUE_${createHash('sha256').update(id).digest('hex').slice(0, 20).toUpperCase()}_TOKEN`);
   coffre.ecrireLot(variables.map((nom) => [nom, JSON.stringify({ url: 'http://127.0.0.1:1234', cle: 'acces-factice' })]));
+  const { ecrireCatalogueCoffre, MIGRATION_HP } = await import('../server/prive/catalogue-coffre.js');
+  ecrireCatalogueCoffre(coffre, dossier, { version: 1, rev: 1, installes: ['hp'], desactives: [], migrations: [MIGRATION_HP] });
   const fichierCoffre = join(dossier, 'coffre.json');
   const archiveCoffre = await readFile(fichierCoffre);
   for (const id of [...services, 'freshrss']) {

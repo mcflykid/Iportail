@@ -113,9 +113,9 @@ test('un ancien volume sert les mÃªmes fichiers et projections sous les trois rÃ
   }
   assert.deepEqual(inventaire(), [
     '.migration', '.migration/verrou.sqlite', 'actualites', 'actualites/actualites.sqlite', 'coffre.cle', 'coffre.json', 'disposition.json', 'fonds',
-    'mentions-legales.json', 'modules-catalogue.json', 'sauvegardes', 'sessions.json',
+    'mentions-legales.json', 'sauvegardes', 'sessions.json',
   ]);
-  for (const nom of ['coffre.cle', 'coffre.json', 'disposition.json', 'mentions-legales.json', 'modules-catalogue.json', 'sessions.json']) {
+  for (const nom of ['coffre.cle', 'coffre.json', 'disposition.json', 'mentions-legales.json', 'sessions.json']) {
     assert.equal(droits(join(volume, nom)), 0o600, nom);
   }
   assert.equal(droits(join(volume, '.migration')), 0o700);

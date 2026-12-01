@@ -63,3 +63,9 @@ Pour revenir à une image qui lisait les deux fichiers JSON, restaurer l’archi
 Au premier démarrage du module privé, Iportail reprend les abonnements, leur ordre, les catégories et les vues enregistrées dans le coffre. Il vérifie la copie chiffrée avant de remplacer les URL de flux dans SQLite et de nettoyer son journal. La base conserve les identifiants, les articles, les favoris et l’historique de lecture. Les redirections conservées localement sont chiffrées et se reconstruisent lors des collectes.
 
 Avant la mise à jour, sauvegardez le volume à froid. Pour revenir à une image qui lisait les URL dans SQLite, restaurez cette archive d’origine sur un autre volume selon la procédure ci-dessus. Gardez le volume récent à part. Après une réinstallation depuis le coffre, le module retrouve les abonnements et vues. La sauvegarde du volume reste nécessaire pour retrouver les anciens articles. Arrêtez le portail avant d’utiliser l’outil OPML sur ce volume.
+
+## Choix d’apps du catalogue
+
+Le démarrage privé vérifie et reprend les apps installées ou désactivées dans le coffre avant de retirer l’ancien fichier d’état. Les modifications suivantes sont chiffrées. Après une restauration, redémarrez Iportail pour appliquer ces choix. Les paquets doivent être présents dans l’image et `MODULES_DESACTIVES` reste prioritaire.
+
+En cas de retour à une image qui lisait le JSON du catalogue, restaurez une copie de la sauvegarde du volume créée avant cette reprise. Vérifiez le catalogue, les apps natives et les paquets optionnels avant de reprendre l’exploitation.

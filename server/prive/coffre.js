@@ -11,6 +11,7 @@ import { CLE_MATERIEL_ATELIER3D, validerMaterielAtelier3d } from './coffre-mater
 import { CLE_ALIAS_LUMIERES, LIMITE_ALIAS_LUMIERES, aliasEncodesValides } from './sources/maison-alias.js';
 import { REGLAGES_COFFRE_FICHIERS } from './fichiers-coffre.js';
 import { ABONNEMENTS_COFFRE, CLE_ABONNEMENTS } from './actualites-coffre.js';
+import { CATALOGUE_COFFRE, CLE_CATALOGUE } from './catalogue-coffre.js';
 
 const NOM = /^[A-Z][A-Z0-9_]{2,63}$/;
 const FLUX_CAMERA = /^CAMERA_(?!LISTE_RTSP$|FLUX_RTSP$)[A-Z][A-Z0-9_]{0,23}_RTSP$/;
@@ -26,6 +27,7 @@ const MAX_VALEURS = 200;
 export const REGLAGES_PRIVES_COFFRE = Object.freeze({
   ...REGLAGES_COFFRE_FICHIERS,
   [CLE_ABONNEMENTS]: ABONNEMENTS_COFFRE,
+  [CLE_CATALOGUE]: CATALOGUE_COFFRE,
   [CLE_ALIAS_LUMIERES]: { limite: Math.ceil(LIMITE_ALIAS_LUMIERES / 3) * 4, valider: aliasEncodesValides },
 });
 export const LIMITE_JETON_LIAISON_XBOX = 8192;
