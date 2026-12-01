@@ -268,7 +268,7 @@ test('Disques, pastilles et recherche alphabétique dans les deux thèmes', { sk
           if (!region) anomalies.push('Réglages de langue et fuseau');
           await evaluer('fenetreTemoin.fermer(false,{immediat:true})');
           await evaluer("fenetreTemoin.ouvrir('journal')");
-          await attendre('!!document.querySelector(".journal-lignes details")');
+          await attendre('!!document.querySelector(".journal-lignes button")');
           await pause(320);
           if(process.env.RECETTE_CAPTURES && [430,1280].includes(width)) {
             await mkdir(process.env.RECETTE_CAPTURES,{recursive:true});
@@ -276,14 +276,16 @@ test('Disques, pastilles et recherche alphabétique dans les deux thèmes', { sk
             await writeFile(join(process.env.RECETTE_CAPTURES,'journal-'+width+'-'+theme+'.png'),Buffer.from(capture.data,'base64'));
           }
           const journal = await evaluer(`(() => {
-            const root=document.querySelector('.journal-prive'), fiche=root.querySelector('details');
-            fiche.open=true;
+            const root=document.querySelector('.journal-prive'), bouton=root.querySelector('.journal-lignes button');
+            bouton.click();
+            const fiche=root.querySelector('dialog[open]');
             const champs=fiche.textContent;
+            fiche.close();
             const visible=!!document.querySelector('[data-destination=journal]') && root.scrollWidth<=root.clientWidth+1;
             window.pagesPriveesTemoin=false; fenetreTemoin.rafraichir();
             const masque=!document.querySelector('.journal-prive,[data-destination=journal]');
             window.pagesPriveesTemoin=true;
-            return visible && masque && champs.includes('Adresse IP') && champs.includes('Visiteur anonyme');
+            return visible && masque && champs.includes('Adresse IP') && champs.includes('Mode local sans mot de passe');
           })()`);
           if (!journal) anomalies.push('Journal privé');
           await evaluer('fenetreTemoin.fermer(false,{immediat:true})');

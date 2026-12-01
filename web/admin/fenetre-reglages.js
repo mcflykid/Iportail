@@ -36,7 +36,7 @@ const MOTS = { general: 'langue région date fuseau réinitialiser', accueil: 'i
   accessibilite: 'contraste transparence étiquettes I/O', informations: 'version conteneurs stockage',
   credits: 'licence polices photos DejaVu', mentions: 'confidentialité conditions cookies', multitache: 'fenêtres plein écran double clic dock',
   recherche: 'Spotlight suggestions recherches récentes',
-  journal: 'connexions tentatives visites ip navigateur matériel localisation historique', notifications: 'Discord alerte supervision', activite: 'temps écran appareil lumières historique durée', apparence: 'clair sombre verre icônes',
+  journal: 'connexions tentatives visites refus limitations sessions ip navigateur matériel localisation historique', notifications: 'Discord alerte supervision', activite: 'temps écran appareil lumières historique durée', apparence: 'clair sombre verre icônes',
   echeances: 'renouvellement certificat jeton domaine accès', animation: 'réduire mouvement', securite: 'mot de passe connexion double authentification pages privées administrateur se déconnecter' };
 
 function listeAlphabetique(entrees, nom, rendre) {
