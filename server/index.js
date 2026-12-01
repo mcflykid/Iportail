@@ -702,13 +702,13 @@ export function creerApplication(opts = {}) {
     const ipComplete = ipClient(req, { proxyFiable, autorises });        // pour le journal et les alertes
     const ip = cleAdresse(ipComplete);                                    // pour les compteurs : IPv6 regroupée par /64
     const ecriture = req.method !== 'GET' && req.method !== 'HEAD';
-    const vuesActualites = /^\/admin\/api\/prive\/actualites\/vues(?:\/|$)/.test(chemin);
-    if (ecriture && (vuesActualites ? req.headers.origin !== origineAdmin(req) : !memeOrigine(req))) return repondreErreur(res, 403);
+    const actualitesSensible = /^\/admin\/api\/prive\/actualites\/(?:vues|import-opml)(?:\/|$)/.test(chemin);
+    if (ecriture && (actualitesSensible ? req.headers.origin !== origineAdmin(req) : !memeOrigine(req))) return repondreErreur(res, 403);
     if (sansAuth && !connexionLocale(req)) return repondreErreur(res, 403);
     const ouvert = accesLocalSansMotDePasse(req, ecriture);
     const lireAppleTv = chemin === '/admin/api/prive/service/appletv';
     const telecommande = chemin === '/admin/api/prive/telecommande';
-    const sessionObligatoire = vuesActualites || ['/admin/api/prive/journal-connexions', '/admin/api/prive/appareils-detectes'].includes(chemin) || telecommande || lireAppleTv || /^\/admin\/api\/prive\/(?:camera|reseau|catalogue-apps|freebox\/(?:details|droits)|maison\/activite|echeances|services-supervises|notifications\/(?:centre|discord))(?:\/|$)/.test(chemin)
+    const sessionObligatoire = actualitesSensible || ['/admin/api/prive/journal-connexions', '/admin/api/prive/appareils-detectes'].includes(chemin) || telecommande || lireAppleTv || /^\/admin\/api\/prive\/(?:camera|reseau|catalogue-apps|freebox\/(?:details|droits)|maison\/activite|echeances|services-supervises|notifications\/(?:centre|discord))(?:\/|$)/.test(chemin)
       || (/^\/admin\/api\/prive\/actualites(?:\/|$)/.test(chemin) && !essaiLocal(req));
     const sessionReelle = auth.session(req, { passif: req.method === 'GET' && (chemin.startsWith('/admin/api/prive/') || chemin === '/admin/api/etat') });
     const s = sessionReelle || (ouvert && !sessionObligatoire ? { jeton: 'essai', csrf: 'essai' } : null);

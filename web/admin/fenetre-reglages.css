@@ -634,6 +634,13 @@ body.sombre .actualites-reglages :is(.ios-pied, .ios-ligne).rouge { color: #ff89
 }
 .actualites-reglages .ios-retour { border-color: color-mix(in srgb, var(--reg-secondaire), transparent 55%); }
 .actualites-reglages .ios-ligne.champ input:not(.ios-switch) { min-width: 0; color: inherit; }
+.actualites-reglages .actualites-fichier-opml { display: grid; gap: 6px; justify-content: stretch; }
+.actualites-reglages .actualites-fichier-opml input { width: 100%; max-width: 100%; min-height: 44px; }
+.actualites-reglages .actualites-fichier-opml input::file-selector-button {
+  min-height: 44px; margin-inline-end: 8px; padding-inline: 10px;
+  border: 1px solid color-mix(in srgb, var(--reg-secondaire), transparent 65%); border-radius: var(--ios-rayon-controle, 10px);
+  background: var(--reg-carte); color: inherit; font: inherit; cursor: pointer;
+}
 .actualites-reglages :is(.ios-titre, .ios-valeur) { white-space: normal; overflow-wrap: anywhere; }
 .actualites-reglages .actualites-article-apercu .ios-titre { line-height: 1.35; }
 .actualites-etat { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--reg-secondaire); }

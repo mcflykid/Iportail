@@ -100,7 +100,7 @@ function sansAdresses(valeur) {
   return sortie + valeur.slice(pos);
 }
 
-function reglesPubliques(abonnements) {
+export function reglesPubliques(abonnements) {
   const adresses = new Set(), secrets = new Set();
   for (const flux of abonnements) {
     for (const adresse of [flux.url, flux.destination]) {

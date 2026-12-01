@@ -103,18 +103,21 @@ export function abonnement(brut) {
   return { url: url.href, titre: texteBrut(brut.titre, 100) || url.hostname, categorie: /^uncategorized$/i.test(texteBrut(brut.categorie, 100)) ? '' : texteBrut(brut.categorie, 100) };   // « Uncategorized » (défaut anglais d'autres lecteurs) = sans catégorie
 }
 
-export function importerOpml(xml) {
+export function analyserOpml(xml, { bornerOccurrences = false } = {}) {
   const racine = lireXml(xml), corps = enfant(racine, 'body');
   if (racine.local !== 'opml' || !corps) throw new Error('Document OPML invalide.');
   const sources = new Map();
+  let occurrences = 0, doublonsDocument = 0;
   function parcourir(parent, categorie) {
     for (const n of parent.enfants) {
       if (n.local !== 'outline') continue;
       const titre = n.attrs.title || n.attrs.text || '';
       const url = n.attrs.xmlUrl ?? n.attrs.xmlurl;
       if (url !== undefined) {
+        if (bornerOccurrences && ++occurrences > MAX_FLUX) throw new Error('Trop de flux dans le fichier OPML.');
         const source = abonnement({ url, titre, categorie });
         if (!sources.has(source.url)) sources.set(source.url, source);
+        else doublonsDocument++;
         if (sources.size > MAX_FLUX) throw new Error('Trop de flux dans le fichier OPML.');
       } else {
         parcourir(n, [categorie, titre].filter(Boolean).join(' / ').slice(0, 100));
@@ -122,7 +125,11 @@ export function importerOpml(xml) {
     }
   }
   parcourir(corps, '');
-  return [...sources.values()];
+  return { sources: [...sources.values()], doublonsDocument };
+}
+
+export function importerOpml(xml) {
+  return analyserOpml(xml).sources;
 }
 
 export function exporterOpml(sources) {
