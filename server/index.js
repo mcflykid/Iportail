@@ -256,7 +256,7 @@ export function creerApplication(opts = {}) {
   });
   const boutique = coffre ? creerBoutique({ dossier: dossierDonnees, coffre, acces, privees, journal,
     iconeLocale: (nom) => iconesPortail.get(String(nom).toLowerCase()) ?? '/assets/icons/portail.png',
-    transport: opts.transportBoutique }) : null;
+    transport: opts.transportBoutique, reprendre: opts.reprendreConnecteurs }) : null;
   // Calendrier préchauffé (26/11/2026) : le mois en cours (fenêtre identique à celle du Calendrier : du 1er − 7 j au 1er du
   // mois suivant + 7 j) est lu au démarrage puis toutes les 3 h, pour que même la première ouverture soit immédiate.
   if (privees && !opts.sourcesPrivees && env.DEV !== '1') {
@@ -1743,7 +1743,19 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if ((env.ROLE || 'tout') !== 'public') {
     const { reserverVolume } = charger('./stockage/verrou-volume.js');
     const dossier = dossierDonneesConfigure(env);
-    const { maisonAlias } = cheminsDonnees(dossier);
+    const { catalogueSources, maisonAlias } = cheminsDonnees(dossier);
+    if (existsSync(catalogueSources)) {
+      try {
+        const exclusif = reserverVolume(dossier, true);
+        try {
+          const { reprendreConnecteurs } = charger('./prive/coffre-connecteurs.js');
+          const { creerCoffre } = charger('./prive/coffre.js');
+          reprendreConnecteurs(dossier, creerCoffre({ dossier, env, lectureStricte: true }));
+        } finally { exclusif.close(); }
+      } catch {
+        console.error('[coffre] Reprise des définitions de connecteurs interrompue. Vérifiez le volume et le coffre.');
+      }
+    }
     if (existsSync(maisonAlias)) {
       try {
         const exclusif = reserverVolume(dossier, true);
@@ -1759,7 +1771,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const verrou = reserverVolume(dossier);
     process.once('exit', () => verrou.close());
   }
-  const app = creerApplication({ env });
+  const app = creerApplication({ env, reprendreConnecteurs: false });
   const hotePublic = env.HOTE_PUBLIC || (env.DEV ? '127.0.0.1' : '0.0.0.0'), hoteAdmin = env.HOTE_ADMIN || (env.DEV ? '127.0.0.1' : '0.0.0.0');
   const portPublic = Number(env.PORT_PUBLIC || 8080), portAdmin = Number(env.PORT_ADMIN || 8081);
   console.log(`Rôle : ${app.role}`);

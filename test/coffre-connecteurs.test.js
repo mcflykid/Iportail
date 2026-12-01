@@ -1,0 +1,98 @@
+import assert from 'node:assert/strict';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { definitions } from '../server/catalogue/definitions.js';
+import { cleCoffreBoutique } from '../server/catalogue/services-retires.js';
+import { cheminsDonnees } from '../server/chemins-donnees.js';
+import { creerBoutique } from '../server/prive/boutique.js';
+import { creerCoffre } from '../server/prive/coffre.js';
+import { creerPortabiliteCoffre } from '../server/prive/coffre-portable.js';
+
+const id = 'connecteur-factice';
+const nom = 'PORTAIL_DEFINITIONS_CONNECTEURS';
+const origine = 'https://connecteur.example.test';
+const phrase = 'Phrase fictive du transfert des connecteurs';
+const token = cleCoffreBoutique(id);
+const def = { ...definitions.find(d => d.id === 'sonarr'), id, nom: 'Connecteur fictif', adresseParDefaut: origine };
+const autorisations = { BOUTIQUE_CONNECTEUR_FACTICE_URL_ORIGINES: origine };
+
+function volume(t) {
+  const dossier = mkdtempSync(join(tmpdir(), 'iportail-connecteurs-'));
+  t.after(() => rmSync(dossier, { recursive: true, force: true }));
+  const coffre = creerCoffre({ dossier, env: {} });
+  return { dossier, coffre, ouvrir: () => creerBoutique({ dossier, coffre }) };
+}
+
+test('la reprise et le transfert associent le connecteur à son origine exacte', async t => {
+  const source = volume(t);
+  const { catalogueSources } = cheminsDonnees(source.dossier);
+  mkdirSync(catalogueSources, { mode: 0o700 });
+  const fichier = join(catalogueSources, id + '.json');
+  writeFileSync(fichier, JSON.stringify(def), { mode: 0o600 });
+  source.coffre.ecrire(token, JSON.stringify({ url: origine, cle: 'cle-factice-connecteur' }));
+  const boutique = source.ouvrir();
+  assert.equal((await boutique.fiche(id)).nom, def.nom);
+  assert.ok(source.coffre.lire(nom));
+  assert.equal(existsSync(fichier), false);
+  assert.doesNotMatch(JSON.stringify(await boutique.fiche(id)), /cle-factice-connecteur/);
+
+  const { archive } = await creerPortabiliteCoffre(source.coffre, {}).exporter(phrase);
+  const cible = volume(t);
+  const sansAutorisation = await creerPortabiliteCoffre(cible.coffre, {}).apercu(archive, phrase);
+  assert.ok(sansAutorisation.conflits.includes(token));
+  const mauvaisPort = creerPortabiliteCoffre(cible.coffre, { BOUTIQUE_CONNECTEUR_FACTICE_URL_ORIGINES: origine + ':444' });
+  const refus = await mauvaisPort.apercu(archive, phrase);
+  await assert.rejects(mauvaisPort.importer(archive, phrase, refus.empreinte), /conflit/);
+  assert.deepEqual(cible.coffre.noms(), []);
+  const portable = creerPortabiliteCoffre(cible.coffre, autorisations);
+  const plan = await portable.apercu(archive, phrase);
+  assert.deepEqual(plan.conflits, []);
+  assert.deepEqual(plan.ajouts, [token, nom].sort());
+  await portable.importer(archive, phrase, plan.empreinte);
+  assert.equal((await cible.ouvrir().fiche(id)).nom, def.nom);
+  assert.deepEqual(JSON.parse(cible.coffre.lire(token)), JSON.parse(source.coffre.lire(token)));
+  assert.deepEqual((await portable.apercu(archive, phrase)).identiques, plan.ajouts);
+});
+
+test('la relecture du coffre précède le retrait des fichiers, et un lien reste exclu', async t => {
+  const source = volume(t);
+  const ailleurs = volume(t);
+  const { catalogueSources } = cheminsDonnees(source.dossier);
+  mkdirSync(catalogueSources, { mode: 0o700 });
+  const chemin = join(catalogueSources, id + '.json');
+  const fichier = Buffer.from(JSON.stringify(def));
+  writeFileSync(chemin, fichier, { mode: 0o600 });
+  const lien = join(catalogueSources, 'lien-factice.json');
+  const destination = join(ailleurs.dossier, 'fichier.json');
+  writeFileSync(destination, JSON.stringify({ ...def, id: 'lien-factice' }), { mode: 0o600 });
+  symlinkSync(destination, lien);
+  const journaux = [];
+  const boutique = creerBoutique({ dossier: source.dossier, journal: message => journaux.push(message),
+    coffre: { ...source.coffre, relireReglage: () => undefined },
+  });
+  assert.deepEqual(readFileSync(chemin), fichier);
+  await assert.rejects(boutique.fiche('lien-factice'), { statut: 404 });
+  assert.ok(journaux.some(m => m.includes('Reprise des définitions')));
+  assert.doesNotMatch(journaux.join('\n'), /connecteur\.example\.test/);
+  assert.equal((await source.ouvrir().fiche(id)).nom, def.nom);
+  assert.equal(existsSync(chemin), false);
+  assert.equal(existsSync(lien), true);
+});
+
+test('l’archive seule ne peut écarter la vérification du certificat TLS', async t => {
+  const source = volume(t);
+  const { catalogueSources } = cheminsDonnees(source.dossier);
+  mkdirSync(catalogueSources, { mode: 0o700 });
+  writeFileSync(join(catalogueSources, id + '.json'), JSON.stringify({ ...def,
+    connexion: { ...def.connexion, certificatLocal: true },
+  }), { mode: 0o600 });
+  source.ouvrir();
+  const { archive } = await creerPortabiliteCoffre(source.coffre, {}).exporter(phrase);
+  const cible = volume(t);
+  const portable = creerPortabiliteCoffre(cible.coffre, autorisations);
+  const plan = await portable.apercu(archive, phrase);
+  assert.deepEqual(plan.conflits, [nom]);
+  await assert.rejects(portable.importer(archive, phrase, plan.empreinte), /conflit/);
+});

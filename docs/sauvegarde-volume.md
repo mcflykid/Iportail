@@ -4,6 +4,8 @@ L’outil autonome `outils/sauvegarde-volume.mjs` fonctionne avec Node.js 22.16 
 
 Pour refaire une installation propre avec les accès déjà enregistrés dans le coffre, utilisez aussi [l’export portable chiffré](installation.md#réinstaller-depuis-un-export-du-coffre). Gardez une sauvegarde du volume pour reprendre l’état complet, notamment les comptes, historiques et bases SQLite. Sauvegardez séparément les montages externes et la racine Fichiers.
 
+La sauvegarde inclut les définitions de connecteurs dans le coffre et les fichiers encore présents sous `catalogue/`. Les autorisations de destination définies dans l’environnement sont à conserver avec la configuration du conteneur.
+
 ## Préparer la copie
 
 1. Arrêter les instances qui utilisent le volume, y compris les outils d’import. Le contrôle des modifications pendant la copie complète cet arrêt. Il ne rend pas cohérentes des écritures simultanées dans plusieurs fichiers.

@@ -9,6 +9,7 @@ import { conteneursAttendus, valider } from '../server/disposition.js';
 import { ACCES } from '../server/prive/acces.js';
 import { creerBoutique } from '../server/prive/boutique.js';
 import { creerCoffre } from '../server/prive/coffre.js';
+import { CLE_CONNECTEURS } from '../server/prive/coffre-connecteurs.js';
 import { definitions } from '../server/catalogue/definitions.js';
 import { iconesDock } from '../web/public/accueil-modele.js';
 
@@ -92,7 +93,7 @@ test('une disposition déjà enregistrée conserve son widget et son app liés �
     await assert.rejects(boutique.tester(id, {}), { statut: 404 });
     await assert.rejects(boutique.modifierAcces(id, {}), { statut: 404 });
   }
-  assert.deepEqual(lectures, []);
+  assert.ok(lectures.every(nom => nom === CLE_CONNECTEURS));
   await assert.rejects(boutique.lire('inexistant'), { statut: 404 });
   assert.equal(await readFile(fichier, 'utf8'), disposition);
   assert.deepEqual(await readFile(fichierCoffre), archiveCoffre);

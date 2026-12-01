@@ -4,6 +4,9 @@ import { REGLAGES_PRIVES_COFFRE } from './coffre.js';
 import { ACCES, adresseValide, VARIABLES_SALONS_DISCORD } from './acces.js';
 import { adresseRtsp } from './sources/go2rtc-embarque.js';
 import { origineAutorisee, origineService } from './sources/destinations.js';
+import { definitions } from '../catalogue/definitions.js';
+import { cleCoffreBoutique } from '../catalogue/services-retires.js';
+import { CLE_CONNECTEURS, NOM_ACCES_CONNECTEUR, destinationConnecteurAutorisee, lireConnecteurs } from './coffre-connecteurs.js';
 
 const scrypt = promisify(calculerCle);
 const FORMAT = 'iportail-coffre';
@@ -18,9 +21,9 @@ export const VARIABLES_COFFRE = Object.freeze([...Object.values(ACCES).flat().ma
 const VARIABLES_TRANSPORTABLES = new Set([...VARIABLES_COFFRE,
   'AIDOT_CONFIGURATION_TOKEN', 'FREEBOX_APP_TOKEN', 'HUE_APP_KEY', 'PSN_REFRESH_TOKEN', 'XBOX_REFRESH_TOKEN']);
 const CAMERA = /^CAMERA_[A-Z][A-Z0-9_]{0,23}_RTSP$/;
-const NOMS_DYNAMIQUES = /^(?:BOUTIQUE_[A-F0-9]{20}_TOKEN|RESEAU_NOM_[A-Z0-9_]+_KEY)$/;
+const NOMS_DYNAMIQUES = /^RESEAU_NOM_[A-Z0-9_]+_KEY$/;
 const transportable = nom => VARIABLES_TRANSPORTABLES.has(nom) || Object.hasOwn(REGLAGES_PRIVES_COFFRE, nom) ||
-  CAMERA.test(nom) || NOMS_DYNAMIQUES.test(nom);
+  CAMERA.test(nom) || NOMS_DYNAMIQUES.test(nom) || NOM_ACCES_CONNECTEUR.test(nom);
 const ADRESSES = Object.values(ACCES).flat().filter(c => c.id === 'url').map(c => c.variable);
 const SERVICES_LIES = Object.values(ACCES).flatMap(champs => {
   const variable = champs.find(c => c.id === 'url')?.variable;
@@ -35,6 +38,31 @@ let calculEnCours = false;
 const erreur = (message, statut = 400) => Object.assign(new Error(message), { statutCoffre: statut });
 const archiveInvalide = () => erreur('Phrase incorrecte ou fichier altéré.');
 const objet = valeur => valeur !== null && typeof valeur === 'object' && !Array.isArray(valeur);
+
+function accesConnecteurAutorise(env, def, valeur) {
+  let acces;
+  try { acces = JSON.parse(valeur); } catch { return false; }
+  const cles = new Set(['url', ...def.acces.map(({ id }) => id)]);
+  return objet(acces) && Object.entries(acces).every(([nom, v]) => cles.has(nom) && typeof v === 'string' &&
+    v.length <= 512 && !/[\u0000-\u001f\u007f]/.test(v)) && destinationConnecteurAutorisee(env, def.id, acces.url);
+}
+
+function preparerConnecteurs(env, coffre, valeurs, conflits) {
+  if (!Object.hasOwn(valeurs, CLE_CONNECTEURS) && !Object.keys(valeurs).some(nom => NOM_ACCES_CONNECTEUR.test(nom))) return new Map();
+  const actives = new Map(definitions.map(def => [def.id, def]));
+  let importees;
+  try {
+    for (const [id, def] of lireConnecteurs(coffre.lire(CLE_CONNECTEURS))) actives.set(id, def);
+    importees = lireConnecteurs(valeurs[CLE_CONNECTEURS]);
+  } catch { throw archiveInvalide(); }
+  for (const [id, def] of importees) {
+    const memeDefinition = JSON.stringify(actives.get(id)) === JSON.stringify(def);
+    if ((def.adresseParDefaut && !destinationConnecteurAutorisee(env, id, def.adresseParDefaut)) ||
+      (!memeDefinition && (def.connexion.certificatLocal || coffre.lire(cleCoffreBoutique(id))))) conflits.push(CLE_CONNECTEURS);
+    actives.set(id, def);
+  }
+  return new Map([...actives.values()].map(def => [cleCoffreBoutique(def.id), def]));
+}
 
 function binaire(champ, longueur) {
   if (typeof champ !== 'string') throw archiveInvalide();
@@ -112,6 +140,7 @@ export function creerPortabiliteCoffre(coffre, env) {
     const { valeurs, destinations } = contenu ?? {};
     if (!objet(valeurs) || !objet(destinations) || Object.keys(valeurs).length > 200) throw archiveInvalide();
     const ajouts = [], identiques = [], conflits = [];
+    const parAcces = preparerConnecteurs(env, coffre, valeurs, conflits);
     const choisir = nom => Object.hasOwn(valeurs, nom) ? valeurs[nom] : lire(nom);
     const originesCible = origines(valeurs, choisir);
     if (Object.keys(destinations).length !== Object.keys(originesCible).length) throw archiveInvalide();
@@ -129,6 +158,13 @@ export function creerPortabiliteCoffre(coffre, env) {
       if (!transportable(nom) || !coffre.nomValide(nom) || typeof valeur !== 'string' || !valeur || valeur !== valeur.trim()) throw archiveInvalide();
       if (Object.hasOwn(REGLAGES_PRIVES_COFFRE, nom) && !REGLAGES_PRIVES_COFFRE[nom].valider(valeur)) throw archiveInvalide();
       const precedente = lire(nom);
+      if (NOM_ACCES_CONNECTEUR.test(nom)) {
+        const def = parAcces.get(nom);
+        if (!def || !accesConnecteurAutorise(env, def, valeur)) {
+          conflits.push(nom);
+          continue;
+        }
+      }
       if (CAMERA.test(nom)) {
         let adresse;
         try { adresse = adresseRtsp(valeur); } catch { throw archiveInvalide(); }
