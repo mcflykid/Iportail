@@ -165,7 +165,7 @@ try {
         await choix.selectOption(id);
         await reglages.getByText('Imprimante sélectionnée.').waitFor();
         await choix.locator('option:checked').filter({ hasText: 'Kobra S1 · 1' }).waitFor({ state: 'attached' });
-        await activer(reglages.getByText('Compte Anycubic', { exact: true }));
+        await activer(reglages.locator('summary').filter({ hasText: /^Compte Anycubic$/ }));
         await reglages.getByLabel('Adresse e-mail').fill('scene@example.invalid');
         await reglages.getByLabel('Mot de passe Anycubic').fill('mot-de-passe-fictif');
         await activer(reglages.getByRole('button', { name: 'Associer le compte' }));
