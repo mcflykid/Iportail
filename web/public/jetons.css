@@ -61,6 +61,8 @@
   --accent: #0066cc;              /* texte et commande d’action */
   --accent-vif: #0088ff;          /* indicateur, interrupteur, remplissage sans texte */
   --sur-accent: #fff;
+  --accent-plein: #0066cc;        /* fond d’un bouton plein à texte blanc */
+  --sur-accent-plein: #fff;
   --focus: #0066cc;
   --selection: #dceaff;
   --succes: #1a7f37; --attention: #8a4b00; --erreur: #c42b1c; --info: #1f5fae; --neutre: #636366;
@@ -87,6 +89,8 @@ body[data-icones="sombre"] :where(#pages) {
   --accent: #4da3ff;
   --accent-vif: #0091ff;
   --sur-accent: #101828;
+  --accent-plein: #0a6ed1;
+  --sur-accent-plein: #fff;
   --focus: #4da3ff;
   --selection: #253754;
   --succes: #78dca0; --attention: #ffd38b; --erreur: #ff8179; --info: #a8c8ff; --neutre: #aeaeb2;
@@ -114,6 +118,7 @@ body.contraste {
   --texte-secondaire: #38383c;
   --filet-couleur: #75757b;
   --accent: #0056b3;
+  --accent-plein: #0056b3;
   --focus: #0056b3;
   --focus-largeur: 3px;
 }
@@ -124,6 +129,7 @@ body[data-icones="sombre"].contraste :where(#pages) {
   --texte-secondaire: #dddde2;
   --filet-couleur: #8e8e93;
   --accent: #9ccaff;
+  --accent-plein: #0056b3;
   --focus: #9ccaff;
 }
 
@@ -153,6 +159,7 @@ body:is(.transparence-reduite, .contraste) :where(#pages) {
     --fond-app: Canvas; --fond-navigation: Canvas; --surface: Canvas; --surface-elevee: Canvas; --remplissage: ButtonFace;
     --texte-principal: CanvasText; --texte-secondaire: CanvasText; --texte-tertiaire: GrayText;
     --filet-couleur: GrayText; --contour-fort: ButtonText; --accent: LinkText; --accent-vif: Highlight; --sur-accent: HighlightText;
+    --accent-plein: ButtonText; --sur-accent-plein: ButtonFace;
     --focus: Highlight; --selection: Highlight;
     --carte-opaque: Canvas; --carte-verre: Canvas; --commande-opaque: ButtonFace; --commande-verre: ButtonFace;
   }
@@ -172,9 +179,9 @@ body.sombre :where(.maison-fenetre, .actualites-fenetre, .cal-fenetre, .fichiers
   --ios-secondaire: var(--texte-secondaire);
   --ios-texte-secondaire: var(--texte-secondaire);
   --ios-filet: var(--filet-couleur);
-  --ios-accent: var(--accent-vif);
+  --ios-accent: var(--accent);
   --ios-accent-action: var(--accent);
-  --ios-accent-plein: var(--accent);
+  --ios-accent-plein: var(--accent-plein);
   --ios-selection: var(--remplissage);
   --ios-rouge: var(--erreur-vif);
   --ios-rouge-texte: var(--erreur);
