@@ -214,7 +214,7 @@ try {
           }
           if (requete.method() === 'GET' && action === 'certificats') {
             return route.fulfill({ json: { installee_le: certificats, en_cours: false,
-              ...(!certificats && { etat: 'a_reinstaller' }) } });
+              ...(!certificats && { etat: 'a_reinstaller', cause: 'droits_dossier' }) } });
           }
           if (requete.method() === 'GET' && lecteurEnPanne) return route.fulfill({ status: 503 });
           if (requete.method() === 'GET') return route.fulfill({ json: {
@@ -407,7 +407,7 @@ try {
         const declencher = cible => width < 1000 ? cible.tap() : cible.press('Enter');
         const recuperer = page.getByRole('button', { name: 'Récupérer les certificats', exact: true });
         await recuperer.waitFor();
-        await page.getByRole('status').filter({ hasText: 'Certificats MQTT à réinstaller.' }).waitFor();
+        await page.getByRole('status').filter({ hasText: 'Droits du dossier trop ouverts. Matériel MQTT historique non repris.' }).waitFor();
         assert.equal(await recuperer.evaluate(n => n.getBoundingClientRect().height >= 44), true);
         await declencher(recuperer);
         await page.getByRole('status').filter({ hasText: 'Récupération des certificats en cours' }).waitFor();

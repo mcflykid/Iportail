@@ -8,6 +8,7 @@ import { CERTIFICATS_MQTT, LIMITE_FICHIER_MATERIEL, LIMITE_MATERIEL_ATELIER3D, e
   empreinteMateriel, lireFichierMateriel, validerMaterielAtelier3d } from '../../server/prive/coffre-materiel-atelier3d.js';
 
 const preparateur = fileURLToPath(new URL('./outils/preparer-materiel-client.py', import.meta.url));
+export const DROITS_MATERIEL_HISTORIQUE = 'droits_dossier';
 
 export function cheminsMateriel(dossierDonnees, env) {
   const chemins = cheminsDonnees(dossierDonnees);
@@ -20,7 +21,10 @@ export function cheminsMateriel(dossierDonnees, env) {
 function lireDossier(dossier) {
   try {
     const stat = lstatSync(dossier);
-    if (!stat.isDirectory() || (stat.mode & 0o022)) throw new Error('Dossier du matériel non confiné');
+    if (!stat.isDirectory()) throw new Error('Dossier du matériel non confiné');
+    if (stat.mode & 0o022) {
+      throw Object.assign(new Error('Dossier du matériel non confiné'), { code: DROITS_MATERIEL_HISTORIQUE });
+    }
     return stat;
   } catch (e) {
     if (e.code === 'ENOENT') return null;

@@ -11,7 +11,8 @@ import { repondreJson, repondreErreur, lireJson } from '../../server/securite.js
 import { ACTIONS_FILAMENT, ACTIONS_REGLAGE_ACE, choixBobineAdmis, ControleCommandes, emplacementAdmis, LANCEMENTS, SAISIES } from './commandes.mjs';
 import { SDK_AGORA, servirCameraAgora, VISIONNEUSE_AGORA } from './camera-agora.mjs';
 import { decrireReleve, FRAICHEUR_S } from './qualite.mjs';
-import { cheminsMateriel, materialiserPourLecteur, migrerMateriel, telechargerMateriel } from './materiel-client.mjs';
+import { cheminsMateriel, DROITS_MATERIEL_HISTORIQUE, materialiserPourLecteur, migrerMateriel,
+  telechargerMateriel } from './materiel-client.mjs';
 import { ouvrirInstallationLocale } from './installation-locale.mjs';
 import { CERTIFICATS_MQTT } from '../../server/prive/coffre-materiel-atelier3d.js';
 
@@ -193,15 +194,20 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
     PYTHONNOUSERSITE: '1',
   });
   let enfant, fin, demarrage, installation, ferme = false, reessai = 0, ecritures = 0, transfertCloud = false, envoiCloud = false, gestionCloud = false;
-  let relance, canalInstallation, cameraContactee = false, migrationRefusee = false;
+  let relance, canalInstallation, cameraContactee = false, refusMigration = null;
 
   function migrer() {
     try {
       migrerMateriel(cheminsMateriel(dossierDonnees, env), coffreAtelier3d);
-      migrationRefusee = false;
-    } catch {
-      migrationRefusee = true;
-      journal('[atelier3d] Migration du matériel client indisponible. Les fichiers non vérifiés sont conservés.');
+      refusMigration = null;
+    } catch (e) {
+      const droits = e?.code === DROITS_MATERIEL_HISTORIQUE;
+      const cause = droits ? DROITS_MATERIEL_HISTORIQUE : 'migration_indisponible';
+      if (refusMigration !== cause) {
+        journal(droits ? '[atelier3d] Droits du dossier trop ouverts. Matériel MQTT historique non repris.'
+          : '[atelier3d] Migration du matériel client indisponible. Les fichiers non vérifiés sont conservés.');
+      }
+      refusMigration = cause;
     }
   }
 
@@ -522,6 +528,7 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
       return canalInstallation;
     },
     suspendre: arreter,
+    diagnosticMigrationMqtt: () => refusMigration === DROITS_MATERIEL_HISTORIQUE ? refusMigration : null,
     accepte: chemin => LECTURES.has(chemin) || ECRITURES.has(chemin),
     async servir(req, res, url, contexte) {
       res.setHeader('Cache-Control', cache['Cache-Control']);
@@ -629,7 +636,8 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
         if (req.method === 'GET') {
           const date = await dateCertificats();
           return repondreJson(res, 200, { installee_le: date, en_cours: Boolean(installation),
-            ...(!date && migrationRefusee && { etat: 'a_reinstaller' }),
+            ...(!date && refusMigration && { etat: 'a_reinstaller' }),
+            ...(!date && refusMigration === DROITS_MATERIEL_HISTORIQUE && { cause: refusMigration }),
           }, cache);
         }
         if (req.headers['transfer-encoding'] || Number(req.headers['content-length'] || 0) !== 0) {
