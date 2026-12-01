@@ -11,6 +11,20 @@ export function dossierDonneesConfigure(env, defaut = DOSSIER_LOCAL) {
 export const DOSSIER_MIGRATION = '.migration';
 export const MARQUEUR_STOCKAGE = 'stockage.json';
 export const VERSION_STOCKAGE = 1;
+
+export function activationRangement(env) {
+  const choix = env.IPORTAIL_RANGEMENT;
+  if (choix === undefined || choix === '') return false;
+  if (choix === 'v' + VERSION_STOCKAGE) return true;
+  throw new Error('IPORTAIL_RANGEMENT invalide. Utilisez v1 ou laissez le réglage vide.');
+}
+
+export function verifierRangementDemarrage(env, role, volume) {
+  if (activationRangement(env) && role !== 'public' && !lireRangement(volume)) {
+    throw new Error('Démarrage suspendu : terminez la préparation du rangement v1.');
+  }
+}
+
 export const DOSSIER_V1 = 'v1';
 export const GENERATION = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 
