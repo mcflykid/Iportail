@@ -95,13 +95,50 @@ export async function prowlarr(json) {
 
 const lireMesure = (promesse, transformer) => promesse.then(transformer).catch(() => null);
 
+async function compterEpisodesManquants(json, series) {
+  let total = 0;
+  const aVerifier = [];
+  for (const serie of series) {
+    if (typeof serie?.monitored !== 'boolean') throw new Error('Série Sonarr illisible');
+    if (!serie.monitored) continue;
+    const { totalEpisodeCount, episodeCount, episodeFileCount } = serie.statistics ?? {};
+    // Dans Sonarr v3/v4, episodeCount compte les épisodes avec fichier, ou surveillés et diffusés.
+    // S'il couvre toute la série, on connaît le total sans lire la liste des épisodes.
+    if (Number.isSafeInteger(totalEpisodeCount) && Number.isSafeInteger(episodeFileCount)
+      && episodeFileCount >= 0 && (totalEpisodeCount === episodeFileCount
+        || totalEpisodeCount === episodeCount && episodeFileCount <= totalEpisodeCount)) {
+      total += totalEpisodeCount - episodeFileCount;
+    } else {
+      aVerifier.push(compteur(serie.id));
+    }
+  }
+
+  for (let i = 0; i < aVerifier.length; i += 4) {
+    const comptes = await Promise.all(aVerifier.slice(i, i + 4).map(async (id) => {
+      const episodes = liste(await json('/api/v3/episode?seriesId=' + id));
+      return episodes.reduce((nombre, episode) => {
+        if (episode?.hasFile === true || episode?.monitored === false) return nombre;
+        if (episode?.hasFile === false && episode?.monitored === true) return nombre + 1;
+        throw new Error('Épisode Sonarr illisible');
+      }, 0);
+    }));
+    total += comptes.reduce((somme, compte) => somme + compte, 0);
+  }
+  return total;
+}
+
 export async function sonarr(json) {
-  const [recherches, attente, series] = await Promise.all([
+  const series = lireMesure(json('/api/v3/series'), liste);
+  const [recherches, manquants, attente, bibliotheque] = await Promise.all([
+    // Recherché : Wanted > Missing compte les épisodes surveillés et diffusés, sans fichier.
     lireMesure(json('/api/v3/wanted/missing' + PAGINATION), (v) => compteur(v?.totalRecords)),
+    // Manquant : même principe que Radarr, sans condition de diffusion.
+    lireMesure(series, (v) => v && compterEpisodesManquants(json, v)),
+    // En attente : nombre de lignes de la file. Séries : taille de la bibliothèque.
     lireMesure(json('/api/v3/queue' + PAGINATION), (v) => compteur(v?.totalRecords)),
-    lireMesure(json('/api/v3/series'), (v) => liste(v).length),
+    series,
   ]);
-  return [['Recherché', recherches], ['En attente', attente], ['Séries', series]];
+  return [['Recherché', recherches], ['Manquant', manquants], ['En attente', attente], ['Séries', bibliotheque?.length ?? null]];
 }
 
 function compterFilms(films) {

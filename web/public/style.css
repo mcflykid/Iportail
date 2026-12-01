@@ -2032,6 +2032,7 @@ button.notification-annonce { align-items: start; }
 .prive-carte.conteneur.carte-riche .metriques.metriques-service.riche-mesures > .metrique { padding: 3px 4px; }
 .prive-carte.conteneur.carte-riche .metriques.metriques-service.riche-mesures > .metrique > b { font-size: 13px; }
 .prive-carte.conteneur.carte-riche.haut .metriques.metriques-service.riche-mesures > .metrique > b { font-size: 16px; }
+.prive-carte.conteneur.carte-sonarr.haut .metriques.metriques-service.riche-mesures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
 .riche-duo { display: grid; flex: 1; min-height: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .riche-section { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; padding: 5px 7px; border-radius: var(--tuile-rayon); background: var(--tuile-fond); }

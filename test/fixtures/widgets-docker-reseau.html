@@ -17,7 +17,7 @@
   const synchroniser = () => new Promise((resolve) => setTimeout(resolve, 0));
   const refresh = [];
   const compteurs = {
-    sonarr: [['Recherché', 0], ['En attente', null], ['Séries', 7]],
+    sonarr: [['Recherché', 0], ['Manquant', 3], ['En attente', null], ['Séries', 7]],
     radarr: [['Recherché', 1], ['Manquant', 3], ['En attente', 0], ['Films', 9]],
   };
   let releve = base;
@@ -77,13 +77,13 @@
   }
 
   const libellesReseau = ['↓ RX', '↑ TX'];
-  const rendreAbsences = (libelles, valeurs) => libellesReseau.map((libelle) => valeurs[libelles.indexOf(libelle)] ?? '–');
+  const rendreAbsences = (libelles, valeurs, vide = '–') => libellesReseau.map((libelle) => valeurs[libelles.indexOf(libelle)] ?? vide);
   const serviceVisible = (carte) => carte.querySelector('.metriques-service');
   function verifierService(carte, nom) {
     const grille = serviceVisible(carte);
     const cellules = [...grille.children];
     verifier(cellules.map((n) => n.querySelector('.lib').textContent).join('|') === compteurs[nom].map(([l]) => l).join('|'), nom + ' : compteurs Homepage');
-    verifier(cellules.map((n) => n.querySelector('b').textContent).join('|') === compteurs[nom].map(([, v]) => v ?? '–').join('|'), nom + ' : zéro et donnée absente');
+    verifier(cellules.map((n) => n.querySelector('b').textContent).join('|') === compteurs[nom].map(([, v]) => v ?? (nom === 'sonarr' ? '—' : '–')).join('|'), nom + ' : zéro et donnée absente');
     verifier(!carte.textContent.includes('Disque libre'), nom + ' : aucun disque libre');
     for (const n of grille.querySelectorAll('.lib, b')) {
       verifier(n.scrollWidth <= n.clientWidth + 1 && n.scrollHeight <= n.clientHeight + 1, nom + ' : texte tronqué ' + n.textContent);
@@ -152,12 +152,14 @@
           verifier(!carte.querySelector('header').textContent.toLowerCase().includes(statut.toLowerCase()), 'État visible répété : ' + statut);
         }
         for (const { service, petit, moyen, grand, sansDocker, petitSansDocker } of services) {
-          verifierCarte(petit, libellesReseau, ['–', '–'], service + ' petit');
-          verifierCarte(moyen, libellesReseau, ['–', '–'], service + ' moyen');
-          verifierCarte(grand, [], [], service + ' grand');
-          verifier(!serviceVisible(petit) && !serviceVisible(grand), service + ' : compteurs réservés au moyen avec Docker');
-          verifier(grand.textContent.includes('File en cours') && grand.textContent.includes('Sorties sur 7 jours'), service + ' : listes du grand');
+          const sonarr = service === 'sonarr', vide = sonarr ? '—' : '–';
+          verifierCarte(petit, libellesReseau, [vide, vide], service + ' petit');
+          verifierCarte(moyen, libellesReseau, [vide, vide], service + ' moyen');
+          verifierCarte(grand, sonarr ? libellesReseau : [], sonarr ? [vide, vide] : [], service + ' grand');
+          verifier(!serviceVisible(petit), service + ' : mesures du conteneur en petit');
           verifierService(moyen, service);
+          if (sonarr) verifierService(grand, service);
+          else verifier(!serviceVisible(grand) && grand.textContent.includes('File en cours') && grand.textContent.includes('Sorties sur 7 jours'), service + ' : listes du grand');
           verifierService(sansDocker, service);
           verifier(!sansDocker.querySelector('.mesures-conteneur'), service + ' : aucune mesure Docker inventée');
           verifier(!petitSansDocker.querySelector('.metriques') && petitSansDocker.textContent.includes('En service'),
@@ -181,10 +183,12 @@
           refresh.forEach((action) => action());
           await synchroniser();
           verifier(document.activeElement === bouton, 'Focus perdu au rafraîchissement');
-          for (const { petit, moyen, grand } of services) {
-            verifierCarte(petit, libellesReseau, rendreAbsences(libelles, valeurs), 'Service en petit');
-            verifierCarte(moyen, libellesReseau, rendreAbsences(libelles, valeurs), 'Service en moyen');
-            verifierCarte(grand, libelles, valeurs, 'Service en grand');
+          for (const { service, petit, moyen, grand } of services) {
+            const sonarr = service === 'sonarr';
+            const complets = rendreAbsences(libelles, valeurs, sonarr ? '—' : '–');
+            verifierCarte(petit, libellesReseau, complets, 'Service en petit');
+            verifierCarte(moyen, libellesReseau, complets, 'Service en moyen');
+            verifierCarte(grand, sonarr ? libellesReseau : libelles, sonarr ? complets : valeurs, 'Service en grand');
           }
           for (const { petit, debit, cumul } of formats) {
             verifierCarte(debit, petit ? libellesReseau : libelles, petit ? rendreAbsences(libelles, valeurs) : valeurs, 'Débit rafraîchi');

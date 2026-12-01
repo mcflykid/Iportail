@@ -125,9 +125,10 @@ for (const theme of ['clair', 'sombre']) {
     const contexte = [theme, service, w + '×' + h, cellule].join(' · ');
     verifie(bloc(n)?.children.length === (service === 'cloudflared' ? 2 : 4), contexte + ' · mesures Docker');
     const arr = ['sonarr', 'radarr'].includes(service);
-    verifie(Boolean(serviceVisible(n)) === (w >= 4 && (!arr || h === 2)), contexte + ' · mesures service');
+    const compteursArr = service === 'sonarr' || arr && h === 2;
+    verifie(Boolean(serviceVisible(n)) === (w >= 4 && (!arr || compteursArr)), contexte + ' · mesures service');
     verifie(n.querySelector('.badge-etat')?.getAttribute('aria-label') === (service === 'cloudflared' ? 'En cours' : 'Sain'), contexte + ' · pastille');
-    if (arr && h === 2 && serviceVisible(n)) {
+    if (compteursArr && serviceVisible(n)) {
       verifie(bloc(n).getBoundingClientRect().bottom <= serviceVisible(n).getBoundingClientRect().top + 1, contexte + ' · Docker puis service');
     } else if (w >= 4 && bloc(n) && serviceVisible(n)) {
       verifie(Boolean(serviceVisible(n).compareDocumentPosition(bloc(n)) & Node.DOCUMENT_POSITION_FOLLOWING), contexte + ' · service puis Docker');
@@ -146,11 +147,11 @@ for (const theme of ['clair', 'sombre']) {
   }
 }
 for (const { cadre } of cartes.filter(({ service, w, h }) =>
-  ['sonarr', 'radarr'].includes(service) && w === 4 && h === 2)) {
+  w === 4 && (service === 'sonarr' || service === 'radarr' && h === 2))) {
   const carte = cadre.firstElementChild;
   const radarr = carte.querySelector('h3').textContent.trim() === 'Radarr';
   const libelles = [...carte.querySelectorAll('.riche-mesures .lib')].map((n) => n.textContent);
-  const attendus = radarr ? ['Recherché', 'Manquant', 'En attente', 'Films'] : ['Recherché', 'En attente', 'Séries'];
+  const attendus = radarr ? ['Recherché', 'Manquant', 'En attente', 'Films'] : ['Recherché', 'Manquant', 'En attente', 'Séries'];
   verifie(libelles.join('|') === attendus.join('|'), 'Compteurs Homepage · ' + carte.querySelector('h3').textContent);
   verifie(!carte.textContent.includes('Disque libre'), 'Sans disque libre');
 }
@@ -158,7 +159,7 @@ verifie(!serviceVisible(sonarrService) && bloc(sonarrService)?.children.length =
 verifie(bloc(sonarrDocker)?.children.length === 4 && !serviceVisible(sonarrDocker), 'Conteneur seulement dans le catalogue');
 if (bloc(sonarrDebit)) verifie(valeurs(sonarrDebit).slice(2).join('|') === '9,6 Ko/s|3,2 Ko/s', 'Débits Docker formatés');
 const sonarrMoyen = cartes.find((c) => c.service === 'sonarr' && c.w === 4 && c.h === 2).cadre.firstElementChild;
-if (bloc(sonarrMoyen)) verifie(valeurs(sonarrMoyen).join('|') === '1,1 %|410 Mo|177,6 Mo|73,6 Mo', 'CPU, RAM et cumuls formatés');
+if (bloc(sonarrMoyen)) verifie(valeurs(sonarrMoyen).join('|') === '1,1 %|410 Mo|9,6 Ko/s|3,2 Ko/s', 'CPU, RAM et débits formatés');
 verifie(!bloc(synology) && Boolean(serviceVisible(synology)), 'Appareil sans Docker');
 verifie(Boolean(bloc(plex) && serviceVisible(plex)), 'Catalogue standard');
 verifie(!bloc(sansDocker) && Boolean(serviceVisible(sansDocker)), 'Service sans conteneur associé');
@@ -173,13 +174,13 @@ Date.now = () => horloge() + 21_000;
 pannes.docker = true;
 const sansDockerTemporaire = cas('sonarr', {});
 await pause(60);
-verifie(bloc(sansDockerTemporaire)?.textContent.includes('–') && Boolean(serviceVisible(sansDockerTemporaire)), 'Panne Docker isolée');
+verifie(bloc(sansDockerTemporaire)?.textContent.includes('—') && Boolean(serviceVisible(sansDockerTemporaire)), 'Panne Docker isolée');
 Date.now = () => horloge() + 42_000;
 pannes.docker = false;
 pannes.service = true;
 const sansService = cas('sonarr', {});
 await pause(60);
-verifie(bloc(sansService)?.children.length === 4 && sansService.textContent.includes('Service indisponible'), 'Panne du service isolée');
+verifie(bloc(sansService)?.children.length === 4 && [...sansService.querySelectorAll('.riche-mesures b')].map((n) => n.textContent).join('|') === '—|—|—|—', 'Panne du service isolée');
 arreterMinuteurs();
 Date.now = horloge;
 
