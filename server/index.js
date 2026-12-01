@@ -670,6 +670,7 @@ export function creerApplication(opts = {}) {
     if (!o) return true;                                   // requête non navigateur ou même origine sans en-tête
     try { const u = new URL(o); return u.host === req.headers.host && u.protocol === (cookieSecurise ? 'https:' : u.protocol); } catch { return false; }
   };
+  const origineAdmin = (req) => (cookieSecurise || req.socket.encrypted ? 'https://' : 'http://') + req.headers.host;
 
   // Mesure logique des fichiers du dossier de données, sans ouvrir leur contenu.
   async function espaceDonnees() {
@@ -701,12 +702,13 @@ export function creerApplication(opts = {}) {
     const ipComplete = ipClient(req, { proxyFiable, autorises });        // pour le journal et les alertes
     const ip = cleAdresse(ipComplete);                                    // pour les compteurs : IPv6 regroupée par /64
     const ecriture = req.method !== 'GET' && req.method !== 'HEAD';
-    if (ecriture && !memeOrigine(req)) return repondreErreur(res, 403);
+    const vuesActualites = /^\/admin\/api\/prive\/actualites\/vues(?:\/|$)/.test(chemin);
+    if (ecriture && (vuesActualites ? req.headers.origin !== origineAdmin(req) : !memeOrigine(req))) return repondreErreur(res, 403);
     if (sansAuth && !connexionLocale(req)) return repondreErreur(res, 403);
     const ouvert = accesLocalSansMotDePasse(req, ecriture);
     const lireAppleTv = chemin === '/admin/api/prive/service/appletv';
     const telecommande = chemin === '/admin/api/prive/telecommande';
-    const sessionObligatoire = ['/admin/api/prive/journal-connexions', '/admin/api/prive/appareils-detectes'].includes(chemin) || telecommande || lireAppleTv || /^\/admin\/api\/prive\/(?:camera|reseau|catalogue-apps|freebox\/(?:details|droits)|maison\/activite|echeances|services-supervises|notifications\/(?:centre|discord))(?:\/|$)/.test(chemin)
+    const sessionObligatoire = vuesActualites || ['/admin/api/prive/journal-connexions', '/admin/api/prive/appareils-detectes'].includes(chemin) || telecommande || lireAppleTv || /^\/admin\/api\/prive\/(?:camera|reseau|catalogue-apps|freebox\/(?:details|droits)|maison\/activite|echeances|services-supervises|notifications\/(?:centre|discord))(?:\/|$)/.test(chemin)
       || (/^\/admin\/api\/prive\/actualites(?:\/|$)/.test(chemin) && !essaiLocal(req));
     const sessionReelle = auth.session(req, { passif: req.method === 'GET' && (chemin.startsWith('/admin/api/prive/') || chemin === '/admin/api/etat') });
     const s = sessionReelle || (ouvert && !sessionObligatoire ? { jeton: 'essai', csrf: 'essai' } : null);
@@ -1507,7 +1509,7 @@ export function creerApplication(opts = {}) {
             const session = auth.session(req, { passif: true });
             if (!session) return repondreErreur(res, 401);
             if (!['HEAD', 'GET'].includes(req.method)) {
-              const origine = (cookieSecurise || req.socket.encrypted ? 'https://' : 'http://') + req.headers.host;
+              const origine = origineAdmin(req);
               if (!['POST', 'DELETE', 'PUT', 'PATCH'].includes(req.method) || req.headers.origin !== origine) return repondreErreur(res, 403);
               if (!egalSansFuite(req.headers['x-csrf'] || '', session.csrf)) return repondreErreur(res, 403);
             }

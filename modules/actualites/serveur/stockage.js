@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -8,7 +8,12 @@ import { LONGUEUR_RESUME, motifRecherche, normaliserRecherche, termeRecherche } 
 const RETENTION = 90 * 86400_000;
 const ARCHIVAGE = 30 * 86400_000;
 const FILTRES = { tous: '1', 'non-lus': 'a.lu = 0', favoris: 'a.favori = 1' };
+const MAX_VUES = 20;
 const SCHEMA = `
+CREATE TABLE IF NOT EXISTS vues (
+  id TEXT PRIMARY KEY, nom TEXT NOT NULL, filtre TEXT NOT NULL, source INTEGER,
+  categorie TEXT, recherche TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS flux (
   id INTEGER PRIMARY KEY, url TEXT UNIQUE NOT NULL, titre TEXT NOT NULL, categorie TEXT NOT NULL,
   visible INTEGER NOT NULL DEFAULT 1, etag TEXT, modifie TEXT, destination TEXT,
@@ -46,15 +51,19 @@ CREATE TRIGGER IF NOT EXISTS articles_recherche_modification AFTER UPDATE OF tit
 END;
 `;
 
-function filtre(options, maintenant, fixe = '', index = '') {
+function validerFiltres(options) {
   const { filtre = 'tous', source, categorie, recherche } = options;
   if (!Object.hasOwn(FILTRES, filtre) || (source !== undefined && (!Number.isSafeInteger(source) || source < 1)) ||
       (categorie !== undefined && (typeof categorie !== 'string' || categorie.length > 100))) throw erreur(400);
+  return { filtre, source, categorie, terme: termeRecherche(recherche) };
+}
+
+function filtre(options, maintenant, fixe = '', index = '') {
+  const { filtre, source, categorie, terme } = validerFiltres(options);
   const conditions = [FILTRES[filtre], 'f.visible = 1', 'COALESCE(c.masquee, 0) = 0', '((f.supprime IS NULL AND a.date >= ?) OR f.supprime > ?)'];
   const params = [maintenant - RETENTION, maintenant - ARCHIVAGE];
   if (source !== undefined) { conditions.push('a.flux = ?'); params.push(source); }
   if (categorie !== undefined) { conditions.push('f.categorie = ?'); params.push(categorie); }
-  const terme = termeRecherche(recherche);
   if ([...terme].length >= 3) {
     conditions.push('a.rowid IN (SELECT rowid FROM articles_recherche WHERE articles_recherche MATCH ?)');
     params.push('"' + terme.replaceAll('"', '""') + '"');
@@ -73,6 +82,17 @@ function filtre(options, maintenant, fixe = '', index = '') {
 const champsArticle = `a.id, a.titre, a.lien, a.date, a.image, a.lu, a.favori, f.id AS sourceId, f.titre AS source, f.categorie, f.supprime IS NOT NULL AS archive`;
 const presenter = (r) => ({ ...r, lu: Boolean(r.lu), favori: Boolean(r.favori), archive: Boolean(r.archive) });
 export const erreur = (statut, message = 'Actualités indisponibles.') => Object.assign(new Error(message), { statut });
+
+function champsValides(valeur, autorises) {
+  return valeur && typeof valeur === 'object' && !Array.isArray(valeur)
+    && Object.keys(valeur).every((cle) => autorises.includes(cle));
+}
+
+function nomVue(nom) {
+  if (typeof nom !== 'string' || nom.length > 60 || /\p{Cc}/u.test(nom) || !nom.trim())
+    throw erreur(400, 'Indiquez un nom de 1 à 60 caractères.');
+  return nom.trim();
+}
 
 export function ouvrirStockage(dossier, horloge) {
   const rep = join(dossier, 'actualites');
@@ -153,7 +173,43 @@ export function ouvrirStockage(dossier, horloge) {
     db.exec('DELETE FROM categories WHERE nom NOT IN (SELECT categorie FROM flux)');
   }
 
+  function vues(db) {
+    return db.prepare('SELECT * FROM vues ORDER BY rowid LIMIT ?').all(MAX_VUES)
+      .map(({ id, nom, filtre, source, categorie, recherche }) => ({
+        id, nom, filtres: { filtre, recherche, ...(source !== null && { source }), ...(categorie !== null && { categorie }) },
+      }));
+  }
+
   return {
+    vues: () => avecBase(vues),
+    ajouterVue(valeur) {
+      if (!champsValides(valeur, ['nom', 'filtres']) || !champsValides(valeur.filtres, ['filtre', 'source', 'categorie', 'recherche']))
+        throw erreur(400);
+      const nom = nomVue(valeur.nom);
+      const { filtre, source, categorie } = validerFiltres(valeur.filtres);
+      const recherche = valeur.filtres.recherche?.trim() ?? '';
+      return transaction((db) => {
+        const resultat = db.prepare(`INSERT INTO vues (id, nom, filtre, source, categorie, recherche)
+          SELECT ?, ?, ?, ?, ?, ? WHERE (SELECT count(*) FROM vues) < ?`)
+          .run(randomUUID().replaceAll('-', ''), nom, filtre, source ?? null, categorie ?? null, recherche, MAX_VUES);
+        if (!resultat.changes) throw erreur(409, 'Vous avez déjà 20 vues enregistrées.');
+        return vues(db);
+      });
+    },
+    renommerVue(id, valeur) {
+      if (!champsValides(valeur, ['nom'])) throw erreur(400);
+      const nom = nomVue(valeur.nom);
+      return transaction((db) => {
+        if (!db.prepare('UPDATE vues SET nom = ? WHERE id = ?').run(nom, id).changes) throw erreur(404);
+        return vues(db);
+      });
+    },
+    supprimerVue(id) {
+      return transaction((db) => {
+        if (!db.prepare('DELETE FROM vues WHERE id = ?').run(id).changes) throw erreur(404);
+        return vues(db);
+      });
+    },
     abonner(bruts) {
       if (!Array.isArray(bruts) || bruts.length > MAX_FLUX) throw erreur(400);
       let sources;
