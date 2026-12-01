@@ -20,6 +20,9 @@ const temoin = '<!doctype html><html lang="fr"><meta charset="utf-8">'
   + `<article class="carte disques" id="disques">${tete('Serveur')}<p class="etat">7 / 10 en bon état</p></article>`
   + `<article class="carte prive-carte prive-stats stats-petit hors-ligne" id="stats">${tete('CPU du serveur')}`
   + '<div class="stats-zone"></div><p class="stats-etat">Supervision indisponible.</p></article>'
+  + `<article class="carte prive-carte lumieres" id="lumieres">${tete('Lumières')}<div class="lumieres-grille">`
+  + '<button type="button" class="lumiere"><svg class="lumiere-ico" viewBox="0 0 24 24"><path d="M9 18h6"/></svg>'
+  + '<b>Lampadaire</b><small>Éteinte</small></button></div><p class="lumieres-message">Pont injoignable</p></article>'
   + '</div></main></body></html>';
 
 test('toutes les cartes de widget partagent la matière et les couleurs du thème', { skip: !chromium }, async () => {
@@ -62,7 +65,11 @@ test('toutes les cartes de widget partagent la matière et les couleurs du thèm
         };
         const lib = getComputedStyle(document.querySelector('#prive .lib')).color;
         const etat = getComputedStyle(document.querySelector('#stats .stats-etat')).display;
-        return JSON.stringify({ secondaire, public: lire('public'), prive: lire('prive'), disques: lire('disques'), stats: lire('stats'), lib, etat });
+        const lampe = document.querySelector('#lumieres .lumiere');
+        const lumieres = { nom: getComputedStyle(lampe.querySelector('b')).color, titre: getComputedStyle(document.querySelector('#public h3 > span')).color,
+          ico: getComputedStyle(lampe.querySelector('.lumiere-ico')).stroke, tuile: getComputedStyle(lampe).color,
+          message: getComputedStyle(document.querySelector('.lumieres-message')).color };
+        return JSON.stringify({ secondaire, lumieres, public: lire('public'), prive: lire('prive'), disques: lire('disques'), stats: lire('stats'), lib, etat });
       })()`));
       // Transparent et Teinté écrivent tous les textes en blanc sur le fond, comme les widgets teintés d’iPadOS.
       const secondaire = ['transparent', 'teinte'].includes(icones) ? 'rgb(255, 255, 255)' : mesures.secondaire;
@@ -73,6 +80,12 @@ test('toutes les cartes de widget partagent la matière et les couleurs du thèm
         if (id !== 'disques') assert.equal(mesures[id].resume, secondaire, `${nom} : texte secondaire de #${id}`);
       }
       assert.equal(mesures.lib, secondaire, `${nom} : libellé de mesure`);
+      // Lampe éteinte : nom, icône et message suivent le thème, comme les autres textes.
+      assert.equal(mesures.lumieres.nom, mesures.lumieres.titre, `${nom} : nom d’une lampe éteinte`);
+      assert.equal(mesures.lumieres.tuile, mesures.public.texte, `${nom} : texte de la tuile de lampe`);
+      assert.equal(mesures.lumieres.ico, mesures.secondaire, `${nom} : icône d’une lampe éteinte`);
+      // Convention commune des messages d’absence : couleur du widget.
+      if (!['transparent', 'teinte'].includes(icones)) assert.equal(mesures.lumieres.message, mesures.public.texte, `${nom} : message des Lumières`);
       assert.notEqual(mesures.etat, 'none', `${nom} : message d’état visible en petit format`);
     }
   } finally {
