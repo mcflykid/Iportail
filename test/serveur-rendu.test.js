@@ -71,6 +71,19 @@ test('Serveur : parcours, focus, états et erreurs', { skip: !chromium }, async 
     const sansDebordement = (sel) => evaluer(`(() => { const c = document.querySelector('${sel}'); return c.scrollWidth <= c.clientWidth + 1; })()`);
 
     // ---- Serveur ----
+    // Ce qui tourne et l'annexe partagent les mêmes pistes à chaque largeur : bords alignés, aucune tuile orpheline.
+    for (const largeur of [1280, 710, 400]) {
+      await ouvrir('serveur', 'complet', largeur);
+      const grille = await evaluer(`(() => {
+        const gauches = (sel) => [...document.querySelectorAll(sel + ' > .srv-tuile')].map((t) => Math.round(t.getBoundingClientRect().left));
+        const activite = gauches('.srv-activite'), annexe = gauches('.srv-annexe');
+        const colonnes = new Set(activite).size;
+        return JSON.stringify({ alignees: annexe.every((g) => activite.includes(g)), pleines: activite.length % colonnes === 0, colonnes });
+      })()`);
+      const { alignees, pleines } = JSON.parse(grille);
+      assert.ok(alignees && pleines, `grille de l'Aperçu à ${largeur} px : ${grille}`);
+    }
+    // ---- Serveur ----
     await ouvrir('serveur', 'complet');
     assert.equal(await evaluer('document.querySelectorAll(".srv-onglets [role=tab]").length'), 5);
     assert.match(await texte('.srv-zone'), /Serveur en bon état/);
