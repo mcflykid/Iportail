@@ -14,10 +14,15 @@ const logo = '/app/modules/airvpn/airvpn-logo.png';
 const ouvrir = serveur => new Promise(ok => serveur.listen(0, '127.0.0.1', () => ok('http://127.0.0.1:' + serveur.address().port)));
 const ferme = serveur => new Promise(ok => { serveur.close(ok); serveur.closeAllConnections(); });
 const noms = ['Serveur Démo', 'Exemple A', 'Exemple B', 'Exemple C', 'Exemple D', 'Exemple E'];
+const adresses = { sortie: '203.0.113.42', sortie6: '2001:db8::10', vpn4: '10.0.0.2', vpn6: 'fd00::2' };
 const donnees = {
-  gluetun: { etat: 'actif', ip: '203.0.113.42', port: 42424, serveur: noms[0], pays: 'FR', depuis: Math.floor(Date.now() / 1000) - 4132 },
-  compte: { etat: 'disponible', actif: true, expiration: 1_810_000_000 },
-  sessions: noms.map((serveur, i) => ({ serveur, pays: 'FR', depuis: Math.floor(Date.now() / 1000) - 4132 - i * 120, envoyes: i * 32_000, recus: 2_100_000_000 })),
+  appareilSuivi: 'NEXUS',
+  gluetun: { etat: 'actif', ipDisponible: true, port: 42424 },
+  compte: { etat: 'disponible', actif: true, expiration: 1_810_000_000, joursRestants: 100 },
+  sessionSuivie: { appareil: 'NEXUS', serveur: noms[0], ville: 'Ville de test', pays: 'NL', depuis: Math.floor(Date.now() / 1000) - 4132,
+    envoyes: 64_000_000, recus: 2_100_000_000, debitEnvoi: 20_000, debitReception: 15_000, capacite: 2000, adressesDisponibles: true },
+  sessions: noms.slice(1).map((serveur, i) => ({ appareil: 'Appareil ' + serveur, serveur, pays: 'FR',
+    depuis: Math.floor(Date.now() / 1000) - 4132 - i * 120, envoyes: i * 32_000, recus: 2_100_000_000 })),
   serveurs: noms.map(nom => ({ nom, charge: 38, etat: 'ok' })),
   releve: Date.now(),
 };
@@ -47,10 +52,13 @@ try {
           const erreurs = [];
           page.on('pageerror', erreur => erreurs.push(erreur.message));
           let panne = false;
-          let total = 0;
-          await page.route(prive + 'etat', async route => {
+          let total = 0, totalAdresses = 0;
+          await page.route(url => url.pathname === prive + 'etat', async route => {
             total++;
-            await route.fulfill(panne ? { status: 503, json: {} } : { json: donnees });
+            const demandeAdresses = new URL(route.request().url()).searchParams.get('adresses') === '1';
+            if (demandeAdresses) totalAdresses++;
+            const json = demandeAdresses ? { ...donnees, sessionSuivie: { ...donnees.sessionSuivie, adresses } } : donnees;
+            await route.fulfill(panne ? { status: 503, json: {} } : { json });
           });
           await page.goto(origine + '/');
           await page.waitForFunction(() => document.body.classList.contains('pret') && document.body.classList.contains('session-ouverte'));
@@ -67,9 +75,22 @@ try {
           }, theme);
           const lanceurPortail = page.locator('#airvpn-recette-lancer');
           const fenetre = page.getByRole('dialog', { name: 'AirVPN', exact: true });
-          await fenetre.getByText('203.0.113.42', { exact: true }).waitFor();
+          await fenetre.getByRole('heading', { name: /Gluetun · NEXUS/i }).waitFor();
           await fenetre.getByText('42424', { exact: true }).waitFor();
-          await fenetre.getByText('Sessions actives · 6', { exact: true }).waitFor();
+          await fenetre.getByText('Autres appareils · 5', { exact: true }).waitFor();
+          await fenetre.getByText('Ville de test · 🇳🇱 Pays-Bas', { exact: true }).waitFor();
+          await fenetre.getByText(/20 Ko\/s · 64 Mo/).waitFor();
+          assert.equal(totalAdresses, 0);
+          assert.doesNotMatch(await fenetre.innerText(), /203\.0\.113\.42|2001:db8::10|fd00::2/);
+          const afficherIp = fenetre.getByRole('button', { name: 'Afficher l’adresse', exact: true });
+          await afficherIp.click();
+          await fenetre.getByText(adresses.sortie, { exact: true }).waitFor();
+          await fenetre.getByRole('button', { name: 'Masquer l’adresse', exact: true }).click();
+          assert.equal(await fenetre.getByText(adresses.sortie, { exact: true }).count(), 0);
+          await fenetre.locator('summary').click();
+          await fenetre.getByText(adresses.vpn6, { exact: true }).waitFor();
+          await fenetre.getByText(adresses.sortie6, { exact: true }).waitFor();
+          assert.equal(totalAdresses, 2);
           const lien = fenetre.getByRole('link', { name: /Espace client/ });
           assert.equal(await lien.getAttribute('href'), prive + 'client');
           assert.equal(await lien.getAttribute('target'), '_blank');
@@ -77,8 +98,8 @@ try {
           assert.equal(versClient.status(), 302);
           assert.equal(versClient.headers().location, 'https://airvpn.org/client/');
           const selection = fenetre.getByRole('combobox', { name: 'Autres sessions actives' });
-          await selection.selectOption('1');
-          await fenetre.getByRole('heading', { name: 'Exemple E', exact: true }).waitFor();
+          await selection.selectOption('2');
+          await fenetre.getByRole('heading', { name: 'Appareil Exemple E', exact: true }).waitFor();
           await page.waitForFunction(() => {
             const d = document.querySelector('.airvpn-fenetre');
             return getComputedStyle(d).display === 'flex' && d.querySelector('img')?.naturalWidth > 0;
@@ -91,13 +112,15 @@ try {
           assert.ok(dimensions.x <= 1, format + ' : débordement horizontal ' + dimensions.x);
           if (!mobile) assert.ok(dimensions.y <= 1, format + ' : débordement vertical ' + dimensions.y);
           assert.ok(dimensions.cible >= 43, format + ' : cible insuffisante ' + dimensions.cible);
+          await fenetre.locator('summary').click();
+          await fenetre.getByText(adresses.vpn6, { exact: true }).waitFor({ state: 'detached' });
           if (width === 1133 && theme === 'light') {
             panne = true;
             await fenetre.getByRole('button', { name: 'Actualiser' }).tap();
             await fenetre.getByRole('alert').getByText(/données VPN sont indisponibles/).waitFor();
             panne = false;
             await fenetre.getByRole('button', { name: 'Actualiser' }).tap();
-            await fenetre.getByText('203.0.113.42', { exact: true }).waitFor();
+            await fenetre.getByText('42424', { exact: true }).waitFor();
             assert.ok(total >= 3);
           }
           await fenetre.getByRole('button', { name: 'Fermer AirVPN', exact: true }).press('Escape');
