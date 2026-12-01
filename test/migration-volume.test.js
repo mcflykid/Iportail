@@ -11,6 +11,10 @@ import { migrerVolume } from '../server/stockage/migration-volume.js';
 import { restaurerVolume, sauvegarderVolume } from '../server/stockage/sauvegarde-volume.js';
 import { ouvrirStockage } from '../server/supervision/stockage.js';
 import { creerApplication } from './serveur-fixture.mjs';
+import { creerAuth, totpCode } from '../server/auth.js';
+import { creerCoffre } from '../server/prive/coffre.js';
+import { CLE_COMPTE_ADMIN, migrerCompteAdmin } from '../server/prive/compte-coffre.js';
+import { creerJournalConnexions, decrireConnexion } from '../server/prive/journal-connexions.js';
 
 const image = 'sha256:' + 'a'.repeat(64);
 const jeu = JSON.parse(readFileSync(new URL('./exemples/migration-donnees/ancien-volume.json', import.meta.url)));
@@ -34,6 +38,70 @@ function ecrire(volume, nom, contenu) {
   mkdirSync(dirname(fichier), { recursive: true, mode: 0o700 });
   writeFileSync(fichier, JSON.stringify(contenu), { mode: 0o600 });
 }
+
+test('après le rangement v1 et le transfert du compte, le TOTP actualise le journal actif', async t => {
+  const options = installation(t);
+  const { volume } = options;
+  const maintenant = Date.now();
+  t.mock.method(Date, 'now', () => maintenant);
+  const messages = [];
+  const compte = creerAuth({ dossierDonnees: volume, journal: message => messages.push(message) });
+  const code = /: ([A-Z0-9]{4}-[A-Z0-9]{4})/.exec(messages[0])?.[1];
+  const motDePasse = 'Mot de passe fictif pour la migration';
+  const utilisateur = 'compte-fictif';
+  const pas = Math.floor(maintenant / 30_000);
+  const { totp } = await compte.installer(code, motDePasse, utilisateur);
+  assert.ok((await compte.confirmerInstallation(code, totpCode(totp.secret, pas - 1))).ok);
+
+  const v0 = cheminsDonnees(volume);
+  const ancienneDate = maintenant - 3_600_000;
+  const historique = creerJournalConnexions(v0.journalConnexions, { horloge: () => ancienneDate });
+  historique.noter('connexion', decrireConnexion({ headers: {}, socket: { remoteAddress: '192.0.2.14' } }, {}),
+    utilisateur, '', 'double');
+  historique.fermer();
+  assert.equal(await migrerVolume(options), true);
+  const v1 = cheminsDonnees(volume);
+  assert.notEqual(v1.journalConnexions, v0.journalConnexions);
+  const ouvrirCoffre = () => creerCoffre({ dossier: volume, env: {}, lectureStricte: true });
+  assert.equal(migrerCompteAdmin(volume, ouvrirCoffre), true);
+  assert.ok(ouvrirCoffre().lire(CLE_COMPTE_ADMIN));
+  assert.equal(existsSync(v1.auth), false);
+
+  const app = creerApplication({ dossierDonnees: volume, role: 'prive',
+    env: { IPORTAIL_RANGEMENT: 'v1' }, journal() {} });
+  try {
+    await new Promise((resolve, reject) => app.admin.once('error', reject).listen(0, '127.0.0.1', resolve));
+    const origine = 'http://127.0.0.1:' + app.admin.address().port;
+    const route = origine + '/admin/api/prive/journal-connexions?type=connexion';
+    assert.equal((await fetch(route)).status, 401);
+    const connecter = code2fa => fetch(origine + '/admin/api/connexion', { method: 'POST',
+      headers: { origin: origine, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ utilisateur, motDePasse, code2fa }),
+    });
+    assert.equal((await connecter()).status, 401);
+    const connexion = await connecter(totpCode(totp.secret, pas));
+    assert.equal(connexion.status, 200);
+    const cookie = connexion.headers.getSetCookie().find(c => c.startsWith(app.auth.nomCookie + '=')).split(';')[0];
+    const reponse = await fetch(route, { headers: { cookie } });
+    assert.equal(reponse.status, 200);
+    const { lignes, bilan } = await reponse.json();
+    assert.equal(bilan.heures24.connexions, 2);
+    assert.equal(bilan.jours7.connexions, 2);
+    assert.equal(bilan.derniereConnexion, lignes[0].date);
+    assert.equal(lignes[0].methode, 'double');
+    assert.equal(lignes[1].date, ancienneDate);
+    for (const [fichier, total] of [[v0.journalConnexions, 1], [v1.journalConnexions, 2]]) {
+      const base = new DatabaseSync(fichier, { readOnly: true });
+      try {
+        assert.equal(base.prepare("SELECT sum(nombre) AS total FROM connexions WHERE evenement = 'connexion'").get().total, total);
+      } finally { base.close(); }
+    }
+  } finally {
+    app.admin.closeAllConnections();
+    await new Promise(resolve => app.admin.close(resolve));
+    await app.arreterModules();
+  }
+});
 
 test('la publication bascule les lecteurs et une restauration retrouve le rangement d’origine', async t => {
   const options = installation(t);
