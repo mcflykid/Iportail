@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 import re
 
 from ace_telemetry import ace2_pro_telemetry
+from alertes_thermiques import AlertesThermiques
 from apercu_impression import url_apercu
 from etat_impression import PHASES_ACTIVES, TERMINAUX, EtatImpression
 from fiches_filament import SKU, rapprochement
@@ -125,6 +126,7 @@ class Releves:
         self.horloge = horloge
         self.etat_impression = EtatImpression()
         self.thermique = TemperaturesRecentes()
+        self.alertes_thermiques = AlertesThermiques()
         self.libelles_vitesse = {}
         self.machine = {}
         self.numero_releve = 0
@@ -174,6 +176,7 @@ class Releves:
         }
         self.noter(self.machine, source, instant, **mesures)
         self.thermique.ajouter(instant, mesures)
+        self.alertes_thermiques.observer(data, source, instant)
 
     def effacer_impression(self):
         self.tache = None
@@ -303,6 +306,8 @@ class Releves:
                                           chiffre(projet.get("print_status")), instant)
         source = "cloud_http" if details else "cloud_catalogue"
         self.noter(self.machine, source, instant, statut=phase)
+        if phase is not None or (details and statut is None):
+            self.alertes_thermiques.contexte(phase, self.etat_impression.projet)
         if self.impression_terminee():
             self.machine.pop("progression_pct", None)
             self.effacer_impression()
@@ -342,6 +347,8 @@ class Releves:
         if kind == "print" and isinstance(action, str) and isinstance(state, str):
             phase = self.etat_impression.mqtt(action, state, chiffre(data.get("taskid")), instant)
             self.noter(self.machine, "cloud_mqtt", instant, statut=phase)
+            if phase is not None:
+                self.alertes_thermiques.contexte(phase, self.etat_impression.projet)
             self.noter_phase_impression(phase, instant, "cloud_mqtt")
             if phase in TERMINAUX:
                 self.machine.pop("progression_pct", None)
@@ -398,6 +405,7 @@ class Releves:
         return {
             "machine": machine,
             "temperatures_recentes": self.thermique.points(self.horloge()),
+            "alertes_thermiques": self.alertes_thermiques.public(self.horloge()),
             "chronologie_impression": list(self.chronologie_impression),
             "ace": {"etat": self.inventaire, "boitiers": boitiers_ace},
         }

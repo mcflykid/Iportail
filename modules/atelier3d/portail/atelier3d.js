@@ -2,6 +2,7 @@ import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
 import { el, jsonGet } from '/app/dom.js';
 import { api } from '/app/connexion.js';
 import { carteThermique } from './thermique.js';
+import { creerAlertesThermiques } from './alertes-thermiques.js';
 import { creerTendances } from './tendances.js';
 import { creerCatalogueFilaments } from './filaments.js';
 import { PLAGE_PAR_DEFAUT, PLAGES_HISTORIQUE, rechercherHistorique, TAILLE_PAGE } from './historique.js';
@@ -299,6 +300,7 @@ export function ouvrirApp({ source, autorise }) {
   const alerteMachine = el('section', { classe: 'atelier3d-carte atelier3d-alerte-machine',
     'aria-labelledby': 'atelier3d-alerte-titre', hidden: true });
   const provenanceAlerte = el('p');
+  const alertesThermiques = creerAlertesThermiques(actualiserSuivi, nombre, duree, horodatage);
   let alerteAffichee = null, alerteMasquee = null;
   const retour = el('p', { role: 'status' });
   const statutCompte = el('p', { texte: 'Vérification du compte…' });
@@ -336,7 +338,7 @@ export function ouvrirApp({ source, autorise }) {
   const etatFilament = el('p', { role: 'status' });
   const pilotageAce = el('div', {}, el('div', { classe: 'atelier3d-actions' }, boutonSechage, boutonDecharger),
     choixChargement, retourSechage, etatFilament);
-  const suivi = el('div', { id: 'atelier3d-suivi' }, statut, suiviCertificats, alerteMachine, commandes, grille);
+  const suivi = el('div', { id: 'atelier3d-suivi' }, statut, suiviCertificats, alerteMachine, alertesThermiques.element, commandes, grille);
   const titreConfirmation = el('h1', { id: 'atelier3d-titre-commande' });
   const nomCommande = el('p', { id: 'atelier3d-cible-commande' });
   const confirmer = el('button', { type: 'submit', value: 'confirmer' });
@@ -515,7 +517,7 @@ export function ouvrirApp({ source, autorise }) {
     provenanceAlerte.replaceChildren(...qualite(mesure));
   }
 
-  const afficher = (machine, ace, nom, temperatures, archive, chronologie, apercu) => {
+  const afficher = (machine, ace, nom, temperatures, archive, chronologie, apercu, alertes) => {
     const focusAce = pilotageAce.contains(document.activeElement) ? document.activeElement : null;
     const focusTendances = tendances.bouton === document.activeElement;
     const focusFilaments = document.activeElement === catalogueFilaments.bouton;
@@ -529,6 +531,7 @@ export function ouvrirApp({ source, autorise }) {
     if (focusTendances) tendances.bouton.focus({ preventScroll: true });
     if (focusFilaments) catalogueFilaments.bouton.focus({ preventScroll: true });
     afficherAlerte(machine?.erreur_machine);
+    alertesThermiques.afficher(alertes, archive);
   };
   const messageCloud = message => {
     if (statut.textContent !== message) statut.textContent = connexion.textContent = message;
@@ -1193,7 +1196,7 @@ export function ouvrirApp({ source, autorise }) {
       const nom = resultat.imprimantes?.find(machine => machine.id === resultat.imprimante)?.nom;
       afficher(resultat.machine, resultat.ace, nom, resultat.temperatures_recentes,
         !['disponible', 'detail_indisponible'].includes(resultat.etat),
-        resultat.chronologie_impression, resultat.apercu_impression);
+        resultat.chronologie_impression, resultat.apercu_impression, resultat.alertes_thermiques);
       actualiserCommandes(resultat);
       afficherReglages(resultat);
       if (selectionChangee) {
@@ -1214,7 +1217,7 @@ export function ouvrirApp({ source, autorise }) {
           emplacements: boitier.emplacements.map(slot => ({ ...slot, mesures: archiver(slot.mesures) })),
         }));
         afficher(archiver(dernier.machine), { ...dernier.ace, boitiers }, nom, dernier.temperatures_recentes, true,
-          dernier.chronologie_impression);
+          dernier.chronologie_impression, null, dernier.alertes_thermiques);
       } else afficher();
       actualiserCommandes(null);
       afficherReglages(null);
@@ -1245,6 +1248,7 @@ export function ouvrirApp({ source, autorise }) {
       tendances.fermer();
       actualisation.textContent = 'Aucune actualisation Cloud';
       grille.replaceChildren();
+      alertesThermiques.afficher();
       messageCloud('Lecture du Cloud Anycubic…');
     } else afficherReglages(dernier);
     void charger();
