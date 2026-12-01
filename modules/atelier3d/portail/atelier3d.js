@@ -1,6 +1,7 @@
 import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
 import { el, jsonGet } from '/app/dom.js';
 import { api } from '/app/connexion.js';
+import { carteThermique } from './thermique.js';
 
 const RACINE = '/admin/api/prive/atelier3d/';
 const RECUPERER_CERTIFICATS = 'Récupérer les certificats';
@@ -121,6 +122,8 @@ function carteMachine(mesures = {}, nom = 'Kobra S1') {
     el('dl', {}, ligne('État', mesures.statut, v => MACHINE[v] ?? '—'),
       ligne('Buse', mesures.buse_c, v => nombre(v, ' °C')),
       ligne('Plateau', mesures.plateau_c, v => nombre(v, ' °C')),
+      mesures.consigne_buse_c && ligne('Consigne de buse', mesures.consigne_buse_c, v => nombre(v, ' °C')),
+      mesures.consigne_plateau_c && ligne('Consigne du plateau', mesures.consigne_plateau_c, v => nombre(v, ' °C')),
       progression ? ligne('Progression', progression, v => nombre(v, ' %'),
         jauge('progress', progression.valeur, 'Progression de l’impression')) : null,
       mesures.temps_restant_min && ligne('Temps restant estimé', mesures.temps_restant_min, duree),
@@ -307,8 +310,8 @@ export function ouvrirApp({ source, autorise }) {
   let requete, visible = false, ferme = false, dernier, ecriture = false;
   let ticketPause, operationEnCours = false;
   let requeteHistorique, pageHistorique = 1, suiteHistorique = false, impressions = [];
-  const afficher = (machine, ace, nom) => {
-    const cartes = [carteMachine(machine, nom), carteAce(ace), carteVentilation(machine), carteStatistiques(machine)];
+  const afficher = (machine, ace, nom, temperatures, archive) => {
+    const cartes = [carteMachine(machine, nom), carteAce(ace), carteVentilation(machine), carteThermique(temperatures, archive), carteStatistiques(machine)];
     grille.replaceChildren(...cartes.filter(Boolean));
   };
   const messageCloud = message => {
@@ -567,7 +570,8 @@ export function ouvrirApp({ source, autorise }) {
       dernier = resultat;
       if (!certificats) afficherCertificats();
       const nom = resultat.imprimantes?.find(machine => machine.id === resultat.imprimante)?.nom;
-      afficher(resultat.machine, resultat.ace, nom);
+      afficher(resultat.machine, resultat.ace, nom, resultat.temperatures_recentes,
+        !['disponible', 'detail_indisponible'].includes(resultat.etat));
       actualiserCommandes(resultat);
       afficherReglages(resultat);
       if (selectionChangee) void chargerHistorique(1);
@@ -582,7 +586,7 @@ export function ouvrirApp({ source, autorise }) {
           ...boitier, mesures: archiver(boitier.mesures),
           emplacements: boitier.emplacements.map(slot => ({ ...slot, mesures: archiver(slot.mesures) })),
         }));
-        afficher(archiver(dernier.machine), { ...dernier.ace, boitiers }, nom);
+        afficher(archiver(dernier.machine), { ...dernier.ace, boitiers }, nom, dernier.temperatures_recentes, true);
       } else afficher();
       actualiserCommandes(null);
       afficherReglages(null);

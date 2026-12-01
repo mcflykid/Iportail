@@ -28,6 +28,8 @@ L’interface indique pour chaque mesure sa source et son heure de réception. L
 
 Dans **Connexion et suivi**, l’Atelier distingue le chargement des certificats, la session du compte, l’abonnement au broker et l’état de la Kobra. Le dernier relevé MQTT correspond à la réception d’un rapport qui a renseigné au moins une mesure. Pendant une impression, cinq minutes sans relevé depuis la détection du début d’impression, l’abonnement ou le dernier rapport font apparaître « Flux MQTT muet ». Au repos, en pause ou hors ligne, l’état de l’imprimante explique la situation. Le silence MQTT ne change pas la source ni l’horodatage des anciennes mesures.
 
+Le Résumé montre les mesures et les consignes thermiques lorsqu’elles sont transmises. Les courbes couvrent les deux dernières heures suivies par le lecteur actif, à un relevé par minute et par mesure. Elles sont réinitialisées si la sélection, le compte ou le lecteur change. Les périodes sans mesure interrompent le trait.
+
 Pour désactiver l’application, ajouter `atelier3d` à `MODULES_DESACTIVES`. Pour une construction sans Atelier 3D, omettre son dossier avant la construction de l’image. L’application devient indisponible dans la Bibliothèque et ses routes privées sont retirées. Une icône native placée précédemment reste masquée tant que le module est absent.
 
 ## Mettre une impression en pause

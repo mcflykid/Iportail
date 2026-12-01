@@ -241,3 +241,25 @@ body dialog.atelier3d-fenetre.fenetre-portail[open] {
   scrollbar-gutter: stable;
 }
 .atelier3d-fenetre > .trait-accueil-repli { position: absolute; inset-block-end: 0; }
+
+
+.atelier3d-thermique { grid-column: 1 / -1; }
+.atelier3d-courbes-thermiques {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: 1rem;
+}
+.atelier3d-courbes-thermiques figure { margin: 0; min-inline-size: 0; }
+.atelier3d-courbes-thermiques figcaption { font-weight: 650; }
+.atelier3d-courbes-thermiques svg { display: block; inline-size: 100%; }
+.atelier3d-courbes-thermiques text { fill: currentColor; font-size: 1rem; }
+.atelier3d-axe-thermique { stroke: var(--ios-filet, GrayText); }
+.atelier3d-trace-thermique {
+  fill: none;
+  stroke: var(--atelier3d-accent);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.atelier3d-trace-thermique[data-consigne] { stroke-dasharray: 4 5; }
