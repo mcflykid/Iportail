@@ -1,3 +1,4 @@
+import { signalCollecte } from '../../sources/annulation.js';
 // Transport des intégrations privées. Les URL et les chemins viennent des lecteurs, jamais d'un visiteur.
 import { LIMITE_JSON } from './http.js';
 
@@ -13,7 +14,7 @@ export async function lireOctetsNatifs(url, options = {}, { appeler = fetch, typ
   const controle = new AbortController();
   try {
     const reponse = await appeler(url, {
-      ...options, signal: AbortSignal.any([controle.signal, AbortSignal.timeout(delai), options.signal].filter(Boolean)),
+      ...options, signal: AbortSignal.any([controle.signal, AbortSignal.timeout(delai), options.signal, signalCollecte()].filter(Boolean)),
       redirect: options.redirect === 'error' ? 'error' : 'manual',
     });
     if (statuts.includes(reponse.status)) return { statut: reponse.status, headers: reponse.headers };

@@ -27,7 +27,7 @@ import { sonderSmbSynology } from '../../supervision/synology.js';
 import { creerLecteurInfrastructure, creerLecteurSynologySupervision, creerLecteurDockhandSupervision, DEMO_INFRASTRUCTURE } from './infrastructure.js';
 import { comparerSorties, creerLecteurServiceRiche, demoServiceRiche, sonarrRadarrDemo } from './services-riches.js';
 import { CADENCES, cadenceService } from '../../../web/public/cadences-sources.js';
-import { cacheSource, decalerJour, jourParis } from '../../sources/commun.js';
+import { cacheSource, decalerJour, jourParis, reprendreSources } from '../../sources/commun.js';
 import { SERVICES_RICHES } from '../../../web/public/services-modele.js';
 import { creerLecteurService } from './services.js';
 import { creerSondesAppareils } from './appareils.js';
@@ -124,6 +124,7 @@ function memoriser(charger, duree, journaliser, { perime = CADENCES.historique,
 }
 
 export function creerSourcesPrivees({ env: envBrut = process.env, journal = console.log, appelerHttp, appelerDocker, coffre = null, releverLampes, lireFriseLampes, dossierDonnees, executerPlayStation, horlogeDsm = Date.now } = {}) {
+  reprendreSources();
   // Les valeurs du coffre (saisies dans l'interface) passent avant le .env ; elles sont relues à chaque changement, sans redémarrage.
   const env = creerEnvironnementPrive(envBrut, coffre);
   const proxyDocker = !appelerDocker && env.DOCKER_SOCKET && env.DOCKER_PROXY_PARTAGE === '1'

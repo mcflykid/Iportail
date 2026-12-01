@@ -1,6 +1,9 @@
 import { isIP } from 'node:net';
 import { creerClient } from '../medias/http.js';
+import { contexteCollecte, signalCollecte } from './annulation.js';
 import { noterReleve } from '../releve.js';
+
+export { signalCollecte };
 
 const DATE_PARIS = new Intl.DateTimeFormat('fr-CA', {
   timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit',
@@ -84,6 +87,33 @@ export function clientConfigure(adresse, fichier, valeur, options = {}) {
 const AGE_MAX_SUPPLEMENT = 10 * 60_000;
 const DELAI_MAX_PREMIER_RENDU = 10_000;
 
+// Cycle de vie des collectes. À la fermeture : `suspendreSources` empêche toute nouvelle collecte (un relevé
+// encore valable reste servi), `attendreSources` laisse finir celles en vol, puis `annulerSources` interrompt
+// celles qui restent. Une collecte annulée ne modifie plus le cache et ne journalise rien.
+// Chaque collecte s'exécute avec son signal d'annulation, lisible par `signalCollecte()` (clients HTTP, écritures),
+// sans changer la signature des sources.
+let collectesSuspendues = false;
+let controleurArret = new AbortController();
+const collectesEnVol = new Set();
+export function suspendreSources() { collectesSuspendues = true; }
+export function reprendreSources() {
+  collectesSuspendues = false;
+  if (controleurArret.signal.aborted) controleurArret = new AbortController();
+}
+export function annulerSources() {
+  collectesSuspendues = true;
+  controleurArret.abort(Object.assign(new Error('Source arrêtée'), { statut: 503 }));
+}
+export async function attendreSources(limite = 5_000) {
+  const fin = Date.now() + limite;
+  while (collectesEnVol.size && Date.now() < fin) {
+    await Promise.race([
+      Promise.allSettled([...collectesEnVol]),
+      new Promise((resoudre) => { const minuteur = setTimeout(resoudre, 50); minuteur?.unref?.(); }),
+    ]);
+  }
+}
+
 export function cacheSource(charger, signaler, {
   enFond = true, duree = 30_000, ageMax = duree + AGE_MAX_SUPPLEMENT, reessai = duree, horloge = Date.now,
   delaiMax = DELAI_MAX_PREMIER_RENDU,
@@ -92,12 +122,23 @@ export function cacheSource(charger, signaler, {
   let cache, enCours, erreur, expiration = -Infinity, mesure = -Infinity, prochainJournal = -Infinity;
 
   function relire() {
-    enCours ??= Promise.resolve().then(charger).then((valeur) => {
+    if (enCours) return enCours;
+    if (collectesSuspendues) return null;
+    const signal = controleurArret.signal;
+    let surAnnulation;
+    const annulee = new Promise((_, rejeter) => {
+      surAnnulation = () => rejeter(signal.reason);
+      signal.addEventListener('abort', surAnnulation, { once: true });
+    });
+    const collecte = contexteCollecte.run(signal, () => Promise.resolve().then(charger));
+    const promesse = Promise.race([collecte, annulee]).then((valeur) => {
+      if (signal.aborted) return;
       cache = valeur;
       mesure = horloge();
       expiration = mesure + duree;
       erreur = undefined;
     }).catch((cause) => {
+      if (signal.aborted) return;
       const t = horloge();
       erreur = erreurPublique(cause);
       expiration = t + Math.max(duree, reessai, Number.isFinite(cause?.reessaiMs) ? cause.reessaiMs : 0);
@@ -105,8 +146,14 @@ export function cacheSource(charger, signaler, {
         prochainJournal = t + 600_000;
         try { signaler?.(); } catch { /* Le journal ne change pas le résultat. */ }
       }
-    }).finally(() => { enCours = null; });
-    return enCours;
+    }).finally(() => {
+      signal.removeEventListener('abort', surAnnulation);
+      enCours = null;
+      collectesEnVol.delete(promesse);
+    });
+    enCours = promesse;
+    collectesEnVol.add(promesse);
+    return promesse;
   }
 
   // Attente bornée : la collecte continue en fond et remplira le cache pour la requête suivante.
@@ -131,7 +178,7 @@ export function cacheSource(charger, signaler, {
     if (t >= expiration) {
       const lecture = relire();
       if (enFond && servable()) return servir();
-      await attendreAuPlus(lecture);
+      if (lecture) await attendreAuPlus(lecture);
     }
     if (servable()) return servir();
     throw erreur ?? erreurPublique();
