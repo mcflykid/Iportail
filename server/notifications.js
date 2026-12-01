@@ -342,7 +342,9 @@ export function creerCycleSupervision({
     const appareils = lireAppareils();
     const familles = [...ALERTES, ...appareils];
     const active = (nom) => acheminement(nom, 'critique', horloge()).active;
-    const alertes = Object.fromEntries(familles.filter(active).map((famille) => [famille, famille]));
+    // Toutes les familles restent surveillées : l’historique garde aussi ce qui est coupé dans Réglages (masqué),
+    // et l’envoi Discord est décidé à chaque événement par l’acheminement.
+    const alertes = Object.fromEntries(familles.map((famille) => [famille, famille]));
     const heures = lireBilansReglages(configuration());
     const bilan = (active('bilan08') && heures.matin.actif) || (active('bilan21') && heures.soir.actif) ? 'bilan' : undefined;
     const rapportsActifs = active('bilan08') || active('bilan21');
@@ -540,6 +542,10 @@ export function creerCycleSupervision({
     lireCentre() {
       const date = horloge();
       return { entrees: avecCentre((centre) => presenterNotifications(centre.lire(date), configuration(), date)) };
+    },
+    // Même règle que le volet : entrées du centre non lues (les masquées n’y figurent pas).
+    compterNonLues() {
+      return this.lireCentre().entrees.filter((entree) => entree.centre !== false && !entree.lu).length;
     },
     modifierCentre(action, cible) {
       avecCentre((centre) => {
