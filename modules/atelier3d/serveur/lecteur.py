@@ -54,7 +54,7 @@ from envoi_fichier_cloud import MAX_OCTETS, deposer, envoyer_octets, fichier_pri
 from fiches_filament import FABRICANT, ID as ID_FICHE_FILAMENT, TAILLE_REQUETE, FichesFilament
 from fichiers_cloud import BibliothequeCloud, entier
 from fichiers_imprimante import (SOURCES as SOURCES_IMPRIMANTE, TAILLE_RAPPORT_APERCU, CatalogueImprimante,
-                                RapportsFichiers, decoder_apercu, ordre_fichier)
+                                RapportsFichiers, decoder_apercu, format_lancement_stockage, ordre_fichier, segment_admis)
 from filament_ace import ORDRES_FILAMENT, OperationFilament, emplacement_admis, prevol_filament
 from gestion_fichiers_cloud import GestionFichiers
 from impressions import (
@@ -62,11 +62,12 @@ from impressions import (
     historique, identifiant_tache,
 )
 from journal_commandes import JournalCommandes
-from lancement_cloud import prevol
+from lancement_cloud import prevol, prevol_stockage
 from parc import ParcMachines
 from pilotage import (PHASES_PILOTABLES, identifiant, lire_details, lire_fiche_cloud, lire_stockage,
                       modifier_stockage, transmettre_camera, transmettre_commande, transmettre_emplacement,
-                      transmettre_filament, transmettre_lancement, transmettre_relais, transmettre_sechage,
+                      transmettre_filament, transmettre_lancement, transmettre_lancement_stockage,
+                      transmettre_relais, transmettre_sechage,
                       transmettre_stockage_imprimante)
 from prevol_machine import verifier_machine_au_repos
 from releves import MODELES_KOBRA, Releves, date, chiffre, objet
@@ -75,6 +76,8 @@ from sechage_ace import ETATS_AVANT_SECHAGE, prevol_sechage
 from tendances import PERIODES, lire_jours
 
 SILENCE_MQTT_S = 300
+LANCEMENTS_STOCKAGE = {"lancer-interne": "interne", "lancer-usb": "usb"}
+LANCEMENTS_SOURCES = (*LANCEMENTS_STOCKAGE, "reimprimer")
 
 
 class Compte(AccountAuth):
@@ -686,6 +689,7 @@ class Suivi:
         self.fiches_impressions[reference] = {
             "contexte": contexte, "expire": time.monotonic() + 300, "tache": tache,
             "projet": identifiant_tache(ligne.get("id")), "image": url_apercu(ligne),
+            "gcode": identifiant_tache(ligne.get("gcode_id")),
             "ligne": {cle: ligne.get(cle) for cle in CHAMPS_FICHE},
             "cache": None,
         }
@@ -791,6 +795,7 @@ class Suivi:
             contenu = detail_historique(fiche["ligne"], detail if complet else {})
             resultat = {"etat": "disponible", "fiche": {
                 **contenu, "apercu": fiche["image"] is not None, "complet": complet,
+                **({"reimprimable": True} if fiche.get("gcode") and contenu["etat"] in ("terminee", "arretee") else {}),
             }}
             fiche["cache"] = (time.monotonic() + (60 if complet else 10), resultat)
             return resultat
@@ -1276,22 +1281,95 @@ class Suivi:
             except Exception:
                 return {}
 
+    def preuve_lancement_source(self, action, reference, identite, plan, cle):
+        contenu = json.dumps([action, reference, self.selection, self.client.revision, identite, plan],
+                             sort_keys=True, ensure_ascii=True)
+        return hashlib.blake2s(contenu.encode(), key=cle, digest_size=16).hexdigest()
+
+    async def prevol_lancement_stocke(self, action, reference):
+        source = LANCEMENTS_STOCKAGE[action]
+        contexte = self.contexte_stockage_imprimante()
+        catalogue = contexte[-1] if contexte else None
+        fichier = catalogue.fichier(source, reference) if catalogue else None
+        if not fichier or not format_lancement_stockage(source, fichier.nom) or not fichier.octets:
+            raise ValueError("Fichier indisponible")
+        donnees = await self.relever_dossier_imprimante(contexte, source, fichier.dossier)
+        relu = CatalogueImprimante(catalogue.cle)
+        relu.projeter(source, fichier.dossier, donnees)
+        if relu.fichier(source, reference) != fichier:
+            raise ValueError("Fichier modifié")
+        rapport = await self.demander_stockage_imprimante(contexte, "apercu", source, fichier.dossier, fichier.nom)
+        cible, detail = await self.lire_machine_pour_prevol(contexte[-2])
+        if contexte != self.contexte_stockage_imprimante():
+            raise ValueError("Imprimante modifiée")
+        plan = prevol_stockage(cible, detail, source, fichier, rapport)
+        identite = [fichier.dossier, fichier.nom, fichier.octets, fichier.ajoute, objet(detail.get("project")).get("id")]
+        return fichier, plan, self.preuve_lancement_source(action, reference, identite, plan, catalogue.cle)
+
+    async def prevol_reimpression(self, reference):
+        fiche = self.fiche_historique_admise(reference)
+        if not fiche or not fiche["gcode"] or chiffre(fiche["ligne"].get("print_status")) not in (2, 3):
+            raise ValueError("G-code historique indisponible")
+        tache, gcode_id = fiche["tache"], fiche["gcode"]
+        imprimante = self.cible[0]
+        historique = objet(await self.lire_cloud_bornee(lire_fiche_cloud, tache))
+        if (not any(identifiant_tache(historique.get(cle)) for cle in ("id", "task_id", "taskid"))
+                or not detail_correspond(historique, imprimante, tache, fiche["projet"])
+                or ("gcode_id" in historique and identifiant_tache(historique["gcode_id"]) != gcode_id)
+                or ("print_status" in historique and chiffre(historique["print_status"]) not in (2, 3))):
+            raise ValueError("Tâche modifiée")
+        gcode = objet(await self.lire_cloud_bornee(lire_stockage, API_ENDPOINT.project_gcode_info_fdm,
+                                                  query={"id": str(gcode_id)}))
+        nom = gcode.get("name")
+        fichier = identifiant_tache(gcode.get("file_id"))
+        if not fichier or not segment_admis(nom):
+            raise ValueError("G-code indisponible")
+        cible, detail = await self.lire_machine_pour_prevol(imprimante)
+        if self.fiche_historique_admise(reference) is not fiche:
+            raise ValueError("Tâche modifiée")
+        plan = prevol(cible, detail, (fichier, gcode_id, 0, nom), gcode)
+        identite = [id(self.client), tache, fiche["projet"], fichier, gcode_id, objet(detail.get("project")).get("id")]
+        return fichier, plan, self.preuve_lancement_source("reimprimer", reference, identite, plan, self.cle_apercu)
+
+    async def prevol_lancement_source(self, action, reference):
+        if not self.lancement_disponible():
+            raise ValueError("Imprimante indisponible")
+        async with asyncio.timeout(38):
+            res = (await self.prevol_reimpression(reference) if action == "reimprimer"
+                   else await self.prevol_lancement_stocke(action, reference))
+        if not self.lancement_disponible():
+            raise ValueError("État modifié")
+        return res
+
+    async def preparer_lancement_source(self, action, reference):
+        async with self.lock:
+            try:
+                _, plan, preuve = await self.prevol_lancement_source(action, reference)
+                return {"imprimante": self.selection, "preuve": preuve,
+                        "fichier": plan["fichier"], "bobines": plan["bobines"]}
+            except Exception:
+                return {}
+
     async def lancer_cloud(self, ordre):
         async with self.lock:
             expire = ordre.get("expireA")
+            action = ordre.get("action")
             if (set(ordre) != {"action", "imprimante", "reference", "preuve", "expireA"}
-                    or ordre["action"] != "lancer" or ordre["imprimante"] != self.selection
+                    or action not in ("lancer", *LANCEMENTS_SOURCES) or ordre["imprimante"] != self.selection
                     or type(expire) is not int or not 0 < expire - time.time() * 1000 <= 60_000
                     or not self.lancement_disponible()):
                 return "rejetee"
             imprimante = self.cible[0]
+            source = LANCEMENTS_STOCKAGE.get(action)
+            contexte = self.contexte_stockage_imprimante() if source else self.contexte_historique()
             maintenant = time.monotonic()
             self.derniers_lancements = {cible: instant for cible, instant in self.derniers_lancements.items()
                                          if maintenant - instant < 120}
             if imprimante in self.derniers_lancements or len(self.derniers_lancements) >= 64:
                 return "rejetee"
             try:
-                fichier, plan, preuve = await self.prevol_cloud(ordre["reference"])
+                fichier, plan, preuve = (await self.prevol_cloud(ordre["reference"]) if action == "lancer"
+                                         else await self.prevol_lancement_source(action, ordre["reference"]))
                 if preuve != ordre["preuve"]:
                     return "rejetee"
                 verifie = time.monotonic()
@@ -1299,10 +1377,14 @@ class Suivi:
             except Exception:
                 return "rejetee"
             if (not self.lancement_disponible() or time.monotonic() - verifie > 5
-                    or time.time() * 1000 >= expire):
+                    or time.time() * 1000 >= expire or
+                    (self.contexte_stockage_imprimante() if source else self.contexte_historique()) != contexte):
                 return "rejetee"
             self.derniers_lancements[imprimante] = time.monotonic()
             try:
+                if source:
+                    return await transmettre_lancement_stockage(self.entetes_pilotage(), imprimante, source, fichier,
+                                                                plan["correspondances"])
                 return await transmettre_lancement(self.entetes_pilotage(), imprimante, fichier,
                                                    plan["correspondances"])
             except AnycubicRateLimited as erreur:
@@ -1648,9 +1730,18 @@ async def application():
 
         async def lancer_fichier(req):
             ordre = objet(await req.json())
-            if not all(reference_admise(ordre.get(champ)) for champ in ("reference", "preuve")):
+            admises = ("lancer",) if req.path == "/pilotage/lancement-cloud" else LANCEMENTS_SOURCES
+            if (ordre.get("action") not in admises or
+                    not all(reference_admise(ordre.get(champ)) for champ in ("reference", "preuve"))):
                 raise web.HTTPBadRequest()
             return web.json_response({"resultat": await suivi.lancer_cloud(ordre)})
+
+        async def prevol_source(req):
+            corps = objet(await req.json())
+            if (set(corps) != {"action", "reference"} or corps["action"] not in LANCEMENTS_SOURCES
+                    or not reference_admise(corps["reference"])):
+                raise web.HTTPBadRequest()
+            return web.json_response(await suivi.preparer_lancement_source(corps["action"], corps["reference"]))
 
         async def prevol_reglage_ace(req):
             corps = objet(await req.json())
@@ -1707,6 +1798,8 @@ async def application():
         app.router.add_post("/pilotage/commande", executer)
         app.router.add_post("/pilotage/prevol-cloud", prevol_fichier)
         app.router.add_post("/pilotage/lancement-cloud", lancer_fichier)
+        app.router.add_post("/pilotage/prevol-source", prevol_source)
+        app.router.add_post("/pilotage/lancement-source", lancer_fichier)
         app.router.add_post("/pilotage/prevol-reglage-ace", prevol_reglage_ace)
         app.router.add_post("/pilotage/reglage-ace", executer_reglage_ace)
         app.router.add_post("/pilotage/prevol-filament", prevol_filament)

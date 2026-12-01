@@ -80,6 +80,24 @@ test('un journal indisponible bloque la transmission', async () => {
   assert.deepEqual(transmissions, []);
 });
 
+test('les trois sources de lancement exigent la saisie et ne prennent que la référence du ticket', async () => {
+  const reference = 'd'.repeat(32), preuve = 'e'.repeat(32);
+  for (const action of ['lancer-interne', 'lancer-usb', 'reimprimer']) {
+    const { controle, transmissions } = fixture({ lireEtat: async (choix, ref) => {
+      assert.equal(choix, action);
+      assert.equal(ref, reference);
+      return { imprimante, preuve, fichier: 'Fictif.gcode', bobines: ['PLA'] };
+    } });
+    await assert.rejects(() => controle.preparer(action, session, '/fichiers/libre'), { code: 'confirmation_invalide' });
+    const premier = await controle.preparer(action, session, reference);
+    await assert.rejects(() => controle.executer(premier.jeton, session), { code: 'confirmation_invalide' });
+    assert.deepEqual(transmissions, []);
+    const second = await controle.preparer(action, session, reference);
+    assert.equal(await controle.executer(second.jeton, session, 'PLATEAU DÉGAGÉ'), 'acceptee');
+    assert.deepEqual(transmissions, [{ action, imprimante, expireA: 160_000, preuve, reference }]);
+  }
+});
+
 test('un changement de tâche pendant la journalisation bloque le départ', async () => {
   const contexte = fixture({ noter: async entree => {
     if (entree.resultat === 'en_cours') contexte.changer({ tache: 8 });

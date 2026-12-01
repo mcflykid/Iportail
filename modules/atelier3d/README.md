@@ -79,7 +79,8 @@ Sur une Kobra au repos avec un ACE unique, **Configurer un emplacement** propose
 | Bibliothèque Cloud | Consultation des dossiers, des fichiers paginés et du quota du compte. |
 | Lancement Cloud | Lancement d’un fichier `.gcode` qualifié sur une Kobra S1 sélectionnée au repos, après confirmation du plateau et des bobines. |
 | Stockage interne et clé USB | Navigation sur l’imprimante sélectionnée, aperçus PNG et JPEG si disponibles et suppression confirmée. |
-| File d’attente et lancement depuis l’imprimante | Indisponibles dans le suivi. |
+| Lancement depuis l’imprimante et réimpression Cloud | Prévol d’un fichier interne, d’un G-code USB ou d’un G-code associé à une tâche terminée ou arrêtée. |
+| File d’attente | Indisponible dans le suivi. |
 | Axes, chauffe, ventilateurs, réglages de machine, micrologiciel et maintenance | Indisponibles dans le suivi. |
 | Discord et notifications | Indisponibles dans le suivi. |
 
@@ -118,6 +119,10 @@ Le lecteur relit le catalogue avant l’écriture et refuse un fichier ou un dos
 Dans **Fichiers**, utilisez **Source des fichiers** pour sélectionner le stockage interne ou la clé USB de la Kobra S1. La liste et les aperçus exigent une imprimante en ligne et une connexion MQTT active. Le lecteur envoie la demande via Anycubic et attend le rapport MQTT correspondant. Les réponses et les fichiers restent dans l’Atelier privé.
 
 Avec `ATELIER3D_COMMANDES=1`, la suppression d’un fichier demande la saisie `SUPPRIMER`. Le serveur relit le dossier et vérifie que l’imprimante est au repos avant d’envoyer l’ordre. Le journal conserve l’issue, sans nom de fichier. Vérifiez le dossier après un résultat incertain.
+
+**Préparer l’impression** accepte les fichiers `.gcode` et, dans le stockage interne de la Kobra S1, les fichiers `.gcode.3mf`. Le prévol relit le dossier, demande les métadonnées du fichier et vérifie le modèle et les filaments. Le lancement est indisponible si le firmware transmet seulement une miniature ou si les bobines ne peuvent pas être associées au fichier.
+
+Dans une fiche terminée ou arrêtée de l’**Historique**, **Préparer la réimpression** retrouve le G-code Cloud associé à la tâche. Le lecteur vérifie les identifiants de la tâche et du G-code et actualise l’état de l’imprimante. Pour ces deux parcours, vérifiez la source, le fichier, l’imprimante et les bobines, cochez le contrôle du plateau et saisissez `PLATEAU DÉGAGÉ`. Le serveur revérifie le plan avant d’envoyer une seule demande et inscrit son résultat au journal.
 
 ## Parc d’imprimantes
 

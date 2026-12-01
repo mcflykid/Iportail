@@ -511,17 +511,18 @@ test('les commandes sont privées, protégées et désactivées par défaut', as
   assert.equal((await envoyer(admin, preparer, headers)).status, 403);
   assert.equal((await envoyer(admin, preparer, { ...autorise, Origin: publique })).status, 403);
   assert.equal((await envoyer(admin, preparer, { ...autorise, 'X-CSRF': 'fictif' })).status, 403);
-  assert.equal((await envoyer(admin, preparer, autorise)).status, 409);
-  assert.equal((await envoyer(admin, route + 'commandes/confirmer', autorise)).status, 409);
-  assert.equal((await envoyer(admin, route + 'commandes/lancer/preparer', autorise)).status, 409);
+  assert.equal((await envoyer(admin, preparer, autorise)).status, 403);
+  assert.equal((await envoyer(admin, route + 'commandes/confirmer', autorise)).status, 403);
+  assert.equal((await envoyer(admin, route + 'commandes/lancer/preparer', autorise)).status, 403);
   assert.equal((await envoyer(admin, route + 'commandes/lancer/preparer')).status, 401);
   assert.equal((await envoyer(admin, route + 'commandes/factice/preparer', autorise)).status, 404);
-  for (const action of ['secher', 'arreter-sechage', 'charger', 'decharger', 'activer-relais', 'desactiver-relais', 'modifier-bobine']) {
+  for (const action of ['secher', 'arreter-sechage', 'charger', 'decharger', 'activer-relais', 'desactiver-relais', 'modifier-bobine',
+    'lancer-interne', 'lancer-usb', 'reimprimer']) {
     const sechage = route + 'commandes/' + action + '/preparer';
     assert.equal((await envoyer(publique, sechage, autorise)).status, 405);
     assert.equal((await envoyer(admin, sechage)).status, 401);
     assert.equal((await envoyer(admin, sechage, headers)).status, 403);
-    assert.equal((await envoyer(admin, sechage, autorise)).status, 409);
+    assert.equal((await envoyer(admin, sechage, autorise)).status, 403);
   }
   const lecture = await fetch(admin + route + 'commandes/journal', { headers });
   assert.equal(lecture.status, 200);

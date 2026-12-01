@@ -182,7 +182,7 @@ try {
             assert.ok([ficheCube, ficheArretee].includes(ref));
             const fiche = ref === ficheCube
               ? { nom: '<Cube de calibration>', etat: 'terminee', depart: recent, fin: maintenant, minutes: 1,
-                  origine_duree: 'intervalle', grammes: 0, estimation_minutes: 2, apercu: true, complet: true }
+                  origine_duree: 'intervalle', grammes: 0, estimation_minutes: 2, apercu: true, complet: true, reimprimable: true }
               : { nom: 'Pièce d’essai.gcode', etat: 'arretee', minutes: 1,
                   origine_duree: 'rapport', code_erreur: 10107, apercu: false, complet: true };
             return route.fulfill({ json: { etat: 'disponible', fiche } });
@@ -350,8 +350,16 @@ try {
               fichier: corps.reference === fichierDepose ? 'Bobine fictive.gcode' : '<Plateau>.gcode',
               bobines: ['ACE 1 · emplacement 1 · PLA'] } });
           }
+          if (action === 'commandes/lancer-usb/preparer' || action === 'commandes/reimprimer/preparer') {
+            preparerCommande = action.split('/')[1];
+            const usb = preparerCommande === 'lancer-usb';
+            assert.deepEqual(corps, { reference: usb ? fichierUsb : ficheCube });
+            return route.fulfill({ json: { jeton: 'd'.repeat(32), imprimante: id,
+              fichier: usb ? 'Cube USB.gcode' : 'Cube historique.gcode', bobines: ['ACE 1 · emplacement 1 · PLA'] } });
+          }
           if (action === 'commandes/confirmer') {
-            const saisie = { arreter: 'ARRÊTER', lancer: 'PLATEAU DÉGAGÉ', secher: 'SÉCHER',
+            const saisie = { arreter: 'ARRÊTER', lancer: 'PLATEAU DÉGAGÉ', 'lancer-usb': 'PLATEAU DÉGAGÉ',
+              reimprimer: 'PLATEAU DÉGAGÉ', secher: 'SÉCHER',
               'activer-relais': 'ACTIVER', 'desactiver-relais': 'DÉSACTIVER',
               'modifier-bobine': 'CONFIGURER',
               'arreter-sechage': 'ARRÊTER LE SÉCHAGE', charger: 'CHARGER', decharger: 'DÉCHARGER' }[preparerCommande];
@@ -977,6 +985,13 @@ try {
         await suivi.getByText('Au repos', { exact: true }).waitFor();
         await activer(boutonCloud);
         await activer(ouvrirDossierUsb);
+        const preparerUsb = vueStockage.getByRole('button', { name: 'Préparer l’impression de Cube USB.gcode', exact: true });
+        await activer(preparerUsb);
+        await lancement.getByRole('listitem').getByText('Clé USB', { exact: true }).waitFor();
+        await activer(lancement.getByText('Le plateau est dégagé et les bobines indiquées sont prêtes.'));
+        assert.equal(await lancer.isDisabled(), true);
+        await activer(lancement.getByRole('button', { name: 'Annuler' }));
+        assert.equal(await preparerUsb.evaluate(n => n === document.activeElement), true);
         await activer(supprimerUsb);
         await activer(boiteGestion.getByRole('button', { name: 'Continuer', exact: true }));
         const saisieUsb = boiteGestion.getByLabel(/Saisissez SUPPRIMER/);
@@ -1104,6 +1119,9 @@ try {
         await page.keyboard.press('Escape');
         await feuilleTendances.waitFor({ state: 'hidden' });
         assert.equal(await tendances.evaluate(n => n === document.activeElement), true);
+        phaseCommande = 'au_repos';
+        await activer(actualiserAtelier);
+        await suivi.getByText('Au repos', { exact: true }).waitFor();
         const ouvrirHistorique = page.getByRole('button', { name: 'Historique', exact: true });
         await activer(ouvrirHistorique);
         const historique = page.getByRole('region', { name: 'Historique des impressions' });
@@ -1125,6 +1143,18 @@ try {
         });
         await miniatureCube.evaluate(image => image.decode());
         assert.equal(await detailCube.getByRole('button', { name: 'Fermer' }).evaluate(n => n === document.activeElement), true);
+        const preparerReimpression = detailCube.getByRole('button', { name: 'Préparer la réimpression' });
+        await activer(preparerReimpression);
+        const reimprimer = page.getByRole('dialog', { name: 'Réimprimer ?', exact: true });
+        await reimprimer.getByText('Cube historique.gcode', { exact: true }).waitFor();
+        await reimprimer.getByText('Historique Cloud', { exact: true }).waitFor();
+        await activer(reimprimer.getByText('Le plateau est dégagé et les bobines indiquées sont prêtes.'));
+        assert.equal(await reimprimer.getByRole('button', { name: 'Réimprimer', exact: true }).isDisabled(), true);
+        const saisiReimpression = reimprimer.getByRole('textbox', { name: /Saisissez PLATEAU DÉGAGÉ/ });
+        await saisiReimpression.fill('PLATEAU DÉGAGÉ');
+        if (captures) await page.screenshot({path: join(captures, `reimpression-${process.env.MOTEUR}-${width}-${theme}.png`) });
+        await saisiReimpression.press('Enter');
+        await detailCube.getByText('Demande de réimpression reçue par Anycubic.', { exact: true }).waitFor();
         if (captures) await page.screenshot({path: join(captures, 'fiche-' + (process.env.MOTEUR ?? 'chromium') +
           '-' + width + '-' + theme + '.png')});
         await page.keyboard.press('Escape');
