@@ -67,6 +67,16 @@ test('Atelier 3D est installé dans la Bibliothèque privée et protège les res
   assert.equal((await fetch(admin + historique, {
     method: 'POST', headers: { ...headers, Origin: admin, 'X-CSRF': csrf },
   })).status, 405);
+  const tendances = route + 'tendances?jours=7&imprimante=' + 'a'.repeat(32);
+  assert.equal((await fetch(publique + tendances)).status, 404);
+  assert.equal((await fetch(publique + tendances, { headers })).status, 404);
+  assert.equal((await fetch(admin + tendances)).status, 401);
+  assert.equal((await fetch(admin + tendances, { headers })).status, 503);
+  assert.equal((await fetch(admin + tendances.replace('jours=7', 'jours=31'), { headers })).status, 400);
+  assert.equal((await fetch(admin + tendances + '&jours=30', { headers })).status, 400);
+  assert.equal((await fetch(admin + tendances, {
+    method: 'POST', headers: { ...headers, Origin: admin, 'X-CSRF': csrf },
+  })).status, 405);
   const reponse = await fetch(admin + route + 'etat', { headers });
   assert.equal(reponse.status, 503);
   assert.deepEqual(await reponse.json(), { etat: 'lecteur_indisponible' });
@@ -135,6 +145,9 @@ test('socket macOS et reconnexion sans imprimante ni transmission de son ancienn
       if (req.url === '/historique?page=2&imprimante=' + 'a'.repeat(32) && req.method === 'GET') {
         return res.end(JSON.stringify({ etat: 'disponible', impressions: [], suite: false }));
       }
+      if (req.url === '/tendances?jours=7&imprimante=' + 'a'.repeat(32) && req.method === 'GET') {
+        return res.end(JSON.stringify({ etat: 'disponible', historique_complet: false, jours: [] }));
+      }
       if (req.url === '/apercu-impression?ref=' + 'a'.repeat(32)) {
         return res.end(JSON.stringify({ png: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC' }));
       }
@@ -174,6 +187,10 @@ test('socket macOS et reconnexion sans imprimante ni transmission de son ancienn
   assert.equal(historique.status, 200);
   assert.equal(historique.headers.get('Cache-Control'), 'private, no-store');
   assert.deepEqual(await historique.json(), { etat: 'disponible', impressions: [], suite: false });
+  const tendances = await fetch(admin + route + 'tendances?imprimante=' + 'a'.repeat(32) + '&jours=7', { headers });
+  assert.equal(tendances.status, 200);
+  assert.equal(tendances.headers.get('Cache-Control'), 'private, no-store');
+  assert.deepEqual(await tendances.json(), { etat: 'disponible', historique_complet: false, jours: [] });
   for (const ancienne of [{}, { 'X-Printer-Key': 'ancienne-fictive' }]) {
     const reconnexion = await fetch(admin + route + 'reconnexion', {
       method: 'POST', headers: { ...headers, ...ancienne, Origin: admin, 'X-CSRF': csrf },

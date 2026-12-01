@@ -88,6 +88,17 @@ try {
                   origine_duree: 'rapport', code_erreur: 10107, apercu: false, complet: true };
             return route.fulfill({ json: { etat: 'disponible', fiche } });
           }
+          if (action === 'tendances') {
+            assert.equal(url.searchParams.get('imprimante'), id);
+            assert.equal(url.searchParams.get('jours'), '30');
+            return route.fulfill({ json: { etat: 'disponible', historique_complet: false, archive_disponible: true,
+              jours: Array.from({ length: 30 }, (_, i) => ({
+                jour: new Date(Date.UTC(2026, 10, 30 - i)).toISOString().slice(0, 10),
+                impressions: i === 0 ? 2 : null, minutes: i === 0 ? 0 : null, durees_connues: i === 0 ? 1 : 0,
+                temperatures: i === 0 ? [[20, 200], [19, 60]] : null,
+              })),
+            } });
+          }
           if (action === 'historique') {
             assert.equal(url.searchParams.get('imprimante'), id);
             assert.equal(url.searchParams.size, 2);
@@ -574,6 +585,26 @@ try {
         assert.equal(await impressionActive.getByText(fichierActif, { exact: true }).count(), 0);
         assert.equal(await impressionActive.getByText('Fin estimée', { exact: true }).count(), 0);
         assert.deepEqual(await impressionActive.getByRole('listitem').locator('span').allTextContents(), ['En pause']);
+        const tendances = suivi.getByRole('button', { name: 'Voir les tendances' });
+        await activer(tendances);
+        const feuilleTendances = page.getByRole('dialog', { name: 'Tendances' });
+        await feuilleTendances.getByText('Historique partiel.', { exact: false }).waitFor();
+        const tendanceImpressions = feuilleTendances.getByRole('table', { name: 'Impressions' });
+        const tendanceTemperatures = feuilleTendances.getByRole('table', { name: 'Températures mesurées' });
+        assert.equal(await tendanceImpressions.getByRole('row').count(), 8);
+        await tendanceImpressions.getByRole('cell', { name: '0 min (1 sur 2)' }).waitFor();
+        await tendanceImpressions.getByRole('cell', { name: '—', exact: true }).first().waitFor();
+        await tendanceTemperatures.getByRole('cell', { name: '20–200 °C' }).waitFor();
+        const titreTendances = feuilleTendances.getByRole('heading', { name: 'Tendances' });
+        assert.equal(await titreTendances.evaluate(n => n.getBoundingClientRect().height <= parseFloat(getComputedStyle(n).fontSize) * 1.5), true);
+        if (captures) await page.screenshot({ path: join(captures, `tendances-7j-${process.env.MOTEUR}-${width}-${theme}.png`) });
+        await feuilleTendances.getByLabel('Période').selectOption('30');
+        assert.equal(await tendanceTemperatures.getByRole('row').count(), 31);
+        assert.equal(await feuilleTendances.evaluate(n => n.scrollWidth <= n.clientWidth), true);
+        if (captures) await page.screenshot({ path: join(captures, `tendances-${process.env.MOTEUR}-${width}-${theme}.png`) });
+        await page.keyboard.press('Escape');
+        await feuilleTendances.waitFor({ state: 'hidden' });
+        assert.equal(await tendances.evaluate(n => n === document.activeElement), true);
         const ouvrirHistorique = page.getByRole('button', { name: 'Historique', exact: true });
         await activer(ouvrirHistorique);
         const historique = page.getByRole('region', { name: 'Historique des impressions' });

@@ -11,6 +11,8 @@ import secrets
 import ssl
 import sys
 import time
+from contextlib import suppress
+from datetime import datetime, timezone
 
 import aiohttp
 from aiohttp import web
@@ -42,6 +44,7 @@ from anycubic_cloud_api.helpers.helpers import (
 )
 from anycubic_cloud_api.models.auth import AnycubicAuthMode
 from apercu_impression import telecharger_apercu, url_apercu
+from archives_thermiques import ArchivesThermiques
 from etat_impression import PHASES_ACTIVES, TERMINAUX
 from fichiers_cloud import BibliothequeCloud
 from filament_ace import ORDRES_FILAMENT, OperationFilament, emplacement_admis, prevol_filament
@@ -55,6 +58,7 @@ from pilotage import (PHASES_PILOTABLES, identifiant, lire_details, lire_fiche_c
                       transmettre_commande, transmettre_filament, transmettre_lancement, transmettre_sechage)
 from releves import MODELES_KOBRA, Releves, date, chiffre, objet
 from sechage_ace import ETATS_AVANT_SECHAGE, prevol_sechage
+from tendances import PERIODES, lire_jours
 
 SILENCE_MQTT_S = 300
 
@@ -115,8 +119,11 @@ def contexte_tls():
 
 
 class Suivi:
-    def __init__(self, session):
+    def __init__(self, session, archives_thermiques=None):
         self.session = session
+        self.archives_thermiques = archives_thermiques
+        self.verrou_thermique = asyncio.Lock()
+        self.lecture_tendances = False
         self.compte = Compte()
         self.lock = asyncio.Lock()
         self.client = None
@@ -195,6 +202,30 @@ class Suivi:
             compte = "absent"
         return {"certificats": self.tls_mqtt, "compte": compte, "flux": self.etat_flux_mqtt(instant),
                 "dernier_rapport_mqtt": self.dernier_mqtt_le}
+
+    @staticmethod
+    def compte_thermique(client):
+        try:
+            return getattr(getattr(client, "anycubic_auth", None), "api_user_id", None)
+        except AnycubicAuthError:
+            return None
+
+    def cle_thermique(self):
+        compte = self.compte_thermique(self.client)
+        if identifiant(compte) and self.cible and identifiant(self.cible[0]):
+            return hashlib.sha256(f"{compte}:{self.cible[0]}".encode()).hexdigest()
+        return None
+
+    async def archiver_temperatures(self):
+        if self.archives_thermiques is None:
+            return
+        async with self.verrou_thermique:
+            instant = date()
+            cle = self.cle_thermique()
+            points = self.releves.thermique.points(instant) if cle else []
+            with suppress(OSError, ValueError):
+                await asyncio.to_thread(self.archives_thermiques.ajouter,
+                                        cle, datetime.fromisoformat(instant).date(), points)
 
     def changer_releves(self):
         self.releves = Releves()
@@ -324,6 +355,9 @@ class Suivi:
             await client._get_user_token_with_access_token()
             await client.get_user_info()
             await self.arreter_mqtt()
+            if self.compte_thermique(self.client) != self.compte_thermique(client):
+                await self.archiver_temperatures()
+                self.changer_releves()
             self.client, self.jeton = client, jeton
         revision = client.revision
         catalogue = await client.lire(API_ENDPOINT.printer_get_printers)
@@ -342,6 +376,7 @@ class Suivi:
         if self.selection is None:
             self.etat = ("kobra_ambigue" if self.imprimantes else
                          "catalogue_indisponible" if kobras else "kobra_introuvable")
+            await self.archiver_temperatures()
             self.cible = None
             self.changer_releves()
             self.pages_impressions.clear()
@@ -352,6 +387,7 @@ class Suivi:
         cible = (chiffre(entree["id"]), entree.get("key"))
         if cible != self.cible:
             await self.arreter_mqtt()
+            await self.archiver_temperatures()
             self.cible = cible
             self.changer_releves()
             self.pages_impressions.clear()
@@ -391,8 +427,9 @@ class Suivi:
                     await self.arreter_mqtt()
                 except (AnycubicAuthError, AnycubicHTTPUnauthorized):
                     self.etat = "session_refusee"
-                    self.client = None
                     await self.arreter_mqtt()
+                    await self.archiver_temperatures()
+                    self.client = None
                     pause = 300
                 except AnycubicRateLimited as erreur:
                     self.etat = "echange_limite"
@@ -572,9 +609,10 @@ class Suivi:
         self.pages_impressions.clear()
         self.fiches_impressions.clear()
         self.etat = "session_refusee"
+        await self.arreter_mqtt()
+        await self.archiver_temperatures()
         self.client = None
         self.prochaine = time.monotonic() + 300
-        await self.arreter_mqtt()
         return {"etat": "session_refusee"}
 
     async def lire_historique(self, ref, page):
@@ -602,6 +640,37 @@ class Suivi:
                 self.pages_impressions.pop(next(iter(self.pages_impressions)))
             self.pages_impressions[self.contexte_historique()[1:], page] = (time.monotonic() + 60, resultat, self.client)
             return resultat
+
+    async def lire_tendances(self, ref, jours):
+        contexte = self.contexte_historique()
+        if not contexte or ref != self.selection:
+            return {"etat": "selection_indisponible"}
+        if self.lecture_tendances:
+            return {"etat": "lecture_en_cours"}
+        self.lecture_tendances = True
+        try:
+            maintenant = datetime.now(timezone.utc).date()
+
+            async def lire_page(page):
+                if self.contexte_historique() != contexte:
+                    return {"etat": "selection_indisponible"}
+                return await self.lire_historique(ref, page)
+
+            lignes, complet = await lire_jours(lire_page, maintenant, jours)
+            if self.contexte_historique() != contexte:
+                return {"etat": "selection_indisponible"}
+            archive = None
+            if (cle := self.cle_thermique()) and self.archives_thermiques is not None:
+                with suppress(OSError, ValueError):
+                    await self.archiver_temperatures()
+                    archive = await asyncio.to_thread(self.archives_thermiques.lire, cle, maintenant)
+            if self.contexte_historique() != contexte:
+                return {"etat": "selection_indisponible"}
+            return {"etat": "disponible", "historique_complet": complet,
+                    "archive_disponible": archive is not None,
+                    "jours": [{**ligne, "temperatures": (archive or {}).get(ligne["jour"])} for ligne in lignes]}
+        finally:
+            self.lecture_tendances = False
 
     async def lire_detail_historique(self, reference):
         async with self.lock:
@@ -889,6 +958,7 @@ class Suivi:
 
     async def reinitialiser_session(self):
         await self.arreter_mqtt()
+        await self.archiver_temperatures()
         self.client = self.jeton = self.cible = self.selection = None
         self.cle_sechage = secrets.token_bytes(32)
         self.cle_apercu = secrets.token_bytes(32)
@@ -934,6 +1004,7 @@ class Suivi:
                 return False
             if ref != self.selection:
                 await self.arreter_mqtt()
+                await self.archiver_temperatures()
                 self.cible = None
                 self.selection = ref
                 self.changer_releves()
@@ -947,7 +1018,7 @@ class Suivi:
 async def application():
     session = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10),
                                     skip_auto_headers={"User-Agent"})
-    suivi = Suivi(session)
+    suivi = Suivi(session, ArchivesThermiques(donnees("private")))
     app = web.Application(client_max_size=8192)
     if os.environ.get("ATELIER3D_COMMANDES") == "1":
         journal = JournalCommandes(donnees("private"))
@@ -1045,6 +1116,13 @@ async def application():
             raise web.HTTPBadRequest()
         return web.json_response(await suivi.lire_historique(ref, page))
 
+    async def tendances(req):
+        ref = req.query.get("imprimante", "")
+        jours = chiffre(req.query.get("jours"))
+        if len(req.query) != 2 or not re.fullmatch(r"[a-f0-9]{32}", ref) or jours not in PERIODES:
+            raise web.HTTPBadRequest()
+        return web.json_response(await suivi.lire_tendances(ref, jours))
+
     async def detail_impression(req):
         reference = req.query.get("ref", "")
         if len(req.query) != 1 or not re.fullmatch(r"[a-f0-9]{32}", reference):
@@ -1073,19 +1151,33 @@ async def application():
         ok = await suivi.selectionner(data.get("id"))
         return web.json_response({"ok": ok}, status=200 if ok else 422)
 
-    async def fermer(_):
-        await suivi.arreter_mqtt()
-        await session.close()
+    async def conserver_temperatures(_):
+        async def entretenir_archive():
+            while True:
+                await suivi.archiver_temperatures()
+                await asyncio.sleep(60)
+
+        tache = asyncio.create_task(entretenir_archive())
+        try:
+            yield
+        finally:
+            tache.cancel()
+            with suppress(asyncio.CancelledError):
+                await tache
+            await suivi.arreter_mqtt()
+            await suivi.archiver_temperatures()
+            await session.close()
 
     app.router.add_get("/etat", lecture, allow_head=False)
     app.router.add_get("/apercu-impression", apercu, allow_head=False)
     app.router.add_get("/historique", impressions, allow_head=False)
+    app.router.add_get("/tendances", tendances, allow_head=False)
     app.router.add_get("/historique/detail", detail_impression, allow_head=False)
     app.router.add_get("/fichiers-cloud", fichiers_cloud, allow_head=False)
     app.router.add_post("/compte", compte)
     app.router.add_post("/reconnexion", reconnexion)
     app.router.add_post("/imprimante", imprimante)
-    app.on_cleanup.append(fermer)
+    app.cleanup_ctx.append(conserver_temperatures)
     return app
 
 
