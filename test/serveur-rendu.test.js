@@ -234,6 +234,16 @@ test('Serveur : parcours, focus, états et erreurs', { skip: !chromium }, async 
     assert.match(await texte('.srv-zone'), /Session expirée/);
 
     await verifierHauteurs();
+    await evaluer(`(() => {
+      const intervalle = window.setInterval;
+      window.setInterval = (action, delai, ...arguments_) => {
+        if (delai === 60000) {
+          window.relireServeur = action;
+          window.setInterval = intervalle;
+        }
+        return intervalle(action, delai, ...arguments_);
+      };
+    })()`);
     await ouvrir('serveur', 'inventaire', 1280, 720);
     await evaluer('document.querySelector("[data-rubrique=stockage]").click()');
     assert.equal(await evaluer(`(() => {
@@ -242,10 +252,18 @@ test('Serveur : parcours, focus, états et erreurs', { skip: !chromium }, async 
       zone.focus();
       zone.scrollTop = zone.scrollHeight;
       const dernier = zone.querySelector('li:last-child').getBoundingClientRect();
+      window.inventaireAvant = zone;
+      window.positionInventaire = zone.scrollTop;
       return zone.querySelectorAll('li').length === 24 && document.activeElement === zone &&
         zone.scrollTop > 0 && dernier.bottom <= zone.getBoundingClientRect().bottom + 1 &&
         corps.scrollHeight <= corps.clientHeight;
     })()`), true, 'Les 24 disques restent accessibles dans la zone de défilement interne');
+    await evaluer('window.relireServeur()');
+    await attendre('document.querySelector(".srv-inventaire-long") !== window.inventaireAvant');
+    assert.equal(await evaluer(`(() => {
+      const inventaire = document.querySelector('.srv-inventaire-long');
+      return inventaire.scrollTop === window.positionInventaire && document.activeElement === inventaire;
+    })()`), true, 'L’actualisation automatique conserve la position et le focus dans l’inventaire');
 
   } finally {
     await navigateur?.fermer?.();
