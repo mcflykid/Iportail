@@ -4,6 +4,7 @@ import { dirname, join, resolve } from 'node:path';
 import { DOSSIER_MIGRATION, DOSSIER_V1, emplacementVersionne, GENERATION, lireRangement,
   MARQUEUR_STOCKAGE, VERSION_STOCKAGE } from '../chemins-donnees.js';
 import { valider } from '../disposition.js';
+import { LIMITE_DISPOSITION, VERSION_PROJECTION } from '../prive/disposition-coffre.js';
 import { reserverVolume } from './verrou-volume.js';
 import { restaurerVolume, sauvegarderVolume } from './sauvegarde-volume.js';
 
@@ -59,9 +60,9 @@ async function verifierDisposition(source) {
   const info = await lstat(fichier).catch(e => { if (e.code !== 'ENOENT') throw e; });
   if (!info) return; // Une installation neuve utilise la disposition embarquée.
   try {
-    if (!info.isFile() || info.size > 2 * 1024 ** 2) throw new Error();
+    if (!info.isFile() || info.size > LIMITE_DISPOSITION) throw new Error();
     const disposition = JSON.parse(await readFile(fichier, 'utf8'));
-    if (!valider(disposition, { lectureHistorique: true }).ok) throw new Error();
+    if (!valider(disposition, { lectureHistorique: true, projectionStockee: disposition.dispositionCoffre === VERSION_PROJECTION }).ok) throw new Error();
   } catch { throw new Error('Disposition source invalide.'); }
 }
 

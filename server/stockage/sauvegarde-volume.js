@@ -71,7 +71,7 @@ async function verifierCoffre(volume, cleCoffre, travail, entree) {
     const cle = materiel.toString('utf8').trim();
     if (!/^[a-f0-9]{64}$/i.test(cle)) throw new Error();
     if (!info) return;
-    if (!info.isFile() || info.size > 2 * 1024 ** 2) throw new Error();
+    if (!info.isFile() || info.size > 24 * 1024 ** 2) throw new Error();
     // L’ouverture du coffre réutilise la clé déjà lue et n’accède qu’à une copie privée.
     if (travail) await ecrire(cheminsDonnees(travail).coffre, blocsFichier(entree));
     creerCoffre({ dossier: travail ?? volume, env: { COFFRE_CLE: cle }, lectureStricte: true });

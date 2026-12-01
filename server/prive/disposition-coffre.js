@@ -4,9 +4,9 @@ import { join } from 'node:path';
 import { lireSourcePrivee, preparerSourcePrivee, synchroniserDossier } from '../stockage/reprise-coffre.js';
 
 export const CLE_DISPOSITION = 'PORTAIL_DISPOSITION';
-export const LIMITE_DISPOSITION = 512 * 1024;
+export const LIMITE_DISPOSITION = 2 * 1024 ** 2;
+export const VERSION_PROJECTION = 2;
 const LIMITE_CHIFFREE = Math.ceil(LIMITE_DISPOSITION / 3) * 4 + 128;
-const PRIVES = ['supervision', 'notifications', 'alertesPortail', 'maison', 'actualites', 'equipements', 'pastillesAppareils'];
 const ANCIENNE = /^disposition-\d{6,16}\.json$/;
 const HISTORIQUE = /^disposition-\d{6,16}\.json\.enc$/;
 const empreinte = contenu => createHash('sha256').update(contenu).digest('hex');
@@ -25,12 +25,19 @@ export function decoderDisposition(valeur) {
 
 export function repriseDispositionNecessaire(dossier, fichier, sauvegardes) {
   const contenu = lireSourcePrivee(dossier, fichier, LIMITE_DISPOSITION);
-  if (contenu && lireDocument(contenu).dispositionCoffre !== 1) return true;
+  if (contenu && lireDocument(contenu).dispositionCoffre !== VERSION_PROJECTION) return true;
   try { return readdirSync(sauvegardes).some(nom => ANCIENNE.test(nom)); }
   catch (e) {
     if (e.code === 'ENOENT') return false;
     throw erreur();
   }
+}
+
+const estProjection = document => [1, VERSION_PROJECTION].includes(document?.dispositionCoffre);
+
+export function dispositionDependDuCoffre(dossier, fichier) {
+  const contenu = lireSourcePrivee(dossier, fichier, LIMITE_DISPOSITION);
+  return Boolean(contenu && estProjection(lireDocument(contenu)));
 }
 
 function ecrireAtomiquement(fichier, contenu, avantPublication = () => {}, date) {
@@ -44,7 +51,7 @@ function ecrireAtomiquement(fichier, contenu, avantPublication = () => {}, date)
   } finally { rmSync(temporaire, { force: true }); }
 }
 
-export function creerDispositionCoffre({ dossierDonnees, fichier, sauvegardes, fichierCoffre, coffre, verifier }) {
+export function creerDispositionCoffre({ dossierDonnees, fichier, sauvegardes, fichierCoffre, coffre, verifier, preparerPublication }) {
   const lire = (chemin, limite = LIMITE_DISPOSITION) => lireSourcePrivee(dossierDonnees, chemin, limite);
   const preparer = chemin => preparerSourcePrivee(dossierDonnees, chemin, LIMITE_DISPOSITION);
   const valeur = () => coffre.lire(CLE_DISPOSITION);
@@ -69,14 +76,9 @@ export function creerDispositionCoffre({ dossierDonnees, fichier, sauvegardes, f
     }
   }
   function publier(octets, avant = preparer(fichier)) {
-    const document = lireDocument(octets);
-    const reglages = { ...document.reglages };
-    for (const nom of PRIVES) delete reglages[nom];
-    if (reglages.activites) {
-      const { active, plex } = reglages.activites;
-      reglages.activites = { active, plex };
-    }
-    const copie = Buffer.from(JSON.stringify({ ...document, reglages, dispositionCoffre: 1 }));
+    const anterieure = avant && lireDocument(avant.contenu);
+    const publication = preparerPublication(lireDocument(octets), anterieure?.meteoServeur);
+    const copie = Buffer.from(JSON.stringify({ ...publication, dispositionCoffre: VERSION_PROJECTION }));
     if (avant?.contenu.equals(copie)) return;
     ecrireAtomiquement(fichier, copie, () => {
       if (avant) avant.verifier();
@@ -94,11 +96,11 @@ export function creerDispositionCoffre({ dossierDonnees, fichier, sauvegardes, f
   function charger() {
     const source = preparer(fichier);
     const document = source && lireDocument(source.contenu);
-    if (document?.dispositionCoffre !== 1 && source) {
+    if (!estProjection(document) && source) {
       if (valeur() !== undefined && !source.contenu.equals(decoderDisposition(valeur()))) throw erreur();
       conserver(source.contenu);
     }
-    if (document?.dispositionCoffre === 1 && valeur() === undefined) throw erreur();
+    if (estProjection(document) && valeur() === undefined) throw erreur();
     migrerHistorique();
     return actualiser(source);
   }

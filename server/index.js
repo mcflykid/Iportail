@@ -20,6 +20,7 @@ import { creerStatique, empreinteDossiers } from './statique.js';
 import { creerVersionsIcones } from './versions-icones.js';
 import { ICONES_APPS, cheminSecoursApp } from '../web/public/icones-apps.js';
 import { creerStockage, valider, projectionPublique, conteneursAttendus, SERVICES_PRIVES, FENETRES_SUPERVISION, MESURES_SUPERVISION } from './disposition.js';
+import { dispositionDependDuCoffre } from './prive/disposition-coffre.js';
 import { creerAuth, cookieSession, cookieEfface } from './auth.js';
 import { creerSuiviServices } from './supervision/services.js';
 import { cartesDuService } from '../web/public/services-cartes.js';
@@ -124,6 +125,7 @@ export function creerApplication(opts = {}) {
   const camerasConfigurees = camerasEmbarquees ? nomsCameras(env, { inclureReserves: true }) : [];
   const portabiliteCoffre = role !== 'public' && charger('./prive/coffre-portable.js');
   const coffre = role === 'public' ? null : creerCoffre({ dossier: dossierDonnees, env, journal,
+    lectureStricte: dispositionDependDuCoffre(dossierDonnees, chemins.disposition),
     notifierAiDot(db, centre, evenement) {
       const { type, gravite, date } = evenement;
       const choix = choixNotification(stockage.lire().reglages, type, destinations, { gravite, date });
@@ -132,6 +134,7 @@ export function creerApplication(opts = {}) {
     },
     variablesAutorisees: portabiliteCoffre.VARIABLES_COFFRE });
   const coffrePortable = portabiliteCoffre && portabiliteCoffre.creerPortabiliteCoffre(coffre, env);
+  let manipulationCoffreEnCours = false;
   const contexteModules = { racine: racineModules, env, dossierDonnees, journal, versionWeb, versionPortail: paquet.version,
     coffreAtelier3d: coffre?.materielAtelier3d };
   const modules = creerModules({ ...contexteModules, manifestes, publicSeulement: role === 'public',
@@ -1401,14 +1404,16 @@ export function creerApplication(opts = {}) {
       const cleLimite = 'r:' + ip;
       if (!limiteurConnexion.verifier(cleLimite).ok) return repondreErreur(res, 429);
       const entetes = { 'Cache-Control': 'no-store' };
-      const c = await lireJson(req, actionCoffre === 'exporter' ? 4096 : portabiliteCoffre.LIMITE_REQUETE_COFFRE);
-      const ok = await surCalcul(res, () => auth.verifierMotDePasse(c?.motDePasse));
-      if (ok === undefined || res.writableEnded) return;
-      if (!ok) {
-        limiteurConnexion.echec(cleLimite);
-        return repondreJson(res, 400, { erreur: 'Mot de passe incorrect.' }, entetes);
-      }
+      if (manipulationCoffreEnCours) return repondreErreur(res, 429);
+      manipulationCoffreEnCours = true;
       try {
+        const c = await lireJson(req, actionCoffre === 'exporter' ? 4096 : portabiliteCoffre.LIMITE_REQUETE_COFFRE);
+        const ok = await surCalcul(res, () => auth.verifierMotDePasse(c?.motDePasse));
+        if (ok === undefined || res.writableEnded) return;
+        if (!ok) {
+          limiteurConnexion.echec(cleLimite);
+          return repondreJson(res, 400, { erreur: 'Mot de passe incorrect.' }, entetes);
+        }
         if (actionCoffre === 'exporter') {
           const resultat = await coffrePortable.exporter(c.phrase);
           journal('[admin] coffre exporté (' + resultat.nombre + ' valeurs).');
@@ -1423,8 +1428,9 @@ export function creerApplication(opts = {}) {
         journal('[admin] coffre importé (' + ajouts.length + ' ajouts).');
         return repondreJson(res, 200, { ajouts: ajouts.length, identiques: identiques.length }, entetes);
       } catch (e) {
+        if (e.statut) return repondreErreur(res, e.statut);
         return repondreJson(res, e.statutCoffre || 503, { erreur: e.statutCoffre ? e.message : 'Opération du coffre impossible.' }, entetes);
-      }
+      } finally { manipulationCoffreEnCours = false; }
     }
     // Afficher une clé de service exige une session authentifiée et son jeton CSRF.
     // Le journal conserve le nom du service, sans la valeur de la clé.

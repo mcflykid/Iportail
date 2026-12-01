@@ -13,7 +13,8 @@ import { identifiantVitrine, libelleVitrine, widgetsPosesPublics } from './vitri
 import { widgetReservePrive } from '../web/public/widgets-visibilite.js';
 import { fileURLToPath } from 'node:url';
 import { identifiantModuleValide, lireManifestesModules } from './prive/modules.js';
-import { creerDispositionCoffre } from './prive/disposition-coffre.js';
+import { creerDispositionCoffre, VERSION_PROJECTION } from './prive/disposition-coffre.js';
+import { creerPositionMeteo } from './stockage/position-meteo.js';
 export { widgetReservePrive } from '../web/public/widgets-visibilite.js';
 
 // Une seule disposition : une grille de 12 colonnes au plus (10 ou 12 selon la largeur de l'écran). Sur une fenêtre plus étroite, l'affichage réorganise les éléments tout seul.
@@ -233,7 +234,7 @@ function validerProfils(brut, pages, pagesMigreesRetirees, signaler, suites = ne
 }
 
 export function valider(brut, { aliasSupervision, lectureHistorique = false, manifestes = manifestesLivres,
-  placementsModulesAbsents = new Set() } = {}) {
+  placementsModulesAbsents = new Set(), projectionStockee = false } = {}) {
   const erreurs = [];
   const e = (m) => erreurs.push(m);
   // Lecture d'une disposition déjà enregistrée : ce qui a été permis autrefois est corrigé sans perte et noté ici
@@ -422,6 +423,11 @@ export function valider(brut, { aliasSupervision, lectureHistorique = false, man
     }
     if (!ID.test(id)) { e(`widget « ${id} » : identifiant invalide.`); continue; }
     const label = texte(w?.label, 60);
+    if (projectionStockee && w?.type === 'vitrine' && label && /^vitrine-[a-f0-9]{24}$/.test(id) &&
+      w.config?.id === id.slice('vitrine-'.length)) {
+      sortie.widgets[id] = { type: 'vitrine', label, config: { id: w.config.id } };
+      continue;
+    }
     // « prive-service » : ancien type de widget, converti plus bas en widget conteneur.
     if (!label || !(TYPES_WIDGET.includes(w?.type) || w?.type === 'prive-service' || TYPES_STATS.has(w?.type))) { e(`widget ${id} : nom ou type invalide.`); continue; }
     const cfg = {};
@@ -456,7 +462,8 @@ export function valider(brut, { aliasSupervision, lectureHistorique = false, man
       const lat = typeof c.lat === 'number' && c.lat >= -90 && c.lat <= 90 ? c.lat : null;
       const lon = typeof c.lon === 'number' && c.lon >= -180 && c.lon <= 180 ? c.lon : null;
       const ville = texte(c.ville, 60);
-      if (lat === null || lon === null || !ville) e(`widget ${id} : ville, lat et lon requis.`);
+      if (projectionStockee && ville) cfg.ville = ville;
+      else if (lat === null || lon === null || !ville) e(`widget ${id} : ville, lat et lon requis.`);
       else Object.assign(cfg, { lat, lon, ville });
     }
     if (w.type === 'horloge') {
@@ -768,18 +775,29 @@ export function proposerAppStore(disposition, manifestes = manifestesLivres) {
 // (l'écriture est faite par le conteneur privé, qui partage le même dossier de données).
 export function creerStockage({ dossierDonnees, fichierDefaut, lectureSeule = false, aliasSupervision, manifestes = manifestesLivres, coffre,
   journal = (m) => console.log(new Date().toISOString() + ' ' + m) }) {
-  let { disposition: fichier, sauvegardes, coffre: fichierCoffre } = cheminsDonnees(dossierDonnees);
+  let { disposition: fichier, sauvegardes, coffre: fichierCoffre, meteoPublicCle } = cheminsDonnees(dossierDonnees);
   if (!lectureSeule) mkdirSync(sauvegardes, { recursive: true, mode: 0o700 });
+  const meteo = () => creerPositionMeteo({ dossier: dossierDonnees, fichierCle: meteoPublicCle });
+  const modulesPublics = new Set([...manifestes].filter(([, m]) => m.portee === 'publique').map(([id]) => id));
   const prive = !lectureSeule && coffre ? creerDispositionCoffre({ dossierDonnees, fichier, sauvegardes, fichierCoffre, coffre,
     verifier: brut => valider(brut, { lectureHistorique: true, manifestes }).ok,
+    preparerPublication(brut, ancienneCapsule) {
+      const { disposition } = valider(brut, { lectureHistorique: true, manifestes });
+      if (!disposition) throw new Error('Disposition privée invalide.');
+      const position = Object.values(disposition.widgets).find(w => w.type === 'meteo')?.config;
+      return { ...projectionPublique(disposition, modulesPublics), meteoServeur: meteo().sceller(position, ancienneCapsule) };
+    },
   }) : null;
 
   const marque = () => { try { return statSync(fichier).mtimeMs; } catch { return -1; } };
   function charger(octets) {
     const source = existsSync(fichier) ? fichier : fichierDefaut;
     // Adapter les formats historiques à la lecture et retenir les raccourcis de modules absents.
-    const v = valider(JSON.parse(octets ?? readFileSync(source, 'utf8')), { lectureHistorique: true, manifestes });
+    const brut = JSON.parse(octets ?? readFileSync(source, 'utf8'));
+    const projectionStockee = lectureSeule && brut?.dispositionCoffre === VERSION_PROJECTION;
+    const v = valider(brut, { lectureHistorique: true, manifestes, projectionStockee });
     if (!v.ok) throw new Error('Disposition invalide : ' + v.erreurs.join(' | '));
+    if (projectionStockee) return { ...v.disposition, positionMeteo: meteo().lire(brut.meteoServeur) };
     // Corrections faites sur un ancien fichier : notées dans le journal (le fichier lui-même n'est réécrit qu'au prochain enregistrement).
     for (const m of v.avertissements ?? []) journal('[disposition] Ancienne donnée corrigée au chargement : ' + m);
     // Un alias retiré du déploiement ne doit pas empêcher de modifier les autres réglages.
@@ -815,9 +833,10 @@ export function creerStockage({ dossierDonnees, fichierDefaut, lectureSeule = fa
     lire() {
       rafraichirPrive();
       if (lectureSeule) {
-        const suivant = cheminsDonnees(dossierDonnees).disposition;
+        const { disposition: suivant, meteoPublicCle: cleSuivante } = cheminsDonnees(dossierDonnees);
         const bascule = suivant !== fichier;
         fichier = suivant;
+        meteoPublicCle = cleSuivante;
         const m = marque();
         if (bascule || m !== vue) {
           try { courante = charger(); vue = m; }
