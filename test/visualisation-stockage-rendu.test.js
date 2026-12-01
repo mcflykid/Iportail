@@ -17,7 +17,9 @@ const FICTIF = `(() => {
   const reponses = {
     '/admin/api/prive/serveur/synology': { demo: false, mesures: [{ libelle: 'RAID', valeur: 'Normal' }],
       volumes: [{ position: 1, nom: 'Volume 1', total: 21e12, utilise: 19.32e12, libre: 1.68e12, etat: 'ok', raid: 'RAID 6' },
-        { position: 2, total: 4e12, utilise: 1.6e12, libre: 2.4e12, etat: 'ok', raid: 'RAID 1' }] },
+        { position: 2, total: 4e12, utilise: 1.6e12, libre: 2.4e12, etat: 'ok', raid: 'RAID 1' },
+        // Volume en panne dont DSM ne donne plus les tailles : il doit rester affiché, avec son état.
+        { position: 3, etat: 'erreur', total: null, utilise: null, libre: null, raid: 'RAID 1' }] },
     '/admin/api/prive/serveur/freebox': { demo: false, mesures: [{ libelle: 'Manqués', valeur: 2 }],
       sections: [{ titre: 'Disque', mesures: [{ libelle: 'Libre', valeur: 36, unite: '%' }, { libelle: 'Libre (o)', valeur: 720e9, unite: 'o' },
         { libelle: 'Temp. HDD', valeur: 38, unite: '°C' }] }] },
@@ -96,6 +98,7 @@ test('famille 2 : une barre de capacité du socle par ratio, niveau nommé, sans
         assert.equal(r.barres[1].niveau, 'normal');
         assert.match(r.texte, /Volume 1.*92 %/, `${ou(id)} : nom et pourcentage écrits`);
         assert.match(r.texte, /Volume 2.*40 %/);
+        assert.ok(r.etats.some((e) => /^×Volume 3.*En défaut/.test(e)), `${ou(id)} : volume sans taille toujours affiché, état en forme + mot ${JSON.stringify(r.etats)}`);
       }
       assert.match(m['volumes-grand'].texte, /19,32 To utilisés sur 21 To · 1,68 To libres/, `${ou('volumes-grand')} : valeurs exactes au grand format`);
       assert.match(m['volumes-grand'].texte, /RAID 6/, `${ou('volumes-grand')} : le RAID reste au grand format`);

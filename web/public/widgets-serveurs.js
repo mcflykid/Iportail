@@ -34,21 +34,32 @@ function mesures(lignes, formater, titre) {
 // le pourcentage écrit, et la couleur d’état avec son mot à partir de 80 % (à surveiller) puis 90 % (critique).
 // Le grand format ajoute les valeurs exactes, l’état, le RAID et la reconstruction de chaque volume.
 const SEUILS_VOLUME = Object.freeze({ attention: 0.8, critique: 0.9 });
+// Niveau du socle tiré de l’état d’un volume (forme + mot) : sert quand sa taille est inconnue.
+const NIVEAUX_VOLUME = { ok: 'ok', attention: 'attention', erreur: 'critique' };
 function occupation(volumes, formater, compact) {
-  const lignes = (volumes ?? []).filter((v) => Number.isFinite(v?.utilise) && v.total > 0).map((v) => {
-    const ratio = Math.min(1, Math.max(0, v.utilise / v.total));
-    return { v, nom: v.nom ?? 'Volume ' + v.position, ratio, texte: Math.round(ratio * 100) + ' %' };
+  // Tous les volumes restent affichés : un volume en panne dont DSM ne donne plus les tailles est justement celui à signaler.
+  const lignes = (volumes ?? []).filter(Boolean).map((v) => {
+    const connu = Number.isFinite(v.utilise) && v.total > 0;
+    const ratio = connu ? Math.min(1, Math.max(0, v.utilise / v.total)) : null;
+    return { v, nom: v.nom ?? 'Volume ' + v.position, ratio, texte: connu ? Math.round(ratio * 100) + ' %' : null };
   });
   if (!lignes.length) return null;
-  if (compact) return el('section', { classe: 'serveur-bloc serveur-volumes' }, listeBarres(lignes, { seuils: SEUILS_VOLUME }));
+  const sansTaille = ({ v, nom }) => etat(NIVEAUX_VOLUME[v.etat] ?? 'neutre', [nom, etatConnu(v.etat) ?? 'État inconnu', 'taille inconnue'].join(' · '));
+  const mesurees = lignes.filter((l) => l.ratio !== null);
+  if (compact) {
+    return el('section', { classe: 'serveur-bloc serveur-volumes' },
+      mesurees.length ? listeBarres(mesurees, { seuils: SEUILS_VOLUME }) : null,
+      ...lignes.filter((l) => l.ratio === null).map(sansTaille));
+  }
   return el('section', { classe: 'serveur-bloc serveur-volumes' }, lignes.map(({ v, ...ligne }) => {
     const reconstruction = v.reconstruction === true ? 'En cours'
       : Number.isFinite(v.reconstruction) ? formater(v.reconstruction, '%') : null;
+    const details = mesures([mesure('État', etatConnu(v.etat)), mesure('RAID', v.raid), mesure('Reconstruction', reconstruction)], formater);
+    if (ligne.ratio === null) return el('div', { classe: 'serveur-volume', 'data-statut': v.etat }, sansTaille({ v, nom: ligne.nom }), details);
     const espace = [formater(v.utilise, 'o') + ' utilisés sur ' + formater(v.total, 'o'),
       Number.isFinite(v.libre) ? formater(v.libre, 'o') + ' libres' : null].filter(Boolean).join(' · ');
     return el('div', { classe: 'serveur-volume', 'data-statut': v.etat },
-      listeBarres([ligne], { seuils: SEUILS_VOLUME }), el('p', { classe: 'viz-texte', texte: espace, title: espace }),
-      mesures([mesure('État', etatConnu(v.etat)), mesure('RAID', v.raid), mesure('Reconstruction', reconstruction)], formater));
+      listeBarres([ligne], { seuils: SEUILS_VOLUME }), el('p', { classe: 'viz-texte', texte: espace, title: espace }), details);
   }));
 }
 
