@@ -104,7 +104,7 @@ test('installation puis connexion : cookie HttpOnly + SameSite=Strict', async ()
   assert.match(sc, /HttpOnly/); assert.match(sc, /SameSite=Strict/);
   cookie = sc.split(';')[0]; csrf = (await r.json()).csrf;
   assert.ok(csrf.length > 20);
-  assert.ok(!readFileSync(join(dossier, 'auth.json'), 'utf8').includes(MDP), 'le mot de passe ne doit jamais être écrit en clair');
+  assert.ok(!readFileSync(join(dossier, 'coffre.json'), 'utf8').includes(MDP), 'le mot de passe ne doit jamais être écrit en clair');
 });
 
 test('écriture : jeton anti-CSRF, origine et validation', async () => {

@@ -1,6 +1,7 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, scrypt as calculerCle, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { REGLAGES_PRIVES_COFFRE } from './coffre.js';
+import { CLE_COMPTE_ADMIN, lireCompteEncode } from './compte-coffre.js';
 import { ACCES, adresseValide, VARIABLES_SALONS_DISCORD } from './acces.js';
 import { adresseRtsp } from './sources/go2rtc-embarque.js';
 import { origineAutorisee, origineService } from './sources/destinations.js';
@@ -102,7 +103,7 @@ async function dechiffrer(archive, phrase) {
   });
 }
 
-export function creerPortabiliteCoffre(coffre, env) {
+export function creerPortabiliteCoffre(coffre, env, { compteHistorique = false } = {}) {
   const lire = nom => coffre.lire(nom) ?? env[nom];
   function origines(valeurs, lireAdresse) {
     return Object.fromEntries(SERVICES_LIES.filter(({ secrets }) => secrets.some(nom => Object.hasOwn(valeurs, nom)))
@@ -111,7 +112,7 @@ export function creerPortabiliteCoffre(coffre, env) {
   function examiner(contenu, archive, secret) {
     const { valeurs, destinations } = contenu ?? {};
     if (!objet(valeurs) || !objet(destinations) || Object.keys(valeurs).length > 200) throw archiveInvalide();
-    const ajouts = [], identiques = [], conflits = [];
+    const ajouts = [], identiques = [], conflits = [], conserves = [];
     const choisir = nom => Object.hasOwn(valeurs, nom) ? valeurs[nom] : lire(nom);
     const originesCible = origines(valeurs, choisir);
     if (Object.keys(destinations).length !== Object.keys(originesCible).length) throw archiveInvalide();
@@ -128,6 +129,12 @@ export function creerPortabiliteCoffre(coffre, env) {
       const valeur = valeurs[nom];
       if (!transportable(nom) || !coffre.nomValide(nom) || typeof valeur !== 'string' || !valeur || valeur !== valeur.trim()) throw archiveInvalide();
       if (Object.hasOwn(REGLAGES_PRIVES_COFFRE, nom) && !REGLAGES_PRIVES_COFFRE[nom].valider(valeur)) throw archiveInvalide();
+      if (nom === CLE_COMPTE_ADMIN) {
+        if (secret) { conserves.push(nom); continue; }
+        const compte = lireCompteEncode(valeur);
+        const exige2fa = env.NODE_ENV === 'production' || env.EXIGER_2FA !== '0';
+        if (compteHistorique || (exige2fa && !compte.totp?.actif)) { conflits.push(nom); continue; }
+      }
       const precedente = lire(nom);
       if (CAMERA.test(nom)) {
         let adresse;
@@ -143,7 +150,7 @@ export function creerPortabiliteCoffre(coffre, env) {
       else if (coffre.lire(nom) === valeur) identiques.push(nom);
       else ajouts.push(nom);
     }
-    const plan = { ajouts, identiques, conflits: [...new Set(conflits)].sort() };
+    const plan = { ajouts, identiques, conflits: [...new Set(conflits)].sort(), ...(conserves.length ? { conserves } : {}) };
     const h = secret ? createHmac('sha256', secret).update(String(coffre.version())) : createHash('sha256');
     const empreinte = h.update(archive).update(JSON.stringify(plan)).digest('hex');
     return { ...plan, empreinte };

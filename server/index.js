@@ -132,7 +132,7 @@ export function creerApplication(opts = {}) {
   const camerasEmbarquees = role === 'prive';
   const camerasConfigurees = camerasEmbarquees ? nomsCameras(env, { inclureReserves: true }) : [];
   const portabiliteCoffre = role !== 'public' && charger('./prive/coffre-portable.js');
-  const coffre = role === 'public' ? null : creerCoffre({ dossier: dossierDonnees, env, journal,
+  const coffre = role === 'public' ? null : creerCoffre({ dossier: dossierDonnees, env, journal, lectureStricte: true,
     notifierAiDot(db, centre, evenement) {
       const { type, gravite, date } = evenement;
       const choix = choixNotification(stockage.lire().reglages, type, destinations, { gravite, date });
@@ -191,7 +191,7 @@ export function creerApplication(opts = {}) {
   configurerHsts(cookieSecurise);
   const production = env.NODE_ENV === 'production';
   const codeDansFichier = production || !opts.journal;
-  const auth = role === 'public' ? null : creerAuth({ dossierDonnees, journal,
+  const auth = role === 'public' ? null : creerAuth({ dossierDonnees, coffre, journal,
     exiger2fa: production || env.EXIGER_2FA !== '0', secure: cookieSecurise, codeDansFichier });
   const meteo = creerMeteo({ lireDisposition: () => stockage.lire(), appeler: opts.appelerHttp || fetch, journal });
   const vigilance = role === 'public' ? null : creerVigilance({ cle: env.METEO_FRANCE_VIGILANCE_API_KEY, jeton: env.METEO_FRANCE_VIGILANCE_TOKEN,
@@ -1741,18 +1741,24 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if ((env.ROLE || 'tout') !== 'public') {
     const { reserverVolume } = charger('./stockage/verrou-volume.js');
     const dossier = dossierDonneesConfigure(env);
-    const { maisonAlias } = cheminsDonnees(dossier);
-    if (existsSync(maisonAlias)) {
+    const chemins = cheminsDonnees(dossier);
+    const compteAncien = existsSync(chemins.auth), aliasAnciens = existsSync(chemins.maisonAlias);
+    if (compteAncien || aliasAnciens) {
+      let exclusif;
+      const signalerAlias = () => console.error('[coffre] Reprise des alias Maison interrompue. Vérifiez le volume et le coffre.');
       try {
-        const exclusif = reserverVolume(dossier, true);
-        try {
-          const { migrerAliasLumieres } = charger('./prive/sources/maison-alias.js');
-          const { creerCoffre } = charger('./prive/coffre.js');
-          migrerAliasLumieres(dossier, () => creerCoffre({ dossier, env, lectureStricte: true }));
-        } finally { exclusif.close(); }
+        exclusif = reserverVolume(dossier, true);
+        const { creerCoffre } = charger('./prive/coffre.js');
+        const ouvrir = () => creerCoffre({ dossier, env, lectureStricte: true });
+        if (compteAncien) charger('./prive/compte-coffre.js').migrerCompteAdmin(dossier, ouvrir);
+        if (aliasAnciens) {
+          try { charger('./prive/sources/maison-alias.js').migrerAliasLumieres(dossier, ouvrir); }
+          catch { signalerAlias(); }
+        }
       } catch {
-        console.error('[coffre] Reprise des alias Maison interrompue. Vérifiez le volume et le coffre.');
-      }
+        if (compteAncien) throw new Error('Reprise du compte interrompue. Vérifiez le coffre et le volume.');
+        signalerAlias();
+      } finally { exclusif?.close(); }
     }
     const verrou = reserverVolume(dossier);
     process.once('exit', () => verrou.close());
