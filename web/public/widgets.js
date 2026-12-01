@@ -601,7 +601,8 @@ const dateStats = new Intl.DateTimeFormat('fr-FR', {
   hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
 });
 const couleurStats = (i) => 'stats-couleur-' + i;
-const heureStats = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+// Heure du pic, dans le fuseau réglé du portail (lu à chaque rendu : un changement de réglage s’applique sans recharger).
+const heureStats = (date) => new Intl.DateTimeFormat('fr-FR', { timeZone: fuseauReglages(), hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(date);
 const valeurStats = (v, unite) => Number.isFinite(v) ? formatMesure(v, unite) : 'Indisponible';
 
 export function placerBulleStats(x, haut, bas, largeur, hauteur, vueLarge, vueHaute) {
@@ -742,7 +743,7 @@ function statsPrivees(w, it) {
   const historiqueAppareils = metadonnees.suffixe === 'freebox';
   const periode = fenetresStats[w.config.fenetre] ? w.config.fenetre : '24h';
   const grand = it?.w >= 4 && it?.h >= 4;
-  const petit = !(it?.w >= 4) && ['cpu', 'memoire', 'reseau'].includes(metadonnees.suffixe);   // petit 2×2 : la valeur en grand et une mini-courbe
+  const petit = !(it?.w >= 4) && ['cpu', 'memoire', 'reseau', 'freebox'].includes(metadonnees.suffixe);   // petit 2×2 : la valeur en grand et une mini-courbe
   // Petit et moyen formats (idée 1, choix du propriétaire du 1er décembre 2026) : le chiffre d’abord, puis la mini-courbe du socle.
   const vueChiffre = !grand && ['cpu', 'memoire', 'reseau', 'freebox'].includes(metadonnees.suffixe);
   const enorme = it?.w >= 4 && it?.h >= 6 && ['disques', 'temperatures'].includes(STATS[w.type].suffixe);   // Énorme : une carte par disque sous le graphique
@@ -853,14 +854,14 @@ function statsPrivees(w, it) {
             miniCourbe(vals, { libelle: titreTexte, unite: unite(0), formater: valeurStats, hauteur: petit ? 34 : 40 })];
           if (!petit && reels.length) {
             const iPic = vals.indexOf(Math.max(...reels)), moyenne = reels.reduce((t, v) => t + v, 0) / reels.length;
-            enfants.push(el('p', { classe: 'viz-resume', texte: `Moyenne ${valeurStats(moyenne, unite(0))} · pic ${valeurStats(vals[iPic], unite(0))} à ${heureStats.format(points[iPic].date)}` }));
+            enfants.push(el('p', { classe: 'viz-resume', texte: `Moyenne ${valeurStats(moyenne, unite(0))} · pic ${valeurStats(vals[iPic], unite(0))} à ${heureStats(points[iPic].date)}` }));
           }
           graphique.replaceChildren(el('div', { classe: 'viz-chiffre' }, enfants));
         } else {
           const toutes = [0, 1].flatMap(valeursDe).filter(Number.isFinite);
           const bas = Math.min(0, ...toutes), haut = Math.max(1, ...toutes);
           graphique.replaceChildren(el('div', { classe: 'viz-duo' }, series.slice(0, 2).map((s, i) => el('div', { classe: 'viz-chiffre' },
-            chiffreHeros(valeurStats(dernier.valeurs[i], unite(i)), ['↓ ', '↑ '][i] + s.nom),
+            chiffreHeros(valeurStats(dernier.valeurs[i], unite(i)), ['↓ ', '↑ '][i] + s.nom, petit ? { court: ['↓', '↑'][i] } : {}),
             miniCourbe(valeursDe(i), { libelle: s.nom, unite: unite(i), formater: valeurStats, min: bas, max: haut, largeur: 160, hauteur: 30 })))));
         }
       }

@@ -268,14 +268,21 @@ export function carteVarianteServeur(w, it, formater) {
         if (!grand) {
           // Idée 1 (choix du propriétaire, 1er décembre 2026) : les deux débits en grand, chacun avec sa courbe (même échelle),
           // et l’état de la fibre en forme + mot. Le grand format garde le détail ci-dessous.
+          // La courbe couvre les 5 dernières minutes de l’historique (fenêtre du petit et du moyen format) et le grand chiffre
+          // en est le dernier relevé : une seule source pour les deux. Sans historique, le relevé instantané du serveur.
           const debits = choix(d, 'Débit ↓', 'Débit ↑');
-          const points = Array.isArray(historique?.points) ? historique.points : [];
+          const tous = Array.isArray(historique?.points) ? historique.points.filter((p) => Number.isFinite(p?.date)) : [];
+          const fin = tous.length ? Math.max(...tous.map((p) => p.date)) : 0;
+          const points = tous.filter((p) => p.date >= fin - fenetre * 60_000);
           const valeursDe = (i) => points.map((p) => p.valeurs?.[i]);
           const toutes = [0, 1].flatMap(valeursDe).filter(Number.isFinite);
           const bas = Math.min(0, ...toutes), haut = Math.max(1, ...toutes);
+          const dernier = (i) => valeursDe(i).filter(Number.isFinite).at(-1);
+          const valeur = (i) => Number.isFinite(dernier(i)) ? formater(dernier(i), 'o/s')
+            : debits[i] ? formater(debits[i].valeur, debits[i].unite) : '—';
           contenu = [el('div', { classe: 'viz-duo' }, ['↓ Descendant', '↑ Montant'].map((nom, i) => el('div', { classe: 'viz-chiffre' },
-            chiffreHeros(debits[i] ? formater(debits[i].valeur, debits[i].unite) : '—', nom),
-            points.length ? miniCourbe(valeursDe(i), { libelle: nom.slice(2), unite: 'o/s', formater, min: bas, max: haut, largeur: 160, hauteur: 30 }) : null))),
+            chiffreHeros(valeur(i), nom, compact ? { court: nom.slice(0, 1) } : {}),
+            points.length ? miniCourbe(valeursDe(i), { libelle: nom.slice(2) + ' · ' + fenetre + ' min', unite: 'o/s', formater, min: bas, max: haut, largeur: 160, hauteur: compact ? 16 : 30 }) : null))),   // 2 × 2 : courbes basses, l’état de la fibre reste visible
           fibre.signal === true ? etat('ok', 'Fibre : signal présent') : fibre.signal === false ? etat('critique', 'Fibre : signal coupé') : null];
           break;
         }
