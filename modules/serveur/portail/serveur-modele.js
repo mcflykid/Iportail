@@ -105,6 +105,6 @@ export function rubriques(s) {
   if (s.cpu !== null || s.ram !== null || s.charge !== null || s.temperature.valeur !== null || s.enService !== null) r.push({ id: 'systeme', libelle: 'Système' });
   if (s.volumes.length || s.disques.length || s.raid || s.configuration !== null) r.push({ id: 'stockage', libelle: 'Stockage' });
   if (s.reception !== null || s.emission !== null) r.push({ id: 'reseau', libelle: 'Réseau' });
-  if (s.ventilation.length || s.disques.some((x) => x.temperature !== null)) r.push({ id: 'materiel', libelle: 'Matériel' });
+  if (!s.demo || s.ventilation.length || s.disques.some((x) => x.temperature !== null)) r.push({ id: 'materiel', libelle: 'Matériel' });
   return r;
 }

@@ -116,6 +116,11 @@ test('route supervision privée, bornée et sans détails internes', async (t) =
     assert.equal((await a('cpu?fenetre=365j')).status, 400);
     assert.equal((await a('cpu?fenetre=24h&fenetre=30j')).status, 400);
     assert.equal((await a('prive')).status, 404);
+    assert.equal((await fetch(admin + route + 'capteurs')).status, 401);
+    assert.equal((await fetch(publique + route + 'capteurs', { headers })).status, 404);
+    assert.equal((await a('capteurs?fenetre=365j')).status, 400);
+    assert.equal((await a('capteurs?fenetre=24h&fenetre=30j')).status, 400);
+    assert.equal((await a('capteurs?chemin=fictif')).status, 400);
     const indisponible = await a('cpu?fenetre=24h');
     assert.equal(indisponible.status, 503);
     assert.equal(indisponible.headers.get('cache-control'), 'no-store');
@@ -142,8 +147,13 @@ test('collecte opt-in, heartbeat après un relevé valide, fenêtres agrégées 
   writeFileSync(join(racine, 'proc/stat'), 'cpu 100 0 0 300 0 0 0 0\n');
   writeFileSync(join(racine, 'proc/uptime'), '100 0\n');
   writeFileSync(join(racine, 'proc/meminfo'), 'MemTotal: 1000 kB\nMemAvailable: 400 kB\n');
+  const sys = join(racine, 'sys');
+  const hwmon = join(sys, 'class/hwmon/hwmon1');
+  mkdirSync(hwmon, { recursive: true });
+  writeFileSync(join(hwmon, 'name'), 'fictive');
+  writeFileSync(join(hwmon, 'temp1_input'), '0');
   const app = creerApplication({ dossierDonnees: dossier, horlogeSupervision: () => date, env: {
-    SUPERVISION_ACTIVE: '1', SUPERVISION_RACINE: racine, SUPERVISION_INTERFACE: 'eno1',
+    DISQUES_SYS: sys, SUPERVISION_ACTIVE: '1', SUPERVISION_RACINE: racine, SUPERVISION_INTERFACE: 'eno1',
     SUPERVISION_WEBHOOK_NEXUS_FILE: '/chemin-prive-factice',
   }, journal() {} });
   const admin = await ecouter(app.admin);
@@ -166,6 +176,13 @@ test('collecte opt-in, heartbeat après un relevé valide, fenêtres agrégées 
     assert.equal(long.points.length, 240);
     assert.equal(long.pasMs, 3 * 60 * 60 * 1000);
     assert.doesNotMatch(JSON.stringify(long), /donneePrivee/);
+    const capteurs = await a('capteurs?fenetre=24h');
+    assert.equal(capteurs.status, 200);
+    assert.equal(capteurs.headers.get('cache-control'), 'no-store');
+    const historique = await capteurs.json();
+    assert.equal(historique.series[0].nom, 'fictive · Sonde 1');
+    assert.deepEqual(historique.points.slice(-2).map(({ valeurs }) => valeurs[0]), [null, 0]);
+    assert.doesNotMatch(JSON.stringify(historique), /hwmon1|donneePrivee/);
     const etat = await (await a('notifications')).json();
     assert.deepEqual(etat.alias, ['nexus']);
     assert.doesNotMatch(JSON.stringify(etat), /chemin-prive/);

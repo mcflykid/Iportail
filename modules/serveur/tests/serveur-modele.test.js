@@ -29,11 +29,11 @@ test('Serveur : RAID dégradé, disque et mémoire hors seuil remontent dans l�
   assert.ok(e.causes.some((c) => /Disque 1/.test(c.texte)));
 });
 
-test('Serveur : les données absentes restent absentes et ne créent pas de rubrique', () => {
+test('Serveur : l’onglet Matériel reste accessible sans mesure instantanée', () => {
   const s = lireServeur({ demo: false, nom: 'Serveur', mesures: [l('Processeur', null, '%')] });
   assert.equal(s.cpu, null);
   assert.equal(s.temperature.valeur, null);
-  assert.deepEqual(rubriques(s).map((r) => r.id), ['apercu']);
+  assert.deepEqual(rubriques(s).map((r) => r.id), ['apercu', 'materiel']);
   assert.equal(sante(s).ton, 'inconnu');
   assert.deepEqual(lireServeur(null).volumes, []);
 });

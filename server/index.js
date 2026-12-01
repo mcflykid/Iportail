@@ -711,7 +711,7 @@ export function creerApplication(opts = {}) {
     const ouvert = accesLocalSansMotDePasse(req, ecriture);
     const lireAppleTv = chemin === '/admin/api/prive/service/appletv';
     const telecommande = chemin === '/admin/api/prive/telecommande';
-    const sessionObligatoire = actualitesSensible || ['/admin/api/prive/journal-connexions', '/admin/api/prive/appareils-detectes'].includes(chemin) || telecommande || lireAppleTv || /^\/admin\/api\/prive\/(?:camera|reseau|catalogue-apps|freebox\/(?:details|droits)|maison\/activite|echeances|services-supervises|notifications\/(?:centre|discord))(?:\/|$)/.test(chemin)
+    const sessionObligatoire = actualitesSensible || ['/admin/api/prive/journal-connexions', '/admin/api/prive/appareils-detectes', '/admin/api/prive/supervision/capteurs'].includes(chemin) || telecommande || lireAppleTv || /^\/admin\/api\/prive\/(?:camera|reseau|catalogue-apps|freebox\/(?:details|droits)|maison\/activite|echeances|services-supervises|notifications\/(?:centre|discord))(?:\/|$)/.test(chemin)
       || (/^\/admin\/api\/prive\/actualites(?:\/|$)/.test(chemin) && !essaiLocal(req));
     const sessionReelle = auth.session(req, { passif: req.method === 'GET' && (chemin.startsWith('/admin/api/prive/') || chemin === '/admin/api/etat') });
     const s = sessionReelle || (ouvert && !sessionObligatoire ? { jeton: 'essai', csrf: 'essai' } : null);
@@ -996,8 +996,9 @@ export function creerApplication(opts = {}) {
     }
     const mesure = /^\/admin\/api\/prive\/supervision\/([a-z-]+)$/.exec(chemin)?.[1];
     if (mesure && req.method === 'GET') {
-      if (mesure !== 'notifications' && !MESURES_SUPERVISION.includes(mesure)) return repondreErreur(res, 404);
+      if (!['notifications', 'capteurs'].includes(mesure) && !MESURES_SUPERVISION.includes(mesure)) return repondreErreur(res, 404);
       const fenetre = parametres.get('fenetre') ?? '24h';
+      if (mesure === 'capteurs' && [...parametres.keys()].some((cle) => cle !== 'fenetre')) return repondreErreur(res, 400);
       if (mesure !== 'notifications' && (!FENETRES_SUPERVISION.includes(fenetre) || parametres.getAll('fenetre').length > 1)) {
         return repondreErreur(res, 400);
       }
@@ -1013,7 +1014,7 @@ export function creerApplication(opts = {}) {
         }
         return repondreJson(res, 200, donnees, { 'Cache-Control': 'no-store' });
       } catch {
-        const demo = essaiLocal(req) && (!ouvert || sansAuth) && mesure !== 'notifications' ? mesureDemo(mesure, fenetre) : null;
+        const demo = essaiLocal(req) && (!ouvert || sansAuth) && !['notifications', 'capteurs'].includes(mesure) ? mesureDemo(mesure, fenetre) : null;
         if (demo) return repondreJson(res, 200, demo, { 'Cache-Control': 'no-store' });
         return repondreErreur(res, 503);
       }

@@ -34,6 +34,13 @@ test('Serveur : parcours, focus, états et erreurs', { skip: !chromium }, async 
     const chemin = req.url.split('?')[0];
     if (chemin === '/temoin') return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(
       '<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/app/jetons.css"><link rel="stylesheet" href="/app/style.css"><body class="session-ouverte"><main id="pages"></main></body></html>');
+    if (chemin === '/admin/api/prive/supervision/capteurs') {
+      const periode = new URLSearchParams(req.url.split('?')[1]).get('fenetre');
+      const date = Date.UTC(2026, 11, 1, 12);
+      const series = [{ id: 'hfictive1', nom: 'Sonde A', unite: '°C' }, { id: 'hfictive2', nom: 'Sonde B', unite: '°C' }];
+      const points = [0, null, 42].map((valeur, i) => ({ date: date + i * 300000, valeurs: [valeur, periode === '7j' ? null : 51] }));
+      return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ series, points }));
+    }
     if (chemin === '/admin/api/prive/serveur/nexus') { const [statut, corps] = SERVEUR[scenario]; return res.writeHead(statut, { 'Content-Type': 'application/json' }).end(JSON.stringify(corps)); }
     return gerer(req, res);
   });
@@ -88,6 +95,20 @@ test('Serveur : parcours, focus, états et erreurs', { skip: !chromium }, async 
     await touche('End');
     assert.equal(await evaluer('document.activeElement.dataset.rubrique'), 'materiel');
     assert.match(await texte('.srv-zone'), /1150 tr\/min/);
+    await attendre('document.querySelector(".srv-trace-capteur .stats-point")');
+    assert.match(await texte('.srv-resume-capteur'), /42 °C.*Min\. 0 °C/);
+    await evaluer(`(() => {
+      const capteur = document.querySelector('#srv-choix-capteur');
+      capteur.value = 'hfictive2';
+      capteur.dispatchEvent(new Event('change'));
+      const periode = document.querySelector('#srv-periode-capteurs');
+      periode.focus();
+      periode.value = '7j';
+      periode.dispatchEvent(new Event('change'));
+    })()`);
+    await attendre('/Aucun relevé pour ce capteur/.test(document.querySelector(".srv-capteurs [role=status]")?.textContent)');
+    assert.equal(await evaluer('document.activeElement.id'), 'srv-periode-capteurs');
+    assert.equal(await evaluer('document.querySelector("#srv-choix-capteur").value'), 'hfictive2');
     await evaluer('document.querySelector("[data-rubrique=reseau]").click()');
     assert.match(await texte('.srv-zone'), /2,4 Mo\/s/);
     assert.equal(await sansDebordement('.srv-corps'), true);
@@ -100,7 +121,7 @@ test('Serveur : parcours, focus, états et erreurs', { skip: !chromium }, async 
     await ouvrir('serveur', 'degrade', 390);
     assert.match(await texte('.srv-zone'), /Anomalie détectée/);
     assert.match(await texte('.srv-zone'), /RAID dégradé/);
-    assert.equal(await evaluer('document.querySelectorAll(".srv-onglets [role=tab]").length'), 3, 'seules les rubriques avec données (aperçu, système, stockage)');
+    assert.equal(await evaluer('document.querySelectorAll(".srv-onglets [role=tab]").length'), 4, 'Matériel donne accès aux courbes même sans relevé instantané');
     await evaluer('document.querySelector(".srv-cause").click()');
     assert.equal(await evaluer('document.querySelector(".srv-onglets [aria-selected=true]").dataset.rubrique'), 'stockage');
     assert.match(await texte('.srv-zone'), /Aucun volume remonté/);

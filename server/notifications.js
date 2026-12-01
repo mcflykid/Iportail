@@ -8,6 +8,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { ALIAS_SUPERVISION, FAMILLES_SUPERVISION } from './disposition.js';
 import { creerCollecteur, creerSupervision, creerWebhooks } from './supervision/index.js';
 import { SALONS_GERES } from './supervision/webhooks.js';
+import { ID_CAPTEUR_HWMON, lireCapteursHwmon, MAX_CAPTEURS_HWMON } from './supervision/hwmon.js';
 import { PAS, mettreEnFileNotification } from './supervision/stockage.js';
 import { lireInfosDisques, MAX_DISQUES_SUPERVISION } from './sources/disques.js';
 import { lireCapacitesVolumes } from './supervision/collecte.js';
@@ -122,7 +123,17 @@ function dateDernierEnvoi(fichier) {
 
 export function lireCourbe(db, mesure, fenetre, date, disques = []) {
   const detailles = mesure === 'disques' && disques.length > 0;
-  const champs = detailles ? disques.slice(0, MAX_DISQUES_SUPERVISION).map(({ dev, nom }) => ['dl_' + dev, nom, 'o/s', 'de_' + dev])
+  const capteurs = mesure === 'capteurs';
+  const champs = capteurs ? db.prepare(`
+    SELECT capteur.key AS id, json_extract(capteur.value, '$[0]') AS nom, MAX(date) AS dernier
+    FROM mesures, json_each(mesures.valeurs, '$.hwmon') AS capteur
+    WHERE date BETWEEN ? AND ?
+    GROUP BY capteur.key ORDER BY dernier DESC, id LIMIT ?
+  `).all(date - 30 * 24 * 60 * MINUTE, date, MAX_CAPTEURS_HWMON)
+    .filter(({ id, nom }) => ID_CAPTEUR_HWMON.test(id) && typeof nom === 'string')
+    .sort((a, b) => a.nom.localeCompare(b.nom, 'fr') || a.id.localeCompare(b.id))
+    .map(({ id, nom }) => ['hwmon.' + id + '[1]', nom, '°C', null, id])
+    : detailles ? disques.slice(0, MAX_DISQUES_SUPERVISION).map(({ dev, nom }) => ['dl_' + dev, nom, 'o/s', 'de_' + dev])
     : mesure === 'temperatures' ? [...disques.slice(0, MAX_DISQUES_SUPERVISION - 1)
       .map(({ dev, nom }) => ['t_' + dev, nom, '°C']), ...MESURES.temperatures]   // mêmes positions que le widget Disques pour comparer ; le processeur en dernier
       : MESURES[mesure];
@@ -141,10 +152,10 @@ export function lireCourbe(db, mesure, fenetre, date, disques = []) {
       `AVG(CASE WHEN ${v} IS NOT NULL THEN m${i * 2 + 1} END) AS e${i}`);
     return colonnes;
   });
-  const lignes = db.prepare(`
+  const lignes = champs.length ? db.prepare(`
     SELECT CAST(date / ? AS INTEGER) * ? AS debut, ${agreger.join(', ')}
     FROM (SELECT date, ${extraire} FROM mesures WHERE date BETWEEN ? AND ?) GROUP BY debut
-  `).all(pasMs, pasMs, ...chemins, debut, maintenant);
+  `).all(pasMs, pasMs, ...chemins, debut, maintenant) : [];
   const parDate = new Map(lignes.map((ligne) => [ligne.debut, ligne]));
   let partiels = 0;
   const points = Array.from({ length: nombre }, (_, i) => {
@@ -157,13 +168,13 @@ export function lireCourbe(db, mesure, fenetre, date, disques = []) {
       v === null ? null : { lecture: ligne['l' + i], ecriture: ligne['e' + i] });
     return point;
   });
-  const { date: derniere } = db.prepare(`
+  const derniere = champs.length ? db.prepare(`
     SELECT MAX(date) AS date FROM (SELECT date, ${extraire} FROM mesures WHERE date BETWEEN ? AND ?)
     WHERE ${valeurs.map((v) => `${v} IS NOT NULL`).join(' OR ')}
-  `).get(...chemins, maintenant - 30 * 24 * 60 * MINUTE, maintenant);
+  `).get(...chemins, maintenant - 30 * 24 * 60 * MINUTE, maintenant).date : null;
   const ageSecondes = derniere === null ? null : Math.floor((date - derniere) / 1000);
   return {
-    fenetre, pasMs, series: champs.map(([, nom, unite]) => ({ nom, unite })), points,
+    fenetre, pasMs, series: champs.map(([, nom, unite, , id]) => ({ nom, unite, ...(id && { id }) })), points,
     dateDernierReleve: derniere, ageSecondes, ancien: ageSecondes !== null && ageSecondes >= 15 * 60,
     trous: points.filter((p) => p.valeurs.some((v) => v === null)).length, partiels,
   };
@@ -330,7 +341,8 @@ export function creerCycleSupervision({
         return { disques, plex };
       },
       async collecter(date) {
-        const mesures = await collecter(date);
+        const [mesures, hwmon] = await Promise.all([collecter(date), lireCapteursHwmon(racineSys)]);
+        mesures.hwmon = hwmon;
         const anomalies = {};
         const relevesAppareils = collecterMesuresAppareils(privees, mesures, anomalies,
           new Set(appareils.filter((id) => alertes[id])));

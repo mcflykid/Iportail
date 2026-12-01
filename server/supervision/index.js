@@ -1,3 +1,4 @@
+import { capteursHwmonValides } from './hwmon.js';
 import { baieSynologyValide, MAX_BAIES_SYNOLOGY } from '../sources/disques.js';
 import { incidentsFreebox } from './freebox.js';
 import { entreeAuCentre, graviteNotification, texteNotification } from './centre-notifications.js';
@@ -82,6 +83,9 @@ export function mesuresValides(mesures) {
       continue;
     }
   }
+  const hwmon = capteursHwmonValides(mesures?.hwmon);
+  // Les capteurs restent facultatifs à l’intérieur de la limite SQLite du relevé.
+  if (Object.keys(hwmon).length && JSON.stringify({ ...propres, hwmon }).length <= 4096) propres.hwmon = hwmon;
   return propres;
 }
 
