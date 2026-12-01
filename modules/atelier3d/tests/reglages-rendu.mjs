@@ -104,6 +104,9 @@ try {
         let attentePrevol;
         const fileAttente = [];
         const originaux = [];
+        const carnet = { revision: 'c'.repeat(32), cumuls: { heures: 125.25, kg: .85 }, a_faire: 1,
+          buse: null, plateau: null, rappels: [{ id: 'vis-z', nom: 'Entretenir la vis de l’axe Z', unite: 'jours',
+            intervalle: 90, actif: true, etat: 'a_faire', ecoule: 92, historique: [] }] };
         const originalRef = 'b'.repeat(64), nomOriginal = 'Cube <original>.gcode';
         let attenteFile, attenteModificationFile, retraitFileEnPanne = false;
         const entreeFile = new Map([[id, { reference: '6'.repeat(32), nom: '<Plateau>.gcode' }],
@@ -188,6 +191,42 @@ try {
             return route.fulfill({ json: { imprimante: id, entrees } });
           }
           if (action === 'commandes/journal') return route.fulfill({ json: { actives: commandesActives, journal: journalCommandes } });
+          if (['entretien', 'entretien/modifier'].includes(action)) {
+            assert.deepEqual([...url.searchParams], [['imprimante', id]]);
+            if (action === 'entretien') return route.fulfill({ json: carnet });
+            assert.equal(requete.method(), 'POST');
+            assert.equal(requete.headers()['x-csrf'], csrf);
+            const demande = requete.postDataJSON();
+            assert.equal(demande.revision, carnet.revision);
+            if (demande.action === 'intervention') {
+              assert.deepEqual(demande, { action: 'intervention', revision: carnet.revision, id: 'vis-z',
+                note: 'Graissage consigné pour la recette.', heures: null, buse_remplacee: false });
+              carnet.rappels[0].historique.push({ instant: minute, heures: 125.25, kg: .85, note: demande.note });
+              Object.assign(carnet.rappels[0], { etat: 'a_jour', ecoule: 0 });
+              carnet.a_faire = 0;
+            } else if (demande.action === 'rappel' && demande.id === 'vis-z') {
+              assert.deepEqual(demande, { action: 'rappel', revision: carnet.revision, id: 'vis-z',
+                nom: 'Entretenir la vis de l’axe Z', intervalle: 75, unite: 'jours', actif: true });
+              carnet.rappels[0].intervalle = demande.intervalle;
+            } else if (demande.action === 'rappel') {
+              assert.deepEqual(demande, { action: 'rappel', revision: carnet.revision, id: null, nom: 'Inspection fictive',
+                intervalle: 15, unite: 'jours', actif: true });
+              carnet.rappels.push({ id: '9'.repeat(32), nom: demande.nom, intervalle: demande.intervalle,
+                unite: demande.unite, actif: demande.actif, etat: 'inconnu', ecoule: null, historique: [] });
+            } else if (demande.action === 'retirer') {
+              assert.equal(demande.id, '9'.repeat(32));
+              carnet.rappels.pop();
+            } else if (demande.action === 'buse') {
+              assert.deepEqual(demande, { action: 'buse', revision: carnet.revision, materiau: 'acier_trempe',
+                diametre: .4, pose: 'origine' });
+              carnet.buse = { materiau: demande.materiau, diametre: demande.diametre, pose: demande.pose, heures_usage: 125.25 };
+            } else {
+              assert.deepEqual(demande, { action: 'plateau', revision: carnet.revision, type: 'pei_lisse', pose: '2026-11-29' });
+              carnet.plateau = { type: demande.type, pose: demande.pose, heures_usage: null };
+            }
+            carnet.revision = (parseInt(carnet.revision[0], 16) - 1).toString(16).repeat(32);
+            return route.fulfill({ json: carnet });
+          }
           if (action === 'historique/detail') {
             assert.equal(url.searchParams.size, 1);
             const ref = url.searchParams.get('ref');
@@ -463,10 +502,10 @@ try {
         }, { csrf, versionWeb });
         const activer = cible => width < 1000 ? cible.tap() : cible.click();
         await activer(page.locator('#ouvrir'));
-        const suivi = page.locator('.atelier3d-grille');
+        const suivi = page.locator('#atelier3d-suivi');
         await suivi.getByRole('heading', { name: 'ACE 2 Pro · Boîtier 1', exact: true }).waitFor();
-        for (const [index, libelles] of [/^(Buse|Plateau)$/, /^(Température|Humidité)$/].entries()) {
-          const dates = suivi.locator('section').nth(index).locator('dt').filter({ hasText: libelles })
+        for (const [carte, libelles] of [[/^Kobra S1/, /^(Buse|Plateau)$/], ['ACE et filaments', /^(Température|Humidité)$/]]) {
+          const dates = suivi.getByRole('region', { name: carte, exact: true }).locator('dt').filter({ hasText: libelles })
             .locator('..').locator('time');
           assert.deepEqual(await dates.allTextContents(), ['13:04:00', '29/11/2026 13:04:00']);
           assert.deepEqual(await dates.evaluateAll(noeuds => noeuds.map(n => n.getAttribute('datetime'))), [recent, ancien]);
@@ -502,7 +541,7 @@ try {
           const { x, y, right } = n.getBoundingClientRect();
           return { x, y, right };
         }));
-        assert.equal(rects.length, 5);
+        assert.equal(rects.length, 6);
         assert.equal(new Set(rects.map(r => r.x)).size, width < 1000 ? 1 : 2);
         if (width >= 1000) {
           assert.equal(rects[0].y, rects[1].y);
@@ -537,6 +576,62 @@ try {
         assert.deepEqual(ecritures.map(([action]) => action), ['certificats', 'certificats', 'certificats', 'imprimante', 'compte', 'reconnexion']);
         assert.deepEqual(ecritures[3][1], { id });
         assert.deepEqual(ecritures[5][1], {});
+        const ouvrirCarnet = reglages.getByRole('button', { name: 'Ouvrir le carnet' });
+        await activer(ouvrirCarnet);
+        const entretien = page.getByRole('dialog', { name: 'Entretien', exact: true });
+        await entretien.getByText('1 intervention à faire', { exact: true }).waitFor();
+        await entretien.getByText('125,25 h', { exact: true }).waitFor();
+        const rappel = entretien.getByText('Entretenir la vis de l’axe Z', { exact: true });
+        await activer(rappel);
+        await activer(entretien.getByRole('button', { name: 'Noter une intervention' }));
+        await entretien.getByLabel('Note (facultative)', { exact: true }).fill('Graissage consigné pour la recette.');
+        await activer(entretien.getByRole('button', { name: 'Enregistrer', exact: true }));
+        await entretien.getByText('Intervention enregistrée.', { exact: true }).waitFor();
+        await activer(rappel);
+        await activer(entretien.getByText('Historique des interventions', { exact: true }));
+        await entretien.getByText('Graissage consigné pour la recette.', { exact: true }).waitFor();
+        await activer(entretien.getByRole('button', { name: 'Modifier', exact: true }));
+        assert.equal(await entretien.getByLabel('Intervalle', { exact: true }).inputValue(), '90');
+        await entretien.getByLabel('Intervalle', { exact: true }).fill('75');
+        await activer(entretien.getByRole('button', { name: 'Enregistrer', exact: true }));
+        await entretien.getByText('Tous les 75 j', { exact: true }).waitFor();
+        await activer(entretien.getByRole('button', { name: 'Ajouter un rappel' }));
+        await entretien.getByLabel('Nom du rappel').fill('Inspection fictive');
+        await entretien.getByLabel('Intervalle', { exact: true }).fill('15');
+        await activer(entretien.getByRole('button', { name: 'Enregistrer', exact: true }));
+        const inspection = entretien.getByText('Inspection fictive', { exact: true });
+        await inspection.waitFor();
+        await activer(inspection);
+        await activer(entretien.getByRole('button', { name: 'Retirer', exact: true }));
+        const garderRappel = entretien.getByRole('button', { name: 'Annuler', exact: true });
+        assert.equal(await garderRappel.evaluate(n => n === document.activeElement), true);
+        await activer(garderRappel);
+        await inspection.waitFor();
+        await activer(entretien.getByRole('button', { name: 'Retirer', exact: true }));
+        await activer(entretien.getByRole('button', { name: 'Retirer le rappel', exact: true }));
+        await entretien.getByText('Rappel retiré.', { exact: true }).waitFor();
+        await inspection.waitFor({ state: 'hidden' });
+        if (captures) await page.screenshot({path: join(captures, `entretien-${process.env.MOTEUR}-${width}-${theme}.png`) });
+        await activer(entretien.getByRole('button', { name: 'Pièces', exact: true }));
+        await activer(entretien.getByRole('button', { name: 'Renseigner la buse' }));
+        await entretien.getByRole('heading', { name: 'Buse montée', exact: true }).waitFor();
+        await entretien.getByLabel('Matériau', { exact: true }).selectOption('acier_trempe');
+        await activer(entretien.getByLabel('Pièce d’origine', { exact: true }));
+        await activer(entretien.getByRole('button', { name: 'Enregistrer', exact: true }));
+        await entretien.getByText('Acier trempé · 0,4 mm', { exact: true }).waitFor();
+        await activer(entretien.getByRole('button', { name: 'Renseigner le plateau' }));
+        await entretien.getByLabel('Surface', { exact: true }).selectOption('pei_lisse');
+        await entretien.getByLabel('Date de pose', { exact: true }).fill('2026-11-29');
+        await activer(entretien.getByRole('button', { name: 'Enregistrer', exact: true }));
+        await entretien.getByText('PEI lisse', { exact: true }).waitFor();
+        await activer(entretien.getByRole('button', { name: 'Guide', exact: true }));
+        await activer(entretien.getByText('Tiges de l’axe X', { exact: true }));
+        await entretien.getByText(/Gardez cet axe sans graisse/).waitFor();
+        assert.match(await entretien.getByRole('link', { name: 'Documentation Anycubic Kobra S1' }).getAttribute('href'),
+          /^https:\/\/wiki\.anycubic\.com\//);
+        assert.equal(await entretien.evaluate(n => n.scrollWidth <= n.clientWidth), true);
+        await activer(entretien.getByRole('button', { name: 'Terminé', exact: true }));
+        assert.equal(await ouvrirCarnet.evaluate(n => n === document.activeElement), true);
         if (captures) await page.screenshot({
           path: join(captures, `atelier-${width}-${theme}.png`),
         });
@@ -618,7 +713,7 @@ try {
           await activer(page.getByRole('button', { name: 'Actualiser', exact: true }));
           await suivi.locator('..').getByRole('status').filter({ hasText: texte }).waitFor();
         }
-        const etatImpression = suivi.locator('section[aria-labelledby="atelier3d-kobra"]')
+        const etatImpression = suivi.getByRole('region', { name: 'Impression suivie' })
           .getByText('État', { exact: true }).locator('..');
         await etatImpression.getByText('Nivellement', { exact: true }).waitFor();
         await etatImpression.getByText(/MQTT/).waitFor();
@@ -1191,7 +1286,8 @@ try {
         await impressionActive.getByText('12 min', { exact: true }).waitFor();
         assert.equal(await impressionActive.getByText('Fin estimée', { exact: true }).locator('..')
           .locator('time').first().getAttribute('datetime'), '2026-11-30T12:15:00Z');
-        assert.deepEqual(await impressionActive.getByRole('listitem').locator('span').allTextContents(),
+        const chronologie = suivi.getByRole('region', { name: 'Chronologie' });
+        assert.deepEqual(await chronologie.getByRole('listitem').locator('span').allTextContents(),
           ['Préchauffage', 'Impression en cours']);
         const image = impressionActive.getByRole('img', { name: 'Aperçu du fichier d’impression' });
         await image.scrollIntoViewIfNeeded();
@@ -1205,7 +1301,7 @@ try {
         await impressionActive.getByText('Seconde tâche.gcode', { exact: true }).waitFor();
         assert.equal(await impressionActive.getByText(fichierActif, { exact: true }).count(), 0);
         assert.equal(await impressionActive.getByText('Fin estimée', { exact: true }).count(), 0);
-        assert.deepEqual(await impressionActive.getByRole('listitem').locator('span').allTextContents(), ['En pause']);
+        assert.deepEqual(await chronologie.getByRole('listitem').locator('span').allTextContents(), ['En pause']);
         await suivi.getByText('RFID · PLA Basic · AHPLBK-105', { exact: true }).waitFor();
         const surveillance = page.getByRole('region', { name: 'Chauffe à surveiller' });
         const episodeBuse = { id: 'a'.repeat(32), zone: 'buse', type: 'baisse', mesure: 186, consigne: 200,

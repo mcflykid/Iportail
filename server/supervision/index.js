@@ -316,6 +316,8 @@ export function creerSupervision({
     stockage.transaction(() => {
       stockage.purger(date);
       stockage.ajouter(date, mesures);
+      // Processeur par conteneur : table à part (le JSON des mesures est plafonné), 24 h conservées.
+      if (Array.isArray(collecte?.cpuConteneurs)) stockage.ajouterCpuConteneurs(date, collecte.cpuConteneurs);
       // `detail` : valeur validée (conteneur, baie, nombre…) que le centre revalide avant de l’enregistrer.
       const notifier = (type, variante, critique = false, detail = null) => {
         const gravite = graviteNotification(type, variante, critique);

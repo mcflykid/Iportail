@@ -1,4 +1,5 @@
 import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
+import { equiperBarreApp } from '/app/barre-app.js';
 import { el, jsonGet, lienSur, svg } from '/app/dom.js';
 import { api, lireCsrf } from '/app/connexion.js';
 
@@ -111,7 +112,8 @@ export function ouvrirActualites({ prive = true, autorise, source: origine }) {
   const contenu = el('section', { classe: 'actualites-contenu', 'aria-label': 'Actualités' }, barreRecherche, statut, liste, lecteur, gestion);
   const ouvrirNav = bouton('‹ Rubriques', () => navigation(barre.dataset.navigation !== 'true'),
     { classe: 'actualites-navigation', 'aria-controls': filtres.id, 'aria-expanded': 'false' });
-  const barre = el('header', { classe: 'actualites-entete' }, ouvrirNav, titre);
+  // Barre d’app commune : « ‹ Rubriques » (retour nommé, en compact) à gauche, titre centré.
+  const barre = equiperBarreApp(el('header', { classe: 'actualites-entete' }), { debut: [ouvrirNav], titre });
   const corps = el('div', { classe: 'actualites-corps' }, filtres, contenu);
   const fenetre = el('dialog', { classe: 'actualites-fenetre', 'aria-labelledby': titre.id }, barre, corps);
 

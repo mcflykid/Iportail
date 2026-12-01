@@ -12,8 +12,6 @@ body.reduire-animations.maison-ouverte #ecran { transition: none; }
 }
 .maison-fenetre::backdrop { background: var(--voile); backdrop-filter: var(--verre-voile); }
 .maison-entete { position: sticky; z-index: 3; top: 0; display: flex; justify-content: center; align-items: center; min-height: var(--entete-app); padding: 8px 76px; background: color-mix(in srgb, var(--fond-carte, #f5f5f7) 76%, transparent); backdrop-filter: var(--verre-surface); }
-.maison-titre h1 { margin: 0; font-size: 29px; font-weight: 720; letter-spacing: -.035em; transition: font-size .18s ease; }
-.maison-entete.compact .maison-titre h1 { font-size: 19px; }
 .maison-onglets button:focus-visible,.maison-fenetre button:focus-visible,.maison-fenetre input:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 .maison-onglets { display: flex; justify-content: center; position: sticky; z-index: 4; bottom: calc(env(safe-area-inset-bottom, 0px) + 36px); top: auto; gap: 3px; margin: 16px auto 16px; padding: 5px; width: max-content; max-width: calc(100% - 28px); border-radius: 999px; border: .5px solid rgb(255 255 255 / .5); background: color-mix(in srgb, var(--fond-carte, #f5f5f7) 62%, transparent); backdrop-filter: var(--verre-surface); box-shadow: 0 10px 32px #0004, inset 0 1px 0 rgb(255 255 255 / .5); transition: padding .2s ease, gap .2s ease; }
 .maison-onglets button { min-width: 96px; padding: 10px 18px; border: 0; border-radius: 999px; max-width: 14em; overflow: hidden; transition: min-width .2s ease, max-width .2s ease, padding .2s ease, opacity .2s ease; background: transparent; color: inherit; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
@@ -57,8 +55,6 @@ body.sombre .maison-fenetre { --accent: #ffc48c; --fond-carte: #26272c; --texte:
 @media (max-width: 760px) {
   .maison-fenetre { inset: auto 0 0; width: auto; height: min(92dvh, 920px); max-height: 92dvh; border-radius: 28px 28px 0 0; border-bottom: 0; }
   .maison-entete { padding: 8px 62px; }   /* hauteur : celle de la barre d'app (56 px), comme ailleurs */
-  .maison-titre h1 { font-size: 24px; }
-  .maison-entete.compact .maison-titre h1 { font-size: 17px; }
   .maison-onglets { margin-bottom: 14px; }
   .maison-onglets button { min-width: 0; padding: 9px 14px; }
   .maison-contenu { padding: 0 17px 34px; }
@@ -378,9 +374,7 @@ body.transparence-reduite .maison-detail-lampe { background: var(--detail-fond);
   backdrop-filter: none;
 }
 body .maison-fenetre.fenetre-plein-ecran { background: var(--ios-fond); }
-.maison-titre h1 { font-size: 1.8125rem; }
-.maison-titre h1:focus { outline: none; }
-.maison-entete.compact .maison-titre h1 { font-size: 1.1875rem; }
+.maison-entete h1:focus { outline: none; }
 .maison-entete { background: var(--ios-fond); }
 .maison-fenetre.fenetre-plein-ecran .maison-onglets { margin-block-end: 8px; backdrop-filter: var(--verre-commande); }
 .maison-onglets { background: var(--ios-verre); border-color: var(--ios-filet); }
@@ -452,9 +446,8 @@ body:is(.transparence-reduite, .contraste) .maison-fenetre .maison-onglets { bac
   body .maison-fenetre .maison-onglets, .maison-fenetre::backdrop { backdrop-filter: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .maison-onglets, .maison-onglets button, .maison-titre h1, body.maison-ouverte #ecran { transition: none; }
+  .maison-onglets, .maison-onglets button, body.maison-ouverte #ecran { transition: none; }
 }
-body.reduire-animations .maison-titre h1 { transition: none; }
 @media (max-width: 420px) {
   .maison-fenetre .maison-onglets { flex-wrap: wrap; }
   .maison-fenetre .maison-onglets button { padding-inline: 7px; }

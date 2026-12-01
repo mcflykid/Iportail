@@ -1,5 +1,6 @@
 import { el, jsonGet } from './dom.js';
 import { equiperFenetre, restaurerFenetre } from './fenetres.js';
+import { actionBarre, equiperBarreApp } from './barre-app.js';
 
 const nombres = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
 const dates = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Paris' });
@@ -62,8 +63,8 @@ export async function ouvrirSource({ id, titre, route, autorise = () => document
   const nav = el('nav', { classe: 'app-source-navigation', 'aria-label': 'Rubriques' });
   const zone = el('main', { classe: 'app-source-contenu', tabindex: '-1' });
   const dialogue = el('dialog', { classe: 'app-source-fenetre', 'data-app-source': id, 'aria-label': titre },
-    el('header', { classe: 'app-source-barre' }, el('h1', { texte: titre }),
-      el('button', { type: 'button', onclick: () => void actualiser(), texte: 'Actualiser' })),
+    equiperBarreApp(el('header', { classe: 'app-source-barre' }), { titre: el('h1', { texte: titre }),
+      fin: [actionBarre('Actualiser ' + titre, 'actualiser', () => void actualiser())] }),
     el('div', { classe: 'app-source-corps' }, nav, zone), statut);
   let sections = [], selection = 0, page = 0, generation = 0;
   function afficher() {

@@ -9,7 +9,7 @@ import { ALIAS_SUPERVISION, FAMILLES_SUPERVISION } from './disposition.js';
 import { creerCollecteur, creerSupervision, creerWebhooks } from './supervision/index.js';
 import { SALONS_GERES } from './supervision/webhooks.js';
 import { ID_CAPTEUR_HWMON, lireCapteursHwmon, MAX_CAPTEURS_HWMON } from './supervision/hwmon.js';
-import { PAS, mettreEnFileNotification } from './supervision/stockage.js';
+import { MAX_CPU_CONTENEURS, NOM_CONTENEUR, PAS, mettreEnFileNotification } from './supervision/stockage.js';
 import { lireInfosDisques, MAX_DISQUES_SUPERVISION } from './sources/disques.js';
 import { lireCapacitesVolumes } from './supervision/collecte.js';
 import { temperatureFreebox } from './prive/sources/freebox-native.js';
@@ -119,6 +119,29 @@ function dateDernierEnvoi(fichier) {
     const date = JSON.parse(readFileSync(fichier, 'utf8')).date;
     return Number.isSafeInteger(date) && date > 0 ? date : null;
   } catch { return null; }
+}
+
+// Processeur par conteneur sur 24 h, au format des courbes de supervision (séries et points tous les 5 minutes, trous à null).
+export function lireCpuConteneurs(db, date) {
+  const fin = Math.floor(date / PAS) * PAS, debut = fin - 287 * PAS;
+  let lignes = [];
+  try { lignes = db.prepare('SELECT date, nom, cpu FROM cpu_conteneurs WHERE date BETWEEN ? AND ? ORDER BY date').all(debut, fin); }
+  catch { /* Table absente : supervision jamais lancée. */ }
+  const noms = [...new Set(lignes.map(({ nom }) => nom))].filter((nom) => NOM_CONTENEUR.test(nom))
+    .sort((a, b) => a.localeCompare(b)).slice(0, MAX_CPU_CONTENEURS);
+  const index = new Map(noms.map((nom, i) => [nom, i]));
+  const points = Array.from({ length: 288 }, (_, i) => ({ date: debut + i * PAS, valeurs: noms.map(() => null) }));
+  for (const { date: d, nom, cpu } of lignes) {
+    const i = (d - debut) / PAS;
+    if (Number.isInteger(i) && index.has(nom)) points[i].valeurs[index.get(nom)] = cpu;
+  }
+  return { pasMs: PAS, series: noms.map((nom) => ({ nom, unite: '%' })), points, dateDernierReleve: lignes.at(-1)?.date ?? null };
+}
+// Relevé de la source des conteneurs : [[nom, pourcentage], …] des conteneurs actifs. Jamais les données de démonstration.
+export function cpuConteneursDepuis(reponse) {
+  if (!reponse || reponse.demo === true || !Array.isArray(reponse.elements)) return [];
+  return reponse.elements.filter((c) => c?.etat === 'running' && typeof c.nom === 'string' && Number.isFinite(c.cpu) && c.cpu >= 0)
+    .map(({ nom, cpu }) => [nom, cpu]);
 }
 
 export function lireCourbe(db, mesure, fenetre, date, disques = []) {
@@ -432,6 +455,11 @@ export function creerCycleSupervision({
         if (typeof cameraIndisponible === 'boolean') anomalies.camera = cameraIndisponible;
         if (typeof etatImprimante === 'string') anomalies.imprimante = ['off', 'unavailable', 'error'].includes(etatImprimante);
         mesures.appareilsNotifications = anomalies;
+        // Processeur de chaque conteneur (historique de 24 h) : la source déjà utilisée par les widgets de conteneurs.
+        if (envSources.DOCKER_SOCKET && privees?.lire) {
+          try { mesures.cpuConteneurs = cpuConteneursDepuis(await privees.lire('conteneurs')); }
+          catch { /* Proxy Docker indisponible : pas de point pour ce relevé. */ }
+        }
         mesures.journalSources = {
           lectures: await lectures, conteneurs: mesures.dockerEtats,
         };
@@ -493,6 +521,7 @@ export function creerCycleSupervision({
       return fermeture;
     },
     async lire(mesure, fenetre) {
+      if (mesure === 'conteneurs-cpu') return lireCpuConteneurs(ouvrirLecture(), horloge());
       const disques = mesure === 'disques' || mesure === 'temperatures' ? await lireInfosDisques(racineSys) : [];
       const donnees = lireCourbe(ouvrirLecture(), mesure, fenetre, horloge(), disques);
       if (mesure === 'reseau') donnees.interface = interfaceReseauValide(env.SUPERVISION_INTERFACE);

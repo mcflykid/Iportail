@@ -118,7 +118,7 @@ test('l’app PlayStation affiche profil, états distincts, vues conditionnelles
     assert.equal(await evaluer('document.activeElement.textContent'), 'Trophées');
     await capture('trophees-clair-bureau');
     // Actualiser conserve la rubrique.
-    await evaluer('[...document.querySelectorAll(".app-source-barre button")].find(b => b.textContent === "Actualiser").click()');
+    await evaluer(`document.querySelector('.app-source-barre [aria-label="Actualiser PlayStation"]').click()`);
     await pause(300);
     assert.equal(await evaluer('document.querySelector(".ps-onglets [aria-selected=true]").textContent'), 'Trophées');
     // Activation par clic : le focus reste sur l'onglet (le bouton est recréé).
@@ -149,10 +149,10 @@ test('l’app PlayStation affiche profil, états distincts, vues conditionnelles
     // Après « Réessayer » le focus reste dans l’app (le bouton cliqué a disparu avec le message d’erreur).
     assert.equal(await evaluer('document.querySelector("dialog[data-app-source=playstation]").contains(document.activeElement) && document.activeElement !== document.body'), true, 'focus conservé après Réessayer');
     // « Actualiser » est désactivé pendant la lecture : il reprend le focus à la fin.
-    await evaluer('[...document.querySelectorAll(".app-source-barre button")].find(b => b.textContent === "Actualiser").focus()');
+    await evaluer(`document.querySelector('.app-source-barre [aria-label="Actualiser PlayStation"]').focus()`);
     await evaluer('document.activeElement.click()');
     await pause(400);
-    assert.equal(await evaluer('document.activeElement.textContent'), 'Actualiser', 'focus rendu à Actualiser');
+    assert.equal(await evaluer('document.activeElement.getAttribute("aria-label")'), 'Actualiser PlayStation', 'focus rendu à Actualiser');
     await ouvrir('expire'); assert.match(await evaluer('document.querySelector(".ps-message").textContent'), /Session expirée/);
     assert.equal(await evaluer('document.querySelector(".ps-bouton")'), null);
     await evaluer('document.querySelector("dialog[open]").close()');
