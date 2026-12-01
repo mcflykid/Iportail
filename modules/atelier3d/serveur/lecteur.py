@@ -1960,7 +1960,10 @@ async def application():
 
     async def servir_entretien(req):
         imprimante = req.query.get("imprimante")
-        if len(req.query) != 1 or not reference_admise(imprimante):
+        instant = entier(req.query.get("instant"), 4_102_444_800)
+        jour = req.query.get("jour", "")
+        if (len(req.query) != 3 or not reference_admise(imprimante) or instant is None
+                or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", jour)):
             raise web.HTTPBadRequest()
         modification = req.method == "POST"
         try:
@@ -1973,14 +1976,13 @@ async def application():
             cle = suivi.cle_entretien(imprimante)
             if not cle:
                 raise web.HTTPNotFound()
-            maintenant = time.time()
-            instant = int(maintenant)
-            fibre = fibre_chargee(suivi.releves.ace, maintenant)
+            fibre = fibre_chargee(suivi.releves.ace, time.time())
             try:
                 if modification:
-                    resultat = await asyncio.to_thread(carnet.modifier, cle, demande, suivi.cumuls_entretien, instant, fibre=fibre)
+                    resultat = await asyncio.to_thread(carnet.modifier, cle, demande, suivi.cumuls_entretien, instant, jour,
+                                                        fibre=fibre)
                 else:
-                    resultat = await asyncio.to_thread(carnet.lire, cle, suivi.cumuls_entretien, instant, fibre=fibre)
+                    resultat = await asyncio.to_thread(carnet.lire, cle, suivi.cumuls_entretien, jour, fibre=fibre)
             except (CarnetModifie, BlockingIOError):
                 raise web.HTTPConflict() from None
             except OSError:

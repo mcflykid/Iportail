@@ -1623,7 +1623,7 @@ export function creerApplication(opts = {}) {
             }
             return await module.servir(req, res, url, {
               sessionId: createHash('sha256').update(session.jeton).digest('hex'),
-              prolongerReception: module === modules.get('atelier3d') ? reception : undefined,
+              ...(module === modules.get('atelier3d') && { prolongerReception: reception, lireFuseau }),
             });
           }
         }

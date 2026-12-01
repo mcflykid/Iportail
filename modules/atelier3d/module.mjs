@@ -8,6 +8,7 @@ import { setTimeout as attendre } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { pipeline } from 'node:stream/promises';
 import { repondreJson, repondreErreur, lireJson } from '../../server/securite.js';
+import { fuseauRegional, jourCivil } from '../../web/public/region.js';
 import { ACTIONS_FILAMENT, ACTIONS_REGLAGE_ACE, choixBobineAdmis, ControleCommandes, emplacementAdmis, LANCEMENTS, SAISIES } from './commandes.mjs';
 import { SDK_AGORA, servirCameraAgora, VISIONNEUSE_AGORA } from './camera-agora.mjs';
 import { decrireReleve, FRAICHEUR_S } from './qualite.mjs';
@@ -657,6 +658,9 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
           const corps = modification ? await lireJson(req, 4096) : undefined;
           if (modification && (!corps || Array.isArray(corps) || typeof corps !== 'object'))
             return repondreErreur(res, 400);
+          const date = Date.now();
+          chemin += '&' + new URLSearchParams({ instant: Math.floor(date / 1000),
+            jour: jourCivil(date, contexte?.lireFuseau?.() ?? fuseauRegional()) });
           const { statut, donnees } = await appeler(await connecter(), chemin, corps, TAILLE_CARNET);
           if (statut === 200) return repondreJson(res, 200, donnees, cache);
           return repondreErreur(res, [400, 404, 409].includes(statut) ? statut : 503);

@@ -147,7 +147,7 @@ Cette rotation porte sur toute l’archive. La sauvegarde reste isolée du compt
 
 ## Carnet d’entretien
 
-Dans **Réglages → Entretien → Ouvrir le carnet**, sélectionnez **Rappels** pour choisir un intervalle en jours, heures d’impression ou kilos de filament consommés. Notez une intervention pour démarrer le calcul. Vous pouvez préciser le compteur d’heures au moment de l’opération et ajouter une note. Une échéance reste inconnue si le comptage est absent ou a été remis à zéro. Un rappel passe à **Bientôt** à partir de 80 % de l’intervalle.
+Dans **Réglages → Entretien → Ouvrir le carnet**, sélectionnez **Rappels** pour choisir un intervalle en jours, heures d’impression ou kilos de filament consommés. Notez une intervention pour démarrer le calcul. Vous pouvez consigner une intervention et sa note pendant une absence des compteurs Cloud, et saisir le compteur d’heures que vous connaissez. L’échéance reste inconnue tant qu’il manque une mesure ou que le compteur courant est inférieur à celui de l’intervention. Un rappel passe à **Bientôt** à partir de 80 % de l’intervalle. La date de pose et le jour d’une intervention utilisent le fuseau régional du portail.
 
 Dans **Pièces**, indiquez le matériau et le diamètre de la buse, la surface du plateau et leurs dates de pose ou leur origine. Le carnet affiche les heures d’usage quand il connaît les deux positions du compteur. Indiquez explicitement le remplacement de la buse en notant l’intervention correspondante pour enregistrer son nouveau point de départ. Le suivi réduit l’intervalle de contrôle de la buse si un relevé récent signale un filament à fibres dans l’emplacement chargé.
 
