@@ -1733,7 +1733,21 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const env = process.env;
   if ((env.ROLE || 'tout') !== 'public') {
     const { reserverVolume } = charger('./stockage/verrou-volume.js');
-    const verrou = reserverVolume(dossierDonneesConfigure(env));
+    const dossier = dossierDonneesConfigure(env);
+    const { maisonAlias } = cheminsDonnees(dossier);
+    if (existsSync(maisonAlias)) {
+      try {
+        const exclusif = reserverVolume(dossier, true);
+        try {
+          const { migrerAliasLumieres } = charger('./prive/sources/maison-alias.js');
+          const { creerCoffre } = charger('./prive/coffre.js');
+          migrerAliasLumieres(dossier, () => creerCoffre({ dossier, env, lectureStricte: true }));
+        } finally { exclusif.close(); }
+      } catch {
+        console.error('[coffre] Reprise des alias Maison interrompue. Vérifiez le volume et le coffre.');
+      }
+    }
+    const verrou = reserverVolume(dossier);
     process.once('exit', () => verrou.close());
   }
   const app = creerApplication({ env });

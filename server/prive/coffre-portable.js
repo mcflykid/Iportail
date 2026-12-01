@@ -1,5 +1,6 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, scrypt as calculerCle, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
+import { REGLAGES_PRIVES_COFFRE } from './coffre.js';
 import { ACCES, adresseValide, VARIABLES_SALONS_DISCORD } from './acces.js';
 import { adresseRtsp } from './sources/go2rtc-embarque.js';
 import { origineAutorisee, origineService } from './sources/destinations.js';
@@ -18,7 +19,8 @@ const VARIABLES_TRANSPORTABLES = new Set([...VARIABLES_COFFRE,
   'AIDOT_CONFIGURATION_TOKEN', 'FREEBOX_APP_TOKEN', 'HUE_APP_KEY', 'PSN_REFRESH_TOKEN', 'XBOX_REFRESH_TOKEN']);
 const CAMERA = /^CAMERA_[A-Z][A-Z0-9_]{0,23}_RTSP$/;
 const NOMS_DYNAMIQUES = /^(?:BOUTIQUE_[A-F0-9]{20}_TOKEN|RESEAU_NOM_[A-Z0-9_]+_KEY)$/;
-const transportable = nom => VARIABLES_TRANSPORTABLES.has(nom) || CAMERA.test(nom) || NOMS_DYNAMIQUES.test(nom);
+const transportable = nom => VARIABLES_TRANSPORTABLES.has(nom) || Object.hasOwn(REGLAGES_PRIVES_COFFRE, nom) ||
+  CAMERA.test(nom) || NOMS_DYNAMIQUES.test(nom);
 const ADRESSES = Object.values(ACCES).flat().filter(c => c.id === 'url').map(c => c.variable);
 const SERVICES_LIES = Object.values(ACCES).flatMap(champs => {
   const variable = champs.find(c => c.id === 'url')?.variable;
@@ -125,6 +127,7 @@ export function creerPortabiliteCoffre(coffre, env) {
     for (const nom of Object.keys(valeurs).sort()) {
       const valeur = valeurs[nom];
       if (!transportable(nom) || !coffre.nomValide(nom) || typeof valeur !== 'string' || !valeur || valeur !== valeur.trim()) throw archiveInvalide();
+      if (Object.hasOwn(REGLAGES_PRIVES_COFFRE, nom) && !REGLAGES_PRIVES_COFFRE[nom].valider(valeur)) throw archiveInvalide();
       const precedente = lire(nom);
       if (CAMERA.test(nom)) {
         let adresse;
