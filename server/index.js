@@ -30,6 +30,7 @@ import { surveillerVigilance } from './supervision/vigilance.js';
 import { creerMeteo, creerVigilance } from './meteo.js';
 import { creerMedias } from './medias/index.js';
 import { creerSources } from './sources/index.js';
+import { suspendreSources, reprendreSources, attendreSources } from './sources/commun.js';
 import { fuseauRegional, jourCivil } from '../web/public/region.js';
 import { creerMentions } from './mentions.js';
 import { creerSalonsDiscord } from './supervision/webhooks.js';
@@ -73,6 +74,8 @@ export function lireActivitesSupervision(fichier, regles, maintenant) {
 }
 
 export function creerApplication(opts = {}) {
+  // Une nouvelle application réactive les collectes partagées, qu'une fermeture précédente avait suspendues.
+  reprendreSources();
   const env = opts.env || process.env;
   // Rôle du conteneur : 'unique' (tout le site dans un seul conteneur), ou, si on sépare un jour en deux : 'public' (affichage seul, lecture seule,
   // sans administration) et 'prive' (administration + gestion + pages privées). 'tout' = essai local.
@@ -1782,7 +1785,14 @@ export function creerApplication(opts = {}) {
       void arreterModules();
     });
   }
-  return { arreterModules, role, publique: role === 'prive' ? null : creer(false), admin, stockage, auth, supervision, arreterCamera: cameras?.arreter };
+  // Fermeture ordonnée : plus aucune collecte ne démarre, celles en vol sont attendues, puis les
+  // modules et la supervision s'arrêtent. Aucune écriture ne doit suivre le retour de cette fonction.
+  const fermer = async () => {
+    suspendreSources();
+    await attendreSources();
+    await Promise.allSettled([Promise.resolve(supervision?.arreter?.()), arreterModules()]);
+  };
+  return { fermer, arreterModules, role, publique: role === 'prive' ? null : creer(false), admin, stockage, auth, supervision, arreterCamera: cameras?.arreter };
 }
 
 // Démarrage direct : `node server/index.js`
@@ -1831,6 +1841,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const arret = async () => {
     if (arretEnCours) return;
     arretEnCours = true;
+    suspendreSources();
+    await attendreSources();
     const fermer = (serveur) => serveur && new Promise((resoudre) => serveur.close(() => resoudre()));
     setTimeout(() => process.exit(0), 25_000).unref();
     const arretCamera = app.arreterCamera?.().catch(() => console.error('[camera] Arrêt du relais indisponible.'));

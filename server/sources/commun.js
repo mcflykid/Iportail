@@ -83,6 +83,23 @@ export function clientConfigure(adresse, fichier, valeur, options = {}) {
 const AGE_MAX_SUPPLEMENT = 10 * 60_000;
 const DELAI_MAX_PREMIER_RENDU = 10_000;
 
+// Cycle de vie des collectes : à la fermeture d'un serveur, on empêche toute nouvelle collecte
+// et on attend celles déjà en vol avant de rendre la main (aucune écriture après la fermeture).
+let collectesSuspendues = false;
+const collectesEnVol = new Set();
+
+export function suspendreSources() { collectesSuspendues = true; }
+export function reprendreSources() { collectesSuspendues = false; }
+export async function attendreSources(limite = 15_000) {
+  const fin = Date.now() + limite;
+  while (collectesEnVol.size && Date.now() < fin) {
+    await Promise.race([
+      Promise.allSettled([...collectesEnVol]),
+      new Promise((resoudre) => { const minuteur = setTimeout(resoudre, 50); minuteur?.unref?.(); }),
+    ]);
+  }
+}
+
 export function cacheSource(charger, signaler, {
   enFond = true, duree = 30_000, ageMax = duree + AGE_MAX_SUPPLEMENT, reessai = duree, horloge = Date.now,
   delaiMax = DELAI_MAX_PREMIER_RENDU,
@@ -91,7 +108,9 @@ export function cacheSource(charger, signaler, {
   let cache, enCours, erreur, expiration = -Infinity, mesure = -Infinity, prochainJournal = -Infinity;
 
   function relire() {
-    enCours ??= Promise.resolve().then(charger).then((valeur) => {
+    if (collectesSuspendues) throw erreurPublique(new Error('Source arrêtée'));
+    if (enCours) return enCours;
+    const promesse = Promise.resolve().then(charger).then((valeur) => {
       cache = valeur;
       mesure = horloge();
       expiration = mesure + duree;
@@ -104,8 +123,10 @@ export function cacheSource(charger, signaler, {
         prochainJournal = t + 600_000;
         try { signaler?.(); } catch { /* Le journal ne change pas le résultat. */ }
       }
-    }).finally(() => { enCours = null; });
-    return enCours;
+    }).finally(() => { enCours = null; collectesEnVol.delete(promesse); });
+    enCours = promesse;
+    collectesEnVol.add(promesse);
+    return promesse;
   }
 
   // Attente bornée : la collecte continue en fond et remplira le cache pour la requête suivante.

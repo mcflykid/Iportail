@@ -1,7 +1,7 @@
 import { CADENCES } from '../../web/public/cadences-sources.js';
 import { jourCivil } from '../../web/public/region.js';
 import { FUSEAU_DEFAUT } from '../../web/public/widgets-variantes.js';
-import { cacheSource, decalerJour, jourParis } from './commun.js';
+import { cacheSource, decalerJour, jourParis, reprendreSources } from './commun.js';
 import { creerDisques } from './disques.js';
 import { creerImages } from './images.js';
 import { creerPlex } from './plex.js';
@@ -56,6 +56,7 @@ const DEMO = {
 
 // « appelerDsm », « delaisDsm » et « horloge » ne servent qu'aux tests (transport simulé, délais courts, temps maîtrisé).
 export function creerSources({ env = process.env, journal = console.log, appelerDsm, delaisDsm, horloge = () => Date.now(), lireFuseau = () => FUSEAU_DEFAUT } = {}) {
+  reprendreSources();
   const plex = creerPlex(env);
   const images = creerImages(plex);
   const disques = creerDisques(env, appelerDsm, delaisDsm);
