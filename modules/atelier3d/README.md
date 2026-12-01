@@ -93,6 +93,12 @@ Après le prévol, le dialogue affiche le fichier, l’imprimante et les bobines
 
 Chaque requête utilise la référence de la page autorisée. Le téléchargement est limité à 128 Mio, à une taille annoncée cohérente et à un transfert simultané. Pour les deux lectures, le lecteur admet l’hôte de stockage Anycubic documenté, avec TLS, résolution publique vérifiée et sans redirection. Une origine inconnue, un aperçu lié à un autre fichier ou un écart de taille est refusé.
 
+## Gestion des fichiers Cloud
+
+Avec `ATELIER3D_COMMANDES=1`, **Gérer** permet de renommer, déplacer ou supprimer un fichier à la fois. Le renommage conserve l’extension d’origine. Un déplacement vise un autre dossier répertorié dans le compte. Le parcours de déplacement ne propose pas Racine comme destination. Après avoir vérifié le fichier et la modification proposée, confirmez. Pour supprimer, saisissez `SUPPRIMER`.
+
+Le lecteur relit le catalogue avant l’écriture et refuse un fichier ou un dossier modifié depuis la préparation. Le journal enregistre l’accusé de réception. La bibliothèque est actualisée après la demande. En cas de réponse ambiguë, vérifiez le dossier avant un nouvel essai. Ces actions ne transmettent aucun ordre à l’imprimante.
+
 ## Parc d’imprimantes
 
 Le bouton **Parc** rassemble jusqu’à 32 Kobra S1 du catalogue Cloud. Chaque carte indique l’état de connexion, l’activité rapportée et l’heure du dernier relevé. Une erreur Cloud se distingue d’un état hors ligne. Les relevés âgés de plus de deux minutes sont signalés comme anciens. Une mise hors ligne observée sur au moins trois minutes ouvre un incident. Les huit dernières transitions sont consultables tant que le lecteur et le compte restent actifs.

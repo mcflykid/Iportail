@@ -40,11 +40,30 @@ def quota(brut):
     return {"total": total, "utilise": utilise}
 
 
+def parametres_page(dossier, page):
+    return {"page": page, "limit": TAILLE_PAGE, "file_type": 0, "orderby": 1, "machine_type": 0,
+            "folder_id": dossier, "filename": "", "file_extension_type": 0}
+
+
+def extension_fichier(nom, annonce):
+    if (isinstance(annonce, str) and re.fullmatch(r"\.?[A-Za-z0-9]+(?:\.[A-Za-z0-9]+){0,3}", annonce)
+            and len(annonce) <= 32):
+        suffixe = "." + annonce.lstrip(".")
+        if nom.lower().endswith(suffixe.lower()) and len(nom) > len(suffixe):
+            return nom[-len(suffixe):]
+    if nom.lower().endswith(".gcode.3mf") and len(nom) > len(".gcode.3mf"):
+        return nom[-len(".gcode.3mf"):]
+    base, point, extension = nom.rpartition(".")
+    return point + extension if base else ""
+
+
 class CatalogueCloud:
     def __init__(self, cle):
         self.cle = cle
         self.refs_dossiers = {"racine": 0}
+        self.chemins = {"racine": "Racine"}
         self.refs_fichiers = {}
+        self.extensions = {}
         self.medias = {}
 
     def reference(self, domaine, identifiant):
@@ -61,7 +80,9 @@ class CatalogueCloud:
 
     def dossiers(self, lignes):
         self.refs_dossiers = {"racine": 0}
+        self.chemins = {"racine": "Racine"}
         self.refs_fichiers = {}
+        self.extensions = {}
         self.medias = {}
         if not isinstance(lignes, list) or len(lignes) > DOSSIERS_MAX:
             raise ValueError("Arborescence Cloud invalide")
@@ -87,12 +108,14 @@ class CatalogueCloud:
                 visites.add(id_dossier)
                 ref = self.reference("dossier", id_dossier)
                 self.refs_dossiers[ref] = id_dossier
+                self.chemins[ref] = self.chemins[ref_parent] + " › " + nom
                 vue.append({"reference": ref, "parent": ref_parent, "nom": nom})
                 file.append((id_dossier, ref, profondeur + 1))
         return vue
 
     def fichiers(self, lignes, dossier):
         self.refs_fichiers = {}
+        self.extensions = {}
         self.medias = {}
         if not isinstance(lignes, list) or len(lignes) > TAILLE_PAGE:
             raise ValueError("Page Cloud invalide")
@@ -112,6 +135,7 @@ class CatalogueCloud:
                 continue
             gcode = entier(ligne.get("gcode_id"), 2**53 - 1) or None
             self.refs_fichiers[ref] = (identifiant, gcode, dossier, nom)
+            self.extensions[ref] = extension_fichier(nom, ligne.get("file_extension"))
             image = url_apercu({"img": ligne.get("thumbnail")}) or url_apercu(ligne)
             octets = entier(ligne.get("size"), 2**53 - 1)
             self.medias[ref] = (image, octets)
@@ -128,6 +152,7 @@ class BibliothequeCloud:
         self.catalogue = CatalogueCloud(cle)
         self.arborescence = None
         self.espace = None
+        self.derniere_page = None
 
     async def lire(self, reference, page, appeler):
         maintenant = time.monotonic()
@@ -139,11 +164,9 @@ class BibliothequeCloud:
         if dossier is None:
             return {"etat": "dossier_indisponible", "dossiers": self.arborescence[1]}
 
-        donnees = await appeler(FICHIERS_DOSSIER_CLOUD, corps={
-            "page": page, "limit": TAILLE_PAGE, "file_type": 0, "orderby": 1, "machine_type": 0,
-            "folder_id": dossier, "filename": "", "file_extension_type": 0,
-        })
+        donnees = await appeler(FICHIERS_DOSSIER_CLOUD, corps=parametres_page(dossier, page))
         fichiers = self.catalogue.fichiers(donnees, dossier)
+        self.derniere_page = (dossier, page, time.monotonic())
         if self.espace is None or self.espace[0] <= maintenant:
             try:
                 espace = quota(await appeler(API_ENDPOINT.user_store, corps={}))

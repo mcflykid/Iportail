@@ -15,6 +15,14 @@ const PRE = '/admin/api/prive/atelier3d/';
 const APERCUS = new Set(['apercu-impression', 'fichiers-cloud/apercu']);
 const TELECHARGER = 'fichiers-cloud/telechargement';
 const ENVOYER = 'fichiers-cloud/envoi';
+const GESTION_FICHIERS = new Map([
+  ['fichiers-cloud/gestion/preparer', new Map([['renommer', 'nom'], ['deplacer', 'destination'], ['supprimer', null]])],
+  ['fichiers-cloud/gestion/confirmer', null],
+]);
+const ETATS_GESTION = new Set(['acceptee', 'rejetee', 'occupee', 'incertaine', 'journal_indisponible']);
+function referenceFichier(valeur) {
+  return typeof valeur === 'string' && /^[a-f0-9]{32}$/.test(valeur);
+}
 const LIMITE_ENVOI = 100 * 1024 * 1024;
 const RESULTATS_ENVOI = new Set(['indexe', 'refuse', 'incertain', 'quota_indisponible']);
 const LIMITE_TELECHARGEMENT = 128 * 1024 * 1024;
@@ -26,7 +34,7 @@ const PREPARATIONS = new Map([
   ['commandes/lancer/preparer', 'lancer'],
   ...[...ACTIONS_REGLAGE_ACE, ...ACTIONS_FILAMENT].map(action => ['commandes/' + action + '/preparer', action]),
 ]);
-const ECRITURES = new Set(['compte', 'reconnexion', 'imprimante', 'certificats', 'filaments/modifier', ENVOYER, 'commandes/confirmer',
+const ECRITURES = new Set(['compte', 'reconnexion', 'imprimante', 'certificats', 'filaments/modifier', ENVOYER, ...GESTION_FICHIERS.keys(), 'commandes/confirmer',
   ...PREPARATIONS.keys()].map(action => PRE + action));
 const lecteur = fileURLToPath(new URL('./serveur/lecteur.py', import.meta.url));
 const preparateur = fileURLToPath(new URL('./outils/preparer-materiel-client.py', import.meta.url));
@@ -166,7 +174,7 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
   const environnement = volume => ({ PATH: process.env.PATH, LANG: 'C.UTF-8', ATELIER3D_DONNEES: volume,
     PYTHONNOUSERSITE: '1',
   });
-  let enfant, fin, demarrage, installation, ferme = false, reessai = 0, ecritures = 0, transfertCloud = false, envoiCloud = false;
+  let enfant, fin, demarrage, installation, ferme = false, reessai = 0, ecritures = 0, transfertCloud = false, envoiCloud = false, gestionCloud = false;
   let relance;
 
   async function dateCertificats() {
@@ -280,6 +288,49 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
     },
   });
 
+  async function servirGestionFichiers(req, res, action, session) {
+    if (!commandesActives) return repondreErreur(res, 403);
+    if (installation || envoiCloud || transfertCloud || gestionCloud) return repondreErreur(res, 409);
+    if (typeof session !== 'string' || !/^[a-f0-9]{64}$/.test(session)) return repondreErreur(res, 401);
+    const operations = GESTION_FICHIERS.get(action);
+    if (!operations) gestionCloud = true;
+    ecritures++;
+    try {
+      const corps = await lireJson(req, 1024);
+      if (operations) {
+        const champ = operations.get(corps?.action);
+        if (!corps || !referenceFichier(corps.reference) || champ === undefined ||
+            Object.keys(corps).length !== (champ ? 3 : 2) ||
+            (champ === 'nom' && (typeof corps.nom !== 'string' || corps.nom.length > 200)) ||
+            (champ === 'destination' && !referenceFichier(corps.destination))) return repondreErreur(res, 400);
+      } else if (!corps || !referenceFichier(corps.jeton) || Object.keys(corps).length !==
+          (Object.hasOwn(corps, 'saisie') ? 2 : 1) ||
+          (Object.hasOwn(corps, 'saisie') && corps.saisie !== 'SUPPRIMER')) return repondreErreur(res, 400);
+      const { statut, donnees } = await appeler(await connecter(), '/' + action, { ...corps, session }, 8192);
+      if (statut !== 200) return repondreErreur(res, [400, 409].includes(statut) ? statut : 503);
+      if (operations) {
+        const { jeton, fichier, nouveau_nom, destination } = donnees;
+        if (!referenceFichier(jeton) || typeof fichier !== 'string' || fichier.length > 512) {
+          return repondreErreur(res, 503);
+        }
+        const plan = { jeton, fichier, action: corps.action };
+        if (corps.action === 'renommer' && typeof nouveau_nom === 'string' && nouveau_nom.length <= 512) {
+          plan.nouveau_nom = nouveau_nom;
+        } else if (corps.action === 'deplacer' && typeof destination === 'string' && destination.length <= 4200) {
+          plan.destination = destination;
+        }
+        return repondreJson(res, 200, plan, cache);
+      }
+      if (!ETATS_GESTION.has(donnees.etat)) return repondreErreur(res, 503);
+      return repondreJson(res, 200, { etat: donnees.etat }, cache);
+    } catch (err) {
+      return repondreErreur(res, [400, 413].includes(err.statut) ? err.statut : 503);
+    } finally {
+      if (!operations) gestionCloud = false;
+      ecritures--;
+    }
+  }
+
   async function servirCommande(req, res, action, sessionId) {
     if (!commandesActives) {
       if (action === 'commandes/journal') return repondreJson(res, 200, { actives: false, journal: [] }, cache);
@@ -364,6 +415,7 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
         if (url.searchParams.size !== 1 || !/^[a-f0-9]{32}$/.test(ref ?? '')) return repondreErreur(res, 400);
         chemin += '?' + new URLSearchParams({ ref });
       } else if (url.search) return repondreErreur(res, 400);
+      if (GESTION_FICHIERS.has(action)) return servirGestionFichiers(req, res, action, contexte?.sessionId);
       if (action === ENVOYER) {
         if (!commandesActives) return repondreErreur(res, 403);
         const nom = nomEnvoi(req.headers['x-atelier-fichier']);
@@ -372,7 +424,7 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
         if (taille > LIMITE_ENVOI) return repondreErreur(res, 413);
         if (!taille || !nom || req.headers['content-type'] !== 'application/octet-stream'
             || req.headers['content-encoding'] || req.headers['transfer-encoding']) return repondreErreur(res, 400);
-        if (envoiCloud || installation) return repondreErreur(res, 409);
+        if (envoiCloud || gestionCloud || installation) return repondreErreur(res, 409);
         envoiCloud = true;
         ecritures++;
         try { return await relayerEnvoi(await connecter(), req, res, nom, taille); }
@@ -380,7 +432,7 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
         finally { envoiCloud = false; ecritures--; }
       }
       if (action === TELECHARGER) {
-        if (transfertCloud || installation) return transfertIndisponible(res, 409);
+        if (transfertCloud || gestionCloud || installation) return transfertIndisponible(res, 409);
         transfertCloud = true;
         try { return await relayerFichier(await connecter(), chemin, res); }
         catch { if (!res.destroyed) return transfertIndisponible(res, 503); }
