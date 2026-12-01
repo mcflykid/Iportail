@@ -606,13 +606,23 @@ body dialog.atelier3d-fenetre.fenetre-portail[open] {
 .atelier3d-envoi-cloud p { margin: .25rem 0; overflow-wrap: anywhere; }
 
 .atelier3d-camera { inline-size: min(52rem, calc(100% - 2rem)); }
+/* Cadre de la vidéo toujours noir, en clair comme en sombre (#510) : ni la fiche blanche ni un fond par défaut
+   de l'iframe ne doivent apparaître autour de l'image, même avant ou sans la feuille de la visionneuse. */
+.atelier3d-camera-ecran {
+  overflow: hidden;
+  border-radius: .65rem;
+  background: #000;
+  color-scheme: dark;
+}
 .atelier3d-camera-ecran iframe {
   display: block;
   inline-size: 100%;
   aspect-ratio: 16 / 9;
   max-block-size: 60dvh;
+  margin-inline: auto;
   border: 0;
-  border-radius: .65rem;
+  background: #000;
+  color-scheme: dark;
 }
 .atelier3d-camera .atelier3d-actions { margin-block-start: .75rem; }
 

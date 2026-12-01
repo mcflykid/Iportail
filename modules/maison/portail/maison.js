@@ -15,7 +15,7 @@ import { ouvrirFeuilleMaison } from './maison-feuille.js';
 import { cameraWidget, fermerDirectCamera } from '/app/widgets.js';
 import { resumeAppleTv } from '/app/widgets-appareils.js';
 import { boutonTelecommande, etatTelecommande, messageFreebox } from '/app/telecommande.js';
-import { grouperLumieresParPiece, iconePiece, libelleEtatLumiere, libelleCauseLumiere, resumeLumieres, filtrerLumieres, FILTRES_LUMIERES, SCENES, planScene, reglerCurseur } from '/app/maison-modele.js';
+import { grouperLumieresParPiece, iconePiece, libelleEtatLumiere, libelleCauseLumiere, resumeLumieres, filtrerLumieres, FILTRES_LUMIERES, SCENES, planScene, reglerCurseur, dispositionCameras, ordonnerCameras } from '/app/maison-modele.js';
 
 import { creerCommandesLampe, envoyerCommandeLampe } from '/app/maison-commandes.js';
 
@@ -560,17 +560,44 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
   const statutCameras = vide('Chargement…');
   const cameras = new Map();
   const cleImprimante = Symbol('caméra de l’imprimante');
-  let filtreCamera = null, cameraImprimante, chargementCameraImprimante, imprimanteCamera, chargerEtatImprimante;
+  let filtreCamera = null, cameraImprimante, chargementCameraImprimante, imprimanteCamera, chargerEtatImprimante, listeCameras = [];
   const atelierAccessible = () => !exemple && autorise() && moduleDisponible('atelier3d') &&
     Boolean(lireCsrf() && lireCsrf() !== 'essai');
 
+  // Grille des caméras (#510) : les tuiles 16:9 prennent la plus grande taille qui tient dans la place restante,
+  // selon le nombre de caméras affichées. Sous 200 px, la grille reprend son placement libre (le téléphone peut défiler).
+  function ajusterGrilleCameras() {
+    const nombre = [...grilleCameras.children].filter((tuile) => !tuile.hidden).length;
+    const bas = contenu.getBoundingClientRect().top + contenu.clientHeight - parseFloat(getComputedStyle(contenu).paddingBottom || '0');
+    const zone = bas - grilleCameras.getBoundingClientRect().top;
+    const { colonnes, largeur, hauteur } = dispositionCameras({ nombre, largeur: grilleCameras.clientWidth, hauteur: zone });
+    const ajustee = largeur >= 200;
+    grilleCameras.classList.toggle('maison-camera-ajustee', ajustee);
+    if (!ajustee) return;
+    grilleCameras.style.setProperty('--camera-colonnes', String(colonnes));
+    grilleCameras.style.setProperty('--camera-largeur', Math.floor(largeur) + 'px');
+    grilleCameras.style.setProperty('--camera-hauteur', Math.floor(hauteur) + 'px');
+    grilleCameras.style.setProperty('--camera-zone', Math.floor(zone) + 'px');
+  }
+  const mesureCameras = new ResizeObserver(() => { if (actif === 'Caméras') ajusterGrilleCameras(); });
+  mesureCameras.observe(contenu);
+  mesureCameras.observe(grilleCameras);
+  controle.signal.addEventListener('abort', () => mesureCameras.disconnect(), { once: true });
+
   function rafraichirFiltresCameras() {
     if (filtreCamera !== null && !cameras.has(filtreCamera)) filtreCamera = null;
+    // Un seul ordre pour les tuiles et les filtres, indépendant de l'ordre d'arrivée des réponses.
+    const ordre = ordonnerCameras(listeCameras.filter((id) => cameras.has(id)), cameras.has(cleImprimante) ? cleImprimante : null);
+    const tuiles = ordre.map((cle) => cameras.get(cle).tuile);
+    if (tuiles.length !== grilleCameras.childElementCount || tuiles.some((tuile, i) => grilleCameras.children[i] !== tuile)) {
+      grilleCameras.append(...tuiles);
+    }
     function filtrer(id) {
       filtreCamera = id;
       for (const [cle, { tuile }] of cameras) tuile.hidden = id !== null && id !== cle;
+      ajusterGrilleCameras();
     }
-    navigation(filtresCameras, [[null, 'Toutes les caméras'], ...[...cameras].map(([id, { nom }]) => [id, nom])],
+    navigation(filtresCameras, [[null, 'Toutes les caméras'], ...ordre.map((cle) => [cle, cameras.get(cle).nom])],
       filtreCamera, filtrer);
     filtresCameras.hidden = !cameras.size;
     statutCameras.hidden = Boolean(cameras.size);
@@ -597,9 +624,11 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
         const nom = 'Imprimante 3D';
         const etat = el('strong', { texte: 'Vérification de l’état…' });
         const aide = el('small', { texte: 'Ouvrir le direct' });
+        // Pas d'aperçu : la caméra de l'imprimante ne démarre que sur geste. La tuile montre un état clair à la place.
         const bouton = el('button', { type: 'button', classe: 'camera-voile', disabled: true,
           'aria-label': nom + ' : ouvrir le direct', 'aria-haspopup': 'dialog',
-          onclick: () => cameraImprimante.ouvrir(imprimanteCamera, bouton) }, etat, aide);
+          onclick: () => cameraImprimante.ouvrir(imprimanteCamera, bouton) },
+        el('span', { classe: 'maison-camera-pictogramme', 'aria-hidden': 'true' }, iconeMono('camera')), etat, aide);
         const tuile = el('article', { classe: 'carte prive-carte camera maison-camera-imprimante' },
           el('header', {}, el('h3', {}, iconeMono('camera'), el('span', { texte: nom }))),
           el('div', { classe: 'camera-cadre' }, bouton));
@@ -610,9 +639,6 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
         cameraImprimante.dialogue.addEventListener('close', reafficherTrait);
         feuilles.append(cameraImprimante.dialogue);
         cameras.set(cleImprimante, { nom, tuile });
-        const chambre = cameras.get('chambre');
-        if (chambre) chambre.tuile.after(tuile);
-        else grilleCameras.append(tuile);
         rafraichirFiltresCameras();
         function afficherEtat(d) {
           if (cameraImprimante !== camera) return;
@@ -638,17 +664,17 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
     if (!panneauCameras.childElementCount) panneauCameras.append(filtresCameras, grilleCameras, statutCameras);
     rafraichirFiltresCameras();
     lire('cameras', 'camera/liste', Infinity, (d) => {
+      listeCameras = [...d.cameras];
       for (const id of d.cameras) {
         const nom = id.slice(0, 1).toUpperCase() + id.slice(1).replaceAll('_', ' ');
         const tuile = cameraWidget({ config: { camera: id }, label: nom }, { rafraichir: false, signal: controle.signal,
+          texteVoile: 'Aperçu flouté · Ouvrir le direct',
           surFermeture() {
             reafficherTrait();
             const releve = lectures.get('activite');
             if (releve) releve.date = -Infinity;
           } });
-        grilleCameras.append(tuile);
         cameras.set(id, { nom, tuile });
-        if (id === 'chambre' && cameras.has(cleImprimante)) tuile.after(cameras.get(cleImprimante).tuile);
       }
       statutCameras.textContent = 'Aucune caméra disponible.';
       rafraichirFiltresCameras();
