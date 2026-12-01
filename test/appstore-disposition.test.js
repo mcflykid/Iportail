@@ -2,15 +2,18 @@
 // Le marqueur `reglages.appStorePropose` rend la migration idempotente et respecte un retrait ultérieur.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { valider, projectionPublique } from '../server/disposition.js';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { creerStockage, proposerAppStore, valider, projectionPublique } from '../server/disposition.js';
 import { lireManifestesModules } from '../server/prive/modules.js';
 
 const brut = () => JSON.parse(readFileSync(new URL('../data/disposition.defaut.json', import.meta.url), 'utf8'));
+// Même chemin que le chargement du stockage : validation en lecture, puis proposition unique de l’App Store.
 const lecture = (d, options = {}) => {
   const v = valider(structuredClone(d), { lectureHistorique: true, ...options });
   assert.equal(v.ok, true, v.erreurs?.join(' | '));
-  return v.disposition;
+  return proposerAppStore(v.disposition, options.manifestes);
 };
 const positions = (d, id) => d.pages.flatMap((p) => p.elements.filter((e) => e.type === 'systeme' && e.id === id)
   .map((e) => ({ page: p.id, prive: p.prive === true, col: e.col, lig: e.lig, w: e.w, h: e.h })));
@@ -71,11 +74,10 @@ test('sans case libre sur une page privée, l’App Store reste dans la biblioth
     d.apps[id] = { label: 'Lien ' + id, href: 'https://exemple.invalid/' + id, icone: '/assets/icons/portail.png' };
     privee.elements.push({ type: 'app', id, col, lig, w: 1, h: 1 });
   }
-  const v = valider(structuredClone(d), { lectureHistorique: true });
-  if (!v.ok) return assert.fail(v.erreurs.join(' | '));
-  assert.equal(positions(v.disposition, 'appstore').length, 0);
-  assert.equal(v.disposition.reglages.appStorePropose, true, 'proposé une fois : pas de nouvel essai à chaque démarrage');
-  assert.equal(v.disposition.pages.length, temoin.pages.length, 'aucune page ajoutée');
+  const relu = lecture(d);
+  assert.equal(positions(relu, 'appstore').length, 0);
+  assert.equal(relu.reglages.appStorePropose, true, 'proposé une fois : pas de nouvel essai à chaque démarrage');
+  assert.equal(relu.pages.length, temoin.pages.length, 'aucune page ajoutée');
 });
 
 test('module omis de la construction : rien n’est placé ni marqué', () => {
@@ -109,4 +111,23 @@ test('la vue publique ne montre ni l’App Store ni son marqueur de migration', 
   assert.equal(JSON.stringify(publique.pages).includes('appstore'), false);
   assert.equal(publique.dock.includes('appstore'), false);
   assert.equal(publique.reglages?.appStorePropose, undefined);
+});
+
+test('le stockage applique la proposition au chargement, et la validation seule n’ajoute rien', () => {
+  const v = valider(brut(), { lectureHistorique: true });
+  assert.equal(positions(v.disposition, 'appstore').length, 0, 'valider reste une validation');
+  const dossier = mkdtempSync(join(tmpdir(), 'appstore-stockage-'));
+  try {
+    const stockage = creerStockage({ dossierDonnees: dossier, journal() {},
+      fichierDefaut: new URL('../data/disposition.defaut.json', import.meta.url).pathname });
+    const chargee = stockage.lire();
+    assert.equal(positions(chargee, 'appstore').length, 1);
+    // Retirer puis enregistrer : la relecture respecte le retrait.
+    const r = stockage.ecrire(sansAppStore(chargee));
+    assert.equal(r.ok, true, r.erreurs?.join(' | '));
+    const relu = creerStockage({ dossierDonnees: dossier, journal() {},
+      fichierDefaut: new URL('../data/disposition.defaut.json', import.meta.url).pathname }).lire();
+    assert.equal(positions(relu, 'appstore').length, 0);
+    assert.equal(relu.reglages.appStorePropose, true);
+  } finally { rmSync(dossier, { recursive: true, force: true }); }
 });
