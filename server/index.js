@@ -203,20 +203,10 @@ export function creerApplication(opts = {}) {
   const medias = opts.medias || creerMedias({ env, journal });
   // Données privées : instanciées seulement hors du rôle public (le public n'a ni clés ni accès aux services).
   const acces = coffre ? creerAcces({ coffre, env }) : null;
-  // Reprise dans le coffre (26/11/2026, demande du propriétaire) : tout accès encore fourni par la configuration du conteneur
-  // (variable d'environnement ou fichier secret monté, *_FILE) et absent du coffre y est recopié une fois, comme s'il avait été
-  // saisi dans Réglages. Ensuite, la configuration du conteneur pourra être allégée. Aucune valeur n'est écrite au journal.
   if (coffre) {
-    const reprises = [];
-    for (const variable of new Set(Object.values(ACCES).flat().map((c) => c.variable))) {
-      if (coffre.existe(variable)) continue;
-      let valeur = env[variable];
-      if (!valeur && env[variable + '_FILE']) { try { valeur = readFileSync(env[variable + '_FILE'], 'utf8'); } catch { valeur = ''; } }
-      valeur = typeof valeur === 'string' ? valeur.trim() : '';
-      if (valeur && valeur.length <= 2048 && !/[\u0000-\u001f\u007f]/.test(valeur)) reprises.push([variable, valeur]);
-    }
-    for (const entree of reprises) { try { coffre.ecrireLot([entree]); } catch { /* valeur refusée par le coffre : laissée au serveur */ } }
-    if (reprises.length) journal(`[coffre] ${reprises.length} accès repris depuis la configuration du conteneur`);
+    const { reprendreAccesServeur } = charger('./prive/reprendre-acces.js');
+    const nombre = reprendreAccesServeur(coffre, env);
+    if (nombre) journal(`[coffre] ${nombre} accès repris depuis la configuration du conteneur`);
   }
   // Les sources du portail réutilisent les accès configurés dans le coffre.
   const envSources = coffre ? creerEnvironnementPrive(env, coffre) : env;
