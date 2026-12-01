@@ -11,6 +11,7 @@ from atelier.dossiers import lire_fichier_prive, ouvrir_dossier_prive, remplacer
 _FICHIER = "commandes.json"
 _OCTETS_MAX = 65_536
 _ACTIONS = {"pause", "reprise", "arreter", "lancer", "lancer-interne", "lancer-usb", "reimprimer",
+            "lancer-file-attente",
             "secher", "arreter-sechage", "charger", "decharger",
             "activer-relais", "desactiver-relais", "modifier-bobine",
             "renommer-fichier", "deplacer-fichier", "supprimer-fichier", "supprimer-fichier-imprimante",

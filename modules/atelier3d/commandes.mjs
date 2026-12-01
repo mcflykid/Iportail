@@ -10,7 +10,7 @@ const ACTIONS = new Map([
 ]);
 export const ACTIONS_REGLAGE_ACE = new Set(['secher', 'arreter-sechage', 'activer-relais', 'desactiver-relais', 'modifier-bobine']);
 export const ACTIONS_FILAMENT = new Set(['charger', 'decharger']);
-export const LANCEMENTS = new Set(['lancer', 'lancer-interne', 'lancer-usb', 'reimprimer']);
+export const LANCEMENTS = new Set(['lancer', 'lancer-interne', 'lancer-usb', 'reimprimer', 'lancer-file-attente']);
 export const emplacementAdmis = valeur => Number.isInteger(valeur) && valeur >= 1 && valeur <= 4;
 export function choixBobineAdmis(choix) {
   return choix && Object.keys(choix).length === 2 && emplacementAdmis(choix.emplacement) &&
