@@ -82,6 +82,12 @@ test('plusieurs sessions sur une même IP ne désignent pas la session Gluetun',
   assert.equal(sessions.length, 2);
 });
 
+test('Gluetun peut remplacer son champ port historique par une liste', async () => {
+  const { lire, reponses } = sources();
+  reponses['/v1/portforward'] = { ports: [42425, 42426] };
+  assert.equal((await lire()).gluetun.port, 42425);
+});
+
 test('un retrait ou changement de clé rend immédiatement l’ancien compte inaccessible', async () => {
   const { lire, changerCle, appels, reponses } = sources();
   assert.equal((await lire()).compte.etat, 'disponible');

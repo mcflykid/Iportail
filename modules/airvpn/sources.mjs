@@ -65,7 +65,8 @@ export function creerSourcesAirvpn({ env = {}, lireCle = () => undefined, lireCl
       lireSiDisponible(() => lire('/v1/publicip/ip')),
       lireSiDisponible(() => lire('/v1/portforward')),
     ]);
-    return { etat: 'actif', ip: ipValide(ip?.public_ip), port: entier(port?.port, 1, 65535), releve };
+    const premierPort = Array.isArray(port?.ports) ? port.ports[0] : undefined;
+    return { etat: 'actif', ip: ipValide(ip?.public_ip), port: entier(premierPort ?? port?.port, 1, 65535), releve };
   }, 30_000);
 
   const lireServeurs = cache('statut public', async () => {
