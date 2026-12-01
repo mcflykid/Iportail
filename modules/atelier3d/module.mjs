@@ -32,6 +32,9 @@ export function qualifierEtat(brut, maintenant = Date.now()) {
     machine: daterMesures(brut.machine, maintenant, archive, mqttConnecte),
     ace: { ...brut.ace, boitiers: brut.ace.boitiers.map(box => ({
       ...box, mesures: daterMesures(box.mesures, maintenant, archive, mqttConnecte),
+      emplacements: (box.emplacements ?? []).map(slot => ({
+        ...slot, mesures: daterMesures(slot.mesures, maintenant, archive, mqttConnecte),
+      })),
     })) },
   };
 }

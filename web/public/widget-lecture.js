@@ -1,7 +1,8 @@
+import { lireSource, surveillerSource } from './rafraichissement.js';
 // Widget « En cours de lecture » (Plex) : grande image de fond, pastilles (définition, lecture directe ou transcodage, débit),
 // titre, année, barre de progression avec temps restant, utilisateur et appareil. Tous les champs sont facultatifs :
 // un champ absent n'est simplement pas affiché (la vue publique ne reçoit ni utilisateur ni appareil).
-import { el, jsonGet, planifier, iconeMono } from './dom.js';
+import { el, iconeMono } from './dom.js';
 
 const teinte = (s) => { let h = 0; for (const c of String(s)) h = (h * 31 + c.codePointAt(0)) % 360; return h; };
 const dureeRestante = (min) => (min >= 60 ? `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')}` : `${min} min`) + ' restantes';
@@ -71,12 +72,13 @@ export function lectureIOS(w, it) {
     // Après un clic sur une flèche, le focus reste sur une flèche (sinon un utilisateur au clavier le perd à chaque changement).
     if (focus) { const b = corps.querySelector(`.lec-nav button[aria-label="${focus}"]:not(:disabled)`) ?? corps.querySelector('.lec-nav button:not(:disabled)'); b?.focus(); }
   };
-  async function maj() {
+  const prive = document.body.classList.contains('session-ouverte');
+  async function maj(lire) {
     // Session ouverte : route privée (avec utilisateur et appareil) ; sinon route publique (sans eux). Si la route privée échoue, repli sur la publique.
     try {
       let d;
-      if (document.body.classList.contains('session-ouverte')) { try { d = await jsonGet('/admin/api/prive/lecture'); } catch { d = null; } }
-      if (!d) d = await jsonGet('/api/widget/lecture');
+      try { d = await lire(); }
+      catch (erreur) { if (!prive) throw erreur; d = await lireSource('/api/widget/lecture'); }
       derniere = d; dessiner(); noeud.classList.remove('hors-ligne');
     } catch {
       noeud.classList.add('hors-ligne');
@@ -84,6 +86,6 @@ export function lectureIOS(w, it) {
       if (!derniere) corps.replaceChildren(rendreLecture({ lectures: [] }, taille, 0, () => {})[0], el('p', { classe: 'equipement-message', texte: 'Indisponible' }));
     }
   }
-  maj(); planifier(maj, 10 * 1000);
+  surveillerSource(noeud, prive ? '/admin/api/prive/lecture' : '/api/widget/lecture', maj);
   return noeud;
 }

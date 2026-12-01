@@ -76,17 +76,20 @@ test('Sonarr calcule Manquant avec deux appels, même pour 150 séries', async (
   const privees = sources('sonarr', {
     '/api/v3/wanted/missing': { totalRecords: 5 },
     '/api/v3/queue': { totalRecords: 1 },
-    '/api/v3/series': Array.from({ length: 150 }, (_, i) => ({ id: i + 1 })),
+    '/api/v3/series': Array.from({ length: 150 }, (_, i) => ({
+      id: i + 1, monitored: true, statistics: { totalEpisodeCount: 20, episodeCount: 19, episodeFileCount: 18 },
+    })),
     '/api/v3/calendar': (u) => {
       const debut = Date.parse(u.searchParams.get('start'));
       const fin = Date.parse(u.searchParams.get('end'));
       assert.ok(debut >= avant && debut <= Date.now());
       assert.equal(fin - debut, 365 * JOUR_MS);
       assert.equal(u.searchParams.get('unmonitored'), 'false');
-      assert.ok(!u.searchParams.has('includeSeries') && !u.searchParams.has('includeEpisodeImages') && !u.searchParams.has('includeEpisodeFile'));
+      assert.equal(u.searchParams.get('includeSeries'), 'false');
+      assert.ok(!u.searchParams.has('includeEpisodeImages') && !u.searchParams.has('includeEpisodeFile'));
       const episode = (date, champs) => ({ airDateUtc: new Date(date).toISOString(), monitored: true, hasFile: false, ...champs });
       return Response.json([
-        episode(debut + 1), episode(fin),
+        ...Array.from({ length: 150 }, (_, i) => episode(i === 149 ? fin : debut + i + 1, { seriesId: i + 1 })),
         episode(debut), episode(debut - JOUR_MS), episode(fin + 1),
         episode(debut + JOUR_MS, { airDateUtc: null }),
         episode(debut + JOUR_MS, { monitored: false }),
@@ -96,11 +99,45 @@ test('Sonarr calcule Manquant avec deux appels, même pour 150 séries', async (
   }, appels);
   const { valeurs } = await privees.lire('service', 'sonarr');
   assert.deepEqual(valeurs.map(({ libelle, valeur }) => [libelle, valeur]),
-    [['Recherché', 5], ['Manquant', 7], ['En attente', 1], ['Séries', 150]]);
+    [['Recherché', 5], ['Manquant', 155], ['En attente', 1], ['Séries', 150]]);
   const chemins = appels.map((appel) => appel.startsWith('/api/v3/calendar?') ? '/api/v3/calendar' : appel);
   assert.deepEqual(chemins.toSorted(), [
     '/api/v3/calendar', '/api/v3/queue?page=1&pageSize=1', '/api/v3/series', '/api/v3/wanted/missing?page=1&pageSize=1',
   ]);
+});
+
+test('Sonarr évite le calendrier si les statistiques donnent un total exact pour toute la bibliothèque', async () => {
+  const appels = [];
+  const privees = sources('sonarr', {
+    '/api/v3/wanted/missing': { totalRecords: 2 },
+    '/api/v3/queue': { totalRecords: 0 },
+    '/api/v3/series': [
+      { monitored: true, statistics: { totalEpisodeCount: 10, episodeCount: 10, episodeFileCount: 8 } },
+      { monitored: true, statistics: { totalEpisodeCount: 4, episodeFileCount: 4 } },
+      { monitored: false },
+    ],
+  }, appels);
+  const { valeurs } = await privees.lire('service', 'sonarr');
+  assert.deepEqual(valeurs.map(({ libelle, valeur }) => [libelle, valeur]),
+    [['Recherché', 2], ['Manquant', 2], ['En attente', 0], ['Séries', 3]]);
+  assert.deepEqual(appels.toSorted(), [
+    '/api/v3/queue?page=1&pageSize=1', '/api/v3/series', '/api/v3/wanted/missing?page=1&pageSize=1',
+  ]);
+});
+
+test('Sonarr garde le total Wanted quand le calendrier est vide et les statistiques ne suffisent pas', async () => {
+  const privees = sources('sonarr', {
+    '/api/v3/wanted/missing': { totalRecords: 3 },
+    '/api/v3/queue': { totalRecords: 0 },
+    '/api/v3/series': [
+      { monitored: true, statistics: { totalEpisodeCount: 5, episodeCount: 5, episodeFileCount: 2 } },
+      { monitored: true, statistics: { totalEpisodeCount: 5, episodeCount: 3, episodeFileCount: 3 } },
+    ],
+    '/api/v3/calendar': [],
+  });
+  const { valeurs } = await privees.lire('service', 'sonarr');
+  assert.deepEqual(valeurs.map(({ libelle, valeur }) => [libelle, valeur]),
+    [['Recherché', 3], ['Manquant', 3], ['En attente', 0], ['Séries', 2]]);
 });
 
 test('Sonarr compte tout un calendrier volumineux sans le tronquer ni le recharger', async () => {

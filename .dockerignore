@@ -24,10 +24,13 @@ modules/*/docs/
 !outils/corriger-go2rtc-rtsp.mjs
 !outils/importer-flux-go2rtc.mjs
 !outils/verifier-image.mjs
+!outils/etat-prive.mjs
 
 # Exclusions également appliquées aux sous-répertoires inclus.
 .git
 data/runtime
+**/code-installation
+**/code-installation.*
 test
 docs
 *.md
@@ -75,3 +78,23 @@ docs
 # Avis de redistribution des composants embarqués.
 !modules/*/THIRD_PARTY_NOTICES.md
 **/anycubic-widgets.json
+
+# États privés et variantes de sauvegarde.
+**/auth.json*
+**/auth[._-]*.json*
+**/sessions.json*
+**/sessions[._-]*.json*
+**/coffre.json*
+**/coffre[._-]*.json*
+**/sans-mot-de-passe.json*
+**/sans-mot-de-passe[._-]*.json*
+**/fichiers-partages.json*
+**/fichiers-partages[._-]*.json*
+**/fichiers-reglages.json*
+**/fichiers-reglages[._-]*.json*
+**/modules-catalogue.json*
+**/modules-catalogue[._-]*.json*
+**/coffre.cle*
+**/appareils-confiance.cle*
+**/disposition.json*
+**/reglages.json*

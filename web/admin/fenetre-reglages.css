@@ -1036,11 +1036,11 @@ body .ios-fenetre .ios-liste-col .ios-groupe { margin-bottom: 6px; }
 
 /* Catalogue d'apps (Réglages > Apps) */
 .ios-fenetre .cat-segmente {
-  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 94px), 1fr)); gap: 2px;
+  display: flex; flex-wrap: wrap; gap: 2px;
   padding: 3px; border-radius: 12px; align-self: start; background: rgba(118, 118, 128, .16);
 }
 .ios-fenetre .cat-segmente button {
-  min-width: 0; min-height: max(44px, calc(44px / var(--zoom-page, 1))); padding: 5px 8px; border: 0; border-radius: 9px;
+  flex: 1 1 auto; min-width: var(--cible-tactile, 44px); max-width: 100%; min-height: var(--cible-tactile, 44px); padding: 5px 8px; border: 0; border-radius: 9px;
   background: transparent; color: inherit; font: inherit; font-weight: 600; cursor: pointer; overflow-wrap: anywhere;
 }
 .ios-fenetre .cat-segmente button.choisie { background: #fff; color: #000; box-shadow: 0 1px 4px rgba(0, 0, 0, .18); }
@@ -1049,7 +1049,7 @@ body.sombre .ios-fenetre .cat-segmente button.choisie { background: #636366; col
 .ios-fenetre .cat-hero { justify-items: start; }
 .ios-fenetre .cat-hero .ios-pict { width: 76px; height: 76px; border-radius: 18px; }
 .ios-fenetre .cat-hero .ios-pict svg { width: 42px; height: 42px; }
-.cat-bouton { justify-self: start; margin-block-start: 8px; min-height: max(44px, calc(44px / var(--zoom-page, 1))); padding: 6px 22px; border: 0; border-radius: 18px; font: inherit; font-weight: 700;
+.cat-bouton { justify-self: start; margin-block-start: 8px; min-height: var(--cible-tactile, 44px); padding: 6px 22px; border: 0; border-radius: 18px; font: inherit; font-weight: 700;
   font-size: calc(15px * var(--echelle-texte, 1)); color: #fff; background: color-mix(in srgb, var(--reg-accent, #2253bd), #000 29%); cursor: pointer; }
 .cat-bouton:disabled, .cat-bouton[aria-busy='true'] { opacity: .6; cursor: progress; }
 span.cat-bouton { display: inline-flex; align-items: center; }
@@ -1073,23 +1073,23 @@ span.cat-bouton { display: inline-flex; align-items: center; }
 .ios-fenetre .cat-vedette .ios-pict { width: clamp(54px, 10vw, 108px); height: clamp(54px, 10vw, 108px); border-radius: 20%; }
 .cat-vedette .ios-pict svg { width: 50%; height: 50%; }
 .cat-categories { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 16px; }
-.cat-categories select { min-height: max(44px, calc(44px / var(--zoom-page, 1))); max-width: 100%; padding: 6px 12px; font: inherit; color: inherit; background: var(--reg-carte); border: 1px solid color-mix(in srgb, var(--reg-secondaire), transparent 70%); border-radius: 10px; }
+.cat-categories select { min-height: var(--cible-tactile, 44px); max-width: 100%; padding: 6px 12px; font: inherit; color: inherit; background: var(--reg-carte); border: 1px solid color-mix(in srgb, var(--reg-secondaire), transparent 70%); border-radius: 10px; }
 .ios-fenetre .cat-intro { margin-block-end: 18px; }
 .cat-note { padding: 4px 16px 12px; margin: 0; overflow-wrap: anywhere; }
 .ios-fenetre .cat-ligne .ios-valeur, .ios-fenetre .cat-info .ios-valeur { white-space: normal; overflow-wrap: anywhere; text-align: end; max-width: 44%; }
 .cat-confirmation:modal, .cat-confirmation::backdrop { overscroll-behavior: contain; }
 .cat-confirmation::backdrop { overflow: hidden; }
-.cat-confirmation button { min-height: max(44px, calc(44px / var(--zoom-page, 1))); }
+.cat-confirmation button { min-height: var(--cible-tactile, 44px); }
 @media (min-width: 1000px) {
   .ios-fenetre .cat-boutique { grid-template-columns: minmax(122px, .7fr) minmax(0, 3fr); gap: 18px; }
-  .ios-fenetre .cat-segmente { grid-template-columns: 1fr; }
+  .ios-fenetre .cat-segmente { display: grid; grid-template-columns: minmax(0, 1fr); }
   .ios-fenetre .cat-segmente button { text-align: start; }
 }
 
 .ios-fenetre:has(.cat-hero) .ios-retour {
-  min-width: max(44px, calc(44px / var(--zoom-page, 1)));
-  min-height: max(44px, calc(44px / var(--zoom-page, 1)));
+  min-width: var(--cible-tactile, 44px);
+  min-height: var(--cible-tactile, 44px);
 }
 .ios-fenetre :is(.cat-ligne, [data-destination="desinstaller"], [data-destination="supprimer-donnees"], [data-destination="desactiver"]) {
-  min-height: max(52px, calc(44px / var(--zoom-page, 1)));
+  min-height: max(52px, var(--cible-tactile, 44px));
 }

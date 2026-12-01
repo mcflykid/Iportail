@@ -1,6 +1,7 @@
 import base64
 import json
 import os
+import ssl
 import subprocess
 import sys
 from pathlib import Path
@@ -14,7 +15,7 @@ from aiohttp.test_utils import TestClient, TestServer
 from anycubic.account_auth import AccountLoginRejected, UC
 from anycubic.http_transport import AnycubicHTTPUnauthorized
 from anycubic_cloud_api.const.api_endpoints import API_ENDPOINT
-from impressions import compteurs
+from impressions import compteurs, historique
 from lecteur import Client, Compte, Suivi, application
 from releves import Releves
 
@@ -63,6 +64,58 @@ class Projection(unittest.TestCase):
         releves.cloud(KOBRA, {})
         self.assertEqual(valeurs(), {})
 
+    def test_bobines_par_boitier_et_rapport_mqtt_partiel(self):
+        releves = Releves(lambda: INSTANT)
+        releves.cloud(KOBRA, {"multi_color_box": [
+            {"id": 0, "model_id": 40002, "slots": [
+                {"index": 0, "type": "PLA", "color": [12, 45, 98], "edit_status": 0,
+                 "status": 5, "consumables_percent": 0},
+                {"index": 1, "type": "PETG", "color": [8, 90, 3], "edit_status": 2},
+            ]},
+            {"id": 2, "model_id": 40002, "slots": [
+                {"index": 0, "type": "ABS", "status": 5, "edit_status": 1, "consumables_percent": 72},
+            ]},
+        ]})
+        premier, second = releves.public()["ace"]["boitiers"]
+        self.assertEqual(second["numero"], 3)
+        bobine, vide = premier["emplacements"]
+        self.assertEqual(bobine["mesures"]["matiere"]["valeur"], "PLA")
+        self.assertEqual(bobine["mesures"]["couleurs"]["valeur"], ["#0C2D62"])
+        self.assertEqual(bobine["mesures"]["quantite_pct"]["valeur"], 0)
+        self.assertEqual(vide["mesures"]["occupation"]["valeur"], "vide")
+        self.assertNotIn("matiere", vide["mesures"])
+        self.assertEqual(second["emplacements"][0]["mesures"]["quantite_non_qualifiee"]["valeur"], True)
+
+        plus_tard = "2026-11-30T16:05:00.000Z"
+        releves.horloge = lambda: plus_tard
+        releves.mqtt({"type": "multiColorBox", "action": "autoUpdateDryStatus", "state": "success",
+                      "data": {"multi_color_box": [{"id": 2, "drying_status": {"status": 1}}]}})
+        releves.mqtt({"type": "multiColorBox", "action": "autoUpdateInfo", "state": "done",
+                      "data": {"id": 0, "slots": [{"index": 0, "type": "ASA", "edit_status": 1,
+                      "color_group": [[185, 90, 30, 255], [3, 10, 36, 255]]}]}})
+        premier, second = releves.public()["ace"]["boitiers"]
+        bobine, vide = premier["emplacements"]
+        self.assertEqual(bobine["mesures"]["matiere"], {
+            "valeur": "ASA", "horodatage": plus_tard, "source": "cloud_mqtt",
+        })
+        self.assertNotIn("quantite_pct", bobine["mesures"])
+        self.assertEqual(bobine["mesures"]["couleurs"]["valeur"], ["#B95A1E", "#030A24"])
+        self.assertEqual(vide["mesures"]["occupation"]["horodatage"], INSTANT)
+        self.assertEqual(second["emplacements"][0]["mesures"]["matiere"]["horodatage"], INSTANT)
+        self.assertEqual(second["mesures"]["sechage"]["valeur"], "en_cours")
+
+        releves.mqtt({"type": "multiColorBox", "action": "refresh", "state": "success",
+                      "data": {"multi_color_box": [{"id": 0, "slots": [{"type": "ABS"}]}]}})
+        self.assertEqual(releves.ace[0]["emplacements"][1]["matiere"]["valeur"], "ASA")
+        self.assertEqual([box["numero"] for box in releves.public()["ace"]["boitiers"]], [1, 3])
+        releves.mqtt({"type": "multiColorBox", "action": "refresh", "state": "success",
+                      "data": {"multi_color_box": [{"id": 2, "slots": [
+                          {"index": 0, "edit_status": 2, "type": "ABS"},
+                      ]}]}})
+        self.assertEqual(releves.ace[2]["emplacements"][1]["occupation"]["valeur"], "vide")
+        releves.cloud(KOBRA, {"multi_color_box": [{"id": 0, "temp": 18}]})
+        self.assertEqual([box["numero"] for box in releves.public()["ace"]["boitiers"]], [1])
+
     def test_compteurs_cumules_distincts_des_valeurs_absentes(self):
         self.assertEqual(compteurs({"print_count": "0", "print_totaltime": "12hour15min",
                                     "material_used": "850 g"}),
@@ -103,11 +156,69 @@ class Projection(unittest.TestCase):
         self.assertNotIn("buse_c", r.machine)
         self.assertFalse(r.ace[0]["mesures"])
 
+    def test_l_historique_ne_confond_pas_grammes_prevus_et_bobines(self):
+        couleurs_prevues = [
+            {"paint_index": 0, "material_type": "PLA", "paint_color": [32, 63, 90], "filament_used": 20},
+            {"paint_index": 1, "material_type": "PLA", "paint_color": [32, 63, 90], "filament_used": 15},
+        ]
+        for essai in ({"settings": {"supplies_usage": 12400},
+                       "slice_param": {"paint_infos": couleurs_prevues}}, {}):
+            with self.subTest(donnees_trancheur=bool(essai)):
+                lignes = [{"printer_id": 21, "task_name": "Cube fictif", "print_status": 2,
+                           "start_time": 1796070000, "end_time": 1796070900, **essai}]
+                self.assertEqual(historique(lignes, 21), {
+                    "suite": False,
+                    "impressions": [{"nom": "Cube fictif", "etat": "terminee",
+                                     "depart": "2026-11-30T20:20:00+00:00", "minutes": 15}],
+                })
+
     def test_compte_ne_lit_pas_le_jeton_slicer(self):
         self.assertEqual(Compte().slicer_token(), "")
 
 
+class Connexion(unittest.TestCase):
+    def test_silence_au_repos_et_pendant_une_impression(self):
+        suivi = Suivi(AsyncMock())
+        suivi.etat = "disponible"
+        suivi.mqtt_etat = "mqtt_connecte"
+        suivi.abonnement_mqtt = 10
+        suivi.releves.cloud(KOBRA, {})
+        self.assertEqual(suivi.etat_flux_mqtt(310), "repos")
+        suivi.releves.cloud({**KOBRA, "is_printing": 2}, {})
+        self.assertEqual(suivi.etat_flux_mqtt(320), "attente")
+        suivi.recevoir_mqtt({"type": "fan", "data": {"autre": 33}}, 500)
+        self.assertIsNone(suivi.dernier_mqtt)
+        self.assertEqual(suivi.etat_flux_mqtt(620), "muet")
+        suivi.recevoir_mqtt({"type": "tempature", "data": {"curr_nozzle_temp": 30}}, 621)
+        self.assertEqual(suivi.etat_flux_mqtt(621), "actif")
+        self.assertEqual(suivi.etat_flux_mqtt(921), "muet")
+        suivi.abonnement_mqtt = 922
+        self.assertEqual(suivi.etat_flux_mqtt(922), "attente")
+        suivi.etat = "echange_limite"
+        self.assertEqual(suivi.etat_flux_mqtt(1224), "inconnu")
+        suivi.etat = "disponible"
+        suivi.releves.cloud({**KOBRA, "is_printing": 2}, {"project": {"pause": 1}})
+        self.assertEqual(suivi.etat_flux_mqtt(1225), "pause")
+        suivi.releves.cloud({**KOBRA, "device_status": 0}, {})
+        self.assertEqual(suivi.etat_flux_mqtt(1226), "hors_ligne")
+
+
 class Transport(unittest.IsolatedAsyncioTestCase):
+    async def test_certificats_absents_ou_invalides_avant_toute_connexion(self):
+        suivi = Suivi(AsyncMock())
+        suivi.client = AsyncMock()
+        suivi.etat = "disponible"
+        for erreur, tls in [(FileNotFoundError(), "absents"), (ssl.SSLError(), "invalides")]:
+            with self.subTest(tls=tls), patch("lecteur.contexte_tls", side_effect=erreur), \
+                    patch("lecteur.mqtt.Client") as paho:
+                await suivi.connecter_mqtt(KOBRA)
+                self.assertEqual(suivi.mqtt_etat, "mqtt_certificats_" + tls)
+                self.assertEqual(suivi.etat_connexion(10), {
+                    "certificats": tls, "compte": "session_obtenue", "flux": "indisponible",
+                    "dernier_rapport_mqtt": None,
+                })
+                paho.assert_not_called()
+
     async def test_historique_filtre_sur_la_selection_et_cache_par_page(self):
         suivi = Suivi(AsyncMock())
         suivi.selection = "a" * 32

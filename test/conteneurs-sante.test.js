@@ -96,7 +96,13 @@ test('l’atelier rend les quatre formats aux quatre échelles dans les deux th�
   for (const echelle of [72, 84, 96, 112]) for (const sombre of [0, 1]) {
     const url = origine + '/admin/app/atelier.html?q=sant&case=' + echelle + '&sombre=' + sombre;
     await chrome.appeler('Page.navigate', { url });
-    await attendre(chrome, `location.href === ${JSON.stringify(url)} && document.querySelectorAll('.sante-nom').length === 8`);
+    await attendre(chrome, `location.href === ${JSON.stringify(url)} && document.querySelectorAll('.sante-contenu').length === 4`);
+    for (let i = 0; i < 4; i++) {
+      const carte = `document.querySelectorAll('.sante-contenu')[${i}]`;
+      await chrome.evaluer(`${carte}.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' })`);
+      await attendre(chrome, `!${carte}.textContent.includes('Chargement…')`);
+    }
+    assert.equal(await chrome.evaluer(`document.querySelectorAll('.sante-nom').length`), 8);
     assert.deepEqual(await chrome.evaluer(`[...document.querySelectorAll('.atelier-taille > small')].map(n => n.textContent)`),
       ['Petit · 2×2', 'Moyen · 4×2', 'Grand · 4×4', 'Énorme · 4×6']);
     assert.equal(await chrome.evaluer(`document.querySelector('.sante-contenu b').textContent`), '1 / 3');
@@ -115,6 +121,11 @@ test('l’atelier rend les quatre formats aux quatre échelles dans les deux th�
     const url = origine + '/admin/app/atelier.html?q=' + filtre;
     await chrome.appeler('Page.navigate', { url });
     await attendre(chrome, `location.href === ${JSON.stringify(url)} && document.querySelector(${JSON.stringify(selecteur)})`);
+    if (filtre === 'prive-conteneur') {
+      const carte = `document.querySelector('.conteneur-titre').closest('.conteneur')`;
+      await chrome.evaluer(`${carte}.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' })`);
+      await attendre(chrome, `${carte}.querySelector('.badge-etat.vert')`);
+    }
     await chrome.evaluer(`document.querySelector(${JSON.stringify(selecteur)}).click()`);
     await attendre(chrome, `document.querySelector('dialog[open] dl')`);
     assert.equal(await chrome.evaluer(`document.querySelector('dialog h2').textContent`), 'plex');

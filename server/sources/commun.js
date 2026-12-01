@@ -75,30 +75,39 @@ export function clientConfigure(adresse, fichier, valeur, options = {}) {
 // Option « enFond » : source lente (ex. 12 mois d'historique Tautulli). Valable `duree` ms ; passé ce délai, on répond tout de suite avec
 // la dernière valeur connue et on la renouvelle en arrière-plan (personne n'attend la collecte, sauf au tout premier chargement).
 // Option « ageMax » : au-delà de cet âge (ms) la dernière valeur n'est plus servie (une panne durable donne 503, jamais un état périmé).
-export function cacheSource(charger, signaler, { enFond = false, duree = 30_000, ageMax = Infinity, reessai = 60_000, horloge = Date.now } = {}) {
-  let cache;
-  let enCours;
+export function cacheSource(charger, signaler, {
+  enFond = false, duree = 30_000, ageMax = Infinity, reessai = duree, horloge = Date.now,
+  erreurPublique = () => Object.assign(new Error('Source de widget indisponible'), { statut: 503 }),
+} = {}) {
+  let cache, enCours, erreur, expiration = -Infinity, mesure = -Infinity, prochainJournal = -Infinity;
+
+  function relire() {
+    enCours ??= Promise.resolve().then(charger).then((valeur) => {
+      cache = valeur;
+      mesure = horloge();
+      expiration = mesure + duree;
+      erreur = undefined;
+    }).catch((cause) => {
+      const t = horloge();
+      erreur = erreurPublique(cause);
+      expiration = t + Math.max(duree, reessai, Number.isFinite(cause?.reessaiMs) ? cause.reessaiMs : 0);
+      if (t >= prochainJournal) {
+        prochainJournal = t + 600_000;
+        try { signaler?.(); } catch { /* Le journal ne change pas le résultat. */ }
+      }
+    }).finally(() => { enCours = null; });
+    return enCours;
+  }
+
   return async () => {
-    const perime = !cache || cache.expiration <= horloge();
-    if (perime && cache?.valeur && horloge() - cache.mesure > ageMax) cache = { expiration: 0 };
-    if (perime && enFond && cache?.valeur) {
-      enCours ??= Promise.resolve().then(charger)
-        .then((valeur) => { cache = { valeur, mesure: horloge(), expiration: horloge() + duree }; })
-        .catch((e) => { cache = { ...cache, expiration: horloge() + reessai }; try { signaler(e); } catch { /* journal facultatif */ } })
-        .finally(() => { enCours = null; });
-      return cache.valeur;
+    const t = horloge();
+    const servable = () => cache != null && (!erreur || enFond && horloge() - mesure < ageMax);
+    if (t >= expiration) {
+      const lecture = relire();
+      if (enFond && servable() && t - mesure < ageMax) return cache;
+      await lecture;
     }
-    if (perime) {
-      enCours ??= Promise.resolve().then(charger)
-        .then((valeur) => { cache = { valeur, mesure: horloge(), expiration: horloge() + duree }; })
-        .catch((e) => {
-          cache = { expiration: horloge() + 5000 };
-          try { signaler(e); } catch { /* Le journal ne change pas le résultat. */ }
-        })
-        .finally(() => { enCours = null; });
-      await enCours;
-    }
-    if (!cache?.valeur) throw Object.assign(new Error('Source de widget indisponible'), { statut: 503 });
-    return cache.valeur;
+    if (servable()) return cache;
+    throw erreur ?? erreurPublique();
   };
 }

@@ -14,8 +14,7 @@
   const sortie = document.querySelector('#resultat');
   const nom = 'proxy-portail-fictif';
   const base = { nom, etat: 'running', sante: 'healthy', cpu: 2, memoire: 12000, rxTotal: 0, txTotal: 3000 };
-  const synchroniser = () => new Promise((resolve) => setTimeout(resolve, 0));
-  const refresh = [];
+  const synchroniser = () => new Promise((resolve) => setTimeout(resolve, 25));
   const compteurs = {
     sonarr: [['Recherché', 0], ['Manquant', 3], ['En attente', null], ['Séries', 7]],
     radarr: [['Recherché', 1], ['Manquant', 3], ['En attente', 0], ['Films', 9]],
@@ -23,7 +22,14 @@
   let releve = base;
   let maintenant = Date.now();
   Date.now = () => maintenant;
-  window.setInterval = (action) => refresh.push(action);
+  performance.now = () => maintenant;
+  // La galerie vérifie toutes ses cartes à chaque format, y compris celles plus bas dans la page.
+  window.IntersectionObserver = class {
+    constructor(observer) { this.observer = observer; }
+    observe(target) { queueMicrotask(() => this.observer([{ target, isIntersecting: true, intersectionRatio: 1 }])); }
+    unobserve() {}
+  };
+  const { arreterMinuteurs } = await import('/web/public/dom.js');
   const fetchNatif = window.fetch.bind(window);
   window.fetch = async (url, options) => {
     if (url === '/admin/api/prive/conteneurs') {
@@ -98,8 +104,8 @@
       for (const sombre of [false, true]) {
         document.documentElement.classList.toggle('sombre', sombre);
         document.body.classList.toggle('sombre', sombre);
+        arreterMinuteurs();
         cartes.replaceChildren();
-        refresh.length = 0;
         releve = base;
         maintenant += 5000;
         const formats = [[2, 2], [4, 2], [4, 4]].map(([w, h]) => ({
@@ -197,7 +203,7 @@
           bouton.focus();
           releve = { ...base, ...mesures, rxTotal: null, txTotal: 0 };
           maintenant += 5000;
-          refresh.forEach((action) => action());
+          document.dispatchEvent(new Event('visibilitychange'));
           await synchroniser();
           verifier(document.activeElement === bouton, 'Focus perdu au rafraîchissement');
           for (const { service, petit, moyen, grand } of services) {

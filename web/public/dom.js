@@ -58,22 +58,24 @@ function dansGroupe(groupe, action) {
   try { return action(); } finally { groupeCourant = avant; }
 }
 function arreter(groupe) {
-  for (const id of groupe) { clearInterval(id); clearTimeout(id); }
+  for (const action of groupe) action();
   groupe.clear();
 }
 export function creerGroupeMinuteurs() {
   const groupe = new Set();
   return { construire: (action) => dansGroupe(groupe, action), arreter: () => arreter(groupe) };
 }
+export function auNettoyage(action) { groupeCourant.add(action); }
 export function planifier(f, ms, { repete = true } = {}) {
   const groupe = groupeCourant;
   const tick = () => {
     if (repete && document.hidden) return;                  // onglet caché : on n'interroge pas le serveur pour rien
-    if (!repete) groupe.delete(id);
+    if (!repete) groupe.delete(annuler);
     dansGroupe(groupe, f);
   };
   const id = repete ? setInterval(tick, ms) : setTimeout(tick, ms);
-  groupe.add(id);
+  const annuler = () => { if (repete) clearInterval(id); else clearTimeout(id); };
+  groupe.add(annuler);
   return id;
 }
 export function arreterMinuteurs() { arreter(minuteursPage); }
@@ -82,7 +84,12 @@ export async function jsonGet(chemin, { signal } = {}) {
   const r = await fetch(chemin, { headers: { Accept: 'application/json' }, cache: 'no-store', credentials: 'same-origin', signal });
   // Session privée expirée ou absente : on prévient la page, qui revient à la vue publique.
   if (r.status === 401 && chemin.startsWith('/admin/')) dispatchEvent(new CustomEvent('session-expiree'));
-  if (!r.ok) throw new Error('HTTP ' + r.status);
+  if (!r.ok) {
+    const erreur = new Error('HTTP ' + r.status);
+    const reessai = r.headers?.get('Retry-After');
+    if (reessai) erreur.reessaiMs = /^\d+$/.test(reessai) ? Number(reessai) * 1000 : Math.max(0, Date.parse(reessai) - Date.now());
+    throw erreur;
+  }
   return r.json();
 }
 

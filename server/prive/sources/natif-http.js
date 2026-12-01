@@ -19,7 +19,10 @@ export async function lireOctetsNatifs(url, options = {}, { appeler = fetch, typ
     if (statuts.includes(reponse.status)) return { statut: reponse.status, headers: reponse.headers };
     const type = reponse.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase();
     if ((!reponse.ok && !statutsAvecCorps.includes(reponse.status)) || reponse.redirected || !types.includes(type) || Number(reponse.headers.get('content-length')) > limite) {
-      throw Object.assign(new Error('Service indisponible'), { statutHttp: reponse.status, typeRecu: type ?? '', tailleRecue: reponse.headers.get('content-length') ?? '' });
+      const attente = reponse.headers.get('retry-after');
+      const reessaiMs = !attente ? undefined : /^\d+$/.test(attente) ? Number(attente) * 1000 : Math.max(0, Date.parse(attente) - Date.now());
+      throw Object.assign(new Error('Service indisponible'), { statutHttp: reponse.status, reessaiMs,
+        typeRecu: type ?? '', tailleRecue: reponse.headers.get('content-length') ?? '' });
     }
     const morceaux = [];
     let taille = 0;

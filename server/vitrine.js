@@ -69,6 +69,7 @@ export function trouverWidgetVitrine(disposition, identifiant) {
 
 export function creerCacheVitrine({ delai = 15_000, horloge = Date.now } = {}) {
   const elements = new Map();
+  const enCours = new Map();
   const maximum = 256;
   return {
     lire(cle) {
@@ -79,6 +80,13 @@ export function creerCacheVitrine({ delai = 15_000, horloge = Date.now } = {}) {
     ecrire(cle, valeur) {
       if (!elements.has(cle) && elements.size >= maximum) elements.delete(elements.keys().next().value);
       elements.set(cle, { valeur, expire: horloge() + delai });
+    },
+    partager(cle, charger) {
+      if (enCours.has(cle)) return enCours.get(cle);
+      if (enCours.size >= maximum) return Promise.resolve(null);
+      const lecture = Promise.resolve().then(charger).finally(() => enCours.delete(cle));
+      enCours.set(cle, lecture);
+      return lecture;
     },
     vider() { elements.clear(); },
   };

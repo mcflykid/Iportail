@@ -75,6 +75,9 @@ test('les erreurs des fournisseurs publics gardent leurs détails hors des répo
     const reponse = await fetch(base + chemin);
     assert.equal(reponse.status, statut);
     assert.deepEqual(await reponse.json(), { erreur });
+    const autres = await Promise.all(Array.from({ length: 10 }, () => fetch(base + chemin)));
+    assert.ok(autres.every((rep) => rep.status === statut));
+    await Promise.all(autres.map((rep) => rep.json()));
   }
   assert.equal(pannes.filter(message => /^\[(medias|sources)\]/.test(message)).some(message => message.includes(marqueur)), false);
   assert.deepEqual(pannes.filter(message => /^\[(medias|sources)\]/.test(message)), [

@@ -2188,6 +2188,16 @@ body.contraste .visiteur-groupe { border: 1px solid var(--reglages-trait); }
 .visiteur-lien input[type="radio"]:checked { background: var(--reglages-accent); -webkit-mask: var(--coche-reglages) center / 100% no-repeat; mask: var(--coche-reglages) center / 100% no-repeat; }
 .visiteur-lien:has(input[type="radio"]) { cursor: pointer; }
 .visiteur-lien:has(input:focus-visible) { outline: 2px solid var(--reglages-accent); outline-offset: -3px; }
+.choix-rythme-widgets {
+  margin-inline-start: auto;
+  min-block-size: var(--cible-tactile, 44px);
+  max-inline-size: 45%;
+  padding-inline: .5em;
+  font: inherit;
+  color: inherit;
+  color-scheme: light;
+}
+body.sombre .choix-rythme-widgets { color-scheme: dark; }
 .visiteur-lien:hover, .visiteur-lien[aria-current="true"] { background: var(--reglages-selection); }
 .visiteur-picto {
   display: grid;

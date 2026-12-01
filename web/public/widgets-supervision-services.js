@@ -1,4 +1,5 @@
-import { el, iconeMono, jsonGet, planifier } from './dom.js';
+import { lireSource, surveillerSource } from './rafraichissement.js';
+import { el, iconeMono, jsonGet } from './dom.js';
 import { equiperFenetre } from './fenetres.js';
 
 const CHEMIN = '/admin/api/prive/services-supervises';
@@ -110,9 +111,9 @@ export function widgetSupervisionServices(widget, emplacement) {
     'aria-haspopup': 'dialog', onclick: () => ouvrirServices(bouton) });
   const carte = el('article', { classe: 'carte prive-carte suivi-services-widget' },
     el('header', {}, el('h3', {}, iconeMono('activite'), bouton)), bilan, liste);
-  async function charger() {
+  async function charger(lire) {
     try {
-      const { services, sauvegardes } = await jsonGet(CHEMIN);
+      const { services, sauvegardes } = await lire();
       const actifs = services.filter((s) => s.disponible).length;
       const anciennes = sauvegardes.filter((s) => s.ancienne).length;
       bilan.textContent = services.length ? `${actifs}/${services.length} disponibles`
@@ -125,7 +126,7 @@ export function widgetSupervisionServices(widget, emplacement) {
       liste.replaceChildren(...lignes);
     } catch { bilan.textContent = 'Supervision indisponible'; liste.replaceChildren(); }
   }
-  void charger();
-  if (!emplacement.apercu) planifier(charger, 60_000);
+  if (!emplacement.apercu) surveillerSource(carte, CHEMIN, charger);
+  else void charger(() => lireSource(CHEMIN));
   return carte;
 }

@@ -1,4 +1,5 @@
-import { el, svg, planifier, iconeMono } from './dom.js';
+import { surveillerSource } from './rafraichissement.js';
+import { el, svg, iconeMono } from './dom.js';
 
 const NOMS_DEBITS = ['Descendant', 'Montant'];
 const SERIES = NOMS_DEBITS.map((nom) => ({ nom, unite: 'o/s' }));
@@ -120,20 +121,19 @@ export function carteFreebox(titre, format, { lire, formater }, exemple) {
     const d = exemple ?? exempleGalerie();
     afficher(d, d.historique);
   } else {
-    const maj = async () => {
+    const maj = async (lirePrincipale) => {
       try {
-        const d = await lire('/admin/api/prive/service/freebox', 10_000);
+        const d = await lirePrincipale();
         const natif = d.valeurs.find(({ libelle }) => libelle === 'Historique des débits')?.valeur;
         let historique = Array.isArray(natif) ? { series: SERIES, points: natif } : d.historique;
         if (!petit && !historique && !d.demo && grand) {
-          const releves = await lire('/admin/api/prive/supervision/freebox?fenetre=24h', 30_000).catch(() => null);
+          const releves = await lire('/admin/api/prive/supervision/freebox?fenetre=24h').catch(() => null);
           if (!releves?.demo) historique = releves;
         }
         afficher(d, historique);
       } catch { afficher({ valeurs: [{ libelle: 'État', valeur: 'Indisponible' }] }); }
     };
-    maj();
-    planifier(maj, 15_000);
+    surveillerSource(carte, '/admin/api/prive/service/freebox', maj);
   }
   return carte;
 }
