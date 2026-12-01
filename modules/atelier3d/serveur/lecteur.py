@@ -43,6 +43,8 @@ from anycubic_cloud_api.models.auth import AnycubicAuthMode
 from impressions import TAILLE_PAGE, compteurs, historique
 from releves import MODELES_KOBRA, Releves, date, chiffre, objet
 
+SILENCE_MQTT_S = 300
+
 
 class Compte(AccountAuth):
     def slicer_token(self):
@@ -109,6 +111,11 @@ class Suivi:
         self.cible = None
         self.mqtt = None
         self.mqtt_etat = "non_tente"
+        self.tls_mqtt = "non_verifies"
+        self.abonnement_mqtt = None
+        self.dernier_mqtt = None
+        self.dernier_mqtt_le = None
+        self.impression_depuis = None
         self.releves = Releves()
         self.etat = "initialisation"
         self.prochaine = 0
@@ -120,9 +127,50 @@ class Suivi:
         self.prochaine_mqtt = 0
         self.pages_impressions = {}
 
+    def recevoir_mqtt(self, rapport, instant):
+        avant = self.releves.numero_releve
+        self.releves.mqtt(rapport)
+        if self.releves.numero_releve != avant:
+            self.dernier_mqtt = instant
+            self.dernier_mqtt_le = date()
+
+    def etat_flux_mqtt(self, instant):
+        statut = (self.releves.machine.get("statut", {}).get("valeur")
+                  if self.etat in ("disponible", "detail_indisponible") else None)
+        if statut != "en_cours":
+            self.impression_depuis = None
+        elif self.impression_depuis is None:
+            self.impression_depuis = instant
+        if self.mqtt_etat != "mqtt_connecte" or self.abonnement_mqtt is None:
+            return "indisponible"
+        if statut != "en_cours":
+            return {"au_repos": "repos", "en_pause": "pause", "hors_ligne": "hors_ligne"}.get(statut, "inconnu")
+        debut = max(self.impression_depuis, self.abonnement_mqtt)
+        if self.dernier_mqtt is not None and self.dernier_mqtt >= debut:
+            return "actif" if instant - self.dernier_mqtt < SILENCE_MQTT_S else "muet"
+        return "attente" if instant - debut < SILENCE_MQTT_S else "muet"
+
+    def etat_connexion(self, instant):
+        compte = "non_verifie"
+        if self.etat == "session_refusee":
+            compte = "refuse"
+        elif self.etat == "compte_absent":
+            compte = "absent"
+        elif self.client is not None:
+            compte = "session_obtenue"
+        elif not self.compte.credentials.is_file():
+            compte = "absent"
+        return {"certificats": self.tls_mqtt, "compte": compte, "flux": self.etat_flux_mqtt(instant),
+                "dernier_rapport_mqtt": self.dernier_mqtt_le}
+
+    def changer_releves(self):
+        self.releves = Releves()
+        self.dernier_mqtt = self.dernier_mqtt_le = self.impression_depuis = None
+
     async def arreter_mqtt(self, etat="non_tente"):
         client, self.mqtt = self.mqtt, None
         self.mqtt_etat = etat
+        self.abonnement_mqtt = None
         if client:
             client.disconnect()
             await asyncio.to_thread(client.loop_stop)
@@ -143,6 +191,7 @@ class Suivi:
         def etat(client, valeur):
             if client is self.mqtt:
                 self.mqtt_etat = valeur
+                self.abonnement_mqtt = time.monotonic() if valeur == "mqtt_connecte" else None
 
         def refuser(client):
             if client is self.mqtt:
@@ -151,7 +200,7 @@ class Suivi:
 
         def arrivee(client, rapport):
             if client is self.mqtt:
-                self.releves.mqtt(rapport)
+                self.recevoir_mqtt(rapport, time.monotonic())
 
         def connecte(client, _, flags, raison, properties):
             if raison.is_failure:
@@ -183,9 +232,20 @@ class Suivi:
                 boucle.call_soon_threadsafe(arrivee, client, contenu)
 
         try:
+            tls = contexte_tls()
+        except FileNotFoundError:
+            self.tls_mqtt = "absents"
+            self.mqtt_etat = "mqtt_certificats_absents"
+            return
+        except (OSError, ValueError):
+            self.tls_mqtt = "invalides"
+            self.mqtt_etat = "mqtt_certificats_invalides"
+            return
+        self.tls_mqtt = "charges"
+        try:
             client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2,
                                  client_id=auth.get_mqtt_client_id(), protocol=mqtt.MQTTv311)
-            client.tls_set_context(contexte_tls())
+            client.tls_set_context(tls)
             client.username_pw_set(*auth.get_mqtt_login_info())
             client.on_connect = connecte
             client.on_subscribe = abonne
@@ -198,8 +258,6 @@ class Suivi:
                 raise OSError("Boucle MQTT indisponible")
             self.mqtt = client
             self.mqtt_etat = "mqtt_connexion"
-        except FileNotFoundError:
-            self.mqtt_etat = "mqtt_certificats_absents"
         except (OSError, ValueError, AnycubicMQTTClientError):
             self.mqtt_etat = "mqtt_indisponible"
 
@@ -250,7 +308,7 @@ class Suivi:
             self.etat = ("kobra_ambigue" if self.imprimantes else
                          "catalogue_indisponible" if kobras else "kobra_introuvable")
             self.cible = None
-            self.releves = Releves()
+            self.changer_releves()
             self.pages_impressions.clear()
             await self.arreter_mqtt()
             return
@@ -259,7 +317,7 @@ class Suivi:
         if cible != self.cible:
             await self.arreter_mqtt()
             self.cible = cible
-            self.releves = Releves()
+            self.changer_releves()
             self.pages_impressions.clear()
         # Le catalogue reste disponible même lorsque le détail échoue.
         self.releves.cloud(entree, {})
@@ -308,6 +366,7 @@ class Suivi:
                     self.prochaine = time.monotonic() + pause
             catalogue_actif = self.etat in ("disponible", "detail_indisponible", "kobra_ambigue")
             return {"etat": self.etat, "profil": PROFIL, "mqtt": self.mqtt_etat,
+                    "connexion": self.etat_connexion(time.monotonic()),
                     "derniere_lecture": self.derniere_lecture,
                     "derniere_actualisation": self.derniere_actualisation,
                     "compte_associe": self.compte.credentials.is_file(),
@@ -352,7 +411,7 @@ class Suivi:
         await self.arreter_mqtt()
         self.client = self.jeton = self.cible = self.selection = None
         self.imprimantes = {}
-        self.releves = Releves()
+        self.changer_releves()
         self.pages_impressions.clear()
         self.prochaine = self.prochaine_mqtt = 0
         self.derniere_lecture = self.derniere_actualisation = None
@@ -392,7 +451,7 @@ class Suivi:
                 await self.arreter_mqtt()
                 self.cible = None
                 self.selection = ref
-                self.releves = Releves()
+                self.changer_releves()
                 self.pages_impressions.clear()
                 self.prochaine = self.prochaine_mqtt = 0
                 self.derniere_actualisation = None
