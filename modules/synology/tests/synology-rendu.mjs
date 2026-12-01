@@ -38,17 +38,22 @@ const donnees = {
     modele: index === 0 ? 'Disque de démonstration' : `Disque ${index + 1}`, temperature: 35 + index,
     smart: { etat: 'ok', heures: 1200 + index, secteursRealloues: index, vieRestante: 98 - index } })),
 };
+// Une valeur de la vue d'ensemble ne se coupe jamais au milieu d'un mot.
+const valeursSurUneLigne = (fenetre) => fenetre.locator('.synology-resume-faits dd').evaluateAll((noeuds) => noeuds.every((n) => {
+  const r = document.createRange(); r.selectNodeContents(n); return new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size === 1; }));
 const routeDsm = creerModule({ env: { SYNOLOGY_DSM_URL: 'https://nas.example.test:5001/' } });
 let indisponible = false;
 let lecturesSynology = 0;
 let nombreDisques = 8;
 let critique = false;
+let vingtCinq = false;
 const serveur = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   if (url.pathname === '/') {
     indisponible = url.searchParams.has('offline');
     nombreDisques = url.searchParams.has('six') ? 6 : 8;
     critique = url.searchParams.has('critique');
+    vingtCinq = url.searchParams.has('vingtcinq');
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     return res.end(`<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Recette Synology</title><link rel="stylesheet" href="/app/jetons.css"><link rel="stylesheet" href="/app/apps-apparence.css"><style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;margin:0}</style><body class="session-ouverte"><script>if(matchMedia('(prefers-color-scheme: dark)').matches)document.body.classList.add('sombre')</script><script type="module">
       const { ouvrirSynology } = await import('/app/modules/synology/synology.js');
@@ -62,7 +67,8 @@ const serveur = createServer(async (req, res) => {
     if (indisponible) { res.writeHead(503); return res.end('{}'); }
     res.writeHead(200, { 'content-type': 'application/json' });
     return res.end(JSON.stringify({ ...donnees, mesures: critique ? donnees.mesures.map((m) => m.libelle === 'RAID' ? { ...m, valeur: 'Critique' } : m) : donnees.mesures,
-      disques: donnees.disques.slice(0, nombreDisques) }));
+      disques: vingtCinq ? Array.from({ length: 25 }, (_, i) => ({ position: i + 1, etat: i === 24 ? 'erreur' : 'ok', modele: 'Disque fictif', temperature: 34 }))
+        : donnees.disques.slice(0, nombreDisques) }));
   }
   if (url.pathname === '/admin/api/prive/synology/dsm') return routeDsm.servir(req, res, url);
   if (url.pathname === '/app/fenetres.js') {
@@ -115,15 +121,17 @@ try {
     // Signature : l'Aperçu s'ouvre sur l'état des disques, une baie par tiroir, dans l'ordre physique.
     assert.equal(await dialogue.locator('.synology-grille > .synology-section').first().getAttribute('class'), 'synology-section synology-facade');
     assert.equal(await dialogue.locator('.synology-facade-etat').textContent(), 'Tous les disques sont normaux');
-    assert.deepEqual(await dialogue.locator('.synology-tiroir strong').allTextContents(), Array.from({ length: 8 }, (_, i) => `Baie ${i + 1}`));
+    const baiesParPage = height <= 700 ? 4 : 8;
+    assert.deepEqual(await dialogue.locator('.synology-tiroir strong').allTextContents(), Array.from({ length: baiesParPage }, (_, i) => `Baie ${i + 1}`));
     assert.equal(await dialogue.locator('.synology-tiroir').first().textContent(), 'Baie 1Normal35 °C');
     assert.equal(await dialogue.locator('.synology-chassis').evaluate((n) => n.scrollWidth <= n.clientWidth + 1), true, `baies sans débordement à ${width} × ${height}`);
     assert.equal(await dialogue.locator('.synology-tiroir').evaluateAll((tiroirs) => tiroirs.every((t) => t.scrollWidth <= t.clientWidth + 1)), true, `chaque tiroir garde son texte à ${width} × ${height}`);
-    // Rangées équilibrées : huit baies tiennent sur une ligne ou forment deux rangées de quatre.
+    // Rangées équilibrées : huit baies tiennent sur une ligne ou forment deux rangées de quatre ; une page basse en montre quatre.
     assert.equal(await dialogue.locator('.synology-chassis').evaluate((n) => {
       const lignes = {}; for (const t of n.children) { const y = Math.round(t.getBoundingClientRect().top); lignes[y] = (lignes[y] ?? 0) + 1; }
-      return Object.values(lignes).join('+'); }).then((r) => ['8', '4+4'].includes(r) ? 'équilibré' : r), 'équilibré', `rangées de baies à ${width} × ${height}`);
+      return Object.values(lignes).join('+'); }).then((r) => ['8', '4+4', '4'].includes(r) ? 'équilibré' : r), 'équilibré', `rangées de baies à ${width} × ${height}`);
     assert.equal(await dialogue.locator('.synology-resume').getByText('Normal', { exact: true }).count(), 1);
+    assert.equal(await valeursSurUneLigne(dialogue), true, `valeurs de la vue d'ensemble entières à ${width} × ${height}`);
     assert.equal(await dialogue.getByText('Disque de démonstration', { exact: true }).count(), 0,
       'l’aperçu synthétique ne recopie pas les détails de stockage');
     assert.equal(await dialogue.evaluate((dialogue) => dialogue.getBoundingClientRect().right <= innerWidth + 1), true, 'fenêtre dans les bords');
@@ -250,6 +258,28 @@ try {
       const t = document.createElement('i'); t.style.color = getComputedStyle(document.querySelector('.synology-fenetre')).getPropertyValue('--sy-erreur');
       document.body.append(t); return getComputedStyle(t).color; }), 'couleur d’erreur en ' + schema);
     await rouge.close();
+  }
+  // NAS de 25 baies dans une fenêtre basse : la façade se pagine, chaque baie reste joignable sans défilement.
+  for (const [largeur, hauteur] of [[390, 600], [1280, 800]]) {
+    const grand = await navigateur.newPage({ viewport: { width: largeur, height: hauteur } });
+    await grand.goto(origine + '/?vingtcinq=1');
+    const fenetre = grand.locator('.synology-fenetre');
+    await fenetre.locator('.synology-tiroir').first().waitFor();
+    assert.equal(await fenetre.locator('.synology-facade-etat').textContent(), '1 disque en défaut');
+    assert.equal(await valeursSurUneLigne(fenetre), true, `valeurs entières à ${largeur} × ${hauteur}`);
+    const vues = [];
+    for (let tour = 0; tour < 25; tour++) {
+      assert.equal(await fenetre.locator('.synology-contenu').evaluate((c) => c.scrollHeight <= c.clientHeight + 1), true,
+        `façade sans défilement à ${largeur} × ${hauteur}, page ${tour + 1}`);
+      vues.push(...await fenetre.locator('.synology-tiroir strong').allTextContents());
+      const suivant = fenetre.locator('.synology-facade').getByRole('button', { name: 'Suivant' });
+      if (!await suivant.count() || await suivant.isDisabled()) break;
+      await suivant.click();
+      await grand.waitForFunction(() => document.activeElement?.closest('.synology-facade .synology-pages'), null, { timeout: 2000 });
+    }
+    assert.deepEqual(vues, Array.from({ length: 25 }, (_, i) => `Baie ${i + 1}`), `toutes les baies dans l'ordre à ${largeur} × ${hauteur}`);
+    assert.equal(await fenetre.locator('.synology-tiroir[data-ton="erreur"] strong').textContent(), 'Baie 25');
+    await grand.close();
   }
   // Thème clair avec icônes sombres : ce style ne vise que l'accueil, la fenêtre garde la sarcelle claire.
   const iconesSombres = await navigateur.newPage({ viewport: { width: 1280, height: 800 }, colorScheme: 'light' });

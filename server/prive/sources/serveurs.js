@@ -33,7 +33,7 @@ export function demoServeur(machine) {
     ligne(machine === 'synology' ? 'Temp. NAS' : 'Temp.', 41, '°C', 'ok'),
     ligne('Démarrage', Date.now() - 2 * 86_400_000, 'date'), raid(0, false),
   ], sections: [section('Espace disque', [ligne('Occupation', 52, '%')])],
-    ...(machine === 'synology' ? { volumes: [{ position: 1, etat: 'ok', total: 4e12, utilise: 2.08e12, libre: 1.92e12 }] } : {}),
+    ...(machine === 'synology' ? { volumes: [{ position: 1, etat: 'ok', total: 4e12, utilise: 2.08e12, libre: 1.92e12 }], disquesDisponibles: true } : {}),
   disques: [{ position: 1, modele: 'Disque de démonstration', temperature: 32, etat: 'ok' }] };
 }
 
