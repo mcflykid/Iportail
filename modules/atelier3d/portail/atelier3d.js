@@ -107,20 +107,35 @@ function carteAce(ace = {}) {
   const boitiers = ace.boitiers ?? [];
   return el('section', { classe: 'atelier3d-carte', 'aria-labelledby': 'atelier3d-ace' },
     el('h2', { id: 'atelier3d-ace', texte: 'ACE et filaments' }),
-    boitiers.length ? boitiers.map(({ modele, mesures }, i) => {
-      const emplacements = mesures.emplacements;
+    boitiers.length ? boitiers.map(({ modele, mesures, emplacements, numero }) => {
       return el('div', { classe: 'atelier3d-boitier' },
-        el('h3', { texte: (modele ?? 'ACE · modèle non confirmé') + (boitiers.length > 1 ? ' ' + (i + 1) : '') }),
+        el('h3', { texte: (modele ?? 'ACE · modèle non confirmé') + ' · Boîtier ' + numero }),
         el('dl', {}, ligne('Température', mesures.temperature_c, v => nombre(v, ' °C')),
           ligne('Humidité', mesures.humidite_pct, v => nombre(v, ' %')),
-          ligne('Emplacements signalés', emplacements, v => String(v.length))),
-        emplacements?.valeur.length ? el('ul', { classe: 'atelier3d-emplacements' }, emplacements.valeur.map(slot =>
-          el('li', {}, el('span', { texte: 'Emplacement ' + slot.numero }),
-            Number.isFinite(slot.quantite_pct)
-              ? [el('strong', { texte: nombre(slot.quantite_pct, ' %') + ' restant' }),
-                jauge('meter', slot.quantite_pct, 'Filament restant, emplacement ' + slot.numero)]
-              : el('strong', { texte: 'Quantité non remontée' })))) : null);
+          ligne('Séchage', mesures.sechage, v => v === 'en_cours' ? 'En cours' : 'Inactif')),
+        emplacements?.length
+          ? el('ul', { classe: 'atelier3d-emplacements' }, emplacements.map(carteBobine))
+          : el('p', {}, mesures.emplacements ? 'Aucun emplacement signalé · ' : '', qualite(mesures.emplacements)));
     }) : el('p', { texte: ACE[ace.etat] ?? ACE.inventaire_inconnu }));
+}
+
+function nuancier(couleurs = []) {
+  return el('span', { classe: 'atelier3d-nuancier', 'aria-hidden': 'true' }, couleurs.map(couleur => {
+    const pastille = el('span', {});
+    if (/^#[0-9A-F]{6}$/.test(couleur)) pastille.style.backgroundColor = couleur;
+    return pastille;
+  }));
+}
+
+function carteBobine({ numero, mesures }) {
+  const { occupation, matiere, couleurs, quantite_pct: restant, quantite_non_qualifiee: nonQualifiee } = mesures;
+  return el('li', {}, el('h4', { texte: 'Emplacement ' + numero }),
+    el('dl', {}, occupation?.valeur === 'vide' ? ligne('État', occupation, () => 'Vide') : [
+      ligne('Matière', matiere, v => v),
+      ligne('Couleur', couleurs, v => v.join(' · '), couleurs && nuancier(couleurs.valeur)),
+      ligne('Restant', restant ?? nonQualifiee, () => restant ? nombre(restant.valeur, ' %') : 'Non qualifié',
+        restant && jauge('meter', restant.valeur, 'Filament restant, emplacement ' + numero)),
+    ]));
 }
 
 export function ouvrirApp({ source, autorise }) {
@@ -417,7 +432,10 @@ export function ouvrirApp({ source, autorise }) {
         [nom, { ...mesure, fraicheur: 'archive' }]));
       if (dernier) {
         const nom = dernier.imprimantes?.find(machine => machine.id === dernier.imprimante)?.nom;
-        const boitiers = dernier.ace.boitiers.map(boitier => ({ ...boitier, mesures: archiver(boitier.mesures) }));
+        const boitiers = dernier.ace.boitiers.map(boitier => ({
+          ...boitier, mesures: archiver(boitier.mesures),
+          emplacements: boitier.emplacements.map(slot => ({ ...slot, mesures: archiver(slot.mesures) })),
+        }));
         afficher(archiver(dernier.machine), { ...dernier.ace, boitiers }, nom);
       } else afficher();
       afficherReglages(null);

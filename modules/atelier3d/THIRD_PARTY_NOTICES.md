@@ -6,6 +6,8 @@ Le script de préparation du client est adapté du fichier `outils/prepare_vendo
 
 La projection en lecture seule de l’historique et des compteurs reprend le protocole et les conventions de durée d’Anycubic Cloud Page Next (révision `23027c244c9825fc729e4d3a6317ef4b66ce5701`, GPL-3.0-or-later).
 
+La lecture des emplacements ACE et du séchage suit les formats décrits dans la [documentation du protocole par Nino6689](https://github.com/Nino6689/anycubic-cloud-client/blob/7ad0e8a1016684a3875408b9dd928360288abe49/docs/PROTOCOL.md#b-cloud-http). La projection et les jeux de tests fictifs sont écrits pour iPortail.
+
 L’URL et les empreintes du lot figurent dans la table `SOURCES` du script. Pour une future rotation, comparer le nouveau lot à un paquet officiel Anycubic, contrôler les chaînes et la correspondance certificat-clé, puis mettre à jour explicitement la table et ses empreintes. L’installation utilise une seule source approuvée.
 
 Les dépendances installées sont épinglées dans `serveur/requirements.txt`. Les distributions Python livrent leurs avis de licence dans leurs métadonnées `.dist-info`. `THIRD_PARTY_NOTICES-historique.md` conserve la provenance et les avis relatifs à l’ancien Atelier, dont les éléments d’interface et de caméra ne font pas partie de cette intégration.

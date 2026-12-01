@@ -1,6 +1,6 @@
 // Recette locale. PLAYWRIGHT_MODULE pointe vers une installation Playwright.
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -10,6 +10,9 @@ const { chromium, webkit } = await import(process.env.PLAYWRIGHT_MODULE
   ? pathToFileURL(process.env.PLAYWRIGHT_MODULE) : 'playwright');
 const navigateur = await (process.env.MOTEUR === 'webkit' ? webkit : chromium).launch();
 const dossierDonnees = await mkdtemp(join(tmpdir(), 'atelier3d-reglages-'));
+if (process.env.ATELIER3D_DISPOSITION_TEST) {
+  await copyFile(process.env.ATELIER3D_DISPOSITION_TEST, join(dossierDonnees, 'disposition.json'));
+}
 const app = creerApplication({ dossierDonnees, role: 'tout', env: { DEV: '1' }, journal() {} });
 const session = app.auth.creerSession();
 const cookie = app.auth.nomCookie + '=' + session.jeton;
@@ -37,7 +40,7 @@ try {
         const page = await contexte.newPage();
         await page.clock.setFixedTime(new Date(maintenant));
         const ecritures = [], erreurs = [];
-        let compte = false, selection = null, certificats = null, tentatives = 0;
+        let compte = false, selection = null, certificats = null, tentatives = 0, lecteurEnPanne = false;
         page.on('pageerror', err => erreurs.push(err.message));
         await page.route('**/recette', route => route.fulfill({ contentType: 'text/html', body:
           '<!doctype html><html lang="fr"><meta name="viewport" content="width=device-width, initial-scale=1">' +
@@ -57,6 +60,7 @@ try {
           if (requete.method() === 'GET' && action === 'certificats') {
             return route.fulfill({ json: { installee_le: certificats, en_cours: false } });
           }
+          if (requete.method() === 'GET' && lecteurEnPanne) return route.fulfill({ status: 503 });
           if (requete.method() === 'GET') return route.fulfill({ json: {
             mqtt: certificats ? 'mqtt_connexion' : 'mqtt_certificats_absents',
             etat: 'disponible', profil: 'profil_disponible', compte_associe: compte, version: '0.2.23',
@@ -65,10 +69,21 @@ try {
             imprimante: selection, machine: { buse_c: mesure(20, recent), plateau_c: mesure(19, ancien),
               ...(selection && { progression_pct: mesure(42, recent) }),
               impressions_total: mesure(0, recent), impressions_minutes: mesure(125, recent), filament_kg: mesure(.85, recent) },
-            ace: { boitiers: [{ modele: 'ACE 2 Pro', mesures: {
+            ace: { boitiers: [{ numero: 1, modele: 'ACE 2 Pro', mesures: {
               temperature_c: mesure(21, recent), humidite_pct: mesure(0, ancien),
-              ...(selection && { emplacements: mesure([{ numero: 1, quantite_pct: 0 }], recent) }),
-            } }] },
+            }, emplacements: selection ? [
+              { numero: 1, mesures: {
+                matiere: { ...mesure('PLA', ancien), fraicheur: 'ancienne' },
+                couleurs: mesure(['#0C2D62'], recent),
+                quantite_pct: { ...mesure(0, recent), source: 'cloud_mqtt' },
+              } },
+              { numero: 2, mesures: { occupation: mesure('vide', recent) } },
+            ] : [] }, ...(selection ? [{ numero: 3, modele: 'ACE 2 Pro',
+              mesures: { sechage: mesure('en_cours', recent) },
+              emplacements: [{ numero: 1, mesures: {
+                matiere: mesure('PETG', recent), quantite_non_qualifiee: mesure(true, recent),
+              } }],
+            }] : [])] },
           } });
           if (requete.headers()['x-csrf'] !== csrf) {
             erreurs.push('Jeton CSRF manquant ou différent');
@@ -97,7 +112,7 @@ try {
         const activer = cible => width < 1000 ? cible.tap() : cible.click();
         await activer(page.locator('#ouvrir'));
         const suivi = page.locator('.atelier3d-grille');
-        await suivi.getByText('ACE 2 Pro', { exact: true }).waitFor();
+        await suivi.getByRole('heading', { name: 'ACE 2 Pro · Boîtier 1', exact: true }).waitFor();
         for (const index of [0, 1]) {
           const dates = suivi.locator('section').nth(index).locator('time');
           assert.deepEqual(await dates.allTextContents(), ['13:04:00', '29/11/2026 13:04:00']);
@@ -174,6 +189,18 @@ try {
         const stats = suivi.getByRole('region', { name: 'Statistiques de la Kobra' });
         assert.equal(await suivi.getByRole('progressbar', { name: 'Progression de l’impression' }).getAttribute('value'), '42');
         assert.equal(await suivi.locator('meter[aria-label="Filament restant, emplacement 1"]').getAttribute('value'), '0');
+        const boitier = numero => suivi.getByRole('heading', { name: 'ACE 2 Pro · Boîtier ' + numero }).locator('..');
+        await boitier(1).getByText('#0C2D62', { exact: true }).waitFor();
+        await boitier(1).getByText('Vide', { exact: true }).waitFor();
+        assert.match(await boitier(1).getByText('PLA', { exact: true }).locator('..').innerText(), /Ancien relevé/);
+        assert.match(await boitier(1).getByRole('listitem').getByText('0 %', { exact: true })
+          .locator('..').innerText(), /MQTT/);
+        assert.equal(await boitier(1).locator('.atelier3d-nuancier > span')
+          .evaluate(n => getComputedStyle(n).backgroundColor), 'rgb(12, 45, 98)');
+        await boitier(3).getByText('En cours', { exact: true }).waitFor();
+        await boitier(3).getByText('Non qualifié', { exact: true }).waitFor();
+        assert.ok(await suivi.locator('.atelier3d-emplacements > li')
+          .evaluateAll(lignes => lignes.every(n => n.scrollWidth <= n.clientWidth)));
         await stats.getByText('0', { exact: true }).waitFor();
         await stats.getByText('2 h 5 min', { exact: true }).waitFor();
         await stats.getByText('850 g', { exact: true }).waitFor();
@@ -200,6 +227,10 @@ try {
         await historique.getByText('<Cube de calibration>', { exact: true }).waitFor();
         await page.keyboard.press('Escape');
         assert.equal(await ouvrirHistorique.evaluate(n => n === document.activeElement), true);
+        lecteurEnPanne = true;
+        await activer(page.getByRole('button', { name: 'Actualiser', exact: true }));
+        await boitier(1).getByText('PLA', { exact: true }).locator('..')
+          .getByText(/Dernier relevé avant interruption/).waitFor();
         assert.deepEqual(erreurs, []);
         console.log(`${width} × ${height} ${theme} · OK`);
       } finally {
