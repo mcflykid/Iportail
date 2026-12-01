@@ -117,13 +117,14 @@ test('les icônes système existent en clair et en sombre dans les deux tailles 
 });
 
 test('les deux thèmes de TV ont les deux tailles PNG et utilisent le petit format à l’affichage', async () => {
-  const { cheminIconeApp } = await import('../web/public/icones-apps.js');
-  const chemin = '/assets/icons-v2/divers/tv.png';
-  assert.equal(cheminIconeApp(chemin, false), '/assets/icons-v2/divers/tv-180.png');
-  assert.equal(cheminIconeApp(chemin, true), '/assets/icons-v2/divers/tv-sombre-180.png');
-  // Anciens chemins vers un format ou un thème de TV : même icône, thème courant.
-  for (const ancien of ['tv-180', 'tv-sombre', 'tv-sombre-180']) {
-    assert.equal(cheminIconeApp('/assets/icons-v2/divers/' + ancien + '.png', true), '/assets/icons-v2/divers/tv-sombre-180.png');
+  const { ICONE_TV, cheminIconeApp, cheminSecoursApp } = await import('../web/public/icones-apps.js');
+  const noms = ['tv-180', 'tv-sombre-180', 'tv', 'tv-sombre'];
+  assert.equal(ICONE_TV, '/assets/icons-v2/divers/tv.png');
+  for (const nom of noms) {
+    const chemin = '/assets/icons-v2/divers/' + nom + '.png';
+    assert.equal(cheminIconeApp(chemin, false), '/assets/icons-v2/divers/tv-180.png');
+    assert.equal(cheminIconeApp(chemin, true), '/assets/icons-v2/divers/tv-sombre-180.png');
+    assert.equal(cheminSecoursApp(chemin, 'tv'), ICONE_TV);
   }
   assert.equal(cheminIconeApp('/assets/icons-v2/divers/tv-autre.png', true), '/assets/icons-v2/divers/tv-autre.png');
   assert.equal(cheminIconeApp('/assets/icons/freebox.svg', true), '/assets/icons/freebox.svg');
@@ -131,12 +132,30 @@ test('les deux thèmes de TV ont les deux tailles PNG et utilisent le petit form
   assert.notDeepEqual(entree('divers/tv-180.png'), entree('divers/tv-sombre-180.png'));
 });
 
+test('les chemins historiques Apple TV suivent le thème des raccourcis sans remplacer les icônes personnalisées', async () => {
+  const { cheminIconeApp, cheminSecoursApp } = await import('../web/public/icones-apps.js');
+  const chemins = ['/assets/icons/appletv.svg', '/assets/icons-v2/appletv.svg'];
+  const base = '/assets/icons-v2/apps/appletv';
+  for (const suffixe of ['', '-180', '-sombre', '-sombre-180']) chemins.push(base + suffixe + '.png');
+  for (const chemin of chemins) {
+    assert.equal(cheminIconeApp(chemin, false, 'lecteur-fictif'), base + '-180.png', chemin);
+    assert.equal(cheminIconeApp(chemin, true, 'lecteur-fictif'), base + '-sombre-180.png', chemin);
+    assert.equal(cheminSecoursApp(chemin, 'lecteur-fictif'), '/assets/icons/appletv.svg', chemin);
+  }
+  for (const id of ['tv', 'appletv']) {
+    const personnalisee = '/assets/icons-v2/apps/appletv-personnalisee.png';
+    assert.equal(cheminIconeApp(personnalisee, false, id), personnalisee);
+    assert.equal(cheminIconeApp(personnalisee, true, id), personnalisee);
+    assert.equal(cheminSecoursApp(personnalisee, id), personnalisee);
+  }
+});
+
 test('les apps du registre ont leurs quatre PNG et résolvent le thème sans modifier la disposition', async () => {
   const { ICONES_APPS, cheminIconeApp } = await import('../web/public/icones-apps.js');
   const ids = 'plex kavita seerr qbittorrent homeassistant tautulli prowlarr sonarr radarr profilarr agregarr posterizarr synology freebox hp netgear dockhand'.split(' ');
   assert.ok(ids.every(id => Object.hasOwn(ICONES_APPS, id)), 'les anciens choix restent disponibles');
   const idsRegistre = Object.keys(ICONES_APPS);
-  const natives = ['appletv', 'atelier3d', 'playstation', 'serveur', 'xbox', 'meteo', 'horloge', 'guide'];   // voir test/icones-natives.test.js
+  const natives = ['appletv', 'appstore', 'atelier3d', 'playstation', 'serveur', 'xbox', 'meteo', 'horloge', 'guide'];   // voir test/icones-natives.test.js
   const actifs = readdirSync(new URL('apps/', dossier)).filter((nom) => nom.endsWith('.png'));
   assert.equal(actifs.length, new Set([...idsRegistre, ...natives]).size * 4);
   verifierVariantes('apps', idsRegistre);
@@ -216,13 +235,15 @@ test('les PNG de Kavita, Seerr et TV, ainsi que le résolveur, entrent dans le c
   }
 });
 
-test('le repli de Kavita et Seerr garde les nouveaux dessins, sans ancien logo', async () => {
-  const { cheminSecoursApp } = await import('../web/public/icones-apps.js');
+test('le repli des raccourcis Plex, Kavita et Seerr garde un dessin dédié', async () => {
+  const { cheminIconeApp, cheminSecoursApp } = await import('../web/public/icones-apps.js');
+  assert.equal(cheminSecoursApp('/assets/icons/plex.png', 'plex'), '/assets/icons-v2/apps/plex.png');
+  assert.equal(cheminIconeApp('/assets/icons/plex.png', true, 'lecture-fictive'), '/assets/icons-v2/apps/plex-sombre-180.png');
+  assert.equal(cheminSecoursApp('/assets/icons/plex.png', 'lecture-fictive'), '/assets/icons-v2/apps/plex.png');
   assert.equal(cheminSecoursApp('/assets/icons/kavita.svg', 'kavita'), '/assets/icons-v2/apps/kavita.png');
   assert.equal(cheminSecoursApp('/assets/icons/jellyseerr.svg', 'jelly'), '/assets/icons-v2/apps/seerr.png');
   assert.equal(cheminSecoursApp('/assets/icons/seerr.svg', 'seerr'), '/assets/icons-v2/apps/seerr.png');
   assert.equal(cheminSecoursApp('/assets/icons-v2/apps/kavita.png', 'x'), '/assets/icons-v2/apps/kavita.png');
-  assert.equal(cheminSecoursApp('/assets/icons-v2/divers/tv-180.png', 'tv'), '/assets/icons-v2/divers/tv.png');
   assert.equal(cheminSecoursApp(null, 'seerr', true), '/assets/icons-v2/apps/seerr.png');
   // Les autres apps gardent leur repli d’origine ; un choix personnalisé n’est pas touché.
   assert.equal(cheminSecoursApp('/assets/icons/sonarr.svg', 'sonarr'), '/assets/icons/sonarr.svg');

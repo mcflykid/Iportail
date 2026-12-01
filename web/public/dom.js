@@ -19,6 +19,13 @@ export function fermerAuClicExterieur(dialogue) {
   });
 }
 
+// Injecté par le serveur pour les seules ressources d’icônes livrées.
+const empreintesIcones = new Map(/* empreintes-icones */ []);
+export function urlIcone(chemin) {
+  const version = empreintesIcones.get(chemin);
+  return version ? chemin + '?v=' + version : chemin;
+}
+
 // Petits outils DOM. Règle du projet : jamais d'innerHTML avec des données.
 export function el(tag, attrs = {}, ...enfants) {
   const n = document.createElement(tag);
@@ -27,7 +34,7 @@ export function el(tag, attrs = {}, ...enfants) {
     if (k === 'classe') n.className = v;
     else if (k === 'texte') n.textContent = v;
     else if (k.startsWith('on')) n.addEventListener(k.slice(2), v);
-    else n.setAttribute(k, v === true ? '' : String(v));
+    else n.setAttribute(k, v === true ? '' : String(tag === 'img' && k === 'src' ? urlIcone(v) : v));
   }
   n.append(...enfants.flat().filter((x) => x !== null && x !== undefined && x !== false));
   return n;

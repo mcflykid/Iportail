@@ -26,6 +26,27 @@ Compose conserve les données dans le volume nommé `donnees-portail`. Sauvegard
 
 Pour sélectionner une intégration qui lit un dossier, déclarez un volume dédié et le chemin **dans** le conteneur. Les chemins de l’hôte et ceux du conteneur appartiennent à deux espaces distincts. Le service Fichiers a besoin de droits d’écriture dans son volume utilisateur. Pour une source de supervision, utiliser un montage en lecture seule limité aux données nécessaires.
 
+## Réinstaller depuis un export du coffre
+
+1. Sur l’installation d’origine, ouvrez **Réglages → Sécurité → Coffre** depuis une session administrateur. Saisissez votre mot de passe actuel et choisissez une phrase de passe distincte, puis exportez le fichier `.ipcoffre`. Conservez le fichier et la phrase séparément.
+2. Préparez l’installation cible avec un nouveau volume. Reprenez dans sa configuration de confiance les origines exactes des services, les paramètres réseau et les montages qui lui sont nécessaires. Créez son compte administrateur et configurez la double authentification.
+3. Dans **Réglages → Sécurité → Coffre**, choisissez l’archive et saisissez le mot de passe de l’installation cible et la phrase de l’archive. Sélectionnez **Vérifier le fichier**. Vérifiez la liste des valeurs à restaurer.
+4. Si l’aperçu indique un conflit, corrigez la configuration cible ou utilisez un volume neuf. L’import ne remplace aucune valeur différente. Pour confirmer, ressaisissez le mot de passe et la phrase, puis sélectionnez **Restaurer le coffre**. Redémarrez Iportail et vérifiez les intégrations restaurées.
+
+L’archive v1 utilise scrypt avec un sel aléatoire et AES-256-GCM. Elle transporte les entrées utilisables déjà enregistrées dans le coffre, indépendamment de la clé de l’installation d’origine. Les alias Lumières repris dans le coffre sont inclus. Les comptes du portail, l’historique, les médias et les réglages qui résident encore hors du coffre se reprennent selon le [guide du volume](sauvegarde-volume.md).
+
+### Utiliser l’outil du conteneur
+
+Arrêtez l’instance qui écrit sur le volume. Lancez l’outil dans l’image Iportail avec l’utilisateur non privilégié de l’image, le volume privé monté en écriture et la même configuration serveur. Montez l’emplacement de l’archive séparément. Fournissez la phrase sur l’entrée standard, par un canal privé sans écho ni journalisation. Les arguments de l’outil contiennent uniquement des chemins et l’empreinte de l’aperçu.
+
+```sh
+DATA_DIR=/donnees node outils/coffre-portable.mjs exporter /transfert/coffre.ipcoffre
+DATA_DIR=/donnees node outils/coffre-portable.mjs apercu /transfert/coffre.ipcoffre
+DATA_DIR=/donnees node outils/coffre-portable.mjs importer /transfert/coffre.ipcoffre EMPREINTE_DE_L_APERCU
+```
+
+La commande d’export exige un nom de fichier neuf. La commande d’aperçu de la cible renvoie l’empreinte à passer à l’import. Relancez l’aperçu si la configuration a changé. Un nouvel import de la même archive après vérification retrouve les valeurs identiques et ne les réécrit pas.
+
 ## Construire une image allégée
 
 La commande d’installation ci-dessus construit l’image intégrale. Depuis la racine du dépôt, ces commandes créent des images locales distinctes pour les installations qui utilisent moins d’intégrations.

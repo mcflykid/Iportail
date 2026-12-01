@@ -45,10 +45,15 @@ for (const id of cibles) {
     for (const taille of [1024, 180]) {
       const nom = id + (sombre ? '-sombre' : '') + (taille === 180 ? '-180' : '');
       const svg = join(travail, nom + '.svg');
-      const source = natives[id]
+      let source = natives[id]
         ? readFileSync(new URL(id + (sombre ? '-sombre' : '-clair') + '.svg', sourcesNatives), 'utf8')
           .replace('width="1024" height="1024"', `width="${taille}" height="${taille}"`)
         : construireSVG(id, sombre, taille);
+      if (id === 'freebox') {
+        const pictogramme = readFileSync(new URL('freebox-pictogramme.png', sourcesNatives)).toString('base64');
+        source = source.replace('<g id="pictogramme-freebox"/>',
+          `<image x="215" y="215" width="594" height="594" href="data:image/png;base64,${pictogramme}"/>`);
+      }
       writeFileSync(svg, source);
       if (seulementSVG) continue;
       const dossier = join(racine, natives[id] ?? ICONES[id].dossier);

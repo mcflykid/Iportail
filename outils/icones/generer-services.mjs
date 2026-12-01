@@ -41,8 +41,10 @@ const page = await nav.newPage();
 try {
   const entrees = await readdir(source);
   const ids = entrees.filter(nom => /\.(svg|png)$/.test(nom) && !nom.includes('-sombre')).map(nom => nom.replace(/-clair\.svg$|\.(svg|png)$/g, ''));
+  const cibles = process.argv.slice(2);
+  for (const id of cibles) if (!ids.includes(id)) throw new Error('Icône inconnue : ' + id);
   await mkdir(sortie, { recursive: true });
-  for (const id of ids) {
+  for (const id of cibles.length ? cibles : ids) {
     for (const sombre of [false, true]) {
       const prototype = entrees.includes(id + '-clair.svg');
       const choix = prototype

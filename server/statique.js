@@ -37,10 +37,10 @@ function accepteGzip(entete = '') {
   return gzip > 0 && gzip >= (poids.get('identity') ?? 0);
 }
 
-export function creerStatique(racine, { cache = 'no-cache', version = null, hoteNonce = '', compression = false } = {}) {
+export function creerStatique(racine, { cache = 'no-cache', version = null, hoteNonce = '', compression = false, transformer } = {}) {
   const base = realpathSync(racine);
   const reecrits = new Map();   // Un corps réécrit et au plus une variante gzip par fichier réel.
-  return function servir(req, res, cheminRelatif, { csp, cacheReponse = cache, cadrageMemeOrigine = false } = {}) {
+  return function servir(req, res, cheminRelatif, { csp, cacheReponse = cache, cadrageMemeOrigine = false, etagContenu } = {}) {
     let rel;
     try { rel = decodeURIComponent(cheminRelatif); } catch { return repondreErreur(res, 400); }
     if (rel.includes('\0') || rel.includes('\\') || rel.split('/').some((s) => s === '..' || s.startsWith('.'))) return repondreErreur(res, 404);
@@ -53,14 +53,19 @@ export function creerStatique(racine, { cache = 'no-cache', version = null, hote
       if (reel !== base && !reel.startsWith(base + sep)) return repondreErreur(res, 404);
       const st = statSync(reel);
       if (!st.isFile()) return repondreErreur(res, 404);
-      const reecrire = version && ['.html', '.js', '.css'].includes(extension);
+      const reecrire = version && (['.html', '.js', '.css'].includes(extension) || transformer && extension === '.webmanifest');
       // Les adresses réécrites changent avec la version, même si le fichier source est identique.
       const identite = `${st.size}-${st.mtimeMs}${reecrire ? '-' + version : ''}`;
-      let etag = '"' + createHash('sha1').update(identite).digest('hex').slice(0, 16) + '"';
+      let etag = '"' + (etagContenu ?? createHash('sha1').update(identite).digest('hex').slice(0, 16)) + '"';
       let corps, encodage;
       if (reecrire) {
         let e = reecrits.get(reel);
-        if (!e || e.etag !== etag) { const corps = Buffer.from(versionner(readFileSync(reel, 'utf8'), version)); e = { etag, corps }; reecrits.set(reel, e); }
+        if (!e || e.etag !== etag) {
+          const texte = versionner(readFileSync(reel, 'utf8'), version);
+          const corps = Buffer.from(transformer ? transformer(texte, extension, rel) : texte);
+          e = { etag, corps };
+          reecrits.set(reel, e);
+        }
         corps = e.corps;
         // Niveau rapide et taille bornée pour limiter le coût synchrone au premier accès.
         if (compression && (extension === '.js' || extension === '.css') && corps.length >= 1024 && corps.length <= 512 * 1024) {

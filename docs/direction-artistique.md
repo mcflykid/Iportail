@@ -11,6 +11,7 @@ Audit établi par lecture du code et des recettes ; captures locales sur donnée
 4. **États au même endroit que le contenu** : chargement (indicateur + phrase), vide (phrase utile), erreur (phrase + « Réessayer »), retour d’action (ligne `role="status"` en pied). Aucune erreur seulement en 13 px grisé.
 5. **Identité iPortail conservée** : verre (`--verre-commande` pour la barre), pictogrammes maison, teinte iPortail ; pas d’icônes SF Symbols ni de noms Apple.
 6. **Tactile, clavier, lisibilité** : cibles ≥ 44 px, focus `:focus-visible` 3 px, flèches/Home/End dans les `tablist`, focus rendu à l’élément d’origine après fermeture/pagination, chiffres tabulaires, `--echelle-texte` respecté, `prefers-reduced-motion` + `body.reduire-animations` pour tout mouvement, `prefers-contrast` renforce filets et textes secondaires, `prefers-reduced-transparency` retire le verre.
+7. **Pas de défilement.** Un onglet tient sur un seul écran sur iPad et bureau quand la place le permet. Grouper les mesures, paginer les listes longues ou ouvrir le détail à la demande en conservant toutes les informations. Sur téléphone, le contenu peut défiler.
 
 ## 2. Jetons et composants
 

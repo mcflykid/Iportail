@@ -1,10 +1,10 @@
 import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
 import { el, jsonGet, svg } from '/app/dom.js';
-import { debutPage, etatBaie, resumeBaies } from './synology-facade.js';
+import { etatBaie, formaterDebit, resumeBaies } from './synology-facade.js';
 
 const nombreFrancais = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
-// Sous cette hauteur, la façade montre quatre baies par page au lieu de huit.
-const ECRAN_BAS = '(max-height: 700px)';
+// Chaque onglet tient sur un écran, sans pagination (demande du propriétaire, 1er décembre 2026, docs/DECISIONS.md).
+// La façade montre toutes les baies d'un coup : DSM en renvoie au plus 32, la liste est bornée.
 const ONGlets = ['Aperçu', 'Système', 'Services', 'Réseau', 'Disques', 'Volumes'];
 const nomMesure = (mesure) => typeof mesure?.libelle === 'string' ? mesure.libelle : '';
 const texte = (valeur, repli = '—') => typeof valeur === 'string' && valeur.trim() ? valeur : repli;
@@ -30,7 +30,7 @@ function listeMesures(mesures) {
   const lignes = Array.isArray(mesures) ? mesures.filter((m) => m && typeof m === 'object') : [];
   if (!lignes.length) return el('p', { classe: 'synology-vide', role: 'status', texte: 'Aucune mesure disponible.' });
   return el('dl', { classe: 'synology-mesures' }, ...lignes.map((mesure) => {
-    const valeur = mesure.valeur == null ? '—' : mesure.unite === 'date' && Number.isFinite(mesure.valeur)
+    const valeur = mesure.valeur == null ? '—' : mesure.unite === 'o/s' ? formaterDebit(mesure.valeur) : mesure.unite === 'date' && Number.isFinite(mesure.valeur)
       ? new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(mesure.valeur))
       : `${typeof mesure.valeur === 'number' ? nombre(mesure.valeur) : texte(String(mesure.valeur))}${mesure.unite ? ` ${mesure.unite}` : ''}`;
     return ligne(nomMesure(mesure), valeur);
@@ -41,49 +41,35 @@ function sectionMesures(section) {
   return el('section', { classe: 'synology-section' }, el('h2', { texte: texte(section.titre, 'Autres mesures') }), listeMesures(section.mesures));
 }
 
-function controlePage(titre, total, debut, taille, changer) {
-  if (total <= taille) return null;
-  const fin = Math.min(total, debut + taille);
-  return el('nav', { classe: 'synology-pages', 'aria-label': `Navigation des ${titre}` },
-    el('button', { type: 'button', texte: 'Précédent', disabled: debut === 0,
-      'aria-label': 'Précédent', onclick: () => changer(Math.max(0, debut - taille), 'Précédent') }),
-    el('span', { 'aria-live': 'polite', texte: `${debut + 1} à ${fin} sur ${total}` }),
-    el('button', { type: 'button', texte: 'Suivant', disabled: fin >= total,
-      'aria-label': 'Suivant', onclick: () => changer(debut + taille, 'Suivant') }));
-}
-
-function vueDisques(donnees, debut = 0, taille = 2, changer = () => {}) {
+function vueDisques(donnees) {
   const disques = Array.isArray(donnees?.disques) ? donnees.disques : [];
-  const page = debutPage(debut, disques.length, taille);
-  const visibles = disques.slice(page, page + taille);
   const disponibilite = donnees?.disquesDisponibles === true ? 'Inventaire disponible'
     : donnees?.disquesDisponibles === false ? 'Inventaire indisponible' : 'Disponibilité inconnue';
   const titre = el('div', { classe: 'synology-section-titre' }, el('h2', { texte: 'Disques internes' }),
     el('span', { texte: disponibilite }));
   if (!disques.length) return el('section', { classe: 'synology-section', 'aria-label': 'Disques internes' }, titre,
     el('p', { classe: 'synology-vide', role: 'status', texte: 'Aucun détail de disque disponible.' }));
-  const items = visibles.map((disque) => {
+  const items = disques.map((disque) => {
+    // Tuiles par paires (état et température, santé et usure), le modèle sur toute la largeur : la carte reste compacte.
     const infos = [
       ligne('État', etatBaie(disque.etat).libelle),
-      ligne('Modèle', texte(disque.modele, 'Non communiqué')),
       ligne('Température', disque.temperature == null ? '—' : nombre(disque.temperature, ' °C')),
-      ...(disque.smart ? [ligne('SMART', etatBaie(disque.smart.etat).libelle), ligne('Heures', nombre(disque.smart.heures, ' h')),
-        ligne('Secteurs réalloués', nombre(disque.smart.secteursRealloues)), ligne('Vie restante', nombre(disque.smart.vieRestante, ' %'))] : []),
+      ...(disque.smart ? [ligne('SMART', etatBaie(disque.smart.etat).libelle), ligne('Vie restante', nombre(disque.smart.vieRestante, ' %')),
+        ligne('Heures', nombre(disque.smart.heures, ' h')), ligne('Secteurs réalloués', nombre(disque.smart.secteursRealloues))] : []),
+      ligne('Modèle', texte(disque.modele, 'Non communiqué')),
     ];
     return el('article', { classe: 'synology-disque', 'aria-label': `Baie ${texte(String(disque.position))}` },
       el('h3', { texte: `Baie ${texte(String(disque.position))}` }), el('dl', { classe: 'synology-mesures' }, ...infos));
   });
-  return el('section', { classe: 'synology-section', 'aria-label': 'Disques internes' }, titre,
-    controlePage('disques internes', disques.length, page, taille, changer), el('div', { classe: 'synology-disques' }, ...items));
+  return el('section', { classe: 'synology-section synology-section-large', 'aria-label': 'Disques internes' }, titre,
+    el('div', { classe: 'synology-disques' }, ...items));
 }
 
-function vueVolumes(volumes, sections, debut = 0, taille = 2, changer = () => {}) {
+function vueVolumes(volumes, sections) {
   if (!Array.isArray(volumes) || !volumes.length) return el('section', { classe: 'synology-section' },
     el('h2', { texte: 'Volumes' }), el('p', { classe: 'synology-vide', role: 'status', texte: 'Aucun détail de volume disponible.' }));
-  const page = debutPage(debut, volumes.length, taille);
-  return el('section', { classe: 'synology-section' }, el('h2', { texte: 'Volumes' }),
-    controlePage('volumes', volumes.length, page, taille, changer),
-    el('div', { classe: 'synology-volumes' }, ...volumes.slice(page, page + taille).map((volume, index) => {
+  return el('section', { classe: 'synology-section synology-section-large' }, el('h2', { texte: 'Volumes' }),
+    el('div', { classe: 'synology-volumes' }, ...volumes.map((volume, index) => {
       const titre = `Volume ${texte(String(volume.position ?? index + 1))}`;
       const total = Number.isFinite(volume.total) && volume.total > 0 ? volume.total : null;
       const utilise = Number.isFinite(volume.utilise) && volume.utilise >= 0 ? volume.utilise : null;
@@ -127,22 +113,19 @@ function resumeApercu(donnees, mesures) {
 }
 
 // Signature de l'Aperçu : la façade du NAS, l'état des disques d'abord, puis chaque baie dans l'ordre physique.
-// La phrase compte toutes les baies ; les tiroirs se paginent pour rester visibles sans défilement.
-function facade(donnees, debut = 0, taille = 8, changer = () => {}) {
-  const { titre, ton: tonFacade, baies: toutes } = resumeBaies(donnees);
-  const page = debutPage(debut, toutes.length, taille);
-  const baies = toutes.slice(page, page + taille);
+// La phrase compte toutes les baies, et toutes sont dessinées ensemble (grille plus dense pour un grand NAS).
+function facade(donnees) {
+  const { titre, ton: tonFacade, baies } = resumeBaies(donnees);
   return el('section', { classe: 'synology-section synology-facade', 'aria-labelledby': 'synology-facade-titre' },
     el('h2', { id: 'synology-facade-titre', texte: 'État des disques' }),
     el('p', { classe: 'synology-facade-etat', 'data-ton': tonFacade, texte: titre }),
-    controlePage('baies', toutes.length, page, taille, changer),
     baies.length ? el('ol', { classe: 'synology-chassis', 'aria-label': 'Baies du NAS' }, ...baies.map((baie) =>
       el('li', { classe: 'synology-tiroir', 'data-ton': baie.ton }, el('strong', { texte: baie.nom }),
         el('span', { texte: baie.etat }), el('span', { texte: baie.temperature, 'aria-label': baie.temperature === '—' ? 'Température inconnue' : null }))))
       : null);
 }
 
-function vue(donnees, onglet, pages, changerPage, taillePage) {
+function vue(donnees, onglet) {
   const mesures = Array.isArray(donnees?.mesures) ? donnees.mesures : [];
   const sections = Array.isArray(donnees?.sections) ? donnees.sections : [];
   const stockage = sections.filter((section) => section?.titre === 'Espace disque' || /^Volume \d+$/.test(section?.titre ?? ''));
@@ -151,29 +134,25 @@ function vue(donnees, onglet, pages, changerPage, taillePage) {
   const services = horsStockage.filter((section) => deTitre(section, [/service/i, /paquet/i, /package/i, /application/i]));
   const reseau = horsStockage.filter((section) => deTitre(section, [/réseau/i, /reseau/i, /interface/i, /connexion/i]));
   const systeme = horsStockage.filter((section) => !services.includes(section) && !reseau.includes(section));
-  const paginerSections = (titre, elements, cle) => {
+  // Toutes les rubriques d'un onglet ensemble, en listes groupées compactes réparties en colonnes (façon Réglages d'iPadOS).
+  const rubriques = (titre, elements) => {
     if (!elements.length) return el('section', { classe: 'synology-section' },
       el('h2', { texte: titre }), el('p', { classe: 'synology-vide', role: 'status', texte: `Aucune donnée ${titre.toLowerCase()} disponible.` }));
-    const debut = debutPage(pages[cle] ?? 0, elements.length, taillePage);
-    return el('div', { classe: 'synology-grille' },
-      controlePage(titre.toLowerCase(), elements.length, debut, taillePage, (page, direction) => changerPage(cle, page, direction)),
-      ...elements.slice(debut, debut + taillePage).map(sectionMesures));
+    return el('div', { classe: 'synology-grille synology-rubriques' }, ...elements.map(sectionMesures));
   };
   if (onglet === 'Aperçu') return el('div', { classe: 'synology-grille' },
-    facade(donnees, pages.baies ?? 0, matchMedia(ECRAN_BAS).matches ? 4 : 8,
-      (debut, direction) => changerPage('baies', debut, direction)), resumeApercu(donnees, mesures),
+    facade(donnees), resumeApercu(donnees, mesures),
     el('section', { classe: 'synology-section synology-reperes', 'aria-labelledby': 'synology-reperes-titre' },
       el('h2', { id: 'synology-reperes-titre', texte: 'Repères système' }),
       listeMesures(mesures.filter((mesure) => nomMesure(mesure) !== 'RAID').slice(0, 3))));
-  if (onglet === 'Système') return paginerSections('Système', [
+  if (onglet === 'Système') return rubriques('Système', [
     ...(mesures.length ? [{ titre: 'Mesures du NAS', mesures }] : []), ...systeme,
-  ], 'systeme');
-  if (onglet === 'Services') return paginerSections('Services', services, 'services');
-  if (onglet === 'Réseau') return paginerSections('Réseau', reseau, 'reseau');
-  if (onglet === 'Disques') return el('div', { classe: 'synology-grille' },
-    vueDisques(donnees, pages.disques ?? 0, taillePage, (debut, direction) => changerPage('disques', debut, direction)));
+  ]);
+  if (onglet === 'Services') return rubriques('Services', services);
+  if (onglet === 'Réseau') return rubriques('Réseau', reseau);
+  if (onglet === 'Disques') return el('div', { classe: 'synology-grille' }, vueDisques(donnees));
   if (onglet === 'Volumes') return el('div', { classe: 'synology-grille' },
-    vueVolumes(donnees?.volumes, stockage, pages.volumes ?? 0, taillePage, (debut, direction) => changerPage('volumes', debut, direction)),
+    vueVolumes(donnees?.volumes, stockage),
     ...stockage.filter((section) => section.titre === 'Espace disque').map(sectionMesures));
   return el('p', { classe: 'synology-vide', role: 'status', texte: 'Aucune information disponible.' });
 }
@@ -203,37 +182,22 @@ export async function ouvrirSynology({ source, nom, autorise = () => document.bo
   dialogue.append(barre, el('div', { classe: 'synology-corps' }, navigation, contenu), statut); document.body.append(dialogue);
 
   let donnees = null, selection = 'Aperçu', revision = 0;
-  const pagesStockage = { baies: 0, volumes: 0, disques: 0, systeme: 0, services: 0, reseau: 0 };
-  const taillePage = () => matchMedia('(max-width: 1100px), (max-height: 900px)').matches ? 1 : 2;
   const boutons = new Map();
   const dispositionEtroite = matchMedia('(max-width: 760px)');
   const orienterOnglets = () => navigation.setAttribute('aria-orientation', dispositionEtroite.matches ? 'horizontal' : 'vertical');
   orienterOnglets();
   dispositionEtroite.addEventListener('change', orienterOnglets);
-  // Les tailles de page dépendent de l'écran : au franchissement d'un seuil, la vue se redessine et ses pages se réalignent.
-  const seuilsPages = ['(max-width: 1100px), (max-height: 900px)', ECRAN_BAS].map((requete) => matchMedia(requete));
-  // Le redessin remplace les commandes : la commande de page qui avait le focus le retrouve (ou l'autre, ou l'onglet actif).
-  const repaginer = () => {
-    if (!donnees) return;
-    const commande = contenu.contains(document.activeElement) ? document.activeElement.closest('.synology-pages button')?.getAttribute('aria-label') : null;
-    afficher(selection);
-    if (!commande) return;
-    (contenu.querySelector(`.synology-pages button[aria-label="${commande}"]:not(:disabled)`)
-      ?? contenu.querySelector('.synology-pages button:not(:disabled)') ?? boutons.get(selection))?.focus();
-  };
-  for (const seuil of seuilsPages) seuil.addEventListener('change', repaginer);
   function afficher(nom) {
+    // Un autre onglet s'ouvre en haut de son contenu ; une actualisation de l'onglet courant garde la position.
+    const changement = nom !== selection;
     selection = nom;
     for (const [libelle, bouton] of boutons) {
       const actif = nom === libelle;
       bouton.setAttribute('aria-selected', String(actif)); bouton.tabIndex = actif ? 0 : -1;
     }
     contenu.setAttribute('aria-labelledby', `synology-tab-${nom.toLowerCase().replaceAll(' ', '-')}`);
-    if (donnees) { contenu.replaceChildren(vue(donnees, nom, pagesStockage, (type, debut, direction) => {
-      pagesStockage[type] = debut; afficher(selection);
-      requestAnimationFrame(() => (dialogue.querySelector(`.synology-pages button[aria-label="${direction}"]:not(:disabled)`) ??
-        dialogue.querySelector('.synology-pages button:not(:disabled)'))?.focus());
-    }, taillePage())); contenu.setAttribute('aria-busy', 'false'); }
+    if (donnees) { contenu.replaceChildren(vue(donnees, nom)); contenu.setAttribute('aria-busy', 'false'); }
+    if (changement) contenu.scrollTop = 0;
   }
   ONGlets.forEach((nom, index) => {
     const id = `synology-tab-${nom.toLowerCase().replaceAll(' ', '-')}`;
@@ -282,7 +246,6 @@ export async function ouvrirSynology({ source, nom, autorise = () => document.bo
     autorise, source: source ?? document.activeElement });
   dialogue.addEventListener('close', () => {
     dispositionEtroite.removeEventListener('change', orienterOnglets);
-    for (const seuil of seuilsPages) seuil.removeEventListener('change', repaginer);
     revision++;
     dialogue.remove();
   }, { once: true });

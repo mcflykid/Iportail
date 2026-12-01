@@ -45,7 +45,8 @@ test('une disposition déjà enregistrée conserve son widget et son app liés �
     { type: 'app', id, col: 3 * (i % 3), lig: 2 * Math.floor(i / 3), w: 1, h: 1 },
     { type: 'widget', id: `widget-${id}`, col: 3 * (i % 3) + 1, lig: 2 * Math.floor(i / 3), w: 2, h: 2 },
   ]);
-  const disposition = JSON.stringify({ version: 3, rev: 1, reglages: { widgetsCloudPlaces: true }, apps, widgets,
+  // appStorePropose : l’App Store a déjà été proposé ; ce test ne porte que sur les services retirés.
+  const disposition = JSON.stringify({ version: 3, rev: 1, reglages: { widgetsCloudPlaces: true, appStorePropose: true }, apps, widgets,
     pages: [{ id: 'publique', label: 'Publique', elements: [] },
       { id: 'privee', label: 'Privée', prive: true, elements }], dock: [] });
   await writeFile(fichier, disposition);
@@ -114,7 +115,8 @@ test('les anciennes références aux services de la tâche 114 gardent des widge
   widgets.comptes = { type: 'prive-catalogue', label: 'Comptes', config: { service: 'immich' } };
   const elements = services.map((id, i) => ({ type: 'widget', id, col: 4 * (i % 3), lig: 4 * Math.floor(i / 3), w: 4, h: 4 }));
   // Disposition déjà convertie à la grille moyenne (marqueur) : ces widgets de 4 × 4 posés sur 12 lignes restent où ils sont.
-  const brut = { version: 3, rev: 1, reglages: { grilleMoyenne: true, widgetsCloudPlaces: true }, apps, widgets, dock: ['lidarr'],
+  // appStorePropose : l’App Store a déjà été proposé ; ce test ne porte que sur les références de la tâche 114.
+  const brut = { version: 3, rev: 1, reglages: { grilleMoyenne: true, widgetsCloudPlaces: true, appStorePropose: true }, apps, widgets, dock: ['lidarr'],
     piles: { medias: { widgets: ['comptes', 'torrent'] } },
     pages: [{ id: 'publique', elements: [] }, { id: 'privee', prive: true, elements: [
       ...elements, { type: 'pile', id: 'medias', col: 8, lig: 8, w: 4, h: 2 },
@@ -230,16 +232,17 @@ test('accès des services : tous les champs déclarés s’enregistrent (Xbox, P
 test('coffre : accepte TOUTES les variables d’accès déclarées par le portail (garde-fou contre un nouveau nom de variable)', async (t) => {
   const { creerCoffre } = await import('../server/prive/coffre.js');
   const { readFileSync } = await import('node:fs');
+  const { VARIABLES_COFFRE } = await import('../server/prive/coffre-portable.js');
   const dossier = await mkdtemp(join(tmpdir(), 'nexus-coffre-acces-'));
   t.after(() => rm(dossier, { recursive: true, force: true }));
   const variables = Object.values(ACCES).flat().map((c) => c.variable);
-  const avec = creerCoffre({ dossier, env: {}, journal() {}, variablesAutorisees: variables });
+  const avec = creerCoffre({ dossier, env: {}, journal() {}, variablesAutorisees: VARIABLES_COFFRE });
   assert.deepEqual(variables.filter((v) => !avec.nomValide(v)), []);
   // Sans la liste, plusieurs seraient refusées : c'est le défaut qui bloquait « Obtenir » sur Xbox.
   const sans = creerCoffre({ dossier, env: {}, journal() {} });
   assert.ok(variables.some((v) => !sans.nomValide(v)));
   // Et le serveur transmet bien cette liste au coffre.
-  assert.match(readFileSync(new URL('../server/index.js', import.meta.url), 'utf8'), /variablesAutorisees: \[\.\.\.Object\.values\(ACCES\)/);
+  assert.match(readFileSync(new URL('../server/index.js', import.meta.url), 'utf8'), /variablesAutorisees: portabiliteCoffre\.VARIABLES_COFFRE/);
   // Une variable quelconque n'est pas acceptée pour autant.
   assert.equal(avec.nomValide('PATH'), false); assert.equal(avec.nomValide('XBOX_QUELQUE_CHOSE'), false);
 });

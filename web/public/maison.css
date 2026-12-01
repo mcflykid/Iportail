@@ -35,9 +35,19 @@ body.reduire-animations.maison-ouverte #ecran { transition: none; }
 .maison-reglage input[type="range"] { width: 100%; height: 22px; margin: 0; accent-color: #e9a52d; cursor: pointer; }
 .maison-reglage:nth-of-type(2) input[type="range"] { accent-color: #ec67b5; }
 .maison-vide { color: var(--texte-secondaire, #777); text-align: center; }
-.maison-camera { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 478px), 1fr)); gap: 16px; align-items: start; }
-.maison-camera .camera { min-height: 0; height: auto; width: 100%; aspect-ratio: 16 / 9; }
-.maison-camera .camera > header { color: white; }
+.maison-camera { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 16px; align-items: start; }
+.maison-camera .camera { min-height: 0; height: auto; width: 100%; max-inline-size: 45rem; aspect-ratio: 16 / 9; }
+.maison-camera .camera > header { color: var(--ios-texte, CanvasText); pointer-events: none; }
+.maison-camera-imprimante .camera-voile {
+  padding: 2rem .75rem .5rem;
+  border: 0;
+  background: transparent;
+  color: var(--ios-texte, CanvasText);
+  font: inherit;
+  cursor: pointer;
+}
+.maison-camera-imprimante .camera-voile:disabled { cursor: default; }
+.maison-fenetre .maison-camera-imprimante .camera-voile:focus-visible { outline-offset: -4px; }
 .maison-filtres-cameras { margin-bottom: 18px; }
 .maison-statut { position: absolute; z-index: 5; bottom: calc(64px + env(safe-area-inset-bottom, 0px)); left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 28px); margin: 0; padding: 10px 16px; border-radius: 14px; background: #35353acc; color: white; text-align: center; }
 .maison-statut[hidden] { display: none; }
@@ -383,12 +393,48 @@ body .maison-fenetre.fenetre-plein-ecran { background: var(--ios-fond); }
 .maison-onglets button[aria-selected="true"] { background: var(--ios-selection); box-shadow: none; }
 .maison-fenetre .maison-onglets button { font-size: .875rem; }
 .maison-fenetre :is(button, input):focus-visible { outline: var(--ios-focus-largeur) solid var(--ios-accent-action); }
-.maison-panneau:not(:has(.maison-camera)).maison-panneau-lumieres { max-width: 1760px; }
+.maison-panneau.maison-panneau-lumieres {
+  max-width: 1760px;
+  container: maison-lumieres / inline-size;
+}
 .maison-salles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: 24px; align-items: start; }
 .maison-salles .maison-piece:has(.maison-lumiere:nth-child(3)) { grid-column: 1 / -1; }
 .maison-panneau-lumieres .maison-grille-lumieres { grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); }
 .maison-panneau-lumieres .maison-lumiere:not(.ouverte) { max-inline-size: 30rem; }
+@container maison-lumieres (min-width: 42rem) {
+  .maison-pieces { gap: 14px; }
+  .maison-pieces > :is(.maison-pastilles, .maison-scenes) { margin-block-end: 0; }
+  .maison-salles { gap: 16px; }
+  .maison-piece h2 { margin-block-end: 8px; }
+}
+@container maison-lumieres (min-width: 70rem) {
+  .maison-salles { grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); }
+}
 .maison-panneau.maison-panneau-activite { max-width: 60rem; }
+.maison-panneau-activite .maison-activite-journal { gap: 8px; }
+.maison-panneau-activite .maison-activite-ligne { min-block-size: 48px; padding-block: 6px; }
+.maison-pagination-activite:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 12px;
+  margin-block-start: 10px;
+  font-size: .875rem;
+  font-variant-numeric: tabular-nums;
+}
+.maison-pagination-activite button {
+  min-block-size: var(--cible-tactile, 44px);
+  padding-inline: 12px;
+  border: 1px solid var(--ios-filet);
+  border-radius: var(--ios-rayon-controle);
+  background: var(--ios-groupe);
+  color: inherit;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+.maison-pagination-activite button:disabled { opacity: .5; cursor: default; }
 .maison-activite-liste { background: var(--ios-groupe); }
 .maison-panneau-activite .maison-appletv {
   max-width: 24rem;

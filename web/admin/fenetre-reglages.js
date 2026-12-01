@@ -1087,8 +1087,12 @@ export function creerFenetre(ctx) {
       });
       dessiner();
       if (catalogue.etat() === 'attente') void charger();
-      return [champ, statut, el('div', { classe: 'cat-boutique' },
-        vues, el('div', { classe: 'cat-corps' }, resultats, zone))];
+      // L’App Store est l’app de découverte ; Réglages > Apps garde la gestion et les raccourcis, avec un lien vers lui.
+      const versAppStore = moduleDisponible('appstore') ? groupe(null, [ligne({ icone: catalogue.icone({ id: 'appstore', categorie: 'Utilitaires' }),
+        titre: 'Ouvrir l’App Store', sousTitre: 'Découvrir, obtenir et ouvrir les apps d’Iportail', chevron: true, destination: 'ouvrir-appstore',
+        onclick: async () => { await fermer(false); dispatchEvent(new CustomEvent('ouvrir-app-systeme', { detail: { id: 'appstore' } })); } })]) : null;
+      return [versAppStore, champ, statut, el('div', { classe: 'cat-boutique' },
+        vues, el('div', { classe: 'cat-corps' }, resultats, zone))].filter(Boolean);
     },
     conteneurs() {
       const m = ctx.modele();
@@ -1270,8 +1274,93 @@ export function creerFenetre(ctx) {
         retour.textContent = v ? 'Mot de passe réactivé.' : 'Mot de passe désactivé sur le poste local.';
       });
       interrupteurMdp.disabled = true; // raison-78: politique-mot-de-passe
+      const phrase = el('input', { type: 'password', autocomplete: 'off', placeholder: '12 caractères minimum' });
+      const fichier = el('input', { type: 'file', accept: '.ipcoffre' });
+      const bilan = el('p', { classe: 'ios-pied', role: 'status' });
+      let selection;
+      let enCours = false;
+      const exporter = ligne({ titre: 'Exporter le coffre', accent: true, onclick: () => agir('exporter') });
+      const apercu = ligne({ titre: 'Vérifier le fichier', accent: true, onclick: () => agir('apercu') });
+      const importer = ligne({ titre: 'Restaurer le coffre', accent: true, onclick: () => agir('importer') });
+      const boutons = { exporter, apercu, importer };
+      const nombreValeurs = nombre => nombre + (nombre > 1 ? ' valeurs' : ' valeur');
+      const actualiser = () => {
+        exporter.disabled = enCours; // raison-78: coffre-en-cours
+        apercu.disabled = enCours || !fichier.files.length; // raison-78: coffre-fichier-requis
+        importer.disabled = enCours || !selection; // raison-78: coffre-apercu-requis
+      };
+      fichier.addEventListener('change', () => {
+        selection = undefined;
+        bilan.textContent = '';
+        actualiser();
+      });
+      async function agir(action) {
+        if (enCours) return;
+        const motDePasse = actuel.value;
+        const saisie = phrase.value;
+        if (!motDePasse || [...saisie].length < 12) {
+          bilan.textContent = !motDePasse ? 'Saisissez le mot de passe actuel.' : 'Saisissez une phrase de 12 caractères ou plus.';
+          (!motDePasse ? actuel : phrase).focus();
+          return;
+        }
+        const choisi = fichier.files[0];
+        if (action !== 'exporter' && (!choisi || choisi.size > 1_398_360)) {
+          bilan.textContent = 'Choisissez un fichier de coffre de moins de 1,4 Mo.';
+          fichier.focus();
+          return;
+        }
+        enCours = true;
+        actualiser();
+        fichier.disabled = true; // raison-78: coffre-en-cours
+        actuel.value = ''; phrase.value = '';
+        bilan.textContent = 'Traitement en cours…';
+        try {
+          const corps = { motDePasse, phrase: saisie };
+          if (action !== 'exporter') corps.archive = await choisi.text();
+          if (action === 'importer') corps.empreinte = selection.empreinte;
+          selection = undefined;
+          const r = await api('prive/coffre/' + action, { method: 'POST', corps });
+          if (!r.ok) {
+            bilan.textContent = r.donnees?.erreur || (r.statut === 429 ? 'Trop de tentatives. Réessayez plus tard.' : 'Opération impossible.');
+            return;
+          }
+          if (action === 'exporter') {
+            const adresse = URL.createObjectURL(new Blob([r.donnees.archive], { type: 'application/json' }));
+            const lien = el('a', { href: adresse, download: 'iportail-coffre-' + new Date().toISOString().slice(0, 10) + '.ipcoffre' });
+            document.body.append(lien); lien.click(); lien.remove();
+            setTimeout(() => URL.revokeObjectURL(adresse), 10_000);
+            bilan.textContent = nombreValeurs(r.donnees.nombre) + ' dans le fichier. Conservez la phrase de passe séparément.';
+          } else if (action === 'apercu') {
+            const { ajouts, identiques, conflits } = r.donnees;
+            if (!conflits.length) selection = r.donnees;
+            bilan.textContent = [
+              ajouts.length + ' à restaurer' + (ajouts.length ? ' (' + ajouts.join(', ') + ')' : ''),
+              identiques.length + ' déjà présentes',
+              conflits.length ? 'Import bloqué. Conflits (' + conflits.join(', ') + ')' : '',
+            ].filter(Boolean).join('. ') + '.';
+          } else {
+            bilan.textContent = nombreValeurs(r.donnees.ajouts) + ' importée' + (r.donnees.ajouts > 1 ? 's' : '') + '. Redémarrez Iportail pour les intégrations chargées au démarrage.';
+          }
+        } catch { bilan.textContent = 'Opération impossible.'; }
+        finally {
+          enCours = false;
+          fichier.disabled = false;
+          actualiser();
+          if (bilan.isConnected && !racine.contains(document.activeElement)) {
+            (boutons[action].disabled ? phrase : boutons[action]).focus();
+          }
+        }
+      }
+      actualiser();
+      const commandesCoffre = [
+        champLigne('Phrase de passe de l’archive', phrase), exporter,
+        champLigne('Archive à restaurer', fichier), apercu, importer, bilan,
+      ];
+      const sauvegarde = groupe('Coffre', commandesCoffre, 'Saisissez aussi le mot de passe actuel avant chaque opération.');
+      sauvegarde.hidden = true;
       api('etat').then((r) => {
         if (!r.ok) return;
+        sauvegarde.hidden = r.donnees.sansAuth || !r.donnees.connecte;
         interrupteurMdp.checked = r.donnees.sansAuth !== true;
         interrupteurMdp.disabled = r.donnees.modifiable !== true; // raison-78: politique-mot-de-passe
         if (r.donnees.sansAuth) retour.textContent = 'L’administration est ouverte sans mot de passe sur le poste local.';
@@ -1284,24 +1373,7 @@ export function creerFenetre(ctx) {
             if (r.ok) { setCsrf(r.donnees.csrf); retour.textContent = 'Mot de passe changé. Les autres sessions sont fermées.'; retour.classList.remove('rouge'); }
             else { retour.textContent = r.donnees?.erreur || 'Échec.'; retour.classList.add('rouge'); }
           } })], 'Pour désactiver le mot de passe en essai local, saisissez le mot de passe actuel puis basculez l’interrupteur. Après réactivation, connectez-vous si votre session a expiré.'), retour,
-        // « Exporter le coffre » (26/11/2026) : fichier .env de toutes les clés, après le mot de passe saisi plus haut.
-        groupe('Sauvegarde', [ligne({ titre: 'Exporter le coffre (.env)', accent: true, onclick: async () => {
-          const motDePasse = actuel.value;
-          actuel.value = '';
-          if (!motDePasse) { retour.textContent = 'Saisissez d’abord le mot de passe actuel.'; retour.classList.add('rouge'); actuel.focus(); return; }
-          const r = await api('prive/coffre/exporter', { method: 'POST', corps: { motDePasse } });
-          if (!r.ok || typeof r.donnees?.texte !== 'string') {
-            retour.textContent = r.statut === 429 ? 'Trop de tentatives. Réessayez plus tard.' : r.donnees?.erreur || 'Export impossible.';
-            retour.classList.add('rouge');
-            return;
-          }
-          const lien = el('a', { href: URL.createObjectURL(new Blob([r.donnees.texte], { type: 'text/plain' })),
-            download: 'nexus-coffre-' + new Date().toISOString().slice(0, 10) + '.env' });
-          document.body.append(lien); lien.click(); lien.remove();
-          setTimeout(() => URL.revokeObjectURL(lien.href), 10_000);
-          retour.classList.remove('rouge');
-          retour.textContent = r.donnees.nombre + ' valeurs exportées. Rangez ce fichier en lieu sûr : il contient vos clés en clair.';
-        } })], 'Saisissez le mot de passe actuel ci-dessus. Pensez aussi à sauvegarder le dossier appdata/portail (coffre.json et coffre.cle ensemble).'),
+        sauvegarde,
         groupe(null, [lienPage(TITRES.echeances, 'echeances')]),
         groupe('Double authentification', [ligne({ titre: 'Codes de secours restants', controle: secours })], 'Chaque code de secours ne sert qu’une fois, si vous perdez votre téléphone.'),
         groupe('Verrouillage automatique', [ligne({ titre: 'Durée de la session', valeur: '7 jours' })],

@@ -1,4 +1,4 @@
-"""Préparation et vérification des écritures unitaires de la bibliothèque privée."""
+"""Préparation et vérification des écritures sur la bibliothèque privée."""
 
 from dataclasses import dataclass
 import re
@@ -14,6 +14,7 @@ ACTIONS = {
     "deplacer": (DEPLACER_FICHIER_CLOUD, {"destination"}),
     "supprimer": (API_ENDPOINT.delete_cloud_file, set()),
 }
+TAILLE_LOT = 4
 
 
 def reference_admise(valeur):
@@ -32,15 +33,20 @@ def nouveau_nom(valeur, extension):
 
 
 @dataclass(frozen=True)
-class OperationFichier:
-    action: str
-    endpoint: object
-    corps: dict
-    compte: tuple
-    page: tuple
+class CibleFichier:
     reference: str
     fichier: tuple
     extension: str
+    corps: dict
+
+
+@dataclass(frozen=True)
+class OperationFichier:
+    action: str
+    endpoint: object
+    compte: tuple
+    page: tuple
+    cibles: tuple[CibleFichier, ...]
     destination: tuple | None
     expire: float
 
@@ -54,8 +60,8 @@ class OperationFichier:
                 return False
         lignes = await lire(FICHIERS_DOSSIER_CLOUD, corps=parametres_page(dossier, page))
         catalogue.fichiers(lignes, dossier)
-        return (catalogue.fichier_interne(self.reference) == self.fichier
-                and catalogue.extensions.get(self.reference) == self.extension)
+        return all(catalogue.fichier_interne(cible.reference) == cible.fichier
+                   and catalogue.extensions.get(cible.reference) == cible.extension for cible in self.cibles)
 
 
 class GestionFichiers:
@@ -64,48 +70,58 @@ class GestionFichiers:
 
     def preparer(self, session, compte, choix):
         action = choix.get("action")
-        reference = choix.get("reference")
-        if (not compte or not isinstance(action, str) or action not in ACTIONS or not reference_admise(reference)
-                or set(choix) != {"action", "reference"} | ACTIONS[action][1]
+        groupe = "references" in choix
+        champ = "references" if groupe else "reference"
+        references = choix.get(champ) if groupe else [choix.get(champ)]
+        if (not compte or not isinstance(action, str) or action not in ACTIONS
+                or set(choix) != {"action", champ} | ACTIONS[action][1]
+                or not isinstance(references, list) or not (2 if groupe else 1) <= len(references) <= TAILLE_LOT
+                or not all(reference_admise(ref) for ref in references) or len(set(references)) != len(references)
+                or (groupe and action == "renommer")
                 or not isinstance(session, str) or not re.fullmatch(r"[a-f0-9]{64}", session)):
             raise ValueError("Sélection invalide")
         bibliotheque = compte[1]
         catalogue = bibliotheque.catalogue
-        fichier = catalogue.fichier_interne(reference)
+        fichiers = [catalogue.fichier_interne(ref) for ref in references]
         page = bibliotheque.derniere_page
         maintenant = time.monotonic()
-        if not fichier or not page or maintenant - page[2] > 120 or fichier[2] != page[0]:
+        if not page or maintenant - page[2] > 120 or any(not f or f[2] != page[0] for f in fichiers):
             raise ValueError("Catalogue ancien")
-        identifiant, _, dossier, nom = fichier
-        extension = catalogue.extensions.get(reference, "")
-        plan = {"action": action, "fichier": nom}
+        noms = [f[3] for f in fichiers]
+        plan = {"action": action, **({"fichiers": noms} if groupe else {"fichier": noms[0]})}
         destination = None
-        if action == "renommer":
-            racine = nouveau_nom(choix["nom"], extension)
-            plan["nouveau_nom"] = racine + extension
-            if plan["nouveau_nom"] == nom:
-                raise ValueError("Nom inchangé")
-            corps = {"id": identifiant, "name": racine}
-        elif action == "deplacer":
+        if action == "deplacer":
             ref = choix["destination"]
             if not reference_admise(ref):
                 raise ValueError("Destination invalide")
             cible = catalogue.dossier_interne(ref)
             chemin = catalogue.chemins.get(ref)
-            if not cible or cible == dossier or not chemin:
+            if not cible or cible == page[0] or not chemin:
                 raise ValueError("Destination invalide")
             destination = (ref, cible, chemin)
             plan["destination"] = chemin
-            corps = {"target_folder_id": cible, "file_ids": [identifiant], "folder_ids": []}
-        else:
-            corps = {"idArr": [identifiant]}
+        cibles = []
+        for reference, fichier in zip(references, fichiers):
+            identifiant, _, _, nom = fichier
+            extension = catalogue.extensions.get(reference, "")
+            if action == "renommer":
+                racine = nouveau_nom(choix["nom"], extension)
+                plan["nouveau_nom"] = racine + extension
+                if plan["nouveau_nom"] == nom:
+                    raise ValueError("Nom inchangé")
+                corps = {"id": identifiant, "name": racine}
+            elif destination:
+                corps = {"target_folder_id": destination[1], "file_ids": [identifiant], "folder_ids": []}
+            else:
+                corps = {"idArr": [identifiant]}
+            cibles.append(CibleFichier(reference, fichier, extension, corps))
         self.tickets = {cle: ticket for cle, ticket in self.tickets.items()
                         if ticket[0] != session and ticket[1] > maintenant}
         if len(self.tickets) >= 64:
             raise ValueError("Confirmations en attente")
         jeton = secrets.token_hex(16)
-        operation = OperationFichier(action, ACTIONS[action][0], corps, compte, page, reference, fichier,
-                                     extension, destination, maintenant + 60)
+        operation = OperationFichier(action, ACTIONS[action][0], compte, page, tuple(cibles), destination,
+                                     maintenant + 60)
         self.tickets[jeton] = (session, operation.expire, operation)
         return {"jeton": jeton, **plan}
 

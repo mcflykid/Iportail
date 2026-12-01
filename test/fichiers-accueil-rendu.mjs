@@ -61,6 +61,26 @@ try {
     assert.equal(await fichiers.locator('.fi-quitter, [aria-label="Fermer Fichiers"]').count(), 0);
     assert.ok(await accueil.isVisible());
   };
+  const verifierMenu = async () => {
+    const bouton = fichiers.locator('.fi-autres-actions');
+    const menu = page.getByRole('dialog', { name: 'Autres actions', exact: true });
+    const { width, height } = page.viewportSize();
+    const ancre = await bouton.boundingBox();
+    for (const [ouvrirMenu, fermerMenu] of [
+      [() => bouton.press('Enter'), () => page.keyboard.press('Escape')],
+      [() => bouton.tap(), () => page.touchscreen.tap(width - 13, height - 23)],
+    ]) {
+      await ouvrirMenu();
+      await menu.waitFor();
+      const cadre = await menu.boundingBox();
+      const gauche = Math.max(12, Math.min(ancre.x + ancre.width - cadre.width, width - 12 - cadre.width));
+      assert.ok(Math.abs(cadre.x - gauche) <= 1 && Math.abs(cadre.y - ancre.y - ancre.height - 6) <= 1,
+        'Le menu doit rester sous son bouton et dans la fenêtre');
+      await fermerMenu();
+      await menu.waitFor({ state: 'detached' });
+      assert.ok(await bouton.evaluate(el => el === document.activeElement), 'Focus rendu au bouton Autres actions');
+    }
+  };
 
   for (const [width, height] of [[1440, 900], [834, 1194], [390, 844]]) {
     await page.setViewportSize({ width, height });
@@ -70,6 +90,7 @@ try {
       await page.waitForFunction(sombre => document.body.classList.contains('sombre') === sombre, colorScheme === 'dark');
       await ouvrir();
       await verifierBarre();
+      await verifierMenu();
       await accueil.tap();
       await ferme();
     }

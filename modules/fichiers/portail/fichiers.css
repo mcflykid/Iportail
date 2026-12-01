@@ -269,12 +269,13 @@ body.sombre :is(.fichiers-fenetre, .fi-feuilles) { color-scheme: dark; }
 
 .fi-menu {
   position: fixed;
-  inset: 0;
-  width: min(270px, calc(100vw - 24px));
-  max-height: min(660px, calc(100dvh - 24px));
+  inset: auto;
+  width: min(240px, calc(100vw - 24px));
+  max-height: min(660px, var(--fi-menu-hauteur, calc(100dvh - 24px)));
   overflow: auto;
+  overscroll-behavior: contain;
   padding: 8px;
-  margin: auto;
+  margin: 0;
   border: 1px solid var(--fi-trait);
   border-radius: 16px;
   color: var(--fi-texte);
@@ -282,13 +283,7 @@ body.sombre :is(.fichiers-fenetre, .fi-feuilles) { color-scheme: dark; }
   backdrop-filter: var(--verre-surface);
   box-shadow: 0 16px 42px #0b16334f;
 }
-.fi-menu::backdrop { background: #0b163364; }
-.fi-menu-ancre { width: min(240px, calc(100vw - 24px)); }
-.fi-menu-ancre::backdrop { background: #0b16331f; }
-@supports (position-anchor: --fi-depart) {
-  .fi-ancre-active { anchor-name: --fi-depart; }
-  .fi-menu-ancre { position-anchor: --fi-depart; inset: auto; top: anchor(bottom); right: anchor(right); margin: 6px 0; position-try-fallbacks: flip-inline, flip-block; }
-}
+.fi-menu::backdrop { background: #0b16331f; }
 .fi-groupe-menu + .fi-groupe-menu, .fi-actions-rapides + .fi-groupe-menu { border-top: 1px solid var(--fi-trait); margin-top: 4px; padding-top: 4px; }
 .fi-action-menu { display: flex; min-height: 37px; width: 100%; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 9px; border: 0; border-radius: 8px; background: transparent; text-align: left; font-size: .9rem; }
 .fi-action-menu:hover, .fi-action-menu:focus-visible { background: var(--fi-choix); }

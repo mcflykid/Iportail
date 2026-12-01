@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import test from 'node:test';
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setTimeout as pause } from 'node:timers/promises';
@@ -192,8 +193,10 @@ test('les pages privées suivent la session et le masquage explicite', { skip: !
     for (const theme of ['clair', 'sombre']) {
       await evaluer(`document.body.dataset.icones = '${theme}'`);
       const fichier = `/assets/icons-v2/apps/hp${theme === 'sombre' ? '-sombre' : ''}-180.png`;
+      const octets = await readFile(new URL('..' + fichier, import.meta.url));
+      const adresse = fichier + '?v=' + createHash('sha256').update(octets).digest('hex').slice(0, 16);
       await attendre(`Array.from(document.querySelectorAll('.page.privee img[data-icone-systeme="hp"]'))
-        .some(image => image.getAttribute('src') === '${fichier}' && image.naturalWidth === 180)`);
+        .some(image => image.getAttribute('src') === '${adresse}' && image.naturalWidth === 180)`);
     }
     await cliquer('#bouton-centre-controle');
     await cliquer('#centre-controle [data-tuile="privees"]');

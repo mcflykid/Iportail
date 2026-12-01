@@ -58,7 +58,7 @@ function borneIntensite(n) {
   return Number.isFinite(n) ? Math.min(100, Math.max(0, n)) : null;
 }
 
-export function creerEnergieMaison({ dossier, env, lireLampes, lirePuissances = async () => new Map(), lireConsoMaison = async () => null, horloge = Date.now, configuree = () => true }) {
+export function creerEnergieMaison({ dossier, env, coffre, lireLampes, lirePuissances = async () => new Map(), lireConsoMaison = async () => null, horloge = Date.now, configuree = () => true }) {
   const { maison: repertoire, maisonAllumage: fichier } = cheminsDonnees(dossier);
   let donnees, enCours, minuterie, consoLinky = null;
   const cleMesure = (m) => m ? { ...m, cle: identifiantMaison(m.cle) } : null;
@@ -78,7 +78,7 @@ export function creerEnergieMaison({ dossier, env, lireLampes, lirePuissances = 
       } catch (e) { if (e.code !== 'ENOENT') throw e; }
       donnees ??= { version: 1, amorce: false, lampes: {}, maison: { jours: {} } };
       // Les identifiants historiques HA sont convertis une fois depuis l’instantané local vérifié.
-      const aliases = await lireAliasLumieres(dossier);
+      const aliases = await lireAliasLumieres(dossier, coffre);
       for (const [ancien, natif] of Object.entries(aliases)) {
         const cleAncienne = identifiantMaison(ancien), cleNative = identifiantMaison(natif);
         const ancienne = donnees.lampes[cleAncienne];
