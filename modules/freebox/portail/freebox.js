@@ -1,6 +1,7 @@
 import { vueDhcp } from './dhcp.js';
 import { vueRedirections } from './redirections.js';
 import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
+import { actionBarre, equiperBarreApp, iconeBarre } from '/app/barre-app.js';
 import { creerVueSwitch } from './switch.js';
 import { el, svg, jsonGet } from '/app/dom.js';
 import { creerRubriqueReseau } from './reseau.js';
@@ -138,15 +139,16 @@ export async function ouvrirFreebox({ autorise = () => document.body.classList.c
     document.head.append(el('link', { rel: 'stylesheet', href: '/app/modules/freebox/freebox.css' }));
 
   const dialogue = el('dialog', { classe: 'freebox-fenetre', 'aria-label': 'Freebox', closedby: 'any' });
+  // Le pictogramme de la box fait partie du titre (masqué aux lecteurs d’écran) : l’ensemble reste centré.
   const titre = el('h1', { texte: 'Freebox', autofocus: true, tabindex: '-1' });
+  titre.prepend(el('span', { classe: 'freebox-icone' }, icone()));
+  // Freebox OS et l’actualisation : actions en icônes de la barre d’app commune (comme « Ouvrir DSM » pour Synology).
   const lienInterface = el('a', { classe: 'freebox-interface', href: '/admin/api/prive/freebox/interface',
-    target: '_blank', rel: 'noopener noreferrer', 'aria-label': 'Ouvrir Freebox OS dans un nouvel onglet' },
-    el('span', { classe: 'freebox-interface-texte', texte: 'Freebox OS' }), el('span', { 'aria-hidden': 'true', texte: '↗' }));
-  const barre = el('header', { classe: 'freebox-entete' },
-    el('button', { type: 'button', classe: 'freebox-fermer', 'aria-label': 'Fermer Freebox', onclick: () => dialogue.close() }, '×'),
-    el('div', { classe: 'freebox-identite' }, el('span', { classe: 'freebox-icone' }, icone()), titre),
-    el('div', { classe: 'freebox-commandes' }, lienInterface,
-      el('button', { type: 'button', classe: 'freebox-actualiser', onclick: () => void actualiser(true) }, 'Actualiser')));
+    target: '_blank', rel: 'noopener noreferrer', 'aria-label': 'Ouvrir Freebox OS dans un nouvel onglet', title: 'Ouvrir Freebox OS dans un nouvel onglet' },
+    iconeBarre('externe'));
+  const barre = equiperBarreApp(el('header', { classe: 'freebox-entete' }), { titre,
+    debut: [el('button', { type: 'button', classe: 'freebox-fermer', 'aria-label': 'Fermer Freebox', onclick: () => dialogue.close() }, '×')],
+    fin: [lienInterface, actionBarre('Actualiser Freebox', 'actualiser', () => void actualiser(true), 'freebox-actualiser')] });
   const navigation = el('nav', { classe: 'freebox-onglets', role: 'tablist', 'aria-label': 'Sections Freebox' });
   const contenu = el('main', { classe: 'freebox-app-contenu', id: 'freebox-app-contenu', role: 'tabpanel', tabindex: '0', 'aria-live': 'polite', 'aria-busy': 'true' },
     el('p', { classe: 'freebox-vide', role: 'status', texte: 'Lecture des informations de la Freebox…' }));

@@ -1,4 +1,5 @@
 import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
+import { equiperBarreApp } from '/app/barre-app.js';
 import { api } from '/app/connexion.js';
 import { el, lienSur, svg } from '/app/dom.js';
 import { formaterDateRegionale, formaterHeure } from '/app/region.js';
@@ -59,7 +60,7 @@ export async function ouvrirApp({ autorise = () => document.body.classList.conta
   const retour = el('button', { type: 'button', classe: 'xbox-retour', hidden: true, 'aria-label': 'Retour à Xbox' },
     icone('retour'), el('span', { texte: 'Xbox' }));
   const actualiser = el('button', { type: 'button', classe: 'xbox-actualiser', 'aria-label': 'Actualiser Xbox' }, icone('actualiser'));
-  const barre = el('header', { classe: 'xbox-barre' }, retour, titre, actualiser);
+  const barre = equiperBarreApp(el('header', { classe: 'xbox-barre' }), { debut: [retour], titre, fin: [actualiser] });
   const ecran = el('div', { classe: 'xbox-ecran' });
   const corps = el('main', { classe: 'xbox-corps', tabindex: '-1', 'aria-busy': 'true' }, ecran);
   const annonce = el('p', { classe: 'xbox-invisible', role: 'status', 'aria-live': 'polite' });

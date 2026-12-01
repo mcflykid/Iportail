@@ -6,7 +6,7 @@ export const ACCES_FOURNIS_PAR_SERVEUR = Object.freeze([
   'AIDOT_ADRESSES', 'AIDOT_COUNTRY', 'AIDOT_REGION', 'FREEBOX_APP_TOKEN', 'HUE_APP_KEY', 'MYELECTRICALDATA_TOKEN',
   'PSN_CLIENT_ID', 'PSN_CLIENT_SECRET', 'PSN_REFRESH_TOKEN', 'XBOX_REFRESH_TOKEN',
 ]);
-const DECLARES = Object.values(ACCES).flat().map(c => c.variable);
+const DECLARES = Object.values(ACCES).flat().filter(c => !c.coffreSeulement).map(c => c.variable);
 const FLUX = /^CAMERA_(?!LISTE_RTSP$|FLUX_RTSP$)[A-Z][A-Z0-9_]{0,23}_RTSP$/;
 
 function lireFichierConfigure(chemin, limite) {

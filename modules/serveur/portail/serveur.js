@@ -1,4 +1,5 @@
 import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
+import { equiperBarreApp } from '/app/barre-app.js';
 import { api } from '/app/connexion.js';
 import { el, svg } from '/app/dom.js';
 import { creerVueCapteurs } from './serveur-capteurs.js';
@@ -60,7 +61,7 @@ function listeMesures(nom, balise, classe, lignes) {
     'aria-label': nom, 'data-cle': 'inventaire-' + nom, tabindex: '0' }, liste);
 }
 
-export async function ouvrirApp({ autorise = () => document.body.classList.contains('session-ouverte'), source } = {}) {
+export async function ouvrirApp({ autorise = () => document.body.classList.contains('session-ouverte'), source, synologyDisponible = () => false } = {}) {
   if (!autorise() || document.body.classList.contains('edition')) return null;
   if (restaurerFenetre('serveur')) return document.querySelector('dialog.serveur-fenetre[open]');
   if (!document.querySelector('link[href="/app/modules/serveur/serveur.css"]')) {
@@ -72,7 +73,7 @@ export async function ouvrirApp({ autorise = () => document.body.classList.conta
     icone('retour'), el('span', { texte: 'Aperçu' }));
   const titre = el('h1', { classe: 'srv-titre', texte: 'Serveur', tabindex: '-1' });
   const actualiser = el('button', { type: 'button', classe: 'srv-actualiser', 'aria-label': 'Actualiser le serveur' }, icone('actualiser'));
-  const barre = el('header', { classe: 'srv-barre' }, retourBouton, titre, actualiser);
+  const barre = equiperBarreApp(el('header', { classe: 'srv-barre' }), { debut: [retourBouton], titre, fin: [actualiser] });
   const onglets = el('div', { classe: 'srv-onglets', role: 'tablist', 'aria-label': 'Rubriques du serveur' });
   const lecture = el('p', { classe: 'srv-lecture' });
   const zone = el('div', { classe: 'srv-zone' });
@@ -174,9 +175,14 @@ export async function ouvrirApp({ autorise = () => document.body.classList.conta
       icone('stockage'), el('div', {}, el('strong', { texte: 'Disque ' + d.position }), el('small', { texte: d.modele ?? 'Modèle non remonté' })),
       el('span', { classe: 'srv-disque-temp', texte: degres(d.temperature) ?? 'Température inconnue' }),
       pastille(d.etat)))) : indisponible('Aucun disque remonté par le serveur.');
-    return [groupe('RAID', 'sto-raid', raid),
+    const lienSynology = synologyDisponible() ? el('button', { type: 'button',
+      classe: 'srv-lien-synology', 'data-systeme': 'synology', 'data-rubrique-synology': 'Stockage',
+      texte: 'Ouvrir le stockage Synology' }) : null;
+    return [
+      groupe('RAID', 'sto-raid', raid),
       groupe('Volumes', 'sto-vol', volumes, 'Occupation en pourcentage de la capacité (1 Go = 1 000 Mo).'),
-      groupe('Disques', 'sto-dis', disques, 'L’état d’un disque vient de sa température et de ses seuils.')];
+      groupe('Disques', 'sto-dis', el('div', {}, disques, lienSynology), 'L’état d’un disque vient de sa température et de ses seuils.'),
+    ];
   }
 
   function pageReseau(s) {

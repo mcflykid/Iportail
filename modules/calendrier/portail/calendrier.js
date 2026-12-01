@@ -1,4 +1,5 @@
 import { equiperFenetre, lireOuvertureApps, restaurerFenetre } from '/app/fenetres.js';
+import { equiperBarreApp } from '/app/barre-app.js';
 import { contexteApp } from '/app/contexte-app.js';
 import { el, jsonGet, svg } from '/app/dom.js';
 import { jourCivil, localeReglages, ordreSemaine, rangDansSemaine } from '/app/region.js';
@@ -128,10 +129,11 @@ export function ouvrirCalendrier({ prive = false, autorise = () => true, lire = 
     'aria-label': 'Agenda', 'aria-pressed': 'false',
   });
   ouvrirAgenda.append(picto('M5 6h1m3 0h10M5 12h1m3 0h10M5 18h1m3 0h10'));
-  const outils = el('header', { classe: 'cal-outils', autofocus: true, tabindex: -1 },
-    el('div', { classe: 'cal-commandes', role: 'group', 'aria-label': 'Options du calendrier' }, ouvrirFiltres, ouvrirAgenda),
-    el('div', { classe: 'cal-segments', role: 'group', 'aria-label': 'Vue du calendrier' }, segments),
-    el('div', { classe: 'cal-recherche', role: 'search' }, picto('M20 20l-4-4m2-5a7 7 0 1 1-14 0 7 7 0 0 1 14 0z'), recherche));
+  // Barre d’app commune, variante à contrôle segmenté (comme le Calendrier d’iPadOS) : options à gauche, vues au centre, recherche à droite.
+  const outils = equiperBarreApp(el('header', { classe: 'cal-outils', autofocus: true, tabindex: -1 }), {
+    debut: [el('div', { classe: 'cal-commandes', role: 'group', 'aria-label': 'Options du calendrier' }, ouvrirFiltres, ouvrirAgenda)],
+    centre: el('div', { classe: 'cal-segments', role: 'group', 'aria-label': 'Vue du calendrier' }, segments),
+    fin: [el('div', { classe: 'cal-recherche', role: 'search' }, picto('M20 20l-4-4m2-5a7 7 0 1 1-14 0 7 7 0 0 1 14 0z'), recherche)] });
   const navigation = el('div', { classe: 'cal-navigation' }, titre, el('div', {},
     bouton("Aujourd’hui", () => naviguer(aujourdHui), { classe: 'cal-aujourdhui' }),
     bouton('‹', () => avancer(-1), { 'aria-label': 'Période précédente' }),

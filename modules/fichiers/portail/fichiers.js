@@ -1,4 +1,5 @@
 import { equiperFenetre, fermerFenetreReduite, restaurerFenetre } from '/app/fenetres.js';
+import { equiperBarreApp } from '/app/barre-app.js';
 // Fenêtre « Fichiers » : remplace FileBrowser. Parcourir, aperçu, envoyer, renommer, déplacer, mettre à la corbeille.
 // Toutes les données viennent du serveur (administration, session ouverte). Affichage sans innerHTML (textContent / createElement).
 import { creerHistorique, nomDossierDisponible, trierFichiers, typeFichier } from './fichiers-modele.js';
@@ -169,12 +170,12 @@ export async function ouvrirFichiers({ source = document.activeElement, autorise
   };
 
   if (!etat.ok || !etat.donnees?.actif) {
-    dessinerFil();
-    commandes.append(fil);
-    // Aucun détail technique (nom de variable, chemin) : l'administrateur trouve la marche à suivre dans le guide d'exploitation.
-    fil.replaceChildren(el('h1', { texte: 'Fichiers' }));
-    // Rien à parcourir : ni barre latérale vide, ni tiroir et son voile par-dessus le message (téléphone, iPad en portrait).
+    // Rien à parcourir : la barre d’app commune, avec le seul titre de l’app.
+    commandes.remove();
+    equiperBarreApp(entete, { titre: el('h1', { texte: 'Fichiers' }) });
+    // Ni barre latérale vide, ni tiroir et son voile par-dessus le message (téléphone, iPad en portrait).
     fenetre.classList.add('sans-lateral');
+    // Aucun détail technique (nom de variable, chemin) : l'administrateur trouve la marche à suivre dans le guide d'exploitation.
     zone.replaceChildren(el('div', { classe: 'fi-vide fi-etat-vide' }, dessin(ICO.dossier),
       el('h2', { texte: 'Aucun dossier à afficher' }),
       el('p', { classe: 'fi-etat-aide', texte: 'Aucun dossier n’est encore partagé avec Fichiers.' })));

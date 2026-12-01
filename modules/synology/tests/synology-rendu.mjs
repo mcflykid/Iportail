@@ -16,6 +16,7 @@ const moteurWebkit = process.env.SYNOLOGY_MOTEUR === 'webkit';
 const lire = (chemin) => readFile(new URL(chemin, import.meta.url), 'utf8');
 const js = await lire('../portail/synology.js');
 const facade = await lire('../portail/synology-facade.js');
+const barreApp = await lire('../../../web/public/barre-app.js');
 const css = await lire('../portail/synology.css');
 // Couche partagée chargée en production par le portail : la recette la reprend pour juger le rendu réel.
 const apparence = await lire('../../../web/public/apps-apparence.css');
@@ -79,7 +80,7 @@ const serveur = createServer(async (req, res) => {
   if (url.pathname === '/admin/api/prive/synology/dsm') return routeDsm.servir(req, res, url);
   if (url.pathname === '/app/fenetres.js') {
     res.writeHead(200, { 'content-type': 'text/javascript' });
-    return res.end(`export function restaurerFenetre(){return false} export function equiperFenetre(){}`);
+    return res.end(`export function fermerFenetreReduite(){} export function restaurerFenetre(){return false} export function equiperFenetre(){}`);
   }
   if (url.pathname === '/app/dom.js') {
     res.writeHead(200, { 'content-type': 'text/javascript' });
@@ -87,6 +88,9 @@ const serveur = createServer(async (req, res) => {
   }
   if (url.pathname === '/app/modules/synology/synology.js') {
     res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(js);
+  }
+  if (url.pathname === '/app/barre-app.js') {
+    res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(barreApp);
   }
   if (url.pathname === '/app/modules/synology/synology-facade.js') {
     res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(facade);
@@ -224,9 +228,23 @@ try {
       await dialogue.evaluate((d) => { const t = document.createElement('i'); t.style.color = getComputedStyle(d).getPropertyValue('--sy-ok'); d.append(t);
         const c = getComputedStyle(t).color; t.remove(); return c; }), 'état « Normal » en couleur de succès');
     assert.equal(await dialogue.locator('.synology-disque').filter({ hasText: '42 °C' }).count(), 1, 'température de chaque disque');
-    await activerOnglet('Volumes');
+    await activerOnglet('Stockage');
+    const resumeStockage = dialogue.locator('.synology-stockage-resume');
+    assert.equal(await resumeStockage.locator('.synology-tiroir').count(), 8);
+    assert.deepEqual(await resumeStockage.locator('.synology-capacite dt').allTextContents(), ['Utilisé', 'Disponible']);
+    assert.deepEqual(await resumeStockage.locator('.synology-capacite dd').allTextContents(), ['1,4 Tio', '1,3 Tio']);
+    if (unEcran) {
+      const facadeStockage = await resumeStockage.locator('.synology-facade').boundingBox();
+      const capaciteStockage = await resumeStockage.locator('.synology-capacite').boundingBox();
+      assert.equal(Math.round(facadeStockage.y), Math.round(capaciteStockage.y), 'façade et capacité sur la même rangée');
+    }
     assert.deepEqual(await dialogue.locator('.synology-volume h3').allTextContents(), ['Volume 1', 'Volume 2', 'Volume 3'], 'les trois volumes ensemble');
+    const detailsVolume = dialogue.getByLabel('Détails de Volume 1');
+    assert.ok((await detailsVolume.boundingBox()).height >= 43.5, 'cible de détail de volume ≥ 44 px');
+    await detailsVolume.focus();
+    await page.keyboard.press('Enter');
     await dialogue.getByText('SHR').waitFor();
+    await page.keyboard.press('Enter');
     await page.goto(origine + '/?offline=1');
     await page.locator('.synology-erreur').waitFor();
     // L'échec propose sa reprise sur place, avec une cible tactile d'au moins 44 px.

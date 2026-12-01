@@ -48,7 +48,10 @@ test('les en-têtes laissent la place de la capsule partout où elle est visible
   const style = sansCommentaires(lire('web/public/style.css'));
   const reglages = sansCommentaires(lire('web/admin/fenetre-reglages.css'));
   // Fenêtre agrandie sans survol : la capsule reste visible, la barre d’app lui garde sa place.
-  assert.match(style, /@media \(hover: none\) \{[^@]*\.fenetre-portail\.fenetre-plein-ecran:not\(\.app-plein-ecran\) \.barre-fenetre \{ padding-inline-start: max\(62px, 5%\); \}/);
+  // La réserve est une variable : les autres barres la prennent en marge intérieure, la barre d’app commune décale son début.
+  assert.match(style, /@media \(hover: none\) \{[^@]*\.fenetre-portail\.fenetre-plein-ecran:not\(\.app-plein-ecran\) \.barre-fenetre \{ --reserve-capsule: max\(62px, 5%\); \}\s*\.fenetre-portail\.fenetre-plein-ecran:not\(\.app-plein-ecran\) \.barre-fenetre:not\(\.barre-app\) \{ padding-inline-start: var\(--reserve-capsule\); \}/);
+  assert.match(style, /\.fenetre-portail:not\(\.fenetre-plein-ecran\) \.barre-fenetre \{ touch-action: none; --reserve-capsule: max\(62px, 5%\); \}/);
+  assert.match(sansCommentaires(lire('web/public/apps-apparence.css')), /\.barre-app > \.barre-app-debut \{[^}]*margin-inline-start: var\(--reserve-capsule, 0px\)/);
   // Réglages en un volet : la barre du bouton Retour commence après la capsule, en fenêtre comme agrandie au toucher.
   assert.match(reglages, /@container reglages \(max-width: 760px\) \{\s*#reglages:not\(\.fenetre-plein-ecran\) \.ios-surface \.ios-fenetre \.ios-barre \{ padding-inline-start: 62px; \}/);
   assert.match(reglages, /@media \(hover: none\) \{[\s\S]*#reglages\.fenetre-plein-ecran:not\(\.app-plein-ecran\) \.ios-surface \.ios-fenetre \.ios-barre \{ padding-inline-start: 62px; \}/);

@@ -58,9 +58,9 @@ body.sombre .app-source-fenetre[data-app-horloge] {
 /* Tablette et bureau : cadran et heure locale à gauche, villes à droite, un seul écran. */
 @container app-source (min-width: 700px) {
   .horloge-disposition { grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); align-items: start; gap: 18px; }
-  /* Hauteur de fenêtre moins la barre, le titre, la carte locale (heure sous la date), la légende et le pied (environ 400 px),
+  /* Hauteur de fenêtre moins la barre, la carte locale (heure sous la date), la légende et le pied (environ 360 px),
      120 px au moins. */
-  .horloge-cadran { width: min(100%, 300px, max(120px, calc(100cqh - 400px))); }
+  .horloge-cadran { width: min(100%, 300px, max(120px, calc(100cqh - 360px))); }
   /* Sous le cadran, la colonne est plus étroite : l'heure locale reste grande sans écraser la date. */
   .horloge-principale .horloge-local time { font-size: clamp(32px, 5.2cqi, 56px); }
 }
