@@ -1,4 +1,4 @@
-import { el } from '/app/dom.js';
+import { el, fermerAuClicExterieur } from '/app/dom.js';
 import { api } from '/app/connexion.js';
 import { formatDate } from '/app/region.js';
 import { groupe, rangee } from './composants-ios.js';
@@ -59,6 +59,7 @@ function ouvrirFiche(ligne, bouton, maintenant) {
     el('header', {}, el('h3', { texte: titre }), fermer),
     el('dl', { classe: 'ios-liste' }, champs.map(([libelle, valeur]) =>
       el('div', { classe: 'ios-ligne' }, el('dt', { texte: libelle }), el('dd', {}, valeur)))));
+  fermerAuClicExterieur(dialogue);
   dialogue.addEventListener('close', () => {
     dialogue.remove();
     if (bouton.isConnected) bouton.focus({ preventScroll: true });

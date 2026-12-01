@@ -23,7 +23,7 @@ test('le format historique migre en mode image avec son repli et son flou en pix
   const resultat = valider(d);
   assert.equal(resultat.ok, true);
   assert.deepEqual(resultat.disposition.reglages.fond, {
-    mode: 'image', chemin: d.reglages.fond, repli: d.reglages.fondRepli, flou: 50, x: 50, y: 50,
+    mode: 'image', chemin: '/assets/fond/ardoise.webp', repli: '/assets/fond/ardoise.webp', flou: 50, x: 50, y: 50,
   });
   assert.deepEqual(valider(resultat.disposition).disposition, resultat.disposition);
 });
@@ -50,17 +50,20 @@ test('le fond refuse modes, couleurs, chemins, cadrages et flous hors contrat', 
   assert.equal(resultat.disposition.reglages.fond.y, 90);
 });
 
-test('l’aperçu partage le dégradé public et applique le cadrage et la variante nuit des images', () => {
+test('l’aperçu partage le dégradé public et applique le cadrage et assombrit les images publiques', () => {
   const couche = { style: {} };
   const degrade = { mode: 'degrade', couleur: '#234567', couleurFin: '#987654', flou: 50 };
   peindreApercuFond(couche, degrade, { sombre: true, luminosite: .8 });
   assert.equal(couche.style.backgroundImage, peintureFond(degrade));
   assert.equal(couche.style.filter, 'brightness(0.8) blur(12px)');
   assert.equal(couche.style.inset, '-24px');
-  const image = { mode: 'image', chemin: '/assets/fond/fond.webp', x: 15, y: 90 };
+  const image = { mode: 'image', chemin: '/assets/fond/ardoise.webp', x: 15, y: 90 };
   peindreApercuFond(couche, image, { sombre: true });
-  assert.equal(couche.style.backgroundImage, 'url("/assets/fonds/fond-nuit.jpg")');
+  assert.equal(couche.style.backgroundImage, 'url("/assets/fond/ardoise.webp")');
   assert.equal(couche.style.backgroundPosition, '15% 90%');
+  assert.equal(couche.style.filter, 'brightness(0.62) blur(0px)');
   peindreApercuFond(couche, image, { sombre: false });
-  assert.equal(couche.style.backgroundImage, 'url("/assets/fond/fond.webp")');
+  assert.equal(couche.style.backgroundImage, 'url("/assets/fond/ardoise.webp")');
+  peindreApercuFond(couche, { ...image, chemin: '', repli: image.chemin }, { sombre: false });
+  assert.equal(couche.style.backgroundImage, 'url("/assets/fond/ardoise.webp")');
 });

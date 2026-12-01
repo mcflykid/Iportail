@@ -35,7 +35,8 @@ test('le site public ne révèle rien des pages privées', async () => {
     assert.ok(d.dock.includes('reglages'), 'l’icône Réglages est dans le dock, donc sur chaque page');
     const cheminsPrives = ['/admin/api/prive/conteneurs', '/admin/api/prive/service/plex', '/admin/api/prive/service/gluetun',
       '/admin/api/prive/service/cloudflared', '/admin/api/prive/appareil/freebox',
-      '/admin/api/prive/serveur/nexus', '/admin/api/prive/reseau', '/admin/api/prive/kobra', '/admin/api/prive/activite', '/admin/api/prive/boutique/liste', '/admin/api/disposition'];
+      '/admin/api/prive/serveur/nexus', '/admin/api/prive/serveur/synology/baies', '/admin/api/prive/reseau',
+      '/admin/api/prive/kobra', '/admin/api/prive/activite', '/admin/api/prive/boutique/liste', '/admin/api/disposition'];
     for (const chemin of cheminsPrives) assert.equal((await fetch(pub + chemin)).status, 404, chemin + ' absent du site public');
     const vpn = await fetch(pub + '/api/widget/vpn');
     assert.equal(vpn.status, 404);
@@ -61,7 +62,7 @@ test('le site public ne révèle rien des pages privées', async () => {
     assert.equal(gluetunPrive.valeurs.find((v) => v.libelle === 'IP publique').valeur, ipFictive);
     const cont = await (await fetch(adm + '/admin/api/prive/conteneurs', { headers: h })).json();
     assert.ok(cont.elements.some(({ nom }) => nom === 'gluetun'));
-    for (const chemin of ['serveur/nexus', 'serveur/synology', 'serveur/freebox', 'reseau']) {
+    for (const chemin of ['serveur/nexus', 'serveur/synology', 'serveur/synology/baies', 'serveur/freebox', 'reseau']) {
       const r = await fetch(adm + '/admin/api/prive/' + chemin, { headers: h });
       assert.equal(r.status, 200, chemin);
       assert.equal(r.headers.get('cache-control'), 'no-store', chemin);

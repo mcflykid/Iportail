@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { gunzipSync } from 'node:zlib';
 import { creerApplication } from './serveur-fixture.mjs';
+import { FONDS_LIVRES } from '../web/public/fonds-livres.js';
 import { creerVersionsIcones } from '../server/versions-icones.js';
 
 async function lire(origine, chemin, { method = 'GET', headers = {} } = {}) {
@@ -130,7 +131,8 @@ test('les icônes livrées ont une adresse par contenu et seules les adresses ex
   assert.equal(compresse.entetes['content-encoding'], 'gzip');
   assert.ok(compresse.corps.length < 14_000, 'budget gzip du socle DOM avec la table d’icônes');
   const { urlIcone } = await import('data:text/javascript;base64,' + dom.corps.toString('base64'));
-  for (const chemin of [portail, '/assets/icons-v2/apps/plex-sombre-180.png', '/assets/icons-v2/divers/tv-180.png', '/assets/icons-v2/dossiers/bleu-180.png']) {
+  const miniatures = FONDS_LIVRES.map(({ miniature }) => miniature);
+  for (const chemin of [portail, ...miniatures, '/assets/icons-v2/apps/plex-sombre-180.png', '/assets/icons-v2/divers/tv-180.png', '/assets/icons-v2/dossiers/bleu-180.png']) {
     const versionnee = await lire(origine, urlIcone(chemin));
     assert.match(urlIcone(chemin), /\?v=[0-9a-f]{16}$/);
     assert.equal(versionnee.statut, 200);
@@ -149,7 +151,7 @@ test('les icônes livrées ont une adresse par contenu et seules les adresses ex
 test('modifier les octets d’une icône renouvelle son adresse et laisse les autres en cache', async (t) => {
   const racine = await mkdtemp(join(tmpdir(), 'empreintes-icones-'));
   t.after(() => rm(racine, { recursive: true, force: true }));
-  await Promise.all(['icons', 'icons-v2'].map(nom => mkdir(join(racine, nom))));
+  await Promise.all(['icons', 'icons-v2', 'fond/miniatures'].map(nom => mkdir(join(racine, nom), { recursive: true })));
   const modifier = (nom, dessin) => writeFile(join(racine, 'icons', nom + '.svg'), `<svg xmlns="http://www.w3.org/2000/svg"><path d="${dessin}"/></svg>`);
   await modifier('demo', 'M0 0h1');
   await modifier('stable', 'M0 0h2');

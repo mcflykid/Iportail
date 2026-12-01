@@ -11,6 +11,18 @@ docker compose ps
 
 Ouvrez [l’accueil local](http://127.0.0.1:8081/) puis [l’assistant d’administration](http://127.0.0.1:8081/admin/). Le port d’exemple est lié à la boucle locale. Le réseau local et Internet ne peuvent pas s’y connecter directement.
 
+### Vérifier l’installation avant de se connecter
+
+Depuis le poste qui exécute le service, lancez le diagnostic dans le conteneur après son démarrage.
+
+```sh
+docker compose exec portail node outils/diagnostic-installation.mjs unique
+```
+
+Le diagnostic contrôle l’accès au volume, la disponibilité sur boucle locale et le rôle effectivement servi. Le résultat indique quoi vérifier en cas d’échec. La commande renvoie 0 si tous les contrôles réussissent, 1 si un contrôle échoue et 2 si l’usage est incorrect. Elle ne modifie pas le volume. Depuis un lancement Node local, exécutez la même commande sans `docker compose exec portail`, avec le même environnement que le serveur.
+
+Pour le profil HTTPS, utilisez `docker compose -f compose.https.yaml exec portail node outils/diagnostic-installation.mjs prive`. Pour une installation séparée, lancez le diagnostic dans chaque service avec son rôle attendu. En rôle `public`, l’accès au volume est contrôlé en lecture et la sonde utilise le port public. Le rôle d’essai `tout` contrôle les deux écoutes. Le diagnostic local ne valide pas l’accès au portail depuis un autre appareil.
+
 ### Créer le compte
 
 1. Récupérez le code d’installation depuis le terminal de l’ordinateur qui fait tourner le conteneur. Suivez l’indication figurant sur l’écran d’installation. Sur les versions qui déposent un fichier protégé dans le volume, la commande est `docker compose exec portail cat /donnees/code-installation`. Sur les versions antérieures, retrouvez-le dans `docker compose logs portail`.

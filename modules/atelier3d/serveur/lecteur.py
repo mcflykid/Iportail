@@ -50,6 +50,7 @@ from archives_thermiques import ArchivesThermiques
 from camera_agora import CameraAgora
 from consultation_fichiers import LIMITE_OCTETS, origine_stockage, ouvrir_telechargement, url_telechargement
 from emplacement_ace import prevol_emplacement, profil_admis
+from entretien import CarnetEntretien, CarnetModifie, cumuls_entretien, fibre_chargee
 from etat_impression import PHASES_ACTIVES, TERMINAUX
 from envoi_fichier_cloud import MAX_OCTETS, deposer, envoyer_octets, fichier_prive, nom_gcode, recevoir
 from fiches_filament import FABRICANT, ID as ID_FICHE_FILAMENT, TAILLE_REQUETE, FichesFilament
@@ -160,6 +161,7 @@ class Suivi:
         self.dernier_mqtt_le = None
         self.impression_depuis = None
         self.releves = Releves()
+        self.cumuls_entretien = cumuls_entretien({})
         self.etat = "initialisation"
         self.prochaine = 0
         self.derniere_lecture = None
@@ -266,6 +268,7 @@ class Suivi:
 
     def changer_releves(self):
         self.releves = Releves()
+        self.cumuls_entretien = cumuls_entretien({})
         self.dernier_mqtt = self.dernier_mqtt_le = self.impression_depuis = None
         self.travail_mqtt = None
         self.etat_pilotage = None
@@ -458,15 +461,19 @@ class Suivi:
             self.fiches_impressions.clear()
         # Le catalogue reste disponible même lorsque le détail échoue.
         self.releves.cloud(entree, {})
+        self.cumuls_entretien = cumuls_entretien(compteurs(entree))
         self.etat = "detail_indisponible"
         try:
             details = await client.lire(API_ENDPOINT.printer_info, query={"id": str(cible[0])})
             if isinstance(details, dict) and chiffre(details.get("id")) == cible[0]:
                 self.releves.cloud(entree, details)
+                base = objet(details.get("base"))
+                statistiques = compteurs(base)
+                self.cumuls_entretien.update({cle: valeur for cle, valeur in cumuls_entretien(statistiques).items()
+                                              if valeur is not None})
                 if operation := self.operation_filament():
                     operation.constater_cloud(entree, details, time.monotonic())
-                self.releves.noter(self.releves.machine, "cloud_http", date(),
-                                   **compteurs(objet(details.get("base"))))
+                self.releves.noter(self.releves.machine, "cloud_http", date(), **statistiques)
                 self.etat = "disponible"
         finally:
             if self.etat in ("disponible", "detail_indisponible") and (
@@ -706,6 +713,11 @@ class Suivi:
         if (fiche and contexte and fiche["expire"] > time.monotonic()
                 and fiche["contexte"][0] is contexte[0] and fiche["contexte"][1:] == contexte[1:]):
             return fiche
+        return None
+
+    def cle_entretien(self, imprimante):
+        if self.contexte_historique() and imprimante == self.selection:
+            return self.cle_thermique()
         return None
 
     def autoriser_original(self, reference):
@@ -1742,6 +1754,7 @@ async def application():
     fiches = FichesFilament(dossier_prive)
     suivi = Suivi(session, ArchivesThermiques(dossier_prive), fiches, FileAttente(dossier_prive), coffre_compte=coffre_compte)
     originaux = ArchiveOriginaux(dossier_prive)
+    carnet = CarnetEntretien(dossier_prive)
     app = web.Application(client_max_size=TAILLE_REQUETE)
     commandes_actives = os.environ.get("ATELIER3D_COMMANDES") == "1"
     journal = JournalCommandes(dossier_prive)
@@ -1945,6 +1958,39 @@ async def application():
             raise web.HTTPBadRequest()
         return web.json_response(await suivi.lire_detail_historique(reference))
 
+    async def servir_entretien(req):
+        imprimante = req.query.get("imprimante")
+        if len(req.query) != 1 or not reference_admise(imprimante):
+            raise web.HTTPBadRequest()
+        modification = req.method == "POST"
+        try:
+            if modification and (req.content_length is None or req.content_length > 4096):
+                raise web.HTTPBadRequest()
+            demande = await req.json() if modification else None
+        except ValueError:
+            raise web.HTTPBadRequest() from None
+        async with suivi.lock:
+            cle = suivi.cle_entretien(imprimante)
+            if not cle:
+                raise web.HTTPNotFound()
+            maintenant = time.time()
+            instant = int(maintenant)
+            fibre = fibre_chargee(suivi.releves.ace, maintenant)
+            try:
+                if modification:
+                    resultat = await asyncio.to_thread(carnet.modifier, cle, demande, suivi.cumuls_entretien, instant, fibre=fibre)
+                else:
+                    resultat = await asyncio.to_thread(carnet.lire, cle, suivi.cumuls_entretien, instant, fibre=fibre)
+            except (CarnetModifie, BlockingIOError):
+                raise web.HTTPConflict() from None
+            except OSError:
+                raise web.HTTPServiceUnavailable() from None
+            except ValueError:
+                if modification:
+                    raise web.HTTPBadRequest() from None
+                raise web.HTTPServiceUnavailable() from None
+        return web.json_response(resultat, dumps=lambda vue: json.dumps(vue, ensure_ascii=False, separators=(",", ":")))
+
     async def servir_originaux(req):
         action = req.match_info.get("action")
         ecriture = action in ("depot", "retirer")
@@ -2145,6 +2191,8 @@ async def application():
     app.router.add_get("/historique", impressions, allow_head=False)
     app.router.add_get("/tendances", tendances, allow_head=False)
     app.router.add_get("/historique/detail", detail_impression, allow_head=False)
+    app.router.add_get("/entretien", servir_entretien, allow_head=False)
+    app.router.add_post("/entretien/modifier", servir_entretien)
     app.router.add_get("/historique/originaux", servir_originaux, allow_head=False)
     app.router.add_get(r"/historique/originaux/{action:telechargement}", servir_originaux, allow_head=False)
     app.router.add_post(r"/historique/originaux/{action:depot|retirer}", servir_originaux)

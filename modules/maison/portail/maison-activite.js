@@ -1,5 +1,6 @@
 import { el, svg } from '/app/dom.js';
 import { surveillerSource } from '/app/rafraichissement.js';
+import { ouvrirFeuilleMaison } from './maison-feuille.js';
 
 const paris = { timeZone: 'Europe/Paris' };
 const jourParis = new Intl.DateTimeFormat('fr-CA', { ...paris, year: 'numeric', month: '2-digit', day: '2-digit' });
@@ -79,9 +80,8 @@ export function ouvrirHistoriqueMaison(feuilles, { id, nom, source, fin, autoris
   let signature, charge = false;
   function fermerFeuille() { if (feuille.open) feuille.close(); }
 
-  feuilles.append(feuille);
   source.focus({ preventScroll: true });
-  feuille.showModal();
+  ouvrirFeuilleMaison(feuilles, feuille);
   const arreter = surveillerSource(feuille, chemin, async (lire) => {
     try {
       const { evenements } = await lire();

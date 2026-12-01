@@ -59,6 +59,23 @@ try {
           assert.equal(await bureau.getAttribute('aria-pressed'), 'true');
           await pieces.getByRole('button', { name: 'Toutes les pièces' }).press('Enter');
           assert.equal(await cartes.count(), 8);
+          if (width === 1280) {
+            await page.evaluate(async () => {
+              const { choisirOuvertureApps } = await import('/app/fenetres.js');
+              await choisirOuvertureApps('fenetres');
+              localStorage.setItem('nexus-fenetre-maison', JSON.stringify({ x: 60, y: 40, w: 800, h: 680 }));
+              const { ouvrirMaison } = await import('/app/modules/maison/maison.js');
+              await ouvrirMaison({ onglet: 'Lumières' });
+            });
+            await page.getByRole('button', { name: 'Réglages de Maison', exact: true }).click();
+            const feuille = page.getByRole('dialog', { name: 'Réglages de Maison', exact: true });
+            const cadre = await page.locator('.maison-fenetre').boundingBox();
+            const fiche = await feuille.boundingBox();
+            assert.ok(Math.abs((fiche.x + fiche.width / 2) - (cadre.x + cadre.width / 2)) <= 2, nom);
+            assert.ok(Math.abs((fiche.y + fiche.height / 2) - (cadre.y + cadre.height / 2)) <= 2, nom);
+            await page.keyboard.press('Escape');
+            await feuille.waitFor({ state: 'detached' });
+          }
           console.log(nom, 'OK');
         } finally { await page.close(); }
       }

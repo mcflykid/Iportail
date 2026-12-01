@@ -275,3 +275,40 @@ body.sombre .synology-fenetre {
 .synology-chassis:has(> :nth-child(13)) .synology-tiroir { gap: 0 6px; padding: 4px 7px; line-height: 1.15; }
 .synology-chassis:has(> :nth-child(13)) .synology-tiroir strong { font-size: 12.5px; }
 .synology-chassis:has(> :nth-child(13)) .synology-tiroir span { font-size: 11.5px; }
+
+.synology-stockage { display: grid; gap: 12px; max-width: 1180px; margin-inline: auto; }
+.synology-stockage-resume { display: grid; grid-template-columns: minmax(0, 3fr) minmax(145px, 2fr); gap: 12px; align-items: start; }
+.synology-stockage-resume .synology-facade { grid-column: auto; }
+.synology-capacite .synology-ligne { padding-inline: 10px; }
+.synology-stockage .synology-volumes { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.synology-stockage .synology-volume { position: relative; }
+.synology-volume-ligne { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; min-height: var(--sy-cible); padding: 5px 102px 5px 12px; }
+.synology-volume-ligne h3 { padding: 0; }
+.synology-volume-ligne span { color: var(--sy-secondaire); font-size: 13px; font-variant-numeric: tabular-nums; }
+.synology-volume-ligne span[data-ton="ok"] { color: var(--sy-ok); }
+.synology-volume-ligne span[data-ton="alerte"] { color: var(--sy-alerte); }
+.synology-volume-ligne span[data-ton="erreur"] { color: var(--sy-erreur); }
+.synology-volume-details summary { position: absolute; inset: 0 0 auto auto; min-height: var(--sy-cible); min-width: var(--sy-cible); align-content: center; padding-inline: 8px; color: var(--sy-lien); cursor: pointer; }
+.synology-volume-details summary:focus-visible { outline: 3px solid var(--sy-accent); outline-offset: -3px; border-radius: var(--rayon-commande); }
+@media (max-width: 760px) {
+  .synology-stockage-resume { grid-template-columns: minmax(0, 1fr); }
+}
+.synology-chassis .synology-tiroir.synology-tiroir-interactif { padding: 0; }
+.synology-baie {
+  display: flex; flex-wrap: wrap; align-content: center; gap: 2px 6px;
+  min-height: var(--sy-cible); min-width: var(--sy-cible); width: 100%; padding: 4px;
+  border: 0; border-radius: inherit; background: transparent; color: inherit;
+  font: inherit; text-align: start; cursor: pointer;
+}
+.synology-baie[aria-expanded="true"] { background: color-mix(in srgb, var(--sy-accent) 20%, var(--sy-surface)); }
+.synology-baie:focus-visible { outline-offset: -3px; }
+.synology-fiche-baie {
+  box-sizing: border-box; inline-size: min(460px, calc(100% - 24px));
+  padding: 12px; border: 1px solid var(--sy-separateur); border-radius: var(--rayon-fenetre);
+  color: var(--sy-texte); background: var(--sy-fond); box-shadow: var(--ombre-flottante);
+}
+.synology-fiche-baie::backdrop { background: var(--voile); }
+.synology-fiche-baie header { display: flex; align-items: center; justify-content: space-between; padding-inline-start: 12px; margin-block-end: 8px; }
+.synology-fiche-baie h3 { margin: 0; font-size: 19px; }
+.synology-technique-baie summary { min-block-size: var(--sy-cible); align-content: center; padding-inline: 12px; cursor: pointer; }
+.synology-technique-baie summary:focus-visible { outline: 3px solid var(--sy-accent); outline-offset: -3px; border-radius: var(--rayon-commande); }

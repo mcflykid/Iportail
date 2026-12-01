@@ -53,7 +53,14 @@ const details = {
       attribution: 1_800_000_000, actualisation: 1_800_000_360 },
     { ip: '192.0.2.43', nom: 'Terminal Indigo', fixe: true },
   ], reservations: [{ ip: '192.0.2.71', nom: 'Terminal Saphir', fixe: true }] },
-  redirections: [{ protocole: 'TCP', debut: 8080, fin: 8080, destination: '192.0.2.8', local: 80, active: true }],
+  redirections: [
+    { protocole: 'TCP', debut: 15441, fin: 15442, destination: '192.0.2.8', local: 25441, active: true,
+      source: '198.51.100.45', commentaire: 'Service de démonstration' },
+    { protocole: 'UDP', debut: 15449, destination: '192.0.2.9', local: 25449, active: false },
+  ],
+  dmz: { actif: false },
+  upnp: { actif: true, version: 2, regles: [{ protocole: 'UDP', externe: 15443, local: 25443, destination: '192.0.2.11',
+    source: '198.51.100.46', description: 'Flux Démo', restant: 180 }] },
   maison: { alarme: 'Désarmée', capteurs: [{ nom: 'Entrée', mesures: [{ libelle: 'Ouverture', valeur: false }] }] },
 };
 const reponses = {
@@ -66,10 +73,12 @@ const reponses = {
 const fichiers = new Map([
   ['/app/modules/freebox/freebox.js', lire('modules/freebox/portail/freebox.js')],
   ['/app/modules/freebox/dhcp.js', lire('modules/freebox/portail/dhcp.js')],
+  ['/app/modules/freebox/redirections.js', lire('modules/freebox/portail/redirections.js')],
   ['/app/modules/freebox/freebox.css', lire('modules/freebox/portail/freebox.css')],
   ['/app/modules/freebox/switch.js', lire('modules/freebox/portail/switch.js')],
   ['/app/modules/freebox/reseau.js', lire('modules/freebox/portail/reseau.js')],
   ['/app/modules/freebox/wifi.js', lire('modules/freebox/portail/wifi.js')],
+  ['/app/modules/freebox/occupation.js', lire('modules/freebox/portail/occupation.js')],
   ['/app/modules/freebox/freebox-resume.js', lire('modules/freebox/portail/freebox-resume.js')],
   ['/app/connexion.js', lire('web/public/connexion.js')],
   ['/app/contexte-app.js', lire('web/public/contexte-app.js')],
@@ -100,6 +109,7 @@ export async function jsonGet(path) {
   return response.json();
 }`;
 const fenetres = `export function restaurerFenetre() { return false; } export function equiperFenetre() {}`;
+let relevesOccupation = 0;
 const serveur = createServer((req, res) => {
   if (req.url === '/' || req.url.startsWith('/?')) {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
@@ -110,6 +120,12 @@ const serveur = createServer((req, res) => {
       document.body.classList.remove('session-ouverte');
       if (await module.ouvrirFreebox() || document.querySelector('.freebox-interface')) throw new Error('Action privée visible pour un visiteur');
       document.body.classList.add('session-ouverte');
+      const programmer = window.setTimeout;
+      const horloge = Date.now;
+      let avance = 0;
+      Date.now = () => horloge() + avance;
+      window.setTimeout = (action, delai, ...args) => delai === 10000
+        ? programmer(() => { avance += 10000; action(...args); }, 120) : programmer(action, delai, ...args);
       const dialogue = await module.ouvrirFreebox();
       const erreurs = [];
       const verifie = (condition, nom) => { if (!condition) erreurs.push(nom); };
@@ -136,7 +152,7 @@ const serveur = createServer((req, res) => {
         wiFi.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
         verifie([...ongletsPrincipaux].find((bouton) => bouton.getAttribute('aria-selected') === 'true').textContent === 'Appels', 'navigation principale clavier');
         verifie([...ongletsPrincipaux].every((bouton) => parseFloat(getComputedStyle(bouton).minHeight) >= 44), 'cibles tactiles principales');
-        for (const [onglet, attendu] of [['Réseau', 'En ligne'], ['Wi-Fi', 'Borne 1'], ['Appels', 'Contact fictif'], ['DHCP', '192.0.2.10'], ['Redirections', '192.0.2.8:80'], ['Maison', 'Désarmée']]) {
+        for (const [onglet, attendu] of [['Réseau', 'En ligne'], ['Wi-Fi', 'Borne 1'], ['Appels', 'Contact fictif'], ['DHCP', '192.0.2.10'], ['Redirections', 'Service de démonstration'], ['Maison', 'Désarmée']]) {
           [...ongletsPrincipaux].forEach((bouton) => { if (bouton.textContent === onglet) bouton.click(); });
           verifie(dialogue.querySelector('[role=tabpanel]').textContent.includes(attendu), 'onglet ' + onglet);
         }
@@ -155,13 +171,18 @@ const serveur = createServer((req, res) => {
           'sélection d’un bail et focus conservé');
         verifie(innerWidth < 760 || baux.scrollHeight <= baux.clientHeight + 1, 'DHCP sans défilement en tablette et bureau');
         rubrique('Wi-Fi');
-        for (let i = 0; i < 20 && dialogue.querySelector('.freebox-wifi [role=status]'); i++) {
+        for (let i = 0; i < 20 && (dialogue.querySelector('.freebox-wifi [role=status]') ||
+          dialogue.querySelectorAll('.freebox-radio:first-child .freebox-occupation-courbe circle').length < 2); i++) {
           await new Promise(ok => setTimeout(ok, 20));
         }
         const cartes = [...dialogue.querySelectorAll('.freebox-radio')];
         verifie(cartes.length === 3 && cartes.filter(carte => carte.textContent.includes('5 GHz')).length === 2, 'trois radios distinctes');
         verifie(cartes[0].textContent.includes('0 %') && cartes[1].textContent.includes('36 / 40') &&
           cartes[2].textContent.includes('104 / 108'), 'canaux et occupation par radio');
+        verifie(cartes[0].textContent.includes('Bruit') && cartes[0].textContent.includes('89 dB') &&
+          cartes[0].querySelectorAll('figure circle').length >= 2 &&
+          cartes[0].textContent.includes('Occupation du canal, relevée par Iportail'), 'courbe de relevés successifs identifiée');
+        verifie(cartes[2].querySelector('.freebox-occupation').hidden, 'occupation indisponible masquée');
         const choixStation = dialogue.querySelector('#freebox-wifi-station');
         choixStation.focus();
         choixStation.value = '3:0';
@@ -230,9 +251,23 @@ const serveur = createServer((req, res) => {
         verifie(switchBox.querySelectorAll('[role=img] path').length === 2, 'deux séries tracées');
         verifie(switchBox.textContent.includes('Erreurs FCS') && switchBox.textContent.includes('Retardés'), 'compteurs du port choisi');
         verifie(innerWidth < 760 || switchBox.scrollHeight <= switchBox.clientHeight + 1, 'Switch sans défilement en tablette et bureau');
+        rubrique('Redirections');
+        const nat = dialogue.querySelector('.freebox-redirections');
+        verifie(nat.textContent.includes('Désactivé') && nat.textContent.includes('UPnP IGD') && nat.textContent.includes('Flux Démo'),
+          'états DMZ et UPnP');
+        const choixRegle = nat.querySelector('#freebox-regle-nat');
+        choixRegle.focus();
+        choixRegle.value = '1';
+        choixRegle.dispatchEvent(new Event('change'));
+        verifie(document.activeElement === choixRegle && nat.textContent.includes('192.0.2.9'), 'choix de règle et focus conservé');
+        verifie(!nat.querySelector('button') && (innerWidth < 760 || nat.scrollHeight <= nat.clientHeight + 1),
+          'règles en consultation, sans défilement en tablette et bureau');
+        choixRegle.value = '0';
+        choixRegle.dispatchEvent(new Event('change'));
         document.body.classList.add('sombre');
         verifie(getComputedStyle(dialogue).backgroundColor !== couleurClaire, 'thème sombre distinct');
         if (location.search.includes('capture-dhcp')) rubrique('DHCP');
+        if (location.search.includes('capture-wifi')) rubrique('Wi-Fi');
         if (location.search.includes('clair')) document.body.classList.remove('sombre');
       }
       document.activeElement.blur();
@@ -242,6 +277,13 @@ const serveur = createServer((req, res) => {
   }
   if (req.url.startsWith('/admin/api/prive/')) {
     const url = new URL(req.url, 'http://localhost');
+    if (url.pathname === '/admin/api/prive/freebox/wifi/occupation') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      return res.end(JSON.stringify({ cartes: [
+        { numero: 1, bande: '2,4', canal: 6, occupation: 0, bruit: -89, releve: ++relevesOccupation },
+        { numero: 2, bande: '5', canal: 36, occupation: 25 + relevesOccupation % 13, bruit: -92, releve: relevesOccupation },
+      ] }));
+    }
     if (url.pathname === '/admin/api/prive/freebox/switch' && !url.searchParams.has('offline')) {
       const fin = 1_800_000_000;
       const duree = url.searchParams.get('periode') === 'semaine' ? 604_800 : 3600;
@@ -285,6 +327,10 @@ const serveur = createServer((req, res) => {
 await new Promise((resolve) => serveur.listen(0, '127.0.0.1', resolve));
 try {
   const adresse = `http://127.0.0.1:${serveur.address().port}/`;
+  const parametresCapture = new URLSearchParams();
+  if (process.env.FREEBOX_CAPTURE_ECRAN === 'wifi') parametresCapture.set('capture-wifi', '1');
+  else if (process.env.FREEBOX_CAPTURE_ECRAN !== 'redirections') parametresCapture.set('capture-dhcp', '1');
+  if (process.env.FREEBOX_CAPTURE_CLAIR === '1') parametresCapture.set('clair', '1');
   for (const [largeur, hauteur] of [[1280, 800], [1920, 1080], [1080, 1920], [768, 1024], [430, 932]]) {
     let rendu;
     try {
@@ -293,7 +339,7 @@ try {
       const capture = cheminCapture ? [`--screenshot=${cheminCapture}`] : [];
       ({ stdout: rendu } = await executer(chrome, ['--headless', '--no-sandbox', '--disable-gpu', '--disable-breakpad', '--disable-crash-reporter', '--disable-background-networking', '--disable-dev-shm-usage',
         `--window-size=${largeur},${hauteur}`, '--virtual-time-budget=1500', ...capture, '--dump-dom',
-        adresse + '?capture-dhcp=1' + (process.env.FREEBOX_CAPTURE_CLAIR === '1' ? '&clair=1' : '')],
+        adresse + '?' + parametresCapture],
       { encoding: 'utf8', timeout: 20_000, maxBuffer: 4 * 1024 * 1024 }));
     } catch (erreur) { throw new Error(`${erreur.message}\nDOM: ${erreur.stdout ?? ''}\nChrome: ${erreur.stderr ?? ''}`); }
     assert.equal(rendu.match(/<output id="resultat">(.*?)<\/output>/s)?.[1], 'OK', `${largeur}×${hauteur}`);

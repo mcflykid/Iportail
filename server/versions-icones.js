@@ -19,7 +19,7 @@ export function creerVersionsIcones(racine) {
       }
     }
   }
-  for (const dossier of ['icons', 'icons-v2']) parcourir(dossier);
+  for (const dossier of ['icons', 'icons-v2', 'fond/miniatures']) parcourir(dossier);
   const table = JSON.stringify([...empreintes]);
   return {
     empreinte: chemin => empreintes.get(chemin),

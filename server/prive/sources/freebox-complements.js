@@ -1,3 +1,5 @@
+import { isIP } from 'node:net';
+
 // Projections de Freebox OS. Les libellés et listes envoyés au navigateur sont bornés.
 
 export const listeFreebox = (v, max) => Array.isArray(v) ? v.slice(0, max).filter((x) => x && typeof x === 'object') : [];
@@ -117,11 +119,12 @@ export function radioFreebox(stat, bande, canaux, ht) {
     return Number.isInteger(n) ? mesure(n, min, max) : null;
   };
   const canal = entier(stat?.primary_channel, 1, 255);
-  const occupation = listeFreebox(canaux, 256).find(c => c.channel === canal && bandeFreebox(c.band) === bande);
+  const occupation = canal !== null && bande
+    ? listeFreebox(canaux, 256).find(c => c.channel === canal && bandeFreebox(c.band) === bande) : null;
   const normes = [ht?.ht_enabled === true ? '802.11n' : null, ht?.ac_enabled === true ? '802.11ac' : null].filter(Boolean).join(' / ');
   return champsFreebox({
     canal, secondaire: entier(stat?.secondary_channel, 0, 255), largeur: entier(stat?.channel_width, 1, 320),
-    occupation: mesure(occupation?.rx_busy_percent, 0, 100), normes: normes || null,
+    occupation: mesure(occupation?.rx_busy_percent, 0, 100), bruit: mesure(occupation?.noise_level, -150, 0), normes: normes || null,
     etat: etat(stat?.state, { active: 'Active', disabled: 'Désactivée', disabled_planning: 'Désactivée par la planification',
       failed: 'Indisponible', dfs: 'Sélection du canal', acs: 'Sélection du canal', scanning: 'Analyse des canaux' }),
   });
@@ -179,13 +182,36 @@ export function dhcpFreebox(config, statiques, dynamiques, texte) {
   });
 }
 
-export function redirectionsFreebox(r) {
-  return listeFreebox(r, 32).flatMap((p) => {
+const adresseSource = v => typeof v === 'string' && isIP(v) ? v : null;
+
+export function redirectionsFreebox(r, texte) {
+  return listeFreebox(r, 48).flatMap(p => {
     const destination = ipPrivee(p.lan_ip), debut = port(p.wan_port_start), local = port(p.lan_port);
     const protocole = etat(p.ip_proto, { tcp: 'TCP', udp: 'UDP' });
-    return destination && debut && local && protocole
-      ? [champsFreebox({ destination, debut, fin: port(p.wan_port_end), local, protocole, active: bool(p.enabled) })] : [];
+    return destination && debut && local && protocole ? [champsFreebox({
+      destination, debut, fin: port(p.wan_port_end), local, protocole, active: bool(p.enabled),
+      source: adresseSource(p.src_ip), commentaire: texte(p.comment),
+    })] : [];
   });
+}
+
+export function dmzFreebox(r) {
+  return propre(champsFreebox({ actif: bool(r?.enabled), destination: ipPrivee(r?.ip) }));
+}
+
+export function upnpFreebox(config, releves, texte) {
+  const regles = listeFreebox(releves, 48).flatMap(p => {
+    const destination = ipPrivee(p.int_ip), externe = port(p.ext_port), local = port(p.int_port);
+    const protocole = etat(p.proto, { tcp: 'TCP', udp: 'UDP' });
+    return p.enabled === true && destination && externe && local && protocole ? [champsFreebox({
+      destination, externe, local, protocole, source: adresseSource(p.ext_src_ip),
+      description: texte(p.desc), restant: mesure(p.remaining, 0, Number.MAX_SAFE_INTEGER),
+    })] : [];
+  });
+  return propre(champsFreebox({
+    actif: bool(config?.enabled), version: [1, 2].includes(config?.version) ? config.version : null,
+    regles: Array.isArray(releves) ? regles : null,
+  }));
 }
 
 export function maisonFreebox(noeuds, securite, texte) {
