@@ -273,3 +273,42 @@ test('les montages MQTT configurés se consultent et restent hors de l’install
   })).status, 409);
   assert.equal(await readFile(join(mqtt, 'anycubic_mqqt_tls_client.key'), 'utf8'), 'donnee-fictive');
 });
+
+test('les commandes sont privées, protégées et désactivées par défaut', async t => {
+  const { publique, admin, headers, csrf } = await demarrer(t, { env: { AUTH_DESACTIVEE: '1' } });
+  const preparer = route + 'commandes/pause/preparer';
+  const envoyer = (base, chemin, enTetes = {}) => fetch(base + chemin, {
+    method: 'POST', headers: enTetes,
+  });
+  const autorise = { ...headers, Origin: admin, 'X-CSRF': csrf };
+  assert.equal((await envoyer(publique, preparer, autorise)).status, 405);
+  assert.equal((await fetch(publique + route + 'commandes/journal', { headers })).status, 404);
+  assert.equal((await envoyer(admin, preparer)).status, 401);
+  assert.equal((await envoyer(admin, preparer, headers)).status, 403);
+  assert.equal((await envoyer(admin, preparer, { ...autorise, Origin: publique })).status, 403);
+  assert.equal((await envoyer(admin, preparer, { ...autorise, 'X-CSRF': 'fictif' })).status, 403);
+  assert.equal((await envoyer(admin, preparer, autorise)).status, 409);
+  assert.equal((await envoyer(admin, route + 'commandes/confirmer', autorise)).status, 409);
+  assert.equal((await envoyer(admin, route + 'commandes/reprise/preparer', autorise)).status, 404);
+  const lecture = await fetch(admin + route + 'commandes/journal', { headers });
+  assert.equal(lecture.status, 200);
+  assert.deepEqual(await lecture.json(), { actives: false, journal: [] });
+});
+
+test('la passerelle rejette les paramètres et le corps hors contrat avant tout accès au lecteur', async t => {
+  const { admin, headers, csrf } = await demarrer(t, { env: { ATELIER3D_COMMANDES: '1' } });
+  const autorise = { ...headers, Origin: admin, 'X-CSRF': csrf, 'Content-Type': 'application/json' };
+  const preparer = route + 'commandes/pause/preparer';
+  const confirmer = route + 'commandes/confirmer';
+  assert.equal((await fetch(admin + preparer + '?imprimante=fictive', {
+    method: 'POST', headers: autorise,
+  })).status, 400);
+  assert.equal((await fetch(admin + preparer, {
+    method: 'POST', headers: autorise, body: '{}',
+  })).status, 400);
+  for (const corps of [{ jeton: 'incorrect' }, { jeton: 'a'.repeat(32), commande: 'fictive' }]) {
+    assert.equal((await fetch(admin + confirmer, {
+      method: 'POST', headers: autorise, body: JSON.stringify(corps),
+    })).status, 400);
+  }
+});

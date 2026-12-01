@@ -6,11 +6,13 @@ import { join, resolve } from 'node:path';
 import { setTimeout as attendre } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { repondreJson, repondreErreur, lireJson } from '../../server/securite.js';
+import { ControleCommandes } from './commandes.mjs';
 import { decrireReleve, FRAICHEUR_S } from './qualite.mjs';
 
 const PRE = '/admin/api/prive/atelier3d/';
-const LECTURES = new Set([PRE + 'etat', PRE + 'historique']);
-const ECRITURES = new Set(['compte', 'reconnexion', 'imprimante', 'certificats'].map(action => PRE + action));
+const LECTURES = new Set(['etat', 'historique', 'commandes/journal'].map(action => PRE + action));
+const ECRITURES = new Set(['compte', 'reconnexion', 'imprimante', 'certificats', 'commandes/pause/preparer',
+  'commandes/confirmer'].map(action => PRE + action));
 const lecteur = fileURLToPath(new URL('./serveur/lecteur.py', import.meta.url));
 const preparateur = fileURLToPath(new URL('./outils/preparer-materiel-client.py', import.meta.url));
 const certificats = ['ca.crt', 'client.crt', 'client.key'].map(nom => 'anycubic_mqqt_tls_' + nom);
@@ -63,6 +65,7 @@ function appeler(socketPath, path, corps) {
 
 export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
   const python = env.ATELIER3D_PYTHON || '/opt/atelier3d/bin/python';
+  const commandesActives = env.ATELIER3D_COMMANDES === '1';
   const volumeAtelier = () => resolve(dossierDonnees, 'atelier3d');
   const environnement = volume => ({ PATH: process.env.PATH, LANG: 'C.UTF-8', ATELIER3D_DONNEES: volume,
     PYTHONNOUSERSITE: '1',
@@ -116,6 +119,7 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
     const envPython = { ...environnement(volumeAtelier()),
       ...(env.ANYCUBIC_CLIENT_FILE && { ANYCUBIC_CLIENT_FILE: env.ANYCUBIC_CLIENT_FILE }),
       ...(env.ANYCUBIC_MQTT_DIR && { ANYCUBIC_MQTT_DIR: env.ANYCUBIC_MQTT_DIR }),
+      ...(commandesActives && { ATELIER3D_COMMANDES: '1' }),
     };
     const prefixe = join(tmpdir(), 'atelier3d-');
     // Sur macOS, sockaddr_un réserve 104 octets, terminateur compris.
@@ -155,9 +159,47 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
     return demarrage;
   }
 
+  async function appelerCommande(chemin, corps) {
+    const { statut, donnees } = await appeler(await connecter(), chemin, corps);
+    if (statut !== 200) throw new Error('Lecteur indisponible');
+    return donnees;
+  }
+
+  const commandes = new ControleCommandes({
+    actif: commandesActives,
+    lireEtat: () => appelerCommande('/pilotage/etat', {}),
+    noter: entree => appelerCommande('/pilotage/journal', entree),
+    transmettre: async ordre => (await appelerCommande('/pilotage/pause', ordre)).resultat,
+  });
+
+  async function servirCommande(req, res, action, sessionId) {
+    if (!commandesActives) {
+      if (action === 'commandes/journal') return repondreJson(res, 200, { actives: false, journal: [] }, cache);
+      return repondreErreur(res, 409);
+    }
+    if (installation) return repondreErreur(res, 409);
+    if (action === 'commandes/journal') {
+      const { journal } = await appelerCommande('/pilotage/journal');
+      return repondreJson(res, 200, { actives: true, journal }, cache);
+    }
+    ecritures++;
+    try {
+      if (action === 'commandes/pause/preparer') {
+        if (req.headers['transfer-encoding'] || Number(req.headers['content-length'] || 0) !== 0) {
+          return repondreErreur(res, 400);
+        }
+        return repondreJson(res, 200, await commandes.preparer('pause', sessionId), cache);
+      }
+      const corps = await lireJson(req, 128);
+      if (!corps || Object.keys(corps).length !== 1 || typeof corps.jeton !== 'string'
+          || !/^[a-f0-9]{32}$/.test(corps.jeton)) return repondreErreur(res, 400);
+      return repondreJson(res, 200, { resultat: await commandes.executer(corps.jeton, sessionId) }, cache);
+    } finally { ecritures--; }
+  }
+
   return {
     accepte: chemin => LECTURES.has(chemin) || ECRITURES.has(chemin),
-    async servir(req, res, url) {
+    async servir(req, res, url, contexte) {
       res.setHeader('Cache-Control', cache['Cache-Control']);
       const action = url.pathname.slice(PRE.length);
       const methodes = action === 'certificats' ? ['GET', 'POST'] : [LECTURES.has(url.pathname) ? 'GET' : 'POST'];
@@ -173,6 +215,17 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
             !/^[a-f0-9]{32}$/.test(imprimante ?? '')) return repondreErreur(res, 400);
         chemin += '?' + new URLSearchParams({ page, imprimante });
       } else if (url.search) return repondreErreur(res, 400);
+      if (action.startsWith('commandes/')) {
+        try { return await servirCommande(req, res, action, contexte?.sessionId); }
+        catch (err) {
+          if ([400, 413].includes(err.statut)) return repondreErreur(res, err.statut);
+          if (['etat_ancien', 'etat_incompatible', 'tache_modifiee', 'confirmation_invalide',
+            'commande_en_cours', 'frequence_limitee', 'confirmations_limitees'].includes(err.code)) {
+            return repondreJson(res, 409, { erreur: err.code }, cache);
+          }
+          return repondreErreur(res, 503);
+        }
+      }
       if (action === 'certificats') {
         if (req.method === 'GET') return repondreJson(res, 200, {
           installee_le: await dateCertificats(), en_cours: Boolean(installation),
@@ -214,7 +267,9 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
         }
         if (statut !== 200) throw new Error('Lecteur indisponible');
         if (action === 'historique') return repondreJson(res, 200, donnees, cache);
-        return repondreJson(res, 200, { ...qualifierEtat(donnees), version: versionPortail }, cache);
+        return repondreJson(res, 200, {
+          ...qualifierEtat(donnees), version: versionPortail, commandes_actives: commandesActives,
+        }, cache);
       } catch (err) {
         if ([400, 413].includes(err.statut)) return repondreErreur(res, err.statut);
         return repondreJson(res, 503, { etat: 'lecteur_indisponible' }, cache);

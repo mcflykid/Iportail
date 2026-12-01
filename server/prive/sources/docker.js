@@ -1,11 +1,11 @@
 import { CADENCES } from '../../../web/public/cadences-sources.js';
 import { cacheSource } from '../../sources/commun.js';
-import { realpath } from 'node:fs/promises';
+import { lstat, realpath } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { isIP } from 'node:net';
 import { request } from 'node:http';
 import { isAbsolute, normalize } from 'node:path';
-import { ENTETE_PROXY_DOCKER } from '../../docker-proxy.js';
+import { ENTETE_PROXY_DOCKER, projeterLectureDocker } from '../../docker-proxy.js';
 import { LIMITE_JSON, lireCorps } from './http.js';
 
 const NOM_DOCKER = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/;
@@ -21,19 +21,26 @@ const METRIQUES_VIDES = { cpu: null, memoire: null, limiteMemoire: null, ...DEBI
 const NOMBRE_MAX = 100;
 const PARALLELISME = 8;
 const SOCKETS_DAEMON = new Set(['/var/run/docker.sock', '/run/docker.sock', '/private/var/run/docker.sock']);
+const CADENCE_SONDE = 60_000;
 
-async function demanderSocket(options) {
-  const socket = await realpath(options.socketPath);
-  if (SOCKETS_DAEMON.has(socket)) throw new Error('Socket du démon Docker refusé');
+function cheminProxyValide(socket) {
+  return typeof socket === 'string' && isAbsolute(socket) && !SOCKETS_DAEMON.has(normalize(socket));
+}
+
+async function resoudreSocket(socketPath) {
+  if (!cheminProxyValide(socketPath)) throw new Error('Socket de lecture Docker invalide');
+  const socket = await realpath(socketPath);
+  if (!cheminProxyValide(socket)) throw new Error('Socket du démon Docker refusé');
+  return socket;
+}
+
+function requeteSocket(options, traiter) {
   options.signal.throwIfAborted();
   return new Promise((resolve, reject) => {
-    const req = request({ ...options, socketPath: socket, agent: false, headers: { accept: 'application/json' } },
+    const req = request({ ...options, agent: false },
       async (reponse) => {
         try {
-          const type = reponse.headers['content-type']?.split(';', 1)[0].trim().toLowerCase();
-          if (reponse.headers[ENTETE_PROXY_DOCKER] !== '1' || reponse.statusCode !== 200 || type !== 'application/json'
-              || Number(reponse.headers['content-length']) > LIMITE_JSON) throw Object.assign(new Error('Réponse Docker refusée'), { statutHttp: reponse.statusCode });
-          resolve(JSON.parse(await lireCorps(reponse, LIMITE_JSON)));
+          resolve(await traiter(reponse));
         } catch (erreur) {
           reponse.destroy();
           reject(erreur);
@@ -44,10 +51,87 @@ async function demanderSocket(options) {
   });
 }
 
+function lireSocket(options, partage = false) {
+  return requeteSocket({ ...options, headers: { accept: 'application/json' } }, async reponse => {
+    const type = reponse.headers['content-type']?.split(';', 1)[0].trim().toLowerCase();
+    if ((!partage && reponse.headers[ENTETE_PROXY_DOCKER] !== '1') || reponse.statusCode !== 200
+        || type !== 'application/json' || Number(reponse.headers['content-length']) > LIMITE_JSON) {
+      throw Object.assign(new Error('Réponse Docker refusée'), { statutHttp: reponse.statusCode });
+    }
+    const donnees = JSON.parse(await lireCorps(reponse, LIMITE_JSON));
+    return partage ? projeterLectureDocker(options.path, donnees) : donnees;
+  });
+}
+
+async function demanderSocket(options) {
+  return lireSocket({ ...options, socketPath: await resoudreSocket(options.socketPath) });
+}
+
+function sonderProxyPartage(socketPath) {
+  // Docker ne définit cette route qu’en GET. Le POST fixe et sans corps ne peut modifier le moteur.
+  return requeteSocket({ socketPath, path: LISTE, method: 'POST', signal: AbortSignal.timeout(3000),
+    headers: { 'content-length': '0' } }, reponse => {
+    reponse.destroy();
+    return reponse.statusCode === 403 || reponse.statusCode === 405;
+  });
+}
+
+export function creerProxyDockerPartage(socketPath, journal) {
+  let controle, minuterie, incident;
+  const indisponible = () => Object.assign(new Error('Proxy Docker partagé indisponible'), { statut: 503 });
+  function signaler(message) {
+    if (message === incident) return;
+    incident = message;
+    if (message) journal('[docker] ' + message);
+  }
+  async function verifier() {
+    let socket, infos;
+    try {
+      socket = await resoudreSocket(socketPath);
+      infos = await lstat(socket);
+      if (!infos.isSocket()) throw indisponible();
+    } catch {
+      controle = undefined;
+      signaler('Proxy Docker partagé écarté. Vérifiez le montage de la socket du proxy dans DOCKER_SOCKET.');
+      throw indisponible();
+    }
+    const identite = `${socket}:${infos.dev}:${infos.ino}:${infos.ctimeMs}`;
+    if (controle?.identite !== identite || (!controle.enCours && performance.now() >= controle.expiration)) {
+      const essai = { identite, enCours: true };
+      controle = essai;
+      essai.resultat = sonderProxyPartage(socket).catch(() => false).then(accepte => {
+        essai.expiration = performance.now() + CADENCE_SONDE;
+        essai.enCours = false;
+        if (controle === essai) signaler(accepte ? null : 'Proxy Docker partagé écarté. La sonde doit recevoir un refus d’écriture (403 ou 405).');
+        return accepte;
+      });
+    }
+    const essai = controle;
+    if (!await essai.resultat || controle !== essai) throw indisponible();
+    return socket;
+  }
+  function controler() {
+    // Fermer l’accès avant de résoudre la socket pour que les lectures concurrentes attendent la sonde.
+    if (controle && !controle.enCours) controle.expiration = -Infinity;
+    return verifier().catch(() => {});
+  }
+  return {
+    verifier,
+    async appeler(options) {
+      return lireSocket({ ...options, socketPath: await verifier() }, true);
+    },
+    demarrer() {
+      minuterie ??= setInterval(controler, CADENCE_SONDE).unref();
+      return controler();
+    },
+    arreter() { clearInterval(minuterie); minuterie = undefined; },
+  };
+}
+
 export function creerClientDocker(socketPath, appeler = demanderSocket, { images = false, detail = false } = {}) {
   return async (path, signal = AbortSignal.timeout(4000)) => {
     if (typeof path !== 'string' || (path !== LISTE && !STATS.test(path) && !(images && path === IMAGES) && !(detail && DETAIL.test(path)))) throw new Error('Route Docker refusée');
-    if (typeof socketPath !== 'string' || !isAbsolute(socketPath) || SOCKETS_DAEMON.has(normalize(socketPath))) {
+    if (!cheminProxyValide(socketPath)) {
       throw new Error('Socket de lecture Docker invalide');
     }
     signal.throwIfAborted();

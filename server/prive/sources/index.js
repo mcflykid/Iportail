@@ -22,7 +22,7 @@ import { creerEnergieMaison, identifiantMaison } from './energie-maison.js';
 import { creerAiDot } from './aidot.js';
 import { configurationAiDot } from './aidot-reglages.js';
 import { creerLumieres, commanderLumiere, DEMO_LUMIERES, lampesPourEnergie } from './lumieres.js';
-import { creerFichesConteneurs, creerConteneurs, creerInventaireSupervision, creerListeDocker } from './docker.js';
+import { creerFichesConteneurs, creerConteneurs, creerInventaireSupervision, creerListeDocker, creerProxyDockerPartage } from './docker.js';
 import { sonderSmbSynology } from '../../supervision/synology.js';
 import { creerLecteurConnecte, creerLecteurInfrastructure, creerLecteurSynologySupervision, creerLecteurDockhandSupervision, DEMO_INFRASTRUCTURE } from './infrastructure.js';
 import { comparerSorties, creerLecteurServiceRiche, demoServiceRiche, sonarrRadarrDemo } from './services-riches.js';
@@ -123,6 +123,9 @@ function memoriser(charger, duree, journaliser, { perime = 0,
 export function creerSourcesPrivees({ env: envBrut = process.env, journal = console.log, appelerHttp, appelerDocker, coffre = null, releverLampes, lireFriseLampes, dossierDonnees, executerPlayStation } = {}) {
   // Les valeurs du coffre (saisies dans l'interface) passent avant le .env ; elles sont relues à chaque changement, sans redémarrage.
   const env = creerEnvironnementPrive(envBrut, coffre);
+  const proxyDocker = !appelerDocker && env.DOCKER_SOCKET && env.DOCKER_PROXY_PARTAGE === '1'
+    ? creerProxyDockerPartage(env.DOCKER_SOCKET, journal) : null;
+  appelerDocker ??= proxyDocker?.appeler;
   const inventaire = creerInventaireSupervision(env.DOCKER_SOCKET, appelerDocker);
   const listeDocker = creerListeDocker(env.DOCKER_SOCKET, appelerDocker);
   const fichesConteneurs = creerFichesConteneurs(env.DOCKER_SOCKET, appelerDocker, Date.now, listeDocker);
@@ -358,7 +361,7 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
   function lampesCourantes() {
     const version = coffre?.version() ?? 0;
     if (sourcesLampes?.version !== version) {
-      const hue = creerHue(env, appelerHttp);
+      const hue = creerHue(env, appelerHttp, { journal });
       const enregistree = configurationAiDot(coffre);
       const envLumieres = new Proxy(env, { get(cible, cle) {
         if (cle === 'AIDOT_ADRESSES' && enregistree.adresses) return JSON.stringify(enregistree.adresses);
@@ -449,6 +452,8 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
     return { appareils, lampes, dateLampes };
   };
   return {
+    demarrerDocker: proxyDocker?.demarrer,
+    arreterDocker: proxyDocker?.arreter,
     demarrerEnedis: () => planificateurEnedis.demarrer(),
     arreterEnedis: () => planificateurEnedis.arreter(),
     lireEtatNatif, lireServiceRiche, lireSorties, lireCalendrier,
@@ -470,10 +475,11 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
     async lire(nom, arg) {
       if (nom === 'sorties') return lireSorties(arg);
       if (nom === 'actualites') return lireActualites();
-      if (nom === 'conteneur-detail') return fichesConteneurs.detail(arg);
-      if (nom === 'conteneurs-resume') return resumeConteneurs();
+      if (nom === 'conteneur-detail') { await proxyDocker?.verifier(); return fichesConteneurs.detail(arg); }
+      if (nom === 'conteneurs-resume') { await proxyDocker?.verifier(); return resumeConteneurs(); }
       if (nom === 'conteneurs') {
         if (!conteneurs) return { demo: true, elements: DEMO_CONTENEURS };
+        await proxyDocker?.verifier();
         return { demo: false, ...await conteneurs() };
       }
       if (nom === 'service' && Object.hasOwn(DEMO_SERVICES, arg)) {
@@ -493,7 +499,7 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
       }
       if (nom === 'autoriser-freebox') return autoriserFreebox();
       if (nom === 'autoriser-xbox') return autoriserXbox();
-      if (nom === 'appairer-hue') return { etat: await appairerHue(env, coffre) };
+      if (nom === 'appairer-hue') return { etat: await appairerHue(env, coffre, undefined, { journal }) };
       if (nom === 'camera') {
         const camera = cameras.get(arg ?? 'chambre');
         if (!camera) throw Object.assign(new Error('Caméra non configurée'), { statut: 404 });

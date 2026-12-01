@@ -32,11 +32,18 @@ Le Résumé montre les mesures et les consignes thermiques lorsqu’elles sont t
 
 Pour désactiver l’application, ajouter `atelier3d` à `MODULES_DESACTIVES`. Pour une construction sans Atelier 3D, omettre son dossier avant la construction de l’image. L’application devient indisponible dans la Bibliothèque et ses routes privées sont retirées. Une icône native placée précédemment reste masquée tant que le module est absent.
 
+## Mettre une impression en pause
+
+L’Atelier est en lecture seule par défaut pour les actions sur l’imprimante. Pour activer la pause, configurer `ATELIER3D_COMMANDES=1` dans l’environnement de l’instance privée puis redémarrer cette instance. Avec le Compose fourni, définir la valeur dans l’environnement transmis à Compose. Une valeur différente de `1` retire les commandes. Une session administrateur réelle est requise.
+
+Le bouton **Mettre en pause** apparaît pendant une impression dont le relevé est récent. La confirmation indique la Kobra sélectionnée. L’autorisation est liée à cette tâche et expire après une minute. Le lecteur vérifie de nouveau le détail Cloud avant d’envoyer l’ordre. Le **Journal des commandes** indique si la demande a été reçue par Anycubic, a été écartée, ou a un résultat incertain. La machine confirme son passage en pause par son état dans le suivi. En cas de réponse ambiguë, l’Atelier laisse le résultat incertain et ne renvoie pas l’ordre automatiquement.
+
 ## Fonctions de l’atelier historique
 
 | Fonction historique | Dans cette version |
 | --- | --- |
 | Résumé et état de l’imprimante | Kobra S1 sélectionnée, état, buse et plateau. Pendant une impression, le résumé affiche la progression, le temps restant estimé et les couches lorsqu’Anycubic les communique. Une source limitée au catalogue est signalée. |
+| Commandes de suivi | Mise en pause après activation et confirmation. |
 | ACE et filaments | Boîtiers distincts, température, humidité et état de séchage lorsqu’il est transmis. Chaque emplacement remonte sa matière, ses couleurs et le pourcentage ACE 2 Pro qualifié. Un emplacement explicitement vide masque les attributs de la bobine retirée. |
 | Association du compte | Dans l’Atelier privé, avec réutilisation du compte historique et renouvellement côté serveur. |
 | Parc et mur | Sélection d’une Kobra S1 parmi les modèles compatibles du catalogue, dans les Réglages. |
