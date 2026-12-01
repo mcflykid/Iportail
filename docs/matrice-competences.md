@@ -2,6 +2,8 @@
 
 Référence issue de l’inventaire « Iportail — État des lieux et plan de réorganisation », relue sur la base de travail qui intègre #96 et #97. Les références sont des fichiers découverts par `npm test`. La comparaison des identifiants de référence, des manifestes et des fichiers de test se lance aussi avec `node --test test/competences.test.js`.
 
+Pour une construction qui omet volontairement une application, déclarer son identifiant dans `MODULES_DESACTIVES`. Le contrôle conserve la ligne dans la matrice et accepte l’absence du manifeste et des tests propres au dossier omis. Les tests d’un module livré restent exigés même si son exécution est désactivée.
+
 La couverture indiquée repose sur des simulations ou des tests de logique. Pour les recettes visuelles facultatives, lancer par exemple `sh /tmp/iportail-lourd.sh env PLAYWRIGHT_MODULE=/chemin/vers/playwright/index.mjs node test/widgets-variantes-rendu.mjs`. Les vérifications Safari, appareils, NAS, box, consoles et services connectés demandent une recette distincte. Les tests Python de l’Atelier 3D se lancent avec la commande de son README.
 
 ## Applications
