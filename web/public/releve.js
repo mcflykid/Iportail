@@ -5,7 +5,7 @@ import { el, RELEVE } from './dom.js';
 // de la dernière collecte (en-têtes X-Releve-*). Le cycle retenu est le plus long entre celui de la source et le
 // rythme d'actualisation du navigateur : un widget lu toutes les 60 s ne paraît pas périmé à 45 s.
 // - jusqu'à 2 cycles : relevé frais, la donnée passe telle quelle ;
-// - au-delà de 2 cycles : état « périmé » et mention « Relevé de il y a X » ;
+// - au-delà de 2 cycles : état « périmé » et mention « Périmé · relevé de il y a X » ;
 // - au-delà de 3 cycles : état « inconnu » ;
 // - dernière collecte en échec : signalé tout de suite, quel que soit l'âge (état « inconnu » pour le widget).
 // Un `etat: 'ok'` n'est donc jamais transmis au widget au-delà de 2 cycles : jamais de pastille verte périmée.
@@ -47,7 +47,7 @@ export function texteReleve(info, maintenant = Date.now(), { court = false } = {
   const depuis = 'relevé de il y a ' + duree;
   if (info.etat === 'echec') return court ? 'Échec · il y a ' + duree : 'Échec de collecte · ' + depuis;
   if (info.etat === 'inconnu') return court ? 'Inconnu · il y a ' + duree : 'État inconnu · ' + depuis;
-  return court ? 'Périmé · il y a ' + duree : 'Relevé de il y a ' + duree;
+  return court ? 'Périmé · il y a ' + duree : 'Périmé · ' + depuis;
 }
 
 // Mention posée directement dans la carte du widget (ou le panneau qui surveille la source). Elle disparaît dès
