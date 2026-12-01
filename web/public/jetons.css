@@ -31,6 +31,7 @@
   /* Rayons par rôle de surface. */
   --rayon-commande: 12px; --rayon-groupe: 20px; --rayon-widget: 27px; --rayon-fenetre: 28px;
   --rayon-feuille: 28px; --rayon-dock: 32px; --rayon-pilule: 999px;
+  --rayon-icone-app: 23%;   /* gabarit des icônes d’app : tuiles, et mini-icônes des en-têtes de widgets */
 
   /* Matières : voile d’arrière-plan, commande flottante, surface du portail. */
   --verre-voile: blur(7px);
