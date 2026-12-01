@@ -98,6 +98,20 @@ test('pause, reprise et arrêt se partagent la fréquence et la confirmation lie
   await assert.rejects(() => controle.executer(reprise, session), { code: 'frequence_limitee' });
   avancer(6000);
   const { jeton: arret } = await controle.preparer('arreter', session);
-  assert.equal(await controle.executer(arret, session), 'acceptee');
+  assert.equal(await controle.executer(arret, session, 'ARRÊTER'), 'acceptee');
   assert.deepEqual(transmissions.map(({action}) => action), ['pause', 'arreter']);
+});
+
+test('un arrêt sans saisie exacte ne touche ni au journal ni au transport', async () => {
+  const { controle, journal, transmissions } = fixture();
+  for (const saisie of [undefined, 'ARRETER', 'ARRÊTER ']) {
+    const { jeton } = await controle.preparer('arreter', session);
+    await assert.rejects(() => controle.executer(jeton, session, saisie), { code: 'confirmation_invalide' });
+    await assert.rejects(() => controle.executer(jeton, session, 'ARRÊTER'), { code: 'confirmation_invalide' });
+  }
+  assert.deepEqual(journal, []);
+  assert.deepEqual(transmissions, []);
+  const { jeton } = await controle.preparer('arreter', session);
+  assert.equal(await controle.executer(jeton, session, 'ARRÊTER'), 'acceptee');
+  assert.equal(transmissions.length, 1);
 });

@@ -196,9 +196,10 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
         return repondreJson(res, 200, await commandes.preparer(PREPARATIONS.get(action), sessionId), cache);
       }
       const corps = await lireJson(req, 128);
-      if (!corps || Object.keys(corps).length !== 1 || typeof corps.jeton !== 'string'
-          || !/^[a-f0-9]{32}$/.test(corps.jeton)) return repondreErreur(res, 400);
-      return repondreJson(res, 200, { resultat: await commandes.executer(corps.jeton, sessionId) }, cache);
+      if (!corps || Object.keys(corps).some(cle => cle !== 'jeton' && cle !== 'saisie')
+          || typeof corps.jeton !== 'string' || !/^[a-f0-9]{32}$/.test(corps.jeton)
+          || (Object.hasOwn(corps, 'saisie') && corps.saisie !== 'ARRÊTER')) return repondreErreur(res, 400);
+      return repondreJson(res, 200, { resultat: await commandes.executer(corps.jeton, sessionId, corps.saisie) }, cache);
     } finally { ecritures--; }
   }
 

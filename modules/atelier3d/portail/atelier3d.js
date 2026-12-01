@@ -227,10 +227,22 @@ export function ouvrirApp({ source, autorise }) {
   const titreConfirmation = el('h1', { id: 'atelier3d-titre-commande' });
   const nomCommande = el('p', { id: 'atelier3d-cible-commande' });
   const confirmer = el('button', { type: 'submit', value: 'confirmer' });
+  const saisieArret = el('input', { id: 'atelier3d-saisie-arret', type: 'text',
+    autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false' });
+  const etapeArret = el('div', { classe: 'atelier3d-saisie-arret', hidden: true },
+    el('label', { for: saisieArret.id, texte: 'Saisissez ARRÊTER. Cette impression ne pourra pas reprendre.' }), saisieArret);
+  const formulaireCommande = el('form', { method: 'dialog' }, etapeArret,
+    el('div', { classe: 'atelier3d-actions' },
+      el('button', { type: 'submit', value: 'annuler', autofocus: true, texte: 'Annuler' }), confirmer));
   const confirmation = el('dialog', { classe: 'atelier3d-confirmation atelier3d-carte',
     'aria-labelledby': titreConfirmation.id, 'aria-describedby': nomCommande.id }, titreConfirmation, nomCommande,
-    el('form', { method: 'dialog', classe: 'atelier3d-actions' },
-      el('button', { type: 'submit', value: 'annuler', autofocus: true, texte: 'Annuler' }), confirmer));
+    formulaireCommande);
+  saisieArret.addEventListener('input', () => { confirmer.disabled = saisieArret.value !== 'ARRÊTER'; });
+  formulaireCommande.addEventListener('submit', event => {
+    if (!etapeArret.hidden && event.submitter !== confirmer) {
+      if (event.submitter?.value !== 'annuler') event.preventDefault();
+    } else if (!etapeArret.hidden && saisieArret.value !== 'ARRÊTER') event.preventDefault();
+  });
   const titreHistorique = el('h2', { id: 'atelier3d-titre-historique', tabindex: '-1', texte: 'Historique des impressions' });
   const statutHistorique = el('p', { role: 'status' });
   const liste = el('ul', { classe: 'atelier3d-impressions' });
@@ -357,6 +369,9 @@ export function ouvrirApp({ source, autorise }) {
       titreConfirmation.textContent = spec.question;
       confirmer.textContent = spec.confirmer;
       confirmer.classList.toggle('atelier3d-arret', action === 'arreter');
+      etapeArret.hidden = action !== 'arreter';
+      saisieArret.value = '';
+      confirmer.disabled = !etapeArret.hidden;
       nomCommande.textContent = dernier.imprimantes?.find(machine => machine.id === imprimante)?.nom ?? 'Kobra S1';
       bouton.focus({ preventScroll: true });
       confirmation.showModal();
@@ -367,10 +382,15 @@ export function ouvrirApp({ source, autorise }) {
     ticketCommande = null;
     const choix = confirmation.returnValue;
     confirmation.returnValue = '';
+    const saisie = saisieArret.value;
+    saisieArret.value = '';
     if (choix !== 'confirmer' || !ticket || !visible || !autorise() || ticket.imprimante !== dernier?.imprimante) return;
+    if (ticket.action === 'arreter' && saisie !== 'ARRÊTER') return;
     indiquerOperation(true);
     retourCommande.textContent = 'Envoi de la demande…';
-    const r = await api('prive/atelier3d/commandes/confirmer', { method: 'POST', corps: { jeton: ticket.jeton } });
+    const corps = { jeton: ticket.jeton };
+    if (ticket.action === 'arreter') corps.saisie = saisie;
+    const r = await api('prive/atelier3d/commandes/confirmer', { method: 'POST', corps });
     indiquerOperation(false);
     if (!visible || !autorise()) return;
     if (r.donnees?.resultat === 'acceptee') retourCommande.textContent = 'Demande de ' + { pause: 'pause', reprise: 'reprise', arreter: 'fin d’impression' }[ticket.action] + ' reçue par Anycubic.';

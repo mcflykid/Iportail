@@ -54,7 +54,13 @@ body.sombre .atelier3d-fenetre, body.sombre .atelier3d-confirmation {
   color: var(--atelier3d-accent);
   background: var(--atelier3d-accent-fond);
 }
-.atelier3d-confirmation button.atelier3d-arret { color: var(--ios-rouge-texte, #b4271e); }
+.atelier3d-confirmation button.atelier3d-arret {
+  color: var(--ios-rouge-texte, #b4271e);
+  border-color: currentColor;
+  background: transparent;
+}
+.atelier3d-saisie-arret:not([hidden]) { display: grid; gap: .4rem; margin-block-end: 1rem; }
+.atelier3d-saisie-arret input { box-sizing: border-box; inline-size: 100%; min-block-size: 2.75rem; font: inherit; }
 .atelier3d-confirmation button:focus-visible { outline: 2px solid var(--atelier3d-accent); outline-offset: 2px; }
 .atelier3d-lecture { color: var(--ios-secondaire); font-size: .875rem; }
 .atelier3d-lecture:empty { display: none; }

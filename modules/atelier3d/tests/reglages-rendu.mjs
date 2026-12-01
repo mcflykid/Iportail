@@ -109,7 +109,8 @@ try {
             return route.fulfill({ json: { jeton: 'd'.repeat(32), imprimante: id } });
           }
           if (action === 'commandes/confirmer') {
-            assert.deepEqual(corps, { jeton: 'd'.repeat(32) });
+            assert.deepEqual(corps, preparerCommande === 'arreter'
+              ? { jeton: 'd'.repeat(32), saisie: 'ARRÊTER' } : { jeton: 'd'.repeat(32) });
             if (bloquerJournal) return route.fulfill({ status: 503, json: { erreur: 'journal_indisponible' } });
             phaseCommande = { pause: 'en_pause', reprise: 'en_cours', arreter: 'arretee' }[preparerCommande];
             journalCommandes.unshift({ action: preparerCommande, date: Date.parse(maintenant), resultat: 'acceptee' });
@@ -289,7 +290,17 @@ try {
         await activer(page.getByRole('button', { name: 'Arrêter', exact: true }));
         const arret = page.getByRole('dialog', { name: 'Arrêter l’impression ?' });
         await arret.getByText('Kobra S1 · 1', { exact: true }).waitFor();
-        await activer(arret.getByRole('button', { name: 'Confirmer l’arrêt' }));
+        const confirmerArret = arret.getByRole('button', { name: 'Confirmer l’arrêt' });
+        const saisieArret = arret.getByLabel(/Saisissez ARRÊTER/);
+        const avantArret = ecritures.filter(([a]) => a === 'commandes/confirmer').length;
+        assert.equal(await arret.getByRole('button', { name: 'Annuler' }).evaluate(n => n === document.activeElement), true);
+        assert.equal(await confirmerArret.isDisabled(), true);
+        await saisieArret.fill('ARRETER');
+        assert.equal(await confirmerArret.isDisabled(), true);
+        assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, avantArret);
+        await saisieArret.fill('ARRÊTER');
+        assert.equal(await confirmerArret.isEnabled(), true);
+        await activer(confirmerArret);
         await page.getByText('Arrêt · Reçue par Anycubic', { exact: true }).waitFor();
         await boutonPause.waitFor({ state: 'hidden' });
         const ouvrirHistorique = page.getByRole('button', { name: 'Historique', exact: true });
