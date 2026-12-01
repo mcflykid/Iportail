@@ -1,3 +1,4 @@
+import { choixRythmeWidgets } from '/app/rafraichissement.js';
 import { journalConnexions } from './journal-connexions.js';
 import { PALIERS_ZOOM, appliquerZoomEcran, controleTailleTexte, libelleTailleTexte, memoriserAccessibilite, optionAccessibilite, zoomEcran } from '/app/accessibilite.js';
 import { peindreApercuFond } from '/app/affichage.js';
@@ -716,6 +717,9 @@ export function creerFenetre(ctx) {
       };
       return [
         reglagesIcones(r),
+        groupe('Widgets', [el('label', { classe: 'ios-ligne' },
+          el('span', { texte: 'Rythme d’actualisation' }), choixRythmeWidgets())],
+        'Certaines sources se mettent à jour moins souvent. Ce réglage s’applique à ce navigateur.'),
         groupe('Nouvelles apps téléchargées', [
           destination('Sur l’écran d’accueil', false), destination('Bibliothèque d’apps seulement', true),
         ], 'Les nouvelles apps apparaissent dans la bibliothèque. Choisissez si elles sont aussi placées sur la page d’accueil actuelle.'),

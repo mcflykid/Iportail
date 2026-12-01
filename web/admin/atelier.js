@@ -3,7 +3,7 @@
 import { fabriquerWidget } from '/app/widgets.js';
 import { TAILLES_AUTORISEES, NOMS_TYPES, libelleTaille } from './editeur.js';
 import { FORMATS_SERVICES } from '/app/services-modele.js';
-import { el } from '/app/dom.js';
+import { creerGroupeMinuteurs, el } from '/app/dom.js';
 
 // Réglages de démonstration par type (sinon aucun réglage).
 const CONFIG = {
@@ -34,7 +34,9 @@ const boutonSombre = el('button', { type: 'button', texte: 'Sombre', 'aria-press
 boutonSombre.addEventListener('click', () => { sombre = !sombre; document.body.classList.toggle('sombre', sombre); boutonSombre.setAttribute('aria-pressed', String(sombre)); });
 barre.append(el('h1', { texte: 'Atelier des widgets' }), champ, ...boutonsEchelle, boutonSombre);
 
+const minuteurs = creerGroupeMinuteurs();
 function dessiner() {
+  minuteurs.arreter();
   const types = Object.entries(TAILLES_AUTORISEES).map(([type, tailles]) => ({
     id: type, type, nom: NOMS_TYPES[type] || type, tailles, config: CONFIG[type],
   }));
@@ -42,7 +44,7 @@ function dessiner() {
     types.push({ id: service, type: 'prive-conteneur', nom, tailles: FORMATS_SERVICES[service],
       config: { conteneur: service === 'cloudflared' ? 'cloudflare' : service, service } });
   }
-  corps.replaceChildren(...types.filter(({ id, nom }) => !filtre || nom.toLowerCase().includes(filtre) || id.includes(filtre))
+  const cartes = minuteurs.construire(() => types.filter(({ id, nom }) => !filtre || nom.toLowerCase().includes(filtre) || id.includes(filtre))
     .map(({ id, type, nom, tailles, config }) =>
       el('section', { classe: 'atelier-type' }, el('h2', { texte: nom + ' · ' + id }),
       el('div', { classe: 'atelier-tailles' }, ...tailles.map(([w, h]) => {
@@ -55,5 +57,6 @@ function dessiner() {
         if (noeud) cadre.append(noeud); else cadre.append(el('p', { texte: 'Indisponible ici' }));
         return el('div', { classe: 'atelier-taille' }, cadre, el('small', { texte: `${libelleTaille(w, h)} · ${w}×${h}` }));
       })))));
+  corps.replaceChildren(...cartes);
 }
 dessiner();

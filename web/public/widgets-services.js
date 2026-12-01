@@ -1,4 +1,5 @@
-import { el, iconeMono, planifier } from './dom.js';
+import { surveillerSource } from './rafraichissement.js';
+import { el, iconeMono } from './dom.js';
 
 const ETATS = {
   ok: ['vert', 'En service'], attention: ['orange', 'À surveiller'],
@@ -26,6 +27,7 @@ function carteRiche(w, { w: largeur, h }, classe, icone, docker) {
   const noeud = el('article', { classe: 'carte prive-carte conteneur carte-riche ' + classe + dimensions
     + (docker ? ' avec-mesures-conteneur' : '') },
     el('header', {}, el('h3', {}, icone, texteLigne('span', w.label)), resume), docker?.grille, corps, docker?.pastille);   // CPU, RAM, RX, TX sur la première ligne, puis les valeurs du service
+  docker?.suivre(noeud);
   const remplir = (donnees, contenu) => {
     resume.textContent = donnees.demo ? 'démonstration' : '';
     corps.replaceChildren(contenu);
@@ -127,12 +129,15 @@ export function carteServiceRiche(w, it, outils, exemple) {
   };
   if (exemple) { afficher(exemple); return carte.noeud; }
   const format = (sonarr || (nom === 'seerr' ? petit : it.h < 4)) ? 'compact' : 'complet';
-  async function maj() {
+  async function maj(lire) {
     if (carte.corps.matches(':focus-within')) return;
-    try { afficher(await outils.lire('/admin/api/prive/service-riche/' + nom + '?format=' + format, 20_000)); }
-    catch { if (compteursSonarr) afficher({}); else carte.remplir({}, message(INDISPONIBLE)); }
+    try { afficher(await lire()); }
+    catch {
+      if (compteursSonarr) afficher({});
+      else carte.remplir({}, message(INDISPONIBLE));
+    }
   }
-  maj(); planifier(maj, 5_000);   // aligné sur le cache serveur de 5 s (25/11/2026)
+  surveillerSource(carte.noeud, '/admin/api/prive/service-riche/' + nom + '?format=' + format, maj);
   return carte.noeud;
 }
 
@@ -170,11 +175,11 @@ export function carteServiceMoyen(w, it, outils, exemple) {
     planifierAjustement();
   };
   if (exemple) { afficher(exemple); return carte.noeud; }
-  async function maj() {
-    try { afficher(await outils.lire('/admin/api/prive/service/' + service, 20_000)); }
+  async function maj(lire) {
+    try { afficher(await lire()); }
     catch { carte.remplir({}, message(INDISPONIBLE)); }
   }
-  maj(); planifier(maj, 5_000);   // aligné sur le cache serveur de 5 s (25/11/2026)
+  surveillerSource(carte.noeud, '/admin/api/prive/service/' + service, maj);
   return carte.noeud;
 }
 
@@ -208,10 +213,10 @@ export function carteMachines(w, it, outils, exemple) {
   const afficher = (donnees) => carte.remplir(donnees, el('div', { classe: 'riches-machines' },
     donnees.machines.map((machine) => contenuMachine(machine, donnees.courbes?.[machine.id], it.h, outils))));
   if (exemple) { afficher(exemple); return carte.noeud; }
-  async function maj() {
-    try { afficher(await outils.lire('/admin/api/prive/machines?format=' + (it.h >= 4 ? 'complet' : 'compact'), 20_000)); }
+  async function maj(lire) {
+    try { afficher(await lire()); }
     catch { carte.remplir({}, message(INDISPONIBLE)); }
   }
-  maj(); planifier(maj, 60_000);
+  surveillerSource(carte.noeud, '/admin/api/prive/machines?format=' + (it.h >= 4 ? 'complet' : 'compact'), maj);
   return carte.noeud;
 }

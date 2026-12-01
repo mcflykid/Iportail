@@ -49,7 +49,9 @@ test('Résumé, Puissance et Coût restent lisibles aux trois formats, en clair 
           ? formats.filter(([id]) => ['resume-grand','puissance-grand','cout-moyen'].includes(id)) : formats;
         for (const [id,variante,w,h] of visibles) {
           const titre = id === 'cout-petit' ? 'Consommation de démonstration du logement' : 'Électricité';
-          const carte = carteEnedis(titre, {w,h}, {variante, lire: async () => donnees, maintenant: () => Date.parse('2026-11-28T12:00:00Z')});
+          // La planche mesure aussi les cartes hors écran avec les mêmes données fictives.
+          const carte = carteEnedis(titre, { w, h, apercu: true, exemple: donnees },
+            { variante, maintenant: () => Date.parse('2026-11-28T12:00:00Z') });
           carte.id = id;
           carte.style.width = w === 2 ? '172px' : '364px';
           carte.style.height = h === 2 ? '172px' : '364px';
