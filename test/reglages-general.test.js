@@ -1,0 +1,60 @@
+// Général (refonte, étape 3b) : Informations, Langue et région et Réinitialiser sur un seul panneau.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { chromium, temoinReglages } from './temoin-reglages.mjs';
+
+const TITRE = 'document.querySelector("#reglages .ios-titre-barre")?.textContent';
+const DEBORDE = `(() => { const c = document.querySelector('#reglages .ios-detail-contenu'); return c.scrollHeight - c.clientHeight; })()`;
+const LIGNES = `[...document.querySelectorAll('#reglages .ios-detail-contenu .ios-titre, #reglages .ios-detail-contenu label > span:first-child')].map((n) => n.textContent)`;
+const VERS = `[...document.querySelectorAll('#reglages .ios-detail-contenu [data-destination]')].map((n) => n.dataset.destination)`;
+
+test('Général réunit le portail, la langue et la région et la réinitialisation', { skip: !chromium }, async () => {
+  const temoin = await temoinReglages();
+  const { evaluer, ouvrir, attendre } = temoin;
+  try {
+    await ouvrir('general', 1180, 820);
+    await attendre(`${LIGNES}.includes('Version')`);   // les informations du portail arrivent après coup
+    const lignes = await evaluer(LIGNES);
+    for (const nom of ['Version', 'Inventaire', 'Utilisé par le dossier', 'Langue des formats', 'Fuseau horaire', 'Format 24 h',
+      'Premier jour de la semaine', 'Température', 'Réinitialiser la disposition publique', 'Mentions légales', 'Crédits']) {
+      assert.ok(lignes.includes(nom), `Général contient « ${nom} » (${lignes.join(', ')})`);
+    }
+    assert.deepEqual((await evaluer(VERS)).filter((d) => ['informations', 'langue', 'reinitialisation'].includes(d)), [],
+      'plus de sous-page Informations, Langue et région ni Réinitialiser');
+    assert.match(await evaluer(`[...document.querySelectorAll('#reglages .ios-pied')].map((p) => p.textContent).find((t) => t.startsWith('Exemple')) ?? ''`),
+      /^Exemple : /, 'l’exemple de format tient en une phrase');
+
+    // Mentions légales reste une sous-page de Général ; Retour y ramène avec le focus sur le lien.
+    await evaluer(`document.querySelector('#reglages [data-destination="mentions"]').click()`);
+    await attendre(`document.querySelector('#reglages .informations-titre-barre')?.textContent === 'Mentions légales'`);
+    assert.equal(await evaluer(`document.querySelector('#reglages .informations-retour').getAttribute('aria-label')`), 'Retour à Général');
+    await evaluer(`document.querySelector('#reglages .informations-retour').click()`);
+    await attendre(`${TITRE} === 'Général'`);
+    assert.equal(await evaluer('document.activeElement?.dataset.destination'), 'mentions', 'focus rendu au lien Mentions légales');
+
+    // Les anciens liens directs ouvrent Général.
+    for (const ancien of ['informations', 'langue', 'reinitialisation']) {
+      await ouvrir(ancien, 1180, 820);
+      assert.equal(await evaluer(TITRE), 'Général', `ouvrir('${ancien}')`);
+    }
+
+    // Sur téléphone, un ancien lien direct (« langue ») ouvre bien le panneau Général, pas la liste des rubriques.
+    for (const ancien of ['langue', 'informations', 'reinitialisation']) {
+      await ouvrir(ancien, 420, 900);
+      assert.ok(await evaluer(`(document.querySelector('#reglages select[aria-label="Fuseau horaire"]')?.getBoundingClientRect().width ?? 0) > 0`),
+        `ouvrir('${ancien}') sur téléphone montre Général`);
+    }
+
+    // Sans défilement aux trois formats, en clair et en sombre.
+    for (const [largeur, hauteur] of [[1180, 820], [820, 1180], [1440, 900]]) {
+      for (const sombre of [false, true]) {
+        await ouvrir('general', largeur, hauteur, sombre);
+        await attendre(`${LIGNES}.includes('Version')`);
+        assert.ok(await evaluer(DEBORDE) <= 1, `Général à ${largeur} × ${hauteur}${sombre ? ' sombre' : ''} : ${await evaluer(DEBORDE)} px de trop`);
+      }
+    }
+    assert.deepEqual([...temoin.erreurs], [], 'aucune erreur navigateur');
+  } finally {
+    await temoin.fermer();
+  }
+});
