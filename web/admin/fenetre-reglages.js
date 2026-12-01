@@ -1331,11 +1331,12 @@ export function creerFenetre(ctx) {
             setTimeout(() => URL.revokeObjectURL(adresse), 10_000);
             bilan.textContent = nombreValeurs(r.donnees.nombre) + ' dans le fichier. Conservez la phrase de passe séparément.';
           } else if (action === 'apercu') {
-            const { ajouts, identiques, conflits } = r.donnees;
+            const { ajouts, identiques, conflits, conserves } = r.donnees;
             if (!conflits.length) selection = r.donnees;
             bilan.textContent = [
               ajouts.length + ' à restaurer' + (ajouts.length ? ' (' + ajouts.join(', ') + ')' : ''),
               identiques.length + ' déjà présentes',
+              conserves?.length ? 'Le compte administrateur de cette installation est conservé' : '',
               conflits.length ? 'Import bloqué. Conflits (' + conflits.join(', ') + ')' : '',
             ].filter(Boolean).join('. ') + '.';
           } else {
