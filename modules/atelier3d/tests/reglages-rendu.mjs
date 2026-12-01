@@ -588,9 +588,12 @@ try {
         await detailCube.getByText('Durée entre début et fin', { exact: true }).waitFor();
         await detailCube.getByText('Durée estimée', { exact: true }).waitFor();
         const miniatureCube = detailCube.getByRole('img', { name: 'Aperçu du fichier d’impression' });
-        await miniatureCube.waitFor();
+        await miniatureCube.scrollIntoViewIfNeeded();
+        await page.waitForFunction(() => {
+          const image = document.querySelector('.atelier3d-fiche-historique img');
+          return image?.complete && image.naturalWidth === 1;
+        });
         await miniatureCube.evaluate(image => image.decode());
-        assert.equal(await miniatureCube.evaluate(image => image.naturalWidth), 1);
         assert.equal(await detailCube.getByRole('button', { name: 'Fermer' }).evaluate(n => n === document.activeElement), true);
         if (captures) await page.screenshot({path: join(captures, 'fiche-' + (process.env.MOTEUR ?? 'chromium') +
           '-' + width + '-' + theme + '.png')});
