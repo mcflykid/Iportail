@@ -116,7 +116,7 @@ export function creerApplication(opts = {}) {
     notifierAiDot(db, centre, evenement) {
       const { type, gravite, date } = evenement;
       const choix = choixNotification(stockage.lire().reglages, type, destinations, { gravite, date });
-      if (entreeAuCentre(choix)) centre.ajouter({ ...evenement, banniere: choix.banniere });
+      centre.ajouter({ ...evenement, banniere: choix.banniere, masquee: !entreeAuCentre(choix) });
       supervision.noterDiscord(db, evenement);
     },
     variablesAutorisees: portabiliteCoffre.VARIABLES_COFFRE, variablesVersionnees: ['AIRVPN_API_KEY'] });

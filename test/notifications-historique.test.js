@@ -2,6 +2,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { once } from 'node:events';
+import { Duplex } from 'node:stream';
 import * as centre from '../server/supervision/centre-notifications.js';
 
 const jour = Date.parse('2026-11-25T07:00:00+01:00');
@@ -62,5 +67,55 @@ test('une base existante gagne la colonne des entrées masquées sans perte', ()
     assert.equal(depot.lire(jour + 1).length, 1);
     for (let i = 0; i < 210; i++) depot.ajouter(raid(jour + 2 + i));
     assert.equal(db.prepare('SELECT count(*) AS n FROM centre_notifications').get().n, 211);
+  } finally { db.close(); }
+});
+
+async function application(t, options = {}) {
+  const { creerApplication } = await import('../server/index.js');
+  const dossier = await mkdtemp(join(tmpdir(), 'iportail-historique-notifications-'));
+  const app = creerApplication({ dossierDonnees: dossier, env: {}, journal() {}, ...options });
+  app.dossierTest = dossier;
+  t.after(async () => {
+    await app.supervision?.arreter();
+    await rm(dossier, { recursive: true, force: true });
+  });
+  return app;
+}
+
+// Le parseur et le routeur HTTP de production sont utilisés sur un flux local en mémoire.
+async function requete(serveur, chemin, { cookie, methode } = {}) {
+  const octets = [];
+  const socket = new Duplex({ read() {}, write(chunk, _encodage, suivant) { octets.push(chunk); suivant(); } });
+  Object.defineProperty(socket, 'remoteAddress', { value: '127.0.0.1' });
+  const fin = once(socket, 'finish');
+  serveur.emit('connection', socket);
+  const entetes = [`${methode ?? 'GET'} ${chemin} HTTP/1.1`, 'Host: localhost', 'Connection: close', 'Content-Length: 0'];
+  if (cookie) entetes.push('Cookie: ' + cookie);
+  socket.push(Buffer.from(entetes.join('\r\n') + '\r\n\r\n'));
+  await fin;
+  socket.destroy();
+  const [brut, texte] = Buffer.concat(octets).toString('utf8').split('\r\n\r\n');
+  return { statut: Number(brut.split(' ')[1]), entetes: brut, texte, json: texte ? JSON.parse(texte) : null };
+}
+
+test('une alerte coupée dans Réglages entre dans l’historique, masquée du volet', async (t) => {
+  let date = Date.parse('2026-11-25T10:00:00+01:00'), incident = false;
+  const app = await application(t, {
+    env: { SUPERVISION_ACTIVE: '1' },
+    horlogeSupervision: () => date,
+    mesurerSupervision: async () => ({ cpu: 50, memoire: 40, raidDegrades: Number(incident) }),
+  });
+  const d = structuredClone(app.stockage.lire());
+  d.reglages.alertesPortail.autoriser = false;
+  assert.equal(app.stockage.ecrire(d).ok, true);
+  app.supervision.demarrer();
+  await app.supervision.relever();
+  incident = true;
+  for (let i = 0; i < 2; i++) { date += 300_000; await app.supervision.relever(); }
+  assert.deepEqual(app.supervision.lireCentre().entrees, []);
+  const db = new DatabaseSync(join(app.dossierTest, 'supervision.sqlite'), { readOnly: true });
+  try {
+    const lignes = db.prepare('SELECT type, masquee FROM centre_notifications').all();
+    assert.deepEqual(lignes.map((l) => ({ ...l })), [{ type: 'raid', masquee: 1 }]);
   } finally { db.close(); }
 });
