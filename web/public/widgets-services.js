@@ -9,6 +9,7 @@ const dateAffichee = (date) => date ? dateCourte.format(new Date(date)) : '–';
 const texteLigne = (balise, texte, classe) => el(balise, { classe: 'riche-texte ' + (classe ?? ''), texte, title: texte });
 const message = (texte) => el('p', { classe: 'riche-message', role: 'status' }, texteLigne('span', texte));
 const INDISPONIBLE = 'Service indisponible';
+const COMPTEURS_SONARR = ['Recherché', 'Manquant', 'En attente', 'Séries'];
 
 export function dureeCourte(secondes) {
   if (!Number.isFinite(secondes)) return '–';
@@ -111,16 +112,25 @@ function contenuSeerr({ compteurs, demandes }, h, petit, outils) {
 
 export function carteServiceRiche(w, it, outils, exemple) {
   const nom = w.config.service, petit = it.w < 4;
-  const carte = carteRiche(w, it, 'carte-service-riche', outils.icone, outils.docker);
+  const sonarr = nom === 'sonarr';
+  const compteursSonarr = sonarr && !petit;
+  const carte = carteRiche(w, it, 'carte-service-riche' + (sonarr ? ' carte-sonarr' : ''), outils.icone, outils.docker);
   const afficherCompteurs = nom === 'prowlarr' || it.w === 4 && it.h === 2;
-  const afficher = (donnees) => carte.remplir(donnees, nom === 'seerr' ? contenuSeerr(donnees, it.h, petit, outils)
-    : contenuArr(donnees, nom, it.h, petit, outils, afficherCompteurs));
+  const afficher = (donnees) => {
+    if (compteursSonarr) {
+      const mesures = new Map(donnees.compteurs ?? []);
+      carte.remplir(donnees, tuiles(COMPTEURS_SONARR.map((libelle) => [libelle, mesures.get(libelle) ?? '—']), outils));
+    } else {
+      carte.remplir(donnees, nom === 'seerr' ? contenuSeerr(donnees, it.h, petit, outils)
+        : contenuArr(donnees, nom, it.h, petit, outils, afficherCompteurs));
+    }
+  };
   if (exemple) { afficher(exemple); return carte.noeud; }
-  const format = (nom === 'seerr' ? petit : it.h < 4) ? 'compact' : 'complet';
+  const format = (sonarr || (nom === 'seerr' ? petit : it.h < 4)) ? 'compact' : 'complet';
   async function maj() {
     if (carte.corps.matches(':focus-within')) return;
     try { afficher(await outils.lire('/admin/api/prive/service-riche/' + nom + '?format=' + format, 20_000)); }
-    catch { carte.remplir({}, message(INDISPONIBLE)); }
+    catch { if (compteursSonarr) afficher({}); else carte.remplir({}, message(INDISPONIBLE)); }
   }
   maj(); planifier(maj, 5_000);   // aligné sur le cache serveur de 5 s (25/11/2026)
   return carte.noeud;

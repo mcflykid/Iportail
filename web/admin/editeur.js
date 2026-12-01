@@ -6,7 +6,7 @@ import { FUSEAU_DEFAUT, NOMS_SERVEURS, VARIANTES_WIDGETS, VILLES_DEFAUT, variant
 import { widgetReservePrive } from '/app/widgets-visibilite.js';
 import { configPourVariante, tailleAdaptee, variantesDuWidget } from '/app/variantes-widgets.js';
 import { serviceSansDocker, FORMATS_MACHINES, FORMATS_SERVICES, SERVICES_PETIT_ET_MOYEN, formatsAppareil,
-  MESURES_WIDGET, MESURES_WIDGET_DEFAUT, SERVICES_DOCKER_SEUL, SERVICES_RETIRES_DU_PORTAIL, adresseLocale } from '/app/services-modele.js';
+  MESURES_WIDGET, MESURES_WIDGET_DEFAUT, SERVICES_DOCKER_SEUL, SERVICES_RETIRES_DU_PORTAIL, adresseLocale, modeReseauWidget } from '/app/services-modele.js';
 import { calculerPoussee, placementsValides } from './poussee.js';
 import { couleurDuGroupe, descriptionWidget } from './galerie-widgets.js';
 import { identifiantUnique as idUnique, placeDansCategorie as placePartagee, retirerAppDeLaDisposition } from './apps-modele.js';
@@ -1496,10 +1496,11 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
       const noms = [...new Set([...conteneursConnus, objet.config.conteneur])].sort();
       const ctn = optionsChoix(noms, objet.config.conteneur, (v) => v);
       const api_ = optionsChoix(['', ...SERVICES], objet.config.service || '', (v) => (v === '' ? 'Aucune (CPU, RAM, RX, TX seulement)' : ({ beszel: 'Beszel Hub', cloudflared: 'Tunnel Cloudflare', homeassistant: 'Home Assistant', crossseed: 'Cross-seed' })[v] || v));
-      const reseau = optionsChoix(['cumul', 'debit'], objet.config.reseau || 'cumul', (v) => (v === 'cumul' ? 'Cumul depuis le démarrage (comme Homepage)' : 'Débit instantané (Ko/s)'));
+      const reseau = optionsChoix(['cumul', 'debit'], modeReseauWidget(objet.config), (v) => (v === 'cumul' ? 'Cumul depuis le démarrage (comme Homepage)' : 'Débit instantané (Ko/s)'));
       contenu.push(champChoix('Conteneur', ctn), champChoix('API du service (infos supplémentaires)', api_), champChoix('RX / TX', reseau),
         el('p', { classe: 'muet', texte: 'Avec une API, le widget affiche en plus les mêmes informations que Homepage. Les clés restent sur le serveur : on choisit le service ici, on ne tape jamais de clé dans la page.' }));
-      extra = () => { objet.config = { conteneur: ctn.value, ...(api_.value ? { service: api_.value } : {}), ...(reseau.value === 'debit' ? { reseau: 'debit' } : {}) }; };
+      extra = () => { objet.config = { conteneur: ctn.value, ...(api_.value ? { service: api_.value } : {}),
+        ...(reseau.value === 'debit' || api_.value === 'sonarr' ? { reseau: reseau.value } : {}) }; };
     }
     if (type === 'widget' && ['prive-conteneur', 'prive-catalogue'].includes(objet.type)) {
       const { conteneur, service } = objet.config;

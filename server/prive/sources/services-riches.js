@@ -188,7 +188,7 @@ export function creerLecteurServiceRiche(nom, env, appeler, config) {
 }
 
 export const sonarrRadarrDemo = {
-  sonarr: [['Recherché', 7], ['En attente', 2], ['Séries', 87]],
+  sonarr: [['Recherché', 7], ['Manquant', 12], ['En attente', 2], ['Séries', 87]],
   radarr: [['Recherché', 3], ['Manquant', 6], ['En attente', 1], ['Films', 154]],
 };
 

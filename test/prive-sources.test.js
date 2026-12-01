@@ -191,7 +191,10 @@ test('les compteurs applicatifs sont lus par GET et seules les valeurs déclaré
       numberOfFailedGrabs: 1, numberOfFailedQueries: 2 }] },
     '/sonarr/api/v3/queue?page=1&pageSize=1': { totalRecords: 6 },
     '/sonarr/api/v3/wanted/missing?page=1&pageSize=1': { totalRecords: 9 },
-    '/sonarr/api/v3/series': [{ id: 1 }, { id: 2 }, { id: 3 }],
+    '/sonarr/api/v3/series': [
+      { id: 1, monitored: true, statistics: { totalEpisodeCount: 17, episodeCount: 17, episodeFileCount: 8 } },
+      { id: 2, monitored: false }, { id: 3, monitored: false },
+    ],
     '/radarr/api/v3/queue/status': { totalCount: 3 },
     '/radarr/api/v3/movie': [
       { monitored: true, hasFile: false, isAvailable: true },
@@ -210,7 +213,7 @@ test('les compteurs applicatifs sont lus par GET et seules les valeurs déclaré
     gluetun: valeurs(['IP publique', '192.0.2.2'],
       ['Région', 'Hollande-Septentrionale'], ['Pays', 'Pays-Bas']),
     prowlarr: valeurs(['Captures', 12], ['Requêtes', 34], ['Captures échouées', 1], ['Demandes échouées', 2]),
-    sonarr: valeurs(['Recherché', 9], ['En attente', 6], ['Séries', 3]),
+    sonarr: valeurs(['Recherché', 9], ['Manquant', 9], ['En attente', 6], ['Séries', 3]),
     radarr: valeurs(['Recherché', 1], ['Manquant', 2], ['En attente', 3], ['Films', 2]),
     seerr: valeurs(['En attente', 2], ['Validées', 8], ['Complétées', 7]),
     posterizarr: valeurs(['Affiches', 120], ['Saisons', 46]),

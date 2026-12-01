@@ -60,10 +60,51 @@ test('les formats Sonarr partagent les compteurs du lecteur simple, y compris le
     privees.lireServiceRiche('sonarr'),
     privees.lire('service', 'sonarr'),
   ]);
-  assert.deepEqual(compact.compteurs, [['Recherché', null], ['En attente', 0], ['Séries', 0]]);
+  assert.deepEqual(compact.compteurs, [['Recherché', null], ['Manquant', 0], ['En attente', 0], ['Séries', 0]]);
   assert.deepEqual(complet.compteurs, compact.compteurs);
   assert.deepEqual(simple.valeurs.map(({ libelle, valeur }) => [libelle, valeur]), compact.compteurs);
   assert.equal(appelsFile, 1);
+});
+
+test('Sonarr compte les épisodes surveillés sans fichier, même à venir ou sans date', async () => {
+  const consultees = [];
+  const privees = sources('sonarr', {
+    '/api/v3/wanted/missing': (u) => {
+      assert.equal(u.searchParams.get('pageSize'), '1');
+      return Response.json({ totalRecords: 1 });
+    },
+    '/api/v3/queue': { totalRecords: 4 },
+    '/api/v3/series': [
+      { id: 1, monitored: true, statistics: { totalEpisodeCount: 5, episodeFileCount: 1 } },
+      { id: 2, monitored: false },
+      { id: 3, monitored: true, statistics: { totalEpisodeCount: 5, episodeFileCount: 5 } },
+      { id: 4, monitored: true, statistics: { totalEpisodeCount: 4, episodeCount: 4, episodeFileCount: 3 } },
+    ],
+    '/api/v3/episode': (u) => {
+      consultees.push(u.searchParams.get('seriesId'));
+      return Response.json([
+        { monitored: true, hasFile: false, airDateUtc: '2000-01-01T00:00:00Z' },
+        { monitored: true, hasFile: false, airDateUtc: '2099-01-01T00:00:00Z' },
+        { monitored: true, hasFile: false },
+        { monitored: false, hasFile: false },
+        { monitored: true, hasFile: true },
+      ]);
+    },
+  });
+  const { compteurs } = await privees.lireServiceRiche('sonarr', { format: 'compact' });
+  assert.deepEqual(compteurs, [['Recherché', 1], ['Manquant', 4], ['En attente', 4], ['Séries', 4]]);
+  assert.deepEqual(consultees, ['1']);
+});
+
+test('Sonarr garde les trois autres mesures quand les épisodes sont illisibles', async () => {
+  const privees = sources('sonarr', {
+    '/api/v3/wanted/missing': { totalRecords: 3 },
+    '/api/v3/queue': { totalRecords: 0 },
+    '/api/v3/series': [{ id: 42, monitored: true }],
+    '/api/v3/episode': () => new Response(null, { status: 503 }),
+  });
+  const { compteurs } = await privees.lireServiceRiche('sonarr', { format: 'compact' });
+  assert.deepEqual(compteurs, [['Recherché', 3], ['Manquant', null], ['En attente', 0], ['Séries', 1]]);
 });
 
 test('la configuration Boutique de Radarr partage le résumé entre les formats', async () => {
@@ -246,6 +287,9 @@ test('la Boutique propose les formats prévus et une disposition ancienne conser
       assert.deepEqual(fiche.tailles, formats);
       assert.ok(fiche.apercuRiche);
     }
+    const sonarr = catalogue.find(({ id }) => id === 'sonarr').apercuRiche;
+    assert.deepEqual(sonarr.compteurs, [['Recherché', 7], ['Manquant', 12], ['En attente', 2], ['Séries', 87]]);
+    assert.ok(['cpu', 'memoire', 'rx', 'tx'].every((champ) => Number.isFinite(sonarr.conteneur[champ])));
     const brut = { version: 3, rev: 1, apps: {}, dock: [], widgets: {
       prowlarr: { type: 'prive-catalogue', label: 'Prowlarr', config: { service: 'prowlarr' } },
       cloudflare: { type: 'prive-conteneur', label: 'Cloudflare', config: { conteneur: 'cloudflare', service: 'cloudflare' } },
