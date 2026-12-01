@@ -37,3 +37,9 @@ Pour une supervision Docker facultative, Iportail doit lire exclusivement le soc
 ## Paramètres
 
 La [référence des variables d’environnement](variables-environnement.md) indique leur portée et leurs valeurs par défaut. L’image et les intégrations disponibles dépendent des modules livrés dans la copie du dépôt.
+
+## Lecture de Docker
+
+Le portail fonctionne sans accès à Docker. Pour activer les mesures et les fiches des conteneurs sur un hôte Linux, relever le GID de la socket du moteur avec `stat -c '%g' /var/run/docker.sock`, puis renseigner `DOCKER_SOCKET_GID`. Ajouter le fichier de composition du proxy au profil utilisé, par exemple `docker compose -f compose.yaml -f compose.docker.yaml up --build -d`.
+
+Monter la socket du moteur uniquement dans `proxy-docker`. Ce service sans réseau expose une seconde socket qui accepte la liste des conteneurs et des images, les statistiques ponctuelles et une inspection filtrée. Le portail vérifie que les réponses proviennent de ce protocole. Le montage en lecture seule d’une socket du moteur donne toujours les droits du moteur au processus qui l’ouvre. Réserver les deux volumes et le service proxy à cette installation.

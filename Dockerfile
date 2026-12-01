@@ -8,7 +8,7 @@ WORKDIR /sources
 RUN node /telecharger-sources-go2rtc.mjs \
     && tar -xzf /go2rtc-1.9.15.tar.gz --strip-components=1 \
     && echo '31d7520f98478f37e222a2adbbddc73bdd1ea61605b58790e27b00fe183f10b5  pkg/rtsp/client.go' | sha256sum -c - \
-    && node /corriger-go2rtc-rtsp.mjs pkg/rtsp/client.go
+    && node /corriger-go2rtc-rtsp.mjs pkg/rtsp/client.go pkg/tcp/dial.go
 
 # Index officiel Go commun à Linux amd64 et arm64. Construction classique de Docker.
 FROM golang:1.27-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS compilation-go2rtc
@@ -34,7 +34,7 @@ WORKDIR /app
 
 # Vérifie le module présent dans l’image sélectionnée, sans installer de paquet.
 RUN node -e "const db = new (require('node:sqlite').DatabaseSync)(':memory:'); db.close()" \
-    && mkdir -p /donnees && chown 1000:1000 /donnees
+    && mkdir -p /donnees /docker-lecture && chown 1000:1000 /donnees /docker-lecture
 
 COPY --from=compilation-go2rtc /go2rtc-portail /usr/local/bin/go2rtc-portail
 COPY --from=compilation-go2rtc /licences-go2rtc/ /usr/share/licenses/go2rtc/
@@ -42,7 +42,18 @@ COPY package.json ./
 COPY modules ./modules
 # Collection immuable des modules optionnels : le catalogue d’apps n’y ajoute rien, il enregistre seulement leur installation dans /donnees.
 COPY distribution ./distribution
+COPY outils/installer-apk-image.sh ./outils/
+COPY outils/verrous ./outils/verrous
 RUN for script in modules/*/installer-image.sh; do if [ -f "$script" ]; then sh "$script" || exit 1; fi; done
+# Inventaires comparables sur deux constructions d’une même architecture.
+RUN mkdir -p /usr/share/iportail/inventaires \
+    && apk info -v | LC_ALL=C sort > /usr/share/iportail/inventaires/alpine.txt \
+    && for module in appletv atelier3d playstation; do \
+      python="/opt/$module/bin/python"; \
+      if [ -x "$python" ]; then \
+        "$python" -m pip --disable-pip-version-check list --format=freeze > "/usr/share/iportail/inventaires/$module.txt" || exit 1; \
+      fi; \
+    done
 COPY server ./server
 COPY web ./web
 COPY assets ./assets

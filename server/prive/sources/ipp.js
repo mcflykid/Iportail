@@ -1,8 +1,10 @@
+import { texteAppareil } from './appareils-riches.js';
+import { creerTransportPrive } from './destinations.js';
 import { lireHPLEDM } from './hp-ledm.js';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { lireOctetsNatifs, adresseNative } from './natif-http.js';
 
-const ATTRIBUTS = ['printer-state', 'printer-state-reasons', 'marker-names', 'marker-levels', 'marker-colors', 'printer-up-time', 'printer-impressions-completed'];
+const ATTRIBUTS = ['printer-state', 'printer-state-reasons', 'printer-make-and-model', 'marker-names', 'marker-levels', 'marker-colors', 'printer-up-time', 'printer-impressions-completed'];
 const ETATS = { 3: 'Au repos', 4: 'Impression', 5: 'Arrêtée' };
 // Une HP ignore parfois « requested-attributes » et renvoie tout (une dizaine de Kio) : marge large.
 const LIMITE = 256 * 1024;
@@ -107,9 +109,11 @@ export function lireDernierReleve(fichier) {
   } catch { return null; }
 }
 
-export function creerImprimanteIPP(env, appelerBrut = fetch, horloge = Date.now, { fichier } = {}) {
+export function creerImprimanteIPP(env, appelerBrut, horloge = Date.now, { fichier } = {}) {
   if (!env.IMPRIMANTE_URL) return null;
-  const appeler = appelerAvecEtiquette(appelerBrut);
+  const base = adresseNative(env.IMPRIMANTE_URL);
+  if (!base.port) base.port = '631';
+  const appeler = appelerAvecEtiquette(appelerBrut ?? creerTransportPrive(base));
   let candidatMemorise = null;
   let dernier = lireDernierReleve(fichier);   // dernier relevé réussi : { noir, couleur, date }
   function memoriserEncre(noir, couleur) {
@@ -126,15 +130,13 @@ export function creerImprimanteIPP(env, appelerBrut = fetch, horloge = Date.now,
     // Le choix reste limité à la même imprimante, déclarée comme HP dans la configuration privée.
     if (env.HP_DESKJET_URL && adresseNative(env.HP_DESKJET_URL).hostname === adresseNative(env.IMPRIMANTE_URL).hostname) {
       try {
-        const hp = await lireHPLEDM(env.HP_DESKJET_URL, appelerBrut);
+        const hp = await lireHPLEDM(env.HP_DESKJET_URL, appelerBrut ?? creerTransportPrive(env.HP_DESKJET_URL));
         memoriserEncre(hp.noir, hp.couleur);
         return [['État', hp.etat], niveauPourcent('Encre N.', hp.noir),
           niveauPourcent('Encre coul', hp.couleur), ['Connexion', 'En ligne'],
           ...(hp.pages !== null ? [['Impressions', hp.pages]] : [])];
       } catch { /* Les autres firmwares HP peuvent encore répondre en IPP. */ }
     }
-    const base = adresseNative(env.IMPRIMANTE_URL);
-    if (!base.port) base.port = '631';
     const schema = base.protocol === 'https:' ? 'ipps://' : 'ipp://';
     // La HP DeskJet 2700 répond à l'IPP sur « / » (et ne répond pas sur /ipp/print) ; d'autres modèles font l'inverse.
     // Chaque essai associe un chemin HTTP à l'adresse d'imprimante (« printer-uri ») annoncée dans la requête : une HP qui reçoit
@@ -172,9 +174,11 @@ export function creerImprimanteIPP(env, appelerBrut = fetch, horloge = Date.now,
     memoriserEncre(noir, couleur);
     const raisons = (donnees['printer-state-reasons'] ?? []).map((r) => String(r).replace(/-(?:warning|report|error)$/, ''));
     const pages = donnees['printer-impressions-completed']?.[0];
+    const modele = texteAppareil(donnees['printer-make-and-model']?.[0]);
     return [['État', ETATS[donnees['printer-state']?.[0]] ?? 'Inconnu'],
       niveauPourcent('Encre N.', noir), niveauPourcent('Encre coul', couleur),
       ['Connexion', 'En ligne'],
+      ...(modele ? [['Modèle', modele]] : []),
       ...(raisons.includes('media-empty') ? [['Bac', 'Vide']] : raisons.includes('media-needed') ? [['Bac', 'Papier requis']] : []),
       ...(raisons.includes('media-jam') ? [['Papier', 'Bourrage']] : []),
       ...(raisons.includes('marker-supply-empty') ? [['Consommables', 'Épuisés']] : raisons.includes('marker-supply-low') ? [['Consommables', 'Niveau bas']] : []),

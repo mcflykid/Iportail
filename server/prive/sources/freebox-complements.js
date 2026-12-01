@@ -25,17 +25,19 @@ export function systemeFreebox(r) {
   });
 }
 
+const NUMERO_PORT = /^[1-9]\d{0,3}$/;
+
 export function relevesPortsFreebox(r) {
   const ports = new Map();
-  for (const p of listeFreebox(r, 12)) {
-    const id = typeof p.id === 'string' && /^[1-8]$/.test(p.id) ? Number(p.id) : p.id;
-    if (Number.isInteger(id) && id >= 1 && id <= 8 && !ports.has(id)) ports.set(id, { ...p, id });
+  for (const p of listeFreebox(r, 160)) {
+    const id = typeof p.id === 'string' && NUMERO_PORT.test(p.id) ? Number(p.id) : p.id;
+    if (Number.isInteger(id) && id >= 1 && id <= 9999 && !ports.has(id)) ports.set(id, { ...p, id });
   }
   return [...ports.values()].sort((a, b) => a.id - b.id);
 }
 
 export function lirePortsAgregation(v) {
-  if (typeof v !== 'string' || v.length > 16 || !/^\s*[1-8]\s*,\s*[1-8]\s*$/.test(v)) return [];
+  if (typeof v !== 'string' || v.length > 16 || !/^\s*[1-9]\d{0,3}\s*,\s*[1-9]\d{0,3}\s*$/.test(v)) return [];
   const numeros = v.split(',').map(Number).sort((a, b) => a - b);
   return numeros[0] !== numeros[1] ? numeros : [];
 }

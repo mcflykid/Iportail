@@ -20,6 +20,7 @@ const entier = (v, max) => {
 const vitesse = (v) => entier(v, 100_000);
 const signal = (v) => typeof v === 'number' && v >= -130 && v < 0 ? v : null;
 const port = (v) => entier(v, 9999);
+const LIMITE_PORTS_SWITCH = 160;
 const date = (v) => Number.isSafeInteger(v) && v > 0 && v < 4_102_444_800 ? v * 1000 : null;
 const estBond = (i) => /^(?:ovs_)?bond\d{1,2}$/i.test(i?.identifiant ?? '');
 const idAppareil = (identite) => createHash('sha256').update(identite).digest('hex').slice(0, 32);
@@ -46,7 +47,7 @@ function adresseFixe(v) {
 
 export function profilsReseau(env, cameras, adressesLampes) {
   const profils = [
-    ['netgear', 'Netgear GS308E', 'switch', env.NETGEAR_URL, true],
+    ['netgear', texteAppareil(env.NETGEAR_NOM) ?? 'Commutateur', 'switch', env.NETGEAR_URL, true],
     ['synology', 'Synology', 'nas', env.SYNOLOGY_URL, true],
     ['hue', 'Pont Philips Hue', 'domotique', env.HUE_URL, false],
     ['appletv', 'Apple TV', 'appletv', env.APPLETV_ADRESSE || env.APPLETV_HOTE, false],
@@ -173,7 +174,12 @@ export function construireReseau({ hotes, box = {}, connexion, portsBox, portsSw
   ports.forEach(p => portBox(p.id));
   const portReleve = (n) => portsReseau.has(n) ? n : null;
 
-  const donneesSwitch = liste(portsSwitch, 8).filter((p) => p && port(p.id) >= 1 && port(p.id) <= 8);
+  const portsCommutateur = new Map();
+  for (const releve of liste(portsSwitch, LIMITE_PORTS_SWITCH)) {
+    const id = port(releve?.id);
+    if (id > 0 && !portsCommutateur.has(id)) portsCommutateur.set(id, { ...releve, id });
+  }
+  const donneesSwitch = [...portsCommutateur.values()].sort((a, b) => a.id - b.id);
   const macSwitch = portsParMac(liensPossibles(donneesSwitch));
   const radios = new Map(liste(stations, 320).filter((s) => mac(s?.mac) && s.flags?.authorized !== false)
     .sort((a, b) => (signal(a.signal) ?? -Infinity) - (signal(b.signal) ?? -Infinity)).map((s) => [mac(s.mac), s]));
@@ -204,23 +210,30 @@ export function construireReseau({ hotes, box = {}, connexion, portsBox, portsSw
   const amontDetecte = portUnique(numerosParMac(macsSwitch, macBox))
     ?? portReleve(port(trouveSwitch?.switch_port?.id ?? trouveSwitch?.switch_port))
     ?? (portParNom.length === 1 ? port(portParNom[0].id) : null);
+  const nomSwitchObserve = nomReseau(trouveSwitch?.primary_name ?? trouveSwitch?.name, sensibles);
+  const nomSwitchDeclare = nomReseau(profilSwitch?.nom, sensibles);
+  const nomSwitch = nomSwitchDeclare && nomSwitchDeclare !== 'Commutateur' ? nomSwitchDeclare
+    : nomSwitchObserve ?? 'Commutateur';
   const amontSaisi = String(portAmontNetgear ?? '').trim();
-  const amontDeclare = /^[1-8]$/.test(amontSaisi) && (!ports.length || portsReseau.has(Number(amontSaisi)))
+  const amontDeclare = port(amontSaisi) > 0 && (!ports.length || portsReseau.has(Number(amontSaisi)))
     ? Number(amontSaisi) : null;
   const amont = amontDeclare ?? amontDetecte;
   let diagnosticAmontNetgear = null;
   if (amontSaisi && amontDeclare === null) {
     diagnosticAmontNetgear = 'NETGEAR_PORT_AMONT_FREEBOX invalide ou absent des ports remontés. Détection automatique utilisée.';
   } else if (amontDeclare !== null && amontDetecte !== null && amontDeclare !== amontDetecte) {
-    diagnosticAmontNetgear = `Netgear GS308E : port Freebox ${amontDeclare} déclaré, port ${amontDetecte} détecté. Port déclaré utilisé.`;
+    diagnosticAmontNetgear = `${nomSwitch} : port Freebox ${amontDeclare} déclaré, port ${amontDetecte} détecté. Port déclaré utilisé.`;
   }
   let commutateur;
+  const branchesSwitch = new Map();
   function switchLocal(porte) {
     if (!commutateur) {
-      commutateur = noeud('netgear', 'Netgear GS308E', 'switch', { ip: profilSwitch?.ip ?? null, url: profilSwitch?.url ?? null,
+      commutateur = noeud('netgear', nomSwitch, 'switch', { ip: profilSwitch?.ip ?? null, url: profilSwitch?.url ?? null,
         etat: trouveSwitch?.active === true ? 'en-ligne' : 'indisponible', portsDisponibles: donneesSwitch.length > 0 });
-      for (let i = 1; i <= 8; i++) {
-        commutateur.enfants.push(noeud('netgear-' + i, 'Port ' + i, 'port', telemetrie(donneesSwitch.find((p) => Number(p.id) === i) ?? {})));
+      for (const releve of donneesSwitch) {
+        const branche = noeud('netgear-' + releve.id, 'Port ' + releve.id, 'port', telemetrie(releve));
+        branchesSwitch.set(releve.id, branche);
+        commutateur.enfants.push(branche);
       }
       (porte !== null ? portBox(porte) : ethernet).enfants.push(commutateur);
     }
@@ -320,8 +333,9 @@ export function construireReseau({ hotes, box = {}, connexion, portsBox, portsSw
       branchesAgregees.push(branche);
       continue;
     }
+    if (viaSwitch) switchLocal(amont);
     const branche = wifi ? segment('wifi-' + (bande ?? 'indetermine'), bande ? 'Wi-Fi ' + bande + ' GHz' : 'Wi-Fi · bande inconnue', 'wifi')
-      : viaSwitch ? (aval !== null ? switchLocal(amont).enfants[aval - 1] : switchLocal(amont))
+      : viaSwitch ? branchesSwitch.get(aval) ?? commutateur
         : local !== null ? portBox(local) : categorie === 'ethernet' ? ethernet : segment('inconnu', 'Connexion indéterminée', 'inconnu');
     branche.enfants.push(appareil);
   }
@@ -354,7 +368,7 @@ export async function lirePortsNetgear(adresse, appeler) {
     const url = adresseNative(adresse);
     if (!ipLocale(url.hostname.replace(/^\[|\]$/g, ''))) return null;
     const r = await lireJsonNatif(url, { method: 'GET' }, { appeler, limite: 65_536 });
-    return liste(r?.ports, 8);
+    return liste(r?.ports, LIMITE_PORTS_SWITCH);
   } catch { return null; }
 }
 

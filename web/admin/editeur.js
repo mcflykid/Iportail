@@ -78,7 +78,7 @@ export function choixIconesApps(fichiers, courante, recherche = '') {
   return choix.filter(({ chemin, nom }) => {
     const fichier = chemin.split('/').pop().replace(/(?:-sombre)?(?:-180)?\.(?:svg|png|webp)$/i, '').toLowerCase();
     const id = fichier === 'beszel-agent' ? 'beszelagent' : fichier;
-    return !SERVICES_RETIRES_DU_PORTAIL.includes(id) &&
+    return id !== 'gluetun' && !SERVICES_RETIRES_DU_PORTAIL.includes(id) &&
       cleRecherche(chemin === ICONE_TV ? 'TV télé television free streaming' : nom).includes(terme);
   });
 }
@@ -110,7 +110,7 @@ const taillesWidget = (w, courante) => {
   }
   return taillesPour(w.type, courante);
 };
-const APPAREILS_RICHES = [['enedis', 'Électricité'], ['freebox', 'Freebox'], ['synology', 'Synology'], ['imprimante', 'Imprimante HP'], ['playstation', 'PlayStation'], ['xbox', 'Xbox'], ['appletv', 'Apple TV']];
+const APPAREILS_RICHES = [['enedis', 'Électricité'], ['freebox', 'Freebox'], ['synology', 'Synology'], ['imprimante', 'Imprimante'], ['playstation', 'PlayStation'], ['xbox', 'Xbox'], ['appletv', 'Apple TV']];
 const listeTailles = (w) => varianteWidget(w.type, w.config?.variante)?.tailles ??
   (['prive-conteneur', 'prive-catalogue'].includes(w.type) ? taillesWidget(w) : w.type === 'prive-appareil' ? formatsAppareil(w.config.appareil) : TAILLES_AUTORISEES[w.type] || []);
 // Tailles possibles : celles du widget ; pour une pile, celles que TOUS ses widgets acceptent.
@@ -1652,15 +1652,16 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
   const iconesGalerie = {
     Plex: 'plex.png', Kavita: 'kavita.svg', Horloge: 'pictos/widget-activite.svg', Météo: 'pictos/meteo-variable.svg',
     Calendrier: 'pictos/widget-sorties.svg', Disques: 'pictos/widget-disques.svg',
-    Maison: 'systeme/maison.png', Appareils: 'pictos/widget-appareil.svg',
-    Conteneurs: 'pictos/widget-conteneur.svg', Serveur: 'pictos/widget-serveur.svg', Électricité: 'pictos/widget-activite.svg',
+    Maison: 'familles/maison.svg', Appareils: 'familles/appareils.svg',
+    Conteneurs: 'pictos/widget-conteneur.svg', Serveur: 'familles/serveur.svg', Électricité: 'pictos/widget-activite.svg',
   };
   // Icône d'une entrée de la galerie : celle prévue, sinon l'icône du service dans assets/icons, sinon l'icône du portail.
-  const iconeGroupe = (groupe) => {
+  const iconeGroupe = (groupe, id) => {
     if (iconesGalerie[groupe]) return '/assets/icons-v2/' + iconesGalerie[groupe];
     const nom = slug(groupe);
-    const fichier = (ressources.icones ?? []).find((f) => f.slice(0, f.lastIndexOf('.')) === nom)
-      ?? (ressources.icones ?? []).find((f) => f.slice(0, f.lastIndexOf('.')) === nom.replace(/-.*$/, ''));
+    if (['automatisation', 'medias', 'utilitaires'].includes(nom)) return '/assets/icons-v2/familles/' + nom + '.svg';
+    const fichier = (ressources.icones ?? []).find((f) => f.slice(0, f.lastIndexOf('.')) === id)
+      ?? (ressources.icones ?? []).find((f) => f.slice(0, f.lastIndexOf('.')) === id.replace(/-.*$/, ''));
     return fichier ? '/assets/icons/' + fichier : '/assets/icons-v2/portail.png';
   };
   const configParDefaut = (t) => t === 'meteo' ? { ville: 'Paris', lat: 48.8566, lon: 2.3522 }
@@ -1706,7 +1707,7 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
     const APPAREIL_DU_TYPE = {
       'prive-stats-cpu': 'Serveur', 'prive-stats-memoire': 'Serveur', 'prive-stats-reseau': 'Serveur', 'prive-stats-disques': 'Serveur',
       'prive-stats-temperatures': 'Serveur', 'prive-conteneurs-sante': 'Conteneurs',
-      'prive-stats-freebox': 'Freebox Delta', 'prive-reseau': 'Freebox Delta',
+      'prive-stats-freebox': 'Freebox', 'prive-reseau': 'Freebox',
     };
     const groupeWidget = (type, nom, config = {}) => Object.hasOwn(APPAREIL_DU_TYPE, type) ? APPAREIL_DU_TYPE[type]
       : type === 'prive-serveur' && !config.variante ? NOMS_SERVEURS[config.machine] ?? 'Serveur'
@@ -1874,6 +1875,8 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
       const detail = el('div', { classe: 'galerie-detail' });
       if (lateral && !groupes.some(([g]) => g === groupeAjout)) groupeAjout = groupes[0][0];
       const lignes = groupes.map(([groupe, liste]) => {
+        const service = liste.find(({ config }) => config.service)?.config.service;
+        const id = service ?? slug(groupe);
         const ligne = el('button', { type: 'button', classe: 'galerie-ligne', 'aria-label': `${groupe} : ${liste.length} ${liste.length > 1 ? 'widgets' : 'widget'}`,
           'aria-current': lateral ? String(groupe === groupeAjout) : null,
           onclick: () => {
@@ -1882,7 +1885,7 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
             ligne.parentElement.querySelectorAll('.galerie-ligne').forEach((n) => n.setAttribute('aria-current', String(n === ligne)));
             galerie(groupe, liste, detail);
           } },
-          el('img', { classe: 'galerie-icone', alt: '', src: iconeGroupe(groupe) }),
+          imageIconeApp(iconeGroupe(groupe, id), { classe: 'galerie-icone' }, { id: id === 'home-assistant' ? 'homeassistant' : id }),
           el('span', { classe: 'galerie-texte' }, el('b', { texte: groupe }), el('small', { texte: liste.length + (liste.length > 1 ? ' widgets' : ' widget') })),
           el('span', { classe: 'galerie-fleche', 'aria-hidden': 'true', texte: '›' }));
         return ligne;
