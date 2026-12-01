@@ -7,7 +7,6 @@ import { el, svg, jsonGet } from './dom.js';
 import { $, appliquerFond, rendre, majPoints, pageCourante, allerPage } from './affichage.js';
 import { suivreDefilement } from './defilement.js';
 import { installerRecherche } from './recherche.js';
-import { installerCentreNotifications } from './centre-notifications.js';
 import { ouvrirReglagesVisiteur, reglagesVisiteur } from './reglages-visiteur.js';
 import { actualiserPastilles } from './pastilles-appareils.js';
 import { actionsContextuelles, installerMenuContextuel, ouvertureContextuelle } from './menu-contextuel.js';
@@ -29,7 +28,6 @@ function suivrePastilleActualites(autorise) {
   }, { global: true });
 }
 import { definirRegion, formaterHeure, fuseauReglages, localeReglages } from './region.js';
-import { installerCentreControle } from './centre-controle.js';
 import { installerModaliteEntree } from './modalite-entree.js';
 
 installerModaliteEntree();   // pas de cadres de sélection fantômes au toucher/souris (voir modalite-entree.js)
@@ -43,16 +41,25 @@ async function ouvrirFichiers(options) {
 
 let vueEditeur = null, actionEditeur = null, fermerMenu = () => {};
 let dernierePublique, repriseSession, nomAdministrateur, centreNotifications, centreControle;
+let chargementCentres;
 let fenetreVisiteur, versionSession = 0;
 let disposition = null, deverrouille = false, enEdition = false, privees = false, recherche, verrouillageEnCours = false;
 
 const avis = (texte) => {
   const n = el('div', { classe: 'avis', role: 'status', texte }); document.body.append(n); setTimeout(() => n.remove(), 4500);
 };
-function actualiserCentre() {
+function sessionPourCentres() {
   const jeton = lireCsrf();
-  const sessionCentre = deverrouille && Boolean(jeton) && jeton !== 'essai';
-  if (sessionCentre) centreNotifications ??= installerCentreNotifications({
+  return deverrouille && Boolean(jeton) && jeton !== 'essai';
+}
+
+async function installerCentres() {
+  const [{ installerCentreNotifications }, { installerCentreControle }] = await Promise.all([
+    import('./centre-notifications.js'), import('./centre-controle.js'),
+  ]);
+  // La session peut avoir expiré pendant le téléchargement.
+  if (!sessionPourCentres()) return;
+  centreNotifications ??= installerCentreNotifications({
     surCompte: (n) => centreControle?.compte(n),
     ouvrirIncident: ({ type, incident }, source, surFermeture) => {
       if (!autoriseFiche() || !/^service-[a-z]+$/.test(type) || !Number.isSafeInteger(incident) || incident < 1) return false;
@@ -61,9 +68,7 @@ function actualiserCentre() {
       return true;
     },
   });
-  centreNotifications?.actualiser(sessionCentre);
-  // Centre de contrôle « Serveur » : même condition (session administrateur réelle), jamais sur l'écoute publique.
-  if (sessionCentre) centreControle ??= installerCentreControle({
+  centreControle ??= installerCentreControle({
     lireDisposition: () => disposition,
     surDisposition: (d) => { if (disposition && d.rev > disposition.rev) disposition = d; },
     lirePrivees: () => privees,
@@ -79,6 +84,18 @@ function actualiserCentre() {
     lireNonLues: () => centreNotifications?.nonLues() ?? 0,
     autorise: () => !verrouillageEnCours && !enEdition && $('connexion').hidden && !document.querySelector('dialog[open]'),
   });
+  actualiserCentre();
+}
+
+function actualiserCentre() {
+  const sessionCentre = sessionPourCentres();
+  if (sessionCentre && (!centreNotifications || !centreControle)) {
+    chargementCentres ??= installerCentres().catch(() => {
+      if (sessionPourCentres()) avis('Impossible de charger les centres.');
+    }).finally(() => { chargementCentres = null; });
+    return chargementCentres;
+  }
+  centreNotifications?.actualiser(sessionCentre);
   centreControle?.actualiser(sessionCentre);
 }
 function commandeDansWidget(e, bouton) {
@@ -267,7 +284,10 @@ async function ouvrirReglages({ edition = false, actionInitiale, page } = {}) {
     if (!deverrouille) { enEdition = false; return; }
     lancerEditeur({
       disposition, privees, nomAdministrateur, demarrerEnEdition: edition, actionInitiale, surMenu: (f) => { actionEditeur = f; },
-      ouvrirCentreNotifications: () => centreNotifications?.ouvrir(),
+      ouvrirCentreNotifications: async () => {
+        await actualiserCentre();
+        if (sessionPourCentres()) centreNotifications?.ouvrir();
+      },
       surChoixPrivees: (visibles) => memoriserMasquagePrivees(!visibles),
       pageReglages: page, surVue: (modele, privees) => { vueEditeur = { modele, privees }; actualiserCentre(); },
       surFin: (d, visibles) => {

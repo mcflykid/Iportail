@@ -56,7 +56,7 @@ test('Réglages > Notifications ferme sa fenêtre avant d’ouvrir le Centre his
   assert.match(panneau, /titre: 'Historique détaillé'[\s\S]*destination: 'notif-historique'[\s\S]*onclick: ouvrirHistorique/);
   assert.match(integrateur, /ouvrirHistorique: \(\) => ouvrirHistoriqueDepuisReglages\(\(\) => fermer\(false\), \(\) => ctx\.ouvrirCentreNotifications\?\.\(\)\)/);
   assert.match(editeur, /ouvrirCentreNotifications,/);
-  assert.match(portail, /ouvrirCentreNotifications: \(\) => centreNotifications\?\.ouvrir\(\)/);
+  assert.match(portail, /ouvrirCentreNotifications: async \(\) => \{\s*await actualiserCentre\(\);\s*if \(sessionPourCentres\(\)\) centreNotifications\?\.ouvrir\(\);/);
 
   const ordre = [];
   await ouvrirHistoriqueDepuisReglages(async () => { ordre.push('réglages fermé'); }, () => ordre.push('centre ouvert'));
