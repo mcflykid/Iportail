@@ -163,3 +163,12 @@ test('les commandes pleines de Réglages gardent un texte et une coche lisibles'
   assert.match(css, /\.ios-segment\.actif \{[^}]*background: var\(--accent-plein\); color: var\(--sur-accent-plein\);/);
 });
 
+test('la protection derrière un texte blanc garde 4,5:1 même sur un fond blanc', () => {
+  // Bandeaux posés sur une teinte réglable (style Teinté) : le pire cas est un fond blanc.
+  const [, alpha] = /--voile-texte: rgb\(0 0 0 \/ (\.\d+|0\.\d+)\)/.exec(jetons) ?? [];
+  assert.ok(alpha, '--voile-texte absent');
+  const fond = (1 - Number(alpha)) * 255 / 255;   // noir à alpha sur blanc
+  const lineaire = fond <= .03928 ? fond / 12.92 : ((fond + .055) / 1.055) ** 2.4;
+  assert.ok(1.05 / (lineaire + .05) >= 4.5, `blanc sur le voile : ${(1.05 / (lineaire + .05)).toFixed(2)}`);
+});
+

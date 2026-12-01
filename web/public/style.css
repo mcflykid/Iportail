@@ -2675,7 +2675,7 @@ body.sombre .choix-ios-dialogue {
 .plex-barre i { width: 100%; height: var(--barre); border-radius: 6px; background: #1470cb; }
 .camera-etat { margin: 0; padding: 5px 10px; text-align: center; font-size: 12px; color: inherit; background: color-mix(in srgb, currentColor 8%, transparent); }
 /* Sur une teinte (Transparent, Teinté), le texte est blanc : le bandeau garde une protection sombre derrière lui. */
-:is(body[data-icones="transparent"], body[data-icones="teinte"]) #pages .camera-etat { background: var(--voile); }
+:is(body[data-icones="transparent"], body[data-icones="teinte"]) #pages .camera-etat { background: var(--voile-texte); }
 .stats-grand .stats-legende-courte span { overflow: hidden; text-overflow: ellipsis; }
 .stats-autres { margin-top: 4px; padding: 4px 6px; border: 0; border-radius: 7px; font: inherit; font-size: 11px; color: inherit; background: rgb(128 128 140 / .23); cursor: pointer; }
 .choix-ios-dialogue .stats-legende { grid-template-columns: 1fr; margin: 0; }

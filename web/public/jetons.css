@@ -70,6 +70,7 @@
   --carte-opaque: #fff; --carte-verre: rgb(255 255 255 / .72);
   --commande-opaque: #f9f9fb; --commande-verre: rgb(249 249 251 / .88);
   --voile: rgb(13 17 26 / .25);
+  --voile-texte: rgb(0 0 0 / .6);   /* protection d’un texte blanc sur un fond quelconque : 5,7:1 même sur du blanc */
 }
 
 /* Thème sombre. Le style d’icônes sombre l’applique aussi à l’accueil en thème clair. */
