@@ -171,5 +171,25 @@ try {
     }
     await page.close();
   }
+  // Fenêtre très basse et texte à 140 % : la pastille du jour (30 novembre, dernière rangée) reste un cercle entier dans sa case.
+  for (const theme of ['clair', 'sombre']) {
+    const page = await navigateur.newPage({ viewport: { width: 1180, height: 400 }, colorScheme: theme === 'sombre' ? 'dark' : 'light' });
+    await page.goto(`${origine}?theme=${theme}&donnees=chargees&maintenant=2026-11-30`);
+    const fenetre = page.locator('.cal-fenetre');
+    await fenetre.waitFor({ state: 'visible' });
+    await page.evaluate(() => { document.documentElement.style.fontSize = '22.4px'; document.documentElement.style.setProperty('--echelle-texte', '1.4'); });
+    await fenetre.getByRole('button', { name: 'Mois', exact: true }).click();
+    await page.waitForTimeout(80);
+    const m = await fenetre.evaluate((d) => {
+      const n = d.querySelector('.cal-jour[aria-current="date"] > .cal-numero'), r = n.getBoundingClientRect();
+      const jour = n.parentElement.getBoundingClientRect(), grille = d.querySelector('.cal-zone > .cal-grille').getBoundingClientRect();
+      return { l: r.width, h: r.height, bas: r.bottom, jourBas: jour.bottom, grilleBas: grille.bottom, haut: r.top, jourHaut: jour.top };
+    });
+    const ou = `1180×400 ${theme} ×1,4 (30 novembre)`;
+    assert.ok(Math.abs(m.l - m.h) <= 1, `${ou} : marqueur rond (${m.l.toFixed(1)} × ${m.h.toFixed(1)})`);
+    assert.ok(m.haut >= m.jourHaut - 1 && m.bas <= m.jourBas + 1, `${ou} : marqueur dans sa case (${m.haut.toFixed(1)}–${m.bas.toFixed(1)} pour ${m.jourHaut.toFixed(1)}–${m.jourBas.toFixed(1)})`);
+    assert.ok(m.bas <= m.grilleBas + .5, `${ou} : marqueur non coupé par le bas de la grille`);
+    await page.close();
+  }
   console.log('Calendrier : six semaines pleines (mois de 6, 5 et 4 semaines) et pastille du jour ronde et centrée dans Jour, Semaine, Mois et Année.');
 } finally { await navigateur.close(); await new Promise((ok) => serveur.close(ok)); }

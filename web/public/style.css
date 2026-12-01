@@ -5170,9 +5170,10 @@ body.sombre .carte.widget-enedis, body[data-icones="sombre"] :where(#pages) .car
    dépliages animés jusqu'à leur hauteur réelle. */
 :root { accent-color: #0a84ff; interpolate-size: allow-keywords; }
 :is(.ios-fenetre, #panneau, dialog) :is(h1, h2) { text-wrap: balance; }
-/* Calendrier, vue Mois : les six semaines tiennent sans défilement (26/11/2026, demande du propriétaire). La hauteur d'une case
-   est la place restante (fenêtre moins barre d'outils, en-têtes et marges, environ 300 px) divisée par six, entre 40 et 102 px. */
-.cal-zone .cal-grille:not(.cal-semaine) .cal-jour { min-height: clamp(40px, calc((100dvh - 300px) / 6), 102px); }
+/* Calendrier, vue Mois : les six semaines tiennent sans défilement (26/11/2026, demande du propriétaire). Les rangées de la grille
+   se partagent la hauteur restante ; aucune hauteur minimale de case, sinon une fenêtre basse coupait la dernière semaine
+   (le plancher de 40 px rognait la sixième rangée à 400 px de haut, 1er décembre 2026). */
+.cal-zone .cal-grille:not(.cal-semaine) .cal-jour { min-height: 0; }
 /* Les deux états s’ancrent au coin supérieur droit de la tuile. Le point vert reste plus petit que l’alerte rouge. */
 .app > .tuile:has(> .badge-etat) { position: relative; }
 .app > .tuile > .badge-etat.vert { inset: -3px -3px auto auto; width: 10px; height: 10px; border-width: 1.5px; }
@@ -5282,6 +5283,10 @@ html.transition-app::view-transition { pointer-events: none; }
 .cal-zone .cal-jours span { padding-block: 4px; }
 .cal-zone [role="gridcell"] { min-height: 0; }
 .cal-fenetre .cal-jour { min-height: 0; padding: 4px 3px; gap: 3px; }
+/* Vue Mois : la case du jour est un conteneur de taille ; la pastille ne dépasse jamais sa largeur ni sa hauteur utile,
+   même dans une fenêtre très basse avec un texte agrandi (le cercle était coupé par la grille, 1er décembre 2026). */
+.cal-zone > .cal-grille:not(.cal-semaine) .cal-jour { container-type: size; }
+.cal-zone > .cal-grille:not(.cal-semaine) .cal-numero { width: min(2em, 100cqw, 100cqh); }
 .cal-jour[aria-current="date"] > .cal-numero { color: #fff; background: var(--cal-rouge); border-color: var(--cal-rouge); }
 .cal-zone .cal-weekend { background: color-mix(in srgb, var(--cal-lateral) 64%, transparent); }
 .cal-titres { gap: 3px; }
