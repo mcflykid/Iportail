@@ -68,6 +68,8 @@ try {
                 ventilateur_piece_pct: { ...mesure(0, recent), source: 'cloud_mqtt' },
                 ventilateur_caisson_pct: { ...mesure(3, recent), source: 'cloud_mqtt' },
                 vitesse_pct: { ...mesure(100, recent), source: 'projet_cloud' },
+                mode_vitesse: mesure(2, recent),
+                mode_vitesse_libelle: { ...mesure('Silencieux', recent), source: 'cloud_mqtt' },
               }),
               impressions_total: mesure(0, recent), impressions_minutes: mesure(125, recent), filament_kg: mesure(.85, recent) },
             ace: { boitiers: [{ modele: 'ACE 2 Pro', mesures: {
@@ -187,6 +189,7 @@ try {
           ['Ventilateur de pièce', '0 %', /Télémétrie MQTT/],
           ['Ventilateur de caisson', '3 %', /Télémétrie MQTT/],
           ['Vitesse d’impression', '100 %', /Réglage du fichier/],
+          ['Mode de vitesse', 'Silencieux', /Télémétrie MQTT/],
         ]) {
           const ligne = ventilation.getByText(libelle, { exact: true }).locator('..');
           await ligne.getByText(valeur, { exact: true }).waitFor();

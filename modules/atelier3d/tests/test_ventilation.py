@@ -31,14 +31,20 @@ class Ventilation(unittest.TestCase):
             releves.mqtt({"type": "print", "action": "update", "state": "done",
                           "data": {"taskid": projet, "settings": reglages}})
 
-        cloud({"id": 7, "settings": '{"settings":{"print_speed_pct":100,"print_speed_mode":1,"fan_speed_pct":30}}'})
+        cloud({"id": 7, "settings": '{"settings":{"print_speed_pct":100,"print_speed_mode":1,"fan_speed_pct":30}}',
+               "available_print_speed_modes": [{"print_speed_mode": 1, "title": "Standard"},
+                                               {"print_speed_mode": 2, "title": "Quiet"}]})
         self.assertEqual(releves.machine["vitesse_pct"]["valeur"], 100)
         self.assertEqual(releves.machine["vitesse_pct"]["source"], "projet_cloud")
+        self.assertEqual(releves.public()["machine"]["mode_vitesse_libelle"]["valeur"], "Standard")
         mqtt(7, print_speed_pct=76, print_speed_mode=2)
         mqtt(8, print_speed_pct=99, fan_speed_pct=99)
         cloud({"id": 7, "print_speed_pct": 100})
         self.assertEqual(releves.machine["vitesse_pct"]["valeur"], 76)
         self.assertEqual(releves.machine["mode_vitesse"]["valeur"], 2)
+        self.assertEqual(releves.public()["machine"]["mode_vitesse_libelle"]["valeur"], "Silencieux")
+        mqtt(7, print_speed_mode=5)
+        self.assertNotIn("mode_vitesse_libelle", releves.public()["machine"])
         self.assertEqual(releves.machine["vitesse_pct"]["source"], "cloud_mqtt")
         self.assertEqual(releves.machine["ventilateur_piece_pct"]["valeur"], 30)
         self.assertEqual(releves.machine["ventilateur_piece_pct"]["source"], "projet_cloud")

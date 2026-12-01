@@ -4,7 +4,7 @@ from collections import Counter
 from datetime import datetime, timezone
 
 from ace_telemetry import ace2_pro_telemetry
-from ventilation import reglages_projet
+from ventilation import libelles_modes, reglages_projet
 
 VENTILATEURS = {
     "ventilateur_piece_pct": "fan_speed_pct",
@@ -73,6 +73,7 @@ def slots(ligne, modele):
 class Releves:
     def __init__(self, horloge=date):
         self.horloge = horloge
+        self.libelles_vitesse = {}
         self.projet_vitesse = None
         self.projet_vitesse_termine = None
         self.machine = {}
@@ -113,6 +114,7 @@ class Releves:
             for mesure in VENTILATEURS:
                 if self.machine.get(mesure, {}).get("source") == "projet_cloud":
                     self.machine.pop(mesure)
+            self.libelles_vitesse = {}
             self.projet_vitesse = projet
 
     def temperatures(self, data, source, instant):
@@ -158,6 +160,8 @@ class Releves:
             self.selectionner_projet_vitesse(reference if actif else None)
             if actif:
                 reglages = reglages_projet(projet)
+                if "available_print_speed_modes" in reglages:
+                    self.libelles_vitesse = libelles_modes(reglages["available_print_speed_modes"])
                 self.noter_ventilation(reglages, "projet_cloud", instant)
                 self.noter_vitesse(reglages, "projet_cloud", instant)
         brut = details.get("multi_color_box")
@@ -197,7 +201,7 @@ class Releves:
                 self.projet_vitesse_termine = self.projet_vitesse
                 self.selectionner_projet_vitesse(None)
             elif action == "update" or impression:
-                reglages = objet(data.get("settings"))
+                reglages = reglages_projet(data)
                 self.noter_ventilation(reglages, "cloud_mqtt", instant)
                 self.noter_vitesse(reglages, "cloud_mqtt", instant)
         if kind == "multiColorBox":
@@ -211,7 +215,11 @@ class Releves:
                 self.noter_ace(i, ligne, "cloud_mqtt", instant)
 
     def public(self):
+        machine = self.machine.copy()
+        mode = machine.get("mode_vitesse")
+        if mode and (libelle := self.libelles_vitesse.get(mode["valeur"])):
+            machine["mode_vitesse_libelle"] = {**mode, "valeur": libelle}
         return {
-            "machine": self.machine,
+            "machine": machine,
             "ace": {"etat": self.inventaire, "boitiers": [self.ace[i] for i in sorted(self.ace)]},
         }

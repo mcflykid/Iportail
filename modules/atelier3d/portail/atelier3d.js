@@ -101,10 +101,10 @@ function carteVentilation(mesures = {}) {
     ['ventilateur_auxiliaire_pct', 'Ventilateur auxiliaire', ' %'],
     ['ventilateur_caisson_pct', 'Ventilateur de caisson', ' %'],
     ['vitesse_pct', 'Vitesse d’impression', ' %'],
-    ['mode_vitesse', 'Mode de vitesse', ''],
+    ['mode_vitesse_libelle', 'Mode de vitesse', null],
   ];
   const lignes = champs.filter(([champ]) => mesures[champ])
-    .map(([champ, libelle, unite]) => ligne(libelle, mesures[champ], v => nombre(v, unite)));
+    .map(([champ, libelle, unite]) => ligne(libelle, mesures[champ], v => unite === null ? v : nombre(v, unite)));
   if (!lignes.length) return null;
   return el('section', { classe: 'atelier3d-carte atelier3d-ventilation', 'aria-labelledby': 'atelier3d-ventilation' },
     el('h2', { id: 'atelier3d-ventilation', texte: 'Ventilation et vitesse' }), el('dl', {}, lignes));
