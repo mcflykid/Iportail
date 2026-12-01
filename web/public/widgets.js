@@ -1,4 +1,3 @@
-import { ICONES_APPS, imageIconeApp } from './icones-apps.js';
 import { montrerBulleDisque, masquerBulleDisque } from './infobulles-disques.js';
 import { moduleDisponible } from './modules-apps.js';
 import { creerCommandesLampe, envoyerCommandeLampe } from './maison-commandes.js';
@@ -11,6 +10,7 @@ import { carteAppareilMultimedia } from './widgets-appareils.js';
 import { carteFreebox } from './widgets-freebox.js';
 import { carteEnedis } from './widget-enedis.js';
 import { equiperFenetre, fermerFenetreReduite } from './fenetres.js';
+import { ICONES_APPS, imageIconeApp } from './icones-apps.js';
 // Widgets du portail. Chacun reçoit son bloc et se remplit lui-même (sans innerHTML).
 import { el, svg, jsonGet, planifier, lienSur, tenirSurUneLigne, iconeMono, sansDonnees, fermerAuClicExterieur } from './dom.js';
 import { equipementServeur, equipementReseau, equipementActualites, equipementActivite } from './widgets-maison.js';
