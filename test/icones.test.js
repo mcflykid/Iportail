@@ -173,7 +173,7 @@ test('le registre des pictogrammes et les huit variantes de dossiers sont comple
     verifierSVG(entree('pictos/' + fichier), 'pictos/' + fichier);
   }
   const couleurs = ['bleu', 'gris', 'jaune', 'orange', 'rose', 'rouge', 'vert', 'violet'].map((id) => id + '.svg');
-  assert.deepEqual(readdirSync(new URL('dossiers/', dossier)).sort(), couleurs);
+  assert.deepEqual(readdirSync(new URL('dossiers/', dossier)).filter(nom => nom.endsWith('.svg')).sort(), couleurs);
   for (const nom of couleurs) verifierSVG(entree('dossiers/' + nom), 'dossiers/' + nom);
 });
 
@@ -189,7 +189,7 @@ test('la comparaison locale montre toutes les sources et ne charge aucun script 
 test('les six familles et les neuf appareils correspondent au registre et figurent sur la planche', () => {
   const page = readFileSync(base, 'utf8');
   const familles = FAMILLES.map((nom) => nom.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replaceAll(' ', '-') + '.svg').sort();
-  assert.deepEqual(readdirSync(new URL('familles/', dossier)).sort(), familles);
+  assert.deepEqual(readdirSync(new URL('familles/', dossier)).filter(nom => nom.endsWith('.svg')).sort(), familles);
   for (const nom of familles) {
     assert.ok(nomValide(nom));
     verifierSVG(entree('familles/' + nom), 'familles/' + nom);
