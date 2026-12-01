@@ -17,6 +17,7 @@ import { CLE_COMPTE_ATELIER3D, COMPTE_ATELIER3D_COFFRE, lireCompteAtelier3dHisto
 import { synchroniserDossier } from '../stockage/reprise-coffre.js';
 import { CLE_DISPOSITION, decoderDisposition, LIMITE_DISPOSITION, lireDispositionHistorique } from './disposition-coffre.js';
 import { valider } from '../disposition.js';
+import { CLE_MENTIONS, LIMITE_MENTIONS_ENCODEES, lireMentionsLocales, mentionsEncodeesValides } from '../mentions.js';
 
 const NOM = /^[A-Z][A-Z0-9_]{2,63}$/;
 const FLUX_CAMERA = /^CAMERA_(?!LISTE_RTSP$|FLUX_RTSP$)[A-Z][A-Z0-9_]{0,23}_RTSP$/;
@@ -46,6 +47,7 @@ export const REGLAGES_PRIVES_COFFRE = Object.freeze({
     try { return valider(JSON.parse(decoderDisposition(valeur)), { lectureHistorique: true }).ok; }
     catch { return false; }
   } },
+  [CLE_MENTIONS]: { limite: LIMITE_MENTIONS_ENCODEES, valider: mentionsEncodeesValides },
 });
 export const LIMITE_JETON_LIAISON_XBOX = 8192;
 const LIMITES_ACCES = Object.freeze({
@@ -225,9 +227,11 @@ export function creerCoffre({ dossier, env = process.env, journal = () => {}, va
   const interne = nom => nom === CLE_MATERIEL_ATELIER3D || STOCKAGE_AIDOT.has(nom);
   return {
     nomValide: valide,
+    relireReglage: (nom) => Object.hasOwn(REGLAGES_PRIVES_COFFRE, nom) ? lireValeurs().get(nom) : undefined,
     lireReglageHistorique: (nom) => nom === CLE_COMPTE_ATELIER3D
       ? lireCompteAtelier3dHistorique(dossier, atelierCompte)
-      : nom === CLE_DISPOSITION ? lireDispositionHistorique(dossier, disposition) : undefined,
+      : nom === CLE_DISPOSITION ? lireDispositionHistorique(dossier, disposition)
+      : nom === CLE_MENTIONS ? lireMentionsLocales(dossier) : undefined,
     lire: (nom) => nom === CONTEXTE_AIDOT ? contexteAiDot : interne(nom) ? undefined : valeurs.get(nom),
     relireValeur: nom => valide(nom) ? lireValeurs().get(nom) : undefined,
     noms: () => [...valeurs.keys()].filter(nom => !interne(nom)),

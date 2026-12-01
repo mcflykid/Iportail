@@ -6,6 +6,8 @@ Pour refaire une installation propre avec les accès déjà enregistrés dans le
 
 La sauvegarde du volume couvre le coffre, la projection publique, sa clé météo locale et les copies `sauvegardes/disposition-*.json.enc`. Les copies historiques utilisent la clé du coffre d’origine. Conservez son montage si cette clé est externe. L’export portable comprend la disposition courante et la réinstallation crée sa propre clé météo locale.
 
+La sauvegarde du volume inclut la copie publiée des mentions légales et le coffre qui conserve leur texte pour un transfert.
+
 ## Préparer la copie
 
 1. Arrêter les instances qui utilisent le volume, y compris les outils d’import. Le contrôle des modifications pendant la copie complète cet arrêt. Il ne rend pas cohérentes des écritures simultanées dans plusieurs fichiers.
