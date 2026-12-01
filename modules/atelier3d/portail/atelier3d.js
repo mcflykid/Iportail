@@ -210,6 +210,10 @@ export function ouvrirApp({ source, autorise }) {
     retourSuivi, boutonHistorique, boutonReglages, actualiserSuivi));
   const statut = el('p', { role: 'status', tabindex: '-1', classe: 'atelier3d-statut', texte: 'Lecture du Cloud Anycubic…' });
   const grille = el('div', { classe: 'atelier3d-grille', 'aria-busy': 'true' });
+  const alerteMachine = el('section', { classe: 'atelier3d-carte atelier3d-alerte-machine',
+    'aria-labelledby': 'atelier3d-alerte-titre', hidden: true });
+  const provenanceAlerte = el('p');
+  let alerteAffichee = null, alerteMasquee = null;
   const retour = el('p', { role: 'status' });
   const statutCompte = el('p', { texte: 'Vérification du compte…' });
   const email = el('input', { type: 'email', required: true, autocomplete: 'username', maxlength: 320 });
@@ -233,7 +237,7 @@ export function ouvrirApp({ source, autorise }) {
   const journal = el('details', {}, el('summary', { texte: 'Journal des commandes' }), etatJournal, listeCommandes);
   const commandes = el('section', { classe: 'atelier3d-commandes', 'aria-label': 'Commandes', hidden: true },
     el('div', { classe: 'atelier3d-actions atelier3d-pilotage' }, boutonPause, retourCommande), journal);
-  const suivi = el('div', { id: 'atelier3d-suivi' }, statut, suiviCertificats, commandes, grille);
+  const suivi = el('div', { id: 'atelier3d-suivi' }, statut, suiviCertificats, alerteMachine, commandes, grille);
   const nomPause = el('p', { id: 'atelier3d-cible-pause' });
   const confirmerPause = el('dialog', { classe: 'atelier3d-confirmation atelier3d-carte',
     'aria-labelledby': 'atelier3d-titre-pause', 'aria-describedby': nomPause.id },
@@ -310,9 +314,42 @@ export function ouvrirApp({ source, autorise }) {
   let requete, visible = false, ferme = false, dernier, ecriture = false;
   let ticketPause, operationEnCours = false;
   let requeteHistorique, pageHistorique = 1, suiteHistorique = false, impressions = [];
+  function afficherAlerte(mesure) {
+    const code = mesure?.valeur?.code;
+    const cle = Number.isInteger(code) && mesure.horodatage ? code + '/' + mesure.horodatage : null;
+    const focusDansAlerte = alerteMachine.contains(document.activeElement);
+    alerteMachine.hidden = !cle || cle === alerteMasquee;
+    if (alerteMachine.hidden) {
+      if (focusDansAlerte) statut.focus();
+      return;
+    }
+    if (cle !== alerteAffichee) {
+      alerteAffichee = cle;
+      const filament = code === 10107;
+      const masquer = el('button', { type: 'button', texte: 'Masquer cet épisode', onclick: () => {
+        alerteMasquee = cle;
+        alerteMachine.hidden = true;
+        actualiserSuivi.focus();
+      } });
+      alerteMachine.replaceChildren(
+        el('h2', { id: 'atelier3d-alerte-titre', texte: 'Erreur machine' }),
+        el('p', { texte: (filament ? 'Problème de filament signalé. ' : '') + 'Code ' + code }),
+        mesure.valeur.tache ? el('p', { texte: 'Signalée pendant l’impression suivie.' }) : el('p', { texte: 'Impression associée inconnue.' }),
+        provenanceAlerte,
+        el('div', { classe: 'atelier3d-actions' },
+          el('a', { texte: filament ? 'Fiche Kobra S1' : 'Codes d’erreur Anycubic',
+            href: filament ? 'https://wiki.anycubic.com/en/error-codes/10107-code/s1' : 'https://wiki.anycubic.com/en/error-codes',
+            target: '_blank', rel: 'noopener noreferrer' }),
+          masquer));
+      if (focusDansAlerte) masquer.focus();
+    }
+    provenanceAlerte.replaceChildren(...qualite(mesure));
+  }
+
   const afficher = (machine, ace, nom, temperatures, archive) => {
     const cartes = [carteMachine(machine, nom), carteAce(ace), carteVentilation(machine), carteThermique(temperatures, archive), carteStatistiques(machine)];
     grille.replaceChildren(...cartes.filter(Boolean));
+    afficherAlerte(machine?.erreur_machine);
   };
   const messageCloud = message => {
     if (statut.textContent !== message) statut.textContent = connexion.textContent = message;

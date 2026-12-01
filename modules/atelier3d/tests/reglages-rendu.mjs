@@ -43,6 +43,7 @@ try {
         await page.clock.setFixedTime(new Date(maintenant));
         const ecritures = [], erreurs = [];
         let compte = false, selection = null, certificats = null, tentatives = 0, lecteurEnPanne = false;
+        let dateAlerte = recent;
         page.on('pageerror', err => erreurs.push(err.message));
         await page.route('**/recette', route => route.fulfill({ contentType: 'text/html', body:
           '<!doctype html><html lang="fr"><meta name="viewport" content="width=device-width, initial-scale=1">' +
@@ -79,7 +80,8 @@ try {
               ...(selection && { progression_pct: mesure(42, recent),
                 temps_restant_min: mesure(0, recent),
                 couche_actuelle: { ...mesure(42, recent), source: 'cloud_mqtt' },
-                couches_total: mesure(100, recent), consigne_plateau_c: mesure(0, recent) }),
+                couches_total: mesure(100, recent), consigne_plateau_c: mesure(0, recent),
+                erreur_machine: { ...mesure({ code: 10107, tache: true }, dateAlerte), source: 'cloud_mqtt' } }),
               ...(selection && {
                 ventilateur_piece_pct: { ...mesure(0, recent), source: 'cloud_mqtt' },
                 ventilateur_caisson_pct: { ...mesure(3, recent), source: 'cloud_mqtt' },
@@ -249,6 +251,27 @@ try {
         await stats.getByText('0', { exact: true }).waitFor();
         await stats.getByText('2 h 5 min', { exact: true }).waitFor();
         await stats.getByText('850 g', { exact: true }).waitFor();
+        const alerte = page.getByRole('region', { name: 'Erreur machine' });
+        await alerte.getByText('Problème de filament signalé. Code 10107').waitFor();
+        await alerte.getByText('Signalée pendant l’impression suivie.').waitFor();
+        assert.equal(await alerte.getByRole('link').getAttribute('href'),
+          'https://wiki.anycubic.com/en/error-codes/10107-code/s1');
+        const masquer = alerte.getByRole('button', { name: 'Masquer cet épisode' });
+        if (width < 1000) await masquer.tap();
+        else await masquer.press('Enter');
+        await alerte.waitFor({ state: 'hidden' });
+        const actualiserSuivi = page.getByRole('button', { name: 'Actualiser', exact: true });
+        assert.equal(await actualiserSuivi.evaluate(n => n === document.activeElement), true);
+        await Promise.all([
+          page.waitForResponse(reponse => reponse.url().endsWith(base + 'etat')), activer(actualiserSuivi),
+        ]);
+        await alerte.waitFor({ state: 'hidden' });
+        dateAlerte = maintenant;
+        await Promise.all([
+          page.waitForResponse(reponse => reponse.url().endsWith(base + 'etat')), activer(actualiserSuivi),
+        ]);
+        await alerte.waitFor();
+        assert.equal(await alerte.locator('time').getAttribute('datetime'), maintenant);
         const cartesThermiques = suivi.getByRole('region', { name: 'Courbes de température' });
         await cartesThermiques.getByRole('img', { name: /^Buse, dernier relevé/ }).waitFor();
         const traceBuse = cartesThermiques.locator('figure').first().locator('[data-serie="mesure"]');
