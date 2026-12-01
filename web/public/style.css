@@ -3861,8 +3861,9 @@ body dialog.fenetre-plein-ecran:is(.fichiers-fenetre, .cal-fenetre, .maison-fene
 .cal-agenda h2 button { text-transform: none; }
 /* Téléphone : la barre garde 56 px pour les options et les vues ; la recherche passe dessous, sur toute la largeur. */
 @media (max-width: 640px) {
-  html body .cal-outils.barre-app { grid-template-rows: var(--entete-app) auto; block-size: auto; max-block-size: none; padding-block-end: 8px; }
-  html body .cal-outils.barre-app > .barre-app-fin { grid-area: 2 / 1 / 3 / -1; justify-self: stretch; }
+  /* Plus spécifique que la forme commune (apps-apparence.css, chargée après). */
+  html body .cal-outils.barre-fenetre.barre-app { grid-template-rows: var(--entete-app) auto; block-size: auto; max-block-size: none; padding-block-end: 8px; }
+  html body .cal-outils.barre-fenetre.barre-app > .barre-app-fin { grid-area: 2 / 1 / 3 / -1; justify-self: stretch; }
   .cal-segments { justify-content: center; flex-wrap: wrap; }
   .cal-recherche { width: 100%; }
 }

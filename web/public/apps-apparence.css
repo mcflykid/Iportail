@@ -94,7 +94,8 @@ html body :is(.actualites-fenetre, .cal-fenetre, .fichiers-fenetre,
    56 px ; début (retour) à gauche, titre centré sur toute la fenêtre, actions en icônes à droite, à l’accent de l’app.
    La spécificité l’emporte sur les feuilles de module, chargées après ; la réserve de la capsule décale seulement le début. */
 html body .barre-fenetre.barre-app {
-  display: grid; grid-template-columns: minmax(44px, 1fr) auto minmax(44px, 1fr); grid-template-rows: 100%;
+  /* Côtés égaux tant que la place le permet (titre centré) ; jamais plus étroits que leur contenu : un titre long se réduit. */
+  display: grid; grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr); grid-template-rows: 100%;
   align-items: center; gap: 8px; box-sizing: border-box; flex: none;
   block-size: var(--entete-app); min-block-size: var(--entete-app); max-block-size: var(--entete-app);
   margin: 0; padding-block: 0; padding-inline: 8px;
@@ -107,6 +108,7 @@ html body .barre-app > :is(.barre-app-titre, .barre-app-centre) { grid-area: 1 /
 html body .barre-app > .barre-app-titre {
   margin: 0; padding: 0; font-family: var(--police); font-size: 17px; font-weight: 600; line-height: 1.25;
   letter-spacing: normal; text-transform: none; text-align: center; white-space: nowrap; color: inherit;
+  max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis;
 }
 html body .barre-app > .barre-app-fin { grid-area: 1 / 3; justify-self: end; display: flex; align-items: center; gap: 4px; min-inline-size: 0; }
 html body .barre-app .barre-app-action {

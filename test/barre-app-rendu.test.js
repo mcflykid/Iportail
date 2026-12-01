@@ -37,9 +37,16 @@ test('chaque app porte la barre d’app commune', { skip: !chromium }, async (t)
     for (let i = 0; i < 150; i++) { if (await evaluer(expression)) return; await pause(40); }
     assert.fail('absent : ' + quoi);
   };
-  for (const [width, height] of [[1440, 900], [820, 1180], [390, 844]]) {
+  // Quatrième cas : mode Fenêtres du bureau, fenêtre réduite à sa largeur minimale (320 px).
+  for (const [width, height, etroite = false] of [[1440, 900], [820, 1180], [390, 844], [1440, 900, true]]) {
     await appeler('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 });
     for (const id of APPS) {
+      // Le Calendrier n’a pas de variante étroite en fenêtre : sa recherche ne passe sous la barre que sur téléphone.
+      if (etroite && id === 'calendrier') continue;
+      await appeler('Page.navigate', { url: origine + '/' });
+      await attendre("document.readyState === 'complete'", 'page chargée');
+      await evaluer(`(() => { localStorage.clear(); if (${etroite}) { localStorage.setItem('nexus-ouverture-apps', 'fenetres');
+        localStorage.setItem('nexus-fenetre-' + ${JSON.stringify(id)}, JSON.stringify({ x: 40, y: 40, w: 320, h: 640 })); } })()`);
       await appeler('Page.navigate', { url: origine + '/' });
       // Les apps privées ne s’ouvrent qu’une fois la session reconnue.
       await attendre("document.readyState === 'complete' && document.body?.classList.contains('pret') && document.body.classList.contains('session-ouverte')", 'portail prêt');
@@ -63,12 +70,30 @@ test('chaque app porte la barre d’app commune', { skip: !chromium }, async (t)
         // Tout pictogramme seul de la barre (retour, options, actions) porte une infobulle égale à son libellé.
         const sansBulle = [...b.querySelectorAll('button, a')].filter(visible).filter((n) => !n.textContent.trim() && n.title !== (n.getAttribute('aria-label') ?? ''))
           .map((n) => n.getAttribute('aria-label') || n.outerHTML.slice(0, 60));
-        return { sansBulle, app: b.classList.contains('barre-app'), hauteur: b.offsetHeight, accent, actions,
+        // Titre très long (nom choisi dans les réglages) : réduit par des points de suspension, sans chevaucher les commandes.
+        const zone = (sel) => { const n = [...b.querySelectorAll(sel)].filter(visible).map((x) => x.getBoundingClientRect());
+          return n.length ? { gauche: Math.min(...n.map((x) => x.left)), droite: Math.max(...n.map((x) => x.right)), bas: Math.max(...n.map((x) => x.bottom)) } : null; };
+        const chevauche = () => { const t = titre?.getBoundingClientRect(), g = zone(':scope > .barre-app-debut > *'), f = zone(':scope > .barre-app-fin > *');
+          const fautes = [];
+          if (t && g && t.left < g.droite - 1) fautes.push('titre sur le début');
+          if (t && f && t.right > f.gauche + 1) fautes.push('titre sur les actions');
+          if (f && f.droite > b.getBoundingClientRect().right + 1) fautes.push('actions hors de la barre');
+          if (f && f.bas > b.getBoundingClientRect().bottom + 1) fautes.push('fin sous la barre');
+          return fautes; };
+        const fautes = chevauche();
+        let fautesLong = [];
+        if (titre && ${width < 600 || etroite}) {
+          const avant = titre.textContent; titre.textContent = 'NAS Synology DS1813+ du bureau, au fond du couloir';
+          fautesLong = chevauche(); titre.textContent = avant;
+        }
+        return { fautes, fautesLong, sansBulle, app: b.classList.contains('barre-app'), hauteur: b.offsetHeight, accent, actions,
           titre: titre && { texte: titre.textContent.trim(), taille: st.fontSize, graisse: Number(st.fontWeight), visible: visible(titre),
             ecart: Math.round(rt.left + rt.width / 2 - (gauche + droite) / 2), coupe: titre.scrollWidth > titre.clientWidth + 1 },
           doubleTitre: !!d.querySelector('.horloge-titre') };
       })()`);
-      const ou = `${id} ${width}×${height}`;
+      const ou = `${id} ${width}×${height}${etroite ? ' fenêtre de 320 px' : ''}`;
+      assert.deepEqual(m.fautes, [], `${ou} : commandes et titre sans chevauchement ${JSON.stringify(m)}`);
+      assert.deepEqual(m.fautesLong, [], `${ou} : titre long sans chevauchement`);
       assert.ok(m.app, `${ou} : barre d’app commune`);
       // Sur téléphone, le Calendrier peut passer sa recherche sous la barre.
       if (!(id === 'calendrier' && width < 600)) assert.equal(m.hauteur, 56, `${ou} : barre de 56 px ${JSON.stringify(m)}`);
@@ -76,7 +101,8 @@ test('chaque app porte la barre d’app commune', { skip: !chromium }, async (t)
         assert.ok(m.titre?.visible, `${ou} : titre visible ${JSON.stringify(m)}`);
         assert.equal(m.titre.taille, '17px', `${ou} : titre de 17 px`);
         assert.ok(m.titre.graisse >= 600, `${ou} : titre semi-gras`);
-        assert.ok(Math.abs(m.titre.ecart) <= 2, `${ou} : titre centré (écart ${m.titre.ecart} px)`);
+        // En fenêtre étroite, le début (capsule, retour nommé) peut décaler le titre ; il reste entier et sans chevauchement.
+        if (!etroite) assert.ok(Math.abs(m.titre.ecart) <= 2, `${ou} : titre centré (écart ${m.titre.ecart} px)`);
         assert.equal(m.titre.coupe, false, `${ou} : titre entier`);
       }
       for (const a of m.actions) {
