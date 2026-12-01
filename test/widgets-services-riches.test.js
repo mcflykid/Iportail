@@ -5,7 +5,7 @@ import { jourParis, decalerJour } from '../server/sources/commun.js';
 
 const CLE = 'cle-fictive-atelier-84';
 const URL = 'http://service.invalid';
-function sources(nom, reponses) {
+function sources(nom, reponses, appels) {
   return creerSourcesPrivees({
     env: { [nom.toUpperCase() + '_URL']: URL, [nom.toUpperCase() + '_API_KEY']: CLE },
     journal() {},
@@ -16,8 +16,9 @@ function sources(nom, reponses) {
       assert.equal(options.redirect, 'error');
       assert.ok(options.signal);
       assert.equal(options.headers['X-Api-Key'], CLE);
+      appels?.push(u.pathname + u.search);
       const rep = reponses[u.pathname];
-      if (typeof rep === 'function') return rep(u);
+      if (typeof rep === 'function') return rep(u, options);
       return rep === undefined ? new Response(null, { status: 404 }) : Response.json(rep);
     },
   });
@@ -108,6 +109,7 @@ test('Sonarr garde les trois autres mesures quand les épisodes sont illisibles'
 });
 
 test('Sonarr calcule les épisodes manquants de douze séries en trois vagues de quatre', async () => {
+  const appels = [];
   const vagues = [];
   let enCours = 0;
   const privees = sources('sonarr', {
@@ -122,28 +124,48 @@ test('Sonarr calcule les épisodes manquants de douze séries en trois vagues de
       enCours--;
       return Response.json([{ monitored: true, hasFile: false }]);
     },
-  });
+  }, appels);
   const { compteurs } = await privees.lireServiceRiche('sonarr', { format: 'compact' });
   assert.deepEqual(compteurs, [['Recherché', 2], ['Manquant', 12], ['En attente', 1], ['Séries', 12]]);
   assert.deepEqual(vagues, [[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12]]);
+  assert.equal(appels.length, 16, 'douze lectures détaillées et quatre lectures de résumé');
 });
 
-test('Sonarr garde les autres compteurs sans demander les épisodes d’une grande bibliothèque ambiguë', async () => {
-  let appelsEpisodes = 0;
+test('Sonarr garde les autres compteurs dans le budget de quatre requêtes pour 150 séries', async (t) => {
+  const appels = [];
+  const delai = t.mock.method(AbortSignal, 'timeout');
   const privees = sources('sonarr', {
+    '/api/v3/health': [],
     '/api/v3/wanted/missing': { totalRecords: 5 },
     '/api/v3/queue': { totalRecords: 1 },
     '/api/v3/series': Array.from({ length: 150 }, (_, i) => ({
       id: i + 1, monitored: true, statistics: { totalEpisodeCount: 20, episodeCount: 19, episodeFileCount: 18 },
     })),
-    '/api/v3/episode': () => {
-      appelsEpisodes++;
-      return Response.json([{ monitored: true, hasFile: false }]);
-    },
-  });
+  }, appels);
   const { compteurs } = await privees.lireServiceRiche('sonarr', { format: 'compact' });
   assert.deepEqual(compteurs, [['Recherché', 5], ['Manquant', null], ['En attente', 1], ['Séries', 150]]);
-  assert.equal(appelsEpisodes, 0);
+  assert.deepEqual(appels.toSorted(), [
+    '/api/v3/health', '/api/v3/queue?page=1&pageSize=1', '/api/v3/series', '/api/v3/wanted/missing?page=1&pageSize=1',
+  ]);
+  assert.deepEqual(delai.mock.calls.map(({ arguments: args }) => args), [[4000], [4000]]);
+});
+
+test('Sonarr interrompt la lecture des épisodes à l’échéance sans perdre les autres valeurs', async (t) => {
+  const echeance = new AbortController();
+  const delai = t.mock.method(AbortSignal, 'timeout', () => echeance.signal);
+  const privees = sources('sonarr', {
+    '/api/v3/wanted/missing': { totalRecords: 3 },
+    '/api/v3/queue': { totalRecords: 0 },
+    '/api/v3/series': [{ id: 1, monitored: true }],
+    '/api/v3/episode': (_url, { signal }) => new Promise((_resolve, reject) => {
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+      echeance.abort(new DOMException('Échéance de test', 'TimeoutError'));
+    }),
+  });
+  const { valeurs } = await privees.lire('service', 'sonarr');
+  assert.deepEqual(valeurs.map(({ libelle, valeur }) => [libelle, valeur]),
+    [['Recherché', 3], ['Manquant', null], ['En attente', 0], ['Séries', 1]]);
+  assert.deepEqual(delai.mock.calls.map(({ arguments: args }) => args), [[4000]]);
 });
 
 test('la configuration Boutique de Radarr partage le résumé entre les formats', async () => {
