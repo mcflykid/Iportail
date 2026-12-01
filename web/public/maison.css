@@ -393,11 +393,23 @@ body .maison-fenetre.fenetre-plein-ecran { background: var(--ios-fond); }
 .maison-onglets button[aria-selected="true"] { background: var(--ios-selection); box-shadow: none; }
 .maison-fenetre .maison-onglets button { font-size: .875rem; }
 .maison-fenetre :is(button, input):focus-visible { outline: var(--ios-focus-largeur) solid var(--ios-accent-action); }
-.maison-panneau:not(:has(.maison-camera)).maison-panneau-lumieres { max-width: 1760px; }
+.maison-panneau.maison-panneau-lumieres {
+  max-width: 1760px;
+  container: maison-lumieres / inline-size;
+}
 .maison-salles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: 24px; align-items: start; }
 .maison-salles .maison-piece:has(.maison-lumiere:nth-child(3)) { grid-column: 1 / -1; }
 .maison-panneau-lumieres .maison-grille-lumieres { grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); }
 .maison-panneau-lumieres .maison-lumiere:not(.ouverte) { max-inline-size: 30rem; }
+@container maison-lumieres (min-width: 42rem) {
+  .maison-pieces { gap: 14px; }
+  .maison-pieces > :is(.maison-pastilles, .maison-scenes) { margin-block-end: 0; }
+  .maison-salles { gap: 16px; }
+  .maison-piece h2 { margin-block-end: 8px; }
+}
+@container maison-lumieres (min-width: 70rem) {
+  .maison-salles { grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); }
+}
 .maison-panneau.maison-panneau-activite { max-width: 60rem; }
 .maison-activite-liste { background: var(--ios-groupe); }
 .maison-panneau-activite .maison-appletv {
