@@ -41,7 +41,8 @@ body.sombre .appstore-fenetre { color-scheme: dark; }
 }
 .appstore-champ {
   display: flex; align-items: center; gap: var(--espace-2); min-height: var(--cible-tactile, var(--cible)); padding: 0 var(--espace-3);
-  border-radius: var(--rayon-commande); background: var(--remplissage); color: var(--texte-secondaire); cursor: text;
+  border-radius: var(--rayon-commande); background: color-mix(in srgb, var(--texte-principal) 9%, var(--fond-navigation));
+  color: var(--texte-secondaire); cursor: text;
 }
 .appstore-champ svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .appstore-recherche {
@@ -49,7 +50,7 @@ body.sombre .appstore-fenetre { color-scheme: dark; }
   font: inherit; font-size: 16px;
 }
 .appstore-recherche::placeholder { color: var(--texte-secondaire); }
-.appstore-champ:has(.appstore-recherche:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
+/* Le focus du champ suit l’anneau bicolore commun aux fenêtres du socle (style.css) : pas de second anneau sur le cadre. */
 .appstore-rubriques ul { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .appstore-rubriques button {
   display: flex; align-items: center; gap: var(--espace-3); width: 100%; min-height: var(--cible-tactile, var(--cible)); padding: 0 var(--espace-3);

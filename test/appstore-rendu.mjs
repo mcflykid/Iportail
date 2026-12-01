@@ -69,6 +69,7 @@ try {
             await expect(lanceur).toHaveCount(1);
             const index = await lanceur.evaluate((b) => b.closest('.page').dataset.p);
             await page.locator(`[data-page-cible="${index}"]`).evaluate((b) => b.click());
+            if (captures) await page.waitForTimeout(1500);   // fin de l’animation de page avant la capture
             await photographier(page, moteur.name(), ecran.nom, theme, '0-accueil');
             await lanceur.evaluate((b) => { b.focus({ preventScroll: true }); b.click(); });
             const store = page.locator('.appstore-fenetre[open]');
