@@ -13,7 +13,13 @@
 - Valider les champs de disposition dans `server/disposition.js`. Le navigateur public reçoit la projection publique. Les associations d’appareils et leurs noms personnalisés restent dans la disposition privée.
 - Utiliser les formateurs de `public/region.js` pour les nouvelles dates et heures de l’interface. Garder le fuseau d’une source lorsqu’il représente le jour de mesure, par exemple pour les relevés Linky.
 
-## Couleurs et verre
+## Jetons, couleurs et verre
 
-- Utiliser `--verre-voile` pour un arrière-plan de fenêtre, `--verre-commande` pour un panneau de commandes et `--verre-surface` pour les surfaces du portail. Les valeurs sont définies dans `public/style.css`. L’atelier embarqué reprend les jetons dans sa propre feuille, puisque son document a sa propre cascade.
-- Vérifier le clair, le sombre et la réduction de transparence. Répartir les informations par type et ajouter un libellé ou un signe lorsque la couleur indique un état.
+- `public/jetons.css` est la seule feuille qui porte les valeurs de présentation du socle : police et tailles de texte, espacements, cible tactile, rayons, matières, ombres, durées et couleurs par rôle en clair et en sombre. Toutes les pages qui chargent `style.css` la chargent juste avant.
+- Utiliser les rôles plutôt que des valeurs : `--fond-app`, `--surface`, `--surface-elevee`, `--remplissage`, `--texte-principal`, `--texte-secondaire`, `--filet-couleur`, `--contour-fort`, `--accent` pour le texte et les commandes d’action, `--accent-vif` pour un indicateur sans texte, `--accent-plein` et `--sur-accent-plein` pour un bouton plein à texte blanc, `--focus`, `--selection`, `--succes`, `--attention`, `--erreur`, `--info` (et leurs variantes `-vif` pour les pastilles). Les rayons suivent la surface : `--rayon-commande`, `--rayon-groupe`, `--rayon-widget`, `--rayon-fenetre`, `--rayon-feuille`, `--rayon-dock`, `--rayon-pilule`.
+- Utiliser `--verre-voile` pour un arrière-plan de fenêtre, `--verre-commande` pour un panneau de commandes et `--verre-surface` pour les surfaces du portail, avec un fond `--carte-verre` ou `--commande-verre`. La réduction de transparence et le contraste les remplacent par `--carte-opaque` et `--commande-opaque` sans flou.
+- Les anciens noms `--ios-*`, `--app-*`, `--reg-*` et les variables des apps sont des alias des rôles. Ne pas leur donner de valeur littérale. Un alias se calcule là où il est déclaré : le redéclarer partout où un rôle change de valeur.
+- `test/jetons.test.js` refuse toute nouvelle couleur, tout nouveau flou et tout nouveau rayon écrits en dur dans les feuilles de `web/`. Quand une PR en retire, mettre l’inventaire à jour avec `node outils/inventaire-css.mjs --ecrire`.
+- Le seuil compact des fenêtres vaut `--seuil-compact` (760 px). Les requêtes `@media` et `@container` ne lisent pas les variables : y recopier la valeur.
+- L’atelier embarqué reprend les jetons dans sa propre feuille, puisque son document a sa propre cascade.
+- Vérifier le clair, le sombre, le contraste renforcé et la réduction de transparence. Répartir les informations par type et ajouter un libellé ou un signe lorsque la couleur indique un état.

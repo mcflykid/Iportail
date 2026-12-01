@@ -37,7 +37,7 @@ test('l’app PlayStation affiche profil, états distincts, vues conditionnelles
   let scenario = 'complet';
   app.admin.on('request', (req, res) => {
     if (req.url === '/temoin-ps') return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(
-      '<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/app/style.css"><body class="session-ouverte"><main id="pages"></main></body></html>');
+      '<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/app/jetons.css"><link rel="stylesheet" href="/app/style.css"><body class="session-ouverte"><main id="pages"></main></body></html>');
     if (req.url === '/admin/api/prive/service/xbox') {
       return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
         demo: false, pseudo: 'PortailDemo', valeurs: v([['Statut', 'Hors ligne'], ['Dern. conn', '2026-01-01T00:30:00Z']]),

@@ -1,10 +1,10 @@
 // Authentification de l'administration / du portail privé.
 // Exposé sur Internet : mot de passe haché (scrypt) + double authentification TOTP obligatoire (EXIGER_2FA, activé par défaut),
 // codes de secours à usage unique, sessions courtes, journal des accès.
+import { cheminsDonnees } from './chemins-donnees.js';
 import { scrypt, randomBytes, randomInt, createHmac, createHash } from 'node:crypto';
 import { promisify } from 'node:util';
 import { readFileSync, writeFileSync, renameSync, existsSync, unlinkSync } from 'node:fs';
-import { join } from 'node:path';
 import { egalSansFuite } from './securite.js';
 
 const scryptAsync = promisify(scrypt);
@@ -65,11 +65,10 @@ function codesSecours() {
 const DUREE_CODE_MS = 15 * 60 * 1000;               // durée de vie du code d'installation
 
 export function creerAuth({ dossierDonnees, journal = console.log, exiger2fa = true, secure = false, codeDansFichier = false }) {
-  const fichier = join(dossierDonnees, 'auth.json');
+  const { auth: fichier, sessions: fichierSessions, codeInstallation: fichierCode } = cheminsDonnees(dossierDonnees);
   let compte = existsSync(fichier) ? JSON.parse(readFileSync(fichier, 'utf8')) : null;
   // Sessions conservées sur disque (empreintes SHA-256 des jetons, jamais les jetons) : un redémarrage ou une mise à jour du
   // portail ne déconnecte pas le propriétaire pendant ses 7 jours.
-  const fichierSessions = join(dossierDonnees, 'sessions.json');
   const sessions = new Map();
   const empreinteJeton = (jeton) => createHash('sha256').update(String(jeton)).digest('hex');
   const sauverSessions = () => {
@@ -95,7 +94,6 @@ export function creerAuth({ dossierDonnees, journal = console.log, exiger2fa = t
     writeFileSync(tmp, JSON.stringify(compte), { mode: 0o600 });
     renameSync(tmp, fichier);
   }
-  const fichierCode = join(dossierDonnees, 'code-installation');
   function retirerFichierCode() {
     try { unlinkSync(fichierCode); }
     catch (erreur) {

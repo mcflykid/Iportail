@@ -21,7 +21,7 @@ app.admin.removeListener('request', gerer);
 app.admin.on('request', (req, res) => {
   if (req.url !== '/recette') return gerer(req, res);
   res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(
-    '<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="icon" href="data:,"><link rel="stylesheet" href="/app/style.css"><body class="session-ouverte"><main id="ecran"></main></body></html>');
+    '<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="icon" href="data:,"><link rel="stylesheet" href="/app/jetons.css"><link rel="stylesheet" href="/app/style.css"><body class="session-ouverte"><main id="ecran"></main></body></html>');
 });
 async function verifierFermeture(page, moteur, tactile) {
   const maison = page.locator('.maison-fenetre');

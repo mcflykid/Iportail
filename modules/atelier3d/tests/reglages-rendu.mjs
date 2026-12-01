@@ -21,7 +21,9 @@ const maintenant = '2026-11-30T12:05:00Z';
 const ancien = '2026-11-29T12:04:00Z';
 const recent = '2026-11-30T12:04:00Z';
 const mesure = (valeur, horodatage) => ({ valeur, horodatage, source: 'cloud_http', fraicheur: 'fraiche' });
+const minute = Date.parse(recent) / 1000;
 const id = 'a'.repeat(32);
+const dossierExemple = 'e'.repeat(32);
 const base = '/admin/api/prive/atelier3d/';
 const captures = process.env.CEZ_ARTIFACTS_DIR && join(process.env.CEZ_ARTIFACTS_DIR, 'shots');
 try {
@@ -43,15 +45,27 @@ try {
         await page.clock.setFixedTime(new Date(maintenant));
         const ecritures = [], erreurs = [];
         let compte = false, selection = null, certificats = null, tentatives = 0, lecteurEnPanne = false;
+        let dateAlerte = recent;
         page.on('pageerror', err => erreurs.push(err.message));
         await page.route('**/recette', route => route.fulfill({ contentType: 'text/html', body:
           '<!doctype html><html lang="fr"><meta name="viewport" content="width=device-width, initial-scale=1">' +
-          '<link rel="stylesheet" href="/app/style.css' + versionWeb + '"><body' + (theme === 'dark' ? ' class="sombre"' : '') +
+          '<link rel="stylesheet" href="/app/jetons.css' + versionWeb + '"><link rel="stylesheet" href="/app/style.css' + versionWeb + '"><body' + (theme === 'dark' ? ' class="sombre"' : '') +
           '><main id="pages" tabindex="-1"><button id="ouvrir">Ouvrir Atelier 3D</button></main>' }));
         await page.route(origine + base + '**', async route => {
           const requete = route.request();
           const url = new URL(requete.url());
           const action = url.pathname.slice(base.length);
+          if (action === 'fichiers-cloud') {
+            const page = url.searchParams.get('page'), dossier = url.searchParams.get('dossier');
+            assert.ok(['racine', dossierExemple].includes(dossier));
+            const racine = dossier === 'racine';
+            return route.fulfill({ json: { etat: 'disponible', suite: racine && page === '1',
+              dossiers: [{ reference: dossierExemple, parent: 'racine', nom: 'Projets' }],
+              quota: { utilise: 0, total: 10_000_000 },
+              fichiers: racine ? [{ reference: id, nom: page === '1' ? '<Plateau>.gcode' : 'Deuxième page.gcode',
+                octets: 0, gcode_associe: true, ajoute_le: recent }] : [],
+            } });
+          }
           if (action === 'commandes/journal') return route.fulfill({ json: { actives: commandesActives, journal: journalCommandes } });
           if (action === 'historique') {
             assert.equal(url.searchParams.get('imprimante'), id);
@@ -79,8 +93,18 @@ try {
               ...(selection && { progression_pct: mesure(42, recent),
                 temps_restant_min: mesure(0, recent),
                 couche_actuelle: { ...mesure(42, recent), source: 'cloud_mqtt' },
-                couches_total: mesure(100, recent) }),
+                couches_total: mesure(100, recent), consigne_plateau_c: mesure(0, recent),
+                erreur_machine: { ...mesure({ code: 10107, tache: true }, dateAlerte), source: 'cloud_mqtt' } }),
+              ...(selection && {
+                ventilateur_piece_pct: { ...mesure(0, recent), source: 'cloud_mqtt' },
+                ventilateur_caisson_pct: { ...mesure(3, recent), source: 'cloud_mqtt' },
+                vitesse_pct: { ...mesure(100, recent), source: 'projet_cloud' },
+                mode_vitesse: mesure(2, recent),
+                mode_vitesse_libelle: { ...mesure('Silencieux', recent), source: 'cloud_mqtt' },
+              }),
               impressions_total: mesure(0, recent), impressions_minutes: mesure(125, recent), filament_kg: mesure(.85, recent) },
+            temperatures_recentes: selection ? [[minute - 180, 180, null, 200, null],
+              [minute - 120, 190, 41, null, 0], [minute, 195, 40, 200, 0]] : [],
             ace: { boitiers: [{ numero: 1, modele: 'ACE 2 Pro', mesures: {
               temperature_c: mesure(21, recent), humidite_pct: mesure(0, ancien),
             }, emplacements: selection ? [
@@ -244,6 +268,46 @@ try {
         await stats.getByText('0', { exact: true }).waitFor();
         await stats.getByText('2 h 5 min', { exact: true }).waitFor();
         await stats.getByText('850 g', { exact: true }).waitFor();
+        const alerte = page.getByRole('region', { name: 'Erreur machine' });
+        await alerte.getByText('Problème de filament signalé. Code 10107').waitFor();
+        await alerte.getByText('Signalée pendant l’impression suivie.').waitFor();
+        assert.equal(await alerte.getByRole('link').getAttribute('href'),
+          'https://wiki.anycubic.com/en/error-codes/10107-code/s1');
+        const masquer = alerte.getByRole('button', { name: 'Masquer cet épisode' });
+        if (width < 1000) await masquer.tap();
+        else await masquer.press('Enter');
+        await alerte.waitFor({ state: 'hidden' });
+        const actualiserSuivi = page.getByRole('button', { name: 'Actualiser', exact: true });
+        assert.equal(await actualiserSuivi.evaluate(n => n === document.activeElement), true);
+        await Promise.all([
+          page.waitForResponse(reponse => reponse.url().endsWith(base + 'etat')), activer(actualiserSuivi),
+        ]);
+        await alerte.waitFor({ state: 'hidden' });
+        dateAlerte = maintenant;
+        await Promise.all([
+          page.waitForResponse(reponse => reponse.url().endsWith(base + 'etat')), activer(actualiserSuivi),
+        ]);
+        await alerte.waitFor();
+        assert.equal(await alerte.locator('time').getAttribute('datetime'), maintenant);
+        const cartesThermiques = suivi.getByRole('region', { name: 'Courbes de température' });
+        await cartesThermiques.getByRole('img', { name: /^Buse, dernier relevé/ }).waitFor();
+        const traceBuse = cartesThermiques.locator('figure').first().locator('[data-serie="mesure"]');
+        assert.equal((await traceBuse.getAttribute('d')).match(/M/g).length, 2);
+        await suivi.getByText('Consigne du plateau', { exact: true }).locator('..')
+          .getByText('0 °C', { exact: true }).waitFor();
+        assert.equal(await cartesThermiques.evaluate(n => n.scrollWidth <= n.clientWidth), true);
+        const ventilation = suivi.getByRole('region', { name: 'Ventilation et vitesse' });
+        for (const [libelle, valeur, source] of [
+          ['Ventilateur de pièce', '0 %', /MQTT/],
+          ['Ventilateur de caisson', '3 %', /MQTT/],
+          ['Vitesse d’impression', '100 %', /Réglage du fichier/],
+          ['Mode de vitesse', 'Silencieux', /MQTT/],
+        ]) {
+          const ligne = ventilation.getByText(libelle, { exact: true }).locator('..');
+          await ligne.getByText(valeur, { exact: true }).waitFor();
+          await ligne.getByText(source).waitFor();
+          assert.equal(await ligne.evaluate(n => n.scrollWidth <= n.clientWidth), true);
+        }
         for (const [etat, texte] of [['repos', /Imprimante au repos/],
           ['muet', /Flux MQTT muet/], ['actif', /Relevés MQTT reçus/]]) {
           fluxMqtt = etat;
@@ -303,6 +367,20 @@ try {
         await activer(confirmerArret);
         await page.getByText('Arrêt · Reçue par Anycubic', { exact: true }).waitFor();
         await boutonPause.waitFor({ state: 'hidden' });
+        const boutonCloud = page.getByRole('button', { name: 'Fichiers Cloud', exact: true });
+        await activer(boutonCloud);
+        const vueCloud = page.getByRole('region', { name: 'Fichiers Cloud' });
+        await vueCloud.getByText('<Plateau>.gcode', { exact: true }).waitFor();
+        await vueCloud.getByText('0 o utilisés sur 10 Mo', { exact: true }).waitFor();
+        assert.equal(await vueCloud.getByRole('heading').evaluate(n => n === document.activeElement), true);
+        const suiteCloud = vueCloud.getByRole('button', { name: 'Suivante', exact: true });
+        await activer(suiteCloud);
+        await vueCloud.getByText('Deuxième page.gcode', { exact: true }).waitFor();
+        await vueCloud.getByLabel('Dossier', { exact: true }).selectOption(dossierExemple);
+        await activer(vueCloud.getByRole('button', { name: 'Ouvrir le dossier', exact: true }));
+        await vueCloud.getByText('Ce dossier ne contient aucun fichier sur cette page.', { exact: true }).waitFor();
+        await page.keyboard.press('Escape');
+        assert.equal(await boutonCloud.evaluate(n => n === document.activeElement), true);
         const ouvrirHistorique = page.getByRole('button', { name: 'Historique', exact: true });
         await activer(ouvrirHistorique);
         const historique = page.getByRole('region', { name: 'Historique des impressions' });

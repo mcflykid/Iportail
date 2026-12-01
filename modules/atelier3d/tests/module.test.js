@@ -312,3 +312,15 @@ test('la passerelle rejette les paramètres et le corps hors contrat avant tout 
     })).status, 400);
   }
 });
+
+test('la bibliothèque Cloud est privée et refuse les filtres hors contrat avant le lecteur', async t => {
+  const { publique, admin, headers } = await demarrer(t, { env: { AUTH_DESACTIVEE: '1' } });
+  const adresse = route + 'fichiers-cloud';
+  assert.equal((await fetch(publique + adresse + '?page=1&dossier=racine', { headers })).status, 404);
+  assert.equal((await fetch(admin + adresse + '?page=1&dossier=racine')).status, 401);
+  for (const query of ['page=0&dossier=racine', 'page=1&dossier=%2F',
+    'page=1&dossier=racine&orig=https%3A%2F%2Fexemple.invalid', 'page=1&page=2', 'dossier=racine']) {
+    assert.equal((await fetch(admin + adresse + '?' + query, { headers })).status, 400);
+  }
+  assert.equal((await fetch(admin + adresse + '?page=1&dossier=racine', { headers })).status, 503);
+});

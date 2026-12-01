@@ -2,134 +2,66 @@
    leurs mises en page et leurs couleurs d’état propres à chaque fonction. */
 :where(.maison-fenetre, .actualites-fenetre, .cal-fenetre, .fichiers-fenetre,
   .freebox-fenetre, .hp-fenetre, .synology-fenetre, .app-source-fenetre, #reglages) {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  font-family: var(--police);
   color-scheme: light;
-  accent-color: #007aff;
+  accent-color: var(--accent);
 }
 
 /* La spécificité de ces variables résiste aux feuilles de module chargées à
-   l’ouverture, tout en laissant les règles de mise en page dans chaque app. */
+   l’ouverture, tout en laissant les règles de mise en page dans chaque app.
+   Les valeurs viennent des rôles de jetons.css, qui basculent seuls en sombre. */
 html body :is(.maison-fenetre, .actualites-fenetre, .cal-fenetre,
   .fichiers-fenetre, .freebox-fenetre, .hp-fenetre, .synology-fenetre, .app-source-fenetre, #reglages) {
-  --app-fond: #f2f2f7;
-  --app-surface: #fff;
-  --app-texte: #1c1c1e;
-  --app-secondaire: #636366;
-  --app-filet: rgb(60 60 67 / 18%);
-  --app-accent: #007aff;
-  --ios-fond: #f2f2f7;
-  --ios-groupe: #fff;
-  --ios-carte: #fff;
-  --ios-texte: #1c1c1e;
-  --ios-texte-secondaire: #636366;
-  --ios-secondaire: #636366;
-  --ios-filet: rgb(60 60 67 / 18%);
-  --ios-accent: #007aff;
-  --ios-accent-action: #007aff;
-  --ios-accent-plein: #007aff;
-  --ios-selection: rgb(0 122 255 / 10%);
-  --ios-rayon-groupe: 14px;
-  --ios-rayon-controle: 10px;
+  --app-fond: var(--fond-app);
+  --app-surface: var(--surface);
+  --app-texte: var(--texte-principal);
+  --app-secondaire: var(--texte-secondaire);
+  --app-filet: var(--filet-couleur);
+  --app-accent: var(--accent);
 
-  --actu-fond: #f2f2f7;
-  --actu-texte: #1c1c1e;
-  --actu-discret: #636366;
-  --actu-bord: rgb(60 60 67 / 18%);
-  --actu-volet: #fff;
-  --actu-accent: #007aff;
-  --actu-selection: rgb(0 122 255 / 10%);
-  --actu-verre: #fff;
+  --actu-fond: var(--fond-app);
+  --actu-texte: var(--texte-principal);
+  --actu-discret: var(--texte-secondaire);
+  --actu-bord: var(--filet-couleur);
+  --actu-volet: var(--surface);
+  --actu-accent: var(--accent);
+  --actu-selection: var(--selection);
+  --actu-verre: var(--surface);
 
-  --cal-fond: #f2f2f7;
-  --cal-lateral: #fff;
-  --cal-texte: #1c1c1e;
-  --cal-secondaire: #636366;
-  --cal-filet: rgb(60 60 67 / 18%);
-  --cal-appui: rgb(0 122 255 / 10%);
-  --cal-focus: #007aff;
+  --cal-fond: var(--fond-app);
+  --cal-lateral: var(--surface);
+  --cal-texte: var(--texte-principal);
+  --cal-secondaire: var(--texte-secondaire);
+  --cal-filet: var(--filet-couleur);
+  --cal-appui: var(--selection);
+  --cal-focus: var(--focus);
 
-  --fb-fond: #f2f2f7;
-  --fb-surface: #fff;
-  --fb-encre: #1c1c1e;
-  --fb-secondaire: #636366;
-  --fb-accent: #af2436;
-  --fb-filet: rgb(60 60 67 / 18%);
+  /* L’accent de Freebox reste celui de sa feuille de module. */
+  --fb-fond: var(--fond-app);
+  --fb-surface: var(--surface);
+  --fb-encre: var(--texte-principal);
+  --fb-secondaire: var(--texte-secondaire);
+  --fb-filet: var(--filet-couleur);
 
-  --hp-fond: #f2f2f7;
-  --hp-surface: #fff;
-  --hp-texte: #1c1c1e;
-  --hp-secondaire: #636366;
-  --hp-filet: rgb(60 60 67 / 18%);
-  --hp-accent: #007aff;
-  --hp-soft: rgb(0 122 255 / 10%);
+  --hp-fond: var(--fond-app);
+  --hp-surface: var(--surface);
+  --hp-texte: var(--texte-principal);
+  --hp-secondaire: var(--texte-secondaire);
+  --hp-filet: var(--filet-couleur);
+  --hp-accent: var(--accent);
+  --hp-soft: var(--selection);
 
-  --sy-fond: #f2f2f7;
-  --sy-surface: #fff;
-  --sy-texte: #1c1c1e;
-  --sy-secondaire: #636366;
-  --sy-bordure: rgb(60 60 67 / 18%);
-  --sy-accent: #007aff;
+  --sy-fond: var(--fond-app);
+  --sy-surface: var(--surface);
+  --sy-texte: var(--texte-principal);
+  --sy-secondaire: var(--texte-secondaire);
+  --sy-bordure: var(--filet-couleur);
+  --sy-accent: var(--accent-vif);
 }
 
 html body.sombre :is(.maison-fenetre, .actualites-fenetre, .cal-fenetre,
   .fichiers-fenetre, .freebox-fenetre, .hp-fenetre, .synology-fenetre, .app-source-fenetre, #reglages) {
   color-scheme: dark;
-  --app-fond: #1c1c1e;
-  --app-surface: #2c2c2e;
-  --app-texte: #f5f5f7;
-  --app-secondaire: #aeaeb2;
-  --app-filet: rgb(84 84 88 / 65%);
-  --app-accent: #0a84ff;
-  --ios-fond: #1c1c1e;
-  --ios-groupe: #2c2c2e;
-  --ios-carte: #2c2c2e;
-  --ios-texte: #f5f5f7;
-  --ios-texte-secondaire: #aeaeb2;
-  --ios-secondaire: #aeaeb2;
-  --ios-filet: rgb(84 84 88 / 65%);
-  --ios-accent: #0a84ff;
-  --ios-accent-action: #0a84ff;
-  --ios-accent-plein: #0a84ff;
-  --ios-selection: rgb(10 132 255 / 20%);
-
-  --actu-fond: #1c1c1e;
-  --actu-texte: #f5f5f7;
-  --actu-discret: #aeaeb2;
-  --actu-bord: rgb(84 84 88 / 65%);
-  --actu-volet: #2c2c2e;
-  --actu-accent: #0a84ff;
-  --actu-selection: rgb(10 132 255 / 20%);
-  --actu-verre: #2c2c2e;
-
-  --cal-fond: #1c1c1e;
-  --cal-lateral: #2c2c2e;
-  --cal-texte: #f5f5f7;
-  --cal-secondaire: #aeaeb2;
-  --cal-filet: rgb(84 84 88 / 65%);
-  --cal-appui: rgb(10 132 255 / 20%);
-  --cal-focus: #0a84ff;
-
-  --fb-fond: #1c1c1e;
-  --fb-surface: #2c2c2e;
-  --fb-encre: #f5f5f7;
-  --fb-secondaire: #aeaeb2;
-  --fb-accent: #ff9aa7;
-  --fb-filet: rgb(84 84 88 / 65%);
-
-  --hp-fond: #1c1c1e;
-  --hp-surface: #2c2c2e;
-  --hp-texte: #f5f5f7;
-  --hp-secondaire: #aeaeb2;
-  --hp-filet: rgb(84 84 88 / 65%);
-  --hp-accent: #0a84ff;
-  --hp-soft: rgb(10 132 255 / 20%);
-
-  --sy-fond: #1c1c1e;
-  --sy-surface: #2c2c2e;
-  --sy-texte: #f5f5f7;
-  --sy-secondaire: #aeaeb2;
-  --sy-bordure: rgb(84 84 88 / 65%);
-  --sy-accent: #0a84ff;
 }
 
 :where(.actualites-fenetre, .cal-fenetre, .freebox-fenetre, .hp-fenetre,
@@ -139,12 +71,7 @@ html body.sombre :is(.maison-fenetre, .actualites-fenetre, .cal-fenetre,
 
 html body :is(.maison-fenetre, .actualites-fenetre, .cal-fenetre, .fichiers-fenetre,
   .freebox-fenetre, .hp-fenetre, .synology-fenetre, .app-source-fenetre, #reglages) :focus-visible {
-  outline-color: #007aff;
-}
-
-html body.sombre :is(.maison-fenetre, .actualites-fenetre, .cal-fenetre,
-  .fichiers-fenetre, .freebox-fenetre, .hp-fenetre, .synology-fenetre, .app-source-fenetre, #reglages) :focus-visible {
-  outline-color: #0a84ff;
+  outline-color: var(--focus);
 }
 
 html body :is(.actualites-fenetre, .cal-fenetre, .fichiers-fenetre,

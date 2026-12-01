@@ -1,0 +1,203 @@
+/* Jetons de présentation d’Iportail : la seule feuille qui porte des valeurs de couleur,
+   de flou et de rayon du socle. Chargée avant style.css. Les rôles suivent iPadOS
+   (Human Interface Guidelines : couleurs, typographie, matériaux, mise en page) ;
+   les valeurs sont choisies pour le web et vérifiées par test/jetons.test.js.
+   Une valeur se change ici, jamais dans une feuille de composant. */
+
+:root {
+  color-scheme: light;
+
+  /* Typographie : police système (SF sur iPad, Segoe UI ou équivalent ailleurs). */
+  --police: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --texte-grand-titre: 2.125rem; --ligne-grand-titre: 1.206;   /* Large Title 34/41 */
+  --texte-titre: 1.375rem; --ligne-titre: 1.273;               /* Title 2 22/28 */
+  --texte-corps: 1.0625rem; --ligne-corps: 1.294;              /* Body 17/22 */
+  --texte-secondaire-taille: .9375rem; --ligne-secondaire: 1.333; /* Subhead 15/20 */
+  --texte-widget: .875rem; --ligne-widget: 1.286;              /* titre de widget 14/18 */
+  --valeur-widget: 1rem; --ligne-valeur: 1.25;                 /* mesure 16/20 */
+  --meta-widget: .75rem; --ligne-meta: 1.333;                  /* Caption 1 12/16 */
+
+  /* Espacements : pas de 4 px. Marge d’un widget 16 px, 12 px en petit format. */
+  --espace-1: 4px; --espace-2: 8px; --espace-3: 12px; --espace-4: 16px; --espace-6: 24px; --espace-8: 32px;
+
+  /* Commandes : cible tactile 44 × 44, ligne de liste extensible, barre d’app. */
+  --cible: 44px; --ligne-liste: 44px; --entete-app: 56px; --filet: 1px;
+  --focus-largeur: 2px; --focus-decalage: 2px;
+  /* Largeur utile sous laquelle une fenêtre passe en navigation compacte.
+     Les requêtes @media et @container ne lisent pas les variables : ce jeton documente
+     la valeur, que les feuilles et le JavaScript recopient à l’identique. */
+  --seuil-compact: 760px;
+
+  /* Rayons par rôle de surface. */
+  --rayon-commande: 12px; --rayon-groupe: 20px; --rayon-widget: 27px; --rayon-fenetre: 28px;
+  --rayon-feuille: 28px; --rayon-dock: 32px; --rayon-pilule: 999px;
+
+  /* Matières : voile d’arrière-plan, commande flottante, surface du portail. */
+  --verre-voile: blur(7px);
+  --verre-commande: blur(14px) saturate(1.2);
+  --verre-surface: blur(22px) saturate(1.35);
+  --verre-min-surface: 4px;
+  --verre-plage-surface: 26px;
+
+  /* Profondeur : carte posée, puis élément flottant (fenêtre active, feuille, menu). */
+  --ombre-carte: 0 4px 16px rgb(0 0 0 / .12);
+  --ombre-flottante: 0 12px 32px rgb(0 0 0 / .24), 0 2px 6px rgb(0 0 0 / .1);
+
+  /* Mouvement : appui, feuille, fenêtre ; durée réduite pour un simple fondu. */
+  --duree-appui: 120ms; --duree-feuille: 200ms; --duree-fenetre: 250ms; --duree-reduite: 80ms;
+  --courbe-entree: cubic-bezier(.2, .8, .2, 1);
+
+  /* Couleurs par rôle, thème clair. Les textes atteignent 4,5:1 sur fond, surface et surface élevée. */
+  --fond-app: #f2f2f7;            /* fond groupé */
+  --fond-navigation: #e6e6ef;     /* barre latérale */
+  --surface: #fff;                /* groupe, liste, feuille */
+  --surface-elevee: #fff;
+  --remplissage: #e6e6eb;         /* commande neutre, appui, segment choisi */
+  --texte-principal: #1c1c1e;
+  --texte-secondaire: #636366;
+  --texte-tertiaire: #8e8e93;     /* indication décorative, jamais seule porteuse d’information */
+  --filet-couleur: #c6c6c8;
+  --contour-fort: #666a74;        /* contour utile d’une commande, 3:1 minimum */
+  --accent: #0066cc;              /* texte et commande d’action */
+  --accent-vif: #0088ff;          /* indicateur, interrupteur, remplissage sans texte */
+  --sur-accent: #fff;
+  --accent-plein: #0066cc;        /* fond d’un bouton plein à texte blanc */
+  --sur-accent-plein: #fff;
+  --focus: #0066cc;
+  --selection: #dceaff;
+  --succes: #1a7f37; --attention: #8a4b00; --erreur: #c42b1c; --info: #1f5fae; --neutre: #636366;
+  --succes-vif: #34c759; --attention-vif: #ff8d28; --erreur-vif: #ff383c;
+  --carte-opaque: #fff; --carte-verre: rgb(255 255 255 / .72);
+  --commande-opaque: #f9f9fb; --commande-verre: rgb(249 249 251 / .88);
+  --voile: rgb(13 17 26 / .25);
+}
+
+/* Thème sombre. Le style d’icônes sombre l’applique aussi à l’accueil en thème clair. */
+body.sombre,
+body[data-icones="sombre"] :where(#pages) {
+  color-scheme: dark;
+  --fond-app: #000;   /* fond groupé de base d’iPadOS en sombre */
+  --fond-navigation: #19191c;
+  --surface: #1c1c1e;
+  --surface-elevee: #2c2c2e;
+  --remplissage: #333337;
+  --texte-principal: #f5f5f7;
+  --texte-secondaire: #aeaeb2;
+  --texte-tertiaire: #8e8e93;
+  --filet-couleur: #38383a;
+  --contour-fort: #9298a8;
+  --accent: #4da3ff;
+  --accent-vif: #0091ff;
+  --sur-accent: #101828;
+  --accent-plein: #0a6ed1;
+  --sur-accent-plein: #fff;
+  --focus: #4da3ff;
+  --selection: #253754;
+  --succes: #78dca0; --attention: #ffd38b; --erreur: #ff8179; --info: #a8c8ff; --neutre: #aeaeb2;
+  --succes-vif: #30d158; --attention-vif: #ff9230; --erreur-vif: #ff4245;
+  --carte-opaque: #1c1c1e; --carte-verre: rgb(28 28 30 / .72);
+  --commande-opaque: #2c2c2e; --commande-verre: rgb(44 44 46 / .88);
+  --voile: rgb(0 0 0 / .45);
+  --ombre-carte: 0 4px 16px rgb(0 0 0 / .32);
+  --ombre-flottante: 0 12px 32px rgb(0 0 0 / .48), 0 2px 6px rgb(0 0 0 / .24);
+}
+
+/* Fenêtres d’app en sombre : surfaces élevées. Comme sur iPad, une fenêtre posée au-dessus
+   de l’accueil gagne en clarté ; Réglages garde les couleurs de base. */
+body.sombre :where(.maison-fenetre, .actualites-fenetre, .cal-fenetre, .fichiers-fenetre,
+  .freebox-fenetre, .hp-fenetre, .synology-fenetre, .app-source-fenetre) {
+  --fond-app: #1c1c1e;
+  --surface: #2c2c2e;
+  --surface-elevee: #3a3a3c;
+  --remplissage: #3a3a3c;
+}
+
+/* Contraste renforcé (réglage du portail) : textes et filets plus marqués, anneau de 3 px. */
+body.contraste {
+  --texte-principal: #000;
+  --texte-secondaire: #38383c;
+  --filet-couleur: #75757b;
+  --accent: #0056b3;
+  --accent-plein: #0056b3;
+  --focus: #0056b3;
+  --focus-largeur: 3px;
+}
+body.sombre.contraste,
+body[data-icones="sombre"].contraste :where(#pages) {
+  --fond-app: #000;
+  --texte-principal: #fff;
+  --texte-secondaire: #dddde2;
+  --filet-couleur: #8e8e93;
+  --accent: #9ccaff;
+  --accent-plein: #0056b3;
+  --focus: #9ccaff;
+}
+
+/* Verre renforcé : le curseur du portail règle le flou de la surface. */
+body.verre-renforce {
+  --verre-surface: blur(var(--flou-verre-large)) saturate(calc(1 + .5 * var(--force-verre)));
+}
+
+/* Transparence réduite ou contraste : le verre devient un aplat opaque et le flou disparaît. */
+@media (prefers-reduced-transparency: reduce) {
+  :root, body.verre-renforce {
+    --verre-voile: none; --verre-commande: none; --verre-surface: none;
+    --carte-verre: var(--carte-opaque); --commande-verre: var(--commande-opaque);
+  }
+}
+body:is(.transparence-reduite, .contraste),
+body:is(.transparence-reduite, .contraste) :where(#pages) {
+  --verre-voile: none; --verre-commande: none; --verre-surface: none;
+  --carte-verre: var(--carte-opaque); --commande-verre: var(--commande-opaque);
+}
+
+/* Couleurs forcées (Windows) : les rôles prennent les couleurs du système. */
+@media (forced-colors: active) {
+  :root, body.sombre, body[data-icones="sombre"] :where(#pages),
+  body.sombre :where(.maison-fenetre, .actualites-fenetre, .cal-fenetre, .fichiers-fenetre,
+  .freebox-fenetre, .hp-fenetre, .synology-fenetre, .app-source-fenetre) {
+    --fond-app: Canvas; --fond-navigation: Canvas; --surface: Canvas; --surface-elevee: Canvas; --remplissage: ButtonFace;
+    --texte-principal: CanvasText; --texte-secondaire: CanvasText; --texte-tertiaire: GrayText;
+    --filet-couleur: GrayText; --contour-fort: ButtonText; --accent: LinkText; --accent-vif: Highlight; --sur-accent: HighlightText;
+    --accent-plein: ButtonText; --sur-accent-plein: ButtonFace;
+    --focus: Highlight; --selection: Highlight;
+    --carte-opaque: Canvas; --carte-verre: Canvas; --commande-opaque: ButtonFace; --commande-verre: ButtonFace;
+  }
+}
+
+/* Alias des anciens noms. Un alias se calcule là où il est déclaré : il est donc repris
+   sur #pages, qui redéfinit la palette pour le style d’icônes sombre. Les fenêtres
+   élevées en sombre le redéclarent aussi. */
+body,
+body[data-icones="sombre"] :where(#pages),
+body.sombre :where(.maison-fenetre, .actualites-fenetre, .cal-fenetre, .fichiers-fenetre,
+  .freebox-fenetre, .hp-fenetre, .synology-fenetre, .app-source-fenetre) {
+  --ios-fond: var(--fond-app);
+  --ios-groupe: var(--surface);
+  --ios-carte: var(--surface);
+  --ios-texte: var(--texte-principal);
+  --ios-secondaire: var(--texte-secondaire);
+  --ios-texte-secondaire: var(--texte-secondaire);
+  --ios-filet: var(--filet-couleur);
+  --ios-accent: var(--accent);
+  --ios-accent-action: var(--accent);
+  --ios-accent-plein: var(--accent-plein);
+  --ios-selection: var(--remplissage);
+  --ios-rouge: var(--erreur-vif);
+  --ios-rouge-texte: var(--erreur);
+  --ios-verre: var(--commande-verre);
+  --ios-focus-largeur: var(--focus-largeur);
+  --ios-rayon-groupe: var(--rayon-groupe);
+  --ios-rayon-controle: var(--rayon-commande);
+  --ios-hauteur-accueil: 28px;
+}
+
+/* L’Atelier 3D garde son rendu d’origine (en clair : fenêtre blanche, groupes gris)
+   jusqu’à sa reprise dans son propre chantier. */
+body:not(.sombre) :where(.atelier3d-fenetre) {
+  --ios-fond: var(--surface);
+  --ios-groupe: var(--fond-app);
+}
+body.sombre :where(.atelier3d-fenetre) {
+  --ios-fond: #101012;
+}

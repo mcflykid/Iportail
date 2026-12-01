@@ -1,9 +1,10 @@
 // Activité des appareils configurés, alimentée par les lecteurs natifs dans supervision.sqlite.
+import { cheminsDonnees } from '../../chemins-donnees.js';
 import { createHash } from 'node:crypto';
 import { closeSync, existsSync, openSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { readFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { dirname } from 'node:path';
 import { creerLumieres, identiteLampeObservee } from './lumieres.js';
 import { creerStockageTableaux, demoActivite } from './activite-tableaux.js';
 
@@ -173,7 +174,7 @@ function preparerStockage(fichier) {
 
 function nomEtat(v) { return Object.hasOwn(LIBELLES, v) ? LIBELLES[v] : 'Inconnu'; }
 
-export function creerActivite({ env = process.env, fichierSupervision, horloge = Date.now, journal = () => {} } = {}) {
+export function creerActivite({ env = process.env, fichierSupervision, fichierAllumage, horloge = Date.now, journal = () => {} } = {}) {
   const appareils = configurer(env);
   const parId = new Map(appareils.map((a) => [a.id, a]));
   const stockage = appareils.length ? preparerStockage(fichierSupervision) : null;
@@ -203,7 +204,7 @@ export function creerActivite({ env = process.env, fichierSupervision, horloge =
     if (ferme || !lampes.length) return;
     if (!historiqueAllumage) {
       historiqueAllumage = fichierSupervision && fichierSupervision !== ':memory:'
-        ? readFile(join(dirname(fichierSupervision), 'maison', 'allumage.json'), 'utf8')
+        ? readFile(fichierAllumage ?? cheminsDonnees(dirname(fichierSupervision)).maisonAllumage, 'utf8')
           .then((fichier) => JSON.parse(fichier)).then((donnees) => donnees.version === 1 ? Object.values(donnees.lampes) : [])
           .catch(() => [])
         : Promise.resolve([]);

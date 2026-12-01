@@ -6,12 +6,12 @@
 // - « installer » enregistre un paquet distribué et vérifié, puis le charge ; « désactiver » masque sans rien effacer ;
 // - MODULES_DESACTIVES reste prioritaire : le catalogue ne peut pas réactiver ce que le serveur a coupé ;
 // - aucun succès n’est annoncé avant la relecture de l’état effectif.
+import { cheminsDonnees } from '../chemins-donnees.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { identifiantModuleValide, lireManifestesModules } from './modules.js';
 
-const FICHIER_ETAT = 'modules-catalogue.json';
 const MIGRATION_HP = 'hp-optionnel';
 const LIMITE_FICHIERS = 2000;
 const LIMITE_OCTETS = 20 * 1024 * 1024;
@@ -83,13 +83,12 @@ function lireEtat(fichier, journal) {
 
 // État lu au démarrage : permet à l’application de ne pas charger un module désactivé ou d’ajouter les paquets installés.
 export function lireEtatCatalogue(dossierDonnees, journal, { hpDeplace = false } = {}) {
-  const fichier = join(dossierDonnees, FICHIER_ETAT);
+  const { catalogueModules: fichier, disposition, auth, appareilsConfiance, modeLocal, supervision } = cheminsDonnees(dossierDonnees);
   const etat = lireEtat(fichier, journal);
   if (!hpDeplace || etat.migrations.includes(MIGRATION_HP)) return etat;
 
   // Au premier démarrage avec HP optionnel, un volume existant conserve l’ancienne app intégrée.
-  const installationExistante = [FICHIER_ETAT, 'disposition.json', 'auth.json', 'appareils-confiance.cle',
-    'sans-mot-de-passe.json', 'supervision.sqlite'].some((nom) => existsSync(join(dossierDonnees, nom)));
+  const installationExistante = [fichier, disposition, auth, appareilsConfiance, modeLocal, supervision].some(chemin => existsSync(chemin));
   const suivant = {
     ...etat, rev: etat.rev + 1, migrations: [...etat.migrations, MIGRATION_HP],
     installes: installationExistante ? [...new Set([...etat.installes, 'hp'])] : etat.installes,
@@ -131,7 +130,7 @@ const erreurCatalogue = (code, details = {}) => ({ ok: false, code, statut: ERRE
 export function creerCatalogueApps({ dossierDonnees, racineModules, racineDistribution, env = {}, journal = () => {}, versionPortail,
   modules, manifestes, creerInstance, etatInitial, distribution = lireDistribution(racineDistribution, journal),
   manifestesDistribues = racineDistribution ? lireManifestesModules(racineDistribution) : new Map() }) {
-  const fichierEtat = join(dossierDonnees, FICHIER_ETAT);
+  const { catalogueModules: fichierEtat, modules: racineReglages } = cheminsDonnees(dossierDonnees);
   const desactivesServeur = new Set((env.MODULES_DESACTIVES || '').split(',').map((id) => id.trim()).filter(Boolean));
   const integres = lireManifestesModules(racineModules);
   const inactifs = new Map();               // instances retirées à chaud : réactivables sans redémarrage
@@ -200,11 +199,10 @@ export function creerCatalogueApps({ dossierDonnees, racineModules, racineDistri
 
   // L’effacement ne peut atteindre qu’un fichier réservé au module, jamais un chemin fourni par la requête.
   function fichierReglages(id) {
-    const racine = join(dossierDonnees, 'modules');
-    const dossier = join(racine, id);
+    const dossier = join(racineReglages, id);
     const fichier = join(dossier, 'reglages.json');
     try {
-      if (![racine, dossier].every((chemin) => lstatSync(chemin).isDirectory())) return null;
+      if (![racineReglages, dossier].every((chemin) => lstatSync(chemin).isDirectory())) return null;
       return lstatSync(fichier).isFile() ? fichier : null;
     } catch (erreur) {
       if (erreur.code === 'ENOENT') return null;

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<opml version="2.0">
+  <head><title>Actualités</title></head>
+  <body>
+    <outline type="rss" text="Journal fictif" xmlUrl="https://journal.example.invalid/rss.xml"/>
+  </body>
+</opml>

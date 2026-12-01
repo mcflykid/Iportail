@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 if (!process.env.PLAYWRIGHT_MODULE) throw new Error('Indiquer PLAYWRIGHT_MODULE.');
 const { chromium, webkit } = await import(process.env.PLAYWRIGHT_MODULE);
 const origine = 'https://recette.invalid';
-const pageFond = '<!doctype html><html lang="fr"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/app/style.css"><body><div id="ecran"><div id="fond"></div></div></body></html>';
+const pageFond = '<!doctype html><html lang="fr"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/app/jetons.css"><link rel="stylesheet" href="/app/style.css"><body><div id="ecran"><div id="fond"></div></div></body></html>';
 const imageFond = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path fill="#f04040" d="M0 0h50v100H0z"/><path fill="#40b0f0" d="M50 0h50v100H50z"/></svg>';
 
 async function servir(route) {

@@ -30,7 +30,7 @@ const app = creerApplication({ dossierDonnees: dossier, connecterAppleTv: connec
   },
   journal(ligne) { code ??= /: ([A-Z0-9]{4}-[A-Z0-9]{4})/.exec(ligne)?.[1]; },
 });
-const html = '<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Recette Télécommande</title><link rel="stylesheet" href="/app/style.css"><body><main id="ecran"></main></body></html>';
+const html = '<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Recette Télécommande</title><link rel="stylesheet" href="/app/jetons.css"><link rel="stylesheet" href="/app/style.css"><body><main id="ecran"></main></body></html>';
 
 let navigateur;
 try {

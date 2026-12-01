@@ -1,4 +1,5 @@
-import { isAbsolute, join } from 'node:path';
+import { cheminsDonnees } from '../chemins-donnees.js';
+import { isAbsolute } from 'node:path';
 import { creerCollecteur } from './collecte.js';
 
 export const VARIANTES_FREEBOX = Object.freeze({
@@ -15,7 +16,7 @@ export function mesurerAvecFreebox({ env, envSources, dossierDonnees, mesurer, l
   const collecter = mesurer ?? creerCollecteur({
     racine, racineSys: isAbsolute(env.DISQUES_SYS ?? '') ? env.DISQUES_SYS : null,
     interfaceReseau: env.SUPERVISION_INTERFACE, disque: env.SUPERVISION_DISQUE, volume: env.SUPERVISION_VOLUME,
-    fichierEtat: join(dossierDonnees, 'supervision.compteurs.json'),
+    fichierEtat: cheminsDonnees(dossierDonnees).supervisionCompteurs,
   });
   return async (date) => {
     const [mesures, freebox] = await Promise.all([

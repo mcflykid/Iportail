@@ -1,3 +1,4 @@
+import { cheminsDonnees } from '../../server/chemins-donnees.js';
 import { spawn } from 'node:child_process';
 import { access, mkdtemp, rm, stat } from 'node:fs/promises';
 import { request } from 'node:http';
@@ -10,7 +11,7 @@ import { ControleCommandes } from './commandes.mjs';
 import { decrireReleve, FRAICHEUR_S } from './qualite.mjs';
 
 const PRE = '/admin/api/prive/atelier3d/';
-const LECTURES = new Set(['etat', 'historique', 'commandes/journal'].map(action => PRE + action));
+const LECTURES = new Set(['etat', 'historique', 'fichiers-cloud', 'commandes/journal'].map(action => PRE + action));
 const PREPARATIONS = new Map([
   ['commandes/pause/preparer', 'pause'],
   ['commandes/reprise/preparer', 'reprise'],
@@ -46,7 +47,7 @@ export function qualifierEtat(brut, maintenant = Date.now()) {
   };
 }
 
-function appeler(socketPath, path, corps) {
+function appeler(socketPath, path, corps, limite = 64 * 1024) {
   const donnees = corps === undefined ? null : JSON.stringify(corps);
   return new Promise((ok, echec) => {
     const req = request({ socketPath, path, method: donnees === null ? 'GET' : 'POST',
@@ -58,7 +59,7 @@ function appeler(socketPath, path, corps) {
         let taille = 0;
         for await (const bloc of res) {
           taille += bloc.length;
-          if (taille > 64 * 1024) throw new Error('Réponse du lecteur trop grande');
+          if (taille > limite) throw new Error('Réponse du lecteur trop grande');
           morceaux.push(bloc);
         }
         ok({ statut: res.statusCode, donnees: JSON.parse(Buffer.concat(morceaux)) });
@@ -71,7 +72,7 @@ function appeler(socketPath, path, corps) {
 export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
   const python = env.ATELIER3D_PYTHON || '/opt/atelier3d/bin/python';
   const commandesActives = env.ATELIER3D_COMMANDES === '1';
-  const volumeAtelier = () => resolve(dossierDonnees, 'atelier3d');
+  const volumeAtelier = () => resolve(cheminsDonnees(dossierDonnees).atelier);
   const environnement = volume => ({ PATH: process.env.PATH, LANG: 'C.UTF-8', ATELIER3D_DONNEES: volume,
     PYTHONNOUSERSITE: '1',
   });
@@ -79,7 +80,7 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
   let relance;
 
   async function dateCertificats() {
-    const mqtt = env.ANYCUBIC_MQTT_DIR || join(volumeAtelier(), 'private/vendor/mqtt');
+    const mqtt = env.ANYCUBIC_MQTT_DIR || resolve(cheminsDonnees(dossierDonnees).atelierMqtt);
     const fichiers = await Promise.all(certificats.map(nom => stat(join(mqtt, nom)).catch(() => null)));
     return fichiers.every(fichier => fichier?.isFile())
       ? new Date(Math.max(...fichiers.map(fichier => fichier.mtimeMs))).toISOString() : null;
@@ -220,6 +221,12 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
         if (url.searchParams.size !== 2 || !/^(?:[1-9]\d{0,2}|1000)$/.test(page ?? '') ||
             !/^[a-f0-9]{32}$/.test(imprimante ?? '')) return repondreErreur(res, 400);
         chemin += '?' + new URLSearchParams({ page, imprimante });
+      } else if (action === 'fichiers-cloud') {
+        const page = url.searchParams.get('page');
+        const dossier = url.searchParams.get('dossier');
+        if (url.searchParams.size !== 2 || !/^(?:[1-9]\d{0,2}|1000)$/.test(page ?? '') ||
+            !/^(?:racine|[a-f0-9]{32})$/.test(dossier ?? '')) return repondreErreur(res, 400);
+        chemin += '?' + new URLSearchParams({ page, dossier });
       } else if (url.search) return repondreErreur(res, 400);
       if (action.startsWith('commandes/')) {
         try { return await servirCommande(req, res, action, contexte?.sessionId); }
@@ -242,9 +249,9 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
         if (req.headers['transfer-encoding'] || Number(req.headers['content-length'] || 0) !== 0) {
           return repondreErreur(res, 400);
         }
-        const vendor = join(volumeAtelier(), 'private/vendor');
-        if ((env.ANYCUBIC_CLIENT_FILE && resolve(env.ANYCUBIC_CLIENT_FILE) !== join(vendor, 'client.json')) ||
-            (env.ANYCUBIC_MQTT_DIR && resolve(env.ANYCUBIC_MQTT_DIR) !== join(vendor, 'mqtt'))) {
+        const { atelierClient, atelierMqtt } = cheminsDonnees(dossierDonnees);
+        if ((env.ANYCUBIC_CLIENT_FILE && resolve(env.ANYCUBIC_CLIENT_FILE) !== resolve(atelierClient)) ||
+            (env.ANYCUBIC_MQTT_DIR && resolve(env.ANYCUBIC_MQTT_DIR) !== resolve(atelierMqtt))) {
           return repondreErreur(res, 409, 'L’installation nécessite le volume géré de l’Atelier 3D.');
         }
         if (installation || ecritures) return repondreErreur(res, 409);
@@ -269,13 +276,14 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
         }
         const parametres = { compte: () => ({ email: corps.email, password: corps.password }),
           reconnexion: () => ({}), imprimante: () => ({ id: corps.id }) };
-        const { statut, donnees } = await appeler(await (relance ?? connecter()), chemin, parametres[action]?.());
+        const { statut, donnees } = await appeler(await (relance ?? connecter()), chemin, parametres[action]?.(),
+          action === 'fichiers-cloud' ? 512 * 1024 : undefined);
         if (ecriture) {
           if (statut !== 200 && statut !== 422) throw new Error('Lecteur indisponible');
           return repondreJson(res, statut, { ok: statut === 200 }, cache);
         }
         if (statut !== 200) throw new Error('Lecteur indisponible');
-        if (action === 'historique') return repondreJson(res, 200, donnees, cache);
+        if (action === 'historique' || action === 'fichiers-cloud') return repondreJson(res, 200, donnees, cache);
         return repondreJson(res, 200, {
           ...qualifierEtat(donnees), version: versionPortail, commandes_actives: commandesActives,
         }, cache);

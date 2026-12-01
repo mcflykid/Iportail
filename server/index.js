@@ -1,3 +1,4 @@
+import { cheminsDonnees, dossierDonneesConfigure } from './chemins-donnees.js';
 import { CADENCES } from '../web/public/cadences-sources.js';
 // Iportail : Node porte les deux écoutes et supervise les modules locaux.
 //  - PUBLIQUE (8080)  : lecture seule (GET/HEAD). C'est elle que Cloudflare expose.
@@ -86,7 +87,8 @@ export function creerApplication(opts = {}) {
     creerCoffre, creerAcces, creerEnvironnementPrive, ACCES, VARIABLES_SALONS_DISCORD, avecAppsServices,
   } = role === 'public' ? {} : charger('./prive/demarrage.js');
   const journal = opts.journal || ((m) => console.log(new Date().toISOString() + ' ' + m));
-  const dossierDonnees = opts.dossierDonnees || env.DATA_DIR || join(RACINE, 'data', 'runtime');
+  const dossierDonnees = opts.dossierDonnees || dossierDonneesConfigure(env);
+  const chemins = cheminsDonnees(dossierDonnees);
   if (role !== 'public') mkdirSync(dossierDonnees, { recursive: true, mode: 0o700 });
 
   const racineModules = opts.racineModules ?? join(RACINE, 'modules');
@@ -161,7 +163,7 @@ export function creerApplication(opts = {}) {
   const connexionLocale = (req) => boucleLocale(req.socket.remoteAddress)
     && /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(req.headers.host ?? '')
     && !Object.keys(req.headers).some((nom) => /^(?:forwarded$|x-forwarded-|x-real-ip$|cf-)/.test(nom));
-  const fichierOuvert = join(dossierDonnees, 'sans-mot-de-passe.json');
+  const fichierOuvert = chemins.modeLocal;
   const essaiLocal = (req) => modeEssai && connexionLocale(req);
   const lireOuvert = () => { try { return modeEssai && JSON.parse(readFileSync(fichierOuvert, 'utf8')).actif === true; } catch { return false; } };
   if (role !== 'public' && signeProduction) { try { unlinkSync(fichierOuvert); } catch { /* absent : rien à retirer */ } }   // en production, un ancien réglage « sans mot de passe » ne doit jamais se réactiver tout seul
@@ -236,7 +238,7 @@ export function creerApplication(opts = {}) {
   const iconesPortail = new Map(readdirSync(join(RACINE, 'assets', 'icons'))
     .filter((f) => /^[a-zA-Z0-9_-]+\.(svg|png|webp)$/.test(f)).map((f) => [f.split('.')[0].toLowerCase(), '/assets/icons/' + f]));
   const lireMachines = privees && creerLecteurMachines({
-    fichier: join(dossierDonnees, 'supervision.sqlite'), privees,
+    fichier: chemins.supervision, privees,
     actif: env.SUPERVISION_ACTIVE === '1', horloge: opts.horlogeSupervision,
   });
   const boutique = coffre ? creerBoutique({ dossier: dossierDonnees, coffre, acces, privees, journal,
@@ -269,12 +271,12 @@ export function creerApplication(opts = {}) {
     appelerHttp: opts.appelerHttp, dureeFluxCamera: opts.dureeFluxCamera });
   const noterDiscord = (db, evenement) => supervision.noterDiscord(db, evenement);
   const echeances = coffre && creerEcheances({
-    fichier: join(dossierDonnees, 'supervision.sqlite'),
+    fichier: chemins.supervision,
     sondes: opts.sondesEcheances ?? creerSondesEcheances({ env: envSources, privees, cameras, coffre, appeler: opts.appelerHttp }),
     horloge: opts.horlogeSupervision, reglages: () => stockage.lire().reglages, journal, noterDiscord,
   });
   const suiviServices = coffre && creerSuiviServices({
-    fichier: join(dossierDonnees, 'supervision.sqlite'),
+    fichier: chemins.supervision,
     sondes: creerSondesServices({ env: envSources, appeler: opts.appelerHttp }),
     lireSauvegardes: creerLecteurSauvegardes({ env: envSources, dossierDonnees, appeler: opts.appelerHttp }),
     actif: env.SUPERVISION_ACTIVE === '1',
@@ -299,7 +301,7 @@ export function creerApplication(opts = {}) {
   // Revers assumé : une rafale bloque aussi les vrais destinataires pendant 15 min (ceux qui ont déjà le cookie ne sont pas touchés).
   const limiteurPartageTotal = creerLimiteur({ max: 30, fenetreMs: 15 * 60 * 1000 });
   if (role !== 'public') {
-    try { activite = creerActivite({ env: envSources, fichierSupervision: join(dossierDonnees, 'supervision.sqlite'), journal }); }
+    try { activite = creerActivite({ env: envSources, fichierSupervision: chemins.supervision, fichierAllumage: chemins.maisonAllumage, journal }); }
     catch { journal('[activite] configuration indisponible'); }
   }
   const supervision = role === 'public' ? null : creerCycleSupervision({
@@ -354,12 +356,12 @@ export function creerApplication(opts = {}) {
     return null;
   }
   const reseau = privees && creerInventaireReseau({
-    fichier: join(dossierDonnees, 'supervision.sqlite'), coffre,
+    fichier: chemins.supervision, coffre,
     lireSources: () => privees.lireTopologieNatif?.(), reglages: () => stockage.lire().reglages, noterDiscord,
     horloge: opts.horlogeSupervision, journal,
   });
   const annoncesLan = auth && (opts.annoncesLan || creerEcouteAnnonces());
-  const connexions = auth && creerJournalConnexions(join(dossierDonnees, 'journal-connexions.sqlite'));
+  const connexions = auth && creerJournalConnexions(chemins.journalConnexions);
   const noterConnexion = (type, req, authentifie = false, entree = '', methode = '') => connexions?.noter(
     type, decrireConnexion(req, { proxyFiable, autorises }), authentifie ? auth.nomUtilisateur() || 'Administrateur' : '', entree, methode);
   const noterVisite = (req, entree, admin) => {
@@ -399,7 +401,7 @@ export function creerApplication(opts = {}) {
   const cleAppareils = () => {
     if (secretAppareils) return secretAppareils;
     // Clé conservée dans les données (0600) pour survivre aux redémarrages ; à défaut, clé en mémoire (perdue au redémarrage).
-    const f = join(dossierDonnees, 'appareils-confiance.cle');
+    const f = chemins.appareilsConfiance;
     try { const b = readFileSync(f); if (b.length === 32) return (secretAppareils = b); } catch { /* absente : créée ci-dessous */ }
     secretAppareils = randomBytes(32);
     try { writeFileSync(f, secretAppareils, { mode: 0o600, flag: 'wx' }); } catch { /* lecture seule ou déjà là : clé en mémoire */ }
@@ -464,7 +466,7 @@ export function creerApplication(opts = {}) {
   const servirWeb = creerStatique(join(RACINE, 'web', 'public'), { version: versionWeb, hoteNonce });
   const servirAdminWeb = creerStatique(join(RACINE, 'web', 'admin'), { version: versionWeb, cache: 'no-store', hoteNonce });
   // Fonds d'écran ajoutés par le propriétaire : dossier `fonds/` des données (créé par l'administration, lu aussi par le rôle public).
-  const dossierFonds = join(dossierDonnees, 'fonds');
+  const dossierFonds = chemins.fonds;
   if (role !== 'public') mkdirSync(dossierFonds, { recursive: true, mode: 0o700 });
   const servirFonds = (req, res, rel) => { let s; try { s = creerStatique(dossierFonds, { cache: 'public, max-age=86400' }); } catch { return repondreErreur(res, 404); } return s(req, res, rel); };
   const servirAssets = creerStatique(join(RACINE, 'assets'), { cache: 'public, max-age=86400' });
@@ -604,11 +606,15 @@ export function creerApplication(opts = {}) {
         const service = await actualites;
         if (!service && modules.has('actualites') && role !== 'public') return repondreErreur(res, 503);
         const vueApp = parametres.get('vue') === 'app';
-        const donnees = service ? await service.moteur.publication.lister(vueApp)
+        const publication = vueApp && modules.has('actualites') && parametres.has('recherche')
+          ? await import('./actualites/publication.js') : null;
+        const recherche = publication?.recherchePublication(parametres);
+        let donnees = service ? await service.moteur.publication.lister(vueApp, recherche)
           : modules.has('actualites') ? (await import('./actualites/publication.js'))[vueApp ? 'applicationDemo' : 'actualitesDemo']
             : vueApp ? { demo: true, categories: [], sources: [], articles: [] } : { demo: true, elements: [] };
+        if (!service && recherche) donnees = publication.chercherPublication(donnees, recherche);
         return repondreJson(res, 200, donnees, { 'Cache-Control': 'no-store' });
-      } catch { return repondreErreur(res, 503); }
+      } catch (e) { return repondreErreur(res, e?.statut === 400 ? 400 : 503); }
     }
     const articleActualites = /^\/api\/actualites\/article\/([a-f0-9]{24})$/.exec(chemin);
     if (articleActualites) {
@@ -666,6 +672,7 @@ export function creerApplication(opts = {}) {
     if (!o) return true;                                   // requête non navigateur ou même origine sans en-tête
     try { const u = new URL(o); return u.host === req.headers.host && u.protocol === (cookieSecurise ? 'https:' : u.protocol); } catch { return false; }
   };
+  const origineAdmin = (req) => (cookieSecurise || req.socket.encrypted ? 'https://' : 'http://') + req.headers.host;
 
   // Mesure logique des fichiers du dossier de données, sans ouvrir leur contenu.
   async function espaceDonnees() {
@@ -697,12 +704,13 @@ export function creerApplication(opts = {}) {
     const ipComplete = ipClient(req, { proxyFiable, autorises });        // pour le journal et les alertes
     const ip = cleAdresse(ipComplete);                                    // pour les compteurs : IPv6 regroupée par /64
     const ecriture = req.method !== 'GET' && req.method !== 'HEAD';
-    if (ecriture && !memeOrigine(req)) return repondreErreur(res, 403);
+    const actualitesSensible = /^\/admin\/api\/prive\/actualites\/(?:vues|import-opml)(?:\/|$)/.test(chemin);
+    if (ecriture && (actualitesSensible ? req.headers.origin !== origineAdmin(req) : !memeOrigine(req))) return repondreErreur(res, 403);
     if (sansAuth && !connexionLocale(req)) return repondreErreur(res, 403);
     const ouvert = accesLocalSansMotDePasse(req, ecriture);
     const lireAppleTv = chemin === '/admin/api/prive/service/appletv';
     const telecommande = chemin === '/admin/api/prive/telecommande';
-    const sessionObligatoire = ['/admin/api/prive/journal-connexions', '/admin/api/prive/appareils-detectes'].includes(chemin) || telecommande || lireAppleTv || /^\/admin\/api\/prive\/(?:camera|reseau|catalogue-apps|freebox\/(?:details|droits)|maison\/activite|echeances|services-supervises|notifications\/(?:centre|discord))(?:\/|$)/.test(chemin)
+    const sessionObligatoire = actualitesSensible || ['/admin/api/prive/journal-connexions', '/admin/api/prive/appareils-detectes'].includes(chemin) || telecommande || lireAppleTv || /^\/admin\/api\/prive\/(?:camera|reseau|catalogue-apps|freebox\/(?:details|droits)|maison\/activite|echeances|services-supervises|notifications\/(?:centre|discord))(?:\/|$)/.test(chemin)
       || (/^\/admin\/api\/prive\/actualites(?:\/|$)/.test(chemin) && !essaiLocal(req));
     const sessionReelle = auth.session(req, { passif: req.method === 'GET' && (chemin.startsWith('/admin/api/prive/') || chemin === '/admin/api/etat') });
     const s = sessionReelle || (ouvert && !sessionObligatoire ? { jeton: 'essai', csrf: 'essai' } : null);
@@ -987,7 +995,7 @@ export function creerApplication(opts = {}) {
         }
         if (mesure === 'notifications' && donnees.disponible) {
           const horloge = opts.horlogeSupervision || Date.now;
-          Object.assign(donnees, lireActivitesSupervision(join(dossierDonnees, 'supervision.sqlite'),
+          Object.assign(donnees, lireActivitesSupervision(chemins.supervision,
             stockage.lire().reglages.supervision, horloge()));
         }
         return repondreJson(res, 200, donnees, { 'Cache-Control': 'no-store' });
@@ -1503,7 +1511,7 @@ export function creerApplication(opts = {}) {
             const session = auth.session(req, { passif: true });
             if (!session) return repondreErreur(res, 401);
             if (!['HEAD', 'GET'].includes(req.method)) {
-              const origine = (cookieSecurise || req.socket.encrypted ? 'https://' : 'http://') + req.headers.host;
+              const origine = origineAdmin(req);
               if (!['POST', 'DELETE', 'PUT', 'PATCH'].includes(req.method) || req.headers.origin !== origine) return repondreErreur(res, 403);
               if (!egalSansFuite(req.headers['x-csrf'] || '', session.csrf)) return repondreErreur(res, 403);
             }
@@ -1577,7 +1585,7 @@ export function creerApplication(opts = {}) {
           const session = admin && auth && (auth.session(req, { passif: true }) || accesLocalSansMotDePasse(req));
           if (!publiee && !session) return repondreErreur(res, 404);
           let servir;
-          try { servir = creerStatique(join(dossierDonnees, 'icones-boutique'), { cache: 'private, no-store' }); }
+          try { servir = creerStatique(chemins.iconesBoutique, { cache: 'private, no-store' }); }
           catch { return repondreErreur(res, 404); }
           return servir(req, res, nom);
         }
@@ -1618,7 +1626,7 @@ export function creerApplication(opts = {}) {
       void privees.demarrerEnedis?.();
       if (modules.has('maison')) privees.energieMaison?.demarrer();
       if (vigilance) {
-        arreterVigilance = surveillerVigilance({ lire: vigilance, fichier: join(dossierDonnees, 'supervision.sqlite'),
+        arreterVigilance = surveillerVigilance({ lire: vigilance, fichier: chemins.supervision,
           reglages: () => stockage.lire().reglages, horloge: opts.horlogeSupervision, journal, noterDiscord });
       }
     });

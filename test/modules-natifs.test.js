@@ -198,6 +198,7 @@ async function preparerModules(dossier, { retirer = [], desactiver = [] } = {}) 
   // Ces utilitaires sont partagés par l’hôte et le module; les garder aux chemins relatifs du dépôt rend la fixture fidèle.
   await mkdir(join(dossier, 'server', 'prive'), { recursive: true });
   await cp(join(PROJET, 'server', 'securite.js'), join(dossier, 'server', 'securite.js'));
+  await cp(join(PROJET, 'server', 'chemins-donnees.js'), join(dossier, 'server', 'chemins-donnees.js'));
   await cp(join(PROJET, 'server', 'prive', 'zip.js'), join(dossier, 'server', 'prive', 'zip.js'));
   await mkdir(join(dossier, 'server', 'prive', 'sources'), { recursive: true });
   for (const nom of ['natif-http.js','http.js']) await cp(join(PROJET,'server','prive','sources',nom), join(dossier,'server','prive','sources',nom));

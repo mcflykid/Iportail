@@ -23,7 +23,7 @@ test('Disques, pastilles et recherche alphabétique dans les deux thèmes', { sk
   app.admin.on('request', (req, res) => {
     const json = data => res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(data));
     if (req.url === '/temoin') return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(
-      '<!doctype html><html lang="fr"><meta name="viewport" content="width=device-width"><link rel="icon" href="data:,"><link rel="stylesheet" href="/app/style.css"><link rel="stylesheet" href="/app/infobulles-disques.css"><link rel="stylesheet" href="/admin/app/fenetre-reglages.css"><body><main id="temoin"></main></body></html>');
+      '<!doctype html><html lang="fr"><meta name="viewport" content="width=device-width"><link rel="icon" href="data:,"><link rel="stylesheet" href="/app/jetons.css"><link rel="stylesheet" href="/app/style.css"><link rel="stylesheet" href="/app/infobulles-disques.css"><link rel="stylesheet" href="/admin/app/fenetre-reglages.css"><body><main id="temoin"></main></body></html>');
     if (req.url === '/api/vitrine/' + 'a'.repeat(24)) return json(presenterVitrine({type:'prive-conteneur'}, {cpuPct:18,memoirePct:24}));
     if (req.url.startsWith('/admin/api/prive/serveur/synology')) return json({
       titre:'Synology DS1813+', mesures:[], disques:[

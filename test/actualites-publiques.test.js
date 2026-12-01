@@ -107,6 +107,16 @@ test('la route publique est bornée, filtre les données du moteur et sert uniqu
   assert.doesNotMatch(String(r.corps), contenuPrive);
   const applicationPublique = JSON.parse((await http(application.publique, rp + '?vue=app')).corps);
   assert.equal(applicationPublique.articles.length, 240);
+  const rechercher = async (terme) => JSON.parse((await http(application.publique,
+    rp + '?vue=app&recherche=' + encodeURIComponent(terme))).corps);
+  assert.equal((await rechercher('JOURNAL EST DISPONÍBLE')).total, 240);
+  for (const terme of ['ARTICLE-MASQUE', 'cle-simulee', 'cache.example']) {
+    const resultat = await rechercher(terme);
+    assert.deepEqual(resultat.articles, []);
+    assert.equal(resultat.total, 0);
+  }
+  assert.equal((await http(application.publique, rp + '?vue=app&recherche=' + 'a'.repeat(101))).statut, 400);
+
   assert.deepEqual(applicationPublique.categories, ['Publique']);
   assert.equal(applicationPublique.sources.length, 1);
   const premier = applicationPublique.articles[0];

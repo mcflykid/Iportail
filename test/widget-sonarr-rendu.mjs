@@ -35,7 +35,7 @@ for (const moteur of [chromium, webkit]) {
           if (url.origin !== origine) return route.abort();
           if (url.pathname === '/') return route.fulfill({ contentType: 'text/html', body:
             '<!doctype html><html lang="fr"><meta name="viewport" content="width=device-width, initial-scale=1">'
-            + '<link rel="stylesheet" href="/app/style.css"><body class="' + (theme === 'sombre' ? 'sombre' : '') + '">'
+            + '<link rel="stylesheet" href="/app/jetons.css"><link rel="stylesheet" href="/app/style.css"><body class="' + (theme === 'sombre' ? 'sombre' : '') + '">'
             + '<main style="position:relative;display:grid;justify-items:start;gap:12px;padding:12px"></main></body></html>' });
           const cle = url.pathname + url.search;
           if (Object.hasOwn(api, cle)) return route.fulfill({ json: api[cle] });

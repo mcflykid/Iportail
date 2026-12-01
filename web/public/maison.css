@@ -41,7 +41,7 @@ body.reduire-animations.maison-ouverte #ecran { transition: none; }
 .maison-filtres-cameras { margin-bottom: 18px; }
 .maison-statut { position: absolute; z-index: 5; bottom: calc(64px + env(safe-area-inset-bottom, 0px)); left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 28px); margin: 0; padding: 10px 16px; border-radius: 14px; background: #35353acc; color: white; text-align: center; }
 .maison-statut[hidden] { display: none; }
-body.sombre .maison-fenetre { --fond-carte: #26272c; --texte: #f4f4f6; --texte-secondaire: #b0b0b6; --bordure: #ffffff22; color: var(--texte); background: color-mix(in srgb, #23242a 84%, transparent); }
+body.sombre .maison-fenetre { --fond-carte: #26272c; --texte: #f4f4f6; --bordure: #ffffff22; color: var(--texte); background: color-mix(in srgb, #23242a 84%, transparent); }
 @media (max-width: 760px) {
   .maison-fenetre { inset: auto 0 0; width: auto; height: min(92dvh, 920px); max-height: 92dvh; border-radius: 28px 28px 0 0; border-bottom: 0; }
   .maison-entete { min-height: 62px; padding: 8px 62px; }
@@ -369,7 +369,6 @@ body.transparence-reduite .maison-detail-lampe { background: var(--detail-fond);
   --ios-hauteur-accueil: var(--cible-tactile, 44px);
   --fond-carte: var(--ios-groupe);
   --texte: var(--ios-texte);
-  --texte-secondaire: var(--ios-secondaire);
   --bordure: var(--ios-filet);
   background: var(--ios-fond);
   backdrop-filter: none;

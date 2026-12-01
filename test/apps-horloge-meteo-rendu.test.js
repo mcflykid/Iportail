@@ -16,7 +16,7 @@ test('Horloge et Météo sont consultables depuis leurs modules publics', { skip
   app.publique.removeListener('request', gerer);
   app.publique.on('request', (req, res) => {
     if (req.url === '/temoin-apps') return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(
-      '<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/app/style.css"><link rel="stylesheet" href="/app/apps-apparence.css"><body><main id="pages"></main></body></html>');
+      '<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/app/jetons.css"><link rel="stylesheet" href="/app/style.css"><link rel="stylesheet" href="/app/apps-apparence.css"><body><main id="pages"></main></body></html>');
     if (req.url === '/api/meteo') return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
       ville: 'Paris', temperature: 18, code: 61, jour: true, min: 13, max: 20,
       heures: [{ h: 14, code: 61, temperature: 18 }],

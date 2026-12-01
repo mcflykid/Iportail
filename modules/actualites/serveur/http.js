@@ -1,6 +1,46 @@
 import { creerLimiteur, enTetesSecurite, lireJson, repondreErreur, repondreJson } from '../../../server/securite.js';
+import { erreur } from './stockage.js';
 
 const limiteurApercu = creerLimiteur({ max: 20, fenetreMs: 60_000 });
+const LIMITE_OPML = 512 * 1024;
+let lecturesOpml = 0;
+
+async function lireOpml(req) {
+  const type = (req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+  if (type !== 'application/xml' || ![undefined, 'identity'].includes(req.headers['content-encoding'])) throw erreur(400);
+  if (Number(req.headers['content-length']) > LIMITE_OPML) throw erreur(413);
+  if (lecturesOpml >= 4) throw erreur(429);
+  lecturesOpml++;
+  try {
+    const octets = await new Promise((resolve, reject) => {
+      let taille = 0, termine = false;
+      const morceaux = [];
+      const minuteur = setTimeout(() => finir(erreur(408, 'L’envoi du fichier a expiré.')), 10_000);
+      minuteur.unref();
+      function finir(e) {
+        if (termine) return;
+        termine = true;
+        clearTimeout(minuteur);
+        req.off('data', lire);
+        req.off('end', terminer);
+        if (e) { req.pause(); reject(e); }
+        else resolve(Buffer.concat(morceaux, taille));
+      }
+      function terminer() { finir(); }
+      function lire(bloc) {
+        taille += bloc.length;
+        if (taille > LIMITE_OPML) finir(erreur(413));
+        else morceaux.push(bloc);
+      }
+      req.once('error', () => finir(erreur(400)));
+      req.once('close', () => { if (!req.complete) finir(erreur(400)); });
+      req.on('data', lire);
+      req.once('end', terminer);
+    });
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(octets); }
+    catch { throw erreur(400, 'Choisissez un fichier OPML encodé en UTF-8.'); }
+  } finally { lecturesOpml--; }
+}
 
 export function servirImageActualites(req, res, image) {
   if (!image) return repondreErreur(res, 404);
@@ -17,16 +57,19 @@ export async function servirActualites(moteur, req, res, chemin, parametres, ses
   const retirer = /^sources\/([1-9]\d{0,8})\/supprimer$/.exec(chemin)?.[1];
   const deplacer = /^sources\/([1-9]\d{0,8})\/deplacer$/.exec(chemin)?.[1];
   const image = /^image\/([a-f0-9]{24})$/.exec(chemin)?.[1];
+  const vue = /^vues\/([a-f0-9]{32})$/.exec(chemin)?.[1];
   const filtres = () => ({
     filtre: parametres.get('filtre') ?? undefined,
     source: parametres.has('source') ? Number(parametres.get('source')) : undefined,
     categorie: parametres.get('categorie') ?? undefined,
+    recherche: parametres.get('recherche') ?? undefined,
   });
   try {
     if (image && ['GET', 'HEAD'].includes(req.method)) {
       return servirImageActualites(req, res, await moteur.publication.imagePrivee(image));
     }
     if (req.method === 'GET') {
+      if (chemin === 'vues') return repondre({ vues: moteur.vues() });
       if (chemin === 'articles') return repondre(moteur.lister({ ...filtres(), page: Number(parametres.get('page') ?? 0) }));
       if (chemin === 'compteur') return repondre({ nonLus: moteur.compter() });
       if (chemin === 'reglages') return repondre(moteur.reglages());
@@ -37,6 +80,17 @@ export async function servirActualites(moteur, req, res, chemin, parametres, ses
         return res.end(document);
       }
       if (id) return repondre(moteur.lire(id));
+    }
+    if (chemin === 'vues' && req.method === 'POST') return repondre({ vues: moteur.ajouterVue(await lireJson(req, 2048)) });
+    if (vue && req.method === 'PATCH') return repondre({ vues: moteur.renommerVue(vue, await lireJson(req, 2048)) });
+    if (vue && req.method === 'DELETE') return repondre({ vues: moteur.supprimerVue(vue) });
+    if (req.method === 'POST' && chemin === 'import-opml/apercu')
+      return repondre(moteur.apercuOpml(await lireOpml(req), session));
+    if (req.method === 'POST' && chemin === 'import-opml/confirmer') {
+      const corps = await lireJson(req, 512);
+      if (!corps || typeof corps.lot !== 'string' || Object.keys(corps).length !== 1
+        || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(corps.lot)) throw erreur(400);
+      return repondre(moteur.confirmerOpml(corps.lot, session));
     }
     if (req.method === 'POST' && (id || source || retirer || deplacer || ['sources', 'apercu', 'categories', 'tout-lire'].includes(chemin))) {
       const corps = await lireJson(req, 8192);
@@ -60,7 +114,8 @@ export async function servirActualites(moteur, req, res, chemin, parametres, ses
     }
     return repondreErreur(res, 404);
   } catch (e) {
-    if ([400, 409, 422].includes(e?.statut) && e.message !== 'Actualités indisponibles.')
+    if (chemin === 'import-opml/apercu' && [408, 413, 429].includes(e?.statut)) res.setHeader('Connection', 'close');
+    if ([400, 408, 409, 422].includes(e?.statut) && e.message !== 'Actualités indisponibles.')
       return repondreJson(res, e.statut, { erreur: e.message }, cache);
     return repondreErreur(res, [400, 404, 413, 429].includes(e?.statut) ? e.statut : 503);
   }

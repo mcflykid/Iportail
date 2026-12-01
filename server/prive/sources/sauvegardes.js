@@ -1,3 +1,4 @@
+import { cheminsDonnees } from '../../chemins-donnees.js';
 import { opendir, lstat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { creerLecteurDsm } from './synology-native.js';
@@ -88,7 +89,7 @@ function creerSauvegardesDsm(env, appeler, delaisDsm) {
 }
 
 export function creerLecteurSauvegardes({ env, dossierDonnees, appeler, delaisDsm }) {
-  const dossier = join(dossierDonnees, 'sauvegardes');
+  const dossier = cheminsDonnees(dossierDonnees).sauvegardes;
   let dsm, configurationDsm;
   return async () => {
     // Recréer la session DSM quand les paramètres du coffre changent.

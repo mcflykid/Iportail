@@ -1,8 +1,8 @@
 // Mentions légales affichées par le « ? » en bas à droite du portail public (confidentialité, conditions, cookies).
 // Le texte est un fichier du propriétaire (<DATA_DIR>/mentions-legales.json), jamais dans Git (il contient un contact).
 // Format : { confidentialite|conditions|cookies: { title, date, blocks: [ ['h2'|'p', [ 'texte' | { text, href? } ]] ] } }
+import { cheminsDonnees } from './chemins-donnees.js';
 import { readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
 
 const RUBRIQUES = ['confidentialite', 'conditions', 'cookies'];
 const DEFAUT = Object.fromEntries(RUBRIQUES.map((cle, i) => [cle, {
@@ -27,7 +27,7 @@ export function validerMentions(brut) {
 }
 
 export function creerMentions(dossier, { journalActif = false } = {}) {
-  const fichier = join(dossier, 'mentions-legales.json');
+  const fichier = cheminsDonnees(dossier).mentions;
   let cache = null, lu = 0;
   return () => {
     if (cache && Date.now() - lu < 60_000) return cache;

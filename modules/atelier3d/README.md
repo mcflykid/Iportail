@@ -28,6 +28,8 @@ L’interface indique pour chaque mesure sa source et son heure de réception. L
 
 Dans **Connexion et suivi**, l’Atelier distingue le chargement des certificats, la session du compte, l’abonnement au broker et l’état de la Kobra. Le dernier relevé MQTT correspond à la réception d’un rapport qui a renseigné au moins une mesure. Pendant une impression, cinq minutes sans relevé depuis la détection du début d’impression, l’abonnement ou le dernier rapport font apparaître « Flux MQTT muet ». Au repos, en pause ou hors ligne, l’état de l’imprimante explique la situation. Le silence MQTT ne change pas la source ni l’horodatage des anciennes mesures.
 
+Le Résumé montre les mesures et les consignes thermiques lorsqu’elles sont transmises. Les courbes couvrent les deux dernières heures suivies par le lecteur actif, à un relevé par minute et par mesure. Elles sont réinitialisées si la sélection, le compte ou le lecteur change. Les périodes sans mesure interrompent le trait.
+
 Pour désactiver l’application, ajouter `atelier3d` à `MODULES_DESACTIVES`. Pour une construction sans Atelier 3D, omettre son dossier avant la construction de l’image. L’application devient indisponible dans la Bibliothèque et ses routes privées sont retirées. Une icône native placée précédemment reste masquée tant que le module est absent.
 
 ## Pause, reprise et arrêt d’une impression
@@ -49,7 +51,8 @@ L’Atelier propose **Mettre en pause** pendant l’impression et **Reprendre** 
 | Historique des impressions | Consultation paginée des tâches remontées par Anycubic pour la Kobra sélectionnée, avec statut, date et durée lorsque ces champs sont disponibles. Recherche par nom et filtre par état sur la page affichée. Chaque page peut être réutilisée pendant une minute. |
 | Statistiques | Nombre d’impressions, temps cumulé et filament utilisé, selon les compteurs transmis par le détail Cloud. |
 | Alertes, erreurs détaillées, caméra et timelapses | Indisponibles dans le suivi. |
-| Fichiers Cloud, USB et locaux, file d’attente, envoi et impression | Indisponibles dans le suivi. |
+| Bibliothèque Cloud | Consultation des dossiers, des fichiers paginés et du quota du compte. |
+| Fichiers USB et locaux, file d’attente, envoi et lancement | Indisponibles dans le suivi. |
 | Axes, chauffe, ventilateurs, réglages de machine, micrologiciel et maintenance | Indisponibles dans le suivi. |
 | Discord et notifications | Indisponibles dans le suivi. |
 

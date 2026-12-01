@@ -1,0 +1,7 @@
+{
+  "service": { "type": "prive-service", "label": "VPN fictif", "config": { "service": "gluetun" } },
+  "telechargements": { "type": "prive-telechargements", "label": "Téléchargements fictifs", "config": {} },
+  "lectures": { "type": "prive-lectures", "label": "Lectures fictives", "config": {} },
+  "actualites": { "type": "prive-actualites", "label": "Actualités fictives", "config": {} },
+  "horloge": { "type": "horloge", "label": "Heure UTC", "config": { "style": "numerique", "fuseau": "UTC" } }
+}

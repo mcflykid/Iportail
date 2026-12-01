@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 
 const modules = import('../server/actualites/index.js').then((module) => ({ module }), (erreur) => ({ erreur }));
@@ -138,16 +139,18 @@ test('le dialogue HTTP protège la gestion et l’export et bascule le widget ap
   const cookie = application.auth.nomCookie + '=' + session.jeton;
   const jeton = application.auth.session({ headers: { cookie } }).csrf;
   const route = '/admin/api/prive/actualites';
-  async function http(serveur, suffixe = '', { connecte = true, csrf, corps } = {}) {
+  async function http(serveur, suffixe = '', { connecte = true, csrf, corps, racine = route, origine,
+    methode = corps === undefined ? 'GET' : 'POST' } = {}) {
     const octets = [];
     const socket = new Duplex({ read() {}, write(bloc, _encodage, finir) { octets.push(bloc); finir(); } });
     Object.defineProperty(socket, 'remoteAddress', { value: '127.0.0.1' });
     const fin = once(socket, 'finish');
     serveur.emit('connection', socket);
     const contenu = corps === undefined ? '' : JSON.stringify(corps);
-    const entetes = [`${corps === undefined ? 'GET' : 'POST'} ${route + suffixe} HTTP/1.1`, 'Host: localhost', 'Connection: close'];
+    const entetes = [`${methode} ${racine + suffixe} HTTP/1.1`, 'Host: localhost', 'Connection: close'];
     if (connecte) entetes.push('Cookie: ' + cookie);
     if (csrf) entetes.push('X-CSRF: ' + csrf);
+    if (origine) entetes.push('Origin: ' + origine);
     if (contenu) entetes.push('Content-Type: application/json', 'Content-Length: ' + Buffer.byteLength(contenu));
     socket.push(Buffer.from(entetes.join('\r\n') + '\r\n\r\n' + contenu));
     await fin;
@@ -178,6 +181,48 @@ test('le dialogue HTTP protège la gestion et l’export et bascule le widget ap
   assert.doesNotMatch(liste.texte, /journal\.example\/fil/);
   const [a] = JSON.parse(liste.texte).articles;
   assert.equal(a.titre, 'Marché & café');
+  const recherche = '/articles?recherche=CAFE&categorie=Nature&filtre=non-lus';
+  assert.equal((await http(application.admin, recherche, { connecte: false })).statut, 401);
+  assert.equal(JSON.parse((await http(application.admin, recherche)).texte).articles[0].id, a.id);
+  const p = '?vue=app&recherche=CAFE';
+  const racine = '/api/actualites';
+  const visiteur = await http(application.publique, p, { connecte: false, racine });
+  const connecte = await http(application.admin, p, { racine });
+  assert.deepEqual(JSON.parse(connecte.texte), JSON.parse(visiteur.texte));
+  assert.equal(JSON.parse(visiteur.texte).total, 1);
+  const vue = { nom: 'Veille fictive', filtres: { recherche: 'café', categorie: 'Nature', source: a.sourceId, filtre: 'non-lus' } };
+  const valide = { csrf: jeton, origine: 'http://localhost' };
+  const vues = (suffixe = '', options) => http(application.admin, '/vues' + suffixe, options);
+  assert.equal((await vues('', { connecte: false })).statut, 401);
+  assert.equal((await vues('', { ...valide, connecte: false, corps: vue })).statut, 401);
+  const sansMotDePasse = creerApplication({ dossierDonnees: dossier, env: { DEV: '1', AUTH_DESACTIVEE: '1' }, journal() {} });
+  t.after(() => sansMotDePasse.supervision.arreter());
+  assert.equal((await http(sansMotDePasse.admin, '/vues', { connecte: false })).statut, 401);
+  assert.equal((await http(sansMotDePasse.admin, '/vues', { ...valide, connecte: false, csrf: 'essai', corps: vue })).statut, 401);
+  assert.equal((await vues('', { corps: vue, origine: valide.origine })).statut, 403);
+  assert.equal((await vues('', { corps: vue, csrf: jeton })).statut, 403);
+  assert.equal((await vues('', { corps: vue, csrf: jeton, origine: 'https://localhost' })).statut, 403);
+  assert.equal((await vues('', { corps: vue, csrf: jeton, origine: 'http://autre.example' })).statut, 403);
+  const ajout = await vues('', { ...valide, corps: vue });
+  assert.equal(ajout.statut, 200);
+  assert.match(ajout.entetes, /cache-control: private, no-store/i);
+  const [vueCreee] = JSON.parse((await vues()).texte).vues;
+  assert.equal(vueCreee.nom, vue.nom);
+  assert.deepEqual(vueCreee.filtres, vue.filtres);
+  assert.equal((await http(application.publique, '/vues')).statut, 404);
+  const donneesPubliques = await http(application.publique, p, { connecte: false, racine });
+  assert.doesNotMatch(donneesPubliques.texte, /Veille fictive|"vues"/);
+  const cheminVue = '/' + vueCreee.id;
+  assert.equal((await vues('/invalide', { ...valide, methode: 'DELETE' })).statut, 404);
+  assert.equal((await vues('/' + 'a'.repeat(32), { ...valide, methode: 'DELETE' })).statut, 404);
+  assert.equal((await vues(cheminVue, { methode: 'PATCH', origine: valide.origine, corps: { nom: 'Autre nom' } })).statut, 403);
+  const renomme = await vues(cheminVue, { ...valide, methode: 'PATCH', corps: { nom: 'Autre nom' } });
+  assert.equal(renomme.statut, 200);
+  assert.equal(JSON.parse(renomme.texte).vues[0].nom, 'Autre nom');
+  assert.equal((await vues(cheminVue, { methode: 'DELETE', origine: valide.origine })).statut, 403);
+  const supprime = await vues(cheminVue, { ...valide, methode: 'DELETE' });
+  assert.equal(supprime.statut, 200);
+  assert.deepEqual(JSON.parse(supprime.texte).vues, []);
   const widget = JSON.parse((await http(application.admin)).texte);
   assert.equal(widget.demo, false);
   assert.equal(widget.sections.find(({ id }) => id === 'non-lus').elements[0].titre, a.titre);
@@ -193,6 +238,35 @@ test('le dialogue HTTP protège la gestion et l’export et bascule le widget ap
   assert.equal((await http(application.admin, deplacer, { csrf: jeton, corps: { direction: '-1' } })).statut, 400);
   assert.equal((await http(application.admin, deplacer, { csrf: jeton, corps: { direction: -1 } })).statut, 200);
   assert.deepEqual(creerMoteur({ dossier }).reglages().sources.map((s) => s.id), [second.id, premier.id]);
+});
+
+test('les vues enregistrent au plus vingt filtres et retrouvent les nouveaux articles', async (t) => {
+  const { creerMoteur } = await chargerMoteur();
+  const dossier = mkdtempSync(join(tmpdir(), 'actualites-vues-'));
+  t.after(() => rmSync(dossier, { recursive: true, force: true }));
+  const url = 'https://journal.example/rss';
+  let items = article('a', 'https://journal.example/a');
+  const options = { dossier, horloge: () => maintenant, telecharger: async () => ({ url, texte: rss(items) }) };
+  const moteur = creerMoteur(options);
+  const [source] = moteur.abonner([{ url, titre: 'Journal', categorie: 'Nature' }]);
+  const filtres = { source: source.id, categorie: 'Nature', recherche: 'CAFE', filtre: 'non-lus' };
+  for (const invalide of [{ nom: ' ' }, { nom: 'x'.repeat(61) }, { nom: 'a\u0000' },
+    { nom: 'Valide', filtres: { ...filtres, source: '1' } }, { nom: 'Valide', filtres: { ...filtres, recherche: 'a'.repeat(101) } },
+    { nom: 'Valide', filtres: { ...filtres, url } }, { nom: 'Valide', filtres: { filtre: 'inconnu' } }]) {
+    assert.throws(() => moteur.ajouterVue(invalide), { statut: 400 });
+  }
+  await moteur.collecter();
+  const [vue] = moteur.ajouterVue({ nom: ' Suivi nature ', filtres });
+  assert.equal(vue.nom, 'Suivi nature');
+  assert.equal(moteur.lister(vue.filtres).articles.length, 1);
+  const relu = creerMoteur(options);
+  assert.deepEqual(relu.vues(), [vue]);
+  items += article('b', 'https://journal.example/b');
+  await relu.collecter();
+  assert.equal(relu.lister(relu.vues()[0].filtres).articles.length, 2);
+  for (let i = 1; i < 20; i++) relu.ajouterVue({ nom: 'Vue ' + i, filtres: {} });
+  assert.throws(() => relu.ajouterVue({ nom: 'Vue en trop', filtres }), { statut: 409 });
+  assert.equal(relu.vues().length, 20);
 });
 
 test('le texte de l’article élimine le balisage actif et préserve les paragraphes', async () => {
@@ -304,4 +378,71 @@ test('l’ajout confirme un aperçu de la même session et le plafond de 100 est
   assert.throws(() => moteur.abonner([source(101)]), { statut: 409 });
   assert.equal(moteur.reglages().sources.length, 100);
   assert.equal(moteur.reglages().sources.find((s) => s.titre === 'Emploi').url, url);
+});
+
+test('la recherche combine titre, résumé, chaîne, sujet et état de lecture', async (t) => {
+  const { creerMoteur } = await chargerMoteur();
+  const dossier = mkdtempSync(join(tmpdir(), 'actualites-recherche-'));
+  t.after(() => rmSync(dossier, { recursive: true, force: true }));
+  const items = (n, titre, resume = '') => `<item><guid>${n}</guid><title>${titre}</title><description>${resume}</description></item>`;
+  const moteur = creerMoteur({ dossier, horloge: () => maintenant,
+    telecharger: async (url) => ({ url, texte: rss(url.includes('deux.example')
+      ? items('d', 'Été')
+      : items('a', 'Marché d’ÉTÉ à 50 %_') + items('b', 'Bulletin', 'Le programme de l’été.') +
+        items('c', 'Hiver à 50 XZ')) }),
+  });
+  const [source] = moteur.abonner([{ url: 'https://un.example/rss', titre: 'Un', categorie: 'Culture' }]);
+  moteur.abonner([{ url: 'https://deux.example/rss', titre: 'Deux', categorie: 'Sport' }]);
+  await moteur.collecter();
+  const titres = (filtres) => moteur.lister(filtres).articles.map((a) => a.titre).sort();
+  assert.deepEqual(titres({ recherche: 'ETE', source: source.id, categorie: 'Culture' }), ['Bulletin', 'Marché d’ÉTÉ à 50 %_']);
+  assert.deepEqual(titres({ recherche: '%_' }), ['Marché d’ÉTÉ à 50 %_']);
+  assert.deepEqual(titres({ recherche: '%' }), ['Marché d’ÉTÉ à 50 %_']);
+  assert.deepEqual(titres({ recherche: '50 %_' }), ['Marché d’ÉTÉ à 50 %_']);
+  assert.deepEqual(titres({ recherche: 'absent' }), []);
+  assert.deepEqual(titres({ recherche: "' OR 1=1 --" }), []);
+  assert.throws(() => moteur.lister({ recherche: 'a'.repeat(101) }), { statut: 400 });
+  const selection = { recherche: 'été', filtre: 'non-lus', source: source.id, categorie: 'Culture' };
+  const avant = moteur.lister(selection);
+  assert.equal(avant.nonLusSelection, 2);
+  moteur.marquer(avant.articles[0].id, { lu: true });
+  assert.equal(moteur.lister(selection).nonLusSelection, 1);
+  moteur.marquerTout(selection);
+  assert.equal(moteur.compter(), 2);
+  assert.deepEqual(titres(selection), []);
+});
+
+test('la migration recherche indexe les articles existants et suit leurs modifications et purges', async (t) => {
+  const { creerMoteur } = await chargerMoteur();
+  const dossier = mkdtempSync(join(tmpdir(), 'actualites-index-'));
+  t.after(() => rmSync(dossier, { recursive: true, force: true }));
+  let date = maintenant;
+  const url = 'https://journal.example/rss';
+  let titre = 'Déjà disponible';
+  const options = { dossier, horloge: () => date,
+    telecharger: async () => ({ url, texte: rss(`<item><guid>article</guid><title>${titre}</title></item>`) }),
+  };
+  const ancien = creerMoteur(options);
+  const [source] = ancien.abonner([{ url, titre: 'Journal', categorie: '' }]);
+  // Reconstitue le schéma livré avant la recherche, avec un article existant.
+  const db = new DatabaseSync(join(dossier, 'actualites', 'actualites.sqlite'));
+  try {
+    db.exec(`DROP TRIGGER articles_recherche_ajout; DROP TRIGGER articles_recherche_retrait;
+      DROP TRIGGER articles_recherche_modification; DROP INDEX articles_non_lus;
+      DROP TABLE articles_recherche; PRAGMA user_version = 1`);
+  } finally { db.close(); }
+  await ancien.collecter();
+  const moteur = creerMoteur(options);
+  assert.equal(moteur.lister({ recherche: 'deja' }).articles.length, 1);
+  titre = 'Nouvelle édition';
+  await moteur.collecter();
+  assert.deepEqual(moteur.lister({ recherche: 'deja' }).articles, []);
+  assert.equal(moteur.lister({ recherche: 'edition' }).articles.length, 1);
+  date += 91 * 86_400_000;
+  moteur.configurer(source.id, { visible: true, suspendu: true });
+  await moteur.collecter();
+  const lecture = new DatabaseSync(join(dossier, 'actualites', 'actualites.sqlite'));
+  try {
+    assert.equal(lecture.prepare('SELECT count(*) AS n FROM articles_recherche').get().n, 0);
+  } finally { lecture.close(); }
 });

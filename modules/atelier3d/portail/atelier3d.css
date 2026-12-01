@@ -178,13 +178,13 @@ body .atelier3d-fenetre :is(#atelier3d-suivi, #atelier3d-reglages)
   margin-block-start: .25rem;
   accent-color: var(--atelier3d-accent);
 }
-.atelier3d-statistiques { grid-column: 1 / -1; }
-.atelier3d-statistiques dl {
+:is(.atelier3d-statistiques, .atelier3d-ventilation) { grid-column: 1 / -1; }
+:is(.atelier3d-statistiques, .atelier3d-ventilation) dl {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
   gap: .75rem;
 }
-.atelier3d-statistiques .atelier3d-mesure { grid-template-columns: minmax(0, 1fr); gap: .35rem; }
+:is(.atelier3d-statistiques, .atelier3d-ventilation) .atelier3d-mesure { grid-template-columns: minmax(0, 1fr); gap: .35rem; }
 .atelier3d-filtres:not([hidden]) {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
@@ -248,3 +248,36 @@ body dialog.atelier3d-fenetre.fenetre-portail[open] {
   scrollbar-gutter: stable;
 }
 .atelier3d-fenetre > .trait-accueil-repli { position: absolute; inset-block-end: 0; }
+
+
+.atelier3d-alerte-machine { margin-block-end: 1rem; }
+.atelier3d-alerte-machine h2 { font-size: 1.15rem; }
+.atelier3d-alerte-machine p { margin-block: .4rem; }
+.atelier3d-alerte-machine .atelier3d-actions { align-items: center; }
+.atelier3d-alerte-machine a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 2.75rem;
+  color: var(--atelier3d-accent);
+}
+
+.atelier3d-thermique { grid-column: 1 / -1; }
+.atelier3d-courbes-thermiques {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: 1rem;
+}
+.atelier3d-courbes-thermiques figure { margin: 0; min-inline-size: 0; }
+.atelier3d-courbes-thermiques figcaption { font-weight: 650; }
+.atelier3d-courbes-thermiques svg { display: block; inline-size: 100%; }
+.atelier3d-courbes-thermiques text { fill: currentColor; font-size: 1rem; }
+.atelier3d-axe-thermique { stroke: var(--ios-filet, GrayText); }
+.atelier3d-trace-thermique {
+  fill: none;
+  stroke: var(--atelier3d-accent);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.atelier3d-trace-thermique[data-consigne] { stroke-dasharray: 4 5; }

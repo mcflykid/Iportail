@@ -41,9 +41,10 @@ from anycubic_cloud_api.helpers.helpers import (
 )
 from anycubic_cloud_api.models.auth import AnycubicAuthMode
 from etat_impression import PHASES_ACTIVES, TERMINAUX
+from fichiers_cloud import BibliothequeCloud
 from impressions import TAILLE_PAGE, compteurs, historique
 from journal_commandes import JournalCommandes
-from pilotage import PHASES_PILOTABLES, identifiant, lire_details, transmettre_commande
+from pilotage import PHASES_PILOTABLES, identifiant, lire_details, lire_stockage, transmettre_commande
 from releves import MODELES_KOBRA, Releves, date, chiffre, objet
 
 SILENCE_MQTT_S = 300
@@ -129,6 +130,7 @@ class Suivi:
         self.sel_catalogue = secrets.token_bytes(32)
         self.prochaine_mqtt = 0
         self.pages_impressions = {}
+        self.bibliotheque_cloud = None
         self.etat_pilotage = None
 
     def recevoir_mqtt(self, rapport, instant):
@@ -499,6 +501,28 @@ class Suivi:
             self.pages_impressions[cle] = (time.monotonic() + 60, resultat)
             return resultat
 
+    async def lire_fichiers(self, reference, page):
+        async with self.lock:
+            if not self.client or self.etat in ("compte_absent", "session_refusee", "profil_invalide"):
+                self.bibliotheque_cloud = None
+                return {"etat": "catalogue_indisponible"}
+            cle = self.client, self.client.revision
+            if self.bibliotheque_cloud is None or self.bibliotheque_cloud[0] != cle:
+                self.bibliotheque_cloud = (cle, BibliothequeCloud(secrets.token_bytes(32)))
+
+            async def appeler(endpoint, **donnees):
+                await self.client._cloud_request_budget.acquire()
+                reponse = objet(await lire_stockage(self.entetes_pilotage(), endpoint, **donnees))
+                if chiffre(reponse.get("code")) != 1 or "data" not in reponse:
+                    raise ValueError("Stockage Cloud indisponible")
+                return reponse["data"]
+
+            try:
+                async with asyncio.timeout(25):
+                    return await self.bibliotheque_cloud[1].lire(reference, page, appeler)
+            except Exception:
+                return {"etat": "catalogue_indisponible"}
+
     async def reinitialiser_session(self):
         await self.arreter_mqtt()
         self.client = self.jeton = self.cible = self.selection = None
@@ -597,6 +621,14 @@ async def application():
             raise web.HTTPBadRequest()
         return web.json_response(await suivi.lire_historique(ref, page))
 
+    async def fichiers_cloud(req):
+        ref = req.query.get("dossier", "")
+        page = chiffre(req.query.get("page"))
+        if (len(req.query) != 2 or not re.fullmatch(r"(?:racine|[a-f0-9]{32})", ref)
+                or page is None or not 1 <= page <= 1000):
+            raise web.HTTPBadRequest()
+        return web.json_response(await suivi.lire_fichiers(ref, page))
+
     async def compte(req):
         data = objet(await req.json())
         ok = await suivi.associer(data.get("email"), data.get("password"))
@@ -617,6 +649,7 @@ async def application():
 
     app.router.add_get("/etat", lecture, allow_head=False)
     app.router.add_get("/historique", impressions, allow_head=False)
+    app.router.add_get("/fichiers-cloud", fichiers_cloud, allow_head=False)
     app.router.add_post("/compte", compte)
     app.router.add_post("/reconnexion", reconnexion)
     app.router.add_post("/imprimante", imprimante)

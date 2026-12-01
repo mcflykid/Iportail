@@ -2,6 +2,7 @@
 // et la range dans le coffre du portail sous HUE_APP_KEY. Évite de rappuyer sur le bouton du pont.
 // La clé n'est ni affichée ni journalisée : seule sa longueur est écrite. Lancer le portail à l'arrêt.
 // Usage : DATA_DIR=/donnees node outils/importer-hue-ha.mjs /lecture/ha/core.config_entries
+import { dossierDonneesConfigure } from '../server/chemins-donnees.js';
 import { constants } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
@@ -34,7 +35,7 @@ export function preparerImportHue(configuration) {
 if (process.argv[1]?.endsWith('importer-hue-ha.mjs')) {
   try {
     const env = process.env;
-    const dossier = env.DATA_DIR || '/donnees';
+    const dossier = dossierDonneesConfigure(env, '/donnees');
     if (process.argv.length !== 3 || !isAbsolute(dossier) || !['unique', 'prive'].includes(env.ROLE || 'unique')) refuser();
     const entrees = preparerImportHue(await lireConfiguration(process.argv[2]));
     const coffre = creerCoffre({ dossier, env, lectureStricte: true, variablesAutorisees: entrees.map(([nom]) => nom) });

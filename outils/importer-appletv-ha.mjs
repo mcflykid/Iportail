@@ -1,4 +1,5 @@
 // Le fichier Home Assistant est monté en lecture seule et le portail est arrêté pendant l’import.
+import { dossierDonneesConfigure } from '../server/chemins-donnees.js';
 import { constants } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
@@ -71,7 +72,7 @@ function preparer(configuration, port) {
 
 try {
   const env = process.env;
-  const dossier = env.DATA_DIR || '/donnees';
+  const dossier = dossierDonneesConfigure(env, '/donnees');
   if (process.argv.length !== 3 || !isAbsolute(dossier) || !['unique', 'prive'].includes(env.ROLE || 'unique')) refuser();
   const entrees = preparer(await lireConfiguration(process.argv[2]), env.APPLETV_COMPANION_PORT);
   const coffre = creerCoffre({ dossier, env, lectureStricte: true, variablesAutorisees: entrees.map(([nom]) => nom) });

@@ -22,7 +22,7 @@ const serveur = createServer(async (req, res) => {
     if (pathname === '/') {
       res.writeHead(200, { 'content-type': types.html });
       return res.end(`<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<link rel="stylesheet" href="/app/style.css"><link rel="stylesheet" href="/app/apps-apparence.css"><body class="session-ouverte"><main id="pages" tabindex="-1"><button id="lanceur" type="button">Synology</button></main>
+<link rel="stylesheet" href="/app/jetons.css"><link rel="stylesheet" href="/app/style.css"><link rel="stylesheet" href="/app/apps-apparence.css"><body class="session-ouverte"><main id="pages" tabindex="-1"><button id="lanceur" type="button">Synology</button></main>
 <script type="module">localStorage.setItem('nexus-ouverture-apps', new URLSearchParams(location.search).get('mode') || 'plein-ecran');
 const p = new URLSearchParams(location.search), mod = await import('/app/modules/' + p.get('app') + '/' + p.get('app') + '.js');
 document.getElementById('lanceur').addEventListener('click', (e) => mod[p.get('ouvrir')]({ nom: 'Appareil fictif', source: e.currentTarget }));
