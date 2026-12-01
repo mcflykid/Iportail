@@ -63,7 +63,7 @@ test('les graphiques n’acceptent que leur format de lecture', () => {
   for (const [type, hauteurs] of [
     ['prive-stats-cpu', [2, 4]], ['prive-stats-memoire', [2, 4]], ['prive-stats-reseau', [2, 4]],
     ['prive-stats-disques', [4, 6]], ['prive-stats-temperatures', [4, 6]],
-    ['prive-stats-freebox', [2, 4]], ['prive-stats-equipements', [2, 4]],
+    ['prive-stats-freebox', [2, 4]],
   ]) {
     const d = defaut();
     d.widgets['stats-test'] = { type, label: 'Graphique test', config: { fenetre: '24h' } };

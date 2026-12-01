@@ -11,15 +11,14 @@ function disposition() {
     version: 3, rev: 1, reglages: { grilleMoyenne: true },
     apps: { plex: { label: 'Plex', href: 'https://plex.exemple.test/', icone: '/assets/icons/plex.png' } },
     widgets: {
-      montre: { type: 'prive-serveur', label: 'Serveur', config: { machine: 'nexus', app: 'plex' } },
+      montre: { type: 'prive-appareil', label: 'Synology', config: { appareil: 'synology', variante: 'synology-resume', app: 'plex' } },
       absent: { type: 'prive-conteneur', label: 'Essai absent', config: { conteneur: 'secret-factice' } },
       camera: { type: 'prive-camera', label: 'Caméra', config: {} },
       lumieres: { type: 'prive-lumieres', label: 'Lumières', config: {} },
-      reseau: { type: 'prive-reseau', label: 'Réseau', config: {} },
     },
     piles: {}, dossiers: {},
     pages: [
-      { id: 'publique', elements: [app('plex', 0, 0), widget('montre', 2, 0), widget('camera', 0, 4, 4, 4), widget('lumieres', 4, 4), widget('reseau', 8, 4, 4, 6)] },
+      { id: 'publique', elements: [app('plex', 0, 0), widget('montre', 2, 0), widget('camera', 0, 4, 4, 4), widget('lumieres', 4, 4)] },
       { id: 'privee', prive: true, elements: [widget('absent', 0, 0)] },
     ],
     dock: ['plex'],
@@ -36,7 +35,6 @@ test('seuls les widgets explicitement posés en public entrent dans la copie vit
   assert.equal(JSON.stringify(publice).includes('absent'), false);
   assert.equal(JSON.stringify(publice).includes('camera'), false);
   assert.equal(JSON.stringify(publice).includes('lumieres'), false);
-  assert.equal(JSON.stringify(publice).includes('reseau'), false);
   assert.deepEqual(publice.pages[0].elements.filter((e) => e.type === 'widget').map((e) => e.id), [idPublic]);
 });
 
@@ -51,10 +49,10 @@ test('le cache vitrine expire et ne sert que la valeur associée à sa clé', ()
 });
 
 test('les widgets de commande ou d’accès au réseau restent privés', () => {
-  for (const type of ['prive-camera', 'prive-lumieres', 'prive-reseau']) {
+  for (const type of ['prive-camera', 'prive-lumieres']) {
     assert.equal(widgetPriveSeulement({ type }), true, type);
   }
-  assert.equal(widgetPriveSeulement({ type: 'prive-serveur', config: { machine: 'nexus' } }), false);
+  assert.equal(widgetPriveSeulement({ type: 'prive-appareil', config: { appareil: 'synology', variante: 'synology-resume' } }), false);
   for (const appareil of ['appletv', 'playstation', 'xbox']) {
     assert.equal(widgetPriveSeulement({ type: 'prive-appareil', config: { appareil } }), true, appareil);
   }
@@ -69,7 +67,7 @@ test('un ancien placement sensible est déplacé vers une page privée au charge
 });
 
 test('le nettoyage vitrine écarte les clés et les adresses même dans les objets imbriqués', () => {
-  const resultat = nettoyerVitrine({ type: 'prive-serveur' }, {
+  const resultat = nettoyerVitrine({ type: 'prive-appareil', config: { appareil: 'synology', variante: 'synology-resume' } }, {
     titre: 'Serveur',
     cpu: 24,
     volumes: [{ valeur: 5, serialNumber: 'SENTINELLE', url: 'http://192.168.1.4:8080', chemin: '/data/nexus' }],
@@ -86,7 +84,7 @@ test('le nettoyage vitrine écarte les clés et les adresses même dans les obje
 });
 
 test('la projection vitrine est définie par type et rejette les champs non déclarés', () => {
-  const serveur = nettoyerVitrine({ type: 'prive-serveur' }, {
+  const serveur = nettoyerVitrine({ type: 'prive-appareil', config: { appareil: 'synology', variante: 'synology-resume' } }, {
     cpu: 18, temperature: 43, nom: 'nexus', machine: 'nexus', adresse: '10.0.0.2',
   });
   assert.deepEqual(serveur, { cpu: 18, temperature: 43 });
@@ -120,7 +118,7 @@ test('la projection garde les mesures utiles du catalogue, de l’énergie, de D
 
 test('la réponse vitrine ne contient que six lignes présentées et au plus vingt-quatre points de courbe', () => {
   const points = Array.from({ length: 40 }, (_, valeur) => ({ valeurs: [valeur], libelle: 'secret' }));
-  const resultat = presenterVitrine({ type: 'prive-serveur' }, {
+  const resultat = presenterVitrine({ type: 'prive-appareil', config: { appareil: 'synology', variante: 'synology-resume' } }, {
     cpuPct: 18, memoirePct: 24, rx: 12, tx: 8, temperature: 43, batterie: 91, age: 60, extra: 'secret',
   });
   assert.deepEqual(resultat.lignes, [
