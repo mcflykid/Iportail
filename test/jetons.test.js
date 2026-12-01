@@ -22,7 +22,7 @@ function bloc(css, selecteur) {
 const ROLES_COULEUR = [
   '--fond-app', '--fond-navigation', '--surface', '--surface-elevee', '--remplissage',
   '--texte-principal', '--texte-secondaire', '--texte-tertiaire', '--filet-couleur', '--contour-fort',
-  '--accent', '--accent-vif', '--sur-accent', '--focus', '--selection',
+  '--accent', '--accent-vif', '--sur-accent', '--accent-plein', '--sur-accent-plein', '--focus', '--selection',
   '--succes', '--attention', '--erreur', '--info', '--neutre',
   '--succes-vif', '--attention-vif', '--erreur-vif',
   '--carte-opaque', '--carte-verre', '--commande-opaque', '--commande-verre', '--voile',
@@ -72,6 +72,12 @@ test('les jetons de couleur gardent un contraste lisible en clair et en sombre',
       assert.ok(ratio(theme['--contour-fort'], theme[fond]) >= 3, `--contour-fort sur ${fond}`);
     }
     assert.ok(ratio(theme['--sur-accent'], theme['--accent']) >= 4.5, '--sur-accent sur --accent');
+    // Bouton plein à texte blanc (Fichiers : Terminé, Valider, renommage).
+    assert.ok(ratio(theme['--sur-accent-plein'], theme['--accent-plein']) >= 4.5, '--sur-accent-plein sur --accent-plein');
+  }
+  for (const selecteur of ['body.contraste', 'body.sombre.contraste']) {
+    const theme = { ...bloc(jetons, ':root'), ...bloc(jetons, selecteur) };
+    assert.ok(ratio(theme['--sur-accent-plein'], theme['--accent-plein']) >= 4.5, `bouton plein en ${selecteur}`);
   }
 });
 
@@ -98,6 +104,9 @@ test('les anciens jeux de couleurs sont des alias des jetons', () => {
   const definitions = Object.values(sources).join('\n').match(/--ios-fond\s*:/g) ?? [];
   assert.equal(definitions.length, 0, 'les fenêtres héritent de --ios-fond défini dans jetons.css');
   assert.match(jetons, /--ios-fond: var\(--fond-app\)/);
+  // --ios-accent colore du texte dans Fichiers ; --ios-accent-plein porte du texte blanc.
+  assert.match(jetons, /--ios-accent: var\(--accent\);/);
+  assert.match(jetons, /--ios-accent-plein: var\(--accent-plein\);/);
 });
 
 test('l’inventaire reconnaît couleurs, flous et rayons écrits en dur', () => {
