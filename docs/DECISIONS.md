@@ -66,7 +66,7 @@ Les deux écoutes traitent les erreurs de syntaxe de la cible HTTP à l’entré
 
 ## Direction artistique commune (pilote Synology)
 
-La référence est dans `docs/direction-artistique.md`. Synology sert de pilote : barre d’app, barre latérale, listes groupées, états avec « Réessayer ». La taille de page des rubriques passe à un élément jusqu’à 900 px de hauteur (740 px avant) parce que les lignes iOS sont plus hautes ; la consultation reste sans défilement. L’extraction des composants `.ios-*` vers le socle attend la fusion de la refonte des Réglages.
+La référence est dans `docs/direction-artistique.md`. Synology sert de pilote : barre d’app, barre latérale, listes groupées, états avec « Réessayer ». Sur iPad et bureau, chaque onglet tient sur un écran. Les sections DSM longues se paginent par groupes de mesures. Disques montre les huit baies du DS1813+ ensemble et ouvre les mesures SMART à la demande. Sur téléphone ou dans une fenêtre trop courte, le contenu peut défiler. L’extraction des composants `.ios-*` vers le socle attend la fusion de la refonte des Réglages.
 
 ## Une seule matière pour les widgets
 

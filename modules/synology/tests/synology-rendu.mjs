@@ -16,6 +16,7 @@ const moteurWebkit = process.env.SYNOLOGY_MOTEUR === 'webkit';
 const lire = (chemin) => readFile(new URL(chemin, import.meta.url), 'utf8');
 const js = await lire('../portail/synology.js');
 const facade = await lire('../portail/synology-facade.js');
+const dom = await lire('../../../web/public/dom.js');
 const css = await lire('../portail/synology.css');
 // Couche partagée chargée en production par le portail : la recette la reprend pour juger le rendu réel.
 const apparence = await lire('../../../web/public/apps-apparence.css');
@@ -77,7 +78,7 @@ const serveur = createServer(async (req, res) => {
   }
   if (url.pathname === '/app/dom.js') {
     res.writeHead(200, { 'content-type': 'text/javascript' });
-    return res.end(`export function el(tag,attrs={},...children){const n=document.createElement(tag);for(const [k,v] of Object.entries(attrs)){if(v===false||v==null)continue;if(k==='classe')n.className=v;else if(k==='texte')n.textContent=v;else if(k.startsWith('on'))n.addEventListener(k.slice(2),v);else n.setAttribute(k,v===true?'':String(v))}n.append(...children.flat().filter(x=>x!=null&&x!==false));return n} export function svg(tag,attrs={},...children){const n=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v] of Object.entries(attrs))if(v!=null&&v!==false)n.setAttribute(k,String(v));n.append(...children.flat().filter(Boolean));return n} export async function jsonGet(path){const r=await fetch(path);if(!r.ok)throw Error('HTTP '+r.status);return r.json()}`);
+    return res.end(dom);
   }
   if (url.pathname === '/app/modules/synology/synology.js') {
     res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(js);
@@ -162,7 +163,7 @@ try {
       if (width < 600) await onglet.tap(); else await onglet.click();
       assert.equal(await onglet.getAttribute('aria-selected'), 'true');
       const hauteur = await dialogue.locator('.synology-contenu').evaluate((contenu) => ({ scroll: contenu.scrollHeight, visible: contenu.clientHeight }));
-      assert.equal(hauteur.scroll <= hauteur.visible + 1, true,
+      if (width >= 700) assert.equal(hauteur.scroll <= hauteur.visible + 1, true,
         `aucun défilement vertical requis dans ${nom} à ${width} × ${height} (${hauteur.scroll}/${hauteur.visible})`);
       if (process.env.SYNOLOGY_CAPTURE_DIR) await page.screenshot({ path: join(process.env.SYNOLOGY_CAPTURE_DIR,
         `${width}x${height}-${colorScheme}-${nom.toLowerCase().replaceAll('é', 'e')}.png`), fullPage: true });
@@ -186,15 +187,18 @@ try {
     await activerOnglet('Réseau');
     await dialogue.getByText('Interface LAN').waitFor();
     await activerOnglet('Disques');
-    await dialogue.getByText('Baie 1').waitFor();
-    assert.equal(await dialogue.locator('.synology-disque dd').first().textContent(), 'Normal', 'état du disque dans les mots de DSM');
-    for (let pageDisques = 0; pageDisques < Math.ceil(8 / taillePage) - 1; pageDisques++) {
-      await dialogue.getByRole('button', { name: 'Suivant' }).click();
-      await dialogue.getByText(`Baie ${pageDisques * taillePage + taillePage + 1}`).waitFor();
-    }
-    await dialogue.getByText('Baie 8').waitFor();
-    await dialogue.getByRole('button', { name: 'Précédent' }).click();
-    await dialogue.getByText(`Baie ${8 - taillePage * 2 + 1}`).waitFor();
+    assert.deepEqual(await dialogue.locator('.synology-disque strong').allTextContents(),
+      Array.from({ length: 8 }, (_, i) => `Baie ${i + 1}`));
+    assert.equal(await dialogue.locator('.synology-disque-etat').first().textContent(), 'Normal', 'état du disque dans les mots de DSM');
+    const baie = dialogue.getByRole('button', { name: /^Baie 8 / });
+    if (width < 600) await baie.tap(); else await baie.press('Enter');
+    const detail = page.getByRole('dialog', { name: 'Baie 8', exact: true });
+    await detail.getByText('Secteurs réalloués').waitFor();
+    await detail.getByText('Vie restante').waitFor();
+    if (width < 600) await detail.getByRole('button', { name: 'Fermer' }).tap(); else await page.keyboard.press('Escape');
+    await detail.waitFor({ state: 'detached' });
+    await page.waitForFunction(() => document.activeElement?.matches('button.synology-disque'));
+    assert.ok(await baie.evaluate(n => n === document.activeElement));
     await activerOnglet('Volumes');
     await dialogue.getByText('Volume 1').waitFor();
     await dialogue.getByText('SHR').waitFor();
@@ -296,6 +300,15 @@ try {
       await fenetre.getByText('Baie 9', { exact: true }).waitFor();
       assert.equal(await fenetre.locator('.synology-tiroir strong').first().textContent(), 'Baie 9');
     }
+    await fenetre.getByRole('tab', { name: 'Disques' }).click();
+    const disques = [];
+    for (let i = 0; i < 4; i++) {
+      disques.push(...await fenetre.locator('.synology-disque strong').allTextContents());
+      const suivant = fenetre.getByRole('button', { name: 'Suivant' });
+      if (await suivant.isDisabled()) break;
+      await suivant.click();
+    }
+    assert.deepEqual(disques, vues, 'le détail des 25 baies reste accessible par pages');
     await grand.close();
   }
   // Thème clair avec icônes sombres : ce style ne vise que l'accueil, la fenêtre garde la sarcelle claire.
@@ -319,13 +332,11 @@ try {
   const dialogueSix = sixDisques.locator('.synology-fenetre');
   await dialogueSix.waitFor({ state: 'visible' });
   await dialogueSix.getByRole('tab', { name: 'Disques' }).click();
-  for (const baie of [1, 2, 3, 4, 5, 6]) {
-    await dialogueSix.getByText(`Baie ${baie}`).waitFor();
-    assert.equal(await dialogueSix.locator('.synology-contenu').evaluate((contenu) => contenu.scrollHeight <= contenu.clientHeight + 1), true,
-      'six disques sans défilement à chaque page');
-    if (baie < 6) await dialogueSix.getByRole('button', { name: 'Suivant' }).click();
-  }
-  assert.equal(await dialogueSix.getByRole('button', { name: 'Suivant' }).isDisabled(), true, 'les six disques sont tous accessibles');
+  await dialogueSix.locator('.synology-disque').first().waitFor();
+  assert.deepEqual(await dialogueSix.locator('.synology-disque strong').allTextContents(),
+    Array.from({ length: 8 }, (_, i) => `Baie ${i + 1}`));
+  assert.equal(await dialogueSix.getByText('Vide', { exact: true }).count(), 2, 'les deux baies vides restent visibles');
+  assert.equal(await dialogueSix.locator('button.synology-disque').count(), 6, 'les six disques ont un détail');
   await sixDisques.close();
   console.log('Synology rendu privé : six et huit disques, volumes paginés, six rubriques sans défilement, clavier, tactile, thèmes clair/sombre et redirection DSM vérifiés.');
 } finally {

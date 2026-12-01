@@ -13,5 +13,6 @@ Application privée indépendante pour consulter un NAS Synology depuis le porta
 
 - `node --test modules/synology/tests/module.test.js`
 - `PLAYWRIGHT_MODULE=/chemin/vers/playwright/index.mjs node modules/synology/tests/synology-rendu.mjs`
+- `PLAYWRIGHT_MODULE=/chemin/vers/playwright/index.mjs node modules/synology/tests/hauteurs-rendu.mjs` vérifie les six onglets dans la fenêtre du portail.
 
 La recette navigateur utilise uniquement des mesures synthétiques et ne contacte pas DSM.

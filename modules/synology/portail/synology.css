@@ -58,11 +58,15 @@ button.synology-action { color: var(--sy-sur-plein); background: var(--sy-plein)
 .synology-contenu:focus-visible { outline-offset: -3px; }
 
 /* Contenu : colonne lisible, groupes inset. */
-.synology-contenu { flex: 1; min-width: 0; min-height: 0; overflow: clip; padding: 14px clamp(16px, 3vw, 40px); scroll-padding-block: 16px; }
+.synology-contenu {
+  flex: 1; min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain;
+  padding: 14px clamp(16px, 3vw, 40px); scroll-padding-block: 16px;
+  container: synology-contenu / inline-size;
+}
 .synology-grille { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 14px 18px; max-width: 1180px; margin: 0 auto; }
 /* Une seule rubrique à l'écran (volumes, page unique) : colonne lisible centrée, comme une liste iPadOS. */
 .synology-grille:has(> .synology-section:only-child), .synology-grille:has(> .synology-pages:first-child + .synology-section:last-child) { grid-template-columns: minmax(0, 720px); justify-content: center; }
-.synology-grille:has(> .synology-section:only-child) .synology-disques, .synology-grille:has(> .synology-section:only-child) .synology-volumes { grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); }
+.synology-grille:has(> .synology-section:only-child) .synology-volumes { grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); }
 .synology-resume, .synology-reperes { grid-column: 1 / -1; }
 .synology-section { min-width: 0; }
 .synology-section > h2, .synology-section-titre h2 {
@@ -134,12 +138,42 @@ button.synology-action { color: var(--sy-sur-plein); background: var(--sy-plein)
 .synology-resume-faits dt { color: var(--sy-secondaire); font-size: 13px; }
 .synology-resume-faits dd { color: var(--sy-texte); font-size: 20px; font-weight: 650; text-align: left; }
 
-.synology-disques, .synology-volumes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 14px; }
-.synology-disque h3, .synology-volume h3 { margin: 0; padding: 12px 16px 4px; font-size: 16px; font-weight: 650; }
-.synology-disque .synology-mesures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.synology-disque .synology-ligne { min-height: 36px; padding-block: 5px; }
-.synology-disque .synology-ligne:nth-child(-n+2) { grid-column: 1 / -1; }
-.synology-disque .synology-ligne:nth-child(3)::before, .synology-disque .synology-ligne:nth-child(4)::before { display: none; }
+.synology-volumes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 14px; }
+.synology-volume h3 { margin: 0; padding: 12px 16px 4px; font-size: 16px; font-weight: 650; }
+.synology-disques { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+@container synology-contenu (min-width: 580px) {
+  .synology-disques { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+.synology-disque {
+  position: relative; display: grid; align-content: start; gap: 4px; min-width: 0; min-height: 78px;
+  padding: 10px 12px; border: 1px solid var(--sy-separateur); color: var(--sy-texte);
+  font: inherit; text-align: start; overflow-wrap: anywhere;
+}
+button.synology-disque { cursor: pointer; }
+button.synology-disque:hover { border-color: var(--sy-accent); }
+button.synology-disque strong { padding-inline-end: 14px; }
+button.synology-disque::after {
+  content: ''; position: absolute; inset-block-start: 16px; inset-inline-end: 13px;
+  width: 7px; height: 7px; border-block-start: 1px solid; border-inline-end: 1px solid;
+  color: var(--sy-accent); transform: rotate(45deg);
+}
+.synology-disque-modele, .synology-disque-ligne { color: var(--sy-secondaire); font-size: 13px; }
+.synology-disque-ligne { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 3px 8px; font-variant-numeric: tabular-nums; }
+.synology-disque-etat[data-ton="alerte"] { color: var(--sy-alerte); font-weight: 650; }
+.synology-disque-etat[data-ton="erreur"] { color: var(--sy-erreur); font-weight: 650; }
+
+.synology-detail-disque {
+  position: fixed; inset: 0; margin: auto; box-sizing: border-box;
+  width: min(460px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 14px;
+  border: 1px solid var(--sy-separateur); border-radius: var(--rayon-fenetre);
+  background: var(--sy-fond); color: var(--sy-texte); font: inherit; box-shadow: var(--ombre-flottante);
+}
+.synology-detail-disque::backdrop { background: var(--voile); }
+.synology-detail-disque > header {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-block-end: 12px;
+}
+.synology-detail-disque h2 { margin: 0; font-size: 20px; }
+
 .synology-volume progress {
   display: block; width: calc(100% - 32px); height: 8px; margin: 4px 16px 14px; border: 0; border-radius: 99px; background: var(--sy-remplissage);
   appearance: none; accent-color: var(--sy-accent); overflow: hidden;
@@ -151,7 +185,7 @@ button.synology-action { color: var(--sy-sur-plein); background: var(--sy-plein)
 /* Pagination : contrôle segmenté à deux boutons (décision « consultation sans défilement », docs/DECISIONS.md). */
 .synology-pages { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 8px; color: var(--sy-secondaire); font-size: 13px; }
 .synology-grille > .synology-pages { grid-column: 1 / -1; }
-.synology-pages button { min-height: 36px; min-width: 80px; padding: 0 14px; border: 0; border-radius: 999px; color: var(--sy-lien); background: var(--sy-remplissage); font: inherit; font-weight: 600; cursor: pointer; }
+.synology-pages button { min-height: var(--sy-cible); min-width: 80px; padding: 0 14px; border: 0; border-radius: 999px; color: var(--sy-lien); background: var(--sy-remplissage); font: inherit; font-weight: 600; cursor: pointer; }
 .synology-pages button:disabled { opacity: .4; cursor: default; }
 
 /* États : vide, chargement, erreur, retour d'action. */
@@ -204,7 +238,6 @@ body.sombre .synology-fenetre {
   .synology-grille { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .synology-ligne { min-height: 38px; padding-block: 6px; }
   .synology-ligne dt, .synology-ligne dd { font-size: 15px; }
-  .synology-disque .synology-mesures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .synology-resume-faits dd { font-size: 17px; }
   .synology-facade-etat { font-size: 18px; }
 }
@@ -233,13 +266,13 @@ body.sombre .synology-fenetre {
     background: color-mix(in srgb, var(--sy-texte) 22%, var(--sy-surface));
   }
 }
-/* Paysage de téléphone (hauteur très réduite) : le contenu ne tient plus, il défile plutôt que d'être rogné. */
-@media (max-height: 520px) {
-  .synology-contenu { overflow-y: auto; overscroll-behavior: contain; }
-}
-
 /* Plein écran : la sortie est la barre d'accueil de fenetres.js (comme le geste iPadOS) ; la croix ferait doublon.
    En mode Fenêtres de bureau (classe absente) la croix reste. */
 .synology-fenetre.app-plein-ecran .synology-fermer { display: none; }
 .synology-fenetre.app-plein-ecran .synology-entete { grid-template-columns: minmax(0, 1fr) auto; }
 @media (max-width: 760px) { .synology-fenetre.app-plein-ecran .synology-entete { grid-template-columns: minmax(0, 1fr); } }
+
+/* La barre d’accueil flotte : laisser les relevés et leurs commandes au-dessus. */
+.synology-fenetre.app-plein-ecran .synology-contenu {
+  padding-block-end: max(32px, env(safe-area-inset-bottom));
+}
