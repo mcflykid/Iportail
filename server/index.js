@@ -5,7 +5,7 @@ import { CADENCES } from '../web/public/cadences-sources.js';
 //  - ADMIN   (8081)   : la même chose + administration protégée par mot de passe. Réseau local seulement.
 import { creerModules, creerModule, proprietaireRoute, dossiersInterfaces, lireManifestesModules } from './prive/modules.js';
 import { creerCatalogueApps, empreinteDossierSync, lireDistribution, lireEtatCatalogue, versionAuMoins } from './prive/catalogue-apps.js';
-import { creerJournalConnexions, decrireConnexion } from './prive/journal-connexions.js';
+import { creerJournalConnexions, decrireConnexion, EVENEMENTS_JOURNAL } from './prive/journal-connexions.js';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { NOM_ICONE_BOUTIQUE } from './catalogue/validation.js';
@@ -378,9 +378,20 @@ export function creerApplication(opts = {}) {
     horloge: opts.horlogeSupervision, journal,
   });
   const annoncesLan = auth && (opts.annoncesLan || creerEcouteAnnonces());
-  const connexions = auth && creerJournalConnexions(chemins.journalConnexions);
-  const noterConnexion = (type, req, authentifie = false, entree = '', methode = '') => connexions?.noter(
-    type, decrireConnexion(req, { proxyFiable, autorises }), authentifie ? auth.nomUtilisateur() || 'Administrateur' : '', entree, methode);
+  // Journal des connexions : non effaçable, chaîné, ancré dans le coffre (voir server/prive/journal-connexions.js).
+  const connexions = auth && creerJournalConnexions(chemins.journalConnexions, { ancre: coffre.journalConnexions });
+  // Repère d’appareil : cookie aléatoire réservé à l’API d’administration, distinct de la session. Il sert seulement
+  // à savoir ce que CET appareil a déjà vu ; le journal n’en garde qu’un HMAC tronqué.
+  const NOM_REPERE = 'iportail_repere', VIE_REPERE_S = 400 * 86400;
+  const lireRepere = (req) => {
+    const brut = String(req.headers.cookie ?? '').split(';').map((x) => x.trim()).find((x) => x.startsWith(NOM_REPERE + '='));
+    const id = brut?.slice(NOM_REPERE.length + 1) ?? '';
+    return /^[0-9a-f]{64}$/.test(id) ? id : '';
+  };
+  const cookieRepere = (id) => `${NOM_REPERE}=${id}; HttpOnly; SameSite=Strict; Path=/admin/api; Max-Age=${VIE_REPERE_S}${cookieSecurise ? '; Secure' : ''}`;
+  const noterConnexion = (type, req, authentifie = false, entree = '', methode = '', repere = lireRepere(req)) => connexions?.noter(
+    type, decrireConnexion(req, { proxyFiable, autorises }), authentifie ? auth.nomUtilisateur() || 'Administrateur' : '', entree, methode,
+    repere ? connexions.empreinteAppareil(repere) : '');
   const noterVisite = (req, entree, admin) => {
     if (!connexions || req.method !== 'GET') return;
     const authentifie = Boolean(auth.session(req, { passif: true }));
@@ -740,6 +751,14 @@ export function creerApplication(opts = {}) {
     const ipComplete = ipClient(req, { proxyFiable, autorises });        // pour le journal et les alertes
     const ip = cleAdresse(ipComplete);                                    // pour les compteurs : IPv6 regroupée par /64
     const ecriture = req.method !== 'GET' && req.method !== 'HEAD';
+    // Le journal des connexions ne se modifie jamais par l’API : la tentative est refusée et consignée, session ou non,
+    // avant même les contrôles d’origine. Le budget horaire du journal borne les rafales.
+    if (ecriture && /^\/admin\/api\/prive\/journal-connexions(?:\/|$)/.test(chemin)) {
+      if (!connexions) return repondreErreur(res, 404);
+      noterConnexion('effacement', req, Boolean(auth.session(req, { passif: true })));
+      journal('[admin] tentative de modification du journal des connexions refusée');
+      return repondreJson(res, 403, { erreur: 'Le journal des connexions ne peut pas être modifié.' }, { 'Cache-Control': 'no-store' });
+    }
     const actualitesSensible = /^\/admin\/api\/prive\/actualites\/(?:vues|import-opml)(?:\/|$)/.test(chemin);
     const actionCoffre = /^\/admin\/api\/prive\/coffre\/(exporter|apercu|importer)$/.exec(chemin)?.[1];
     if (ecriture && (actualitesSensible || actionCoffre ? req.headers.origin !== origineAdmin(req) : !memeOrigine(req))) return repondreErreur(res, 403);
@@ -748,7 +767,7 @@ export function creerApplication(opts = {}) {
     const lireAppleTv = chemin === '/admin/api/prive/service/appletv';
     const telecommande = chemin === '/admin/api/prive/telecommande';
     const suggestionsDocker = chemin === '/admin/api/prive/suggestions-docker';
-    const sessionObligatoire = suggestionsDocker || actualitesSensible || ['/admin/api/prive/journal-connexions', '/admin/api/prive/appareils-detectes', '/admin/api/prive/supervision/capteurs'].includes(chemin) || telecommande || lireAppleTv || /^\/admin\/api\/prive\/(?:camera|reseau|catalogue-apps|freebox\/(?:details|droits|wifi)|maison\/activite|echeances|services-supervises|notifications\/(?:centre|discord))(?:\/|$)/.test(chemin)
+    const sessionObligatoire = suggestionsDocker || actualitesSensible || ['/admin/api/prive/journal-connexions', '/admin/api/prive/appareils-detectes', '/admin/api/prive/supervision/capteurs'].includes(chemin) || telecommande || lireAppleTv || /^\/admin\/api\/prive\/(?:camera|reseau|catalogue-apps|freebox\/(?:details|droits|wifi)|maison\/activite|echeances|services-supervises|securite|notifications\/(?:centre|discord))(?:\/|$)/.test(chemin)
       || (/^\/admin\/api\/prive\/actualites(?:\/|$)/.test(chemin) && !essaiLocal(req));
     const sessionReelle = auth.session(req, { passif: req.method === 'GET' && (chemin.startsWith('/admin/api/prive/') || chemin === '/admin/api/etat') });
     const s = sessionReelle || (ouvert && !sessionObligatoire ? { jeton: 'essai', csrf: 'essai' } : null);
@@ -807,10 +826,12 @@ export function creerApplication(opts = {}) {
         limiteurConnexion.reussite(cle);
         const nouvelle = auth.creerSession();
         const infos = auth.session({ headers: { cookie: auth.nomCookie + '=' + nouvelle.jeton } });
-        noterConnexion('connexion', req, true, '', methode); alerter('ok', ipComplete); journal('[admin] connexion réussie');
+        const repere = lireRepere(req), nouveauRepere = repere ? '' : randomBytes(32).toString('hex');
+        noterConnexion('connexion', req, true, '', methode, repere || nouveauRepere); alerter('ok', ipComplete); journal('[admin] connexion réussie');
         return repondreJson(res, 200, { ok: true, csrf: infos.csrf }, { 'Set-Cookie': [
           cookieSession(auth.nomCookie, nouvelle.jeton, { maxAgeS: nouvelle.maxAgeS, secure: cookieSecurise }),
           cookieAppareil(appareil ?? undefined),                          // posé ou prolongé à chaque connexion réussie
+          ...(nouveauRepere ? [cookieRepere(nouveauRepere)] : []),
         ] });
       }
       noterConnexion('refus', req, false, '', methode); alerter('refus', ipComplete); journal('[admin] connexion refusée');
@@ -1515,12 +1536,31 @@ export function creerApplication(opts = {}) {
     }
     if (chemin === '/admin/api/prive/appareils-detectes' && req.method === 'GET')
       return repondreJson(res, 200, { appareils: annoncesLan.lire() }, { 'Cache-Control': 'no-store' });
+    if (chemin === '/admin/api/prive/securite/nouveautes' && req.method === 'GET') {
+      if (!sessionReelle || !connexions) return repondreErreur(res, 401);
+      // Un appareil sans repère (session ouverte avant cette version, cookies effacés) en reçoit un et voit les 7 derniers jours.
+      const repere = lireRepere(req), nouveau = repere ? '' : randomBytes(32).toString('hex');
+      try {
+        const vue = connexions.nouveautes(connexions.empreinteAppareil(repere || nouveau));
+        return repondreJson(res, 200, vue, { 'Cache-Control': 'private, no-store', ...(nouveau && { 'Set-Cookie': cookieRepere(nouveau) }) });
+      } catch { return repondreErreur(res, 503); }
+    }
+    if (chemin === '/admin/api/prive/securite/nouveautes/vu' && req.method === 'POST') {
+      if (!sessionReelle || !connexions) return repondreErreur(res, 401);
+      const repere = lireRepere(req);
+      let corps;
+      try { corps = await lireJson(req, 128); } catch { return repondreErreur(res, 400); }
+      if (!repere || !Number.isSafeInteger(corps?.id) || corps.id < 0) return repondreErreur(res, 400);
+      try { connexions.marquerVu(connexions.empreinteAppareil(repere), corps.id); }
+      catch { return repondreErreur(res, 503); }
+      return repondreJson(res, 200, { ok: true }, { 'Cache-Control': 'no-store' });
+    }
     if (chemin === '/admin/api/prive/journal-connexions') {
       if (req.method !== 'GET') return repondreErreur(res, 405);
       const jours = Number(parametres.get('jours') ?? 7), type = parametres.get('type') ?? '';
       const recherche = (parametres.get('q') ?? '').trim(), avant = Number(parametres.get('avant') ?? 0);
       const limite = Number(parametres.get('limite') ?? 50);
-      if (![1,7,30].includes(jours) || !['','connexion','refus','blocage','deconnexion','visite'].includes(type) ||
+      if (![1,7].includes(jours) || !(type === '' || EVENEMENTS_JOURNAL.includes(type)) ||
           recherche.length > 80 || !Number.isSafeInteger(avant) || avant < 0 ||
           !Number.isInteger(limite) || limite < 1 || limite > 50) return repondreErreur(res, 400);
       try {
