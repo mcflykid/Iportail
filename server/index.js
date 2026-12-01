@@ -18,6 +18,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { CSP, enTetesSecurite, repondreJson, repondreErreur, lireJson, creerLimiteur, egalSansFuite, ipClient, cleAdresse, listeAutorisee, configurerHsts } from './securite.js';
 import { creerStatique, empreinteDossiers } from './statique.js';
 import { creerVersionsIcones } from './versions-icones.js';
+import { ICONES_APPS, cheminSecoursApp } from '../web/public/icones-apps.js';
 import { creerStockage, valider, projectionPublique, conteneursAttendus, SERVICES_PRIVES, FENETRES_SUPERVISION, MESURES_SUPERVISION } from './disposition.js';
 import { creerAuth, cookieSession, cookieEfface } from './auth.js';
 import { creerSuiviServices } from './supervision/services.js';
@@ -242,6 +243,12 @@ export function creerApplication(opts = {}) {
   }
   const iconesPortail = new Map(readdirSync(join(RACINE, 'assets', 'icons'))
     .filter((f) => /^[a-zA-Z0-9_-]+\.(svg|png|webp)$/.test(f)).map((f) => [f.split('.')[0].toLowerCase(), '/assets/icons/' + f]));
+  for (const [id, [, ancien]] of Object.entries(ICONES_APPS)) {
+    if (ancien) continue;
+    const chemin = cheminSecoursApp(null, id, true);
+    iconesPortail.set(id, chemin);
+    iconesPortail.set(id.replaceAll('-', ''), chemin);
+  }
   const lireMachines = privees && creerLecteurMachines({
     fichier: chemins.supervision, privees,
     actif: env.SUPERVISION_ACTIVE === '1', horloge: opts.horlogeSupervision,

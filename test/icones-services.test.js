@@ -1,10 +1,20 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import test from 'node:test';
-import { cheminIconeApp, choixIconesGenerees } from '../web/public/icones-apps.js';
+import { cheminIconeApp, cheminSecoursApp, choixIconesGenerees } from '../web/public/icones-apps.js';
 import { FORMATS_SERVICES } from '../web/public/services-modele.js';
 
 const racine = new URL('../', import.meta.url);
+
+test('les quatre services ont des choix dédiés et un repli propre au catalogue', () => {
+  for (const id of ['cross-seed', 'profilarr-parser', 'imagemaid', 'flaresolverr']) {
+    const chemin = '/assets/icons-v2/apps/' + id;
+    assert.ok(choixIconesGenerees.some(choix => choix.chemin === chemin + '.png'), id);
+    assert.equal(cheminIconeApp(chemin + '.png', false), chemin + '-180.png');
+    assert.equal(cheminIconeApp(chemin + '.png', true), chemin + '-sombre-180.png');
+    assert.equal(cheminSecoursApp(null, id, true), chemin + '.png');
+  }
+});
 
 test('les services reprennent leur nouveau dessin par défaut sans remplacer une icône personnalisée', () => {
   for (const [id, source] of [

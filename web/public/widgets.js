@@ -1012,7 +1012,7 @@ function iconeConteneur(nom, service) {
   if (nom === 'portail') return imageIconeApp('/assets/icons/portail.png', attributs);
   if (trouvee?.[1]?.icone) return imageIconeApp(trouvee[1].icone, attributs, { id: trouvee[0] });
   const id = cles.map(cle => ICONES_CONTENEURS.get(cle)).find(Boolean);
-  if (id) return imageIconeApp('/assets/icons/' + ICONES_APPS[id][1], attributs, { id });
+  if (id) return imageIconeApp(null, attributs, { id, catalogue: true });
   return svg('svg', { viewBox: '0 0 24 24', class: 'ctr-icone ctr-icone-defaut', 'aria-hidden': 'true' },
     [svg('path', { d: 'M12 3l8 4.5v9L12 21l-8-4.5v-9z' }), svg('path', { d: 'M12 12l8-4.5M12 12v9M12 12L4 7.5' })]);
 }

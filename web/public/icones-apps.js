@@ -32,6 +32,10 @@ export const ICONES_APPS = Object.freeze({
   sonarr: ['Sonarr', 'sonarr.svg'],
   radarr: ['Radarr', 'radarr.svg'],
   profilarr: ['Profilarr', 'profilarr.svg'],
+  'profilarr-parser': ['Profilarr Parser'],
+  'cross-seed': ['Cross-seed'],
+  imagemaid: ['ImageMaid'],
+  flaresolverr: ['FlareSolverr'],
   agregarr: ['Agregarr', 'agregarr.svg'],
   posterizarr: ['Posterizarr', 'posterizarr.svg'],
   synology: ['Synology', 'synology.svg'],
@@ -82,7 +86,7 @@ const aliasVersId = new Map(Object.entries({ 'jellyseerr.svg': 'seerr', 'homeass
 
 // Les anciens raccourcis de Plex, Kavita et Seerr gardent le grand PNG dédié en repli.
 const REDESSINEES = new Set(['plex', 'kavita', 'seerr']);
-const repli = (id, ancien) => (REDESSINEES.has(id) ? dossierApps + id + '.png' : ancien);
+const repli = (id, ancien) => (!ICONES_APPS[id][1] || REDESSINEES.has(id) ? dossierApps + id + '.png' : ancien);
 
 const DOSSIERS = 'bleu|gris|jaune|orange|rose|rouge|vert|violet';
 const FAMILLES = 'appareils|automatisation|maison|medias|serveur|utilitaires';
