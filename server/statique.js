@@ -2,6 +2,7 @@
 import { createReadStream, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { join, extname, sep, resolve } from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
+import { gzipSync } from 'node:zlib';
 import { CSP, enTetesSecurite, repondreErreur } from './securite.js';
 
 const TYPES = {
@@ -26,9 +27,19 @@ export function empreinteDossiers(dossiers) {
 const MOTIF_ADRESSE = /(['"`(])((?:\.{1,2}\/|\/app\/|\/admin\/app\/)[A-Za-z0-9_\/.-]+\.(?:js|css))(['"`)])/g;
 export function versionner(texte, version) { return texte.replace(MOTIF_ADRESSE, (_, a, chemin, b) => `${a}${chemin}?v=${version}${b}`); }
 
-export function creerStatique(racine, { cache = 'no-cache', version = null, hoteNonce = '' } = {}) {
+function accepteGzip(entete = '') {
+  const poids = new Map();
+  for (const valeur of entete.split(',')) {
+    const codage = /^\s*(gzip|identity|\*)(?:\s*;\s*q\s*=\s*(0(?:\.\d{0,3})?|1(?:\.0{0,3})?))?\s*$/i.exec(valeur);
+    if (codage) poids.set(codage[1].toLowerCase(), Number(codage[2] ?? 1));
+  }
+  const gzip = poids.get('gzip') ?? poids.get('*') ?? 0;
+  return gzip > 0 && gzip >= (poids.get('identity') ?? 0);
+}
+
+export function creerStatique(racine, { cache = 'no-cache', version = null, hoteNonce = '', compression = false } = {}) {
   const base = realpathSync(racine);
-  const reecrits = new Map();   // chemin réel -> { etag, corps } (fichiers réécrits, gardés en mémoire)
+  const reecrits = new Map();   // Un corps réécrit et au plus une variante gzip par fichier réel.
   return function servir(req, res, cheminRelatif, { csp, cacheReponse = cache } = {}) {
     let rel;
     try { rel = decodeURIComponent(cheminRelatif); } catch { return repondreErreur(res, 400); }
@@ -45,12 +56,28 @@ export function creerStatique(racine, { cache = 'no-cache', version = null, hote
       const reecrire = version && ['.html', '.js', '.css'].includes(extension);
       // Les adresses réécrites changent avec la version, même si le fichier source est identique.
       const identite = `${st.size}-${st.mtimeMs}${reecrire ? '-' + version : ''}`;
-      const etag = '"' + createHash('sha1').update(identite).digest('hex').slice(0, 16) + '"';
-      let corps;
+      let etag = '"' + createHash('sha1').update(identite).digest('hex').slice(0, 16) + '"';
+      let corps, encodage;
       if (reecrire) {
         let e = reecrits.get(reel);
         if (!e || e.etag !== etag) { const corps = Buffer.from(versionner(readFileSync(reel, 'utf8'), version)); e = { etag, corps }; reecrits.set(reel, e); }
         corps = e.corps;
+        // Niveau rapide et taille bornée pour limiter le coût synchrone au premier accès.
+        if (compression && (extension === '.js' || extension === '.css') && corps.length >= 1024 && corps.length <= 512 * 1024) {
+          res.setHeader('Vary', 'Accept-Encoding');
+          if (accepteGzip(req.headers['accept-encoding'])) {
+            if (!Object.hasOwn(e, 'gzip')) {
+              const gzip = gzipSync(corps, { level: 1 });
+              e.gzip = gzip.length < corps.length ? {
+                corps: gzip, etag: '"' + createHash('sha256').update(gzip).digest('hex').slice(0, 24) + '"',
+              } : null;
+            }
+            if (e.gzip) {
+              ({ corps, etag } = e.gzip);
+              encodage = 'gzip';
+            }
+          }
+        }
       }
       const jsd = extension === '.html' && hoteNonce && req.headers.host?.toLowerCase() === hoteNonce;
       enTetesSecurite(res, { cache: jsd ? 'private, no-store' : cacheReponse });
@@ -63,7 +90,8 @@ export function creerStatique(racine, { cache = 'no-cache', version = null, hote
         if (reecrire && csp) res.setHeader('Content-Security-Policy', csp);
         if (req.headers['if-none-match'] === etag) { res.writeHead(304, { ETag: etag }); return res.end(); }
       }
-      res.writeHead(200, { 'Content-Type': type, 'Content-Length': corps?.length ?? st.size, ...(!jsd && { ETag: etag }) });
+      res.writeHead(200, { 'Content-Type': type, 'Content-Length': corps?.length ?? st.size,
+        ...(encodage && { 'Content-Encoding': encodage }), ...(!jsd && { ETag: etag }) });
       if (req.method === 'HEAD') return res.end();
       if (corps) return res.end(corps);
       createReadStream(reel).on('error', () => res.destroy()).pipe(res);

@@ -464,7 +464,7 @@ export function creerApplication(opts = {}) {
   }
   const pageAncienLien = readFileSync(join(RACINE, 'web', 'public', 'ancien-lien.html'));
   const hoteNonce = (env.CLOUDFLARE_JSD_HOST || '').trim().toLowerCase();
-  const servirWeb = creerStatique(join(RACINE, 'web', 'public'), { version: versionWeb, hoteNonce });
+  const servirWeb = creerStatique(join(RACINE, 'web', 'public'), { version: versionWeb, hoteNonce, compression: true });
   const servirAdminWeb = creerStatique(join(RACINE, 'web', 'admin'), { version: versionWeb, cache: 'no-store', hoteNonce });
   // Fonds d'écran ajoutés par le propriétaire : dossier `fonds/` des données (créé par l'administration, lu aussi par le rôle public).
   const dossierFonds = chemins.fonds;
