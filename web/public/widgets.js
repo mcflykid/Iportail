@@ -14,6 +14,7 @@ import { carteFreebox } from './widgets-freebox.js';
 import { carteEnedis } from './widget-enedis.js';
 import { equiperFenetre, fermerFenetreReduite } from './fenetres.js';
 import { ICONES_APPS, cheminsIconeApp, imageIconeApp } from './icones-apps.js';
+import { chiffreHeros, miniCourbe } from './visualisation.js';
 // Widgets du portail. Chacun reçoit son bloc et se remplit lui-même (sans innerHTML).
 import { auNettoyage, el, svg, planifier, lienSur, tenirSurUneLigne, iconeMono, sansDonnees, fermerAuClicExterieur } from './dom.js';
 import { equipementSynology, valeur as valeurEquipement, equipementActualites, equipementActivite } from './widgets-maison.js';
@@ -600,6 +601,7 @@ const dateStats = new Intl.DateTimeFormat('fr-FR', {
   hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
 });
 const couleurStats = (i) => 'stats-couleur-' + i;
+const heureStats = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const valeurStats = (v, unite) => Number.isFinite(v) ? formatMesure(v, unite) : 'Indisponible';
 
 export function placerBulleStats(x, haut, bas, largeur, hauteur, vueLarge, vueHaute) {
@@ -741,6 +743,8 @@ function statsPrivees(w, it) {
   const periode = fenetresStats[w.config.fenetre] ? w.config.fenetre : '24h';
   const grand = it?.w >= 4 && it?.h >= 4;
   const petit = !(it?.w >= 4) && ['cpu', 'memoire', 'reseau'].includes(metadonnees.suffixe);   // petit 2×2 : la valeur en grand et une mini-courbe
+  // Petit et moyen formats (idée 1, choix du propriétaire du 1er décembre 2026) : le chiffre d’abord, puis la mini-courbe du socle.
+  const vueChiffre = !grand && ['cpu', 'memoire', 'reseau', 'freebox'].includes(metadonnees.suffixe);
   const enorme = it?.w >= 4 && it?.h >= 6 && ['disques', 'temperatures'].includes(STATS[w.type].suffixe);   // Énorme : une carte par disque sous le graphique
   const compactSansNoms = !grand && ['disques', 'temperatures'].includes(metadonnees.suffixe);
   // Petite icône devant le titre (une par ressource), dessinée en SVG.
@@ -790,7 +794,7 @@ function statsPrivees(w, it) {
       const mesuresDisponibles = Boolean(dernier);
       if (metadonnees.suffixe === 'reseau') machine.textContent = 'interface ' + (d.interface || 'inconnue');
       if (enorme && mesuresDisponibles) graphique.replaceChildren();
-      else graphique.replaceChildren(mesuresDisponibles && series.length ? graphiqueStats({ points, series, lisser: metadonnees.suffixe === 'temperatures', escalier: metadonnees.suffixe === 'buse', historique: historiqueAppareils && periode === '24h', palette: historiqueAppareils, ratio: graphique.clientHeight > 40 ? graphique.clientWidth / graphique.clientHeight : 0 }, metadonnees.titre) :
+      else if (!vueChiffre) graphique.replaceChildren(mesuresDisponibles && series.length ? graphiqueStats({ points, series, lisser: metadonnees.suffixe === 'temperatures', escalier: metadonnees.suffixe === 'buse', historique: historiqueAppareils && periode === '24h', palette: historiqueAppareils, ratio: graphique.clientHeight > 40 ? graphique.clientWidth / graphique.clientHeight : 0 }, metadonnees.titre) :
         el('p', { classe: 'stats-vide', texte: ['disques', 'temperatures'].includes(metadonnees.suffixe)
           ? 'Collecte en cours : les courbes par disque apparaissent dans quelques minutes.'
           : 'Aucune mesure disponible pour cette période.' }));
@@ -836,16 +840,29 @@ function statsPrivees(w, it) {
       }) : []));
       remplirTableauStats(tableau, dernier, series);
       resume.replaceChildren();   // plus de ligne « min · moy · max » sous la courbe (retirée à la demande du propriétaire) ; les valeurs restent dans l'infobulle
-      if (petit) {                                                       // petit format : valeur actuelle + mini-courbe de la première série
-        const s0 = series[0], valeurs = points.map((pt) => pt.valeurs?.[0]), reels = valeurs.filter(Number.isFinite);
-        const trace = svg('svg', { viewBox: '0 0 100 30', preserveAspectRatio: 'none', class: 'stats-mini stats-petite-courbe ' + couleurStats(0), 'aria-hidden': 'true' });
-        if (reels.length > 1) {
-          const bas = Math.min(...reels), haut = Math.max(...reels), ecart = haut - bas || 1;
-          let dd = '', ouvert = false;
-          valeurs.forEach((v, k) => { if (!Number.isFinite(v)) { ouvert = false; return; } dd += `${ouvert ? 'L' : 'M'}${(k / Math.max(1, valeurs.length - 1) * 100).toFixed(1)} ${(27 - ((v - bas) / ecart) * 24).toFixed(1)}`; ouvert = true; });
-          trace.append(svg('path', { d: dd.trim(), fill: 'none' }));
+      if (vueChiffre) {
+        // La valeur actuelle en grand, puis la courbe de la période (mêmes relevés, aucune donnée ajoutée) ; deux sens côte à côte.
+        legende.replaceChildren();
+        const unite = (i) => series[i]?.unite || metadonnees.unite;
+        const valeursDe = (i) => points.map((pt) => pt.valeurs?.[i]);
+        if (!mesuresDisponibles || !series.length) {
+          graphique.replaceChildren(el('p', { classe: 'stats-vide', texte: 'Aucune mesure disponible pour cette période.' }));
+        } else if (series.length === 1) {
+          const vals = valeursDe(0), reels = vals.filter(Number.isFinite);
+          const enfants = [chiffreHeros(valeurStats(dernier.valeurs[0], unite(0))),
+            miniCourbe(vals, { libelle: titreTexte, unite: unite(0), formater: valeurStats, hauteur: petit ? 34 : 40 })];
+          if (!petit && reels.length) {
+            const iPic = vals.indexOf(Math.max(...reels)), moyenne = reels.reduce((t, v) => t + v, 0) / reels.length;
+            enfants.push(el('p', { classe: 'viz-resume', texte: `Moyenne ${valeurStats(moyenne, unite(0))} · pic ${valeurStats(vals[iPic], unite(0))} à ${heureStats.format(points[iPic].date)}` }));
+          }
+          graphique.replaceChildren(el('div', { classe: 'viz-chiffre' }, enfants));
+        } else {
+          const toutes = [0, 1].flatMap(valeursDe).filter(Number.isFinite);
+          const bas = Math.min(0, ...toutes), haut = Math.max(1, ...toutes);
+          graphique.replaceChildren(el('div', { classe: 'viz-duo' }, series.slice(0, 2).map((s, i) => el('div', { classe: 'viz-chiffre' },
+            chiffreHeros(valeurStats(dernier.valeurs[i], unite(i)), ['↓ ', '↑ '][i] + s.nom),
+            miniCourbe(valeursDe(i), { libelle: s.nom, unite: unite(i), formater: valeurStats, min: bas, max: haut, largeur: 160, hauteur: 30 })))));
         }
-        graphique.replaceChildren(tenirSurUneLigne(el('div', { classe: 'stats-grosse', texte: mesuresDisponibles ? valeurStats(dernier?.valeurs[0], s0?.unite || metadonnees.unite) : '–' }), 13), trace);
       }
       const age = Number.isFinite(d.ageSecondes) ? `Dernier relevé il y a ${Math.max(0, Math.floor(d.ageSecondes / 60))} min` : 'Aucun relevé';
       etat.textContent = age;   // ni « N trous » ni « mesures partielles » : le détail reste dans les données

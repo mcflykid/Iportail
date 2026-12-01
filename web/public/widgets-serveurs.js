@@ -1,5 +1,6 @@
 import { lireSource, surveillerSource } from './rafraichissement.js';
 import { el, svg } from './dom.js';
+import { chiffreHeros, etat, miniCourbe } from './visualisation.js';
 import { NOMS_SERVEURS, varianteWidget } from './widgets-variantes.js';
 
 const ETATS = { ok: 'Normal', attention: 'À surveiller', erreur: 'En défaut', vide: 'Vide' };
@@ -263,11 +264,26 @@ export function carteVarianteServeur(w, it, formater) {
       case 'synology-sante':
         contenu = [groupe('Conseiller de sécurité'), groupe('Mises à jour DSM')];
         break;
-      case 'freebox-debits':
+      case 'freebox-debits': {
+        if (!grand) {
+          // Idée 1 (choix du propriétaire, 1er décembre 2026) : les deux débits en grand, chacun avec sa courbe (même échelle),
+          // et l’état de la fibre en forme + mot. Le grand format garde le détail ci-dessous.
+          const debits = choix(d, 'Débit ↓', 'Débit ↑');
+          const points = Array.isArray(historique?.points) ? historique.points : [];
+          const valeursDe = (i) => points.map((p) => p.valeurs?.[i]);
+          const toutes = [0, 1].flatMap(valeursDe).filter(Number.isFinite);
+          const bas = Math.min(0, ...toutes), haut = Math.max(1, ...toutes);
+          contenu = [el('div', { classe: 'viz-duo' }, ['↓ Descendant', '↑ Montant'].map((nom, i) => el('div', { classe: 'viz-chiffre' },
+            chiffreHeros(debits[i] ? formater(debits[i].valeur, debits[i].unite) : '—', nom),
+            points.length ? miniCourbe(valeursDe(i), { libelle: nom.slice(2), unite: 'o/s', formater, min: bas, max: haut, largeur: 160, hauteur: 30 }) : null))),
+          fibre.signal === true ? etat('ok', 'Fibre : signal présent') : fibre.signal === false ? etat('critique', 'Fibre : signal coupé') : null];
+          break;
+        }
         contenu = [bloc([...choix(d, 'Débit ↓', 'Débit ↑'),
           mesure('Fibre', fibre.signal === true ? 'Présent' : fibre.signal === false ? 'Coupé' : null)]),
         courbes('Trafic')];   // plus de « Puissance optique » : elle chevauchait la courbe (demande du propriétaire, 25 novembre 2026)
         break;
+      }
       case 'freebox-thermique': {
         const systeme = bloc([
           mesure('Freebox OS', firmware.firmware), mesure('Depuis', firmware.duree, 's'),
