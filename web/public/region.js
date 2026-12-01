@@ -8,13 +8,17 @@ export const fuseauIanaValide = (valeur) => FUSEAUX_IANA.has(valeur);
 export const fuseauValide = (valeur) => valeur === 'UTC' || fuseauIanaValide(valeur);
 export const fuseauRegional = (reglages) => {
   const fuseau = reglages?.region?.fuseau;
-  return fuseauValide(fuseau) ? fuseau : FUSEAU_DEFAUT;
+  return fuseau === 'auto' ? Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+    : fuseauValide(fuseau) ? fuseau : FUSEAU_DEFAUT;
 };
 
 export const LOCALES_FORMAT = { 'fr-FR': 'Français (France)', 'en-GB': 'English (UK)', 'en-US': 'English (US)', 'es-ES': 'Español (España)' };
 const DEFAUT = { heures: '24', semaine: 'lundi', unites: 'metrique', fuseau: FUSEAU_DEFAUT, locale: 'fr-FR' };
 const PREMIER_JOUR = { lundi: 1, samedi: 6, dimanche: 0 };   // numéro du jour (0 = dimanche), comme Date.getDay()
 let region = { ...DEFAUT };
+const langueRegionale = (locale) => locale === 'auto'
+  ? Intl.DateTimeFormat(globalThis.navigator?.language).resolvedOptions().locale
+  : Object.hasOwn(LOCALES_FORMAT, locale) ? locale : DEFAUT.locale;
 
 // Les horloges redessinent souvent la même heure avec les mêmes paramètres.
 // Réutiliser les formateurs évite leur reconstruction à chaque seconde sans figer les réglages.
@@ -37,12 +41,19 @@ export function definirRegion(reglages) {
     semaine: Object.hasOwn(PREMIER_JOUR, r.semaine) ? r.semaine : DEFAUT.semaine,
     unites: r.unites === 'imperial' ? 'imperial' : 'metrique',
     fuseau: fuseauRegional(reglages),
-    locale: Object.hasOwn(LOCALES_FORMAT, r.locale) ? r.locale : DEFAUT.locale,
+    locale: langueRegionale(r.locale),
   };
 }
 
 export const fuseauReglages = () => region.fuseau;
 export const localeReglages = () => region.locale;
+
+// Une date civile du fournisseur garde son jour dans tous les fuseaux.
+export function formaterDateRegionale(iso, options, optionsJour = options) {
+  const dateCivile = /^\d{4}-\d{2}-\d{2}$/.test(iso);
+  return formatDate(region.locale, { ...(dateCivile ? optionsJour : options),
+    timeZone: dateCivile ? 'UTC' : region.fuseau }).format(new Date(iso));
+}
 
 export function jourCivil(date, fuseau = region.fuseau) {
   return formatDate('sv-SE', { timeZone: fuseau, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
@@ -83,10 +94,11 @@ export const symboleTemperature = (choix = region) => choix.unites === 'imperial
 
 // Exemple de format, comme au bas de « Langue et région » sur iPadOS : heure, date, nombre, température.
 export function exemple(choix = region, date = new Date()) {
-  const locale = choix.locale ?? DEFAUT.locale;
-  const jour = formatDate(locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: choix.fuseau ?? DEFAUT.fuseau }).format(date);
+  const locale = choix === region ? choix.locale : langueRegionale(choix.locale);
+  const fuseau = fuseauRegional({ region: choix });
+  const jour = formatDate(locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: fuseau }).format(date);
   return {
-    heure: formaterHeure(date, { region: choix }),
+    heure: formaterHeure(date, { region: { ...choix, locale }, fuseau }),
     date: jour.replace(/^./, (c) => c.toLocaleUpperCase(locale)),
     nombre: new Intl.NumberFormat(locale).format(1234567.89),
     temperature: `${temperature(21, choix)} ${symboleTemperature(choix)}`,

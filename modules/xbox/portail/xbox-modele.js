@@ -9,7 +9,8 @@ const entier = (v) => Number.isSafeInteger(v) && v >= 0 ? v : null;
 function date(v) {
   if (typeof v !== 'string') return null;
   const t = Date.parse(v);
-  return Number.isFinite(t) ? new Date(t).toISOString() : null;
+  if (!Number.isFinite(t)) return null;
+  return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : new Date(t).toISOString();
 }
 const image = (v) => typeof v === 'string' && ID_IMAGE.test(v) ? v : null;
 

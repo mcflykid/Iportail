@@ -1,14 +1,15 @@
 import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
 import { api } from '/app/connexion.js';
 import { el, lienSur, svg } from '/app/dom.js';
+import { formaterDateRegionale, formaterHeure } from '/app/region.js';
 import { lireProfil, phrasePresence, urlImage, vueDepuisReponse } from './xbox-modele.js';
 
 const nombres = new Intl.NumberFormat('fr-FR');
-const jourHeure = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' });
-const jourLong = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Paris' });
-const heure = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' });
+const jour = { day: 'numeric', month: 'short' };
+const jourHeure = { ...jour, hour: '2-digit', minute: '2-digit' };
+const jourLong = { day: 'numeric', month: 'long', year: 'numeric' };
 const XBOX_NON_CONFIGUREE = 'L’application Xbox n’est pas encore configurée. Renseignez son identifiant (ou un jeton de liaison) dans Réglages, aux accès de l’app Xbox, puis réessayez.';
-const quand = (iso, format = jourHeure) => iso ? format.format(new Date(iso)) : null;
+const quand = (iso, format = jourHeure) => iso ? formaterDateRegionale(iso, format, format === jourHeure ? jour : format) : null;
 
 // Pictogrammes propres à iPortail (aucun logo de marque).
 const ICONES = {
@@ -164,7 +165,7 @@ export async function ouvrirApp({ autorise = () => document.body.classList.conta
     const partiel = p.profilReleve ? note('Certaines informations datent du ' + quand(p.profilReleve) + ' : Xbox ne répond pas à toutes les requêtes pour le moment.', 'attention', 'status') : null;
     const jeux = section('Jeux récents', 'jeux', p.jeux, 'Aucun jeu récent à afficher.', 'j');
     const succes = section('Succès récents', 'succes', p.succes, 'Aucun succès récent à afficher.', 's');
-    const maj = miseAJour ? el('p', { classe: 'xbox-maj', texte: 'Actualisé à ' + heure.format(miseAJour) }) : null;
+    const maj = miseAJour ? el('p', { classe: 'xbox-maj', texte: 'Actualisé à ' + formaterHeure(miseAJour) }) : null;
     return el('div', { classe: 'xbox-accueil' },
       el('div', { classe: 'xbox-colonne xbox-colonne-profil' }, hero, jeuEnCours, partiel, social, derniere),
       el('div', { classe: 'xbox-colonne xbox-colonne-activite' }, jeux, succes, maj));
