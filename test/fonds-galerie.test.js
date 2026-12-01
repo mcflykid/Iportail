@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import test from 'node:test';
-import { cheminFond, valider } from '../server/disposition.js';
+import { valider } from '../server/disposition.js';
 import { peindreApercuFond } from '../web/public/affichage.js';
 import { FOND_PRIVE, FONDS_LIVRES, estFondPrive, fondLivre } from '../web/public/fonds-livres.js';
 
@@ -10,8 +10,9 @@ const lire = (chemin) => new URL('..' + chemin, import.meta.url);
 const catalogue = () => JSON.parse(readFileSync(new URL('./exemples/catalogue.json', import.meta.url), 'utf8'));
 const estWebp = (chemin) => { const o = readFileSync(lire(chemin)); return o.toString('latin1', 0, 4) === 'RIFF' && o.toString('latin1', 8, 12) === 'WEBP'; };
 
-test('la galerie livre une dizaine de fonds locaux, nommés en français et légers', () => {
-  assert.ok(FONDS_LIVRES.length >= 10 && FONDS_LIVRES.length <= 12, String(FONDS_LIVRES.length));
+test('la galerie livre huit fonds locaux, nommés en français et légers', () => {
+  assert.equal(FONDS_LIVRES.length, 8);
+  assert.ok(FONDS_LIVRES.every(({ id }) => !['classique', 'horizon'].includes(id)));
   assert.equal(new Set(FONDS_LIVRES.map((f) => f.id)).size, FONDS_LIVRES.length);
   assert.equal(new Set(FONDS_LIVRES.map((f) => f.nom)).size, FONDS_LIVRES.length);
   assert.ok(FONDS_LIVRES.some((f) => f.ton === 'clair') && FONDS_LIVRES.some((f) => f.ton === 'sombre'));
@@ -30,13 +31,10 @@ test('la galerie livre une dizaine de fonds locaux, nommés en français et lég
   }
 });
 
-test('les fonds déjà cités par les dispositions restent dans la galerie et valides', () => {
+test('Ardoise est le fond public d’une installation neuve', () => {
   const defaut = JSON.parse(readFileSync(lire('/data/disposition.defaut.json'), 'utf8')).reglages;
-  assert.equal(fondLivre(defaut.fond)?.id, 'classique');
-  assert.equal(fondLivre('/assets/fond/accueil.jpg')?.id, 'horizon');
-  for (const garde of ['/assets/fond/fond.webp', '/assets/fond/fond.jpg', '/assets/fond/accueil.jpg', '/assets/fond/prive.jpg']) {
-    assert.equal(cheminFond(garde), garde);
-  }
+  assert.equal(fondLivre(defaut.fond)?.id, 'ardoise');
+  assert.equal(fondLivre(defaut.fondRepli)?.id, 'ardoise');
 });
 
 // Le contenu de l'image privée n'est pas figé ici : l'original que le propriétaire a fourni peut remplacer le fichier
@@ -93,11 +91,8 @@ test('les anciens fichiers privés cités comme fond public restent valides mais
   assert.equal(estFondPrive('/fonds/0123456789abcdef.jpg'), false);
 });
 
-test('le visuel privé est distinct de tous les fonds publics livrés et de leurs replis, et la galerie reconnaît le JPEG de Classique', () => {
+test('le visuel privé est distinct de tous les fonds publics livrés et de leurs replis', () => {
   const hash = (c) => createHash('sha256').update(readFileSync(lire(c.split('?')[0]))).digest('hex');
   const prive = hash(FOND_PRIVE.chemin);
   for (const f of FONDS_LIVRES) for (const c of [f.chemin, f.repli, f.miniature]) assert.notEqual(hash(c), prive, c);
-  assert.equal(fondLivre('/assets/fond/fond.jpg')?.id, 'classique');   // repli JPEG historique : même vignette que le WebP
-  const src = readFileSync(lire('/web/admin/editeur.js'), 'utf8');
-  assert.match(src, /fondLivre\(paire\.chemin\)\?\.id === fond\.id/);
 });

@@ -1,6 +1,6 @@
 import { FORMATS_WIDGETS } from '/app/formats-widgets.js';
 import { definirModules, redirigerElectriciteHistorique, redirigerReseauHistorique } from '/app/modules-apps.js';
-import { FONDS_LIVRES, FOND_PRIVE, estFondPrive, fondLivre } from '/app/fonds-livres.js';
+import { FONDS_LIVRES, FOND_ARDOISE, FOND_PRIVE, estFondPrive, fondLivre } from '/app/fonds-livres.js';
 import { fabriquerWidget } from '/app/widgets.js';
 import { FUSEAU_DEFAUT, NOMS_SERVEURS, VARIANTES_WIDGETS, VILLES_DEFAUT, varianteWidget, villeDuFuseau } from '/app/widgets-variantes.js';
 import { widgetReservePrive } from '/app/widgets-visibilite.js';
@@ -1931,7 +1931,8 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
     const livres = actuel ? [actuel, ...FONDS_LIVRES] : FONDS_LIVRES;
     const typeInitial = initial.mode === 'image' ? 'paire' : initial.mode;   // plus de photo envoyée : seules les images du portail sont proposées
     let type = typeInitial, flou = initial.flou, luminosite = r.luminosite;
-    let paire = initial.mode === 'image' && type === 'paire' ? { ...initial } : { chemin: livres[0].chemin, repli: livres[0].repli, x: livres[0].x, y: livres[0].y };
+    const defaut = fondLivre(FOND_ARDOISE);
+    let paire = type === 'paire' ? { ...initial } : { chemin: defaut.chemin, repli: defaut.repli, x: defaut.x, y: defaut.y };
     let couleur = initial.couleur || '#38617b', baseDegrade = couleur;
     let couleurFin = initial.couleurFin || '#152735';
     let enCours = false;
@@ -2026,8 +2027,7 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
 
     // Images du portail : seules les images fournies sont proposées. Les miniatures sont légères et chargées à la demande :
     // l'image pleine taille n'est demandée que pour l'aperçu du fond choisi.
-    // Classique est reconnu aussi par son ancien JPEG de repli (disposition historique), pas seulement par son chemin WebP.
-    const correspond = (fond) => paire.chemin === fond.chemin || fondLivre(paire.chemin)?.id === fond.id;
+    const correspond = (fond) => (paire.chemin || paire.repli) === fond.chemin;
     function optionsImages() {
       const galerie = el('div', { classe: 'fond-galerie fond-galerie-images', role: 'group', 'aria-label': 'Fonds d’écran proposés' });
       livres.forEach((fond, i) => {
