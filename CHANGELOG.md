@@ -6,9 +6,12 @@
 - **Températures de l’Atelier 3D.** Consultez les températures mesurées, les températures demandées par l’imprimante et leur évolution sur les courbes. (#247)
 - **Erreurs de l’imprimante.** Les erreurs signalées par la machine sont visibles dans l’Atelier. (#249)
 - **Fichiers de l’Atelier 3D.** Parcourez les dossiers et les fichiers du Cloud Anycubic. (#262)
+- **Commandes de l’Atelier 3D.** La reprise et l’arrêt rejoignent la pause. Pour arrêter une impression, saisissez `ARRÊTER`. Pour lancer un fichier Cloud, Iportail vérifie l’état de l’imprimante et vous demande de saisir `PLATEAU DÉGAGÉ`. Ces commandes restent désactivées par défaut. (#260, #279)
 - **Recherche dans Actualités.** La recherche dans les titres et les résumés utilise un nouvel index. Iportail le construit à la première ouverture de la base existante. (#261)
 - **Filtres et abonnements Actualités.** Enregistrez vos filtres dans l’espace privé et importez une liste d’abonnements depuis un fichier OPML. (#263, #269)
-- **Apparence.** Le portail, les apps et les widgets partagent les mêmes réglages visuels pour rendre l’ensemble plus cohérent. (#266)
+- **Apparence.** Le portail et les apps partagent les mêmes réglages visuels. Tous les widgets utilisent désormais un fond commun en thème clair et sombre. (#266, #276)
+- **État du service.** Depuis une carte compatible, ouvrez la fiche privée pour voir l’état du service, le dernier contrôle, la dernière mesure réussie et les cartes liées. Une alerte de supervision permet d’ouvrir directement la fiche de son incident. (#275, #278)
+- **Sauvegarde.** Un outil permet de sauvegarder le volume Iportail hors ligne dans une archive chiffrée et de vérifier son intégrité à la restauration. (#277)
 - **Entretien du portail.** De nouveaux tests vérifient les fonctions disponibles selon le rôle et les modules installés. Iportail utilise un point commun pour retrouver ses fichiers de données à leur emplacement habituel. (#267, #268)
 
 ## 0.2.29
