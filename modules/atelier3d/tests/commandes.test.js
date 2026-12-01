@@ -115,3 +115,24 @@ test('un arrêt sans saisie exacte ne touche ni au journal ni au transport', asy
   assert.equal(await controle.executer(jeton, session, 'ARRÊTER'), 'acceptee');
   assert.equal(transmissions.length, 1);
 });
+
+test('un lancement exige le plateau dégagé et réutilise le journal avec une preuve liée au fichier', async () => {
+  const fichier = 'f'.repeat(32), preuve = 'e'.repeat(32);
+  const contexte = fixture();
+  const controle = contexte.controle;
+  controle.lireEtat = async (action, reference) => {
+    assert.equal(action, 'lancer');
+    assert.equal(reference, fichier);
+    return { imprimante, preuve, luA: 100_000, fichier: 'cube.gcode', bobines: ['ACE 1 · PLA'] };
+  };
+  const premier = await controle.preparer('lancer', session, fichier);
+  assert.equal(premier.fichier, 'cube.gcode');
+  await assert.rejects(() => controle.executer(premier.jeton, session), { code: 'confirmation_invalide' });
+  assert.deepEqual(contexte.transmissions, []);
+  assert.deepEqual(contexte.journal, []);
+  const second = await controle.preparer('lancer', session, fichier);
+  assert.equal(await controle.executer(second.jeton, session, 'PLATEAU DÉGAGÉ'), 'acceptee');
+  assert.equal(contexte.transmissions[0].reference, fichier);
+  assert.equal(contexte.transmissions[0].preuve, preuve);
+  await assert.rejects(() => controle.executer(second.jeton, session, 'PLATEAU DÉGAGÉ'), { code: 'confirmation_invalide' });
+});

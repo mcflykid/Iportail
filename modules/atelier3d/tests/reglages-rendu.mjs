@@ -132,11 +132,18 @@ try {
             preparerCommande = action.split('/')[1];
             return route.fulfill({ json: { jeton: 'd'.repeat(32), imprimante: id } });
           }
+          if (action === 'commandes/lancer/preparer') {
+            assert.deepEqual(corps, { reference: id });
+            preparerCommande = 'lancer';
+            return route.fulfill({ json: { jeton: 'd'.repeat(32), imprimante: id,
+              fichier: '<Plateau>.gcode', bobines: ['ACE 1 · emplacement 1 · PLA'] } });
+          }
           if (action === 'commandes/confirmer') {
-            assert.deepEqual(corps, preparerCommande === 'arreter'
-              ? { jeton: 'd'.repeat(32), saisie: 'ARRÊTER' } : { jeton: 'd'.repeat(32) });
+            const saisie = { arreter: 'ARRÊTER', lancer: 'PLATEAU DÉGAGÉ' }[preparerCommande];
+            assert.deepEqual(corps, { jeton: 'd'.repeat(32), ...(saisie ? { saisie } : {}) });
             if (bloquerJournal) return route.fulfill({ status: 503, json: { erreur: 'journal_indisponible' } });
-            phaseCommande = { pause: 'en_pause', reprise: 'en_cours', arreter: 'arretee' }[preparerCommande];
+            phaseCommande = { pause: 'en_pause', reprise: 'en_cours', arreter: 'arretee',
+              lancer: 'telechargement' }[preparerCommande];
             journalCommandes.unshift({ action: preparerCommande, date: Date.parse(maintenant), resultat: 'acceptee' });
             return route.fulfill({ json: { resultat: 'acceptee' } });
           }
@@ -370,12 +377,31 @@ try {
         await page.getByText('Arrêt · Reçue par Anycubic', { exact: true }).waitFor();
         assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, avantArret + 1);
         await boutonPause.waitFor({ state: 'hidden' });
+        phaseCommande = 'au_repos';
+        await activer(page.locator('.atelier3d-entete').getByRole('button', { name: 'Actualiser', exact: true }));
+        await suivi.getByText('Au repos', { exact: true }).waitFor();
         const boutonCloud = page.getByRole('button', { name: 'Fichiers Cloud', exact: true });
         await activer(boutonCloud);
         const vueCloud = page.getByRole('region', { name: 'Fichiers Cloud' });
         await vueCloud.getByText('<Plateau>.gcode', { exact: true }).waitFor();
         await vueCloud.getByText('0 o utilisés sur 10 Mo', { exact: true }).waitFor();
         assert.equal(await vueCloud.getByRole('heading').evaluate(n => n === document.activeElement), true);
+        const preparer = vueCloud.getByRole('button', { name: 'Préparer l’impression de <Plateau>.gcode' });
+        const confirmationsAvant = ecritures.filter(([a]) => a === 'commandes/confirmer').length;
+        await activer(preparer);
+        const lancement = page.getByRole('dialog', { name: 'Lancer l’impression ?' });
+        await lancement.getByText('Kobra S1 · 1', { exact: true }).waitFor();
+        await lancement.getByText('<Plateau>.gcode', { exact: true }).waitFor();
+        await lancement.getByText('ACE 1 · emplacement 1 · PLA', { exact: true }).waitFor();
+        const lancer = lancement.getByRole('button', { name: 'Lancer l’impression', exact: true });
+        assert.equal(await lancer.isDisabled(), true);
+        await activer(lancement.getByRole('button', { name: 'Annuler' }));
+        assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, confirmationsAvant);
+        await activer(preparer);
+        await activer(lancement.getByText('Le plateau est dégagé et les bobines indiquées sont prêtes.'));
+        await activer(lancer);
+        await vueCloud.getByText('Demande de lancement reçue par Anycubic.', { exact: true }).waitFor();
+        assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, confirmationsAvant + 1);
         const suiteCloud = vueCloud.getByRole('button', { name: 'Suivante', exact: true });
         await activer(suiteCloud);
         await vueCloud.getByText('Deuxième page.gcode', { exact: true }).waitFor();
@@ -384,6 +410,7 @@ try {
         await vueCloud.getByText('Ce dossier ne contient aucun fichier sur cette page.', { exact: true }).waitFor();
         await page.keyboard.press('Escape');
         assert.equal(await boutonCloud.evaluate(n => n === document.activeElement), true);
+        await suivi.getByText('Téléchargement du fichier', { exact: true }).waitFor();
         const ouvrirHistorique = page.getByRole('button', { name: 'Historique', exact: true });
         await activer(ouvrirHistorique);
         const historique = page.getByRole('region', { name: 'Historique des impressions' });

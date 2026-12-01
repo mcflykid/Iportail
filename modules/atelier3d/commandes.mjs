@@ -20,6 +20,7 @@ export class ControleCommandes {
   #tickets = new Map();
   #enCours = new Set();
   #derniersEnvois = new Map();
+  #prevolEnCours = false;
 
   constructor({ actif = false, horloge = Date.now, lireEtat, noter, transmettre } = {}) {
     this.actif = actif === true;
@@ -53,16 +54,30 @@ export class ControleCommandes {
     }
   }
 
-  async preparer(action, session) {
+  async preparer(action, session, reference) {
     this.verifierAcces(session);
-    if (!ACTIONS.has(action)) refuser('action_inconnue');
-    const { imprimante, tache } = await this.etatPour(action);
+    if (!ACTIONS.has(action) && action !== 'lancer') refuser('action_inconnue');
+    let etat;
+    if (action === 'lancer') {
+      if (typeof reference !== 'string' || !REFERENCE.test(reference)) refuser('confirmation_invalide');
+      if (this.#prevolEnCours) refuser('commande_en_cours');
+      this.#prevolEnCours = true;
+      try { etat = await this.lireEtat(action, reference); }
+      finally { this.#prevolEnCours = false; }
+      if (typeof etat?.preuve !== 'string' || !REFERENCE.test(etat.preuve)
+          || typeof etat.imprimante !== 'string' || !REFERENCE.test(etat.imprimante)) {
+        refuser('etat_incompatible');
+      }
+    } else {
+      etat = await this.etatPour(action);
+    }
+    const { imprimante, tache, preuve, fichier, bobines } = etat;
     const creeA = this.horloge();
     this.nettoyer(creeA);
     if (this.#tickets.size >= MAX_TICKETS) refuser('confirmations_limitees');
     const cle = randomBytes(16).toString('hex');
-    this.#tickets.set(cle, { action, session, imprimante, tache, creeA });
-    return { jeton: cle, imprimante };
+    this.#tickets.set(cle, { action, session, imprimante, tache, creeA, reference, preuve });
+    return action === 'lancer' ? { jeton: cle, imprimante, fichier, bobines } : { jeton: cle, imprimante };
   }
 
   async executer(cle, session, saisie) {
@@ -73,25 +88,30 @@ export class ControleCommandes {
     this.#tickets.delete(cle);
 
     const { action, imprimante, tache } = choix;
-    if (saisie !== (action === 'arreter' ? 'ARRÊTER' : undefined)) refuser('confirmation_invalide');
+    if (saisie !== { arreter: 'ARRÊTER', lancer: 'PLATEAU DÉGAGÉ' }[action]) refuser('confirmation_invalide');
     if (this.#enCours.has(imprimante)) refuser('commande_en_cours');
     if (this.#derniersEnvois.has(imprimante)) refuser('frequence_limitee');
     this.#enCours.add(imprimante);
     try {
-      const etat = await this.etatPour(action);
-      if (etat.imprimante !== imprimante || etat.tache !== tache) refuser('tache_modifiee');
+      if (action !== 'lancer') {
+        const etat = await this.etatPour(action);
+        if (etat.imprimante !== imprimante || etat.tache !== tache) refuser('tache_modifiee');
+      }
       const evenement = { id: randomUUID(), action, date: this.horloge() };
       await this.noter({ ...evenement, resultat: 'en_cours' }).catch(() => refuser('journal_indisponible'));
       const terminer = resultat => this.noter({ ...evenement, resultat }).then(() => resultat, () => 'incertaine');
-      const relu = await this.etatPour(action).catch(() => null);
       const expireA = choix.creeA + VIE_CONFIRMATION_MS;
-      if (relu?.imprimante !== imprimante || relu.tache !== tache || this.horloge() >= expireA) {
-        return await terminer('rejetee');
+      if (action !== 'lancer') {
+        const relu = await this.etatPour(action).catch(() => null);
+        if (relu?.imprimante !== imprimante || relu.tache !== tache) return await terminer('rejetee');
       }
+      if (this.horloge() >= expireA) return await terminer('rejetee');
       this.#derniersEnvois.set(imprimante, this.horloge());
       let resultat = 'incertaine';
       try {
-        const reponse = await this.transmettre({ action, imprimante, tache, expireA });
+        const ordre = action === 'lancer' ? { action, imprimante, reference: choix.reference, preuve: choix.preuve, expireA }
+          : { action, imprimante, tache, expireA };
+        const reponse = await this.transmettre(ordre);
         if (reponse === 'acceptee' || reponse === 'rejetee') resultat = reponse;
       } catch {
         // Une réponse perdue peut suivre un ordre reçu. Une seule tentative.

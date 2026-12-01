@@ -52,7 +52,8 @@ L’Atelier propose **Mettre en pause** pendant l’impression et **Reprendre** 
 | Statistiques | Nombre d’impressions, temps cumulé et filament utilisé, selon les compteurs transmis par le détail Cloud. |
 | Alertes, erreurs détaillées, caméra et timelapses | Indisponibles dans le suivi. |
 | Bibliothèque Cloud | Consultation des dossiers, des fichiers paginés et du quota du compte. |
-| Fichiers USB et locaux, file d’attente, envoi et lancement | Indisponibles dans le suivi. |
+| Lancement Cloud | Lancement d’un fichier `.gcode` qualifié sur une Kobra S1 sélectionnée au repos, après confirmation du plateau et des bobines. |
+| Fichiers USB et locaux, file d’attente et envoi de fichier | Indisponibles dans le suivi. |
 | Axes, chauffe, ventilateurs, réglages de machine, micrologiciel et maintenance | Indisponibles dans le suivi. |
 | Discord et notifications | Indisponibles dans le suivi. |
 

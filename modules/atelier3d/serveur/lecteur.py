@@ -44,7 +44,9 @@ from etat_impression import PHASES_ACTIVES, TERMINAUX
 from fichiers_cloud import BibliothequeCloud
 from impressions import TAILLE_PAGE, compteurs, historique
 from journal_commandes import JournalCommandes
-from pilotage import PHASES_PILOTABLES, identifiant, lire_details, lire_stockage, transmettre_commande
+from lancement_cloud import prevol
+from pilotage import (PHASES_PILOTABLES, identifiant, lire_details, lire_stockage,
+                      transmettre_commande, transmettre_lancement)
 from releves import MODELES_KOBRA, Releves, date, chiffre, objet
 
 SILENCE_MQTT_S = 300
@@ -131,6 +133,7 @@ class Suivi:
         self.prochaine_mqtt = 0
         self.pages_impressions = {}
         self.bibliotheque_cloud = None
+        self.derniers_lancements = {}
         self.etat_pilotage = None
 
     def recevoir_mqtt(self, rapport, instant):
@@ -523,6 +526,93 @@ class Suivi:
             except Exception:
                 return {"etat": "catalogue_indisponible"}
 
+    def lancement_disponible(self):
+        return (self.etat == "disponible" and self.client and self.cible and self.selection
+                and identifiant(self.cible[0]) and self.releves.tache is None
+                and self.releves.machine.get("statut", {}).get("valeur") == "au_repos")
+
+    async def prevol_cloud(self, reference):
+        if not self.lancement_disponible() or not self.bibliotheque_cloud:
+            raise ValueError("Imprimante indisponible")
+        identite, bibliotheque = self.bibliotheque_cloud
+        if identite != (self.client, self.client.revision):
+            raise ValueError("Catalogue ancien")
+        fichier = bibliotheque.catalogue.fichier_interne(reference)
+        if not fichier or not fichier[1]:
+            raise ValueError("Fichier indisponible")
+        budget = self.client._cloud_request_budget
+
+        async def lire(requete, *args, **kwargs):
+            await budget.acquire()
+            try:
+                rep = objet(await requete(self.entetes_pilotage(), *args, **kwargs))
+            except AnycubicRateLimited as erreur:
+                budget.defer(erreur.retry_after)
+                raise
+            if chiffre(rep.get("code")) != 1 or "data" not in rep:
+                raise ValueError("Lecture Cloud refusée")
+            return rep["data"]
+
+        imprimante = self.cible[0]
+        async with asyncio.timeout(34):
+            gcode = await lire(lire_stockage, API_ENDPOINT.project_gcode_info_fdm, query={"id": str(fichier[1])})
+            machines = await lire(lire_stockage, API_ENDPOINT.printer_get_printers)
+            if not isinstance(machines, list):
+                raise ValueError("Catalogue d’imprimantes invalide")
+            cibles = [m for m in machines if chiffre(objet(m).get("id")) == imprimante]
+            if len(cibles) != 1:
+                raise ValueError("Imprimante introuvable")
+            detail = await lire(lire_details, imprimante)
+        if not self.lancement_disponible():
+            raise ValueError("État modifié")
+        plan = prevol(cibles[0], objet(detail), fichier, objet(gcode))
+        contenu = json.dumps([self.selection, fichier, objet(objet(detail).get("project")).get("id"), plan],
+                             sort_keys=True, ensure_ascii=True)
+        preuve = hashlib.blake2s(contenu.encode(), key=bibliotheque.catalogue.cle, digest_size=16).hexdigest()
+        return fichier[0], plan, preuve
+
+    async def preparer_lancement_cloud(self, reference):
+        async with self.lock:
+            try:
+                _, plan, preuve = await self.prevol_cloud(reference)
+                return {"imprimante": self.selection, "preuve": preuve,
+                        "fichier": plan["fichier"], "bobines": plan["bobines"]}
+            except Exception:
+                return {}
+
+    async def lancer_cloud(self, ordre):
+        async with self.lock:
+            expire = ordre.get("expireA")
+            if (set(ordre) != {"action", "imprimante", "reference", "preuve", "expireA"}
+                    or ordre["action"] != "lancer" or ordre["imprimante"] != self.selection
+                    or type(expire) is not int or not 0 < expire - time.time() * 1000 <= 60_000
+                    or not self.lancement_disponible()):
+                return "rejetee"
+            imprimante = self.cible[0]
+            maintenant = time.monotonic()
+            self.derniers_lancements = {cible: instant for cible, instant in self.derniers_lancements.items()
+                                         if maintenant - instant < 120}
+            if imprimante in self.derniers_lancements or len(self.derniers_lancements) >= 64:
+                return "rejetee"
+            try:
+                fichier, plan, preuve = await self.prevol_cloud(ordre["reference"])
+                if preuve != ordre["preuve"]:
+                    return "rejetee"
+                verifie = time.monotonic()
+                await self.client._cloud_request_budget.acquire()
+            except Exception:
+                return "rejetee"
+            if (not self.lancement_disponible() or time.monotonic() - verifie > 5
+                    or time.time() * 1000 >= expire):
+                return "rejetee"
+            self.derniers_lancements[imprimante] = time.monotonic()
+            try:
+                return await transmettre_lancement(self.entetes_pilotage(), imprimante, fichier,
+                                                   plan["correspondances"])
+            except AnycubicRateLimited as erreur:
+                self.client._cloud_request_budget.defer(erreur.retry_after)
+                return "incertaine"
+
     async def reinitialiser_session(self):
         await self.arreter_mqtt()
         self.client = self.jeton = self.cible = self.selection = None
@@ -592,6 +682,21 @@ async def application():
             ordre = objet(await req.json())
             return web.json_response({"resultat": await suivi.executer_commande(ordre)})
 
+        def reference_admise(reference):
+            return isinstance(reference, str) and re.fullmatch(r"[a-f0-9]{32}", reference)
+
+        async def prevol_fichier(req):
+            corps = objet(await req.json())
+            if set(corps) != {"reference"} or not reference_admise(corps["reference"]):
+                raise web.HTTPBadRequest()
+            return web.json_response(await suivi.preparer_lancement_cloud(corps["reference"]))
+
+        async def lancer_fichier(req):
+            ordre = objet(await req.json())
+            if not all(reference_admise(ordre.get(champ)) for champ in ("reference", "preuve")):
+                raise web.HTTPBadRequest()
+            return web.json_response({"resultat": await suivi.lancer_cloud(ordre)})
+
         async def lire_journal(_):
             try:
                 return web.json_response({"journal": await asyncio.to_thread(journal.lire)})
@@ -608,6 +713,8 @@ async def application():
 
         app.router.add_post("/pilotage/etat", etat_pilotage)
         app.router.add_post("/pilotage/commande", executer)
+        app.router.add_post("/pilotage/prevol-cloud", prevol_fichier)
+        app.router.add_post("/pilotage/lancement-cloud", lancer_fichier)
         app.router.add_get("/pilotage/journal", lire_journal, allow_head=False)
         app.router.add_post("/pilotage/journal", noter)
 

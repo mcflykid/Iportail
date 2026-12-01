@@ -262,13 +262,18 @@ export function ouvrirApp({ source, autorise }) {
     autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false' });
   const etapeArret = el('div', { classe: 'atelier3d-saisie-arret', hidden: true },
     el('label', { for: saisieArret.id, texte: 'Saisissez ARRÊTER. Cette impression ne pourra pas reprendre.' }), saisieArret);
-  const formulaireCommande = el('form', { method: 'dialog' }, etapeArret,
+  const plateauDegage = el('input', { type: 'checkbox' });
+  const resumeLancement = el('ul', { classe: 'atelier3d-impressions' });
+  const etapeLancement = el('div', { hidden: true }, resumeLancement,
+    el('label', { classe: 'atelier3d-confirmation-plateau' }, plateauDegage, 'Le plateau est dégagé et les bobines indiquées sont prêtes.'));
+  const formulaireCommande = el('form', { method: 'dialog' }, etapeArret, etapeLancement,
     el('div', { classe: 'atelier3d-actions' },
       el('button', { type: 'submit', value: 'annuler', autofocus: true, texte: 'Annuler' }), confirmer));
   const confirmation = el('dialog', { classe: 'atelier3d-confirmation atelier3d-carte',
     'aria-labelledby': titreConfirmation.id, 'aria-describedby': nomCommande.id }, titreConfirmation, nomCommande,
     formulaireCommande);
   saisieArret.addEventListener('input', () => { confirmer.disabled = saisieArret.value !== 'ARRÊTER'; });
+  plateauDegage.addEventListener('change', () => { confirmer.disabled = !plateauDegage.checked; });
   saisieArret.addEventListener('keydown', event => {
     if (event.key !== 'Enter' || event.isComposing) return;
     event.preventDefault();
@@ -297,6 +302,7 @@ export function ouvrirApp({ source, autorise }) {
     filtres, el('div', { classe: 'atelier3d-actions atelier3d-pagination' }, precedent, suivant, relireHistorique), liste);
   const titreFichiers = el('h2', { id: 'atelier3d-titre-fichiers', tabindex: '-1', texte: 'Fichiers Cloud' });
   const etatFichiers = el('p', { role: 'status' });
+  const retourLancement = el('p', { role: 'status' });
   const quotaFichiers = el('p', {});
   const dossierCloud = el('select', { id: 'atelier3d-dossier-cloud', name: 'dossier' });
   const filtreDossier = el('form', { classe: 'atelier3d-filtres atelier3d-actions', hidden: true, 'aria-label': 'Dossier Cloud' },
@@ -307,7 +313,7 @@ export function ouvrirApp({ source, autorise }) {
   const relireFichiers = el('button', { type: 'button', texte: 'Actualiser' });
   const listeFichiers = el('ul', { classe: 'atelier3d-impressions' });
   const fichiers = el('section', { id: 'atelier3d-fichiers', 'aria-labelledby': titreFichiers.id, hidden: true },
-    titreFichiers, quotaFichiers, filtreDossier, etatFichiers,
+    titreFichiers, quotaFichiers, filtreDossier, etatFichiers, retourLancement,
     el('div', { classe: 'atelier3d-actions atelier3d-pagination' }, fichiersPrecedents, fichiersSuivants, relireFichiers),
     listeFichiers);
   const titreReglages = el('h2', { id: 'atelier3d-titre-reglages', tabindex: '-1', texte: 'Réglages' });
@@ -452,7 +458,12 @@ export function ouvrirApp({ source, autorise }) {
       listeFichiers.replaceChildren(...r.fichiers.map(fichier => el('li', {},
         el('strong', { texte: fichier.nom }),
         el('span', { texte: [tailleFichier(fichier.octets), fichier.gcode_associe && 'G-code associé'].filter(Boolean).join(' · ') }),
-        fichier.ajoute_le ? horodatage(fichier.ajoute_le) : null)));
+        fichier.ajoute_le ? horodatage(fichier.ajoute_le) : null,
+        dernier?.commandes_actives && fichier.gcode_associe && /\.gcode$/i.test(fichier.nom)
+          ? el('div', { classe: 'atelier3d-actions' }, el('button', { type: 'button',
+              texte: 'Préparer l’impression', 'aria-label': 'Préparer l’impression de ' + fichier.nom,
+              'aria-haspopup': 'dialog', onclick: event => void preparerLancement(fichier, event.currentTarget) }))
+          : null)));
     } catch {
       if (!controle.signal.aborted && visible && !fichiers.hidden && autorise()) {
         etatFichiers.textContent = 'Les fichiers Cloud sont indisponibles.';
@@ -480,6 +491,47 @@ export function ouvrirApp({ source, autorise }) {
   });
   relireFichiers.addEventListener('click', () => void chargerFichiers(dossierActif, pageFichiers));
 
+  function lancementPossible(resultat) {
+    return resultat?.commandes_actives && resultat.etat === 'disponible' && resultat.imprimante &&
+      resultat.machine?.statut?.valeur === 'au_repos' && resultat.machine.statut.fraicheur === 'fraiche';
+  }
+
+  async function preparerLancement(fichier, bouton) {
+    if (operationEnCours || confirmation.open || !visible || !autorise() || fichiers.hidden) return;
+    if (!lancementPossible(dernier)) {
+      retourLancement.textContent = 'Sélectionnez une imprimante en ligne et au repos.';
+      return;
+    }
+    const imprimante = dernier.imprimante;
+    indiquerOperation(true);
+    retourLancement.textContent = 'Vérification du fichier, de l’imprimante et des bobines…';
+    const r = await api('prive/atelier3d/commandes/lancer/preparer',
+      { method: 'POST', corps: { reference: fichier.reference } });
+    indiquerOperation(false);
+    if (!visible || !autorise() || fichiers.hidden || !bouton.isConnected) return;
+    const plan = r.donnees;
+    if (!r.ok || !lancementPossible(dernier) || plan?.imprimante !== imprimante || dernier.imprimante !== imprimante ||
+        plan.fichier !== fichier.nom || !Array.isArray(plan.bobines) || !plan.bobines.length ||
+        !/^[a-f0-9]{32}$/.test(plan.jeton ?? '')) {
+      retourLancement.textContent = 'Lancement indisponible. Vérifiez le fichier, l’état de l’imprimante et la correspondance des bobines.';
+      return;
+    }
+    retourLancement.textContent = '';
+    ticketCommande = { jeton: plan.jeton, imprimante, action: 'lancer' };
+    titreConfirmation.textContent = 'Lancer l’impression ?';
+    nomCommande.textContent = dernier.imprimantes?.find(machine => machine.id === imprimante)?.nom ?? 'Kobra S1';
+    resumeLancement.replaceChildren(el('li', { texte: plan.fichier }),
+      ...plan.bobines.map(bobine => el('li', { texte: bobine })));
+    etapeArret.hidden = true;
+    etapeLancement.hidden = false;
+    plateauDegage.checked = false;
+    confirmer.textContent = 'Lancer l’impression';
+    confirmer.classList.remove('atelier3d-arret');
+    confirmer.disabled = true;
+    bouton.focus({ preventScroll: true });
+    confirmation.showModal();
+  }
+
   function actualiserCommandes(resultat) {
     commandes.hidden = resultat?.commandes_actives !== true;
     const statut = resultat?.machine?.statut;
@@ -487,7 +539,8 @@ export function ouvrirApp({ source, autorise }) {
       bouton.hidden = resultat?.etat !== 'disponible' || !resultat.imprimante ||
         statut?.fraicheur !== 'fraiche' || !ACTIONS_IMPRESSION[action].phases.includes(statut.valeur);
     }
-    if (confirmation.open && (commandes.hidden || boutonsCommande[ticketCommande.action].hidden ||
+    if (confirmation.open && (commandes.hidden ||
+        (ticketCommande.action === 'lancer' ? !lancementPossible(resultat) : boutonsCommande[ticketCommande.action].hidden) ||
         ticketCommande.imprimante !== resultat?.imprimante)) confirmation.close('annuler');
   }
 
@@ -496,11 +549,13 @@ export function ouvrirApp({ source, autorise }) {
     const r = await api('prive/atelier3d/commandes/journal');
     if (!journal.open || !visible || !autorise()) return;
     const lignes = r.ok && Array.isArray(r.donnees?.journal) ? r.donnees.journal.filter(ligne =>
-      Object.hasOwn(ACTIONS_IMPRESSION, ligne.action) && Object.hasOwn(RESULTATS_COMMANDES, ligne.resultat) &&
+      (ligne.action === 'lancer' || Object.hasOwn(ACTIONS_IMPRESSION, ligne.action)) &&
+      Object.hasOwn(RESULTATS_COMMANDES, ligne.resultat) &&
       Number.isSafeInteger(ligne.date) && ligne.date >= 0 && ligne.date <= 9_999_999_999_999) : [];
     etatJournal.textContent = !r.ok ? 'Journal indisponible.' : lignes.length ? '' : 'Aucune commande enregistrée.';
     listeCommandes.replaceChildren(...lignes.map(ligne => el('li', {},
-      el('span', { texte: ACTIONS_IMPRESSION[ligne.action].nom + ' · ' + RESULTATS_COMMANDES[ligne.resultat] }), horodatage(new Date(ligne.date).toISOString()))));
+      el('span', { texte: (ligne.action === 'lancer' ? 'Lancement Cloud' : ACTIONS_IMPRESSION[ligne.action].nom) +
+        ' · ' + RESULTATS_COMMANDES[ligne.resultat] }), horodatage(new Date(ligne.date).toISOString()))));
   }
   journal.addEventListener('toggle', () => void chargerJournal());
 
@@ -533,6 +588,7 @@ export function ouvrirApp({ source, autorise }) {
       confirmer.textContent = spec.confirmer;
       confirmer.classList.toggle('atelier3d-arret', action === 'arreter');
       etapeArret.hidden = action !== 'arreter';
+      etapeLancement.hidden = true;
       saisieArret.value = '';
       confirmer.disabled = !etapeArret.hidden;
       nomCommande.textContent = dernier.imprimantes?.find(machine => machine.id === imprimante)?.nom ?? 'Kobra S1';
@@ -549,18 +605,23 @@ export function ouvrirApp({ source, autorise }) {
     saisieArret.value = '';
     if (choix !== 'confirmer' || !ticket || !visible || !autorise() || ticket.imprimante !== dernier?.imprimante) return;
     if (ticket.action === 'arreter' && saisie !== 'ARRÊTER') return;
+    if (ticket.action === 'lancer' && (!plateauDegage.checked || fichiers.hidden || !lancementPossible(dernier))) return;
+    const retour = ticket.action === 'lancer' ? retourLancement : retourCommande;
     indiquerOperation(true);
-    retourCommande.textContent = 'Envoi de la demande…';
+    retour.textContent = 'Envoi de la demande…';
     const corps = { jeton: ticket.jeton };
     if (ticket.action === 'arreter') corps.saisie = saisie;
+    if (ticket.action === 'lancer') corps.saisie = 'PLATEAU DÉGAGÉ';
     const r = await api('prive/atelier3d/commandes/confirmer', { method: 'POST', corps });
     indiquerOperation(false);
     if (!visible || !autorise()) return;
-    if (r.donnees?.resultat === 'acceptee') retourCommande.textContent = 'Demande de ' + { pause: 'pause', reprise: 'reprise', arreter: 'fin d’impression' }[ticket.action] + ' reçue par Anycubic.';
+    if (r.donnees?.resultat === 'acceptee') retour.textContent = 'Demande de ' + {
+      pause: 'pause', reprise: 'reprise', arreter: 'fin d’impression', lancer: 'lancement'
+    }[ticket.action] + ' reçue par Anycubic.';
     else if (r.donnees?.resultat === 'rejetee' || r.donnees?.erreur === 'journal_indisponible' || r.statut === 409) {
-      retourCommande.textContent = 'Commande non envoyée.';
+      retour.textContent = 'Commande non envoyée.';
     }
-    else retourCommande.textContent = 'Résultat incertain. Vérifiez l’état avant un nouvel envoi.';
+    else retour.textContent = 'Résultat incertain. Vérifiez l’état avant un nouvel envoi.';
     void chargerJournal();
     void charger();
   });
