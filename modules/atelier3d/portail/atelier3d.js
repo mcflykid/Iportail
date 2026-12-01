@@ -8,6 +8,7 @@ import { creerParc } from './parc.js';
 import { creerApercuFichier, lienTelecharger } from './consultation-fichiers.js';
 import { creerEnvoiFichier } from './envoi-fichier.js';
 import { creerCatalogueFilaments } from './filaments.js';
+import { PROFILS_ACE } from './profils-ace.js';
 import { PLAGE_PAR_DEFAUT, PLAGES_HISTORIQUE, rechercherHistorique, TAILLE_PAGE } from './historique.js';
 
 const RACINE = '/admin/api/prive/atelier3d/';
@@ -48,7 +49,11 @@ const ACTIONS_RELAIS = {
     consigne: 'L’ACE attendra un remplacement manuel quand le filament est épuisé.',
     resultat: 'désactivation du remplacement automatique' },
 };
-const ACTIONS_ACE = { ...ACTIONS_SECHAGE, ...ACTIONS_FILAMENT, ...ACTIONS_RELAIS };
+const MODIFIER_BOBINE = 'modifier-bobine';
+const ACTIONS_ACE = { ...ACTIONS_SECHAGE, ...ACTIONS_FILAMENT, ...ACTIONS_RELAIS,
+  [MODIFIER_BOBINE]: { bouton: 'Configurer la bobine', question: 'Configurer cette bobine ?', nom: 'Configuration ACE',
+    saisie: 'CONFIGURER', resultat: 'configuration de la bobine' },
+};
 const PHASES_FILAMENT = {
   attente: 'En attente d’un rapport de la machine.',
   en_cours: 'Mouvement du filament signalé par la machine.',
@@ -351,9 +356,20 @@ export function ouvrirApp({ source, autorise }) {
     texte: ACTIONS_FILAMENT.decharger.bouton });
   const choixChargement = el('div', { classe: 'atelier3d-choix-bobine', hidden: true },
     el('label', { for: choixBobine.id, texte: 'Bobine à charger' }), choixBobine, boutonCharger);
+  const emplacementConfiguration = el('select', { id: 'atelier3d-configuration-emplacement' });
+  const profilConfiguration = el('select', { id: 'atelier3d-configuration-profil' },
+    el('option', { value: '', texte: 'Choisir un profil', disabled: true, selected: true }),
+    ...Object.entries(PROFILS_ACE).map(([value, profil]) => el('option', { value, texte: profil.nom })));
+  const boutonConfiguration = el('button', { type: 'button', texte: ACTIONS_ACE[MODIFIER_BOBINE].bouton,
+    disabled: true, 'aria-haspopup': 'dialog' });
+  const configurationAce = el('details', { hidden: true },
+    el('summary', { texte: 'Configurer un emplacement' }),
+    el('div', { classe: 'atelier3d-choix-bobine' },
+      el('label', { for: emplacementConfiguration.id, texte: 'Emplacement sans RFID' }), emplacementConfiguration,
+      el('label', { for: profilConfiguration.id, texte: 'Profil de la bobine' }), profilConfiguration, boutonConfiguration));
   const etatFilament = el('p', { role: 'status' });
   const pilotageAce = el('div', {}, el('div', { classe: 'atelier3d-actions' }, boutonSechage, boutonDecharger, boutonRelais),
-    choixChargement, retourSechage, etatFilament);
+    choixChargement, configurationAce, retourSechage, etatFilament);
   const suivi = el('div', { id: 'atelier3d-suivi' }, statut, suiviCertificats, alerteMachine, alertesThermiques.element, commandes, grille);
   const titreConfirmation = el('h1', { id: 'atelier3d-titre-commande' });
   const nomCommande = el('p', { id: 'atelier3d-cible-commande' });
@@ -847,6 +863,64 @@ export function ouvrirApp({ source, autorise }) {
       'La Kobra chauffe automatiquement la buse et déplace le filament. La buse peut rester chaude après l’opération.');
   }
 
+  function emplacementsModifiables(resultat) {
+    const boite = boitierUnique(resultat);
+    const charge = boite?.mesures?.emplacement_charge;
+    if (charge?.fraicheur !== 'fraiche' || (charge.valeur !== 0 && !emplacementAdmis(charge.valeur))) return [];
+    return (boite.emplacements ?? []).filter(({ numero, mesures: m }) => emplacementAdmis(numero) && numero !== charge.valeur &&
+      m.occupation?.valeur === 'occupe' && m.occupation.fraicheur === 'fraiche' &&
+      m.identification?.valeur?.etat === 'manuel' && m.identification.fraicheur === 'fraiche' &&
+      m.matiere?.fraicheur === 'fraiche' && m.couleurs?.fraicheur === 'fraiche');
+  }
+
+  function verifierChoixConfiguration() {
+    boutonConfiguration.disabled = !emplacementConfiguration.value || !profilConfiguration.value;
+  }
+
+  function actualiserConfiguration(resultat) {
+    const emplacements = emplacementsModifiables(resultat);
+    const choixActuel = emplacementConfiguration.value;
+    const options = [['', 'Choisir un emplacement'], ...emplacements.map(({ numero, mesures }) =>
+      [String(numero), 'Emplacement ' + numero + ' · ' + mesures.matiere.valeur])];
+    if (JSON.stringify(options) !== emplacementConfiguration.dataset.options) {
+      emplacementConfiguration.dataset.options = JSON.stringify(options);
+      emplacementConfiguration.replaceChildren(...options.map(([value, texte]) =>
+        el('option', { value, texte, disabled: value === '' })));
+      emplacementConfiguration.value = options.some(([value]) => value === choixActuel) ? choixActuel : '';
+    }
+    configurationAce.hidden = !emplacements.length;
+    verifierChoixConfiguration();
+  }
+
+  emplacementConfiguration.addEventListener('change', verifierChoixConfiguration);
+  profilConfiguration.addEventListener('change', verifierChoixConfiguration);
+  boutonConfiguration.addEventListener('click', async () => {
+    const emplacement = Number(emplacementConfiguration.value);
+    const profil = profilConfiguration.value;
+    if (!Object.hasOwn(PROFILS_ACE, profil) || !emplacementsModifiables(dernier).some(bobine => bobine.numero === emplacement) ||
+        operationEnCours || confirmation.open || !visible || !autorise() || suivi.hidden) return;
+    const imprimante = dernier.imprimante;
+    const modele = boitierUnique(dernier).modele;
+    indiquerOperation(true);
+    retourSechage.hidden = false;
+    retourSechage.textContent = 'Vérification de l’emplacement ACE…';
+    const r = await api('prive/atelier3d/commandes/modifier-bobine/preparer',
+      { method: 'POST', corps: { emplacement, profil } });
+    indiquerOperation(false);
+    if (!visible || !autorise() || suivi.hidden) return;
+    const plan = r.donnees;
+    const attendu = PROFILS_ACE[profil];
+    if (!r.ok || dernier?.imprimante !== imprimante || plan?.imprimante !== imprimante || plan.modele !== modele ||
+        !/^[a-f0-9]{32}$/.test(plan.jeton ?? '') || plan.emplacement !== emplacement ||
+        plan.matiere !== attendu.matiere || JSON.stringify(plan.couleurs) !== JSON.stringify([attendu.couleur]) ||
+        !emplacementsModifiables(dernier).some(bobine => bobine.numero === emplacement)) {
+      retourSechage.textContent = 'Emplacement indisponible. Actualisez le suivi du boîtier.';
+      return;
+    }
+    ouvrirConfirmationAce(MODIFIER_BOBINE, plan, boutonConfiguration, ' · Emplacement ' + emplacement + ' · ' + attendu.nom,
+      'Vérifiez que le profil correspond à la bobine présente.');
+  });
+
   function actualiserCommandes(resultat) {
     commandes.hidden = resultat?.commandes_actives !== true;
     envoiFichier.afficher(!commandes.hidden, lancementPossible(resultat) ? resultat.imprimante : null);
@@ -862,12 +936,14 @@ export function ouvrirApp({ source, autorise }) {
     boutonRelais.hidden = !relais;
     if (relais) boutonRelais.textContent = ACTIONS_RELAIS[relais].bouton;
     actualiserFilament(resultat);
+    actualiserConfiguration(resultat);
     if (commandes.hidden) retourSechage.hidden = true;
     if (!confirmation.open || !ticketCommande) return;
     const { action, imprimante } = ticketCommande;
     const disponible = action === 'lancer' ? lancementPossible(resultat)
       : Object.hasOwn(ACTIONS_SECHAGE, action) ? action === sechage
       : Object.hasOwn(ACTIONS_RELAIS, action) ? action === relais
+      : action === MODIFIER_BOBINE ? emplacementsModifiables(resultat).some(bobine => bobine.numero === ticketCommande.emplacement)
       : Object.hasOwn(ACTIONS_FILAMENT, action) ? bobinePilotable(resultat, action, ticketCommande.emplacement)
       : !boutonsCommande[action].hidden;
     if (commandes.hidden || !disponible || imprimante !== resultat?.imprimante) confirmation.close('annuler');
@@ -890,7 +966,7 @@ export function ouvrirApp({ source, autorise }) {
 
   function indiquerOperation(active) {
     operationEnCours = active;
-    for (const bouton of [...Object.values(boutonsCommande), boutonSechage, boutonCharger, boutonDecharger, boutonRelais]) {
+    for (const bouton of [...Object.values(boutonsCommande), boutonSechage, boutonCharger, boutonDecharger, boutonRelais, boutonConfiguration]) {
       if (active) bouton.setAttribute('aria-disabled', 'true');
       else bouton.removeAttribute('aria-disabled');
     }
@@ -941,6 +1017,7 @@ export function ouvrirApp({ source, autorise }) {
     if (Object.hasOwn(ACTIONS_SECHAGE, ticket.action) && actionSechage(dernier) !== ticket.action) return;
     if (Object.hasOwn(ACTIONS_RELAIS, ticket.action) && actionRelais(dernier) !== ticket.action) return;
     if (Object.hasOwn(ACTIONS_FILAMENT, ticket.action) && !bobinePilotable(dernier, ticket.action, ticket.emplacement)) return;
+    if (ticket.action === MODIFIER_BOBINE && !emplacementsModifiables(dernier).some(bobine => bobine.numero === ticket.emplacement)) return;
     if (ticket.action === 'lancer' && (!plateauDegage.checked || fichiers.hidden || !lancementPossible(dernier) ||
         (ticket.saisieRequise && saisie !== 'PLATEAU DÉGAGÉ'))) return;
     const retour = ticket.action === 'lancer' ? retourLancement : ace ? retourSechage : retourCommande;
