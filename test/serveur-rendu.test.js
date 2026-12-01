@@ -1,7 +1,7 @@
 // Rendu navigateur de l’app Serveur : parcours clavier, retour interne, états vides et erreurs (données fictives).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { randomBytes } from 'node:crypto';
@@ -21,8 +21,18 @@ const SERVEUR = {
   vide: [200, { demo: false, nom: 'Serveur', mesures: [l('Processeur', null, '%'), l('RAM', null, '%'), l('Temp. CPU', null, '°C', 'inconnu'), l('RAID', null, null, 'inconnu')], sections: [], volumes: [], disques: [] }],
   erreur: [503, {}], expire: [401, {}],
 };
+SERVEUR.dense = [200, {
+  ...SERVEUR.complet[1],
+  volumes: Array.from({ length: 5 }, (_, i) => ({ position: i + 1, nom: 'Volume fictif ' + (i + 1), utilise: 4e12, libre: 4e12, total: 8e12 })),
+  disques: Array.from({ length: 9 }, (_, i) => ({ position: i + 1, modele: 'Disque de recette ' + (i + 1), temperature: 33 + i, etat: 'ok' })),
+  sections: [SERVEUR.complet[1].sections[0], { titre: 'Ventilation', mesures: Array.from({ length: 6 }, (_, i) => l('Ventilo ' + (i + 1), 1200, 'tr/min')) }],
+}];
 test('Serveur : parcours, focus, états et erreurs', { skip: !chromium }, async () => {
   const dossier = await mkdtemp(join(tmpdir(), 'refonte-'));
+  const captures = process.env.SERVEUR_CAPTURES;
+  const disposition = process.env.SERVEUR_DISPOSITION;
+  if (captures) await mkdir(captures, { recursive: true });
+  if (disposition) await copyFile(disposition, join(dossier, 'disposition.json'));
   const utilisateur = 'recette-ui', motDePasse = randomBytes(24).toString('hex');
   let code, scenario = 'complet';
   const app = creerApplication({ dossierDonnees: dossier, role: 'tout', env: { DEV: '1', EXIGER_2FA: '0' },
@@ -55,12 +65,16 @@ test('Serveur : parcours, focus, états et erreurs', { skip: !chromium }, async 
     await attendre('document.readyState === "complete"');
     assert.equal(await evaluer(`fetch('/admin/api/connexion', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ utilisateur: '${utilisateur}', motDePasse: '${motDePasse}' }) }).then(r => r.status)`), 200);
+    if (disposition) {
+      await appeler('Page.navigate', { url: origine + '/admin/' });
+      await attendre('document.readyState === "complete" && !!document.querySelector("#pages")');
+    }
     const touche = (key, extra = {}) => evaluer(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: '${key}', bubbles: true, ${Object.entries(extra).map(([k, v]) => k + ': ' + v)} }))`);
     const ouvrir = async (app_, nom, largeur = 1280, hauteur = 820) => {
       scenario = nom;
       await appeler('Emulation.setDeviceMetricsOverride', { width: largeur, height: hauteur, deviceScaleFactor: 1, mobile: largeur < 700 });
-      await evaluer(`document.querySelectorAll('dialog[open]').forEach(d => d.close())`);
-      await attendre('!document.querySelector("dialog")');
+      await evaluer(`document.querySelector('dialog.serveur-fenetre[open]')?.close()`);
+      await attendre('!document.querySelector("dialog.serveur-fenetre")');
       await evaluer(`(async () => {
         const { ouvrirApp } = await import('/app/modules/${app_}/${app_}.js'); ouvrirApp({ autorise: () => true }); })()`);
       await attendre(app_ === 'serveur' ? 'document.querySelector(".srv-corps")?.getAttribute("aria-busy") === "false"'
@@ -69,6 +83,54 @@ test('Serveur : parcours, focus, états et erreurs', { skip: !chromium }, async 
     };
     const texte = (sel) => evaluer(`document.querySelector('${sel}')?.textContent ?? ''`);
     const sansDebordement = (sel) => evaluer(`(() => { const c = document.querySelector('${sel}'); return c.scrollWidth <= c.clientWidth + 1; })()`);
+
+    const verifierHauteurs = async () => {
+      const debordements = [];
+      const verifierHauteur = async (contexte) => {
+        const dimensions = await evaluer(`(() => {
+          const corps = document.querySelector('.srv-corps');
+          return { contenu: corps.scrollHeight, visible: corps.clientHeight };
+        })()`);
+        if (dimensions.contenu > dimensions.visible) debordements.push({ ...contexte, ...dimensions });
+      };
+      for (const [largeur, hauteur] of [[1280, 720], [1024, 768], [768, 1024]]) {
+        for (const sombre of [false, true]) {
+          await evaluer('document.body.classList.toggle("sombre", ' + sombre + ')');
+          await ouvrir('serveur', 'dense', largeur, hauteur);
+          for (const rubrique of ['apercu', 'systeme', 'stockage', 'reseau', 'materiel']) {
+            await evaluer(`document.querySelector('[data-rubrique="${rubrique}"]').click()`);
+            if (rubrique === 'materiel') await attendre('document.querySelector(".srv-resume-capteur")');
+            await verifierHauteur({ largeur, hauteur, sombre, rubrique });
+            if (captures && ['stockage', 'materiel'].includes(rubrique)) {
+              const image = await appeler('Page.captureScreenshot', { format: 'png' });
+              await writeFile(join(captures, `${largeur}x${hauteur}-${sombre ? 'sombre' : 'clair'}-${rubrique}.png`), Buffer.from(image.data, 'base64'));
+            }
+            const listes = { stockage: [['sto-vol', 5, 4], ['sto-dis', 9, 4]], materiel: [['mat-temp', 9, 3], ['mat-vent', 6, 3]] };
+            for (const [id, nombre, taille] of listes[rubrique] ?? []) {
+              const selecteur = `[aria-labelledby="srv-${id}"]`;
+              const recensees = new Set();
+              const pages = Math.ceil(nombre / taille);
+              for (let page = 1; page <= pages; page++) {
+                const libelles = await evaluer(`[...document.querySelectorAll('${selecteur} li, ${selecteur} dt')].map(e => e.textContent)`);
+                for (const libelle of libelles) recensees.add(libelle);
+                await verifierHauteur({ largeur, hauteur, sombre, rubrique, id, page });
+                if (page === pages) break;
+                await evaluer(`(() => {
+                  const b = document.querySelector('${selecteur} .srv-pagination button:last-child');
+                  b.focus();
+                  b.click();
+                })()`);
+              }
+              assert.equal(recensees.size, nombre, 'Toutes les mesures sont consultables · ' + id);
+              assert.equal(await evaluer(`document.activeElement === document.querySelector('${selecteur} .srv-pagination button:first-child')`),
+                true, 'Focus sur « page précédente » à la dernière page');
+            }
+          }
+        }
+      }
+      assert.deepEqual(debordements, [], 'Chaque onglet tient dans la hauteur visible, sur iPad et bureau');
+    };
+    if (disposition) return await verifierHauteurs();
 
     // ---- Serveur ----
     // Fenêtre étroite et basse : au retour d'un détail, la tuile qui l'avait ouvert reprend le focus ET reste visible.
@@ -171,6 +233,8 @@ test('Serveur : parcours, focus, états et erreurs', { skip: !chromium }, async 
     assert.equal(await evaluer('document.querySelector("dialog.serveur-fenetre").contains(document.activeElement) && document.activeElement !== document.body'), true);
     await ouvrir('serveur', 'expire');
     assert.match(await texte('.srv-zone'), /Session expirée/);
+
+    await verifierHauteurs();
 
   } finally {
     await navigateur?.fermer?.();
