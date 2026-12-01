@@ -1,17 +1,21 @@
 /* App Xbox d’iPortail : accent vert, hiérarchie profil → présence → activité.
-   Mise en page par requêtes de conteneur (téléphone, tablette, bureau) ; thèmes via body.sombre comme le reste du portail. */
+   Mise en page par requêtes de conteneur (téléphone, tablette, bureau) ; thèmes via body.sombre comme le reste du portail.
+   Identité (étude iportail-7) : vert sur le socle iOS commun. Neutres, police et rayon viennent des jetons ;
+   le bandeau de profil, presque noir, se distingue de celui de PlayStation même en niveaux de gris. */
 .xbox-fenetre {
-  --xb-fond: #eef1ee;
-  --xb-surface: #fff;
-  --xb-texte: #111511;
-  --xb-secondaire: #556055;
-  --xb-filet: #d8ded8;
-  --xb-accent: #0b6b0b;
-  --xb-bouton: #107c10;
+  --xb-fond: var(--fond-app);
+  --xb-surface: var(--surface);
+  --xb-texte: var(--texte-principal);
+  --xb-secondaire: var(--texte-secondaire);
+  --xb-filet: var(--filet-couleur);
+  --xb-accent: #32641d;
+  --xb-bouton: #32641d;
   --xb-bouton-texte: #fff;
-  --xb-relief: #e4e9e4;
-  --xb-attention: #8a4b00;
-  --xb-erreur: #b00020;
+  --xb-relief: var(--remplissage);
+  --xb-attention: var(--attention);
+  --xb-erreur: var(--erreur);
+  --xb-hero-a: #0b2a0b;
+  --xb-hero-b: #12401a;
   position: fixed;
   inset: 0;
   margin: auto;
@@ -22,25 +26,19 @@
   box-sizing: border-box;
   padding: 0;
   border: 1px solid var(--xb-filet);
-  border-radius: 22px;
+  border-radius: var(--rayon-fenetre);
   overflow: clip;
   background: var(--xb-fond);
   color: var(--xb-texte);
-  font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  font-family: var(--police);
   container: xbox / inline-size;
 }
 body.sombre .xbox-fenetre {
-  --xb-fond: #0b0d0b;
-  --xb-surface: #181b18;
-  --xb-texte: #f2f5f2;
-  --xb-secondaire: #a8b3a8;
-  --xb-filet: #2a302a;
-  --xb-accent: #62d43c;
-  --xb-bouton: #6fd54a;
-  --xb-bouton-texte: #07200a;
-  --xb-relief: #232823;
-  --xb-attention: #ffc766;
-  --xb-erreur: #ff8a96;
+  --xb-accent: #abdf95;
+  --xb-bouton: #3a7a22;
+  --xb-bouton-texte: #fff;
+  --xb-hero-a: #081f08;
+  --xb-hero-b: #0f3514;
   color-scheme: dark;
 }
 .xbox-fenetre[open] { display: flex; flex-direction: column; }
@@ -98,7 +96,7 @@ body .xbox-fenetre.fenetre-portail :is(h1, h2, main)[tabindex="-1"]:focus-visibl
 .xbox-colonne { display: grid; gap: 20px; align-content: start; min-inline-size: 0; }
 .xbox-hero {
   display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 16px; align-items: center; padding: 20px; border-radius: 22px; color: #fff;
-  background: radial-gradient(120% 140% at 100% 0, #1f8a1f55, transparent 60%), linear-gradient(150deg, #0a3d0a, #0d4f10 60%, #0c3a12);
+  background: linear-gradient(150deg, var(--xb-hero-a), var(--xb-hero-b));
   box-shadow: 0 10px 28px -14px #052a07;
 }
 .xbox-avatar { inline-size: 76px; block-size: 76px; border-radius: 50%; border: 3px solid #ffffff55; }
@@ -115,7 +113,7 @@ body .xbox-fenetre.fenetre-portail :is(h1, h2, main)[tabindex="-1"]:focus-visibl
 .xbox-presence[data-ton="absent"] i { background: #ffc247; }
 .xbox-g { display: inline-flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; font-weight: 650; }
 .xbox-g b { display: inline-grid; place-items: center; inline-size: 1.35em; block-size: 1.35em; border-radius: 50%; border: 1.5px solid currentColor; font-size: .7em; line-height: 1; }
-.xbox-g-grand { font-size: 32px; letter-spacing: -.02em; }
+.xbox-g-grand { font-size: 40px; letter-spacing: -.02em; }   /* signature Xbox : le Gamerscore domine le profil */
 .xbox-badges { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .xbox-badge { padding: 5px 12px; border-radius: 99px; background: #ffffff1f; font-size: 13px; font-weight: 600; }
 .xbox-badge[data-actif="true"] { background: #6dff6d2e; box-shadow: inset 0 0 0 1px #6dff6d80; }

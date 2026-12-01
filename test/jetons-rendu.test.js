@@ -70,10 +70,10 @@ test('les alias des jetons suivent le thème, l’accueil sombre et les fenêtre
     assert.equal(sombre.maison, '#aeaeb2');
     assert.equal(sombre.maisonCarte, '#2c2c2e');
     assert.equal(sombre.atelier, '#101012');
-    // La couche partagée l’emporte aussi en sombre sur les feuilles de module.
-    assert.equal(sombre.psHero, '#0d2a78', 'la feuille PlayStation est chargée');
+    // En sombre, les neutres restent ceux de la couche partagée ; l’accent est l’identité de l’app (étude iportail-7).
+    assert.equal(sombre.psHero, '#1d3a85', 'la feuille PlayStation est chargée');
     assert.equal(sombre.psFond, '#1c1c1e');
-    assert.equal(sombre.psAccent, '#4da3ff');
+    assert.equal(sombre.psAccent, '#adbeff');
 
     const reduit = await lire('transparence-reduite verre-renforce');
     assert.equal(reduit.verre, 'none', 'la réduction l’emporte sur le verre renforcé');
