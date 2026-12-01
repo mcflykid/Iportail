@@ -80,6 +80,13 @@ try {
                 temps_restant_min: mesure(0, recent),
                 couche_actuelle: { ...mesure(42, recent), source: 'cloud_mqtt' },
                 couches_total: mesure(100, recent), consigne_plateau_c: mesure(0, recent) }),
+              ...(selection && {
+                ventilateur_piece_pct: { ...mesure(0, recent), source: 'cloud_mqtt' },
+                ventilateur_caisson_pct: { ...mesure(3, recent), source: 'cloud_mqtt' },
+                vitesse_pct: { ...mesure(100, recent), source: 'projet_cloud' },
+                mode_vitesse: mesure(2, recent),
+                mode_vitesse_libelle: { ...mesure('Silencieux', recent), source: 'cloud_mqtt' },
+              }),
               impressions_total: mesure(0, recent), impressions_minutes: mesure(125, recent), filament_kg: mesure(.85, recent) },
             temperatures_recentes: selection ? [[minute - 180, 180, null, 200, null],
               [minute - 120, 190, 41, null, 0], [minute, 195, 40, 200, 0]] : [],
@@ -249,6 +256,18 @@ try {
         await suivi.getByText('Consigne du plateau', { exact: true }).locator('..')
           .getByText('0 °C', { exact: true }).waitFor();
         assert.equal(await cartesThermiques.evaluate(n => n.scrollWidth <= n.clientWidth), true);
+        const ventilation = suivi.getByRole('region', { name: 'Ventilation et vitesse' });
+        for (const [libelle, valeur, source] of [
+          ['Ventilateur de pièce', '0 %', /MQTT/],
+          ['Ventilateur de caisson', '3 %', /MQTT/],
+          ['Vitesse d’impression', '100 %', /Réglage du fichier/],
+          ['Mode de vitesse', 'Silencieux', /MQTT/],
+        ]) {
+          const ligne = ventilation.getByText(libelle, { exact: true }).locator('..');
+          await ligne.getByText(valeur, { exact: true }).waitFor();
+          await ligne.getByText(source).waitFor();
+          assert.equal(await ligne.evaluate(n => n.scrollWidth <= n.clientWidth), true);
+        }
         for (const [etat, texte] of [['repos', /Imprimante au repos/],
           ['muet', /Flux MQTT muet/], ['actif', /Relevés MQTT reçus/]]) {
           fluxMqtt = etat;
