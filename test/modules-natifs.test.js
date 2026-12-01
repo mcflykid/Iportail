@@ -121,7 +121,7 @@ test('le registre isole les modules invalides et le rôle public ignore leur cod
     instances.push({ app, serveur });
     await new Promise(ok => serveur.listen(0, '127.0.0.1', ok));
     const base = `http://127.0.0.1:${serveur.address().port}`;
-    return { app, lire: (chemin, options) => fetch(base + chemin, options) };
+    return { app, origine: base, lire: (chemin, options) => fetch(base + chemin, options) };
   }
 
   const publicSeul = await ouvrir('public');
@@ -175,6 +175,14 @@ test('le registre isole les modules invalides et le rôle public ignore leur cod
   assert.equal(prive.app.stockage.ecrire(suivant).ok, true);
   assert.equal((await prive.lire(route)).status, 401);
   assert.equal(await (await prive.lire(route, options)).text(), 'donnee-privee-fictive');
+  const origine = prive.origine;
+  const { csrf } = await lireJson('/admin/api/etat', options);
+  const ecrire = headers => prive.lire(route, { method: 'POST', headers });
+  assert.equal((await ecrire({ origin: origine })).status, 401);
+  assert.equal((await ecrire({ ...options.headers, 'x-csrf': csrf })).status, 403);
+  assert.equal((await ecrire({ ...options.headers, origin: origine })).status, 403);
+  assert.equal((await ecrire({ ...options.headers, origin: origine, 'x-csrf': 'jeton-fictif-incorrect' })).status, 403);
+  assert.equal((await ecrire({ ...options.headers, origin: origine, 'x-csrf': csrf })).status, 200);
   for (const id of ['e-voisin', 'f-public']) assert.equal(await readFile(join(racine, id, 'importe'), 'utf8'), '');
   const invalidesManifestes = ['a-json', 'b-id', 'c-portee', 'h-session-invalide'];
   const invalides = [...invalidesManifestes, 'd-panne'];

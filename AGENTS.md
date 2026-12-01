@@ -14,6 +14,8 @@ Le dossier `portail/` et le fichier serveur `module.mjs` sont facultatifs. En r�
 
 Chaque module doit pouvoir être désactivé par `MODULES_DESACTIVES` ou omis de la construction. Tester le démarrage et le fonctionnement des autres apps après ce retrait. Les pages privées et les opérations d’écriture exigent une authentification serveur.
 
+Le routeur des modules exige une vraie session, une origine exacte et l’en-tête `X-CSRF` de la session pour `POST`, `PUT`, `PATCH` et `DELETE`. Réserver `GET` et `HEAD` à la lecture.
+
 ## Code et données
 
 Les configurations, comptes, clés, journaux, médias personnels, captures de production et bases d’exécution restent dans les volumes locaux. Les exemples du dépôt emploient des données fictives. Conserver les licences et les avis des composants tiers à côté du code distribué.
