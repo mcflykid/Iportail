@@ -4,10 +4,11 @@ import { el, RELEVE } from './dom.js';
 // Le serveur sert le dernier relevé pendant le renouvellement : il en donne l'âge, son cycle et l'échec éventuel
 // de la dernière collecte (en-têtes X-Releve-*). Le cycle retenu est le plus long entre celui de la source et le
 // rythme d'actualisation du navigateur : un widget lu toutes les 60 s ne paraît pas périmé à 45 s.
-// - au-delà de 2 cycles : « Relevé de il y a X » ;
+// - jusqu'à 2 cycles : relevé frais, la donnée passe telle quelle ;
+// - au-delà de 2 cycles : état « périmé » et mention « Relevé de il y a X » ;
 // - au-delà de 3 cycles : état « inconnu » ;
-// - dernière collecte en échec : signalé tout de suite, quel que soit l'âge ;
-// - dans ces deux derniers cas, un `etat: 'ok'` n'est jamais transmis au widget (il devient « inconnu »).
+// - dernière collecte en échec : signalé tout de suite, quel que soit l'âge (état « inconnu » pour le widget).
+// Un `etat: 'ok'` n'est donc jamais transmis au widget au-delà de 2 cycles : jamais de pastille verte périmée.
 export function etatReleve(info, cycleClient = 0) {
   if (!info) return 'frais';
   if (info.echec) return 'echec';
@@ -23,8 +24,8 @@ export function qualifierReleve(valeur, cycleClient = 0) {
   const etat = etatReleve(info, cycleClient);
   const qualifie = { ...info, etat };
   let resultat = valeur;
-  if ((etat === 'inconnu' || etat === 'echec') && !Array.isArray(valeur) && valeur.etat === 'ok') {
-    resultat = { ...valeur, etat: 'inconnu' };
+  if (etat !== 'frais' && !Array.isArray(valeur) && valeur.etat === 'ok') {
+    resultat = { ...valeur, etat: etat === 'perime' ? 'perime' : 'inconnu' };
   }
   Object.defineProperty(resultat, RELEVE, { value: qualifie, configurable: true });
   return resultat;
@@ -46,7 +47,7 @@ export function texteReleve(info, maintenant = Date.now(), { court = false } = {
   const depuis = 'relevé de il y a ' + duree;
   if (info.etat === 'echec') return court ? 'Échec · il y a ' + duree : 'Échec de collecte · ' + depuis;
   if (info.etat === 'inconnu') return court ? 'Inconnu · il y a ' + duree : 'État inconnu · ' + depuis;
-  return 'Relevé de il y a ' + duree;
+  return court ? 'Périmé · il y a ' + duree : 'Relevé de il y a ' + duree;
 }
 
 // Mention posée directement dans la carte du widget (ou le panneau qui surveille la source). Elle disparaît dès

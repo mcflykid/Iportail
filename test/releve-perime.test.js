@@ -89,10 +89,12 @@ test('frais jusqu’à 2 cycles, « relevé de il y a X » au-delà, inconnu au-
   assert.equal(etatReleve(info(110_000), 0), 'inconnu');
 });
 
-test('un état « ok » inconnu ou en échec n’atteint jamais le widget', () => {
+test('un état « ok » périmé, inconnu ou en échec n’atteint jamais le widget', () => {
   const avec = (donnee, info) => Object.defineProperty(donnee, RELEVE, { value: info, configurable: true });
+  const frais = qualifierReleve(avec({ etat: 'ok', v: 1 }, { age: 60_000, cycle: 30_000, echec: false, recu: 0 }));
+  assert.equal(frais.etat, 'ok', 'jusqu’à 2 cycles, l’état « ok » est transmis');
   const perime = qualifierReleve(avec({ etat: 'ok', v: 1 }, { age: 70_000, cycle: 30_000, echec: false, recu: 0 }));
-  assert.equal(perime.etat, 'ok');
+  assert.deepEqual({ ...perime }, { etat: 'perime', v: 1 }, 'entre 2 et 3 cycles : état « périmé », jamais « ok »');
   assert.equal(perime[RELEVE].etat, 'perime');
   const inconnu = qualifierReleve(avec({ etat: 'ok', v: 1 }, { age: 100_000, cycle: 30_000, echec: false, recu: 0 }));
   assert.deepEqual({ ...inconnu }, { etat: 'inconnu', v: 1 });
@@ -115,6 +117,7 @@ test('la mention indique l’âge du relevé, vieilli jusqu’à l’affichage',
   assert.equal(texteReleve({ ...base, etat: 'echec', age: 40_000 }, 1_000), 'Échec de collecte · relevé de il y a 40 s');
   assert.equal(texteReleve({ ...base, etat: 'echec', age: 40_000 }, 1_000, { court: true }), 'Échec · il y a 40 s');
   assert.equal(texteReleve({ ...base, etat: 'inconnu' }, 1_000, { court: true }), 'Inconnu · il y a 1 min');
+  assert.equal(texteReleve({ ...base, etat: 'perime' }, 1_000, { court: true }), 'Périmé · il y a 1 min');
 });
 
 test('l’ordonnanceur qualifie le relevé selon le rythme des widgets abonnés', async () => {

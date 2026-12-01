@@ -135,10 +135,19 @@ html:not([data-entree='pointeur']) .dossier-grille .app:focus-visible .tuile { b
 .carte > .widget-releve { position: absolute; z-index: 2; right: 8px; bottom: 6px; max-width: calc(100% - 16px); margin: 0;
   padding: 2px 6px; border-radius: 6px; background: rgba(255, 255, 255, .9); color: #3c3c43;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: auto; }
-.widget-releve[data-releve='inconnu'] { color: #8a5300; }
-.widget-releve[data-releve='echec'] { color: #b3261e; font-weight: 600; }
-/* État inconnu ou collecte en échec : les valeurs restent visibles mais atténuées, pour ne pas passer pour actuelles. */
-.carte[data-releve='inconnu'] > :not(header, .widget-releve), .carte[data-releve='echec'] > :not(header, .widget-releve) { opacity: .62; }
+/* Trois signaux par état, lisibles sans distinguer les couleurs : un symbole, un mot et un contour.
+   Périmé : horloge, contour plein gris. Inconnu : point d'interrogation, contour pointillé ambre.
+   Échec : point d'exclamation, contour double rouge, texte gras. Jamais de vert. */
+.widget-releve { border: 1px solid transparent; }
+.widget-releve::before { display: inline-block; margin-right: 4px; font-weight: 700; }
+.widget-releve[data-releve='perime'] { border-color: #8e8e93; }
+.widget-releve[data-releve='perime']::before { content: '\25F7'; content: '\25F7' / ''; }
+.widget-releve[data-releve='inconnu'] { color: #8a5300; border: 1px dashed #8a5300; }
+.widget-releve[data-releve='inconnu']::before { content: '?'; content: '?' / ''; }
+.widget-releve[data-releve='echec'] { color: #b3261e; font-weight: 600; border: 3px double #b3261e; }
+.widget-releve[data-releve='echec']::before { content: '!'; content: '!' / ''; }
+/* Relevé périmé, inconnu ou en échec : les valeurs restent visibles mais atténuées, pour ne pas passer pour actuelles. */
+.carte:is([data-releve='perime'], [data-releve='inconnu'], [data-releve='echec']) > :not(header, .widget-releve) { opacity: .62; }
 .disques { padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
 .disques .etat { color: var(--verre-texte-2); }
 
