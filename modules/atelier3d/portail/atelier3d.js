@@ -505,7 +505,12 @@ export function ouvrirApp({ source, autorise }) {
     () => visible && autorise() && !fichiers.hidden && sourceFichiers.value === 'cloud' ? {
       imprimante: dernier?.imprimante, commandes: dernier?.commandes_actives, lancement: lancementPossible(dernier),
     } : null,
-    (fichier, bouton, encoreActif) => void preparerLancement(fichier, bouton, encoreActif, 'lancer-file-attente'));
+    (fichier, bouton, encoreActif) => void preparerLancement(fichier, bouton, encoreActif, 'lancer-file-attente'),
+    occupee => {
+      for (const bouton of listeFichiers.querySelectorAll('button[data-ajout-file]')) {
+        bouton.setAttribute('aria-disabled', String(occupee));
+      }
+    });
   const panneauCloud = el('div', {}, quotaFichiers, envoiFichier.element, fileAttente.element,
     filtreDossier, etatFichiers, retourGestion, resultatsGestion,
     el('div', { classe: 'atelier3d-actions atelier3d-pagination' }, fichiersPrecedents, fichiersSuivants, relireFichiers),
@@ -750,6 +755,7 @@ export function ouvrirApp({ source, autorise }) {
           dernier?.commandes_actives && dernier.imprimante && fichier.gcode_associe && /\.gcode$/i.test(fichier.nom)
             && el('button', { type: 'button', texte: 'Ajouter à la file d’attente',
               'aria-label': 'Ajouter ' + fichier.nom + ' à la file d’attente',
+              'data-ajout-file': '', 'aria-disabled': String(fileAttente.occupee()),
               onclick: event => void fileAttente.ajouter(fichier, event.currentTarget) }),
         ].filter(Boolean);
         const caseFichier = el('input', { type: 'checkbox', hidden: true, disabled: true, onchange: actualiserSelectionFichiers });
@@ -1186,7 +1192,9 @@ export function ouvrirApp({ source, autorise }) {
     const r = await api('prive/atelier3d/commandes/confirmer', { method: 'POST', corps });
     indiquerOperation(false);
     if (!visible || !autorise()) return;
-    if (r.donnees?.resultat === 'acceptee') retour.textContent = 'Demande de ' + (ace?.resultat ?? {
+    if (ticket.action === 'lancer-file-attente' && r.donnees?.resultat === 'acceptee_retrait_incomplet') {
+      retour.textContent = 'Demande reçue par Anycubic. Le retrait de la file a échoué.';
+    } else if (r.donnees?.resultat === 'acceptee') retour.textContent = 'Demande de ' + (ace?.resultat ?? {
       pause: 'pause', reprise: 'reprise', arreter: 'fin d’impression', reimprimer: 'réimpression',
     }[ticket.action] ?? 'lancement') + ' reçue par Anycubic.';
     else if (r.donnees?.resultat === 'rejetee' || r.donnees?.erreur === 'journal_indisponible' || r.statut === 409) {

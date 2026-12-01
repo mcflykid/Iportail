@@ -98,6 +98,18 @@ test('les lancements depuis les sources, l’historique et la file exigent la sa
   }
 });
 
+test('le retrait incomplet de la file est signalé sans changer l’accusé Cloud dans le journal', async () => {
+  const journal = [];
+  const controle = new ControleCommandes({ actif: true,
+    lireEtat: async () => ({ imprimante, preuve: 'e'.repeat(32), fichier: 'cube.gcode', bobines: ['PLA'] }),
+    noter: async entree => journal.push(entree.resultat),
+    transmettre: async () => 'acceptee_retrait_incomplet',
+  });
+  const ticket = await controle.preparer('lancer-file-attente', session, 'a'.repeat(32));
+  assert.equal(await controle.executer(ticket.jeton, session, 'PLATEAU DÉGAGÉ'), 'acceptee_retrait_incomplet');
+  assert.deepEqual(journal, ['en_cours', 'acceptee']);
+});
+
 test('un changement de tâche pendant la journalisation bloque le départ', async () => {
   const contexte = fixture({ noter: async entree => {
     if (entree.resultat === 'en_cours') contexte.changer({ tache: 8 });

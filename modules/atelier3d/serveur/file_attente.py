@@ -13,6 +13,7 @@ OCTETS_MAX = 512 * 1024
 CIBLES_MAX = 32
 ENTREES_MAX = 30
 ACTIONS_FILE_ATTENTE = ("ajouter", "retirer", "monter", "descendre")
+_ACTIONS_ECRITURE = (*ACTIONS_FILE_ATTENTE, "reserver", "liberer")
 
 
 def _reference(valeur, taille=32):
@@ -44,7 +45,9 @@ def _lire(dossier):
                 or not 1 <= len(file["entrees"]) <= ENTREES_MAX):
             raise ValueError("File d’attente invalide")
         for entree in file["entrees"]:
-            if (type(entree) is not dict or set(entree) != {"reference", "fichier", "page"}
+            champs = {"reference", "fichier", "page"}
+            if (type(entree) is not dict or set(entree) - {"a_verifier"} != champs
+                    or ("a_verifier" in entree and entree["a_verifier"] is not True)
                     or not _reference(entree["reference"]) or not _fichier_valide(entree["fichier"], entree["page"])):
                 raise ValueError("Entrée de file invalide")
         if (len({e["reference"] for e in file["entrees"]}) != len(file["entrees"])
@@ -64,8 +67,8 @@ class FileAttente:
         with self.verrou, ouvrir_dossier_prive(self.dossier) as dossier:
             return _lire(dossier).get(cle, {"revision": None, "entrees": []})
 
-    def modifier(self, cle, action, reference=None, *, fichier=None, page=None):
-        if not _reference(cle, 64) or action not in ACTIONS_FILE_ATTENTE:
+    def modifier(self, cle, action, reference=None, *, fichier=None, page=None, revision=None):
+        if not _reference(cle, 64) or action not in _ACTIONS_ECRITURE:
             raise ValueError("Modification invalide")
         with self.verrou, ouvrir_dossier_prive(self.dossier) as dossier:
             files = _lire(dossier)
@@ -89,6 +92,12 @@ class FileAttente:
                     raise ValueError("Entrée de file indisponible")
                 if action == "retirer":
                     entrees.pop(indice)
+                elif action == "reserver":
+                    if indice != 0 or entrees[indice].get("a_verifier") or file["revision"] != revision:
+                        raise ValueError("Prochaine impression modifiée")
+                    entrees[indice]["a_verifier"] = True
+                elif action == "liberer":
+                    entrees[indice].pop("a_verifier", None)
                 else:
                     voisin = indice + (1 if action == "descendre" else -1)
                     if not 0 <= voisin < len(entrees):

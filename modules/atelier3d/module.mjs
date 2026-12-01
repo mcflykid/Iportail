@@ -471,11 +471,12 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
       const cible = corps?.imprimante ?? imprimante;
       const entrees = donnees?.entrees;
       if (donnees?.imprimante !== cible || !Array.isArray(entrees) || entrees.length > 30 ||
-          !entrees.every(e => referenceFichier(e?.reference) && typeof e.nom === 'string' && e.nom.length >= 1 && e.nom.length <= 512)) {
+          !entrees.every(e => referenceFichier(e?.reference) && typeof e.nom === 'string' && e.nom.length >= 1 && e.nom.length <= 512 &&
+            (e.a_verifier === undefined || e.a_verifier === true))) {
         return repondreErreur(res, 503);
       }
       return repondreJson(res, 200, { imprimante: cible,
-        entrees: entrees.map(({ reference, nom }) => ({ reference, nom })),
+        entrees: entrees.map(({ reference, nom, a_verifier }) => ({ reference, nom, ...(a_verifier && { a_verifier }) })),
       }, cache);
     } catch (e) {
       return repondreErreur(res, [400, 413].includes(e.statut) ? e.statut : 503);

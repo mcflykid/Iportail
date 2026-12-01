@@ -110,7 +110,7 @@ Dans **Fichiers Cloud**, ajoutez un G-code à la **File d’attente** de l’imp
 
 Quand l’imprimante est au repos, **Préparer la prochaine impression** vérifie le premier fichier, l’état de la machine et la correspondance des bobines. Confirmez le plateau et saisissez `PLATEAU DÉGAGÉ` pour chaque départ. Une file modifiée ou un fichier Cloud qui ne correspond plus à l’entrée invalide la préparation. Si le fichier n’est plus retrouvé après un déplacement, un renommage ou un changement de page, retirez l’entrée et ajoutez-le à nouveau depuis la bibliothèque.
 
-Le journal indique le résultat du lancement. L’Atelier retire l’entrée lorsque le Cloud accuse réception. Un refus ou un résultat incertain du Cloud conserve l’entrée pour vérification.
+Le journal indique le résultat du lancement. L’Atelier retire l’entrée lorsque le Cloud accuse réception. Si le résultat de l’envoi est incertain ou si le retrait échoue, l’entrée reste bloquée avec l’état **Envoi à vérifier**. Vérifiez le suivi de l’imprimante avant de retirer cette entrée manuellement.
 
 ## Aperçus et téléchargement des fichiers Cloud
 

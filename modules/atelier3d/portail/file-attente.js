@@ -6,7 +6,7 @@ const ACTIONS = [
   ['monter', 'Monter'], ['descendre', 'Descendre'], ['retirer', 'Retirer'],
 ];
 
-export function creerFileAttente(lireContexte, preparer) {
+export function creerFileAttente(lireContexte, preparer, occuperAjouts) {
   const titre = el('summary', { texte: 'File d’attente' });
   const etat = el('p', { role: 'status' });
   const liste = el('ol', { classe: 'atelier3d-impressions', role: 'list' });
@@ -19,11 +19,16 @@ export function creerFileAttente(lireContexte, preparer) {
   function disponibilite() {
     const contexte = lireContexte();
     actionsLancement.hidden = !modifiable || !vue?.entrees.length;
-    if ((actionsLancement.hidden || !contexte?.lancement) && document.activeElement === prochaine) {
+    const bloquee = !contexte?.lancement || vue?.entrees[0]?.a_verifier === true;
+    if ((actionsLancement.hidden || bloquee) && document.activeElement === prochaine) {
       titre.focus({ preventScroll: true });
     }
-    prochaine.disabled = !contexte?.lancement;
+    prochaine.disabled = bloquee;
     prochaine.setAttribute('aria-disabled', String(enCours || prochaine.disabled));
+    for (const actions of boutons.values()) {
+      for (const bouton of actions.values()) bouton.setAttribute('aria-disabled', String(enCours || bouton.disabled));
+    }
+    occuperAjouts(enCours);
   }
 
   function dessiner() {
@@ -40,7 +45,8 @@ export function creerFileAttente(lireContexte, preparer) {
       }
       boutons.set(entree.reference, actions);
       return el('li', {}, el('strong', { texte: entree.nom }),
-        modifiable ? el('div', { classe: 'atelier3d-actions' }, [...actions.values()]) : null);
+        modifiable ? el('div', { classe: 'atelier3d-actions' }, [...actions.values()]) : null,
+        entree.a_verifier === true ? el('small', { texte: 'Envoi à vérifier' }) : null);
     }));
     disponibilite();
   }
@@ -54,6 +60,7 @@ export function creerFileAttente(lireContexte, preparer) {
       vue = null;
       etat.textContent = cible ? '' : 'Sélectionnez une imprimante pour consulter sa file.';
       liste.replaceChildren();
+      boutons.clear();
     }
     if (modifiable !== permis) {
       modifiable = permis;
@@ -123,11 +130,11 @@ export function creerFileAttente(lireContexte, preparer) {
   });
   prochaine.addEventListener('click', () => {
     const premiere = vue?.entrees[0];
-    if (premiere && !enCours && lireContexte()?.lancement) {
+    if (premiere && !prochaine.disabled && !enCours && lireContexte()?.lancement) {
       preparer(premiere, prochaine, () => element.open && !enCours && vue?.entrees[0]?.reference === premiere.reference &&
         lireContexte()?.imprimante === vue.imprimante);
     }
   });
-  return { element, synchroniser, charger,
+  return { element, synchroniser, charger, occupee: () => enCours,
     ajouter: (fichier, bouton) => demander('ajouter', fichier.reference, bouton) };
 }
