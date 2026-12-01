@@ -32,7 +32,7 @@ Lancer la suite Node avant de terminer. Pour un changement de lecteur Python, ex
 
 ## Sécurité
 
-- Garder le rôle public en lecture seule et sans pilote serveur privé. Tester les routes, les ressources et les projections publiques avec et sans session.
+- Garder le rôle public en lecture seule, sans charger de `module.mjs` et sans route privée. Tester les routes, les ressources et les projections publiques avec et sans session.
 - Exiger une vraie session pour les opérations sensibles. Toute écriture authentifiée exige une méthode dédiée, le contrôle d’origine et un jeton CSRF. Les modes d’essai sans mot de passe sont réservés au poste de développement sur boucle locale. Un réglage local ne délivre aucun jeton de session.
 - Déployer l’administration en HTTPS avec un cookie Secure, une liste d’hôtes explicite et un proxy de confiance isolé. Vérifier la double authentification. Conserver la CSP stricte et les réponses privées hors cache.
 - Traiter en données non fiables les entrées HTTP, les noms et textes d’appareils, les réponses réseau et les fichiers. Utiliser des nœuds texte pour le rendu. Borner la taille, le temps, la concurrence et le coût disque. Confiner les fichiers à un volume dédié et contrôler tous les composants du chemin, liens inclus.
