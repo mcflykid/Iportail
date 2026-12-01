@@ -14,8 +14,11 @@ def jours_recents(aujourd_hui, jours):
 async def lire_jours(lire_page, aujourd_hui, jours):
     lignes = {jour: {"jour": jour, "impressions": 0, "minutes": None, "durees_connues": 0}
               for jour in jours_recents(aujourd_hui, jours)}
+    premier_jour = min(lignes)
     vues = set()
     fiable = True
+    ordre_decroissant = True
+    dernier_depart = None
     complet = False
     try:
         async with asyncio.timeout(35):
@@ -25,12 +28,18 @@ async def lire_jours(lire_page, aujourd_hui, jours):
                     break
                 for fiche in resultat["impressions"]:
                     etat = fiche["etat"]
+                    depart = (datetime.fromisoformat(fiche["depart"]).astimezone(timezone.utc)
+                              if fiche["depart"] else None)
+                    if depart is None or (dernier_depart is not None and depart > dernier_depart):
+                        ordre_decroissant = False
+                    if depart is not None:
+                        dernier_depart = depart
                     if etat in ("en_cours", "preparation"):
                         continue
-                    if not fiche["depart"]:
+                    if depart is None:
                         fiable = False
                         continue
-                    jour = datetime.fromisoformat(fiche["depart"]).astimezone(timezone.utc).date().isoformat()
+                    jour = depart.date().isoformat()
                     if jour not in lignes:
                         continue
                     reference = fiche.get("reference")
@@ -43,6 +52,13 @@ async def lire_jours(lire_page, aujourd_hui, jours):
                     if fiche["minutes"] is not None:
                         ligne["minutes"] = (ligne["minutes"] or 0) + fiche["minutes"]
                         ligne["durees_connues"] += 1
+                # L’ancien atelier s’appuyait sur la pagination chronologique décroissante.
+                # Une inversion ou une date manquante invalide cette preuve de couverture.
+                borne_atteinte = (ordre_decroissant and dernier_depart is not None
+                                  and dernier_depart.date().isoformat() < premier_jour)
+                if borne_atteinte and fiable:
+                    complet = True
+                    break
                 if not resultat["suite"]:
                     complet = fiable
                     break

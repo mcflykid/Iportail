@@ -48,7 +48,7 @@ try {
         let fluxMqtt, commandesActives = false, journalCommandes = [], bloquerJournal = false;
         let preparerCommande, phaseCommande, sechageAce, operationFilament, filamentCharge, detailActif;
         await page.clock.setFixedTime(new Date(maintenant));
-        const ecritures = [], erreurs = [], pagesLues = [];
+        const ecritures = [], erreurs = [], pagesLues = [], periodesLues = [];
         let compte = false, selection = null, certificats = null, tentatives = 0, lecteurEnPanne = false;
         let dateAlerte = recent;
         page.on('pageerror', err => erreurs.push(err.message));
@@ -90,11 +90,13 @@ try {
           }
           if (action === 'tendances') {
             assert.equal(url.searchParams.get('imprimante'), id);
-            assert.equal(url.searchParams.get('jours'), '30');
-            return route.fulfill({ json: { etat: 'disponible', historique_complet: false, archive_disponible: true,
-              jours: Array.from({ length: 30 }, (_, i) => ({
+            const jours = Number(url.searchParams.get('jours'));
+            assert.ok([7, 30].includes(jours));
+            periodesLues.push(jours);
+            return route.fulfill({ json: { etat: 'disponible', historique_complet: jours === 7, archive_disponible: true,
+              jours: Array.from({ length: jours }, (_, i) => ({
                 jour: new Date(Date.UTC(2026, 10, 30 - i)).toISOString().slice(0, 10),
-                impressions: i === 0 ? 2 : null, minutes: i === 0 ? 0 : null, durees_connues: i === 0 ? 1 : 0,
+                impressions: i === 0 ? 2 : (jours === 7 ? 0 : null), minutes: i === 0 ? 0 : null, durees_connues: i === 0 ? 1 : 0,
                 temperatures: i === 0 ? [[20, 200], [19, 60]] : null,
               })),
             } });
@@ -588,10 +590,12 @@ try {
         const tendances = suivi.getByRole('button', { name: 'Voir les tendances' });
         await activer(tendances);
         const feuilleTendances = page.getByRole('dialog', { name: 'Tendances' });
-        await feuilleTendances.getByText('Historique partiel.', { exact: false }).waitFor();
         const tendanceImpressions = feuilleTendances.getByRole('table', { name: 'Impressions' });
         const tendanceTemperatures = feuilleTendances.getByRole('table', { name: 'Températures mesurées' });
+        await tendanceImpressions.waitFor();
         assert.equal(await tendanceImpressions.getByRole('row').count(), 8);
+        await tendanceImpressions.getByRole('cell', { name: '0', exact: true }).first().waitFor();
+        assert.deepEqual(periodesLues, [7]);
         await tendanceImpressions.getByRole('cell', { name: '0 min (1 sur 2)' }).waitFor();
         await tendanceImpressions.getByRole('cell', { name: '—', exact: true }).first().waitFor();
         await tendanceTemperatures.getByRole('cell', { name: '20–200 °C' }).waitFor();
@@ -599,9 +603,14 @@ try {
         assert.equal(await titreTendances.evaluate(n => n.getBoundingClientRect().height <= parseFloat(getComputedStyle(n).fontSize) * 1.5), true);
         if (captures) await page.screenshot({ path: join(captures, `tendances-7j-${process.env.MOTEUR}-${width}-${theme}.png`) });
         await feuilleTendances.getByLabel('Période').selectOption('30');
+        await feuilleTendances.getByText('Historique partiel.', { exact: false }).waitFor();
         assert.equal(await tendanceTemperatures.getByRole('row').count(), 31);
+        assert.deepEqual(periodesLues, [7, 30]);
         assert.equal(await feuilleTendances.evaluate(n => n.scrollWidth <= n.clientWidth), true);
         if (captures) await page.screenshot({ path: join(captures, `tendances-${process.env.MOTEUR}-${width}-${theme}.png`) });
+        await feuilleTendances.getByLabel('Période').selectOption('7');
+        assert.equal(await tendanceImpressions.getByRole('row').count(), 8);
+        assert.deepEqual(periodesLues, [7, 30]);
         await page.keyboard.press('Escape');
         await feuilleTendances.waitFor({ state: 'hidden' });
         assert.equal(await tendances.evaluate(n => n === document.activeElement), true);
