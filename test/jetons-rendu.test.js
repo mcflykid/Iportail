@@ -56,7 +56,8 @@ test('les alias des jetons suivent le thème, l’accueil sombre et les fenêtre
     assert.equal(clair.fond, '#f2f2f7');
     assert.equal(clair.cal, '#f2f2f7');
     assert.equal(clair.maison, '#636366', 'Maison garde un texte secondaire valide');
-    assert.equal(clair.atelier, '#fff', 'l’Atelier 3D garde sa fenêtre blanche');
+    // Depuis sa reprise (#438), l’Atelier 3D suit le fond groupé des autres apps : groupes blancs sur fond gris.
+    assert.equal(clair.atelier, '#f2f2f7', 'l’Atelier 3D suit le fond groupé du socle');
     assert.match(clair.verre, /^blur\(22px\)/);
 
     const icones = await lire('', 'sombre');
@@ -69,7 +70,7 @@ test('les alias des jetons suivent le thème, l’accueil sombre et les fenêtre
     assert.equal(sombre.calIos, '#2c2c2e');
     assert.equal(sombre.maison, '#aeaeb2');
     assert.equal(sombre.maisonCarte, '#2c2c2e');
-    assert.equal(sombre.atelier, '#101012');
+    assert.equal(sombre.atelier, '#1c1c1e', 'l’Atelier 3D est une fenêtre élevée en sombre');
     // En sombre, les neutres restent ceux de la couche partagée ; l’accent est l’identité de l’app (étude iportail-7).
     assert.equal(sombre.psHero, '#1d3a85', 'la feuille PlayStation est chargée');
     assert.equal(sombre.psFond, '#1c1c1e');

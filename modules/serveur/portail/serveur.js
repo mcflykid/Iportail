@@ -61,7 +61,7 @@ function listeMesures(nom, balise, classe, lignes) {
     'aria-label': nom, 'data-cle': 'inventaire-' + nom, tabindex: '0' }, liste);
 }
 
-export async function ouvrirApp({ autorise = () => document.body.classList.contains('session-ouverte'), source } = {}) {
+export async function ouvrirApp({ autorise = () => document.body.classList.contains('session-ouverte'), source, synologyDisponible = () => false } = {}) {
   if (!autorise() || document.body.classList.contains('edition')) return null;
   if (restaurerFenetre('serveur')) return document.querySelector('dialog.serveur-fenetre[open]');
   if (!document.querySelector('link[href="/app/modules/serveur/serveur.css"]')) {
@@ -175,9 +175,14 @@ export async function ouvrirApp({ autorise = () => document.body.classList.conta
       icone('stockage'), el('div', {}, el('strong', { texte: 'Disque ' + d.position }), el('small', { texte: d.modele ?? 'Modèle non remonté' })),
       el('span', { classe: 'srv-disque-temp', texte: degres(d.temperature) ?? 'Température inconnue' }),
       pastille(d.etat)))) : indisponible('Aucun disque remonté par le serveur.');
-    return [groupe('RAID', 'sto-raid', raid),
+    const lienSynology = synologyDisponible() ? el('button', { type: 'button',
+      classe: 'srv-lien-synology', 'data-systeme': 'synology', 'data-rubrique-synology': 'Stockage',
+      texte: 'Ouvrir le stockage Synology' }) : null;
+    return [
+      groupe('RAID', 'sto-raid', raid),
       groupe('Volumes', 'sto-vol', volumes, 'Occupation en pourcentage de la capacité (1 Go = 1 000 Mo).'),
-      groupe('Disques', 'sto-dis', disques, 'L’état d’un disque vient de sa température et de ses seuils.')];
+      groupe('Disques', 'sto-dis', el('div', {}, disques, lienSynology), 'L’état d’un disque vient de sa température et de ses seuils.'),
+    ];
   }
 
   function pageReseau(s) {

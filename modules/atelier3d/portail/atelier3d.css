@@ -201,7 +201,8 @@ body.sombre .atelier3d-fenetre, body.sombre .atelier3d-confirmation {
 .atelier3d-file-attente .atelier3d-impressions { margin-block: .75rem; }
 .atelier3d-fenetre button:not(.trait-accueil):not(.fenetre-capsule):not(.fenetre-commande),
 .atelier3d-contenu :is(input, select) { min-block-size: max(2.75rem, var(--cible-tactile, 44px)); }
-.atelier3d-actions > :is(button, .atelier3d-telecharger), .atelier3d-carte button {
+.atelier3d-actions > :is(button, .atelier3d-telecharger), .atelier3d-carte button,
+.atelier3d-tuile-camera button, .atelier3d-pied button {
   min-inline-size: var(--cible-tactile, 44px);
   color: inherit;
   background: var(--ios-groupe, Canvas);
@@ -614,3 +615,246 @@ body dialog.atelier3d-fenetre.fenetre-portail[open] {
   border-radius: .65rem;
 }
 .atelier3d-camera .atelier3d-actions { margin-block-start: .75rem; }
+
+/* ── Résumé en tableau de bord (#438) ──
+   Sur tablette et bureau, le résumé tient sur un écran : bandeau d’impression, puis trois zones
+   (caméra et historique récent · Kobra · ACE), deux en iPad portrait, une sur téléphone.
+   Les colonnes suivent la largeur de la fenêtre (requêtes de conteneur), pas celle de l’écran. */
+.atelier3d-entete { padding-block: .7rem .45rem; }
+.atelier3d-entete h1 { font-size: 1.35rem; }
+/* Seul le résumé occupe toute la largeur ; les autres rubriques gardent leur mesure jusqu’à leur propre reprise. */
+.atelier3d-fenetre:has(#atelier3d-suivi:not([hidden])) :is(.atelier3d-entete, .atelier3d-contenu) { inline-size: min(100%, 110rem); }
+#atelier3d-suivi:not([hidden]) {
+  container: atelier3d-resume / inline-size;
+  display: grid;
+  gap: .65rem;
+}
+#atelier3d-suivi :is(.atelier3d-carte, .atelier3d-bandeau, .atelier3d-tuile-camera) {
+  border: 0;
+  border-radius: var(--ios-rayon-groupe);
+  background: var(--ios-groupe);
+  padding: .55rem .85rem;
+  margin: 0;
+}
+#atelier3d-suivi .atelier3d-carte h2 { font-size: 1rem; margin-block: 0 .2rem; color: var(--ios-texte); }
+#atelier3d-suivi .atelier3d-carte p { margin-block: .2rem; }
+#atelier3d-suivi .atelier3d-mesure {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .25rem .75rem;
+  padding-block: .32rem;
+  border-block-start: .5px solid var(--ios-filet, GrayText);
+}
+#atelier3d-suivi dl > .atelier3d-mesure:first-child { border-block-start: 0; }
+#atelier3d-suivi .atelier3d-mesure dd { text-align: end; min-inline-size: 0; }
+#atelier3d-suivi .atelier3d-mesure dd > strong { font-size: 1rem; font-variant-numeric: tabular-nums; }
+/* La provenance reste dans le document (lue par les lecteurs d’écran) ; le bouton « Provenance » l’affiche. */
+#atelier3d-suivi:not(.atelier3d-provenance-visible) .atelier3d-mesure small {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+#atelier3d-suivi .atelier3d-mesure small { color: var(--ios-secondaire, GrayText); font-size: .75rem; }
+/* Un relevé ancien ou d’avant l’interruption est signalé dans l’en-tête de sa carte. */
+#atelier3d-suivi .atelier3d-carte:has(dd:is([data-fraicheur="ancienne"], [data-fraicheur="archive"])) > h2::after {
+  /* Texte alternatif vide : la pastille ne s’ajoute pas au nom de la carte (le détail reste dans chaque valeur). */
+  content: "Ancien relevé" / "";
+  margin-inline-start: .5rem;
+  padding: .05rem .5rem;
+  border-radius: var(--rayon-pilule);
+  background: var(--remplissage);
+  color: var(--attention);
+  font-size: .75rem;
+  font-weight: 600;
+  vertical-align: .1em;
+}
+
+/* Bandeau d’impression */
+.atelier3d-bandeau { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
+.atelier3d-infos-impression { display: flex; align-items: center; gap: .75rem; flex: 1 1 30rem; min-inline-size: 0; }
+.atelier3d-infos-impression .atelier3d-apercu-impression {
+  inline-size: 3rem;
+  block-size: 3rem;
+  flex: none;
+  border-radius: var(--rayon-commande);
+}
+#atelier3d-suivi .atelier3d-infos-impression dl {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: .3rem 1.1rem;
+  flex: 1;
+  min-inline-size: 0;
+}
+#atelier3d-suivi .atelier3d-infos-impression .atelier3d-mesure {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: 0;
+  padding: 0;
+  border: 0;
+}
+.atelier3d-infos-impression dt { font-size: .75rem; color: var(--ios-secondaire, GrayText); }
+#atelier3d-suivi .atelier3d-infos-impression dd { text-align: start; }
+.atelier3d-infos-impression .atelier3d-mesure:has(bdi) { flex: 1 0 100%; min-inline-size: 0; }
+.atelier3d-infos-impression .atelier3d-mesure:has(bdi) dt { position: absolute; clip-path: inset(50%); inline-size: 1px; block-size: 1px; overflow: hidden; }
+.atelier3d-infos-impression .atelier3d-mesure:has(bdi) dd { inline-size: 100%; }
+#atelier3d-suivi .atelier3d-infos-impression .atelier3d-mesure:has(bdi) strong {
+  display: block;
+  font-size: 1.06rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.atelier3d-infos-impression .atelier3d-mesure:has(progress) { flex: 1 1 10rem; }
+.atelier3d-infos-impression .atelier3d-mesure:has(progress) dd { display: flex; align-items: center; gap: .5rem; inline-size: 100%; }
+.atelier3d-infos-impression progress { flex: 1; margin: 0; }
+#atelier3d-suivi .atelier3d-bandeau .atelier3d-commandes { margin: 0; flex: none; }
+.atelier3d-bandeau .atelier3d-pilotage { flex-wrap: nowrap; }
+.atelier3d-fenetre .atelier3d-pilotage button[data-action="arreter"] { color: var(--ios-rouge-texte, #b4271e); }
+
+/* Grille : 1, 2 puis 3 zones selon la largeur disponible */
+#atelier3d-suivi .atelier3d-grille { grid-template-columns: minmax(0, 1fr); gap: .65rem; align-items: start; }
+.atelier3d-colonne { display: grid; gap: .65rem; align-content: start; min-inline-size: 0; }
+.atelier3d-zone-chronologie:empty, .atelier3d-zone-thermique:empty { display: none; }
+.atelier3d-zone-chronologie, .atelier3d-zone-thermique { display: contents; }
+@container atelier3d-resume (min-width: 720px) {
+  #atelier3d-suivi .atelier3d-grille { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+/* Trois zones en paysage seulement : un écran debout garde deux colonnes plus lisibles. */
+@container atelier3d-resume (min-width: 980px) {
+  @media (orientation: landscape) {
+    #atelier3d-suivi .atelier3d-grille { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+}
+
+/* Zone caméra : la tuile ouvre la visionneuse actuelle, sur geste seulement */
+#atelier3d-suivi .atelier3d-tuile-camera {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem 1rem;
+  min-block-size: 4.5rem;
+}
+.atelier3d-tuile-camera p { margin: 0; color: var(--ios-secondaire, GrayText); }
+#atelier3d-suivi .atelier3d-chronologie ol { display: flex; flex-wrap: wrap; gap: .2rem 1rem; }
+#atelier3d-suivi .atelier3d-chronologie li { display: flex; gap: .4rem; }
+#atelier3d-suivi .atelier3d-chronologie time { color: var(--ios-secondaire, GrayText); }
+#atelier3d-suivi .atelier3d-thermique > p { display: inline; font-size: .8rem; color: var(--ios-secondaire, GrayText); }
+#atelier3d-suivi .atelier3d-thermique > p + p::before { content: " · "; }
+#atelier3d-suivi .atelier3d-courbes-thermiques { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; margin-block-start: .3rem; }
+#atelier3d-suivi .atelier3d-courbes-thermiques figcaption { font-size: .85rem; }
+#atelier3d-suivi .atelier3d-courbes-thermiques text { font-size: 1.45rem; }
+#atelier3d-suivi .atelier3d-colonne-camera > details { margin: 0; }
+
+/* Colonne Kobra */
+#atelier3d-suivi :is(.atelier3d-statistiques, .atelier3d-ventilation) { grid-column: auto; }
+#atelier3d-suivi .atelier3d-ventilation dl { display: block; }
+#atelier3d-suivi .atelier3d-statistiques dl { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
+#atelier3d-suivi .atelier3d-statistiques .atelier3d-mesure { display: grid; border: 0; padding-block: .2rem; }
+#atelier3d-suivi .atelier3d-statistiques dt { font-size: .8rem; color: var(--ios-secondaire, GrayText); order: 2; }
+#atelier3d-suivi .atelier3d-statistiques dd { text-align: start; }
+
+/* Colonne ACE : emplacements en tuiles compactes (2 × 2) */
+#atelier3d-suivi .atelier3d-boitier h3 { font-size: .9rem; margin-block: .3rem .1rem; color: var(--ios-secondaire, GrayText); }
+#atelier3d-suivi .atelier3d-emplacements { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .4rem; margin-block: .4rem; }
+#atelier3d-suivi .atelier3d-emplacements li { padding: .35rem .55rem; border-radius: var(--rayon-commande); background: var(--ios-fond); }
+#atelier3d-suivi .atelier3d-emplacements h4 { font-size: .8rem; margin: 0; color: var(--ios-secondaire, GrayText); }
+#atelier3d-suivi .atelier3d-emplacements .atelier3d-mesure { padding-block: .1rem; border: 0; font-size: .85rem; }
+#atelier3d-suivi .atelier3d-emplacements .atelier3d-mesure dd > strong { font-size: .85rem; }
+#atelier3d-suivi .atelier3d-emplacements li > button { min-block-size: 2.25rem; font-size: .8rem; padding-inline: .5rem; margin-block-start: .2rem; }
+
+/* Pied : état de la lecture Cloud et bouton Provenance */
+.atelier3d-pied { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem 1rem; }
+.atelier3d-pied .atelier3d-statut { margin: 0; font-size: .8rem; color: var(--ios-secondaire, GrayText); }
+.atelier3d-fenetre .atelier3d-bouton-provenance[aria-pressed="true"] { color: var(--atelier3d-accent); background: var(--atelier3d-accent-fond); }
+
+/* Kobra, ventilation et boîtier ACE : petites tuiles (libellé discret au-dessus de la valeur), deux par rangée */
+#atelier3d-suivi :is(.atelier3d-colonne-machine > .atelier3d-carte:first-child, .atelier3d-ventilation, .atelier3d-boitier) > dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .1rem 1rem;
+}
+#atelier3d-suivi :is(.atelier3d-colonne-machine > .atelier3d-carte:first-child, .atelier3d-ventilation, .atelier3d-boitier) > dl > .atelier3d-mesure {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: 0;
+  padding-block: .25rem;
+  border: 0;
+}
+#atelier3d-suivi :is(.atelier3d-colonne-machine > .atelier3d-carte:first-child, .atelier3d-ventilation, .atelier3d-boitier) > dl dt {
+  font-size: .78rem;
+  color: var(--ios-secondaire, GrayText);
+}
+#atelier3d-suivi :is(.atelier3d-colonne-machine > .atelier3d-carte:first-child, .atelier3d-ventilation, .atelier3d-boitier) > dl dd { text-align: start; }
+
+/* Statistiques et ACE : le bouton secondaire (tendances, catalogue) partage la rangée du titre */
+#atelier3d-suivi :is(.atelier3d-statistiques, .atelier3d-colonne-ace > .atelier3d-carte) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: .5rem;
+}
+#atelier3d-suivi :is(.atelier3d-statistiques, .atelier3d-colonne-ace > .atelier3d-carte) > * { grid-column: 1 / -1; }
+#atelier3d-suivi :is(.atelier3d-statistiques, .atelier3d-colonne-ace > .atelier3d-carte) > h2 { grid-column: 1; grid-row: 1; }
+#atelier3d-suivi :is(.atelier3d-statistiques > button, #atelier3d-ace + button) {
+  grid-column: 2;
+  grid-row: 1;
+  margin: 0;
+  font-size: .85rem;
+}
+
+/* ACE : catalogue dans l’en-tête, mesures du boîtier sur deux colonnes, emplacements en tuiles courtes */
+#atelier3d-suivi .atelier3d-emplacements dl { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .5rem; }
+#atelier3d-suivi .atelier3d-emplacements .atelier3d-mesure { display: contents; }
+#atelier3d-suivi .atelier3d-emplacements dt,
+#atelier3d-suivi .atelier3d-emplacements .atelier3d-mesure:nth-child(2) dd > strong {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+#atelier3d-suivi .atelier3d-emplacements dd { display: flex; align-items: center; gap: .3rem; text-align: start; }
+#atelier3d-suivi .atelier3d-emplacements meter { inline-size: 3rem; margin: 0; }
+#atelier3d-suivi .atelier3d-emplacements .atelier3d-mesure:nth-child(4) dd {
+  flex-basis: 100%;
+  min-inline-size: 0;
+  color: var(--ios-secondaire, GrayText);
+}
+#atelier3d-suivi .atelier3d-emplacements .atelier3d-mesure:nth-child(4) dd > strong {
+  font-weight: 400;
+  font-size: .75rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#atelier3d-suivi .atelier3d-emplacements h4 { flex-basis: 100%; }
+
+/* Alertes en une ligne, sur une teinte de leur couleur : titre, explication, provenance et actions */
+#atelier3d-suivi .atelier3d-alerte-machine:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .2rem .9rem;
+  background: color-mix(in srgb, var(--erreur) 10%, var(--ios-groupe));
+  padding-block: .4rem;
+}
+#atelier3d-suivi .atelier3d-alerte-machine h2 { margin: 0; color: var(--ios-rouge-texte, #b4271e); }
+#atelier3d-suivi .atelier3d-alerte-machine p { margin: 0; font-size: .85rem; }
+#atelier3d-suivi .atelier3d-alerte-machine p:last-of-type { color: var(--ios-secondaire, GrayText); }
+#atelier3d-suivi .atelier3d-alerte-machine .atelier3d-actions { margin-inline-start: auto; }
+#atelier3d-suivi .atelier3d-alertes-thermiques:not([hidden]) { border: 0; background: color-mix(in srgb, var(--atelier3d-accent) 10%, var(--ios-groupe)); }
+#atelier3d-suivi .atelier3d-alertes-thermiques h2 { color: var(--atelier3d-accent); }
+#atelier3d-suivi .atelier3d-alertes-thermiques ul { flex: 1 1 20rem; }
+#atelier3d-suivi .atelier3d-alertes-thermiques li { display: flex; flex-wrap: wrap; align-items: center; gap: .1rem .8rem; }
+#atelier3d-suivi .atelier3d-alertes-thermiques h3 { font-size: .95rem; }
+#atelier3d-suivi .atelier3d-alertes-thermiques li button { margin: 0 0 0 auto; }
