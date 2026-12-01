@@ -52,6 +52,14 @@ La plage annuelle de la passerelle peut répondre avec une courbe en retard mêm
 
 Les formateurs des horloges sont réutilisés par configuration dans un cache borné à 64 entrées. Les tableaux des équipements partagent leurs formateurs de nombres et de dates. Le rapport PNG calcule une seule fois le maximum de la série de charge au lieu de reparcourir cette série pour chaque point. Les comparaisons portent sur les textes des différents fuseaux et sur les octets du PNG.
 
+## Premier rendu des widgets
+
+À la demande du propriétaire (2 décembre 2026), toutes les sources de widgets suivent le même contrat de cache, généralisé depuis le correctif du DS1813+ (#456). Le dernier relevé connu est servi immédiatement, même expiré ; le renouvellement part en arrière-plan. Une seule collecte est en vol par source, partagée par tous les widgets qui lisent la même adresse. Le tout premier chargement est borné à dix secondes : au-delà, le widget reçoit une erreur bornée sans interrompre la collecte, dont le résultat servira au cycle suivant. Au-delà de dix minutes sans succès, la dernière valeur n’est plus servie : une panne durable donne 503, jamais un état périmé. La caméra et la sonde VPN de supervision gardent une collecte bloquante, car une image ou un état d’alerte doit rester frais.
+
+Côté navigateur, les sources visibles démarrent toutes ensemble au premier passage de l’ordonnanceur ; le rendu d’un widget rapide n’attend pas une source lente. Une requête est bornée à douze secondes, puis réessayée au cycle suivant. Le rafraîchissement de 5 s demandé par le propriétaire est conservé, sans requête supplémentaire par widget : la cadence minimale de chaque source reste celle de `cadences-sources.js`.
+
+Le banc `outils/banc/latence-widgets.mjs` mesure ce contrat avec des délais fictifs. Il ne remplace pas une mesure sur le matériel du propriétaire.
+
 ## Applications et widgets associés
 
 Chaque famille de widgets possède une icône d’application dans la bibliothèque. Les services externes conservent leur destination configurée. Les nouveaux écrans de consultation réutilisent les sources déjà collectées par le portail et restent des modules retirables. Les icônes d’app sont uniques dans les pages, dossiers et dock ; les widgets peuvent être répétés. La taille bornée du document et la validation des placements restent appliquées.

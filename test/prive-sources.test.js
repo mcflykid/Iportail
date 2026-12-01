@@ -3,6 +3,7 @@ import { once } from 'node:events';
 import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
+import { isDeepStrictEqual } from 'node:util';
 import { join } from 'node:path';
 import test from 'node:test';
 import { creerProxyDocker } from '../server/docker-proxy.js';
@@ -137,7 +138,15 @@ test('Docker borne les listes et calcule le CPU entre collectes one-shot', async
   assert.equal(premier.elements.length, 100);
   assert.equal(premier.elements[0].cpu, null);
   t.mock.timers.tick(15_000);
-  assert.equal((await sources.lire('conteneurs')).elements[0].cpu, 20);
+  // Le cache rend le relevé précédent et renouvelle en fond : on attend la fin de la collecte.
+  await sources.lire('conteneurs');
+  let cpu;
+  for (let i = 0; i < 200; i++) {
+    cpu = (await sources.lire('conteneurs')).elements[0].cpu;
+    if (cpu === 20) break;
+    await new Promise((r) => setTimeout(r, 5));
+  }
+  assert.equal(cpu, 20);
   assert.deepEqual(compteurs, []);
 });
 
@@ -171,13 +180,22 @@ test('Docker calcule RX et TX entre les relevés de toutes les interfaces, sans 
   }, socket);
   t.mock.timers.enable({ apis: ['Date'], now: 0 });
   const sources = creerSourcesPrivees({ env: { DOCKER_SOCKET: socket } });
-  for (const scenario of scenarios) {
-    const { elements: [plex] } = await sources.lire('conteneurs');
+  for (const [rang, scenario] of scenarios.entries()) {
     const [rx, tx, rxTotal, txTotal] = scenario.attendu;
-    assert.deepEqual(plex, { nom: 'plex', etat: 'running', sante: 'aucune', cpu: null,
-      memoire: null, limiteMemoire: null, rx, tx, rxTotal, txTotal });
-    t.mock.timers.tick(15_000);
-    index++;
+    const attendu = { nom: 'plex', etat: 'running', sante: 'aucune', cpu: null,
+      memoire: null, limiteMemoire: null, rx, tx, rxTotal, txTotal };
+    if (rang > 0) {
+      index = rang;
+      t.mock.timers.tick(15_000);
+      await sources.lire('conteneurs');   // déclenche le renouvellement en fond
+    }
+    let plex;
+    for (let i = 0; i < 200; i++) {
+      ({ elements: [plex] } = await sources.lire('conteneurs'));
+      if (isDeepStrictEqual(plex, attendu)) break;
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    assert.deepEqual(plex, attendu);
   }
   assert.deepEqual(docker.appels.map(({ url }) => url), scenarios.flatMap(() => [LISTE, STATS]));
 });
@@ -302,11 +320,27 @@ test('qBittorrent identifie le portail et conserve la session sans publier le co
   assert.ok(premiere.torrents.every((x) => x.progression < 100 && ['telechargement', 'pause', 'attente', 'erreur', 'verification', 'metadonnees'].includes(x.etat)));
   assert.ok(!JSON.stringify(premiere).includes('SID='));
   t.mock.timers.tick(30_000);
-  assert.deepEqual(sansListe(await sources.lire('service', 'qbittorrent')), attendu);
+  // Le relevé précédent est servi immédiatement ; la session expirée est renouvelée en fond.
+  await sources.lire('service', 'qbittorrent');
+  const attendre = async (predicat) => {
+    for (let i = 0; i < 200; i++) {
+      if (predicat()) break;
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    assert.ok(predicat(), 'renouvellement qBittorrent non terminé');
+    return sources.lire('service', 'qbittorrent');
+  };
+  assert.deepEqual(sansListe(await attendre(() => identifications === 2)), attendu);
   assert.equal(identifications, 2);
   debitActif = 0;
   t.mock.timers.tick(30_000);
-  const sansTransfert = await sources.lire('service', 'qbittorrent');
+  await sources.lire('service', 'qbittorrent');
+  let sansTransfert;
+  for (let i = 0; i < 200; i++) {
+    sansTransfert = await sources.lire('service', 'qbittorrent');
+    if (sansTransfert.telechargementsActifs === 0) break;
+    await new Promise((r) => setTimeout(r, 5));
+  }
   assert.equal(sansTransfert.telechargementsActifs, 0);
   assert.equal(sansTransfert.valeurs[0].valeur, 3);
   assert.ok(serveur.appels.every(({ url, methode }) => methode === 'GET' || url === '/api/v2/auth/login'));

@@ -86,6 +86,9 @@ export function creerOrdonnanceur({ maintenant = () => performance.now(), reveil
       return source.reponse;
     },
     async verifier() {
+      // Premier chargement groupé : toutes les sources dues démarrent avant la première attente. Un widget lent
+      // ne retarde donc jamais le rendu des autres ; chaque source ne collecte qu'une fois (voir `lancer`).
+      const lancements = [];
       const taches = [];
       for (const source of sources.values()) {
         const abonnes = actifs(source);
@@ -93,10 +96,13 @@ export function creerOrdonnanceur({ maintenant = () => performance.now(), reveil
         const t = maintenant();
         if (t >= prochaineLecture(source) ||
           (source.echecs === 0 && t >= source.mesure + source.minimum && abonnes.some((a) => a.reprise))) {
-          taches.push(lancer(source).then(() => Promise.all(actifs(source).map((a) => livrer(a, source)))));
+          lancements.push([source, lancer(source)]);
         } else if (source.echecs === 0) {
           for (const a of abonnes.filter((a) => a.reprise)) taches.push(livrer(a, source));
         }
+      }
+      for (const [source, lecture] of lancements) {
+        taches.push(lecture.then(() => Promise.all(actifs(source).map((a) => livrer(a, source)))));
       }
       reveil();
       await Promise.all(taches);
@@ -142,7 +148,8 @@ function commun() {
   return ordonnanceur;
 }
 
-const json = (chemin) => jsonGet(chemin, { signal: AbortSignal.timeout(30_000) });
+// Délai borné : une source silencieuse est réessayée au cycle suivant au lieu de bloquer le widget 30 s.
+const json = (chemin) => jsonGet(chemin, { signal: AbortSignal.timeout(12_000) });
 export function lireSource(chemin, charger = () => json(chemin)) {
   return commun().lire(chemin, charger);
 }

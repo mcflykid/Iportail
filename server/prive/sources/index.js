@@ -112,10 +112,13 @@ function presenterService(nom, mesures, demo, avatarDemo = null) {
     ...(nom === 'tautulli' ? { sessions: demo ? DEMO_LECTURES : (sessions || []) } : {}) };
 }
 
-function memoriser(charger, duree, journaliser, { perime = 0,
+function memoriser(charger, duree, journaliser, { perime = CADENCES.historique,
   projeterErreur = (erreur) => erreur instanceof ErreurSessionXbox ? erreur : null } = {}) {
+  // Toutes les sources de widgets suivent le même contrat : dernier relevé servi immédiatement, renouvellement
+  // en arrière-plan, une seule collecte en vol, premier chargement borné. Au-delà de `duree + perime`, la
+  // valeur n'est plus servie (une panne durable donne 503, jamais un état périmé).
   return charger && cacheSource(charger, journaliser, {
-    duree, enFond: perime > 0, ageMax: duree + perime,
+    duree, enFond: true, ageMax: duree + perime,
     erreurPublique: (erreur) => projeterErreur(erreur) ?? Object.assign(new Error('Source privée indisponible'), { statut: 503 }),
   });
 }
