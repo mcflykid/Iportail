@@ -27,7 +27,7 @@ Au démarrage du rôle privé ou unique, Iportail reprend le fichier historique 
 
 ## Connecteurs personnalisés
 
-Au démarrage, Iportail reprend dans le coffre les définitions de connecteurs valides du dossier `catalogue/`. Il contrôle l’empreinte du lot relu dans le coffre et l’identité des fichiers avant leur retrait. Les fichiers non reconnus restent sur le volume. Une reprise interrompue peut être relancée. L’export reprend aussi les définitions locales ajoutées pendant que le serveur tourne et leur associe leurs accès. Les accès sans définition reconnue restent dans le coffre de départ.
+Au démarrage, Iportail reprend dans le coffre les définitions de connecteurs valides du dossier `catalogue/`. Il contrôle l’empreinte du lot relu dans le coffre et l’identité des fichiers avant leur retrait. Les fichiers non reconnus restent sur le volume. Une reprise interrompue peut être relancée. L’export reprend aussi les définitions locales ajoutées pendant que le serveur tourne et leur associe leurs accès. Il emporte jusqu’à 64 définitions et 192 Kio de catalogue compact. Réglages et l’outil du conteneur indiquent le nombre de définitions et d’accès laissés sur l’installation d’origine. L’import ajoute les nouveaux identifiants et vérifie ceux déjà configurés.
 
 Une image antérieure a besoin des fichiers originaux. Pour un retour, arrêtez les écritures et restaurez la [sauvegarde du volume d’origine](sauvegarde-volume.md) sur un volume séparé.
 

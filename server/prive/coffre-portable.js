@@ -6,7 +6,8 @@ import { adresseRtsp } from './sources/go2rtc-embarque.js';
 import { origineAutorisee, origineService } from './sources/destinations.js';
 import { definitions } from '../catalogue/definitions.js';
 import { cleCoffreBoutique } from '../catalogue/services-retires.js';
-import { CLE_CONNECTEURS, NOM_ACCES_CONNECTEUR, destinationConnecteurAutorisee, encoderConnecteurs, lireConnecteurs } from './coffre-connecteurs.js';
+import { CLE_CONNECTEURS, NOM_ACCES_CONNECTEUR, destinationConnecteurAutorisee, encoderConnecteurs,
+  lireConnecteurs, selectionConnecteurs } from './coffre-connecteurs.js';
 
 const scrypt = promisify(calculerCle);
 const FORMAT = 'iportail-coffre';
@@ -48,7 +49,9 @@ function accesConnecteurAutorise(env, def, valeur) {
 }
 
 function preparerConnecteurs(env, coffre, valeurs, conflits) {
-  if (!Object.hasOwn(valeurs, CLE_CONNECTEURS) && !Object.keys(valeurs).some(nom => NOM_ACCES_CONNECTEUR.test(nom))) return new Map();
+  if (!Object.hasOwn(valeurs, CLE_CONNECTEURS) && !Object.keys(valeurs).some(nom => NOM_ACCES_CONNECTEUR.test(nom))) {
+    return { parAcces: new Map(), valeur: null };
+  }
   const natives = new Map(definitions.map(def => [def.id, def]));
   let stockees, locales, importees;
   try {
@@ -57,14 +60,29 @@ function preparerConnecteurs(env, coffre, valeurs, conflits) {
     importees = lireConnecteurs(valeurs[CLE_CONNECTEURS]);
   } catch { throw archiveInvalide(); }
   const actives = new Map([...natives, ...stockees, ...locales]);
+  const fusion = new Map(stockees);
+  let aCompleter = false;
   for (const [id, def] of importees) {
     const memeDefinition = isDeepStrictEqual(actives.get(id), def);
+    const stockageDifferent = stockees.has(id) && !isDeepStrictEqual(stockees.get(id), def);
     if ((def.adresseParDefaut && !destinationConnecteurAutorisee(env, id, def.adresseParDefaut)) ||
-      (!memeDefinition && (locales.has(id) || def.connexion.certificatLocal || coffre.lire(cleCoffreBoutique(id))))) conflits.push(CLE_CONNECTEURS);
+      stockageDifferent || (!memeDefinition && (locales.has(id) || def.connexion.certificatLocal || coffre.lire(cleCoffreBoutique(id))))) {
+      conflits.push(CLE_CONNECTEURS);
+    }
     if (!locales.has(id)) actives.set(id, def);
+    if (!stockees.has(id)) {
+      fusion.set(id, def);
+      aCompleter = true;
+    }
   }
-  return new Map([...actives].filter(([id, def]) => isDeepStrictEqual(def, importees.get(id) ?? natives.get(id)))
+  let valeur = null;
+  if (aCompleter) {
+    try { valeur = encoderConnecteurs(fusion); }
+    catch { conflits.push(CLE_CONNECTEURS); }
+  }
+  const parAcces = new Map([...actives].filter(([id, def]) => isDeepStrictEqual(def, importees.get(id) ?? natives.get(id)))
     .map(([id, def]) => [cleCoffreBoutique(id), def]));
+  return { parAcces, valeur };
 }
 
 function inclureConnecteurs(coffre, valeurs) {
@@ -72,10 +90,15 @@ function inclureConnecteurs(coffre, valeurs) {
   const locales = coffre.lireConnecteursLocaux?.() ?? new Map();
   if (!noms.length && !locales.size && !Object.hasOwn(valeurs, CLE_CONNECTEURS)) return;
   const stockees = lireConnecteurs(valeurs[CLE_CONNECTEURS]);
-  const transportees = new Map([...stockees, ...locales]);
+  const effectives = new Map([...stockees, ...locales]);
+  const transportees = selectionConnecteurs(effectives);
   if (transportees.size) valeurs[CLE_CONNECTEURS] = encoderConnecteurs(transportees);
-  const connus = new Set([...definitions.map(def => def.id), ...transportees.keys()].map(cleCoffreBoutique));
-  for (const nom of noms) if (!connus.has(nom)) delete valeurs[nom];
+  else delete valeurs[CLE_CONNECTEURS];
+  const connus = new Set([...definitions.filter(def => !effectives.has(def.id)).map(def => def.id), ...transportees.keys()].map(cleCoffreBoutique));
+  const omis = noms.filter(nom => !connus.has(nom));
+  for (const nom of omis) delete valeurs[nom];
+  const definitionsOmises = effectives.size - transportees.size;
+  if (definitionsOmises || omis.length) return { definitions: definitionsOmises, acces: omis.length };
 }
 
 function binaire(champ, longueur) {
@@ -154,7 +177,7 @@ export function creerPortabiliteCoffre(coffre, env) {
     const { valeurs, destinations } = contenu ?? {};
     if (!objet(valeurs) || !objet(destinations) || Object.keys(valeurs).length > 200) throw archiveInvalide();
     const ajouts = [], identiques = [], conflits = [];
-    const parAcces = preparerConnecteurs(env, coffre, valeurs, conflits);
+    const connecteurs = preparerConnecteurs(env, coffre, valeurs, conflits);
     const choisir = nom => Object.hasOwn(valeurs, nom) ? valeurs[nom] : lire(nom);
     const originesCible = origines(valeurs, choisir);
     if (Object.keys(destinations).length !== Object.keys(originesCible).length) throw archiveInvalide();
@@ -171,9 +194,13 @@ export function creerPortabiliteCoffre(coffre, env) {
       const valeur = valeurs[nom];
       if (!transportable(nom) || !coffre.nomValide(nom) || typeof valeur !== 'string' || !valeur || valeur !== valeur.trim()) throw archiveInvalide();
       if (Object.hasOwn(REGLAGES_PRIVES_COFFRE, nom) && !REGLAGES_PRIVES_COFFRE[nom].valider(valeur)) throw archiveInvalide();
+      if (nom === CLE_CONNECTEURS) {
+        (connecteurs.valeur === null ? identiques : ajouts).push(nom);
+        continue;
+      }
       const precedente = lire(nom);
       if (NOM_ACCES_CONNECTEUR.test(nom)) {
-        const def = parAcces.get(nom);
+        const def = connecteurs.parAcces.get(nom);
         if (!def || !accesConnecteurAutorise(env, def, valeur)) {
           conflits.push(nom);
           continue;
@@ -196,27 +223,29 @@ export function creerPortabiliteCoffre(coffre, env) {
     const plan = { ajouts, identiques, conflits: [...new Set(conflits)].sort() };
     const h = secret ? createHmac('sha256', secret).update(String(coffre.version())) : createHash('sha256');
     const empreinte = h.update(archive).update(JSON.stringify(plan)).digest('hex');
-    return { ...plan, empreinte };
+    return { plan: { ...plan, empreinte }, connecteurs: connecteurs.valeur };
   }
   return {
     async exporter(phrase) {
       const valeurs = Object.fromEntries(coffre.noms().sort().filter(nom => transportable(nom) && coffre.nomValide(nom)).map(nom => [nom, coffre.lire(nom)]));
-      inclureConnecteurs(coffre, valeurs);
-      return { archive: await chiffrer({ valeurs, destinations: origines(valeurs, lire) }, phrase), nombre: Object.keys(valeurs).length };
+      const omissionsConnecteurs = inclureConnecteurs(coffre, valeurs);
+      return { archive: await chiffrer({ valeurs, destinations: origines(valeurs, lire) }, phrase), nombre: Object.keys(valeurs).length,
+        ...(omissionsConnecteurs && { omissionsConnecteurs }),
+      };
     },
     async apercu(archive, phrase, secret) {
-      return examiner(await dechiffrer(archive, phrase), archive, secret);
+      return examiner(await dechiffrer(archive, phrase), archive, secret).plan;
     },
     async importer(archive, phrase, empreinte, secret, autorise = () => true) {
       const contenu = await dechiffrer(archive, phrase);
-      const plan = examiner(contenu, archive, secret);
+      const { plan, connecteurs } = examiner(contenu, archive, secret);
       if (typeof empreinte !== 'string' || !/^[0-9a-f]{64}$/.test(empreinte) ||
           !timingSafeEqual(Buffer.from(empreinte), Buffer.from(plan.empreinte))) {
         throw erreur('L’aperçu a changé. Vérifiez le contenu avant de confirmer.', 409);
       }
       if (plan.conflits.length) throw erreur('Import impossible : conflit avec la configuration de cette installation.', 409);
       if (!autorise()) throw erreur('Session expirée.', 401);
-      if (plan.ajouts.length) coffre.ecrireLot(plan.ajouts.map(nom => [nom, contenu.valeurs[nom]]));
+      if (plan.ajouts.length) coffre.ecrireLot(plan.ajouts.map(nom => [nom, nom === CLE_CONNECTEURS ? connecteurs : contenu.valeurs[nom]]));
       return plan;
     },
   };

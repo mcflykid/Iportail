@@ -143,3 +143,48 @@ test('la reprise compacte une définition historique mise en forme au-delà de 3
   assert.equal(existsSync(fichier), false);
   assert.ok(source.coffre.lire(nom));
 });
+
+test('les définitions transportées complètent celles déjà approuvées, sans les remplacer', async t => {
+  const source = volume(t);
+  const cible = volume(t);
+  const tls = { ...def, connexion: { ...def.connexion, certificatLocal: true } };
+  for (const installation of [source, cible]) {
+    const { catalogueSources } = cheminsDonnees(installation.dossier);
+    mkdirSync(catalogueSources, { mode: 0o700 });
+    writeFileSync(join(catalogueSources, id + '.json'), JSON.stringify(tls), { mode: 0o600 });
+    if (installation === source) writeFileSync(join(catalogueSources, 'autre-factice.json'),
+      JSON.stringify({ ...def, id: 'autre-factice', adresseParDefaut: '' }), { mode: 0o600 });
+    installation.ouvrir();
+  }
+  source.coffre.ecrire(token, JSON.stringify({ url: origine, cle: 'cle-factice-connecteur' }));
+  const { archive } = await creerPortabiliteCoffre(source.coffre, {}).exporter(phrase);
+  const portable = creerPortabiliteCoffre(cible.coffre, autorisations);
+  const plan = await portable.apercu(archive, phrase);
+  assert.deepEqual(plan.conflits, []);
+  await portable.importer(archive, phrase, plan.empreinte);
+  assert.ok(await cible.ouvrir().fiche('autre-factice'));
+  assert.ok(await cible.ouvrir().fiche(id));
+  const relu = await portable.apercu(archive, phrase);
+  assert.deepEqual(relu.identiques, plan.ajouts);
+});
+
+test('un catalogue trop grand laisse exporter les autres valeurs avec un compte des omissions', async t => {
+  const source = volume(t);
+  const { catalogueSources } = cheminsDonnees(source.dossier);
+  mkdirSync(catalogueSources, { mode: 0o700 });
+  const { liste, exemple, ...modele } = def;
+  for (let i = 0; i < 65; i++) {
+    const id = 'mini-factice-' + String(i).padStart(2, '0');
+    writeFileSync(join(catalogueSources, id + '.json'), JSON.stringify({ ...modele, id, adresseParDefaut: '' }), { mode: 0o600 });
+  }
+  source.coffre.ecrire('RADARR_API_KEY', 'cle-radarr-factice');
+  source.coffre.ecrire(cleCoffreBoutique('mini-factice-64'), JSON.stringify({ url: origine, cle: 'cle-du-surplus' }));
+  const resultat = await creerPortabiliteCoffre(source.coffre, {}).exporter(phrase);
+  assert.deepEqual(resultat.omissionsConnecteurs, { definitions: 1, acces: 1 });
+  const cible = volume(t);
+  const portable = creerPortabiliteCoffre(cible.coffre, {});
+  const plan = await portable.apercu(resultat.archive, phrase);
+  assert.deepEqual(plan.conflits, []);
+  assert.ok(plan.ajouts.includes('RADARR_API_KEY'));
+  assert.ok(plan.ajouts.includes(nom));
+});

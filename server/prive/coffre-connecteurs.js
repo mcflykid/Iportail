@@ -48,6 +48,19 @@ export function encoderConnecteurs(definitions) {
   return valeur;
 }
 
+export function selectionConnecteurs(definitions) {
+  const retenues = new Map();
+  let taille = Buffer.byteLength('{"v":1,"definitions":[]}');
+  for (const [id, def] of [...definitions].sort(([a], [b]) => a.localeCompare(b))) {
+    const octets = Buffer.byteLength(JSON.stringify(def));
+    const supplement = octets + Number(retenues.size > 0);
+    if (retenues.size >= MAX || octets > LIMITE_DEFINITION || taille + supplement > LIMITE) continue;
+    retenues.set(id, def);
+    taille += supplement;
+  }
+  return retenues;
+}
+
 export function lireConnecteursLocaux(dossier) {
   const { catalogueSources } = cheminsDonnees(dossier);
   return new Map([...lireDefinitionsLocales(catalogueSources, dossier)].map(([id, { definition }]) => [id, definition]));

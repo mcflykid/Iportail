@@ -1329,7 +1329,9 @@ export function creerFenetre(ctx) {
             const lien = el('a', { href: adresse, download: 'iportail-coffre-' + new Date().toISOString().slice(0, 10) + '.ipcoffre' });
             document.body.append(lien); lien.click(); lien.remove();
             setTimeout(() => URL.revokeObjectURL(adresse), 10_000);
-            bilan.textContent = nombreValeurs(r.donnees.nombre) + ' dans le fichier. Conservez la phrase de passe séparément.';
+            const omissions = r.donnees.omissionsConnecteurs;
+            const livres = nombreValeurs(r.donnees.nombre) + ' dans le fichier. Conservez la phrase de passe séparément.';
+            bilan.textContent = omissions ? livres + ` Connecteurs laissés sur cette installation : ${omissions.definitions} définition(s), ${omissions.acces} accès.` : livres;
           } else if (action === 'apercu') {
             const { ajouts, identiques, conflits } = r.donnees;
             if (!conflits.length) selection = r.donnees;
