@@ -62,6 +62,7 @@ const reponses = {
 const fichiers = new Map([
   ['/app/modules/freebox/freebox.js', lire('modules/freebox/portail/freebox.js')],
   ['/app/modules/freebox/freebox.css', lire('modules/freebox/portail/freebox.css')],
+  ['/app/modules/freebox/switch.js', lire('modules/freebox/portail/switch.js')],
   ['/app/modules/freebox/reseau.js', lire('modules/freebox/portail/reseau.js')],
   ['/app/modules/freebox/wifi.js', lire('modules/freebox/portail/wifi.js')],
   ['/app/modules/freebox/freebox-resume.js', lire('modules/freebox/portail/freebox-resume.js')],
@@ -193,6 +194,28 @@ const serveur = createServer((req, res) => {
         verifie(!dialogue.querySelector('img'), 'texte distant traité comme texte');
         verifie(document.documentElement.scrollWidth <= innerWidth, 'pas de débordement horizontal');
         rubrique('Wi-Fi');
+        rubrique('Switch');
+        const attendreCompteurs = async () => {
+          for (let i = 0; i < 30 && dialogue.querySelector('.freebox-switch [role=status]:not([hidden])'); i++) {
+            await new Promise(ok => setTimeout(ok, 20));
+          }
+        };
+        await attendreCompteurs();
+        const switchBox = dialogue.querySelector('.freebox-switch');
+        verifie(switchBox.querySelectorAll('[data-port-switch]').length === 4, 'quatre prises affichées');
+        const port = switchBox.querySelector('[data-port-switch="2"]');
+        port.focus();
+        port.click();
+        await attendreCompteurs();
+        verifie(switchBox.querySelector('[aria-pressed=true]').dataset.portSwitch === '2' && document.activeElement?.dataset.portSwitch === '2',
+          'changement de port et retour de focus');
+        const periode = switchBox.querySelector('#freebox-switch-periode');
+        periode.value = 'semaine';
+        periode.dispatchEvent(new Event('change'));
+        await attendreCompteurs();
+        verifie(switchBox.querySelectorAll('[role=img] path').length === 2, 'deux séries tracées');
+        verifie(switchBox.textContent.includes('Erreurs FCS') && switchBox.textContent.includes('Retardés'), 'compteurs du port choisi');
+        verifie(innerWidth < 760 || switchBox.scrollHeight <= switchBox.clientHeight + 1, 'Switch sans défilement en tablette et bureau');
         document.body.classList.add('sombre');
         verifie(getComputedStyle(dialogue).backgroundColor !== couleurClaire, 'thème sombre distinct');
         if (location.search.includes('clair')) document.body.classList.remove('sombre');
@@ -204,6 +227,26 @@ const serveur = createServer((req, res) => {
   }
   if (req.url.startsWith('/admin/api/prive/')) {
     const url = new URL(req.url, 'http://localhost');
+    if (url.pathname === '/admin/api/prive/freebox/switch' && !url.searchParams.has('offline')) {
+      const fin = 1_800_000_000;
+      const duree = url.searchParams.get('periode') === 'semaine' ? 604_800 : 3600;
+      const debut = fin - duree;
+      const port = Number(url.searchParams.get('port') || 1);
+      const mesures = (libelles) => libelles.map((libelle, i) => ({ libelle, valeur: i && i * 314 }));
+      res.writeHead(200, { 'content-type': 'application/json' });
+      return res.end(JSON.stringify({
+        ports: [1, 2, 3, 4].map(numero => ({ numero, lien: numero !== 2, vitesse: numero === 2 ? undefined : 1000 })),
+        port, debut, fin,
+        points: Array.from({ length: 31 }, (_, i) => ({ date: debut + i * duree / 30,
+          valeurs: [45000 + 32000 * Math.abs(Math.sin(i + port)), i === 9 ? null : 18000 + 12000 * Math.abs(Math.cos(i))] })),
+        groupes: [
+          { titre: 'Réception', mesures: mesures(['Paquets valides', 'Broadcast', 'Multicast', 'Unicast', 'Octets valides', 'Débit', 'Paquets/s']) },
+          { titre: 'Émission', mesures: mesures(['Paquets', 'Broadcast', 'Multicast', 'Unicast', 'Octets', 'Débit', 'Paquets/s']) },
+          { titre: 'Erreurs en réception', mesures: mesures(['Sous-taille', 'Fragments', 'Sur-taille', 'Jabber', 'Erreurs FCS']) },
+          { titre: 'Erreurs en émission', mesures: mesures(['Différés', 'Retardés', 'Collisions']) },
+        ],
+      }));
+    }
     const body = reponses[url.pathname];
     if (url.searchParams.has('offline')) {
       res.writeHead(503, { 'content-type': 'application/json' }); return res.end('{}');
@@ -244,7 +287,7 @@ try {
     '--window-size=430,932', '--virtual-time-budget=1500', '--dump-dom', adresse + '?offline=1'],
   { encoding: 'utf8', timeout: 20_000, maxBuffer: 4 * 1024 * 1024 });
   assert.equal(renduIndisponible.match(/<output id="resultat">(.*?)<\/output>/s)?.[1], 'OK', 'erreur explicite');
-  console.log('Freebox · sept rubriques, 53 appels accessibles par pages, cinq formats, clair/sombre et état indisponible.');
+  console.log('Freebox · ports et historique du Switch, cinq formats, clair/sombre et état indisponible.');
 } finally {
   await new Promise((resolve) => serveur.close(resolve));
 }
