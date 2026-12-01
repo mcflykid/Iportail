@@ -1376,8 +1376,8 @@ export function ouvrirApp({ source, autorise }) {
       const contexte = date && Number.isFinite(date.getTime()) ? ' du ' + HEURE.format(date) : '';
       const fiche = typeof reference === 'string' && /^[a-f0-9]{32}$/.test(reference)
         ? el('button', { type: 'button', classe: 'atelier3d-ouvrir-fiche', texte: nom, 'aria-haspopup': 'dialog',
-          'aria-label': 'Ouvrir la fiche de ' + nom + contexte,
-        }) : el('strong', { texte: nom });
+          'aria-label': 'Ouvrir la fiche de ' + nom + contexte, title: nom,
+        }) : el('strong', { texte: nom, title: nom });
       if (fiche.tagName === 'BUTTON') fiche.addEventListener('click', () => void ouvrirDetail(impression, fiche));
       return el('li', { classe: 'atelier3d-carte' },
         fiche,
