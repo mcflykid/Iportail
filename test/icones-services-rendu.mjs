@@ -96,7 +96,9 @@ try {
             await page.locator('#dock [data-systeme="reglages"]').click();
             await page.locator('#reglages [data-destination="apps"]').first().click();
             await page.locator('#reglages .cat-ligne').first().waitFor();
-            await page.locator('#reglages [data-destination="conteneurs"]').first().click();
+            const conteneurs = page.locator('#reglages [data-destination="conteneurs"]').first();
+            if (!(await conteneurs.isVisible())) await page.locator('#reglages .ios-retour:visible').first().click();
+            await conteneurs.click();
             await chargement(page, '#reglages img[data-icone-app]', 'gluetun' + suffixe);
             if (ecran === 'bureau') {
               const comparaisons = await mesurerSilhouettes(page, sombre, paires);
