@@ -14,7 +14,7 @@ La vue Coûts présente les tarifs configurés dans Iportail. En l’absence de 
 
 Les widgets HC / HP calculent les moyennes mensuelles par jour où les deux mesures sont connues, afin qu’un mois incomplet ne paraisse pas inférieur à un mois complet. L’historique Tempo compare la saison en cours à la même période de la saison précédente; les courbes de charge gardent leur unité kW et signalent le pic dans l’infobulle.
 
-Iportail récupère les relevés Linky auprès de MyElectricalData à 00 h, 08 h, 12 h et 21 h en heure de Paris, même si aucune page du portail n’est ouverte. Les changements d’heure sont pris en compte. La récupération et l’affichage partagent le même cache.
+Iportail récupère les relevés Linky auprès de MyElectricalData une fois par jour à midi, heure de Paris, avec un rattrapage si nécessaire au démarrage. La collecte fonctionne même si aucune page du portail n’est ouverte. Les changements d’heure sont pris en compte. Les widgets consultent le cache partagé.
 
 Le grand widget Résumé présente la consommation quotidienne et la période couverte par les barres. Dans Puissance, les valeurs de la courbe sont en kW et la pointe mesurée par le compteur est en kVA. Les repères suivent les coordonnées du tracé pour que l’heure et la puissance se lisent correctement. Dans Coût, chaque mois est centré sous sa barre, même quand l’historique ne contient que deux mois.
 
