@@ -18,6 +18,7 @@ const donnees = [
   { date: '2026-11-28', heure: '10:30', titre: 'Sortie à dix heures', detail: 'Détail de recette', type: 'film', source: 'radarr', etat: 'manquant' },
   { date: '2026-11-25', heure: '17:15', titre: 'Sortie du mercredi', detail: '', type: 'serie', source: 'sonarr', etat: 'telecharge' },
   { date: '2026-12-02', heure: '', titre: 'Sortie future', detail: '', type: 'film', source: 'radarr', etat: 'en-cours' },
+  { date: '2026-11-30', heure: '', titre: 'Sortie du dernier lundi', detail: '', type: 'serie', source: 'sonarr', etat: 'manquant' },
 ];
 const serveur = createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
@@ -171,9 +172,10 @@ try {
     }
     await page.close();
   }
-  // Fenêtre très basse et texte à 140 % : la pastille du jour (30 novembre, dernière rangée) reste un cercle entier dans sa case.
-  for (const theme of ['clair', 'sombre']) {
-    const page = await navigateur.newPage({ viewport: { width: 1180, height: 400 }, colorScheme: theme === 'sombre' ? 'dark' : 'light' });
+  // Fenêtre basse et texte à 140 % : la pastille du jour (30 novembre, dernière rangée) reste un cercle entier dans sa case,
+  // et aucun titre de sortie ni « +N » ne dépasse de sa case ou de la grille.
+  for (const [theme, hauteurFenetre] of [['clair', 400], ['sombre', 400], ['clair', 550], ['sombre', 550]]) {
+    const page = await navigateur.newPage({ viewport: { width: 1180, height: hauteurFenetre }, colorScheme: theme === 'sombre' ? 'dark' : 'light' });
     await page.goto(`${origine}?theme=${theme}&donnees=chargees&maintenant=2026-11-30`);
     const fenetre = page.locator('.cal-fenetre');
     await fenetre.waitFor({ state: 'visible' });
@@ -185,7 +187,13 @@ try {
       const jour = n.parentElement.getBoundingClientRect(), grille = d.querySelector('.cal-zone > .cal-grille').getBoundingClientRect();
       return { l: r.width, h: r.height, bas: r.bottom, jourBas: jour.bottom, grilleBas: grille.bottom, haut: r.top, jourHaut: jour.top };
     });
-    const ou = `1180×400 ${theme} ×1,4 (30 novembre)`;
+    const ou = `1180×${hauteurFenetre} ${theme} ×1,4 (30 novembre)`;
+    await page.waitForTimeout(120);
+    const debordes = await fenetre.evaluate((d) => { const g = d.querySelector('.cal-zone > .cal-grille').getBoundingClientRect();
+      return [...d.querySelectorAll('.cal-zone .cal-jour')].flatMap((j) => { const b = j.getBoundingClientRect();
+        return [...j.querySelectorAll('.cal-titre-evt, .cal-plus')].filter((n) => !n.hidden && n.getBoundingClientRect().height > 0)
+          .filter((n) => { const r = n.getBoundingClientRect(); return r.bottom > b.bottom + .5 || r.bottom > g.bottom + .5; }).map((n) => j.dataset.jour + ' ' + n.textContent); }); });
+    assert.deepEqual(debordes, [], `${ou} : titres et « +N » contenus dans leur case`);
     assert.ok(Math.abs(m.l - m.h) <= 1, `${ou} : marqueur rond (${m.l.toFixed(1)} × ${m.h.toFixed(1)})`);
     assert.ok(m.haut >= m.jourHaut - 1 && m.bas <= m.jourBas + 1, `${ou} : marqueur dans sa case (${m.haut.toFixed(1)}–${m.bas.toFixed(1)} pour ${m.jourHaut.toFixed(1)}–${m.jourBas.toFixed(1)})`);
     assert.ok(m.bas <= m.grilleBas + .5, `${ou} : marqueur non coupé par le bas de la grille`);
