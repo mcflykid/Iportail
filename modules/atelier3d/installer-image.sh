@@ -1,6 +1,10 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")"
-apk add --no-cache python3 py3-pip libstdc++ libffi openssl
+architecture=$(apk --print-arch)
+sh /app/outils/installer-apk-image.sh atelier3d
 python3 -m venv /opt/atelier3d
-/opt/atelier3d/bin/python -m pip install --disable-pip-version-check --no-cache-dir --only-binary=:all: -r serveur/requirements.txt
+/opt/atelier3d/bin/python -m pip --isolated install --disable-pip-version-check --no-cache-dir \
+  --index-url https://pypi.org/simple --only-binary=:all: --require-hashes --no-compile \
+  -r "/app/modules/atelier3d/requirements-$architecture.lock"
+/opt/atelier3d/bin/python -m pip check
