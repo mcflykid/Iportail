@@ -26,3 +26,9 @@ Pour transférer les accès du coffre vers un volume neuf, suivre la procédure 
 Au démarrage du rôle privé ou unique, Iportail reprend le fichier historique des alias Lumières du rangement actif dans le coffre. Il compare l’empreinte du contenu relu avec celle du fichier et synchronise la copie chiffrée avant le retrait du fichier. Si une copie différente existe, si la source est invalide ou si le coffre est inaccessible, le fichier historique reste en place. Vérifiez le stockage avant de relancer. Aucune valeur d’alias ne paraît dans le diagnostic. Les alias repris entrent dans le fichier portable du coffre.
 
 Avant de mettre à jour l’image, créez la [sauvegarde chiffrée du volume](sauvegarde-volume.md). Pour revenir à une image qui lisait le JSON des alias, restaurez cette archive sur un autre volume selon la procédure ci-dessus. Vérifiez les groupes de lampes et le rattachement de leurs relevés avant de reprendre l’exploitation. Gardez à part la sauvegarde du volume après migration si des écritures plus récentes doivent être préservées.
+
+## Abonnements et vues Actualités
+
+Au premier démarrage du module privé, Iportail reprend les abonnements, leur ordre, les catégories et les vues enregistrées dans le coffre. Il vérifie la copie chiffrée avant de remplacer les URL de flux dans SQLite et de nettoyer son journal. La base conserve les identifiants, les articles, les favoris et l’historique de lecture. Les redirections conservées localement sont chiffrées et se reconstruisent lors des collectes.
+
+Avant la mise à jour, sauvegardez le volume à froid. Pour revenir à une image qui lisait les URL dans SQLite, restaurez cette archive d’origine sur un autre volume selon la procédure ci-dessus. Gardez le volume récent à part. Après une réinstallation depuis le coffre, le module retrouve les abonnements et vues. La sauvegarde du volume reste nécessaire pour retrouver les anciens articles. Arrêtez le portail avant d’utiliser l’outil OPML sur ce volume.

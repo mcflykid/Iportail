@@ -10,13 +10,18 @@ import { telechargerMiniature, TAILLE_IMAGE } from '../modules/actualites/serveu
 import { projectionPublique, valider } from '../server/disposition.js';
 import { creerApplication } from './serveur-fixture.mjs';
 
-async function http(serveur, chemin, methode = 'GET') {
+async function http(serveur, chemin, methode = 'GET', { cookie, csrf, corps } = {}) {
   const blocs = [];
   const socket = new Duplex({ read() {}, write(bloc, _, finir) { blocs.push(bloc); finir(); } });
   Object.defineProperty(socket, 'remoteAddress', { value: '127.0.0.1' });
   const fin = once(socket, 'finish');
   serveur.emit('connection', socket);
-  socket.push(Buffer.from(`${methode} ${chemin} HTTP/1.1\r\nHost: localhost\r\nOrigin: http://localhost\r\nConnection: close\r\n\r\n`));
+  const envoi = corps === undefined ? '' : JSON.stringify(corps);
+  const entetesRequete = [`${methode} ${chemin} HTTP/1.1`, 'Host: localhost', 'Origin: http://localhost', 'Connection: close'];
+  if (cookie) entetesRequete.push('Cookie: ' + cookie);
+  if (csrf) entetesRequete.push('X-CSRF: ' + csrf);
+  if (envoi) entetesRequete.push('Content-Type: application/json', 'Content-Length: ' + Buffer.byteLength(envoi));
+  socket.push(Buffer.from(entetesRequete.join('\r\n') + '\r\n\r\n' + envoi));
   await fin;
   socket.destroy();
   const brut = Buffer.concat(blocs), separateur = brut.indexOf('\r\n\r\n');
@@ -167,7 +172,11 @@ test('la route publique est bornée, filtre les données du moteur et sert uniqu
   assert.deepEqual(avantCache.corps, r.corps);
   maintenant += 120_001;
   assert.equal((await http(application.publique, rp + '/image/' + id)).statut, 404);
-  moteur.configurerCategorie('Publique', false);
+  const { jeton } = application.auth.creerSession();
+  const cookie = application.auth.nomCookie + '=' + jeton;
+  const { csrf } = application.auth.session({ headers: { cookie } });
+  assert.equal((await http(application.admin, apiPrivee + 'categories', 'POST',
+    { cookie, csrf, corps: { nom: 'Publique', visible: false } })).statut, 200);
   assert.equal((await http(application.publique, cheminArticle)).statut, 404);
   const masquee = JSON.parse((await http(application.publique, rp + '?vue=app')).corps);
   assert.deepEqual(masquee, { demo: false, articles: [], sources: [], categories: [] });

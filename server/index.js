@@ -233,7 +233,7 @@ export function creerApplication(opts = {}) {
   // Le rôle public ne charge ni le moteur de flux ni son stockage.
   let actualites;
   const ouvrirActualites = () => actualites ??= Promise.resolve().then(() =>
-    modules.get('actualites')?.ouvrirMoteur?.({ dossier: dossierDonnees, journal, ...opts.actualites })
+    modules.get('actualites')?.ouvrirMoteur?.({ dossier: dossierDonnees, coffre, journal, ...opts.actualites })
   ).catch(() => { journal('[actualites] Stockage indisponible.'); actualites = null; return null; });
   // Amorçage : CPU, débits et charge se calculent entre deux relevés. Sans amorçage, les widgets restent vides
   // une à deux minutes après chaque redémarrage ; on prend donc deux relevés rapprochés dès le démarrage.

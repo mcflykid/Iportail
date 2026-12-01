@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { creerApplication } from './serveur-fixture.mjs';
 import { creerMoteur } from '../server/actualites/index.js';
+import { creerCoffre } from '../server/prive/coffre.js';
 
 // Recette manuelle : ignorée par `npm test` (il faut un navigateur, indiqué par PLAYWRIGHT_MODULE).
 if (!process.env.PLAYWRIGHT_MODULE) process.exit(0);
@@ -94,6 +95,7 @@ try {
   const journalLittoral = 'Littoral';
   const littoral = moteur.abonner([{ url: 'https://journal.example/littoral.rss', titre: journalLittoral, categorie: 'Nature' }])
     .find((s) => s.titre === journalLittoral);
+  const relire = () => creerMoteur({ dossier, coffre: creerCoffre({ dossier, env: {} }), telecharger: collecter });
   application = creerApplication({
     dossierDonnees: dossier, env: { DEV: '1', EXIGER_2FA: '0' },
     journal(message) { code ??= message.match(/Code d'installation .* : ([A-Z0-9-]+)$/)?.[1]; },
@@ -276,10 +278,10 @@ try {
         assert.ok(await suivi.evaluate((e) => e.scrollWidth <= e.clientWidth + 1));
       }
       await previsualiserOpml();
-      assert.equal(moteur.reglages().sources.some((s) => s.url === urlImportee), false);
+      assert.equal(relire().reglages().sources.some((s) => s.url === urlImportee), false);
       await suivi.getByRole('button', { name: 'Annuler', exact: true }).click();
       await expect(importer).toBeFocused();
-      assert.equal(moteur.reglages().sources.some((s) => s.url === urlImportee), false);
+      assert.equal(relire().reglages().sources.some((s) => s.url === urlImportee), false);
       await previsualiserOpml();
       await page.screenshot({ animations: 'disabled', path: join(images, taille + '-opml.png') });
       const confirmerOpml = suivi.getByRole('button', { name: 'Importer 1 chaîne' });
@@ -287,9 +289,16 @@ try {
       else { await confirmerOpml.focus(); await page.keyboard.press('Enter'); }
       await expect(suivi.getByText('1 chaîne ajoutée dans Suivi.', { exact: true })).toBeVisible();
       await expect(suivi.getByRole('button', { name: /Journal de migration.*Masqué/ })).toBeVisible();
-      const importee = moteur.reglages().sources.find((s) => s.url === urlImportee);
+      const importee = relire().reglages().sources.find((s) => s.url === urlImportee);
       assert.ok(importee && !importee.visible && importee.categorie === 'Culture & société');
-      moteur.supprimer(importee.id);
+      const retire = await page.evaluate(async (id) => {
+        const { csrf } = await fetch('/admin/api/etat').then(r => r.json());
+        const reponse = await fetch('/admin/api/prive/actualites/sources/' + id + '/supprimer', {
+          method: 'POST', headers: { 'X-CSRF': csrf, 'Content-Type': 'application/json' }, body: '{}',
+        });
+        return reponse.status;
+      }, importee.id);
+      assert.equal(retire, 200);
       if (largeur < 600) {
         assert.deepEqual(erreurs, []);
         console.log(taille + ' recherche, vues et import OPML tactiles OK');
@@ -321,7 +330,7 @@ try {
       const affichageSujet = gestionApp.getByRole('switch', { name: 'Afficher dans Actualités' });
       await affichageSujet.click();
       await expect(statut).toHaveText('Enregistré.');
-      assert.equal(moteur.reglages().categories.find((c) => c.nom === 'Sciences').visible, false);
+      assert.equal(relire().reglages().categories.find((c) => c.nom === 'Sciences').visible, false);
       await affichageSujet.click();
       await expect(statut).toHaveText('Enregistré.');
       await gestionApp.getByRole('button', { name: 'Retour à Suivi' }).click();
@@ -336,7 +345,7 @@ try {
       await expect(statut).toHaveText('Enregistré.');
       await suspendu.click();
       await expect(statut).toHaveText('Enregistré.');
-      assert.equal(moteur.reglages().sources.find((s) => s.titre === 'Journal de recette').suspendu, true);
+      assert.equal(relire().reglages().sources.find((s) => s.titre === 'Journal de recette').suspendu, true);
       await suspendu.click();
       await expect(statut).toHaveText('Enregistré.');
       await visible.click();
@@ -345,7 +354,7 @@ try {
       await categorie.click();
       await gestionApp.getByRole('button', { name: 'Nature' }).click();
       await expect(categorie).toBeFocused();
-      assert.equal(moteur.reglages().sources.find((s) => s.titre === 'Journal de recette').categorie, 'Nature');
+      assert.equal(relire().reglages().sources.find((s) => s.titre === 'Journal de recette').categorie, 'Nature');
       await categorie.click();
       await gestionApp.getByRole('button', { name: 'Nouvelle catégorie…' }).click();
       await gestionApp.getByRole('textbox', { name: 'Nom' }).fill('Sciences');
@@ -366,11 +375,11 @@ try {
       const exporte = await page.evaluate(async (url) => (await fetch(url)).text(), urlAPI + 'abonnements.opml');
       assert.match(exporte, /Journal de recette/);
       await app.getByRole('button', { name: 'Modifier', exact: true }).click();
-      const index = moteur.reglages().sources.findIndex((s) => s.id === littoral.id);
+      const index = relire().reglages().sources.findIndex((s) => s.id === littoral.id);
       const deplacer = gestionApp.getByRole('button', { name: index === 0 ? 'Descendre « Littoral »' : 'Monter « Littoral »' });
       await deplacer.click();
       await expect(gestionApp.getByRole('status')).toHaveText('Enregistré.');
-      assert.equal(moteur.reglages().sources.findIndex((s) => s.id === littoral.id), 1 - index);
+      assert.equal(relire().reglages().sources.findIndex((s) => s.id === littoral.id), 1 - index);
       await app.getByRole('button', { name: 'Terminer', exact: true }).click();
       await gestionApp.getByRole('button', { name: 'Ajouter une chaîne' }).click();
       const adresse = gestionApp.getByRole('textbox', { name: 'Adresse du flux ou du site' });
@@ -388,12 +397,12 @@ try {
       await gestionApp.getByRole('button', { name: 'Ajouter', exact: true }).click();
       const ajoute = gestionApp.getByRole('button', { name: /Flux ajouté pour la recette/ });
       await expect(ajoute).toBeVisible();
-      assert.ok(moteur.reglages().sources.some((s) => s.titre === 'Flux ajouté pour la recette'));
+      assert.ok(relire().reglages().sources.some((s) => s.titre === 'Flux ajouté pour la recette'));
       await ajoute.click();
       await gestionApp.getByRole('button', { name: 'Ne plus suivre' }).click();
       await gestionApp.getByRole('dialog').getByRole('button', { name: 'Ne plus suivre' }).click();
       await expect(ajoute).toHaveCount(0);
-      assert.equal(moteur.reglages().sources.length, 2);
+      assert.equal(relire().reglages().sources.length, 2);
       await rubriques();
       await accueillir();
       await expect(app.getByRole('heading', { name: 'Aujourd’hui' })).toBeVisible();

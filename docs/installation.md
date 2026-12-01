@@ -82,6 +82,8 @@ Pour une supervision Docker facultative, utiliser la socket d’un proxy qui lim
 
 La [référence des variables d’environnement](variables-environnement.md) indique leur portée et leurs valeurs par défaut. L’image et les intégrations disponibles dépendent des modules livrés dans la copie du dépôt.
 
+Les abonnements et vues d’Actualités sont repris lors de la réactivation du module. Les articles et l’historique sont récupérables avec la sauvegarde du volume.
+
 ## Pont Philips Hue en HTTPS
 
 Définir `HUE_URL` avec l’adresse HTTPS locale du pont et garder la clé d’application dans le coffre. Pour un certificat reconnu, le portail vérifie la chaîne de confiance et le nom du pont. Avec une autorité privée déjà approuvée, monter le fichier PEM en lecture seule et déclarer `HUE_CA_FICHIER`. Pour une connexion par IP, `HUE_NOM_TLS` indique le nom certifié du pont.

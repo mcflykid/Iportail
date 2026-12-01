@@ -7,6 +7,7 @@ import { Duplex } from 'node:stream';
 import test from 'node:test';
 import { creerApplication } from './serveur-fixture.mjs';
 import { creerMoteur, telechargerFlux } from '../server/actualites/index.js';
+import { creerCoffre } from '../server/prive/coffre.js';
 
 const route = '/admin/api/prive/actualites/import-opml/';
 const limite = 512 * 1024;
@@ -21,7 +22,8 @@ async function http(serveur, chemin, { session, origine = 'http://localhost', cs
   const fin = once(socket, 'finish');
   serveur.emit('connection', socket);
   const octets = Buffer.from(corps);
-  const entetes = [`${methode} ${route + chemin} HTTP/1.1`, 'Host: localhost', 'Connection: close',
+  const cible = chemin.startsWith('/') ? chemin : route + chemin;
+  const entetes = [`${methode} ${cible} HTTP/1.1`, 'Host: localhost', 'Connection: close',
     'Content-Type: ' + type, morcele ? 'Transfer-Encoding: chunked' : 'Content-Length: ' + octets.length];
   if (origine) entetes.push('Origin: ' + origine);
   if (csrf) entetes.push('X-CSRF: ' + csrf);
@@ -92,10 +94,11 @@ test('l’aperçu est hors réseau et la confirmation de lot est privée, expira
   }) };
   const { app, connecter, dossier } = installer(t, options);
   const session = connecter(), autre = connecter();
-  const moteur = creerMoteur({ dossier, ...options });
+  const moteurHistorique = creerMoteur({ dossier, ...options });
   const url = 'https://journal.example/rss?edition=exemple';
   const urlNouvelle = 'https://article.example/rss?token=valeur-exemple';
-  moteur.abonner([{ url, titre: 'Original', categorie: 'Rubrique initiale' }]);
+  moteurHistorique.abonner([{ url, titre: 'Original', categorie: 'Rubrique initiale' }]);
+  const moteur = () => creerMoteur({ dossier, coffre: creerCoffre({ dossier, env: {} }), ...options });
   const corps = opml('<outline text="Culture &amp; société">' + flux('Déjà présent', url) +
     flux('Nouveau valeur-exemple ' + urlNouvelle, urlNouvelle) + flux('Copie', urlNouvelle + '#copie') +
     flux('Hôte à vérifier par le collecteur', 'https://intranet.example/rss') + '</outline>');
@@ -113,7 +116,7 @@ test('l’aperçu est hors réseau et la confirmation de lot est privée, expira
   ]);
   assert.equal(premier.doublonsDocument, 1);
   assert.deepEqual(hostnames, []);
-  assert.equal(moteur.reglages().sources.length, 1);
+  assert.equal(moteur().reglages().sources.length, 1);
   assert.equal((await confirmer(premier.lot, { session: autre })).statut, 400);
   assert.equal((await confirmer(premier.lot, { csrf: null })).statut, 403);
   assert.equal((await confirmer(premier.lot, { origine: null })).statut, 403);
@@ -124,17 +127,17 @@ test('l’aperçu est hors réseau et la confirmation de lot est privée, expira
   const resultat = await confirmer(lot);
   assert.equal(resultat.statut, 200);
   assert.deepEqual(JSON.parse(resultat.texte), { ajoutes: 2 });
-  assert.equal(moteur.reglages().sources.length, 3);
-  assert.equal(moteur.reglages().sources.find((s) => s.url === url).titre, 'Original');
-  assert.equal(moteur.reglages().sources.find((s) => s.url === urlNouvelle).titre, 'Nouveau');
-  assert.equal(moteur.reglages().sources.find((s) => s.url === url).visible, true);
-  assert.ok(moteur.reglages().sources.filter((s) => s.url !== url).every((s) => !s.visible));
+  assert.equal(moteur().reglages().sources.length, 3);
+  assert.equal(moteur().reglages().sources.find((s) => s.url === url).titre, 'Original');
+  assert.equal(moteur().reglages().sources.find((s) => s.url === urlNouvelle).titre, 'Nouveau');
+  assert.equal(moteur().reglages().sources.find((s) => s.url === url).visible, true);
+  assert.ok(moteur().reglages().sources.filter((s) => s.url !== url).every((s) => !s.visible));
   assert.equal((await confirmer(lot)).statut, 400);
   assert.deepEqual(hostnames, []);
-  await moteur.collecter();
+  await moteur().collecter();
   assert.ok(hostnames.includes('intranet.example'));
   assert.ok(!requetes.includes('intranet.example'));
-  assert.ok(moteur.reglages().sources.find((s) => s.titre === 'Hôte à vérifier par le collecteur').echec);
+  assert.ok(moteur().reglages().sources.find((s) => s.titre === 'Hôte à vérifier par le collecteur').echec);
 });
 
 test('la confirmation vérifie les places disponibles et applique le lot dans une transaction', async (t) => {
@@ -148,8 +151,11 @@ test('la confirmation vérifie les places disponibles et applique le lot dans un
   const { lot } = JSON.parse((await http(app.admin, 'apercu', { session, corps })).texte);
   const confirmer = () => http(app.admin, 'confirmer', { session, type: 'application/json', corps: JSON.stringify({ lot }) });
   assert.equal((await confirmer()).statut, 409);
-  assert.equal(moteur.reglages().sources.length, 99);
-  moteur.supprimer(moteur.reglages().sources[0].id);
+  const relire = () => creerMoteur({ dossier, coffre: creerCoffre({ dossier, env: {} }) }).reglages().sources;
+  assert.equal(relire().length, 99);
+  const retire = await http(app.admin, '/admin/api/prive/actualites/sources/' + relire()[0].id + '/supprimer',
+    { session, corps: '{}', type: 'application/json' });
+  assert.equal(retire.statut, 200);
   assert.deepEqual(JSON.parse((await confirmer()).texte), { ajoutes: 2 });
-  assert.equal(moteur.reglages().sources.length, 100);
+  assert.equal(relire().length, 100);
 });
