@@ -3,6 +3,8 @@ import { promisify } from 'node:util';
 import { lstatSync } from 'node:fs';
 import { cheminsDonnees } from '../chemins-donnees.js';
 import { cheminHistoriqueFichiers } from './fichiers-coffre.js';
+import { abonnementsHistoriquesEnConflit, CLE_ABONNEMENTS } from './actualites-coffre.js';
+import { catalogueHistoriqueEnConflit, CLE_CATALOGUE } from './catalogue-coffre.js';
 import { MAX_VALEURS_HORS_COMPTE, REGLAGES_PRIVES_COFFRE } from './coffre.js';
 import { CLE_COMPTE_ADMIN, lireCompteEncode } from './compte-coffre.js';
 import { ACCES, adresseValide, VARIABLES_SALONS_DISCORD } from './acces.js';
@@ -142,6 +144,11 @@ export function creerPortabiliteCoffre(coffre, env, { dossier, compteHistorique 
       }
       const fichierHistorique = cheminHistoriqueFichiers(chemins, nom);
       if (fichierHistorique && lstatSync(fichierHistorique, { throwIfNoEntry: false })) { conflits.push(nom); continue; }
+      if (chemins && ((nom === CLE_ABONNEMENTS && abonnementsHistoriquesEnConflit(dossier, chemins.actualitesBase, valeur)) ||
+          (nom === CLE_CATALOGUE && catalogueHistoriqueEnConflit(dossier, chemins.catalogueModules, valeur)))) {
+        conflits.push(nom);
+        continue;
+      }
       const precedente = lire(nom);
       const historique = coffre.lireReglageHistorique?.(nom);
       if (historique !== undefined && historique !== valeur) {
@@ -173,6 +180,10 @@ export function creerPortabiliteCoffre(coffre, env, { dossier, compteHistorique 
       const noms = coffre.noms().sort().filter(nom => transportable(nom) && coffre.nomValide(nom) &&
         (nom !== CLE_COMPTE_ADMIN || inclureCompte) && !REGLAGES_PRIVES_COFFRE[nom]?.estDefaut?.(coffre.lire(nom)));
       const valeurs = Object.fromEntries(noms.map(nom => [nom, coffre.lire(nom)]));
+      for (const nom of noms.filter(nom => CAMERA.test(nom))) {
+        try { adresseRtsp(valeurs[nom]); }
+        catch { throw erreur('Un flux caméra est invalide. Vérifiez son adresse RTSP ou RTSPS avant l’export.'); }
+      }
       return { archive: await chiffrer({ valeurs, destinations: origines(valeurs, lire) }, phrase), nombre: noms.length };
     },
     async apercu(archive, phrase, secret) {

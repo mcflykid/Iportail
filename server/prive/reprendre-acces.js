@@ -29,6 +29,13 @@ function lireFichierConfigure(chemin, limite) {
   finally { if (fd !== undefined) closeSync(fd); }
 }
 
+function compacterAdressesAiDot(valeur) {
+  try {
+    const adresses = JSON.parse(valeur);
+    return adresses && typeof adresses === 'object' && !Array.isArray(adresses) ? JSON.stringify(adresses) : '';
+  } catch { return ''; }
+}
+
 export function reprendreAccesServeur(coffre, env) {
   const flux = Object.keys(env).map(nom => nom.replace(/_FILE$/, '')).filter(nom => FLUX.test(nom));
   let repris = 0;
@@ -36,7 +43,10 @@ export function reprendreAccesServeur(coffre, env) {
     if (coffre.existe(nom)) continue;
     const limite = limiteValeurCoffre(nom);
     const brut = env[nom] || (env[nom + '_FILE'] && lireFichierConfigure(env[nom + '_FILE'], limite * 4 + 8));
-    const valeur = typeof brut === 'string' ? brut.trim() : '';
+    let valeur = typeof brut === 'string' ? brut.trim() : '';
+    if (nom === 'AIDOT_ADRESSES' && /[\r\n\t]/.test(valeur) && valeur.length <= limite * 4 + 8) {
+      valeur = compacterAdressesAiDot(valeur);
+    }
     if (!valeur || valeur.length > limite) continue;
     try { coffre.ecrire(nom, valeur); repris++; } catch { /* La configuration du serveur reste disponible. */ }
   }
