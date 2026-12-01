@@ -16,7 +16,7 @@
 - Plafond disque : 10 000 lignes (déclencheur), au lieu de 200.
 - Types de sécurité non effaçables : `SOURCES_NOTIFICATIONS.securite.types`.
 - Route `GET /admin/api/prive/notifications/non-lues` → `{ "nonLues": <entier> }`, session réelle, `Cache-Control: no-store`, 404 en rôle public, 405 hors GET.
-- Données fictives, aucune IP du plan 192.168.0.x.
+- Données fictives uniquement (adresses de documentation).
 
 ## Points de relecture
 
