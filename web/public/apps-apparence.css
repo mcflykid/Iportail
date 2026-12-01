@@ -52,7 +52,7 @@ html body :is(.maison-fenetre, .actualites-fenetre, .cal-fenetre,
   --fb-surface: #fff;
   --fb-encre: #1c1c1e;
   --fb-secondaire: #636366;
-  --fb-accent: #007aff;
+  --fb-accent: #af2436;
   --fb-filet: rgb(60 60 67 / 18%);
 
   --hp-fond: #f2f2f7;
@@ -113,7 +113,7 @@ html body.sombre :is(.maison-fenetre, .actualites-fenetre, .cal-fenetre,
   --fb-surface: #2c2c2e;
   --fb-encre: #f5f5f7;
   --fb-secondaire: #aeaeb2;
-  --fb-accent: #0a84ff;
+  --fb-accent: #ff9aa7;
   --fb-filet: rgb(84 84 88 / 65%);
 
   --hp-fond: #1c1c1e;

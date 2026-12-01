@@ -1,13 +1,13 @@
 .freebox-fenetre {
   --fb-fond: #f2f2f7; --fb-surface: #fff; --fb-encre: #1c1c1e; --fb-secondaire: #595962;
-  --fb-accent: #0064c8; --fb-filet: color-mix(in srgb, var(--fb-encre) 14%, transparent);
+  --fb-accent: #af2436; --fb-filet: color-mix(in srgb, var(--fb-encre) 14%, transparent);
   position: fixed; inset: 0; margin: auto; width: min(1060px, 96vw); height: min(800px, 94dvh);
   max-width: 100%; max-height: 100%; box-sizing: border-box; padding: 0; overflow: clip;
   container: freebox / size; background: var(--fb-fond); color: var(--fb-encre);
   border: 1px solid var(--fb-filet); border-radius: 22px; box-shadow: 0 16px 56px #0003;
   font: 15px/1.35 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
 }
-body.sombre .freebox-fenetre { --fb-fond: #18181a; --fb-surface: #262628; --fb-encre: #f5f5f7; --fb-secondaire: #b5b5be; --fb-accent: #75baff; color-scheme: dark; }
+body.sombre .freebox-fenetre { --fb-fond: #18181a; --fb-surface: #262628; --fb-encre: #f5f5f7; --fb-secondaire: #b5b5be; --fb-accent: #ff9aa7; color-scheme: dark; }
 .freebox-fenetre::backdrop { background: #10131c66; }
 .freebox-fenetre[open] { display: flex; flex-direction: column; }
 .freebox-fenetre [hidden] { display: none !important; }
@@ -23,7 +23,7 @@ body.sombre .freebox-fenetre { --fb-fond: #18181a; --fb-surface: #262628; --fb-e
 .freebox-onglets { display: flex; flex-direction: column; gap: 2px; padding: 18px 10px; border-right: 1px solid var(--fb-filet); background: color-mix(in srgb, var(--fb-surface) 40%, var(--fb-fond)); }
 .freebox-onglets button { border: 0; display: flex; align-items: center; gap: 10px; border-radius: 22px; background: transparent; color: inherit; padding: 0 14px; text-align: start; }
 .freebox-onglets svg { width: 19px; height: 19px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.freebox-onglets button[aria-selected=true] { color: white; background: #0064c8; font-weight: 650; }
+.freebox-onglets button[aria-selected=true] { color: var(--fb-surface); background: var(--fb-accent); font-weight: 650; }
 .freebox-app-contenu { box-sizing: border-box; display: grid; grid-template-rows: auto minmax(0,1fr); gap: 10px; min-height: 0; min-width: 0; padding: clamp(12px, 3cqi, 32px); }
 .freebox-app-contenu h2 { margin: 0; font-size: clamp(23px, 3.2cqi, 33px); line-height: 1.12; letter-spacing: -.035em; }
 .freebox-sous-panneau { display: grid; grid-template-rows: auto minmax(0,1fr) auto; gap: 10px; min-height: 0; min-width: 0; }
@@ -83,11 +83,11 @@ body.sombre .freebox-fenetre { --fb-fond: #18181a; --fb-surface: #262628; --fb-e
 /* Rubrique Réseau : topologie, filtres et fiches (reprise de l’ancienne page Réseau de Réglages). */
 .freebox-reseau-zone { min-height: 0; min-width: 0; overflow: auto; overscroll-behavior: contain; container: fbr / inline-size; }
 .fbr {
-  --fbr-cuivre: #a05624; --fbr-radio: #1d679f; --fbr-switch: #7550a1; --fbr-actif: #1c704c;
+  --fbr-cuivre: var(--fb-accent); --fbr-radio: #1d679f; --fbr-switch: #7550a1; --fbr-actif: #1c704c;
   --fbr-trait: color-mix(in srgb, var(--fb-encre) 14%, transparent);
   display: grid; gap: 12px; min-width: 0; padding-bottom: 8px;
 }
-body.sombre .fbr { --fbr-cuivre: #e7a877; --fbr-radio: #83c6fb; --fbr-switch: #c4a7f4; --fbr-actif: #84dbb3; }
+body.sombre .fbr { --fbr-radio: #83c6fb; --fbr-switch: #c4a7f4; --fbr-actif: #84dbb3; }
 .fbr small { display: block; color: var(--fb-secondaire); font-size: .82em; }
 .fbr-liste, .fbr-fiche-page { display: grid; gap: 12px; min-width: 0; }
 .fbr-resume { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 2fr); background: var(--fb-surface); border-radius: 16px; overflow: hidden; }
@@ -181,6 +181,7 @@ body.sombre .fbr { --fbr-cuivre: #e7a877; --fbr-radio: #83c6fb; --fbr-switch: #c
 .fbr-carte .fbr-arbre > li::before, .fbr-carte .fbr-arbre > li::after { border-color: color-mix(in srgb, var(--seg, var(--fbr-trait)) 55%, transparent); }
 .fbr-port, .fbr-groupe { display: flex; align-items: baseline; gap: 8px; min-height: 40px; padding: 6px 10px; align-content: center; flex-wrap: wrap; border-radius: 10px; border: 1px dashed var(--fbr-trait); color: var(--fb-secondaire); font-size: .92em; }
 .fbr-port strong { color: var(--fb-encre); font-weight: 600; }
+.fbr-agregation { border-color: var(--fb-accent); border-style: solid; overflow-wrap: anywhere; }
 .fbr-port small { display: inline; }
 .fbr-port-libre { opacity: .7; }
 .fbr-carte .fbr-noeud { width: 100%; box-sizing: border-box; }

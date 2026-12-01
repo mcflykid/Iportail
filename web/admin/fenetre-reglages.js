@@ -363,7 +363,7 @@ export function creerFenetre(ctx) {
       const visibles = champs.filter((champ) => champ.secret ? champ.etat !== 'absent' : champ.valeur);
       const texte = (champ) => champ.secret
         ? (champ.etat !== 'absent' ? (reveler ? cles[champ.id] ?? '(fichier secret du serveur)' : '••••••••') : null)
-        : champ.valeur ? (reveler ? champ.valeur : '••••••••') : null;
+        : champ.valeur ? (reveler ? champ.choix?.find(([id]) => id === champ.valeur)?.[1] ?? champ.valeur : '••••••••') : null;
       const boutons = champs.map((champ) => ligne({
         titre: champ.libelle, valeur: ETATS_ACCES[champ.etat], sousTitre: texte(champ),
         chevron: true, onclick: () => modifierAcces(service, champ, afficherChamps, champs),
@@ -384,7 +384,7 @@ export function creerFenetre(ctx) {
         }) }));
       const test = champs.length ? groupe(null, [ligne({ titre: 'Tester la connexion', onclick: () => void tester() })], resultatTest) : null;
       zone.replaceChildren(...(champs.length ? [groupe('Accès à l’API', boutons, 'Ces accès sont enregistrés dans le coffre du serveur. Modifier ou effacer une clé demande le mot de passe administrateur.'), test] : []), droits);
-      if (focus) void tester();
+      if (focus && !champs.find(c => c.id === focus)?.cablage) void tester();
       if (focus) boutons[champs.findIndex(({ id }) => id === focus) + (visibles.length ? 1 : 0)]?.focus({ preventScroll: true });
     };
     async function charger() {

@@ -46,10 +46,14 @@ const reponses = {
   '/admin/api/prive/serveur/freebox': { ...resume, complements: { ports: resume.ports } },
   '/admin/api/prive/freebox/details': details,
   '/admin/api/prive/appareil/freebox': { nom: 'Freebox Delta', etat: 'En ligne' },
+  '/admin/api/prive/reseau': { configure: true, appareils: [], compteurs: { enLigne: 0, horsLigne: 0, nouveaux: 0 } },
 };
 const fichiers = new Map([
   ['/app/modules/freebox/freebox.js', lire('modules/freebox/portail/freebox.js')],
   ['/app/modules/freebox/freebox.css', lire('modules/freebox/portail/freebox.css')],
+  ['/app/modules/freebox/reseau.js', lire('modules/freebox/portail/reseau.js')],
+  ['/app/connexion.js', lire('web/public/connexion.js')],
+  ['/app/contexte-app.js', lire('web/public/contexte-app.js')],
 ]);
 const scriptCommun = `
 export function el(tag, attrs = {}, ...children) {
@@ -70,6 +74,7 @@ export function svg(tag, attrs = {}, ...children) {
   node.append(...children.flat().filter(Boolean));
   return node;
 }
+export function lienSur(url) { return url; }
 export async function jsonGet(path) {
   const response = await fetch(path + (location.search.includes('offline') ? '?offline=1' : ''), { headers: { Accept: 'application/json' } });
   if (!response.ok) throw new Error('HTTP ' + response.status);
@@ -80,7 +85,8 @@ const serveur = createServer((req, res) => {
   if (req.url === '/' || req.url.startsWith('/?')) {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     const url = new URL(req.url, 'http://localhost');
-    return res.end(`<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Freebox module test</title><style>body{font-family:system-ui,sans-serif;margin:0}</style><body class="session-ouverte"><script type="module">
+    return res.end(`<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Freebox module test</title><style>body{font-family:system-ui,sans-serif;margin:0}</style><body class="session-ouverte"><output id="resultat">En attente</output><script type="module">
+      try {
       const module = await import('/app/modules/freebox/freebox.js');
       const dialogue = await module.ouvrirFreebox();
       const erreurs = [];
@@ -99,7 +105,7 @@ const serveur = createServer((req, res) => {
         wiFi.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
         verifie([...ongletsPrincipaux].find((bouton) => bouton.getAttribute('aria-selected') === 'true').textContent === 'Appels', 'navigation principale clavier');
         verifie([...ongletsPrincipaux].every((bouton) => parseFloat(getComputedStyle(bouton).minHeight) >= 44), 'cibles tactiles principales');
-        for (const [onglet, attendu] of [['Wi-Fi', 'Borne 1'], ['Appels', 'Contact fictif'], ['DHCP', '192.0.2.10'], ['Redirections', '192.0.2.8:80'], ['Maison', 'Désarmée']]) {
+        for (const [onglet, attendu] of [['Réseau', 'En ligne'], ['Wi-Fi', 'Borne 1'], ['Appels', 'Contact fictif'], ['DHCP', '192.0.2.10'], ['Redirections', '192.0.2.8:80'], ['Maison', 'Désarmée']]) {
           [...ongletsPrincipaux].forEach((bouton) => { if (bouton.textContent === onglet) bouton.click(); });
           verifie(dialogue.querySelector('[role=tabpanel]').textContent.includes(attendu), 'onglet ' + onglet);
         }
@@ -140,11 +146,15 @@ const serveur = createServer((req, res) => {
         }
         verifie([...zone.querySelectorAll('tr:not([hidden])')].some(r => r.textContent.includes('Dernier appel')), 'dernière ligne accessible');
         verifie(dialogue.scrollHeight <= dialogue.clientHeight + 1 && dialogue.scrollWidth <= dialogue.clientWidth + 1, 'fenêtre sans défilement');
-        verifie(dialogue.querySelector('.freebox-onglets').scrollWidth <= dialogue.querySelector('.freebox-onglets').clientWidth + 1, 'rubriques accessibles sans débordement');
+        const navigation = dialogue.querySelector('.freebox-onglets');
+        const limitesNavigation = navigation.getBoundingClientRect();
+        const actif = navigation.querySelector('[aria-selected=true]').getBoundingClientRect();
+        verifie(actif.left >= limitesNavigation.left - 1 && actif.right <= limitesNavigation.right + 1, 'rubrique active visible');
         const barreSousVues = dialogue.querySelector('.freebox-barre-sous-vues');
         if (barreSousVues) verifie(barreSousVues.scrollWidth <= barreSousVues.clientWidth + 1, 'sous-vues sans débordement');
         const bordDialogue = dialogue.getBoundingClientRect();
         const debordements = [...dialogue.querySelectorAll('button,nav,section,table,span,h2,header')].flatMap(e => {
+          if (e.closest('.freebox-onglets button') && getComputedStyle(navigation).overflowX === 'auto') return [];
           const r = e.getBoundingClientRect();
           return getComputedStyle(e).display !== 'none' && e.getClientRects().length && (r.left < -1 || r.right > innerWidth + 1)
             ? [e.tagName + '.' + String(e.className).replaceAll(' ', '.') + ': ' + Math.round(r.left) + '–' + Math.round(r.right)] : [];
@@ -162,7 +172,8 @@ const serveur = createServer((req, res) => {
       }
       document.activeElement.blur();
       document.querySelector('#resultat').textContent = erreurs.length ? JSON.stringify(erreurs) : 'OK';
-    </script><output id="resultat">En attente</output></body></html>`);
+      } catch (e) { document.querySelector('#resultat').textContent = e.stack || String(e); }
+    </script></body></html>`);
   }
   if (req.url.startsWith('/admin/api/prive/')) {
     const url = new URL(req.url, 'http://localhost');
@@ -198,14 +209,13 @@ try {
         `--window-size=${largeur},${hauteur}`, '--virtual-time-budget=1500', ...capture, '--dump-dom', adresse],
       { encoding: 'utf8', timeout: 20_000, maxBuffer: 4 * 1024 * 1024 }));
     } catch (erreur) { throw new Error(`${erreur.message}\nDOM: ${erreur.stdout ?? ''}\nChrome: ${erreur.stderr ?? ''}`); }
-    assert.match(rendu, /<output id="resultat">OK<\/output>/, `${largeur}×${hauteur}: ${rendu.match(/<output id="resultat">(.*?)<\/output>/s)?.[1]}`);
+    assert.equal(rendu.match(/<output id="resultat">(.*?)<\/output>/s)?.[1], 'OK', `${largeur}×${hauteur}`);
   }
   const { stdout: renduIndisponible } = await executer(chrome, ['--headless', '--no-sandbox', '--disable-gpu', '--disable-breakpad', '--disable-crash-reporter', '--disable-background-networking', '--disable-dev-shm-usage',
     '--window-size=430,932', '--virtual-time-budget=1500', '--dump-dom', adresse + '?offline=1'],
   { encoding: 'utf8', timeout: 20_000, maxBuffer: 4 * 1024 * 1024 });
-  assert.match(renduIndisponible, /<output id="resultat">OK<\/output>/,
-    `erreur explicite: ${renduIndisponible.match(/<output id="resultat">(.*?)<\/output>/s)?.[1]}`);
-  console.log('Freebox · six rubriques, 53 appels accessibles par pages, cinq formats, clair/sombre et état indisponible.');
+  assert.equal(renduIndisponible.match(/<output id="resultat">(.*?)<\/output>/s)?.[1], 'OK', 'erreur explicite');
+  console.log('Freebox · sept rubriques, 53 appels accessibles par pages, cinq formats, clair/sombre et état indisponible.');
 } finally {
   await new Promise((resolve) => serveur.close(resolve));
 }

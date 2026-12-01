@@ -5,7 +5,7 @@ import { creerAvatars } from './avatars.js';
 import { creerScenes } from './scenes.js';
 import { APPAREILS_RICHES, presenterAppareil, texteAppareil } from './appareils-riches.js';
 import { creerEnedis, creerPlanificateurEnedis, demoEnedis } from './enedis.js';
-import { lirePortsNetgear, profilsReseau } from './reseau-topologie.js';
+import { construireReseau, lirePortsNetgear, profilsReseau } from './reseau-topologie.js';
 import { creerLecteurInterfacesDsm } from './synology-native.js';
 import { presenterReseau, DEMO_RESEAU } from './reseau-natif.js';
 import { creerCarteNexus, lireCarteSynology, lireCarteFreebox, demoServeur } from './serveurs.js';
@@ -165,27 +165,52 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
     }
     return freeboxNative;
   }
-  let dsmReseau;
+  let topologieNatif;
+  async function releverTopologie(freebox, lireInterfaces) {
+    const [donnees, interfacesNas, portsSwitch] = await Promise.all([
+      freebox.lireTopologie(), lireInterfaces?.().catch(() => null), lirePortsNetgear(env.NETGEAR_PORTS_URL, appelerNatif),
+    ]);
+    return { ...donnees, interfacesNas, portsSwitch, portAmontNetgear: env.NETGEAR_PORT_AMONT_FREEBOX, alias: env.RESEAU_ALIAS,
+      filairesViaNetgear: env.RESEAU_FILAIRES_VIA_NETGEAR === '1', portsAgregationNas: env.RESEAU_PORTS_AGREGATION_NAS,
+      profils: profilsReseau(env, nomsCameras(env), configurationAiDot(coffre)?.adresses ?? adressesAiDot()) };
+  }
   async function lireTopologieNatif() {
     const freebox = obtenirFreebox();
     if (!freebox) return null;
-    if (dsmReseau?.version !== freeboxVersion) {
+    if (topologieNatif?.freebox !== freebox) {
       let lire = null;
       try { lire = creerLecteurInterfacesDsm(env, appelerHttp); } catch { /* DSM optionnel. */ }
-      dsmReseau = { version: freeboxVersion, lire: memoriser(lire, 300_000, () => {}) };
+      const lireInterfaces = memoriser(lire, 300_000, () => {});
+      topologieNatif = { freebox, lire: memoriser(() => releverTopologie(freebox, lireInterfaces), 10_000, () => {}) };
     }
-    const [donnees, interfacesNas, portsSwitch] = await Promise.all([
-      freebox.lireTopologie(), dsmReseau.lire?.().catch(() => null), lirePortsNetgear(env.NETGEAR_PORTS_URL, appelerNatif),
-    ]);
-    return { ...donnees, interfacesNas, portsSwitch, portAmontNetgear: env.NETGEAR_PORT_AMONT_FREEBOX, alias: env.RESEAU_ALIAS,
-      profils: profilsReseau(env, nomsCameras(env), configurationAiDot(coffre)?.adresses ?? adressesAiDot()) };
+    return topologieNatif.lire();
+  }
+  async function lireAppareilsFreebox() {
+    if (!env.SYNOLOGY_URL && env.RESEAU_FILAIRES_VIA_NETGEAR !== '1' && !env.NETGEAR_PORT_AMONT_FREEBOX) return null;
+    try {
+      const donnees = await lireTopologieNatif();
+      return donnees && construireReseau(donnees).appareils.filter(a => !a.infrastructure && a.etat === 'en-ligne');
+    } catch { return null; }
   }
   function adressesAiDot() {
     try { return env.AIDOT_ADRESSES?.length <= 16_384 ? JSON.parse(env.AIDOT_ADRESSES) : null; }
     catch { return null; }
   }
   const appareilsConnectes = {
-    freebox: () => obtenirFreebox()?.valeurs,
+    freebox: () => {
+      const fbx = obtenirFreebox();
+      if (!fbx) return null;
+      return async () => {
+        const [valeurs, appareils] = await Promise.all([fbx.valeurs(), lireAppareilsFreebox()]);
+        if (!appareils) return valeurs;
+        const mesures = valeurs.filter(([nom]) => nom !== 'Appareils' && nom !== 'Appareils actifs');
+        mesures.push(['Appareils', appareils.length]);
+        if (appareils.length) mesures.push(['Appareils actifs', appareils.slice(0, 160).map(({ nom, descendant, montant }) => ({
+          nom, ...(descendant === null ? {} : { descendant }), ...(montant === null ? {} : { montant }),
+        }))]);
+        return mesures;
+      };
+    },
     imprimante: () => creerImprimanteIPP(env, appelerNatif, Date.now,
       { fichier: dossierDonnees ? join(dossierDonnees, 'imprimante-encre.json') : undefined }),
     playstation: () => {
@@ -313,7 +338,12 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
     ['synology', memoriser(async () => await supervision(fabriqueSynology) ?? demoServeur('synology'), 15_000, () => {})],
     ['freebox', memoriser(async () => {
       const fbx = obtenirFreebox();
-      return fbx ? lireCarteFreebox(fbx.lire, Date.now(), fbx.lireHotes) : demoServeur('freebox');
+      return fbx ? lireCarteFreebox(fbx.lire, Date.now(), async () => {
+        const appareils = await lireAppareilsFreebox();
+        return appareils ? appareils.map(a => ({
+          active: true, access: a.lien === 'netgear' ? 'ethernet' : a.lien,
+        })) : fbx.lireHotes();
+      }) : demoServeur('freebox');
     }, 15_000, () => {})],
   ]);
   let lecturesAppareils;

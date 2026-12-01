@@ -7,6 +7,7 @@ import { familleAdresseAppleTv, portAppleTv } from './sources/appletv-native.js'
 import { lireIdentifiants } from './sources/appletv-hap.js';
 
 import { adressePlayerValide, codePlayerValide } from './sources/freebox-player.js';
+import { lirePortsAgregation } from './sources/freebox-complements.js';
 import { clientIdValide, clientSecretValide, heuresCreusesValides, jetonValide, pdlValide, prixValide } from './sources/enedis.js';
 
 const url = (variable) => ({ id: 'url', libelle: 'Adresse du service', variable, secret: false });
@@ -26,6 +27,12 @@ export const ACCES = Object.freeze({
   seerr: [url('SEERR_URL'), secret('cle', 'Clé d’API', 'SEERR_API_KEY')],
   posterizarr: [url('POSTERIZARR_URL'), secret('cle', 'Clé d’API', 'POSTERIZARR_API_KEY')],
   freebox: [url('FREEBOX_URL'), parametre('appid', 'Identifiant d’application (avancé)', 'FREEBOX_APP_ID'), secret('alias', 'Alias réseau (JSON)', 'RESEAU_ALIAS'),
+    { ...parametre('port-netgear', 'Port Freebox du switch Netgear', 'NETGEAR_PORT_AMONT_FREEBOX'), facultatif: true, cablage: true,
+      choix: Array.from({ length: 8 }, (_, i) => [String(i + 1), 'Port ' + (i + 1)]) },
+    { ...parametre('ports-agregation', 'Ports Freebox du NAS agrégé (séparés par une virgule)', 'RESEAU_PORTS_AGREGATION_NAS'),
+      facultatif: true, cablage: true, longueurMax: 16 },
+    { ...parametre('filaires-netgear', 'Autres appareils filaires derrière le Netgear', 'RESEAU_FILAIRES_VIA_NETGEAR'),
+      facultatif: true, cablage: true, choix: [['1', 'Oui'], ['0', 'Non']] },
     { ...secret('adresse-player', 'Adresse IP locale du Player', 'FREEBOX_PLAYER_ADRESSE'), facultatif: true },
     { ...secret('code-player', 'Code de télécommande réseau du Player', 'FREEBOX_PLAYER_CODE'), facultatif: true, longueurMax: 8 }],
   imprimante: [url('IMPRIMANTE_URL')],
@@ -89,6 +96,7 @@ export function creerAcces({ coffre, env = process.env }) {
     return {
       id: c.id, libelle: c.libelle, secret: c.secret,
       ...(c.choix ? { choix: c.choix } : {}),
+      ...(c.cablage ? { cablage: true } : {}),
       ...(c.facultatif ? { facultatif: true } : {}),
       ...(c.longueurMax ? { longueurMax: c.longueurMax } : {}),
       etat: dansCoffre ? 'coffre' : serveur ? 'serveur' : 'absent',
@@ -133,7 +141,12 @@ export function creerAcces({ coffre, env = process.env }) {
         if (['ENEDIS_PRIX_HC', 'ENEDIS_PRIX_HP', 'ENEDIS_ABONNEMENT'].includes(d.variable) && !prixValide(valeur)) throw Object.assign(new Error('Prix invalide (ex. 0,2142).'), { statut: 400 });
         if (d.variable === 'ENEDIS_HEURES_CREUSES' && !heuresCreusesValides(valeur.trim())) throw Object.assign(new Error('Heures creuses invalides (ex. 22:00-06:00).'), { statut: 400 });
         if (d.variable === 'PSN_NPSSO' && !/^[A-Za-z0-9_-]{64}$/.test(valeur.trim())) throw Object.assign(new Error('Le jeton NPSSO doit contenir 64 caractères.'), { statut: 400 });
-        const v = valeur.trim();
+        let v = valeur.trim();
+        if (d.id === 'ports-agregation') {
+          const numeros = lirePortsAgregation(v);
+          if (!numeros.length) throw refus('Indiquez deux ports distincts de 1 à 8, séparés par une virgule.');
+          v = numeros.join(',');
+        }
         if ((d.variable === 'FREEBOX_PLAYER_ADRESSE' && !adressePlayerValide(v)) ||
             (d.variable === 'FREEBOX_PLAYER_CODE' && !codePlayerValide(v))) {
           throw Object.assign(new Error('Adresse IPv4 locale ou code réseau du Player invalide'), { statut: 400 });

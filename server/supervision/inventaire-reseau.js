@@ -64,7 +64,7 @@ export function creerInventaireReseau({ fichier, lireSources, coffre, reglages, 
         const absents = [];
         const historique = db.prepare('SELECT * FROM inventaire_reseau WHERE appareil IS NOT NULL ORDER BY releve DESC, id').all();
         for (const h of historique) {
-          if (ids.has(h.id)) continue;
+          if (ids.has(h.id) || topologie.idsAgreges.has(h.id)) continue;
           const ancien = JSON.parse(h.appareil);
           if (ancien.infrastructure) continue;
           // Si l’adresse d’un profil a déjà été vue, garder la fiche connue et ses préférences.

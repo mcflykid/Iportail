@@ -103,7 +103,8 @@ export function creerRubriqueReseau({ surFiche = () => {} } = {}) {
     const champNom = el('input', { type: 'text', maxlength: 80, autocomplete: 'off', value: a.nom, placeholder: 'Nom détecté', 'aria-label': 'Nom de l’appareil' });
     const interfaceTexte = [a.interfaceNas,
       a.lien === 'wifi' ? (a.bande ? 'Wi-Fi ' + a.bande + ' GHz' : 'Wi-Fi') : a.lien === 'netgear' ? 'Netgear GS308E' : a.lien === 'ethernet' ? 'Ethernet' : null,
-      Number.isInteger(a.portBox) ? 'Port Freebox ' + a.portBox : null,
+      a.portsBox?.length > 1 ? 'Ports ' + a.portsBox.join(' + ') + ' (agrégation)'
+        : Number.isInteger(a.portBox) && (a.lien !== 'netgear' || a.type === 'switch') ? 'Port Freebox ' + a.portBox : null,
       Number.isInteger(a.portSwitch) ? 'Port Netgear ' + a.portSwitch : null].filter(Boolean).join(' · ');
     const champs = [
       ['État', ETATS[a.etat]], ['Type', TYPES[a.type]], ['Adresse IP', a.ip], ['Adresse MAC', a.mac],
@@ -157,13 +158,14 @@ export function creerRubriqueReseau({ surFiche = () => {} } = {}) {
 
   function noeudCarte(n, parId) {
     const appareil = parId.get(n.appareil ?? n.id);
-    const sousArbre = (n.enfants ?? []).length ? liensCarte(n.enfants, parId) : null;
+    const enfants = (n.enfants ?? []).filter(e => n.portsDisponibles !== false || e.type !== 'port' || e.enfants?.length);
+    const sousArbre = enfants.length ? liensCarte(enfants, parId) : null;
     let corps;
     if (appareil) {
       corps = el('button', { classe: 'fbr-appareil fbr-noeud' + (n.type === 'switch' ? ' fbr-switch' : ''), type: 'button',
         'data-appareil-reseau': appareil.id, 'data-type': n.type, onclick: () => ouvrirFiche(appareil.id) },
       el('span', { classe: 'fbr-identite' }, el('strong', { texte: n.nom ?? appareil.nom }),
-        el('small', { texte: [n.type === 'switch' ? 'Switch' : null, n.ip ?? appareil.ip,
+        el('small', { texte: [n.type === 'switch' ? 'Switch' : null, n.portsDisponibles === false ? 'Ports non relevés' : null, n.ip ?? appareil.ip,
           mesureLien(n)].filter(Boolean).join(' · ') || TYPES[n.type] || 'Appareil' })),
       pastille(appareil), appareil.nouveau ? el('span', { classe: 'fbr-nouveau', texte: 'Nouveau' }) : null);
     } else if (n.type === 'port') {
@@ -171,7 +173,8 @@ export function creerRubriqueReseau({ surFiche = () => {} } = {}) {
       corps = el('span', { classe: 'fbr-port' + (libre ? ' fbr-port-libre' : ''), 'data-etat': n.etat },
         el('strong', { texte: n.nom }), el('small', { texte: libre ? 'Libre' : Number.isFinite(n.vitesse) ? n.vitesse + ' Mbit/s' : 'Actif' }));
     } else {
-      corps = el('span', { classe: 'fbr-groupe' }, el('strong', { texte: n.nom }));
+      corps = el('span', { classe: n.type === 'agregation' ? 'fbr-port fbr-agregation' : 'fbr-groupe' },
+        el('strong', { texte: n.nom }), n.portsDisponibles === false ? el('small', { texte: 'Ports non relevés' }) : null);
     }
     return el('li', { 'data-noeud': n.type }, corps, sousArbre);
   }

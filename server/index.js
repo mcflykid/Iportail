@@ -1300,7 +1300,9 @@ export function creerApplication(opts = {}) {
     // Accès aux services (adresse + clé) : l'interface écrit, elle ne relit jamais une clé (seulement son état).
     if (chemin === '/admin/api/prive/acces' && req.method === 'GET') {
       if (!acces) return repondreErreur(res, 404);
-      return repondreJson(res, 200, { services: acces.etat() }, { 'Cache-Control': 'no-store' });
+      const services = acces.etat();
+      if (!sessionReelle) services.freebox = services.freebox.filter(c => !c.cablage);
+      return repondreJson(res, 200, { services }, { 'Cache-Control': 'no-store' });
     }
     // Exporter le coffre (26/11/2026, idée validée du propriétaire) : toutes les valeurs du coffre au format .env, pour sa
     // sauvegarde personnelle. Mêmes garde-fous que « Afficher la clé » : session, CSRF, mot de passe ressaisi, limiteur, no-store.
@@ -1342,6 +1344,9 @@ export function creerApplication(opts = {}) {
       // Modifier ou effacer une CLÉ redemande le mot de passe (26/11/2026) ; adresses et réglages non secrets : la session suffit.
       const secrets = new Set((ACCES[accesService[1]] ?? []).filter((d) => d.secret).map((d) => d.id));
       const touches = [...Object.keys(c?.champs && typeof c.champs === 'object' ? c.champs : {}), ...(Array.isArray(c?.supprimer) ? c.supprimer : [])];
+      if (!sessionReelle && accesService[1] === 'freebox' && ACCES.freebox.some(d => d.cablage && touches.includes(d.id))) {
+        return repondreErreur(res, 401);
+      }
       if (!sansAuth && auth.configure() && touches.some((id) => secrets.has(id))) {
         const ok = await surCalcul(res, () => auth.verifierMotDePasse(c?.motDePasse));
         if (ok === undefined || res.writableEnded) return;
@@ -1350,7 +1355,7 @@ export function creerApplication(opts = {}) {
       try {
         const champs = acces.ecrire(accesService[1], c?.champs && typeof c.champs === 'object' && !Array.isArray(c.champs) ? c.champs : {}, c?.supprimer);
         journal('[admin] accès au service « ' + accesService[1] + ' » mis à jour');   // jamais de valeur dans le journal
-        return repondreJson(res, 200, { ok: true, champs }, { 'Cache-Control': 'no-store' });
+        return repondreJson(res, 200, { ok: true, champs: sessionReelle ? champs : champs.filter(c => !c.cablage) }, { 'Cache-Control': 'no-store' });
       } catch (e) {
         limiteurConnexion.echec('k:' + ip);                    // seules les demandes refusées comptent (5 par quart d'heure)
         return repondreJson(res, e.statut === 404 ? 404 : 400, { erreur: e.statut ? e.message : 'Valeur invalide.' });
