@@ -129,7 +129,7 @@ body[data-icones="sombre"].contraste :where(#pages) {
   --texte-secondaire: #dddde2;
   --filet-couleur: #8e8e93;
   --accent: #9ccaff;
-  --accent-plein: #0056b3;
+  --accent-plein: #0a6ed1;   /* même paire qu’en sombre : 5:1 avec le blanc, 3,4:1 avec la surface */
   --focus: #9ccaff;
 }
 
