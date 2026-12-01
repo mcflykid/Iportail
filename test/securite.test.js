@@ -195,7 +195,7 @@ test('validation : chevauchement, adresse, icône et références', () => {
   assert.equal(essai((d) => { d.widgets.meteo.config.lat = 999; }).ok, false, 'latitude absurde');
   const trop = essai((d) => { d.dock = ['plex', 'kavita', 'seerr', 'tautulli', 'qbittorrent', 'reglages']; });
   assert.equal(trop.ok, true, 'un dock trop long (ancien fichier) est raccourci, sans erreur');
-  assert.deepEqual(trop.disposition.dock, ['plex', 'kavita', 'seerr', 'tautulli', 'reglages'], 'dock limité à 4 icônes, Réglages en dernier');
+  assert.deepEqual(trop.disposition.dock, ['plex', 'kavita', 'seerr', 'tautulli', 'appstore', 'reglages'], 'dock limité à quatre apps ordinaires, avant les icônes fixes');
   assert.equal(essai((d) => { d.pages = []; }).ok, false, 'au moins une page');
 });
 

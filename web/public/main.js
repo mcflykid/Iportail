@@ -6,6 +6,7 @@ import { directionPage } from './navigation-clavier.js';
 import { el, svg, jsonGet } from './dom.js';
 import { $, appliquerFond, rendre, majPoints, pageCourante, allerPage } from './affichage.js';
 import { suivreDefilement } from './defilement.js';
+import { dockFixe } from './accueil-modele.js';
 import { installerRecherche } from './recherche.js';
 import { ouvrirReglagesVisiteur, reglagesVisiteur } from './reglages-visiteur.js';
 import { actualiserPastilles } from './pastilles-appareils.js';
@@ -105,6 +106,7 @@ function commandeDansWidget(e, bouton) {
   return Boolean(commande && commande !== bouton);
 }
 const autoriseAppPrivee = () => deverrouille && privees && !enEdition && !verrouillageEnCours;
+const autoriseAppStore = () => sessionPourCentres() && !enEdition && !verrouillageEnCours;
 const autoriseFiche = () => autoriseAppPrivee() && Boolean(lireCsrf() && lireCsrf() !== 'essai');
 const ouvrirMaisonPortail = (onglet, source) => moduleDisponible('maison') && import('/app/modules/maison/maison.js').then(({ ouvrirMaison }) => ouvrirMaison({ onglet, source, autorise: autoriseAppPrivee,
   surDisposition: (d) => { if (d.rev > disposition.rev) disposition = d; },
@@ -375,7 +377,7 @@ async function demarrer() {
         const placee = natif ? d.pages.some((pg) => pg.elements.some((e) => e.type === 'systeme' && e.id === id.slice(8))) || d.dock.includes(id.slice(8))
           : d.pages.some((pg) => pg.elements.some((e) => e.type === 'app' && e.id === id)) || d.dock.includes(id)
           || Object.values(d.dossiers || {}).some((x) => x.enfants.includes(id));
-        const placeDock = !natif && d.dock.filter((x) => x !== 'reglages').length < 4;
+        const placeDock = !natif && d.dock.filter((x) => !dockFixe(x)).length < 4;
         const cibleB = { type: 'app', id, biblio: true };
         return actionsContextuelles({ session, ouvrir, biblio: { placee, placeDock },
           changer: (...action) => actionEditeur ? actionEditeur(cibleB, ...action) : ouvrirReglages({ actionInitiale: [cibleB, ...action] }) });
@@ -399,7 +401,7 @@ async function demarrer() {
           etatService,
           raccourcis: raccourcisDeLApp(cible.type === 'systeme' ? systeme : null, n),
           variantes: variantesContextuelles(d, cible), empilable: empilableContextuel(d, cible),
-          supprimable: cible.id !== 'reglages' && (cible.type !== 'systeme' || Boolean(page)),
+          supprimable: !dockFixe(cible.id) && (cible.type !== 'systeme' || Boolean(page)),
           widgetActif: d.widgets[cible.widgetActif],
           changer: (...action) => actionEditeur ? actionEditeur(cible, ...action) : ouvrirReglages({ actionInitiale: [cible, ...action] }) });
       } catch { return actionsContextuelles({ session: false, ouvrir, fenetres }); }
@@ -436,7 +438,8 @@ async function demarrer() {
     const idSource = bouton.dataset.systeme;
     if (Object.hasOwn(APPS_SOURCES, idSource)) {
       const autorise = APPS_SOURCES[idSource].publique
-        ? () => !enEdition && !verrouillageEnCours : autoriseAppPrivee;
+        ? () => !enEdition && !verrouillageEnCours
+        : idSource === 'appstore' ? autoriseAppStore : autoriseAppPrivee;
       if (autorise()) {
         origineAnimation(bouton);
         void import('/app/modules/' + idSource + '/' + idSource + '.js?v=' + (new URL(import.meta.url).searchParams.get('v') || 'dev'))
@@ -479,7 +482,7 @@ async function demarrer() {
     if (!/^[a-z][a-z0-9-]*$/.test(id)) return;
     if (!moduleDisponible(id)) { avis('Cette app n’est pas disponible.'); return; }
     const publique = APPS_SOURCES[id]?.publique === true || ['actualites', 'calendrier', 'reglages'].includes(id);
-    if (!publique && !autoriseAppPrivee()) { avis('Ouverture impossible pour le moment.'); return; }
+    if (!publique && !(id === 'appstore' ? autoriseAppStore() : autoriseAppPrivee())) { avis('Ouverture impossible pour le moment.'); return; }
     const relais = el('button', { type: 'button', hidden: true, 'data-systeme': id });
     $('pages').append(relais);
     try { relais.click(); } finally { relais.remove(); }
