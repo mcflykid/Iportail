@@ -155,8 +155,7 @@ class Releves:
             self.inventaire = "kobra_sans_ace"
             self.ace.clear()
         elif inventaire:
-            if len(inventaire) >= len(self.ace):
-                self.ace = {i: box for i, box in self.ace.items() if i in inventaire}
+            self.ace = {i: box for i, box in self.ace.items() if i in inventaire}
             versions = details.get("multi_color_box_version")
             versions = versions if isinstance(versions, list) else [versions]
             noms = {chiffre(objet(r).get("box_id")): objet(r).get("box_name") for r in versions[:16]}
