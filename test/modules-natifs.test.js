@@ -29,6 +29,7 @@ const ASSETS = Object.fromEntries(await Promise.all(IDS.map(async id => {
   return [id, fichiers.filter(nom => /\.(css|js)$/.test(nom))];
 })));
 const ROUTES = {
+  freebox: '/admin/api/prive/freebox/interface',
   synology: '/admin/api/prive/synology/dsm',
   maison: '/admin/api/prive/maison/activite',
   actualites: '/admin/api/prive/actualites/articles', fichiers: '/admin/api/prive/fichiers/liste',

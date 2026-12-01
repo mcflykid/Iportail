@@ -151,10 +151,14 @@ export async function ouvrirFreebox({ autorise = () => document.body.classList.c
 
   const dialogue = el('dialog', { classe: 'freebox-fenetre', 'aria-label': 'Freebox', closedby: 'any' });
   const titre = el('h1', { texte: 'Freebox', autofocus: true, tabindex: '-1' });
+  const lienInterface = el('a', { classe: 'freebox-interface', href: '/admin/api/prive/freebox/interface',
+    target: '_blank', rel: 'noopener noreferrer', 'aria-label': 'Ouvrir Freebox OS dans un nouvel onglet' },
+    el('span', { classe: 'freebox-interface-texte', texte: 'Freebox OS' }), el('span', { 'aria-hidden': 'true', texte: '↗' }));
   const barre = el('header', { classe: 'freebox-entete' },
     el('button', { type: 'button', classe: 'freebox-fermer', 'aria-label': 'Fermer Freebox', onclick: () => dialogue.close() }, '×'),
-    el('span', { classe: 'freebox-icone' }, icone()), titre,
-    el('button', { type: 'button', classe: 'freebox-actualiser', onclick: () => void actualiser(true) }, 'Actualiser'));
+    el('div', { classe: 'freebox-identite' }, el('span', { classe: 'freebox-icone' }, icone()), titre),
+    el('div', { classe: 'freebox-commandes' }, lienInterface,
+      el('button', { type: 'button', classe: 'freebox-actualiser', onclick: () => void actualiser(true) }, 'Actualiser')));
   const navigation = el('nav', { classe: 'freebox-onglets', role: 'tablist', 'aria-label': 'Sections Freebox' });
   const contenu = el('main', { classe: 'freebox-app-contenu', id: 'freebox-app-contenu', role: 'tabpanel', tabindex: '0', 'aria-live': 'polite', 'aria-busy': 'true' },
     el('p', { classe: 'freebox-vide', role: 'status', texte: 'Lecture des informations de la Freebox…' }));

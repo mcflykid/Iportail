@@ -90,11 +90,21 @@ const serveur = createServer((req, res) => {
     return res.end(`<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Freebox module test</title><style>body{font-family:system-ui,sans-serif;margin:0}</style><body class="session-ouverte"><output id="resultat">En attente</output><script type="module">
       try {
       const module = await import('/app/modules/freebox/freebox.js');
+      document.body.classList.remove('session-ouverte');
+      if (await module.ouvrirFreebox() || document.querySelector('.freebox-interface')) throw new Error('Action privée visible pour un visiteur');
+      document.body.classList.add('session-ouverte');
       const dialogue = await module.ouvrirFreebox();
       const erreurs = [];
       const verifie = (condition, nom) => { if (!condition) erreurs.push(nom); };
       await new Promise((resolve) => setTimeout(resolve, 100));
       verifie(Boolean(dialogue?.open), 'dialog ouvert');
+      const lien = dialogue.querySelector('.freebox-entete a');
+      verifie(lien?.getAttribute('href') === '/admin/api/prive/freebox/interface' && lien?.target === '_blank'
+        && lien?.rel === 'noopener noreferrer', 'lien privé vers Freebox OS dans un nouvel onglet');
+      const rectLien = lien?.getBoundingClientRect();
+      const rectTitre = dialogue.querySelector('h1').getBoundingClientRect();
+      verifie(rectLien?.width >= 44 && rectLien?.height >= 44 && rectLien.left >= rectTitre.right,
+        'lien à droite du titre, à portée au toucher');
       if (location.search.includes('offline')) {
         verifie(dialogue.querySelector('.freebox-app-statut').textContent.includes('indisponible'), 'erreur explicite');
       } else {
