@@ -32,6 +32,9 @@ const DEPOSER_ORIGINAL = ORIGINAUX + '/depot';
 const RETIRER_ORIGINAL = ORIGINAUX + '/retirer';
 const FILE_ATTENTE = 'file-attente';
 const MODIFIER_FILE_ATTENTE = FILE_ATTENTE + '/modifier';
+const ENTRETIEN = 'entretien';
+const MODIFIER_ENTRETIEN = ENTRETIEN + '/modifier';
+const TAILLE_CARNET = 2 * 1024 * 1024 + 32 * 1024;
 const ACTIONS_FILE_ATTENTE = new Set(['ajouter', 'retirer', 'monter', 'descendre']);
 const ACTIONS_CAMERA = new Set(['camera/ouvrir', 'camera/presence', 'camera/fermer']);
 const ETATS_CAMERA = new Set(['ouverte', 'fermee', 'occupee', 'indisponible', 'arret_en_cours', 'journal_indisponible']);
@@ -54,7 +57,7 @@ const RESULTATS_ENVOI = new Set(['indexe', 'refuse', 'incertain', 'quota_indispo
 const LIMITE_TELECHARGEMENT = 128 * 1024 * 1024;
 const LECTURES = new Set(['etat', 'historique', 'historique/detail', 'tendances', 'filaments', 'fichiers-cloud', FILE_ATTENTE,
   FICHIERS_IMPRIMANTE, APERCU_IMPRIMANTE, ...APERCUS, TELECHARGER, VISIONNEUSE_AGORA, SDK_AGORA,
-  ORIGINAUX, LIRE_ORIGINAL, 'commandes/journal'].map(action => PRE + action));
+  ENTRETIEN, ORIGINAUX, LIRE_ORIGINAL, 'commandes/journal'].map(action => PRE + action));
 const PREPARATIONS = new Map([
   ['commandes/pause/preparer', 'pause'],
   ['commandes/reprise/preparer', 'reprise'],
@@ -64,7 +67,7 @@ const PREPARATIONS = new Map([
 ]);
 const ECRITURES = new Set(['compte', 'reconnexion', 'imprimante', 'certificats', 'filaments/modifier', ENVOYER,
   PREPARER_SUPPRESSION_IMPRIMANTE, CONFIRMER_SUPPRESSION_IMPRIMANTE, ...ACTIONS_CAMERA, ...GESTION_FICHIERS.keys(), 'commandes/confirmer',
-  MODIFIER_FILE_ATTENTE, DEPOSER_ORIGINAL, RETIRER_ORIGINAL, ...PREPARATIONS.keys()].map(action => PRE + action));
+  MODIFIER_FILE_ATTENTE, MODIFIER_ENTRETIEN, DEPOSER_ORIGINAL, RETIRER_ORIGINAL, ...PREPARATIONS.keys()].map(action => PRE + action));
 const lecteur = fileURLToPath(new URL('./serveur/lecteur.py', import.meta.url));
 const cache = { 'Cache-Control': 'private, no-store' };
 
@@ -610,7 +613,7 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
         const ref = url.searchParams.get('ref');
         if (url.searchParams.size !== 1 || !/^(?:fab-)?[a-f0-9]{32}$/.test(ref ?? '')) return repondreErreur(res, 400);
         chemin += '?' + new URLSearchParams({ ref });
-      } else if (action === FILE_ATTENTE) {
+      } else if ([FILE_ATTENTE, ENTRETIEN, MODIFIER_ENTRETIEN].includes(action)) {
         const imprimante = url.searchParams.get('imprimante');
         if (url.searchParams.size !== 1 || !referenceFichier(imprimante)) return repondreErreur(res, 400);
         chemin += '?' + new URLSearchParams({ imprimante });
@@ -645,6 +648,23 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
       if (ACTIONS_CAMERA.has(action)) return servirActionCamera(req, res, action, contexte?.sessionId);
       if (action === FILE_ATTENTE || action === MODIFIER_FILE_ATTENTE) {
         return servirFileAttente(req, res, action, chemin, url.searchParams.get('imprimante'));
+      }
+      if (action === ENTRETIEN || action === MODIFIER_ENTRETIEN) {
+        const modification = action === MODIFIER_ENTRETIEN;
+        if (modification && installation) return repondreErreur(res, 409);
+        if (modification) ecritures++;
+        try {
+          const corps = modification ? await lireJson(req, 4096) : undefined;
+          if (modification && (!corps || Array.isArray(corps) || typeof corps !== 'object'))
+            return repondreErreur(res, 400);
+          const { statut, donnees } = await appeler(await connecter(), chemin, corps, TAILLE_CARNET);
+          if (statut === 200) return repondreJson(res, 200, donnees, cache);
+          return repondreErreur(res, [400, 404, 409].includes(statut) ? statut : 503);
+        } catch (err) {
+          return repondreErreur(res, [400, 413].includes(err.statut) ? err.statut : 503);
+        } finally {
+          if (modification) ecritures--;
+        }
       }
       if (GESTION_FICHIERS.has(action)) return servirGestionFichiers(req, res, action, contexte?.sessionId);
       if (action === PREPARER_SUPPRESSION_IMPRIMANTE || action === CONFIRMER_SUPPRESSION_IMPRIMANTE) {
