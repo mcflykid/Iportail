@@ -1088,6 +1088,18 @@ export function creerApplication(opts = {}) {
         return repondreJson(res, 200, donnees, { 'Cache-Control': 'no-store' });
       } catch { return repondreErreur(res, 503); }
     }
+    if (chemin === '/admin/api/prive/freebox/switch') {
+      if (!sessionReelle) return repondreErreur(res, 401);
+      if (req.method !== 'GET') { res.setHeader('Allow', 'GET'); return repondreErreur(res, 405); }
+      const periode = parametres.get('periode') ?? 'heure';
+      const port = parametres.get('port');
+      if (!['heure', 'jour', 'semaine', 'mois'].includes(periode) || port !== null && !/^[1-9]\d{0,3}$/.test(port)
+          || parametres.size !== Number(parametres.has('periode')) + Number(port !== null)) return repondreErreur(res, 400);
+      try {
+        const d = await privees.lireFreeboxNative?.('switch-app', { periode, port: port === null ? null : Number(port) });
+        return repondreJson(res, 200, d ?? { ports: [] }, { 'Cache-Control': 'no-store' });
+      } catch { return repondreErreur(res, 503); }
+    }
     const carteServeur = /^\/admin\/api\/prive\/serveur\/(nexus|synology|freebox)$/.exec(chemin)?.[1];
     const carteEnedis = chemin === '/admin/api/prive/enedis';
     if ((carteServeur || carteEnedis) && req.method === 'GET') {

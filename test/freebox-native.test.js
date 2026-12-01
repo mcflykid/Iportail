@@ -222,6 +222,35 @@ test('les relevés Ethernet natifs se limitent aux prises RJ45 du modèle connu'
   }
 });
 
+test('le Switch lit le port choisi et un historique borné pour la période demandée', async () => {
+  const chemins = [];
+  const lecteur = creerLecteurFreeboxNatif({ FREEBOX_URL: adresse, FREEBOX_APP_TOKEN: 'jeton-fictif' }, async (url, options) => {
+    chemins.push(url.pathname);
+    if (url.pathname === '/api_version') return Response.json({ device_type: 'FreeboxServer7,1' });
+    const chemin = url.pathname.slice('/api/v8/'.length);
+    if (chemin === 'login/') return repond({ challenge: 'essai' });
+    if (chemin === 'login/session/') return repond({ session_token: 'session-fictive' });
+    assert.equal(options.method, 'GET');
+    if (chemin === 'switch/status/') return repond([{ id: 5, name: 'Freeplug', link: 'up' }, { id: 2, link: 'down' }, { id: 1, link: 'up', speed: 1000 }]);
+    if (chemin === 'switch/port/2/stats') return repond({ rx_bytes_rate: 0, tx_bytes: 420, tx_late: 1, rx_fcs_packets: 0, non_documente: 25 });
+    assert.equal(chemin, 'rrd/');
+    assert.equal(url.searchParams.get('db'), 'switch');
+    const fin = Number(url.searchParams.get('date_end'));
+    assert.equal(fin - Number(url.searchParams.get('date_start')), 86_400);
+    return repond({ data: [{ time: fin - 600, rx_1: 99, rx_2: 40, tx_2: 15 },
+      { time: fin - 300, tx_2: 0 }, { time: fin + 1, rx_2: 200 }] });
+  });
+  const d = await lecteur.lire('switch-app', { periode: 'jour', port: 2 });
+  assert.deepEqual(d.ports.map(p => p.numero), [1, 2]);
+  assert.equal(d.port, 2);
+  assert.deepEqual(d.points.map(p => p.valeurs), [[40, 15], [null, 0]]);
+  assert.ok(d.groupes.flatMap(g => g.mesures).some(m => m.libelle === 'Erreurs FCS' && m.valeur === 0));
+  assert.doesNotMatch(JSON.stringify(d), /Freeplug|non_documente|session-fictive/);
+  const exclu = await lecteur.lire('switch-app', { periode: 'jour', port: 5 });
+  assert.equal(exclu.port, undefined);
+  assert.ok(!chemins.some(p => p.endsWith('/switch/port/5/stats')));
+});
+
 test('une session refusée ou des champs absents ne valent pas une panne de fibre', async () => {
   const env = { FREEBOX_URL: adresse, FREEBOX_APP_TOKEN: 'jeton-fictif' };
   const horsLigne = creerLecteurFreeboxNatif(env, async () => { throw new TypeError('fetch failed'); });

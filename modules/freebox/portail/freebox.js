@@ -1,10 +1,11 @@
 import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
+import { creerVueSwitch } from './switch.js';
 import { el, svg, jsonGet } from '/app/dom.js';
 import { creerRubriqueReseau } from './reseau.js';
 import { debit, etatSource, joignabilite, resumeConnexion } from './freebox-resume.js';
 
 // « Réseau » regroupe la topologie, les appareils et leurs fiches (ancienne app Réseau et page Réseau de Réglages).
-export const SECTIONS = ['Aperçu', 'Réseau', 'Wi-Fi', 'Appels', 'DHCP', 'Redirections', 'Maison'];
+export const SECTIONS = ['Aperçu', 'Réseau', 'Wi-Fi', 'Appels', 'DHCP', 'Redirections', 'Maison', 'Switch'];
 const SYMBOLES = {
   'Aperçu': 'M3 5h8v6H3zM14 5h7v6h-7zM3 14h8v5H3zM14 14h7v5h-7z',
   'Réseau': 'M9 3h6v5H9zM12 8v5M5 16v-3h14v3M2 16h6v5H2zM16 16h6v5h-6z',
@@ -13,6 +14,7 @@ const SYMBOLES = {
   'DHCP': 'M9 3h6v5H9zM2 16h6v5H2zM16 16h6v5h-6zM12 8v4M5 16v-4h14v4',
   'Redirections': 'M3 7h16m-4-4 4 4-4 4M21 17H5m4-4-4 4 4 4',
   'Maison': 'm3 11 9-8 9 8M6 10v11h12V10M10 21v-6h4v6',
+  'Switch': 'M3 8h18v8H3zM7 12h.01M11 12h.01M15 12h.01',
 };
 const nombreFrancais = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
 const dateFrancaise = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
@@ -168,6 +170,7 @@ export async function ouvrirFreebox({ autorise = () => document.body.classList.c
   menuCompact.onchange = () => onglet(menuCompact.value);
   barre.append(menuCompact);
   const corps = el('div', { classe: 'freebox-corps' }, navigation, contenu);
+  const vueSwitch = creerVueSwitch();
   dialogue.append(barre, corps, statut); document.body.append(dialogue);
   let liberer = () => {}, indexVue = 0;
   const reseau = creerRubriqueReseau();
@@ -175,6 +178,10 @@ export async function ouvrirFreebox({ autorise = () => document.body.classList.c
   const vuesParGroupe = () => contenu.clientWidth < 560 ? 2 : 4;
   function rendre() {
     liberer();
+    if (selection === 'Switch') {
+      contenu.replaceChildren(el('h2', { texte: selection }), vueSwitch.noeud);
+      return;
+    }
     if (selection === 'Réseau') {
       contenu.replaceChildren(el('h2', { texte: selection }), el('div', { classe: 'freebox-reseau-zone', tabindex: '0', 'aria-label': 'Réseau' }, reseau.noeud));
       reseau.afficher();
@@ -262,6 +269,7 @@ export async function ouvrirFreebox({ autorise = () => document.body.classList.c
       boutons.get(nom)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
     rendre(); contenu.setAttribute('aria-busy', 'false');
+    if (nom === 'Switch') void vueSwitch.actualiser();
   }
   for (const [index, nom] of SECTIONS.entries()) {
     const bouton = el('button', { type: 'button', role: 'tab', id: `freebox-tab-${index}`, 'aria-controls': 'freebox-app-contenu', 'aria-selected': 'false', tabindex: '-1', texte: nom });
