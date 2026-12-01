@@ -107,6 +107,45 @@ test('Sonarr garde les trois autres mesures quand les épisodes sont illisibles'
   assert.deepEqual(compteurs, [['Recherché', 3], ['Manquant', null], ['En attente', 0], ['Séries', 1]]);
 });
 
+test('Sonarr calcule les épisodes manquants de douze séries en trois vagues de quatre', async () => {
+  const vagues = [];
+  let enCours = 0;
+  const privees = sources('sonarr', {
+    '/api/v3/wanted/missing': { totalRecords: 2 },
+    '/api/v3/queue': { totalRecords: 1 },
+    '/api/v3/series': Array.from({ length: 12 }, (_, i) => ({ id: i + 1, monitored: true })),
+    '/api/v3/episode': async (u) => {
+      if (enCours === 0) vagues.push([]);
+      vagues.at(-1).push(Number(u.searchParams.get('seriesId')));
+      enCours++;
+      await new Promise((resolve) => setImmediate(resolve));
+      enCours--;
+      return Response.json([{ monitored: true, hasFile: false }]);
+    },
+  });
+  const { compteurs } = await privees.lireServiceRiche('sonarr', { format: 'compact' });
+  assert.deepEqual(compteurs, [['Recherché', 2], ['Manquant', 12], ['En attente', 1], ['Séries', 12]]);
+  assert.deepEqual(vagues, [[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12]]);
+});
+
+test('Sonarr garde les autres compteurs sans demander les épisodes d’une grande bibliothèque ambiguë', async () => {
+  let appelsEpisodes = 0;
+  const privees = sources('sonarr', {
+    '/api/v3/wanted/missing': { totalRecords: 5 },
+    '/api/v3/queue': { totalRecords: 1 },
+    '/api/v3/series': Array.from({ length: 150 }, (_, i) => ({
+      id: i + 1, monitored: true, statistics: { totalEpisodeCount: 20, episodeCount: 19, episodeFileCount: 18 },
+    })),
+    '/api/v3/episode': () => {
+      appelsEpisodes++;
+      return Response.json([{ monitored: true, hasFile: false }]);
+    },
+  });
+  const { compteurs } = await privees.lireServiceRiche('sonarr', { format: 'compact' });
+  assert.deepEqual(compteurs, [['Recherché', 5], ['Manquant', null], ['En attente', 1], ['Séries', 150]]);
+  assert.equal(appelsEpisodes, 0);
+});
+
 test('la configuration Boutique de Radarr partage le résumé entre les formats', async () => {
   const privees = sources('radarr', {});
   const appels = [];

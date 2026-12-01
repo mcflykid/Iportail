@@ -113,6 +113,10 @@ async function compterEpisodesManquants(json, series) {
     }
   }
 
+  // Sans total exact dans les statistiques, trois vagues au maximum tiennent le
+  // coût des lectures sous contrôle. Au-delà, aucun total partiel n'est affiché.
+  if (aVerifier.length > 12) return null;
+
   for (let i = 0; i < aVerifier.length; i += 4) {
     const comptes = await Promise.all(aVerifier.slice(i, i + 4).map(async (id) => {
       const episodes = liste(await json('/api/v3/episode?seriesId=' + id));
