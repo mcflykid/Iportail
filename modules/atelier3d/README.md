@@ -134,6 +134,12 @@ Avec `ATELIER3D_COMMANDES=1`, la suppression d’un fichier demande la saisie `S
 
 Dans une fiche terminée ou arrêtée de l’**Historique**, **Préparer la réimpression** retrouve le G-code Cloud associé à la tâche. Le lecteur vérifie les identifiants de la tâche et du G-code et actualise l’état de l’imprimante. Pour ces deux parcours, vérifiez la source, le fichier, l’imprimante et les bobines, cochez le contrôle du plateau et saisissez `PLATEAU DÉGAGÉ`. Le serveur revérifie le plan avant d’envoyer une seule demande et inscrit son résultat au journal.
 
+## Originaux archivés
+
+Dans une fiche terminée ou arrêtée, ouvrez **Originaux archivés**. Vous pouvez y déposer depuis votre appareil un fichier `.gcode` ou `.gcode.3mf`, télécharger un original et retirer une copie après confirmation. Chaque copie est liée au compte Anycubic, à l’imprimante et à l’impression. Les fichiers restent dans le volume privé d’Iportail sous `private/originaux` et font partie de sa sauvegarde. Aucun fichier archivé n’est envoyé à Anycubic ou utilisé pour lancer une impression.
+
+L’archive accepte jusqu’à 100 Mio par fichier, 12 fichiers par fiche, 2 000 fichiers et 512 Mio de contenu au total. Un dépôt identique dans la même fiche ne crée qu’une copie. La consultation et le téléchargement restent disponibles en lecture seule. Déposer et retirer exigent une session administrateur et `ATELIER3D_COMMANDES=1`.
+
 ## Parc d’imprimantes
 
 Le bouton **Parc** rassemble jusqu’à 32 Kobra S1 du catalogue Cloud. Chaque carte indique l’état de connexion, l’activité rapportée et l’heure du dernier relevé. Une erreur Cloud se distingue d’un état hors ligne. Les relevés âgés de plus de deux minutes sont signalés comme anciens. Une mise hors ligne observée sur au moins trois minutes ouvre un incident. Les huit dernières transitions sont consultables tant que le lecteur et le compte restent actifs.

@@ -193,6 +193,36 @@ test('le dépôt Cloud retourne 403 si les commandes sont absentes ou à 0', asy
   }
 });
 
+test('les originaux de l’historique restent privés et l’archive est en lecture seule par défaut', async t => {
+  const { admin, publique, headers, csrf } = await demarrer(t, { env: { AUTH_DESACTIVEE: '1' } });
+  const ref = 'a'.repeat(32), original = 'b'.repeat(64);
+  const racine = route + 'historique/originaux';
+  const q = '?ref=' + ref;
+  for (const chemin of [racine + q, racine + '/telechargement' + q + '&original=' + original, assets + 'originaux.js']) {
+    assert.equal((await fetch(publique + chemin)).status, 404);
+    assert.equal((await fetch(publique + chemin, { headers })).status, 404);
+    assert.equal((await fetch(admin + chemin)).status, 401);
+  }
+  for (const chemin of [racine + q + '&url=https://exemple.invalid/a',
+    racine + '/telechargement' + q + '&original=../fictif.gcode']) {
+    assert.equal((await fetch(admin + chemin, { headers })).status, 400);
+  }
+  const autorise = { ...headers, Origin: admin, 'X-CSRF': csrf };
+  for (const [chemin, type, body] of [
+    [racine + '/depot' + q, 'application/octet-stream', 'G28'],
+    [racine + '/retirer' + q + '&original=' + original, 'application/json', '{}'],
+  ]) {
+    const poster = (origine, entetes) => fetch(origine + chemin, { method: 'POST', headers: {
+      ...entetes, 'Content-Type': type, 'X-Atelier-Fichier': 'Cube.gcode',
+    }, body });
+    assert.equal((await poster(publique, autorise)).status, 405);
+    assert.equal((await poster(admin, {})).status, 401);
+    assert.equal((await poster(admin, { ...headers, Origin: admin })).status, 403);
+    assert.equal((await poster(admin, autorise)).status, 403);
+  }
+  assert.equal((await fetch(admin + racine + '/retirer' + q + '&original=' + original, { headers })).status, 405);
+});
+
 test('socket macOS et reconnexion sans imprimante ni transmission de son ancienne clé', async t => {
   const labo = await mkdtemp('/tmp/nx-atelier-');
   const precedent = process.env.TMPDIR;
@@ -235,6 +265,35 @@ test('socket macOS et reconnexion sans imprimante ni transmission de son ancienn
         }
         return res.end(JSON.stringify({ etat: 'indexe', reservation_liberee: true,
           reference: '5'.repeat(32), id_interne: 42, detail: 'a-exclure' }));
+      }
+      const archive = '/historique/originaux';
+      const fiche = '?ref=' + 'a'.repeat(32);
+      const original = '&original=' + 'c'.repeat(64);
+      if (req.url === archive + fiche && req.method === 'GET') {
+        return res.end(JSON.stringify({ originaux: [], octets_utilises: 0 }));
+      }
+      if (req.url === archive + '/depot' + fiche && req.method === 'POST') {
+        let recu = '';
+        for await (const bloc of req) recu += bloc;
+        if (recu !== ['G90', 'G1 X3'].join(String.fromCharCode(10)) ||
+            req.headers['x-atelier-fichier'] !== 'Pi%C3%A8ce.gcode.3mf' || req.headers.cookie || req.headers['x-csrf']) {
+          res.statusCode = 400;
+          return res.end();
+        }
+        return res.end(JSON.stringify({ etat: 'archive' }));
+      }
+      if (req.url === archive + '/telechargement' + fiche + original && req.method === 'GET') {
+        res.writeHead(200, {
+          'Content-Type': 'application/octet-stream', 'Content-Length': 3,
+          'Content-Disposition': ['attachment; filename="original"', "filename*=UTF-8''Pi%C3%A8ce.gcode"].join('; '),
+        });
+        return res.end('G28');
+      }
+      if (req.url === archive + '/retirer' + fiche + original && req.method === 'POST') {
+        let recu = '';
+        for await (const bloc of req) recu += bloc;
+        if (recu !== '{}') res.statusCode = 400;
+        return res.end(JSON.stringify({ etat: 'retire' }));
       }
       if (req.url === '/fichiers-cloud/telechargement?ref=' + 'a'.repeat(32)) {
         res.writeHead(200, {
@@ -298,6 +357,28 @@ test('socket macOS et reconnexion sans imprimante ni transmission de son ancienn
   const envoi = await envoyer(admin + cheminEnvoi, autorise);
   assert.equal(envoi.status, 200);
   assert.deepEqual(await envoi.json(), { etat: 'indexe', reservation_liberee: true, reference: '5'.repeat(32) });
+  const archive = admin + route + 'historique/originaux';
+  const refArchive = '?ref=' + 'a'.repeat(32), original = '&original=' + 'c'.repeat(64);
+  const lectureArchive = await fetch(archive + refArchive, { headers });
+  assert.equal(lectureArchive.status, 200);
+  assert.equal(lectureArchive.headers.get('Cache-Control'), 'private, no-store');
+  assert.deepEqual(await lectureArchive.json(), { originaux: [], octets_utilises: 0 });
+  assert.equal((await envoyer(archive + '/depot' + refArchive, { ...autorise, Origin: publique })).status, 403);
+  const archivee = await envoyer(archive + '/depot' + refArchive, { ...autorise, 'X-Atelier-Fichier': 'Pi%C3%A8ce.gcode.3mf' });
+  assert.equal(archivee.status, 200);
+  assert.deepEqual(await archivee.json(), { etat: 'archive' });
+  const octetsOriginaux = await fetch(archive + '/telechargement' + refArchive + original, { headers });
+  assert.equal(octetsOriginaux.status, 200);
+  assert.equal(octetsOriginaux.headers.get('Content-Type'), 'application/octet-stream');
+  assert.equal(octetsOriginaux.headers.get('Cache-Control'), 'private, no-store');
+  assert.match(octetsOriginaux.headers.get('Content-Disposition'), /^attachment; filename="original"/);
+  assert.equal(await octetsOriginaux.text(), 'G28');
+  const retirer = (enTetes, corps) => fetch(archive + '/retirer' + refArchive + original, {
+    method: 'POST', headers: { ...enTetes, 'Content-Type': 'application/json' }, body: JSON.stringify(corps),
+  });
+  assert.equal((await retirer({ ...headers, Origin: admin }, {})).status, 403);
+  assert.equal((await retirer(autorise, { chemin: 'fictif' })).status, 400);
+  assert.deepEqual(await (await retirer(autorise, {})).json(), { etat: 'retire' });
   const miniatureFichier = await fetch(admin + route + 'fichiers-cloud/apercu?ref=' + 'a'.repeat(32), { headers });
   assert.equal(miniatureFichier.status, 200);
   assert.equal(miniatureFichier.headers.get('Content-Type'), 'image/png');
