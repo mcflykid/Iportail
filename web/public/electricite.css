@@ -239,7 +239,7 @@ body.sombre .maison-energie {
   background: var(--ios-groupe, var(--fond-carte));
   border-radius: var(--ios-rayon-groupe, 14px);
 }
-.maison-energie :is(button, select, summary) { min-block-size: 44px; }
+.maison-energie :is(button, select, summary) { min-block-size: var(--cible-tactile, 44px); min-inline-size: var(--cible-tactile, 44px); }
 .maison-energie :is(button, select, summary) { border-radius: var(--ios-rayon-controle, 10px); }
 .maison-energie :is(select, summary, .energie-action):focus-visible {
   outline: var(--ios-focus-largeur, 3px) solid var(--ios-accent-action, Highlight);

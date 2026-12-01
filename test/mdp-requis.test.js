@@ -2,7 +2,7 @@
 // refusé en production, réactivation sans créer de session, persistance après redémarrage.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, existsSync } from 'node:fs';
+import { mkdtempSync, rmSync, existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { creerApplication } from './serveur-fixture.mjs';
@@ -17,13 +17,25 @@ async function demarrer(env = {}, dossier = mkdtempSync(join(tmpdir(), 'portail-
   const journaux = [];
   const app = creerApplication({ dossierDonnees: dossier, env: { DEV: '1', EXIGER_2FA: '0', ...env }, role, journal: (m) => journaux.push(m) });
   const base = await ecoute(app.admin);
-  const code = /: ([A-Z0-9]{4}-[A-Z0-9]{4})/.exec(journaux.join('\n'))?.[1];
+  const code = env.NODE_ENV === 'production' ? readFileSync(join(dossier, 'code-installation'), 'utf8').trim()
+    : /: ([A-Z0-9]{4}-[A-Z0-9]{4})/.exec(journaux.join('\n'))?.[1];
   const fin = () => { app.admin.close(); app.admin.closeAllConnections(); };
   return { app, base, code, dossier, fin };
 }
 async function connecter(t, extra = {}) {
-  if (t.code) assert.equal((await post(t.base + '/admin/api/installer', { code: t.code, utilisateur: 'proprietaire', motDePasse: MDP }, extra)).status, 200);
-  const r = await post(t.base + '/admin/api/connexion', { utilisateur: 'proprietaire', motDePasse: MDP }, extra);
+  let code2fa;
+  if (t.code) {
+    const installation = await post(t.base + '/admin/api/installer', { code: t.code, utilisateur: 'proprietaire', motDePasse: MDP }, extra);
+    assert.equal(installation.status, 200);
+    const { totp } = await installation.json();
+    if (totp) {
+      const confirmation = await post(t.base + '/admin/api/installer/confirmer',
+        { code: t.code, codeTotp: totpCode(totp.secret, pas()) }, extra);
+      assert.equal(confirmation.status, 200);
+      [code2fa] = (await confirmation.json()).secours;
+    }
+  }
+  const r = await post(t.base + '/admin/api/connexion', { utilisateur: 'proprietaire', motDePasse: MDP, code2fa }, extra);
   assert.equal(r.status, 200);
   return { cookie: r.headers.get('set-cookie').split(';')[0], csrf: (await r.json()).csrf };
 }

@@ -2,6 +2,7 @@
 """Projection en lecture seule des rapports connus Châssis et ACE (protocole Cloud historique)."""
 from collections import Counter
 from datetime import datetime, timezone
+import re
 
 from ace_telemetry import ace2_pro_telemetry
 
@@ -55,13 +56,43 @@ def slots(ligne, modele):
     if not isinstance(bruts, list) or len(bruts) > 4:
         return None
     indexes = any("index" in objet(slot) for slot in bruts)
+    if not indexes and 0 < len(bruts) < 4:
+        return None
     lignes = [(chiffre(slot.get("index")) if indexes else i, slot)
               for i, slot in enumerate(bruts) if isinstance(slot, dict)]
     compte = Counter(i for i, _ in lignes)
-    return [{
-        "numero": i + 1,
-        "quantite_pct": ace2_pro_telemetry(slot)["percent"] if modele == "ACE 2 Pro" else None,
-    } for i, slot in lignes if i in range(4) and compte[i] == 1]
+    return {i + 1: mesures_slot(slot, modele)
+            for i, slot in lignes if i in range(4) and compte[i] == 1}
+
+
+def couleur_rgb(composantes):
+    if (isinstance(composantes, list) and len(composantes) in (3, 4)
+            and all(type(v) is int and 0 <= v <= 255 for v in composantes)):
+        return "#" + "".join(f"{v:02X}" for v in composantes[:3])
+    return None
+
+
+def mesures_slot(slot, modele):
+    edition = chiffre(slot.get("edit_status"))
+    if edition == 2:
+        # Le firmware peut répéter les attributs de la bobine retirée.
+        return {"occupation": "vide"}
+    type_filament = slot.get("type")
+    matiere = type_filament.strip() if isinstance(type_filament, str) else ""
+    groupe = slot.get("color_group")
+    couleurs = ([couleur_rgb(rgb) for rgb in groupe]
+                if isinstance(groupe, list) and 1 <= len(groupe) <= 8 else [])
+    if not couleurs or not all(couleurs):
+        couleur = couleur_rgb(slot.get("color"))
+        couleurs = [couleur] if couleur else None
+    percent = ace2_pro_telemetry(slot)["percent"] if modele == "ACE 2 Pro" else None
+    return {
+        "occupation": "occupe" if edition in (0, 1) or chiffre(slot.get("status")) == 5 else None,
+        "matiere": matiere if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 +._/-]{0,31}", matiere) else None,
+        "couleurs": couleurs,
+        "quantite_pct": percent,
+        "quantite_non_qualifiee": True if "consumables_percent" in slot and percent is None else None,
+    }
 
 
 class Releves:
@@ -69,14 +100,15 @@ class Releves:
         self.horloge = horloge
         self.projet_erreur = None
         self.machine = {}
+        self.numero_releve = 0
         self.ace = {}
         self.inventaire = "inventaire_inconnu"
 
-    @staticmethod
-    def noter(releve, source, instant, **mesures):
+    def noter(self, releve, source, instant, **mesures):
         for cle, valeur in mesures.items():
             if valeur is not None:
                 releve[cle] = {"valeur": valeur, "source": source, "horodatage": instant}
+                self.numero_releve += 1
 
     def temperatures(self, data, source, instant):
         self.noter(self.machine, source, instant,
@@ -104,12 +136,23 @@ class Releves:
             self.noter(self.machine, "cloud_mqtt", self.horloge(), erreur_machine=valeur)
 
     def noter_ace(self, i, ligne, source, instant, firmware=None):
-        box = self.ace.setdefault(i, {"modele": None, "mesures": {}})
+        box = self.ace.setdefault(i, {"numero": i + 1, "modele": None, "mesures": {}, "emplacements": {}})
         box["modele"] = modele_ace(ligne, firmware) or box["modele"]
+        emplacements = slots(ligne, box["modele"])
+        sechage = {0: "inactif", 1: "en_cours"}.get(chiffre(objet(ligne.get("drying_status")).get("status")))
         self.noter(box["mesures"], source, instant,
                    temperature_c=borne(ligne.get("temp"), -40, 150),
                    humidite_pct=borne(ligne.get("humidity"), 0, 100),
-                   emplacements=slots(ligne, box["modele"]))
+                   sechage=sechage)
+        if emplacements is not None and (emplacements or ligne["slots"] == []):
+            if ligne["slots"] == []:
+                box["emplacements"].clear()
+            for numero, valeurs in emplacements.items():
+                # Une ligne peut décrire une autre bobine. Les autres emplacements gardent leur date.
+                mesures = {}
+                self.noter(mesures, source, instant, **valeurs)
+                box["emplacements"][numero] = mesures
+            self.noter(box["mesures"], source, instant, emplacements=len(box["emplacements"]))
         self.inventaire = "ace_identifie"
 
     def cloud(self, entree, details):
@@ -169,7 +212,7 @@ class Releves:
         if kind == "multiColorBox":
             if action == "autoUpdateInfo" and state == "done":
                 lignes = data
-            elif action in ("getInfo", "autoUpdateDryStatus") and state == "success":
+            elif action in ("getInfo", "refresh", "setInfo", "autoUpdateDryStatus") and state == "success":
                 lignes = data.get("multi_color_box")
             else:
                 return
@@ -177,7 +220,12 @@ class Releves:
                 self.noter_ace(i, ligne, "cloud_mqtt", instant)
 
     def public(self):
+        boitiers_ace = [
+            {**box, "emplacements": [{"numero": numero, "mesures": mesures}
+                                     for numero, mesures in sorted(box["emplacements"].items())]}
+            for _, box in sorted(self.ace.items())
+        ]
         return {
             "machine": self.machine,
-            "ace": {"etat": self.inventaire, "boitiers": [self.ace[i] for i in sorted(self.ace)]},
+            "ace": {"etat": self.inventaire, "boitiers": boitiers_ace},
         }
