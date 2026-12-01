@@ -14,7 +14,7 @@ import { carteFreebox } from './widgets-freebox.js';
 import { carteEnedis } from './widget-enedis.js';
 import { equiperFenetre, fermerFenetreReduite } from './fenetres.js';
 import { ICONES_APPS, cheminsIconeApp, imageIconeApp } from './icones-apps.js';
-import { chiffreHeros, miniCourbe } from './visualisation.js';
+import { barreCapacite, chiffreHeros, etat, miniCourbe, niveauRatio } from './visualisation.js';
 // Widgets du portail. Chacun reçoit son bloc et se remplit lui-même (sans innerHTML).
 import { auNettoyage, el, svg, planifier, lienSur, tenirSurUneLigne, iconeMono, sansDonnees, fermerAuClicExterieur } from './dom.js';
 import { equipementSynology, valeur as valeurEquipement, equipementActualites, equipementActivite } from './widgets-maison.js';
@@ -1109,17 +1109,27 @@ function blocDocker(w, it) {
 
 // Imprimante HP en moyen et plus : ses deux cartouches (noire, trois couleurs) avec une jauge et le pourcentage restant
 // (demande du propriétaire, 25 novembre 2026). Sans relevé, « — » : jamais de niveau inventé.
+// Idée 2 de la planche (1er décembre 2026) : la jauge est la barre de capacité du socle ; une encre basse prend la couleur
+// d’état et son mot (à surveiller à 15 % ou moins, critique à 5 % ou moins).
 const CARTOUCHES = [['Encre N.', 'Noir', 'noir'], ['Encre coul', 'Couleur', 'couleur']];
+const SEUILS_ENCRE = Object.freeze({ attention: 0.15, critique: 0.05, sens: 'bas' });
+function jaugeEncre(v, nom) {
+  if (!(Number.isFinite(v) && v >= 0 && v <= 100)) return el('span', { classe: 'viz-capacite', 'aria-hidden': 'true' });
+  return barreCapacite(v / 100, { libelle: 'Cartouche ' + (nom === 'Noir' ? 'noire' : 'couleur'), texte: nombreMetrique.format(v) + ' %', seuils: SEUILS_ENCRE });
+}
+const encreConnue = (v) => Number.isFinite(v) && v >= 0 && v <= 100;
+// Nom de la cartouche : une encre basse porte aussi la forme de son niveau (! ou ×), la couleur ne suffit jamais.
+function nomEncre(nom, v, nomNormal) {
+  const niveau = encreConnue(v) ? niveauRatio(v / 100, SEUILS_ENCRE) : 'normal';
+  return niveau === 'normal' ? nomNormal : etat(niveau, nom);
+}
 export function cartouchesImprimante(valeurs) {
   const lire = (cle) => (Array.isArray(valeurs) ? valeurs : []).find((v) => v?.libelle === cle)?.valeur;
   return CARTOUCHES.map(([cle, nom, teinte]) => {
-    const v = lire(cle), connu = Number.isFinite(v) && v >= 0 && v <= 100;
-    const jauge = el('span', { classe: 'cartouche-jauge', 'aria-hidden': 'true' }, el('i'));
-    jauge.firstChild.style.setProperty('--v', String(connu ? v : 0));
-    return el('div', { classe: 'cartouche', 'data-teinte': teinte, role: 'group',
-      'aria-label': `Cartouche ${nom.toLowerCase()} : ${connu ? v + ' %' : 'niveau inconnu'}` },
-    el('span', { classe: 'cartouche-pastille', 'aria-hidden': 'true' }), el('span', { classe: 'cartouche-nom', texte: nom }),
-    jauge, el('b', { texte: connu ? nombreMetrique.format(v) + ' %' : '—' }));
+    const v = lire(cle);
+    return el('div', { classe: 'cartouche', 'data-teinte': teinte },
+      el('span', { classe: 'cartouche-pastille', 'aria-hidden': 'true' }), nomEncre(nom, v, el('span', { classe: 'cartouche-nom', texte: nom })),
+      jaugeEncre(v, nom), el('b', { texte: encreConnue(v) ? nombreMetrique.format(v) + ' %' : '—' }));
   });
 }
 
@@ -1210,11 +1220,9 @@ function imprimanteWidget(w, it) {
     etat.textContent = typeof lire('État') === 'string' ? lire('État') : 'État inconnu';
     etat.title = etat.textContent;
     encres.replaceChildren(...CARTOUCHES.map(([cle, nom, teinte]) => {
-      const v = lire(cle), connu = Number.isFinite(v) && v >= 0 && v <= 100;
-      const jauge = connu ? el('progress', { max: '100', value: String(v), 'aria-label': 'Encre ' + nom.toLowerCase() })
-        : el('span', { classe: 'hp-widget-inconnue', 'aria-label': 'Niveau inconnu' });
+      const v = lire(cle);
       return el('div', { classe: 'hp-widget-cartouche', 'data-teinte': teinte },
-        el('span', { texte: nom }), el('strong', { texte: connu ? nombreMetrique.format(v) + ' %' : '—' }), jauge);
+        nomEncre(nom, v, el('span', { texte: nom })), el('strong', { texte: encreConnue(v) ? nombreMetrique.format(v) + ' %' : '—' }), jaugeEncre(v, nom));
     }));
     details.replaceChildren(...[['Impressions', lire('Impressions')], ['Connexion', lire('Connexion')]]
       .filter(([, v]) => v !== undefined && v !== null)

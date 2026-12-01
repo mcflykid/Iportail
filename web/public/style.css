@@ -3678,29 +3678,14 @@ body:not(.sombre, [data-icones="sombre"]) .prive-carte.conteneur.serveur-variant
   border-radius: 7px;
   padding: 6px;
 }
-.serveur-volume:has(.serveur-anneau) { grid-template-columns: 46px minmax(0, 1fr); align-items: center; }
 .serveur-volume h4 { margin: 0; }
-.serveur-volume meter, .serveur-repartition meter { display: block; width: 100%; min-width: 0; height: 8px; accent-color: var(--serveur-accent); }
-.serveur-volume meter::-webkit-meter-optimum-value,
+.serveur-repartition meter { display: block; width: 100%; min-width: 0; height: 8px; accent-color: var(--serveur-accent); }
 .serveur-repartition meter::-webkit-meter-optimum-value { background: var(--serveur-accent); }
-.serveur-volume meter::-moz-meter-bar,
 .serveur-repartition meter::-moz-meter-bar { background: var(--serveur-accent); }
 .serveur-repartition { display: grid; gap: 6px; list-style: none; padding: 0; margin: 0; }
 .serveur-repartition li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; font-size: 11px; }
 .serveur-repartition meter { grid-column: 1 / -1; }
 .serveur-volume .serveur-mesures { margin-top: 3px; }
-.serveur-anneau {
-  position: relative;
-  display: grid;
-  place-items: center;
-  color: var(--serveur-accent);
-  font-size: 9px;
-  white-space: nowrap;
-}
-.serveur-anneau svg { width: 100%; fill: none; stroke-width: 3.5; }
-.serveur-anneau circle:first-child { stroke: var(--serveur-trait); }
-.serveur-anneau circle:last-child { stroke: currentColor; transform: rotate(-90deg); transform-origin: center; }
-.serveur-anneau b { position: absolute; }
 .serveur-courbe ul { padding: 0; margin: 0; list-style: none; }
 /* Filets d’état des baies : jetons sémantiques du thème, lisibles sur la matière commune en clair comme en sombre. */
 .serveur-variante [data-statut="attention"] { --serveur-etat: var(--attention); }
@@ -5124,9 +5109,6 @@ body :is(#cadenas, #ouvrir-recherche, #bouton-centre-controle) { min-width: 30px
 .cartouche-pastille { width: 12px; height: 12px; border-radius: 50%; background: #1c1c1e; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .35); }
 .cartouche[data-teinte="couleur"] .cartouche-pastille { background: conic-gradient(#00b7eb 0 120deg, #e4007c 0 240deg, #ffd400 0); }
 .cartouche-nom { font-size: 13px; white-space: nowrap; }
-.cartouche-jauge { height: 8px; border-radius: 4px; background: rgb(127 127 140 / .25); overflow: hidden; }
-.cartouche-jauge > i { display: block; height: 100%; width: calc(var(--v, 0) * 1%); border-radius: inherit; background: currentColor; }   /* encre noire : couleur du texte, lisible sur verre clair comme sombre */
-.cartouche[data-teinte="couleur"] .cartouche-jauge > i { background: linear-gradient(90deg, #00b7eb, #e4007c, #ffd400); }
 .cartouche > b { font-size: 13px; font-variant-numeric: tabular-nums; min-width: 3.2em; text-align: end; }
 
 /* Widget « Électricité » (consommation Linky via MyElectricalData, 26 novembre 2026). Aucun texte à la ligne. */
@@ -5379,13 +5361,10 @@ html.transition-app::view-transition { pointer-events: none; }
 .hp-widget-cartouche > span { font-size: 12px; white-space: nowrap; }
 .hp-widget-cartouche > strong { font-size: 25px; line-height: 1.15; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* Jauges d’encre : encre noire = couleur du texte du widget, rail dérivé de cette couleur, lisibles en clair comme en sombre. */
-.hp-widget-cartouche { --jauge-rail: color-mix(in srgb, currentColor 16%, transparent); --jauge-valeur: currentColor; }
-.hp-widget-cartouche[data-teinte=couleur] { --jauge-valeur: color-mix(in srgb, #74c7ec 72%, currentColor); }
-.hp-widget-cartouche progress { width: 100%; height: 6px; border: 0; border-radius: 3px; overflow: hidden; appearance: none; background: var(--jauge-rail); }
-.hp-widget-cartouche progress::-webkit-progress-bar { background: var(--jauge-rail); }
-.hp-widget-cartouche progress::-webkit-progress-value { background: var(--jauge-valeur); }
-.hp-widget-cartouche progress::-moz-progress-bar { background: var(--jauge-valeur); }
-.hp-widget-inconnue { height: 6px; border-radius: 3px; background: color-mix(in srgb, currentColor 16%, transparent); }
+/* Encres : barre de capacité du socle. Au niveau normal, l’encre noire prend la couleur du texte (lisible en clair comme en sombre)
+   et l’encre couleur l’accent ; une encre basse prend la couleur d’état du socle, avec son mot. */
+:is(.hp-widget-cartouche, .cartouche)[data-teinte="noir"] .viz-capacite[data-niveau="normal"] .viz-remplissage { background-color: currentColor; }
+.hp-widget-cartouche .viz-capacite { block-size: 6px; }
 .hp-widget-details { display: grid; gap: 9px; grid-template-columns: repeat(2,minmax(0,1fr)); font-size: 12px; }
 .hp-widget-details > div { display: grid; gap: 4px; }
 .hp-widget-details > div > span { opacity: .7; }
@@ -5432,6 +5411,12 @@ html.transition-app::view-transition { pointer-events: none; }
 .viz-texte { color: var(--texte-2, var(--texte-secondaire)); font-size: calc(12px * var(--echelle-texte, 1)); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .viz-ligne[data-niveau="attention"] .viz-nom { color: var(--attention); }
 .viz-ligne[data-niveau="critique"] .viz-nom { color: var(--erreur); }
+/* Liste étroite (petit format) : le nom et le chiffre sur une ligne, la barre dessous sur toute la largeur, jamais écrasée. */
+.viz-liste { container-type: inline-size; }
+@container (max-width: 240px) {
+  .viz-ligne { grid-template-columns: minmax(0, 1fr) auto; row-gap: 3px; }
+  .viz-ligne > .viz-capacite { grid-column: 1 / -1; grid-row: 2; }
+}
 /* Barre segmentée : 4 parts au plus, distinctes par la luminance (et des hachures pour la 3e), toutes à 3:1 au moins. */
 .viz-segmentee { display: flex; gap: 2px; block-size: 8px; }
 .viz-segment { min-inline-size: 2px; border-radius: var(--rayon-pilule); background-color: var(--accent-vif); }
