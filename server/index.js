@@ -144,6 +144,12 @@ export function creerApplication(opts = {}) {
   // Les routes d’authentification transmettent leur résultat au centre privé.
   const alerter = (quoi, ip) => supervision?.notifierConnexion(quoi, ip);
   const cookieSecurise = env.COOKIE_SECURE === '1';
+  const hotesAdmin = (env.HOTES_ADMIN || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+  const relaisAdminRequis = role !== 'public' && env.ADMIN_PROXY_AUTORISES !== undefined;
+  const relaisAdmin = listeAutorisee(env.ADMIN_PROXY_AUTORISES);
+  if (relaisAdminRequis && (!relaisAdmin.size || !hotesAdmin.length || !cookieSecurise || env.EXIGER_2FA === '0')) {
+    throw new Error('Le relais administratif exige des pairs et des hôtes explicites, le cookie Secure et la double authentification.');
+  }
   const signeProduction = env.NODE_ENV === 'production' || env.COOKIE_SECURE === '1' || env.TRUST_PROXY === '1' || roleDemande === 'public';
   // L’image de production refuse les deux modes sans mot de passe, même sans signal émis par un proxy.
   const sansAuth = env.AUTH_DESACTIVEE === '1';
@@ -349,7 +355,6 @@ export function creerApplication(opts = {}) {
     lireSources: () => privees.lireTopologieNatif?.(), reglages: () => stockage.lire().reglages, noterDiscord,
     horloge: opts.horlogeSupervision, journal,
   });
-  const hotesAdmin = (env.HOTES_ADMIN || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
   const annoncesLan = auth && (opts.annoncesLan || creerEcouteAnnonces());
   const connexions = auth && creerJournalConnexions(join(dossierDonnees, 'journal-connexions.sqlite'));
   const noterConnexion = (type, req, authentifie = false, entree = '', methode = '') => connexions?.noter(
@@ -1466,6 +1471,11 @@ export function creerApplication(opts = {}) {
     return async (req, res) => {
       try {
         if (admin && hotesAdmin.length && !hotesAdmin.includes((req.headers.host || '').toLowerCase())) return repondreErreur(res, 403);
+        if (admin && relaisAdminRequis) {
+          const pair = String(req.socket.remoteAddress || '').toLowerCase().replace(/^::ffff:/, '');
+          const sondeLocale = req.method === 'GET' && req.url === '/health' && boucleLocale(pair);
+          if (!sondeLocale && !relaisAdmin.has(pair)) return repondreErreur(res, 403);
+        }
         // Une cible HTTP invalide reçoit une erreur client bornée.
         let url;
         try { url = new URL(req.url, 'http://x'); }
