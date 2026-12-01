@@ -29,6 +29,7 @@ test('la vérification arrête l’installation d’un APK fictif altéré', asy
 if [ "$1" = --print-arch ]; then echo x86_64; else echo 'installation demandée'; fi
 `, { mode: 0o700 });
   await writeFile(join(dossier, 'wget'), `#!/bin/sh
+[ "$CONTENU_APK_FICTIF" != 'paquet absent fictif' ] || exit 1
 printf '%s' "$CONTENU_APK_FICTIF" > "$5"
 `, { mode: 0o700 });
   const attendu = 'fixture vérifiée';
@@ -41,6 +42,9 @@ printf '%s' "$CONTENU_APK_FICTIF" > "$5"
   const refuse = installer('fixture altérée');
   assert.equal(refuse.status, 1);
   assert.equal(refuse.stdout, '');
+  const absent = installer('paquet absent fictif');
+  assert.equal(absent.status, 1);
+  assert.match(absent.stderr, /python3 outils\/regenerer-verrous-alpine.py/);
   const accepte = installer(attendu);
   assert.equal(accepte.status, 0, accepte.stderr);
   assert.match(accepte.stdout, /installation demandée/);

@@ -12,7 +12,10 @@ while read -r empreinte canal fichier usages; do
   case ",$usages," in
     *",$module,"*)
       chemin="$repertoire/$fichier"
-      wget -q -T 60 -O "$chemin" "https://dl-cdn.alpinelinux.org/alpine/v3.24/$canal/$architecture/$fichier"
+      if ! wget -q -T 60 -O "$chemin" "https://dl-cdn.alpinelinux.org/alpine/v3.24/$canal/$architecture/$fichier"; then
+        echo "APK verrouillé indisponible sur le miroir Alpine ($fichier). Vérifier le miroir puis lancer python3 outils/regenerer-verrous-alpine.py." >&2
+        exit 1
+      fi
       printf '%s  %s\n' "$empreinte" "$chemin" | sha256sum -c - >/dev/null
       ;;
   esac
