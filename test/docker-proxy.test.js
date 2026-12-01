@@ -58,7 +58,7 @@ test('Docker sonde au démarrage puis écarte les lectures après un changement 
   await sources.lire('conteneurs');
   changerStatut(200);
   t.mock.timers.tick(60_000);
-  await assert.rejects(sources.lire('conteneurs'), { statut: 503 });
+  await Promise.all(Array.from({ length: 12 }, () => assert.rejects(sources.lire('conteneurs'), { statut: 503 })));
   assert.deepEqual(appels, [['POST', liste, ''], ['GET', liste, ''], ['POST', liste, '']]);
 });
 
