@@ -10,6 +10,7 @@ import { creerJournalConnexions } from '../server/prive/journal-connexions.js';
 const playwright = (await import(process.env.PLAYWRIGHT_MODULE || 'playwright')).default;
 const destination = process.env.RECETTE_CAPTURES;
 const avant = process.env.RECETTE_ETAPE === 'avant';
+const capturerDefaut = process.env.RECETTE_ETAPE === 'defaut-fiche';
 const dossier = await mkdtemp(join(tmpdir(), 'iportail-journal-rendu-'));
 const fichier = join(dossier, 'journal-connexions.sqlite');
 const journal = creerJournalConnexions(fichier, { horloge: () => date });
@@ -87,8 +88,28 @@ try {
                 assert.equal(await ligne.evaluate(n => n.scrollWidth <= n.clientWidth + 1), true, texte);
               }
             }
-            if (destination && moteur === 'chromium') await page.screenshot({ path: join(destination, `journal-${avant ? 'avant' : 'apres'}-${format}-${theme}.png`) });
-            if (!avant) {
+            if (destination && moteur === 'chromium' && !capturerDefaut) await page.screenshot({ path: join(destination, `journal-${avant ? 'avant' : 'apres'}-${format}-${theme}.png`) });
+            const ligne = zone.locator('.journal-ligne').first();
+            await ligne.click();
+            const fiche = page.getByRole('dialog', { name: 'Connexion réussie' });
+            await fiche.waitFor();
+            if (destination) await page.screenshot({ path: join(destination, `fiche-${avant || capturerDefaut ? 'avant' : 'apres'}-${moteur}-${format}-${theme}.png`) });
+            if (!avant && !capturerDefaut) {
+              const rectangle = await fiche.boundingBox();
+              assert.ok(Math.abs(rectangle.x * 2 + rectangle.width - width) <= 2, 'centrée horizontalement');
+              assert.ok(Math.abs(rectangle.y * 2 + rectangle.height - height) <= 2, 'centrée verticalement');
+              const filets = await fiche.locator('.ios-ligne + .ios-ligne').evaluateAll(lignes =>
+                lignes.map(n => getComputedStyle(n, '::before').height));
+              assert.ok(filets.length > 0 && filets.every(h => h === '1px'), 'filets de même épaisseur');
+              if (format === 'bureau') await page.mouse.click(2, 2);
+              else await page.touchscreen.tap(2, 2);
+              await fiche.waitFor({ state: 'detached' });
+              assert.equal(await ligne.evaluate(n => n === document.activeElement), true);
+            } else {
+              await page.keyboard.press('Escape');
+              await fiche.waitFor({ state: 'detached' });
+            }
+            if (!avant && !capturerDefaut) {
               await verifierJournal(page, zone, code => { codeErreur = code; }, format !== 'bureau');
               if (format === 'bureau' && theme === 'light') await verifierReponsesDesordonnees(page, zone);
             }
