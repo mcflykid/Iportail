@@ -1,13 +1,15 @@
+import { creerTransportPrive, origineAutorisee } from './destinations.js';
 import { creerCamera, creerRelaisCamera, creerRelaisHls, nomsCameras, nomsCamerasDuCoffre } from './camera.js';
 import { adresseRtsp, creerGo2rtcPortail } from './go2rtc-embarque.js';
 
 export const cleRtsp = (nom) => 'CAMERA_' + nom.toUpperCase() + '_RTSP';
 
-function creerAccesRelaisExterne(env, appeler = fetch) {
+function creerAccesRelaisExterne(env, appeler) {
   let url;
   try { url = new URL(env.GO2RTC_URL || 'http://go2rtc:1984'); }
   catch { return null; }
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) return null;
+  appeler ??= creerTransportPrive(url, { delai: 140_000 });
   return {
     origine: url.origin,
     demander(chemin, signal) {
@@ -91,6 +93,7 @@ export function creerCamerasPortail({ env, envImages = env, coffre, cameras, emb
       try { adresse = valeur.trim() ? adresseRtsp(valeur) : ''; }
       catch { return 400; }
       const cle = cleRtsp(nom);
+      if (adresse && !origineAutorisee(env, cle, adresse, ['rtsp:', 'rtsps:'])) return 400;
       const precedente = lireRtsp(nom);
       const effective = adresse || env[cle];
       if (effective && camerasConnues.filter((id) => id !== nom && lireRtsp(id)).length >= 8) return 400;

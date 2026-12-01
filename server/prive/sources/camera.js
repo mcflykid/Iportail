@@ -1,10 +1,12 @@
+import { creerTransportPrive } from './destinations.js';
 // Caméra de la chambre : image fixe lue directement sur la caméra (sans passer par Home Assistant).
 // L'adresse (avec ses identifiants éventuels) vient du .env / coffre et ne sort jamais ; le navigateur ne reçoit que l'image,
-// seulement avec une session ouverte, sans aucune mise en cache. « Direct » = une image renouvelée toutes les ~1,2 s par la fenêtre ouverte.
+// seulement avec une session ouverte, sans cache HTTP. « Direct » = une image renouvelée toutes les ~1,2 s par la fenêtre ouverte.
 import { request as http } from 'node:http';
 import { request as https } from 'node:https';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+import { cacheSource } from '../../sources/commun.js';
 import { creerRelaisEmbarque } from './go2rtc-embarque.js';
 
 function nomCameraDepuisCle(cle) {
@@ -142,7 +144,7 @@ export function creerRelaisHls(env, cameras, processus = null, options) {
 
 const LIMITE = 3 * 1024 * 1024;
 
-export function creerCamera(env, appeler = fetch, nom = 'chambre', processus = null) {
+export function creerCamera(env, appeler, nom = 'chambre', processus = null) {
   const brut = env['CAMERA_' + nom.toUpperCase() + '_URL'];
   const embarquee = !brut && processus?.cameras?.includes(nom);
   if (!brut && !embarquee) return null;
@@ -155,8 +157,7 @@ export function creerCamera(env, appeler = fetch, nom = 'chambre', processus = n
     catch { return null; }
     url.username = ''; url.password = '';
   }
-  let derniere = null;   // { date, octets } : plusieurs fenêtres ouvertes ne multiplient pas les appels vers la caméra
-  let enCours;
+  appeler ??= creerTransportPrive(url);
   async function charger() {
     const signal = AbortSignal.timeout(4000);
     const r = await (embarquee ? processus.demander(url.pathname + url.search, signal)
@@ -168,13 +169,8 @@ export function creerCamera(env, appeler = fetch, nom = 'chambre', processus = n
     }
     const morceaux = []; let taille = 0;
     for await (const m of r.body) { taille += m.byteLength; if (taille > LIMITE) throw new Error('Image trop volumineuse'); morceaux.push(m); }
-    const octets = Buffer.concat(morceaux, taille);
-    derniere = { date: Date.now(), octets };
-    return octets;
+    return Buffer.concat(morceaux, taille);
   }
-  return () => {
-    if (derniere && Date.now() - derniere.date < 900) return Promise.resolve(derniere.octets);
-    enCours ??= charger().finally(() => { enCours = undefined; });
-    return enCours;
-  };
+  // Le JPEG sert aussi de direct lorsque la vidéo est indisponible.
+  return cacheSource(charger, null, { duree: 900 });
 }

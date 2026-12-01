@@ -29,7 +29,7 @@ function majPastilleActualites(n) {
   }
 }
 
-export async function actualiserPastilleActualites(autorise) {
+export async function actualiserPastilleActualites(autorise, lire = () => jsonGet(URL_API + 'compteur')) {
   if (!autorise() || !document.querySelector('[data-systeme="actualites"]')) {
     majPastilleActualites(0);
     return;
@@ -37,7 +37,7 @@ export async function actualiserPastilleActualites(autorise) {
   majPastilleActualites(nonLus);
   const version = versionCompteur;
   try {
-    const donnees = await jsonGet(URL_API + 'compteur');
+    const donnees = await lire();
     if (autorise() && version === versionCompteur) majPastilleActualites(donnees.nonLus);
   } catch { /* La fermeture de la session retire les icônes privées. */ }
 }

@@ -1,4 +1,5 @@
-import { el, svg, jsonGet, planifier } from './dom.js';
+import { lireSource, surveillerSource } from './rafraichissement.js';
+import { el, svg } from './dom.js';
 import { NOMS_SERVEURS, varianteWidget } from './widgets-variantes.js';
 
 const ETATS = { ok: 'Normal', attention: 'À surveiller', erreur: 'En défaut', vide: 'Vide' };
@@ -152,7 +153,7 @@ const historiques = {
 async function lireHistorique(variante) {
   const chemin = historiques[variante];
   if (!chemin) return null;
-  const d = await jsonGet(chemin).catch(() => null);
+  const d = await lireSource(chemin).catch(() => null);
   if (variante === 'nexus-thermique' && !d?.demo && d?.series?.length) {
     // Le lecteur de supervision place le processeur après les disques.
     return { ...d, series: d.series.map(({ unite }, i) =>
@@ -164,7 +165,7 @@ async function lireHistorique(variante) {
     if (Array.isArray(natif) && natif.length) return { series: DEBITS_FREEBOX.map((nom) => ({ nom, unite: 'o/s' })), points: natif };
     if (d.historique?.points?.length) return d.historique;
   }
-  const secours = await jsonGet('/admin/api/prive/supervision/freebox?fenetre=24h').catch(() => null);
+  const secours = await lireSource('/admin/api/prive/supervision/freebox?fenetre=24h').catch(() => null);
   if (!secours || secours.demo) return null;
   return { series: secours.series.map(({ nom }) => ({ nom, unite: 'o/s' })), points: secours.points.map(({ date, valeurs }) =>
     ({ date, valeurs: valeurs.map((v, i) => Number.isFinite(v) && secours.series[i]?.unite === 'kB/s' ? v * 1000 : v) })) };
@@ -376,12 +377,10 @@ export function carteVarianteServeur(w, it, formater) {
     const maintenant = Date.now();
     afficher(apercu(machine), historiqueApercu(variante, maintenant), maintenant);
   } else {
-    let enCours = false;
-    const maj = async () => {
-      if (enCours) return;
-      enCours = true;
+    const chemin = '/admin/api/prive/serveur/' + machine;
+    const maj = async (lire) => {
       try {
-        const [d, historique] = await Promise.all([jsonGet('/admin/api/prive/serveur/' + machine), lireHistorique(variante)]);
+        const [d, historique] = await Promise.all([lire(), lireHistorique(variante)]);
         const maintenant = Date.now();
         const donnees = d.demo ? {} : d;
         const signature = JSON.stringify([donnees, historique]);
@@ -393,10 +392,10 @@ export function carteVarianteServeur(w, it, formater) {
         corps.replaceChildren();
         message.hidden = false;
         message.textContent = 'Indisponible';
-      } finally { enCours = false; }
+      }
     };
-    maj();
-    if (it.rafraichir !== false) planifier(maj, 30_000);
+    if (it.rafraichir !== false) surveillerSource(carte, chemin, maj);
+    else void maj(() => lireSource(chemin));
   }
   return carte;
 }

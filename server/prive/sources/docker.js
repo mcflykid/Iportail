@@ -1,8 +1,11 @@
+import { CADENCES } from '../../../web/public/cadences-sources.js';
+import { cacheSource } from '../../sources/commun.js';
 import { realpath } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { isIP } from 'node:net';
 import { request } from 'node:http';
 import { isAbsolute, normalize } from 'node:path';
+import { ENTETE_PROXY_DOCKER } from '../../docker-proxy.js';
 import { LIMITE_JSON, lireCorps } from './http.js';
 
 const NOM_DOCKER = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/;
@@ -28,7 +31,7 @@ async function demanderSocket(options) {
       async (reponse) => {
         try {
           const type = reponse.headers['content-type']?.split(';', 1)[0].trim().toLowerCase();
-          if (reponse.statusCode !== 200 || type !== 'application/json'
+          if (reponse.headers[ENTETE_PROXY_DOCKER] !== '1' || reponse.statusCode !== 200 || type !== 'application/json'
               || Number(reponse.headers['content-length']) > LIMITE_JSON) throw Object.assign(new Error('Réponse Docker refusée'), { statutHttp: reponse.statusCode });
           resolve(JSON.parse(await lireCorps(reponse, LIMITE_JSON)));
         } catch (erreur) {
@@ -150,13 +153,19 @@ function conteneur(ligne) {
   };
 }
 
-export function creerConteneurs(socketPath, appeler) {
+export function creerListeDocker(socketPath, appeler) {
+  if (!socketPath) return null;
+  const lire = creerClientDocker(socketPath, appeler);
+  return cacheSource(() => lire(LISTE), null, { duree: CADENCES.docker });
+}
+
+export function creerConteneurs(socketPath, appeler, lireListe) {
   if (!socketPath) return null;
   const lire = creerClientDocker(socketPath, appeler);
   let points = new Map();
   return async () => {
     const signal = AbortSignal.timeout(4000);
-    const lignes = await lire(LISTE, signal);
+    const lignes = await (lireListe ? lireListe() : lire(LISTE, signal));
     if (!Array.isArray(lignes)) throw new Error('Liste Docker invalide');
     const elements = lignes.map(conteneur).filter(Boolean).sort((a, b) => a.nom.localeCompare(b.nom)).slice(0, NOMBRE_MAX);
     const nouveauxPoints = new Map();
@@ -312,20 +321,34 @@ const DEMO_RESUME = [
 const urgence = (d) => d.sante === 'defaillant' ? 0 : ['exited', 'dead', 'restarting'].includes(d.etat) ? 1
   : d.redemarrages >= 3 ? 2 : d.etat !== 'running' || d.sante === 'inconnu' ? 3 : 4;
 
-export function creerFichesConteneurs(socketPath, appeler, maintenant = Date.now) {
+export function creerFichesConteneurs(socketPath, appeler, maintenant = Date.now, lireListe) {
   const lire = socketPath ? creerClientDocker(socketPath, appeler, { images: true, detail: true }) : null;
+  const inspections = new Map();
+  const imagesCourantes = lire && cacheSource(() => lire(IMAGES), null, { duree: CADENCES.dockerImages, horloge: maintenant });
   async function lister(signal) {
-    const brut = await lire(LISTE, signal);
+    const brut = await (lireListe ? lireListe() : lire(LISTE, signal));
     if (!Array.isArray(brut) || brut.length > NOMBRE_MAX) throw erreurDetail(503);
-    return [...new Map(brut.flatMap((ligne) => {
+    const candidats = new Map(brut.flatMap((ligne) => {
       const c = conteneur(ligne);
       return c && nomConteneurDetailValide(c.nom) ? [[c.nom, { ...c, age: ligne.Created }]] : [];
-    })).values()];
+    }));
+    for (const [nom, entree] of inspections) if (candidats.get(nom)?.identifiant !== entree.identifiant) inspections.delete(nom);
+    return [...candidats.values()];
   }
-  async function inspecter(c, signal) {
-    const brut = await lire('/containers/' + c.nom + '/json', signal);
-    if (!brut?.State || brut.Name !== '/' + c.nom || (c.identifiant !== c.nom && brut.Id !== c.identifiant)) throw erreurDetail(404);
-    return brut;
+  function inspecter(c) {
+    let entree = inspections.get(c.nom);
+    if (entree?.identifiant !== c.identifiant) {
+      const charger = async () => {
+        const brut = await lire('/containers/' + c.nom + '/json');
+        if (!brut?.State || brut.Name !== '/' + c.nom || (c.identifiant !== c.nom && brut.Id !== c.identifiant)) throw erreurDetail(404);
+        return brut;
+      };
+      entree = { identifiant: c.identifiant, lire: cacheSource(charger, null, {
+        duree: CADENCES.dockerInspection, horloge: maintenant, erreurPublique: (erreur) => erreur,
+      }) };
+      inspections.set(c.nom, entree);
+    }
+    return entree.lire();
   }
   async function detail(nom) {
     if (!nomConteneurDetailValide(nom)) throw erreurDetail(404);
@@ -340,7 +363,7 @@ export function creerFichesConteneurs(socketPath, appeler, maintenant = Date.now
     const c = liste.find((element) => element.nom === nom);
     if (!c) throw erreurDetail(404);
     try {
-      const [brut, images] = await Promise.all([inspecter(c, signal), lire(IMAGES, signal).catch(() => null)]);
+      const [brut, images] = await Promise.all([inspecter(c), imagesCourantes().catch(() => null)]);
       return projectionDetail(nom, brut, images, maintenant());
     } catch (e) { throw erreurDetail(e?.statut === 404 || e?.statutHttp === 404 ? 404 : 503); }
   }
@@ -353,9 +376,9 @@ export function creerFichesConteneurs(socketPath, appeler, maintenant = Date.now
       const date = maintenant();
       for (let i = 0; i < candidats.length; i += PARALLELISME) {
         const lot = await Promise.all(candidats.slice(i, i + PARALLELISME).map(async (c) => {
-          const brut = await inspecter(c, signal).catch(() => null);
-          return { nom: c.nom, etat: ETATS.has(brut?.State?.Status) ? brut.State.Status : c.etat,
-            sante: brut ? santeInspectee(brut.State.Health) : SANTES[c.sante] ?? 'inconnu',
+          const brut = !signal.aborted ? await inspecter(c).catch(() => null) : null;
+          return { nom: c.nom, etat: c.etat === 'inconnu' && ETATS.has(brut?.State?.Status) ? brut.State.Status : c.etat,
+            sante: c.sante !== 'aucune' ? SANTES[c.sante] ?? 'inconnu' : santeInspectee(brut?.State?.Health),
             redemarrages: compteurEntier(brut?.RestartCount), age: secondesDepuis(c.age, date) };
         }));
         elements.push(...lot);

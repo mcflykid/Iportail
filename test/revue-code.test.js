@@ -17,11 +17,29 @@ test('deux aperçus simultanés partagent la même lecture de la caméra', async
   assert.equal(appels, 1);
 });
 
-test('un aperçu caméra peut être relancé après un échec amont', async () => {
+test('le direct JPEG obtient une nouvelle image après une seconde', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 0 });
+  let appels = 0;
+  const lire = creerCamera({ CAMERA_CHAMBRE_URL: 'http://camera.invalid' }, async () =>
+    new Response('image ' + ++appels, { headers: { 'Content-Type': 'image/jpeg' } }));
+
+  assert.equal((await lire()).toString(), 'image 1');
+  t.mock.timers.tick(800);
+  assert.equal((await lire()).toString(), 'image 1');
+  t.mock.timers.tick(201);
+  assert.equal((await lire()).toString(), 'image 2');
+  assert.equal(appels, 2);
+});
+
+test('une erreur JPEG est partagée et la caméra est relue après une seconde', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 0 });
   let appels = 0;
   const lire = creerCamera({ CAMERA_CHAMBRE_URL: 'http://camera.invalid' }, async () =>
     ++appels === 1 ? new Response(null, { status: 503 }) : new Response('jpeg de test', { headers: { 'Content-Type': 'image/jpeg' } }));
   await assert.rejects(lire);
+  await assert.rejects(lire);
+  assert.equal(appels, 1);
+  t.mock.timers.tick(1_001);
   assert.equal((await lire()).toString(), 'jpeg de test');
 });
 

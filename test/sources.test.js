@@ -252,7 +252,7 @@ test('la sonde Gluetun bloque les redirections et borne la durée du cache', asy
   const lire = creerSondeVpn({ GLUETUN_URL: 'http://service.invalid', GLUETUN_API_KEY: CLE }, (message) => journal.push(message));
   const resultats = await Promise.allSettled([lire(), lire()]);
   assert.ok(resultats.every((res) => res.status === 'rejected' && res.reason.statut === 503));
-  t.mock.timers.tick(4999);
+  t.mock.timers.tick(29_999);
   await assert.rejects(lire(), { statut: 503 });
   assert.equal(appel.mock.callCount(), 1);
   assert.deepEqual(journal, ['Source Gluetun indisponible']);

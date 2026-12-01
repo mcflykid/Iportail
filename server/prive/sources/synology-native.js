@@ -1,3 +1,4 @@
+import { epinglerDestination } from './destinations.js';
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { Agent, request } from 'node:https';
@@ -14,9 +15,10 @@ export async function sonderCertificatDsm(adresse, empreinte, connecter = connec
   const url = adresseNative(adresse);
   if (url.protocol !== 'https:') throw new Error('Adresse HTTPS DSM requise');
   const host = url.hostname.replace(/^\[|\]$/g, '');
+  const destination = connecter === connect ? await epinglerDestination(url, { boucleLocale: true }) : { address: host };
   const pin = empreinte?.replaceAll(':', '').toLowerCase();
   return new Promise((resoudre, rejeter) => {
-    const socket = connecter({ host, port: Number(url.port || 443), minVersion: 'TLSv1.2',
+    const socket = connecter({ host: destination.address, port: Number(url.port || 443), minVersion: 'TLSv1.2',
       rejectUnauthorized: false, ...(isIP(host) ? {} : { servername: host }) });
     const minuterie = setTimeout(() => terminer(null), 4000);
     function terminer(resultat) {
@@ -37,41 +39,44 @@ export async function sonderCertificatDsm(adresse, empreinte, connecter = connec
 }
 
 function creerTransportTls(empreinte) {
-  return (url, options) => new Promise((resoudre, rejeter) => {
+  return async (url, options) => {
     const { signal, method, headers, body } = options;
-    const agent = new Agent({ keepAlive: false, maxCachedSessions: 0 });
-    if (empreinte) agent.createConnection = (adresse, fait) => {
-      const socket = connect({ ...adresse, minVersion: 'TLSv1.2', rejectUnauthorized: false,
-        servername: isIP(adresse.host) ? undefined : adresse.host });
-      const couper = () => socket.destroy(new Error('Connexion DSM interrompue'));
-      signal.addEventListener('abort', couper, { once: true });
-      const echec = (e) => { signal.removeEventListener('abort', couper); fait(e); };
-      socket.once('error', echec);
-      if (signal.aborted) couper();
-      socket.once('secureConnect', () => {
-        const certificat = socket.getPeerCertificate();
-        const date = Date.now();
-        const valide = certificat.fingerprint256?.replaceAll(':', '').toLowerCase() === empreinte &&
-          date >= Date.parse(certificat.valid_from) && date <= Date.parse(certificat.valid_to);
-        signal.removeEventListener('abort', couper);
-        socket.removeListener('error', echec);
-        if (!valide || signal.aborted) {
-          socket.destroy();
-          fait(new Error('Certificat DSM refusé'));
-          return;
-        }
-        // Le message HTTP (et son secret) n'est envoyé qu'après cette vérification.
-        fait(null, socket);
+    const pin = await epinglerDestination(url, { signal, boucleLocale: true });
+    return new Promise((resoudre, rejeter) => {
+      const agent = new Agent({ keepAlive: false, maxCachedSessions: 0 });
+      if (empreinte) agent.createConnection = (adresse, fait) => {
+        const socket = connect({ ...adresse, minVersion: 'TLSv1.2', rejectUnauthorized: false,
+          servername: isIP(adresse.host) ? undefined : adresse.host });
+        const couper = () => socket.destroy(new Error('Connexion DSM interrompue'));
+        signal.addEventListener('abort', couper, { once: true });
+        const echec = (e) => { signal.removeEventListener('abort', couper); fait(e); };
+        socket.once('error', echec);
+        if (signal.aborted) couper();
+        socket.once('secureConnect', () => {
+          const certificat = socket.getPeerCertificate();
+          const date = Date.now();
+          const valide = certificat.fingerprint256?.replaceAll(':', '').toLowerCase() === empreinte &&
+            date >= Date.parse(certificat.valid_from) && date <= Date.parse(certificat.valid_to);
+          signal.removeEventListener('abort', couper);
+          socket.removeListener('error', echec);
+          if (!valide || signal.aborted) {
+            socket.destroy();
+            fait(new Error('Certificat DSM refusé'));
+            return;
+          }
+          // Le message HTTP (et son secret) n'est envoyé qu'après cette vérification.
+          fait(null, socket);
+        });
+      };
+      const req = request(url, { method, headers, agent, signal, lookup: pin.lookup, rejectUnauthorized: true, minVersion: 'TLSv1.2' }, (r) => {
+        r.once('close', () => agent.destroy());
+        resoudre({ ok: r.statusCode >= 200 && r.statusCode < 300, status: r.statusCode,
+          redirected: false, headers: new Headers(r.headers), body: r });
       });
-    };
-    const req = request(url, { method, headers, agent, signal, rejectUnauthorized: true, minVersion: 'TLSv1.2' }, (r) => {
-      r.once('close', () => agent.destroy());
-      resoudre({ ok: r.statusCode >= 200 && r.statusCode < 300, status: r.statusCode,
-        redirected: false, headers: new Headers(r.headers), body: r });
+      req.once('error', (e) => { agent.destroy(); rejeter(e); });
+      req.end(body?.toString());
     });
-    req.once('error', (e) => { agent.destroy(); rejeter(e); });
-    req.end(body?.toString());
-  });
+  };
 }
 
 export function creerLecteurDsm(env, projection, appeler, horloge = Date.now, { delaiConnexion = 12_000, delaiLecture = 4000 } = {}) {

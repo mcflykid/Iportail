@@ -1706,6 +1706,8 @@ body .tuile.tuile-generee { background: transparent; border-color: transparent; 
 .tuile-generee > svg { display: none; }
 .tuile-generee > img.image-systeme { display: block; }
 
+
+
 /* Bords nets des widgets (retour du propriétaire, 24 novembre 2026) : comme sur iPadOS, ni liseré translucide ni ombre diffuse qui floutent l'arête ;
    un filet intérieur très fin et une ombre légère suffisent. Coins continus (« squircle ») là où le navigateur sait les dessiner. */
 .carte { border: 0; box-shadow: inset 0 0 0 .5px rgb(255 255 255 / .34), 0 1px 3px rgb(0 0 0 / .10); }
@@ -2188,6 +2190,16 @@ body.contraste .visiteur-groupe { border: 1px solid var(--reglages-trait); }
 .visiteur-lien input[type="radio"]:checked { background: var(--reglages-accent); -webkit-mask: var(--coche-reglages) center / 100% no-repeat; mask: var(--coche-reglages) center / 100% no-repeat; }
 .visiteur-lien:has(input[type="radio"]) { cursor: pointer; }
 .visiteur-lien:has(input:focus-visible) { outline: 2px solid var(--reglages-accent); outline-offset: -3px; }
+.choix-rythme-widgets {
+  margin-inline-start: auto;
+  min-block-size: var(--cible-tactile, 44px);
+  max-inline-size: 45%;
+  padding-inline: .5em;
+  font: inherit;
+  color: inherit;
+  color-scheme: light;
+}
+body.sombre .choix-rythme-widgets { color-scheme: dark; }
 .visiteur-lien:hover, .visiteur-lien[aria-current="true"] { background: var(--reglages-selection); }
 .visiteur-picto {
   display: grid;
@@ -4950,6 +4962,10 @@ body.grandes-icones #ecran:not([data-cols='4']) #pages .page > .app > .tuile { w
 body .tuile.cal-icone { gap: 0; padding: 0; border-width: 0; box-shadow: inset 0 0 0 .5px rgb(0 0 0 / .1); }   /* pas de cqi sur le conteneur lui-même : il se mesurerait sur son parent */
 body .cal-icone small { font-size: 15cqi; font-weight: 600; letter-spacing: .08em; margin-top: 5cqi; margin-bottom: 1cqi; }
 body .cal-icone b { font-size: 58cqi; font-weight: 300; line-height: 1; letter-spacing: -.03em; }
+body .tuile.cal-icone.tuile-generee { position: relative; color: #fff; }
+body .cal-icone.tuile-generee > img.image-systeme { position: absolute; inset: 0; margin: auto; }
+body .cal-icone.tuile-generee > :is(small, b) { position: relative; z-index: 1; }
+body .cal-icone.tuile-generee > small { color: #fff; }
 
 /* Boutons du coin haut-droit plus petits (signalé le 25 novembre 2026 : ils mordaient sur le widget du haut). 30 px au lieu de 44 px,
    alignés sur les boutons de la barre d'édition (haut à 12 px), espacés de 8 px : de droite à gauche cadenas, recherche,

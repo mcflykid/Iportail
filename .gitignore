@@ -3,6 +3,8 @@
 *.env
 *.local
 data/runtime/
+code-installation
+code-installation.*
 **/appdata/
 **/donnees/
 **/private/
@@ -25,3 +27,23 @@ playwright-report/
 docs/captures-banc/
 deploiement/nexus/
 anycubic-widgets.json
+
+# États privés et variantes de sauvegarde.
+auth.json*
+auth[._-]*.json*
+sessions.json*
+sessions[._-]*.json*
+coffre.json*
+coffre[._-]*.json*
+sans-mot-de-passe.json*
+sans-mot-de-passe[._-]*.json*
+fichiers-partages.json*
+fichiers-partages[._-]*.json*
+fichiers-reglages.json*
+fichiers-reglages[._-]*.json*
+modules-catalogue.json*
+modules-catalogue[._-]*.json*
+coffre.cle*
+appareils-confiance.cle*
+disposition.json*
+reglages.json*

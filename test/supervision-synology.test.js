@@ -32,7 +32,7 @@ test('DSM : authentification du coffre, cookie réutilisé, appels en lecture et
       SYNOLOGY_PASSWORD: 'mot-de-passe-factice',
     })[cle],
   };
-  const privees = creerSourcesPrivees({ env: {}, coffre, appelerHttp: async (url, options) => {
+  const privees = creerSourcesPrivees({ env: { SYNOLOGY_URL_ORIGINES: 'https://dsm.example.test' }, coffre, appelerHttp: async (url, options) => {
     const chemin = new URL(url);
     assert.equal(chemin.origin, 'https://dsm.example.test');
     assert.equal(options.redirect, 'error');

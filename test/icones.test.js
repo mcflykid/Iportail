@@ -111,7 +111,7 @@ function verifierVariantes(repertoire, noms) {
 }
 
 test('les icônes système existent en clair et en sombre dans les deux tailles PNG', () => {
-  const noms = ['reglages', 'bibliotheque', 'fichiers', 'maison', 'actualites'];
+  const noms = ['reglages', 'bibliotheque', 'fichiers', 'maison', 'actualites', 'calendrier'];
   assert.equal(readdirSync(new URL('systeme/', dossier)).length, noms.length * 4);
   verifierVariantes('systeme', noms);
 });
@@ -135,8 +135,8 @@ test('les apps du registre ont leurs quatre PNG et résolvent le thème sans mod
   const { ICONES_APPS, cheminIconeApp } = await import('../web/public/icones-apps.js');
   const ids = 'plex kavita seerr qbittorrent homeassistant tautulli prowlarr sonarr radarr profilarr agregarr posterizarr synology freebox hp netgear dockhand'.split(' ');
   assert.deepEqual(Object.keys(ICONES_APPS).sort(), ids.sort());
-  const natives = ['appletv', 'atelier3d', 'playstation', 'serveur', 'xbox', 'meteo', 'horloge'];   // voir test/icones-natives.test.js
-  const actifs = readdirSync(new URL('apps/', dossier));
+  const natives = ['appletv', 'atelier3d', 'playstation', 'serveur', 'xbox', 'meteo', 'horloge', 'guide'];   // voir test/icones-natives.test.js
+  const actifs = readdirSync(new URL('apps/', dossier)).filter((nom) => nom.endsWith('.png'));
   assert.equal(actifs.length, (ids.length + natives.length) * 4);
   verifierVariantes('apps', ids);
   const disposition = JSON.parse(readFileSync(new URL('../data/disposition.defaut.json', import.meta.url)));
@@ -173,7 +173,7 @@ test('le registre des pictogrammes et les huit variantes de dossiers sont comple
     verifierSVG(entree('pictos/' + fichier), 'pictos/' + fichier);
   }
   const couleurs = ['bleu', 'gris', 'jaune', 'orange', 'rose', 'rouge', 'vert', 'violet'].map((id) => id + '.svg');
-  assert.deepEqual(readdirSync(new URL('dossiers/', dossier)).sort(), couleurs);
+  assert.deepEqual(readdirSync(new URL('dossiers/', dossier)).filter(nom => nom.endsWith('.svg')).sort(), couleurs);
   for (const nom of couleurs) verifierSVG(entree('dossiers/' + nom), 'dossiers/' + nom);
 });
 
@@ -189,7 +189,7 @@ test('la comparaison locale montre toutes les sources et ne charge aucun script 
 test('les six familles et les neuf appareils correspondent au registre et figurent sur la planche', () => {
   const page = readFileSync(base, 'utf8');
   const familles = FAMILLES.map((nom) => nom.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replaceAll(' ', '-') + '.svg').sort();
-  assert.deepEqual(readdirSync(new URL('familles/', dossier)).sort(), familles);
+  assert.deepEqual(readdirSync(new URL('familles/', dossier)).filter(nom => nom.endsWith('.svg')).sort(), familles);
   for (const nom of familles) {
     assert.ok(nomValide(nom));
     verifierSVG(entree('familles/' + nom), 'familles/' + nom);

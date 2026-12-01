@@ -4,6 +4,7 @@
   "reglages": {
     "grilleMoyenne": true,
     "langue": "fr",
+    "region": { "fuseau": "auto", "locale": "auto" },
     "fond": "/assets/fond/fond.webp",
     "fondRepli": "/assets/fond/fond.jpg"
   },

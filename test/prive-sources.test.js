@@ -5,6 +5,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { creerProxyDocker } from '../server/docker-proxy.js';
 import { creerApplication } from './serveur-fixture.mjs';
 import { creerSourcesPrivees } from '../server/prive/sources/index.js';
 
@@ -18,10 +19,11 @@ async function dossier(t) {
   return chemin;
 }
 
-async function fauxServeur(t, repondre, socket) {
+async function fauxServeur(t, repondre, socket, { proxy = Boolean(socket) } = {}) {
   const appels = [];
   const serveur = createServer((req, res) => {
     appels.push({ url: req.url, methode: req.method, headers: req.headers });
+    if (proxy) res.setHeader('X-Iportail-Docker-Proxy', '1');
     repondre(req, res);
   });
   if (socket) serveur.listen(socket);
@@ -81,8 +83,17 @@ test('le client Docker bloque tout chemin hors liste blanche avant le transport'
   assert.equal(appels.length, 2);
 });
 
+test('le client Docker refuse une socket brute même installée sous un autre nom', async t => {
+  const { creerClientDocker } = await import('../server/prive/sources/docker.js');
+  const socket = join(await dossier(t), 'nom-fictif.sock');
+  await fauxServeur(t, (_req, res) => envoyerJson(res, []), socket, { proxy: false });
+  await assert.rejects(creerClientDocker(socket)(LISTE), /Réponse Docker refusée/);
+});
+
 test('le socket Unix renvoie les seuls champs prévus et partage les demandes simultanées', async (t) => {
-  const socket = join(await dossier(t), 'docker.sock');
+  const repertoire = await dossier(t);
+  const socket = join(repertoire, 'proxy.sock');
+  const moteur = join(repertoire, 'moteur.sock');
   const docker = await fauxServeur(t, (req, res) => {
     if (req.url === LISTE) return envoyerJson(res, [
       { Id: 'identifiant-interne', Names: ['/plex'], State: 'running', Status: 'Up 5 minutes (healthy)',
@@ -96,7 +107,10 @@ test('le socket Unix renvoie les seuls champs prévus et partage les demandes si
       precpu_stats: { cpu_usage: { total_usage: 150 }, system_cpu_usage: 1000 },
       memory_stats: { usage: 2000, limit: 4000, stats: { inactive_file: 500 } },
     });
-  }, socket);
+  }, moteur, { proxy: false });
+  const proxy = creerProxyDocker({ socketMoteur: moteur }).listen(socket);
+  await once(proxy, 'listening');
+  t.after(() => new Promise(resolve => { proxy.close(resolve); proxy.closeAllConnections(); }));
   const sources = creerSourcesPrivees({ env: { DOCKER_SOCKET: socket } });
   const [premier, deuxieme] = await Promise.all([sources.lire('conteneurs'), sources.lire('conteneurs')]);
   assert.deepEqual(premier, deuxieme);
@@ -298,7 +312,7 @@ test('qBittorrent identifie le portail et conserve la session sans publier le co
   assert.ok(serveur.appels.every(({ url, methode }) => methode === 'GET' || url === '/api/v2/auth/login'));
 });
 
-test('redirections, types incorrects et réponses trop grandes donnent une erreur générique et gardée cinq secondes', async (t) => {
+test('redirections, types incorrects et réponses trop grandes donnent une erreur générique et gardée trente secondes', async (t) => {
   const cible = await fauxServeur(t, (_req, res) => envoyerJson(res, {}));
   let mode = 'redirect';
   const serveur = await fauxServeur(t, (_req, res) => {
@@ -318,11 +332,11 @@ test('redirections, types incorrects et réponses trop grandes donnent une erreu
     const erreur = { statut: 503, message: 'Source privée indisponible' };
     await assert.rejects(sources.lire('service', 'seerr'), erreur);
     await assert.rejects(sources.lire('service', 'seerr'), erreur);
-    t.mock.timers.tick(5000);
+    t.mock.timers.tick(30_000);
   }
   assert.equal(cible.appels.length, 0);
   assert.equal(serveur.appels.length, 3);
-  assert.equal(messages.length, 3);
+  assert.equal(messages.length, 1);
   assert.ok(messages.every((message) => !message.includes(CLE) && !message.includes(serveur.adresse)));
   mode = 'ok';
   assert.equal((await sources.lire('service', 'seerr')).etat, 'ok');

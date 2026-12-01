@@ -3,6 +3,7 @@
 import { execFileSync } from 'node:child_process';
 import { closeSync, constants, fstatSync, lstatSync, openSync, readSync, realpathSync } from 'node:fs';
 import { isAbsolute, join, relative, sep } from 'node:path';
+import { NOM_ETAT_PRIVE, contientEtatPrive } from './etat-prive.mjs';
 
 const LIMITE = 4 * 1024 * 1024;
 const MOTS_INTERDITS = 'deploiement/nexus/mots-interdits.txt';
@@ -18,7 +19,7 @@ const MOTIFS = [
 // Ces valeurs documentent les plages réservées et les mentions des composants distribués.
 function exempleReconnu(nom, categorie, valeur) {
   if (categorie === 'adresse du réseau local') {
-    return ['server/prive/sources/mesures.js', 'modules/actualites/serveur/reseau.js'].includes(nom) &&
+    return ['server/prive/sources/mesures.js', 'server/prive/sources/destinations.js', 'modules/actualites/serveur/reseau.js'].includes(nom) &&
       ['10.0.0.0', '172.16.0.0', '192.168.0.0'].includes(valeur);
   }
   if (categorie !== 'adresse de courriel') return false;
@@ -77,7 +78,7 @@ function controler() {
   for (const entree of fichiers) {
     const tab = entree.indexOf('\t');
     const nom = entree.slice(tab + 1);
-    if (CHEMIN_PRIVE.test(nom)) { noter('chemin privé suivi'); continue; }
+    if (CHEMIN_PRIVE.test(nom) || nom.split('/').some(partie => NOM_ETAT_PRIVE.test(partie))) { noter('chemin privé suivi'); continue; }
     let texte;
     try {
       if (tab < 0 || !/^100(?:644|755) [a-f0-9]+ 0$/.test(entree.slice(0, tab))) throw new Error('type');
@@ -88,6 +89,7 @@ function controler() {
       noter(e.message === 'taille' ? 'fichier trop volumineux' : 'chemin hors dépôt ou de type interdit');
       continue;
     }
+    if (contientEtatPrive(texte)) { noter('état privé ou secret embarqué'); continue; }
     texte.split('\n').forEach((ligne, i) => {
       for (const [categorie, motif, tolere] of MOTIFS) {
         if (categorie === 'adresse du réseau local' && nom.startsWith('test/')) continue;

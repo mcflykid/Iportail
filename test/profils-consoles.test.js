@@ -1,3 +1,4 @@
+import { viderSourcesPrivees } from '../web/public/rafraichissement.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { creerSourcesPrivees } from '../server/prive/sources/index.js';
@@ -100,9 +101,13 @@ test('le widget PlayStation conserve le statut projeté par les deux lecteurs', 
         });
         const carte = await source.lire('service', 'playstation');
         assert.equal(carte.demo, false);
+        minuteurs.arreter();
+        viderSourcesPrivees();
+        const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json(carte));
         const widget = minuteurs.construire(() => carteAppareilMultimedia('PlayStation', 'playstation',
-          { w: 4, h: 2 }, null, async () => carte));
-        await Promise.resolve();
+          { w: 4, h: 2 }, null, '/admin/api/prive/service/playstation'));
+        await new Promise((ok) => setTimeout(ok, 10));
+        fetch.mock.restore();
         const noeuds = widget.lister();
         const pastille = noeuds.find((noeud) => noeud.className === 'appareil-etat');
         const identite = noeuds.find((noeud) => noeud.className === 'console-identite');

@@ -1,8 +1,9 @@
+import { lireSource, surveillerSource } from './rafraichissement.js';
 import { montrerBulleDisque, masquerBulleDisque } from './infobulles-disques.js';
 import { carteVarianteServeur } from './widgets-serveurs.js';
 import { equiperFenetre, restaurerFenetre } from './fenetres.js';
 import { moduleDisponible } from './modules-apps.js';
-import { el, svg, jsonGet, planifier, tenirSurUneLigne, lienSur } from './dom.js';
+import { el, svg, jsonGet, tenirSurUneLigne, lienSur } from './dom.js';
 
 const dates = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', timeZone: 'Europe/Paris' });   // court : « 22 nov. » tient dans une tuile
 const datesCompletes = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', day: 'numeric', month: 'short', year: 'numeric' });
@@ -73,7 +74,7 @@ function disques(liste) {
       el('td', { texte: valeur(d.temperature, '°C') })))));
 }
 
-function cadre(label, chemin, afficher, { intervalle = 30_000, titreRecu = false, diagnostic = null, messageErreur = null, lire = null } = {}) {
+function cadre(label, chemin, afficher, { titreRecu = false, diagnostic = null, messageErreur = null, lire = null } = {}) {
   const etat = el('p', { classe: 'equipement-message', role: 'status', texte: 'Chargement…' });
   const interieur = el('div', { classe: 'equipement-interieur', role: 'region', 'aria-label': label, tabindex: '0' });
   const titre = tenirSurUneLigne(el('span', { texte: label, title: label }), 9);
@@ -81,9 +82,9 @@ function cadre(label, chemin, afficher, { intervalle = 30_000, titreRecu = false
     svg('path', { d: 'M5 4h14v6H5zM5 14h14v6H5zM8 7h1M8 17h1' }));
   const noeud = el('article', { classe: 'carte prive-carte conteneur equipement-carte' },
     el('header', {}, el('h3', {}, icone, titre)), interieur, etat);
-  async function actualiser() {
+  async function actualiser(lireDonnees) {
     try {
-      const donnees = await (lire ? lire() : jsonGet(chemin));
+      const donnees = await lireDonnees();
       if (titreRecu && donnees.nom) { titre.textContent = donnees.nom; titre.title = donnees.nom; }
       const ancienDetails = interieur.querySelector('details');
       const ouvert = ancienDetails?.open === true;
@@ -101,8 +102,7 @@ function cadre(label, chemin, afficher, { intervalle = 30_000, titreRecu = false
       etat.textContent = messageErreur?.(erreur) ?? 'Indisponible';
     }
   }
-  actualiser();
-  planifier(actualiser, intervalle);
+  surveillerSource(noeud, chemin, actualiser, { charger: lire ?? undefined });
   return noeud;
 }
 
@@ -177,7 +177,7 @@ function equipementSynology(w, it) {
       ...disques,
     ];
     return contenu.length ? contenu : [el('p', { texte: 'Aucun relevé disponible' })];
-  }, { titreRecu: true, intervalle: 30_000 });
+  }, { titreRecu: true });
   noeud.classList.add('equipement-synology');
   if (petit) noeud.classList.add('synology-petit');
   else noeud.classList.add('equipement-ligne');
@@ -209,7 +209,7 @@ export function equipementServeur(w, it = { w: 4, h: 6 }) {
           mesures(s.mesures.filter((m) => !['Libre (o)', 'Temp. HDD'].includes(m.libelle))))),
       disques(d.disques ?? []),
     ].filter(Boolean);
-  }, { titreRecu: true, intervalle: 15_000 });
+  }, { titreRecu: true });
   if (moyen) noeud.classList.add('equipement-centre', petit ? 'equipement-deux' : 'equipement-ligne');
   if (grand) noeud.classList.add('equipement-serveur-grand', 'equipement-ligne');
   return noeud;
@@ -328,13 +328,14 @@ export function equipementActualites(w, it) {
     for (const li of liste.children) if (li.getBoundingClientRect().bottom > bas + 1 && li !== liste.firstElementChild) li.hidden = true;
   }
   if (typeof ResizeObserver === 'function') new ResizeObserver(() => requestAnimationFrame(ajusterListe)).observe(liste);
-  async function actualiser() {
-    const lecturePrivee = Boolean(prive());
+  const lecturePrivee = Boolean(it.pagePrivee && document.body.classList.contains('session-ouverte'));
+  const chemin = lecturePrivee ? '/admin/api/prive/actualites' : '/api/actualites';
+  async function actualiser(lireDonnees) {
     boutonApp.hidden = !lecturePrivee;
     titre.hidden = lecturePrivee;
     try {
-      donnees = await jsonGet(lecturePrivee ? '/admin/api/prive/actualites' : '/api/actualites');
-      if (lecturePrivee === Boolean(prive())) dessiner();
+      donnees = await lireDonnees();
+      if (!lecturePrivee || prive()) dessiner();
     } catch {
       liste.replaceChildren();
       onglets?.replaceChildren();
@@ -342,8 +343,8 @@ export function equipementActualites(w, it) {
       etat.textContent = 'Actualités indisponibles';
     }
   }
-  queueMicrotask(actualiser);
-  if (it.rafraichir !== false) planifier(actualiser, 120_000);
+  if (it.rafraichir !== false) surveillerSource(noeud, chemin, actualiser);
+  else void actualiser(() => lireSource(chemin));
   return noeud;
 }
 
@@ -375,9 +376,9 @@ export function equipementActivite(w, it, { dansMaison = false } = {}) {
       if (!liste.childElementCount) liste.append(el('li', { classe: 'actu-vide', texte: 'Aucun changement enregistré' }));
     } catch { liste.replaceChildren(el('li', { classe: 'actu-vide', texte: 'Journal indisponible' })); }
   }
-  async function actualiser() {
+  async function actualiser(lireDonnees) {
     try {
-      const d = await jsonGet('/admin/api/prive/activite-tableaux');
+      const d = await lireDonnees();
       const groupes = Array.isArray(d.groupes) ? d.groupes : [];
       if (!grand) {
         const recents = groupes.flatMap((g) => (g.appareils ?? []).map((a) => ({ ...a, groupe: g.titre }))).sort((a, b) => (Date.parse(b.dernierChangement) || 0) - (Date.parse(a.dernierChangement) || 0)).slice(0, 4);
@@ -391,6 +392,6 @@ export function equipementActivite(w, it, { dansMaison = false } = {}) {
       etat.hidden = !vide && !d.demo;
     } catch { etat.hidden = false; etat.textContent = 'Activité indisponible'; }
   }
-  actualiser(); planifier(actualiser, 30_000);
+  surveillerSource(noeud, '/admin/api/prive/activite-tableaux', actualiser);
   return noeud;
 }

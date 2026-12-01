@@ -157,7 +157,7 @@ for (const enCours of [true, false]) {
   });
 }
 
-test('un 500 est mis en cache cinq secondes sans exposer le jeton', async (t) => {
+test('un 500 respecte la cadence des listes sans exposer le jeton', async (t) => {
   let heure = 1_000_000;
   t.mock.method(Date, 'now', () => heure);
   const { medias, appels, messages } = await monterService(t, 'plex', () => ({
@@ -172,13 +172,13 @@ test('un 500 est mis en cache cinq secondes sans exposer le jeton', async (t) =>
     return true;
   }
   await Promise.all([assert.rejects(medias.lister('recents'), verifier), assert.rejects(medias.lister('recents'), verifier)]);
-  heure += 4999;
+  heure += 89_999;
   await assert.rejects(medias.lister('recents'), verifier);
   assert.equal(appels.length, 1);
   heure += 1;
   await assert.rejects(medias.lister('recents'), verifier);
   assert.equal(appels.length, 2);
-  assert.deepEqual(messages, ['Liste plex indisponible', 'Liste plex indisponible']);
+  assert.deepEqual(messages, ['Liste plex indisponible']);
 });
 
 test('une redirection ne déclenche aucun appel vers sa destination', async (t) => {

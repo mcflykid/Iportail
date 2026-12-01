@@ -1652,13 +1652,14 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
   const iconesGalerie = {
     Plex: 'plex.png', Kavita: 'kavita.svg', Horloge: 'pictos/widget-activite.svg', Météo: 'pictos/meteo-variable.svg',
     Calendrier: 'pictos/widget-sorties.svg', Disques: 'pictos/widget-disques.svg',
-    Maison: 'systeme/maison.png', Appareils: 'pictos/widget-appareil.svg',
-    Conteneurs: 'pictos/widget-conteneur.svg', Serveur: 'pictos/widget-serveur.svg', Électricité: 'pictos/widget-activite.svg',
+    Maison: 'familles/maison.svg', Appareils: 'familles/appareils.svg',
+    Conteneurs: 'pictos/widget-conteneur.svg', Serveur: 'familles/serveur.svg', Électricité: 'pictos/widget-activite.svg',
   };
   // Icône d'une entrée de la galerie : celle prévue, sinon l'icône du service dans assets/icons, sinon l'icône du portail.
   const iconeGroupe = (groupe) => {
     if (iconesGalerie[groupe]) return '/assets/icons-v2/' + iconesGalerie[groupe];
     const nom = slug(groupe);
+    if (['automatisation', 'medias', 'utilitaires'].includes(nom)) return '/assets/icons-v2/familles/' + nom + '.svg';
     const fichier = (ressources.icones ?? []).find((f) => f.slice(0, f.lastIndexOf('.')) === nom)
       ?? (ressources.icones ?? []).find((f) => f.slice(0, f.lastIndexOf('.')) === nom.replace(/-.*$/, ''));
     return fichier ? '/assets/icons/' + fichier : '/assets/icons-v2/portail.png';
@@ -1882,7 +1883,7 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
             ligne.parentElement.querySelectorAll('.galerie-ligne').forEach((n) => n.setAttribute('aria-current', String(n === ligne)));
             galerie(groupe, liste, detail);
           } },
-          el('img', { classe: 'galerie-icone', alt: '', src: iconeGroupe(groupe) }),
+          imageIconeApp(iconeGroupe(groupe), { classe: 'galerie-icone' }, { id: slug(groupe).replace(/^home-assistant$/, 'homeassistant') }),
           el('span', { classe: 'galerie-texte' }, el('b', { texte: groupe }), el('small', { texte: liste.length + (liste.length > 1 ? ' widgets' : ' widget') })),
           el('span', { classe: 'galerie-fleche', 'aria-hidden': 'true', texte: '›' }));
         return ligne;

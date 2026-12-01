@@ -1,3 +1,4 @@
+import { CADENCES } from '../../web/public/cadences-sources.js';
 import { createHash } from 'node:crypto';
 import { creerKavita } from './kavita.js';
 import { creerPlex } from './plex.js';
@@ -15,8 +16,7 @@ const DEMO = {
   ],
 };
 
-const DUREE_LISTE = 90_000;
-const DUREE_ERREUR = 5_000;
+const DUREE_LISTE = CADENCES.medias;
 const DUREE_IMAGE = 300_000;
 const LIMITE_IMAGES = 64;
 const LIMITE_OCTETS = 16 * 1024 * 1024;
@@ -76,8 +76,11 @@ export function creerMedias({ env = process.env, journal = console.log } = {}) {
       service.references = references;
       service.cache = { resultat: { demo: false, elements: cartes }, expiration: Date.now() + DUREE_LISTE };
     } catch {
-      service.cache = { expiration: Date.now() + DUREE_ERREUR };
-      journaliser(`Liste ${adaptateur.nom} indisponible`);
+      service.cache = { expiration: Date.now() + DUREE_LISTE };
+      if (Date.now() >= (service.prochainJournal ?? 0)) {
+        service.prochainJournal = Date.now() + CADENCES.meteo;
+        journaliser(`Liste ${adaptateur.nom} indisponible`);
+      }
     }
   }
 

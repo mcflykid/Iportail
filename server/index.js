@@ -1,3 +1,4 @@
+import { CADENCES } from '../web/public/cadences-sources.js';
 // Iportail : Node porte les deux écoutes et supervise les modules locaux.
 //  - PUBLIQUE (8080)  : lecture seule (GET/HEAD). C'est elle que Cloudflare expose.
 //  - ADMIN   (8081)   : la même chose + administration protégée par mot de passe. Réseau local seulement.
@@ -82,7 +83,7 @@ export function creerApplication(opts = {}) {
     creerAppleTvCompanion, toucheAppleTvValide, texteAppleTvValide, presenterAppleTvCompanion,
     ErreurSessionXbox, periodeCalendrier, nomConteneurDetailValide, creerActivite,
     creerBoutique, creerCycleSupervision, creerNotifieur, destinationsSupervision, creerLecteurMachines,
-    creerCoffre, creerAcces, ACCES, VARIABLES_SALONS_DISCORD, avecAppsServices,
+    creerCoffre, creerAcces, creerEnvironnementPrive, ACCES, VARIABLES_SALONS_DISCORD, avecAppsServices,
   } = role === 'public' ? {} : charger('./prive/demarrage.js');
   const journal = opts.journal || ((m) => console.log(new Date().toISOString() + ' ' + m));
   const dossierDonnees = opts.dossierDonnees || env.DATA_DIR || join(RACINE, 'data', 'runtime');
@@ -143,6 +144,12 @@ export function creerApplication(opts = {}) {
   // Les routes d’authentification transmettent leur résultat au centre privé.
   const alerter = (quoi, ip) => supervision?.notifierConnexion(quoi, ip);
   const cookieSecurise = env.COOKIE_SECURE === '1';
+  const hotesAdmin = (env.HOTES_ADMIN || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+  const relaisAdminRequis = role !== 'public' && env.ADMIN_PROXY_AUTORISES !== undefined;
+  const relaisAdmin = listeAutorisee(env.ADMIN_PROXY_AUTORISES);
+  if (relaisAdminRequis && (!relaisAdmin.size || !hotesAdmin.length || !cookieSecurise || env.EXIGER_2FA === '0')) {
+    throw new Error('Le relais administratif exige des pairs et des hôtes explicites, le cookie Secure et la double authentification.');
+  }
   const signeProduction = env.NODE_ENV === 'production' || env.COOKIE_SECURE === '1' || env.TRUST_PROXY === '1' || roleDemande === 'public';
   // L’image de production refuse les deux modes sans mot de passe, même sans signal émis par un proxy.
   const sansAuth = env.AUTH_DESACTIVEE === '1';
@@ -174,7 +181,10 @@ export function creerApplication(opts = {}) {
   // Sans liste d'adresses de confiance (comportement voulu, testé), l'adresse transmise est ignorée : à corriger en production, sinon 5 échecs de n'importe qui bloquent aussi le propriétaire.
   if (proxyFiable && autorises.size === 0) journal('[admin] ATTENTION : TRUST_PROXY=1 sans PROXY_AUTORISES : l’adresse transmise par le tunnel est ignorée (renseignez PROXY_AUTORISES, sinon les échecs de connexion d’Internet bloquent aussi le propriétaire).');
   configurerHsts(cookieSecurise);
-  const auth = role === 'public' ? null : creerAuth({ dossierDonnees, journal, exiger2fa: env.EXIGER_2FA !== '0', secure: cookieSecurise });
+  const production = env.NODE_ENV === 'production';
+  const codeDansFichier = production || !opts.journal;
+  const auth = role === 'public' ? null : creerAuth({ dossierDonnees, journal,
+    exiger2fa: production || env.EXIGER_2FA !== '0', secure: cookieSecurise, codeDansFichier });
   const meteo = creerMeteo({ lireDisposition: () => stockage.lire(), appeler: opts.appelerHttp || fetch, journal });
   const vigilance = role === 'public' ? null : creerVigilance({ cle: env.METEO_FRANCE_VIGILANCE_API_KEY, jeton: env.METEO_FRANCE_VIGILANCE_TOKEN,
     departement: env.VIGILANCE_DEPARTEMENT, zone: env.VIGILANCE_ZONE, nuts: env.VIGILANCE_NUTS,
@@ -200,7 +210,7 @@ export function creerApplication(opts = {}) {
     if (reprises.length) journal(`[coffre] ${reprises.length} accès repris depuis la configuration du conteneur`);
   }
   // Les sources du portail réutilisent les accès configurés dans le coffre.
-  const envSources = coffre ? new Proxy(env, { get: (cible, cle) => (typeof cle === 'string' && coffre.lire(cle) !== undefined ? coffre.lire(cle) : cible[cle]) }) : env;
+  const envSources = coffre ? creerEnvironnementPrive(env, coffre) : env;
   const appleTv = coffre && creerAppleTvCompanion(envSources, { connecter: opts.connecterAppleTv, horloge: opts.horlogeTelecommande });
   const freeboxPlayer = coffre && creerFreeboxPlayer(envSources, { appeler: opts.fetchFreeboxPlayer, horloge: opts.horlogeTelecommande });
   const lireFuseau = () => fuseauRegional(stockage.lire().reglages);
@@ -275,7 +285,10 @@ export function creerApplication(opts = {}) {
   const limiteurBoutique = creerLimiteur({ max: 20, fenetreMs: 60_000 });
   // App Fichiers (remplace FileBrowser) : un seul dossier racine, administration seulement.
   let partages = null;      // créé juste après : un renommage ou une suppression dans Fichiers met à jour les liens de partage
-  const fichiers = modules.get('fichiers')?.creerFichiers?.({ racine: env.FICHIERS_RACINE, dossierDonnees, journal, surChemin: (a, n) => partages?.suivre(a, n), limiteEnvoi: Number(env.FICHIERS_ENVOI_MAX) || undefined });
+  const fichiers = modules.get('fichiers')?.creerFichiers?.({ racine: env.FICHIERS_RACINE, dossierDonnees, journal, surChemin: (a, n) => partages?.suivre(a, n), limiteEnvoi: Number(env.FICHIERS_ENVOI_MAX) || undefined,
+    quotaOctets: env.FICHIERS_QUOTA_OCTETS === undefined ? undefined : Number(env.FICHIERS_QUOTA_OCTETS),
+    reserveOctets: env.FICHIERS_RESERVE_OCTETS === undefined ? undefined : Number(env.FICHIERS_RESERVE_OCTETS),
+  });
   const limiteurFichiers = creerLimiteur({ max: 120, fenetreMs: 60_000 });
   partages = fichiers ? modules.get('fichiers').creerPartages({ dossierDonnees, fichiers, journal }) : null;
   // Adresse publique du portail (pour afficher le lien complet à envoyer). Facultatif ; jamais utilisée pour appeler quoi que ce soit.
@@ -301,7 +314,7 @@ export function creerApplication(opts = {}) {
     lireActiviteBilan: (date) => creerLecteurActiviteBilan(envSources)?.(date) ?? Promise.resolve(null),
     lireLectures: () => sources.lireLecturePrivee?.(),
   });
-  const cacheVitrine = creerCacheVitrine({ delai: 15_000 });
+  const cacheVitrine = creerCacheVitrine({ delai: CADENCES.vitrine });
   async function lireDonneesVitrine(widget) {
     const c = widget.config ?? {};
     const type = widget.type;
@@ -345,7 +358,6 @@ export function creerApplication(opts = {}) {
     lireSources: () => privees.lireTopologieNatif?.(), reglages: () => stockage.lire().reglages, noterDiscord,
     horloge: opts.horlogeSupervision, journal,
   });
-  const hotesAdmin = (env.HOTES_ADMIN || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
   const annoncesLan = auth && (opts.annoncesLan || creerEcouteAnnonces());
   const connexions = auth && creerJournalConnexions(join(dossierDonnees, 'journal-connexions.sqlite'));
   const noterConnexion = (type, req, authentifie = false, entree = '', methode = '') => connexions?.noter(
@@ -537,6 +549,15 @@ export function creerApplication(opts = {}) {
     return repondreErreur(res, 404);
   }
 
+  const dernieresPannesWidgets = new Map();
+  function signalerPanneWidget(message) {
+    // Les appelants fournissent des libellés fixes ou des noms de route validés.
+    const maintenant = Date.now();
+    if (maintenant < (dernieresPannesWidgets.get(message) ?? 0)) return;
+    dernieresPannesWidgets.set(message, maintenant + CADENCES.meteo);
+    journal(message);
+  }
+
   async function apiPublique(req, res, chemin, parametres, admin) {
     const lien = /^\/api\/partage\/([A-Za-z0-9_-]{22})\/(info|acces|liste|fichier|zip)$/.exec(chemin);
     if (lien) return servirPartage(req, res, lien[1], lien[2]);
@@ -555,7 +576,7 @@ export function creerApplication(opts = {}) {
       const cache = cacheVitrine.lire(identifiant);
       if (cache) return repondreJson(res, 200, cache, { 'Cache-Control': 'no-store' });
       try {
-        const donnees = await lireDonneesVitrine(placement.widget);
+        const donnees = await cacheVitrine.partager(identifiant, () => lireDonneesVitrine(placement.widget));
         if (!donnees) return repondreErreur(res, 503);
         // La disposition peut changer pendant la lecture de la source : vérifier à nouveau
         // que ce même widget est toujours explicitement posé sur une page publique.
@@ -610,7 +631,7 @@ export function creerApplication(opts = {}) {
     if (m) {
       if (!SORTES.has(m[1])) return repondreErreur(res, 404);
       try { return repondreJson(res, 200, await medias.lister(m[1]), { 'Cache-Control': 'private, max-age=30' }); }
-      catch { journal('[medias] ' + m[1] + ' : indisponible'); return repondreErreur(res, 503); }
+      catch { signalerPanneWidget('[medias] ' + m[1] + ' : indisponible'); return repondreErreur(res, 503); }
     }
     m = /^\/api\/widget\/([a-z]+)(?:\/([a-z0-9-]+))?$/.exec(chemin);
     if (m) {
@@ -620,7 +641,11 @@ export function creerApplication(opts = {}) {
       const ok = nom === 'disques' ? DISQUES.has(arg) : WIDGETS_SOURCES.has(nom) && (arg === undefined || moisOk);
       if (!ok) return repondreErreur(res, 404);
       try { return repondreJson(res, 200, await sources.lire(nom, arg), { 'Cache-Control': 'private, max-age=15' }); }
-      catch (e) { if (e.statut === 404) return repondreErreur(res, 404); journal('[sources] ' + nom + ' : indisponible'); return repondreErreur(res, 503); }
+      catch (e) {
+        if (e.statut === 404) return repondreErreur(res, 404);
+        signalerPanneWidget('[sources] ' + nom + ' : indisponible');
+        return repondreErreur(res, 503);
+      }
     }
     m = /^\/api\/image\/([a-f0-9]{24})$/.exec(chemin);
     if (m) {
@@ -630,7 +655,7 @@ export function creerApplication(opts = {}) {
         enTetesSecurite(res, { cache: 'private, max-age=300' });
         res.writeHead(200, { 'Content-Type': img.type, 'Content-Length': img.octets.length });
         return res.end(req.method === 'HEAD' ? undefined : img.octets);
-      } catch { journal('[medias] image : indisponible'); return repondreErreur(res, 404); }
+      } catch { signalerPanneWidget('[medias] image : indisponible'); return repondreErreur(res, 404); }
     }
     return null;
   }
@@ -700,6 +725,7 @@ export function creerApplication(opts = {}) {
       return repondreJson(res, 200, { modules: modulesAccessibles(sessionReelle) }, { 'Cache-Control': 'no-store' });
     }
     if (chemin === '/admin/api/installer' && req.method === 'POST') {
+      if (production && !req.headers.origin) return repondreErreur(res, 403);
       if (!limiteurConnexion.verifier('i:' + ip).ok) return repondreErreur(res, 429);
       const c = await lireJson(req, 4096);
       const r = await surCalcul(res, () => auth.installer(c?.code, c?.motDePasse, c?.utilisateur));
@@ -708,6 +734,7 @@ export function creerApplication(opts = {}) {
       return repondreJson(res, 200, { ok: true, totp: r.totp });
     }
     if (chemin === '/admin/api/installer/confirmer' && req.method === 'POST') {
+      if (production && !req.headers.origin) return repondreErreur(res, 403);
       if (!limiteurConnexion.verifier('i:' + ip).ok) return repondreErreur(res, 429);
       const c = await lireJson(req, 4096);
       const r = await auth.confirmerInstallation(c?.code, c?.codeTotp);
@@ -974,7 +1001,7 @@ export function creerApplication(opts = {}) {
     if (chemin === '/admin/api/prive/lecture' && req.method === 'GET') {
       if (typeof sources.lireLecturePrivee !== 'function') return repondreErreur(res, 404);
       try { return repondreJson(res, 200, await sources.lireLecturePrivee(), { 'Cache-Control': 'no-store' }); }
-      catch (e) { journal('[sources] lecture privée : ' + (e.message || 'échec')); return repondreErreur(res, 503); }
+      catch { return repondreErreur(res, 503); }
     }
     // Les états de lecture et les réglages restent derrière la session et le contrôle CSRF commun.
     const sousRouteActualites = chemin.startsWith('/admin/api/prive/actualites/') && chemin.slice('/admin/api/prive/actualites/'.length);
@@ -1221,7 +1248,7 @@ export function creerApplication(opts = {}) {
         return repondreErreur(res, 405);
       } catch (e) {
         if (res.headersSent) return res.destroy();
-        const statut = [400, 404, 409, 413, 416].includes(e?.statut) ? e.statut : 503;
+        const statut = [400, 404, 409, 413, 416, 429, 507].includes(e?.statut) ? e.statut : 503;
         return repondreErreur(res, statut, statut === 503 ? 'Service indisponible.' : e.message);
       }
     }
@@ -1449,6 +1476,11 @@ export function creerApplication(opts = {}) {
     return async (req, res) => {
       try {
         if (admin && hotesAdmin.length && !hotesAdmin.includes((req.headers.host || '').toLowerCase())) return repondreErreur(res, 403);
+        if (admin && relaisAdminRequis) {
+          const pair = String(req.socket.remoteAddress || '').toLowerCase().replace(/^::ffff:/, '');
+          const sondeLocale = req.method === 'GET' && req.url === '/health' && boucleLocale(pair);
+          if (!sondeLocale && !relaisAdmin.has(pair)) return repondreErreur(res, 403);
+        }
         // Une cible HTTP invalide reçoit une erreur client bornée.
         let url;
         try { url = new URL(req.url, 'http://x'); }

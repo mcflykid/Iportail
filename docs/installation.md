@@ -1,0 +1,45 @@
+# Installer Iportail
+
+## Démarrer sur cet ordinateur
+
+Préparez Docker avec la commande `docker compose` et une copie du dépôt. Depuis la racine du dépôt, lancez la construction et le service local.
+
+```sh
+docker compose up --build -d
+docker compose ps
+```
+
+Ouvrez [l’accueil local](http://127.0.0.1:8081/) puis [l’assistant d’administration](http://127.0.0.1:8081/admin/). Le port d’exemple est lié à la boucle locale. Le réseau local et Internet ne peuvent pas s’y connecter directement.
+
+### Créer le compte
+
+1. Récupérez le code d’installation depuis le terminal de l’ordinateur qui fait tourner le conteneur. Suivez l’indication figurant sur l’écran d’installation. Sur les versions qui déposent un fichier protégé dans le volume, la commande est `docker compose exec portail cat /donnees/code-installation`. Sur les versions antérieures, retrouvez-le dans `docker compose logs portail`.
+2. Recopiez le code temporaire, choisissez un nom d’utilisateur et un mot de passe de 12 caractères ou plus.
+3. Ajoutez la clé fournie par l’assistant à votre application d’authentification, puis saisissez le code à six chiffres. Conservez les codes de secours en lieu sûr. Chaque code de secours est utilisable une fois.
+4. Retournez à l’accueil, ouvrez Réglages, choisissez la carte Visiteur et connectez-vous. Configurez les intégrations nécessaires dans Réglages. Le portail fonctionne sur une machine dépourvue de NAS, de domotique et de lecteurs multimédias.
+
+Si l’installation ne s’ouvre pas, vérifiez l’URL, le port et la liste `HOTES_ADMIN`. Si le code a expiré, relisez le code après un nouvel essai. Après fermeture de l’assistant avant la confirmation du second facteur, `docker compose restart portail` renouvelle le code. Évitez les captures de l’assistant pendant l’affichage de la clé et des codes de secours.
+
+### Conserver les données
+
+Compose conserve les données dans le volume nommé `donnees-portail`. Sauvegardez ce volume dans un emplacement protégé. Il contient les comptes, les réglages et les secrets des intégrations. Arrêtez la seule instance qui écrit pendant une sauvegarde à froid ou une restauration. `docker compose down` arrête le service et garde le volume. L’option `-v` supprime les données du volume.
+
+Pour sélectionner une intégration qui lit un dossier, déclarez un volume dédié et le chemin **dans** le conteneur. Les chemins de l’hôte et ceux du conteneur appartiennent à deux espaces distincts. Le service Fichiers a besoin de droits d’écriture dans son volume utilisateur. Pour une source de supervision, utiliser un montage en lecture seule limité aux données nécessaires.
+
+## Accès distant et séparation des rôles
+
+Pour accéder à l’administration depuis un autre appareil, configurez le profil HTTPS avant d’exposer l’adresse. Autorisez les valeurs `Host` effectivement transmises, port compris si le proxy le conserve. Activez le cookie Secure et la double authentification. Faites confiance uniquement aux adresses des relais contrôlés et gardez le port d’administration inaccessible directement depuis Internet. Voir [le suivi du profil HTTPS](https://github.com/mcflykid/Iportail/issues/115).
+
+`ROLE=unique` sert l’accueil et l’administration sur la même écoute. Pour une séparation physique, `ROLE=prive` sert l’administration et `ROLE=public` sert l’accueil en lecture seule. La configuration publique ne reçoit aucun accès aux services privés. Utilisez `ROLE=tout` pour les essais locaux avec deux écoutes. Consultez la référence avant de modifier les adresses d’écoute.
+
+Pour une supervision Docker facultative, Iportail doit lire exclusivement le socket du proxy indépendant qui limite les méthodes et routes de supervision. Voir [le suivi du proxy Docker](https://github.com/mcflykid/Iportail/issues/114).
+
+## Paramètres
+
+La [référence des variables d’environnement](variables-environnement.md) indique leur portée et leurs valeurs par défaut. L’image et les intégrations disponibles dépendent des modules livrés dans la copie du dépôt.
+
+## Lecture de Docker
+
+Le portail fonctionne sans accès à Docker. Pour activer les mesures et les fiches des conteneurs sur un hôte Linux, relever le GID de la socket du moteur avec `stat -c '%g' /var/run/docker.sock`, puis renseigner `DOCKER_SOCKET_GID`. Ajouter le fichier de composition du proxy au profil utilisé, par exemple `docker compose -f compose.yaml -f compose.docker.yaml up --build -d`.
+
+Monter la socket du moteur uniquement dans `proxy-docker`. Ce service sans réseau expose une seconde socket qui accepte la liste des conteneurs et des images, les statistiques ponctuelles et une inspection filtrée. Le portail vérifie que les réponses proviennent de ce protocole. Le montage en lecture seule d’une socket du moteur donne toujours les droits du moteur au processus qui l’ouvre. Réserver les deux volumes et le service proxy à cette installation.

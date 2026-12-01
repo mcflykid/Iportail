@@ -282,8 +282,8 @@ export function valider(brut, { aliasSupervision, lectureHistorique = false, man
     heures: (v) => ['24', '12'].includes(v),
     semaine: (v) => ['lundi', 'samedi', 'dimanche'].includes(v),
     unites: (v) => ['metrique', 'imperial'].includes(v),
-    fuseau: fuseauValide,
-    locale: (v) => Object.hasOwn(LOCALES_FORMAT, v),
+    fuseau: (v) => v === 'auto' || fuseauValide(v),
+    locale: (v) => v === 'auto' || Object.hasOwn(LOCALES_FORMAT, v),
   });
   sortie.reglages.equipements = options('equipements', { synology: '' }, {
     synology: (v) => v === '' || Boolean(texte(v, 40)),

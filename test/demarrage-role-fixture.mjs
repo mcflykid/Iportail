@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import dns from 'node:dns/promises';
 import { once } from 'node:events';
 import fichiers, { mkdtemp, rm } from 'node:fs/promises';
 import { Server } from 'node:http';
@@ -11,9 +12,17 @@ import { PassThrough } from 'node:stream';
 
 function simulerDsm(env, appels, motDePasse) {
   const sid = 'session-fictive-dsm';
+  dns.lookup = async hote => {
+    assert.equal(hote, new URL(env.SYNOLOGY_URL).hostname);
+    return [{ address: '192.168.10.11', family: 4 }];
+  };
   // Intercepter le transport natif dans ce processus isolé pour exercer le vrai lecteur DSM.
   https.request = (url, options, rappel) => {
     assert.equal(url.origin, env.SYNOLOGY_URL);
+    options.lookup(url.hostname, { all: true }, (e, adresses) => {
+      assert.equal(e, null);
+      assert.deepEqual(adresses, [{ address: '192.168.10.11', family: 4 }]);
+    });
     const requete = new PassThrough();
     requete.end = (corps) => {
       appels.push(url.pathname);
