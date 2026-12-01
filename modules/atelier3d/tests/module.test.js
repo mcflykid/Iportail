@@ -162,7 +162,10 @@ test('la vraie route qualifie chaque mesure et archive les valeurs après décon
   const brut = { etat: 'disponible', mqtt: 'mqtt_connecte', machine: {
     buse_c: { valeur: 22, source: 'cloud_http', horodatage: '2026-11-30T12:00:01.000Z' },
     plateau_c: { valeur: 20, source: 'cloud_http', horodatage: '2026-11-30T12:00:00.000Z' },
-  }, ace: { etat: 'ace_identifie', boitiers: [{ modele: 'ACE 2 Pro', mesures: {
+  }, ace: { etat: 'ace_identifie', boitiers: [{ modele: 'ACE 2 Pro', emplacements: [{ numero: 1, mesures: {
+    matiere: { valeur: 'PLA', source: 'cloud_http', horodatage: '2026-11-30T12:00:00.000Z' },
+    quantite_pct: { valeur: 0, source: 'cloud_mqtt', horodatage: '2026-11-30T12:05:00.000Z' },
+  } }], mesures: {
     humidite_pct: { valeur: 0, source: 'cloud_mqtt', horodatage: '2026-11-30T12:05:00.000Z' },
   } }] } };
   const maintenant = Date.parse('2026-11-30T12:05:00.000Z');
@@ -170,6 +173,9 @@ test('la vraie route qualifie chaque mesure et archive les valeurs après décon
   assert.equal(etat.machine.buse_c.fraicheur, 'fraiche');
   assert.equal(etat.machine.plateau_c.fraicheur, 'ancienne');
   assert.equal(etat.ace.boitiers[0].mesures.humidite_pct.valeur, 0);
+  const bobine = etat.ace.boitiers[0].emplacements[0].mesures;
+  assert.equal(bobine.matiere.fraicheur, 'ancienne');
+  assert.equal(bobine.quantite_pct.fraicheur, 'fraiche');
   assert.equal(qualifierEtat({ ...brut, mqtt: 'mqtt_refuse' }, maintenant)
     .ace.boitiers[0].mesures.humidite_pct.fraicheur, 'archive');
   assert.equal(qualifierEtat({ ...brut, etat: 'session_refusee' }, maintenant)
