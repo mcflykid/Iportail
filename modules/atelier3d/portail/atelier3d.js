@@ -657,7 +657,7 @@ export function ouvrirApp({ source, autorise }) {
       [String(bobine.numero), 'Emplacement ' + bobine.numero + ' · ' + bobine.mesures.matiere.valeur])];
     if (JSON.stringify(options) !== choixBobine.dataset.options) {
       choixBobine.dataset.options = JSON.stringify(options);
-      choixBobine.replaceChildren(...options.map(([value, texte]) => el('option', { value, texte })));
+      choixBobine.replaceChildren(...options.map(([value, texte]) => el('option', { value, texte, disabled: value === '' })));
       choixBobine.value = options.some(([value]) => value === choixActuel) ? choixActuel : '';
     }
     choixChargement.hidden = !bobines.length;
@@ -696,7 +696,7 @@ export function ouvrirApp({ source, autorise }) {
     }
     const resume = ' · Emplacement ' + emplacement + ' · ' + plan.matiere + ' · ' + plan.couleurs.join(', ');
     ouvrirConfirmationAce(action, plan, bouton, resume,
-      'La Kobra chauffe automatiquement la buse et déplace le filament.');
+      'La Kobra chauffe automatiquement la buse et déplace le filament. La buse peut rester chaude après l’opération.');
   }
 
   function actualiserCommandes(resultat) {

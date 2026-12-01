@@ -451,6 +451,8 @@ try {
         const saisieChargement = feuilleChargement.getByLabel(/chauffe automatiquement.*Saisissez « CHARGER »/);
         const annulerChargement = feuilleChargement.getByRole('button', { name: 'Annuler', exact: true });
         assert.equal(await annulerChargement.evaluate(n => n === document.activeElement), true);
+        if (captures) await page.screenshot({path: join(captures, 'chargement-' + (process.env.MOTEUR ?? 'chromium') +
+          '-' + width + '-' + theme + '.png')});
         const avantFilament = ecritures.filter(([a]) => a === 'commandes/confirmer').length;
         await activer(annulerChargement);
         assert.equal(await chargerFilament.evaluate(n => n === document.activeElement), true);
