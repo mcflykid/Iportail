@@ -3,9 +3,13 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { setTimeout as pause } from 'node:timers/promises';
 
+// Le mode processus unique bloque Emulation.setDeviceMetricsOverride dès que Runtime est actif (Chromium 1255 :
+// 10 échecs sur 10, aucun sans). Il reste disponible pour un bac à sable qui interdit les processus enfants.
+const processusUnique = () => process.env.CHROMIUM_PROCESSUS_UNIQUE === '1' ? ['--single-process'] : [];
+
 export async function avecChromium(executable, profil, recette, delai = 4000) {
   const chrome = spawn(executable, [
-    '--headless', '--no-sandbox', '--single-process', '--disable-breakpad', '--disable-crash-reporter',
+    '--headless', '--no-sandbox', ...processusUnique(), '--disable-breakpad', '--disable-crash-reporter',
     '--disable-gpu', '--disable-gpu-compositing', '--allow-file-access-from-files', '--disable-background-networking',
     '--user-data-dir=' + profil, '--remote-debugging-pipe', '--window-size=1400,800', 'about:blank',
   ], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
