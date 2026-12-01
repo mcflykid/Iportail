@@ -46,8 +46,9 @@ from impressions import TAILLE_PAGE, compteurs, historique
 from journal_commandes import JournalCommandes
 from lancement_cloud import prevol
 from pilotage import (PHASES_PILOTABLES, identifiant, lire_details, lire_stockage,
-                      transmettre_commande, transmettre_lancement)
+                      transmettre_commande, transmettre_lancement, transmettre_sechage)
 from releves import MODELES_KOBRA, Releves, date, chiffre, objet
+from sechage_ace import ETATS_AVANT_SECHAGE, prevol_sechage
 
 SILENCE_MQTT_S = 300
 
@@ -134,6 +135,8 @@ class Suivi:
         self.pages_impressions = {}
         self.bibliotheque_cloud = None
         self.derniers_lancements = {}
+        self.derniers_sechages = {}
+        self.cle_sechage = secrets.token_bytes(32)
         self.etat_pilotage = None
 
     def recevoir_mqtt(self, rapport, instant):
@@ -531,6 +534,27 @@ class Suivi:
                 and identifiant(self.cible[0]) and self.releves.tache is None
                 and self.releves.machine.get("statut", {}).get("valeur") == "au_repos")
 
+    async def lire_pour_prevol(self, requete, *args, **kwargs):
+        budget = self.client._cloud_request_budget
+        await budget.acquire()
+        try:
+            reponse = objet(await requete(self.entetes_pilotage(), *args, **kwargs))
+        except AnycubicRateLimited as erreur:
+            budget.defer(erreur.retry_after)
+            raise
+        if chiffre(reponse.get("code")) != 1 or "data" not in reponse:
+            raise ValueError("Lecture Cloud refusée")
+        return reponse["data"]
+
+    async def lire_machine_pour_prevol(self, imprimante):
+        machines = await self.lire_pour_prevol(lire_stockage, API_ENDPOINT.printer_get_printers)
+        if not isinstance(machines, list):
+            raise ValueError("Catalogue d’imprimantes invalide")
+        cibles = [m for m in machines if chiffre(objet(m).get("id")) == imprimante]
+        if len(cibles) != 1:
+            raise ValueError("Imprimante introuvable")
+        return cibles[0], objet(await self.lire_pour_prevol(lire_details, imprimante))
+
     async def prevol_cloud(self, reference):
         if not self.lancement_disponible() or not self.bibliotheque_cloud:
             raise ValueError("Imprimante indisponible")
@@ -540,33 +564,15 @@ class Suivi:
         fichier = bibliotheque.catalogue.fichier_interne(reference)
         if not fichier or not fichier[1]:
             raise ValueError("Fichier indisponible")
-        budget = self.client._cloud_request_budget
-
-        async def lire(requete, *args, **kwargs):
-            await budget.acquire()
-            try:
-                rep = objet(await requete(self.entetes_pilotage(), *args, **kwargs))
-            except AnycubicRateLimited as erreur:
-                budget.defer(erreur.retry_after)
-                raise
-            if chiffre(rep.get("code")) != 1 or "data" not in rep:
-                raise ValueError("Lecture Cloud refusée")
-            return rep["data"]
-
         imprimante = self.cible[0]
         async with asyncio.timeout(34):
-            gcode = await lire(lire_stockage, API_ENDPOINT.project_gcode_info_fdm, query={"id": str(fichier[1])})
-            machines = await lire(lire_stockage, API_ENDPOINT.printer_get_printers)
-            if not isinstance(machines, list):
-                raise ValueError("Catalogue d’imprimantes invalide")
-            cibles = [m for m in machines if chiffre(objet(m).get("id")) == imprimante]
-            if len(cibles) != 1:
-                raise ValueError("Imprimante introuvable")
-            detail = await lire(lire_details, imprimante)
+            gcode = await self.lire_pour_prevol(lire_stockage, API_ENDPOINT.project_gcode_info_fdm,
+                                                 query={"id": str(fichier[1])})
+            cible, detail = await self.lire_machine_pour_prevol(imprimante)
         if not self.lancement_disponible():
             raise ValueError("État modifié")
-        plan = prevol(cibles[0], objet(detail), fichier, objet(gcode))
-        contenu = json.dumps([self.selection, fichier, objet(objet(detail).get("project")).get("id"), plan],
+        plan = prevol(cible, detail, fichier, objet(gcode))
+        contenu = json.dumps([self.selection, fichier, objet(detail.get("project")).get("id"), plan],
                              sort_keys=True, ensure_ascii=True)
         preuve = hashlib.blake2s(contenu.encode(), key=bibliotheque.catalogue.cle, digest_size=16).hexdigest()
         return fichier[0], plan, preuve
@@ -613,9 +619,73 @@ class Suivi:
                 self.client._cloud_request_budget.defer(erreur.retry_after)
                 return "incertaine"
 
+    def sechage_mqtt_compatible(self, action, depuis):
+        attendu = "inactif" if action == "secher" else "en_cours"
+        for numero, boite in self.releves.ace.items():
+            mesure = boite["mesures"].get("sechage", {})
+            if (mesure.get("source") == "cloud_mqtt" and mesure["horodatage"] >= depuis
+                    and (numero != 0 or mesure["valeur"] != attendu)):
+                return False
+        return True
+
+    async def lire_sechage(self, action, depuis):
+        if (not isinstance(action, str) or action not in ETATS_AVANT_SECHAGE
+                or not self.lancement_disponible()):
+            raise ValueError("Imprimante indisponible")
+        async with asyncio.timeout(23):
+            cible, detail = await self.lire_machine_pour_prevol(self.cible[0])
+        if not self.lancement_disponible() or not self.sechage_mqtt_compatible(action, depuis):
+            raise ValueError("État modifié")
+        plan = prevol_sechage(action, cible, detail)
+        contenu = json.dumps([action, self.selection, self.client.revision, plan], sort_keys=True)
+        preuve = hashlib.blake2s(contenu.encode(), key=self.cle_sechage, digest_size=16).hexdigest()
+        plan.pop("contexte")
+        return {"imprimante": self.selection, "preuve": preuve, **plan}
+
+    async def preparer_sechage(self, action):
+        async with self.lock:
+            try:
+                return await self.lire_sechage(action, date())
+            except Exception:
+                return {}
+
+    async def executer_sechage(self, ordre):
+        async with self.lock:
+            expire = ordre.get("expireA")
+            if (set(ordre) != {"action", "imprimante", "preuve", "expireA"}
+                    or ordre["imprimante"] != self.selection or type(expire) is not int
+                    or not 0 < expire - time.time() * 1000 <= 60_000
+                    or not self.lancement_disponible()):
+                return "rejetee"
+            imprimante, action = self.cible[0], ordre["action"]
+            maintenant = time.monotonic()
+            self.derniers_sechages = {cle: instant for cle, instant in self.derniers_sechages.items()
+                                      if maintenant - instant < 30}
+            depuis = date()
+            try:
+                plan = await self.lire_sechage(action, depuis)
+                if plan["preuve"] != ordre["preuve"]:
+                    return "rejetee"
+                if (imprimante, action) in self.derniers_sechages or len(self.derniers_sechages) >= 64:
+                    return "rejetee"
+                verifie = time.monotonic()
+                await self.client._cloud_request_budget.acquire()
+            except Exception:
+                return "rejetee"
+            if (not self.lancement_disponible() or time.monotonic() - verifie > 5 or time.time() * 1000 >= expire
+                    or not self.sechage_mqtt_compatible(action, depuis)):
+                return "rejetee"
+            self.derniers_sechages[imprimante, action] = time.monotonic()
+            try:
+                return await transmettre_sechage(self.entetes_pilotage(), action, imprimante)
+            except AnycubicRateLimited as erreur:
+                self.client._cloud_request_budget.defer(erreur.retry_after)
+                return "incertaine"
+
     async def reinitialiser_session(self):
         await self.arreter_mqtt()
         self.client = self.jeton = self.cible = self.selection = None
+        self.cle_sechage = secrets.token_bytes(32)
         self.imprimantes = {}
         self.changer_releves()
         self.pages_impressions.clear()
@@ -697,6 +767,18 @@ async def application():
                 raise web.HTTPBadRequest()
             return web.json_response({"resultat": await suivi.lancer_cloud(ordre)})
 
+        async def prevol_sechage(req):
+            corps = objet(await req.json())
+            if set(corps) != {"action"}:
+                raise web.HTTPBadRequest()
+            return web.json_response(await suivi.preparer_sechage(corps["action"]))
+
+        async def executer_sechage(req):
+            ordre = objet(await req.json())
+            if not reference_admise(ordre.get("preuve")):
+                raise web.HTTPBadRequest()
+            return web.json_response({"resultat": await suivi.executer_sechage(ordre)})
+
         async def lire_journal(_):
             try:
                 return web.json_response({"journal": await asyncio.to_thread(journal.lire)})
@@ -715,6 +797,8 @@ async def application():
         app.router.add_post("/pilotage/commande", executer)
         app.router.add_post("/pilotage/prevol-cloud", prevol_fichier)
         app.router.add_post("/pilotage/lancement-cloud", lancer_fichier)
+        app.router.add_post("/pilotage/prevol-sechage", prevol_sechage)
+        app.router.add_post("/pilotage/sechage", executer_sechage)
         app.router.add_get("/pilotage/journal", lire_journal, allow_head=False)
         app.router.add_post("/pilotage/journal", noter)
 

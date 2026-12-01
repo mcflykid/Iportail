@@ -292,6 +292,13 @@ test('les commandes sont privées, protégées et désactivées par défaut', as
   assert.equal((await envoyer(admin, route + 'commandes/lancer/preparer', autorise)).status, 409);
   assert.equal((await envoyer(admin, route + 'commandes/lancer/preparer')).status, 401);
   assert.equal((await envoyer(admin, route + 'commandes/factice/preparer', autorise)).status, 404);
+  for (const action of ['secher', 'arreter-sechage']) {
+    const sechage = route + 'commandes/' + action + '/preparer';
+    assert.equal((await envoyer(publique, sechage, autorise)).status, 405);
+    assert.equal((await envoyer(admin, sechage)).status, 401);
+    assert.equal((await envoyer(admin, sechage, headers)).status, 403);
+    assert.equal((await envoyer(admin, sechage, autorise)).status, 409);
+  }
   const lecture = await fetch(admin + route + 'commandes/journal', { headers });
   assert.equal(lecture.status, 200);
   assert.deepEqual(await lecture.json(), { actives: false, journal: [] });
@@ -311,6 +318,11 @@ test('la passerelle rejette les paramètres et le corps hors contrat avant tout 
   for (const corps of [{ jeton: 'incorrect' }, { jeton: 'a'.repeat(32), commande: 'fictive' }]) {
     assert.equal((await fetch(admin + confirmer, {
       method: 'POST', headers: autorise, body: JSON.stringify(corps),
+    })).status, 400);
+  }
+  for (const action of ['secher', 'arreter-sechage']) {
+    assert.equal((await fetch(admin + route + 'commandes/' + action + '/preparer', {
+      method: 'POST', headers: autorise, body: JSON.stringify({ temperature: 90, duree: 9999, boitier: 2 }),
     })).status, 400);
   }
   for (const corps of [{ reference: '/faux.gcode' }, { reference: 'a'.repeat(32), slot: 1 }]) {

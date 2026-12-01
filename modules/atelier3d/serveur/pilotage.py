@@ -9,6 +9,7 @@ import aiohttp
 from anycubic.http_transport import AnycubicRateLimited
 from anycubic_cloud_api.const.api_endpoints import API_ENDPOINT
 from anycubic_cloud_api.models.http import AnycubicAPIEndpoint, HTTP_METHODS
+from sechage_ace import DUREE_MIN, ETATS_AVANT_SECHAGE, TEMPERATURE_C
 
 HOTE = "cloud-universe.anycubic.com"
 RACINE = f"https://{HOTE}/p/p/workbench/api"
@@ -123,6 +124,24 @@ async def envoyer_lancement(transmettre, imprimante, fichier, correspondances):
         "ams_info": {"ams_box_mapping": correspondances, "use_ams": True} if correspondances else None,
     }
     return await envoyer_valider(transmettre, corps)
+
+
+async def transmettre_sechage(en_tetes, action, imprimante):
+    async def transport(corps):
+        return await _requete_cloud("POST", API_ENDPOINT.send_order, en_tetes, corps=corps)
+    return await envoyer_sechage(transport, action, imprimante)
+
+
+async def envoyer_sechage(transmettre, action, imprimante):
+    if not isinstance(action, str) or action not in ETATS_AVANT_SECHAGE or not identifiant(imprimante):
+        raise ValueError("Ordre de séchage invalide")
+    demarrer = action == "secher"
+    sechage = {"status": int(demarrer), "remain_time": None,
+               "target_temp": TEMPERATURE_C if demarrer else 40, "duration": DUREE_MIN if demarrer else 0}
+    return await envoyer_valider(transmettre, {
+        "order_id": 1207, "printer_id": imprimante, "project_id": 0, "ams_info": None, "settings": None,
+        "data": {"multi_color_box": [{"id": 0, "drying_status": sechage}]},
+    })
 
 
 async def envoyer_valider(transmettre, corps):

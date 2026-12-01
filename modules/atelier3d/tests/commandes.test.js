@@ -136,3 +136,18 @@ test('un lancement exige le plateau dégagé et réutilise le journal avec une p
   assert.equal(contexte.transmissions[0].preuve, preuve);
   await assert.rejects(() => controle.executer(second.jeton, session, 'PLATEAU DÉGAGÉ'), { code: 'confirmation_invalide' });
 });
+
+test('le séchage exige sa propre saisie et garde la preuve du boîtier côté serveur', async () => {
+  const preuve = 'd'.repeat(32);
+  const contexte = fixture({ lireEtat: async () => ({ imprimante, preuve, modele: 'ACE 2 Pro', temperature: 45, duree: 60 }) });
+  const { controle, transmissions, journal } = contexte;
+  const premier = await controle.preparer('secher', session);
+  assert.deepEqual(premier, { jeton: premier.jeton, imprimante, modele: 'ACE 2 Pro', temperature: 45, duree: 60 });
+  await assert.rejects(() => controle.executer(premier.jeton, session, 'ARRÊTER'), { code: 'confirmation_invalide' });
+  assert.deepEqual(journal, []);
+  assert.deepEqual(transmissions, []);
+  const second = await controle.preparer('secher', session);
+  assert.equal(await controle.executer(second.jeton, session, 'SÉCHER'), 'acceptee');
+  assert.deepEqual(transmissions, [{ action: 'secher', imprimante, preuve, expireA: 160_000 }]);
+  assert.doesNotMatch(JSON.stringify(journal), /dddddddd/);
+});

@@ -38,6 +38,10 @@ L’Atelier est en lecture seule par défaut pour les actions sur l’imprimante
 
 L’Atelier propose **Mettre en pause** pendant l’impression et **Reprendre** pendant une pause confirmée. **Arrêter** est disponible pendant ces deux phases, ainsi qu’au préchauffage et au nivellement. Ces actions exigent un relevé récent. La confirmation indique la Kobra sélectionnée. Pour arrêter définitivement l’impression, saisissez `ARRÊTER` avant de confirmer. L’autorisation est liée à la tâche et expire après une minute. Le lecteur vérifie de nouveau le détail Cloud avant d’envoyer l’ordre. Le **Journal des commandes** indique si la demande a été reçue par Anycubic, a été écartée, ou a un résultat incertain. Le suivi indique l’état constaté de la machine. En cas de réponse ambiguë, l’Atelier laisse le résultat incertain et ne renvoie pas l’ordre automatiquement.
 
+## Séchage manuel de l’ACE
+
+Dans **ACE et filaments**, le bouton apparaît lorsque la Kobra S1 sélectionnée est au repos et qu’un relevé récent identifie un ACE Pro ou ACE 2 Pro unique et son état de séchage. Le profil de démarrage est fixé à **45 °C pendant une heure** côté serveur. La demande exige la saisie de `SÉCHER` ou `ARRÊTER LE SÉCHAGE` selon l’action. Avant l’envoi, le lecteur relit les états Cloud de l’imprimante et du boîtier. Le journal indique la réponse à la demande. Seul le relevé de séchage confirme l’état du boîtier.
+
 ## Fonctions de l’atelier historique
 
 | Fonction historique | Dans cette version |

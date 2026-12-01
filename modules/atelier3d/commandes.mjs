@@ -7,6 +7,11 @@ const ACTIONS = new Map([
   ['reprise', new Set(['en_pause'])],
   ['arreter', new Set(['en_cours', 'en_pause', 'prechauffage', 'nivellement'])],
 ]);
+export const ACTIONS_SECHAGE = new Set(['secher', 'arreter-sechage']);
+export const SAISIES = new Map([
+  ['arreter', 'ARRÊTER'], ['lancer', 'PLATEAU DÉGAGÉ'],
+  ['secher', 'SÉCHER'], ['arreter-sechage', 'ARRÊTER LE SÉCHAGE'],
+]);
 const VIE_CONFIRMATION_MS = 60_000;
 const ETAT_MAX_AGE_MS = 15_000;
 const DELAI_COMMANDES_MS = 5_000;
@@ -56,10 +61,13 @@ export class ControleCommandes {
 
   async preparer(action, session, reference) {
     this.verifierAcces(session);
-    if (!ACTIONS.has(action) && action !== 'lancer') refuser('action_inconnue');
+    const sechage = ACTIONS_SECHAGE.has(action);
+    if (!ACTIONS.has(action) && action !== 'lancer' && !sechage) refuser('action_inconnue');
     let etat;
-    if (action === 'lancer') {
-      if (typeof reference !== 'string' || !REFERENCE.test(reference)) refuser('confirmation_invalide');
+    if (action === 'lancer' || sechage) {
+      if (action === 'lancer' && (typeof reference !== 'string' || !REFERENCE.test(reference))) {
+        refuser('confirmation_invalide');
+      }
       if (this.#prevolEnCours) refuser('commande_en_cours');
       this.#prevolEnCours = true;
       try { etat = await this.lireEtat(action, reference); }
@@ -71,13 +79,16 @@ export class ControleCommandes {
     } else {
       etat = await this.etatPour(action);
     }
-    const { imprimante, tache, preuve, fichier, bobines } = etat;
+    const { imprimante, tache, preuve, fichier, bobines, modele, temperature, duree } = etat;
     const creeA = this.horloge();
     this.nettoyer(creeA);
     if (this.#tickets.size >= MAX_TICKETS) refuser('confirmations_limitees');
     const cle = randomBytes(16).toString('hex');
     this.#tickets.set(cle, { action, session, imprimante, tache, creeA, reference, preuve });
-    return action === 'lancer' ? { jeton: cle, imprimante, fichier, bobines } : { jeton: cle, imprimante };
+    const ticket = { jeton: cle, imprimante };
+    if (action === 'lancer') return { ...ticket, fichier, bobines };
+    if (sechage) return { ...ticket, modele, temperature, duree };
+    return ticket;
   }
 
   async executer(cle, session, saisie) {
@@ -88,12 +99,12 @@ export class ControleCommandes {
     this.#tickets.delete(cle);
 
     const { action, imprimante, tache } = choix;
-    if (saisie !== { arreter: 'ARRÊTER', lancer: 'PLATEAU DÉGAGÉ' }[action]) refuser('confirmation_invalide');
+    if (saisie !== SAISIES.get(action)) refuser('confirmation_invalide');
     if (this.#enCours.has(imprimante)) refuser('commande_en_cours');
     if (this.#derniersEnvois.has(imprimante)) refuser('frequence_limitee');
     this.#enCours.add(imprimante);
     try {
-      if (action !== 'lancer') {
+      if (ACTIONS.has(action)) {
         const etat = await this.etatPour(action);
         if (etat.imprimante !== imprimante || etat.tache !== tache) refuser('tache_modifiee');
       }
@@ -101,7 +112,7 @@ export class ControleCommandes {
       await this.noter({ ...evenement, resultat: 'en_cours' }).catch(() => refuser('journal_indisponible'));
       const terminer = resultat => this.noter({ ...evenement, resultat }).then(() => resultat, () => 'incertaine');
       const expireA = choix.creeA + VIE_CONFIRMATION_MS;
-      if (action !== 'lancer') {
+      if (ACTIONS.has(action)) {
         const relu = await this.etatPour(action).catch(() => null);
         if (relu?.imprimante !== imprimante || relu.tache !== tache) return await terminer('rejetee');
       }
@@ -109,8 +120,10 @@ export class ControleCommandes {
       this.#derniersEnvois.set(imprimante, this.horloge());
       let resultat = 'incertaine';
       try {
-        const ordre = action === 'lancer' ? { action, imprimante, reference: choix.reference, preuve: choix.preuve, expireA }
-          : { action, imprimante, tache, expireA };
+        const ordre = { action, imprimante, expireA };
+        if (ACTIONS.has(action)) ordre.tache = tache;
+        else ordre.preuve = choix.preuve;
+        if (action === 'lancer') ordre.reference = choix.reference;
         const reponse = await this.transmettre(ordre);
         if (reponse === 'acceptee' || reponse === 'rejetee') resultat = reponse;
       } catch {

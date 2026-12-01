@@ -41,7 +41,7 @@ try {
         await contexte.addCookies([{ name: app.auth.nomCookie, value: session.jeton, url: origine }]);
         const page = await contexte.newPage();
         let fluxMqtt, commandesActives = false, journalCommandes = [], bloquerJournal = false;
-        let preparerCommande, phaseCommande;
+        let preparerCommande, phaseCommande, sechageAce;
         await page.clock.setFixedTime(new Date(maintenant));
         const ecritures = [], erreurs = [];
         let compte = false, selection = null, certificats = null, tentatives = 0, lecteurEnPanne = false;
@@ -107,6 +107,7 @@ try {
               [minute - 120, 190, 41, null, 0], [minute, 195, 40, 200, 0]] : [],
             ace: { boitiers: [{ numero: 1, modele: 'ACE 2 Pro', mesures: {
               temperature_c: mesure(21, recent), humidite_pct: mesure(0, ancien),
+              ...(sechageAce && { sechage: mesure(sechageAce, recent) }),
             }, emplacements: selection ? [
               { numero: 1, mesures: {
                 matiere: { ...mesure('PLA', ancien), fraicheur: 'ancienne' },
@@ -114,7 +115,7 @@ try {
                 quantite_pct: { ...mesure(0, recent), source: 'cloud_mqtt' },
               } },
               { numero: 2, mesures: { occupation: mesure('vide', recent) } },
-            ] : [] }, ...(selection ? [{ numero: 3, modele: 'ACE 2 Pro',
+            ] : [] }, ...(selection && !sechageAce ? [{ numero: 3, modele: 'ACE 2 Pro',
               mesures: { sechage: mesure('en_cours', recent) },
               emplacements: [{ numero: 1, mesures: {
                 matiere: mesure('PETG', recent), quantite_non_qualifiee: mesure(true, recent),
@@ -127,10 +128,13 @@ try {
           }
           const corps = requete.postData() ? requete.postDataJSON() : null;
           ecritures.push([action, corps]);
-          if (/^commandes\/(pause|reprise|arreter)\/preparer$/.test(action)) {
+          if (/^commandes\/(pause|reprise|arreter|secher|arreter-sechage)\/preparer$/.test(action)) {
             assert.equal(corps, null);
             preparerCommande = action.split('/')[1];
-            return route.fulfill({ json: { jeton: 'd'.repeat(32), imprimante: id } });
+            return route.fulfill({ json: { jeton: 'd'.repeat(32), imprimante: id,
+              ...(['secher', 'arreter-sechage'].includes(preparerCommande) && { modele: 'ACE 2 Pro' }),
+              ...(preparerCommande === 'secher' && { temperature: 45, duree: 60 }),
+            } });
           }
           if (action === 'commandes/lancer/preparer') {
             assert.deepEqual(corps, { reference: id });
@@ -139,11 +143,14 @@ try {
               fichier: '<Plateau>.gcode', bobines: ['ACE 1 · emplacement 1 · PLA'] } });
           }
           if (action === 'commandes/confirmer') {
-            const saisie = { arreter: 'ARRÊTER', lancer: 'PLATEAU DÉGAGÉ' }[preparerCommande];
+            const saisie = { arreter: 'ARRÊTER', lancer: 'PLATEAU DÉGAGÉ', secher: 'SÉCHER',
+              'arreter-sechage': 'ARRÊTER LE SÉCHAGE' }[preparerCommande];
             assert.deepEqual(corps, { jeton: 'd'.repeat(32), ...(saisie ? { saisie } : {}) });
             if (bloquerJournal) return route.fulfill({ status: 503, json: { erreur: 'journal_indisponible' } });
             phaseCommande = { pause: 'en_pause', reprise: 'en_cours', arreter: 'arretee',
-              lancer: 'telechargement' }[preparerCommande];
+              lancer: 'telechargement' }[preparerCommande] ?? phaseCommande;
+            if (preparerCommande === 'secher') sechageAce = 'en_cours';
+            if (preparerCommande === 'arreter-sechage') sechageAce = 'inactif';
             journalCommandes.unshift({ action: preparerCommande, date: Date.parse(maintenant), resultat: 'acceptee' });
             return route.fulfill({ json: { resultat: 'acceptee' } });
           }
@@ -380,6 +387,41 @@ try {
         phaseCommande = 'au_repos';
         await activer(page.locator('.atelier3d-entete').getByRole('button', { name: 'Actualiser', exact: true }));
         await suivi.getByText('Au repos', { exact: true }).waitFor();
+        const ace = page.getByRole('region', { name: 'ACE et filaments' });
+        const demarrerAce = ace.getByRole('button', { name: 'Démarrer le séchage', exact: true });
+        assert.equal(await demarrerAce.count(), 0);
+        sechageAce = 'inactif';
+        await activer(page.locator('.atelier3d-entete').getByRole('button', { name: 'Actualiser', exact: true }));
+        await activer(demarrerAce);
+        const fondSechage = page.getByRole('dialog', { name: 'Démarrer le séchage ?' });
+        await fondSechage.getByText('Kobra S1 · 1 · ACE 2 Pro · Boîtier 1 · 45 °C pendant 1 h', { exact: true }).waitFor();
+        const annulerSechage = fondSechage.getByRole('button', { name: 'Annuler', exact: true });
+        const champSechage = fondSechage.getByLabel(/Saisissez « SÉCHER »/);
+        const validerSechage = fondSechage.getByRole('button', { name: 'Démarrer le séchage', exact: true });
+        assert.equal(await annulerSechage.evaluate(n => n === document.activeElement), true);
+        assert.equal(await validerSechage.isDisabled(), true);
+        if (captures) await page.screenshot({path: join(captures, 'sechage-' + (process.env.MOTEUR ?? 'chromium') +
+          '-' + width + '-' + theme + '.png')});
+        const avantSechage = ecritures.filter(([a]) => a === 'commandes/confirmer').length;
+        await champSechage.fill('SECHER');
+        await champSechage.press('Enter');
+        assert.equal(await fondSechage.isVisible(), true);
+        await activer(annulerSechage);
+        await fondSechage.waitFor({ state: 'hidden' });
+        assert.equal(await demarrerAce.evaluate(n => n === document.activeElement), true);
+        assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, avantSechage);
+        await activer(demarrerAce);
+        await champSechage.fill('SÉCHER');
+        await champSechage.press('Enter');
+        await ace.getByText('Demande de séchage reçue par Anycubic.', { exact: true }).waitFor();
+        assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, avantSechage + 1);
+        await activer(ace.getByRole('button', { name: 'Arrêter le séchage', exact: true }));
+        const fondArretSechage = page.getByRole('dialog', { name: 'Arrêter le séchage ?' });
+        const champArretSechage = fondArretSechage.getByLabel(/Saisissez « ARRÊTER LE SÉCHAGE »/);
+        await champArretSechage.fill('ARRÊTER LE SÉCHAGE');
+        await activer(fondArretSechage.getByRole('button', { name: 'Arrêter le séchage', exact: true }));
+        await ace.getByText('Demande de fin du séchage reçue par Anycubic.', { exact: true }).waitFor();
+        assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, avantSechage + 2);
         const boutonCloud = page.getByRole('button', { name: 'Fichiers Cloud', exact: true });
         await activer(boutonCloud);
         const vueCloud = page.getByRole('region', { name: 'Fichiers Cloud' });
