@@ -1,3 +1,4 @@
+import { baieSynologyValide, MAX_BAIES_SYNOLOGY } from '../sources/disques.js';
 import { incidentsFreebox } from './freebox.js';
 import { entreeAuCentre, graviteNotification, texteNotification } from './centre-notifications.js';
 import { ouvrirStockage, PAS } from './stockage.js';
@@ -41,7 +42,7 @@ const BORNES = {
   dockerActifs: [0, 200], dockerEnDefaut: [0, 200], systemdEchecs: [0, 1000], misesAJour: [0, 100000],
   fbx_descendant: [0, Number.MAX_SAFE_INTEGER], fbx_montant: [0, Number.MAX_SAFE_INTEGER],
   t_nexus: [-40, 150], t_synology: [-40, 150], t_freebox: [-40, 150],
-  nas_count: [0, 8], nas_indisponible: [0, 1], nas_raid: [0, 1], nas_scrub: [0, 1], nas_maj: [0, 1], nas_volume: [0, 100], nas_smb: [0, 1],
+  nas_count: [0, MAX_BAIES_SYNOLOGY], nas_indisponible: [0, 1], nas_raid: [0, 1], nas_scrub: [0, 1], nas_maj: [0, 1], nas_volume: [0, 100], nas_smb: [0, 1],
   volume_systeme: [0, 100], volume_data: [0, 100], volume_home: [0, 100],
 };
 
@@ -73,7 +74,7 @@ export function mesuresValides(mesures) {
           && valeur <= (cle.startsWith('t_') ? 150 : Number.MAX_SAFE_INTEGER) ? valeur : null;
       continue;
     }
-    const nas = /^(nas_t_[1-8]|nas_disk_[1-8])$/.test(cle);
+    const nas = baieSynologyValide(Number(/^nas_(?:t|disk)_(\d{1,2})$/.exec(cle)?.[1]));
     const cifs = /^cifs_[1-8]$/.test(cle);
     if (nas || cifs) {
       const [min, max] = cle.startsWith('nas_t_') ? [-40, 150] : [0, 1];
@@ -149,7 +150,7 @@ function texteBilan(creneau, date, historique) {
 // Aucun minuteur autonome : l'intégrateur déclenche relever() puis attend sa fin avant de fermer.
 export function creerSupervision({
   fichier, collecter, envoyer, horloge = Date.now, alertes = {}, bilan, preparerBilan,
-  acheminement, silence = () => false,
+  acheminement, disquesAttendus, silence = () => false,
   bilans = () => BILANS_DEFAUT, respecterSilenceBilans = () => false, journalActif = () => true,
 }) {
   const routes = new Map(Object.entries(alertes).filter(([nom, alias]) =>
@@ -184,7 +185,7 @@ export function creerSupervision({
         ].filter(Boolean);
       };
       const bilansEquipements = [
-        ['synology', 'DS1813+', [['Volume', 'nas_volume', '%'], ['Température', 't_synology', '°C']], nasLignes],
+        ['synology', 'Synology', [['Volume', 'nas_volume', '%'], ['Température', 't_synology', '°C']], nasLignes],
       ];
       for (const [groupeBilan, nom, champs, supplements] of bilansEquipements) {
         if (!acheminement(typeBilan, 'info', maintenant, optionsBilan({ groupeBilan })).alias) continue;
@@ -323,7 +324,7 @@ export function creerSupervision({
         const { discord, gravite } = notifier('vpn', signalVpn.variante);
         if (discord) stockage.ajouterEnvoi('alerte/vpn/' + date, routes.get('vpn'), signalVpn.message, date, null, null, gravite);
       }
-      const issues = issuesDepuisMesures(mesures, (nom) => Boolean(stockage.signal(nom)?.actif), collecte?.dockerNomsEnDefaut);
+      const issues = issuesDepuisMesures(mesures, (nom) => Boolean(stockage.signal(nom)?.actif), collecte?.dockerNomsEnDefaut, disquesAttendus);
       for (const [famille, presente] of Object.entries(collecte?.appareilsNotifications ?? {})) {
         if (!['freebox', 'imprimante', 'camera'].includes(famille) || typeof presente !== 'boolean') continue;
         if (famille === 'freebox' && collecte.freebox) continue;
@@ -340,8 +341,8 @@ export function creerSupervision({
         const variante = issue.variante ?? (issue.nom === 'synology:maj' ? (issue.presente ? 'dsm-disponible' : 'dsm-a-jour')
           : !issue.presente ? 'retabli' : issue.nom === 'synology:scrub' ? 'information'
             : issue.nom === 'synology:raid' ? 'stockage-degrade'
-              : /^synology:baie:[1-8]:disque$/.test(issue.nom) ? 'disque-defaut' : 'incident');
-        const critique = issue.presente && (issue.nom === 'synology:raid' || /^synology:baie:[1-8]:disque$/.test(issue.nom));
+              : /^synology:baie:\d{1,2}:disque$/.test(issue.nom) ? 'disque-defaut' : 'incident');
+        const critique = issue.presente && (issue.nom === 'synology:raid' || /^synology:baie:\d{1,2}:disque$/.test(issue.nom));
         // Une entrée du centre par lieu : deux baies chaudes donnent deux notifications distinctes.
         const cle = [issue.famille, variante, critique, issue.detail ?? ''].join('/');
         if (!choixParEvenement.has(cle)) choixParEvenement.set(cle, notifier(issue.famille, variante, critique, issue.detail));

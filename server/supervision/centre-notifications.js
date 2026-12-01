@@ -26,7 +26,7 @@ const accesMaison = ['echeance-aidot', 'echeance-hue', 'echeance-camera', 'aidot
 
 export const THEMES_NOTIFICATIONS = Object.freeze({
   serveur: { nom: 'Serveur', types: ['memoire', 'temperature'], groupe: 'nexus' },
-  stockage: { nom: 'Synology DS1813+', types: ['synology', 'montages', 'service-synology', ...accesNas], groupe: 'synology' },
+  stockage: { nom: 'Synology', types: ['synology', 'montages', 'service-synology', ...accesNas], groupe: 'synology' },
   disques: { nom: 'Disques et espace', types: ['raid', 'espace'], groupe: 'nexus' },
   sauvegardes: { nom: 'Sauvegardes', types: SOURCES_NOTIFICATIONS.sauvegardes.types, groupe: 'nexus' },
   services: { nom: 'Services en panne', types: ['conteneurs', 'systemd', ...services.filter((id) => id !== 'service-synology')], groupe: 'nexus' },
@@ -99,7 +99,7 @@ const TYPES = {
 const APPLICATIONS = {
   actualites: ['Actualités', 'actualites'], appletv: ['Apple TV'], calendrier: ['Calendrier', 'calendrier'],
   dockhand: ['Dockhand'], fichiers: ['Fichiers', 'fichiers'],
-  freebox: ['Freebox', 'freebox'], gluetun: ['Gluetun'], hp: ['Imprimante HP'],
+  freebox: ['Freebox', 'freebox'], gluetun: ['Gluetun'], hp: ['Imprimante'],
   maison: ['Maison', 'maison'], meteo: ['Météo'], nexus: ['Serveur'], playstation: ['PlayStation'],
   reglages: ['Réglages'], synology: ['Synology', 'synology'], xbox: ['Xbox'],
 };
@@ -128,7 +128,7 @@ const NOM_CONTENEUR = '[A-Za-z0-9][A-Za-z0-9_.-]{0,63}';    // même règle que 
 const DETAILS = Object.freeze({
   // Trois noms au plus, puis le nombre des autres (« +2 »).
   conteneurs: new RegExp(`^${NOM_CONTENEUR}(?:,${NOM_CONTENEUR}){0,2}(?:,\\+[1-9]\\d{0,2})?$`),
-  baie: /^[1-8]$/,
+  baie: /^(?:[1-9]|[12]\d|3[0-2])$/,
   partage: /^[1-8]$/,
   nombre: /^(?:0|[1-9]\d{0,5})$/,
   disque: /^(?:sd[a-z]{1,24}|nvme[0-9]{1,24}n1)$/,       // nom de périphérique, jamais un chemin
@@ -209,9 +209,9 @@ const VARIANTES_PRECISES = {
     'baie-refroidie': { detail: 'baie', info: true,
       texte: (d) => d ? `Température de la baie ${d} du Synology revenue sous le seuil.` : 'Température d’une baie du Synology revenue sous le seuil.' },
     'disques-manquants': { detail: 'nombre', aFaire: 'vérifier les baies dans DSM.',
-      texte: (d) => !d ? 'Moins de huit disques sont visibles dans le Synology.' : d === '0' ? 'Aucun disque n’est visible dans le Synology.'
-        : d === '1' ? 'Un seul disque sur 8 est visible dans le Synology.' : `Seulement ${d} disques sur 8 sont visibles dans le Synology.` },
-    'disques-revenus': { info: true, texte: 'Les huit disques attendus sont de nouveau visibles dans le Synology.' },
+      texte: (d) => !d ? 'Des disques attendus manquent dans le Synology.' : d === '0' ? 'Aucun disque n’est visible dans le Synology.'
+        : d === '1' ? 'Un seul disque est visible dans le Synology.' : `Seulement ${d} disques sont visibles dans le Synology.` },
+    'disques-revenus': { info: true, texte: 'Les disques attendus sont de nouveau visibles dans le Synology.' },
     'volume-nas-plein': { aFaire: 'libérer de la place sur le Synology.', texte: 'Le volume du Synology dépasse 90 %.' },
     'volume-nas-libere': { info: true, texte: 'Le volume du Synology est revenu sous 88 %.' },
     'smb-muet': { aFaire: 'vérifier le service de fichiers dans DSM.', texte: 'Le service de fichiers (SMB) du Synology ne répond plus.' },

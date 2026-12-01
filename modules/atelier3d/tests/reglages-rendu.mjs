@@ -72,7 +72,10 @@ try {
             imprimante: selection, machine: {
               ...(fluxMqtt && { statut: mesure(fluxMqtt === 'repos' ? 'au_repos' : 'en_cours', recent) }),
               buse_c: mesure(20, recent), plateau_c: mesure(19, ancien),
-              ...(selection && { progression_pct: mesure(42, recent) }),
+              ...(selection && { progression_pct: mesure(42, recent),
+                temps_restant_min: mesure(0, recent),
+                couche_actuelle: { ...mesure(42, recent), source: 'cloud_mqtt' },
+                couches_total: mesure(100, recent) }),
               ...(selection && {
                 ventilateur_piece_pct: { ...mesure(0, recent), source: 'cloud_mqtt' },
                 ventilateur_caisson_pct: { ...mesure(3, recent), source: 'cloud_mqtt' },
@@ -203,6 +206,17 @@ try {
         assert.equal(await bouton.evaluate(n => n === document.activeElement), true);
         const stats = suivi.getByRole('region', { name: 'Statistiques de la Kobra' });
         assert.equal(await suivi.getByRole('progressbar', { name: 'Progression de l’impression' }).getAttribute('value'), '42');
+        for (const [libelle, valeur] of [
+          ['Temps restant estimé', '0 min'], ['Couche actuelle', '42'], ['Nombre de couches', '100'],
+        ]) {
+          const ligne = suivi.getByText(libelle, { exact: true }).locator('..');
+          await ligne.getByText(valeur, { exact: true }).waitFor();
+          assert.equal(await ligne.locator('time').getAttribute('datetime'), recent);
+          assert.equal(await ligne.evaluate(n => n.scrollWidth <= n.clientWidth), true);
+        }
+        await suivi.getByText('Couche actuelle', { exact: true }).locator('..')
+          .getByText(/MQTT/).waitFor();
+        if (captures) await page.screenshot({ path: join(captures, `suivi-${width}-${theme}.png`) });
         assert.equal(await suivi.locator('meter[aria-label="Filament restant, emplacement 1"]').getAttribute('value'), '0');
         const boitier = numero => suivi.getByRole('heading', { name: 'ACE 2 Pro · Boîtier ' + numero }).locator('..');
         await boitier(1).getByText('#0C2D62', { exact: true }).waitFor();

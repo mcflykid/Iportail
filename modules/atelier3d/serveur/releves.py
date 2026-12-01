@@ -16,6 +16,7 @@ VITESSES = {"vitesse_pct": ("print_speed_pct", 500), "mode_vitesse": ("print_spe
 
 MODELES_KOBRA = {"kobra s1", "kobra s1 combo"}
 MODELES_ACE = {"ace pro": "ACE Pro", "ace 2 pro": "ACE 2 Pro"}
+MESURES_IMPRESSION = ("temps_restant_min", "couche_actuelle", "couches_total")
 
 
 def objet(valeur):
@@ -105,12 +106,12 @@ class Releves:
     def __init__(self, horloge=date):
         self.horloge = horloge
         self.libelles_vitesse = {}
-        self.projet_vitesse = None
-        self.projet_vitesse_termine = None
         self.machine = {}
         self.numero_releve = 0
         self.ace = {}
         self.inventaire = "inventaire_inconnu"
+        self.tache = None
+        self.tache_terminee = None
 
     def noter(self, releve, source, instant, **mesures):
         for cle, valeur in mesures.items():
@@ -139,20 +140,63 @@ class Releves:
             valeur = borne(chiffre(data.get(cle)), 0, maximum)
             self.noter(self.machine, source, instant, **{mesure: valeur})
 
-    def selectionner_projet_vitesse(self, projet):
-        if projet != self.projet_vitesse:
-            for mesure in VITESSES:
-                self.machine.pop(mesure, None)
-            for mesure in VENTILATEURS:
-                if self.machine.get(mesure, {}).get("source") == "projet_cloud":
-                    self.machine.pop(mesure)
-            self.libelles_vitesse = {}
-            self.projet_vitesse = projet
-
     def temperatures(self, data, source, instant):
         self.noter(self.machine, source, instant,
                    buse_c=borne(data.get("curr_nozzle_temp"), -40, 500),
                    plateau_c=borne(data.get("curr_hotbed_temp"), -40, 200))
+
+    def effacer_impression(self):
+        self.tache = None
+        for cle in (*MESURES_IMPRESSION, *VITESSES):
+            self.machine.pop(cle, None)
+        for cle in VENTILATEURS:
+            if self.machine.get(cle, {}).get("source") == "projet_cloud":
+                self.machine.pop(cle)
+        self.libelles_vitesse = {}
+
+    def noter_impression(self, data, couches, source, instant):
+        valeurs = {
+            "temps_restant_min": borne(chiffre(data.get("remain_time")), 0, 100_000),
+            "couche_actuelle": borne(chiffre(couches.get("curr_layer")), 0, 1_000_000),
+            "couches_total": borne(chiffre(couches.get("total_layers")), 1, 1_000_000),
+        }
+        for cle in valeurs:
+            avant = self.machine.get(cle)
+            if avant and source == "cloud_http" and avant["source"] == "cloud_mqtt":
+                age = datetime.fromisoformat(instant) - datetime.fromisoformat(avant["horodatage"])
+                if age.total_seconds() < 60:
+                    valeurs[cle] = None
+
+        couche = valeurs["couche_actuelle"]
+        total = valeurs["couches_total"]
+        couche_connue = self.machine.get("couche_actuelle", {}).get("valeur", 0)
+        total_connu = self.machine.get("couches_total", {}).get("valeur", 1_000_000)
+        if couche is not None and couche > (total if total is not None else total_connu):
+            valeurs["couche_actuelle"] = None
+        if total is not None and total < (couche if valeurs["couche_actuelle"] is not None else couche_connue):
+            valeurs["couches_total"] = None
+        self.noter(self.machine, source, instant, **valeurs)
+
+    def impression_cloud(self, projet, instant):
+        # Le champ taskid de MQTT désigne l'identifiant du projet HTTP.
+        identifiant = chiffre(projet.get("id", projet.get("taskid")))
+        tache = identifiant if identifiant and identifiant > 0 else None
+        if tache is None or tache != self.tache:
+            self.effacer_impression()
+        if tache is not None and tache == self.tache_terminee:
+            return
+        if chiffre(projet.get("print_status")) in (2, 3):
+            self.tache_terminee = tache
+            self.effacer_impression()
+            return
+        self.tache = tache
+        reglages = reglages_projet(projet)
+        self.noter_impression(projet, reglages, "cloud_http", instant)
+        if tache is not None:
+            if "available_print_speed_modes" in reglages:
+                self.libelles_vitesse = libelles_modes(reglages["available_print_speed_modes"])
+            self.noter_ventilation(reglages, "projet_cloud", instant)
+            self.noter_vitesse(reglages, "projet_cloud", instant)
 
     def noter_ace(self, i, ligne, source, instant, firmware=None):
         box = self.ace.setdefault(i, {"numero": i + 1, "modele": None, "mesures": {}, "emplacements": {}})
@@ -187,26 +231,15 @@ class Releves:
             self.machine.pop("statut", None)
         if statut not in ("en_cours", "en_pause"):
             self.machine.pop("progression_pct", None)
+            self.effacer_impression()
+        elif details:
+            self.impression_cloud(projet, instant)
         self.noter(self.machine, "cloud_http" if details else "cloud_catalogue", instant, statut=statut,
                    progression_pct=borne(chiffre(projet.get("progress")), 0, 100)
                    if statut in ("en_cours", "en_pause") else None)
         if etat == 1:
             self.temperatures(objet(details.get("parameter")), "cloud_http", instant)
-        if etat == 1:
             self.noter_ventilation(objet(details.get("parameter")), "cloud_http", instant)
-        if statut not in ("en_cours", "en_pause"):
-            self.selectionner_projet_vitesse(None)
-        elif projet:
-            reference = chiffre(projet.get("id", projet.get("taskid")))
-            actif = (reference and reference > 0 and reference != self.projet_vitesse_termine
-                     and chiffre(projet.get("print_status")) not in (2, 3))
-            self.selectionner_projet_vitesse(reference if actif else None)
-            if actif:
-                reglages = reglages_projet(projet)
-                if "available_print_speed_modes" in reglages:
-                    self.libelles_vitesse = libelles_modes(reglages["available_print_speed_modes"])
-                self.noter_ventilation(reglages, "projet_cloud", instant)
-                self.noter_vitesse(reglages, "projet_cloud", instant)
         brut = details.get("multi_color_box")
         inventaire = boitiers(brut)
         if brut == []:
@@ -239,11 +272,13 @@ class Releves:
                        progression_pct=borne(chiffre(data.get("progress")), 0, 100))
         if kind == "fan":
             self.noter_ventilation(data, "cloud_mqtt", instant)
-        if kind == "print" and self.projet_vitesse is not None and chiffre(data.get("taskid")) == self.projet_vitesse:
+        if kind == "print" and self.tache is not None and chiffre(data.get("taskid")) == self.tache:
             if (action, state) in (("start", "finished"), ("start", "stoped"), ("stop", "stoped")):
-                self.projet_vitesse_termine = self.projet_vitesse
-                self.selectionner_projet_vitesse(None)
-            elif action == "update" or impression:
+                self.tache_terminee = self.tache
+                self.effacer_impression()
+            elif impression or (action, state) == ("start", "printing"):
+                self.noter_impression(data, data, "cloud_mqtt", instant)
+            if self.tache is not None and (action == "update" or impression):
                 reglages = reglages_projet(data)
                 self.noter_ventilation(reglages, "cloud_mqtt", instant)
                 self.noter_vitesse(reglages, "cloud_mqtt", instant)

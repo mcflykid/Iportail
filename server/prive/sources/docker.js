@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { isIP } from 'node:net';
 import { request } from 'node:http';
 import { isAbsolute, normalize } from 'node:path';
+import { ENTETE_PROXY_DOCKER } from '../../docker-proxy.js';
 import { LIMITE_JSON, lireCorps } from './http.js';
 
 const NOM_DOCKER = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/;
@@ -30,7 +31,7 @@ async function demanderSocket(options) {
       async (reponse) => {
         try {
           const type = reponse.headers['content-type']?.split(';', 1)[0].trim().toLowerCase();
-          if (reponse.statusCode !== 200 || type !== 'application/json'
+          if (reponse.headers[ENTETE_PROXY_DOCKER] !== '1' || reponse.statusCode !== 200 || type !== 'application/json'
               || Number(reponse.headers['content-length']) > LIMITE_JSON) throw Object.assign(new Error('Réponse Docker refusée'), { statutHttp: reponse.statusCode });
           resolve(JSON.parse(await lireCorps(reponse, LIMITE_JSON)));
         } catch (erreur) {

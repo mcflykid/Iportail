@@ -5,7 +5,7 @@ const SEPT_JOURS = 7 * 24 * 60 * 60 * 1000;
 
 export const GROUPES_DISCORD = Object.freeze([
   { nom: 'Serveur', detail: 'Serveur, services, réseau et Maison', salons: [['nexus', 'alertes'], ['nexus-logs', 'logs']] },
-  { nom: 'NAS · DS1813+', detail: 'Disques, volumes et mises à jour du NAS', salons: [['synology', 'alertes'], ['synology-logs', 'logs']] },
+  { nom: 'NAS Synology', detail: 'Disques, volumes et mises à jour du NAS', salons: [['synology', 'alertes'], ['synology-logs', 'logs']] },
 ]);
 const NOM_SALON = /^[\p{L}\p{N} #·+_’'.()\-]{1,48}$/u;
 const salonsGeres = GROUPES_DISCORD.flatMap(({ salons }) => salons.map(([id]) => id));

@@ -1,0 +1,25 @@
+services:
+  portail:
+    environment:
+      DOCKER_SOCKET: /docker-lecture/proxy.sock
+    volumes:
+      - docker-lecture:/docker-lecture:ro
+  proxy-docker:
+    build: .
+    command: ["node", "server/docker-proxy.js"]
+    user: "1000:1000"
+    group_add:
+      - "${DOCKER_SOCKET_GID:?Renseigner le groupe de la socket du moteur Docker}"
+    network_mode: none
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      disable: true
+    volumes:
+      - /var/run/docker.sock:/docker-moteur/docker.sock:ro
+      - docker-lecture:/docker-lecture
+volumes:
+  docker-lecture:

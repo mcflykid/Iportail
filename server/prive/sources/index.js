@@ -1,3 +1,4 @@
+import { creerEnvironnementPrive } from '../acces.js';
 import { join } from 'node:path';
 import { creerActualites, DEMO_ACTUALITES } from './actualites.js';
 import { APPAREILS_ACTIVITE } from './activite-tableaux.js';
@@ -121,7 +122,7 @@ function memoriser(charger, duree, journaliser, { perime = 0,
 
 export function creerSourcesPrivees({ env: envBrut = process.env, journal = console.log, appelerHttp, appelerDocker, coffre = null, releverLampes, lireFriseLampes, dossierDonnees, executerPlayStation } = {}) {
   // Les valeurs du coffre (saisies dans l'interface) passent avant le .env ; elles sont relues à chaque changement, sans redémarrage.
-  const env = coffre ? new Proxy(envBrut, { get: (cible, cle) => (typeof cle === 'string' && coffre.lire(cle) !== undefined ? coffre.lire(cle) : cible[cle]) }) : envBrut;
+  const env = creerEnvironnementPrive(envBrut, coffre);
   const inventaire = creerInventaireSupervision(env.DOCKER_SOCKET, appelerDocker);
   const listeDocker = creerListeDocker(env.DOCKER_SOCKET, appelerDocker);
   const fichesConteneurs = creerFichesConteneurs(env.DOCKER_SOCKET, appelerDocker, Date.now, listeDocker);
@@ -138,14 +139,14 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
     }
     return actualites.lire ? actualites.lire() : structuredClone(DEMO_ACTUALITES);
   }
-  const autoriserFreebox = creerAutorisationFreebox(env, coffre, appelerNatif);
+  const autoriserFreebox = creerAutorisationFreebox(env, coffre, appelerHttp);
   const autoriserXbox = creerAutorisationXbox(env, coffre, appelerNatif);
   let freeboxVersion = -1, freeboxNative;
   let enedisVersion = -1, lecteurEnedis = null;
   function obtenirFreebox() {
     const version = coffre?.version() ?? 0;
     if (version !== freeboxVersion) {
-      freeboxNative = creerLecteurFreeboxNatif(env, appelerNatif);
+      freeboxNative = creerLecteurFreeboxNatif(env, appelerHttp);
       freeboxVersion = version;
     }
     return freeboxNative;
@@ -203,7 +204,7 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
         return mesures;
       };
     },
-    imprimante: () => creerImprimanteIPP(env, appelerNatif, Date.now,
+    imprimante: () => creerImprimanteIPP(env, appelerHttp, Date.now,
       { fichier: dossierDonnees ? join(dossierDonnees, 'imprimante-encre.json') : undefined }),
     playstation: () => {
       // Les identifiants OAuth enregistrés par le propriétaire restent prioritaires.

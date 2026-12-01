@@ -1,6 +1,16 @@
 # Direction artistique des icônes d’apps
 
-## Périmètre
+## Logos officiels · décision du 1er décembre 2026
+
+Utiliser le logo d’origine pour identifier une marque ou un service quand ses conditions couvrent l’usage. Partir d’un fichier publié par la marque ou le projet, conserver les formes et prévoir la marge du gabarit. Reporter la provenance, les conditions d’usage et les adaptations dans les crédits à côté des icônes. Les fonctions propres à Iportail et les cas où les conditions excluent l’intégration utilisent un dessin Iportail.
+
+Le dépôt est privé et l’usage est personnel. Avant de rendre le dépôt ou l’image publique, réexaminer chaque logo et chaque dessin proche d’une marque au regard du droit des marques et des conditions de diffusion applicables.
+
+Le lot natif reprend l’étude de la session iportail-7. Le Guide a une couverture fermée pour le distinguer de Kavita. Le Calendrier superpose la date calculée au nouveau fond. Générer les PNG des deux thèmes avec `node outils/icones/generer.mjs`. [Crédits des icônes natives](../assets/icons-v2/apps/CREDITS-NATIVES.md).
+
+## Historique de la première famille
+
+### Périmètre
 
 - **Famille Iportail** (dessinée ici) : Réglages, Bibliothèque, Fichiers, Maison, TV, Kavita, Seerr, Plex (icône générique de lecture) et Home Assistant (icône générique de domotique). Ces neuf entrées n’avaient qu’un gabarit « + » identique ; elles ont maintenant chacune leur pictogramme.
 - **Logos de services tiers** : Sonarr, Radarr, qBittorrent, Synology, Freebox, HP, NetGear, etc. gardent leurs fichiers, leurs usages et leurs droits. Ils ne sont pas redessinés. Plex et Home Assistant n’affichent pas le logo de la marque : le pictogramme est original.
@@ -35,7 +45,7 @@ node outils/icones/generer.mjs --svg      # SVG seuls, sans Chromium
 
 Le rendu utilise Chromium sans interface (variable `CHROMIUM`, sinon celui de Playwright). Les octets des PNG peuvent différer d’une version de Chromium à l’autre ; `test/icones-famille.test.js` vérifie donc les sources (contrastes, plein cadre, déterminisme du SVG) et l’unicité des PNG, pas leur empreinte.
 
-## Reste à faire hors de ce périmètre
+### Périmètre initial du Calendrier et de HP
 
 Calendrier (tuile datée dynamique) et HP DeskJet restent dessinés par `web/public/affichage.js` (`SYSTEME`, `APPS_SOURCES`) ou par leur logo. Une app native entre dans la famille en trois gestes : une entrée dans `ICONES` (`outils/icones/famille.mjs`), les PNG générés, puis son identifiant dans `ICONES_SYSTEME` (`web/public/icones-apps.js`), qui sert à `cheminIconeSysteme()` et `tuileSysteme()`. Le tracé SVG d’origine reste le repli si le PNG ne charge pas.
 
