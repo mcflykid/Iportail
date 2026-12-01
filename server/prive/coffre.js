@@ -2,7 +2,7 @@
 // sont rangées ici, chiffrées (AES-256-GCM), dans le dossier de données du portail. Le .env du serveur reste lisible
 // en lecture seule : le coffre le complète ou le remplace pour une valeur donnée, il ne l'écrit jamais.
 // Règles : une valeur n'est JAMAIS renvoyée au navigateur (seulement « enregistrée »), jamais journalisée.
-import { cheminsDonnees } from '../chemins-donnees.js';
+import { cheminsDonnees, GENERATION } from '../chemins-donnees.js';
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { closeSync, constants, existsSync, openSync, readFileSync, readSync, writeFileSync, renameSync, mkdirSync, rmSync } from 'node:fs';
 import { SERVICES_RETIRES_DU_PORTAIL } from '../../web/public/services-modele.js';
@@ -171,7 +171,9 @@ export function creerCoffre({ dossier, env = process.env, journal = () => {}, va
     },
   });
   const contexteHistorique = nom => {
-    if (!/^disposition-(?:\d{6,16}|origine(?:-\d{6,16})?)\.json$/.test(nom)) throw new Error('Nom de copie invalide.');
+    const generation = /^disposition-v1-([a-f0-9-]{36})(?:-\d{6,16})?\.json$/.exec(nom);
+    if (!/^disposition-(?:\d{6,16}|origine(?:-\d{6,16})?)\.json$/.test(nom) &&
+      !(generation && GENERATION.test(generation[1]))) throw new Error('Nom de copie invalide.');
     return Buffer.from('iportail-disposition-historique:v1:' + nom);
   };
   const historiqueDisposition = Object.freeze({

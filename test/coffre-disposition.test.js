@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { cheminsDonnees } from '../server/chemins-donnees.js';
+import { cheminsDonnees, DOSSIER_V1, emplacementVersionne } from '../server/chemins-donnees.js';
 import { creerStockage, projectionPublique } from '../server/disposition.js';
 import { creerCoffre } from '../server/prive/coffre.js';
 import { creerPortabiliteCoffre } from '../server/prive/coffre-portable.js';
@@ -11,6 +13,7 @@ import { creerApplication } from '../server/index.js';
 import { creerMeteo } from '../server/meteo.js';
 import { sauvegarderVolume, restaurerVolume } from '../server/stockage/sauvegarde-volume.js';
 import { migrerVolume } from '../server/stockage/migration-volume.js';
+import { creerPositionMeteo } from '../server/stockage/position-meteo.js';
 import { PROFIL_TOUT } from '../web/public/accueil-modele.js';
 
 const defaut = new URL('../data/disposition.defaut.json', import.meta.url);
@@ -205,6 +208,15 @@ test('le rangement v1 protège aussi la disposition et les révisions d’origin
   const cle = join(secours.dossier, 'cle-archive');
   writeFileSync(cle, Buffer.alloc(32, 7), { mode: 0o600 });
   const options = { archive: join(depot, 'secours.ipbk'), cle, image: 'sha256:' + 'e'.repeat(64) };
+  await assert.rejects(migrerVolume({ ...options, volume: source.dossier, archive: join(depot, 'abandon.ipbk'),
+    avantPublication() { throw new Error('Interruption fictive'); },
+  }), /Interruption fictive/);
+  const [generationAbandonnee] = readdirSync(join(source.dossier, DOSSIER_V1));
+  const abandonnee = join(source.dossier, DOSSIER_V1, generationAbandonnee);
+  const abandonneeDisposition = join(abandonnee, emplacementVersionne('disposition.json'));
+  const abandonneeRevision = join(abandonnee, emplacementVersionne('sauvegardes'), 'disposition-000042.json');
+  assert.equal(readFileSync(abandonneeDisposition, 'utf8'), contenu);
+  assert.equal(readFileSync(abandonneeRevision, 'utf8'), contenu);
   await migrerVolume({ ...options, volume: source.dossier });
   assert.equal(existsSync(source.chemins.disposition), true);
   assert.equal(existsSync(historique), true);
@@ -213,8 +225,11 @@ test('le rangement v1 protège aussi la disposition et les révisions d’origin
   assert.equal(stockage.lire().reglages.equipements.synology, alias);
   assert.equal(existsSync(source.chemins.disposition), false);
   assert.equal(existsSync(historique), false);
+  assert.equal(existsSync(abandonneeDisposition), false);
+  assert.equal(existsSync(abandonneeRevision), false);
   const { sauvegardes } = cheminsDonnees(source.dossier);
-  for (const nomCopie of ['disposition-origine.json', 'disposition-origine-000042.json']) {
+  for (const nomCopie of ['disposition-origine.json', 'disposition-origine-000042.json',
+    `disposition-v1-${generationAbandonnee}.json`, `disposition-v1-${generationAbandonnee}-000042.json`]) {
     const enveloppe = readFileSync(join(sauvegardes, nomCopie + '.enc'));
     assert.doesNotMatch(enveloppe.toString(), new RegExp(alias));
     assert.equal(coffre.historiqueDisposition.dechiffrer(nomCopie, enveloppe).toString(), contenu);
@@ -222,6 +237,25 @@ test('le rangement v1 protège aussi la disposition et les révisions d’origin
   const restaure = join(secours.dossier, 'restaure');
   await restaurerVolume({ ...options, volume: restaure });
   assert.equal(readFileSync(cheminsDonnees(restaure).disposition, 'utf8'), contenu);
+});
+
+test('la création interrompue de la clé météo laisse le chemin définitif absent et permet une relance', t => {
+  const source = volume(t);
+  const fichierCle = source.chemins.meteoPublicCle;
+  const capsule = creerPositionMeteo({ dossier: source.dossier, fichierCle });
+  const position = { ville: 'Ville fictive', lat: 48.123987, lon: -1.456789 };
+  const interrompre = t.mock.method(fs, 'renameSync', () => { throw new Error('Interruption fictive de la clé'); });
+  syncBuiltinESMExports();
+  try {
+    assert.throws(() => capsule.sceller(position), /Interruption fictive de la clé/);
+    assert.equal(existsSync(fichierCle), false);
+  } finally {
+    interrompre.mock.restore();
+    syncBuiltinESMExports();
+  }
+  assert.deepEqual(capsule.lire(capsule.sceller(position)), position);
+  assert.equal(statSync(fichierCle).size, 32);
+  assert.equal(statSync(fichierCle).mode & 0o777, 0o600);
 });
 
 test('la source reste intacte si la relecture du coffre échoue, puis la reprise aboutit au redémarrage', t => {

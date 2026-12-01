@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { lstatSync, readdirSync, renameSync, rmSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { DOSSIER_V1, emplacementVersionne, GENERATION } from '../chemins-donnees.js';
 import { lireSourcePrivee, preparerSourcePrivee, synchroniserDossier } from '../stockage/reprise-coffre.js';
 
 export const CLE_DISPOSITION = 'PORTAIL_DISPOSITION';
@@ -26,9 +27,24 @@ export function decoderDisposition(valeur) {
 export function repriseDispositionNecessaire(dossier, fichier, sauvegardes) {
   const contenu = lireSourcePrivee(dossier, fichier, LIMITE_DISPOSITION);
   if (contenu && lireDocument(contenu).dispositionCoffre !== VERSION_PROJECTION) return true;
+  return anciennesCopies(sauvegardes).length > 0 || copiesInactives(dossier, fichier).some(copie =>
+    lstatSync(copie.fichier, { throwIfNoEntry: false }) || anciennesCopies(copie.sauvegardes).length);
+}
+
+function copiesInactives(dossier, fichierActif) {
+  const copies = [];
   const racine = join(dossier, 'disposition.json');
-  if (fichier !== racine && (lstatSync(racine, { throwIfNoEntry: false }) || anciennesCopies(join(dossier, 'sauvegardes')).length)) return true;
-  return anciennesCopies(sauvegardes).length > 0;
+  if (fichierActif !== racine) copies.push({ fichier: racine, sauvegardes: join(dossier, 'sauvegardes'), origine: 'origine' });
+  const versions = join(dossier, DOSSIER_V1);
+  if (!lstatSync(versions, { throwIfNoEntry: false })?.isDirectory()) return copies;
+  for (const entree of readdirSync(versions, { withFileTypes: true })) {
+    if (!entree.isDirectory() || !GENERATION.test(entree.name)) continue;
+    const generation = join(versions, entree.name);
+    const fichier = join(generation, emplacementVersionne('disposition.json'));
+    if (fichier !== fichierActif) copies.push({ fichier, sauvegardes: join(generation, emplacementVersionne('sauvegardes')),
+      origine: 'v1-' + entree.name });
+  }
+  return copies;
 }
 
 function anciennesCopies(dossier) {
@@ -93,12 +109,11 @@ export function creerDispositionCoffre({ dossierDonnees, fichier, sauvegardes, f
   }
   function migrerHistorique() {
     for (const nom of anciennesCopies(sauvegardes)) reprendreCopie(join(sauvegardes, nom), nom);
-    const racine = join(dossierDonnees, 'disposition.json');
-    if (racine === fichier) return;
-    reprendreCopie(racine, 'disposition-origine.json');
-    const ancienDossier = join(dossierDonnees, 'sauvegardes');
-    for (const nom of anciennesCopies(ancienDossier)) {
-      reprendreCopie(join(ancienDossier, nom), nom.replace('disposition-', 'disposition-origine-'));
+    for (const copie of copiesInactives(dossierDonnees, fichier)) {
+      reprendreCopie(copie.fichier, `disposition-${copie.origine}.json`);
+      for (const nom of anciennesCopies(copie.sauvegardes)) {
+        reprendreCopie(join(copie.sauvegardes, nom), nom.replace('disposition-', `disposition-${copie.origine}-`));
+      }
     }
   }
   function publier(octets, avant = preparer(fichier)) {

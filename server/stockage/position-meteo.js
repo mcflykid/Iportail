@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
-import { lstatSync, mkdirSync, writeFileSync } from 'node:fs';
+import { lstatSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { lireSourcePrivee, synchroniserDossier } from './reprise-coffre.js';
 
@@ -13,8 +13,19 @@ export function creerPositionMeteo({ dossier, fichierCle }) {
     if (!cle && creer) {
       mkdirSync(dirname(fichierCle), { recursive: true, mode: 0o700 });
       cle = randomBytes(32);
-      writeFileSync(fichierCle, cle, { flag: 'wx', mode: 0o600, flush: true });
-      synchroniserDossier(fichierCle);
+      const temporaire = fichierCle + '.' + randomBytes(8).toString('hex') + '.tmp';
+      try {
+        writeFileSync(temporaire, cle, { flag: 'wx', mode: 0o600, flush: true });
+        if (lstatSync(fichierCle, { throwIfNoEntry: false })) {
+          cle.fill(0);
+          return ouvrirCle();
+        }
+        renameSync(temporaire, fichierCle);
+        synchroniserDossier(fichierCle);
+      } catch (e) {
+        cle.fill(0);
+        throw e;
+      } finally { rmSync(temporaire, { force: true }); }
     }
     if (cle?.length !== 32 || (lstatSync(fichierCle).mode & 0o777) !== 0o600) throw new Error('Clé météo indisponible.');
     return cle;
