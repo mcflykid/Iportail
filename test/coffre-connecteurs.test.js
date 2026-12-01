@@ -31,7 +31,7 @@ test('la reprise et le transfert associent le connecteur à son origine exacte',
   mkdirSync(catalogueSources, { mode: 0o700 });
   const fichier = join(catalogueSources, id + '.json');
   writeFileSync(fichier, JSON.stringify(def), { mode: 0o600 });
-  source.coffre.ecrire(token, JSON.stringify({ url: origine, cle: 'cle-factice-connecteur' }));
+  source.coffre.ecrire(token, JSON.stringify({ url: origine, cle: 'cle-factice-connecteur', obsolete: 'valeur-fictive-obsolete' }));
   const boutique = source.ouvrir();
   assert.equal((await boutique.fiche(id)).nom, def.nom);
   assert.ok(source.coffre.lire(nom));
@@ -52,7 +52,8 @@ test('la reprise et le transfert associent le connecteur à son origine exacte',
   assert.deepEqual(plan.ajouts, [token, nom].sort());
   await portable.importer(archive, phrase, plan.empreinte);
   assert.equal((await cible.ouvrir().fiche(id)).nom, def.nom);
-  assert.deepEqual(JSON.parse(cible.coffre.lire(token)), JSON.parse(source.coffre.lire(token)));
+  assert.deepEqual(JSON.parse(cible.coffre.lire(token)), { url: origine, cle: 'cle-factice-connecteur' });
+  assert.equal(JSON.parse(source.coffre.lire(token)).obsolete, 'valeur-fictive-obsolete');
   assert.deepEqual((await portable.apercu(archive, phrase)).identiques, plan.ajouts);
 });
 

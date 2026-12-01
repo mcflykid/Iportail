@@ -39,13 +39,23 @@ let calculEnCours = false;
 const erreur = (message, statut = 400) => Object.assign(new Error(message), { statutCoffre: statut });
 const archiveInvalide = () => erreur('Phrase incorrecte ou fichier altéré.');
 const objet = valeur => valeur !== null && typeof valeur === 'object' && !Array.isArray(valeur);
+const champsConnecteur = def => new Set(['url', ...def.acces.map(({ id }) => id)]);
 
 function accesConnecteurAutorise(env, def, valeur) {
   let acces;
   try { acces = JSON.parse(valeur); } catch { return false; }
-  const cles = new Set(['url', ...def.acces.map(({ id }) => id)]);
+  const cles = champsConnecteur(def);
   return objet(acces) && Object.entries(acces).every(([nom, v]) => cles.has(nom) && typeof v === 'string' &&
     v.length <= 512 && !/[\u0000-\u001f\u007f]/.test(v)) && destinationConnecteurAutorisee(env, def.id, acces.url);
+}
+
+function copieAccesConnecteur(def, valeur) {
+  try {
+    const acces = JSON.parse(valeur);
+    if (!objet(acces) || !adresseValide(acces.url)) return null;
+    const cles = champsConnecteur(def);
+    return JSON.stringify(Object.fromEntries(Object.entries(acces).filter(([nom]) => cles.has(nom))));
+  } catch { return null; }
 }
 
 function preparerConnecteurs(env, coffre, valeurs, conflits) {
@@ -94,11 +104,20 @@ function inclureConnecteurs(coffre, valeurs) {
   const transportees = selectionConnecteurs(effectives);
   if (transportees.size) valeurs[CLE_CONNECTEURS] = encoderConnecteurs(transportees);
   else delete valeurs[CLE_CONNECTEURS];
-  const connus = new Set([...definitions.filter(def => !effectives.has(def.id)).map(def => def.id), ...transportees.keys()].map(cleCoffreBoutique));
-  const omis = noms.filter(nom => !connus.has(nom));
-  for (const nom of omis) delete valeurs[nom];
+  const connus = new Map([...definitions.filter(def => !effectives.has(def.id)), ...transportees.values()]
+    .map(def => [cleCoffreBoutique(def.id), def]));
+  let accesOmis = 0;
+  for (const nom of noms) {
+    const def = connus.get(nom);
+    const copie = def && copieAccesConnecteur(def, valeurs[nom]);
+    if (copie) valeurs[nom] = copie;
+    else {
+      delete valeurs[nom];
+      accesOmis++;
+    }
+  }
   const definitionsOmises = effectives.size - transportees.size;
-  if (definitionsOmises || omis.length) return { definitions: definitionsOmises, acces: omis.length };
+  if (definitionsOmises || accesOmis) return { definitions: definitionsOmises, acces: accesOmis };
 }
 
 function binaire(champ, longueur) {
