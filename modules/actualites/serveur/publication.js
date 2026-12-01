@@ -1,8 +1,9 @@
+import { CADENCES } from '../../../web/public/cadences-sources.js';
 import { illustrationsAnnoncees } from './entete-html.js';
 import { createHash, randomBytes } from 'node:crypto';
 import { imageValide, logoValide, urlPublique, verifierHotePublic } from './reseau.js';
 
-const DUREE = 120_000;
+const DUREE = CADENCES.actualites;
 const LIMITE_ARTICLES = 12;
 const LIMITE_IMAGES = 60; // Deux pages de 30 cartes, au plus 30 Mio de miniatures.
 const DUREE_IMAGE = 35 * 60_000;

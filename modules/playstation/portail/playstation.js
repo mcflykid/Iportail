@@ -1,10 +1,11 @@
 import { el, svg, jsonGet } from '/app/dom.js';
 import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
+import { formaterDateRegionale } from '/app/region.js';
 import { modelePlayStation, dureeJeu, METAUX } from './playstation-modele.js';
 
 const nombres = new Intl.NumberFormat('fr-FR');
-const dateLongue = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Paris' });
-const dateCourte = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', timeZone: 'Europe/Paris' });
+const dateLongue = { dateStyle: 'medium', timeStyle: 'short' };
+const dateCourte = { day: 'numeric', month: 'short' };
 const VUES = { accueil: 'Accueil', jeux: 'Jeux', trophees: 'Trophées' };
 
 function charger(attribut, href) {
@@ -46,7 +47,8 @@ function coupe() {
 }
 
 function temps(iso, court = false) {
-  return iso ? el('time', { datetime: iso, texte: (court ? dateCourte : dateLongue).format(new Date(iso)) }) : null;
+  return iso ? el('time', { datetime: iso, texte: formaterDateRegionale(iso, court ? dateCourte : dateLongue,
+    court ? dateCourte : { dateStyle: 'medium' }) }) : null;
 }
 
 function progression(valeur, libelle) {

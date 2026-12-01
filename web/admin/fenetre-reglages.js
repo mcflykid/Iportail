@@ -1,3 +1,4 @@
+import { choixRythmeWidgets } from '/app/rafraichissement.js';
 import { journalConnexions } from './journal-connexions.js';
 import { PALIERS_ZOOM, appliquerZoomEcran, controleTailleTexte, libelleTailleTexte, memoriserAccessibilite, optionAccessibilite, zoomEcran } from '/app/accessibilite.js';
 import { peindreApercuFond } from '/app/affichage.js';
@@ -717,6 +718,9 @@ export function creerFenetre(ctx) {
       };
       return [
         reglagesIcones(r),
+        groupe('Widgets', [el('label', { classe: 'ios-ligne' },
+          el('span', { texte: 'Rythme d’actualisation' }), choixRythmeWidgets())],
+        'Certaines sources se mettent à jour moins souvent. Ce réglage s’applique à ce navigateur.'),
         groupe('Nouvelles apps téléchargées', [
           destination('Sur l’écran d’accueil', false), destination('Bibliothèque d’apps seulement', true),
         ], 'Les nouvelles apps apparaissent dans la bibliothèque. Choisissez si elles sont aussi placées sur la page d’accueil actuelle.'),
@@ -777,10 +781,11 @@ export function creerFenetre(ctx) {
         .map(([id, nom]) => ({ id, nom })), g.semaine, (v) => change('semaine', v));
       const unites = menuChoix('Température', [{ id: 'metrique', nom: 'Celsius (°C)' }, { id: 'imperial', nom: 'Fahrenheit (°F)' }],
         g.unites, (v) => change('unites', v));
-      const langue = menuChoix('Langue des formats', Object.entries(LOCALES_FORMAT).map(([id, nom]) => ({ id, nom })),
+      const langue = menuChoix('Langue des formats', Object.entries({ auto: 'Automatique', ...LOCALES_FORMAT }).map(([id, nom]) => ({ id, nom })),
         g.locale ?? 'fr-FR', (v) => change('locale', v));
       const fuseaux = [...new Set(['UTC', 'Europe/Paris', ...Intl.supportedValuesOf('timeZone')])];
       const fuseau = el('select', { 'aria-label': 'Fuseau horaire', onchange: (event) => change('fuseau', event.target.value) },
+        el('option', { value: 'auto', selected: g.fuseau === 'auto', texte: 'Automatique (appareil)' }),
         ...fuseaux.map((id) => el('option', { value: id, selected: id === (g.fuseau ?? 'Europe/Paris'), texte: id.replaceAll('_', ' ') })));
       return [
         groupe(null, [ligne({ titre: 'Langue des formats', controle: langue.bouton }), ligne({ titre: 'Fuseau horaire', controle: fuseau })],

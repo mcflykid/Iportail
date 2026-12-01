@@ -1,9 +1,11 @@
+import { CADENCES } from './cadences-sources.js';
+import { surveillerSource } from './rafraichissement.js';
 // Pastilles des appareils associés aux icônes dans Réglages.
 // Visibles seulement avec une session ouverte (l'état du réseau local est une donnée privée).
-import { el, jsonGet } from './dom.js';
+import { el } from './dom.js';
 
 const etats = new Map();
-let minuteur = null, generation = 0, associations = [], signature = '';
+let abonnements = null, generation = 0, associations = [], signature = '';
 
 export function poserPastilles() {
   for (const pastille of document.querySelectorAll('.app > .tuile > .badge-etat')) pastille.remove();
@@ -21,16 +23,6 @@ export function poserPastilles() {
 }
 addEventListener('bibliotheque-rendue', () => { if (etats.size) poserPastilles(); });
 
-async function lire(courante) {
-  await Promise.all(associations.map(async ([source]) => {
-    const donnees = await jsonGet('/admin/api/prive/appareil/' + encodeURIComponent(source)).catch(() => null);
-    if (courante !== generation) return;
-    if (donnees) etats.set(source, donnees.etat === 'ok' ? 'ok' : 'hors');
-    else etats.delete(source);
-  }));
-  if (courante === generation) poserPastilles();
-}
-
 // À appeler après chaque rendu : actif seulement quand `actif` est vrai (session ouverte).
 export function actualiserPastilles(actif, choix = {}) {
   const nouveauxLiens = actif ? Object.entries(choix).sort(([a], [b]) => a.localeCompare(b)) : [];
@@ -41,9 +33,14 @@ export function actualiserPastilles(actif, choix = {}) {
   const courante = ++generation;
   associations = nouveauxLiens;
   etats.clear();
-  clearInterval(minuteur); minuteur = null;
+  for (const arreter of abonnements ?? []) arreter();
   poserPastilles();
-  if (!associations.length) return;
-  void lire(courante);
-  minuteur = setInterval(() => lire(courante), 60_000);
+  abonnements = associations.map(([source]) => surveillerSource(document.body,
+    '/admin/api/prive/appareil/' + encodeURIComponent(source), async (lire) => {
+      const donnees = await lire().catch(() => null);
+      if (courante !== generation) return;
+      if (donnees) etats.set(source, donnees.etat === 'ok' ? 'ok' : 'hors');
+      else etats.delete(source);
+      poserPastilles();
+    }, { global: true, intervalle: CADENCES.pastilles }));
 }

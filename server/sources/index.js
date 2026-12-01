@@ -1,3 +1,4 @@
+import { CADENCES } from '../../web/public/cadences-sources.js';
 import { jourCivil } from '../../web/public/region.js';
 import { FUSEAU_DEFAUT } from '../../web/public/widgets-variantes.js';
 import { cacheSource, decalerJour, jourParis } from './commun.js';
@@ -59,9 +60,8 @@ export function creerSources({ env = process.env, journal = console.log, appeler
   const images = creerImages(plex);
   const disques = creerDisques(env, appelerDsm, delaisDsm);
   const tautulli = creerTautulli(env, images.referencer);
-  // « cause » : ajoute au journal le message de l'erreur (réservé aux sources dont les messages sont génériques, sans adresse ni secret).
   const cacher = (nom, charger, options = {}) => charger && cacheSource(charger,
-    (e) => journal('Source ' + nom + ' indisponible' + (options.cause && typeof e?.message === 'string' ? ' : ' + e.message.slice(0, 80) : '')), options);
+    () => journal('Source ' + nom + ' indisponible'), options);
   let cacheTautulli;
   let cleTautulli;
   function lireTautulli(instant, fuseau, jourPortail) {
@@ -70,7 +70,7 @@ export function creerSources({ env = process.env, journal = console.log, appeler
     if (cle !== cleTautulli) {
       cleTautulli = cle;
       cacheTautulli = cacheSource(() => tautulli(jourHistorique, jourPortail, fuseau),
-        () => journal('Source Tautulli indisponible'), { enFond: true, duree: 10 * 60_000 });
+        () => journal('Source Tautulli indisponible'), { enFond: true, duree: CADENCES.historique });
     }
     return cacheTautulli();
   }
@@ -79,16 +79,16 @@ export function creerSources({ env = process.env, journal = console.log, appeler
     const instant = horloge(), fuseau = lireFuseau();
     return [instant, fuseau, jourCivil(instant, fuseau)];
   }
-  const lirePlex = cacher('Plex', plex && (() => plex.lecture(images.referencer)));
+  const lirePlex = cacher('Plex', plex && (() => plex.lecture(images.referencer)), { duree: CADENCES.lecture });
   const lireLecturePrivee = async () => lirePlex ? { demo: false, ...await lirePlex() } : DEMO.lecture();
   const sources = {
-    sorties: cacher('calendriers', creerSorties(env)),
+    sorties: cacher('calendriers', creerSorties(env), { duree: CADENCES.sorties }),
   };
   const sourcesDisques = {
-    nexus: cacher('disques Serveur', disques.nexus),
+    nexus: cacher('disques Serveur', disques.nexus, { duree: CADENCES.disques }),
     // Baies du Synology : lecture lente (connexion DSM). Dernier relevé gardé 10 minutes au plus et renouvelé en arrière-plan ;
     // au-delà, ou sans relevé, la route publique répond 503 (jamais d'état périmé).
-    synology: cacher('Synology', disques.synology, { enFond: true, duree: 30_000, ageMax: 10 * 60_000, reessai: 5000, cause: true, horloge }),
+    synology: cacher('Synology', disques.synology, { enFond: true, duree: CADENCES.disques, ageMax: CADENCES.historique, horloge }),
   };
 
   return {

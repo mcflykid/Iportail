@@ -26,6 +26,8 @@ Dans le conteneur, l’installateur du module fournit Python et ses dépendances
 
 L’interface indique pour chaque mesure sa source et son heure de réception. Le lecteur regroupe les demandes des navigateurs et espace les lectures HTTP d’au moins 60 secondes. **Actualiser** relit l’état disponible, y compris les messages MQTT reçus entre deux lectures HTTP. Les mesures omises gardent leur heure d’origine. Dès cinq minutes, elles sont signalées comme anciennes. Un refus de session archive les données précédentes. Un modèle ACE inconnu peut présenter les mesures reçues, avec son modèle indiqué comme non confirmé. L’interface distingue un inventaire inconnu, invalide et explicitement vide.
 
+Dans **Connexion et suivi**, l’Atelier distingue le chargement des certificats, la session du compte, l’abonnement au broker et l’état de la Kobra. Le dernier relevé MQTT correspond à la réception d’un rapport qui a renseigné au moins une mesure. Pendant une impression, cinq minutes sans relevé depuis la détection du début d’impression, l’abonnement ou le dernier rapport font apparaître « Flux MQTT muet ». Au repos, en pause ou hors ligne, l’état de l’imprimante explique la situation. Le silence MQTT ne change pas la source ni l’horodatage des anciennes mesures.
+
 Pour désactiver l’application, ajouter `atelier3d` à `MODULES_DESACTIVES`. Pour une construction sans Atelier 3D, omettre son dossier avant la construction de l’image. L’application devient indisponible dans la Bibliothèque et ses routes privées sont retirées. Une icône native placée précédemment reste masquée tant que le module est absent.
 
 ## Fonctions de l’atelier historique
@@ -33,16 +35,22 @@ Pour désactiver l’application, ajouter `atelier3d` à `MODULES_DESACTIVES`. P
 | Fonction historique | Dans cette version |
 | --- | --- |
 | Résumé et état de l’imprimante | Kobra S1 sélectionnée, état, buse, plateau et jauge de progression si transmise. Une source limitée au catalogue est signalée. |
-| ACE et filaments | Boîtiers distincts, identification par modèle connu, température, humidité, emplacements et quantité ACE 2 Pro si qualifiée. |
+| ACE et filaments | Boîtiers distincts, température, humidité et état de séchage lorsqu’il est transmis. Chaque emplacement remonte sa matière, ses couleurs et le pourcentage ACE 2 Pro qualifié. Un emplacement explicitement vide masque les attributs de la bobine retirée. |
 | Association du compte | Dans l’Atelier privé, avec réutilisation du compte historique et renouvellement côté serveur. |
 | Parc et mur | Sélection d’une Kobra S1 parmi les modèles compatibles du catalogue, dans les Réglages. |
-| Profils, RFID détaillé, photos et fiches filament, séchage | Indisponibles dans le suivi. |
+| Profils, RFID détaillé, photos et fiches filament | Indisponibles dans le suivi. |
 | Historique des impressions | Consultation paginée des tâches remontées par Anycubic pour la Kobra sélectionnée, avec statut, date et durée lorsque ces champs sont disponibles. Recherche par nom et filtre par état sur la page affichée. Chaque page peut être réutilisée pendant une minute. |
 | Statistiques | Nombre d’impressions, temps cumulé et filament utilisé, selon les compteurs transmis par le détail Cloud. |
 | Alertes, erreurs détaillées, caméra et timelapses | Indisponibles dans le suivi. |
 | Fichiers Cloud, USB et locaux, file d’attente, envoi et impression | Indisponibles dans le suivi. |
 | Axes, chauffe, ventilateurs, réglages de machine, micrologiciel et maintenance | Indisponibles dans le suivi. |
 | Discord et notifications | Indisponibles dans le suivi. |
+
+## Filament consommé par bobine
+
+Le total « Filament utilisé » provient du détail Cloud de la Kobra. Le parcours d’historique paginé ne dispose pas d’une consommation qualifiée pour chaque bobine d’une tâche passée. Le Cloud peut fournir, dans le parcours des tâches, une longueur totale extrudée et des estimations en grammes pour les couleurs prévues par le trancheur. Ces couleurs et leurs index ne désignent pas les bobines physiques utilisées, notamment lorsque deux bobines ont la même couleur ou qu’un emplacement est rechargé entre deux tâches. Le pourcentage restant de l’ACE décrit la bobine présente lors du relevé.
+
+Pour attribuer une consommation, il faudrait relever pour une même tâche l’association entre les filaments et les bobines pendant l’impression, ainsi que l’usage réel de chaque filament. Si le Cloud ne remonte qu’une longueur, toute conversion en grammes dépend aussi du diamètre et de la densité. La [documentation Cloud de Nino6689](https://github.com/Nino6689/anycubic-cloud-client/blob/7ad0e8a1016684a3875408b9dd928360288abe49/docs/PROTOCOL.md#3-jobs--projects) et [l’estimation faite par l’intégration 2.9.12](https://github.com/Nino6689/hass-anycubic/blob/v2.9.12/custom_components/anycubic_cloud/filament.py#L188) décrivent ces données et leurs limites.
 
 ## Piste locale Rinkhals
 

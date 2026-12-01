@@ -1,5 +1,6 @@
 {
   "id": "hp",
+  "version": "1.0.0",
   "nom": "HP DeskJet 2700",
   "portee": "privee",
   "sessionReelle": true,

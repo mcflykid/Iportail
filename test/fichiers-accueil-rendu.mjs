@@ -12,6 +12,8 @@ const dossier = await mkdtemp(join(tmpdir(), 'iportail-fichiers-accueil-'));
 let app, navigateur;
 try {
   const racine = join(dossier, 'fictif');
+  const donnees = join(dossier, 'donnees');
+  await mkdir(donnees);
   await mkdir(join(racine, 'Archives'), { recursive: true });
   await writeFile(join(racine, 'Notes.txt'), 'Texte fictif');
   const disposition = JSON.parse(await readFile(new URL('./exemples/catalogue.json', import.meta.url)));
@@ -21,11 +23,11 @@ try {
   disposition.widgets = {};
   disposition.piles = {};
   disposition.pages = [{ id: 'public', elements: [] }, { id: 'privee', prive: true, elements: [{ type: 'systeme', id: 'fichiers', col: 0, lig: 0, w: 1, h: 1 }] }];
-  await writeFile(join(dossier, 'disposition.json'), JSON.stringify(disposition));
+  await writeFile(join(donnees, 'disposition.json'), JSON.stringify(disposition));
 
   let code;
   app = creerApplication({
-    dossierDonnees: dossier,
+    dossierDonnees: donnees,
     env: { DEV: '1', EXIGER_2FA: '0', FICHIERS_RACINE: racine },
     journal: texte => { code ??= /15 minutes\) : (\S+)/.exec(texte)?.[1]; },
   });

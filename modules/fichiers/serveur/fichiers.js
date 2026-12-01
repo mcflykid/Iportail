@@ -5,7 +5,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash, randomUUID } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
 import { constants } from 'node:fs';
-import { link, lstat, mkdir, open, readdir, readFile, readlink, realpath, rename, rm, stat, unlink, writeFile } from 'node:fs/promises';
+import { link, lstat, mkdir, open, opendir, readdir, readFile, readlink, realpath, rename, rm, stat, statfs, unlink, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, join, sep } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { Readable, Transform } from 'node:stream';
@@ -15,6 +15,8 @@ export const CORBEILLE = '.corbeille';
 // Apparence des dossiers (façon app Fichiers d'iPadOS 26) : listes fermées, jamais de valeur libre venue du navigateur.
 export const COULEURS_DOSSIER = Object.freeze(['bleu', 'rouge', 'orange', 'jaune', 'vert', 'violet', 'rose', 'gris']);
 export const ICONES_DOSSIER = Object.freeze(['aucune', 'etoile', 'coeur', 'musique', 'film', 'photo', 'document', 'maison', 'jeu', 'telechargement', 'outil']);
+const QUOTA_DEFAUT = 1024 ** 4, RESERVE_DEFAUT = 1024 ** 3;
+const MAX_ENTREES_QUOTA = 200_000, MAX_PROFONDEUR_QUOTA = 64, DUREE_MESURE_QUOTA = 30_000;
 const MAX_FAVORIS = 30, MAX_STYLES = 300;
 const MAX_ELEMENTS = 3000, MAX_COPIE = 20000, MAX_TEXTE = 512 * 1024;
 // Ouverture d'un fichier : jamais par un lien (dernier élément), jamais bloquante (tube nommé), puis on contrôle le type SUR le descripteur ouvert.
@@ -72,10 +74,31 @@ export async function ecrireJsonDurable(chemin, valeur) {
 const identique = (a, b) => a.dev === b.dev && a.ino === b.ino;
 const linux = process.platform === 'linux';
 
-export function creerFichiers({ racine, dossierDonnees, journal = () => {}, limiteEnvoi = 2 * 1024 ** 3, surChemin = () => {}, limitesZip = {} }) {
+// Comparer les identités inclut les alias directs d’un même dossier monté deux fois.
+async function contientDossier(identite, chemin) {
+  for (;;) {
+    if (identique(identite, await stat(chemin))) return true;
+    const parent = dirname(chemin);
+    if (parent === chemin) return false;
+    chemin = parent;
+  }
+}
+
+export function creerFichiers({ racine, dossierDonnees, journal = () => {}, limiteEnvoi = 2 * 1024 ** 3, surChemin = () => {}, limitesZip = {},
+  quotaOctets = QUOTA_DEFAUT, reserveOctets = RESERVE_DEFAUT, maxEntreesQuota = MAX_ENTREES_QUOTA }) {
   const limZip = { ...LIMITES_ZIP, ...limitesZip };
   if (!racine || typeof racine !== 'string' || !racine.startsWith('/')) return null;
-  let vraieRacine, initialisation;
+  if (!Number.isSafeInteger(quotaOctets) || quotaOctets <= 0 || !Number.isSafeInteger(reserveOctets) || reserveOctets < 0) {
+    throw new Error('Limites du volume Fichiers invalides.');
+  }
+  let vraieRacine, initialisation, mesureQuota, transfertEnCours = false;
+  const espaceInsuffisant = () => erreur(507, 'Quota ou réserve d’espace de Fichiers atteint.');
+  const transferer = faire => async (...args) => {
+    if (transfertEnCours) throw erreur(429, 'Un transfert Fichiers est déjà en cours.');
+    transfertEnCours = true;
+    try { return await faire(...args); }
+    finally { transfertEnCours = false; }
+  };
   const identites = new Map();
   const contexte = new AsyncLocalStorage();
   function operation(faire) {
@@ -91,7 +114,15 @@ export function creerFichiers({ racine, dossierDonnees, journal = () => {}, limi
     return initialisation ??= (async () => {
       const origine = await lstat(racine);
       if (!origine.isDirectory()) throw erreur(503, 'Racine de Fichiers indisponible.');
-      vraieRacine = await realpath(racine);
+      const canonique = await realpath(racine);
+      if (dossierDonnees) {
+        const donnees = await realpath(dossierDonnees);
+        if (await contientDossier(origine, donnees) || await contientDossier(await stat(donnees), canonique)) {
+          journal('[fichiers] La racine de partage et les données du portail doivent être disjointes.');
+          throw erreur(503, 'Racine de Fichiers indisponible.');
+        }
+      }
+      vraieRacine = canonique;
       identites.set(vraieRacine, origine);
     })().catch(() => { initialisation = null; throw erreur(503, 'Racine de Fichiers indisponible.'); });
   }
@@ -99,7 +130,7 @@ export function creerFichiers({ racine, dossierDonnees, journal = () => {}, limi
   function oublier(reel) {
     for (const nom of identites.keys()) if (nom === reel || nom.startsWith(reel + sep)) identites.delete(nom);
   }
-  async function ouvrirDossier(cible, logique) {
+  async function ouvrirDossier(cible, logique, memoriser = true) {
     let fh;
     try {
       fh = await open(cible, OUVERTURE | constants.O_DIRECTORY);
@@ -108,8 +139,10 @@ export function creerFichiers({ racine, dossierDonnees, journal = () => {}, limi
       if (lu !== logique || !identique(infos, await lstat(logique))) throw change();
       const attendu = identites.get(logique);
       if (attendu && !identique(infos, attendu)) throw change();
-      if (!attendu && identites.size >= LIMITES_ZIP.visites) throw change();
-      identites.set(logique, infos);
+      if (memoriser) {
+        if (!attendu && identites.size >= LIMITES_ZIP.visites) throw change();
+        identites.set(logique, infos);
+      }
       contexte.getStore().push(fh);
       return linux ? '/proc/self/fd/' + fh.fd : logique;
     } catch (e) {
@@ -140,6 +173,65 @@ export function creerFichiers({ racine, dossierDonnees, journal = () => {}, limi
       reel = await ouvrirDossier(reel, logique);
     }
     return { cible: logique, reel, infos: identites.get(logique) };
+  }
+  async function compterOctets(entree, { limite, max, accepterNom = () => true }) {
+    let total = 0, visites = 0;
+    async function parcourir({ reel, cible, infos }, profondeur) {
+      if (++visites > max || profondeur > MAX_PROFONDEUR_QUOTA) {
+        throw Object.assign(erreur(413, 'Trop d’éléments à mesurer.'), { code: 'MESURE_QUOTA_INCOMPLETE' });
+      }
+      if (infos.isFile()) {
+        total += infos.size;
+        if (total > limite) throw espaceInsuffisant();
+      } else if (infos.isDirectory()) {
+        for await (const enfant of await opendir(reel)) {
+          if (!accepterNom(enfant.name)) continue;
+          const chemin = join(reel, enfant.name), logique = join(cible, enfant.name);
+          const infosEnfant = await lstat(chemin);
+          await operation(async () => {
+            const cheminOuvert = infosEnfant.isDirectory() ? await ouvrirDossier(chemin, logique, false) : chemin;
+            await parcourir({ reel: cheminOuvert, cible: logique, infos: infosEnfant }, profondeur + 1);
+          })();
+        }
+      }
+    }
+    await parcourir(entree, 0);
+    return total;
+  }
+  function ajusterQuota(delta) {
+    if (mesureQuota?.octets != null) mesureQuota.octets += delta;
+  }
+  async function mesurerQuota(remplace) {
+    if (mesureQuota && mesureQuota.expire > performance.now()) return mesureQuota.octets;
+    let octets;
+    try {
+      octets = await compterOctets(await existant(''), { limite: quotaOctets + remplace, max: maxEntreesQuota });
+    } catch (e) {
+      if (e.code !== 'MESURE_QUOTA_INCOMPLETE') throw e;
+      if (quotaOctets !== QUOTA_DEFAUT) throw erreur(503, 'Le quota Fichiers ne peut pas être mesuré.');
+      journal('[fichiers] Racine trop grande pour mesurer le quota par défaut. La réserve de disque reste active.');
+      octets = null;
+    }
+    mesureQuota = { octets, expire: performance.now() + DUREE_MESURE_QUOTA };
+    return octets;
+  }
+  async function budgetEcriture(destination, { remplace = 0 } = {}) {
+    const utilise = await mesurerQuota(remplace);
+    const disque = await statfs(destination, { bigint: true });
+    const disponible = disque.bavail * disque.bsize - BigInt(reserveOctets);
+    const budget = Math.min(utilise === null ? Infinity : quotaOctets - utilise + remplace, Number(disponible));
+    if (budget < 0) throw espaceInsuffisant();
+    return budget;
+  }
+  function borneEcriture(budget, ajouter, limite = Infinity) {
+    return new Transform({ transform(morceau, _enc, fait) {
+      try {
+        const total = ajouter(morceau.length);
+        if (total > limite) throw erreur(413, 'Fichier trop volumineux.');
+        if (total > budget) throw espaceInsuffisant();
+        fait(null, morceau);
+      } catch (e) { fait(e); }
+    } });
   }
   // Dossier parent EXISTANT d'un élément à créer.
   async function parent(rel) {
@@ -393,6 +485,7 @@ export function creerFichiers({ racine, dossierDonnees, journal = () => {}, limi
     const { dossier, chemin } = await entreeCorbeille(entree);
     const index = await lireIndexCorbeille(dossier);
     await rm(chemin, { recursive: true, force: false });
+    mesureQuota = null;
     await synchroniserDossier(dossier);
     await retirerOrigine(dossier, entree, index);
     journal('[fichiers] élément supprimé définitivement');
@@ -425,7 +518,8 @@ export function creerFichiers({ racine, dossierDonnees, journal = () => {}, limi
     } else {
       const { fh } = await ouvrirFichier({ reel, cible, infos });
       try {
-        await pipeline(fh.createReadStream(), createWriteStream(vers, { flags: 'wx', mode: infos.mode & 0o777 }));
+        const borne = borneEcriture(compteur.budget, taille => (compteur.octets += taille));
+        await pipeline(fh.createReadStream(), borne, createWriteStream(vers, { flags: 'wx', mode: infos.mode & 0o777 }));
       } finally { await fh.close().catch(() => {}); }
     }
   });
@@ -441,7 +535,12 @@ export function creerFichiers({ racine, dossierDonnees, journal = () => {}, limi
       if (dirname(source.cible) !== dest.cible) throw erreur(409, 'Ce nom existe déjà à destination.');
       nom = await nomVariante(dest.reel, nom, ' copie');
     }
-    await copierRecursif(source, join(dest.reel, nom), join(dest.cible, nom), { n: 0 });
+    const budget = await budgetEcriture(dest.reel);
+    await compterOctets(source, { limite: budget, max: MAX_COPIE, accepterNom: nomValide });
+    const copie = { n: 0, octets: 0, budget };
+    try { await copierRecursif(source, join(dest.reel, nom), join(dest.cible, nom), copie); }
+    catch (e) { mesureQuota = null; throw e; }
+    ajusterQuota(copie.octets);
     journal('[fichiers] élément copié');
     return { nom };
   }
@@ -459,9 +558,13 @@ export function creerFichiers({ racine, dossierDonnees, journal = () => {}, limi
     if (!infos.isFile() || !EXT_MODIFIABLES.test(basename(reel))) throw erreur(400, 'Ce type de fichier ne se modifie pas ici.');
     if (infos.size > MAX_TEXTE) throw erreur(413, 'Fichier trop volumineux pour l’éditeur.');
     if (Number.isFinite(modifie) && Math.floor(infos.mtimeMs) !== modifie) throw erreur(409, 'Le fichier a été modifié ailleurs depuis son ouverture.');
+    const budget = await budgetEcriture(dirname(reel), { remplace: infos.size });
+    const taille = Buffer.byteLength(contenu, 'utf8');
+    if (taille > budget) throw espaceInsuffisant();
     const temporaire = join(dirname(reel), `.envoi-${process.pid}-${Date.now()}`);
     try { await writeFile(temporaire, contenu, { flag: 'wx', mode: infos.mode & 0o777 }); await rename(temporaire, reel); }
     catch (e) { await unlink(temporaire).catch(() => {}); throw e; }
+    ajusterQuota(taille - infos.size);
     journal('[fichiers] texte enregistré');
     const apres = await stat(reel);
     return { modifie: Math.floor(apres.mtimeMs), taille: apres.size };
@@ -474,18 +577,18 @@ export function creerFichiers({ racine, dossierDonnees, journal = () => {}, limi
     const cible = join(dest.reel, nom);
     if (!(await libre(cible))) throw erreur(409, 'Ce nom existe déjà.');
     if (Number.isFinite(taille) && taille > limiteEnvoi) throw erreur(413, 'Fichier trop volumineux.');
+    const budget = await budgetEcriture(dest.reel);
+    if (Number.isFinite(taille) && taille > budget) throw espaceInsuffisant();
     const temporaire = join(dest.reel, `.envoi-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
     let recu = 0;
-    const borne = new Transform({ transform(morceau, _enc, fait) {
-      recu += morceau.length;
-      fait(recu > limiteEnvoi ? erreur(413, 'Fichier trop volumineux.') : null, morceau);
-    } });
+    const borne = borneEcriture(budget, taille => (recu += taille), limiteEnvoi);
     try {
       await pipeline(req, borne, createWriteStream(temporaire, { flags: 'wx', mode: 0o664 }));
       // link() échoue si le nom existe déjà (même s'il est apparu pendant l'envoi) : jamais d'écrasement silencieux.
       try { await link(temporaire, cible); } catch (e) { throw e.code === 'EEXIST' ? erreur(409, 'Ce nom existe déjà.') : e; }
-    } catch (e) { await unlink(temporaire).catch(() => {}); throw e; }
+    } catch (e) { mesureQuota = null; await unlink(temporaire).catch(() => {}); throw e; }
     await unlink(temporaire).catch(() => {});
+    ajusterQuota(recu);
     journal('[fichiers] fichier reçu');
     return { taille: recu };
   }
@@ -609,11 +712,11 @@ export function creerFichiers({ racine, dossierDonnees, journal = () => {}, limi
   const brutRenommer = renommer, brutDeplacer = deplacer, brutSupprimer = supprimer;
   const renommerSuivi = async (rel, nom) => { await brutRenommer(rel, nom); await reecrireCles(rel, joinRel(parentRel(rel), nom)); };
   const deplacerSuivi = async (rel, vers) => { await brutDeplacer(rel, vers); await reecrireCles(rel, joinRel(vers, basename(rel))); };
-  const supprimerSuivi = async (rel) => { await brutSupprimer(rel); await reecrireCles(rel, null); };
+  const supprimerSuivi = async (rel) => { await brutSupprimer(rel); mesureQuota = null; await reecrireCles(rel, null); };
 
   const operations = { lister, lire, creerDossier, renommer: renommerSuivi, deplacer: deplacerSuivi,
-    supprimer: serialiserCorbeille(supprimerSuivi), televerser, lireReglages, ecrireReglages,
-    infosPartage, listerSous, lireSous, archiveSous, copier, creerFichier, ecrireTexte,
+    supprimer: serialiserCorbeille(supprimerSuivi), televerser: transferer(televerser), lireReglages, ecrireReglages,
+    infosPartage, listerSous, lireSous, archiveSous, copier: transferer(copier), creerFichier, ecrireTexte: transferer(ecrireTexte),
     listerCorbeille: serialiserCorbeille(listerCorbeille), restaurer: serialiserCorbeille(restaurer), purger: serialiserCorbeille(purger),
     existant: async (rel) => { const { cible } = await existant(rel); return { cible, reel: cible }; },
   };

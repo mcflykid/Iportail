@@ -81,7 +81,7 @@ test('route publique : dernier relevé servi 10 minutes pendant une panne DSM, p
   const base = await publique(t, sources);
   assert.equal((await fetch(base + '/api/widget/disques/synology')).status, 200);
   faux.etat.panne = true;
-  maintenant += 40_000;   // relevé périmé (30 s) : renouvellement en arrière-plan qui échoue, relevé précédent servi
+  maintenant += 120_000;   // relevé périmé (120 s) : renouvellement en arrière-plan qui échoue, relevé précédent servi
   const stale = await fetch(base + '/api/widget/disques/synology');
   assert.equal(stale.status, 200);
   assert.equal((await stale.json()).baies.length, 3);
@@ -91,7 +91,7 @@ test('route publique : dernier relevé servi 10 minutes pendant une panne DSM, p
   maintenant += 11 * 60_000;   // plus de 10 minutes sans relevé valide : jamais d'état périmé
   assert.equal((await fetch(base + '/api/widget/disques/synology')).status, 503);
   faux.etat.panne = false;
-  maintenant += 6_000;
+  maintenant += 120_000;
   assert.equal((await fetch(base + '/api/widget/disques/synology')).status, 200);
 });
 

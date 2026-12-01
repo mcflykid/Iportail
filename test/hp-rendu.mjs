@@ -2,14 +2,14 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { trouverChromium } from '../../../outils/banc/chromium.mjs';
+import { trouverChromium } from '../outils/banc/chromium.mjs';
 
 if (!process.env.PLAYWRIGHT_MODULE) {
   console.log('Recette HP ignorée : PLAYWRIGHT_MODULE doit désigner une installation Playwright existante.');
   process.exit(0);
 }
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE);
-const racine = new URL('../portail/', import.meta.url);
+const racine = new URL('../distribution/hp/portail/', import.meta.url);
 const js = await readFile(new URL('hp.js', racine), 'utf8');
 const css = await readFile(new URL('hp.css', racine), 'utf8');
 const donnees = { valeurs: [{ libelle: 'État', valeur: 'Prête' }, { libelle: 'Encre N.', valeur: 87 },

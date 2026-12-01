@@ -1,3 +1,4 @@
+import { creerEnvironnementPrive } from '../acces.js';
 import { join } from 'node:path';
 import { creerActualites, DEMO_ACTUALITES } from './actualites.js';
 import { APPAREILS_ACTIVITE } from './activite-tableaux.js';
@@ -21,11 +22,12 @@ import { creerEnergieMaison, identifiantMaison } from './energie-maison.js';
 import { creerAiDot } from './aidot.js';
 import { configurationAiDot } from './aidot-reglages.js';
 import { creerLumieres, commanderLumiere, DEMO_LUMIERES, lampesPourEnergie } from './lumieres.js';
-import { creerFichesConteneurs, creerConteneurs, creerInventaireSupervision } from './docker.js';
+import { creerFichesConteneurs, creerConteneurs, creerInventaireSupervision, creerListeDocker } from './docker.js';
 import { sonderSmbSynology } from '../../supervision/synology.js';
 import { creerLecteurConnecte, creerLecteurInfrastructure, creerLecteurSynologySupervision, creerLecteurDockhandSupervision, DEMO_INFRASTRUCTURE } from './infrastructure.js';
 import { comparerSorties, creerLecteurServiceRiche, demoServiceRiche, sonarrRadarrDemo } from './services-riches.js';
-import { decalerJour, jourParis } from '../../sources/commun.js';
+import { CADENCES, cadenceService } from '../../../web/public/cadences-sources.js';
+import { cacheSource, decalerJour, jourParis } from '../../sources/commun.js';
 import { SERVICES_RICHES } from '../../../web/public/services-modele.js';
 import { creerLecteurService } from './services.js';
 import { creerSondesAppareils } from './appareils.js';
@@ -110,39 +112,22 @@ function presenterService(nom, mesures, demo, avatarDemo = null) {
     ...(nom === 'tautulli' ? { sessions: demo ? DEMO_LECTURES : (sessions || []) } : {}) };
 }
 
-// perime (ms) : pendant ce délai après l'expiration, l'ancienne valeur est servie tout de suite et la relecture se fait
-// en arrière-plan (Calendrier, 26/11/2026 : la première ouverture après 10 min attendait 2,6 s Sonarr, Radarr et Seerr).
-function memoriser(charger, duree, journaliser, { perime = 0, delaiErreur = 5000,
-  projeterErreur = (e) => e instanceof ErreurSessionXbox ? e : null } = {}) {
-  if (!charger) return null;
-  let cache;
-  let enCours;
-  const relire = () => (enCours ??= charger().then((valeur) => {
-    cache = { valeur, expiration: Date.now() + duree, limite: Date.now() + duree + perime };
-  }).catch((erreur) => {
-    // Une valeur encore servable est gardée ; sinon on mémorise l'erreur 5 s.
-    if (cache?.valeur && cache.limite > Date.now()) cache = { ...cache, expiration: Date.now() + delaiErreur };
-    else cache = { expiration: Date.now() + delaiErreur, erreur: projeterErreur(erreur) };
-    try { journaliser(); } catch { /* La réponse reste générique si le journal est indisponible. */ }
-  }).finally(() => { enCours = null; }));
-  return async () => {
-    if (!cache || cache.expiration <= Date.now()) {
-      const servable = cache?.valeur && cache.limite > Date.now();
-      const lecture = relire();
-      if (!servable) await lecture;
-    }
-    if (!cache.valeur) throw cache.erreur ?? Object.assign(new Error('Source privée indisponible'), { statut: 503 });
-    return cache.valeur;
-  };
+function memoriser(charger, duree, journaliser, { perime = 0,
+  projeterErreur = (erreur) => erreur instanceof ErreurSessionXbox ? erreur : null } = {}) {
+  return charger && cacheSource(charger, journaliser, {
+    duree, enFond: perime > 0, ageMax: duree + perime,
+    erreurPublique: (erreur) => projeterErreur(erreur) ?? Object.assign(new Error('Source privée indisponible'), { statut: 503 }),
+  });
 }
 
 export function creerSourcesPrivees({ env: envBrut = process.env, journal = console.log, appelerHttp, appelerDocker, coffre = null, releverLampes, lireFriseLampes, dossierDonnees, executerPlayStation } = {}) {
   // Les valeurs du coffre (saisies dans l'interface) passent avant le .env ; elles sont relues à chaque changement, sans redémarrage.
-  const env = coffre ? new Proxy(envBrut, { get: (cible, cle) => (typeof cle === 'string' && coffre.lire(cle) !== undefined ? coffre.lire(cle) : cible[cle]) }) : envBrut;
+  const env = creerEnvironnementPrive(envBrut, coffre);
   const inventaire = creerInventaireSupervision(env.DOCKER_SOCKET, appelerDocker);
-  const fichesConteneurs = creerFichesConteneurs(env.DOCKER_SOCKET, appelerDocker);
-  const resumeConteneurs = memoriser(fichesConteneurs.resume, 5_000, () => journal('Résumé Docker indisponible'));
-  const conteneurs = memoriser(creerConteneurs(env.DOCKER_SOCKET, appelerDocker), 5_000,
+  const listeDocker = creerListeDocker(env.DOCKER_SOCKET, appelerDocker);
+  const fichesConteneurs = creerFichesConteneurs(env.DOCKER_SOCKET, appelerDocker, Date.now, listeDocker);
+  const resumeConteneurs = memoriser(fichesConteneurs.resume, CADENCES.docker, () => journal('Résumé Docker indisponible'));
+  const conteneurs = memoriser(creerConteneurs(env.DOCKER_SOCKET, appelerDocker, listeDocker), CADENCES.docker,
     () => journal('Source privée Docker indisponible'));
   const appelerNatif = appelerHttp ?? fetch;
   const avatars = creerAvatars(appelerNatif, Date.now, journal);
@@ -154,14 +139,14 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
     }
     return actualites.lire ? actualites.lire() : structuredClone(DEMO_ACTUALITES);
   }
-  const autoriserFreebox = creerAutorisationFreebox(env, coffre, appelerNatif);
+  const autoriserFreebox = creerAutorisationFreebox(env, coffre, appelerHttp);
   const autoriserXbox = creerAutorisationXbox(env, coffre, appelerNatif);
   let freeboxVersion = -1, freeboxNative;
   let enedisVersion = -1, lecteurEnedis = null;
   function obtenirFreebox() {
     const version = coffre?.version() ?? 0;
     if (version !== freeboxVersion) {
-      freeboxNative = creerLecteurFreeboxNatif(env, appelerNatif);
+      freeboxNative = creerLecteurFreeboxNatif(env, appelerHttp);
       freeboxVersion = version;
     }
     return freeboxNative;
@@ -181,8 +166,8 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
     if (topologieNatif?.freebox !== freebox) {
       let lire = null;
       try { lire = creerLecteurInterfacesDsm(env, appelerHttp); } catch { /* DSM optionnel. */ }
-      const lireInterfaces = memoriser(lire, 300_000, () => {});
-      topologieNatif = { freebox, lire: memoriser(() => releverTopologie(freebox, lireInterfaces), 10_000, () => {}, {
+      const lireInterfaces = memoriser(lire, CADENCES.dsmReseau, () => {});
+      topologieNatif = { freebox, lire: memoriser(() => releverTopologie(freebox, lireInterfaces), CADENCES.reseau, () => {}, {
         // Le journal distingue ces cas sans reprendre le texte de la réponse distante.
         projeterErreur: (e) => {
           const droitRefuse = e?.droitRefuse === true, sessionRefusee = e?.sessionRefusee === true, expire = e?.expire === true;
@@ -219,7 +204,7 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
         return mesures;
       };
     },
-    imprimante: () => creerImprimanteIPP(env, appelerNatif, Date.now,
+    imprimante: () => creerImprimanteIPP(env, appelerHttp, Date.now,
       { fichier: dossierDonnees ? join(dossierDonnees, 'imprimante-encre.json') : undefined }),
     playstation: () => {
       // Les identifiants OAuth enregistrés par le propriétaire restent prioritaires.
@@ -248,7 +233,7 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
       const creer = Object.hasOwn(DEMO_INFRASTRUCTURE, nom) ? creerLecteurInfrastructure : creerLecteurService;
       lecture = creer(nom, env, appelerHttp);
     }
-    const courant = { version, natif, lecture, charger: memoriser(lecture, 30_000, () => journal('Source privée ' + nom + ' indisponible'), { delaiErreur: nom === 'playstation' ? 60_000 : 5000 }) };
+    const courant = { version, natif, lecture, charger: memoriser(lecture, cadenceService(nom), () => journal('Source privée ' + nom + ' indisponible')) };
     lecteurs.set(nom, courant);
     return courant;
   }
@@ -259,13 +244,13 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
     if (precedent?.version === version && precedent.url === config?.url && precedent.cle === config?.cle) return precedent;
     const lecture = creerLecteurServiceRiche(nom, env, appelerHttp, config);
     const charger = Object.fromEntries(['resume', 'compact', 'file', 'sorties'].map((section) => [section,
-      memoriser(lecture && (() => lecture(section)), 30_000, () => journal('Source privée ' + nom + ' indisponible'))]));
+      memoriser(lecture && (() => lecture(section)), CADENCES.service, () => journal('Source privée ' + nom + ' indisponible'))]));
     const cacheCalendrier = new Map();
     function calendrier(fenetre) {
       if (!lecture) return null;
       const cle = fenetre.debut + '/' + fenetre.fin;
       let lire = cacheCalendrier.get(cle);
-      if (!lire) lire = memoriser(() => lecture('calendrier', fenetre), 600_000,
+      if (!lire) lire = memoriser(() => lecture('calendrier', fenetre), CADENCES.historique,
         () => journal('Calendrier privé ' + nom + ' indisponible'), { perime: 6 * 3_600_000 });
       cacheCalendrier.delete(cle);
       cacheCalendrier.set(cle, lire);
@@ -336,14 +321,14 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
     return entree.charger ? entree.charger() : null;
   };
   const appareils = new Map([...creerSondesAppareils(env, appelerHttp)].map(([nom, sonder]) =>
-    [nom, memoriser(sonder, 15_000, () => journal('Sonde privée indisponible'))]));
+    [nom, memoriser(sonder, CADENCES.sonde, () => journal('Sonde privée indisponible'))]));
 
   const cameras = new Map(nomsCameras(env).map((nom) => [nom, creerCamera(env, appelerHttp, nom)]));
   const nexus = creerCarteNexus(env);
   const fabriqueSynology = (e, appeler) => creerLecteurConnecte('synology', e, appeler, lireCarteSynology, 4000);
   const cartesServeurs = new Map([
-    ['nexus', memoriser(nexus, 15_000, () => {}) ?? (() => demoServeur('nexus'))],
-    ['synology', memoriser(async () => await supervision(fabriqueSynology) ?? demoServeur('synology'), 15_000, () => {})],
+    ['nexus', memoriser(nexus, CADENCES.serveur, () => {}) ?? (() => demoServeur('nexus'))],
+    ['synology', memoriser(async () => await supervision(fabriqueSynology) ?? demoServeur('synology'), CADENCES.serveur, () => {})],
     ['freebox', memoriser(async () => {
       const fbx = obtenirFreebox();
       return fbx ? lireCarteFreebox(fbx.lire, Date.now(), async () => {
@@ -352,7 +337,7 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
           active: true, access: a.lien === 'netgear' ? 'ethernet' : a.lien,
         })) : fbx.lireHotes();
       }) : demoServeur('freebox');
-    }, 15_000, () => {})],
+    }, CADENCES.serveur, () => {})],
   ]);
   let lecturesAppareils;
   function appareilsNatifs() {
@@ -364,7 +349,7 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
           if (!fbx) return { demo: true, ...DEMO_RESEAU };
           const h = await fbx.lireHotes();
           return { demo: false, ...presenterReseau(h, env.RESEAU_ALIAS, new URL(env.FREEBOX_URL).hostname) };
-        }, 15_000, () => {}),
+        }, CADENCES.reseau, () => {}),
       };
     }
     return lecturesAppareils;
@@ -383,7 +368,7 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
       const aidot = creerAiDot(envLumieres, { appelerHttp: appelerHttp });
       const lire = creerLumieres(envLumieres, hue, aidot, { dossierDonnees });
       sourcesLampes = { version, hue, aidot, lire,
-        cache: memoriser(lire, 5000, () => journal('Source privée lumières indisponible')) };
+        cache: memoriser(lire, CADENCES.lumieres, () => journal('Source privée lumières indisponible')) };
     }
     return sourcesLampes;
   }
@@ -423,7 +408,7 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
     return lectureLampes;
   }
   function apresCommandeLumiere(source) {
-    source.cache = memoriser(source.lire, 5000, () => journal('Source privée lumières indisponible'));
+    source.cache = memoriser(source.lire, CADENCES.lumieres, () => journal('Source privée lumières indisponible'));
     if (!releverLampes || (!source.hue && !source.aidot)) return;
     // La confirmation du pilote suffit à répondre. La supervision collecte ensuite, en arrière-plan.
     relectureLampes ??= Promise.resolve(lectureLampes).then(async () => {

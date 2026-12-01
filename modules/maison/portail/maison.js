@@ -33,9 +33,6 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
   const feuilles = el('div', { classe: 'maison-feuilles' });
   const titre = el('h1', { texte: 'Maison', autofocus: true, tabindex: -1 });
   const barre = el('header', { classe: 'maison-entete' }, el('div', { classe: 'maison-titre' }, titre));
-  // La croix reste accessible avec le trait d’accueil et la touche Échap.
-  barre.prepend(el('button', { type: 'button', classe: 'maison-fermer', 'aria-label': 'Fermer Maison', title: 'Fermer Maison',
-    onclick: () => dialogue.close() }, '✕'));
   if (!exemple) {
     const icone = svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' },
       svg('circle', { cx: 12, cy: 12, r: 3 }),
@@ -669,7 +666,11 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
     rafraichirVue();
   }
 
-  function fermerFenetre() { if (dialogue.open) dialogue.close(); }
+  function fermerFenetre() {
+    if (!dialogue.open) return;
+    if (dialogue.requestClose) dialogue.requestClose();
+    else dialogue.dispatchEvent(new Event('cancel', { cancelable: true }));
+  }
   if (!('closedBy' in dialogue)) dialogue.addEventListener('click', (e) => {
     if (e.target !== dialogue) return;
     const { left, right, top, bottom } = dialogue.getBoundingClientRect();
@@ -709,7 +710,7 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
   return { dialogue, feuilles };
 }
 
-export async function ouvrirMaison({ onglet, piece = null, exemple = false, surDisposition = () => {},
+export async function ouvrirMaison({ onglet, piece = null, exemple = false, source = document.activeElement, surDisposition = () => {},
   autorise = () => document.body.classList.contains('session-ouverte') } = {}) {
   if (!autorise() || document.body.classList.contains('edition')) return null;
   const id = exemple ? 'maison-exemple' : 'maison';
@@ -724,8 +725,10 @@ export async function ouvrirMaison({ onglet, piece = null, exemple = false, surD
     surDisposition: (disposition) => { if (autorise()) surDisposition(disposition); } });
   // Les feuilles sont des dialogues autonomes, empilés au-dessus de Maison.
   document.body.append(dialogue, feuilles);
+  // Le dialogue natif rend le focus à l’élément actif lors de l’ouverture, même quand un toucher ne focalise pas le lanceur.
+  if (source?.isConnected && source !== document.body) source.focus({ preventScroll: true });
   equiperFenetre(dialogue, dialogue.querySelector('.maison-entete'), {
-    id, titre: 'Maison', systeme: 'maison', privee: true, autorise,
+    id, titre: 'Maison', systeme: 'maison', privee: true, autorise, source,
     surVisibilite(visible) {
       document.body.classList.toggle('maison-ouverte', visible);
       if (!visible) {

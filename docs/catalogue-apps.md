@@ -62,3 +62,7 @@ Un `COPY distribution ./distribution` dans le `Dockerfile`. Aucun changement de 
 ## Limites connues
 
 Les prérequis affichés sont rédigés d’après les modules et n’interrogent pas l’état réel de la configuration. Le conteneur `public` séparé ne lit pas l’état du catalogue.
+
+## Migration de l’imprimante HP
+
+L’app HP rejoint les modules optionnels en conservant l’identifiant `hp`. Au premier démarrage de l’image, Iportail reprend l’app sur un volume déjà utilisé et conserve les désactivations, les réglages serveur, les raccourcis et les données de l’imprimante. Sur un volume neuf, HP est disponible à l’installation. La migration est enregistrée dans `modules-catalogue.json` pour respecter les choix ultérieurs. Le widget d’encre continue à lire sa source partagée, même si l’app HP est retirée.

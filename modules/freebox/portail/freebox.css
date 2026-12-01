@@ -17,7 +17,7 @@ body.sombre .freebox-fenetre { --fb-fond: #18181a; --fb-surface: #262628; --fb-e
 .freebox-entete h1 { margin: 0; font-size: 17px; font-weight: 650; }
 .freebox-menu-compact { display: none; }
 .freebox-icone svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
-.freebox-fenetre :is(button,select) { min-height: 44px; font: inherit; cursor: pointer; color: var(--fb-accent); }
+.freebox-fenetre :is(button,select) { min-height: var(--cible-tactile, 44px); font: inherit; cursor: pointer; color: var(--fb-accent); }
 .freebox-entete button { position: absolute; border: 0; background: transparent; }
 .freebox-fermer { left: 13px; min-width: 44px; font-size: 23px !important; }
 .freebox-actualiser { right: 13px; width: 84px; padding-inline: 4px; white-space: nowrap; font-size: 14px !important; text-align: end; }
@@ -33,7 +33,7 @@ body.sombre .freebox-fenetre { --fb-fond: #18181a; --fb-surface: #262628; --fb-e
 .freebox-sous-vue h3,.freebox-sous-vue span { margin: 0; color: var(--fb-secondaire); font-size: 14px; }
 .freebox-barre-sous-vues { display: flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; }
 .freebox-sous-onglets { display: flex; flex: 1 1 auto; align-items: stretch; gap: 2px; min-width: 0; padding: 2px; border-radius: 12px; background: var(--fb-segment); }
-.freebox-sous-onglets [role=tab] { flex: 1 1 0; min-width: 0; min-height: 44px !important; padding: 0 8px; border: 0; border-radius: 10px; background: transparent; color: var(--fb-secondaire); font-size: 13px; font-weight: 550; white-space: normal; overflow-wrap: anywhere; }
+.freebox-sous-onglets [role=tab] { flex: 1 1 0; min-width: 0; padding: 0 8px; border: 0; border-radius: 10px; background: transparent; color: var(--fb-secondaire); font-size: 13px; font-weight: 550; white-space: normal; overflow-wrap: anywhere; }
 .freebox-sous-onglets [role=tab][aria-selected=true] { background: var(--fb-surface); color: var(--fb-accent); font-weight: 700; box-shadow: inset 0 0 0 1px var(--fb-filet); }
 .freebox-barre-sous-vues .freebox-groupe { flex: none; min-width: 44px; min-height: 44px; padding: 0; border: 0; border-radius: 50%; background: var(--fb-surface); }
 .freebox-groupe-compteur { flex: none; color: var(--fb-secondaire); font-size: 11px !important; white-space: nowrap; }
@@ -104,8 +104,8 @@ body.sombre .fbr { --fbr-radio: #83c6fb; --fbr-switch: #c4a7f4; --fbr-actif: #84
 .fbr-outils { display: grid; gap: 8px; }
 .fbr-barre-recherche { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
 .fbr-barre-filtres { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
-.fbr :is(.fbr-recherche, select, .fbr-nom input) { min-height: 44px; width: 100%; min-width: 0; box-sizing: border-box; border: 1px solid var(--fbr-trait); border-radius: 12px; background: var(--fb-surface); color: var(--fb-encre); padding-inline: 12px; font: inherit; }
-.fbr-action, .fbr-filtres button, .fbr-retour { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 14px; border: 0; border-radius: 22px; background: var(--fb-surface); color: var(--fb-accent); font: inherit; text-decoration: none; cursor: pointer; }
+.fbr :is(.fbr-recherche, select, .fbr-nom input) { min-height: var(--cible-tactile, 44px); width: 100%; min-width: 0; box-sizing: border-box; border: 1px solid var(--fbr-trait); border-radius: 12px; background: var(--fb-surface); color: var(--fb-encre); padding-inline: 12px; font: inherit; }
+.fbr-action, .fbr-filtres button, .fbr-retour { display: inline-flex; align-items: center; justify-content: center; min-height: var(--cible-tactile, 44px); min-width: var(--cible-tactile, 44px); padding: 0 14px; border: 0; border-radius: 22px; background: var(--fb-surface); color: var(--fb-accent); font: inherit; text-decoration: none; cursor: pointer; }
 .fbr-action:disabled { opacity: .55; cursor: wait; }
 .fbr-retour { justify-self: start; background: transparent; padding-inline: 4px; }
 .fbr-filtres { display: flex; flex-wrap: wrap; gap: 4px; }

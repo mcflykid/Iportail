@@ -114,7 +114,7 @@ test('le registre isole les modules invalides et le rôle public ignore leur cod
 
   async function ouvrir(role, env = {}) {
     const app = creerApplication({
-      role, env, racineModules: racine, dossierDonnees,
+      role, env, racineModules: racine, racineDistribution: join(racine, 'distribution-vide'), dossierDonnees,
       journal: message => journal.push(message),
     });
     const serveur = app.admin ?? app.publique;
@@ -201,6 +201,8 @@ async function preparerModules(dossier, { retirer = [], desactiver = [] } = {}) 
   await cp(join(PROJET, 'server', 'prive', 'zip.js'), join(dossier, 'server', 'prive', 'zip.js'));
   await mkdir(join(dossier, 'server', 'prive', 'sources'), { recursive: true });
   for (const nom of ['natif-http.js','http.js']) await cp(join(PROJET,'server','prive','sources',nom), join(dossier,'server','prive','sources',nom));
+  await mkdir(join(dossier, 'web', 'public'), { recursive: true });
+  await cp(join(PROJET, 'web', 'public', 'cadences-sources.js'), join(dossier, 'web', 'public', 'cadences-sources.js'));
   await mkdir(racine, { recursive: true });
   for (const id of IDS) if (!retirer.includes(id)) await cp(join(PROJET, 'modules', id), join(racine, id), {
     recursive: true, filter: (source) => !/(^|\/)(node_modules|test-results)(\/|$)/.test(source),
@@ -269,7 +271,7 @@ test('les apps natives s’ouvrent par leurs routes et leurs assets de portée p
     const reponse = await fetch(`${port.admin}/app/modules/${id}/${fichier}`, { headers: { cookie: port.cookie } });
     assert.equal(reponse.status, 200, `${id}/${fichier}`);
   }
-  for (const fichier of ASSETS.hp) assert.equal((await fetch(`${port.admin}/app/modules/hp/${fichier}`, { headers: { cookie: port.cookie } })).status, 200);
+  for (const fichier of ['hp.js', 'hp.css']) assert.equal((await fetch(`${port.admin}/app/modules/hp/${fichier}`, { headers: { cookie: port.cookie } })).status, 200);
   assert.equal((await fetch(`${port.admin}/app/modules/hp/hp.js`)).status, 401, 'les ressources de l’app privée HP exigent une session');
   assert.equal((await fetch(port.admin + '/admin/api/prive/appareil/hp', { headers: { cookie: port.cookie } })).status, 200);
   assert.equal((await fetch(port.admin + '/admin/api/prive/service/imprimante', { headers: { cookie: port.cookie } })).status, 200,

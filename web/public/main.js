@@ -1,3 +1,4 @@
+import { surveillerSource, viderSourcesPrivees } from './rafraichissement.js';
 import { APPS_SOURCES } from './apps-sources-modele.js';
 import { fenetresDeLApp, fermerFenetreReduite, fermerFenetresPrivees, restaurerFenetre } from './fenetres.js';
 import { directionPage } from './navigation-clavier.js';
@@ -12,10 +13,18 @@ import { actualiserPastilles } from './pastilles-appareils.js';
 import { actionsContextuelles, installerMenuContextuel, ouvertureContextuelle } from './menu-contextuel.js';
 import { etat, demanderConnexion, api, setCsrf, lireCsrf } from './connexion.js';
 import { definirModules, moduleDisponible, avecEquipementsNatifs, redirigerReseauHistorique } from './modules-apps.js';
-async function actualiserPastilleActualites(autorise) {
-  if (moduleDisponible('actualites')) {
-    try { await (await import('/app/modules/actualites/actualites.js')).actualiserPastilleActualites(autorise); } catch { /* pastille facultative */ }
-  }
+let arreterPastilleActualites;
+function suivrePastilleActualites(autorise) {
+  const active = autorise() && moduleDisponible('actualites') && document.querySelector('[data-systeme="actualites"]');
+  arreterPastilleActualites?.();
+  arreterPastilleActualites = undefined;
+  if (!active) return;
+  arreterPastilleActualites = surveillerSource(document.body, '/admin/api/prive/actualites/compteur', async (lire) => {
+    try {
+      const module = await import('/app/modules/actualites/actualites.js');
+      await module.actualiserPastilleActualites(autorise, lire);
+    } catch { /* La pastille est facultative. */ }
+  }, { global: true });
 }
 import { definirRegion, formaterHeure, fuseauReglages, localeReglages } from './region.js';
 import { installerCentreControle } from './centre-controle.js';
@@ -69,7 +78,7 @@ function commandeDansWidget(e, bouton) {
   return Boolean(commande && commande !== bouton);
 }
 const autoriseAppPrivee = () => deverrouille && privees && !enEdition && !verrouillageEnCours;
-const ouvrirMaisonPortail = (onglet) => moduleDisponible('maison') && import('/app/modules/maison/maison.js').then(({ ouvrirMaison }) => ouvrirMaison({ onglet, autorise: autoriseAppPrivee,
+const ouvrirMaisonPortail = (onglet, source) => moduleDisponible('maison') && import('/app/modules/maison/maison.js').then(({ ouvrirMaison }) => ouvrirMaison({ onglet, source, autorise: autoriseAppPrivee,
   surDisposition: (d) => { if (d.rev > disposition.rev) disposition = d; },
 })).catch(() => avis('Impossible d’ouvrir Maison.'));
 // La rubrique Réseau vit dans Freebox : les anciens liens vers Réglages › Réseau y aboutissent.
@@ -81,10 +90,11 @@ function dispositionVisible() {
   return redirigerReseauHistorique(autoriseAppPrivee() ? avecEquipementsNatifs(disposition) : disposition);
 }
 function afficher() {
-  rendre(dispositionVisible(), { privees, session: deverrouille }); majCadenas();
+  majCadenas();
+  rendre(dispositionVisible(), { privees, session: deverrouille });
   actualiserPastilles(deverrouille, disposition.reglages.pastillesAppareils);
   actualiserCentre();
-  void actualiserPastilleActualites(autoriseAppPrivee);
+  suivrePastilleActualites(autoriseAppPrivee);
 }
 // Cadenas en haut à droite : visible seulement quand la session est ouverte ; il déverrouille la modification (taille, déplacement).
 // En modification, le CSS fait s'effacer le cadenas en fondu pendant que la pastille « Terminer » prend sa place.
@@ -146,6 +156,7 @@ async function reprendreSession(e, { restaurerPrivees = false } = {}) {
 
 async function reverrouiller(message, retourReglages = false) {
   verrouillageEnCours = true;
+  viderSourcesPrivees();
   deverrouille = false;
   privees = false;
   nomAdministrateur = null;
@@ -214,7 +225,7 @@ function ouvrirModeVisiteur(suite) {
 let ouvertureEnCours = false;   // un double clic (dock, cadenas) ne doit pas ouvrir deux éditeurs
 // Raccourcis propres à une app du portail dans son menu d'appui long (comme « Wi-Fi », « Bluetooth » sur iPadOS).
 // Seuls ceux que le portail sait ouvrir sont proposés : sections de Réglages, onglets de Maison.
-function raccourcisDeLApp(systeme) {
+function raccourcisDeLApp(systeme, source) {
   if (systeme === 'reglages') {
     return [['Notifications', 'notifications'], ['Salons Discord', 'notifications', 'discord'], ['Activité', 'activite']]
       .map(([texte, section, sous]) => ({ texte, action: () => ouvrirReglages({ page: { section, sous } }) }));
@@ -223,7 +234,7 @@ function raccourcisDeLApp(systeme) {
     return ['Réseau', 'Wi-Fi'].map((texte) => ({ texte, action: () => ouvrirFreeboxPortail(texte) }));
   }
   if (systeme === 'maison' && privees) {
-    return ['Lumières', 'Caméras', 'Énergie', 'Activité'].map((texte) => ({ texte, action: () => ouvrirMaisonPortail(texte) }));
+    return ['Lumières', 'Caméras', 'Énergie', 'Activité'].map((texte) => ({ texte, action: () => ouvrirMaisonPortail(texte, source) }));
   }
   return [];
 }
@@ -348,7 +359,7 @@ async function demarrer() {
         const d = vueEditeur?.modele || disposition;
         const tailles = taillesContextuelles(d, cible);
         return actionsContextuelles({ session, ouvrir, type: cible.type, tailles, fenetres,
-          raccourcis: raccourcisDeLApp(cible.type === 'systeme' ? systeme : null),
+          raccourcis: raccourcisDeLApp(cible.type === 'systeme' ? systeme : null, n),
           variantes: variantesContextuelles(d, cible), empilable: empilableContextuel(d, cible),
           supprimable: cible.id !== 'reglages' && (cible.type !== 'systeme' || Boolean(page)),
           widgetActif: d.widgets[cible.widgetActif],
@@ -357,7 +368,6 @@ async function demarrer() {
     },
   });
   majStatut(); setInterval(majStatut, 15000);
-  setInterval(() => { if (!document.hidden && autoriseAppPrivee()) void actualiserPastilleActualites(autoriseAppPrivee); }, 120_000);
   suivreDefilement($('pages'), () => { majPoints(); });
   addEventListener('click', (e) => {
     const bouton = e.target.closest?.('[data-ouvrir-calendrier], [data-systeme="calendrier"]');
@@ -417,7 +427,7 @@ async function demarrer() {
     }
     if (bouton.dataset.systeme === 'maison' && deverrouille && privees) {
       origineAnimation(bouton);
-      void ouvrirMaisonPortail(bouton.dataset.maisonEnergie === 'true' ? 'Énergie' : undefined);
+      void ouvrirMaisonPortail(bouton.dataset.maisonEnergie === 'true' ? 'Énergie' : undefined, bouton);
       return;
     }
   };
@@ -440,7 +450,7 @@ async function demarrer() {
     const bouton = e.target.closest?.('[data-onglet-maison]');
     if (!bouton || !deverrouille || !privees || enEdition) return;
     origineAnimation(bouton);
-    void ouvrirMaisonPortail(bouton.dataset.ongletMaison);
+    void ouvrirMaisonPortail(bouton.dataset.ongletMaison, bouton);
   });
   const cad = $('cadenas');
   cad.append(svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, svg('rect', { x: 5, y: 11, width: 14, height: 9, rx: 2 }), svg('path', { d: 'M8 11V8a4 4 0 0 1 8 0v3' })));

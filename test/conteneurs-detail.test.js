@@ -56,6 +56,7 @@ test('le transport Unix refuse une inspection trop grosse ou redirigée', async 
   const socket = join(dossier, 'proxy.sock');
   let mode = 'grand';
   const proxy = createServer((req, res) => {
+    res.setHeader('X-Iportail-Docker-Proxy', '1');
     if (req.url === '/containers/indexeur/json') {
       if (mode === 'grand') return res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Length': 1048577 }).end(' ');
       return res.writeHead(302, { Location: '/autre' }).end();

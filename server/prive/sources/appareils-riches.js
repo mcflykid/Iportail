@@ -1,3 +1,4 @@
+import { CADENCES } from '../../../web/public/cadences-sources.js';
 import { isIP } from 'node:net';
 
 export const APPAREILS_RICHES = ['imprimante', 'xbox', 'playstation', 'appletv', 'freebox'];
@@ -50,7 +51,8 @@ export function creerCacheConsole(horloge) {
           entree.date = undefined;
         }
       }).finally(() => {
-        entree.prochain = horloge() + (nom === 'presence' ? 60_000 : 900_000);
+        const attente = Number.isFinite(entree.erreur?.reessaiMs) ? entree.erreur.reessaiMs : 0;
+        entree.prochain = horloge() + Math.max(attente, nom === 'presence' ? CADENCES.presenceConsole : CADENCES.profilConsole);
         entree.enCours = null;
       });
       await entree.enCours;
