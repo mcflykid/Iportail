@@ -1,10 +1,12 @@
+import { dossierDonneesConfigure } from '../server/chemins-donnees.js';
 import { avecRestaurationExercice } from '../server/stockage/exercice-restauration.js';
 import { IMAGE } from '../server/stockage/sauvegarde-volume.js';
 
 process.umask(0o077);
 
 const [archive, cle, image, ...reste] = process.argv.slice(2);
-const { COFFRE_CLE, COFFRE_CLE_FICHIER: cleCoffre, FICHIERS_RACINE: racineFichiers, DATA_DIR: volumeOrigine } = process.env;
+const { COFFRE_CLE, COFFRE_CLE_FICHIER: cleCoffre, FICHIERS_RACINE: racineFichiers } = process.env;
+const volumeOrigine = dossierDonneesConfigure(process.env);
 
 if (!archive || !cle || !IMAGE.test(image) || reste.length) {
   console.error('Usage : node outils/repeter-restauration.mjs <archive> <fichier-clé> <sha256:image>');
