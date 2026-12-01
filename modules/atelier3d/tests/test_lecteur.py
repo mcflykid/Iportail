@@ -14,6 +14,7 @@ from aiohttp.test_utils import TestClient, TestServer
 from anycubic.account_auth import AccountLoginRejected, UC
 from anycubic.http_transport import AnycubicHTTPUnauthorized
 from anycubic_cloud_api.const.api_endpoints import API_ENDPOINT
+from impressions import compteurs
 from lecteur import Client, Compte, Suivi, application
 from releves import Releves
 
@@ -25,6 +26,13 @@ DETAIL = {"id": 21, "parameter": {"curr_nozzle_temp": 21},
 
 
 class Projection(unittest.TestCase):
+    def test_compteurs_cumules_distincts_des_valeurs_absentes(self):
+        self.assertEqual(compteurs({"print_count": "0", "print_totaltime": "12hour15min",
+                                    "material_used": "850 g"}),
+                         {"impressions_total": 0, "impressions_minutes": 735, "filament_kg": 0.85})
+        self.assertEqual(compteurs({"print_count": False, "print_totaltime": "NaN", "material_used": "-1 kg"}),
+                         {"impressions_total": None, "impressions_minutes": None, "filament_kg": None})
+
     def test_mesures_independantes_et_ace_partiel(self):
         r = Releves(lambda: INSTANT)
         r.cloud(KOBRA, DETAIL)
@@ -63,6 +71,29 @@ class Projection(unittest.TestCase):
 
 
 class Transport(unittest.IsolatedAsyncioTestCase):
+    async def test_historique_filtre_sur_la_selection_et_cache_par_page(self):
+        suivi = Suivi(AsyncMock())
+        suivi.selection = "a" * 32
+        suivi.cible = (21, "cle-privee-fictive")
+        suivi.etat = "disponible"
+        suivi.client = AsyncMock()
+        suivi.client.lire.side_effect = [[
+            {"printer_id": "21", "task_name": "Cube", "print_status": "2",
+             "start_time": 1796070000, "end_time": 1796070900, "print_time": 9, "task_id": 25},
+            {"printer_id": 33, "task_name": "Autre machine"},
+        ], []]
+        self.assertEqual(await suivi.lire_historique("b" * 32, 1), {"etat": "selection_indisponible"})
+        premier = await suivi.lire_historique(suivi.selection, 1)
+        self.assertEqual(premier, {"etat": "disponible", "suite": False, "impressions": [
+            {"nom": "Cube", "etat": "terminee", "depart": "2026-11-30T20:20:00+00:00", "minutes": 15},
+        ]})
+        self.assertEqual(await suivi.lire_historique(suivi.selection, 1), premier)
+        suivi.client.lire.assert_awaited_once_with(API_ENDPOINT.print_history,
+                                                  query={"printer_id": 21, "page": 1, "limit": 20})
+        self.assertEqual((await suivi.lire_historique(suivi.selection, 2))["impressions"], [])
+        await suivi.reinitialiser_session()
+        self.assertFalse(suivi.pages_impressions)
+
     def compte_fictif(self):
         compte = AsyncMock(spec=Compte)
         compte.credentials = Path("/dossier-fictif/compte")

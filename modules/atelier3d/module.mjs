@@ -9,6 +9,7 @@ import { repondreJson, repondreErreur, lireJson } from '../../server/securite.js
 import { decrireReleve, FRAICHEUR_S } from './qualite.mjs';
 
 const PRE = '/admin/api/prive/atelier3d/';
+const LECTURES = new Set([PRE + 'etat', PRE + 'historique']);
 const ECRITURES = new Set(['compte', 'reconnexion', 'imprimante'].map(action => PRE + action));
 const lecteur = fileURLToPath(new URL('./serveur/lecteur.py', import.meta.url));
 const cache = { 'Cache-Control': 'private, no-store' };
@@ -105,17 +106,24 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
   }
 
   return {
-    accepte: chemin => chemin === PRE + 'etat' || ECRITURES.has(chemin),
+    accepte: chemin => LECTURES.has(chemin) || ECRITURES.has(chemin),
     exigeCsrf: chemin => ECRITURES.has(chemin),
     async servir(req, res, url) {
       res.setHeader('Cache-Control', cache['Cache-Control']);
       const action = url.pathname.slice(PRE.length);
-      const methode = action === 'etat' ? 'GET' : 'POST';
+      const methode = LECTURES.has(url.pathname) ? 'GET' : 'POST';
       if (req.method !== methode) {
         res.setHeader('Allow', methode);
         return repondreErreur(res, 405);
       }
-      if (url.search) return repondreErreur(res, 400);
+      let chemin = '/' + action;
+      if (action === 'historique') {
+        const page = url.searchParams.get('page');
+        const imprimante = url.searchParams.get('imprimante');
+        if (url.searchParams.size !== 2 || !/^(?:[1-9]\d{0,2}|1000)$/.test(page ?? '') ||
+            !/^[a-f0-9]{32}$/.test(imprimante ?? '')) return repondreErreur(res, 400);
+        chemin += '?' + new URLSearchParams({ page, imprimante });
+      } else if (url.search) return repondreErreur(res, 400);
       try {
         const corps = action === 'compte' || action === 'imprimante' ? await lireJson(req, 8192) : undefined;
         if (action === 'compte' && (typeof corps?.email !== 'string' || corps.email.length > 320 ||
@@ -127,12 +135,13 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
         }
         const parametres = { compte: () => ({ email: corps.email, password: corps.password }),
           reconnexion: () => ({}), imprimante: () => ({ id: corps.id }) };
-        const { statut, donnees } = await appeler(await connecter(), '/' + action, parametres[action]?.());
+        const { statut, donnees } = await appeler(await connecter(), chemin, parametres[action]?.());
         if (methode === 'POST') {
           if (statut !== 200 && statut !== 422) throw new Error('Lecteur indisponible');
           return repondreJson(res, statut, { ok: statut === 200 }, cache);
         }
         if (statut !== 200) throw new Error('Lecteur indisponible');
+        if (action === 'historique') return repondreJson(res, 200, donnees, cache);
         return repondreJson(res, 200, { ...qualifierEtat(donnees), version: versionPortail }, cache);
       } catch (err) {
         if ([400, 413].includes(err.statut)) return repondreErreur(res, err.statut);

@@ -4,6 +4,8 @@ Le lecteur Python reprend des fichiers du module Atelier 3D de la révision iPor
 
 Le script de préparation du client est adapté du fichier `outils/prepare_vendor.py` du projet historique Anycubic Cloud Page Next, blob Git `bf14e39b00d5da1da2def80cd8c87fdc92636bdf`. Il récupère le matériel client de la révision amont `2051298aebb73bdc059e96dac638dc9424cfc8b1` dans le volume privé d’exécution. Le matériel, les certificats client et les identifiants ne sont pas distribués avec iPortail.
 
+La projection en lecture seule de l’historique et des compteurs reprend le protocole et les conventions de durée d’Anycubic Cloud Page Next (révision `23027c244c9825fc729e4d3a6317ef4b66ce5701`, GPL-3.0-or-later).
+
 Les dépendances installées sont épinglées dans `serveur/requirements.txt`. Les distributions Python livrent leurs avis de licence dans leurs métadonnées `.dist-info`. `THIRD_PARTY_NOTICES-historique.md` conserve la provenance et les avis relatifs à l’ancien Atelier, dont les éléments d’interface et de caméra ne font pas partie de cette intégration.
 
 Anycubic, Kobra et ACE sont des marques de leurs titulaires. Le lecteur utilise le protocole du constructeur et ne constitue pas un service officiel.

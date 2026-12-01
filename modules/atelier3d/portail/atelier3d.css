@@ -105,7 +105,51 @@ body.sombre .atelier3d-fenetre {
   cursor: pointer;
   font: inherit;
 }
-.atelier3d-fenetre button[aria-disabled="true"] { cursor: progress; }
+.atelier3d-fenetre button[aria-disabled="true"] { opacity: .6; cursor: default; }
+.atelier3d-fenetre :is(progress, meter) {
+  display: block;
+  inline-size: 100%;
+  margin-block-start: .25rem;
+  accent-color: var(--atelier3d-accent);
+}
+.atelier3d-statistiques { grid-column: 1 / -1; }
+.atelier3d-statistiques dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: .75rem;
+}
+.atelier3d-statistiques .atelier3d-mesure { grid-template-columns: minmax(0, 1fr); gap: .35rem; }
+.atelier3d-filtres:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: .75rem;
+}
+.atelier3d-filtres > div { display: grid; gap: .25rem; }
+.atelier3d-pagination { margin-block: .6rem 1rem; }
+.atelier3d-impressions {
+  display: grid;
+  gap: .5rem;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.atelier3d-impressions li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: .35rem .7rem;
+}
+.atelier3d-impressions small { grid-column: 1 / -1; color: var(--ios-secondaire, GrayText); }
+.atelier3d-impressions [data-etat] {
+  justify-self: start;
+  border-radius: .55rem;
+  padding: .18rem .45rem;
+  background: var(--atelier3d-accent-fond);
+  color: var(--atelier3d-accent);
+}
+@media (max-width: 32rem) {
+  .atelier3d-impressions li { grid-template-columns: minmax(0, 1fr); }
+}
 .atelier3d-contenu form { display: grid; gap: .7rem; max-inline-size: 25rem; padding-block-end: .5rem; }
 .atelier3d-contenu label { display: grid; gap: .25rem; }
 .atelier3d-contenu :is(input, select) {
