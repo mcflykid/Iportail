@@ -140,7 +140,11 @@ export function creerApplication(opts = {}) {
     lireAdresseFreebox: () => envSources.FREEBOX_URL,
     lireAdresseGluetun: () => envSources.GLUETUN_URL,
     lireCleGluetun: () => envSources.GLUETUN_API_KEY,
-    lireCleAirvpn: () => coffre?.lire('AIRVPN_API_KEY'),
+    accesAirvpn: {
+      lireCle: () => coffre?.lire('AIRVPN_API_KEY'),
+      etatCle: () => ({ presente: coffre?.existe('AIRVPN_API_KEY') === true, revision: coffre?.version() ?? 0 }),
+      lireAppareil: () => coffre?.lire('AIRVPN_APPAREIL'),
+    },
     coffreAtelier3d: coffre?.materielAtelier3d,
     coffreCompteAtelier3d: coffre && !existsSync(chemins.atelierCompte) ? coffre.compteAtelier3d : null };
   const modules = creerModules({ ...contexteModules, manifestes, publicSeulement: role === 'public',

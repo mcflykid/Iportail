@@ -4,9 +4,15 @@ import { creerTransportPrive, origineAutorisee, origineService } from '../../ser
 import { cacheSource, nombre, textePublic } from '../../server/sources/commun.js';
 
 const AIRVPN = 'https://airvpn.org';
+const COMPTE_AIRVPN = AIRVPN + '/api/userinfo/';
+const STATUT_AIRVPN = AIRVPN + '/api/status/';
 const ETATS_SERVEUR = new Set(['ok', 'warning', 'error']);
 const lireSiDisponible = appel => appel().catch(() => null);
-const ipValide = valeur => typeof valeur === 'string' && isIP(valeur) ? valeur.toLowerCase() : null;
+function ipValide(valeur, famille) {
+  const type = typeof valeur === 'string' ? isIP(valeur) : 0;
+  if (!type || famille && type !== famille) return null;
+  return type === 6 ? new URL('http://[' + valeur + ']').hostname.slice(1, -1) : valeur;
+}
 
 function entier(valeur, min = 0, max = Number.MAX_SAFE_INTEGER) {
   const n = nombre(valeur);
@@ -15,7 +21,17 @@ function entier(valeur, min = 0, max = Number.MAX_SAFE_INTEGER) {
 
 function projeterSession(donnees, cle) {
   return {
-    ip: ipValide(donnees?.exit_ip),
+    appareil: textePublic(donnees?.device_name, cle) || null,
+    ville: textePublic(donnees?.server_location, cle) || null,
+    adresses: {
+      sortie: ipValide(donnees?.exit_ipv4, 4) ?? ipValide(donnees?.exit_ip, 4),
+      sortie6: ipValide(donnees?.exit_ipv6, 6) ?? ipValide(donnees?.exit_ip, 6),
+      vpn4: ipValide(donnees?.vpn_ipv4, 4) ?? ipValide(donnees?.vpn_ip, 4),
+      vpn6: ipValide(donnees?.vpn_ipv6, 6) ?? ipValide(donnees?.vpn_ip, 6),
+    },
+    capacite: entier(donnees?.server_bw, 1),
+    debitEnvoi: entier(donnees?.speed_read),
+    debitReception: entier(donnees?.speed_write),
     serveur: textePublic(donnees?.server_name, cle) || null,
     pays: typeof donnees?.server_country_code === 'string' && /^[a-z]{2}$/i.test(donnees.server_country_code)
       ? donnees.server_country_code.toUpperCase() : null,
@@ -43,13 +59,28 @@ function respecterReessai(appeler, horloge) {
 
 export function creerSourcesAirvpn({ env = {}, lireCle = () => undefined, lireCleGluetun = () => env.GLUETUN_API_KEY,
   lireAdresseGluetun = () => env.GLUETUN_URL,
+  lireAppareil = () => undefined, etatCle = () => ({ presente: false, revision: 0 }),
   appelerAirvpn = creerTransportPrive(AIRVPN, { publiqueSeulement: true, delai: 4000 }),
   appelerGluetun,
   horloge = Date.now, journal = () => {},
 } = {}) {
   const cache = (nom, lire, duree) => cacheSource(lire, () => journal('Source AirVPN indisponible : ' + nom), { duree, horloge });
   const signal = () => AbortSignal.timeout(4000);
-  const transportAirvpn = respecterReessai(appelerAirvpn, horloge);
+  const appelerAvecReessai = respecterReessai(appelerAirvpn, horloge);
+  function transportAirvpn(url, options) {
+    const compte = url === COMPTE_AIRVPN;
+    if ((!compte && url !== STATUT_AIRVPN) || options.method !== 'GET' || options.body != null ||
+        new Headers(options.headers).has('API-KEY') !== compte) throw new Error('Lecture AirVPN refusée');
+    return appelerAvecReessai(url, options);
+  }
+  const ouvrirAirvpn = creerClient(AIRVPN, null, 'acces-https', { appeler: transportAirvpn });
+  let enVol = Promise.resolve();
+  function lireAirvpn(lire) {
+    // Attend la fin du corps précédent avant d'ouvrir l'autre lecture, même en cas d'erreur.
+    const lecture = enVol.then(async () => lire(await ouvrirAirvpn()));
+    enVol = lecture.then(() => undefined, () => undefined);
+    return lecture;
+  }
 
   function origineGluetun() {
     // L’accès existant sélectionne une origine déclarée côté serveur. Les trois chemins restent fixes.
@@ -80,8 +111,7 @@ export function creerSourcesAirvpn({ env = {}, lireCle = () => undefined, lireCl
   }
 
   const lireServeurs = cache('statut public', async () => {
-    const ouvrir = creerClient(AIRVPN, null, 'acces-anonyme', { appeler: transportAirvpn });
-    const donnees = await (await ouvrir()).json('/api/status/', { method: 'GET' }, signal());
+    const donnees = await lireAirvpn(client => client.json('/api/status/', { method: 'GET' }, signal()));
     if (donnees?.result !== 'ok' || !Array.isArray(donnees.servers)) throw new Error('Statut AirVPN invalide');
     return new Map(donnees.servers.flatMap(serveur => {
       const nom = textePublic(serveur?.public_name);
@@ -93,36 +123,29 @@ export function creerSourcesAirvpn({ env = {}, lireCle = () => undefined, lireCl
     }));
   }, 300_000);
 
-  let derniereCle, lireCompte;
-  function actualiserCompte(cle) {
-    if (derniereCle === cle) return;
-    derniereCle = cle;
-    lireCompte = cle && cache('compte', async () => {
-      const ouvrir = creerClient(AIRVPN, null, cle, { appeler: transportAirvpn });
-      const donnees = await (await ouvrir()).json('/api/userinfo/', {
-        method: 'POST',
-        headers: { 'content-type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({ key: cle, format: 'json' }),
-      }, signal());
-      if (donnees?.result !== 'ok' || !donnees.user || !Array.isArray(donnees.sessions) || donnees.sessions.length > 100) {
-        throw new Error('Compte AirVPN indisponible');
-      }
-      return {
-        releve: horloge(),
-        compte: {
-          etat: 'disponible',
-          actif: typeof donnees.user.premium === 'boolean' ? donnees.user.premium : null,
-          expiration: entier(donnees.user.expiration_unix, 1, 253_402_300_799),
-        },
-        sessions: donnees.sessions.map(session => projeterSession(session, cle)),
-      };
-    }, 60_000);
-  }
+  const lireCompte = cache('compte', () => lireAirvpn(async client => {
+    const { revision } = etatCle();
+    const cle = lireCle();
+    if (!cle) return null;
+    const donnees = await client.json('/api/userinfo/', { method: 'GET', headers: { 'API-KEY': cle } }, signal());
+    if (donnees?.result !== 'ok' || !donnees.user || !Array.isArray(donnees.sessions) || donnees.sessions.length > 100) {
+      throw new Error('Compte AirVPN indisponible');
+    }
+    return {
+      revision,
+      releve: horloge(),
+      compte: {
+        etat: 'disponible',
+        actif: typeof donnees.user.premium === 'boolean' ? donnees.user.premium : null,
+        expiration: entier(donnees.user.expiration_unix, 1, 253_402_300_799),
+        joursRestants: entier(donnees.user.expiration_days, -365_000, 365_000),
+      },
+      sessions: donnees.sessions.map(session => projeterSession(session, cle)),
+    };
+  }), 60_000);
 
   let derniereOrigine, lireGluetun;
-  return async () => {
-    const cle = lireCle();
-    actualiserCompte(cle);
+  return async ({ adresses = false } = {}) => {
     const origine = origineGluetun();
     if (origine !== derniereOrigine) {
       derniereOrigine = origine;
@@ -130,26 +153,32 @@ export function creerSourcesAirvpn({ env = {}, lireCle = () => undefined, lireCl
     }
     const [vpnObserve, compteObserve] = await Promise.all([
       lireGluetun ? lireSiDisponible(lireGluetun) : null,
-      cle ? lireSiDisponible(lireCompte) : null,
+      etatCle().presente ? lireSiDisponible(lireCompte) : null,
     ]);
-    const sessionsObservees = cle === lireCle() ? compteObserve?.sessions ?? [] : [];
+    const sessionsObservees = compteObserve?.revision === etatCle().revision ? compteObserve.sessions : [];
     const noms = new Map(sessionsObservees.filter(s => s.serveur).map(s => [s.serveur.toLowerCase(), s.serveur]));
     const statut = noms.size ? await lireSiDisponible(lireServeurs) : null;
     // Une mise à jour des accès pendant une lecture rend son résultat caduc.
-    const cleCourante = lireCle(), origineCourante = origineGluetun();
-    const compteCourant = cle === cleCourante ? compteObserve : null;
+    const cleCourante = etatCle(), origineCourante = origineGluetun();
+    const compteCourant = cleCourante.presente && compteObserve?.revision === cleCourante.revision ? compteObserve : null;
     const vpn = origine === origineCourante ? vpnObserve : null;
     const sessions = compteCourant?.sessions ?? [];
-    const candidates = vpn?.ip ? sessions.filter(session => session.ip === vpn.ip) : [];
-    const session = candidates.length === 1 ? candidates[0] : null;
+    const appareilSuivi = textePublic(lireAppareil()) || 'NEXUS';
+    const candidates = sessions.filter(session => session.appareil?.toLowerCase() === appareilSuivi.toLowerCase());
+    const memeSortie = vpn?.ip ? candidates.filter(({ adresses: ips }) => ips.sortie === vpn.ip || ips.sortie6 === vpn.ip) : [];
+    const session = candidates.length === 1 ? candidates[0] : memeSortie.length === 1 ? memeSortie[0] : null;
+    const projeter = ({ adresses: ips, ...donnees }) => ({
+      ...donnees, adressesDisponibles: Object.values(ips).some(Boolean), ...(adresses && { adresses: ips }),
+    });
     const gluetun = {
-      etat: vpn?.etat ?? (origineCourante ? 'indisponible' : 'non-configure'), ip: vpn?.ip ?? null, port: vpn?.port ?? null,
+      etat: vpn?.etat ?? (origineCourante ? 'indisponible' : 'non-configure'),
+      ipDisponible: Boolean(vpn?.ip), ...(adresses && { ip: vpn?.ip ?? null }), port: vpn?.port ?? null,
       serveur: session?.serveur ?? null, pays: session?.pays ?? null, depuis: session?.depuis ?? null,
     };
     return {
-      gluetun,
-      compte: compteCourant?.compte ?? { etat: cleCourante ? 'indisponible' : 'non-configure' },
-      sessions: sessions.map(({ ip, ...donnees }) => donnees),
+      gluetun, appareilSuivi, sessionSuivie: session ? projeter(session) : null,
+      compte: compteCourant?.compte ?? { etat: cleCourante.presente ? 'indisponible' : 'non-configure' },
+      sessions: sessions.filter(autre => autre !== session).map(projeter),
       serveurs: compteCourant ? [...noms].map(([id, nom]) => ({ nom, ...(statut?.get(id) ?? { charge: null, etat: null }) })) : [],
       releve: Math.max(vpn?.releve ?? 0, compteCourant?.releve ?? 0) || null,
     };
