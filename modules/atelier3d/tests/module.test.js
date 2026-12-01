@@ -217,6 +217,13 @@ test('les certificats sont installés une fois, puis le lecteur est relancé seu
   const lire = () => fetch(admin + route + 'etat', { headers }).then(r => r.json());
   assert.equal((await fetch(url)).status, 401);
   assert.equal((await fetch(publique + route + 'certificats', { headers })).status, 404);
+  assert.equal((await fetch(url + '?source=https://exemple.invalid', {
+    method: 'POST', headers: { ...headers, Origin: admin, 'X-CSRF': csrf },
+  })).status, 400);
+  assert.equal((await fetch(url, {
+    method: 'POST', headers: { ...headers, Origin: admin, 'X-CSRF': csrf, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ source: 'https://exemple.invalid', chemin: '/externe' }),
+  })).status, 400);
   assert.deepEqual(await statut(), { installee_le: null, en_cours: false });
   assert.equal((await lire()).mqtt, 'mqtt_certificats_absents');
   const echec = await installer();
@@ -243,4 +250,20 @@ test('les certificats sont installés une fois, puis le lecteur est relancé seu
   assert.equal((await lire()).mqtt, 'mqtt_connexion');
   assert.match(await readFile(evenements, 'utf8'),
     /^lecteur sans certificats\ninstallation\ninstallation\narrêt\nlecteur avec certificats\nlecture avec certificats\n/);
+});
+
+test('les montages MQTT configurés se consultent et restent hors de l’installation web', async t => {
+  const mqtt = await mkdtemp(join(tmpdir(), 'nx-certificats-montes-'));
+  t.after(() => rm(mqtt, { recursive: true, force: true }));
+  for (const nom of ['ca.crt', 'client.crt', 'client.key']) {
+    await writeFile(join(mqtt, 'anycubic_mqqt_tls_' + nom), 'donnee-fictive');
+  }
+  const { admin, headers, csrf } = await demarrer(t, { env: { ANYCUBIC_MQTT_DIR: mqtt } });
+  const url = admin + route + 'certificats';
+  const etat = await fetch(url, { headers }).then(r => r.json());
+  assert.ok(Number.isFinite(Date.parse(etat.installee_le)));
+  assert.equal((await fetch(url, {
+    method: 'POST', headers: { ...headers, Origin: admin, 'X-CSRF': csrf },
+  })).status, 409);
+  assert.equal(await readFile(join(mqtt, 'anycubic_mqqt_tls_client.key'), 'utf8'), 'donnee-fictive');
 });

@@ -10,11 +10,11 @@ Les Réglages affichent la version iPortail, la dernière actualisation du catal
 
 Dans **Atelier 3D → Réglages → Certificats MQTT**, **Récupérer les certificats** installe les trois fichiers MQTT. Si les certificats sont absents, le suivi propose aussi cette action. **Remplacer** relance le téléchargement des trois fichiers et affiche la date du lot installé. L’installation exige une session iPortail, la même origine et le jeton CSRF.
 
-Le script vérifie les empreintes SHA-256 de la révision amont figée avant toute écriture. Si le profil de signature HTTP est absent, il l’installe avec les certificats pour permettre l’association du compte et la lecture Cloud. Un profil existant est conservé. Par défaut, les fichiers sont stockés sous `private/vendor/` dans le volume de l’Atelier, avec les modes 0700 pour les dossiers privés gérés et 0600 pour les fichiers. Le volume doit être hors d’une copie Git.
+Le script utilise une source HTTPS figée. Il refuse les redirections, borne la taille des réponses et applique un délai à chaque téléchargement. Il vérifie les empreintes SHA-256 avant toute installation. Si le profil de signature HTTP est absent, il l’installe avec les certificats pour permettre l’association du compte et la lecture Cloud. Un profil existant est conservé. Les fichiers sont stockés sous `private/vendor/` dans le volume de l’Atelier, hors d’une copie Git, avec les modes 0700 pour les dossiers privés gérés et 0600 pour les fichiers. L’installateur refuse les liens symboliques dans ces destinations.
 
 L’Atelier relance son lecteur Python après l’installation pour recharger le profil et ouvrir l’abonnement MQTT dès que le compte et l’imprimante sont disponibles. La relance repart avec une nouvelle sélection et de nouveaux relevés. Si plusieurs Kobra sont disponibles, sélectionner de nouveau celle à suivre. La lecture HTTP fonctionne en l’absence des certificats.
 
-Les chemins `ANYCUBIC_CLIENT_FILE` et `ANYCUBIC_MQTT_DIR` surchargent les destinations par défaut. Pour installer depuis l’interface avec ces chemins, donner au processus iPortail l’accès en écriture aux destinations à créer ou à remplacer. Un montage en lecture seule permet de fournir des fichiers préparés à l’avance.
+Le lecteur accepte les chemins personnalisés `ANYCUBIC_CLIENT_FILE` et `ANYCUBIC_MQTT_DIR` pour des fichiers préparés à l’avance. L’installation depuis l’interface exige les destinations gérées du volume Atelier 3D.
 
 Pour une préparation manuelle, lancer le même script sous le compte système du portail. `--http-seul` limite l’installation au profil HTTP et `--conserver-profil` garde un profil existant. Si le lecteur est déjà lancé, l’installation manuelle nécessite son redémarrage pour charger le profil.
 
