@@ -150,7 +150,7 @@ export function creerProxyDockerPartage(socketPath, journal) {
       if (!valide()) throw indisponible();
       essai.suggestions ??= cacheSource(() => lireSocket({
         socketPath: socket, path: LISTE, method: 'GET', signal: AbortSignal.timeout(4000),
-      }, true, (_, lignes) => projeterSuggestionsDocker(lignes)), null, { duree: CADENCES.docker });
+      }, true, (_, lignes) => projeterSuggestionsDocker(lignes)), null, { duree: CADENCES.docker, enFond: false });
       const suggestions = await essai.suggestions();
       if (!valide()) throw indisponible();
       return suggestions;
@@ -278,7 +278,9 @@ function conteneur(ligne) {
 export function creerListeDocker(socketPath, appeler) {
   if (!socketPath) return null;
   const lire = creerClientDocker(socketPath, appeler);
-  return cacheSource(() => lire(LISTE), null, { duree: CADENCES.docker });
+  // Cache d'instantané : bloquant, pour qu'une liste et ses statistiques viennent de la même collecte.
+  // Le widget, lui, est servi par le cache stale-while-revalidate de `memoriser`.
+  return cacheSource(() => lire(LISTE), null, { duree: CADENCES.docker, enFond: false });
 }
 
 export function creerConteneurs(socketPath, appeler, lireListe) {
@@ -446,7 +448,7 @@ const urgence = (d) => d.sante === 'defaillant' ? 0 : ['exited', 'dead', 'restar
 export function creerFichesConteneurs(socketPath, appeler, maintenant = Date.now, lireListe) {
   const lire = socketPath ? creerClientDocker(socketPath, appeler, { images: true, detail: true }) : null;
   const inspections = new Map();
-  const imagesCourantes = lire && cacheSource(() => lire(IMAGES), null, { duree: CADENCES.dockerImages, horloge: maintenant });
+  const imagesCourantes = lire && cacheSource(() => lire(IMAGES), null, { duree: CADENCES.dockerImages, horloge: maintenant, enFond: false });
   async function lister(signal) {
     const brut = await (lireListe ? lireListe() : lire(LISTE, signal));
     if (!Array.isArray(brut) || brut.length > NOMBRE_MAX) throw erreurDetail(503);
@@ -466,7 +468,7 @@ export function creerFichesConteneurs(socketPath, appeler, maintenant = Date.now
         return brut;
       };
       entree = { identifiant: c.identifiant, lire: cacheSource(charger, null, {
-        duree: CADENCES.dockerInspection, horloge: maintenant, erreurPublique: (erreur) => erreur,
+        duree: CADENCES.dockerInspection, horloge: maintenant, enFond: false, erreurPublique: (erreur) => erreur,
       }) };
       inspections.set(c.nom, entree);
     }

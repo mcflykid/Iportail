@@ -61,7 +61,10 @@ export function creerSources({ env = process.env, journal = console.log, appeler
   const disques = creerDisques(env, appelerDsm, delaisDsm);
   const tautulli = creerTautulli(env, images.referencer);
   const cacher = (nom, charger, options = {}) => charger && cacheSource(charger,
-    () => journal('Source ' + nom + ' indisponible'), options);
+    () => journal('Source ' + nom + ' indisponible'), {
+      // Même contrat que les sources privées : dernier relevé servi pendant le renouvellement en arrière-plan.
+      enFond: true, ageMax: (options.duree ?? 30_000) + CADENCES.historique, ...options,
+    });
   let cacheTautulli;
   let cleTautulli;
   function lireTautulli(instant, fuseau, jourPortail) {

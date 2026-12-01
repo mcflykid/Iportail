@@ -1,0 +1,182 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { creerOrdonnanceur } from '../web/public/rafraichissement.js';
+import { cacheSource } from '../server/sources/commun.js';
+import { creerSourcesPrivees } from '../server/prive/sources/index.js';
+
+const CLE = 'valeur-fictive-test';
+
+// Horloge manuelle : chaque collecte avance le temps simulé du délai de la source.
+function horlogeFactice() {
+  let temps = 0;
+  return { lire: () => temps, avancer: (ms) => { temps += ms; } };
+}
+
+test('le cache sert la dernière valeur pendant le renouvellement, sans attendre', async () => {
+  const h = horlogeFactice();
+  let appels = 0, livrer;
+  const lire = cacheSource(() => {
+    appels++;
+    return new Promise((resoudre) => { livrer = resoudre; });
+  }, null, { duree: 1_000, horloge: h.lire });
+
+  const premier = lire();
+  await new Promise((resoudre) => setImmediate(resoudre));
+  h.avancer(350);
+  livrer('relevé-1');
+  assert.equal(await premier, 'relevé-1');
+
+  h.avancer(1_001);
+  // L'expiration ne bloque plus : l'ancien relevé est rendu tout de suite et la collecte repart en fond.
+  assert.equal(await lire(), 'relevé-1');
+  assert.equal(appels, 2);
+  livrer('relevé-2');
+  await new Promise((resoudre) => setImmediate(resoudre));
+
+  h.avancer(1);
+  assert.equal(await lire(), 'relevé-2');
+});
+
+test('une seule collecte en vol par source, même avec plusieurs widgets', async () => {
+  const h = horlogeFactice();
+  let appels = 0, livrer;
+  const lire = cacheSource(() => {
+    appels++;
+    return new Promise((resoudre) => { livrer = resoudre; });
+  }, null, { duree: 1_000, horloge: h.lire });
+
+  const premier = lire();
+  await new Promise((resoudre) => setImmediate(resoudre));
+  livrer('v1');
+  await premier;
+  h.avancer(1_001);
+
+  const lectures = Array.from({ length: 30 }, () => lire());
+  assert.deepEqual(await Promise.all(lectures), Array(30).fill('v1'));
+  assert.equal(appels, 2);
+
+  livrer('v2');
+  await new Promise((resoudre) => setImmediate(resoudre));
+  h.avancer(1);
+  assert.equal(await lire(), 'v2');
+  assert.equal(appels, 2);
+});
+
+test('un premier chargement est borné sans abandonner la collecte en cours', async () => {
+  let appels = 0, livrer;
+  const lire = cacheSource(() => {
+    appels++;
+    return new Promise((resoudre) => { livrer = resoudre; });
+  }, null, { duree: 60_000, delaiMax: 60 });
+
+  const debut = Date.now();
+  await assert.rejects(lire(), { statut: 503 });
+  const attente = Date.now() - debut;
+  assert.ok(attente >= 40 && attente < 1_000, 'attente bornée : ' + attente + ' ms');
+
+  // Les lectures suivantes partagent la même collecte, qui aboutit ensuite normalement.
+  await assert.rejects(lire(), { statut: 503 });
+  assert.equal(appels, 1);
+  livrer('relevé-tardif');
+  await Promise.resolve();
+  assert.equal(await lire(), 'relevé-tardif');
+});
+
+test('une valeur trop ancienne n’est plus servie : la panne donne 503', async () => {
+  const h = horlogeFactice();
+  let appels = 0;
+  const lire = cacheSource(() => {
+    appels++;
+    if (appels === 1) return 'v1';
+    throw new Error('secret distant');
+  }, null, { duree: 1_000, ageMax: 5_000, horloge: h.lire });
+
+  assert.equal(await lire(), 'v1');
+  h.avancer(1_001);
+  assert.equal(await lire(), 'v1');       // rafraîchissement en fond
+  await new Promise((resoudre) => setImmediate(resoudre));
+  h.avancer(4_000);                        // 5 001 ms : au-delà de l’âge maximal, plus de valeur périmée
+  await assert.rejects(lire(), { statut: 503 });
+  assert.ok(!(await lire().catch((e) => e)).message.includes('secret'));
+});
+
+test('une source privée rend son dernier relevé pendant la collecte en arrière-plan', async (t) => {
+  const repertoire = await mkdtemp(join(tmpdir(), 'iportail-premier-rendu-'));
+  t.after(() => rm(repertoire, { force: true, recursive: true }));
+  await writeFile(join(repertoire, 'gluetun-key'), CLE);
+  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+
+  let appels = 0, porte = Promise.resolve(), ouvrirPorte, reponse = { status: 'running', public_ip: '192.0.2.2', region: 'Fictif', country: 'France' };
+  const sources = creerSourcesPrivees({
+    env: { GLUETUN_URL: 'http://service.invalid', SECRETS_PRIVE_DIR: repertoire },
+    journal() {},
+    appelerHttp: async () => {
+      appels++;
+      await porte;
+      return Response.json(reponse);
+    },
+  });
+
+  assert.equal((await sources.lire('service', 'gluetun')).etat, 'ok');
+  const parCollecte = appels;
+  assert.ok(parCollecte >= 1, 'au moins une requête amont par collecte');
+
+  porte = new Promise((resoudre) => { ouvrirPorte = resoudre; });
+  t.mock.timers.tick(30_001);                // expiration de la cadence de service
+  assert.equal(Date.now(), 1_030_001);
+  const second = sources.lire('service', 'gluetun');
+  assert.equal((await second).etat, 'ok');   // rendu immédiat depuis le cache
+  for (let i = 0; i < 50 && appels <= parCollecte; i++) await new Promise((resoudre) => setImmediate(resoudre));
+  assert.ok(appels > parCollecte, 'renouvellement lancé en fond');
+
+  // Pendant le renouvellement, les autres widgets se partagent la valeur en cache sans nouvelle requête.
+  const lectures = await Promise.all(Array.from({ length: 5 }, () => sources.lire('service', 'gluetun')));
+  assert.ok(lectures.every((l) => l.etat === 'ok'));
+  assert.equal(appels, parCollecte + 1);
+
+  reponse = { status: 'running', public_ip: '192.0.2.3', region: 'Fictif', country: 'France' };
+  ouvrirPorte();
+  for (let i = 0; i < 50 && appels < 2 * parCollecte; i++) await new Promise((resoudre) => setImmediate(resoudre));
+  assert.equal(appels, 2 * parCollecte);
+  t.mock.timers.tick(1);
+  assert.equal((await sources.lire('service', 'gluetun')).valeurs.find((v) => v.libelle === 'IP publique')?.valeur, '192.0.2.3');
+});
+
+test('le premier chargement des widgets visibles part en parallèle, sans attendre le plus lent', async () => {
+  const recu = [];
+  let livrerLent;
+  const o = creerOrdonnanceur({ maintenant: () => 0, reveiller: () => {}, minimum: () => 5_000 });
+  const lent = o.abonner('lent', () => new Promise((resoudre) => { livrerLent = resoudre; }),
+    async (p) => { recu.push(['lent', await p]); });
+  const rapide = o.abonner('rapide', async () => 'prêt',
+    async (p) => { recu.push(['rapide', await p]); });
+  lent.visible(true); rapide.visible(true);
+
+  const verification = o.verifier();
+  await new Promise((resoudre) => setImmediate(resoudre));
+  assert.deepEqual(recu, [['rapide', 'prêt']]);   // le rapide est rendu avant la fin du lent
+
+  livrerLent('fini');
+  await verification;
+  assert.deepEqual(recu.at(-1), ['lent', 'fini']);
+  lent.arreter(); rapide.arreter();
+});
+
+test('la caméra garde une collecte bloquante pour une image fraîche', async () => {
+  const h = horlogeFactice();
+  let appels = 0;
+  const lire = cacheSource(() => {
+    appels++;
+    h.avancer(250);
+    return 'image-' + appels;
+  }, null, { duree: 900, enFond: false, horloge: h.lire });
+
+  assert.equal(await lire(), 'image-1');
+  h.avancer(901);
+  const avant = h.lire();
+  assert.equal(await lire(), 'image-2');
+  assert.equal(h.lire() - avant, 250);
+});
