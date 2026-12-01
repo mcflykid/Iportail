@@ -1006,6 +1006,7 @@ body .ios-fenetre .ios-liste-col .ios-groupe { margin-bottom: 6px; }
 body.sombre .ios-fenetre .cat-segmente button.choisie { background: #636366; color: #fff; }
 .ios-fenetre .cat-segmente button:focus-visible { outline: 3px solid #0a84ff; outline-offset: 1px; }
 .ios-fenetre .cat-hero { justify-items: start; }
+.ios-fenetre .cat-icone-native { overflow: hidden; }
 .ios-fenetre .cat-hero .ios-pict { width: 76px; height: 76px; border-radius: 18px; }
 .ios-fenetre .cat-hero .ios-pict svg { width: 42px; height: 42px; }
 .cat-bouton { justify-self: start; margin-block-start: 8px; min-height: 36px; padding: 6px 22px; border: 0; border-radius: 18px; font: inherit; font-weight: 700;
