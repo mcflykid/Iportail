@@ -220,7 +220,8 @@ try {
           await activer(page.getByRole('button', { name: 'Actualiser', exact: true }));
           await suivi.locator('..').getByRole('status').filter({ hasText: texte }).waitFor();
         }
-        const etatImpression = suivi.getByText('État', { exact: true }).locator('..');
+        const etatImpression = suivi.locator('section[aria-labelledby="atelier3d-kobra"]')
+          .getByText('État', { exact: true }).locator('..');
         await etatImpression.getByText('Nivellement', { exact: true }).waitFor();
         await etatImpression.getByText(/MQTT/).waitFor();
         assert.equal(await etatImpression.locator('time').getAttribute('datetime'), recent);
