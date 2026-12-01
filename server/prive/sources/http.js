@@ -1,5 +1,6 @@
 import { isAbsolute, join } from 'node:path';
 import { creerClient } from '../../medias/http.js';
+import { creerTransportPrive } from './destinations.js';
 import { lireSecret } from '../../medias/secret.js';
 
 export const LIMITE_JSON = 1024 * 1024;
@@ -31,7 +32,7 @@ function baseHttp(adresse) {
   return url;
 }
 
-export function clientBrut(adresse, appeler = fetch) {
+export function clientBrut(adresse, appeler = creerTransportPrive(adresse)) {
   const base = baseHttp(adresse);
   const racine = base.href.replace(/\/$/, '');
   return {
@@ -78,7 +79,7 @@ export function clientBrut(adresse, appeler = fetch) {
 export async function ouvrirService(adresse, { valeur, fichier }, appeler, options = {}) {
   // Le client partagé traite toutes les lectures JSON authentifiées.
   if (!appeler) {
-    const ouvrir = creerClient(adresse, fichier, valeur, options);
+    const ouvrir = creerClient(adresse, fichier, valeur, { ...options, appeler: creerTransportPrive(adresse) });
     if (!ouvrir) throw new Error('Secret de service indisponible');
     return ouvrir();
   }

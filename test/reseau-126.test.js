@@ -69,9 +69,9 @@ test('les associations radio et Ethernet priment, seule une preuve rattache au s
   const ethernet = box.enfants.find((n) => n.id === 'ethernet');
   assert.equal(ethernet.enfants[0].enfants[0].interfaceNas, 'Bond 1');
   const commutateur = ethernet.enfants[1].enfants.find((n) => n.type === 'switch');
-  assert.equal(commutateur.enfants.length, 8);
-  assert.equal(commutateur.enfants[3].rx, 123);
-  assert.equal(commutateur.enfants[3].enfants[0].nom, 'Serveur');
+  assert.deepEqual(commutateur.enfants.map(n => n.id), ['netgear-4']);
+  assert.equal(commutateur.enfants[0].rx, 123);
+  assert.equal(commutateur.enfants[0].enfants[0].nom, 'Serveur');
   assert.equal(box.enfants.find((n) => n.id === 'wifi-5').enfants[0].signal, -54);
   assert.equal(autres[0].etat, 'hors-ligne');
   assert.equal(compteurs.enLigne, 4);
@@ -224,7 +224,7 @@ test('les trois lecteurs natifs bornent les requêtes et réutilisent les accès
   assert.equal(sw.portsDisponibles, false);
   assert.equal(sw.enfants.find((n) => n.nom === 'Serveur').portSwitch, null);
   assert.equal(sw.enfants.find((n) => n.nom === 'Serveur').portBox, 2);
-  assert.equal(sw.enfants[0].etat, 'indisponible');
+  assert.ok(sw.enfants.every((n) => n.type !== 'port'), 'aucun port fabriqué sans télémétrie');
 });
 
 test('première vue, cache partagé, alertes et préférences persistent entre deux instances', async (t) => {

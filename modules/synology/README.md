@@ -1,6 +1,6 @@
 # Module Synology
 
-Application privée indépendante pour consulter le DS1813+ depuis le portail.
+Application privée indépendante pour consulter un NAS Synology depuis le portail.
 
 ## Contrat
 

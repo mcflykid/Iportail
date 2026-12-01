@@ -9,8 +9,8 @@ const FICHIERS_TV = /^\/assets\/icons-v2\/divers\/tv(?:-sombre)?(?:-180)?\.png$/
 // Apps natives et système dont la tuile est un PNG de la famille iPortail : identifiant → dossier de assets/icons-v2.
 // Chacune a ses quatre fichiers (clair/sombre, 1024 et 180). Sans image chargée, le tracé SVG de la tuile reste affiché.
 export const ICONES_SYSTEME = Object.freeze({
-  reglages: 'systeme', bibliotheque: 'systeme', fichiers: 'systeme', maison: 'systeme', actualites: 'systeme',
-  freebox: 'apps', synology: 'apps', hp: 'apps',
+  reglages: 'systeme', bibliotheque: 'systeme', fichiers: 'systeme', maison: 'systeme', actualites: 'systeme', calendrier: 'systeme',
+  freebox: 'apps', synology: 'apps', hp: 'apps', guide: 'apps',
   appletv: 'apps', atelier3d: 'apps', playstation: 'apps', serveur: 'apps', xbox: 'apps', meteo: 'apps', horloge: 'apps',
 });
 
@@ -38,28 +38,82 @@ export const ICONES_APPS = Object.freeze({
   hp: ['HP DeskJet', 'hp.svg'],
   netgear: ['NetGear', 'netgear.svg'],
   dockhand: ['Dockhand', 'dockhand.svg'],
+  'adguard-home': ['AdGuard Home', 'adguard-home.svg'],
+  'audiobookshelf': ['Audiobookshelf', 'audiobookshelf.svg'],
+  'bazarr': ['Bazarr', 'bazarr.svg'],
+  'beszel': ['Beszel', 'beszel.svg'],
+  'cloudflared': ['Cloudflare Tunnel', 'cloudflared.svg'],
+  'emby': ['Emby', 'emby.svg'],
+  'filebrowser': ['File Browser', 'filebrowser.svg'],
+  'freshrss': ['FreshRSS', 'freshrss.svg'],
+  'frigate': ['Frigate', 'frigate.svg'],
+  'gluetun': ['Gluetun', 'gluetun.svg'],
+  'gotify': ['Gotify', 'gotify.png'],
+  'grafana': ['Grafana', 'grafana.svg'],
+  'healthchecks': ['Healthchecks', 'healthchecks.svg'],
+  'immich': ['Immich', 'immich.svg'],
+  'jellyfin': ['Jellyfin', 'jellyfin.svg'],
+  'komga': ['Komga', 'komga.svg'],
+  'lidarr': ['Lidarr', 'lidarr.svg'],
+  'nextcloud': ['Nextcloud', 'nextcloud.svg'],
+  'nginx-proxy-manager': ['NGINX Proxy Manager', 'nginx-proxy-manager.svg'],
+  'octoprint': ['OctoPrint', 'octoprint.svg'],
+  'pihole': ['Pi-hole', 'pihole.svg'],
+  'portainer': ['Portainer', 'portainer.svg'],
+  'prometheus': ['Prometheus', 'prometheus.svg'],
+  'proxmox': ['Proxmox', 'proxmox.svg'],
+  'speedtest': ['Speedtest', 'speedtest.png'],
+  'syncthing': ['Syncthing', 'syncthing.svg'],
+  'traefik': ['Traefik', 'traefik.svg'],
+  'uptimekuma': ['Uptime Kuma', 'uptimekuma.svg'],
 });
 
 export const choixIconesGenerees = Object.entries(ICONES_APPS)
+  .filter(([id]) => id !== 'gluetun')
   .map(([id, [nom]]) => ({ chemin: dossierApps + id + '.png', nom, groupe: 'Apps' }));
-const choixParChemin = new Map(Object.keys(ICONES_APPS).map((id) => [dossierApps + id + '.png', id]));
+const variantesApps = new Map(Object.keys(ICONES_APPS).flatMap((id) => ['', '-180', '-sombre', '-sombre-180'].map(
+  (suffixe) => [dossierApps + id + suffixe + '.png', id],
+)));
 
-// Seul l’alias Jellyseerr n’a pas de fichier dans assets/icons :
-// une disposition qui les cite sous un autre identifiant afficherait une image cassée. Aucun choix valide
-// de l’utilisateur ne porte sur un fichier absent, donc l’alias est résolu par son chemin, quel que soit l’identifiant.
-const aliasVersId = new Map(Object.entries(ICONES_APPS).filter(([id]) => id === 'seerr').flatMap(([id, [, , ...alias]]) =>
-  alias.flatMap((nom) => [[dossierAncien + nom, id], ['/assets/icons-v2/' + nom, id]])));
+// Les anciens chemins sans fichier doivent fonctionner même pour un raccourci renommé.
+const aliasVersId = new Map(['jellyseerr.svg', 'homeassistant.svg'].flatMap((nom) => {
+  const id = nom === 'jellyseerr.svg' ? 'seerr' : 'homeassistant';
+  return [[dossierAncien + nom, id], ['/assets/icons-v2/' + nom, id]];
+}));
 
-// Kavita et Seerr ont été redessinés : leur repli est le grand PNG original, jamais l’ancien logo.
+// Les anciens raccourcis de Kavita et Seerr gardent le grand PNG comme repli connu.
 const REDESSINEES = new Set(['kavita', 'seerr']);
 const repli = (id, ancien) => (REDESSINEES.has(id) ? dossierApps + id + '.png' : ancien);
+
+const DOSSIERS = 'bleu|gris|jaune|orange|rose|rouge|vert|violet';
+const FAMILLES = 'appareils|automatisation|maison|medias|serveur|utilitaires';
+const FICHIER_DOSSIER = new RegExp(`^/assets/icons-v2/dossiers/(${DOSSIERS})(?:-sombre)?(?:-180)?\\.(?:svg|png)$`);
+const FICHIER_FAMILLE = new RegExp(`^/assets/icons-v2/familles/(${FAMILLES})(?:-sombre)?(?:-180)?\\.(?:svg|png)$`);
+const FICHIER_DIVERS = /^\/assets\/(?:icons|icons-v2)(?:\/divers)?\/(hue|imprimante|prive-camera|portail)(?:-sombre)?(?:-180)?\.(?:svg|png)$/;
+
+function varianteNavigation(chemin) {
+  const dossier = FICHIER_DOSSIER.exec(chemin);
+  const famille = FICHIER_FAMILLE.exec(chemin);
+  const divers = FICHIER_DIVERS.exec(chemin);
+  if (dossier || famille) {
+    const base = `/assets/icons-v2/${dossier ? 'dossiers' : 'familles'}/${(dossier || famille)[1]}`;
+    return { base, secours: base + '.svg' };
+  }
+  if (divers) {
+    const id = divers[1];
+    return { base: '/assets/icons-v2/divers/' + id, secours: '/assets/icons-v2/' + id + (id === 'portail' ? '.png' : '.svg') };
+  }
+  return null;
+}
 
 function varianteApp(chemin, id, catalogue = false) {
   // Les quatre fichiers de TV sont la même icône : un ancien chemin vers un format ou un thème suit le thème courant.
   if (typeof chemin === 'string' && FICHIERS_TV.test(chemin)) return { base: baseTV, secours: ICONE_TV };
+  const navigation = typeof chemin === 'string' && varianteNavigation(chemin);
+  if (navigation) return { ...navigation, secoursDirect: true };
   const alias = aliasVersId.get(chemin);
   if (alias) return { base: dossierApps + alias, secours: repli(alias, dossierAncien + ICONES_APPS[alias][1]) };
-  const choisie = choixParChemin.get(chemin);
+  const choisie = variantesApps.get(chemin);
   if (choisie) return { base: dossierApps + choisie, secours: repli(choisie, dossierAncien + ICONES_APPS[choisie][1]) };
   if (!Object.hasOwn(ICONES_APPS, id)) return null;
   const [, ...anciens] = ICONES_APPS[id];
@@ -95,15 +149,20 @@ export function imageIconeApp(chemin, attributs = {}, { id, catalogue, surVarian
   }
 
   let demandee;
+  let replis = [];
   image.addEventListener('error', () => {
-    if (image.getAttribute('src') !== demandee) return;
-    surVariante?.(variante.base === baseTV, image);
-    image.src = variante.secours;
+    const secours = replis.shift();
+    if (!secours) return;
+    surVariante?.(secours.startsWith(variante.base) || variante.base === baseTV, image);
+    image.src = secours;
   });
   const afficher = (sombre) => {
     const src = petitFormat(variante.base, sombre);
     if (src === demandee) return;
     demandee = src;
+    const grand = variante.base + (sombre ? '-sombre' : '') + '.png';
+    replis = variante.secoursDirect ? [variante.secours]
+      : [...new Set([grand, variante.secours, dossierAncien + 'portail.png'])];
     surVariante?.(true, image);
     image.src = src;
   };

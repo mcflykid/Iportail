@@ -127,7 +127,7 @@ test('le bilan part à l’heure réglée, et un changement d’heure s’appliq
   assert.match(bilans[0].contenu, /2026-11-25 07:30/);
   assert.ok(bilans[0].image && bilans[0].image.length > 5000 && bilans[0].image.length <= 2 * 1024 * 1024);
   assert.deepEqual([...bilans[0].image.subarray(1, 4)], [80, 78, 71]);
-  assert.match(envois.find((e) => e.salon === NAS).contenu, /^Bilan DS1813\+ · 2026-11-25 07:30\nVolume · 25 %/);
+  assert.match(envois.find((e) => e.salon === NAS).contenu, /^Bilan Synology · 2026-11-25 07:30\nVolume · 25 %/);
   // Même jour : l’heure change, le bilan du matin ne repart pas.
   reglages(app, (r) => { r.bilans.matin.heure = '07:40'; });
   await avancer(paris('2026-11-25T07:50:00'));

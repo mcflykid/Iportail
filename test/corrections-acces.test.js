@@ -42,7 +42,12 @@ test('Boutique : une clé faite d’espaces ne contourne pas la ressaisie des se
 test('Réglages : changer l’origine d’un service exige de ressaisir ses secrets (coffre ou .env)', async (t) => {
   const dossier = await dossierTemporaire(t);
   const coffre = creerCoffre({ dossier, env: {} });
-  const env = { PLEX_URL: 'http://plex:32400', PLEX_TOKEN: CLE };
+  const env = {
+    PLEX_URL: 'http://plex:32400', PLEX_TOKEN: CLE,
+    PLEX_URL_ORIGINES: 'https://plex.example,https://attaquant.example',
+    QBITTORRENT_URL_ORIGINES: 'http://qbittorrent:8080,https://attaquant.example',
+    SONARR_URL_ORIGINES: 'http://sonarr:8989',
+  };
   const acces = creerAcces({ coffre, env });
   // Clé venue du .env : refus si elle n'est pas ressaisie (ni avec des espaces, ni en la « supprimant »).
   assert.throws(() => acces.ecrire('plex', { url: 'https://attaquant.example' }), { statut: 400 });
@@ -73,11 +78,25 @@ test('Réglages : une clé d’appairage (Hue) est effacée quand l’origine ch
   const coffre = creerCoffre({ dossier, env: {} });
   coffre.ecrire('HUE_URL', 'http://192.168.1.20');
   coffre.ecrire('HUE_APP_KEY', 'fictif-75');
-  const acces = creerAcces({ coffre, env: {} });
+  const env = { HUE_URL_ORIGINES: 'http://192.168.1.20,https://attaquant.example,https://encore-autre.example' };
+  const acces = creerAcces({ coffre, env });
   acces.ecrire('hue', { url: 'http://192.168.1.20/' });          // même origine : la clé reste
   assert.ok(coffre.existe('HUE_APP_KEY'));
   acces.ecrire('hue', { url: 'https://attaquant.example' });
   assert.equal(coffre.existe('HUE_APP_KEY'), false, 'il faudra réappairer le pont');
-  const accesEnv = creerAcces({ coffre, env: { HUE_APP_KEY: 'fictif-81' } });
+  const accesEnv = creerAcces({ coffre, env: { ...env, HUE_APP_KEY: 'fictif-81' } });
   assert.throws(() => accesEnv.ecrire('hue', { url: 'https://encore-autre.example' }), { statut: 400 });
+});
+
+test('Réglages : les origines des services dépendent de la configuration du serveur', async t => {
+  const dossier = await dossierTemporaire(t);
+  const coffre = creerCoffre({ dossier, env: {} });
+  const acces = creerAcces({ coffre, env: {
+    SONARR_URL: 'http://sonarr.exemple.test:8989',
+    RADARR_URL: 'https://radarr.exemple.test',
+  } });
+  assert.throws(() => acces.ecrire('sonarr', { url: 'https://radarr.exemple.test' }), { statut: 400 });
+  assert.equal(coffre.lire('SONARR_URL'), undefined);
+  acces.ecrire('sonarr', { url: 'http://sonarr.exemple.test:8989/service' });
+  assert.equal(coffre.lire('SONARR_URL'), 'http://sonarr.exemple.test:8989/service');
 });

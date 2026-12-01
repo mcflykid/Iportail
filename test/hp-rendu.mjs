@@ -12,7 +12,7 @@ const { chromium } = await import(process.env.PLAYWRIGHT_MODULE);
 const racine = new URL('../distribution/hp/portail/', import.meta.url);
 const js = await readFile(new URL('hp.js', racine), 'utf8');
 const css = await readFile(new URL('hp.css', racine), 'utf8');
-const donnees = { valeurs: [{ libelle: 'État', valeur: 'Prête' }, { libelle: 'Encre N.', valeur: 87 },
+const donnees = { valeurs: [{ libelle: 'Modèle', valeur: 'Laser Quartz 42' }, { libelle: 'État', valeur: 'Prête' }, { libelle: 'Encre N.', valeur: 87 },
   { libelle: 'Encre coul', valeur: 52 }, { libelle: 'Connexion', valeur: 'En ligne' },
   { libelle: 'Impressions', valeur: 142 }, { libelle: 'Bac', valeur: 'Papier chargé' }], demo: false };
 let horsLigne = false;
@@ -57,6 +57,7 @@ try {
     const dialogue = page.locator('.hp-fenetre');
     await dialogue.waitFor({ state: 'visible' });
     await page.getByText('87 %', { exact: true }).waitFor();
+    assert.equal(await dialogue.getByRole('heading', { level: 1 }).textContent(), 'Laser Quartz 42');
     const dashboard = dialogue.getByRole('link', { name: 'Ouvrir le tableau de bord' });
     assert.equal(await dashboard.getAttribute('target'), '_blank');
     assert.equal(await dashboard.getAttribute('href'), '/admin/api/prive/hp/dashboard');

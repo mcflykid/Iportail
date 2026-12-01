@@ -22,5 +22,5 @@ export { creerBoutique } from './boutique.js';
 export { creerCycleSupervision, creerNotifieur, destinationsSupervision } from '../notifications.js';
 export { creerLecteurMachines } from '../supervision/machines.js';
 export { creerCoffre } from './coffre.js';
-export { creerAcces, ACCES, VARIABLES_SALONS_DISCORD } from './acces.js';
+export { creerAcces, creerEnvironnementPrive, ACCES, VARIABLES_SALONS_DISCORD } from './acces.js';
 export { avecAppsServices } from './apps-services.js';

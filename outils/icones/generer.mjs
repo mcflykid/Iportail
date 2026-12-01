@@ -3,11 +3,17 @@
 //         node outils/icones/generer.mjs --svg    (écrit seulement les SVG dans un dossier temporaire, sans Chromium)
 // Chromium : variable CHROMIUM, sinon le Chromium de Playwright trouvé dans ~/Library/Caches/ms-playwright ou ~/.cache/ms-playwright.
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ICONES, construireSVG } from './famille.mjs';
+
+const sourcesNatives = new URL('./sources-natives/', import.meta.url);
+const natives = Object.fromEntries(readdirSync(sourcesNatives).filter((nom) => nom.endsWith('-clair.svg')).map((nom) => {
+  const id = nom.slice(0, -'-clair.svg'.length);
+  return [id, ['actualites', 'calendrier', 'fichiers', 'maison', 'reglages'].includes(id) ? 'systeme' : 'apps'];
+}));
 
 const racine = fileURLToPath(new URL('../../assets/icons-v2/', import.meta.url));
 
@@ -29,8 +35,8 @@ function trouverChromium() {
 const args = process.argv.slice(2);
 const seulementSVG = args.includes('--svg');
 const ids = args.filter((a) => !a.startsWith('--'));
-for (const id of ids) if (!ICONES[id]) throw new Error('Icône inconnue : ' + id);
-const cibles = ids.length ? ids : Object.keys(ICONES);
+for (const id of ids) if (!Object.hasOwn(ICONES, id) && !Object.hasOwn(natives, id)) throw new Error('Icône inconnue : ' + id);
+const cibles = ids.length ? ids : new Set([...Object.keys(ICONES), ...Object.keys(natives)]);
 
 const travail = mkdtempSync(join(tmpdir(), 'iportail-icones-'));
 const chromium = seulementSVG ? null : trouverChromium();
@@ -39,9 +45,13 @@ for (const id of cibles) {
     for (const taille of [1024, 180]) {
       const nom = id + (sombre ? '-sombre' : '') + (taille === 180 ? '-180' : '');
       const svg = join(travail, nom + '.svg');
-      writeFileSync(svg, construireSVG(id, sombre, taille));
+      const source = natives[id]
+        ? readFileSync(new URL(id + (sombre ? '-sombre' : '-clair') + '.svg', sourcesNatives), 'utf8')
+          .replace('width="1024" height="1024"', `width="${taille}" height="${taille}"`)
+        : construireSVG(id, sombre, taille);
+      writeFileSync(svg, source);
       if (seulementSVG) continue;
-      const dossier = join(racine, ICONES[id].dossier);
+      const dossier = join(racine, natives[id] ?? ICONES[id].dossier);
       mkdirSync(dossier, { recursive: true });
       const sortie = join(dossier, nom + '.png');
       // Page minimale : le SVG occupe tout le cadre, sans marge ni mise à l’échelle de l’écran.

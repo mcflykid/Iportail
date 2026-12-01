@@ -1,10 +1,11 @@
+import { baieSynologyValide, MAX_BAIES_SYNOLOGY } from '../sources/disques.js';
 import { detailConteneurs, messageNotification } from './centre-notifications.js';
 
 // Les noms Docker validés ne servent qu’au texte de l’alerte privée, sans être enregistrés comme mesures.
 // Les textes viennent de la table des notifications précises (une seule table pour le Centre et Discord).
 const NOMBRE = (v) => typeof v === 'number' && Number.isFinite(v) ? v : null;
 
-export function issuesDepuisMesures(mesures, estActif = () => false, conteneursEnDefaut = []) {
+export function issuesDepuisMesures(mesures, estActif = () => false, conteneursEnDefaut = [], disquesAttendus) {
   const issues = [];
   // Ajoute l’issue avec ses deux variantes (incident, retour) et le détail validé qui dit « où ».
   const pousser = (nom, famille, presente, [debut, fin], detail = null) => {
@@ -54,14 +55,14 @@ export function issuesDepuisMesures(mesures, estActif = () => false, conteneursE
   }
 
   drapeau('synology:indisponible', 'synology', mesures.nas_indisponible, ['mesures-absentes', 'mesures-revenues']);
-  for (let baie = 1; baie <= 8; baie++) {
+  for (let baie = 1; baie <= MAX_BAIES_SYNOLOGY; baie++) {
     seuil(`synology:baie:${baie}:temperature`, 'synology', mesures[`nas_t_${baie}`], 55, 52,
       ['baie-chaude', 'baie-refroidie'], String(baie));
     drapeau(`synology:baie:${baie}:disque`, 'synology', mesures[`nas_disk_${baie}`], ['disque-defaut', 'disque-retabli'], String(baie));
   }
   const nombreBaies = NOMBRE(mesures.nas_count);
-  if (Number.isInteger(nombreBaies) && nombreBaies >= 0 && nombreBaies <= 8) {
-    pousser('synology:inventaire', 'synology', nombreBaies < 8, ['disques-manquants', 'disques-revenus'], String(nombreBaies));
+  if (baieSynologyValide(disquesAttendus) && Number.isInteger(nombreBaies) && nombreBaies >= 0) {
+    pousser('synology:inventaire', 'synology', nombreBaies < disquesAttendus, ['disques-manquants', 'disques-revenus'], String(nombreBaies));
   }
   drapeau('synology:raid', 'synology', mesures.nas_raid, ['stockage-degrade', 'stockage-retabli']);
   drapeau('synology:maj', 'synology', mesures.nas_maj, ['dsm-disponible', 'dsm-a-jour']);
