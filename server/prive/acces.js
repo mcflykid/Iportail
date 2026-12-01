@@ -21,6 +21,7 @@ export const ACCES = Object.freeze({
   kavita: [url('KAVITA_URL'), secret('cle', 'Clé d’API', 'KAVITA_KEY')],
   tautulli: [url('TAUTULLI_URL'), secret('cle', 'Clé d’API', 'TAUTULLI_API_KEY')],
   gluetun: [url('GLUETUN_URL'), secret('cle', 'Clé d’API', 'GLUETUN_API_KEY')],
+  airvpn: [{ ...secret('cle', 'Clé d’API AirVPN', 'AIRVPN_API_KEY'), revelable: false, coffreSeulement: true, longueurMax: 256 }],
   qbittorrent: [url('QBITTORRENT_URL'), secret('utilisateur', 'Utilisateur', 'QBITTORRENT_USERNAME'), secret('motdepasse', 'Mot de passe', 'QBITTORRENT_PASSWORD')],
   prowlarr: [url('PROWLARR_URL'), secret('cle', 'Clé d’API', 'PROWLARR_API_KEY')],
   sonarr: [url('SONARR_URL'), secret('cle', 'Clé d’API', 'SONARR_API_KEY')],
@@ -107,13 +108,14 @@ export function creerAcces({ coffre, env = process.env }) {
   const secretPresent = (variable) => coffre.existe(variable) || Boolean(env[variable] || env[variable + '_FILE'] || env.SECRETS_PRIVE_DIR);
   const etatChamp = (c) => {
     const dansCoffre = coffre.existe(c.variable);
-    const serveur = Boolean(env[c.variable] || env[c.variable + '_FILE']);
+    const serveur = !c.coffreSeulement && Boolean(env[c.variable] || env[c.variable + '_FILE']);
     return {
       id: c.id, libelle: c.libelle, secret: c.secret,
       ...(c.choix ? { choix: c.choix } : {}),
       ...(c.cablage ? { cablage: true } : {}),
       ...(c.facultatif ? { facultatif: true } : {}),
       ...(c.longueurMax ? { longueurMax: c.longueurMax } : {}),
+      ...(c.revelable === false ? { revelable: false } : {}),
       etat: dansCoffre ? 'coffre' : serveur ? 'serveur' : 'absent',
       ...(c.secret ? {} : { valeur: environnement[c.variable] ?? '' }),
     };
@@ -156,6 +158,7 @@ export function creerAcces({ coffre, env = process.env }) {
         if (d.variable === 'ENEDIS_HEURES_CREUSES' && !heuresCreusesValides(valeur.trim())) throw Object.assign(new Error('Heures creuses invalides (ex. 22:00-06:00).'), { statut: 400 });
         if (d.variable === 'PSN_NPSSO' && !/^[A-Za-z0-9_-]{64}$/.test(valeur.trim())) throw Object.assign(new Error('Le jeton NPSSO doit contenir 64 caractères.'), { statut: 400 });
         let v = valeur.trim();
+        if (d.variable === 'AIRVPN_API_KEY' && !/^[!-~]{1,256}$/.test(v)) throw refus('Clé AirVPN invalide.');
         if (d.id === 'ports-agregation') {
           const numeros = lirePortsAgregation(v);
           if (!numeros.length) throw refus('Indiquez deux ports distincts de 1 à 8, séparés par une virgule.');

@@ -1409,6 +1409,7 @@ export function creerApplication(opts = {}) {
       if (!acces) return repondreErreur(res, 404);
       const services = acces.etat();
       if (!sessionReelle) services.freebox = services.freebox.filter(c => !c.cablage);
+      if (!sessionReelle || !modules.has('airvpn')) delete services.airvpn;
       return repondreJson(res, 200, { services }, { 'Cache-Control': 'no-store' });
     }
     if (actionCoffre && req.method === 'POST') {
@@ -1452,7 +1453,8 @@ export function creerApplication(opts = {}) {
     if (revelerAcces && req.method === 'POST') {
       if (!sessionReelle) return repondreErreur(res, 401);
       if (!acces || !Object.hasOwn(ACCES, revelerAcces[1])) return repondreErreur(res, 404);
-      const valeurs = Object.fromEntries(ACCES[revelerAcces[1]].filter((d) => d.secret)
+      if (revelerAcces[1] === 'airvpn' && !modules.has('airvpn')) return repondreErreur(res, 404);
+      const valeurs = Object.fromEntries(ACCES[revelerAcces[1]].filter((d) => d.secret && d.revelable !== false)
         .map((d) => [d.id, acces.reveler(revelerAcces[1], d.id)]).filter(([, v]) => v));
       if (Object.keys(valeurs).length) journal('[admin] clés du service « ' + revelerAcces[1] + ' » affichées depuis ' + ipComplete);
       return repondreJson(res, 200, { valeurs }, { 'Cache-Control': 'no-store' });
@@ -1460,6 +1462,10 @@ export function creerApplication(opts = {}) {
     const accesService = /^\/admin\/api\/prive\/acces\/([a-z]+)$/.exec(chemin);
     if (accesService && req.method === 'POST') {
       if (!acces) return repondreErreur(res, 404);
+      if (accesService[1] === 'airvpn') {
+        if (!modules.has('airvpn')) return repondreErreur(res, 404);
+        if (!sessionReelle) return repondreErreur(res, 401);
+      }
       const lim = limiteurConnexion.verifier('k:' + ip);
       if (!lim.ok) return repondreErreur(res, 429);
       const c = await lireJson(req, accesService[1] === 'xbox' ? 20 * 1024 : 8192);
