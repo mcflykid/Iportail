@@ -60,7 +60,8 @@ function rubriques(nom, { resume = {}, details = {}, appareil = {} }) {
         ...sondes.map(m => [m.libelle, valeur(m.valeur, m.unite ? ' ' + m.unite : '')]),
       ]),
       tableau('Points d’accès Wi-Fi', bornes, [['numero', 'Borne'], ['bande', 'Bande (GHz)'], ['total', 'Appareils']], 'Aucun point d’accès disponible.'),
-      tableau('Ports Ethernet', resume.ports, [['numero', 'Port'], ['lien', 'Lien'], ['vitesse', 'Vitesse']], 'Aucune information de port disponible.'),
+      tableau('Ports Ethernet', resume.ports?.map(p => ({ ...p, lien: p.lien === true ? 'Connecté' : p.lien === false ? 'Déconnecté' : 'Non relevé' })),
+        [['numero', 'Port'], ['lien', 'État'], ['vitesse', 'Vitesse']], 'Aucune information de port disponible.'),
       tableau('Appels récents', resume.appels ?? details.appels, appels, 'Aucun appel récent disponible.'),
     ];
   }
@@ -245,6 +246,9 @@ export async function ouvrirFreebox({ autorise = () => document.body.classList.c
     for (const [libelle, bouton] of boutons) {
       const actif = libelle === nom;
       bouton.setAttribute('aria-selected', String(actif)); bouton.tabIndex = actif ? 0 : -1;
+    }
+    if (navigation.scrollWidth > navigation.clientWidth) {
+      boutons.get(nom)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
     rendre(); contenu.setAttribute('aria-busy', 'false');
   }

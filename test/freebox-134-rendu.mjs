@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { creerApplication } from './serveur-fixture.mjs';
 import { creerSourcesPrivees } from '../server/prive/sources/index.js';
-import { reseauSimule } from './reseau-126-fixture.mjs';
+import { cablageSimule } from './reseau-126-fixture.mjs';
 
 // Recette manuelle : ignorée par `npm test` (il faut un navigateur Chromium).
 if (!process.env.CHROMIUM_BIN && !process.env.PLAYWRIGHT_MODULE) process.exit(0);
@@ -19,8 +19,10 @@ const dossier = await mkdtemp(join(tmpdir(), 'freebox-134-'));
 const captures = process.argv[2];
 if (captures) await mkdir(captures, { recursive: true });
 const origine = 'http://localhost:8081', publicOrigine = 'http://localhost:8080';
-const env = { DEV: '1', EXIGER_2FA: '0', FREEBOX_URL: 'http://192.168.99.254', FREEBOX_APP_TOKEN: 'jeton-fictif' };
-const simulation = reseauSimule();
+const env = { DEV: '1', EXIGER_2FA: '0', FREEBOX_URL: 'http://192.168.99.254', FREEBOX_APP_TOKEN: 'jeton-fictif',
+  NETGEAR_PORT_AMONT_FREEBOX: '4', RESEAU_FILAIRES_VIA_NETGEAR: '1',
+  SYNOLOGY_URL: 'https://192.168.99.61:5001', SYNOLOGY_USERNAME: 'compte-fictif', SYNOLOGY_PASSWORD: 'mot-de-passe-fictif' };
+const simulation = cablageSimule();
 const donnees = JSON.parse(await readFile(new URL('./exemples/catalogue.json', import.meta.url), 'utf8'));
 donnees.reglages.apparence = 'automatique';
 donnees.reglages.apparenceAuto = { mode: 'systeme' };
@@ -51,7 +53,7 @@ const donneesBox = {
   'storage/disk/': [{ temperature: 38, partitions: [{ total_bytes: 1e12, free_bytes: 6e11 }] }],
   'rrd/': { data: [600, 250, 60].map((delta) => ({ time: maintenant - delta, rate_down: 1_000_000, rate_up: 100_000 })) },
   'wifi/ap/': [{ id: 0, config: { band: '5g' } }, { id: 1, config: { band: '6g' } }],
-  'wifi/ap/0/stations/': [{ ...simulation.stations[1], hostname: 'Tablette', signal: -52 }],
+  'wifi/ap/0/stations/': [{ ...simulation.stations[0], hostname: 'Tablette', signal: -52 }],
   'wifi/ap/1/stations/': [],
   'connection/ftth/': { sfp_present: true, sfp_has_signal: false, sfp_pwr_rx: -1810, sfp_pwr_tx: 181 },
   'dhcp/config/': { enabled: true, ip_range_start: '192.168.99.10', ip_range_end: '192.168.99.50' },
@@ -60,6 +62,12 @@ const donneesBox = {
   'player/1/api/v6/status/': { power_state: 'running', foreground_app: { package: 'fr.freebox.tv' }, volume: 36 },
 };
 const sources = creerSourcesPrivees({ env, appelerHttp: async (url, options) => {
+  if (url.origin === env.SYNOLOGY_URL) {
+    if (url.pathname === '/webapi/auth.cgi') return Response.json({ success: true, data: { sid: 'sid-fictif' } });
+    if (url.searchParams.get('api') === 'SYNO.DSM.Network') return Response.json({ success: true, data: { interfaces:
+      simulation.interfacesNas.map(i => ({ id: i.identifiant, mac: i.mac, ip: [{ address: i.ip }] })) } });
+    return new Response(null, { status: 404 });
+  }
   assert.equal(url.origin, env.FREEBOX_URL);
   assert.equal(options.redirect, 'manual');
   const chemin = url.pathname.slice('/api/v8/'.length);
@@ -91,7 +99,14 @@ try {
         page.on('console', (m) => {
           if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) erreurs.push(m.text());
         });
-        page.on('requestfailed', (r) => echecs.push(new URL(r.url()).pathname + ' ' + r.failure()?.errorText));
+        page.on('requestfailed', (r) => {
+          const chemin = new URL(r.url()).pathname;
+          const erreur = r.failure()?.errorText;
+          // Un changement de page peut annuler une lecture répétée. Les mêmes routes sont contrôlées
+          // explicitement plus bas sur l’écran qui les utilise.
+          if (erreur === 'net::ERR_ABORTED' && /^\/admin\/api\/prive\/(?:freebox\/(?:details|droits)|serveur\/freebox)$/.test(chemin)) return;
+          echecs.push(chemin + ' ' + erreur);
+        });
         await page.route('**/*', async (route) => {
           const req = route.request(), url = new URL(req.url());
           if (![origine, publicOrigine].includes(url.origin)) return route.abort();
@@ -117,15 +132,18 @@ try {
         }
         await page.goto(origine);
         assert.equal(await page.evaluate(async () => (await fetch('/admin/api/prive/freebox/details')).status), 401);
-        assert.equal(await page.evaluate(async (c) => (await fetch('/admin/api/connexion', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(c),
-        })).status, compte), 200);
+        // La connexion elle-même est couverte par les tests d’authentification.
+        await contexte.addCookies([{ name: app.auth.nomCookie, value: app.auth.creerSession().jeton, url: origine }]);
         await page.evaluate(() => sessionStorage.setItem('nexus-privees', '1'));
         await page.goto(origine);
-        await page.locator('body.session-ouverte').waitFor();
+        await page.locator('body.session-ouverte').waitFor().catch(e => {
+          throw new Error([e.message, ...erreurs, ...echecs].join('\n'));
+        });
         assert.equal(await page.locator('body').evaluate((b) => b.classList.contains('sombre')), colorScheme === 'dark');
         await page.locator('#points button.point:not(.nouvelle)').nth(1).click();
-        for (const [variante, contenu] of [['freebox-debits', 'Fibre'], ['freebox-thermique', '4.9.1'],
+        assert.deepEqual(await page.evaluate(async () => Promise.all(['serveur/freebox', 'freebox/details'].map(async chemin =>
+          (await fetch('/admin/api/prive/' + chemin)).status))), [200, 200]);
+        for (const [variante, contenu] of [['freebox-debits', 'Fibre'], ['freebox-thermique', 'Températures'],
           ['freebox-stockage', 'Manqué · C. F. · •••• 78'], ['freebox-appareils', 'Wi-Fi 6 GHz · borne 2']]) {
           const carte = page.locator('.serveur-variante[data-variante="' + variante + '"]');
           await carte.getByText(contenu, { exact: true }).waitFor();
@@ -134,9 +152,12 @@ try {
         }
         await capturer('widgets');
         const appareils = page.locator('.serveur-variante[data-variante="freebox-appareils"]');
+        const nbAppareils = simulation.hotes.length - 1;
+        const enLigne = appareils.locator('.serveur-bloc').filter({ hasText: 'En ligne' }).first();
+        await enLigne.getByText(String(nbAppareils), { exact: true }).waitFor();
         await appareils.getByText('Allumé', { exact: true }).scrollIntoViewIfNeeded();
         assert.equal(await appareils.getByText('fr.freebox.tv', { exact: true }).count(), 1);
-        assert.equal(await appareils.getByText('Port 1', { exact: true }).count(), 1);
+        assert.deepEqual(await appareils.getByText(/^Port \d$/).allTextContents(), ['Port 1', 'Port 2', 'Port 3', 'Port 4']);
         assert.deepEqual(await page.evaluate(async () => {
           const r = await fetch('/admin/api/prive/freebox/droits');
           return [r.status, r.headers.get('Cache-Control'), await r.json()];
@@ -144,10 +165,46 @@ try {
         const dock = page.locator('#dock [data-systeme="reglages"]');
         // La rubrique Réseau n’est plus dans Réglages : elle s’ouvre dans l’app Freebox (carte du réseau).
         await page.evaluate(() => dispatchEvent(new CustomEvent('ouvrir-freebox-reseau')));
-        await page.locator('.freebox-fenetre[open] .fbr-branche[data-segment="wifi"] .fbr-appareil').first().waitFor();
+        const fenetre = page.locator('.freebox-fenetre[open]');
+        await fenetre.locator('.fbr-branche[data-segment="wifi"] .fbr-appareil').first().waitFor();
+        assert.equal(await fenetre.evaluate(n => getComputedStyle(n).getPropertyValue('--fb-accent').trim()),
+          colorScheme === 'dark' ? '#ff9aa7' : '#af2436');
         assert.match(await page.locator('.fbr-carte').textContent(), /Port 1.*1000 Mbit\/s/);
         await capturer('reseau');
-        await page.getByRole('button', { name: 'Fiche Freebox' }).click();
+        const rubrique = async (nom) => {
+          const menu = page.getByRole('combobox', { name: 'Rubrique Freebox' });
+          if (await menu.isVisible()) await menu.selectOption(nom);
+          else await page.getByRole('tablist', { name: 'Sections Freebox' }).getByRole('tab', { name: nom }).click();
+        };
+        await rubrique('Aperçu');
+        if (!await page.getByRole('tab', { name: 'Ports Ethernet' }).isVisible()) {
+          await page.getByRole('button', { name: 'Vues suivantes' }).click();
+        }
+        await page.getByRole('tab', { name: 'Ports Ethernet' }).click();
+        await capturer('apercu-ports');
+        await rubrique('Réseau');
+        const carte = page.locator('.fbr-carte');
+        const ethernet = carte.locator('[data-segment="ethernet"]').filter({ hasText: 'Ethernet Freebox' });
+        assert.match(await ethernet.textContent(), /Ports 2 \+ 3 \(agrégation\)/);
+        assert.equal(await carte.getByRole('button', { name: /Stockage Atlas/ }).count(), 1);
+        assert.equal(await carte.getByRole('button', { name: /Interface Atlas/ }).count(), 0);
+        assert.doesNotMatch(await ethernet.textContent(), /Port 9/);
+        const brancheSwitch = ethernet.locator('[data-noeud="switch"]');
+        assert.match(await brancheSwitch.textContent(), /Poste Indigo/);
+        assert.match(await brancheSwitch.textContent(), /Console Ocre/);
+        if (width === 430) {
+          await brancheSwitch.getByRole('button', { name: /Console Ocre/ }).scrollIntoViewIfNeeded();
+          await capturer('reseau-switch');
+        }
+        assert.equal(await page.locator('.freebox-reseau-zone').evaluate(n => n.scrollWidth <= n.clientWidth + 1), true);
+        const nas = carte.getByRole('button', { name: /Stockage Atlas/ });
+        if (width === 430) await nas.tap();
+        else await nas.press('Enter');
+        assert.match(await page.locator('.fbr-fiche').textContent(), /Ports 2 \+ 3 \(agrégation\)/);
+        assert.equal(await page.locator('.fbr-retour').evaluate(n => n === document.activeElement), true);
+        await page.locator('.fbr-retour').press('Enter');
+        assert.equal(await nas.evaluate(n => n === document.activeElement), true);
+        await carte.getByRole('button', { name: 'Fiche Freebox' }).click();
         await page.locator('.fbr-fiche').waitFor();
         await capturer('details');
         await page.evaluate(() => document.querySelector('.freebox-fenetre[open]').close());
@@ -157,6 +214,9 @@ try {
         await page.locator('#ios-groupes [data-destination="conteneurs"]').click();
         await page.locator('#reglages [data-destination="conteneur-freebox"]').click();
         await page.getByText('Droit à accorder', { exact: true }).waitFor();
+        await page.getByText('Port Freebox du switch Netgear', { exact: true }).click();
+        await page.getByRole('combobox', { name: 'Port Freebox du switch Netgear' }).waitFor();
+        await page.getByRole('button', { name: 'Annuler', exact: true }).click();
         await capturer('droits');
         if (width === 1920 && colorScheme === 'light') {
           complement = false;

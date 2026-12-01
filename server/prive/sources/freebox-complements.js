@@ -25,8 +25,23 @@ export function systemeFreebox(r) {
   });
 }
 
+export function relevesPortsFreebox(r) {
+  const ports = new Map();
+  for (const p of listeFreebox(r, 12)) {
+    const id = typeof p.id === 'string' && /^[1-8]$/.test(p.id) ? Number(p.id) : p.id;
+    if (Number.isInteger(id) && id >= 1 && id <= 8 && !ports.has(id)) ports.set(id, { ...p, id });
+  }
+  return [...ports.values()].sort((a, b) => a.id - b.id);
+}
+
+export function lirePortsAgregation(v) {
+  if (typeof v !== 'string' || v.length > 16 || !/^\s*[1-8]\s*,\s*[1-8]\s*$/.test(v)) return [];
+  const numeros = v.split(',').map(Number).sort((a, b) => a - b);
+  return numeros[0] !== numeros[1] ? numeros : [];
+}
+
 export function portsFreebox(r) {
-  return listeFreebox(r, 12).filter((p) => idFreebox(p.id)).map((p) => champsFreebox({
+  return relevesPortsFreebox(r).map((p) => champsFreebox({
     numero: p.id, lien: p.link === 'up' || p.link === true ? true : p.link === 'down' || p.link === false ? false : null,
     vitesse: p.link === 'down' || p.link === false ? null : vitesse(p.speed),
   }));

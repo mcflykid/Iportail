@@ -12,7 +12,40 @@ import { creerLecteurInterfacesDsm } from '../server/prive/sources/synology-nati
 import { construireReseau, lirePortsNetgear } from '../server/prive/sources/reseau-topologie.js';
 import { creerInventaireReseau } from '../server/supervision/inventaire-reseau.js';
 import { creerCentreNotifications } from '../server/supervision/centre-notifications.js';
-import { hoteReseau, reseauSimule } from './reseau-126-fixture.mjs';
+import { cablageSimule, hoteReseau, reseauSimule } from './reseau-126-fixture.mjs';
+
+for (const options of [{}, { nombrePorts: 8, macPartagee: true }]) {
+  test(`agrégation du NAS et switch sur une box à ${options.nombrePorts ?? 4} ports`, () => {
+    const d = cablageSimule(options);
+    const resultat = construireReseau({ ...d, filairesViaNetgear: true });
+    const ethernet = resultat.arbre.enfants[0].enfants.find(n => n.id === 'ethernet');
+    const [lecteur, groupe, amont] = ethernet.enfants;
+    assert.equal(lecteur.enfants[0].nom, 'Lecteur Aurore');
+    assert.deepEqual(groupe.ports, [2, 3]);
+    assert.equal(groupe.enfants[0].nom, 'Stockage Atlas');
+    assert.equal(resultat.appareils.filter(a => a.type === 'nas').length, 1);
+    assert.equal(amont.id, 'box-4');
+    const switchLan = amont.enfants.find(n => n.id === 'netgear');
+    assert.equal(switchLan.enfants.find(n => n.id === 'netgear-5').enfants[0].nom, 'Imprimante Quartz');
+    assert.deepEqual(switchLan.enfants.filter(n => n.type !== 'port').map(n => n.nom), ['Poste Indigo', 'Console Ocre']);
+    assert.ok(switchLan.enfants.filter(n => n.type !== 'port').every(n => n.portBox === null && n.portSwitch === null));
+    assert.deepEqual(ethernet.enfants.flatMap(n => n.ports ?? [Number(n.id.slice(4))]),
+      Array.from({ length: options.nombrePorts ?? 4 }, (_, i) => i + 1));
+  });
+}
+
+test('les ports de l’agrégation peuvent être déclarés quand une adresse MAC est inconnue', () => {
+  const d = cablageSimule();
+  d.hotes[1].l3connectivities = [];
+  d.portsBox[2].mac_list = [];
+  d.hotes.splice(1, 1);
+  const { appareils } = construireReseau({ ...d, portsAgregationNas: '3,2' });
+  assert.deepEqual(appareils.find(a => a.nom === 'Stockage Atlas').portsBox, [2, 3]);
+  for (const portsAgregationNas of ['2,2', '2,8', '2,4', '2,3,4', 'autre']) {
+    const r = construireReseau({ ...d, portsAgregationNas });
+    assert.equal(r.appareils.find(a => a.nom === 'Stockage Atlas').portsBox, undefined);
+  }
+});
 
 const hote = (nom, fin, actif = true) => ({
   primary_name: nom, active: actif, l2ident: { id: '02:00:00:00:00:' + fin },
@@ -232,10 +265,30 @@ test('route réseau réservée à la vraie session, écritures sous CSRF et aucu
   }
   assert.equal((await req(app.admin, route)).status, 401);
   assert.equal((await req(app.publique, route)).status, 404);
+  const acces = '/admin/api/prive/acces/freebox';
+  const reglages = { champs: { 'port-netgear': '4', 'ports-agregation': ' 2, 3 ', 'filaires-netgear': '1' } };
+  assert.equal((await req(app.admin, acces, { 'x-csrf': 'essai' }, reglages)).status, 401);
   assert.equal(lectures, 0);
   const { jeton } = app.auth.creerSession();
   const headers = { cookie: app.auth.nomCookie + '=' + jeton };
   const { csrf } = app.auth.session({ headers });
+  assert.equal((await req(app.admin, acces, headers, reglages)).status, 403);
+  const protege = { ...headers, 'x-csrf': csrf };
+  const enregistrement = await req(app.admin, acces, protege, reglages);
+  assert.equal(enregistrement.status, 200);
+  assert.equal(enregistrement.headers.get('cache-control'), 'no-store');
+  const ids = Object.keys(reglages.champs);
+  const champs = (await enregistrement.json()).champs.filter(c => ids.includes(c.id));
+  assert.deepEqual(champs.map(c => [c.id, c.valeur, c.etat]), [
+    ['port-netgear', '4', 'coffre'], ['ports-agregation', '2,3', 'coffre'], ['filaires-netgear', '1', 'coffre'],
+  ]);
+  const lecture = await (await req(app.admin, '/admin/api/prive/acces', headers)).json();
+  assert.deepEqual(lecture.services.freebox.filter(c => ids.includes(c.id)), champs);
+  const sansSession = await req(app.admin, '/admin/api/prive/acces');
+  if (sansSession.ok) assert.ok(!(await sansSession.json()).services.freebox.some(c => ids.includes(c.id)));
+  for (const [id, valeur] of [['port-netgear', 'https://exemple.invalid'], ['ports-agregation', '2,2'], ['filaires-netgear', 'oui']]) {
+    assert.equal((await req(app.admin, acces, protege, { champs: { [id]: valeur } })).status, 400);
+  }
   assert.equal((await req(app.publique, route, headers)).status, 404);
   const res = await req(app.admin, route, headers);
   assert.equal(res.status, 200);

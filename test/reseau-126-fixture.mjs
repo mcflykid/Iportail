@@ -35,3 +35,30 @@ export function reseauSimule() {
     interfacesNas: [{ mac: mac(0), ip: '192.168.99.10', identifiant: 'bond0' }],
   };
 }
+
+export function cablageSimule({ nombrePorts = 4, macPartagee = false } = {}) {
+  const d = reseauSimule();
+  const nas = hoteReseau('Stockage Atlas', 61);
+  const carte = hoteReseau('Interface Atlas', 62, { l3connectivities: nas.l3connectivities });
+  const lecteur = hoteReseau('Lecteur Aurore', 63);
+  const switchLan = hoteReseau('Commutateur Boréal', 64, { vendor_name: 'Netgear' });
+  const presse = hoteReseau('Imprimante Quartz', 65);
+  const poste = hoteReseau('Poste Indigo', 66, { access: 'ethernet', switch_port: 9 });
+  const console = hoteReseau('Console Ocre', 67, { access: 'ethernet' });
+  const entree = (h) => ({ mac: h.l2ident.id, name: h.primary_name });
+  return {
+    ...d,
+    hotes: [nas, ...macPartagee ? [] : [carte], lecteur, switchLan, presse, poste, console, d.hotes[7]],
+    profils: [],
+    interfacesNas: [{ identifiant: 'bond0', mac: nas.l2ident.id, ip: nas.l3connectivities[0].addr }],
+    portsBox: [
+      { id: 1, mac_list: [entree(lecteur)] },
+      { id: 2, mac_list: [entree(nas)] },
+      { id: 3, mac_list: [entree(macPartagee ? nas : carte)] },
+      { id: 4, mac_list: [entree(switchLan), entree(presse)] },
+    ].map(p => ({ ...p, link: 'up', speed: 1000 }))
+      .concat(Array.from({ length: nombrePorts - 4 }, (_, i) => ({ id: i + 5, link: 'down' }))),
+    portsSwitch: [{ id: 5, link: 'up', speed: 100, mac_list: [entree(presse)] }],
+    stations: [d.stations[1]],
+  };
+}

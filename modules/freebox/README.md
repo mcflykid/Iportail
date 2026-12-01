@@ -16,6 +16,13 @@ Depuis la fusion de l’app Réseau, Freebox porte aussi la topologie (Ethernet,
 
 `ouvrirFreebox({ rubrique: 'Réseau' })` ouvre directement la rubrique. Les anciens placements « Réseau » (Dock, page, dossier), le widget réseau, le long appui Freebox, la recherche et les liens vers Réglages › Réseau y mènent ; voir `redirigerReseauHistorique` dans `web/public/modules-apps.js`. La disposition enregistrée n’est jamais réécrite.
 
-Quand le câblage a été vérifié, définir `NETGEAR_PORT_AMONT_FREEBOX` dans l’environnement du conteneur iPortail avec le numéro du port Ethernet **sur la Freebox**. Le réglage accepte un entier de 1 à 8, présent dans les ports remontés par la Freebox si cette liste est disponible. La valeur est facultative. Une valeur invalide est ignorée. Si la détection indique un port différent, le port déclaré détermine la branche. Les valeurs invalides et les conflits sont signalés dans le journal du serveur.
+Les trois réglages de câblage sont facultatifs. Ils se trouvent dans **Réglages → Conteneurs → Freebox → Accès à l’API** et sont enregistrés dans le coffre du volume de données (`/donnees` dans le conteneur). Les variables d’environnement ci-dessous servent de repli.
+
+- **Port Freebox du switch Netgear** (`NETGEAR_PORT_AMONT_FREEBOX`) désigne le port sur la Freebox. Le réglage accepte un entier de 1 à 8, présent dans les ports remontés par la Freebox si cette liste est disponible. Une valeur invalide est ignorée. Si la détection indique un port différent, le port déclaré détermine la branche. Les conflits sont signalés dans le journal du serveur.
+
+- **Autres appareils filaires derrière le Netgear** (`RESEAU_FILAIRES_VIA_NETGEAR=1`) convient aux réseaux où tous les appareils filaires qui ne figurent sur aucun port de la Freebox passent par le Netgear. Il faut que le switch soit détecté ou que son port amont soit déclaré. Les appareils dont le type de connexion est inconnu restent indéterminés. Le mode est désactivé par défaut.
+- **Ports Freebox du NAS agrégé** (`RESEAU_PORTS_AGREGATION_NAS`) accepte deux numéros de ports Freebox distincts, séparés par une virgule. Utiliser ce réglage si la Freebox n’apprend l’adresse MAC que sur un des liens. Il complète la détection lorsque DSM identifie une seule interface agrégée, que les ports figurent dans le relevé Ethernet et qu’ils ne comprennent pas le port amont du switch. Laisser vide pour la détection automatique.
+
+Dans l’interface, ouvrir **Freebox → Réseau** puis actualiser après 30 secondes si nécessaire. Si les variables d’environnement ont été modifiées, recréer le conteneur avec le même volume de données.
 
 Recette navigateur avec Playwright installé hors du dépôt. Indiquer son module dans `PLAYWRIGHT_MODULE` et, pour WebKit, définir `PLAYWRIGHT_ENGINE=webkit`. Lancer `node modules/freebox/tests/reseau-rendu.mjs <dossier-captures> dock|page|deux`.

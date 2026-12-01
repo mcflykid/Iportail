@@ -2,7 +2,7 @@ import { createHmac } from 'node:crypto';
 import { texteAppareil } from './appareils-riches.js';
 import {
   appelsFreebox, bandeFreebox, champsFreebox, dhcpFreebox, fibreFreebox, idFreebox, listeFreebox,
-  maisonFreebox, playerFreebox, portsFreebox, redirectionsFreebox, stationFreebox, systemeFreebox,
+  maisonFreebox, playerFreebox, portsFreebox, redirectionsFreebox, relevesPortsFreebox, stationFreebox, systemeFreebox,
 } from './freebox-complements.js';
 import { adresseNative, lireJsonNatif } from './natif-http.js';
 
@@ -270,15 +270,13 @@ export function creerLecteurFreeboxNatif(env, appeler = fetch) {
 
   async function lireTopologie() {
     const lireOuOmettre = (chemin) => lireChemin(chemin).catch(() => null);
-    const parId = (v, max) => (Array.isArray(v) ? v.slice(0, max) : [])
-      .filter((x) => Number.isInteger(x?.id) && x.id >= 0 && x.id <= 9999);
     const [hotes, connexion, ports, radios, version, lan] = await Promise.all([
       lireHotes(), lireOuOmettre('connection/'), optionnel('switch/status/').then(({ r }) => r), lireBornes(),
       lireJsonNatif(new URL('/api_version', base), {}, { appeler }).catch(() => null), lireOuOmettre('lan/config/'),
     ]);
     const [portsBox, stations, jeton] = await Promise.all([
-      Promise.all(parId(ports, 12).map(async (p) => {
-        if (p.link !== 'up') return p;
+      Promise.all(relevesPortsFreebox(ports).map(async (p) => {
+        if (p.link !== 'up' && p.link !== true) return p;
         const stats = await lireOuOmettre('switch/port/' + p.id + '/stats');
         return { ...p, rx_bytes: stats?.rx_good_bytes ?? stats?.rx_bytes, tx_bytes: stats?.tx_bytes,
           rx_bytes_rate: stats?.rx_bytes_rate, tx_bytes_rate: stats?.tx_bytes_rate };
