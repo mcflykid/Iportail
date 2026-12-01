@@ -47,7 +47,7 @@ try {
         let fluxMqtt, commandesActives = false, journalCommandes = [], bloquerJournal = false;
         let preparerCommande, phaseCommande, sechageAce, operationFilament, filamentCharge, detailActif;
         await page.clock.setFixedTime(new Date(maintenant));
-        const ecritures = [], erreurs = [];
+        const ecritures = [], erreurs = [], pagesLues = [];
         let compte = false, selection = null, certificats = null, tentatives = 0, lecteurEnPanne = false;
         let dateAlerte = recent;
         page.on('pageerror', err => erreurs.push(err.message));
@@ -78,10 +78,13 @@ try {
           if (action === 'commandes/journal') return route.fulfill({ json: { actives: commandesActives, journal: journalCommandes } });
           if (action === 'historique') {
             assert.equal(url.searchParams.get('imprimante'), id);
-            const premiere = url.searchParams.get('page') === '1';
-            return route.fulfill({ json: { etat: 'disponible', suite: premiere,
-              impressions: premiere ? [{ nom: '<Cube de calibration>', etat: 'terminee', depart: recent, minutes: 0 }] : [],
-            } });
+            assert.equal(url.searchParams.size, 2);
+            const numero = Number(url.searchParams.get('page'));
+            pagesLues.push(numero);
+            const indices = numero === 3 ? Array.from({ length: 20 }, (_, i) => i + 1) : numero === 4 ? [21] : [];
+            const impressions = numero === 1 ? [{ nom: '<Cube de calibration>', etat: 'terminee', depart: recent, minutes: 0 }]
+              : indices.map(i => ({ nom: 'Éléphant arrêté ' + i, etat: 'arretee', depart: recent, minutes: i }));
+            return route.fulfill({ json: { etat: 'disponible', suite: numero < 4, impressions } });
           }
           if (requete.method() === 'GET' && action === 'certificats') {
             return route.fulfill({ json: { installee_le: certificats, en_cours: false } });
@@ -564,16 +567,36 @@ try {
         assert.equal(await historique.getByRole('heading').evaluate(n => n === document.activeElement), true);
         await historique.getByRole('listitem').getByText('Terminée', { exact: true }).waitFor();
         await historique.getByText(/0 min/).waitFor();
-        await historique.getByLabel('Chercher sur cette page').fill('absent');
-        await historique.getByText(/Aucune impression ne correspond/).waitFor();
-        await historique.getByLabel('Chercher sur cette page').fill('CUBE');
-        await historique.getByText('<Cube de calibration>', { exact: true }).waitFor();
+        const termeHistorique = historique.getByLabel('Nom du fichier', { exact: true });
+        const plageHistorique = historique.getByLabel('Plage de recherche', { exact: true });
+        const rechercherHistorique = historique.getByRole('button', { name: 'Rechercher', exact: true });
+        await termeHistorique.fill('ELEPHANT');
+        await plageHistorique.selectOption('20');
         await historique.getByLabel('État', { exact: true }).selectOption('arretee');
-        await historique.getByText(/Aucune impression ne correspond/).waitFor();
-        await historique.getByLabel('État', { exact: true }).selectOption('terminee');
-        await historique.getByText('<Cube de calibration>', { exact: true }).waitFor();
+        let avantRecherche = pagesLues.length;
+        await activer(rechercherHistorique);
+        await historique.getByText(/Aucune impression ne correspond.*20 dernières fiches/).waitFor();
+        assert.deepEqual(pagesLues.slice(avantRecherche), [1]);
+        await plageHistorique.selectOption('100');
+        avantRecherche = pagesLues.length;
+        await activer(rechercherHistorique);
+        await historique.getByText('21 résultats · Page 1 sur 2.', { exact: true }).waitFor();
+        assert.deepEqual(pagesLues.slice(avantRecherche), [1, 2, 3, 4]);
+        assert.equal(await historique.getByRole('listitem').count(), 20);
+        assert.equal(await historique.getByText('<Cube de calibration>', { exact: true }).count(), 0);
+        await historique.getByText('Éléphant arrêté 1', { exact: true }).waitFor();
+        const apresRecherche = pagesLues.length;
+        await activer(historique.getByRole('button', { name: 'Suivante' }));
+        await historique.getByText('Éléphant arrêté 21', { exact: true }).waitFor();
+        assert.equal(await historique.getByRole('listitem').count(), 1);
+        assert.equal(pagesLues.length, apresRecherche);
+        await activer(historique.getByRole('button', { name: 'Précédente' }));
+        await historique.getByText('21 résultats · Page 1 sur 2.', { exact: true }).waitFor();
         assert.equal(await historique.evaluate(n => n.scrollWidth <= n.clientWidth), true);
         if (captures) await page.screenshot({ path: join(captures, `historique-${width}-${theme}.png`) });
+        await activer(historique.getByRole('button', { name: 'Effacer les filtres', exact: true }));
+        await historique.getByText('<Cube de calibration>', { exact: true }).waitFor();
+        assert.equal(await termeHistorique.evaluate(n => n === document.activeElement), true);
         await activer(historique.getByRole('button', { name: 'Suivante' }));
         await historique.getByText('Aucune impression sur cette page.').waitFor();
         await activer(historique.getByRole('button', { name: 'Précédente' }));

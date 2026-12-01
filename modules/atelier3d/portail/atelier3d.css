@@ -227,6 +227,11 @@ body .atelier3d-fenetre :is(#atelier3d-suivi, #atelier3d-reglages)
   gap: .75rem;
 }
 .atelier3d-filtres > div { display: grid; gap: .25rem; }
+.atelier3d-filtres > .atelier3d-actions-recherche {
+  display: flex;
+  align-items: end;
+  gap: .5rem;
+}
 .atelier3d-pagination { margin-block: .6rem 1rem; }
 .atelier3d-impressions {
   display: grid;

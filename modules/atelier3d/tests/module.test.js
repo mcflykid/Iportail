@@ -42,7 +42,7 @@ test('Atelier 3D est installé dans la Bibliothèque privée et protège les res
   assert.ok(!appsNativesVisibles().some(([id]) => id === 'systeme:atelier3d'));
   const local = await fetch(admin + '/admin/api/prive/modules').then(r => r.json());
   assert.ok(!local.modules.includes('atelier3d'));
-  for (const chemin of [assets + 'atelier3d.js', assets + 'atelier3d.css', route + 'etat']) {
+  for (const chemin of [assets + 'atelier3d.js', assets + 'atelier3d.css', assets + 'historique.js', route + 'etat']) {
     assert.equal((await fetch(publique + chemin, { headers })).status, 404);
     assert.equal((await fetch(admin + chemin)).status, 401);
     assert.equal((await fetch(admin + chemin, { headers })).status, chemin.endsWith('etat') ? 503 : 200);
