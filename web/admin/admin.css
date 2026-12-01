@@ -18,16 +18,42 @@ button:disabled { opacity: .5; cursor: default; }
 ul.details { margin: 8px 0 0; padding-left: 18px; font-size: 13px; }
 a { color: #0a64d6; }
 
-@media (prefers-color-scheme: dark) {
-  body.installation { color-scheme: dark; color: #f2f2f7; background: #1c1c1e; }
-  .installation .carte { background: #2c2c2e; }
-  .installation .muet { color: #aeaeb2; }
-  .installation input { color: inherit; background: #1c1c1e; border-color: #636366; }
-  .installation a { color: #83b9ff; }
-}
-
 [role='alert'] { color: #9b1c1c; font-size: 13px; margin: 6px 0; }
 
 .cle { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 18px; letter-spacing: .08em; background: #f2f2f7; padding: 12px; border-radius: 10px; word-break: break-all; user-select: all; }
 .secours { list-style: none; padding: 0; margin: 12px 0; display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 15px; }
 .secours li { background: #f2f2f7; padding: 8px 10px; border-radius: 8px; text-align: center; user-select: all; }
+
+body.installation {
+  --installation-fond: #f2f2f7;
+  --installation-surface: #fff;
+  --installation-texte: #1c1c1e;
+  --installation-secondaire: #6c6c70;
+  --installation-accent: #005bbd;
+  --installation-lien: var(--installation-accent);
+  color: var(--installation-texte);
+  background: var(--installation-fond);
+}
+.installation .carte { background: var(--installation-surface); }
+.installation .muet { color: var(--installation-secondaire); }
+.installation :is(.cle, .secours li) { color: inherit; background: var(--installation-fond); }
+.installation :is(button, input) { min-height: 44px; }
+.installation input { color: inherit; background: var(--installation-fond); }
+.installation button { background: var(--installation-accent); }
+.installation a { color: var(--installation-lien); }
+.installation :is(a, button, input):focus-visible {
+  outline: 3px solid var(--installation-lien);
+  outline-offset: 3px;
+}
+
+@media (prefers-color-scheme: dark) {
+  body.installation {
+    color-scheme: dark;
+    --bord: #636366;
+    --installation-fond: #1c1c1e;
+    --installation-surface: #2c2c2e;
+    --installation-texte: #f2f2f7;
+    --installation-secondaire: #aeaeb2;
+    --installation-lien: #83b9ff;
+  }
+}
