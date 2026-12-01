@@ -1362,7 +1362,7 @@ body[data-icones="sombre"] :where(#pages) .actu-source { color: #ff6b81; }
 .conteneurs .mesure { white-space: nowrap; }
 .conteneur-titre { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 0; }
 .conteneur-titre > span,
-.sante-conteneurs :is(h3 > span, .sante-nom, small),
+.sante-conteneurs :is(h3 > span, small),
 .conteneur-detail :is(h2, dt, dd) {
   min-width: 0;
   overflow: hidden;
@@ -1373,7 +1373,6 @@ body[data-icones="sombre"] :where(#pages) .actu-source { color: #ff6b81; }
   padding: 14px 16px;   /* matière et textes communs des widgets */
 }
 .sante-contenu { flex: 1; min-height: 0; display: grid; }
-.sante-contenu > .metrique,
 .sante-message {
   display: grid;
   align-content: center;
@@ -1384,7 +1383,6 @@ body[data-icones="sombre"] :where(#pages) .actu-source { color: #ff6b81; }
   border-radius: var(--tuile-rayon);
   background: var(--tuile-fond);
 }
-.sante-contenu > .metrique > b { font-size: 26px; }
 .sante-message { color: var(--verre-texte-2); font-size: 12px; white-space: nowrap; }
 .sante-liste {
   display: grid;
@@ -1418,9 +1416,9 @@ body[data-icones="sombre"] :where(#pages) .actu-source { color: #ff6b81; }
   gap: 8px;
   min-width: 0;
 }
-.sante-nom { font-size: 12px; font-weight: 650; }
-.sante-ligne > small { flex: 0 0 auto; max-width: 56%; }
 .sante-tuile small { color: var(--verre-texte-2); font-size: 11px; }
+/* Liste complète : un conteneur sain garde sa forme verte, son texte reste neutre ; seuls les défauts ressortent. */
+.sante-liste .viz-etat[data-niveau="ok"] { color: inherit; font-weight: 500; }
 
 .conteneur-detail {
   position: fixed;
@@ -5425,7 +5423,8 @@ html.transition-app::view-transition { pointer-events: none; }
   background-image: repeating-linear-gradient(135deg, transparent 0 3px, color-mix(in srgb, var(--surface) 50%, transparent) 3px 5px); }
 .viz-segment[data-rang="3"] { background-color: var(--texte, var(--texte-principal)); }
 /* État : forme + mot + couleur ; la forme (ton d’état, glyphe à la couleur de la surface) atteint 3:1, le mot dit le niveau. */
-.viz-etat { display: inline-flex; align-items: center; gap: 6px; font-size: calc(13px * var(--echelle-texte, 1)); font-weight: 600; color: var(--neutre); }
+.viz-etat { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; font-size: calc(13px * var(--echelle-texte, 1)); font-weight: 600; color: var(--neutre); }
+.viz-etat > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .viz-forme { display: inline-grid; flex: none; place-items: center; inline-size: calc(16px * var(--echelle-texte, 1)); block-size: calc(16px * var(--echelle-texte, 1));
   border-radius: 50%; font-style: normal; font-size: calc(11px * var(--echelle-texte, 1)); font-weight: 800; line-height: 1; color: var(--surface); background: var(--neutre); }
 .viz-etat[data-niveau="ok"] { color: var(--succes); }

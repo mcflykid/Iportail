@@ -63,6 +63,15 @@ function occupation(volumes, formater, compact) {
   }));
 }
 
+// RAID en forme + mot (idée 7, 1er décembre 2026) : « ✓ RAID normal », « ! RAID en reconstruction », « × RAID dégradé ».
+const RAID = { ok: ['ok', 'RAID normal'], attention: ['attention', 'RAID en reconstruction'], erreur: ['critique', 'RAID dégradé'] };
+function etatRaid(data) {
+  const raid = choix(data, 'RAID').find(connue);
+  if (!raid) return null;
+  const [niveau, mot] = RAID[raid.etat] ?? ['neutre', 'RAID : ' + raid.valeur];
+  return etat(niveau, mot);
+}
+
 function chassis(disques, formater, selection) {
   if (!disques?.some((d) => d.position >= 1 && d.position <= 8)) return null;
   disques = disques.filter((d) => d.position >= 1 && d.position <= 8);
@@ -256,12 +265,12 @@ export function carteVarianteServeur(w, it, formater) {
     let contenu;
     switch (variante) {
       case 'synology-resume': {
-        const lignes = systeme('Temp. NAS');
-        contenu = grand ? [bloc(lignes.slice(0, 4), 'Système'), bloc(lignes.slice(4), 'Fonctionnement')] : [bloc(lignes)];
+        const lignes = systeme('Temp. NAS').filter((m) => m.libelle !== 'RAID');
+        contenu = grand ? [etatRaid(d), bloc(lignes.slice(0, 4), 'Système'), bloc(lignes.slice(4), 'Fonctionnement')] : [etatRaid(d), bloc(lignes)];
         break;
       }
       case 'synology-volumes':
-        contenu = [bloc(choix(d, 'RAID')), occupation(d.volumes, formater, !grand)];
+        contenu = [etatRaid(d), occupation(d.volumes, formater, !grand)];
         break;
       case 'synology-disques':
         contenu = [chassis(d.disques, formater, selection)];
