@@ -1,0 +1,48 @@
+services:
+  portail:
+    build: .
+    mem_limit: ${PORTAIL_MEM_LIMIT:-512m}
+    environment:
+      ROLE: prive
+      DATA_DIR: /donnees
+      PORT_ADMIN: "8081"
+      HOTES_ADMIN: "${IPORTAIL_ADMIN_HOTE:-localhost}:8443"
+      ADMIN_PROXY_AUTORISES: "192.0.2.2"
+      COOKIE_SECURE: "1"
+      EXIGER_2FA: "1"
+    volumes:
+      - donnees-portail:/donnees
+    networks:
+      - transit
+      - sorties
+  proxy:
+    image: caddy:2.11.8-alpine@sha256:f6228111e5fafa1a5238258d0858e103f10599b8d1659a146e7726681a002bb9
+    environment:
+      IPORTAIL_ADMIN_HOTE: "${IPORTAIL_ADMIN_HOTE:-localhost}"
+    ports:
+      - "127.0.0.1:8443:8443"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - ./deploiement/https/Caddyfile:/etc/caddy/Caddyfile:ro
+      - donnees-proxy:/data
+      - config-proxy:/config
+    networks:
+      frontal:
+      transit:
+        ipv4_address: 192.0.2.2
+networks:
+  frontal:
+  sorties:
+  transit:
+    internal: true
+    ipam:
+      config:
+        - subnet: 192.0.2.0/29
+volumes:
+  donnees-portail:
+  donnees-proxy:
+  config-proxy:
