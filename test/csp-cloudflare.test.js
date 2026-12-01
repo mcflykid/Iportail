@@ -75,8 +75,8 @@ test('JSD applique un nonce frais uniquement au HTML servi sur l’hôte prévu'
   assert.equal((await lire('/api/disposition')).entetes['content-security-policy'], CSP);
 });
 
-test('JSD conserve la directive média propre à l’accueil du rôle unique', async t => {
+test('JSD conserve les directives média et cadrage propres à l’accueil du rôle unique', async t => {
   const lire = await ouvrir(t, { ROLE: 'unique', DEV: '1', CLOUDFLARE_JSD_HOST: HOTE });
-  verifierNonce(await lire('/'), CSP.replace("media-src 'self'", "media-src 'self' blob:"));
+  verifierNonce(await lire('/'), CSP.replace("media-src 'self'", "media-src 'self' blob:") + "; frame-src 'self'");
   verifierNonce(await lire('/admin/'));
 });

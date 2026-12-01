@@ -25,6 +25,9 @@ test('aperçu visiteur : même projection, brouillon non enregistré et frontiè
   assert.equal((await envoyer(original, { origin: 'https://exemple.invalid' })).statut, 403);
   assert.equal((await envoyer(original, { 'X-CSRF': '' })).statut, 403);
   assert.equal((await envoyer(original, {}, app.publique)).statut, 405);
+  const accueilPublic = await viaMemoire(app.publique, '/');
+  assert.match(accueilPublic.entetes['content-security-policy'], /frame-ancestors 'none'/);
+  assert.doesNotMatch(accueilPublic.entetes['content-security-policy'], /frame-src/);
   const cadre = '/admin/app/apercu-visiteur.html';
   assert.equal((await viaMemoire(app.admin, cadre)).statut, 401);
   assert.equal((await viaMemoire(app.publique, cadre, { headers: { cookie } })).statut, 404);
