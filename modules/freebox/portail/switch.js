@@ -9,7 +9,8 @@ const dates = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', dateS
 function courbe({ points = [], debut, fin }) {
   const valeurs = points.flatMap(p => p.valeurs).filter(Number.isFinite);
   if (!valeurs.length || fin <= debut) return el('p', { classe: 'freebox-vide', texte: 'Aucun historique pour cette période.' });
-  const maximum = Math.max(1, ...valeurs);
+  const maximum = Math.max(...valeurs);
+  const echelle = Math.max(1, maximum);
   const series = SERIES.flatMap((nom, i) => {
     let suite = false;
     const dessin = [], isoles = [];
@@ -17,7 +18,7 @@ function courbe({ points = [], debut, fin }) {
       const v = p.valeurs[i];
       if (!Number.isFinite(v)) { suite = false; continue; }
       const x = 4 + 592 * (p.date - debut) / (fin - debut);
-      const y = 116 - 112 * v / maximum;
+      const y = 116 - 112 * v / echelle;
       dessin.push((suite ? 'L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1));
       if (!suite && !Number.isFinite(points[j + 1]?.valeurs[i])) isoles.push(svg('circle', { cx: x, cy: y, r: 2 }));
       suite = true;
