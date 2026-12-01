@@ -1,3 +1,4 @@
+import { entetesReleve } from './releve.js';
 // Outils de sécurité communs aux deux écoutes (publique et administration).
 import { timingSafeEqual } from 'node:crypto';
 import { isIP } from 'node:net';
@@ -71,6 +72,8 @@ export function repondreJson(res, statut, objet, extra = {}) {
   res.writeHead(statut, {
     'Content-Type': 'application/json; charset=utf-8',
     'Content-Length': corps.length,
+    // Âge du relevé servi par les sources de widgets et échec éventuel de la dernière collecte.
+    ...(statut < 300 ? entetesReleve() : {}),
     ...extra,
   });
   res.end(corps);

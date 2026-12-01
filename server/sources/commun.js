@@ -1,5 +1,6 @@
 import { isIP } from 'node:net';
 import { creerClient } from '../medias/http.js';
+import { noterReleve } from '../releve.js';
 
 const DATE_PARIS = new Intl.DateTimeFormat('fr-CA', {
   timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit',
@@ -119,15 +120,20 @@ export function cacheSource(charger, signaler, {
     return Promise.race([promesse, garde]).finally(() => clearTimeout(minuteur));
   }
 
+  // Chaque relevé servi est noté avec son âge et l'échec éventuel de la dernière collecte (voir server/releve.js).
+  const servir = () => {
+    noterReleve({ mesure, cycle: duree, echec: erreur != null }, horloge());
+    return cache;
+  };
   const lire = async () => {
     const t = horloge();
     const servable = () => cache != null && (!erreur || (enFond && horloge() - mesure < ageMax));
     if (t >= expiration) {
       const lecture = relire();
-      if (enFond && servable()) return cache;
+      if (enFond && servable()) return servir();
       await attendreAuPlus(lecture);
     }
-    if (servable()) return cache;
+    if (servable()) return servir();
     throw erreur ?? erreurPublique();
   };
   // Le diagnostic (et les rares appelants qui ont besoin d'un état frais) peut attendre la collecte en cours
