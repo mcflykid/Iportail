@@ -2,9 +2,9 @@ import { equiperFenetre, fermerFenetreReduite, lireOuvertureApps, restaurerFenet
 import { contexteApp } from '/app/contexte-app.js';
 // Fenêtre Maison : lumières, aperçu protégé de la caméra et appareils du foyer.
 import { el, svg, jsonGet } from '/app/dom.js';
-import { api } from '/app/connexion.js';
+import { api, lireCsrf } from '/app/connexion.js';
 import { curseurLumiere as curseur, temperatureLumiere } from '/app/curseur-lumiere.js';
-import { FILTRES_ACTIVITE, jourActiviteMaison, rendreActiviteMaison } from './maison-activite.js';
+import { FILTRES_ACTIVITE, jourActiviteMaison, ouvrirHistoriqueMaison, rendreActiviteMaison } from './maison-activite.js';
 import { chargerFeuilleMaison, creerFeuilleLampe, installerAppuiLong } from '/app/maison-lampe.js';
 import { formatDuree, DEMO_ENERGIE } from '/app/maison-energie.js';
 import { NAVIGATION_ENERGIE, vueEnergie } from './maison-energie.js';
@@ -142,6 +142,15 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
     if (trait && !trait.matches(':popover-open')) trait.showPopover();
   }
 
+  const historiqueAutorise = () => !exemple && lireCsrf() !== 'essai' && !controle.signal.aborted && dialogue.open && autorise();
+  const boutonHistorique = (id, nom) => el('button', { type: 'button', classe: 'maison-pastille', texte: 'Historique',
+    'aria-label': 'Historique de ' + nom, 'aria-haspopup': 'dialog',
+    onclick: ({ currentTarget: source }) => ouvrirHistoriqueMaison(feuilles, {
+      id, nom, source, fin: controle.signal, autorise: historiqueAutorise, surFermeture: reafficherTrait,
+    }),
+  });
+  const historiqueOuvert = () => Boolean(feuilles.querySelector('.maison-historique[open]'));
+
   let feuilleLampe, ancreLampe;
   function carteLumiere(lampe) {
     const { file } = fileLampe(lampe);
@@ -203,7 +212,10 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
       ajouterCurseur({ legende: 'Blanc', min, max, pas: 50, formater: temperatureLumiere },
         'blanc', (l) => Number(l.kelvin?.actuel) || min);
     }
+    const historiqueLampe = !exemple && !demo && !lampe.groupe && /^[a-f0-9]{24}$/.test(lampe.id) && lireCsrf() !== 'essai'
+      ? boutonHistorique(lampe.id, lampe.nom || 'la lumière') : null;
     details.append(frise);
+    if (historiqueLampe) details.append(el('div', {}, historiqueLampe));
 
     async function executer(action, valeur, pause) {
       message('');
@@ -238,7 +250,7 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
       duree.hidden = !Number.isFinite(minutes);
       if (!duree.hidden) duree.textContent = `${formatDuree(minutes)} aujourd’hui`;
       const periodes = frises.get(lampe.id);
-      corps.disabled = !controles.length && !periodes;
+      corps.disabled = !controles.length && !periodes && !historiqueLampe;
       if (!ouverte || derniereFrise === periodes) return;
       derniereFrise = periodes;
       frise.replaceChildren(...(periodes ? [creerFrise(lampe, periodes)] : []));
@@ -610,15 +622,17 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
   }
 
   function afficherAppareils() {
-    if (document.querySelector('.telecommande-feuille[open]')) return;
+    if (historiqueOuvert() || document.querySelector('.telecommande-feuille[open]')) return;
     const panneau = panneaux.get('Appareils');
     if (!panneau.childElementCount) panneau.append(vide('Chargement des appareils…'));
     return lire('telecommande', 'telecommande', 15_000, ({ appareils, freebox }) => {
-      if (document.querySelector('.telecommande-feuille[open]')) return;
+      if (historiqueOuvert() || document.querySelector('.telecommande-feuille[open]')) return;
       const note = messageFreebox(freebox);
       const cartes = appareils.map((a) => el('section', { classe: 'maison-appareil-telecommande' },
         el('div', {}, el('h2', { texte: a.id === 'appletv' ? 'Apple TV' : 'Freebox Player' }),
-          el('p', { texte: etatTelecommande(a) })), boutonTelecommande(a.id, { surFermeture: reafficherTrait })));
+          el('p', { texte: etatTelecommande(a) })),
+        el('div', {}, a.id === 'appletv' && historiqueAutorise() ? boutonHistorique(a.id, 'Apple TV') : null,
+          boutonTelecommande(a.id, { surFermeture: reafficherTrait }))));
       if (note || !cartes.length) cartes.push(vide(note || 'Aucun appareil configuré.'));
       panneau.replaceChildren(...cartes);
     }, () => panneau.replaceChildren(vide('Appareils indisponibles.')));

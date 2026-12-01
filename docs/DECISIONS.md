@@ -18,6 +18,12 @@ Iportail récupère les relevés Linky auprès de MyElectricalData une fois par 
 
 Le grand widget Résumé présente la consommation quotidienne et la période couverte par les barres. Dans Puissance, les valeurs de la courbe sont en kW et la pointe mesurée par le compteur est en kVA. Les repères suivent les coordonnées du tracé pour que l’heure et la puissance se lisent correctement. Dans Coût, chaque mois est centré sous sa barre, même quand l’historique ne contient que deux mois.
 
+## Maison → Historique d’un appareil
+
+La vue « Cet appareil » relit la frise privée de Maison par identifiant stable. Le journal conserve les événements des 14 derniers jours, jusqu’à 500 au total pour Maison. Le cycle de relevé et les ajouts purgent les événements plus anciens ou en surnombre. Les lignes créées avant l’ajout de l’identifiant restent dans la frise générale jusqu’à leur purge.
+
+« Mesuré » indique un changement constaté entre deux relevés rapprochés. « Heure estimée » indique le premier état connu après un relevé absent ou un écart de plus de deux créneaux de supervision. L’heure affichée dans ce cas correspond à la reprise de l’observation. « Relevé absent » indique une transition vers un état inconnu ou indisponible.
+
 ## Retrait de l’atelier 3D et de ses widgets
 
 Le catalogue Cloud n’a fourni aucune mesure vérifiable pour ces widgets. À la demande du propriétaire, le portail retire ces éléments. À la lecture d’une ancienne disposition, il conserve les autres éléments et leurs placements.

@@ -44,6 +44,8 @@ if (!avant) {
   try {
     await relever(date - 86_400_000 - 4000, 'off', 'online');
     await relever(date - 86_400_000 - 3000, 'on', 'online');
+    await relever(date - 4000, 'indisponible', 'offline');
+    await relever(date - 3000, 'off', 'offline');
     await relever(date - 1000, 'on', 'offline');
   } finally { activite.fermer(); }
 }
@@ -184,6 +186,25 @@ try {
     const corps = chercher('.maison-lumiere-corps[aria-label="Réglages de Veilleuse"]');
     const bascule = chercher('.maison-lumiere:has([aria-label="Réglages de Veilleuse"]) .maison-bascule');
     await attendre(bascule);
+    if (!avant) {
+      const lancer = chercher('[aria-label="Historique de Veilleuse"]');
+      await evaluer(corps + '.click()');
+      await attendre(lancer);
+      await evaluer(lancer + '.click()');
+      const historique = 'document.querySelector(".maison-historique[open]")';
+      await attendre(historique + '?.querySelector(".maison-activite-ligne")');
+      const texte = await evaluer(historique + '.innerText');
+      assert.match(texte, /Cet appareil/);
+      assert.match(texte, /Mesuré/);
+      assert.match(texte, /Heure estimée/);
+      assert.match(texte, /Relevé absent/);
+      assert.doesNotMatch(texte, /Xbox|Lampadaire/);
+      await evaluer(historique + '.querySelector("button").click()');
+      await attendre('!' + historique);
+      assert.equal(await evaluer('document.activeElement === ' + lancer), true);
+      await evaluer(corps + '.click()');
+      if (mode === 'historique') return console.log('Historique Maison : parcours Chromium réussi.');
+    }
     async function simulerAppui(expression, toucher = false) {
       const { x, y } = await evaluer(`(() => {
         const r = (${expression}).getBoundingClientRect();

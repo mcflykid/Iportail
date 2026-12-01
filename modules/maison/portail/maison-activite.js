@@ -1,4 +1,5 @@
 import { el, svg } from '/app/dom.js';
+import { surveillerSource } from '/app/rafraichissement.js';
 
 const paris = { timeZone: 'Europe/Paris' };
 const jourParis = new Intl.DateTimeFormat('fr-CA', { ...paris, year: 'numeric', month: '2-digit', day: '2-digit' });
@@ -32,17 +33,66 @@ export function grouperEvenementsMaison(evenements, filtre, maintenant = Date.no
   return [...jours.values()];
 }
 
-export function rendreActiviteMaison(zone, evenements, filtre) {
+const QUALITES = { mesure: 'Mesuré', estime: 'Heure estimée', absent: 'Relevé absent' };
+
+export function rendreActiviteMaison(zone, evenements, filtre, vide) {
   const groupes = grouperEvenementsMaison(evenements, filtre);
   zone.replaceChildren(...groupes.map(({ titre, evenements }) =>
     el('section', { classe: 'maison-activite-jour' },
       el('h2', { texte: titre }),
-      el('ul', { classe: 'maison-activite-liste' }, evenements.map(({ categorie, texte, quand, date }) => {
+      el('ul', { classe: 'maison-activite-liste' }, evenements.map(({ categorie, texte, quand, date, qualite }) => {
         const [classe, d] = pictos[categorie] ?? pictos.appareils;
         return el('li', { classe: 'maison-activite-ligne' },
           el('span', { classe: 'maison-activite-picto ' + classe }, svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, svg('path', { d }))),
-          el('span', { texte }), el('time', { datetime: quand, texte: heureParis.format(date) }));
+          el('span', {}, el('span', { texte }), Object.hasOwn(QUALITES, qualite)
+            ? [el('br'), el('small', { classe: 'maison-feuille-secondaire', texte: QUALITES[qualite] })] : null),
+          el('time', { datetime: quand, texte: heureParis.format(date) }));
       })))));
   if (!groupes.length) zone.append(el('p', { classe: 'maison-vide', role: 'status',
-    texte: filtre === 'tout' ? 'Aucune activité récente.' : 'Aucun événement dans cette catégorie.' }));
+    texte: vide ?? (filtre === 'tout' ? 'Aucune activité récente.' : 'Aucun événement dans cette catégorie.') }));
+}
+
+export function ouvrirHistoriqueMaison(feuilles, { id, nom, source, fin, autorise, surFermeture }) {
+  if (!autorise() || feuilles.querySelector('dialog[open]')) return;
+  const titre = el('h1', { id: 'maison-historique-titre', texte: 'Cet appareil' });
+  const fermer = el('button', { type: 'submit', classe: 'maison-action', autofocus: true, texte: 'Fermer' });
+  const frise = el('div', { classe: 'maison-activite-journal' }, el('p', { classe: 'maison-vide', texte: 'Chargement de l’historique…' }));
+  const etat = el('p', { classe: 'maison-feuille-note', role: 'status' });
+  const contenu = el('div', { classe: 'maison-feuille-corps', 'aria-busy': 'true' },
+    el('p', { classe: 'maison-feuille-ligne', texte: nom }), etat, frise);
+  const feuille = el('dialog', { classe: 'maison-feuille maison-historique', 'aria-labelledby': titre.id },
+    el('header', { classe: 'maison-feuille-entete' }, titre, el('form', { method: 'dialog' }, fermer)), contenu);
+  const chemin = '/admin/api/prive/maison/activite?appareil=' + encodeURIComponent(id);
+  let signature, charge = false;
+  function fermerFeuille() { if (feuille.open) feuille.close(); }
+
+  feuilles.append(feuille);
+  source.focus({ preventScroll: true });
+  feuille.showModal();
+  const arreter = surveillerSource(feuille, chemin, async (lire) => {
+    try {
+      const { evenements } = await lire();
+      if (!feuille.open || !autorise()) return;
+      const nouvelle = JSON.stringify([jourActiviteMaison(), evenements]);
+      if (nouvelle !== signature) {
+        rendreActiviteMaison(frise, evenements, 'tout', 'Aucun événement enregistré pour cet appareil.');
+        signature = nouvelle;
+      }
+      charge = true;
+      etat.textContent = '';
+    } catch {
+      if (feuille.open && autorise()) {
+        if (!charge) frise.replaceChildren();
+        etat.textContent = charge ? 'Actualisation impossible. Le dernier historique reste affiché.' : 'Historique indisponible.';
+      }
+    } finally { contenu.setAttribute('aria-busy', 'false'); }
+  }, { gererCycle: false });
+  fin.addEventListener('abort', fermerFeuille, { once: true });
+  feuille.addEventListener('close', () => {
+    arreter();
+    fin.removeEventListener('abort', fermerFeuille);
+    feuille.remove();
+    surFermeture();
+    if (source.isConnected && autorise()) source.focus({ preventScroll: true });
+  }, { once: true });
 }

@@ -1165,8 +1165,13 @@ export function creerApplication(opts = {}) {
     }
     if (chemin === '/admin/api/prive/maison/activite' && req.method === 'GET') {
       if (!activite) return repondreErreur(res, 503);
-      try { return repondreJson(res, 200, { evenements: activite.lireMaison() }, { 'Cache-Control': 'no-store' }); }
-      catch { return repondreErreur(res, 503); }
+      const appareil = parametres.get('appareil');
+      if (parametres.size && (parametres.size !== 1 || appareil === null)) return repondreErreur(res, 400);
+      try {
+        const evenements = activite.lireMaison(appareil);
+        if (!evenements) return repondreErreur(res, 400);
+        return repondreJson(res, 200, { evenements }, { 'Cache-Control': 'no-store' });
+      } catch { return repondreErreur(res, 503); }
     }
     const directMaison = /^\/admin\/api\/prive\/camera\/([a-z][a-z0-9_]{0,23})\/direct$/.exec(chemin);
     if (directMaison && req.method === 'POST') {
