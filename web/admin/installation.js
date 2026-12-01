@@ -9,9 +9,9 @@ const message = (type, texte, details = []) => el('div', { classe: 'msg ' + type
 function ecran(...noeuds) { racine.replaceChildren(el('h1', { texte: 'Administration Iportail' }), ...noeuds); }
 
 function formulaireInstallation() {
-  const code = el('input', { type: 'text', autocomplete: 'off', autocapitalize: 'characters', placeholder: 'ABCD-EFGH', 'aria-label': 'Code d’installation' });
-  const nom = el('input', { type: 'text', autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', minlength: '3', maxlength: '40', 'aria-label': 'Nom d’utilisateur' });
-  const mdp = el('input', { type: 'password', autocomplete: 'new-password', minlength: '12', 'aria-label': 'Nouveau mot de passe' });
+  const code = el('input', { id: 'installation-code', type: 'text', autocomplete: 'one-time-code', autocapitalize: 'characters', maxlength: '9', required: true });
+  const nom = el('input', { id: 'installation-nom', type: 'text', autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', minlength: '3', maxlength: '40', required: true });
+  const mdp = el('input', { id: 'installation-mdp', type: 'password', autocomplete: 'new-password', minlength: '12', maxlength: '200', required: true });
   const zone = el('div');
   const bouton = el('button', { type: 'submit', texte: 'Continuer' });
   const f = el('form', { classe: 'carte', onsubmit: async (e) => {
@@ -21,12 +21,15 @@ function formulaireInstallation() {
     mdp.value = '';
     if (r.ok) return r.donnees.totp ? etapeDoubleAuth(codeInstall, r.donnees.totp) : terminer();
     zone.replaceChildren(message('erreur', r.statut === 429 ? 'Trop de tentatives. Réessayez plus tard.' : (r.donnees?.erreur || 'Échec.')));
-    bouton.disabled = false;
+    bouton.disabled = false; code.focus();
   } },
-  el('p', { classe: 'muet', texte: 'Première utilisation. Le code d’installation s’affiche dans les journaux du conteneur (il change à chaque redémarrage).' }),
-  el('label', { texte: 'Code d’installation' }), code,
-  el('label', { texte: 'Nom d’utilisateur (3 à 40 caractères : lettres, chiffres, point, tiret)' }), nom,
-  el('label', { texte: 'Nouveau mot de passe (12 caractères minimum)' }), mdp,
+  el('h2', { texte: 'Créer le compte administrateur' }),
+  el('p', { classe: 'muet' }, 'Cherchez le fichier ', el('code', { texte: 'code-installation' }),
+    ' dans le dossier de données. Le code est valable 15 minutes. Après expiration, une tentative génère un nouveau code dans ce fichier.'),
+  el('p', { classe: 'muet', texte: 'Si vous avez fermé l’assistant avant de valider la double authentification, redémarrez Iportail et reprenez avec le nouveau code.' }),
+  el('label', { for: 'installation-code', texte: 'Code d’installation' }), code,
+  el('label', { for: 'installation-nom', texte: 'Nom d’utilisateur (3 à 40 caractères)' }), nom,
+  el('label', { for: 'installation-mdp', texte: 'Nouveau mot de passe (12 caractères minimum)' }), mdp,
   el('div', { classe: 'ligne' }, bouton), zone);
   ecran(f);
 }
@@ -34,20 +37,20 @@ function formulaireInstallation() {
 // Étape 2 : l'application d'authentification (ex. Mots de passe d'Apple, Google Authenticator) reçoit la clé, puis on confirme un code.
 function etapeDoubleAuth(codeInstall, totp) {
   const cle = totp.secret.match(/.{1,4}/g).join(' ');
-  const saisie = el('input', { type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '6', 'aria-label': 'Code à 6 chiffres' });
+  const saisie = el('input', { id: 'installation-totp', type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '6', pattern: '[0-9]{6}', required: true });
   const zone = el('div');
   const bouton = el('button', { type: 'submit', texte: 'Activer' });
   ecran(el('form', { classe: 'carte', onsubmit: async (e) => {
     e.preventDefault(); bouton.disabled = true; zone.replaceChildren();
     const r = await api('installer/confirmer', { method: 'POST', corps: { code: codeInstall, codeTotp: saisie.value } });
     if (r.ok) return etapeCodesSecours(r.donnees.secours);
-    zone.replaceChildren(message('erreur', r.donnees?.erreur || 'Échec.')); bouton.disabled = false;
+    zone.replaceChildren(message('erreur', r.donnees?.erreur || 'Échec.')); bouton.disabled = false; saisie.focus();
   } },
   el('h2', { texte: 'Double authentification' }),
   el('p', { classe: 'muet', texte: 'Ajoutez cette clé dans votre application d’authentification (saisie manuelle de la clé, type « basé sur le temps »), puis entrez le code à 6 chiffres qu’elle affiche.' }),
   el('p', { classe: 'cle', texte: cle }),
   el('p', { classe: 'muet' }, el('a', { href: totp.uri, texte: 'Ouvrir dans l’application d’authentification' })),
-  el('label', { texte: 'Code à 6 chiffres' }), saisie, el('div', { classe: 'ligne' }, bouton), zone));
+  el('label', { for: 'installation-totp', texte: 'Code à 6 chiffres' }), saisie, el('div', { classe: 'ligne' }, bouton), zone));
   saisie.focus();
 }
 
