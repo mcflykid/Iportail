@@ -53,7 +53,7 @@ try {
         const idBobine = '1'.repeat(32);
         let bobineLocale;
         let compte = false, selection = null, certificats = null, tentatives = 0, lecteurEnPanne = false;
-        let dateAlerte = recent;
+        let dateAlerte = recent, episodesThermiques = [];
         page.on('pageerror', err => erreurs.push(err.message));
         await page.route('**/recette', route => route.fulfill({ contentType: 'text/html', body:
           '<!doctype html><html lang="fr"><meta name="viewport" content="width=device-width, initial-scale=1">' +
@@ -170,6 +170,7 @@ try {
                 mode_vitesse_libelle: { ...mesure('Silencieux', recent), source: 'cloud_mqtt' },
               }),
               impressions_total: mesure(0, recent), impressions_minutes: mesure(125, recent), filament_kg: mesure(.85, recent) },
+            alertes_thermiques: episodesThermiques,
             temperatures_recentes: selection ? [[minute - 180, 180, null, 200, null],
               [minute - 120, 190, 41, null, 0], [minute, 195, 40, 200, 0]] : [],
             ace: { boitiers: [{ numero: 1, modele: 'ACE 2 Pro', mesures: {
@@ -611,6 +612,35 @@ try {
         assert.equal(await impressionActive.getByText('Fin estimée', { exact: true }).count(), 0);
         assert.deepEqual(await impressionActive.getByRole('listitem').locator('span').allTextContents(), ['En pause']);
         await suivi.getByText('RFID · PLA Basic · AHPLBK-105', { exact: true }).waitFor();
+        const surveillance = page.getByRole('region', { name: 'Chauffe à surveiller' });
+        const episodeBuse = { id: 'a'.repeat(32), zone: 'buse', type: 'baisse', mesure: 186, consigne: 200,
+          horodatage: recent, source: 'cloud_mqtt', duree_s: 60, suspendue: false };
+        const episodePlateau = { id: 'b'.repeat(32), zone: 'plateau', type: 'lente', mesure: 48, consigne: 60,
+          horodatage: recent, source: 'cloud_http', duree_s: 600, suspendue: true };
+        episodesThermiques = [episodeBuse, episodePlateau];
+        await activer(actualiserAtelier);
+        await surveillance.getByText('Buse · Température en baisse').waitFor();
+        await surveillance.getByText('Suivi interrompu. Dernier état connu.').waitFor();
+        await surveillance.getByText(/186 °C mesurés.*200 °C/).waitFor();
+        assert.equal(await surveillance.getByRole('listitem').count(), 2);
+        assert.equal(await surveillance.evaluate(n => n.scrollWidth <= n.clientWidth), true);
+        if (captures) {
+          await surveillance.scrollIntoViewIfNeeded();
+          await page.screenshot({ path: join(captures, `alertes-${process.env.MOTEUR}-${width}-${theme}.png`) });
+        }
+        await activer(surveillance.getByRole('button', { name: 'Masquer cet épisode · Buse' }));
+        assert.equal(await actualiserAtelier.evaluate(n => n === document.activeElement), true);
+        await activer(actualiserAtelier);
+        await page.waitForFunction(() => document.querySelector('.atelier3d-grille')?.getAttribute('aria-busy') === 'false');
+        assert.equal(await surveillance.getByText('Buse · Température en baisse').count(), 0);
+        await surveillance.getByText('Plateau · Chauffe lente').waitFor();
+        episodesThermiques = [{ ...episodeBuse, id: 'c'.repeat(32) }];
+        await activer(actualiserAtelier);
+        await surveillance.getByText('Buse · Température en baisse').waitFor();
+        assert.equal(await surveillance.getByRole('listitem').count(), 1);
+        episodesThermiques = [];
+        await activer(actualiserAtelier);
+        await surveillance.waitFor({ state: 'hidden' });
         const boutonFiche = suivi.getByRole('button', { name: 'Voir la fiche PLA Basic' });
         await activer(boutonFiche);
         const catalogueFilaments = page.getByRole('dialog', { name: 'Catalogue de filaments' });

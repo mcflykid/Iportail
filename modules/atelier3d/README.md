@@ -69,6 +69,12 @@ L’accusé Cloud figure dans le journal. Le lecteur attend un rapport de fin co
 | Axes, chauffe, ventilateurs, réglages de machine, micrologiciel et maintenance | Indisponibles dans le suivi. |
 | Discord et notifications | Indisponibles dans le suivi. |
 
+## Épisodes de chauffe dans le Suivi
+
+L’Atelier compare mesure et consigne d’un même rapport de la buse ou du plateau, séparément par tâche. Pendant le préchauffage, il signale un écart supérieur à 5 °C observé au moins cinq minutes pour la buse ou dix minutes pour le plateau. Pendant l’impression, une baisse supérieure à 10 °C doit durer une minute et suivre une stabilisation à la même consigne. Les seuils de retour sont de 3 °C et 5 °C. Un relevé hors plage de mesure avec une consigne valide est signalé à part.
+
+Une mesure partielle, un silence de plus de 90 secondes ou une imprimante hors ligne interrompt le suivi. L’écart doit de nouveau être observé pour ouvrir un nouvel épisode. Une consigne modifiée ou coupée ferme l’épisode concerné. Le masquage s’applique dans la fenêtre courante. Ces observations restent consultatives et les commandes de l’Atelier sont indépendantes.
+
 ## Catalogue de filaments
 
 Dans **Suivi → ACE et filaments**, le catalogue s’ouvre à partir de la carte ACE ou de la fiche associée à un emplacement. La référence est rapprochée par égalité exacte et uniquement lorsque le relevé indique une identification RFID. Une référence absente, inconnue ou liée à plusieurs fiches ne déclenche aucun choix. Les réglages manuels, les bobines retirées et les anciennes mesures conservent leurs indications propres.

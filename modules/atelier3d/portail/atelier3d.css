@@ -407,3 +407,14 @@ body dialog.atelier3d-fenetre.fenetre-portail[open] {
 .atelier3d-choix-filament:not([hidden]) { display: grid; gap: .5rem; margin-block-end: .75rem; }
 .atelier3d-choix-filament button { justify-self: start; }
 .atelier3d-photo-filament { max-inline-size: 100%; max-block-size: 10rem; object-fit: contain; border-radius: .7rem; }
+
+.atelier3d-alertes-thermiques { border-inline-start: .2rem solid var(--atelier3d-accent); }
+.atelier3d-alertes-thermiques ul { padding-inline-start: 0; margin: 0; list-style: none; }
+.atelier3d-alertes-thermiques li + li {
+  margin-block-start: .75rem;
+  padding-block-start: .75rem;
+  border-block-start: 1px solid var(--ios-filet, GrayText);
+}
+.atelier3d-alertes-thermiques h3 { margin: 0; }
+.atelier3d-alertes-thermiques p:empty { display: none; }
+.atelier3d-alertes-thermiques button { margin-block-start: .35rem; }
