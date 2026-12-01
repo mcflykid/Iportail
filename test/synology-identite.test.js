@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { debutPage, etatBaie, resumeBaies } from '../modules/synology/portail/synology-facade.js';
+import { debutPage, etatBaie, formaterDebit, resumeBaies } from '../modules/synology/portail/synology-facade.js';
 import { demoServeur } from '../server/prive/sources/serveurs.js';
 
 const lire = (chemin) => readFileSync(new URL(chemin, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
@@ -69,6 +69,13 @@ test('la page de baies reste alignée sur sa taille, même quand la taille chang
   assert.equal(debutPage(-3, 25, 8), 0);
   assert.equal(debutPage(Number.NaN, 25, 8), 0);
   assert.equal(debutPage(5, 0, 8), 0);
+});
+
+test('les débits réseau s’écrivent en unités lisibles, sans inventer de valeur', () => {
+  assert.equal(formaterDebit(1_200_000), '1,1 Mio/s');
+  assert.equal(formaterDebit(300_000), '293 Kio/s');
+  assert.equal(formaterDebit(0), '0 o/s', 'zéro mesuré');
+  for (const absent of [-1, Number.NaN, Infinity, null, '12']) assert.equal(formaterDebit(absent), '—', String(absent));
 });
 
 test('la démonstration Synology montre sa baie fictive dans la façade', () => {

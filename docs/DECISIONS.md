@@ -30,7 +30,7 @@ Le catalogue Cloud n’a fourni aucune mesure vérifiable pour ces widgets. À l
 
 ## Consultation des appareils
 
-Dans Freebox et Synology, les rubriques et leurs pages donnent accès à tous les relevés en fonction de la place disponible dans la fenêtre. La vue Mois du Calendrier réserve la hauteur restante à ses six semaines. Ces choix permettent de garder le contexte de navigation visible sur tablette. Le raccourci HP déjà placé ouvre la vue privée du périphérique réseau et réutilise la collecte IPP du portail.
+Dans Freebox, les rubriques et leurs pages donnent accès à tous les relevés en fonction de la place disponible dans la fenêtre. Dans Synology, chaque onglet (Aperçu, Système, Services, Réseau, Disques, Volumes) tient sur un seul écran, sans pagination, sur tablette et sur bureau. Les rubriques s’affichent ensemble, en listes groupées compactes réparties en colonnes, et les disques en cartes de tuiles ; sur téléphone, ou dans une fenêtre trop petite, le contenu défile plutôt que d’être rogné. La façade des baies ne se pagine qu’au-delà de douze baies : les huit baies d’un DS1813+ s’affichent toujours ensemble (1er décembre 2026, demande du propriétaire). La vue Mois du Calendrier réserve la hauteur restante à ses six semaines. Ces choix permettent de garder le contexte de navigation visible sur tablette. Le raccourci HP déjà placé ouvre la vue privée du périphérique réseau et réutilise la collecte IPP du portail.
 
 ## Collecte HP DeskJet
 
@@ -66,7 +66,7 @@ Les deux écoutes traitent les erreurs de syntaxe de la cible HTTP à l’entré
 
 ## Direction artistique commune (pilote Synology)
 
-La référence est dans `docs/direction-artistique.md`. Synology sert de pilote : barre d’app, barre latérale, listes groupées, états avec « Réessayer ». La taille de page des rubriques passe à un élément jusqu’à 900 px de hauteur (740 px avant) parce que les lignes iOS sont plus hautes ; la consultation reste sans défilement. L’extraction des composants `.ios-*` vers le socle attend la fusion de la refonte des Réglages.
+La référence est dans `docs/direction-artistique.md`. Synology sert de pilote : barre d’app, barre latérale, listes groupées, états avec « Réessayer ». La pagination des rubriques de Synology est abandonnée le 1er décembre 2026, à la demande du propriétaire : chaque onglet tient sur un écran (voir « Consultation des appareils »). L’extraction des composants `.ios-*` vers le socle attend la fusion de la refonte des Réglages.
 
 ## Une seule matière pour les widgets
 

@@ -243,3 +243,31 @@ body.sombre .synology-fenetre {
 .synology-fenetre.app-plein-ecran .synology-fermer { display: none; }
 .synology-fenetre.app-plein-ecran .synology-entete { grid-template-columns: minmax(0, 1fr) auto; }
 @media (max-width: 760px) { .synology-fenetre.app-plein-ecran .synology-entete { grid-template-columns: minmax(0, 1fr); } }
+
+/* Un écran par onglet (demande du propriétaire, 1er décembre 2026, docs/DECISIONS.md) : plus de pagination ; toutes les rubriques
+   d'un onglet s'affichent ensemble, en listes groupées compactes. Sur une fenêtre trop petite et sur téléphone, le contenu défile
+   plutôt que d'être rogné. */
+.synology-contenu { overflow-x: clip; overflow-y: auto; overscroll-behavior: contain; }
+/* Système, Réseau, Services : colonnes façon Réglages d'iPadOS (deux sur tablette, trois sur grand écran), chaque groupe entier. */
+.synology-grille.synology-rubriques { display: block; columns: auto 300px; column-gap: 18px; max-width: 1180px; }
+.synology-rubriques > .synology-section { break-inside: avoid; margin-block-end: 12px; }
+.synology-rubriques .synology-ligne { min-height: 34px; padding-block: 4px; }
+.synology-rubriques .synology-ligne :is(dt, dd) { font-size: 15px; }
+/* Disques et volumes : toute la largeur, cartes en grille. */
+.synology-section-large { grid-column: 1 / -1; }
+.synology-grille:has(> .synology-section-large:only-child) { grid-template-columns: minmax(0, 1fr); max-width: 1180px; }
+.synology-grille:has(> .synology-section-large:only-child) :is(.synology-disques, .synology-volumes) {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 10px;
+}
+/* Carte de disque : tuiles libellé au-dessus de la valeur, par paires, le modèle sur toute la largeur. */
+.synology-disque h3 { padding: 10px 12px 2px; font-size: 15px; }
+.synology-disque .synology-mesures { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 4px; padding-block-end: 6px; }
+.synology-disque .synology-ligne, .synology-disque .synology-ligne:nth-child(-n+2) {
+  grid-column: auto; display: flex; flex-direction: column; align-items: flex-start; gap: 0; min-height: 0; padding: 3px 12px;
+}
+.synology-disque .synology-ligne:last-child { grid-column: 1 / -1; }
+.synology-disque .synology-ligne::before { display: none; }
+.synology-disque .synology-ligne dt { color: var(--sy-secondaire); font-size: 12px; }
+.synology-disque .synology-ligne dd { font-size: 15px; text-align: start; }
+.synology-disque .synology-ligne dd:not([data-ton]) { color: var(--sy-texte); }   /* les états gardent leur couleur (Normal en vert) */
+
