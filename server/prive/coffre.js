@@ -9,7 +9,7 @@ import { SERVICES_RETIRES_DU_PORTAIL } from '../../web/public/services-modele.js
 import { cleCoffreBoutique } from '../catalogue/services-retires.js';
 import { CLE_MATERIEL_ATELIER3D, validerMaterielAtelier3d } from './coffre-materiel-atelier3d.js';
 import { CLE_ALIAS_LUMIERES, LIMITE_ALIAS_LUMIERES, aliasEncodesValides } from './sources/maison-alias.js';
-import { CLE_COMPTE_ATELIER3D, COMPTE_ATELIER3D_COFFRE } from './coffre-compte-atelier3d.js';
+import { CLE_COMPTE_ATELIER3D, COMPTE_ATELIER3D_COFFRE, lireCompteAtelier3dHistorique } from './coffre-compte-atelier3d.js';
 import { synchroniserDossier } from '../stockage/reprise-coffre.js';
 
 const NOM = /^[A-Z][A-Z0-9_]{2,63}$/;
@@ -56,7 +56,7 @@ export function creerCoffre({ dossier, env = process.env, journal = () => {}, va
   const valide = (nom) => typeof nom === 'string' && NOM.test(nom) && !variableRetiree(nom) &&
     nom !== CONTEXTE_AIDOT && nom !== CLE_MATERIEL_ATELIER3D && !STOCKAGE_AIDOT.has(nom) &&
     (SUFFIXES.test(nom) || FLUX_CAMERA.test(nom) || Object.hasOwn(REGLAGES_PRIVES_COFFRE, nom) || autorisees.has(nom));
-  const { coffre: fichier, coffreIllisible } = cheminsDonnees(dossier);
+  const { coffre: fichier, coffreIllisible, atelierCompte } = cheminsDonnees(dossier);
   // Un coffre illisible (clé disparue, autre clé, fichier abîmé) n'est plus jamais écrasé : il est mis de côté sous
   // « coffre.illisible-<date>.json », récupérable si l'on retrouve la bonne clé (amélioration du 26 novembre 2026 ;
   // avant, une nouvelle clé était créée en silence et la première écriture effaçait tous les jetons saisis).
@@ -157,6 +157,7 @@ export function creerCoffre({ dossier, env = process.env, journal = () => {}, va
   const interne = nom => nom === CLE_MATERIEL_ATELIER3D || STOCKAGE_AIDOT.has(nom);
   return {
     nomValide: valide,
+    lireReglageHistorique: (nom) => nom === CLE_COMPTE_ATELIER3D ? lireCompteAtelier3dHistorique(dossier, atelierCompte) : undefined,
     lire: (nom) => nom === CONTEXTE_AIDOT ? contexteAiDot : interne(nom) ? undefined : valeurs.get(nom),
     noms: () => [...valeurs.keys()].filter(nom => !interne(nom)),
     existe: (nom) => !interne(nom) && valeurs.has(nom),

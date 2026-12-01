@@ -16,12 +16,16 @@ export function connecterCompteLecteur(canal, coffre) {
       let ok = false;
       try {
         const c = JSON.parse(ligne.toString('utf8'));
-        if (typeof c?.compte === 'string' && c.compte && Object.keys(c).length === 1 && coffre.lire() === precedent) {
+        if (coffre.lire() !== precedent) { canal.destroy(); return; }
+        if (typeof c?.compte === 'string' && c.compte && Object.keys(c).length === 1) {
           coffre.ecrire(c.compte);
           precedent = coffre.lire();
           ok = true;
         }
-      } catch { /* Le lecteur reçoit seulement l’état de l’écriture. */ }
+      } catch {
+        // L’écriture a pu changer le compte avant l’échec de la synchronisation.
+        if (coffre.lire() !== precedent) { canal.destroy(); return; }
+      }
       finally { ligne.fill(0); }
       envoyer({ ok });
     }

@@ -2,6 +2,7 @@
 """Connexion au centre utilisateur Anycubic par code d’autorisation lié à PKCE."""
 
 from atelier.dossiers import donnees
+from atelier.identifiants_coffre import ConfirmationCompteIndeterminee
 import aiohttp
 import asyncio, base64, contextlib, hashlib, json, logging, math, os, pathlib, re, secrets, time
 from atelier.operational_logging import log_event
@@ -266,9 +267,25 @@ class AccountAuth:
                 resultat = await self._login_result(session, candidat)
                 ancien_etat = self.state.copy()
                 ancien_fichier = self.path.read_bytes() if self.path.is_file() else None
-                self.save(resultat, nouveau_compte=True)
+                if self.coffre is None:
+                    self.save(resultat, nouveau_compte=True)
+                else:
+                    if not self.valid(resultat.get("access_token", "")):
+                        raise RuntimeError("Jeton Anycubic non valide")
+                    # Même si le lecteur s’arrête pendant l’écriture, sa relance ne doit pas
+                    # associer l’ancienne session au compte désormais présent dans le coffre.
+                    self.path.unlink(missing_ok=True)
+                    if ancien_fichier is not None:
+                        dossier = os.open(self.path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+                        try:
+                            os.fsync(dossier)
+                        finally:
+                            os.close(dossier)
+                    self.state = {}
                 try:
                     self._ecrire_identifiants(contenu)
+                except ConfirmationCompteIndeterminee:
+                    raise
                 except OSError:
                     if ancien_fichier is None:
                         self.path.unlink(missing_ok=True)
@@ -277,6 +294,8 @@ class AccountAuth:
                         self._ecrire_prive(self.path, ancien_fichier)
                         self.state = ancien_etat
                     raise
+                if self.coffre is not None:
+                    self.save(resultat, nouveau_compte=True)
                 self.credentials_revision = hashlib.sha256(contenu).digest()
                 self.retry_succeeded()
             except AccountLoginRejected:

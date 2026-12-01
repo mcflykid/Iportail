@@ -5,6 +5,10 @@ import json
 import socket
 
 
+class ConfirmationCompteIndeterminee(OSError):
+    """Le coffre a pu enregistrer le compte sans que le lecteur reçoive l’accord."""
+
+
 class IdentifiantsCoffre:
     LIMITE_TRAME = 24 * 1024
 
@@ -45,11 +49,14 @@ class IdentifiantsCoffre:
                 raise OSError()
             self.canal.sendall(message)
             reponse = self._lire()
-            if set(reponse) != {"ok"} or reponse["ok"] is not True:
+            if set(reponse) != {"ok"} or type(reponse["ok"]) is not bool:
                 raise OSError()
-            self.contenu = contenu
         except OSError:
-            raise OSError("Enregistrement dans le coffre indisponible.") from None
+            self.fermer()
+            raise ConfirmationCompteIndeterminee("Confirmation du compte indisponible.") from None
+        if not reponse["ok"]:
+            raise OSError("Enregistrement dans le coffre refusé.")
+        self.contenu = contenu
 
     def fermer(self):
         self.entree.close()

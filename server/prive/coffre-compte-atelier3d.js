@@ -1,5 +1,5 @@
 import { cheminsDonnees } from '../chemins-donnees.js';
-import { reprendreFichierDansCoffre } from '../stockage/reprise-coffre.js';
+import { lireSourcePrivee, reprendreFichierDansCoffre } from '../stockage/reprise-coffre.js';
 
 export const CLE_COMPTE_ATELIER3D = 'ATELIER3D_COMPTE_ANYCUBIC';
 const LIMITE_COMPTE = 16 * 1024;
@@ -30,4 +30,14 @@ export function migrerCompteAtelier3d(dossier, ouvrirCoffre) {
   const { atelierCompte: fichier, coffre: fichierCoffre } = cheminsDonnees(dossier);
   return reprendreFichierDansCoffre({ dossier, fichier, fichierCoffre, ouvrirCoffre,
     nom: CLE_COMPTE_ATELIER3D, limite: LIMITE_COMPTE, valider: valide });
+}
+
+export function lireCompteAtelier3dHistorique(dossier, fichier) {
+  let contenu;
+  try {
+    contenu = lireSourcePrivee(dossier, fichier, LIMITE_COMPTE);
+    if (!contenu) return undefined;
+    return valide(contenu) ? contenu.toString('base64') : '';
+  } catch { return ''; }
+  finally { contenu?.fill(0); }
 }

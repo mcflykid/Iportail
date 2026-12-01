@@ -273,6 +273,7 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
     const tmp = await mkdtemp(Buffer.byteLength(prefixe + 'XXXXXX/s') >= 104 ? '/tmp/atelier3d-' : prefixe);
     const socket = join(tmp, 's');
     let proc;
+    let canalInterrompu = false;
     try {
       const chemins = cheminsMateriel(dossierDonnees, env);
       const envPython = { ...environnement(volumeAtelier()),
@@ -283,7 +284,15 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
       if (ferme) throw new Error('Lecteur arrêté');
       proc = spawn(python, ['-B', lecteur, socket], { env: envPython,
         stdio: coffreCompteAtelier3d ? ['ignore', 'ignore', 'ignore', 'pipe'] : 'ignore' });
-      if (coffreCompteAtelier3d) connecterCompteLecteur(proc.stdio[3], coffreCompteAtelier3d);
+      if (coffreCompteAtelier3d) {
+        const canal = proc.stdio[3];
+        connecterCompteLecteur(canal, coffreCompteAtelier3d);
+        canal.once('close', () => {
+          if (ferme || enfant !== proc || proc.killed || proc.exitCode !== null || proc.signalCode !== null) return;
+          canalInterrompu = true;
+          proc.kill();
+        });
+      }
     } catch (e) {
       proc?.on('error', () => {});
       proc?.kill();
@@ -298,7 +307,7 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
     fin = fermeture.finally(async () => {
       enfant = null;
       demarrage = null;
-      reessai = Date.now() + 10_000;
+      reessai = canalInterrompu ? 0 : Date.now() + 10_000;
       await rm(tmp, { recursive: true, force: true });
     });
     for (let i = 0; i < 80 && enfant === proc && !ferme; i++) {

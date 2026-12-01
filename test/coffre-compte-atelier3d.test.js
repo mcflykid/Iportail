@@ -34,6 +34,19 @@ test('reprend le compte Anycubic sans recréer son fichier et le restaure sur un
   assert.deepEqual(plan.ajouts, ['ATELIER3D_COMPTE_ANYCUBIC']);
   await outil.importer(archive, phrase, plan.empreinte);
   assert.ok(cible.compteAtelier3d.lire() === encoder(identifiants));
+
+  const dossierHistorique = join(dossier, 'cible-historique');
+  const compteHistorique = cheminsDonnees(dossierHistorique).atelierCompte;
+  const contenuHistorique = Buffer.from(encoder({ ...identifiants, email: 'autre-compte-fictif@example.invalid' }), 'base64');
+  await mkdir(join(cheminsDonnees(dossierHistorique).atelier, 'private'), { recursive: true, mode: 0o700 });
+  await writeFile(compteHistorique, contenuHistorique, { mode: 0o600 });
+  const historique = creerCoffre({ dossier: dossierHistorique, env: {} });
+  const importer = creerPortabiliteCoffre(historique, { MODULES_DESACTIVES: 'atelier3d' });
+  const conflit = await importer.apercu(archive, phrase);
+  assert.deepEqual(conflit.conflits, ['ATELIER3D_COMPTE_ANYCUBIC']);
+  await assert.rejects(importer.importer(archive, phrase, conflit.empreinte), /conflit/);
+  assert.equal(historique.compteAtelier3d.lire(), undefined);
+  assert.deepEqual(await readFile(compteHistorique), contenuHistorique);
 });
 
 test('le canal confirme une écriture du lecteur et refuse un coffre modifié entre-temps', async () => {
@@ -49,7 +62,24 @@ test('le canal confirme une écriture du lecteur et refuse un coffre modifié en
   assert.deepEqual(envoyes[1], { ok: true });
   courant = encoder({ ...identifiants, password: 'restaure-fictif' });
   canal.emit('data', Buffer.from(JSON.stringify({ compte: nouveau }) + '\n'));
-  assert.deepEqual(envoyes[2], { ok: false });
+  assert.equal(envoyes[2], undefined);
+  assert.equal(canal.destroyed, true);
   assert.ok(courant !== nouveau);
   canal.destroy();
+});
+
+test('une écriture suivie d’une erreur de synchronisation ferme le canal sans annoncer un refus', async () => {
+  const { connecterCompteLecteur } = await import('../modules/atelier3d/serveur/canal-compte.mjs');
+  let courant = encoder(identifiants);
+  const envoyes = [];
+  const canal = new Duplex({ read() {}, write(bloc, _, finir) { envoyes.push(JSON.parse(bloc)); finir(); } });
+  connecterCompteLecteur(canal, { lire: () => courant, ecrire(valeur) {
+    courant = valeur;
+    throw new Error('Synchronisation fictive impossible');
+  } });
+  const nouveau = encoder({ ...identifiants, password: 'autre-fictif' });
+  canal.emit('data', Buffer.from(JSON.stringify({ compte: nouveau }) + '\n'));
+  assert.equal(courant, nouveau);
+  assert.equal(canal.destroyed, true);
+  assert.equal(envoyes.length, 1);
 });

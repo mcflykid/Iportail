@@ -4,7 +4,9 @@ from pathlib import Path
 import socket
 import tempfile
 import threading
+import time
 import unittest
+from unittest.mock import AsyncMock
 
 from atelier.identifiants_coffre import IdentifiantsCoffre
 from anycubic.account_auth import AccountAuth
@@ -41,3 +43,42 @@ class IdentifiantsCoffreTest(unittest.TestCase):
             self.assertTrue(auth._lire_identifiants() == suivant)
             self.assertFalse(fichier.exists())
         self.assertTrue(recus == [suivant, suivant])
+
+
+class AccordCompteTest(unittest.IsolatedAsyncioTestCase):
+    async def verifier_session(self, *, accord_perdu):
+        ancien = b'{"email":"ancien@example.invalid","password":"fictif"}'
+        service, client = socket.socketpair()
+        with service, client, tempfile.TemporaryDirectory() as temporaire:
+            service.sendall(json.dumps({"compte": base64.b64encode(ancien).decode()}).encode() + b"\n")
+            coffre = IdentifiantsCoffre(client)
+            self.addCleanup(coffre.fermer)
+            client.settimeout(0.02)
+            fichier = Path(temporaire) / "session"
+            auth = AccountAuth(state=fichier, coffre=coffre)
+
+            def jeton(sujet):
+                contenu = {"iss": "https://uc.makeronline.com", "tokenType": "access-token",
+                           "sub": sujet, "exp": time.time() + 3600}
+                return "e30." + base64.urlsafe_b64encode(json.dumps(contenu).encode()).decode().rstrip("=") + ".fictif"
+
+            precedent = jeton("ancien")
+            auth.save({"access_token": precedent})
+            auth._login_result = AsyncMock(return_value={"access_token": jeton("nouveau")})
+            if not accord_perdu:
+                service.sendall(b'{"ok":false}\n')
+            with self.assertRaises(ValueError):
+                await auth.configure(None, "nouveau@example.invalid", "fictif")
+            if accord_perdu:
+                self.assertFalse(fichier.exists())
+                self.assertEqual(auth.state, {})
+                self.assertEqual(client.fileno(), -1)
+            else:
+                self.assertEqual(auth.state["access_token"], precedent)
+                self.assertEqual(json.loads(fichier.read_bytes())["access_token"], precedent)
+
+    async def test_confirmation_perdue_ecarte_la_session_precedente(self):
+        await self.verifier_session(accord_perdu=True)
+
+    async def test_refus_explicite_preserve_la_session_precedente(self):
+        await self.verifier_session(accord_perdu=False)
