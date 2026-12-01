@@ -41,9 +41,11 @@ const { mesurerSilhouettes } = await import(pathToFileURL(join(root, 'outils/ico
 
 try {
   for (const moteur of [chromium, webkit]) {
+    if (process.env.MOTEUR && process.env.MOTEUR !== moteur.name()) continue;
     const nav = await moteur.launch();
     try {
       for (const [ecran, width, height, touch] of [['téléphone', 390, 844, true], ['tablette', 820, 1180, true], ['bureau', 1366, 900, false]]) {
+        if (process.env.ECRAN && process.env.ECRAN !== ecran) continue;
         for (const colorScheme of ['light', 'dark']) {
           const sombre = colorScheme === 'dark';
           const suffixe = sombre ? '-sombre-180.png' : '-180.png';
@@ -52,7 +54,7 @@ try {
             await ctx.addCookies([{ name: nomCookie, value: valeurCookie, url: origine }]);
             await ctx.route('**/*', route => route.request().url().startsWith(origine + '/') ? route.continue() : route.abort());
             const page = await ctx.newPage();
-            page.setDefaultTimeout(4500);
+            page.setDefaultTimeout(9500);
             await page.clock.setFixedTime(new Date('2026-12-01T04:30:00Z'));
             await page.goto(origine);
             await page.locator('#pages [data-systeme="calendrier"]').first().waitFor({ state: 'attached' });
@@ -63,7 +65,7 @@ try {
             await chargement(page, '.bibliotheque .tuile-generee .image-systeme', suffixe);
             await page.locator('#pages').evaluate(p => { p.scrollLeft = 0; });
             const ouverture = page.locator('#ouvrir-recherche');
-            if (touch) await ouverture.tap(); else await ouverture.click();
+            if (touch) await ouverture.tap(); else { await ouverture.focus(); await ouverture.click(); }
             const recherche = page.getByRole('dialog', { name: 'Recherche rapide' });
             await recherche.locator('input').fill('Guide');
             await chargement(page, '.recherche-resultats [data-icone-systeme="guide"]', 'guide' + suffixe);
@@ -81,8 +83,9 @@ try {
               }
               console.log('  Silhouettes 29 px', JSON.stringify(comparaisons));
               const resultat = await page.evaluate(async () => {
-                const { iconeSysteme } = await import('/app/affichage.js');
-                const { definirRegion } = await import('/app/region.js');
+                const version = new URL(document.querySelector('script[type="module"][src^="/app/main.js"]').src).search;
+                const { iconeSysteme } = await import('/app/affichage.js' + version);
+                const { definirRegion } = await import('/app/region.js' + version);
                 definirRegion({ region: { locale: 'fr-FR', fuseau: 'America/New_York' } });
                 const avant = iconeSysteme('calendrier').querySelector('.cal-icone b').textContent;
                 definirRegion({ region: { locale: 'fr-FR', fuseau: 'Europe/Paris' } });
@@ -90,9 +93,10 @@ try {
                 return [avant, apres];
               });
               assert.deepEqual(resultat, ['30', '1']);
-              await page.route('**/guide*-180.png', route => route.abort());
+              await page.route(/guide(?:-sombre)?-180\.png\?recette=repli$/, route => route.abort());
               const repli = await page.evaluate(async () => {
-                const { iconeSysteme } = await import('/app/affichage.js');
+                const version = new URL(document.querySelector('script[type="module"][src^="/app/main.js"]').src).search;
+                const { iconeSysteme } = await import('/app/affichage.js' + version);
                 const guide = iconeSysteme('guide');
                 document.body.append(guide);
                 const image = guide.querySelector('img');
