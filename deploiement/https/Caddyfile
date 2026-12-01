@@ -1,0 +1,12 @@
+{
+	admin off
+	auto_https disable_redirects
+	skip_install_trust
+}
+
+https://{$IPORTAIL_ADMIN_HOTE:localhost}:8443 {
+	tls internal
+	reverse_proxy portail:8081 {
+		header_up CF-Connecting-IP {remote_host}
+	}
+}
