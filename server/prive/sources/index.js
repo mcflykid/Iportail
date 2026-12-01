@@ -358,7 +358,7 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
   function lampesCourantes() {
     const version = coffre?.version() ?? 0;
     if (sourcesLampes?.version !== version) {
-      const hue = creerHue(env, appelerHttp);
+      const hue = creerHue(env, appelerHttp, { journal });
       const enregistree = configurationAiDot(coffre);
       const envLumieres = new Proxy(env, { get(cible, cle) {
         if (cle === 'AIDOT_ADRESSES' && enregistree.adresses) return JSON.stringify(enregistree.adresses);
@@ -493,7 +493,7 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
       }
       if (nom === 'autoriser-freebox') return autoriserFreebox();
       if (nom === 'autoriser-xbox') return autoriserXbox();
-      if (nom === 'appairer-hue') return { etat: await appairerHue(env, coffre) };
+      if (nom === 'appairer-hue') return { etat: await appairerHue(env, coffre, undefined, { journal }) };
       if (nom === 'camera') {
         const camera = cameras.get(arg ?? 'chambre');
         if (!camera) throw Object.assign(new Error('Caméra non configurée'), { statut: 404 });
