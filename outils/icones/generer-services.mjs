@@ -2,7 +2,37 @@
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
+import { crc32, deflateSync, inflateSync } from 'node:zlib';
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright');
+
+// Le navigateur a déjà filtré les lignes. Recompresser les blocs ne modifie aucun pixel.
+function compresserPNG(png) {
+  const contenu = [];
+  const donnees = [];
+  let iBloc;
+  for (let offset = 8; offset < png.length;) {
+    const taille = png.readUInt32BE(offset);
+    const fin = offset + taille + 12;
+    if (png.toString('ascii', offset + 4, offset + 8) === 'IDAT') {
+      iBloc ??= contenu.length;
+      donnees.push(png.subarray(offset + 8, fin - 4));
+    } else {
+      contenu.push(png.subarray(offset, fin));
+    }
+    offset = fin;
+  }
+  const flux = Buffer.concat(donnees);
+  const reduit = deflateSync(inflateSync(flux), { level: 9 });
+  if (reduit.length >= flux.length) return png;
+
+  const bloc = Buffer.alloc(reduit.length + 12);
+  bloc.writeUInt32BE(reduit.length);
+  bloc.write('IDAT', 4);
+  reduit.copy(bloc, 8);
+  bloc.writeUInt32BE(crc32(bloc.subarray(4, -4)), bloc.length - 4);
+  contenu.splice(iBloc, 0, bloc);
+  return Buffer.concat([png.subarray(0, 8), ...contenu]);
+}
 
 const source = fileURLToPath(new URL('./sources-services/', import.meta.url));
 const sortie = fileURLToPath(new URL('../../assets/icons-v2/apps/', import.meta.url));
@@ -72,7 +102,7 @@ try {
       }, { id, data, sombre, prototype });
       for (const [taille, png] of resultats) {
         const suffixe = (sombre ? '-sombre' : '') + (taille === 180 ? '-180' : '');
-        const octets = Buffer.from(png, 'base64');
+        const octets = compresserPNG(Buffer.from(png, 'base64'));
         if (octets.length > (taille === 180 ? 64 : 1024) * 1024) throw new Error('PNG trop lourd : ' + id + suffixe);
         await writeFile(join(sortie, id + suffixe + '.png'), octets);
       }
