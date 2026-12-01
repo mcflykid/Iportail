@@ -391,7 +391,8 @@ function disques(w, it) {
 
 // Classement annuel : on choisit le mois (de janvier au mois en cours) avec les flèches ; l'année est toujours l'année en cours (elle change toute seule).
 function classement(w, it) {
-  const liste = el('ol', { classe: 'rangs' }), mois = el('p', { classe: 'etat' });
+  // « Chargement… » centré tant qu'aucun classement n'est arrivé (#529) : jamais une grande carte vide.
+  const liste = el('ol', { classe: 'rangs' }), mois = el('p', { classe: 'etat', role: 'status', texte: 'Chargement…' });
   const initial = moisAnneePortail();
   let { mois: courant, annee: anneeCourante } = initial;
   let choisi = courant, anneeChoisie = anneeCourante;
@@ -401,6 +402,7 @@ function classement(w, it) {
   const noeud = carte('classement', el('header', {}, el('h3', {}, iconeMono('classement'), el('span', { texte: w.label })), nav), mois, liste);
   if (it.h <= 2) noeud.classList.add('classement-podium');
   if (it.h === 4) noeud.classList.add('classement-cinq');
+  noeud.classList.add('en-chargement');
   let derniereRequete = 0, cheminActuel, arreter;
   const cheminClassement = () => '/api/widget/classement' + (choisi === courant ? '' : '/' + choisi);
   const majBoutons = () => { prec.disabled = choisi <= 1; suiv.disabled = choisi >= courant; };
@@ -422,8 +424,10 @@ function classement(w, it) {
       mois.textContent = d.mois + (d.demo ? ' · données de démonstration' : '');
       liste.replaceChildren(...d.elements.slice(0, it.h <= 2 ? 3 : it.h === 4 ? 5 : 6).map((e) => el('li', {}, affiche({ titre: e.titre, imageId: e.imageId }),
         el('div', {}, el('strong', { texte: e.titre, title: e.titre }), el('span', { texte: e.detail, title: e.detail })))));
-      noeud.classList.remove('hors-ligne'); sansDonnees(noeud, false);
-    } catch {
+      noeud.classList.remove('hors-ligne', 'en-chargement'); sansDonnees(noeud, false);
+    } catch (e) {
+      // Collecte Tautulli encore en préparation et rien d'affiché : l'état « Chargement… » reste, sans alerte.
+      if (e?.preparation && noeud.classList.contains('en-chargement')) return;
       if (requete === derniereRequete) {
         noeud.classList.add('hors-ligne'); sansDonnees(noeud, true);
       }

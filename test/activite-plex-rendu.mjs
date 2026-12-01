@@ -10,7 +10,11 @@ const { chromium, webkit } = await import(process.env.PLAYWRIGHT_MODULE || 'play
 const dossier = process.argv[2];
 if (dossier) await mkdir(dossier, { recursive: true });
 const origine = 'https://activite-recette.invalid';
-const tailles = [[4, 2, 'Carte de chaleur'], [2, 2, 'Petit'], [4, 4, 'Semaine']];
+const tailles = [[4, 2, 'Carte de chaleur', 'media-historique'], [2, 2, 'Petit', 'media-historique'],
+  [4, 4, 'Semaine', 'media-historique'], [4, 4, 'Classement', 'media-classement']];
+// Classement fictif d'un mois : titres inventés, aucune donnée de visionnage réelle.
+const classementFictif = (numero) => ({ demo: false, mois: numero === 11 ? 'novembre 2026' : 'décembre 2026', numero,
+  elements: Array.from({ length: 6 }, (_, i) => ({ rang: i + 1, titre: 'Titre fictif ' + numero + '-' + (i + 1), detail: 'Série · ' + (6 - i) + ' h', imageId: null })) });
 const chemins = { '/app/': '../web/public/', '/assets/': '../assets/' };
 const types = { js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml' };
 
@@ -40,6 +44,7 @@ for (const moteur of [chromium, webkit]) {
         const erreurs = [];
         page.on('pageerror', (erreur) => erreurs.push(erreur.message));
         let liberer, appels = 0;
+        const appelsClassement = [];
         const retenue = new Promise((resoudre) => { liberer = resoudre; });
         await page.route('**/*', async (route) => {
           const url = new URL(route.request().url());
@@ -48,6 +53,15 @@ for (const moteur of [chromium, webkit]) {
             '<!doctype html><html lang="fr"><meta name="viewport" content="width=device-width, initial-scale=1">'
             + '<link rel="stylesheet" href="/app/jetons.css"><link rel="stylesheet" href="/app/style.css"><body class="' + (theme === 'sombre' ? 'sombre' : '') + '">'
             + '<main style="position:relative;display:grid;justify-items:start;gap:12px;padding:12px"></main></body></html>' });
+          if (url.pathname.startsWith('/api/widget/classement')) {
+            appelsClassement.push(url.pathname);
+            if (preparation && appelsClassement.length === 1) {
+              return route.fulfill({ status: 503, json: { erreur: 'Indisponible' },
+                headers: { 'Retry-After': '1', 'X-Source-Preparation': '1', 'Cache-Control': 'no-store' } });
+            }
+            await retenue;
+            return route.fulfill({ json: classementFictif(url.pathname.endsWith('/11') ? 11 : 12) });
+          }
           if (url.pathname === '/api/widget/historique') {
             appels++;
             if (preparation && appels === 1) {
@@ -68,7 +82,7 @@ for (const moteur of [chromium, webkit]) {
         await page.goto(origine);
         await page.evaluate(async ({ tailles, cellule }) => {
           const { fabriquerWidget } = await import('/app/widgets.js');
-          for (const [w, h, nom] of tailles) {
+          for (const [w, h, nom, type] of tailles) {
             const cadre = document.createElement('section');
             const titre = document.createElement('h2');
             titre.textContent = nom;
@@ -76,7 +90,7 @@ for (const moteur of [chromium, webkit]) {
             const emplacement = document.createElement('div');
             emplacement.style.cssText = 'position:relative;width:' + (w * cellule + (w - 1) * 12)
               + 'px;height:' + (h * cellule + (h - 1) * 12) + 'px';
-            const carte = fabriquerWidget({ type: 'media-historique', label: 'Activité Plex', config: {} }, { w, h });
+            const carte = fabriquerWidget({ type, label: type === 'media-classement' ? 'Classement' : 'Activité Plex', config: {} }, { w, h });
             carte.style.width = carte.style.height = '100%';
             emplacement.append(carte);
             cadre.append(titre, emplacement);
@@ -94,7 +108,7 @@ for (const moteur of [chromium, webkit]) {
           statut: [...carte.querySelectorAll('[role="status"]')].filter((n) => n.checkVisibility()).map((n) => n.textContent),
           grille: carte.querySelector('.chaleur')?.checkVisibility() ?? false,
           legende: carte.querySelector('.chaleur-legende')?.checkVisibility() ?? false,
-          barres: carte.querySelectorAll('.plex-barre').length,
+          barres: carte.querySelectorAll('.plex-barre, .rangs li').length,
           alerte: carte.classList.contains('hors-ligne') || carte.classList.contains('sans-donnees'),
         })));
         for (const carte of neutre) {
@@ -106,6 +120,12 @@ for (const moteur of [chromium, webkit]) {
         liberer();
         await page.locator('.chaleur i').nth(51).waitFor({ timeout: preparation ? 12_000 : 5_000 });
         await page.locator('.plex-semaine .plex-barre').first().waitFor();
+        await page.locator('.carte.classement .rangs li').first().waitFor();
+        // Flèche « mois précédent » : une seule lecture du mois choisi, rendu sans état vide intermédiaire.
+        const avantFleche = appelsClassement.length;
+        await page.locator('.carte.classement button[aria-label="Mois précédent"]').click();
+        await page.locator('.carte.classement .rangs li strong', { hasText: 'Titre fictif 11-1' }).waitFor();
+        assert.deepEqual(appelsClassement.slice(avantFleche), ['/api/widget/classement/11'], contexte + ' · flèche');
         await page.evaluate(() => document.fonts.ready);
         const rendu = await page.locator('article').evaluateAll((cartes) => cartes.map((carte) => {
           const limites = carte.getBoundingClientRect();
@@ -121,6 +141,8 @@ for (const moteur of [chromium, webkit]) {
         }));
         assert.deepEqual(rendu[0], { chargement: false, carreaux: 52, legende: true, deborde: false, alerte: false }, contexte);
         for (const carte of rendu.slice(1)) assert.equal(carte.chargement, false, contexte);
+        assert.equal(await page.locator('.carte.classement .rangs li').count(), 6, contexte + ' · classement');
+        assert.equal(await page.locator('.carte.classement.hors-ligne').count(), 0, contexte);
         if (preparation) assert.equal(appels, 2, contexte + ' · relue après la préparation, une seule fois');
         if (dossier) await page.locator('main').screenshot({ path: join(dossier, contexte + '.png') });
         assert.deepEqual(erreurs, [], contexte);

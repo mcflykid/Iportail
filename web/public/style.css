@@ -1084,6 +1084,9 @@ body.reduire-animations .lumiere { transition: none; }
 /* Classement annuel : les lignes se partagent toute la hauteur de la carte (pas de vide en bas, quel que soit le nombre de lignes). */
 .carte.classement { display: flex; flex-direction: column; }
 .carte.classement .rangs { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; margin: 6px 0 0; }
+/* #529 : avant le premier classement, l'état « Chargement… » occupe la carte (pas de liste vide). */
+.carte.classement.en-chargement > .etat { flex: 1; display: grid; place-items: center; margin: 0; }
+.carte.classement.en-chargement .rangs { display: none; }
 .carte.classement .rangs > li { flex: 1 1 0; min-height: 0; display: flex; align-items: center; }
 
 /* Message d'état d'un widget (« Service indisponible », « Aucun téléchargement »…) : centré horizontalement et verticalement dans la carte. */
