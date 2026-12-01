@@ -35,9 +35,19 @@ body.reduire-animations.maison-ouverte #ecran { transition: none; }
 .maison-reglage input[type="range"] { width: 100%; height: 22px; margin: 0; accent-color: #e9a52d; cursor: pointer; }
 .maison-reglage:nth-of-type(2) input[type="range"] { accent-color: #ec67b5; }
 .maison-vide { color: var(--texte-secondaire, #777); text-align: center; }
-.maison-camera { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 478px), 1fr)); gap: 16px; align-items: start; }
-.maison-camera .camera { min-height: 0; height: auto; width: 100%; aspect-ratio: 16 / 9; }
-.maison-camera .camera > header { color: white; }
+.maison-camera { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 16px; align-items: start; }
+.maison-camera .camera { min-height: 0; height: auto; width: 100%; max-inline-size: 45rem; aspect-ratio: 16 / 9; }
+.maison-camera .camera > header { color: var(--ios-texte, CanvasText); pointer-events: none; }
+.maison-camera-imprimante .camera-voile {
+  padding: 2rem .75rem .5rem;
+  border: 0;
+  background: transparent;
+  color: var(--ios-texte, CanvasText);
+  font: inherit;
+  cursor: pointer;
+}
+.maison-camera-imprimante .camera-voile:disabled { cursor: default; }
+.maison-fenetre .maison-camera-imprimante .camera-voile:focus-visible { outline-offset: -4px; }
 .maison-filtres-cameras { margin-bottom: 18px; }
 .maison-statut { position: absolute; z-index: 5; bottom: calc(64px + env(safe-area-inset-bottom, 0px)); left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 28px); margin: 0; padding: 10px 16px; border-radius: 14px; background: #35353acc; color: white; text-align: center; }
 .maison-statut[hidden] { display: none; }

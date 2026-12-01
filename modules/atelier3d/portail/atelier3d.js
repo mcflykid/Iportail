@@ -1,6 +1,6 @@
 import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
 import { el, jsonGet } from '/app/dom.js';
-import { api, lireCsrf } from '/app/connexion.js';
+import { api } from '/app/connexion.js';
 import { carteThermique } from './thermique.js';
 import { creerAlertesThermiques } from './alertes-thermiques.js';
 import { creerTendances } from './tendances.js';
@@ -306,10 +306,6 @@ function carteBobine({ numero, mesures }, ouvrirFiche) {
 export function ouvrirApp({ source, autorise }) {
   if (!autorise()) return null;
   if (restaurerFenetre('atelier3d')) return document.querySelector('.atelier3d-fenetre');
-  const version = new URL(import.meta.url).search;
-  if (!document.querySelector('link[data-atelier3d]')) {
-    document.head.append(el('link', { rel: 'stylesheet', href: new URL('atelier3d.css' + version, import.meta.url).href, 'data-atelier3d': '' }));
-  }
   const dialogue = el('dialog', { classe: 'atelier3d-fenetre', 'aria-labelledby': 'atelier3d-titre' });
   const actualiser = el('button', { type: 'button', texte: 'Actualiser' });
   const actualiserSuivi = el('button', { type: 'button', texte: 'Actualiser' });
@@ -359,22 +355,7 @@ export function ouvrirApp({ source, autorise }) {
   const camera = creerVisionneuseCamera({
     autorise: imprimante => visible && !suivi.hidden && autorise() && dernier?.imprimante === imprimante &&
       dernier.camera_disponible === true,
-    async obtenir(imprimante, lecteur) {
-      const r = await api('prive/atelier3d/camera/ouvrir', { method: 'POST', corps: { imprimante, lecteur } });
-      void chargerJournal();
-      return r.ok ? r.donnees : null;
-    },
-    async maintenir(lecteur) {
-      const r = await api('prive/atelier3d/camera/presence', { method: 'POST', corps: { lecteur } });
-      return r.ok ? r.donnees?.etat : null;
-    },
-    async liberer(_imprimante, lecteur) {
-      const csrf = lireCsrf();
-      if (!csrf) return;
-      await fetch(RACINE + 'camera/fermer', { method: 'POST', keepalive: true, credentials: 'same-origin',
-        headers: { 'X-CSRF': csrf, 'Content-Type': 'application/json' }, body: JSON.stringify({ lecteur }) });
-      void chargerJournal();
-    },
+    surCommande: () => void chargerJournal(),
   });
   boutonCamera.addEventListener('click', () => camera.ouvrir(dernier?.imprimante, boutonCamera));
   const boutonSechage = el('button', { type: 'button', 'aria-haspopup': 'dialog', hidden: true });
