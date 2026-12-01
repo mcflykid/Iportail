@@ -54,9 +54,11 @@ test('historique, observation manquante et alertes persistantes sur panne, retou
   const fichier = join(dir, 'supervision.sqlite');
   let date = Date.UTC(2026, 10, 24, 10);
   let disponible = false, sauvegarde = date - 10 * 86_400_000, replis = 0;
+  const discord = [];
   const suivi = () => creerSuiviServices({ fichier, horloge: () => date,
     sondes: () => [{ id: 'plex', cle: 'configuration', sonder: async () => disponible }],
     lireSauvegardes: async () => { replis++; return { portail: [{ id: 'portail', date: sauvegarde }] }; },
+    noterDiscord: (_, e) => { if (e.type === 'service-plex') discord.push(e); },
   });
   const lireCentre = () => {
     const db = new DatabaseSync(fichier);
@@ -67,6 +69,10 @@ test('historique, observation manquante et alertes persistantes sur panne, retou
   date += PAS_SERVICES;
   await suivi().relever();
   assert.equal(lireCentre()[0].type, 'service-plex');
+  const incident = lireCentre()[0].incident;
+  assert.ok(Number.isSafeInteger(incident));
+  assert.deepEqual(suivi().lireIncident('plex', incident), { debut: date - PAS_SERVICES, date, resolution: null });
+  assert.equal(suivi().lireIncident('kavita', incident), null);
   date += 2 * PAS_SERVICES;
   disponible = true;
   await suivi().relever();
@@ -78,6 +84,11 @@ test('historique, observation manquante et alertes persistantes sur panne, retou
   assert.equal(plex.disponibilite7j, 50);
   assert.equal(plex.historique.reduce((n, x) => n + x.observations, 0), 4);
   assert.match(lireCentre()[0].texte, /répond de nouveau/);
+  assert.equal(lireCentre()[0].incident, incident);
+  assert.equal(suivi().lireIncident('plex', incident).resolution, date);
+  await Promise.all([suivi().relever(), suivi().relever()]);
+  assert.deepEqual(discord.map((e) => e.variante), ['incident', 'retabli']);
+  assert.ok(discord.every((e) => !Object.hasOwn(e, 'incident')));
   assert.equal(sauvegardes[0].ancienne, true);
   assert.ok(replis <= 2);
   date += 60 * 60_000;
@@ -395,6 +406,21 @@ test('relevé privé : authentification, lecture seule et aucune projection publ
   assert.ok(etat.corps.cartes.includes('carte-plex-fixture'));
   assert.ok(!etat.corps.cartes.includes('carte-sans-placement'));
   assert.doesNotMatch(JSON.stringify(etat.corps), /adresse-privee|32400|https?:|Lectures Plex/);
+  const dbIncident = new DatabaseSync(join(dir, 'supervision.sqlite'));
+  const maintenant = Date.now();
+  try {
+    dbIncident.prepare('INSERT INTO suivi_services_incidents VALUES (?, ?, ?, ?, ?, ?)').run(
+      42, 'plex', 'configuration-fictive', maintenant - 2000, maintenant - 1000, null);
+  } finally { dbIncident.close(); }
+  const cheminIncident = fiche + '?incident=42';
+  assert.equal((await appel(app.admin, cheminIncident, { avecSession: false })).statut, 401);
+  assert.equal((await appel(app.publique, cheminIncident)).statut, 404);
+  assert.equal((await appel(app.admin, chemin + '/kavita?incident=42')).statut, 404);
+  assert.equal((await appel(app.admin, fiche + '?incident=42&incident=43')).statut, 400);
+  const prive = await appel(app.admin, cheminIncident);
+  assert.equal(prive.statut, 200);
+  assert.deepEqual(prive.corps.incident, { debut: maintenant - 2000, date: maintenant - 1000, resolution: null });
+  assert.doesNotMatch(JSON.stringify(prive.corps), /configuration-fictive|adresse-privee/);
   disposition.widgets['essai-services'] = { type: 'prive-services', label: 'Supervision', config: {} };
   for (const [w, h] of [[2, 2], [4, 2], [4, 4], [4, 6]]) {
     const d = structuredClone(disposition);
