@@ -251,6 +251,15 @@ try {
       document.body.append(t); return getComputedStyle(t).color; }), 'couleur d’erreur en ' + schema);
     await rouge.close();
   }
+  // Thème clair avec icônes sombres : ce style ne vise que l'accueil, la fenêtre garde la sarcelle claire.
+  const iconesSombres = await navigateur.newPage({ viewport: { width: 1280, height: 800 }, colorScheme: 'light' });
+  await iconesSombres.addInitScript(() => document.addEventListener('DOMContentLoaded', () => document.body.dataset.icones = 'sombre'));
+  await iconesSombres.goto(origine);
+  await iconesSombres.locator('.synology-tiroir').first().waitFor();
+  assert.deepEqual(await iconesSombres.locator('.synology-fenetre').evaluate((d) => {
+    const s = getComputedStyle(d); return [document.body.dataset.icones, s.getPropertyValue('--sy-accent').trim(), s.getPropertyValue('--focus').trim() && getComputedStyle(d.querySelector('a.synology-dsm')).color];
+  }), ['sombre', '#176563', 'rgb(23, 101, 99)'], 'sarcelle claire sur fenêtre claire');
+  await iconesSombres.close();
   // Paysage de téléphone : aucune rubrique n'est rognée, le contenu défile.
   const paysage = await navigateur.newPage({ viewport: { width: 667, height: 375 }, hasTouch: true });
   await paysage.goto(origine);
