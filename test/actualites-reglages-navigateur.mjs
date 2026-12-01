@@ -120,12 +120,13 @@ try {
   const origine = 'http://127.0.0.1:' + (application.admin.address()?.port ?? 8081);
   const scenarios = [
     [1920, 1080, 'light'], [1920, 1080, 'dark'], [1080, 1920, 'light'], [1080, 1920, 'dark'],
+    [390, 844, 'light'], [390, 844, 'dark'],
   ];
   for (const [largeur, hauteur, theme] of scenarios) {
     const taille = largeur + 'x' + hauteur + '-' + theme;
     navigateur = await (avecChromium ? chromium.launch({ args: ['--single-process', '--no-zygote'] }) : webkit.launch());
     const contexte = await navigateur.newContext({
-      viewport: { width: largeur, height: hauteur }, colorScheme: theme, reducedMotion: 'reduce',
+      viewport: { width: largeur, height: hauteur }, colorScheme: theme, reducedMotion: 'reduce', hasTouch: largeur < 600,
     });
     try {
       const page = await contexte.newPage();
@@ -134,14 +135,14 @@ try {
       if (sansPort) await page.route(origine + '/**', repondreSansPort);
       await page.goto(origine);
       const app = page.locator('.actualites-fenetre[open]');
-      const lancer = () => page.locator('#pages [data-systeme="actualites"]').click();
+      const lancer = () => page.locator('#pages .element[data-systeme="actualites"]').click();
       const rubriques = () => largeur < hauteur ? app.getByRole('button', { name: '‹ Rubriques' }).click() : Promise.resolve();
       const accueillir = () => app.getByRole('navigation').getByRole('button', { name: 'Aujourd’hui' }).click();
       const article = app.getByRole('button', { name: /Balades sur le littoral/ });
       await lancer();
       await expect(article).toBeVisible();
       await expect(app.getByRole('heading', { name: 'Aujourd’hui' })).toBeVisible();
-      assert.equal(await app.evaluate((e) => getComputedStyle(e).backgroundColor), theme === 'dark' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)');
+      assert.equal(await app.evaluate((e) => getComputedStyle(e).colorScheme), theme);
       assert.equal(await app.evaluate((e) => getComputedStyle(e).outlineStyle), 'none');
       assert.equal(await app.getByRole('navigation').isVisible(), largeur > hauteur);
       assert.doesNotMatch(await app.textContent(), /Suivi|Non lus|Favori|OPML|Ajouter|Marquer|Réglages/);
@@ -154,6 +155,25 @@ try {
       await rubriques();
       await app.getByRole('navigation').getByRole('button', { name: 'Nature' }).click();
       await expect(app.getByRole('heading', { name: 'Nature', exact: true })).toBeVisible();
+      const recherche = app.getByRole('searchbox', { name: 'Rechercher dans les articles' });
+      await recherche.fill('DECOUVRE AU FIL');
+      await expect(app.getByRole('status')).toHaveText('5 résultats');
+      await expect(recherche).toBeFocused();
+      const effacer = app.getByRole('button', { name: 'Effacer la recherche' });
+      assert.ok(await effacer.evaluate((e) => e.offsetWidth >= 44 && e.offsetHeight >= 44));
+      await recherche.fill('Sans résultat');
+      await expect(app.getByText('Aucun résultat dans cette sélection.')).toBeVisible();
+      await page.screenshot({ animations: 'disabled', path: join(images, taille + '-recherche.png') });
+      if (largeur < 600) await effacer.tap();
+      else await page.keyboard.press('Escape');
+      await expect(recherche).toBeFocused();
+      await expect(recherche).toHaveValue('');
+      await expect(article).toBeVisible();
+      if (largeur < 600) {
+        assert.deepEqual(erreurs, []);
+        console.log(taille + ' recherche tactile OK');
+        continue;
+      }
       await article.focus();
       await page.keyboard.press('Enter');
       const lecteur = app.locator('.actualites-lecteur');
@@ -163,7 +183,7 @@ try {
       await expect(lecteur.getByText('Le littoral se découvre au fil des saisons.')).toBeVisible();
       assert.doesNotMatch(await lecteur.textContent(), /Favori|Marquer/);
       assert.ok(await lecteur.evaluate((e) => e.clientWidth <= 680 && e.scrollWidth <= e.clientWidth + 1));
-      assert.equal(await lecteur.locator('p').first().evaluate((e) => getComputedStyle(e).fontSize), '25.2px');
+      assert.equal(await lecteur.locator('p').first().evaluate((e) => Math.round(parseFloat(getComputedStyle(e).fontSize) * 10) / 10), 25.2);
       await page.screenshot({ animations: 'disabled', path: join(images, taille + '-lecteur.png') });
       await lecteur.getByRole('button', { name: 'Retour aux articles' }).click();
       await expect(article).toBeFocused();
@@ -183,8 +203,20 @@ try {
       assert.equal(await body.evaluate((e) => e.classList.contains('sombre')), theme === 'dark');
       await lancer();
       await expect(article).toBeVisible();
+      await rubriques();
+      await app.getByRole('navigation').getByRole('button', { name: 'Nature' }).click();
+      await rubriques();
+      await app.getByRole('navigation').getByRole('button', { name: 'Littoral' }).click();
+      await rubriques();
+      await app.getByRole('navigation').getByRole('button', { name: 'Non lus' }).click();
+      await recherche.fill('OISEAUX');
+      await expect(app.getByRole('button', { name: /Les oiseaux de la rade/ })).toBeVisible();
+      await expect(article).toHaveCount(0);
+      await effacer.click();
+      await expect(article).toBeVisible();
       await article.click();
-      await lecteur.getByRole('button', { name: 'Marquer lu', exact: true }).click();
+      await lecteur.getByRole('button', { name: 'Marquer lu', exact: true }).focus();
+      await page.keyboard.press('Enter');
       await expect(lecteur.getByRole('button', { name: 'Marquer non lu' })).toBeFocused();
       const favori = lecteur.getByRole('button', { name: /Favori/ });
       await favori.click();

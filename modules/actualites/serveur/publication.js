@@ -2,6 +2,7 @@ import { CADENCES } from '../../../web/public/cadences-sources.js';
 import { illustrationsAnnoncees } from './entete-html.js';
 import { createHash, randomBytes } from 'node:crypto';
 import { imageValide, logoValide, urlPublique, verifierHotePublic } from './reseau.js';
+import { LONGUEUR_RESUME, normaliserRecherche, termeRecherche } from './recherche.js';
 
 const DUREE = CADENCES.actualites;
 const LIMITE_ARTICLES = 12;
@@ -26,9 +27,29 @@ export const applicationDemo = {
   demo: true, categories: [], sources: [{ id: 0, titre: 'Journal d’exemple', categorie: '' }],
   articles: actualitesDemo.elements.map((article, i) => ({ ...article, id: idPublic('demo:' + i), sourceId: 0 })),
 };
+const resumeDemo = 'Cet article illustre le lecteur d’Actualités.';
 export function articleDemo(id) {
   const article = applicationDemo.articles.find((a) => a.id === id);
-  return article ? { ...article, texte: 'Cet article illustre le lecteur d’Actualités.' } : null;
+  return article ? { ...article, texte: resumeDemo } : null;
+}
+
+export function chercherPublication(app, { terme, source, categorie }, resume = () => resumeDemo) {
+  const categories = new Map(app.sources.map(({ id, categorie }) => [id, categorie]));
+  const articles = app.articles.filter((a) =>
+    (source === null || String(a.sourceId) === source) &&
+    (categorie === null || categories.get(a.sourceId) === categorie) &&
+    (normaliserRecherche(a.titre).includes(terme) || normaliserRecherche(resume(a.id)).includes(terme)));
+  return { ...app, articles, total: articles.length };
+}
+
+export function recherchePublication(parametres) {
+  const terme = termeRecherche(parametres.get('recherche') ?? undefined);
+  if (!terme) return null;
+  const source = parametres.get('source'), categorie = parametres.get('categorie');
+  if ((source !== null && !/^\d{1,15}$/.test(source)) || (categorie !== null && categorie.length > 100)) {
+    throw Object.assign(new Error('Recherche invalide.'), { statut: 400 });
+  }
+  return { terme, source, categorie };
 }
 
 // Noms de paramètres d'adresse qui portent un secret (revue du 26/11/2026).
@@ -134,7 +155,7 @@ export function creerPublication({ base, horloge, resoudre, telechargerImage, te
     if (enCours) return (await enCours) ?? construireListe();
     const versionLecture = version;
     enCours = Promise.resolve().then(async () => {
-      const selection = base.candidatsPublics();
+      const selection = base.candidatsPublics(true);
       const regles = reglesPubliques(selection.abonnements);
       const sources = selection.sources.map((s) => ({
         id: s.id, titre: regles.texte(s.titre, 80) || 'Chaîne', categorie: regles.texte(s.categorie, 100), logoId: identifiantLogo(s.id),
@@ -162,7 +183,7 @@ export function creerPublication({ base, horloge, resoudre, telechargerImage, te
         const imageId = identifiantImage(article.image || article.lien);
         const champs = { titre, source: source.titre, date: new Date(article.date).toISOString(), lien, imageId };
         articles.push({ ...champs, id, sourceId: source.id });
-        ids.set(id, { interne: article.id, article: articles.at(-1) });
+        ids.set(id, { interne: article.id, article: articles.at(-1), texte: article.texte });
         if (imageId) images.add(imageId);
         if (candidatsWidget <= 48 && lien && elements.length < LIMITE_ARTICLES) elements.push(champs);
       }
@@ -176,8 +197,16 @@ export function creerPublication({ base, horloge, resoudre, telechargerImage, te
     return (await enCours) ?? construireListe();
   }
 
-  async function lister(vueApp = false) {
+  async function lister(vueApp = false, recherche = null) {
     const donnees = await construireListe();
+    if (vueApp && recherche) {
+      if (donnees.app.demo) return chercherPublication(donnees.app, recherche);
+      return chercherPublication(donnees.app, recherche, (id) => {
+        const entree = donnees.ids.get(id);
+        entree.resume ??= donnees.regles.texte(entree.texte, LONGUEUR_RESUME, true);
+        return entree.resume;
+      });
+    }
     return vueApp ? donnees.app : donnees.widget;
   }
 
