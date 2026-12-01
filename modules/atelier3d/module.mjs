@@ -11,7 +11,8 @@ import { repondreJson, repondreErreur, lireJson } from '../../server/securite.js
 import { ACTIONS_FILAMENT, ACTIONS_REGLAGE_ACE, choixBobineAdmis, ControleCommandes, emplacementAdmis, LANCEMENTS, SAISIES } from './commandes.mjs';
 import { SDK_AGORA, servirCameraAgora, VISIONNEUSE_AGORA } from './camera-agora.mjs';
 import { decrireReleve, FRAICHEUR_S } from './qualite.mjs';
-import { cheminsMateriel, materialiserPourLecteur, migrerMateriel, telechargerMateriel } from './materiel-client.mjs';
+import { cheminsMateriel, DROITS_MATERIEL_HISTORIQUE, materialiserPourLecteur, migrerMateriel,
+  telechargerMateriel } from './materiel-client.mjs';
 import { ouvrirInstallationLocale } from './installation-locale.mjs';
 import { CERTIFICATS_MQTT } from '../../server/prive/coffre-materiel-atelier3d.js';
 import { connecterCompteLecteur } from './serveur/canal-compte.mjs';
@@ -25,6 +26,9 @@ const PREPARER_SUPPRESSION_IMPRIMANTE = FICHIERS_IMPRIMANTE + '/supprimer/prepar
 const CONFIRMER_SUPPRESSION_IMPRIMANTE = FICHIERS_IMPRIMANTE + '/supprimer/confirmer';
 const TELECHARGER = 'fichiers-cloud/telechargement';
 const ENVOYER = 'fichiers-cloud/envoi';
+const FILE_ATTENTE = 'file-attente';
+const MODIFIER_FILE_ATTENTE = FILE_ATTENTE + '/modifier';
+const ACTIONS_FILE_ATTENTE = new Set(['ajouter', 'retirer', 'monter', 'descendre']);
 const ACTIONS_CAMERA = new Set(['camera/ouvrir', 'camera/presence', 'camera/fermer']);
 const ETATS_CAMERA = new Set(['ouverte', 'fermee', 'occupee', 'indisponible', 'arret_en_cours', 'journal_indisponible']);
 const GESTION_FICHIERS = new Map([
@@ -44,7 +48,7 @@ function selectionFichiersAdmise(references) {
 const LIMITE_ENVOI = 100 * 1024 * 1024;
 const RESULTATS_ENVOI = new Set(['indexe', 'refuse', 'incertain', 'quota_indisponible']);
 const LIMITE_TELECHARGEMENT = 128 * 1024 * 1024;
-const LECTURES = new Set(['etat', 'historique', 'historique/detail', 'tendances', 'filaments', 'fichiers-cloud',
+const LECTURES = new Set(['etat', 'historique', 'historique/detail', 'tendances', 'filaments', 'fichiers-cloud', FILE_ATTENTE,
   FICHIERS_IMPRIMANTE, APERCU_IMPRIMANTE, ...APERCUS, TELECHARGER, VISIONNEUSE_AGORA, SDK_AGORA,
   'commandes/journal'].map(action => PRE + action));
 const PREPARATIONS = new Map([
@@ -56,7 +60,7 @@ const PREPARATIONS = new Map([
 ]);
 const ECRITURES = new Set(['compte', 'reconnexion', 'imprimante', 'certificats', 'filaments/modifier', ENVOYER,
   PREPARER_SUPPRESSION_IMPRIMANTE, CONFIRMER_SUPPRESSION_IMPRIMANTE, ...ACTIONS_CAMERA, ...GESTION_FICHIERS.keys(), 'commandes/confirmer',
-  ...PREPARATIONS.keys()].map(action => PRE + action));
+  MODIFIER_FILE_ATTENTE, ...PREPARATIONS.keys()].map(action => PRE + action));
 const lecteur = fileURLToPath(new URL('./serveur/lecteur.py', import.meta.url));
 const cache = { 'Cache-Control': 'private, no-store' };
 
@@ -194,11 +198,21 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
     PYTHONNOUSERSITE: '1',
   });
   let enfant, fin, demarrage, installation, ferme = false, reessai = 0, ecritures = 0, transfertCloud = false, envoiCloud = false, gestionCloud = false;
-  let relance, canalInstallation, cameraContactee = false;
+  let relance, canalInstallation, cameraContactee = false, refusMigration = null;
 
   function migrer() {
-    try { migrerMateriel(cheminsMateriel(dossierDonnees, env), coffreAtelier3d); }
-    catch { journal('[atelier3d] Migration du matériel client indisponible.'); }
+    try {
+      migrerMateriel(cheminsMateriel(dossierDonnees, env), coffreAtelier3d);
+      refusMigration = null;
+    } catch (e) {
+      const droits = e?.code === DROITS_MATERIEL_HISTORIQUE;
+      const cause = droits ? DROITS_MATERIEL_HISTORIQUE : 'migration_indisponible';
+      if (refusMigration !== cause) {
+        journal(droits ? '[atelier3d] Droits du dossier trop ouverts. Matériel MQTT historique non repris.'
+          : '[atelier3d] Migration du matériel client indisponible. Les fichiers non vérifiés sont conservés.');
+      }
+      refusMigration = cause;
+    }
   }
 
   function lireMateriel() {
@@ -449,6 +463,32 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
     } finally { ecritures--; }
   }
 
+  async function servirFileAttente(req, res, action, chemin, imprimante) {
+    const ecriture = action === MODIFIER_FILE_ATTENTE;
+    if (ecriture && !commandesActives) return repondreErreur(res, 403);
+    if (ecriture && installation) return repondreErreur(res, 409);
+    if (ecriture) ecritures++;
+    try {
+      const corps = ecriture ? await lireJson(req, 192) : undefined;
+      if (ecriture && (!corps || Object.keys(corps).length !== 3 || !ACTIONS_FILE_ATTENTE.has(corps.action)
+          || !referenceFichier(corps.imprimante) || !referenceFichier(corps.reference))) return repondreErreur(res, 400);
+      const { statut, donnees } = await appeler(await connecter(), chemin, corps);
+      if (statut !== 200) return repondreErreur(res, [400, 409].includes(statut) ? statut : 503);
+      const cible = corps?.imprimante ?? imprimante;
+      const entrees = donnees?.entrees;
+      if (donnees?.imprimante !== cible || !Array.isArray(entrees) || entrees.length > 30 ||
+          !entrees.every(e => referenceFichier(e?.reference) && typeof e.nom === 'string' && e.nom.length >= 1 && e.nom.length <= 512 &&
+            (e.a_verifier === undefined || e.a_verifier === true))) {
+        return repondreErreur(res, 503);
+      }
+      return repondreJson(res, 200, { imprimante: cible,
+        entrees: entrees.map(({ reference, nom, a_verifier }) => ({ reference, nom, ...(a_verifier && { a_verifier }) })),
+      }, cache);
+    } catch (e) {
+      return repondreErreur(res, [400, 413].includes(e.statut) ? e.statut : 503);
+    } finally { if (ecriture) ecritures--; }
+  }
+
   async function servirCommande(req, res, action, sessionId) {
     if (!commandesActives) {
       if (action !== 'commandes/journal') return repondreErreur(res, 403);
@@ -523,6 +563,7 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
       return canalInstallation;
     },
     suspendre: arreter,
+    diagnosticMigrationMqtt: () => refusMigration === DROITS_MATERIEL_HISTORIQUE ? refusMigration : null,
     accepte: chemin => LECTURES.has(chemin) || ECRITURES.has(chemin),
     async servir(req, res, url, contexte) {
       res.setHeader('Cache-Control', cache['Cache-Control']);
@@ -549,6 +590,10 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
         const ref = url.searchParams.get('ref');
         if (url.searchParams.size !== 1 || !/^(?:fab-)?[a-f0-9]{32}$/.test(ref ?? '')) return repondreErreur(res, 400);
         chemin += '?' + new URLSearchParams({ ref });
+      } else if (action === FILE_ATTENTE) {
+        const imprimante = url.searchParams.get('imprimante');
+        if (url.searchParams.size !== 1 || !referenceFichier(imprimante)) return repondreErreur(res, 400);
+        chemin += '?' + new URLSearchParams({ imprimante });
       } else if (action === 'fichiers-cloud') {
         const page = url.searchParams.get('page');
         const dossier = url.searchParams.get('dossier');
@@ -571,6 +616,9 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
       } else if (url.search) return repondreErreur(res, 400);
       if (action === VISIONNEUSE_AGORA || action === SDK_AGORA) return servirCameraAgora(res, action);
       if (ACTIONS_CAMERA.has(action)) return servirActionCamera(req, res, action, contexte?.sessionId);
+      if (action === FILE_ATTENTE || action === MODIFIER_FILE_ATTENTE) {
+        return servirFileAttente(req, res, action, chemin, url.searchParams.get('imprimante'));
+      }
       if (GESTION_FICHIERS.has(action)) return servirGestionFichiers(req, res, action, contexte?.sessionId);
       if (action === PREPARER_SUPPRESSION_IMPRIMANTE || action === CONFIRMER_SUPPRESSION_IMPRIMANTE) {
         return servirSuppressionImprimante(req, res, action, contexte?.sessionId);
@@ -627,9 +675,13 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
         }
       }
       if (action === 'certificats') {
-        if (req.method === 'GET') return repondreJson(res, 200, {
-          installee_le: await dateCertificats(), en_cours: Boolean(installation),
-        }, cache);
+        if (req.method === 'GET') {
+          const date = await dateCertificats();
+          return repondreJson(res, 200, { installee_le: date, en_cours: Boolean(installation),
+            ...(!date && refusMigration && { etat: 'a_reinstaller' }),
+            ...(!date && refusMigration === DROITS_MATERIEL_HISTORIQUE && { cause: refusMigration }),
+          }, cache);
+        }
         if (req.headers['transfer-encoding'] || Number(req.headers['content-length'] || 0) !== 0) {
           return repondreErreur(res, 400);
         }

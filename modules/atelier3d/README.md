@@ -24,6 +24,8 @@ node outils/atelier3d-certificats.mjs --installer
 
 Au premier démarrage, les fichiers gérés sous `private/vendor` sont importés dans le coffre. Le lecteur ne retire que les fichiers dont le contenu correspond à l’entrée relue dans le coffre. Une interruption, un lot incomplet ou des empreintes différentes laissent les fichiers concernés disponibles pour vérification. Dans ce cas, le bouton et l’outil peuvent récupérer un nouveau lot. La migration reprend au prochain démarrage si les empreintes des fichiers restants correspondent.
 
+Si le groupe ou d’autres utilisateurs peuvent modifier un dossier historique, par exemple un dossier Atelier en `0775`, la migration est différée. Les fichiers restent en place et le lecteur utilise les éléments disponibles dans le coffre. **Réglages → Journal** et le journal du serveur signalent les droits trop ouverts. L’Atelier affiche aussi le motif quand aucun lot MQTT n’est installé. Une fois les droits corrigés, la migration reprend au démarrage suivant. Un profil HTTP seul déjà repris peut servir à la consultation sans MQTT. Pour un contrôle après mise à jour, vérifier d’abord `/health`. Si le matériel doit être récupéré à nouveau, utiliser **Récupérer les certificats** ou l’outil d’administration.
+
 Pour pouvoir revenir à une version qui attend des fichiers sous `private/vendor`, réaliser une sauvegarde chiffrée du volume et conserver la clé du coffre selon le guide de sauvegarde avant la mise à jour. Pour revenir en arrière, arrêter Iportail et restaurer cette sauvegarde dans un volume de retour distinct, avec l’image correspondante. Une ancienne version ne sait pas lire la nouvelle entrée MQTT. [Guide de sauvegarde du volume](../../docs/sauvegarde-volume.md)
 
 Dans le conteneur, l’installateur du module fournit Python et ses dépendances. Pour lancer iPortail hors conteneur, installer `serveur/requirements.txt` dans un environnement virtuel et configurer `ATELIER3D_PYTHON` vers son interpréteur.
@@ -101,6 +103,14 @@ Un seul dépôt est traité à la fois. Un même fichier pour le même nom et le
 Quand l’imprimante sélectionnée est en ligne et au repos, **Envoyer et préparer l’impression** enchaîne le dépôt et le prévol du fichier effectivement indexé. **Annuler la préparation** est disponible pendant le dépôt et le prévol. Le dépôt peut se terminer dans Racine après cette annulation. Aucun ordre d’impression ne part à cette étape. Si le G-code n’est pas encore associé, attendez qu’il apparaisse dans Racine pour préparer l’impression depuis la bibliothèque.
 
 Après le prévol, le dialogue affiche le fichier, l’imprimante et les bobines. Pour lancer, cochez le contrôle du plateau et saisissez `PLATEAU DÉGAGÉ`. Le serveur contrôle la confirmation et revérifie l’état avant l’ordre. Le bouton **Annuler** ferme le dialogue sans envoyer d’ordre.
+
+## File d’attente manuelle
+
+Dans **Fichiers Cloud**, ajoutez un G-code à la **File d’attente** de l’imprimante suivie. Chaque compte et imprimante a sa propre file locale, conservée au redémarrage et limitée à 30 fichiers. Utilisez **Monter**, **Descendre** ou **Retirer** pour la modifier. La consultation reste disponible en lecture seule. La modification et le lancement exigent une session administrateur et `ATELIER3D_COMMANDES=1`.
+
+Quand l’imprimante est au repos, **Préparer la prochaine impression** vérifie le premier fichier, l’état de la machine et la correspondance des bobines. Confirmez le plateau et saisissez `PLATEAU DÉGAGÉ` pour chaque départ. Une file modifiée ou un fichier Cloud qui ne correspond plus à l’entrée invalide la préparation. Si le fichier n’est plus retrouvé après un déplacement, un renommage ou un changement de page, retirez l’entrée et ajoutez-le à nouveau depuis la bibliothèque.
+
+Le journal indique le résultat du lancement. L’Atelier retire l’entrée lorsque le Cloud accuse réception. Si le résultat de l’envoi est incertain ou si le retrait échoue, l’entrée reste bloquée avec l’état **Envoi à vérifier**. Vérifiez le suivi de l’imprimante avant de retirer cette entrée manuellement.
 
 ## Aperçus et téléchargement des fichiers Cloud
 

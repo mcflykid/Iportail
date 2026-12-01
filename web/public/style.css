@@ -2762,22 +2762,24 @@ body[data-icones="sombre"] :where(#pages) .classement .rangs li > div:not(.affic
   line-height: 16px; font-variant-numeric: tabular-nums; box-shadow: 0 1px 4px #0004; pointer-events: none;
 }
 .sans-pastilles .actualites-pastille { display: none; }
+/* Identité « framboise » (étude iportail-7, fiche 1) : accent, focus et repère des articles ; les autres --actu-* viennent
+   de apps-apparence.css, qui lit --accent sur la fenêtre. */
 .actualites-fenetre {
-  --actu-rose: #ff2d55;   /* les autres couleurs --actu-* viennent de apps-apparence.css */
+  --accent: #98334f; --focus: var(--accent); --actu-rose: var(--accent); --selection: color-mix(in srgb, var(--accent) 16%, transparent);
   width: min(1150px, calc(100% - 24px)); height: min(830px, calc(100% - 24px)); max-width: none; max-height: none;
-  margin: auto; padding: 0; overflow: hidden; border: 1px solid var(--actu-bord); border-radius: 24px;
-  background: var(--actu-fond); color: var(--actu-texte); box-shadow: 0 24px 80px #0005;
+  margin: auto; padding: 0; overflow: hidden; border: 1px solid var(--actu-bord); border-radius: var(--rayon-fenetre);
+  background: var(--actu-fond); color: var(--actu-texte); box-shadow: var(--ombre-flottante);
   container: actualites / inline-size;
   font-size: 1rem;
   color-scheme: light;
 }
 .sombre .actualites-fenetre {
-  --actu-rose: #ff375f;
+  --accent: #ffa8bf;
   color-scheme: dark;
 }
 .actualites-fenetre[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
 .actualites-fenetre[open]:focus { outline: none; }
-.actualites-fenetre::backdrop { background: #0006; }
+.actualites-fenetre::backdrop { background: var(--voile); }
 .actualites-entete {
   display: flex; align-items: center; gap: .7em; min-height: 56px;
   padding: max(9px, env(safe-area-inset-top)) clamp(14px, 3vw, 28px) 9px;
@@ -3870,6 +3872,8 @@ body:is(.transparence-reduite, .contraste) .cal-outils :is(.cal-commandes, .cal-
 }
 .cal-detail button:hover { background: var(--cal-appui); }
 .cal-detail :is(button, input):focus-visible { outline: var(--ios-focus-largeur) solid var(--cal-focus); outline-offset: -2px; }
+/* Cases cochées (filtres) : remplies du rouge date, elles tracent l'anneau à l'extérieur pour qu'il reste visible. */
+:is(.cal-fenetre, .cal-detail) input[type=checkbox]:focus-visible { outline-offset: 2px; }
 .cal-detail ul { list-style: none; padding: 0; }
 
 /* Le titre et les barres donnent le contexte initial du dialogue au lecteur d’écran. */
@@ -5227,17 +5231,19 @@ html.transition-app::view-transition { pointer-events: none; }
   ::view-transition-group(ouverture-depuis-icone) { animation-duration: 0s; }
 }
 
-/* Le calendrier utilise une hiérarchie de planning et conserve toute sa grille à l’écran. */
+/* Le calendrier utilise une hiérarchie de planning et conserve toute sa grille à l’écran.
+   Identité « rouge date » (étude iportail-7, fiche 4) : un seul rouge pour le jour, l'accent et le focus ; --cal-sur-rouge
+   donne le chiffre lisible posé sur ce rouge (pastille du jour). */
 :is(.cal-fenetre, .cal-detail), .sombre :is(.cal-fenetre, .cal-detail) {
   --cal-fond: #f7f8fa; --cal-lateral: #edf0f4; --cal-texte: #17222d;
-  --cal-secondaire: #586979; --cal-filet: #d5dde5; --cal-rouge: #a3223a;
-  --cal-appui: #f5e6ea; --cal-focus: #8d2035;
+  --cal-secondaire: #586979; --cal-filet: #d5dde5; --cal-rouge: #a6383b; --cal-sur-rouge: #ffffff;
+  --cal-appui: #f5e6ea; --cal-focus: var(--cal-rouge); --accent: var(--cal-rouge); --focus: var(--cal-rouge);
   font-family: var(--police);
 }
 .sombre :is(.cal-fenetre, .cal-detail) {
   --cal-fond: #171e25; --cal-lateral: #202a33; --cal-texte: #e8eff4;
-  --cal-secondaire: #a8b8c5; --cal-filet: #35444f; --cal-rouge: #f07889;
-  --cal-appui: #3b2a32; --cal-focus: #ff9ba9;
+  --cal-secondaire: #a8b8c5; --cal-filet: #35444f; --cal-rouge: #ffadb0; --cal-sur-rouge: #3a0a0d;
+  --cal-appui: #3b2a32;
 }
 .cal-fenetre[open] { color-scheme: light; }
 .sombre .cal-fenetre[open] { color-scheme: dark; }
@@ -5276,7 +5282,7 @@ html.transition-app::view-transition { pointer-events: none; }
 .cal-planning-jour { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-width: 0; border: 0; border-left: 1px solid var(--cal-filet); color: var(--cal-texte); background: transparent; }
 .cal-planning-jour small { color: var(--cal-secondaire); font-size: .65rem; text-transform: capitalize; }
 .cal-planning-jour strong { display: grid; place-items: center; width: 25px; height: 25px; border-radius: 50%; }
-.cal-planning-jour[aria-current="date"] strong { color: #fff; background: var(--cal-rouge); }
+.cal-planning-jour[aria-current="date"] strong { color: var(--cal-sur-rouge); background: var(--cal-rouge); }
 .cal-planning-cellule { position: relative; min-width: 0; min-height: 0; border-left: 1px solid var(--cal-filet); }
 .cal-planning-heure .cal-planning-cellule { border-top: 0; }
 .cal-planning-evenement { display: flex; align-items: center; gap: 4px; width: calc(100% - 2px); min-width: 0; min-height: 0; padding: 1px 3px; border: 0; border-radius: 4px; color: var(--cal-texte); text-align: start; background: var(--cal-appui); overflow: hidden; }
@@ -5300,7 +5306,7 @@ html.transition-app::view-transition { pointer-events: none; }
    même dans une fenêtre très basse avec un texte agrandi (le cercle était coupé par la grille, 1er décembre 2026). */
 .cal-zone > .cal-grille:not(.cal-semaine) .cal-jour { container-type: size; }
 .cal-zone > .cal-grille:not(.cal-semaine) .cal-numero { width: min(2em, 100cqw, 100cqh); }
-.cal-jour[aria-current="date"] > .cal-numero { color: #fff; background: var(--cal-rouge); border-color: var(--cal-rouge); }
+.cal-jour[aria-current="date"] > .cal-numero { color: var(--cal-sur-rouge); background: var(--cal-rouge); border-color: var(--cal-rouge); }
 .cal-zone .cal-weekend { background: color-mix(in srgb, var(--cal-lateral) 64%, transparent); }
 .cal-titres { gap: 3px; }
 /* Le module adapte le nombre de titres à la hauteur disponible et conserve une police lisible. */
