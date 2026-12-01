@@ -724,7 +724,7 @@ export function creerApplication(opts = {}) {
     const lireAppleTv = chemin === '/admin/api/prive/service/appletv';
     const telecommande = chemin === '/admin/api/prive/telecommande';
     const suggestionsDocker = chemin === '/admin/api/prive/suggestions-docker';
-    const sessionObligatoire = apercuVisiteur || suggestionsDocker || actualitesSensible || ['/admin/api/prive/journal-connexions', '/admin/api/prive/appareils-detectes', '/admin/api/prive/supervision/capteurs'].includes(chemin) || telecommande || lireAppleTv || /^\/admin\/api\/prive\/(?:camera|reseau|catalogue-apps|freebox\/(?:details|droits)|maison\/activite|echeances|services-supervises|notifications\/(?:centre|discord))(?:\/|$)/.test(chemin)
+    const sessionObligatoire = apercuVisiteur || suggestionsDocker || actualitesSensible || ['/admin/api/prive/journal-connexions', '/admin/api/prive/appareils-detectes', '/admin/api/prive/supervision/capteurs'].includes(chemin) || telecommande || lireAppleTv || /^\/admin\/api\/prive\/(?:camera|reseau|catalogue-apps|freebox\/(?:details|droits|wifi)|maison\/activite|echeances|services-supervises|notifications\/(?:centre|discord))(?:\/|$)/.test(chemin)
       || (/^\/admin\/api\/prive\/actualites(?:\/|$)/.test(chemin) && !essaiLocal(req));
     const sessionReelle = auth.session(req, { passif: req.method === 'GET' && (chemin.startsWith('/admin/api/prive/') || chemin === '/admin/api/etat') });
     const s = sessionReelle || (ouvert && !sessionObligatoire ? { jeton: 'essai', csrf: 'essai' } : null);
@@ -1077,6 +1077,14 @@ export function creerApplication(opts = {}) {
         const donnees = routeActivite[1] ? activite.lireAppareil(routeActivite[1], periode) : activite.lire(periode);
         return repondreJson(res, 200, donnees, { 'Cache-Control': 'no-store' });
       } catch (e) { return repondreErreur(res, e.statut === 404 ? 404 : 503); }
+    }
+    if (chemin === '/admin/api/prive/freebox/wifi') {
+      if (req.method !== 'GET') { res.setHeader('Allow', 'GET'); return repondreErreur(res, 405); }
+      if (parametres.size) return repondreErreur(res, 400);
+      try {
+        const wifi = await privees.lireFreeboxNative?.('wifi-app');
+        return repondreJson(res, 200, wifi ?? { cartes: [] }, { 'Cache-Control': 'no-store' });
+      } catch { return repondreErreur(res, 503); }
     }
     if (chemin === '/admin/api/prive/freebox/details' || chemin === '/admin/api/prive/freebox/droits') {
       if (req.method !== 'GET') { res.setHeader('Allow', 'GET'); return repondreErreur(res, 405); }

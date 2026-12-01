@@ -49,11 +49,38 @@ export function portsFreebox(r, dernierPort) {
   }));
 }
 
-export function stationFreebox(s, texte) {
-  return champsFreebox({
+export function stationFreebox(s, texte, detail = false) {
+  const resume = {
     nom: texte(s.hostname),
     signal: mesure(s.signal ?? s.rssi, -150, -1),
     descendant: mesure(s.tx_rate, 0, 1e10), montant: mesure(s.rx_rate, 0, 1e10),
+  };
+  if (!detail) return champsFreebox(resume);
+  const lien = (v) => mesure(v, 0, 1e6) === null ? null : v / 10;
+  return champsFreebox({
+    ...resume, nom: resume.nom ?? texte(s.host?.primary_name),
+    authentifie: bool(s.flags?.authorized) ?? etat(s.state, { authenticated: true, associated: false }),
+    duree: mesure(s.conn_duration, 0, 315_576_000), inactif: mesure(s.inactive, 0, 315_576_000),
+    actif: bool(s.host?.active), type: texte(s.host?.host_type),
+    lienRecu: lien(s.last_rx?.bitrate), lienEmis: lien(s.last_tx?.bitrate),
+    octetsRecus: mesure(s.rx_bytes, 0, Number.MAX_SAFE_INTEGER), octetsEmis: mesure(s.tx_bytes, 0, Number.MAX_SAFE_INTEGER),
+    compatibilite: s.flags?.vht === true ? '802.11ac' : s.flags?.ht === true ? '802.11n' : null,
+  });
+}
+
+export function radioFreebox(stat, bande, canaux, ht) {
+  const entier = (v, min, max) => {
+    const n = typeof v === 'string' && /^\d{1,3}$/.test(v) ? Number(v) : v;
+    return Number.isInteger(n) ? mesure(n, min, max) : null;
+  };
+  const canal = entier(stat?.primary_channel, 1, 255);
+  const occupation = listeFreebox(canaux, 256).find(c => c.channel === canal && bandeFreebox(c.band) === bande);
+  const normes = [ht?.ht_enabled === true ? '802.11n' : null, ht?.ac_enabled === true ? '802.11ac' : null].filter(Boolean).join(' / ');
+  return champsFreebox({
+    canal, secondaire: entier(stat?.secondary_channel, 0, 255), largeur: entier(stat?.channel_width, 1, 320),
+    occupation: mesure(occupation?.rx_busy_percent, 0, 100), normes: normes || null,
+    etat: etat(stat?.state, { active: 'Active', disabled: 'Désactivée', disabled_planning: 'Désactivée par la planification',
+      failed: 'Indisponible', dfs: 'Sélection du canal', acs: 'Sélection du canal', scanning: 'Analyse des canaux' }),
   });
 }
 
