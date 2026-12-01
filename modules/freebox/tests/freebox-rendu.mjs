@@ -48,7 +48,11 @@ const resume = {
 };
 const details = {
   appels: Array.from({ length: 53 }, (_, i) => ({ type: 'Manqué', nom: i === 52 ? 'Dernier appel' : 'Contact fictif', numero: '•••• 42', date: 1800000000 })),
-  dhcp: { actif: true, debut: '192.0.2.10', fin: '192.0.2.200', baux: [{ ip: '192.0.2.42', fixe: true, restant: 1200 }] },
+  dhcp: { actif: true, debut: '192.0.2.10', fin: '192.0.2.200', baux: [
+    { ip: '192.0.2.42', nom: 'Terminal Ambre', type: 'Ordinateur', fixe: false, restant: 7200,
+      attribution: 1_800_000_000, actualisation: 1_800_000_360 },
+    { ip: '192.0.2.43', nom: 'Terminal Indigo', fixe: true },
+  ], reservations: [{ ip: '192.0.2.71', nom: 'Terminal Saphir', fixe: true }] },
   redirections: [{ protocole: 'TCP', debut: 8080, fin: 8080, destination: '192.0.2.8', local: 80, active: true }],
   maison: { alarme: 'Désarmée', capteurs: [{ nom: 'Entrée', mesures: [{ libelle: 'Ouverture', valeur: false }] }] },
 };
@@ -61,6 +65,7 @@ const reponses = {
 };
 const fichiers = new Map([
   ['/app/modules/freebox/freebox.js', lire('modules/freebox/portail/freebox.js')],
+  ['/app/modules/freebox/dhcp.js', lire('modules/freebox/portail/dhcp.js')],
   ['/app/modules/freebox/freebox.css', lire('modules/freebox/portail/freebox.css')],
   ['/app/modules/freebox/reseau.js', lire('modules/freebox/portail/reseau.js')],
   ['/app/modules/freebox/wifi.js', lire('modules/freebox/portail/wifi.js')],
@@ -136,9 +141,18 @@ const serveur = createServer((req, res) => {
         }
         const rubrique = nom => [...ongletsPrincipaux].find(b => b.textContent === nom).click();
         rubrique('DHCP');
-        const ongletsDHCP = dialogue.querySelector('.freebox-sous-onglets');
-        ongletsDHCP.querySelector('[role=tab]:not([aria-selected=true])').click();
-        verifie(dialogue.querySelector('table').textContent.includes('192.0.2.42'), 'baux accessibles');
+        const baux = dialogue.querySelector('.freebox-dhcp');
+        const choixBail = baux.querySelector('#freebox-bail-actif');
+        verifie(choixBail.options.length === 2 && baux.querySelector('#freebox-bail-reserve').options.length === 1,
+          'baux actifs et réservations séparés');
+        verifie(baux.textContent.includes('Attribution') && baux.textContent.includes('Dernière actualisation') &&
+          baux.textContent.includes('Bail restant'), 'dates et délai du bail accessibles');
+        choixBail.focus();
+        choixBail.value = '1';
+        choixBail.dispatchEvent(new Event('change'));
+        verifie(document.activeElement === choixBail && choixBail.selectedOptions[0].textContent.includes('Terminal Indigo'),
+          'sélection d’un bail et focus conservé');
+        verifie(innerWidth < 760 || baux.scrollHeight <= baux.clientHeight + 1, 'DHCP sans défilement en tablette et bureau');
         rubrique('Wi-Fi');
         for (let i = 0; i < 20 && dialogue.querySelector('.freebox-wifi [role=status]'); i++) {
           await new Promise(ok => setTimeout(ok, 20));
@@ -195,6 +209,7 @@ const serveur = createServer((req, res) => {
         rubrique('Wi-Fi');
         document.body.classList.add('sombre');
         verifie(getComputedStyle(dialogue).backgroundColor !== couleurClaire, 'thème sombre distinct');
+        if (location.search.includes('capture-dhcp')) rubrique('DHCP');
         if (location.search.includes('clair')) document.body.classList.remove('sombre');
       }
       document.activeElement.blur();
@@ -235,7 +250,7 @@ try {
       const capture = cheminCapture ? [`--screenshot=${cheminCapture}`] : [];
       ({ stdout: rendu } = await executer(chrome, ['--headless', '--no-sandbox', '--disable-gpu', '--disable-breakpad', '--disable-crash-reporter', '--disable-background-networking', '--disable-dev-shm-usage',
         `--window-size=${largeur},${hauteur}`, '--virtual-time-budget=1500', ...capture, '--dump-dom',
-        adresse + (process.env.FREEBOX_CAPTURE_CLAIR === '1' ? '?clair=1' : '')],
+        adresse + '?capture-dhcp=1' + (process.env.FREEBOX_CAPTURE_CLAIR === '1' ? '&clair=1' : '')],
       { encoding: 'utf8', timeout: 20_000, maxBuffer: 4 * 1024 * 1024 }));
     } catch (erreur) { throw new Error(`${erreur.message}\nDOM: ${erreur.stdout ?? ''}\nChrome: ${erreur.stderr ?? ''}`); }
     assert.equal(rendu.match(/<output id="resultat">(.*?)<\/output>/s)?.[1], 'OK', `${largeur}×${hauteur}`);
