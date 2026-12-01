@@ -31,7 +31,7 @@ const serveur = createServer((req, res) => {
     const elements = url.searchParams.get('donnees') === 'chargees' ? donnees : [];
     return res.end(`localStorage.setItem('nexus-ouverture-apps','plein-ecran');
       const { ouvrirCalendrier } = await import('/app/modules/calendrier/calendrier.js');
-      window.calendrier = await ouvrirCalendrier({ prive:true, maintenant:new Date('2026-11-28T12:00:00Z'),
+      window.calendrier = await ouvrirCalendrier({ prive:true, maintenant:new Date('${/^\d{4}-\d{2}-\d{2}$/.test(url.searchParams.get('maintenant') ?? '') ? url.searchParams.get('maintenant') : '2026-11-28'}T12:00:00Z'),
         autorise:()=>true, lire:async()=>({demo:false,elements:${JSON.stringify(elements)},indisponibles:[]}) });`);
   }
   if (url.pathname === '/app/modules/calendrier/calendrier.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(js); }
@@ -114,4 +114,62 @@ try {
     }
     await page.close();
   }
+
+  // Signalé sur la 0.2.31 : six semaines pleines dans tous les mois, et pastille du jour ronde et centrée dans chaque vue.
+  // Aujourd’hui = 1er décembre 2026 ; novembre (6 semaines), décembre (5) et février 2027 (4) ; tablette et bureau ; texte normal et agrandi.
+  for (const [largeur, hauteur] of [[820, 1180], [1180, 820], [1440, 900], [390, 844]]) for (const theme of ['clair', 'sombre']) for (const echelle of [1, 1.3]) {
+    const page = await navigateur.newPage({ viewport: { width: largeur, height: hauteur }, colorScheme: theme === 'sombre' ? 'dark' : 'light' });
+    await page.goto(`${origine}?theme=${theme}&donnees=chargees&maintenant=2026-12-01`);
+    const fenetre = page.locator('.cal-fenetre');
+    await fenetre.waitFor({ state: 'visible' });
+    await page.evaluate((e) => { document.documentElement.style.fontSize = (16 * e) + 'px'; document.documentElement.style.setProperty('--echelle-texte', String(e)); }, echelle);
+    const ou = `${largeur}×${hauteur} ${theme} ×${echelle}`;
+    // Le marqueur du jour : cercle (largeur = hauteur), chiffre centré, contenu dans sa case.
+    const marqueur = (selecteur) => fenetre.evaluate((d, sel) => {
+      const m = d.querySelector(sel); if (!m) return null;
+      const r = m.getBoundingClientRect(), plage = document.createRange(); plage.selectNodeContents(m);
+      const t = plage.getBoundingClientRect(), cellule = m.closest('[role="gridcell"], .cal-annee-jours > *, .cal-planning-jour, button')?.parentElement?.getBoundingClientRect?.() ?? r;
+      const parent = m.parentElement.getBoundingClientRect();
+      return { l: r.width, h: r.height, dx: (t.left + t.width / 2) - (r.left + r.width / 2), dy: (t.top + t.height / 2) - (r.top + r.height / 2),
+        dedans: r.top >= parent.top - 1 && r.bottom <= parent.bottom + 1 && r.left >= parent.left - 1 && r.right <= parent.right + 1, cellule: !!cellule };
+    }, selecteur);
+    const verifierMarqueur = (m, vue) => {
+      assert.ok(m, `${vue} ${ou} : marqueur du jour présent`);
+      assert.ok(Math.abs(m.l - m.h) <= 1, `${vue} ${ou} : marqueur rond (${m.l.toFixed(1)} × ${m.h.toFixed(1)})`);
+      assert.ok(Math.abs(m.dx) <= 2 && Math.abs(m.dy) <= 2, `${vue} ${ou} : chiffre centré (écart ${m.dx.toFixed(1)}, ${m.dy.toFixed(1)})`);
+      assert.ok(m.dedans, `${vue} ${ou} : marqueur sans débordement`);
+    };
+    await fenetre.getByRole('button', { name: 'Mois', exact: true }).click();
+    for (const [mois, sens] of [['décembre', 0], ['novembre', -1], ['février', 3]]) {
+      for (let i = 0; i < Math.abs(sens); i++) await fenetre.locator(`.cal-navigation button[aria-label^="Période ${sens < 0 ? 'précédente' : 'suivante'}"]`).click();
+      await page.waitForTimeout(60);
+      const grille = await fenetre.evaluate((d) => {
+        const g = d.querySelector('.cal-zone > .cal-grille'), lignes = [...g.querySelectorAll('.cal-ligne:not(.cal-jours)')];
+        return { periode: d.querySelector('.cal-periode')?.textContent, cases: g.querySelectorAll('.cal-jour').length, lignes: lignes.length,
+          vide: g.getBoundingClientRect().bottom - lignes.at(-1).getBoundingClientRect().bottom,
+          hauteurs: lignes.map((l) => Math.round(l.getBoundingClientRect().height)) };
+      });
+      assert.match(grille.periode, new RegExp(mois, 'i'), `${ou} : période ${mois}`);
+      assert.equal(grille.cases, 42, `${mois} ${ou} : six semaines pleines (${grille.lignes} rangées)`);
+      assert.ok(grille.vide <= 2, `${mois} ${ou} : la dernière semaine touche le bas de la grille (bande vide ${grille.vide.toFixed(1)} px)`);
+      assert.ok(Math.max(...grille.hauteurs) - Math.min(...grille.hauteurs) <= 2, `${mois} ${ou} : semaines de même hauteur ${grille.hauteurs}`);
+      if (mois === 'décembre') verifierMarqueur(await marqueur('.cal-jour[aria-current="date"] > .cal-numero'), 'Mois');
+    }
+    await fenetre.getByRole('button', { name: "Aujourd’hui", exact: true }).click();
+    for (const [vue, selecteur] of [['Jour', '.cal-planning-jour[aria-current="date"] strong'], ['Semaine', '.cal-planning-jour[aria-current="date"] strong'],
+      ['Année', '.cal-annee-jours [data-aujourdhui]']]) {
+      await fenetre.getByRole('button', { name: vue, exact: true }).click();
+      await page.waitForTimeout(60);
+      verifierMarqueur(await marqueur(selecteur), vue);
+    }
+    const annee = await fenetre.evaluate((d) => [...d.querySelectorAll('.cal-annee > button')].map((b) => Math.round(b.getBoundingClientRect().height)));
+    assert.equal(annee.length, 12);
+    assert.ok(Math.max(...annee) - Math.min(...annee) <= 1, `Année ${ou} : douze mois de même hauteur ${annee}`);
+    if (process.env.CALENDRIER_CAPTURES && echelle === 1) for (const vue of ['Mois', 'Année']) {
+      await fenetre.getByRole('button', { name: vue, exact: true }).click(); await page.waitForTimeout(60);
+      await fenetre.screenshot({ path: `${process.env.CALENDRIER_CAPTURES}/${vue.normalize('NFD').replace(/\p{M}/gu, '')}-${largeur}x${hauteur}-${theme}.png` });
+    }
+    await page.close();
+  }
+  console.log('Calendrier : six semaines pleines (mois de 6, 5 et 4 semaines) et pastille du jour ronde et centrée dans Jour, Semaine, Mois et Année.');
 } finally { await navigateur.close(); await new Promise((ok) => serveur.close(ok)); }
