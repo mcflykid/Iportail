@@ -132,8 +132,8 @@ export function creerPortabiliteCoffre(coffre, env, { dossier } = {}) {
       const valeur = valeurs[nom];
       if (!transportable(nom) || !coffre.nomValide(nom) || typeof valeur !== 'string' || !valeur || valeur !== valeur.trim()) throw archiveInvalide();
       if (Object.hasOwn(REGLAGES_PRIVES_COFFRE, nom) && !REGLAGES_PRIVES_COFFRE[nom].valider(valeur)) throw archiveInvalide();
-      const historique = cheminHistoriqueFichiers(chemins, nom);
-      if (historique && lstatSync(historique, { throwIfNoEntry: false })) { conflits.push(nom); continue; }
+      const fichierHistorique = cheminHistoriqueFichiers(chemins, nom);
+      if (fichierHistorique && lstatSync(fichierHistorique, { throwIfNoEntry: false })) { conflits.push(nom); continue; }
       const precedente = lire(nom);
       const historique = coffre.lireReglageHistorique?.(nom);
       if (historique !== undefined && historique !== valeur) {
