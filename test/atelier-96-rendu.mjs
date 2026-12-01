@@ -251,9 +251,9 @@ try {
         document.querySelector('.ios-mode-sombre img').getAttribute('src')];
     })()`);
     assert.deepEqual(nuit.slice(0, 3), ['automatique', 'soleil', true]);
-    assert.match(nuit[3], /-nuit\.jpg$/);
+    assert.match(nuit[3], /ardoise\.webp$/);
     await pause(320);
-    assert.match(await evaluer("getComputedStyle(document.querySelector('#fond'), '::after').backgroundImage"), /-nuit\.jpg/);
+    assert.match(await evaluer("getComputedStyle(document.querySelector('#fond')).backgroundImage"), /ardoise\.webp/);
 
     const themesPublics = await evaluer(`(async () => {
       const d = recette.publicModele;
