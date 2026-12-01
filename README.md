@@ -10,6 +10,8 @@ Avec Node.js 22.13 ou ultérieur, exécuter `npm run dev` depuis la racine, puis
 
 Le [guide d’installation](docs/installation.md) décrit le lancement local avec Compose, la création du compte administrateur et la conservation des données. La [référence des variables](docs/variables-environnement.md) couvre les intégrations facultatives et les paramètres de déploiement.
 
+Fichiers limite les envois, les copies et les modifications de texte à une écriture volumineuse à la fois par instance. Le quota inclut la corbeille. `FICHIERS_QUOTA_OCTETS` fixe la taille totale des fichiers à 1 Tio par défaut. `FICHIERS_RESERVE_OCTETS` conserve 1 Gio libre par défaut sur le système de fichiers de destination. Les deux valeurs sont exprimées en octets. Pour un volume utilisé aussi par d’autres applications ou instances, configurer un quota du système de fichiers à la source.
+
 ## Vérifier le projet
 
 `npm test` exécute les tests du portail et des modules. Les essais en navigateur requièrent Chromium. Les modèles de workflows fournis dans `outils/ci/` sont des références pour une installation qui souhaite les activer.

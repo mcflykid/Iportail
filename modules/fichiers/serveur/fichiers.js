@@ -5,7 +5,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash, randomUUID } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
 import { constants } from 'node:fs';
-import { link, lstat, mkdir, open, readdir, readFile, readlink, realpath, rename, rm, stat, unlink, writeFile } from 'node:fs/promises';
+import { link, lstat, mkdir, open, opendir, readdir, readFile, readlink, realpath, rename, rm, stat, statfs, unlink, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, join, sep } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { Readable, Transform } from 'node:stream';
@@ -15,6 +15,8 @@ export const CORBEILLE = '.corbeille';
 // Apparence des dossiers (façon app Fichiers d'iPadOS 26) : listes fermées, jamais de valeur libre venue du navigateur.
 export const COULEURS_DOSSIER = Object.freeze(['bleu', 'rouge', 'orange', 'jaune', 'vert', 'violet', 'rose', 'gris']);
 export const ICONES_DOSSIER = Object.freeze(['aucune', 'etoile', 'coeur', 'musique', 'film', 'photo', 'document', 'maison', 'jeu', 'telechargement', 'outil']);
+const QUOTA_DEFAUT = 1024 ** 4, RESERVE_DEFAUT = 1024 ** 3;
+const MAX_ENTREES_QUOTA = 200_000, MAX_PROFONDEUR_QUOTA = 64;
 const MAX_FAVORIS = 30, MAX_STYLES = 300;
 const MAX_ELEMENTS = 3000, MAX_COPIE = 20000, MAX_TEXTE = 512 * 1024;
 // Ouverture d'un fichier : jamais par un lien (dernier élément), jamais bloquante (tube nommé), puis on contrôle le type SUR le descripteur ouvert.
@@ -82,10 +84,21 @@ async function contientDossier(identite, chemin) {
   }
 }
 
-export function creerFichiers({ racine, dossierDonnees, journal = () => {}, limiteEnvoi = 2 * 1024 ** 3, surChemin = () => {}, limitesZip = {} }) {
+export function creerFichiers({ racine, dossierDonnees, journal = () => {}, limiteEnvoi = 2 * 1024 ** 3, surChemin = () => {}, limitesZip = {},
+  quotaOctets = QUOTA_DEFAUT, reserveOctets = RESERVE_DEFAUT }) {
   const limZip = { ...LIMITES_ZIP, ...limitesZip };
   if (!racine || typeof racine !== 'string' || !racine.startsWith('/')) return null;
-  let vraieRacine, initialisation;
+  if (!Number.isSafeInteger(quotaOctets) || quotaOctets <= 0 || !Number.isSafeInteger(reserveOctets) || reserveOctets < 0) {
+    throw new Error('Limites du volume Fichiers invalides.');
+  }
+  let vraieRacine, initialisation, transfertEnCours = false;
+  const espaceInsuffisant = () => erreur(507, 'Quota ou réserve d’espace de Fichiers atteint.');
+  const transferer = faire => async (...args) => {
+    if (transfertEnCours) throw erreur(429, 'Un transfert Fichiers est déjà en cours.');
+    transfertEnCours = true;
+    try { return await faire(...args); }
+    finally { transfertEnCours = false; }
+  };
   const identites = new Map();
   const contexte = new AsyncLocalStorage();
   function operation(faire) {
@@ -158,6 +171,46 @@ export function creerFichiers({ racine, dossierDonnees, journal = () => {}, limi
       reel = await ouvrirDossier(reel, logique);
     }
     return { cible: logique, reel, infos: identites.get(logique) };
+  }
+  async function compterOctets(entree, { limite, max, accepterNom = () => true }) {
+    let total = 0, visites = 0;
+    async function parcourir({ reel, cible, infos }, profondeur) {
+      if (++visites > max || profondeur > MAX_PROFONDEUR_QUOTA) throw erreur(413, 'Trop d’éléments à mesurer.');
+      if (infos.isFile()) {
+        total += infos.size;
+        if (total > limite) throw espaceInsuffisant();
+      } else if (infos.isDirectory()) {
+        for await (const enfant of await opendir(reel)) {
+          if (!accepterNom(enfant.name)) continue;
+          const chemin = join(reel, enfant.name), logique = join(cible, enfant.name);
+          const infosEnfant = await lstat(chemin);
+          await operation(async () => {
+            const cheminOuvert = infosEnfant.isDirectory() ? await ouvrirDossier(chemin, logique) : chemin;
+            await parcourir({ reel: cheminOuvert, cible: logique, infos: infosEnfant }, profondeur + 1);
+          })();
+        }
+      }
+    }
+    await parcourir(entree, 0);
+    return total;
+  }
+  async function budgetEcriture(destination, { remplace = 0 } = {}) {
+    const utilise = await compterOctets(await existant(''), { limite: quotaOctets + remplace, max: MAX_ENTREES_QUOTA });
+    const disque = await statfs(destination, { bigint: true });
+    const disponible = disque.bavail * disque.bsize - BigInt(reserveOctets);
+    const budget = Math.min(quotaOctets - utilise + remplace, Number(disponible));
+    if (budget < 0) throw espaceInsuffisant();
+    return budget;
+  }
+  function borneEcriture(budget, ajouter, limite = Infinity) {
+    return new Transform({ transform(morceau, _enc, fait) {
+      try {
+        const total = ajouter(morceau.length);
+        if (total > limite) throw erreur(413, 'Fichier trop volumineux.');
+        if (total > budget) throw espaceInsuffisant();
+        fait(null, morceau);
+      } catch (e) { fait(e); }
+    } });
   }
   // Dossier parent EXISTANT d'un élément à créer.
   async function parent(rel) {
@@ -443,7 +496,8 @@ export function creerFichiers({ racine, dossierDonnees, journal = () => {}, limi
     } else {
       const { fh } = await ouvrirFichier({ reel, cible, infos });
       try {
-        await pipeline(fh.createReadStream(), createWriteStream(vers, { flags: 'wx', mode: infos.mode & 0o777 }));
+        const borne = borneEcriture(compteur.budget, taille => (compteur.octets += taille));
+        await pipeline(fh.createReadStream(), borne, createWriteStream(vers, { flags: 'wx', mode: infos.mode & 0o777 }));
       } finally { await fh.close().catch(() => {}); }
     }
   });
@@ -459,7 +513,9 @@ export function creerFichiers({ racine, dossierDonnees, journal = () => {}, limi
       if (dirname(source.cible) !== dest.cible) throw erreur(409, 'Ce nom existe déjà à destination.');
       nom = await nomVariante(dest.reel, nom, ' copie');
     }
-    await copierRecursif(source, join(dest.reel, nom), join(dest.cible, nom), { n: 0 });
+    const budget = await budgetEcriture(dest.reel);
+    await compterOctets(source, { limite: budget, max: MAX_COPIE, accepterNom: nomValide });
+    await copierRecursif(source, join(dest.reel, nom), join(dest.cible, nom), { n: 0, octets: 0, budget });
     journal('[fichiers] élément copié');
     return { nom };
   }
@@ -477,6 +533,8 @@ export function creerFichiers({ racine, dossierDonnees, journal = () => {}, limi
     if (!infos.isFile() || !EXT_MODIFIABLES.test(basename(reel))) throw erreur(400, 'Ce type de fichier ne se modifie pas ici.');
     if (infos.size > MAX_TEXTE) throw erreur(413, 'Fichier trop volumineux pour l’éditeur.');
     if (Number.isFinite(modifie) && Math.floor(infos.mtimeMs) !== modifie) throw erreur(409, 'Le fichier a été modifié ailleurs depuis son ouverture.');
+    const budget = await budgetEcriture(dirname(reel), { remplace: infos.size });
+    if (Buffer.byteLength(contenu, 'utf8') > budget) throw espaceInsuffisant();
     const temporaire = join(dirname(reel), `.envoi-${process.pid}-${Date.now()}`);
     try { await writeFile(temporaire, contenu, { flag: 'wx', mode: infos.mode & 0o777 }); await rename(temporaire, reel); }
     catch (e) { await unlink(temporaire).catch(() => {}); throw e; }
@@ -492,12 +550,11 @@ export function creerFichiers({ racine, dossierDonnees, journal = () => {}, limi
     const cible = join(dest.reel, nom);
     if (!(await libre(cible))) throw erreur(409, 'Ce nom existe déjà.');
     if (Number.isFinite(taille) && taille > limiteEnvoi) throw erreur(413, 'Fichier trop volumineux.');
+    const budget = await budgetEcriture(dest.reel);
+    if (Number.isFinite(taille) && taille > budget) throw espaceInsuffisant();
     const temporaire = join(dest.reel, `.envoi-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
     let recu = 0;
-    const borne = new Transform({ transform(morceau, _enc, fait) {
-      recu += morceau.length;
-      fait(recu > limiteEnvoi ? erreur(413, 'Fichier trop volumineux.') : null, morceau);
-    } });
+    const borne = borneEcriture(budget, taille => (recu += taille), limiteEnvoi);
     try {
       await pipeline(req, borne, createWriteStream(temporaire, { flags: 'wx', mode: 0o664 }));
       // link() échoue si le nom existe déjà (même s'il est apparu pendant l'envoi) : jamais d'écrasement silencieux.
@@ -630,8 +687,8 @@ export function creerFichiers({ racine, dossierDonnees, journal = () => {}, limi
   const supprimerSuivi = async (rel) => { await brutSupprimer(rel); await reecrireCles(rel, null); };
 
   const operations = { lister, lire, creerDossier, renommer: renommerSuivi, deplacer: deplacerSuivi,
-    supprimer: serialiserCorbeille(supprimerSuivi), televerser, lireReglages, ecrireReglages,
-    infosPartage, listerSous, lireSous, archiveSous, copier, creerFichier, ecrireTexte,
+    supprimer: serialiserCorbeille(supprimerSuivi), televerser: transferer(televerser), lireReglages, ecrireReglages,
+    infosPartage, listerSous, lireSous, archiveSous, copier: transferer(copier), creerFichier, ecrireTexte: transferer(ecrireTexte),
     listerCorbeille: serialiserCorbeille(listerCorbeille), restaurer: serialiserCorbeille(restaurer), purger: serialiserCorbeille(purger),
     existant: async (rel) => { const { cible } = await existant(rel); return { cible, reel: cible }; },
   };

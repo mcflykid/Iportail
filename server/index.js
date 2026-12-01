@@ -276,7 +276,10 @@ export function creerApplication(opts = {}) {
   const limiteurBoutique = creerLimiteur({ max: 20, fenetreMs: 60_000 });
   // App Fichiers (remplace FileBrowser) : un seul dossier racine, administration seulement.
   let partages = null;      // créé juste après : un renommage ou une suppression dans Fichiers met à jour les liens de partage
-  const fichiers = modules.get('fichiers')?.creerFichiers?.({ racine: env.FICHIERS_RACINE, dossierDonnees, journal, surChemin: (a, n) => partages?.suivre(a, n), limiteEnvoi: Number(env.FICHIERS_ENVOI_MAX) || undefined });
+  const fichiers = modules.get('fichiers')?.creerFichiers?.({ racine: env.FICHIERS_RACINE, dossierDonnees, journal, surChemin: (a, n) => partages?.suivre(a, n), limiteEnvoi: Number(env.FICHIERS_ENVOI_MAX) || undefined,
+    quotaOctets: env.FICHIERS_QUOTA_OCTETS === undefined ? undefined : Number(env.FICHIERS_QUOTA_OCTETS),
+    reserveOctets: env.FICHIERS_RESERVE_OCTETS === undefined ? undefined : Number(env.FICHIERS_RESERVE_OCTETS),
+  });
   const limiteurFichiers = creerLimiteur({ max: 120, fenetreMs: 60_000 });
   partages = fichiers ? modules.get('fichiers').creerPartages({ dossierDonnees, fichiers, journal }) : null;
   // Adresse publique du portail (pour afficher le lien complet à envoyer). Facultatif ; jamais utilisée pour appeler quoi que ce soit.
@@ -1235,7 +1238,7 @@ export function creerApplication(opts = {}) {
         return repondreErreur(res, 405);
       } catch (e) {
         if (res.headersSent) return res.destroy();
-        const statut = [400, 404, 409, 413, 416].includes(e?.statut) ? e.statut : 503;
+        const statut = [400, 404, 409, 413, 416, 429, 507].includes(e?.statut) ? e.statut : 503;
         return repondreErreur(res, statut, statut === 503 ? 'Service indisponible.' : e.message);
       }
     }
