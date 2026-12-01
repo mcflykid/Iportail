@@ -212,7 +212,15 @@ export async function ouvrirSynology({ source, nom, autorise = () => document.bo
   dispositionEtroite.addEventListener('change', orienterOnglets);
   // Les tailles de page dépendent de l'écran : au franchissement d'un seuil, la vue se redessine et ses pages se réalignent.
   const seuilsPages = ['(max-width: 1100px), (max-height: 900px)', ECRAN_BAS].map((requete) => matchMedia(requete));
-  const repaginer = () => { if (donnees) afficher(selection); };
+  // Le redessin remplace les commandes : la commande de page qui avait le focus le retrouve (ou l'autre, ou l'onglet actif).
+  const repaginer = () => {
+    if (!donnees) return;
+    const commande = contenu.contains(document.activeElement) ? document.activeElement.closest('.synology-pages button')?.getAttribute('aria-label') : null;
+    afficher(selection);
+    if (!commande) return;
+    (contenu.querySelector(`.synology-pages button[aria-label="${commande}"]:not(:disabled)`)
+      ?? contenu.querySelector('.synology-pages button:not(:disabled)') ?? boutons.get(selection))?.focus();
+  };
   for (const seuil of seuilsPages) seuil.addEventListener('change', repaginer);
   function afficher(nom) {
     selection = nom;
