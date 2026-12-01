@@ -75,9 +75,17 @@ test('les jetons de couleur gardent un contraste lisible en clair et en sombre',
     // Bouton plein à texte blanc (Fichiers : Terminé, Valider, renommage).
     assert.ok(ratio(theme['--sur-accent-plein'], theme['--accent-plein']) >= 4.5, '--sur-accent-plein sur --accent-plein');
   }
-  for (const selecteur of ['body.contraste', 'body.sombre.contraste']) {
-    const theme = { ...bloc(jetons, ':root'), ...bloc(jetons, selecteur) };
-    assert.ok(ratio(theme['--sur-accent-plein'], theme['--accent-plein']) >= 4.5, `bouton plein en ${selecteur}`);
+  // Thèmes composés comme dans la cascade : le sombre à contraste renforcé hérite du sombre et du contraste.
+  const themes = {
+    clair: bloc(jetons, ':root'),
+    sombre: { ...bloc(jetons, ':root'), ...bloc(jetons, 'body.sombre') },
+    contraste: { ...bloc(jetons, ':root'), ...bloc(jetons, 'body.contraste') },
+    'sombre et contraste': { ...bloc(jetons, ':root'), ...bloc(jetons, 'body.sombre'), ...bloc(jetons, 'body.contraste'), ...bloc(jetons, 'body.sombre.contraste') },
+  };
+  for (const [nom, theme] of Object.entries(themes)) {
+    assert.ok(ratio(theme['--sur-accent-plein'], theme['--accent-plein']) >= 4.5, `bouton plein, texte : ${nom}`);
+    // Un bouton ou une ligne pleine se détache de sa surface (3:1), même quand c’est son seul repère (sélection au clavier).
+    assert.ok(ratio(theme['--accent-plein'], theme['--surface']) >= 3, `bouton plein sur la surface : ${nom}`);
   }
 });
 
