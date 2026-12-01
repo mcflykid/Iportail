@@ -672,7 +672,7 @@ body dialog.atelier3d-fenetre.fenetre-portail[open] {
   display: flex;
   flex-wrap: wrap;
   align-items: end;
-  gap: .3rem 1.1rem;
+  gap: .3rem .9rem;
   flex: 1;
   min-inline-size: 0;
 }
@@ -696,9 +696,10 @@ body dialog.atelier3d-fenetre.fenetre-portail[open] {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.atelier3d-infos-impression .atelier3d-mesure:has(progress) { flex: 1 1 10rem; }
+/* La barre de progression cède sa largeur en premier : les mesures du bandeau restent sur une ligne. */
+.atelier3d-infos-impression .atelier3d-mesure:has(progress) { flex: 1 1 6rem; min-inline-size: 6rem; }
 .atelier3d-infos-impression .atelier3d-mesure:has(progress) dd { display: flex; align-items: center; gap: .5rem; inline-size: 100%; }
-.atelier3d-infos-impression progress { flex: 1; margin: 0; }
+.atelier3d-infos-impression progress { flex: 1; min-inline-size: 2.5rem; inline-size: auto; margin: 0; }
 #atelier3d-suivi .atelier3d-bandeau .atelier3d-commandes { margin: 0; flex: none; }
 .atelier3d-bandeau .atelier3d-pilotage { flex-wrap: nowrap; }
 .atelier3d-fenetre .atelier3d-pilotage button[data-action="arreter"] { color: var(--ios-rouge-texte, #b4271e); }

@@ -154,6 +154,7 @@ const HEURE_JOUR = new Intl.DateTimeFormat('fr-FR', { timeStyle: 'medium' });
 const JOUR = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short' });
 const FIN_HEURE = new Intl.DateTimeFormat('fr-FR', { timeStyle: 'short' });
 const FIN_DATE = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
+const FIN_JOUR = new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: '2-digit' });
 
 function horodatage(valeur, relative = false) {
   const date = valeur && new Date(valeur);
@@ -206,11 +207,17 @@ function carteMachine(mesures = {}, nom = 'Kobra S1') {
       mesures.consigne_plateau_c && ligne('Consigne du plateau', mesures.consigne_plateau_c, v => nombre(v, ' °C'))));
 }
 
+// Fin estimée courte pour tenir dans le bandeau : « 16:58 », « demain 00:42 », puis « 03/12 09:15 ».
+// La date complète reste dans l’infobulle et dans l’attribut datetime.
 function finEstimee(valeur) {
   const date = valeur && new Date(valeur);
   if (!date || !Number.isFinite(date.getTime())) return '—';
-  const format = JOUR.format(date) === JOUR.format(new Date()) ? FIN_HEURE : FIN_DATE;
-  return el('time', { datetime: valeur, texte: format.format(date) });
+  const aujourdhui = new Date(), demain = new Date(aujourdhui);
+  demain.setDate(demain.getDate() + 1);
+  const heure = FIN_HEURE.format(date);
+  const texte = JOUR.format(date) === JOUR.format(aujourdhui) ? heure
+    : JOUR.format(date) === JOUR.format(demain) ? 'demain ' + heure : FIN_JOUR.format(date) + ' ' + heure;
+  return el('time', { datetime: valeur, texte, title: FIN_DATE.format(date) });
 }
 
 function miniatureImpression(reference) {
