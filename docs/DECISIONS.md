@@ -87,3 +87,7 @@ Les widgets de l’accueil sont séparés de 20 px sur téléphone, tablette et 
 ## App Store visible
 
 L’App Store devient une app privée avec son icône. Il réutilise le catalogue de Réglages, ses routes et ses contrôles. En session privée, le Dock fixe l’App Store immédiatement avant Réglages, en plus des quatre places disponibles pour les apps ordinaires. La lecture d’une ancienne disposition retire son raccourci de page et l’ancien marqueur `appStorePropose`. Le Dock visiteur conserve Réglages. L’App Store disparaît lorsque son module est désactivé. Sur iPad et bureau, la fiche d’une app répartit ses informations en colonnes pour tenir sur un écran.
+
+## Réglages : barre latérale
+
+Réglages suit la grammaire de Réglages Système (conception : `docs/superpowers/specs/2026-12-01-refonte-reglages-design.md`). La carte Administrateur, en tête, ouvre Compte et sécurité, où se trouve « Se déconnecter » ; l’interrupteur « Pages privées » la suit. Les rubriques forment quatre groupes : Système, Attention (Notifications, Activité), Sécurité (Journal) et Contenus (Apps, Conteneurs). Compte et sécurité n’a plus de ligne dans les groupes mais reste trouvable par la recherche. Chaque rubrique a un pictogramme unique ; les flèches haut et bas passent d’une rubrique à l’autre. La fenêtre Réglages visiteur garde sa carte avec « Se déconnecter » (1er décembre 2026, décision du propriétaire).
