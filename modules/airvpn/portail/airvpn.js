@@ -67,7 +67,7 @@ function connexion({ gluetun: vpn, sessionSuivie: session, appareilSuivi, compte
   const region = session?.pays;
   const paysServeur = region ? drapeau(region) + ' ' + pays.of(region) : null;
   const serveur = serveurs.get(session?.serveur?.toLowerCase());
-  return groupe('Connexion Gluetun · ' + appareilSuivi, [
+  return groupe('Connexion Gluetun' + (appareilSuivi ? ' · ' + appareilSuivi : ''), [
     el('dl', {},
       rangee('État du tunnel', etat, ton),
       rangee('Session AirVPN', session ? 'Connectée' : airvpn.etat === 'disponible' ? 'Aucune session identifiée' : null,
