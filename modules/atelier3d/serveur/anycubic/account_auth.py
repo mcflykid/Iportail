@@ -2,6 +2,7 @@
 """Connexion au centre utilisateur Anycubic par code d’autorisation lié à PKCE."""
 
 from atelier.dossiers import donnees
+from atelier.identifiants_coffre import ConfirmationCompteIndeterminee
 import aiohttp
 import asyncio, base64, contextlib, hashlib, json, logging, math, os, pathlib, re, secrets, time
 from atelier.operational_logging import log_event
@@ -55,9 +56,11 @@ class AccountAuth:
         credentials=str(donnees("private/anycubic-account")),
         state=str(donnees("private/account-session.json")),
         fallback=str(donnees("private/anycubic-token")),
+        coffre=None,
     ):
         """Charge les chemins privés des identifiants, de la session et du jeton de repli, sans connexion réseau."""
         self.credentials = pathlib.Path(credentials)
+        self.coffre = coffre
         self.path = pathlib.Path(state)
         self.fallback = pathlib.Path(fallback)
         self.lock = asyncio.Lock()
@@ -217,11 +220,26 @@ class AccountAuth:
 
     async def login(self, session):
         """Échange un code lié au vérificateur PKCE et persiste la session existante."""
-        result = await self._login_result(session, json.loads(self.credentials.read_text()))
+        result = await self._login_result(session, json.loads(self._lire_identifiants()))
         self.save(result)
 
+    def identifiants_disponibles(self):
+        if self.coffre is not None:
+            return self.coffre.contenu is not None
+        return self.credentials.is_file()
+
+    def _lire_identifiants(self):
+        if self.coffre is not None:
+            if self.coffre.contenu is None:
+                raise FileNotFoundError("Compte non associé.")
+            return self.coffre.contenu
+        return self.credentials.read_bytes()
+
     def _ecrire_identifiants(self, contenu):
-        """Remplace atomiquement le fichier privé, avec des droits stricts dès sa création."""
+        """Attend la confirmation du coffre, ou conserve la reprise du fichier historique."""
+        if self.coffre is not None:
+            self.coffre.ecrire(contenu)
+            return
         dossier = self.credentials.parent
         dossier.mkdir(parents=True, exist_ok=True, mode=0o700)
         os.chmod(dossier, 0o700)
@@ -249,9 +267,25 @@ class AccountAuth:
                 resultat = await self._login_result(session, candidat)
                 ancien_etat = self.state.copy()
                 ancien_fichier = self.path.read_bytes() if self.path.is_file() else None
-                self.save(resultat, nouveau_compte=True)
+                if self.coffre is None:
+                    self.save(resultat, nouveau_compte=True)
+                else:
+                    if not self.valid(resultat.get("access_token", "")):
+                        raise RuntimeError("Jeton Anycubic non valide")
+                    # Même si le lecteur s’arrête pendant l’écriture, sa relance ne doit pas
+                    # associer l’ancienne session au compte désormais présent dans le coffre.
+                    self.path.unlink(missing_ok=True)
+                    if ancien_fichier is not None:
+                        dossier = os.open(self.path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+                        try:
+                            os.fsync(dossier)
+                        finally:
+                            os.close(dossier)
+                    self.state = {}
                 try:
                     self._ecrire_identifiants(contenu)
+                except ConfirmationCompteIndeterminee:
+                    raise
                 except OSError:
                     if ancien_fichier is None:
                         self.path.unlink(missing_ok=True)
@@ -260,6 +294,8 @@ class AccountAuth:
                         self._ecrire_prive(self.path, ancien_fichier)
                         self.state = ancien_etat
                     raise
+                if self.coffre is not None:
+                    self.save(resultat, nouveau_compte=True)
                 self.credentials_revision = hashlib.sha256(contenu).digest()
                 self.retry_succeeded()
             except AccountLoginRejected:
@@ -342,7 +378,7 @@ class AccountAuth:
 
     def check_retry(self):
         """Réarme après changement de configuration ; refuse sans réseau un compte bloqué ou un délai non écoulé."""
-        revision = hashlib.sha256(self.credentials.read_bytes()).digest()
+        revision = hashlib.sha256(self._lire_identifiants()).digest()
         if revision != self.credentials_revision:
             self.credentials_revision = revision
             self.login_blocked = False
@@ -388,7 +424,7 @@ class AccountAuth:
     async def token(self, session):
         """Renvoie un jeton utilisable ; lève RuntimeError si aucun repli valide ne survit à l’échec."""
         async with self.lock:
-            if not self.credentials.exists():
+            if not self.identifiants_disponibles():
                 return self.slicer_token()
             token = self.state.get("access_token", "")
             current = self.valid(token)
@@ -423,7 +459,7 @@ class AccountAuth:
     async def renew_after_rejection(self, session):
         """Renvoie un nouveau jeton après un refus explicite ; lève RuntimeError si le renouvellement échoue."""
         async with self.lock:
-            if not self.credentials.exists():
+            if not self.identifiants_disponibles():
                 token = self.slicer_token()
                 if not token:
                     raise RuntimeError(
@@ -448,7 +484,7 @@ class AccountAuth:
     async def reconnect(self, session):
         """Relance la connexion avec les identifiants enregistrés ; lève ValueError (message sûr) si impossible ou si la dernière tentative est trop proche."""
         async with self.lock:
-            if not self.credentials.exists():
+            if not self.identifiants_disponibles():
                 raise ValueError(
                     "Aucun compte Anycubic enregistré : la connexion passe par le jeton du logiciel de découpe."
                 )

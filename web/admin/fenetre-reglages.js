@@ -1087,8 +1087,12 @@ export function creerFenetre(ctx) {
       });
       dessiner();
       if (catalogue.etat() === 'attente') void charger();
-      return [champ, statut, el('div', { classe: 'cat-boutique' },
-        vues, el('div', { classe: 'cat-corps' }, resultats, zone))];
+      // L’App Store est l’app de découverte ; Réglages > Apps garde la gestion et les raccourcis, avec un lien vers lui.
+      const versAppStore = moduleDisponible('appstore') ? groupe(null, [ligne({ icone: catalogue.icone({ id: 'appstore', categorie: 'Utilitaires' }),
+        titre: 'Ouvrir l’App Store', sousTitre: 'Découvrir, obtenir et ouvrir les apps d’Iportail', chevron: true, destination: 'ouvrir-appstore',
+        onclick: async () => { await fermer(false); dispatchEvent(new CustomEvent('ouvrir-app-systeme', { detail: { id: 'appstore' } })); } })]) : null;
+      return [versAppStore, champ, statut, el('div', { classe: 'cat-boutique' },
+        vues, el('div', { classe: 'cat-corps' }, resultats, zone))].filter(Boolean);
     },
     conteneurs() {
       const m = ctx.modele();
@@ -1300,8 +1304,8 @@ export function creerFenetre(ctx) {
           return;
         }
         const choisi = fichier.files[0];
-        if (action !== 'exporter' && (!choisi || choisi.size > 1_398_360)) {
-          bilan.textContent = 'Choisissez un fichier de coffre de moins de 1,4 Mo.';
+        if (action !== 'exporter' && (!choisi || choisi.size > 16_777_472)) {
+          bilan.textContent = 'Choisissez un fichier de coffre de moins de 17 Mo.';
           fichier.focus();
           return;
         }

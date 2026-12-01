@@ -80,6 +80,36 @@ test('un journal indisponible bloque la transmission', async () => {
   assert.deepEqual(transmissions, []);
 });
 
+test('les lancements depuis les sources, l’historique et la file exigent la saisie et une référence', async () => {
+  const reference = 'd'.repeat(32), preuve = 'e'.repeat(32);
+  for (const action of ['lancer-interne', 'lancer-usb', 'reimprimer', 'lancer-file-attente']) {
+    const { controle, transmissions } = fixture({ lireEtat: async (choix, ref) => {
+      assert.equal(choix, action);
+      assert.equal(ref, reference);
+      return { imprimante, preuve, fichier: 'Fictif.gcode', bobines: ['PLA'] };
+    } });
+    await assert.rejects(() => controle.preparer(action, session, '/fichiers/libre'), { code: 'confirmation_invalide' });
+    const premier = await controle.preparer(action, session, reference);
+    await assert.rejects(() => controle.executer(premier.jeton, session), { code: 'confirmation_invalide' });
+    assert.deepEqual(transmissions, []);
+    const second = await controle.preparer(action, session, reference);
+    assert.equal(await controle.executer(second.jeton, session, 'PLATEAU DÉGAGÉ'), 'acceptee');
+    assert.deepEqual(transmissions, [{ action, imprimante, expireA: 160_000, preuve, reference }]);
+  }
+});
+
+test('le retrait incomplet de la file est signalé sans changer l’accusé Cloud dans le journal', async () => {
+  const journal = [];
+  const controle = new ControleCommandes({ actif: true,
+    lireEtat: async () => ({ imprimante, preuve: 'e'.repeat(32), fichier: 'cube.gcode', bobines: ['PLA'] }),
+    noter: async entree => journal.push(entree.resultat),
+    transmettre: async () => 'acceptee_retrait_incomplet',
+  });
+  const ticket = await controle.preparer('lancer-file-attente', session, 'a'.repeat(32));
+  assert.equal(await controle.executer(ticket.jeton, session, 'PLATEAU DÉGAGÉ'), 'acceptee_retrait_incomplet');
+  assert.deepEqual(journal, ['en_cours', 'acceptee']);
+});
+
 test('un changement de tâche pendant la journalisation bloque le départ', async () => {
   const contexte = fixture({ noter: async entree => {
     if (entree.resultat === 'en_cours') contexte.changer({ tache: 8 });

@@ -39,7 +39,10 @@ export function filtrerCatalogue(apps, { vue = 'decouvrir', recherche = '', cate
     && correspondRecherche(recherche, a.nom, a.sousTitre, a.categorie, a.description, libelleEtat(a)));
 }
 
-export function creerCatalogue({ ligne, groupe, segmente, rafraichir, ouvrirPlacement, fermerReglages, modele, changerModules }) {
+// Options de présentation : l’App Store dit « Obtenir » (vocabulaire des boutiques d’apps), n’affiche pas les raccourcis,
+// qui se règlent dans Réglages, et ne propose pas de s’ouvrir lui-même (`ouvrable`). Les opérations et leurs contrôles restent les mêmes partout.
+export function creerCatalogue({ ligne, groupe, segmente, rafraichir, ouvrirPlacement, fermerReglages, modele, changerModules,
+  libelleInstaller = 'Installer', raccourcis = true, ouvrable = () => true }) {
   let apps = [], etat = 'attente', vue = 'decouvrir', categorie = '', message = null, enCours = null;
 
   async function charger() {
@@ -110,6 +113,30 @@ export function creerCatalogue({ ligne, groupe, segmente, rafraichir, ouvrirPlac
 
   const dependantsTexte = (ids) => ids.map((id) => trouver(id)?.nom ?? id).join(', ');
 
+  // Action principale d’une app (pastille de la fiche et des cartes) : décrite ici une seule fois.
+  // null quand aucune action n’est possible (indisponible, en attente de redémarrage, opération en cours).
+  function actionPrincipale(e) {
+    if (!e || e.operation) return null;
+    // L’ouverture passe par le gestionnaire commun de l’accueil (mêmes contrôles d’accès) ; Réglages se ferme d’abord.
+    if (e.actions.includes('installer')) return { operation: 'installer', texte: libelleInstaller,
+      lancer: () => operer(e.id, 'installer', (a) => `L’app ${a.nom} est installée et active.`) };
+    if (e.actions.includes('activer')) return { operation: 'activer', texte: 'Activer',
+      lancer: () => operer(e.id, 'activer', (a) => `L’app ${a.nom} est de nouveau active.`) };
+    if (e.actions.includes('ouvrir') && !e.redemarrageRequis && ouvrable(e)) return { operation: 'ouvrir', texte: 'Ouvrir',
+      lancer: async () => {
+        await fermerReglages();
+        dispatchEvent(new CustomEvent('ouvrir-app-systeme', { detail: { id: e.id } }));
+      } };
+    return null;
+  }
+
+  // Changement de rubrique sans passer par le segmenté (barre latérale de l’App Store).
+  function choisirVue(v, cat = '') {
+    if (!VUES.some(([id]) => id === v)) return;
+    vue = v;
+    categorie = v === 'categories' ? cat : '';
+  }
+
   // ---------- liste ----------
   function ligneApp(e, ouvrir, sousTitre = e.sousTitre) {
     return ligne({ icone: icone(e), titre: e.nom, sousTitre: sousTitre || e.categorie, valeur: libelleEtat(e), chevron: true,
@@ -163,20 +190,11 @@ export function creerCatalogue({ ligne, groupe, segmente, rafraichir, ouvrirPlac
     if (message) { statut.textContent = message.texte; statut.classList.toggle('rouge', !message.ok); }
     if (!e) return [el('p', { classe: 'ios-pied', texte: etat === 'chargement' || etat === 'attente' ? 'Chargement du catalogue…' : 'Cette app n’est plus dans le catalogue.' }), statut];
     const occupe = Boolean(e.operation) || enCours !== null;
-    const bouton = (texte, operation, succes) => el('button', { type: 'button', classe: 'cat-bouton',
-      disabled: occupe, 'aria-busy': e.operation ? 'true' : null, 'data-action': operation, texte: e.operation ? libelleEtat(e) : texte,
-      onclick: () => operer(id, operation, succes) });
-    // L’ouverture passe par le gestionnaire commun de l’accueil (mêmes contrôles d’accès) ; Réglages se ferme d’abord.
-    const ouvrirApp = async () => {
-      await fermerReglages();
-      dispatchEvent(new CustomEvent('ouvrir-app-systeme', { detail: { id: e.id } }));
-    };
+    const principale = actionPrincipale(e);
     const capsule = e.operation ? el('span', { classe: 'cat-bouton', tabindex: '-1', 'aria-busy': 'true', role: 'status', texte: libelleEtat(e) })
-      : e.actions.includes('installer') ? bouton('Installer', 'installer', (a) => `L’app ${a.nom} est installée et active.`)
-        : e.actions.includes('activer') ? bouton('Activer', 'activer', (a) => `L’app ${a.nom} est de nouveau active.`)
-          : e.actions.includes('ouvrir') && !e.redemarrageRequis ? el('button', { type: 'button', classe: 'cat-bouton', 'data-action': 'ouvrir', texte: 'Ouvrir',
-            onclick: ouvrirApp })
-            : null;
+      : principale ? el('button', { type: 'button', classe: 'cat-bouton', 'data-action': principale.operation, texte: principale.texte,
+        disabled: principale.operation !== 'ouvrir' && occupe, onclick: principale.lancer })
+        : null;
     const entete = el('section', { classe: 'ios-hero ios-hero-conteneur cat-hero', 'aria-label': 'Fiche de l’app' }, icone(e, 'ios-pict photo'),
       el('h3', { texte: e.nom }), e.sousTitre ? el('p', { texte: e.sousTitre }) : null,
       el('p', { texte: `${e.categorie} · ${libelleEtat(e)}` }), capsule);
@@ -204,7 +222,7 @@ export function creerCatalogue({ ligne, groupe, segmente, rafraichir, ouvrirPlac
     if (e.dependances.length) blocs.push(groupe('Dépend de', e.dependances.map((d) => ligne({ titre: trouver(d)?.nom ?? d, valeur: trouver(d) ? libelleEtat(trouver(d)) : 'Inconnue' }))));
     if (e.dependants.length) blocs.push(groupe('Utilisée par', e.dependants.map((d) => ligne({ titre: trouver(d)?.nom ?? d, valeur: 'Active' })),
       `Désactivez d’abord ${dependantsTexte(e.dependants)} pour désactiver cette app.`));
-    if (e.installee || placee) {
+    if (raccourcis && (e.installee || placee)) {
       blocs.push(groupe('Affichage', [placee
         ? ligne({ titre: 'Raccourcis', sousTitre: 'Accueil, Dock et bibliothèque', chevron: true, destination: 'placement', onclick: () => ouvrirPlacement(id) })
         : ligne({ titre: 'Raccourcis', valeur: 'Bibliothèque d’apps' })],
@@ -231,6 +249,6 @@ export function creerCatalogue({ ligne, groupe, segmente, rafraichir, ouvrirPlac
     return blocs;
   }
 
-  return { charger, fiche, ligneApp, controles, trouver, miseEnAvant, choisirCategorie, nouvelles,
-    etat: () => etat, apps: () => apps, vue: () => vue, categorie: () => categorie };
+  return { charger, fiche, ligneApp, controles, trouver, miseEnAvant, choisirCategorie, nouvelles, actionPrincipale, choisirVue, icone,
+    etat: () => etat, apps: () => apps, vue: () => vue, categorie: () => categorie, enCours: () => enCours !== null, message: () => message };
 }

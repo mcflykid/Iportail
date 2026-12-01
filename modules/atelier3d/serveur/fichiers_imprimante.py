@@ -76,6 +76,13 @@ def segment_admis(nom):
     return bool(nom_sur(nom, 240) and nom == nom.strip() and ":" not in nom and nom.isprintable())
 
 
+def format_lancement_stockage(source, nom):
+    if source not in SOURCES or not segment_admis(nom):
+        return False
+    suffixe = nom.casefold()
+    return suffixe.endswith(".gcode") or (source == "interne" and suffixe.endswith(".gcode.3mf"))
+
+
 def ordre_fichier(action, source, dossier, nom=None):
     contrat = ORDRES.get((action, source))
     if (contrat is None or not isinstance(dossier, tuple) or len(dossier) > PROFONDEUR

@@ -4,23 +4,29 @@ L’application s’ouvre depuis **Appareils** dans la Bibliothèque privée. L�
 
 ## Configuration du Cloud
 
-Le volume du lecteur est le sous-dossier `atelier3d` du répertoire de données iPortail. Le lecteur réutilise `private/anycubic-account` et `private/account-session.json` de l’ancienne intégration lorsqu’ils sont déjà présents. Dans **Atelier 3D → Réglages → Compte Anycubic**, l’administrateur peut associer ou remplacer le compte. Le fournisseur valide les identifiants avant leur enregistrement côté serveur. Les identifiants et la session sont conservés dans le volume privé pour le renouvellement. **Reconnecter le compte** utilise les identifiants déjà enregistrés, y compris si le catalogue est vide. Ces actions exigent une session réelle, la même origine et le jeton CSRF du portail. Le lecteur ne consulte ni processus, ni fichiers, ni journaux d’Anycubic Slicer Next.
+Le volume du lecteur est le sous-dossier `atelier3d` du répertoire de données iPortail. Iportail reprend les identifiants historiques de `private/anycubic-account` dans le coffre. Le lecteur réutilise `private/account-session.json` pour sa session renouvelable. Dans **Atelier 3D → Réglages → Compte Anycubic**, l’administrateur peut associer ou remplacer le compte. Le fournisseur valide les identifiants avant leur enregistrement côté serveur. Les identifiants sont fournis au lecteur par un canal privé et figurent dans l’archive chiffrée du coffre. **Reconnecter le compte** utilise les identifiants déjà enregistrés, y compris si le catalogue est vide. Ces actions exigent une session réelle, la même origine et le jeton CSRF du portail. Le lecteur ne consulte ni processus, ni fichiers, ni journaux d’Anycubic Slicer Next.
 
 Les Réglages affichent la version iPortail, la dernière actualisation du catalogue et la dernière tentative Cloud. Une seule Kobra S1 est sélectionnée automatiquement. Si le catalogue en contient plusieurs, le choix dans **Imprimante suivie** s’applique au lecteur partagé jusqu’à son redémarrage ou au remplacement du compte. Les cartes Kobra et ACE affichent les heures de chaque mesure et ajoutent la date pour les relevés des jours précédents.
 
 Dans **Atelier 3D → Réglages → Certificats MQTT**, **Récupérer les certificats** installe les trois fichiers MQTT. Si les certificats sont absents, le suivi propose aussi cette action. **Remplacer** relance le téléchargement des trois fichiers et affiche la date du lot installé. L’installation exige une session iPortail, la même origine et le jeton CSRF.
 
-Le script utilise une source HTTPS figée. Il refuse les redirections, borne la taille des réponses et applique un délai à chaque téléchargement. Il vérifie les empreintes SHA-256 avant toute installation. Si le profil de signature HTTP est absent, il l’installe avec les certificats pour permettre l’association du compte et la lecture Cloud. Un profil existant est conservé. Les fichiers sont stockés sous `private/vendor/` dans le volume de l’Atelier, hors d’une copie Git, avec les modes 0700 pour les dossiers privés gérés et 0600 pour les fichiers. L’installateur refuse les liens symboliques dans ces destinations.
+Les trois certificats et le profil de signature HTTP sont conservés dans le coffre chiffré d’Iportail. La récupération utilise la source HTTPS figée et ses empreintes SHA-256. Les redirections sont refusées, la taille et la durée sont bornées et un profil existant est conservé. Le lecteur reçoit les éléments par des fichiers d’exécution privés hors du volume, dans un dossier de mode 0700, avec des fichiers de mode 0600 retirés à son arrêt. Les valeurs ne passent pas dans l’environnement du lecteur.
 
 L’Atelier relance son lecteur Python après l’installation pour recharger le profil et ouvrir l’abonnement MQTT dès que le compte et l’imprimante sont disponibles. La relance repart avec une nouvelle sélection et de nouveaux relevés. Si plusieurs Kobra sont disponibles, sélectionner de nouveau celle à suivre. La lecture HTTP fonctionne en l’absence des certificats.
 
-Le lecteur accepte les chemins personnalisés `ANYCUBIC_CLIENT_FILE` et `ANYCUBIC_MQTT_DIR` pour des fichiers préparés à l’avance. L’installation depuis l’interface exige les destinations gérées du volume Atelier 3D.
+Le lecteur accepte les chemins personnalisés `ANYCUBIC_CLIENT_FILE` et `ANYCUBIC_MQTT_DIR` pour des fichiers montés à l’avance. Ces montages restent indépendants du coffre et excluent la récupération par le bouton et par l’outil.
 
-Pour une préparation manuelle, lancer le même script sous le compte système du portail. `--http-seul` limite l’installation au profil HTTP et `--conserver-profil` garde un profil existant. Si le lecteur est déjà lancé, l’installation manuelle nécessite son redémarrage pour charger le profil.
+Dans le conteneur privé actif, sous le compte du portail, l’outil d’administration non interactif utilise le même installateur que le bouton via un socket Unix privé. Sa sortie indique uniquement si l’opération a abouti.
 
 ```sh
-python3 modules/atelier3d/outils/preparer-materiel-client.py --http-seul /chemin/du/volume/atelier3d
+node outils/atelier3d-certificats.mjs --installer
 ```
+
+Au premier démarrage, les fichiers gérés sous `private/vendor` sont importés dans le coffre. Le lecteur ne retire que les fichiers dont le contenu correspond à l’entrée relue dans le coffre. Une interruption, un lot incomplet ou des empreintes différentes laissent les fichiers concernés disponibles pour vérification. Dans ce cas, le bouton et l’outil peuvent récupérer un nouveau lot. La migration reprend au prochain démarrage si les empreintes des fichiers restants correspondent.
+
+Si le groupe ou d’autres utilisateurs peuvent modifier un dossier historique, par exemple un dossier Atelier en `0775`, la migration est différée. Les fichiers restent en place et le lecteur utilise les éléments disponibles dans le coffre. **Réglages → Journal** et le journal du serveur signalent les droits trop ouverts. L’Atelier affiche aussi le motif quand aucun lot MQTT n’est installé. Une fois les droits corrigés, la migration reprend au démarrage suivant. Un profil HTTP seul déjà repris peut servir à la consultation sans MQTT. Pour un contrôle après mise à jour, vérifier d’abord `/health`. Si le matériel doit être récupéré à nouveau, utiliser **Récupérer les certificats** ou l’outil d’administration.
+
+Pour pouvoir revenir à une version qui attend des fichiers sous `private/vendor`, réaliser une sauvegarde chiffrée du volume et conserver la clé du coffre selon le guide de sauvegarde avant la mise à jour. Pour revenir en arrière, arrêter Iportail et restaurer cette sauvegarde dans un volume de retour distinct, avec l’image correspondante. Une ancienne version ne sait pas lire la nouvelle entrée MQTT. [Guide de sauvegarde du volume](../../docs/sauvegarde-volume.md)
 
 Dans le conteneur, l’installateur du module fournit Python et ses dépendances. Pour lancer iPortail hors conteneur, installer `serveur/requirements.txt` dans un environnement virtuel et configurer `ATELIER3D_PYTHON` vers son interpréteur.
 
@@ -75,7 +81,8 @@ Sur une Kobra au repos avec un ACE unique, **Configurer un emplacement** propose
 | Bibliothèque Cloud | Consultation des dossiers, des fichiers paginés et du quota du compte. |
 | Lancement Cloud | Lancement d’un fichier `.gcode` qualifié sur une Kobra S1 sélectionnée au repos, après confirmation du plateau et des bobines. |
 | Stockage interne et clé USB | Navigation sur l’imprimante sélectionnée, aperçus PNG et JPEG si disponibles et suppression confirmée. |
-| File d’attente et lancement depuis l’imprimante | Indisponibles dans le suivi. |
+| Lancement depuis l’imprimante et réimpression Cloud | Prévol d’un fichier interne, d’un G-code USB ou d’un G-code associé à une tâche terminée ou arrêtée. |
+| File d’attente | Indisponible dans le suivi. |
 | Axes, chauffe, ventilateurs, réglages de machine, micrologiciel et maintenance | Indisponibles dans le suivi. |
 | Discord et notifications | Indisponibles dans le suivi. |
 
@@ -97,6 +104,14 @@ Quand l’imprimante sélectionnée est en ligne et au repos, **Envoyer et prép
 
 Après le prévol, le dialogue affiche le fichier, l’imprimante et les bobines. Pour lancer, cochez le contrôle du plateau et saisissez `PLATEAU DÉGAGÉ`. Le serveur contrôle la confirmation et revérifie l’état avant l’ordre. Le bouton **Annuler** ferme le dialogue sans envoyer d’ordre.
 
+## File d’attente manuelle
+
+Dans **Fichiers Cloud**, ajoutez un G-code à la **File d’attente** de l’imprimante suivie. Chaque compte et imprimante a sa propre file locale, conservée au redémarrage et limitée à 30 fichiers. Utilisez **Monter**, **Descendre** ou **Retirer** pour la modifier. La consultation reste disponible en lecture seule. La modification et le lancement exigent une session administrateur et `ATELIER3D_COMMANDES=1`.
+
+Quand l’imprimante est au repos, **Préparer la prochaine impression** vérifie le premier fichier, l’état de la machine et la correspondance des bobines. Confirmez le plateau et saisissez `PLATEAU DÉGAGÉ` pour chaque départ. Une file modifiée ou un fichier Cloud qui ne correspond plus à l’entrée invalide la préparation. Si le fichier n’est plus retrouvé après un déplacement, un renommage ou un changement de page, retirez l’entrée et ajoutez-le à nouveau depuis la bibliothèque.
+
+Le journal indique le résultat du lancement. L’Atelier retire l’entrée lorsque le Cloud accuse réception. Si le résultat de l’envoi est incertain ou si le retrait échoue, l’entrée reste bloquée avec l’état **Envoi à vérifier**. Vérifiez le suivi de l’imprimante avant de retirer cette entrée manuellement.
+
 ## Aperçus et téléchargement des fichiers Cloud
 
 **Fichiers Cloud** propose un aperçu PNG lorsqu’une miniature est annoncée ou qu’un G-code associé peut être vérifié. **Télécharger** enregistre l’original depuis la session privée. L’Atelier transmet les octets en flux et conserve son nom lorsqu’il est accepté par le navigateur. Les adresses signées restent dans le lecteur.
@@ -114,6 +129,10 @@ Le lecteur relit le catalogue avant l’écriture et refuse un fichier ou un dos
 Dans **Fichiers**, utilisez **Source des fichiers** pour sélectionner le stockage interne ou la clé USB de la Kobra S1. La liste et les aperçus exigent une imprimante en ligne et une connexion MQTT active. Le lecteur envoie la demande via Anycubic et attend le rapport MQTT correspondant. Les réponses et les fichiers restent dans l’Atelier privé.
 
 Avec `ATELIER3D_COMMANDES=1`, la suppression d’un fichier demande la saisie `SUPPRIMER`. Le serveur relit le dossier et vérifie que l’imprimante est au repos avant d’envoyer l’ordre. Le journal conserve l’issue, sans nom de fichier. Vérifiez le dossier après un résultat incertain.
+
+**Préparer l’impression** accepte les fichiers `.gcode` et, dans le stockage interne de la Kobra S1, les fichiers `.gcode.3mf`. Le prévol relit le dossier, demande les métadonnées du fichier et vérifie le modèle et les filaments. Le lancement est indisponible si le firmware transmet seulement une miniature ou si les bobines ne peuvent pas être associées au fichier.
+
+Dans une fiche terminée ou arrêtée de l’**Historique**, **Préparer la réimpression** retrouve le G-code Cloud associé à la tâche. Le lecteur vérifie les identifiants de la tâche et du G-code et actualise l’état de l’imprimante. Pour ces deux parcours, vérifiez la source, le fichier, l’imprimante et les bobines, cochez le contrôle du plateau et saisissez `PLATEAU DÉGAGÉ`. Le serveur revérifie le plan avant d’envoyer une seule demande et inscrit son résultat au journal.
 
 ## Parc d’imprimantes
 

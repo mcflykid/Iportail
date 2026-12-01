@@ -13,8 +13,8 @@ export { decouvrirFlux } from './decouverte.js';
 const INTERVALLE = CADENCES.fluxActualites;
 const PAGE = 30;
 
-export function creerMoteur({ dossier, horloge = Date.now, telecharger = telechargerFlux, decouvrir = decouvrirFlux, resoudre, telechargerImage = telechargerMiniature, telechargerLogo = telechargerLogoParDefaut, telechargerPage = telechargerPageArticle, journal = () => {} }) {
-  const base = ouvrirStockage(dossier, horloge);
+export function creerMoteur({ dossier, coffre, horloge = Date.now, telecharger = telechargerFlux, decouvrir = decouvrirFlux, resoudre, telechargerImage = telechargerMiniature, telechargerLogo = telechargerLogoParDefaut, telechargerPage = telechargerPageArticle, journal = () => {} }) {
+  const base = ouvrirStockage(dossier, horloge, { coffre });
   const publication = creerPublication({ base, horloge, resoudre, telechargerImage, telechargerLogo, telechargerPage });
   const presenterArticle = ({ image, ...article }) => ({ ...article, imageId: publication.identifiantPrive({ id: article.id, lien: article.lien, image }) });
   const publierApres = (action) => (...args) => {

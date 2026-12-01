@@ -30,7 +30,7 @@ Le catalogue Cloud n’a fourni aucune mesure vérifiable pour ces widgets. À l
 
 ## Consultation des appareils
 
-Dans Freebox et Synology, les rubriques et leurs pages donnent accès à tous les relevés en fonction de la place disponible dans la fenêtre. La vue Mois du Calendrier réserve la hauteur restante à ses six semaines. Ces choix permettent de garder le contexte de navigation visible sur tablette. Le raccourci HP déjà placé ouvre la vue privée du périphérique réseau et réutilise la collecte IPP du portail.
+Dans Freebox, les rubriques et leurs pages donnent accès à tous les relevés en fonction de la place disponible dans la fenêtre. Dans Synology, chaque onglet (Aperçu, Système, Services, Réseau, Disques, Volumes) tient sur un seul écran, sans pagination, sur tablette et sur bureau. Les rubriques s’affichent ensemble, en listes groupées compactes réparties en colonnes, et les disques en cartes de tuiles ; sur téléphone, ou dans une fenêtre trop petite, le contenu défile plutôt que d’être rogné. La façade des baies n’est jamais paginée : DSM renvoie au plus 32 baies, une liste bornée, dessinée en grille plus dense au-delà de douze baies ; les huit baies d’un DS1813+ s’affichent toujours ensemble (1er décembre 2026, demande du propriétaire). La vue Mois du Calendrier réserve la hauteur restante à ses six semaines. Ces choix permettent de garder le contexte de navigation visible sur tablette. Le raccourci HP déjà placé ouvre la vue privée du périphérique réseau et réutilise la collecte IPP du portail.
 
 ## Collecte HP DeskJet
 
@@ -66,7 +66,7 @@ Les deux écoutes traitent les erreurs de syntaxe de la cible HTTP à l’entré
 
 ## Direction artistique commune (pilote Synology)
 
-La référence est dans `docs/direction-artistique.md`. Synology sert de pilote : barre d’app, barre latérale, listes groupées, états avec « Réessayer ». La taille de page des rubriques passe à un élément jusqu’à 900 px de hauteur (740 px avant) parce que les lignes iOS sont plus hautes ; la consultation reste sans défilement. L’extraction des composants `.ios-*` vers le socle attend la fusion de la refonte des Réglages.
+La référence est dans `docs/direction-artistique.md`. Synology sert de pilote : barre d’app, barre latérale, listes groupées, états avec « Réessayer ». La pagination des rubriques de Synology est abandonnée le 1er décembre 2026, à la demande du propriétaire : chaque onglet tient sur un écran (voir « Consultation des appareils »). L’extraction des composants `.ios-*` vers le socle attend la fusion de la refonte des Réglages.
 
 ## Une seule matière pour les widgets
 
@@ -80,3 +80,6 @@ Toutes les fenêtres du socle passent en un volet au même seuil de 760 px utile
 
 Les widgets de l’accueil sont séparés de 20 px sur téléphone, tablette et paysage, soit 17 à 26 % d’une case, comme sur l’accueil d’un iPad. Le portrait à 14 lignes des grands écrans verticaux, réglé sur la hauteur, garde 12 px pour que ses cases restent lisibles. Le Dock a le rayon de Dock du socle et se pose à 8 px au-dessus de la zone sûre ; les pastilles de pages et la réserve des pages suivent cette zone. La recherche rapide est une feuille flottante, et le résultat choisi au clavier se distingue du focus par une teinte.
 
+## App Store visible
+
+L’App Store devient une app privée avec son icône. Il réutilise le catalogue de Réglages, ses routes et ses contrôles. Une installation existante le reçoit une seule fois sur la première case libre de sa première page privée. Le Dock reste réservé aux apps publiques, car il apparaît aussi aux visiteurs. Le marqueur `appStorePropose` évite de reposer l’icône après un retrait. Sur iPad et bureau, la fiche d’une app répartit ses informations en colonnes pour tenir sur un écran.

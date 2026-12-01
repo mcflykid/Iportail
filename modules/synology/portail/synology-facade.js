@@ -6,17 +6,9 @@ const ETATS = {
   erreur: { libelle: 'En défaut', ton: 'erreur' },
 };
 const INCONNU = { libelle: 'Inconnu', ton: null };
-// Borne de sûreté (DSM en expose au plus 32) : la façade est paginée, chaque baie retenue reste joignable.
+// Borne de sûreté (DSM en expose au plus 32) : toutes les baies retenues sont dessinées ensemble, sans pagination.
 const BAIES_MAX = 64;
 const pluriel = (n, mot) => `${n} ${mot}${n > 1 ? 's' : ''}`;
-
-// Début de page aligné sur la taille courante : quand la taille change (seuil de hauteur franchi),
-// la page retenue contient toujours la première baie qui était affichée, sans répétition ni saut.
-export function debutPage(debut, total, taille) {
-  const derniere = Math.max(0, Math.floor((total - 1) / taille) * taille);
-  const voulu = Number.isFinite(debut) && debut > 0 ? debut : 0;
-  return Math.min(Math.floor(voulu / taille) * taille, derniere);
-}
 
 export function etatBaie(etat) {
   return typeof etat === 'string' && Object.hasOwn(ETATS, etat) ? { ...ETATS[etat] } : { ...INCONNU };
@@ -42,4 +34,14 @@ export function resumeBaies(donnees) {
       : inconnus ? [`État de ${pluriel(inconnus, 'disque')} inconnu`, null]
         : ['Tous les disques sont normaux', 'ok'];
   return { titre, ton, baies: disques.slice(0, BAIES_MAX).map(baie) };
+}
+
+// Débit d'une interface (octets par seconde) en unités binaires, comme les capacités des volumes : « 1,1 Mio/s ».
+const NOMBRE_DEBIT = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
+export function formaterDebit(valeur) {
+  if (typeof valeur !== 'number' || !Number.isFinite(valeur) || valeur < 0) return '—';
+  const unites = ['o/s', 'Kio/s', 'Mio/s', 'Gio/s'];
+  let taille = valeur, rang = 0;
+  while (taille >= 1024 && rang < unites.length - 1) { taille /= 1024; rang++; }
+  return `${NOMBRE_DEBIT.format(taille)} ${unites[rang]}`;
 }

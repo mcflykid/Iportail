@@ -45,7 +45,8 @@ test('une disposition déjà enregistrée conserve son widget et son app liés �
     { type: 'app', id, col: 3 * (i % 3), lig: 2 * Math.floor(i / 3), w: 1, h: 1 },
     { type: 'widget', id: `widget-${id}`, col: 3 * (i % 3) + 1, lig: 2 * Math.floor(i / 3), w: 2, h: 2 },
   ]);
-  const disposition = JSON.stringify({ version: 3, rev: 1, reglages: { widgetsCloudPlaces: true }, apps, widgets,
+  // appStorePropose : l’App Store a déjà été proposé ; ce test ne porte que sur les services retirés.
+  const disposition = JSON.stringify({ version: 3, rev: 1, reglages: { widgetsCloudPlaces: true, appStorePropose: true }, apps, widgets,
     pages: [{ id: 'publique', label: 'Publique', elements: [] },
       { id: 'privee', label: 'Privée', prive: true, elements }], dock: [] });
   await writeFile(fichier, disposition);
@@ -57,6 +58,8 @@ test('une disposition déjà enregistrée conserve son widget et son app liés �
   const coffre = creerCoffre({ dossier, env });
   const variables = services.map((id) => `BOUTIQUE_${createHash('sha256').update(id).digest('hex').slice(0, 20).toUpperCase()}_TOKEN`);
   coffre.ecrireLot(variables.map((nom) => [nom, JSON.stringify({ url: 'http://127.0.0.1:1234', cle: 'acces-factice' })]));
+  const { ecrireCatalogueCoffre, MIGRATION_HP } = await import('../server/prive/catalogue-coffre.js');
+  ecrireCatalogueCoffre(coffre, dossier, { version: 1, rev: 1, installes: ['hp'], desactives: [], migrations: [MIGRATION_HP] });
   const fichierCoffre = join(dossier, 'coffre.json');
   const archiveCoffre = await readFile(fichierCoffre);
   for (const id of [...services, 'freshrss']) {
@@ -114,7 +117,8 @@ test('les anciennes références aux services de la tâche 114 gardent des widge
   widgets.comptes = { type: 'prive-catalogue', label: 'Comptes', config: { service: 'immich' } };
   const elements = services.map((id, i) => ({ type: 'widget', id, col: 4 * (i % 3), lig: 4 * Math.floor(i / 3), w: 4, h: 4 }));
   // Disposition déjà convertie à la grille moyenne (marqueur) : ces widgets de 4 × 4 posés sur 12 lignes restent où ils sont.
-  const brut = { version: 3, rev: 1, reglages: { grilleMoyenne: true, widgetsCloudPlaces: true }, apps, widgets, dock: ['lidarr'],
+  // appStorePropose : l’App Store a déjà été proposé ; ce test ne porte que sur les références de la tâche 114.
+  const brut = { version: 3, rev: 1, reglages: { grilleMoyenne: true, widgetsCloudPlaces: true, appStorePropose: true }, apps, widgets, dock: ['lidarr'],
     piles: { medias: { widgets: ['comptes', 'torrent'] } },
     pages: [{ id: 'publique', elements: [] }, { id: 'privee', prive: true, elements: [
       ...elements, { type: 'pile', id: 'medias', col: 8, lig: 8, w: 4, h: 2 },

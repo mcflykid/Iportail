@@ -97,6 +97,7 @@ export function conteneursAttendus(disposition) {
   }))];
 }
 const TYPES_ELEMENT = ['app', 'dossier', 'widget', 'systeme', 'pile'];
+const APP_STORE = 'appstore';
 // Réglages appartient au socle. L’ancien raccourci Électricité ouvre Maison → Énergie.
 const porteeSysteme = (id, manifestes) => id === 'reglages' ? 'publique'
   : id === 'electricite' ? 'privee' : manifestes.get(id)?.portee;
@@ -727,6 +728,8 @@ export function valider(brut, { aliasSupervision, lectureHistorique = false, man
   for (const dos of Object.values(sortie.dossiers)) {
     dos.enfants = dos.enfants.filter((c) => { const cle = cleApp(c); if (dejaPlacee.has(cle)) return false; dejaPlacee.add(cle); return true; });
   }
+  // Marqueur de la proposition unique de l'App Store (voir proposerAppStore) : conservé tel quel à la lecture et à l'écriture.
+  if (r.appStorePropose === true) sortie.reglages.appStorePropose = true;
   // Comme sur iPadOS : une page vide n'existe pas (on garde toujours au moins une page publique).
   const gardees = sortie.pages.filter((p) => p.elements.length > 0);
   if (gardees.some((p) => !p.prive)) sortie.pages = gardees;
@@ -737,6 +740,27 @@ export function valider(brut, { aliasSupervision, lectureHistorique = false, man
 
   if (erreurs.length) return { ok: false, erreurs };
   return avertissements.length ? { ok: true, disposition: sortie, avertissements } : { ok: true, disposition: sortie };
+}
+
+// App Store (décembre 2026) : une installation existante doit le voir sans action manuelle. Il est privé, donc jamais dans le
+// Dock (réservé aux apps publiques) ni sur une page publique. Au chargement d'une disposition, et une seule fois (marqueur
+// `appStorePropose`), il prend la première case libre de la première page privée qui en a une ; sinon il reste dans la
+// bibliothèque. Un placement existant est gardé, un retrait ultérieur est respecté et aucune page n'est ajoutée. Sans le module
+// (omis de la construction), rien n'est fait : il sera proposé s'il revient. L'écriture ne place jamais l'App Store.
+export function proposerAppStore(disposition, manifestes = manifestesLivres) {
+  if (disposition.reglages.appStorePropose === true || porteeSysteme(APP_STORE, manifestes) !== 'privee') return disposition;
+  const suivante = structuredClone(disposition);
+  const dejaPose = suivante.pages.some((p) => p.elements.some((it) => it.type === 'systeme' && it.id === APP_STORE));
+  for (const page of dejaPose ? [] : suivante.pages.filter((p) => p.prive)) {
+    const plan = creerPlan();
+    for (const it of page.elements) plan.poser(it.col, it.lig, it.w, it.h);
+    const place = plan.premiere(1, 1);
+    if (!place) continue;
+    page.elements.push({ type: 'systeme', id: APP_STORE, ...place, w: 1, h: 1 });
+    break;
+  }
+  suivante.reglages.appStorePropose = true;
+  return suivante;
 }
 
 // lectureSeule : conteneur public. Il ne crée ni n'écrit rien ; il relit la disposition quand le fichier change
@@ -767,7 +791,7 @@ export function creerStockage({ dossierDonnees, fichierDefaut, lectureSeule = fa
         if (regle.alias !== null && !aliasSupervision.includes(regle.alias)) regles[nom] = { active: false, alias: null };
       }
     }
-    return v.disposition;
+    return proposerAppStore(v.disposition, manifestes);
   }
 
   let courante = charger();
@@ -875,7 +899,7 @@ export function projectionPublique(d, modulesPublics = modulesPublicsLivres) {
   for (const [id, app] of Object.entries(d.apps)) {
     if (app.bibliothequePublique && !prives.has(id) && appPublique(id)) apps.add(id);
   }
-  const { supervision, notifications, alertesPortail, maison, actualites, equipements, pastillesAppareils, ...reglages } = d.reglages;
+  const { supervision, notifications, alertesPortail, maison, actualites, equipements, pastillesAppareils, appStorePropose, ...reglages } = d.reglages;
   const placesVitrine = widgetsPosesPublics(d);
   reglages.aujourdhui = widgetsAujourdHui(d).filter((id) => !d.widgets[id]?.type.startsWith('prive-') || placesVitrine.has(id));
   for (const id of reglages.aujourdhui) widgets.add(id);

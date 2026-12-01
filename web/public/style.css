@@ -406,8 +406,8 @@ body[data-icones="sombre"] :where(#pages) .stats-ancien { color: #ffb340; }
 .md-heures { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .45) transparent; }
 .md-heures::-webkit-scrollbar { height: 5px; } .md-heures::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .45); border-radius: 3px; } .md-heures::-webkit-scrollbar-track { background: transparent; }
 
-/* Détail météo : tout tient dans l'écran (deux colonnes) ; sur petit écran, la colonne unique défile. */
-@media (min-width: 900px) and (min-height: 560px) {
+/* Détail météo : tout tient dans l'écran (deux colonnes, dès la tablette en portrait) ; sur téléphone, la colonne unique défile. */
+@media (min-width: 760px) and (min-height: 560px) {
   .md-defile { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 14px 16px; overflow: hidden; padding: 20px max(24px, calc(50% - 560px)) 22px; }
   .md-entete { grid-column: 1 / -1; padding: 6px 0 0; }
   .md-ville { font-size: 26px; } .md-temp { font-size: clamp(60px, 12vh, 92px); } .md-cond { font-size: 18px; } .md-maxmin { font-size: 16px; }
@@ -458,11 +458,24 @@ body.reduire-animations #cadenas { transition: none; }
 .pile:focus-visible { outline: 2px solid #0a84ff; outline-offset: 3px; }
 body.reduire-animations .pile-element { transition: none; }
 
-.md-heures { overflow: hidden; }
+/* Toutes les heures d'un coup, en rangées égales (le nombre de colonnes vient de meteo-detail.js) : ni bande à faire glisser,
+   ni heures masquées (règle « un écran sans défilement », 1er décembre 2026). */
+.md-heures { display: grid; grid-template-columns: repeat(var(--colonnes, 12), minmax(0, 1fr)); gap: 10px 2px; overflow: hidden; }
 .md-heure { flex: 1 1 0; width: auto; min-width: 0; }
+/* Identité Météo (étude iportail-7, fiche 10) : bleu ciel pour l'anneau de focus. Les liens gardent la couleur du texte
+   et se distinguent par leur soulignement : le bleu ciel serait illisible sur les ciels clairs (jour, neige). */
+.meteo-detail { --accent: #a4d7ff; --focus: #a4d7ff; }
+.meteo-detail a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+/* Tablette peu haute : les jours et les cartes ne se tassent jamais sous leur contenu ; si l'ensemble dépasse, la vue défile
+   (en dernier recours, même sans vigilance) plutôt que de rogner les dernières lignes. */
+@media (min-width: 760px) and (min-height: 560px) {
+  .meteo-detail .md-defile { overflow-y: auto; grid-template-rows: auto auto minmax(auto, 1fr) auto; }
+  .meteo-detail .md-defile > .md-carte:nth-of-type(2), .meteo-detail .md-defile > .md-blocs, .meteo-detail .md-jours { min-height: auto; }
+  .meteo-detail .md-defile > .md-blocs { grid-template-rows: repeat(3, minmax(min-content, 1fr)); }
+}
 
-/* Détail météo, grand écran : rien ne reste vide (la hauteur est partagée entre les jours et les cartes) */
-@media (min-width: 900px) and (min-height: 560px) {
+/* Détail météo, tablette et grand écran : rien ne reste vide (la hauteur est partagée entre les jours et les cartes) */
+@media (min-width: 760px) and (min-height: 560px) {
   .md-defile { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto; }
   .md-defile > .md-carte:nth-of-type(1) { grid-column: 1 / -1; }
   .md-defile > .md-carte:nth-of-type(2) { grid-column: 1; grid-row: 3; display: flex; flex-direction: column; min-height: 0; }
@@ -2749,22 +2762,24 @@ body[data-icones="sombre"] :where(#pages) .classement .rangs li > div:not(.affic
   line-height: 16px; font-variant-numeric: tabular-nums; box-shadow: 0 1px 4px #0004; pointer-events: none;
 }
 .sans-pastilles .actualites-pastille { display: none; }
+/* Identité « framboise » (étude iportail-7, fiche 1) : accent, focus et repère des articles ; les autres --actu-* viennent
+   de apps-apparence.css, qui lit --accent sur la fenêtre. */
 .actualites-fenetre {
-  --actu-rose: #ff2d55;   /* les autres couleurs --actu-* viennent de apps-apparence.css */
+  --accent: #98334f; --focus: var(--accent); --actu-rose: var(--accent); --selection: color-mix(in srgb, var(--accent) 16%, transparent);
   width: min(1150px, calc(100% - 24px)); height: min(830px, calc(100% - 24px)); max-width: none; max-height: none;
-  margin: auto; padding: 0; overflow: hidden; border: 1px solid var(--actu-bord); border-radius: 24px;
-  background: var(--actu-fond); color: var(--actu-texte); box-shadow: 0 24px 80px #0005;
+  margin: auto; padding: 0; overflow: hidden; border: 1px solid var(--actu-bord); border-radius: var(--rayon-fenetre);
+  background: var(--actu-fond); color: var(--actu-texte); box-shadow: var(--ombre-flottante);
   container: actualites / inline-size;
   font-size: 1rem;
   color-scheme: light;
 }
 .sombre .actualites-fenetre {
-  --actu-rose: #ff375f;
+  --accent: #ffa8bf;
   color-scheme: dark;
 }
 .actualites-fenetre[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
 .actualites-fenetre[open]:focus { outline: none; }
-.actualites-fenetre::backdrop { background: #0006; }
+.actualites-fenetre::backdrop { background: var(--voile); }
 .actualites-entete {
   display: flex; align-items: center; gap: .7em; min-height: 56px;
   padding: max(9px, env(safe-area-inset-top)) clamp(14px, 3vw, 28px) 9px;
@@ -2995,8 +3010,11 @@ body .tuile.cal-icone {
   display: flex; flex-direction: column; gap: 5px; align-items: center; width: 100%; height: 100%;
   min-height: clamp(54px, 11dvh, 102px); padding: 7px 3px; font-size: .93rem; font-weight: 660;
 }
+/* Numéro du jour : un cercle de diamètre fixe (2 em, jamais plus large que la case), chiffre centré.
+   Rapport 1:1 imposé : la pastille du jour ne devient jamais ovale (signalé le 1er décembre 2026). */
 .cal-numero {
-  display: grid; place-items: center; min-width: 29px; min-height: 29px; border: 2px solid transparent; border-radius: 50%;
+  display: grid; place-items: center; flex: none; width: min(2em, 100%); aspect-ratio: 1; min-width: 0; min-height: 0;
+  line-height: 1; font-variant-numeric: tabular-nums; border: 2px solid transparent; border-radius: 50%; box-sizing: border-box;
 }
 .cal-jour[aria-current="date"] > .cal-numero { color: var(--cal-rouge); border-color: currentColor; }
 .cal-points { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px; }
@@ -3014,7 +3032,7 @@ body .tuile.cal-icone {
 .sombre [data-categorie="demande"],
 [data-icones="sombre"] :where(#pages) [data-categorie="demande"] { --cal-categorie: #fa87bd; }
 .cal-mini .cal-jour { min-height: 27px; padding: 0; font-size: .73rem; justify-content: center; border-radius: 7px; }
-.cal-mini .cal-numero { min-width: 23px; min-height: 23px; }
+.cal-mini .cal-numero { width: min(23px, 100%); }
 .cal-mini .cal-jours { font-size: .64rem; }
 .cal-semaine .cal-jour { min-height: clamp(130px, 49dvh, 495px); }
 .cal-resume-jour { display: grid; gap: 5px; width: 100%; font-size: .75rem; text-align: left; }
@@ -3832,7 +3850,9 @@ body dialog.fenetre-plein-ecran:is(.fichiers-fenetre, .cal-fenetre, .maison-fene
 .cal-annee button { display: flex; flex-direction: column; min-width: 0; min-height: 0; width: 100%; height: 100%; border: 1px solid var(--cal-filet); border-radius: 10px; padding: 7px; color: var(--cal-texte); text-align: start; background: var(--cal-lateral); overflow: hidden; }
 .cal-annee button strong { display: block; flex: none; margin-block-end: 4px; }
 .cal-annee-jours { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: repeat(6, minmax(0, 1fr)); flex: 1; min-height: 0; text-align: center; font-size: clamp(.58rem, .8vw, .78rem); }
-.cal-annee-jours span { border-radius: 999px; }
+.cal-annee-jours span { display: grid; place-items: center; min-width: 0; min-height: 0; line-height: 1; font-variant-numeric: tabular-nums; }
+/* Jour courant : un cercle parfait centré dans sa case, jamais plus haut que la rangée (l'ovale débordait, signalé le 1er décembre 2026). */
+.cal-annee-jours span[data-aujourdhui] { justify-self: center; align-self: center; width: auto; height: 100%; max-height: 2em; aspect-ratio: 1; border-radius: 50%; }
 .cal-titre-recherche { margin-block-end: 8px; font-size: 1.125rem; }
 .cal-fenetre :is(button, input):focus-visible { outline-width: var(--ios-focus-largeur); }
 .cal-agenda h2 button { text-transform: none; }
@@ -3840,7 +3860,6 @@ body dialog.fenetre-plein-ecran:is(.fichiers-fenetre, .cal-fenetre, .maison-fene
   .cal-outils { grid-template-columns: auto minmax(0, 1fr); }
   .cal-segments { justify-content: center; flex-wrap: wrap; }
   .cal-recherche { grid-column: 1 / -1; width: 100%; }
-  .cal-numero { min-width: min(2em, 100%); }
 }
 body:is(.transparence-reduite, .contraste) .cal-outils :is(.cal-commandes, .cal-segments, .cal-recherche) { backdrop-filter: none; }
 @media (prefers-reduced-transparency: reduce) {
@@ -3853,6 +3872,8 @@ body:is(.transparence-reduite, .contraste) .cal-outils :is(.cal-commandes, .cal-
 }
 .cal-detail button:hover { background: var(--cal-appui); }
 .cal-detail :is(button, input):focus-visible { outline: var(--ios-focus-largeur) solid var(--cal-focus); outline-offset: -2px; }
+/* Cases cochées (filtres) : remplies du rouge date, elles tracent l'anneau à l'extérieur pour qu'il reste visible. */
+:is(.cal-fenetre, .cal-detail) input[type=checkbox]:focus-visible { outline-offset: 2px; }
 .cal-detail ul { list-style: none; padding: 0; }
 
 /* Le titre et les barres donnent le contexte initial du dialogue au lecteur d’écran. */
@@ -5166,9 +5187,10 @@ body.sombre .carte.widget-enedis, body[data-icones="sombre"] :where(#pages) .car
    dépliages animés jusqu'à leur hauteur réelle. */
 :root { accent-color: #0a84ff; interpolate-size: allow-keywords; }
 :is(.ios-fenetre, #panneau, dialog) :is(h1, h2) { text-wrap: balance; }
-/* Calendrier, vue Mois : les six semaines tiennent sans défilement (26/11/2026, demande du propriétaire). La hauteur d'une case
-   est la place restante (fenêtre moins barre d'outils, en-têtes et marges, environ 300 px) divisée par six, entre 40 et 102 px. */
-.cal-zone .cal-grille:not(.cal-semaine) .cal-jour { min-height: clamp(40px, calc((100dvh - 300px) / 6), 102px); }
+/* Calendrier, vue Mois : les six semaines tiennent sans défilement (26/11/2026, demande du propriétaire). Les rangées de la grille
+   se partagent la hauteur restante ; aucune hauteur minimale de case, sinon une fenêtre basse coupait la dernière semaine
+   (le plancher de 40 px rognait la sixième rangée à 400 px de haut, 1er décembre 2026). */
+.cal-zone .cal-grille:not(.cal-semaine) .cal-jour { min-height: 0; }
 /* Les deux états s’ancrent au coin supérieur droit de la tuile. Le point vert reste plus petit que l’alerte rouge. */
 .app > .tuile:has(> .badge-etat) { position: relative; }
 .app > .tuile > .badge-etat.vert { inset: -3px -3px auto auto; width: 10px; height: 10px; border-width: 1.5px; }
@@ -5209,17 +5231,19 @@ html.transition-app::view-transition { pointer-events: none; }
   ::view-transition-group(ouverture-depuis-icone) { animation-duration: 0s; }
 }
 
-/* Le calendrier utilise une hiérarchie de planning et conserve toute sa grille à l’écran. */
+/* Le calendrier utilise une hiérarchie de planning et conserve toute sa grille à l’écran.
+   Identité « rouge date » (étude iportail-7, fiche 4) : un seul rouge pour le jour, l'accent et le focus ; --cal-sur-rouge
+   donne le chiffre lisible posé sur ce rouge (pastille du jour). */
 :is(.cal-fenetre, .cal-detail), .sombre :is(.cal-fenetre, .cal-detail) {
   --cal-fond: #f7f8fa; --cal-lateral: #edf0f4; --cal-texte: #17222d;
-  --cal-secondaire: #586979; --cal-filet: #d5dde5; --cal-rouge: #a3223a;
-  --cal-appui: #f5e6ea; --cal-focus: #8d2035;
+  --cal-secondaire: #586979; --cal-filet: #d5dde5; --cal-rouge: #a6383b; --cal-sur-rouge: #ffffff;
+  --cal-appui: #f5e6ea; --cal-focus: var(--cal-rouge); --accent: var(--cal-rouge); --focus: var(--cal-rouge);
   font-family: var(--police);
 }
 .sombre :is(.cal-fenetre, .cal-detail) {
   --cal-fond: #171e25; --cal-lateral: #202a33; --cal-texte: #e8eff4;
-  --cal-secondaire: #a8b8c5; --cal-filet: #35444f; --cal-rouge: #f07889;
-  --cal-appui: #3b2a32; --cal-focus: #ff9ba9;
+  --cal-secondaire: #a8b8c5; --cal-filet: #35444f; --cal-rouge: #ffadb0; --cal-sur-rouge: #3a0a0d;
+  --cal-appui: #3b2a32;
 }
 .cal-fenetre[open] { color-scheme: light; }
 .sombre .cal-fenetre[open] { color-scheme: dark; }
@@ -5258,7 +5282,7 @@ html.transition-app::view-transition { pointer-events: none; }
 .cal-planning-jour { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-width: 0; border: 0; border-left: 1px solid var(--cal-filet); color: var(--cal-texte); background: transparent; }
 .cal-planning-jour small { color: var(--cal-secondaire); font-size: .65rem; text-transform: capitalize; }
 .cal-planning-jour strong { display: grid; place-items: center; width: 25px; height: 25px; border-radius: 50%; }
-.cal-planning-jour[aria-current="date"] strong { color: #fff; background: var(--cal-rouge); }
+.cal-planning-jour[aria-current="date"] strong { color: var(--cal-sur-rouge); background: var(--cal-rouge); }
 .cal-planning-cellule { position: relative; min-width: 0; min-height: 0; border-left: 1px solid var(--cal-filet); }
 .cal-planning-heure .cal-planning-cellule { border-top: 0; }
 .cal-planning-evenement { display: flex; align-items: center; gap: 4px; width: calc(100% - 2px); min-width: 0; min-height: 0; padding: 1px 3px; border: 0; border-radius: 4px; color: var(--cal-texte); text-align: start; background: var(--cal-appui); overflow: hidden; }
@@ -5278,7 +5302,11 @@ html.transition-app::view-transition { pointer-events: none; }
 .cal-zone .cal-jours span { padding-block: 4px; }
 .cal-zone [role="gridcell"] { min-height: 0; }
 .cal-fenetre .cal-jour { min-height: 0; padding: 4px 3px; gap: 3px; }
-.cal-jour[aria-current="date"] > .cal-numero { color: #fff; background: var(--cal-rouge); border-color: var(--cal-rouge); }
+/* Vue Mois : la case du jour est un conteneur de taille ; la pastille ne dépasse jamais sa largeur ni sa hauteur utile,
+   même dans une fenêtre très basse avec un texte agrandi (le cercle était coupé par la grille, 1er décembre 2026). */
+.cal-zone > .cal-grille:not(.cal-semaine) .cal-jour { container-type: size; }
+.cal-zone > .cal-grille:not(.cal-semaine) .cal-numero { width: min(2em, 100cqw, 100cqh); }
+.cal-jour[aria-current="date"] > .cal-numero { color: var(--cal-sur-rouge); background: var(--cal-rouge); border-color: var(--cal-rouge); }
 .cal-zone .cal-weekend { background: color-mix(in srgb, var(--cal-lateral) 64%, transparent); }
 .cal-titres { gap: 3px; }
 /* Le module adapte le nombre de titres à la hauteur disponible et conserve une police lisible. */

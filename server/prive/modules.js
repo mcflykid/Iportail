@@ -46,7 +46,9 @@ export function lireManifestesModules(racine, journal = () => {}) {
       const meta = JSON.parse(readFileSync(fichier, 'utf8'));
       if (meta.id !== id || !['publique', 'privee'].includes(meta.portee)) throw new Error();
       if (meta.sessionReelle !== undefined && typeof meta.sessionReelle !== 'boolean') throw new Error();
-      manifestes.set(id, { portee: meta.portee, sessionReelle: meta.sessionReelle === true, fiche: lireFiche(meta), dossier: join(racine, id) });
+      if (meta.activationAChaud !== undefined && typeof meta.activationAChaud !== 'boolean') throw new Error();
+      manifestes.set(id, { portee: meta.portee, sessionReelle: meta.sessionReelle === true,
+        activationAChaud: meta.activationAChaud === true, fiche: lireFiche(meta), dossier: join(racine, id) });
     } catch {
       journal('[modules] Impossible de charger le module ' + id + '.');
     }
@@ -54,7 +56,7 @@ export function lireManifestesModules(racine, journal = () => {}) {
   return manifestes;
 }
 
-export function creerModules({ racine, env, dossierDonnees, journal, versionWeb, versionPortail, publicSeulement = false,
+export function creerModules({ racine, env, dossierDonnees, journal, versionWeb, versionPortail, coffreAtelier3d, coffreCompteAtelier3d, publicSeulement = false,
   manifestes = lireManifestesModules(racine, journal), desactives = new Set() }) {
   const ignores = new Set([...(env.MODULES_DESACTIVES || '').split(',').map(id => id.trim()), ...desactives]);
   const modules = new Map();
@@ -65,7 +67,8 @@ export function creerModules({ racine, env, dossierDonnees, journal, versionWeb,
     for (const [id, meta] of enAttente) {
       if ((meta.fiche?.dependances ?? []).some(dependance => !modules.has(dependance))) continue;
       enAttente.delete(id);
-      const instance = creerModule(id, meta, { racine, env, dossierDonnees, journal, versionWeb, versionPortail, publicSeulement });
+      const instance = creerModule(id, meta, { racine, env, dossierDonnees, journal, versionWeb, versionPortail,
+        coffreAtelier3d, coffreCompteAtelier3d, publicSeulement });
       if (instance) modules.set(id, instance);
     }
     // Une dépendance exclue, défaillante ou cyclique laisse le module hors du registre.
@@ -75,13 +78,15 @@ export function creerModules({ racine, env, dossierDonnees, journal, versionWeb,
 }
 
 // Instancie un seul module. Le dossier vient du manifeste : intégré (modules/) ou distribué avec l’image.
-export function creerModule(id, meta, { racine, env, dossierDonnees, journal, versionWeb, versionPortail, publicSeulement = false }) {
+export function creerModule(id, meta, { racine, env, dossierDonnees, journal, versionWeb, versionPortail, coffreAtelier3d, coffreCompteAtelier3d,
+  publicSeulement = false }) {
   const dossier = meta.dossier ?? join(racine, id);
   try {
     let instance = {};
     if (!publicSeulement && existsSync(join(dossier, 'module.mjs'))) {
       const api = charger(join(dossier, 'module.mjs'));
-      instance = api.creerModule ? api.creerModule({ env, dossierDonnees, journal, versionPortail }) : api;
+      instance = api.creerModule ? api.creerModule({ env, dossierDonnees, journal, versionPortail,
+        ...(id === 'atelier3d' && { coffreAtelier3d, coffreCompteAtelier3d }) }) : api;
       if (!instance) return null;
     }
     return { ...instance, ...meta, servirInterface: existsSync(join(dossier, 'portail'))

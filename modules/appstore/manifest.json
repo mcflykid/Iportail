@@ -1,0 +1,18 @@
+{
+  "id": "appstore",
+  "nom": "App Store",
+  "portee": "privee",
+  "sessionReelle": true,
+  "libelle": "App Store",
+  "categorie": "Utilitaires",
+  "description": "Découvrir, installer, activer et ouvrir les apps livrées avec Iportail.",
+  "widgets": [],
+  "sousTitre": "Découvrir et gérer les apps d’Iportail",
+  "donnees": [
+    "État du catalogue d’apps"
+  ],
+  "emplacementDonnees": "Volume de données Iportail",
+  "accesReseau": [
+    "Aucun accès réseau requis par l’app"
+  ]
+}

@@ -3,7 +3,7 @@ import { el, jsonGet } from '/app/dom.js';
 const ROUTE = '/admin/api/prive/atelier3d/fichiers-imprimante';
 const LIBELLES = { interne: 'Stockage interne', usb: 'Clé USB' };
 
-export function creerFichiersImprimante(autorise, apercu, gestion, tailleFichier) {
+export function creerFichiersImprimante(autorise, apercu, gestion, tailleFichier, preparerLancement) {
   const etat = el('p', { role: 'status', tabindex: '-1' });
   const retour = el('p', { role: 'status' });
   const chemin = el('ol', { classe: 'atelier3d-actions atelier3d-fil-dossiers' });
@@ -13,7 +13,7 @@ export function creerFichiersImprimante(autorise, apercu, gestion, tailleFichier
   const element = el('div', { hidden: true }, navigation, etat, retour,
     el('div', { classe: 'atelier3d-actions atelier3d-pagination' }, relire), liste);
   let requete, sourceActive, dossierActif = 'racine';
-  let suppressions = [];
+  let actionsMachine = [];
 
   function fermer() {
     requete?.abort();
@@ -21,7 +21,7 @@ export function creerFichiersImprimante(autorise, apercu, gestion, tailleFichier
   }
 
   function actualiserCommandes() {
-    for (const bouton of suppressions) bouton.hidden = !autorise();
+    for (const bouton of actionsMachine) bouton.hidden = !autorise();
   }
 
   async function charger(source, dossier = 'racine', replacerFocus = false) {
@@ -38,7 +38,7 @@ export function creerFichiersImprimante(autorise, apercu, gestion, tailleFichier
     relire.setAttribute('aria-disabled', 'true');
     liste.setAttribute('aria-busy', 'true');
     liste.replaceChildren();
-    suppressions = [];
+    actionsMachine = [];
     etat.textContent = 'Lecture du stockage…';
     if (replacerFocus) etat.focus({ preventScroll: true });
     try {
@@ -59,14 +59,19 @@ export function creerFichiersImprimante(autorise, apercu, gestion, tailleFichier
         const supprimer = el('button', { type: 'button', texte: 'Supprimer',
           'aria-label': 'Supprimer ' + fichier.nom, 'aria-haspopup': 'dialog',
           onclick: event => gestion.ouvrir(fichier, event.currentTarget, [], source) });
-        if (fichier.octets !== null) suppressions.push(supprimer);
+        const formatAdmis = /\.gcode$/i.test(fichier.nom) || (source === 'interne' && /\.gcode\.3mf$/i.test(fichier.nom));
+        const lancer = fichier.octets > 0 && formatAdmis ? el('button', { type: 'button', texte: 'Préparer l’impression',
+          'aria-label': 'Préparer l’impression de ' + fichier.nom, 'aria-haspopup': 'dialog',
+          onclick: event => preparerLancement(fichier, event.currentTarget, source) }) : null;
+        if (fichier.octets !== null) actionsMachine.push(supprimer);
+        if (lancer) actionsMachine.push(lancer);
         return el('li', {},
           el('strong', { texte: fichier.nom }),
           el('span', { texte: tailleFichier(fichier.octets) }),
           el('div', { classe: 'atelier3d-actions' },
             el('button', { type: 'button', texte: 'Afficher l’aperçu', 'aria-label': 'Aperçu de ' + fichier.nom,
               'aria-haspopup': 'dialog', onclick: event => apercu.ouvrir(fichier, event.currentTarget, source) }),
-            fichier.octets !== null ? supprimer : null));
+            lancer, fichier.octets !== null ? supprimer : null));
       }));
       actualiserCommandes();
     } catch {

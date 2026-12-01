@@ -1,25 +1,32 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { chmod, cp, lstat, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
+import { fileURLToPath } from 'node:url';
 import { creerApplication } from '../../../test/serveur-fixture.mjs';
+import { creerCoffre } from '../../../server/prive/coffre.js';
 import { appsNativesVisibles } from '../../../web/public/affichage.js';
 import { definirModules } from '../../../web/public/modules-apps.js';
 import { qualifierEtat } from '../module.mjs';
+import { socketInstallation } from '../installation-locale.mjs';
 
 const assets = '/app/modules/atelier3d/';
 const route = '/admin/api/prive/atelier3d/';
 
-async function demarrer(t, { desactive = '', omis = false, python = '/chemin-fictif/python', env = {} } = {}) {
-  const dossierDonnees = await mkdtemp(join(tmpdir(), 'nx-test-3d-'));
+async function demarrer(t, { desactive = '', omis = false, python = '/chemin-fictif/python', env = {}, initialiser, dossier,
+  journal = () => {} } = {}) {
+  const dossierDonnees = dossier ?? await mkdtemp(join(tmpdir(), 'nx-test-3d-'));
+  await initialiser?.(dossierDonnees);
   const racineModules = omis ? join(dossierDonnees, 'modules') : undefined;
   if (omis) {
     await mkdir(racineModules);
     await cp(new URL('../../meteo/', import.meta.url), join(racineModules, 'meteo'), { recursive: true });
   }
-  const app = creerApplication({ dossierDonnees, racineModules, role: 'tout', journal() {}, env: {
+  const app = creerApplication({ dossierDonnees, racineModules, role: 'tout', journal, env: {
     DEV: '1', MODULES_DESACTIVES: desactive, ATELIER3D_PYTHON: python, ...env,
   } });
   const serveurs = [app.publique, app.admin];
@@ -27,7 +34,7 @@ async function demarrer(t, { desactive = '', omis = false, python = '/chemin-fic
   t.after(async () => {
     await app.arreterModules();
     await Promise.all(serveurs.map(s => new Promise(ok => { s.close(ok); s.closeAllConnections(); })));
-    await rm(dossierDonnees, { recursive: true, force: true });
+    if (!dossier) await rm(dossierDonnees, { recursive: true, force: true });
   });
   const s = app.auth.creerSession();
   const headers = { cookie: app.auth.nomCookie + '=' + s.jeton };
@@ -367,22 +374,27 @@ test('les certificats sont installés une fois, puis le lecteur est relancé seu
   const validation = join(labo, 'amont-disponible');
   await writeFile(lanceur, `#!/bin/sh\nexec "${process.execPath}" "${moteur}" "$@"\n`, { mode: 0o700 });
   await writeFile(moteur, `
-    const { appendFileSync, existsSync, mkdirSync, writeFileSync } = require('node:fs');
+    const { appendFileSync, existsSync, statSync, writeFileSync } = require('node:fs');
+    const { createHash } = require('node:crypto');
     const { join } = require('node:path');
     const journal = event => appendFileSync(${JSON.stringify(evenements)}, event + '\\n');
-    const vendor = join(process.env.ATELIER3D_DONNEES, 'private/vendor');
-    const mqtt = join(vendor, 'mqtt');
     if (process.argv[3].endsWith('preparer-materiel-client.py')) {
-      if (!process.argv.includes('--conserver-profil')) process.exit(2);
+      if (!process.argv.includes('--vers-coffre')) process.exit(2);
       journal('installation');
       if (!existsSync(${JSON.stringify(validation)})) process.exit(1);
+      const emballer = texte => ({ base64: Buffer.from(texte).toString('base64'),
+        sha256: createHash('sha256').update(texte).digest('hex') });
       setTimeout(() => {
-        mkdirSync(mqtt, { recursive: true });
-        for (const nom of ['ca.crt', 'client.crt', 'client.key'])
-          writeFileSync(join(mqtt, 'anycubic_mqqt_tls_' + nom), 'donnee-fictive');
+        writeFileSync(3, JSON.stringify({ v: 1, installeeLe: null, profil: emballer('{"app_secret":"profil-fictif-atelier"}'),
+          mqtt: Object.fromEntries(['ca', 'certificat', 'cle'].map(cle => [cle, emballer('octets-mqtt-fictifs-' + cle)])) }));
       }, 400);
     } else {
-      const installe = existsSync(join(mqtt, 'anycubic_mqqt_tls_client.key'));
+      const mqtt = process.env.ANYCUBIC_MQTT_DIR;
+      const chemin = join(mqtt, 'anycubic_mqqt_tls_client.key');
+      const installe = existsSync(chemin);
+      if (installe && ((statSync(mqtt).mode & 0o777) !== 0o700 ||
+          (statSync(chemin).mode & 0o777) !== 0o600 || !existsSync(process.env.ANYCUBIC_CLIENT_FILE) ||
+          Object.hasOwn(process.env, 'ANYCUBIC_APP_SECRET'))) process.exit(3);
       journal(installe ? 'lecteur avec certificats' : 'lecteur sans certificats');
       process.on('SIGTERM', () => { journal('arrêt'); process.exit(0); });
       require('node:http').createServer((req, res) => {
@@ -393,7 +405,14 @@ test('les certificats sont installés une fois, puis le lecteur est relancé seu
       }).listen(process.argv[4]);
     }
   `);
-  const { admin, publique, headers, csrf } = await demarrer(t, { python: lanceur });
+  const { admin, publique, headers, csrf, dossierDonnees } = await demarrer(t, {
+    python: lanceur,
+    async initialiser(dossier) {
+      const historique = join(dossier, 'atelier3d/private/vendor/mqtt');
+      await mkdir(historique, { recursive: true, mode: 0o700 });
+      await writeFile(join(historique, 'anycubic_mqqt_tls_ca.crt'), 'ancien-ca-fictif', { mode: 0o600 });
+    },
+  });
   const url = admin + route + 'certificats';
   const installer = () => fetch(url, { method: 'POST', headers: { ...headers, Origin: admin, 'X-CSRF': csrf } });
   const statut = () => fetch(url, { headers }).then(r => r.json());
@@ -407,7 +426,8 @@ test('les certificats sont installés une fois, puis le lecteur est relancé seu
     method: 'POST', headers: { ...headers, Origin: admin, 'X-CSRF': csrf, 'Content-Type': 'application/json' },
     body: JSON.stringify({ source: 'https://exemple.invalid', chemin: '/externe' }),
   })).status, 400);
-  assert.deepEqual(await statut(), { installee_le: null, en_cours: false });
+  assert.equal((await fetch(admin + '/health')).status, 200);
+  assert.deepEqual(await statut(), { installee_le: null, en_cours: false, etat: 'a_reinstaller' });
   assert.equal((await lire()).mqtt, 'mqtt_certificats_absents');
   const echec = await installer();
   assert.equal(echec.status, 503);
@@ -415,6 +435,7 @@ test('les certificats sont installés une fois, puis le lecteur est relancé seu
   assert.equal(await readFile(evenements, 'utf8'), 'lecteur sans certificats\ninstallation\n');
 
   await writeFile(validation, '');
+  const fichierConserve = join(dossierDonnees, 'atelier3d/private/vendor/mqtt/anycubic_mqqt_tls_ca.crt');
   const premier = installer();
   let enCours = false;
   for (let i = 0; i < 30 && !enCours; i++) {
@@ -427,12 +448,90 @@ test('les certificats sont installés une fois, puis le lecteur est relancé seu
   assert.equal(resultat.status, 200);
   assert.equal(resultat.headers.get('Cache-Control'), 'private, no-store');
   const installe = await resultat.json();
+  assert.equal(await readFile(fichierConserve, 'utf8'), 'ancien-ca-fictif');
   assert.deepEqual(Object.keys(installe), ['installee_le']);
   assert.ok(Number.isFinite(Date.parse(installe.installee_le)));
   assert.deepEqual(await statut(), { ...installe, en_cours: false });
+  const disque = await readFile(join(dossierDonnees, 'coffre.json'), 'utf8');
+  assert.match(disque, /"tag"/);
+  assert.doesNotMatch(disque, /profil-fictif-atelier|octets-mqtt-fictifs/);
+  await assert.rejects(readFile(join(dossierDonnees, 'atelier3d/private/vendor/client.json')), { code: 'ENOENT' });
+
   assert.equal((await lire()).mqtt, 'mqtt_connexion');
   assert.match(await readFile(evenements, 'utf8'),
     /^lecteur sans certificats\ninstallation\ninstallation\narrêt\nlecteur avec certificats\nlecture avec certificats\n/);
+  const outil = fileURLToPath(new URL('../../../outils/atelier3d-certificats.mjs', import.meta.url));
+  const rapport = await promisify(execFile)(process.execPath, [outil, '--installer'], {
+    env: { ...process.env, DATA_DIR: dossierDonnees }, timeout: 5000,
+  });
+  assert.equal(rapport.stderr, '');
+  assert.equal(rapport.stdout.trim(), 'Matériel MQTT vérifié et rangé dans le coffre.');
+  assert.doesNotMatch(await readFile(evenements, 'utf8'), /profil-fictif-atelier|octets-mqtt-fictifs/);
+});
+
+test('le canal MQTT suit l’activation et la désactivation de l’Atelier à chaud', async t => {
+  const { admin, headers, csrf, dossierDonnees } = await demarrer(t, {
+    initialiser: dossier => writeFile(join(dossier, 'modules-catalogue.json'),
+      JSON.stringify({ version: 1, rev: 1, installes: [], desactives: ['atelier3d'] })),
+  });
+  const chemin = socketInstallation(dossierDonnees);
+  const changer = action => fetch(admin + '/admin/api/prive/catalogue-apps/atelier3d/' + action, {
+    method: 'POST', headers: { ...headers, Origin: admin, 'X-CSRF': csrf, 'Content-Type': 'application/json' }, body: '{}',
+  });
+  await assert.rejects(lstat(chemin), { code: 'ENOENT' });
+  const actif = await changer('activer');
+  assert.equal(actif.status, 200);
+  assert.equal((await actif.json()).app.statut, 'active');
+  assert.equal((await lstat(chemin)).isSocket(), true);
+  assert.equal((await changer('desactiver')).status, 200);
+  await assert.rejects(lstat(chemin), { code: 'ENOENT' });
+  assert.equal((await changer('activer')).status, 200);
+  assert.equal((await lstat(chemin)).isSocket(), true);
+});
+
+test('le Journal signale les droits trop ouverts et le profil historique est repris au démarrage suivant', async t => {
+  const profil = JSON.stringify({ app_secret: 'profil-totalement-fictif' });
+  const dossier = await mkdtemp(join(tmpdir(), 'atelier-diagnostic-mqtt-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  const atelier = join(dossier, 'atelier3d');
+  const historique = join(atelier, 'private/vendor/client.json');
+  await mkdir(join(atelier, 'private/vendor'), { recursive: true, mode: 0o700 });
+  await writeFile(historique, profil, { mode: 0o600 });
+  for (const mode of [0o775, 0o700]) {
+    await t.test(mode.toString(8), async t => {
+      await chmod(atelier, mode);
+      const logs = [];
+      const { admin, publique, headers } = await demarrer(t, { dossier, journal: ligne => logs.push(ligne) });
+      assert.equal((await fetch(admin + '/health')).status, 200);
+      const statut = await fetch(admin + route + 'certificats', { headers });
+      assert.equal(statut.status, 200);
+      assert.equal(statut.headers.get('Cache-Control'), 'private, no-store');
+      const journal = '/admin/api/prive/journal-connexions';
+      assert.equal((await fetch(publique + journal, { headers })).status, 404);
+      assert.equal((await fetch(admin + journal)).status, 401);
+      const vueJournal = await fetch(admin + journal, { headers });
+      assert.equal(vueJournal.status, 200);
+      const diagnostics = (await vueJournal.json()).diagnostics;
+      const coffre = creerCoffre({ dossier, env: {}, lectureStricte: true }).materielAtelier3d;
+      const avertissements = logs.filter(ligne => ligne.startsWith('[atelier3d]'));
+      if (mode === 0o775) {
+        assert.deepEqual(await statut.json(), { installee_le: null, en_cours: false, etat: 'a_reinstaller', cause: 'droits_dossier' });
+        assert.deepEqual(diagnostics, { atelier3d: 'droits_dossier' });
+        assert.deepEqual(avertissements, ['[atelier3d] Droits du dossier trop ouverts. Matériel MQTT historique non repris.']);
+        assert.equal(await readFile(historique, 'utf8'), profil);
+        assert.equal((await lstat(historique)).mode & 0o777, 0o600);
+        assert.equal(coffre.relire(), null);
+      } else {
+        assert.deepEqual(await statut.json(), { installee_le: null, en_cours: false });
+        assert.equal(diagnostics, undefined);
+        assert.deepEqual(avertissements, []);
+        const repris = coffre.relire();
+        assert.equal(repris.mqtt, null);
+        assert.equal(Buffer.from(repris.profil.base64, 'base64').toString('utf8'), profil);
+        await assert.rejects(lstat(historique), { code: 'ENOENT' });
+      }
+    });
+  }
 });
 
 test('les montages MQTT configurés se consultent et restent hors de l’installation web', async t => {
@@ -441,14 +540,66 @@ test('les montages MQTT configurés se consultent et restent hors de l’install
   for (const nom of ['ca.crt', 'client.crt', 'client.key']) {
     await writeFile(join(mqtt, 'anycubic_mqqt_tls_' + nom), 'donnee-fictive');
   }
-  const { admin, headers, csrf } = await demarrer(t, { env: { ANYCUBIC_MQTT_DIR: mqtt } });
-  const url = admin + route + 'certificats';
-  const etat = await fetch(url, { headers }).then(r => r.json());
-  assert.ok(Number.isFinite(Date.parse(etat.installee_le)));
-  assert.equal((await fetch(url, {
-    method: 'POST', headers: { ...headers, Origin: admin, 'X-CSRF': csrf },
-  })).status, 409);
+  const profil = join(mqtt, 'client.json');
+  await writeFile(profil, JSON.stringify({ app_secret: 'profil-fictif-monte' }), { mode: 0o600 });
+  for (const clientMonte of [false, true]) {
+    await t.test(clientMonte ? 'deux montages externes' : 'profil encore géré', async t => {
+      const { admin, headers, csrf } = await demarrer(t, {
+        env: { ANYCUBIC_MQTT_DIR: mqtt, ...(clientMonte && { ANYCUBIC_CLIENT_FILE: profil }) },
+        async initialiser(dossier) {
+          const atelier = join(dossier, 'atelier3d');
+          await mkdir(atelier);
+          await chmod(atelier, 0o775);
+          if (!clientMonte) {
+            const vendor = join(atelier, 'private/vendor');
+            await mkdir(vendor, { recursive: true, mode: 0o700 });
+            await cp(profil, join(vendor, 'client.json'));
+          }
+        },
+      });
+      const url = admin + route + 'certificats';
+      const etat = await fetch(url, { headers }).then(r => r.json());
+      assert.ok(Number.isFinite(Date.parse(etat.installee_le)));
+      const journal = await fetch(admin + '/admin/api/prive/journal-connexions', { headers }).then(r => r.json());
+      assert.deepEqual(journal.diagnostics, clientMonte ? undefined : { atelier3d: 'droits_dossier' });
+      assert.equal((await fetch(url, {
+        method: 'POST', headers: { ...headers, Origin: admin, 'X-CSRF': csrf },
+      })).status, 409);
+    });
+  }
   assert.equal(await readFile(join(mqtt, 'anycubic_mqqt_tls_client.key'), 'utf8'), 'donnee-fictive');
+});
+
+test('la file d’attente est privée, ses écritures et son prévol exigent le mode commandes', async t => {
+  const imprimante = 'a'.repeat(32);
+  const reference = 'b'.repeat(32);
+  const lecture = route + 'file-attente?imprimante=' + imprimante;
+  const modification = route + 'file-attente/modifier';
+  const preparation = route + 'commandes/lancer-file-attente/preparer';
+  for (const actif of [false, true]) {
+    const { admin, publique, headers, csrf } = await demarrer(t, {
+      env: { AUTH_DESACTIVEE: '1', ...(actif && { ATELIER3D_COMMANDES: '1' }) },
+    });
+    const action = { action: 'ajouter', imprimante, reference };
+    const post = (base, chemin, enTetes, corps) => fetch(base + chemin, {
+      method: 'POST', headers: { ...enTetes, 'Content-Type': 'application/json' }, body: JSON.stringify(corps),
+    });
+    const autorise = { ...headers, Origin: admin, 'X-CSRF': csrf };
+    assert.equal((await fetch(publique + lecture, { headers })).status, 404);
+    assert.equal((await fetch(admin + lecture)).status, 401);
+    assert.equal((await fetch(admin + lecture + '&chemin=inattendu', { headers })).status, 400);
+    assert.equal((await post(admin, modification, headers, action)).status, 403);
+    assert.equal((await post(admin, modification, { ...autorise, Origin: publique }, action)).status, 403);
+    if (actif) {
+      for (const corps of [{ ...action, fichier: 'cube.gcode' }, { ...action, action: 'lancer' }, { ...action, reference: '../cube.gcode' }]) {
+        assert.equal((await post(admin, modification, autorise, corps)).status, 400);
+      }
+      assert.equal((await post(admin, preparation, autorise, { reference, fichier: 'cube.gcode' })).status, 400);
+    } else {
+      assert.equal((await post(admin, modification, autorise, action)).status, 403);
+      assert.equal((await post(admin, preparation, autorise, { reference })).status, 403);
+    }
+  }
 });
 
 test('les commandes sont privées, protégées et désactivées par défaut', async t => {
@@ -464,17 +615,18 @@ test('les commandes sont privées, protégées et désactivées par défaut', as
   assert.equal((await envoyer(admin, preparer, headers)).status, 403);
   assert.equal((await envoyer(admin, preparer, { ...autorise, Origin: publique })).status, 403);
   assert.equal((await envoyer(admin, preparer, { ...autorise, 'X-CSRF': 'fictif' })).status, 403);
-  assert.equal((await envoyer(admin, preparer, autorise)).status, 409);
-  assert.equal((await envoyer(admin, route + 'commandes/confirmer', autorise)).status, 409);
-  assert.equal((await envoyer(admin, route + 'commandes/lancer/preparer', autorise)).status, 409);
+  assert.equal((await envoyer(admin, preparer, autorise)).status, 403);
+  assert.equal((await envoyer(admin, route + 'commandes/confirmer', autorise)).status, 403);
+  assert.equal((await envoyer(admin, route + 'commandes/lancer/preparer', autorise)).status, 403);
   assert.equal((await envoyer(admin, route + 'commandes/lancer/preparer')).status, 401);
   assert.equal((await envoyer(admin, route + 'commandes/factice/preparer', autorise)).status, 404);
-  for (const action of ['secher', 'arreter-sechage', 'charger', 'decharger', 'activer-relais', 'desactiver-relais', 'modifier-bobine']) {
+  for (const action of ['secher', 'arreter-sechage', 'charger', 'decharger', 'activer-relais', 'desactiver-relais', 'modifier-bobine',
+    'lancer-interne', 'lancer-usb', 'reimprimer']) {
     const sechage = route + 'commandes/' + action + '/preparer';
     assert.equal((await envoyer(publique, sechage, autorise)).status, 405);
     assert.equal((await envoyer(admin, sechage)).status, 401);
     assert.equal((await envoyer(admin, sechage, headers)).status, 403);
-    assert.equal((await envoyer(admin, sechage, autorise)).status, 409);
+    assert.equal((await envoyer(admin, sechage, autorise)).status, 403);
   }
   const lecture = await fetch(admin + route + 'commandes/journal', { headers });
   assert.equal(lecture.status, 200);

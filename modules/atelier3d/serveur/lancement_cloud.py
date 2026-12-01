@@ -4,6 +4,7 @@ import json
 import re
 
 from fichiers_cloud import entier
+from fichiers_imprimante import format_lancement_stockage
 from prevol_machine import mise_a_jour, verifier_machine_au_repos
 from releves import boitiers, chiffre, couleur_rgb, modele_ace, objet, slots
 
@@ -17,8 +18,29 @@ def prevol(cible, detail, fichier, gcode):
             or entier(gcode.get("gcode_id"), 2**53 - 1) != reference
             or chiffre(gcode.get("machine_class")) != machine):
         raise ValueError("Fichier incompatible")
+    return plan_filaments(detail, nom, gcode.get("slice_param"))
 
-    tranche = gcode.get("slice_param")
+
+def prevol_stockage(cible, detail, source, fichier, rapport):
+    verifier_machine_au_repos(cible, detail)
+    if not format_lancement_stockage(source, fichier.nom) or not fichier.octets:
+        raise ValueError("Fichier incompatible")
+    donnees = objet(rapport.get("data"))
+    description = objet(donnees.get("file_details")) or donnees
+    chemin = "/".join(fichier.dossier)
+    nom_complet = "/".join((*fichier.dossier, fichier.nom))
+    annonce, dossier_annonce = description.get("filename"), description.get("path")
+    if (rapport.get("state") not in ("success", "done") or
+            not isinstance(annonce, str) or
+            not (annonce.lstrip("/") == nom_complet or
+                 (annonce == fichier.nom and isinstance(dossier_annonce, str) and dossier_annonce.strip("/") == chemin)) or
+            not chiffre(cible.get("machine_type")) or
+            chiffre(description.get("machine_class")) != chiffre(cible.get("machine_type"))):
+        raise ValueError("Métadonnées du fichier incompatibles")
+    return plan_filaments(detail, fichier.nom, description.get("slice_param"))
+
+
+def plan_filaments(detail, nom, tranche):
     if isinstance(tranche, str) and len(tranche) <= 64 * 1024:
         tranche = json.loads(tranche)
     matieres = objet(tranche).get("paint_infos")

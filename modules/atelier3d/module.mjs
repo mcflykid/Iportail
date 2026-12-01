@@ -8,9 +8,14 @@ import { setTimeout as attendre } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { pipeline } from 'node:stream/promises';
 import { repondreJson, repondreErreur, lireJson } from '../../server/securite.js';
-import { ACTIONS_FILAMENT, ACTIONS_REGLAGE_ACE, choixBobineAdmis, ControleCommandes, emplacementAdmis, SAISIES } from './commandes.mjs';
+import { ACTIONS_FILAMENT, ACTIONS_REGLAGE_ACE, choixBobineAdmis, ControleCommandes, emplacementAdmis, LANCEMENTS, SAISIES } from './commandes.mjs';
 import { SDK_AGORA, servirCameraAgora, VISIONNEUSE_AGORA } from './camera-agora.mjs';
 import { decrireReleve, FRAICHEUR_S } from './qualite.mjs';
+import { cheminsMateriel, DROITS_MATERIEL_HISTORIQUE, materialiserPourLecteur, migrerMateriel,
+  telechargerMateriel } from './materiel-client.mjs';
+import { ouvrirInstallationLocale } from './installation-locale.mjs';
+import { CERTIFICATS_MQTT } from '../../server/prive/coffre-materiel-atelier3d.js';
+import { connecterCompteLecteur } from './serveur/canal-compte.mjs';
 
 const PRE = '/admin/api/prive/atelier3d/';
 const APERCUS = new Set(['apercu-impression', 'fichiers-cloud/apercu']);
@@ -21,6 +26,9 @@ const PREPARER_SUPPRESSION_IMPRIMANTE = FICHIERS_IMPRIMANTE + '/supprimer/prepar
 const CONFIRMER_SUPPRESSION_IMPRIMANTE = FICHIERS_IMPRIMANTE + '/supprimer/confirmer';
 const TELECHARGER = 'fichiers-cloud/telechargement';
 const ENVOYER = 'fichiers-cloud/envoi';
+const FILE_ATTENTE = 'file-attente';
+const MODIFIER_FILE_ATTENTE = FILE_ATTENTE + '/modifier';
+const ACTIONS_FILE_ATTENTE = new Set(['ajouter', 'retirer', 'monter', 'descendre']);
 const ACTIONS_CAMERA = new Set(['camera/ouvrir', 'camera/presence', 'camera/fermer']);
 const ETATS_CAMERA = new Set(['ouverte', 'fermee', 'occupee', 'indisponible', 'arret_en_cours', 'journal_indisponible']);
 const GESTION_FICHIERS = new Map([
@@ -40,22 +48,20 @@ function selectionFichiersAdmise(references) {
 const LIMITE_ENVOI = 100 * 1024 * 1024;
 const RESULTATS_ENVOI = new Set(['indexe', 'refuse', 'incertain', 'quota_indisponible']);
 const LIMITE_TELECHARGEMENT = 128 * 1024 * 1024;
-const LECTURES = new Set(['etat', 'historique', 'historique/detail', 'tendances', 'filaments', 'fichiers-cloud',
+const LECTURES = new Set(['etat', 'historique', 'historique/detail', 'tendances', 'filaments', 'fichiers-cloud', FILE_ATTENTE,
   FICHIERS_IMPRIMANTE, APERCU_IMPRIMANTE, ...APERCUS, TELECHARGER, VISIONNEUSE_AGORA, SDK_AGORA,
   'commandes/journal'].map(action => PRE + action));
 const PREPARATIONS = new Map([
   ['commandes/pause/preparer', 'pause'],
   ['commandes/reprise/preparer', 'reprise'],
   ['commandes/arreter/preparer', 'arreter'],
-  ['commandes/lancer/preparer', 'lancer'],
+  ...[...LANCEMENTS].map(action => ['commandes/' + action + '/preparer', action]),
   ...[...ACTIONS_REGLAGE_ACE, ...ACTIONS_FILAMENT].map(action => ['commandes/' + action + '/preparer', action]),
 ]);
 const ECRITURES = new Set(['compte', 'reconnexion', 'imprimante', 'certificats', 'filaments/modifier', ENVOYER,
   PREPARER_SUPPRESSION_IMPRIMANTE, CONFIRMER_SUPPRESSION_IMPRIMANTE, ...ACTIONS_CAMERA, ...GESTION_FICHIERS.keys(), 'commandes/confirmer',
-  ...PREPARATIONS.keys()].map(action => PRE + action));
+  MODIFIER_FILE_ATTENTE, ...PREPARATIONS.keys()].map(action => PRE + action));
 const lecteur = fileURLToPath(new URL('./serveur/lecteur.py', import.meta.url));
-const preparateur = fileURLToPath(new URL('./outils/preparer-materiel-client.py', import.meta.url));
-const certificats = ['ca.crt', 'client.crt', 'client.key'].map(nom => 'anycubic_mqqt_tls_' + nom);
 const cache = { 'Cache-Control': 'private, no-store' };
 
 function daterMesures(mesures, maintenant, archive, mqttConnecte) {
@@ -184,7 +190,7 @@ async function relayerEnvoi(socketPath, req, res, nom, taille) {
   } finally { res.off('close', annuler); }
 }
 
-export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
+export function creerModule({ env, dossierDonnees, journal, versionPortail, coffreAtelier3d, coffreCompteAtelier3d }) {
   const python = env.ATELIER3D_PYTHON || '/opt/atelier3d/bin/python';
   const commandesActives = env.ATELIER3D_COMMANDES === '1';
   const volumeAtelier = () => resolve(cheminsDonnees(dossierDonnees).atelier);
@@ -192,11 +198,38 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
     PYTHONNOUSERSITE: '1',
   });
   let enfant, fin, demarrage, installation, ferme = false, reessai = 0, ecritures = 0, transfertCloud = false, envoiCloud = false, gestionCloud = false;
-  let relance, cameraContactee = false;
+  let relance, canalInstallation, cameraContactee = false, refusMigration = null;
+
+  function migrer() {
+    try {
+      migrerMateriel(cheminsMateriel(dossierDonnees, env), coffreAtelier3d);
+      refusMigration = null;
+    } catch (e) {
+      const droits = e?.code === DROITS_MATERIEL_HISTORIQUE;
+      const cause = droits ? DROITS_MATERIEL_HISTORIQUE : 'migration_indisponible';
+      if (refusMigration !== cause) {
+        journal(droits ? '[atelier3d] Droits du dossier trop ouverts. Matériel MQTT historique non repris.'
+          : '[atelier3d] Migration du matériel client indisponible. Les fichiers non vérifiés sont conservés.');
+      }
+      refusMigration = cause;
+    }
+  }
+
+  function lireMateriel() {
+    try { return coffreAtelier3d?.lire(); }
+    catch {
+      journal('[atelier3d] Matériel client indisponible dans le coffre.');
+      return null;
+    }
+  }
 
   async function dateCertificats() {
-    const mqtt = env.ANYCUBIC_MQTT_DIR || resolve(cheminsDonnees(dossierDonnees).atelierMqtt);
-    const fichiers = await Promise.all(certificats.map(nom => stat(join(mqtt, nom)).catch(() => null)));
+    const mqtt = cheminsMateriel(dossierDonnees, env).mqttMonte;
+    if (!mqtt) {
+      try { return coffreAtelier3d?.lire()?.installeeLe ?? null; }
+      catch { return null; }
+    }
+    const fichiers = await Promise.all(Object.values(CERTIFICATS_MQTT).map(nom => stat(join(mqtt, nom)).catch(() => null)));
     return fichiers.every(fichier => fichier?.isFile())
       ? new Date(Math.max(...fichiers.map(fichier => fichier.mtimeMs))).toISOString() : null;
   }
@@ -212,15 +245,12 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
 
   async function installerCertificats() {
     const volume = volumeAtelier();
-    await new Promise((ok, echec) => {
-      const proc = spawn(python, ['-B', preparateur, '--conserver-profil', volume], {
-        env: environnement(volume), stdio: 'ignore', timeout: 40_000, killSignal: 'SIGKILL',
-      });
-      proc.on('error', echec);
-      proc.once('close', code => code === 0 ? ok() : echec(new Error('Installation indisponible')));
-    });
-    const date = await dateCertificats();
-    if (!date || ferme) throw new Error('Installation indisponible');
+    migrer();
+    const actuel = lireMateriel();
+    const item = await telechargerMateriel(python, environnement(volume), actuel?.profil);
+    if (!item.mqtt || !item.profil || ferme) throw new Error('Installation indisponible');
+    coffreAtelier3d.ecrire(item);
+    if (JSON.stringify(coffreAtelier3d.relire()) !== JSON.stringify(item)) throw new Error('Installation indisponible');
 
     // Isoler le changement de socket des requêtes qui arrivent pendant le remplacement.
     relance = (async () => {
@@ -232,25 +262,43 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
       const socket = await relance;
       // Amorcer la première lecture même si l’interface a été fermée pendant l’installation.
       void appeler(socket, '/etat').catch(() => {});
-      return date;
+      return item.installeeLe;
     } finally { relance = null; }
   }
 
   async function lancer() {
-    const envPython = { ...environnement(volumeAtelier()),
-      ...(env.ANYCUBIC_CLIENT_FILE && { ANYCUBIC_CLIENT_FILE: env.ANYCUBIC_CLIENT_FILE }),
-      ...(env.ANYCUBIC_MQTT_DIR && { ANYCUBIC_MQTT_DIR: env.ANYCUBIC_MQTT_DIR }),
-      ...(commandesActives && { ATELIER3D_COMMANDES: '1' }),
-    };
+    migrer();
     const prefixe = join(tmpdir(), 'atelier3d-');
     // Sur macOS, sockaddr_un réserve 104 octets, terminateur compris.
     const tmp = await mkdtemp(Buffer.byteLength(prefixe + 'XXXXXX/s') >= 104 ? '/tmp/atelier3d-' : prefixe);
     const socket = join(tmp, 's');
-    if (ferme) {
+    let proc;
+    let canalInterrompu = false;
+    try {
+      const chemins = cheminsMateriel(dossierDonnees, env);
+      const envPython = { ...environnement(volumeAtelier()),
+        ...await materialiserPourLecteur(tmp, lireMateriel(), chemins),
+        ...(commandesActives && { ATELIER3D_COMMANDES: '1' }),
+        ...(coffreCompteAtelier3d && { ATELIER3D_COMPTE_COFFRE: '1' }),
+      };
+      if (ferme) throw new Error('Lecteur arrêté');
+      proc = spawn(python, ['-B', lecteur, socket], { env: envPython,
+        stdio: coffreCompteAtelier3d ? ['ignore', 'ignore', 'ignore', 'pipe'] : 'ignore' });
+      if (coffreCompteAtelier3d) {
+        const canal = proc.stdio[3];
+        connecterCompteLecteur(canal, coffreCompteAtelier3d);
+        canal.once('close', () => {
+          if (ferme || enfant !== proc || proc.killed || proc.exitCode !== null || proc.signalCode !== null) return;
+          canalInterrompu = true;
+          proc.kill();
+        });
+      }
+    } catch (e) {
+      proc?.on('error', () => {});
+      proc?.kill();
       await rm(tmp, { recursive: true, force: true });
-      throw new Error('Lecteur arrêté');
+      throw e;
     }
-    const proc = spawn(python, ['-B', lecteur, socket], { env: envPython, stdio: 'ignore' });
     enfant = proc;
     const fermeture = new Promise(ok => {
       proc.on('error', () => {});
@@ -259,7 +307,7 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
     fin = fermeture.finally(async () => {
       enfant = null;
       demarrage = null;
-      reessai = Date.now() + 10_000;
+      reessai = canalInterrompu ? 0 : Date.now() + 10_000;
       await rm(tmp, { recursive: true, force: true });
     });
     for (let i = 0; i < 80 && enfant === proc && !ferme; i++) {
@@ -286,10 +334,20 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
     return donnees;
   }
 
+  function demanderInstallation() {
+    const { clientMonte, mqttMonte } = cheminsMateriel(dossierDonnees, env);
+    if (clientMonte || mqttMonte || installation || ecritures || transfertCloud || ferme || !coffreAtelier3d) {
+      return null;
+    }
+    installation = installerCertificats().finally(() => { installation = null; });
+    return installation;
+  }
+
   const commandes = new ControleCommandes({
     actif: commandesActives,
     lireEtat(action, reference) {
       if (action === 'lancer') return appelerCommande('/pilotage/prevol-cloud', { reference });
+      if (LANCEMENTS.has(action)) return appelerCommande('/pilotage/prevol-source', { action, reference });
       if (ACTIONS_REGLAGE_ACE.has(action)) return appelerCommande('/pilotage/prevol-reglage-ace',
         { action, ...(action === 'modifier-bobine' && { choix: reference }) });
       if (ACTIONS_FILAMENT.has(action)) return appelerCommande('/pilotage/prevol-filament', { action, choix: reference ?? null });
@@ -299,6 +357,7 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
     async transmettre(ordre) {
       let chemin = '/pilotage/commande';
       if (ordre.action === 'lancer') chemin = '/pilotage/lancement-cloud';
+      else if (LANCEMENTS.has(ordre.action)) chemin = '/pilotage/lancement-source';
       if (ACTIONS_REGLAGE_ACE.has(ordre.action)) chemin = '/pilotage/reglage-ace';
       if (ACTIONS_FILAMENT.has(ordre.action)) chemin = '/pilotage/filament';
       return (await appelerCommande(chemin, ordre)).resultat;
@@ -413,9 +472,35 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
     } finally { ecritures--; }
   }
 
+  async function servirFileAttente(req, res, action, chemin, imprimante) {
+    const ecriture = action === MODIFIER_FILE_ATTENTE;
+    if (ecriture && !commandesActives) return repondreErreur(res, 403);
+    if (ecriture && installation) return repondreErreur(res, 409);
+    if (ecriture) ecritures++;
+    try {
+      const corps = ecriture ? await lireJson(req, 192) : undefined;
+      if (ecriture && (!corps || Object.keys(corps).length !== 3 || !ACTIONS_FILE_ATTENTE.has(corps.action)
+          || !referenceFichier(corps.imprimante) || !referenceFichier(corps.reference))) return repondreErreur(res, 400);
+      const { statut, donnees } = await appeler(await connecter(), chemin, corps);
+      if (statut !== 200) return repondreErreur(res, [400, 409].includes(statut) ? statut : 503);
+      const cible = corps?.imprimante ?? imprimante;
+      const entrees = donnees?.entrees;
+      if (donnees?.imprimante !== cible || !Array.isArray(entrees) || entrees.length > 30 ||
+          !entrees.every(e => referenceFichier(e?.reference) && typeof e.nom === 'string' && e.nom.length >= 1 && e.nom.length <= 512 &&
+            (e.a_verifier === undefined || e.a_verifier === true))) {
+        return repondreErreur(res, 503);
+      }
+      return repondreJson(res, 200, { imprimante: cible,
+        entrees: entrees.map(({ reference, nom, a_verifier }) => ({ reference, nom, ...(a_verifier && { a_verifier }) })),
+      }, cache);
+    } catch (e) {
+      return repondreErreur(res, [400, 413].includes(e.statut) ? e.statut : 503);
+    } finally { if (ecriture) ecritures--; }
+  }
+
   async function servirCommande(req, res, action, sessionId) {
     if (!commandesActives) {
-      if (action !== 'commandes/journal') return repondreErreur(res, 409);
+      if (action !== 'commandes/journal') return repondreErreur(res, 403);
       const reponse = await appelerCommande('/pilotage/journal').catch(() => null);
       const journal = Array.isArray(reponse?.journal) ? reponse.journal.filter(
         ligne => ['ouvrir-camera', 'fermer-camera'].includes(ligne?.action)) : [];
@@ -429,11 +514,12 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
     ecritures++;
     try {
       if (PREPARATIONS.has(action)) {
-        if (action === 'commandes/lancer/preparer') {
+        const preparation = PREPARATIONS.get(action);
+        if (LANCEMENTS.has(preparation)) {
           const corps = await lireJson(req, 128);
           if (!corps || Object.keys(corps).length !== 1 || typeof corps.reference !== 'string'
               || !/^[a-f0-9]{32}$/.test(corps.reference)) return repondreErreur(res, 400);
-          return repondreJson(res, 200, await commandes.preparer('lancer', sessionId, corps.reference), cache);
+          return repondreJson(res, 200, await commandes.preparer(preparation, sessionId, corps.reference), cache);
         }
         if (action === 'commandes/modifier-bobine/preparer') {
           const corps = await lireJson(req, 128);
@@ -462,7 +548,31 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
     } finally { ecritures--; }
   }
 
+  async function arreter() {
+    ferme = true;
+    if (installation) await installation.catch(() => {});
+    const fermerCanal = await canalInstallation;
+    canalInstallation = null;
+    await fermerCanal?.();
+    await arreterLecteur();
+  }
+
   return {
+    demarrer() {
+      if (canalInstallation || !coffreAtelier3d) return canalInstallation;
+      ferme = false;
+      reessai = 0;
+      migrer();
+      canalInstallation = ouvrirInstallationLocale(dossierDonnees, async () => {
+        const enCours = demanderInstallation();
+        if (!enCours) return 409;
+        await enCours;
+        return 200;
+      }).catch(() => { journal('[atelier3d] Canal d’installation local indisponible.'); });
+      return canalInstallation;
+    },
+    suspendre: arreter,
+    diagnosticMigrationMqtt: () => refusMigration === DROITS_MATERIEL_HISTORIQUE ? refusMigration : null,
     accepte: chemin => LECTURES.has(chemin) || ECRITURES.has(chemin),
     async servir(req, res, url, contexte) {
       res.setHeader('Cache-Control', cache['Cache-Control']);
@@ -489,6 +599,10 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
         const ref = url.searchParams.get('ref');
         if (url.searchParams.size !== 1 || !/^(?:fab-)?[a-f0-9]{32}$/.test(ref ?? '')) return repondreErreur(res, 400);
         chemin += '?' + new URLSearchParams({ ref });
+      } else if (action === FILE_ATTENTE) {
+        const imprimante = url.searchParams.get('imprimante');
+        if (url.searchParams.size !== 1 || !referenceFichier(imprimante)) return repondreErreur(res, 400);
+        chemin += '?' + new URLSearchParams({ imprimante });
       } else if (action === 'fichiers-cloud') {
         const page = url.searchParams.get('page');
         const dossier = url.searchParams.get('dossier');
@@ -511,6 +625,9 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
       } else if (url.search) return repondreErreur(res, 400);
       if (action === VISIONNEUSE_AGORA || action === SDK_AGORA) return servirCameraAgora(res, action);
       if (ACTIONS_CAMERA.has(action)) return servirActionCamera(req, res, action, contexte?.sessionId);
+      if (action === FILE_ATTENTE || action === MODIFIER_FILE_ATTENTE) {
+        return servirFileAttente(req, res, action, chemin, url.searchParams.get('imprimante'));
+      }
       if (GESTION_FICHIERS.has(action)) return servirGestionFichiers(req, res, action, contexte?.sessionId);
       if (action === PREPARER_SUPPRESSION_IMPRIMANTE || action === CONFIRMER_SUPPRESSION_IMPRIMANTE) {
         return servirSuppressionImprimante(req, res, action, contexte?.sessionId);
@@ -567,24 +684,27 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
         }
       }
       if (action === 'certificats') {
-        if (req.method === 'GET') return repondreJson(res, 200, {
-          installee_le: await dateCertificats(), en_cours: Boolean(installation),
-        }, cache);
+        if (req.method === 'GET') {
+          const date = await dateCertificats();
+          return repondreJson(res, 200, { installee_le: date, en_cours: Boolean(installation),
+            ...(!date && refusMigration && { etat: 'a_reinstaller' }),
+            ...(!date && refusMigration === DROITS_MATERIEL_HISTORIQUE && { cause: refusMigration }),
+          }, cache);
+        }
         if (req.headers['transfer-encoding'] || Number(req.headers['content-length'] || 0) !== 0) {
           return repondreErreur(res, 400);
         }
-        const { atelierClient, atelierMqtt } = cheminsDonnees(dossierDonnees);
-        if ((env.ANYCUBIC_CLIENT_FILE && resolve(env.ANYCUBIC_CLIENT_FILE) !== resolve(atelierClient)) ||
-            (env.ANYCUBIC_MQTT_DIR && resolve(env.ANYCUBIC_MQTT_DIR) !== resolve(atelierMqtt))) {
+        const { clientMonte, mqttMonte } = cheminsMateriel(dossierDonnees, env);
+        if (clientMonte || mqttMonte) {
           return repondreErreur(res, 409, 'L’installation nécessite le volume géré de l’Atelier 3D.');
         }
-        if (installation || ecritures || transfertCloud) return repondreErreur(res, 409);
-        installation = installerCertificats();
+        const enCours = demanderInstallation();
+        if (!enCours) return repondreErreur(res, 409);
         try {
-          return repondreJson(res, 200, { installee_le: await installation }, cache);
+          return repondreJson(res, 200, { installee_le: await enCours }, cache);
         } catch {
           return repondreJson(res, 503, { erreur: 'Installation des certificats indisponible.' }, cache);
-        } finally { installation = null; }
+        }
       }
       const ecriture = req.method === 'POST';
       if (ecriture && installation) return repondreErreur(res, 409);
@@ -641,10 +761,6 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
         if (ecriture) ecritures--;
       }
     },
-    async arreter() {
-      ferme = true;
-      if (installation) await installation.catch(() => {});
-      await arreterLecteur();
-    },
+    arreter,
   };
 }
