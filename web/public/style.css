@@ -2598,11 +2598,19 @@ body.sombre .choix-ios-dialogue {
   font-size: 13px;
 }
 .liste-api > .liste-resume:empty { display: none; }
-.prive-carte.conteneur.large.sans-extra > .mesures-conteneur {
-  flex: 1;
+/* Moyen et Grand sans service : les mesures sont tout le contenu. Elles remplissent la place sous le titre au lieu de rester
+   collées en haut (la règle générale « flex: none » des grands formats l'emportait ; signalé le 1er décembre 2026).
+   Une rangée de mesures (une colonne par mesure, convention des grands formats), centrée en hauteur. */
+.prive-carte.conteneur.large.sans-extra > .metriques.mesures-conteneur:not(.metriques-service) {
+  flex: 1 1 auto;
+  min-height: 0;
   align-content: center;
+  align-items: center;
+  padding-block: 0;
   border: 0;
 }
+.prive-carte.conteneur.large.sans-extra > .metriques.mesures-conteneur:not(.metriques-service) .metrique > b { font-size: 17px; }
+
 .prive-carte.conteneur.service-seul:not(.large) > .metriques-service {
   display: grid;
   flex: 1;
@@ -4879,13 +4887,18 @@ body.grandes-icones #ecran:not([data-cols='4']) #pages .page > .app > .tuile { w
 /* CONVENTION DES WIDGETS DE CONTENEUR (25 novembre 2026, demande du propriétaire : « tous les widgets de conteneur avec API
    identiques, sans débordement »). Voir docs/widgets-conventions.md.
    1. Tuiles de mesure sans fond (ni CPU/RAM/RX/TX, ni valeurs du service) : le texte repose directement sur le verre de la carte.
-   2. Petit format sans API (2 × 2) : les quatre mesures sont centrées dans la carte, à l'horizontale et à la verticale.
+   2. Petit format (2 × 2) : les quatre mesures se partagent la place sous le titre, en deux rangées de même hauteur,
+      chacune centrée dans sa case (comme un widget d'iPadOS) ; plus de vide en bas (signalé le 1er décembre 2026).
    3. Moyen format avec API (4 × 2) : rangée CPU/RAM/RX/TX, puis une zone de service de 58 px de haut (une rangée de tuiles hautes,
       ou deux de 27 px) ; un libellé ne descend jamais sous 9 px (libellés courts : « Transcod. ») ; ce qui ne tient pas est masqué. */
 .prive-carte.conteneur .metrique, .prive-carte.conteneur .metriques-service > .metrique { background: none; }
-.prive-carte.conteneur.sans-extra:not(.large) .metriques.mesures-conteneur {
-  position: absolute; inset: 0; display: grid; grid-template-columns: repeat(2, max-content); gap: 6px 22px;
-  place-content: center; padding: 0; margin: 0; pointer-events: none;
+/* Les rangées font elles-mêmes la marge : pas d'écart supplémentaire sous le titre, sinon le bloc descendrait. */
+.prive-carte.conteneur:not(.large):has(> .metriques.mesures-conteneur),
+.prive-carte.conteneur.sans-extra:has(> .metriques.mesures-conteneur) { gap: 0; }
+.prive-carte.conteneur:not(.large) > .metriques.mesures-conteneur {
+  position: static; display: grid; flex: 1 1 auto; min-height: 0; margin: 0; padding: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr);
+  align-content: stretch; justify-items: center; align-items: center; gap: 2px 8px;   /* 8 px entre colonnes : deux débits ne se touchent jamais */
 }
 .carte-riche.avec-mesures-conteneur:not(.haut) .riche-seerr > .riche-mesures { flex: 1; }
 
@@ -4917,13 +4930,9 @@ body #bouton-centre-controle .badge-notifications { inset: -6px -7px auto auto; 
 .serveur-variante[data-format="grand"] .serveur-corps > .serveur-courbe { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 80px; }
 .serveur-variante[data-format="grand"] .serveur-courbe > svg { flex: 1 1 56px; height: auto; min-height: 56px; }
 
-/* Petit format sans API : deux colonnes de même largeur qui se partagent toute la carte, chaque mesure centrée dans sa moitié
-   (colonnes en « max-content » de largeurs inégales décalaient l'ensemble ; signalé le 25 novembre 2026). */
-.prive-carte.conteneur.sans-extra:not(.large) .metriques.mesures-conteneur {
-  grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 0; place-content: center; align-content: center;
-  justify-items: center; align-items: center; padding: 0 6px;
-}
-.prive-carte.conteneur.sans-extra:not(.large) .metriques.mesures-conteneur .metrique { align-items: center; text-align: center; }
+/* Petit format : deux colonnes de même largeur (des colonnes « max-content » de largeurs inégales décalaient l'ensemble,
+   signalé le 25 novembre 2026), chaque mesure centrée dans sa case. */
+.prive-carte.conteneur:not(.large) > .metriques.mesures-conteneur .metrique { align-items: center; text-align: center; }
 
 /* Moyen format avec API sans carte riche (Tautulli…) : le bloc « mesures du conteneur + mesures du service » est centré dans la place
    sous l'en-tête, en hauteur ; plus de vide en bas (signalé le 25 novembre 2026). */
