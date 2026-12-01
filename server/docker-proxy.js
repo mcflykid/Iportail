@@ -50,6 +50,15 @@ function projection(chemin) {
   return null;
 }
 
+export function projeterLectureDocker(chemin, brut) {
+  const projeter = projection(chemin);
+  const liste = chemin === '/containers/json?all=true' || chemin === '/images/json';
+  if (!projeter || (liste ? !Array.isArray(brut) : !brut || typeof brut !== 'object' || Array.isArray(brut))) {
+    throw new Error('Données Docker invalides');
+  }
+  return projeter(brut);
+}
+
 function lireMoteur(socketPath, chemin, signal) {
   return new Promise((resolve, reject) => {
     const req = request({ socketPath, path: chemin, method: 'GET', agent: false, signal, headers: { Accept: 'application/json' } }, async res => {
@@ -81,8 +90,7 @@ export function creerProxyDocker({ socketMoteur }) {
       res.writeHead(statut, { [ENTETE_PROXY_DOCKER]: '1', 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify(donnees));
     }
-    const projeter = projection(req.url);
-    if (req.method !== 'GET' || !projeter || req.headers['transfer-encoding'] || (req.headers['content-length'] ?? '0') !== '0') {
+    if (req.method !== 'GET' || !projection(req.url) || req.headers['transfer-encoding'] || (req.headers['content-length'] ?? '0') !== '0') {
       return repondre(403, { erreur: 'Lecture Docker refusée' });
     }
     if (actifs >= ACTIFS_MAX) return repondre(503, { erreur: 'Proxy Docker occupé' });
@@ -91,9 +99,7 @@ export function creerProxyDocker({ socketMoteur }) {
     actifs++;
     try {
       const brut = await lireMoteur(socketMoteur, req.url, AbortSignal.any([controle.signal, AbortSignal.timeout(3500)]));
-      const liste = req.url === '/containers/json?all=true' || req.url === '/images/json';
-      if (liste ? !Array.isArray(brut) : !brut || typeof brut !== 'object' || Array.isArray(brut)) throw new Error('Données Docker invalides');
-      const donnees = projeter(brut);
+      const donnees = projeterLectureDocker(req.url, brut);
       if (Buffer.byteLength(JSON.stringify(donnees)) > LIMITE) throw new Error('Réponse Docker trop grande');
       repondre(200, donnees);
     } catch (e) { repondre(e?.introuvable ? 404 : 503, { erreur: 'Lecture Docker indisponible' }); }

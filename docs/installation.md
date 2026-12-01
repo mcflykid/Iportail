@@ -32,7 +32,7 @@ Pour accéder à l’administration depuis un autre appareil, configurez le prof
 
 `ROLE=unique` sert l’accueil et l’administration sur la même écoute. Pour une séparation physique, `ROLE=prive` sert l’administration et `ROLE=public` sert l’accueil en lecture seule. La configuration publique ne reçoit aucun accès aux services privés. Utilisez `ROLE=tout` pour les essais locaux avec deux écoutes. Consultez la référence avant de modifier les adresses d’écoute.
 
-Pour une supervision Docker facultative, Iportail doit lire exclusivement le socket du proxy indépendant qui limite les méthodes et routes de supervision. Voir [le suivi du proxy Docker](https://github.com/mcflykid/Iportail/issues/114).
+Pour une supervision Docker facultative, utiliser la socket d’un proxy qui limite les méthodes et les routes de supervision. Voir [le suivi du proxy Docker](https://github.com/mcflykid/Iportail/issues/114).
 
 ## Paramètres
 
@@ -63,3 +63,9 @@ Si les adresses de ces services sont enregistrées dans le coffre, autoriser leu
 Le portail fonctionne sans accès à Docker. Pour activer les mesures et les fiches des conteneurs sur un hôte Linux, relever le GID de la socket du moteur avec `stat -c '%g' /var/run/docker.sock`, puis renseigner `DOCKER_SOCKET_GID`. Ajouter le fichier de composition du proxy au profil utilisé, par exemple `docker compose -f compose.yaml -f compose.docker.yaml up --build -d`.
 
 Monter la socket du moteur uniquement dans `proxy-docker`. Ce service sans réseau expose une seconde socket qui accepte la liste des conteneurs et des images, les statistiques ponctuelles et une inspection filtrée. Le portail vérifie que les réponses proviennent de ce protocole. Le montage en lecture seule d’une socket du moteur donne toujours les droits du moteur au processus qui l’ouvre. Réserver les deux volumes et le service proxy à cette installation.
+
+### Réutiliser un proxy Docker partagé
+
+Si l’installation dispose déjà d’un proxy Docker en lecture seule, monter son répertoire de socket en lecture seule dans Iportail. Dans l’environnement du service `portail`, définir `DOCKER_SOCKET` avec le chemin absolu de la socket du proxy dans le conteneur, par exemple `/docker-lecture/proxy.sock`, et `DOCKER_PROXY_PARTAGE=1`. Garder la socket du moteur accessible au proxy seul. Réserver au portail une politique qui refuse toutes les écritures et autorise uniquement les lectures nécessaires aux widgets et aux fiches.
+
+Au démarrage puis toutes les minutes, Iportail vérifie que le proxy répond `403` ou `405` à `POST /containers/json?all=true` sans corps. Cette adresse sert à lister les conteneurs. Docker n’y définit aucune opération `POST`, donc même la transmission de la sonde au moteur ne peut rien modifier. Une autre réponse ou un délai dépassé bloque les lectures Docker jusqu’à un contrôle réussi. Le journal d’Iportail indique alors de vérifier le proxy. La sonde contrôle cette requête et Iportail limite ses propres lectures aux routes de supervision. Vérifier également la politique du proxy sur l’ensemble de ses routes. [Routes du moteur Docker](https://github.com/moby/moby/blob/v28.5.2/api/server/router/container/container.go).
