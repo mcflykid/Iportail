@@ -1471,8 +1471,7 @@ export function creerApplication(opts = {}) {
             if (!['HEAD', 'GET'].includes(req.method)) {
               const origine = (cookieSecurise || req.socket.encrypted ? 'https://' : 'http://') + req.headers.host;
               if (!['POST', 'DELETE', 'PUT', 'PATCH'].includes(req.method) || req.headers.origin !== origine) return repondreErreur(res, 403);
-              // L’association d’un compte externe requiert le jeton de la session qui a ouvert le formulaire.
-              if (module.exigeCsrf?.(chemin) && !egalSansFuite(req.headers['x-csrf'] || '', session.csrf)) return repondreErreur(res, 403);
+              if (!egalSansFuite(req.headers['x-csrf'] || '', session.csrf)) return repondreErreur(res, 403);
             }
             return await module.servir(req, res, url, { sessionId: createHash('sha256').update(session.jeton).digest('hex') });
           }

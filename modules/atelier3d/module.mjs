@@ -154,7 +154,6 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
 
   return {
     accepte: chemin => LECTURES.has(chemin) || ECRITURES.has(chemin),
-    exigeCsrf: chemin => ECRITURES.has(chemin),
     async servir(req, res, url) {
       res.setHeader('Cache-Control', cache['Cache-Control']);
       const action = url.pathname.slice(PRE.length);
