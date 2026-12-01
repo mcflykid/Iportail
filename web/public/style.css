@@ -4,7 +4,7 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
 
 /* Iportail : grille façon iOS. Aucune ressource externe (CSP stricte). */
 :root {
-  --cell: 72px; --cell-h: 72px; --gap: 12px;
+  --cell: 72px; --cell-h: 72px; --gap: 20px;
   --texte: #1c1c1e; --texte-2: #6c6c70; --carte: rgba(255, 255, 255, .94);
   --h: #3fbcf2; --m: #fe3a86; --croise: #633680;
   --tuile-fond: color-mix(in srgb, currentColor 7%, transparent); --tuile-rayon: 12px;
@@ -26,7 +26,7 @@ body:not(.pret) #pages, body:not(.pret) #dock { opacity: 0; }
 #pages, #dock { transition: opacity .4s; }
 
 /* Pages : défilement horizontal avec accroche */
-#pages { position: absolute; inset: 0 0 126px 0; z-index: 1; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; outline: none; }
+#pages { position: absolute; inset: 0 0 calc(126px + env(safe-area-inset-bottom, 0px)) 0;   /* réserve du Dock, zone sûre comprise */ z-index: 1; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; outline: none; }
 #pages::-webkit-scrollbar { display: none; }
 .page { flex: 0 0 100%; scroll-snap-align: start; overflow-y: auto; scrollbar-width: none; padding: 46px 20px 18px;
   display: grid; grid-template-columns: repeat(var(--cols), var(--cell)); grid-auto-rows: var(--cell-h); gap: var(--gap);
@@ -49,12 +49,12 @@ body.sans-etiquettes .etiquette { display: none; }
 .dossier-tuile { grid-template-rows: repeat(3, minmax(0, 1fr)); align-items: start; }
 
 /* Dock */
-#dock { position: absolute; z-index: 2; left: 50%; bottom: 6px; transform: translateX(-50%); display: flex; gap: 12px; padding: 10px 12px; max-width: calc(100% - 20px);
-  border-radius: 28px; background: rgba(255, 255, 255, .34); border: .5px solid rgba(255, 255, 255, .55); backdrop-filter: var(--verre-surface); -webkit-backdrop-filter: var(--verre-surface); }
+#dock { position: absolute; z-index: 2; left: 50%; bottom: calc(8px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); display: flex; gap: 12px; padding: 10px 12px; max-width: calc(100% - 20px);
+  border-radius: var(--rayon-dock); background: rgba(255, 255, 255, .34); border: .5px solid rgba(255, 255, 255, .55); backdrop-filter: var(--verre-surface); -webkit-backdrop-filter: var(--verre-surface); }
 #dock .tuile { width: calc(60px * var(--zoom-dock, 1)); }
 
 /* Pastilles de pages */
-#points { position: absolute; z-index: 2; left: 50%; bottom: 92px; transform: translateX(-50%); display: flex; gap: 8px; padding: 6px 10px; border-radius: 12px; background: rgba(0, 0, 0, .18); }
+#points { position: absolute; z-index: 2; left: 50%; bottom: calc(94px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); display: flex; gap: 8px; padding: 6px 10px; border-radius: 12px; background: rgba(0, 0, 0, .18); }
 .point { width: 8px; height: 8px; padding: 0; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .5); }
 .point.actif { background: #fff; }
 
@@ -505,9 +505,9 @@ body.entree #dock { animation: dock-entree .6s var(--ressort) .15s both; }
 .recherche-rapide {
   position: fixed; inset: max(40px, env(safe-area-inset-top)) 0 auto;
   margin: 0 auto; width: min(600px, calc(100% - 24px)); max-width: none; max-height: calc(100dvh - 56px);
-  overflow: hidden; padding: 0; border: 0; border-radius: 22px;
+  overflow: hidden; padding: 0; border: 0; border-radius: var(--rayon-feuille);   /* feuille flottante, comme la recherche de l’iPad */
   color: var(--texte); background: var(--accueil-surface);
-  box-shadow: 0 0 0 1px rgb(119 143 169 / .32), 0 18px 60px rgb(12 27 45 / .26);
+  box-shadow: var(--ombre-flottante);
 }
 .recherche-rapide[open] { display: flex; flex-direction: column; animation: recherche-entree .25s ease-out both; }
 .recherche-rapide::backdrop { background: rgb(13 24 38 / .32); }
@@ -519,7 +519,7 @@ body.reduire-animations .recherche-rapide[open] { animation-name: recherche-fond
 .recherche-entete svg { flex: none; width: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .recherche-entete input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0;
   background: transparent; color: inherit; font: inherit; font-size: 21px; }
-.recherche-entete:focus-within { box-shadow: inset 0 -2px rgb(47 138 209 / .55); }
+.recherche-entete:focus-within { box-shadow: inset 0 -2px color-mix(in srgb, var(--focus) 55%, transparent); }
 .recherche-statut:not(:empty) { padding: 16px 18px; }
 .recherche-annonce { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .recherche-resultats { overflow-y: auto; overscroll-behavior: contain; }
@@ -530,8 +530,10 @@ body.reduire-animations .recherche-rapide[open] { animation-name: recherche-fond
 .recherche-tuiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .recherche-action { display: flex; align-items: center; gap: 10px; text-align: left; color: inherit; width: 100%;
   background: transparent; border: 0; padding: 8px; border-radius: 10px; overflow-wrap: anywhere; }
-.recherche-action:hover, .recherche-action.selectionne { background: rgb(83 139 188 / .15); }
-.recherche-action:is(.selectionne, :focus-visible) { outline: 2px solid #458ac4; outline-offset: -2px; }
+/* Sélection au clavier : une ligne teintée, comme sur iPad ; le focus garde son propre anneau, distinct. */
+.recherche-action:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.recherche-action.selectionne { background: var(--selection); }
+.recherche-action:focus-visible { outline: var(--focus-largeur) solid var(--focus); outline-offset: -2px; }
 .recherche-liste .recherche-action { padding-block: 5px; }
 .recherche-tuiles .recherche-action { flex-direction: column; text-align: center; font-size: .88rem; }
 .recherche-rapide .recherche-action :is(.tuile, .recherche-icone, .recherche-symbole) {
@@ -1487,14 +1489,14 @@ body:not(.edition) #points { background: transparent; gap: 0; padding: 0; }
 }
 @media (min-width: 721px) {
   body[data-dock='moyen'] #dock {
-    min-height: calc(76px * var(--zoom-dock, 1)); align-items: center; border-radius: 26px;
+    min-height: calc(76px * var(--zoom-dock, 1)); align-items: center; border-radius: var(--rayon-dock);
   }
   body[data-dock='moyen'] #dock .sep-dock { align-self: stretch; }
   body[data-dock='moyen'] #dock .tuile { width: calc(56px * var(--zoom-dock, 1)); }
   body[data-dock='moyen'] #dock .dock-fenetre-reduite .tuile { width: 27px; }
-  body[data-dock='moyen'] #points { bottom: calc(76px * var(--zoom-dock, 1) + 9px); }
+  body[data-dock='moyen'] #points { bottom: calc(76px * var(--zoom-dock, 1) + 11px + env(safe-area-inset-bottom, 0px)); }
   body[data-dock='moyen'] #ecran:not(:has(.bibliotheque-active)) #pages {
-    bottom: calc(76px * var(--zoom-dock, 1) + 34px);
+    bottom: calc(76px * var(--zoom-dock, 1) + 36px + env(safe-area-inset-bottom, 0px));
   }
 }
 /* Pages privées : points rouges (page courante : rouge vif, les autres : rouge atténué) ; pages publiques : blanc et gris comme sur iPadOS. */

@@ -13,7 +13,9 @@ export function calculerGrille(largeur, hauteur, hauteurPages, lignesUtilisees =
   const cols = portrait ? 8 : debout ? (visible >= 760 ? 8 : 4) : visible >= 900 ? 12 : visible >= 760 ? 8 : 4;
   const placee = portrait || cols >= 10;
   const lignes = portrait ? Math.max(14, Math.min(16, lignesUtilisees)) : 6;
-  const gap = cols === 12 ? 20 : 12;
+  // Écart entre cases : 20 px, soit 17 à 26 % d’une case, comme entre les widgets de l’accueil iPad (Apple : 120 + 20 + 120 = 260 pt
+  // sur iPad mini). Seul le portrait à 14 lignes, réglé sur la hauteur d’un grand écran vertical, garde 12 px.
+  const gap = portrait ? 12 : 20;
   const plafond = { 4: 96, 8: 140, 12: 76 }[cols];
   let cell = Math.max(40, Math.min(plafond, (largeur - 40 - (cols - 1) * gap) / cols));
   if (placee) {

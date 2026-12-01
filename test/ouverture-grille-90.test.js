@@ -30,8 +30,8 @@ test('les fenêtres de référence donnent des cases carrées dans la zone d’a
   for (const [largeur, hauteur, cols, lignes, cell] of tailles) {
     const grille = calculerGrille(largeur, hauteur, hauteur - 126);
     assert.deepEqual([grille.cols, grille.lignes, grille.cell], [cols, lignes, cell], largeur + '×' + hauteur);
-    assert.ok(cols * cell + (cols - 1) * 12 <= largeur - 40);
-    assert.ok(lignes * cell + (lignes - 1) * 12 <= hauteur - 126 - 64);
+    assert.ok(cols * cell + (cols - 1) * grille.gap <= largeur - 40);
+    assert.ok(lignes * cell + (lignes - 1) * grille.gap <= hauteur - 126 - 64);
   }
   assert.equal(calculerGrille(900, 1259, 1133).portrait, false);
   assert.equal(calculerGrille(899, 1920, 1794).portrait, false);
