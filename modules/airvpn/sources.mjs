@@ -6,11 +6,12 @@ import { cacheSource, nombre, textePublic } from '../../server/sources/commun.js
 const AIRVPN = 'https://airvpn.org';
 const COMPTE_AIRVPN = AIRVPN + '/api/userinfo/';
 const STATUT_AIRVPN = AIRVPN + '/api/status/';
+const FENETRE_QUOTA = 600_000;
 const ETATS_SERVEUR = new Set(['ok', 'warning', 'error']);
 const lireSiDisponible = appel => appel().catch(() => null);
 function ipValide(valeur, famille) {
   const type = typeof valeur === 'string' ? isIP(valeur) : 0;
-  if (!type || famille && type !== famille) return null;
+  if (!type || famille && type !== famille || valeur.includes('%')) return null;
   return type === 6 ? new URL('http://[' + valeur + ']').hostname.slice(1, -1) : valeur;
 }
 
@@ -67,10 +68,17 @@ export function creerSourcesAirvpn({ env = {}, lireCle = () => undefined, lireCl
   const cache = (nom, lire, duree) => cacheSource(lire, () => journal('Source AirVPN indisponible : ' + nom), { duree, horloge });
   const signal = () => AbortSignal.timeout(4000);
   const appelerAvecReessai = respecterReessai(appelerAirvpn, horloge);
+  let derniersAppels = [];
   function transportAirvpn(url, options) {
     const compte = url === COMPTE_AIRVPN;
     if ((!compte && url !== STATUT_AIRVPN) || options.method !== 'GET' || options.body != null ||
         new Headers(options.headers).has('API-KEY') !== compte) throw new Error('Lecture AirVPN refusée');
+    const maintenant = horloge();
+    derniersAppels = derniersAppels.filter(date => maintenant - date < FENETRE_QUOTA);
+    if (derniersAppels.length >= 12) {
+      throw Object.assign(new Error('Cadence AirVPN atteinte'), { reessaiMs: FENETRE_QUOTA - (maintenant - derniersAppels[0]) });
+    }
+    derniersAppels.push(maintenant);
     return appelerAvecReessai(url, options);
   }
   const ouvrirAirvpn = creerClient(AIRVPN, null, 'acces-https', { appeler: transportAirvpn });
@@ -123,8 +131,9 @@ export function creerSourcesAirvpn({ env = {}, lireCle = () => undefined, lireCl
     }));
   }, 300_000);
 
-  const lireCompte = cache('compte', () => lireAirvpn(async client => {
-    const { revision } = etatCle();
+  const creerLectureCompte = revision => cache('compte', () => lireAirvpn(async client => {
+    const courant = etatCle();
+    if (!courant.presente || courant.revision !== revision) return null;
     const cle = lireCle();
     if (!cle) return null;
     const donnees = await client.json('/api/userinfo/', { method: 'GET', headers: { 'API-KEY': cle } }, signal());
@@ -144,8 +153,13 @@ export function creerSourcesAirvpn({ env = {}, lireCle = () => undefined, lireCl
     };
   }), 60_000);
 
-  let derniereOrigine, lireGluetun;
+  let derniereRevision, lireCompte, derniereOrigine, lireGluetun;
   return async ({ adresses = false } = {}) => {
+    const cleInitiale = etatCle();
+    if (cleInitiale.revision !== derniereRevision) {
+      derniereRevision = cleInitiale.revision;
+      lireCompte = cleInitiale.presente ? creerLectureCompte(derniereRevision) : null;
+    }
     const origine = origineGluetun();
     if (origine !== derniereOrigine) {
       derniereOrigine = origine;
@@ -153,7 +167,7 @@ export function creerSourcesAirvpn({ env = {}, lireCle = () => undefined, lireCl
     }
     const [vpnObserve, compteObserve] = await Promise.all([
       lireGluetun ? lireSiDisponible(lireGluetun) : null,
-      etatCle().presente ? lireSiDisponible(lireCompte) : null,
+      lireCompte ? lireSiDisponible(lireCompte) : null,
     ]);
     const sessionsObservees = compteObserve?.revision === etatCle().revision ? compteObserve.sessions : [];
     const noms = new Map(sessionsObservees.filter(s => s.serveur).map(s => [s.serveur.toLowerCase(), s.serveur]));

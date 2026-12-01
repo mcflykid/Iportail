@@ -39,7 +39,7 @@ function sources(options = {}) {
       lireCle: () => cle, etatCle: () => ({ presente: Boolean(cle), revision }),
       appelerAirvpn: appeler, appelerGluetun: appeler, horloge: () => maintenant,
       ...options,
-      ...(options.lireCle && { etatCle: () => ({ presente: false, revision: 0 }) }),
+      ...(options.lireCle && !options.etatCle && { etatCle: () => ({ presente: false, revision: 0 }) }),
     }),
   };
 }
@@ -136,19 +136,50 @@ test('Gluetun suit la seule origine serveur sélectionnée dans le coffre et gar
     ['/v1/vpn/status', '/v1/publicip/ip', '/v1/portforward'].map(chemin => origine + chemin)));
 });
 
-test('un retrait ou changement de clé rend immédiatement l’ancien compte inaccessible', async () => {
-  const { lire, changerCle, appels, reponses, avancer } = sources();
+test('seule une modification de la clé renouvelle le compte, dont le retrait masque les données', async t => {
+  const dossier = await mkdtemp(join(tmpdir(), 'iportail-airvpn-revision-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  const variable = 'AIRVPN_API_KEY';
+  const coffre = creerCoffre({ dossier, env: {}, variablesVersionnees: [variable] });
+  coffre.ecrire(variable, cleFictive);
+  const { lire, appels, reponses } = sources({
+    lireCle: () => coffre.lire(variable),
+    etatCle: () => ({ presente: coffre.existe(variable), revision: coffre.version(variable) }),
+  });
+  const lecturesCompte = () => appels.filter(([url]) => url.pathname === '/api/userinfo/').length;
   assert.equal((await lire()).compte.etat, 'disponible');
-  changerCle('autre-cle-fictive');
+  coffre.ecrire('PLEX_TOKEN', 'autre-acces-fictif');
+  assert.equal((await lire()).compte.etat, 'disponible');
+  assert.equal(lecturesCompte(), 1);
+  coffre.ecrire(variable, 'autre-cle-fictive');
   reponses['/api/userinfo/'] = { error: 'Réponse de test avec autre-cle-fictive' };
   const refuse = await lire();
   assert.equal(refuse.compte.etat, 'indisponible');
   assert.deepEqual(refuse.sessions, []);
   assert.doesNotMatch(JSON.stringify(refuse), /cle-fictive/);
-  assert.equal(appels.filter(([url]) => url.pathname === '/api/userinfo/').length, 1);
-  avancer(60_000);
-  assert.equal((await lire()).compte.etat, 'indisponible');
-  changerCle(undefined);
+  assert.equal(lecturesCompte(), 2);
+  coffre.ecrire(variable, '');
   assert.equal((await lire()).compte.etat, 'non-configure');
-  assert.equal(appels.filter(([url]) => url.pathname === '/api/userinfo/').length, 2);
+  assert.equal(lecturesCompte(), 2);
+});
+
+test('la rotation de la clé reste soumise au plafond partagé des deux lectures AirVPN', async () => {
+  const { lire, changerCle, appels, avancer } = sources();
+  for (let i = 0; i < 13; i++) {
+    changerCle('cle-fictive-' + i);
+    await lire();
+  }
+  const lecturesAirvpn = () => appels.filter(([url]) => url.origin === origineAirvpn).length;
+  assert.equal(lecturesAirvpn(), 12);
+  avancer(600_000);
+  assert.equal((await lire()).compte.etat, 'disponible');
+  assert.equal(lecturesAirvpn(), 14);
+});
+
+test('une adresse IPv6 avec zone ne rend pas les autres données indisponibles', async () => {
+  const { lire, reponses } = sources();
+  reponses['/api/userinfo/'].sessions = [{ ...session, vpn_ipv6: 'fe80::1%test' }];
+  const donnees = await lire({ adresses: true });
+  assert.equal(donnees.compte.etat, 'disponible');
+  assert.equal(donnees.sessionSuivie.adresses.vpn6, null);
 });

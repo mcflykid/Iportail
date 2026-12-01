@@ -112,7 +112,7 @@ export function creerApplication(opts = {}) {
       if (entreeAuCentre(choix)) centre.ajouter({ ...evenement, banniere: choix.banniere });
       supervision.noterDiscord(db, evenement);
     },
-    variablesAutorisees: portabiliteCoffre.VARIABLES_COFFRE });
+    variablesAutorisees: portabiliteCoffre.VARIABLES_COFFRE, variablesVersionnees: ['AIRVPN_API_KEY'] });
   const coffrePortable = portabiliteCoffre && portabiliteCoffre.creerPortabiliteCoffre(coffre, env, { dossier: dossierDonnees });
   let requeteCoffreEnCours = false;
   const etatCatalogue = role === 'public' ? { installes: [], desactives: [] } : lireEtatCatalogue(dossierDonnees, journal, {
@@ -142,7 +142,7 @@ export function creerApplication(opts = {}) {
     lireCleGluetun: () => envSources.GLUETUN_API_KEY,
     accesAirvpn: {
       lireCle: () => coffre?.lire('AIRVPN_API_KEY'),
-      etatCle: () => ({ presente: coffre?.existe('AIRVPN_API_KEY') === true, revision: coffre?.version() ?? 0 }),
+      etatCle: () => ({ presente: coffre?.existe('AIRVPN_API_KEY') === true, revision: coffre?.version('AIRVPN_API_KEY') ?? 0 }),
       lireAppareil: () => coffre?.lire('AIRVPN_APPAREIL'),
     },
     coffreAtelier3d: coffre?.materielAtelier3d,
