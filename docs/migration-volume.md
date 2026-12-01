@@ -57,3 +57,9 @@ Avant de mettre à jour l’image, créez la [sauvegarde chiffrée du volume](sa
 Au démarrage, le rôle privé ou unique reprend les réglages et les liens de partage de Fichiers dans le coffre. Chaque fichier original est relu, comparé à la valeur chiffrée, puis retiré. En cas d’échec, gardez la source, consultez le diagnostic et relancez après correction. La reprise conserve les identifiants, échéances et compteurs des liens.
 
 Pour revenir à une image qui lisait les deux fichiers JSON, restaurer l’archive du volume créée avant la mise à jour dans un volume neuf. Garder à part l’archive des données plus récentes. Remettre le montage des médias et vérifier un dossier favori, un style et un lien de l’archive avant de remettre cette image en service.
+
+## Abonnements et vues Actualités
+
+Au premier démarrage du module privé, Iportail reprend les abonnements, leur ordre, les catégories et les vues enregistrées dans le coffre. Il vérifie la copie chiffrée avant de remplacer les URL de flux dans SQLite et de nettoyer son journal. La base conserve les identifiants, les articles, les favoris et l’historique de lecture. Les redirections conservées localement sont chiffrées et se reconstruisent lors des collectes.
+
+Avant la mise à jour, sauvegardez le volume à froid. Pour revenir à une image qui lisait les URL dans SQLite, restaurez cette archive d’origine sur un autre volume selon la procédure ci-dessus. Gardez le volume récent à part. Après une réinstallation depuis le coffre, le module retrouve les abonnements et vues. La sauvegarde du volume reste nécessaire pour retrouver les anciens articles. Arrêtez le portail avant d’utiliser l’outil OPML sur ce volume.

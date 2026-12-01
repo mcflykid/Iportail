@@ -1,7 +1,8 @@
 import { reserverVolume } from '../server/stockage/verrou-volume.js';
 import { dossierDonneesConfigure } from '../server/chemins-donnees.js';
-import { closeSync, constants, fstatSync, openSync, readSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, fstatSync, mkdirSync, openSync, readSync, writeFileSync } from 'node:fs';
 import { creerMoteur, importerOpml } from '../server/actualites/index.js';
+import { creerCoffre } from '../server/prive/coffre.js';
 import { TAILLE_XML } from '../server/actualites/xml.js';
 
 function lireFichier(chemin) {
@@ -27,14 +28,17 @@ try {
   if (!['import', 'export'].includes(action) || !fichier || reste.length || !dossier) {
     throw new Error('Usage : DATA_DIR=<dossier de données> node outils/importer-opml.mjs import|export <fichier.opml>');
   }
-  const verrou = reserverVolume(dossier);
+  mkdirSync(dossier, { recursive: true, mode: 0o700 });
+  const verrou = reserverVolume(dossier, true);
   try {
+    const coffre = creerCoffre({ dossier, lectureStricte: true });
+    const moteur = creerMoteur({ dossier, coffre });
     if (action === 'import') {
       const sources = importerOpml(lireFichier(fichier));
-      creerMoteur({ dossier }).abonner(sources);
+      moteur.abonner(sources);
       console.log(`${sources.length} abonnement(s) traité(s).`);
     } else {
-      const texte = creerMoteur({ dossier }).exporter();
+      const texte = moteur.exporter();
       writeFileSync(fichier, texte, { encoding: 'utf8', flag: 'wx', mode: 0o600 });
       console.log('Abonnements exportés.');
     }
