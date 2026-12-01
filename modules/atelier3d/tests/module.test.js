@@ -224,6 +224,27 @@ test('les originaux de l’historique restent privés et l’archive est en lect
   assert.equal((await fetch(admin + racine + '/retirer' + q + '&original=' + original, { headers })).status, 405);
 });
 
+test('le carnet d’entretien et ses écritures exigent une vraie session, la même origine et le CSRF', async t => {
+  const { admin, publique, headers, csrf } = await demarrer(t, { env: { AUTH_DESACTIVEE: '1' } });
+  const lecture = route + 'entretien?imprimante=' + 'a'.repeat(32);
+  const modifier = route + 'entretien/modifier?imprimante=' + 'a'.repeat(32);
+  for (const chemin of [lecture, assets + 'entretien.js']) {
+    assert.equal((await fetch(publique + chemin)).status, 404);
+    assert.equal((await fetch(publique + chemin, { headers })).status, 404);
+    assert.equal((await fetch(admin + chemin)).status, 401);
+  }
+  assert.equal((await fetch(admin + lecture + '&fichier=notes.json', { headers })).status, 400);
+  const ecrire = (origine, entetes, body = '{}') => fetch(origine + modifier, {
+    method: 'POST', headers: { ...entetes, 'Content-Type': 'application/json' }, body,
+  });
+  const autorise = { ...headers, Origin: admin, 'X-CSRF': csrf };
+  assert.equal((await ecrire(publique, autorise)).status, 405);
+  assert.equal((await ecrire(admin, {})).status, 401);
+  assert.equal((await ecrire(admin, { ...headers, Origin: admin })).status, 403);
+  assert.equal((await ecrire(admin, { ...autorise, Origin: publique })).status, 403);
+  assert.equal((await ecrire(admin, autorise, '[]')).status, 400);
+});
+
 test('socket macOS et reconnexion sans imprimante ni transmission de son ancienne clé', async t => {
   const labo = await mkdtemp('/tmp/nx-atelier-');
   const precedent = process.env.TMPDIR;

@@ -291,6 +291,86 @@ body .atelier3d-fenetre :is(#atelier3d-suivi, #atelier3d-reglages)
   overflow-wrap: anywhere;
 }
 .atelier3d-fiche-historique { inline-size: min(34rem, calc(100% - 2rem)); }
+.atelier3d-entretien {
+  inline-size: min(39rem, calc(100% - 2rem));
+  max-block-size: calc(100% - 2rem);
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.atelier3d-entretien > header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: .75rem;
+  margin-block-end: 1rem;
+}
+.atelier3d-entretien > header h2 { margin: 0; }
+.atelier3d-entretien > [role="status"]:empty { display: none; }
+.atelier3d-entretien-vues:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .25rem;
+  padding: .25rem;
+  margin-block-end: .8rem;
+  background: var(--ios-groupe, Canvas);
+  border-radius: .9rem;
+}
+.atelier3d-entretien-vues button { padding-inline: .35rem; }
+.atelier3d-entretien-vues button[aria-pressed="true"] {
+  background: var(--atelier3d-accent-fond);
+  color: var(--atelier3d-accent);
+  border-color: currentColor;
+  font-weight: 650;
+}
+.atelier3d-entretien-cumuls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .65rem;
+  margin-block: .8rem;
+}
+.atelier3d-entretien-cumuls dt, .atelier3d-entretien-liste small { color: var(--ios-secondaire, GrayText); }
+.atelier3d-entretien-cumuls dd { margin: .25rem 0 0; font-weight: 650; }
+.atelier3d-entretien-liste { list-style: none; margin-block: .65rem; padding: 0; }
+.atelier3d-entretien-liste > li, .atelier3d-entretien-piece { border-block-start: 1px solid var(--ios-filet, GrayText); }
+.atelier3d-entretien summary {
+  min-block-size: var(--cible-tactile, 44px);
+  align-content: center;
+  box-sizing: border-box;
+  padding-block: .6rem;
+  cursor: pointer;
+}
+.atelier3d-entretien-liste small { display: block; margin-block-start: .2rem; }
+.atelier3d-entretien-liste summary [data-etat] { display: inline-block; margin-inline-start: .55rem; }
+.atelier3d-entretien-liste [data-etat="a_faire"], .atelier3d-entretien button.atelier3d-entretien-retirer {
+  color: var(--ios-rouge-texte, #b4271e);
+}
+.atelier3d-entretien-liste [data-etat="bientot"] { color: var(--atelier3d-accent); }
+.atelier3d-entretien-liste p { margin-block: .35rem .7rem; }
+.atelier3d-entretien-liste .atelier3d-actions { justify-content: flex-start; margin-block-end: .6rem; }
+.atelier3d-entretien-historique ol { margin-block: 0 .7rem; padding-inline-start: 1.4rem; }
+.atelier3d-entretien-historique li { margin-block: .4rem; }
+.atelier3d-entretien-historique span + span { margin-inline-start: .6rem; }
+.atelier3d-entretien-historique p { white-space: pre-wrap; }
+.atelier3d-entretien-piece { padding-block: .65rem; }
+.atelier3d-entretien-piece h3, .atelier3d-entretien-piece p { margin-block: .4rem; }
+.atelier3d-entretien-form > label:not([hidden]), .atelier3d-entretien-champ:not([hidden]) {
+  display: grid;
+  gap: .25rem;
+  margin-block: .65rem;
+}
+.atelier3d-entretien-form :is(input:not([type="checkbox"]), select, textarea) {
+  min-block-size: var(--cible-tactile, 44px);
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  font: inherit;
+}
+.atelier3d-entretien-form .atelier3d-entretien-case {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  min-block-size: var(--cible-tactile, 44px);
+}
+.atelier3d-entretien-form input[type="checkbox"] { accent-color: var(--atelier3d-accent); }
 .atelier3d-fiche-historique h2 { overflow-wrap: anywhere; }
 .atelier3d-fiche-historique [role="status"]:empty { display: none; }
 .atelier3d-fiche-historique .atelier3d-actions { margin-block-start: .75rem; }

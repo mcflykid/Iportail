@@ -83,7 +83,8 @@ Sur une Kobra au repos avec un ACE unique, **Configurer un emplacement** propose
 | Stockage interne et clé USB | Navigation sur l’imprimante sélectionnée, aperçus PNG et JPEG si disponibles et suppression confirmée. |
 | Lancement depuis l’imprimante et réimpression Cloud | Prévol d’un fichier interne, d’un G-code USB ou d’un G-code associé à une tâche terminée ou arrêtée. |
 | File d’attente | Indisponible dans le suivi. |
-| Axes, chauffe, ventilateurs, réglages de machine, micrologiciel et maintenance | Indisponibles dans le suivi. |
+| Entretien | Carnet d’entretien de l’imprimante suivie dans Réglages, avec rappels, interventions, pièces montées et guide Kobra S1. |
+| Axes, chauffe, ventilateurs, réglages de machine et micrologiciel | Indisponibles dans le suivi. |
 | Discord et notifications | Indisponibles dans le suivi. |
 
 ## Caméra Agora
@@ -143,6 +144,16 @@ L’archive accepte jusqu’à 100 Mio par fichier, 12 fichiers par fiche, 2 000
 Si un compte a été remplacé, une imprimante retirée ou des fiches effacées d’Anycubic, leurs originaux peuvent encore occuper le quota. Pour libérer cet espace, téléchargez d’abord les originaux encore accessibles que vous souhaitez conserver dans la nouvelle archive. Arrêtez Iportail et déplacez **le seul répertoire `private/originaux` de l’Atelier 3D** vers un emplacement de sauvegarde privé hors du volume actif. Conservez les permissions du dossier (`0700`) et des fichiers (`0600`). Après redémarrage, la consultation affiche une archive vide qui dispose de tout le quota. Le prochain dépôt recrée le répertoire.
 
 Cette rotation porte sur toute l’archive. La sauvegarde reste isolée du compte actif. Pour la restaurer, arrêtez Iportail, mettez l’éventuelle nouvelle archive de côté et remettez l’ancien dossier à son emplacement. Les fiches et le compte correspondant restent nécessaires pour consulter les originaux restaurés.
+
+## Carnet d’entretien
+
+Dans **Réglages → Entretien → Ouvrir le carnet**, sélectionnez **Rappels** pour choisir un intervalle en jours, heures d’impression ou kilos de filament consommés. Notez une intervention pour démarrer le calcul. Vous pouvez préciser le compteur d’heures au moment de l’opération et ajouter une note. Une échéance reste inconnue si le comptage est absent ou a été remis à zéro. Un rappel passe à **Bientôt** à partir de 80 % de l’intervalle.
+
+Dans **Pièces**, indiquez le matériau et le diamètre de la buse, la surface du plateau et leurs dates de pose ou leur origine. Le carnet affiche les heures d’usage quand il connaît les deux positions du compteur. Indiquez explicitement le remplacement de la buse en notant l’intervention correspondante pour enregistrer son nouveau point de départ. Le suivi réduit l’intervalle de contrôle de la buse si un relevé récent signale un filament à fibres dans l’emplacement chargé.
+
+La section **Guide** présente les points d’entretien de la Kobra S1. Les intervalles en heures et le rappel de coupe-filament en kilos sont des réglages modifiables du carnet. Consultez la documentation pour les procédures propres au modèle et les repères exprimés en bobines. [Recommandations d’entretien Anycubic Kobra S1](https://wiki.anycubic.com/en/fdm-3d-printer/kobra-s1-combo/maintenance-recommendations).
+
+Iportail conserve jusqu’à 40 rappels par machine, avec les 50 dernières interventions de chaque rappel, dans le volume privé. La consultation et les écritures du carnet passent par la session administrateur. Les écritures sont locales, disponibles en lecture seule de l’imprimante et protégées par origine et CSRF.
 
 ## Parc d’imprimantes
 
