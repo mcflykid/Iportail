@@ -40,7 +40,7 @@ class EtatImpression:
     def __init__(self):
         self.projet = None
         self.phase_mqtt = None
-        self.fin = None
+        self.projet_termine = None
 
     def cloud(self, statut, projet, phase_http, instant):
         if statut not in ("en_cours", "en_pause"):
@@ -54,7 +54,7 @@ class EtatImpression:
         if projet != self.projet:
             self.projet = projet
             self.phase_mqtt = None
-        if self.fin and projet == self.fin[0]:
+        if projet == self.projet_termine:
             return PHASES_HTTP.get(phase_http) if PHASES_HTTP.get(phase_http) in TERMINAUX else None
         if self.phase_mqtt:
             age = datetime.fromisoformat(instant) - datetime.fromisoformat(self.phase_mqtt)
@@ -62,16 +62,16 @@ class EtatImpression:
                 return None  # Garder le relevé MQTT avec sa provenance et son heure.
         phase = PHASES_HTTP.get(phase_http, statut)
         if phase in TERMINAUX:
-            self.fin = (projet, phase)
+            self.projet_termine = projet
             return phase
         return statut if statut == "en_pause" else phase
 
     def mqtt(self, action, etat, projet, instant):
-        if self.projet is None or projet != self.projet or (self.fin and projet == self.fin[0]):
+        if self.projet is None or projet != self.projet or projet == self.projet_termine:
             return None
         phase = PHASES_MQTT.get((action, etat))
         if phase:
             self.phase_mqtt = instant
             if phase in TERMINAUX:
-                self.fin = (projet, phase)
+                self.projet_termine = projet
         return phase

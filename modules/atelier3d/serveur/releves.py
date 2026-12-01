@@ -4,7 +4,7 @@ from collections import Counter
 from datetime import datetime, timezone
 
 from ace_telemetry import ace2_pro_telemetry
-from etat_impression import EtatImpression
+from etat_impression import TERMINAUX, EtatImpression
 
 MODELES_KOBRA = {"kobra s1", "kobra s1 combo"}
 MODELES_ACE = {"ace pro": "ACE Pro", "ace 2 pro": "ACE 2 Pro"}
@@ -77,6 +77,9 @@ class Releves:
             if valeur is not None:
                 releve[cle] = {"valeur": valeur, "source": source, "horodatage": instant}
 
+    def impression_terminee(self):
+        return self.machine.get("statut", {}).get("valeur") in TERMINAUX
+
     def temperatures(self, data, source, instant):
         self.noter(self.machine, source, instant,
                    buse_c=borne(data.get("curr_nozzle_temp"), -40, 500),
@@ -107,9 +110,12 @@ class Releves:
         reference = chiffre(projet.get("id", projet.get("taskid")))
         phase = self.etat_impression.cloud(statut, reference if reference and reference > 0 else None,
                                           chiffre(projet.get("print_status")), instant)
-        self.noter(self.machine, "cloud_http" if details else "cloud_catalogue", instant, statut=phase,
-                   progression_pct=borne(chiffre(projet.get("progress")), 0, 100)
-                   if statut in ("en_cours", "en_pause") else None)
+        source = "cloud_http" if details else "cloud_catalogue"
+        self.noter(self.machine, source, instant, statut=phase)
+        if self.impression_terminee():
+            self.machine.pop("progression_pct", None)
+        elif statut in ("en_cours", "en_pause"):
+            self.noter(self.machine, source, instant, progression_pct=borne(chiffre(projet.get("progress")), 0, 100))
         if etat == 1:
             self.temperatures(objet(details.get("parameter")), "cloud_http", instant)
         brut = details.get("multi_color_box")
@@ -139,10 +145,12 @@ class Releves:
         if kind == "print" and isinstance(action, str) and isinstance(state, str):
             phase = self.etat_impression.mqtt(action, state, chiffre(data.get("taskid")), instant)
             self.noter(self.machine, "cloud_mqtt", instant, statut=phase)
+            if phase in TERMINAUX:
+                self.machine.pop("progression_pct", None)
         impression = kind == "print" and action in ("update", "start") and state == "updated"
         if kind in ("tempature", "fan") or impression:
             self.temperatures(data, "cloud_mqtt", instant)
-        if impression:
+        if impression and not self.impression_terminee():
             self.noter(self.machine, "cloud_mqtt", instant,
                        progression_pct=borne(chiffre(data.get("progress")), 0, 100))
         if kind == "multiColorBox":

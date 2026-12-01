@@ -12,14 +12,15 @@ class EtatImpression(unittest.TestCase):
         def cloud(projet, **details):
             releves.cloud(entree, {"project": projet, **details})
 
-        def mqtt(action, etat, projet):
+        def mqtt(action, etat, projet, **donnees):
             releves.mqtt({"type": "print", "action": action, "state": etat,
-                          "data": {"taskid": projet}})
+                          "data": {"taskid": projet, **donnees}})
 
         def etat():
             return releves.machine["statut"]["valeur"]
 
-        cloud({"id": 7, "print_status": "4"})
+        cloud({"id": 7, "print_status": "4", "progress": 15})
+        self.assertIn("progression_pct", releves.machine)
         self.assertEqual(etat(), "telechargement")
         mqtt("start", "auto_leveling", "7")
         self.assertEqual(etat(), "nivellement")
@@ -39,10 +40,13 @@ class EtatImpression(unittest.TestCase):
         self.assertEqual(etat(), "arret_en_cours")
         mqtt("stop", "stoped", 7)
         self.assertEqual(etat(), "arretee")
-        mqtt("update", "updated", 7)
+        self.assertNotIn("progression_pct", releves.machine)
+        mqtt("update", "updated", 7, progress=80)
         self.assertEqual(etat(), "arretee")
-        cloud({"id": 7, "print_status": 1})
+        self.assertNotIn("progression_pct", releves.machine)
+        cloud({"id": 7, "print_status": 1, "progress": 81})
         self.assertEqual(etat(), "arretee")
+        self.assertNotIn("progression_pct", releves.machine)
         self.assertEqual(releves.machine["statut"]["source"], "cloud_mqtt")
         cloud({"id": 8, "print_status": 5})
         self.assertEqual(etat(), "verification")
