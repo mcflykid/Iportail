@@ -252,11 +252,52 @@ try {
       await expect(groupeVues).toHaveCount(0);
       await effacer.click();
       await expect(article).toBeVisible();
+      await rubriques();
+      await app.getByRole('navigation').getByRole('button', { name: 'Suivi' }).click();
+      const suivi = app.locator('.actualites-reglages');
+      const importer = suivi.getByRole('button', { name: 'Importer des abonnements (OPML)' });
+      const urlImportee = 'https://migration.example/rss';
+      const fichierOpml = Buffer.from(`<opml><body><outline text="Culture &amp; société">
+        <outline text="Déjà présent" xmlUrl="${flux}"/>
+        <outline text="Journal de migration" xmlUrl="${urlImportee}"/>
+        <outline text="Copie" xmlUrl="${urlImportee}#copie"/>
+        </outline></body></opml>`);
+      async function previsualiserOpml() {
+        await importer.click();
+        await expect(suivi.getByRole('heading', { name: 'Importer un fichier OPML' })).toBeFocused();
+        const fichier = suivi.getByLabel('Fichier OPML', { exact: true });
+        await fichier.setInputFiles({ name: 'abonnements.opml', mimeType: 'application/xml', buffer: fichierOpml });
+        await suivi.getByRole('button', { name: 'Afficher l’aperçu' }).click();
+        await expect(suivi.getByRole('heading', { name: 'Aperçu des chaînes' })).toBeFocused();
+        await expect(suivi.getByText('Culture & société · Déjà suivie')).toBeVisible();
+        await expect(suivi.getByText('1 doublon dans le fichier.')).toBeVisible();
+        await expect(suivi.getByText('Journal de migration')).toBeVisible();
+        assert.ok(await fichier.evaluate((e) => e.offsetHeight >= 44 && e.scrollWidth <= e.clientWidth + 1));
+        assert.ok(await suivi.evaluate((e) => e.scrollWidth <= e.clientWidth + 1));
+      }
+      await previsualiserOpml();
+      assert.equal(moteur.reglages().sources.some((s) => s.url === urlImportee), false);
+      await suivi.getByRole('button', { name: 'Annuler', exact: true }).click();
+      await expect(importer).toBeFocused();
+      assert.equal(moteur.reglages().sources.some((s) => s.url === urlImportee), false);
+      await previsualiserOpml();
+      await page.screenshot({ animations: 'disabled', path: join(images, taille + '-opml.png') });
+      const confirmerOpml = suivi.getByRole('button', { name: 'Importer 1 chaîne' });
+      if (largeur < 600) await confirmerOpml.tap();
+      else { await confirmerOpml.focus(); await page.keyboard.press('Enter'); }
+      await expect(suivi.getByText('1 chaîne ajoutée dans Suivi.', { exact: true })).toBeVisible();
+      await expect(suivi.getByRole('button', { name: /Journal de migration.*Masqué/ })).toBeVisible();
+      const importee = moteur.reglages().sources.find((s) => s.url === urlImportee);
+      assert.ok(importee && !importee.visible && importee.categorie === 'Culture & société');
+      moteur.supprimer(importee.id);
       if (largeur < 600) {
         assert.deepEqual(erreurs, []);
-        console.log(taille + ' recherche et vues tactiles OK');
+        console.log(taille + ' recherche, vues et import OPML tactiles OK');
         continue;
       }
+      await rubriques();
+      await accueillir();
+      await expect(article).toBeVisible();
       await article.click();
       await lecteur.getByRole('button', { name: 'Marquer lu', exact: true }).focus();
       await page.keyboard.press('Enter');

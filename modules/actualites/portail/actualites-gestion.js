@@ -1,11 +1,13 @@
 import { groupe, interrupteur, rangee } from '/admin/app/composants-ios.js';
 import { el, jsonGet } from '/app/dom.js';
-import { api } from '/app/connexion.js';
+import { api, lireCsrf } from '/app/connexion.js';
 import { pastilleChaine } from './actualites.js';
 
 const CHEMIN = 'prive/actualites/';
 const URL_API = '/admin/api/' + CHEMIN;
 const AJOUT = 'ajout';
+const IMPORT_OPML = 'import-opml';
+const LIMITE_OPML = 512 * 1024;
 const SANS_CATEGORIE = 'Sans catégorie';
 const dateCollecte = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
 let numeroFeuille = 0;
@@ -80,7 +82,8 @@ export function gestionActualites({ ouvrirAjout = false, enteteSuivi, surModific
       try { await actualiser(); } catch { relu = false; }
       apres(true, relu);
       surModification();
-      statut.textContent = relu ? message : 'Modification enregistrée. La liste n’a pas pu être actualisée.';
+      statut.textContent = relu ? (typeof message === 'function' ? message(r.donnees) : message)
+        : 'Modification enregistrée. La liste n’a pas pu être actualisée.';
     });
   }
 
@@ -169,7 +172,7 @@ export function gestionActualites({ ouvrirAjout = false, enteteSuivi, surModific
       groupe('Abonnements', [ajout, ...lignes], sources.length ? 'Ouvrez un flux pour modifier ses réglages.' : 'Ajoutez un flux RSS ou Atom pour commencer.'),
       groupe('Catégories', reglages.length ? reglages : [rangee({ titre: 'Aucune catégorie' })],
         el('div', {}, el('p', { classe: 'ios-pied', texte: 'Masquer une catégorie retire ses articles de l’app Actualités.' }), erreur)),
-      groupe('Exporter', [lien], 'Téléchargez la liste de vos flux pour l’importer dans un autre lecteur.'));
+      groupe('Fichier OPML', [commandeImportOpml(), lien]));
     afficher(page, retour && (trouverDestination(page, retour) || ajout));
   }
 
@@ -222,7 +225,7 @@ export function gestionActualites({ ouvrirAjout = false, enteteSuivi, surModific
     const page = el('div', {},
       groupe('Chaînes', [ajout, ...lignes], erreur),
       sujets.length ? groupe('Sujets', sujets) : null,
-      groupe(null, [exportOpml]));
+      groupe('Fichier OPML', [commandeImportOpml(), exportOpml]));
     const cible = retour && trouverDestination(page, retour);
     afficher(page, retour && (cible?.disabled ? trouverDestination(page, retour.split(':')[0]) : cible || ajout));
   }
@@ -277,6 +280,97 @@ export function gestionActualites({ ouvrirAjout = false, enteteSuivi, surModific
     const bouton = el('button', { classe: 'ios-ligne accent', type: 'submit', texte: libelle });
     return el('form', { onsubmit: (e) => { e.preventDefault(); soumettre(bouton); } },
       groupe(titre, [...lignes, bouton], aide), erreur);
+  }
+
+  function commandeImportOpml() {
+    const csrf = lireCsrf();
+    if (!csrf || csrf === 'essai') return null;
+    return rangee({ titre: 'Importer des abonnements (OPML)', accent: true, chevron: true, destination: IMPORT_OPML,
+      onclick: naviguer(() => ouvrir(() => 'Importer un fichier OPML', pageImportOpml, IMPORT_OPML)) });
+  }
+
+  function pageImportOpml() {
+    const fichier = el('input', { type: 'file', name: 'opml', accept: '.opml,.xml,application/xml,text/xml,text/x-opml',
+      required: true, 'aria-describedby': 'actualites-opml-limite' });
+    const etiquette = champLigne('Fichier OPML', fichier);
+    etiquette.classList.add('actualites-fichier-opml');
+    const erreur = erreurGroupe();
+    const resultat = el('div');
+    const attente = el('p', { classe: 'ios-pied', role: 'status' });
+    const limite = el('p', { id: 'actualites-opml-limite', classe: 'ios-pied', texte: '512 Ko maximum.' });
+    const selection = formulaire(null, [etiquette], 'Afficher l’aperçu', erreur, lireFichier, limite);
+    const verifier = selection.querySelector('button[type="submit"]');
+    fichier.addEventListener('change', () => {
+      resultat.replaceChildren();
+      erreur.textContent = '';
+      fichier.removeAttribute('aria-invalid');
+    });
+
+    async function lireFichier(bouton) {
+      const fichierChoisi = fichier.files[0];
+      if (!fichierChoisi || bouton.disabled) return;
+      if (fichierChoisi.size > LIMITE_OPML) {
+        erreur.textContent = 'Le fichier dépasse 512 Ko.';
+        fichier.setAttribute('aria-invalid', 'true');
+        fichier.focus();
+        return;
+      }
+      const csrf = lireCsrf();
+      if (!csrf || csrf === 'essai') return;
+      bouton.disabled = fichier.disabled = true;
+      resultat.replaceChildren();
+      erreur.textContent = '';
+      attente.textContent = 'Lecture du fichier…';
+      try {
+        const r = await fetch(URL_API + IMPORT_OPML + '/apercu', {
+          method: 'POST', credentials: 'same-origin', body: fichierChoisi,
+          headers: { Accept: 'application/json', 'Content-Type': 'application/xml', 'X-CSRF': csrf },
+        });
+        if (r.status === 401) { dispatchEvent(new CustomEvent('session-expiree')); return; }
+        const donnees = await r.json();
+        if (!corps.contains(fichier)) return;
+        if (r.ok) dessinerApercu(donnees);
+        else erreur.textContent = r.status === 413 ? 'Le fichier dépasse 512 Ko.'
+          : donnees.erreur || 'Lecture impossible. Réessayez.';
+      } catch {
+        erreur.textContent = 'Lecture impossible. Réessayez.';
+      } finally {
+        bouton.disabled = fichier.disabled = false;
+        attente.textContent = '';
+      }
+    }
+
+    function dessinerApercu({ lot, sources, doublonsDocument }) {
+      const nouvelles = sources.filter(({ doublon }) => !doublon).length;
+      const pluriel = (n) => n > 1 ? 's' : '';
+      const lignes = sources.map(({ titre, categorie, doublon }) => rangee({
+        titre, sousTitre: (categorie || SANS_CATEGORIE) + (doublon ? ' · Déjà suivie' : ''),
+      }));
+      const apercu = groupe('Aperçu des chaînes', lignes, doublonsDocument
+        ? `${doublonsDocument} doublon${pluriel(doublonsDocument)} dans le fichier.` : null);
+      const erreurImport = erreurGroupe();
+      const confirmer = nouvelles ? action(`Importer ${nouvelles} chaîne${pluriel(nouvelles)}`, (e) => {
+        const bouton = e.currentTarget;
+        if (fichier.disabled) return;
+        verifier.disabled = fichier.disabled = true;
+        enregistrer(IMPORT_OPML + '/confirmer', () => ({ lot }), bouton, erreurImport, (ok, relu) => {
+          verifier.disabled = fichier.disabled = false;
+          if (!ok || !corps.contains(bouton)) return;
+          revenir();
+          if (!relu) void charger({ retour: IMPORT_OPML });
+        }, ({ ajoutes }) => ajoutes ? `${ajoutes} chaîne${pluriel(ajoutes)} ajoutée${pluriel(ajoutes)} dans Suivi.`
+          : 'Ces chaînes sont déjà suivies.');
+      }) : null;
+      const information = el('p', { classe: 'ios-pied', texte: nouvelles
+        ? 'Les nouvelles chaînes sont masquées. Vous pourrez les activer dans Suivi.'
+        : 'Toutes les chaînes du fichier sont déjà suivies.' });
+      resultat.replaceChildren(apercu, information, groupe(null, [confirmer, action('Annuler', naviguer(revenir))], erreurImport));
+      const titre = apercu.querySelector('h3');
+      titre.tabIndex = -1;
+      titre.focus();
+    }
+
+    return el('div', {}, selection, attente, resultat);
   }
 
   function pageAjout() {

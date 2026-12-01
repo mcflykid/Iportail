@@ -209,20 +209,21 @@ export function ouvrirStockage(dossier, horloge) {
         return vues(db);
       });
     },
-    abonner(bruts) {
+    abonner(bruts, { bilan = false, visible = true } = {}) {
       if (!Array.isArray(bruts) || bruts.length > MAX_FLUX) throw erreur(400);
       let sources;
       try { sources = bruts.map(abonnement); } catch { throw erreur(400); }
       return transaction((db) => {
         purger(db);
-        const ajouter = db.prepare(`INSERT INTO flux (url, titre, categorie) VALUES (?, ?, ?)
+        const ajouter = db.prepare(`INSERT INTO flux (url, titre, categorie, visible) VALUES (?, ?, ?, ?)
           ON CONFLICT (url) DO UPDATE SET titre = excluded.titre, categorie = excluded.categorie,
-          supprime = NULL, suspendu = 0, visible = 1, etag = NULL, modifie = NULL, destination = NULL
+          supprime = NULL, suspendu = 0, visible = excluded.visible, etag = NULL, modifie = NULL, destination = NULL
           WHERE flux.supprime IS NOT NULL`);
-        for (const { url, titre, categorie } of sources) ajouter.run(url, titre, categorie);
+        let ajoutes = 0;
+        for (const { url, titre, categorie } of sources) ajoutes += ajouter.run(url, titre, categorie, Number(visible)).changes;
         if (db.prepare('SELECT count(*) AS n FROM flux WHERE supprime IS NULL').get().n > MAX_FLUX)
           throw erreur(409, 'La limite de 100 abonnements est atteinte.');
-        return abonnements(db).map(presenterSource);
+        return bilan ? { ajoutes } : abonnements(db).map(presenterSource);
       });
     },
     configurer(id, { visible, titre, categorie, suspendu } = {}) {

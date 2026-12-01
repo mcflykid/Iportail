@@ -1,8 +1,8 @@
 import { CADENCES } from '../../../web/public/cadences-sources.js';
 import { randomUUID } from 'node:crypto';
 import { decouvrirFlux } from './decouverte.js';
-import { exporterOpml, lireDocumentFlux } from './formats.js';
-import { creerPublication } from './publication.js';
+import { analyserOpml, exporterOpml, lireDocumentFlux } from './formats.js';
+import { creerPublication, reglesPubliques } from './publication.js';
 import { telechargerFlux, telechargerLogo as telechargerLogoParDefaut, telechargerMiniature, telechargerPageArticle } from './reseau.js';
 import { erreur, ouvrirStockage } from './stockage.js';
 
@@ -24,6 +24,41 @@ export function creerMoteur({ dossier, horloge = Date.now, telecharger = telecha
   };
   let cycle, minuteur, previsualisations = 0;
   const apercus = new Map();
+  const lotsOpml = new Map();
+  function apercuOpml(xml, session) {
+    let analyse;
+    try { analyse = analyserOpml(xml, { bornerOccurrences: true }); }
+    catch {
+      throw erreur(400, 'Fichier OPML invalide, trop complexe ou contenant une adresse de flux refusée.');
+    }
+    const { sources, doublonsDocument } = analyse;
+    if (!sources.length) throw erreur(400, 'Le fichier ne contient aucun abonnement.');
+    const existantes = base.reglages().sources;
+    const connus = new Set(existantes.map(({ url }) => url));
+    const { texte } = reglesPubliques([...existantes, ...sources]);
+    // Certains exports utilisent l’adresse du flux comme titre de repli.
+    const abonnements = sources.map(({ titre, categorie, url }) => ({
+      url, titre: texte(titre, 100) || new URL(url).hostname, categorie: texte(categorie, 100),
+    }));
+    const date = horloge();
+    for (const [id, valeur] of lotsOpml) if (valeur.expire <= date) lotsOpml.delete(id);
+    if (lotsOpml.size >= 20) lotsOpml.delete(lotsOpml.keys().next().value);
+    const lot = randomUUID();
+    lotsOpml.set(lot, { sources: abonnements, session, expire: date + 10 * 60_000 });
+    return { lot, doublonsDocument, sources: abonnements.map(({ titre, categorie, url }) => ({
+      titre, categorie, doublon: connus.has(url),
+    })) };
+  }
+
+  function confirmerOpml(lot, session) {
+    const valeur = lotsOpml.get(lot);
+    if (!valeur || valeur.session !== session || valeur.expire <= horloge())
+      throw erreur(400, 'Choisissez de nouveau le fichier OPML pour renouveler l’aperçu.');
+    const resultat = base.abonner(valeur.sources, { bilan: true, visible: false });
+    lotsOpml.delete(lot);
+    publication.invalider();
+    return resultat;
+  }
   async function previsualiser(url, session) {
     if (previsualisations >= 4) throw erreur(429);
     previsualisations++;
@@ -95,7 +130,7 @@ export function creerMoteur({ dossier, horloge = Date.now, telecharger = telecha
 
   return {
     abonner: publierApres(base.abonner), configurer: publierApres(base.configurer), supprimer: publierApres(base.supprimer),
-    previsualiser, validerApercu, configurerCategorie: publierApres(base.configurerCategorie),
+    previsualiser, validerApercu, apercuOpml, confirmerOpml, configurerCategorie: publierApres(base.configurerCategorie),
     publication, deplacer: publierApres(base.deplacer),
     reglages: base.reglages, lire: (id) => presenterArticle(base.lire(id)), lister,
     vues: base.vues, ajouterVue: base.ajouterVue, renommerVue: base.renommerVue, supprimerVue: base.supprimerVue,
