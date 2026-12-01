@@ -2,6 +2,7 @@
 // Tout est confiné à UN dossier racine (FICHIERS_RACINE). Aucune dépendance. Les chemins du navigateur sont relatifs à cette racine.
 // Sécurité : pas de « .. », pas de lien symbolique sortant, pas d'écrasement silencieux, suppression = déplacement dans « .corbeille ».
 import { cheminsDonnees } from '../../../server/chemins-donnees.js';
+import { CLE_REGLAGES_FICHIERS, ecrireEtatFichiers, lireEtatFichiers } from '../../../server/prive/fichiers-coffre.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash, randomUUID } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
@@ -85,7 +86,7 @@ async function contientDossier(identite, chemin) {
   }
 }
 
-export function creerFichiers({ racine, dossierDonnees, journal = () => {}, limiteEnvoi = 2 * 1024 ** 3, surChemin = () => {}, limitesZip = {},
+export function creerFichiers({ racine, dossierDonnees, coffre, journal = () => {}, limiteEnvoi = 2 * 1024 ** 3, surChemin = () => {}, limitesZip = {},
   quotaOctets = QUOTA_DEFAUT, reserveOctets = RESERVE_DEFAUT, maxEntreesQuota = MAX_ENTREES_QUOTA }) {
   const limZip = { ...LIMITES_ZIP, ...limitesZip };
   if (!racine || typeof racine !== 'string' || !racine.startsWith('/')) return null;
@@ -658,26 +659,34 @@ export function creerFichiers({ racine, dossierDonnees, journal = () => {}, limi
   const fichierReglages = dossierDonnees ? cheminsDonnees(dossierDonnees).fichiersReglages : null;
   let reglages = null;
   async function chargerReglages() {
-    if (reglages) return reglages;
-    reglages = { favoris: [], styles: {} };
-    if (!fichierReglages) return reglages;
+    if (!coffre && reglages) return reglages;
+    const propres = { favoris: [], styles: {} };
+    if (!fichierReglages) return propres;
     try {
-      const brut = JSON.parse(await readFile(fichierReglages, 'utf8'));
-      for (const f of brut.favoris ?? []) { try { segments(f); reglages.favoris.push(f); } catch { /* entrée ignorée */ } }
-      for (const [c, v] of Object.entries(brut.styles ?? {})) {
-        try { segments(c); if (COULEURS_DOSSIER.includes(v?.couleur) && ICONES_DOSSIER.includes(v?.icone)) reglages.styles[c] = { couleur: v.couleur, icone: v.icone }; } catch { /* entrée ignorée */ }
+      const brut = coffre ? lireEtatFichiers(CLE_REGLAGES_FICHIERS, coffre.lire(CLE_REGLAGES_FICHIERS))
+        : JSON.parse(await readFile(fichierReglages, 'utf8'));
+      for (const f of brut?.favoris ?? []) { try { segments(f); propres.favoris.push(f); } catch { /* entrée ignorée */ } }
+      for (const [c, v] of Object.entries(brut?.styles ?? {})) {
+        try { segments(c); if (COULEURS_DOSSIER.includes(v?.couleur) && ICONES_DOSSIER.includes(v?.icone)) propres.styles[c] = { couleur: v.couleur, icone: v.icone }; } catch { /* entrée ignorée */ }
       }
     } catch { /* premier démarrage ou fichier illisible : on repart de zéro */ }
-    return reglages;
+    if (!coffre) reglages = propres;
+    return propres;
   }
-  async function sauverReglages() {
+  async function sauverReglages(propres, avant) {
     if (!fichierReglages) return;
+    if (coffre) {
+      if (coffre.lire(CLE_REGLAGES_FICHIERS) !== avant) throw erreur(409, 'Réglages modifiés. Réessayez.');
+      ecrireEtatFichiers(coffre, dossierDonnees, CLE_REGLAGES_FICHIERS, propres);
+      return;
+    }
     const temporaire = fichierReglages + '.tmp';
-    await writeFile(temporaire, JSON.stringify(reglages), { mode: 0o600 });
+    await writeFile(temporaire, JSON.stringify(propres), { mode: 0o600 });
     await rename(temporaire, fichierReglages);
   }
   const lireReglages = async () => structuredClone(await chargerReglages());
   async function ecrireReglages({ favoris, style }) {
+    const avant = coffre?.lire(CLE_REGLAGES_FICHIERS);
     const g = await chargerReglages();
     if (favoris !== undefined) {
       if (!Array.isArray(favoris) || favoris.length > MAX_FAVORIS) throw erreur(400, 'Favoris invalides.');
@@ -699,15 +708,16 @@ export function creerFichiers({ racine, dossierDonnees, journal = () => {}, limi
       else if (Object.keys(g.styles).length >= MAX_STYLES && !g.styles[style.chemin]) throw erreur(400, 'Trop de dossiers personnalisés.');
       else g.styles[style.chemin] = { couleur: style.couleur, icone: style.icone };
     }
-    await sauverReglages();
+    await sauverReglages(g, avant);
   }
   // Un dossier renommé, déplacé ou mis à la corbeille emporte (ou perd) son style et ses favoris.
   async function reecrireCles(ancien, nouveau) {
+    const avant = coffre?.lire(CLE_REGLAGES_FICHIERS);
     const g = await chargerReglages();
     const change = (c) => (c === ancien || c.startsWith(ancien + '/') ? (nouveau === null ? null : nouveau + c.slice(ancien.length)) : c);
     g.favoris = g.favoris.map(change).filter((c) => c !== null);
     g.styles = Object.fromEntries(Object.entries(g.styles).flatMap(([c, v]) => { const n = change(c); return n === null ? [] : [[n, v]]; }));
-    await sauverReglages().catch(() => {});
+    await sauverReglages(g, avant).catch(() => {});
     try { await surChemin(ancien, nouveau); } catch { /* le suivi des partages ne doit jamais faire échouer l'action */ }
   }
   const brutRenommer = renommer, brutDeplacer = deplacer, brutSupprimer = supprimer;

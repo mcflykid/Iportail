@@ -11,8 +11,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { identifiantModuleValide, lireManifestesModules } from './modules.js';
+import { CLE_CATALOGUE, ecrireCatalogueCoffre, lireCatalogueEncode, MIGRATION_HP } from './catalogue-coffre.js';
 
-const MIGRATION_HP = 'hp-optionnel';
 const LIMITE_FICHIERS = 2000;
 const LIMITE_OCTETS = 20 * 1024 * 1024;
 
@@ -70,9 +70,10 @@ export function lireDistribution(racine, journal = () => {}) {
   return paquets;
 }
 
-function lireEtat(fichier, journal) {
+function lireEtat(fichier, journal, coffre) {
   try {
-    const brut = JSON.parse(readFileSync(fichier, 'utf8'));
+    const brut = coffre && !existsSync(fichier) ? lireCatalogueEncode(coffre.lire(CLE_CATALOGUE)) ?? {}
+      : JSON.parse(readFileSync(fichier, 'utf8'));
     const ids = (liste) => [...new Set((Array.isArray(liste) ? liste : []).filter((id) => typeof id === 'string' && identifiantModuleValide(id)))];
     return { version: 1, rev: Number.isInteger(brut.rev) ? brut.rev : 0, installes: ids(brut.installes), desactives: ids(brut.desactives), migrations: ids(brut.migrations) };
   } catch (erreur) {
@@ -82,9 +83,9 @@ function lireEtat(fichier, journal) {
 }
 
 // État lu au démarrage : permet à l’application de ne pas charger un module désactivé ou d’ajouter les paquets installés.
-export function lireEtatCatalogue(dossierDonnees, journal, { hpDeplace = false } = {}) {
+export function lireEtatCatalogue(dossierDonnees, journal, { hpDeplace = false, coffre } = {}) {
   const { catalogueModules: fichier, disposition, auth, appareilsConfiance, modeLocal, supervision } = cheminsDonnees(dossierDonnees);
-  const etat = lireEtat(fichier, journal);
+  const etat = lireEtat(fichier, journal, coffre);
   if (!hpDeplace || etat.migrations.includes(MIGRATION_HP)) return etat;
 
   // Au premier démarrage avec HP optionnel, un volume existant conserve l’ancienne app intégrée.
@@ -95,6 +96,10 @@ export function lireEtatCatalogue(dossierDonnees, journal, { hpDeplace = false }
   };
   const temporaire = fichier + '.' + randomUUID() + '.tmp';
   try {
+    if (coffre && !existsSync(fichier)) {
+      ecrireCatalogueCoffre(coffre, dossierDonnees, suivant);
+      return suivant;
+    }
     // Un ancien état illisible reste disponible pour réparation. HP peut quand même être servi dans le registre.
     if (existsSync(fichier)) JSON.parse(readFileSync(fichier, 'utf8'));
     writeFileSync(temporaire, JSON.stringify(suivant, null, 2), { flag: 'wx', mode: 0o600 });
@@ -127,7 +132,7 @@ const ERREURS = {
 const erreurCatalogue = (code, details = {}) => ({ ok: false, code, statut: ERREURS[code][0], erreur: ERREURS[code][1], ...details });
 
 // `distribution` et `manifestesDistribues` peuvent être fournis par l’appelant qui les a déjà lus au démarrage.
-export function creerCatalogueApps({ dossierDonnees, racineModules, racineDistribution, env = {}, journal = () => {}, versionPortail,
+export function creerCatalogueApps({ dossierDonnees, racineModules, racineDistribution, env = {}, journal = () => {}, versionPortail, coffre,
   modules, manifestes, creerInstance, etatInitial, distribution = lireDistribution(racineDistribution, journal),
   manifestesDistribues = racineDistribution ? lireManifestesModules(racineDistribution) : new Map() }) {
   const { catalogueModules: fichierEtat, modules: racineReglages } = cheminsDonnees(dossierDonnees);
@@ -139,7 +144,8 @@ export function creerCatalogueApps({ dossierDonnees, racineModules, racineDistri
     try { return [id, inspecterDossier(meta.dossier, false).octets]; }
     catch { return [id, null]; }
   }));
-  let etat = etatInitial ?? lireEtat(fichierEtat, journal);
+  let etat = etatInitial ?? lireEtat(fichierEtat, journal, coffre);
+  let valeurInitiale = coffre?.lire(CLE_CATALOGUE);
 
   const fiche = (id) => (integres.get(id) ?? manifestesDistribues.get(id))?.fiche;
   const estIntegre = (id) => integres.has(id);
@@ -148,11 +154,18 @@ export function creerCatalogueApps({ dossierDonnees, racineModules, racineDistri
   const effectif = (id) => modules.has(id);
 
   function ecrire(suivant) {
-    mkdirSync(dossierDonnees, { recursive: true, mode: 0o700 });
-    const tmp = fichierEtat + '.tmp';
-    writeFileSync(tmp, JSON.stringify({ ...suivant, rev: etat.rev + 1 }, null, 2), { mode: 0o600 });
-    renameSync(tmp, fichierEtat);
-    etat = { ...suivant, rev: etat.rev + 1 };
+    const prochain = { ...suivant, rev: etat.rev + 1 };
+    if (coffre && !existsSync(fichierEtat)) {
+      if (coffre.lire(CLE_CATALOGUE) !== valeurInitiale) throw new Error('Redémarrage requis après import du catalogue.');
+      ecrireCatalogueCoffre(coffre, dossierDonnees, prochain);
+      valeurInitiale = coffre.lire(CLE_CATALOGUE);
+    } else {
+      mkdirSync(dossierDonnees, { recursive: true, mode: 0o700 });
+      const tmp = fichierEtat + '.tmp';
+      writeFileSync(tmp, JSON.stringify(prochain, null, 2), { mode: 0o600 });
+      renameSync(tmp, fichierEtat);
+    }
+    etat = prochain;
   }
 
   // Un paquet est acceptable s’il figure au catalogue de l’image, si son contenu correspond à l’empreinte et s’il est compatible.

@@ -1,0 +1,47 @@
+# À ajouter explicitement avec -f au fichier Compose de l’installation.
+x-image-rangement: &image-rangement
+  image: "${IPORTAIL_IMAGE_CANDIDATE:?Indiquez le tag local de l'image candidate}"
+  pull_policy: never
+
+services:
+  portail:
+    <<: *image-rangement
+    build: !reset null
+    environment:
+      IPORTAIL_RANGEMENT: "${IPORTAIL_RANGEMENT:?Indiquez v1 pour commander la préparation}"
+    depends_on:
+      preparer-rangement:
+        condition: service_completed_successfully
+  preparer-rangement:
+    <<: *image-rangement
+    command: ["node", "outils/preparer-rangement.mjs"]
+    environment:
+      ROLE: unique
+      DATA_DIR: /donnees
+      IPORTAIL_RANGEMENT: "${IPORTAIL_RANGEMENT:?Indiquez v1 pour commander la préparation}"
+      IPORTAIL_IMAGE_ORIGINE: "${IPORTAIL_IMAGE_ORIGINE:-}"
+      IPORTAIL_ARCHIVES_DIR: /archives
+      IPORTAIL_ARCHIVES_CLE_FICHIER: /cle-sauvegarde
+    user: "1000:1000"
+    restart: "no"
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      disable: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=256m,mode=1777
+    volumes:
+      - donnees-portail:/donnees
+      - type: bind
+        source: "${IPORTAIL_ARCHIVES_HOTE:?Indiquez le dossier privé des archives}"
+        target: /archives
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${IPORTAIL_CLE_SAUVEGARDE_HOTE:?Indiquez le fichier de clé de sauvegarde}"
+        target: /cle-sauvegarde
+        read_only: true
+        bind:
+          create_host_path: false
