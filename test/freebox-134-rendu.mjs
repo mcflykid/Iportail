@@ -26,6 +26,7 @@ const simulation = cablageSimule();
 const donnees = JSON.parse(await readFile(new URL('./exemples/catalogue.json', import.meta.url), 'utf8'));
 donnees.reglages.apparence = 'automatique';
 donnees.reglages.apparenceAuto = { mode: 'systeme' };
+donnees.reglages.fond = { mode: 'couleur', couleur: '#25354a' };
 donnees.reglages.aujourdhui = [];
 const widgets = [
   ['freebox-debits', 'Débits', 0, 0, 4, 2],
@@ -169,6 +170,19 @@ try {
         await fenetre.locator('.fbr-branche[data-segment="wifi"] .fbr-appareil').first().waitFor();
         assert.equal(await fenetre.evaluate(n => getComputedStyle(n).getPropertyValue('--fb-accent').trim()),
           colorScheme === 'dark' ? '#ff9aa7' : '#af2436');
+        const presentation = fenetre.getByRole('group', { name: 'Présentation du réseau' });
+        const carteMode = presentation.getByRole('button', { name: 'Carte', exact: true });
+        const listeMode = presentation.getByRole('button', { name: 'Liste', exact: true });
+        assert.equal(await presentation.evaluate(n => getComputedStyle(n).display), 'grid');
+        const cible = await listeMode.evaluate(n => [n.offsetWidth, n.offsetHeight]);
+        assert.ok(cible.every(v => v >= 44), 'cible Carte / Liste : ' + cible.join(' × ') + ' px');
+        if (width === 430) await listeMode.tap();
+        else await listeMode.press('Enter');
+        assert.equal(await listeMode.getAttribute('aria-pressed'), 'true');
+        await fenetre.locator('.fbr-colonnes').waitFor();
+        await capturer('reseau-liste');
+        await carteMode.click();
+        assert.equal(await carteMode.getAttribute('aria-pressed'), 'true');
         assert.match(await page.locator('.fbr-carte').textContent(), /Port 1.*1000 Mbit\/s/);
         await capturer('reseau');
         const rubrique = async (nom) => {
@@ -177,6 +191,7 @@ try {
           else await page.getByRole('tablist', { name: 'Sections Freebox' }).getByRole('tab', { name: nom }).click();
         };
         await rubrique('Aperçu');
+        assert.equal(await fenetre.getByRole('tablist', { name: 'Vues Aperçu' }).evaluate(n => getComputedStyle(n).borderTopLeftRadius), '12px');
         if (!await page.getByRole('tab', { name: 'Ports Ethernet' }).isVisible()) {
           await page.getByRole('button', { name: 'Vues suivantes' }).click();
         }
