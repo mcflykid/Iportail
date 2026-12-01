@@ -1,3 +1,4 @@
+import { ICONES_APPS, imageIconeApp } from './icones-apps.js';
 import { montrerBulleDisque, masquerBulleDisque } from './infobulles-disques.js';
 import { moduleDisponible } from './modules-apps.js';
 import { creerCommandesLampe, envoyerCommandeLampe } from './maison-commandes.js';
@@ -1006,15 +1007,17 @@ function celluleCpu(cpu, indisponible) {
 
 // Icône devant le titre d'un widget de conteneur : l'icône de l'app du même nom si elle existe, sinon un petit cube générique.
 const ALIAS_ICONES = { 'proxy-portail': 'socket-proxy', 'proxy-serveur': 'socket-proxy' };
-const ICONES_DIRECTES = { portail: '/assets/icons/portail.png',
-  ...Object.fromEntries([...SERVICES_RICHES, 'qbittorrent', 'gluetun', 'cloudflared'].map((nom) => [nom, '/assets/icons/' + nom + '.svg'])) };
 const normaliser = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const ICONES_CONTENEURS = new Map(Object.keys(ICONES_APPS).map(id => [normaliser(id), id]));
+
 function iconeConteneur(nom, service) {
   const cles = [ALIAS_ICONES[nom], nom, service].filter(Boolean).map(normaliser);
   const trouvee = Object.entries(appsConnues).find(([id]) => cles.includes(normaliser(id)));
-  if (nom === 'portail') return el('img', { classe: 'ctr-icone', src: ICONES_DIRECTES.portail, alt: '', draggable: 'false' });
-  const icone = trouvee?.[1]?.icone ?? (Object.hasOwn(ICONES_DIRECTES, service) ? ICONES_DIRECTES[service] : undefined);
-  if (icone) return el('img', { classe: 'ctr-icone', src: icone, alt: '', draggable: 'false' });
+  const attributs = { classe: 'ctr-icone' };
+  if (nom === 'portail') return imageIconeApp('/assets/icons/portail.png', attributs);
+  if (trouvee?.[1]?.icone) return imageIconeApp(trouvee[1].icone, attributs, { id: trouvee[0] });
+  const id = cles.map(cle => ICONES_CONTENEURS.get(cle)).find(Boolean);
+  if (id) return imageIconeApp('/assets/icons/' + ICONES_APPS[id][1], attributs, { id });
   return svg('svg', { viewBox: '0 0 24 24', class: 'ctr-icone ctr-icone-defaut', 'aria-hidden': 'true' },
     [svg('path', { d: 'M12 3l8 4.5v9L12 21l-8-4.5v-9z' }), svg('path', { d: 'M12 12l8-4.5M12 12v9M12 12L4 7.5' })]);
 }

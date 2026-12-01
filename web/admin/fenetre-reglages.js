@@ -459,7 +459,8 @@ export function creerFenetre(ctx) {
     const ids = [source, nom].filter(Boolean);
     const image = ids.map((id) => Object.hasOwn(apps, id) ? apps[id].icone : null).find(Boolean);
     const fichier = ids.map((id) => ressources.find((f) => f.slice(0, f.lastIndexOf('.')) === (alias[id] || id))).find(Boolean);
-    return w.config.icone || image || (fichier ? '/assets/icons/' + fichier : null);
+    const chemin = w.config.icone || image || (fichier ? '/assets/icons/' + fichier : null);
+    return chemin ? imageIconeApp(chemin, { classe: 'ios-pict photo' }, { id: w.config.icone ? undefined : source || nom }) : null;
   }
 
   const lireDiagnostic = () => diagnostic ??= api('prive/diagnostic');
@@ -1084,7 +1085,7 @@ export function creerFenetre(ctx) {
         const etat = indicateur(entree);
         chargerEtatsConteneurs([etat]);
         const entete = el('section', { classe: 'ios-hero ios-hero-conteneur', 'aria-label': 'État du service' },
-          icone ? el('img', { classe: 'ios-pict photo', alt: '', src: icone }) : pictogramme('dock', 'bleu'),
+          icone ?? pictogramme('dock', 'bleu'),
           el('h3', { texte: w.label }), nom !== w.label ? el('p', { texte: nom }) : null, etat);
         const { id } = entree;
         const lab = el('input', { type: 'text', maxlength: 60, value: w.label, required: true,
@@ -1144,7 +1145,7 @@ export function creerFenetre(ctx) {
           const etat = indicateur(item);
           pastilles.push(etat);
           const detail = source ? `Service ${nomService(source)}` : nom !== w.label ? nom : genres.get(item);
-          return ligne({ image: iconeService(item), pict: 'dock', couleur: 'bleu', titre: w.label, sousTitre: detail,
+          return ligne({ icone: iconeService(item), pict: 'dock', couleur: 'bleu', titre: w.label, sousTitre: detail,
             controle: etat, chevron: true, destination: 'conteneur-' + id,
             onclick: () => { conteneurOuvert = id; afficherSousPage(); } });
         };

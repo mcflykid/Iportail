@@ -78,7 +78,7 @@ export function choixIconesApps(fichiers, courante, recherche = '') {
   return choix.filter(({ chemin, nom }) => {
     const fichier = chemin.split('/').pop().replace(/(?:-sombre)?(?:-180)?\.(?:svg|png|webp)$/i, '').toLowerCase();
     const id = fichier === 'beszel-agent' ? 'beszelagent' : fichier;
-    return !SERVICES_RETIRES_DU_PORTAIL.includes(id) &&
+    return id !== 'gluetun' && !SERVICES_RETIRES_DU_PORTAIL.includes(id) &&
       cleRecherche(chemin === ICONE_TV ? 'TV télé television free streaming' : nom).includes(terme);
   });
 }
@@ -1882,7 +1882,7 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
             ligne.parentElement.querySelectorAll('.galerie-ligne').forEach((n) => n.setAttribute('aria-current', String(n === ligne)));
             galerie(groupe, liste, detail);
           } },
-          el('img', { classe: 'galerie-icone', alt: '', src: iconeGroupe(groupe) }),
+          imageIconeApp(iconeGroupe(groupe), { classe: 'galerie-icone' }, { id: slug(groupe).replace(/^home-assistant$/, 'homeassistant') }),
           el('span', { classe: 'galerie-texte' }, el('b', { texte: groupe }), el('small', { texte: liste.length + (liste.length > 1 ? ' widgets' : ' widget') })),
           el('span', { classe: 'galerie-fleche', 'aria-hidden': 'true', texte: '›' }));
         return ligne;
