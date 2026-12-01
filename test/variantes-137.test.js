@@ -21,8 +21,6 @@ function avecWidget(id, widget, w, h) {
 const tailleDe = (liste, courante) => tailleAdaptee(liste, courante);
 
 test('chaque widget à variantes expose sa liste, y compris la Freebox et le Synology « appareil »', () => {
-  const nexus = variantesDuWidget(defaut.widgets['serveur-nexus']);
-  assert.ok(nexus.options.length >= 5 && nexus.options[0].id === '');
   assert.ok(variantesDuWidget({ type: 'horloge', config: { fuseau: 'Europe/Paris', style: 'analogique' } }).options.some((o) => o.id === 'mondiale'));
   assert.deepEqual(variantesDuWidget({ type: 'meteo', config: {} }).options.map((o) => o.id), ['', 'actuelle', 'heures', 'jours']);
   assert.deepEqual(variantesDuWidget({ type: 'disques', config: { source: 'nexus' } }).options.map((o) => o.id), ['', 'nexus', 'synology']);
@@ -30,7 +28,6 @@ test('chaque widget à variantes expose sa liste, y compris la Freebox et le Syn
   const freebox = variantesDuWidget(defaut.widgets['app-freebox']);
   assert.deepEqual(freebox.options.map((o) => o.id), ['', 'freebox-debits', 'freebox-thermique', 'freebox-stockage', 'freebox-appareils']);
   assert.deepEqual(variantesDuWidget(defaut.widgets['app-synology']).options.map((o) => o.id).slice(0, 2), ['', 'synology-resume']);
-  assert.deepEqual(variantesDuWidget(defaut.widgets['serveur-freebox']).options.map((o) => o.id)[1], 'freebox-debits');
   // Les consoles n'ont pas de variantes déclarées : seulement des formats.
   assert.equal(variantesDuWidget(defaut.widgets['app-xbox']), null);
   assert.equal(variantesDuWidget({ type: 'sorties', config: {} }), null);
@@ -49,9 +46,6 @@ test('chaque variante de chaque type concerné donne une disposition acceptée p
     ['horloge', defaut.widgets.horloge],
     ['meteo', defaut.widgets.meteo],
     ['disques-nexus', defaut.widgets['disques-nexus']],
-    ['serveur-nexus', defaut.widgets['serveur-nexus']],
-    ['serveur-synology', defaut.widgets['serveur-synology']],
-    ['serveur-freebox', defaut.widgets['serveur-freebox']],
     ['app-freebox', defaut.widgets['app-freebox']],
     ['app-synology', defaut.widgets['app-synology']],
   ];
@@ -67,7 +61,7 @@ test('chaque variante de chaque type concerné donne une disposition acceptée p
       essais++;
     }
   }
-  assert.ok(essais > 30);
+  assert.ok(essais >= 20);
 });
 
 test('une variante inconnue est refusée et la config d’origine n’est pas modifiée', () => {
@@ -75,7 +69,7 @@ test('une variante inconnue est refusée et la config d’origine n’est pas mo
   assert.equal(configPourVariante(widget, 'nexus-resume'), null);
   assert.deepEqual(widget, defaut.widgets['app-freebox']);
   const suite = configPourVariante(widget, 'freebox-debits');
-  assert.deepEqual(suite, { type: 'prive-serveur', config: { machine: 'freebox', variante: 'freebox-debits' } });
+  assert.deepEqual(suite, { type: 'prive-appareil', config: { appareil: 'freebox', variante: 'freebox-debits' } });
 });
 
 test('la bascule d’horloge conserve un fuseau valide et la clé « app »', () => {

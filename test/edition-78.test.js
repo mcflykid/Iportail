@@ -52,7 +52,7 @@ test('les formats de la tâche sont enregistrables et les placements historiques
   const historique = valider(defaut, { lectureHistorique: true });
   assert.equal(historique.ok, true);
   assert.deepEqual(valider(historique.disposition).disposition.pages, historique.disposition.pages);
-  const configurations = { disques: { source: 'nexus' }, 'prive-serveur': { machine: 'nexus' } };
+  const configurations = { disques: { source: 'nexus' } };
   for (const [type, tailles] of Object.entries(FORMATS_WIDGETS)) {
     for (const [w, h] of tailles) {
       const d = structuredClone(historique.disposition);

@@ -335,42 +335,9 @@
         "appareil": "appletv"
       }
     },
-    "serveur-nexus": {
-      "type": "prive-serveur",
-      "label": "Serveur",
-      "config": {
-        "machine": "nexus"
-      }
-    },
-    "serveur-synology": {
-      "type": "prive-serveur",
-      "label": "Synology DS1813+",
-      "config": {
-        "machine": "synology"
-      }
-    },
-    "serveur-freebox": {
-      "type": "prive-serveur",
-      "label": "Freebox Delta",
-      "config": {
-        "machine": "freebox"
-      }
-    },
-    "reseau-domestique": {
-      "type": "prive-reseau",
-      "label": "Réseau domestique",
-      "config": {}
-    },
     "stats-freebox": {
       "type": "prive-stats-freebox",
       "label": "Débits Freebox · 24 h",
-      "config": {
-        "fenetre": "24h"
-      }
-    },
-    "stats-equipements": {
-      "type": "prive-stats-equipements",
-      "label": "Températures des équipements · 24 h",
       "config": {
         "fenetre": "24h"
       }
@@ -731,50 +698,6 @@
       ]
     },
     {
-      "id": "page-5",
-      "prive": true,
-      "elements": [
-        {
-          "type": "widget",
-          "id": "serveur-nexus",
-          "col": 0,
-          "lig": 0,
-          "w": 4,
-          "h": 6
-        },
-        {
-          "type": "widget",
-          "id": "serveur-synology",
-          "col": 4,
-          "lig": 0,
-          "w": 4,
-          "h": 6
-        },
-        {
-          "type": "widget",
-          "id": "serveur-freebox",
-          "col": 8,
-          "lig": 0,
-          "w": 4,
-          "h": 6
-        }
-      ]
-    },
-    {
-      "id": "page-6",
-      "prive": true,
-      "elements": [
-        {
-          "type": "widget",
-          "id": "reseau-domestique",
-          "col": 0,
-          "lig": 0,
-          "w": 10,
-          "h": 6
-        }
-      ]
-    },
-    {
       "id": "page-8",
       "prive": true,
       "elements": [
@@ -782,14 +705,6 @@
           "type": "widget",
           "id": "stats-freebox",
           "col": 0,
-          "lig": 0,
-          "w": 4,
-          "h": 2
-        },
-        {
-          "type": "widget",
-          "id": "stats-equipements",
-          "col": 4,
           "lig": 0,
           "w": 4,
           "h": 2

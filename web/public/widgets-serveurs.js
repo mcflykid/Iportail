@@ -4,7 +4,6 @@ import { NOMS_SERVEURS, varianteWidget } from './widgets-variantes.js';
 
 const ETATS = { ok: 'Normal', attention: 'À surveiller', erreur: 'En défaut', vide: 'Vide' };
 const PICTOS = {
-  nexus: 'M4 5h16v6H4z M4 13h16v6H4z M7 8h1m-1 8h1m3-8h6m-6 8h6',
   synology: 'M3 5h18v14H3z M7 8v8m3-8v8m4-8v8m3-8v8',
   freebox: 'M4 17 12 5l8 12H4z M10 14h4',
 };
@@ -55,18 +54,6 @@ function occupation(volumes, formater, anneaux, compact) {
           !compact && Number.isFinite(v.libre) ? el('p', { texte: formater(v.libre, 'o') + ' libres' }) : null,
           mesures([mesure('État', etatConnu(v.etat)), mesure('RAID', v.raid),
             mesure('Reconstruction', reconstruction)], formater)));
-    })));
-}
-
-function listeDisques(disques, formater) {
-  if (!disques?.length) return null;
-  return el('section', { classe: 'serveur-bloc' }, el('h4', { texte: 'Disques physiques' }),
-    el('ul', { classe: 'serveur-disques' }, disques.map((d) => {
-      const etat = etatConnu(d.etat);
-      const modele = d.modele ? ' · ' + d.modele : '';
-      return el('li', { 'data-statut': d.etat }, el('span', { texte: 'Disque ' + d.position + modele, title: 'Disque ' + d.position + modele }),
-        etat ? el('span', { texte: etat, title: 'État thermique · ' + etat }) : null,
-        Number.isFinite(d.temperature) ? el('b', { texte: formater(d.temperature, '°C') }) : null);
     })));
 }
 
@@ -144,22 +131,10 @@ function courbe(historique, titre, fin, dureeMs, formater) {
 }
 
 const DEBITS_FREEBOX = ['Descendant', 'Montant'];
-const historiques = {
-  'nexus-thermique': '/admin/api/prive/supervision/temperatures?fenetre=24h',
-  'nexus-reseau': '/admin/api/prive/supervision/reseau?fenetre=24h',
-  'freebox-debits': '/admin/api/prive/service/freebox',
-};
 
 async function lireHistorique(variante) {
-  const chemin = historiques[variante];
-  if (!chemin) return null;
-  const d = await lireSource(chemin).catch(() => null);
-  if (variante === 'nexus-thermique' && !d?.demo && d?.series?.length) {
-    // Le lecteur de supervision place le processeur après les disques.
-    return { ...d, series: d.series.map(({ unite }, i) =>
-      ({ unite, nom: i === d.series.length - 1 ? 'CPU' : 'Disque ' + (i + 1) })) };
-  }
-  if (variante !== 'freebox-debits') return d?.demo ? null : d;
+  if (variante !== 'freebox-debits') return null;
+  const d = await lireSource('/admin/api/prive/service/freebox').catch(() => null);
   if (d && !d.demo) {
     const natif = d.valeurs?.find((m) => m.libelle === 'Historique des débits')?.valeur;
     if (Array.isArray(natif) && natif.length) return { series: DEBITS_FREEBOX.map((nom) => ({ nom, unite: 'o/s' })), points: natif };
@@ -173,19 +148,16 @@ async function lireHistorique(variante) {
 
 function apercu(machine) {
   const maintenant = Date.now();
-  const nexus = machine === 'nexus', freebox = machine === 'freebox';
+  const freebox = machine === 'freebox';
   const temperatures = freebox ? ['CP maître', 'CPU AP', 'CP esclave', 'Sonde 1', 'Sonde 2', 'Sonde 3']
     .map((nom, i) => mesure(nom, [58, 49, 55, 41, 38, 43][i], '°C')) : [];
-  const volumes = nexus ? [
-    { nom: 'Configuration', total: 500e9, utilise: 180e9, libre: 320e9 },
-    { nom: 'Données', total: 24e12, utilise: 15e12, libre: 9e12 },
-  ] : [{ position: 1, total: 21e12, utilise: 19.37e12, libre: 1.63e12, etat: 'attention', raid: 'RAID 6', reconstruction: 36 }];
+  const volumes = [{ position: 1, total: 21e12, utilise: 19.37e12, libre: 1.63e12, etat: 'attention', raid: 'RAID 6', reconstruction: 36 }];
   return {
     mesures: freebox ? [mesure('Débit ↓', 3_700_000, 'o/s'), mesure('Débit ↑', 420_000, 'o/s'),
       mesure('Manqués', 2), mesure('Démarrage', maintenant - 3 * 86_400_000, 'date')]
-      : [mesure('Processeur', 25, '%'), mesure('RAM', 48, '%'), mesure(nexus ? 'Temp. CPU' : 'Temp. NAS', 43, '°C'),
+      : [mesure('Processeur', 25, '%'), mesure('RAM', 48, '%'), mesure('Temp. NAS', 43, '°C'),
         mesure('Charge 5m', 0.34), mesure('En service', 180_000, 's'), mesure('Démarrage', maintenant - 180_000_000, 'date'),
-        mesure('RAID', nexus ? 'Normal' : 'Dégradé')],
+        mesure('RAID', 'Dégradé')],
     sections: [
       { titre: 'Températures', mesures: temperatures },
       { titre: 'Ventilation', mesures: [mesure('Ventilo 1', 980, 'tr/min'), mesure('Ventilo 2', 1120, 'tr/min')] },
@@ -196,21 +168,18 @@ function apercu(machine) {
       { titre: 'Mises à jour DSM', mesures: [mesure('État', 'Disponible'), mesure('Version', 'DSM 7.1.1')] },
     ],
     volumes,
-    disques: Array.from({ length: freebox ? 1 : nexus ? 9 : 8 }, (_, i) => ({
+    disques: Array.from({ length: freebox ? 1 : 8 }, (_, i) => ({
       position: i + 1, modele: freebox ? '' : 'Disque SATA', etat: i === 2 ? 'attention' : 'ok',
-      temperature: 33 + i, ...(!nexus && !freebox && i === 0 ? { smart: { etat: 'ok', vieRestante: 95 } } : {}),
+      temperature: 33 + i, ...(!freebox && i === 0 ? { smart: { etat: 'ok', vieRestante: 95 } } : {}),
     })),
   };
 }
 
 function historiqueApercu(variante, fin) {
-  if (!historiques[variante]) return null;
-  const thermique = variante === 'nexus-thermique';
-  const noms = thermique ? ['CPU', 'Disque 1'] : variante === 'nexus-reseau' ? ['Réception', 'Émission'] : DEBITS_FREEBOX;
-  return { series: noms.map((nom) => ({ nom, unite: thermique ? '°C' : 'o/s' })),
+  if (variante !== 'freebox-debits') return null;
+  return { series: DEBITS_FREEBOX.map((nom) => ({ nom, unite: 'o/s' })),
     points: Array.from({ length: 73 }, (_, i) => ({ date: fin - (72 - i) * 50_000,
-      valeurs: thermique ? [44 + 4 * Math.sin(i), 36 + 3 * Math.sin(i / 2)]
-        : [3_500_000 + 1_200_000 * Math.sin(i), 550_000 + 290_000 * Math.cos(i / 2)] })) };
+      valeurs: [3_500_000 + 1_200_000 * Math.sin(i), 550_000 + 290_000 * Math.cos(i / 2)] })) };
 }
 
 // Petits formats : une section qui ne tient pas en entier dans la carte est masquée plutôt que coupée à mi-hauteur
@@ -250,14 +219,13 @@ export function carteVarianteServeur(w, it, formater) {
     el('span', { texte: compact && libelle !== w.label ? w.label : libelle, title: libelle }))), corps, message);
   const selection = {};
   let precedent;
-  let ventilation = [];
 
   function afficher(d, historique, maintenant) {
     const bloc = (lignes, titre) => mesures(lignes, formater, titre);
     const groupe = (titre) => bloc(section(d, titre), titre);
     const fenetre = variante === 'freebox-debits' && !grand ? 5 : 60;
     const courbes = (titre) => courbe(historique, titre + (fenetre === 5 ? ' · 5 min' : ' · 1 h'), maintenant, fenetre * 60_000, formater);
-    const systeme = (temp) => choix(d, 'Processeur', 'RAM', temp, machine === 'nexus' ? 'Charge 5m' : 'RAID', 'En service', 'Démarrage')
+    const systeme = (temp) => choix(d, 'Processeur', 'RAM', temp, 'RAID', 'En service', 'Démarrage')
       .map((m) => ({ ...m, libelle: ({ Processeur: 'CPU', 'Temp. CPU': 'Temp. CPU', 'Temp. NAS': 'Temp. NAS', 'En service': 'Depuis' })[m.libelle] ?? m.libelle }));
     const fbx = d.complements ?? {};
     const fibre = fbx.fibre ?? {};
@@ -281,34 +249,11 @@ export function carteVarianteServeur(w, it, formater) {
       p.lien === false ? 'Inactif' : Number.isFinite(p.vitesse) ? p.vitesse + ' Mbit/s' : p.lien === true ? 'Actif' : null));
     let contenu;
     switch (variante) {
-      case 'nexus-resume':
       case 'synology-resume': {
-        const lignes = systeme(machine === 'nexus' ? 'Temp. CPU' : 'Temp. NAS');
+        const lignes = systeme('Temp. NAS');
         contenu = grand ? [bloc(lignes.slice(0, 4), 'Système'), bloc(lignes.slice(4), 'Fonctionnement')] : [bloc(lignes)];
         break;
       }
-      case 'nexus-disques':
-        contenu = [el('div', { classe: 'serveur-stockage' }, occupation(d.volumes, formater, false, it.w < 6),
-          bloc(choix(d, 'RAID', 'Reconst.'))), listeDisques(d.disques, formater)];
-        break;
-      case 'nexus-thermique': {
-        const ventilateurs = section(d, 'Ventilation').filter(connue);
-        // Relevés de ventilation successifs pendant l’affichage. Aucune extrapolation entre deux valeurs absentes.
-        const valeurs = new Map(ventilateurs.map((m) => [m.libelle, m.valeur]));
-        ventilation.push({ date: maintenant, valeurs });
-        ventilation = ventilation.filter((p) => p.date >= maintenant - 600_000).slice(-20);
-        const noms = [...new Set(ventilation.flatMap((p) => [...p.valeurs.keys()]))];
-        const historiqueVentilation = ventilation.length > 1 ? {
-          series: noms.map((nom) => ({ nom, unite: 'tr/min' })),
-          points: ventilation.map((p) => ({ date: p.date, valeurs: noms.map((nom) => p.valeurs.get(nom)) })),
-        } : null;
-        contenu = [bloc(choix(d, 'Temp. CPU')), courbes('Températures'), groupe('Ventilation'),
-          courbe(historiqueVentilation, 'Ventilation · 10 min', maintenant, 600_000, formater)];
-        break;
-      }
-      case 'nexus-reseau':
-        contenu = [bloc(section(d, 'Réseau')), courbes('Trafic')];
-        break;
       case 'synology-volumes':
         contenu = [bloc(choix(d, 'RAID')), occupation(d.volumes, formater, true, !grand)];
         break;
@@ -384,11 +329,10 @@ export function carteVarianteServeur(w, it, formater) {
         const maintenant = Date.now();
         const donnees = d.demo ? {} : d;
         const signature = JSON.stringify([donnees, historique]);
-        if (signature !== precedent || variante === 'nexus-thermique') afficher(donnees, d.demo ? null : historique, maintenant);
+        if (signature !== precedent) afficher(donnees, d.demo ? null : historique, maintenant);
         precedent = signature;
       } catch {
         precedent = undefined;
-        ventilation = [];
         corps.replaceChildren();
         message.hidden = false;
         message.textContent = 'Indisponible';
