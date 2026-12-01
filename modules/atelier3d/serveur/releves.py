@@ -156,6 +156,10 @@ class Releves:
             return
         kind, action, state = (rapport.get(k) for k in ("type", "action", "state"))
         instant = self.horloge()
+        if (kind == "print" and (action, state) in (("resume", "resumed"), ("start", "printing"))
+                and self.projet_erreur is not None and chiffre(data.get("taskid")) == self.projet_erreur
+                and self.machine.get("erreur_machine", {}).get("valeur", {}).get("tache")):
+            self.machine.pop("erreur_machine", None)
         impression = kind == "print" and action in ("update", "start") and state == "updated"
         if kind in ("tempature", "fan") or impression:
             self.temperatures(data, "cloud_mqtt", instant)

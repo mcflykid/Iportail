@@ -31,3 +31,18 @@ class ErreursMachine(unittest.TestCase):
         self.assertIn("erreur_machine", releves.machine)
         releves.cloud(entree, {"project": {"id": 8}})
         self.assertNotIn("erreur_machine", releves.machine)
+
+    def test_le_meme_code_apres_une_reprise_confirmee_cree_un_episode(self):
+        heure = "2026-11-30T16:00:00.000Z"
+        releves = Releves(lambda: heure)
+        releves.cloud({"device_status": 1, "is_printing": 2}, {"project": {"id": 7}})
+        releves.mqtt({"code": 10107, "data": {"taskid": 7}})
+        heure = "2026-11-30T16:01:00.000Z"
+        reprise = {"type": "print", "action": "resume", "state": "resumed", "data": {"taskid": 7}}
+        releves.mqtt({**reprise, "code": 500})
+        releves.mqtt({**reprise, "data": {"taskid": 8}})
+        self.assertIn("erreur_machine", releves.machine)
+        releves.mqtt(reprise)
+        self.assertNotIn("erreur_machine", releves.machine)
+        releves.mqtt({"code": 10107, "data": {"taskid": 7}})
+        self.assertEqual(releves.machine["erreur_machine"]["horodatage"], heure)

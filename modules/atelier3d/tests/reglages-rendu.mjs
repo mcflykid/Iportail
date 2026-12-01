@@ -38,6 +38,7 @@ try {
         await page.clock.setFixedTime(new Date(maintenant));
         const ecritures = [], erreurs = [];
         let compte = false, selection = null, certificats = null, tentatives = 0;
+        let dateAlerte = recent;
         page.on('pageerror', err => erreurs.push(err.message));
         await page.route('**/recette', route => route.fulfill({ contentType: 'text/html', body:
           '<!doctype html><html lang="fr"><meta name="viewport" content="width=device-width, initial-scale=1">' +
@@ -64,7 +65,7 @@ try {
             imprimantes: [{ id, nom: 'Kobra S1 · 1' }, { id: 'b'.repeat(32), nom: 'Kobra S1 · 2' }],
             imprimante: selection, machine: { buse_c: mesure(20, recent), plateau_c: mesure(19, ancien),
               ...(selection && { progression_pct: mesure(42, recent),
-                erreur_machine: { ...mesure({ code: 10107, tache: true }, recent), source: 'cloud_mqtt' } }),
+                erreur_machine: { ...mesure({ code: 10107, tache: true }, dateAlerte), source: 'cloud_mqtt' } }),
               impressions_total: mesure(0, recent), impressions_minutes: mesure(125, recent), filament_kg: mesure(.85, recent) },
             ace: { boitiers: [{ modele: 'ACE 2 Pro', mesures: {
               temperature_c: mesure(21, recent), humidite_pct: mesure(0, ancien),
@@ -193,6 +194,12 @@ try {
           page.waitForResponse(reponse => reponse.url().endsWith(base + 'etat')), activer(actualiserSuivi),
         ]);
         await alerte.waitFor({ state: 'hidden' });
+        dateAlerte = maintenant;
+        await Promise.all([
+          page.waitForResponse(reponse => reponse.url().endsWith(base + 'etat')), activer(actualiserSuivi),
+        ]);
+        await alerte.waitFor();
+        assert.equal(await alerte.locator('time').getAttribute('datetime'), maintenant);
         const ouvrirHistorique = page.getByRole('button', { name: 'Historique', exact: true });
         await activer(ouvrirHistorique);
         const historique = page.getByRole('region', { name: 'Historique des impressions' });

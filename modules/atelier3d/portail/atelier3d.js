@@ -234,8 +234,12 @@ export function ouvrirApp({ source, autorise }) {
   function afficherAlerte(mesure) {
     const code = mesure?.valeur?.code;
     const cle = Number.isInteger(code) && mesure.horodatage ? code + '/' + mesure.horodatage : null;
+    const focusDansAlerte = alerteMachine.contains(document.activeElement);
     alerteMachine.hidden = !cle || cle === alerteMasquee;
-    if (alerteMachine.hidden) return;
+    if (alerteMachine.hidden) {
+      if (focusDansAlerte) statut.focus();
+      return;
+    }
     if (cle !== alerteAffichee) {
       alerteAffichee = cle;
       const filament = code === 10107;
@@ -254,6 +258,7 @@ export function ouvrirApp({ source, autorise }) {
             href: filament ? 'https://wiki.anycubic.com/en/error-codes/10107-code/s1' : 'https://wiki.anycubic.com/en/error-codes',
             target: '_blank', rel: 'noopener noreferrer' }),
           masquer));
+      if (focusDansAlerte) masquer.focus();
     }
     provenanceAlerte.replaceChildren(...qualite(mesure));
   }
