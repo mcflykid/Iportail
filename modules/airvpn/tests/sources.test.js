@@ -99,7 +99,7 @@ test('plusieurs sessions sur une même IP ne désignent pas la session Gluetun',
   assert.equal(sessions.length, 2);
 });
 
-test('sans appareil épinglé, la session de la connexion Gluetun est suivie, sinon la première', async () => {
+test('sans appareil épinglé, la session de la connexion Gluetun est suivie, sinon la première si l’IP Gluetun est inconnue', async () => {
   const tablette = { ...session, device_name: 'Tablette Exemple', exit_ip: '198.51.100.9', server_name: 'Autre Démo' };
   const connecte = sources();
   connecte.reponses['/api/userinfo/'].sessions = [tablette, session];
@@ -108,10 +108,23 @@ test('sans appareil épinglé, la session de la connexion Gluetun est suivie, si
   assert.equal(suivie.sessionSuivie.appareil, 'Routeur Exemple');
   assert.deepEqual(suivie.sessions.map(s => s.appareil), ['Tablette Exemple']);
 
+  // Une IP Gluetun connue qu'aucune session ne porte prouve qu'aucune n'est celle de Gluetun.
   const sansCorrespondance = sources();
   sansCorrespondance.reponses['/api/userinfo/'].sessions = [tablette, session];
   sansCorrespondance.reponses['/v1/publicip/ip'] = { public_ip: '192.0.2.77' };
-  const premiere = await sansCorrespondance.lire();
+  const autreSortie = await sansCorrespondance.lire();
+  assert.equal(autreSortie.appareilSuivi, null);
+  assert.equal(autreSortie.sessionSuivie, null);
+  assert.equal(autreSortie.gluetun.serveur, null);
+  assert.equal(autreSortie.gluetun.depuis, null);
+  assert.equal(autreSortie.sessions.length, 2);
+
+  // IP Gluetun inconnue : la première session du compte est suivie.
+  const ipInconnue = sources();
+  ipInconnue.reponses['/api/userinfo/'].sessions = [tablette, session];
+  delete ipInconnue.reponses['/v1/publicip/ip'];
+  const premiere = await ipInconnue.lire();
+  assert.equal(premiere.gluetun.ipDisponible, false);
   assert.equal(premiere.appareilSuivi, 'Tablette Exemple');
   assert.equal(premiere.sessionSuivie.appareil, 'Tablette Exemple');
 

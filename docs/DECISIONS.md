@@ -108,4 +108,4 @@ Un courriel n’est pas signalé lorsque son domaine est réservé par les RFC 2
 
 ## AirVPN : session suivie
 
-Aucun nom d’appareil n’est codé en dur. Par défaut, la fenêtre suit la session AirVPN de la connexion Gluetun, reconnue à son IP de sortie, sinon la première session du compte. Plusieurs sessions sur la même IP de sortie restent ambiguës et aucune n’est désignée. Le réglage « Appareil suivi », vide par défaut, épingle un appareil précis ; il n’a alors pas de repli.
+Aucun nom d’appareil n’est codé en dur. Par défaut, la fenêtre suit la session AirVPN de la connexion Gluetun, reconnue à son IP de sortie. Si cette IP est inconnue, elle suit la première session du compte ; si elle est connue et qu’aucune session ne la porte, aucune session n’est suivie. Plusieurs sessions sur la même IP de sortie restent ambiguës et aucune n’est désignée. Le réglage « Appareil suivi », vide par défaut, épingle un appareil précis ; il n’a alors pas de repli.

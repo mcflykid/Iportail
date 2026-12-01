@@ -178,12 +178,13 @@ export function creerSourcesAirvpn({ env = {}, lireCle = () => undefined, lireCl
     const vpn = origine === origineCourante ? vpnObserve : null;
     const sessions = compteCourant?.sessions ?? [];
     // Un appareil épinglé dans les réglages désigne sa session. Sans épingle, la session suivie est celle
-    // de la connexion Gluetun (même IP de sortie), sinon la première. Plusieurs sessions sur cette IP restent ambiguës.
+    // de la connexion Gluetun (même IP de sortie). La première session ne sert de repli que si l'IP Gluetun est inconnue :
+    // une IP connue qu'aucune session ne porte exclut toutes les sessions. Plusieurs sessions sur cette IP restent ambiguës.
     const epingle = textePublic(lireAppareil()) || null;
     const candidates = epingle ? sessions.filter(session => session.appareil?.toLowerCase() === epingle.toLowerCase()) : sessions;
     const memeSortie = vpn?.ip ? candidates.filter(({ adresses: ips }) => ips.sortie === vpn.ip || ips.sortie6 === vpn.ip) : [];
     const session = epingle && candidates.length === 1 ? candidates[0] : memeSortie.length === 1 ? memeSortie[0]
-      : !epingle && !memeSortie.length ? candidates[0] ?? null : null;
+      : !epingle && !vpn?.ip ? candidates[0] ?? null : null;
     const appareilSuivi = epingle ?? session?.appareil ?? null;
     const projeter = ({ adresses: ips, ...donnees }) => ({
       ...donnees, adressesDisponibles: Object.values(ips).some(Boolean), ...(adresses && { adresses: ips }),
