@@ -811,6 +811,7 @@ class Suivi:
         if self.modification_cloud_en_cours or self.envoi_cloud_en_cours:
             return "occupee"
         self.modification_cloud_en_cours = True
+        limite = time.monotonic() + 48
         try:
             async with self.lock:
                 contexte = self.contexte_fichiers()
@@ -822,48 +823,71 @@ class Suivi:
                     async def lire(endpoint, **kwargs):
                         return await self.lire_cloud_bornee(lire_stockage, endpoint, **kwargs)
 
-                    async with asyncio.timeout(25):
+                    async with asyncio.timeout(min(25, limite - time.monotonic())):
                         if not await operation.verifier(lire):
                             return "rejetee"
-                        budget = self.client._cloud_request_budget
-                        await budget.acquire()
                 except Exception:
                     return "rejetee"
-                if contexte is not self.contexte_fichiers() or operation.expire <= time.monotonic():
-                    return "rejetee"
 
-                evenement = {"id": str(uuid4()), "action": operation.action + "-fichier",
-                             "date": int(time.time() * 1000), "resultat": "en_cours"}
-                try:
-                    await asyncio.to_thread(journal.noter, evenement)
-                except (ValueError, OSError):
-                    return "journal_indisponible"
-                resultat = "rejetee"
-                if contexte is self.contexte_fichiers() and operation.expire > time.monotonic():
-                    self.derniere_modification_cloud = time.monotonic()
-                    resultat = "incertaine"
-                    try:
-                        reponse = await modifier_stockage(self.entetes_pilotage(), operation.endpoint, operation.corps)
-                        donnees = objet(reponse).get("data")
-                        accuse = donnees == "" if operation.action == "supprimer" else donnees in (None, "", {}, [])
-                        if chiffre(objet(reponse).get("code")) == 1 and accuse:
-                            resultat = "acceptee"
-                    except AnycubicRateLimited as erreur:
-                        budget.defer(erreur.retry_after)
-                    except (aiohttp.ClientError, OSError, ValueError, TimeoutError):
-                        pass
-                    bibliotheque = contexte[1]
-                    bibliotheque.espace = bibliotheque.derniere_page = None
-                    bibliotheque.catalogue.refs_fichiers.clear()
-                    bibliotheque.catalogue.extensions.clear()
-                    bibliotheque.catalogue.medias.clear()
-                try:
-                    await asyncio.to_thread(journal.noter, {**evenement, "resultat": resultat})
-                except (ValueError, OSError):
-                    return "incertaine"
-                return resultat
+                resultats = []
+                for cible in operation.cibles:
+                    resultat = await self.modifier_fichier_cloud(operation, cible, journal, limite)
+                    resultats.append(resultat)
+                    if resultat != "acceptee":
+                        break
+                if len(operation.cibles) == 1:
+                    return resultats[0]
+                return resultats + ["non_envoyee"] * (len(operation.cibles) - len(resultats))
         finally:
             self.modification_cloud_en_cours = False
+
+    async def modifier_fichier_cloud(self, operation, cible, journal, limite):
+        contexte = operation.compte
+        expire = min(limite, operation.expire)
+        if contexte is not self.contexte_fichiers() or expire <= time.monotonic():
+            return "rejetee"
+        budget = self.client._cloud_request_budget
+        try:
+            async with asyncio.timeout(expire - time.monotonic()):
+                await budget.acquire()
+        except AnycubicRateLimited:
+            return "occupee"
+        except TimeoutError:
+            return "rejetee"
+        if contexte is not self.contexte_fichiers() or expire <= time.monotonic():
+            return "rejetee"
+
+        evenement = {"id": str(uuid4()), "action": operation.action + "-fichier",
+                     "date": int(time.time() * 1000), "resultat": "en_cours"}
+        try:
+            await asyncio.to_thread(journal.noter, evenement)
+        except (ValueError, OSError):
+            return "journal_indisponible"
+        resultat = "rejetee"
+        if contexte is self.contexte_fichiers() and expire > time.monotonic():
+            self.derniere_modification_cloud = time.monotonic()
+            resultat = "incertaine"
+            try:
+                async with asyncio.timeout(expire - time.monotonic()):
+                    reponse = await modifier_stockage(self.entetes_pilotage(), operation.endpoint, cible.corps)
+                donnees = objet(reponse).get("data")
+                accuse = donnees == "" if operation.action == "supprimer" else donnees in (None, "", {}, [])
+                if chiffre(objet(reponse).get("code")) == 1 and accuse:
+                    resultat = "acceptee"
+            except AnycubicRateLimited as erreur:
+                budget.defer(erreur.retry_after)
+            except (aiohttp.ClientError, OSError, ValueError, TimeoutError):
+                pass
+            bibliotheque = contexte[1]
+            bibliotheque.espace = bibliotheque.derniere_page = None
+            bibliotheque.catalogue.refs_fichiers.clear()
+            bibliotheque.catalogue.extensions.clear()
+            bibliotheque.catalogue.medias.clear()
+        try:
+            await asyncio.to_thread(journal.noter, {**evenement, "resultat": resultat})
+        except (ValueError, OSError):
+            return "incertaine" if resultat != "rejetee" else resultat
+        return resultat
 
     async def lire_apercu_fichier(self, reference):
         if self.apercu_en_cours:
@@ -1505,6 +1529,8 @@ async def application():
             if set(corps) not in ({"session", "jeton"}, {"session", "jeton", "saisie"}):
                 return web.json_response({"etat": "rejetee"}, status=400)
             resultat = await suivi.confirmer_modification_cloud(corps["session"], corps["jeton"], corps.get("saisie"), journal)
+            if isinstance(resultat, list):
+                return web.json_response({"etat": "lot", "resultats": resultat})
             return web.json_response({"etat": resultat})
 
         async def noter(req):

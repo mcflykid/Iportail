@@ -23,8 +23,14 @@ const GESTION_FICHIERS = new Map([
   ['fichiers-cloud/gestion/confirmer', null],
 ]);
 const ETATS_GESTION = new Set(['acceptee', 'rejetee', 'occupee', 'incertaine', 'journal_indisponible']);
+const ETATS_FICHIER_LOT = new Set([...ETATS_GESTION, 'non_envoyee']);
+const TAILLE_LOT_FICHIERS = 4;
 function referenceFichier(valeur) {
   return typeof valeur === 'string' && /^[a-f0-9]{32}$/.test(valeur);
+}
+function selectionFichiersAdmise(references) {
+  return Array.isArray(references) && references.length >= 2 && references.length <= TAILLE_LOT_FICHIERS &&
+    references.every(referenceFichier) && new Set(references).size === references.length;
 }
 const LIMITE_ENVOI = 100 * 1024 * 1024;
 const RESULTATS_ENVOI = new Set(['indexe', 'refuse', 'incertain', 'quota_indisponible']);
@@ -300,9 +306,13 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
     ecritures++;
     try {
       const corps = await lireJson(req, 1024);
+      const groupe = operations && corps && Object.hasOwn(corps, 'references');
       if (operations) {
         const champ = operations.get(corps?.action);
-        if (!corps || !referenceFichier(corps.reference) || champ === undefined ||
+        const selectionAdmise = groupe
+          ? corps.action !== 'renommer' && !Object.hasOwn(corps, 'reference') && selectionFichiersAdmise(corps.references)
+          : referenceFichier(corps?.reference);
+        if (!selectionAdmise || champ === undefined ||
             Object.keys(corps).length !== (champ ? 3 : 2) ||
             (champ === 'nom' && (typeof corps.nom !== 'string' || corps.nom.length > 200)) ||
             (champ === 'destination' && !referenceFichier(corps.destination))) return repondreErreur(res, 400);
@@ -312,17 +322,26 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
       const { statut, donnees } = await appeler(await connecter(), '/' + action, { ...corps, session }, 8192);
       if (statut !== 200) return repondreErreur(res, [400, 409].includes(statut) ? statut : 503);
       if (operations) {
-        const { jeton, fichier, nouveau_nom, destination } = donnees;
-        if (!referenceFichier(jeton) || typeof fichier !== 'string' || fichier.length > 512) {
+        const { jeton, fichier, fichiers, nouveau_nom, destination } = donnees;
+        const noms = groupe ? fichiers : [fichier];
+        if (!referenceFichier(jeton) || !Array.isArray(noms) ||
+            noms.length !== (groupe ? corps.references.length : 1) ||
+            !noms.every(nom => typeof nom === 'string' && nom.length > 0 && nom.length <= 512)) {
           return repondreErreur(res, 503);
         }
-        const plan = { jeton, fichier, action: corps.action };
+        const plan = { jeton, action: corps.action, ...(groupe ? { fichiers } : { fichier }) };
         if (corps.action === 'renommer' && typeof nouveau_nom === 'string' && nouveau_nom.length <= 512) {
           plan.nouveau_nom = nouveau_nom;
         } else if (corps.action === 'deplacer' && typeof destination === 'string' && destination.length <= 4200) {
           plan.destination = destination;
         }
         return repondreJson(res, 200, plan, cache);
+      }
+      if (donnees.etat === 'lot') {
+        const { resultats } = donnees;
+        if (!Array.isArray(resultats) || resultats.length < 2 || resultats.length > TAILLE_LOT_FICHIERS ||
+            !resultats.every(etat => ETATS_FICHIER_LOT.has(etat))) return repondreErreur(res, 503);
+        return repondreJson(res, 200, { etat: 'lot', resultats }, cache);
       }
       if (!ETATS_GESTION.has(donnees.etat)) return repondreErreur(res, 503);
       return repondreJson(res, 200, { etat: donnees.etat }, cache);

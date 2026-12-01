@@ -78,6 +78,21 @@ body.sombre .atelier3d-fenetre, body.sombre .atelier3d-confirmation {
 }
 .atelier3d-gestion-champ input { inline-size: 100%; }
 .atelier3d-gestion-fichier p { overflow-wrap: anywhere; }
+.atelier3d-noms-selection { padding-inline-start: 1.35rem; margin-block: .65rem 1rem; overflow-wrap: anywhere; }
+.atelier3d-selection-cloud { align-items: center; }
+.atelier3d-selection-cloud button { min-block-size: var(--cible-tactile, 44px); }
+.atelier3d-selection-cloud [hidden], .atelier3d-actions-fichier[hidden] { display: none; }
+.atelier3d-contenu .atelier3d-selection-fichier { display: flex; align-items: center; gap: .55rem; overflow-wrap: anywhere; }
+.atelier3d-selection-fichier:has(input:not([hidden])) { min-block-size: var(--cible-tactile, 44px); }
+.atelier3d-contenu .atelier3d-selection-fichier input {
+  accent-color: var(--atelier3d-accent);
+  inline-size: 1.2rem;
+  block-size: 1.2rem;
+  min-block-size: 0;
+  margin: 0;
+  padding: 0;
+  flex: none;
+}
 .atelier3d-confirmation-plateau {
   display: flex;
   align-items: center;
