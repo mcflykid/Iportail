@@ -136,7 +136,7 @@ test('socket macOS et reconnexion sans imprimante ni transmission de son ancienn
         return res.end(JSON.stringify({ etat: 'disponible', impressions: [], suite: false }));
       }
       if (req.url === '/apercu-impression?ref=' + 'a'.repeat(32)) {
-        return res.end(JSON.stringify({ png: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLttAAAAABJRU5ErkJggg==' }));
+        return res.end(JSON.stringify({ png: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC' }));
       }
       if (req.url === '/historique/detail?ref=' + 'a'.repeat(32)) {
         return res.end(JSON.stringify({ etat: 'disponible', fiche: { nom: 'Cube fictif', grammes: 0 } }));

@@ -27,7 +27,7 @@ const dossierExemple = 'e'.repeat(32);
 const miniature = 'f'.repeat(32);
 const prochaineMiniature = '7'.repeat(32);
 const ficheCube = '3'.repeat(32), ficheArretee = '4'.repeat(32);
-const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLttAAAAABJRU5ErkJggg==', 'base64');
+const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC', 'base64');
 const fichierActif = '<Cube>' + 'NomTrèsLong'.repeat(9) + '.gcode';
 const base = '/admin/api/prive/atelier3d/';
 const captures = process.env.CEZ_ARTIFACTS_DIR && join(process.env.CEZ_ARTIFACTS_DIR, 'shots');
@@ -589,7 +589,8 @@ try {
         await detailCube.getByText('Durée estimée', { exact: true }).waitFor();
         const miniatureCube = detailCube.getByRole('img', { name: 'Aperçu du fichier d’impression' });
         await miniatureCube.waitFor();
-        await page.waitForFunction(() => document.querySelector('.atelier3d-fiche-historique img')?.naturalWidth === 1);
+        await miniatureCube.evaluate(image => image.decode());
+        assert.equal(await miniatureCube.evaluate(image => image.naturalWidth), 1);
         assert.equal(await detailCube.getByRole('button', { name: 'Fermer' }).evaluate(n => n === document.activeElement), true);
         if (captures) await page.screenshot({path: join(captures, 'fiche-' + (process.env.MOTEUR ?? 'chromium') +
           '-' + width + '-' + theme + '.png')});

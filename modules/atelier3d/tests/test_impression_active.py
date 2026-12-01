@@ -53,7 +53,7 @@ class ImpressionActive(unittest.IsolatedAsyncioTestCase):
                 for bloc in self.morceaux:
                     yield bloc
 
-        png = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLttAAAAABJRU5ErkJggg==")
+        png = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC")
         rep = SimpleNamespace(status=200, content_type="image/png", content=Contenu([png]))
         self.assertEqual(await lire_png(rep), png)
         for etat, mime, morceaux in [(302, "image/png", [png]), (200, "image/svg+xml", [png]),
