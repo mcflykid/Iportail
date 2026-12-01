@@ -1,0 +1,30 @@
+name: Proposer une amélioration
+description: Expliquer un besoin et décrire le résultat souhaité.
+labels: ["amélioration", "priorité normale"]
+body:
+  - type: markdown
+    attributes:
+      value: Utilisez uniquement des exemples fictifs, sans données personnelles ni secrets.
+  - type: textarea
+    id: besoin
+    attributes:
+      label: Besoin
+      description: Que cherchez-vous à faire et dans quelle application ou quel écran ?
+    validations:
+      required: true
+  - type: textarea
+    id: proposition
+    attributes:
+      label: Amélioration souhaitée
+    validations:
+      required: true
+  - type: textarea
+    id: verification
+    attributes:
+      label: Comment vérifier que le besoin est satisfait
+    validations:
+      required: true
+  - type: input
+    id: liens
+    attributes:
+      label: Issues liées, si connues
