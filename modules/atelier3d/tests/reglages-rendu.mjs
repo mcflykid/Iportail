@@ -63,7 +63,8 @@ try {
             derniere_actualisation: recent, derniere_lecture: maintenant, relecture_s: 30,
             imprimantes: [{ id, nom: 'Kobra S1 · 1' }, { id: 'b'.repeat(32), nom: 'Kobra S1 · 2' }],
             imprimante: selection, machine: { buse_c: mesure(20, recent), plateau_c: mesure(19, ancien),
-              ...(selection && { progression_pct: mesure(42, recent) }),
+              ...(selection && { progression_pct: mesure(42, recent),
+                erreur_machine: { ...mesure({ code: 10107, tache: true }, recent), source: 'cloud_mqtt' } }),
               impressions_total: mesure(0, recent), impressions_minutes: mesure(125, recent), filament_kg: mesure(.85, recent) },
             ace: { boitiers: [{ modele: 'ACE 2 Pro', mesures: {
               temperature_c: mesure(21, recent), humidite_pct: mesure(0, ancien),
@@ -177,6 +178,21 @@ try {
         await stats.getByText('0', { exact: true }).waitFor();
         await stats.getByText('2 h 5 min', { exact: true }).waitFor();
         await stats.getByText('850 g', { exact: true }).waitFor();
+        const alerte = page.getByRole('region', { name: 'Erreur machine' });
+        await alerte.getByText('Problème de filament signalé. Code 10107').waitFor();
+        await alerte.getByText('Signalée pendant l’impression suivie.').waitFor();
+        assert.equal(await alerte.getByRole('link').getAttribute('href'),
+          'https://wiki.anycubic.com/en/error-codes/10107-code/s1');
+        const masquer = alerte.getByRole('button', { name: 'Masquer cet épisode' });
+        if (width < 1000) await masquer.tap();
+        else await masquer.press('Enter');
+        await alerte.waitFor({ state: 'hidden' });
+        const actualiserSuivi = page.getByRole('button', { name: 'Actualiser', exact: true });
+        assert.equal(await actualiserSuivi.evaluate(n => n === document.activeElement), true);
+        await Promise.all([
+          page.waitForResponse(reponse => reponse.url().endsWith(base + 'etat')), activer(actualiserSuivi),
+        ]);
+        await alerte.waitFor({ state: 'hidden' });
         const ouvrirHistorique = page.getByRole('button', { name: 'Historique', exact: true });
         await activer(ouvrirHistorique);
         const historique = page.getByRole('region', { name: 'Historique des impressions' });

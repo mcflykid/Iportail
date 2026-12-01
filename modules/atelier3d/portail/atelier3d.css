@@ -208,3 +208,15 @@ body dialog.atelier3d-fenetre.fenetre-portail[open] {
   scrollbar-gutter: stable;
 }
 .atelier3d-fenetre > .trait-accueil-repli { position: absolute; inset-block-end: 0; }
+
+
+.atelier3d-alerte-machine { margin-block-end: 1rem; }
+.atelier3d-alerte-machine h2 { font-size: 1.15rem; }
+.atelier3d-alerte-machine p { margin-block: .4rem; }
+.atelier3d-alerte-machine .atelier3d-actions { align-items: center; }
+.atelier3d-alerte-machine a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 2.75rem;
+  color: var(--atelier3d-accent);
+}

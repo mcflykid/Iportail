@@ -5,6 +5,8 @@ from datetime import datetime, timezone
 
 from ace_telemetry import ace2_pro_telemetry
 
+CODES_IGNORES = {10347, 10348, 10349, 10502, 11401, 11402}
+
 MODELES_KOBRA = {"kobra s1", "kobra s1 combo"}
 MODELES_ACE = {"ace pro": "ACE Pro", "ace 2 pro": "ACE 2 Pro"}
 
@@ -65,6 +67,7 @@ def slots(ligne, modele):
 class Releves:
     def __init__(self, horloge=date):
         self.horloge = horloge
+        self.projet_erreur = None
         self.machine = {}
         self.ace = {}
         self.inventaire = "inventaire_inconnu"
@@ -79,6 +82,26 @@ class Releves:
         self.noter(self.machine, source, instant,
                    buse_c=borne(data.get("curr_nozzle_temp"), -40, 500),
                    plateau_c=borne(data.get("curr_hotbed_temp"), -40, 200))
+
+    def suivre_erreurs(self, statut, projet):
+        if statut in ("en_cours", "en_pause") and not projet:
+            return  # Un rapport catalogue sans projet ne change pas la tâche connue.
+        reference = chiffre(projet.get("id", projet.get("taskid")))
+        courant = reference if statut in ("en_cours", "en_pause") and reference and reference > 0 else None
+        if courant != self.projet_erreur and self.machine.get("erreur_machine", {}).get("valeur", {}).get("tache"):
+            self.machine.pop("erreur_machine", None)
+        self.projet_erreur = courant
+
+    def observer_erreur(self, rapport):
+        code = chiffre(rapport.get("code"))
+        if code is None or not 10000 <= code <= 19999 or code in CODES_IGNORES:
+            return
+        reference = chiffre(objet(rapport.get("data")).get("taskid"))
+        if reference and reference > 0 and reference != self.projet_erreur:
+            return  # Un ancien rapport ne doit pas recouvrir l’erreur de la tâche actuelle.
+        valeur = {"code": code, "tache": reference is not None and reference == self.projet_erreur}
+        if self.machine.get("erreur_machine", {}).get("valeur") != valeur:
+            self.noter(self.machine, "cloud_mqtt", self.horloge(), erreur_machine=valeur)
 
     def noter_ace(self, i, ligne, source, instant, firmware=None):
         box = self.ace.setdefault(i, {"modele": None, "mesures": {}})
@@ -98,6 +121,7 @@ class Releves:
             "hors_ligne" if etat == 0 else None)
         if statut == "en_cours" and chiffre(projet.get("pause")) == 1:
             statut = "en_pause"
+        self.suivre_erreurs(statut, projet)
         if not statut:
             self.machine.pop("statut", None)
         if statut not in ("en_cours", "en_pause"):
@@ -126,6 +150,7 @@ class Releves:
             self.ace.clear()
 
     def mqtt(self, rapport):
+        self.observer_erreur(rapport)
         data = rapport.get("data")
         if rapport.get("code") not in (None, 0, 200) or not isinstance(data, dict):
             return
