@@ -53,8 +53,6 @@ body.sombre .app-source-fenetre[data-app-horloge] {
 .horloge-cadran .aiguille-minutes { stroke-width: 5; }
 .horloge-cadran .aiguille-secondes { stroke: var(--accent); stroke-width: 2; }
 .horloge-cadran .cadran-centre { fill: var(--accent); }
-/* Les listes reposent sur le fond de la fenêtre : seules les cartes de ville ont une surface. */
-.app-source-fenetre[data-app-horloge] .horloge-liste { background: none; }
 /* Tablette et bureau : cadran et heure locale à gauche, villes à droite, un seul écran. */
 @container app-source (min-width: 700px) {
   .horloge-disposition { grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); align-items: start; gap: 18px; }

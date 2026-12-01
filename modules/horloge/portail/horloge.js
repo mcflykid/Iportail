@@ -71,7 +71,7 @@ export function ouvrirApp({ source, autorise = () => true, maintenant = () => ne
     el('div', { classe: 'horloge-disposition' },
       el('section', { classe: 'horloge-principale', 'aria-label': 'Heure locale' }, aiguilles.noeud,
         el('ul', { classe: 'horloge-liste' }, local.ligne)),
-      autres.length ? el('ul', { classe: 'horloge-liste horloge-villes', 'aria-label': 'Heure dans les villes configurées' }, ...autres.map((l) => l.ligne)) : null),
+      autres.length ? el('ul', { classe: 'horloge-liste horloge-autres', 'aria-label': 'Heure dans les villes configurées' }, ...autres.map((l) => l.ligne)) : null),
     note,
     el('p', { classe: 'horloge-legende', texte: `Frises : les 24 heures de ${villeReference}, clair pour le jour (6 h–20 h) dans chaque ville ; le repère marque l’heure actuelle.` }));
   const dialogue = el('dialog', { classe: 'app-source-fenetre', 'data-app-horloge': '', 'aria-label': 'Horloge' },
