@@ -2,6 +2,7 @@ import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
 import { el, jsonGet } from '/app/dom.js';
 import { api } from '/app/connexion.js';
 import { carteThermique } from './thermique.js';
+import { creerTendances } from './tendances.js';
 import { PLAGE_PAR_DEFAUT, PLAGES_HISTORIQUE, rechercherHistorique, TAILLE_PAGE } from './historique.js';
 
 const RACINE = '/admin/api/prive/atelier3d/';
@@ -219,13 +220,13 @@ function carteVentilation(mesures = {}) {
     el('h2', { id: 'atelier3d-ventilation', texte: 'Ventilation et vitesse' }), el('dl', {}, lignes));
 }
 
-function carteStatistiques(mesures = {}) {
+function carteStatistiques(mesures = {}, action) {
   return el('section', { classe: 'atelier3d-carte atelier3d-statistiques', 'aria-labelledby': 'atelier3d-stats' },
     el('h2', { id: 'atelier3d-stats', texte: 'Statistiques de la Kobra' }),
     el('dl', {},
       ligne('Impressions', mesures.impressions_total, v => nombre(v, '')),
       ligne('Temps d’impression', mesures.impressions_minutes, duree),
-      ligne('Filament utilisé', mesures.filament_kg, v => v < 1 ? nombre(v * 1000, ' g') : nombre(v, ' kg'))));
+      ligne('Filament utilisé', mesures.filament_kg, v => v < 1 ? nombre(v * 1000, ' g') : nombre(v, ' kg'))), action);
 }
 
 function carteAce(ace = {}) {
@@ -426,7 +427,8 @@ export function ouvrirApp({ source, autorise }) {
       section('Certificats MQTT', etatCertificats, boutonCertificats)));
   const corps = el('div', { classe: 'atelier3d-contenu' }, suivi, historique, fichiers, reglages);
   dialogue.append(barre, corps);
-  document.body.append(dialogue, confirmation, dialogueFiche);
+  const tendances = creerTendances(RACINE, () => visible && autorise() && dernier?.imprimante, nombre, duree);
+  document.body.append(dialogue, confirmation, dialogueFiche, tendances.dialogue);
 
   function montrer(vue) {
     const origine = !reglages.hidden ? boutonReglages : !fichiers.hidden ? boutonFichiers : boutonHistorique;
@@ -434,6 +436,7 @@ export function ouvrirApp({ source, autorise }) {
     historique.hidden = vue !== historique;
     fichiers.hidden = vue !== fichiers;
     suivi.hidden = vue !== suivi;
+    if (suivi.hidden) tendances.fermer();
     retourSuivi.hidden = !suivi.hidden;
     boutonReglages.hidden = boutonHistorique.hidden = boutonFichiers.hidden = actualiserSuivi.hidden = suivi.hidden;
     corps.scrollTop = 0;
@@ -500,13 +503,15 @@ export function ouvrirApp({ source, autorise }) {
 
   const afficher = (machine, ace, nom, temperatures, archive, chronologie, apercu) => {
     const focusAce = pilotageAce.contains(document.activeElement) ? document.activeElement : null;
+    const focusTendances = tendances.bouton === document.activeElement;
     const carteBoitiers = carteAce(ace);
     carteBoitiers.append(pilotageAce);
     const cartes = [carteMachine(machine, nom), carteBoitiers, carteImpressionActive(machine, chronologie, apercu, archive),
       carteVentilation(machine),
-      carteThermique(temperatures, archive), carteStatistiques(machine)];
+      carteThermique(temperatures, archive), carteStatistiques(machine, dernier?.imprimante ? tendances.bouton : null)];
     grille.replaceChildren(...cartes.filter(Boolean));
     if (focusAce) focusAce.focus({ preventScroll: true });
+    if (focusTendances) tendances.bouton.focus({ preventScroll: true });
     afficherAlerte(machine?.erreur_machine);
   };
   const messageCloud = message => {
@@ -1176,6 +1181,7 @@ export function ouvrirApp({ source, autorise }) {
       actualiserCommandes(resultat);
       afficherReglages(resultat);
       if (selectionChangee) {
+        tendances.fermer();
         fermerDetail();
         reinitialiserRecherche();
         void chargerHistorique(1);
@@ -1220,6 +1226,7 @@ export function ouvrirApp({ source, autorise }) {
     if (resultat.ok) {
       if (action === 'compte') email.value = '';
       dernier = null;
+      tendances.fermer();
       actualisation.textContent = 'Aucune actualisation Cloud';
       grille.replaceChildren();
       messageCloud('Lecture du Cloud Anycubic…');
@@ -1251,6 +1258,7 @@ export function ouvrirApp({ source, autorise }) {
       visible = affichee;
       if (!visible) {
         if (confirmation.open) confirmation.close('annuler');
+        tendances.fermer();
         fermerDetail();
         requete?.abort();
         requeteHistorique?.abort();
@@ -1269,6 +1277,8 @@ export function ouvrirApp({ source, autorise }) {
     confirmation.remove();
     fermerDetail();
     dialogueFiche.remove();
+    tendances.fermer();
+    tendances.dialogue.remove();
     requeteHistorique?.abort();
     requeteFichiers?.abort();
     clearInterval(minuterie);

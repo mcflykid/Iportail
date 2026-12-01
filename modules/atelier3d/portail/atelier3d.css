@@ -336,3 +336,43 @@ body dialog.atelier3d-fenetre.fenetre-portail[open] {
   vector-effect: non-scaling-stroke;
 }
 .atelier3d-trace-thermique[data-consigne] { stroke-dasharray: 4 5; }
+
+.atelier3d-statistiques > button { margin-block-start: .75rem; }
+.atelier3d-tendances {
+  inline-size: min(36rem, calc(100% - 1.5rem));
+  max-block-size: calc(100% - 2rem);
+}
+.atelier3d-tendances header {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+  gap: .5rem .75rem;
+  margin-block-end: .75rem;
+}
+.atelier3d-tendances header h2 { margin: 0; }
+.atelier3d-tendances header label {
+  grid-column: 1 / -1;
+  justify-self: start;
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+  min-block-size: max(2.75rem, var(--cible-tactile, 44px));
+}
+.atelier3d-tendances select {
+  block-size: max(2.75rem, var(--cible-tactile, 44px));
+  border: 1px solid var(--ios-filet, GrayText);
+  border-radius: .55rem;
+  padding-inline: .5rem;
+  background: var(--ios-groupe, Canvas);
+  color: inherit;
+  font: inherit;
+}
+.atelier3d-tendances [role="status"]:empty { display: none; }
+.atelier3d-tendances table { inline-size: 100%; border-collapse: collapse; margin-block: .75rem 1rem; }
+.atelier3d-tendances caption { text-align: start; font-weight: 650; margin-block-end: .4rem; }
+.atelier3d-tendances :is(th, td) {
+  padding: .5rem .35rem;
+  border-block-end: 1px solid var(--ios-filet, GrayText);
+  text-align: start;
+}
+.atelier3d-tendances tbody th { font-weight: 500; }

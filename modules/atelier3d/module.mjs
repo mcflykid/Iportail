@@ -11,7 +11,7 @@ import { ACTIONS_FILAMENT, ACTIONS_SECHAGE, ControleCommandes, emplacementAdmis,
 import { decrireReleve, FRAICHEUR_S } from './qualite.mjs';
 
 const PRE = '/admin/api/prive/atelier3d/';
-const LECTURES = new Set(['etat', 'historique', 'historique/detail', 'fichiers-cloud', 'apercu-impression', 'commandes/journal'].map(action => PRE + action));
+const LECTURES = new Set(['etat', 'historique', 'historique/detail', 'tendances', 'fichiers-cloud', 'apercu-impression', 'commandes/journal'].map(action => PRE + action));
 const PREPARATIONS = new Map([
   ['commandes/pause/preparer', 'pause'],
   ['commandes/reprise/preparer', 'reprise'],
@@ -249,6 +249,12 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
         if (url.searchParams.size !== 2 || !/^(?:[1-9]\d{0,2}|1000)$/.test(page ?? '') ||
             !/^[a-f0-9]{32}$/.test(imprimante ?? '')) return repondreErreur(res, 400);
         chemin += '?' + new URLSearchParams({ page, imprimante });
+      } else if (action === 'tendances') {
+        const jours = url.searchParams.get('jours');
+        const imprimante = url.searchParams.get('imprimante');
+        if (url.searchParams.size !== 2 || !['7', '30'].includes(jours) ||
+            !/^[a-f0-9]{32}$/.test(imprimante ?? '')) return repondreErreur(res, 400);
+        chemin += '?' + new URLSearchParams({ jours, imprimante });
       } else if (action === 'fichiers-cloud') {
         const page = url.searchParams.get('page');
         const dossier = url.searchParams.get('dossier');
@@ -324,7 +330,7 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
           return repondreJson(res, statut, { ok: statut === 200 }, cache);
         }
         if (statut !== 200) throw new Error('Lecteur indisponible');
-        if (['historique', 'historique/detail', 'fichiers-cloud'].includes(action)) return repondreJson(res, 200, donnees, cache);
+        if (['historique', 'historique/detail', 'tendances', 'fichiers-cloud'].includes(action)) return repondreJson(res, 200, donnees, cache);
         return repondreJson(res, 200, {
           ...qualifierEtat(donnees), version: versionPortail, commandes_actives: commandesActives,
         }, cache);
