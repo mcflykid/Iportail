@@ -26,6 +26,43 @@ DETAIL = {"id": 21, "parameter": {"curr_nozzle_temp": 21},
 
 
 class Projection(unittest.TestCase):
+    def test_suivi_couches_et_temps_par_tache(self):
+        releves = Releves(lambda: INSTANT)
+        actif = {**KOBRA, "is_printing": 2}
+
+        def detail(**projet):
+            releves.cloud(actif, {"project": projet})
+
+        def mqtt(action, etat, **donnees):
+            releves.mqtt({"type": "print", "action": action, "state": etat, "data": donnees})
+
+        def valeurs():
+            return {cle: releves.machine[cle]["valeur"] for cle in
+                    ("temps_restant_min", "couche_actuelle", "couches_total") if cle in releves.machine}
+
+        detail(id=10, taskid=20, remain_time="25", settings='{"curr_layer":"9","total_layers":24}')
+        mqtt("update", "updated", taskid=20, curr_layer=22)
+        self.assertEqual(valeurs(), {"temps_restant_min": 25, "couche_actuelle": 9, "couches_total": 24})
+        mqtt("update", "updated", taskid="10", remain_time=0, curr_layer=10)
+        self.assertEqual(valeurs(), {"temps_restant_min": 0, "couche_actuelle": 10, "couches_total": 24})
+        self.assertEqual(releves.machine["couche_actuelle"]["source"], "cloud_mqtt")
+        releves.horloge = lambda: "2026-11-30T16:00:10.000Z"
+        detail(id=10, taskid=20, remain_time=25, settings={"curr_layer": 9})
+        self.assertEqual(valeurs(), {"temps_restant_min": 0, "couche_actuelle": 10, "couches_total": 24})
+        mqtt("update", "updated", taskid=10, remain_time=-1, curr_layer=25)
+        self.assertEqual(releves.machine["couche_actuelle"]["horodatage"], INSTANT)
+        mqtt("start", "finished", taskid=99)
+        self.assertEqual(valeurs()["couche_actuelle"], 10)
+        mqtt("start", "finished", taskid=10)
+        mqtt("update", "updated", taskid=10, remain_time=12, curr_layer=18)
+        detail(id=10, taskid=20, remain_time=2, settings={"curr_layer": 23, "total_layers": 24})
+        self.assertEqual(valeurs(), {})
+        detail(taskid=11, remain_time=-1, settings={"curr_layer": 0, "total_layers": 8})
+        mqtt("update", "updated", taskid=10, remain_time=10)
+        self.assertEqual(valeurs(), {"couche_actuelle": 0, "couches_total": 8})
+        releves.cloud(KOBRA, {})
+        self.assertEqual(valeurs(), {})
+
     def test_compteurs_cumules_distincts_des_valeurs_absentes(self):
         self.assertEqual(compteurs({"print_count": "0", "print_totaltime": "12hour15min",
                                     "material_used": "850 g"}),

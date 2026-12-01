@@ -91,7 +91,10 @@ function carteMachine(mesures = {}, nom = 'Kobra S1') {
       ligne('Buse', mesures.buse_c, v => nombre(v, ' °C')),
       ligne('Plateau', mesures.plateau_c, v => nombre(v, ' °C')),
       progression ? ligne('Progression', progression, v => nombre(v, ' %'),
-        jauge('progress', progression.valeur, 'Progression de l’impression')) : null));
+        jauge('progress', progression.valeur, 'Progression de l’impression')) : null,
+      mesures.temps_restant_min && ligne('Temps restant estimé', mesures.temps_restant_min, duree),
+      mesures.couche_actuelle && ligne('Couche actuelle', mesures.couche_actuelle, v => nombre(v, '')),
+      mesures.couches_total && ligne('Nombre de couches', mesures.couches_total, v => nombre(v, ''))));
 }
 
 function carteStatistiques(mesures = {}) {

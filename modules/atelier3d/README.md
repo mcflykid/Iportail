@@ -32,7 +32,7 @@ Pour désactiver l’application, ajouter `atelier3d` à `MODULES_DESACTIVES`. P
 
 | Fonction historique | Dans cette version |
 | --- | --- |
-| Résumé et état de l’imprimante | Kobra S1 sélectionnée, état, buse, plateau et jauge de progression si transmise. Une source limitée au catalogue est signalée. |
+| Résumé et état de l’imprimante | Kobra S1 sélectionnée, état, buse et plateau. Pendant une impression, le résumé affiche la progression, le temps restant estimé et les couches lorsqu’Anycubic les communique. Une source limitée au catalogue est signalée. |
 | ACE et filaments | Boîtiers distincts, identification par modèle connu, température, humidité, emplacements et quantité ACE 2 Pro si qualifiée. |
 | Association du compte | Dans l’Atelier privé, avec réutilisation du compte historique et renouvellement côté serveur. |
 | Parc et mur | Sélection d’une Kobra S1 parmi les modèles compatibles du catalogue, dans les Réglages. |

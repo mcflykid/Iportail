@@ -63,7 +63,10 @@ try {
             derniere_actualisation: recent, derniere_lecture: maintenant, relecture_s: 30,
             imprimantes: [{ id, nom: 'Kobra S1 · 1' }, { id: 'b'.repeat(32), nom: 'Kobra S1 · 2' }],
             imprimante: selection, machine: { buse_c: mesure(20, recent), plateau_c: mesure(19, ancien),
-              ...(selection && { progression_pct: mesure(42, recent) }),
+              ...(selection && { progression_pct: mesure(42, recent),
+                temps_restant_min: mesure(0, recent),
+                couche_actuelle: { ...mesure(42, recent), source: 'cloud_mqtt' },
+                couches_total: mesure(100, recent) }),
               impressions_total: mesure(0, recent), impressions_minutes: mesure(125, recent), filament_kg: mesure(.85, recent) },
             ace: { boitiers: [{ modele: 'ACE 2 Pro', mesures: {
               temperature_c: mesure(21, recent), humidite_pct: mesure(0, ancien),
@@ -173,6 +176,17 @@ try {
         assert.equal(await bouton.evaluate(n => n === document.activeElement), true);
         const stats = suivi.getByRole('region', { name: 'Statistiques de la Kobra' });
         assert.equal(await suivi.getByRole('progressbar', { name: 'Progression de l’impression' }).getAttribute('value'), '42');
+        for (const [libelle, valeur] of [
+          ['Temps restant estimé', '0 min'], ['Couche actuelle', '42'], ['Nombre de couches', '100'],
+        ]) {
+          const ligne = suivi.getByText(libelle, { exact: true }).locator('..');
+          await ligne.getByText(valeur, { exact: true }).waitFor();
+          assert.equal(await ligne.locator('time').getAttribute('datetime'), recent);
+          assert.equal(await ligne.evaluate(n => n.scrollWidth <= n.clientWidth), true);
+        }
+        await suivi.getByText('Couche actuelle', { exact: true }).locator('..')
+          .getByText(/Télémétrie MQTT/).waitFor();
+        if (captures) await page.screenshot({ path: join(captures, `suivi-${width}-${theme}.png`) });
         assert.equal(await suivi.locator('meter[aria-label="Filament restant, emplacement 1"]').getAttribute('value'), '0');
         await stats.getByText('0', { exact: true }).waitFor();
         await stats.getByText('2 h 5 min', { exact: true }).waitFor();
