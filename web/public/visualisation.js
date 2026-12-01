@@ -16,10 +16,12 @@ const fr = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
 const valeurTexte = (v, unite) => (nombre(v) ? fr.format(v) + (unite ? ' ' + unite : '') : '—');
 const NIVEAUX = { ok: ['✓', 'ok'], attention: ['!', 'attention'], critique: ['×', 'critique'], neutre: ['•', 'neutre'] };
 
-// Niveau d’un ratio selon des seuils facultatifs { attention, critique } (de 0 à 1).
+// Niveau d’un ratio selon des seuils facultatifs { attention, critique } (de 0 à 1). Par défaut, plus c’est haut, plus c’est grave
+// (occupation d’un volume) ; avec sens: 'bas', plus c’est bas, plus c’est grave (encre restante d’une cartouche).
 export function niveauRatio(ratio, seuils = {}) {
-  if (nombre(seuils.critique) && ratio >= seuils.critique) return 'critique';
-  if (nombre(seuils.attention) && ratio >= seuils.attention) return 'attention';
+  const atteint = (seuil) => nombre(seuil) && (seuils.sens === 'bas' ? ratio <= seuil : ratio >= seuil);
+  if (atteint(seuils.critique)) return 'critique';
+  if (atteint(seuils.attention)) return 'attention';
   return 'normal';
 }
 
