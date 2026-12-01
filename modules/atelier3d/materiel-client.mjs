@@ -5,17 +5,16 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cheminsDonnees } from '../../server/chemins-donnees.js';
 import { CERTIFICATS_MQTT, LIMITE_FICHIER_MATERIEL, LIMITE_MATERIEL_ATELIER3D, emballerMateriel,
-  empreinteMateriel, lireFichierMateriel, validerMaterielAtelier3d } from '../../server/prive/coffre-materiel-atelier3d.js';
+  montageMaterielExterne, lireFichierMateriel, validerMaterielAtelier3d } from '../../server/prive/coffre-materiel-atelier3d.js';
 
 const preparateur = fileURLToPath(new URL('./outils/preparer-materiel-client.py', import.meta.url));
 export const DROITS_MATERIEL_HISTORIQUE = 'droits_dossier';
 
 export function cheminsMateriel(dossierDonnees, env) {
   const chemins = cheminsDonnees(dossierDonnees);
-  const montage = (fourni, gere) => fourni && resolve(fourni) !== resolve(gere) ? fourni : null;
   return { ...chemins, racineMateriel: resolve(dossierDonnees),
-    clientMonte: montage(env.ANYCUBIC_CLIENT_FILE, chemins.atelierClient),
-    mqttMonte: montage(env.ANYCUBIC_MQTT_DIR, chemins.atelierMqtt) };
+    clientMonte: montageMaterielExterne(env.ANYCUBIC_CLIENT_FILE, chemins.atelierClient),
+    mqttMonte: montageMaterielExterne(env.ANYCUBIC_MQTT_DIR, chemins.atelierMqtt) };
 }
 
 function lireDossier(dossier) {

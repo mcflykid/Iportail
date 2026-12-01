@@ -51,6 +51,11 @@ Pour un connecteur personnalisé, autorisez l’origine exacte de son accès et,
 
 Si l’Atelier 3D possède encore d’anciennes fiches de filament, démarrez-le avant l’export pour qu’il reprenne leurs réglages. Sur le volume neuf, ces réglages sont conservés dans le coffre même si l’Atelier reste désactivé. Les photos se rétablissent avec la sauvegarde du volume.
 
+
+L’archive utilise scrypt avec un sel aléatoire et AES-256-GCM. Elle transporte les entrées utilisables déjà enregistrées dans le coffre, indépendamment de la clé de l’installation d’origine. Les alias Lumières repris dans le coffre sont inclus. Les comptes du portail, l’historique, les médias et les réglages qui résident encore hors du coffre se reprennent selon le [guide du volume](sauvegarde-volume.md).
+
+Si le coffre contient le profil client ou le lot de certificats et la clé MQTT de l’Atelier 3D, l’export produit une archive v2. Utilisez une image Iportail compatible v2 pour la restaurer. Les exports sans ce matériel restent en v1 et les archives v1 restent lisibles. Vous pouvez importer avec l’Atelier désactivé puis le réactiver et redémarrer pour qu’il retrouve le matériel. L’import signale un conflit si la cible contient un matériel différent, des fichiers historiques en attente de reprise ou des montages explicites de ce matériel. Les montages d’origine se reprennent séparément.
+
 ### Utiliser l’outil du conteneur
 
 Arrêtez l’instance qui écrit sur le volume. Lancez l’outil dans l’image Iportail avec l’utilisateur non privilégié de l’image, le volume privé monté en écriture et la même configuration serveur. Montez l’emplacement de l’archive séparément. Fournissez la phrase sur l’entrée standard, par un canal privé sans écho ni journalisation. Les arguments de l’outil contiennent uniquement des chemins et l’empreinte de l’aperçu.

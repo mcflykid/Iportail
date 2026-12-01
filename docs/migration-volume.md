@@ -110,3 +110,10 @@ Après réinstallation, redémarrez Iportail et vérifiez le compte dans l’Ate
 Avant la mise à jour, sauvegardez le volume, gardez sa clé de coffre et vérifiez que le mot de passe et le second facteur du compte sont disponibles. Le démarrage privé vérifie et reprend `auth.json` dans le coffre avant de retirer l’ancien fichier. Il s’interrompt en cas de copie différente ou de coffre illisible. Le compte et les sessions restent utilisables après une reprise réussie.
 
 Pour reprendre avec une image qui lisait encore `auth.json`, restaurez la sauvegarde chiffrée antérieure sur un autre volume selon la procédure ci-dessus. Gardez le volume plus récent et son archive jusqu’au contrôle. Un ancien instantané retrouve l’état des codes de secours à la date de cette sauvegarde.
+
+
+## Matériel client de l’Atelier 3D
+
+Le profil client et le lot MQTT que l’Atelier a déjà rangés dans le coffre sont inclus dans le fichier portable v2. Pour finir la reprise des fichiers historiques sur l’installation source, démarrer l’Atelier et vérifier son état avant d’exporter. L’import enregistre le matériel avec les autres ajouts dans le coffre chiffré de la cible. Au redémarrage, l’Atelier prépare les fichiers nécessaires au lecteur dans son espace temporaire privé.
+
+Pour annuler un import, revenir au volume cible d’avant l’import ou restaurer sa sauvegarde sur un autre volume. Pour revenir à une image antérieure qui lisait les fichiers historiques, utiliser la sauvegarde chiffrée faite avant leur reprise, avec l’image correspondante. Conserver les montages explicites et leurs fichiers à part.

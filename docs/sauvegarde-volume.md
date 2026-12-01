@@ -12,6 +12,8 @@ La sauvegarde inclut les définitions de connecteurs dans le coffre et les fichi
 
 Les photos des fiches de filament restent dans le répertoire privé de l’Atelier 3D et sont couvertes par la sauvegarde du volume. Les réglages de ces fiches entrent dans l’export portable du coffre.
 
+La sauvegarde du volume contient le matériel client MQTT de l’Atelier 3D conservé dans le coffre, ou ses fichiers historiques à l’intérieur du volume. Si le matériel est monté séparément, sauvegardez ce montage avec la configuration qui le désigne. L’export portable v2 transporte le matériel déjà dans le coffre vers une installation compatible.
+
 ## Préparer la copie
 
 1. Arrêter les instances qui utilisent le volume, y compris les outils d’import. Le contrôle des modifications pendant la copie complète cet arrêt. Il ne rend pas cohérentes des écritures simultanées dans plusieurs fichiers.
