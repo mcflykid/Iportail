@@ -53,6 +53,8 @@ export function miniCourbe(valeurs, { libelle = '', unite = '', hauteur = 40, la
     : `${libelle} : aucune donnée`;
   const figure = svg('svg', { class: 'viz-courbe', viewBox: `0 0 ${largeur} ${hauteur}`, role: 'img', 'aria-label': nom });
   if (!connues.length) return figure;
+  // Échelle verticale exposée : deux courbes comparées doivent partager le même minimum et le même maximum.
+  figure.dataset.min = String(bas); figure.dataset.max = String(haut);
   const { morceaux, point } = traces(points, largeur, hauteur, bas, haut);
   for (const m of morceaux) {
     figure.append(svg('path', { class: 'viz-aire', d: `M${m[0].split(' ')[0]} ${hauteur} L${m.join(' L')} L${m.at(-1).split(' ')[0]} ${hauteur} Z` }));
@@ -63,8 +65,13 @@ export function miniCourbe(valeurs, { libelle = '', unite = '', hauteur = 40, la
 }
 
 // Idée 1 : le chiffre d’abord. Libellé facultatif au-dessus (12 px), valeur en grand (34 px), à l’échelle du texte du portail.
-export function chiffreHeros(valeur, libelle = '') {
-  return el('div', { classe: 'viz-heros' }, libelle ? el('span', { classe: 'viz-heros-libelle', texte: String(libelle) }) : null,
+// court : libellé visible quand la place manque (une flèche au petit format) ; le libellé complet reste dit aux lecteurs d’écran.
+export function chiffreHeros(valeur, libelle = '', { court } = {}) {
+  const etiquette = !libelle ? null : court
+    ? el('span', { classe: 'viz-heros-libelle', title: String(libelle) }, el('span', { 'aria-hidden': 'true', texte: String(court) }),
+      el('span', { classe: 'sr-only', texte: String(libelle) }))
+    : el('span', { classe: 'viz-heros-libelle', texte: String(libelle) });
+  return el('div', { classe: 'viz-heros' }, etiquette,
     el('b', { classe: 'viz-heros-valeur', texte: String(valeur ?? '—') }));
 }
 

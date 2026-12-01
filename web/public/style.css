@@ -5410,10 +5410,11 @@ html.transition-app::view-transition { pointer-events: none; }
 .viz-chiffre { display: grid; gap: 6px; min-width: 0; }
 .viz-duo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; min-width: 0; }
 /* Petit format (2 × 2) : les deux sens l’un sous l’autre, libellé et valeur sur une ligne, courbe en dessous. */
-.stats-petit .viz-duo { grid-template-columns: minmax(0, 1fr); gap: 4px; }
-.stats-petit .viz-duo .viz-heros { grid-template-columns: auto minmax(0, 1fr); align-items: baseline; column-gap: 6px; }
-.stats-petit .viz-duo .viz-heros-valeur { font-size: calc(18px * var(--echelle-texte, 1)); }
-.stats-petit .viz-duo .viz-chiffre { gap: 2px; }
+/* Petit format (statistiques et carte Freebox · Débits) : les deux sens empilés, sens et valeur sur une ligne. */
+:is(.stats-petit, .serveur-variante[data-format="petit"]) .viz-duo { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+:is(.stats-petit, .serveur-variante[data-format="petit"]) .viz-duo .viz-heros { grid-template-columns: auto minmax(0, 1fr); align-items: baseline; column-gap: 6px; }
+:is(.stats-petit, .serveur-variante[data-format="petit"]) .viz-duo .viz-heros-valeur { font-size: calc(18px * var(--echelle-texte, 1)); }
+:is(.stats-petit, .serveur-variante[data-format="petit"]) .viz-duo .viz-chiffre { gap: 2px; }
 .viz-resume { margin: 0; color: var(--texte-2, var(--texte-secondaire)); font-size: calc(12px * var(--echelle-texte, 1)); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Capacité : piste de la même teinte ; hors niveau normal, le ton d’état (contrasté) et des hachures, repère qui ne dépend pas de la couleur. */
 .viz-capacite { position: relative; block-size: 8px; border-radius: var(--rayon-pilule); overflow: hidden;
