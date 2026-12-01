@@ -5235,7 +5235,7 @@ html.transition-app::view-transition { pointer-events: none; }
 :is(.cal-fenetre, .cal-detail), .sombre :is(.cal-fenetre, .cal-detail) {
   --cal-fond: #f7f8fa; --cal-lateral: #edf0f4; --cal-texte: #17222d;
   --cal-secondaire: #586979; --cal-filet: #d5dde5; --cal-rouge: #a6383b; --cal-sur-rouge: #ffffff;
-  --cal-appui: #f5e6ea; --cal-focus: var(--cal-rouge); --accent: var(--cal-rouge);
+  --cal-appui: #f5e6ea; --cal-focus: var(--cal-rouge); --accent: var(--cal-rouge); --focus: var(--cal-rouge);
   font-family: var(--police);
 }
 .sombre :is(.cal-fenetre, .cal-detail) {
