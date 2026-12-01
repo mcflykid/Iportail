@@ -406,8 +406,8 @@ body[data-icones="sombre"] :where(#pages) .stats-ancien { color: #ffb340; }
 .md-heures { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .45) transparent; }
 .md-heures::-webkit-scrollbar { height: 5px; } .md-heures::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .45); border-radius: 3px; } .md-heures::-webkit-scrollbar-track { background: transparent; }
 
-/* Détail météo : tout tient dans l'écran (deux colonnes) ; sur petit écran, la colonne unique défile. */
-@media (min-width: 900px) and (min-height: 560px) {
+/* Détail météo : tout tient dans l'écran (deux colonnes, dès la tablette en portrait) ; sur téléphone, la colonne unique défile. */
+@media (min-width: 760px) and (min-height: 560px) {
   .md-defile { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 14px 16px; overflow: hidden; padding: 20px max(24px, calc(50% - 560px)) 22px; }
   .md-entete { grid-column: 1 / -1; padding: 6px 0 0; }
   .md-ville { font-size: 26px; } .md-temp { font-size: clamp(60px, 12vh, 92px); } .md-cond { font-size: 18px; } .md-maxmin { font-size: 16px; }
@@ -458,11 +458,16 @@ body.reduire-animations #cadenas { transition: none; }
 .pile:focus-visible { outline: 2px solid #0a84ff; outline-offset: 3px; }
 body.reduire-animations .pile-element { transition: none; }
 
-.md-heures { overflow: hidden; }
+/* Toutes les heures d'un coup, en rangées égales (le nombre de colonnes vient de meteo-detail.js) : ni bande à faire glisser,
+   ni heures masquées (règle « un écran sans défilement », 1er décembre 2026). */
+.md-heures { display: grid; grid-template-columns: repeat(var(--colonnes, 12), minmax(0, 1fr)); gap: 10px 2px; overflow: hidden; }
 .md-heure { flex: 1 1 0; width: auto; min-width: 0; }
+/* Identité Météo (étude iportail-7, fiche 10) : bleu ciel pour l'anneau de focus et les liens, lisible sur chaque ciel. */
+.meteo-detail { --accent: #a4d7ff; --focus: #a4d7ff; }
+.meteo-detail a { color: var(--accent); }
 
-/* Détail météo, grand écran : rien ne reste vide (la hauteur est partagée entre les jours et les cartes) */
-@media (min-width: 900px) and (min-height: 560px) {
+/* Détail météo, tablette et grand écran : rien ne reste vide (la hauteur est partagée entre les jours et les cartes) */
+@media (min-width: 760px) and (min-height: 560px) {
   .md-defile { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto; }
   .md-defile > .md-carte:nth-of-type(1) { grid-column: 1 / -1; }
   .md-defile > .md-carte:nth-of-type(2) { grid-column: 1; grid-row: 3; display: flex; flex-direction: column; min-height: 0; }
