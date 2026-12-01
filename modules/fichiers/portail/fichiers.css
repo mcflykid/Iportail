@@ -187,8 +187,8 @@ body.sombre :is(.fichiers-fenetre, .fi-feuilles) { color-scheme: dark; --fi-acce
 }
 .fi-commandes .fi-ico { width: 20px; height: 20px; }
 .fi-commandes .fi-bouton:not(:disabled):hover, .fi-commandes [aria-current], .fi-commandes [aria-expanded="true"] { background: var(--fi-choix); color: var(--fi-accent); }
-.fi-commandes .fi-termine { min-width: 44px; min-height: 44px; background: var(--fi-action); color: white; }
-.fi-commandes .fi-termine:hover { background: var(--fi-action); color: white; }
+.fi-commandes .fi-termine { min-width: 44px; min-height: 44px; background: var(--fi-action); color: var(--fi-sur-action); }
+.fi-commandes .fi-termine:hover { background: var(--fi-action); color: var(--fi-sur-action); }
 .fi-commandes .danger { color: var(--fi-danger); }
 .fi-champ-recherche { flex: 1 1 140px; width: min(100%, 540px); padding-inline: 12px; color: var(--fi-accent); }
 .fi-recherche { min-width: 0; width: 100%; padding: 4px 6px; border: 0; background: transparent; font: inherit; color: var(--fi-texte); }
@@ -250,7 +250,7 @@ body.sombre :is(.fichiers-fenetre, .fi-feuilles) { color-scheme: dark; --fi-acce
 .fi-ligne.selectionne td:last-child { border-radius: 0 12px 12px 0; }
 .fi-coche { display: grid; flex: none; width: 19px; height: 19px; place-items: center; border: 1px solid var(--fi-accent); border-radius: 50%; }
 .selectionne .fi-coche { background: var(--fi-action); border-color: var(--fi-action); }
-.selectionne .fi-coche::after { width: 5px; height: 9px; border: solid white; border-width: 0 2px 2px 0; transform: translateY(-1px) rotate(45deg); content: ''; }
+.selectionne .fi-coche::after { width: 5px; height: 9px; border: solid var(--fi-sur-action); border-width: 0 2px 2px 0; transform: translateY(-1px) rotate(45deg); content: ''; }
 .en-selection .fi-plus { display: none; }
 .fi-tuile .fi-coche { position: absolute; top: 8px; left: 8px; }
 .fi-icones { grid-template-columns: repeat(auto-fill, minmax(115px, 145px)); padding-block: 14px; }
@@ -267,7 +267,7 @@ body.sombre :is(.fichiers-fenetre, .fi-feuilles) { color-scheme: dark; --fi-acce
 .fi-info-actions { display: grid; gap: 6px; }
 .fi-renommage { display: flex; min-width: 0; width: 100%; gap: 4px; }
 .fi-renommage input { min-width: 0; width: 100%; color: inherit; background: var(--fi-panneau); border: 1px solid var(--fi-accent); border-radius: 7px; font: inherit; }
-.fi-renommage button { display: grid; place-items: center; padding: 1px; background: var(--fi-action); color: white; border: 0; border-radius: 7px; }
+.fi-renommage button { display: grid; place-items: center; padding: 1px; background: var(--fi-action); color: var(--fi-sur-action); border: 0; border-radius: 7px; }
 .fi-renommage .fi-ico { width: 18px; height: 18px; }
 
 .fi-menu {
@@ -302,7 +302,7 @@ body.sombre :is(.fichiers-fenetre, .fi-feuilles) { color-scheme: dark; --fi-acce
 
 .fi-boite, .fi-apercu, .fi-editeur { max-height: calc(100dvh - 24px); }
 .fi-boite h2 { overflow-wrap: anywhere; }
-.fi-boite .fi-valider { color: white; background: var(--fi-action); }
+.fi-boite .fi-valider { color: var(--fi-sur-action); background: var(--fi-action); }
 .fi-boite .fi-valider.danger { background: #ac2237; }
 .fi-purge { width: min(325px, calc(100% - 24px)); text-align: center; }
 .fi-purge .fi-actions .fi-bouton { flex: 1; border-radius: 999px; }
