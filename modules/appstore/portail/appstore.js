@@ -243,7 +243,8 @@ export function ouvrirApp({ source, autorise = () => document.body.classList.con
     if (etat) { contenu.replaceChildren(titreVue(NOMS[rubrique]), etat); return; }
 
     if (rubrique === 'decouvrir') {
-      contenu.replaceChildren(titreVue('Découvrir'), vedette(apps) ?? '', ...parCategorie(apps));
+      // Les rayons forment des colonnes équilibrées (appstore.css) : la première vue tient sur un écran en tablette et bureau.
+      contenu.replaceChildren(titreVue('Découvrir'), vedette(apps) ?? '', el('div', { classe: 'appstore-rayons' }, ...parCategorie(apps)));
     } else if (rubrique === 'categories') {
       contenu.replaceChildren(...vueCategories(apps));
     } else if (rubrique === 'recherche') {
