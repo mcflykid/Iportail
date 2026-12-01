@@ -347,6 +347,8 @@ body.sombre :is(.fichiers-fenetre, .fi-feuilles) { color-scheme: dark; --fi-acce
 .fichiers-fenetre .fi-ligne:focus-visible td, .fichiers-fenetre .fi-tuile:focus-visible .fi-tuile-corps,
 .fichiers-fenetre .fi-contenu-colonne:focus-visible { background: var(--fi-choix); }
 .fichiers-fenetre .fi-bouton:focus-visible, .fichiers-fenetre .fi-commandes button:focus-visible { background: var(--fi-choix); }
+/* Validations pleines (fenêtre et feuilles) au clavier : anneau à l'extérieur, visible même quand l'accent égale le fond. */
+:is(.fichiers-fenetre, .fi-feuilles) .fi-valider:focus-visible { outline-offset: 2px; }
 /* Commandes pleines au clavier : le fond plein reste (sinon la coche serait illisible sur le fond de sélection) ; anneau à l'extérieur. */
 .fichiers-fenetre .fi-commandes .fi-termine:focus-visible, .fichiers-fenetre .fi-renommage button:focus-visible { background: var(--fi-action); color: var(--fi-sur-action); outline-offset: 2px; }
 .fichiers-fenetre .fi-tuile, .fichiers-fenetre .fi-tuile-corps, .fichiers-fenetre .fi-ligne td { box-shadow: none; }

@@ -31,6 +31,9 @@ test('Fichiers porte le bleu de son étude, lisible en clair et en sombre', () =
   assert.match(css, /\.fi-boite \.fi-valider\.danger \{[^}]*color: #fff/, 'texte blanc sur le rouge des boîtes');
   // Au focus clavier, « Terminé » et la validation du renommage gardent leur fond plein, anneau à l’extérieur.
   assert.match(css, /\.fichiers-fenetre \.fi-commandes \.fi-termine:focus-visible, \.fichiers-fenetre \.fi-renommage button:focus-visible \{[^}]*background: var\(--fi-action\); color: var\(--fi-sur-action\); outline-offset: 2px/);
+  // Toutes les validations pleines (fenêtre et feuilles : « Créer le lien », « Enregistrer »…) : anneau de focus à l’extérieur,
+  // sinon il se confond avec le fond de même couleur.
+  assert.match(css, /:is\(\.fichiers-fenetre, \.fi-feuilles\) \.fi-valider:focus-visible \{[^}]*outline-offset: 2px/);
   assert.match(css, /\.fichiers-fenetre \{[^}]*font-family: var\(--police\)/);
   assert.match(css, /\.fichiers-fenetre \{[^}]*border-radius: var\(--rayon-fenetre\)/);
 });
