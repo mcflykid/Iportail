@@ -28,7 +28,7 @@ test('Horloge montre un cadran juste, l’heure en texte et les villes sur un é
     const { appeler, evaluer } = navigateur;
     await appeler('Page.navigate', { url: origine + '/temoin-horloge' });
     for (let i = 0; i < 100 && !(await evaluer('document.readyState === "complete"')); i++) await pause(30);
-    for (const [width, height] of [[820, 1180], [760, 1024], [1180, 820], [1440, 900], [390, 844]]) for (const theme of ['clair', 'sombre']) {
+    for (const [width, height] of [[820, 1180], [760, 1024], [1180, 820], [1440, 900], [900, 480], [390, 844]]) for (const theme of ['clair', 'sombre']) {
       await appeler('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 });
       await evaluer(`document.body.classList.toggle('sombre', ${theme === 'sombre'})`);
       // Heure fixée : 1er décembre 2026, 10 h 08 min 30 s à Paris.
