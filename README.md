@@ -8,7 +8,7 @@ Avec Node.js 22.13 ou ultérieur, exécuter `npm run dev` depuis la racine, puis
 
 ## Installer le conteneur
 
-Le [guide d’installation](docs/installation.md) décrit le lancement local avec Compose, la création du compte administrateur et la conservation des données. La [référence des variables](docs/variables-environnement.md) couvre les intégrations facultatives et les paramètres de déploiement.
+Le [guide d’installation](docs/installation.md) décrit le lancement local avec Compose, la création du compte administrateur et la conservation des données. La [référence des variables](docs/variables-environnement.md) couvre les intégrations facultatives et les paramètres de déploiement. Le [guide de sauvegarde](docs/sauvegarde-volume.md) décrit la copie chiffrée hors ligne et le retour à l’image d’origine.
 
 ### Administration derrière HTTPS
 
