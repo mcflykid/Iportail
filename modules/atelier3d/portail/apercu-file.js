@@ -32,7 +32,7 @@ export function creerApercuFile(gerer, deborde = () => false) {
     nombre.textContent = entrees ? (total === 1 ? '1 fichier' : total + ' fichiers') : '';
     etat.textContent = !entrees ? etat.textContent : total ? '' : 'La file d’attente est vide.';
     liste.replaceChildren(...(entrees ?? []).slice(0, VISIBLES).map((entree, index) => el('li', {},
-      el('bdi', { texte: entree.nom }),
+      el('bdi', { texte: entree.nom, title: entree.nom }),
       index === 0 ? el('span', { classe: 'atelier3d-badge-suivante', texte: 'Suivante' }) : null,
       entree.a_verifier === true ? el('small', { texte: 'Envoi à vérifier' }) : null)));
     ajuster();
@@ -58,5 +58,12 @@ export function creerApercuFile(gerer, deborde = () => false) {
     generation++;
   }
 
-  return { element, actualiser, oublier, ajuster };
+  // Lecteur indisponible : pas d’ancienne liste présentée comme actuelle.
+  function vider() {
+    generation++;
+    etat.textContent = 'File d’attente indisponible.';
+    afficher(null);
+  }
+
+  return { element, actualiser, oublier, ajuster, vider };
 }

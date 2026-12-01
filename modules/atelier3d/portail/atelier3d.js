@@ -230,7 +230,7 @@ function infosImpression(mesures = {}, apercu, archive) {
   return el('div', { classe: 'atelier3d-infos-impression' },
     el('h2', { id: 'atelier3d-impression-active', classe: 'sr-only', texte: 'Impression suivie' }), image,
     el('dl', {},
-      mesures.fichier_actif && ligne('Fichier', mesures.fichier_actif, v => el('bdi', { texte: v })),
+      mesures.fichier_actif && ligne('Fichier', mesures.fichier_actif, v => el('bdi', { texte: v, title: v })),
       ligne('État', mesures.statut, v => MACHINE[v] ?? '—'),
       progression ? ligne('Progression', progression, v => nombre(v, ' %'),
         jauge('progress', progression.valeur, 'Progression de l’impression')) : null,
@@ -294,12 +294,32 @@ function carteAce(ace = {}, catalogue) {
     }) : el('p', { texte: ACE[ace.etat] ?? ACE.inventaire_inconnu }));
 }
 
+// Nom approché d’une couleur déclarée, pour ne pas confier l’information au seul nuancier.
+function nomCouleur(hex) {
+  if (!/^#[0-9A-F]{6}$/i.test(hex)) return null;
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2, d = max - min;
+  const s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
+  if (s < .15 || d < .08) return l > .85 ? 'Blanc' : l > .6 ? 'Gris clair' : l > .3 ? 'Gris' : 'Noir';
+  const h = 60 * (max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4);
+  if (h >= 15 && h < 45 && l < .35) return 'Marron';
+  return h < 15 || h >= 340 ? 'Rouge' : h < 45 ? 'Orange' : h < 70 ? 'Jaune' : h < 165 ? 'Vert'
+    : h < 195 ? 'Turquoise' : h < 255 ? 'Bleu' : h < 290 ? 'Violet' : 'Rose';
+}
+
 function nuancier(couleurs = []) {
   return el('span', { classe: 'atelier3d-nuancier', 'aria-hidden': 'true' }, couleurs.map(couleur => {
     const pastille = el('span', {});
     if (/^#[0-9A-F]{6}$/.test(couleur)) pastille.style.backgroundColor = couleur;
     return pastille;
   }));
+}
+
+// Une valeur que la tuile tronque garde son texte entier en infobulle.
+function avecTitre(ligneMesure) {
+  const valeur = ligneMesure.querySelector('dd > strong');
+  if (valeur) valeur.title = valeur.textContent;
+  return ligneMesure;
 }
 
 // Tuile de bobine du résumé : la pastille reprend la couleur déclarée, la bobine chargée est signalée.
@@ -316,11 +336,12 @@ function carteBobine({ numero, mesures }, ouvrirFiche, chargee = false) {
     chargee ? el('span', { classe: 'atelier3d-badge-chargee', texte: 'Chargée' }) : null,
     el('dl', {}, occupation?.valeur === 'vide' ? ligne('État', occupation, () => 'Vide') : [
       ligne('Matière', matiere, v => v),
-      ligne('Couleur', couleurs, v => v.join(' · '), couleurs && nuancier(couleurs.valeur)),
+      ligne('Couleur', couleurs, v => v.join(' · '), couleurs && [nuancier(couleurs.valeur),
+        el('span', { classe: 'atelier3d-nom-couleur', texte: couleurs.valeur.map(nomCouleur).filter(Boolean).join(' · ') })]),
       ligne('Restant', restant ?? nonQualifiee, () => restant ? nombre(restant.valeur, ' %') : 'Non qualifié',
         restant && jauge('meter', restant.valeur, 'Filament restant, emplacement ' + numero)),
-      identification && ligne('Identification', identification, v => v.etat === 'exact'
-        ? ['RFID', v.nom, v.sku].filter(Boolean).join(' · ') : libelles[v.etat]),
+      identification && avecTitre(ligne('Identification', identification, v => v.etat === 'exact'
+        ? ['RFID', v.nom, v.sku].filter(Boolean).join(' · ') : libelles[v.etat])),
     ]), lien);
 }
 
@@ -1595,6 +1616,7 @@ export function ouvrirApp({ source, autorise }) {
     } catch {
       if (controle.signal.aborted || !visible || !autorise()) return;
       messageCloud(ETATS.lecteur_indisponible);
+      apercuFile.vider();
       const archiver = mesures => Object.fromEntries(Object.entries(mesures).map(([nom, mesure]) =>
         [nom, { ...mesure, fraicheur: 'archive' }]));
       if (dernier) {

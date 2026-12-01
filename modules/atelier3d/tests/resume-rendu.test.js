@@ -21,7 +21,7 @@ const FORMATS = [['ipad-paysage', 1194, 834], ['ipad-portrait', 834, 1194], ['bu
 test('le résumé de l’Atelier 3D tient sur un écran en tablette et sur bureau', { skip: !chromium }, async (t) => {
   const dossier = await mkdtemp(join(tmpdir(), 'atelier3d-resume-'));
   const app = creerApplication({ dossierDonnees: dossier, role: 'prive', env: { SUPERVISION_ACTIVE: '0' }, journal() {} });
-  let alerte = false, navigateur;
+  let alerte = false, panne = false, navigateur;
   const ecritures = [];
   const [servir] = app.admin.listeners('request');
   app.admin.off('request', servir);
@@ -31,7 +31,7 @@ test('le résumé de l’Atelier 3D tient sur un écran en tablette et sur burea
     if (!app.auth.session(req)) return json(401, { ok: false });
     if (req.method !== 'GET') { ecritures.push(req.url); return json(403, { ok: false }); }
     const chemin = req.url.slice(BASE.length).split('?')[0];
-    if (chemin === 'etat') return json(200, etatResume({ alerte }));
+    if (chemin === 'etat') return panne ? json(503, {}) : json(200, etatResume({ alerte }));
     if (chemin === 'certificats') return json(200, { installee_le: '2026-11-30T12:00:00Z', en_cours: false });
     if (chemin === 'commandes/journal') return json(200, { journal: [] });
     if (chemin === 'file-attente') return json(200, { imprimante: 'a'.repeat(32), entrees: FILE });
@@ -88,6 +88,11 @@ test('le résumé de l’Atelier 3D tient sur un écran en tablette et sur burea
         textesProvenance: provenances.every((n) => n.textContent.length > 0),
         bobines: [...suivi.querySelectorAll('.atelier3d-emplacements > li')].map((li) => Math.round(li.getBoundingClientRect().y)),
         chargees: [...suivi.querySelectorAll('.atelier3d-emplacements > li')].map((li) => li.textContent.includes('Chargée')),
+        // Cibles en px CSS (offsetWidth/Height ignorent le zoom global du portail).
+        fiches: [...suivi.querySelectorAll('.atelier3d-emplacements li > button')].map((b) => [b.offsetWidth, b.offsetHeight]),
+        nomsCouleur: [...suivi.querySelectorAll('.atelier3d-emplacements .atelier3d-nom-couleur')].filter(visible).map((n) => n.textContent),
+        titresTronques: [...suivi.querySelectorAll('.atelier3d-emplacements .atelier3d-mesure:nth-child(4) strong, .atelier3d-apercu-file bdi, .atelier3d-infos-impression bdi')]
+          .map((n) => (n.closest('[title]')?.getAttribute('title') ?? '') === n.textContent),
         file: (() => {
           const zone = [...suivi.querySelectorAll('section')].find((n) => n.querySelector('h2')?.textContent === 'File d’attente');
           return zone ? { noms: [...zone.querySelectorAll('li')].filter(visible).map((li) => li.textContent),
@@ -108,6 +113,9 @@ test('le résumé de l’Atelier 3D tient sur un écran en tablette et sur burea
     assert.equal(m.provenancesVisibles, 0, `provenances en infobulle, masquées au repos (${cas})`);
     assert.ok(m.defilementH <= 1 && m.pageH <= 1, `aucun débordement horizontal (${cas})`);
     assert.equal(m.bobines.length, 4, `quatre bobines (${cas})`);
+    assert.ok(m.fiches.length === 2 && m.fiches.every(([l, h]) => l >= 44 && h >= 44), `boutons « Fiche » de 44 × 44 px au moins (${cas}) : ${JSON.stringify(m.fiches)}`);
+    assert.deepEqual(m.nomsCouleur, ['Blanc', 'Bleu', 'Orange', 'Noir'], `couleur nommée en texte (${cas})`);
+    assert.ok(m.titresTronques.length >= 6 && m.titresTronques.every(Boolean), `texte complet en infobulle sur les noms tronqués (${cas})`);
     assert.equal(new Set(m.bobines).size, 1, `les quatre bobines sur une rangée (${cas})`);
     assert.deepEqual(m.chargees, [false, true, false, false], `bobine chargée signalée (${cas})`);
     assert.ok(m.file?.gerer, `aperçu de la file avec « Gérer la file » (${cas})`);
@@ -133,6 +141,17 @@ test('le résumé de l’Atelier 3D tient sur un écran en tablette et sur burea
       assert.equal(m.abscisses, format === 'ipad-portrait' ? 2 : 3, `colonnes côte à côte (${cas})`);
     }
   }
+  // Lecteur indisponible : l’aperçu de la file se vide au lieu de garder l’ancienne liste.
+  await evaluer(`dispatchEvent(new CustomEvent('ouvrir-app-systeme', { detail: { id: 'atelier3d' } }))`);
+  await attendre("document.querySelectorAll('.atelier3d-apercu-file li').length > 0", 'aperçu de la file rempli');
+  panne = true;
+  await evaluer(`[...document.querySelectorAll('.atelier3d-entete button')].find((b) => b.textContent === 'Actualiser').click()`);
+  await attendre("document.querySelector('.atelier3d-carte-file [role=status]')?.textContent === 'File d’attente indisponible.'", 'aperçu marqué indisponible');
+  assert.equal(await evaluer("document.querySelectorAll('.atelier3d-apercu-file li').length"), 0, 'aperçu vidé en cas de panne');
+  assert.equal(await evaluer("document.querySelector('.atelier3d-nombre-file').textContent"), '', 'nombre de fichiers retiré en cas de panne');
+  panne = false;
   assert.deepEqual(ecritures, [], 'aucune écriture envoyée');
-  assert.deepEqual([...navigateur.erreurs], [], 'aucune erreur dans la page');
+  // Seule erreur attendue : la réponse 503 provoquée volontairement pour simuler la panne du lecteur.
+  const attendue = (e) => /status of 503/.test(e) && e.endsWith('/admin/api/prive/atelier3d/etat');
+  assert.deepEqual([...navigateur.erreurs].filter((e) => !attendue(e)), [], 'aucune erreur dans la page');
 });
