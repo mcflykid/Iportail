@@ -342,10 +342,14 @@ export function creerApplication(opts = {}) {
   const hotesAdmin = (env.HOTES_ADMIN || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
   const annoncesLan = auth && (opts.annoncesLan || creerEcouteAnnonces());
   const connexions = auth && creerJournalConnexions(join(dossierDonnees, 'journal-connexions.sqlite'));
-  const noterConnexion = (type, req, authentifie = false, entree = '') => connexions?.noter(
-    type, decrireConnexion(req, { proxyFiable, autorises }), authentifie ? auth.nomUtilisateur() || 'Administrateur' : '', entree);
-  const noterVisite = (req, entree) => {
-    if (connexions && req.method === 'GET') noterConnexion('visite', req, Boolean(auth.session(req, { passif: true })), entree);
+  const noterConnexion = (type, req, authentifie = false, entree = '', methode = '') => connexions?.noter(
+    type, decrireConnexion(req, { proxyFiable, autorises }), authentifie ? auth.nomUtilisateur() || 'Administrateur' : '', entree, methode);
+  const noterVisite = (req, entree, admin) => {
+    if (!connexions || req.method !== 'GET') return;
+    const authentifie = Boolean(auth.session(req, { passif: true }));
+    const accesLocal = admin && (entree === 'Accueil' || entree === 'Administration') && !authentifie && accesLocalSansMotDePasse(req);
+    const methode = accesLocal ? 'local' : '';
+    noterConnexion('visite', req, authentifie, entree, methode);
   };
   const limiteurConnexion = creerLimiteur({ max: 5, fenetreMs: 15 * 60 * 1000 });
   const limiteurGlobal = creerLimiteur({ max: 60, fenetreMs: 15 * 60 * 1000 });   // filet de sécurité si quelqu'un contourne la limite par adresse
@@ -706,30 +710,31 @@ export function creerApplication(opts = {}) {
     }
 
     if (chemin === '/admin/api/connexion' && req.method === 'POST') {
+      const methode = auth.exiger2fa ? 'double' : 'mot-de-passe';
       // Appareil de confiance : son propre compteur, hors plafond global (voir cleAppareils plus haut).
       const appareil = appareilConfiance(req);
       const cle = appareil ? 'a:' + appareil : 'c:' + ip;
       const lim = limiteurConnexion.verifier(cle), glob = appareil ? { ok: true } : limiteurGlobal.verifier('g');
-      if (!lim.ok || !glob.ok) { noterConnexion('blocage', req); alerter('blocage', ipComplete); return repondreJson(res, 429, { erreur: 'Trop de tentatives. Réessayez plus tard.' }, { 'Retry-After': Math.ceil((lim.ok ? glob : lim).reessayerMs / 1000) }); }
+      if (!lim.ok || !glob.ok) { noterConnexion('blocage', req, false, '', methode); alerter('blocage', ipComplete); return repondreJson(res, 429, { erreur: 'Trop de tentatives. Réessayez plus tard.' }, { 'Retry-After': Math.ceil((lim.ok ? glob : lim).reessayerMs / 1000) }); }
       // On réserve la tentative AVANT le calcul coûteux (sinon un afflux simultané passerait la limite) ; une réussite la rend.
       limiteurConnexion.echec(cle); if (!appareil) limiteurGlobal.echec('g');
       const c = await lireJson(req, 4096);
       const ok = await surCalcul(res, () => auth.verifier(c?.motDePasse, c?.code2fa, c?.utilisateur));
       if (ok === undefined || res.writableEnded) {
-        if (res.statusCode === 429) noterConnexion('blocage', req);
+        if (res.statusCode === 429) noterConnexion('blocage', req, false, '', methode);
         return;
       }
       if (ok) {
         limiteurConnexion.reussite(cle);
         const nouvelle = auth.creerSession();
         const infos = auth.session({ headers: { cookie: auth.nomCookie + '=' + nouvelle.jeton } });
-        noterConnexion('connexion', req, true); alerter('ok', ipComplete); journal('[admin] connexion réussie');
+        noterConnexion('connexion', req, true, '', methode); alerter('ok', ipComplete); journal('[admin] connexion réussie');
         return repondreJson(res, 200, { ok: true, csrf: infos.csrf }, { 'Set-Cookie': [
           cookieSession(auth.nomCookie, nouvelle.jeton, { maxAgeS: nouvelle.maxAgeS, secure: cookieSecurise }),
           cookieAppareil(appareil ?? undefined),                          // posé ou prolongé à chaque connexion réussie
         ] });
       }
-      noterConnexion('refus', req); alerter('refus', ipComplete); journal('[admin] connexion refusée');
+      noterConnexion('refus', req, false, '', methode); alerter('refus', ipComplete); journal('[admin] connexion refusée');
       await new Promise((r) => setTimeout(r, 400));        // ralentit les essais en rafale
       return repondreJson(res, 401, { erreur: 'Identifiants incorrects.' });          // même message quel que soit l'élément faux
     }
@@ -1354,9 +1359,11 @@ export function creerApplication(opts = {}) {
       if (req.method !== 'GET') return repondreErreur(res, 405);
       const jours = Number(parametres.get('jours') ?? 7), type = parametres.get('type') ?? '';
       const recherche = (parametres.get('q') ?? '').trim(), avant = Number(parametres.get('avant') ?? 0);
+      const limite = Number(parametres.get('limite') ?? 50);
       if (![1,7,30].includes(jours) || !['','connexion','refus','blocage','deconnexion','visite'].includes(type) ||
-          recherche.length > 80 || !Number.isSafeInteger(avant) || avant < 0) return repondreErreur(res, 400);
-      try { return repondreJson(res, 200, { ...connexions.lire({ jours,type,recherche,avant }), sessionsOuvertes:auth.nombreSessions() }, { 'Cache-Control':'private, no-store' }); }
+          recherche.length > 80 || !Number.isSafeInteger(avant) || avant < 0 ||
+          !Number.isInteger(limite) || limite < 1 || limite > 50) return repondreErreur(res, 400);
+      try { return repondreJson(res, 200, { ...connexions.lire({ jours,type,recherche,avant,limite }), sessionsOuvertes:auth.nombreSessions() }, { 'Cache-Control':'private, no-store' }); }
       catch { return repondreErreur(res, 503); }
     }
     if (chemin === '/admin/api/journal-acces' && req.method === 'GET')
@@ -1464,7 +1471,7 @@ export function creerApplication(opts = {}) {
           (!req.headers['sec-fetch-dest'] && /\btext\/html\b/i.test(req.headers.accept || ''));
         const accueilPartage = /^\/partage\/[A-Za-z0-9_-]{22}$/.test(chemin) && partages;
         if (documentNavigue && chemin !== '/' && !accueilPartage && !(estAdmin && ['/admin', '/admin/'].includes(chemin))) {
-          noterVisite(req, 'Autre page');
+          noterVisite(req, 'Autre page', admin);
         }
         if (estAdmin) {
           enTetesSecurite(res);
@@ -1474,7 +1481,7 @@ export function creerApplication(opts = {}) {
           const ouvert = accesLocalSansMotDePasse(req);
           const installation = !session && !ouvert && !auth.configure();
           if (chemin === '/admin/') {
-            if (installation || session || ouvert) noterVisite(req, 'Administration');
+            if (installation || session || ouvert) noterVisite(req, 'Administration', admin);
             if (installation) return servirAdminWeb(req, res, 'installation.html');
             if (session || ouvert) return servirAdminWeb(req, res, 'index.html', cspCamera);
             res.writeHead(303, { Location: '/' });
@@ -1501,12 +1508,12 @@ export function creerApplication(opts = {}) {
         enTetesSecurite(res);
         if (chemin === '/robots.txt') { res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end(req.method === 'HEAD' ? undefined : ROBOTS); }
         if (chemin === '/') {
-          noterVisite(req, 'Accueil');
+          noterVisite(req, 'Accueil', admin);
           return servirWeb(req, res, 'index.html', { ...(admin && { csp: cspCamera.csp }), cacheReponse: 'private, no-store' });
         }
         if (chemin === '/manifest.webmanifest') return servirWeb(req, res, 'manifest.webmanifest');   // « Ajouter à l'écran d'accueil » : nom, plein écran, icône
         if (accueilPartage) {
-          noterVisite(req, 'Partage');
+          noterVisite(req, 'Partage', admin);
           return servirWeb(req, res, 'partage.html', { cacheReponse: 'private, no-store' });
         }
         // Ancien chemin de FileBrowser (« /share/<identifiant> ») : message clair, code 410, l'identifiant n'est ni lu, ni affiché, ni transmis.

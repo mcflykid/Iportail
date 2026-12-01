@@ -953,24 +953,59 @@ body .ios-fenetre .ios-liste-col .ios-groupe { margin-bottom: 6px; }
   .ios-surface .ios-fenetre .ios-liste-col .ios-chevron { display: none; }   /* comme sur iPad : pas de flèche en deux colonnes */
 }
 
-.journal-prive { display: grid; gap: 14px; min-width: 0; }
-.journal-filtres { display: flex; align-items: end; flex-wrap: wrap; gap: 10px; }
-.journal-filtres label { display: grid; gap: 4px; font-size: .8rem; }
-.journal-filtres :is(input, select, button), .journal-prive > button {
-  max-width: 100%; min-height: 38px; border: 1px solid var(--reg-trait, color-mix(in srgb, currentColor 20%, transparent)); border-radius: 10px;
-  background: var(--reg-carte); color: var(--reg-encre); padding: 5px 10px; font: inherit;
+.journal-prive { display: grid; gap: 8px; min-width: 0; font-variant-numeric: tabular-nums; }
+.ios-fenetre .ios-detail-contenu .journal-prive .ios-groupe, .journal-prive .ios-pied { margin-block: 0; }
+.journal-prive [hidden] { display: none; }
+.journal-bilan { width: 100%; border-collapse: collapse; }
+.journal-bilan :is(th, td) { padding: 4px 12px; }
+.journal-bilan :is(thead th, tbody td) { width: 20%; text-align: center; }
+.journal-bilan thead th { white-space: nowrap; }
+.journal-bilan tbody th { text-align: start; font-weight: normal; }
+.journal-bilan thead th, .journal-derniere, .journal-filtres label { color: var(--reg-secondaire); }
+.journal-bilan tbody tr, .journal-derniere {
+  border-block-start: 1px solid var(--opaque-lisere);
 }
-.journal-filtres input { flex: 1 1 12rem; min-width: 0; }
-.journal-filtres button, .journal-prive > button { color: var(--reg-accent); }
-.journal-lignes { margin: 0; padding: 0; list-style: none; border-radius: 14px; background: var(--reg-carte); }
-.journal-lignes li + li { border-top: 1px solid var(--reg-trait, color-mix(in srgb, currentColor 20%, transparent)); }
-.journal-lignes summary { padding: 12px 14px; cursor: pointer; }
-.journal-lignes summary > span { display: inline-flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
-.journal-lignes summary > span + span { display: block; margin-top: 4px; }
-.journal-lignes :is(time,summary > span + span,dt) { color: var(--reg-secondaire); font-size: .875rem; }
-.journal-lignes :is(summary,dd) { overflow-wrap: anywhere; }
-.journal-infos { margin: 0; padding: 0 14px 14px; display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,10rem),1fr)); gap: 8px; }
-.journal-infos dd { margin: 2px 0 0; }
+.journal-derniere { margin: 0; padding: 5px 12px; overflow-wrap: anywhere; }
+.journal-filtres, .journal-recherche { display: flex; flex-wrap: wrap; align-items: end; gap: 6px; min-width: 0; }
+.journal-filtres label { display: grid; gap: 3px; flex: 1 1 8rem; min-width: 0; }
+.journal-recherche { flex: 2 1 14rem; flex-wrap: nowrap; }
+.journal-recherche input { flex: 1 1 auto; min-width: 0; appearance: none; }
+.journal-filtres :is(input, select) { height: max(44px, var(--cible-tactile, 44px), 2.4em); }
+.journal-filtres :is(input, select, button), .journal-pagination button, .journal-reessayer, .journal-fiche header button {
+  max-width: 100%; min-height: max(44px, var(--cible-tactile, 44px));
+  border: 1px solid var(--opaque-lisere); border-radius: 12px;
+  background: var(--reg-carte); color: var(--reg-encre); padding: 4px 9px; font: inherit;
+}
+.journal-prive :is(.journal-ligne, select, input, button):focus-visible {
+  outline: 3px solid var(--reg-accent); outline-offset: -3px;
+}
+.journal-prive button[aria-disabled='true'] { opacity: .6; cursor: default; }
+.journal-statut { padding: 0; }
+.journal-lignes { margin: 0; padding: 0; list-style: none; }
+.journal-lignes li { position: relative; }
+.journal-lignes li + li::before {
+  content: ''; position: absolute; inset: 0 0 auto 16px; height: .5px;
+  background: var(--opaque-lisere); pointer-events: none;
+}
+.journal-lignes .journal-ligne { min-height: max(44px, var(--cible-tactile, 44px)); padding: 5px 10px; gap: 7px; }
+.journal-lignes .ios-titre, .journal-fiche :is(dt, dd) { overflow-wrap: anywhere; }
+.journal-lignes .ios-etat { flex-shrink: 0; }
+.journal-lignes .ios-texte { min-width: 0; }
+.journal-lignes .ios-sous { white-space: normal; overflow-wrap: anywhere; }
+.journal-pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+.journal-pagination span { color: var(--reg-secondaire); }
+.journal-reessayer { justify-self: start; }
+.journal-fiche {
+  width: min(30rem, calc(100% - 24px)); max-height: calc(100dvh - 24px);
+  padding: 12px; overflow: auto; overscroll-behavior: contain; box-sizing: border-box;
+  background: var(--reg-fond); color: var(--reg-encre); border: 1px solid var(--opaque-lisere); border-radius: 14px;
+}
+.journal-fiche::backdrop { background: color-mix(in srgb, currentColor 32%, transparent); }
+.journal-fiche header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-block-end: 8px; }
+.journal-fiche :is(h3, dl, dd) { margin: 0; }
+.journal-fiche .ios-ligne { gap: 8px; }
+.journal-fiche dt { color: var(--reg-secondaire); }
+.journal-fiche dd { text-align: end; min-width: 0; }
 
 .ios-atelier-notifications { display: grid; gap: 16px; }
 .ios-atelier-notifications section { padding: 14px 16px; border-radius: 14px; background: var(--ios-carte, var(--verre-clair)); }

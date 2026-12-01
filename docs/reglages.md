@@ -8,3 +8,5 @@ Les réglages peuvent être désactivés en fonction de la session, de la sélec
 - `politique-mot-de-passe`
 - `reseau-ecriture-en-cours`
 - `reseau-lecture-en-cours`
+
+Le [Journal des connexions](journal-connexions.md) explique le bilan de surveillance, les filtres et la durée de conservation des données.
