@@ -1,6 +1,6 @@
 // Recette locale. PLAYWRIGHT_MODULE pointe vers une installation Playwright.
 import assert from 'node:assert/strict';
-import { copyFile, mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -24,12 +24,32 @@ const mesure = (valeur, horodatage) => ({ valeur, horodatage, source: 'cloud_htt
 const minute = Date.parse(recent) / 1000;
 const id = 'a'.repeat(32);
 const dossierExemple = 'e'.repeat(32);
+const autreCloud = '2'.repeat(32);
+const contenuCloud = Buffer.from(['G28', 'G90', ''].join(String.fromCharCode(10)));
 const miniature = 'f'.repeat(32);
 const prochaineMiniature = '7'.repeat(32);
 const ficheCube = '3'.repeat(32), ficheArretee = '4'.repeat(32);
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC', 'base64');
 const fichierActif = '<Cube>' + 'NomTrèsLong'.repeat(9) + '.gcode';
 const base = '/admin/api/prive/atelier3d/';
+// Le téléchargement natif peut ouvrir un onglet avant que l’interception Playwright soit active.
+const [servirPortail] = app.admin.listeners('request');
+app.admin.off('request', servirPortail);
+app.admin.on('request', (req, res) => {
+  if (req.method !== 'GET' || req.url !== base + 'fichiers-cloud/telechargement?ref=' + id) {
+    return servirPortail(req, res);
+  }
+  if (!app.auth.session(req)) {
+    res.writeHead(401);
+    return res.end();
+  }
+  res.writeHead(200, {
+    'Content-Type': 'application/octet-stream',
+    'Content-Disposition': 'attachment; filename="Plateau.gcode"',
+    'Content-Length': contenuCloud.length,
+  });
+  res.end(contenuCloud);
+});
 const captures = process.env.CEZ_ARTIFACTS_DIR && join(process.env.CEZ_ARTIFACTS_DIR, 'shots');
 try {
   if (captures) await mkdir(captures, { recursive: true });
@@ -87,6 +107,12 @@ try {
             }
             return route.fulfill({ json: { id: idBobine } });
           }
+          if (action === 'fichiers-cloud/apercu') {
+            assert.equal(requete.method(), 'GET');
+            assert.equal(url.searchParams.size, 1);
+            if (url.searchParams.get('ref') === id) return route.fulfill({ contentType: 'image/png', body: png });
+            return route.fulfill({ status: 404 });
+          }
           if (action === 'fichiers-cloud') {
             const page = url.searchParams.get('page'), dossier = url.searchParams.get('dossier');
             assert.ok(['racine', dossierExemple].includes(dossier));
@@ -94,8 +120,9 @@ try {
             return route.fulfill({ json: { etat: 'disponible', suite: racine && page === '1',
               dossiers: [{ reference: dossierExemple, parent: 'racine', nom: 'Projets' }],
               quota: { utilise: 0, total: 10_000_000 },
-              fichiers: racine ? [{ reference: id, nom: page === '1' ? '<Plateau>.gcode' : 'Deuxième page.gcode',
-                octets: 0, gcode_associe: true, ajoute_le: recent }] : [],
+              fichiers: racine ? [{ reference: page === '1' ? id : autreCloud,
+                nom: page === '1' ? '<Plateau>.gcode' : 'Deuxième page.gcode',
+                octets: 8, gcode_associe: true, apercu: true, telechargeable: page === '1', ajoute_le: recent }] : [],
             } });
           }
           if (action === 'commandes/journal') return route.fulfill({ json: { actives: commandesActives, journal: journalCommandes } });
@@ -567,6 +594,23 @@ try {
         await vueCloud.getByText('<Plateau>.gcode', { exact: true }).waitFor();
         await vueCloud.getByText('0 o utilisés sur 10 Mo', { exact: true }).waitFor();
         assert.equal(await vueCloud.getByRole('heading').evaluate(n => n === document.activeElement), true);
+        const apercuCloud = vueCloud.getByRole('button', { name: 'Aperçu de <Plateau>.gcode' });
+        const ecrituresAvantConsultation = ecritures.length;
+        await activer(apercuCloud);
+        const feuilleApercu = page.getByRole('dialog', { name: 'Aperçu du fichier Cloud' });
+        const pngFichier = feuilleApercu.getByRole('img', { name: 'Aperçu de <Plateau>.gcode' });
+        await pngFichier.waitFor();
+        assert.equal(await pngFichier.evaluate(n => n.naturalWidth), 1);
+        assert.equal(await feuilleApercu.evaluate(n => n.scrollWidth <= n.clientWidth), true);
+        if (captures) await page.screenshot({ path: join(captures, `apercu-fichier-cloud-${process.env.MOTEUR}-${width}-${theme}.png`) });
+        await page.keyboard.press('Escape');
+        await feuilleApercu.waitFor({ state: 'hidden' });
+        assert.equal(await apercuCloud.evaluate(n => n === document.activeElement), true);
+        const lienTelechargerCloud = vueCloud.getByRole('link', { name: 'Télécharger <Plateau>.gcode' });
+        const [copieLocale] = await Promise.all([page.waitForEvent('download'), activer(lienTelechargerCloud)]);
+        assert.equal(copieLocale.suggestedFilename(), 'Plateau.gcode');
+        assert.deepEqual(await readFile(await copieLocale.path()), contenuCloud);
+        assert.equal(ecritures.length, ecrituresAvantConsultation);
         const preparer = vueCloud.getByRole('button', { name: 'Préparer l’impression de <Plateau>.gcode' });
         const confirmationsAvant = ecritures.filter(([a]) => a === 'commandes/confirmer').length;
         await activer(preparer);
@@ -586,6 +630,10 @@ try {
         const suiteCloud = vueCloud.getByRole('button', { name: 'Suivante', exact: true });
         await activer(suiteCloud);
         await vueCloud.getByText('Deuxième page.gcode', { exact: true }).waitFor();
+        await activer(vueCloud.getByRole('button', { name: 'Aperçu de Deuxième page.gcode' }));
+        await feuilleApercu.getByText('Aperçu indisponible pour ce fichier.').waitFor();
+        await activer(feuilleApercu.getByRole('button', { name: 'Fermer' }));
+        assert.equal(await vueCloud.getByRole('link', { name: 'Télécharger Deuxième page.gcode' }).count(), 0);
         await vueCloud.getByLabel('Dossier', { exact: true }).selectOption(dossierExemple);
         await activer(vueCloud.getByRole('button', { name: 'Ouvrir le dossier', exact: true }));
         await vueCloud.getByText('Ce dossier ne contient aucun fichier sur cette page.', { exact: true }).waitFor();

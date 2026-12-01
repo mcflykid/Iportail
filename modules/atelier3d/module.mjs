@@ -6,12 +6,16 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as attendre } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { pipeline } from 'node:stream/promises';
 import { repondreJson, repondreErreur, lireJson } from '../../server/securite.js';
 import { ACTIONS_FILAMENT, ACTIONS_SECHAGE, ControleCommandes, emplacementAdmis, SAISIES } from './commandes.mjs';
 import { decrireReleve, FRAICHEUR_S } from './qualite.mjs';
 
 const PRE = '/admin/api/prive/atelier3d/';
-const LECTURES = new Set(['etat', 'historique', 'historique/detail', 'tendances', 'filaments', 'fichiers-cloud', 'apercu-impression', 'commandes/journal'].map(action => PRE + action));
+const APERCUS = new Set(['apercu-impression', 'fichiers-cloud/apercu']);
+const TELECHARGER = 'fichiers-cloud/telechargement';
+const LIMITE_TELECHARGEMENT = 128 * 1024 * 1024;
+const LECTURES = new Set(['etat', 'historique', 'historique/detail', 'tendances', 'filaments', 'fichiers-cloud', ...APERCUS, TELECHARGER, 'commandes/journal'].map(action => PRE + action));
 const PREPARATIONS = new Map([
   ['commandes/pause/preparer', 'pause'],
   ['commandes/reprise/preparer', 'reprise'],
@@ -71,6 +75,42 @@ function appeler(socketPath, path, corps, limite = 64 * 1024) {
   });
 }
 
+function transfertIndisponible(res, statut) {
+  const contenu = statut === 409 ? 'Un transfert est déjà en cours. Réessayez dans quelques instants.'
+    : 'Téléchargement Cloud indisponible. Actualisez le dossier puis réessayez.';
+  res.writeHead(statut, { ...cache, 'Content-Type': 'text/plain; charset=utf-8' });
+  res.end(contenu);
+}
+
+async function relayerFichier(socketPath, path, res) {
+  if (res.destroyed) return;
+  const interruption = new AbortController();
+  const annuler = () => interruption.abort();
+  res.once('close', annuler);
+  try {
+    const signal = AbortSignal.any([interruption.signal, AbortSignal.timeout(95_000)]);
+    const transfert = await new Promise((ok, echec) => {
+      request({ socketPath, path, method: 'GET', signal }, ok).on('error', echec).end();
+    });
+    const taille = transfert.headers['content-length'];
+    const disposition = transfert.headers['content-disposition'];
+    const nomAdmis = /^attachment; filename="fichier-cloud"; filename\*=UTF-8''[a-zA-Z0-9%._~-]{1,4096}$/;
+    if (transfert.statusCode !== 200 || transfert.headers['content-type'] !== 'application/octet-stream' ||
+        !/^[1-9]\d{0,8}$/.test(taille ?? '') || Number(taille) > LIMITE_TELECHARGEMENT ||
+        !nomAdmis.test(disposition ?? '')) {
+      transfert.destroy();
+      return transfertIndisponible(res, transfert.statusCode === 409 ? 409 : 404);
+    }
+    res.writeHead(200, { ...cache, 'Content-Type': 'application/octet-stream', 'Content-Length': taille,
+      'Content-Disposition': disposition, 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' });
+    await pipeline(transfert, res);
+  } catch {
+    if (res.destroyed) return;
+    if (res.headersSent) res.destroy();
+    else transfertIndisponible(res, 503);
+  } finally { res.off('close', annuler); }
+}
+
 export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
   const python = env.ATELIER3D_PYTHON || '/opt/atelier3d/bin/python';
   const commandesActives = env.ATELIER3D_COMMANDES === '1';
@@ -78,7 +118,7 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
   const environnement = volume => ({ PATH: process.env.PATH, LANG: 'C.UTF-8', ATELIER3D_DONNEES: volume,
     PYTHONNOUSERSITE: '1',
   });
-  let enfant, fin, demarrage, installation, ferme = false, reessai = 0, ecritures = 0;
+  let enfant, fin, demarrage, installation, ferme = false, reessai = 0, ecritures = 0, transfertCloud = false;
   let relance;
 
   async function dateCertificats() {
@@ -265,11 +305,18 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
         if (url.searchParams.size !== 2 || !/^(?:[1-9]\d{0,2}|1000)$/.test(page ?? '') ||
             !/^(?:racine|[a-f0-9]{32})$/.test(dossier ?? '')) return repondreErreur(res, 400);
         chemin += '?' + new URLSearchParams({ page, dossier });
-      } else if (action === 'apercu-impression' || action === 'historique/detail') {
+      } else if (APERCUS.has(action) || action === TELECHARGER || action === 'historique/detail') {
         const ref = url.searchParams.get('ref');
         if (url.searchParams.size !== 1 || !/^[a-f0-9]{32}$/.test(ref ?? '')) return repondreErreur(res, 400);
         chemin += '?' + new URLSearchParams({ ref });
       } else if (url.search) return repondreErreur(res, 400);
+      if (action === TELECHARGER) {
+        if (transfertCloud || installation) return transfertIndisponible(res, 409);
+        transfertCloud = true;
+        try { return await relayerFichier(await connecter(), chemin, res); }
+        catch { if (!res.destroyed) return transfertIndisponible(res, 503); }
+        finally { transfertCloud = false; }
+      }
       if (action === 'filaments' || action === 'filaments/modifier') {
         const ecriture = action === 'filaments/modifier';
         if (ecriture && installation) return repondreErreur(res, 409);
@@ -311,7 +358,7 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
             (env.ANYCUBIC_MQTT_DIR && resolve(env.ANYCUBIC_MQTT_DIR) !== resolve(atelierMqtt))) {
           return repondreErreur(res, 409, 'L’installation nécessite le volume géré de l’Atelier 3D.');
         }
-        if (installation || ecritures) return repondreErreur(res, 409);
+        if (installation || ecritures || transfertCloud) return repondreErreur(res, 409);
         installation = installerCertificats();
         try {
           return repondreJson(res, 200, { installee_le: await installation }, cache);
@@ -334,8 +381,8 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
         const parametres = { compte: () => ({ email: corps.email, password: corps.password }),
           reconnexion: () => ({}), imprimante: () => ({ id: corps.id }) };
         const { statut, donnees } = await appeler(await (relance ?? connecter()), chemin, parametres[action]?.(),
-          action === 'apercu-impression' ? 720 * 1024 : action === 'fichiers-cloud' ? 512 * 1024 : undefined);
-        if (action === 'apercu-impression') {
+          APERCUS.has(action) ? 720 * 1024 : action === 'fichiers-cloud' ? 512 * 1024 : undefined);
+        if (APERCUS.has(action)) {
           if (statut !== 200 || typeof donnees.png !== 'string') return repondreErreur(res, 404);
           const image = Buffer.from(donnees.png, 'base64');
           if (image.length < 33 || image.length > 512 * 1024 ||
