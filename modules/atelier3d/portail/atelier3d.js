@@ -7,10 +7,14 @@ import { creerTendances } from './tendances.js';
 import { creerParc } from './parc.js';
 import { creerApercuFichier, lienTelecharger } from './consultation-fichiers.js';
 import { creerEnvoiFichier } from './envoi-fichier.js';
+import { creerGestionFichiers } from './gestion-fichiers.js';
 import { creerCatalogueFilaments } from './filaments.js';
 import { PROFILS_ACE } from './profils-ace.js';
 import { PLAGE_PAR_DEFAUT, PLAGES_HISTORIQUE, rechercherHistorique, TAILLE_PAGE } from './historique.js';
 
+const GESTIONS_FICHIER = {
+  'renommer-fichier': 'Renommage Cloud', 'deplacer-fichier': 'Déplacement Cloud', 'supprimer-fichier': 'Suppression Cloud',
+};
 const RACINE = '/admin/api/prive/atelier3d/';
 const RECUPERER_CERTIFICATS = 'Récupérer les certificats';
 const RESULTATS_COMMANDES = {
@@ -441,6 +445,15 @@ export function ouvrirApp({ source, autorise }) {
   const titreFichiers = el('h2', { id: 'atelier3d-titre-fichiers', tabindex: '-1', texte: 'Fichiers Cloud' });
   const etatFichiers = el('p', { role: 'status' });
   const retourLancement = el('p', { role: 'status' });
+  const retourGestion = el('p', { role: 'status' });
+  const gestionFichiers = creerGestionFichiers(
+    () => visible && autorise() && !fichiers.hidden && dernier?.commandes_actives === true,
+    message => {
+      retourGestion.textContent = message;
+      titreFichiers.focus({ preventScroll: true });
+      void chargerFichiers(dossierActif, pageFichiers);
+      void chargerJournal();
+    });
   const quotaFichiers = el('p', {});
   const dossierCloud = el('select', { id: 'atelier3d-dossier-cloud', name: 'dossier' });
   const filtreDossier = el('form', { classe: 'atelier3d-filtres atelier3d-actions', hidden: true, 'aria-label': 'Dossier Cloud' },
@@ -453,7 +466,7 @@ export function ouvrirApp({ source, autorise }) {
   const envoiFichier = creerEnvoiFichier(autorise, () => chargerFichiers('racine', 1), preparerLancement);
   const fichiers = el('section', { id: 'atelier3d-fichiers', 'aria-labelledby': titreFichiers.id, hidden: true },
     titreFichiers, quotaFichiers, envoiFichier.element,
-    filtreDossier, etatFichiers, retourLancement,
+    filtreDossier, etatFichiers, retourLancement, retourGestion,
     el('div', { classe: 'atelier3d-actions atelier3d-pagination' }, fichiersPrecedents, fichiersSuivants, relireFichiers),
     listeFichiers);
   const titreReglages = el('h2', { id: 'atelier3d-titre-reglages', tabindex: '-1', texte: 'Réglages' });
@@ -480,7 +493,7 @@ export function ouvrirApp({ source, autorise }) {
   dialogue.append(barre, corps);
   const tendances = creerTendances(RACINE, () => visible && autorise() && dernier?.imprimante, nombre, duree);
   const catalogueFilaments = creerCatalogueFilaments(() => visible && autorise(), () => charger());
-  document.body.append(dialogue, confirmation, dialogueFiche, tendances.dialogue, catalogueFilaments.dialogue, apercuFichier.dialogue);
+  document.body.append(dialogue, confirmation, dialogueFiche, tendances.dialogue, catalogueFilaments.dialogue, apercuFichier.dialogue, gestionFichiers.dialogue);
 
   const vues = new Map([
     [parc.element, [boutonParc, parc.titre]], [historique, [boutonHistorique, titreHistorique]],
@@ -512,6 +525,7 @@ export function ouvrirApp({ source, autorise }) {
     }
     if (fichiers.hidden) {
       envoiFichier.annulerPreparation();
+      gestionFichiers.fermer();
       apercuFichier.fermer();
       requeteFichiers?.abort();
     } else void chargerFichiers('racine', 1);
@@ -594,6 +608,7 @@ export function ouvrirApp({ source, autorise }) {
   async function chargerFichiers(reference, page) {
     if (fichiers.hidden || !visible || !autorise()) return;
     apercuFichier.fermer();
+    gestionFichiers.fermer();
     requeteFichiers?.abort();
     const controle = new AbortController();
     requeteFichiers = controle;
@@ -627,12 +642,16 @@ export function ouvrirApp({ source, autorise }) {
       quotaFichiers.textContent = r.quota
         ? tailleFichier(r.quota.utilise) + ' utilisés sur ' + tailleFichier(r.quota.total)
         : 'Quota indisponible.';
+      const destinations = [...chemins].filter(([ref]) => ref !== 'racine' && ref !== reference);
       listeFichiers.replaceChildren(...r.fichiers.map(fichier => {
         const actions = [
           fichier.apercu && el('button', { type: 'button', texte: 'Afficher l’aperçu',
             'aria-label': 'Aperçu de ' + fichier.nom, 'aria-haspopup': 'dialog',
             onclick: event => apercuFichier.ouvrir(fichier, event.currentTarget) }),
           fichier.telechargeable && lienTelecharger(fichier),
+          dernier?.commandes_actives === true && el('button', { type: 'button', texte: 'Gérer',
+            'aria-label': 'Gérer ' + fichier.nom, 'aria-haspopup': 'dialog',
+            onclick: event => gestionFichiers.ouvrir(fichier, event.currentTarget, destinations) }),
           dernier?.commandes_actives && fichier.gcode_associe && /\.gcode$/i.test(fichier.nom)
             && el('button', { type: 'button', texte: 'Préparer l’impression',
               'aria-label': 'Préparer l’impression de ' + fichier.nom,
@@ -924,6 +943,7 @@ export function ouvrirApp({ source, autorise }) {
   function actualiserCommandes(resultat) {
     commandes.hidden = resultat?.commandes_actives !== true;
     envoiFichier.afficher(!commandes.hidden, lancementPossible(resultat) ? resultat.imprimante : null);
+    if (commandes.hidden) gestionFichiers.fermer();
     const statut = resultat?.machine?.statut;
     for (const [action, bouton] of Object.entries(boutonsCommande)) {
       bouton.hidden = resultat?.etat !== 'disponible' || !resultat.imprimante ||
@@ -954,12 +974,13 @@ export function ouvrirApp({ source, autorise }) {
     const r = await api('prive/atelier3d/commandes/journal');
     if (!journal.open || !visible || !autorise()) return;
     const lignes = r.ok && Array.isArray(r.donnees?.journal) ? r.donnees.journal.filter(ligne =>
-      (ligne.action === 'lancer' || Object.hasOwn(ACTIONS_IMPRESSION, ligne.action) || Object.hasOwn(ACTIONS_ACE, ligne.action)) &&
+      (ligne.action === 'lancer' || Object.hasOwn(ACTIONS_IMPRESSION, ligne.action) || Object.hasOwn(ACTIONS_ACE, ligne.action) ||
+        Object.hasOwn(GESTIONS_FICHIER, ligne.action)) &&
       Object.hasOwn(RESULTATS_COMMANDES, ligne.resultat) &&
       Number.isSafeInteger(ligne.date) && ligne.date >= 0 && ligne.date <= 9_999_999_999_999) : [];
     etatJournal.textContent = !r.ok ? 'Journal indisponible.' : lignes.length ? '' : 'Aucune commande enregistrée.';
     listeCommandes.replaceChildren(...lignes.map(ligne => el('li', {},
-      el('span', { texte: (ligne.action === 'lancer' ? 'Lancement Cloud' : (ACTIONS_IMPRESSION[ligne.action] ?? ACTIONS_ACE[ligne.action]).nom) +
+      el('span', { texte: (ligne.action === 'lancer' ? 'Lancement Cloud' : (ACTIONS_IMPRESSION[ligne.action] ?? ACTIONS_ACE[ligne.action])?.nom ?? GESTIONS_FICHIER[ligne.action]) +
         ' · ' + RESULTATS_COMMANDES[ligne.resultat] }), horodatage(new Date(ligne.date).toISOString()))));
   }
   journal.addEventListener('toggle', () => void chargerJournal());
@@ -1443,6 +1464,7 @@ export function ouvrirApp({ source, autorise }) {
         if (confirmation.open) confirmation.close('annuler');
         catalogueFilaments.fermer();
         apercuFichier.fermer();
+        gestionFichiers.fermer();
         tendances.fermer();
         fermerDetail();
         requete?.abort();
@@ -1468,6 +1490,8 @@ export function ouvrirApp({ source, autorise }) {
     catalogueFilaments.dialogue.remove();
     apercuFichier.fermer();
     apercuFichier.dialogue.remove();
+    gestionFichiers.fermer();
+    gestionFichiers.dialogue.remove();
     requeteHistorique?.abort();
     requeteFichiers?.abort();
     clearInterval(minuterie);

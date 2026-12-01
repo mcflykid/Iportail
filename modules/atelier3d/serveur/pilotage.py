@@ -30,7 +30,12 @@ LECTURES_FICHIERS = {DOSSIERS_CLOUD: "GET", FICHIERS_DOSSIER_CLOUD: "POST", API_
                      API_ENDPOINT.project_gcode_info_fdm: "GET", API_ENDPOINT.printer_get_printers: "GET",
                      TELECHARGEMENTS_CLOUD: "POST"}
 
-ECRITURES_STOCKAGE = {API_ENDPOINT.lock_storage_space, API_ENDPOINT.new_file_upload, API_ENDPOINT.unlock_storage_space}
+RENOMMER_FICHIER_CLOUD = AnycubicAPIEndpoint(HTTP_METHODS.POST, "/work/index/renameFile")
+DEPLACER_FICHIER_CLOUD = AnycubicAPIEndpoint(HTTP_METHODS.POST, "/v5/cloud-file/item/move")
+ECRITURES_STOCKAGE = {
+    API_ENDPOINT.lock_storage_space, API_ENDPOINT.new_file_upload, API_ENDPOINT.unlock_storage_space,
+    RENOMMER_FICHIER_CLOUD, DEPLACER_FICHIER_CLOUD, API_ENDPOINT.delete_cloud_file,
+}
 
 
 async def _requete_cloud(methode, endpoint, en_tetes, *, query=None, corps=None):

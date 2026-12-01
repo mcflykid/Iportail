@@ -97,6 +97,7 @@ try {
         let bobineLocale;
         let compte = false, selection = null, certificats = null, tentatives = 0, lecteurEnPanne = false;
         depotCloud = false;
+        let dossierDepot = 'racine', nomDepot = 'Bobine fictive.gcode', gestionCloud;
         attenteDepot = null;
         let attentePrevol;
         let dateAlerte = recent, episodesThermiques = [];
@@ -149,12 +150,12 @@ try {
             return route.fulfill({ json: { etat: 'disponible', suite: racine && page === '1',
               dossiers: [{ reference: dossierExemple, parent: 'racine', nom: 'Projets' }],
               quota: { utilise: 0, total: 10_000_000 },
-              fichiers: racine ? [
-                ...(depotCloud && page === '1' ? [{ reference: fichierDepose, nom: 'Bobine fictive.gcode',
+              fichiers: [
+                ...(depotCloud && dossier === dossierDepot && page === '1' ? [{ reference: fichierDepose, nom: nomDepot,
                   octets: contenuCloud.length, gcode_associe: true, ajoute_le: recent }] : []),
-                { reference: page === '1' ? id : autreCloud, nom: page === '1' ? '<Plateau>.gcode' : 'Deuxième page.gcode',
-                  octets: 8, gcode_associe: true, apercu: true, telechargeable: page === '1', ajoute_le: recent },
-              ] : [],
+                ...(racine ? [{ reference: page === '1' ? id : autreCloud, nom: page === '1' ? '<Plateau>.gcode' : 'Deuxième page.gcode',
+                  octets: 8, gcode_associe: true, apercu: true, telechargeable: page === '1', ajoute_le: recent }] : []),
+              ],
             } });
           }
           if (action === 'commandes/journal') return route.fulfill({ json: { actives: commandesActives, journal: journalCommandes } });
@@ -266,6 +267,23 @@ try {
           }
           const corps = requete.postData() ? requete.postDataJSON() : null;
           ecritures.push([action, corps]);
+          if (action === 'fichiers-cloud/gestion/preparer') {
+            assert.equal(corps.reference, fichierDepose);
+            gestionCloud = corps.action;
+            if (gestionCloud === 'renommer') assert.equal(corps.nom, 'Bobine renommée');
+            if (gestionCloud === 'deplacer') assert.equal(corps.destination, dossierExemple);
+            return route.fulfill({ json: { jeton: 'd'.repeat(32), fichier: nomDepot, action: gestionCloud,
+              ...(gestionCloud === 'renommer' && { nouveau_nom: 'Bobine renommée.gcode' }),
+              ...(gestionCloud === 'deplacer' && { destination: 'Racine › Projets' }),
+            } });
+          }
+          if (action === 'fichiers-cloud/gestion/confirmer') {
+            assert.deepEqual(corps, { jeton: 'd'.repeat(32), ...(gestionCloud === 'supprimer' && { saisie: 'SUPPRIMER' }) });
+            if (gestionCloud === 'renommer') nomDepot = 'Bobine renommée.gcode';
+            if (gestionCloud === 'deplacer') dossierDepot = dossierExemple;
+            if (gestionCloud === 'supprimer') depotCloud = false;
+            return route.fulfill({ json: { etat: 'acceptee' } });
+          }
           if (/^commandes\/(pause|reprise|arreter|secher|arreter-sechage)\/preparer$/.test(action)) {
             assert.equal(corps, null);
             preparerCommande = action.split('/')[1];
@@ -505,6 +523,7 @@ try {
         await vueCloud.getByText('<Plateau>.gcode', { exact: true }).waitFor();
         await vueCloud.getByRole('link', { name: 'Télécharger <Plateau>.gcode' }).waitFor();
         assert.equal(await vueCloud.getByText('Envoyer un fichier', { exact: true }).isVisible(), false);
+        assert.equal(await vueCloud.getByRole('button', { name: 'Gérer <Plateau>.gcode' }).isVisible(), false);
         await activer(page.getByRole('button', { name: 'Retour au résumé', exact: true }));
         fluxMqtt = 'muet';
         commandesActives = true;
@@ -808,6 +827,49 @@ try {
         await confirmerSaisie.press('Enter');
         await vueCloud.getByText('Demande de lancement reçue par Anycubic.', { exact: true }).waitFor();
         assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, confirmationsAvant + 1);
+        await activer(vueCloud.getByRole('button', { name: 'Gérer Bobine fictive.gcode', exact: true }));
+        const boiteGestion = page.getByRole('dialog', { name: /le fichier/i });
+        await boiteGestion.getByLabel('Action', { exact: true }).selectOption('renommer');
+        await boiteGestion.getByLabel('Nouveau nom', { exact: true }).fill('Bobine renommée');
+        await activer(boiteGestion.getByRole('button', { name: 'Continuer', exact: true }));
+        await boiteGestion.getByText('Bobine renommée.gcode', { exact: true }).waitFor();
+        await activer(boiteGestion.getByRole('button', { name: 'Renommer', exact: true }));
+        await vueCloud.getByText('Bobine renommée.gcode', { exact: true }).waitFor();
+
+        const gererDepose = vueCloud.getByRole('button', { name: 'Gérer Bobine renommée.gcode', exact: true });
+        await activer(gererDepose);
+        await boiteGestion.getByLabel('Action', { exact: true }).selectOption('deplacer');
+        await boiteGestion.getByLabel('Dossier de destination', { exact: true }).selectOption(dossierExemple);
+        await activer(boiteGestion.getByRole('button', { name: 'Continuer', exact: true }));
+        await boiteGestion.getByText('Racine › Projets', { exact: true }).waitFor();
+        await activer(boiteGestion.getByRole('button', { name: 'Déplacer', exact: true }));
+        await vueCloud.getByText('<Plateau>.gcode', { exact: true }).waitFor();
+        await gererDepose.waitFor({ state: 'hidden' });
+        await vueCloud.getByLabel('Dossier', { exact: true }).selectOption(dossierExemple);
+        await activer(vueCloud.getByRole('button', { name: 'Ouvrir le dossier', exact: true }));
+        await activer(gererDepose);
+        await boiteGestion.getByLabel('Action', { exact: true }).selectOption('supprimer');
+        await activer(boiteGestion.getByRole('button', { name: 'Continuer', exact: true }));
+        const supprimer = boiteGestion.getByRole('button', { name: 'Supprimer', exact: true });
+        await supprimer.waitFor();
+        assert.equal(await supprimer.isDisabled(), true);
+        const annulerGestion = boiteGestion.getByRole('button', { name: 'Annuler', exact: true });
+        assert.equal(await annulerGestion.evaluate(n => n === document.activeElement), true);
+        const modificationsAvant = ecritures.filter(([a]) => a === 'fichiers-cloud/gestion/confirmer').length;
+        await activer(annulerGestion);
+        assert.equal(ecritures.filter(([a]) => a === 'fichiers-cloud/gestion/confirmer').length, modificationsAvant);
+        await gererDepose.waitFor();
+        await activer(gererDepose);
+        await boiteGestion.getByLabel('Action', { exact: true }).selectOption('supprimer');
+        await activer(boiteGestion.getByRole('button', { name: 'Continuer', exact: true }));
+        await boiteGestion.getByLabel(/Saisissez SUPPRIMER/).fill('SUPPRIMER');
+        assert.equal(await boiteGestion.evaluate(n => n.scrollWidth <= n.clientWidth), true);
+        if (captures) await page.screenshot({ path: join(captures, `gestion-fichier-${process.env.MOTEUR}-${width}-${theme}.png`) });
+        await activer(supprimer);
+        await vueCloud.getByText('Ce dossier ne contient aucun fichier sur cette page.', { exact: true }).waitFor();
+        await vueCloud.getByLabel('Dossier', { exact: true }).selectOption('racine');
+        await activer(vueCloud.getByRole('button', { name: 'Ouvrir le dossier', exact: true }));
+        await vueCloud.getByText('<Plateau>.gcode', { exact: true }).waitFor();
         const suiteCloud = vueCloud.getByRole('button', { name: 'Suivante', exact: true });
         await activer(suiteCloud);
         await vueCloud.getByText('Deuxième page.gcode', { exact: true }).waitFor();

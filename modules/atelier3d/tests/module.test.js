@@ -509,3 +509,20 @@ test('la bibliothèque Cloud est privée et refuse les filtres hors contrat avan
   }
   assert.equal((await fetch(admin + adresse + '?page=1&dossier=racine', { headers })).status, 503);
 });
+
+test('la gestion des fichiers exige l’activation, une session réelle et le CSRF', async t => {
+  const { publique, admin, headers, csrf } = await demarrer(t, { env: { AUTH_DESACTIVEE: '1' } });
+  const chemin = route + 'fichiers-cloud/gestion/preparer';
+  const choix = { action: 'supprimer', reference: 'a'.repeat(32) };
+  const envoyer = (origine, entetes, corps = choix) => fetch(origine + chemin, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...entetes }, body: JSON.stringify(corps),
+  });
+  assert.equal((await envoyer(publique, headers)).status, 405);
+  assert.equal((await envoyer(admin, {})).status, 401);
+  assert.equal((await envoyer(admin, { ...headers, Origin: admin })).status, 403);
+  assert.equal((await envoyer(admin, { ...headers, Origin: admin, 'X-CSRF': csrf })).status, 403);
+  const active = await demarrer(t, { env: { ATELIER3D_COMMANDES: '1' } });
+  const autorise = { ...active.headers, Origin: active.admin, 'X-CSRF': active.csrf };
+  assert.equal((await envoyer(active.admin, autorise, { ...choix, url: 'https://exemple.invalid/a' })).status, 400);
+  assert.equal((await envoyer(active.admin, autorise, { ...choix, reference: '/faux.gcode' })).status, 400);
+});
