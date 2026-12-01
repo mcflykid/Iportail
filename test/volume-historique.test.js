@@ -112,12 +112,14 @@ test('un ancien volume sert les mÃªmes fichiers et projections sous les trois rÃ
     } finally { await fermer(app); }
   }
   assert.deepEqual(inventaire(), [
-    'actualites', 'actualites/actualites.sqlite', 'coffre.cle', 'disposition.json', 'fonds',
+    '.migration', '.migration/verrou.sqlite', 'actualites', 'actualites/actualites.sqlite', 'coffre.cle', 'disposition.json', 'fonds',
     'mentions-legales.json', 'modules-catalogue.json', 'sauvegardes', 'sessions.json',
   ]);
   for (const nom of ['coffre.cle', 'disposition.json', 'mentions-legales.json', 'modules-catalogue.json', 'sessions.json']) {
     assert.equal(droits(join(volume, nom)), 0o600, nom);
   }
+  assert.equal(droits(join(volume, '.migration')), 0o700);
+  assert.equal(droits(join(volume, '.migration', 'verrou.sqlite')), 0o600);
   assert.equal(droits(join(volume, 'fonds')), 0o700);
   assert.equal(droits(join(volume, 'sauvegardes')), 0o700);
   assert.deepEqual(readFileSync(join(volume, 'disposition.json')), Buffer.from(JSON.stringify(disposition)));

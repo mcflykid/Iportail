@@ -27,10 +27,12 @@ export function validerMentions(brut) {
 }
 
 export function creerMentions(dossier, { journalActif = false } = {}) {
-  const fichier = cheminsDonnees(dossier).mentions;
+  let fichier;
   let cache = null, lu = 0;
   return () => {
-    if (cache && Date.now() - lu < 60_000) return cache;
+    const suivant = cheminsDonnees(dossier).mentions;
+    if (cache && suivant === fichier && Date.now() - lu < 60_000) return cache;
+    fichier = suivant;
     let brut = null;
     try { if (statSync(fichier).size <= 200 * 1024) brut = JSON.parse(readFileSync(fichier, 'utf8')); } catch { /* fichier absent ou invalide : texte par défaut */ }
     cache = validerMentions(brut);
