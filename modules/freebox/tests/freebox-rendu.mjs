@@ -46,7 +46,7 @@ const details = {
 const reponses = {
   '/admin/api/prive/serveur/freebox': { ...resume, complements: { ports: resume.ports } },
   '/admin/api/prive/freebox/details': details,
-  '/admin/api/prive/appareil/freebox': { nom: 'Freebox Delta', etat: 'En ligne' },
+  '/admin/api/prive/appareil/freebox': { nom: 'Freebox Delta', etat: 'ok' },   // valeur réelle de la sonde : joignable
   '/admin/api/prive/reseau': { configure: true, appareils: [], compteurs: { enLigne: 0, horsLigne: 0, nouveaux: 0 } },
 };
 const fichiers = new Map([

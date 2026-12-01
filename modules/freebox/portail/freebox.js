@@ -1,7 +1,7 @@
 import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
 import { el, svg, jsonGet } from '/app/dom.js';
 import { creerRubriqueReseau } from './reseau.js';
-import { debit, etatSource, resumeConnexion } from './freebox-resume.js';
+import { debit, etatSource, joignabilite, resumeConnexion } from './freebox-resume.js';
 
 // « Réseau » regroupe la topologie, les appareils et leurs fiches (ancienne app Réseau et page Réseau de Réglages).
 export const SECTIONS = ['Aperçu', 'Réseau', 'Wi-Fi', 'Appels', 'DHCP', 'Redirections', 'Maison'];
@@ -49,7 +49,7 @@ function rubriques(nom, { resume = {}, details = {}, appareil = {} }) {
     const sondes = (resume.sections ?? []).flatMap(s => s.mesures ?? []).filter(m => /temp|cpu|disque/i.test(m.libelle ?? ''));
     return [
       mesures('État et connexion', [
-        ['État', etatSource({ resume, appareil }) ?? 'Indisponible'],   // même source que la signature de l’Aperçu
+        ['État', etatSource({ resume }) ?? joignabilite(appareil) ?? 'Indisponible'],   // mêmes sources que la signature de l’Aperçu
         ['Débit descendant', debit(lire('Débit ↓'))], ['Débit montant', debit(lire('Débit ↑'))],
         ['Fibre', texte(fibre.etat ?? fibre.etatFibre)],
         ['Fabricant / modèle', [systeme.fabricant, systeme.modele].filter(Boolean).join(' · ') || texte(appareil.nom)],

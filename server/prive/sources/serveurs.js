@@ -239,7 +239,9 @@ export async function lireCarteFreebox(lireFreebox, date = Date.now(), lireHotes
   const degresDisque = nombre(temperatureDisque?.value);
   const duree = nombre(systeme?.uptime_val) ?? nombre(systeme?.uptime);
   const appelsConnus = Number.isSafeInteger(appels) && appels >= 0;
-  const etatConnexion = Object.hasOwn(ETATS_CONNEXION_FREEBOX, connexion?.state ?? '') ? ETATS_CONNEXION_FREEBOX[connexion.state] : null;
+  // Seule une chaîne est recherchée : un objet ou un tableau ne doit jamais être converti en clé.
+  const etatConnexion = typeof connexion?.state === 'string' && Object.hasOwn(ETATS_CONNEXION_FREEBOX, connexion.state)
+    ? ETATS_CONNEXION_FREEBOX[connexion.state] : null;
   return { demo: false, nom: texteAppareil(systeme?.model) ?? NOMS.freebox, etatConnexion, mesures: [
     ligne('Débit ↓', nombre(connexion?.rate_down), 'o/s'), ligne('Débit ↑', nombre(connexion?.rate_up), 'o/s'),
     ligne('Démarrage', demarrage(duree, date), 'date'), ligne('Manqués', appelsConnus ? appels : null, null, appelsConnus ? 'ok' : 'inconnu'),
