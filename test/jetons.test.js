@@ -9,6 +9,17 @@ const racine = new URL('..', import.meta.url);
 const lire = (chemin) => readFileSync(new URL(chemin, racine), 'utf8');
 const jetons = existsSync(new URL('web/public/jetons.css', racine)) ? lire('web/public/jetons.css') : '';
 
+test('les anciennes déclarations sans consommateur ne reviennent pas dans le socle', () => {
+  for (const [feuille, propriete] of [
+    ['style.css', '--verre-sombre'],
+    ['jetons.css', '--ios-texte-secondaire'],
+    ['apps-apparence.css', '--sy-bordure'],
+  ]) {
+    const declaration = new RegExp(propriete + '\\s*:');
+    assert.equal(declaration.test(lire('web/public/' + feuille)), false, `${propriete} est encore déclarée dans ${feuille}`);
+  }
+});
+
 // Valeurs déclarées dans le premier bloc dont le sélecteur commence par `selecteur`.
 function bloc(css, selecteur) {
   const texte = css.replace(/\/\*[\s\S]*?\*\//g, '');

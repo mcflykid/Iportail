@@ -177,7 +177,6 @@ body.sombre :where(.maison-fenetre, .actualites-fenetre, .cal-fenetre, .fichiers
   --ios-carte: var(--surface);
   --ios-texte: var(--texte-principal);
   --ios-secondaire: var(--texte-secondaire);
-  --ios-texte-secondaire: var(--texte-secondaire);
   --ios-filet: var(--filet-couleur);
   --ios-accent: var(--accent);
   --ios-accent-action: var(--accent);
