@@ -53,3 +53,10 @@ test('les en-têtes laissent la place de la capsule partout où elle est visible
   assert.match(reglages, /@container reglages \(max-width: 760px\) \{\s*#reglages:not\(\.fenetre-plein-ecran\) \.ios-surface \.ios-fenetre \.ios-barre \{ padding-inline-start: 62px; \}/);
   assert.match(reglages, /@media \(hover: none\) \{[\s\S]*#reglages\.fenetre-plein-ecran:not\(\.app-plein-ecran\) \.ios-surface \.ios-fenetre \.ios-barre \{ padding-inline-start: 62px; \}/);
 });
+
+test('les apps du socle utilisent la police système des jetons, sans police nommée', () => {
+  // Inter n’est pas fournie par Iportail : elle n’existe que si l’appareil l’a installée, sinon le rendu change d’un appareil à l’autre.
+  for (const fichier of ['web/public/style.css', 'web/public/apps-apparence.css']) {
+    assert.doesNotMatch(sansCommentaires(lire(fichier)), /font-family:\s*Inter\b/, fichier);
+  }
+});
