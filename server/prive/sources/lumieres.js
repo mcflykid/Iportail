@@ -196,7 +196,7 @@ async function transmettreCommande(env, id, action, valeur, lumieresConnues, app
 
 export const identiteLampeObservee = (lampe) => lampe.id;
 
-export function creerLumieres(env, hue = null, aidot = null, { dossierDonnees } = {}) {
+export function creerLumieres(env, hue = null, aidot = null, { dossierDonnees, coffre } = {}) {
   if (!hue && !aidot) return null;
   const gardes = new Map();
   function surveiller(lampe, identite, observeLe, gardeNative) {
@@ -227,7 +227,7 @@ export function creerLumieres(env, hue = null, aidot = null, { dossierDonnees } 
     for (const lampe of lampes) if (!lampe[GARDE_ETAT]) surveiller(lampe, lampe.id, debut);
     if (!lampes.length && [hue ? h : null, aidot ? a : null].filter(Boolean).every((x) => x.status === 'rejected') && !problemes.length)
       throw Object.assign(new Error('Lumières indisponibles'), { statut: 503 });
-    const aliases = await lireAliasLumieres(dossierDonnees);
+    const aliases = await lireAliasLumieres(dossierDonnees, coffre);
     const resultat = creerGroupesMaison(lampes, await lireGroupesMaison(env), aliases);
     const connues = new Set(lampes.map((l) => l.id));
     for (const [id, garde] of gardes) if (!garde.enCours && !connues.has(id)) gardes.delete(id);

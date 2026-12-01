@@ -1,4 +1,5 @@
 import { el } from '/app/dom.js';
+import { api, lireCsrf } from '/app/connexion.js';
 
 const SOURCE = '/admin/api/prive/atelier3d/camera/visionneuse';
 const TEXTES = {
@@ -10,16 +11,43 @@ const TEXTES = {
   journal_indisponible: 'Journal indisponible. La caméra n’a pas été ouverte.',
 };
 
-export function creerVisionneuseCamera({ autorise, obtenir, maintenir, liberer }) {
-  const titre = el('h1', { id: 'atelier3d-camera-titre', texte: 'Caméra de la Kobra S1' });
+function chargerStyleAtelier() {
+  if (document.querySelector('link[data-atelier3d]')) return;
+  const version = new URL(import.meta.url).search;
+  document.head.append(el('link', { rel: 'stylesheet',
+    href: new URL('atelier3d.css' + version, import.meta.url).href, 'data-atelier3d': '' }));
+}
+
+export function creerVisionneuseCamera({ autorise, surCommande = () => {} }) {
+  chargerStyleAtelier();
+  const titre = 'Caméra de la Kobra S1';
   const fermerBouton = el('button', { type: 'button', autofocus: true, texte: 'Fermer' });
   const statut = el('p', { role: 'status' });
   const ecran = el('div', { classe: 'atelier3d-camera-ecran' });
   const dialogue = el('dialog', { classe: 'atelier3d-confirmation atelier3d-carte atelier3d-camera',
-    'aria-labelledby': titre.id }, titre, statut, ecran,
+    'aria-label': titre }, el('h1', { texte: titre }), statut, ecran,
     el('div', { classe: 'atelier3d-actions' }, fermerBouton));
 
   let courante = null;
+
+  async function obtenir(imprimante, lecteur) {
+    const r = await api('prive/atelier3d/camera/ouvrir', { method: 'POST', corps: { imprimante, lecteur } });
+    surCommande();
+    return r.ok ? r.donnees : null;
+  }
+
+  async function maintenir(lecteur) {
+    const r = await api('prive/atelier3d/camera/presence', { method: 'POST', corps: { lecteur } });
+    return r.ok ? r.donnees?.etat : null;
+  }
+
+  async function liberer(lecteur) {
+    const csrf = lireCsrf();
+    if (!csrf) return;
+    await fetch('/admin/api/prive/atelier3d/camera/fermer', { method: 'POST', keepalive: true, credentials: 'same-origin',
+      headers: { 'X-CSRF': csrf, 'Content-Type': 'application/json' }, body: JSON.stringify({ lecteur }) });
+    surCommande();
+  }
 
   function couper(lecture) {
     clearTimeout(lecture.attente);
@@ -28,7 +56,7 @@ export function creerVisionneuseCamera({ autorise, obtenir, maintenir, liberer }
     lecture.cadre.remove();
     if (lecture.demandee) {
       lecture.demandee = false;
-      void liberer(lecture.imprimante, lecture.id).catch(() => {});
+      void liberer(lecture.id).catch(() => {});
     }
   }
 
@@ -76,16 +104,14 @@ export function creerVisionneuseCamera({ autorise, obtenir, maintenir, liberer }
         return;
       }
       lecture.cadre.contentWindow.postMessage({ type: 'atelier3d-camera-ouvrir', session: reponse.session }, location.origin);
-      if (maintenir) {
-        lecture.presence = setInterval(async () => {
-          if (courante !== lecture || !lecture.cadre.isConnected) return;
-          const etat = await maintenir(lecture.id).catch(() => null);
-          if (courante === lecture && etat !== 'ouverte') {
-            statut.textContent = TEXTES.interrompue;
-            couper(lecture);
-          }
-        }, 20_000);
-      }
+      lecture.presence = setInterval(async () => {
+        if (courante !== lecture || !lecture.cadre.isConnected) return;
+        const etat = await maintenir(lecture.id).catch(() => null);
+        if (courante === lecture && etat !== 'ouverte') {
+          statut.textContent = TEXTES.interrompue;
+          couper(lecture);
+        }
+      }, 20_000);
     }
     const etat = evenement.data?.etat;
     if (evenement.data?.type === 'atelier3d-camera-etat' && Object.hasOwn(TEXTES, etat)) {

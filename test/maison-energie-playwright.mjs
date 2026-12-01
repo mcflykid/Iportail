@@ -88,7 +88,8 @@ try {
     if (mode === 'avant' && moteur !== 'chromium') continue;
     const instance = await navigateur.launch();
     try {
-      for (const [format, width, height] of [['telephone', 390, 844], ['tablette', 768, 1024], ['bureau', 1280, 800]]) {
+      for (const [format, width, height] of [['telephone', 390, 844], ['tablette', 768, 1024],
+        ['tablette-paysage', 1024, 768], ['bureau', 1280, 800]]) {
         for (const [theme, colorScheme] of [['clair', 'light'], ['sombre', 'dark']]) {
           const page = await instance.newPage({ viewport: { width, height }, colorScheme,
             hasTouch: format !== 'bureau', reducedMotion: 'reduce' });
@@ -112,8 +113,16 @@ try {
             }
             if (mode !== 'avant') {
               const panneau = page.locator('.energie-panneau');
+              async function verifierHauteur(vue) {
+                const { x, y } = await panneau.evaluate((n) =>
+                  ({ x: n.scrollWidth - n.clientWidth, y: n.scrollHeight - n.clientHeight }));
+                const contexte = `${vue} sur ${width} × ${height} en ${theme}`;
+                assert.ok(x <= 1, `${contexte} déborde de ${x} px en largeur`);
+                if (width >= 768) assert.ok(y <= 1, `${contexte} défile sur ${y} px`);
+              }
               const titre = panneau.getByRole('heading', { name: 'Électricité du foyer' });
               assert.ok(await titre.isVisible());
+              await verifierHauteur('Bilan');
               assert.match(await panneau.innerText(), /Aujourd’hui\s+—\s+Relevé attendu/);
               const ayantDesBords = panneau.locator('.energie-graphique > svg').first();
               const trace = await ayantDesBords.boundingBox();
@@ -166,15 +175,20 @@ try {
                 assert.ok((await filtre.boundingBox()).height >= 44);
                 assert.equal(await panneau.locator('.energie-valeurs li').count(), points);
                 assert.ok(await panneau.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+                await verifierHauteur('Relevés · ' + nom);
               }
               await panneau.getByLabel('Autres analyses').selectOption('comparaison');
               assert.equal(await panneau.getByRole('row').count(), 7);
+              await verifierHauteur('Comparaison annuelle');
               await panneau.getByLabel('Autres analyses').selectOption('annee');
               assert.ok(await panneau.getByLabel('Saison à explorer').isVisible());
+              await verifierHauteur('Saison Tempo');
               await panneau.getByLabel('Autres analyses').selectOption('hchp');
               assert.match(await panneau.innerText(), /Heures (creuses|pleines)/i);
+              await verifierHauteur('Heures creuses et pleines');
               await page.getByRole('tab', { name: 'Puissance' }).click();
               assert.match(await panneau.innerText(), /Moyenne · .* W/);
+              await verifierHauteur('Puissance');
               const heure = panneau.getByLabel('Relevé', { exact: true });
               await heure.selectOption({ index: 0 });
               await heure.focus();
@@ -184,10 +198,13 @@ try {
               assert.equal(await page.evaluate(() => Boolean(document.querySelector('.maison-fenetre[open]'))), true);
               await page.getByRole('tab', { name: 'Coûts' }).click();
               assert.match(await panneau.locator('.energie-echelle').innerText(), /€/);
+              await verifierHauteur('Coûts');
               await panneau.getByText('Toutes les valeurs', { exact: true }).click();
               assert.ok(await panneau.locator('.energie-valeurs li').first().isVisible());
+              assert.ok(await panneau.getByRole('heading', { name: 'Détail d’un mois' }).isVisible());
               await page.getByRole('tab', { name: 'Appareils', exact: true }).first().click();
               assert.match(await panneau.innerText(), /Estimation incluse/);
+              await verifierHauteur('Appareils');
               const moisAppareils = panneau.getByRole('group', { name: 'Période', exact: true })
                 .getByRole('button', { name: 'Mois', exact: true });
               await moisAppareils.press('End');

@@ -1,0 +1,76 @@
+import { constants } from 'node:fs';
+import { mkdir, open } from 'node:fs/promises';
+import { dossierDonneesConfigure } from '../server/chemins-donnees.js';
+import { creerCoffre } from '../server/prive/coffre.js';
+import { creerPortabiliteCoffre, LIMITE_ARCHIVE_COFFRE, VARIABLES_COFFRE } from '../server/prive/coffre-portable.js';
+import { reserverVolume } from '../server/stockage/verrou-volume.js';
+
+process.umask(0o077);
+const [action, fichier, empreinte, ...reste] = process.argv.slice(2);
+const env = process.env;
+const dossier = dossierDonneesConfigure(env, null);
+
+async function lirePhrase() {
+  const morceaux = [];
+  let taille = 0;
+  try {
+    for await (const morceau of process.stdin) {
+      morceaux.push(morceau);
+      taille += morceau.length;
+      if (taille > 1026) throw new Error();
+    }
+    const brut = Buffer.concat(morceaux);
+    try { return brut.toString('utf8').replace(/\r?\n$/, ''); }
+    finally { brut.fill(0); }
+  } finally { morceaux.forEach(morceau => morceau.fill(0)); }
+}
+
+async function lireArchive() {
+  const fd = await open(fichier, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try {
+    const info = await fd.stat();
+    if (!info.isFile() || info.size > LIMITE_ARCHIVE_COFFRE) throw new Error();
+    const contenu = Buffer.alloc(info.size + 1);
+    let decalage = 0;
+    while (decalage < contenu.length) {
+      const { bytesRead } = await fd.read(contenu, decalage);
+      if (bytesRead === 0) break;
+      decalage += bytesRead;
+    }
+    if (decalage !== info.size) throw new Error();
+    return contenu.toString('utf8', 0, decalage);
+  } finally { await fd.close(); }
+}
+
+try {
+  if (!dossier || !fichier || !['exporter', 'apercu', 'importer'].includes(action) || reste.length ||
+      (action === 'importer' ? !/^[0-9a-f]{64}$/.test(empreinte ?? '') : empreinte !== undefined)) {
+    console.error('Usage : DATA_DIR=<volume> node outils/coffre-portable.mjs <exporter|apercu|importer> <archive> [empreinte de l’aperçu pour importer]. Phrase fournie sur l’entrée standard.');
+    process.exitCode = 1;
+  } else {
+    const phrase = await lirePhrase();
+    await mkdir(dossier, { recursive: true, mode: 0o700 });
+    const verrou = reserverVolume(dossier, true);
+    try {
+      const coffre = creerCoffre({ dossier, env, variablesAutorisees: VARIABLES_COFFRE, lectureStricte: true });
+      const outil = creerPortabiliteCoffre(coffre, env);
+      if (action === 'exporter') {
+        const { archive, nombre } = await outil.exporter(phrase);
+        const fd = await open(fichier, 'wx', 0o600);
+        try { await fd.writeFile(archive); await fd.sync(); }
+        finally { await fd.close(); }
+        console.log(JSON.stringify({ nombre }));
+      } else {
+        const archive = await lireArchive();
+        const plan = action === 'apercu' ? await outil.apercu(archive, phrase) : await outil.importer(archive, phrase, empreinte);
+        console.log(JSON.stringify(plan));
+      }
+    } finally { verrou.close(); }
+  }
+} catch (e) {
+  console.error(e.statutCoffre ? e.message
+    : e.code === 'EEXIST' ? 'L’archive existe déjà.'
+    : [5, 6].includes(e.cause?.errcode) ? 'Volume utilisé par un autre processus.'
+    : 'Opération du coffre impossible. Vérifiez le volume et le fichier.');
+  process.exitCode = 1;
+}

@@ -33,9 +33,8 @@ test('voir les clés : session suffit ; modifier une clé : mot de passe redeman
   assert.match(reglages, /if \(reveler\) masquer\(\)/);
 });
 
-test('« Exporter le coffre » : mot de passe ressaisi, limiteur, aucune valeur dans le journal', async () => {
-  const serveur = await import('node:fs').then((fs) => fs.readFileSync(new URL('../server/index.js', import.meta.url), 'utf8'));
-  assert.match(serveur, /'\/admin\/api\/prive\/coffre\/exporter'[\s\S]{0,500}auth\.verifierMotDePasse\(c\?\.motDePasse\)/);
-  assert.match(serveur, /journal\('\[admin\] coffre exporté \(' \+ noms\.length/);
-  assert.match(reglages, /api\('prive\/coffre\/exporter', \{ method: 'POST', corps: \{ motDePasse \} \}\)/);
+test('le coffre dans Réglages passe par les routes privées et propose une archive chiffrée', () => {
+  assert.match(reglages, /api\('prive\/coffre\/' \+ action, \{ method: 'POST', corps \}\)/);
+  assert.match(reglages, /new Blob\(\[r.donnees.archive\]/);
+  assert.match(reglages, /importer.disabled = enCours \|\| !selection/);
 });
