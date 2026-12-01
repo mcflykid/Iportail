@@ -1,0 +1,26 @@
+:root {
+  color-scheme: dark;
+  background: #101013;
+  color: #fafafa;
+  font: 1rem system-ui, sans-serif;
+}
+
+body {
+  margin: 0;
+  min-block-size: 100dvh;
+  display: grid;
+  place-items: center;
+}
+
+video:not([hidden]) {
+  display: block;
+  inline-size: 100%;
+  max-block-size: 100dvh;
+  object-fit: contain;
+}
+
+p {
+  margin: 1rem;
+  padding: .5rem;
+  text-align: center;
+}

@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -33,6 +34,30 @@ async function demarrer(t, { desactive = '', omis = false, python = '/chemin-fic
   return { dossierDonnees, publique: 'http://127.0.0.1:' + app.publique.address().port,
     admin: 'http://127.0.0.1:' + app.admin.address().port, headers, csrf: app.auth.session({ headers }).csrf };
 }
+
+test('la visionneuse Agora et sa copie vérifiée exigent une session réelle et isolent la CSP', async t => {
+  const { publique, admin, headers } = await demarrer(t, { env: { AUTH_DESACTIVEE: '1' } });
+  const chemins = ['camera/visionneuse', 'camera/agora-4.24.10.js'];
+  for (const chemin of chemins) {
+    assert.equal((await fetch(publique + route + chemin, { headers })).status, 404);
+    assert.equal((await fetch(admin + route + chemin)).status, 401);
+    assert.equal((await fetch(admin + route + chemin + '?url=https://exemple.invalid', { headers })).status, 400);
+  }
+  const accueil = await fetch(admin + '/admin/', { headers });
+  assert.doesNotMatch(accueil.headers.get('Content-Security-Policy'), /agora|sd-rtn|rtnsvc|rtesvc/);
+  const vue = await fetch(admin + route + chemins[0], { headers });
+  assert.equal(vue.status, 200);
+  assert.match(vue.headers.get('Content-Security-Policy'), /connect-src 'self' https:\/\/\*\.agora\.io/);
+  assert.match(vue.headers.get('Content-Security-Policy'), /frame-ancestors 'self'/);
+  assert.doesNotMatch(vue.headers.get('Content-Security-Policy'), /unsafe-|https:;/);
+  assert.equal(vue.headers.get('Cache-Control'), 'private, no-store');
+  assert.equal(vue.headers.get('X-Frame-Options'), 'SAMEORIGIN');
+  const sdk = await fetch(admin + route + chemins[1], { headers });
+  assert.equal(sdk.status, 200);
+  const empreinte = createHash('sha384').update(Buffer.from(await sdk.arrayBuffer())).digest('base64');
+  assert.match(await vue.text(), new RegExp('sha384-' + empreinte.replace(/[+]/g, '\\+')));
+  assert.doesNotMatch(sdk.headers.get('Content-Security-Policy'), /agora|sd-rtn|rtnsvc|rtesvc/);
+});
 
 test('Atelier 3D est installé dans la Bibliothèque privée et protège les ressources et les lectures', async t => {
   const { publique, admin, headers, csrf } = await demarrer(t, { env: { AUTH_DESACTIVEE: '1' } });
