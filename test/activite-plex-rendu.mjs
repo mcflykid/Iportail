@@ -141,7 +141,7 @@ for (const moteur of [chromium, webkit]) {
         }));
         assert.deepEqual(rendu[0], { chargement: false, carreaux: 52, legende: true, deborde: false, alerte: false }, contexte);
         for (const carte of rendu.slice(1)) assert.equal(carte.chargement, false, contexte);
-        assert.equal(await page.locator('.carte.classement .rangs li').count(), 6, contexte + ' · classement');
+        assert.equal(await page.locator('.carte.classement .rangs li').count(), 5, contexte + ' · classement (5 rangs en 4 × 4)');
         assert.equal(await page.locator('.carte.classement.hors-ligne').count(), 0, contexte);
         if (preparation) assert.equal(appels, 2, contexte + ' · relue après la préparation, une seule fois');
         if (dossier) await page.locator('main').screenshot({ path: join(dossier, contexte + '.png') });
