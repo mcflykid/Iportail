@@ -271,7 +271,7 @@ try {
           // Actualisation et indisponibilité.
           await page.locator('.fbr-retour').click();
           await page.route('**/admin/api/prive/reseau', (route) => route.fulfill({ status: 503, json: {} }));
-          await page.getByRole('button', { name: 'Actualiser', exact: true }).last().click();
+          await page.getByRole('button', { name: 'Actualiser Freebox', exact: true }).click();
           await page.getByText('Les relevés réseau sont momentanément indisponibles.').waitFor();
           await page.unroute('**/admin/api/prive/reseau');
           // Déconnexion : session expirée, la fenêtre privée se ferme.

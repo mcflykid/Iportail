@@ -1,4 +1,5 @@
 import { equiperFenetre, fermerFenetreReduite, lireOuvertureApps, restaurerFenetre } from '/app/fenetres.js';
+import { equiperBarreApp } from '/app/barre-app.js';
 import { contexteApp } from '/app/contexte-app.js';
 // Fenêtre Maison : lumières, aperçu protégé de la caméra et appareils du foyer.
 import { el, iconeMono, svg, jsonGet } from '/app/dom.js';
@@ -33,7 +34,7 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
   const dialogue = el('dialog', { classe: 'maison-fenetre', 'aria-label': 'Maison', closedby: 'any' });
   const feuilles = el('div', { classe: 'maison-feuilles' });
   const titre = el('h1', { texte: 'Maison', autofocus: true, tabindex: -1 });
-  const barre = el('header', { classe: 'maison-entete' }, el('div', { classe: 'maison-titre' }, titre));
+  const barre = el('header', { classe: 'maison-entete' });
   if (!exemple) {
     const icone = svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' },
       svg('circle', { cx: 12, cy: 12, r: 3 }),
@@ -41,6 +42,8 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
     barre.append(el('button', { type: 'button', classe: 'maison-ouvrir-reglages', 'aria-label': 'Réglages de Maison',
       'aria-haspopup': 'dialog', title: 'Réglages de Maison', onclick: (e) => afficherReglages(e.currentTarget) }, icone));
   }
+  // Barre d’app commune : titre centré de 17 px, réglages en icône à droite.
+  equiperBarreApp(barre, { titre, fin: [...barre.children] });
   const onglets = el('div', { classe: 'maison-onglets', role: 'tablist', 'aria-label': 'Sections Maison' });
   const contenu = el('div', { classe: 'maison-contenu' });
   const statut = el('p', { classe: 'maison-statut', role: 'status', 'aria-live': 'polite', hidden: true });
@@ -796,7 +799,6 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
   let dernierY = 0;
   contenu.addEventListener('scroll', () => {
     const y = contenu.scrollTop;
-    barre.classList.toggle('compact', y > 36);
     onglets.classList.toggle('reduite', y > dernierY && y > 80);   // barre d'onglets réduite en descendant, rouverte en remontant
     dernierY = y;
   }, { passive: true });

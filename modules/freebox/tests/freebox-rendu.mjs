@@ -56,6 +56,7 @@ const fichiers = new Map([
   ['/app/modules/freebox/freebox-resume.js', lire('modules/freebox/portail/freebox-resume.js')],
   ['/app/connexion.js', lire('web/public/connexion.js')],
   ['/app/contexte-app.js', lire('web/public/contexte-app.js')],
+  ['/app/barre-app.js', lire('web/public/barre-app.js')],
 ]);
 const scriptCommun = `
 export function el(tag, attrs = {}, ...children) {

@@ -4,6 +4,7 @@
 // Le serveur reste seul juge : session réelle, origine, jeton anti-CSRF et empreintes sont contrôlés par ses routes.
 import { el, svg } from '/app/dom.js';
 import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
+import { equiperBarreApp } from '/app/barre-app.js';
 import { groupe, rangee, segmente } from '/admin/app/composants-ios.js';
 import { creerCatalogue, filtrerCatalogue, libelleEtat, PREFIXE_FICHE } from '/admin/app/catalogue-apps.js';
 
@@ -31,11 +32,10 @@ export function ouvrirApp({ source, autorise = () => document.body.classList.con
   let rubrique = 'decouvrir', ficheOuverte = null, retour = null, requete = '';
 
   const dialogue = el('dialog', { classe: 'appstore-fenetre', 'aria-labelledby': 'appstore-titre', closedby: 'any' });
-  const sousTitre = el('p', { texte: NOMS.decouvrir });
-  const barre = el('header', { classe: 'appstore-entete' },
-    el('button', { type: 'button', classe: 'appstore-fermer', 'aria-label': 'Fermer l’App Store', onclick: () => dialogue.close() },
-      el('span', { 'aria-hidden': 'true', texte: '×' })),
-    el('div', { classe: 'appstore-identite' }, el('h1', { id: 'appstore-titre', texte: 'App Store' }), sousTitre));
+  // Barre d’app commune : un seul titre ; la rubrique ou l’app affichée est le titre du contenu.
+  const barre = equiperBarreApp(el('header', { classe: 'appstore-entete' }), { titre: el('h1', { id: 'appstore-titre', texte: 'App Store' }),
+    debut: [el('button', { type: 'button', classe: 'appstore-fermer', 'aria-label': 'Fermer l’App Store', onclick: () => dialogue.close() },
+      el('span', { 'aria-hidden': 'true', texte: '×' }))] });
 
   // Recherche en tête de la barre latérale, comme dans l’App Store du Mac.
   const champ = el('input', { type: 'search', classe: 'appstore-recherche', placeholder: 'Rechercher', 'aria-label': 'Rechercher une app',
@@ -221,8 +221,6 @@ export function ouvrirApp({ source, autorise = () => document.body.classList.con
       bouton.classList.toggle('choisie', id === rubrique);
     }
     const apps = catalogue.apps();
-    const app = ficheOuverte && catalogue.trouver(ficheOuverte);
-    sousTitre.textContent = app ? app.nom : NOMS[rubrique];
     dialogue.classList.toggle('appstore-avec-fiche', Boolean(ficheOuverte));
     const message = catalogue.message();
     statut.textContent = !ficheOuverte && message ? message.texte : '';

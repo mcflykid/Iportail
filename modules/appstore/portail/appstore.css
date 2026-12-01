@@ -17,7 +17,7 @@ body.sombre .appstore-fenetre { color-scheme: dark; }
   outline: 3px solid var(--focus); outline-offset: 2px;
 }
 
-/* Barre d’app : fermer à gauche (44 px), titre et rubrique courante. */
+/* Barre d’app (forme commune : apps-apparence.css) : fermer à gauche (44 px), titre centré. */
 .appstore-entete {
   z-index: 2; display: grid; grid-template-columns: var(--cible-tactile, var(--cible)) minmax(0, 1fr); align-items: center; gap: var(--espace-3);
   min-height: var(--entete-app); padding: 6px var(--espace-4); border-bottom: var(--filet) solid var(--filet-couleur);
@@ -27,11 +27,7 @@ body.sombre .appstore-fenetre { color-scheme: dark; }
   display: inline-grid; place-items: center; width: var(--cible-tactile, var(--cible)); height: var(--cible-tactile, var(--cible)); padding: 0; border: 0;
   border-radius: var(--rayon-pilule); color: var(--texte-principal); background: var(--remplissage); font: inherit; font-size: 22px; line-height: 1; cursor: pointer;
 }
-.appstore-identite { min-width: 0; }
-.appstore-identite h1 { margin: 0; overflow: hidden; font-size: 20px; font-weight: 700; letter-spacing: -.01em; text-overflow: ellipsis; white-space: nowrap; }
-.appstore-identite p { margin: 1px 0 0; overflow: hidden; color: var(--texte-secondaire); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
 .appstore-fenetre.app-plein-ecran .appstore-fermer { display: none; }
-.appstore-fenetre.app-plein-ecran .appstore-entete { grid-template-columns: minmax(0, 1fr); }
 
 /* Barre latérale : recherche en tête, rubriques en lignes ; la rubrique courante est une capsule teintée en gras. */
 .appstore-corps { display: flex; flex: 1; min-height: 0; }

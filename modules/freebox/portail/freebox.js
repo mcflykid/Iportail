@@ -1,4 +1,5 @@
 import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
+import { actionBarre, equiperBarreApp } from '/app/barre-app.js';
 import { el, svg, jsonGet } from '/app/dom.js';
 import { creerRubriqueReseau } from './reseau.js';
 import { debit, etatSource, joignabilite, resumeConnexion } from './freebox-resume.js';
@@ -150,11 +151,12 @@ export async function ouvrirFreebox({ autorise = () => document.body.classList.c
     document.head.append(el('link', { rel: 'stylesheet', href: '/app/modules/freebox/freebox.css' }));
 
   const dialogue = el('dialog', { classe: 'freebox-fenetre', 'aria-label': 'Freebox', closedby: 'any' });
+  // Le pictogramme de la box fait partie du titre (masqué aux lecteurs d’écran) : l’ensemble reste centré.
   const titre = el('h1', { texte: 'Freebox', autofocus: true, tabindex: '-1' });
-  const barre = el('header', { classe: 'freebox-entete' },
-    el('button', { type: 'button', classe: 'freebox-fermer', 'aria-label': 'Fermer Freebox', onclick: () => dialogue.close() }, '×'),
-    el('span', { classe: 'freebox-icone' }, icone()), titre,
-    el('button', { type: 'button', classe: 'freebox-actualiser', onclick: () => void actualiser(true) }, 'Actualiser'));
+  titre.prepend(el('span', { classe: 'freebox-icone' }, icone()));
+  const barre = equiperBarreApp(el('header', { classe: 'freebox-entete' }), { titre,
+    debut: [el('button', { type: 'button', classe: 'freebox-fermer', 'aria-label': 'Fermer Freebox', onclick: () => dialogue.close() }, '×')],
+    fin: [actionBarre('Actualiser Freebox', 'actualiser', () => void actualiser(true), 'freebox-actualiser')] });
   const navigation = el('nav', { classe: 'freebox-onglets', role: 'tablist', 'aria-label': 'Sections Freebox' });
   const contenu = el('main', { classe: 'freebox-app-contenu', id: 'freebox-app-contenu', role: 'tabpanel', tabindex: '0', 'aria-live': 'polite', 'aria-busy': 'true' },
     el('p', { classe: 'freebox-vide', role: 'status', texte: 'Lecture des informations de la Freebox…' }));
