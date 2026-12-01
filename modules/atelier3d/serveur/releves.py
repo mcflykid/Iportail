@@ -6,6 +6,7 @@ import re
 
 from ace_telemetry import ace2_pro_telemetry
 from etat_impression import TERMINAUX, EtatImpression
+from thermique import TemperaturesRecentes
 from ventilation import libelles_modes, reglages_projet
 
 VENTILATEURS = {
@@ -109,6 +110,7 @@ class Releves:
     def __init__(self, horloge=date):
         self.horloge = horloge
         self.etat_impression = EtatImpression()
+        self.thermique = TemperaturesRecentes()
         self.libelles_vitesse = {}
         self.machine = {}
         self.numero_releve = 0
@@ -148,9 +150,14 @@ class Releves:
             self.noter(self.machine, source, instant, **{mesure: valeur})
 
     def temperatures(self, data, source, instant):
-        self.noter(self.machine, source, instant,
-                   buse_c=borne(data.get("curr_nozzle_temp"), -40, 500),
-                   plateau_c=borne(data.get("curr_hotbed_temp"), -40, 200))
+        mesures = {
+            "buse_c": borne(data.get("curr_nozzle_temp"), -40, 500),
+            "plateau_c": borne(data.get("curr_hotbed_temp"), -40, 200),
+            "consigne_buse_c": borne(data.get("target_nozzle_temp"), 0, 500),
+            "consigne_plateau_c": borne(data.get("target_hotbed_temp"), 0, 200),
+        }
+        self.noter(self.machine, source, instant, **mesures)
+        self.thermique.ajouter(instant, mesures)
 
     def effacer_impression(self):
         self.tache = None
@@ -340,5 +347,6 @@ class Releves:
         ]
         return {
             "machine": machine,
+            "temperatures_recentes": self.thermique.points(self.horloge()),
             "ace": {"etat": self.inventaire, "boitiers": boitiers_ace},
         }

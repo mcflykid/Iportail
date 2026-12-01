@@ -21,6 +21,7 @@ const maintenant = '2026-11-30T12:05:00Z';
 const ancien = '2026-11-29T12:04:00Z';
 const recent = '2026-11-30T12:04:00Z';
 const mesure = (valeur, horodatage) => ({ valeur, horodatage, source: 'cloud_http', fraicheur: 'fraiche' });
+const minute = Date.parse(recent) / 1000;
 const id = 'a'.repeat(32);
 const base = '/admin/api/prive/atelier3d/';
 const captures = process.env.CEZ_ARTIFACTS_DIR && join(process.env.CEZ_ARTIFACTS_DIR, 'shots');
@@ -79,7 +80,7 @@ try {
               ...(selection && { progression_pct: mesure(42, recent),
                 temps_restant_min: mesure(0, recent),
                 couche_actuelle: { ...mesure(42, recent), source: 'cloud_mqtt' },
-                couches_total: mesure(100, recent),
+                couches_total: mesure(100, recent), consigne_plateau_c: mesure(0, recent),
                 erreur_machine: { ...mesure({ code: 10107, tache: true }, dateAlerte), source: 'cloud_mqtt' } }),
               ...(selection && {
                 ventilateur_piece_pct: { ...mesure(0, recent), source: 'cloud_mqtt' },
@@ -89,6 +90,8 @@ try {
                 mode_vitesse_libelle: { ...mesure('Silencieux', recent), source: 'cloud_mqtt' },
               }),
               impressions_total: mesure(0, recent), impressions_minutes: mesure(125, recent), filament_kg: mesure(.85, recent) },
+            temperatures_recentes: selection ? [[minute - 180, 180, null, 200, null],
+              [minute - 120, 190, 41, null, 0], [minute, 195, 40, 200, 0]] : [],
             ace: { boitiers: [{ numero: 1, modele: 'ACE 2 Pro', mesures: {
               temperature_c: mesure(21, recent), humidite_pct: mesure(0, ancien),
             }, emplacements: selection ? [
@@ -269,6 +272,13 @@ try {
         ]);
         await alerte.waitFor();
         assert.equal(await alerte.locator('time').getAttribute('datetime'), maintenant);
+        const cartesThermiques = suivi.getByRole('region', { name: 'Courbes de température' });
+        await cartesThermiques.getByRole('img', { name: /^Buse, dernier relevé/ }).waitFor();
+        const traceBuse = cartesThermiques.locator('figure').first().locator('[data-serie="mesure"]');
+        assert.equal((await traceBuse.getAttribute('d')).match(/M/g).length, 2);
+        await suivi.getByText('Consigne du plateau', { exact: true }).locator('..')
+          .getByText('0 °C', { exact: true }).waitFor();
+        assert.equal(await cartesThermiques.evaluate(n => n.scrollWidth <= n.clientWidth), true);
         const ventilation = suivi.getByRole('region', { name: 'Ventilation et vitesse' });
         for (const [libelle, valeur, source] of [
           ['Ventilateur de pièce', '0 %', /MQTT/],

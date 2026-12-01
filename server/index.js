@@ -604,11 +604,15 @@ export function creerApplication(opts = {}) {
         const service = await actualites;
         if (!service && modules.has('actualites') && role !== 'public') return repondreErreur(res, 503);
         const vueApp = parametres.get('vue') === 'app';
-        const donnees = service ? await service.moteur.publication.lister(vueApp)
+        const publication = vueApp && modules.has('actualites') && parametres.has('recherche')
+          ? await import('./actualites/publication.js') : null;
+        const recherche = publication?.recherchePublication(parametres);
+        let donnees = service ? await service.moteur.publication.lister(vueApp, recherche)
           : modules.has('actualites') ? (await import('./actualites/publication.js'))[vueApp ? 'applicationDemo' : 'actualitesDemo']
             : vueApp ? { demo: true, categories: [], sources: [], articles: [] } : { demo: true, elements: [] };
+        if (!service && recherche) donnees = publication.chercherPublication(donnees, recherche);
         return repondreJson(res, 200, donnees, { 'Cache-Control': 'no-store' });
-      } catch { return repondreErreur(res, 503); }
+      } catch (e) { return repondreErreur(res, e?.statut === 400 ? 400 : 503); }
     }
     const articleActualites = /^\/api\/actualites\/article\/([a-f0-9]{24})$/.exec(chemin);
     if (articleActualites) {
