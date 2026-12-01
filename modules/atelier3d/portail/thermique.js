@@ -1,0 +1,65 @@
+import { el, svg } from '/app/dom.js';
+
+const HEURE = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' });
+const CADRE = { gauche: 42, droite: 388, haut: 12, bas: 115 };
+
+function trace(points, colonne, x, y) {
+  let precedente = null;
+  const segments = [];
+  for (const point of points) {
+    const [seconde] = point;
+    const valeur = point[colonne];
+    if (!Number.isFinite(valeur)) {
+      precedente = null;
+      continue;
+    }
+    const position = x(seconde) + ',' + y(valeur);
+    if (precedente === null || seconde - precedente > 60) segments.push('M' + position + 'h.1');
+    else segments.push('L' + position);
+    precedente = seconde;
+  }
+  return segments.join(' ');
+}
+
+function courbe(nom, points, mesure, consigne) {
+  const valeurs = points.flatMap(point => [point[mesure], point[consigne]]).filter(Number.isFinite);
+  if (!valeurs.length) return null;
+  const premier = points[0][0];
+  const dernier = points.at(-1)[0];
+  const amplitude = Math.max(60, dernier - premier);
+  const minimum = 10 * Math.floor(Math.min(...valeurs) / 10);
+  const maximum = Math.max(minimum + 10, 10 * Math.ceil(Math.max(...valeurs) / 10));
+  const { gauche, droite, haut, bas } = CADRE;
+  const x = t => Math.round(gauche + (t - premier) * (droite - gauche) / amplitude);
+  const y = v => Math.round(bas - (v - minimum) * (bas - haut) / (maximum - minimum));
+  const graduations = [minimum, maximum].flatMap(valeur => [
+    svg('line', { x1: gauche, x2: droite, y1: y(valeur), y2: y(valeur), class: 'atelier3d-axe-thermique' }),
+    svg('text', { x: 0, y: y(valeur), dy: '.35em', texte: valeur + '°' }),
+  ]);
+  const courbes = [mesure, consigne].map((colonne, i) => svg('path', {
+    d: trace(points, colonne, x, y),
+    class: 'atelier3d-trace-thermique',
+    'data-consigne': i === 1 ? 'oui' : null,
+    'data-serie': i === 1 ? 'consigne' : 'mesure',
+  }));
+  const mesures = points.filter(point => Number.isFinite(point[mesure]));
+  const dernierReleve = mesures.at(-1);
+  const resume = dernierReleve
+    ? nom + ', dernier relevé à ' + HEURE.format(dernierReleve[0] * 1000) + ', ' + dernierReleve[mesure] + ' °C'
+    : nom + ', consigne seule';
+  return el('figure', {}, el('figcaption', { texte: nom }),
+    svg('svg', { viewBox: '0 0 400 148', role: 'img', 'aria-label': resume },
+      graduations, courbes,
+      svg('text', { x: gauche, y: 138, texte: HEURE.format(premier * 1000) }),
+      dernier !== premier && svg('text', { x: droite, y: 138, 'text-anchor': 'end', texte: HEURE.format(dernier * 1000) })));
+}
+
+export function carteThermique(releves = [], archive = false) {
+  if (!Array.isArray(releves) || !releves.length) return null;
+  const figures = [courbe('Buse', releves, 1, 3), courbe('Plateau', releves, 2, 4)];
+  return el('section', { classe: 'atelier3d-carte atelier3d-thermique', 'aria-labelledby': 'atelier3d-thermique' },
+    el('h2', { id: 'atelier3d-thermique', texte: 'Courbes de température' }),
+    el('p', { texte: archive ? 'Derniers relevés avant interruption' : 'Relevés des deux dernières heures' }),
+    el('p', { texte: 'Mesure en trait plein. Consigne en pointillés.' }),
+    el('div', { classe: 'atelier3d-courbes-thermiques' }, figures));
+}

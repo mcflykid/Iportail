@@ -6,6 +6,7 @@ import re
 
 from ace_telemetry import ace2_pro_telemetry
 from etat_impression import TERMINAUX, EtatImpression
+from thermique import TemperaturesRecentes
 from ventilation import libelles_modes, reglages_projet
 
 VENTILATEURS = {
@@ -14,6 +15,8 @@ VENTILATEURS = {
     "ventilateur_caisson_pct": "box_fan_level",
 }
 VITESSES = {"vitesse_pct": ("print_speed_pct", 500), "mode_vitesse": ("print_speed_mode", 99)}
+
+CODES_IGNORES = {10347, 10348, 10349, 10502, 11401, 11402}
 
 MODELES_KOBRA = {"kobra s1", "kobra s1 combo"}
 MODELES_ACE = {"ace pro": "ACE Pro", "ace 2 pro": "ACE 2 Pro"}
@@ -107,6 +110,7 @@ class Releves:
     def __init__(self, horloge=date):
         self.horloge = horloge
         self.etat_impression = EtatImpression()
+        self.thermique = TemperaturesRecentes()
         self.libelles_vitesse = {}
         self.machine = {}
         self.numero_releve = 0
@@ -146,12 +150,19 @@ class Releves:
             self.noter(self.machine, source, instant, **{mesure: valeur})
 
     def temperatures(self, data, source, instant):
-        self.noter(self.machine, source, instant,
-                   buse_c=borne(data.get("curr_nozzle_temp"), -40, 500),
-                   plateau_c=borne(data.get("curr_hotbed_temp"), -40, 200))
+        mesures = {
+            "buse_c": borne(data.get("curr_nozzle_temp"), -40, 500),
+            "plateau_c": borne(data.get("curr_hotbed_temp"), -40, 200),
+            "consigne_buse_c": borne(data.get("target_nozzle_temp"), 0, 500),
+            "consigne_plateau_c": borne(data.get("target_hotbed_temp"), 0, 200),
+        }
+        self.noter(self.machine, source, instant, **mesures)
+        self.thermique.ajouter(instant, mesures)
 
     def effacer_impression(self):
         self.tache = None
+        if self.machine.get("erreur_machine", {}).get("valeur", {}).get("tache"):
+            self.machine.pop("erreur_machine", None)
         for cle in (*MESURES_IMPRESSION, *VITESSES):
             self.machine.pop(cle, None)
         for cle in VENTILATEURS:
@@ -202,6 +213,17 @@ class Releves:
                 self.libelles_vitesse = libelles_modes(reglages["available_print_speed_modes"])
             self.noter_ventilation(reglages, "projet_cloud", instant)
             self.noter_vitesse(reglages, "projet_cloud", instant)
+
+    def observer_erreur(self, rapport):
+        code = chiffre(rapport.get("code"))
+        if code is None or not 10000 <= code <= 19999 or code in CODES_IGNORES:
+            return
+        reference = chiffre(objet(rapport.get("data")).get("taskid"))
+        if reference and reference > 0 and reference != self.tache:
+            return  # Un ancien rapport ne doit pas recouvrir l’erreur de la tâche actuelle.
+        valeur = {"code": code, "tache": reference is not None and reference == self.tache}
+        if self.machine.get("erreur_machine", {}).get("valeur") != valeur:
+            self.noter(self.machine, "cloud_mqtt", self.horloge(), erreur_machine=valeur)
 
     def noter_ace(self, i, ligne, source, instant, firmware=None):
         box = self.ace.setdefault(i, {"numero": i + 1, "modele": None, "mesures": {}, "emplacements": {}})
@@ -271,6 +293,7 @@ class Releves:
             self.ace.clear()
 
     def mqtt(self, rapport):
+        self.observer_erreur(rapport)
         data = rapport.get("data")
         if rapport.get("code") not in (None, 0, 200) or not isinstance(data, dict):
             return
@@ -281,6 +304,9 @@ class Releves:
             self.noter(self.machine, "cloud_mqtt", instant, statut=phase)
             if phase in TERMINAUX:
                 self.machine.pop("progression_pct", None)
+            if (phase == "en_cours" and chiffre(data.get("taskid")) == self.tache
+                    and self.machine.get("erreur_machine", {}).get("valeur", {}).get("tache")):
+                self.machine.pop("erreur_machine", None)
         impression = kind == "print" and action in ("update", "start") and state == "updated"
         if kind in ("tempature", "fan") or impression:
             self.temperatures(data, "cloud_mqtt", instant)
@@ -321,5 +347,6 @@ class Releves:
         ]
         return {
             "machine": machine,
+            "temperatures_recentes": self.thermique.points(self.horloge()),
             "ace": {"etat": self.inventaire, "boitiers": boitiers_ace},
         }
