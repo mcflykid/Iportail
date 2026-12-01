@@ -58,7 +58,7 @@ test('la façade borne et assainit les données reçues', () => {
 
 test('Synology porte la sarcelle de son étude, lisible en clair et en sombre, avec une barre de 56 px', () => {
   const clair = /\.synology-fenetre \{[^}]*--sy-accent:\s*(#[0-9a-f]{6})/.exec(css)?.[1];
-  const sombre = /body\.sombre \.synology-fenetre, body\[data-icones="sombre"\] \.synology-fenetre \{[^}]*--sy-accent:\s*(#[0-9a-f]{6})/.exec(css)?.[1];
+  const sombre = /body\.sombre \.synology-fenetre \{[^}]*--sy-accent:\s*(#[0-9a-f]{6})/.exec(css)?.[1];
   assert.equal(clair, '#176563');
   assert.equal(sombre, '#91dbd2');
   for (const s of ['#ffffff', '#f2f2f7']) assert.ok(ratio(clair, s) >= 4.5, `clair sur ${s}`);
@@ -67,7 +67,7 @@ test('Synology porte la sarcelle de son étude, lisible en clair et en sombre, a
   const plein = (bloc) => /--sy-plein:\s*(#[0-9a-f]{6})/.exec(bloc)?.[1];
   const surPlein = (bloc) => /--sy-sur-plein:\s*(#[0-9a-f]{6})/.exec(bloc)?.[1];
   const blocClair = /\.synology-fenetre \{[^}]*\}/.exec(css)[0];
-  const blocSombre = /body\.sombre \.synology-fenetre, body\[data-icones="sombre"\] \.synology-fenetre \{[^}]*\}/.exec(css)[0];
+  const blocSombre = /body\.sombre \.synology-fenetre \{[^}]*\}/.exec(css)[0];
   for (const bloc of [blocClair, blocSombre]) assert.ok(ratio(plein(bloc), surPlein(bloc)) >= 4.5, `bouton plein ${plein(bloc)}`);
   assert.match(css, /button\.synology-action \{[^}]*color: var\(--sy-sur-plein\); background: var\(--sy-plein\)/);
   // L’accent devient celui du socle dans la fenêtre : focus, cases et barres suivent la sarcelle.
@@ -79,5 +79,7 @@ test('Synology porte la sarcelle de son étude, lisible en clair et en sombre, a
   assert.match(blocClair, /font: 15px\/1\.35 var\(--police\)/);
   assert.match(blocClair, /box-shadow: var\(--ombre-flottante\)/);
   assert.match(css, /\.synology-facade/, 'façade des baies stylée');
+  // Le style d’icônes sombre ne vise que l’accueil : la fenêtre reste claire et garde la sarcelle claire.
+  assert.doesNotMatch(css, /data-icones/, 'le thème de la fenêtre suit seulement body.sombre');
   assert.doesNotMatch(css, /#007aff|#0a84ff|#0062cc|#5eb0ff/i, 'plus aucun bleu système');
 });

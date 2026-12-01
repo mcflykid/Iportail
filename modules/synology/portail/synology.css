@@ -173,7 +173,7 @@ body.reduire-animations .synology-contenu[aria-busy="true"] > .synology-vide::be
   .synology-ligne dd { color: var(--sy-texte); }
 }
 
-body.sombre .synology-fenetre, body[data-icones="sombre"] .synology-fenetre {
+body.sombre .synology-fenetre {
   /* Valeurs de repli : en production, apps-apparence.css (couche partagée) redéfinit --sy-fond/surface/texte/secondaire avec une spécificité plus forte. */
   --sy-fond: #1c1c1e; --sy-surface: #2c2c2e; --sy-texte: #f5f5f7; --sy-secondaire: #aeaeb2; --sy-accent: #91dbd2;
   --sy-separateur: rgba(84, 84, 88, .65); --sy-remplissage: rgba(118, 118, 128, .26); --sy-plein: #91dbd2; --sy-sur-plein: #062a28;
@@ -224,7 +224,7 @@ body.sombre .synology-fenetre, body[data-icones="sombre"] .synology-fenetre {
 }
 /* Segment sélectionné en sombre : plus clair que la piste (comme les segmentés iOS), sinon il paraîtrait en creux. */
 @media (max-width: 760px) {
-  body.sombre .synology-onglets button[aria-selected="true"], body[data-icones="sombre"] .synology-onglets button[aria-selected="true"] {
+  body.sombre .synology-onglets button[aria-selected="true"] {
     background: color-mix(in srgb, var(--sy-texte) 22%, var(--sy-surface));
   }
 }
