@@ -105,6 +105,32 @@ body.sombre .atelier3d-fenetre {
   cursor: pointer;
   font: inherit;
 }
+.atelier3d-certificats-visible {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem;
+  margin-block-end: 1rem;
+}
+.atelier3d-certificats-suivi > span:empty { position: absolute; }
+.atelier3d-fenetre button.atelier3d-certificats-action {
+  min-inline-size: 44px;
+  min-block-size: max(44px, 2.75rem);
+  max-inline-size: 100%;
+  color: var(--atelier3d-accent);
+  background: var(--atelier3d-accent-fond);
+  border: 1px solid currentColor;
+  border-radius: .7rem;
+  padding-inline: .9rem;
+  font: inherit;
+  cursor: pointer;
+}
+body .atelier3d-fenetre :is(#atelier3d-suivi, #atelier3d-reglages)
+  :is(.atelier3d-certificats-action, .atelier3d-statut):focus-visible {
+  outline: 3px solid var(--atelier3d-accent);
+  outline-offset: 2px;
+  box-shadow: none;
+}
 .atelier3d-fenetre button[aria-disabled="true"] { opacity: .6; cursor: default; }
 .atelier3d-fenetre :is(progress, meter) {
   display: block;

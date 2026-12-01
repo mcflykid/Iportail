@@ -37,7 +37,7 @@ try {
         const page = await contexte.newPage();
         await page.clock.setFixedTime(new Date(maintenant));
         const ecritures = [], erreurs = [];
-        let compte = false, selection = null;
+        let compte = false, selection = null, certificats = null, tentatives = 0;
         page.on('pageerror', err => erreurs.push(err.message));
         await page.route('**/recette', route => route.fulfill({ contentType: 'text/html', body:
           '<!doctype html><html lang="fr"><meta name="viewport" content="width=device-width, initial-scale=1">' +
@@ -54,7 +54,11 @@ try {
               impressions: premiere ? [{ nom: '<Cube de calibration>', etat: 'terminee', depart: recent, minutes: 0 }] : [],
             } });
           }
+          if (requete.method() === 'GET' && action === 'certificats') {
+            return route.fulfill({ json: { installee_le: certificats, en_cours: false } });
+          }
           if (requete.method() === 'GET') return route.fulfill({ json: {
+            mqtt: certificats ? 'mqtt_connexion' : 'mqtt_certificats_absents',
             etat: 'disponible', profil: 'profil_disponible', compte_associe: compte, version: '0.2.23',
             derniere_actualisation: recent, derniere_lecture: maintenant, relecture_s: 30,
             imprimantes: [{ id, nom: 'Kobra S1 · 1' }, { id: 'b'.repeat(32), nom: 'Kobra S1 · 2' }],
@@ -70,8 +74,14 @@ try {
             erreurs.push('Jeton CSRF manquant ou différent');
             return route.fulfill({ status: 403, json: { ok: false } });
           }
-          const corps = requete.postDataJSON();
+          const corps = requete.postData() ? requete.postDataJSON() : null;
           ecritures.push([action, corps]);
+          if (action === 'certificats') {
+            await new Promise(ok => setTimeout(ok, 200));
+            if (++tentatives === 1) return route.fulfill({ status: 503, json: { erreur: 'Panne fictive' } });
+            certificats = maintenant;
+            return route.fulfill({ json: { installee_le: certificats } });
+          }
           if (action === 'compte') compte = true;
           if (action === 'imprimante') selection = corps.id;
           return route.fulfill({ json: { ok: true } });
@@ -93,6 +103,22 @@ try {
           assert.deepEqual(await dates.allTextContents(), ['13:04:00', '29/11/2026 13:04:00']);
           assert.deepEqual(await dates.evaluateAll(noeuds => noeuds.map(n => n.getAttribute('datetime'))), [recent, ancien]);
         }
+        const declencher = cible => width < 1000 ? cible.tap() : cible.press('Enter');
+        const recuperer = page.getByRole('button', { name: 'Récupérer les certificats', exact: true });
+        await recuperer.waitFor();
+        assert.equal(await recuperer.evaluate(n => n.getBoundingClientRect().height >= 44), true);
+        await declencher(recuperer);
+        await page.getByRole('status').filter({ hasText: 'Récupération des certificats en cours' }).waitFor();
+        const reessayerSuivi = page.getByRole('button', { name: 'Réessayer', exact: true });
+        await reessayerSuivi.waitFor();
+        if (width >= 1000) assert.equal(await reessayerSuivi.evaluate(n => n === document.activeElement), true);
+        if (theme === 'dark') {
+          await declencher(reessayerSuivi);
+          await reessayerSuivi.waitFor({ state: 'hidden' });
+          const statutSuivi = page.locator('.atelier3d-statut').filter({ hasText: 'Connexion MQTT en cours.' });
+          await statutSuivi.waitFor();
+          if (width >= 1000) assert.equal(await statutSuivi.evaluate(n => n === document.activeElement), true);
+        }
         const bouton = page.getByRole('button', { name: 'Réglages', exact: true });
         await activer(bouton);
         const reglages = page.getByRole('region', { name: 'Réglages', exact: true });
@@ -104,13 +130,26 @@ try {
           const { x, y, right } = n.getBoundingClientRect();
           return { x, y, right };
         }));
-        assert.equal(rects.length, 4);
+        assert.equal(rects.length, 5);
         assert.equal(new Set(rects.map(r => r.x)).size, width < 1000 ? 1 : 2);
         if (width >= 1000) {
           assert.equal(rects[0].y, rects[1].y);
           assert.equal(rects[2].y, rects[3].y);
         }
         assert.ok(rects.every(r => r.x >= 0 && r.right <= width));
+        const carteMqtt = reglages.getByRole('heading', { name: 'Certificats MQTT', exact: true }).locator('..');
+        const reessayer = carteMqtt.getByRole('button', { name: 'Réessayer', exact: true });
+        if (theme === 'light') await declencher(reessayer);
+        const remplacer = carteMqtt.getByRole('button', { name: 'Remplacer', exact: true });
+        await remplacer.waitFor();
+        if (width >= 1000 && theme === 'light') {
+          assert.equal(await remplacer.evaluate(n => n === document.activeElement), true);
+          assert.equal(await remplacer.evaluate(n => getComputedStyle(n).outlineWidth), '3px');
+        }
+        assert.equal(await carteMqtt.getByRole('status').locator('time').getAttribute('datetime'), maintenant);
+        await declencher(remplacer);
+        await carteMqtt.getByRole('status').filter({ hasText: 'Récupération des certificats en cours' }).waitFor();
+        await remplacer.waitFor();
         const choix = reglages.getByLabel('Imprimante suivie');
         await choix.selectOption(id);
         await reglages.getByText('Imprimante sélectionnée.').waitFor();
@@ -123,9 +162,9 @@ try {
         assert.equal(await reglages.getByLabel('Mot de passe Anycubic').inputValue(), '');
         await activer(reglages.getByRole('button', { name: 'Reconnecter le compte' }));
         await reglages.getByText('Compte reconnecté.').waitFor();
-        assert.deepEqual(ecritures.map(([action]) => action), ['imprimante', 'compte', 'reconnexion']);
-        assert.deepEqual(ecritures[0][1], { id });
-        assert.deepEqual(ecritures[2][1], {});
+        assert.deepEqual(ecritures.map(([action]) => action), ['certificats', 'certificats', 'certificats', 'imprimante', 'compte', 'reconnexion']);
+        assert.deepEqual(ecritures[3][1], { id });
+        assert.deepEqual(ecritures[5][1], {});
         if (captures) await page.screenshot({
           path: join(captures, `atelier-${width}-${theme}.png`),
         });

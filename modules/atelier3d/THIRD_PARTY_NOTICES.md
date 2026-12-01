@@ -2,7 +2,7 @@
 
 Le lecteur Python reprend des fichiers du module Atelier 3D de la révision iPortail `29ac07e`. La bibliothèque historique `serveur/anycubic_cloud_api/` dérive de [hass-anycubic_cloud_v3](https://github.com/ljschmitt/hass-anycubic_cloud_v3), distribué sous GPL-3.0. La licence est jointe dans `LICENSE` et `serveur/LICENSE`. Le lecteur et les adaptations Python sont sous GPL-3.0-or-later.
 
-Le script de préparation du client est adapté du fichier `outils/prepare_vendor.py` du projet historique Anycubic Cloud Page Next, blob Git `bf14e39b00d5da1da2def80cd8c87fdc92636bdf`. Il récupère le matériel client de la révision amont `2051298aebb73bdc059e96dac638dc9424cfc8b1` dans le volume privé d’exécution. Le matériel, les certificats client et les identifiants ne sont pas distribués avec iPortail.
+Le script de préparation du client est adapté du fichier `outils/prepare_vendor.py` du projet historique Anycubic Cloud Page Next, blob Git `bf14e39b00d5da1da2def80cd8c87fdc92636bdf`. Le script sert à la préparation manuelle et à l’installation depuis les Réglages. Il vérifie les empreintes SHA-256 du fichier source du profil et des trois fichiers MQTT de la révision amont `2051298aebb73bdc059e96dac638dc9424cfc8b1` avant d’écrire dans le volume privé d’exécution. Le matériel, les certificats client et les identifiants ne sont pas distribués avec iPortail.
 
 La projection en lecture seule de l’historique et des compteurs reprend le protocole et les conventions de durée d’Anycubic Cloud Page Next (révision `23027c244c9825fc729e4d3a6317ef4b66ce5701`, GPL-3.0-or-later).
 
