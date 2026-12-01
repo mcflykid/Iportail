@@ -7,6 +7,7 @@ import { creerTendances } from './tendances.js';
 import { creerParc } from './parc.js';
 import { creerApercuFichier, lienTelecharger } from './consultation-fichiers.js';
 import { creerEnvoiFichier } from './envoi-fichier.js';
+import { creerEntretien } from './entretien.js';
 import { creerFileAttente } from './file-attente.js';
 import { creerOriginaux } from './originaux.js';
 import { creerGestionFichiers } from './gestion-fichiers.js';
@@ -534,10 +535,12 @@ export function ouvrirApp({ source, autorise }) {
   const etatCertificats = el('p', { role: 'status', texte: 'Vérification des certificats…' });
   const boutonCertificats = el('button', { type: 'button', classe: 'atelier3d-certificats-action',
     texte: RECUPERER_CERTIFICATS });
+  const entretien = creerEntretien(() => dernier?.imprimante ?? null, () => visible && autorise());
   const reglages = el('section', { id: 'atelier3d-reglages', 'aria-labelledby': titreReglages.id, hidden: true },
     titreReglages, el('div', { classe: 'atelier3d-reglages-grille' },
       section('Connexion et suivi', connexion, etapesConnexion, el('label', {}, 'Imprimante suivie', choisir), retourSelection),
       compte,
+      section('Entretien', entretien.bouton),
       section('Dernière actualisation', actualisation, dateLecture, actualiser),
       section('Version', numeroVersion),
       section('Certificats MQTT', etatCertificats, boutonCertificats)));
@@ -545,7 +548,8 @@ export function ouvrirApp({ source, autorise }) {
   dialogue.append(barre, corps);
   const tendances = creerTendances(RACINE, () => visible && autorise() && dernier?.imprimante, nombre, duree);
   const catalogueFilaments = creerCatalogueFilaments(() => visible && autorise(), () => charger());
-  document.body.append(dialogue, confirmation, dialogueFiche, tendances.dialogue, catalogueFilaments.dialogue, apercuFichier.dialogue, gestionFichiers.dialogue, camera.dialogue);
+  document.body.append(dialogue, confirmation, dialogueFiche, tendances.dialogue, catalogueFilaments.dialogue,
+    apercuFichier.dialogue, gestionFichiers.dialogue, camera.dialogue, entretien.dialogue);
 
   const vues = new Map([
     [parc.element, [boutonParc, parc.titre]], [historique, [boutonHistorique, titreHistorique]],
@@ -567,7 +571,10 @@ export function ouvrirApp({ source, autorise }) {
     for (const [bouton] of vues.values()) bouton.hidden = suivi.hidden;
     actualiserSuivi.hidden = suivi.hidden;
     corps.scrollTop = 0;
-    if (reglages.hidden) password.value = '';
+    if (reglages.hidden) {
+      password.value = '';
+      entretien.fermer();
+    }
     if (historique.hidden) {
       requeteHistorique?.abort();
       fermerDetail();
@@ -1530,6 +1537,7 @@ export function ouvrirApp({ source, autorise }) {
       parc.afficher(resultat);
       if (selectionChangee) {
         tendances.fermer();
+        entretien.fermer();
         fermerDetail();
         reinitialiserRecherche();
         void chargerHistorique(1);
@@ -1622,6 +1630,7 @@ export function ouvrirApp({ source, autorise }) {
         envoiFichier.annulerPreparation();
         if (confirmation.open) confirmation.close('annuler');
         catalogueFilaments.fermer();
+        entretien.fermer();
         apercuFichier.fermer();
         gestionFichiers.fermer();
         tendances.fermer();
@@ -1650,6 +1659,8 @@ export function ouvrirApp({ source, autorise }) {
     tendances.dialogue.remove();
     catalogueFilaments.fermer();
     catalogueFilaments.dialogue.remove();
+    entretien.fermer();
+    entretien.dialogue.remove();
     apercuFichier.fermer();
     apercuFichier.dialogue.remove();
     gestionFichiers.fermer();

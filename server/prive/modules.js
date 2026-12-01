@@ -103,8 +103,9 @@ export function proprietaireRoute(p) {
   // Les routes racine d’Actualités servent aussi les widgets ; seule sa gestion appartient à l’app.
   if (/^\/admin\/api\/prive\/actualites\//.test(p)) return 'actualites';
   if (/^\/(?:admin\/api\/prive\/fichiers|(?:api\/)?partage)(?:\/|$)/.test(p)) return 'fichiers';
+  if (p === '/admin/api/prive/freebox/switch') return 'freebox';
   if (p === '/admin/api/prive/maison/activite') return 'maison';
-  if (p === '/admin/api/prive/freebox/wifi') return 'freebox';
+  if (p === '/admin/api/prive/freebox/wifi' || p === '/admin/api/prive/freebox/wifi/occupation') return 'freebox';
   // Les données Enedis et l’énergie Maison sont aussi lues par des widgets sans icône d’app.
   return null;
 }

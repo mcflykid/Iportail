@@ -1,6 +1,6 @@
 import { FORMATS_WIDGETS } from '/app/formats-widgets.js';
 import { definirModules, redirigerElectriciteHistorique, redirigerReseauHistorique } from '/app/modules-apps.js';
-import { FONDS_LIVRES, FOND_PRIVE, estFondPrive, fondLivre } from '/app/fonds-livres.js';
+import { FONDS_LIVRES, FOND_ARDOISE, FOND_PRIVE, estFondPrive, fondLivre } from '/app/fonds-livres.js';
 import { fabriquerWidget } from '/app/widgets.js';
 import { FUSEAU_DEFAUT, NOMS_SERVEURS, VARIANTES_WIDGETS, VILLES_DEFAUT, varianteWidget, villeDuFuseau } from '/app/widgets-variantes.js';
 import { widgetReservePrive } from '/app/widgets-visibilite.js';
@@ -15,18 +15,18 @@ import { identifiantUnique as idUnique, placeDansCategorie as placePartagee, ret
 import { creerGroupeMinuteurs, el, svg } from '/app/dom.js';
 import { preparerEditionPortrait, projeterPage, restituerEditionPortrait } from '/app/grille-accueil.js';
 import { $, dimensionsGrille, grillePleine, appliquerFond, rendre, majPoints, allerPage, prendreMaintienAccueil, fabriquerElementPage, filtrerPagesMasquees, lirePagesMasquees, memoriserPagesMasquees, peindreApercuFond, peintureFond, pageCourante, pageReelle, colonnesAffichees, lignesGrille } from '/app/affichage.js';
-import { nouvelIdentifiant } from '/app/accueil-modele.js';
+import { dockFixe, iconesDock as dockAffiche, nouvelIdentifiant } from '/app/accueil-modele.js';
 import { cleRecherche } from '/app/bibliotheque.js';
 import { ICONE_TV, choixIconesGenerees, imageIconeApp } from '/app/icones-apps.js';
 import { reinitialiserAccueil } from '/app/reinitialiser.js';
 import { ajouterAppAuDossier, ouvrirDialogueDossier, renommerDossier, sortirAppDuDossier } from '/app/dossiers.js';
 import { installerRecherche } from '/app/recherche.js';
-import { api, lireCsrf } from '/app/connexion.js';
+import { api } from '/app/connexion.js';
 import { creerFenetre } from '/admin/app/fenetre-reglages.js';
 import { creerPersonnaliser } from './personnaliser.js';
 import { bordFeuille, groupe, horsRectangle, interrupteur, menuChoix, piloterFeuille, rangee, segmente } from './composants-ios.js';
 
-// Une seule disposition : 10 colonnes, dock de 4 icônes (Réglages compris). On ne modifie que quand la fenêtre est assez large pour les 10 colonnes.
+// Les quatre places du Dock sont réservées aux apps ordinaires, avant les icônes fixes.
 const GRILLE = { cols: 12, lignes: 16, dockMax: 5 };      // maximum ; le nombre réellement affiché (10 ou 12) vient de colonnesAffichees()
 export const libelleTaille = (w, h) => {
   if (w === 2 && h === 2) return 'Petit';
@@ -259,6 +259,9 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
   const msg = el('span', { classe: 'barre-msg', role: 'status' });
   const marquer = () => { modifie = true; boutonAnnuler.hidden = false; msg.textContent = ''; };
   // Le dock est commun aux deux formats : on écrit toujours les deux.
+  const dockOrdinaire = () => F().dock.filter((id) => !dockFixe(id));
+  const dockPlein = () => dockOrdinaire().length >= cfg().dockMax - 1;
+  const insererDansDock = (id) => F().dock.splice(dockOrdinaire().length, 0, id);
   const setDock = (liste) => { modele.dock = [...liste]; };
   const pageEstPrivee = (p) => F().pages[p]?.prive === true;
   const widgetExigePrive = (widget) => widgetReservePrive(widget);
@@ -571,7 +574,8 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
     });
     $('dock').querySelectorAll('[data-dock]').forEach((n) => {
       const id = n.dataset.dock;
-      if (id === 'reglages') { n.addEventListener('click', (e) => { e.preventDefault(); fenetre.ouvrir(); }); return; }   // l'accès aux Réglages ne se retire pas
+      if (id === 'reglages') { n.addEventListener('click', (e) => { e.preventDefault(); fenetre.ouvrir(); }); return; }
+      if (dockFixe(id)) return;
       n.append(el('button', { type: 'button', classe: 'retirer', 'aria-label': 'Retirer du dock', onpointerdown: (e) => e.stopPropagation(), onclick: (e) => { e.preventDefault(); e.stopPropagation(); retirerPlacement({ type: 'app', id, dock: true }); } }, '−'));
       activerGlisser(n, { kind: 'dock', id });
       n.addEventListener('keydown', (e) => {
@@ -590,7 +594,7 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
     pg.append(sonde); const r = sonde.getBoundingClientRect(); sonde.remove(); return { x: r.left, y: r.top };
   }
   // Position (dans le dock) où l'icône glissée serait insérée, d'après l'abscisse du pointeur ; « Réglages » reste toujours en dernier.
-  const iconesDock = (sauf) => [...$('dock').querySelectorAll('[data-dock]')].filter((n) => n.dataset.dock !== 'reglages' && n.dataset.dock !== sauf);
+  const iconesDock = (sauf) => [...$('dock').querySelectorAll('[data-dock]')].filter((n) => !dockFixe(n.dataset.dock) && n.dataset.dock !== sauf);
   const dansDock = (x, y) => { const d = $('dock'); if (d.hidden) return false; const r = d.getBoundingClientRect(); return x >= r.left - 16 && x <= r.right + 16 && y >= r.top - 20 && y <= r.bottom + 16; };
   function indexDock(x, sauf) { return iconesDock(sauf).filter((n) => { const r = n.getBoundingClientRect(); return r.left + r.width / 2 < x; }).length; }
   function repereDock(idx, sauf, ok) {
@@ -801,7 +805,7 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
       if (type === 'app' && dansDock(ev.clientX, ev.clientY)) {
         changerFusion(null); apercu('dock', null);
         const idx = indexDock(ev.clientX, id);
-        const ok = !estElementPrive(type, id) && (duDock || F().dock.filter((x) => x !== 'reglages').length < cfg().dockMax - 1);
+        const ok = !estElementPrive(type, id) && (duDock || !dockPlein());
         courant = { dock: true, idx, ok };
         repereDock(idx, id, ok); return;
       }
@@ -892,9 +896,9 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
       let change = false, dossier, arrivee;
       if (cible?.dock && cible.ok) {
         if (kind === 'page') F().pages[p].elements = F().pages[p].elements.filter((x) => x !== it);
-        const reste = F().dock.filter((x) => x !== id && x !== 'reglages');
+        const reste = dockOrdinaire().filter((x) => x !== id);
         reste.splice(cible.idx, 0, id);
-        setDock([...reste, 'reglages']); marquer();
+        setDock([...reste, ...F().dock.filter(dockFixe)]); marquer();
         msg.textContent = 'App placée dans le dock.';
         change = true;
       } else if (cible?.empiler) {
@@ -1022,6 +1026,7 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
   }
 
   function retirerPlacement({ p, type, id, dock }) {
+    if (dock && dockFixe(id)) return;
     if (dock) setDock(F().dock.filter((x) => x !== id));
     else {
       F().pages[p].elements = F().pages[p].elements.filter((x) => x.type !== type || x.id !== id);
@@ -1052,9 +1057,8 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
       if (appPlacee(cible.id)) { fini(); return; }
       if (action === 'ajouter-dock') {
         if (estElementPrive('app', cible.id)) { msg.textContent = 'Le dock accepte uniquement les apps publiques.'; return; }
-        const d = F().dock, ordinaires = d.filter((x) => x !== 'reglages');
-        if (ordinaires.length >= 4) { msg.textContent = 'Le dock est plein (4 apps).'; return; }
-        d.splice(ordinaires.length, 0, cible.id); marquer(); redessiner(); fini(); return;
+        if (dockPlein()) { msg.textContent = 'Le dock est plein (4 apps).'; return; }
+        insererDansDock(cible.id); marquer(); redessiner(); fini(); return;
       }
       placer('app', cible.id, 1, 1, pageBibliotheque('app', cible.id));
       fini();
@@ -1203,11 +1207,10 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
         if (F().dock.includes(id)) setDock(F().dock.filter((x) => x !== id));
         else {
           if (estElementPrive('app', id)) { avertissement.textContent = 'Le dock accepte uniquement les apps publiques.'; return; }
-          if (F().dock.filter((app) => app !== 'reglages').length >= cfg().dockMax - 1) {
-            avertissement.textContent = 'Le dock est plein (4 icônes au maximum, plus Réglages).'; return;
+          if (dockPlein()) {
+            avertissement.textContent = 'Le dock est plein (4 apps au maximum).'; return;
           }
-          const r = F().dock.indexOf('reglages');
-          F().dock.splice(r < 0 ? F().dock.length : r, 0, id);
+          insererDansDock(id);
           if (it) {
             F().pages[p].elements = F().pages[p].elements.filter((e) => e !== it);
             supprimerPageSiVide(p);
@@ -1928,7 +1931,8 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
     const livres = actuel ? [actuel, ...FONDS_LIVRES] : FONDS_LIVRES;
     const typeInitial = initial.mode === 'image' ? 'paire' : initial.mode;   // plus de photo envoyée : seules les images du portail sont proposées
     let type = typeInitial, flou = initial.flou, luminosite = r.luminosite;
-    let paire = initial.mode === 'image' && type === 'paire' ? { ...initial } : { chemin: livres[0].chemin, repli: livres[0].repli, x: livres[0].x, y: livres[0].y };
+    const defaut = fondLivre(FOND_ARDOISE);
+    let paire = type === 'paire' ? { ...initial } : { chemin: defaut.chemin, repli: defaut.repli, x: defaut.x, y: defaut.y };
     let couleur = initial.couleur || '#38617b', baseDegrade = couleur;
     let couleurFin = initial.couleurFin || '#152735';
     let enCours = false;
@@ -2023,8 +2027,7 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
 
     // Images du portail : seules les images fournies sont proposées. Les miniatures sont légères et chargées à la demande :
     // l'image pleine taille n'est demandée que pour l'aperçu du fond choisi.
-    // Classique est reconnu aussi par son ancien JPEG de repli (disposition historique), pas seulement par son chemin WebP.
-    const correspond = (fond) => paire.chemin === fond.chemin || fondLivre(paire.chemin)?.id === fond.id;
+    const correspond = (fond) => (paire.chemin || paire.repli) === fond.chemin;
     function optionsImages() {
       const galerie = el('div', { classe: 'fond-galerie fond-galerie-images', role: 'group', 'aria-label': 'Fonds d’écran proposés' });
       livres.forEach((fond, i) => {
@@ -2455,7 +2458,6 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
   }
   // Commandes flottantes de la modification.
   const TRACES = {
-    apercu: ['M2 12s4-6 10-6 10 6 10 6-4 6-10 6-10-6-10-6zM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z'],
     plus: ['M12 5l0 14', 'M5 12l14 0'],
     pages: ['M12 4l-8 4l8 4l8 -4l-8 -4', 'M4 12l8 4l8 -4', 'M4 16l8 4l8 -4'],
     personnaliser: ['M4 6h4m4 0h8M4 12h10m4 0h2M4 18h3m4 0h9', 'M8 4v4m6 2v4m-7 2v4'],
@@ -2511,53 +2513,6 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
       verrouiller(retourReglages);
     } finally { deconnexionEnCours = false; }
   }
-  let apercuVisiteur;
-  async function ouvrirApercuVisiteur() {
-    if (apercuVisiteur?.open || !lireCsrf() || lireCsrf() === 'essai') return;
-    const titre = el('h2', { id: 'edition-apercu-visiteur-titre', texte: 'Aperçu visiteur' });
-    const fermer = el('button', { type: 'submit', autofocus: true, texte: 'Revenir à l’édition' });
-    const statut = el('p', { role: 'status', texte: 'Chargement de l’aperçu…' });
-    const dialogue = el('dialog', { classe: 'edition-apercu-visiteur', 'aria-labelledby': titre.id },
-      el('header', {}, titre, el('form', { method: 'dialog' }, fermer)), statut);
-    apercuVisiteur = dialogue;
-    document.body.append(dialogue);
-    const cadre = el('iframe', { title: 'Accueil tel qu’un visiteur peut le voir', hidden: true,
-      sandbox: 'allow-scripts allow-same-origin' });
-    let attenteCadre;
-    function recevoir({ source, origin, data }) {
-      if (!dialogue.open || source !== cadre.contentWindow || origin !== location.origin) return;
-      if (data === 'apercu-visiteur-pret') {
-        clearTimeout(attenteCadre);
-        statut.hidden = true;
-        cadre.hidden = false;
-      } else if (data === 'fermer-apercu-visiteur') dialogue.close();
-    }
-    window.addEventListener('message', recevoir);
-    dialogue.addEventListener('close', () => {
-      window.removeEventListener('message', recevoir);
-      clearTimeout(attenteCadre);
-      dialogue.remove();
-      if (apercuVisiteur === dialogue) apercuVisiteur = undefined;
-      if (!quitte) personnaliser.focus({ preventScroll: true });
-    }, { once: true });
-    dialogue.showModal();
-
-    const rep = await api('disposition/apercu-visiteur', { method: 'POST', corps: restituerEditionPortrait(modele, projectionPortrait) });
-    if (!dialogue.open || quitte) return;
-    if (!rep.ok) {
-      statut.textContent = rep.statut === 401 ? 'Votre session a expiré.' : 'Impossible d’afficher l’aperçu de cette disposition.';
-      return;
-    }
-    cadre.addEventListener('load', () => {
-      cadre.contentWindow?.postMessage({ type: 'disposition-apercu-visiteur', disposition: rep.donnees }, location.origin);
-    }, { once: true });
-    cadre.src = '/admin/app/apercu-visiteur.html';
-    dialogue.append(cadre);
-    attenteCadre = setTimeout(() => {
-      cadre.remove();
-      statut.textContent = 'Impossible de charger l’accueil visiteur.';
-    }, 10_000);
-  }
 
   const ajouterWidget = () => panneauAjouter();
   // La pastille « pinceau » regroupe les actions de modification de l’accueil.
@@ -2582,7 +2537,6 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
     commande('Personnaliser', 'personnaliser', ouvrirPersonnaliser),
     commande('Modifier le fond d’écran', 'fond', panneauFond),
     commande('Modifier les pages', 'pages', panneauPages));
-  if (lireCsrf() && lireCsrf() !== 'essai') menuPersonnaliser.append(commande('Aperçu visiteur', 'apercu', ouvrirApercuVisiteur));
   menuPersonnaliser.addEventListener('toggle', (e) => {
     personnaliser.setAttribute('aria-expanded', String(e.newState === 'open'));
     if (e.newState === 'open') menuPersonnaliser.querySelector('button').focus();
@@ -2623,7 +2577,13 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
     },
     modele: () => modele, ressources: () => ressources,
     // Le catalogue a changé la disponibilité d'un module : l'accueil et la recherche suivent sans recharger la page.
-    modulesActifs: (liste) => { modele.modulesActifs = liste; definirModules(liste); redessiner(); dispatchEvent(new CustomEvent('modules-actifs', { detail: liste })); },
+    modulesActifs: (liste) => {
+      modele.modulesActifs = liste;
+      definirModules(liste);
+      setDock(dockAffiche(F().dock, { appStoreVisible: liste.includes('appstore') }));
+      redessiner();
+      dispatchEvent(new CustomEvent('modules-actifs', { detail: liste }));
+    },
     pageActuelle: () => Math.min(pageReelle(), F().pages.length - 1),
     enregistrerWidgetConteneurs,
     retirerPlacementApp: (id, dock) => retirerPlacement({
@@ -2640,8 +2600,8 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
     retirerApp: (id) => { retirerAppDeLaDisposition(modele, id); marquer(); redessiner(); },
     placerAppDock: (id) => {
       if (F().dock.includes(id)) return;
-      if (F().dock.length >= cfg().dockMax) return 'Le dock est plein.';
-      retirerAppDeLaDisposition(modele, id); F().dock.splice(F().dock.indexOf('reglages'), 0, id);
+      if (dockPlein()) return 'Le dock est plein.';
+      retirerAppDeLaDisposition(modele, id); insererDansDock(id);
       marquer(); redessiner();
     },
     privees: () => privees, setPrivees: (v) => { privees = v; surChoixPrivees(v); msg.textContent = v ? 'Pages privées affichées.' : 'Pages privées masquées.'; redessiner(); },
@@ -2694,7 +2654,6 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
     document.body.classList.remove('edition');
     $('dossier').querySelector('dialog[open]')?.close();
     feuille.fermer(true); personnalisation.fermer();
-    if (apercuVisiteur?.open) apercuVisiteur.close();
     if (dialoguePages.open) dialoguePages.close();
     if (dialogueFond.open) dialogueFond.close();
     barre.remove(); panneau.remove(); dialoguePages.remove();

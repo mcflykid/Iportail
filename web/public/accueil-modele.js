@@ -40,8 +40,10 @@ export function nouvelIdentifiant(prefixe, elements) {
   return id;
 }
 
-// Réglages reste accessible depuis le dock dans les deux modes (la Boutique a été supprimée le 25 novembre 2026).
-export function iconesDock(dock) {
-  const apps = dock.filter((id) => id !== 'boutique' && id !== 'reglages');   // « boutique » : ancien identifiant, ignoré
-  return [...apps.slice(0, 5), 'reglages'];
+export const dockFixe = (id) => id === 'appstore' || id === 'reglages';
+
+// Réglages est accessible en visiteur. L’App Store forme avec lui le groupe des icônes fixes en session.
+export function iconesDock(dock, { appStoreVisible = false } = {}) {
+  const apps = dock.filter((id) => id !== 'boutique' && !dockFixe(id));
+  return [...apps.slice(0, 5), ...(appStoreVisible ? ['appstore'] : []), 'reglages'];
 }
