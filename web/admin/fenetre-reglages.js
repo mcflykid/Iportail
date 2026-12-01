@@ -166,6 +166,7 @@ export function creerFenetre(ctx) {
     if (!ouverte || racine.open) return;
     ouverte = false;
     racine.querySelector('.ios-feuille-acces[open]')?.close();
+    racine.querySelector('.ios-feuille-actions[open]')?.close();
     surface.replaceChildren();
     if (!fondFerme) {
       ctx.apresFermeture();
@@ -227,20 +228,29 @@ export function creerFenetre(ctx) {
     racine.querySelector('.ios-titre-barre')?.focus({ preventScroll: true });
   }
 
-  function confirmerRetrait(nom, description, retirer) {
-    const titre = el('h1', { id: 'ios-retrait-titre', texte: `Retirer « ${nom} » de l’écran ?` });
-    const feuille = el('dialog', { classe: 'ios-feuille-actions', 'aria-labelledby': titre.id, 'aria-describedby': 'ios-retrait-description' }, titre,
-      el('p', { id: 'ios-retrait-description', texte: description }),
+  function confirmerAction({ titre, description, libelle, action, rouge = false, source = document.activeElement }) {
+    if (racine.querySelector('dialog[open]')) return;
+    const cle = rouge ? 'ios-retrait' : 'ios-ajout';
+    const valeur = rouge ? 'retirer' : 'confirmer';
+    const entete = el('h1', { id: cle + '-titre', texte: titre });
+    const feuille = el('dialog', { classe: 'ios-feuille-actions', 'aria-labelledby': entete.id, 'aria-describedby': cle + '-description' }, entete,
+      el('p', { id: cle + '-description', texte: description }),
       el('form', { method: 'dialog' },
-        el('button', { type: 'submit', value: 'retirer', classe: 'rouge', texte: 'Retirer de l’écran' }),
+        el('button', { type: 'submit', value: valeur, classe: rouge ? 'rouge' : null, texte: libelle }),
         el('button', { type: 'submit', value: 'annuler', autofocus: true, texte: 'Annuler' })));
     racine.append(feuille);
+    source?.focus({ preventScroll: true });
     feuille.addEventListener('close', () => {
-      const confirme = feuille.returnValue === 'retirer';
+      const confirme = feuille.returnValue === valeur;
       feuille.remove();
-      if (confirme) retirer();
+      if (source?.isConnected && racine.open) source.focus({ preventScroll: true });
+      if (confirme && racine.open) action();
     }, { once: true });
     feuille.showModal();
+  }
+
+  function confirmerRetrait(nom, description, retirer) {
+    confirmerAction({ titre: `Retirer « ${nom} » de l’écran ?`, description, libelle: 'Retirer de l’écran', action: retirer, rouge: true });
   }
 
   function rechercheDetail(libelle, valeur, filtrer, zone) {
@@ -1083,8 +1093,7 @@ export function creerFenetre(ctx) {
     conteneurs() {
       const m = ctx.modele();
       const statut = el('p', { classe: 'ios-pied', role: 'status' });
-      const groupes = entreesConteneurs(m);
-      const entree = groupes.flatMap(([, entrees]) => entrees).find(({ id }) => id === conteneurOuvert);
+      const entree = conteneurOuvert && entreesConteneurs(m).flatMap(([, entrees]) => entrees).find(({ id }) => id === conteneurOuvert);
       if (entree) {
         const { nom, w, source, docker } = entree;
         const icone = iconeService(entree);
@@ -1121,7 +1130,7 @@ export function creerFenetre(ctx) {
       const resultats = el('p', { classe: 'ios-visuellement-cache', role: 'status' });
       const materiels = el('div');
       const nomsDetectes = { freebox: 'Freebox', synology: 'Synology', imprimante: 'Imprimante HP', xbox: 'Xbox', appletv: 'Apple TV' };
-      let annonces = [];
+      let annonces = [], suggestionsDocker = [], erreurSuggestions = false;
       function dessinerMateriels(valeur) {
         const connus = new Set(Object.values(m.widgets).map(w => w.config?.appareil));
         const choix = annonces.filter(id => Object.hasOwn(nomsDetectes, id) && !connus.has(id) && correspondRecherche(valeur, nomsDetectes[id]));
@@ -1138,9 +1147,39 @@ export function creerFenetre(ctx) {
         if (!r.ok || !materiels.isConnected) return;
         annonces = r.donnees.appareils || []; dessinerMateriels(rechercheConteneur);
       });
+      async function chargerSuggestions(source) {
+        const r = await api('prive/suggestions-docker');
+        if (!zone.isConnected || !sectionsPriveesVisibles()) return;
+        suggestionsDocker = r.ok && Array.isArray(r.donnees?.suggestions) ? r.donnees.suggestions : [];
+        erreurSuggestions = !r.ok && r.statut !== 404 && r.statut !== 401;
+        const actif = zone.contains(document.activeElement) ? document.activeElement.dataset.destination : null;
+        dessiner(rechercheConteneur);
+        if (actif) (zone.querySelector(`[data-destination="${CSS.escape(actif)}"]`)
+          ?? (source && zone.querySelector('[data-destination^="suggestion-docker-"]')) ?? champ.querySelector('input')).focus();
+      }
+
+      function confirmerDocker(suggestion, source) {
+        const { id, groupe, nom } = suggestion;
+        confirmerAction({
+          titre: `Ajouter « ${nom} » ?`, description: [groupe, groupe && id, 'Widget sur une page privée.'].filter(Boolean).join(' · '),
+          libelle: 'Ajouter le widget', source, action() {
+            if (!zone.isConnected || groupe && !sectionsPriveesVisibles()) return;
+            const erreur = groupe ? ctx.ajouterConteneurSuggere(suggestion) : ctx.ajouterConteneurDetecte(id);
+            statut.textContent = erreur || '« ' + nom + ' » ajouté sur une page privée.';
+            statut.classList.toggle('rouge', Boolean(erreur));
+            if (erreur) return;
+            dessiner(rechercheConteneur);
+            const widget = ctx.widgetDuConteneur(id)?.[0];
+            const prochaine = widget && zone.querySelector(`[data-destination="conteneur-${CSS.escape(widget)}"]`);
+            (prochaine || champ.querySelector('input')).focus({ preventScroll: true });
+          },
+        });
+      }
+
       const dessiner = (valeur) => {
         rechercheConteneur = valeur;
         const pastilles = [];
+        const groupes = entreesConteneurs(ctx.modele());
         // Une seule liste alphabétique avec l'index A-Z à droite, comme les Apps et l'app Contacts d'iOS (26/11/2026) ;
         // le type (conteneur Docker, appareil, service) reste écrit sous le nom.
         const genres = new Map(groupes.flatMap(([titre, entrees]) => entrees.map((e) => [e, titre])));
@@ -1159,24 +1198,36 @@ export function creerFenetre(ctx) {
         resultats.textContent = `${pastilles.length} résultat${pastilles.length === 1 ? '' : 's'}`;
         // Détection (26/11/2026, premier morceau) : conteneurs qui tournent sur le serveur sans widget, proposés à l'ajout comme
         // les « Nouveaux appareils » d'iOS. Home Assistant reste exclu (pas de widget, décision du 25/11/2026).
-        const suivis = new Set(Object.values(m.widgets).filter((w) => w.type === 'prive-conteneur').map((w) => w.config?.conteneur));
-        const detectes = ctx.conteneursConnus().filter((n) => !suivis.has(n) && !/^home-?assistant\d*$/i.test(n)
+        const suivis = new Set(Object.values(ctx.modele().widgets).filter((w) =>
+          w.type === 'prive-conteneur' || w.type === 'prive-catalogue').map((w) => w.config?.conteneur));
+        const prive = sectionsPriveesVisibles();
+        const etiquetes = new Set(prive ? suggestionsDocker.map(({ id }) => id) : []);
+        const suggestions = prive ? suggestionsDocker.filter(({ id, groupe, nom }) =>
+          !suivis.has(id) && correspondRecherche(valeur, id, groupe, nom)) : [];
+        const groupeSuggestions = suggestions.length ? groupe('Services suggérés', suggestions.map((suggestion) => ligne({
+          titre: suggestion.nom, sousTitre: suggestion.groupe + ' · ' + suggestion.id, pict: 'dock', couleur: 'bleu',
+          valeur: 'Examiner', chevron: true, destination: 'suggestion-docker-' + suggestion.id,
+          onclick: ({ currentTarget }) => confirmerDocker(suggestion, currentTarget),
+        }))) : prive && erreurSuggestions ? groupe('Services suggérés', [ligne({
+          titre: 'Suggestions Docker indisponibles', valeur: 'Réessayer', destination: 'suggestion-docker-reessayer',
+          onclick: ({ currentTarget }) => void chargerSuggestions(currentTarget),
+        })]) : null;
+        const detectes = ctx.conteneursConnus().filter((n) => !etiquetes.has(n) && !suivis.has(n) && !/^home-?assistant\d*$/i.test(n)
           && correspondRecherche(valeur, n)).sort((a, b) => a.localeCompare(b, 'fr'));
         const groupeDetectes = detectes.length ? groupe('Détectés sur le serveur', detectes.map((n) => ligne({
           pict: 'dock', couleur: 'gris', titre: n, sousTitre: 'Conteneur sans widget', valeur: 'Ajouter', accent: true,
-          onclick: () => {
-            const erreur = ctx.ajouterConteneurDetecte(n);
-            statut.textContent = erreur || '« ' + n + ' » ajouté sur une page privée.';
-            statut.classList.toggle('rouge', Boolean(erreur));
-            if (!erreur) dessiner(valeur);
-          } })), 'Ces conteneurs tournent sur le serveur mais n’ont pas encore de widget.') : null;
-        zone.replaceChildren(liste ?? el('p', { classe: 'ios-pied', texte: 'Aucun élément ne correspond.' }), groupeDetectes ?? '');
+          destination: 'docker-detecte-' + n, onclick: ({ currentTarget }) => confirmerDocker({ id: n, nom: n }, currentTarget), })), 'Ces conteneurs tournent sur le serveur mais n’ont pas encore de widget.') : null;
+        zone.replaceChildren(...[
+          liste || (!groupeSuggestions && !groupeDetectes ? el('p', { classe: 'ios-pied', texte: 'Aucun élément ne correspond.' }) : null),
+          groupeSuggestions, groupeDetectes,
+        ].filter(Boolean));
         dessinerMateriels(valeur);
         chargerEtatsConteneurs(pastilles);
       };
+      const champ = rechercheDetail('Rechercher un conteneur', rechercheConteneur, dessiner, zone);
       dessiner(rechercheConteneur);
-      return [rechercheDetail('Rechercher un conteneur', rechercheConteneur, dessiner, zone), resultats, materiels, zone,
-        statut];
+      if (sectionsPriveesVisibles()) void chargerSuggestions();
+      return [champ, resultats, materiels, zone, statut];
     },
     pages() { return [el('div', { classe: 'ios-bloc libre' }, ctx.contenuPages(() => afficher()))]; },
     dock() {
@@ -1296,7 +1347,7 @@ export function creerFenetre(ctx) {
     });
     // Interrupteur d'affichage des pages privées : en tête de la liste (il sert tous les jours), pas caché dans « Code et sécurité ».
     if (!q || correspondRecherche(q, 'Pages privées')) groupes.unshift(groupe(null, [ligne({ pict: 'oeil', couleur: 'bleu', titre: 'Pages privées',
-      controle: interrupteur(ctx.privees(), (v) => { ctx.setPrivees(v); if (sectionPrivee(courante)) afficher(); else majListe(); racine.querySelector('#ios-groupes input')?.focus(); }) })]));
+      controle: interrupteur(ctx.privees(), (v) => { ctx.setPrivees(v); if (sectionPrivee(courante) || courante === 'conteneurs') afficher(); else majListe(); racine.querySelector('#ios-groupes input')?.focus(); }) })]));
     // La rubrique Réseau n’est plus dans Réglages : la recherche mène à la carte du réseau de l’app Freebox.
     if (q && sectionsPriveesVisibles() && moduleDisponible('freebox') && correspondRecherche(q, 'Réseau', 'Freebox', 'appareils Wi-Fi Ethernet topologie carte branches')) {
       groupes.push(groupe(null, [ligne({ pict: 'reseau', couleur: 'violet', titre: 'Réseau', sousTitre: 'Dans Freebox', chevron: true, destination: 'freebox-reseau',

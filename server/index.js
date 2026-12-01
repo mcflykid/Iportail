@@ -711,7 +711,8 @@ export function creerApplication(opts = {}) {
     const ouvert = accesLocalSansMotDePasse(req, ecriture);
     const lireAppleTv = chemin === '/admin/api/prive/service/appletv';
     const telecommande = chemin === '/admin/api/prive/telecommande';
-    const sessionObligatoire = actualitesSensible || ['/admin/api/prive/journal-connexions', '/admin/api/prive/appareils-detectes', '/admin/api/prive/supervision/capteurs'].includes(chemin) || telecommande || lireAppleTv || /^\/admin\/api\/prive\/(?:camera|reseau|catalogue-apps|freebox\/(?:details|droits)|maison\/activite|echeances|services-supervises|notifications\/(?:centre|discord))(?:\/|$)/.test(chemin)
+    const suggestionsDocker = chemin === '/admin/api/prive/suggestions-docker';
+    const sessionObligatoire = suggestionsDocker || actualitesSensible || ['/admin/api/prive/journal-connexions', '/admin/api/prive/appareils-detectes', '/admin/api/prive/supervision/capteurs'].includes(chemin) || telecommande || lireAppleTv || /^\/admin\/api\/prive\/(?:camera|reseau|catalogue-apps|freebox\/(?:details|droits)|maison\/activite|echeances|services-supervises|notifications\/(?:centre|discord))(?:\/|$)/.test(chemin)
       || (/^\/admin\/api\/prive\/actualites(?:\/|$)/.test(chemin) && !essaiLocal(req));
     const sessionReelle = auth.session(req, { passif: req.method === 'GET' && (chemin.startsWith('/admin/api/prive/') || chemin === '/admin/api/etat') });
     const s = sessionReelle || (ouvert && !sessionObligatoire ? { jeton: 'essai', csrf: 'essai' } : null);
@@ -1332,6 +1333,16 @@ export function creerApplication(opts = {}) {
       } catch (erreur) {
         return repondreErreur(res, erreur?.statut === 404 ? 404 : 503);
       }
+    }
+    if (suggestionsDocker) {
+      if (req.method !== 'GET') return repondreErreur(res, 405);
+      if (parametres.size) return repondreErreur(res, 400);
+      try {
+        const detectees = await privees.lireSuggestionsDocker?.() ?? [];
+        const dejaSuivis = new Set(conteneursAttendus(stockage.lire()));
+        const suggestions = detectees.filter(({ id }) => !dejaSuivis.has(id));
+        return repondreJson(res, 200, { suggestions }, { 'Cache-Control': 'no-store' });
+      } catch { return repondreErreur(res, 503); }
     }
     const prefixeConteneur = '/admin/api/prive/conteneur/';
     const resumeConteneurs = chemin === '/admin/api/prive/conteneurs-resume';

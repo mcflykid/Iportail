@@ -1,3 +1,4 @@
+import { FAMILLES } from '../../../web/public/services-modele.js';
 import { CADENCES } from '../../../web/public/cadences-sources.js';
 import { cacheSource } from '../../sources/commun.js';
 import { lstat, realpath } from 'node:fs/promises';
@@ -22,6 +23,28 @@ const NOMBRE_MAX = 100;
 const PARALLELISME = 8;
 const SOCKETS_DAEMON = new Set(['/var/run/docker.sock', '/run/docker.sock', '/private/var/run/docker.sock']);
 const CADENCE_SONDE = 60_000;
+const NOM_COURT = /^[\p{L}\p{N}][\p{L}\p{N}\p{M} '’()+-]{0,39}$/u;
+const ETIQUETTE_SERVICE = 'org.iportail.service.';
+
+function projeterSuggestionsDocker(lignes) {
+  if (!Array.isArray(lignes)) throw new Error('Données Docker invalides');
+  const suggestions = new Map(), doublons = new Set();
+  for (const ligne of lignes.slice(0, NOMBRE_MAX)) {
+    const labels = ligne?.Labels;
+    if (!labels || typeof labels !== 'object' || Array.isArray(labels)) continue;
+    const id = labels[ETIQUETTE_SERVICE + 'id'];
+    const groupe = labels[ETIQUETTE_SERVICE + 'groupe'];
+    const brut = labels[ETIQUETTE_SERVICE + 'nom'];
+    if (typeof id !== 'string' || id !== id.trim() || !NOM_CONTENEUR.test(id) || nomConteneurDocker(ligne) !== id ||
+        !FAMILLES.includes(groupe) || typeof brut !== 'string' || brut.length > 40 || brut !== brut.trim()) continue;
+    const nom = brut.normalize('NFC');
+    if (!NOM_COURT.test(nom) || /^(?:home-?assistant\d*|freshrss|anycubic-cloud-page(?:-next)?)$/i.test(id)) continue;
+    if (suggestions.has(id)) doublons.add(id);
+    suggestions.set(id, { id, groupe, nom });
+  }
+  return [...suggestions.values()].filter(({ id }) => !doublons.has(id)).sort((a, b) =>
+    FAMILLES.indexOf(a.groupe) - FAMILLES.indexOf(b.groupe) || a.nom.localeCompare(b.nom, 'fr') || a.id.localeCompare(b.id));
+}
 
 function cheminProxyValide(socket) {
   return typeof socket === 'string' && isAbsolute(socket) && !SOCKETS_DAEMON.has(normalize(socket));
@@ -51,7 +74,7 @@ function requeteSocket(options, traiter) {
   });
 }
 
-function lireSocket(options, partage = false) {
+function lireSocket(options, partage = false, projeter = projeterLectureDocker) {
   return requeteSocket({ ...options, headers: { accept: 'application/json' } }, async reponse => {
     const type = reponse.headers['content-type']?.split(';', 1)[0].trim().toLowerCase();
     if ((!partage && reponse.headers[ENTETE_PROXY_DOCKER] !== '1') || reponse.statusCode !== 200
@@ -59,7 +82,7 @@ function lireSocket(options, partage = false) {
       throw Object.assign(new Error('Réponse Docker refusée'), { statutHttp: reponse.statusCode });
     }
     const donnees = JSON.parse(await lireCorps(reponse, LIMITE_JSON));
-    return partage ? projeterLectureDocker(options.path, donnees) : donnees;
+    return partage ? projeter(options.path, donnees) : donnees;
   });
 }
 
@@ -108,7 +131,7 @@ export function creerProxyDockerPartage(socketPath, journal) {
     }
     const essai = controle;
     if (!await essai.resultat || controle !== essai) throw indisponible();
-    return socket;
+    return { socket, essai };
   }
   function controler() {
     // Fermer l’accès avant de résoudre la socket pour que les lectures concurrentes attendent la sonde.
@@ -118,7 +141,19 @@ export function creerProxyDockerPartage(socketPath, journal) {
   return {
     verifier,
     async appeler(options) {
-      return lireSocket({ ...options, socketPath: await verifier() }, true);
+      const { socket } = await verifier();
+      return lireSocket({ ...options, socketPath: socket }, true);
+    },
+    async lireSuggestions() {
+      const { socket, essai } = await verifier();
+      const valide = () => controle === essai && performance.now() < essai.expiration;
+      if (!valide()) throw indisponible();
+      essai.suggestions ??= cacheSource(() => lireSocket({
+        socketPath: socket, path: LISTE, method: 'GET', signal: AbortSignal.timeout(4000),
+      }, true, (_, lignes) => projeterSuggestionsDocker(lignes)), null, { duree: CADENCES.docker });
+      const suggestions = await essai.suggestions();
+      if (!valide()) throw indisponible();
+      return suggestions;
     },
     demarrer() {
       minuterie ??= setInterval(controler, CADENCE_SONDE).unref();
@@ -223,10 +258,13 @@ function relever(stats, ancienPoint) {
   };
 }
 
-function conteneur(ligne) {
-  const nom = Array.isArray(ligne?.Names) && ligne.Names
+function nomConteneurDocker(ligne) {
+  return Array.isArray(ligne?.Names) && ligne.Names.slice(0, 16)
     .map((valeur) => typeof valeur === 'string' ? valeur.replace(/^\//, '') : '')
     .find((valeur) => NOM_DOCKER.test(valeur));
+}
+function conteneur(ligne) {
+  const nom = nomConteneurDocker(ligne);
   if (!nom) return null;
   const etat = ETATS.has(ligne.State) ? ligne.State : 'inconnu';
   const sante = typeof ligne.Status === 'string'

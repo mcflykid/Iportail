@@ -69,3 +69,14 @@ Monter la socket du moteur uniquement dans `proxy-docker`. Ce service sans rése
 Si l’installation dispose déjà d’un proxy Docker en lecture seule, monter son répertoire de socket en lecture seule dans Iportail. Dans l’environnement du service `portail`, définir `DOCKER_SOCKET` avec le chemin absolu de la socket du proxy dans le conteneur, par exemple `/docker-lecture/proxy.sock`, et `DOCKER_PROXY_PARTAGE=1`. Garder la socket du moteur accessible au proxy seul. Réserver au portail une politique qui refuse toutes les écritures et autorise uniquement les lectures nécessaires aux widgets et aux fiches.
 
 Au démarrage puis toutes les minutes, Iportail vérifie que le proxy répond `403` ou `405` à `POST /containers/json?all=true` sans corps. Cette adresse sert à lister les conteneurs. Docker n’y définit aucune opération `POST`, donc même la transmission de la sonde au moteur ne peut rien modifier. Une autre réponse ou un délai dépassé bloque les lectures Docker jusqu’à un contrôle réussi. Le journal d’Iportail indique alors de vérifier le proxy. La sonde contrôle cette requête et Iportail limite ses propres lectures aux routes de supervision. Vérifier également la politique du proxy sur l’ensemble de ses routes. [Routes du moteur Docker](https://github.com/moby/moby/blob/v28.5.2/api/server/router/container/container.go).
+
+Les suggestions de **Réglages → Conteneurs** utilisent la liste du proxy partagé. Sur un conteneur à proposer, définir les trois étiquettes suivantes. L’identifiant doit correspondre exactement au nom Docker du conteneur.
+
+```yaml
+labels:
+  org.iportail.service.id: atelier-demo
+  org.iportail.service.groupe: Utilitaires
+  org.iportail.service.nom: Atelier démo
+```
+
+Les groupes sont **Médias**, **Automatisation**, **Maison**, **Appareils**, **Serveur** et **Utilitaires**. Le nom affiché comporte au plus 40 caractères, avec des lettres, des chiffres, des espaces ou une ponctuation simple. Deux services peuvent porter le même nom affiché. Leur identifiant les distingue. Iportail ignore les autres étiquettes et attend une confirmation de l’administrateur avant d’ajouter un widget sur une page privée.

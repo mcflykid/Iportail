@@ -62,6 +62,7 @@ test('les routes conteneurs vérifient la session, le nom, la méthode et la pro
     assert.equal(r.status, 404);
     assert.deepEqual(await r.json(), { erreur: 'Introuvable' });
   }
+  assert.deepEqual(await (await connecter('/admin/api/prive/suggestions-docker')).json(), { suggestions: [] });
   assert.deepEqual(vus, []);
   assert.equal((await connecter(DETAIL + 'absent')).status, 404);
 
@@ -143,4 +144,53 @@ test('les données Docker de démonstration restent réservées à l’essai loc
       else assert.deepEqual(await r.json(), { erreur: 'Indisponible' });
     }
   }
+});
+
+
+test('suggestions Docker : lecture authentifiée, sans ajout ni projection publique', async (t) => {
+  const dossier = await mkdtemp('/tmp/nexus-suggestions-');
+  const socket = join(dossier, 'partage.sock');
+  const chemin = '/admin/api/prive/suggestions-docker';
+  const id = 'collecte-fictive', nom = 'Collecte fictive';
+  const appels = [];
+  const proxy = createServer((req, res) => {
+    appels.push([req.method, req.url]);
+    const labels = { 'org.iportail.service.id': id, 'org.iportail.service.groupe': 'Utilitaires', 'org.iportail.service.nom': nom,
+      'org.iportail.service.entete': 'entete-fictive', 'org.iportail.service.url': 'https://exemple.invalid/non-publier' };
+    res.writeHead(req.method === 'GET' ? 200 : 403, { 'Content-Type': 'application/json' })
+      .end(req.method === 'GET' ? JSON.stringify([{ Names: ['/' + id], Labels: labels, State: 'running' }]) : '{}');
+  });
+  await ecouter(proxy, socket);
+  const app = creerApplication({ dossierDonnees: dossier, env: {
+    ROLE: 'tout', DEV: '1', AUTH_DESACTIVEE: '1', DOCKER_SOCKET: socket, DOCKER_PROXY_PARTAGE: '1',
+  }, journal() {} });
+  const [admin, public_] = await Promise.all([ecouter(app.admin), ecouter(app.publique)]);
+  t.after(async () => {
+    await Promise.all([fermer(app.admin), fermer(app.publique)]);
+    if (proxy.listening) await fermer(proxy);
+    await app.supervision.arreter();
+    await rm(dossier, { recursive: true, force: true });
+  });
+  const cookie = app.auth.nomCookie + '=' + app.auth.creerSession().jeton;
+  const headers = { cookie };
+  assert.equal((await fetch(admin + chemin)).status, 401);
+  assert.equal((await fetch(public_ + chemin, { headers })).status, 404);
+  assert.equal((await fetch(admin + chemin + '?chemin=fictif', { headers })).status, 400);
+  const ok = await fetch(admin + chemin, { headers });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(await ok.json(), { suggestions: [{ id, groupe: 'Utilitaires', nom }] });
+
+  const disposition = await (await fetch(admin + '/admin/api/disposition', { headers })).json();
+  assert.doesNotMatch(JSON.stringify(disposition.widgets), /collecte-fictive|Collecte fictive/);
+  const vitrine = await (await fetch(public_ + '/api/disposition', { headers })).json();
+  assert.doesNotMatch(JSON.stringify(vitrine), /collecte-fictive|Collecte fictive|entete-fictive|non-publier/);
+  assert.equal((await fetch(admin + chemin, { method: 'HEAD', headers })).status, 405);
+  const etat = await (await fetch(admin + '/admin/api/etat', { headers })).json();
+  assert.equal((await fetch(admin + chemin, { method: 'POST', headers: { ...headers, origin: admin, 'x-csrf': etat.csrf } })).status, 405);
+  assert.deepEqual(appels, [['POST', '/containers/json?all=true'], ['GET', '/containers/json?all=true']]);
+  await fermer(proxy);
+  const panne = await fetch(admin + chemin, { headers });
+  assert.equal(panne.status, 503);
+  assert.doesNotMatch(await panne.text(), /collecte-fictive|entete-fictive|\.sock/);
 });
