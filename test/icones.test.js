@@ -136,6 +136,24 @@ test('les deux thèmes de TV ont les deux tailles PNG et utilisent le petit form
   assert.notDeepEqual(entree('divers/tv-180.png'), entree('divers/tv-sombre-180.png'));
 });
 
+test('les chemins historiques Apple TV suivent le thème des raccourcis sans remplacer les icônes personnalisées', async () => {
+  const { cheminIconeApp, cheminSecoursApp } = await import('../web/public/icones-apps.js');
+  const chemins = ['/assets/icons/appletv.svg', '/assets/icons-v2/appletv.svg'];
+  const base = '/assets/icons-v2/apps/appletv';
+  for (const suffixe of ['', '-180', '-sombre', '-sombre-180']) chemins.push(base + suffixe + '.png');
+  for (const chemin of chemins) {
+    assert.equal(cheminIconeApp(chemin, false, 'lecteur-fictif'), base + '-180.png', chemin);
+    assert.equal(cheminIconeApp(chemin, true, 'lecteur-fictif'), base + '-sombre-180.png', chemin);
+    assert.equal(cheminSecoursApp(chemin, 'lecteur-fictif'), '/assets/icons/appletv.svg', chemin);
+  }
+  for (const id of ['tv', 'appletv']) {
+    const personnalisee = '/assets/icons-v2/apps/appletv-personnalisee.png';
+    assert.equal(cheminIconeApp(personnalisee, false, id), personnalisee);
+    assert.equal(cheminIconeApp(personnalisee, true, id), personnalisee);
+    assert.equal(cheminSecoursApp(personnalisee, id), personnalisee);
+  }
+});
+
 test('les apps du registre ont leurs quatre PNG et résolvent le thème sans modifier la disposition', async () => {
   const { ICONES_APPS, cheminIconeApp } = await import('../web/public/icones-apps.js');
   const ids = 'plex kavita seerr qbittorrent homeassistant tautulli prowlarr sonarr radarr profilarr agregarr posterizarr synology freebox hp netgear dockhand'.split(' ');

@@ -5,6 +5,7 @@ const dossierApps = '/assets/icons-v2/apps/';
 const dossierAncien = '/assets/icons/';
 export const ICONE_TV = baseTV + '.png';
 const FICHIERS_TV = /^\/assets\/icons-v2\/divers\/tv(?:-sombre)?(?:-180)?\.png$/;
+const FICHIERS_APPLE_TV = /^\/assets\/(?:icons(?:-v2)?\/appletv\.svg|icons-v2\/apps\/appletv(?:-sombre)?(?:-180)?\.png)$/;
 // Empreinte des quatre PNG TV, vérifiée par le test pour renouveler la clé du cache quand le dessin change.
 const VERSION_TV = '3c65f6fd';
 
@@ -111,6 +112,9 @@ function varianteNavigation(chemin) {
 function varianteApp(chemin, id, catalogue = false) {
   // Les quatre fichiers de TV sont la même icône : un ancien chemin vers un format ou un thème suit le thème courant.
   if (typeof chemin === 'string' && FICHIERS_TV.test(chemin)) return { base: baseTV, secours: ICONE_TV, version: VERSION_TV };
+  if (typeof chemin === 'string' && FICHIERS_APPLE_TV.test(chemin)) {
+    return { base: dossierApps + 'appletv', secours: dossierAncien + 'appletv.svg' };
+  }
   const navigation = typeof chemin === 'string' && varianteNavigation(chemin);
   if (navigation) return { ...navigation, secoursDirect: true };
   const alias = aliasVersId.get(chemin);
