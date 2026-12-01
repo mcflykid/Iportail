@@ -215,13 +215,38 @@ export function creerFenetre(ctx) {
     general: 'Informations sur le portail, langue et fuseau horaire.',
     accessibilite: 'Animations réduites, contraste renforcé et texte en gras pour mieux lire le portail.',
     activite: 'Durées d’activité et derniers changements de vos appareils.',
+    apparence: 'Clair ou sombre, verre, taille du texte et zoom.',
+    accueil: 'Icônes, widgets, Dock, pastilles et pages.',
+    multitache: 'Ouverture des apps et comportement des fenêtres.',
+    recherche: 'Suggestions et sources de la recherche du portail.',
+    securite: 'Mot de passe, double authentification, session et coffre.',
   };
+  // Panneaux faits de listes groupées : les groupes se répartissent en colonnes quand la place le permet (voir le CSS).
+  const EN_COLONNES = new Set(['general', 'accessibilite', 'apparence', 'accueil', 'multitache', 'recherche', 'securite',
+    'informations', 'langue', 'reinitialisation', 'texte', 'animation', 'programmation', 'verre', 'dock']);
+  // Pastilles d’origine d’un réglage : enregistré dans ce navigateur, ou imposé par le serveur (raison en infobulle).
+  const pastille = (texte, type, raison) => el('span', { classe: 'ios-pastille ' + type, texte, title: raison });
+  const pastilleAppareil = () => pastille('Cet appareil', 'appareil', 'Enregistré dans ce navigateur seulement');
+  const pastilleGeree = (raison) => pastille('Géré par le serveur', 'geree', raison);
+  function avecPastille(bloc, p) {
+    bloc.querySelector('.ios-titre-groupe')?.append(' ', p);
+    return bloc;
+  }
   function detailAvecHero(id) {
     const section = SECTIONS.find((s) => s.id === id);
     const sousPage = PARENTS[id] || (id === 'notifications' && notificationCourante) || (id === 'apps' && appCourante) || (id === 'conteneurs' && conteneurOuvert) || (id === 'activite' && appareilActivite);
     const hero = section && DESCRIPTIONS[id] && !sousPage
       ? [el('section', { classe: 'ios-hero' }, pictogramme(section.pict, section.couleur), el('h3', { texte: section.titre }), el('p', { texte: DESCRIPTIONS[id] }))] : [];
     return [...hero, ...detail[id]()];
+  }
+  // Contenu d’un panneau. Pour les panneaux en colonnes, les groupes vont dans une enveloppe de hauteur automatique :
+  // le contenu qui défile reste vertical (un conteneur multicolonne de hauteur fixe créerait des colonnes de
+  // débordement vers la droite). L’en-tête reste au-dessus.
+  function blocsDetail(id) {
+    const blocs = detailAvecHero(id);
+    if (!EN_COLONNES.has(id)) return blocs;
+    const hero = blocs[0]?.classList?.contains('ios-hero') ? [blocs.shift()] : [];
+    return [...hero, el('div', { classe: 'ios-colonnes' }, ...blocs)];
   }
   const lienPage = (titre, id, valeur, pict, couleur) =>
     ligne({ titre, valeur, pict, couleur, chevron: true, destination: id, onclick: () => aller(id) });
@@ -568,7 +593,7 @@ export function creerFenetre(ctx) {
           const contenu = racine.querySelector('.ios-detail-contenu');
           const active = document.activeElement;
           const destination = contenu?.contains(active) && active.dataset.destination;
-          contenu?.replaceChildren(...detailAvecHero(courante));
+          contenu?.replaceChildren(...blocsDetail(courante));
           if (destination === 'mentions' || destination === 'credits') {
             contenu.querySelector(`[data-destination="${destination}"]`)?.focus({ preventScroll: true });
           }
@@ -736,9 +761,9 @@ export function creerFenetre(ctx) {
       };
       return [
         reglagesIcones(r),
-        groupe('Widgets', [el('label', { classe: 'ios-ligne' },
+        avecPastille(groupe('Widgets', [el('label', { classe: 'ios-ligne' },
           el('span', { texte: 'Rythme d’actualisation' }), choixRythmeWidgets())],
-        'Certaines sources se mettent à jour moins souvent. Ce réglage s’applique à ce navigateur.'),
+        'Certaines sources se mettent à jour moins souvent. Ce réglage s’applique à ce navigateur.'), pastilleAppareil()),
         groupe('Nouvelles apps téléchargées', [
           destination('Sur l’écran d’accueil', false), destination('Bibliothèque d’apps seulement', true),
         ], 'Les nouvelles apps apparaissent dans la bibliothèque. Choisissez si elles sont aussi placées sur la page d’accueil actuelle.'),
@@ -765,7 +790,7 @@ export function creerFenetre(ctx) {
           for (const input of choix.querySelectorAll('input[type="radio"]')) input.checked = input.value === valide;
         }
       });
-      return [groupe('Ouverture des apps', [choix], 'Ce choix est mémorisé dans ce navigateur.'),
+      return [avecPastille(groupe('Ouverture des apps', [choix], 'Ce choix est mémorisé dans ce navigateur.'), pastilleAppareil()),
         groupe('Fenêtres et Dock', [bascule('Double clic sur la barre de titre pour agrandir', m, 'doubleClic'),
           bascule('Afficher et masquer automatiquement le Dock', r.dock, 'masquer')])];
     },
@@ -908,9 +933,9 @@ export function creerFenetre(ctx) {
           bascule('Texte en gras', r.accessibilite, 'gras'),
         ]),
         // Zoom de l’écran : réglage local à cet appareil (stocké dans le navigateur, jamais dans la disposition).
-        groupe('Zoom de l’écran', PALIERS_ZOOM.map(([id, nom]) => ligne({ titre: nom, coche: zoomEcran() === id,
+        avecPastille(groupe('Zoom de l’écran', PALIERS_ZOOM.map(([id, nom]) => ligne({ titre: nom, coche: zoomEcran() === id,
           onclick: () => { memoriserAccessibilite('zoomEcran', id); appliquerZoomEcran(); afficher(); } })),
-        'Agrandit ou réduit tout le portail, sur cet appareil seulement.'),
+        'Agrandit ou réduit tout le portail, sur cet appareil seulement.'), pastilleAppareil()),
         groupe('Options d’accessibilité', [basculeAccessibilite('Réduire les animations', r.accessibilite, 'animations')]),
       ];
     },
@@ -1373,8 +1398,17 @@ export function creerFenetre(ctx) {
         sauvegarde.hidden = r.donnees.sansAuth || !r.donnees.connecte;
         interrupteurMdp.checked = r.donnees.sansAuth !== true;
         interrupteurMdp.disabled = r.donnees.modifiable !== true; // raison-78: politique-mot-de-passe
+        // Le serveur n’autorise ce choix qu’en essai sur le poste local : ailleurs, on dit pourquoi l’interrupteur est figé.
+        if (interrupteurMdp.disabled && interrupteurMdp.isConnected && !interrupteurMdp.closest('label')?.querySelector('.ios-pastille')) {
+          interrupteurMdp.before(pastilleGeree('Modifiable seulement en essai sur le poste local.'));
+        }
         if (r.donnees.sansAuth) retour.textContent = 'L’administration est ouverte sans mot de passe sur le poste local.';
       });
+      function dureeSession() {
+        const ligneDuree = ligne({ titre: 'Durée de la session', valeur: '7 jours' });
+        ligneDuree.querySelector('.ios-valeur').before(pastilleGeree('Le serveur applique cette durée fixe.'));
+        return ligneDuree;
+      }
       return [
         groupe('Mot de passe', [champLigne('Demander le mot de passe', interrupteurMdp), champLigne('Mot de passe actuel', actuel), champLigne('Nouveau mot de passe', nouveau),
           ligne({ titre: 'Changer le code d’accès', accent: true, onclick: async () => {
@@ -1387,8 +1421,7 @@ export function creerFenetre(ctx) {
         groupe(null, [lienPage(TITRES.echeances, 'echeances'),
           ...(sectionsPriveesVisibles() && moduleDisponible('airvpn') ? [lienPage(TITRES.airvpn, 'airvpn')] : [])]),
         groupe('Double authentification', [ligne({ titre: 'Codes de secours restants', controle: secours })], 'Chaque code de secours ne sert qu’une fois, si vous perdez votre téléphone.'),
-        groupe('Verrouillage automatique', [ligne({ titre: 'Durée de la session', valeur: '7 jours' })],
-          'Le serveur applique cette durée fixe.'),
+        groupe('Verrouillage automatique', [dureeSession()], 'Le serveur applique cette durée fixe.'),
         groupe('Session', [el('button', { type: 'button', classe: 'ios-ligne compte-deconnexion rouge',
           texte: 'Se déconnecter', onclick: (e) => deconnecter(e.currentTarget) })]),
       ];
@@ -1548,7 +1581,8 @@ export function creerFenetre(ctx) {
     }
     informationsLegales = null;
     const titre = titreCourant();
-    const contenu = el('div', { classe: 'ios-detail-contenu' + (animerDetail ? ' pousse' : '') }, ...detailAvecHero(courante));
+    const contenu = el('div', { classe: 'ios-detail-contenu' + (EN_COLONNES.has(courante) ? ' colonnes' : '') + (animerDetail ? ' pousse' : '') },
+      ...blocsDetail(courante));
     const sous = Boolean(PARENTS[courante] || courante === 'notifications' && notificationCourante || courante === 'apps' && appCourante || courante === 'conteneurs' && conteneurOuvert || courante === 'activite' && appareilActivite);
     const parent = notificationParente ? titreNotification(notificationParente, infosSupervision)
       : revenirAppDepuisNotification ? ctx.modele().apps[revenirAppDepuisNotification]?.label || 'Apps'

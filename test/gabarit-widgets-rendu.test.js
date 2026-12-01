@@ -24,7 +24,7 @@ const temoin = '<!doctype html><html lang="fr"><meta charset="utf-8">'
   + '<button type="button" class="lumiere"><svg class="lumiere-ico" viewBox="0 0 24 24"><path d="M9 18h6"/></svg>'
   + '<b>Lampadaire</b><small>Éteinte</small></button></div><p class="lumieres-message">Pont injoignable</p></article>'
   + `<article class="carte prive-carte widget-imprimante" id="imprimante">${tete('Imprimante HP')}<div class="hp-widget-encres">`
-  + '<div class="hp-widget-cartouche"><span>Noir</span><strong>50 %</strong><progress value="50" max="100"></progress></div></div></article>'
+  + '<div class="hp-widget-cartouche" data-teinte="noir"><span>Noir</span><strong>50 %</strong><div class="viz-capacite" role="meter" data-niveau="normal"><span class="viz-remplissage"></span></div></div></div></article>'
   + `<article class="carte prive-carte conteneur sante-conteneurs" id="sante">${tete('Santé Docker')}<ul class="sante-liste"><li><button type="button" class="sante-tuile"><span class="sante-nom">sonarr</span><small>Sain</small></button></li></ul></article>`
   + `<article class="carte prive-carte conteneur serveur-variante" data-machine="synology" id="serveur">${tete('Synology')}<div class="serveur-baies"><button type="button" data-statut="attention">2</button><button type="button" data-statut="erreur">3</button></div></article>`
   + `<article class="carte prive-carte camera" id="camera">${tete('Caméra')}<p class="camera-etat">Aperçu en cours de chargement</p></article>`
@@ -82,10 +82,8 @@ test('toutes les cartes de widget partagent la matière et les couleurs du thèm
         const lumieres = { nom: getComputedStyle(lampe.querySelector('b')).color, titre: getComputedStyle(document.querySelector('#public h3 > span')).color,
           ico: getComputedStyle(lampe.querySelector('.lumiere-ico')).stroke, tuile: getComputedStyle(lampe).color,
           message: getComputedStyle(document.querySelector('.lumieres-message')).color };
-        const jauge = document.querySelector('#imprimante progress');
-        // Les pseudo-éléments de <progress> ne sont pas lisibles par getComputedStyle : on lit leurs variables résolues.
-        const resoudre = (nom) => { const i = document.createElement('i'); jauge.parentElement.append(i); i.style.color = 'var(' + nom + ')'; const c = getComputedStyle(i).color; i.remove(); return c; };
-        const encre = { valeur: resoudre('--jauge-valeur'), rail: resoudre('--jauge-rail'), fond: getComputedStyle(jauge).backgroundColor };
+        const jauge = document.querySelector('#imprimante .viz-capacite');
+        const encre = { valeur: getComputedStyle(jauge.firstElementChild).backgroundColor, rail: getComputedStyle(jauge).backgroundColor };
         const baies = [...document.querySelectorAll('#serveur .serveur-baies > *')].map((b) => getComputedStyle(b).borderTopColor);
         return JSON.stringify({ secondaire, attention, erreur, voile, baies, lumieres, encre, camera: { texte: camera.color, fond: camera.backgroundColor }, santeEtat, sante: lire('sante'), serveur: lire('serveur'), public: lire('public'), prive: lire('prive'), disques: lire('disques'), stats: lire('stats'), lib, etat });
       })()`));
@@ -114,7 +112,6 @@ test('toutes les cartes de widget partagent la matière et les couleurs du thèm
       assert.equal(mesures.lumieres.ico, mesures.secondaire, `${nom} : icône d’une lampe éteinte`);
       // Jauge d’encre noire : couleur du texte du widget sur un rail dérivé de cette couleur.
       assert.equal(mesures.encre.valeur, mesures.public.texte, `${nom} : jauge d’encre noire`);
-      assert.equal(mesures.encre.fond, mesures.encre.rail, `${nom} : rail de la jauge`);
       assert.notEqual(mesures.encre.rail, mesures.encre.valeur, `${nom} : rail distinct de l’encre`);
       // Convention commune des messages d’absence : couleur du widget.
       if (!['transparent', 'teinte'].includes(icones)) assert.equal(mesures.lumieres.message, mesures.public.texte, `${nom} : message des Lumières`);

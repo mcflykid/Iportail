@@ -1113,3 +1113,27 @@ span.cat-bouton { display: inline-flex; align-items: center; }
 .ios-fenetre :is(.cat-ligne, [data-destination="desinstaller"], [data-destination="supprimer-donnees"], [data-destination="desactiver"]) {
   min-height: max(52px, var(--cible-tactile, 44px));
 }
+
+/* Refonte, étape 2 : panneaux sans défilement sur iPad et bureau.
+   La colonne de détail est un conteneur : à partir de 760 px utiles, les groupes d’un panneau
+   se répartissent sur deux colonnes (comme le pilote Synology), dans une enveloppe de hauteur automatique.
+   L’en-tête reste au-dessus, sur toute la largeur. */
+.ios-fenetre .ios-detail-col { container: detail / inline-size; }
+@container detail (min-width: 760px) {
+  .ios-fenetre .ios-detail-contenu.colonnes { max-width: none; }
+  .ios-fenetre .ios-detail-contenu.colonnes > .ios-colonnes { columns: 2; column-gap: 24px; }
+}
+.ios-fenetre .ios-colonnes > .ios-groupe { break-inside: avoid; margin-bottom: 22px; }
+
+/* En-tête compact (niveau 1) : pictogramme, titre et phrase sur une seule bande, comme Réglages Système. */
+.ios-fenetre .ios-hero { grid-template-columns: auto minmax(0, 1fr); column-gap: 14px; row-gap: 2px; align-items: center;
+  margin: 0 0 18px; padding: 12px 18px; border-radius: var(--rayon-groupe); }
+.ios-fenetre .ios-hero > .ios-pict { grid-row: span 2; width: 40px; height: 40px; border-radius: var(--rayon-commande); margin: 0; }
+.ios-fenetre .ios-hero > .ios-pict svg { width: 24px; height: 24px; }
+.ios-fenetre .ios-hero h3 { margin: 0; align-self: end; font-size: calc(17px * var(--echelle-texte, 1)); font-weight: 650; letter-spacing: 0; }
+.ios-fenetre .ios-hero p { align-self: start; font-size: calc(13px * var(--echelle-texte, 1)); }
+
+/* Pastilles d’origine : « Cet appareil » (réglage du navigateur), « Géré par le serveur » (imposé, raison en infobulle). */
+.ios-pastille { display: inline-flex; align-items: center; margin-inline: 6px; padding: 1px 8px; border-radius: var(--rayon-pilule);
+  background: var(--remplissage); color: var(--reg-secondaire); font-size: calc(12px * var(--echelle-texte, 1)); font-weight: 600;
+  line-height: 1.5; white-space: nowrap; vertical-align: middle; text-transform: none; letter-spacing: 0; }
