@@ -783,8 +783,11 @@ export function creerStockage({ dossierDonnees, fichierDefaut, lectureSeule = fa
         const m = marque();
         if (bascule || m !== vue) {
           try { courante = charger(); vue = m; }
-          catch (e) {
-            if (bascule) { fichier = null; throw e; }
+          catch {
+            if (bascule) {
+              fichier = null;
+              throw new Error('Disposition active illisible.');
+            }
             // Un JSON historique modifié hors de l’application peut être temporairement illisible.
           }
         }

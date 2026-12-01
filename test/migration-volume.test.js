@@ -46,7 +46,8 @@ test('la publication bascule les lecteurs et une restauration retrouve le rangem
   ouvrirStockage(ancienneBase).fermer();
   const base = new DatabaseSync(ancienneBase);
   base.exec(readFileSync(new URL('./exemples/migration-donnees/historique.sql', import.meta.url), 'utf8'));
-  const avant = creerApplication({ role: 'public', dossierDonnees: volume, env: {}, journal() {} });
+  const journaux = [];
+  const avant = creerApplication({ role: 'public', dossierDonnees: volume, env: {}, journal: ligne => journaux.push(ligne) });
   avant.publique.listen(0, '127.0.0.1');
   await once(avant.publique, 'listening');
   t.after(() => { avant.publique.close(); avant.publique.closeAllConnections(); });
@@ -59,6 +60,11 @@ test('la publication bascule les lecteurs et une restauration retrouve le rangem
   assert.match(chemins.disposition, /\/v1\/[^/]+\/reglages\/disposition\.json$/);
   assert.equal(statSync(chemins.disposition).mode & 0o777, 0o600);
   assert.equal(statSync(dirname(chemins.disposition)).mode & 0o777, 0o700);
+  writeFileSync(chemins.disposition, 'DONNEE_FICTIVE', { mode: 0o600 });
+  const invalide = await fetch(adresse + '/api/disposition');
+  assert.equal(invalide.status, 500);
+  await invalide.body.cancel();
+  assert.ok(journaux.every(ligne => !ligne.includes('DONNEE_FICTIVE')));
   d.rev = 13;
   ecrire(dirname(chemins.disposition), 'disposition.json', d);
   assert.equal((await lirePublique('/api/disposition')).rev, 13);
