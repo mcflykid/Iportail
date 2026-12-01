@@ -1297,6 +1297,7 @@ export function creerApplication(opts = {}) {
     // sauvegarde personnelle. Mêmes garde-fous que « Afficher la clé » : session, CSRF, mot de passe ressaisi, limiteur, no-store.
     if (chemin === '/admin/api/prive/coffre/exporter' && req.method === 'POST') {
       if (!coffre || sansAuth || !auth.configure()) return repondreErreur(res, 404);
+      if (!sessionReelle) return repondreErreur(res, 401);
       const lim = limiteurConnexion.verifier('r:' + ip);
       if (!lim.ok) return repondreErreur(res, 429);
       const c = await lireJson(req, 4096);
@@ -1313,11 +1314,11 @@ export function creerApplication(opts = {}) {
       journal('[admin] coffre exporté (' + noms.length + ' valeurs) depuis ' + ipComplete);   // jamais de valeur dans le journal
       return repondreJson(res, 200, { texte, nombre: noms.length }, { 'Cache-Control': 'no-store' });
     }
-    // Voir les clés du coffre d'un service (choix du propriétaire, 26/11/2026) : la session d'administration suffit pour LIRE
-    // (route admin : session + jeton CSRF) ; c'est la MODIFICATION d'une clé qui redemande le mot de passe (route suivante).
-    // Seules les clés rangées au coffre sortent, jamais une variable d'environnement ; le journal ne note jamais de valeur.
+    // Afficher une clé de service exige une session authentifiée et son jeton CSRF.
+    // Le journal conserve le nom du service, sans la valeur de la clé.
     const revelerAcces = /^\/admin\/api\/prive\/acces\/([a-z]+)\/reveler$/.exec(chemin);
     if (revelerAcces && req.method === 'POST') {
+      if (!sessionReelle) return repondreErreur(res, 401);
       if (!acces || !Object.hasOwn(ACCES, revelerAcces[1])) return repondreErreur(res, 404);
       const valeurs = Object.fromEntries(ACCES[revelerAcces[1]].filter((d) => d.secret)
         .map((d) => [d.id, acces.reveler(revelerAcces[1], d.id)]).filter(([, v]) => v));
