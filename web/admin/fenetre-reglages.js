@@ -1525,7 +1525,8 @@ export function creerFenetre(ctx) {
       el('div', { classe: 'ios-liste-groupes', id: 'ios-groupes' }, liste()));
     // Flèches haut et bas d’une rubrique à l’autre, comme la liste de Réglages Système ; Tab reste disponible.
     colonneListe.addEventListener('keydown', (e) => {
-      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' || e.altKey || e.ctrlKey || e.metaKey) return;
+      // Un événement déjà traité (flèche bas depuis la recherche, qui a placé le focus sur la carte) ne doit pas avancer encore.
+      if (e.defaultPrevented || e.key !== 'ArrowDown' && e.key !== 'ArrowUp' || e.altKey || e.ctrlKey || e.metaKey) return;
       const lignes = [...colonneListe.querySelectorAll('button.compte-portail, #ios-groupes [data-destination]')];
       const i = lignes.indexOf(document.activeElement);
       if (i < 0) return;

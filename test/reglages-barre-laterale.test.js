@@ -81,6 +81,12 @@ test('la barre latérale de Réglages suit la grammaire validée', { skip: !chro
     await evaluer(`(() => { const c = document.querySelector('#reglages input.ios-recherche'); c.value = ''; c.dispatchEvent(new Event('input')); })()`);
     await attendre('!document.querySelector(\'#ios-groupes [data-destination="securite"]\')');
 
+    // Flèche bas depuis la recherche : la carte Administrateur reçoit le focus (elle n’est pas sautée).
+    await evaluer('document.querySelector("#reglages input.ios-recherche").focus()');
+    await appeler('Input.dispatchKeyEvent', { type: 'keyDown', key: 'ArrowDown', code: 'ArrowDown', windowsVirtualKeyCode: 40 });
+    await appeler('Input.dispatchKeyEvent', { type: 'keyUp', key: 'ArrowDown', code: 'ArrowDown', windowsVirtualKeyCode: 40 });
+    assert.equal(await evaluer('document.activeElement?.dataset.destination'), 'securite', 'flèche bas depuis la recherche');
+
     // Flèches : de Notifications à Activité, puis retour.
     await evaluer('document.querySelector(\'#ios-groupes [data-destination="notifications"]\').focus()');
     await appeler('Input.dispatchKeyEvent', { type: 'keyDown', key: 'ArrowDown', code: 'ArrowDown', windowsVirtualKeyCode: 40 });
