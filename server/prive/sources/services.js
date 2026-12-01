@@ -95,6 +95,22 @@ export async function prowlarr(json) {
 
 const lireMesure = (promesse, transformer) => promesse.then(transformer).catch(() => null);
 
+function manquantsDapresStatistiques(series) {
+  let total = 0;
+  for (const serie of series) {
+    if (serie?.monitored === false) continue;
+    if (serie?.monitored !== true) return null;
+    const { totalEpisodeCount, episodeCount, episodeFileCount } = serie.statistics ?? {};
+    if (!Number.isSafeInteger(totalEpisodeCount) || !Number.isSafeInteger(episodeFileCount)
+      || episodeFileCount < 0 || episodeFileCount > totalEpisodeCount) return null;
+    // episodeCount couvre les épisodes avec fichier, ou surveillés et diffusés.
+    // Un épisode hors de ce total rend le nombre de manquants incertain.
+    if (totalEpisodeCount !== episodeFileCount && totalEpisodeCount !== episodeCount) return null;
+    total += totalEpisodeCount - episodeFileCount;
+  }
+  return Number.isSafeInteger(total) ? total : null;
+}
+
 function compterEpisodesAVenir(calendrier, debut, fin) {
   let total = 0;
   for (const episode of liste(calendrier)) {
@@ -107,22 +123,36 @@ function compterEpisodesAVenir(calendrier, debut, fin) {
   return total;
 }
 
-export async function sonarr(json) {
-  const maintenant = Date.now(), horizon = maintenant + 365 * 86_400_000;
-  // Sonarr v3/v4 filtre aussi la surveillance de la série. Les séries, fichiers et images joints sont omis par défaut.
+async function lireManquantsSonarr(json, series, recherches, maintenant) {
+  const exact = series === null ? null : manquantsDapresStatistiques(series);
+  if (exact !== null) return exact;
+
+  const horizon = maintenant + 365 * 86_400_000;
+  // Sonarr v3/v4 filtre aussi la surveillance de la série. Aucun fichier ni image joint par défaut.
   const calendrier = new URLSearchParams({
     start: new Date(maintenant).toISOString(), end: new Date(horizon).toISOString(), unmonitored: 'false',
+    includeSeries: 'false',
   });
-  const [recherches, aVenir, attente, series] = await Promise.all([
-    // Recherché : Wanted > Missing compte les épisodes surveillés et diffusés, sans fichier.
-    lireMesure(json('/api/v3/wanted/missing' + PAGINATION), (v) => compteur(v?.totalRecords)),
+  const [diffuses, aVenir] = await Promise.all([
+    recherches,
     lireMesure(json('/api/v3/calendar?' + calendrier), (v) => compterEpisodesAVenir(v, maintenant, horizon)),
+  ]);
+  return diffuses === null || aVenir === null ? null : compteur(diffuses + aVenir);
+}
+
+export async function sonarr(json) {
+  const maintenant = Date.now();
+  // Recherché : Wanted > Missing compte les épisodes surveillés et diffusés, sans fichier.
+  const recherche = lireMesure(json('/api/v3/wanted/missing' + PAGINATION), (v) => compteur(v?.totalRecords));
+  const bibliotheque = lireMesure(json('/api/v3/series'), liste);
+  const [recherches, manquants, attente, series] = await Promise.all([
+    recherche,
+    lireMesure(bibliotheque, (v) => lireManquantsSonarr(json, v, recherche, maintenant)),
     // En attente : nombre de lignes de la file. Séries : taille de la bibliothèque.
     lireMesure(json('/api/v3/queue' + PAGINATION), (v) => compteur(v?.totalRecords)),
-    lireMesure(json('/api/v3/series'), (v) => liste(v).length),
+    bibliotheque,
   ]);
-  const manquants = recherches === null || aVenir === null ? null : recherches + aVenir;
-  return [['Recherché', recherches], ['Manquant', manquants], ['En attente', attente], ['Séries', series]];
+  return [['Recherché', recherches], ['Manquant', manquants], ['En attente', attente], ['Séries', series?.length ?? null]];
 }
 
 function compterFilms(films) {
