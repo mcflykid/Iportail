@@ -66,13 +66,19 @@ try {
             await chargement(page, '.bibliotheque .tuile-generee .image-systeme', suffixe);
             await page.locator('#pages').evaluate(p => { p.scrollLeft = 0; });
             const ouverture = page.locator('#ouvrir-recherche');
-            if (touch) await ouverture.tap(); else { await ouverture.focus(); await page.keyboard.press('/'); }
+            await ouverture.waitFor({ state: 'visible' });
+            if (touch) await ouverture.tap();
+            else {
+              await ouverture.focus();
+              await page.waitForFunction(() => document.activeElement?.id === 'ouvrir-recherche');
+              await page.keyboard.press('/');
+            }
             const recherche = page.getByRole('dialog', { name: 'Recherche rapide' });
             await recherche.locator('input').fill('Réglages');
             await chargement(page, '.recherche-resultats [data-icone-systeme="reglages"]', 'reglages' + suffixe);
             await page.keyboard.press('Escape');
             await recherche.waitFor({ state: 'hidden' });
-            if (!touch) assert.equal(await ouverture.evaluate(e => document.activeElement === e), true);
+            if (!touch) await page.waitForFunction(() => document.activeElement?.id === 'ouvrir-recherche');
             await page.locator('#dock [data-systeme="reglages"]').click();
             await page.locator('#reglages [data-destination="apps"]').first().click();
             await page.locator('#reglages .cat-ligne').first().waitFor();
@@ -95,13 +101,10 @@ try {
               console.log('  Silhouettes 29 px', JSON.stringify(comparaisons));
               await page.evaluate(ton => { document.body.dataset.icones = ton; }, sombre ? 'clair' : 'sombre');
               await chargement(page, '.fi-dossier-charge > img', sombre ? 'dossiers/bleu-180.png' : 'dossiers/bleu-sombre-180.png');
-              await page.route(/dossiers\/bleu(?:-sombre)?-180\.png\?recette=repli$/, route => route.abort());
-              await page.evaluate(() => {
-                const image = document.querySelector('.fi-dossier-charge > img');
-                image.id = 'dossier-en-panne';
-                image.src += '?recette=repli';
-              });
-              await chargement(page, '#dossier-en-panne', 'dossiers/bleu.svg');
+              await page.route('**/assets/icons-v2/dossiers/bleu' + suffixe, route => route.abort());
+              await page.evaluate(ton => { document.body.dataset.icones = ton; }, sombre ? 'sombre' : 'clair');
+              await chargement(page, '.fi-dossier-charge > img', 'dossiers/bleu.svg');
+              await page.locator('.fi-dossier-charge .fi-dossier-symbole').first().waitFor({ state: 'visible' });
             }
             console.log(`${moteur.name()} · ${ecran} · ${colorScheme} · accueil, Dock, bibliothèque, recherche, catalogue, dossiers Fichiers`);
           } finally { await ctx.close(); }
