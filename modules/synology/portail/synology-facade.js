@@ -1,0 +1,37 @@
+// Façade du NAS : état des disques baie par baie, sans DOM (testé sous Node).
+// Les états viennent du serveur (ok, attention, erreur, inconnu) et prennent les mots de DSM.
+const ETATS = {
+  ok: { libelle: 'Normal', ton: 'ok' },
+  attention: { libelle: 'À surveiller', ton: 'alerte' },
+  erreur: { libelle: 'En défaut', ton: 'erreur' },
+};
+const INCONNU = { libelle: 'Inconnu', ton: null };
+// Au-delà, la façade deviendrait illisible ; le détail complet reste dans l’onglet Disques.
+const BAIES_MAX = 24;
+const pluriel = (n, mot) => `${n} ${mot}${n > 1 ? 's' : ''}`;
+
+export function etatBaie(etat) {
+  return typeof etat === 'string' && Object.hasOwn(ETATS, etat) ? { ...ETATS[etat] } : { ...INCONNU };
+}
+
+function baie(disque) {
+  const { libelle, ton } = etatBaie(disque.etat);
+  const position = Number.isInteger(disque.position) && disque.position > 0 && disque.position < 100 ? disque.position : null;
+  const degres = Number.isFinite(disque.temperature) && disque.temperature >= 0 && disque.temperature <= 100 ? disque.temperature : null;
+  return { nom: position === null ? 'Baie inconnue' : `Baie ${position}`, etat: libelle, ton,
+    temperature: degres === null ? '—' : `${Math.round(degres)} °C` };
+}
+
+export function resumeBaies(donnees) {
+  const disques = Array.isArray(donnees?.disques) ? donnees.disques.filter((d) => d && typeof d === 'object') : [];
+  if (donnees?.disquesDisponibles !== true) return { titre: 'Inventaire des disques indisponible', ton: null, baies: [] };
+  if (!disques.length) return { titre: 'Aucun disque détecté', ton: null, baies: [] };
+  const tons = disques.map((d) => etatBaie(d.etat).ton);
+  const compter = (t) => tons.filter((x) => x === t).length;
+  const [enDefaut, aSurveiller, inconnus] = [compter('erreur'), compter('alerte'), compter(null)];
+  const [titre, ton] = enDefaut ? [`${pluriel(enDefaut, 'disque')} en défaut`, 'erreur']
+    : aSurveiller ? [`${pluriel(aSurveiller, 'disque')} à surveiller`, 'alerte']
+      : inconnus ? [`État de ${pluriel(inconnus, 'disque')} inconnu`, null]
+        : ['Tous les disques sont normaux', 'ok'];
+  return { titre, ton, baies: disques.slice(0, BAIES_MAX).map(baie) };
+}
