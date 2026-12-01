@@ -25,6 +25,20 @@ const ACTIONS_SECHAGE = {
   'arreter-sechage': { bouton: 'Arrêter le séchage', question: 'Arrêter le séchage ?', nom: 'Arrêt du séchage ACE',
     saisie: 'ARRÊTER LE SÉCHAGE', consigne: 'Le cycle de séchage sera interrompu.', resultat: 'fin du séchage' },
 };
+const ACTIONS_FILAMENT = {
+  charger: { bouton: 'Charger le filament', question: 'Charger le filament ?', nom: 'Chargement ACE',
+    saisie: 'CHARGER', resultat: 'chargement' },
+  decharger: { bouton: 'Décharger le filament', question: 'Décharger le filament ?', nom: 'Déchargement ACE',
+    saisie: 'DÉCHARGER', resultat: 'déchargement' },
+};
+const ACTIONS_ACE = { ...ACTIONS_SECHAGE, ...ACTIONS_FILAMENT };
+const PHASES_FILAMENT = {
+  attente: 'En attente d’un rapport de la machine.',
+  en_cours: 'Mouvement du filament signalé par la machine.',
+  termine: 'Fin du mouvement confirmée par la machine.',
+  non_confirme: 'Fin du mouvement non confirmée. Vérifiez le trajet du filament sur la Kobra.',
+};
+const emplacementAdmis = v => Number.isInteger(v) && v >= 1 && v <= 4;
 const ETATS = {
   disponible: 'Catalogue Anycubic accessible.',
   detail_indisponible: 'Le catalogue répond. Le détail de la Kobra est indisponible.',
@@ -185,7 +199,8 @@ function carteAce(ace = {}) {
         el('h3', { texte: (modele ?? 'ACE · modèle non confirmé') + ' · Boîtier ' + numero }),
         el('dl', {}, ligne('Température', mesures.temperature_c, v => nombre(v, ' °C')),
           ligne('Humidité', mesures.humidite_pct, v => nombre(v, ' %')),
-          ligne('Séchage', mesures.sechage, v => v === 'en_cours' ? 'En cours' : 'Inactif')),
+          ligne('Séchage', mesures.sechage, v => v === 'en_cours' ? 'En cours' : 'Inactif'),
+          ligne('Filament chargé', mesures.emplacement_charge, v => v === 0 ? 'Aucun' : 'Emplacement ' + v)),
         emplacements?.length
           ? el('ul', { classe: 'atelier3d-emplacements' }, emplacements.map(carteBobine))
           : el('p', {}, mesures.emplacements ? 'Aucun emplacement signalé · ' : '', qualite(mesures.emplacements)));
@@ -262,7 +277,16 @@ export function ouvrirApp({ source, autorise }) {
     el('div', { classe: 'atelier3d-actions atelier3d-pilotage' }, ...Object.values(boutonsCommande), retourCommande), journal);
   const boutonSechage = el('button', { type: 'button', 'aria-haspopup': 'dialog', hidden: true });
   const retourSechage = el('p', { role: 'status', hidden: true });
-  const pilotageAce = el('div', {}, el('div', { classe: 'atelier3d-actions' }, boutonSechage), retourSechage);
+  const choixBobine = el('select', { id: 'atelier3d-choix-bobine' });
+  const boutonCharger = el('button', { type: 'button', 'aria-haspopup': 'dialog', disabled: true,
+    texte: ACTIONS_FILAMENT.charger.bouton });
+  const boutonDecharger = el('button', { type: 'button', 'aria-haspopup': 'dialog', hidden: true,
+    texte: ACTIONS_FILAMENT.decharger.bouton });
+  const choixChargement = el('div', { classe: 'atelier3d-choix-bobine', hidden: true },
+    el('label', { for: choixBobine.id, texte: 'Bobine à charger' }), choixBobine, boutonCharger);
+  const etatFilament = el('p', { role: 'status' });
+  const pilotageAce = el('div', {}, el('div', { classe: 'atelier3d-actions' }, boutonSechage, boutonDecharger),
+    choixChargement, retourSechage, etatFilament);
   const suivi = el('div', { id: 'atelier3d-suivi' }, statut, suiviCertificats, alerteMachine, commandes, grille);
   const titreConfirmation = el('h1', { id: 'atelier3d-titre-commande' });
   const nomCommande = el('p', { id: 'atelier3d-cible-commande' });
@@ -417,13 +441,13 @@ export function ouvrirApp({ source, autorise }) {
   }
 
   const afficher = (machine, ace, nom, temperatures, archive) => {
-    const focusAce = boutonSechage === document.activeElement;
+    const focusAce = pilotageAce.contains(document.activeElement) ? document.activeElement : null;
     const carteBoitiers = carteAce(ace);
     carteBoitiers.append(pilotageAce);
     const cartes = [carteMachine(machine, nom), carteBoitiers, carteVentilation(machine),
       carteThermique(temperatures, archive), carteStatistiques(machine)];
     grille.replaceChildren(...cartes.filter(Boolean));
-    if (focusAce) boutonSechage.focus({ preventScroll: true });
+    if (focusAce) focusAce.focus({ preventScroll: true });
     afficherAlerte(machine?.erreur_machine);
   };
   const messageCloud = message => {
@@ -508,7 +532,7 @@ export function ouvrirApp({ source, autorise }) {
 
   function lancementPossible(resultat) {
     return resultat?.commandes_actives && resultat.etat === 'disponible' && resultat.imprimante &&
-      resultat.machine?.statut?.valeur === 'au_repos' && resultat.machine.statut.fraicheur === 'fraiche';
+      (!resultat.filament_ace || resultat.filament_ace.phase === 'termine') && resultat.machine?.statut?.valeur === 'au_repos' && resultat.machine.statut.fraicheur === 'fraiche';
   }
 
   async function preparerLancement(fichier, bouton) {
@@ -547,14 +571,19 @@ export function ouvrirApp({ source, autorise }) {
     confirmation.showModal();
   }
 
-  function actionSechage(resultat) {
+  function boitierPilotable(resultat) {
     if (!lancementPossible(resultat)) return null;
     const boitiers = resultat.ace?.boitiers;
     if (boitiers?.length !== 1) return null;
     const [boite] = boitiers;
     const mesure = boite.mesures?.sechage;
-    if (boite.numero !== 1 || !['ACE Pro', 'ACE 2 Pro'].includes(boite.modele) ||
-        mesure?.fraicheur !== 'fraiche') return null;
+    return boite.numero === 1 && ['ACE Pro', 'ACE 2 Pro'].includes(boite.modele) &&
+      mesure?.fraicheur === 'fraiche' ? boite : null;
+  }
+
+  function actionSechage(resultat) {
+    const mesure = boitierPilotable(resultat)?.mesures.sechage;
+    if (!mesure) return null;
     if (mesure.valeur === 'inactif') return 'secher';
     if (mesure.valeur === 'en_cours') return 'arreter-sechage';
     return null;
@@ -578,27 +607,97 @@ export function ouvrirApp({ source, autorise }) {
       retourSechage.textContent = 'Séchage indisponible. Actualisez le suivi du boîtier.';
       return;
     }
-    retourSechage.textContent = '';
-    ticketCommande = { jeton: plan.jeton, imprimante, action };
-    const spec = ACTIONS_SECHAGE[action];
-    titreConfirmation.textContent = spec.question;
-    const nom = dernier.imprimantes?.find(machine => machine.id === imprimante)?.nom ?? 'Kobra S1';
     const profil = action === 'secher'
       ? ' · ' + nombre(plan.temperature, ' °C') + ' pendant ' +
         (plan.duree % 60 === 0 ? nombre(plan.duree / 60, ' h') : duree(plan.duree))
       : '';
-    nomCommande.textContent = nom + ' · ' + modele + ' · Boîtier 1' + profil;
+    ouvrirConfirmationAce(action, plan, boutonSechage, profil, ACTIONS_SECHAGE[action].consigne);
+  });
+
+  function ouvrirConfirmationAce(action, plan, bouton, complement, consigne) {
+    retourSechage.textContent = '';
+    ticketCommande = { jeton: plan.jeton, imprimante: plan.imprimante, action, emplacement: plan.emplacement };
+    const spec = ACTIONS_ACE[action];
+    titreConfirmation.textContent = spec.question;
+    const nom = dernier.imprimantes?.find(machine => machine.id === plan.imprimante)?.nom ?? 'Kobra S1';
+    nomCommande.textContent = nom + ' · ' + plan.modele + ' · Boîtier 1' + complement;
     etapeArret.hidden = false;
     etapeLancement.hidden = true;
     saisieAttendue = spec.saisie;
-    libelleSaisie.textContent = spec.consigne + ' Saisissez « ' + saisieAttendue + ' ».';
+    libelleSaisie.textContent = consigne + ' Saisissez « ' + saisieAttendue + ' ».';
     saisieArret.value = '';
     confirmer.textContent = spec.bouton;
     confirmer.classList.toggle('atelier3d-arret', action === 'arreter-sechage');
     confirmer.disabled = true;
-    boutonSechage.focus({ preventScroll: true });
+    bouton.focus({ preventScroll: true });
     confirmation.showModal();
-  });
+  }
+
+  function trajetFilament(resultat) {
+    const boite = boitierPilotable(resultat);
+    const charge = boite?.mesures.emplacement_charge;
+    if (boite?.mesures.sechage.valeur !== 'inactif' || charge?.fraicheur !== 'fraiche') return null;
+    const bobines = (boite.emplacements ?? []).filter(({ numero, mesures }) => emplacementAdmis(numero) &&
+      mesures.occupation?.valeur === 'occupe' && mesures.occupation.fraicheur === 'fraiche' &&
+      mesures.matiere?.fraicheur === 'fraiche' && mesures.couleurs?.fraicheur === 'fraiche');
+    return { modele: boite.modele, charge: charge.valeur, bobines };
+  }
+
+  function bobinePilotable(resultat, action, emplacement) {
+    const trajet = trajetFilament(resultat);
+    if (!trajet || trajet.charge !== (action === 'charger' ? 0 : emplacement)) return null;
+    return trajet.bobines.find(bobine => bobine.numero === emplacement) ?? null;
+  }
+
+  function actualiserFilament(resultat) {
+    const trajet = trajetFilament(resultat);
+    const bobines = trajet?.charge === 0 ? trajet.bobines : [];
+    const choixActuel = choixBobine.value;
+    const options = [['', 'Choisir un emplacement'], ...bobines.map(bobine =>
+      [String(bobine.numero), 'Emplacement ' + bobine.numero + ' · ' + bobine.mesures.matiere.valeur])];
+    if (JSON.stringify(options) !== choixBobine.dataset.options) {
+      choixBobine.dataset.options = JSON.stringify(options);
+      choixBobine.replaceChildren(...options.map(([value, texte]) => el('option', { value, texte })));
+      choixBobine.value = options.some(([value]) => value === choixActuel) ? choixActuel : '';
+    }
+    choixChargement.hidden = !bobines.length;
+    boutonCharger.disabled = !choixBobine.value;
+    boutonDecharger.hidden = !emplacementAdmis(trajet?.charge) ||
+      !trajet.bobines.some(bobine => bobine.numero === trajet.charge);
+    const operation = resultat?.commandes_actives ? resultat.filament_ace : null;
+    const phase = operation && Object.hasOwn(PHASES_FILAMENT, operation.phase) && emplacementAdmis(operation.emplacement)
+      ? 'Emplacement ' + operation.emplacement + ' · ' + PHASES_FILAMENT[operation.phase] : '';
+    if (etatFilament.textContent !== phase) etatFilament.textContent = phase;
+  }
+
+  choixBobine.addEventListener('change', () => { boutonCharger.disabled = !choixBobine.value; });
+  boutonCharger.addEventListener('click', () => void preparerFilament('charger', Number(choixBobine.value), boutonCharger));
+  boutonDecharger.addEventListener('click', () => void preparerFilament('decharger', trajetFilament(dernier)?.charge, boutonDecharger));
+
+  async function preparerFilament(action, emplacement, bouton) {
+    const bobine = bobinePilotable(dernier, action, emplacement);
+    if (!bobine || operationEnCours || confirmation.open || !visible || !autorise() || suivi.hidden) return;
+    const imprimante = dernier.imprimante;
+    indiquerOperation(true);
+    retourSechage.hidden = false;
+    retourSechage.textContent = 'Vérification de la bobine et du trajet du filament…';
+    const r = await api('prive/atelier3d/commandes/' + action + '/preparer',
+      { method: 'POST', ...(action === 'charger' && { corps: { emplacement } }) });
+    indiquerOperation(false);
+    if (!visible || !autorise() || suivi.hidden) return;
+    const plan = r.donnees;
+    const actuelle = bobinePilotable(dernier, action, emplacement);
+    if (!r.ok || !actuelle || dernier.imprimante !== imprimante || plan?.imprimante !== imprimante ||
+        plan.modele !== trajetFilament(dernier).modele || !/^[a-f0-9]{32}$/.test(plan.jeton ?? '') ||
+        plan.emplacement !== emplacement || plan.matiere !== actuelle.mesures.matiere.valeur ||
+        JSON.stringify(plan.couleurs) !== JSON.stringify(actuelle.mesures.couleurs.valeur)) {
+      retourSechage.textContent = 'Filament indisponible. Actualisez le suivi du boîtier.';
+      return;
+    }
+    const resume = ' · Emplacement ' + emplacement + ' · ' + plan.matiere + ' · ' + plan.couleurs.join(', ');
+    ouvrirConfirmationAce(action, plan, bouton, resume,
+      'La Kobra chauffe automatiquement la buse et déplace le filament.');
+  }
 
   function actualiserCommandes(resultat) {
     commandes.hidden = resultat?.commandes_actives !== true;
@@ -610,11 +709,14 @@ export function ouvrirApp({ source, autorise }) {
     const sechage = actionSechage(resultat);
     boutonSechage.hidden = !sechage;
     if (sechage) boutonSechage.textContent = ACTIONS_SECHAGE[sechage].bouton;
+    actualiserFilament(resultat);
     if (commandes.hidden) retourSechage.hidden = true;
     if (!confirmation.open || !ticketCommande) return;
     const { action, imprimante } = ticketCommande;
     const disponible = action === 'lancer' ? lancementPossible(resultat)
-      : Object.hasOwn(ACTIONS_SECHAGE, action) ? action === sechage : !boutonsCommande[action].hidden;
+      : Object.hasOwn(ACTIONS_SECHAGE, action) ? action === sechage
+      : Object.hasOwn(ACTIONS_FILAMENT, action) ? bobinePilotable(resultat, action, ticketCommande.emplacement)
+      : !boutonsCommande[action].hidden;
     if (commandes.hidden || !disponible || imprimante !== resultat?.imprimante) confirmation.close('annuler');
   }
 
@@ -623,19 +725,19 @@ export function ouvrirApp({ source, autorise }) {
     const r = await api('prive/atelier3d/commandes/journal');
     if (!journal.open || !visible || !autorise()) return;
     const lignes = r.ok && Array.isArray(r.donnees?.journal) ? r.donnees.journal.filter(ligne =>
-      (ligne.action === 'lancer' || Object.hasOwn(ACTIONS_IMPRESSION, ligne.action) || Object.hasOwn(ACTIONS_SECHAGE, ligne.action)) &&
+      (ligne.action === 'lancer' || Object.hasOwn(ACTIONS_IMPRESSION, ligne.action) || Object.hasOwn(ACTIONS_ACE, ligne.action)) &&
       Object.hasOwn(RESULTATS_COMMANDES, ligne.resultat) &&
       Number.isSafeInteger(ligne.date) && ligne.date >= 0 && ligne.date <= 9_999_999_999_999) : [];
     etatJournal.textContent = !r.ok ? 'Journal indisponible.' : lignes.length ? '' : 'Aucune commande enregistrée.';
     listeCommandes.replaceChildren(...lignes.map(ligne => el('li', {},
-      el('span', { texte: (ligne.action === 'lancer' ? 'Lancement Cloud' : (ACTIONS_IMPRESSION[ligne.action] ?? ACTIONS_SECHAGE[ligne.action]).nom) +
+      el('span', { texte: (ligne.action === 'lancer' ? 'Lancement Cloud' : (ACTIONS_IMPRESSION[ligne.action] ?? ACTIONS_ACE[ligne.action]).nom) +
         ' · ' + RESULTATS_COMMANDES[ligne.resultat] }), horodatage(new Date(ligne.date).toISOString()))));
   }
   journal.addEventListener('toggle', () => void chargerJournal());
 
   function indiquerOperation(active) {
     operationEnCours = active;
-    for (const bouton of [...Object.values(boutonsCommande), boutonSechage]) {
+    for (const bouton of [...Object.values(boutonsCommande), boutonSechage, boutonCharger, boutonDecharger]) {
       if (active) bouton.setAttribute('aria-disabled', 'true');
       else bouton.removeAttribute('aria-disabled');
     }
@@ -680,20 +782,22 @@ export function ouvrirApp({ source, autorise }) {
     const saisie = saisieArret.value;
     saisieArret.value = '';
     if (choix !== 'confirmer' || !ticket || !visible || !autorise() || ticket.imprimante !== dernier?.imprimante) return;
-    const sechage = Object.hasOwn(ACTIONS_SECHAGE, ticket.action) ? ACTIONS_SECHAGE[ticket.action] : null;
+    const ace = Object.hasOwn(ACTIONS_ACE, ticket.action) ? ACTIONS_ACE[ticket.action] : null;
     if (ticket.action === 'arreter' && saisie !== 'ARRÊTER') return;
-    if (sechage && (saisie !== sechage.saisie || actionSechage(dernier) !== ticket.action || suivi.hidden)) return;
+    if (ace && (saisie !== ace.saisie || suivi.hidden)) return;
+    if (Object.hasOwn(ACTIONS_SECHAGE, ticket.action) && actionSechage(dernier) !== ticket.action) return;
+    if (Object.hasOwn(ACTIONS_FILAMENT, ticket.action) && !bobinePilotable(dernier, ticket.action, ticket.emplacement)) return;
     if (ticket.action === 'lancer' && (!plateauDegage.checked || fichiers.hidden || !lancementPossible(dernier))) return;
-    const retour = ticket.action === 'lancer' ? retourLancement : sechage ? retourSechage : retourCommande;
+    const retour = ticket.action === 'lancer' ? retourLancement : ace ? retourSechage : retourCommande;
     indiquerOperation(true);
     retour.textContent = 'Envoi de la demande…';
     const corps = { jeton: ticket.jeton };
-    if (ticket.action === 'arreter' || sechage) corps.saisie = saisie;
+    if (ticket.action === 'arreter' || ace) corps.saisie = saisie;
     if (ticket.action === 'lancer') corps.saisie = 'PLATEAU DÉGAGÉ';
     const r = await api('prive/atelier3d/commandes/confirmer', { method: 'POST', corps });
     indiquerOperation(false);
     if (!visible || !autorise()) return;
-    if (r.donnees?.resultat === 'acceptee') retour.textContent = 'Demande de ' + (sechage?.resultat ?? {
+    if (r.donnees?.resultat === 'acceptee') retour.textContent = 'Demande de ' + (ace?.resultat ?? {
       pause: 'pause', reprise: 'reprise', arreter: 'fin d’impression', lancer: 'lancement'
     }[ticket.action]) + ' reçue par Anycubic.';
     else if (r.donnees?.resultat === 'rejetee' || r.donnees?.erreur === 'journal_indisponible' || r.statut === 409) {

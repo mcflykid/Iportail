@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path';
 import { setTimeout as attendre } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { repondreJson, repondreErreur, lireJson } from '../../server/securite.js';
-import { ACTIONS_SECHAGE, ControleCommandes, SAISIES } from './commandes.mjs';
+import { ACTIONS_FILAMENT, ACTIONS_SECHAGE, ControleCommandes, emplacementAdmis, SAISIES } from './commandes.mjs';
 import { decrireReleve, FRAICHEUR_S } from './qualite.mjs';
 
 const PRE = '/admin/api/prive/atelier3d/';
@@ -17,7 +17,7 @@ const PREPARATIONS = new Map([
   ['commandes/reprise/preparer', 'reprise'],
   ['commandes/arreter/preparer', 'arreter'],
   ['commandes/lancer/preparer', 'lancer'],
-  ...Array.from(ACTIONS_SECHAGE, action => ['commandes/' + action + '/preparer', action]),
+  ...[...ACTIONS_SECHAGE, ...ACTIONS_FILAMENT].map(action => ['commandes/' + action + '/preparer', action]),
 ]);
 const ECRITURES = new Set(['compte', 'reconnexion', 'imprimante', 'certificats', 'commandes/confirmer',
   ...PREPARATIONS.keys()].map(action => PRE + action));
@@ -178,6 +178,7 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
     lireEtat(action, reference) {
       if (action === 'lancer') return appelerCommande('/pilotage/prevol-cloud', { reference });
       if (ACTIONS_SECHAGE.has(action)) return appelerCommande('/pilotage/prevol-sechage', { action });
+      if (ACTIONS_FILAMENT.has(action)) return appelerCommande('/pilotage/prevol-filament', { action, choix: reference ?? null });
       return appelerCommande('/pilotage/etat', { action });
     },
     noter: entree => appelerCommande('/pilotage/journal', entree),
@@ -185,6 +186,7 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
       let chemin = '/pilotage/commande';
       if (ordre.action === 'lancer') chemin = '/pilotage/lancement-cloud';
       if (ACTIONS_SECHAGE.has(ordre.action)) chemin = '/pilotage/sechage';
+      if (ACTIONS_FILAMENT.has(ordre.action)) chemin = '/pilotage/filament';
       return (await appelerCommande(chemin, ordre)).resultat;
     },
   });
@@ -207,6 +209,13 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
           if (!corps || Object.keys(corps).length !== 1 || typeof corps.reference !== 'string'
               || !/^[a-f0-9]{32}$/.test(corps.reference)) return repondreErreur(res, 400);
           return repondreJson(res, 200, await commandes.preparer('lancer', sessionId, corps.reference), cache);
+        }
+        if (action === 'commandes/charger/preparer') {
+          const corps = await lireJson(req, 128);
+          if (!corps || Object.keys(corps).length !== 1 || !emplacementAdmis(corps.emplacement)) {
+            return repondreErreur(res, 400);
+          }
+          return repondreJson(res, 200, await commandes.preparer('charger', sessionId, corps.emplacement), cache);
         }
         if (req.headers['transfer-encoding'] || Number(req.headers['content-length'] || 0) !== 0) {
           return repondreErreur(res, 400);

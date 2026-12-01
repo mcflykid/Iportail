@@ -42,11 +42,12 @@ from anycubic_cloud_api.helpers.helpers import (
 from anycubic_cloud_api.models.auth import AnycubicAuthMode
 from etat_impression import PHASES_ACTIVES, TERMINAUX
 from fichiers_cloud import BibliothequeCloud
+from filament_ace import ORDRES_FILAMENT, OperationFilament, emplacement_admis, prevol_filament
 from impressions import TAILLE_PAGE, compteurs, historique
 from journal_commandes import JournalCommandes
 from lancement_cloud import prevol
 from pilotage import (PHASES_PILOTABLES, identifiant, lire_details, lire_stockage,
-                      transmettre_commande, transmettre_lancement, transmettre_sechage)
+                      transmettre_commande, transmettre_filament, transmettre_lancement, transmettre_sechage)
 from releves import MODELES_KOBRA, Releves, date, chiffre, objet
 from sechage_ace import ETATS_AVANT_SECHAGE, prevol_sechage
 
@@ -138,10 +139,18 @@ class Suivi:
         self.derniers_sechages = {}
         self.cle_sechage = secrets.token_bytes(32)
         self.etat_pilotage = None
+        self.travail_mqtt = None
+        self.operations_filament = {}
+        self.cle_filament = secrets.token_bytes(32)
 
     def recevoir_mqtt(self, rapport, instant):
         avant = self.releves.numero_releve
         self.releves.mqtt(rapport)
+        if (rapport.get("type") == "status" and rapport.get("action") == "workReport"
+                and rapport.get("code") in (None, 0, 200) and rapport.get("state") in ("busy", "free")):
+            self.travail_mqtt = (rapport["state"], instant)
+        if operation := self.operation_filament():
+            operation.observer(rapport, instant)
         if self.releves.numero_releve != avant:
             self.dernier_mqtt = instant
             self.dernier_mqtt_le = date()
@@ -181,6 +190,7 @@ class Suivi:
     def changer_releves(self):
         self.releves = Releves()
         self.dernier_mqtt = self.dernier_mqtt_le = self.impression_depuis = None
+        self.travail_mqtt = None
         self.etat_pilotage = None
 
     async def arreter_mqtt(self, etat="non_tente"):
@@ -342,6 +352,8 @@ class Suivi:
             details = await client.lire(API_ENDPOINT.printer_info, query={"id": str(cible[0])})
             if isinstance(details, dict) and chiffre(details.get("id")) == cible[0]:
                 self.releves.cloud(entree, details)
+                if operation := self.operation_filament():
+                    operation.constater_cloud(entree, details, time.monotonic())
                 self.releves.noter(self.releves.machine, "cloud_http", date(),
                                    **compteurs(objet(details.get("base"))))
                 self.etat = "disponible"
@@ -380,6 +392,7 @@ class Suivi:
                         await self.arreter_mqtt()
                 finally:
                     self.prochaine = time.monotonic() + pause
+            operation = self.operation_filament()
             catalogue_actif = self.etat in ("disponible", "detail_indisponible", "kobra_ambigue")
             return {"etat": self.etat, "profil": PROFIL, "mqtt": self.mqtt_etat,
                     "connexion": self.etat_connexion(time.monotonic()),
@@ -390,6 +403,7 @@ class Suivi:
                                     for i, ref in enumerate(self.imprimantes, 1)] if catalogue_actif else [],
                     "imprimante": self.selection if catalogue_actif else None,
                     "relecture_s": max(0, round(self.prochaine - time.monotonic())),
+                    "filament_ace": operation.public(time.monotonic()) if operation and catalogue_actif else None,
                     **self.releves.public()}
 
     def entetes_pilotage(self):
@@ -530,8 +544,10 @@ class Suivi:
                 return {"etat": "catalogue_indisponible"}
 
     def lancement_disponible(self):
-        return (self.etat == "disponible" and self.client and self.cible and self.selection
-                and identifiant(self.cible[0]) and self.releves.tache is None
+        travail = self.travail_mqtt
+        occupe = travail and travail[0] == "busy" and time.monotonic() - travail[1] < 90
+        return (not occupe and self.etat == "disponible" and self.client and self.cible and self.selection
+                and identifiant(self.cible[0]) and not self.filament_en_cours() and self.releves.tache is None
                 and self.releves.machine.get("statut", {}).get("valeur") == "au_repos")
 
     async def lire_pour_prevol(self, requete, *args, **kwargs):
@@ -682,10 +698,87 @@ class Suivi:
                 self.client._cloud_request_budget.defer(erreur.retry_after)
                 return "incertaine"
 
+    def operation_filament(self):
+        return self.operations_filament.get(self.cible[0]) if self.cible else None
+
+    def filament_en_cours(self):
+        operation = self.operation_filament()
+        return operation is not None and operation.phase != "termine"
+
+    def etat_ace_mqtt(self):
+        # Comparer les valeurs qui désignent le trajet, le boîtier et la bobine, sans les mesures de confort.
+        def utiles(mesures, noms):
+            return {nom: mesures[nom]["valeur"] for nom in noms
+                    if mesures.get(nom, {}).get("source") == "cloud_mqtt"}
+
+        return {numero: (boite["modele"], utiles(boite["mesures"], ("sechage", "emplacement_charge")),
+                         {slot: utiles(mesures, ("occupation", "matiere", "couleurs"))
+                          for slot, mesures in boite["emplacements"].items()})
+                for numero, boite in self.releves.ace.items()}
+
+    async def lire_filament(self, action, choix):
+        if (not isinstance(action, str) or action not in ORDRES_FILAMENT or not self.lancement_disponible()
+                or (action == "charger" and not emplacement_admis(choix))
+                or (action == "decharger" and choix is not None)):
+            raise ValueError("Commande de filament indisponible")
+        mqtt = self.etat_ace_mqtt()
+        async with asyncio.timeout(23):
+            cible, detail = await self.lire_machine_pour_prevol(self.cible[0])
+        if not self.lancement_disponible() or mqtt != self.etat_ace_mqtt():
+            raise ValueError("État modifié")
+        plan = prevol_filament(action, choix, cible, detail)
+        contenu = json.dumps([action, self.selection, self.client.revision, plan], sort_keys=True)
+        preuve = hashlib.blake2s(contenu.encode(), key=self.cle_filament, digest_size=16).hexdigest()
+        plan.pop("contexte")
+        return {"imprimante": self.selection, "preuve": preuve, **plan}
+
+    async def preparer_filament(self, action, choix):
+        async with self.lock:
+            try:
+                return await self.lire_filament(action, choix)
+            except Exception:
+                return {}
+
+    async def executer_filament(self, ordre):
+        async with self.lock:
+            expire = ordre.get("expireA")
+            if (set(ordre) != {"action", "imprimante", "preuve", "expireA", "choix"}
+                    or ordre["imprimante"] != self.selection or type(expire) is not int
+                    or not 0 < expire - time.time() * 1000 <= 60_000
+                    or not self.lancement_disponible()):
+                return "rejetee"
+            imprimante, action = self.cible[0], ordre["action"]
+            if imprimante not in self.operations_filament and len(self.operations_filament) >= 64:
+                return "rejetee"
+            derniere = self.operation_filament()
+            if derniere and time.monotonic() - derniere.debut < 15:
+                return "rejetee"
+            mqtt = self.etat_ace_mqtt()
+            try:
+                plan = await self.lire_filament(action, ordre["choix"])
+                if plan["preuve"] != ordre["preuve"]:
+                    return "rejetee"
+                verifie = time.monotonic()
+                await self.client._cloud_request_budget.acquire()
+            except Exception:
+                return "rejetee"
+            if (not self.lancement_disponible() or time.monotonic() - verifie > 5
+                    or time.time() * 1000 >= expire or mqtt != self.etat_ace_mqtt()):
+                return "rejetee"
+
+            emplacement = plan["emplacement"]
+            self.operations_filament[imprimante] = OperationFilament(action, emplacement, time.monotonic())
+            try:
+                return await transmettre_filament(self.entetes_pilotage(), action, imprimante, emplacement)
+            except AnycubicRateLimited as erreur:
+                self.client._cloud_request_budget.defer(erreur.retry_after)
+                return "incertaine"
+
     async def reinitialiser_session(self):
         await self.arreter_mqtt()
         self.client = self.jeton = self.cible = self.selection = None
         self.cle_sechage = secrets.token_bytes(32)
+        self.cle_filament = secrets.token_bytes(32)
         self.imprimantes = {}
         self.changer_releves()
         self.pages_impressions.clear()
@@ -779,6 +872,18 @@ async def application():
                 raise web.HTTPBadRequest()
             return web.json_response({"resultat": await suivi.executer_sechage(ordre)})
 
+        async def prevol_filament(req):
+            corps = objet(await req.json())
+            if set(corps) != {"action", "choix"}:
+                raise web.HTTPBadRequest()
+            return web.json_response(await suivi.preparer_filament(corps["action"], corps["choix"]))
+
+        async def executer_filament(req):
+            ordre = objet(await req.json())
+            if not reference_admise(ordre.get("preuve")):
+                raise web.HTTPBadRequest()
+            return web.json_response({"resultat": await suivi.executer_filament(ordre)})
+
         async def lire_journal(_):
             try:
                 return web.json_response({"journal": await asyncio.to_thread(journal.lire)})
@@ -799,6 +904,8 @@ async def application():
         app.router.add_post("/pilotage/lancement-cloud", lancer_fichier)
         app.router.add_post("/pilotage/prevol-sechage", prevol_sechage)
         app.router.add_post("/pilotage/sechage", executer_sechage)
+        app.router.add_post("/pilotage/prevol-filament", prevol_filament)
+        app.router.add_post("/pilotage/filament", executer_filament)
         app.router.add_get("/pilotage/journal", lire_journal, allow_head=False)
         app.router.add_post("/pilotage/journal", noter)
 

@@ -9,6 +9,7 @@ import aiohttp
 from anycubic.http_transport import AnycubicRateLimited
 from anycubic_cloud_api.const.api_endpoints import API_ENDPOINT
 from anycubic_cloud_api.models.http import AnycubicAPIEndpoint, HTTP_METHODS
+from filament_ace import ORDRES_FILAMENT, emplacement_admis
 from sechage_ace import DUREE_MIN, ETATS_AVANT_SECHAGE, TEMPERATURE_C
 
 HOTE = "cloud-universe.anycubic.com"
@@ -141,6 +142,23 @@ async def envoyer_sechage(transmettre, action, imprimante):
     return await envoyer_valider(transmettre, {
         "order_id": 1207, "printer_id": imprimante, "project_id": 0, "ams_info": None, "settings": None,
         "data": {"multi_color_box": [{"id": 0, "drying_status": sechage}]},
+    })
+
+
+async def transmettre_filament(en_tetes, action, imprimante, emplacement):
+    async def transport(corps):
+        return await _requete_cloud("POST", API_ENDPOINT.send_order, en_tetes, corps=corps)
+    return await envoyer_filament(transport, action, imprimante, emplacement)
+
+
+async def envoyer_filament(transmettre, action, imprimante, emplacement):
+    if (not isinstance(action, str) or action not in ORDRES_FILAMENT
+            or not identifiant(imprimante) or not emplacement_admis(emplacement)):
+        raise ValueError("Ordre de filament invalide")
+    trajet = {"type": ORDRES_FILAMENT[action], "slot_index": emplacement - 1 if action == "charger" else -1}
+    return await envoyer_valider(transmettre, {
+        "order_id": 1208, "printer_id": imprimante, "project_id": 0, "ams_info": None, "settings": None,
+        "data": {"multi_color_box": [{"id": 0, "feed_status": trajet}]},
     })
 
 

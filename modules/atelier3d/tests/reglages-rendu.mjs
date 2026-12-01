@@ -41,7 +41,7 @@ try {
         await contexte.addCookies([{ name: app.auth.nomCookie, value: session.jeton, url: origine }]);
         const page = await contexte.newPage();
         let fluxMqtt, commandesActives = false, journalCommandes = [], bloquerJournal = false;
-        let preparerCommande, phaseCommande, sechageAce;
+        let preparerCommande, phaseCommande, sechageAce, operationFilament, filamentCharge;
         await page.clock.setFixedTime(new Date(maintenant));
         const ecritures = [], erreurs = [];
         let compte = false, selection = null, certificats = null, tentatives = 0, lecteurEnPanne = false;
@@ -83,7 +83,7 @@ try {
             connexion: { certificats: certificats ? 'charges' : 'absents', compte: compte ? 'session_obtenue' : 'absent',
               flux: fluxMqtt, dernier_rapport_mqtt: fluxMqtt === 'actif' ? recent : null },
             etat: 'disponible', profil: 'profil_disponible', compte_associe: compte, version: '0.2.23',
-            commandes_actives: commandesActives,
+            commandes_actives: commandesActives, filament_ace: operationFilament,
             derniere_actualisation: recent, derniere_lecture: maintenant, relecture_s: 30,
             imprimantes: [{ id, nom: 'Kobra S1 · 1' }, { id: 'b'.repeat(32), nom: 'Kobra S1 · 2' }],
             imprimante: selection, machine: {
@@ -108,9 +108,11 @@ try {
             ace: { boitiers: [{ numero: 1, modele: 'ACE 2 Pro', mesures: {
               temperature_c: mesure(21, recent), humidite_pct: mesure(0, ancien),
               ...(sechageAce && { sechage: mesure(sechageAce, recent) }),
+              ...(filamentCharge !== undefined && { emplacement_charge: mesure(filamentCharge, recent) }),
             }, emplacements: selection ? [
               { numero: 1, mesures: {
-                matiere: { ...mesure('PLA', ancien), fraicheur: 'ancienne' },
+                occupation: mesure('occupe', recent),
+                matiere: filamentCharge === undefined ? { ...mesure('PLA', ancien), fraicheur: 'ancienne' } : mesure('PLA', recent),
                 couleurs: mesure(['#0C2D62'], recent),
                 quantite_pct: { ...mesure(0, recent), source: 'cloud_mqtt' },
               } },
@@ -136,6 +138,13 @@ try {
               ...(preparerCommande === 'secher' && { temperature: 45, duree: 60 }),
             } });
           }
+          if (/^commandes\/(charger|decharger)\/preparer$/.test(action)) {
+            preparerCommande = action.split('/')[1];
+            assert.deepEqual(corps, preparerCommande === 'charger' ? { emplacement: 1 } : null);
+            return route.fulfill({ json: { jeton: 'd'.repeat(32), imprimante: id, modele: 'ACE 2 Pro',
+              emplacement: 1, matiere: 'PLA', couleurs: ['#0C2D62'],
+            } });
+          }
           if (action === 'commandes/lancer/preparer') {
             assert.deepEqual(corps, { reference: id });
             preparerCommande = 'lancer';
@@ -144,13 +153,16 @@ try {
           }
           if (action === 'commandes/confirmer') {
             const saisie = { arreter: 'ARRÊTER', lancer: 'PLATEAU DÉGAGÉ', secher: 'SÉCHER',
-              'arreter-sechage': 'ARRÊTER LE SÉCHAGE' }[preparerCommande];
+              'arreter-sechage': 'ARRÊTER LE SÉCHAGE', charger: 'CHARGER', decharger: 'DÉCHARGER' }[preparerCommande];
             assert.deepEqual(corps, { jeton: 'd'.repeat(32), ...(saisie ? { saisie } : {}) });
             if (bloquerJournal) return route.fulfill({ status: 503, json: { erreur: 'journal_indisponible' } });
             phaseCommande = { pause: 'en_pause', reprise: 'en_cours', arreter: 'arretee',
               lancer: 'telechargement' }[preparerCommande] ?? phaseCommande;
             if (preparerCommande === 'secher') sechageAce = 'en_cours';
             if (preparerCommande === 'arreter-sechage') sechageAce = 'inactif';
+            if (['charger', 'decharger'].includes(preparerCommande)) {
+              operationFilament = { action: preparerCommande, emplacement: 1, phase: 'attente' };
+            }
             journalCommandes.unshift({ action: preparerCommande, date: Date.parse(maintenant), resultat: 'acceptee' });
             return route.fulfill({ json: { resultat: 'acceptee' } });
           }
@@ -425,6 +437,49 @@ try {
         await activer(fondArretSechage.getByRole('button', { name: 'Arrêter le séchage', exact: true }));
         await ace.getByText('Demande de fin du séchage reçue par Anycubic.', { exact: true }).waitFor();
         assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, avantSechage + 2);
+        filamentCharge = 0;
+        const actualiserAtelier = page.locator('.atelier3d-entete').getByRole('button', { name: 'Actualiser', exact: true });
+        await activer(actualiserAtelier);
+        const bobine = ace.getByLabel('Bobine à charger');
+        await bobine.waitFor();
+        const chargerFilament = ace.getByRole('button', { name: 'Charger le filament', exact: true });
+        assert.equal(await chargerFilament.isDisabled(), true);
+        await bobine.selectOption('1');
+        await activer(chargerFilament);
+        const feuilleChargement = page.getByRole('dialog', { name: 'Charger le filament ?' });
+        await feuilleChargement.getByText('Kobra S1 · 1 · ACE 2 Pro · Boîtier 1 · Emplacement 1 · PLA · #0C2D62', { exact: true }).waitFor();
+        const saisieChargement = feuilleChargement.getByLabel(/chauffe automatiquement.*Saisissez « CHARGER »/);
+        const annulerChargement = feuilleChargement.getByRole('button', { name: 'Annuler', exact: true });
+        assert.equal(await annulerChargement.evaluate(n => n === document.activeElement), true);
+        const avantFilament = ecritures.filter(([a]) => a === 'commandes/confirmer').length;
+        await activer(annulerChargement);
+        assert.equal(await chargerFilament.evaluate(n => n === document.activeElement), true);
+        assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, avantFilament);
+        await activer(chargerFilament);
+        await saisieChargement.fill('CHARGER');
+        await saisieChargement.press('Enter');
+        await ace.getByText('Emplacement 1 · En attente d’un rapport de la machine.', { exact: true }).waitFor();
+        await chargerFilament.waitFor({ state: 'hidden' });
+        assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, avantFilament + 1);
+
+        operationFilament.phase = 'termine';
+        filamentCharge = 1;
+        await activer(actualiserAtelier);
+        await ace.getByText('Emplacement 1 · Fin du mouvement confirmée par la machine.', { exact: true }).waitFor();
+        await activer(ace.getByRole('button', { name: 'Décharger le filament', exact: true }));
+        const feuilleRetrait = page.getByRole('dialog', { name: 'Décharger le filament ?' });
+        await feuilleRetrait.getByText('Kobra S1 · 1 · ACE 2 Pro · Boîtier 1 · Emplacement 1 · PLA · #0C2D62', { exact: true }).waitFor();
+        const validerRetrait = feuilleRetrait.getByRole('button', { name: 'Décharger le filament', exact: true });
+        assert.equal(await validerRetrait.isDisabled(), true);
+        await feuilleRetrait.getByLabel(/Saisissez « DÉCHARGER »/).fill('DÉCHARGER');
+        await activer(validerRetrait);
+        await ace.getByText('Emplacement 1 · En attente d’un rapport de la machine.', { exact: true }).waitFor();
+        assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, avantFilament + 2);
+        operationFilament.phase = 'termine';
+        filamentCharge = 0;
+        await activer(actualiserAtelier);
+        await ace.getByText('Emplacement 1 · Fin du mouvement confirmée par la machine.', { exact: true }).waitFor();
+
         const boutonCloud = page.getByRole('button', { name: 'Fichiers Cloud', exact: true });
         await activer(boutonCloud);
         const vueCloud = page.getByRole('region', { name: 'Fichiers Cloud' });

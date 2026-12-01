@@ -41,6 +41,12 @@ def chiffre(valeur):
     return valeur if type(valeur) is int else None
 
 
+def emplacement_charge(boite):
+    brut = boite.get("loaded_slot")
+    position = -1 if brut == "-1" else chiffre(brut)
+    return position + 1 if position is not None and -1 <= position <= 3 else None
+
+
 def boitiers(lignes):
     if isinstance(lignes, dict):
         lignes = [lignes]
@@ -233,7 +239,7 @@ class Releves:
         self.noter(box["mesures"], source, instant,
                    temperature_c=borne(ligne.get("temp"), -40, 150),
                    humidite_pct=borne(ligne.get("humidity"), 0, 100),
-                   sechage=sechage)
+                   sechage=sechage, emplacement_charge=emplacement_charge(ligne))
         if emplacements is not None and (emplacements or ligne["slots"] == []):
             if ligne["slots"] == []:
                 box["emplacements"].clear()
@@ -329,6 +335,8 @@ class Releves:
             if action == "autoUpdateInfo" and state == "done":
                 lignes = data
             elif action in ("getInfo", "refresh", "setInfo", "autoUpdateDryStatus") and state == "success":
+                lignes = data.get("multi_color_box")
+            elif action == "feedFilament" and state == "done":
                 lignes = data.get("multi_color_box")
             else:
                 return

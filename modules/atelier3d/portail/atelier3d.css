@@ -116,6 +116,13 @@ body.sombre .atelier3d-fenetre, body.sombre .atelier3d-confirmation {
   font-size: 1.08rem;
   font-variant-numeric: tabular-nums;
 }
+.atelier3d-choix-bobine:not([hidden]) {
+  display: grid;
+  justify-items: start;
+  gap: .5rem;
+  margin-block-start: .75rem;
+}
+.atelier3d-choix-bobine select { max-inline-size: 100%; }
 .atelier3d-boitier + .atelier3d-boitier { margin-block-start: 1.2rem; }
 .atelier3d-mesure {
   display: grid;
