@@ -16,7 +16,7 @@ export const CORBEILLE = '.corbeille';
 export const COULEURS_DOSSIER = Object.freeze(['bleu', 'rouge', 'orange', 'jaune', 'vert', 'violet', 'rose', 'gris']);
 export const ICONES_DOSSIER = Object.freeze(['aucune', 'etoile', 'coeur', 'musique', 'film', 'photo', 'document', 'maison', 'jeu', 'telechargement', 'outil']);
 const QUOTA_DEFAUT = 1024 ** 4, RESERVE_DEFAUT = 1024 ** 3;
-const MAX_ENTREES_QUOTA = 200_000, MAX_PROFONDEUR_QUOTA = 64;
+const MAX_ENTREES_QUOTA = 200_000, MAX_PROFONDEUR_QUOTA = 64, DUREE_MESURE_QUOTA = 30_000;
 const MAX_FAVORIS = 30, MAX_STYLES = 300;
 const MAX_ELEMENTS = 3000, MAX_COPIE = 20000, MAX_TEXTE = 512 * 1024;
 // Ouverture d'un fichier : jamais par un lien (dernier élément), jamais bloquante (tube nommé), puis on contrôle le type SUR le descripteur ouvert.
@@ -85,13 +85,13 @@ async function contientDossier(identite, chemin) {
 }
 
 export function creerFichiers({ racine, dossierDonnees, journal = () => {}, limiteEnvoi = 2 * 1024 ** 3, surChemin = () => {}, limitesZip = {},
-  quotaOctets = QUOTA_DEFAUT, reserveOctets = RESERVE_DEFAUT }) {
+  quotaOctets = QUOTA_DEFAUT, reserveOctets = RESERVE_DEFAUT, maxEntreesQuota = MAX_ENTREES_QUOTA }) {
   const limZip = { ...LIMITES_ZIP, ...limitesZip };
   if (!racine || typeof racine !== 'string' || !racine.startsWith('/')) return null;
   if (!Number.isSafeInteger(quotaOctets) || quotaOctets <= 0 || !Number.isSafeInteger(reserveOctets) || reserveOctets < 0) {
     throw new Error('Limites du volume Fichiers invalides.');
   }
-  let vraieRacine, initialisation, transfertEnCours = false;
+  let vraieRacine, initialisation, mesureQuota, transfertEnCours = false;
   const espaceInsuffisant = () => erreur(507, 'Quota ou réserve d’espace de Fichiers atteint.');
   const transferer = faire => async (...args) => {
     if (transfertEnCours) throw erreur(429, 'Un transfert Fichiers est déjà en cours.');
@@ -130,7 +130,7 @@ export function creerFichiers({ racine, dossierDonnees, journal = () => {}, limi
   function oublier(reel) {
     for (const nom of identites.keys()) if (nom === reel || nom.startsWith(reel + sep)) identites.delete(nom);
   }
-  async function ouvrirDossier(cible, logique) {
+  async function ouvrirDossier(cible, logique, memoriser = true) {
     let fh;
     try {
       fh = await open(cible, OUVERTURE | constants.O_DIRECTORY);
@@ -139,8 +139,10 @@ export function creerFichiers({ racine, dossierDonnees, journal = () => {}, limi
       if (lu !== logique || !identique(infos, await lstat(logique))) throw change();
       const attendu = identites.get(logique);
       if (attendu && !identique(infos, attendu)) throw change();
-      if (!attendu && identites.size >= LIMITES_ZIP.visites) throw change();
-      identites.set(logique, infos);
+      if (memoriser) {
+        if (!attendu && identites.size >= LIMITES_ZIP.visites) throw change();
+        identites.set(logique, infos);
+      }
       contexte.getStore().push(fh);
       return linux ? '/proc/self/fd/' + fh.fd : logique;
     } catch (e) {
@@ -175,7 +177,9 @@ export function creerFichiers({ racine, dossierDonnees, journal = () => {}, limi
   async function compterOctets(entree, { limite, max, accepterNom = () => true }) {
     let total = 0, visites = 0;
     async function parcourir({ reel, cible, infos }, profondeur) {
-      if (++visites > max || profondeur > MAX_PROFONDEUR_QUOTA) throw erreur(413, 'Trop d’éléments à mesurer.');
+      if (++visites > max || profondeur > MAX_PROFONDEUR_QUOTA) {
+        throw Object.assign(erreur(413, 'Trop d’éléments à mesurer.'), { code: 'MESURE_QUOTA_INCOMPLETE' });
+      }
       if (infos.isFile()) {
         total += infos.size;
         if (total > limite) throw espaceInsuffisant();
@@ -185,7 +189,7 @@ export function creerFichiers({ racine, dossierDonnees, journal = () => {}, limi
           const chemin = join(reel, enfant.name), logique = join(cible, enfant.name);
           const infosEnfant = await lstat(chemin);
           await operation(async () => {
-            const cheminOuvert = infosEnfant.isDirectory() ? await ouvrirDossier(chemin, logique) : chemin;
+            const cheminOuvert = infosEnfant.isDirectory() ? await ouvrirDossier(chemin, logique, false) : chemin;
             await parcourir({ reel: cheminOuvert, cible: logique, infos: infosEnfant }, profondeur + 1);
           })();
         }
@@ -194,11 +198,28 @@ export function creerFichiers({ racine, dossierDonnees, journal = () => {}, limi
     await parcourir(entree, 0);
     return total;
   }
+  function ajusterQuota(delta) {
+    if (mesureQuota?.octets != null) mesureQuota.octets += delta;
+  }
+  async function mesurerQuota(remplace) {
+    if (mesureQuota && mesureQuota.expire > performance.now()) return mesureQuota.octets;
+    let octets;
+    try {
+      octets = await compterOctets(await existant(''), { limite: quotaOctets + remplace, max: maxEntreesQuota });
+    } catch (e) {
+      if (e.code !== 'MESURE_QUOTA_INCOMPLETE') throw e;
+      if (quotaOctets !== QUOTA_DEFAUT) throw erreur(503, 'Le quota Fichiers ne peut pas être mesuré.');
+      journal('[fichiers] Racine trop grande pour mesurer le quota par défaut. La réserve de disque reste active.');
+      octets = null;
+    }
+    mesureQuota = { octets, expire: performance.now() + DUREE_MESURE_QUOTA };
+    return octets;
+  }
   async function budgetEcriture(destination, { remplace = 0 } = {}) {
-    const utilise = await compterOctets(await existant(''), { limite: quotaOctets + remplace, max: MAX_ENTREES_QUOTA });
+    const utilise = await mesurerQuota(remplace);
     const disque = await statfs(destination, { bigint: true });
     const disponible = disque.bavail * disque.bsize - BigInt(reserveOctets);
-    const budget = Math.min(quotaOctets - utilise + remplace, Number(disponible));
+    const budget = Math.min(utilise === null ? Infinity : quotaOctets - utilise + remplace, Number(disponible));
     if (budget < 0) throw espaceInsuffisant();
     return budget;
   }
@@ -464,6 +485,7 @@ export function creerFichiers({ racine, dossierDonnees, journal = () => {}, limi
     const { dossier, chemin } = await entreeCorbeille(entree);
     const index = await lireIndexCorbeille(dossier);
     await rm(chemin, { recursive: true, force: false });
+    mesureQuota = null;
     await synchroniserDossier(dossier);
     await retirerOrigine(dossier, entree, index);
     journal('[fichiers] élément supprimé définitivement');
@@ -515,7 +537,10 @@ export function creerFichiers({ racine, dossierDonnees, journal = () => {}, limi
     }
     const budget = await budgetEcriture(dest.reel);
     await compterOctets(source, { limite: budget, max: MAX_COPIE, accepterNom: nomValide });
-    await copierRecursif(source, join(dest.reel, nom), join(dest.cible, nom), { n: 0, octets: 0, budget });
+    const copie = { n: 0, octets: 0, budget };
+    try { await copierRecursif(source, join(dest.reel, nom), join(dest.cible, nom), copie); }
+    catch (e) { mesureQuota = null; throw e; }
+    ajusterQuota(copie.octets);
     journal('[fichiers] élément copié');
     return { nom };
   }
@@ -534,10 +559,12 @@ export function creerFichiers({ racine, dossierDonnees, journal = () => {}, limi
     if (infos.size > MAX_TEXTE) throw erreur(413, 'Fichier trop volumineux pour l’éditeur.');
     if (Number.isFinite(modifie) && Math.floor(infos.mtimeMs) !== modifie) throw erreur(409, 'Le fichier a été modifié ailleurs depuis son ouverture.');
     const budget = await budgetEcriture(dirname(reel), { remplace: infos.size });
-    if (Buffer.byteLength(contenu, 'utf8') > budget) throw espaceInsuffisant();
+    const taille = Buffer.byteLength(contenu, 'utf8');
+    if (taille > budget) throw espaceInsuffisant();
     const temporaire = join(dirname(reel), `.envoi-${process.pid}-${Date.now()}`);
     try { await writeFile(temporaire, contenu, { flag: 'wx', mode: infos.mode & 0o777 }); await rename(temporaire, reel); }
     catch (e) { await unlink(temporaire).catch(() => {}); throw e; }
+    ajusterQuota(taille - infos.size);
     journal('[fichiers] texte enregistré');
     const apres = await stat(reel);
     return { modifie: Math.floor(apres.mtimeMs), taille: apres.size };
@@ -559,8 +586,9 @@ export function creerFichiers({ racine, dossierDonnees, journal = () => {}, limi
       await pipeline(req, borne, createWriteStream(temporaire, { flags: 'wx', mode: 0o664 }));
       // link() échoue si le nom existe déjà (même s'il est apparu pendant l'envoi) : jamais d'écrasement silencieux.
       try { await link(temporaire, cible); } catch (e) { throw e.code === 'EEXIST' ? erreur(409, 'Ce nom existe déjà.') : e; }
-    } catch (e) { await unlink(temporaire).catch(() => {}); throw e; }
+    } catch (e) { mesureQuota = null; await unlink(temporaire).catch(() => {}); throw e; }
     await unlink(temporaire).catch(() => {});
+    ajusterQuota(recu);
     journal('[fichiers] fichier reçu');
     return { taille: recu };
   }
@@ -684,7 +712,7 @@ export function creerFichiers({ racine, dossierDonnees, journal = () => {}, limi
   const brutRenommer = renommer, brutDeplacer = deplacer, brutSupprimer = supprimer;
   const renommerSuivi = async (rel, nom) => { await brutRenommer(rel, nom); await reecrireCles(rel, joinRel(parentRel(rel), nom)); };
   const deplacerSuivi = async (rel, vers) => { await brutDeplacer(rel, vers); await reecrireCles(rel, joinRel(vers, basename(rel))); };
-  const supprimerSuivi = async (rel) => { await brutSupprimer(rel); await reecrireCles(rel, null); };
+  const supprimerSuivi = async (rel) => { await brutSupprimer(rel); mesureQuota = null; await reecrireCles(rel, null); };
 
   const operations = { lister, lire, creerDossier, renommer: renommerSuivi, deplacer: deplacerSuivi,
     supprimer: serialiserCorbeille(supprimerSuivi), televerser: transferer(televerser), lireReglages, ecrireReglages,

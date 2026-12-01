@@ -143,6 +143,19 @@ test('fichiers : transfert concurrent refusé et envoi interrompu nettoyé', asy
   assert.equal((await fichiers.televerser('', 'suivant.bin', Readable.from([Buffer.alloc(1)]))).taille, 1);
 });
 
+test('fichiers : une racine trop grande à mesurer garde la réserve du volume utilisable', async t => {
+  const racine = await mkdtemp(join(tmpdir(), 'iportail-mesure-fictive-'));
+  t.after(() => rm(racine, { recursive: true, force: true }));
+  await Promise.all(['un.txt', 'deux.txt'].map(nom => writeFile(join(racine, nom), 'fiche')));
+  const journaux = [];
+  const fichiers = creerFichiers({ racine, maxEntreesQuota: 2, reserveOctets: 0, journal: message => journaux.push(message) });
+  await fichiers.televerser('', 'trois.txt', Readable.from([Buffer.alloc(1)]));
+  await fichiers.televerser('', 'quatre.txt', Readable.from([Buffer.alloc(1)]));
+  assert.equal(journaux.filter(message => message.includes('réserve de disque')).length, 1);
+  const strict = creerFichiers({ racine, quotaOctets: 100, maxEntreesQuota: 2, reserveOctets: 0 });
+  await refus(strict.televerser('', 'refuse.txt', Readable.from([Buffer.alloc(1)])), 503);
+});
+
 test('fichiers : un envoi est refusé si la réserve du système de fichiers serait entamée', async t => {
   const racine = await mkdtemp(join(tmpdir(), 'iportail-reserve-fictive-'));
   t.after(() => rm(racine, { recursive: true, force: true }));
