@@ -1017,9 +1017,11 @@ export function creerApplication(opts = {}) {
     }
     const mesure = /^\/admin\/api\/prive\/supervision\/([a-z-]+)$/.exec(chemin)?.[1];
     if (mesure && req.method === 'GET') {
-      if (!['notifications', 'capteurs'].includes(mesure) && !MESURES_SUPERVISION.includes(mesure)) return repondreErreur(res, 404);
+      if (!['notifications', 'capteurs', 'conteneurs-cpu'].includes(mesure) && !MESURES_SUPERVISION.includes(mesure)) return repondreErreur(res, 404);
       const fenetre = parametres.get('fenetre') ?? '24h';
-      if (mesure === 'capteurs' && [...parametres.keys()].some((cle) => cle !== 'fenetre')) return repondreErreur(res, 400);
+      if (['capteurs', 'conteneurs-cpu'].includes(mesure) && [...parametres.keys()].some((cle) => cle !== 'fenetre')) return repondreErreur(res, 400);
+      // Processeur par conteneur : seules les 24 dernières heures sont conservées.
+      if (mesure === 'conteneurs-cpu' && fenetre !== '24h') return repondreErreur(res, 400);
       if (mesure !== 'notifications' && (!FENETRES_SUPERVISION.includes(fenetre) || parametres.getAll('fenetre').length > 1)) {
         return repondreErreur(res, 400);
       }
@@ -1035,7 +1037,7 @@ export function creerApplication(opts = {}) {
         }
         return repondreJson(res, 200, donnees, { 'Cache-Control': 'no-store' });
       } catch {
-        const demo = essaiLocal(req) && (!ouvert || sansAuth) && !['notifications', 'capteurs'].includes(mesure) ? mesureDemo(mesure, fenetre) : null;
+        const demo = essaiLocal(req) && (!ouvert || sansAuth) && !['notifications', 'capteurs', 'conteneurs-cpu'].includes(mesure) ? mesureDemo(mesure, fenetre) : null;
         if (demo) return repondreJson(res, 200, demo, { 'Cache-Control': 'no-store' });
         return repondreErreur(res, 503);
       }
