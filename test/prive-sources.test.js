@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -393,7 +393,23 @@ test('une liste Docker invalide n’autorise ni statistique ni réponse de démo
 
 test('les compteurs configurés ne sont collectés que par une route privée avec session', async (t) => {
   const service = await fauxServeur(t, (_req, res) => envoyerJson(res, { pending: 5, approved: 7, available: 3 }));
-  const repertoire = await dossier(t);
+  const repertoire = await mkdtemp(join(tmpdir(), 'nexus-p5-'));
+  const serveurs = [];
+  let connexionReussie = false;
+  t.after(async () => {
+    try {
+      // La fermeture de l’administration écrit les connexions encore en mémoire.
+      await Promise.all(serveurs.map(serveur => new Promise(resolve => {
+        serveur.close(resolve);
+        serveur.closeAllConnections();
+      })));
+      if (connexionReussie) {
+        assert.ok((await stat(join(repertoire, 'journal-connexions.sqlite'))).isFile());
+      }
+    } finally {
+      await rm(repertoire, { force: true, recursive: true });
+    }
+  });
   await writeFile(join(repertoire, 'seerr-key'), CLE);
   let code;
   const app = creerApplication({ dossierDonnees: repertoire,
@@ -403,10 +419,7 @@ test('les compteurs configurés ne sont collectés que par une route privée ave
   async function ouvrir(serveur) {
     serveur.listen(0, '127.0.0.1');
     await once(serveur, 'listening');
-    t.after(() => new Promise((resolve) => {
-      serveur.close(resolve);
-      serveur.closeAllConnections();
-    }));
+    serveurs.push(serveur);
     return 'http://127.0.0.1:' + serveur.address().port;
   }
   const publicUrl = await ouvrir(app.publique);
@@ -423,6 +436,7 @@ test('les compteurs configurés ne sont collectés que par une route privée ave
   assert.equal((await poster('/admin/api/installer', { code, utilisateur: 'proprietaire', motDePasse })).status, 200);
   const connexion = await poster('/admin/api/connexion', { utilisateur: 'proprietaire', motDePasse });
   assert.equal(connexion.status, 200);
+  connexionReussie = true;
   const reponse = await fetch(adminUrl + route, {
     headers: { cookie: connexion.headers.get('set-cookie').split(';')[0] },
   });
