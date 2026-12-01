@@ -4151,7 +4151,7 @@ dialog.fiche-etat-service { width: min(560px, calc(100vw - 32px)); }
 .fiche-service-conseil h3 { margin: 0 0 .25em; font-size: 1em; }
 .fiche-service-conseil p { margin: 0; }
 .fiche-service-acces {
-  min-height: 44px; margin-top: 6px; padding: 4px 12px; border: 0; border-radius: 12px;
+  min-height: calc(44px / var(--zoom-page, 1)); margin-top: 6px; padding: 4px 12px; border: 0; border-radius: 12px;
   background: var(--commande-verre); color: var(--accent); font: inherit; cursor: pointer;
 }
 .fiche-service-acces:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
