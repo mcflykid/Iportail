@@ -69,13 +69,14 @@ class Projection(unittest.TestCase):
         releves.mqtt({"type": "multiColorBox", "action": "refresh", "state": "success",
                       "data": {"multi_color_box": [{"id": 0, "slots": [{"type": "ABS"}]}]}})
         self.assertEqual(releves.ace[0]["emplacements"][1]["matiere"]["valeur"], "ASA")
-        releves.cloud(KOBRA, {"multi_color_box": {"id": 0, "temp": 18}})
         self.assertEqual([box["numero"] for box in releves.public()["ace"]["boitiers"]], [1, 3])
         releves.mqtt({"type": "multiColorBox", "action": "refresh", "state": "success",
                       "data": {"multi_color_box": [{"id": 2, "slots": [
                           {"index": 0, "edit_status": 2, "type": "ABS"},
                       ]}]}})
         self.assertEqual(releves.ace[2]["emplacements"][1]["occupation"]["valeur"], "vide")
+        releves.cloud(KOBRA, {"multi_color_box": [{"id": 0, "temp": 18}]})
+        self.assertEqual([box["numero"] for box in releves.public()["ace"]["boitiers"]], [1])
 
     def test_compteurs_cumules_distincts_des_valeurs_absentes(self):
         self.assertEqual(compteurs({"print_count": "0", "print_totaltime": "12hour15min",
