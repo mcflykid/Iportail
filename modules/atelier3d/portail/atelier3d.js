@@ -23,7 +23,27 @@ const MQTT = {
   mqtt_refuse: 'Connexion MQTT refusée.',
   mqtt_indisponible: 'Télémétrie MQTT indisponible.',
   mqtt_certificats_absents: 'Certificats MQTT absents.',
+  mqtt_certificats_invalides: 'Certificats MQTT illisibles ou invalides.',
   mqtt_connexion: 'Connexion MQTT en cours.',
+};
+const FLUX = {
+  actif: 'Relevés MQTT reçus.',
+  attente: 'En attente des relevés MQTT de l’impression.',
+  muet: 'Flux MQTT muet depuis au moins 5 min pendant l’impression.',
+  repos: 'Imprimante au repos. Des relevés MQTT peuvent manquer.',
+  pause: 'Impression en pause. Des relevés MQTT peuvent manquer.',
+  hors_ligne: 'Imprimante hors ligne.',
+  inconnu: 'État de l’imprimante inconnu. Silence MQTT non qualifié.',
+};
+const TLS = { absents: 'Absents', invalides: 'Illisibles ou invalides', charges: 'Chargés' };
+const COMPTE = { absent: 'À associer', refuse: 'Session refusée', session_obtenue: 'Session obtenue' };
+const BROKER = {
+  mqtt_connecte: 'Abonnement accepté',
+  mqtt_refuse: 'Connexion ou abonnement refusé',
+  mqtt_indisponible: 'Injoignable ou déconnecté',
+  mqtt_certificats_absents: 'En attente des certificats',
+  mqtt_certificats_invalides: 'En attente de certificats valides',
+  mqtt_connexion: 'Connexion en cours',
 };
 const MACHINE = {
   au_repos: 'Au repos', en_cours: 'Impression en cours', en_pause: 'En pause',
@@ -42,7 +62,7 @@ const ACE = {
   inventaire_invalide: 'Inventaire ACE illisible.',
   kobra_sans_ace: 'Le détail de la Kobra ne signale aucun ACE.',
 };
-const SOURCES = { cloud_catalogue: 'Catalogue Cloud', cloud_http: 'Détail Cloud', cloud_mqtt: 'Télémétrie MQTT' };
+const SOURCES = { cloud_catalogue: 'Catalogue HTTP Cloud', cloud_http: 'HTTP Cloud', cloud_mqtt: 'MQTT' };
 const FR = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
 const HEURE = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'medium' });
 const HEURE_JOUR = new Intl.DateTimeFormat('fr-FR', { timeStyle: 'medium' });
@@ -178,6 +198,7 @@ export function ouvrirApp({ source, autorise }) {
     filtres, el('div', { classe: 'atelier3d-actions atelier3d-pagination' }, precedent, suivant, relireHistorique), liste);
   const titreReglages = el('h2', { id: 'atelier3d-titre-reglages', tabindex: '-1', texte: 'Réglages' });
   const connexion = el('p', { role: 'status', texte: statut.textContent });
+  const etapesConnexion = el('dl', {});
   const choisir = el('select', { disabled: true });
   const retourSelection = el('p', { role: 'status' });
   const actualisation = el('p', {}, 'Aucune actualisation Cloud');
@@ -190,7 +211,7 @@ export function ouvrirApp({ source, autorise }) {
     texte: RECUPERER_CERTIFICATS });
   const reglages = el('section', { id: 'atelier3d-reglages', 'aria-labelledby': titreReglages.id, hidden: true },
     titreReglages, el('div', { classe: 'atelier3d-reglages-grille' },
-      section('Connexion et suivi', connexion, el('label', {}, 'Imprimante suivie', choisir), retourSelection),
+      section('Connexion et suivi', connexion, etapesConnexion, el('label', {}, 'Imprimante suivie', choisir), retourSelection),
       compte,
       section('Dernière actualisation', actualisation, dateLecture, actualiser),
       section('Version', numeroVersion),
@@ -324,6 +345,19 @@ export function ouvrirApp({ source, autorise }) {
     dateLecture.replaceChildren(...(resultat?.derniere_lecture
       ? ['Dernière tentative · ', horodatage(resultat.derniere_lecture), ' · Prochaine lecture dans ' + resultat.relecture_s + ' s']
       : []));
+    const etapes = resultat?.connexion;
+    const etatMachine = resultat?.machine?.statut;
+    const statutKobra = ['fraiche', 'inconnue'].includes(etatMachine?.fraicheur)
+      ? MACHINE[etatMachine.valeur] : undefined;
+    const etape = (libelle, valeur) => el('div', { classe: 'atelier3d-mesure' },
+      el('dt', { texte: libelle }), el('dd', {}, valeur));
+    etapesConnexion.replaceChildren(
+      etape('Certificats MQTT', TLS[etapes?.certificats] ?? 'Non vérifiés'),
+      etape('Compte Anycubic', COMPTE[etapes?.compte] ?? 'Non vérifié'),
+      etape('Broker MQTT', BROKER[resultat?.mqtt] ?? 'Connexion non tentée'),
+      etape('Imprimante', statutKobra ?? 'État inconnu'),
+      etape('Dernier relevé MQTT', etapes?.dernier_rapport_mqtt
+        ? horodatage(etapes.dernier_rapport_mqtt, true) : 'Aucun reçu'));
     if (resultat?.version) numeroVersion.textContent = 'iPortail ' + resultat.version;
   }
 
@@ -401,7 +435,7 @@ export function ouvrirApp({ source, autorise }) {
     try {
       const resultat = await jsonGet(RACINE + 'etat', { signal: controle.signal });
       if (controle.signal.aborted || !visible || !autorise()) return;
-      const message = [ETATS[resultat.etat], MQTT[resultat.mqtt]].filter(Boolean).join(' ');
+      const message = [ETATS[resultat.etat], FLUX[resultat.connexion?.flux] ?? MQTT[resultat.mqtt]].filter(Boolean).join(' ');
       messageCloud(message);
       const selectionChangee = dernier?.imprimante !== resultat.imprimante;
       dernier = resultat;

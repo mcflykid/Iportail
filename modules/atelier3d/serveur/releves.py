@@ -66,14 +66,15 @@ class Releves:
     def __init__(self, horloge=date):
         self.horloge = horloge
         self.machine = {}
+        self.numero_releve = 0
         self.ace = {}
         self.inventaire = "inventaire_inconnu"
 
-    @staticmethod
-    def noter(releve, source, instant, **mesures):
+    def noter(self, releve, source, instant, **mesures):
         for cle, valeur in mesures.items():
             if valeur is not None:
                 releve[cle] = {"valeur": valeur, "source": source, "horodatage": instant}
+                self.numero_releve += 1
 
     def temperatures(self, data, source, instant):
         self.noter(self.machine, source, instant,

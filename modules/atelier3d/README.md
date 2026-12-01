@@ -26,6 +26,8 @@ Dans le conteneur, l’installateur du module fournit Python et ses dépendances
 
 L’interface indique pour chaque mesure sa source et son heure de réception. Le lecteur regroupe les demandes des navigateurs et espace les lectures HTTP d’au moins 60 secondes. **Actualiser** relit l’état disponible, y compris les messages MQTT reçus entre deux lectures HTTP. Les mesures omises gardent leur heure d’origine. Dès cinq minutes, elles sont signalées comme anciennes. Un refus de session archive les données précédentes. Un modèle ACE inconnu peut présenter les mesures reçues, avec son modèle indiqué comme non confirmé. L’interface distingue un inventaire inconnu, invalide et explicitement vide.
 
+Dans **Connexion et suivi**, l’Atelier distingue le chargement des certificats, la session du compte, l’abonnement au broker et l’état de la Kobra. Le dernier relevé MQTT correspond à la réception d’un rapport qui a renseigné au moins une mesure. Pendant une impression, cinq minutes sans relevé depuis la détection du début d’impression, l’abonnement ou le dernier rapport font apparaître « Flux MQTT muet ». Au repos, en pause ou hors ligne, l’état de l’imprimante explique la situation. Le silence MQTT ne change pas la source ni l’horodatage des anciennes mesures.
+
 Pour désactiver l’application, ajouter `atelier3d` à `MODULES_DESACTIVES`. Pour une construction sans Atelier 3D, omettre son dossier avant la construction de l’image. L’application devient indisponible dans la Bibliothèque et ses routes privées sont retirées. Une icône native placée précédemment reste masquée tant que le module est absent.
 
 ## Fonctions de l’atelier historique
