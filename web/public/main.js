@@ -423,7 +423,8 @@ async function demarrer() {
     if (!bouton) return;
     const id = bouton.dataset.systeme === 'reseau' ? 'freebox' : bouton.dataset.systeme;
     if (commandeDansWidget(e, bouton) || !autoriseAppPrivee() || !moduleDisponible(id)) return;
-    const rubrique = bouton.dataset.systeme === 'reseau' ? 'Réseau' : bouton.dataset.rubriqueFreebox;
+    const rubrique = id === 'synology' ? bouton.dataset.rubriqueSynology
+      : bouton.dataset.systeme === 'reseau' ? 'Réseau' : bouton.dataset.rubriqueFreebox;
     try {
       const ouvrir = id === 'freebox' ? (await import('/app/modules/freebox/freebox.js')).ouvrirFreebox
         : (await import('/app/modules/synology/synology.js')).ouvrirSynology;
@@ -440,7 +441,7 @@ async function demarrer() {
       if (autorise()) {
         origineAnimation(bouton);
         void import('/app/modules/' + idSource + '/' + idSource + '.js?v=' + (new URL(import.meta.url).searchParams.get('v') || 'dev'))
-          .then(({ ouvrirApp }) => { if (autorise()) return ouvrirApp({ source: bouton, autorise }); })
+          .then(({ ouvrirApp }) => { if (autorise()) return ouvrirApp({ source: bouton, autorise, synologyDisponible: () => moduleDisponible('synology') }); })
           .catch(() => avis('Impossible d’ouvrir ' + APPS_SOURCES[idSource].label + '.'));
       }
       return;

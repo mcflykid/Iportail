@@ -1,11 +1,11 @@
 import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
 import { el, jsonGet, svg } from '/app/dom.js';
-import { etatBaie, formaterDebit, resumeBaies } from './synology-facade.js';
+import { capaciteVolumes, etatBaie, formaterDebit, resumeBaies } from './synology-facade.js';
 
 const nombreFrancais = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
 // Chaque onglet tient sur un écran, sans pagination (demande du propriétaire, 1er décembre 2026, docs/DECISIONS.md).
 // La façade montre toutes les baies d'un coup : DSM en renvoie au plus 32, la liste est bornée.
-const ONGlets = ['Aperçu', 'Système', 'Services', 'Réseau', 'Disques', 'Volumes'];
+const ONGlets = ['Aperçu', 'Système', 'Services', 'Réseau', 'Disques', 'Stockage'];
 const nomMesure = (mesure) => typeof mesure?.libelle === 'string' ? mesure.libelle : '';
 const texte = (valeur, repli = '—') => typeof valeur === 'string' && valeur.trim() ? valeur : repli;
 const nombre = (valeur, unite = '') => Number.isFinite(valeur)
@@ -23,7 +23,7 @@ function ligne(libelle, valeur) {
 // Pictogrammes de la barre latérale : traits monochromes propres à iPortail.
 const PICTOS = { 'Aperçu': 'M4 5h7v6H4zM13 5h7v6h-7zM4 13h7v6H4zM13 13h7v6h-7z', 'Système': 'M6 6h12v12H6zM9 2v4m6-4v4M9 18v4m6-4v4M2 9h4m-4 6h4m12-6h4m-4 6h4',
   'Services': 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5', 'Réseau': 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM4 12h16M12 4c3 3 3 13 0 16M12 4c-3 3-3 13 0 16',
-  'Disques': 'M4 7h16v10H4zM8 12h.01M12 12h4', 'Volumes': 'M5 6c0-1.7 3-3 7-3s7 1.3 7 3-3 3-7 3-7-1.3-7-3zM5 6v12c0 1.7 3 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3 3 7 3s7-1.3 7-3' };
+  'Disques': 'M4 7h16v10H4zM8 12h.01M12 12h4', 'Stockage': 'M5 6c0-1.7 3-3 7-3s7 1.3 7 3-3 3-7 3-7-1.3-7-3zM5 6v12c0 1.7 3 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3 3 7 3s7-1.3 7-3' };
 const picto = (nom) => svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, svg('path', { d: PICTOS[nom] }));
 
 function listeMesures(mesures) {
@@ -65,26 +65,39 @@ function vueDisques(donnees) {
     el('div', { classe: 'synology-disques' }, ...items));
 }
 
+function octetsConnus(valeur) {
+  return Number.isFinite(valeur) && valeur >= 0;
+}
+
+function syntheseVolumes(volumes) {
+  const { utilise, libre } = capaciteVolumes(volumes);
+  return el('section', { classe: 'synology-section synology-capacite' },
+    el('h2', { texte: 'Capacité des volumes' }),
+    el('dl', { classe: 'synology-mesures' }, ligne('Utilisé', formaterOctets(utilise)), ligne('Disponible', formaterOctets(libre))));
+}
+
 function vueVolumes(volumes, sections) {
-  if (!Array.isArray(volumes) || !volumes.length) return el('section', { classe: 'synology-section' },
-    el('h2', { texte: 'Volumes' }), el('p', { classe: 'synology-vide', role: 'status', texte: 'Aucun détail de volume disponible.' }));
-  return el('section', { classe: 'synology-section synology-section-large' }, el('h2', { texte: 'Volumes' }),
+  const titre = el('h2', { texte: 'Volumes' });
+  if (!volumes.length) return el('section', { classe: 'synology-section' }, titre,
+    el('p', { classe: 'synology-vide', role: 'status', texte: 'Aucun détail de volume disponible.' }));
+  return el('section', { classe: 'synology-section' }, titre,
     el('div', { classe: 'synology-volumes' }, ...volumes.map((volume, index) => {
-      const titre = `Volume ${texte(String(volume.position ?? index + 1))}`;
-      const total = Number.isFinite(volume.total) && volume.total > 0 ? volume.total : null;
-      const utilise = Number.isFinite(volume.utilise) && volume.utilise >= 0 ? volume.utilise : null;
-      const pct = total && utilise !== null ? Math.max(0, Math.min(100, utilise / total * 100)) : null;
-      const acces = pct === null ? null : el('progress', { max: '100', value: String(pct), 'aria-label': `${titre} occupé à ${Math.round(pct)} %` });
-      const complement = sections.find((section) => section.titre === titre)?.mesures ?? [];
-      const details = complement.filter((mesure) => !['État', 'Utilisé', 'Libre', 'Capacité', 'Occupation'].includes(nomMesure(mesure)));
-      return el('article', { classe: 'synology-volume' }, el('h3', { texte: titre }),
-        el('dl', { classe: 'synology-mesures' }, ligne('État', texte(volume.etat)),
-          ligne('Utilisé', utilise === null ? '—' : formaterOctets(utilise)),
-          ligne('Libre', Number.isFinite(volume.libre) ? formaterOctets(volume.libre) : '—'),
-          ligne('Capacité', total === null ? '—' : formaterOctets(total)), ...details.map((mesure) => {
-            const valeur = mesure.valeur == null ? '—' : `${typeof mesure.valeur === 'number' ? nombre(mesure.valeur) : texte(String(mesure.valeur))}${mesure.unite ? ` ${mesure.unite}` : ''}`;
-            return ligne(nomMesure(mesure), valeur);
-          })), acces);
+      const nom = `Volume ${texte(String(volume.position ?? index + 1))}`;
+      const mesure = (champ) => formaterOctets(volume[champ]);
+      const proportion = volume.total > 0 && octetsConnus(volume.total) && octetsConnus(volume.utilise)
+        ? Math.min(100, 100 * volume.utilise / volume.total) : null;
+      const mesures = (sections.find((section) => section.titre === nom)?.mesures ?? [])
+        .filter((m) => !['État', 'Utilisé', 'Libre', 'Capacité', 'Occupation'].includes(nomMesure(m)));
+      const etat = etatBaie(volume.etat);
+      return el('article', { classe: 'synology-volume' },
+        el('div', { classe: 'synology-volume-ligne' }, el('h3', { texte: nom }),
+          el('span', { classe: 'synology-volume-etat', 'data-ton': etat.ton, texte: etat.ton ? etat.libelle : texte(volume.etat, etat.libelle) }),
+          el('span', { texte: `${mesure('utilise')} utilisé · ${mesure('libre')} disponible` })),
+        el('details', { classe: 'synology-volume-details', name: 'synology-volume-details' },
+          el('summary', { 'aria-label': `Détails de ${nom}`, texte: 'Détails' }),
+          el('dl', { classe: 'synology-mesures' }, ligne('Capacité', mesure('total')),
+            ligne('Occupation', proportion === null ? '—' : nombre(proportion, ' %'))),
+          mesures.length ? listeMesures(mesures) : null));
     })));
 }
 
@@ -151,15 +164,25 @@ function vue(donnees, onglet) {
   if (onglet === 'Services') return rubriques('Services', services);
   if (onglet === 'Réseau') return rubriques('Réseau', reseau);
   if (onglet === 'Disques') return el('div', { classe: 'synology-grille' }, vueDisques(donnees));
-  if (onglet === 'Volumes') return el('div', { classe: 'synology-grille' },
-    vueVolumes(donnees?.volumes, stockage),
-    ...stockage.filter((section) => section.titre === 'Espace disque').map(sectionMesures));
+  if (onglet === 'Stockage') {
+    const volumes = Array.isArray(donnees?.volumes) ? donnees.volumes.filter((volume) => volume && typeof volume === 'object') : [];
+    return el('div', { classe: 'synology-stockage' },
+      el('div', { classe: 'synology-stockage-resume' }, facade(donnees), syntheseVolumes(volumes)),
+      vueVolumes(volumes, stockage),
+      ...stockage.filter((section) => section.titre === 'Espace disque').map(sectionMesures));
+  }
   return el('p', { classe: 'synology-vide', role: 'status', texte: 'Aucune information disponible.' });
 }
 
-export async function ouvrirSynology({ source, nom, autorise = () => document.body.classList.contains('session-ouverte') } = {}) {
+export async function ouvrirSynology({ source, nom, rubrique, autorise = () => document.body.classList.contains('session-ouverte') } = {}) {
   if (!autorise() || document.body.classList.contains('edition')) return null;
-  if (restaurerFenetre('synology')) return document.querySelector('.synology-fenetre[open]');
+  const selectionInitiale = ONGlets.includes(rubrique) ? rubrique : null;
+  const dejaOuverte = document.querySelector('.synology-fenetre[open]');
+  if (dejaOuverte || restaurerFenetre('synology')) {
+    const fenetre = dejaOuverte ?? document.querySelector('.synology-fenetre[open]');
+    if (selectionInitiale) fenetre?.dispatchEvent(new CustomEvent('selection-synology', { detail: selectionInitiale }));
+    return fenetre;
+  }
   if (!document.querySelector('link[href="/app/modules/synology/synology.css"]'))
     document.head.append(el('link', { rel: 'stylesheet', href: '/app/modules/synology/synology.css' }));
 
@@ -253,7 +276,16 @@ export async function ouvrirSynology({ source, nom, autorise = () => document.bo
     if (!autorise() || document.body.classList.contains('edition')) { event.preventDefault(); return; }
     // Le nouveau contexte reçoit une annonce native via le libellé « dans un nouvel onglet ».
   });
+  dialogue.addEventListener('selection-synology', ({ detail }) => {
+    if (!autorise() || !boutons.has(detail)) return;
+    afficher(detail);
+    boutons.get(detail).focus();
+  });
   dialogue.showModal();
+  if (selectionInitiale) {
+    afficher(selectionInitiale);
+    boutons.get(selectionInitiale).focus();
+  }
   void actualiser();
   return dialogue;
 }

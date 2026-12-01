@@ -45,3 +45,13 @@ export function formaterDebit(valeur) {
   while (taille >= 1024 && rang < unites.length - 1) { taille /= 1024; rang++; }
   return `${NOMBRE_DEBIT.format(taille)} ${unites[rang]}`;
 }
+
+// Un total partiel donnerait une image trompeuse de l'espace restant.
+export function capaciteVolumes(volumes) {
+  function somme(champ) {
+    if (!volumes.length || !volumes.every((volume) => Number.isFinite(volume[champ]) && volume[champ] >= 0)) return null;
+    const total = volumes.reduce((accumule, volume) => accumule + volume[champ], 0);
+    return Number.isFinite(total) ? total : null;
+  }
+  return { utilise: somme('utilise'), libre: somme('libre') };
+}
