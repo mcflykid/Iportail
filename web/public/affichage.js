@@ -233,9 +233,9 @@ function rouePrincipale() {
 let observateurIconesSysteme;
 function tuileSysteme(id, classe, dessin) {
   const tuile = el('span', { classe: 'tuile' + (classe ? ' ' + classe : ''), 'aria-hidden': 'true' }, dessin);
-  if (Object.hasOwn(APPS_SOURCES, id) && !Object.hasOwn(ICONES_SYSTEME, id)) return tuile;
+  if (!Object.hasOwn(ICONES_SYSTEME, id)) return tuile;
   const image = el('img', {
-    classe: 'image-systeme', 'data-icone-systeme': id, alt: '', draggable: 'false', decoding: 'async',
+    classe: 'image-systeme', 'data-icone-systeme': id, alt: '', width: 180, height: 180, draggable: 'false', decoding: 'async',
     onload: () => tuile.classList.add('tuile-generee'),
     onerror: () => tuile.classList.remove('tuile-generee'),
   });
@@ -269,11 +269,12 @@ export function iconeSysteme(id, { dansDock = false, action } = {}) {
     const jour = new Date();
     const options = { timeZone: fuseauReglages() }, locale = localeReglages();
     const semaine = jour.toLocaleDateString(locale, { ...options, weekday: 'short' });
-    return el('button', attributs,
-      el('span', { classe: 'tuile cal-icone', 'aria-hidden': 'true' },
-        el('small', { texte: semaine.replace(/^./, (lettre) => lettre.toLocaleUpperCase(locale)) }),
-        el('b', { texte: jour.toLocaleDateString(locale, { ...options, day: 'numeric' }) })),
-      dansDock ? null : el('span', { classe: 'etiquette', texte: libelle }));
+    const tuile = tuileSysteme(id, '', [
+      el('small', { texte: semaine.replace(/^./, (lettre) => lettre.toLocaleUpperCase(locale)) }),
+      el('b', { texte: jour.toLocaleDateString(locale, { ...options, day: 'numeric' }) }),
+    ]);
+    tuile.classList.add('cal-icone');
+    return el('button', attributs, tuile, dansDock ? null : el('span', { classe: 'etiquette', texte: libelle }));
   }
   const dessin = id === 'reglages' ? rouePrincipale() : svg('svg', { viewBox: '0 0 24 24', class: 'ico-systeme', 'aria-hidden': 'true' }, d.chemins.map((c) => svg('path', { d: c })));
   return el('button', attributs,
