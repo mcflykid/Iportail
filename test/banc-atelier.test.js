@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { ouvrirChromium, trouverChromium } from '../outils/banc/chromium.mjs';
 import { contraste, intersection, mesurerAtelier } from '../outils/banc/mesure-atelier.mjs';
@@ -44,4 +44,56 @@ test('petites cartes : repère débordement, superposition, contraste, image cas
   const natures = new Set(avec.constats.map(({ nature }) => nature));
   for (const nature of ['débordement carte', 'chevauchement', 'contraste', 'image cassée', 'démonstration indisponible']) assert.ok(natures.has(nature), nature);
   assert.deepEqual(sans.constats, []);
+});
+
+test('les widgets Docker suivent le verre commun', async (t) => {
+  if (process.env.AVEC_CHROMIUM !== '1') return t.skip('Chromium sur demande : AVEC_CHROMIUM=1.');
+  const executable = await trouverChromium();
+  if (!executable) return t.skip('Chromium absent. CHROMIUM_BIN permet de préciser son chemin.');
+  const profil = await mkdtemp(tmpdir() + '/iportail-verre-');
+  let chrome;
+  t.after(async () => {
+    await chrome?.fermer();
+    await rm(profil, { recursive: true, force: true });
+  });
+  chrome = await ouvrirChromium(executable, profil, 'http://127.0.0.1:9');
+  const css = await readFile(new URL('../web/public/style.css', import.meta.url), 'utf8');
+  const { frameTree } = await chrome.appeler('Page.getFrameTree');
+  await chrome.appeler('Page.setDocumentContent', { frameId: frameTree.frame.id, html: `
+    <style>${css}</style>
+    <main id="pages">
+      <article class="carte prive-carte conteneur carte-docker"><h3>Conteneur fictif</h3></article>
+      <article class="carte prive-carte"><h3>Widget témoin</h3></article>
+    </main>` });
+  const mesurer = ({ sombre, icones, renforce, reduite, fond }) => {
+    document.body.className = [sombre && 'sombre', renforce && 'verre-renforce',
+      reduite && 'transparence-reduite'].filter(Boolean).join(' ');
+    document.body.dataset.icones = icones;
+    document.body.style.backgroundImage = fond;
+    const [docker, reference] = [...document.querySelectorAll('#pages > .carte')].map(n => {
+      const { backgroundColor, backgroundImage, backdropFilter } = getComputedStyle(n);
+      return { backgroundColor, backgroundImage, backdropFilter };
+    });
+    return { docker, reference, media: matchMedia('(prefers-reduced-transparency: reduce)').matches };
+  };
+  for (const mediaReduite of [false, true]) {
+    await chrome.appeler('Emulation.setEmulatedMedia', { features: [
+      { name: 'prefers-reduced-transparency', value: mediaReduite ? 'reduce' : 'no-preference' },
+    ] });
+    for (const sombre of [false, true]) {
+      for (const [icones, renforce, reduite] of [
+        ['automatique', false, false], ['automatique', true, false],
+        ['transparent', true, false], ['teinte', true, false],
+        ['automatique', true, true], ['transparent', true, true],
+      ]) {
+        for (const fond of ['linear-gradient(90deg, #fdca8b, #5ca9bf)', 'linear-gradient(90deg, #10243b, #344254)']) {
+          const cas = { sombre, icones, renforce, reduite, fond };
+          const { docker, reference, media } = await chrome.evaluer(`(${mesurer})(${JSON.stringify(cas)})`);
+          assert.equal(media, mediaReduite);
+          assert.deepEqual(docker, reference, JSON.stringify({ ...cas, mediaReduite }));
+          if (reduite || mediaReduite) assert.equal(docker.backdropFilter, 'none');
+        }
+      }
+    }
+  }
 });
