@@ -4,30 +4,15 @@ import json
 import re
 
 from fichiers_cloud import entier
-from releves import MODELES_KOBRA, boitiers, chiffre, couleur_rgb, modele_ace, objet, slots
-
-
-def mise_a_jour(version):
-    version = objet(version)
-    return (version.get("is_updating") in (True, "1")
-            or version.get("is_downloading") in (True, "1")
-            or chiffre(version.get("update_progress")) in range(1, 100))
+from prevol_machine import mise_a_jour, verifier_machine_au_repos
+from releves import boitiers, chiffre, couleur_rgb, modele_ace, objet, slots
 
 
 def prevol(cible, detail, fichier, gcode):
+    verifier_machine_au_repos(cible, detail)
     identifiant, reference, _, nom = fichier
     machine = chiffre(cible.get("machine_type"))
-    projet = objet(detail.get("project"))
-    modele = cible.get("model")
-    if (not isinstance(modele, str) or modele.strip().casefold().removeprefix("anycubic ") not in MODELES_KOBRA
-            or not machine or chiffre(detail.get("id")) != chiffre(cible.get("id"))
-            or chiffre(cible.get("device_status")) != 1 or chiffre(cible.get("is_printing")) != 1
-            or chiffre(detail.get("device_status", 1)) != 1 or chiffre(detail.get("is_printing", 1)) != 1
-            or ("project" in detail and detail["project"] not in (None, {})
-                and chiffre(projet.get("print_status")) not in (2, 3))
-            or mise_a_jour(detail.get("fw_version"))):
-        raise ValueError("Imprimante indisponible")
-    if (not nom.lower().endswith(".gcode") or not reference
+    if (not machine or not nom.lower().endswith(".gcode") or not reference
             or entier(gcode.get("file_id"), 2**53 - 1) != identifiant
             or entier(gcode.get("gcode_id"), 2**53 - 1) != reference
             or chiffre(gcode.get("machine_class")) != machine):

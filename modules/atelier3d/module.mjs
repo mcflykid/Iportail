@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path';
 import { setTimeout as attendre } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { repondreJson, repondreErreur, lireJson } from '../../server/securite.js';
-import { ControleCommandes } from './commandes.mjs';
+import { ACTIONS_SECHAGE, ControleCommandes, SAISIES } from './commandes.mjs';
 import { decrireReleve, FRAICHEUR_S } from './qualite.mjs';
 
 const PRE = '/admin/api/prive/atelier3d/';
@@ -17,6 +17,7 @@ const PREPARATIONS = new Map([
   ['commandes/reprise/preparer', 'reprise'],
   ['commandes/arreter/preparer', 'arreter'],
   ['commandes/lancer/preparer', 'lancer'],
+  ...Array.from(ACTIONS_SECHAGE, action => ['commandes/' + action + '/preparer', action]),
 ]);
 const ECRITURES = new Set(['compte', 'reconnexion', 'imprimante', 'certificats', 'commandes/confirmer',
   ...PREPARATIONS.keys()].map(action => PRE + action));
@@ -174,11 +175,18 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
 
   const commandes = new ControleCommandes({
     actif: commandesActives,
-    lireEtat: (action, reference) => action === 'lancer'
-      ? appelerCommande('/pilotage/prevol-cloud', { reference }) : appelerCommande('/pilotage/etat', { action }),
+    lireEtat(action, reference) {
+      if (action === 'lancer') return appelerCommande('/pilotage/prevol-cloud', { reference });
+      if (ACTIONS_SECHAGE.has(action)) return appelerCommande('/pilotage/prevol-sechage', { action });
+      return appelerCommande('/pilotage/etat', { action });
+    },
     noter: entree => appelerCommande('/pilotage/journal', entree),
-    transmettre: async ordre => (await appelerCommande(
-      ordre.action === 'lancer' ? '/pilotage/lancement-cloud' : '/pilotage/commande', ordre)).resultat,
+    async transmettre(ordre) {
+      let chemin = '/pilotage/commande';
+      if (ordre.action === 'lancer') chemin = '/pilotage/lancement-cloud';
+      if (ACTIONS_SECHAGE.has(ordre.action)) chemin = '/pilotage/sechage';
+      return (await appelerCommande(chemin, ordre)).resultat;
+    },
   });
 
   async function servirCommande(req, res, action, sessionId) {
@@ -208,7 +216,7 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
       const corps = await lireJson(req, 128);
       if (!corps || Object.keys(corps).some(cle => cle !== 'jeton' && cle !== 'saisie')
           || typeof corps.jeton !== 'string' || !/^[a-f0-9]{32}$/.test(corps.jeton)
-          || (Object.hasOwn(corps, 'saisie') && !['ARRÊTER', 'PLATEAU DÉGAGÉ'].includes(corps.saisie))) {
+          || (Object.hasOwn(corps, 'saisie') && ![...SAISIES.values()].includes(corps.saisie))) {
         return repondreErreur(res, 400);
       }
       return repondreJson(res, 200, { resultat: await commandes.executer(corps.jeton, sessionId, corps.saisie) }, cache);
