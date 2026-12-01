@@ -452,6 +452,7 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
     return { appareils, lampes, dateLampes };
   };
   return {
+    lireSuggestionsDocker: proxyDocker?.lireSuggestions,
     demarrerDocker: proxyDocker?.demarrer,
     arreterDocker: proxyDocker?.arreter,
     demarrerEnedis: () => planificateurEnedis.demarrer(),

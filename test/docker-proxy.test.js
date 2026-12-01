@@ -9,7 +9,7 @@ import { creerSourcesPrivees } from '../server/prive/sources/index.js';
 
 const liste = '/containers/json?all=true';
 
-async function fauxProxy(t, statutInitial, options = {}) {
+async function fauxProxy(t, statutInitial, options = {}, inventaire = []) {
   const dossier = await mkdtemp('/tmp/iportail-proxy-fixture-');
   const socket = join(dossier, 'partage.sock');
   let statut = statutInitial;
@@ -19,7 +19,7 @@ async function fauxProxy(t, statutInitial, options = {}) {
     for await (const partie of req) corps += partie;
     appels.push([req.method, req.url, corps]);
     res.writeHead(req.method === 'POST' ? statut : 200, { 'Content-Type': 'application/json' })
-      .end(req.method === 'POST' ? '{}' : '[]');
+      .end(req.method === 'POST' ? '{}' : JSON.stringify(inventaire));
   }).listen(socket);
   t.after(async () => {
     await new Promise(resolve => { serveur.close(resolve); serveur.closeAllConnections(); });
@@ -114,4 +114,41 @@ test('le proxy indépendant filtre les méthodes, les routes et l’inspection d
   assert.deepEqual(JSON.parse(resultat.texte).Mounts, [{ Type: 'bind', RW: false, Destination: 'cache' }]);
   assert.equal(JSON.parse(resultat.texte).State.Health.Status, 'healthy');
   assert.doesNotMatch(resultat.texte, /fictif|192\.0\.2\.|9999|\/racine/);
+});
+
+
+test('suggestions Docker : projection stricte, identités exactes et noms homonymes', async (t) => {
+  const conteneur = (id, groupe, nom, cible = id) => ({
+    Names: ['/' + cible],
+    Labels: { 'org.iportail.service.id': id, 'org.iportail.service.groupe': groupe, 'org.iportail.service.nom': nom,
+      'org.iportail.service.url': 'https://exemple.invalid/prive', 'org.iportail.service.icone': '/exemple/interne',
+      'org.iportail.service.commande': 'commande-fictive' },
+    Mounts: [{ Source: '/exemple/montage' }],
+  });
+  const { sources, appels, changerStatut } = await fauxProxy(t, 403, {}, [
+    conteneur('atelier-a', 'Utilitaires', 'Atelier'),
+    conteneur('atelier-b', 'Utilitaires', 'Atelier'),
+    conteneur('en-double', 'Utilitaires', 'Un'),
+    conteneur('en-double', 'Médias', 'Deux'),
+    conteneur('cartes', 'https://exemple.invalid', 'Cartes'),
+    conteneur('affichage', 'Médias', '<b>Écran</b>'),
+    conteneur('adresse', 'Médias', 'https://exemple.invalid'),
+    conteneur('long', 'Médias', 'A'.repeat(41)),
+    conteneur('avec/chemin', 'Médias', 'Chemin'),
+    conteneur('atelier-a', 'Utilitaires', 'Mauvais conteneur', 'autre'),
+  ]);
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  t.after(() => sources.arreterDocker());
+  await sources.demarrerDocker();
+  const attendu = [
+    { id: 'atelier-a', groupe: 'Utilitaires', nom: 'Atelier' },
+    { id: 'atelier-b', groupe: 'Utilitaires', nom: 'Atelier' },
+  ];
+  const listes = await Promise.all(Array.from({ length: 10 }, () => sources.lireSuggestionsDocker()));
+  assert.deepEqual(listes, Array(10).fill(attendu));
+  assert.deepEqual(appels, [['POST', liste, ''], ['GET', liste, '']]);
+  changerStatut(200);
+  t.mock.timers.tick(60_000);
+  await assert.rejects(sources.lireSuggestionsDocker(), { statut: 503 });
+  assert.deepEqual(appels, [['POST', liste, ''], ['GET', liste, ''], ['POST', liste, '']]);
 });

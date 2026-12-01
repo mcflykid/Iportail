@@ -435,12 +435,12 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
     return null;
   }
 
-  function ajouterConteneur(nom, service) {
+  function ajouterConteneur(nom, service, label = nom) {
     if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/.test(nom)) return 'Nom invalide (lettres, chiffres, point, tiret, tiret bas).';
     if (Object.values(modele.widgets).some((w) => w.type === 'prive-conteneur' && w.config.conteneur === nom)) return 'Ce conteneur a déjà un widget.';
 
     return placerWidgetDetecte(idUnique('ctr-' + slug(nom), modele.widgets),
-      { type: 'prive-conteneur', label: nom, config: { conteneur: nom, ...(service ? { service } : {}) } }, taillesConteneur(service)[0]);
+      { type: 'prive-conteneur', label, config: { conteneur: nom, ...(service ? { service } : {}) } }, taillesConteneur(service)[0]);
   }
 
   function ajouterAppareilDetecte(id) {
@@ -2595,6 +2595,7 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
       marquer(); redessiner();
     },
     privees: () => privees, setPrivees: (v) => { privees = v; surChoixPrivees(v); msg.textContent = v ? 'Pages privées affichées.' : 'Pages privées masquées.'; redessiner(); },
+    ajouterConteneurSuggere: ({ id, nom }) => ajouterConteneur(id, '', nom),
     marquer, redessiner, redessinerDiffere, contenuPages, ajouterConteneur, ajouterAppareilDetecte, ajouterConteneurDetecte: (nom) => ajouterConteneur(nom, serviceDuConteneur(nom)), retirerConteneur, reglerConteneur, widgetDuConteneur, pageDuConteneur, conteneursInfos: () => conteneursInfos, conteneursConnus: () => conteneursConnus, services: SERVICES, formApp: (id, apres) => formApp(id, apres), modifie: changements, enregistrer: sauver,
     modifierAccueil: () => { fenetre.fermer(false, { silencieux: true }); demarrerEdition(); },
     nomAdministrateur, verrouiller: verrouillerSession, ouvrirCentreNotifications,
