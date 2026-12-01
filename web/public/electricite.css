@@ -14,17 +14,22 @@
   min-height: 0;
 }
 body.sombre .maison-energie { --energie-accent: #83b9ff; }
-.energie-onglets {
+.energie-onglets, .energie-periodes {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 4px;
   padding: 4px;
-  margin: 2px;
   border: 1px solid var(--energie-filet);
   border-radius: 14px;
   background: var(--fond-carte, Canvas);
 }
-.energie-onglets button, .electricite-periodes button {
+.energie-onglets { grid-template-columns: repeat(5, minmax(0, 1fr)); margin: 2px; }
+.energie-periodes {
+  flex: 0 1 20rem;
+  min-inline-size: 0;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+}
+.energie-onglets button, .energie-periodes button {
   padding: 5px 4px;
   border: 0;
   min-height: 34px;
@@ -37,9 +42,10 @@ body.sombre .maison-energie { --energie-accent: #83b9ff; }
   cursor: pointer;
 }
 @media (pointer: coarse) {
-  .energie-onglets button, .electricite-periodes button { min-height: 44px; }
+  .energie-onglets button { min-height: 44px; }
 }
-.energie-onglets button[aria-selected="true"], .electricite-periodes button[aria-pressed="true"] {
+.energie-periodes button { text-align: center; overflow-wrap: anywhere; }
+.energie-onglets button[aria-selected="true"], .energie-periodes button[aria-pressed="true"] {
   color: var(--energie-accent);
   background: color-mix(in srgb, var(--energie-accent) 14%, transparent);
 }
@@ -155,11 +161,6 @@ body.sombre .maison-energie { --energie-accent: #83b9ff; }
 .energie-legende { padding: 0; list-style: none; }
 .energie-legende li { display: flex; align-items: center; gap: 5px; }
 .energie-legende svg { width: 16px; height: 8px; flex: none; }
-.electricite-periodes {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 64px), 1fr));
-  gap: 4px;
-}
 .energie-commandes, .energie-choix-mois {
   display: flex;
   flex-wrap: wrap;
@@ -235,12 +236,16 @@ body.sombre .maison-energie {
   --energie-filet: var(--ios-filet, var(--bordure));
   font-variant-numeric: tabular-nums;
 }
-.maison-energie :is(.energie-onglets, .energie-section, .electricite-contrat, .maison-mesure) {
+.maison-energie :is(.energie-onglets, .energie-periodes, .energie-section, .electricite-contrat, .maison-mesure) {
   background: var(--ios-groupe, var(--fond-carte));
   border-radius: var(--ios-rayon-groupe, 14px);
 }
 .maison-energie :is(button, select, summary) { min-block-size: var(--cible-tactile, 44px); min-inline-size: var(--cible-tactile, 44px); }
 .maison-energie :is(button, select, summary) { border-radius: var(--ios-rayon-controle, 10px); }
+.maison-energie .energie-periodes button:focus-visible {
+  outline: var(--ios-focus-largeur, 3px) solid var(--ios-accent-action, Highlight);
+  outline-offset: -3px;
+}
 .maison-energie :is(select, summary, .energie-action):focus-visible {
   outline: var(--ios-focus-largeur, 3px) solid var(--ios-accent-action, Highlight);
   outline-offset: 2px;

@@ -104,7 +104,11 @@ try {
             }, theme);
             await page.locator('.energie-figure').first().waitFor();
             if (captures && moteur === 'chromium') {
+              await page.getByRole('tab', { name: 'Relevés' }).click();
+              await page.getByRole('button', { name: 'Année', exact: true }).click();
+              await page.getByRole('tab', { name: 'Relevés' }).focus();
               await page.screenshot({ path: join(captures, `${mode ?? 'apres'}-${format}-${theme}.png`) });
+              await page.getByRole('tab', { name: 'Bilan' }).click();
             }
             if (mode !== 'avant') {
               const panneau = page.locator('.energie-panneau');
@@ -124,6 +128,36 @@ try {
               await onglet.focus();
               await onglet.press('ArrowRight');
               assert.equal(await page.evaluate(() => document.activeElement.dataset.vueEnergie), 'conso');
+              const periodes = panneau.getByRole('group', { name: 'Période des relevés' });
+              const mesures = await periodes.getByRole('button').evaluateAll((boutons) => boutons.map((bouton) => {
+                const { x, y, width, height } = bouton.getBoundingClientRect();
+                const texte = document.createRange();
+                texte.selectNodeContents(bouton);
+                return { x, y, width, height, lignes: texte.getClientRects().length };
+              }));
+              assert.equal(mesures.length, 4);
+              assert.ok(mesures.every(({ y }) => Math.abs(y - mesures[0].y) < 1),
+                `Les quatre périodes doivent apparaître sur une seule ligne : ${JSON.stringify(mesures)}`);
+              assert.ok(mesures.every(({ width, height }) =>
+                Math.abs(width - mesures[0].width) < 1 && width >= 44 && height >= 44));
+              assert.ok(mesures.every(({ lignes }) => lignes === 1), 'Les libellés restent sur une ligne');
+              const jour = periodes.getByRole('button', { name: 'Jour', exact: true });
+              const annee = periodes.getByRole('button', { name: 'Année', exact: true });
+              assert.equal(await periodes.locator('button[tabindex="0"]').count(), 1);
+              await jour.press('Home');
+              await jour.press('ArrowLeft');
+              assert.equal(await annee.getAttribute('aria-pressed'), 'true');
+              assert.ok(await annee.evaluate((b) => {
+                const style = getComputedStyle(b);
+                return document.activeElement === b && b.matches(':focus-visible')
+                  && style.outlineStyle === 'solid' && Number.parseFloat(style.outlineWidth) >= 2;
+              }));
+              await annee.press('ArrowRight');
+              assert.equal(await jour.getAttribute('aria-pressed'), 'true');
+              if (format !== 'bureau') {
+                await annee.tap();
+                assert.equal(await annee.getAttribute('aria-pressed'), 'true');
+              }
               for (const [nom, points] of [['Jour', 1], ['Semaine', 7], ['Mois', 30], ['Année', 12]]) {
                 const filtre = panneau.getByRole('button', { name: nom, exact: true });
                 await filtre.focus();
@@ -154,6 +188,11 @@ try {
               assert.ok(await panneau.locator('.energie-valeurs li').first().isVisible());
               await page.getByRole('tab', { name: 'Appareils', exact: true }).first().click();
               assert.match(await panneau.innerText(), /Estimation incluse/);
+              const moisAppareils = panneau.getByRole('group', { name: 'Période', exact: true })
+                .getByRole('button', { name: 'Mois', exact: true });
+              await moisAppareils.press('End');
+              assert.equal(await moisAppareils.getAttribute('aria-pressed'), 'true');
+              assert.ok(await moisAppareils.evaluate((b) => document.activeElement === b));
               assert.ok(await panneau.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
               if (format !== 'telephone' && theme === 'clair') {
                 let tentative = 0;
