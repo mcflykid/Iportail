@@ -34,7 +34,7 @@ WORKDIR /app
 
 # Vérifie le module présent dans l’image sélectionnée, sans installer de paquet.
 RUN node -e "const db = new (require('node:sqlite').DatabaseSync)(':memory:'); db.close()" \
-    && mkdir -p /donnees && chown 1000:1000 /donnees
+    && mkdir -p /donnees /docker-lecture && chown 1000:1000 /donnees /docker-lecture
 
 COPY --from=compilation-go2rtc /go2rtc-portail /usr/local/bin/go2rtc-portail
 COPY --from=compilation-go2rtc /licences-go2rtc/ /usr/share/licenses/go2rtc/
