@@ -48,6 +48,7 @@ from anycubic_cloud_api.models.auth import AnycubicAuthMode
 from apercu_impression import telecharger_apercu, url_apercu
 from archives_thermiques import ArchivesThermiques
 from camera_agora import CameraAgora
+from consignes import CIBLES, analyser, entier as entier_consigne, limites_impression, limites_repos
 from consultation_fichiers import LIMITE_OCTETS, origine_stockage, ouvrir_telechargement, url_telechargement
 from emplacement_ace import prevol_emplacement, profil_admis
 from entretien import CarnetEntretien, CarnetModifie, cumuls_entretien, fibre_chargee
@@ -69,9 +70,9 @@ from lancement_cloud import prevol, prevol_stockage
 from originaux import ArchiveOriginaux, ArchivePleine, nom_original
 from parc import ParcMachines
 from pilotage import (FICHIERS_DOSSIER_CLOUD, PHASES_PILOTABLES, identifiant, lire_details, lire_fiche_cloud, lire_stockage,
-                      modifier_stockage, transmettre_camera, transmettre_commande, transmettre_emplacement,
-                      transmettre_filament, transmettre_lancement, transmettre_lancement_stockage,
-                      transmettre_relais, transmettre_sechage,
+                      modifier_stockage, transmettre_camera, transmettre_commande, transmettre_consigne,
+                      transmettre_emplacement, transmettre_filament, transmettre_lancement,
+                      transmettre_lancement_stockage, transmettre_relais, transmettre_sechage,
                       transmettre_stockage_imprimante)
 from prevol_machine import verifier_machine_au_repos
 from releves import MODELES_KOBRA, Releves, date, chiffre, objet
@@ -178,6 +179,8 @@ class Suivi:
         self.derniers_lancements = {}
         self.derniers_reglages_ace = {}
         self.cle_reglage_ace = secrets.token_bytes(32)
+        self.dernieres_consignes = {}
+        self.cle_consigne = secrets.token_bytes(32)
         self.etat_pilotage = None
         self.travail_mqtt = None
         self.operations_filament = {}
@@ -656,6 +659,81 @@ class Suivi:
                            "luA": round(time.time() * 1000)}
             self.etat_pilotage = (debut, observation)
             return observation
+
+    def consigne_disponible(self):
+        """Renvoie (vrai, tâche) au repos ou en tâche ; rien si la machine n’est pas consignable."""
+        phase = self.releves.machine.get("statut", {}).get("valeur")
+        if not self.cible_en_ligne():
+            return None
+        if phase == "au_repos":
+            return (True, None)
+        if phase in ("en_cours", "en_pause") and identifiant(self.releves.tache):
+            return (True, self.releves.tache)
+        return None
+
+    async def lire_consigne(self, cible, valeur):
+        disponible = self.consigne_disponible()
+        if disponible is None or cible not in CIBLES or entier_consigne(valeur) is None:
+            raise ValueError("Consigne indisponible")
+        tache = disponible[1]
+        detail = objet(await self.lire_cloud_bornee(lire_details, self.cible[0]))
+        apres = self.consigne_disponible()
+        if apres is None or apres[1] != tache:
+            raise ValueError("État modifié")
+        limites = (limites_impression(objet(detail.get("project"))) if tache is not None
+                   else limites_repos(detail))
+        verdict = analyser(cible, valeur, limites)
+        if verdict != "valide":
+            return {"etat": verdict}
+        plan = {"etat": "valide", "imprimante": self.selection, "cible": cible, "valeur": valeur,
+                "tache": tache, "limite": limites[CIBLES[cible]], "luA": round(time.time() * 1000)}
+        contenu = json.dumps([cible, valeur, self.selection, tache, self.client.revision], sort_keys=True)
+        plan["preuve"] = hashlib.blake2s(contenu.encode(), key=self.cle_consigne, digest_size=16).hexdigest()
+        return plan
+
+    async def preparer_consigne(self, cible, valeur):
+        async with self.lock:
+            try:
+                return await self.lire_consigne(cible, valeur)
+            except Exception:
+                return {}
+
+    async def executer_consigne(self, ordre):
+        async with self.lock:
+            expire = ordre.get("expireA")
+            cible, valeur = ordre.get("cible"), ordre.get("valeur")
+            champs = {"action", "imprimante", "cible", "valeur", "tache", "preuve", "expireA"}
+            if (set(ordre) != champs or ordre["imprimante"] != self.selection
+                    or type(expire) is not int or not 0 < expire - time.time() * 1000 <= 60_000
+                    or cible not in CIBLES or entier_consigne(valeur) is None):
+                return "rejetee"
+            disponible = self.consigne_disponible()
+            if disponible is None or disponible[1] != ordre["tache"]:
+                return "rejetee"
+            maintenant = time.monotonic()
+            self.dernieres_consignes = {
+                cle: instant for cle, instant in self.dernieres_consignes.items() if maintenant - instant < 5
+            }
+            if self.cible[0] in self.dernieres_consignes or len(self.dernieres_consignes) >= 64:
+                return "rejetee"
+            try:
+                plan = await self.lire_consigne(cible, valeur)
+                if plan.get("preuve") != ordre["preuve"]:
+                    return "rejetee"
+                verifie = time.monotonic()
+                await self.client._cloud_request_budget.acquire()
+            except Exception:
+                return "rejetee"
+            if (self.consigne_disponible() is None or self.consigne_disponible()[1] != ordre["tache"]
+                    or time.monotonic() - verifie > 5 or time.time() * 1000 >= expire):
+                return "rejetee"
+            self.dernieres_consignes[self.cible[0]] = maintenant
+            try:
+                return await transmettre_consigne(self.entetes_pilotage(), self.cible[0], ordre["tache"],
+                                                  cible, valeur)
+            except AnycubicRateLimited as erreur:
+                self.client._cloud_request_budget.defer(erreur.retry_after)
+                return "rejetee"
 
     async def executer_commande(self, ordre):
         async with self.lock:
@@ -1688,6 +1766,8 @@ class Suivi:
         self.envois_cloud.clear()
         self.gestion_fichiers.tickets.clear()
         self.cle_reglage_ace = secrets.token_bytes(32)
+        self.cle_consigne = secrets.token_bytes(32)
+        self.dernieres_consignes.clear()
         self.cle_apercu = secrets.token_bytes(32)
         self.cache_apercu = None
         self.cle_filament = secrets.token_bytes(32)
@@ -1886,6 +1966,17 @@ async def application():
                 raise web.HTTPBadRequest()
             return web.json_response({"resultat": await suivi.executer_filament(ordre)})
 
+        async def prevol_consigne(req):
+            corps = objet(await req.json())
+            if (set(corps) != {"cible", "valeur"} or corps["cible"] not in CIBLES
+                    or entier_consigne(corps["valeur"]) is None):
+                raise web.HTTPBadRequest()
+            return web.json_response(await suivi.preparer_consigne(corps["cible"], corps["valeur"]))
+
+        async def executer_consigne(req):
+            ordre = objet(await req.json())
+            return web.json_response({"resultat": await suivi.executer_consigne(ordre)})
+
         async def preparer_modification_cloud(req):
             corps = objet(await req.json())
             session = corps.pop("session", None)
@@ -1922,6 +2013,8 @@ async def application():
         app.router.add_post("/pilotage/reglage-ace", executer_reglage_ace)
         app.router.add_post("/pilotage/prevol-filament", prevol_filament)
         app.router.add_post("/pilotage/filament", executer_filament)
+        app.router.add_post("/pilotage/prevol-consigne", prevol_consigne)
+        app.router.add_post("/pilotage/consigne", executer_consigne)
         app.router.add_post("/fichiers-cloud/gestion/preparer", preparer_modification_cloud)
         app.router.add_post("/fichiers-cloud/gestion/confirmer", confirmer_modification_cloud)
         app.router.add_post("/pilotage/journal", noter)

@@ -1,9 +1,9 @@
 import time
 import unittest
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 from anycubic.http_transport import ResolveurPublic
-from pilotage import HOTE, envoyer_une_fois
+from pilotage import HOTE, envoyer_une_fois, transmettre_consigne
 
 
 class TransportFictif(unittest.IsolatedAsyncioTestCase):
@@ -36,6 +36,40 @@ class TransportFictif(unittest.IsolatedAsyncioTestCase):
             resolveur.resolve.return_value = [*attendu, {"host": hote}]
             with self.assertRaises(OSError):
                 await filtre.resolve("cloud-universe.anycubic.com", 443)
+
+
+class TransportConsigne(unittest.IsolatedAsyncioTestCase):
+    async def test_une_seule_trame_par_cible_et_par_contexte(self):
+        accepte = AsyncMock(return_value={"code": 1, "data": {"msgid": "message-fictif"}})
+        with patch("pilotage._requete_cloud", accepte):
+            self.assertEqual(await transmettre_consigne({}, 12, None, "buse", 220), "acceptee")
+            self.assertEqual(accepte.await_args.args[0], "POST")
+            self.assertEqual(accepte.await_args.kwargs["corps"]["order_id"], "1216")
+            self.assertEqual(accepte.await_args.kwargs["corps"]["data"],
+                             {"type": 0, "target_nozzle_temp": 220, "target_hotbed_temp": 0})
+            self.assertEqual(await transmettre_consigne({}, 12, 34, "plateau", 0), "acceptee")
+            self.assertEqual(accepte.await_args.kwargs["corps"],
+                             {"order_id": 6, "printer_id": 12, "project_id": 34,
+                              "data": {"settings": {"target_hotbed_temp": 0}}})
+        for arguments in ((12, None, "autre", 220), (12, 0, "buse", 220), (12, None, "buse", True)):
+            with self.subTest(arguments=arguments), self.assertRaises(ValueError):
+                await transmettre_consigne({}, *arguments)
+        accepte.assert_awaited()
+
+
+class TestLimitesChauffe(unittest.TestCase):
+    def test_releve_expose_les_bornes_sans_valeur_inventee(self):
+        from releves import Releves
+
+        releves = Releves()
+        releves.cloud({"device_status": 1, "is_printing": 1},
+                      {"id": 12, "free_temp_limit": '{"nozzle_temp_limit":[180,320],'
+                                                    '"hotbed_temp_limit":[30,120]}'})
+        self.assertEqual(releves.public()["limites_chauffe"],
+                         {"repos": {"target_nozzle_temp": [180, 320], "target_hotbed_temp": [30, 120]},
+                          "impression": {}})
+        releves.cloud({"device_status": 1, "is_printing": 1}, {"id": 12})
+        self.assertEqual(releves.public()["limites_chauffe"], {"repos": {}, "impression": {}})
 
 
 class OrdrePause(unittest.IsolatedAsyncioTestCase):

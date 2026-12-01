@@ -7,6 +7,7 @@ import re
 from ace_telemetry import ace2_pro_telemetry
 from alertes_thermiques import AlertesThermiques
 from apercu_impression import url_apercu
+from consignes import limites_impression, limites_repos
 from etat_impression import PHASES_ACTIVES, TERMINAUX, EtatImpression
 from fiches_filament import SKU, rapprochement
 from thermique import TemperaturesRecentes
@@ -140,6 +141,7 @@ class Releves:
         self.tache_terminee = None
         self.chronologie_impression = []
         self.apercu_impression = None
+        self.limites_chauffe = {"repos": {}, "impression": {}}
 
     def noter(self, releve, source, instant, **mesures):
         for cle, valeur in mesures.items():
@@ -312,6 +314,7 @@ class Releves:
         phase = self.etat_impression.cloud(statut, reference if reference and reference > 0 else None,
                                           chiffre(projet.get("print_status")), instant)
         source = "cloud_http" if details else "cloud_catalogue"
+        self.limites_chauffe = {"repos": limites_repos(details), "impression": limites_impression(projet)}
         self.noter(self.machine, source, instant, statut=phase)
         if phase is not None or (details and statut is None):
             self.alertes_thermiques.contexte(phase, self.etat_impression.projet)
@@ -411,6 +414,7 @@ class Releves:
         ]
         return {
             "machine": machine,
+            "limites_chauffe": self.limites_chauffe,
             "temperatures_recentes": self.thermique.points(self.horloge()),
             "alertes_thermiques": self.alertes_thermiques.public(self.horloge()),
             "chronologie_impression": list(self.chronologie_impression),

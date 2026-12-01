@@ -16,6 +16,7 @@ import { creerGestionFichiers } from './gestion-fichiers.js';
 import { creerFichiersImprimante } from './fichiers-imprimante.js';
 import { creerVisionneuseCamera } from './visionneuse-camera.js';
 import { creerCatalogueFilaments } from './filaments.js';
+import { ACTION_CHAUFFE, CIBLES_CHAUFFE, consignePossible, limiteChauffe, modeChauffe, valeurChauffe } from './chauffe.js';
 import { PROFILS_ACE } from './profils-ace.js';
 import { PLAGE_PAR_DEFAUT, PLAGES_HISTORIQUE, rechercherHistorique, TAILLE_PAGE } from './historique.js';
 
@@ -72,6 +73,7 @@ const ACTIONS_RELAIS = {
     resultat: 'désactivation du remplacement automatique' },
 };
 const MODIFIER_BOBINE = 'modifier-bobine';
+const NOMS_CHAUFFE = { [ACTION_CHAUFFE]: 'Chauffe' };
 const ACTIONS_ACE = { ...ACTIONS_SECHAGE, ...ACTIONS_FILAMENT, ...ACTIONS_RELAIS,
   [MODIFIER_BOBINE]: { bouton: 'Configurer la bobine', question: 'Configurer cette bobine ?', nom: 'Configuration ACE',
     saisie: 'CONFIGURER', resultat: 'configuration de la bobine' },
@@ -198,13 +200,16 @@ function ligne(nom, mesure, formater, graphique) {
       el('strong', {}, valeur), graphique, el('small', {}, qualite(mesure))));
 }
 
-function carteMachine(mesures = {}, nom = 'Kobra S1') {
+function carteMachine(mesures = {}, nom = 'Kobra S1', reglages = []) {
+  // Une seule ligne de boutons : chaque réglage s’ouvre dans sa feuille pour garder le Résumé sur un écran.
+  const actions = reglages.filter(Boolean);
   return el('section', { classe: 'atelier3d-carte', 'aria-labelledby': 'atelier3d-kobra' },
     el('h2', { id: 'atelier3d-kobra', texte: nom }),
     el('dl', {}, ligne('Buse', mesures.buse_c, v => nombre(v, ' °C')),
       ligne('Plateau', mesures.plateau_c, v => nombre(v, ' °C')),
       mesures.consigne_buse_c && ligne('Consigne de buse', mesures.consigne_buse_c, v => nombre(v, ' °C')),
-      mesures.consigne_plateau_c && ligne('Consigne du plateau', mesures.consigne_plateau_c, v => nombre(v, ' °C'))));
+      mesures.consigne_plateau_c && ligne('Consigne du plateau', mesures.consigne_plateau_c, v => nombre(v, ' °C'))),
+    actions.length ? el('div', { classe: 'atelier3d-actions atelier3d-reglages-machine' }, ...actions) : null);
 }
 
 // Fin estimée courte pour tenir dans le bandeau : « 16:58 », « demain 00:42 », puis « 03/12 09:15 ».
@@ -466,6 +471,26 @@ export function ouvrirApp({ source, autorise }) {
       el('label', { for: emplacementConfiguration.id, texte: 'Emplacement sans RFID' }), emplacementConfiguration,
       el('label', { for: profilConfiguration.id, texte: 'Profil de la bobine' }), profilConfiguration, boutonConfiguration));
   const etatFilament = el('p', { role: 'status' });
+  const chauffe = Object.fromEntries(Object.entries(CIBLES_CHAUFFE).map(([cible, spec]) => {
+    const champ = el('input', { type: 'number', inputmode: 'numeric', step: '1', min: '0',
+      id: 'atelier3d-chauffe-' + cible, disabled: true });
+    const bouton = el('button', { type: 'button', texte: spec.bouton, 'aria-haspopup': 'dialog', disabled: true });
+    return [cible, { champ, bouton }];
+  }));
+  const retourChauffe = el('p', { role: 'status' });
+  const aideChauffe = el('p', { id: 'atelier3d-chauffe-aide', classe: 'atelier3d-chauffe-aide' });
+  // Bouton de la carte Kobra : le nom accessible complet reprend le libellé visible, l’infobulle le précise.
+  const boutonChauffe = el('button', { type: 'button', texte: 'Chauffe', 'aria-haspopup': 'dialog', hidden: true,
+    'aria-label': 'Chauffe de la buse et du plateau', title: 'Chauffe de la buse et du plateau' });
+  const terminerChauffe = el('button', { type: 'button', texte: 'Terminé' });
+  const feuilleChauffe = el('dialog', { classe: 'atelier3d-confirmation atelier3d-carte atelier3d-chauffe',
+    'aria-labelledby': 'atelier3d-chauffe-titre', 'aria-describedby': aideChauffe.id },
+  el('header', {}, el('h2', { id: 'atelier3d-chauffe-titre', texte: 'Chauffe' }), terminerChauffe), aideChauffe,
+  ...Object.entries(CIBLES_CHAUFFE).map(([cible, spec]) => el('div', { classe: 'atelier3d-choix-bobine' },
+    el('label', { for: chauffe[cible].champ.id, texte: spec.libelle + ' (°C)' }), chauffe[cible].champ,
+    chauffe[cible].bouton)),
+  retourChauffe);
+  terminerChauffe.addEventListener('click', () => feuilleChauffe.close());
   const pilotageAce = el('div', {}, el('div', { classe: 'atelier3d-actions' }, boutonSechage, boutonDecharger, boutonRelais),
     choixChargement, configurationAce, retourSechage, etatFilament);
   // La provenance de chaque mesure reste lue par les lecteurs d’écran ; ce bouton l’affiche pour tous,
@@ -637,7 +662,7 @@ export function ouvrirApp({ source, autorise }) {
   const tendances = creerTendances(RACINE, () => visible && autorise() && dernier?.imprimante, nombre, duree);
   const catalogueFilaments = creerCatalogueFilaments(() => visible && autorise(), () => charger());
   document.body.append(dialogue, confirmation, dialogueFiche, tendances.dialogue, catalogueFilaments.dialogue,
-    apercuFichier.dialogue, gestionFichiers.dialogue, camera.dialogue, entretien.dialogue);
+    apercuFichier.dialogue, gestionFichiers.dialogue, camera.dialogue, entretien.dialogue, feuilleChauffe);
 
   const vues = new Map([
     [parc.element, [boutonParc, parc.titre]], [historique, [boutonHistorique, titreHistorique]],
@@ -742,6 +767,7 @@ export function ouvrirApp({ source, autorise }) {
 
   const afficher = (machine, ace, nom, temperatures, archive, chronologie, apercu, alertes) => {
     const focusAce = pilotageAce.contains(document.activeElement) ? document.activeElement : null;
+    const focusChauffe = document.activeElement === boutonChauffe;
     const focusTendances = tendances.bouton === document.activeElement;
     const focusFilaments = document.activeElement === catalogueFilaments.bouton;
     const carteBoitiers = carteAce(ace, catalogueFilaments);
@@ -749,11 +775,12 @@ export function ouvrirApp({ source, autorise }) {
     infosBandeau.replaceChildren(...infosImpression(machine, apercu, archive).childNodes);
     zoneChronologie.replaceChildren(...[carteChronologie(chronologie)].filter(Boolean));
     zoneThermique.replaceChildren(...[carteThermique(temperatures, archive)].filter(Boolean));
-    colonneMachine.replaceChildren(...[carteMachine(machine, nom), carteVentilation(machine),
+    colonneMachine.replaceChildren(...[carteMachine(machine, nom, [boutonChauffe]), carteVentilation(machine),
       carteStatistiques(machine, dernier?.imprimante ? tendances.bouton : null)].filter(Boolean));
     zoneAce.replaceChildren(carteBoitiers);
     apercuFile.ajuster();
     if (focusAce) focusAce.focus({ preventScroll: true });
+    if (focusChauffe) boutonChauffe.focus({ preventScroll: true });
     if (focusTendances) tendances.bouton.focus({ preventScroll: true });
     if (focusFilaments) catalogueFilaments.bouton.focus({ preventScroll: true });
     afficherAlerte(machine?.erreur_machine);
@@ -1016,6 +1043,87 @@ export function ouvrirApp({ source, autorise }) {
   boutonSechage.addEventListener('click', () => void preparerReglageAce(boutonSechage, actionSechage));
   boutonRelais.addEventListener('click', () => void preparerReglageAce(boutonRelais, actionRelais));
 
+  function actualiserChauffe(resultat) {
+    boutonChauffe.hidden = resultat?.commandes_actives !== true;
+    if (boutonChauffe.hidden) {
+      retourChauffe.textContent = '';
+      if (feuilleChauffe.open) feuilleChauffe.close();
+      return;
+    }
+    const mode = modeChauffe(resultat);
+    aideChauffe.textContent = mode === 'impression'
+      ? 'Une cible par commande, dans les limites annoncées du projet en cours.'
+      : mode === 'repos'
+        ? 'Une cible par commande, dans les limites annoncées par l’imprimante au repos.'
+        : 'Chauffe indisponible : sélectionnez une imprimante en ligne dont l’état est frais.';
+    for (const [cible, { champ, bouton }] of Object.entries(chauffe)) {
+      const limite = mode ? limiteChauffe(resultat, cible) : null;
+      champ.disabled = !limite;
+      bouton.disabled = !consignePossible(resultat, cible, valeurChauffe(champ.value));
+      if (!limite) {
+        champ.removeAttribute('min');
+        champ.removeAttribute('max');
+        champ.placeholder = 'Limite inconnue';
+        continue;
+      }
+      champ.placeholder = '';
+      champ.min = String(limite[0]);
+      champ.max = String(limite[1]);
+    }
+  }
+
+  for (const [cible, { champ, bouton }] of Object.entries(chauffe)) {
+    champ.addEventListener('input', () => {
+      if (!boutonChauffe.hidden) actualiserChauffe(dernier);
+    });
+    bouton.addEventListener('click', () => void preparerChauffe(cible));
+  }
+  boutonChauffe.addEventListener('click', () => {
+    if (boutonChauffe.hidden || feuilleChauffe.open || confirmation.open || !visible || !autorise()) return;
+    retourChauffe.textContent = '';
+    actualiserChauffe(dernier);
+    feuilleChauffe.showModal();
+  });
+
+  async function preparerChauffe(cible) {
+    const spec = CIBLES_CHAUFFE[cible];
+    const valeur = valeurChauffe(chauffe[cible].champ.value);
+    if (!spec || operationEnCours || confirmation.open || !visible || !autorise() || suivi.hidden ||
+        !consignePossible(dernier, cible, valeur)) return;
+    const imprimante = dernier.imprimante;
+    const mode = modeChauffe(dernier);
+    indiquerOperation(true);
+    retourChauffe.textContent = 'Vérification des limites annoncées…';
+    const r = await api('prive/atelier3d/commandes/chauffer/preparer',
+      { method: 'POST', corps: { reference: { cible, valeur } } });
+    indiquerOperation(false);
+    if (!visible || !autorise() || suivi.hidden) return;
+    const plan = r.donnees;
+    if (!r.ok || plan?.imprimante !== imprimante || dernier?.imprimante !== imprimante ||
+        modeChauffe(dernier) !== mode || !consignePossible(dernier, cible, valeur) ||
+        !/^[a-f0-9]{32}$/.test(plan.jeton ?? '')) {
+      retourChauffe.textContent = 'Chauffe indisponible. Actualisez le suivi ou vérifiez les limites annoncées.';
+      return;
+    }
+    retourChauffe.textContent = '';
+    ticketCommande = { jeton: plan.jeton, imprimante, action: ACTION_CHAUFFE, cible, valeur, mode };
+    titreConfirmation.textContent = 'Préchauffer ?';
+    nomCommande.textContent = (dernier.imprimantes?.find(machine => machine.id === imprimante)?.nom ?? 'Kobra S1') +
+      ' · ' + spec.libelle + ' · ' + nombre(valeur, ' °C') +
+      (mode === 'impression' ? ' pendant l’impression' : ' au repos');
+    etapeArret.hidden = false;
+    etapeLancement.hidden = true;
+    saisieAttendue = 'CHAUFFER';
+    libelleSaisie.textContent = 'Saisissez « CHAUFFER » pour envoyer la consigne.';
+    saisieArret.value = '';
+    confirmer.textContent = 'Préchauffer';
+    confirmer.classList.remove('atelier3d-arret');
+    confirmer.disabled = true;
+    feuilleChauffe.close();
+    boutonChauffe.focus({ preventScroll: true });
+    confirmation.showModal();
+  }
+
   async function preparerReglageAce(bouton, actionActuelle) {
     const action = actionActuelle(dernier);
     if (!action || operationEnCours || confirmation.open || !visible || !autorise() || suivi.hidden) return;
@@ -1210,6 +1318,7 @@ export function ouvrirApp({ source, autorise }) {
     if (relais) boutonRelais.textContent = ACTIONS_RELAIS[relais].bouton;
     actualiserFilament(resultat);
     actualiserConfiguration(resultat);
+    actualiserChauffe(resultat);
     if (commandes.hidden) retourSechage.hidden = true;
     if (!confirmation.open || !ticketCommande) return;
     const { action, imprimante } = ticketCommande;
@@ -1218,6 +1327,8 @@ export function ouvrirApp({ source, autorise }) {
       : Object.hasOwn(ACTIONS_RELAIS, action) ? action === relais
       : action === MODIFIER_BOBINE ? emplacementsModifiables(resultat).some(bobine => bobine.numero === ticketCommande.emplacement)
       : Object.hasOwn(ACTIONS_FILAMENT, action) ? bobinePilotable(resultat, action, ticketCommande.emplacement)
+      : action === ACTION_CHAUFFE ? modeChauffe(resultat) === ticketCommande.mode &&
+        consignePossible(resultat, ticketCommande.cible, ticketCommande.valeur)
       : !boutonsCommande[action].hidden;
     if (commandes.hidden || !disponible || imprimante !== resultat?.imprimante) confirmation.close('annuler');
   }
@@ -1228,19 +1339,22 @@ export function ouvrirApp({ source, autorise }) {
     if (!journal.open || !visible || !autorise()) return;
     const lignes = r.ok && Array.isArray(r.donnees?.journal) ? r.donnees.journal.filter(ligne =>
       (Object.hasOwn(NOMS_LANCEMENT, ligne.action) || Object.hasOwn(ACTIONS_IMPRESSION, ligne.action) || Object.hasOwn(ACTIONS_ACE, ligne.action) ||
-        Object.hasOwn(GESTIONS_FICHIER, ligne.action) || Object.hasOwn(ACTIONS_CAMERA, ligne.action)) &&
+        Object.hasOwn(GESTIONS_FICHIER, ligne.action) || Object.hasOwn(ACTIONS_CAMERA, ligne.action) ||
+        Object.hasOwn(NOMS_CHAUFFE, ligne.action)) &&
       Object.hasOwn(RESULTATS_COMMANDES, ligne.resultat) &&
       Number.isSafeInteger(ligne.date) && ligne.date >= 0 && ligne.date <= 9_999_999_999_999) : [];
     etatJournal.textContent = !r.ok ? 'Journal indisponible.' : lignes.length ? '' : 'Aucune commande enregistrée.';
     listeCommandes.replaceChildren(...lignes.map(ligne => el('li', {},
-      el('span', { texte: (NOMS_LANCEMENT[ligne.action] ?? (ACTIONS_IMPRESSION[ligne.action] ?? ACTIONS_ACE[ligne.action])?.nom ?? GESTIONS_FICHIER[ligne.action] ?? ACTIONS_CAMERA[ligne.action]) +
+      el('span', { texte: (NOMS_LANCEMENT[ligne.action] ?? (ACTIONS_IMPRESSION[ligne.action] ?? ACTIONS_ACE[ligne.action])?.nom ??
+        GESTIONS_FICHIER[ligne.action] ?? NOMS_CHAUFFE[ligne.action] ?? ACTIONS_CAMERA[ligne.action]) +
         ' · ' + RESULTATS_COMMANDES[ligne.resultat] }), horodatage(new Date(ligne.date).toISOString()))));
   }
   journal.addEventListener('toggle', () => void chargerJournal());
 
   function indiquerOperation(active) {
     operationEnCours = active;
-    for (const bouton of [...Object.values(boutonsCommande), boutonSechage, boutonCharger, boutonDecharger, boutonRelais, boutonConfiguration]) {
+    for (const bouton of [...Object.values(boutonsCommande), boutonSechage, boutonCharger, boutonDecharger, boutonRelais, boutonConfiguration,
+      ...Object.values(chauffe).map(({ bouton }) => bouton)]) {
       if (active) bouton.setAttribute('aria-disabled', 'true');
       else bouton.removeAttribute('aria-disabled');
     }
@@ -1286,8 +1400,11 @@ export function ouvrirApp({ source, autorise }) {
     saisieArret.value = '';
     if (choix !== 'confirmer' || !ticket || !visible || !autorise() || ticket.imprimante !== dernier?.imprimante) return;
     const ace = Object.hasOwn(ACTIONS_ACE, ticket.action) ? ACTIONS_ACE[ticket.action] : null;
+    const estChauffe = ticket.action === ACTION_CHAUFFE;
     if (ticket.action === 'arreter' && saisie !== 'ARRÊTER') return;
     if (ace && (saisie !== ace.saisie || suivi.hidden)) return;
+    if (estChauffe && (saisie !== 'CHAUFFER' || suivi.hidden || modeChauffe(dernier) !== ticket.mode ||
+        !consignePossible(dernier, ticket.cible, ticket.valeur))) return;
     if (Object.hasOwn(ACTIONS_SECHAGE, ticket.action) && actionSechage(dernier) !== ticket.action) return;
     if (Object.hasOwn(ACTIONS_RELAIS, ticket.action) && actionRelais(dernier) !== ticket.action) return;
     if (Object.hasOwn(ACTIONS_FILAMENT, ticket.action) && !bobinePilotable(dernier, ticket.action, ticket.emplacement)) return;
@@ -1295,20 +1412,24 @@ export function ouvrirApp({ source, autorise }) {
     const lancement = Object.hasOwn(SOURCES_LANCEMENT, ticket.action);
     if (lancement && (!plateauDegage.checked || !ticket.contexteActif() || !lancementPossible(dernier) ||
         (ticket.saisieRequise && saisie !== 'PLATEAU DÉGAGÉ'))) return;
-    const retour = ticket.action === 'reimprimer' ? etatFiche : lancement ? retourLancement : ace ? retourSechage : retourCommande;
+    const retour = ticket.action === 'reimprimer' ? etatFiche : lancement ? retourLancement : ace ? retourSechage
+      : estChauffe ? retourChauffe : retourCommande;
+    // Le résultat de la chauffe s’affiche dans sa feuille : la carte Kobra garde une seule ligne de boutons.
+    if (estChauffe && !feuilleChauffe.open && !boutonChauffe.hidden) feuilleChauffe.showModal();
     indiquerOperation(true);
     retour.textContent = 'Envoi de la demande…';
     const corps = { jeton: ticket.jeton };
-    if (ticket.action === 'arreter' || ace) corps.saisie = saisie;
+    if (ticket.action === 'arreter' || ace || estChauffe) corps.saisie = saisie;
     if (lancement) corps.saisie = ticket.saisieRequise ? saisie : 'PLATEAU DÉGAGÉ';
     const r = await api('prive/atelier3d/commandes/confirmer', { method: 'POST', corps });
     indiquerOperation(false);
     if (!visible || !autorise()) return;
     if (ticket.action === 'lancer-file-attente' && r.donnees?.resultat === 'acceptee_retrait_incomplet') {
       retour.textContent = 'Demande reçue par Anycubic. Le retrait de la file a échoué.';
-    } else if (r.donnees?.resultat === 'acceptee') retour.textContent = 'Demande de ' + (ace?.resultat ?? {
-      pause: 'pause', reprise: 'reprise', arreter: 'fin d’impression', reimprimer: 'réimpression',
-    }[ticket.action] ?? 'lancement') + ' reçue par Anycubic.';
+    } else if (r.donnees?.resultat === 'acceptee') retour.textContent = 'Demande de ' + (ace?.resultat
+      ?? (estChauffe ? 'chauffe' : {
+        pause: 'pause', reprise: 'reprise', arreter: 'fin d’impression', reimprimer: 'réimpression',
+      }[ticket.action]) ?? 'lancement') + ' reçue par Anycubic.';
     else if (r.donnees?.resultat === 'rejetee' || r.donnees?.erreur === 'journal_indisponible' || r.statut === 409) {
       retour.textContent = 'Commande non envoyée.';
     }
@@ -1642,6 +1763,7 @@ export function ouvrirApp({ source, autorise }) {
       if (selectionChangee) {
         tendances.fermer();
         entretien.fermer();
+        if (feuilleChauffe.open) feuilleChauffe.close();
         fermerDetail();
         reinitialiserRecherche();
         void chargerHistorique(1);
@@ -1736,6 +1858,7 @@ export function ouvrirApp({ source, autorise }) {
         if (confirmation.open) confirmation.close('annuler');
         catalogueFilaments.fermer();
         entretien.fermer();
+        if (feuilleChauffe.open) feuilleChauffe.close();
         apercuFichier.fermer();
         gestionFichiers.fermer();
         tendances.fermer();
@@ -1770,6 +1893,7 @@ export function ouvrirApp({ source, autorise }) {
     catalogueFilaments.dialogue.remove();
     entretien.fermer();
     entretien.dialogue.remove();
+    feuilleChauffe.remove();
     apercuFichier.fermer();
     apercuFichier.dialogue.remove();
     gestionFichiers.fermer();

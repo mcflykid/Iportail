@@ -7,6 +7,7 @@ import aiohttp
 from anycubic.http_transport import AnycubicHTTPUnauthorized, AnycubicRateLimited, ResolveurPublic
 from anycubic_cloud_api.const.api_endpoints import API_ENDPOINT
 from anycubic_cloud_api.models.http import AnycubicAPIEndpoint, HTTP_METHODS
+from consignes import enveloppe_impression, enveloppe_repos
 from emplacement_ace import profil_admis
 from filament_ace import ORDRES_FILAMENT, emplacement_admis
 from relais_ace import ETATS_AVANT_RELAIS
@@ -221,6 +222,14 @@ async def envoyer_filament(transmettre, action, imprimante, emplacement):
         "order_id": 1208, "printer_id": imprimante, "project_id": 0, "ams_info": None, "settings": None,
         "data": {"multi_color_box": [{"id": 0, "feed_status": trajet}]},
     })
+
+
+async def transmettre_consigne(en_tetes, imprimante, tache, cible, valeur):
+    async def transport(corps):
+        return await _requete_cloud("POST", API_ENDPOINT.send_order, en_tetes, corps=corps)
+    corps = (enveloppe_repos(imprimante, cible, valeur) if tache is None
+             else enveloppe_impression(imprimante, tache, cible, valeur))
+    return await envoyer_valider(transport, corps)
 
 
 async def transmettre_camera(en_tetes, action, imprimante):
