@@ -66,3 +66,11 @@ test('les deux consoles se distinguent en niveaux de gris et gardent un texte bl
   }
   assert.match(ps, /\.ps-fenetre \.app-source-barre \{[^}]*min-height: var\(--entete-app\)/);
 });
+
+test('« Réessayer » de PlayStation est un bouton plein lisible, plus fort que le style commun des apps sources', () => {
+  // `.app-source-fenetre button` (0,1,1) impose un fond transparent : la règle du bouton doit l’emporter (0,2,0).
+  assert.match(ps, /\.ps-fenetre \.ps-bouton \{[^}]*background:\s*var\(--accent-plein\);[^}]*color:\s*var\(--sur-accent-plein\);/);
+  assert.doesNotMatch(ps, /body\.sombre \.ps-bouton/, 'plus de texte sombre forcé sur le bouton');
+  // L’initiale blanche de l’avatar reprend le dégradé du bandeau, vérifié à 4,5:1 aux deux extrémités.
+  assert.match(ps, /\.ps-avatar \{[^}]*background:\s*linear-gradient\(135deg,\s*var\(--ps-hero-a\),\s*var\(--ps-hero-b\)\)/);
+});

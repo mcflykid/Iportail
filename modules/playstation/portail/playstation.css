@@ -76,7 +76,7 @@ body.sombre .ps-fenetre {
 
 .ps-avatar {
   position:relative; display:grid; place-items:center; overflow:hidden; border-radius:50%;
-  width:44px; height:44px; flex:none; background:linear-gradient(135deg,#1c4fbf,#59a0ff); color:#fff; font-weight:700;
+  width:44px; height:44px; flex:none; background:linear-gradient(135deg, var(--ps-hero-a), var(--ps-hero-b)); color:#fff; font-weight:700;
 }
 .ps-avatar-grand { width:72px; height:72px; font-size:30px; border:3px solid #ffffff66; }
 .ps-avatar svg { width:60%; height:60%; fill:none; stroke:#fff; stroke-width:1.8; stroke-linecap:round; }
@@ -140,8 +140,8 @@ body.sombre .ps-fenetre {
 .ps-message { margin:auto; text-align:center; max-width:42ch; display:grid; gap:10px; justify-items:center; }
 .ps-message h2 { font-size:24px; }
 .ps-message p { margin:0; color:var(--app-secondaire); }
-.ps-bouton { background:var(--app-accent); color:#fff; border-radius:12px; padding:0 22px; font-weight:600; }
-body.sombre .ps-bouton { color:#0b1226; }
+/* Bouton plein (« Réessayer ») : paire du socle, plus forte que le fond transparent des boutons des apps sources. */
+.ps-fenetre .ps-bouton { background: var(--accent-plein); color: var(--sur-accent-plein); border-radius:12px; padding:0 22px; font-weight:600; }
 
 @container ps-app (max-width:640px) {
   .ps-profil { grid-template-columns:auto minmax(0,1fr); padding:16px; }
