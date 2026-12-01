@@ -65,7 +65,7 @@ try {
             await chargement(page, '.bibliotheque .tuile-generee .image-systeme', suffixe);
             await page.locator('#pages').evaluate(p => { p.scrollLeft = 0; });
             const ouverture = page.locator('#ouvrir-recherche');
-            if (touch) await ouverture.tap(); else { await ouverture.focus(); await ouverture.click(); }
+            if (touch) await ouverture.tap(); else { await ouverture.focus(); await page.keyboard.press('/'); }
             const recherche = page.getByRole('dialog', { name: 'Recherche rapide' });
             await recherche.locator('input').fill('Guide');
             await chargement(page, '.recherche-resultats [data-icone-systeme="guide"]', 'guide' + suffixe);
