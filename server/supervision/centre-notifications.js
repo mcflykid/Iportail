@@ -288,7 +288,11 @@ export function ecartBilansValide(matin, soir) {
   return Math.min(ecart, 1440 - ecart) >= 60;
 }
 const PARIS = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-const RETENTION = 30 * 86_400_000;
+// Historique de 7 jours exactement (décision du propriétaire, 1er décembre 2026) ; plafond disque contre un incident bavard.
+export const RETENTION_CENTRE = 7 * 86_400_000;
+export const PLAFOND_CENTRE = 10_000;
+const RETENTION = RETENTION_CENTRE;
+const TYPES_SECURITE = JSON.stringify(SOURCES_NOTIFICATIONS.securite.types);
 const reglageDefaut = { autoriser: true, banniere: true, pastille: true, discord: null, alias: null, regroupement: 'auto', gravite: 'info' };
 
 export function decrireSourcesNotifications(typesDisponibles) {
@@ -463,36 +467,45 @@ export function creerCentreNotifications(db) {
   db.exec(`CREATE TABLE IF NOT EXISTS centre_notifications (
     id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT NOT NULL, variante TEXT NOT NULL,
     gravite TEXT NOT NULL, date INTEGER NOT NULL, banniere INTEGER NOT NULL, lu INTEGER NOT NULL DEFAULT 0, nom_appareil TEXT
-  ) STRICT;
-  CREATE TRIGGER IF NOT EXISTS centre_notifications_borner AFTER INSERT ON centre_notifications
-  BEGIN
-    DELETE FROM centre_notifications WHERE id IN (
-      SELECT id FROM centre_notifications ORDER BY date DESC, id DESC LIMIT -1 OFFSET 200
-    );
-  END`);
+  ) STRICT`);
   const colonnes = new Set(db.prepare('PRAGMA table_info(centre_notifications)').all().map(({ name }) => name));
   if (!colonnes.has('nom_appareil')) {
     db.exec('ALTER TABLE centre_notifications ADD COLUMN nom_appareil TEXT');
   }
   if (!colonnes.has('incident')) db.exec('ALTER TABLE centre_notifications ADD COLUMN incident INTEGER');
+  // Entrée coupée dans Réglages : gardée dans l’historique, absente du volet, des bannières et des pastilles.
+  if (!colonnes.has('masquee')) db.exec('ALTER TABLE centre_notifications ADD COLUMN masquee INTEGER NOT NULL DEFAULT 0');
+  db.exec('CREATE INDEX IF NOT EXISTS centre_notifications_date ON centre_notifications (date, id)');
+  // L’ancien déclencheur coupait à 200 lignes : il est remplacé par le plafond disque.
+  const declencheur = db.prepare("SELECT sql FROM sqlite_master WHERE type='trigger' AND name='centre_notifications_borner'").get()?.sql ?? '';
+  if (!declencheur.includes('OFFSET ' + PLAFOND_CENTRE)) {
+    db.exec(`DROP TRIGGER IF EXISTS centre_notifications_borner;
+    CREATE TRIGGER centre_notifications_borner AFTER INSERT ON centre_notifications
+    BEGIN
+      DELETE FROM centre_notifications WHERE id IN (
+        SELECT id FROM centre_notifications ORDER BY date DESC, id DESC LIMIT -1 OFFSET ${PLAFOND_CENTRE}
+      );
+    END`);
+  }
   const incidentValide = (type, id) => type.startsWith('service-') && Number.isSafeInteger(id) && id > 0;
   const vif = db.prepare('DELETE FROM centre_notifications WHERE date <= ?');
-  const ajouter = db.prepare('INSERT INTO centre_notifications (type, variante, gravite, date, banniere, nom_appareil, incident) VALUES (?, ?, ?, ?, ?, ?, ?)');
-  const liste = db.prepare('SELECT * FROM centre_notifications ORDER BY date DESC, id DESC LIMIT 200');
+  const ajouter = db.prepare('INSERT INTO centre_notifications (type, variante, gravite, date, banniere, nom_appareil, incident, masquee) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+  const liste = db.prepare('SELECT * FROM centre_notifications WHERE masquee=0 ORDER BY date DESC, id DESC LIMIT 200');
   const marquer = db.prepare('UPDATE centre_notifications SET lu=1 WHERE id=?');
-  const effacer = db.prepare('DELETE FROM centre_notifications WHERE id<=?');
-  const effacerSelection = db.prepare('DELETE FROM centre_notifications WHERE id IN (SELECT value FROM json_each(?))');
+  // Les alertes de sécurité ne partent qu’avec la purge des 7 jours, jamais par un effacement manuel.
+  const effacer = db.prepare('DELETE FROM centre_notifications WHERE id<=? AND type NOT IN (SELECT value FROM json_each(?))');
+  const effacerSelection = db.prepare('DELETE FROM centre_notifications WHERE id IN (SELECT value FROM json_each(?)) AND type NOT IN (SELECT value FROM json_each(?))');
   const purger = (date) => vif.run(date - RETENTION);
   return {
     purger,
-    ajouter({ type, variante, gravite, date, banniere, nomAppareil = null, detail = null, incident }) {
+    ajouter({ type, variante, gravite, date, banniere, nomAppareil = null, detail = null, incident, masquee = false }) {
       if (!Object.hasOwn(TYPES, type) || !varianteValide(type, variante) || !GRAVITES.includes(gravite) ||
         !Number.isSafeInteger(date) || date < 0) return null;
       purger(date);
       // nom_appareil : nom réseau d’un nouvel appareil, ou détail validé d’une notification précise (conteneur, baie, nombre…).
       const precision = type === 'nouvel-appareil' ? nomAppareil : detailNotification(type, variante, detail);
       const { lastInsertRowid } = ajouter.run(type, variante, gravite, date, Number(banniere === true), precision,
-        incidentValide(type, incident) ? incident : null);
+        incidentValide(type, incident) ? incident : null, Number(masquee === true));
       return Number(lastInsertRowid);
     },
     lire(date) {
@@ -507,7 +520,7 @@ export function creerCentreNotifications(db) {
       });
     },
     marquer: (id) => marquer.run(id),
-    effacer: (id) => effacer.run(id),
-    effacerSelection: (ids) => effacerSelection.run(JSON.stringify(ids)),
+    effacer: (id) => effacer.run(id, TYPES_SECURITE),
+    effacerSelection: (ids) => effacerSelection.run(JSON.stringify(ids), TYPES_SECURITE),
   };
 }

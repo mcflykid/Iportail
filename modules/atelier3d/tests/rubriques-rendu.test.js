@@ -1,0 +1,114 @@
+// Rubriques de l’Atelier 3D sur un écran (issue #438, étape 4) : Parc, Historique et Réglages tiennent
+// sans défilement sur iPad et sur bureau, en clair et en sombre, avec des pages pleines (20 fiches).
+// Le téléphone peut défiler, sans débordement horizontal. Données fictives, aucune écriture.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { setTimeout as pause } from 'node:timers/promises';
+import { creerApplication } from '../../../test/serveur-fixture.mjs';
+import { ouvrirChromium, trouverChromium } from '../../../outils/banc/chromium.mjs';
+import { etatResume } from './donnees-resume.mjs';
+const chromium = await trouverChromium();
+// Colonnes attendues pour les fiches et les fichiers (une page Cloud de vingt éléments).
+const COLONNES = { 'ipad-paysage': 4, 'ipad-portrait': 3, bureau: 4, telephone: 1 };
+const RUBRIQUES = [['parc', 'Parc'], ['historique', 'Historique'], ['fichiers', 'Fichiers'], ['reglages', 'Réglages']];
+const BASE = '/admin/api/prive/atelier3d/';
+const ref = (i) => (i.toString(16).padStart(2, '0')).repeat(16);
+const maintenant = Date.now();
+const iso = (h) => new Date(maintenant - h * 3600_000).toISOString();
+const NOMS = ['Support de casque', 'Boîte à vis', 'Clip de câble ×8', 'Pied de lampe', 'Crochet mural ×4', 'Cube de calibration', 'Porte-bobine', 'Engrenage 42 dents', 'Charnière', 'Coque de télécommande'];
+const IMPRESSIONS = Array.from({ length: 20 }, (_, i) => ({ nom: NOMS[i % 10] + (i >= 10 ? ' v2' : '') + '.gcode',
+  etat: ['terminee', 'terminee', 'arretee', 'echec'][i % 4], depart: iso(i * 7 + 2), minutes: 30 + i * 11, reference: ref(i + 1) }));
+const FICHIERS = Array.from({ length: 20 }, (_, i) => ({ reference: ref(i + 40), nom: NOMS[i % 10] + (i >= 10 ? ' (PETG)' : '') + '.gcode',
+  octets: 120_000 + i * 53_000, gcode_associe: true, apercu: i % 3 === 0, telechargeable: true, ajoute_le: iso(i * 5) }));
+test('les rubriques de l’Atelier 3D tiennent sur un écran en tablette et sur bureau', { skip: !chromium }, async (t) => {
+  const dossier = await mkdtemp(join(tmpdir(), 'atelier3d-rubriques-'));
+  const app = creerApplication({ dossierDonnees: dossier, role: 'prive', env: { SUPERVISION_ACTIVE: '0' }, journal() {} });
+  const [servir] = app.admin.listeners('request');
+  app.admin.off('request', servir);
+  app.admin.on('request', (req, res) => {
+    if (!req.url.startsWith(BASE)) return servir(req, res);
+    const json = (s, c) => { res.writeHead(s, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(c)); };
+    if (!app.auth.session(req) || req.method !== 'GET') return json(403, {});
+    const chemin = req.url.slice(BASE.length).split('?')[0];
+    const etat = etatResume();
+    etat.parc = { etat: 'disponible', total: 3, imprimantes: [
+      { id: 'a'.repeat(32), nom: 'Kobra S1 · Atelier', etat: 'en_ligne', activite: 'impression', horodatage: iso(0) },
+      { id: 'b'.repeat(32), nom: 'Kobra S1 · Garage', etat: 'hors_ligne', incident: true, horodatage: iso(3) },
+      { id: 'c'.repeat(32), nom: 'Kobra 3 · Bureau', etat: 'en_ligne', activite: 'repos', horodatage: iso(0) }],
+      evenements: [{ id: 'b'.repeat(32), type: 'hors_ligne', horodatage: iso(3) }, { id: 'c'.repeat(32), type: 'en_ligne', horodatage: iso(5) }] };
+    etat.imprimantes = etat.parc.imprimantes.map(({ id, nom }) => ({ id, nom }));
+    if (chemin === 'etat') return json(200, etat);
+    if (chemin === 'certificats') return json(200, { installee_le: iso(24), en_cours: false });
+    if (chemin === 'commandes/journal') return json(200, { journal: [] });
+    if (chemin === 'file-attente') return json(200, { imprimante: 'a'.repeat(32), entrees: [] });
+    if (chemin === 'historique') return json(200, { etat: 'disponible', suite: true, impressions: IMPRESSIONS });
+    if (chemin === 'fichiers-cloud') return json(200, { etat: 'disponible', suite: true, quota: { utilise: 2_400_000_000, total: 8_000_000_000 },
+      dossiers: [{ reference: ref(90), parent: 'racine', nom: 'Projets' }, { reference: ref(91), parent: 'racine', nom: 'Pièces de rechange' }], fichiers: FICHIERS });
+    if (chemin.startsWith('entretien')) return json(200, { imprimante: 'a'.repeat(32), taches: [] });
+    return json(404, {});
+  });
+  await new Promise((ok) => app.admin.listen(0, '127.0.0.1', ok));
+  let navigateur;
+  t.after(async () => { await navigateur?.fermer(); await app.arreterModules?.(); await new Promise((ok) => { app.admin.close(ok); app.admin.closeAllConnections(); }); await rm(dossier, { recursive: true, force: true }); });
+  const origine = 'http://127.0.0.1:' + app.admin.address().port;
+  navigateur = await ouvrirChromium(chromium, join(dossier, 'chromium'), origine);
+  const { appeler, evaluer } = navigateur;
+  const session = app.auth.creerSession();
+  await appeler('Network.setCookie', { name: app.auth.nomCookie, value: session.jeton, url: origine, httpOnly: true });
+  const attendre = async (e, q) => { for (let i = 0; i < 200; i++) { if (await evaluer(e)) return; await pause(40); } assert.fail('absent : ' + q); };
+  const captures = process.env.ATELIER3D_CAPTURES; if (captures) await mkdir(captures, { recursive: true });
+  for (const [format, width, height] of [['ipad-paysage', 1194, 834], ['ipad-portrait', 834, 1194], ['bureau', 1440, 900], ['telephone', 390, 844]]) {
+    await appeler('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 });
+    await appeler('Page.navigate', { url: origine + '/' });
+    await attendre("document.readyState === 'complete' && document.body?.classList.contains('pret') && document.body.classList.contains('session-ouverte')", 'portail');
+    await evaluer("dispatchEvent(new CustomEvent('ouvrir-app-systeme', { detail: { id: 'atelier3d' } }))");
+    await attendre("document.querySelector('.atelier3d-grille')?.getAttribute('aria-busy') === 'false'", 'résumé');
+    for (const sombre of [false, true]) for (const [nom, bouton] of RUBRIQUES) {
+      const cas = `${nom} ${format} ${sombre ? 'sombre' : 'clair'}`;
+      await evaluer(`document.body.classList.toggle('sombre', ${sombre})`);
+      await evaluer(`(() => { const r = document.querySelector('.atelier3d-entete'); const b = [...r.querySelectorAll('button')].find((x) => x.textContent === ${JSON.stringify(bouton)} && !x.hidden) ?? [...r.querySelectorAll('button')].find((x) => x.textContent === 'Retour au résumé'); b?.click(); })()`);
+      await pause(150);
+      await evaluer(`(() => { const r = document.querySelector('.atelier3d-entete'); [...r.querySelectorAll('button')].find((x) => x.textContent === ${JSON.stringify(bouton)} && !x.hidden)?.click(); })()`);
+      await pause(700);
+      const m = await evaluer(`(() => {
+        const c = document.querySelector('.atelier3d-contenu');
+        const vue = document.querySelector(${JSON.stringify('#atelier3d-' + nom)});
+        const fiches = [...document.querySelectorAll('#atelier3d-historique > .atelier3d-impressions > li')];
+        const cartes = [...document.querySelectorAll('#atelier3d-fichiers .atelier3d-liste-fichiers > li')];
+        const actions = cartes.flatMap((li) => [...li.querySelectorAll('.atelier3d-actions-fichier > :is(button, a)')]);
+        return { v: c.scrollHeight - c.clientHeight, h: c.scrollWidth - c.clientWidth, affichee: !!vue && !vue.hidden,
+          fiches: fiches.length, colonnes: new Set(fiches.map((li) => Math.round(li.getBoundingClientRect().x))).size,
+          cartes: cartes.length, colonnesFichiers: new Set(cartes.map((li) => Math.round(li.getBoundingClientRect().x))).size,
+          actions: actions.length, ciblesPetites: actions.filter((a) => a.offsetWidth < 44 || a.offsetHeight < 44).length,
+          sansInfobulle: actions.filter((a) => !a.title || !a.getAttribute('aria-label')).length,
+          // Noms tronqués : l’infobulle reprend le nom entier (fiches d’historique et fichiers).
+          nomsSansTitre: [...document.querySelectorAll('#atelier3d-historique .atelier3d-ouvrir-fiche, #atelier3d-fichiers .atelier3d-selection-fichier strong')]
+            .filter((n) => n.offsetParent && n.title !== n.textContent).length };
+      })()`);
+      if (captures) {
+        const { data } = await appeler('Page.captureScreenshot', { format: 'png' });
+        await writeFile(join(captures, `${format}-${nom}-${sombre ? 'sombre' : 'clair'}.png`), Buffer.from(data, 'base64'));
+      }
+      assert.ok(m.affichee, `rubrique affichée (${cas})`);
+      assert.ok(m.h <= 1, `aucun débordement horizontal (${cas})`);
+      if (format !== 'telephone') assert.ok(m.v <= 1, `aucun défilement vertical, ${m.v} px de trop (${cas})`);
+      if (nom === 'fichiers') {
+        assert.equal(m.cartes, 20, `vingt fichiers (${cas})`);
+        assert.equal(m.colonnesFichiers, COLONNES[format], `fichiers sur ${COLONNES[format]} colonnes (${cas})`);
+        assert.equal(m.nomsSansTitre, 0, `noms de fichiers en infobulle (${cas})`);
+        assert.ok(m.actions >= 80, `actions de chaque fichier présentes (${cas}) : ${m.actions}`);
+        assert.equal(m.ciblesPetites, 0, `actions de 44 × 44 px au moins (${cas})`);
+        assert.equal(m.sansInfobulle, 0, `chaque action garde son nom et son infobulle (${cas})`);
+      }
+      if (nom === 'historique') {
+        assert.equal(m.fiches, 20, `vingt fiches (${cas})`);
+        assert.equal(m.colonnes, COLONNES[format], `fiches sur ${COLONNES[format]} colonnes (${cas})`);
+        assert.equal(m.nomsSansTitre, 0, `noms des fiches en infobulle (${cas})`);
+      }
+    }
+  }
+  assert.deepEqual([...navigateur.erreurs], [], 'aucune erreur dans la page');
+});

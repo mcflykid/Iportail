@@ -8,6 +8,7 @@ const MATERIAUX = { laiton: 'Laiton', acier_trempe: 'Acier trempé', autre: 'Aut
 const SURFACES = { pei_texture: 'PEI texturée', pei_lisse: 'PEI lisse', autre: 'Autre surface' };
 const DATE = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeZone: 'UTC' });
 const NOMBRE = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
+const HEURES_MAX = 100_000;
 const SOURCE = 'https://wiki.anycubic.com/en/fdm-3d-printer/kobra-s1-combo/maintenance-recommendations';
 let prochainChamp = 0;
 const GUIDE = {
@@ -174,15 +175,16 @@ export function creerEntretien(lireCible, autorise) {
 
   function noter(rappel, retour) {
     const courant = vue.cumuls.heures;
-    const compteur = rappel.unite === 'heures' ? champ('Compteur à l’intervention, en heures',
-      { type: 'number', min: 0, max: courant, step: 'any', required: true }, Math.floor(courant * 100) / 100) : null;
+    const proposition = Number.isFinite(courant) ? Math.floor(courant * 100) / 100 : null;
+    const compteur = rappel.unite === 'heures' ? champ('Compteur à l’intervention, en heures (facultatif)',
+      { type: 'number', min: 0, max: courant ?? HEURES_MAX, step: 'any' }, proposition) : null;
     const note = el('textarea', { maxlength: 500, rows: 3 });
     const buse = rappel.id === 'buse-remplacement' && vue.buse ? el('input', { type: 'checkbox' }) : null;
     formulaire('Noter « ' + rappel.nom + ' »',
       [compteur?.label, el('label', {}, 'Note (facultative)', note),
         buse && el('label', { classe: 'atelier3d-entretien-case' }, buse, 'La buse a été remplacée')],
       retour, () => ({ action: 'intervention', id: rappel.id, note: note.value,
-        heures: compteur && compteur.entree.valueAsNumber !== Math.floor(courant * 100) / 100
+        heures: compteur && compteur.entree.value !== '' && compteur.entree.valueAsNumber !== proposition
           ? compteur.entree.valueAsNumber : null, buse_remplacee: buse?.checked ?? false }), 'Intervention enregistrée.');
   }
 
@@ -193,7 +195,7 @@ export function creerEntretien(lireCible, autorise) {
     const diametre = buse ? champ('Diamètre en mm', { type: 'number', min: 0.1, max: 2, step: .01, required: true },
       piece?.diametre ?? .4) : null;
     const origine = el('input', { type: 'checkbox', checked: piece?.pose === 'origine' });
-    const date = champ('Date de pose', { type: 'date', min: '2000-01-01', max: new Date().toISOString().slice(0, 10), required: true },
+    const date = champ('Date de pose', { type: 'date', min: '2000-01-01', max: vue.aujourdhui, required: true },
       piece?.pose !== 'origine' ? piece?.pose : null);
     function afficherDate() {
       date.label.hidden = date.entree.disabled = origine.checked;
@@ -212,7 +214,7 @@ export function creerEntretien(lireCible, autorise) {
     const seuil = rappel.intervalle_applique ?? rappel.intervalle;
     const intervalle = quantite(seuil, UNITES[rappel.unite]);
     const compteurRequis = rappel.unite !== 'jours' && !Number.isFinite(vue.cumuls[rappel.unite]);
-    const fait = el('button', { type: 'button', texte: 'Noter une intervention', disabled: compteurRequis,
+    const fait = el('button', { type: 'button', texte: 'Noter une intervention',
       onclick: event => noter(rappel, event.currentTarget) });
     const modifier = el('button', { type: 'button', texte: 'Modifier', onclick: event => editerRappel(rappel, event.currentTarget) });
     const retirer = el('button', { type: 'button', texte: 'Retirer', onclick: event => formulaire('Retirer « ' + rappel.nom + ' » ?',
@@ -223,14 +225,14 @@ export function creerEntretien(lireCible, autorise) {
     return el('li', {}, el('details', {},
       el('summary', {}, el('strong', { texte: rappel.nom }),
         el('span', { 'data-etat': rappel.etat, texte: libelle }), el('small', { texte: 'Tous les ' + intervalle })),
-      compteurRequis && el('p', { texte: 'Le compteur nécessaire est indisponible.' }),
+      compteurRequis && el('p', { texte: 'Compteur indisponible.' }),
       seuil < rappel.intervalle && el('p', { texte: 'Intervalle réduit pour le filament renforcé actuellement chargé.' }),
       Number.isFinite(rappel.ecoule) && el('p', { texte: quantite(rappel.ecoule, UNITES[rappel.unite]) + ' depuis la dernière intervention.' }),
       el('div', { classe: 'atelier3d-actions' }, fait, modifier, retirer, guide),
       historique.length > 0 && el('details', { classe: 'atelier3d-entretien-historique' },
         el('summary', { texte: 'Historique des interventions' }),
         el('ol', {}, [...historique].reverse().map(evenement => el('li', {},
-          el('span', { texte: DATE.format(new Date(evenement.instant * 1000)) }),
+          el('time', { datetime: evenement.jour, texte: DATE.format(new Date(evenement.jour + 'T00:00:00Z')) }),
           Number.isFinite(evenement.heures) && el('span', { texte: quantite(evenement.heures, 'h') }),
           Number.isFinite(evenement.kg) && el('span', { texte: quantite(evenement.kg, 'kg') }),
           evenement.note && el('p', { texte: evenement.note })))))));

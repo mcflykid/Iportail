@@ -3,6 +3,7 @@ import { montrerBulleDisque, masquerBulleDisque } from './infobulles-disques.js'
 import { equiperFenetre, restaurerFenetre } from './fenetres.js';
 import { moduleDisponible } from './modules-apps.js';
 import { el, svg, jsonGet, tenirSurUneLigne, lienSur } from './dom.js';
+import { etat as etatVisuel } from './visualisation.js';
 
 const dates = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', timeZone: 'Europe/Paris' });   // court : « 22 nov. » tient dans une tuile
 const datesCompletes = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', day: 'numeric', month: 'short', year: 'numeric' });
@@ -103,7 +104,12 @@ export function equipementSynology(w, it) {
   const petit = it.w === 2, compact = it.h <= 2;
   const source = '/admin/api/prive/serveur/synology' + (compact ? '/baies' : '');
   const noeud = cadre(w.label, source, (d) => {
-    const principales = ['RAID', 'Température interne', 'Temp. NAS', 'Processeur', 'RAM', 'En service', 'Démarrage']
+    // RAID en forme + mot (idée 7, 1er décembre 2026), hors de la grille des mesures.
+    const raid = (d.mesures ?? []).find((m) => m.libelle === 'RAID' && typeof m.valeur === 'string' && m.valeur);
+    const [niveauRaid, motRaid] = { ok: ['ok', 'RAID normal'], attention: ['attention', 'RAID en reconstruction'],
+      erreur: ['critique', 'RAID dégradé'] }[raid?.etat] ?? ['neutre', 'RAID : ' + raid?.valeur];
+    const etatRaid = raid ? etatVisuel(niveauRaid, motRaid) : null;
+    const principales = ['Température interne', 'Temp. NAS', 'Processeur', 'RAM', 'En service', 'Démarrage']
       .flatMap((nom) => (d.mesures ?? []).filter((m) => m.libelle === nom && m.valeur != null));
     const maj = d.sections?.find((s) => s.titre === 'Mises à jour DSM')?.mesures.find((m) => m.libelle === 'État');
     if (!petit && maj) principales.push({ ...maj, libelle: 'DSM' });
@@ -164,6 +170,7 @@ export function equipementSynology(w, it) {
     });
     const sections = (d.sections ?? []).filter((s) => s.mesures?.length);
     const contenu = [
+      ...(etatRaid ? [etatRaid] : []),
       ...(principales.length ? [resume] : []),
       ...sections.map((s) => afficherSection(s.titre, s.mesures)),
       ...disques,

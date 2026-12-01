@@ -104,7 +104,7 @@ try {
         let attentePrevol;
         const fileAttente = [];
         const originaux = [];
-        const carnet = { revision: 'c'.repeat(32), cumuls: { heures: 125.25, kg: .85 }, a_faire: 1,
+        const carnet = { revision: 'c'.repeat(32), aujourdhui: '2026-12-01', cumuls: { heures: 125.25, kg: .85 }, a_faire: 1,
           buse: null, plateau: null, rappels: [{ id: 'vis-z', nom: 'Entretenir la vis de l’axe Z', unite: 'jours',
             intervalle: 90, actif: true, etat: 'a_faire', ecoule: 92, historique: [] }] };
         const originalRef = 'b'.repeat(64), nomOriginal = 'Cube <original>.gcode';
@@ -202,10 +202,14 @@ try {
             assert.equal(requete.headers()['x-csrf'], csrf);
             const demande = requete.postDataJSON();
             assert.equal(demande.revision, carnet.revision);
-            if (demande.action === 'intervention') {
+            if (demande.action === 'intervention' && demande.id === 'buse-nettoyage') {
+              assert.deepEqual(demande, { action: 'intervention', revision: carnet.revision, id: 'buse-nettoyage',
+                note: 'Notée sans cumul Cloud.', heures: 123, buse_remplacee: false });
+              carnet.rappels[1].historique.push({ instant: minute, jour: '2026-12-01', heures: 123, kg: .85, note: demande.note });
+            } else if (demande.action === 'intervention') {
               assert.deepEqual(demande, { action: 'intervention', revision: carnet.revision, id: 'vis-z',
                 note: 'Graissage consigné pour la recette.', heures: null, buse_remplacee: false });
-              carnet.rappels[0].historique.push({ instant: minute, heures: 125.25, kg: .85, note: demande.note });
+              carnet.rappels[0].historique.push({ instant: minute, jour: '2026-11-30', heures: 125.25, kg: .85, note: demande.note });
               Object.assign(carnet.rappels[0], { etat: 'a_jour', ecoule: 0 });
               carnet.a_faire = 0;
             } else if (demande.action === 'rappel' && demande.id === 'vis-z') {
@@ -225,7 +229,7 @@ try {
                 diametre: .4, pose: 'origine' });
               carnet.buse = { materiau: demande.materiau, diametre: demande.diametre, pose: demande.pose, heures_usage: 125.25 };
             } else {
-              assert.deepEqual(demande, { action: 'plateau', revision: carnet.revision, type: 'pei_lisse', pose: '2026-11-29' });
+              assert.deepEqual(demande, { action: 'plateau', revision: carnet.revision, type: 'pei_lisse', pose: '2026-12-01' });
               carnet.plateau = { type: demande.type, pose: demande.pose, heures_usage: null };
             }
             carnet.revision = (parseInt(carnet.revision[0], 16) - 1).toString(16).repeat(32);
@@ -625,9 +629,23 @@ try {
         await entretien.getByText('Acier trempé · 0,4 mm', { exact: true }).waitFor();
         await activer(entretien.getByRole('button', { name: 'Renseigner le plateau' }));
         await entretien.getByLabel('Surface', { exact: true }).selectOption('pei_lisse');
-        await entretien.getByLabel('Date de pose', { exact: true }).fill('2026-11-29');
+        const posePlateau = entretien.getByLabel('Date de pose', { exact: true });
+        assert.equal(await posePlateau.getAttribute('max'), '2026-12-01');
+        await posePlateau.fill('2026-12-01');
         await activer(entretien.getByRole('button', { name: 'Enregistrer', exact: true }));
         await entretien.getByText('PEI lisse', { exact: true }).waitFor();
+        await activer(entretien.getByRole('button', { name: 'Terminé', exact: true }));
+        carnet.cumuls.heures = null;
+        carnet.rappels.push({ id: 'buse-nettoyage', nom: 'Nettoyer la buse', unite: 'heures',
+          intervalle: 50, actif: true, etat: 'inconnu', ecoule: null, historique: [] });
+        await activer(ouvrirCarnet);
+        const rappelBuse = entretien.getByText('Nettoyer la buse', { exact: true });
+        await activer(rappelBuse);
+        await activer(entretien.getByRole('button', { name: 'Noter une intervention' }));
+        await entretien.getByLabel('Compteur à l’intervention, en heures (facultatif)', { exact: true }).fill('123');
+        await entretien.getByLabel('Note (facultative)', { exact: true }).fill('Notée sans cumul Cloud.');
+        await activer(entretien.getByRole('button', { name: 'Enregistrer', exact: true }));
+        await entretien.getByText('Intervention enregistrée.', { exact: true }).waitFor();
         await activer(entretien.getByRole('button', { name: 'Guide', exact: true }));
         await activer(entretien.getByText('Tiges de l’axe X', { exact: true }));
         await entretien.getByText(/Gardez cet axe sans graisse/).waitFor();
@@ -725,14 +743,14 @@ try {
         assert.equal(await etatImpression.evaluate(n => n.scrollWidth <= n.clientWidth), true);
         const boutonPause = page.getByRole('button', { name: 'Mettre en pause', exact: true });
         assert.equal(await boutonPause.isVisible(), false);
-        const boutonCloud = page.getByRole('button', { name: 'Fichiers Cloud', exact: true });
+        const boutonCloud = page.getByRole('button', { name: 'Fichiers', exact: true });
         const vueCloud = page.getByRole('region', { name: 'Fichiers Cloud' });
         await activer(boutonCloud);
         await vueCloud.getByText('<Plateau>.gcode', { exact: true }).waitFor();
         await vueCloud.getByRole('link', { name: 'Télécharger <Plateau>.gcode' }).waitFor();
         assert.equal(await vueCloud.getByText('Envoyer un fichier', { exact: true }).isVisible(), false);
         assert.equal(await vueCloud.getByRole('button', { name: 'Gérer <Plateau>.gcode' }).isVisible(), false);
-        await activer(page.getByRole('button', { name: 'Retour au résumé', exact: true }));
+        await activer(page.getByRole('button', { name: 'Résumé', exact: true }));
         await activer(page.getByRole('button', { name: 'Historique', exact: true }));
         await activer(page.getByRole('button', { name: /Ouvrir la fiche de Pièce d’essai/ }));
         const ficheLectureSeule = page.getByRole('dialog', { name: 'Pièce d’essai.gcode' });
