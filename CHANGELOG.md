@@ -1,5 +1,14 @@
 # Notes de version
 
+## 0.2.31
+
+- **Températures du serveur.** L’app Serveur affiche une courbe par capteur de température que le système rend accessible. (#280)
+- **Historique dans Maison.** Ouvrez la fiche d’un appareil pour retrouver ses propres changements d’état. (#284)
+- **Séchage ACE.** Quand les commandes sont activées, un boîtier compatible peut démarrer ou arrêter un cycle de séchage après confirmation. (#282)
+- **Filament ACE.** Quand les commandes sont activées et que l’imprimante est au repos, l’Atelier peut charger le filament d’une bobine ou décharger le filament en place. Chaque mouvement demande une confirmation. Les commandes ACE restent désactivées par défaut. (#285)
+- **Chargement du portail.** Les feuilles de style et scripts compatibles sont envoyés en gzip quand le navigateur le demande. (#288)
+- **Fonds privés.** Le portail charge un fond privé au moment de l’afficher. (#290)
+
 ## 0.2.30
 
 - **Ventilation de l’Atelier 3D.** Suivez la vitesse des ventilateurs quand l’imprimante la transmet. (#245)
