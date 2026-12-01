@@ -316,7 +316,7 @@ export function creerApplication(opts = {}) {
     const c = widget.config ?? {};
     const type = widget.type;
     if (type.startsWith('prive-stats-')) return supervision.lire(type.slice(12), c.fenetre ?? '24h');
-    if (type === 'prive-serveur') return privees.lire('serveur', c.machine);
+    if (type === 'prive-appareil' && c.variante && ['freebox', 'synology'].includes(c.appareil)) return privees.lire('serveur', c.appareil);
     if (type === 'prive-appareil' && c.appareil === 'enedis') {
       const donnees = await privees.lire('enedis');
       const jours = Array.isArray(donnees?.jours) ? donnees.jours : [];

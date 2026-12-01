@@ -433,9 +433,9 @@ export function creerFenetre(ctx) {
       const c = w.config;
       if (w.type === 'prive-conteneur' && !serviceSansDocker(c.service)) {
         if (!docker.has(c.conteneur)) docker.set(c.conteneur, { id, w, nom: c.conteneur, source: c.service, docker: true, suiviDocker: c.conteneur });
-      } else if (w.type === 'prive-appareil' || w.type === 'prive-serveur' || w.type === 'prive-conteneur') {
+      } else if (w.type === 'prive-appareil' || w.type === 'prive-conteneur') {
         const source = c.appareil || c.machine || c.service;
-        const suivi = w.type === 'prive-serveur' ? 'serveur-' + source : source === 'netgear' ? 'appareil-netgear' : 'service-' + source;
+        const suivi = w.type === 'prive-appareil' && c.variante && ['synology', 'freebox'].includes(source) ? 'serveur-' + source : source === 'netgear' ? 'appareil-netgear' : 'service-' + source;
         appareils.push({ id, w, nom: w.label, source, suivi });
       } else if (w.type === 'prive-catalogue') {
         services.push({ id, w, nom: w.label, source: c.service, suivi: 'service-' + c.service, suiviDocker: c.conteneur });

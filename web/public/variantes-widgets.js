@@ -1,19 +1,16 @@
 // Variantes d'un widget : liste des choix rapides et configuration correspondante (tâche 137).
 // Module pur (sans DOM) : l'éditeur, le menu contextuel et les tests partagent les mêmes règles.
 // Le serveur revalide tout : ces règles ne font que proposer des choix qu'il acceptera.
-import { FUSEAU_DEFAUT, NOMS_SERVEURS, VARIANTES_WIDGETS, VILLES_DEFAUT } from './widgets-variantes.js';
+import { FUSEAU_DEFAUT, VARIANTES_WIDGETS, VILLES_DEFAUT } from './widgets-variantes.js';
 import { FORMATS_WIDGETS } from './formats-widgets.js';
 import { formatsAppareil } from './services-modele.js';
-
-// Appareils dont la carte « classique » (type prive-appareil) peut passer à une variante riche (type prive-serveur).
-const APPAREILS_AVEC_VARIANTES = Object.freeze(['freebox', 'synology']);
 
 // Le widget a-t-il une liste de variantes à proposer ? Renvoie { actuelle, options: [{ id, nom, tailles }] } ou null.
 // `id` vaut '' pour la présentation d'origine (sans variante).
 export function variantesDuWidget(widget) {
   if (!widget?.type || !widget.config) return null;
   const { type, config } = widget;
-  const dediees = (filtre) => Object.entries(VARIANTES_WIDGETS[type === 'prive-appareil' ? 'prive-serveur' : type] ?? {}).filter(([, v]) => filtre(v))
+  const dediees = (filtre) => Object.entries(VARIANTES_WIDGETS[type] ?? {}).filter(([, v]) => filtre(v))
     .map(([id, v]) => ({ id, nom: v.nom, tailles: v.tailles }));
   if (type === 'horloge') {
     return { actuelle: config.variante ?? '', options: [
@@ -29,15 +26,10 @@ export function variantesDuWidget(widget) {
     return { actuelle: config.variante ?? '', options: [
       { id: '', nom: 'Carte classique', tailles: FORMATS_WIDGETS.disques }, ...dediees(() => true)] };
   }
-  if (type === 'prive-serveur' && Object.hasOwn(NOMS_SERVEURS, config.machine)) {
+  if (type === 'prive-appareil' && ['freebox', 'synology'].includes(config.appareil)) {
     return { actuelle: config.variante ?? '', options: [
-      { id: '', nom: 'Carte classique', tailles: FORMATS_WIDGETS['prive-serveur'] },
-      ...dediees((v) => v.machine === config.machine)] };
-  }
-  if (type === 'prive-appareil' && APPAREILS_AVEC_VARIANTES.includes(config.appareil)) {
-    return { actuelle: '', options: [
       { id: '', nom: 'Carte classique', tailles: formatsAppareil(config.appareil) },
-      ...dediees((v) => v.machine === config.appareil)] };
+      ...dediees((v) => v.appareil === config.appareil)] };
   }
   return null;
 }
@@ -73,11 +65,6 @@ export function configPourVariante(widget, id) {
   }
   if (type === 'meteo') return { type, config: id ? { ...reste, variante: id } : reste };
   if (type === 'disques') return { type, config: { ...reste, source: id || config.source || 'nexus', ...(id ? { variante: id } : {}) } };
-  if (type === 'prive-serveur') return { type, config: id ? { ...reste, variante: id } : reste };
-  if (type === 'prive-appareil') {
-    if (!id) return { type, config };
-    const { appareil, ...autres } = reste;
-    return { type: 'prive-serveur', config: { ...autres, machine: appareil, variante: id } };
-  }
+  if (type === 'prive-appareil') return { type, config: id ? { ...reste, variante: id } : reste };
   return null;
 }

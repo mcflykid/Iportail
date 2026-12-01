@@ -47,8 +47,7 @@ export const TAILLES_AUTORISEES = {
   'prive-catalogue': [[2, 2], [4, 2], [4, 4], [4, 6]],
   'prive-stats-temperatures': [[4, 4], [4, 6]],
   actualites: [[2, 2], [4, 2], [4, 4], [4, 6]], 'prive-activite': [[4, 2], [4, 4], [4, 6]],
-  'prive-reseau': [[4, 6], [8, 6], [10, 6]],
-  'prive-stats-freebox': [[4, 2], [4, 4]], 'prive-stats-equipements': [[4, 2], [4, 4]],
+  'prive-stats-freebox': [[4, 2], [4, 4]],
 };
 // Noms affichés des types de widget (liste « Nouveau widget »).
 export const NOMS_TYPES = { horloge: 'Horloge', meteo: 'Météo', lecture: 'En cours sur Plex', sorties: 'Sorties', disques: 'Disques',
@@ -57,10 +56,9 @@ export const NOMS_TYPES = { horloge: 'Horloge', meteo: 'Météo', lecture: 'En c
   'prive-conteneurs': 'Conteneurs', 'prive-conteneurs-sante': 'Santé des conteneurs', 'prive-consommation': 'Consommation', 'prive-lumieres': 'Lumières', 'prive-camera': 'Caméra', 'prive-conteneur': 'Conteneur', 'prive-appareil': 'Appareil réseau',
   'prive-stats-cpu': 'CPU du serveur', 'prive-stats-memoire': 'Mémoire du serveur',
   'prive-stats-reseau': 'Statistiques réseau', 'prive-stats-disques': 'Statistiques disques',
-  'prive-stats-temperatures': 'Statistiques températures', 'prive-serveur': 'Serveur',
+  'prive-stats-temperatures': 'Statistiques températures',
   actualites: 'Actualités', 'prive-activite': 'Activité des appareils',
-  'prive-reseau': 'Réseau domestique',
-  'prive-stats-freebox': 'Débits Freebox', 'prive-stats-equipements': 'Températures des équipements',
+  'prive-stats-freebox': 'Débits Freebox',
 };
 // Taille par défaut d'un nouveau widget : la première taille autorisée de son type.
 const TAILLES = Object.fromEntries(Object.entries(TAILLES_AUTORISEES).map(([type, liste]) => [type, liste[0]]));
@@ -1428,7 +1426,7 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
   }
 
   // ---------- Variantes (application immédiate) ----------
-  // Change la variante d'un widget : la configuration, le type (carte classique -> variante riche) et, au besoin, la taille.
+  // Change la configuration de variante d'un widget et, au besoin, sa taille.
   // Renvoie un message d'erreur, ou '' si tout est appliqué. `pile` : élément de pile qui porte le widget (taille imposée).
   function changerVariante(p, it, wid, vid, pile = null) {
     const widget = modele.widgets[wid], liste = variantesDuWidget(widget), choix = liste?.options.find((o) => o.id === vid);
@@ -1514,14 +1512,6 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
           if (objet.config.service && !serviceSansDocker(objet.config.service)
               && (catalogue || !SERVICES_DOCKER_SEUL.includes(objet.config.service))) objet.config = { ...objet.config, mesures: mesures.value };
         };
-      }
-    }
-    if (type === 'widget' && objet.type === 'prive-serveur') {
-      if (objet.config.variante) choixVariante = { value: objet.config.variante };   // la variante se change par la rangée « Variante » (application immédiate)
-      else {
-        const machine = optionsChoix(Object.keys(NOMS_SERVEURS), objet.config.machine, (v) => NOMS_SERVEURS[v]);
-        contenu.push(champChoix('Serveur', machine));
-        extra = () => { objet.config = { machine: machine.value }; };
       }
     }
     if (type === 'widget' && objet.type === 'disques') {
@@ -1665,14 +1655,12 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
   };
   const configParDefaut = (t) => t === 'meteo' ? { ville: 'Paris', lat: 48.8566, lon: 2.3522 }
     : t === 'prive-conteneur' ? { conteneur: conteneursConnus[0] || 'portail' }
-    : t === 'prive-serveur' ? { machine: 'nexus' }
     : t.startsWith('prive-stats-') ? { fenetre: '24h' } : {};
   const configurationVariante = (type, variante) => ({
     ...configParDefaut(type), variante,
     ...(type === 'horloge' && variante === 'mondiale' ? { fuseaux: [...VILLES_DEFAUT] } : {}),
     ...(type === 'horloge' && variante === 'ville' ? { fuseau: FUSEAU_DEFAUT } : {}),
     ...(type === 'disques' ? { source: variante } : {}),
-    ...(type === 'prive-serveur' ? { machine: varianteWidget(type, variante).machine } : {}),
   });
   function panneauAjouter() {
     const q = () => rechercheAjout.trim().toLowerCase();
@@ -1706,10 +1694,9 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
     const APPAREIL_DU_TYPE = {
       'prive-stats-cpu': 'Serveur', 'prive-stats-memoire': 'Serveur', 'prive-stats-reseau': 'Serveur', 'prive-stats-disques': 'Serveur',
       'prive-stats-temperatures': 'Serveur', 'prive-conteneurs-sante': 'Conteneurs',
-      'prive-stats-freebox': 'Freebox Delta', 'prive-reseau': 'Freebox Delta',
+      'prive-stats-freebox': 'Freebox Delta',
     };
     const groupeWidget = (type, nom, config = {}) => Object.hasOwn(APPAREIL_DU_TYPE, type) ? APPAREIL_DU_TYPE[type]
-      : type === 'prive-serveur' && !config.variante ? NOMS_SERVEURS[config.machine] ?? 'Serveur'
       : type === 'prive-machines' ? (NOMS_SERVEURS[config.machine] ?? 'Machines')
       : Object.hasOwn(FORMATS_SERVICES, config.service) ? nomGroupe(config.service)
       : type === 'prive-appareil' ? (NOMS_SERVEURS[config.appareil] ?? nomAppareil(config.appareil) ?? 'Appareils')
@@ -1717,7 +1704,6 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
       : type === 'media-livres' ? 'Kavita' : ['lecture', 'media-recents', 'media-classement', 'media-historique', 'prive-lectures'].includes(type) ? 'Plex'
       : type === 'prive-conteneur' && config.conteneur ? (config.service ? nomGroupe(config.service) : config.conteneur)
       : ['prive-lumieres', 'prive-consommation', 'prive-activite', 'prive-camera'].includes(type) ? 'Maison' : type === 'prive-conteneurs' ? 'Conteneurs'
-      : type === 'prive-serveur' && config.variante ? NOMS_SERVEURS[config.machine]
       : estInfoServeur(type) ? 'Serveur' : nom || 'Autres';
     // Détail d'une « app » : un aperçu par (widget, taille), comme la galerie d'iPadOS. On balaie les tailles d'un widget (points sous l'aperçu),
     // puis on passe au widget suivant. Titre, description, tailles, puis « Ajouter le widget » de la couleur de l'app.
@@ -1810,9 +1796,8 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
         && !dejaPlace('widget', k) && filtre(w.label));
       // Le type générique « Conteneur » n'est plus proposé : chaque conteneur a déjà son entrée (ci-dessous), et ce modèle sans nom
       // tombait dans la première app de la liste (une variante « Conteneur » en trop dans Agregarr, signalé le 25 novembre 2026).
-      // « Températures des équipements » n'est plus proposé (demande du propriétaire, 26/11/2026 : « supprimer la variante 12 »).
       // « Activité des appareils » (Maison, variante 4) n'est pas proposée (décision propriétaire, 26/11/2026).
-      const types = Object.keys(TAILLES).filter((t) => !['prive-appareil', 'prive-catalogue', 'prive-conteneur', 'prive-stats-equipements', 'prive-activite'].includes(t));
+      const types = Object.keys(TAILLES).filter((t) => !['prive-appareil', 'prive-catalogue', 'prive-conteneur', 'prive-activite'].includes(t));
       // Horloge numérique retirée de la galerie : elle faisait double emploi avec l'horloge par défaut (26/11/2026).
       const VARIANTES_MASQUEES = new Set(['horloge:numerique']);
       // Home Assistant n'a plus de widget (demande du propriétaire, 25 novembre 2026) ; son conteneur reste dans le widget Conteneurs.
@@ -1828,7 +1813,7 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
         const variantes = VARIANTES_WIDGETS[t] ? Object.entries(VARIANTES_WIDGETS[t]).filter(([v]) => !VARIANTES_MASQUEES.has(t + ':' + v)).map(([v, modele]) =>
           { return { ...modele, config: configurationVariante(t, v) }; })
           : [];
-        if (!variantes.length || t === 'prive-serveur') variantes.push({ nom: NOMS_TYPES[t], tailles: TAILLES_AUTORISEES[t], config: configParDefaut(t) });
+        if (!variantes.length) variantes.push({ nom: NOMS_TYPES[t], tailles: TAILLES_AUTORISEES[t], config: configParDefaut(t) });
         for (const { nom: n, tailles, config } of variantes) {
           ajoutE(groupeWidget(t, NOMS_TYPES[t], config), n, t, tailles, (w, h, cible) => {
             const k = idUnique(slug(n), modele.widgets);
@@ -1841,16 +1826,17 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
       }
       // Appareils déjà reliés au portail (box, NAS, imprimante, consoles, Apple TV) : un widget riche (valeurs, état), jamais de nom de conteneur à saisir.
       for (const [sid, nom] of APPAREILS_RICHES) {
-        // Un appareil à variantes (Électricité) propose chacune d'elles ; les autres, un seul widget.
+        // L’électricité n’a que des variantes. La Freebox et le Synology gardent aussi leur carte standard.
         const variantes = Object.entries(VARIANTES_WIDGETS['prive-appareil'] ?? {}).filter(([, v]) => v.appareil === sid);
-        const modeles = variantes.length ? variantes.map(([v, m]) => ({ nomW: m.nom, tailles: m.tailles, config: { appareil: sid, variante: v } }))
-          : [{ nomW: nom, tailles: formatsAppareil(sid), config: { appareil: sid } }];
+        const modeles = variantes.map(([v, m]) => ({ nomW: m.nom, tailles: m.tailles, config: { appareil: sid, variante: v } }));
+        if (!variantes.length || sid !== 'enedis') modeles.push({ nomW: nom, tailles: formatsAppareil(sid), config: { appareil: sid } });
         for (const { nomW, tailles, config } of modeles) {
+          const varianteAppareil = config.variante && sid !== 'enedis';
           ajoutE(NOMS_SERVEURS[sid] ?? nom, nomW, 'prive-appareil', tailles, (w, h, cible) => {
             const k = idUnique('app-' + sid, modele.widgets);
-            modele.widgets[k] = { type: 'prive-appareil', label: variantes.length ? nom : nomW, config: structuredClone(config) };
+            modele.widgets[k] = { type: 'prive-appareil', label: sid === 'enedis' ? nom : nomW, config: structuredClone(config) };
             const ok = ajouterWidget(k, w, h, cible);
-            if (!ok) delete modele.widgets[k]; else if (!cible) panneauAjouter();
+            if (!ok) delete modele.widgets[k]; else if (!cible && !varianteAppareil) panneauAjouter();
             return ok;
           }, config);
         }

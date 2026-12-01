@@ -40,13 +40,10 @@ const WIDGETS = [
   ['prive-conteneurs', 'Liste des conteneurs', 'Infrastructure', [[4, 4], [6, 4], [8, 4], [8, 6], [10, 6]]],
   ['prive-conteneurs-sante', 'Santé des conteneurs', 'Infrastructure', [[2, 2], [4, 2], [4, 4], [4, 6]], {}, 'portail'],
   ['prive-machines', 'Machines', 'Infrastructure', FORMATS_MACHINES, {}, 'portail'],
-  ['prive-serveur', 'Serveur', 'Infrastructure', [[4, 6]], { machine: 'nexus' }],
-  ['prive-reseau', 'Réseau domestique', 'Réseau', [[4, 6], [8, 6], [10, 6]]],
   ['prive-actualites', 'Actualités', 'Médias', [[2, 2], [4, 2], [4, 4], [4, 6]]],
   ['prive-activite', 'Activité des appareils', 'Appareils', [[4, 2], [4, 4], [4, 6]]],
   ...[['cpu', 'CPU Serveur'], ['memoire', 'Mémoire Serveur'], ['reseau', 'Réseau du serveur'],
-    ['disques', 'Disques du serveur'], ['temperatures', 'Températures du serveur'], ['freebox', 'Débits Freebox'],
-    ['equipements', 'Températures des équipements']].map(([id, nom]) =>
+    ['disques', 'Disques du serveur'], ['temperatures', 'Températures du serveur'], ['freebox', 'Débits Freebox']].map(([id, nom]) =>
     ['prive-stats-' + id, nom, 'Supervision', ['disques', 'temperatures'].includes(id) ? [[4, 4], [4, 6]] : [[4, 2], [4, 4]], { fenetre: '24h' }]),
 ];
 // Widgets déjà faits qui viennent d'un même service : la Boutique les regroupe dans la fiche du service (clé = widget, valeur = id du service).

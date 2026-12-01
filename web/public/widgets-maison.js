@@ -1,6 +1,5 @@
 import { lireSource, surveillerSource } from './rafraichissement.js';
 import { montrerBulleDisque, masquerBulleDisque } from './infobulles-disques.js';
-import { carteVarianteServeur } from './widgets-serveurs.js';
 import { equiperFenetre, restaurerFenetre } from './fenetres.js';
 import { moduleDisponible } from './modules-apps.js';
 import { el, svg, jsonGet, tenirSurUneLigne, lienSur } from './dom.js';
@@ -12,7 +11,7 @@ const heure = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', timeS
 const nombres = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
 const ETATS = { ok: 'Normal', attention: 'À surveiller', erreur: 'Anomalie', inconnu: 'Inconnu' };
 
-function valeur(v, unite) {
+export function valeur(v, unite) {
   if (v == null || v === '—') return '—';
   if (unite === 'heure' || unite === 'date-heure') {
     const d = new Date(v);
@@ -61,19 +60,6 @@ function mesures(lignes) {
   }));
 }
 
-function disques(liste) {
-  if (!liste.length) return null;
-  const aModeles = liste.some((d) => d.modele);
-  return el('table', { classe: 'equipement-table' }, el('caption', { texte: 'Disques' }),
-    el('thead', {}, el('tr', {}, ['Position', ...(aModeles ? ['Modèle'] : []), 'État', 'Température']
-      .map((texte) => el('th', { scope: 'col', texte })))),
-    el('tbody', {}, liste.map((d) => el('tr', {},
-      el('th', { scope: 'row', texte: 'Disque ' + d.position }),
-      aModeles ? el('td', { title: d.modele }, tenirSurUneLigne(el('span', { texte: d.modele || '—' }), 9)) : null,
-      el('td', {}, pastille(d.etat), el('span', { classe: 'sr-only', texte: ETATS[d.etat] ?? 'Inconnu' })),
-      el('td', { texte: valeur(d.temperature, '°C') })))));
-}
-
 function cadre(label, chemin, afficher, { titreRecu = false, diagnostic = null, messageErreur = null, lire = null } = {}) {
   const etat = el('p', { classe: 'equipement-message', role: 'status', texte: 'Chargement…' });
   const interieur = el('div', { classe: 'equipement-interieur', role: 'region', 'aria-label': label, tabindex: '0' });
@@ -107,8 +93,7 @@ function cadre(label, chemin, afficher, { titreRecu = false, diagnostic = null, 
 }
 
 // Photos détourées des appareils, comme sur le tableau de bord de Home Assistant.
-const PHOTOS_SERVEURS = { nexus: '/assets/appareils/serveur-tour.png', freebox: '/assets/appareils/routeur.png' };
-function equipementSynology(w, it) {
+export function equipementSynology(w, it) {
   const petit = it.w === 2, compact = it.h <= 2;
   const noeud = cadre(w.label, '/admin/api/prive/serveur/synology', (d) => {
     const principales = ['RAID', 'Température interne', 'Temp. NAS', 'Processeur', 'RAM', 'En service', 'Démarrage']
@@ -183,69 +168,6 @@ function equipementSynology(w, it) {
   else noeud.classList.add('equipement-ligne');
   if (compact) noeud.classList.add('synology-compact');
   return noeud;
-}
-
-export function equipementServeur(w, it = { w: 4, h: 6 }) {
-  if (w.config.variante) return carteVarianteServeur(w, it, valeur);
-  if (w.config.machine === 'synology') return equipementSynology(w, it);
-  const photo = PHOTOS_SERVEURS[w.config.machine];
-  const petit = it.w === 2, moyen = it.h === 2, grand = it.h === 4;
-  const noeud = cadre(w.label, '/admin/api/prive/serveur/' + w.config.machine, (d) => {
-    const valeurs = (d.mesures ?? []).filter((m) => !['En service', 'Reconst.'].includes(m.libelle));
-    if (petit) {
-      const principales = valeurs.filter((m) => ['Processeur', 'RAM'].includes(m.libelle));
-      return [mesures(principales.length ? principales : valeurs.slice(0, 2))];
-    }
-    if (moyen) return [mesures(valeurs.slice(0, 4))];
-    if (grand) {
-      return [mesures(valeurs.slice(0, 4)), disques(d.disques ?? [])].filter(Boolean);
-    }
-    return [
-      photo ? el('div', { classe: 'serveur-tete' }, el('img', { classe: 'serveur-photo', src: photo, alt: '', draggable: 'false', loading: 'lazy', decoding: 'async' }), mesures(valeurs))
-        : mesures(valeurs),
-      ...(d.sections ?? []).filter((s) => s.mesures?.length &&
-        (w.config.machine === 'nexus' ? s.titre === 'Espace disque' : ['Températures', 'Ventilation', 'Disque'].includes(s.titre)))
-        .map((s) => el('section', {}, el('h4', { texte: s.titre }),
-          mesures(s.mesures.filter((m) => !['Libre (o)', 'Temp. HDD'].includes(m.libelle))))),
-      disques(d.disques ?? []),
-    ].filter(Boolean);
-  }, { titreRecu: true });
-  if (moyen) noeud.classList.add('equipement-centre', petit ? 'equipement-deux' : 'equipement-ligne');
-  if (grand) noeud.classList.add('equipement-serveur-grand', 'equipement-ligne');
-  return noeud;
-}
-
-const activiteReseau = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Paris' });
-
-function appareils(liste) {
-  return el('ul', { classe: 'reseau-appareils' }, liste.map((a) => {
-    const date = Date.parse(a.derniereActivite);
-    const heure = Number.isFinite(date) ? activiteReseau.format(date) : null;
-    const etat = a.enLigne ? 'Actif' : 'Inactif';
-    const activite = heure ? 'Dernière activité le ' + heure : 'Dernière activité inconnue';
-    return el('li', { title: [a.nom, etat, activite, a.adresse].filter(Boolean).join(' · ') },
-      pastille(a.enLigne ? 'ok' : 'inconnu'), el('div', {},
-        tenirSurUneLigne(el('strong', { texte: a.nom }), 8),
-        tenirSurUneLigne(el('small', { texte: [etat, a.adresse].filter(Boolean).join(' · ') }), 8),
-        heure ? tenirSurUneLigne(el('time', { datetime: a.derniereActivite, 'aria-label': activite, texte: heure }), 8)
-          : el('small', { texte: activite })));
-  }));
-}
-
-export function equipementReseau(w) {
-  return cadre(w.label, '/admin/api/prive/reseau', (d) => {
-    const autres = d.autres ?? [];
-    return [
-      el('div', { classe: 'reseau-tete' }, el('span', { texte: 'Internet' }),
-        el('strong', { texte: 'Freebox Delta' }), el('span', { texte: d.adresseBox || '—' }),
-        el('small', { texte: d.connectes + ' en ligne' })),
-      el('div', { classe: 'reseau-branches' }, (d.groupes ?? []).map((g) =>
-        el('section', { classe: 'reseau-branche', 'data-segment': g.id },
-          el('h4', {}, g.id === 'netgear' ? pastille(g.appareils.length ? 'ok' : 'inconnu') : null, tenirSurUneLigne(el('span', { texte: g.titre }), 8)),
-          appareils(g.appareils ?? [])))),
-      el('details', { classe: 'reseau-autres' }, el('summary', { texte: 'Appareils découverts ou hors ligne (' + autres.length + ')' }), appareils(autres)),
-    ];
-  });
 }
 
 // ---------- Âge d'un évènement, en toutes lettres courtes ----------
