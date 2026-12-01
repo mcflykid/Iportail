@@ -30,11 +30,14 @@ test('Maison porte l’ambre doux de son étude, lisible en clair et en sombre',
   assert.equal(valeur(feuilleClair, '--feuille-bouton'), '#8b4f1a');
   assert.equal(valeur(feuilleSombre, '--feuille-bouton'), '#ffc48c');
   assert.match(css, /\.maison-enregistrer \{[^}]*background: var\(--feuille-bouton\); color: var\(--feuille-sur-bouton\)/);
-  assert.match(css, /\.maison-feuille \.maison-enregistrer:focus-visible \{[^}]*outline-offset: 2px/);
+  // Bouton plein et cases cochées (remplies d’ambre) : l’anneau se trace à l’extérieur, sinon il se confond avec l’ambre.
+  assert.match(css, /\.maison-feuille :is\(\.maison-enregistrer, input\[type=checkbox\]\):focus-visible \{[^}]*outline-offset: 2px/);
   // Jetons du socle pour la fenêtre.
   const fenetre = bloc('.maison-fenetre');
   assert.match(fenetre, /border-radius: var\(--rayon-fenetre\)/);
   assert.match(fenetre, /box-shadow: var\(--ombre-flottante\)/);
   assert.match(css, /\.maison-fenetre::backdrop \{ background: var\(--voile\);/);
   assert.match(css, /\.maison-entete \{[^}]*min-height: var\(--entete-app\)/);
+  // Aucune autre règle (téléphone compris) ne redonne une autre hauteur à la barre d’app.
+  assert.deepEqual([...css.matchAll(/\.maison-entete \{([^}]*)\}/g)].map((m) => /min-height:\s*([^;]+)/.exec(m[1])?.[1]).filter(Boolean), ['var(--entete-app)']);
 });

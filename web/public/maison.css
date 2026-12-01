@@ -56,7 +56,7 @@ body.reduire-animations.maison-ouverte #ecran { transition: none; }
 body.sombre .maison-fenetre { --accent: #ffc48c; --fond-carte: #26272c; --texte: #f4f4f6; --bordure: #ffffff22; color: var(--texte); background: color-mix(in srgb, #23242a 84%, transparent); }
 @media (max-width: 760px) {
   .maison-fenetre { inset: auto 0 0; width: auto; height: min(92dvh, 920px); max-height: 92dvh; border-radius: 28px 28px 0 0; border-bottom: 0; }
-  .maison-entete { min-height: 62px; padding: 8px 62px; }
+  .maison-entete { padding: 8px 62px; }   /* hauteur : celle de la barre d'app (56 px), comme ailleurs */
   .maison-titre h1 { font-size: 24px; }
   .maison-entete.compact .maison-titre h1 { font-size: 17px; }
   .maison-onglets { margin-bottom: 14px; }
@@ -252,8 +252,8 @@ body.sombre .maison-feuille {
 .maison-enregistrer { padding-inline: 14px; background: var(--feuille-bouton); color: var(--feuille-sur-bouton); }
 .maison-enregistrer:disabled { opacity: .56; cursor: default; }
 .maison-feuille :is(summary, button, input):focus-visible { outline: 2px solid var(--feuille-lien); outline-offset: -2px; }
-/* Bouton plein : l'anneau se trace à l'extérieur, sinon il se confondrait avec le fond ambre. */
-.maison-feuille .maison-enregistrer:focus-visible { outline-offset: 2px; }
+/* Bouton plein et cases cochées (remplies d'ambre) : l'anneau se trace à l'extérieur, sinon il se confondrait avec l'ambre. */
+.maison-feuille :is(.maison-enregistrer, input[type=checkbox]):focus-visible { outline-offset: 2px; }
 @container (min-width: 440px) {
   .maison-lampe-reglage label { grid-template-columns: minmax(0, 1fr) 9em; }
   .maison-lampe-reglage input[type=text] { grid-area: 1 / 2 / span 2; }
