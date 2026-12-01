@@ -125,6 +125,10 @@ try {
     await fenetre.waitFor({ state: 'visible' });
     await page.evaluate((e) => { document.documentElement.style.fontSize = (16 * e) + 'px'; document.documentElement.style.setProperty('--echelle-texte', String(e)); }, echelle);
     const ou = `${largeur}×${hauteur} ${theme} ×${echelle}`;
+    // Anneau de focus de la fenêtre : le rouge date, pas le bleu du socle (la couche partagée lit --focus).
+    const anneau = await fenetre.evaluate((d) => { const b = d.querySelector('.cal-aujourdhui'); b.focus(); const s = getComputedStyle(d);
+      return { focus: s.getPropertyValue('--focus').trim(), rouge: s.getPropertyValue('--cal-rouge').trim() }; });
+    assert.equal(anneau.focus, anneau.rouge, `${ou} : focus au rouge date ${JSON.stringify(anneau)}`);
     // Le marqueur du jour : cercle (largeur = hauteur), chiffre centré, contenu dans sa case.
     const marqueur = (selecteur) => fenetre.evaluate((d, sel) => {
       const m = d.querySelector(sel); if (!m) return null;

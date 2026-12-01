@@ -29,6 +29,8 @@ test('le Calendrier porte le rouge date de son étude, lisible en clair et en so
   // Accent et focus suivent le rouge date.
   assert.match(clair, /--accent: var\(--cal-rouge\)/);
   assert.match(clair, /--cal-focus: var\(--cal-rouge\)/);
+  // La couche partagée lit --focus (outline-color et --cal-focus) : il doit aussi suivre le rouge date.
+  assert.match(clair, /--focus: var\(--cal-rouge\)/);
   // Cases cochées (remplies de rouge date) : l’anneau de focus se trace à l’extérieur, sinon il se confond avec le remplissage.
   assert.match(css, /:is\(\.cal-fenetre, \.cal-detail\) input\[type=checkbox\]:focus-visible \{[^}]*outline-offset: 2px/);
 });
