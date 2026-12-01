@@ -89,12 +89,11 @@ export function appliquerDock(o = {}) {
   document.body.classList.toggle('dock-masque', o.masquer === true);
 }
 
-const FONDS_NUIT = new Set(['fond', 'accueil', 'prive']);   // fonds livrés : les deux avec une maison et celui des pages privées
 export function varianteNuit(chemin) {
   if (chemin === '/assets/fond/prive.jpg?v=12b5f81f') return '/assets/fonds/prive-nuit.jpg?v=54e6b2be';
   if (chemin === '/assets/fond/prive.svg') return '/assets/fonds/prive-svg-nuit.jpg';
-  const nom = /^\/assets\/fond\/([a-z-]+)\.(?:jpg|webp|svg)$/.exec(chemin)?.[1];
-  return FONDS_NUIT.has(nom) ? `/assets/fonds/${nom}-nuit.jpg` : null;
+  if (chemin === '/assets/fond/prive.jpg') return '/assets/fonds/prive-nuit.jpg';
+  return null;
 }
 
 // La même peinture sert à l’accueil et aux aperçus, y compris pendant un changement de thème.
@@ -106,8 +105,9 @@ export function peintureFond(fond) {
 export const flouFondPx = (fond) => Math.round((fond?.flou ?? 0) * 24 / 100);
 
 export function peindreApercuFond(couche, fond, { sombre, luminosite = 1 } = {}) {
-  const nuit = sombre && fond.mode === 'image' && varianteNuit(fond.chemin || fond.repli);
-  const image = nuit ? { ...fond, chemin: nuit } : fond;
+  const chemin = fond.chemin || fond.repli;
+  const nuit = sombre && fond.mode === 'image' && varianteNuit(chemin);
+  const image = fond.mode === 'image' ? { ...fond, chemin: nuit || chemin } : fond;
   const flou = flouFondPx(fond);
   const assombrissement = sombre && !nuit && fond.mode === 'image' ? .62 : 1;
   couche.style.backgroundImage = peintureFond(image);

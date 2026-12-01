@@ -1,4 +1,5 @@
 import { cheminsDonnees } from './chemins-donnees.js';
+import { FOND_ARDOISE } from '../web/public/fonds-livres.js';
 import { FORMATS_WIDGETS } from '../web/public/formats-widgets.js';
 import { FUSEAU_DEFAUT, varianteWidget } from '../web/public/widgets-variantes.js';
 import { fuseauIanaValide, fuseauValide, LOCALES_FORMAT } from '../web/public/region.js';
@@ -127,11 +128,17 @@ export function cheminAsset(v) {
 }
 
 // Fond d'écran : un fichier du portail (/assets/…) ou une image ajoutée par le propriétaire (/fonds/<empreinte>.png|jpg|webp).
-// Fonds livrés retirés le 24 novembre 2026 (le propriétaire n'en garde que trois) : une disposition qui les cite reçoit le fond à la maison sur l'île.
-const FONDS_RETIRES = /^\/assets\/fond\/(?:aquarelle-petales\.jpg|crepuscule-silhouette\.jpg|papillon-marguerite\.jpg|vagues\.svg)$/;
+// Les anciennes images retirées ont toutes le même remplaçant, y compris les replis JPEG.
+const FONDS_RETIRES = new Set([
+  '/assets/fond/fond.webp', '/assets/fond/fond.jpg', '/assets/fond/accueil.jpg',
+  '/assets/fond/aquarelle-petales.jpg', '/assets/fond/crepuscule-silhouette.jpg',
+  '/assets/fond/papillon-marguerite.jpg', '/assets/fond/vagues.svg',
+  '/assets/fonds/fond-nuit.jpg', '/assets/fonds/accueil-nuit.jpg',
+  '/assets/fond/miniatures/classique.webp', '/assets/fond/miniatures/horizon.webp',
+]);
 export function cheminFond(v) {
-  const chemin = cheminAsset(v) || (typeof v === 'string' && /^\/fonds\/[0-9a-f]{16}\.(png|jpg|webp)$/.test(v) ? v : null);
-  return chemin && FONDS_RETIRES.test(chemin) ? '/assets/fond/accueil.jpg' : chemin;
+  if (typeof v === 'string' && FONDS_RETIRES.has(v.replace(/\?v=[0-9a-f]{8,64}$/i, ''))) return FOND_ARDOISE;
+  return cheminAsset(v) || (typeof v === 'string' && /^\/fonds\/[0-9a-f]{16}\.(png|jpg|webp)$/.test(v) ? v : null);
 }
 
 function validerFond(r, e) {

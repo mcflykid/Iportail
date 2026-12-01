@@ -6,6 +6,7 @@ import { el, svg, jsonGet } from '/app/dom.js';
 import { creerRubriqueReseau } from './reseau.js';
 import { debit, etatSource, joignabilite, resumeConnexion } from './freebox-resume.js';
 import { creerVueWifi } from './wifi.js';
+import { creerSuiviOccupation } from './occupation.js';
 
 // « Réseau » regroupe la topologie, les appareils et leurs fiches (ancienne app Réseau et page Réseau de Réglages).
 export const SECTIONS = ['Aperçu', 'Réseau', 'Wi-Fi', 'Appels', 'DHCP', 'Redirections', 'Maison', 'Switch'];
@@ -160,6 +161,11 @@ export async function ouvrirFreebox({ autorise = () => document.body.classList.c
   let liberer = () => {}, indexVue = 0;
   const reseau = creerRubriqueReseau();
   const vueWifi = creerVueWifi();
+  const suiviOccupation = creerSuiviOccupation({
+    lire: () => jsonGet('/admin/api/prive/freebox/wifi/occupation'),
+    visible: () => dialogue.open && !document.hidden && autorise(),
+    publier: cartes => vueWifi.actualiserOccupation(cartes),
+  });
   const idPanneauSousVue = 'freebox-sous-vue-contenu';
   const vuesParGroupe = () => contenu.clientWidth < 560 ? 2 : 4;
   function rendre() {
@@ -181,7 +187,7 @@ export async function ouvrirFreebox({ autorise = () => document.body.classList.c
     if (selection === 'Wi-Fi') {
       const focusStation = document.activeElement?.id === 'freebox-wifi-station';
       const message = wifi === undefined ? 'Lecture des cartes Wi-Fi…' : wifi === null ? 'Relevés Wi-Fi détaillés indisponibles.' : '';
-      contenu.replaceChildren(el('h2', { texte: selection }), vueWifi(wifi?.cartes ?? donnees.resume?.bornes ?? [], message));
+      contenu.replaceChildren(el('h2', { texte: selection }), vueWifi.afficher(wifi?.cartes ?? donnees.resume?.bornes ?? [], message));
       if (focusStation) contenu.querySelector('#freebox-wifi-station')?.focus();
       return;
     }
@@ -316,10 +322,17 @@ export async function ouvrirFreebox({ autorise = () => document.body.classList.c
     if (annonce && !erreurs) { statut.hidden = false; statut.textContent = 'Informations actualisées.'; }
   }
   dialogue.addEventListener('freebox-rubrique', (e) => { if (SECTIONS.includes(e.detail)) onglet(e.detail); });
-  equiperFenetre(dialogue, barre, { id: 'freebox', titre: 'Freebox', privee: true, source: source ?? document.activeElement });
-  dialogue.addEventListener('close', () => { revision++; liberer(); dialogue.remove(); }, { once: true });
+  equiperFenetre(dialogue, barre, { id: 'freebox', titre: 'Freebox', privee: true, source: source ?? document.activeElement,
+    surVisibilite: suiviOccupation.synchroniser });
+  document.addEventListener('visibilitychange', suiviOccupation.synchroniser);
+  dialogue.addEventListener('close', () => {
+    document.removeEventListener('visibilitychange', suiviOccupation.synchroniser);
+    suiviOccupation.fermer();
+    revision++; liberer(); dialogue.remove();
+  }, { once: true });
   if (SECTIONS.includes(rubrique)) { selection = rubrique; menuCompact.value = rubrique; }
   dialogue.showModal();
+  suiviOccupation.synchroniser();
   void actualiser();
   return dialogue;
 }

@@ -1,6 +1,6 @@
 import { FORMATS_WIDGETS } from '/app/formats-widgets.js';
 import { definirModules, redirigerElectriciteHistorique, redirigerReseauHistorique } from '/app/modules-apps.js';
-import { FONDS_LIVRES, FOND_PRIVE, estFondPrive, fondLivre } from '/app/fonds-livres.js';
+import { FONDS_LIVRES, FOND_ARDOISE, FOND_PRIVE, estFondPrive, fondLivre } from '/app/fonds-livres.js';
 import { fabriquerWidget } from '/app/widgets.js';
 import { FUSEAU_DEFAUT, NOMS_SERVEURS, VARIANTES_WIDGETS, VILLES_DEFAUT, varianteWidget, villeDuFuseau } from '/app/widgets-variantes.js';
 import { widgetReservePrive } from '/app/widgets-visibilite.js';
@@ -21,7 +21,7 @@ import { ICONE_TV, choixIconesGenerees, imageIconeApp } from '/app/icones-apps.j
 import { reinitialiserAccueil } from '/app/reinitialiser.js';
 import { ajouterAppAuDossier, ouvrirDialogueDossier, renommerDossier, sortirAppDuDossier } from '/app/dossiers.js';
 import { installerRecherche } from '/app/recherche.js';
-import { api, lireCsrf } from '/app/connexion.js';
+import { api } from '/app/connexion.js';
 import { creerFenetre } from '/admin/app/fenetre-reglages.js';
 import { creerPersonnaliser } from './personnaliser.js';
 import { bordFeuille, groupe, horsRectangle, interrupteur, menuChoix, piloterFeuille, rangee, segmente } from './composants-ios.js';
@@ -1931,7 +1931,8 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
     const livres = actuel ? [actuel, ...FONDS_LIVRES] : FONDS_LIVRES;
     const typeInitial = initial.mode === 'image' ? 'paire' : initial.mode;   // plus de photo envoyée : seules les images du portail sont proposées
     let type = typeInitial, flou = initial.flou, luminosite = r.luminosite;
-    let paire = initial.mode === 'image' && type === 'paire' ? { ...initial } : { chemin: livres[0].chemin, repli: livres[0].repli, x: livres[0].x, y: livres[0].y };
+    const defaut = fondLivre(FOND_ARDOISE);
+    let paire = type === 'paire' ? { ...initial } : { chemin: defaut.chemin, repli: defaut.repli, x: defaut.x, y: defaut.y };
     let couleur = initial.couleur || '#38617b', baseDegrade = couleur;
     let couleurFin = initial.couleurFin || '#152735';
     let enCours = false;
@@ -2026,8 +2027,7 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
 
     // Images du portail : seules les images fournies sont proposées. Les miniatures sont légères et chargées à la demande :
     // l'image pleine taille n'est demandée que pour l'aperçu du fond choisi.
-    // Classique est reconnu aussi par son ancien JPEG de repli (disposition historique), pas seulement par son chemin WebP.
-    const correspond = (fond) => paire.chemin === fond.chemin || fondLivre(paire.chemin)?.id === fond.id;
+    const correspond = (fond) => (paire.chemin || paire.repli) === fond.chemin;
     function optionsImages() {
       const galerie = el('div', { classe: 'fond-galerie fond-galerie-images', role: 'group', 'aria-label': 'Fonds d’écran proposés' });
       livres.forEach((fond, i) => {
@@ -2458,7 +2458,6 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
   }
   // Commandes flottantes de la modification.
   const TRACES = {
-    apercu: ['M2 12s4-6 10-6 10 6 10 6-4 6-10 6-10-6-10-6zM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z'],
     plus: ['M12 5l0 14', 'M5 12l14 0'],
     pages: ['M12 4l-8 4l8 4l8 -4l-8 -4', 'M4 12l8 4l8 -4', 'M4 16l8 4l8 -4'],
     personnaliser: ['M4 6h4m4 0h8M4 12h10m4 0h2M4 18h3m4 0h9', 'M8 4v4m6 2v4m-7 2v4'],
@@ -2514,53 +2513,6 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
       verrouiller(retourReglages);
     } finally { deconnexionEnCours = false; }
   }
-  let apercuVisiteur;
-  async function ouvrirApercuVisiteur() {
-    if (apercuVisiteur?.open || !lireCsrf() || lireCsrf() === 'essai') return;
-    const titre = el('h2', { id: 'edition-apercu-visiteur-titre', texte: 'Aperçu visiteur' });
-    const fermer = el('button', { type: 'submit', autofocus: true, texte: 'Revenir à l’édition' });
-    const statut = el('p', { role: 'status', texte: 'Chargement de l’aperçu…' });
-    const dialogue = el('dialog', { classe: 'edition-apercu-visiteur', 'aria-labelledby': titre.id },
-      el('header', {}, titre, el('form', { method: 'dialog' }, fermer)), statut);
-    apercuVisiteur = dialogue;
-    document.body.append(dialogue);
-    const cadre = el('iframe', { title: 'Accueil tel qu’un visiteur peut le voir', hidden: true,
-      sandbox: 'allow-scripts allow-same-origin' });
-    let attenteCadre;
-    function recevoir({ source, origin, data }) {
-      if (!dialogue.open || source !== cadre.contentWindow || origin !== location.origin) return;
-      if (data === 'apercu-visiteur-pret') {
-        clearTimeout(attenteCadre);
-        statut.hidden = true;
-        cadre.hidden = false;
-      } else if (data === 'fermer-apercu-visiteur') dialogue.close();
-    }
-    window.addEventListener('message', recevoir);
-    dialogue.addEventListener('close', () => {
-      window.removeEventListener('message', recevoir);
-      clearTimeout(attenteCadre);
-      dialogue.remove();
-      if (apercuVisiteur === dialogue) apercuVisiteur = undefined;
-      if (!quitte) personnaliser.focus({ preventScroll: true });
-    }, { once: true });
-    dialogue.showModal();
-
-    const rep = await api('disposition/apercu-visiteur', { method: 'POST', corps: restituerEditionPortrait(modele, projectionPortrait) });
-    if (!dialogue.open || quitte) return;
-    if (!rep.ok) {
-      statut.textContent = rep.statut === 401 ? 'Votre session a expiré.' : 'Impossible d’afficher l’aperçu de cette disposition.';
-      return;
-    }
-    cadre.addEventListener('load', () => {
-      cadre.contentWindow?.postMessage({ type: 'disposition-apercu-visiteur', disposition: rep.donnees }, location.origin);
-    }, { once: true });
-    cadre.src = '/admin/app/apercu-visiteur.html';
-    dialogue.append(cadre);
-    attenteCadre = setTimeout(() => {
-      cadre.remove();
-      statut.textContent = 'Impossible de charger l’accueil visiteur.';
-    }, 10_000);
-  }
 
   const ajouterWidget = () => panneauAjouter();
   // La pastille « pinceau » regroupe les actions de modification de l’accueil.
@@ -2585,7 +2537,6 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
     commande('Personnaliser', 'personnaliser', ouvrirPersonnaliser),
     commande('Modifier le fond d’écran', 'fond', panneauFond),
     commande('Modifier les pages', 'pages', panneauPages));
-  if (lireCsrf() && lireCsrf() !== 'essai') menuPersonnaliser.append(commande('Aperçu visiteur', 'apercu', ouvrirApercuVisiteur));
   menuPersonnaliser.addEventListener('toggle', (e) => {
     personnaliser.setAttribute('aria-expanded', String(e.newState === 'open'));
     if (e.newState === 'open') menuPersonnaliser.querySelector('button').focus();
@@ -2703,7 +2654,6 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
     document.body.classList.remove('edition');
     $('dossier').querySelector('dialog[open]')?.close();
     feuille.fermer(true); personnalisation.fermer();
-    if (apercuVisiteur?.open) apercuVisiteur.close();
     if (dialoguePages.open) dialoguePages.close();
     if (dialogueFond.open) dialogueFond.close();
     barre.remove(); panneau.remove(); dialoguePages.remove();

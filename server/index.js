@@ -20,7 +20,7 @@ import { bornerReceptionCorps, DELAI_CORPS_REQUETE, DELAI_CORPS_TRANSFERT } from
 import { creerStatique, empreinteDossiers } from './statique.js';
 import { creerVersionsIcones } from './versions-icones.js';
 import { ICONES_APPS, cheminSecoursApp } from '../web/public/icones-apps.js';
-import { creerStockage, valider, projectionPublique, conteneursAttendus, SERVICES_PRIVES, FENETRES_SUPERVISION, MESURES_SUPERVISION } from './disposition.js';
+import { creerStockage, projectionPublique, conteneursAttendus, SERVICES_PRIVES, FENETRES_SUPERVISION, MESURES_SUPERVISION } from './disposition.js';
 import { creerAuth, cookieSession, cookieEfface } from './auth.js';
 import { creerSuiviServices } from './supervision/services.js';
 import { cartesDuService } from '../web/public/services-cartes.js';
@@ -112,7 +112,7 @@ export function creerApplication(opts = {}) {
       if (entreeAuCentre(choix)) centre.ajouter({ ...evenement, banniere: choix.banniere });
       supervision.noterDiscord(db, evenement);
     },
-    variablesAutorisees: portabiliteCoffre.VARIABLES_COFFRE });
+    variablesAutorisees: portabiliteCoffre.VARIABLES_COFFRE, variablesVersionnees: ['AIRVPN_API_KEY'] });
   const coffrePortable = portabiliteCoffre && portabiliteCoffre.creerPortabiliteCoffre(coffre, env, { dossier: dossierDonnees });
   let requeteCoffreEnCours = false;
   const etatCatalogue = role === 'public' ? { installes: [], desactives: [] } : lireEtatCatalogue(dossierDonnees, journal, {
@@ -138,6 +138,13 @@ export function creerApplication(opts = {}) {
   const envSources = coffre ? creerEnvironnementPrive(env, coffre) : env;
   const contexteModules = { racine: racineModules, env, dossierDonnees, journal, versionWeb, versionPortail: paquet.version,
     lireAdresseFreebox: () => envSources.FREEBOX_URL,
+    lireAdresseGluetun: () => envSources.GLUETUN_URL,
+    lireCleGluetun: () => envSources.GLUETUN_API_KEY,
+    accesAirvpn: {
+      lireCle: () => coffre?.lire('AIRVPN_API_KEY'),
+      etatCle: () => ({ presente: coffre?.existe('AIRVPN_API_KEY') === true, revision: coffre?.version('AIRVPN_API_KEY') ?? 0 }),
+      lireAppareil: () => coffre?.lire('AIRVPN_APPAREIL'),
+    },
     coffreAtelier3d: coffre?.materielAtelier3d,
     coffreCompteAtelier3d: coffre && !existsSync(chemins.atelierCompte) ? coffre.compteAtelier3d : null };
   const modules = creerModules({ ...contexteModules, manifestes, publicSeulement: role === 'public',
@@ -174,9 +181,10 @@ export function creerApplication(opts = {}) {
   const modeEssai = env.DEV === '1' && !signeProduction
     && ['prive', 'tout'].includes(roleDemande);
   const boucleLocale = (adresse) => ['127.0.0.1', '::1'].includes(String(adresse).replace(/^::ffff:/, ''));
-  const connexionLocale = (req) => boucleLocale(req.socket.remoteAddress)
-    && /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(req.headers.host ?? '')
+  const connexionDirecteLocale = (req) => boucleLocale(req.socket.remoteAddress)
     && !Object.keys(req.headers).some((nom) => /^(?:forwarded$|x-forwarded-|x-real-ip$|cf-)/.test(nom));
+  const connexionLocale = (req) => connexionDirecteLocale(req)
+    && /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(req.headers.host ?? '');
   const fichierOuvert = chemins.modeLocal;
   const essaiLocal = (req) => modeEssai && connexionLocale(req);
   const lireOuvert = () => { try { return modeEssai && JSON.parse(readFileSync(fichierOuvert, 'utf8')).actif === true; } catch { return false; } };
@@ -577,7 +585,13 @@ export function creerApplication(opts = {}) {
   async function apiPublique(req, res, chemin, parametres, admin) {
     const lien = /^\/api\/partage\/([A-Za-z0-9_-]{22})\/(info|acces|liste|fichier|zip)$/.exec(chemin);
     if (lien) return servirPartage(req, res, lien[1], lien[2]);
-    if (chemin === '/health') return repondreJson(res, 200, { ok: true }, { 'Cache-Control': 'no-store' });
+    if (chemin === '/health') {
+      const entetes = { 'Cache-Control': 'no-store' };
+      if (req.method === 'GET' && req.headers['x-iportail-diagnostic'] === '1' && connexionDirecteLocale(req)) {
+        entetes['X-Iportail-Role'] = roleDemande;
+      }
+      return repondreJson(res, 200, { ok: true }, entetes);
+    }
     if (chemin === '/api/modules') return repondreJson(res, 200, { modules: applicationsPubliques() }, { 'Cache-Control': 'no-store' });
     if (chemin === '/api/disposition') {
       return repondreJson(res, 200, dispositionPublique(stockage.lire()), { 'Cache-Control': 'no-store' });
@@ -719,14 +733,13 @@ export function creerApplication(opts = {}) {
     const ecriture = req.method !== 'GET' && req.method !== 'HEAD';
     const actualitesSensible = /^\/admin\/api\/prive\/actualites\/(?:vues|import-opml)(?:\/|$)/.test(chemin);
     const actionCoffre = /^\/admin\/api\/prive\/coffre\/(exporter|apercu|importer)$/.exec(chemin)?.[1];
-    const apercuVisiteur = chemin === '/admin/api/disposition/apercu-visiteur';
-    if (ecriture && (actualitesSensible || apercuVisiteur || actionCoffre ? req.headers.origin !== origineAdmin(req) : !memeOrigine(req))) return repondreErreur(res, 403);
+    if (ecriture && (actualitesSensible || actionCoffre ? req.headers.origin !== origineAdmin(req) : !memeOrigine(req))) return repondreErreur(res, 403);
     if (sansAuth && !connexionLocale(req)) return repondreErreur(res, 403);
     const ouvert = accesLocalSansMotDePasse(req, ecriture);
     const lireAppleTv = chemin === '/admin/api/prive/service/appletv';
     const telecommande = chemin === '/admin/api/prive/telecommande';
     const suggestionsDocker = chemin === '/admin/api/prive/suggestions-docker';
-    const sessionObligatoire = apercuVisiteur || suggestionsDocker || actualitesSensible || ['/admin/api/prive/journal-connexions', '/admin/api/prive/appareils-detectes', '/admin/api/prive/supervision/capteurs'].includes(chemin) || telecommande || lireAppleTv || /^\/admin\/api\/prive\/(?:camera|reseau|catalogue-apps|freebox\/(?:details|droits|wifi)|maison\/activite|echeances|services-supervises|notifications\/(?:centre|discord))(?:\/|$)/.test(chemin)
+    const sessionObligatoire = suggestionsDocker || actualitesSensible || ['/admin/api/prive/journal-connexions', '/admin/api/prive/appareils-detectes', '/admin/api/prive/supervision/capteurs'].includes(chemin) || telecommande || lireAppleTv || /^\/admin\/api\/prive\/(?:camera|reseau|catalogue-apps|freebox\/(?:details|droits|wifi)|maison\/activite|echeances|services-supervises|notifications\/(?:centre|discord))(?:\/|$)/.test(chemin)
       || (/^\/admin\/api\/prive\/actualites(?:\/|$)/.test(chemin) && !essaiLocal(req));
     const sessionReelle = auth.session(req, { passif: req.method === 'GET' && (chemin.startsWith('/admin/api/prive/') || chemin === '/admin/api/etat') });
     const s = sessionReelle || (ouvert && !sessionObligatoire ? { jeton: 'essai', csrf: 'essai' } : null);
@@ -1011,9 +1024,11 @@ export function creerApplication(opts = {}) {
     }
     const mesure = /^\/admin\/api\/prive\/supervision\/([a-z-]+)$/.exec(chemin)?.[1];
     if (mesure && req.method === 'GET') {
-      if (!['notifications', 'capteurs'].includes(mesure) && !MESURES_SUPERVISION.includes(mesure)) return repondreErreur(res, 404);
+      if (!['notifications', 'capteurs', 'conteneurs-cpu'].includes(mesure) && !MESURES_SUPERVISION.includes(mesure)) return repondreErreur(res, 404);
       const fenetre = parametres.get('fenetre') ?? '24h';
-      if (mesure === 'capteurs' && [...parametres.keys()].some((cle) => cle !== 'fenetre')) return repondreErreur(res, 400);
+      if (['capteurs', 'conteneurs-cpu'].includes(mesure) && [...parametres.keys()].some((cle) => cle !== 'fenetre')) return repondreErreur(res, 400);
+      // Processeur par conteneur : seules les 24 dernières heures sont conservées.
+      if (mesure === 'conteneurs-cpu' && fenetre !== '24h') return repondreErreur(res, 400);
       if (mesure !== 'notifications' && (!FENETRES_SUPERVISION.includes(fenetre) || parametres.getAll('fenetre').length > 1)) {
         return repondreErreur(res, 400);
       }
@@ -1029,7 +1044,7 @@ export function creerApplication(opts = {}) {
         }
         return repondreJson(res, 200, donnees, { 'Cache-Control': 'no-store' });
       } catch {
-        const demo = essaiLocal(req) && (!ouvert || sansAuth) && !['notifications', 'capteurs'].includes(mesure) ? mesureDemo(mesure, fenetre) : null;
+        const demo = essaiLocal(req) && (!ouvert || sansAuth) && !['notifications', 'capteurs', 'conteneurs-cpu'].includes(mesure) ? mesureDemo(mesure, fenetre) : null;
         if (demo) return repondreJson(res, 200, demo, { 'Cache-Control': 'no-store' });
         return repondreErreur(res, 503);
       }
@@ -1080,11 +1095,11 @@ export function creerApplication(opts = {}) {
         return repondreJson(res, 200, donnees, { 'Cache-Control': 'no-store' });
       } catch (e) { return repondreErreur(res, e.statut === 404 ? 404 : 503); }
     }
-    if (chemin === '/admin/api/prive/freebox/wifi') {
+    if (chemin === '/admin/api/prive/freebox/wifi' || chemin === '/admin/api/prive/freebox/wifi/occupation') {
       if (req.method !== 'GET') { res.setHeader('Allow', 'GET'); return repondreErreur(res, 405); }
       if (parametres.size) return repondreErreur(res, 400);
       try {
-        const wifi = await privees.lireFreeboxNative?.('wifi-app');
+        const wifi = await privees.lireFreeboxNative?.(chemin.endsWith('/occupation') ? 'wifi-occupation' : 'wifi-app');
         return repondreJson(res, 200, wifi ?? { cartes: [] }, { 'Cache-Control': 'no-store' });
       } catch { return repondreErreur(res, 503); }
     }
@@ -1110,7 +1125,7 @@ export function creerApplication(opts = {}) {
         return repondreJson(res, 200, d ?? { ports: [] }, { 'Cache-Control': 'no-store' });
       } catch { return repondreErreur(res, 503); }
     }
-    const carteServeur = /^\/admin\/api\/prive\/serveur\/(nexus|synology|freebox)$/.exec(chemin)?.[1];
+    const carteServeur = /^\/admin\/api\/prive\/serveur\/(nexus|synology(?:\/baies)?|freebox)$/.exec(chemin)?.[1];
     const carteEnedis = chemin === '/admin/api/prive/enedis';
     if ((carteServeur || carteEnedis) && req.method === 'GET') {
       try {
@@ -1409,6 +1424,7 @@ export function creerApplication(opts = {}) {
       if (!acces) return repondreErreur(res, 404);
       const services = acces.etat();
       if (!sessionReelle) services.freebox = services.freebox.filter(c => !c.cablage);
+      if (!sessionReelle || !modules.has('airvpn')) delete services.airvpn;
       return repondreJson(res, 200, { services }, { 'Cache-Control': 'no-store' });
     }
     if (actionCoffre && req.method === 'POST') {
@@ -1452,7 +1468,8 @@ export function creerApplication(opts = {}) {
     if (revelerAcces && req.method === 'POST') {
       if (!sessionReelle) return repondreErreur(res, 401);
       if (!acces || !Object.hasOwn(ACCES, revelerAcces[1])) return repondreErreur(res, 404);
-      const valeurs = Object.fromEntries(ACCES[revelerAcces[1]].filter((d) => d.secret)
+      if (revelerAcces[1] === 'airvpn' && !modules.has('airvpn')) return repondreErreur(res, 404);
+      const valeurs = Object.fromEntries(ACCES[revelerAcces[1]].filter((d) => d.secret && d.revelable !== false)
         .map((d) => [d.id, acces.reveler(revelerAcces[1], d.id)]).filter(([, v]) => v));
       if (Object.keys(valeurs).length) journal('[admin] clés du service « ' + revelerAcces[1] + ' » affichées depuis ' + ipComplete);
       return repondreJson(res, 200, { valeurs }, { 'Cache-Control': 'no-store' });
@@ -1460,6 +1477,10 @@ export function creerApplication(opts = {}) {
     const accesService = /^\/admin\/api\/prive\/acces\/([a-z]+)$/.exec(chemin);
     if (accesService && req.method === 'POST') {
       if (!acces) return repondreErreur(res, 404);
+      if (accesService[1] === 'airvpn') {
+        if (!modules.has('airvpn')) return repondreErreur(res, 404);
+        if (!sessionReelle) return repondreErreur(res, 401);
+      }
       const lim = limiteurConnexion.verifier('k:' + ip);
       if (!lim.ok) return repondreErreur(res, 429);
       const c = await lireJson(req, accesService[1] === 'xbox' ? 20 * 1024 : 8192);
@@ -1537,17 +1558,6 @@ export function creerApplication(opts = {}) {
       const infos = auth.session({ headers: { cookie: auth.nomCookie + '=' + nouvelle.jeton } });
       return repondreJson(res, 200, { ok: true, csrf: infos.csrf }, { 'Set-Cookie': cookieSession(auth.nomCookie, nouvelle.jeton, { maxAgeS: nouvelle.maxAgeS, secure: cookieSecurise }) });
     }
-    if (apercuVisiteur) {
-      if (req.method !== 'POST') return repondreErreur(res, 405);
-      if (parametres.size) return repondreErreur(res, 400);
-      const brouillon = await lireJson(req, 256 * 1024);
-      try {
-        // La lecture historique normalise aussi les placements privés provisoires du brouillon.
-        const resultat = valider(brouillon, { lectureHistorique: true, manifestes });
-        if (resultat.ok) return repondreJson(res, 200, dispositionPublique(resultat.disposition), { 'Cache-Control': 'no-store' });
-      } catch { /* Un brouillon invalide ne doit livrer aucun détail de son contenu. */ }
-      return repondreErreur(res, 400, 'La disposition ne peut pas être prévisualisée.');
-    }
     if (chemin === '/admin/api/disposition' && req.method === 'GET') {
       const disposition = stockage.lire();
       const etats = acces?.etat() ?? {};
@@ -1573,7 +1583,6 @@ export function creerApplication(opts = {}) {
   // Le lecteur du direct construit une URL MSE locale dans ces seuls documents.
   const cspCamera = { csp: CSP.replace("media-src 'self'", "media-src 'self' blob:") };
   const cspAccueilEditeur = { csp: cspCamera.csp + "; frame-src 'self'" };
-  const cspCadreVisiteur = { csp: CSP.replace("frame-ancestors 'none'", "frame-ancestors 'self'"), cadrageMemeOrigine: true };
 
   // ---------- Routage commun ----------
   function gestionnaire(admin, depotsLongs) {
@@ -1643,10 +1652,6 @@ export function creerApplication(opts = {}) {
             res.writeHead(303, { Location: '/' });
             return res.end();
           }
-          if (chemin === '/admin/app/apercu-visiteur.html') {
-            if (!session) return repondreErreur(res, 401);
-            return servirAdminWeb(req, res, 'apercu-visiteur.html', cspCadreVisiteur);
-          }
           if (chemin.startsWith('/admin/app/')) {
             const relatif = chemin.slice('/admin/app/'.length);
             let nom;
@@ -1658,7 +1663,6 @@ export function creerApplication(opts = {}) {
               if ((!sansAuth || !ouvert) && !session) return repondreErreur(res, 401);
               return servirAdminWeb(req, res, nom, nom === 'atelier.html' ? cspCamera : undefined);
             }
-            if (nom.toLowerCase() === 'apercu-visiteur.html') return repondreErreur(res, 404);
             if (installation && ['installation.js', 'admin.css'].includes(nom)) return servirAdminWeb(req, res, relatif);
             if (!session && !ouvert) return repondreErreur(res, 401);
             return servirAdminWeb(req, res, relatif);

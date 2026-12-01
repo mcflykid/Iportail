@@ -129,7 +129,16 @@ try {
             await activer(carteGuide);
             const fiche = store.locator('.appstore-fiche');
             await expect(fiche.getByRole('heading', { name: 'Guide iPortail', level: 3 })).toBeFocused();
-            await expect(fiche.getByRole('heading', { name: 'Données et accès réseau' })).toBeVisible();
+            await expect(fiche.getByRole('heading', { name: 'Compatibilité, widgets et données' })).toBeVisible();
+            await expect(fiche.locator('.cat-hero .cat-bouton')).toHaveCount(1);
+            await expect(fiche.locator('.cat-hero > :is(.ios-pict, .tuile)')).toHaveCount(1);
+            const notes = fiche.getByText('Notes de version', { exact: true });
+            await expect(fiche.getByText('Le guide présente les rubriques du nouvel App Store.')).toBeHidden();
+            await notes.focus();
+            await page.keyboard.press('Enter');
+            await expect(fiche.getByText('Le guide présente les rubriques du nouvel App Store.')).toBeVisible();
+            await page.keyboard.press('Enter');
+            await expect(fiche.getByText('Le guide présente les rubriques du nouvel App Store.')).toBeHidden();
             if (ecran.nom !== 'telephone') {
               const tient = await store.locator('.appstore-contenu').evaluate((n) => n.scrollHeight <= n.clientHeight + 1);
               if (!tient) anomalies.push(`la fiche défile (${ecran.nom})`);
