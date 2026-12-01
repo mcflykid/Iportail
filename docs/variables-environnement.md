@@ -1,0 +1,70 @@
+# Variables d’environnement
+
+Cette référence décrit les paramètres du service Iportail et de la construction locale. La configuration minimale est dans le [guide d’installation](installation.md). Une intégration facultative reste inactive ou affiche un état non configuré tant que ses accès manquent. Un secret peut être conservé dans Réglages quand le service le permet. Pour les lecteurs qui acceptent un suffixe `_FILE`, fournissez le chemin interne d’un fichier privé monté en lecture seule. La variable directe est prioritaire pour les lecteurs qui utilisent cette convention.
+
+## Démarrage, protection et stockage
+
+| Variable | Rôle et valeur par défaut |
+| --- | --- |
+| `ROLE` | `unique` dans l’image et Compose. Le lancement Node choisit `tout` quand la variable manque. `prive` ouvre l’écoute administrateur. `public` ouvre seulement l’écoute visiteur. |
+| `DATA_DIR` | Dossier persistant. `/donnees` dans l’image et `data/runtime` en lancement Node. |
+| `NODE_ENV` | `production` dans l’image. Ce mode refuse l’accès sans mot de passe. |
+| `DEV` | `1` pour les essais locaux. Désactivé dans l’image. Avec ce réglage, les écoutes non précisées se lient à la boucle locale. |
+| `HOTE_ADMIN`, `PORT_ADMIN` | Adresse et port d’écoute administrateur. `0.0.0.0` sans `DEV`, `127.0.0.1` en développement et port 8081. Le port publié dépend de Compose ou du proxy. |
+| `HOTE_PUBLIC`, `PORT_PUBLIC` | Adresse et port d’écoute pour les rôles `public` et `tout`. Mêmes règles d’adresse et port 8080. |
+| `HOTES_ADMIN` | Valeurs Host exactes, séparées par une virgule. Compose déclare les hôtes de boucle locale. |
+| `COOKIE_SECURE` | `1` derrière HTTPS pour cookie Secure et HSTS. Désactivé par défaut. |
+| `TRUST_PROXY`, `PROXY_AUTORISES` | `1` pour prendre en compte l’en-tête du relais prévu. Liste des adresses IP de relais approuvés, vide par défaut. |
+| `EXIGER_2FA` | Activé par défaut. Garder la valeur `1` pour toute installation. |
+| `AUTH_DESACTIVEE` | Désactivé par défaut. Réservé aux fixtures et essais sans mot de passe en boucle locale. |
+| `CLOUDFLARE_JSD_HOST` | Hôte explicitement déclaré pour l’intégration CSP de Cloudflare. Vide par défaut. |
+| `COFFRE_CLE`, `COFFRE_CLE_FICHIER` | Clé secrète du coffre ou fichier qui la contient. Si les deux manquent, le coffre utilise une clé locale générée. |
+| `SECRETS_PRIVE_DIR` | Répertoire absolu facultatif de fichiers de secrets d’intégrations compatibles. |
+| `MODULES_DESACTIVES` | Identifiants de modules séparés par des virgules. Vide par défaut. |
+| `FICHIERS_RACINE` | Racine dédiée du service Fichiers. Laisser vide si aucun volume de fichiers n’est prévu. |
+| `FICHIERS_ENVOI_MAX` | Taille maximale d’un envoi, en octets. 2 Gio par défaut. |
+| `PARTAGE_URL_PUBLIQUE` | URL publique de base des liens de partage, facultative. |
+| `PORTAIL_MEM_LIMIT` | Limite mémoire Compose, 512 Mio par défaut. |
+| `NODE_BASE_IMAGE` | Argument de construction Docker. L’image Node Alpine et son empreinte sont documentées dans le Dockerfile. |
+| `TZ` | Fuseau IANA du processus Node si défini. Les intégrations qui utilisent leur propre fuseau gardent leurs conventions. |
+
+## Services facultatifs
+
+Les URL d’intégration se configurent côté serveur. Les paramètres du tableau sont absents par défaut, sauf indication d’un repli. Les mots de passe, clés, jetons et webhooks sont des secrets.
+
+| Service | Variables et usage |
+| --- | --- |
+| Médias et téléchargements | `PLEX_URL` et `PLEX_TOKEN`, `KAVITA_URL` et `KAVITA_KEY`, `TAUTULLI_URL` et `TAUTULLI_API_KEY`, `GLUETUN_URL` et `GLUETUN_API_KEY`. Les clés et jetons de cette ligne ont une variante `_FILE`. |
+| Services Arr | `PROWLARR_URL`, `SONARR_URL`, `RADARR_URL`, `SEERR_URL`, `POSTERIZARR_URL`, avec `_API_KEY` et `_API_KEY_FILE` pour le préfixe correspondant. |
+| qBittorrent | `QBITTORRENT_URL`, `QBITTORRENT_USERNAME`, `QBITTORRENT_PASSWORD`, `QBITTORRENT_API_KEY` et leurs variantes `_FILE` pour les accès. |
+| Dockhand | `DOCKHAND_URL`, `DOCKHAND_USERNAME`, `DOCKHAND_PASSWORD` pour le suivi des échéances et accès associés. |
+| Freebox et réseau | `FREEBOX_URL`, `FREEBOX_APP_ID`, `FREEBOX_APP_TOKEN` et `FREEBOX_PLAYER_ADRESSE`, `FREEBOX_PLAYER_CODE` si la télécommande réseau est utilisée. `NETGEAR_URL` et `NETGEAR_PORTS_URL` indiquent le commutateur et son export de ports. `NETGEAR_PORT_AMONT_FREEBOX`, `RESEAU_ALIAS`, `RESEAU_FILAIRES_VIA_NETGEAR` et `RESEAU_PORTS_AGREGATION_NAS` sont des aides de câblage facultatives. |
+| Imprimante | `IMPRIMANTE_URL` pour IPP et `HP_DESKJET_URL` pour le complément HP LEDM de la même imprimante. |
+| NAS | `SYNOLOGY_URL`, `SYNOLOGY_DSM_URL` pour le lien direct au tableau de bord, `SYNOLOGY_USERNAME`, `SYNOLOGY_PASSWORD` et leurs variantes `_FILE`. `SYNOLOGY_CERT_SHA256` est l’empreinte de certificat attendue. `SYNOLOGY_SAUVEGARDES_FUSEAU` concerne les horodatages de sauvegarde DSM. |
+| Maison | `HUE_URL`, `HUE_APP_KEY`, `AIDOT_URL`, `AIDOT_USERNAME`, `AIDOT_PASSWORD`, `AIDOT_ADRESSES`, `AIDOT_COUNTRY` et `AIDOT_REGION`. `MAISON_GROUPES`, `MAISON_GROUPES_SANS_DEFAUT`, `MAISON_SCENES` et `ACTIVITE_APPAREILS` complètent la configuration. |
+| Caméras | `CAMERA_<NOM>_URL` pour une source nommée, `CAMERA_<NOM>_RTSP` pour l’entrée privée, `GO2RTC_EMBARQUE`, `GO2RTC_URL` et `GO2RTC_PORT_LOCAL` pour le relais. Les URL contenant un accès privé doivent être protégées comme des secrets. |
+| Énergie | `MYELECTRICALDATA_CLIENT_ID` et `MYELECTRICALDATA_CLIENT_SECRET` pour MyElectricalData v2. `ENEDIS_PDL` est facultatif en v2. `MYELECTRICALDATA_TOKEN` figure dans le lecteur historique. `ENEDIS_PRIX_HC`, `ENEDIS_PRIX_HP`, `ENEDIS_ABONNEMENT` et `ENEDIS_HEURES_CREUSES` ajustent l’affichage du coût et des tarifs si renseignés. |
+| Vigilance météo | `METEO_FRANCE_VIGILANCE_API_KEY`, `METEO_FRANCE_VIGILANCE_TOKEN`, `VIGILANCE_DEPARTEMENT`, `VIGILANCE_ZONE` et `VIGILANCE_NUTS`. La configuration d’origine correspond à Paris, département 75 et zone FR101. |
+| PlayStation | `PSN_NPSSO` et, pour la configuration compatible, `PSN_CLIENT_ID`, `PSN_CLIENT_SECRET`, `PSN_REFRESH_TOKEN`. `PSNAWP_PYTHON` désigne l’interpréteur Python du module dans l’image. |
+| Xbox | `XBOX_CLIENT_ID` si une application de liaison est configurée et `XBOX_LIAISON_REFRESH_TOKEN` pour la liaison avancée. |
+| Apple TV | `APPLETV_ADRESSE`, `APPLETV_HOTE`, `APPLETV_COMPANION_PORT`, `APPLETV_COMPANION_CREDENTIALS`, `APPLETV_AIRPLAY_CREDENTIALS`, `APPLETV_RAOP_CREDENTIALS`, `APPLETV_IDENTIFIANT`, `APPLETV_IDENTIFIANTS`. Les paramètres de liaison sont privés. |
+| Atelier 3D | `ATELIER3D_PYTHON`, `ATELIER3D_DONNEES`, `ANYCUBIC_CLIENT_FILE` et `ANYCUBIC_MQTT_DIR` définissent l’exécutable et les emplacements du lecteur. `ANYCUBIC_APP_SECRET` est utilisé à l’intérieur du lecteur. |
+| Supervision hôte | `SUPERVISION_ACTIVE` est désactivé par défaut. `SUPERVISION_RACINE` vaut `/lecture/supervision` si absente. `SUPERVISION_CONTENEURS`, `SUPERVISION_DISQUE`, `SUPERVISION_INTERFACE`, `SUPERVISION_MONTAGES`, `SUPERVISION_SERVICES`, `SUPERVISION_VOLUME`, `DISQUES_SYS` complètent les sondes. `DOCKER_SOCKET` désigne uniquement le socket du proxy indépendant autorisé. |
+| Supervision externe | `CLOUDFLARE_URL`, `CLOUDFLARED_ACCOUNT_ID`, `CLOUDFLARED_TUNNEL_ID`, `SAUVEGARDE_PORTAIL_MAX_JOURS` et `SAUVEGARDE_SYNOLOGY_MAX_JOURS` configurent les sondes correspondantes. |
+| Notifications | `DISCORD_WEBHOOK` et `DISCORD_WEBHOOK_FILE` désignent la destination générale. Les préfixes `SUPERVISION_WEBHOOK_NEXUS`, `SUPERVISION_WEBHOOK_NEXUS_LOGS`, `SUPERVISION_WEBHOOK_SYNOLOGY` et `SUPERVISION_WEBHOOK_SYNOLOGY_LOGS` désignent les canaux historiques de supervision. Les canaux compatibles acceptent un suffixe `_FILE` et un libellé `_NOM`. |
+
+`PATH` est une variable système héritée par certains lecteurs. Les recettes locales ont leurs propres paramètres, par exemple `PLAYWRIGHT_MODULE` pour charger Playwright et `CHROMIUM_BIN` pour choisir le binaire du banc Chromium.
+
+## Autres noms lus par le service
+
+- `GLUETUN_API_KEY_FILE` est lu dans [`server/prive/sources/vpn.js`](../server/prive/sources/vpn.js).
+- `KAVITA_KEY_FILE` est lu dans [`server/medias/kavita.js`](../server/medias/kavita.js).
+- `PLEX_TOKEN_FILE` est lu dans [`server/medias/plex.js`](../server/medias/plex.js).
+- `QBITTORRENT_API_KEY_FILE` est lu dans [`server/prive/sources/qbittorrent.js`](../server/prive/sources/qbittorrent.js).
+- `RADARR_API_KEY` est lu dans [`server/sources/sorties.js`](../server/sources/sorties.js).
+- `RADARR_API_KEY_FILE` est lu dans [`server/sources/sorties.js`](../server/sources/sorties.js).
+- `SONARR_API_KEY` est lu dans [`server/sources/sorties.js`](../server/sources/sorties.js).
+- `SONARR_API_KEY_FILE` est lu dans [`server/sources/sorties.js`](../server/sources/sorties.js).
+- `SYNOLOGY_PASSWORD_FILE` est lu dans [`server/prive/sources/sauvegardes.js`](../server/prive/sources/sauvegardes.js).
+- `SYNOLOGY_USERNAME_FILE` est lu dans [`server/prive/sources/sauvegardes.js`](../server/prive/sources/sauvegardes.js).
+- `TAUTULLI_API_KEY_FILE` est lu dans [`server/prive/sources/echeances.js`](../server/prive/sources/echeances.js).

@@ -4,17 +4,11 @@ Iportail est un portail web modulaire en français. Sa page d’accueil rassembl
 
 ## Essayer en local
 
-Avec Node.js 22.13 ou ultérieur, exécuter `npm run dev` depuis la racine, puis ouvrir l’adresse locale affichée au démarrage. L’accueil de démonstration contient une horloge et la météo de Paris. Les comptes et appareils se configurent sur chaque installation. Les données d’exécution sont écrites dans `data/runtime/` ou dans le dossier indiqué par `DATA_DIR`.
+Avec Node.js 22.13 ou ultérieur, exécuter `npm run dev` depuis la racine, puis ouvrir l’adresse locale affichée au démarrage. Les comptes, la météo et les appareils se configurent sur chaque installation. Les données d’exécution sont écrites dans `data/runtime/` ou dans le dossier indiqué par `DATA_DIR`.
 
-## Construire le conteneur
+## Installer le conteneur
 
-```sh
-docker compose up --build -d
-```
-
-Ouvrir le portail sur le port 8081 de la boucle locale. Le volume nommé conserve ses données. Lors de la première configuration, utiliser le code d’installation fourni par le processus. Renseigner les accès de services par les Réglages ou les fichiers privés de l’installation.
-
-Pour activer Fichiers, monter un volume dédié et indiquer son chemin absolu dans `FICHIERS_RACINE`. Utiliser deux dossiers hôtes distincts, par exemple `./documents-partageables` pour Fichiers et un volume nommé pour `DATA_DIR`. Le contrôle compare les dossiers résolus dans le conteneur. Vérifier également les sources affichées par `docker compose config` avant le démarrage. Deux montages ne doivent ni réutiliser le même dossier hôte, ni monter l’un de ses parents ou sous-dossiers dans l’autre volume.
+Le [guide d’installation](docs/installation.md) décrit le lancement local avec Compose, la création du compte administrateur et la conservation des données. La [référence des variables](docs/variables-environnement.md) couvre les intégrations facultatives et les paramètres de déploiement.
 
 ## Vérifier le projet
 
