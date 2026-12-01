@@ -5,7 +5,8 @@ import { moduleDisponible } from './modules-apps.js';
 import { creerCommandesLampe, envoyerCommandeLampe } from './maison-commandes.js';
 import { chargerFeuilleMaison, creerFeuilleLampe, installerAppuiLong } from './maison-lampe.js';
 import { ATELIER_MAISON, DEMO_ENERGIE, bilanEnergie, formatWh, joursEnergie } from './maison-energie.js';
-import { serviceSansDocker, SERVICES_RICHES, SERVICES_DOCKER_SEUL, MESURES_WIDGET_DEFAUT, APPAREILS_MULTIMEDIAS, modeReseauWidget } from './services-modele.js';
+import { serviceSansDocker, SERVICES_RICHES, SERVICES_DOCKER_SEUL, APPAREILS_MULTIMEDIAS, modeReseauWidget } from './services-modele.js';
+import { afficheMesuresService, afficheService, estMoyenArr, estPetitConteneur } from './services-cartes.js';
 import { VILLES_DEFAUT, villeDuFuseau } from './widgets-variantes.js';
 import { widgetSupervisionServices } from './widgets-supervision-services.js';
 import { carteAppareilMultimedia } from './widgets-appareils.js';
@@ -1025,15 +1026,6 @@ function widgetMachines(w, it) {
 
 const SERVICES_CARTES = ['qbittorrent', 'gluetun', 'cloudflared'];
 
-const estPetitConteneur = ({ w, h }) => w === 2 && h === 2;
-const estMoyenArr = ({ w, h }, service) => w === 4 && h === 2 && ['sonarr', 'radarr'].includes(service);
-
-function afficheService(w, it, avecDocker) {
-  if (!avecDocker) return true;
-  const choix = w.config.mesures ?? MESURES_WIDGET_DEFAUT;
-  return choix === 'service' || choix === 'toutes' && it.w >= 4;
-}
-
 function blocDocker(w, it) {
   const { conteneur: nom, service } = w.config;
   const avecService = Boolean(service);   // la partie service affiche déjà son propre message de panne
@@ -1117,7 +1109,7 @@ function conteneurWidget(w, it) {
   const avecDocker = Boolean(nomC) && !sansDocker;
   const petitDocker = avecDocker && estPetitConteneur(it);
   const moyenArr = avecDocker && estMoyenArr(it, service);
-  const avecService = !petitDocker && (moyenArr || afficheService(w, it, avecDocker));
+  const avecService = afficheMesuresService(w, it, avecDocker);
   const docker = avecDocker && (petitDocker || moyenArr || w.config.mesures !== 'service' || !service || SERVICES_DOCKER_SEUL.includes(service))
     ? blocDocker(w, it) : null;
   const icone = iconeConteneur(nomC, service);
