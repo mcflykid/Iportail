@@ -8,7 +8,7 @@ import { creerGroupeMinuteurs, el } from '/app/dom.js';
 // Réglages de démonstration par type (sinon aucun réglage).
 const CONFIG = {
   horloge: { style: new URLSearchParams(location.search).get('style') === 'numerique' ? 'numerique' : 'analogique', fuseau: 'Europe/Paris' }   /* ?style=numerique montre l'autre style */, meteo: { ville: 'Paris', lat: 48.8566, lon: 2.3522 }, disques: { source: 'nexus' },
-  'prive-serveur': { machine: 'nexus' }, 'prive-conteneur': { conteneur: 'plex', service: 'plex' }, 'prive-appareil': { appareil: 'xbox' },
+  'prive-conteneur': { conteneur: 'plex', service: 'plex' }, 'prive-appareil': { appareil: 'xbox' },
   'prive-catalogue': { service: 'sonarr', conteneur: 'sonarr' },
 };
 const SERVICES = {

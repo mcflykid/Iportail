@@ -27,8 +27,8 @@ test('la route vitrine exige un placement public explicite, projette ses champs 
   const dossier = await mkdtemp(join(tmpdir(), 'vitrine-http-'));
   t.after(() => rm(dossier, { recursive: true, force: true }));
   const disposition = JSON.parse(await readFile(new URL('./exemples/catalogue.json', import.meta.url), 'utf8'));
-  disposition.widgets['serveur-public-essai'] = { type: 'prive-serveur', label: 'NOM-PRIVE-ESSAI', config: { machine: 'nexus' } };
-  disposition.widgets['serveur-lent-essai'] = { type: 'prive-serveur', label: 'Serveur lent', config: { machine: 'nexus' } };
+  disposition.widgets['serveur-public-essai'] = { type: 'prive-appareil', label: 'NOM-PRIVE-ESSAI', config: { variante: 'synology-resume', appareil: 'synology' } };
+  disposition.widgets['serveur-lent-essai'] = { type: 'prive-appareil', label: 'Serveur lent', config: { variante: 'synology-resume', appareil: 'synology' } };
   disposition.widgets['electricite-public-essai'] = { type: 'prive-appareil', label: 'Électricité', config: { appareil: 'enedis' } };
   disposition.widgets['lecture-publique-essai'] = { type: 'lecture', label: 'Lecture', config: {} };
   disposition.pages.push({ id: 'page-vitrine-essai', elements: [

@@ -97,8 +97,8 @@ test('Disques, pastilles et recherche alphabétique dans les deux thèmes', { sk
       await evaluer(`(async()=>{
         const {equiperFenetre}=await import('/app/fenetres.js');
         const {installerModaliteEntree}=await import('/app/modalite-entree.js');installerModaliteEntree();
-        const {equipementServeur}=await import('/app/widgets-maison.js');
-        const nas=equipementServeur({label:'Synology DS1813+',config:{machine:'synology'}},{w:4,h:2});
+        const {equipementSynology}=await import('/app/widgets-maison.js');
+        const nas=equipementSynology({label:'Synology DS1813+',config:{appareil:'synology'}},{w:4,h:2});
         nas.style.cssText='position:fixed;right:8px;top:8px;width:min(364px,calc(100vw - 16px));height:172px';document.body.append(nas);
         const dossier=document.createElement('div');dossier.className='dossier-grille';dossier.id='focus-retour-temoin';
         dossier.style.cssText='position:fixed;top:8px;left:8px;z-index:20';

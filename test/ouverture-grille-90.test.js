@@ -79,8 +79,10 @@ test('les pages de la disposition livrée se projettent sans chevauchement ni pe
 
 test('les déplacements et redimensionnements portrait s’enregistrent au format v3', () => {
   const brouillon = structuredClone(disposition);
-  const page = brouillon.pages.find(({ elements }) => elements.some((e) => e.id === 'reseau-domestique'));
-  page.elements = [{ type: 'widget', id: 'reseau-domestique', col: 2, lig: 0, w: 10, h: 6 }];
+  const page = { id: 'large-essai', prive: true, elements: [] };
+  brouillon.pages.push(page);
+  brouillon.widgets['large-essai'] = { type: 'lecture', label: 'Lecture fictive', config: {} };
+  page.elements = [{ type: 'widget', id: 'large-essai', col: 2, lig: 0, w: 10, h: 6 }];
   const avant = structuredClone(brouillon);
   const edition = preparerEditionPortrait(brouillon, 8);
   assert.deepEqual(restituerEditionPortrait(brouillon, edition), avant);
@@ -88,7 +90,7 @@ test('les déplacements et redimensionnements portrait s’enregistrent au forma
   const enregistrement = valider(restituerEditionPortrait(brouillon, edition));
   assert.equal(enregistrement.ok, true, enregistrement.erreurs?.join(' '));
   assert.deepEqual(enregistrement.disposition.pages.find(({ id }) => id === page.id).elements[0],
-    { type: 'widget', id: 'reseau-domestique', col: 0, lig: 8, w: 10, h: 6 });
+    { type: 'widget', id: 'large-essai', col: 0, lig: 8, w: 10, h: 6 });
   Object.assign(page.elements[0], { w: 4, col: 4 });
   assert.equal(valider(restituerEditionPortrait(brouillon, edition)).ok, true);
 });

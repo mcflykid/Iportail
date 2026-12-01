@@ -1124,10 +1124,10 @@ body.reduire-animations .lumiere { transition: none; }
 .catalogue-liste th { border-bottom: 1px solid currentColor; }
 .etat-service { display: inline-block; padding: 4px 12px; border-radius: 999px; background: rgb(255 255 255 / .09); color: #c7c7cc; font-size: 11px; white-space: nowrap; }
 
-/* Cartes privées Serveurs, Atelier et Réseau domestique. */
+/* Cartes privées des équipements et de l’Atelier. */
 .equipement-carte { container-type: inline-size; }
 .equipement-interieur { min-height: 0; flex: 1; overflow: auto; scrollbar-width: thin; }
-.equipement-interieur h4, .equipement-table caption { font-size: 11px; margin: 10px 0 5px; text-align: left; }
+.equipement-interieur h4 { font-size: 11px; margin: 10px 0 5px; text-align: left; }
 .equipement-mesures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--tuile-ecart); }
 .equipement-ligne .equipement-mesures { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .equipement-mesures .metrique { padding: 5px; background: var(--tuile-fond); border-radius: var(--tuile-rayon); }
@@ -1136,32 +1136,7 @@ body.reduire-animations .lumiere { transition: none; }
 .equipement-etat[data-statut='ok'] { background: #30b856; }
 .equipement-etat[data-statut='attention'] { background: #df881f; }
 .equipement-etat[data-statut='erreur'] { background: #dc4744; }
-.equipement-table { width: 100%; table-layout: auto; text-align: left; font-size: 10px; border-collapse: collapse; }
-.equipement-table :is(th, td) { padding: 4px; border-bottom: 1px solid rgb(128 128 136 / .25); white-space: nowrap; }
-.equipement-table td span { display: block; max-width: 12ch; overflow: hidden; text-overflow: ellipsis; }
 .equipement-message { font-size: 10px; margin: 0; color: var(--texte-2); }
-.reseau-tete { display: grid; justify-items: center; gap: 3px; font-size: 11px; }
-.reseau-branches { display: grid; gap: 6px; grid-template-columns: repeat(3, minmax(0, 1fr)); padding-top: 10px; position: relative; }
-.reseau-branches::before { content: ''; position: absolute; height: 10px; width: 68%; inset: 1px 16% auto; border: 1px solid rgb(128 128 136 / .45); border-bottom: 0; }
-.reseau-branche { min-width: 0; background: var(--tuile-fond); border-radius: var(--tuile-rayon); padding: 5px; }
-.reseau-branche h4 { display: flex; align-items: center; gap: 4px; min-width: 0; margin: 0 0 5px; }
-.reseau-appareils { display: grid; gap: 4px; list-style: none; margin: 0; padding: 0; }
-.reseau-appareils li { min-width: 0; display: flex; align-items: center; gap: 4px; padding: 3px; font-size: 10px; }
-.reseau-appareils li div { min-width: 0; }
-.reseau-appareils li :is(strong, small, time), .reseau-branche h4 span { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }   /* un nom ne passe jamais à la ligne */
-.prive-carte .reseau-tete small { color: #c7c7cc; }
-.reseau-autres { margin-top: 8px; font-size: 11px; }
-.reseau-autres summary { cursor: pointer; }
-@container (min-width: 540px) {
-  .reseau-branches { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr); }
-  .reseau-branche[data-segment='wifi'] .reseau-appareils { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-@container (max-width: 245px) {
-  .reseau-branches { grid-template-columns: minmax(0, 1fr); }
-  .reseau-branches::before { display: none; }
-  .reseau-appareils { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .equipement-table :is(th, td) { padding-inline: 2px; }
-}
 .stats-historique .stats-couleur-1 { --stats-couleur: light-dark(#816000, #f4ce46); }
 .stats-historique .stats-couleur-2 { --stats-couleur: light-dark(#bf353a, #ff6f73); }
 
@@ -1284,8 +1259,6 @@ body.sans-pastilles-biblio .bibliotheque .badge-etat { display: none; }
 body.edition #statut { justify-content: center; text-align: center; }
 
 /* Cartes Serveurs : photo de l'appareil à gauche, mesures à droite */
-.serveur-tete { display: grid; grid-template-columns: minmax(0, 34%) minmax(0, 1fr); gap: 10px; align-items: center; }
-.serveur-photo { width: 100%; max-height: 110px; object-fit: contain; filter: drop-shadow(0 6px 10px rgb(0 0 0 / .25)); }
 
 
 /* Petit format (2×2) des mesures du serveur : la valeur actuelle en grand et une mini-courbe */
@@ -2712,11 +2685,6 @@ body.sombre .choix-ios-dialogue {
 .pile-point::after { content: ''; width: 6px; height: 6px; border-radius: 50%; background: #a4a4af; box-shadow: 0 0 0 1px #30303e80; }
 .pile-point.actif::after { background: #fff; }
 
-.equipement-centre .equipement-interieur { display: flex; }
-.equipement-centre .equipement-mesures { flex: 1; align-items: stretch; }
-.equipement-centre .equipement-mesures .metrique { justify-content: center; }
-.equipement-centre .equipement-mesures .metrique > b { font-size: 18px; }
-.equipement-serveur-grand .equipement-mesures .metrique { min-height: 44px; }
 body[data-icones="transparent"] :is(#pages, #dock) .tuile,
 [data-style-apercu="transparent"] .tuile {
   background: rgb(240 245 255 / .23); border-color: rgb(255 255 255 / .58);
@@ -2761,7 +2729,6 @@ body[data-icones="sombre"] :where(#pages) .classement .rangs li > div:not(.affic
 .meteo-vigilance[data-niveau='rouge'] { background: #ffc5c5; color: #591212; }
 .md-vigilances { display: flex; justify-content: center; flex-wrap: wrap; gap: 4px 8px; margin-top: 8px; }
 .md-vigilances h3 { margin: 0; font-size: 12px; }
-.reseau-appareils time { font-size: smaller; }
 .meteo-detail:has(.md-vigilances) .md-defile { overflow-y: auto; grid-template-rows: auto auto minmax(260px, 1fr) auto; }
 /* Actualités */
 .tuile.actualites-icone { background: linear-gradient(155deg, #ff4169, #c71540); }
@@ -3640,7 +3607,7 @@ body:not(.sombre, [data-icones="sombre"]) .prive-carte.conteneur.serveur-variant
 .serveur-mesures dd { font-weight: 650; font-variant-numeric: tabular-nums; }
 .serveur-variante[data-format="petit"] .serveur-corps { gap: 3px; }
 .serveur-variante[data-format="petit"] .serveur-mesures > div { padding: 1px 3px; }
-.serveur-stockage, .serveur-volumes { display: grid; gap: 6px; align-content: start; min-width: 0; }
+.serveur-volumes { display: grid; gap: 6px; align-content: start; min-width: 0; }
 .serveur-volume {
   min-width: 0;
   display: grid;
@@ -3672,22 +3639,10 @@ body:not(.sombre, [data-icones="sombre"]) .prive-carte.conteneur.serveur-variant
 .serveur-anneau circle:first-child { stroke: var(--serveur-trait); }
 .serveur-anneau circle:last-child { stroke: currentColor; transform: rotate(-90deg); transform-origin: center; }
 .serveur-anneau b { position: absolute; }
-.serveur-disques, .serveur-courbe ul { padding: 0; margin: 0; list-style: none; }
-.serveur-disques li {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 10px;
-  min-height: 18px;
-  border-bottom: 1px solid var(--serveur-trait);
-}
-.serveur-disques li > :first-child { flex: 1 1 auto; }
-.serveur-disques li > :last-child { flex-shrink: 0; }
+.serveur-courbe ul { padding: 0; margin: 0; list-style: none; }
 .serveur-variante [data-statut="attention"] { --serveur-etat: #e0ad61; }
 .serveur-variante [data-statut="erreur"] { --serveur-etat: #f98691; }
 .serveur-variante [data-statut="ok"] { --serveur-etat: #69ba91; }
-.serveur-disques [data-statut] { border-bottom-color: var(--serveur-etat, var(--serveur-trait)); }
 .serveur-chassis { display: grid; align-items: start; gap: 8px; min-width: 0; }
 .serveur-baies {
   display: grid;
@@ -3772,7 +3727,6 @@ body:not(.sombre, [data-icones="sombre"]) .prive-carte.conteneur.serveur-variant
   }
 }
 @container (min-width: 405px) {
-  .serveur-variante[data-format="large"][data-variante="nexus-disques"] .serveur-corps { grid-template-columns: minmax(0, 4fr) minmax(0, 5fr); }
   .serveur-variante[data-format="large"][data-variante="synology-disques"] .serveur-chassis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .serveur-variante[data-format="large"][data-variante="synology-disques"] .serveur-baies > * { min-height: 66px; }
   .serveur-variante[data-format="large"][data-variante="synology-volumes"] .serveur-volumes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -4798,7 +4752,6 @@ body .carte.appareil-multimedia[data-marque='playstation'][data-format='petit'] 
 .stats-moyen .stats-recapitulatif { max-height: none; overflow: visible; flex: none; }
 .stats-moyen .stats-zone { min-height: 0; }
 /* Table des disques (Serveur classique) : les modèles réels font jusqu'à 19 caractères (« YMTC YMSS1ED02B21MC ») ; 12ch les coupait dès le deuxième caractère utile. */
-.equipement-table td span { max-width: 20ch; }
 
 /* Audit des widgets médias, temps et infos (25 novembre 2026). */
 /* Petit format des carrousels : le badge « Démonstration » chevauchait les flèches ; il reste dans l'infobulle du widget, pas dans l'en-tête. */
@@ -4824,7 +4777,6 @@ body .carte.appareil-multimedia[data-marque='playstation'][data-format='petit'] 
 /* Cibles tactiles : le bouton du titre d'un widget de conteneur (22 px) et les flèches de pagination (24 px) gardent leur apparence,
    leur zone d'appui est élargie à 44 px par un pseudo-élément (les lignes de liste, déjà pleine largeur, ne sont pas concernées). */
 /* Variante Serveur Disques en 4×4 : neuf disques réels dépassaient de 8 px ; des lignes de 16 px suffisent. */
-.serveur-variante[data-variante='nexus-disques'][data-format='grand'] .serveur-disques li { min-height: 16px; }
 header .conteneur-action, .tele-fleche { position: relative; }
 header .conteneur-action::after { content: ''; position: absolute; inset: -11px -6px; }
 .tele-fleche::after { content: ''; position: absolute; inset: -10px -8px; }

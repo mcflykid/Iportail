@@ -5,8 +5,8 @@ import { widgetReservePrive } from '../web/public/widgets-visibilite.js';
 const CLE_SENSIBLE = /(?:token|secret|password|mot.?de.?passe|prm|adresse|address|ip|host|url|uri|path|chemin|file|fichier|user|utilisateur|cookie|auth|credential|serial|mac|latitude|longitude|apikey)/i;
 const ENUMERATIONS = new Set(['ok', 'attention', 'erreur', 'vide', 'running', 'stopped', 'paused', 'restarting', 'online', 'offline', 'indisponible', 'inconnu', 'connecte', 'deconnecte', 'demo']);
 const CHAMPS_BASE = ['etat', 'sante', 'disponible', 'demo', 'valeur', 'valeurs', 'mesure', 'mesures', 'points', 'series', 'serie', 'utilise', 'total', 'libre', 'pourcentage', 'maximum', 'moyenne', 'fenetre', 'debut', 'fin', 'capacite', 'progression', 'restarts', 'demarrages', 'age', 'temps', 'secondes', 'minutes', 'jours', 'historique', 'donnees', 'horodatage', 'timestamp'];
+const CHAMPS_APPAREIL_RICHE = [...CHAMPS_BASE, 'cpu', 'cpuPct', 'memoire', 'memoirePct', 'ram', 'rx', 'tx', 'temperature', 'charge', 'stockage', 'volumes', 'disques', 'batterie'];
 const CHAMPS_PAR_TYPE = Object.freeze({
-  'prive-serveur': [...CHAMPS_BASE, 'cpu', 'cpuPct', 'memoire', 'memoirePct', 'ram', 'rx', 'tx', 'temperature', 'charge', 'stockage', 'volumes', 'disques', 'batterie'],
   'prive-appareil': ['etat', 'sante', 'disponible', 'demo', 'valeur', 'puissance', 'temperature', 'humidite', 'pression', 'tension', 'courant', 'frequence', 'vitesse', 'batterie', 'elements', 'energieJour', 'energie30Jours', 'points'],
   'prive-conteneur': ['etat', 'sante', 'disponible', 'demo', 'cpu', 'memoire', 'ram', 'cpuPct', 'memoirePct', 'valeur', 'pourcentage', 'restarts', 'demarrages', 'age', 'temps'],
   'prive-conteneurs': ['etat', 'sante', 'disponible', 'demo', 'total', 'conteneurs', 'elements', 'running', 'stopped', 'erreur', 'attention', 'age', 'redemarrages', 'cpu', 'memoire', 'ram', 'cpuPct', 'memoirePct'],
@@ -24,11 +24,10 @@ const CHAMPS_PAR_TYPE = Object.freeze({
   'prive-stats-reseau': ['etat', 'disponible', 'demo', 'fenetre', 'debut', 'fin', 'moyenne', 'maximum', 'valeurs', 'points', 'series', 'horodatage', 'timestamp', 'rx', 'tx'],
   'prive-stats-disques': ['etat', 'disponible', 'demo', 'fenetre', 'debut', 'fin', 'moyenne', 'maximum', 'valeurs', 'points', 'series', 'horodatage', 'timestamp', 'lecture', 'ecriture'],
   'prive-stats-freebox': ['etat', 'disponible', 'demo', 'fenetre', 'debut', 'fin', 'moyenne', 'maximum', 'valeurs', 'points', 'series', 'horodatage', 'timestamp', 'rx', 'tx'],
-  'prive-stats-equipements': ['etat', 'disponible', 'demo', 'fenetre', 'debut', 'fin', 'moyenne', 'maximum', 'valeurs', 'points', 'series', 'horodatage', 'timestamp', 'temperature', 'humidite'],
   'prive-stats-temperatures': ['etat', 'disponible', 'demo', 'fenetre', 'debut', 'fin', 'moyenne', 'maximum', 'valeurs', 'points', 'series', 'horodatage', 'timestamp', 'temperature'],
 });
 const LIBELLES = Object.freeze({
-  'prive-serveur': 'Serveur', 'prive-appareil': 'Appareil', 'prive-conteneur': 'Conteneur',
+  'prive-appareil': 'Appareil', 'prive-conteneur': 'Conteneur',
   'prive-conteneurs': 'Conteneurs', 'prive-conteneurs-sante': 'Santé des conteneurs',
   'prive-machines': 'Machines', 'prive-services': 'Services', 'prive-consommation': 'Électricité',
   'prive-actualites': 'Actualités',
@@ -36,7 +35,6 @@ const LIBELLES = Object.freeze({
   'prive-telechargements': 'Téléchargements', 'prive-stats-cpu': 'Processeur',
   'prive-stats-memoire': 'Mémoire', 'prive-stats-reseau': 'Réseau', 'prive-stats-disques': 'Disques',
   'prive-stats-temperatures': 'Températures', 'prive-stats-freebox': 'Débits Freebox',
-  'prive-stats-equipements': 'Équipements',
 });
 
 export function widgetsPosesPublics(disposition) {
@@ -102,7 +100,8 @@ export function nettoyerVitrine(widget, valeur, profondeur = 0) {
   if (typeof valeur === 'string') return ENUMERATIONS.has(valeur.toLowerCase()) ? valeur.toLowerCase() : null;
   if (Array.isArray(valeur)) return valeur.slice(0, 64).map((element) => nettoyerVitrine(widget, element, profondeur + 1)).filter((element) => element !== null);
   if (typeof valeur !== 'object' || !widget?.type.startsWith('prive-')) return null;
-  const autorises = new Set(CHAMPS_PAR_TYPE[widget.type] ?? []);
+  const appareilRiche = widget.type === 'prive-appareil' && widget.config?.variante && ['freebox', 'synology'].includes(widget.config.appareil);
+  const autorises = new Set(appareilRiche ? CHAMPS_APPAREIL_RICHE : CHAMPS_PAR_TYPE[widget.type] ?? []);
   if (!autorises.size) return null;
   const resultat = {};
   for (const [cle, contenu] of Object.entries(valeur).slice(0, 128)) {

@@ -131,25 +131,23 @@ test('la copie Freebox du jour reste absente sans placement public et sa copie v
 
 test('les variantes détaillées gardent leur serveur et leurs formats et utilisent une copie vitrine en public', () => {
   const familles = {
-    nexus: { 'nexus-resume': [2, 2], 'nexus-disques': [6, 4], 'nexus-thermique': [4, 2], 'nexus-reseau': [4, 2] },
     synology: { 'synology-resume': [2, 2], 'synology-volumes': [4, 2], 'synology-disques': [4, 4], 'synology-sante': [4, 2] },
     freebox: { 'freebox-debits': [4, 2], 'freebox-thermique': [4, 2], 'freebox-stockage': [2, 2], 'freebox-appareils': [2, 2] },
   };
   for (const [machine, variantes] of Object.entries(familles)) {
     for (const [variante, [w, h]] of Object.entries(variantes)) {
-      const config = { machine, variante };
-      const resultat = avecWidget('prive-serveur', config, w, h);
+      const config = { appareil: machine, variante };
+      const resultat = avecWidget('prive-appareil', config, w, h);
       assert.equal(resultat.ok, true, variante);
       assert.deepEqual(resultat.disposition.widgets.essai.config, config);
-      assert.equal(avecWidget('prive-serveur', { machine: machine === 'nexus' ? 'freebox' : 'nexus', variante }, w, h).ok, false);
-      assert.equal(avecWidget('prive-serveur', config, 2, 4).ok, false);
+      assert.equal(avecWidget('prive-appareil', { appareil: machine === 'freebox' ? 'synology' : 'freebox', variante }, w, h).ok, false);
+      assert.equal(avecWidget('prive-appareil', config, 2, 4).ok, false);
       const d = resultat.disposition;
       d.pages.at(-1).prive = false;
       assert.equal(valider(d).ok, true);
       assert.equal(Object.values(projectionPublique(d).widgets).some((widget) => widget.type === 'vitrine'), true);
       assert.equal(Object.keys(projectionPublique(d).widgets).includes('essai'), false);
     }
-    assert.deepEqual(avecWidget('prive-serveur', { machine }).disposition.widgets.essai.config, { machine });
   }
 });
 

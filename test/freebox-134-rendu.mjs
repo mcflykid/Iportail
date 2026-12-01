@@ -35,7 +35,7 @@ const widgets = [
   ['freebox-appareils', 'Appareils', 0, 2, 4, 4],
 ];
 donnees.widgets = Object.fromEntries(widgets.map(([variante, label]) =>
-  [variante, { type: 'prive-serveur', label, config: { machine: 'freebox', variante } }]));
+  [variante, { type: 'prive-appareil', label, config: { appareil: 'freebox', variante } }]));
 donnees.widgets.freebox = { type: 'prive-catalogue', label: 'Freebox', config: { service: 'freebox' } };
 donnees.piles = {};
 donnees.pages = [{ id: 'public', elements: [] }, { id: 'freebox', prive: true,

@@ -20,9 +20,7 @@ const DESCRIPTIONS = {
   'prive-lumieres': 'Allumez, éteignez et réglez vos lumières.',
   'prive-camera': 'Un aperçu de la caméra, avec le direct en un toucher.',
   'prive-appareil': 'L’état d’un appareil du réseau : box, NAS, imprimante, console.',
-  'prive-serveur': 'Les chiffres du serveur : processeur, mémoire, disques et réseau.',
   'prive-activite': 'Ce que font vos appareils, heure par heure.',
-  'prive-reseau': 'Les appareils connectés à votre réseau.',
   actualites: 'Les derniers articles de vos flux.',
 };
 const PAR_PREFIXE = [['prive-stats-', 'Une courbe de l’historique récent, pour repérer ce qui change.']];
