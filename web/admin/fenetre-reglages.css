@@ -539,6 +539,17 @@ body #reglages.fenetre-placee:not(.fenetre-plein-ecran)[open] {
   #reglages.fenetre-plein-ecran .ios-surface .ios-fenetre { grid-template-columns: minmax(0, 1fr); }
 }
 #reglages:not(.fenetre-plein-ecran) .ios-statut { padding-inline-start: 54px; }
+/* En un volet, la barre du bouton Retour occupe toute la largeur : elle commence après la capsule de fenêtre. */
+@container reglages (max-width: 760px) {
+  #reglages:not(.fenetre-plein-ecran) .ios-surface .ios-fenetre .ios-barre { padding-inline-start: 62px; }
+}
+/* Fenêtre agrandie sans survol (iPad) : la capsule reste visible, Réglages lui garde la même place. */
+@media (hover: none) {
+  #reglages.fenetre-plein-ecran:not(.app-plein-ecran) .ios-statut { padding-inline-start: 54px; }
+  @container reglages (max-width: 760px) {
+    #reglages.fenetre-plein-ecran:not(.app-plein-ecran) .ios-surface .ios-fenetre .ios-barre { padding-inline-start: 62px; }
+  }
+}
 
 
 .ios-icones-styles {

@@ -2350,6 +2350,8 @@ dialog.fenetre-portail .capsule-fenetre > span { display: grid; place-items: cen
 /* Sans survol possible (iPad, téléphone), une fenêtre agrandie garde sa capsule visible : on la retrouve au doigt. */
 @media (hover: none) {
   .fenetre-plein-ecran:not(.app-plein-ecran) .commandes-flottantes > * { opacity: 1; pointer-events: auto; }
+  /* La barre d’app garde alors la place de la capsule, comme en fenêtre : aucun bouton de l’app dessous. */
+  .fenetre-portail.fenetre-plein-ecran:not(.app-plein-ecran) .barre-fenetre { padding-inline-start: max(62px, 5%); }
 }
 dialog.fenetre-portail .commande-fenetre {
   display: grid;

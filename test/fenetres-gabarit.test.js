@@ -43,3 +43,13 @@ test('les apps du socle gardent le trait d’accueil commun, toujours visible', 
     .map(([, selecteur]) => selecteur.trim());
   assert.deepEqual(variantes, [], 'aucune app du socle ne redessine le trait d’accueil');
 });
+
+test('les en-têtes laissent la place de la capsule partout où elle est visible', () => {
+  const style = sansCommentaires(lire('web/public/style.css'));
+  const reglages = sansCommentaires(lire('web/admin/fenetre-reglages.css'));
+  // Fenêtre agrandie sans survol : la capsule reste visible, la barre d’app lui garde sa place.
+  assert.match(style, /@media \(hover: none\) \{[^@]*\.fenetre-portail\.fenetre-plein-ecran:not\(\.app-plein-ecran\) \.barre-fenetre \{ padding-inline-start: max\(62px, 5%\); \}/);
+  // Réglages en un volet : la barre du bouton Retour commence après la capsule, en fenêtre comme agrandie au toucher.
+  assert.match(reglages, /@container reglages \(max-width: 760px\) \{\s*#reglages:not\(\.fenetre-plein-ecran\) \.ios-surface \.ios-fenetre \.ios-barre \{ padding-inline-start: 62px; \}/);
+  assert.match(reglages, /@media \(hover: none\) \{[\s\S]*#reglages\.fenetre-plein-ecran:not\(\.app-plein-ecran\) \.ios-surface \.ios-fenetre \.ios-barre \{ padding-inline-start: 62px; \}/);
+});
