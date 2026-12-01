@@ -102,6 +102,18 @@ test('La feuille « Depuis votre dernière visite » suit chaque appareil et un 
   assert.equal((await nouveautes(proprietaire.repere)).status, 401, 'session exigée');
 });
 
+test('Une faute de frappe sur son propre appareil n’est pas présentée comme une nouveauté', async t => {
+  const { origine } = await demarrer(t);
+  const refus = await fetch(origine + '/admin/api/connexion', { method: 'POST', headers: { origin: origine, 'Content-Type': 'application/json', 'user-agent': IPAD },
+    body: JSON.stringify({ utilisateur: UTILISATEUR, motDePasse: 'faute-de-frappe-fictive' }) });
+  assert.equal(refus.status, 401);
+  const repere = refus.headers.getSetCookie().find(c => c.startsWith('iportail_repere='))?.split(';')[0];
+  assert.match(repere ?? '', /^iportail_repere=[0-9a-f]{64}$/, 'le repère est posé dès la première tentative');
+  const proprietaire = await connecter(origine, { agent: IPAD, repere });
+  const vue = await fetch(origine + '/admin/api/prive/securite/nouveautes', { headers: { cookie: cookies(proprietaire.session, repere) } }).then(r => r.json());
+  assert.deepEqual(vue.lignes, []);
+});
+
 test('Le rôle public ne sert ni les nouveautés ni le refus d’effacement', async t => {
   const { origine } = await demarrer(t, 'public');
   assert.equal((await fetch(origine + '/admin/api/prive/securite/nouveautes')).status, 404);

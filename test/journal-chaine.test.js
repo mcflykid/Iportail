@@ -229,13 +229,41 @@ test('Budget épuisé : une connexion garde son contexte', t => {
   assert.equal(connexion.methode, 'double');
 });
 
-test('Le plafond de sécurité signale une conservation réduite sous 7 jours', t => {
+test('Le plafond de sécurité ne supprime rien : il regroupe par heure et signale la saturation', t => {
   const etat = preparer(t, { maximum: 40 });
-  for (let i = 0; i < 60; i++) { etat.journal.noter('refus', contexte(i)); etat.date += 6000; }
+  etat.journal.noter('connexion', contexte(0, '198.51.100.50'), 'Administrateur', '', 'double');
+  etat.date += 6000;
+  for (let i = 0; i < 200; i++) { etat.journal.noter('refus', contexte(i)); etat.date += 6000; }
   const vue = etat.journal.lire();
-  assert.ok(etat.lignes().length <= 41);
-  assert.ok(vue.integrite.conservationReduite, 'la réduction est signalée');
-  assert.equal(vue.lignes[0].evenement === 'troncature' || etat.journal.lire({ type: 'troncature' }).lignes.length > 0, true);
+  assert.equal(vue.totaux.refus, 200, 'chaque échec reste compté');
+  assert.equal(vue.totaux.connexion, 1);
+  assert.equal(etat.journal.lire({ type: 'connexion' }).lignes[0].ip, '198.51.100.50');
+  assert.ok(etat.lignes().length <= 45, 'au-delà du plafond, une ligne par type et par heure');
+  assert.match(vue.integrite.saturation?.entree ?? '', /regroupés par heure/);
+  assert.equal(etat.journal.lire({ type: 'saturation' }).lignes.length, 1, 'signalée une fois par heure');
+  assert.equal(etat.journal.verifier().etat, 'intact');
+});
+
+test('Saturation : 50 000 visites et 50 000 échecs en 7 jours n’évincent aucune connexion réussie', t => {
+  const etat = preparer(t);
+  const debut = etat.date;
+  const connexions = [];
+  for (let i = 0; i < 100_000; i++) {
+    if (i % 10_000 === 0) {
+      const ip = '198.51.100.' + (connexions.length + 1);
+      etat.journal.noter('connexion', contexte(i, ip), 'Administrateur', '', 'double');
+      connexions.push(ip);
+    }
+    etat.journal.noter(i % 2 ? 'refus' : 'visite', contexte(i, '203.0.113.' + (i % 200)), '', '', i % 2 ? 'double' : '');
+    etat.date += 5_900;           // 100 000 événements sur un peu moins de 7 jours
+  }
+  assert.ok(etat.date - debut < 7 * JOUR);
+  const vue = etat.journal.lire({ type: 'connexion' });
+  assert.deepEqual(vue.lignes.map(l => l.ip).sort(), [...connexions].sort(), 'toutes les connexions des 7 jours restent');
+  const totaux = etat.journal.lire().totaux;
+  assert.equal(totaux.visite, 50_000);
+  assert.equal(totaux.refus, 50_000);
+  assert.ok(etat.lignes().length < 120_000);
   assert.equal(etat.journal.verifier().etat, 'intact');
 });
 

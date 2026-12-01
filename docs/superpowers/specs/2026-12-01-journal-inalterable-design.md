@@ -51,8 +51,8 @@ Un intrus qui obtient une session administrateur ne doit pas pouvoir effacer sa 
 ### Rétention et plafond
 
 - La purge supprime seulement un **préfixe** : `id < min(id des lignes de moins de 7 jours)`. Une ligne de moins de 7 jours n’est jamais retirée par l’âge. La lecture filtre `date >= maintenant − 7 j`.
-- **Budget horaire** contre la saturation : 600 lignes détaillées par heure. Au-delà, les événements d’un même type sont regroupés dans une ligne par tranche de 5 minutes. Cette ligne garde le contexte du premier événement et compte les suivants. Au pire, on obtient 600 + 12 × 7 types = 684 lignes par heure, soit 114 912 lignes en 7 jours.
-- **Plafond de sécurité** : 120 000 lignes, environ 40 Mo au plus. S’il est dépassé, les lignes les plus anciennes sont retirées par préfixe, ce qui reste compatible avec la chaîne. Un événement `troncature` est ajouté, et Surveillance indique « Conservation réduite à N jours ». Le calcul ci-dessus montre que ce cas ne survient pas sans anomalie du budget.
+- **Budgets séparés** (complément de l’orchestrateur) : les visites anonymes disposent de 400 lignes détaillées par heure, les échecs (`refus`, `blocage`, `effacement`) de 200. Au-delà, un même type ne crée plus qu’une ligne par tranche de 5 minutes, qui garde le contexte du premier événement et compte les suivants. Les connexions réussies, les déconnexions et les constats du journal ne sont **jamais** regroupés : leur volume est borné par l’authentification. Au pire, on obtient environ 110 000 lignes en 7 jours, hors connexions.
+- **Plafond de sécurité sans suppression** : 150 000 lignes. Au-delà, rien n’est supprimé. Les visites et les échecs ne forment plus qu’une ligne par type et par heure. Un événement `saturation`, ajouté au plus une fois par heure, affiche « Journal saturé » dans Surveillance et dans la feuille. Un événement de sécurité ne peut donc jamais être évincé avant 7 jours. Le test de saturation le vérifie : 50 000 visites et 50 000 échecs n’effacent aucune connexion.
 - La période « 30 jours » disparaît de l’API (400) et de l’interface.
 
 ### Refus d’effacement
@@ -62,8 +62,8 @@ Un intrus qui obtient une session administrateur ne doit pas pouvoir effacer sa 
 
 ### Repère de l’appareil et feuille « Depuis votre dernière visite »
 
-- Le cookie `iportail_repere` contient 32 octets aléatoires. Il est `HttpOnly`, `SameSite=Strict`, `Secure` en HTTPS, avec `Path=/admin/api` et une durée de 400 jours. Il est posé à la connexion réussie s’il est absent ou invalide. Le serveur ne conserve qu’un HMAC tronqué (`repere`, 16 caractères hexadécimaux) dans les lignes concernées et dans la table `reperes (cle, dernier_id, date)`, bornée à 64 appareils.
-- `GET /admin/api/prive/securite/nouveautes` exige une vraie session. Il renvoie les événements notables (`connexion`, `refus`, `blocage`, `effacement`, `alteration`, `troncature`) plus récents que le repère de cet appareil, en excluant ceux de cet appareil. Un appareil inconnu reçoit les 7 derniers jours, signalés comme tels. La réponse contient aussi l’état d’intégrité, au plus 20 lignes détaillées et les totaux.
+- Le cookie `iportail_repere` contient 32 octets aléatoires. Il est `HttpOnly`, `SameSite=Strict`, `Secure` en HTTPS, avec `Path=/admin/api` et une durée de 400 jours. Il est posé dès la première tentative de connexion, réussie ou non, s’il est absent ou invalide : les fautes de frappe d’un appareil ne lui sont pas présentées comme venues d’ailleurs. Le serveur ne conserve qu’un HMAC tronqué (`repere`, 16 caractères hexadécimaux) dans les lignes concernées et dans la table `reperes (cle, dernier_id, date)`, bornée à 64 appareils.
+- `GET /admin/api/prive/securite/nouveautes` exige une vraie session. Il renvoie les événements notables (`connexion`, `refus`, `blocage`, `effacement`, `alteration`, `saturation`) plus récents que le repère de cet appareil, en excluant ceux de cet appareil. Un appareil inconnu reçoit les 7 derniers jours, signalés comme tels. La réponse contient aussi l’état d’intégrité, au plus 20 lignes détaillées et les totaux.
 - `POST /admin/api/prive/securite/nouveautes/vu` exige une session, l’origine exacte et le jeton CSRF. Il avance **uniquement** le repère de cet appareil jusqu’à l’identifiant reçu, borné au maximum réel. Un intrus ne peut donc pas masquer la feuille du propriétaire, dont il ne connaît pas le cookie.
 - Interface : après une connexion réussie (`demanderConnexion`) et à la reprise d’une session existante, le portail charge `/admin/app/nouveautes-connexion.js`. Ce module ouvre une feuille modale native `<dialog>` seulement s’il y a du nouveau ou une altération. Chaque ligne indique la date, l’appareil estimé, le lieu approximatif, la méthode et la réussite ou l’échec. La feuille propose « Ouvrir le Journal » et « J’ai vu ». Le bouton « J’ai vu » appelle `vu`. Une fermeture par Échap ne marque rien comme vu.
 
@@ -71,9 +71,9 @@ Un intrus qui obtient une session administrateur ne doit pas pouvoir effacer sa 
 
 - Période : 24 heures ou 7 jours.
 - Pied : « Heure de Paris. Conservé 7 jours, sans effacement possible. Les appareils sont estimés. »
-- En tête de Surveillance, une rangée d’alerte « Journal altéré » ou « Conservation réduite » s’affiche si nécessaire, avec la nature et le numéro de ligne.
+- En tête de Surveillance, une rangée d’alerte « Journal altéré » ou « Journal saturé » s’affiche si nécessaire, avec la nature et le numéro de ligne.
 - Une ligne « Intégrité vérifiée » indique l’heure de la dernière vérification.
-- Nouveaux libellés d’événements : « Tentative d’effacement », « Altération détectée » et « Conservation réduite ».
+- Nouveaux libellés d’événements : « Tentative d’effacement », « Altération détectée » et « Journal saturé ».
 
 ### Migration
 

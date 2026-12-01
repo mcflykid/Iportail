@@ -811,32 +811,35 @@ export function creerApplication(opts = {}) {
       const methode = auth.exiger2fa ? 'double' : 'mot-de-passe';
       // Appareil de confiance : son propre compteur, hors plafond global (voir cleAppareils plus haut).
       const appareil = appareilConfiance(req);
+      // Repère posé dès la première tentative : les essais de cet appareil (fautes de frappe comprises) ne lui
+      // seront pas présentés comme venus d’ailleurs. Ceux d’un autre navigateur portent un autre repère.
+      const repereConnu = lireRepere(req), repere = repereConnu || randomBytes(32).toString('hex');
+      const poserRepere = repereConnu ? {} : { 'Set-Cookie': cookieRepere(repere) };
       const cle = appareil ? 'a:' + appareil : 'c:' + ip;
       const lim = limiteurConnexion.verifier(cle), glob = appareil ? { ok: true } : limiteurGlobal.verifier('g');
-      if (!lim.ok || !glob.ok) { noterConnexion('blocage', req, false, '', methode); alerter('blocage', ipComplete); return repondreJson(res, 429, { erreur: 'Trop de tentatives. Réessayez plus tard.' }, { 'Retry-After': Math.ceil((lim.ok ? glob : lim).reessayerMs / 1000) }); }
+      if (!lim.ok || !glob.ok) { noterConnexion('blocage', req, false, '', methode, repere); alerter('blocage', ipComplete); return repondreJson(res, 429, { erreur: 'Trop de tentatives. Réessayez plus tard.' }, { 'Retry-After': Math.ceil((lim.ok ? glob : lim).reessayerMs / 1000), ...poserRepere }); }
       // On réserve la tentative AVANT le calcul coûteux (sinon un afflux simultané passerait la limite) ; une réussite la rend.
       limiteurConnexion.echec(cle); if (!appareil) limiteurGlobal.echec('g');
       const c = await lireJson(req, 4096);
       const ok = await surCalcul(res, () => auth.verifier(c?.motDePasse, c?.code2fa, c?.utilisateur));
       if (ok === undefined || res.writableEnded) {
-        if (res.statusCode === 429) noterConnexion('blocage', req, false, '', methode);
+        if (res.statusCode === 429) noterConnexion('blocage', req, false, '', methode, repere);
         return;
       }
       if (ok) {
         limiteurConnexion.reussite(cle);
         const nouvelle = auth.creerSession();
         const infos = auth.session({ headers: { cookie: auth.nomCookie + '=' + nouvelle.jeton } });
-        const repere = lireRepere(req), nouveauRepere = repere ? '' : randomBytes(32).toString('hex');
-        noterConnexion('connexion', req, true, '', methode, repere || nouveauRepere); alerter('ok', ipComplete); journal('[admin] connexion réussie');
+        noterConnexion('connexion', req, true, '', methode, repere); alerter('ok', ipComplete); journal('[admin] connexion réussie');
         return repondreJson(res, 200, { ok: true, csrf: infos.csrf }, { 'Set-Cookie': [
           cookieSession(auth.nomCookie, nouvelle.jeton, { maxAgeS: nouvelle.maxAgeS, secure: cookieSecurise }),
           cookieAppareil(appareil ?? undefined),                          // posé ou prolongé à chaque connexion réussie
-          ...(nouveauRepere ? [cookieRepere(nouveauRepere)] : []),
+          ...(repereConnu ? [] : [cookieRepere(repere)]),
         ] });
       }
-      noterConnexion('refus', req, false, '', methode); alerter('refus', ipComplete); journal('[admin] connexion refusée');
+      noterConnexion('refus', req, false, '', methode, repere); alerter('refus', ipComplete); journal('[admin] connexion refusée');
       await new Promise((r) => setTimeout(r, 400));        // ralentit les essais en rafale
-      return repondreJson(res, 401, { erreur: 'Identifiants incorrects.' });          // même message quel que soit l'élément faux
+      return repondreJson(res, 401, { erreur: 'Identifiants incorrects.' }, poserRepere);          // même message quel que soit l'élément faux
     }
 
     if (chemin === '/admin/api/prive/informations' && req.method === 'GET') {

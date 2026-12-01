@@ -12,7 +12,7 @@
 
 ## Contraintes globales
 
-- Rétention : `7 * 86_400_000` ms. Budget : 600 lignes détaillées par heure, puis regroupement par tranche de 5 minutes. Plafond : 120 000 lignes.
+- Rétention : `7 * 86_400_000` ms. Budgets par heure : 400 visites et 200 échecs détaillés, puis regroupement par tranche de 5 minutes. Plafond : 150 000 lignes, sans suppression (regroupement horaire et événement `saturation`).
 - Données fictives seulement : IP 192.0.2.x, 198.51.100.x, 203.0.113.x ou 10.20.30.x. Jamais 192.168.0.x.
 - Aucun secret, jeton ou cookie dans les réponses, les journaux ou les tests.
 - Les écritures authentifiées exigent une vraie session, l’origine exacte et `X-CSRF`.
@@ -34,9 +34,9 @@
 
 **Interfaces :**
 - `creerJournalConnexions(fichier, { horloge, intervallePurge, ancre })`. Ici, `ancre = { lire(): string|undefined, ecrire(texte: string): void }`. Par défaut, le magasin est un fichier voisin `<fichier>.ancre`, en mode 0600 et réservé aux tests et outils.
-- Méthodes : `noter(type, contexte, compte, entree, methode, repere)`, `lire({ jours ∈ {1,7}, … })`, puis `{ …, integrite, duree: 7, maximum: 120000 }`. Ajouter aussi `verifier() → { etat: 'intact'|'altere', ruptures: [{ id, nature }], verifieeLe, conservationReduite?: { jours } }` et `nouveautes(repere, { limite = 20 })`.
+- Méthodes : `noter(type, contexte, compte, entree, methode, repere)`, `lire({ jours ∈ {1,7}, … })`, puis `{ …, integrite, duree: 7, maximum: 150000 }`. Ajouter aussi `verifier() → { etat: 'intact'|'altere', ruptures: [{ id, nature }], verifieeLe, saturation?: { date, entree } }` et `nouveautes(repere, { limite = 20 })`.
 - Ajouter `marquerVu(repere, id)` et `fermer()`.
-- Types ajoutés à `EVENEMENTS` : `effacement`, `alteration` et `troncature`.
+- Types ajoutés à `EVENEMENTS` : `effacement`, `alteration` et `saturation`.
 - Coffre : `coffre.journalConnexions = { lire(), ecrire(texte) }` utilise la valeur interne `JOURNAL_CONNEXIONS_CHAINE`, limitée à 4096. Elle est exclue de `lire`, `noms`, `existe` et `nomValide`.
 
 - [ ] Écrire les tests qui doivent échouer :
@@ -94,7 +94,7 @@
 
 **Fichiers :** modifier `web/admin/journal-connexions.js`, `web/public/connexion.js`, `web/public/main.js` (reprise de session) et le CSS d’administration. Créer `web/admin/nouveautes-connexion.js`. Tester dans `test/journal-nouveautes-rendu.mjs` (recette Playwright).
 
-- [ ] Journal : période 24 h ou 7 jours. Pied : « Heure de Paris. Conservé 7 jours, sans effacement possible. Les appareils sont estimés. » Afficher la rangée d’alerte « Journal altéré » ou « Conservation réduite », la ligne « Intégrité vérifiée » et les trois nouveaux types.
+- [ ] Journal : période 24 h ou 7 jours. Pied : « Heure de Paris. Conservé 7 jours, sans effacement possible. Les appareils sont estimés. » Afficher la rangée d’alerte « Journal altéré » ou « Journal saturé », la ligne « Intégrité vérifiée » et les trois nouveaux types.
 - [ ] La feuille utilise `<dialog>`, un titre « Depuis votre dernière visite » et au plus 20 lignes (date, appareil, lieu, méthode, résultat). Elle propose « Ouvrir le Journal » et « J’ai vu », restitue le focus et ne demande pas de défilement sur iPad ni sur bureau.
 - [ ] Recette : téléphone, tablette et bureau, en clair et en sombre. Vérifier que la feuille est présente ou absente selon le cas, puis passer impeccable (audit et polish).
 - [ ] Commit : `feat(journal): feuille « Depuis votre dernière visite » et alerte d’altération`.

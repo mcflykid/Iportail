@@ -12,7 +12,7 @@ import { ipClient, adresseDuTunnel } from '../securite.js';
 
 const JOUR = 86_400_000;
 export const RETENTION_JOURNAL = 7 * JOUR;
-export const EVENEMENTS_JOURNAL = Object.freeze(['visite', 'connexion', 'refus', 'blocage', 'deconnexion', 'effacement', 'alteration', 'troncature']);
+export const EVENEMENTS_JOURNAL = Object.freeze(['visite', 'connexion', 'refus', 'blocage', 'deconnexion', 'effacement', 'alteration', 'saturation']);
 const EVENEMENTS = EVENEMENTS_JOURNAL;
 const METHODES = ['mot-de-passe', 'double', 'local'];
 const local = ip => /^(?:127\.|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|169\.254\.|::1$|f[cd][\da-f]{2}:|fe[89ab][\da-f]:)/i.test(ip);
@@ -52,17 +52,19 @@ export function decrireConnexion(req, confiance) {
 }
 
 // Événements qui intéressent le propriétaire à son retour : les visites et déconnexions n’en font pas partie.
-export const EVENEMENTS_NOTABLES = Object.freeze(['connexion', 'refus', 'blocage', 'effacement', 'alteration', 'troncature']);
-const SYSTEME = new Set(['alteration', 'troncature']);
-// Une connexion réussie exige le mot de passe (et le code) : elle reste toujours détaillée, c’est la trace la plus utile.
-const HORS_BUDGET = new Set(['connexion', ...SYSTEME]);
+export const EVENEMENTS_NOTABLES = Object.freeze(['connexion', 'refus', 'blocage', 'effacement', 'alteration', 'saturation']);
+const SYSTEME = new Set(['alteration', 'saturation']);
+// Budgets séparés : les visites anonymes et les échecs ne puisent pas dans la même réserve. Les connexions réussies
+// et déconnexions exigent une vraie authentification : elles restent toujours détaillées, comme les constats du journal.
+const FAMILLES = { visite: 'visites', refus: 'echecs', blocage: 'echecs', effacement: 'echecs' };
 const GENESE = '0'.repeat(64);
 const HEX64 = /^[0-9a-f]{64}$/;
 const HEURE = 3_600_000;
 const TRANCHE_REGROUPEMENT = 300_000;
-// 600 lignes détaillées par heure, puis une ligne par type et par tranche de 5 minutes : au pire environ 131 000 lignes
-// en 7 jours (connexions comprises). Le plafond de sécurité ne coupe donc jamais sous 7 jours en usage même intense.
-export const BUDGET_HORAIRE_JOURNAL = 600;
+// Par heure : 400 lignes détaillées de visites et 200 d’échecs, puis une ligne par type et par tranche de 5 minutes.
+// Au pire environ 110 000 lignes en 7 jours, hors connexions. Au-delà du plafond, rien n’est supprimé : les visites et
+// les échecs ne forment plus qu’une ligne par type et par heure, et le journal signale sa saturation.
+export const BUDGETS_JOURNAL = Object.freeze({ visites: 400, echecs: 200 });
 export const MAXIMUM_LIGNES_JOURNAL = 150_000;
 const MAX_REPERES = 64;
 const COLONNES = ['id', 'date', 'evenement', 'ip', 'appareil', 'navigateur', 'systeme', 'origine', 'pays', 'ville', 'region',
@@ -105,21 +107,58 @@ function decrireRupture({ id, nature }) {
   return `Ancrage introuvable : lignes jusqu’à la n° ${id} non vérifiables`;
 }
 
+const empreinteLigne = (cle, precedente, l) => createHmac('sha256', cle).update(precedente + '\n' + JSON.stringify([l.id, l.date,
+  l.evenement, l.ip, l.appareil, l.navigateur, l.systeme, l.origine, l.pays, l.ville, l.region, l.compte, l.entree, l.nombre,
+  l.methode ?? '', l.repere ?? ''])).digest('hex');
+
+// Relit les lignes (par identifiant croissant) depuis l’ancrage et renvoie les ruptures constatées. Aucune écriture.
+function verifierLignes(lignes, a, cle) {
+  const ruptures = [];
+  let attendu = a.base, premiere = true, invérifiables = false, nombre = 0;
+  let trouvee = a.dernierId <= a.baseId || (a.reprise ?? -1) >= a.dernierId;
+  for (const ligne of lignes) {
+    nombre++;
+    if (a.reprise !== undefined && ligne.id <= a.reprise) { invérifiables = true; attendu = ligne.empreinte; premiere = false; continue; }
+    const debutPurge = premiere && a.prochaineBase && ligne.id === a.prochaineBase.id && egal(ligne.precedente, a.prochaineBase.empreinte);
+    if (!egal(ligne.precedente, attendu) && !debutPurge) ruptures.push({ id: ligne.id, nature: 'manquante' });
+    else if (!egal(empreinteLigne(cle, ligne.precedente, ligne), ligne.empreinte)) ruptures.push({ id: ligne.id, nature: 'modifiee' });
+    if (ligne.id === a.dernierId) trouvee = egal(ligne.empreinte, a.derniere);
+    attendu = ligne.empreinte; premiere = false;
+  }
+  if (!trouvee) ruptures.push({ id: a.dernierId, nature: 'fin' });
+  if (invérifiables) ruptures.unshift({ id: a.reprise, nature: 'ancrage' });
+  return { ruptures, nombre };
+}
+const REQUETE_VERIFICATION = `SELECT ${SELECTION}, repere, precedente, empreinte FROM connexions ORDER BY id`;
+
+// Vérification pour les outils : base ouverte en lecture seule, ancrage fourni tel quel. Ne crée ni ne modifie rien.
+export function verifierJournalLectureSeule(fichier, texteAncrage) {
+  if (!existsSync(fichier)) return { etat: 'absent', ruptures: [], nombre: 0 };
+  const db = new DatabaseSync(fichier, { readOnly: true });
+  try {
+    const colonnes = new Set(db.prepare('PRAGMA table_info(connexions)').all().map(c => c.name));
+    if (!colonnes.has('empreinte')) return { etat: 'non-scelle', ruptures: [], nombre: 0 };
+    const a = lireAncrage(texteAncrage);
+    const { n, debut, fin } = db.prepare('SELECT count(*) AS n, min(date) AS debut, max(date) AS fin FROM connexions').get();
+    if (!a) return { etat: n ? 'altere' : 'intact', ruptures: n ? [{ id: 0, nature: 'ancrage' }] : [], nombre: n };
+    const { ruptures, nombre } = verifierLignes(db.prepare(REQUETE_VERIFICATION).iterate(), a, createSecretKey(Buffer.from(a.cle, 'hex')));
+    return { etat: ruptures.length ? 'altere' : 'intact', ruptures: ruptures.map(r => ({ ...r, texte: decrireRupture(r) })), nombre, debut, fin };
+  } finally { db.close(); }
+}
+
 export function creerJournalConnexions(fichier, { horloge = Date.now, intervallePurge = 3_600_000, ancre = ancreFichier(fichier + '.ancre'),
-  budgetHoraire = BUDGET_HORAIRE_JOURNAL, maximum = MAXIMUM_LIGNES_JOURNAL } = {}) {
+  budgets = BUDGETS_JOURNAL, maximum = MAXIMUM_LIGNES_JOURNAL } = {}) {
   let db, minuterie, ancrage, dernier, cache, cleHmac, cleHex;
   const attente = new Map();
   const regroupes = new Map();          // débordements du budget, écrits à la fin de leur tranche ou à la lecture
-  let budget = { heure: -1, n: 0 };
-  let derniereTroncature = 0;
+  let budget = { heure: -1, visites: 0, echecs: 0 };
+  let lignesEnBase = 0, derniereSaturation = 0;
 
   const cle = () => {
     if (cleHex !== ancrage.cle) { cleHex = ancrage.cle; cleHmac = createSecretKey(Buffer.from(cleHex, 'hex')); }
     return cleHmac;
   };
-  const empreinte = (precedente, l) => createHmac('sha256', cle()).update(precedente + '\n' + JSON.stringify([l.id, l.date,
-    l.evenement, l.ip, l.appareil, l.navigateur, l.systeme, l.origine, l.pays, l.ville, l.region, l.compte, l.entree, l.nombre,
-    l.methode ?? '', l.repere ?? ''])).digest('hex');
+  const empreinte = (precedente, ligne) => empreinteLigne(cle(), precedente, ligne);
   const sauverAncrage = () => {
     try { ancre.ecrire(JSON.stringify(ancrage)); return true; }
     catch { return false; }        // ancrage en retard : les lignes suivantes restent vérifiables par la chaîne
@@ -155,8 +194,12 @@ export function creerJournalConnexions(fichier, { horloge = Date.now, intervalle
     db = nouvelle;
     const debutHeure = Math.floor(horloge() / HEURE);
     // Les lignes déjà écrites cette heure-ci comptent dans le budget, sans oublier celles notées avant l’ouverture.
-    const dejaEcrites = db.prepare('SELECT count(*) AS n FROM connexions WHERE date >= ?').get(debutHeure * HEURE).n;
-    budget = { heure: debutHeure, n: Math.max(dejaEcrites, budget.heure === debutHeure ? budget.n : 0) };
+    const compter = types => db.prepare(`SELECT count(*) AS n FROM connexions WHERE date >= ? AND evenement IN (${types.map(() => '?').join(', ')})`)
+      .get(debutHeure * HEURE, ...types).n;
+    const courant = budget.heure === debutHeure ? budget : { visites: 0, echecs: 0 };
+    budget = { heure: debutHeure, visites: Math.max(compter(['visite']), courant.visites),
+      echecs: Math.max(compter(['refus', 'blocage', 'effacement']), courant.echecs) };
+    lignesEnBase = db.prepare('SELECT count(*) AS n FROM connexions').get().n;
     signaler(verifierMaintenant());
     return db;
   }
@@ -198,19 +241,7 @@ export function creerJournalConnexions(fichier, { horloge = Date.now, intervalle
 
   // Relit toute la chaîne depuis l’ancrage. Aucune écriture : le constat est daté et mis en cache.
   function verifierMaintenant() {
-    const ruptures = [];
-    const a = ancrage;
-    let attendu = a.base, premiere = true, trouvee = a.dernierId <= a.baseId || (a.reprise ?? -1) >= a.dernierId, invérifiables = false;
-    for (const ligne of db.prepare(`SELECT ${SELECTION}, repere, precedente, empreinte FROM connexions ORDER BY id`).iterate()) {
-      if (a.reprise !== undefined && ligne.id <= a.reprise) { invérifiables = true; attendu = ligne.empreinte; premiere = false; continue; }
-      const debutPurge = premiere && a.prochaineBase && ligne.id === a.prochaineBase.id && egal(ligne.precedente, a.prochaineBase.empreinte);
-      if (!egal(ligne.precedente, attendu) && !debutPurge) ruptures.push({ id: ligne.id, nature: 'manquante' });
-      else if (!egal(empreinte(ligne.precedente, ligne), ligne.empreinte)) ruptures.push({ id: ligne.id, nature: 'modifiee' });
-      if (ligne.id === a.dernierId) trouvee = egal(ligne.empreinte, a.derniere);
-      attendu = ligne.empreinte; premiere = false;
-    }
-    if (!trouvee) ruptures.push({ id: a.dernierId, nature: 'fin' });
-    if (invérifiables) ruptures.unshift({ id: a.reprise, nature: 'ancrage' });
+    const { ruptures } = verifierLignes(db.prepare(REQUETE_VERIFICATION).iterate(), ancrage, cle());
     cache = { date: horloge(), version: db.prepare('PRAGMA data_version').get().data_version, ruptures };
     return ruptures;
   }
@@ -247,21 +278,16 @@ export function creerJournalConnexions(fichier, { horloge = Date.now, intervalle
       b.exec('COMMIT');
     } catch (e) { b.exec('ROLLBACK'); throw e; }
     dernier = suite;
+    lignesEnBase += lignes.length;
     ancrage.dernierId = suite.id; ancrage.derniere = suite.empreinte;
     sauverAncrage();
   }
 
-  // Seule suppression possible : un préfixe de lignes anciennes (ou le surplus au-delà du plafond de sécurité).
+  // Seule suppression possible : le préfixe des lignes de plus de 7 jours. Le plafond ne supprime jamais rien.
   function purger(b) {
     const maintenant = horloge();
     const jeune = b.prepare('SELECT min(id) AS id FROM connexions WHERE date >= ?').get(maintenant - RETENTION_JOURNAL).id;
-    let limite = jeune ?? dernier.id + 1;
-    const { n } = b.prepare('SELECT count(*) AS n FROM connexions').get();
-    let reduite = false;
-    if (n > maximum) {
-      const plafond = b.prepare('SELECT id FROM connexions ORDER BY id LIMIT 1 OFFSET ?').get(n - maximum).id;
-      if (plafond > limite) { limite = plafond; reduite = true; }
-    }
+    const limite = jeune ?? dernier.id + 1;
     const coupe = b.prepare('SELECT id, empreinte FROM connexions WHERE id < ? ORDER BY id DESC LIMIT 1').get(limite);
     if (!coupe) return;
     // Avant de retirer quoi que ce soit, la chaîne est relue : une altération est consignée avant d’être purgée.
@@ -270,21 +296,24 @@ export function creerJournalConnexions(fichier, { horloge = Date.now, intervalle
     // Ancrage en deux temps : une coupure entre la suppression et la mise à jour ne passe pas pour une altération.
     ancrage.prochaineBase = { id: suivante, empreinte: coupe.empreinte };
     if (!sauverAncrage()) { delete ancrage.prochaineBase; return; }
-    b.prepare('DELETE FROM connexions WHERE id < ?').run(limite);
+    lignesEnBase -= Number(b.prepare('DELETE FROM connexions WHERE id < ?').run(limite).changes);
     ancrage.base = coupe.empreinte; ancrage.baseId = coupe.id;
     delete ancrage.prochaineBase;
     if (ancrage.reprise !== undefined && ancrage.reprise <= coupe.id) delete ancrage.reprise;
     if (!derniereLigne(b)) dernier = depuisBase();
     sauverAncrage();
     cache = null;
-    if (reduite && maintenant - derniereTroncature > HEURE) {
-      derniereTroncature = maintenant;
-      const premiere = b.prepare('SELECT min(date) AS date FROM connexions').get().date ?? maintenant;
-      const jours = nombreFr.format(Math.max(0, maintenant - premiere) / JOUR);
-      attente.set('troncature:' + maintenant, { ...contexteVide, date: maintenant, evenement: 'troncature', compte: '',
-        entree: `Conservation réduite à ${jours} jour${jours === '1' || jours.startsWith('0') ? '' : 's'}`, methode: '', repere: '', nombre: 1 });
-      planifier();
+  }
+
+  // Plafond atteint : le journal le signale (une fois par heure) et ne détaille plus les visites ni les échecs.
+  function sature(date) {
+    if (lignesEnBase + attente.size < maximum) return false;
+    if (date - derniereSaturation > HEURE) {
+      derniereSaturation = date;
+      attente.set('saturation:' + date, { ...contexteVide, date, evenement: 'saturation', compte: '',
+        entree: 'Journal saturé : visites et échecs regroupés par heure', methode: '', repere: '', nombre: 1 });
     }
+    return true;
   }
 
   function ecrire({ toutRegrouper = false } = {}) {
@@ -296,15 +325,15 @@ export function creerJournalConnexions(fichier, { horloge = Date.now, intervalle
       signaler(verifierMaintenant());
       dernier = fin && HEX64.test(fin.empreinte ?? '') ? { id: fin.id, empreinte: fin.empreinte } : depuisBase();
     }
-    const tranche = Math.floor(horloge() / TRANCHE_REGROUPEMENT);
+    const maintenant = horloge();
     const lignes = [...attente.values()];
     for (const [cle, v] of regroupes) {
-      if (toutRegrouper || v.tranche < tranche) { const { tranche: _, ...ligne } = v; lignes.push(ligne); regroupes.delete(cle); }
+      if (toutRegrouper || v.fin <= maintenant) { const { fin: _, ...ligne } = v; lignes.push(ligne); regroupes.delete(cle); }
     }
     attente.clear();
     ajouter(b, lignes);
     purger(b);
-    // Les événements consignés pendant la purge (altération, conservation réduite) sont écrits tout de suite.
+    // Les constats consignés pendant la purge (altération) sont écrits tout de suite.
     if (attente.size) { const suite = [...attente.values()]; attente.clear(); ajouter(b, suite); }
   }
 
@@ -316,13 +345,13 @@ export function creerJournalConnexions(fichier, { horloge = Date.now, intervalle
     }
     const alteration = db.prepare("SELECT date, entree FROM connexions WHERE evenement = 'alteration' AND date >= ? ORDER BY id DESC LIMIT 1")
       .get(maintenant - RETENTION_JOURNAL);
-    const troncature = db.prepare("SELECT date, entree FROM connexions WHERE evenement = 'troncature' AND date >= ? ORDER BY id DESC LIMIT 1")
-      .get(maintenant - RETENTION_JOURNAL);
+    const saturation = db.prepare("SELECT date, entree FROM connexions WHERE evenement = 'saturation' AND date >= ? ORDER BY id DESC LIMIT 1")
+      .get(maintenant - JOUR);
     return {
       etat: cache.ruptures.length || alteration ? 'altere' : 'intact',
       ruptures: cache.ruptures.slice(0, 10).map(r => ({ ...r, texte: decrireRupture(r) })), verifieeLe: cache.date,
       ...(alteration && { derniereAlteration: { ...alteration } }),
-      ...(troncature && { conservationReduite: { ...troncature } }),
+      ...(saturation && { saturation: { ...saturation } }),
     };
   }
 
@@ -359,21 +388,23 @@ export function creerJournalConnexions(fichier, { horloge = Date.now, intervalle
       methode = METHODES.includes(methode) ? methode : '';
       repere = /^[0-9a-f]{16}$/.test(repere) ? repere : '';
       const heure = Math.floor(date / HEURE);
-      if (heure !== budget.heure) budget = { heure, n: 0 };
+      if (heure !== budget.heure) budget = { heure, visites: 0, echecs: 0 };
+      const famille = FAMILLES[type];
       const cle = JSON.stringify([type, contexte, compte, entree, methode, repere, Math.floor(date / 5000)]);
       const precedent = attente.get(cle);
       if (precedent) { precedent.nombre++; precedent.date = date; }
-      else if (budget.n >= budgetHoraire && !HORS_BUDGET.has(type)) {
-        // Budget de l’heure épuisé : un même type d’événement ne crée plus qu’une ligne par tranche de 5 minutes,
-        // avec le contexte du premier. Une rafale ne peut donc pas chasser les traces des jours précédents.
-        const tranche = Math.floor(date / TRANCHE_REGROUPEMENT);
+      else if (famille && (budget[famille] >= (budgets[famille] ?? 0) || sature(date))) {
+        // Budget de l’heure épuisé (ou plafond atteint) : un même type ne crée plus qu’une ligne par tranche de
+        // 5 minutes (par heure au plafond), avec le contexte du premier. Une rafale ne chasse donc aucune trace.
+        const tranche = sature(date) ? 'h' + heure : Math.floor(date / TRANCHE_REGROUPEMENT);
         const regroupe = regroupes.get(type + ':' + tranche);
         if (regroupe) { regroupe.nombre++; regroupe.date = date; }
-        else regroupes.set(type + ':' + tranche, { ...contexte, date, evenement: type, compte, entree, methode, repere, nombre: 1, tranche });
+        else regroupes.set(type + ':' + tranche, { ...contexte, date, evenement: type, compte, entree, methode, repere, nombre: 1,
+          fin: typeof tranche === 'string' ? (heure + 1) * HEURE : (tranche + 1) * TRANCHE_REGROUPEMENT });
       } else {
         // Grouper les rafales sans abandonner une nouvelle visite quand la file est pleine.
         if (attente.size >= 512) { try { ecrire(); } catch { return; } }
-        budget.n++;
+        if (famille) budget[famille]++;
         attente.set(cle, { ...contexte, date, evenement: type, compte, entree, methode, repere, nombre: 1 });
       }
       planifier();
