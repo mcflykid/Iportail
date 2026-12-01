@@ -8,6 +8,8 @@ services:
       PORT_ADMIN: "8081"
       HOTES_ADMIN: "${IPORTAIL_ADMIN_HOTE:-localhost}:8443"
       ADMIN_PROXY_AUTORISES: "192.0.2.2"
+      TRUST_PROXY: "1"
+      PROXY_AUTORISES: "192.0.2.2"
       COOKIE_SECURE: "1"
       EXIGER_2FA: "1"
     volumes:
