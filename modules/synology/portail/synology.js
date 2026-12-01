@@ -125,11 +125,15 @@ function resumeApercu(donnees, mesures) {
 }
 
 // Signature de l'Aperçu : la façade du NAS, l'état des disques d'abord, puis chaque baie dans l'ordre physique.
-function facade(donnees) {
-  const { titre, ton: tonFacade, baies } = resumeBaies(donnees);
+// La phrase compte toutes les baies ; les tiroirs se paginent pour rester visibles sans défilement.
+function facade(donnees, debut = 0, taille = 8, changer = () => {}) {
+  const { titre, ton: tonFacade, baies: toutes } = resumeBaies(donnees);
+  const page = Math.min(debut, Math.max(0, Math.floor((toutes.length - 1) / taille) * taille));
+  const baies = toutes.slice(page, page + taille);
   return el('section', { classe: 'synology-section synology-facade', 'aria-labelledby': 'synology-facade-titre' },
     el('h2', { id: 'synology-facade-titre', texte: 'État des disques' }),
     el('p', { classe: 'synology-facade-etat', 'data-ton': tonFacade, texte: titre }),
+    controlePage('baies', toutes.length, page, taille, changer),
     baies.length ? el('ol', { classe: 'synology-chassis', 'aria-label': 'Baies du NAS' }, ...baies.map((baie) =>
       el('li', { classe: 'synology-tiroir', 'data-ton': baie.ton }, el('strong', { texte: baie.nom }),
         el('span', { texte: baie.etat }), el('span', { texte: baie.temperature, 'aria-label': baie.temperature === '—' ? 'Température inconnue' : null }))))
@@ -154,7 +158,8 @@ function vue(donnees, onglet, pages, changerPage, taillePage) {
       ...elements.slice(debut, debut + taillePage).map(sectionMesures));
   };
   if (onglet === 'Aperçu') return el('div', { classe: 'synology-grille' },
-    facade(donnees), resumeApercu(donnees, mesures),
+    facade(donnees, pages.baies ?? 0, matchMedia('(max-height: 700px)').matches ? 4 : 8,
+      (debut, direction) => changerPage('baies', debut, direction)), resumeApercu(donnees, mesures),
     el('section', { classe: 'synology-section synology-reperes', 'aria-labelledby': 'synology-reperes-titre' },
       el('h2', { id: 'synology-reperes-titre', texte: 'Repères système' }),
       listeMesures(mesures.filter((mesure) => nomMesure(mesure) !== 'RAID').slice(0, 3))));
@@ -196,7 +201,7 @@ export async function ouvrirSynology({ source, nom, autorise = () => document.bo
   dialogue.append(barre, el('div', { classe: 'synology-corps' }, navigation, contenu), statut); document.body.append(dialogue);
 
   let donnees = null, selection = 'Aperçu', revision = 0;
-  const pagesStockage = { volumes: 0, disques: 0, systeme: 0, services: 0, reseau: 0 };
+  const pagesStockage = { baies: 0, volumes: 0, disques: 0, systeme: 0, services: 0, reseau: 0 };
   const taillePage = () => matchMedia('(max-width: 1100px), (max-height: 900px)').matches ? 1 : 2;
   const boutons = new Map();
   const dispositionEtroite = matchMedia('(max-width: 760px)');

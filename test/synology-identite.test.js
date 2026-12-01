@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { etatBaie, resumeBaies } from '../modules/synology/portail/synology-facade.js';
+import { demoServeur } from '../server/prive/sources/serveurs.js';
 
 const lire = (chemin) => readFileSync(new URL(chemin, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 const css = lire('../modules/synology/portail/synology.css');
@@ -51,9 +52,22 @@ test('la façade borne et assainit les données reçues', () => {
   const [baie] = resumeBaies({ disquesDisponibles: true, disques: [{ position: '<b>1</b>', etat: 'ok', temperature: 900 }] }).baies;
   assert.deepEqual(baie, { nom: 'Baie inconnue', etat: 'Normal', ton: 'ok', temperature: '—' });
   assert.equal(resumeBaies({ disquesDisponibles: true, disques: [null, 'x', disque(2, 'ok')] }).baies.length, 1, 'entrées non objet ignorées');
-  const beaucoup = Array.from({ length: 80 }, (_, i) => disque(i + 1, 'ok'));
-  assert.equal(resumeBaies({ disquesDisponibles: true, disques: beaucoup }).baies.length, 24, 'au plus 24 baies dessinées');
-  assert.equal(resumeBaies({ disquesDisponibles: true, disques: beaucoup }).titre, 'Tous les disques sont normaux', 'le titre compte tous les disques');
+  // Toute baie comptée dans la phrase reste joignable (la façade est paginée) ; seule une borne de sûreté s’applique.
+  const vingtCinq = Array.from({ length: 25 }, (_, i) => disque(i + 1, i === 24 ? 'erreur' : 'ok'));
+  const resume25 = resumeBaies({ disquesDisponibles: true, disques: vingtCinq });
+  assert.equal(resume25.titre, '1 disque en défaut');
+  assert.equal(resume25.baies.length, 25);
+  assert.deepEqual(resume25.baies.at(-1), { nom: 'Baie 25', etat: 'En défaut', ton: 'erreur', temperature: '34 °C' });
+  assert.equal(resumeBaies({ disquesDisponibles: true, disques: Array.from({ length: 200 }, (_, i) => disque(i + 1, 'ok')) }).baies.length, 64, 'borne de sûreté');
+});
+
+test('la démonstration Synology montre sa baie fictive dans la façade', () => {
+  const demo = demoServeur('synology');
+  assert.equal(demo.demo, true);
+  assert.equal(demo.disquesDisponibles, true);
+  assert.deepEqual(resumeBaies(demo), { titre: 'Tous les disques sont normaux', ton: 'ok',
+    baies: [{ nom: 'Baie 1', etat: 'Normal', ton: 'ok', temperature: '32 °C' }] });
+  assert.equal(demoServeur('nexus').disquesDisponibles, undefined, 'le serveur Nexus n’est pas concerné');
 });
 
 test('Synology porte la sarcelle de son étude, lisible en clair et en sombre, avec une barre de 56 px', () => {

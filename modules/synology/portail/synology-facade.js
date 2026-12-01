@@ -6,8 +6,8 @@ const ETATS = {
   erreur: { libelle: 'En défaut', ton: 'erreur' },
 };
 const INCONNU = { libelle: 'Inconnu', ton: null };
-// Au-delà, la façade deviendrait illisible ; le détail complet reste dans l’onglet Disques.
-const BAIES_MAX = 24;
+// Borne de sûreté (DSM en expose au plus 32) : la façade est paginée, chaque baie retenue reste joignable.
+const BAIES_MAX = 64;
 const pluriel = (n, mot) => `${n} ${mot}${n > 1 ? 's' : ''}`;
 
 export function etatBaie(etat) {
