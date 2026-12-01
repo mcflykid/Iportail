@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { decoderConsommablesHP } from '../server/prive/sources/hp-ledm.js';
 import { creerImprimanteIPP } from '../server/prive/sources/ipp.js';
-import { creerModule } from '../modules/hp/module.mjs';
+import { creerModule } from '../distribution/hp/module.mjs';
 
 const document = (noir = '50', couleur = '40') => '<c:ConsumableConfigDyn xmlns:c="urn:hp" xmlns:d="urn:data">' +
   [['K', noir], ['CMY', couleur]].map(([code, niveau]) =>
