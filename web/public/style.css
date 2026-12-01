@@ -5396,3 +5396,50 @@ html.transition-app::view-transition { pointer-events: none; }
 .widget-imprimante[data-format=petit] .hp-widget-encres { gap: 10px; }
 .widget-imprimante[data-format=petit] .hp-widget-details { display: none; }
 .widget-imprimante[data-format=moyen] .hp-widget-details > div { display: flex; justify-content: space-between; gap: 5px; }
+
+/* Socle de visualisation des widgets (web/public/visualisation.js, choix du propriétaire du 1er décembre 2026).
+   Une teinte pour les grandeurs (accent), du gris pour le contexte, les couleurs d’état réservées aux états (toujours avec forme et mot) ;
+   marques fines, 2 px entre les parts ; textes en jetons de texte, jamais à la couleur des marques. */
+.viz-courbe { display: block; inline-size: 100%; block-size: auto; overflow: visible; }
+.viz-courbe .viz-trait { fill: none; stroke: var(--accent-vif); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.viz-courbe .viz-aire { fill: var(--accent-vif); opacity: .12; }
+.viz-courbe .viz-point { fill: var(--accent-vif); stroke: var(--surface); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.viz-capacite { position: relative; block-size: 8px; border-radius: var(--rayon-pilule); overflow: hidden;
+  background: color-mix(in srgb, var(--accent-vif) 18%, transparent); }
+.viz-capacite .viz-remplissage { display: block; block-size: 100%; border-radius: inherit; background: var(--accent-vif); }
+.viz-capacite[data-niveau="attention"] { background: color-mix(in srgb, var(--attention-vif) 18%, transparent); }
+.viz-capacite[data-niveau="attention"] .viz-remplissage { background: var(--attention-vif); }
+.viz-capacite[data-niveau="critique"] { background: color-mix(in srgb, var(--erreur-vif) 18%, transparent); }
+.viz-capacite[data-niveau="critique"] .viz-remplissage { background: var(--erreur-vif); }
+.viz-liste, .viz-multiples { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.viz-ligne, .viz-multiple { display: grid; grid-template-columns: minmax(0, 9em) minmax(0, 1fr) auto; align-items: center; gap: 8px; font-size: 13px; }
+.viz-nom { display: inline-flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.viz-texte { color: var(--texte-2, var(--texte-secondaire)); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.viz-ligne[data-niveau="attention"] .viz-nom { color: var(--attention); }
+.viz-ligne[data-niveau="critique"] .viz-nom { color: var(--erreur); }
+.viz-segmentee { display: flex; gap: 2px; block-size: 8px; }
+.viz-segment { min-inline-size: 2px; border-radius: var(--rayon-pilule); background: var(--accent-vif); }
+.viz-segment[data-rang="1"] { background: var(--neutre); }
+.viz-segment[data-rang="2"] { background: color-mix(in srgb, var(--accent-vif) 45%, transparent); }
+.viz-segment[data-rang="3"], .viz-segment[data-rang="4"], .viz-segment[data-rang="5"] { background: var(--remplissage); }
+/* État : forme + mot + couleur ; la forme est décorative (le mot la dit), la couleur ne porte jamais seule l’information. */
+.viz-etat { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--neutre); }
+.viz-forme { display: inline-grid; flex: none; place-items: center; inline-size: 16px; block-size: 16px; border-radius: 50%;
+  font-style: normal; font-size: 11px; font-weight: 800; line-height: 1; color: var(--sur-accent-plein); background: var(--neutre); }
+.viz-etat[data-niveau="ok"] { color: var(--succes); }
+.viz-etat[data-niveau="attention"], .viz-ligne[data-niveau="attention"] .viz-forme { color: var(--attention); }
+.viz-etat[data-niveau="critique"], .viz-ligne[data-niveau="critique"] .viz-forme { color: var(--erreur); }
+.viz-etat[data-niveau="ok"] .viz-forme { color: var(--sur-accent-plein); background: var(--succes-vif); }
+.viz-etat[data-niveau="attention"] .viz-forme, .viz-ligne[data-niveau="attention"] .viz-forme { color: var(--sur-accent-plein); background: var(--attention-vif); }
+.viz-etat[data-niveau="critique"] .viz-forme, .viz-ligne[data-niveau="critique"] .viz-forme { color: var(--sur-accent-plein); background: var(--erreur-vif); }
+.viz-chaleur-figure { margin: 0; }
+.viz-chaleur { display: block; inline-size: 100%; block-size: auto; }
+.viz-chaleur rect { fill: var(--accent-vif); opacity: var(--intensite, .12); }
+.viz-chaleur rect[data-vide] { fill: var(--remplissage); opacity: 1; }
+.viz-chaleur-nom { fill: var(--texte-2, var(--texte-secondaire)); font-size: 9px; }
+.viz-tableau { inline-size: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+.viz-tableau th { padding: 0 6px 4px; color: var(--texte-2, var(--texte-secondaire)); font-weight: 600; text-align: start; }
+.viz-tableau td { padding: 5px 6px; border-block-start: var(--filet) solid var(--filet-couleur); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (forced-colors: active) {
+  .viz-courbe .viz-trait { stroke: CanvasText; } .viz-capacite .viz-remplissage, .viz-segment, .viz-forme { background: CanvasText; forced-color-adjust: none; }
+}
