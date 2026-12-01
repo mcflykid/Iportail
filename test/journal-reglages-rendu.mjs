@@ -1,7 +1,7 @@
 // Recette facultative : PLAYWRIGHT_MODULE=<chemin du module> node test/journal-reglages-rendu.mjs
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { creerApplication } from './serveur-fixture.mjs';
@@ -28,6 +28,11 @@ if (!avant) {
   const base = new DatabaseSync(fichier);
   base.prepare("UPDATE connexions SET region = ? WHERE evenement = 'connexion'").run('<em>Région fictive</em>');
   base.close();
+  const atelier = join(dossier, 'atelier3d');
+  const historique = join(atelier, 'private/vendor');
+  await mkdir(historique, { recursive: true, mode: 0o700 });
+  await writeFile(join(historique, 'client.json'), JSON.stringify({ app_secret: 'profil-fictif-journal' }), { mode: 0o600 });
+  await chmod(atelier, 0o775);
 }
 
 const app = creerApplication({ dossierDonnees: dossier, role: 'prive', env: { AUTH_DESACTIVEE: '1' }, journal() {} });
@@ -75,6 +80,13 @@ try {
             }, theme === 'dark');
             const zone = page.getByRole('region', { name: 'Journal des connexions' });
             await zone.getByText('Connexion réussie', { exact: true }).last().waitFor();
+            if (!avant) {
+              for (const texte of ['Droits du dossier trop ouverts', 'Matériel MQTT historique non repris.']) {
+                const ligne = zone.getByText(texte, { exact: true });
+                await ligne.waitFor();
+                assert.equal(await ligne.evaluate(n => n.scrollWidth <= n.clientWidth + 1), true, texte);
+              }
+            }
             if (destination && moteur === 'chromium') await page.screenshot({ path: join(destination, `journal-${avant ? 'avant' : 'apres'}-${format}-${theme}.png`) });
             if (!avant) {
               await verifierJournal(page, zone, code => { codeErreur = code; }, format !== 'bureau');
@@ -88,6 +100,7 @@ try {
     } finally { await navigateur.close(); }
   }
 } finally {
+  await app.arreterModules();
   if (app.admin.listening) {
     app.admin.closeAllConnections();
     await new Promise(resolve => app.admin.close(resolve));

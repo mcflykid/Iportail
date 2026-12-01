@@ -17,15 +17,16 @@ import { socketInstallation } from '../installation-locale.mjs';
 const assets = '/app/modules/atelier3d/';
 const route = '/admin/api/prive/atelier3d/';
 
-async function demarrer(t, { desactive = '', omis = false, python = '/chemin-fictif/python', env = {}, initialiser } = {}) {
-  const dossierDonnees = await mkdtemp(join(tmpdir(), 'nx-test-3d-'));
+async function demarrer(t, { desactive = '', omis = false, python = '/chemin-fictif/python', env = {}, initialiser, dossier,
+  journal = () => {} } = {}) {
+  const dossierDonnees = dossier ?? await mkdtemp(join(tmpdir(), 'nx-test-3d-'));
   await initialiser?.(dossierDonnees);
   const racineModules = omis ? join(dossierDonnees, 'modules') : undefined;
   if (omis) {
     await mkdir(racineModules);
     await cp(new URL('../../meteo/', import.meta.url), join(racineModules, 'meteo'), { recursive: true });
   }
-  const app = creerApplication({ dossierDonnees, racineModules, role: 'tout', journal() {}, env: {
+  const app = creerApplication({ dossierDonnees, racineModules, role: 'tout', journal, env: {
     DEV: '1', MODULES_DESACTIVES: desactive, ATELIER3D_PYTHON: python, ...env,
   } });
   const serveurs = [app.publique, app.admin];
@@ -33,7 +34,7 @@ async function demarrer(t, { desactive = '', omis = false, python = '/chemin-fic
   t.after(async () => {
     await app.arreterModules();
     await Promise.all(serveurs.map(s => new Promise(ok => { s.close(ok); s.closeAllConnections(); })));
-    await rm(dossierDonnees, { recursive: true, force: true });
+    if (!dossier) await rm(dossierDonnees, { recursive: true, force: true });
   });
   const s = app.auth.creerSession();
   const headers = { cookie: app.auth.nomCookie + '=' + s.jeton };
@@ -488,32 +489,42 @@ test('le canal MQTT suit l’activation et la désactivation de l’Atelier à c
   assert.equal((await lstat(chemin)).isSocket(), true);
 });
 
-test('un profil historique seul est isolé ou repris selon les droits du dossier Atelier', async t => {
+test('le Journal signale les droits trop ouverts et le profil historique est repris au démarrage suivant', async t => {
   const profil = JSON.stringify({ app_secret: 'profil-totalement-fictif' });
+  const dossier = await mkdtemp(join(tmpdir(), 'atelier-diagnostic-mqtt-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  const atelier = join(dossier, 'atelier3d');
+  const historique = join(atelier, 'private/vendor/client.json');
+  await mkdir(join(atelier, 'private/vendor'), { recursive: true, mode: 0o700 });
+  await writeFile(historique, profil, { mode: 0o600 });
   for (const mode of [0o775, 0o700]) {
     await t.test(mode.toString(8), async t => {
-      const { admin, headers, dossierDonnees } = await demarrer(t, {
-        async initialiser(dossier) {
-          const atelier = join(dossier, 'atelier3d');
-          const historique = join(atelier, 'private/vendor');
-          await mkdir(historique, { recursive: true, mode: 0o700 });
-          await chmod(atelier, mode);
-          await writeFile(join(historique, 'client.json'), profil, { mode: 0o600 });
-        },
-      });
+      await chmod(atelier, mode);
+      const logs = [];
+      const { admin, publique, headers } = await demarrer(t, { dossier, journal: ligne => logs.push(ligne) });
       assert.equal((await fetch(admin + '/health')).status, 200);
       const statut = await fetch(admin + route + 'certificats', { headers });
       assert.equal(statut.status, 200);
       assert.equal(statut.headers.get('Cache-Control'), 'private, no-store');
-      const historique = join(dossierDonnees, 'atelier3d/private/vendor/client.json');
-      const coffre = creerCoffre({ dossier: dossierDonnees, env: {}, lectureStricte: true }).materielAtelier3d;
+      const journal = '/admin/api/prive/journal-connexions';
+      assert.equal((await fetch(publique + journal, { headers })).status, 404);
+      assert.equal((await fetch(admin + journal)).status, 401);
+      const vueJournal = await fetch(admin + journal, { headers });
+      assert.equal(vueJournal.status, 200);
+      const diagnostics = (await vueJournal.json()).diagnostics;
+      const coffre = creerCoffre({ dossier, env: {}, lectureStricte: true }).materielAtelier3d;
+      const avertissements = logs.filter(ligne => ligne.startsWith('[atelier3d]'));
       if (mode === 0o775) {
-        assert.deepEqual(await statut.json(), { installee_le: null, en_cours: false, etat: 'a_reinstaller' });
+        assert.deepEqual(await statut.json(), { installee_le: null, en_cours: false, etat: 'a_reinstaller', cause: 'droits_dossier' });
+        assert.deepEqual(diagnostics, { atelier3d: 'droits_dossier' });
+        assert.deepEqual(avertissements, ['[atelier3d] Droits du dossier trop ouverts. Matériel MQTT historique non repris.']);
         assert.equal(await readFile(historique, 'utf8'), profil);
         assert.equal((await lstat(historique)).mode & 0o777, 0o600);
         assert.equal(coffre.relire(), null);
       } else {
         assert.deepEqual(await statut.json(), { installee_le: null, en_cours: false });
+        assert.equal(diagnostics, undefined);
+        assert.deepEqual(avertissements, []);
         const repris = coffre.relire();
         assert.equal(repris.mqtt, null);
         assert.equal(Buffer.from(repris.profil.base64, 'base64').toString('utf8'), profil);

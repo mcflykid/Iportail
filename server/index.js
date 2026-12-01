@@ -1473,7 +1473,12 @@ export function creerApplication(opts = {}) {
       if (![1,7,30].includes(jours) || !['','connexion','refus','blocage','deconnexion','visite'].includes(type) ||
           recherche.length > 80 || !Number.isSafeInteger(avant) || avant < 0 ||
           !Number.isInteger(limite) || limite < 1 || limite > 50) return repondreErreur(res, 400);
-      try { return repondreJson(res, 200, { ...connexions.lire({ jours,type,recherche,avant,limite }), sessionsOuvertes:auth.nombreSessions() }, { 'Cache-Control':'private, no-store' }); }
+      try {
+        const atelier3d = modules.get('atelier3d')?.diagnosticMigrationMqtt?.();
+        return repondreJson(res, 200, { ...connexions.lire({ jours, type, recherche, avant, limite }),
+          sessionsOuvertes: auth.nombreSessions(), ...(atelier3d && { diagnostics: { atelier3d } }),
+        }, { 'Cache-Control': 'private, no-store' });
+      }
       catch { return repondreErreur(res, 503); }
     }
     if (chemin === '/admin/api/journal-acces' && req.method === 'GET')
