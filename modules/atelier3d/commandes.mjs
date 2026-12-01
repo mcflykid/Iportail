@@ -4,6 +4,8 @@ const REFERENCE = /^[a-f0-9]{32}$/;
 const SESSION = /^[a-f0-9]{64}$/;
 const ACTIONS = new Map([
   ['pause', new Set(['en_cours'])],
+  ['reprise', new Set(['en_pause'])],
+  ['arreter', new Set(['en_cours', 'en_pause', 'prechauffage', 'nivellement'])],
 ]);
 const VIE_CONFIRMATION_MS = 60_000;
 const ETAT_MAX_AGE_MS = 15_000;
@@ -33,7 +35,7 @@ export class ControleCommandes {
   }
 
   async etatPour(action) {
-    const etat = await this.lireEtat();
+    const etat = await this.lireEtat(action);
     const age = this.horloge() - etat?.luA;
     if (typeof etat?.imprimante !== 'string' || !REFERENCE.test(etat.imprimante) ||
         !Number.isSafeInteger(etat.tache) || etat.tache <= 0 ||
@@ -63,7 +65,7 @@ export class ControleCommandes {
     return { jeton: cle, imprimante };
   }
 
-  async executer(cle, session) {
+  async executer(cle, session, saisie) {
     this.verifierAcces(session);
     this.nettoyer(this.horloge());
     const choix = typeof cle === 'string' && REFERENCE.test(cle) && this.#tickets.get(cle);
@@ -71,6 +73,7 @@ export class ControleCommandes {
     this.#tickets.delete(cle);
 
     const { action, imprimante, tache } = choix;
+    if (saisie !== (action === 'arreter' ? 'ARRÊTER' : undefined)) refuser('confirmation_invalide');
     if (this.#enCours.has(imprimante)) refuser('commande_en_cours');
     if (this.#derniersEnvois.has(imprimante)) refuser('frequence_limitee');
     this.#enCours.add(imprimante);
