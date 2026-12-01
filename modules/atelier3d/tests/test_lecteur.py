@@ -14,7 +14,7 @@ from aiohttp.test_utils import TestClient, TestServer
 from anycubic.account_auth import AccountLoginRejected, UC
 from anycubic.http_transport import AnycubicHTTPUnauthorized
 from anycubic_cloud_api.const.api_endpoints import API_ENDPOINT
-from impressions import compteurs
+from impressions import compteurs, historique
 from lecteur import Client, Compte, Suivi, application
 from releves import Releves
 
@@ -65,6 +65,22 @@ class Projection(unittest.TestCase):
         self.assertEqual(r.machine["statut"]["valeur"], "hors_ligne")
         self.assertNotIn("buse_c", r.machine)
         self.assertFalse(r.ace[0]["mesures"])
+
+    def test_l_historique_ne_confond_pas_grammes_prevus_et_bobines(self):
+        couleurs_prevues = [
+            {"paint_index": 0, "material_type": "PLA", "paint_color": [32, 63, 90], "filament_used": 20},
+            {"paint_index": 1, "material_type": "PLA", "paint_color": [32, 63, 90], "filament_used": 15},
+        ]
+        for essai in ({"settings": {"supplies_usage": 12400},
+                       "slice_param": {"paint_infos": couleurs_prevues}}, {}):
+            with self.subTest(donnees_trancheur=bool(essai)):
+                lignes = [{"printer_id": 21, "task_name": "Cube fictif", "print_status": 2,
+                           "start_time": 1796070000, "end_time": 1796070900, **essai}]
+                self.assertEqual(historique(lignes, 21), {
+                    "suite": False,
+                    "impressions": [{"nom": "Cube fictif", "etat": "terminee",
+                                     "depart": "2026-11-30T20:20:00+00:00", "minutes": 15}],
+                })
 
     def test_compte_ne_lit_pas_le_jeton_slicer(self):
         self.assertEqual(Compte().slicer_token(), "")
