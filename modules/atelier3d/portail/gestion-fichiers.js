@@ -12,27 +12,28 @@ const RETOURS = {
 };
 
 export function creerGestionFichiers(autorise, terminer) {
-  const titre = el('h2', { id: 'atelier3d-gestion-titre', texte: 'Gérer le fichier' });
+  const titre = el('h1', { id: 'atelier3d-gestion-titre', texte: 'Gérer le fichier' });
   const nom = el('p', { id: 'atelier3d-gestion-nom' });
   const action = el('select', { id: 'atelier3d-gestion-action' });
   const nouveauNom = el('input', { id: 'atelier3d-gestion-nouveau', type: 'text', maxlength: 200 });
   const destination = el('select', { id: 'atelier3d-gestion-destination' });
-  const choixNom = el('div', { hidden: true }, el('label', { for: nouveauNom.id, texte: 'Nouveau nom' }), nouveauNom);
-  const choixDestination = el('div', { hidden: true },
+  const choixNom = el('div', { classe: 'atelier3d-gestion-champ', hidden: true },
+    el('label', { for: nouveauNom.id, texte: 'Nouveau nom' }), nouveauNom);
+  const choixDestination = el('div', { classe: 'atelier3d-gestion-champ', hidden: true },
     el('label', { for: destination.id, texte: 'Dossier de destination' }), destination);
   const saisie = el('input', { id: 'atelier3d-gestion-saisie', type: 'text', maxlength: 9, autocomplete: 'off',
     spellcheck: 'false', autocapitalize: 'characters' });
-  const confirmationSupprimer = el('div', { hidden: true },
+  const confirmationSupprimer = el('div', { classe: 'atelier3d-gestion-champ', hidden: true },
     el('label', { for: saisie.id, texte: 'Saisissez SUPPRIMER. Le fichier sera retiré du Cloud.' }), saisie);
   const choix = el('div', { classe: 'atelier3d-choix-bobine' },
     el('label', { for: action.id, texte: 'Action' }), action, choixNom, choixDestination);
   const resume = el('p', {});
   const statut = el('p', { role: 'status' });
   const annuler = el('button', { type: 'button', autofocus: true, texte: 'Annuler' });
-  const valider = el('button', { type: 'submit', texte: 'Continuer', disabled: true });
+  const valider = el('button', { type: 'submit', value: 'confirmer', texte: 'Continuer', disabled: true });
   const formulaire = el('form', {}, choix, resume, confirmationSupprimer, statut,
     el('div', { classe: 'atelier3d-actions' }, annuler, valider));
-  const dialogue = el('dialog', { classe: 'atelier3d-confirmation atelier3d-carte',
+  const dialogue = el('dialog', { classe: 'atelier3d-confirmation atelier3d-carte atelier3d-gestion-fichier',
     'aria-labelledby': titre.id, 'aria-describedby': nom.id }, titre, nom, formulaire);
 
   let selection = null;
