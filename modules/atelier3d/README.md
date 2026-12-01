@@ -46,6 +46,12 @@ Pour désactiver l’application, ajouter `atelier3d` à `MODULES_DESACTIVES`. P
 | Axes, chauffe, ventilateurs, réglages de machine, micrologiciel et maintenance | Indisponibles dans le suivi. |
 | Discord et notifications | Indisponibles dans le suivi. |
 
+## Filament consommé par bobine
+
+Le total « Filament utilisé » provient du détail Cloud de la Kobra. Le parcours d’historique paginé ne dispose pas d’une consommation qualifiée pour chaque bobine d’une tâche passée. Le Cloud peut fournir, dans le parcours des tâches, une longueur totale extrudée et des estimations en grammes pour les couleurs prévues par le trancheur. Ces couleurs et leurs index ne désignent pas les bobines physiques utilisées, notamment lorsque deux bobines ont la même couleur ou qu’un emplacement est rechargé entre deux tâches. Le pourcentage restant de l’ACE décrit la bobine présente lors du relevé.
+
+Pour attribuer une consommation, il faudrait relever pour une même tâche l’association entre les filaments et les bobines pendant l’impression, ainsi que l’usage réel de chaque filament. Si le Cloud ne remonte qu’une longueur, toute conversion en grammes dépend aussi du diamètre et de la densité. La [documentation Cloud de Nino6689](https://github.com/Nino6689/anycubic-cloud-client/blob/7ad0e8a1016684a3875408b9dd928360288abe49/docs/PROTOCOL.md#3-jobs--projects) et [l’estimation faite par l’intégration 2.9.12](https://github.com/Nino6689/hass-anycubic/blob/v2.9.12/custom_components/anycubic_cloud/filament.py#L188) décrivent ces données et leurs limites.
+
 ## Piste locale Rinkhals
 
 Le Cloud reste la source de l’application. La documentation de [Rinkhals](https://github.com/rinkhals-community/Rinkhals) indique le support de la Kobra S1, notamment pour les firmwares 2.7.0.9 et 2.7.2.7. Le contrôle de faisabilité en lecture seule utilise une adresse déjà connue, sur le port Moonraker configuré, avec `GET /server/info` puis `GET /printer/objects/list`. Ensuite, `GET /printer/objects/query?webhooks=state&print_stats=state&extruder=temperature&heater_bed=temperature` permet de qualifier le suivi Kobra. Interroger `mmu` seulement si l’objet existe. Son inventaire et ses champs ACE dépendent de la version et ne garantissent pas la température ou l’humidité de l’ACE 2 Pro. Voir la [documentation primaire Moonraker](https://moonraker.readthedocs.io/en/latest/external_api/printer/).
