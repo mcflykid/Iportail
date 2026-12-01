@@ -2,6 +2,7 @@ import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
 import { el, jsonGet } from '/app/dom.js';
 import { api } from '/app/connexion.js';
 import { carteThermique } from './thermique.js';
+import { PLAGE_PAR_DEFAUT, PLAGES_HISTORIQUE, rechercherHistorique, TAILLE_PAGE } from './historique.js';
 
 const RACINE = '/admin/api/prive/atelier3d/';
 const RECUPERER_CERTIFICATS = 'Récupérer les certificats';
@@ -353,19 +354,27 @@ export function ouvrirApp({ source, autorise }) {
   const titreHistorique = el('h2', { id: 'atelier3d-titre-historique', tabindex: '-1', texte: 'Historique des impressions' });
   const statutHistorique = el('p', { role: 'status' });
   const liste = el('ul', { classe: 'atelier3d-impressions' });
-  const recherche = el('input', { type: 'search', placeholder: 'Ex. cube' });
+  const recherche = el('input', { type: 'search', placeholder: 'Ex. cube', maxlength: 120 });
   const filtre = el('select', { id: 'atelier3d-filtre-etat' },
     el('option', { value: '', texte: 'Tous les états' }),
-    ...Object.entries(IMPRESSIONS).map(([value, texte]) => el('option', { value, texte })));
-  const filtres = el('div', { classe: 'atelier3d-filtres', hidden: true },
-    el('label', {}, 'Chercher sur cette page', recherche),
-    el('div', {}, el('label', { for: filtre.id, texte: 'État' }), filtre));
+    ...Object.entries(IMPRESSIONS).map(([value, texte]) => el('option', { value, texte })),
+    el('option', { value: 'inconnu', texte: 'État non renseigné' }));
+  const plage = el('select', { id: 'atelier3d-plage-historique' },
+    ...PLAGES_HISTORIQUE.map(value => el('option', { value, texte: value + ' dernières fiches' })));
+  plage.value = String(PLAGE_PAR_DEFAUT);
+  const lancerRecherche = el('button', { type: 'submit', texte: 'Rechercher' });
+  const effacerRecherche = el('button', { type: 'button', texte: 'Effacer les filtres', hidden: true });
+  const filtres = el('form', { classe: 'atelier3d-filtres', hidden: true, 'aria-label': 'Recherche dans l’historique' },
+    el('label', {}, 'Nom du fichier', recherche),
+    el('div', {}, el('label', { for: filtre.id, texte: 'État' }), filtre),
+    el('div', {}, el('label', { for: plage.id, texte: 'Plage de recherche' }), plage),
+    el('div', { classe: 'atelier3d-actions atelier3d-actions-recherche' }, lancerRecherche, effacerRecherche));
   const precedent = el('button', { type: 'button', texte: 'Précédente' });
   const suivant = el('button', { type: 'button', texte: 'Suivante' });
   const relireHistorique = el('button', { type: 'button', texte: 'Actualiser' });
   const historique = el('section', { id: 'atelier3d-historique', 'aria-labelledby': titreHistorique.id, hidden: true },
     titreHistorique, statutHistorique,
-    filtres, el('div', { classe: 'atelier3d-actions atelier3d-pagination' }, precedent, suivant, relireHistorique), liste);
+    el('search', {}, filtres), el('div', { classe: 'atelier3d-actions atelier3d-pagination' }, precedent, suivant, relireHistorique), liste);
   const titreFichiers = el('h2', { id: 'atelier3d-titre-fichiers', tabindex: '-1', texte: 'Fichiers Cloud' });
   const etatFichiers = el('p', { role: 'status' });
   const retourLancement = el('p', { role: 'status' });
@@ -418,7 +427,7 @@ export function ouvrirApp({ source, autorise }) {
     if (reglages.hidden) password.value = '';
     if (historique.hidden) requeteHistorique?.abort();
     else {
-      recherche.value = filtre.value = '';
+      reinitialiserRecherche();
       void chargerHistorique(1);
     }
     if (fichiers.hidden) requeteFichiers?.abort();
@@ -438,7 +447,8 @@ export function ouvrirApp({ source, autorise }) {
 
   let requete, visible = false, ferme = false, dernier, ecriture = false;
   let ticketCommande, operationEnCours = false;
-  let requeteHistorique, pageHistorique = 1, suiteHistorique = false, impressions = [];
+  let requeteHistorique, pageHistorique = 1, suiteHistorique = false;
+  let criteresRecherche = null, resultatRecherche = null;
   let requeteFichiers, pageFichiers = 1, dossierActif = 'racine', suiteFichiers = false;
   function afficherAlerte(mesure) {
     const code = mesure?.valeur?.code;
@@ -845,36 +855,69 @@ export function ouvrirApp({ source, autorise }) {
     precedent.setAttribute('aria-disabled', String(lecture || pageHistorique === 1));
     suivant.setAttribute('aria-disabled', String(lecture || !suiteHistorique || pageHistorique === 1000));
     relireHistorique.setAttribute('aria-disabled', String(lecture || !dernier?.imprimante));
+    lancerRecherche.setAttribute('aria-disabled', String(lecture));
+    const actif = document.activeElement;
+    if (!lecture && (actif === precedent || actif === suivant) && actif.getAttribute('aria-disabled') === 'true') {
+      const secours = [precedent, suivant, relireHistorique].find(bouton => bouton.getAttribute('aria-disabled') !== 'true');
+      (secours ?? titreHistorique).focus({ preventScroll: true });
+    }
   }
 
-  function afficherImpressions() {
-    const terme = recherche.value.trim().toLocaleLowerCase('fr');
-    const visibles = impressions.filter(({ nom, etat }) =>
-      (!filtre.value || filtre.value === etat) && nom.toLocaleLowerCase('fr').includes(terme));
-    if (impressions.length) {
-      statutHistorique.textContent = visibles.length
-        ? 'Page ' + pageHistorique + ' · ' + visibles.length + (visibles.length === 1 ? ' impression' : ' impressions')
-        : 'Aucune impression ne correspond aux filtres sur cette page.';
-    }
-    liste.replaceChildren(...visibles.map(({ nom, etat, depart, minutes }) =>
+  function afficherImpressions(impressions) {
+    liste.replaceChildren(...impressions.map(({ nom, etat, depart, minutes }) =>
       el('li', { classe: 'atelier3d-carte' },
         el('strong', { texte: nom }),
         el('span', { 'data-etat': etat, texte: IMPRESSIONS[etat] ?? 'État non renseigné' }),
         el('small', {}, depart ? horodatage(depart) : 'Départ inconnu', ' · ',
           Number.isFinite(minutes) ? duree(minutes) : 'Durée inconnue'))));
   }
-  recherche.addEventListener('input', afficherImpressions);
-  filtre.addEventListener('change', afficherImpressions);
+
+  function afficherResultatsRecherche(page) {
+    const { impressions, limiteAtteinte } = resultatRecherche;
+    const pages = Math.ceil(impressions.length / TAILLE_PAGE);
+    pageHistorique = Math.max(1, Math.min(page, pages));
+    suiteHistorique = pageHistorique < pages;
+    const nombreResultats = impressions.length;
+    const message = nombreResultats
+      ? nombreResultats + (nombreResultats === 1 ? ' résultat' : ' résultats') + ' · Page ' + pageHistorique + ' sur ' + pages + '.'
+      : 'Aucune impression ne correspond aux filtres.';
+    statutHistorique.textContent = message + (limiteAtteinte
+      ? ' Recherche limitée aux ' + criteresRecherche.plage + ' dernières fiches.' : '');
+    const debut = (pageHistorique - 1) * TAILLE_PAGE;
+    afficherImpressions(impressions.slice(debut, debut + TAILLE_PAGE));
+    pagination(false);
+  }
+
+  function reinitialiserRecherche() {
+    criteresRecherche = resultatRecherche = null;
+    recherche.value = filtre.value = '';
+    plage.value = String(PLAGE_PAR_DEFAUT);
+    effacerRecherche.hidden = true;
+  }
+
+  filtres.addEventListener('submit', event => {
+    event.preventDefault();
+    if (lancerRecherche.getAttribute('aria-disabled') === 'true') return;
+    criteresRecherche = { texte: recherche.value.slice(0, 120), etat: filtre.value, plage: Number(plage.value) };
+    effacerRecherche.hidden = false;
+    void chargerHistorique(1);
+  });
+  effacerRecherche.addEventListener('click', () => {
+    reinitialiserRecherche();
+    recherche.focus({ preventScroll: true });
+    void chargerHistorique(1);
+  });
 
   async function chargerHistorique(page) {
     if (!visible || historique.hidden || !autorise()) return;
     requeteHistorique?.abort();
     requeteHistorique = null;
     const imprimante = dernier?.imprimante;
+    const criteres = criteresRecherche;
+    resultatRecherche = null;
     pageHistorique = page;
     suiteHistorique = false;
-    impressions = [];
-    filtres.hidden = true;
+    filtres.hidden = !imprimante;
     liste.replaceChildren();
     liste.removeAttribute('aria-busy');
     pagination(Boolean(imprimante));
@@ -885,21 +928,27 @@ export function ouvrirApp({ source, autorise }) {
     const controle = new AbortController();
     requeteHistorique = controle;
     liste.setAttribute('aria-busy', 'true');
-    statutHistorique.textContent = 'Lecture de l’historique…';
+    statutHistorique.textContent = criteres ? 'Recherche dans l’historique…' : 'Lecture de l’historique…';
+    const lirePage = numero => jsonGet(RACINE + 'historique?' + new URLSearchParams({ page: numero, imprimante }),
+      { signal: controle.signal });
     try {
-      const requete = new URLSearchParams({ page, imprimante });
-      const resultat = await jsonGet(RACINE + 'historique?' + requete, { signal: controle.signal });
-      if (controle.signal.aborted || !autorise()) return;
+      const resultat = criteres ? await rechercherHistorique(criteres, lirePage, controle.signal) : await lirePage(page);
+      if (controle.signal.aborted || !autorise() || dernier?.imprimante !== imprimante) return;
       if (resultat.etat !== 'disponible') {
         statutHistorique.textContent = ERREURS_HISTORIQUE[resultat.etat] ?? 'Historique Anycubic indisponible.';
         return;
       }
+      if (criteres) {
+        resultatRecherche = resultat;
+        afficherResultatsRecherche(page);
+        return;
+      }
       suiteHistorique = resultat.suite;
-      impressions = resultat.impressions;
-      filtres.hidden = !impressions.length;
-      if (!impressions.length) statutHistorique.textContent = page === 1 && !suiteHistorique
-        ? 'Aucune impression remontée.' : 'Aucune impression sur cette page.';
-      afficherImpressions();
+      const nombreImpressions = resultat.impressions.length;
+      statutHistorique.textContent = nombreImpressions
+        ? 'Page ' + pageHistorique + ' · ' + nombreImpressions + (nombreImpressions === 1 ? ' impression' : ' impressions')
+        : page === 1 && !suiteHistorique ? 'Aucune impression remontée.' : 'Aucune impression sur cette page.';
+      afficherImpressions(resultat.impressions);
     } catch {
       if (!controle.signal.aborted && autorise()) statutHistorique.textContent = 'Historique Anycubic indisponible.';
     } finally {
@@ -910,9 +959,13 @@ export function ouvrirApp({ source, autorise }) {
       }
     }
   }
+
   for (const [bouton, decalage] of [[precedent, -1], [suivant, 1], [relireHistorique, 0]]) {
     bouton.addEventListener('click', () => {
-      if (bouton.getAttribute('aria-disabled') !== 'true') void chargerHistorique(pageHistorique + decalage);
+      if (bouton.getAttribute('aria-disabled') === 'true') return;
+      const page = pageHistorique + decalage;
+      if (decalage && resultatRecherche) afficherResultatsRecherche(page);
+      else void chargerHistorique(page);
     });
   }
 
@@ -1038,7 +1091,10 @@ export function ouvrirApp({ source, autorise }) {
         resultat.chronologie_impression, resultat.apercu_impression);
       actualiserCommandes(resultat);
       afficherReglages(resultat);
-      if (selectionChangee) void chargerHistorique(1);
+      if (selectionChangee) {
+        reinitialiserRecherche();
+        void chargerHistorique(1);
+      }
     } catch {
       if (controle.signal.aborted || !visible || !autorise()) return;
       messageCloud(ETATS.lecteur_indisponible);
