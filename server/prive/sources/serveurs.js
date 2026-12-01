@@ -148,30 +148,32 @@ async function lireDisquesCarteSynology(json, stockage) {
 
 export async function lireCarteSynology(json, _env, horloge = Date.now, sensibles = [], baiesSeules = false) {
   const lire = (url, cache) => lireDsmOptionnel(json, url, cache);
-  const lireInfo = () => lire(DETAILS_DSM.info, CADENCES.serveur);
-  const lireStockage = () => lire(DETAILS_DSM.stockage, CADENCES.serveur);
-  const lireSysteme = () => lire(DETAILS_DSM.systeme).then((rep) => rep ?? lire(DETAILS_DSM.ancien));
+  const informationEnCours = lire(DETAILS_DSM.info, CADENCES.serveur);
+  const stockageEnCours = lire(DETAILS_DSM.stockage, CADENCES.serveur);
+  const lireSysteme = (lireAvecDelai = lire) =>
+    lireAvecDelai(DETAILS_DSM.systeme).then((rep) => rep ?? lireAvecDelai(DETAILS_DSM.ancien));
   const nom = (info) => texteAppareil(info?.model ?? info?.model_name, [...sensibles, info?.serial]) ?? NOMS.synology;
   const projeterDisques = (disques, info) => disques.map(({ modele, series, ...disque }) =>
     ({ ...disque, modele: texteAppareil(modele, [...sensibles, info?.serial, ...series]) ?? '' }));
 
   if (baiesSeules) {
-    const [information, stockage] = await Promise.all([lireInfo(), lireStockage()]);
+    const [information, stockage] = await Promise.all([informationEnCours, stockageEnCours]);
     const { disquesDisponibles, disques } = await lireDisquesCarteSynology(null, stockage);
-    if (!disquesDisponibles) throw new Error('Stockage DSM indisponible');
-    if (disques.length) {
+    if (disquesDisponibles && disques.length) {
       const info = information?.model || information?.model_name ? information : { ...await lireSysteme(), ...information };
       return { demo: false, nom: nom(info), disques: projeterDisques(disques, info) };
     }
-    // Sans disque, le widget compact affiche les mesures disponibles du NAS.
+    // Sans inventaire exploitable, le widget compact affiche les mesures disponibles du NAS.
   }
 
+  // Le stockage peut avoir épuisé son délai. Le résumé de secours peut encore lire le système avec la même session.
+  const lireMesures = baiesSeules ? (url) => lireDsmOptionnel((chemin) => json(chemin, 0, { nouveauDelai: true }), url) : lire;
   const [information, systeme, usage, resultatStockage, complements] = await Promise.all([
-    lireInfo(),
-    lireSysteme(),
-    lire(DETAILS_DSM.usage),
-    lireStockage().then((stockage) => lireDisquesCarteSynology(json, stockage)),
-    lireComplementsDsm(json),
+    informationEnCours,
+    lireSysteme(lireMesures),
+    lireMesures(DETAILS_DSM.usage),
+    stockageEnCours.then((stockage) => lireDisquesCarteSynology(json, stockage)),
+    baiesSeules ? {} : lireComplementsDsm(json),
   ]);
   const { stockage, disquesDisponibles, disques } = resultatStockage;
   const info = { ...systeme, ...information };

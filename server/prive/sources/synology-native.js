@@ -124,13 +124,14 @@ export function creerLecteurDsm(env, projection, appeler, horloge = Date.now, { 
     }
     const signal = AbortSignal.timeout(delaiLecture);
     const essai = session;
-    const lire = (chemin, dureeCache = 0) => {
+    const lire = (chemin, dureeCache = 0, { nouveauDelai = false } = {}) => {
       const url = new URL(racine + chemin);
       if (url.origin !== entree.origin || url.pathname !== entree.pathname) throw new Error('Requête DSM invalide');
       const cache = dureeCache > 0 ? lectures.get(chemin) : null;
       if (cache?.fin > horloge()) return cache.promesse;
-      if (signal.aborted) return Promise.reject(new Error('Requête DSM indisponible'));
-      const promesse = lireJsonNatif(url, { method: 'GET', redirect: 'error', signal, headers: { Cookie: 'id=' + courante.sid } },
+      const signalLecture = nouveauDelai ? AbortSignal.timeout(delaiLecture) : signal;
+      if (signalLecture.aborted) return Promise.reject(new Error('Requête DSM indisponible'));
+      const promesse = lireJsonNatif(url, { method: 'GET', redirect: 'error', signal: signalLecture, headers: { Cookie: 'id=' + courante.sid } },
         { appeler: transport, types, delai: delaiLecture }).catch(() => { throw new Error('Requête DSM indisponible'); });
       if (dureeCache > 0) {
         if (lectures.size >= 24) lectures.delete(lectures.keys().next().value);

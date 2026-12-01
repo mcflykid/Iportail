@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { setImmediate } from 'node:timers/promises';
+import { setImmediate, setTimeout } from 'node:timers/promises';
 import test from 'node:test';
 import { creerSourcesPrivees } from '../server/prive/sources/index.js';
 import { minimumSource } from '../web/public/cadences-sources.js';
@@ -9,8 +9,9 @@ const ENV = { SYNOLOGY_URL: 'https://dsm.example.test', SYNOLOGY_USERNAME: 'comp
 const INFO = 'SYNO.DSM.Info';
 const STOCKAGE = 'SYNO.Storage.CGI.Storage';
 const SMART = 'SYNO.Storage.CGI.Smart';
+const USAGE = 'SYNO.Core.System.Utilization';
 
-function scenario() {
+function scenario({ stockageIndisponible = false, stockageLent = false } = {}) {
   let date = 0, version = 0, temperature = 36, attente;
   const appels = [];
   const sources = creerSourcesPrivees({
@@ -23,7 +24,10 @@ function scenario() {
       if (api === 'login') return succes({ sid: 'session-fictive' });
       assert.equal(options.headers.Cookie, 'id=session-fictive');
       if (api === INFO) return succes({ model: 'NAS de test' });
+      if (api === USAGE) return succes({ cpu: { total_load: 12 }, memory: { real_usage: 23 } });
       if (api === STOCKAGE) {
+        if (stockageLent) await setTimeout(10_000, undefined, { signal: options.signal });
+        if (stockageIndisponible) return Response.json({ success: false });
         if (attente) await attente;
         return succes({ disks: [{ id: 'sata1', model: 'Disque de test', serial: 'serie-fictive',
           status: 'normal', smart_status: 'normal', temp: temperature }] });
@@ -90,4 +94,24 @@ test('un changement de configuration DSM invalide le relevé et la session des b
   terminer(40);
   assert.equal((await nouvelleLecture).disques[0].temperature, 40);
   assert.equal(appels.filter((api) => api === 'login').length, 2);
+});
+
+test('sans inventaire DSM, le widget affiche les mesures disponibles sans recréer la session', async () => {
+  const { appels, lire, avancer } = scenario({ stockageIndisponible: true });
+  const releve = await lire();
+  assert.deepEqual(releve.disques, []);
+  assert.ok(releve.mesures.some(({ libelle, valeur }) => libelle === 'Processeur' && valeur === 12));
+  avancer(15_000);
+  assert.deepEqual(await lire(), releve);
+  await setImmediate();
+  assert.equal(appels.filter((api) => api === STOCKAGE).length, 2);
+  assert.equal(appels.filter((api) => api === 'login').length, 1);
+  assert.ok(!appels.includes(SMART));
+});
+
+test('les mesures restent lisibles si le stockage DSM atteint son délai maximal', async () => {
+  const { appels, lire } = scenario({ stockageLent: true });
+  const releve = await lire();
+  assert.ok(releve.mesures.some(({ libelle, valeur }) => libelle === 'Processeur' && valeur === 12));
+  assert.equal(appels.filter((api) => api === 'login').length, 1);
 });
