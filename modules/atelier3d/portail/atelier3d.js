@@ -6,6 +6,7 @@ import { creerAlertesThermiques } from './alertes-thermiques.js';
 import { creerTendances } from './tendances.js';
 import { creerParc } from './parc.js';
 import { creerApercuFichier, lienTelecharger } from './consultation-fichiers.js';
+import { creerEnvoiFichier } from './envoi-fichier.js';
 import { creerCatalogueFilaments } from './filaments.js';
 import { PLAGE_PAR_DEFAUT, PLAGES_HISTORIQUE, rechercherHistorique, TAILLE_PAGE } from './historique.js';
 
@@ -418,7 +419,8 @@ export function ouvrirApp({ source, autorise }) {
   const relireFichiers = el('button', { type: 'button', texte: 'Actualiser' });
   const listeFichiers = el('ul', { classe: 'atelier3d-impressions' });
   const fichiers = el('section', { id: 'atelier3d-fichiers', 'aria-labelledby': titreFichiers.id, hidden: true },
-    titreFichiers, quotaFichiers, filtreDossier, etatFichiers, retourLancement,
+    titreFichiers, quotaFichiers, creerEnvoiFichier(autorise, () => void chargerFichiers('racine', 1)),
+    filtreDossier, etatFichiers, retourLancement,
     el('div', { classe: 'atelier3d-actions atelier3d-pagination' }, fichiersPrecedents, fichiersSuivants, relireFichiers),
     listeFichiers);
   const titreReglages = el('h2', { id: 'atelier3d-titre-reglages', tabindex: '-1', texte: 'Réglages' });

@@ -14,7 +14,7 @@ import time
 from collections import Counter
 from contextlib import suppress
 from datetime import datetime, timezone
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
 import aiohttp
 from aiohttp import web
@@ -49,6 +49,7 @@ from apercu_impression import telecharger_apercu, url_apercu
 from archives_thermiques import ArchivesThermiques
 from consultation_fichiers import LIMITE_OCTETS, origine_stockage, ouvrir_telechargement, url_telechargement
 from etat_impression import PHASES_ACTIVES, TERMINAUX
+from envoi_fichier_cloud import MAX_OCTETS, deposer, envoyer_octets, fichier_prive, nom_gcode, recevoir
 from fiches_filament import FABRICANT, ID as ID_FICHE_FILAMENT, TAILLE_REQUETE, FichesFilament
 from fichiers_cloud import BibliothequeCloud, entier
 from filament_ace import ORDRES_FILAMENT, OperationFilament, emplacement_admis, prevol_filament
@@ -60,7 +61,7 @@ from journal_commandes import JournalCommandes
 from lancement_cloud import prevol
 from parc import ParcMachines
 from pilotage import (PHASES_PILOTABLES, identifiant, lire_details, lire_fiche_cloud, lire_stockage,
-                      transmettre_commande, transmettre_filament, transmettre_lancement, transmettre_sechage)
+                      modifier_stockage, transmettre_commande, transmettre_filament, transmettre_lancement, transmettre_sechage)
 from releves import MODELES_KOBRA, Releves, date, chiffre, objet
 from sechage_ace import ETATS_AVANT_SECHAGE, prevol_sechage
 from tendances import PERIODES, lire_jours
@@ -166,6 +167,8 @@ class Suivi:
         self.cache_apercu = None
         self.apercu_en_cours = False
         self.telechargement_en_cours = False
+        self.envoi_cloud_en_cours = False
+        self.envois_cloud = {}
         self.cle_filament = secrets.token_bytes(32)
 
     def recevoir_mqtt(self, rapport, instant):
@@ -840,6 +843,80 @@ class Suivi:
         finally:
             self.telechargement_en_cours = False
 
+    async def envoi_fichier_cloud(self, req, dossier):
+        try:
+            nom = nom_gcode(unquote(req.headers.get("X-Atelier-Fichier", ""), errors="strict"))
+        except ValueError:
+            nom = None
+        annonce = req.content_length
+        if (req.query or not nom or type(annonce) is not int or not 0 < annonce <= MAX_OCTETS
+                or req.content_type != "application/octet-stream" or req.headers.get("Content-Encoding")):
+            raise web.HTTPBadRequest()
+        if self.envoi_cloud_en_cours:
+            raise web.HTTPConflict()
+        self.envoi_cloud_en_cours = True
+        try:
+            async with self.lock:
+                client = self.client
+                if client is None or self.etat in ("compte_absent", "session_refusee", "profil_invalide"):
+                    raise web.HTTPConflict()
+                revision = client.revision
+                en_tetes = self.entetes_pilotage()
+
+            def session_admise():
+                return client is self.client and client.revision == revision
+
+            async def appeler(endpoint, corps):
+                nettoyage = endpoint == API_ENDPOINT.unlock_storage_space
+                if not nettoyage and not session_admise():
+                    raise ValueError("Compte modifié")
+                await client._cloud_request_budget.acquire()
+                if not nettoyage and not session_admise():
+                    raise ValueError("Compte modifié")
+                try:
+                    if endpoint == API_ENDPOINT.user_store:
+                        reponse = await lire_stockage(en_tetes, endpoint, corps=corps)
+                    else:
+                        reponse = await modifier_stockage(en_tetes, endpoint, corps)
+                except AnycubicRateLimited as erreur:
+                    client._cloud_request_budget.defer(erreur.retry_after)
+                    raise
+                if chiffre(objet(reponse).get("code")) != 1:
+                    raise ValueError("Échange Cloud refusé")
+                return reponse.get("data")
+
+            async def transferer(url, fichier, taille):
+                if not session_admise():
+                    raise ValueError("Compte modifié")
+                await envoyer_octets(url, fichier, taille)
+
+            with fichier_prive(dossier) as fichier:
+                async with asyncio.timeout(65):
+                    empreinte = await recevoir(req.content.iter_chunked(64 * 1024), fichier, annonce)
+                identite = (client, revision, hashlib.sha256(nom.encode() + b"\0" + empreinte).digest())
+                maintenant = time.monotonic()
+                self.envois_cloud = {cle: info for cle, info in self.envois_cloud.items() if info[0] > maintenant}
+                if not session_admise():
+                    raise web.HTTPConflict()
+                if identite in self.envois_cloud:
+                    return self.envois_cloud[identite][1]
+                if len(self.envois_cloud) >= 32:
+                    raise web.HTTPTooManyRequests()
+                self.envois_cloud[identite] = (maintenant + 300, {"etat": "incertain", "reservation_liberee": None})
+                resultat = await deposer(nom, annonce, fichier, appeler, transferer)
+                if session_admise():
+                    self.envois_cloud[identite] = (time.monotonic() + 300, resultat)
+                contexte = self.contexte_fichiers()
+                if contexte and session_admise() and resultat["etat"] == "indexe":
+                    contexte[1].espace = None
+                return resultat
+        except (ValueError, aiohttp.ClientPayloadError, TimeoutError):
+            raise web.HTTPBadRequest() from None
+        except OSError:
+            raise web.HTTPServiceUnavailable() from None
+        finally:
+            self.envoi_cloud_en_cours = False
+
     def lancement_disponible(self):
         travail = self.travail_mqtt
         occupe = travail and travail[0] == "busy" and time.monotonic() - travail[1] < 90
@@ -1078,6 +1155,7 @@ class Suivi:
         await self.arreter_mqtt()
         await self.archiver_temperatures()
         self.client = self.jeton = self.cible = self.selection = None
+        self.envois_cloud.clear()
         self.cle_sechage = secrets.token_bytes(32)
         self.cle_apercu = secrets.token_bytes(32)
         self.cache_apercu = None
@@ -1299,6 +1377,9 @@ async def application():
             raise web.HTTPNotFound()
         return web.json_response({"png": base64.b64encode(image).decode("ascii")})
 
+    async def envoi_fichier(req):
+        return web.json_response(await suivi.envoi_fichier_cloud(req, dossier_prive))
+
     async def telechargement_fichier(req):
         return await suivi.telecharger_fichier(reference_fichier(req), req)
 
@@ -1349,6 +1430,7 @@ async def application():
     app.router.add_get("/fichiers-cloud", fichiers_cloud, allow_head=False)
     app.router.add_get("/fichiers-cloud/apercu", apercu_fichier, allow_head=False)
     app.router.add_get("/fichiers-cloud/telechargement", telechargement_fichier, allow_head=False)
+    app.router.add_post("/fichiers-cloud/envoi", envoi_fichier)
     app.router.add_post("/compte", compte)
     app.router.add_post("/reconnexion", reconnexion)
     app.router.add_post("/imprimante", imprimante)

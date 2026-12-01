@@ -1,0 +1,122 @@
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import AsyncMock, MagicMock, patch
+
+from aiohttp.test_utils import TestClient, TestServer
+
+from anycubic_cloud_api.const.api_endpoints import API_ENDPOINT
+from apercu_impression import HOTE_APERCU
+from envoi_fichier_cloud import Gcode, deposer, nom_gcode
+from lecteur import Suivi, application
+
+
+class Validation(unittest.TestCase):
+    def test_nom_local_sans_chemin(self):
+        self.assertEqual(nom_gcode("Pièce.gcode"), "Pièce.gcode")
+        for nom in ("../cube.gcode", "a\\cube.gcode", "cube.png", "", "a.gcode\x00"):
+            self.assertIsNone(nom_gcode(nom))
+
+    def test_contenu_par_blocs(self):
+        gcode = Gcode()
+        for bloc in (b"; Fichier fictif\nG", b"90\r\nG1 X", b"4 Y2"):
+            gcode.ajouter(bloc)
+        gcode.terminer()
+        for fichier in (b"; seulement un commentaire", b"PK\x00\x01", b"G1 X2\n<a>", b"G1 " + b"X" * 17000):
+            with self.assertRaises(ValueError):
+                gcode = Gcode()
+                gcode.ajouter(fichier)
+                gcode.terminer()
+
+
+class Depot(unittest.IsolatedAsyncioTestCase):
+    async def test_un_cycle_sans_ordre_machine(self):
+        url = f"https://{HOTE_APERCU}/fixture.gcode?signature=example"
+        appel = AsyncMock(side_effect=[
+            {"available_bytes": 100}, {"id": 5, "preSignUrl": url}, {"id": 7}, {},
+        ])
+        transferer = AsyncMock()
+        resultat = await deposer("Pièce.gcode", 8, None, appel, transferer)
+        self.assertEqual(resultat, {"etat": "indexe", "reservation_liberee": True})
+        self.assertEqual([a.args[0] for a in appel.await_args_list],
+                         [API_ENDPOINT.user_store, API_ENDPOINT.lock_storage_space,
+                          API_ENDPOINT.new_file_upload, API_ENDPOINT.unlock_storage_space])
+        self.assertEqual(appel.await_args_list[1].args[1]["is_temp_file"], 0)
+        transferer.assert_awaited_once_with(url, None, 8)
+
+    async def test_hote_refuse_et_quotas_liberes(self):
+        appel = AsyncMock(side_effect=[
+            {"available_bytes": 100}, {"id": 5, "preSignUrl": "https://exemple.invalid/a"}, {},
+        ])
+        transferer = AsyncMock()
+        resultat = await deposer("cube.gcode", 8, None, appel, transferer)
+        self.assertEqual(resultat, {"etat": "refuse", "reservation_liberee": True})
+        transferer.assert_not_awaited()
+        self.assertEqual(appel.await_args.args, (API_ENDPOINT.unlock_storage_space, {"id": 5, "is_delete_cos": 0}))
+
+    async def test_put_incertain_ne_declenche_ni_indexation_ni_rejeu(self):
+        url = f"https://{HOTE_APERCU}/fixture.gcode"
+        appel = AsyncMock(side_effect=[{"available_bytes": 100}, {"id": 5, "preSignUrl": url}, {}])
+        transferer = AsyncMock(side_effect=TimeoutError())
+        resultat = await deposer("cube.gcode", 8, None, appel, transferer)
+        self.assertEqual(resultat, {"etat": "incertain", "reservation_liberee": True})
+        self.assertEqual(appel.await_count, 3)
+        transferer.assert_awaited_once()
+
+
+class RouteDepot(unittest.IsolatedAsyncioTestCase):
+    async def test_compte_modifie_pendant_reservation_bloque_transfert(self):
+        suivi = Suivi(None)
+        suivi.client = MagicMock(revision=0)
+        suivi.client._cloud_request_budget.acquire = AsyncMock()
+        suivi.entetes_pilotage = lambda: {}
+        url = f"https://{HOTE_APERCU}/fixture.gcode"
+
+        async def ecrire(_, endpoint, corps):
+            if endpoint == API_ENDPOINT.lock_storage_space:
+                suivi.client.revision += 1
+                return {"code": 1, "data": {"id": 5, "preSignUrl": url}}
+            self.assertEqual(endpoint, API_ENDPOINT.unlock_storage_space)
+            self.assertEqual(corps, {"id": 5, "is_delete_cos": 0})
+            return {"code": 1, "data": {}}
+
+        with tempfile.TemporaryDirectory() as dossier, patch.dict("os.environ", {"ATELIER3D_DONNEES": dossier}), \
+                patch("lecteur.Suivi", return_value=suivi), \
+                patch("lecteur.lire_stockage", return_value={"code": 1, "data": {"available_bytes": 100}}), \
+                patch("lecteur.modifier_stockage", side_effect=ecrire) as modifier, \
+                patch("envoi_fichier_cloud.aiohttp.ClientSession.put") as transfert:
+            (Path(dossier) / "private").mkdir(mode=0o700)
+            async with TestClient(TestServer(await application())) as client:
+                reponse = await client.post("/fichiers-cloud/envoi", data=b"G90\n", headers={
+                    "Content-Type": "application/octet-stream", "X-Atelier-Fichier": "cube.gcode",
+                })
+                self.assertEqual(reponse.status, 200)
+                self.assertEqual(await reponse.json(), {"etat": "incertain", "reservation_liberee": True})
+                transfert.assert_not_called()
+                self.assertEqual(modifier.await_count, 2)
+
+    async def test_corps_prive_jusqu_a_l_indexation_et_anti_doublon(self):
+        suivi = Suivi(None)
+        suivi.client = MagicMock(revision=0)
+        suivi.entetes_pilotage = lambda: {}
+        contenu = b"; Test fictif\nG90\nG1 X3"
+        en_tetes = {"Content-Type": "application/octet-stream", "X-Atelier-Fichier": "Pi%C3%A8ce.gcode"}
+
+        async def valider(nom, taille, fichier, _appeler, _transferer):
+            self.assertEqual((nom, taille, fichier.read()), ("Pièce.gcode", len(contenu), contenu))
+            self.assertEqual(list((Path(dossier) / "private").iterdir()), [])
+            return {"etat": "indexe", "reservation_liberee": True}
+
+        with tempfile.TemporaryDirectory() as dossier, patch.dict("os.environ", {"ATELIER3D_DONNEES": dossier}), \
+                patch("lecteur.Suivi", return_value=suivi), patch("lecteur.deposer", side_effect=valider) as depot:
+            (Path(dossier) / "private").mkdir(mode=0o700)
+            async with TestClient(TestServer(await application())) as client:
+                chemin = "/fichiers-cloud/envoi"
+                refus = await client.post(chemin, data=b"PK", headers=en_tetes)
+                self.assertEqual(refus.status, 400)
+                depot.assert_not_awaited()
+                for _ in range(2):
+                    reponse = await client.post(chemin, data=contenu, headers=en_tetes)
+                    self.assertEqual(reponse.status, 200)
+                    self.assertEqual(await reponse.json(), {"etat": "indexe", "reservation_liberee": True})
+                depot.assert_awaited_once()
