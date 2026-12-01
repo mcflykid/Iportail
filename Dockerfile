@@ -42,7 +42,18 @@ COPY package.json ./
 COPY modules ./modules
 # Collection immuable des modules optionnels : le catalogue d’apps n’y ajoute rien, il enregistre seulement leur installation dans /donnees.
 COPY distribution ./distribution
+COPY outils/installer-apk-image.sh ./outils/
+COPY outils/verrous ./outils/verrous
 RUN for script in modules/*/installer-image.sh; do if [ -f "$script" ]; then sh "$script" || exit 1; fi; done
+# Inventaires comparables sur deux constructions d’une même architecture.
+RUN mkdir -p /usr/share/iportail/inventaires \
+    && apk info -v | LC_ALL=C sort > /usr/share/iportail/inventaires/alpine.txt \
+    && for module in appletv atelier3d playstation; do \
+      python="/opt/$module/bin/python"; \
+      if [ -x "$python" ]; then \
+        "$python" -m pip --disable-pip-version-check list --format=freeze > "/usr/share/iportail/inventaires/$module.txt" || exit 1; \
+      fi; \
+    done
 COPY server ./server
 COPY web ./web
 COPY assets ./assets
