@@ -1237,7 +1237,8 @@ function imprimanteWidget(w, it) {
   return noeud;
 }
 
-const ETATS_APPAREILS = { ok: ['vert', 'En ligne'], 'hors-ligne': ['rouge', 'Hors ligne'], inconnu: ['gris', 'État inconnu'] };
+// « perime » : relevé de plus de 2 cycles (voir releve.js), jamais affiché en vert.
+const ETATS_APPAREILS = { ok: ['vert', 'En ligne'], 'hors-ligne': ['rouge', 'Hors ligne'], perime: ['gris', 'Relevé périmé'], inconnu: ['gris', 'État inconnu'] };
 function appareilWidget(w, it) {
   const id = w.config.appareil;
   if (!Object.hasOwn(APPAREILS, id)) return null;

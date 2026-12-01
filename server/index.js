@@ -7,6 +7,7 @@ import { creerModules, creerModule, proprietaireRoute, dossiersInterfaces, lireM
 import { creerCatalogueApps, empreinteDossierSync, lireDistribution, lireEtatCatalogue, versionAuMoins } from './prive/catalogue-apps.js';
 import { creerJournalConnexions, decrireConnexion } from './prive/journal-connexions.js';
 import { createServer } from 'node:http';
+import { avecReleves } from './releve.js';
 import { createRequire } from 'node:module';
 import { NOM_ICONE_BOUTIQUE } from './catalogue/validation.js';
 import { fileURLToPath } from 'node:url';
@@ -1603,7 +1604,9 @@ export function creerApplication(opts = {}) {
 
   // ---------- Routage commun ----------
   function gestionnaire(admin, depotsLongs) {
-    return async (req, res) => {
+    // Chaque requête a son propre relevé des sources servies (âge, échec), lu par `repondreJson`.
+    return (req, res) => avecReleves(() => traiter(req, res));
+    async function traiter(req, res) {
       const reception = depotsLongs ? bornerReceptionCorps(req, res) : undefined;
       try {
         if (admin && hotesAdmin.length && !hotesAdmin.includes((req.headers.host || '').toLowerCase())) return repondreErreur(res, 403);
@@ -1737,7 +1740,7 @@ export function creerApplication(opts = {}) {
         if (statut === 500) journal('[erreur] ' + (e && e.message ? e.message : 'inconnue'));
         repondreErreur(res, statut);
       }
-    };
+    }
   }
 
   function creer(admin) {
