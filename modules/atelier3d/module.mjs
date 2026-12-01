@@ -63,8 +63,6 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
   const volumeAtelier = () => resolve(dossierDonnees, 'atelier3d');
   const environnement = volume => ({ PATH: process.env.PATH, LANG: 'C.UTF-8', ATELIER3D_DONNEES: volume,
     PYTHONNOUSERSITE: '1',
-    ...(env.ANYCUBIC_CLIENT_FILE && { ANYCUBIC_CLIENT_FILE: env.ANYCUBIC_CLIENT_FILE }),
-    ...(env.ANYCUBIC_MQTT_DIR && { ANYCUBIC_MQTT_DIR: env.ANYCUBIC_MQTT_DIR }),
   });
   let enfant, fin, demarrage, installation, ferme = false, reessai = 0, ecritures = 0;
   let relance;
@@ -112,7 +110,10 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
   }
 
   async function lancer() {
-    const envPython = environnement(volumeAtelier());
+    const envPython = { ...environnement(volumeAtelier()),
+      ...(env.ANYCUBIC_CLIENT_FILE && { ANYCUBIC_CLIENT_FILE: env.ANYCUBIC_CLIENT_FILE }),
+      ...(env.ANYCUBIC_MQTT_DIR && { ANYCUBIC_MQTT_DIR: env.ANYCUBIC_MQTT_DIR }),
+    };
     const prefixe = join(tmpdir(), 'atelier3d-');
     // Sur macOS, sockaddr_un réserve 104 octets, terminateur compris.
     const tmp = await mkdtemp(Buffer.byteLength(prefixe + 'XXXXXX/s') >= 104 ? '/tmp/atelier3d-' : prefixe);
@@ -174,6 +175,14 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
         if (req.method === 'GET') return repondreJson(res, 200, {
           installee_le: await dateCertificats(), en_cours: Boolean(installation),
         }, cache);
+        if (req.headers['transfer-encoding'] || Number(req.headers['content-length'] || 0) !== 0) {
+          return repondreErreur(res, 400);
+        }
+        const vendor = join(volumeAtelier(), 'private/vendor');
+        if ((env.ANYCUBIC_CLIENT_FILE && resolve(env.ANYCUBIC_CLIENT_FILE) !== join(vendor, 'client.json')) ||
+            (env.ANYCUBIC_MQTT_DIR && resolve(env.ANYCUBIC_MQTT_DIR) !== join(vendor, 'mqtt'))) {
+          return repondreErreur(res, 409, 'L’installation nécessite le volume géré de l’Atelier 3D.');
+        }
         if (installation || ecritures) return repondreErreur(res, 409);
         installation = installerCertificats();
         try {
