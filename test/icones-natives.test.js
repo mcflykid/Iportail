@@ -31,7 +31,7 @@ test('chemins de chargement : thème et dossier, ancien identifiant « electrici
 });
 
 test('le registre natif utilise les identifiants attendus et exclut Plex', () => {
-  const attendus = ['reglages', 'bibliotheque', 'fichiers', 'maison', 'freebox', 'synology', 'hp', 'guide', 'calendrier', ...HUIT].sort();
+  const attendus = ['reglages', 'bibliotheque', 'fichiers', 'maison', 'freebox', 'synology', 'hp', 'guide', 'appstore', 'calendrier', ...HUIT].sort();
   assert.deepEqual(Object.keys(ICONES_SYSTEME).sort(), attendus);
   assert.equal(ICONES_SYSTEME.plex, undefined);
   // Les identifiants des apps natives du registre restent ceux de toujours.
@@ -79,8 +79,8 @@ test('Réglages > Notifications : la ligne d’une app native reprend le SVG de 
   assert.match(source, /image\.addEventListener\('error', \(\) => image\.replaceWith\(/);
 });
 
-test('Guide et Calendrier disposent chacun des quatre PNG dans le registre public', () => {
-  for (const [id, dossier] of [['guide', 'apps'], ['calendrier', 'systeme']]) {
+test('Guide, Calendrier et Freebox disposent chacun des quatre PNG dans le registre public', () => {
+  for (const [id, dossier] of [['guide', 'apps'], ['calendrier', 'systeme'], ['freebox', 'apps']]) {
     assert.equal(ICONES_SYSTEME[id], dossier, id);
     for (const sombre of [false, true]) {
       const chemin = cheminIconeSysteme(id, sombre);
@@ -96,9 +96,25 @@ test('Guide et Calendrier disposent chacun des quatre PNG dans le registre publi
   }
 });
 
+test('la source Freebox réencodée est un petit PNG local sans métadonnées ni données ajoutées', () => {
+  const png = readFileSync(new URL('outils/icones/sources-natives/freebox-pictogramme.png', racine));
+  assert.deepEqual([...png.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
+  assert.equal(png.readUInt32BE(16), 228);
+  assert.equal(png.readUInt32BE(20), 138);
+  assert.ok(png.length < 5000);
+  let position = 8;
+  const blocs = [];
+  while (position < png.length) {
+    blocs.push(png.toString('ascii', position + 4, position + 8));
+    position += png.readUInt32BE(position) + 12;
+  }
+  assert.equal(position, png.length);
+  assert.deepEqual(blocs, ['IHDR', 'IDAT', 'IEND']);
+});
+
 test('les SVG natifs de l’étude sont locaux, bornés et conçus sur un carré de 1024 px', () => {
   const sources = new URL('outils/icones/sources-natives/', racine);
-  for (const id of ['actualites', 'appletv', 'atelier3d', 'calendrier', 'fichiers', 'freebox', 'guide',
+  for (const id of ['actualites', 'appletv', 'appstore', 'atelier3d', 'calendrier', 'fichiers', 'freebox', 'guide',
     'horloge', 'hp', 'maison', 'meteo', 'playstation', 'serveur', 'synology', 'xbox']) {
     for (const ton of ['clair', 'sombre']) {
       const fichier = `${id}-${ton}.svg`;

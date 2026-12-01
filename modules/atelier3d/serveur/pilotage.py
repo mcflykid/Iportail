@@ -132,6 +132,28 @@ async def envoyer_lancement(transmettre, imprimante, fichier, correspondances):
     return await envoyer_valider(transmettre, corps)
 
 
+async def transmettre_lancement_stockage(en_tetes, imprimante, source, fichier, correspondances):
+    async def transport(corps):
+        return await _requete_cloud("POST", API_ENDPOINT.send_order, en_tetes, corps=corps)
+    return await envoyer_lancement_stockage(transport, imprimante, source, fichier, correspondances)
+
+
+async def envoyer_lancement_stockage(transmettre, imprimante, source, fichier, correspondances):
+    # Le catalogue du stockage utilise les mêmes fonctions de validation que le transport.
+    from fichiers_imprimante import FichierImprimante, PROFONDEUR, format_lancement_stockage, segment_admis
+    if (not identifiant(imprimante) or not isinstance(fichier, FichierImprimante)
+            or not format_lancement_stockage(source, fichier.nom)
+            or len(fichier.dossier) > PROFONDEUR or not all(segment_admis(segment) for segment in fichier.dossier)):
+        raise ValueError("Fichier d’impression invalide")
+    return await envoyer_valider(transmettre, {
+        "order_id": 1, "printer_id": imprimante, "project_id": 0, "settings": None,
+        "data": {"filetype": 1 if source == "interne" else 2, "file_key": "", "file_name": "",
+                 "task_settings": {"ai_detect": 0, "camera_timelapse": 0},
+                 "filename": fichier.nom, "filepath": "/" + "/".join(fichier.dossier)},
+        "ams_info": {"ams_box_mapping": correspondances, "use_ams": True} if correspondances else None,
+    })
+
+
 async def transmettre_sechage(en_tetes, action, imprimante):
     async def transport(corps):
         return await _requete_cloud("POST", API_ENDPOINT.send_order, en_tetes, corps=corps)
@@ -199,6 +221,28 @@ async def envoyer_filament(transmettre, action, imprimante, emplacement):
         "order_id": 1208, "printer_id": imprimante, "project_id": 0, "ams_info": None, "settings": None,
         "data": {"multi_color_box": [{"id": 0, "feed_status": trajet}]},
     })
+
+
+async def transmettre_camera(en_tetes, action, imprimante):
+    async def transport(corps):
+        return await _requete_cloud("POST", API_ENDPOINT.send_order, en_tetes, corps=corps)
+    return await envoyer_camera(transport, action, imprimante)
+
+
+async def transmettre_stockage_imprimante(en_tetes, ordre):
+    if ordre.get("order_id") not in (101, 102, 103, 104, 1239) or not identifiant(ordre.get("printer_id")):
+        raise ValueError("Ordre de stockage hors contrat")
+    return await _requete_cloud("POST", API_ENDPOINT.send_order, en_tetes, corps=ordre)
+
+
+async def envoyer_camera(transmettre, action, imprimante):
+    codes = {"ouvrir": 1001, "fermer": 1002}
+    if not isinstance(action, str) or action not in codes or not identifiant(imprimante):
+        raise ValueError("Ordre caméra hors contrat")
+    corps = {"order_id": codes[action], "printer_id": imprimante}
+    if action == "ouvrir":
+        corps["shengwang_rtc_support"] = True
+    return await transmettre(corps)
 
 
 async def envoyer_valider(transmettre, corps):

@@ -27,7 +27,10 @@ Cette référence décrit les paramètres du service Iportail et de la construct
 | `PARTAGE_URL_PUBLIQUE` | URL publique de base des liens de partage, facultative. |
 | `PORTAIL_MEM_LIMIT` | Limite mémoire Compose, 512 Mio par défaut. |
 | `NODE_BASE_IMAGE` | Argument de construction Docker. L’image Node Alpine et son empreinte sont documentées dans le Dockerfile. |
+| `AVEC_APPLETV`, `AVEC_ATELIER3D`, `AVEC_PLAYSTATION` | Arguments de construction Docker, chacun à `1` par défaut. La valeur `0` retire le module et son installateur Python de l’image construite. |
 | `TZ` | Fuseau IANA du processus Node si défini. Les intégrations qui utilisent leur propre fuseau gardent leurs conventions. |
+
+La construction Docker sans cible explicite livre le relais go2rtc. La cible `sans-go2rtc` convient aux installations qui n’utilisent pas le relais embarqué, notamment au rôle public. Les trois arguments de sélection des modules s’appliquent aux deux cibles. `MODULES_DESACTIVES` règle la disponibilité à l’exécution et n’agit pas sur la taille de l’image construite.
 
 ## Services facultatifs
 

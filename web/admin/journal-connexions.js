@@ -67,7 +67,7 @@ function ouvrirFiche(ligne, bouton, maintenant) {
   dialogue.showModal();
 }
 
-function dessinerBilan(zone, { bilan, sessionsOuvertes }) {
+function dessinerBilan(zone, { bilan, sessionsOuvertes, diagnostics }) {
   const colonnes = ['heures24', 'jours7'];
   const lignes = [
     ['Connexions réussies', 'connexions'], ['Connexions refusées', 'refus'],
@@ -83,6 +83,11 @@ function dessinerBilan(zone, { bilan, sessionsOuvertes }) {
       bilan.derniereConnexion === null ? 'Aucune dans le journal' : heure(bilan.derniereConnexion)),
     el('p', { classe: 'journal-derniere', texte: pluriel(sessionsOuvertes, 'session administrateur active', 'sessions administrateur actives') }),
   ]));
+  if (diagnostics?.atelier3d === 'droits_dossier') {
+    zone.prepend(groupe('Atelier 3D', [rangee({
+      titre: 'Droits du dossier trop ouverts', sousTitre: 'Matériel MQTT historique non repris.',
+    })]));
+  }
 }
 
 export function journalConnexions() {

@@ -10,13 +10,14 @@ const ACTIONS = new Map([
 ]);
 export const ACTIONS_REGLAGE_ACE = new Set(['secher', 'arreter-sechage', 'activer-relais', 'desactiver-relais', 'modifier-bobine']);
 export const ACTIONS_FILAMENT = new Set(['charger', 'decharger']);
+export const LANCEMENTS = new Set(['lancer', 'lancer-interne', 'lancer-usb', 'reimprimer', 'lancer-file-attente']);
 export const emplacementAdmis = valeur => Number.isInteger(valeur) && valeur >= 1 && valeur <= 4;
 export function choixBobineAdmis(choix) {
   return choix && Object.keys(choix).length === 2 && emplacementAdmis(choix.emplacement) &&
     typeof choix.profil === 'string' && Object.hasOwn(PROFILS_ACE, choix.profil);
 }
 export const SAISIES = new Map([
-  ['arreter', 'ARRÊTER'], ['lancer', 'PLATEAU DÉGAGÉ'],
+  ['arreter', 'ARRÊTER'], ...[...LANCEMENTS].map(action => [action, 'PLATEAU DÉGAGÉ']),
   ['charger', 'CHARGER'], ['decharger', 'DÉCHARGER'],
   ['modifier-bobine', 'CONFIGURER'],
   ['activer-relais', 'ACTIVER'], ['desactiver-relais', 'DÉSACTIVER'],
@@ -73,10 +74,11 @@ export class ControleCommandes {
     this.verifierAcces(session);
     const reglageAce = ACTIONS_REGLAGE_ACE.has(action);
     const filament = ACTIONS_FILAMENT.has(action);
-    if (!ACTIONS.has(action) && action !== 'lancer' && !reglageAce && !filament) refuser('action_inconnue');
+    const lancement = LANCEMENTS.has(action);
+    if (!ACTIONS.has(action) && !lancement && !reglageAce && !filament) refuser('action_inconnue');
     let etat;
-    if (action === 'lancer' || reglageAce || filament) {
-      if (action === 'lancer' && (typeof reference !== 'string' || !REFERENCE.test(reference))) {
+    if (lancement || reglageAce || filament) {
+      if (lancement && (typeof reference !== 'string' || !REFERENCE.test(reference))) {
         refuser('confirmation_invalide');
       }
       if ((action === 'charger' && !emplacementAdmis(reference)) ||
@@ -103,7 +105,7 @@ export class ControleCommandes {
     const cle = randomBytes(16).toString('hex');
     this.#tickets.set(cle, { action, session, imprimante, tache, creeA, reference, preuve });
     const ticket = { jeton: cle, imprimante };
-    if (action === 'lancer') return { ...ticket, fichier, bobines };
+    if (lancement) return { ...ticket, fichier, bobines };
     if (action === 'modifier-bobine') return { ...ticket, modele, emplacement, matiere, couleurs };
     if (reglageAce) return { ...ticket, modele, temperature, duree };
     if (filament) return { ...ticket, modele, emplacement, matiere, couleurs };
@@ -138,18 +140,22 @@ export class ControleCommandes {
       if (this.horloge() >= expireA) return await terminer('rejetee');
       this.#derniersEnvois.set(imprimante, this.horloge());
       let resultat = 'incertaine';
+      let retraitIncomplet = false;
       try {
         const ordre = { action, imprimante, expireA };
         if (ACTIONS.has(action)) ordre.tache = tache;
         else ordre.preuve = choix.preuve;
-        if (action === 'lancer') ordre.reference = choix.reference;
+        if (LANCEMENTS.has(action)) ordre.reference = choix.reference;
         if (ACTIONS_FILAMENT.has(action) || action === 'modifier-bobine') ordre.choix = choix.reference ?? null;
         const reponse = await this.transmettre(ordre);
+        retraitIncomplet = action === 'lancer-file-attente' && reponse === 'acceptee_retrait_incomplet';
+        if (retraitIncomplet) resultat = 'acceptee';
         if (reponse === 'acceptee' || reponse === 'rejetee') resultat = reponse;
       } catch {
         // Une réponse perdue peut suivre un ordre reçu. Une seule tentative.
       }
-      return await terminer(resultat);
+      const journalise = await terminer(resultat);
+      return retraitIncomplet && journalise === 'acceptee' ? 'acceptee_retrait_incomplet' : journalise;
     } finally {
       this.#enCours.delete(imprimante);
     }

@@ -2,17 +2,19 @@
 
 body.maison-ouverte #ecran { filter: blur(12px); transform: scale(.975); transition: filter .25s ease, transform .25s ease; }
 body.reduire-animations.maison-ouverte #ecran { transition: none; }
+/* Identité « ambre doux » (étude iportail-7, fiche 9) : accent et focus ; l'ambre clair du sombre l'emporte (spécificité). */
 .maison-fenetre {
+  --accent: #8b4f1a; --focus: var(--accent);
   position: fixed; inset: 2.2vh 2vw; width: auto; height: auto; max-width: 1500px; max-height: none; margin: auto; padding: 0;
-  border: 1px solid var(--bordure, rgba(255,255,255,.32)); border-radius: 34px; overflow: auto; color: var(--texte, #181818);
+  border: 1px solid var(--bordure, rgba(255,255,255,.32)); border-radius: var(--rayon-fenetre); overflow: auto; color: var(--texte, #181818);
   background: color-mix(in srgb, var(--fond-carte, #f5f5f7) 82%, transparent); backdrop-filter: var(--verre-surface);
-  box-shadow: 0 24px 90px #0004; overscroll-behavior: contain; scrollbar-width: thin;
+  box-shadow: var(--ombre-flottante); overscroll-behavior: contain; scrollbar-width: thin;
 }
-.maison-fenetre::backdrop { background: #10131c50; backdrop-filter: var(--verre-voile); }
-.maison-entete { position: sticky; z-index: 3; top: 0; display: flex; justify-content: center; align-items: center; min-height: 76px; padding: 12px 76px; background: color-mix(in srgb, var(--fond-carte, #f5f5f7) 76%, transparent); backdrop-filter: var(--verre-surface); }
+.maison-fenetre::backdrop { background: var(--voile); backdrop-filter: var(--verre-voile); }
+.maison-entete { position: sticky; z-index: 3; top: 0; display: flex; justify-content: center; align-items: center; min-height: var(--entete-app); padding: 8px 76px; background: color-mix(in srgb, var(--fond-carte, #f5f5f7) 76%, transparent); backdrop-filter: var(--verre-surface); }
 .maison-titre h1 { margin: 0; font-size: 29px; font-weight: 720; letter-spacing: -.035em; transition: font-size .18s ease; }
 .maison-entete.compact .maison-titre h1 { font-size: 19px; }
-.maison-onglets button:focus-visible,.maison-fenetre button:focus-visible,.maison-fenetre input:focus-visible { outline: 3px solid #527dff; outline-offset: 3px; }
+.maison-onglets button:focus-visible,.maison-fenetre button:focus-visible,.maison-fenetre input:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 .maison-onglets { display: flex; justify-content: center; position: sticky; z-index: 4; bottom: calc(env(safe-area-inset-bottom, 0px) + 36px); top: auto; gap: 3px; margin: 16px auto 16px; padding: 5px; width: max-content; max-width: calc(100% - 28px); border-radius: 999px; border: .5px solid rgb(255 255 255 / .5); background: color-mix(in srgb, var(--fond-carte, #f5f5f7) 62%, transparent); backdrop-filter: var(--verre-surface); box-shadow: 0 10px 32px #0004, inset 0 1px 0 rgb(255 255 255 / .5); transition: padding .2s ease, gap .2s ease; }
 .maison-onglets button { min-width: 96px; padding: 10px 18px; border: 0; border-radius: 999px; max-width: 14em; overflow: hidden; transition: min-width .2s ease, max-width .2s ease, padding .2s ease, opacity .2s ease; background: transparent; color: inherit; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
 .maison-onglets button[aria-selected="true"] { background: var(--fond-carte, #fff); box-shadow: 0 2px 7px #0002; }
@@ -35,16 +37,26 @@ body.reduire-animations.maison-ouverte #ecran { transition: none; }
 .maison-reglage input[type="range"] { width: 100%; height: 22px; margin: 0; accent-color: #e9a52d; cursor: pointer; }
 .maison-reglage:nth-of-type(2) input[type="range"] { accent-color: #ec67b5; }
 .maison-vide { color: var(--texte-secondaire, #777); text-align: center; }
-.maison-camera { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 478px), 1fr)); gap: 16px; align-items: start; }
-.maison-camera .camera { min-height: 0; height: auto; width: 100%; aspect-ratio: 16 / 9; }
-.maison-camera .camera > header { color: white; }
+.maison-camera { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 16px; align-items: start; }
+.maison-camera .camera { min-height: 0; height: auto; width: 100%; max-inline-size: 45rem; aspect-ratio: 16 / 9; }
+.maison-camera .camera > header { color: var(--ios-texte, CanvasText); pointer-events: none; }
+.maison-camera-imprimante .camera-voile {
+  padding: 2rem .75rem .5rem;
+  border: 0;
+  background: transparent;
+  color: var(--ios-texte, CanvasText);
+  font: inherit;
+  cursor: pointer;
+}
+.maison-camera-imprimante .camera-voile:disabled { cursor: default; }
+.maison-fenetre .maison-camera-imprimante .camera-voile:focus-visible { outline-offset: -4px; }
 .maison-filtres-cameras { margin-bottom: 18px; }
 .maison-statut { position: absolute; z-index: 5; bottom: calc(64px + env(safe-area-inset-bottom, 0px)); left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 28px); margin: 0; padding: 10px 16px; border-radius: 14px; background: #35353acc; color: white; text-align: center; }
 .maison-statut[hidden] { display: none; }
-body.sombre .maison-fenetre { --fond-carte: #26272c; --texte: #f4f4f6; --bordure: #ffffff22; color: var(--texte); background: color-mix(in srgb, #23242a 84%, transparent); }
+body.sombre .maison-fenetre { --accent: #ffc48c; --fond-carte: #26272c; --texte: #f4f4f6; --bordure: #ffffff22; color: var(--texte); background: color-mix(in srgb, #23242a 84%, transparent); }
 @media (max-width: 760px) {
   .maison-fenetre { inset: auto 0 0; width: auto; height: min(92dvh, 920px); max-height: 92dvh; border-radius: 28px 28px 0 0; border-bottom: 0; }
-  .maison-entete { min-height: 62px; padding: 8px 62px; }
+  .maison-entete { padding: 8px 62px; }   /* hauteur : celle de la barre d'app (56 px), comme ailleurs */
   .maison-titre h1 { font-size: 24px; }
   .maison-entete.compact .maison-titre h1 { font-size: 17px; }
   .maison-onglets { margin-bottom: 14px; }
@@ -159,13 +171,13 @@ body[data-icones="sombre"] :where(#pages) .maison-barres { color: #ffbd55; }
   container-type: inline-size;
   border: 1px solid var(--feuille-trait); border-radius: 24px;
   --feuille-fond: #f3f3f8; --feuille-groupe: #fff; --feuille-trait: #dedee6; --feuille-note: #595963;
-  --feuille-encre: #1b1b21; --feuille-lien: #004cb8; --feuille-danger: #a62623; --feuille-bouton: #0058d1;
+  --feuille-encre: #1b1b21; --feuille-lien: #8b4f1a; --feuille-danger: #a62623; --feuille-bouton: #8b4f1a; --feuille-sur-bouton: #ffffff;
   background: var(--feuille-fond); color: var(--feuille-encre);
   font-size: calc(16px * var(--echelle-texte, 1)); color-scheme: light; box-shadow: 0 16px 64px #0004;
 }
 body.sombre .maison-feuille {
   --feuille-fond: #202025; --feuille-groupe: #2c2c32; --feuille-trait: #45454d; --feuille-note: #babbc5;
-  --feuille-encre: #f4f4f7; --feuille-lien: #9ec6ff; --feuille-danger: #ffaaa5; --feuille-bouton: #0058d1;
+  --feuille-encre: #f4f4f7; --feuille-lien: #ffc48c; --feuille-danger: #ffaaa5; --feuille-bouton: #ffc48c; --feuille-sur-bouton: #2b1700;
   color-scheme: dark;
 }
 .maison-feuille[open] { display: flex; flex-direction: column; }
@@ -237,9 +249,11 @@ body.sombre .maison-feuille {
 }
 .maison-action { background: transparent; color: var(--feuille-lien); }
 .maison-supprimer { color: var(--feuille-danger); }
-.maison-enregistrer { padding-inline: 14px; background: var(--feuille-bouton); color: white; }
+.maison-enregistrer { padding-inline: 14px; background: var(--feuille-bouton); color: var(--feuille-sur-bouton); }
 .maison-enregistrer:disabled { opacity: .56; cursor: default; }
 .maison-feuille :is(summary, button, input):focus-visible { outline: 2px solid var(--feuille-lien); outline-offset: -2px; }
+/* Bouton plein et cases cochées (remplies d'ambre) : l'anneau se trace à l'extérieur, sinon il se confondrait avec l'ambre. */
+.maison-feuille :is(.maison-enregistrer, input[type=checkbox]):focus-visible { outline-offset: 2px; }
 @container (min-width: 440px) {
   .maison-lampe-reglage label { grid-template-columns: minmax(0, 1fr) 9em; }
   .maison-lampe-reglage input[type=text] { grid-area: 1 / 2 / span 2; }
@@ -382,13 +396,49 @@ body .maison-fenetre.fenetre-plein-ecran { background: var(--ios-fond); }
 .maison-onglets { background: var(--ios-verre); border-color: var(--ios-filet); }
 .maison-onglets button[aria-selected="true"] { background: var(--ios-selection); box-shadow: none; }
 .maison-fenetre .maison-onglets button { font-size: .875rem; }
-.maison-fenetre :is(button, input):focus-visible { outline: var(--ios-focus-largeur) solid var(--ios-accent-action); }
-.maison-panneau:not(:has(.maison-camera)).maison-panneau-lumieres { max-width: 1760px; }
+.maison-fenetre :is(button, input):focus-visible { outline: var(--ios-focus-largeur) solid var(--focus); }
+.maison-panneau.maison-panneau-lumieres {
+  max-width: 1760px;
+  container: maison-lumieres / inline-size;
+}
 .maison-salles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: 24px; align-items: start; }
 .maison-salles .maison-piece:has(.maison-lumiere:nth-child(3)) { grid-column: 1 / -1; }
 .maison-panneau-lumieres .maison-grille-lumieres { grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); }
 .maison-panneau-lumieres .maison-lumiere:not(.ouverte) { max-inline-size: 30rem; }
+@container maison-lumieres (min-width: 42rem) {
+  .maison-pieces { gap: 14px; }
+  .maison-pieces > :is(.maison-pastilles, .maison-scenes) { margin-block-end: 0; }
+  .maison-salles { gap: 16px; }
+  .maison-piece h2 { margin-block-end: 8px; }
+}
+@container maison-lumieres (min-width: 70rem) {
+  .maison-salles { grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); }
+}
 .maison-panneau.maison-panneau-activite { max-width: 60rem; }
+.maison-panneau-activite .maison-activite-journal { gap: 8px; }
+.maison-panneau-activite .maison-activite-ligne { min-block-size: 48px; padding-block: 6px; }
+.maison-pagination-activite:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 12px;
+  margin-block-start: 10px;
+  font-size: .875rem;
+  font-variant-numeric: tabular-nums;
+}
+.maison-pagination-activite button {
+  min-block-size: var(--cible-tactile, 44px);
+  padding-inline: 12px;
+  border: 1px solid var(--ios-filet);
+  border-radius: var(--ios-rayon-controle);
+  background: var(--ios-groupe);
+  color: inherit;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+.maison-pagination-activite button:disabled { opacity: .5; cursor: default; }
 .maison-activite-liste { background: var(--ios-groupe); }
 .maison-panneau-activite .maison-appletv {
   max-width: 24rem;

@@ -5,7 +5,7 @@ import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
 // Rubriques du guide : titre court, puis une liste de repères. Le texte reste statique et n’interroge aucune source.
 export const RUBRIQUES = [
   { id: 'catalogue', titre: 'Le catalogue d’apps', points: [
-    'Ouvrez Réglages, puis Apps : l’App Store présente Découvrir, Catégories, Recherche, Installées et Nouveautés.',
+    'Ouvrez l’App Store depuis l’accueil ou la bibliothèque d’apps (ou depuis Réglages, puis Apps) : il présente Découvrir, Catégories, Recherche, Installées et Nouveautés.',
     'Une app peut être disponible, installée et active, installée et désactivée, ou indisponible avec son motif.',
     'Installer ajoute une app proposée avec iPortail ; Activer et Désactiver changent sa disponibilité ; Ouvrir la lance. Désinstaller retire une app optionnelle en conservant ses données.',
   ] },

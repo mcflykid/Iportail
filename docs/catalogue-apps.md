@@ -1,8 +1,15 @@
 # Catalogue d’apps
 
-L’**App Store d’Iportail** se trouve dans **Réglages > Apps**, au même endroit que la gestion des raccourcis. Découvrir présente une sélection, Catégories permet de filtrer par famille, Recherche trouve les modules et les liens personnels, Installées indique l’état des modules présents et Nouveautés présente les versions livrées. Le code arrive avec la mise à jour d’Iportail. La fiche décrit le rôle, la portée, la compatibilité, les prérequis, les widgets, les dépendances, les données, le réseau et la taille du code mesurée lorsque le paquet est lisible.
+L’**App Store d’Iportail** est une app privée (`modules/appstore`) avec sa propre icône dans la bibliothèque et sur l’accueil. Sa barre latérale (segments sur téléphone) mène à Découvrir, Catégories, Installées et Nouveautés ; le champ de recherche en tête ouvre Recherche. Les pastilles **Obtenir** (installer), **Activer** et **Ouvrir** lancent les mêmes opérations que la fiche. **Réglages > Apps** garde le même catalogue, la gestion des raccourcis et une ligne « Ouvrir l’App Store ». Découvrir présente une sélection, Catégories permet de filtrer par famille, Recherche trouve les modules et les liens personnels, Installées indique l’état des modules présents et Nouveautés présente les versions livrées. Le code arrive avec la mise à jour d’Iportail. La fiche décrit le rôle, la portée, la compatibilité, les prérequis, les widgets, les dépendances, les données, le réseau et la taille du code mesurée lorsque le paquet est lisible.
 
 Les services et raccourcis restent accessibles dans Découvrir et Recherche. Retour rend le focus à la commande qui a ouvert la fiche ou à la ligne Raccourcis en revenant d’un réglage de placement.
+
+## App Store (app)
+
+- **Une seule logique.** L’app importe `web/admin/catalogue-apps.js` (lecture, opérations, confirmations, fiche) et n’ajoute que la présentation. Elle appelle les mêmes routes, avec la même session réelle, la même origine et le même jeton anti-CSRF.
+- **Accès.** Le manifeste déclare `portee: privee` et `sessionReelle: true` : ses ressources exigent une vraie session, même en mode local sans mot de passe. Le rôle public ne la sert pas. `MODULES_DESACTIVES=appstore` la retire sans toucher au catalogue de Réglages.
+- **Mise en place sur une installation existante.** Au chargement de la disposition, une seule fois, l’App Store prend la première case libre de la première page privée. S’il n’y a pas de place, il reste dans la bibliothèque. Le marqueur `reglages.appStorePropose` empêche une nouvelle pose : un retrait par l’utilisateur est respecté. Le Dock n’est pas modifié, car il est réservé aux apps publiques et commun avec la vue visiteur.
+- **Fiche.** Sur iPad et bureau, les groupes de la fiche sont répartis en colonnes pour tenir sur un écran. Les listes peuvent défiler.
 
 ## Vocabulaire
 

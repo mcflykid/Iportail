@@ -97,9 +97,15 @@ try {
         let bobineLocale;
         let compte = false, selection = null, certificats = null, tentatives = 0, lecteurEnPanne = false;
         depotCloud = false;
-        let dossierDepot = 'racine', nomDepot = 'Bobine fictive.gcode', gestionCloud;
+        let dossierDepot = 'racine', nomDepot = 'Bobine fictive.gcode', gestionCloud, gestionGroupee;
+        const dossierUsb = '8'.repeat(32), fichierUsb = '9'.repeat(32);
+        let usbSupprime = false;
         attenteDepot = null;
         let attentePrevol;
+        const fileAttente = [];
+        let attenteFile, attenteModificationFile, retraitFileEnPanne = false;
+        const entreeFile = new Map([[id, { reference: '6'.repeat(32), nom: '<Plateau>.gcode' }],
+          [autreCloud, { reference: '7'.repeat(32), nom: 'Deuxième page.gcode' }]]);
         let dateAlerte = recent, episodesThermiques = [];
         page.on('pageerror', err => erreurs.push(err.message));
         await page.route('**/recette', route => route.fulfill({ contentType: 'text/html', body:
@@ -143,6 +149,21 @@ try {
             if (url.searchParams.get('ref') === id) return route.fulfill({ contentType: 'image/png', body: png });
             return route.fulfill({ status: 404 });
           }
+          if (action === 'fichiers-imprimante') {
+            const source = url.searchParams.get('source'), dossier = url.searchParams.get('dossier');
+            assert.equal(url.searchParams.size, 2);
+            assert.ok(['interne', 'usb'].includes(source));
+            if (source === 'interne') return route.fulfill({ json: { etat: 'disponible', navigation: [], entrees: [] } });
+            if (dossier === 'racine') return route.fulfill({ json: { etat: 'disponible', navigation: [],
+              entrees: [{ reference: dossierUsb, nom: 'Projets USB', dossier: true }] } });
+            assert.equal(dossier, dossierUsb);
+            return route.fulfill({ json: { etat: 'disponible', navigation: [{ reference: dossierUsb, nom: 'Projets USB' }],
+              entrees: usbSupprime ? [] : [{ reference: fichierUsb, nom: 'Cube USB.gcode', dossier: false, octets: 8 }] } });
+          }
+          if (action === 'fichiers-imprimante/apercu') {
+            assert.deepEqual(Object.fromEntries(url.searchParams), { source: 'usb', ref: fichierUsb });
+            return route.fulfill({ contentType: 'image/png', body: png });
+          }
           if (action === 'fichiers-cloud') {
             const page = url.searchParams.get('page'), dossier = url.searchParams.get('dossier');
             assert.ok(['racine', dossierExemple].includes(dossier));
@@ -158,6 +179,12 @@ try {
               ],
             } });
           }
+          if (action === 'file-attente') {
+            assert.deepEqual(Object.fromEntries(url.searchParams), { imprimante: id });
+            const entrees = [...fileAttente];
+            if (attenteFile) await attenteFile;
+            return route.fulfill({ json: { imprimante: id, entrees } });
+          }
           if (action === 'commandes/journal') return route.fulfill({ json: { actives: commandesActives, journal: journalCommandes } });
           if (action === 'historique/detail') {
             assert.equal(url.searchParams.size, 1);
@@ -165,7 +192,7 @@ try {
             assert.ok([ficheCube, ficheArretee].includes(ref));
             const fiche = ref === ficheCube
               ? { nom: '<Cube de calibration>', etat: 'terminee', depart: recent, fin: maintenant, minutes: 1,
-                  origine_duree: 'intervalle', grammes: 0, estimation_minutes: 2, apercu: true, complet: true }
+                  origine_duree: 'intervalle', grammes: 0, estimation_minutes: 2, apercu: true, complet: true, reimprimable: true }
               : { nom: 'Pièce d’essai.gcode', etat: 'arretee', minutes: 1,
                   origine_duree: 'rapport', code_erreur: 10107, apercu: false, complet: true };
             return route.fulfill({ json: { etat: 'disponible', fiche } });
@@ -196,7 +223,8 @@ try {
             return route.fulfill({ json: { etat: 'disponible', suite: numero < 4, impressions } });
           }
           if (requete.method() === 'GET' && action === 'certificats') {
-            return route.fulfill({ json: { installee_le: certificats, en_cours: false } });
+            return route.fulfill({ json: { installee_le: certificats, en_cours: false,
+              ...(!certificats && { etat: 'a_reinstaller', cause: 'droits_dossier' }) } });
           }
           if (requete.method() === 'GET' && lecteurEnPanne) return route.fulfill({ status: 503 });
           if (requete.method() === 'GET') return route.fulfill({ json: {
@@ -267,9 +295,41 @@ try {
           }
           const corps = requete.postData() ? requete.postDataJSON() : null;
           ecritures.push([action, corps]);
+          if (action === 'file-attente/modifier') {
+            assert.equal(corps.imprimante, id);
+            if (corps.action === 'ajouter') {
+              const entree = entreeFile.get(corps.reference);
+              assert.ok(entree);
+              fileAttente.push(entree);
+            } else {
+              const place = fileAttente.findIndex(entree => entree.reference === corps.reference);
+              assert.ok(place >= 0);
+              if (corps.action === 'retirer') fileAttente.splice(place, 1);
+              else if (corps.action === 'monter') [fileAttente[place - 1], fileAttente[place]] = [fileAttente[place], fileAttente[place - 1]];
+              else if (corps.action === 'descendre') [fileAttente[place + 1], fileAttente[place]] = [fileAttente[place], fileAttente[place + 1]];
+              else assert.fail('Action inattendue');
+            }
+            const entrees = [...fileAttente];
+            if (attenteModificationFile) await attenteModificationFile();
+            return route.fulfill({ json: { imprimante: id, entrees } });
+          }
+          if (action === 'fichiers-imprimante/supprimer/preparer') {
+            assert.deepEqual(corps, { source: 'usb', reference: fichierUsb });
+            return route.fulfill({ json: { jeton: 'd'.repeat(32), fichier: 'Cube USB.gcode' } });
+          }
+          if (action === 'fichiers-imprimante/supprimer/confirmer') {
+            assert.deepEqual(corps, { jeton: 'd'.repeat(32), saisie: 'SUPPRIMER' });
+            usbSupprime = true;
+            return route.fulfill({ json: { etat: 'acceptee' } });
+          }
           if (action === 'fichiers-cloud/gestion/preparer') {
-            assert.equal(corps.reference, fichierDepose);
             gestionCloud = corps.action;
+            gestionGroupee = Array.isArray(corps.references);
+            if (gestionGroupee) {
+              assert.deepEqual(corps, { action: 'supprimer', references: [fichierDepose, id] });
+              return route.fulfill({ json: { jeton: 'd'.repeat(32), fichiers: [nomDepot, '<Plateau>.gcode'], action: gestionCloud } });
+            }
+            assert.equal(corps.reference, fichierDepose);
             if (gestionCloud === 'renommer') assert.equal(corps.nom, 'Bobine renommée');
             if (gestionCloud === 'deplacer') assert.equal(corps.destination, dossierExemple);
             return route.fulfill({ json: { jeton: 'd'.repeat(32), fichier: nomDepot, action: gestionCloud,
@@ -279,6 +339,7 @@ try {
           }
           if (action === 'fichiers-cloud/gestion/confirmer') {
             assert.deepEqual(corps, { jeton: 'd'.repeat(32), ...(gestionCloud === 'supprimer' && { saisie: 'SUPPRIMER' }) });
+            if (gestionGroupee) return route.fulfill({ json: { etat: 'lot', resultats: ['acceptee', 'incertaine'] } });
             if (gestionCloud === 'renommer') nomDepot = 'Bobine renommée.gcode';
             if (gestionCloud === 'deplacer') dossierDepot = dossierExemple;
             if (gestionCloud === 'supprimer') depotCloud = false;
@@ -318,13 +379,31 @@ try {
               fichier: corps.reference === fichierDepose ? 'Bobine fictive.gcode' : '<Plateau>.gcode',
               bobines: ['ACE 1 · emplacement 1 · PLA'] } });
           }
+          if (action === 'commandes/lancer-usb/preparer' || action === 'commandes/reimprimer/preparer') {
+            preparerCommande = action.split('/')[1];
+            const usb = preparerCommande === 'lancer-usb';
+            assert.deepEqual(corps, { reference: usb ? fichierUsb : ficheCube });
+            return route.fulfill({ json: { jeton: 'd'.repeat(32), imprimante: id,
+              fichier: usb ? 'Cube USB.gcode' : 'Cube historique.gcode', bobines: ['ACE 1 · emplacement 1 · PLA'] } });
+          }
+          if (action === 'commandes/lancer-file-attente/preparer') {
+            assert.deepEqual(corps, { reference: fileAttente[0]?.reference });
+            preparerCommande = 'lancer-file-attente';
+            return route.fulfill({ json: { jeton: 'd'.repeat(32), imprimante: id,
+              fichier: fileAttente[0].nom, bobines: ['ACE 1 · emplacement 1 · PLA'] } });
+          }
           if (action === 'commandes/confirmer') {
-            const saisie = { arreter: 'ARRÊTER', lancer: 'PLATEAU DÉGAGÉ', secher: 'SÉCHER',
+            const saisie = { arreter: 'ARRÊTER', lancer: 'PLATEAU DÉGAGÉ', 'lancer-usb': 'PLATEAU DÉGAGÉ',
+              reimprimer: 'PLATEAU DÉGAGÉ', 'lancer-file-attente': 'PLATEAU DÉGAGÉ', secher: 'SÉCHER',
               'activer-relais': 'ACTIVER', 'desactiver-relais': 'DÉSACTIVER',
               'modifier-bobine': 'CONFIGURER',
               'arreter-sechage': 'ARRÊTER LE SÉCHAGE', charger: 'CHARGER', decharger: 'DÉCHARGER' }[preparerCommande];
             assert.deepEqual(corps, { jeton: 'd'.repeat(32), ...(saisie ? { saisie } : {}) });
             if (bloquerJournal) return route.fulfill({ status: 503, json: { erreur: 'journal_indisponible' } });
+            if (preparerCommande === 'lancer-file-attente') {
+              if (retraitFileEnPanne) fileAttente[0] = { ...fileAttente[0], a_verifier: true };
+              else fileAttente.shift();
+            }
             phaseCommande = { pause: 'en_pause', reprise: 'en_cours', arreter: 'arretee',
               lancer: 'telechargement' }[preparerCommande] ?? phaseCommande;
             if (preparerCommande === 'secher') sechageAce = 'en_cours';
@@ -333,7 +412,8 @@ try {
               operationFilament = { action: preparerCommande, emplacement: 1, phase: 'attente' };
             }
             journalCommandes.unshift({ action: preparerCommande, date: Date.parse(maintenant), resultat: 'acceptee' });
-            return route.fulfill({ json: { resultat: 'acceptee' } });
+            return route.fulfill({ json: { resultat: preparerCommande === 'lancer-file-attente' && retraitFileEnPanne
+              ? 'acceptee_retrait_incomplet' : 'acceptee' } });
           }
           if (action === 'certificats') {
             await new Promise(ok => setTimeout(ok, 200));
@@ -366,6 +446,7 @@ try {
         const declencher = cible => width < 1000 ? cible.tap() : cible.press('Enter');
         const recuperer = page.getByRole('button', { name: 'Récupérer les certificats', exact: true });
         await recuperer.waitFor();
+        await page.getByRole('status').filter({ hasText: 'Droits du dossier trop ouverts. Matériel MQTT historique non repris.' }).waitFor();
         assert.equal(await recuperer.evaluate(n => n.getBoundingClientRect().height >= 44), true);
         await declencher(recuperer);
         await page.getByRole('status').filter({ hasText: 'Récupération des certificats en cours' }).waitFor();
@@ -827,6 +908,46 @@ try {
         await confirmerSaisie.press('Enter');
         await vueCloud.getByText('Demande de lancement reçue par Anycubic.', { exact: true }).waitFor();
         assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, confirmationsAvant + 1);
+        const selectionnerCloud = vueCloud.getByRole('button', { name: 'Sélectionner', exact: true });
+        await activer(selectionnerCloud);
+        const caseBobine = vueCloud.getByRole('checkbox', { name: 'Bobine fictive.gcode', exact: true });
+        const casePlateau = vueCloud.getByRole('checkbox', { name: '<Plateau>.gcode', exact: true });
+        const gererSelection = vueCloud.getByRole('button', { name: 'Gérer la sélection', exact: true });
+        assert.equal(await gererSelection.isDisabled(), true);
+        assert.ok(await caseBobine.locator('..').evaluate(n => n.getBoundingClientRect().height >= 44));
+        assert.ok((await caseBobine.boundingBox()).width < 32);
+        await caseBobine.press('Space');
+        await casePlateau.check();
+        await vueCloud.getByText('2 sur 4 sélectionnés', { exact: true }).waitFor();
+        await activer(gererSelection);
+        const lotCloud = page.getByRole('dialog', { name: /les fichiers/i });
+        await lotCloud.getByText('2 fichiers sélectionnés', { exact: true }).waitFor();
+        await lotCloud.getByText('<Plateau>.gcode', { exact: true }).waitFor();
+        assert.equal(await lotCloud.locator('option[value="renommer"]').count(), 0);
+        await lotCloud.getByLabel('Action', { exact: true }).selectOption('supprimer');
+        await activer(lotCloud.getByRole('button', { name: 'Continuer', exact: true }));
+        const supprimerLot = lotCloud.getByRole('button', { name: 'Supprimer', exact: true });
+        await supprimerLot.waitFor();
+        const annulerLot = lotCloud.getByRole('button', { name: 'Annuler', exact: true });
+        assert.equal(await annulerLot.evaluate(n => n === document.activeElement), true);
+        assert.equal(await supprimerLot.isDisabled(), true);
+        const avantLot = ecritures.filter(([a]) => a === 'fichiers-cloud/gestion/confirmer').length;
+        await page.keyboard.press('Escape');
+        assert.equal(await gererSelection.evaluate(n => n === document.activeElement), true);
+        assert.equal(ecritures.filter(([a]) => a === 'fichiers-cloud/gestion/confirmer').length, avantLot);
+        await activer(gererSelection);
+        await lotCloud.getByLabel('Action', { exact: true }).selectOption('supprimer');
+        await activer(lotCloud.getByRole('button', { name: 'Continuer', exact: true }));
+        const saisieLot = lotCloud.getByLabel(/Saisissez SUPPRIMER/);
+        await saisieLot.fill('SUPPRIMER');
+        assert.equal(await lotCloud.evaluate(n => n.scrollWidth <= n.clientWidth), true);
+        if (captures) await page.screenshot({ path: join(captures, `gestion-groupee-${process.env.MOTEUR}-${width}-${theme}.png`) });
+        await saisieLot.press('Enter');
+        await vueCloud.getByText('Bobine fictive.gcode · Demande reçue', { exact: true }).waitFor();
+        await vueCloud.getByText('<Plateau>.gcode · Résultat incertain', { exact: true }).waitFor();
+        assert.equal(ecritures.filter(([a]) => a === 'fichiers-cloud/gestion/confirmer').length, avantLot + 1);
+        assert.equal(await caseBobine.isVisible(), false);
+        assert.equal(await vueCloud.getByRole('heading', { name: 'Fichiers Cloud' }).evaluate(n => n === document.activeElement), true);
         await activer(vueCloud.getByRole('button', { name: 'Gérer Bobine fictive.gcode', exact: true }));
         const boiteGestion = page.getByRole('dialog', { name: /le fichier/i });
         await boiteGestion.getByLabel('Action', { exact: true }).selectOption('renommer');
@@ -882,8 +1003,148 @@ try {
         await vueCloud.getByLabel('Dossier', { exact: true }).selectOption(dossierExemple);
         await activer(vueCloud.getByRole('button', { name: 'Ouvrir le dossier', exact: true }));
         await vueCloud.getByText('Ce dossier ne contient aucun fichier sur cette page.', { exact: true }).waitFor();
+        const vueStockage = page.locator('#atelier3d-fichiers');
+        const source = vueStockage.getByLabel('Source des fichiers', { exact: true });
+        await source.selectOption('interne');
+        await vueStockage.getByRole('heading', { name: 'Fichiers internes', exact: true }).waitFor();
+        await vueStockage.getByText('Ce dossier ne contient aucun fichier.', { exact: true }).waitFor();
+        await source.selectOption('usb');
+        const ouvrirDossierUsb = vueStockage.getByRole('button', { name: 'Ouvrir le dossier Projets USB', exact: true });
+        await activer(ouvrirDossierUsb);
+        const filDossiers = vueStockage.getByRole('navigation', { name: 'Dossiers de l’imprimante' });
+        await filDossiers.getByText('Projets USB', { exact: true }).waitFor();
+        assert.equal(await filDossiers.getByText('Projets USB', { exact: true }).getAttribute('aria-current'), 'location');
+        await activer(vueStockage.getByRole('button', { name: 'Aperçu de Cube USB.gcode', exact: true }));
+        const apercuUsb = page.getByRole('dialog', { name: 'Aperçu du fichier', exact: true });
+        await apercuUsb.getByRole('img', { name: 'Aperçu de Cube USB.gcode' }).waitFor();
+        await activer(apercuUsb.getByRole('button', { name: 'Fermer' }));
+        const supprimerUsb = vueStockage.getByRole('button', { name: 'Supprimer Cube USB.gcode', exact: true });
+        assert.equal(await supprimerUsb.isVisible(), false);
+        await page.keyboard.press('Escape');
+        phaseCommande = 'au_repos';
+        await activer(actualiserAtelier);
+        await suivi.getByText('Au repos', { exact: true }).waitFor();
+        await activer(boutonCloud);
+        await activer(ouvrirDossierUsb);
+        const preparerUsb = vueStockage.getByRole('button', { name: 'Préparer l’impression de Cube USB.gcode', exact: true });
+        await activer(preparerUsb);
+        await lancement.getByRole('listitem').getByText('Clé USB', { exact: true }).waitFor();
+        await activer(lancement.getByText('Le plateau est dégagé et les bobines indiquées sont prêtes.'));
+        assert.equal(await lancer.isDisabled(), true);
+        await activer(lancement.getByRole('button', { name: 'Annuler' }));
+        assert.equal(await preparerUsb.evaluate(n => n === document.activeElement), true);
+        await activer(supprimerUsb);
+        await activer(boiteGestion.getByRole('button', { name: 'Continuer', exact: true }));
+        const saisieUsb = boiteGestion.getByLabel(/Saisissez SUPPRIMER/);
+        await saisieUsb.waitFor();
+        assert.equal(await supprimer.isDisabled(), true);
+        if (captures) await page.screenshot({ path: join(captures, `stockage-usb-${process.env.MOTEUR}-${width}-${theme}.png`) });
+        await saisieUsb.fill('SUPPRIMER');
+        await saisieUsb.press('Enter');
+        await vueStockage.getByText('Suppression confirmée par l’imprimante.', { exact: true }).waitFor();
+        await vueStockage.getByText('Ce dossier ne contient aucun fichier.', { exact: true }).waitFor();
+        await activer(filDossiers.getByRole('button', { name: 'Clé USB', exact: true }));
+        await ouvrirDossierUsb.waitFor();
+        await source.selectOption('cloud');
+        const panneauFile = vueStockage.locator('details.atelier3d-file-attente');
+        const resumeFile = panneauFile.locator('summary');
+        const ajouterPlateau = vueStockage.getByRole('button', { name: 'Ajouter <Plateau>.gcode à la file d’attente' });
+        await ajouterPlateau.waitFor();
+        const lectureFile = Promise.withResolvers();
+        attenteFile = lectureFile.promise;
+        try {
+          await activer(resumeFile);
+          await panneauFile.getByText('Lecture de la file…').waitFor();
+          assert.equal(await ajouterPlateau.isDisabled(), true);
+        } finally { lectureFile.resolve(); attenteFile = null; }
+        await panneauFile.getByText('La file d’attente est vide.').waitFor();
+        assert.equal(await ajouterPlateau.isEnabled(), true);
+        const avantFile = ecritures.filter(([a]) => a === 'commandes/confirmer').length;
+        const modifierPendant = async (bouton, pendant, fermerAvant = false) => {
+          const modification = Promise.withResolvers(), reponse = Promise.withResolvers();
+          attenteModificationFile = () => { modification.resolve(); return reponse.promise; };
+          try {
+            if (fermerAvant) {
+              const resume = await resumeFile.elementHandle();
+              try {
+                await bouton.evaluate((cible, resume) => { resume.click(); cible.click(); }, resume);
+              } finally { await resume.dispose(); }
+            } else await declencher(bouton);
+            await modification.promise;
+            await pendant();
+          } finally { reponse.resolve(); attenteModificationFile = null; }
+        };
+        await modifierPendant(ajouterPlateau, async () => {
+          assert.equal(await ajouterPlateau.isDisabled(), true);
+        }, true);
+        await panneauFile.getByText('<Plateau>.gcode', { exact: true }).waitFor();
+        await activer(vueStockage.getByRole('button', { name: 'Suivante', exact: true }));
+        const ajouterPageDeux = vueStockage.getByRole('button', { name: 'Ajouter Deuxième page.gcode à la file d’attente' });
+        const ajoutPageDisponible = ajouterPageDeux.and(vueStockage.locator('button[aria-disabled="false"]'));
+        await modifierPendant(ajouterPageDeux, async () => { await activer(resumeFile); });
+        await ajoutPageDisponible.waitFor();
+        assert.equal(await panneauFile.getAttribute('open'), null);
+        await activer(resumeFile);
+        const monter = panneauFile.getByRole('button', { name: 'Monter Deuxième page.gcode', exact: true });
+        await monter.waitFor();
+        await declencher(monter);
+        const premierFichier = panneauFile.getByRole('listitem').first().locator('strong');
+        await premierFichier.filter({ hasText: 'Deuxième page.gcode' }).waitFor();
+        const descendre = panneauFile.getByRole('button', { name: 'Descendre Deuxième page.gcode' });
+        if (width >= 1000) assert.equal(await descendre.evaluate(n => n === document.activeElement), true);
+        await modifierPendant(descendre, async () => {
+          await activer(resumeFile);
+          fileAttente.reverse();
+        });
+        await ajoutPageDisponible.waitFor();
+        await activer(resumeFile);
+        await premierFichier.filter({ hasText: 'Deuxième page.gcode' }).waitFor({ timeout: 5000 });
+        assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, avantFile);
+        await activer(panneauFile.getByRole('button', { name: 'Préparer la prochaine impression', exact: true }));
+        await lancement.getByText('File d’attente Cloud', { exact: true }).waitFor();
+        await activer(lancement.getByText('Le plateau est dégagé et les bobines indiquées sont prêtes.'));
+        assert.equal(await lancer.isDisabled(), true);
+        await confirmerSaisie.fill('PLATEAU DÉGAGÉ');
+        if (captures) await page.screenshot({ path: join(captures, `file-attente-${process.env.MOTEUR}-${width}-${theme}.png`) });
+        await confirmerSaisie.press('Enter');
+        await premierFichier.filter({ hasText: '<Plateau>.gcode' }).waitFor();
+        assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, avantFile + 1);
+        await activer(panneauFile.getByRole('button', { name: 'Retirer <Plateau>.gcode', exact: true }));
+        await panneauFile.getByText('La file d’attente est vide.').waitFor();
+        assert.equal(await panneauFile.evaluate(n => n.scrollWidth <= n.clientWidth), true);
+        for (const rouvrirPendantLecture of [false, true]) {
+          await activer(resumeFile);
+          fileAttente.splice(0, fileAttente.length, entreeFile.get(id));
+          const lecturePerimee = Promise.withResolvers();
+          attenteFile = lecturePerimee.promise;
+          try {
+            await activer(resumeFile);
+            await panneauFile.getByText('Lecture de la file…').waitFor();
+            await activer(resumeFile);
+            fileAttente.splice(0, fileAttente.length, entreeFile.get(autreCloud));
+            if (rouvrirPendantLecture) await activer(resumeFile);
+          } finally { lecturePerimee.resolve(); attenteFile = null; }
+          if (!rouvrirPendantLecture) {
+            await ajoutPageDisponible.waitFor();
+            await activer(resumeFile);
+          }
+          await premierFichier.filter({ hasText: 'Deuxième page.gcode' }).waitFor({ timeout: 5000 });
+        }
+        retraitFileEnPanne = true;
+        const prochaine = panneauFile.getByRole('button', { name: 'Préparer la prochaine impression', exact: true });
+        await activer(prochaine);
+        await lancement.getByText('File d’attente Cloud', { exact: true }).waitFor();
+        await activer(lancement.getByText('Le plateau est dégagé et les bobines indiquées sont prêtes.'));
+        await confirmerSaisie.fill('PLATEAU DÉGAGÉ');
+        await confirmerSaisie.press('Enter');
+        await vueStockage.getByText('Demande reçue par Anycubic. Le retrait de la file a échoué.', { exact: true }).waitFor();
+        await panneauFile.getByText('Envoi à vérifier', { exact: true }).waitFor();
+        assert.equal(await prochaine.isDisabled(), true);
+        assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, avantFile + 2);
         await page.keyboard.press('Escape');
         assert.equal(await boutonCloud.evaluate(n => n === document.activeElement), true);
+        phaseCommande = 'telechargement';
+        await activer(actualiserAtelier);
         await suivi.getByText('Téléchargement du fichier', { exact: true }).waitFor();
         detailActif = 1;
         phaseCommande = 'en_cours';
@@ -995,6 +1256,9 @@ try {
         await page.keyboard.press('Escape');
         await feuilleTendances.waitFor({ state: 'hidden' });
         assert.equal(await tendances.evaluate(n => n === document.activeElement), true);
+        phaseCommande = 'au_repos';
+        await activer(actualiserAtelier);
+        await suivi.getByText('Au repos', { exact: true }).waitFor();
         const ouvrirHistorique = page.getByRole('button', { name: 'Historique', exact: true });
         await activer(ouvrirHistorique);
         const historique = page.getByRole('region', { name: 'Historique des impressions' });
@@ -1016,6 +1280,18 @@ try {
         });
         await miniatureCube.evaluate(image => image.decode());
         assert.equal(await detailCube.getByRole('button', { name: 'Fermer' }).evaluate(n => n === document.activeElement), true);
+        const preparerReimpression = detailCube.getByRole('button', { name: 'Préparer la réimpression' });
+        await activer(preparerReimpression);
+        const reimprimer = page.getByRole('dialog', { name: 'Réimprimer ?', exact: true });
+        await reimprimer.getByText('Cube historique.gcode', { exact: true }).waitFor();
+        await reimprimer.getByText('Historique Cloud', { exact: true }).waitFor();
+        await activer(reimprimer.getByText('Le plateau est dégagé et les bobines indiquées sont prêtes.'));
+        assert.equal(await reimprimer.getByRole('button', { name: 'Réimprimer', exact: true }).isDisabled(), true);
+        const saisiReimpression = reimprimer.getByRole('textbox', { name: /Saisissez PLATEAU DÉGAGÉ/ });
+        await saisiReimpression.fill('PLATEAU DÉGAGÉ');
+        if (captures) await page.screenshot({path: join(captures, `reimpression-${process.env.MOTEUR}-${width}-${theme}.png`) });
+        await saisiReimpression.press('Enter');
+        await detailCube.getByText('Demande de réimpression reçue par Anycubic.', { exact: true }).waitFor();
         if (captures) await page.screenshot({path: join(captures, 'fiche-' + (process.env.MOTEUR ?? 'chromium') +
           '-' + width + '-' + theme + '.png')});
         await page.keyboard.press('Escape');

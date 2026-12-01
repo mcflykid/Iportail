@@ -1,8 +1,11 @@
 import unittest
-from unittest.mock import AsyncMock
+import time
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
 
-from lancement_cloud import prevol
-from pilotage import envoyer_lancement
+from fichiers_imprimante import FichierImprimante
+from lancement_cloud import prevol, prevol_stockage
+from pilotage import envoyer_lancement, envoyer_lancement_stockage
 
 
 CIBLE = {"id": 12, "model": "Anycubic Kobra S1", "device_status": 1, "is_printing": 1, "machine_type": 9}
@@ -20,6 +23,66 @@ DETAIL = {"id": 12, "multi_color_box": [ACE], "project": {"print_status": 2}}
 
 
 class LancementCloud(unittest.IsolatedAsyncioTestCase):
+    async def test_reimpression_relit_la_tache_et_le_gcode_sans_rejouer(self):
+        from lecteur import Suivi
+        from pilotage import lire_fiche_cloud, lire_stockage
+
+        suivi = Suivi(None)
+        choix = "a" * 32
+        suivi.client = SimpleNamespace(revision=0, _cloud_request_budget=SimpleNamespace(acquire=AsyncMock()))
+        suivi.etat, suivi.selection, suivi.cible = "disponible", choix, (12, None)
+        suivi.releves.machine["statut"] = {"valeur": "au_repos"}
+        suivi.entetes_pilotage = lambda: {}
+        suivi.lire_machine_pour_prevol = AsyncMock(return_value=(CIBLE, DETAIL))
+        ref = suivi.memoriser_fiche_historique(7, {"id": 8, "print_status": 2, "gcode_id": 17})
+        fiche = {"taskid": 7, "id": 8, "printer_id": 12, "print_status": 2, "gcode_id": 17}
+
+        async def lire(requete, *args, **kwargs):
+            if requete is lire_fiche_cloud:
+                self.assertEqual(args, (7,))
+                return fiche
+            self.assertIs(requete, lire_stockage)
+            self.assertEqual(kwargs["query"], {"id": "17"})
+            return {**GCODE, "name": FICHIER[-1]}
+
+        suivi.lire_cloud_bornee = lire
+        plan = await suivi.preparer_lancement_source("reimprimer", ref)
+        self.assertEqual(plan["fichier"], FICHIER[-1])
+        ordre = {"action": "reimprimer", "imprimante": choix, "reference": ref, "preuve": plan["preuve"],
+                 "expireA": round(time.time() * 1000) + 59_000}
+        with patch("lecteur.transmettre_lancement", new_callable=AsyncMock, return_value="incertaine") as envoyer:
+            fiche["gcode_id"] = 18
+            self.assertEqual(await suivi.lancer_cloud(ordre), "rejetee")
+            envoyer.assert_not_awaited()
+            fiche["gcode_id"] = 17
+            self.assertEqual(await suivi.lancer_cloud(ordre), "incertaine")
+            self.assertEqual(await suivi.lancer_cloud(ordre), "rejetee")
+            envoyer.assert_awaited_once()
+            self.assertEqual(envoyer.await_args.args[1:3], (12, 41))
+
+    async def test_stockage_exige_des_metadonnees_compatibles_et_un_envoi_ferme(self):
+        cible = FichierImprimante(("Projets",), "cube.gcode", 10, 20)
+        rapport = {"state": "done", "data": {"file_details": {
+            "filename": "Projets/cube.gcode", "machine_class": 9, "slice_param": GCODE["slice_param"],
+        }}}
+        plan = prevol_stockage(CIBLE, DETAIL, "usb", cible, rapport)
+        self.assertEqual(plan["bobines"], prevol(CIBLE, DETAIL, FICHIER, GCODE)["bobines"])
+        for texte in ("Autre/cube.gcode", "cube.gcode"):
+            mauvais = {**rapport, "data": {"file_details": {**rapport["data"]["file_details"], "filename": texte}}}
+            with self.assertRaises(ValueError):
+                prevol_stockage(CIBLE, DETAIL, "usb", cible, mauvais)
+        with self.assertRaises(ValueError):
+            prevol_stockage(CIBLE, DETAIL, "usb", cible, {"state": "done", "data": {}})
+        envoyer = AsyncMock(side_effect=TimeoutError)
+        self.assertEqual(await envoyer_lancement_stockage(envoyer, 12, "usb", cible, plan["correspondances"]), "incertaine")
+        envoyer.assert_awaited_once()
+        corps = envoyer.await_args.args[0]
+        self.assertEqual(corps["data"]["filetype"], 2)
+        self.assertEqual(corps["data"]["filepath"], "/Projets")
+        self.assertEqual(corps["data"]["filename"], "cube.gcode")
+        with self.assertRaises(ValueError):
+            await envoyer_lancement_stockage(envoyer, 12, "usb", FichierImprimante((), "cube.gcode.3mf", 10, 20), [])
+
     def test_prevol_lie_les_identites_et_la_correspondance_ace(self):
         plan = prevol(CIBLE, DETAIL, FICHIER, GCODE)
         self.assertEqual(plan["bobines"], ["ACE 2 · emplacement 1 · PLA", "ACE 2 · emplacement 3 · PETG"])

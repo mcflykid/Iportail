@@ -1,5 +1,6 @@
 """Constantes de protocole et messages serveur reconnus par le client."""
 import re
+from anycubic.vendor_config import secret_client
 
 BASE_DOMAIN = "cloud-universe.anycubic.com"
 APP_REDIRECT_URI = "anycubic-i18n://cloud.anycubic.com:8088"
@@ -31,7 +32,7 @@ AC_KNOWN_AID = 'f9b3528877c94d5c9c5af32245db46ef'
 AC_KNOWN_VID_WEB = '1.0.0'
 AC_KNOWN_VID_APP = '1.4.8'
 AC_KNOWN_VID_SLICER_NEXT = 'V3.0.0'
-AC_KNOWN_SEC = __import__('os').environ.get('ANYCUBIC_APP_SECRET', '')
+AC_KNOWN_SEC = secret_client()
 
 MAX_PROJECT_LIST_RESULTS = 2000
 MAX_PROJECT_IMAGE_SEARCH_COUNT = 200

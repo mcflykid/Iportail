@@ -1,15 +1,19 @@
-/* App Serveur d’iPortail : accent bleu-vert « console », hiérarchie état → indicateurs → détails.
+/* App Serveur d’iPortail : identité « ardoise » (étude iportail-7, fiche 12) sur le socle iOS.
+   Hiérarchie état → ce qui tourne (processeur, mémoire, réception, émission) → détails.
    Rubriques en contrôle segmenté, tuiles cliquables vers le détail ; thèmes via body.sombre ; tailles par requêtes de conteneur. */
 .serveur-fenetre {
-  --sv-fond: #eef2f3;
-  --sv-surface: #fff;
-  --sv-texte: #0f1a1d;
-  --sv-secondaire: #526166;
-  --sv-filet: #d3dcde;
-  --sv-relief: #e3eaec;
-  --sv-accent: #00697a;
-  --sv-bouton: #00788c;
-  --sv-bouton-texte: #fff;
+  --sv-fond: var(--fond-app);
+  --sv-surface: var(--surface);
+  --sv-texte: var(--texte-principal);
+  --sv-secondaire: var(--texte-secondaire);
+  --sv-filet: var(--filet-couleur);
+  --sv-relief: var(--remplissage);
+  --sv-accent: #435b68;
+  --sv-bouton: #435b68;
+  --sv-bouton-texte: #ffffff;
+  /* L’ardoise devient l’accent du socle dans la fenêtre : focus et cases la suivent. */
+  --accent: var(--sv-accent);
+  --focus: var(--sv-accent);
   --sv-ok: #19703f;
   --sv-attention: #8a5200;
   --sv-erreur: #b3261e;
@@ -23,30 +27,31 @@
   box-sizing: border-box;
   padding: 0;
   border: 1px solid var(--sv-filet);
-  border-radius: 22px;
+  border-radius: var(--rayon-fenetre);
   overflow: clip;
   background: var(--sv-fond);
   color: var(--sv-texte);
-  font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  font-family: var(--police);
+  box-shadow: var(--ombre-flottante);
   container: serveur / inline-size;
 }
 body.sombre .serveur-fenetre {
-  --sv-fond: #0c1214;
-  --sv-surface: #172024;
-  --sv-texte: #eef5f6;
-  --sv-secondaire: #9fb0b5;
-  --sv-filet: #26343a;
-  --sv-relief: #1f2b30;
-  --sv-accent: #5fd3e6;
-  --sv-bouton: #5fd3e6;
-  --sv-bouton-texte: #042329;
+  /* Fenêtre élevée, comme les autres apps en sombre. */
+  --sv-fond: #1c1c1e;
+  --sv-surface: #2c2c2e;
+  --sv-relief: #3a3a3c;
+  --sv-accent: #abd0e0;
+  --sv-bouton: #abd0e0;
+  --sv-bouton-texte: #14232b;
+  --accent: var(--sv-accent);
+  --focus: var(--sv-accent);
   --sv-ok: #6fd79b;
   --sv-attention: #ffc766;
   --sv-erreur: #ff9a93;
   color-scheme: dark;
 }
 .serveur-fenetre[open] { display: flex; flex-direction: column; }
-.serveur-fenetre::backdrop { background: #07101466; }
+.serveur-fenetre::backdrop { background: var(--voile); }
 .serveur-fenetre [hidden] { display: none !important; }
 .serveur-fenetre :focus-visible { outline: 3px solid var(--sv-accent); outline-offset: 2px; border-radius: 10px; }
 body .serveur-fenetre.fenetre-portail :is(h1, h2, main)[tabindex="-1"]:focus-visible { outline: none !important; box-shadow: none !important; }
@@ -54,7 +59,7 @@ body .serveur-fenetre.fenetre-portail :is(h1, h2, main)[tabindex="-1"]:focus-vis
 .srv-icone { inline-size: 22px; block-size: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
 /* Barre : retour interne à gauche, titre centré, actualisation à droite. Aucune croix : on quitte par la barre d’accueil. */
-.srv-barre { flex: none; display: grid; grid-template-columns: minmax(44px, 1fr) auto minmax(44px, 1fr); align-items: center; min-block-size: 56px; padding-inline: 8px; border-bottom: 1px solid var(--sv-filet); }
+.srv-barre { flex: none; display: grid; grid-template-columns: minmax(44px, 1fr) auto minmax(44px, 1fr); align-items: center; min-block-size: var(--entete-app); padding-inline: 8px; border-bottom: 1px solid var(--sv-filet); }
 .srv-titre { grid-column: 2; margin: 0; font-size: 17px; font-weight: 650; text-align: center; outline: none; }
 .srv-retour, .srv-actualiser { min-block-size: 44px; min-inline-size: 44px; padding: 0 10px; display: inline-flex; align-items: center; justify-content: center; gap: 2px; border: 0; border-radius: 12px; background: transparent; color: var(--sv-accent); font: inherit; font-size: 17px; cursor: pointer; }
 .srv-retour { grid-column: 1; justify-self: start; }
@@ -74,14 +79,15 @@ body .serveur-fenetre.fenetre-portail :is(h1, h2, main)[tabindex="-1"]:focus-vis
 .srv-zone { display: grid; gap: 16px; align-content: start; }
 
 /* Synthèse de l’état */
-.srv-synthese { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 18px; border-radius: 22px; color: #eafcff; background: linear-gradient(150deg, #03323a, #045160 65%, #033a45); box-shadow: 0 10px 28px -14px #02191e; }
-.srv-synthese[data-ton="inconnu"] { background: linear-gradient(150deg, #2b3438, #3d484d 65%, #2b3438); }
-.srv-synthese[data-ton="attention"] { background: linear-gradient(150deg, #4a3205, #6b4707 65%, #4a3205); }
-.srv-synthese[data-ton="erreur"] { background: linear-gradient(150deg, #5a0f0c, #7d1a15 65%, #4e0d0a); }
+.srv-synthese { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 18px; border-radius: var(--rayon-groupe); color: #ffffff; background: #34474f; box-shadow: var(--ombre-carte); }
+/* Aplat d’ardoise : la couleur du bandeau vient de l’état seul, le texte reste blanc et lisible. */
+.srv-synthese[data-ton="inconnu"] { background: #4a5257; }
+.srv-synthese[data-ton="attention"] { background: #6b4707; }
+.srv-synthese[data-ton="erreur"] { background: #7d1a15; }
 .srv-synthese-icone { inline-size: 56px; block-size: 56px; display: grid; place-items: center; border-radius: 16px; background: #ffffff1f; }
 .srv-synthese-icone .srv-icone { inline-size: 30px; block-size: 30px; }
 .srv-synthese h2 { margin: 0 0 4px; font-size: 24px; letter-spacing: -.02em; outline: none; }
-.srv-synthese p, .srv-causes { margin: 0; color: #d6eef2; font-size: 14px; }
+.srv-synthese p, .srv-causes { margin: 0; color: #e8eef1; font-size: 14px; }
 .srv-causes { padding: 0; list-style: none; display: grid; gap: 2px; }
 .srv-cause { min-block-size: 32px; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; text-align: start; cursor: pointer; }
 .srv-demo { padding: 4px 10px; border-radius: 99px; background: #ffffff26; font-size: 12px; font-weight: 700; }
@@ -138,6 +144,10 @@ body .serveur-fenetre.fenetre-portail :is(h1, h2, main)[tabindex="-1"]:focus-vis
   .srv-zone:has(.srv-tuiles) .srv-tuiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .srv-zone .srv-groupe .srv-tuiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+/* Largeur intermédiaire : l'activité forme un carré 2 × 2 et l'annexe reprend les mêmes pistes, bords alignés. */
+@container serveur (min-width: 441px) and (max-width: 759px) {
+  .srv-activite, .srv-annexe { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @container serveur (max-width: 440px) {
   .srv-synthese { grid-template-columns: auto minmax(0, 1fr); padding: 14px; }
   .srv-demo { grid-column: 1 / -1; justify-self: start; }
@@ -184,3 +194,41 @@ body .serveur-fenetre.fenetre-portail :is(h1, h2, main)[tabindex="-1"]:focus-vis
 .srv-trace-capteur .stats-trace { block-size: clamp(8rem, 27vw, 18rem); }
 .srv-reperes-capteur { display: flex; justify-content: space-between; gap: var(--espace-2); }
 .srv-resume-capteur, .srv-reperes-capteur { margin: 0; color: var(--sv-secondaire); font-size: .875rem; }
+
+.srv-volume-tete strong { min-inline-size: 0; overflow-wrap: anywhere; }
+.srv-disque strong { overflow-wrap: anywhere; }
+.srv-info dt small { display: block; font-weight: 400; }
+
+@container serveur (min-width: 640px) {
+  .srv-corps { padding-block-start: 10px; padding-block-end: 44px; }
+  .srv-zone { gap: 12px 16px; }
+  .srv-zone[data-rubrique="systeme"],
+  .srv-zone[data-rubrique="materiel"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .srv-groupe { align-content: start; gap: 6px; min-inline-size: 0; }
+  .srv-groupe[aria-labelledby="srv-sys-charge"],
+  .srv-groupe[aria-labelledby="srv-mat-capteurs"] { grid-column: 1 / -1; }
+  .srv-zone[data-rubrique="stockage"] .srv-liste { grid-template-columns: repeat(auto-fit, minmax(min(100%, 11.5rem), 1fr)); gap: 6px; }
+  .srv-zone[data-rubrique="stockage"] .srv-info { padding: 8px 12px; }
+  .srv-volume { gap: 4px; padding: 7px 10px; }
+  .srv-volume-tete { gap: 6px; }
+  .srv-disque { grid-template-columns: auto minmax(0, 1fr) auto; gap: 3px 6px; padding: 6px 10px; }
+  .srv-disque > div { grid-column: 2 / -1; }
+  .srv-disque-temp { grid-area: 2 / 3; font-size: .8125rem; text-align: end; max-inline-size: 9ch; overflow-wrap: anywhere; }
+  .srv-disque .srv-pastille { grid-area: 2 / 1 / 3 / 3; justify-self: start; padding: 2px 6px; font-size: .8125rem; white-space: normal; }
+  .srv-zone[data-rubrique="materiel"] .srv-infos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .srv-zone[data-rubrique="materiel"] .srv-info { gap: 4px 8px; padding: 5px 9px; border-block-start: 0; font-size: .875rem; }
+  .srv-zone[data-rubrique="materiel"] .srv-info:nth-child(n+3) { border-block-start: 1px solid var(--sv-filet); }
+  .srv-zone[data-rubrique="materiel"] .srv-info:nth-child(even) { border-inline-start: 1px solid var(--sv-filet); }
+  .srv-inventaire-long { max-block-size: min(27dvh, 12rem); overflow: auto; overscroll-behavior: contain; }
+  .srv-trace-capteur .stats-trace { block-size: clamp(7rem, 16dvh, 12rem); }
+}
+
+@container serveur (min-width: 880px) {
+  .srv-zone:has(> [aria-labelledby="srv-mat-capteurs"]) { grid-template-columns: minmax(0, 3fr) minmax(0, 4fr); }
+  .srv-zone:has(> [aria-labelledby="srv-mat-capteurs"]) > .srv-groupe { grid-column: 2; }
+  .srv-zone > .srv-groupe[aria-labelledby="srv-mat-capteurs"] {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+  }
+  .srv-trace-capteur .stats-trace { block-size: clamp(9rem, 24dvh, 14rem); }
+}

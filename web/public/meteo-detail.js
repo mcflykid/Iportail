@@ -52,7 +52,8 @@ export function ouvrirDetailMeteo(m, { iconeMeteo, libelle, ciel, depuis }) {
 
   // ----- Prévisions horaires (24 h) -----
   const heures = (m.prochaines && m.prochaines.length ? m.prochaines : m.heures) || [];
-  // Pas de défilement : on affiche autant d'heures que la largeur en permet (colonnes d'au moins 46 px), recalculé si la fenêtre change.
+  // Pas de défilement ni de page : toutes les heures sont visibles d'un coup. Elles se répartissent en rangées égales
+  // (colonnes d'au moins 42 px), une seule rangée quand la largeur le permet ; recalculé si la fenêtre change.
   const colonne = (h, i) => el('div', { classe: 'md-heure' },
     el('span', { classe: 'md-h', texte: i === 0 ? 'Maint.' : String(h.h).padStart(2, '0') + ' h' }),
     el('div', { classe: 'md-ico' }, iconeMeteo(h.code, h.h >= 7 && h.h < 20)),
@@ -60,8 +61,10 @@ export function ouvrirDetailMeteo(m, { iconeMeteo, libelle, ciel, depuis }) {
     el('b', { texte: enTemperature(h.temperature) + '°' }));
   const bandeau = el('div', { classe: 'md-heures' });
   const dessinerHeures = () => {
-    const place = Math.max(4, Math.min(heures.length, Math.floor((bandeau.clientWidth || 520) / 46)));
-    bandeau.replaceChildren(...heures.slice(0, place).map(colonne));
+    const parRangee = Math.max(4, Math.floor((bandeau.clientWidth || 520) / 42));
+    const rangees = Math.max(1, Math.ceil(heures.length / parRangee));
+    bandeau.style.setProperty('--colonnes', String(Math.max(1, Math.ceil(heures.length / rangees))));
+    if (bandeau.childElementCount !== heures.length) bandeau.replaceChildren(...heures.map(colonne));
   };
 
   // ----- Sept jours : une ligne par jour, barre entre le minimum et le maximum de la semaine -----

@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { cpSync, existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { fichiersTests } from '../outils/decouvrir-tests.mjs';
 
 const racineDepot = new URL('../', import.meta.url);
@@ -55,6 +56,22 @@ function verifierMatrice(racine, referencesAttendues, desactives = '') {
 
 test('la matrice conserve les compétences, les manifestes et les fichiers de test découverts', () => {
   verifierMatrice(racineDepot, attendues, process.env.MODULES_DESACTIVES);
+});
+
+test('la sélection par défaut de l’image intégrale conserve toutes les compétences de la matrice', t => {
+  const dockerfile = lire(racineDepot, 'Dockerfile');
+  const options = ['AVEC_APPLETV', 'AVEC_ATELIER3D', 'AVEC_PLAYSTATION'].map(nom =>
+    new RegExp('^ARG ' + nom + '=(.*)$', 'm').exec(dockerfile)?.[1]);
+  assert.deepEqual(options, ['1', '1', '1']);
+
+  const dossier = mkdtempSync(join(tmpdir(), 'iportail-matrice-image-'));
+  t.after(() => rmSync(dossier, { recursive: true, force: true }));
+  for (const chemin of ['modules', 'distribution', 'test', 'docs/matrice-competences.md']) {
+    cpSync(new URL(chemin, racineDepot), join(dossier, chemin), { recursive: true });
+  }
+  const selection = fileURLToPath(new URL('outils/selectionner-modules-image.sh', racineDepot));
+  execFileSync('sh', [selection, ...options], { cwd: join(dossier, 'modules') });
+  verifierMatrice(pathToFileURL(dossier + '/'), attendues);
 });
 
 test('la matrice tolère un module absent seulement si son omission est déclarée', t => {

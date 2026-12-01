@@ -1,8 +1,9 @@
 import { equiperFenetre, fermerFenetreReduite, lireOuvertureApps, restaurerFenetre } from '/app/fenetres.js';
 import { contexteApp } from '/app/contexte-app.js';
 // Fenêtre Maison : lumières, aperçu protégé de la caméra et appareils du foyer.
-import { el, svg, jsonGet } from '/app/dom.js';
+import { el, iconeMono, svg, jsonGet } from '/app/dom.js';
 import { api, lireCsrf } from '/app/connexion.js';
+import { moduleDisponible } from '/app/modules-apps.js';
 import { curseurLumiere as curseur, temperatureLumiere } from '/app/curseur-lumiere.js';
 import { FILTRES_ACTIVITE, jourActiviteMaison, ouvrirHistoriqueMaison, rendreActiviteMaison } from './maison-activite.js';
 import { chargerFeuilleMaison, creerFeuilleLampe, installerAppuiLong } from '/app/maison-lampe.js';
@@ -550,30 +551,115 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
     }, force);
   }
 
+  const panneauCameras = panneaux.get('Caméras');
+  const filtresCameras = el('nav', { classe: 'maison-pastilles maison-filtres-cameras', 'aria-label': 'Pièces des caméras' });
+  const grilleCameras = el('section', { classe: 'maison-camera', 'aria-label': 'Caméras' });
+  const statutCameras = vide('Chargement…');
+  const cameras = new Map();
+  const cleImprimante = Symbol('caméra de l’imprimante');
+  let filtreCamera = null, cameraImprimante, chargementCameraImprimante, imprimanteCamera, chargerEtatImprimante;
+  const atelierAccessible = () => !exemple && autorise() && moduleDisponible('atelier3d') &&
+    Boolean(lireCsrf() && lireCsrf() !== 'essai');
+
+  function rafraichirFiltresCameras() {
+    if (filtreCamera !== null && !cameras.has(filtreCamera)) filtreCamera = null;
+    function filtrer(id) {
+      filtreCamera = id;
+      for (const [cle, { tuile }] of cameras) tuile.hidden = id !== null && id !== cle;
+    }
+    navigation(filtresCameras, [[null, 'Toutes les caméras'], ...[...cameras].map(([id, { nom }]) => [id, nom])],
+      filtreCamera, filtrer);
+    filtresCameras.hidden = !cameras.size;
+    statutCameras.hidden = Boolean(cameras.size);
+    filtrer(filtreCamera);
+  }
+
+  function actualiserCameraImprimante() {
+    if (!atelierAccessible()) {
+      if (!cameraImprimante) return;
+      cameraImprimante.detruire();
+      cameraImprimante = null;
+      imprimanteCamera = null;
+      chargerEtatImprimante = null;
+      lectures.delete('camera-imprimante');
+      cameras.get(cleImprimante).tuile.remove();
+      cameras.delete(cleImprimante);
+      rafraichirFiltresCameras();
+      return;
+    }
+    if (actif !== 'Caméras') return;
+    if (!cameraImprimante) {
+      chargementCameraImprimante ??= import('/app/modules/atelier3d/visionneuse-camera.js').then(({ creerVisionneuseCamera }) => {
+        if (controle.signal.aborted || !atelierAccessible()) return;
+        const nom = 'Imprimante 3D';
+        const etat = el('strong', { texte: 'Vérification de l’état…' });
+        const aide = el('small', { texte: 'Ouvrir le direct' });
+        const bouton = el('button', { type: 'button', classe: 'camera-voile', disabled: true,
+          'aria-label': nom + ' : ouvrir le direct', 'aria-haspopup': 'dialog',
+          onclick: () => cameraImprimante.ouvrir(imprimanteCamera, bouton) }, etat, aide);
+        const tuile = el('article', { classe: 'carte prive-carte camera maison-camera-imprimante' },
+          el('header', {}, el('h3', {}, iconeMono('camera'), el('span', { texte: nom }))),
+          el('div', { classe: 'camera-cadre' }, bouton));
+        const camera = cameraImprimante = creerVisionneuseCamera({
+          autorise: (id) => Boolean(id && id === imprimanteCamera && actif === 'Caméras' && dialogue.open &&
+            !controle.signal.aborted && atelierAccessible()),
+        });
+        cameraImprimante.dialogue.addEventListener('close', reafficherTrait);
+        feuilles.append(cameraImprimante.dialogue);
+        cameras.set(cleImprimante, { nom, tuile });
+        const chambre = cameras.get('chambre');
+        if (chambre) chambre.tuile.after(tuile);
+        else grilleCameras.append(tuile);
+        rafraichirFiltresCameras();
+        function afficherEtat(d) {
+          if (cameraImprimante !== camera) return;
+          imprimanteCamera = d?.camera_disponible === true && typeof d.imprimante === 'string' &&
+            /^[a-f0-9]{32}$/.test(d.imprimante) ? d.imprimante : null;
+          etat.textContent = imprimanteCamera ? 'Caméra disponible' : 'Caméra indisponible';
+          aide.hidden = !imprimanteCamera;
+          bouton.disabled = !imprimanteCamera;
+          camera.actualiser(imprimanteCamera);
+        }
+        chargerEtatImprimante = () => lire('camera-imprimante', 'atelier3d/etat', 15_000, afficherEtat, () => afficherEtat(null));
+        actualiserCameraImprimante();
+      }).catch(() => {}).finally(() => { chargementCameraImprimante = null; });
+      return;
+    }
+    chargerEtatImprimante?.();
+  }
+
+  addEventListener('modules-actifs', actualiserCameraImprimante, { signal: controle.signal });
+  controle.signal.addEventListener('abort', () => cameraImprimante?.detruire(), { once: true });
+
   function afficherCameras() {
-    const panneau = panneaux.get('Caméras');
-    if (!panneau.childElementCount) panneau.append(vide('Chargement…'));
-    lire('cameras', 'camera/liste', Infinity, ({ cameras }) => {
-      if (!cameras.length) { panneau.replaceChildren(vide('Aucune caméra disponible.')); return; }
-      const nom = (c) => c.slice(0, 1).toUpperCase() + c.slice(1).replaceAll('_', ' ');
-      const nav = el('nav', { classe: 'maison-pastilles maison-filtres-cameras', 'aria-label': 'Pièces des caméras' });
-      const surFermeture = () => {
-        reafficherTrait();
-        const releve = lectures.get('activite');
-        if (releve) releve.date = -Infinity;
-      };
-      const tuiles = new Map(cameras.map((camera) => [camera,
-        cameraWidget({ config: { camera }, label: nom(camera) }, { rafraichir: false, signal: controle.signal, surFermeture })]));
-      navigation(nav, [[null, 'Toutes les caméras'], ...cameras.map((c) => [c, nom(c)])], null, (id) => {
-        for (const [camera, tuile] of tuiles) tuile.hidden = id !== null && id !== camera;
-      });
-      panneau.replaceChildren(nav, el('section', { classe: 'maison-camera', 'aria-label': 'Caméras' }, [...tuiles.values()]));
-    }, () => panneau.replaceChildren(vide('Caméras indisponibles.')));
+    if (!panneauCameras.childElementCount) panneauCameras.append(filtresCameras, grilleCameras, statutCameras);
+    rafraichirFiltresCameras();
+    lire('cameras', 'camera/liste', Infinity, (d) => {
+      for (const id of d.cameras) {
+        const nom = id.slice(0, 1).toUpperCase() + id.slice(1).replaceAll('_', ' ');
+        const tuile = cameraWidget({ config: { camera: id }, label: nom }, { rafraichir: false, signal: controle.signal,
+          surFermeture() {
+            reafficherTrait();
+            const releve = lectures.get('activite');
+            if (releve) releve.date = -Infinity;
+          } });
+        grilleCameras.append(tuile);
+        cameras.set(id, { nom, tuile });
+        if (id === 'chambre' && cameras.has(cleImprimante)) tuile.after(cameras.get(cleImprimante).tuile);
+      }
+      statutCameras.textContent = 'Aucune caméra disponible.';
+      rafraichirFiltresCameras();
+    }, () => { statutCameras.textContent = 'Caméras indisponibles.'; });
   }
 
   const filtresActivite = el('nav', { classe: 'maison-pastilles', 'aria-label': 'Filtrer l’activité' });
   const journalActivite = el('div', { classe: 'maison-activite-journal' });
-  let evenements, signatureActivite, filtreActivite = 'tout', appleTvPresente = false;
+  let evenements, signatureActivite, filtreActivite = 'tout', pageActivite = 0, appleTvPresente = false;
+  const plusRecent = el('button', { type: 'button', texte: 'Plus récent', onclick: () => afficherPageActivite(pageActivite - 1) });
+  const plusAncien = el('button', { type: 'button', texte: 'Plus ancien', onclick: () => afficherPageActivite(pageActivite + 1) });
+  const numeroPageActivite = el('span', { role: 'status' });
+  const paginationActivite = el('nav', { classe: 'maison-pagination-activite', 'aria-label': 'Pages de l’activité', hidden: true },
+    plusRecent, numeroPageActivite, plusAncien);
   const resumeTv = el('p', { classe: 'maison-appletv-etat' });
   const sectionTv = el('section', { classe: 'maison-appletv', hidden: true },
     el('h2', { texte: 'Apple TV' }), resumeTv);
@@ -595,6 +681,21 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
     });
   }
 
+  function afficherPageActivite(index = pageActivite) {
+    const focus = document.activeElement;
+    const { page, pages } = rendreActiviteMaison(journalActivite, evenements, filtreActivite, { page: index });
+    pageActivite = page;
+    paginationActivite.hidden = pages < 2;
+    numeroPageActivite.textContent = pages > 1 ? `Page ${page + 1} sur ${pages}` : '';
+    plusRecent.disabled = page === 0;
+    plusAncien.disabled = page + 1 >= pages;
+    if (paginationActivite.contains(focus)) {
+      if (paginationActivite.hidden) boutons.get('Activité').focus({ preventScroll: true });
+      else if (focus === plusRecent && plusRecent.disabled) plusAncien.focus({ preventScroll: true });
+      else if (focus === plusAncien && plusAncien.disabled) plusRecent.focus({ preventScroll: true });
+    }
+  }
+
   function afficherActivite() {
     const panneau = panneaux.get('Activité');
     panneau.classList.add('maison-panneau-activite');
@@ -602,10 +703,10 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
       navigation(filtresActivite, FILTRES_ACTIVITE, filtreActivite, (id) => {
         filtreActivite = id;
         if (!exemple) void actualiserAppleTv();
-        if (evenements) rendreActiviteMaison(journalActivite, evenements, filtreActivite);
+        if (evenements) afficherPageActivite(0);
       });
-      panneau.append(filtresActivite, sectionTv, journalActivite);
-      if (exemple) { evenements = []; rendreActiviteMaison(journalActivite, evenements, filtreActivite); }
+      panneau.append(filtresActivite, sectionTv, journalActivite, paginationActivite);
+      if (exemple) { evenements = []; afficherPageActivite(0); }
       else journalActivite.append(vide('Chargement de l’activité…'));
     }
     if (exemple) return;
@@ -615,7 +716,7 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
       if (signature === signatureActivite) return;
       signatureActivite = signature;
       evenements = d.evenements ?? [];
-      rendreActiviteMaison(journalActivite, evenements, filtreActivite);
+      afficherPageActivite();
     }, () => {
       if (!evenements) journalActivite.replaceChildren(vide('Activité indisponible.'));
     });
@@ -645,6 +746,7 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
       void actualiserHistorique();
       void actualiserEnergie();
     } else if (actif === 'Énergie') void actualiserEnergie();
+    else if (actif === 'Caméras') actualiserCameraImprimante();
     else if (actif === 'Activité') void afficherActivite();
     else if (actif === 'Appareils') void afficherAppareils();
   }
@@ -656,6 +758,7 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
 
   function afficherVue(nom) {
     if (actif === nom) return;
+    if (actif === 'Caméras') cameraImprimante?.fermer();
     // Remettre le défilement à zéro avant le changement évite de forcer le calcul de la nouvelle vue.
     if (actif) { contenu.scrollTop = 0; message(''); }
     actif = nom;

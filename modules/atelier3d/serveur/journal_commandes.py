@@ -10,9 +10,12 @@ from atelier.dossiers import lire_fichier_prive, ouvrir_dossier_prive, remplacer
 
 _FICHIER = "commandes.json"
 _OCTETS_MAX = 65_536
-_ACTIONS = {"pause", "reprise", "arreter", "lancer", "secher", "arreter-sechage", "charger", "decharger",
+_ACTIONS = {"pause", "reprise", "arreter", "lancer", "lancer-interne", "lancer-usb", "reimprimer",
+            "lancer-file-attente",
+            "secher", "arreter-sechage", "charger", "decharger",
             "activer-relais", "desactiver-relais", "modifier-bobine",
-            "renommer-fichier", "deplacer-fichier", "supprimer-fichier"}
+            "renommer-fichier", "deplacer-fichier", "supprimer-fichier", "supprimer-fichier-imprimante",
+            "ouvrir-camera", "fermer-camera"}
 _RESULTATS = {"en_cours", "acceptee", "rejetee", "incertaine"}
 _IDENTIFIANT = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")
 

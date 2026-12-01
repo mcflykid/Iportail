@@ -26,9 +26,7 @@ from atelier.dossiers import donnees
 
 # Le client historique initialise le profil de signature lors de son import.
 try:
-    load_vendor_config()
-    PROFIL = ("profil_disponible" if os.environ.get("ANYCUBIC_APP_SECRET")
-              else "materiel_client_absent")
+    PROFIL = "profil_disponible" if load_vendor_config() else "materiel_client_absent"
 except (OSError, ValueError, TypeError, AttributeError):
     PROFIL = "profil_invalide"
 
@@ -48,12 +46,16 @@ from anycubic_cloud_api.helpers.helpers import (
 from anycubic_cloud_api.models.auth import AnycubicAuthMode
 from apercu_impression import telecharger_apercu, url_apercu
 from archives_thermiques import ArchivesThermiques
+from camera_agora import CameraAgora
 from consultation_fichiers import LIMITE_OCTETS, origine_stockage, ouvrir_telechargement, url_telechargement
 from emplacement_ace import prevol_emplacement, profil_admis
 from etat_impression import PHASES_ACTIVES, TERMINAUX
 from envoi_fichier_cloud import MAX_OCTETS, deposer, envoyer_octets, fichier_prive, nom_gcode, recevoir
 from fiches_filament import FABRICANT, ID as ID_FICHE_FILAMENT, TAILLE_REQUETE, FichesFilament
-from fichiers_cloud import BibliothequeCloud, entier
+from fichiers_cloud import BibliothequeCloud, CatalogueCloud, entier, parametres_page
+from fichiers_imprimante import (SOURCES as SOURCES_IMPRIMANTE, TAILLE_RAPPORT_APERCU, CatalogueImprimante,
+                                RapportsFichiers, decoder_apercu, format_lancement_stockage, ordre_fichier, segment_admis)
+from file_attente import ACTIONS_FILE_ATTENTE, FileAttente
 from filament_ace import ORDRES_FILAMENT, OperationFilament, emplacement_admis, prevol_filament
 from gestion_fichiers_cloud import GestionFichiers
 from impressions import (
@@ -61,17 +63,23 @@ from impressions import (
     historique, identifiant_tache,
 )
 from journal_commandes import JournalCommandes
-from lancement_cloud import prevol
+from lancement_cloud import prevol, prevol_stockage
 from parc import ParcMachines
-from pilotage import (PHASES_PILOTABLES, identifiant, lire_details, lire_fiche_cloud, lire_stockage,
-                      modifier_stockage, transmettre_commande, transmettre_emplacement, transmettre_filament, transmettre_lancement, transmettre_relais,
-                      transmettre_sechage)
+from pilotage import (FICHIERS_DOSSIER_CLOUD, PHASES_PILOTABLES, identifiant, lire_details, lire_fiche_cloud, lire_stockage,
+                      modifier_stockage, transmettre_camera, transmettre_commande, transmettre_emplacement,
+                      transmettre_filament, transmettre_lancement, transmettre_lancement_stockage,
+                      transmettre_relais, transmettre_sechage,
+                      transmettre_stockage_imprimante)
+from prevol_machine import verifier_machine_au_repos
 from releves import MODELES_KOBRA, Releves, date, chiffre, objet
 from relais_ace import ETATS_AVANT_RELAIS, prevol_relais
 from sechage_ace import ETATS_AVANT_SECHAGE, prevol_sechage
 from tendances import PERIODES, lire_jours
 
 SILENCE_MQTT_S = 300
+LANCEMENTS_STOCKAGE = {"lancer-interne": "interne", "lancer-usb": "usb"}
+LANCEMENT_FILE_ATTENTE = "lancer-file-attente"
+LANCEMENTS_SOURCES = (*LANCEMENTS_STOCKAGE, "reimprimer", LANCEMENT_FILE_ATTENTE)
 
 
 class Compte(AccountAuth):
@@ -130,10 +138,11 @@ def contexte_tls():
 
 
 class Suivi:
-    def __init__(self, session, archives_thermiques=None, fiches_filament=None):
+    def __init__(self, session, archives_thermiques=None, fiches_filament=None, file_attente=None):
         self.session = session
         self.fiches_filament = fiches_filament
         self.archives_thermiques = archives_thermiques
+        self.file_attente = file_attente
         self.verrou_thermique = asyncio.Lock()
         self.lecture_tendances = False
         self.compte = Compte()
@@ -172,14 +181,20 @@ class Suivi:
         self.cache_apercu = None
         self.apercu_en_cours = False
         self.telechargement_en_cours = False
+        self.camera = None
         self.envoi_cloud_en_cours = False
         self.gestion_fichiers = GestionFichiers()
         self.modification_cloud_en_cours = False
         self.derniere_modification_cloud = float("-inf")
         self.envois_cloud = {}
         self.cle_filament = secrets.token_bytes(32)
+        self.rapports_fichiers = RapportsFichiers()
+        self.catalogue_imprimante = CatalogueImprimante(secrets.token_bytes(32))
+        self.tickets_stockage = {}
+        self.derniere_suppression_imprimante = float("-inf")
 
     def recevoir_mqtt(self, rapport, instant):
+        self.rapports_fichiers.recevoir(self.mqtt, rapport)
         avant = self.releves.numero_releve
         self.releves.mqtt(rapport)
         if (rapport.get("type") == "status" and rapport.get("action") == "workReport"
@@ -252,11 +267,18 @@ class Suivi:
         self.dernier_mqtt = self.dernier_mqtt_le = self.impression_depuis = None
         self.travail_mqtt = None
         self.etat_pilotage = None
+        self.reinitialiser_stockage_imprimante()
+
+    def reinitialiser_stockage_imprimante(self):
+        self.rapports_fichiers.couper()
+        self.catalogue_imprimante = CatalogueImprimante(secrets.token_bytes(32))
+        self.tickets_stockage.clear()
 
     async def arreter_mqtt(self, etat="non_tente"):
         client, self.mqtt = self.mqtt, None
         self.mqtt_etat = etat
         self.abonnement_mqtt = None
+        self.reinitialiser_stockage_imprimante()
         if client:
             client.disconnect()
             await asyncio.to_thread(client.loop_stop)
@@ -278,6 +300,8 @@ class Suivi:
             if client is self.mqtt:
                 self.mqtt_etat = valeur
                 self.abonnement_mqtt = time.monotonic() if valeur == "mqtt_connecte" else None
+                if valeur != "mqtt_connecte":
+                    self.reinitialiser_stockage_imprimante()
 
         def refuser(client):
             if client is self.mqtt:
@@ -308,13 +332,18 @@ class Suivi:
 
         def message(client, _, rapport):
             # Un message retenu par le broker peut précéder la connexion de plusieurs jours.
-            if rapport.retain or len(rapport.payload) > 128 * 1024:
+            grand = len(rapport.payload) > 128 * 1024
+            attente = self.rapports_fichiers.attente
+            if rapport.retain or (grand and (
+                    len(rapport.payload) > TAILLE_RAPPORT_APERCU or attente is None
+                    or attente.connexion is not client or attente.action != "fileDetails")):
                 return
             try:
                 contenu = json.loads(rapport.payload)
             except (ValueError, UnicodeError, RecursionError):
                 return
-            if isinstance(contenu, dict):
+            if isinstance(contenu, dict) and (not grand or (
+                    contenu.get("type") == "file" and contenu.get("action") == "fileDetails")):
                 boucle.call_soon_threadsafe(arrivee, client, contenu)
 
         try:
@@ -362,12 +391,16 @@ class Suivi:
     async def lecture_cloud(self):
         jeton = await self.token()
         if not jeton:
+            if self.camera:
+                await self.camera.fermer_courante()
             self.parc = ParcMachines()
             self.etat = "compte_absent"
             await self.arreter_mqtt()
             return
         client = self.client
         if client is None or self.jeton != jeton:
+            if self.camera:
+                await self.camera.fermer_courante()
             client = Client(self.session, self.session.cookie_jar,
                             auth_mode=AnycubicAuthMode.SLICER, auth_token=jeton,
                             refresh_access=self.renouveler)
@@ -399,6 +432,8 @@ class Suivi:
         if self.selection not in self.imprimantes:
             self.selection = next(iter(self.imprimantes)) if len(self.imprimantes) == 1 else None
         if self.selection is None:
+            if self.camera:
+                await self.camera.fermer_courante()
             self.etat = ("kobra_ambigue" if self.imprimantes else
                          "catalogue_indisponible" if kobras else "kobra_introuvable")
             await self.archiver_temperatures()
@@ -411,6 +446,8 @@ class Suivi:
         entree = self.imprimantes[self.selection]
         cible = (chiffre(entree["id"]), entree.get("key"))
         if cible != self.cible:
+            if self.camera:
+                await self.camera.fermer_courante()
             await self.arreter_mqtt()
             await self.archiver_temperatures()
             self.cible = cible
@@ -482,6 +519,7 @@ class Suivi:
                     "imprimantes": [{"id": ref, "nom": "Kobra S1" + (f" · {i}" if len(self.imprimantes) > 1 else "")}
                                     for i, ref in enumerate(self.imprimantes, 1)] if catalogue_actif else [],
                     "imprimante": self.selection if catalogue_actif else None,
+                    "camera_disponible": self.cible_en_ligne() is not None,
                     "parc": parc,
                     "relecture_s": max(0, round(self.prochaine - time.monotonic())),
                     "filament_ace": operation.public(time.monotonic()) if operation and catalogue_actif else None,
@@ -526,6 +564,35 @@ class Suivi:
     def entetes_pilotage(self):
         return {**self.client._web_headers(),
                 **self.client.anycubic_auth.get_auth_headers(with_token=True)}
+
+    def cible_en_ligne(self):
+        if (self.client is not None and self.cible and self.etat == "disponible"
+                and self.selection in self.imprimantes and identifiant(self.cible[0])
+                and chiffre(self.imprimantes[self.selection].get("device_status")) == 1):
+            return self.cible[0]
+        return None
+
+    async def ouvrir_camera(self, session, lecteur, reference):
+        async with self.lock:
+            cible = self.cible_en_ligne()
+            if cible is None or self.selection != reference:
+                return "indisponible", None
+            client = self.client
+            revision = client.revision
+            budget = client._cloud_request_budget
+
+            async def envoyer(action):
+                try:
+                    await budget.acquire()
+                    if action == "ouvrir" and (client.revision != revision or cible != self.cible_en_ligne()):
+                        raise ValueError("Cible caméra modifiée")
+                    entetes = {**client._web_headers(), **client.anycubic_auth.get_auth_headers(with_token=True)}
+                    return await transmettre_camera(entetes, action, cible)
+                except AnycubicRateLimited as erreur:
+                    budget.defer(erreur.retry_after)
+                    raise
+
+            return await self.camera.ouvrir(session, lecteur, envoyer)
 
     def tache_active_pilotable(self, action):
         tache = self.releves.tache
@@ -625,6 +692,7 @@ class Suivi:
         self.fiches_impressions[reference] = {
             "contexte": contexte, "expire": time.monotonic() + 300, "tache": tache,
             "projet": identifiant_tache(ligne.get("id")), "image": url_apercu(ligne),
+            "gcode": identifiant_tache(ligne.get("gcode_id")),
             "ligne": {cle: ligne.get(cle) for cle in CHAMPS_FICHE},
             "cache": None,
         }
@@ -730,6 +798,7 @@ class Suivi:
             contenu = detail_historique(fiche["ligne"], detail if complet else {})
             resultat = {"etat": "disponible", "fiche": {
                 **contenu, "apercu": fiche["image"] is not None, "complet": complet,
+                **({"reimprimable": True} if fiche.get("gcode") and contenu["etat"] in ("terminee", "arretee") else {}),
             }}
             fiche["cache"] = (time.monotonic() + (60 if complet else 10), resultat)
             return resultat
@@ -763,6 +832,170 @@ class Suivi:
         identite, _ = self.bibliotheque_cloud
         return self.bibliotheque_cloud if identite == (self.client, self.client.revision) else None
 
+    async def gerer_file_attente(self, imprimante, action=None, reference=None):
+        async with self.lock:
+            cle = self.cle_thermique() if self.contexte_historique() else None
+            if not self.file_attente or not cle or imprimante != self.selection:
+                raise ValueError("Imprimante indisponible")
+            if action == "ajouter":
+                contexte = self.contexte_fichiers()
+                if contexte is None:
+                    raise ValueError("Catalogue ancien")
+                bibliotheque = contexte[1]
+                fichier = bibliotheque.catalogue.fichier_interne(reference)
+                page = bibliotheque.derniere_page
+                if not fichier or not page or fichier[2] != page[0]:
+                    raise ValueError("Fichier indisponible")
+                file = await asyncio.to_thread(self.file_attente.modifier, cle, action, fichier=fichier, page=page[1])
+            elif action:
+                file = await asyncio.to_thread(self.file_attente.modifier, cle, action, reference)
+            else:
+                file = await asyncio.to_thread(self.file_attente.lire, cle)
+            return {"imprimante": imprimante, "entrees": [
+                {"reference": entree["reference"], "nom": entree["fichier"][3],
+                 **({"a_verifier": True} if entree.get("a_verifier") else {})} for entree in file["entrees"]]}
+
+    def contexte_stockage_imprimante(self):
+        imprimante = self.cible_en_ligne()
+        if imprimante is not None and self.mqtt_etat == "mqtt_connecte" and self.mqtt:
+            return self.client, self.client.revision, self.mqtt, imprimante, self.catalogue_imprimante
+        return None
+
+    async def demander_stockage_imprimante(self, contexte, action, source, dossier, nom=None):
+        client, _, mqtt, imprimante, _ = contexte
+        code, rapport, donnees = ordre_fichier(action, source, dossier, nom)
+
+        async def envoyer():
+            budget = client._cloud_request_budget
+            await budget.acquire()
+            if (contexte != self.contexte_stockage_imprimante()
+                    or (action == "supprimer" and not self.lancement_disponible())):
+                raise ValueError("Imprimante modifiée")
+            try:
+                resultat = objet(await transmettre_stockage_imprimante(self.entetes_pilotage(), {
+                    "order_id": code, "printer_id": imprimante, "project_id": 0, "data": donnees,
+                }))
+            except AnycubicRateLimited as erreur:
+                budget.defer(erreur.retry_after)
+                raise
+            if chiffre(resultat.get("code")) != 1:
+                raise ValueError("Consultation refusée")
+            return objet(resultat.get("data")).get("msgid")
+
+        resultat = await self.rapports_fichiers.demander(mqtt, rapport, envoyer)
+        if contexte != self.contexte_stockage_imprimante():
+            raise ValueError("Imprimante modifiée")
+        return resultat
+
+    async def relever_dossier_imprimante(self, contexte, source, dossier):
+        rapport = await self.demander_stockage_imprimante(contexte, "lire", source, dossier)
+        if rapport.get("state") != "done":
+            raise ValueError("Dossier indisponible")
+        donnees = objet(rapport.get("data"))
+        annonce = donnees.get("path")
+        if annonce is not None and (not isinstance(annonce, str) or annonce.strip("/") != "/".join(dossier)):
+            raise ValueError("Réponse liée à un autre dossier")
+        return donnees.get("records")
+
+    async def lire_stockage_imprimante(self, source, reference):
+        try:
+            async with asyncio.timeout(25), self.lock:
+                contexte = self.contexte_stockage_imprimante()
+                if contexte is None:
+                    return {"etat": "imprimante_indisponible"}
+                catalogue = contexte[-1]
+                dossier = catalogue.dossier(source, reference)
+                if dossier is None:
+                    return {"etat": "dossier_indisponible"}
+                lignes = await self.relever_dossier_imprimante(contexte, source, dossier)
+                entrees = catalogue.projeter(source, dossier, lignes)
+                navigation = [{"reference": catalogue.reference(source, dossier[:n]), "nom": nom}
+                              for n, nom in enumerate(dossier, 1)]
+                return {"etat": "disponible", "navigation": navigation, "entrees": entrees}
+        except (ValueError, AnycubicRateLimited, aiohttp.ClientError, OSError, TimeoutError):
+            return {"etat": "dossier_indisponible"}
+
+    async def lire_apercu_imprimante(self, source, reference):
+        try:
+            async with asyncio.timeout(25), self.lock:
+                contexte = self.contexte_stockage_imprimante()
+                fichier = contexte[-1].fichier(source, reference) if contexte else None
+                if fichier:
+                    return decoder_apercu(await self.demander_stockage_imprimante(
+                        contexte, "apercu", source, fichier.dossier, fichier.nom))
+        except (ValueError, AnycubicRateLimited, aiohttp.ClientError, OSError, TimeoutError):
+            pass
+        return None
+
+    async def preparer_suppression_imprimante(self, session, source, reference):
+        if self.lock.locked():
+            return {}
+        async with self.lock:
+            contexte = self.contexte_stockage_imprimante()
+            fichier = contexte[-1].fichier(source, reference) if contexte else None
+            if not fichier or fichier.octets is None or not self.lancement_disponible():
+                return {}
+            maintenant = time.monotonic()
+            self.tickets_stockage = {cle: ticket for cle, ticket in self.tickets_stockage.items()
+                                    if ticket[0] != session and ticket[1] > maintenant}
+            if len(self.tickets_stockage) >= 64:
+                return {}
+            jeton = secrets.token_hex(16)
+            self.tickets_stockage[jeton] = session, maintenant + 60, contexte, source, reference, fichier
+            return {"jeton": jeton, "fichier": fichier.nom}
+
+    async def supprimer_fichier_imprimante(self, session, jeton, saisie, journal):
+        if self.lock.locked():
+            return "occupee"
+        async with self.lock:
+            ticket = self.tickets_stockage.get(jeton)
+            if not ticket or ticket[0] != session:
+                return "rejetee"
+            _, expiration, contexte, source, reference, fichier = self.tickets_stockage.pop(jeton)
+            if (saisie != "SUPPRIMER" or expiration <= time.monotonic()
+                    or contexte != self.contexte_stockage_imprimante() or not self.lancement_disponible()):
+                return "rejetee"
+            if time.monotonic() - self.derniere_suppression_imprimante < 3:
+                return "occupee"
+            try:
+                async with asyncio.timeout(min(26, expiration - time.monotonic())):
+                    lignes = await self.relever_dossier_imprimante(contexte, source, fichier.dossier)
+                    catalogue = CatalogueImprimante(contexte[-1].cle)
+                    catalogue.projeter(source, fichier.dossier, lignes)
+                    if catalogue.fichier(source, reference) != fichier:
+                        return "rejetee"
+                    verifier_machine_au_repos(*await self.lire_machine_pour_prevol(contexte[-2]))
+            except (ValueError, AnycubicRateLimited, aiohttp.ClientError, OSError, TimeoutError):
+                return "rejetee"
+            if (expiration <= time.monotonic() or contexte != self.contexte_stockage_imprimante()
+                    or not self.lancement_disponible()):
+                return "rejetee"
+            evenement = {"id": str(uuid4()), "action": "supprimer-fichier-imprimante",
+                         "date": int(time.time() * 1000), "resultat": "en_cours"}
+            try:
+                await asyncio.to_thread(journal.noter, evenement)
+            except (ValueError, OSError):
+                return "journal_indisponible"
+            resultat = "rejetee"
+            if (expiration > time.monotonic() and contexte == self.contexte_stockage_imprimante()
+                    and self.lancement_disponible()):
+                resultat = "incertaine"
+                self.derniere_suppression_imprimante = time.monotonic()
+                try:
+                    async with asyncio.timeout(expiration - time.monotonic()):
+                        rapport = await self.demander_stockage_imprimante(
+                            contexte, "supprimer", source, fichier.dossier, fichier.nom)
+                    if rapport.get("state") == "success" and rapport.get("code") in (None, 0, 200):
+                        resultat = "acceptee"
+                except (ValueError, AnycubicRateLimited, aiohttp.ClientError, OSError, TimeoutError):
+                    pass
+                contexte[-1].fichiers.pop(source, None)
+            try:
+                await asyncio.to_thread(journal.noter, {**evenement, "resultat": resultat})
+            except (ValueError, OSError):
+                return "incertaine"
+            return resultat
+
     async def preparer_modification_cloud(self, session, choix):
         async with self.lock:
             return self.gestion_fichiers.preparer(session, self.contexte_fichiers(), choix)
@@ -771,6 +1004,7 @@ class Suivi:
         if self.modification_cloud_en_cours or self.envoi_cloud_en_cours:
             return "occupee"
         self.modification_cloud_en_cours = True
+        limite = time.monotonic() + 48
         try:
             async with self.lock:
                 contexte = self.contexte_fichiers()
@@ -782,48 +1016,71 @@ class Suivi:
                     async def lire(endpoint, **kwargs):
                         return await self.lire_cloud_bornee(lire_stockage, endpoint, **kwargs)
 
-                    async with asyncio.timeout(25):
+                    async with asyncio.timeout(min(25, limite - time.monotonic())):
                         if not await operation.verifier(lire):
                             return "rejetee"
-                        budget = self.client._cloud_request_budget
-                        await budget.acquire()
                 except Exception:
                     return "rejetee"
-                if contexte is not self.contexte_fichiers() or operation.expire <= time.monotonic():
-                    return "rejetee"
 
-                evenement = {"id": str(uuid4()), "action": operation.action + "-fichier",
-                             "date": int(time.time() * 1000), "resultat": "en_cours"}
-                try:
-                    await asyncio.to_thread(journal.noter, evenement)
-                except (ValueError, OSError):
-                    return "journal_indisponible"
-                resultat = "rejetee"
-                if contexte is self.contexte_fichiers() and operation.expire > time.monotonic():
-                    self.derniere_modification_cloud = time.monotonic()
-                    resultat = "incertaine"
-                    try:
-                        reponse = await modifier_stockage(self.entetes_pilotage(), operation.endpoint, operation.corps)
-                        donnees = objet(reponse).get("data")
-                        accuse = donnees == "" if operation.action == "supprimer" else donnees in (None, "", {}, [])
-                        if chiffre(objet(reponse).get("code")) == 1 and accuse:
-                            resultat = "acceptee"
-                    except AnycubicRateLimited as erreur:
-                        budget.defer(erreur.retry_after)
-                    except (aiohttp.ClientError, OSError, ValueError, TimeoutError):
-                        pass
-                    bibliotheque = contexte[1]
-                    bibliotheque.espace = bibliotheque.derniere_page = None
-                    bibliotheque.catalogue.refs_fichiers.clear()
-                    bibliotheque.catalogue.extensions.clear()
-                    bibliotheque.catalogue.medias.clear()
-                try:
-                    await asyncio.to_thread(journal.noter, {**evenement, "resultat": resultat})
-                except (ValueError, OSError):
-                    return "incertaine"
-                return resultat
+                resultats = []
+                for cible in operation.cibles:
+                    resultat = await self.modifier_fichier_cloud(operation, cible, journal, limite)
+                    resultats.append(resultat)
+                    if resultat != "acceptee":
+                        break
+                if len(operation.cibles) == 1:
+                    return resultats[0]
+                return resultats + ["non_envoyee"] * (len(operation.cibles) - len(resultats))
         finally:
             self.modification_cloud_en_cours = False
+
+    async def modifier_fichier_cloud(self, operation, cible, journal, limite):
+        contexte = operation.compte
+        expire = min(limite, operation.expire)
+        if contexte is not self.contexte_fichiers() or expire <= time.monotonic():
+            return "rejetee"
+        budget = self.client._cloud_request_budget
+        try:
+            async with asyncio.timeout(expire - time.monotonic()):
+                await budget.acquire()
+        except AnycubicRateLimited:
+            return "occupee"
+        except TimeoutError:
+            return "rejetee"
+        if contexte is not self.contexte_fichiers() or expire <= time.monotonic():
+            return "rejetee"
+
+        evenement = {"id": str(uuid4()), "action": operation.action + "-fichier",
+                     "date": int(time.time() * 1000), "resultat": "en_cours"}
+        try:
+            await asyncio.to_thread(journal.noter, evenement)
+        except (ValueError, OSError):
+            return "journal_indisponible"
+        resultat = "rejetee"
+        if contexte is self.contexte_fichiers() and expire > time.monotonic():
+            self.derniere_modification_cloud = time.monotonic()
+            resultat = "incertaine"
+            try:
+                async with asyncio.timeout(expire - time.monotonic()):
+                    reponse = await modifier_stockage(self.entetes_pilotage(), operation.endpoint, cible.corps)
+                donnees = objet(reponse).get("data")
+                accuse = donnees == "" if operation.action == "supprimer" else donnees in (None, "", {}, [])
+                if chiffre(objet(reponse).get("code")) == 1 and accuse:
+                    resultat = "acceptee"
+            except AnycubicRateLimited as erreur:
+                budget.defer(erreur.retry_after)
+            except (aiohttp.ClientError, OSError, ValueError, TimeoutError):
+                pass
+            bibliotheque = contexte[1]
+            bibliotheque.espace = bibliotheque.derniere_page = None
+            bibliotheque.catalogue.refs_fichiers.clear()
+            bibliotheque.catalogue.extensions.clear()
+            bibliotheque.catalogue.medias.clear()
+        try:
+            await asyncio.to_thread(journal.noter, {**evenement, "resultat": resultat})
+        except (ValueError, OSError):
+            return "incertaine" if resultat != "rejetee" else resultat
+        return resultat
 
     async def lire_apercu_fichier(self, reference):
         if self.apercu_en_cours:
@@ -1028,6 +1285,12 @@ class Suivi:
         fichier = bibliotheque.catalogue.fichier_interne(reference)
         if not fichier or not fichier[1]:
             raise ValueError("Fichier indisponible")
+        plan, projet = await self.prevol_fichier_cloud(fichier)
+        contenu = json.dumps([self.selection, fichier, projet, plan], sort_keys=True, ensure_ascii=True)
+        preuve = hashlib.blake2s(contenu.encode(), key=bibliotheque.catalogue.cle, digest_size=16).hexdigest()
+        return fichier[0], plan, preuve
+
+    async def prevol_fichier_cloud(self, fichier):
         imprimante = self.cible[0]
         async with asyncio.timeout(34):
             gcode = await self.lire_cloud_bornee(lire_stockage, API_ENDPOINT.project_gcode_info_fdm,
@@ -1036,10 +1299,34 @@ class Suivi:
         if not self.lancement_disponible():
             raise ValueError("État modifié")
         plan = prevol(cible, detail, fichier, objet(gcode))
-        contenu = json.dumps([self.selection, fichier, objet(detail.get("project")).get("id"), plan],
-                             sort_keys=True, ensure_ascii=True)
-        preuve = hashlib.blake2s(contenu.encode(), key=bibliotheque.catalogue.cle, digest_size=16).hexdigest()
-        return fichier[0], plan, preuve
+        return plan, objet(detail.get("project")).get("id")
+
+    async def prevol_file_attente(self, reference):
+        cle = self.cle_thermique()
+        if not self.file_attente or not cle:
+            raise ValueError("File d’attente indisponible")
+        file = await asyncio.to_thread(self.file_attente.lire, cle)
+        entree = next(iter(file["entrees"]), None)
+        if not entree or entree["reference"] != reference or entree.get("a_verifier"):
+            raise ValueError("Prochaine impression modifiée")
+        fichier = tuple(entree["fichier"])
+        dossier = fichier[2]
+        catalogue = CatalogueCloud(self.sel_catalogue)
+        ref_catalogue = catalogue.reference("fichier", fichier[0])
+        page = entree["page"]
+        for numero in (page, page + 1, page - 1):
+            if 1 <= numero <= 1000:
+                lignes = await self.lire_cloud_bornee(lire_stockage, FICHIERS_DOSSIER_CLOUD,
+                                                       corps=parametres_page(dossier, numero))
+                catalogue.fichiers(lignes, dossier)
+                if catalogue.fichier_interne(ref_catalogue) == fichier:
+                    break
+        else:
+            raise ValueError("Fichier Cloud modifié ou indisponible")
+        plan, projet = await self.prevol_fichier_cloud(fichier)
+        identite = [id(self.client), cle, file["revision"], fichier, projet]
+        preuve = self.preuve_lancement_source(LANCEMENT_FILE_ATTENTE, reference, identite, plan, self.sel_catalogue)
+        return fichier[0], {**plan, "revision_file": file["revision"]}, preuve
 
     async def preparer_lancement_cloud(self, reference):
         async with self.lock:
@@ -1050,35 +1337,141 @@ class Suivi:
             except Exception:
                 return {}
 
+    def preuve_lancement_source(self, action, reference, identite, plan, cle):
+        contenu = json.dumps([action, reference, self.selection, self.client.revision, identite, plan],
+                             sort_keys=True, ensure_ascii=True)
+        return hashlib.blake2s(contenu.encode(), key=cle, digest_size=16).hexdigest()
+
+    async def prevol_lancement_stocke(self, action, reference):
+        source = LANCEMENTS_STOCKAGE[action]
+        contexte = self.contexte_stockage_imprimante()
+        catalogue = contexte[-1] if contexte else None
+        fichier = catalogue.fichier(source, reference) if catalogue else None
+        if not fichier or not format_lancement_stockage(source, fichier.nom) or not fichier.octets:
+            raise ValueError("Fichier indisponible")
+        donnees = await self.relever_dossier_imprimante(contexte, source, fichier.dossier)
+        relu = CatalogueImprimante(catalogue.cle)
+        relu.projeter(source, fichier.dossier, donnees)
+        if relu.fichier(source, reference) != fichier:
+            raise ValueError("Fichier modifié")
+        rapport = await self.demander_stockage_imprimante(contexte, "apercu", source, fichier.dossier, fichier.nom)
+        cible, detail = await self.lire_machine_pour_prevol(contexte[-2])
+        if contexte != self.contexte_stockage_imprimante():
+            raise ValueError("Imprimante modifiée")
+        plan = prevol_stockage(cible, detail, source, fichier, rapport)
+        identite = [fichier.dossier, fichier.nom, fichier.octets, fichier.ajoute, objet(detail.get("project")).get("id")]
+        return fichier, plan, self.preuve_lancement_source(action, reference, identite, plan, catalogue.cle)
+
+    async def prevol_reimpression(self, reference):
+        fiche = self.fiche_historique_admise(reference)
+        if not fiche or not fiche["gcode"] or chiffre(fiche["ligne"].get("print_status")) not in (2, 3):
+            raise ValueError("G-code historique indisponible")
+        tache, gcode_id = fiche["tache"], fiche["gcode"]
+        imprimante = self.cible[0]
+        historique = objet(await self.lire_cloud_bornee(lire_fiche_cloud, tache))
+        if (not any(identifiant_tache(historique.get(cle)) for cle in ("id", "task_id", "taskid"))
+                or not detail_correspond(historique, imprimante, tache, fiche["projet"])
+                or ("gcode_id" in historique and identifiant_tache(historique["gcode_id"]) != gcode_id)
+                or ("print_status" in historique and chiffre(historique["print_status"]) not in (2, 3))):
+            raise ValueError("Tâche modifiée")
+        gcode = objet(await self.lire_cloud_bornee(lire_stockage, API_ENDPOINT.project_gcode_info_fdm,
+                                                  query={"id": str(gcode_id)}))
+        nom = gcode.get("name")
+        fichier = identifiant_tache(gcode.get("file_id"))
+        if not fichier or not segment_admis(nom):
+            raise ValueError("G-code indisponible")
+        cible, detail = await self.lire_machine_pour_prevol(imprimante)
+        if self.fiche_historique_admise(reference) is not fiche:
+            raise ValueError("Tâche modifiée")
+        plan = prevol(cible, detail, (fichier, gcode_id, 0, nom), gcode)
+        identite = [id(self.client), tache, fiche["projet"], fichier, gcode_id, objet(detail.get("project")).get("id")]
+        return fichier, plan, self.preuve_lancement_source("reimprimer", reference, identite, plan, self.cle_apercu)
+
+    async def prevol_lancement_source(self, action, reference):
+        if not self.lancement_disponible():
+            raise ValueError("Imprimante indisponible")
+        async with asyncio.timeout(38):
+            if action == LANCEMENT_FILE_ATTENTE:
+                res = await self.prevol_file_attente(reference)
+            else:
+                res = (await self.prevol_reimpression(reference) if action == "reimprimer"
+                       else await self.prevol_lancement_stocke(action, reference))
+        if not self.lancement_disponible():
+            raise ValueError("État modifié")
+        return res
+
+    async def preparer_lancement_source(self, action, reference):
+        async with self.lock:
+            try:
+                _, plan, preuve = await self.prevol_lancement_source(action, reference)
+                return {"imprimante": self.selection, "preuve": preuve,
+                        "fichier": plan["fichier"], "bobines": plan["bobines"]}
+            except Exception:
+                return {}
+
+    async def terminer_envoi_file(self, cle, reference, resultat):
+        if resultat in ("acceptee", "rejetee"):
+            try:
+                action = "retirer" if resultat == "acceptee" else "liberer"
+                await asyncio.to_thread(self.file_attente.modifier, cle, action, reference)
+            except (OSError, ValueError):
+                logging.warning("Impossible de finaliser l’entrée de la file d’attente.")
+                if resultat == "acceptee":
+                    return "acceptee_retrait_incomplet"
+        return resultat
+
     async def lancer_cloud(self, ordre):
         async with self.lock:
             expire = ordre.get("expireA")
+            action = ordre.get("action")
             if (set(ordre) != {"action", "imprimante", "reference", "preuve", "expireA"}
-                    or ordre["action"] != "lancer" or ordre["imprimante"] != self.selection
+                    or action not in ("lancer", *LANCEMENTS_SOURCES) or ordre["imprimante"] != self.selection
                     or type(expire) is not int or not 0 < expire - time.time() * 1000 <= 60_000
                     or not self.lancement_disponible()):
                 return "rejetee"
             imprimante = self.cible[0]
+            source = LANCEMENTS_STOCKAGE.get(action)
+            cle_file = self.cle_thermique() if action == LANCEMENT_FILE_ATTENTE else None
+            contexte = self.contexte_stockage_imprimante() if source else self.contexte_historique()
             maintenant = time.monotonic()
             self.derniers_lancements = {cible: instant for cible, instant in self.derniers_lancements.items()
                                          if maintenant - instant < 120}
             if imprimante in self.derniers_lancements or len(self.derniers_lancements) >= 64:
                 return "rejetee"
             try:
-                fichier, plan, preuve = await self.prevol_cloud(ordre["reference"])
+                fichier, plan, preuve = (await self.prevol_cloud(ordre["reference"]) if action == "lancer"
+                                         else await self.prevol_lancement_source(action, ordre["reference"]))
                 if preuve != ordre["preuve"]:
                     return "rejetee"
                 verifie = time.monotonic()
                 await self.client._cloud_request_budget.acquire()
             except Exception:
                 return "rejetee"
-            if (not self.lancement_disponible() or time.monotonic() - verifie > 5
-                    or time.time() * 1000 >= expire):
+            def prevol_valide():
+                actuel = self.contexte_stockage_imprimante() if source else self.contexte_historique()
+                return (self.lancement_disponible() and time.monotonic() - verifie <= 5
+                        and time.time() * 1000 < expire and actuel == contexte)
+
+            if not prevol_valide():
                 return "rejetee"
+            if cle_file:
+                try:
+                    # Même après une coupure, l’entrée reste bloquée dès la première tentative.
+                    await asyncio.to_thread(self.file_attente.modifier, cle_file, "reserver", ordre["reference"],
+                                            revision=plan["revision_file"])
+                except (OSError, ValueError):
+                    return "rejetee"
+                if not prevol_valide():
+                    return await self.terminer_envoi_file(cle_file, ordre["reference"], "rejetee")
             self.derniers_lancements[imprimante] = time.monotonic()
             try:
-                return await transmettre_lancement(self.entetes_pilotage(), imprimante, fichier,
-                                                   plan["correspondances"])
+                if source:
+                    return await transmettre_lancement_stockage(self.entetes_pilotage(), imprimante, source, fichier,
+                                                                plan["correspondances"])
+                resultat = await transmettre_lancement(self.entetes_pilotage(), imprimante, fichier, plan["correspondances"])
+                if cle_file:
+                    return await self.terminer_envoi_file(cle_file, ordre["reference"], resultat)
+                return resultat
             except AnycubicRateLimited as erreur:
                 self.client._cloud_request_budget.defer(erreur.retry_after)
                 return "incertaine"
@@ -1257,6 +1650,8 @@ class Suivi:
             return resultat
 
     async def reinitialiser_session(self):
+        if self.camera:
+            await self.camera.fermer_courante()
         await self.arreter_mqtt()
         await self.archiver_temperatures()
         self.client = self.jeton = self.cible = self.selection = None
@@ -1307,6 +1702,8 @@ class Suivi:
                 self.etat not in ("disponible", "detail_indisponible", "kobra_ambigue")):
                 return False
             if ref != self.selection:
+                if self.camera:
+                    await self.camera.fermer_courante()
                 await self.arreter_mqtt()
                 await self.archiver_temperatures()
                 self.cible = None
@@ -1324,9 +1721,45 @@ async def application():
                                     skip_auto_headers={"User-Agent"})
     dossier_prive = donnees("private")
     fiches = FichesFilament(dossier_prive)
-    suivi = Suivi(session, ArchivesThermiques(dossier_prive), fiches)
+    suivi = Suivi(session, ArchivesThermiques(dossier_prive), fiches, FileAttente(dossier_prive))
     app = web.Application(client_max_size=TAILLE_REQUETE)
     commandes_actives = os.environ.get("ATELIER3D_COMMANDES") == "1"
+    journal = JournalCommandes(dossier_prive)
+    camera = suivi.camera = CameraAgora(journal)
+
+    def reference_admise(reference):
+        return isinstance(reference, str) and re.fullmatch(r"[a-f0-9]{32}", reference)
+
+    async def action_camera(req):
+        action = req.match_info["action"]
+        corps = objet(await req.json())
+        champs = {"session", "lecteur", "imprimante"} if action == "ouvrir" else {"session", "lecteur"}
+        if req.query or set(corps) != champs or any(
+                not isinstance(corps[champ], str) or not re.fullmatch(
+                    r"[a-f0-9]{64}" if champ == "session" else r"[a-f0-9]{32}", corps[champ]) for champ in champs):
+            return web.json_response({"etat": "invalide"}, status=400)
+        session_id, lecteur = corps["session"], corps["lecteur"]
+        if action == "ouvrir":
+            etat, parametres = await suivi.ouvrir_camera(session_id, lecteur, corps["imprimante"])
+            return web.json_response({"etat": etat, **({"session": parametres} if parametres else {})})
+        etat = await (camera.maintenir(session_id, lecteur) if action == "presence" else camera.fermer(session_id, lecteur))
+        return web.json_response({"etat": etat})
+
+    async def lire_journal(_):
+        try:
+            lignes = await asyncio.to_thread(journal.lire)
+        except (OSError, ValueError):
+            return web.json_response({"journal": []}, status=503)
+        if not commandes_actives:
+            lignes = [ligne for ligne in lignes if ligne["action"] in ("ouvrir-camera", "fermer-camera")]
+        return web.json_response({"journal": lignes})
+
+    async def couper_camera(_):
+        await camera.arreter()
+
+    app.router.add_post(r"/camera/{action:ouvrir|presence|fermer}", action_camera)
+    app.router.add_get("/pilotage/journal", lire_journal, allow_head=False)
+    app.on_shutdown.append(couper_camera)
 
     async def lire_filaments(req):
         reference = req.query.get("ref")
@@ -1364,8 +1797,6 @@ async def application():
     app.router.add_get("/filaments", lire_filaments, allow_head=False)
     app.router.add_post("/filaments/modifier", modifier_filaments)
     if commandes_actives:
-        journal = JournalCommandes(donnees("private"))
-
         async def etat_pilotage(req):
             corps = objet(await req.json())
             if set(corps) != {"action"}:
@@ -1376,9 +1807,6 @@ async def application():
             ordre = objet(await req.json())
             return web.json_response({"resultat": await suivi.executer_commande(ordre)})
 
-        def reference_admise(reference):
-            return isinstance(reference, str) and re.fullmatch(r"[a-f0-9]{32}", reference)
-
         async def prevol_fichier(req):
             corps = objet(await req.json())
             if set(corps) != {"reference"} or not reference_admise(corps["reference"]):
@@ -1387,9 +1815,18 @@ async def application():
 
         async def lancer_fichier(req):
             ordre = objet(await req.json())
-            if not all(reference_admise(ordre.get(champ)) for champ in ("reference", "preuve")):
+            admises = ("lancer",) if req.path == "/pilotage/lancement-cloud" else LANCEMENTS_SOURCES
+            if (ordre.get("action") not in admises or
+                    not all(reference_admise(ordre.get(champ)) for champ in ("reference", "preuve"))):
                 raise web.HTTPBadRequest()
             return web.json_response({"resultat": await suivi.lancer_cloud(ordre)})
+
+        async def prevol_source(req):
+            corps = objet(await req.json())
+            if (set(corps) != {"action", "reference"} or corps["action"] not in LANCEMENTS_SOURCES
+                    or not reference_admise(corps["reference"])):
+                raise web.HTTPBadRequest()
+            return web.json_response(await suivi.preparer_lancement_source(corps["action"], corps["reference"]))
 
         async def prevol_reglage_ace(req):
             corps = objet(await req.json())
@@ -1430,13 +1867,9 @@ async def application():
             if set(corps) not in ({"session", "jeton"}, {"session", "jeton", "saisie"}):
                 return web.json_response({"etat": "rejetee"}, status=400)
             resultat = await suivi.confirmer_modification_cloud(corps["session"], corps["jeton"], corps.get("saisie"), journal)
+            if isinstance(resultat, list):
+                return web.json_response({"etat": "lot", "resultats": resultat})
             return web.json_response({"etat": resultat})
-
-        async def lire_journal(_):
-            try:
-                return web.json_response({"journal": await asyncio.to_thread(journal.lire)})
-            except (OSError, ValueError):
-                raise web.HTTPServiceUnavailable() from None
 
         async def noter(req):
             entree = await req.json()
@@ -1450,13 +1883,14 @@ async def application():
         app.router.add_post("/pilotage/commande", executer)
         app.router.add_post("/pilotage/prevol-cloud", prevol_fichier)
         app.router.add_post("/pilotage/lancement-cloud", lancer_fichier)
+        app.router.add_post("/pilotage/prevol-source", prevol_source)
+        app.router.add_post("/pilotage/lancement-source", lancer_fichier)
         app.router.add_post("/pilotage/prevol-reglage-ace", prevol_reglage_ace)
         app.router.add_post("/pilotage/reglage-ace", executer_reglage_ace)
         app.router.add_post("/pilotage/prevol-filament", prevol_filament)
         app.router.add_post("/pilotage/filament", executer_filament)
         app.router.add_post("/fichiers-cloud/gestion/preparer", preparer_modification_cloud)
         app.router.add_post("/fichiers-cloud/gestion/confirmer", confirmer_modification_cloud)
-        app.router.add_get("/pilotage/journal", lire_journal, allow_head=False)
         app.router.add_post("/pilotage/journal", noter)
 
     async def lecture(_):
@@ -1519,6 +1953,72 @@ async def application():
             raise web.HTTPBadRequest()
         return web.json_response(await suivi.lire_fichiers(ref, page))
 
+    async def file_attente(req):
+        imprimante = req.query.get("imprimante")
+        if len(req.query) != 1 or not reference_admise(imprimante):
+            raise web.HTTPBadRequest()
+        try:
+            return web.json_response(await suivi.gerer_file_attente(imprimante), headers={"Cache-Control": "no-store"})
+        except ValueError:
+            raise web.HTTPConflict() from None
+        except OSError:
+            raise web.HTTPServiceUnavailable() from None
+
+    async def modifier_file_attente(req):
+        if not commandes_actives:
+            raise web.HTTPForbidden()
+        corps = objet(await req.json())
+        if (req.query or set(corps) != {"imprimante", "action", "reference"} or corps["action"] not in ACTIONS_FILE_ATTENTE
+                or not reference_admise(corps["imprimante"]) or not reference_admise(corps["reference"])):
+            raise web.HTTPBadRequest()
+        try:
+            return web.json_response(await suivi.gerer_file_attente(**corps), headers={"Cache-Control": "no-store"})
+        except ValueError:
+            raise web.HTTPConflict() from None
+        except OSError:
+            raise web.HTTPServiceUnavailable() from None
+
+    def reference_stockage_imprimante(req, champ, racine=False):
+        source, ref = req.query.get("source"), req.query.get(champ, "")
+        if (len(req.query) != 2 or source not in SOURCES_IMPRIMANTE
+                or not (racine and ref == "racine") and not re.fullmatch(r"[a-f0-9]{32}", ref)):
+            raise web.HTTPBadRequest()
+        return source, ref
+
+    async def fichiers_imprimante(req):
+        source, ref = reference_stockage_imprimante(req, "dossier", racine=True)
+        return web.json_response(await suivi.lire_stockage_imprimante(source, ref))
+
+    async def apercu_imprimante(req):
+        source, ref = reference_stockage_imprimante(req, "ref")
+        apercu = await suivi.lire_apercu_imprimante(source, ref)
+        if not apercu:
+            raise web.HTTPNotFound()
+        format_image, image = apercu
+        return web.json_response({"format": format_image, "image": base64.b64encode(image).decode("ascii")})
+
+    async def preparer_suppression_imprimante(req):
+        if not commandes_actives:
+            raise web.HTTPForbidden()
+        corps = objet(await req.json())
+        if (set(corps) != {"session", "source", "reference"} or corps["source"] not in SOURCES_IMPRIMANTE
+                or not isinstance(corps["session"], str) or not re.fullmatch(r"[a-f0-9]{64}", corps["session"])
+                or not isinstance(corps["reference"], str) or not re.fullmatch(r"[a-f0-9]{32}", corps["reference"])):
+            raise web.HTTPBadRequest()
+        plan = await suivi.preparer_suppression_imprimante(corps["session"], corps["source"], corps["reference"])
+        return web.json_response(plan, status=200 if plan else 409)
+
+    async def confirmer_suppression_imprimante(req):
+        if not commandes_actives:
+            raise web.HTTPForbidden()
+        corps = objet(await req.json())
+        if (set(corps) != {"session", "jeton", "saisie"} or corps["saisie"] != "SUPPRIMER"
+                or not isinstance(corps["session"], str) or not re.fullmatch(r"[a-f0-9]{64}", corps["session"])
+                or not isinstance(corps["jeton"], str) or not re.fullmatch(r"[a-f0-9]{32}", corps["jeton"])):
+            raise web.HTTPBadRequest()
+        resultat = await suivi.supprimer_fichier_imprimante(corps["session"], corps["jeton"], corps["saisie"], journal)
+        return web.json_response({"etat": resultat})
+
     async def compte(req):
         data = objet(await req.json())
         ok = await suivi.associer(data.get("email"), data.get("password"))
@@ -1556,6 +2056,12 @@ async def application():
     app.router.add_get("/tendances", tendances, allow_head=False)
     app.router.add_get("/historique/detail", detail_impression, allow_head=False)
     app.router.add_get("/fichiers-cloud", fichiers_cloud, allow_head=False)
+    app.router.add_get("/file-attente", file_attente, allow_head=False)
+    app.router.add_post("/file-attente/modifier", modifier_file_attente)
+    app.router.add_get("/fichiers-imprimante", fichiers_imprimante, allow_head=False)
+    app.router.add_get("/fichiers-imprimante/apercu", apercu_imprimante, allow_head=False)
+    app.router.add_post("/fichiers-imprimante/supprimer/preparer", preparer_suppression_imprimante)
+    app.router.add_post("/fichiers-imprimante/supprimer/confirmer", confirmer_suppression_imprimante)
     app.router.add_get("/fichiers-cloud/apercu", apercu_fichier, allow_head=False)
     app.router.add_get("/fichiers-cloud/telechargement", telechargement_fichier, allow_head=False)
     app.router.add_post("/fichiers-cloud/envoi", envoi_fichier)
@@ -1570,4 +2076,4 @@ if __name__ == "__main__":
     os.umask(0o077)
     logging.disable(logging.CRITICAL)
     donnees("private").mkdir(parents=True, exist_ok=True, mode=0o700)
-    web.run_app(application(), path=sys.argv[1], access_log=None, print=None)
+    web.run_app(application(), path=sys.argv[1], access_log=None, print=None, shutdown_timeout=2)

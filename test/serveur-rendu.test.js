@@ -1,7 +1,7 @@
 // Rendu navigateur de l’app Serveur : parcours clavier, retour interne, états vides et erreurs (données fictives).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { randomBytes } from 'node:crypto';
@@ -21,8 +21,22 @@ const SERVEUR = {
   vide: [200, { demo: false, nom: 'Serveur', mesures: [l('Processeur', null, '%'), l('RAM', null, '%'), l('Temp. CPU', null, '°C', 'inconnu'), l('RAID', null, null, 'inconnu')], sections: [], volumes: [], disques: [] }],
   erreur: [503, {}], expire: [401, {}],
 };
+SERVEUR.dense = [200, {
+  ...SERVEUR.complet[1],
+  volumes: Array.from({ length: 5 }, (_, i) => ({ position: i + 1, nom: 'Volume fictif ' + (i + 1), utilise: 4e12, libre: 4e12, total: 8e12 })),
+  disques: Array.from({ length: 9 }, (_, i) => ({ position: i + 1, modele: 'Disque de recette ' + (i + 1), temperature: 33 + i, etat: 'ok' })),
+  sections: [SERVEUR.complet[1].sections[0], { titre: 'Ventilation', mesures: Array.from({ length: 6 }, (_, i) => l('Ventilo ' + (i + 1), 1200, 'tr/min')) }],
+}];
+SERVEUR.inventaire = [200, {
+  ...SERVEUR.dense[1],
+  disques: Array.from({ length: 24 }, (_, i) => ({ position: i + 1, modele: 'Disque de recette ' + (i + 1), temperature: 35, etat: 'ok' })),
+}];
 test('Serveur : parcours, focus, états et erreurs', { skip: !chromium }, async () => {
   const dossier = await mkdtemp(join(tmpdir(), 'refonte-'));
+  const captures = process.env.SERVEUR_CAPTURES;
+  const disposition = process.env.SERVEUR_DISPOSITION;
+  if (captures) await mkdir(captures, { recursive: true });
+  if (disposition) await copyFile(disposition, join(dossier, 'disposition.json'));
   const utilisateur = 'recette-ui', motDePasse = randomBytes(24).toString('hex');
   let code, scenario = 'complet';
   const app = creerApplication({ dossierDonnees: dossier, role: 'tout', env: { DEV: '1', EXIGER_2FA: '0' },
@@ -55,12 +69,16 @@ test('Serveur : parcours, focus, états et erreurs', { skip: !chromium }, async 
     await attendre('document.readyState === "complete"');
     assert.equal(await evaluer(`fetch('/admin/api/connexion', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ utilisateur: '${utilisateur}', motDePasse: '${motDePasse}' }) }).then(r => r.status)`), 200);
+    if (disposition) {
+      await appeler('Page.navigate', { url: origine + '/admin/' });
+      await attendre('document.readyState === "complete" && !!document.querySelector("#pages")');
+    }
     const touche = (key, extra = {}) => evaluer(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: '${key}', bubbles: true, ${Object.entries(extra).map(([k, v]) => k + ': ' + v)} }))`);
-    const ouvrir = async (app_, nom, largeur = 1280) => {
+    const ouvrir = async (app_, nom, largeur = 1280, hauteur = 820) => {
       scenario = nom;
-      await appeler('Emulation.setDeviceMetricsOverride', { width: largeur, height: 820, deviceScaleFactor: 1, mobile: largeur < 700 });
-      await evaluer(`document.querySelectorAll('dialog[open]').forEach(d => d.close())`);
-      await attendre('!document.querySelector("dialog")');
+      await appeler('Emulation.setDeviceMetricsOverride', { width: largeur, height: hauteur, deviceScaleFactor: 1, mobile: largeur < 700 });
+      await evaluer(`document.querySelector('dialog.serveur-fenetre[open]')?.close()`);
+      await attendre('!document.querySelector("dialog.serveur-fenetre")');
       await evaluer(`(async () => {
         const { ouvrirApp } = await import('/app/modules/${app_}/${app_}.js'); ouvrirApp({ autorise: () => true }); })()`);
       await attendre(app_ === 'serveur' ? 'document.querySelector(".srv-corps")?.getAttribute("aria-busy") === "false"'
@@ -70,7 +88,70 @@ test('Serveur : parcours, focus, états et erreurs', { skip: !chromium }, async 
     const texte = (sel) => evaluer(`document.querySelector('${sel}')?.textContent ?? ''`);
     const sansDebordement = (sel) => evaluer(`(() => { const c = document.querySelector('${sel}'); return c.scrollWidth <= c.clientWidth + 1; })()`);
 
+    const verifierHauteurs = async () => {
+      const debordements = [];
+      const verifierHauteur = async (contexte) => {
+        const dimensions = await evaluer(`(() => {
+          const corps = document.querySelector('.srv-corps');
+          return { contenu: corps.scrollHeight, visible: corps.clientHeight, horizontal: corps.scrollWidth > corps.clientWidth };
+        })()`);
+        if (dimensions.contenu > dimensions.visible || dimensions.horizontal) debordements.push({ ...contexte, ...dimensions });
+      };
+      for (const [largeur, hauteur] of [[1280, 720], [1024, 768], [768, 1024]]) {
+        for (const sombre of [false, true]) {
+          await evaluer('document.body.classList.toggle("sombre", ' + sombre + ')');
+          await ouvrir('serveur', 'dense', largeur, hauteur);
+          for (const rubrique of ['apercu', 'systeme', 'stockage', 'reseau', 'materiel']) {
+            await evaluer(`document.querySelector('[data-rubrique="${rubrique}"]').click()`);
+            if (rubrique === 'materiel') await attendre('document.querySelector(".srv-resume-capteur")');
+            await verifierHauteur({ largeur, hauteur, sombre, rubrique });
+            if (captures && ['stockage', 'materiel'].includes(rubrique)) {
+              const image = await appeler('Page.captureScreenshot', { format: 'png' });
+              await writeFile(join(captures, `${largeur}x${hauteur}-${sombre ? 'sombre' : 'clair'}-${rubrique}.png`), Buffer.from(image.data, 'base64'));
+            }
+            const listes = { stockage: [['sto-vol', 5], ['sto-dis', 9]], materiel: [['mat-temp', 9], ['mat-vent', 6]] };
+            for (const [id, nombre] of listes[rubrique] ?? []) {
+              const selecteur = `[aria-labelledby="srv-${id}"]`;
+              const resultat = await evaluer(`(() => {
+                const groupe = document.querySelector('${selecteur}');
+                const corps = groupe.closest('.srv-corps').getBoundingClientRect();
+                const lignes = [...groupe.querySelectorAll('li, .srv-info')];
+                return { nombre: lignes.length, visibles: lignes.every(ligne => {
+                  const cadre = ligne.getBoundingClientRect();
+                  return cadre.height > 0 && cadre.top >= corps.top && cadre.bottom <= corps.bottom;
+                }), navigation: !!groupe.querySelector('.srv-pagination, .srv-inventaire-long') };
+              })()`);
+              if (resultat.nombre !== nombre || !resultat.visibles || resultat.navigation)
+                debordements.push({ largeur, hauteur, sombre, rubrique, id, attendu: nombre, ...resultat });
+            }
+          }
+        }
+      }
+      assert.deepEqual(debordements, [], 'Toutes les mesures sont visibles ensemble sur iPad et bureau');
+    };
+    if (disposition) return await verifierHauteurs();
+
     // ---- Serveur ----
+    // Fenêtre étroite et basse : au retour d'un détail, la tuile qui l'avait ouvert reprend le focus ET reste visible.
+    await ouvrir('serveur', 'complet', 390, 320);
+    await evaluer(`document.querySelector('[data-cle="tuile-Réception"]').focus(); document.querySelector('[data-cle="tuile-Réception"]').click()`);
+    await attendre('document.querySelector(".srv-onglets [aria-selected=true]")?.dataset.rubrique === "reseau"');
+    await touche('ArrowLeft', { altKey: true });
+    await attendre('document.activeElement?.dataset?.cle === "tuile-Réception"');
+    assert.equal(await evaluer(`(() => { const t = document.activeElement.getBoundingClientRect(), c = document.querySelector('.srv-corps').getBoundingClientRect();
+      return t.top >= c.top - 1 && t.bottom <= c.bottom + 1; })()`), true, 'tuile Réception visible après le retour');
+    // Ce qui tourne et l'annexe partagent les mêmes pistes à chaque largeur : bords alignés, aucune tuile orpheline.
+    for (const largeur of [1280, 710, 400]) {
+      await ouvrir('serveur', 'complet', largeur);
+      const grille = await evaluer(`(() => {
+        const gauches = (sel) => [...document.querySelectorAll(sel + ' > .srv-tuile')].map((t) => Math.round(t.getBoundingClientRect().left));
+        const activite = gauches('.srv-activite'), annexe = gauches('.srv-annexe');
+        const colonnes = new Set(activite).size;
+        return JSON.stringify({ alignees: annexe.every((g) => activite.includes(g)), pleines: activite.length % colonnes === 0, colonnes });
+      })()`);
+      const { alignees, pleines } = JSON.parse(grille);
+      assert.ok(alignees && pleines, `grille de l'Aperçu à ${largeur} px : ${grille}`);
+    }
     await ouvrir('serveur', 'complet');
     assert.equal(await evaluer('document.querySelectorAll(".srv-onglets [role=tab]").length'), 5);
     assert.match(await texte('.srv-zone'), /Serveur en bon état/);
@@ -151,6 +232,38 @@ test('Serveur : parcours, focus, états et erreurs', { skip: !chromium }, async 
     assert.equal(await evaluer('document.querySelector("dialog.serveur-fenetre").contains(document.activeElement) && document.activeElement !== document.body'), true);
     await ouvrir('serveur', 'expire');
     assert.match(await texte('.srv-zone'), /Session expirée/);
+
+    await verifierHauteurs();
+    await evaluer(`(() => {
+      const intervalle = window.setInterval;
+      window.setInterval = (action, delai, ...arguments_) => {
+        if (delai === 60000) {
+          window.relireServeur = action;
+          window.setInterval = intervalle;
+        }
+        return intervalle(action, delai, ...arguments_);
+      };
+    })()`);
+    await ouvrir('serveur', 'inventaire', 1280, 720);
+    await evaluer('document.querySelector("[data-rubrique=stockage]").click()');
+    assert.equal(await evaluer(`(() => {
+      const zone = document.querySelector('.srv-inventaire-long[aria-label="Disques"]');
+      const corps = zone.closest('.srv-corps');
+      zone.focus();
+      zone.scrollTop = zone.scrollHeight;
+      const dernier = zone.querySelector('li:last-child').getBoundingClientRect();
+      window.inventaireAvant = zone;
+      window.positionInventaire = zone.scrollTop;
+      return zone.querySelectorAll('li').length === 24 && document.activeElement === zone &&
+        zone.scrollTop > 0 && dernier.bottom <= zone.getBoundingClientRect().bottom + 1 &&
+        corps.scrollHeight <= corps.clientHeight;
+    })()`), true, 'Les 24 disques restent accessibles dans la zone de défilement interne');
+    await evaluer('window.relireServeur()');
+    await attendre('document.querySelector(".srv-inventaire-long") !== window.inventaireAvant');
+    assert.equal(await evaluer(`(() => {
+      const inventaire = document.querySelector('.srv-inventaire-long');
+      return inventaire.scrollTop === window.positionInventaire && document.activeElement === inventaire;
+    })()`), true, 'L’actualisation automatique conserve la position et le focus dans l’inventaire');
 
   } finally {
     await navigateur?.fermer?.();

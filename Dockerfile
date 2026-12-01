@@ -1,6 +1,65 @@
 # Node 22.13.0 ou supérieur pour charger node:sqlite sans option.
 # Empreinte de l’index officiel Node, commune à Linux amd64 et arm64.
 ARG NODE_BASE_IMAGE=node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a
+FROM ${NODE_BASE_IMAGE} AS selection-modules
+ARG AVEC_APPLETV=1
+ARG AVEC_ATELIER3D=1
+ARG AVEC_PLAYSTATION=1
+COPY modules /selection/modules
+COPY outils/selectionner-modules-image.sh /selection/selectionner-modules-image.sh
+WORKDIR /selection/modules
+RUN sh /selection/selectionner-modules-image.sh "$AVEC_APPLETV" "$AVEC_ATELIER3D" "$AVEC_PLAYSTATION"
+
+# La cible sans relais doit précéder les étapes Go, y compris pour le constructeur Docker classique.
+FROM ${NODE_BASE_IMAGE} AS sans-go2rtc
+# Étiquettes OCI : la publication (workflow Release) les complète avec la version et l'adresse du dépôt.
+LABEL org.opencontainers.image.title="Iportail" \
+      org.opencontainers.image.description="Portail web façon tablette : pages publiques, administration protégée, un seul conteneur et des applications modulaires." \
+      org.opencontainers.image.licenses="NOASSERTION"
+ENV PSNAWP_PYTHON=/opt/playstation/bin/python NODE_ENV=production ROLE=unique DATA_DIR=/donnees PORT_ADMIN=8081
+WORKDIR /app
+
+# Vérifie le module présent dans l’image sélectionnée, sans installer de paquet.
+RUN node -e "const db = new (require('node:sqlite').DatabaseSync)(':memory:'); db.close()" \
+    && mkdir -p /donnees /docker-lecture && chown 1000:1000 /donnees /docker-lecture
+
+COPY package.json ./
+COPY --from=selection-modules /selection/modules/ ./modules
+# Collection immuable des modules optionnels : le catalogue d’apps n’y ajoute rien, il enregistre seulement leur installation dans /donnees.
+COPY distribution ./distribution
+COPY outils/installer-apk-image.sh ./outils/
+COPY outils/verrous ./outils/verrous
+RUN for script in modules/*/installer-image.sh; do if [ -f "$script" ]; then sh "$script" || exit 1; fi; done
+# Inventaires comparables sur deux constructions d’une même architecture.
+RUN mkdir -p /usr/share/iportail/inventaires \
+    && apk info -v | LC_ALL=C sort > /usr/share/iportail/inventaires/alpine.txt \
+    && for module in appletv atelier3d playstation; do \
+      python="/opt/$module/bin/python"; \
+      if [ -x "$python" ]; then \
+        "$python" -m pip --disable-pip-version-check list --format=freeze > "/usr/share/iportail/inventaires/$module.txt" || exit 1; \
+      fi; \
+    done
+COPY server ./server
+COPY web ./web
+COPY assets ./assets
+COPY data/disposition.defaut.json ./data/disposition.defaut.json
+COPY outils/importer-flux-go2rtc.mjs ./outils/
+COPY outils/atelier3d-certificats.mjs ./outils/
+COPY outils/migrer-volume.mjs outils/sauvegarde-volume.mjs outils/coffre-portable.mjs outils/preparer-rangement.mjs ./outils/
+
+# Contrôle des fichiers de l'image, en root avant de passer à l'utilisateur sans privilège.
+COPY outils/verifier-image.mjs outils/etat-prive.mjs /tmp/
+# Les répertoires d'un contexte extrait sous umask 077 doivent rester traversables par le processus.
+RUN node /tmp/verifier-image.mjs /app && rm /tmp/verifier-image.mjs /tmp/etat-prive.mjs \
+    && find /app -type d -exec chmod a+rx {} +
+
+USER 1000:1000
+RUN node --input-type=module -e "await import('./server/disposition.js')"
+EXPOSE 8081
+HEALTHCHECK --interval=30s --timeout=5s --retries=3 --start-period=10s \
+  CMD ["node", "-e", "const host=(process.env.HOTES_ADMIN||'').split(',').map(h=>h.trim()).find(Boolean); require('node:http').get({hostname:'127.0.0.1',port:process.env.PORT_ADMIN||8081,path:'/health',headers:host?{host}:{},signal:AbortSignal.timeout(4000)},r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"]
+CMD ["node", "server/index.js"]
+
 FROM ${NODE_BASE_IMAGE} AS sources-go2rtc
 COPY outils/telecharger-sources-go2rtc.mjs /telecharger-sources-go2rtc.mjs
 COPY outils/corriger-go2rtc-rtsp.mjs /corriger-go2rtc-rtsp.mjs
@@ -24,53 +83,7 @@ RUN cp go.sum /go.sum.orig \
     && find vendor -type f \( -iname 'license*' -o -iname 'licence*' -o -iname 'copying*' -o -iname 'notice*' -o -iname 'patents*' \) \
         -exec sh -c 'for fichier do install -D -m 644 "$fichier" "/licences-go2rtc/$fichier" || exit 1; done' sh {} +
 
-FROM ${NODE_BASE_IMAGE}
-# Étiquettes OCI : la publication (workflow Release) les complète avec la version et l'adresse du dépôt.
-LABEL org.opencontainers.image.title="Iportail" \
-      org.opencontainers.image.description="Portail web façon tablette : pages publiques, administration protégée, un seul conteneur et des applications modulaires." \
-      org.opencontainers.image.licenses="NOASSERTION"
-ENV PSNAWP_PYTHON=/opt/playstation/bin/python NODE_ENV=production ROLE=unique DATA_DIR=/donnees PORT_ADMIN=8081
-WORKDIR /app
-
-# Vérifie le module présent dans l’image sélectionnée, sans installer de paquet.
-RUN node -e "const db = new (require('node:sqlite').DatabaseSync)(':memory:'); db.close()" \
-    && mkdir -p /donnees /docker-lecture && chown 1000:1000 /donnees /docker-lecture
-
+# La construction sans --target livre toujours le relais et ses licences.
+FROM sans-go2rtc AS complet
 COPY --from=compilation-go2rtc /go2rtc-portail /usr/local/bin/go2rtc-portail
 COPY --from=compilation-go2rtc /licences-go2rtc/ /usr/share/licenses/go2rtc/
-COPY package.json ./
-COPY modules ./modules
-# Collection immuable des modules optionnels : le catalogue d’apps n’y ajoute rien, il enregistre seulement leur installation dans /donnees.
-COPY distribution ./distribution
-COPY outils/installer-apk-image.sh ./outils/
-COPY outils/verrous ./outils/verrous
-RUN for script in modules/*/installer-image.sh; do if [ -f "$script" ]; then sh "$script" || exit 1; fi; done
-# Inventaires comparables sur deux constructions d’une même architecture.
-RUN mkdir -p /usr/share/iportail/inventaires \
-    && apk info -v | LC_ALL=C sort > /usr/share/iportail/inventaires/alpine.txt \
-    && for module in appletv atelier3d playstation; do \
-      python="/opt/$module/bin/python"; \
-      if [ -x "$python" ]; then \
-        "$python" -m pip --disable-pip-version-check list --format=freeze > "/usr/share/iportail/inventaires/$module.txt" || exit 1; \
-      fi; \
-    done
-COPY server ./server
-COPY web ./web
-COPY assets ./assets
-COPY data/disposition.defaut.json ./data/disposition.defaut.json
-COPY outils/importer-flux-go2rtc.mjs ./outils/
-COPY outils/migrer-volume.mjs outils/sauvegarde-volume.mjs ./outils/
-COPY outils/preparer-rangement.mjs ./outils/
-
-# Contrôle des fichiers de l'image, en root avant de passer à l'utilisateur sans privilège.
-COPY outils/verifier-image.mjs outils/etat-prive.mjs /tmp/
-# Les répertoires d'un contexte extrait sous umask 077 doivent rester traversables par le processus.
-RUN node /tmp/verifier-image.mjs /app && rm /tmp/verifier-image.mjs /tmp/etat-prive.mjs \
-    && find /app -type d -exec chmod a+rx {} +
-
-USER 1000:1000
-RUN node --input-type=module -e "await import('./server/disposition.js')"
-EXPOSE 8081
-HEALTHCHECK --interval=30s --timeout=5s --retries=3 --start-period=10s \
-  CMD ["node", "-e", "const host=(process.env.HOTES_ADMIN||'').split(',').map(h=>h.trim()).find(Boolean); require('node:http').get({hostname:'127.0.0.1',port:process.env.PORT_ADMIN||8081,path:'/health',headers:host?{host}:{},signal:AbortSignal.timeout(4000)},r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"]
-CMD ["node", "server/index.js"]
