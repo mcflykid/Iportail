@@ -279,6 +279,19 @@ try {
     }
     assert.deepEqual(vues, Array.from({ length: 25 }, (_, i) => `Baie ${i + 1}`), `toutes les baies dans l'ordre à ${largeur} × ${hauteur}`);
     assert.equal(await fenetre.locator('.synology-tiroir[data-ton="erreur"] strong').textContent(), 'Baie 25');
+    if (hauteur === 600) {
+      // Le seuil de 700 px franchi : la page se réaligne sur la nouvelle taille, sans répétition dans un sens ni dans l'autre.
+      await grand.goto(origine + '/?vingtcinq=1');
+      await fenetre.locator('.synology-tiroir').first().waitFor();
+      await fenetre.locator('.synology-facade').getByRole('button', { name: 'Suivant' }).click();
+      await fenetre.getByText('Baie 5', { exact: true }).waitFor();
+      await grand.setViewportSize({ width: 390, height: 800 });
+      await grand.waitForFunction(() => document.querySelectorAll('.synology-tiroir').length === 8);
+      assert.deepEqual(await fenetre.locator('.synology-tiroir strong').allTextContents(), Array.from({ length: 8 }, (_, i) => `Baie ${i + 1}`));
+      await fenetre.locator('.synology-facade').getByRole('button', { name: 'Suivant' }).click();
+      await fenetre.getByText('Baie 9', { exact: true }).waitFor();
+      assert.equal(await fenetre.locator('.synology-tiroir strong').first().textContent(), 'Baie 9');
+    }
     await grand.close();
   }
   // Thème clair avec icônes sombres : ce style ne vise que l'accueil, la fenêtre garde la sarcelle claire.
