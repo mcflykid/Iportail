@@ -235,6 +235,10 @@ export function creerApplication(opts = {}) {
   const appleTv = coffre && creerAppleTvCompanion(envSources, { connecter: opts.connecterAppleTv, horloge: opts.horlogeTelecommande });
   const freeboxPlayer = coffre && creerFreeboxPlayer(envSources, { appeler: opts.fetchFreeboxPlayer, horloge: opts.horlogeTelecommande });
   const lireFuseau = () => fuseauRegional(stockage.lire().reglages);
+  const calendrierPortail = () => {
+    const maintenant = Date.now();
+    return { instant: Math.floor(maintenant / 1000), jour: jourCivil(maintenant, lireFuseau()) };
+  };
   const sources = opts.sources || creerSources({ env: envSources, journal, lireFuseau });
   if (!opts.sources) sources.prechauffer?.({ synology: role !== 'public' });
   let activite = null;
@@ -1645,7 +1649,7 @@ export function creerApplication(opts = {}) {
             }
             return await module.servir(req, res, url, {
               sessionId: createHash('sha256').update(session.jeton).digest('hex'),
-              prolongerReception: module === modules.get('atelier3d') ? reception : undefined,
+              ...(module === modules.get('atelier3d') && { prolongerReception: reception, calendrierPortail }),
             });
           }
         }

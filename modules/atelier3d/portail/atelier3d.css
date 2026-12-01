@@ -337,7 +337,7 @@ body .atelier3d-fenetre :is(#atelier3d-suivi, #atelier3d-reglages)
 .atelier3d-entretien-liste .atelier3d-actions { justify-content: flex-start; margin-block-end: .6rem; }
 .atelier3d-entretien-historique ol { margin-block: 0 .7rem; padding-inline-start: 1.4rem; }
 .atelier3d-entretien-historique li { margin-block: .4rem; }
-.atelier3d-entretien-historique span + span { margin-inline-start: .6rem; }
+.atelier3d-entretien-historique :is(time, span) + span { margin-inline-start: .6rem; }
 .atelier3d-entretien-historique p { white-space: pre-wrap; }
 .atelier3d-entretien-piece { padding-block: .65rem; }
 .atelier3d-entretien-piece h3, .atelier3d-entretien-piece p { margin-block: .4rem; }
