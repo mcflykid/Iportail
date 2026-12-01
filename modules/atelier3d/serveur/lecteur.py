@@ -40,6 +40,7 @@ from anycubic_cloud_api.helpers.helpers import (
     get_ssl_cert_directory, get_mqtt_ssl_path_ca, get_mqtt_ssl_path_cert, get_mqtt_ssl_path_key,
 )
 from anycubic_cloud_api.models.auth import AnycubicAuthMode
+from impressions import TAILLE_PAGE, compteurs, historique
 from releves import MODELES_KOBRA, Releves, date, chiffre, objet
 
 
@@ -71,7 +72,8 @@ class Client(SessionRecovery, CloudHTTPTransport):
 
     async def _fetch_api_resp(self, endpoint, *args, **kwargs):
         if endpoint not in (API_ENDPOINT.auth_sig_token, API_ENDPOINT.user_info,
-                            API_ENDPOINT.printer_get_printers, API_ENDPOINT.printer_info):
+                            API_ENDPOINT.printer_get_printers, API_ENDPOINT.printer_info,
+                            API_ENDPOINT.print_history):
             raise ValueError("Opération hors du périmètre de lecture")
         return await super()._fetch_api_resp(endpoint, *args, **kwargs)
 
@@ -116,6 +118,7 @@ class Suivi:
         self.selection = None
         self.sel_catalogue = secrets.token_bytes(32)
         self.prochaine_mqtt = 0
+        self.pages_impressions = {}
 
     async def arreter_mqtt(self, etat="non_tente"):
         client, self.mqtt = self.mqtt, None
@@ -248,6 +251,7 @@ class Suivi:
                          "catalogue_indisponible" if kobras else "kobra_introuvable")
             self.cible = None
             self.releves = Releves()
+            self.pages_impressions.clear()
             await self.arreter_mqtt()
             return
         entree = self.imprimantes[self.selection]
@@ -256,6 +260,7 @@ class Suivi:
             await self.arreter_mqtt()
             self.cible = cible
             self.releves = Releves()
+            self.pages_impressions.clear()
         # Le catalogue reste disponible même lorsque le détail échoue.
         self.releves.cloud(entree, {})
         self.etat = "detail_indisponible"
@@ -263,6 +268,8 @@ class Suivi:
             details = await client.lire(API_ENDPOINT.printer_info, query={"id": str(cible[0])})
             if isinstance(details, dict) and chiffre(details.get("id")) == cible[0]:
                 self.releves.cloud(entree, details)
+                self.releves.noter(self.releves.machine, "cloud_http", date(),
+                                   **compteurs(objet(details.get("base"))))
                 self.etat = "disponible"
         finally:
             if self.etat in ("disponible", "detail_indisponible") and (
@@ -310,11 +317,43 @@ class Suivi:
                     "relecture_s": max(0, round(self.prochaine - time.monotonic())),
                     **self.releves.public()}
 
+    async def lire_historique(self, ref, page):
+        async with self.lock:
+            if (not self.client or not self.cible or not ref or ref != self.selection or
+                self.etat not in ("disponible", "detail_indisponible")):
+                return {"etat": "selection_indisponible"}
+            cle = (ref, page)
+            cache = self.pages_impressions.get(cle)
+            if cache and cache[0] > time.monotonic():
+                return cache[1]
+            try:
+                async with asyncio.timeout(12):
+                    lignes = await self.client.lire(API_ENDPOINT.print_history, query={
+                        "printer_id": self.cible[0], "page": page, "limit": TAILLE_PAGE,
+                    })
+                resultat = {"etat": "disponible", **historique(lignes, self.cible[0])}
+            except (AnycubicAuthError, AnycubicHTTPUnauthorized):
+                self.pages_impressions.clear()
+                self.etat = "session_refusee"
+                self.client = None
+                self.prochaine = time.monotonic() + 300
+                await self.arreter_mqtt()
+                return {"etat": "session_refusee"}
+            except AnycubicRateLimited:
+                return {"etat": "echange_limite"}
+            except Exception:
+                return {"etat": "historique_indisponible"}
+            if len(self.pages_impressions) >= 20:
+                self.pages_impressions.pop(next(iter(self.pages_impressions)))
+            self.pages_impressions[cle] = (time.monotonic() + 60, resultat)
+            return resultat
+
     async def reinitialiser_session(self):
         await self.arreter_mqtt()
         self.client = self.jeton = self.cible = self.selection = None
         self.imprimantes = {}
         self.releves = Releves()
+        self.pages_impressions.clear()
         self.prochaine = self.prochaine_mqtt = 0
         self.derniere_lecture = self.derniere_actualisation = None
 
@@ -354,6 +393,7 @@ class Suivi:
                 self.cible = None
                 self.selection = ref
                 self.releves = Releves()
+                self.pages_impressions.clear()
                 self.prochaine = self.prochaine_mqtt = 0
                 self.derniere_actualisation = None
             return True
@@ -367,6 +407,13 @@ async def application():
 
     async def lecture(_):
         return web.json_response(await suivi.actualiser())
+
+    async def impressions(req):
+        ref = req.query.get("imprimante", "")
+        page = chiffre(req.query.get("page"))
+        if not re.fullmatch(r"[a-f0-9]{32}", ref) or page is None or not 1 <= page <= 1000:
+            raise web.HTTPBadRequest()
+        return web.json_response(await suivi.lire_historique(ref, page))
 
     async def compte(req):
         data = objet(await req.json())
@@ -387,6 +434,7 @@ async def application():
         await session.close()
 
     app.router.add_get("/etat", lecture, allow_head=False)
+    app.router.add_get("/historique", impressions, allow_head=False)
     app.router.add_post("/compte", compte)
     app.router.add_post("/reconnexion", reconnexion)
     app.router.add_post("/imprimante", imprimante)

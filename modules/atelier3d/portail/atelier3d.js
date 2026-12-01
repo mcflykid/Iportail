@@ -28,6 +28,14 @@ const MACHINE = {
   au_repos: 'Au repos', en_cours: 'Impression en cours', en_pause: 'En pause',
   hors_ligne: 'Hors ligne', erreur: 'Erreur signalée',
 };
+const IMPRESSIONS = {
+  preparation: 'En préparation', en_cours: 'En cours', terminee: 'Terminée', arretee: 'Arrêtée',
+};
+const ERREURS_HISTORIQUE = {
+  selection_indisponible: 'La sélection a changé. Actualisez le Résumé.',
+  echange_limite: 'Anycubic limite les lectures. Réessayez dans quelques instants.',
+  session_refusee: ETATS.session_refusee,
+};
 const ACE = {
   inventaire_inconnu: 'Inventaire ACE inconnu.',
   inventaire_invalide: 'Inventaire ACE illisible.',
@@ -56,20 +64,42 @@ function qualite(mesure) {
 
 const nombre = (valeur, unite) => Number.isFinite(valeur) ? FR.format(valeur) + unite : '—';
 
-function ligne(nom, mesure, formater) {
+function duree(minutes) {
+  if (!Number.isFinite(minutes)) return '—';
+  const total = Math.round(minutes);
+  if (total >= 60) return nombre(Math.floor(total / 60), ' h ') + nombre(total % 60, ' min');
+  return nombre(total, ' min');
+}
+
+function jauge(tag, valeur, libelle) {
+  return el(tag, { max: 100, value: valeur, 'aria-label': libelle });
+}
+
+function ligne(nom, mesure, formater, graphique) {
   const valeur = mesure ? formater(mesure.valeur) : '—';
   return el('div', { classe: 'atelier3d-mesure' },
     el('dt', { texte: nom }), el('dd', { 'data-fraicheur': mesure?.fraicheur ?? 'absente' },
-      el('strong', { texte: valeur }), el('small', {}, qualite(mesure))));
+      el('strong', { texte: valeur }), graphique, el('small', {}, qualite(mesure))));
 }
 
-function carteMachine(mesures = {}) {
+function carteMachine(mesures = {}, nom = 'Kobra S1') {
+  const progression = mesures.progression_pct;
   return el('section', { classe: 'atelier3d-carte', 'aria-labelledby': 'atelier3d-kobra' },
-    el('h2', { id: 'atelier3d-kobra', texte: 'Kobra S1' }),
+    el('h2', { id: 'atelier3d-kobra', texte: nom }),
     el('dl', {}, ligne('État', mesures.statut, v => MACHINE[v] ?? '—'),
       ligne('Buse', mesures.buse_c, v => nombre(v, ' °C')),
       ligne('Plateau', mesures.plateau_c, v => nombre(v, ' °C')),
-      mesures.progression_pct ? ligne('Progression', mesures.progression_pct, v => nombre(v, ' %')) : null));
+      progression ? ligne('Progression', progression, v => nombre(v, ' %'),
+        jauge('progress', progression.valeur, 'Progression de l’impression')) : null));
+}
+
+function carteStatistiques(mesures = {}) {
+  return el('section', { classe: 'atelier3d-carte atelier3d-statistiques', 'aria-labelledby': 'atelier3d-stats' },
+    el('h2', { id: 'atelier3d-stats', texte: 'Statistiques de la Kobra' }),
+    el('dl', {},
+      ligne('Impressions', mesures.impressions_total, v => nombre(v, '')),
+      ligne('Temps d’impression', mesures.impressions_minutes, duree),
+      ligne('Filament utilisé', mesures.filament_kg, v => v < 1 ? nombre(v * 1000, ' g') : nombre(v, ' kg'))));
 }
 
 function carteAce(ace = {}) {
@@ -85,8 +115,10 @@ function carteAce(ace = {}) {
           ligne('Emplacements signalés', emplacements, v => String(v.length))),
         emplacements?.valeur.length ? el('ul', { classe: 'atelier3d-emplacements' }, emplacements.valeur.map(slot =>
           el('li', {}, el('span', { texte: 'Emplacement ' + slot.numero }),
-            el('strong', { texte: Number.isFinite(slot.quantite_pct)
-              ? nombre(slot.quantite_pct, ' %') + ' de filament restant' : 'Quantité non remontée' })))) : null);
+            Number.isFinite(slot.quantite_pct)
+              ? [el('strong', { texte: nombre(slot.quantite_pct, ' %') + ' restant' }),
+                jauge('meter', slot.quantite_pct, 'Filament restant, emplacement ' + slot.numero)]
+              : el('strong', { texte: 'Quantité non remontée' })))) : null);
     }) : el('p', { texte: ACE[ace.etat] ?? ACE.inventaire_inconnu }));
 }
 
@@ -103,10 +135,11 @@ export function ouvrirApp({ source, autorise }) {
   // Le même chargement est proposé dans l’en-tête du suivi et dans les Réglages.
   const boutonsActualiser = [actualiser, actualiserSuivi];
   const boutonReglages = el('button', { type: 'button', texte: 'Réglages', 'aria-controls': 'atelier3d-reglages' });
-  const retourSuivi = el('button', { type: 'button', texte: 'Retour au suivi', hidden: true });
+  const boutonHistorique = el('button', { type: 'button', texte: 'Historique', 'aria-controls': 'atelier3d-historique' });
+  const retourSuivi = el('button', { type: 'button', texte: 'Retour au résumé', hidden: true });
   const titre = el('h1', { id: 'atelier3d-titre', texte: 'Atelier 3D' });
   const barre = el('header', { classe: 'atelier3d-entete' }, titre, el('div', { classe: 'atelier3d-actions' },
-    retourSuivi, boutonReglages, actualiserSuivi));
+    retourSuivi, boutonHistorique, boutonReglages, actualiserSuivi));
   const statut = el('p', { role: 'status', classe: 'atelier3d-statut', texte: 'Lecture du Cloud Anycubic…' });
   const grille = el('div', { classe: 'atelier3d-grille', 'aria-busy': 'true' });
   const retour = el('p', { role: 'status' });
@@ -121,9 +154,23 @@ export function ouvrirApp({ source, autorise }) {
     statutCompte, reconnecter,
     el('p', { texte: 'iPortail conserve les identifiants Anycubic dans son volume privé pour renouveler la session.' }),
     formulaire, retour);
-  const limites = el('details', {}, el('summary', { texte: 'Fonctions indisponibles' }),
-    el('p', { texte: 'Pilotage, séchage, caméra, fichiers, lancement d’impression, historique, statistiques, maintenance et notifications ne sont pas intégrés à ce suivi.' }));
-  const suivi = el('div', {}, statut, grille, limites);
+  const suivi = el('div', {}, statut, grille);
+  const titreHistorique = el('h2', { id: 'atelier3d-titre-historique', tabindex: '-1', texte: 'Historique des impressions' });
+  const statutHistorique = el('p', { role: 'status' });
+  const liste = el('ul', { classe: 'atelier3d-impressions' });
+  const recherche = el('input', { type: 'search', placeholder: 'Ex. cube' });
+  const filtre = el('select', { id: 'atelier3d-filtre-etat' },
+    el('option', { value: '', texte: 'Tous les états' }),
+    ...Object.entries(IMPRESSIONS).map(([value, texte]) => el('option', { value, texte })));
+  const filtres = el('div', { classe: 'atelier3d-filtres', hidden: true },
+    el('label', {}, 'Chercher sur cette page', recherche),
+    el('div', {}, el('label', { for: filtre.id, texte: 'État' }), filtre));
+  const precedent = el('button', { type: 'button', texte: 'Précédente' });
+  const suivant = el('button', { type: 'button', texte: 'Suivante' });
+  const relireHistorique = el('button', { type: 'button', texte: 'Actualiser' });
+  const historique = el('section', { id: 'atelier3d-historique', 'aria-labelledby': titreHistorique.id, hidden: true },
+    titreHistorique, statutHistorique,
+    filtres, el('div', { classe: 'atelier3d-actions atelier3d-pagination' }, precedent, suivant, relireHistorique), liste);
   const titreReglages = el('h2', { id: 'atelier3d-titre-reglages', tabindex: '-1', texte: 'Réglages' });
   const connexion = el('p', { role: 'status', texte: statut.textContent });
   const choisir = el('select', { disabled: true });
@@ -139,34 +186,118 @@ export function ouvrirApp({ source, autorise }) {
       compte,
       section('Dernière actualisation', actualisation, dateLecture, actualiser),
       section('Version', numeroVersion)));
-  const corps = el('div', { classe: 'atelier3d-contenu' }, suivi, reglages);
+  const corps = el('div', { classe: 'atelier3d-contenu' }, suivi, historique, reglages);
   dialogue.append(barre, corps);
   document.body.append(dialogue);
 
-  function montrerReglages(ouvrir) {
-    reglages.hidden = !ouvrir;
-    suivi.hidden = ouvrir;
-    retourSuivi.hidden = !ouvrir;
-    boutonReglages.hidden = ouvrir;
-    actualiserSuivi.hidden = ouvrir;
+  function montrer(vue) {
+    const origine = !reglages.hidden ? boutonReglages : boutonHistorique;
+    reglages.hidden = vue !== reglages;
+    historique.hidden = vue !== historique;
+    suivi.hidden = vue !== suivi;
+    retourSuivi.hidden = !suivi.hidden;
+    boutonReglages.hidden = boutonHistorique.hidden = actualiserSuivi.hidden = suivi.hidden;
     corps.scrollTop = 0;
-    if (!ouvrir) password.value = '';
-    (ouvrir ? titreReglages : boutonReglages).focus();
+    if (reglages.hidden) password.value = '';
+    if (historique.hidden) requeteHistorique?.abort();
+    else {
+      recherche.value = filtre.value = '';
+      void chargerHistorique(1);
+    }
+    (vue === suivi ? origine : vue === reglages ? titreReglages : titreHistorique).focus();
   }
-  boutonReglages.addEventListener('click', () => montrerReglages(true));
-  retourSuivi.addEventListener('click', () => montrerReglages(false));
+  boutonReglages.addEventListener('click', () => montrer(reglages));
+  boutonHistorique.addEventListener('click', () => montrer(historique));
+  retourSuivi.addEventListener('click', () => montrer(suivi));
   dialogue.addEventListener('cancel', event => {
-    if (reglages.hidden) return;
+    if (reglages.hidden && historique.hidden) return;
     event.preventDefault();
-    montrerReglages(false);
+    montrer(suivi);
   });
   compte.addEventListener('toggle', () => { if (!compte.open) password.value = ''; });
 
   let requete, visible = false, ferme = false, dernier, ecriture = false;
-  const afficher = (machine, ace) => grille.replaceChildren(carteMachine(machine), carteAce(ace));
+  let requeteHistorique, pageHistorique = 1, suiteHistorique = false, impressions = [];
+  const afficher = (machine, ace, nom) => grille.replaceChildren(carteMachine(machine, nom), carteAce(ace), carteStatistiques(machine));
   const messageCloud = message => {
     if (statut.textContent !== message) statut.textContent = connexion.textContent = message;
   };
+
+  function pagination(lecture) {
+    precedent.setAttribute('aria-disabled', String(lecture || pageHistorique === 1));
+    suivant.setAttribute('aria-disabled', String(lecture || !suiteHistorique || pageHistorique === 1000));
+    relireHistorique.setAttribute('aria-disabled', String(lecture || !dernier?.imprimante));
+  }
+
+  function afficherImpressions() {
+    const terme = recherche.value.trim().toLocaleLowerCase('fr');
+    const visibles = impressions.filter(({ nom, etat }) =>
+      (!filtre.value || filtre.value === etat) && nom.toLocaleLowerCase('fr').includes(terme));
+    if (impressions.length) {
+      statutHistorique.textContent = visibles.length
+        ? 'Page ' + pageHistorique + ' · ' + visibles.length + (visibles.length === 1 ? ' impression' : ' impressions')
+        : 'Aucune impression ne correspond aux filtres sur cette page.';
+    }
+    liste.replaceChildren(...visibles.map(({ nom, etat, depart, minutes }) =>
+      el('li', { classe: 'atelier3d-carte' },
+        el('strong', { texte: nom }),
+        el('span', { 'data-etat': etat, texte: IMPRESSIONS[etat] ?? 'État non renseigné' }),
+        el('small', {}, depart ? horodatage(depart) : 'Départ inconnu', ' · ',
+          Number.isFinite(minutes) ? duree(minutes) : 'Durée inconnue'))));
+  }
+  recherche.addEventListener('input', afficherImpressions);
+  filtre.addEventListener('change', afficherImpressions);
+
+  async function chargerHistorique(page) {
+    if (!visible || historique.hidden || !autorise()) return;
+    requeteHistorique?.abort();
+    requeteHistorique = null;
+    const imprimante = dernier?.imprimante;
+    pageHistorique = page;
+    suiteHistorique = false;
+    impressions = [];
+    filtres.hidden = true;
+    liste.replaceChildren();
+    liste.removeAttribute('aria-busy');
+    pagination(Boolean(imprimante));
+    if (!imprimante) {
+      statutHistorique.textContent = 'Sélectionnez une Kobra dans les Réglages pour consulter son historique.';
+      return;
+    }
+    const controle = new AbortController();
+    requeteHistorique = controle;
+    liste.setAttribute('aria-busy', 'true');
+    statutHistorique.textContent = 'Lecture de l’historique…';
+    try {
+      const requete = new URLSearchParams({ page, imprimante });
+      const resultat = await jsonGet(RACINE + 'historique?' + requete, { signal: controle.signal });
+      if (controle.signal.aborted || !autorise()) return;
+      if (resultat.etat !== 'disponible') {
+        statutHistorique.textContent = ERREURS_HISTORIQUE[resultat.etat] ?? 'Historique Anycubic indisponible.';
+        return;
+      }
+      suiteHistorique = resultat.suite;
+      impressions = resultat.impressions;
+      filtres.hidden = !impressions.length;
+      if (!impressions.length) statutHistorique.textContent = page === 1 && !suiteHistorique
+        ? 'Aucune impression remontée.' : 'Aucune impression sur cette page.';
+      afficherImpressions();
+    } catch {
+      if (!controle.signal.aborted && autorise()) statutHistorique.textContent = 'Historique Anycubic indisponible.';
+    } finally {
+      if (requeteHistorique === controle) {
+        requeteHistorique = null;
+        liste.removeAttribute('aria-busy');
+        pagination(false);
+      }
+    }
+  }
+  for (const [bouton, decalage] of [[precedent, -1], [suivant, 1], [relireHistorique, 0]]) {
+    bouton.addEventListener('click', () => {
+      if (bouton.getAttribute('aria-disabled') !== 'true') void chargerHistorique(pageHistorique + decalage);
+    });
+  }
+
   function afficherReglages(resultat) {
     const imprimantes = resultat?.imprimantes ?? [];
     choisir.replaceChildren(
@@ -198,17 +329,22 @@ export function ouvrirApp({ source, autorise }) {
       if (controle.signal.aborted || !visible || !autorise()) return;
       const message = [ETATS[resultat.etat], MQTT[resultat.mqtt]].filter(Boolean).join(' ');
       messageCloud(message);
+      const selectionChangee = dernier?.imprimante !== resultat.imprimante;
       dernier = resultat;
-      afficher(resultat.machine, resultat.ace);
+      const nom = resultat.imprimantes?.find(machine => machine.id === resultat.imprimante)?.nom;
+      afficher(resultat.machine, resultat.ace, nom);
       afficherReglages(resultat);
+      if (selectionChangee) void chargerHistorique(1);
     } catch {
       if (controle.signal.aborted || !visible || !autorise()) return;
       messageCloud(ETATS.lecteur_indisponible);
       const archiver = mesures => Object.fromEntries(Object.entries(mesures).map(([nom, mesure]) =>
         [nom, { ...mesure, fraicheur: 'archive' }]));
-      if (dernier) afficher(archiver(dernier.machine), { ...dernier.ace, boitiers: dernier.ace.boitiers.map(boitier =>
-        ({ ...boitier, mesures: archiver(boitier.mesures) })) });
-      else afficher();
+      if (dernier) {
+        const nom = dernier.imprimantes?.find(machine => machine.id === dernier.imprimante)?.nom;
+        const boitiers = dernier.ace.boitiers.map(boitier => ({ ...boitier, mesures: archiver(boitier.mesures) }));
+        afficher(archiver(dernier.machine), { ...dernier.ace, boitiers }, nom);
+      } else afficher();
       afficherReglages(null);
     } finally {
       if (requete === controle) {
@@ -264,13 +400,18 @@ export function ouvrirApp({ source, autorise }) {
       visible = affichee;
       if (!visible) {
         requete?.abort();
+        requeteHistorique?.abort();
         password.value = '';
-      } else void charger();
+      } else {
+        void charger();
+        if (!historique.hidden) void chargerHistorique(pageHistorique);
+      }
     },
   });
   const minuterie = setInterval(() => { if (!document.hidden) void charger(); }, 20_000);
   dialogue.addEventListener('close', () => {
     ferme = true;
+    requeteHistorique?.abort();
     clearInterval(minuterie);
     dialogue.remove();
   }, { once: true });

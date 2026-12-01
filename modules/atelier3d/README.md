@@ -24,12 +24,14 @@ Pour désactiver l’application, ajouter `atelier3d` à `MODULES_DESACTIVES`. P
 
 | Fonction historique | Dans cette version |
 | --- | --- |
-| Résumé et état de l’imprimante | Kobra S1, état, buse, plateau et progression si transmise. Une source limitée au catalogue est signalée. |
+| Résumé et état de l’imprimante | Kobra S1 sélectionnée, état, buse, plateau et jauge de progression si transmise. Une source limitée au catalogue est signalée. |
 | ACE et filaments | Boîtiers distincts, identification par modèle connu, température, humidité, emplacements et quantité ACE 2 Pro si qualifiée. |
 | Association du compte | Dans l’Atelier privé, avec réutilisation du compte historique et renouvellement côté serveur. |
 | Parc et mur | Sélection d’une Kobra S1 parmi les modèles compatibles du catalogue, dans les Réglages. |
 | Profils, RFID détaillé, photos et fiches filament, séchage | Indisponibles dans le suivi. |
-| Historique, statistiques, alertes, erreurs détaillées, caméra et timelapses | Indisponibles dans le suivi. |
+| Historique des impressions | Consultation paginée des tâches remontées par Anycubic pour la Kobra sélectionnée, avec statut, date et durée lorsque ces champs sont disponibles. Recherche par nom et filtre par état sur la page affichée. Chaque page peut être réutilisée pendant une minute. |
+| Statistiques | Nombre d’impressions, temps cumulé et filament utilisé, selon les compteurs transmis par le détail Cloud. |
+| Alertes, erreurs détaillées, caméra et timelapses | Indisponibles dans le suivi. |
 | Fichiers Cloud, USB et locaux, file d’attente, envoi et impression | Indisponibles dans le suivi. |
 | Axes, chauffe, ventilateurs, réglages de machine, micrologiciel et maintenance | Indisponibles dans le suivi. |
 | Discord et notifications | Indisponibles dans le suivi. |

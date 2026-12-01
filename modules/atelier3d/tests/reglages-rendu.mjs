@@ -45,14 +45,25 @@ try {
           '><main id="pages" tabindex="-1"><button id="ouvrir">Ouvrir Atelier 3D</button></main>' }));
         await page.route(origine + base + '*', async route => {
           const requete = route.request();
-          const action = new URL(requete.url()).pathname.slice(base.length);
+          const url = new URL(requete.url());
+          const action = url.pathname.slice(base.length);
+          if (action === 'historique') {
+            assert.equal(url.searchParams.get('imprimante'), id);
+            const premiere = url.searchParams.get('page') === '1';
+            return route.fulfill({ json: { etat: 'disponible', suite: premiere,
+              impressions: premiere ? [{ nom: '<Cube de calibration>', etat: 'terminee', depart: recent, minutes: 0 }] : [],
+            } });
+          }
           if (requete.method() === 'GET') return route.fulfill({ json: {
             etat: 'disponible', profil: 'profil_disponible', compte_associe: compte, version: '0.2.23',
             derniere_actualisation: recent, derniere_lecture: maintenant, relecture_s: 30,
             imprimantes: [{ id, nom: 'Kobra S1 · 1' }, { id: 'b'.repeat(32), nom: 'Kobra S1 · 2' }],
-            imprimante: selection, machine: { buse_c: mesure(20, recent), plateau_c: mesure(19, ancien) },
+            imprimante: selection, machine: { buse_c: mesure(20, recent), plateau_c: mesure(19, ancien),
+              ...(selection && { progression_pct: mesure(42, recent) }),
+              impressions_total: mesure(0, recent), impressions_minutes: mesure(125, recent), filament_kg: mesure(.85, recent) },
             ace: { boitiers: [{ modele: 'ACE 2 Pro', mesures: {
               temperature_c: mesure(21, recent), humidite_pct: mesure(0, ancien),
+              ...(selection && { emplacements: mesure([{ numero: 1, quantite_pct: 0 }], recent) }),
             } }] },
           } });
           if (requete.headers()['x-csrf'] !== csrf) {
@@ -121,6 +132,35 @@ try {
         await page.keyboard.press('Escape');
         await bouton.waitFor();
         assert.equal(await bouton.evaluate(n => n === document.activeElement), true);
+        const stats = suivi.getByRole('region', { name: 'Statistiques de la Kobra' });
+        assert.equal(await suivi.getByRole('progressbar', { name: 'Progression de l’impression' }).getAttribute('value'), '42');
+        assert.equal(await suivi.locator('meter[aria-label="Filament restant, emplacement 1"]').getAttribute('value'), '0');
+        await stats.getByText('0', { exact: true }).waitFor();
+        await stats.getByText('2 h 5 min', { exact: true }).waitFor();
+        await stats.getByText('850 g', { exact: true }).waitFor();
+        const ouvrirHistorique = page.getByRole('button', { name: 'Historique', exact: true });
+        await activer(ouvrirHistorique);
+        const historique = page.getByRole('region', { name: 'Historique des impressions' });
+        await historique.getByText('<Cube de calibration>', { exact: true }).waitFor();
+        assert.equal(await historique.getByRole('heading').evaluate(n => n === document.activeElement), true);
+        await historique.getByRole('listitem').getByText('Terminée', { exact: true }).waitFor();
+        await historique.getByText(/0 min/).waitFor();
+        await historique.getByLabel('Chercher sur cette page').fill('absent');
+        await historique.getByText(/Aucune impression ne correspond/).waitFor();
+        await historique.getByLabel('Chercher sur cette page').fill('CUBE');
+        await historique.getByText('<Cube de calibration>', { exact: true }).waitFor();
+        await historique.getByLabel('État', { exact: true }).selectOption('arretee');
+        await historique.getByText(/Aucune impression ne correspond/).waitFor();
+        await historique.getByLabel('État', { exact: true }).selectOption('terminee');
+        await historique.getByText('<Cube de calibration>', { exact: true }).waitFor();
+        assert.equal(await historique.evaluate(n => n.scrollWidth <= n.clientWidth), true);
+        if (captures) await page.screenshot({ path: join(captures, `historique-${width}-${theme}.png`) });
+        await activer(historique.getByRole('button', { name: 'Suivante' }));
+        await historique.getByText('Aucune impression sur cette page.').waitFor();
+        await activer(historique.getByRole('button', { name: 'Précédente' }));
+        await historique.getByText('<Cube de calibration>', { exact: true }).waitFor();
+        await page.keyboard.press('Escape');
+        assert.equal(await ouvrirHistorique.evaluate(n => n === document.activeElement), true);
         assert.deepEqual(erreurs, []);
         console.log(`${width} × ${height} ${theme} · OK`);
       } finally {

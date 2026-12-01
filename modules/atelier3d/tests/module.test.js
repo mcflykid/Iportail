@@ -49,6 +49,14 @@ test('Atelier 3D est installé dans la Bibliothèque privée et protège les res
   }
   assert.equal((await fetch(admin + route + 'atelier3d.js', { headers })).status, 404);
   assert.equal((await fetch(admin + route + 'etat?cible=autre', { headers })).status, 400);
+  const historique = route + 'historique?page=1&imprimante=' + 'a'.repeat(32);
+  assert.equal((await fetch(publique + historique, { headers })).status, 404);
+  assert.equal((await fetch(admin + historique)).status, 401);
+  assert.equal((await fetch(admin + historique + '&page=2', { headers })).status, 400);
+  assert.equal((await fetch(admin + historique, { method: 'POST', headers })).status, 403);
+  assert.equal((await fetch(admin + historique, {
+    method: 'POST', headers: { ...headers, Origin: admin, 'X-CSRF': csrf },
+  })).status, 405);
   const reponse = await fetch(admin + route + 'etat', { headers });
   assert.equal(reponse.status, 503);
   assert.deepEqual(await reponse.json(), { etat: 'lecteur_indisponible' });
@@ -113,6 +121,9 @@ test('socket macOS et reconnexion sans imprimante ni transmission de son ancienn
     if (process.env.ANYCUBIC_CLIENT_FILE !== '/profil-fictif/client.json' ||
         process.env.ANYCUBIC_MQTT_DIR !== '/mqtt-fictif') process.exit(1);
     require('node:http').createServer(async (req, res) => {
+      if (req.url === '/historique?page=2&imprimante=' + 'a'.repeat(32) && req.method === 'GET') {
+        return res.end(JSON.stringify({ etat: 'disponible', impressions: [], suite: false }));
+      }
       if (req.url === '/reconnexion' && req.method === 'POST' && !req.headers['x-printer-key']) {
         let recu = '';
         for await (const bloc of req) recu += bloc;
@@ -132,6 +143,10 @@ test('socket macOS et reconnexion sans imprimante ni transmission de son ancienn
   assert.equal(etat.etat, 'kobra_introuvable');
   assert.deepEqual(etat.imprimantes, []);
   assert.match(etat.version, /^\d+\.\d+\.\d+$/);
+  const historique = await fetch(admin + route + 'historique?page=2&imprimante=' + 'a'.repeat(32), { headers });
+  assert.equal(historique.status, 200);
+  assert.equal(historique.headers.get('Cache-Control'), 'private, no-store');
+  assert.deepEqual(await historique.json(), { etat: 'disponible', impressions: [], suite: false });
   for (const ancienne of [{}, { 'X-Printer-Key': 'ancienne-fictive' }]) {
     const reconnexion = await fetch(admin + route + 'reconnexion', {
       method: 'POST', headers: { ...headers, ...ancienne, Origin: admin, 'X-CSRF': csrf },
