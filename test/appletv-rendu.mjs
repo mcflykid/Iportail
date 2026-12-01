@@ -69,12 +69,11 @@ try {
   await page.evaluate(async ({ compte, version }) => {
     const { api, setCsrf } = await import('/app/connexion.js?v=' + version);
     const { carteAppareilMultimedia } = await import('/app/widgets-appareils.js?v=' + version);
-    const { jsonGet } = await import('/app/dom.js?v=' + version);
     const session = await api('connexion', { method: 'POST', corps: compte });
     if (!session.ok) throw new Error('Connexion d’essai refusée');
     setCsrf(session.donnees.csrf);
     document.body.classList.add('session-ouverte');
-    const carte = carteAppareilMultimedia('Apple TV', 'appletv', { w: 4, h: 2 }, null, () => jsonGet('/admin/api/prive/service/appletv'));
+    const carte = carteAppareilMultimedia('Apple TV', 'appletv', { w: 4, h: 2 }, null, '/admin/api/prive/service/appletv');
     carte.style.width = '230px';
     document.getElementById('ecran').append(carte);
   }, { compte, version });

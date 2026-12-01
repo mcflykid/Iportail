@@ -121,3 +121,12 @@ Un courriel n’est pas signalé lorsque son domaine est réservé par les RFC 2
 ## AirVPN : session suivie
 
 Aucun nom d’appareil n’est codé en dur. Par défaut, la fenêtre suit la session AirVPN de la connexion Gluetun, reconnue à son IP de sortie. Si cette IP est inconnue, elle suit la première session du compte ; si elle est connue et qu’aucune session ne la porte, aucune session n’est suivie. Plusieurs sessions sur la même IP de sortie restent ambiguës et aucune n’est désignée. Le réglage « Appareil suivi », vide par défaut, épingle un appareil précis ; il n’a alors pas de repli.
+
+## Recettes navigateur
+
+Une recette navigateur ne passe jamais pour réussie sans navigateur. `outils/navigateur.mjs` centralise la détection : `CHROMIUM_BIN` (ou un Chromium trouvé sur le poste) et `PLAYWRIGHT_MODULE`. Sans le navigateur dont elle a besoin, une recette affiche « IGNORÉE » et sort avec le code 77, distinct de la réussite (0) et de l’échec (1). Les tests de rendu de `npm test` sont alors marqués ignorés dans le compte rendu. Avec `IPORTAIL_EXIGER_NAVIGATEUR=1`, l’absence devient un échec, et les bancs lancés d’ordinaire sur demande (`AVEC_CHROMIUM=1`) tournent aussi.
+
+La suite de version exige le navigateur : `npm run test:version` puis `npm run recettes:version`, avec `CHROMIUM_BIN` et `PLAYWRIGHT_MODULE`, par la file lourde et `--test-concurrency=4` au plus pour la suite. Le workflow `outils/ci/release.yml` exige aussi Chromium pour `npm test`. `npm run recettes` lance les recettes une par une, donc un seul navigateur à la fois, et termine par le compte des recettes réussies, ignorées et en échec. Les trois générateurs de pages à ouvrir dans Safari (`accueil-98-navigateur`, `fichiers-rendu`, `maison-reglages-navigateur`) n’ouvrent aucun navigateur et restent hors de ce compte.
+
+Le mode processus unique de Chromium bloque `Emulation.setDeviceMetricsOverride` dès que `Runtime` est actif (10 échecs sur 10 avec Chromium 1255, aucun sans). Il ne s’active plus que par `CHROMIUM_PROCESSUS_UNIQUE=1`, pour un bac à sable qui interdit les processus enfants.
+
