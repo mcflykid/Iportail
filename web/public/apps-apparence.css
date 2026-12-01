@@ -55,7 +55,7 @@ html body :is(.maison-fenetre, .actualites-fenetre, .cal-fenetre,
   --sy-surface: var(--surface);
   --sy-texte: var(--texte-principal);
   --sy-secondaire: var(--texte-secondaire);
-  --sy-accent: var(--accent-vif);
+  /* L’accent sarcelle de Synology reste celui de sa feuille de module. */
 }
 
 html body.sombre :is(.maison-fenetre, .actualites-fenetre, .cal-fenetre,

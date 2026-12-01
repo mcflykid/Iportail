@@ -1,5 +1,6 @@
 import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
 import { el, jsonGet, svg } from '/app/dom.js';
+import { etatBaie, resumeBaies } from './synology-facade.js';
 
 const nombreFrancais = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
 const ONGlets = ['Aperçu', 'Système', 'Services', 'Réseau', 'Disques', 'Volumes'];
@@ -9,8 +10,8 @@ const nombre = (valeur, unite = '') => Number.isFinite(valeur)
   ? `${nombreFrancais.format(valeur)}${unite}` : '—';
 
 // Pastille d'état : la teinte accompagne toujours le texte (jamais la couleur seule). Seuls les états connus sont teintés.
-const TONS = [[/^(normal|ok|bon|à jour|actif|healthy|sain)$/i, 'ok'], [/^(dégradé|degrade|attention|avertissement|warning|reconstruction)$/i, 'alerte'],
-  [/^(critique|crashed|erreur|échec|defaillant|défaillant|panne)$/i, 'erreur']];
+const TONS = [[/^(normal|ok|bon|à jour|actif|healthy|sain)$/i, 'ok'], [/^(dégradé|degrade|attention|avertissement|warning|reconstruction|à surveiller)$/i, 'alerte'],
+  [/^(critique|crashed|erreur|échec|defaillant|défaillant|panne|en défaut)$/i, 'erreur']];
 const ton = (valeur) => TONS.find(([motif]) => motif.test(String(valeur).trim()))?.[1] ?? null;
 
 function ligne(libelle, valeur) {
@@ -61,10 +62,10 @@ function vueDisques(donnees, debut = 0, taille = 2, changer = () => {}) {
     el('p', { classe: 'synology-vide', role: 'status', texte: 'Aucun détail de disque disponible.' }));
   const items = visibles.map((disque) => {
     const infos = [
-      ligne('État', texte(disque.etat)),
+      ligne('État', etatBaie(disque.etat).libelle),
       ligne('Modèle', texte(disque.modele, 'Non communiqué')),
       ligne('Température', disque.temperature == null ? '—' : nombre(disque.temperature, ' °C')),
-      ...(disque.smart ? [ligne('SMART', texte(disque.smart.etat)), ligne('Heures', nombre(disque.smart.heures, ' h')),
+      ...(disque.smart ? [ligne('SMART', etatBaie(disque.smart.etat).libelle), ligne('Heures', nombre(disque.smart.heures, ' h')),
         ligne('Secteurs réalloués', nombre(disque.smart.secteursRealloues)), ligne('Vie restante', nombre(disque.smart.vieRestante, ' %'))] : []),
     ];
     return el('article', { classe: 'synology-disque', 'aria-label': `Baie ${texte(String(disque.position))}` },
@@ -123,6 +124,18 @@ function resumeApercu(donnees, mesures) {
       ligne('Disques internes', inventaireDisques)));
 }
 
+// Signature de l'Aperçu : la façade du NAS, l'état des disques d'abord, puis chaque baie dans l'ordre physique.
+function facade(donnees) {
+  const { titre, ton: tonFacade, baies } = resumeBaies(donnees);
+  return el('section', { classe: 'synology-section synology-facade', 'aria-labelledby': 'synology-facade-titre' },
+    el('h2', { id: 'synology-facade-titre', texte: 'État des disques' }),
+    el('p', { classe: 'synology-facade-etat', 'data-ton': tonFacade, texte: titre }),
+    baies.length ? el('ol', { classe: 'synology-chassis', 'aria-label': 'Baies du NAS' }, ...baies.map((baie) =>
+      el('li', { classe: 'synology-tiroir', 'data-ton': baie.ton }, el('strong', { texte: baie.nom }),
+        el('span', { texte: baie.etat }), el('span', { texte: baie.temperature, 'aria-label': baie.temperature === '—' ? 'Température inconnue' : null }))))
+      : null);
+}
+
 function vue(donnees, onglet, pages, changerPage, taillePage) {
   const mesures = Array.isArray(donnees?.mesures) ? donnees.mesures : [];
   const sections = Array.isArray(donnees?.sections) ? donnees.sections : [];
@@ -141,7 +154,7 @@ function vue(donnees, onglet, pages, changerPage, taillePage) {
       ...elements.slice(debut, debut + taillePage).map(sectionMesures));
   };
   if (onglet === 'Aperçu') return el('div', { classe: 'synology-grille' },
-    resumeApercu(donnees, mesures),
+    facade(donnees), resumeApercu(donnees, mesures),
     el('section', { classe: 'synology-section synology-reperes', 'aria-labelledby': 'synology-reperes-titre' },
       el('h2', { id: 'synology-reperes-titre', texte: 'Repères système' }),
       listeMesures(mesures.filter((mesure) => nomMesure(mesure) !== 'RAID').slice(0, 3))));

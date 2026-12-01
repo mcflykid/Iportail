@@ -1,24 +1,26 @@
-/* Synology — direction artistique iPortail « famille iOS/iPadOS » (pilote).
+/* Synology — socle iOS/iPadOS d'iPortail, identité « sarcelle » (étude iportail-7, fiche 13).
    Fenêtre d'app : barre de titre, barre latérale (≥ 761 px) ou segments (compact), listes groupées, états.
-   Les jetons --sy-* restent locaux au module jusqu'à leur extraction dans le socle (docs/direction-artistique.md). */
+   L'Aperçu s'ouvre sur la façade du NAS : l'état des disques, baie par baie, avant toute autre mesure. */
 .synology-fenetre {
-  --sy-fond: #f2f2f7; --sy-surface: #fff; --sy-texte: #1c1c1e; --sy-secondaire: #636366; --sy-accent: #007aff;
+  --sy-fond: #f2f2f7; --sy-surface: #fff; --sy-texte: #1c1c1e; --sy-secondaire: #636366; --sy-accent: #176563;
   --sy-separateur: rgba(60, 60, 67, .22); --sy-remplissage: rgba(118, 118, 128, .12);
-  --sy-plein: #0062cc; --sy-lien: #0062cc; --sy-ok: #1f7a3a; --sy-alerte: #a4520a; --sy-erreur: #b3261e;
+  --sy-plein: #176563; --sy-sur-plein: #ffffff; --sy-lien: var(--sy-accent); --sy-ok: #1f7a3a; --sy-alerte: #a4520a; --sy-erreur: #b3261e;
   --sy-rayon: 14px; --sy-cible: 44px;
+  /* La sarcelle devient l'accent du socle dans la fenêtre : focus, cases et sélections la suivent. */
+  --accent: var(--sy-accent); --accent-plein: var(--sy-plein); --sur-accent-plein: var(--sy-sur-plein); --focus: var(--sy-accent);
   position: fixed; inset: 3vh 3vw; display: none; width: auto; height: auto;
   max-width: none; max-height: 96dvh; padding: 0; overflow: clip;
-  border: .5px solid var(--sy-separateur); border-radius: 22px;
-  color: var(--sy-texte); background: var(--sy-fond); box-shadow: 0 18px 54px #0004; font: inherit;
+  border: .5px solid var(--sy-separateur); border-radius: var(--rayon-fenetre);
+  color: var(--sy-texte); background: var(--sy-fond); box-shadow: var(--ombre-flottante); font: 15px/1.35 var(--police);
   -webkit-text-size-adjust: 100%;
 }
 .synology-fenetre[open] { display: flex; flex-direction: column; }
-.synology-fenetre::backdrop { background: #10131c66; }
+.synology-fenetre::backdrop { background: var(--voile); }
 
 /* Barre d'app : fermer à gauche, titre, actions à droite. */
 .synology-entete {
   z-index: 1; display: grid; grid-template-columns: var(--sy-cible) minmax(0, 1fr) auto; align-items: center;
-  gap: 14px; min-height: 64px; padding: 10px 16px; border-bottom: .5px solid var(--sy-separateur);
+  gap: 14px; min-height: var(--entete-app); padding: 6px 16px; border-bottom: .5px solid var(--sy-separateur);
   background: color-mix(in srgb, var(--sy-surface) 86%, transparent);
   -webkit-backdrop-filter: var(--verre-commande, none); backdrop-filter: var(--verre-commande, none);
 }
@@ -32,7 +34,7 @@
 }
 .synology-fermer { padding: 0; color: var(--sy-texte); font-size: 22px; line-height: 1; }
 /* Action principale : pleine teinte ; action secondaire (DSM) : fond neutre. */
-button.synology-action { color: #fff; background: var(--sy-plein); }
+button.synology-action { color: var(--sy-sur-plein); background: var(--sy-plein); }
 .synology-fermer:active, .synology-action:active, .synology-pages button:active { opacity: .7; }
 .synology-commandes { display: flex; align-items: center; gap: 8px; }
 
@@ -84,6 +86,47 @@ button.synology-action { color: #fff; background: var(--sy-plein); }
 .synology-ligne dd[data-ton="alerte"] { color: var(--sy-alerte); }
 .synology-ligne dd[data-ton="erreur"] { color: var(--sy-erreur); }
 
+/* Façade du NAS : la phrase d'état, puis un tiroir par baie, dans l'ordre physique.
+   Le voyant double toujours un mot (Normal, À surveiller, En défaut) : lisible sans la couleur. */
+.synology-facade { grid-column: 1 / -1; container: synology-facade / inline-size; }
+.synology-facade-etat { display: flex; align-items: center; gap: 10px; margin: 0 0 8px 16px; font-size: 20px; font-weight: 700; letter-spacing: -.01em; }
+.synology-facade-etat::before { content: ''; flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--sy-secondaire); }
+.synology-facade-etat[data-ton="ok"]::before { background: var(--sy-ok); }
+.synology-facade-etat[data-ton="alerte"]::before { background: var(--sy-alerte); }
+.synology-facade-etat[data-ton="erreur"]::before { background: var(--sy-erreur); }
+.synology-chassis {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 100px), 1fr)); gap: 6px;
+  margin: 0; padding: 8px; list-style: none; border-radius: var(--sy-rayon); background: var(--sy-surface);
+}
+/* Tiroir : voyant et numéro de baie, puis l'état en mots et la température. */
+.synology-tiroir {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; min-width: 0; padding: 8px 10px;
+  border: 1px solid transparent; border-radius: var(--rayon-commande); background: var(--sy-remplissage);
+}
+.synology-tiroir strong { display: flex; flex-basis: 100%; align-items: center; gap: 6px; min-width: 0; font-size: 15px; font-weight: 650; white-space: nowrap; }
+.synology-tiroir strong::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--sy-secondaire); }
+.synology-tiroir span { min-width: 0; color: var(--sy-secondaire); font-size: 13px; font-variant-numeric: tabular-nums; }
+.synology-tiroir[data-ton="ok"] strong::before { background: var(--sy-ok); }
+.synology-tiroir[data-ton="alerte"] { border-color: var(--sy-alerte); }
+.synology-tiroir[data-ton="alerte"] strong::before { background: var(--sy-alerte); }
+.synology-tiroir[data-ton="erreur"] { border-color: var(--sy-erreur); }
+.synology-tiroir[data-ton="erreur"] strong::before { background: var(--sy-erreur); }
+.synology-tiroir[data-ton="alerte"] span:first-of-type { color: var(--sy-alerte); font-weight: 600; }
+.synology-tiroir[data-ton="erreur"] span:first-of-type { color: var(--sy-erreur); font-weight: 600; }
+/* Quand les baies ne tiennent pas sur une ligne : rangées égales, comme la façade d'un NAS (4 + 4, 3 + 3). */
+@container synology-facade (max-width: 860px) {
+  .synology-chassis:has(> :nth-child(5)) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .synology-chassis:has(> :nth-child(6):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@container synology-facade (max-width: 340px) {
+  .synology-chassis { gap: 4px; padding: 6px; }
+  .synology-tiroir { padding: 6px; }
+  .synology-tiroir strong { gap: 4px; font-size: 13px; }
+  .synology-tiroir strong::before { width: 6px; height: 6px; }
+  .synology-tiroir span { font-size: 12px; }
+}
+.synology-facade > .synology-vide { border-radius: var(--sy-rayon); background: var(--sy-surface); }
+
 /* Vue d'ensemble : trois repères côte à côte dans un même groupe. */
 .synology-resume-faits { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; }
 .synology-resume-faits .synology-ligne { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 3px; padding-block: 12px; }
@@ -121,7 +164,7 @@ button.synology-action { color: #fff; background: var(--sy-plein); }
 }
 @keyframes synology-tour { to { transform: rotate(360deg); } }
 .synology-erreur { display: flex; flex-direction: column; align-items: center; gap: 14px; margin: 0; padding: 40px 16px; color: var(--sy-erreur); text-align: center; }
-.synology-erreur .synology-action { color: #fff; background: var(--sy-plein); }
+.synology-erreur .synology-action { color: var(--sy-sur-plein); background: var(--sy-plein); }
 .synology-statut { flex: none; margin: 0; min-height: 1.5em; padding: 6px 12px; color: var(--sy-secondaire); font-size: 13px; text-align: center; }
 @media (prefers-reduced-motion: reduce) { .synology-contenu[aria-busy="true"] > .synology-vide::before { animation: none; border-top-color: var(--sy-remplissage); } }
 body.reduire-animations .synology-contenu[aria-busy="true"] > .synology-vide::before { animation: none; }
@@ -131,12 +174,12 @@ body.reduire-animations .synology-contenu[aria-busy="true"] > .synology-vide::be
 }
 
 body.sombre .synology-fenetre, body[data-icones="sombre"] .synology-fenetre {
-  /* Valeurs de repli : en production, apps-apparence.css (couche partagée) redéfinit --sy-fond/surface/texte/secondaire/accent avec une spécificité plus forte. */
-  --sy-fond: #1c1c1e; --sy-surface: #2c2c2e; --sy-texte: #f5f5f7; --sy-secondaire: #aeaeb2; --sy-accent: #0a84ff;
-  --sy-separateur: rgba(84, 84, 88, .65); --sy-remplissage: rgba(118, 118, 128, .26); --sy-plein: #0a84ff; --sy-lien: #5eb0ff;
+  /* Valeurs de repli : en production, apps-apparence.css (couche partagée) redéfinit --sy-fond/surface/texte/secondaire avec une spécificité plus forte. */
+  --sy-fond: #1c1c1e; --sy-surface: #2c2c2e; --sy-texte: #f5f5f7; --sy-secondaire: #aeaeb2; --sy-accent: #91dbd2;
+  --sy-separateur: rgba(84, 84, 88, .65); --sy-remplissage: rgba(118, 118, 128, .26); --sy-plein: #91dbd2; --sy-sur-plein: #062a28;
   --sy-ok: #5fd07f; --sy-alerte: #ffb454; --sy-erreur: #ff8a80;
+  --accent: var(--sy-accent); --accent-plein: var(--sy-plein); --sur-accent-plein: var(--sy-sur-plein); --focus: var(--sy-accent);
 }
-body.sombre button.synology-action, body[data-icones="sombre"] button.synology-action, body.sombre .synology-erreur .synology-action { color: #04121f; }
 
 /* Largeur compacte : plein écran, barre de titre iOS, rubriques en segments 3 × 2. */
 @media (orientation: portrait) {
@@ -163,6 +206,11 @@ body.sombre button.synology-action, body[data-icones="sombre"] button.synology-a
   .synology-ligne dt, .synology-ligne dd { font-size: 15px; }
   .synology-disque .synology-mesures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .synology-resume-faits dd { font-size: 17px; }
+  .synology-facade-etat { font-size: 18px; }
+}
+/* Petit téléphone : l'état des disques passe avant les repères, qui restent dans l'onglet Système. */
+@media (max-width: 760px) and (max-height: 760px) {
+  .synology-reperes { display: none; }
 }
 @media (max-height: 620px) and (min-width: 761px) {
   .synology-contenu { padding-block: 10px; }

@@ -15,6 +15,7 @@ const { chromium, webkit } = await import(process.env.PLAYWRIGHT_MODULE);
 const moteurWebkit = process.env.SYNOLOGY_MOTEUR === 'webkit';
 const lire = (chemin) => readFile(new URL(chemin, import.meta.url), 'utf8');
 const js = await lire('../portail/synology.js');
+const facade = await lire('../portail/synology-facade.js');
 const css = await lire('../portail/synology.css');
 // Couche partagée chargée en production par le portail : la recette la reprend pour juger le rendu réel.
 const apparence = await lire('../../../web/public/apps-apparence.css');
@@ -75,6 +76,9 @@ const serveur = createServer(async (req, res) => {
   if (url.pathname === '/app/modules/synology/synology.js') {
     res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(js);
   }
+  if (url.pathname === '/app/modules/synology/synology-facade.js') {
+    res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(facade);
+  }
   if (url.pathname === '/app/jetons.css') {
     res.writeHead(200, { 'content-type': 'text/css' }); return res.end(jetons);
   }
@@ -108,6 +112,17 @@ try {
       true, `navigation entièrement visible à ${width} × ${height}`);
     assert.equal(await dialogue.locator('.synology-onglets').getAttribute('aria-orientation'), width <= 760 ? 'horizontal' : 'vertical');
     await dialogue.getByText('État du RAID', { exact: true }).waitFor();
+    // Signature : l'Aperçu s'ouvre sur l'état des disques, une baie par tiroir, dans l'ordre physique.
+    assert.equal(await dialogue.locator('.synology-grille > .synology-section').first().getAttribute('class'), 'synology-section synology-facade');
+    assert.equal(await dialogue.locator('.synology-facade-etat').textContent(), 'Tous les disques sont normaux');
+    assert.deepEqual(await dialogue.locator('.synology-tiroir strong').allTextContents(), Array.from({ length: 8 }, (_, i) => `Baie ${i + 1}`));
+    assert.equal(await dialogue.locator('.synology-tiroir').first().textContent(), 'Baie 1Normal35 °C');
+    assert.equal(await dialogue.locator('.synology-chassis').evaluate((n) => n.scrollWidth <= n.clientWidth + 1), true, `baies sans débordement à ${width} × ${height}`);
+    assert.equal(await dialogue.locator('.synology-tiroir').evaluateAll((tiroirs) => tiroirs.every((t) => t.scrollWidth <= t.clientWidth + 1)), true, `chaque tiroir garde son texte à ${width} × ${height}`);
+    // Rangées équilibrées : huit baies tiennent sur une ligne ou forment deux rangées de quatre.
+    assert.equal(await dialogue.locator('.synology-chassis').evaluate((n) => {
+      const lignes = {}; for (const t of n.children) { const y = Math.round(t.getBoundingClientRect().top); lignes[y] = (lignes[y] ?? 0) + 1; }
+      return Object.values(lignes).join('+'); }).then((r) => ['8', '4+4'].includes(r) ? 'équilibré' : r), 'équilibré', `rangées de baies à ${width} × ${height}`);
     assert.equal(await dialogue.locator('.synology-resume').getByText('Normal', { exact: true }).count(), 1);
     assert.equal(await dialogue.getByText('Disque de démonstration', { exact: true }).count(), 0,
       'l’aperçu synthétique ne recopie pas les détails de stockage');
@@ -164,6 +179,7 @@ try {
     await dialogue.getByText('Interface LAN').waitFor();
     await activerOnglet('Disques');
     await dialogue.getByText('Baie 1').waitFor();
+    assert.equal(await dialogue.locator('.synology-disque dd').first().textContent(), 'Normal', 'état du disque dans les mots de DSM');
     for (let pageDisques = 0; pageDisques < Math.ceil(8 / taillePage) - 1; pageDisques++) {
       await dialogue.getByRole('button', { name: 'Suivant' }).click();
       await dialogue.getByText(`Baie ${pageDisques * taillePage + taillePage + 1}`).waitFor();
