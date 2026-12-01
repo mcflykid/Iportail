@@ -2,12 +2,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
-import { cp, lstat, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, cp, lstat, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { creerApplication } from '../../../test/serveur-fixture.mjs';
+import { creerCoffre } from '../../../server/prive/coffre.js';
 import { appsNativesVisibles } from '../../../web/public/affichage.js';
 import { definirModules } from '../../../web/public/modules-apps.js';
 import { qualifierEtat } from '../module.mjs';
@@ -403,7 +404,14 @@ test('les certificats sont installés une fois, puis le lecteur est relancé seu
       }).listen(process.argv[4]);
     }
   `);
-  const { admin, publique, headers, csrf, dossierDonnees } = await demarrer(t, { python: lanceur });
+  const { admin, publique, headers, csrf, dossierDonnees } = await demarrer(t, {
+    python: lanceur,
+    async initialiser(dossier) {
+      const historique = join(dossier, 'atelier3d/private/vendor/mqtt');
+      await mkdir(historique, { recursive: true, mode: 0o700 });
+      await writeFile(join(historique, 'anycubic_mqqt_tls_ca.crt'), 'ancien-ca-fictif', { mode: 0o600 });
+    },
+  });
   const url = admin + route + 'certificats';
   const installer = () => fetch(url, { method: 'POST', headers: { ...headers, Origin: admin, 'X-CSRF': csrf } });
   const statut = () => fetch(url, { headers }).then(r => r.json());
@@ -417,7 +425,8 @@ test('les certificats sont installés une fois, puis le lecteur est relancé seu
     method: 'POST', headers: { ...headers, Origin: admin, 'X-CSRF': csrf, 'Content-Type': 'application/json' },
     body: JSON.stringify({ source: 'https://exemple.invalid', chemin: '/externe' }),
   })).status, 400);
-  assert.deepEqual(await statut(), { installee_le: null, en_cours: false });
+  assert.equal((await fetch(admin + '/health')).status, 200);
+  assert.deepEqual(await statut(), { installee_le: null, en_cours: false, etat: 'a_reinstaller' });
   assert.equal((await lire()).mqtt, 'mqtt_certificats_absents');
   const echec = await installer();
   assert.equal(echec.status, 503);
@@ -425,10 +434,7 @@ test('les certificats sont installés une fois, puis le lecteur est relancé seu
   assert.equal(await readFile(evenements, 'utf8'), 'lecteur sans certificats\ninstallation\n');
 
   await writeFile(validation, '');
-  const historiqueIncomplet = join(dossierDonnees, 'atelier3d/private/vendor/mqtt');
-  await mkdir(historiqueIncomplet, { recursive: true, mode: 0o700 });
-  const fichierConserve = join(historiqueIncomplet, 'anycubic_mqqt_tls_ca.crt');
-  await writeFile(fichierConserve, 'ancien-ca-fictif', { mode: 0o600 });
+  const fichierConserve = join(dossierDonnees, 'atelier3d/private/vendor/mqtt/anycubic_mqqt_tls_ca.crt');
   const premier = installer();
   let enCours = false;
   for (let i = 0; i < 30 && !enCours; i++) {
@@ -480,6 +486,41 @@ test('le canal MQTT suit l’activation et la désactivation de l’Atelier à c
   await assert.rejects(lstat(chemin), { code: 'ENOENT' });
   assert.equal((await changer('activer')).status, 200);
   assert.equal((await lstat(chemin)).isSocket(), true);
+});
+
+test('un profil historique seul est isolé ou repris selon les droits du dossier Atelier', async t => {
+  const profil = JSON.stringify({ app_secret: 'profil-totalement-fictif' });
+  for (const mode of [0o775, 0o700]) {
+    await t.test(mode.toString(8), async t => {
+      const { admin, headers, dossierDonnees } = await demarrer(t, {
+        async initialiser(dossier) {
+          const atelier = join(dossier, 'atelier3d');
+          const historique = join(atelier, 'private/vendor');
+          await mkdir(historique, { recursive: true, mode: 0o700 });
+          await chmod(atelier, mode);
+          await writeFile(join(historique, 'client.json'), profil, { mode: 0o600 });
+        },
+      });
+      assert.equal((await fetch(admin + '/health')).status, 200);
+      const statut = await fetch(admin + route + 'certificats', { headers });
+      assert.equal(statut.status, 200);
+      assert.equal(statut.headers.get('Cache-Control'), 'private, no-store');
+      const historique = join(dossierDonnees, 'atelier3d/private/vendor/client.json');
+      const coffre = creerCoffre({ dossier: dossierDonnees, env: {}, lectureStricte: true }).materielAtelier3d;
+      if (mode === 0o775) {
+        assert.deepEqual(await statut.json(), { installee_le: null, en_cours: false, etat: 'a_reinstaller' });
+        assert.equal(await readFile(historique, 'utf8'), profil);
+        assert.equal((await lstat(historique)).mode & 0o777, 0o600);
+        assert.equal(coffre.relire(), null);
+      } else {
+        assert.deepEqual(await statut.json(), { installee_le: null, en_cours: false });
+        const repris = coffre.relire();
+        assert.equal(repris.mqtt, null);
+        assert.equal(Buffer.from(repris.profil.base64, 'base64').toString('utf8'), profil);
+        await assert.rejects(lstat(historique), { code: 'ENOENT' });
+      }
+    });
+  }
 });
 
 test('les montages MQTT configurés se consultent et restent hors de l’installation web', async t => {

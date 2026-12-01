@@ -1406,13 +1406,15 @@ export function ouvrirApp({ source, autorise }) {
 
   function afficherCertificats() {
     const date = certificats?.installee_le;
+    const aReinstaller = certificats?.etat === 'a_reinstaller';
     const enCours = recuperation || certificats?.en_cours;
     const masquer = certificats ? Boolean(date) : dernier?.mqtt !== 'mqtt_certificats_absents';
-    const rendu = JSON.stringify([date, enCours, erreurCertificats, masquer]);
+    const rendu = JSON.stringify([date, aReinstaller, enCours, erreurCertificats, masquer]);
     if (rendu === affichageCertificats) return;
     affichageCertificats = rendu;
     const message = enCours ? 'Récupération des certificats en cours…'
-      : erreurCertificats ? 'La récupération des certificats a échoué.' : '';
+      : erreurCertificats ? 'La récupération des certificats a échoué.'
+        : aReinstaller ? 'Certificats MQTT à réinstaller.' : '';
     const contenu = message ? [message] : [];
     if (date && !enCours) {
       if (message) contenu.push(' · ');

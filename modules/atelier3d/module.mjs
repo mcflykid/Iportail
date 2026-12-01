@@ -193,11 +193,16 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
     PYTHONNOUSERSITE: '1',
   });
   let enfant, fin, demarrage, installation, ferme = false, reessai = 0, ecritures = 0, transfertCloud = false, envoiCloud = false, gestionCloud = false;
-  let relance, canalInstallation, cameraContactee = false;
+  let relance, canalInstallation, cameraContactee = false, migrationRefusee = false;
 
   function migrer() {
-    try { migrerMateriel(cheminsMateriel(dossierDonnees, env), coffreAtelier3d); }
-    catch { journal('[atelier3d] Migration du matériel client indisponible.'); }
+    try {
+      migrerMateriel(cheminsMateriel(dossierDonnees, env), coffreAtelier3d);
+      migrationRefusee = false;
+    } catch {
+      migrationRefusee = true;
+      journal('[atelier3d] Migration du matériel client indisponible. Les fichiers non vérifiés sont conservés.');
+    }
   }
 
   function lireMateriel() {
@@ -621,9 +626,12 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
         }
       }
       if (action === 'certificats') {
-        if (req.method === 'GET') return repondreJson(res, 200, {
-          installee_le: await dateCertificats(), en_cours: Boolean(installation),
-        }, cache);
+        if (req.method === 'GET') {
+          const date = await dateCertificats();
+          return repondreJson(res, 200, { installee_le: date, en_cours: Boolean(installation),
+            ...(!date && migrationRefusee && { etat: 'a_reinstaller' }),
+          }, cache);
+        }
         if (req.headers['transfer-encoding'] || Number(req.headers['content-length'] || 0) !== 0) {
           return repondreErreur(res, 400);
         }
