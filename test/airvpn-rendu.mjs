@@ -1,0 +1,121 @@
+import assert from 'node:assert/strict';
+import { copyFile, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { creerApplication } from './serveur-fixture.mjs';
+
+const cheminPlaywright = process.env.PLAYWRIGHT_MODULE;
+if (!cheminPlaywright) throw new Error('PLAYWRIGHT_MODULE doit pointer vers une installation Playwright.');
+const { chromium, webkit } = await import(cheminPlaywright);
+const dossier = await mkdtemp(join(tmpdir(), 'iportail-airvpn-rendu-'));
+let app, navigateur;
+const prive = '/admin/api/prive/airvpn/';
+const logo = '/app/modules/airvpn/airvpn-logo.png';
+const ouvrir = serveur => new Promise(ok => serveur.listen(0, '127.0.0.1', () => ok('http://127.0.0.1:' + serveur.address().port)));
+const ferme = serveur => new Promise(ok => { serveur.close(ok); serveur.closeAllConnections(); });
+const noms = ['Serveur Démo', 'Exemple A', 'Exemple B', 'Exemple C', 'Exemple D', 'Exemple E'];
+const donnees = {
+  gluetun: { etat: 'actif', ip: '203.0.113.42', port: 42424, serveur: noms[0], pays: 'FR', depuis: Math.floor(Date.now() / 1000) - 4132 },
+  compte: { etat: 'disponible', actif: true, expiration: 1_810_000_000 },
+  sessions: noms.map((serveur, i) => ({ serveur, pays: 'FR', depuis: Math.floor(Date.now() / 1000) - 4132 - i * 120, envoyes: i * 32_000, recus: 2_100_000_000 })),
+  serveurs: noms.map(nom => ({ nom, charge: 38, etat: 'ok' })),
+  releve: Date.now(),
+};
+
+try {
+  if (process.env.AIRVPN_DISPOSITION_TEST) await copyFile(process.env.AIRVPN_DISPOSITION_TEST, join(dossier, 'disposition.json'));
+  app = creerApplication({ role: 'tout', dossierDonnees: dossier, env: { SUPERVISION_ACTIVE: '0' }, journal() {} });
+  const origine = await ouvrir(app.admin);
+  const publique = await ouvrir(app.publique);
+  const session = app.auth.creerSession();
+  const cookie = app.auth.nomCookie + '=' + session.jeton;
+  for (const route of [prive + 'etat', prive + 'client', logo]) {
+    assert.equal((await fetch(origine + route, { redirect: 'manual' })).status, 401);
+    assert.equal((await fetch(publique + route, { headers: { cookie }, redirect: 'manual' })).status, 404);
+  }
+  assert.equal((await fetch(origine + logo, { headers: { cookie } })).headers.get('content-type'), 'image/png');
+
+  for (const [moteur, lanceur] of Object.entries({ chromium, webkit })) {
+    navigateur = await lanceur.launch();
+    for (const [width, height] of [[390, 844], [744, 1133], [1133, 744], [1366, 1024], [1440, 900]]) {
+      for (const theme of ['light', 'dark']) {
+        const mobile = width === 390;
+        const contexte = await navigateur.newContext({ baseURL: origine, viewport: { width, height }, hasTouch: width < 1400, colorScheme: theme });
+        try {
+          await contexte.addCookies([{ name: app.auth.nomCookie, value: session.jeton, url: origine, httpOnly: true }]);
+          const page = await contexte.newPage();
+          const erreurs = [];
+          page.on('pageerror', erreur => erreurs.push(erreur.message));
+          let panne = false;
+          let total = 0;
+          await page.route(prive + 'etat', async route => {
+            total++;
+            await route.fulfill(panne ? { status: 503, json: {} } : { json: donnees });
+          });
+          await page.goto(origine + '/');
+          await page.waitForFunction(() => document.body.classList.contains('pret') && document.body.classList.contains('session-ouverte'));
+          await page.evaluate(theme => {
+            document.body.classList.toggle('sombre', theme === 'dark');
+            const lancer = document.createElement('button');
+            lancer.type = 'button';
+            lancer.id = 'airvpn-recette-lancer';
+            lancer.dataset.systeme = 'airvpn';
+            lancer.textContent = 'Lancer AirVPN';
+            document.querySelector('#pages').append(lancer);
+            lancer.focus();
+            lancer.click();
+          }, theme);
+          const lanceurPortail = page.locator('#airvpn-recette-lancer');
+          const fenetre = page.getByRole('dialog', { name: 'AirVPN', exact: true });
+          await fenetre.getByText('203.0.113.42', { exact: true }).waitFor();
+          await fenetre.getByText('42424', { exact: true }).waitFor();
+          await fenetre.getByText('Sessions actives · 6', { exact: true }).waitFor();
+          const lien = fenetre.getByRole('link', { name: /Espace client/ });
+          assert.equal(await lien.getAttribute('href'), prive + 'client');
+          assert.equal(await lien.getAttribute('target'), '_blank');
+          const versClient = await contexte.request.get(origine + prive + 'client', { maxRedirects: 0 });
+          assert.equal(versClient.status(), 302);
+          assert.equal(versClient.headers().location, 'https://airvpn.org/client/');
+          const selection = fenetre.getByRole('combobox', { name: 'Autres sessions actives' });
+          await selection.selectOption('1');
+          await fenetre.getByRole('heading', { name: 'Exemple E', exact: true }).waitFor();
+          await page.waitForFunction(() => {
+            const d = document.querySelector('.airvpn-fenetre');
+            return getComputedStyle(d).display === 'flex' && d.querySelector('img')?.naturalWidth > 0;
+          });
+          const dimensions = await fenetre.evaluate(d => ({
+            x: d.scrollWidth - d.clientWidth, y: d.scrollHeight - d.clientHeight,
+            cible: Math.round(d.querySelector('.airvpn-barre a').getBoundingClientRect().height),
+          }));
+          const format = moteur + ' ' + width + '×' + height + ' ' + theme;
+          assert.ok(dimensions.x <= 1, format + ' : débordement horizontal ' + dimensions.x);
+          if (!mobile) assert.ok(dimensions.y <= 1, format + ' : débordement vertical ' + dimensions.y);
+          assert.ok(dimensions.cible >= 43, format + ' : cible insuffisante ' + dimensions.cible);
+          if (width === 1133 && theme === 'light') {
+            panne = true;
+            await fenetre.getByRole('button', { name: 'Actualiser' }).tap();
+            await fenetre.getByRole('alert').getByText(/données VPN sont indisponibles/).waitFor();
+            panne = false;
+            await fenetre.getByRole('button', { name: 'Actualiser' }).tap();
+            await fenetre.getByText('203.0.113.42', { exact: true }).waitFor();
+            assert.ok(total >= 3);
+          }
+          await fenetre.getByRole('button', { name: 'Fermer AirVPN', exact: true }).press('Escape');
+          await fenetre.waitFor({ state: 'hidden' });
+          assert.equal(await lanceurPortail.evaluate(n => n === document.activeElement), true, format + ' : retour du focus');
+          assert.deepEqual(erreurs, [], format + ' : erreurs console');
+        } finally { await contexte.close(); }
+      }
+    }
+    await navigateur.close();
+    navigateur = undefined;
+    console.log(moteur + ' : 10 vues, contrôle des dimensions, tactile, clavier et retour de focus.');
+  }
+} finally {
+  await navigateur?.close();
+  if (app) {
+    await app.arreterModules();
+    await Promise.all([ferme(app.admin), ferme(app.publique)]);
+  }
+  await rm(dossier, { recursive: true, force: true });
+}
