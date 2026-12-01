@@ -58,6 +58,12 @@ test('cartes DSM et Freebox extraient la capacité et les capteurs sans propager
     assert.equal(carte.etatConnexion, attendu, state);
     assert.ok(!carte.mesures.some((m) => m.libelle === 'État'), 'aucune mesure ajoutée aux widgets');
   }
+  // Un état qui n’est pas une chaîne n’est jamais converti en clé : les mesures restent servies.
+  for (const state of [{ toString: null }, ['up'], 42]) {
+    const carte = await lireCarteFreebox(async (cle) => (cle === 'connexion' ? { state, rate_down: 2000, rate_up: 1 } : null));
+    assert.equal(carte.etatConnexion, null);
+    assert.equal(carte.mesures.find((m) => m.libelle === 'Débit ↓').valeur, 2000);
+  }
 });
 
 test('réseau regroupe les accès et ne transmet pas de MAC ni les adresses invalides', () => {

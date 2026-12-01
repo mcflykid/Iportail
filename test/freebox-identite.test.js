@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { etatSource, resumeConnexion } from '../modules/freebox/portail/freebox-resume.js';
+import { etatSource, joignabilite, resumeConnexion } from '../modules/freebox/portail/freebox-resume.js';
 
 const css = readFileSync(new URL('../modules/freebox/portail/freebox.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 const luminance = (hex) => [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16) / 255)
@@ -20,16 +20,23 @@ test('l’Aperçu écrit l’état de la connexion et les débits de réception 
   // Donnée absente ou inattendue : rien n’est inventé.
   assert.deepEqual(resumeConnexion({}), { etat: 'État indisponible', ton: 'inconnu', reception: '—', emission: '—' });
   assert.equal(resumeConnexion(resume('<b>Inconnu</b>', -1, 'x')).etat, 'État indisponible');
-  // Même repli que le tableau « État et connexion » : sans mesure d’état dans le résumé, l’état de l’appareil fait foi.
-  assert.equal(resumeConnexion({ appareil: { etat: 'En ligne' } }).etat, 'Connexion active');
+  // Sans état de ligne, la sonde locale de l’appareil (valeurs réelles : 'ok', 'hors-ligne') dit seulement si la box répond.
+  assert.deepEqual(resumeConnexion({ appareil: { etat: 'ok' } }), { etat: 'Freebox joignable', ton: 'inconnu', reception: '—', emission: '—' });
+  assert.equal(resumeConnexion({ resume: { mesures: [] }, appareil: { etat: 'hors-ligne' } }).etat, 'Freebox injoignable');
+  assert.equal(resumeConnexion({ resume: { mesures: [] }, appareil: { etat: 'hors-ligne' } }).ton, 'erreur');
+  assert.equal(resumeConnexion({ ...resume('Hors ligne', 0, 0), appareil: { etat: 'ok' } }).etat, 'Connexion coupée', 'l’état de la ligne reste prioritaire');
+  assert.equal(resumeConnexion({ appareil: { etat: 'En ligne' } }).etat, 'État indisponible', 'valeur jamais renvoyée par la sonde');
   // Réponse réellement servie : l’état vient du relevé serveur (etatConnexion), sans mesure « État ».
   assert.equal(resumeConnexion({ resume: { etatConnexion: 'En ligne', mesures: [{ libelle: 'Débit ↓', valeur: 5 }] } }).etat, 'Connexion active');
-  assert.equal(resumeConnexion({ resume: { etatConnexion: 'Hors ligne' }, appareil: { etat: 'En ligne' } }).etat, 'Connexion coupée');
+  assert.equal(resumeConnexion({ resume: { etatConnexion: 'Hors ligne' }, appareil: { etat: 'ok' } }).etat, 'Connexion coupée');
   assert.equal(etatSource({ resume: { etatConnexion: 'Connexion' } }), 'Connexion');
-  assert.equal(etatSource({ appareil: { etat: 'Hors ligne' } }), 'Hors ligne');
+  assert.equal(etatSource({ appareil: { etat: 'ok' } }), null, 'la sonde ne donne pas l’état de la ligne');
+  assert.equal(joignabilite({ etat: 'ok' }), 'Freebox joignable');
+  assert.equal(joignabilite({ etat: 'hors-ligne' }), 'Freebox injoignable');
+  assert.equal(joignabilite({ etat: 'toString' }), null);
+  assert.equal(joignabilite({ etat: { toString: null } }), null, 'objet piégé ignoré');
+  assert.equal(resumeConnexion({ appareil: { etat: ['ok'] } }).etat, 'État indisponible', 'tableau non converti en clé');
   assert.equal(etatSource({}), null);
-  assert.equal(resumeConnexion({ resume: { mesures: [] }, appareil: { etat: 'Hors ligne' } }).etat, 'Connexion coupée');
-  assert.equal(resumeConnexion({ ...resume('Hors ligne', 0, 0), appareil: { etat: 'En ligne' } }).etat, 'Connexion coupée', 'le résumé reste prioritaire');
 });
 
 test('Freebox porte le rouge réseau de son étude, lisible en clair et en sombre, avec une barre de 56 px', () => {
