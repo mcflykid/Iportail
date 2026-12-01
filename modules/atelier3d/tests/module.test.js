@@ -54,6 +54,11 @@ test('Atelier 3D est installé dans la Bibliothèque privée et protège les res
   assert.equal((await fetch(admin + apercu)).status, 401);
   assert.equal((await fetch(admin + apercu + '&url=https://exemple.invalid/cube.png', { headers })).status, 400);
   assert.equal((await fetch(admin + route + 'apercu-impression?ref=../cube.png', { headers })).status, 400);
+  const detail = route + 'historique/detail?ref=' + 'a'.repeat(32);
+  assert.equal((await fetch(publique + detail, { headers })).status, 404);
+  assert.equal((await fetch(admin + detail)).status, 401);
+  assert.equal((await fetch(admin + detail + '&task_id=41', { headers })).status, 400);
+  assert.equal((await fetch(admin + route + 'historique/detail?ref=41', { headers })).status, 400);
   const historique = route + 'historique?page=1&imprimante=' + 'a'.repeat(32);
   assert.equal((await fetch(publique + historique, { headers })).status, 404);
   assert.equal((await fetch(admin + historique)).status, 401);
@@ -133,6 +138,9 @@ test('socket macOS et reconnexion sans imprimante ni transmission de son ancienn
       if (req.url === '/apercu-impression?ref=' + 'a'.repeat(32)) {
         return res.end(JSON.stringify({ png: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLttAAAAABJRU5ErkJggg==' }));
       }
+      if (req.url === '/historique/detail?ref=' + 'a'.repeat(32)) {
+        return res.end(JSON.stringify({ etat: 'disponible', fiche: { nom: 'Cube fictif', grammes: 0 } }));
+      }
       if (req.url === '/reconnexion' && req.method === 'POST' && !req.headers['x-printer-key']) {
         let recu = '';
         for await (const bloc of req) recu += bloc;
@@ -158,6 +166,10 @@ test('socket macOS et reconnexion sans imprimante ni transmission de son ancienn
   assert.equal(Buffer.from(await apercu.arrayBuffer()).subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
   assert.deepEqual(etat.imprimantes, []);
   assert.match(etat.version, /^\d+\.\d+\.\d+$/);
+  const detail = await fetch(admin + route + 'historique/detail?ref=' + 'a'.repeat(32), { headers });
+  assert.equal(detail.status, 200);
+  assert.equal(detail.headers.get('Cache-Control'), 'private, no-store');
+  assert.deepEqual(await detail.json(), { etat: 'disponible', fiche: { nom: 'Cube fictif', grammes: 0 } });
   const historique = await fetch(admin + route + 'historique?page=2&imprimante=' + 'a'.repeat(32), { headers });
   assert.equal(historique.status, 200);
   assert.equal(historique.headers.get('Cache-Control'), 'private, no-store');

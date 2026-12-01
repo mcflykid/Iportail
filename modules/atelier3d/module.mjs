@@ -11,7 +11,7 @@ import { ACTIONS_FILAMENT, ACTIONS_SECHAGE, ControleCommandes, emplacementAdmis,
 import { decrireReleve, FRAICHEUR_S } from './qualite.mjs';
 
 const PRE = '/admin/api/prive/atelier3d/';
-const LECTURES = new Set(['etat', 'historique', 'fichiers-cloud', 'apercu-impression', 'commandes/journal'].map(action => PRE + action));
+const LECTURES = new Set(['etat', 'historique', 'historique/detail', 'fichiers-cloud', 'apercu-impression', 'commandes/journal'].map(action => PRE + action));
 const PREPARATIONS = new Map([
   ['commandes/pause/preparer', 'pause'],
   ['commandes/reprise/preparer', 'reprise'],
@@ -255,7 +255,7 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
         if (url.searchParams.size !== 2 || !/^(?:[1-9]\d{0,2}|1000)$/.test(page ?? '') ||
             !/^(?:racine|[a-f0-9]{32})$/.test(dossier ?? '')) return repondreErreur(res, 400);
         chemin += '?' + new URLSearchParams({ page, dossier });
-      } else if (action === 'apercu-impression') {
+      } else if (action === 'apercu-impression' || action === 'historique/detail') {
         const ref = url.searchParams.get('ref');
         if (url.searchParams.size !== 1 || !/^[a-f0-9]{32}$/.test(ref ?? '')) return repondreErreur(res, 400);
         chemin += '?' + new URLSearchParams({ ref });
@@ -324,7 +324,7 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
           return repondreJson(res, statut, { ok: statut === 200 }, cache);
         }
         if (statut !== 200) throw new Error('Lecteur indisponible');
-        if (action === 'historique' || action === 'fichiers-cloud') return repondreJson(res, 200, donnees, cache);
+        if (['historique', 'historique/detail', 'fichiers-cloud'].includes(action)) return repondreJson(res, 200, donnees, cache);
         return repondreJson(res, 200, {
           ...qualifierEtat(donnees), version: versionPortail, commandes_actives: commandesActives,
         }, cache);

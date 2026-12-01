@@ -177,6 +177,14 @@ function finEstimee(valeur) {
   return el('time', { datetime: valeur, texte: format.format(date) });
 }
 
+function miniatureImpression(reference) {
+  if (typeof reference !== 'string' || !/^[a-f0-9]{32}$/.test(reference)) return null;
+  const image = el('img', { classe: 'atelier3d-apercu-impression', alt: 'Aperçu du fichier d’impression', loading: 'lazy',
+    width: 112, height: 112, src: RACINE + 'apercu-impression?' + new URLSearchParams({ ref: reference }) });
+  image.addEventListener('error', () => image.remove(), { once: true });
+  return image;
+}
+
 function carteImpressionActive(mesures = {}, chronologie = [], apercu, archive) {
   const fichier = mesures.fichier_actif;
   const ecoule = mesures.temps_ecoule_min;
@@ -184,10 +192,7 @@ function carteImpressionActive(mesures = {}, chronologie = [], apercu, archive) 
     ? mesures.fin_estimee : null;
   const phases = chronologie.filter(phase => Object.hasOwn(MACHINE, phase.valeur)).slice(-8);
   if (!fichier && !ecoule && !fin && !phases.length) return null;
-  const image = !archive && typeof apercu === 'string' && /^[a-f0-9]{32}$/.test(apercu)
-    ? el('img', { classe: 'atelier3d-apercu-impression', alt: 'Aperçu du fichier d’impression', loading: 'lazy',
-      width: 112, height: 112, src: RACINE + 'apercu-impression?' + new URLSearchParams({ ref: apercu }) }) : null;
-  image?.addEventListener('error', () => image.remove(), { once: true });
+  const image = archive ? null : miniatureImpression(apercu);
   return el('section', { classe: 'atelier3d-carte atelier3d-impression-active', 'aria-labelledby': 'atelier3d-impression-active' },
     el('h2', { id: 'atelier3d-impression-active', texte: 'Impression suivie' }),
     el('div', { classe: 'atelier3d-fichier-actif' }, image, el('dl', {},
@@ -376,6 +381,13 @@ export function ouvrirApp({ source, autorise }) {
   const historique = el('section', { id: 'atelier3d-historique', 'aria-labelledby': titreHistorique.id, hidden: true },
     titreHistorique, statutHistorique,
     zoneRecherche, el('div', { classe: 'atelier3d-actions atelier3d-pagination' }, precedent, suivant, relireHistorique), liste);
+  const titreFiche = el('h2', { id: 'atelier3d-titre-fiche' });
+  const etatFiche = el('p', { role: 'status' });
+  const contenuFiche = el('div', {});
+  const fermerFiche = el('button', { type: 'button', autofocus: true, texte: 'Fermer' });
+  const dialogueFiche = el('dialog', { classe: 'atelier3d-confirmation atelier3d-carte atelier3d-fiche-historique',
+    'aria-labelledby': titreFiche.id }, titreFiche, etatFiche, contenuFiche,
+    el('div', { classe: 'atelier3d-actions' }, fermerFiche));
   const titreFichiers = el('h2', { id: 'atelier3d-titre-fichiers', tabindex: '-1', texte: 'Fichiers Cloud' });
   const etatFichiers = el('p', { role: 'status' });
   const retourLancement = el('p', { role: 'status' });
@@ -414,7 +426,7 @@ export function ouvrirApp({ source, autorise }) {
       section('Certificats MQTT', etatCertificats, boutonCertificats)));
   const corps = el('div', { classe: 'atelier3d-contenu' }, suivi, historique, fichiers, reglages);
   dialogue.append(barre, corps);
-  document.body.append(dialogue, confirmation);
+  document.body.append(dialogue, confirmation, dialogueFiche);
 
   function montrer(vue) {
     const origine = !reglages.hidden ? boutonReglages : !fichiers.hidden ? boutonFichiers : boutonHistorique;
@@ -426,7 +438,10 @@ export function ouvrirApp({ source, autorise }) {
     boutonReglages.hidden = boutonHistorique.hidden = boutonFichiers.hidden = actualiserSuivi.hidden = suivi.hidden;
     corps.scrollTop = 0;
     if (reglages.hidden) password.value = '';
-    if (historique.hidden) requeteHistorique?.abort();
+    if (historique.hidden) {
+      requeteHistorique?.abort();
+      fermerDetail();
+    }
     else {
       reinitialiserRecherche();
       void chargerHistorique(1);
@@ -449,7 +464,7 @@ export function ouvrirApp({ source, autorise }) {
   let requete, visible = false, ferme = false, dernier, ecriture = false;
   let ticketCommande, operationEnCours = false;
   let requeteHistorique, pageHistorique = 1, suiteHistorique = false;
-  let criteresRecherche = null, resultatRecherche = null;
+  let criteresRecherche = null, resultatRecherche = null, requeteFiche;
   let requeteFichiers, pageFichiers = 1, dossierActif = 'racine', suiteFichiers = false;
   function afficherAlerte(mesure) {
     const code = mesure?.valeur?.code;
@@ -864,13 +879,81 @@ export function ouvrirApp({ source, autorise }) {
     }
   }
 
+  function fermerDetail() {
+    requeteFiche?.abort();
+    requeteFiche = null;
+    if (dialogueFiche.open) dialogueFiche.close();
+  }
+
+  fermerFiche.addEventListener('click', fermerDetail);
+  dialogueFiche.addEventListener('close', () => {
+    if (!dialogueFiche.open) fermerDetail();
+  });
+
+  function afficherFiche(fiche, reference) {
+    const ligneFiche = (libelle, valeur) => el('div', { classe: 'atelier3d-mesure' },
+      el('dt', { texte: libelle }), el('dd', {}, valeur));
+    const lignes = [
+      ligneFiche('Résultat', IMPRESSIONS[fiche.etat] ?? 'État non renseigné'),
+      fiche.depart && ligneFiche('Début', horodatage(fiche.depart)),
+      fiche.fin && ligneFiche('Fin', horodatage(fiche.fin)),
+      Number.isFinite(fiche.minutes) && ligneFiche(
+        fiche.origine_duree === 'intervalle' ? 'Durée entre début et fin' : 'Durée déclarée', duree(fiche.minutes)),
+      Number.isFinite(fiche.estimation_minutes) && ligneFiche('Durée estimée', duree(fiche.estimation_minutes)),
+      Number.isFinite(fiche.grammes) && ligneFiche('Masse totale déclarée', nombre(fiche.grammes, ' g')),
+      Number.isSafeInteger(fiche.code_erreur) && ligneFiche('Erreur Anycubic',
+        String(fiche.code_erreur) + (fiche.code_erreur === 10107 ? ' · Problème de filament' : '')),
+    ];
+    contenuFiche.replaceChildren(...[
+      fiche.apercu ? miniatureImpression(reference) : null,
+      el('dl', {}, lignes),
+    ].filter(Boolean));
+  }
+
+  async function ouvrirDetail(impression, bouton) {
+    if (!visible || !autorise() || historique.hidden || dialogueFiche.open) return;
+    const imprimante = dernier?.imprimante;
+    const reference = impression.reference;
+    const controle = new AbortController();
+    requeteFiche = controle;
+    titreFiche.textContent = impression.nom;
+    etatFiche.textContent = 'Lecture de la fiche…';
+    afficherFiche({ ...impression, minutes: undefined }, reference);
+    bouton.focus({ preventScroll: true });
+    dialogueFiche.showModal();
+    try {
+      const resultat = await jsonGet(RACINE + 'historique/detail?' + new URLSearchParams({ ref: reference }),
+        { signal: controle.signal });
+      if (controle.signal.aborted || !dialogueFiche.open || !autorise() || dernier?.imprimante !== imprimante) return;
+      if (resultat.etat !== 'disponible') {
+        etatFiche.textContent = 'Fiche indisponible. Actualisez l’historique.';
+        return;
+      }
+      etatFiche.textContent = resultat.fiche.complet ? '' : 'Détails supplémentaires indisponibles pour cette impression.';
+      afficherFiche(resultat.fiche, reference);
+    } catch {
+      if (!controle.signal.aborted && autorise()) etatFiche.textContent = 'Fiche indisponible. Actualisez l’historique.';
+    } finally {
+      if (requeteFiche === controle) requeteFiche = null;
+    }
+  }
+
   function afficherImpressions(impressions) {
-    liste.replaceChildren(...impressions.map(({ nom, etat, depart, minutes }) =>
-      el('li', { classe: 'atelier3d-carte' },
-        el('strong', { texte: nom }),
+    liste.replaceChildren(...impressions.map(impression => {
+      const { nom, etat, depart, minutes, reference } = impression;
+      const date = depart && new Date(depart);
+      const contexte = date && Number.isFinite(date.getTime()) ? ' du ' + HEURE.format(date) : '';
+      const fiche = typeof reference === 'string' && /^[a-f0-9]{32}$/.test(reference)
+        ? el('button', { type: 'button', classe: 'atelier3d-ouvrir-fiche', texte: nom, 'aria-haspopup': 'dialog',
+          'aria-label': 'Ouvrir la fiche de ' + nom + contexte,
+        }) : el('strong', { texte: nom });
+      if (fiche.tagName === 'BUTTON') fiche.addEventListener('click', () => void ouvrirDetail(impression, fiche));
+      return el('li', { classe: 'atelier3d-carte' },
+        fiche,
         el('span', { 'data-etat': etat, texte: IMPRESSIONS[etat] ?? 'État non renseigné' }),
         el('small', {}, depart ? horodatage(depart) : 'Départ inconnu', ' · ',
-          Number.isFinite(minutes) ? duree(minutes) : 'Durée inconnue'))));
+          Number.isFinite(minutes) ? duree(minutes) : 'Durée inconnue'));
+    }));
   }
 
   function afficherResultatsRecherche(page) {
@@ -1093,6 +1176,7 @@ export function ouvrirApp({ source, autorise }) {
       actualiserCommandes(resultat);
       afficherReglages(resultat);
       if (selectionChangee) {
+        fermerDetail();
         reinitialiserRecherche();
         void chargerHistorique(1);
       }
@@ -1167,6 +1251,7 @@ export function ouvrirApp({ source, autorise }) {
       visible = affichee;
       if (!visible) {
         if (confirmation.open) confirmation.close('annuler');
+        fermerDetail();
         requete?.abort();
         requeteHistorique?.abort();
         requeteFichiers?.abort();
@@ -1182,6 +1267,8 @@ export function ouvrirApp({ source, autorise }) {
   dialogue.addEventListener('close', () => {
     ferme = true;
     confirmation.remove();
+    fermerDetail();
+    dialogueFiche.remove();
     requeteHistorique?.abort();
     requeteFichiers?.abort();
     clearInterval(minuterie);

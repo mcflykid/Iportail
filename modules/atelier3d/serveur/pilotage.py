@@ -4,7 +4,7 @@ import json
 
 import aiohttp
 
-from anycubic.http_transport import AnycubicRateLimited, ResolveurPublic
+from anycubic.http_transport import AnycubicHTTPUnauthorized, AnycubicRateLimited, ResolveurPublic
 from anycubic_cloud_api.const.api_endpoints import API_ENDPOINT
 from anycubic_cloud_api.models.http import AnycubicAPIEndpoint, HTTP_METHODS
 from filament_ace import ORDRES_FILAMENT, emplacement_admis
@@ -20,6 +20,7 @@ PHASES_PILOTABLES = {
     "arreter": {"en_cours", "en_pause", "prechauffage", "nivellement"},
 }
 
+HISTORIQUE_DETAIL_CLOUD = AnycubicAPIEndpoint(HTTP_METHODS.GET, "/v5/project/printHistory/detail")
 DOSSIERS_CLOUD = AnycubicAPIEndpoint(HTTP_METHODS.GET, "/v5/cloud-file/folder/list")
 FICHIERS_DOSSIER_CLOUD = AnycubicAPIEndpoint(HTTP_METHODS.POST, "/work/index/userFiles")
 LECTURES_FICHIERS = {DOSSIERS_CLOUD: "GET", FICHIERS_DOSSIER_CLOUD: "POST", API_ENDPOINT.user_store: "POST",
@@ -27,7 +28,8 @@ LECTURES_FICHIERS = {DOSSIERS_CLOUD: "GET", FICHIERS_DOSSIER_CLOUD: "POST", API_
 
 
 async def _requete_cloud(methode, endpoint, en_tetes, *, query=None, corps=None):
-    autorises = {API_ENDPOINT.printer_info: "GET", API_ENDPOINT.send_order: "POST", **LECTURES_FICHIERS}
+    autorises = {API_ENDPOINT.printer_info: "GET", API_ENDPOINT.send_order: "POST",
+                 HISTORIQUE_DETAIL_CLOUD: "GET", **LECTURES_FICHIERS}
     if autorises.get(endpoint) != methode:
         raise ValueError("Requête de pilotage hors contrat")
     resolveur = ResolveurPublic(aiohttp.ThreadedResolver(), HOTE)
@@ -37,6 +39,8 @@ async def _requete_cloud(methode, endpoint, en_tetes, *, query=None, corps=None)
                                          timeout=aiohttp.ClientTimeout(total=10)) as client:
             async with client.request(methode, RACINE + endpoint.endpoint, params=query,
                                       json=corps, headers=en_tetes, allow_redirects=False) as rep:
+                if rep.status == 401 and endpoint == HISTORIQUE_DETAIL_CLOUD:
+                    raise AnycubicHTTPUnauthorized()
                 if rep.status == 429:
                     raise AnycubicRateLimited.from_header(rep.headers.get("Retry-After"))
                 if rep.status != 200:
@@ -59,6 +63,12 @@ async def lire_details(en_tetes, imprimante):
     if not identifiant(imprimante):
         raise ValueError("Imprimante invalide")
     return await _requete_cloud("GET", API_ENDPOINT.printer_info, en_tetes, query={"id": str(imprimante)})
+
+
+async def lire_fiche_cloud(en_tetes, tache):
+    if not identifiant(tache):
+        raise ValueError("Tâche invalide")
+    return await _requete_cloud("GET", HISTORIQUE_DETAIL_CLOUD, en_tetes, query={"task_id": tache})
 
 
 async def lire_stockage(en_tetes, endpoint, *, query=None, corps=None):
