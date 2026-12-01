@@ -3,6 +3,7 @@ import { equiperFenetre, fermerFenetreReduite, restaurerFenetre } from '/app/fen
 // Toutes les données viennent du serveur (administration, session ouverte). Affichage sans innerHTML (textContent / createElement).
 import { creerHistorique, nomDossierDisponible, trierFichiers, typeFichier } from './fichiers-modele.js';
 import { el, svg, fermerAuClicExterieur } from '/app/dom.js';
+import { imageIconeApp } from '/app/icones-apps.js';
 import { api as appelAdmin, lireCsrf, etat as etatSession, setCsrf } from '/app/connexion.js';
 
 const CHEMIN = 'prive/fichiers/';
@@ -65,10 +66,18 @@ const GLYPHES = {
 const NOMS_ICONES = [['aucune', 'Aucun'], ['etoile', 'Étoile'], ['coeur', 'Cœur'], ['musique', 'Musique'], ['film', 'Film'], ['photo', 'Photo'], ['document', 'Document'], ['maison', 'Maison'], ['jeu', 'Jeu'], ['telechargement', 'Téléchargement'], ['outil', 'Outil']];
 function dessinDossier(style) {
   const { couleur = 'bleu', icone = 'aucune' } = style ?? {};
-  const noeud = svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true', class: 'fi-ico fi-dossier ' + (COULEURS.find(([c]) => c === couleur)?.[2] ?? 'c-bleu') },
+  const [id, , classe] = COULEURS.find(([c]) => c === couleur) ?? COULEURS[0];
+  const repli = svg('svg', { viewBox: '0 0 24 24', class: 'fi-dossier ' + classe },
     svg('path', { d: ICO.dossier[0], class: 'fi-dossier-fond' }));
-  if (GLYPHES[icone]) noeud.append(svg('g', { class: 'fi-glyphe', transform: 'translate(8.4 9.6) scale(.34)' }, GLYPHES[icone].map((d) => svg('path', { d }))));
-  return noeud;
+  const glyphe = Object.hasOwn(GLYPHES, icone) ? svg('svg', { viewBox: '0 0 24 24', class: 'fi-dossier-symbole' },
+    svg('g', { class: 'fi-glyphe' }, GLYPHES[icone].map((d) => svg('path', { d })))) : null;
+  const tuile = el('span', { classe: 'fi-ico fi-dossier-tuile', 'aria-hidden': 'true' }, repli);
+  const image = imageIconeApp('/assets/icons-v2/dossiers/' + id + '.svg', {
+    classe: 'fi-dossier-image', onload: () => tuile.classList.add('fi-dossier-charge'),
+    onerror: () => tuile.classList.remove('fi-dossier-charge'),
+  });
+  tuile.append(image, ...(glyphe ? [glyphe] : []));
+  return tuile;
 }
 const bouton = (texte, onclick, classe = '', icone) => el('button', { type: 'button', classe: 'fi-bouton ' + classe, onclick }, icone ? dessin(icone) : null, texte ? el('span', { texte }) : null);
 
