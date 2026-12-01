@@ -107,7 +107,9 @@ async function recette(navigateur, viewport, hasTouch, colorScheme) {
     await page.getByText(utilisateur, { exact: true }).waitFor();
     etape = 'administration';
     assert.equal((await page.request.get(origine + '/admin/api/prive/modules')).status(), 200);
-    assert.equal((await page.goto(origine + '/admin/')).status(), 200);
+    // Sans le mode avancé, cette route renvoie vers l’interface courante du portail.
+    assert.equal((await page.goto(origine + '/admin/?avance')).status(), 200);
+    await page.getByText('Vous êtes connecté.', { exact: true }).waitFor();
     await verifierLargeur(page);
   } catch {
     // Les erreurs des pilotes peuvent contenir les valeurs saisies dans les formulaires.
