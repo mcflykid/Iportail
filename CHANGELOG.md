@@ -2,23 +2,27 @@
 
 ## 0.2.34
 
-- **Widgets plus rapides.** Chaque widget affiche tout de suite son dernier relevé connu, puis se met à jour en arrière-plan. Un service lent ne retarde plus les autres. Le diagnostic signale une source en panne au lieu de la croire à jour. (#456, #496)
-- **AirVPN.** Nouvelle app privée : état du tunnel, sessions actives, abonnement et charge des serveurs. La clé d’API se saisit uniquement dans le coffre et n’est jamais réaffichée. Sans clé, l’app indique simplement qu’elle n’est pas configurée. (#465, #470, #477, #480)
+- **Widgets plus rapides.** Chaque widget affiche tout de suite son dernier relevé connu, puis se met à jour en arrière-plan. Un service lent ne retarde plus les autres. Le diagnostic signale une source en panne au lieu de la croire à jour. Les mises à jour en arrière-plan s’arrêtent proprement quand le portail s’arrête. (#456, #496, #502)
+- **AirVPN.** Nouvelle app privée : état du tunnel, sessions actives, abonnement et charge des serveurs. La clé d’API se saisit uniquement dans le coffre et n’est jamais réaffichée. Sans clé, l’app indique simplement qu’elle n’est pas configurée. L’appareil suivi est facultatif : sans lui, l’app suit la session de la sortie du tunnel. (#465, #470, #477, #480, #505)
 - **Journal.** Les fenêtres sont centrées. Surveillance indique depuis quand la session en cours est ouverte. Une connexion faite après le rangement des données est bien comptée. (#485, #486)
 - **Freebox.** Compteurs et débits par prise, baux DHCP et réservations, redirections, DMZ et UPnP en lecture seule. L’occupation des canaux Wi-Fi est suivie en mémoire. (#445, #454, #455, #482)
 - **Accueil, Dock et App Store.** L’App Store reste dans le Dock privé et se manipule au toucher et au clavier. Les fiches des apps sont plus compactes. Les fonds Classique et Horizon sont remplacés par Ardoise. L’aperçu visiteur est retiré de la personnalisation. (#446, #473, #476, #478)
-- **Apparence commune.** Toutes les apps partagent la même barre. Chaque widget montre la petite icône colorée de son app devant son titre. Un socle commun de graphiques prépare les prochaines visualisations. (#431, #488, #491)
+- **Réglages.** La carte Administrateur ouvre « Compte et sécurité » (ancien « Code et sécurité »). Activité a sa propre entrée, et les rubriques sont rangées en quatre groupes. « Se déconnecter » se trouve dans Compte et sécurité. (#498)
+- **Apparence commune.** Toutes les apps partagent la même barre. Chaque widget montre la petite icône colorée de son app devant son titre. Un socle commun de graphiques prépare les visualisations. Les widgets de supervision et de débits Freebox affichent d’abord la valeur actuelle en grand, puis une petite courbe. (#431, #488, #491, #503)
 - **Supervision et énergie.** Le processeur de chaque conteneur est conservé sur 24 heures. Linky fournit les courbes des 7 derniers jours. (#489, #490)
 - **Synology.** Le Stockage résume la capacité. Une fiche détaille chaque baie et les 32 baies restent visibles. (#471, #472)
-- **Atelier 3D.** Nouveau carnet d’entretien. Le résumé tient sur un écran, comme un tableau de bord. (#483, #487)
+- **Atelier 3D.** Nouveau carnet d’entretien. Le résumé tient sur un écran, comme un tableau de bord. Il montre les bobines en tuiles et un aperçu de la file d’attente, en lecture seule. (#483, #487, #492)
 - **Installation, Services et sauvegarde.** Un diagnostic est proposé avant la connexion. La fiche d’état d’un service guide le dépannage. Un exercice permet de répéter une restauration hors production. (#464, #468, #469)
+- **Sécurité du dépôt.** Le contrôle de publication vérifie aussi les données de test et ne relève plus aucun constat. (#505)
 
 ### À vérifier par le propriétaire
 
-- Ouvrez Réglages > Apps : l’app AirVPN doit être présente et indiquer qu’aucune clé n’est configurée. Saisissez ensuite votre clé d’API AirVPN dans le coffre, puis ouvrez l’app pour voir le tunnel, vos sessions et votre abonnement.
+- Ouvrez Réglages > Apps : l’app AirVPN doit être présente. Ouvrez-la : elle doit indiquer qu’aucune clé n’est configurée.
+- Saisissez ensuite votre clé d’API AirVPN dans Réglages > Compte et sécurité > AirVPN. Elle est rangée dans le coffre et ne sera plus jamais réaffichée. Rouvrez l’app pour voir le tunnel, vos sessions et votre abonnement.
 - Ouvrez l’accueil et quelques apps : les widgets doivent s’afficher aussitôt, puis se mettre à jour d’eux-mêmes.
 - Dans le Journal, Surveillance doit indiquer la date d’ouverture de votre session en cours. Aucune nouvelle connexion n’est nécessaire.
-- Consultez Freebox (prises, DHCP, redirections), le Stockage Synology et le carnet d’entretien de l’Atelier. Une simple consultation suffit.
+- Parcourez la nouvelle barre latérale des Réglages et la carte Administrateur.
+- Consultez Freebox (prises, DHCP, redirections), le Stockage Synology, les bobines et le carnet d’entretien de l’Atelier. Une simple consultation suffit.
 
 ## 0.2.33
 
