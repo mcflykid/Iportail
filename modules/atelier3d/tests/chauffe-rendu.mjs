@@ -110,6 +110,12 @@ try {
         await buse.fill('210');
         assert.equal(await prechaufferBuse.isDisabled(), false);
         assert.equal(await feuille.evaluate(n => n.scrollWidth <= n.clientWidth), true, 'aucun débordement de la feuille');
+        const mise = await feuille.evaluate(n => ({
+          entete: new Set([...n.querySelector('header').children].map(e => Math.round(e.getBoundingClientRect().top))).size,
+          champs: [...n.querySelectorAll('input')].map(e => e.offsetHeight),
+        }));
+        assert.equal(mise.entete, 1, 'titre et « Terminé » sur une ligne');
+        assert.ok(mise.champs.every(h => h >= 44), `champs de 44 px au moins : ${mise.champs}`);
         const nomCapture = `${process.env.MOTEUR ?? 'chromium'}-${width}-${colorScheme}`;
         if (captures) await page.screenshot({ path: join(captures, `feuille-${nomCapture}.png`) });
 
