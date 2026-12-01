@@ -25,7 +25,8 @@ const cookie = auth.headers.get('set-cookie').split(';')[0];
 const [nomCookie, valeurCookie] = cookie.split('=');
 async function chargement(page, selecteur, suffixe) {
   await page.waitForFunction(([sel, fin]) => [...document.querySelectorAll(sel)].some(img =>
-    img.complete && img.naturalWidth > 0 && img.getAttribute('src').endsWith(fin)), [selecteur, suffixe]);
+    img.complete && img.naturalWidth > 0 && new URL(img.src).pathname.endsWith(fin)
+    && /^\?v=[0-9a-f]{16}$/.test(new URL(img.src).search)), [selecteur, suffixe]);
 }
 
 const paires = [
@@ -117,12 +118,14 @@ try {
                 assert.ok(union > 42 && distance > .28, `${a} / ${b} en gris à 29 px : ${union}, ${distance}`);
               }
               console.log('  Silhouettes 29 px', JSON.stringify(comparaisons));
-              await page.route(/seerr(?:-sombre)?-180\.png\?recette=repli$/, route => route.abort());
+              await page.route(/seerr(?:-sombre)?-180\.png\?[^#]*&recette=repli$/, route => route.abort());
               await page.evaluate(async () => {
                 const version = new URL(document.querySelector('script[type="module"][src^="/app/main.js"]').src).search;
                 const { imageIconeApp } = await import('/app/icones-apps.js' + version);
                 const image = imageIconeApp('/assets/icons/jellyseerr.svg', { id: 'repli-icone' }, { id: 'films' });
-                image.src += '?recette=repli';
+                const url = new URL(image.src);
+                url.searchParams.set('recette', 'repli');
+                image.src = url.href;
                 document.body.append(image);
               });
               await chargement(page, '#repli-icone', sombre ? 'seerr-sombre.png' : 'seerr.png');
