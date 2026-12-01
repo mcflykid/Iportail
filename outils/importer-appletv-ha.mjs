@@ -1,4 +1,5 @@
 // Le fichier Home Assistant est monté en lecture seule et le portail est arrêté pendant l’import.
+import { reserverVolume } from '../server/stockage/verrou-volume.js';
 import { dossierDonneesConfigure } from '../server/chemins-donnees.js';
 import { constants } from 'node:fs';
 import { open } from 'node:fs/promises';
@@ -75,8 +76,11 @@ try {
   const dossier = dossierDonneesConfigure(env, '/donnees');
   if (process.argv.length !== 3 || !isAbsolute(dossier) || !['unique', 'prive'].includes(env.ROLE || 'unique')) refuser();
   const entrees = preparer(await lireConfiguration(process.argv[2]), env.APPLETV_COMPANION_PORT);
-  const coffre = creerCoffre({ dossier, env, lectureStricte: true, variablesAutorisees: entrees.map(([nom]) => nom) });
-  coffre.ecrireLot(entrees);
+  const verrou = reserverVolume(dossier);
+  try {
+    const coffre = creerCoffre({ dossier, env, lectureStricte: true, variablesAutorisees: entrees.map(([nom]) => nom) });
+    coffre.ecrireLot(entrees);
+  } finally { verrou.close(); }
   console.log(entrees.map(([nom, valeur]) => nom + ' · ' + valeur.length + ' caractères').join('\n'));
 } catch {
   console.error('Import Apple TV refusé.');

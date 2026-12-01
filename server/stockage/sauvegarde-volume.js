@@ -7,7 +7,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { pathToFileURL } from 'node:url';
 import * as sqlite from 'node:sqlite';
-import { cheminsDonnees } from '../chemins-donnees.js';
+import { cheminsDonnees, DOSSIER_MIGRATION, DOSSIER_V1 } from '../chemins-donnees.js';
 import { creerCoffre } from '../prive/coffre.js';
 import { chiffrer, erreur, lireArchive, MAX_ENTREES, MAX_MANIFESTE, MAX_OCTETS } from './archive-volume.js';
 
@@ -99,13 +99,14 @@ async function espace(dossier, octets, statfs) {
   if (Number(bavail) * Number(bsize) < octets + MARGE) throw erreur('ENOSPC', 'Espace insuffisant pour la copie.');
 }
 
-async function inventaire(volume) {
+async function inventaire(volume, migration = false) {
   const racine = await dossierReel(volume, true);
   const entrees = new Map();
   let total = 0;
   async function visiter(dossier, prefixe = '') {
     for await (const entree of await opendir(dossier)) {
       const nom = prefixe + entree.name;
+      if (!prefixe && (nom === DOSSIER_MIGRATION || (migration && nom === DOSSIER_V1))) continue;
       if (!cheminValide(nom) || entrees.size >= MAX_ENTREES) throw cheminInterdit();
       const chemin = join(volume, nom), info = await lstat(chemin);
       if (info.dev !== racine.dev || !(info.isDirectory() || (info.isFile() && info.nlink === 1))) throw cheminInterdit();
@@ -208,7 +209,7 @@ export async function sauvegarderVolume(options) {
   const { volume, archive, cleCoffre, materiel, image } = await cheminsOperation(options);
   const statfs = options.statfs ?? lireStatfs;
   if (await present(archive)) throw erreur('EEXIST', 'Une archive existe déjà à cet emplacement.');
-  const { entrees, total } = await inventaire(volume);
+  const { entrees, total } = await inventaire(volume, options.migration);
   await espace(dirname(archive), total, statfs);
   const racineTemporaire = await realpath(tmpdir());
   if (contient(volume, racineTemporaire)) throw cheminInterdit();
@@ -244,7 +245,7 @@ export async function sauvegarderVolume(options) {
     }
     const fichier = join(temporaire, 'chiffre');
     await ecrire(fichier, chiffrer(materiel, blocs()));
-    const actuel = (await inventaire(volume)).entrees;
+    const actuel = (await inventaire(volume, options.migration)).entrees;
     if (actuel.size !== entrees.size ||
         [...entrees].some(([nom, entree]) => !actuel.has(nom) || !identique(entree.info, actuel.get(nom).info))) throw volumeModifie();
     await link(fichier, archive); // Publication atomique, avec refus d’écraser une archive concurrente.

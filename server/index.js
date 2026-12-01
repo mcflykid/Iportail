@@ -469,7 +469,7 @@ export function creerApplication(opts = {}) {
   // Fonds d'écran ajoutés par le propriétaire : dossier `fonds/` des données (créé par l'administration, lu aussi par le rôle public).
   const dossierFonds = chemins.fonds;
   if (role !== 'public') mkdirSync(dossierFonds, { recursive: true, mode: 0o700 });
-  const servirFonds = (req, res, rel) => { let s; try { s = creerStatique(dossierFonds, { cache: 'public, max-age=86400' }); } catch { return repondreErreur(res, 404); } return s(req, res, rel); };
+  const servirFonds = (req, res, rel) => { let s; try { s = creerStatique(role === 'public' ? cheminsDonnees(dossierDonnees).fonds : dossierFonds, { cache: 'public, max-age=86400' }); } catch { return repondreErreur(res, 404); } return s(req, res, rel); };
   const servirAssets = creerStatique(join(RACINE, 'assets'), { cache: 'public, max-age=86400' });
 
   // ---------- API publique (lecture seule) ----------
@@ -1643,7 +1643,7 @@ export function creerApplication(opts = {}) {
           const session = admin && auth && (auth.session(req, { passif: true }) || accesLocalSansMotDePasse(req));
           if (!publiee && !session) return repondreErreur(res, 404);
           let servir;
-          try { servir = creerStatique(chemins.iconesBoutique, { cache: 'private, no-store' }); }
+          try { servir = creerStatique(role === 'public' ? cheminsDonnees(dossierDonnees).iconesBoutique : chemins.iconesBoutique, { cache: 'private, no-store' }); }
           catch { return repondreErreur(res, 404); }
           return servir(req, res, nom);
         }
@@ -1711,6 +1711,11 @@ export function creerApplication(opts = {}) {
 // Démarrage direct : `node server/index.js`
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const env = process.env;
+  if ((env.ROLE || 'tout') !== 'public') {
+    const { reserverVolume } = charger('./stockage/verrou-volume.js');
+    const verrou = reserverVolume(dossierDonneesConfigure(env));
+    process.once('exit', () => verrou.close());
+  }
   const app = creerApplication({ env });
   const hotePublic = env.HOTE_PUBLIC || (env.DEV ? '127.0.0.1' : '0.0.0.0'), hoteAdmin = env.HOTE_ADMIN || (env.DEV ? '127.0.0.1' : '0.0.0.0');
   const portPublic = Number(env.PORT_PUBLIC || 8080), portAdmin = Number(env.PORT_ADMIN || 8081);

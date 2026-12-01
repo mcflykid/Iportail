@@ -1,4 +1,5 @@
 // Lit le fichier monté en lecture seule. Le coffre doit être hors service pendant l’import.
+import { reserverVolume } from '../server/stockage/verrou-volume.js';
 import { dossierDonneesConfigure } from '../server/chemins-donnees.js';
 import { constants } from 'node:fs';
 import { open } from 'node:fs/promises';
@@ -89,10 +90,13 @@ try {
   if (process.argv.length !== 3 || !isAbsolute(dossier) || !['unique', 'prive'].includes(env.ROLE || 'unique')) refuser();
   const flux = lireFlux(await lireConfiguration(process.argv[2]));
   const entrees = [...flux].map(([nom, adresse]) => [cleRtsp(nom), adresse]);
-  const coffre = creerCoffre({ dossier, env, lectureStricte: true, variablesAutorisees: entrees.map(([cle]) => cle) });
-  const existantes = nomsCameras(env, { inclureReserves: true }).filter((nom) => env[cleRtsp(nom)]);
-  if (new Set([...existantes, ...nomsCamerasDuCoffre(coffre), ...flux.keys()]).size > 8) refuser();
-  coffre.ecrireLot(entrees);
+  const verrou = reserverVolume(dossier);
+  try {
+    const coffre = creerCoffre({ dossier, env, lectureStricte: true, variablesAutorisees: entrees.map(([cle]) => cle) });
+    const existantes = nomsCameras(env, { inclureReserves: true }).filter((nom) => env[cleRtsp(nom)]);
+    if (new Set([...existantes, ...nomsCamerasDuCoffre(coffre), ...flux.keys()]).size > 8) refuser();
+    coffre.ecrireLot(entrees);
+  } finally { verrou.close(); }
   console.log([...flux.keys(), flux.size + (flux.size === 1 ? ' flux importé' : ' flux importés')].join('\n'));
 } catch {
   console.error('Import du flux go2rtc refusé.');

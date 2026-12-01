@@ -2,6 +2,7 @@
 // et la range dans le coffre du portail sous HUE_APP_KEY. Évite de rappuyer sur le bouton du pont.
 // La clé n'est ni affichée ni journalisée : seule sa longueur est écrite. Lancer le portail à l'arrêt.
 // Usage : DATA_DIR=/donnees node outils/importer-hue-ha.mjs /lecture/ha/core.config_entries
+import { reserverVolume } from '../server/stockage/verrou-volume.js';
 import { dossierDonneesConfigure } from '../server/chemins-donnees.js';
 import { constants } from 'node:fs';
 import { open } from 'node:fs/promises';
@@ -38,8 +39,11 @@ if (process.argv[1]?.endsWith('importer-hue-ha.mjs')) {
     const dossier = dossierDonneesConfigure(env, '/donnees');
     if (process.argv.length !== 3 || !isAbsolute(dossier) || !['unique', 'prive'].includes(env.ROLE || 'unique')) refuser();
     const entrees = preparerImportHue(await lireConfiguration(process.argv[2]));
-    const coffre = creerCoffre({ dossier, env, lectureStricte: true, variablesAutorisees: entrees.map(([nom]) => nom) });
-    coffre.ecrireLot(entrees);
+    const verrou = reserverVolume(dossier);
+    try {
+      const coffre = creerCoffre({ dossier, env, lectureStricte: true, variablesAutorisees: entrees.map(([nom]) => nom) });
+      coffre.ecrireLot(entrees);
+    } finally { verrou.close(); }
     console.log(entrees.map(([nom, valeur]) => nom + ' · ' + valeur.length + ' caractères').join('\n'));
   } catch {
     console.error('Import Hue refusé.');

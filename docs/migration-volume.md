@@ -1,0 +1,20 @@
+# Migrer hors ligne vers le rangement v1
+
+L’activation est explicite et se fait avant tout démarrage d’un écrivain, avec la commande ci-dessous. Le serveur lit l’ancien rangement tant que `stockage.json` est absent. Une fois le marqueur publié, il lit la génération désignée sous `v1/`. Un marqueur illisible, une version future ou une génération manquante bloque le démarrage.
+
+## Préparer puis publier
+
+Arrêter le serveur privé ou unique et tous les outils d’écriture, notamment ceux de l’image d’origine qui ne connaissent pas le verrou. Les écritures compatibles prennent un verrou SQLite partagé. La migration exige le verrou exclusif et son fonctionnement doit être vérifié sur le système de fichiers de l’installation. Le rôle public reste en lecture seule et suit le changement de génération. Vérifier la marge disque pour l’archive, l’ancien et le nouveau rangement ainsi que les copies SQLite temporaires. Voir le [guide de sauvegarde](sauvegarde-volume.md) pour les clés séparées, les montages et les permissions.
+
+```sh
+DATA_DIR="$VOLUME_HISTORIQUE" node outils/migrer-volume.mjs \
+  "$NOUVELLE_ARCHIVE" "$CLE_SAUVEGARDE" "$IMAGE_ORIGINE"
+```
+
+Si le coffre dépend d’une clé externe, renseigner `COFFRE_CLE_FICHIER` avec le montage d’origine. La commande sauvegarde l’ancien rangement, restaure cette archive vérifiée dans un espace privé et prépare la génération. Les chemins fixes sont déclarés dans `server/chemins-donnees.js`. Les fichiers inconnus gardent leur chemin relatif sous `.inconnus/`, sauf ceux déjà inclus dans un dossier déplacé entier. Atelier 3D garde la structure de son propre dossier. Les montages externes et la racine Fichiers gardent leur configuration.
+
+Le renommage de `stockage.json` publie le rangement après synchronisation. Une relance avec un marqueur valide ne crée aucune seconde génération. Après interruption avant publication, le verrou est libéré à la fin du processus. Relancer avec un **nouveau nom d’archive** après vérification de l’état du volume et de l’espace libre. Conserver les préparations privées et les générations non référencées jusqu’au contrôle, car elles peuvent contenir des données sensibles. Les noms `.migration`, `v1` et `stockage.json` sont réservés.
+
+## Retour à l’image d’origine
+
+Arrêter les écrivains du candidat. Si des écritures ont eu lieu depuis la bascule, sauvegarder également le volume migré avec l’outil de l’étape 3 et le garder à part. Restaurer l’archive d’origine vers un volume neuf, puis relancer l’image binaire d’origine avec les points de montage habituels. La restauration revient à la date de l’archive. Les écritures ultérieures restent dans le volume migré et son archive.

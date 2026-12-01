@@ -743,7 +743,7 @@ export function valider(brut, { aliasSupervision, lectureHistorique = false, man
 // (l'écriture est faite par le conteneur privé, qui partage le même dossier de données).
 export function creerStockage({ dossierDonnees, fichierDefaut, lectureSeule = false, aliasSupervision, manifestes = manifestesLivres,
   journal = (m) => console.log(new Date().toISOString() + ' ' + m) }) {
-  const { disposition: fichier, sauvegardes } = cheminsDonnees(dossierDonnees);
+  let { disposition: fichier, sauvegardes } = cheminsDonnees(dossierDonnees);
   if (!lectureSeule) mkdirSync(sauvegardes, { recursive: true, mode: 0o700 });
 
   const marque = () => { try { return statSync(fichier).mtimeMs; } catch { return -1; } };
@@ -777,10 +777,16 @@ export function creerStockage({ dossierDonnees, fichierDefaut, lectureSeule = fa
     dernierEnregistrement() { return vue >= 0 ? new Date(vue).toISOString() : null; },
     lire() {
       if (lectureSeule) {
+        const suivant = cheminsDonnees(dossierDonnees).disposition;
+        const bascule = suivant !== fichier;
+        fichier = suivant;
         const m = marque();
-        if (m !== vue) {
-          vue = m;
-          try { courante = charger(); } catch { /* fichier en cours d'écriture ou invalide : on garde la version précédente */ }
+        if (bascule || m !== vue) {
+          try { courante = charger(); vue = m; }
+          catch (e) {
+            if (bascule) { fichier = null; throw e; }
+            // Un JSON historique modifié hors de l’application peut être temporairement illisible.
+          }
         }
       }
       return courante;
