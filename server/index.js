@@ -17,6 +17,8 @@ import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { CSP, enTetesSecurite, repondreJson, repondreErreur, lireJson, creerLimiteur, egalSansFuite, ipClient, cleAdresse, listeAutorisee, configurerHsts } from './securite.js';
 import { creerStatique, empreinteDossiers } from './statique.js';
+import { creerVersionsIcones } from './versions-icones.js';
+import { ICONES_APPS, cheminSecoursApp } from '../web/public/icones-apps.js';
 import { creerStockage, valider, projectionPublique, conteneursAttendus, SERVICES_PRIVES, FENETRES_SUPERVISION, MESURES_SUPERVISION } from './disposition.js';
 import { creerAuth, cookieSession, cookieEfface } from './auth.js';
 import { creerSuiviServices } from './supervision/services.js';
@@ -40,6 +42,7 @@ import { creerCacheVitrine, presenterVitrine, trouverWidgetVitrine } from './vit
 
 const charger = createRequire(import.meta.url);
 const RACINE = join(dirname(fileURLToPath(import.meta.url)), '..');
+const iconesLivrees = creerVersionsIcones(join(RACINE, 'assets'));
 const ROBOTS = 'User-agent: *\nDisallow: /\nContent-Signal: search=no, ai-input=no, ai-train=no\n';
 const SORTES = new Set(['recents', 'livres']);
 const WIDGETS_SOURCES = new Set(['lecture', 'sorties', 'classement', 'historique']);
@@ -85,7 +88,7 @@ export function creerApplication(opts = {}) {
     creerAppleTvCompanion, toucheAppleTvValide, texteAppleTvValide, presenterAppleTvCompanion,
     ErreurSessionXbox, periodeCalendrier, nomConteneurDetailValide, creerActivite,
     creerBoutique, creerCycleSupervision, creerNotifieur, destinationsSupervision, creerLecteurMachines,
-    creerCoffre, creerAcces, creerEnvironnementPrive, ACCES, VARIABLES_SALONS_DISCORD, avecAppsServices,
+    creerCoffre, creerAcces, creerEnvironnementPrive, ACCES, avecAppsServices,
   } = role === 'public' ? {} : charger('./prive/demarrage.js');
   const journal = opts.journal || ((m) => console.log(new Date().toISOString() + ' ' + m));
   const dossierDonnees = opts.dossierDonnees || dossierDonneesConfigure(env);
@@ -102,8 +105,8 @@ export function creerApplication(opts = {}) {
   const manifestes = lireManifestesModules(racineModules, journal);
   const distribues = role === 'public' ? new Map() : lireDistribution(racineDistribution, journal);
   const manifestesDistribues = role === 'public' ? new Map() : lireManifestesModules(racineDistribution);
-  const versionWeb = distribues.size ? createHash('sha1').update(empreinteWeb)
-    .update([...distribues.values()].map(({ sha256 }) => sha256).join('')).digest('hex').slice(0, 10) : empreinteWeb;
+  const versionWeb = createHash('sha1').update(empreinteWeb).update(iconesLivrees.revision)
+    .update([...distribues.values()].map(({ sha256 }) => sha256).join('')).digest('hex').slice(0, 10);
   const installesDistribution = etatCatalogue.installes.filter(id => distribues.has(id) && manifestesDistribues.has(id) && !manifestes.has(id));
   const versionsDistribuees = new Map();
   for (const id of installesDistribution) {
@@ -128,6 +131,7 @@ export function creerApplication(opts = {}) {
   // Coffre de clés : adresses et clés saisies dans l'interface, chiffrées dans le dossier de données (jamais dans le rôle public).
   const camerasEmbarquees = role === 'prive';
   const camerasConfigurees = camerasEmbarquees ? nomsCameras(env, { inclureReserves: true }) : [];
+  const portabiliteCoffre = role !== 'public' && charger('./prive/coffre-portable.js');
   const coffre = role === 'public' ? null : creerCoffre({ dossier: dossierDonnees, env, journal,
     notifierAiDot(db, centre, evenement) {
       const { type, gravite, date } = evenement;
@@ -135,7 +139,8 @@ export function creerApplication(opts = {}) {
       if (entreeAuCentre(choix)) centre.ajouter({ ...evenement, banniere: choix.banniere });
       supervision.noterDiscord(db, evenement);
     },
-    variablesAutorisees: [...Object.values(ACCES).flat().map((c) => c.variable), ...camerasConfigurees.map(cleRtsp), 'PSN_REFRESH_ORIGINE', ...VARIABLES_SALONS_DISCORD] });
+    variablesAutorisees: portabiliteCoffre.VARIABLES_COFFRE });
+  const coffrePortable = portabiliteCoffre && portabiliteCoffre.creerPortabiliteCoffre(coffre, env);
   const destinations = coffre ? destinationsSupervision(env, coffre) : {};
   const salonsDiscord = coffre && creerSalonsDiscord({ coffre, destinations, appeler: opts.appelerSupervision, horloge: opts.horlogeSupervision });
   const stockage = creerStockage({
@@ -238,6 +243,12 @@ export function creerApplication(opts = {}) {
   }
   const iconesPortail = new Map(readdirSync(join(RACINE, 'assets', 'icons'))
     .filter((f) => /^[a-zA-Z0-9_-]+\.(svg|png|webp)$/.test(f)).map((f) => [f.split('.')[0].toLowerCase(), '/assets/icons/' + f]));
+  for (const [id, [, ancien]] of Object.entries(ICONES_APPS)) {
+    if (ancien) continue;
+    const chemin = cheminSecoursApp(null, id, true);
+    iconesPortail.set(id, chemin);
+    iconesPortail.set(id.replaceAll('-', ''), chemin);
+  }
   const lireMachines = privees && creerLecteurMachines({
     fichier: chemins.supervision, privees,
     actif: env.SUPERVISION_ACTIVE === '1', horloge: opts.horlogeSupervision,
@@ -462,10 +473,10 @@ export function creerApplication(opts = {}) {
     }
     return Object.fromEntries(etats);
   }
-  const pageAncienLien = readFileSync(join(RACINE, 'web', 'public', 'ancien-lien.html'));
+  const pageAncienLien = Buffer.from(iconesLivrees.reecrire(readFileSync(join(RACINE, 'web', 'public', 'ancien-lien.html'), 'utf8'), '.html', 'ancien-lien.html'));
   const hoteNonce = (env.CLOUDFLARE_JSD_HOST || '').trim().toLowerCase();
-  const servirWeb = creerStatique(join(RACINE, 'web', 'public'), { version: versionWeb, hoteNonce, compression: true });
-  const servirAdminWeb = creerStatique(join(RACINE, 'web', 'admin'), { version: versionWeb, cache: 'no-store', hoteNonce });
+  const servirWeb = creerStatique(join(RACINE, 'web', 'public'), { version: versionWeb, hoteNonce, compression: true, transformer: iconesLivrees.reecrire });
+  const servirAdminWeb = creerStatique(join(RACINE, 'web', 'admin'), { version: versionWeb, cache: 'no-store', hoteNonce, transformer: iconesLivrees.reecrire });
   // Fonds d'écran ajoutés par le propriétaire : dossier `fonds/` des données (créé par l'administration, lu aussi par le rôle public).
   const dossierFonds = chemins.fonds;
   if (role !== 'public') mkdirSync(dossierFonds, { recursive: true, mode: 0o700 });
@@ -710,8 +721,9 @@ export function creerApplication(opts = {}) {
     const ip = cleAdresse(ipComplete);                                    // pour les compteurs : IPv6 regroupée par /64
     const ecriture = req.method !== 'GET' && req.method !== 'HEAD';
     const actualitesSensible = /^\/admin\/api\/prive\/actualites\/(?:vues|import-opml)(?:\/|$)/.test(chemin);
+    const actionCoffre = /^\/admin\/api\/prive\/coffre\/(exporter|apercu|importer)$/.exec(chemin)?.[1];
     const apercuVisiteur = chemin === '/admin/api/disposition/apercu-visiteur';
-    if (ecriture && (actualitesSensible || apercuVisiteur ? req.headers.origin !== origineAdmin(req) : !memeOrigine(req))) return repondreErreur(res, 403);
+    if (ecriture && (actualitesSensible || apercuVisiteur || actionCoffre ? req.headers.origin !== origineAdmin(req) : !memeOrigine(req))) return repondreErreur(res, 403);
     if (sansAuth && !connexionLocale(req)) return repondreErreur(res, 403);
     const ouvert = accesLocalSansMotDePasse(req, ecriture);
     const lireAppleTv = chemin === '/admin/api/prive/service/appletv';
@@ -1382,26 +1394,36 @@ export function creerApplication(opts = {}) {
       if (!sessionReelle) services.freebox = services.freebox.filter(c => !c.cablage);
       return repondreJson(res, 200, { services }, { 'Cache-Control': 'no-store' });
     }
-    // Exporter le coffre (26/11/2026, idée validée du propriétaire) : toutes les valeurs du coffre au format .env, pour sa
-    // sauvegarde personnelle. Mêmes garde-fous que « Afficher la clé » : session, CSRF, mot de passe ressaisi, limiteur, no-store.
-    if (chemin === '/admin/api/prive/coffre/exporter' && req.method === 'POST') {
-      if (!coffre || sansAuth || !auth.configure()) return repondreErreur(res, 404);
+    if (actionCoffre && req.method === 'POST') {
+      if (!coffrePortable || sansAuth || !auth.configure()) return repondreErreur(res, 404);
       if (!sessionReelle) return repondreErreur(res, 401);
-      const lim = limiteurConnexion.verifier('r:' + ip);
-      if (!lim.ok) return repondreErreur(res, 429);
-      const c = await lireJson(req, 4096);
+      const cleLimite = 'r:' + ip;
+      if (!limiteurConnexion.verifier(cleLimite).ok) return repondreErreur(res, 429);
+      const entetes = { 'Cache-Control': 'no-store' };
+      const c = await lireJson(req, actionCoffre === 'exporter' ? 4096 : portabiliteCoffre.LIMITE_REQUETE_COFFRE);
       const ok = await surCalcul(res, () => auth.verifierMotDePasse(c?.motDePasse));
       if (ok === undefined || res.writableEnded) return;
-      if (!ok) { limiteurConnexion.echec('r:' + ip); return repondreJson(res, 400, { erreur: 'Mot de passe incorrect.' }); }
-      const noms = coffre.noms().filter((nom) => /^[A-Z][A-Z0-9_]*$/.test(nom)).sort();
-      const ligneEnv = (nom) => {
-        const v = coffre.lire(nom);
-        return typeof v === 'string' ? nom + '="' + v.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n') + '"' : null;
-      };
-      const texte = ['# Coffre du Iportail, exporté le ' + new Date().toISOString().slice(0, 10) + '.',
-        '# À garder en lieu sûr : ce fichier contient toutes les clés en clair.', ...noms.map(ligneEnv).filter(Boolean)].join('\n') + '\n';
-      journal('[admin] coffre exporté (' + noms.length + ' valeurs) depuis ' + ipComplete);   // jamais de valeur dans le journal
-      return repondreJson(res, 200, { texte, nombre: noms.length }, { 'Cache-Control': 'no-store' });
+      if (!ok) {
+        limiteurConnexion.echec(cleLimite);
+        return repondreJson(res, 400, { erreur: 'Mot de passe incorrect.' }, entetes);
+      }
+      try {
+        if (actionCoffre === 'exporter') {
+          const resultat = await coffrePortable.exporter(c.phrase);
+          journal('[admin] coffre exporté (' + resultat.nombre + ' valeurs).');
+          return repondreJson(res, 200, resultat, entetes);
+        }
+        const secret = sessionReelle.jeton;
+        if (actionCoffre === 'apercu') {
+          return repondreJson(res, 200, await coffrePortable.apercu(c.archive, c.phrase, secret), entetes);
+        }
+        const { ajouts, identiques } = await coffrePortable.importer(c.archive, c.phrase, c.empreinte, secret,
+          () => Boolean(auth.session(req, { passif: true })));
+        journal('[admin] coffre importé (' + ajouts.length + ' ajouts).');
+        return repondreJson(res, 200, { ajouts: ajouts.length, identiques: identiques.length }, entetes);
+      } catch (e) {
+        return repondreJson(res, e.statutCoffre || 503, { erreur: e.statutCoffre ? e.message : 'Opération du coffre impossible.' }, entetes);
+      }
     }
     // Afficher une clé de service exige une session authentifiée et son jeton CSRF.
     // Le journal conserve le nom du service, sans la valeur de la clé.
@@ -1648,7 +1670,12 @@ export function creerApplication(opts = {}) {
           return servir(req, res, nom);
         }
         if (chemin.startsWith('/fonds/')) return servirFonds(req, res, chemin.slice('/fonds/'.length));
-        if (chemin.startsWith('/assets/')) return servirAssets(req, res, chemin.slice('/assets/'.length));
+        if (chemin.startsWith('/assets/')) {
+          const empreinte = iconesLivrees.empreinte(chemin);
+          const cacheReponse = url.search === '?v=' + empreinte ? 'public, max-age=31536000, immutable' : 'no-cache';
+          return servirAssets(req, res, chemin.slice('/assets/'.length),
+            empreinte ? { cacheReponse, etagContenu: empreinte } : undefined);
+        }
         const r = await apiPublique(req, res, chemin, url.searchParams, admin);
         if (r === null) return repondreErreur(res, 404);
       } catch (e) {
@@ -1713,7 +1740,21 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const env = process.env;
   if ((env.ROLE || 'tout') !== 'public') {
     const { reserverVolume } = charger('./stockage/verrou-volume.js');
-    const verrou = reserverVolume(dossierDonneesConfigure(env));
+    const dossier = dossierDonneesConfigure(env);
+    const { maisonAlias } = cheminsDonnees(dossier);
+    if (existsSync(maisonAlias)) {
+      try {
+        const exclusif = reserverVolume(dossier, true);
+        try {
+          const { migrerAliasLumieres } = charger('./prive/sources/maison-alias.js');
+          const { creerCoffre } = charger('./prive/coffre.js');
+          migrerAliasLumieres(dossier, () => creerCoffre({ dossier, env, lectureStricte: true }));
+        } finally { exclusif.close(); }
+      } catch {
+        console.error('[coffre] Reprise des alias Maison interrompue. Vérifiez le volume et le coffre.');
+      }
+    }
+    const verrou = reserverVolume(dossier);
     process.once('exit', () => verrou.close());
   }
   const app = creerApplication({ env });

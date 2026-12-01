@@ -369,7 +369,7 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
         return cible[cle];
       } });
       const aidot = creerAiDot(envLumieres, { appelerHttp: appelerHttp });
-      const lire = creerLumieres(envLumieres, hue, aidot, { dossierDonnees });
+      const lire = creerLumieres(envLumieres, hue, aidot, { dossierDonnees, coffre });
       sourcesLampes = { version, hue, aidot, lire,
         cache: memoriser(lire, CADENCES.lumieres, () => journal('Source privée lumières indisponible')) };
     }
@@ -386,7 +386,7 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
     initialiser: () => lecteurEnedisCourant()?.initialiser(),
     actualiser: () => lecteurEnedisCourant()?.actualiser(),
   });
-  const energieMaison = dossierDonnees && creerEnergieMaison({ dossier: dossierDonnees, env,
+  const energieMaison = dossierDonnees && creerEnergieMaison({ dossier: dossierDonnees, env, coffre,
     // Consommation de la maison par Linky, quand l’accès natif est configuré.
     lireConsoMaison: async () => {
       const d = await lecteurEnedisCourant()?.();

@@ -1,0 +1,156 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { creerCoffre } from '../server/prive/coffre.js';
+
+const phrase = 'Phrase fictive pour la recette';
+const jeton = 'jeton-fictif-archive';
+const portable = () => import('../server/prive/coffre-portable.js');
+
+test('transfère un accès vers un coffre neuf avec une clé locale distincte', async (t) => {
+  const { creerPortabiliteCoffre } = await portable();
+  const dossier = await mkdtemp(join(tmpdir(), 'iportail-coffre-portable-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  const source = creerCoffre({ dossier: join(dossier, 'source'), env: {} });
+  source.ecrire('RADARR_API_KEY', jeton);
+  const cible = creerCoffre({ dossier: join(dossier, 'cible'), env: {} });
+  const outil = creerPortabiliteCoffre(cible, {});
+  const { archive } = await creerPortabiliteCoffre(source, {}).exporter(phrase);
+  assert.ok(!archive.includes(jeton) && !archive.includes(phrase));
+  const inventaire = await outil.apercu(archive, phrase);
+  assert.deepEqual(inventaire.ajouts, ['RADARR_API_KEY']);
+  assert.equal(cible.lire('RADARR_API_KEY'), undefined);
+  await outil.importer(archive, phrase, inventaire.empreinte);
+  assert.equal(cible.lire('RADARR_API_KEY'), jeton);
+  const coffreCible = join(dossier, 'cible', 'coffre.json');
+  const avant = await readFile(coffreCible, 'utf8');
+  assert.ok(!avant.includes(jeton));
+  assert.notDeepEqual(await readFile(join(dossier, 'cible', 'coffre.cle')), await readFile(join(dossier, 'source', 'coffre.cle')));
+  const second = await outil.apercu(archive, phrase);
+  assert.deepEqual(second.identiques, ['RADARR_API_KEY']);
+  await outil.importer(archive, phrase, second.empreinte);
+  assert.equal(await readFile(coffreCible, 'utf8'), avant);
+});
+
+test('refuse une phrase fausse, une altération ou une collision sans rien écrire', async () => {
+  const { creerPortabiliteCoffre } = await portable();
+  const outilSource = creerPortabiliteCoffre({
+    noms: () => ['RADARR_API_KEY'], lire: () => jeton, nomValide: () => true,
+  }, {});
+  const outil = creerPortabiliteCoffre({
+    lire: () => 'autre-valeur-fictive', nomValide: () => true, ecrireLot: () => assert.fail('écriture imprévue'),
+  }, {});
+  const { archive } = await outilSource.exporter(phrase);
+  await assert.rejects(outil.apercu(archive, 'Autre phrase fictive longue'), /Phrase incorrecte ou fichier altéré/);
+  const objet = JSON.parse(archive);
+  objet.tag = (objet.tag[0] === 'A' ? 'B' : 'A') + objet.tag.slice(1);
+  await assert.rejects(outil.apercu(JSON.stringify(objet), phrase), /Phrase incorrecte ou fichier altéré/);
+  const aperçu = await outil.apercu(archive, phrase);
+  assert.deepEqual(aperçu.conflits, ['RADARR_API_KEY']);
+  await assert.rejects(outil.importer(archive, phrase, aperçu.empreinte), /conflit/);
+});
+
+test('les routes privées restaurent un accès avec un module désactivé et des journaux expurgés', async (t) => {
+  const { creerApplication } = await import('./serveur-fixture.mjs');
+  const { creerPortabiliteCoffre } = await portable();
+  const dossier = await mkdtemp(join(tmpdir(), 'iportail-coffre-http-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  const env = {
+    EXIGER_2FA: '0',
+    MODULES_DESACTIVES: 'atelier3d',
+    RADARR_URL_ORIGINES: 'https://radarr.invalid',
+  };
+  const journaux = [];
+  const source = creerCoffre({ dossier: join(dossier, 'source'), env: {} });
+  source.ecrireLot([['RADARR_URL', 'https://radarr.invalid'], ['RADARR_API_KEY', jeton]]);
+  const { archive } = await creerPortabiliteCoffre(source, env).exporter(phrase);
+  const cible = join(dossier, 'cible');
+  const app = creerApplication({ dossierDonnees: cible, env, role: 'prive', journal: m => journaux.push(m) });
+  await new Promise((ok, non) => app.admin.once('error', non).listen(0, '127.0.0.1', ok));
+  t.after(() => new Promise(ok => { app.admin.close(ok); app.admin.closeAllConnections(); }));
+  const base = 'http://127.0.0.1:' + app.admin.address().port;
+  const post = (chemin, corps, headers = {}) => fetch(base + '/admin/api/' + chemin, {
+    method: 'POST', headers: { origin: base, 'content-type': 'application/json', ...headers }, body: JSON.stringify(corps),
+  });
+  const motDePasse = 'Mot de passe fictif administratif';
+  const code = /: ([A-Z0-9]{4}-[A-Z0-9]{4})/.exec(journaux.join('\n'))?.[1];
+  assert.equal((await post('installer', { code, utilisateur: 'test-portable', motDePasse })).status, 200);
+  const c = await post('connexion', { utilisateur: 'test-portable', motDePasse });
+  assert.equal(c.status, 200);
+  const cookie = c.headers.get('set-cookie').split(';')[0];
+  const session = { cookie, 'x-csrf': (await c.json()).csrf };
+  const requete = { archive, phrase, motDePasse };
+  const prefixe = 'prive/coffre/';
+  assert.equal((await post(prefixe + 'apercu', requete)).status, 401);
+  assert.equal((await post(prefixe + 'apercu', requete, { cookie })).status, 403);
+  assert.equal((await post(prefixe + 'apercu', requete, { ...session, origin: 'https://ailleurs.invalid' })).status, 403);
+  const verifier = async (reponse, codeAttendu) => {
+    assert.equal(reponse.status, codeAttendu);
+    assert.equal(reponse.headers.get('cache-control'), 'no-store');
+    const contenu = await reponse.text();
+    assert.ok([jeton, phrase, motDePasse].every(valeur => !contenu.includes(valeur)));
+    return JSON.parse(contenu);
+  };
+  const { empreinte, ajouts } = await verifier(await post(prefixe + 'apercu', requete, session), 200);
+  assert.deepEqual(ajouts, ['RADARR_API_KEY', 'RADARR_URL']);
+  await verifier(await post(prefixe + 'importer', { ...requete, empreinte }, session), 200);
+  await verifier(await post(prefixe + 'importer', { ...requete, empreinte }, session), 409);
+  const exporte = await verifier(await post(prefixe + 'exporter', { phrase, motDePasse }, session), 200);
+  assert.equal(exporte.nombre, 2);
+  assert.equal(creerCoffre({ dossier: cible, env: {} }).lire('RADARR_API_KEY'), jeton);
+  const acces = await (await fetch(base + '/admin/api/prive/acces', { headers: { cookie } })).json();
+  assert.equal(acces.services.radarr.find(champ => champ.id === 'cle').etat, 'coffre');
+  assert.ok(journaux.every(ligne => [jeton, phrase, motDePasse].every(valeur => !ligne.includes(valeur))));
+});
+
+test('la CLI restaure sur un volume neuf avec une archive 0600 et ne publie aucune valeur', async (t) => {
+  const { spawnSync } = await import('node:child_process');
+  const { lstat } = await import('node:fs/promises');
+  const dossier = await mkdtemp(join(tmpdir(), 'iportail-coffre-cli-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  const source = join(dossier, 'source');
+  const cible = join(dossier, 'cible');
+  const archive = join(dossier, 'coffre.ipcoffre');
+  creerCoffre({ dossier: source, env: {} }).ecrire('RADARR_API_KEY', jeton);
+  const cli = (DATA_DIR, ...args) => {
+    const r = spawnSync(process.execPath, ['outils/coffre-portable.mjs', ...args], {
+      env: { DATA_DIR }, input: phrase + '\n', encoding: 'utf8', timeout: 5000,
+    });
+    assert.ok([jeton, phrase].every(valeur => !(r.stdout + r.stderr).includes(valeur)));
+    return r;
+  };
+  assert.equal(cli(source, 'exporter', archive).status, 0);
+  assert.equal((await lstat(archive)).mode & 0o777, 0o600);
+  assert.equal(cli(source, 'exporter', archive).status, 1);
+  const vue = cli(cible, 'apercu', archive);
+  assert.equal(vue.status, 0);
+  assert.equal(cli(cible, 'importer', archive, JSON.parse(vue.stdout).empreinte).status, 0);
+  assert.equal(creerCoffre({ dossier: cible, env: {} }).lire('RADARR_API_KEY'), jeton);
+});
+
+test('un jeton ne peut pas être transféré vers l’origine d’un autre service', async () => {
+  const { creerPortabiliteCoffre } = await portable();
+  const coffre = {
+    noms: () => ['RADARR_API_KEY'],
+    lire: nom => nom === 'RADARR_API_KEY' ? jeton : undefined,
+    nomValide: () => true,
+  };
+  const exporter = creerPortabiliteCoffre(coffre, { RADARR_URL: 'https://radarr-origine.invalid' });
+  const { archive } = await exporter.exporter(phrase);
+  const cible = creerPortabiliteCoffre({ ...coffre, lire: () => undefined }, { RADARR_URL: 'https://radarr-cible.invalid' });
+  const plan = await cible.apercu(archive, phrase);
+  assert.deepEqual(plan.conflits, ['RADARR_URL']);
+  await assert.rejects(cible.importer(archive, phrase, plan.empreinte), /conflit/);
+});
+
+test('les variables d’infrastructure restent hors de l’archive portable', async () => {
+  const { creerPortabiliteCoffre } = await portable();
+  const coffre = {
+    noms: () => ['GO2RTC_URL', 'RADARR_API_KEY'],
+    lire: () => jeton,
+    nomValide: () => true,
+  };
+  assert.equal((await creerPortabiliteCoffre(coffre, {}).exporter(phrase)).nombre, 1);
+});

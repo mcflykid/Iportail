@@ -1,4 +1,4 @@
-import { el } from './dom.js';
+import { el, urlIcone } from './dom.js';
 
 const baseTV = '/assets/icons-v2/divers/tv';
 const dossierApps = '/assets/icons-v2/apps/';
@@ -6,8 +6,6 @@ const dossierAncien = '/assets/icons/';
 export const ICONE_TV = baseTV + '.png';
 const FICHIERS_TV = /^\/assets\/icons-v2\/divers\/tv(?:-sombre)?(?:-180)?\.png$/;
 const FICHIERS_APPLE_TV = /^\/assets\/(?:icons(?:-v2)?\/appletv\.svg|icons-v2\/apps\/appletv(?:-sombre)?(?:-180)?\.png)$/;
-// Empreinte des quatre PNG TV, vérifiée par le test pour renouveler la clé du cache quand le dessin change.
-const VERSION_TV = '3c65f6fd';
 
 // Apps natives et système dont la tuile est un PNG de la famille iPortail : identifiant → dossier de assets/icons-v2.
 // Chacune a ses quatre fichiers (clair/sombre, 1024 et 180). Sans image chargée, le tracé SVG de la tuile reste affiché.
@@ -19,7 +17,7 @@ export const ICONES_SYSTEME = Object.freeze({
 
 export function cheminIconeSysteme(id, sombre) {
   const icone = id === 'electricite' ? 'maison' : id;   // l’énergie réutilise l’icône Maison
-  return `/assets/icons-v2/${ICONES_SYSTEME[icone] ?? 'systeme'}/${icone}${sombre ? '-sombre' : ''}-180.png`;
+  return urlIcone(`/assets/icons-v2/${ICONES_SYSTEME[icone] ?? 'systeme'}/${icone}${sombre ? '-sombre' : ''}-180.png`);
 }
 
 // Le premier fichier d’origine sert aussi de secours à une icône choisie dans l’éditeur.
@@ -34,6 +32,10 @@ export const ICONES_APPS = Object.freeze({
   sonarr: ['Sonarr', 'sonarr.svg'],
   radarr: ['Radarr', 'radarr.svg'],
   profilarr: ['Profilarr', 'profilarr.svg'],
+  'profilarr-parser': ['Profilarr Parser'],
+  'cross-seed': ['Cross-seed'],
+  imagemaid: ['ImageMaid'],
+  flaresolverr: ['FlareSolverr'],
   agregarr: ['Agregarr', 'agregarr.svg'],
   posterizarr: ['Posterizarr', 'posterizarr.svg'],
   synology: ['Synology', 'synology.svg'],
@@ -78,15 +80,13 @@ const variantesApps = new Map(Object.keys(ICONES_APPS).flatMap((id) => ['', '-18
   (suffixe) => [dossierApps + id + suffixe + '.png', id],
 )));
 
-// Les anciens chemins sans fichier doivent fonctionner même pour un raccourci renommé.
-const aliasVersId = new Map(['jellyseerr.svg', 'homeassistant.svg'].flatMap((nom) => {
-  const id = nom === 'jellyseerr.svg' ? 'seerr' : 'homeassistant';
-  return [[dossierAncien + nom, id], ['/assets/icons-v2/' + nom, id]];
-}));
+// Ces chemins historiques gardent leur dessin dédié même pour un raccourci renommé.
+const aliasVersId = new Map(Object.entries({ 'jellyseerr.svg': 'seerr', 'homeassistant.svg': 'homeassistant', 'plex.png': 'plex' })
+  .flatMap(([nom, id]) => [[dossierAncien + nom, id], ['/assets/icons-v2/' + nom, id]]));
 
-// Les anciens raccourcis de Kavita et Seerr gardent le grand PNG comme repli connu.
-const REDESSINEES = new Set(['kavita', 'seerr']);
-const repli = (id, ancien) => (REDESSINEES.has(id) ? dossierApps + id + '.png' : ancien);
+// Les anciens raccourcis de Plex, Kavita et Seerr gardent le grand PNG dédié en repli.
+const REDESSINEES = new Set(['plex', 'kavita', 'seerr']);
+const repli = (id, ancien) => (!ICONES_APPS[id][1] || REDESSINEES.has(id) ? dossierApps + id + '.png' : ancien);
 
 const DOSSIERS = 'bleu|gris|jaune|orange|rose|rouge|vert|violet';
 const FAMILLES = 'appareils|automatisation|maison|medias|serveur|utilitaires';
@@ -111,7 +111,7 @@ function varianteNavigation(chemin) {
 
 function varianteApp(chemin, id, catalogue = false) {
   // Les quatre fichiers de TV sont la même icône : un ancien chemin vers un format ou un thème suit le thème courant.
-  if (typeof chemin === 'string' && FICHIERS_TV.test(chemin)) return { base: baseTV, secours: ICONE_TV, version: VERSION_TV };
+  if (typeof chemin === 'string' && FICHIERS_TV.test(chemin)) return { base: baseTV, secours: ICONE_TV };
   if (typeof chemin === 'string' && FICHIERS_APPLE_TV.test(chemin)) {
     return { base: dossierApps + 'appletv', secours: dossierAncien + 'appletv.svg' };
   }
@@ -131,19 +131,16 @@ function varianteApp(chemin, id, catalogue = false) {
   return null;
 }
 
-const urlVariante = (variante, chemin) => variante.version ? `${chemin}?v=${variante.version}` : chemin;
-
 // Image demandée si le petit format échoue (ou chemin d’origine hors famille).
 export function cheminSecoursApp(chemin, id, catalogue = false) {
-  const variante = varianteApp(chemin, id, catalogue);
-  return variante ? urlVariante(variante, variante.secours) : chemin;
+  return urlIcone(varianteApp(chemin, id, catalogue)?.secours ?? chemin);
 }
 
-const petitFormat = (variante, sombre) => urlVariante(variante, variante.base + (sombre ? '-sombre' : '') + '-180.png');
+const petitFormat = (variante, sombre) => urlIcone(variante.base + (sombre ? '-sombre' : '') + '-180.png');
 
 export function cheminIconeApp(chemin, sombre, id) {
   const variante = varianteApp(chemin, id);
-  return variante ? petitFormat(variante, sombre) : chemin;
+  return variante ? petitFormat(variante, sombre) : urlIcone(chemin);
 }
 
 const modeSombre = () => document.body.dataset.icones === 'sombre' ||
@@ -155,7 +152,7 @@ export function imageIconeApp(chemin, attributs = {}, { id, catalogue, surVarian
   const variante = varianteApp(chemin, id, catalogue);
   const image = el('img', { alt: '', draggable: 'false', decoding: 'async', ...attributs });
   if (!variante) {
-    if (chemin) image.src = chemin;
+    if (chemin) image.src = urlIcone(chemin);
     return image;
   }
 
@@ -171,9 +168,9 @@ export function imageIconeApp(chemin, attributs = {}, { id, catalogue, surVarian
     const src = petitFormat(variante, sombre);
     if (src === demandee) return;
     demandee = src;
-    const grand = urlVariante(variante, variante.base + (sombre ? '-sombre' : '') + '.png');
-    replis = variante.secoursDirect ? [variante.secours]
-      : [...new Set([grand, urlVariante(variante, variante.secours), dossierAncien + 'portail.png'])];
+    const grand = variante.base + (sombre ? '-sombre' : '') + '.png';
+    const chemins = variante.secoursDirect ? [variante.secours] : [grand, variante.secours, dossierAncien + 'portail.png'];
+    replis = [...new Set(chemins.map(urlIcone))];
     surVariante?.(true, image);
     image.src = src;
   };

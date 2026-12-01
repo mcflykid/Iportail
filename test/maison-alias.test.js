@@ -1,10 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { randomBytes } from 'node:crypto';
+import { mkdtemp, mkdir, readFile, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { creerAliasDepuisRegistre, lireAliasLumieres } from '../server/prive/sources/maison-alias.js';
 import { identifiantMaison, creerEnergieMaison } from '../server/prive/sources/energie-maison.js';
+import { sauvegarderVolume, restaurerVolume } from '../server/stockage/sauvegarde-volume.js';
 import { creerGroupesMaison } from '../server/prive/sources/lumieres.js';
 
 test('les alias hors ligne ne retiennent que les identités AiDot univoques', () => {
@@ -69,4 +71,129 @@ test('alias absents, invalides ou trop longs sont ignorés sans ouvrir de source
     version: 1, aliases: { 'light.a': 'aidot:un', 'light.b': 'aidot:un', 'light.c': 'light.d' },
   }));
   assert.deepEqual(await lireAliasLumieres(dossier), {});
+});
+
+test('la migration des alias vérifie le coffre, retire le JSON et reste idempotente', async (t) => {
+  const { migrerAliasLumieres, CLE_ALIAS_LUMIERES } = await import('../server/prive/sources/maison-alias.js');
+  const { creerCoffre } = await import('../server/prive/coffre.js');
+  const dossier = await mkdtemp(join(tmpdir(), 'iportail-alias-coffre-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  await mkdir(join(dossier, 'maison'), { mode: 0o700 });
+  const fichier = join(dossier, 'maison', 'alias-lumieres.json');
+  const contenu = Buffer.from('{"version":1,"aliases":{"light.lampe_fictive":"aidot:ampoule-fictive"}}\n');
+  await writeFile(fichier, contenu, { mode: 0o600 });
+  const ouvrir = () => creerCoffre({ dossier, env: {}, lectureStricte: true });
+  assert.equal(migrerAliasLumieres(dossier, ouvrir), true);
+  await assert.rejects(readFile(fichier), { code: 'ENOENT' });
+  assert.deepEqual(Buffer.from(ouvrir().lire(CLE_ALIAS_LUMIERES), 'base64'), contenu);
+  const coffre = join(dossier, 'coffre.json');
+  const avant = await readFile(coffre);
+  assert.equal((await stat(coffre)).mode & 0o777, 0o600);
+  assert.ok(!avant.includes('ampoule-fictive'));
+  assert.deepEqual(await lireAliasLumieres(dossier, ouvrir()), { 'light.lampe_fictive': 'aidot:ampoule-fictive' });
+  // Un arrêt après l’écriture chiffrée et avant le retrait laisse les deux copies. La relance ne réécrit pas le coffre.
+  await writeFile(fichier, contenu, { mode: 0o600 });
+  assert.equal(migrerAliasLumieres(dossier, ouvrir), true);
+  assert.equal(migrerAliasLumieres(dossier, ouvrir), false);
+  assert.deepEqual(await readFile(coffre), avant);
+  await assert.rejects(readFile(fichier), { code: 'ENOENT' });
+});
+
+test('la migration conserve une source liée ou différente du coffre', async (t) => {
+  const { migrerAliasLumieres } = await import('../server/prive/sources/maison-alias.js');
+  const { creerCoffre } = await import('../server/prive/coffre.js');
+  const dossier = await mkdtemp(join(tmpdir(), 'iportail-alias-conflit-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  await mkdir(join(dossier, 'maison'), { mode: 0o700 });
+  const fichier = join(dossier, 'maison', 'alias-lumieres.json');
+  const autre = join(dossier, 'autre.json');
+  const avant = '{"version":1,"aliases":{"light.fictive":"aidot:identite-fictive"}}';
+  await writeFile(autre, avant, { mode: 0o600 });
+  await symlink(autre, fichier);
+  const ouvrir = () => creerCoffre({ dossier, env: {}, lectureStricte: true });
+  assert.throws(() => migrerAliasLumieres(dossier, ouvrir), /Source privée invalide/);
+  assert.equal(await readFile(fichier, 'utf8'), avant);
+  await rm(fichier);
+  await writeFile(fichier, avant, { mode: 0o600 });
+  assert.equal(migrerAliasLumieres(dossier, ouvrir), true);
+  const different = '{"version":1,"aliases":{"light.fictive":"aidot:autre-identite-fictive"}}';
+  await writeFile(fichier, different, { mode: 0o600 });
+  assert.throws(() => migrerAliasLumieres(dossier, ouvrir), /Conflit/);
+  assert.equal(await readFile(fichier, 'utf8'), different);
+});
+
+test('la sauvegarde chiffrée antérieure permet à l’ancien lecteur de reprendre les alias', async (t) => {
+  const { migrerAliasLumieres } = await import('../server/prive/sources/maison-alias.js');
+  const { creerCoffre } = await import('../server/prive/coffre.js');
+  const parent = await mkdtemp(join(await realpath(tmpdir()), 'iportail-alias-retour-'));
+  t.after(() => rm(parent, { recursive: true, force: true }));
+  const volume = join(parent, 'volume');
+  const cle = join(parent, 'cle-archive');
+  const archives = join(parent, 'archives');
+  const archive = join(archives, 'volume.ipbk');
+  const image = 'sha256:' + 'a'.repeat(64);
+  await mkdir(join(volume, 'maison'), { recursive: true, mode: 0o700 });
+  await mkdir(archives, { mode: 0o700 });
+  const contenu = Buffer.from('{"version":1,"aliases":{"light.lampe_fictive":"aidot:ampoule-fictive"}}');
+  await writeFile(join(volume, 'maison', 'alias-lumieres.json'), contenu, { mode: 0o600 });
+  await writeFile(cle, randomBytes(32), { mode: 0o600 });
+  await sauvegarderVolume({ volume, cle, archive, image });
+  assert.equal(migrerAliasLumieres(volume, () => creerCoffre({ dossier: volume, env: {}, lectureStricte: true })), true);
+  const retour = join(parent, 'retour');
+  await restaurerVolume({ volume: retour, cle, archive, image });
+  assert.deepEqual(await readFile(join(retour, 'maison', 'alias-lumieres.json')), contenu);
+  assert.deepEqual(await lireAliasLumieres(retour), { 'light.lampe_fictive': 'aidot:ampoule-fictive' });
+});
+
+test('le démarrage privé normal migre les alias avant d’ouvrir l’écoute', { timeout: 8000 }, async (t) => {
+  const { spawn } = await import('node:child_process');
+  const { once } = await import('node:events');
+  const { creerCoffre } = await import('../server/prive/coffre.js');
+  const dossier = await mkdtemp(join(tmpdir(), 'iportail-alias-demarrage-'));
+  const fichier = join(dossier, 'maison', 'alias-lumieres.json');
+  await mkdir(join(dossier, 'maison'), { mode: 0o700 });
+  await writeFile(fichier, '{"version":1,"aliases":{"light.fictive":"aidot:ampoule-fictive"}}', { mode: 0o600 });
+  const enfant = spawn(process.execPath, ['server/index.js'], {
+    env: { ROLE: 'prive', DEV: '1', DATA_DIR: dossier, PORT_ADMIN: '0' },
+  });
+  const fin = once(enfant, 'close');
+  t.after(async () => {
+    enfant.kill('SIGTERM');
+    await fin;
+    await rm(dossier, { recursive: true, force: true });
+  });
+  enfant.stderr.resume();
+  let sortie = '';
+  for await (const partie of enfant.stdout) {
+    sortie += partie;
+    if (sortie.includes('Portail + administration')) break;
+  }
+  assert.ok(sortie.includes('Portail + administration'));
+  assert.ok(!sortie.includes('ampoule-fictive'));
+  await assert.rejects(readFile(fichier), { code: 'ENOENT' });
+  assert.deepEqual(await lireAliasLumieres(dossier, creerCoffre({ dossier, env: {} })),
+    { 'light.fictive': 'aidot:ampoule-fictive' });
+});
+
+test('les alias repris sont portables vers un coffre vierge', async (t) => {
+  const { migrerAliasLumieres } = await import('../server/prive/sources/maison-alias.js');
+  const { creerCoffre } = await import('../server/prive/coffre.js');
+  const { creerPortabiliteCoffre } = await import('../server/prive/coffre-portable.js');
+  const dossier = await mkdtemp(join(tmpdir(), 'iportail-alias-portable-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  await mkdir(join(dossier, 'maison'), { mode: 0o700 });
+  const contenu = '{"version":1,"aliases":{"light.fictive":"aidot:ampoule-fictive"}}';
+  await writeFile(join(dossier, 'maison', 'alias-lumieres.json'), contenu, { mode: 0o600 });
+  const ouvrir = () => creerCoffre({ dossier, env: {}, lectureStricte: true });
+  assert.equal(migrerAliasLumieres(dossier, ouvrir), true);
+  const phrase = 'Phrase fictive pour les alias';
+  const { archive } = await creerPortabiliteCoffre(ouvrir(), {}).exporter(phrase);
+  const cible = join(dossier, 'vierge');
+  const coffreCible = creerCoffre({ dossier: cible, env: {} });
+  const outil = creerPortabiliteCoffre(coffreCible, {});
+  const plan = await outil.apercu(archive, phrase);
+  assert.deepEqual(plan.ajouts, ['MAISON_ALIAS_LUMIERES']);
+  await outil.importer(archive, phrase, plan.empreinte);
+  assert.deepEqual(await lireAliasLumieres(cible, coffreCible), { 'light.fictive': 'aidot:ampoule-fictive' });
+  assert.ok(!archive.includes('ampoule-fictive'));
 });

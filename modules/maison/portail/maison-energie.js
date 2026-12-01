@@ -280,15 +280,17 @@ function courbeTempo(jours, saison, modifier) {
     el('figure', { classe: 'energie-figure' },
       el('div', { classe: 'energie-graphique' }, echelleGraphique(graduations.map(graduationKwh)), trace),
       el('figcaption', { classe: 'energie-axe' }, el('span', { texte: 'Septembre' }), el('span', { texte: 'kWh/jour' }), el('span', { texte: 'Août' })),
-      el('ul', { classe: 'energie-legende energie-cle' }, ...annees.map(({ annee }, i) => el('li', {},
-        svg('svg', { viewBox: '0 0 16 8', 'aria-hidden': 'true' },
-          svg('path', { class: 'energie-trace', d: 'M1 4H15', stroke: couleurs[i % couleurs.length],
-            'stroke-dasharray': styles[i % styles.length] })), annee))),
-      legende(['moyenne', `Moyenne ${active.annee} · ${kwh(moyenne)} par jour relevé`]),
-      el('label', { classe: 'energie-choix-mois energie-saison' }, 'Saison à explorer',
-        el('select', { 'data-energie-champ': 'saison', onchange: (e) => modifier('saison', e.target.value) },
-          ...annees.toReversed().map(({ annee }) => el('option', { value: annee, selected: annee === active.annee, texte: annee })))),
-      lecture, valeursGraphique(points, kwh)));
+      el('div', { classe: 'energie-legendes-tempo' },
+        el('ul', { classe: 'energie-legende energie-cle' }, ...annees.map(({ annee }, i) => el('li', {},
+          svg('svg', { viewBox: '0 0 16 8', 'aria-hidden': 'true' },
+            svg('path', { class: 'energie-trace', d: 'M1 4H15', stroke: couleurs[i % couleurs.length],
+              'stroke-dasharray': styles[i % styles.length] })), annee))),
+        legende(['moyenne', `Moyenne ${active.annee} · ${kwh(moyenne)} par jour relevé`])),
+      el('div', { classe: 'energie-commandes-tempo' },
+        el('label', { classe: 'energie-choix-mois' }, 'Saison à explorer',
+          el('select', { 'data-energie-champ': 'saison', onchange: (e) => modifier('saison', e.target.value) },
+            ...annees.toReversed().map(({ annee }) => el('option', { value: annee, selected: annee === active.annee, texte: annee })))),
+        lecture), valeursGraphique(points, kwh)));
 }
 
 function indiceProche(points, cible, cle) {
@@ -345,12 +347,28 @@ function repartitionMensuelle(d) {
       lecture, valeursGraphique(serie, kwh)));
 }
 
+function selecteurPeriode(libelle, periodes, periode, attribut, choisir) {
+  const indexActif = Math.max(0, periodes.findIndex(([id]) => id === periode));
+  return el('div', { classe: 'energie-periodes', role: 'group', 'aria-label': libelle },
+    ...periodes.map(([id, nom], i) => el('button', {
+      type: 'button', [attribut]: id, 'aria-pressed': String(id === periode),
+      tabindex: i === indexActif ? '0' : '-1', texte: nom, onclick: () => choisir(id),
+      onkeydown: (e) => {
+        const cible = { ArrowRight: (i + 1) % periodes.length,
+          ArrowLeft: (i + periodes.length - 1) % periodes.length,
+          Home: 0, End: periodes.length - 1 }[e.key];
+        if (typeof cible !== 'number') return;
+        e.preventDefault();
+        choisir(periodes[cible][0]);
+      },
+    })));
+}
+
 function consoLinky(d, date, etat, modifier) {
   const periode = etat.periodeLinky;
   const choix = el('div', { classe: 'energie-commandes energie-filtres' },
-    el('div', { classe: 'electricite-periodes', role: 'group', 'aria-label': 'Période des relevés' },
-      ...PERIODES_LINKY.map(([id, nom]) => el('button', { type: 'button', 'data-periode-linky': id,
-        'aria-pressed': String(periode === id), texte: nom, onclick: () => modifier('periodeLinky', id) }))),
+    selecteurPeriode('Période des relevés', PERIODES_LINKY, periode, 'data-periode-linky',
+      (id) => modifier('periodeLinky', id)),
     el('label', {}, 'Autres analyses', el('select', { 'data-energie-champ': 'analyse',
       onchange: (e) => modifier('analyse', e.target.value || 'semaine') },
     el('option', { value: '', texte: 'Relevés', selected: !DETAILS_LINKY.some(([id]) => id === periode) }),
@@ -459,7 +477,8 @@ function factureLinky(d, etat, modifier, tarif, ouvrirTarif) {
         formater: eur, graduation: eur, legende: 'Coût estimé par mois', cle: 'cout',
       }) : etatSource('Aucun coût disponible.', 'Le prix du kWh figure sur votre contrat ou votre facture.'),
       !Number.isFinite(tarif) && !d.tarifs && ouvrirTarif
-        ? el('button', { type: 'button', classe: 'energie-action', 'data-energie-champ': 'tarif', texte: 'Renseigner mon tarif', onclick: ouvrirTarif }) : null,
+        ? el('button', { type: 'button', classe: 'energie-action', 'data-energie-champ': 'tarif', texte: 'Renseigner mon tarif', onclick: ouvrirTarif }) : null),
+    el('section', { classe: 'energie-section' },
       el('h2', { texte: 'Détail d’un mois' }), choix,
       m ? lignesDeDonnees('', [['Consommation', valeurKwh(m.wh)], ['Creuses / pleines', valeurKwh(m.hcWh) + ' / ' + valeurKwh(m.hpWh)],
         ['Énergie TTC', valeurEur(m.energieTtc)], ['Abonnement TTC', valeurEur(m.abonnementTtc)], [Number.isFinite(m.totalTtc) ? 'Total TTC estimé' : 'Énergie estimée hors abonnement', valeurEur(estimation(m))]])
@@ -481,9 +500,7 @@ function vueAppareils(donnees, periode, choisirPeriode, choix, choisirAppareil, 
   if (donnees.erreur) return [etatSource('Impossible de récupérer les relevés des appareils.', '', reessayer, 'appareils')];
   const appareils = donnees.lampes ?? [];
   if (!appareils.length) return [vide('Aucun relevé de lampe.')];
-  const filtres = el('div', { classe: 'maison-pastilles', role: 'group', 'aria-label': 'Période' },
-    ...PERIODES_ENERGIE.map(([id, nom]) => el('button', { type: 'button', classe: 'maison-pastille',
-      'data-periode': id, 'aria-pressed': String(id === periode), texte: nom, onclick: () => choisirPeriode(id) })));
+  const filtres = selecteurPeriode('Période', PERIODES_ENERGIE, periode, 'data-periode', choisirPeriode);
   const options = (appareils.length > 1 || appareils.some((l) => l.prise)) ? el('label', { classe: 'maison-choix-energie' }, 'Appareil',
     el('select', { 'data-energie-champ': 'appareil', onchange: (e) => choisirAppareil(e.target.value) },
       el('option', { value: '', texte: 'Toutes les lampes', selected: !choix }),

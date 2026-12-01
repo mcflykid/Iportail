@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 
@@ -120,15 +119,12 @@ test('les icônes système existent en clair et en sombre dans les deux tailles 
 test('les deux thèmes de TV ont les deux tailles PNG et utilisent le petit format à l’affichage', async () => {
   const { ICONE_TV, cheminIconeApp, cheminSecoursApp } = await import('../web/public/icones-apps.js');
   const noms = ['tv-180', 'tv-sombre-180', 'tv', 'tv-sombre'];
-  const empreinte = createHash('sha256');
-  for (const nom of noms) empreinte.update(entree('divers/' + nom + '.png'));
-  const version = '?v=' + empreinte.digest('hex').slice(0, 8);
   assert.equal(ICONE_TV, '/assets/icons-v2/divers/tv.png');
   for (const nom of noms) {
     const chemin = '/assets/icons-v2/divers/' + nom + '.png';
-    assert.equal(cheminIconeApp(chemin, false), '/assets/icons-v2/divers/tv-180.png' + version);
-    assert.equal(cheminIconeApp(chemin, true), '/assets/icons-v2/divers/tv-sombre-180.png' + version);
-    assert.equal(cheminSecoursApp(chemin, 'tv'), ICONE_TV + version);
+    assert.equal(cheminIconeApp(chemin, false), '/assets/icons-v2/divers/tv-180.png');
+    assert.equal(cheminIconeApp(chemin, true), '/assets/icons-v2/divers/tv-sombre-180.png');
+    assert.equal(cheminSecoursApp(chemin, 'tv'), ICONE_TV);
   }
   assert.equal(cheminIconeApp('/assets/icons-v2/divers/tv-autre.png', true), '/assets/icons-v2/divers/tv-autre.png');
   assert.equal(cheminIconeApp('/assets/icons/freebox.svg', true), '/assets/icons/freebox.svg');
@@ -239,8 +235,11 @@ test('les PNG de Kavita, Seerr et TV, ainsi que le résolveur, entrent dans le c
   }
 });
 
-test('le repli de Kavita et Seerr garde les nouveaux dessins, sans ancien logo', async () => {
-  const { cheminSecoursApp } = await import('../web/public/icones-apps.js');
+test('le repli des raccourcis Plex, Kavita et Seerr garde un dessin dédié', async () => {
+  const { cheminIconeApp, cheminSecoursApp } = await import('../web/public/icones-apps.js');
+  assert.equal(cheminSecoursApp('/assets/icons/plex.png', 'plex'), '/assets/icons-v2/apps/plex.png');
+  assert.equal(cheminIconeApp('/assets/icons/plex.png', true, 'lecture-fictive'), '/assets/icons-v2/apps/plex-sombre-180.png');
+  assert.equal(cheminSecoursApp('/assets/icons/plex.png', 'lecture-fictive'), '/assets/icons-v2/apps/plex.png');
   assert.equal(cheminSecoursApp('/assets/icons/kavita.svg', 'kavita'), '/assets/icons-v2/apps/kavita.png');
   assert.equal(cheminSecoursApp('/assets/icons/jellyseerr.svg', 'jelly'), '/assets/icons-v2/apps/seerr.png');
   assert.equal(cheminSecoursApp('/assets/icons/seerr.svg', 'seerr'), '/assets/icons-v2/apps/seerr.png');

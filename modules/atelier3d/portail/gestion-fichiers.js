@@ -2,6 +2,7 @@ import { el } from '/app/dom.js';
 import { api } from '/app/connexion.js';
 
 const ROUTE = 'prive/atelier3d/fichiers-cloud/gestion/';
+const SUPPRESSION_IMPRIMANTE = 'prive/atelier3d/fichiers-imprimante/supprimer/';
 const LIBELLES = { renommer: 'Renommer', deplacer: 'Déplacer', supprimer: 'Supprimer' };
 const RETOURS_LOT = {
   acceptee: 'Demande reçue',
@@ -76,16 +77,16 @@ export function creerGestionFichiers(autorise, terminer) {
     if (!selection?.plan || !selection.enCours) fermer();
   });
 
-  function ouvrir(fichierOuLot, bouton, dossiers) {
+  function ouvrir(fichierOuLot, bouton, dossiers, source = null) {
     if (!autorise() || dialogue.open) return;
     const groupe = Array.isArray(fichierOuLot);
     const fichiers = groupe ? fichierOuLot : [fichierOuLot];
-    selection = { fichiers, groupe, plan: null, enCours: false };
+    selection = { fichiers, groupe, source, plan: null, enCours: false };
     nom.textContent = groupe ? fichiers.length + ' fichiers sélectionnés' : fichiers[0].nom;
     noms.hidden = !groupe;
     noms.replaceChildren(...(groupe ? fichiers.map(f => el('li', { texte: f.nom })) : []));
-    titre.textContent = groupe ? 'Gérer les fichiers' : 'Gérer le fichier';
-    consigneSupprimer.textContent = groupe
+    titre.textContent = source ? 'Supprimer le fichier ?' : groupe ? 'Gérer les fichiers' : 'Gérer le fichier';
+    consigneSupprimer.textContent = source ? 'Saisissez SUPPRIMER. Le fichier sera retiré du stockage sélectionné.' : groupe
       ? 'Saisissez SUPPRIMER. Les fichiers seront retirés du Cloud.'
       : 'Saisissez SUPPRIMER. Le fichier sera retiré du Cloud.';
     resume.textContent = statut.textContent = saisie.value = nouveauNom.value = '';
@@ -95,8 +96,9 @@ export function creerGestionFichiers(autorise, terminer) {
         .map(([value, texte]) => el('option', { value, texte })));
     destination.replaceChildren(el('option', { value: '', disabled: true, texte: 'Choisir un dossier' }),
       ...dossiers.map(([value, texte]) => el('option', { value, texte })));
-    action.value = destination.value = '';
-    choix.hidden = false;
+    destination.value = '';
+    action.value = source ? 'supprimer' : '';
+    choix.hidden = Boolean(source);
     valider.textContent = 'Continuer';
     actualiser();
     bouton.focus({ preventScroll: true });
@@ -107,13 +109,14 @@ export function creerGestionFichiers(autorise, terminer) {
     event.preventDefault();
     const courant = selection;
     if (!courant || !autorise() || valider.disabled) return;
+    const route = courant.source ? SUPPRESSION_IMPRIMANTE : ROUTE;
     courant.enCours = true;
     actualiser();
     if (courant.plan) {
       annuler.disabled = true;
       statut.textContent = 'Envoi de la demande…';
       const plan = courant.plan;
-      const r = await api(ROUTE + 'confirmer', { method: 'POST', corps: {
+      const r = await api(route + 'confirmer', { method: 'POST', corps: {
         jeton: plan.jeton, ...(plan.action === 'supprimer' && { saisie: saisie.value }),
       } });
       annuler.disabled = false;
@@ -126,7 +129,8 @@ export function creerGestionFichiers(autorise, terminer) {
           courant.fichiers.map((fichier, index) => fichier.nom + ' · ' + RETOURS_LOT[resultats[index]]));
         return;
       }
-      terminer(RETOURS[r.donnees?.etat] ?? RETOURS.incertaine);
+      terminer(courant.source && r.donnees?.etat === 'acceptee' ? 'Suppression confirmée par l’imprimante.'
+        : RETOURS[r.donnees?.etat] ?? RETOURS.incertaine, [], courant.source);
       return;
     }
 
@@ -137,10 +141,11 @@ export function creerGestionFichiers(autorise, terminer) {
       ...(!choixDestination.hidden && { destination: destination.value }),
     };
     statut.textContent = courant.groupe ? 'Vérification des fichiers…' : 'Vérification du fichier…';
-    const r = await api(ROUTE + 'preparer', { method: 'POST', corps: demande });
+    const r = await api(route + 'preparer', { method: 'POST', corps: courant.source
+      ? { source: courant.source, reference: demande.reference } : demande });
     if (courant !== selection || !autorise()) return;
     courant.enCours = false;
-    const plan = r.donnees;
+    const plan = courant.source && r.donnees ? { ...r.donnees, action: 'supprimer' } : r.donnees;
     const nomsAdmis = courant.groupe
       ? Array.isArray(plan?.fichiers) && plan.fichiers.length === courant.fichiers.length &&
         courant.fichiers.every((f, index) => f.nom === plan.fichiers[index])
@@ -148,7 +153,8 @@ export function creerGestionFichiers(autorise, terminer) {
     if (!r.ok || plan?.action !== demande.action || !nomsAdmis ||
         !/^[a-f0-9]{32}$/.test(plan.jeton ?? '') ||
         (demande.action === 'renommer' && !plan.nouveau_nom) || (demande.action === 'deplacer' && !plan.destination)) {
-      statut.textContent = 'Impossible de préparer cette modification. Vérifiez le nom ou actualisez le dossier.';
+      statut.textContent = courant.source ? 'Suppression indisponible. Actualisez le dossier et vérifiez que l’imprimante est au repos.'
+        : 'Impossible de préparer cette modification. Vérifiez le nom ou actualisez le dossier.';
       actualiser();
       return;
     }
