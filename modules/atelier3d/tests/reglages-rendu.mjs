@@ -502,10 +502,10 @@ try {
         }, { csrf, versionWeb });
         const activer = cible => width < 1000 ? cible.tap() : cible.click();
         await activer(page.locator('#ouvrir'));
-        const suivi = page.locator('.atelier3d-grille');
+        const suivi = page.locator('#atelier3d-suivi');
         await suivi.getByRole('heading', { name: 'ACE 2 Pro · Boîtier 1', exact: true }).waitFor();
-        for (const [index, libelles] of [/^(Buse|Plateau)$/, /^(Température|Humidité)$/].entries()) {
-          const dates = suivi.locator('section').nth(index).locator('dt').filter({ hasText: libelles })
+        for (const [carte, libelles] of [[/^Kobra S1/, /^(Buse|Plateau)$/], ['ACE et filaments', /^(Température|Humidité)$/]]) {
+          const dates = suivi.getByRole('region', { name: carte, exact: true }).locator('dt').filter({ hasText: libelles })
             .locator('..').locator('time');
           assert.deepEqual(await dates.allTextContents(), ['13:04:00', '29/11/2026 13:04:00']);
           assert.deepEqual(await dates.evaluateAll(noeuds => noeuds.map(n => n.getAttribute('datetime'))), [recent, ancien]);
@@ -713,7 +713,7 @@ try {
           await activer(page.getByRole('button', { name: 'Actualiser', exact: true }));
           await suivi.locator('..').getByRole('status').filter({ hasText: texte }).waitFor();
         }
-        const etatImpression = suivi.locator('section[aria-labelledby="atelier3d-kobra"]')
+        const etatImpression = suivi.getByRole('region', { name: 'Impression suivie' })
           .getByText('État', { exact: true }).locator('..');
         await etatImpression.getByText('Nivellement', { exact: true }).waitFor();
         await etatImpression.getByText(/MQTT/).waitFor();
@@ -1286,7 +1286,8 @@ try {
         await impressionActive.getByText('12 min', { exact: true }).waitFor();
         assert.equal(await impressionActive.getByText('Fin estimée', { exact: true }).locator('..')
           .locator('time').first().getAttribute('datetime'), '2026-11-30T12:15:00Z');
-        assert.deepEqual(await impressionActive.getByRole('listitem').locator('span').allTextContents(),
+        const chronologie = suivi.getByRole('region', { name: 'Chronologie' });
+        assert.deepEqual(await chronologie.getByRole('listitem').locator('span').allTextContents(),
           ['Préchauffage', 'Impression en cours']);
         const image = impressionActive.getByRole('img', { name: 'Aperçu du fichier d’impression' });
         await image.scrollIntoViewIfNeeded();
@@ -1300,7 +1301,7 @@ try {
         await impressionActive.getByText('Seconde tâche.gcode', { exact: true }).waitFor();
         assert.equal(await impressionActive.getByText(fichierActif, { exact: true }).count(), 0);
         assert.equal(await impressionActive.getByText('Fin estimée', { exact: true }).count(), 0);
-        assert.deepEqual(await impressionActive.getByRole('listitem').locator('span').allTextContents(), ['En pause']);
+        assert.deepEqual(await chronologie.getByRole('listitem').locator('span').allTextContents(), ['En pause']);
         await suivi.getByText('RFID · PLA Basic · AHPLBK-105', { exact: true }).waitFor();
         const surveillance = page.getByRole('region', { name: 'Chauffe à surveiller' });
         const episodeBuse = { id: 'a'.repeat(32), zone: 'buse', type: 'baisse', mesure: 186, consigne: 200,
