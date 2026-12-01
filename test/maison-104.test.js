@@ -8,6 +8,8 @@ import { tmpdir } from 'node:os';
 import { creerActivite } from '../server/prive/sources/activite.js';
 import { identifiantMaison } from '../server/prive/sources/energie-maison.js';
 import { creerJournalMaison } from '../server/prive/sources/activite-maison.js';
+import { creerApplication } from './serveur-fixture.mjs';
+import { viaMemoire } from './maison-http-memoire.mjs';
 const { grouperEvenementsMaison } = await chargerInterface('maison', 'maison-activite.js');
 import { capacitesAiDot } from '../server/prive/sources/aidot-capacites.js';
 import { installerAppuiLong } from '../web/public/maison-lampe.js';
@@ -103,4 +105,63 @@ test('la collecte reprend le dernier état d’allumage et n’invente pas sa da
       { quand: new Date(date).toISOString(), categorie: 'lumieres', texte: 'Lampadaire : allumage' },
     ]);
   } finally { activite.fermer(); }
+});
+
+test('Cet appareil : identités séparées, provenance et purge dans le journal Maison existant', () => {
+  const db = new DatabaseSync(':memory:');
+  try {
+    db.exec(`CREATE TABLE maison_evenements (
+      id INTEGER PRIMARY KEY, date INTEGER NOT NULL, categorie TEXT NOT NULL, texte TEXT NOT NULL
+    ) STRICT`);
+    const date = Date.UTC(2026, 11, 1, 10);
+    db.prepare('INSERT INTO maison_evenements VALUES (1, ?, ?, ?)').run(date, 'lumieres', 'Lampe : ancienne ligne');
+    const journal = creerJournalMaison(db);
+    const a = { id: 'hue:lampe-fictive-a', nom: 'Lampe', etat: 'off' };
+    const b = { id: 'hue:lampe-fictive-b', nom: 'Lampe', etat: 'off' };
+    const cle = identifiantMaison(a.id);
+    journal.lampes([a, b], date);
+    journal.lampes([{ ...a, etat: 'on' }, { ...b, etat: 'on' }], date + 1_000);
+    journal.lampes([{ ...a, etat: 'indisponible' }], date + 2_000);
+    journal.lampes([{ ...a, nom: 'Renommée', etat: 'off' }], date + 3_000);
+    assert.deepEqual(journal.lireAppareil(date + 3_000, cle).map(({ texte, qualite }) => [texte, qualite]), [
+      ['Renommée : extinction', 'estime'], ['Lampe : indisponible', 'absent'], ['Lampe : allumage', 'mesure'],
+    ]);
+    assert.deepEqual(journal.lireAppareil(date + 3_000, identifiantMaison(b.id)).map(({ qualite }) => qualite), ['mesure']);
+    assert.equal(journal.lire(date + 3_000).at(-1).texte, 'Lampe : ancienne ligne');
+    const futur = date + 15 * 86_400_000;
+    assert.deepEqual(journal.lireAppareil(futur, cle), []);
+    for (let i = 1; i <= 505; i++) journal.camera('Pièce fictive', date + 3_000 + i);
+    assert.equal(db.prepare('SELECT count(*) AS total FROM maison_evenements').get().total, 500);
+    assert.deepEqual(journal.lireAppareil(date + 4_000, cle), []);
+    journal.lampes([a], futur);
+    assert.equal(db.prepare('SELECT count(*) AS total FROM maison_evenements').get().total, 0);
+  } finally { db.close(); }
+});
+
+
+test('route Cet appareil : vraie session, identifiant exact et réponse privée non cachée', async (t) => {
+  const dossier = await mkdtemp(join(tmpdir(), 'maison-164-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  const activite = creerActivite({ fichierSupervision: join(dossier, 'supervision.sqlite'), env: {} });
+  const date = Date.now() - 3_000;
+  activite.releverTableaux({ appareils: { appletv: 'off', xbox: 'offline' } }, date);
+  activite.releverTableaux({ appareils: { appletv: 'on', xbox: 'online' } }, date + 1_000);
+  activite.releverTableaux({ appareils: { appletv: null } }, date + 2_000);
+  activite.fermer();
+  const app = creerApplication({ dossierDonnees: dossier, env: { DEV: '1', AUTH_DESACTIVEE: '1' }, journal() {} });
+  t.after(() => { app.admin.close(); app.publique.close(); });
+  const chemin = '/admin/api/prive/maison/activite';
+  assert.equal((await viaMemoire(app.admin, chemin + '?appareil=appletv')).statut, 401);
+  const session = app.auth.creerSession();
+  const entetes = { headers: { cookie: app.auth.nomCookie + '=' + session.jeton } };
+  assert.equal((await viaMemoire(app.publique, chemin + '?appareil=appletv', entetes)).statut, 404);
+  for (const q of ['appareil=', 'appareil=Apple+TV', 'appareil=appletv&appareil=xbox', 'appareil=appletv&limite=99999']) {
+    assert.equal((await viaMemoire(app.admin, chemin + '?' + q, entetes)).statut, 400);
+  }
+  const reponse = await viaMemoire(app.admin, chemin + '?appareil=appletv', entetes);
+  assert.equal(reponse.statut, 200);
+  assert.equal(reponse.entetes['cache-control'], 'no-store');
+  assert.deepEqual(JSON.parse(reponse.corps).evenements.map(({ texte, qualite }) => [texte, qualite]), [
+    ['Apple TV : inconnu', 'absent'], ['Apple TV : allumé', 'mesure'],
+  ]);
 });

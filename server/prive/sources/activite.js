@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { readFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { creerLumieres, identiteLampeObservee } from './lumieres.js';
-import { creerStockageTableaux, demoActivite } from './activite-tableaux.js';
+import { creerStockageTableaux, demoActivite, idHistoriqueMaisonValide } from './activite-tableaux.js';
 
 const JOUR = 24 * 60 * 60 * 1000;
 const RETENTION = 30 * JOUR;
@@ -272,7 +272,11 @@ export function creerActivite({ env = process.env, fichierSupervision, fichierAl
     lireAppareil,
     releverTableaux,
     noterDirectMaison: (nom) => ouvrirTableaux()?.maison.camera(nom, horloge()),
-    lireMaison: () => tableauxDisponibles()?.maison.lire(horloge()) ?? [],
+    lireMaison(appareil = null) {
+      if (appareil !== null && !idHistoriqueMaisonValide(appareil)) return null;
+      const maison = tableauxDisponibles()?.maison, date = horloge();
+      return (appareil === null ? maison?.lire(date) : maison?.lireAppareil(date, appareil)) ?? [];
+    },
     lireFriseLampes: (fin) => tableauxDisponibles()?.friseLampes(fin) ?? null,
     lireTableaux: () => tableauxDisponibles()?.tableaux() ?? demoActivite(),
     lireJournal: () => tableauxDisponibles()?.journal() ?? [],

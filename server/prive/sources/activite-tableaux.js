@@ -1,4 +1,4 @@
-import { creerJournalMaison } from './activite-maison.js';
+import { creerJournalMaison, RETENTION_MAISON } from './activite-maison.js';
 import { creerStockageLampes } from '../../supervision/lampes.js';
 
 const TITRES = ['Lumières', 'Appareils', 'Atelier'];
@@ -6,6 +6,8 @@ export const APPAREILS_ACTIVITE = {
   appletv: ['Apple TV', 1], imprimante: ['Imprimante HP', 1], playstation: ['PlayStation', 1],
   xbox: ['Xbox', 1], freebox: ['Freebox', 1],
 };
+export const idHistoriqueMaisonValide = (id) => typeof id === 'string'
+  && (/^[0-9a-f]{24}$/.test(id) || Object.hasOwn(APPAREILS_ACTIVITE, id));
 const ETATS = {
   on: 'Allumé', off: 'Éteint', available: 'Joignable', online: 'En ligne', offline: 'Hors ligne',
   idle: 'Au repos', playing: 'En lecture', paused: 'En pause', standby: 'En veille',
@@ -73,7 +75,9 @@ export function creerStockageTableaux(db) {
         if (differe) {
           const titre = nom({ id, groupe, numero });
           ajouter.run(observation, titre, groupe, avant.etat, etat);
-          if (groupe !== 0 && etat !== 'unknown') maison.appareil(titre, ETATS[etat], observation);
+          if (groupe !== 0 && avant.observe >= observation - RETENTION_MAISON) {
+            maison.appareil(id, titre, etat, ETATS[etat], { etat: avant.etat, date: avant.observe }, observation);
+          }
         }
       }
       const friseLampes = new Map(relevesLampes.length
@@ -93,6 +97,7 @@ export function creerStockageTableaux(db) {
         if (valeur != null || lire.get(id)) noter(id, groupe, null, etatSur(valeur), date, null);
       }
       nettoyer.run();
+      maison.purger(date);
     });
   }
 
