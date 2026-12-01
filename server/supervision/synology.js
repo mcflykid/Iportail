@@ -1,10 +1,8 @@
 // Lectures bornées de Storage Manager. Les projections de supervision excluent les identifiants et les modèles.
 import { createConnection, isIPv4 } from 'node:net';
 import { nombre } from '../sources/commun.js';
+import { baieSynologyValide } from '../sources/disques.js';
 import { lireMiseAJourDsm } from '../prive/sources/synology-sante.js';
-
-export const MAX_BAIES_SYNOLOGY = 32;
-export const baieSynologyValide = (numero) => Number.isInteger(numero) && numero > 0 && numero <= MAX_BAIES_SYNOLOGY;
 
 const NORMAL = new Set(['normal', 'healthy', 'ready', 'active', 'online', 'passed']);
 const DEFAUT = new Set(['degraded', 'crashed', 'critical', 'failing', 'failed', 'offline', 'faulty', 'abnormal',

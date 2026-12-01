@@ -1,4 +1,4 @@
-import { baieSynologyValide, MAX_BAIES_SYNOLOGY } from './synology.js';
+import { baieSynologyValide, MAX_BAIES_SYNOLOGY } from '../sources/disques.js';
 import { incidentsFreebox } from './freebox.js';
 import { entreeAuCentre, graviteNotification, texteNotification } from './centre-notifications.js';
 import { ouvrirStockage, PAS } from './stockage.js';

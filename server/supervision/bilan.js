@@ -1,4 +1,4 @@
-import { MAX_BAIES_SYNOLOGY } from './synology.js';
+import { MAX_BAIES_SYNOLOGY } from '../sources/disques.js';
 // Mise en forme d’un bilan à partir des relevés privés. Seuls des compteurs en sortent.
 import { clientConfigure, decalerJour, jourParis, nombre } from '../sources/commun.js';
 import { rapportPngDonnees } from './rapport-png.js';

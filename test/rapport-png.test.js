@@ -86,12 +86,16 @@ test('écarte les valeurs non disponibles et les noms sensibles',()=>{
   assert.ok(verifierPng(image).hauteur<=2400);
 });
 
-test('la graisse modifie réellement les glyphes et le RAID nominal colore les sept membres', () => {
+test('la graisse modifie réellement les glyphes et le RAID nominal colore le nombre de membres remonté', () => {
   assert.notEqual(ajusterTexteRapport('IIIIWWWW', 85, 20), ajusterTexteRapport('IIIIWWWW', 85, 20, { gras: true }));
   const data = donnees({ nb: 7 });
   Object.assign(data.historique.at(-1), { raidAnomalie: 0, raidConversion: 0, raidDegrades: 0 });
+  const imageSansMembres = verifierPng(rapportPngDonnees(data));
+  const premierRepere = 202 * (imageSansMembres.largeur * 4 + 1) + 1 + 54 * 4;
+  assert.notDeepEqual([...imageSansMembres.brut.subarray(premierRepere, premierRepere + 3)], [85, 214, 139]);
+  data.raid = { attendus: 6, niveau: 5 };
   const { brut, largeur } = verifierPng(rapportPngDonnees(data));
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < 6; i++) {
     const index = 202 * (largeur * 4 + 1) + 1 + (54 + i * 14) * 4;
     assert.deepEqual([...brut.subarray(index, index + 3)], [85, 214, 139]);
   }

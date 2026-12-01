@@ -1,4 +1,4 @@
-import { baieSynologyValide, MAX_BAIES_SYNOLOGY } from './synology.js';
+import { baieSynologyValide, MAX_BAIES_SYNOLOGY } from '../sources/disques.js';
 import { detailConteneurs, messageNotification } from './centre-notifications.js';
 
 // Les noms Docker validés ne servent qu’au texte de l’alerte privée, sans être enregistrés comme mesures.

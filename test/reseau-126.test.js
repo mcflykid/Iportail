@@ -224,7 +224,7 @@ test('les trois lecteurs natifs bornent les requêtes et réutilisent les accès
   assert.equal(sw.portsDisponibles, false);
   assert.equal(sw.enfants.find((n) => n.nom === 'Serveur').portSwitch, null);
   assert.equal(sw.enfants.find((n) => n.nom === 'Serveur').portBox, 2);
-  assert.equal(sw.enfants[0].etat, 'indisponible');
+  assert.ok(sw.enfants.every((n) => n.type !== 'port'), 'aucun port fabriqué sans télémétrie');
 });
 
 test('première vue, cache partagé, alertes et préférences persistent entre deux instances', async (t) => {
