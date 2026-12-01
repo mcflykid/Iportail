@@ -3,13 +3,15 @@
 ## 0.2.29
 
 - **Widgets.** Les mesures compatibles s’actualisent à un rythme partagé qui peut descendre à cinq secondes. Le widget Sonarr sollicite moins le service lorsque ses statistiques suffisent. (#145, #176)
+- **Widgets retirés.** Les cartes Réseau domestique, Serveur et Températures des équipements sont retirées du catalogue et des anciennes dispositions. (#253)
 - **Région.** Le portail tient compte de la langue et du fuseau du navigateur pour les formats automatiques. Le fuseau choisi s’applique aussi aux dates des consoles. (#155)
 - **Interface.** Les commandes tactiles restent plus faciles à atteindre avec le zoom du portail. La rubrique « Nouveautés » est mise en avant. (#248)
 - **Icônes.** Les apps natives, le Guide et les dossiers reçoivent de nouvelles icônes. Les services et les conteneurs ont aussi des variantes claires et sombres, avec le logo officiel quand son usage est permis et un dessin Iportail dans les autres cas. Les choix déjà enregistrés sont conservés. (#151, #199, #175)
-- **Atelier 3D.** Suivez les bobines par emplacement ACE. L’atelier indique quand la connexion MQTT répond ou reste silencieuse. Les poids en grammes s’affichent lorsque les données nécessaires sont disponibles. Le Résumé montre aussi le temps restant estimé, la couche actuelle et le nombre total de couches lorsque l’imprimante les fournit. (#234 à #237)
+- **Atelier 3D.** Suivez les bobines par emplacement ACE. L’atelier indique quand la connexion MQTT répond ou reste silencieuse. Les poids en grammes s’affichent lorsque les données nécessaires sont disponibles. Le Résumé montre aussi le temps restant estimé, les couches et les phases telles que le téléchargement, la chauffe ou le nivellement. (#234 à #237, #239)
 - **Matériel de l’installation.** Réseau affiche le nom et les ports du commutateur configuré ou détecté. Les vues des appareils utilisent le modèle remonté lorsqu’il est connu, et Synology présente les baies observées. Sur un portail neuf, la météo attend le choix d’une ville. (#231)
 - **Première installation.** Un guide explique comment démarrer le portail et conserver ses données. L’assistant de création du compte protège le code d’installation et exige un second facteur en production. Le parcours d’une instance vierge est testé dans Chromium et WebKit. (#180, #232, #233)
 - **Sécurité et stockage.** L’image exclut les fichiers d’état privés et vérifie les empreintes des dépendances installées. L’administration dispose d’un profil HTTPS avec des hôtes et relais explicites. Le portail attend un proxy Docker qui filtre les réponses, et les intégrations privées utilisent des destinations déclarées. Fichiers borne les transferts et conserve une réserve de disque. (#178, #240 à #244)
+- **Compatibilité Docker et Hue.** Un proxy Docker partagé peut continuer à servir les widgets après vérification de son refus d’écriture. Un pont Hue local peut être reconnu en HTTPS par l’empreinte approuvée de son certificat. (#256, #257)
 
 ## 0.2.28
 
