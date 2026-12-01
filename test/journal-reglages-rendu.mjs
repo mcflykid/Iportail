@@ -89,28 +89,19 @@ try {
               }
             }
             if (destination && moteur === 'chromium' && !capturerDefaut) await page.screenshot({ path: join(destination, `journal-${avant ? 'avant' : 'apres'}-${format}-${theme}.png`) });
-            const ligne = zone.locator('.journal-ligne').first();
-            await ligne.click();
-            const fiche = page.getByRole('dialog', { name: 'Connexion réussie' });
-            await fiche.waitFor();
-            if (destination) await page.screenshot({ path: join(destination, `fiche-${avant || capturerDefaut ? 'avant' : 'apres'}-${moteur}-${format}-${theme}.png`) });
-            if (!avant && !capturerDefaut) {
-              const rectangle = await fiche.boundingBox();
-              assert.ok(Math.abs(rectangle.x * 2 + rectangle.width - width) <= 2, 'centrée horizontalement');
-              assert.ok(Math.abs(rectangle.y * 2 + rectangle.height - height) <= 2, 'centrée verticalement');
-              const filets = await fiche.locator('.ios-ligne + .ios-ligne').evaluateAll(lignes =>
-                lignes.map(n => getComputedStyle(n, '::before').height));
-              assert.ok(filets.length > 0 && filets.every(h => h === '1px'), 'filets de même épaisseur');
-              if (format === 'bureau') await page.mouse.click(2, 2);
-              else await page.touchscreen.tap(2, 2);
-              await fiche.waitFor({ state: 'detached' });
-              assert.equal(await ligne.evaluate(n => n === document.activeElement), true);
-            } else {
+            const captureFiche = destination && join(destination,
+              `fiche-${avant || capturerDefaut ? 'avant' : 'apres'}-${moteur}-${format}-${theme}.png`);
+            if (avant || capturerDefaut) {
+              await zone.locator('.journal-ligne').first().click();
+              const fiche = page.getByRole('dialog', { name: 'Connexion réussie' });
+              await fiche.waitFor();
+              if (captureFiche) await page.screenshot({ path: captureFiche });
               await page.keyboard.press('Escape');
               await fiche.waitFor({ state: 'detached' });
-            }
-            if (!avant && !capturerDefaut) {
-              await verifierJournal(page, zone, code => { codeErreur = code; }, format !== 'bureau');
+            } else {
+              await verifierJournal(page, zone, code => { codeErreur = code; }, {
+                tactile: format !== 'bureau', width, height, captureFiche,
+              });
               if (format === 'bureau' && theme === 'light') await verifierReponsesDesordonnees(page, zone);
             }
             assert.deepEqual(erreurs, []);
@@ -129,7 +120,7 @@ try {
   await rm(dossier, { recursive: true, force: true });
 }
 
-async function verifierJournal(page, zone, simulerErreur, tactile) {
+async function verifierJournal(page, zone, simulerErreur, { tactile, width, height, captureFiche }) {
   const etat = zone.getByRole('status');
   const evenements = zone.locator('.journal-ligne');
   const suivants = zone.getByRole('button', { name: 'Plus anciens' });
@@ -154,16 +145,23 @@ async function verifierJournal(page, zone, simulerErreur, tactile) {
   await suivants.focus();
   await page.keyboard.press('Enter');
   await attendrePage('5 événements · Page 2', 2);
-  assert.match(await page.locator(':focus').textContent(), /Plus récents/);
+  assert.equal(await precedents.evaluate(n => n === document.activeElement), true);
   await page.keyboard.press('Enter');
   await attendrePage('5 événements · Page 1', 3);
-  assert.match(await page.locator(':focus').textContent(), /Plus anciens/);
+  assert.equal(await suivants.evaluate(n => n === document.activeElement), true);
 
   const premiere = evenements.first();
   await premiere.focus();
   await page.keyboard.press('Enter');
   const fiche = page.getByRole('dialog', { name: 'Connexion réussie' });
   await fiche.waitFor();
+  if (captureFiche) await page.screenshot({ path: captureFiche });
+  const rectangle = await fiche.boundingBox();
+  assert.ok(Math.abs(rectangle.x * 2 + rectangle.width - width) <= 2, 'centrée horizontalement');
+  assert.ok(Math.abs(rectangle.y * 2 + rectangle.height - height) <= 2, 'centrée verticalement');
+  const filets = await fiche.locator('.ios-ligne + .ios-ligne').evaluateAll(lignes =>
+    lignes.map(n => getComputedStyle(n, '::before').height));
+  assert.ok(filets.length > 0 && filets.every(h => h === '1px'), 'filets de même épaisseur');
   assert.match(await fiche.textContent(), /<em>Région fictive<\/em>/);
   assert.equal(await fiche.locator('em').count(), 0);
   assert.match(await fiche.textContent(), /Date et heure de Paris.*il y a.*Double authentification.*192\.0\.2\.14.*Tunnel Cloudflare.*iPhone.*Safari 18/);
@@ -180,6 +178,12 @@ async function verifierJournal(page, zone, simulerErreur, tactile) {
     await fiche.getByRole('button', { name: 'Fermer' }).tap();
     await fiche.waitFor({ state: 'detached' });
   }
+  await premiere.click();
+  await fiche.waitFor();
+  if (tactile) await page.touchscreen.tap(2, 2);
+  else await page.mouse.click(2, 2);
+  await fiche.waitFor({ state: 'detached' });
+  assert.equal(await premiere.evaluate(n => n === document.activeElement), true);
 
   await filtre.selectOption('refus');
   await attendrePage('1 événement · Page 1', 1);
