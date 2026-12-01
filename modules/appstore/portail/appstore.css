@@ -29,16 +29,28 @@ body.sombre .appstore-fenetre { color-scheme: dark; }
 }
 .appstore-fenetre.app-plein-ecran .appstore-fermer { display: none; }
 
-/* Barre latérale : recherche en tête, rubriques en lignes ; la rubrique courante est une capsule teintée en gras. */
+/* Rubriques : contrôle segmenté sur UNE ligne au centre de la barre d’app (barre d’onglets de l’App Store d’iPadOS),
+   jamais en colonne ; si la place manque (téléphone, fenêtre étroite), la rangée défile horizontalement. Pastille de 44 px. */
 .appstore-corps { display: flex; flex: 1; min-height: 0; }
-.appstore-laterale {
-  display: flex; flex: none; flex-direction: column; gap: var(--espace-3); width: 248px; padding: var(--espace-4) var(--espace-3);
-  border-right: var(--filet) solid var(--filet-couleur); background: var(--fond-navigation); overflow-y: auto;
+.appstore-rubriques { min-width: 0; max-inline-size: 100%; }
+.appstore-rubriques ul {
+  display: flex; flex-wrap: nowrap; gap: 2px; margin: 0; padding: 2px; list-style: none; overflow-x: auto; scrollbar-width: none;
+  border-radius: var(--rayon-pilule); background: var(--remplissage);
 }
+.appstore-rubriques li { flex: none; }
+.appstore-rubriques button {
+  display: flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 var(--espace-4);
+  border: 0; border-radius: var(--rayon-pilule); color: var(--texte-principal); background: transparent;
+  font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer;
+}
+.appstore-rubriques svg { display: none; }
+.appstore-rubriques button[aria-current="page"], .appstore-fenetre.appstore-avec-fiche .appstore-rubriques button.choisie {
+  background: var(--surface-elevee); box-shadow: 0 1px 3px rgb(0 0 0 / .18);
+}
+.appstore-rubriques button:active { background: var(--remplissage); }
 .appstore-champ {
-  display: flex; align-items: center; gap: var(--espace-2); min-height: var(--cible-tactile, var(--cible)); padding: 0 var(--espace-3);
-  border-radius: var(--rayon-commande); background: color-mix(in srgb, var(--texte-principal) 9%, var(--fond-navigation));
-  color: var(--texte-secondaire); cursor: text;
+  display: flex; align-items: center; gap: var(--espace-2); inline-size: clamp(140px, 20vw, 240px); min-height: var(--cible-tactile, var(--cible));
+  padding: 0 var(--espace-3); box-sizing: border-box; border-radius: var(--rayon-pilule); background: var(--remplissage); color: var(--texte-secondaire); cursor: text;
 }
 .appstore-champ svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .appstore-recherche {
@@ -47,17 +59,13 @@ body.sombre .appstore-fenetre { color-scheme: dark; }
 }
 .appstore-recherche::placeholder { color: var(--texte-secondaire); }
 /* Le focus du champ suit l’anneau bicolore commun aux fenêtres du socle (style.css) : pas de second anneau sur le cadre. */
-.appstore-rubriques ul { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
-.appstore-rubriques button {
-  display: flex; align-items: center; gap: var(--espace-3); width: 100%; min-height: var(--cible-tactile, var(--cible)); padding: 0 var(--espace-3);
-  border: 0; border-radius: var(--rayon-commande); color: var(--texte-principal); background: transparent;
-  font: inherit; font-size: 16px; font-weight: 500; text-align: start; cursor: pointer;
+/* Téléphone : la recherche passe sous la barre, sur toute la largeur (comme le Calendrier). */
+@media (max-width: 640px) {
+  html body .appstore-entete.barre-fenetre.barre-app { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: minmax(var(--entete-app), auto) auto; block-size: auto; max-block-size: none; padding-block-end: 8px; }
+  html body .appstore-entete.barre-fenetre.barre-app > .barre-app-fin { grid-area: 2 / 1 / 3 / -1; justify-self: stretch; }
+  .appstore-champ { flex: 1; inline-size: auto; }
+  .appstore-rubriques button { padding-inline: 10px; font-size: 13px; }
 }
-.appstore-rubriques svg { flex: none; width: 21px; height: 21px; fill: none; stroke: var(--accent); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.appstore-rubriques button[aria-current="page"], .appstore-fenetre.appstore-avec-fiche .appstore-rubriques button.choisie {
-  background: var(--selection); font-weight: 650;
-}
-.appstore-rubriques button:active { background: var(--remplissage); }
 
 /* Contenu : la liste défile si elle dépasse ; la fiche est composée pour tenir sur un écran. */
 .appstore-zone { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
@@ -215,19 +223,10 @@ body.transparence-reduite .appstore-entete { background: var(--commande-opaque);
 body.reduire-animations .appstore-etat.chargement p::before { animation: none; }
 @media (forced-colors: active) { .appstore-pastille::before { border: 1px solid ButtonText; } }
 
-/* Compact (≤ 760 px, comme toutes les fenêtres du socle) : plein écran, recherche puis rubriques en segments. */
+/* Compact (≤ 760 px, comme toutes les fenêtres du socle) : plein écran. */
 @media (max-width: 760px) {
   .appstore-fenetre { inset: 0; border: 0; border-radius: 0; max-height: 100dvh; }
   .appstore-entete { padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left)); }
-  .appstore-corps { flex-direction: column; }
-  .appstore-laterale { width: auto; gap: var(--espace-2); padding: var(--espace-2) max(12px, env(safe-area-inset-right)) var(--espace-2) max(12px, env(safe-area-inset-left));
-    border-right: 0; border-bottom: var(--filet) solid var(--filet-couleur); overflow: visible; }
-  .appstore-rubriques ul { grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 2px; border-radius: 10px; background: var(--remplissage); }
-  .appstore-rubriques button { justify-content: center; padding-inline: 2px; border-radius: 8px; font-size: 13px; }
-  .appstore-rubriques svg { display: none; }
-  .appstore-rubriques button[aria-current="page"], .appstore-fenetre.appstore-avec-fiche .appstore-rubriques button.choisie {
-    background: var(--surface-elevee); box-shadow: 0 1px 3px rgb(0 0 0 / .2); font-weight: 650;
-  }
   .appstore-contenu { padding: var(--espace-4) max(16px, env(safe-area-inset-right)) var(--espace-6) max(16px, env(safe-area-inset-left)); }
   .appstore-titre-vue h2 { font-size: calc(var(--texte-titre) * 1.25 * var(--echelle-texte, 1)); }
   .appstore-vedette { grid-template-columns: minmax(0, 1fr); }

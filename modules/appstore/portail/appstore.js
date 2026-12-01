@@ -31,13 +31,9 @@ export function ouvrirApp({ source, autorise = () => document.body.classList.con
 
   let rubrique = 'decouvrir', ficheOuverte = null, retour = null, requete = '';
 
-  const dialogue = el('dialog', { classe: 'appstore-fenetre', 'aria-labelledby': 'appstore-titre', closedby: 'any' });
-  // Barre d’app commune : un seul titre ; la rubrique ou l’app affichée est le titre du contenu.
-  const barre = equiperBarreApp(el('header', { classe: 'appstore-entete' }), { titre: el('h1', { id: 'appstore-titre', texte: 'App Store' }),
-    debut: [el('button', { type: 'button', classe: 'appstore-fermer', 'aria-label': 'Fermer l’App Store', onclick: () => dialogue.close() },
-      el('span', { 'aria-hidden': 'true', texte: '×' }))] });
+  const dialogue = el('dialog', { classe: 'appstore-fenetre', 'aria-label': 'App Store', closedby: 'any' });
 
-  // Recherche en tête de la barre latérale, comme dans l’App Store du Mac.
+  // Recherche à droite de la barre d’app (sous la barre sur téléphone).
   const champ = el('input', { type: 'search', classe: 'appstore-recherche', placeholder: 'Rechercher', 'aria-label': 'Rechercher une app',
     autocomplete: 'off', enterkeyhint: 'search', 'data-destination': 'recherche' });
   const resultats = el('p', { classe: 'ios-visuellement-cache', role: 'status' });
@@ -49,11 +45,23 @@ export function ouvrirApp({ source, autorise = () => document.body.classList.con
       liens.set(id, bouton);
       return el('li', {}, bouton);
     })));
-  const laterale = el('div', { classe: 'appstore-laterale' }, el('label', { classe: 'appstore-champ' },
-    picto('M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5 20 20'), champ), navigation);
+  // Rubriques : contrôle segmenté sur une ligne au centre de la barre d’app commune, comme la barre d’onglets de l’App Store
+  // d’iPadOS (jamais en colonne). Les flèches passent d’une rubrique à l’autre ; Entrée ou Espace l’ouvre.
+  navigation.addEventListener('keydown', (e) => {
+    const boutons = [...navigation.querySelectorAll('button')], index = boutons.indexOf(e.target);
+    const suivant = index < 0 ? undefined : { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: boutons.length - 1 }[e.key];
+    if (suivant === undefined || !boutons[suivant]) return;
+    e.preventDefault();
+    boutons[suivant].focus();
+    boutons[suivant].scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  });
+  const barre = equiperBarreApp(el('header', { classe: 'appstore-entete' }), { centre: navigation,
+    debut: [el('button', { type: 'button', classe: 'appstore-fermer', 'aria-label': 'Fermer l’App Store', onclick: () => dialogue.close() },
+      el('span', { 'aria-hidden': 'true', texte: '×' }))],
+    fin: [el('label', { classe: 'appstore-champ' }, picto('M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5 20 20'), champ)] });
   const contenu = el('main', { classe: 'appstore-contenu', tabindex: '-1', 'aria-labelledby': 'appstore-vue-titre' });
   const statut = el('p', { classe: 'appstore-statut', role: 'status', 'aria-live': 'polite' });
-  dialogue.append(barre, el('div', { classe: 'appstore-corps' }, laterale, el('div', { classe: 'appstore-zone' }, contenu, statut)), resultats);
+  dialogue.append(barre, el('div', { classe: 'appstore-corps' }, el('div', { classe: 'appstore-zone' }, contenu, statut)), resultats);
   document.body.append(dialogue);
 
   const catalogue = creerCatalogue({ ligne: rangee, groupe, segmente, modele: () => ({ apps: {} }),

@@ -15,6 +15,8 @@ const chromium = await trouverChromium();
 const APPS = (process.env.BARRE_APPS?.split(',')) ?? ['horloge', 'calendrier', 'fichiers', 'maison', 'actualites', 'serveur', 'synology', 'freebox', 'xbox', 'playstation', 'appstore'];
 
 // Apps dont l’identité vit dans une variable de module : l’accent du socle doit la reprendre (thème clair).
+// Variante à contrôle segmenté (comme iPadOS) : le segmenté occupe le centre à la place du titre ; sur téléphone, la recherche passe dessous.
+const SEGMENTEES = new Set(['calendrier', 'appstore']);
 const ACCENTS = { xbox: 'rgb(50, 100, 29)', freebox: 'rgb(155, 61, 65)', serveur: 'rgb(67, 91, 104)' };
 
 test('chaque app porte la barre d’app commune', { skip: !chromium }, async (t) => {
@@ -38,11 +40,11 @@ test('chaque app porte la barre d’app commune', { skip: !chromium }, async (t)
     assert.fail('absent : ' + quoi);
   };
   // Quatrième cas : mode Fenêtres du bureau, fenêtre réduite à sa largeur minimale (320 px).
-  for (const [width, height, etroite = false] of [[1440, 900], [820, 1180], [390, 844], [1440, 900, true]]) {
+  for (const [width, height, etroite = false] of [[1440, 900], [820, 1180], [390, 844], [320, 700], [1440, 900, true]]) {
     await appeler('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 });
     for (const id of APPS) {
-      // Le Calendrier n’a pas de variante étroite en fenêtre : sa recherche ne passe sous la barre que sur téléphone.
-      if (etroite && id === 'calendrier') continue;
+      // Les variantes segmentées n’ont pas de forme étroite en fenêtre : leur recherche ne passe sous la barre que sur téléphone.
+      if (etroite && SEGMENTEES.has(id)) continue;
       await appeler('Page.navigate', { url: origine + '/' });
       await attendre("document.readyState === 'complete'", 'page chargée');
       await evaluer(`(() => { localStorage.clear(); if (${etroite}) { localStorage.setItem('nexus-ouverture-apps', 'fenetres');
@@ -79,6 +81,9 @@ test('chaque app porte la barre d’app commune', { skip: !chromium }, async (t)
           if (t && f && t.right > f.gauche + 1) fautes.push('titre sur les actions');
           if (f && f.droite > b.getBoundingClientRect().right + 1) fautes.push('actions hors de la barre');
           if (f && f.bas > b.getBoundingClientRect().bottom + 1) fautes.push('fin sous la barre');
+          // Le milieu (segments du Calendrier) ne recouvre pas la fin, même replié sur deux lignes.
+          const m = zone(':scope > .barre-app-centre'), fh = [...b.querySelectorAll(':scope > .barre-app-fin > *')].filter(visible).map((x) => x.getBoundingClientRect());
+          if (m && fh.length && fh.some((x) => x.top < m.bas - 1 && x.bottom > m.bas - 40 && x.left < m.droite && x.right > m.gauche)) fautes.push('milieu sur la fin');
           return fautes; };
         const fautes = chevauche();
         let fautesLong = [];
@@ -96,8 +101,8 @@ test('chaque app porte la barre d’app commune', { skip: !chromium }, async (t)
       assert.deepEqual(m.fautesLong, [], `${ou} : titre long sans chevauchement`);
       assert.ok(m.app, `${ou} : barre d’app commune`);
       // Sur téléphone, le Calendrier peut passer sa recherche sous la barre.
-      if (!(id === 'calendrier' && width < 600)) assert.equal(m.hauteur, 56, `${ou} : barre de 56 px ${JSON.stringify(m)}`);
-      if (id !== 'calendrier') {
+      if (!(SEGMENTEES.has(id) && width < 600)) assert.equal(m.hauteur, 56, `${ou} : barre de 56 px ${JSON.stringify(m)}`);
+      if (!SEGMENTEES.has(id)) {
         assert.ok(m.titre?.visible, `${ou} : titre visible ${JSON.stringify(m)}`);
         assert.equal(m.titre.taille, '17px', `${ou} : titre de 17 px`);
         assert.ok(m.titre.graisse >= 600, `${ou} : titre semi-gras`);
