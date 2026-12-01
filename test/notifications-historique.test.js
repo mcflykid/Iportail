@@ -119,3 +119,34 @@ test('une alerte coupée dans Réglages entre dans l’historique, masquée du v
     assert.deepEqual(lignes.map((l) => ({ ...l })), [{ type: 'raid', masquee: 1 }]);
   } finally { db.close(); }
 });
+
+test('le compte des non lues ne donne qu’un entier, avec une vraie session', async (t) => {
+  const app = await application(t);
+  const route = '/admin/api/prive/notifications/non-lues';
+  const cookie = app.auth.nomCookie + '=' + app.auth.creerSession().jeton;
+  assert.equal((await requete(app.publique, route)).statut, 404);
+  const anonyme = await requete(app.admin, route);
+  assert.equal(anonyme.statut, 401);
+  assert.match(anonyme.entetes, /cache-control: no-store/i);
+  const db = new DatabaseSync(join(app.dossierTest, 'supervision.sqlite'));
+  try {
+    const depot = centre.creerCentreNotifications(db);
+    const maintenant = Date.now();
+    const lue = depot.ajouter(raid(maintenant - 2));
+    depot.marquer(lue);
+    depot.ajouter(raid(maintenant - 1));
+    depot.ajouter(raid(maintenant, { masquee: true }));
+  } finally { db.close(); }
+  const reponse = await requete(app.admin, route, { cookie });
+  assert.equal(reponse.statut, 200);
+  assert.match(reponse.entetes, /cache-control: no-store/i);
+  assert.deepEqual(reponse.json, { nonLues: 1 });
+  // Une écriture sans jeton CSRF est refusée avant même la route.
+  assert.equal((await requete(app.admin, route, { cookie, methode: 'POST' })).statut, 403);
+});
+
+test('le mode local sans mot de passe ne dispense pas de session pour le compte', async (t) => {
+  const app = await application(t, { env: { AUTH_DESACTIVEE: '1' } });
+  assert.equal((await requete(app.admin, '/admin/api/etat')).json.sansAuth, true);
+  assert.equal((await requete(app.admin, '/admin/api/prive/notifications/non-lues')).statut, 401);
+});

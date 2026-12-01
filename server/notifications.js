@@ -543,6 +543,10 @@ export function creerCycleSupervision({
       const date = horloge();
       return { entrees: avecCentre((centre) => presenterNotifications(centre.lire(date), configuration(), date)) };
     },
+    // Même règle que le volet : entrées du centre non lues (les masquées n’y figurent pas).
+    compterNonLues() {
+      return this.lireCentre().entrees.filter((entree) => entree.centre !== false && !entree.lu).length;
+    },
     modifierCentre(action, cible) {
       avecCentre((centre) => {
         if (action === 'lire') return centre.marquer(cible);
