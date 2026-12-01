@@ -40,6 +40,7 @@ from anycubic_cloud_api.helpers.helpers import (
     get_ssl_cert_directory, get_mqtt_ssl_path_ca, get_mqtt_ssl_path_cert, get_mqtt_ssl_path_key,
 )
 from anycubic_cloud_api.models.auth import AnycubicAuthMode
+from etat_impression import PHASES_ACTIVES, TERMINAUX
 from impressions import TAILLE_PAGE, compteurs, historique
 from releves import MODELES_KOBRA, Releves, date, chiffre, objet
 
@@ -137,13 +138,16 @@ class Suivi:
     def etat_flux_mqtt(self, instant):
         statut = (self.releves.machine.get("statut", {}).get("valeur")
                   if self.etat in ("disponible", "detail_indisponible") else None)
-        if statut != "en_cours":
+        actif = statut in PHASES_ACTIVES
+        if not actif:
             self.impression_depuis = None
         elif self.impression_depuis is None:
             self.impression_depuis = instant
         if self.mqtt_etat != "mqtt_connecte" or self.abonnement_mqtt is None:
             return "indisponible"
-        if statut != "en_cours":
+        if not actif:
+            if statut in TERMINAUX:
+                return "repos"
             return {"au_repos": "repos", "en_pause": "pause", "hors_ligne": "hors_ligne"}.get(statut, "inconnu")
         debut = max(self.impression_depuis, self.abonnement_mqtt)
         if self.dernier_mqtt is not None and self.dernier_mqtt >= debut:

@@ -106,7 +106,7 @@ function placer(id, type, config, col, lig, w, h, page = 1) {
   d.pages[page].elements.push({ type: 'widget', id, col, lig, w, h });
 }
 placer('syno-petit', 'prive-appareil', { appareil: 'synology' }, 0, 0, 2, 2);
-placer('syno-moyen', 'prive-serveur', { machine: 'synology' }, 2, 0, 4, 2);
+placer('syno-moyen', 'prive-appareil', { appareil: 'synology' }, 2, 0, 4, 2);
 placer('syno-grand', 'disques', { source: 'synology' }, 0, 2, 4, 4);
 await writeFile(join(dossier, 'disposition.json'), JSON.stringify(d));
 const sourcesPrivees = creerSourcesPrivees({

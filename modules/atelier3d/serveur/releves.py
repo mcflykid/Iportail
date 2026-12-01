@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 import re
 
 from ace_telemetry import ace2_pro_telemetry
+from etat_impression import TERMINAUX, EtatImpression
 from ventilation import libelles_modes, reglages_projet
 
 VENTILATEURS = {
@@ -105,6 +106,7 @@ def mesures_slot(slot, modele):
 class Releves:
     def __init__(self, horloge=date):
         self.horloge = horloge
+        self.etat_impression = EtatImpression()
         self.libelles_vitesse = {}
         self.machine = {}
         self.numero_releve = 0
@@ -118,6 +120,9 @@ class Releves:
             if valeur is not None:
                 releve[cle] = {"valeur": valeur, "source": source, "horodatage": instant}
                 self.numero_releve += 1
+
+    def impression_terminee(self):
+        return self.machine.get("statut", {}).get("valeur") in TERMINAUX
 
     def noter_ventilation(self, data, source, instant):
         for mesure, cle in VENTILATEURS.items():
@@ -232,11 +237,18 @@ class Releves:
         if statut not in ("en_cours", "en_pause"):
             self.machine.pop("progression_pct", None)
             self.effacer_impression()
-        elif details:
-            self.impression_cloud(projet, instant)
-        self.noter(self.machine, "cloud_http" if details else "cloud_catalogue", instant, statut=statut,
-                   progression_pct=borne(chiffre(projet.get("progress")), 0, 100)
-                   if statut in ("en_cours", "en_pause") else None)
+        reference = chiffre(projet.get("id", projet.get("taskid")))
+        phase = self.etat_impression.cloud(statut, reference if reference and reference > 0 else None,
+                                          chiffre(projet.get("print_status")), instant)
+        source = "cloud_http" if details else "cloud_catalogue"
+        self.noter(self.machine, source, instant, statut=phase)
+        if self.impression_terminee():
+            self.machine.pop("progression_pct", None)
+            self.effacer_impression()
+        elif statut in ("en_cours", "en_pause"):
+            if projet:
+                self.impression_cloud(projet, instant)
+            self.noter(self.machine, source, instant, progression_pct=borne(chiffre(projet.get("progress")), 0, 100))
         if etat == 1:
             self.temperatures(objet(details.get("parameter")), "cloud_http", instant)
             self.noter_ventilation(objet(details.get("parameter")), "cloud_http", instant)
@@ -264,10 +276,15 @@ class Releves:
             return
         kind, action, state = (rapport.get(k) for k in ("type", "action", "state"))
         instant = self.horloge()
+        if kind == "print" and isinstance(action, str) and isinstance(state, str):
+            phase = self.etat_impression.mqtt(action, state, chiffre(data.get("taskid")), instant)
+            self.noter(self.machine, "cloud_mqtt", instant, statut=phase)
+            if phase in TERMINAUX:
+                self.machine.pop("progression_pct", None)
         impression = kind == "print" and action in ("update", "start") and state == "updated"
         if kind in ("tempature", "fan") or impression:
             self.temperatures(data, "cloud_mqtt", instant)
-        if impression:
+        if impression and not self.impression_terminee():
             self.noter(self.machine, "cloud_mqtt", instant,
                        progression_pct=borne(chiffre(data.get("progress")), 0, 100))
         if kind == "fan":

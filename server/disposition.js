@@ -1,5 +1,5 @@
 import { FORMATS_WIDGETS } from '../web/public/formats-widgets.js';
-import { FUSEAU_DEFAUT, NOMS_SERVEURS, varianteWidget } from '../web/public/widgets-variantes.js';
+import { FUSEAU_DEFAUT, varianteWidget } from '../web/public/widgets-variantes.js';
 import { fuseauIanaValide, fuseauValide, LOCALES_FORMAT } from '../web/public/region.js';
 // Disposition du portail : validation stricte, enregistrement atomique, sauvegardes.
 import { readFileSync, writeFileSync, renameSync, mkdirSync, existsSync, readdirSync, unlinkSync, copyFileSync, statSync } from 'node:fs';
@@ -17,12 +17,12 @@ export { widgetReservePrive } from '../web/public/widgets-visibilite.js';
 // Une seule disposition : une grille de 12 colonnes au plus (10 ou 12 selon la largeur de l'écran). Sur une fenêtre plus étroite, l'affichage réorganise les éléments tout seul.
 export const GRILLE = { colonnes: 12, lignes: 16, dockMax: 5 };
 const ID = /^[a-z0-9][a-z0-9_-]{0,47}$/;
-const TYPES_WIDGET = ['prive-services', 'prive-machines', 'horloge', 'meteo', 'lecture', 'sorties', 'disques', 'media-recents', 'media-livres', 'media-classement', 'media-historique', 'prive-conteneurs', 'prive-conteneurs-sante', 'prive-conteneur', 'prive-appareil', 'prive-telechargements', 'prive-lectures', 'prive-lumieres', 'prive-consommation', 'prive-camera', 'prive-serveur', 'prive-reseau', 'prive-catalogue', 'actualites', 'prive-actualites', 'prive-activite'];
+const TYPES_WIDGET = ['prive-services', 'prive-machines', 'horloge', 'meteo', 'lecture', 'sorties', 'disques', 'media-recents', 'media-livres', 'media-classement', 'media-historique', 'prive-conteneurs', 'prive-conteneurs-sante', 'prive-conteneur', 'prive-appareil', 'prive-telechargements', 'prive-lectures', 'prive-lumieres', 'prive-consommation', 'prive-camera', 'prive-catalogue', 'actualites', 'prive-actualites', 'prive-activite'];
 // Matériel du réseau : un widget `prive-appareil` ne contient que l'identifiant de l'appareil, jamais d'adresse ni de nom Docker.
 // « hp » est l'ancien nom de l'imprimante (migré en « imprimante »).
 const APPAREILS = ['freebox', 'netgear', 'imprimante', 'synology', 'playstation', 'xbox', 'appletv', 'enedis'];
 export const FENETRES_SUPERVISION = Object.freeze(['24h', '7j', '30j']);
-export const MESURES_SUPERVISION = Object.freeze(['cpu', 'memoire', 'reseau', 'disques', 'temperatures', 'freebox', 'equipements']);
+export const MESURES_SUPERVISION = Object.freeze(['cpu', 'memoire', 'reseau', 'disques', 'temperatures', 'freebox']);
 export const FAMILLES_SUPERVISION = Object.freeze({
   raid: 'RAID', smart: 'SMART', temperature: 'Températures', espace: 'Espace disque',
   memoire: 'Mémoire', conteneurs: 'Santé des conteneurs', systemd: 'Services système',
@@ -35,7 +35,7 @@ const TYPES_STATS = new Set(MESURES_SUPERVISION.map((mesure) => 'prive-stats-' +
 const HAUTEURS_STATS = Object.freeze({
   'prive-stats-cpu': [2, 4], 'prive-stats-memoire': [2, 4], 'prive-stats-reseau': [2, 4],
   'prive-stats-disques': [4, 6], 'prive-stats-temperatures': [4, 6],
-  'prive-stats-freebox': [2, 4], 'prive-stats-equipements': [2, 4],
+  'prive-stats-freebox': [2, 4],
 });
 // Widgets de supervision qui existent aussi en Petit (2×2).
 const PETITS_STATS = new Set(['prive-stats-cpu', 'prive-stats-memoire', 'prive-stats-reseau']);
@@ -45,7 +45,6 @@ const FORMATS_SPECIFIQUES = {
   'prive-conteneurs-sante': [[2, 2], [4, 2], [4, 4], [4, 6]],
   'prive-catalogue': [[2, 2], [4, 2], [4, 4], [4, 6]],
   ...Object.fromEntries(Object.entries(FORMATS_WIDGETS).filter(([type]) => type.startsWith('prive-'))),
-  'prive-reseau': [[4, 6], [8, 6], [10, 6]],
   'prive-consommation': [[2, 2], [4, 2]],
   actualites: [[2, 2], [4, 2], [4, 4], [4, 6]], 'prive-activite': [[4, 2], [4, 4], [4, 6]],
 };
@@ -401,10 +400,19 @@ export function valider(brut, { aliasSupervision, lectureHistorique = false, man
   }
 
   const widgetsRetires = new Set();
-  for (const [id, w] of Object.entries(brut.widgets || {})) {
+  for (const [id, ancien] of Object.entries(brut.widgets || {})) {
+    let w = ancien;
+    if (w?.type === 'prive-serveur' && lectureHistorique
+        && ['freebox', 'synology'].includes(w.config?.machine)
+        && varianteWidget('prive-appareil', w.config.variante)?.appareil === w.config.machine) {
+      // Les variantes d’appareil utilisaient le type Serveur. Elles gardent leur place et leur configuration.
+      const { machine, ...config } = w.config;
+      w = { ...w, type: 'prive-appareil', config: { ...config, appareil: machine } };
+    }
     // Le widget VPN autonome a été retiré le 24 novembre 2026 ; les widgets Home Assistant et NetGear le 25 novembre 2026
     // (demande du propriétaire). Leurs intégrations restent : seuls le widget et sa place disparaissent.
-    if (['prive-imprimante3d', 'prive-ace'].includes(w?.type) || STATS_IMPRESSION_RETIREES.has(w?.type) || w?.type === 'vpn' || (['prive-conteneur', 'prive-service', 'prive-catalogue'].includes(w?.type) &&
+    if ((lectureHistorique && ['prive-reseau', 'prive-serveur', 'prive-stats-equipements'].includes(w?.type))
+        || ['prive-imprimante3d', 'prive-ace'].includes(w?.type) || STATS_IMPRESSION_RETIREES.has(w?.type) || w?.type === 'vpn' || (['prive-conteneur', 'prive-service', 'prive-catalogue'].includes(w?.type) &&
         (w.config?.service === FRESHRSS_RETIRE || w.config?.conteneur === FRESHRSS_RETIRE || ['anycubic-cloud-page', 'anycubic-cloud-page-next'].includes(w.config?.conteneur))) || widgetRetire(w)) {
       widgetsRetires.add(id);
       continue;
@@ -428,13 +436,6 @@ export function valider(brut, { aliasSupervision, lectureHistorique = false, man
         e(`widget ${id} : configuration de supervision invalide.`); continue;
       }
       cfg.fenetre = fenetre;
-    }
-    if (w.type === 'prive-serveur') {
-      if (typeof c.machine !== 'string' || !Object.hasOwn(NOMS_SERVEURS, c.machine)) { e(`widget ${id} : serveur inconnu.`); continue; }
-      if (cfg.variante && varianteWidget(w.type, cfg.variante).machine !== c.machine) {
-        e(`widget ${id} : variante incompatible avec le serveur.`); continue;
-      }
-      cfg.machine = c.machine;
     }
     if (w.type === 'prive-camera' && c.camera !== undefined) {
       if (typeof c.camera !== 'string' || !/^[a-z][a-z0-9_]{0,23}$/.test(c.camera) || ['liste', 'flux'].includes(c.camera)) {

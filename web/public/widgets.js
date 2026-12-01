@@ -1,3 +1,4 @@
+import { carteVarianteServeur } from './widgets-serveurs.js';
 import { lireSource, surveillerSource } from './rafraichissement.js';
 import { montrerBulleDisque, masquerBulleDisque } from './infobulles-disques.js';
 import { moduleDisponible } from './modules-apps.js';
@@ -14,7 +15,7 @@ import { equiperFenetre, fermerFenetreReduite } from './fenetres.js';
 import { ICONES_APPS, imageIconeApp } from './icones-apps.js';
 // Widgets du portail. Chacun reçoit son bloc et se remplit lui-même (sans innerHTML).
 import { auNettoyage, el, svg, planifier, lienSur, tenirSurUneLigne, iconeMono, sansDonnees, fermerAuClicExterieur } from './dom.js';
-import { equipementServeur, equipementReseau, equipementActualites, equipementActivite } from './widgets-maison.js';
+import { equipementSynology, valeur as valeurEquipement, equipementActualites, equipementActivite } from './widgets-maison.js';
 import { ouvrirDetailMeteo, texteVigilance } from './meteo-detail.js';
 import { lectureIOS } from './widget-lecture.js';
 import { formaterHeure, partiesHeure, fuseauReglages, localeReglages, temperature as enTemperature } from './region.js';
@@ -335,7 +336,7 @@ function sorties(w, it) {
 
 function disques(w, it) {
   const synology = w.config.source === 'synology';
-  if (synology && (sessionWidgets || it.apercu)) return equipementServeur({ ...w, config: { machine: 'synology' } }, it);
+  if (synology && (sessionWidgets || it.apercu)) return equipementSynology(w, it);
   const petit = it.w === 2;   // le format grand (4 × 4) n'existe plus (25 novembre 2026)
   const titreTexte = el('span', { texte: w.label }), titre = el('header', {}, el('h3', {}, iconeMono('disques'), titreTexte)), baies = el('div', { classe: 'baies' });
   const bulle = el('div', { classe: 'chaleur-bulle dessous', role: 'tooltip', hidden: true });
@@ -590,7 +591,6 @@ const STATS = {
   'prive-stats-reseau': { suffixe: 'reseau', titre: 'Réseau', unite: 'o/s' },
   'prive-stats-disques': { suffixe: 'disques', titre: 'Disques', unite: 'o/s' },
   'prive-stats-freebox': { suffixe: 'freebox', titre: 'Débits Freebox', unite: 'kB/s' },
-  'prive-stats-equipements': { suffixe: 'equipements', titre: 'Températures des équipements', unite: '°C' },
   'prive-stats-temperatures': { suffixe: 'temperatures', titre: 'Températures', unite: '°C' },
 };
 const fenetresStats = { '24h': '24 h', '7j': '7 jours', '30j': '30 jours' };
@@ -736,7 +736,7 @@ function remplirTableauStats(tableau, dernier, series) {
 
 function statsPrivees(w, it) {
   const metadonnees = STATS[w.type];
-  const historiqueAppareils = ['freebox', 'equipements'].includes(metadonnees.suffixe);
+  const historiqueAppareils = metadonnees.suffixe === 'freebox';
   const periode = fenetresStats[w.config.fenetre] ? w.config.fenetre : '24h';
   const grand = it?.w >= 4 && it?.h >= 4;
   const petit = !(it?.w >= 4) && ['cpu', 'memoire', 'reseau'].includes(metadonnees.suffixe);   // petit 2×2 : la valeur en grand et une mini-courbe
@@ -1221,7 +1221,10 @@ const ETATS_APPAREILS = { ok: ['vert', 'En ligne'], 'hors-ligne': ['rouge', 'Hor
 function appareilWidget(w, it) {
   const id = w.config.appareil;
   if (!Object.hasOwn(APPAREILS, id)) return null;
-  if (id === 'synology') return equipementServeur({ ...w, config: { machine: id } }, it);
+  if (w.config.variante && ['freebox', 'synology'].includes(id)) {
+    return carteVarianteServeur({ ...w, config: { machine: id, variante: w.config.variante } }, it, valeurEquipement);
+  }
+  if (id === 'synology') return equipementSynology(w, it);
   if (id === 'freebox') return carteFreebox(w.label || APPAREILS[id], it, outilsServices());
   if (id === 'enedis') return carteEnedis(w.label || APPAREILS[id], it, { variante: w.config.variante });
   if (APPAREILS_MULTIMEDIAS.includes(id)) return carteAppareilMultimedia(w.label || APPAREILS[id], id, it,
@@ -1914,7 +1917,7 @@ const REGISTRE = {
   vitrine,
   'prive-services': widgetSupervisionServices,
   'prive-conteneurs': conteneurs, 'prive-conteneurs-sante': conteneursSante, 'prive-conteneur': conteneurWidget, 'prive-catalogue': widgetCatalogue,
-  'prive-machines': widgetMachines, 'prive-serveur': equipementServeur, 'prive-reseau': equipementReseau, actualites: equipementActualites, 'prive-actualites': equipementActualites, 'prive-activite': equipementActivite,
+  'prive-machines': widgetMachines, actualites: equipementActualites, 'prive-actualites': equipementActualites, 'prive-activite': equipementActivite,
   'prive-appareil': appareilWidget, 'prive-consommation': consommationWidget, 'prive-lumieres': lumieresWidget, 'prive-camera': cameraWidget,
   ...Object.fromEntries(Object.keys(STATS).map((type) => [type, statsPrivees])),
   horloge, meteo,
@@ -1934,8 +1937,7 @@ function appDuWidget(w) {
   const natifs = {
     horloge: 'horloge', meteo: 'meteo', sorties: 'calendrier',
     actualites: 'actualites', 'prive-actualites': 'actualites',
-    'prive-serveur': w.config?.machine === 'synology' ? 'synology' : w.config?.machine === 'freebox' ? 'freebox' : 'serveur',
-    'prive-reseau': 'reseau', 'prive-lumieres': 'maison', 'prive-camera': 'maison',
+    'prive-lumieres': 'maison', 'prive-camera': 'maison',
     'prive-consommation': 'maison', 'prive-activite': 'maison', 'prive-machines': 'serveur', 'prive-conteneurs': 'serveur',
     'prive-services': 'serveur', 'prive-conteneurs-sante': 'serveur',
     disques: w.config?.source === 'synology' ? 'synology' : 'serveur',

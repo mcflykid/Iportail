@@ -70,7 +70,8 @@ try {
             derniere_actualisation: recent, derniere_lecture: maintenant, relecture_s: 30,
             imprimantes: [{ id, nom: 'Kobra S1 · 1' }, { id: 'b'.repeat(32), nom: 'Kobra S1 · 2' }],
             imprimante: selection, machine: {
-              ...(fluxMqtt && { statut: mesure(fluxMqtt === 'repos' ? 'au_repos' : 'en_cours', recent) }),
+              ...(fluxMqtt && { statut: { ...mesure({ repos: 'au_repos', muet: 'en_cours', actif: 'nivellement' }[fluxMqtt], recent),
+                source: fluxMqtt === 'actif' ? 'cloud_mqtt' : 'cloud_http' } }),
               buse_c: mesure(20, recent), plateau_c: mesure(19, ancien),
               ...(selection && { progression_pct: mesure(42, recent),
                 temps_restant_min: mesure(0, recent),
@@ -128,8 +129,9 @@ try {
         await activer(page.locator('#ouvrir'));
         const suivi = page.locator('.atelier3d-grille');
         await suivi.getByRole('heading', { name: 'ACE 2 Pro · Boîtier 1', exact: true }).waitFor();
-        for (const index of [0, 1]) {
-          const dates = suivi.locator('section').nth(index).locator('time');
+        for (const [index, libelles] of [/^(Buse|Plateau)$/, /^(Température|Humidité)$/].entries()) {
+          const dates = suivi.locator('section').nth(index).locator('dt').filter({ hasText: libelles })
+            .locator('..').locator('time');
           assert.deepEqual(await dates.allTextContents(), ['13:04:00', '29/11/2026 13:04:00']);
           assert.deepEqual(await dates.evaluateAll(noeuds => noeuds.map(n => n.getAttribute('datetime'))), [recent, ancien]);
         }
@@ -251,6 +253,12 @@ try {
           await activer(page.getByRole('button', { name: 'Actualiser', exact: true }));
           await suivi.locator('..').getByRole('status').filter({ hasText: texte }).waitFor();
         }
+        const etatImpression = suivi.locator('section[aria-labelledby="atelier3d-kobra"]')
+          .getByText('État', { exact: true }).locator('..');
+        await etatImpression.getByText('Nivellement', { exact: true }).waitFor();
+        await etatImpression.getByText(/MQTT/).waitFor();
+        assert.equal(await etatImpression.locator('time').getAttribute('datetime'), recent);
+        assert.equal(await etatImpression.evaluate(n => n.scrollWidth <= n.clientWidth), true);
         const ouvrirHistorique = page.getByRole('button', { name: 'Historique', exact: true });
         await activer(ouvrirHistorique);
         const historique = page.getByRole('region', { name: 'Historique des impressions' });
