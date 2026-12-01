@@ -1,5 +1,5 @@
 import { cheminsDonnees } from '../chemins-donnees.js';
-import { cadenceService } from '../../web/public/cadences-sources.js';
+import { CADENCES, cadenceService } from '../../web/public/cadences-sources.js';
 import { cacheSource } from '../sources/commun.js';
 import { ACCES } from './acces.js';
 import { SERVICES_PRIVES } from '../disposition.js';
@@ -204,7 +204,8 @@ export function creerBoutique({ dossier, coffre, acces, privees, journal = () =>
     let e = cache.get(id);
     if (e?.version !== version) {
       e = { version, lire: cacheSource(() => moteur.lire(id, { adresse: cfg.url, acces: cfg }).then(presenter),
-        null, { duree: cadenceService(id), erreurPublique: (erreur) => erreur }) };
+        null, { duree: cadenceService(id), enFond: true, ageMax: cadenceService(id) + CADENCES.historique,
+          erreurPublique: (erreur) => erreur }) };
       cache.set(id, e);
     }
     try { return await e.lire(); }
@@ -216,6 +217,9 @@ export function creerBoutique({ dossier, coffre, acces, privees, journal = () =>
       throw panne;
     }
   }
+  // Cache de la source configurée dans la Boutique, pour le diagnostic : attendre un renouvellement
+  // déjà lancé et signaler un échec, sans nouvelle requête.
+  function etatCache(id) { return cache.get(id)?.lire; }
   async function fiche(id) {
     const entree = WIDGETS.find(([type]) => type === id);
     if (id === 'prive-machines' && entree) return { ...widget(entree), acces: [] };
@@ -242,7 +246,7 @@ export function creerBoutique({ dossier, coffre, acces, privees, journal = () =>
     coffre.ecrire(cleCoffreBoutique(id), JSON.stringify(preparer(def, champs)));
     cache.delete(id);
   }
-  return { lister, fiche, lire, modifierAcces,
+  return { lister, fiche, lire, modifierAcces, etatCache,
     lireServiceRiche: (id, format) => privees.lireServiceRiche(id, { format, config: configRiche(id) }),
     async tester(id, champs) {
       if (SERVICES_RETIRES.has(id)) throw erreur(404, 'Service introuvable.');

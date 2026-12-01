@@ -225,7 +225,7 @@ html:not([data-entree='pointeur']) .dossier-grille .app:focus-visible .tuile { b
 .meteo { background: linear-gradient(180deg, rgba(64, 138, 232, .93) 0%, rgba(138, 188, 246, .9) 100%); color: #fff; border-color: rgba(255, 255, 255, .35); }
 .meteo.nuit { background: linear-gradient(180deg, rgba(28, 38, 78, .92) 0%, rgba(62, 78, 128, .86) 100%); }
 /* Icônes : forme « squircle » et étiquettes blanches avec ombre légère, comme sur l'écran d'accueil iPadOS */
-.tuile { border-radius: 23%; }
+.tuile { border-radius: var(--rayon-icone-app); }
 .etiquette { color: #fff; text-shadow: 0 1px 4px rgba(0, 0, 0, .6), 0 0 1px rgba(0, 0, 0, .35); font-weight: 500; }
 
 /* ==========================================================================
@@ -715,7 +715,7 @@ body.sombre .menu-contextuel .menu-danger { color: #ff858a; }
 .prive-carte.conteneur header h3 > span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .prive-carte.conteneur header .resume { order: 2; margin-left: 0; }
 .prive-carte.conteneur header .pastille { order: 3; margin-left: 4px; }
-.prive-carte.conteneur .ctr-icone { flex: none; width: 16px; height: 16px; border-radius: 5px; object-fit: contain; }
+.prive-carte.conteneur .ctr-icone { flex: none; width: 20px; height: 20px; border-radius: var(--rayon-icone-app); object-fit: cover; }   /* gabarit commun des en-têtes */
 .prive-carte.conteneur .pastille { flex: none; width: 8px; height: 8px; box-shadow: 0 0 0 2px rgb(255 255 255 / .08), 0 0 7px currentColor; }
 .prive-carte.conteneur .pastille.vert { color: #34c759; }
 .prive-carte.conteneur .pastille.bleu { color: #0a84ff; }
@@ -1165,12 +1165,23 @@ body.reduire-animations .lumiere { transition: none; }
 .carte.sorties, .carte.lecture-ios { padding-top: 14px; padding-left: 16px; padding-right: 16px; }
 .carte.sorties { padding-bottom: 14px; }                   /* même marge en bas qu'en haut : la dernière ligne ne touche plus le bord */
 
-/* Convention de titre, identique pour tous les widgets : icône monochrome 16 px (couleur du texte) puis le titre, même taille et même graisse. */
+/* Convention de titre, identique pour tous les widgets : mini-icône de l’app en couleur (20 px, gabarit d’icône d’Iportail) puis le titre,
+   même taille et même graisse (choix du propriétaire, 1er décembre 2026). Plus de pictogramme gris ni de logo désaturé. */
 .carte header h3, .prive-carte header h3 { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .carte header h3 > span, .prive-carte header h3 > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .carte header .ctr-icone, .prive-carte header .ctr-icone, .lec-tete .ctr-icone { flex: none; width: 18px; height: 18px; padding: 0; border-radius: 0; }
 .carte header svg.ctr-icone, .prive-carte header svg.ctr-icone, .lec-tete svg.ctr-icone { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; opacity: .72; }
-.carte header img.ctr-icone, .prive-carte header img.ctr-icone { filter: grayscale(1) brightness(1.15); opacity: .8; border-radius: 3px; }
+.carte header img.ctr-icone, .prive-carte header img.ctr-icone { width: 20px; height: 20px; border-radius: var(--rayon-icone-app); box-shadow: inset 0 0 0 var(--filet) var(--filet-couleur); object-fit: cover; }
+/* L’icône vient de deux variables posées sur la carte (widgets.js, poserIconeApp) : elle survit aux en-têtes redessinés et suit le thème. */
+:is(.icone-app-widget > header, .icone-app-widget > .lec-corps > .lec-tete) > h3::before {
+  content: ''; flex: none; width: 20px; height: 20px; border-radius: var(--rayon-icone-app);
+  background: var(--icone-app-clair) center / cover no-repeat; box-shadow: inset 0 0 0 var(--filet) var(--filet-couleur);
+}
+body.sombre:not([data-icones="clair"]) :is(.icone-app-widget > header, .icone-app-widget > .lec-corps > .lec-tete) > h3::before,
+body[data-icones="sombre"] :is(.icone-app-widget > header, .icone-app-widget > .lec-corps > .lec-tete) > h3::before {
+  background-image: var(--icone-app-sombre);
+}
+:is(.icone-app-widget > header, .icone-app-widget > .lec-corps > .lec-tete) > h3 > :is(svg, img.ctr-icone):first-child { display: none; }
 
 /* Fenêtre caméra : commandes audio regroupées sous le plein écran. */
 .camera-direct-video { display: block; width: 100%; height: auto; max-height: calc(100vh - 40px); object-fit: contain; background: #000; }
@@ -2369,7 +2380,8 @@ dialog.fenetre-portail .capsule-fenetre > span { display: grid; place-items: cen
 @media (hover: none) {
   .fenetre-plein-ecran:not(.app-plein-ecran) .commandes-flottantes > * { opacity: 1; pointer-events: auto; }
   /* La barre d’app garde alors la place de la capsule, comme en fenêtre : aucun bouton de l’app dessous. */
-  .fenetre-portail.fenetre-plein-ecran:not(.app-plein-ecran) .barre-fenetre { padding-inline-start: max(62px, 5%); }
+  .fenetre-portail.fenetre-plein-ecran:not(.app-plein-ecran) .barre-fenetre { --reserve-capsule: max(62px, 5%); }
+  .fenetre-portail.fenetre-plein-ecran:not(.app-plein-ecran) .barre-fenetre:not(.barre-app) { padding-inline-start: var(--reserve-capsule); }
 }
 dialog.fenetre-portail .commande-fenetre {
   display: grid;
@@ -3078,7 +3090,9 @@ body .tuile.cal-icone {
 }
 
 /* Réserver à la capsule sa place dans l’en-tête de l’app en mode flottant. */
-.fenetre-portail:not(.fenetre-plein-ecran) .barre-fenetre { touch-action: none; padding-inline-start: max(62px, 5%); }
+/* La barre d’app commune (apps-apparence.css) garde son titre centré : seul son groupe de gauche se décale de la réserve. */
+.fenetre-portail:not(.fenetre-plein-ecran) .barre-fenetre { touch-action: none; --reserve-capsule: max(62px, 5%); }
+.fenetre-portail:not(.fenetre-plein-ecran) .barre-fenetre:not(.barre-app) { padding-inline-start: var(--reserve-capsule); }
 .fenetre-portail.fenetre-plein-ecran .ios-surface .ios-fenetre.entre,
 body.reduire-animations .fenetre-portail.fenetre-plein-ecran .ios-surface .ios-fenetre.entre { animation: none; }
 .fenetre-portail.fenetre-plein-ecran :is(.meteo-barre, .camera-barre) { display: none; }
@@ -3858,10 +3872,18 @@ body dialog.fenetre-plein-ecran:is(.fichiers-fenetre, .cal-fenetre, .maison-fene
 .cal-titre-recherche { margin-block-end: 8px; font-size: 1.125rem; }
 .cal-fenetre :is(button, input):focus-visible { outline-width: var(--ios-focus-largeur); }
 .cal-agenda h2 button { text-transform: none; }
+/* Téléphone : la barre garde 56 px pour les options et les vues ; la recherche passe dessous, sur toute la largeur. */
 @media (max-width: 640px) {
-  .cal-outils { grid-template-columns: auto minmax(0, 1fr); }
-  .cal-segments { justify-content: center; flex-wrap: wrap; }
-  .cal-recherche { grid-column: 1 / -1; width: 100%; }
+  /* Plus spécifique que la forme commune (apps-apparence.css, chargée après). */
+  html body .cal-outils.barre-fenetre.barre-app { grid-template-rows: minmax(var(--entete-app), auto) auto; block-size: auto; max-block-size: none; padding-block-end: 8px; }
+  html body .cal-outils.barre-fenetre.barre-app > .barre-app-fin { grid-area: 2 / 1 / 3 / -1; justify-self: stretch; }
+  /* Jamais de seconde ligne de segments : la rangée défile horizontalement si la place manque. */
+  /* Centrés par des marges automatiques (et non justify-content: center) : si la rangée déborde, le premier segment reste atteignable. */
+  .cal-segments { justify-content: flex-start; flex-wrap: nowrap; max-inline-size: 100%; overflow-x: auto; scrollbar-width: none; }
+  .cal-segments button { flex: none; }
+  .cal-segments > :first-child { margin-inline-start: auto; }
+  .cal-segments > :last-child { margin-inline-end: auto; }
+  .cal-recherche { width: 100%; }
 }
 body:is(.transparence-reduite, .contraste) .cal-outils :is(.cal-commandes, .cal-segments, .cal-recherche) { backdrop-filter: none; }
 @media (prefers-reduced-transparency: reduce) {
@@ -3879,7 +3901,7 @@ body:is(.transparence-reduite, .contraste) .cal-outils :is(.cal-commandes, .cal-
 .cal-detail ul { list-style: none; padding: 0; }
 
 /* Le titre et les barres donnent le contexte initial du dialogue au lecteur d’écran. */
-body:has(#ecran) .fenetre-portail :is(.fi-entete, .cal-periode, .cal-outils, .maison-titre h1):focus {
+body:has(#ecran) .fenetre-portail :is(.fi-entete, .cal-periode, .cal-outils, .maison-entete h1):focus {
   outline: none;
   box-shadow: none;
 }
@@ -5374,3 +5396,59 @@ html.transition-app::view-transition { pointer-events: none; }
 .widget-imprimante[data-format=petit] .hp-widget-encres { gap: 10px; }
 .widget-imprimante[data-format=petit] .hp-widget-details { display: none; }
 .widget-imprimante[data-format=moyen] .hp-widget-details > div { display: flex; justify-content: space-between; gap: 5px; }
+
+/* Socle de visualisation des widgets (web/public/visualisation.js, choix du propriétaire du 1er décembre 2026).
+   Une teinte pour les grandeurs (accent), du gris pour le contexte, les couleurs d’état réservées aux états (toujours avec forme et mot) ;
+   marques fines, 2 px entre les parts, contraste d’au moins 3:1 pour toute marque ; textes en jetons de texte, à l’échelle du texte du portail. */
+.viz-courbe { display: block; inline-size: 100%; block-size: auto; overflow: visible; }
+.viz-courbe .viz-trait { fill: none; stroke: var(--accent-vif); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.viz-courbe .viz-aire { fill: var(--accent-vif); opacity: .12; }
+.viz-courbe .viz-point { fill: var(--accent-vif); stroke: var(--surface); stroke-width: 2; vector-effect: non-scaling-stroke; }
+/* Capacité : piste de la même teinte ; hors niveau normal, le ton d’état (contrasté) et des hachures, repère qui ne dépend pas de la couleur. */
+.viz-capacite { position: relative; block-size: 8px; border-radius: var(--rayon-pilule); overflow: hidden;
+  background: color-mix(in srgb, var(--accent-vif) 18%, transparent); }
+.viz-capacite .viz-remplissage { display: block; block-size: 100%; border-radius: inherit; background-color: var(--accent-vif); }
+.viz-capacite[data-niveau="attention"] { background: color-mix(in srgb, var(--attention) 18%, transparent); }
+.viz-capacite[data-niveau="critique"] { background: color-mix(in srgb, var(--erreur) 18%, transparent); }
+.viz-capacite[data-niveau="attention"] .viz-remplissage { background-color: var(--attention); }
+.viz-capacite[data-niveau="critique"] .viz-remplissage { background-color: var(--erreur); }
+.viz-capacite:is([data-niveau="attention"], [data-niveau="critique"]) .viz-remplissage {
+  background-image: repeating-linear-gradient(135deg, transparent 0 4px, color-mix(in srgb, var(--surface) 45%, transparent) 4px 6px); }
+.viz-liste, .viz-multiples { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.viz-ligne, .viz-multiple { display: grid; grid-template-columns: minmax(0, 9em) minmax(0, 1fr) auto; align-items: center; gap: 8px; font-size: calc(13px * var(--echelle-texte, 1)); }
+.viz-nom { display: inline-flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.viz-texte { color: var(--texte-2, var(--texte-secondaire)); font-size: calc(12px * var(--echelle-texte, 1)); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.viz-ligne[data-niveau="attention"] .viz-nom { color: var(--attention); }
+.viz-ligne[data-niveau="critique"] .viz-nom { color: var(--erreur); }
+/* Barre segmentée : 4 parts au plus, distinctes par la luminance (et des hachures pour la 3e), toutes à 3:1 au moins. */
+.viz-segmentee { display: flex; gap: 2px; block-size: 8px; }
+.viz-segment { min-inline-size: 2px; border-radius: var(--rayon-pilule); background-color: var(--accent-vif); }
+.viz-segment[data-rang="1"] { background-color: var(--texte-2, var(--texte-secondaire)); }
+.viz-segment[data-rang="2"] { background-color: var(--accent);
+  background-image: repeating-linear-gradient(135deg, transparent 0 3px, color-mix(in srgb, var(--surface) 50%, transparent) 3px 5px); }
+.viz-segment[data-rang="3"] { background-color: var(--texte, var(--texte-principal)); }
+/* État : forme + mot + couleur ; la forme (ton d’état, glyphe à la couleur de la surface) atteint 3:1, le mot dit le niveau. */
+.viz-etat { display: inline-flex; align-items: center; gap: 6px; font-size: calc(13px * var(--echelle-texte, 1)); font-weight: 600; color: var(--neutre); }
+.viz-forme { display: inline-grid; flex: none; place-items: center; inline-size: calc(16px * var(--echelle-texte, 1)); block-size: calc(16px * var(--echelle-texte, 1));
+  border-radius: 50%; font-style: normal; font-size: calc(11px * var(--echelle-texte, 1)); font-weight: 800; line-height: 1; color: var(--surface); background: var(--neutre); }
+.viz-etat[data-niveau="ok"] { color: var(--succes); }
+.viz-etat[data-niveau="attention"] { color: var(--attention); }
+.viz-etat[data-niveau="critique"] { color: var(--erreur); }
+.viz-etat[data-niveau="ok"] .viz-forme { background: var(--succes); }
+:is(.viz-etat, .viz-ligne)[data-niveau="attention"] .viz-forme { background: var(--attention); }
+:is(.viz-etat, .viz-ligne)[data-niveau="critique"] .viz-forme { background: var(--erreur); }
+.viz-chaleur-figure { margin: 0; }
+.viz-chaleur { display: block; inline-size: 100%; block-size: auto; }
+.viz-chaleur rect { fill: var(--accent-vif); opacity: var(--intensite, .12); }
+.viz-chaleur rect[data-vide] { fill: var(--remplissage); opacity: 1; }
+.viz-chaleur-nom { fill: var(--texte-2, var(--texte-secondaire)); font-size: calc(11px * var(--echelle-texte, 1)); }
+.viz-tableau { inline-size: 100%; border-collapse: collapse; font-size: calc(12px * var(--echelle-texte, 1)); font-variant-numeric: tabular-nums; }
+.viz-tableau th { padding: 0 6px 4px; color: var(--texte-2, var(--texte-secondaire)); font-weight: 600; text-align: start; }
+.viz-tableau td { padding: 5px 6px; border-block-start: var(--filet) solid var(--filet-couleur); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Couleurs forcées : plus spécifique que les variantes d’état, sinon les couleurs d’auteur resteraient. */
+@media (forced-colors: active) {
+  html body .viz-courbe .viz-trait { stroke: CanvasText; }
+  html body :is(.viz-capacite, .viz-capacite[data-niveau]) .viz-remplissage, html body :is(.viz-segment, .viz-segment[data-rang]),
+  html body :is(.viz-forme, :is(.viz-etat, .viz-ligne)[data-niveau] .viz-forme) {
+    forced-color-adjust: none; background-color: CanvasText; background-image: none; color: Canvas; }
+}

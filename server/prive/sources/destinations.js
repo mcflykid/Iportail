@@ -70,7 +70,7 @@ export function origineAutorisee(env, variable, adresse, protocoles) {
     .some(valeur => origineService(valeur?.trim(), protocoles) === origine);
 }
 
-export async function epinglerDestination(url, { signal, resoudre = lookup, localeSeulement = false, boucleLocale = false } = {}) {
+export async function epinglerDestination(url, { signal, resoudre = lookup, localeSeulement = false, publiqueSeulement = false, boucleLocale = false } = {}) {
   const hote = url.hostname.replace(/^\[|\]$/g, '');
   if (!hote || HOTE_SPECIAL.test(hote) || hote.includes('%')) throw refus();
   const controle = AbortSignal.any([AbortSignal.timeout(3000), ...(signal ? [signal] : [])]);
@@ -91,19 +91,20 @@ export async function epinglerDestination(url, { signal, resoudre = lookup, loca
     return LOCALES.check(address, type) ? 'locale' : 'publique';
   }
   const portees = new Set(adresses.map(portee));
-  if (portees.size !== 1 || (localeSeulement && !portees.has('locale'))) throw refus();
+  if (portees.size !== 1 || (localeSeulement && !portees.has('locale')) ||
+      (publiqueSeulement && !portees.has('publique'))) throw refus();
   const pin = adresses[0];
   return { ...pin, lookup: (_hote, options, rappel) => options.all ? rappel(null, [pin]) : rappel(null, pin.address, pin.family) };
 }
 
 export function creerTransportPrive(adresse, { resoudre, http = requeteHttp, https = requeteHttps, ca, nomTls, empreinteTls,
-  localeSeulement, boucleLocale = !localeSeulement, delai = 12_000 } = {}) {
+  localeSeulement, publiqueSeulement, boucleLocale = !localeSeulement && !publiqueSeulement, delai = 12_000 } = {}) {
   const origine = origineService(adresse);
   return async (cible, options = {}) => {
     const url = new URL(cible);
     if (!origine || origineService(url) !== origine || url.username || url.password || url.hash) throw refus();
     const signal = AbortSignal.any([AbortSignal.timeout(delai), ...(options.signal ? [options.signal] : [])]);
-    const pin = await epinglerDestination(url, { signal, resoudre, localeSeulement, boucleLocale });
+    const pin = await epinglerDestination(url, { signal, resoudre, localeSeulement, publiqueSeulement, boucleLocale });
     const tls = url.protocol === 'https:';
     if (empreinteTls && (!tls || !/^[a-f0-9]{64}$/.test(empreinteTls))) throw refus();
     const headers = new Headers(options.headers);

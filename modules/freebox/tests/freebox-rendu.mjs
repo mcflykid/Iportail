@@ -75,6 +75,9 @@ const fichiers = new Map([
   ['/app/modules/freebox/dhcp.js', lire('modules/freebox/portail/dhcp.js')],
   ['/app/modules/freebox/redirections.js', lire('modules/freebox/portail/redirections.js')],
   ['/app/modules/freebox/freebox.css', lire('modules/freebox/portail/freebox.css')],
+  // Feuilles du socle chargées par le portail (barre d’app commune) : jetons et couche partagée des apps.
+  ['/app/jetons.css', lire('web/public/jetons.css')],
+  ['/app/apps-apparence.css', lire('web/public/apps-apparence.css')],
   ['/app/modules/freebox/switch.js', lire('modules/freebox/portail/switch.js')],
   ['/app/modules/freebox/reseau.js', lire('modules/freebox/portail/reseau.js')],
   ['/app/modules/freebox/wifi.js', lire('modules/freebox/portail/wifi.js')],
@@ -82,6 +85,7 @@ const fichiers = new Map([
   ['/app/modules/freebox/freebox-resume.js', lire('modules/freebox/portail/freebox-resume.js')],
   ['/app/connexion.js', lire('web/public/connexion.js')],
   ['/app/contexte-app.js', lire('web/public/contexte-app.js')],
+  ['/app/barre-app.js', lire('web/public/barre-app.js')],
 ]);
 const scriptCommun = `
 export function el(tag, attrs = {}, ...children) {
@@ -114,7 +118,7 @@ const serveur = createServer((req, res) => {
   if (req.url === '/' || req.url.startsWith('/?')) {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     const url = new URL(req.url, 'http://localhost');
-    return res.end(`<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Freebox module test</title><style>body{font-family:system-ui,sans-serif;margin:0}output{position:absolute;clip-path:inset(50%)}</style><body class="session-ouverte"><output id="resultat">En attente</output><script type="module">
+    return res.end(`<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Freebox module test</title><link rel="stylesheet" href="/app/jetons.css"><link rel="stylesheet" href="/app/apps-apparence.css"><style>body{font-family:system-ui,sans-serif;margin:0}output{position:absolute;clip-path:inset(50%)}</style><body class="session-ouverte"><output id="resultat">En attente</output><script type="module">
       try {
       const module = await import('/app/modules/freebox/freebox.js');
       document.body.classList.remove('session-ouverte');

@@ -13,7 +13,7 @@ import { carteAppareilMultimedia } from './widgets-appareils.js';
 import { carteFreebox } from './widgets-freebox.js';
 import { carteEnedis } from './widget-enedis.js';
 import { equiperFenetre, fermerFenetreReduite } from './fenetres.js';
-import { ICONES_APPS, imageIconeApp } from './icones-apps.js';
+import { ICONES_APPS, cheminsIconeApp, imageIconeApp } from './icones-apps.js';
 // Widgets du portail. Chacun reçoit son bloc et se remplit lui-même (sans innerHTML).
 import { auNettoyage, el, svg, planifier, lienSur, tenirSurUneLigne, iconeMono, sansDonnees, fermerAuClicExterieur } from './dom.js';
 import { equipementSynology, valeur as valeurEquipement, equipementActualites, equipementActivite } from './widgets-maison.js';
@@ -1013,8 +1013,10 @@ function iconeConteneur(nom, service) {
   if (trouvee?.[1]?.icone) return imageIconeApp(trouvee[1].icone, attributs, { id: trouvee[0] });
   const id = cles.map(cle => ICONES_CONTENEURS.get(cle)).find(Boolean);
   if (id) return imageIconeApp(null, attributs, { id, catalogue: true });
-  return svg('svg', { viewBox: '0 0 24 24', class: 'ctr-icone ctr-icone-defaut', 'aria-hidden': 'true' },
-    [svg('path', { d: 'M12 3l8 4.5v9L12 21l-8-4.5v-9z' }), svg('path', { d: 'M12 12l8-4.5M12 12v9M12 12L4 7.5' })]);
+  // Conteneur sans icône connue : l’icône de Serveur, l’app native des conteneurs (suit le thème comme les tuiles du Dock).
+  const serveur = cheminsIconeApp('serveur');
+  const sombre = document.body.classList.contains('sombre') && document.body.dataset.icones !== 'clair' || document.body.dataset.icones === 'sombre';
+  return el('img', { ...attributs, src: sombre ? serveur.sombre : serveur.clair, alt: '', draggable: 'false', decoding: 'async', 'data-icone-systeme': 'serveur' });
 }
 
 function outilsServices(icone) {
@@ -1974,9 +1976,37 @@ function attacherLien(noeud, w) {
   noeud.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target === noeud) ouvrir(); });
   return noeud;
 }
+// Mini-icône de l’app en couleur devant le titre (choix du propriétaire, 1er décembre 2026, proposition A) : l’app native ou tierce
+// qui correspond au widget ; sans app propre, l’app native associée (Serveur pour la supervision et la vitrine). Les conteneurs
+// gardent leur logo du catalogue (iconeConteneur). Rendu par style.css à partir de deux variables : il survit aux en-têtes redessinés.
+const ICONES_NATIVES = {
+  horloge: 'horloge', meteo: 'meteo', sorties: 'calendrier', actualites: 'actualites', 'prive-actualites': 'actualites',
+  'prive-lumieres': 'maison', 'prive-camera': 'maison', 'prive-consommation': 'maison', 'prive-activite': 'maison',
+  'prive-machines': 'serveur', 'prive-conteneurs': 'serveur', 'prive-services': 'serveur', 'prive-conteneurs-sante': 'serveur',
+  lecture: 'plex', 'media-recents': 'plex', 'media-classement': 'plex', 'media-historique': 'plex', 'media-livres': 'kavita', vitrine: 'serveur',
+};
+export function appIconeWidget(w) {
+  if (!w?.type || ['prive-conteneur', 'prive-catalogue'].includes(w.type)) return null;
+  if (w.type === 'disques') return w.config?.source === 'synology' ? 'synology' : 'serveur';
+  if (w.type === 'prive-serveur' || w.type === 'prive-stats-freebox') return /freebox/.test(`${w.type} ${w.config?.variante ?? ''} ${w.config?.machine ?? ''}`) ? 'freebox' : 'serveur';
+  if (w.type.startsWith('prive-stats-')) return 'serveur';
+  if (w.type === 'prive-appareil') {
+    const id = ({ imprimante: 'hp', enedis: 'maison' })[w.config?.appareil] ?? w.config?.appareil;
+    return cheminsIconeApp(id) ? id : 'serveur';
+  }
+  return ICONES_NATIVES[w.type] ?? 'serveur';
+}
+function poserIconeApp(noeud, w) {
+  const chemins = cheminsIconeApp(appIconeWidget(w));
+  if (!chemins) return;
+  noeud.classList.add('icone-app-widget');
+  noeud.style.setProperty('--icone-app-clair', `url("${chemins.clair}")`);
+  noeud.style.setProperty('--icone-app-sombre', `url("${chemins.sombre}")`);
+}
 export function fabriquerWidget(w, it) {
   const f = w && REGISTRE[w.type];
   const noeud = f ? f(w, it) : null;
+  if (noeud) poserIconeApp(noeud, w);
   if (noeud && ['prive-conteneur', 'prive-catalogue'].includes(w.type)
       && w.config.conteneur && !serviceSansDocker(w.config.service)) {
     noeud.classList.add('carte-docker');

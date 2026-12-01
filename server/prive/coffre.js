@@ -95,8 +95,10 @@ function contientDisposition(fichier) {
 }
 
 // `variablesAutorisees` : noms de variables DÉCLARÉS par le portail pour les accès des services (par exemple XBOX_SOURCE, PSN_NPSSO) qui ne finissent pas par un suffixe ci-dessus.
-export function creerCoffre({ dossier, env = process.env, journal = () => {}, variablesAutorisees = [], lectureStricte = false, notifierAiDot }) {
+export function creerCoffre({ dossier, env = process.env, journal = () => {}, variablesAutorisees = [], variablesVersionnees = [],
+  lectureStricte = false, notifierAiDot }) {
   const autorisees = new Set(variablesAutorisees);
+  const revisions = new Map(variablesVersionnees.map(nom => [nom, 0]));
   const valide = (nom) => typeof nom === 'string' && NOM.test(nom) && !variableRetiree(nom) &&
     nom !== CONTEXTE_AIDOT && nom !== CLE_MATERIEL_ATELIER3D && !STOCKAGE_AIDOT.has(nom) &&
     (SUFFIXES.test(nom) || FLUX_CAMERA.test(nom) || Object.hasOwn(REGLAGES_PRIVES_COFFRE, nom) || autorisees.has(nom));
@@ -183,6 +185,9 @@ export function creerCoffre({ dossier, env = process.env, journal = () => {}, va
     }
     if (aEcrire) {
       sauver(prochaines);
+      for (const [nom, revision] of revisions) {
+        if (valeurs.get(nom) !== prochaines.get(nom)) revisions.set(nom, revision + 1);
+      }
       valeurs = prochaines;
       if (!interne) version++;
     }
@@ -287,7 +292,7 @@ export function creerCoffre({ dossier, env = process.env, journal = () => {}, va
     }),
     historiqueDisposition,
     fichesFilament,
-    version: () => version,
+    version: nom => nom === undefined ? version : revisions.get(nom),
     ecrire(nom, valeur) {
       ecrireLot([[nom, valeur]]);
     },

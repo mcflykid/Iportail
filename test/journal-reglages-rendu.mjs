@@ -82,6 +82,7 @@ try {
             const zone = page.getByRole('region', { name: 'Journal des connexions' });
             await zone.getByText('Connexion réussie', { exact: true }).last().waitFor();
             if (!avant) {
+              await zone.getByText(/Session courante ouverte le/).waitFor();
               for (const texte of ['Droits du dossier trop ouverts', 'Matériel MQTT historique non repris.']) {
                 const ligne = zone.getByText(texte, { exact: true });
                 await ligne.waitFor();
@@ -134,7 +135,8 @@ async function verifierJournal(page, zone, simulerErreur, { tactile, width, heig
   };
   await attendrePage('5 événements · Page 1', 3);
   assert.deepEqual(await zone.getByRole('row', { name: /Connexions réussies/ }).getByRole('cell').allTextContents(), ['1', '1']);
-  assert.match(await zone.locator('.journal-derniere').last().textContent(), /1 session administrateur active/);
+  assert.match(await zone.locator('.journal-derniere').filter({ hasText: /session administrateur active/ }).textContent(), /1 session administrateur active/);
+  assert.match(await zone.locator('.journal-derniere').filter({ hasText: /Session courante ouverte le/ }).textContent(), /Session courante ouverte le/);
   assert.equal(await zone.locator('.journal-bilan').getByRole('row').count(), 5);
   assert.equal(await zone.evaluate(node => node.scrollWidth <= node.clientWidth + 1), true, 'largeur de la liste');
   assert.deepEqual(await zone.locator('button:visible, input:visible, select:visible').evaluateAll(

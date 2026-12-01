@@ -72,11 +72,20 @@ export function clientConfigure(adresse, fichier, valeur, options = {}) {
   return ouvrir ?? (() => { throw new Error('Configuration incomplète'); });
 }
 
-// Option « enFond » : source lente (ex. 12 mois d'historique Tautulli). Valable `duree` ms ; passé ce délai, on répond tout de suite avec
-// la dernière valeur connue et on la renouvelle en arrière-plan (personne n'attend la collecte, sauf au tout premier chargement).
-// Option « ageMax » : au-delà de cet âge (ms) la dernière valeur n'est plus servie (une panne durable donne 503, jamais un état périmé).
+// Cache partagé de toutes les sources de widgets (mécanisme commun, généralisé après #456).
+// - La dernière valeur connue est servie immédiatement, même expirée ; le renouvellement part en arrière-plan.
+// - Une seule collecte est en vol par source : les widgets qui se réveillent ensemble partagent la même requête.
+// - Le tout premier chargement est borné par `delaiMax` : au-delà, le widget reçoit 503 sans interrompre la collecte,
+//   dont le résultat servira à la requête suivante (délai borné, mais aucune collecte perdue).
+// - Au-delà de `ageMax` sans succès, la dernière valeur n'est plus servie : une panne durable donne 503, jamais un état périmé.
+// `enFond: false` conserve l'ancien comportement bloquant pour les rares sources qui exigent une valeur fraîche
+// (caméra, sonde VPN de supervision).
+const AGE_MAX_SUPPLEMENT = 10 * 60_000;
+const DELAI_MAX_PREMIER_RENDU = 10_000;
+
 export function cacheSource(charger, signaler, {
-  enFond = false, duree = 30_000, ageMax = Infinity, reessai = duree, horloge = Date.now,
+  enFond = true, duree = 30_000, ageMax = duree + AGE_MAX_SUPPLEMENT, reessai = duree, horloge = Date.now,
+  delaiMax = DELAI_MAX_PREMIER_RENDU,
   erreurPublique = () => Object.assign(new Error('Source de widget indisponible'), { statut: 503 }),
 } = {}) {
   let cache, enCours, erreur, expiration = -Infinity, mesure = -Infinity, prochainJournal = -Infinity;
@@ -99,15 +108,31 @@ export function cacheSource(charger, signaler, {
     return enCours;
   }
 
-  return async () => {
+  // Attente bornée : la collecte continue en fond et remplira le cache pour la requête suivante.
+  function attendreAuPlus(promesse) {
+    if (!Number.isFinite(delaiMax) || delaiMax <= 0) return promesse;
+    let minuteur;
+    const garde = new Promise((_, rejeter) => {
+      minuteur = setTimeout(() => rejeter(Object.assign(new Error('Source de widget indisponible'), { statut: 503 })), delaiMax);
+      minuteur?.unref?.();
+    });
+    return Promise.race([promesse, garde]).finally(() => clearTimeout(minuteur));
+  }
+
+  const lire = async () => {
     const t = horloge();
-    const servable = () => cache != null && (!erreur || enFond && horloge() - mesure < ageMax);
+    const servable = () => cache != null && (!erreur || (enFond && horloge() - mesure < ageMax));
     if (t >= expiration) {
       const lecture = relire();
-      if (enFond && servable() && t - mesure < ageMax) return cache;
-      await lecture;
+      if (enFond && servable()) return cache;
+      await attendreAuPlus(lecture);
     }
     if (servable()) return cache;
     throw erreur ?? erreurPublique();
   };
+  // Le diagnostic (et les rares appelants qui ont besoin d'un état frais) peut attendre la collecte en cours
+  // et savoir si la dernière tentative a échoué, sans relancer une requête supplémentaire.
+  lire.echec = () => erreur != null;
+  lire.attendre = () => enCours ?? Promise.resolve();
+  return lire;
 }

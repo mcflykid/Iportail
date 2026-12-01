@@ -112,7 +112,7 @@ export function creerApplication(opts = {}) {
       if (entreeAuCentre(choix)) centre.ajouter({ ...evenement, banniere: choix.banniere });
       supervision.noterDiscord(db, evenement);
     },
-    variablesAutorisees: portabiliteCoffre.VARIABLES_COFFRE });
+    variablesAutorisees: portabiliteCoffre.VARIABLES_COFFRE, variablesVersionnees: ['AIRVPN_API_KEY'] });
   const coffrePortable = portabiliteCoffre && portabiliteCoffre.creerPortabiliteCoffre(coffre, env, { dossier: dossierDonnees });
   let requeteCoffreEnCours = false;
   const etatCatalogue = role === 'public' ? { installes: [], desactives: [] } : lireEtatCatalogue(dossierDonnees, journal, {
@@ -138,6 +138,13 @@ export function creerApplication(opts = {}) {
   const envSources = coffre ? creerEnvironnementPrive(env, coffre) : env;
   const contexteModules = { racine: racineModules, env, dossierDonnees, journal, versionWeb, versionPortail: paquet.version,
     lireAdresseFreebox: () => envSources.FREEBOX_URL,
+    lireAdresseGluetun: () => envSources.GLUETUN_URL,
+    lireCleGluetun: () => envSources.GLUETUN_API_KEY,
+    accesAirvpn: {
+      lireCle: () => coffre?.lire('AIRVPN_API_KEY'),
+      etatCle: () => ({ presente: coffre?.existe('AIRVPN_API_KEY') === true, revision: coffre?.version('AIRVPN_API_KEY') ?? 0 }),
+      lireAppareil: () => coffre?.lire('AIRVPN_APPAREIL'),
+    },
     coffreAtelier3d: coffre?.materielAtelier3d,
     coffreCompteAtelier3d: coffre && !existsSync(chemins.atelierCompte) ? coffre.compteAtelier3d : null,
     coffreFilaments: coffre?.fichesFilament };
@@ -440,11 +447,15 @@ export function creerApplication(opts = {}) {
     // on ne les sonde plus, sauf si un widget de la disposition les utilise encore.
     const absorbes = new Set(['filebrowser', 'beszel'].filter((id) => !catalogue.has(id) && !widgets.some((w) => w.config?.service === id)));
     const services = new Set([...SERVICES_PRIVES, ...catalogue].filter((id) => !absorbes.has(id)).slice(0, 48));
+    // Chaque lecture est accompagnée du cache qui l'a servie : le diagnostic attend le renouvellement
+    // déjà lancé et signale un échec, même quand la dernière valeur a été servie immédiatement.
     const lectures = [
-      ['docker', () => privees.lire('conteneurs')],
-      ...['nexus', 'synology', 'freebox'].map((id) => ['serveur-' + id, () => privees.lire('serveur', id)]),
-      ...['netgear', 'hp'].map((id) => ['appareil-' + id, () => privees.lire('appareil', id)]),
-      ...['lumieres', 'reseau', 'sorties'].map((id) => [id, () => privees.lire(id)]),
+      ['docker', () => privees.lire('conteneurs'), () => privees.dernierEtat?.('conteneurs')],
+      ...['nexus', 'synology', 'freebox'].map((id) => ['serveur-' + id, () => privees.lire('serveur', id),
+        () => privees.dernierEtat?.('serveur', id)]),
+      ...['netgear', 'hp'].map((id) => ['appareil-' + id, () => privees.lire('appareil', id),
+        () => privees.dernierEtat?.('appareil', id)]),
+      ...['lumieres', 'reseau', 'sorties'].map((id) => [id, () => privees.lire(id), () => privees.dernierEtat?.(id)]),
       ['cameras', async () => {
         const noms = cameras?.noms() ?? [];
         if (!noms.length) return { etat: 'inconnu' };
@@ -455,15 +466,20 @@ export function creerApplication(opts = {}) {
       ...[...services].map((id) => ['service-' + id, async () => {
         const donnees = await boutique?.lire(id, { legacy: !catalogue.has(id) });
         return donnees ?? privees.lire('service', id);
-      }]),
+      }, () => boutique?.etatCache?.(id) ?? privees.dernierEtat?.('service', id)]),
     ];
     const etats = [];
     // Les lecteurs existants bornent leurs requêtes. Six lectures à la fois, partagées entre les sessions.
     for (let i = 0; i < lectures.length; i += 6) {
-      etats.push(...await Promise.all(lectures.slice(i, i + 6).map(async ([id, lire]) => {
+      etats.push(...await Promise.all(lectures.slice(i, i + 6).map(async ([id, lire, cache]) => {
         let etat = 'indisponible';
         try {
           const d = await lire();
+          if (cache) {
+            const entree = cache();
+            await entree?.attendre?.();
+            if (entree?.echec?.()) throw new Error('Dernière collecte en échec');
+          }
           if (d?.demo === true) etat = 'demo';
           else if (d?.etat === 'hors-ligne') etat = 'hors-ligne';
           else if (d?.etat === 'inconnu' || d?.etat === 'retire') etat = 'inconnu';
@@ -1020,9 +1036,11 @@ export function creerApplication(opts = {}) {
     }
     const mesure = /^\/admin\/api\/prive\/supervision\/([a-z-]+)$/.exec(chemin)?.[1];
     if (mesure && req.method === 'GET') {
-      if (!['notifications', 'capteurs'].includes(mesure) && !MESURES_SUPERVISION.includes(mesure)) return repondreErreur(res, 404);
+      if (!['notifications', 'capteurs', 'conteneurs-cpu'].includes(mesure) && !MESURES_SUPERVISION.includes(mesure)) return repondreErreur(res, 404);
       const fenetre = parametres.get('fenetre') ?? '24h';
-      if (mesure === 'capteurs' && [...parametres.keys()].some((cle) => cle !== 'fenetre')) return repondreErreur(res, 400);
+      if (['capteurs', 'conteneurs-cpu'].includes(mesure) && [...parametres.keys()].some((cle) => cle !== 'fenetre')) return repondreErreur(res, 400);
+      // Processeur par conteneur : seules les 24 dernières heures sont conservées.
+      if (mesure === 'conteneurs-cpu' && fenetre !== '24h') return repondreErreur(res, 400);
       if (mesure !== 'notifications' && (!FENETRES_SUPERVISION.includes(fenetre) || parametres.getAll('fenetre').length > 1)) {
         return repondreErreur(res, 400);
       }
@@ -1038,7 +1056,7 @@ export function creerApplication(opts = {}) {
         }
         return repondreJson(res, 200, donnees, { 'Cache-Control': 'no-store' });
       } catch {
-        const demo = essaiLocal(req) && (!ouvert || sansAuth) && !['notifications', 'capteurs'].includes(mesure) ? mesureDemo(mesure, fenetre) : null;
+        const demo = essaiLocal(req) && (!ouvert || sansAuth) && !['notifications', 'capteurs', 'conteneurs-cpu'].includes(mesure) ? mesureDemo(mesure, fenetre) : null;
         if (demo) return repondreJson(res, 200, demo, { 'Cache-Control': 'no-store' });
         return repondreErreur(res, 503);
       }
@@ -1418,6 +1436,7 @@ export function creerApplication(opts = {}) {
       if (!acces) return repondreErreur(res, 404);
       const services = acces.etat();
       if (!sessionReelle) services.freebox = services.freebox.filter(c => !c.cablage);
+      if (!sessionReelle || !modules.has('airvpn')) delete services.airvpn;
       return repondreJson(res, 200, { services }, { 'Cache-Control': 'no-store' });
     }
     if (actionCoffre && req.method === 'POST') {
@@ -1461,7 +1480,8 @@ export function creerApplication(opts = {}) {
     if (revelerAcces && req.method === 'POST') {
       if (!sessionReelle) return repondreErreur(res, 401);
       if (!acces || !Object.hasOwn(ACCES, revelerAcces[1])) return repondreErreur(res, 404);
-      const valeurs = Object.fromEntries(ACCES[revelerAcces[1]].filter((d) => d.secret)
+      if (revelerAcces[1] === 'airvpn' && !modules.has('airvpn')) return repondreErreur(res, 404);
+      const valeurs = Object.fromEntries(ACCES[revelerAcces[1]].filter((d) => d.secret && d.revelable !== false)
         .map((d) => [d.id, acces.reveler(revelerAcces[1], d.id)]).filter(([, v]) => v));
       if (Object.keys(valeurs).length) journal('[admin] clés du service « ' + revelerAcces[1] + ' » affichées depuis ' + ipComplete);
       return repondreJson(res, 200, { valeurs }, { 'Cache-Control': 'no-store' });
@@ -1469,6 +1489,10 @@ export function creerApplication(opts = {}) {
     const accesService = /^\/admin\/api\/prive\/acces\/([a-z]+)$/.exec(chemin);
     if (accesService && req.method === 'POST') {
       if (!acces) return repondreErreur(res, 404);
+      if (accesService[1] === 'airvpn') {
+        if (!modules.has('airvpn')) return repondreErreur(res, 404);
+        if (!sessionReelle) return repondreErreur(res, 401);
+      }
       const lim = limiteurConnexion.verifier('k:' + ip);
       if (!lim.ok) return repondreErreur(res, 429);
       const c = await lireJson(req, accesService[1] === 'xbox' ? 20 * 1024 : 8192);
@@ -1505,7 +1529,8 @@ export function creerApplication(opts = {}) {
       try {
         const atelier3d = modules.get('atelier3d')?.diagnosticMigrationMqtt?.();
         return repondreJson(res, 200, { ...connexions.lire({ jours, type, recherche, avant, limite }),
-          sessionsOuvertes: auth.nombreSessions(), ...(atelier3d && { diagnostics: { atelier3d } }),
+          sessionsOuvertes: auth.nombreSessions(), sessionDepuis: sessionReelle?.depuis ?? null,
+          ...(atelier3d && { diagnostics: { atelier3d } }),
         }, { 'Cache-Control': 'private, no-store' });
       }
       catch { return repondreErreur(res, 503); }
@@ -1590,13 +1615,15 @@ export function creerApplication(opts = {}) {
         const chemin = url.pathname;
         const proprietaire = proprietaireRoute(chemin);
         if (proprietaire && !modules.has(proprietaire)) return repondreErreur(res, 404);
-        const ressource = /^\/app\/modules\/([a-z][a-z0-9-]*)\/([a-zA-Z0-9_.-]+\.(?:js|css))$/.exec(chemin);
+        const ressource = /^\/app\/modules\/([a-z][a-z0-9-]*)\/([a-zA-Z0-9_.-]+\.(?:js|css))$/.exec(chemin)
+          ?? /^\/app\/modules\/(airvpn)\/(airvpn-logo\.png)$/.exec(chemin);
         if (ressource) {
           const module = modules.get(ressource[1]);
           if (!module?.servirInterface || !['HEAD', 'GET'].includes(req.method)) return repondreErreur(res, 404);
           if (module.portee === 'privee' && !admin) return repondreErreur(res, 404);
           if (module.portee === 'privee' && !auth.session(req, { passif: true }) && (module.sessionReelle || !accesLocalSansMotDePasse(req))) return repondreErreur(res, 401);
-          return module.servirInterface(req, res, ressource[2]);
+          return module.servirInterface(req, res, ressource[2], ressource[1] === 'airvpn'
+            ? { cacheReponse: 'private, no-store' } : undefined);
         }
         if (admin) {
           const module = [...modules.values()].find(m => m.accepte?.(chemin));

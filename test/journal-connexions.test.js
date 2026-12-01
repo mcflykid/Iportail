@@ -268,6 +268,7 @@ test('Le serveur journalise la méthode de connexion configurée sans garder les
       const cookie = reponse.headers.getSetCookie()[0].split(';')[0];
       const vue = await fetch(origine + '/admin/api/prive/journal-connexions', { headers: { cookie } }).then(r => r.json());
       const methode = exiger2fa === '1' ? 'double' : 'mot-de-passe';
+      assert.ok(Number.isFinite(vue.sessionDepuis), 'la session courante est datée');
       assert.deepEqual(vue.lignes.map(ligne => [ligne.evenement, ligne.methode, ligne.compte]),
         [['connexion', methode, utilisateur], ['refus', methode, '']]);
       const donnees = JSON.stringify(vue);

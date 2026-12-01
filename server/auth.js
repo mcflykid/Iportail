@@ -252,7 +252,8 @@ export function creerAuth({ dossierDonnees, coffre, journal = console.log, exige
       const t = Date.now();
       if (!s || t > s.expire || t - s.dernier > INACTIVITE_MS) { if (s) { sessions.delete(cle); sauverSessions(); } return null; }
       if (!passif) s.dernier = t;
-      return { jeton, csrf: s.csrf };
+      // L’expiration est fixée à la création : elle permet de dater la session, même après un redémarrage.
+      return { jeton, csrf: s.csrf, depuis: s.expire - DUREE_MAX_MS };
     },
     fermer(jeton) { sessions.delete(empreinteJeton(jeton)); sauverSessions(); },
   };

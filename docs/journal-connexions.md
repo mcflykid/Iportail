@@ -11,7 +11,7 @@ Le journal enregistrait les ouvertures de page, les connexions réussies, les re
 ## Lire le Journal
 
 - **Surveillance** résume les réussites, les refus et les limitations des dernières 24 heures et des sept derniers jours. Le nombre d’adresses limitées compte les adresses distinctes ayant fait l’objet d’une limitation pendant la période. Une adresse peut avoir plusieurs tentatives et sa limitation peut déjà avoir expiré.
-- **Dernière réussite** affiche la dernière connexion réussie de l’historique conservé, avec l’heure de Paris. Le nombre de sessions ouvertes est l’état actuel du serveur. Ces données restent visibles quand vous filtrez les événements.
+- **Dernière réussite** affiche la dernière connexion réussie de l’historique conservé, avec l’heure de Paris. Le nombre de sessions ouvertes est l’état actuel du serveur. **Session courante ouverte le** date la session utilisée pour consulter le Journal : une session conservée après un redémarrage ou une migration reste valide et ne crée pas de nouvelle réussite. Seule une connexion complète par mot de passe et second facteur ajoute une ligne « Connexion réussie ». Ces données restent visibles quand vous filtrez les événements.
 - **Historique** affiche une page de trois lignes. Les commandes « Plus récents » et « Plus anciens » remplacent la page. Pour un événement donné, ouvrez la fiche pour voir la date exacte, la méthode de connexion, l’adresse et la provenance réseau.
 - Le serveur reconnaît le tunnel Cloudflare à partir du relais explicitement autorisé. Une connexion directe peut être classée comme locale ou Internet d’après son adresse réseau. Les données géographiques éventuelles viennent des en-têtes bornés du tunnel autorisé. Aucun service externe de géolocalisation n’est appelé.
 
