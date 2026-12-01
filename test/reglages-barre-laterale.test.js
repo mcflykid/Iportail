@@ -95,6 +95,13 @@ test('la barre latérale de Réglages suit la grammaire validée', { skip: !chro
     await appeler('Input.dispatchKeyEvent', { type: 'keyDown', key: 'ArrowUp', code: 'ArrowUp', windowsVirtualKeyCode: 38 });
     await appeler('Input.dispatchKeyEvent', { type: 'keyUp', key: 'ArrowUp', code: 'ArrowUp', windowsVirtualKeyCode: 38 });
     assert.equal(await evaluer('document.activeElement?.dataset.destination'), 'notifications', 'flèche haut');
+    // Fenêtre étroite : Carte → Compte et sécurité → Retour rend le focus à la carte.
+    await appeler('Emulation.setDeviceMetricsOverride', { width: 420, height: 900, deviceScaleFactor: 1, mobile: true });
+    await evaluer('document.querySelector(\'.ios-liste-col button.compte-portail[data-destination="securite"]\').click()');
+    await attendre('document.querySelector("#reglages .ios-titre-barre")?.textContent === "Compte et sécurité"');
+    await evaluer('document.querySelector("#reglages .ios-retour").click()');
+    await attendre('!!document.querySelector(\'.ios-liste-col button.compte-portail\')');
+    assert.equal(await evaluer('document.activeElement?.dataset.destination'), 'securite', 'retour de focus sur la carte');
     assert.deepEqual([...navigateur.erreurs], [], 'aucune erreur navigateur');
   } finally {
     await navigateur?.fermer();

@@ -1502,7 +1502,8 @@ export function creerFenetre(ctx) {
       racine.querySelector(`.ios-detail-contenu [data-destination="${enfant}"]`)?.focus({ preventScroll: true });
     } else {
       detailOuvert = false; afficher();
-      racine.querySelector(`#ios-groupes [data-destination="${courante}"]`)?.focus({ preventScroll: true });
+      // Toute la barre latérale : Compte et sécurité s’ouvre par la carte Administrateur, hors de #ios-groupes.
+      racine.querySelector(`.ios-liste-col [data-destination="${courante}"]`)?.focus({ preventScroll: true });
     }
   }
   function afficher() {
