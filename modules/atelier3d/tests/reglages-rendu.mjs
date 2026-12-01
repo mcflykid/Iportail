@@ -38,10 +38,10 @@ try {
       try {
         await contexte.addCookies([{ name: app.auth.nomCookie, value: session.jeton, url: origine }]);
         const page = await contexte.newPage();
+        let fluxMqtt;
         await page.clock.setFixedTime(new Date(maintenant));
         const ecritures = [], erreurs = [];
         let compte = false, selection = null, certificats = null, tentatives = 0;
-        let fluxMqtt;
         page.on('pageerror', err => erreurs.push(err.message));
         await page.route('**/recette', route => route.fulfill({ contentType: 'text/html', body:
           '<!doctype html><html lang="fr"><meta name="viewport" content="width=device-width, initial-scale=1">' +
