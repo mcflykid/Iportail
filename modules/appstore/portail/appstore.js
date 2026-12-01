@@ -57,9 +57,11 @@ export function ouvrirApp({ source, autorise = () => document.body.classList.con
   document.body.append(dialogue);
 
   const catalogue = creerCatalogue({ ligne: rangee, groupe, segmente, modele: () => ({ apps: {} }),
-    libelleInstaller: 'Obtenir', raccourcis: false,
+    libelleInstaller: 'Obtenir', raccourcis: false, ouvrable: (e) => e.id !== 'appstore',
     rafraichir: () => { const focus = cibleFocus(); dessiner(); restaurerFocus(focus); },
-    ouvrirPlacement: () => {}, fermerReglages: async () => {},
+    ouvrirPlacement: () => {},
+    // Ouvrir une app ferme d’abord l’App Store : le dialogue modal empêcherait de restaurer une fenêtre réduite.
+    fermerReglages: async () => { if (dialogue.open) dialogue.close(); },
     // Le portail met à jour sa bibliothèque, son accueil et ses routes comme après une opération dans Réglages.
     changerModules: (liste) => dispatchEvent(new CustomEvent('modules-actifs', { detail: liste })) });
 
@@ -124,9 +126,10 @@ export function ouvrirApp({ source, autorise = () => document.body.classList.con
   const premiereCategorie = () => [...new Set(catalogue.apps().map((a) => a.categorie))].sort((a, b) => a.localeCompare(b, 'fr'))[0] ?? '';
 
   // ---------- briques ----------
-  function pastille(e, { pleine = false } = {}) {
+  // Une même app peut figurer à la une et dans un rayon : l’emplacement distingue ses pastilles pour le retour du focus.
+  function pastille(e, { pleine = false, emplacement = 'carte' } = {}) {
     const action = catalogue.actionPrincipale(e);
-    const destination = 'action-' + e.id;
+    const destination = `action-${emplacement}-${e.id}`;
     const classe = 'appstore-pastille' + (pleine ? ' pleine' : '');
     if (e.operation || !action) {
       // Pendant une opération, la pastille garde le focus (tabindex -1) pour le rendre ensuite au bouton qui la remplace.
@@ -171,7 +174,7 @@ export function ouvrirApp({ source, autorise = () => document.body.classList.con
           onclick: () => ouvrirFiche(PREFIXE_FICHE + e.id, destination) }, e.nom)),
         el('p', { texte: e.sousTitre || e.description }),
         e.description && e.sousTitre ? el('p', { classe: 'appstore-vedette-detail', texte: e.description }) : null,
-        pastille(e, { pleine: true })),
+        pastille(e, { pleine: true, emplacement: 'vedette' })),
       icone(e, 'vedette'));
   }
 

@@ -156,6 +156,14 @@ try {
             await expect(store.locator('.appstore-statut')).toHaveText('L’app Guide iPortail est installée et active.');
             await expect(pastille).toHaveText('Ouvrir');
             await expect(pastille).toBeFocused();
+            // L’App Store ne propose pas de s’ouvrir lui-même.
+            await expect(store.locator('.appstore-app[data-app="appstore"] .appstore-pastille[data-action="ouvrir"]')).toHaveCount(0);
+            // Ouvrir ferme l’App Store puis lance l’app (une seule fenêtre au premier plan).
+            await activer(pastille);
+            await expect(store).toBeHidden();
+            await expect(page.locator('dialog[data-app-guide][open]')).toHaveCount(1);
+            await page.keyboard.press('Escape');
+            await expect(page.locator('dialog[data-app-guide][open]')).toHaveCount(0);
             // Remise à l’état initial pour l’écran suivant.
             const cookie = `${application.auth.nomCookie}=${session.jeton}`;
             const { csrf } = await (await fetch(origine + '/admin/api/etat', { headers: { cookie } })).json();
@@ -163,7 +171,21 @@ try {
               headers: { cookie, 'x-csrf': csrf, origin: origine, 'content-type': 'application/json' }, body: '{}' });
             assert.equal(remise.status, 200);
 
-            // 7. Fermeture : Échap ferme la fenêtre et rend le focus au lanceur.
+            // 7. Découvrir : le Guide est à la une ET dans Utilitaires. Obtenir dans le rayon garde le focus dans le rayon.
+            await lanceur.evaluate((b) => { b.focus({ preventScroll: true }); b.click(); });
+            await expect(store.getByRole('heading', { name: 'Découvrir', level: 2 })).toBeVisible();
+            const dansRayon = store.locator('.appstore-rayon .appstore-app[data-app="guide"] .appstore-pastille');
+            await expect(dansRayon).toHaveText('Obtenir');
+            await dansRayon.focus();
+            await dansRayon.press('Enter');
+            await expect(dansRayon).toHaveText('Ouvrir');
+            await expect(dansRayon).toBeFocused();
+            const cookie2 = `${application.auth.nomCookie}=${session.jeton}`;
+            const { csrf: csrf2 } = await (await fetch(origine + '/admin/api/etat', { headers: { cookie: cookie2 } })).json();
+            assert.equal((await fetch(origine + '/admin/api/prive/catalogue-apps/guide/desinstaller', { method: 'POST',
+              headers: { cookie: cookie2, 'x-csrf': csrf2, origin: origine, 'content-type': 'application/json' }, body: '{}' })).status, 200);
+
+            // 8. Fermeture : Échap ferme la fenêtre et rend le focus au lanceur.
             await page.keyboard.press('Escape');
             await expect(store).toBeHidden();
             if (!ecran.toucher) await expect(lanceur).toBeFocused();

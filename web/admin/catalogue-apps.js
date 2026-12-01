@@ -39,10 +39,10 @@ export function filtrerCatalogue(apps, { vue = 'decouvrir', recherche = '', cate
     && correspondRecherche(recherche, a.nom, a.sousTitre, a.categorie, a.description, libelleEtat(a)));
 }
 
-// Options de présentation : l’App Store dit « Obtenir » (vocabulaire des boutiques d’apps) et n’affiche pas les raccourcis,
-// qui se règlent dans Réglages. Les opérations et leurs contrôles restent les mêmes partout.
+// Options de présentation : l’App Store dit « Obtenir » (vocabulaire des boutiques d’apps), n’affiche pas les raccourcis,
+// qui se règlent dans Réglages, et ne propose pas de s’ouvrir lui-même (`ouvrable`). Les opérations et leurs contrôles restent les mêmes partout.
 export function creerCatalogue({ ligne, groupe, segmente, rafraichir, ouvrirPlacement, fermerReglages, modele, changerModules,
-  libelleInstaller = 'Installer', raccourcis = true }) {
+  libelleInstaller = 'Installer', raccourcis = true, ouvrable = () => true }) {
   let apps = [], etat = 'attente', vue = 'decouvrir', categorie = '', message = null, enCours = null;
 
   async function charger() {
@@ -122,7 +122,7 @@ export function creerCatalogue({ ligne, groupe, segmente, rafraichir, ouvrirPlac
       lancer: () => operer(e.id, 'installer', (a) => `L’app ${a.nom} est installée et active.`) };
     if (e.actions.includes('activer')) return { operation: 'activer', texte: 'Activer',
       lancer: () => operer(e.id, 'activer', (a) => `L’app ${a.nom} est de nouveau active.`) };
-    if (e.actions.includes('ouvrir') && !e.redemarrageRequis) return { operation: 'ouvrir', texte: 'Ouvrir',
+    if (e.actions.includes('ouvrir') && !e.redemarrageRequis && ouvrable(e)) return { operation: 'ouvrir', texte: 'Ouvrir',
       lancer: async () => {
         await fermerReglages();
         dispatchEvent(new CustomEvent('ouvrir-app-systeme', { detail: { id: e.id } }));
