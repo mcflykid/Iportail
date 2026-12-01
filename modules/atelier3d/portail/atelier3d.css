@@ -608,7 +608,7 @@ body dialog.atelier3d-fenetre.fenetre-portail[open] {
    (caméra et historique récent · Kobra · ACE), deux en iPad portrait, une sur téléphone.
    Les colonnes suivent la largeur de la fenêtre (requêtes de conteneur), pas celle de l’écran. */
 /* Seul le résumé occupe toute la largeur ; les autres rubriques gardent leur mesure jusqu’à leur propre reprise. */
-.atelier3d-fenetre:has(:is(#atelier3d-suivi, #atelier3d-historique):not([hidden])) .atelier3d-contenu { inline-size: min(100%, 110rem); }
+.atelier3d-fenetre:has(:is(#atelier3d-suivi, #atelier3d-historique, #atelier3d-fichiers):not([hidden])) .atelier3d-contenu { inline-size: min(100%, 110rem); }
 #atelier3d-suivi:not([hidden]) {
   container: atelier3d-resume / inline-size;
   display: grid;
@@ -997,3 +997,77 @@ body dialog.atelier3d-fenetre.fenetre-portail[open] {
   #atelier3d-historique > .atelier3d-pagination { grid-column: 1 / -1; grid-row: auto; }
   #atelier3d-historique > .atelier3d-impressions { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* ── Fichiers sur un écran (#438, étape 4b) ──
+   Titre et source sur une rangée ; quota, envoi, file, dossier et pages en une bande compacte ;
+   les vingt fichiers d’une page Cloud en cartes : nom, taille et date, puis les actions en pictogrammes de 44 px. */
+#atelier3d-fichiers:not([hidden]) {
+  container: atelier3d-fichiers / inline-size;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .35rem 1rem;
+}
+#atelier3d-fichiers > * { margin: 0; }
+#atelier3d-fichiers > h2 { font-size: 1.15rem; }
+#atelier3d-fichiers > .atelier3d-source-fichiers { display: flex; align-items: center; gap: .5rem; max-inline-size: none; }
+#atelier3d-fichiers > .atelier3d-source-fichiers label { margin: 0; white-space: nowrap; }
+#atelier3d-fichiers > :is([role="status"], .atelier3d-panneau-cloud, :not(h2, .atelier3d-source-fichiers)) { flex-basis: 100%; }
+#atelier3d-fichiers > [role="status"]:empty { display: none; }
+.atelier3d-panneau-cloud:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .75rem; }
+.atelier3d-panneau-cloud > * { margin: 0; }
+.atelier3d-panneau-cloud > p { font-size: .85rem; color: var(--ios-secondaire, GrayText); }
+.atelier3d-panneau-cloud > p:empty, .atelier3d-panneau-cloud > [role="status"]:empty { display: none; }
+#atelier3d-fichiers .atelier3d-panneau-cloud > details { flex: 1 1 14rem; margin: 0; padding-block: 0; }
+#atelier3d-fichiers .atelier3d-panneau-cloud > details[open] { flex-basis: 100%; }
+#atelier3d-fichiers .atelier3d-panneau-cloud > details > summary { min-block-size: var(--cible-tactile, 44px); padding-block: 0; align-content: center; }
+#atelier3d-fichiers .atelier3d-panneau-cloud > .atelier3d-filtres:not([hidden]) { display: flex; flex-wrap: nowrap; align-items: center; gap: .5rem; }
+#atelier3d-fichiers .atelier3d-panneau-cloud > .atelier3d-filtres > div { display: flex; align-items: center; gap: .4rem; }
+#atelier3d-fichiers .atelier3d-panneau-cloud > .atelier3d-filtres select { inline-size: auto; max-inline-size: 16rem; }
+#atelier3d-fichiers .atelier3d-panneau-cloud > .atelier3d-pagination { margin: 0; margin-inline-start: auto; flex-wrap: nowrap; }
+#atelier3d-fichiers .atelier3d-panneau-cloud > :is(ul, .atelier3d-noms-selection) { flex-basis: 100%; }
+#atelier3d-fichiers .atelier3d-liste-fichiers {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+  gap: .45rem;
+}
+#atelier3d-fichiers .atelier3d-liste-fichiers > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 .5rem;
+  padding: .35rem .6rem .4rem;
+  border-radius: var(--ios-rayon-groupe);
+  background: var(--ios-groupe);
+}
+#atelier3d-fichiers .atelier3d-liste-fichiers > li > :is(label, .atelier3d-actions-fichier) { grid-column: 1 / -1; }
+#atelier3d-fichiers .atelier3d-liste-fichiers .atelier3d-selection-fichier strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#atelier3d-fichiers .atelier3d-liste-fichiers > li > :is(span, time) { font-size: .78rem; color: var(--ios-secondaire, GrayText); }
+#atelier3d-fichiers .atelier3d-liste-fichiers > li > time { justify-self: end; }
+#atelier3d-fichiers .atelier3d-actions-fichier { flex-wrap: nowrap; gap: .25rem; margin-block-start: .2rem; }
+.atelier3d-fenetre .atelier3d-actions-fichier > .atelier3d-action-icone {
+  display: inline-grid;
+  place-items: center;
+  inline-size: max(2.75rem, var(--cible-tactile, 44px));
+  min-inline-size: max(2.75rem, var(--cible-tactile, 44px));
+  min-block-size: max(2.75rem, var(--cible-tactile, 44px));
+  padding: 0;
+  color: var(--atelier3d-accent);
+}
+.atelier3d-icone-action { inline-size: 22px; block-size: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.atelier3d-libelle-action {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@container atelier3d-fichiers (max-width: 640px) {
+  #atelier3d-fichiers .atelier3d-liste-fichiers { grid-template-columns: minmax(0, 1fr); }
+  #atelier3d-fichiers .atelier3d-panneau-cloud > .atelier3d-pagination { margin-inline-start: 0; }
+}
+#atelier3d-fichiers .atelier3d-panneau-cloud > .atelier3d-filtres button { white-space: nowrap; }

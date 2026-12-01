@@ -11,7 +11,9 @@ import { creerApplication } from '../../../test/serveur-fixture.mjs';
 import { ouvrirChromium, trouverChromium } from '../../../outils/banc/chromium.mjs';
 import { etatResume } from './donnees-resume.mjs';
 const chromium = await trouverChromium();
-const RUBRIQUES = [['parc', 'Parc'], ['historique', 'Historique'], ['reglages', 'Réglages']];
+// Colonnes attendues pour les fiches et les fichiers (une page Cloud de vingt éléments).
+const COLONNES = { 'ipad-paysage': 4, 'ipad-portrait': 3, bureau: 4, telephone: 1 };
+const RUBRIQUES = [['parc', 'Parc'], ['historique', 'Historique'], ['fichiers', 'Fichiers'], ['reglages', 'Réglages']];
 const BASE = '/admin/api/prive/atelier3d/';
 const ref = (i) => (i.toString(16).padStart(2, '0')).repeat(16);
 const maintenant = Date.now();
@@ -75,8 +77,16 @@ test('les rubriques de l’Atelier 3D tiennent sur un écran en tablette et sur 
         const c = document.querySelector('.atelier3d-contenu');
         const vue = document.querySelector(${JSON.stringify('#atelier3d-' + nom)});
         const fiches = [...document.querySelectorAll('#atelier3d-historique > .atelier3d-impressions > li')];
+        const cartes = [...document.querySelectorAll('#atelier3d-fichiers .atelier3d-liste-fichiers > li')];
+        const actions = cartes.flatMap((li) => [...li.querySelectorAll('.atelier3d-actions-fichier > :is(button, a)')]);
         return { v: c.scrollHeight - c.clientHeight, h: c.scrollWidth - c.clientWidth, affichee: !!vue && !vue.hidden,
-          fiches: fiches.length, colonnes: new Set(fiches.map((li) => Math.round(li.getBoundingClientRect().x))).size };
+          fiches: fiches.length, colonnes: new Set(fiches.map((li) => Math.round(li.getBoundingClientRect().x))).size,
+          cartes: cartes.length, colonnesFichiers: new Set(cartes.map((li) => Math.round(li.getBoundingClientRect().x))).size,
+          actions: actions.length, ciblesPetites: actions.filter((a) => a.offsetWidth < 44 || a.offsetHeight < 44).length,
+          sansInfobulle: actions.filter((a) => !a.title || !a.getAttribute('aria-label')).length,
+          // Noms tronqués : l’infobulle reprend le nom entier (fiches d’historique et fichiers).
+          nomsSansTitre: [...document.querySelectorAll('#atelier3d-historique .atelier3d-ouvrir-fiche, #atelier3d-fichiers .atelier3d-selection-fichier strong')]
+            .filter((n) => n.offsetParent && n.title !== n.textContent).length };
       })()`);
       if (captures) {
         const { data } = await appeler('Page.captureScreenshot', { format: 'png' });
@@ -85,9 +95,18 @@ test('les rubriques de l’Atelier 3D tiennent sur un écran en tablette et sur 
       assert.ok(m.affichee, `rubrique affichée (${cas})`);
       assert.ok(m.h <= 1, `aucun débordement horizontal (${cas})`);
       if (format !== 'telephone') assert.ok(m.v <= 1, `aucun défilement vertical, ${m.v} px de trop (${cas})`);
+      if (nom === 'fichiers') {
+        assert.equal(m.cartes, 20, `vingt fichiers (${cas})`);
+        assert.equal(m.colonnesFichiers, COLONNES[format], `fichiers sur ${COLONNES[format]} colonnes (${cas})`);
+        assert.equal(m.nomsSansTitre, 0, `noms de fichiers en infobulle (${cas})`);
+        assert.ok(m.actions >= 80, `actions de chaque fichier présentes (${cas}) : ${m.actions}`);
+        assert.equal(m.ciblesPetites, 0, `actions de 44 × 44 px au moins (${cas})`);
+        assert.equal(m.sansInfobulle, 0, `chaque action garde son nom et son infobulle (${cas})`);
+      }
       if (nom === 'historique') {
         assert.equal(m.fiches, 20, `vingt fiches (${cas})`);
-        assert.ok(format === 'telephone' ? m.colonnes === 1 : m.colonnes >= 3, `fiches en grille (${cas})`);
+        assert.equal(m.colonnes, COLONNES[format], `fiches sur ${COLONNES[format]} colonnes (${cas})`);
+        assert.equal(m.nomsSansTitre, 0, `noms des fiches en infobulle (${cas})`);
       }
     }
   }
