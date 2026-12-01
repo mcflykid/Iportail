@@ -64,53 +64,55 @@ try {
     });
     await page.goto(origine + '/');
     await page.waitForFunction(() => document.body.classList.contains('pret'));
-    // Un widget ne lit ses données qu’à l’écran : chaque page de la grille est amenée en vue, puis mesurée.
-    const nombrePages = await page.evaluate(() => document.querySelectorAll('#pages > *').length);
-    for (let indice = 0; indice < nombrePages; indice++) {
-    const avecConteneurs = await page.evaluate((i) => { const p = document.querySelectorAll('#pages > *')[i]; p.scrollIntoView({ block: 'nearest', inline: 'start' });
-      return !!p.querySelector('.prive-carte.conteneur > .mesures-conteneur'); }, indice);
-    if (!avecConteneurs) continue;
-    await page.waitForFunction((i) => [...document.querySelectorAll('#pages > *')[i].querySelectorAll('.mesures-conteneur .metrique > b')].some((b) => /%/.test(b.textContent)), indice);
-    await page.waitForTimeout(300);
-    for (const echelle of [1, 1.4]) {
-      await page.evaluate((e) => { document.documentElement.style.setProperty('--echelle-texte', String(e)); document.body.classList.toggle('texte-accessibilite', e >= 1.4); }, echelle);
-      await page.waitForTimeout(150);
-      const mesures = await page.evaluate((i) => [...document.querySelectorAll('#pages > *')[i].querySelectorAll('.prive-carte.conteneur')].flatMap((carte) => {
-        const grille = carte.querySelector(':scope > .mesures-conteneur');
-        const visible = (n) => n && getComputedStyle(n).display !== 'none' && n.getBoundingClientRect().height > 0;
-        // Seules les cartes où les mesures du conteneur sont tout le contenu sous le titre (petit format, ou sans service).
-        const autres = [...carte.children].filter((n) => n !== grille && n.tagName !== 'HEADER' && !n.classList.contains('badge-etat') && visible(n));
-        if (!visible(grille) || autres.length || carte.getBoundingClientRect().width < 20) return [];
-        const r = carte.getBoundingClientRect(), cs = getComputedStyle(carte);
-        const haut = carte.querySelector(':scope > header').getBoundingClientRect().bottom, bas = r.bottom - parseFloat(cs.paddingBottom);
-        const cellules = [...grille.querySelectorAll(':scope > .metrique')].map((m) => m.getBoundingClientRect());
-        const rangees = new Set(cellules.map((c) => Math.round(c.top))).size;
-        const debut = Math.min(...cellules.map((c) => c.top)), fin = Math.max(...cellules.map((c) => c.bottom));
-        const tronques = [...grille.querySelectorAll('.metrique > .lib, .metrique > b')].filter((t) => t.scrollWidth > t.clientWidth + 1).map((t) => t.textContent);
-        // Écart réel entre les textes voisins d’une rangée (et non entre les cases) : deux valeurs ne se touchent jamais.
-        const encre = (n) => { const r = document.createRange(); r.selectNodeContents(n); return r.getBoundingClientRect(); };
-        const valeurs = [...grille.querySelectorAll(':scope > .metrique > b')].map(encre);
-        const ecart = Math.min(Infinity, ...valeurs.flatMap((a) => valeurs.filter((b) => Math.abs(b.top - a.top) < 4 && b.left > a.left).map((b) => b.left - a.right)));
-        return [{ nom: carte.querySelector('h3')?.textContent.trim(), taille: `${Math.round(r.width)}×${Math.round(r.height)}`, rangees,
-          part: (fin - debut) / (bas - haut), videHaut: debut - haut, videBas: bas - fin, tronques, ecart }];
-      }), indice);
-      for (const m of mesures) {
+    // Un widget ne lit ses données qu’à l’écran : chaque widget de conteneur est amené en vue (page, puis défilement),
+    // et mesuré seulement quand ses propres relevés sont arrivés.
+    const cartes = page.locator('.prive-carte.conteneur:has(> .mesures-conteneur)');
+    const total = await cartes.count();
+    for (let n = 0; n < total; n++) {
+      const carte = cartes.nth(n);
+      await carte.evaluate((c) => { c.closest('#pages > *')?.scrollIntoView({ block: 'nearest', inline: 'start' }); c.scrollIntoView({ block: 'center', inline: 'nearest' }); });
+      await carte.evaluate((c) => new Promise((ok, echec) => {
+        const fin = Date.now() + 10_000;
+        (function attendre() {
+          if ([...c.querySelectorAll(':scope > .mesures-conteneur .metrique > b')].some((b) => /%/.test(b.textContent))) return ok();
+          if (Date.now() > fin) return echec(new Error('relevés absents : ' + c.querySelector('h3')?.textContent));
+          setTimeout(attendre, 50);
+        })();
+      }));
+      for (const echelle of [1, 1.4]) {
+        await page.evaluate((e) => { document.documentElement.style.setProperty('--echelle-texte', String(e)); document.body.classList.toggle('texte-accessibilite', e >= 1.4); }, echelle);
+        await page.waitForTimeout(100);
+        const m = await carte.evaluate((carte) => {
+          const grille = carte.querySelector(':scope > .mesures-conteneur');
+          const visible = (n) => n && getComputedStyle(n).display !== 'none' && n.getBoundingClientRect().height > 0;
+          // Seules les cartes où les mesures du conteneur sont tout le contenu sous le titre (petit format, ou sans service).
+          const autres = [...carte.children].filter((n) => n !== grille && n.tagName !== 'HEADER' && !n.classList.contains('badge-etat') && visible(n));
+          if (!visible(grille) || autres.length || carte.getBoundingClientRect().width < 20) return null;
+          const r = carte.getBoundingClientRect(), cs = getComputedStyle(carte);
+          const haut = carte.querySelector(':scope > header').getBoundingClientRect().bottom, bas = r.bottom - parseFloat(cs.paddingBottom);
+          const cellules = [...grille.querySelectorAll(':scope > .metrique')].map((m) => m.getBoundingClientRect());
+          const rangees = new Set(cellules.map((c) => Math.round(c.top))).size;
+          const debut = Math.min(...cellules.map((c) => c.top)), fin = Math.max(...cellules.map((c) => c.bottom));
+          const tronques = [...grille.querySelectorAll('.metrique > .lib, .metrique > b')].filter((t) => t.scrollWidth > t.clientWidth + 1).map((t) => t.textContent);
+          // Écart réel entre les textes voisins d’une rangée (et non entre les cases) : deux valeurs ne se touchent jamais.
+          const encre = (n) => { const r = document.createRange(); r.selectNodeContents(n); return r.getBoundingClientRect(); };
+          const valeurs = [...grille.querySelectorAll(':scope > .metrique > b')].map(encre);
+          const ecart = Math.min(Infinity, ...valeurs.flatMap((a) => valeurs.filter((b) => Math.abs(b.top - a.top) < 4 && b.left > a.left).map((b) => b.left - a.right)));
+          return { nom: carte.querySelector('h3')?.textContent.trim(), taille: `${Math.round(r.width)}×${Math.round(r.height)}`, cellules: cellules.length, rangees,
+            part: (fin - debut) / (bas - haut), videHaut: debut - haut, videBas: bas - fin, tronques, ecart };
+        });
+        if (!m) continue;
         const ou = `${m.nom} (${m.taille}, ${schema}, échelle ${echelle})`;
+        assert.ok(m.cellules >= 2, `${ou} : mesures affichées`);
         assert.deepEqual(m.tronques, [], `${ou} : aucune mesure tronquée`);
         assert.ok(m.ecart >= 6, `${ou} : ${Math.round(m.ecart)} px entre deux valeurs voisines (6 px au moins)`);
         assert.ok(Math.abs(m.videHaut - m.videBas) <= 8, `${ou} : mesures centrées sous le titre (vide ${Math.round(m.videHaut)} px en haut, ${Math.round(m.videBas)} px en bas)`);
         if (m.rangees >= 2) assert.ok(m.part >= .7, `${ou} : ${m.rangees} rangées qui occupent ${Math.round(m.part * 100)} % de la hauteur sous le titre (70 % au moins)`);
         verifies++;
+        // CONTENEURS_CAPTURE_DIR : une capture par widget mesuré, pour juger le rendu à l’œil.
+        if (process.env.CONTENEURS_CAPTURE_DIR) await carte.screenshot({ path: join(process.env.CONTENEURS_CAPTURE_DIR,
+          `${m.nom.replace(/[^a-z0-9]+/gi, '-')}-${schema}-${echelle}.png`) });
       }
-      // CONTENEURS_CAPTURE_DIR : une capture par widget mesuré, pour juger le rendu à l’œil.
-      if (process.env.CONTENEURS_CAPTURE_DIR) {
-        const cartes = page.locator('#pages > *').nth(indice).locator('.prive-carte.conteneur');
-        for (let n = 0; n < await cartes.count(); n++) {
-          const nom = (await cartes.nth(n).locator('h3').textContent()).trim().replace(/[^a-z0-9]+/gi, '-');
-          await cartes.nth(n).screenshot({ path: join(process.env.CONTENEURS_CAPTURE_DIR, `${nom}-${schema}-${echelle}.png`) });
-        }
-      }
-    }
     }
     await contexte.close();
   }
