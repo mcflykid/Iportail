@@ -296,7 +296,6 @@ try {
           const corps = requete.postData() ? requete.postDataJSON() : null;
           ecritures.push([action, corps]);
           if (action === 'file-attente/modifier') {
-            if (attenteModificationFile) await attenteModificationFile;
             assert.equal(corps.imprimante, id);
             if (corps.action === 'ajouter') {
               const entree = entreeFile.get(corps.reference);
@@ -307,9 +306,12 @@ try {
               assert.ok(place >= 0);
               if (corps.action === 'retirer') fileAttente.splice(place, 1);
               else if (corps.action === 'monter') [fileAttente[place - 1], fileAttente[place]] = [fileAttente[place], fileAttente[place - 1]];
+              else if (corps.action === 'descendre') [fileAttente[place + 1], fileAttente[place]] = [fileAttente[place], fileAttente[place + 1]];
               else assert.fail('Action inattendue');
             }
-            return route.fulfill({ json: { imprimante: id, entrees: fileAttente } });
+            const entrees = [...fileAttente];
+            if (attenteModificationFile) await attenteModificationFile();
+            return route.fulfill({ json: { imprimante: id, entrees } });
           }
           if (action === 'fichiers-imprimante/supprimer/preparer') {
             assert.deepEqual(corps, { source: 'usb', reference: fichierUsb });
@@ -1045,35 +1047,58 @@ try {
         await ouvrirDossierUsb.waitFor();
         await source.selectOption('cloud');
         const panneauFile = vueStockage.locator('details.atelier3d-file-attente');
+        const resumeFile = panneauFile.locator('summary');
         const ajouterPlateau = vueStockage.getByRole('button', { name: 'Ajouter <Plateau>.gcode à la file d’attente' });
         await ajouterPlateau.waitFor();
         const lectureFile = Promise.withResolvers();
         attenteFile = lectureFile.promise;
         try {
-          await activer(panneauFile.locator('summary'));
+          await activer(resumeFile);
           await panneauFile.getByText('Lecture de la file…').waitFor();
           assert.equal(await ajouterPlateau.isDisabled(), true);
         } finally { lectureFile.resolve(); attenteFile = null; }
         await panneauFile.getByText('La file d’attente est vide.').waitFor();
         assert.equal(await ajouterPlateau.isEnabled(), true);
         const avantFile = ecritures.filter(([a]) => a === 'commandes/confirmer').length;
-        const modificationFile = Promise.withResolvers();
-        attenteModificationFile = modificationFile.promise;
-        try {
-          await activer(ajouterPlateau);
-          await panneauFile.getByText('Mise à jour de la file…').waitFor();
+        const modifierPendant = async (bouton, pendant, fermerAvant = false) => {
+          const modification = Promise.withResolvers(), reponse = Promise.withResolvers();
+          attenteModificationFile = () => { modification.resolve(); return reponse.promise; };
+          try {
+            if (fermerAvant) {
+              const resume = await resumeFile.elementHandle();
+              try {
+                await bouton.evaluate((cible, resume) => { resume.click(); cible.click(); }, resume);
+              } finally { await resume.dispose(); }
+            } else await declencher(bouton);
+            await modification.promise;
+            await pendant();
+          } finally { reponse.resolve(); attenteModificationFile = null; }
+        };
+        await modifierPendant(ajouterPlateau, async () => {
           assert.equal(await ajouterPlateau.isDisabled(), true);
-        } finally { modificationFile.resolve(); attenteModificationFile = null; }
+        }, true);
         await panneauFile.getByText('<Plateau>.gcode', { exact: true }).waitFor();
         await activer(vueStockage.getByRole('button', { name: 'Suivante', exact: true }));
-        await activer(vueStockage.getByRole('button', { name: 'Ajouter Deuxième page.gcode à la file d’attente' }));
+        const ajouterPageDeux = vueStockage.getByRole('button', { name: 'Ajouter Deuxième page.gcode à la file d’attente' });
+        const ajoutPageDisponible = ajouterPageDeux.and(vueStockage.locator('button[aria-disabled="false"]'));
+        await modifierPendant(ajouterPageDeux, async () => { await activer(resumeFile); });
+        await ajoutPageDisponible.waitFor();
+        assert.equal(await panneauFile.getAttribute('open'), null);
+        await activer(resumeFile);
         const monter = panneauFile.getByRole('button', { name: 'Monter Deuxième page.gcode', exact: true });
         await monter.waitFor();
         await declencher(monter);
         const premierFichier = panneauFile.getByRole('listitem').first().locator('strong');
         await premierFichier.filter({ hasText: 'Deuxième page.gcode' }).waitFor();
-        if (width >= 1000) assert.equal(await panneauFile.getByRole('button', { name: 'Descendre Deuxième page.gcode' })
-          .evaluate(n => n === document.activeElement), true);
+        const descendre = panneauFile.getByRole('button', { name: 'Descendre Deuxième page.gcode' });
+        if (width >= 1000) assert.equal(await descendre.evaluate(n => n === document.activeElement), true);
+        await modifierPendant(descendre, async () => {
+          await activer(resumeFile);
+          fileAttente.reverse();
+        });
+        await ajoutPageDisponible.waitFor();
+        await activer(resumeFile);
+        await premierFichier.filter({ hasText: 'Deuxième page.gcode' }).waitFor({ timeout: 5000 });
         assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, avantFile);
         await activer(panneauFile.getByRole('button', { name: 'Préparer la prochaine impression', exact: true }));
         await lancement.getByText('File d’attente Cloud', { exact: true }).waitFor();
@@ -1087,8 +1112,6 @@ try {
         await activer(panneauFile.getByRole('button', { name: 'Retirer <Plateau>.gcode', exact: true }));
         await panneauFile.getByText('La file d’attente est vide.').waitFor();
         assert.equal(await panneauFile.evaluate(n => n.scrollWidth <= n.clientWidth), true);
-        const resumeFile = panneauFile.locator('summary');
-        const ajouterPageDeux = vueStockage.getByRole('button', { name: 'Ajouter Deuxième page.gcode à la file d’attente' });
         for (const rouvrirPendantLecture of [false, true]) {
           await activer(resumeFile);
           fileAttente.splice(0, fileAttente.length, entreeFile.get(id));
@@ -1102,7 +1125,7 @@ try {
             if (rouvrirPendantLecture) await activer(resumeFile);
           } finally { lecturePerimee.resolve(); attenteFile = null; }
           if (!rouvrirPendantLecture) {
-            await ajouterPageDeux.and(vueStockage.locator('button[aria-disabled="false"]')).waitFor();
+            await ajoutPageDisponible.waitFor();
             await activer(resumeFile);
           }
           await premierFichier.filter({ hasText: 'Deuxième page.gcode' }).waitFor({ timeout: 5000 });
