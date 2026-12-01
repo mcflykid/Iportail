@@ -238,6 +238,22 @@ body .atelier3d-fenetre :is(#atelier3d-suivi, #atelier3d-reglages)
   padding: 0;
   margin: 0;
 }
+.atelier3d-impressions button.atelier3d-ouvrir-fiche {
+  justify-self: start;
+  min-block-size: var(--cible-tactile, 44px);
+  padding-inline: 0;
+  border: 0;
+  background: transparent;
+  text-align: start;
+  color: var(--atelier3d-accent);
+  font-weight: 650;
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+}
+.atelier3d-fiche-historique { inline-size: min(34rem, calc(100% - 2rem)); }
+.atelier3d-fiche-historique h2 { overflow-wrap: anywhere; }
+.atelier3d-fiche-historique [role="status"]:empty { display: none; }
+.atelier3d-fiche-historique .atelier3d-actions { margin-block-start: .75rem; }
 .atelier3d-impressions li {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

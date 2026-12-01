@@ -41,14 +41,17 @@ from anycubic_cloud_api.helpers.helpers import (
     get_ssl_cert_directory, get_mqtt_ssl_path_ca, get_mqtt_ssl_path_cert, get_mqtt_ssl_path_key,
 )
 from anycubic_cloud_api.models.auth import AnycubicAuthMode
-from apercu_impression import telecharger_apercu
+from apercu_impression import telecharger_apercu, url_apercu
 from etat_impression import PHASES_ACTIVES, TERMINAUX
 from fichiers_cloud import BibliothequeCloud
 from filament_ace import ORDRES_FILAMENT, OperationFilament, emplacement_admis, prevol_filament
-from impressions import TAILLE_PAGE, compteurs, historique
+from impressions import (
+    CHAMPS_FICHE, TAILLE_PAGE, compteurs, detail_correspond, detail_historique,
+    historique, identifiant_tache,
+)
 from journal_commandes import JournalCommandes
 from lancement_cloud import prevol
-from pilotage import (PHASES_PILOTABLES, identifiant, lire_details, lire_stockage,
+from pilotage import (PHASES_PILOTABLES, identifiant, lire_details, lire_fiche_cloud, lire_stockage,
                       transmettre_commande, transmettre_filament, transmettre_lancement, transmettre_sechage)
 from releves import MODELES_KOBRA, Releves, date, chiffre, objet
 from sechage_ace import ETATS_AVANT_SECHAGE, prevol_sechage
@@ -136,6 +139,7 @@ class Suivi:
         self.sel_catalogue = secrets.token_bytes(32)
         self.prochaine_mqtt = 0
         self.pages_impressions = {}
+        self.fiches_impressions = {}
         self.bibliotheque_cloud = None
         self.derniers_lancements = {}
         self.derniers_sechages = {}
@@ -341,6 +345,7 @@ class Suivi:
             self.cible = None
             self.changer_releves()
             self.pages_impressions.clear()
+            self.fiches_impressions.clear()
             await self.arreter_mqtt()
             return
         entree = self.imprimantes[self.selection]
@@ -350,6 +355,7 @@ class Suivi:
             self.cible = cible
             self.changer_releves()
             self.pages_impressions.clear()
+            self.fiches_impressions.clear()
         # Le catalogue reste disponible même lorsque le détail échoue.
         self.releves.cloud(entree, {})
         self.etat = "detail_indisponible"
@@ -419,20 +425,30 @@ class Suivi:
         champs = json.dumps([self.selection, self.releves.tache, self.client.revision, image]).encode()
         return hashlib.blake2s(champs, key=self.cle_apercu, digest_size=16).hexdigest()
 
-    async def lire_apercu(self, reference):
-        if not reference or reference != self.reference_apercu():
+    def url_pour_apercu(self, reference):
+        if not reference:
             return None
+        if reference == self.reference_apercu():
+            return self.releves.apercu_impression
+        fiche = self.fiche_historique_admise(reference)
+        return fiche["image"] if fiche else None
+
+    async def lire_apercu(self, reference):
+        url = self.url_pour_apercu(reference)
+        if not url:
+            return None
+        cle = reference, url
         cache = self.cache_apercu
-        if cache and cache[0] == reference and cache[1] > time.monotonic():
+        if cache and cache[0] == cle and cache[1] > time.monotonic():
             return cache[2]
         if self.apercu_en_cours:
             return None
         self.apercu_en_cours = True
         try:
-            image = await telecharger_apercu(self.releves.apercu_impression)
-            if reference != self.reference_apercu():
+            image = await telecharger_apercu(url)
+            if url != self.url_pour_apercu(reference):
                 return None
-            self.cache_apercu = (reference, time.monotonic() + 120, image)
+            self.cache_apercu = (cle, time.monotonic() + 120, image)
             return image
         finally:
             self.apercu_en_cours = False
@@ -521,35 +537,98 @@ class Suivi:
                 budget.defer(erreur.retry_after)
                 return "incertaine"
 
+    def contexte_historique(self):
+        if (self.client and self.cible and self.selection
+                and self.etat in ("disponible", "detail_indisponible")):
+            return self.client, self.client.revision, self.selection, self.cible[0]
+        return None
+
+    def memoriser_fiche_historique(self, tache, ligne):
+        contexte = self.contexte_historique()
+        _, revision, selection, imprimante = contexte
+        cle = json.dumps(["fiche", revision, selection, imprimante, tache]).encode()
+        reference = hashlib.blake2s(cle, key=self.cle_apercu, digest_size=16).hexdigest()
+        if reference in self.fiches_impressions:
+            self.fiches_impressions.pop(reference)
+        elif len(self.fiches_impressions) >= 500:
+            self.fiches_impressions.pop(next(iter(self.fiches_impressions)))
+        self.fiches_impressions[reference] = {
+            "contexte": contexte, "expire": time.monotonic() + 300, "tache": tache,
+            "projet": identifiant_tache(ligne.get("id")), "image": url_apercu(ligne),
+            "ligne": {cle: ligne.get(cle) for cle in CHAMPS_FICHE},
+            "cache": None,
+        }
+        return reference
+
+    def fiche_historique_admise(self, reference):
+        fiche = self.fiches_impressions.get(reference)
+        contexte = self.contexte_historique()
+        if (fiche and contexte and fiche["expire"] > time.monotonic()
+                and fiche["contexte"][0] is contexte[0] and fiche["contexte"][1:] == contexte[1:]):
+            return fiche
+        return None
+
+    async def refuser_session_historique(self):
+        self.pages_impressions.clear()
+        self.fiches_impressions.clear()
+        self.etat = "session_refusee"
+        self.client = None
+        self.prochaine = time.monotonic() + 300
+        await self.arreter_mqtt()
+        return {"etat": "session_refusee"}
+
     async def lire_historique(self, ref, page):
         async with self.lock:
-            if (not self.client or not self.cible or not ref or ref != self.selection or
-                self.etat not in ("disponible", "detail_indisponible")):
+            contexte = self.contexte_historique()
+            if not contexte or ref != self.selection:
                 return {"etat": "selection_indisponible"}
-            cle = (ref, page)
+            cle = (contexte[1:], page)
             cache = self.pages_impressions.get(cle)
-            if cache and cache[0] > time.monotonic():
+            if cache and cache[0] > time.monotonic() and cache[2] is self.client:
                 return cache[1]
             try:
                 async with asyncio.timeout(12):
                     lignes = await self.client.lire(API_ENDPOINT.print_history, query={
                         "printer_id": self.cible[0], "page": page, "limit": TAILLE_PAGE,
                     })
-                resultat = {"etat": "disponible", **historique(lignes, self.cible[0])}
+                resultat = {"etat": "disponible", **historique(lignes, self.cible[0], self.memoriser_fiche_historique)}
             except (AnycubicAuthError, AnycubicHTTPUnauthorized):
-                self.pages_impressions.clear()
-                self.etat = "session_refusee"
-                self.client = None
-                self.prochaine = time.monotonic() + 300
-                await self.arreter_mqtt()
-                return {"etat": "session_refusee"}
+                return await self.refuser_session_historique()
             except AnycubicRateLimited:
                 return {"etat": "echange_limite"}
             except Exception:
                 return {"etat": "historique_indisponible"}
             if len(self.pages_impressions) >= 20:
                 self.pages_impressions.pop(next(iter(self.pages_impressions)))
-            self.pages_impressions[cle] = (time.monotonic() + 60, resultat)
+            self.pages_impressions[self.contexte_historique()[1:], page] = (time.monotonic() + 60, resultat, self.client)
+            return resultat
+
+    async def lire_detail_historique(self, reference):
+        async with self.lock:
+            fiche = self.fiche_historique_admise(reference)
+            if not fiche:
+                return {"etat": "fiche_indisponible"}
+            cache = fiche["cache"]
+            if cache and cache[0] > time.monotonic():
+                return cache[1]
+            tache = fiche["tache"]
+            try:
+                async with asyncio.timeout(12):
+                    detail = await self.lire_cloud_bornee(lire_fiche_cloud, tache)
+            except (AnycubicAuthError, AnycubicHTTPUnauthorized):
+                return await self.refuser_session_historique()
+            except Exception:
+                detail = None
+            if self.fiche_historique_admise(reference) is not fiche:
+                return {"etat": "fiche_indisponible"}
+            complet = detail_correspond(detail, self.cible[0], tache, fiche["projet"])
+            if complet:
+                fiche["image"] = url_apercu(detail) or fiche["image"]
+            contenu = detail_historique(fiche["ligne"], detail if complet else {})
+            resultat = {"etat": "disponible", "fiche": {
+                **contenu, "apercu": fiche["image"] is not None, "complet": complet,
+            }}
+            fiche["cache"] = (time.monotonic() + (60 if complet else 10), resultat)
             return resultat
 
     async def lire_fichiers(self, reference, page):
@@ -581,7 +660,7 @@ class Suivi:
                 and identifiant(self.cible[0]) and not self.filament_en_cours() and self.releves.tache is None
                 and self.releves.machine.get("statut", {}).get("valeur") == "au_repos")
 
-    async def lire_pour_prevol(self, requete, *args, **kwargs):
+    async def lire_cloud_bornee(self, requete, *args, **kwargs):
         budget = self.client._cloud_request_budget
         await budget.acquire()
         try:
@@ -594,13 +673,13 @@ class Suivi:
         return reponse["data"]
 
     async def lire_machine_pour_prevol(self, imprimante):
-        machines = await self.lire_pour_prevol(lire_stockage, API_ENDPOINT.printer_get_printers)
+        machines = await self.lire_cloud_bornee(lire_stockage, API_ENDPOINT.printer_get_printers)
         if not isinstance(machines, list):
             raise ValueError("Catalogue d’imprimantes invalide")
         cibles = [m for m in machines if chiffre(objet(m).get("id")) == imprimante]
         if len(cibles) != 1:
             raise ValueError("Imprimante introuvable")
-        return cibles[0], objet(await self.lire_pour_prevol(lire_details, imprimante))
+        return cibles[0], objet(await self.lire_cloud_bornee(lire_details, imprimante))
 
     async def prevol_cloud(self, reference):
         if not self.lancement_disponible() or not self.bibliotheque_cloud:
@@ -613,7 +692,7 @@ class Suivi:
             raise ValueError("Fichier indisponible")
         imprimante = self.cible[0]
         async with asyncio.timeout(34):
-            gcode = await self.lire_pour_prevol(lire_stockage, API_ENDPOINT.project_gcode_info_fdm,
+            gcode = await self.lire_cloud_bornee(lire_stockage, API_ENDPOINT.project_gcode_info_fdm,
                                                  query={"id": str(fichier[1])})
             cible, detail = await self.lire_machine_pour_prevol(imprimante)
         if not self.lancement_disponible():
@@ -818,6 +897,7 @@ class Suivi:
         self.imprimantes = {}
         self.changer_releves()
         self.pages_impressions.clear()
+        self.fiches_impressions.clear()
         self.prochaine = self.prochaine_mqtt = 0
         self.derniere_lecture = self.derniere_actualisation = None
 
@@ -858,6 +938,7 @@ class Suivi:
                 self.selection = ref
                 self.changer_releves()
                 self.pages_impressions.clear()
+                self.fiches_impressions.clear()
                 self.prochaine = self.prochaine_mqtt = 0
                 self.derniere_actualisation = None
             return True
@@ -964,6 +1045,12 @@ async def application():
             raise web.HTTPBadRequest()
         return web.json_response(await suivi.lire_historique(ref, page))
 
+    async def detail_impression(req):
+        reference = req.query.get("ref", "")
+        if len(req.query) != 1 or not re.fullmatch(r"[a-f0-9]{32}", reference):
+            raise web.HTTPBadRequest()
+        return web.json_response(await suivi.lire_detail_historique(reference))
+
     async def fichiers_cloud(req):
         ref = req.query.get("dossier", "")
         page = chiffre(req.query.get("page"))
@@ -993,6 +1080,7 @@ async def application():
     app.router.add_get("/etat", lecture, allow_head=False)
     app.router.add_get("/apercu-impression", apercu, allow_head=False)
     app.router.add_get("/historique", impressions, allow_head=False)
+    app.router.add_get("/historique/detail", detail_impression, allow_head=False)
     app.router.add_get("/fichiers-cloud", fichiers_cloud, allow_head=False)
     app.router.add_post("/compte", compte)
     app.router.add_post("/reconnexion", reconnexion)

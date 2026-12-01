@@ -26,6 +26,7 @@ const id = 'a'.repeat(32);
 const dossierExemple = 'e'.repeat(32);
 const miniature = 'f'.repeat(32);
 const prochaineMiniature = '7'.repeat(32);
+const ficheCube = '3'.repeat(32), ficheArretee = '4'.repeat(32);
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLttAAAAABJRU5ErkJggg==', 'base64');
 const fichierActif = '<Cube>' + 'NomTrèsLong'.repeat(9) + '.gcode';
 const base = '/admin/api/prive/atelier3d/';
@@ -61,7 +62,7 @@ try {
           const action = url.pathname.slice(base.length);
           if (action === 'apercu-impression') {
             assert.equal(url.searchParams.size, 1);
-            if (url.searchParams.get('ref') === miniature) return route.fulfill({ contentType: 'image/png', body: png });
+            if ([miniature, ficheCube].includes(url.searchParams.get('ref'))) return route.fulfill({ contentType: 'image/png', body: png });
             return route.fulfill({ status: 404, json: {} });
           }
           if (action === 'fichiers-cloud') {
@@ -76,14 +77,27 @@ try {
             } });
           }
           if (action === 'commandes/journal') return route.fulfill({ json: { actives: commandesActives, journal: journalCommandes } });
+          if (action === 'historique/detail') {
+            assert.equal(url.searchParams.size, 1);
+            const ref = url.searchParams.get('ref');
+            assert.ok([ficheCube, ficheArretee].includes(ref));
+            const fiche = ref === ficheCube
+              ? { nom: '<Cube de calibration>', etat: 'terminee', depart: recent, fin: maintenant, minutes: 1,
+                  origine_duree: 'intervalle', grammes: 0, estimation_minutes: 2, apercu: true, complet: true }
+              : { nom: 'Pièce d’essai.gcode', etat: 'arretee', minutes: 1,
+                  origine_duree: 'rapport', code_erreur: 10107, apercu: false, complet: true };
+            return route.fulfill({ json: { etat: 'disponible', fiche } });
+          }
           if (action === 'historique') {
             assert.equal(url.searchParams.get('imprimante'), id);
             assert.equal(url.searchParams.size, 2);
             const numero = Number(url.searchParams.get('page'));
             pagesLues.push(numero);
             const indices = numero === 3 ? Array.from({ length: 20 }, (_, i) => i + 1) : numero === 4 ? [21] : [];
-            const impressions = numero === 1 ? [{ nom: '<Cube de calibration>', etat: 'terminee', depart: recent, minutes: 0 }]
-              : indices.map(i => ({ nom: 'Éléphant arrêté ' + i, etat: 'arretee', depart: recent, minutes: i }));
+            const impressions = numero === 1 ? [
+              { nom: '<Cube de calibration>', etat: 'terminee', depart: recent, minutes: 0, reference: ficheCube },
+              { nom: 'Pièce d’essai.gcode', etat: 'arretee', minutes: 1, reference: ficheArretee },
+            ] : indices.map(i => ({ nom: 'Éléphant arrêté ' + i, etat: 'arretee', depart: recent, minutes: i }));
             return route.fulfill({ json: { etat: 'disponible', suite: numero < 4, impressions } });
           }
           if (requete.method() === 'GET' && action === 'certificats') {
@@ -567,6 +581,27 @@ try {
         assert.equal(await historique.getByRole('heading').evaluate(n => n === document.activeElement), true);
         await historique.getByRole('listitem').getByText('Terminée', { exact: true }).waitFor();
         await historique.getByText(/0 min/).waitFor();
+        const ouvrirCube = historique.getByRole('button', { name: /Ouvrir la fiche de <Cube de calibration>/ });
+        await activer(ouvrirCube);
+        const detailCube = page.getByRole('dialog', { name: '<Cube de calibration>' });
+        await detailCube.getByText('0 g', { exact: true }).waitFor();
+        await detailCube.getByText('Durée entre début et fin', { exact: true }).waitFor();
+        await detailCube.getByText('Durée estimée', { exact: true }).waitFor();
+        const miniatureCube = detailCube.getByRole('img', { name: 'Aperçu du fichier d’impression' });
+        await miniatureCube.waitFor();
+        await page.waitForFunction(() => document.querySelector('.atelier3d-fiche-historique img')?.naturalWidth === 1);
+        assert.equal(await detailCube.getByRole('button', { name: 'Fermer' }).evaluate(n => n === document.activeElement), true);
+        if (captures) await page.screenshot({path: join(captures, 'fiche-' + (process.env.MOTEUR ?? 'chromium') +
+          '-' + width + '-' + theme + '.png')});
+        await page.keyboard.press('Escape');
+        await detailCube.waitFor({ state: 'hidden' });
+        assert.equal(await ouvrirCube.evaluate(n => n === document.activeElement), true);
+        await activer(historique.getByRole('button', { name: /Ouvrir la fiche de Pièce d’essai/ }));
+        const detailArret = page.getByRole('dialog', { name: 'Pièce d’essai.gcode' });
+        await detailArret.getByText('10107 · Problème de filament', { exact: true }).waitFor();
+        assert.equal(await detailArret.getByText('0 g', { exact: true }).count(), 0);
+        await activer(detailArret.getByRole('button', { name: 'Fermer' }));
+
         const termeHistorique = historique.getByLabel('Nom du fichier', { exact: true });
         const plageHistorique = historique.getByLabel('Plage de recherche', { exact: true });
         const rechercherHistorique = historique.getByRole('button', { name: 'Rechercher', exact: true });

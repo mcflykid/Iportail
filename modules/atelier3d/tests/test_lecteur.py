@@ -227,6 +227,7 @@ class Transport(unittest.IsolatedAsyncioTestCase):
         suivi.cible = (21, "cle-privee-fictive")
         suivi.etat = "disponible"
         suivi.client = AsyncMock()
+        suivi.client.revision = 0
         suivi.client.lire.side_effect = [[
             {"printer_id": "21", "task_name": "Cube", "print_status": "2",
              "start_time": 1796070000, "end_time": 1796070900, "print_time": 9, "task_id": 25},
@@ -234,8 +235,11 @@ class Transport(unittest.IsolatedAsyncioTestCase):
         ], []]
         self.assertEqual(await suivi.lire_historique("b" * 32, 1), {"etat": "selection_indisponible"})
         premier = await suivi.lire_historique(suivi.selection, 1)
+        reference = premier["impressions"][0]["reference"]
+        self.assertRegex(reference, r"^[a-f0-9]{32}$")
         self.assertEqual(premier, {"etat": "disponible", "suite": False, "impressions": [
-            {"nom": "Cube", "etat": "terminee", "depart": "2026-11-30T20:20:00+00:00", "minutes": 15},
+            {"nom": "Cube", "etat": "terminee", "depart": "2026-11-30T20:20:00+00:00", "minutes": 15,
+             "reference": reference},
         ]})
         self.assertEqual(await suivi.lire_historique(suivi.selection, 1), premier)
         suivi.client.lire.assert_awaited_once_with(API_ENDPOINT.print_history,
