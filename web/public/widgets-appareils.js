@@ -1,4 +1,5 @@
-import { el, svg, planifier } from './dom.js';
+import { surveillerSource } from './rafraichissement.js';
+import { el, svg } from './dom.js';
 import { boutonTelecommande } from './telecommande.js';
 
 const dateConnexion = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Paris' });
@@ -144,7 +145,7 @@ export function resumeAppleTv(donnees) {
   return { titre, app, etat };
 }
 
-export function carteAppareilMultimedia(nom, appareil, format, logo, charger) {
+export function carteAppareilMultimedia(nom, appareil, format, logo, chemin) {
   const petit = format.w < 4, grand = format.h >= 4;
   const consoleJeu = appareil === 'playstation' || appareil === 'xbox';
   const pastille = el('i', { classe: 'appareil-etat', role: 'img' });
@@ -206,8 +207,8 @@ export function carteAppareilMultimedia(nom, appareil, format, logo, charger) {
       ...(consoleJeu ? { jeuxRecents: [{ titre: 'Circuit nocturne', ...(appareil === 'playstation' ? { minutes: 66, progression: 42 } : { score: 300 }) }] } : {}),
       valeurs: DEMO[appareil].map(([libelle, valeur]) => ({ libelle, valeur })) });
   } else {
-    const maj = async () => {
-      try { afficher(await charger()); }
+    const maj = async (lire) => {
+      try { afficher(await lire()); }
       catch {
         // Convention commune « pas de données » : message centré occupant la carte (voir style.css).
         afficher({ valeurs: [] });
@@ -217,8 +218,7 @@ export function carteAppareilMultimedia(nom, appareil, format, logo, charger) {
       }
       corps.classList.remove('appareil-corps-vide');
     };
-    maj();
-    planifier(maj, 30_000);
+    surveillerSource(noeud, chemin, maj);
   }
   return noeud;
 }

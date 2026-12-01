@@ -1,3 +1,4 @@
+import { CADENCES } from '../web/public/cadences-sources.js';
 // Iportail : Node porte les deux écoutes et supervise les modules locaux.
 //  - PUBLIQUE (8080)  : lecture seule (GET/HEAD). C'est elle que Cloudflare expose.
 //  - ADMIN   (8081)   : la même chose + administration protégée par mot de passe. Réseau local seulement.
@@ -299,7 +300,7 @@ export function creerApplication(opts = {}) {
     lireActiviteBilan: (date) => creerLecteurActiviteBilan(envSources)?.(date) ?? Promise.resolve(null),
     lireLectures: () => sources.lireLecturePrivee?.(),
   });
-  const cacheVitrine = creerCacheVitrine({ delai: 15_000 });
+  const cacheVitrine = creerCacheVitrine({ delai: CADENCES.vitrine });
   async function lireDonneesVitrine(widget) {
     const c = widget.config ?? {};
     const type = widget.type;
@@ -553,7 +554,7 @@ export function creerApplication(opts = {}) {
       const cache = cacheVitrine.lire(identifiant);
       if (cache) return repondreJson(res, 200, cache, { 'Cache-Control': 'no-store' });
       try {
-        const donnees = await lireDonneesVitrine(placement.widget);
+        const donnees = await cacheVitrine.partager(identifiant, () => lireDonneesVitrine(placement.widget));
         if (!donnees) return repondreErreur(res, 503);
         // La disposition peut changer pendant la lecture de la source : vérifier à nouveau
         // que ce même widget est toujours explicitement posé sur une page publique.

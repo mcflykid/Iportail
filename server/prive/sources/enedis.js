@@ -1,3 +1,4 @@
+import { CADENCES } from '../../../web/public/cadences-sources.js';
 // Consommation électrique du compteur Linky, lue chez MyElectricalData (passerelle gratuite vers l'API Enedis Data-Connect),
 // comme le fait Home Assistant. Demande du propriétaire, 26 novembre 2026.
 // - Adresse fixe (pas de SSRF) ; le point de livraison (PDL) et le jeton viennent du coffre ou de l'environnement
@@ -21,7 +22,7 @@ const LIMITE = 2 * 1024 * 1024;
 const JOURS = 366;
 const HISTORIQUE = 1100;
 const PARIS = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-const CRENEAUX_ENEDIS = [0, 8, 12, 21];
+const HEURE_RELEVE_ENEDIS = 12;
 function partiesParis(instant) {
   return Object.fromEntries(PARIS.formatToParts(instant).filter((p) => p.type !== 'literal').map(({ type, value }) => [type, Number(value)]));
 }
@@ -35,25 +36,18 @@ function instantParis(annee, mois, jour, heure) {
   }
   return instant;
 }
-export function prochainReleveEnedis(maintenant = Date.now()) {
+function releveDuJour(maintenant, decalage = 0) {
   const local = partiesParis(maintenant);
-  const jour = new Date(Date.UTC(local.year, local.month - 1, local.day));
-  for (let decalageJour = 0; decalageJour < 2; decalageJour++) {
-    const date = new Date(jour.getTime() + decalageJour * 86_400_000);
-    for (const heure of CRENEAUX_ENEDIS) {
-      const candidat = instantParis(date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate(), heure);
-      if (candidat > maintenant) return candidat;
-    }
-  }
-  throw new Error('Prochain créneau Enedis introuvable');
+  const date = new Date(Date.UTC(local.year, local.month - 1, local.day) + decalage * CADENCES.collecteEnedis);
+  return instantParis(date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate(), HEURE_RELEVE_ENEDIS);
 }
-function dernierReleveEnedis(maintenant = Date.now()) {
-  const local = partiesParis(maintenant);
-  for (const heure of [...CRENEAUX_ENEDIS].reverse()) {
-    const candidat = instantParis(local.year, local.month, local.day, heure);
-    if (candidat <= maintenant) return candidat;
-  }
-  throw new Error('Dernier créneau Enedis introuvable');
+export function prochainReleveEnedis(maintenant = Date.now()) {
+  const midi = releveDuJour(maintenant);
+  return midi > maintenant ? midi : releveDuJour(maintenant, 1);
+}
+function dernierReleveEnedis(maintenant) {
+  const midi = releveDuJour(maintenant);
+  return midi <= maintenant ? midi : releveDuJour(maintenant, -1);
 }
 export function creerPlanificateurEnedis({ actualiser, initialiser = actualiser, configuree = () => true,
   horloge = Date.now, programmer = setTimeout, annuler = clearTimeout } = {}) {
@@ -425,7 +419,7 @@ export function creerEnedis(env, { appeler = fetch, horloge = Date.now, dossier,
     const hc = prix(env.ENEDIS_PRIX_HC), hp = prix(env.ENEDIS_PRIX_HP);
     return hc !== null && hp !== null ? { hc, hp, abonnement: prix(env.ENEDIS_ABONNEMENT) } : null;
   };
-  let memoire = null, echec = 0, enCours = null, charge = false, chargement = null, initialisee = false;
+  let memoire = null, echec = -Infinity, enCours = null, charge = false, chargement = null, initialisee = false;
 
   async function lireDisque() {
     if (charge || !fichier) return;
@@ -490,7 +484,7 @@ export function creerEnedis(env, { appeler = fetch, horloge = Date.now, dossier,
       }
       memoire = { pdl, t: horloge(), tContrat: contrat === memoire?.contrat ? memoire?.tContrat ?? 0 : horloge(),
         quotidien, courbe, mesuresPuissance, contrat, alerte: null, repartition: memoire?.repartition ?? {} };
-      echec = 0;
+      echec = -Infinity;
       await ecrireDisque(memoire);
     } catch (e) {
       echec = horloge();
@@ -516,13 +510,16 @@ export function creerEnedis(env, { appeler = fetch, horloge = Date.now, dossier,
   // Une seule collecte à la fois : les lectures simultanées attendent la même promesse.
   const rechargerUneFois = () => (enCours ??= recharger().finally(() => { enCours = null; }));
 
+  const reprisePossible = (t) => !Number.isFinite(echec) || (rafraichirSurLecture
+    ? t - echec >= REESSAI : releveDuJour(echec) < releveDuJour(t));
+
   async function lireEnedis() {
     await lireDisque();
     const t = horloge();
     const perime = !memoire || t - memoire.t >= RAFRAICHIR;
     const premierTest = !initialisee;
     initialisee = true;
-    if ((!memoire || premierTest || (rafraichirSurLecture && perime)) && t - echec >= REESSAI) {
+    if ((!memoire || premierTest || (rafraichirSurLecture && perime)) && reprisePossible(t)) {
       rechargerUneFois();
       if (!memoire) await enCours;
       else await Promise.race([enCours, new Promise((r) => setTimeout(r, 50))]).catch(() => {});
@@ -552,11 +549,15 @@ export function creerEnedis(env, { appeler = fetch, horloge = Date.now, dossier,
     if (memoire && memoire.t >= dernierReleveEnedis(horloge())) { initialisee = true; return lireEnedis(); }
     return lireEnedis.actualiser();
   };
-  // Les créneaux serveur forcent une lecture même si le cache est récent.
+  // Le passage quotidien est partagé avec le démarrage et les lectures en cours.
   lireEnedis.actualiser = async () => {
     await lireDisque();
     initialisee = true;
-    await rechargerUneFois();
+    const t = horloge();
+    if (rafraichirSurLecture ||
+      (reprisePossible(t) && (!memoire || releveDuJour(memoire.t) < releveDuJour(t)))) {
+      await rechargerUneFois();
+    }
     return lireEnedis();
   };
   return lireEnedis;

@@ -1,7 +1,8 @@
+import { surveillerSource } from './rafraichissement.js';
 // Widget « Électricité » : consommation du compteur Linky, lue chez MyElectricalData par le serveur
 // (route privée /admin/api/prive/enedis ; ni PDL ni jeton n'arrivent ici). Demande du propriétaire, 26 novembre 2026.
 // Le résumé donne le dernier total, la courbe montre la puissance et la tendance rassemble les 30 jours.
-import { el, svg, planifier, jsonGet, iconeMono, tenirSurUneLigne } from './dom.js';
+import { el, svg, iconeMono, tenirSurUneLigne } from './dom.js';
 import { bilansTempo, comparaisonMois, courbesTempo, moisElectricite } from './electricite-modele.js';
 
 const unDecimal = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -173,7 +174,7 @@ const NOMS_VARIANTES = {
   'enedis-comparaison-mois': 'Ce mois / l’an dernier', 'enedis-taxes': 'Taxes estimées',
 };
 
-export function carteEnedis(titreBase, format, { lire = () => jsonGet('/admin/api/prive/enedis'), maintenant = () => Date.now(), variante = 'enedis-resume' } = {}) {
+export function carteEnedis(titreBase, format, { lire, maintenant = () => Date.now(), variante = 'enedis-resume' } = {}) {
   const titre = NOMS_VARIANTES[variante] && titreBase !== NOMS_VARIANTES[variante] ? `${titreBase} · ${NOMS_VARIANTES[variante]}` : titreBase;
   const petit = format.w < 4, grand = format.h >= 4;
   const badge = el('small', { classe: 'enedis-demo', texte: 'Démo', hidden: true });
@@ -329,10 +330,11 @@ export function carteEnedis(titreBase, format, { lire = () => jsonGet('/admin/ap
     corps.replaceChildren(...contenu.filter(Boolean));
   }
 
-  async function maj() {
-    try { afficher(await lire()); }
+  async function maj(lireDonnees) {
+    try { afficher(await lireDonnees()); }
     catch { if (!corps.querySelector('.enedis-mesures, .enedis-courbe, .enedis-hchp, .enedis-taxes-barre')) corps.replaceChildren(el('p', { classe: 'enedis-vide', texte: 'Consommation indisponible.' })); }
   }
-  if (format.apercu && format.exemple) afficher(format.exemple); else { maj(); planifier(maj, 15 * 60_000); }
+  if (format.apercu && format.exemple) afficher(format.exemple);
+  else surveillerSource(carte, '/admin/api/prive/enedis', maj, { charger: lire });
   return carte;
 }

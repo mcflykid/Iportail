@@ -1,3 +1,4 @@
+import { choixRythmeWidgets } from './rafraichissement.js';
 import { PALIERS_ZOOM, appliquerZoomEcran, controleTailleTexte, memoriserAccessibilite, optionAccessibilite, zoomEcran } from './accessibilite.js';
 import { choisirOuvertureApps, equiperFenetre, lireOuvertureApps, OUVERTURES_APPS } from './fenetres.js';
 // Réglages publics : navigation et préférences d’affichage de ce navigateur.
@@ -138,7 +139,12 @@ export function ouvrirReglagesVisiteur({ connecter, lireReglages, actualiser }) 
     }
     const r = lireReglages();
     let corps;
-    if (section === 'general') corps = groupeLignes(null, lien('informations'));
+    if (section === 'general') corps = [
+      groupeLignes(null, lien('informations')),
+      groupeLignes('Widgets', el('label', { classe: 'visiteur-lien' },
+        el('span', { texte: 'Rythme d’actualisation' }), choixRythmeWidgets()),
+      { pied: 'Certaines sources se mettent à jour moins souvent. Ce réglage s’applique à ce navigateur.' }),
+    ];
     else if (section === 'informations') corps = groupeLignes(null, [lien('mentions'), lien('credits')]);
     else if (section === 'accessibilite') {
       const bascule = ([cle, texte]) => {

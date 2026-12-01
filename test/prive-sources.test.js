@@ -296,7 +296,7 @@ test('qBittorrent identifie le portail et conserve la session sans publier le co
   assert.ok(serveur.appels.every(({ url, methode }) => methode === 'GET' || url === '/api/v2/auth/login'));
 });
 
-test('redirections, types incorrects et réponses trop grandes donnent une erreur générique et gardée cinq secondes', async (t) => {
+test('redirections, types incorrects et réponses trop grandes donnent une erreur générique et gardée trente secondes', async (t) => {
   const cible = await fauxServeur(t, (_req, res) => envoyerJson(res, {}));
   let mode = 'redirect';
   const serveur = await fauxServeur(t, (_req, res) => {
@@ -316,11 +316,11 @@ test('redirections, types incorrects et réponses trop grandes donnent une erreu
     const erreur = { statut: 503, message: 'Source privée indisponible' };
     await assert.rejects(sources.lire('service', 'seerr'), erreur);
     await assert.rejects(sources.lire('service', 'seerr'), erreur);
-    t.mock.timers.tick(5000);
+    t.mock.timers.tick(30_000);
   }
   assert.equal(cible.appels.length, 0);
   assert.equal(serveur.appels.length, 3);
-  assert.equal(messages.length, 3);
+  assert.equal(messages.length, 1);
   assert.ok(messages.every((message) => !message.includes(CLE) && !message.includes(serveur.adresse)));
   mode = 'ok';
   assert.equal((await sources.lire('service', 'seerr')).etat, 'ok');

@@ -1,3 +1,4 @@
+import { surveillerSource } from './rafraichissement.js';
 import { APPS_SOURCES } from './apps-sources-modele.js';
 import { moduleDisponible, redirigerElectriciteHistorique, redirigerReseauHistorique } from './modules-apps.js';
 import { appliquerAccessibilite, definirEchellePortrait, lireEchellePortrait, PLANCHER_PORTRAIT } from './accessibilite.js';
@@ -6,7 +7,7 @@ import { ouvrirDialogueDossier } from './dossiers.js';
 // Affichage du portail, partagé par la page publique et l'éditeur d'administration.
 import { calculerGrille, projeterPage } from './grille-accueil.js';
 import { iconesDock, pagesSelonProfil } from './accueil-modele.js';
-import { el, svg, lienSur, arreterMinuteurs, jsonGet } from './dom.js';
+import { el, svg, lienSur, arreterMinuteurs } from './dom.js';
 import { ouvrirAppAnimee } from './ouverture-app.js';
 import { coordonneesMeteo, sombreMaintenant } from './heure-apparence.js';
 import { appsRecentes, appsVisibles, bibliotheque, compterOuverture, noterAppRecente } from './bibliotheque.js';
@@ -44,15 +45,7 @@ function ajusterGrille(dimensions, maximum, edition) {
 
 // Apparence : clair, sombre ou automatique (suit le réglage de l'appareil), comme « Luminosité et affichage » d'iOS.
 let arreterApparence = () => {};
-let meteoPublique, requeteSolaire, prochainReleve = 0;
-
-function actualiserHorairesSolaires() {
-  if (Date.now() < prochainReleve) return null;
-  return requeteSolaire ??= jsonGet('/api/meteo', { signal: AbortSignal.timeout(4000) })
-    .then((meteo) => { meteoPublique = meteo; prochainReleve = Date.now() + 600_000; })
-    .catch(() => { prochainReleve = Date.now() + 60_000; })
-    .finally(() => { requeteSolaire = null; });
-}
+let meteoPublique;
 
 export function appliquerApparence(mode = 'automatique', auto, meteo) {
   arreterApparence();
@@ -65,17 +58,20 @@ export function appliquerApparence(mode = 'automatique', auto, meteo) {
     document.body.classList.toggle('sombre', sombre);
     return sombre;
   };
-  let actif = true, minuteur;
-  const actualiser = () => {
-    if (horairesPublics) actualiserHorairesSolaires()?.then(() => { if (actif) appliquer(); });
-    return appliquer();
-  };
+  let minuteur;
+  const arreterMeteo = horairesPublics ? surveillerSource(document.body, '/api/meteo', async (lire) => {
+    try { meteoPublique = await lire(); appliquer(); } catch { /* Les horaires de repli restent disponibles. */ }
+  }, { global: true }) : null;
   if (mode === 'automatique') {
     mq.addEventListener('change', appliquer);
-    if (auto?.mode && auto.mode !== 'systeme') minuteur = setInterval(actualiser, 30_000);
+    if (auto?.mode && auto.mode !== 'systeme') minuteur = setInterval(appliquer, 30_000);
   }
-  arreterApparence = () => { actif = false; mq.removeEventListener('change', appliquer); clearInterval(minuteur); };
-  return actualiser();
+  arreterApparence = () => {
+    arreterMeteo?.();
+    mq.removeEventListener('change', appliquer);
+    clearInterval(minuteur);
+  };
+  return appliquer();
 }
 
 // Options du dock : taille des icônes, agrandissement au survol, masquage automatique (le dock reste visible en mode modification).
@@ -538,7 +534,7 @@ export function rendre(d, { privees = false, session = privees, profil = 'tout',
     const placee = grillePleine() && elements.every((it) => it.col + it.w <= cols);
     for (const it of elements) {
       if (it.type === 'systeme' && (!moduleDisponible(it.id) || ['maison', 'fichiers', 'electricite', 'freebox', 'synology', 'atelier3d'].includes(it.id) && !(session && privees))) continue;   // Calendrier et Actualités restent visibles (consultation publique)
-      const noeud = fabriquerElementPage(dispositionVue, it);
+      const noeud = fabriquerElementPage(dispositionVue, { ...it, pagePrivee: Boolean(p.prive) });
       if (!noeud) continue;
       noeud.classList.add('element'); noeud.style.setProperty('--i', String(page.childElementCount));
       if ((it.type === 'widget' || it.type === 'pile') && noeud.tabIndex < 0 && !noeud.querySelector('.sorties-ouvrir')) noeud.tabIndex = 0;

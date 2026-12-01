@@ -193,6 +193,8 @@ async function preparerModules(dossier, { retirer = [], desactiver = [] } = {}) 
   await cp(join(PROJET, 'server', 'prive', 'zip.js'), join(dossier, 'server', 'prive', 'zip.js'));
   await mkdir(join(dossier, 'server', 'prive', 'sources'), { recursive: true });
   for (const nom of ['natif-http.js','http.js']) await cp(join(PROJET,'server','prive','sources',nom), join(dossier,'server','prive','sources',nom));
+  await mkdir(join(dossier, 'web', 'public'), { recursive: true });
+  await cp(join(PROJET, 'web', 'public', 'cadences-sources.js'), join(dossier, 'web', 'public', 'cadences-sources.js'));
   await mkdir(racine, { recursive: true });
   for (const id of IDS) if (!retirer.includes(id)) await cp(join(PROJET, 'modules', id), join(racine, id), {
     recursive: true, filter: (source) => !/(^|\/)(node_modules|test-results)(\/|$)/.test(source),

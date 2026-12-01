@@ -1,3 +1,4 @@
+import { lireSource, surveillerSource } from './rafraichissement.js';
 import { montrerBulleDisque, masquerBulleDisque } from './infobulles-disques.js';
 import { moduleDisponible } from './modules-apps.js';
 import { creerCommandesLampe, envoyerCommandeLampe } from './maison-commandes.js';
@@ -11,7 +12,7 @@ import { carteFreebox } from './widgets-freebox.js';
 import { carteEnedis } from './widget-enedis.js';
 import { equiperFenetre, fermerFenetreReduite } from './fenetres.js';
 // Widgets du portail. Chacun reçoit son bloc et se remplit lui-même (sans innerHTML).
-import { el, svg, jsonGet, planifier, lienSur, tenirSurUneLigne, iconeMono, sansDonnees, fermerAuClicExterieur } from './dom.js';
+import { auNettoyage, el, svg, planifier, lienSur, tenirSurUneLigne, iconeMono, sansDonnees, fermerAuClicExterieur } from './dom.js';
 import { equipementServeur, equipementReseau, equipementActualites, equipementActivite } from './widgets-maison.js';
 import { ouvrirDetailMeteo, texteVigilance } from './meteo-detail.js';
 import { lectureIOS } from './widget-lecture.js';
@@ -162,9 +163,9 @@ function meteo(w, it) {
   const ouvrir = () => { if (derniere && !document.body.classList.contains('edition')) ouvrirDetailMeteo(derniere, { iconeMeteo, libelle: LIBELLES, ciel, depuis: noeud }); };
   noeud.addEventListener('click', ouvrir);
   noeud.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ouvrir(); } });
-  async function maj() {
+  async function maj(lire) {
     try {
-      const m = it.apercu ? exempleMeteo(w.config.ville) : await jsonGet('/api/meteo');
+      const m = it.apercu ? exempleMeteo(w.config.ville) : await lire();
       derniere = m;
       const alerte = m.vigilance?.[0];
       const texte = alerte ? texteVigilance(alerte) : '';
@@ -199,8 +200,8 @@ function meteo(w, it) {
       cond.textContent = 'Indisponible'; temp.textContent = '';
     }
   }
-  maj();
-  if (!it.apercu) planifier(maj, 5 * 60 * 1000);
+  if (it.apercu) void maj();
+  else surveillerSource(noeud, '/api/meteo', maj);
   return noeud;
 }
 
@@ -247,9 +248,9 @@ function media(sorte, titre) {
     }
     prec.addEventListener('click', () => { if (page > 0) page--; dessiner(); });
     suiv.addEventListener('click', () => { page++; dessiner(); });
-    async function maj() {
+    async function maj(lire) {
       try {
-        const r = await jsonGet('/api/medias/' + sorte);
+        const r = await lire();
         elements = r.elements;
         demo.hidden = !r.demo;
         etat.textContent = elements.length ? '' : 'Aucun ajout récent';
@@ -258,24 +259,18 @@ function media(sorte, titre) {
         dessiner();
       } catch { etat.hidden = false; etat.textContent = 'Indisponible pour le moment'; }
     }
-    maj(); planifier(maj, 2 * 60 * 1000);
+    surveillerSource(noeud, '/api/medias/' + sorte, maj);
     return noeud;
   };
 }
 
 // ---------- Widgets alimentés par /api/widget/<nom> ----------
 // Charge les données, redessine à chaque réponse, affiche un message sobre en cas d'échec.
-function vivant(noeud, chemin, dessiner, { toutes = 30 } = {}) {
-  async function maj() {
-    try { dessiner(await jsonGet(chemin)); noeud.classList.remove('hors-ligne'); sansDonnees(noeud, false); }
-    catch {
-      noeud.classList.add('hors-ligne'); sansDonnees(noeud, true);
-      // Jamais reçu de données (source lente au démarrage du portail, 26/11/2026) : nouvel essai 15 s plus tard
-      // au lieu d'attendre le rafraîchissement normal (jusqu'à 5 min pour Classement, Activité Plex, Sorties).
-      if (!('donneesRecues' in noeud.dataset) && toutes > 15) planifier(maj, 15_000, { repete: false });
-    }
-  }
-  maj(); planifier(maj, toutes * 1000);
+function vivant(noeud, chemin, dessiner) {
+  surveillerSource(noeud, chemin, async (lire) => {
+    try { dessiner(await lire()); noeud.classList.remove('hors-ligne'); sansDonnees(noeud, false); }
+    catch { noeud.classList.add('hors-ligne'); sansDonnees(noeud, true); }
+  });
 }
 
 function vitrine(w, it) {
@@ -294,7 +289,7 @@ function vitrine(w, it) {
         svg('path', { d, fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'vector-effect': 'non-scaling-stroke' })));
     } else { graphe.hidden = true; graphe.replaceChildren(); }
     if (!lignes.length) valeurs.replaceChildren(el('p', { classe: 'etat', texte: 'Aucune valeur disponible' }));
-  }, { toutes: 15 });
+  });
   return noeud;
 }
 const nombreFr = new Intl.NumberFormat('fr-FR');
@@ -333,7 +328,7 @@ function sorties(w, it) {
     }
     liste.replaceChildren(...(lignes.length ? lignes : [el('li', { classe: 'sorties-vides', texte: 'Aucune sortie prévue' })]));
     demo.hidden = !d.demo || petit;
-  }, { toutes: 300 });
+  });
   return noeud;
 }
 
@@ -382,7 +377,7 @@ function disques(w, it) {
       baies: Array.from({ length: 6 }, (_, i) => ({
         numero: i + 1, etat: 'ok', temperature: 32 + i,
       })) });
-  } else vivant(noeud, '/api/widget/disques/' + (synology ? 'synology' : 'nexus'), afficher, { toutes: 120 });
+  } else vivant(noeud, '/api/widget/disques/' + (synology ? 'synology' : 'nexus'), afficher);
   return noeud;
 }
 
@@ -400,7 +395,7 @@ function classement(w, it) {
   if (it.h === 4) noeud.classList.add('classement-cinq');
   let derniereRequete = 0;
   const majBoutons = () => { prec.disabled = choisi <= 1; suiv.disabled = choisi >= courant; };
-  async function charger() {
+  async function charger(lire) {
     const date = moisAnneePortail();
     const selection = actualiserSelectionAnnuelle({
       moisChoisi: choisi, anneeSelection: anneeChoisie, moisPrecedent: courant,
@@ -411,7 +406,7 @@ function classement(w, it) {
     const requete = ++derniereRequete;
     majBoutons();
     try {
-      const d = await jsonGet('/api/widget/classement' + (choisi === courant ? '' : '/' + choisi));
+      const d = await lire();
       if (requete !== derniereRequete) return;
       nav.hidden = !Number.isInteger(d.numero);          // les flèches n'apparaissent que si la source sait servir un mois précis (champ `numero`)
       mois.textContent = d.mois + (d.demo ? ' · données de démonstration' : '');
@@ -421,13 +416,20 @@ function classement(w, it) {
     } catch {
       if (requete === derniereRequete) {
         noeud.classList.add('hors-ligne'); sansDonnees(noeud, true);
-        if (!('donneesRecues' in noeud.dataset)) planifier(charger, 15_000, { repete: false });   // même règle que vivant()
       }
     }
   }
-  prec.addEventListener('click', () => { if (choisi > 1) { choisi -= 1; anneeChoisie = anneeCourante; charger(); } });
-  suiv.addEventListener('click', () => { if (choisi < courant) { choisi += 1; anneeChoisie = anneeCourante; charger(); } });
-  charger(); planifier(charger, 300 * 1000);
+  let arreter;
+  function suivreMois() {
+    derniereRequete++;
+    arreter?.();
+    arreter = surveillerSource(noeud, '/api/widget/classement' + (choisi === courant ? '' : '/' + choisi),
+      charger, { gererCycle: false });
+  }
+  prec.addEventListener('click', () => { if (choisi > 1) { choisi -= 1; anneeChoisie = anneeCourante; suivreMois(); } });
+  suiv.addEventListener('click', () => { if (choisi < courant) { choisi += 1; anneeChoisie = anneeCourante; suivreMois(); } });
+  suivreMois();
+  auNettoyage(() => arreter?.());
   return noeud;
 }
 
@@ -458,7 +460,7 @@ function historique(w, it) {
             el('div', { classe: 'plex-barre' }, barre), el('b', { texte: jour }));
         }));
       }
-    }, { toutes: 600 });
+    });
     return noeud;
   }
   const grille = el('div', { classe: 'chaleur', role: 'img', 'aria-label': 'Activité Plex sur 12 mois' }), total = el('p', { classe: 'etat' });
@@ -507,7 +509,7 @@ function historique(w, it) {
       return c;
     }));
     total.hidden = !d.demo; total.textContent = d.demo ? 'Données de démonstration' : '';
-  }, { toutes: 600 });
+  });
   return noeud;
 }
 
@@ -558,18 +560,8 @@ function conteneurs(w) {
       ], { classe: 'conteneur-ligne', mesures: () => ({ ...c, demo: d.demo }), formater: formatMesure });
       return el('li', { classe: probleme ? 'souci' : '' }, bouton);
     }));
-  }, { toutes: 5 });
+  });
   return noeud;
-}
-// Une requête partagée entre tous les widgets conteneurs : une seule demande pour la liste, quel que soit leur nombre.
-const partages = new Map();
-function partage(chemin, ttlMs) {
-  const c = partages.get(chemin), t = Date.now();
-  if (c && t - c.t < ttlMs) return c.p;
-  const p = jsonGet(chemin);
-  partages.set(chemin, { t, p });
-  p.catch(() => partages.delete(chemin));
-  return p;
 }
 const nombreMetrique = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1, useGrouping: 'always' });
 const unitesOctets = ['o', 'Ko', 'Mo', 'Go', 'To', 'Po'];
@@ -786,9 +778,9 @@ function statsPrivees(w, it) {
     graphique, cartes, el('div', { classe: 'stats-recapitulatif' }, legende, autres, resume), tableau, etat, ancien);
   if (historiqueAppareils) noeud.classList.add('stats-historique');
   if (petit) noeud.classList.add('stats-petit');
-  async function maj() {
+  async function maj(lire) {
     try {
-      const d = await jsonGet(`/admin/api/prive/supervision/${metadonnees.suffixe}?fenetre=${encodeURIComponent(periode)}`);
+      const d = await lire();
       const series = Array.isArray(d.series) ? d.series : [];
       const points = Array.isArray(d.points) ? d.points : [];
       const dernier = points.findLast((point) => point.valeurs.some(Number.isFinite));
@@ -863,7 +855,7 @@ function statsPrivees(w, it) {
       noeud.classList.add('hors-ligne');
     }
   }
-  maj(); planifier(maj, 60 * 1000);
+  surveillerSource(noeud, `/admin/api/prive/supervision/${metadonnees.suffixe}?fenetre=${encodeURIComponent(periode)}`, maj);
   return noeud;
 }
 
@@ -902,9 +894,9 @@ function conteneursSante(w, it) {
   noeud.classList.toggle('sante-moyen', moyen);
   const message = (texte) => el('p', { classe: 'sante-message', role: 'status', texte });
   contenu.append(message('Chargement…'));
-  async function maj() {
+  async function maj(lire) {
     try {
-      const d = await partage('/admin/api/prive/conteneurs-resume', 4000);
+      const d = await lire();
       if (contenu.matches(':focus-within') || noeud.querySelector('dialog[open]')) return;
       if (petit) {
         contenu.replaceChildren(celluleMetrique('En service', d.elements.filter(enService).length + ' / ' + d.elements.length));
@@ -934,7 +926,7 @@ function conteneursSante(w, it) {
       }
     }
   }
-  maj(); planifier(maj, 5_000);   // santé des conteneurs rafraîchie plus souvent (25/11/2026)
+  surveillerSource(noeud, '/admin/api/prive/conteneurs-resume', maj);
   return noeud;
 }
 
@@ -978,10 +970,11 @@ function widgetCatalogue(w, it) {
     const docker = blocDocker(w, it);
     c.noeud.classList.add('avec-mesures-conteneur');
     c.noeud.append(docker.grille, docker.pastille);
+    docker.suivre(c.noeud);
   }
-  const maj = async () => {
+  const maj = async (lire) => {
     try {
-      const r = await partage('/admin/api/prive/boutique/service/' + encodeURIComponent(w.config.service), 4000);
+      const r = await lire();
       c.remplir(r.valeurs ?? [], r.liste);
       c.etat.textContent = r.demo ? 'Démonstration' : '';
     } catch {
@@ -991,7 +984,7 @@ function widgetCatalogue(w, it) {
       c.etat.textContent = '';
     }
   };
-  maj(); planifier(maj, 5_000);
+  surveillerSource(c.noeud, '/admin/api/prive/boutique/service/' + encodeURIComponent(w.config.service), maj);
   return c.noeud;
 }
 
@@ -1020,7 +1013,7 @@ function iconeConteneur(nom, service) {
 }
 
 function outilsServices(icone) {
-  return { lire: partage, cellule: celluleMetrique, formater: formatMesure, graphe: graphiqueStats, couleur: couleurStats, icone };
+  return { lire: (chemin) => lireSource(chemin), cellule: celluleMetrique, formater: formatMesure, graphe: graphiqueStats, couleur: couleurStats, icone };
 }
 function widgetMachines(w, it) {
   return carteMachines(w, it, outilsServices());
@@ -1077,9 +1070,9 @@ function blocDocker(w, it) {
 
   if (quatreMesures) afficherMesures();
 
-  async function maj() {
+  async function maj(lire) {
     try {
-      const d = await partage('/admin/api/prive/conteneurs', 4000);
+      const d = await lire();
       const c = d.elements.find((e) => e.nom === nom);
       dernieresMesures = { ...c, demo: d.demo };
       recu = true;
@@ -1092,8 +1085,8 @@ function blocDocker(w, it) {
       if (!recu && !avecService && !quatreMesures) { grille.classList.add('grille-indisponible'); grille.replaceChildren(el('p', { classe: 'equipement-message', texte: 'Indisponible' })); }
     }
   }
-  maj(); planifier(maj, 5_000);
-  return { grille, pastille, etat, mesures: () => dernieresMesures };
+  return { grille, pastille, etat, mesures: () => dernieresMesures,
+    suivre: (noeud) => surveillerSource(noeud, '/admin/api/prive/conteneurs', maj) };
 }
 
 // Imprimante HP en moyen et plus : ses deux cartouches (noire, trois couleurs) avec une jauge et le pourcentage restant
@@ -1147,9 +1140,9 @@ function conteneurWidget(w, it) {
       ? actionDetailConteneur(nomC, titreConteneur, { classe: 'conteneur-titre', titre, mesures: docker.mesures, formater: formatMesure })
       : titreConteneur), etat), docker?.grille, extra, docker?.pastille);
 
-  async function majService() {
+  async function majService(lire) {
     try {
-      const s = await partage('/admin/api/prive/service/' + encodeURIComponent(service), 4000);
+      const s = await lire();
       if (grandListe) {
         listeAPI.mettre(s.torrents || []);
         resumeAPI.textContent = '';
@@ -1176,7 +1169,8 @@ function conteneurWidget(w, it) {
     }
   }
 
-  if (extra) { majService(); planifier(majService, 5_000); }
+  docker?.suivre(noeud);
+  if (extra) surveillerSource(noeud, '/admin/api/prive/service/' + encodeURIComponent(service), majService);
   return noeud;
 }
 
@@ -1209,11 +1203,11 @@ function imprimanteWidget(w, it) {
       .map(([cle, v]) => el('div', {}, el('span', { texte: cle }), el('b', { texte: String(v) }))));
   };
   montrer();
-  async function actualiser() {
-    try { const d = await partage('/admin/api/prive/service/imprimante', 4000); montrer(d.valeurs); }
+  async function actualiser(lire) {
+    try { const d = await lire(); montrer(d.valeurs); }
     catch { etat.textContent = 'Lecture indisponible'; }
   }
-  void actualiser(); planifier(actualiser, 30_000);
+  surveillerSource(noeud, '/admin/api/prive/service/imprimante', actualiser);
   return noeud;
 }
 
@@ -1226,7 +1220,7 @@ function appareilWidget(w, it) {
   if (id === 'enedis') return carteEnedis(w.label || APPAREILS[id], it, { variante: w.config.variante });
   if (APPAREILS_MULTIMEDIAS.includes(id)) return carteAppareilMultimedia(w.label || APPAREILS[id], id, it,
     el('img', { classe: 'ctr-icone', src: '/assets/icons-v2/' + id + '.svg', alt: '', draggable: 'false' }),
-    () => partage('/admin/api/prive/service/' + id, 20_000));
+    '/admin/api/prive/service/' + id);
   if (id === 'imprimante') return imprimanteWidget(w, it);
   const pastille = el('i', { classe: 'badge-etat gris', role: 'img', 'aria-label': 'État inconnu' });
   // L'état s'écrit aussi en toutes lettres : une simple pastille n'était pas reconnaissable (audit du 25/11/2026).
@@ -1243,11 +1237,11 @@ function appareilWidget(w, it) {
     libelleEtat.textContent = detail;
     libelleEtat.title = detail;
   }
-  async function maj() {
-    try { const d = await partage('/admin/api/prive/appareil/' + id, 10_000); afficher(d.etat, d.ms); }
+  async function maj(lire) {
+    try { const d = await lire(); afficher(d.etat, d.ms); }
     catch { afficher('inconnu'); }
   }
-  maj(); planifier(maj, 15_000);
+  surveillerSource(noeud, '/admin/api/prive/appareil/' + id, maj);
   return noeud;
 }
 
@@ -1290,7 +1284,6 @@ function ligneTelechargement(t) {
 }
 
 const atelierMaison = () => globalThis.location?.pathname === ATELIER_MAISON;
-const lireEnergieWidget = () => atelierMaison() ? Promise.resolve(DEMO_ENERGIE) : partage('/admin/api/prive/maison/energie', 15_000);
 
 function consommationWidget(w) {
   const bouton = el('button', { type: 'button', classe: 'raccourci-maison', texte: w.label, 'data-onglet-maison': 'Énergie' });
@@ -1299,9 +1292,9 @@ function consommationWidget(w) {
   });
   const corps = el('div', { classe: 'consommation-mesures', role: 'status', texte: 'Chargement…' });
   const noeud = carte('prive-carte consommation', el('header', {}, el('h3', {}, iconeMono('activite'), bouton)), corps);
-  async function actualiser() {
+  async function actualiser(lire) {
     try {
-      const d = await lireEnergieWidget();
+      const d = await lire();
       const lampes = bilanEnergie(joursEnergie(d, 'jour', d.lampes.filter((l) => !l.prise)));
       const maison = d.maison ? bilanEnergie(joursEnergie(d, 'jour', [d.maison])) : null;
       const lignes = [
@@ -1311,7 +1304,8 @@ function consommationWidget(w) {
       corps.replaceChildren(...(lignes.length ? lignes : [el('small', { texte: 'Aucun relevé aujourd’hui' })]));
     } catch { corps.textContent = 'Consommation indisponible'; }
   }
-  void actualiser(); planifier(actualiser, 60_000);
+  if (atelierMaison()) void actualiser(() => DEMO_ENERGIE);
+  else surveillerSource(noeud, '/admin/api/prive/maison/energie', actualiser);
   return noeud;
 }
 
@@ -1406,13 +1400,13 @@ function lumieresWidget(w, it) {
   }
   prec.addEventListener('click', () => { page = Math.max(0, page - 1); dessiner(); });
   suiv.addEventListener('click', () => { page += 1; dessiner(); });
-  function maj() {
+  function maj(lire = () => lireSource('/admin/api/prive/lumieres')) {
     if (lecture) return lecture;
     const avant = revision;
     const occupees = new Set([...tuiles].filter(([, t]) => t.file.enCours()).map(([id]) => id));
     lecture = (async () => {
       const d = atelierMaison() ? { demo: true, elements: LUMIERES_ATELIER }
-        : await jsonGet('/admin/api/prive/lumieres');
+        : await lire();
       toutes = d.elements.filter((l) => l.id && !l.groupe).sort((x, y) => String(x.piece || '').localeCompare(String(y.piece || ''), 'fr') || String(x.nom).localeCompare(String(y.nom), 'fr') || String(x.id).localeCompare(String(y.id)));
       demo = Boolean(d.demo);
       for (const lampe of toutes) {
@@ -1447,8 +1441,8 @@ function lumieresWidget(w, it) {
     });
     return lecture;
   }
-  maj();
-  if (!atelierMaison()) planifier(maj, 10_000);
+  if (atelierMaison()) void maj();
+  else surveillerSource(noeud, '/admin/api/prive/lumieres', maj);
   return noeud;
 }
 
@@ -1753,13 +1747,16 @@ export function cameraWidget(w, { rafraichir = true, w: largeur, h: hauteur, ape
       el('div', { classe: 'camera-voile' }, el('small', { texte: largeur === 2 ? 'Aperçu flouté' : 'Aperçu masqué · ouvrir le direct' }))), etat);
   noeud.setAttribute('role', 'button'); noeud.setAttribute('tabindex', '0'); noeud.setAttribute('aria-label', (w.label || 'Caméra') + ' : ouvrir le direct');
   let derniereImage = null;   // dernière image reçue (adresse objet) : la fenêtre du direct s'ouvre tout de suite avec elle
-  const actualiserApercu = async () => {
+  const chargerImage = async () => {
+    const r = await fetch(chemin, { credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(8_000) });
+    if (!r.ok) throw new Error('Caméra indisponible');
+    return r.blob();
+  };
+  const actualiserApercu = async (lire) => {
     if (signal?.aborted || document.hidden || (!signal && dialogueCamera?.open)) return;
     try {
-      const r = await fetch(chemin + '?t=' + Date.now(), { credentials: 'same-origin', cache: 'no-store', signal });
-      if (!r.ok) { if (etat) etat.textContent = 'Caméra indisponible'; return; }
+      const octets = await lire();
       if (etat) etat.textContent = 'Caméra disponible';
-      const octets = await r.blob();
       if (signal?.aborted) return;
       const url = URL.createObjectURL(octets);
       if (apercu) {
@@ -1772,12 +1769,15 @@ export function cameraWidget(w, { rafraichir = true, w: largeur, h: hauteur, ape
       const ancienne = derniereImage; derniereImage = url; image.src = url; if (ancienne) URL.revokeObjectURL(ancienne);
     } catch { if (etat) etat.textContent = 'Caméra indisponible'; }
   };
-  signal?.addEventListener('abort', () => {
+  const libererApercu = () => {
     if (derniereImage) URL.revokeObjectURL(derniereImage);
     derniereImage = null;
     image.removeAttribute('src');
-  }, { once: true });
-  actualiserApercu(); if (rafraichir) planifier(actualiserApercu, 15_000);
+  };
+  if (signal) signal.addEventListener('abort', libererApercu, { once: true });
+  else if (rafraichir && !apercu) auNettoyage(libererApercu);
+  if (rafraichir && !apercu) surveillerSource(noeud, chemin, actualiserApercu, { charger: chargerImage });
+  else void actualiserApercu(() => lireSource(chemin, chargerImage));
   function ouvrirDirect() {
     fermerFenetreReduite('camera');
     fermerDirectCamera();

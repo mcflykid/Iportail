@@ -1,3 +1,5 @@
+import { cadenceService } from '../../web/public/cadences-sources.js';
+import { cacheSource } from '../sources/commun.js';
 import { join } from 'node:path';
 import { ACCES } from './acces.js';
 import { SERVICES_PRIVES } from '../disposition.js';
@@ -184,14 +186,12 @@ export function creerBoutique({ dossier, coffre, acces, privees, journal = () =>
     }
     const version = coffre.version();
     let e = cache.get(id);
-    if (e?.version !== version || e.fin < Date.now()) {
-      e = { version, fin: Date.now() + 5_000,
-        valeur: moteur.lire(id, { adresse: cfg.url, acces: cfg }).then(presenter).catch((e) => {
-          cache.delete(id); throw e;
-        }) };
+    if (e?.version !== version) {
+      e = { version, lire: cacheSource(() => moteur.lire(id, { adresse: cfg.url, acces: cfg }).then(presenter),
+        null, { duree: cadenceService(id), erreurPublique: (erreur) => erreur }) };
       cache.set(id, e);
     }
-    try { return await e.valeur; }
+    try { return await e.lire(); }
     catch (panne) {
       if (SERVICES_PRIVES.includes(id)) {
         const secours = await privees.lire('service', id).catch(() => null);

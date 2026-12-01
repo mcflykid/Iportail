@@ -1,7 +1,8 @@
+import { CADENCES } from '../web/public/cadences-sources.js';
 // Météo Open-Meteo : adresse FIXE (aucune valeur venant du visiteur), cache, délai court, pas de redirection.
 const BASE = 'https://api.open-meteo.com/v1/meteofrance';
-const TTL_OK_MS = 10 * 60 * 1000;
-const TTL_ERREUR_MS = 30 * 1000;
+const TTL_OK_MS = CADENCES.meteo;
+const TTL_ERREUR_MS = CADENCES.vigilance;
 const MAX_OCTETS = 96 * 1024;
 // Âge maximal d'un relevé resservi pendant une panne d'Open-Meteo : au-delà, on ne renvoie plus rien (la route répond 503)
 // plutôt qu'une météo ancienne présentée comme actuelle (même règle que les instantanés : jamais de données périmées).
@@ -21,6 +22,7 @@ export function creerMeteo({ lireDisposition, appeler = fetch, journal = console
   // `releve` = date du dernier succès : elle seule dit si la valeur gardée est encore assez récente.
   let cache = { cle: '', expire: 0, valeur: null, releve: 0 };
   let enCours = null;
+  let prochainJournal = -Infinity;
 
   // La position vient de la disposition validée (nombres bornés), jamais de la requête.
   function position() {
@@ -95,12 +97,15 @@ export function creerMeteo({ lireDisposition, appeler = fetch, journal = console
       if (enCours) return enCours;                       // une seule requête sortante à la fois
       enCours = chercher(p)
         .then((v) => { const maintenant = horloge(); cache = { cle, expire: maintenant + TTL_OK_MS, valeur: v, releve: maintenant }; return v; })
-        .catch((e) => {
-          journal('[meteo] échec : ' + e.message);
+        .catch(() => {
+          if (horloge() >= prochainJournal) {
+            prochainJournal = horloge() + CADENCES.meteo;
+            journal('[meteo] Prévisions indisponibles.');
+          }
           // Pendant une panne courte, on resert le dernier relevé ; passé AGE_MAX_MS après ce relevé, plus rien.
           const maintenant = horloge();
           const garde = cache.cle === cle && cache.valeur !== null && maintenant - cache.releve <= AGE_MAX_MS;
-          cache = garde ? { ...cache, expire: maintenant + TTL_ERREUR_MS } : { cle, expire: maintenant + TTL_ERREUR_MS, valeur: null, releve: 0 };
+          cache = garde ? { ...cache, expire: maintenant + TTL_OK_MS } : { cle, expire: maintenant + TTL_OK_MS, valeur: null, releve: 0 };
           return cache.valeur;
         })
         .finally(() => { enCours = null; });
@@ -115,7 +120,7 @@ const FLUX_METEOALARM = 'https://feeds.meteoalarm.org/feeds/meteoalarm-legacy-at
 const PHENOMENES = ['Vent', 'Pluie-inondation', 'Orages', 'Crues', 'Neige-verglas',
   'Canicule', 'Grand froid', 'Avalanches', 'Vagues-submersion'];
 const NIVEAUX = ['vert', 'jaune', 'orange', 'rouge'];
-export const PAS_VIGILANCE = 300_000;
+export const PAS_VIGILANCE = CADENCES.vigilance;
 export const VIGILANCE_DEFAUT = Object.freeze({ departement: '75', zone: 'Paris', nuts: Object.freeze(['FR101']) });
 
 export function configurerVigilance({ departement, zone, nuts } = {}) {

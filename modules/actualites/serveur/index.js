@@ -1,3 +1,4 @@
+import { CADENCES } from '../../../web/public/cadences-sources.js';
 import { randomUUID } from 'node:crypto';
 import { decouvrirFlux } from './decouverte.js';
 import { exporterOpml, lireDocumentFlux } from './formats.js';
@@ -9,7 +10,7 @@ export { exporterOpml, importerOpml, lireFlux } from './formats.js';
 export { telechargerFlux } from './reseau.js';
 export { decouvrirFlux } from './decouverte.js';
 
-const INTERVALLE = 30 * 60_000;
+const INTERVALLE = CADENCES.fluxActualites;
 const PAGE = 30;
 
 export function creerMoteur({ dossier, horloge = Date.now, telecharger = telechargerFlux, decouvrir = decouvrirFlux, resoudre, telechargerImage = telechargerMiniature, telechargerLogo = telechargerLogoParDefaut, telechargerPage = telechargerPageArticle, journal = () => {} }) {

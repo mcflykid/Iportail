@@ -17,11 +17,15 @@ test('deux aperçus simultanés partagent la même lecture de la caméra', async
   assert.equal(appels, 1);
 });
 
-test('un aperçu caméra peut être relancé après un échec amont', async () => {
+test('un aperçu caméra attend le minimum avant un nouvel essai après échec', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 0 });
   let appels = 0;
   const lire = creerCamera({ CAMERA_CHAMBRE_URL: 'http://camera.invalid' }, async () =>
     ++appels === 1 ? new Response(null, { status: 503 }) : new Response('jpeg de test', { headers: { 'Content-Type': 'image/jpeg' } }));
   await assert.rejects(lire);
+  await assert.rejects(lire);
+  assert.equal(appels, 1);
+  t.mock.timers.tick(15_000);
   assert.equal((await lire()).toString(), 'jpeg de test');
 });
 

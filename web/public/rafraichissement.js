@@ -1,0 +1,185 @@
+import { auNettoyage, el, jsonGet } from './dom.js';
+import { CADENCES, minimumSource } from './cadences-sources.js';
+
+const RYTHMES = [5, 10, 30, 60];
+const CLE = 'iportail-rythme-widgets';
+export function normaliserRythme(valeur) {
+  const secondes = Number(valeur);
+  return RYTHMES.includes(secondes) ? secondes : CADENCES.rapide / 1000;
+}
+
+export function creerOrdonnanceur({ maintenant = () => performance.now(), reveiller, minimum = minimumSource } = {}) {
+  const sources = new Map();
+  let visible = true, rythme = CADENCES.rapide, eco = false;
+  const actifs = (source) => [...source.abonnes].filter((a) => visible && a.visible && !a.occupe);
+  const delai = (source) => Math.max(source.minimum, rythme, eco ? 30_000 : 0,
+    Math.min(...actifs(source).map((a) => a.intervalle)));
+  const prochaineLecture = (source) => {
+    const base = delai(source);
+    return source.mesure + Math.max(base, Math.min(900_000, base * (2 ** source.echecs)), source.attente);
+  };
+  const reveil = () => {
+    let prochaine = Infinity;
+    for (const source of sources.values()) {
+      if (source.enCours) continue;
+      for (const a of actifs(source)) {
+        const date = a.reprise && source.echecs === 0
+          ? maintenant() : prochaineLecture(source);
+        prochaine = Math.min(prochaine, date);
+      }
+    }
+    reveiller(prochaine - maintenant());
+  };
+  function sourcePour(cle, charger) {
+    if (!sources.has(cle)) sources.set(cle, {
+      charger, minimum: minimum(cle), abonnes: new Set(), mesure: -Infinity, echecs: 0, attente: 0,
+    });
+    return sources.get(cle);
+  }
+  function lancer(source) {
+    if (source.enCours) return source.enCours;
+    const lecture = Promise.resolve().then(source.charger);
+    source.enCours = lecture.then(
+      (valeur) => { source.reponse = Promise.resolve(valeur); source.echecs = 0; source.attente = 0; },
+      (erreur) => {
+        source.reponse = Promise.reject(erreur);
+        source.reponse.catch(() => {});
+        source.echecs = Math.min(5, source.echecs + 1);
+        source.attente = Number.isFinite(erreur?.reessaiMs) ? erreur.reessaiMs : 0;
+      },
+    ).finally(() => { source.mesure = maintenant(); source.enCours = null; reveil(); });
+    return source.enCours;
+  }
+  function livrer(a, source) {
+    a.reprise = false;
+    a.occupe = true;
+    return Promise.resolve().then(() => a.recevoir(source.reponse)).catch(() => {})
+      .finally(() => { a.occupe = false; reveil(); });
+  }
+  return {
+    abonner(cle, charger, recevoir, intervalle = 0) {
+      const source = sourcePour(cle, charger);
+      const a = { recevoir, intervalle, visible: false, reprise: true, occupe: false };
+      source.abonnes.add(a);
+      return {
+        visible(etat) { if (etat && !a.visible) a.reprise = true; a.visible = etat; reveil(); },
+        arreter() { a.visible = false; source.abonnes.delete(a); reveil(); },
+      };
+    },
+    ongletVisible(etat) {
+      visible = etat;
+      if (etat) for (const source of sources.values()) for (const a of source.abonnes) a.reprise = true;
+      reveil();
+    },
+    viderPrive() {
+      for (const [cle, source] of sources) {
+        if (!cle.startsWith('/admin/')) continue;
+        source.abonnes.clear();
+        sources.delete(cle);
+      }
+      reveil();
+    },
+    regler(secondes, reduire = false) { rythme = normaliserRythme(secondes) * 1000; eco = reduire; reveil(); },
+    async lire(cle, charger) {
+      const source = sourcePour(cle, charger);
+      if (maintenant() >= source.mesure + Math.max(source.minimum * (2 ** source.echecs), source.attente)) await lancer(source);
+      return source.reponse;
+    },
+    async verifier() {
+      const taches = [];
+      for (const source of sources.values()) {
+        const abonnes = actifs(source);
+        if (!abonnes.length || source.enCours) continue;
+        const t = maintenant();
+        if (t >= prochaineLecture(source) ||
+          (source.echecs === 0 && t >= source.mesure + source.minimum && abonnes.some((a) => a.reprise))) {
+          taches.push(lancer(source).then(() => Promise.all(actifs(source).map((a) => livrer(a, source)))));
+        } else if (source.echecs === 0) {
+          for (const a of abonnes.filter((a) => a.reprise)) taches.push(livrer(a, source));
+        }
+      }
+      reveil();
+      await Promise.all(taches);
+    },
+  };
+}
+
+let ordonnanceur, observateur, choix, minuteur;
+const observations = new WeakMap();
+
+function lireRythme() {
+  try { return normaliserRythme(localStorage.getItem(CLE)); } catch { return normaliserRythme(); }
+}
+
+function commun() {
+  if (ordonnanceur) return ordonnanceur;
+  const reduction = globalThis.matchMedia?.('(prefers-reduced-data: reduce)');
+  const connexion = globalThis.navigator?.connection;
+  const appliquer = () => ordonnanceur.regler(choix, reduction?.matches || connexion?.saveData);
+  ordonnanceur = creerOrdonnanceur({ reveiller: (delai) => {
+    clearTimeout(minuteur);
+    if (Number.isFinite(delai)) {
+      minuteur = setTimeout(() => ordonnanceur.verifier(), Math.min(2_147_483_647, Math.max(0, delai)));
+      minuteur?.unref?.();
+    }
+  } });
+  choix = lireRythme();
+  appliquer();
+  ordonnanceur.ongletVisible(!document.hidden);
+  document.addEventListener?.('visibilitychange', () => ordonnanceur.ongletVisible(!document.hidden));
+  globalThis.addEventListener?.('storage', (event) => {
+    if (event.key === CLE || event.key === null) { choix = lireRythme(); appliquer(); }
+  });
+  reduction?.addEventListener?.('change', appliquer);
+  connexion?.addEventListener?.('change', appliquer);
+  if (typeof IntersectionObserver === 'function') {
+    observateur = new IntersectionObserver((entrees) => {
+      for (const { target, isIntersecting, intersectionRatio } of entrees) {
+        for (const abonne of observations.get(target) ?? []) abonne.visible(isIntersecting && intersectionRatio > 0);
+      }
+    }, { threshold: [0, 0.001] });
+  }
+  return ordonnanceur;
+}
+
+const json = (chemin) => jsonGet(chemin, { signal: AbortSignal.timeout(30_000) });
+export function lireSource(chemin, charger = () => json(chemin)) {
+  return commun().lire(chemin, charger);
+}
+
+export function viderSourcesPrivees() { ordonnanceur?.viderPrive(); }
+
+export function surveillerSource(noeud, chemin, actualiser, {
+  charger = () => json(chemin), global = false, gererCycle = true, intervalle = 0,
+} = {}) {
+  const abonne = commun().abonner(chemin, charger, (lecture) => {
+    if (global || noeud.isConnected !== false) return actualiser(() => lecture);
+  }, intervalle);
+  const arreter = () => {
+    abonne.arreter();
+    const abonnes = observations.get(noeud);
+    if (abonnes?.delete(abonne) && !abonnes.size) {
+      observateur.unobserve(noeud);
+      observations.delete(noeud);
+    }
+  };
+  if (!global && gererCycle) auNettoyage(arreter);
+  if (observateur && !global) {
+    if (!observations.has(noeud)) { observations.set(noeud, new Set()); observateur.observe(noeud); }
+    observations.get(noeud).add(abonne);
+  } else abonne.visible(true);
+  return arreter;
+}
+
+export function choixRythmeWidgets() {
+  commun();
+  const select = el('select', { 'aria-label': 'Rythme d’actualisation des widgets' },
+    RYTHMES.map((secondes) => el('option', { value: secondes, texte: `${secondes} s` })));
+  select.value = String(choix);
+  select.addEventListener('change', () => {
+    choix = normaliserRythme(select.value);
+    try { localStorage.setItem(CLE, String(choix)); } catch { /* La préférence reste active dans cet onglet. */ }
+    ordonnanceur.regler(choix, globalThis.matchMedia?.('(prefers-reduced-data: reduce)')?.matches || globalThis.navigator?.connection?.saveData);
+  });
+  return select;
+}

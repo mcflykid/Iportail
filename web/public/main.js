@@ -1,3 +1,4 @@
+import { surveillerSource, viderSourcesPrivees } from './rafraichissement.js';
 import { APPS_SOURCES } from './apps-sources-modele.js';
 import { fenetresDeLApp, fermerFenetreReduite, fermerFenetresPrivees, restaurerFenetre } from './fenetres.js';
 import { directionPage } from './navigation-clavier.js';
@@ -12,10 +13,18 @@ import { actualiserPastilles } from './pastilles-appareils.js';
 import { actionsContextuelles, installerMenuContextuel, ouvertureContextuelle } from './menu-contextuel.js';
 import { etat, demanderConnexion, api, setCsrf, lireCsrf } from './connexion.js';
 import { definirModules, moduleDisponible, avecEquipementsNatifs, redirigerReseauHistorique } from './modules-apps.js';
-async function actualiserPastilleActualites(autorise) {
-  if (moduleDisponible('actualites')) {
-    try { await (await import('/app/modules/actualites/actualites.js')).actualiserPastilleActualites(autorise); } catch { /* pastille facultative */ }
-  }
+let arreterPastilleActualites;
+function suivrePastilleActualites(autorise) {
+  const active = autorise() && moduleDisponible('actualites') && document.querySelector('[data-systeme="actualites"]');
+  arreterPastilleActualites?.();
+  arreterPastilleActualites = undefined;
+  if (!active) return;
+  arreterPastilleActualites = surveillerSource(document.body, '/admin/api/prive/actualites/compteur', async (lire) => {
+    try {
+      const module = await import('/app/modules/actualites/actualites.js');
+      await module.actualiserPastilleActualites(autorise, lire);
+    } catch { /* La pastille est facultative. */ }
+  }, { global: true });
 }
 import { definirRegion, formaterHeure, fuseauReglages, localeReglages } from './region.js';
 import { installerCentreControle } from './centre-controle.js';
@@ -81,10 +90,11 @@ function dispositionVisible() {
   return redirigerReseauHistorique(autoriseAppPrivee() ? avecEquipementsNatifs(disposition) : disposition);
 }
 function afficher() {
-  rendre(dispositionVisible(), { privees, session: deverrouille }); majCadenas();
+  majCadenas();
+  rendre(dispositionVisible(), { privees, session: deverrouille });
   actualiserPastilles(deverrouille, disposition.reglages.pastillesAppareils);
   actualiserCentre();
-  void actualiserPastilleActualites(autoriseAppPrivee);
+  suivrePastilleActualites(autoriseAppPrivee);
 }
 // Cadenas en haut à droite : visible seulement quand la session est ouverte ; il déverrouille la modification (taille, déplacement).
 // En modification, le CSS fait s'effacer le cadenas en fondu pendant que la pastille « Terminer » prend sa place.
@@ -146,6 +156,7 @@ async function reprendreSession(e, { restaurerPrivees = false } = {}) {
 
 async function reverrouiller(message, retourReglages = false) {
   verrouillageEnCours = true;
+  viderSourcesPrivees();
   deverrouille = false;
   privees = false;
   nomAdministrateur = null;
@@ -357,7 +368,6 @@ async function demarrer() {
     },
   });
   majStatut(); setInterval(majStatut, 15000);
-  setInterval(() => { if (!document.hidden && autoriseAppPrivee()) void actualiserPastilleActualites(autoriseAppPrivee); }, 120_000);
   suivreDefilement($('pages'), () => { majPoints(); });
   addEventListener('click', (e) => {
     const bouton = e.target.closest?.('[data-ouvrir-calendrier], [data-systeme="calendrier"]');
