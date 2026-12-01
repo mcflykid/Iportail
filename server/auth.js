@@ -3,7 +3,7 @@
 // codes de secours à usage unique, sessions courtes, journal des accès.
 import { scrypt, randomBytes, randomInt, createHmac, createHash } from 'node:crypto';
 import { promisify } from 'node:util';
-import { readFileSync, writeFileSync, renameSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, renameSync, existsSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { egalSansFuite } from './securite.js';
 
@@ -64,7 +64,7 @@ function codesSecours() {
 
 const DUREE_CODE_MS = 15 * 60 * 1000;               // durée de vie du code d'installation
 
-export function creerAuth({ dossierDonnees, journal = console.log, exiger2fa = true, secure = false }) {
+export function creerAuth({ dossierDonnees, journal = console.log, exiger2fa = true, secure = false, codeDansFichier = false }) {
   const fichier = join(dossierDonnees, 'auth.json');
   let compte = existsSync(fichier) ? JSON.parse(readFileSync(fichier, 'utf8')) : null;
   // Sessions conservées sur disque (empreintes SHA-256 des jetons, jamais les jetons) : un redémarrage ou une mise à jour du
@@ -95,19 +95,38 @@ export function creerAuth({ dossierDonnees, journal = console.log, exiger2fa = t
     writeFileSync(tmp, JSON.stringify(compte), { mode: 0o600 });
     renameSync(tmp, fichier);
   }
+  const fichierCode = join(dossierDonnees, 'code-installation');
+  function retirerFichierCode() {
+    try { unlinkSync(fichierCode); }
+    catch (erreur) {
+      if (erreur.code !== 'ENOENT') journal('[admin] Retirez le fichier code-installation du dossier de données.');
+    }
+  }
+
   function nouveauCode() {
     const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
     const c = Array.from({ length: 8 }, () => alphabet[randomInt(alphabet.length)]).join('');
     codeInstallation = c.slice(0, 4) + '-' + c.slice(4);
     codeExpire = Date.now() + DUREE_CODE_MS;
-    journal(`[admin] Installation non terminée. Code d'installation (valable 15 minutes) : ${codeInstallation}`);
+    if (codeDansFichier) {
+      const temporaire = fichierCode + '.' + randomBytes(12).toString('hex');
+      try {
+        writeFileSync(temporaire, codeInstallation + '\n', { mode: 0o600, flag: 'wx' });
+        renameSync(temporaire, fichierCode);
+      } catch {
+        try { unlinkSync(temporaire); } catch { /* fichier temporaire absent */ }
+        throw new Error('Impossible de créer le fichier privé code-installation.');
+      }
+      journal('[admin] Ouvrez /admin/ et lisez le fichier code-installation du dossier de données (15 minutes).');
+    } else journal(`[admin] Installation non terminée. Code d'installation (valable 15 minutes) : ${codeInstallation}`);
   }
   if (!complet()) nouveauCode();
+  else if (codeDansFichier) retirerFichierCode();
 
   const purger = () => { const t = Date.now(); for (const [k, s] of sessions) if (t > s.expire || t - s.dernier > INACTIVITE_MS) sessions.delete(k); };
   const codeValide = (c) => {
     if (!codeInstallation) return false;
-    if (Date.now() > codeExpire) { nouveauCode(); return false; }          // code périmé : un nouveau est écrit dans le journal
+    if (Date.now() > codeExpire) { nouveauCode(); return false; }          // la prochaine tentative utilise le nouveau code
     return egalSansFuite(String(c || '').toUpperCase().trim(), codeInstallation);
   };
 
@@ -136,6 +155,7 @@ export function creerAuth({ dossierDonnees, journal = console.log, exiger2fa = t
         totp = { secret, uri: `otpauth://totp/Serveur:${nomUtilisateur}?secret=${secret}&issuer=Serveur&algorithm=SHA1&digits=6&period=30` };
       } else { codeInstallation = null; installation = null; journal('[admin] Mot de passe défini (sans double authentification : essai local).'); }
       sauver();
+      if (!exiger2fa && codeDansFichier) retirerFichierCode();
       return { ok: true, totp };
     },
 
@@ -148,6 +168,7 @@ export function creerAuth({ dossierDonnees, journal = console.log, exiger2fa = t
       const secours = codesSecours();
       compte.totp = { ...compte.totp, actif: true, dernierPas: pas, secours: secours.map(empreinte) };
       sauver(); codeInstallation = null; installation = null;
+      if (codeDansFichier) retirerFichierCode();
       journal('[admin] Installation terminée (mot de passe + double authentification).');
       return { ok: true, secours };
     },

@@ -29,6 +29,8 @@ modules/*/docs/
 # Exclusions également appliquées aux sous-répertoires inclus.
 .git
 data/runtime
+**/code-installation
+**/code-installation.*
 test
 docs
 *.md

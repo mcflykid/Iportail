@@ -144,6 +144,12 @@ export function creerApplication(opts = {}) {
   // Les routes d’authentification transmettent leur résultat au centre privé.
   const alerter = (quoi, ip) => supervision?.notifierConnexion(quoi, ip);
   const cookieSecurise = env.COOKIE_SECURE === '1';
+  const hotesAdmin = (env.HOTES_ADMIN || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+  const relaisAdminRequis = role !== 'public' && env.ADMIN_PROXY_AUTORISES !== undefined;
+  const relaisAdmin = listeAutorisee(env.ADMIN_PROXY_AUTORISES);
+  if (relaisAdminRequis && (!relaisAdmin.size || !hotesAdmin.length || !cookieSecurise || env.EXIGER_2FA === '0')) {
+    throw new Error('Le relais administratif exige des pairs et des hôtes explicites, le cookie Secure et la double authentification.');
+  }
   const signeProduction = env.NODE_ENV === 'production' || env.COOKIE_SECURE === '1' || env.TRUST_PROXY === '1' || roleDemande === 'public';
   // L’image de production refuse les deux modes sans mot de passe, même sans signal émis par un proxy.
   const sansAuth = env.AUTH_DESACTIVEE === '1';
@@ -175,7 +181,10 @@ export function creerApplication(opts = {}) {
   // Sans liste d'adresses de confiance (comportement voulu, testé), l'adresse transmise est ignorée : à corriger en production, sinon 5 échecs de n'importe qui bloquent aussi le propriétaire.
   if (proxyFiable && autorises.size === 0) journal('[admin] ATTENTION : TRUST_PROXY=1 sans PROXY_AUTORISES : l’adresse transmise par le tunnel est ignorée (renseignez PROXY_AUTORISES, sinon les échecs de connexion d’Internet bloquent aussi le propriétaire).');
   configurerHsts(cookieSecurise);
-  const auth = role === 'public' ? null : creerAuth({ dossierDonnees, journal, exiger2fa: env.EXIGER_2FA !== '0', secure: cookieSecurise });
+  const production = env.NODE_ENV === 'production';
+  const codeDansFichier = production || !opts.journal;
+  const auth = role === 'public' ? null : creerAuth({ dossierDonnees, journal,
+    exiger2fa: production || env.EXIGER_2FA !== '0', secure: cookieSecurise, codeDansFichier });
   const meteo = creerMeteo({ lireDisposition: () => stockage.lire(), appeler: opts.appelerHttp || fetch, journal });
   const vigilance = role === 'public' ? null : creerVigilance({ cle: env.METEO_FRANCE_VIGILANCE_API_KEY, jeton: env.METEO_FRANCE_VIGILANCE_TOKEN,
     departement: env.VIGILANCE_DEPARTEMENT, zone: env.VIGILANCE_ZONE, nuts: env.VIGILANCE_NUTS,
@@ -276,7 +285,10 @@ export function creerApplication(opts = {}) {
   const limiteurBoutique = creerLimiteur({ max: 20, fenetreMs: 60_000 });
   // App Fichiers (remplace FileBrowser) : un seul dossier racine, administration seulement.
   let partages = null;      // créé juste après : un renommage ou une suppression dans Fichiers met à jour les liens de partage
-  const fichiers = modules.get('fichiers')?.creerFichiers?.({ racine: env.FICHIERS_RACINE, dossierDonnees, journal, surChemin: (a, n) => partages?.suivre(a, n), limiteEnvoi: Number(env.FICHIERS_ENVOI_MAX) || undefined });
+  const fichiers = modules.get('fichiers')?.creerFichiers?.({ racine: env.FICHIERS_RACINE, dossierDonnees, journal, surChemin: (a, n) => partages?.suivre(a, n), limiteEnvoi: Number(env.FICHIERS_ENVOI_MAX) || undefined,
+    quotaOctets: env.FICHIERS_QUOTA_OCTETS === undefined ? undefined : Number(env.FICHIERS_QUOTA_OCTETS),
+    reserveOctets: env.FICHIERS_RESERVE_OCTETS === undefined ? undefined : Number(env.FICHIERS_RESERVE_OCTETS),
+  });
   const limiteurFichiers = creerLimiteur({ max: 120, fenetreMs: 60_000 });
   partages = fichiers ? modules.get('fichiers').creerPartages({ dossierDonnees, fichiers, journal }) : null;
   // Adresse publique du portail (pour afficher le lien complet à envoyer). Facultatif ; jamais utilisée pour appeler quoi que ce soit.
@@ -346,7 +358,6 @@ export function creerApplication(opts = {}) {
     lireSources: () => privees.lireTopologieNatif?.(), reglages: () => stockage.lire().reglages, noterDiscord,
     horloge: opts.horlogeSupervision, journal,
   });
-  const hotesAdmin = (env.HOTES_ADMIN || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
   const annoncesLan = auth && (opts.annoncesLan || creerEcouteAnnonces());
   const connexions = auth && creerJournalConnexions(join(dossierDonnees, 'journal-connexions.sqlite'));
   const noterConnexion = (type, req, authentifie = false, entree = '', methode = '') => connexions?.noter(
@@ -714,6 +725,7 @@ export function creerApplication(opts = {}) {
       return repondreJson(res, 200, { modules: modulesAccessibles(sessionReelle) }, { 'Cache-Control': 'no-store' });
     }
     if (chemin === '/admin/api/installer' && req.method === 'POST') {
+      if (production && !req.headers.origin) return repondreErreur(res, 403);
       if (!limiteurConnexion.verifier('i:' + ip).ok) return repondreErreur(res, 429);
       const c = await lireJson(req, 4096);
       const r = await surCalcul(res, () => auth.installer(c?.code, c?.motDePasse, c?.utilisateur));
@@ -722,6 +734,7 @@ export function creerApplication(opts = {}) {
       return repondreJson(res, 200, { ok: true, totp: r.totp });
     }
     if (chemin === '/admin/api/installer/confirmer' && req.method === 'POST') {
+      if (production && !req.headers.origin) return repondreErreur(res, 403);
       if (!limiteurConnexion.verifier('i:' + ip).ok) return repondreErreur(res, 429);
       const c = await lireJson(req, 4096);
       const r = await auth.confirmerInstallation(c?.code, c?.codeTotp);
@@ -1235,7 +1248,7 @@ export function creerApplication(opts = {}) {
         return repondreErreur(res, 405);
       } catch (e) {
         if (res.headersSent) return res.destroy();
-        const statut = [400, 404, 409, 413, 416].includes(e?.statut) ? e.statut : 503;
+        const statut = [400, 404, 409, 413, 416, 429, 507].includes(e?.statut) ? e.statut : 503;
         return repondreErreur(res, statut, statut === 503 ? 'Service indisponible.' : e.message);
       }
     }
@@ -1463,6 +1476,11 @@ export function creerApplication(opts = {}) {
     return async (req, res) => {
       try {
         if (admin && hotesAdmin.length && !hotesAdmin.includes((req.headers.host || '').toLowerCase())) return repondreErreur(res, 403);
+        if (admin && relaisAdminRequis) {
+          const pair = String(req.socket.remoteAddress || '').toLowerCase().replace(/^::ffff:/, '');
+          const sondeLocale = req.method === 'GET' && req.url === '/health' && boucleLocale(pair);
+          if (!sondeLocale && !relaisAdmin.has(pair)) return repondreErreur(res, 403);
+        }
         // Une cible HTTP invalide reçoit une erreur client bornée.
         let url;
         try { url = new URL(req.url, 'http://x'); }

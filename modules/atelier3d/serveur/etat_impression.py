@@ -34,6 +34,7 @@ PHASES_MQTT = {
     ("stop", "stoped"): "arretee",
 }
 TERMINAUX = {"terminee", "arretee"}
+PHASES_ACTIVES = (set(PHASES_HTTP.values()) | set(PHASES_MQTT.values())) - TERMINAUX - {"en_pause"}
 
 
 class EtatImpression:
@@ -49,8 +50,12 @@ class EtatImpression:
             return statut
         # Le catalogue ne fournit pas de projet. Un relevé partiel ne doit
         # effacer ni la phase détaillée ni l’association MQTT existante.
+        if projet is None and self.projet is not None:
+            if statut != "en_pause":
+                return None
+            projet = self.projet
         if projet is None:
-            return statut if self.projet is None else None
+            return statut
         if projet != self.projet:
             self.projet = projet
             self.phase_mqtt = None
