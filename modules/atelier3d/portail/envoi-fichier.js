@@ -10,17 +10,35 @@ const MESSAGES = {
   incertain: 'Résultat incertain. Vérifiez le dossier Racine avant tout nouvel envoi.',
 };
 
-export function creerEnvoiFichier(autorise, actualiser) {
+export function creerEnvoiFichier(autorise, actualiser, preparerLancement) {
   const fichier = el('input', { type: 'file', accept: '.gcode', required: true });
   const bouton = el('button', { type: 'submit', texte: 'Envoyer au Cloud' });
+  const preparer = el('button', { type: 'submit', texte: 'Envoyer et préparer l’impression',
+    'aria-haspopup': 'dialog', hidden: true });
+  const annuler = el('button', { type: 'button', texte: 'Annuler la préparation', hidden: true });
+  const titre = el('summary', { texte: 'Envoyer un fichier' });
   const statut = el('p', { role: 'status' });
   const envoi = el('progress', { 'aria-label': 'Envoi vers le Cloud', hidden: true });
   const form = el('form', { 'aria-label': 'Envoyer un fichier Cloud' },
     el('label', {}, 'Fichier G-code', fichier),
-    el('p', { texte: 'Dépôt dans le dossier Racine, jusqu’à 100 Mio.' }), bouton);
+    el('p', { texte: 'Dépôt dans le dossier Racine, jusqu’à 100 Mio.' }),
+    el('div', { classe: 'atelier3d-actions' }, bouton, preparer, annuler));
   const element = el('details', { classe: 'atelier3d-carte atelier3d-envoi-cloud', hidden: true },
-    el('summary', { texte: 'Envoyer un fichier' }), form, envoi, statut);
+    titre, form, envoi, statut);
   let enCours = false;
+  let imprimante = null;
+  let preparation = null;
+
+  function annulerPreparation() {
+    if (!preparation) return;
+    statut.textContent = preparation.indexe ? 'Fichier ajouté au Cloud. Préparation annulée.'
+      : 'Préparation annulée. Le dépôt peut se terminer dans Racine.';
+    preparation = null;
+    if (document.activeElement === annuler) titre.focus({ preventScroll: true });
+    annuler.hidden = true;
+  }
+  annuler.addEventListener('click', annulerPreparation);
+  element.addEventListener('toggle', () => { if (!element.open) annulerPreparation(); });
 
   form.addEventListener('submit', async evenement => {
     evenement.preventDefault();
@@ -32,8 +50,15 @@ export function creerEnvoiFichier(autorise, actualiser) {
       fichier.focus();
       return;
     }
+    const combiner = evenement.submitter === preparer;
+    if (combiner && !imprimante) return;
+    const intention = combiner ? { imprimante, indexe: false } : null;
+    const active = () => preparation === intention && element.open && !element.hidden && autorise();
+    preparation = intention;
+    annuler.hidden = !intention;
     enCours = fichier.disabled = true;
     bouton.setAttribute('aria-disabled', 'true');
+    preparer.setAttribute('aria-disabled', 'true');
     envoi.hidden = false;
     statut.textContent = 'Envoi et indexation de ' + choisi.name + '…';
     try {
@@ -50,21 +75,43 @@ export function creerEnvoiFichier(autorise, actualiser) {
         return;
       }
       const resultat = await rep.json();
-      statut.textContent = (MESSAGES[resultat.etat] ?? MESSAGES.incertain) +
+      const annulee = intention && !active();
+      const message = resultat.etat === 'indexe' && annulee
+        ? 'Fichier ajouté au Cloud. Préparation annulée.' : (MESSAGES[resultat.etat] ?? MESSAGES.incertain);
+      statut.textContent = message +
         (resultat.reservation_liberee === false ? ' Libération de la réservation Cloud non confirmée.' : '');
       if (resultat.etat === 'indexe') {
         fichier.value = '';
-        actualiser();
+        envoi.hidden = true;
+        if (intention) intention.indexe = true;
+        const catalogue = await actualiser();
+        if (!intention || !active()) return;
+        const depose = catalogue?.find(ligne => ligne.reference === resultat.reference && ligne.gcode_associe);
+        if (!depose) {
+          statut.textContent = 'Fichier ajouté au Cloud. Dès que le G-code est associé, préparez l’impression depuis Racine.';
+          return;
+        }
+        await preparerLancement(depose, preparer, active);
       }
     } catch {
-      if (autorise() && element.isConnected) statut.textContent = MESSAGES.incertain;
+      if (autorise() && element.isConnected) statut.textContent = intention?.indexe
+        ? 'Fichier ajouté au Cloud. Préparez l’impression depuis Racine.' : MESSAGES.incertain;
     } finally {
+      preparation = null;
+      if (document.activeElement === annuler) titre.focus({ preventScroll: true });
+      annuler.hidden = true;
       enCours = fichier.disabled = false;
       envoi.hidden = true;
       bouton.removeAttribute('aria-disabled');
+      preparer.removeAttribute('aria-disabled');
     }
   });
 
   fichier.addEventListener('change', () => { if (!enCours) statut.textContent = ''; });
-  return element;
+  return { element, annulerPreparation, afficher(autorisee, cible) {
+    if (!autorisee || preparation?.imprimante !== cible) annulerPreparation();
+    imprimante = cible;
+    preparer.hidden = !imprimante;
+    element.hidden = !autorisee;
+  } };
 }

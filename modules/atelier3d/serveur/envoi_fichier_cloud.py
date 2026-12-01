@@ -111,7 +111,7 @@ async def envoyer_octets(url, fichier, taille):
 
 
 async def deposer(nom, taille, fichier, appeler, transferer=envoyer_octets):
-    etat, liberee, reservation = "refuse", None, None
+    etat, liberee, reservation, identifiant = "refuse", None, None, None
     try:
         espace = await appeler(API_ENDPOINT.user_store, {})
         disponible = entier(espace.get("available_bytes"), 2**53 - 1) if isinstance(espace, dict) else None
@@ -125,7 +125,8 @@ async def deposer(nom, taille, fichier, appeler, transferer=envoyer_octets):
             if reservation and origine_stockage(url):
                 await transferer(url, fichier, taille)
                 indice = await appeler(API_ENDPOINT.new_file_upload, {"user_lock_space_id": reservation})
-                if isinstance(indice, dict) and entier(indice.get("id"), 2**53 - 1):
+                identifiant = entier(indice.get("id"), 2**53 - 1) if isinstance(indice, dict) else None
+                if identifiant:
                     etat = "indexe"
             elif reservation:
                 etat = "refuse"
@@ -138,4 +139,7 @@ async def deposer(nom, taille, fichier, appeler, transferer=envoyer_octets):
                 liberee = True
             except Exception:
                 liberee = False
-    return {"etat": etat, "reservation_liberee": liberee}
+    resultat = {"etat": etat, "reservation_liberee": liberee}
+    if identifiant:
+        resultat["id_interne"] = identifiant
+    return resultat

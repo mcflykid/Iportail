@@ -201,7 +201,8 @@ test('socket macOS et reconnexion sans imprimante ni transmission de son ancienn
           res.statusCode = 400;
           return res.end();
         }
-        return res.end(JSON.stringify({ etat: 'indexe', reservation_liberee: true, detail: 'a-exclure' }));
+        return res.end(JSON.stringify({ etat: 'indexe', reservation_liberee: true,
+          reference: '5'.repeat(32), id_interne: 42, detail: 'a-exclure' }));
       }
       if (req.url === '/fichiers-cloud/telechargement?ref=' + 'a'.repeat(32)) {
         res.writeHead(200, {
@@ -264,7 +265,7 @@ test('socket macOS et reconnexion sans imprimante ni transmission de son ancienn
   assert.equal((await envoyer(admin + cheminEnvoi + '?url=https://exemple.invalid/a', autorise)).status, 400);
   const envoi = await envoyer(admin + cheminEnvoi, autorise);
   assert.equal(envoi.status, 200);
-  assert.deepEqual(await envoi.json(), { etat: 'indexe', reservation_liberee: true });
+  assert.deepEqual(await envoi.json(), { etat: 'indexe', reservation_liberee: true, reference: '5'.repeat(32) });
   const miniatureFichier = await fetch(admin + route + 'fichiers-cloud/apercu?ref=' + 'a'.repeat(32), { headers });
   assert.equal(miniatureFichier.status, 200);
   assert.equal(miniatureFichier.headers.get('Content-Type'), 'image/png');

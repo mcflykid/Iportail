@@ -25,6 +25,7 @@ const minute = Date.parse(recent) / 1000;
 const id = 'a'.repeat(32);
 const dossierExemple = 'e'.repeat(32);
 const autreCloud = '2'.repeat(32);
+const fichierDepose = '5'.repeat(32);
 const contenuCloud = Buffer.from(['G28', 'G90', ''].join(String.fromCharCode(10)));
 const miniature = 'f'.repeat(32);
 const prochaineMiniature = '7'.repeat(32);
@@ -33,6 +34,7 @@ const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR
 const fichierActif = '<Cube>' + 'NomTrèsLong'.repeat(9) + '.gcode';
 const base = '/admin/api/prive/atelier3d/';
 let depotCloud = false;
+let attenteDepot;
 // Le téléchargement natif peut ouvrir un onglet avant que l’interception Playwright soit active.
 const [servirPortail] = app.admin.listeners('request');
 app.admin.off('request', servirPortail);
@@ -46,9 +48,10 @@ app.admin.on('request', async (req, res) => {
       const blocs = [];
       for await (const bloc of req) blocs.push(bloc);
       assert.deepEqual(Buffer.concat(blocs), contenuCloud);
+      if (attenteDepot) await attenteDepot;
       depotCloud = true;
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      return res.end(JSON.stringify({ etat: 'indexe', reservation_liberee: true }));
+      return res.end(JSON.stringify({ etat: 'indexe', reservation_liberee: true, reference: fichierDepose }));
     } catch (erreur) {
       console.error(erreur);
       res.writeHead(400);
@@ -93,6 +96,8 @@ try {
         let bobineLocale;
         let compte = false, selection = null, certificats = null, tentatives = 0, lecteurEnPanne = false;
         depotCloud = false;
+        attenteDepot = null;
+        let attentePrevol;
         let dateAlerte = recent, episodesThermiques = [];
         page.on('pageerror', err => erreurs.push(err.message));
         await page.route('**/recette', route => route.fulfill({ contentType: 'text/html', body:
@@ -144,8 +149,8 @@ try {
               dossiers: [{ reference: dossierExemple, parent: 'racine', nom: 'Projets' }],
               quota: { utilise: 0, total: 10_000_000 },
               fichiers: racine ? [
-                ...(depotCloud && page === '1' ? [{ reference: '5'.repeat(32), nom: 'Bobine fictive.gcode',
-                  octets: contenuCloud.length, gcode_associe: false, ajoute_le: recent }] : []),
+                ...(depotCloud && page === '1' ? [{ reference: fichierDepose, nom: 'Bobine fictive.gcode',
+                  octets: contenuCloud.length, gcode_associe: true, ajoute_le: recent }] : []),
                 { reference: page === '1' ? id : autreCloud, nom: page === '1' ? '<Plateau>.gcode' : 'Deuxième page.gcode',
                   octets: 8, gcode_associe: true, apercu: true, telechargeable: page === '1', ajoute_le: recent },
               ] : [],
@@ -272,10 +277,12 @@ try {
             } });
           }
           if (action === 'commandes/lancer/preparer') {
-            assert.deepEqual(corps, { reference: id });
+            assert.ok([id, fichierDepose].includes(corps?.reference));
+            if (attentePrevol) await attentePrevol;
             preparerCommande = 'lancer';
             return route.fulfill({ json: { jeton: 'd'.repeat(32), imprimante: id,
-              fichier: '<Plateau>.gcode', bobines: ['ACE 1 · emplacement 1 · PLA'] } });
+              fichier: corps.reference === fichierDepose ? 'Bobine fictive.gcode' : '<Plateau>.gcode',
+              bobines: ['ACE 1 · emplacement 1 · PLA'] } });
           }
           if (action === 'commandes/confirmer') {
             const saisie = { arreter: 'ARRÊTER', lancer: 'PLATEAU DÉGAGÉ', secher: 'SÉCHER',
@@ -664,9 +671,53 @@ try {
         assert.equal(await lancer.isDisabled(), true);
         await activer(lancement.getByRole('button', { name: 'Annuler' }));
         assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, confirmationsAvant);
-        await activer(preparer);
+
+        const preparerApresEnvoi = formulaireEnvoi.getByRole('button', { name: 'Envoyer et préparer l’impression' });
+        assert.equal(await preparerApresEnvoi.isVisible(), true);
+        const annulerPreparation = vueCloud.getByRole('button', { name: 'Annuler la préparation', exact: true });
+        const preparerDepose = ecritures.filter(([a]) => a === 'commandes/lancer/preparer').length;
+        const choisirGcode = () => champEnvoi.setInputFiles({
+          name: 'Bobine fictive.gcode', mimeType: 'application/octet-stream', buffer: contenuCloud,
+        });
+        await choisirGcode();
+        const depot = Promise.withResolvers();
+        attenteDepot = depot.promise;
+        const reponseDepotAnnule = page.waitForResponse(r => r.url().endsWith('/fichiers-cloud/envoi'));
+        try {
+          await activer(preparerApresEnvoi);
+          await activer(annulerPreparation);
+        } finally { depot.resolve(); attenteDepot = null; }
+        await reponseDepotAnnule;
+        await vueCloud.getByText('Fichier ajouté au Cloud. Préparation annulée.', { exact: true }).waitFor();
+        assert.equal(ecritures.filter(([a]) => a === 'commandes/lancer/preparer').length, preparerDepose);
+        assert.equal(await lancement.isVisible(), false);
+
+        await choisirGcode();
+        const prevol = Promise.withResolvers();
+        attentePrevol = prevol.promise;
+        const requetePrevol = page.waitForRequest(r => r.url().endsWith('/commandes/lancer/preparer'));
+        const reponsePrevol = page.waitForResponse(r => r.url().endsWith('/commandes/lancer/preparer'));
+        try {
+          await activer(preparerApresEnvoi);
+          const requete = await requetePrevol;
+          assert.deepEqual(requete.postDataJSON(), { reference: fichierDepose });
+          await activer(annulerPreparation);
+        } finally { prevol.resolve(); attentePrevol = null; }
+        await reponsePrevol;
+        await vueCloud.getByText('Fichier ajouté au Cloud. Préparation annulée.', { exact: true }).waitFor();
+        assert.equal(await lancement.isVisible(), false);
+        assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, confirmationsAvant);
+
+        await choisirGcode();
+        await activer(preparerApresEnvoi);
+        await lancement.getByText('Bobine fictive.gcode', { exact: true }).waitFor();
         await activer(lancement.getByText('Le plateau est dégagé et les bobines indiquées sont prêtes.'));
-        await activer(lancer);
+        assert.equal(await lancer.isDisabled(), true);
+        assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, confirmationsAvant);
+        const confirmerSaisie = lancement.getByRole('textbox', { name: /Saisissez PLATEAU DÉGAGÉ/ });
+        await confirmerSaisie.fill('PLATEAU DÉGAGÉ');
+        if (captures) await page.screenshot({ path: join(captures, `transfert-lancement-${process.env.MOTEUR}-${width}-${theme}.png`) });
+        await confirmerSaisie.press('Enter');
         await vueCloud.getByText('Demande de lancement reçue par Anycubic.', { exact: true }).waitFor();
         assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, confirmationsAvant + 1);
         const suiteCloud = vueCloud.getByRole('button', { name: 'Suivante', exact: true });
