@@ -1,9 +1,13 @@
 import asyncio
 import base64
+import tempfile
 import unittest
 from unittest.mock import AsyncMock, Mock, patch
 
+from aiohttp.test_utils import TestClient, TestServer
+
 from camera_agora import CameraAgora, session_agora
+from lecteur import Suivi, application
 from pilotage import envoyer_camera
 
 PROPRIETAIRE = "a" * 64
@@ -100,3 +104,21 @@ class Camera(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(await camera.maintenir(PROPRIETAIRE, LECTEUR), "fermee")
             finally:
                 await camera.arreter()
+
+    async def test_routes_du_lecteur_limitees_en_lecture_seule(self):
+        suivi = Suivi(None)
+        suivi.ouvrir_camera = AsyncMock(return_value=("ouverte", session_agora(REPONSE)))
+        with tempfile.TemporaryDirectory() as dossier, \
+                patch.dict("os.environ", {"ATELIER3D_DONNEES": dossier, "ATELIER3D_COMMANDES": "0"}), \
+                patch("lecteur.Suivi", return_value=suivi):
+            async with TestClient(TestServer(await application())) as client:
+                demande = {"session": PROPRIETAIRE, "lecteur": LECTEUR, "imprimante": "c" * 32}
+                refus = await client.post("/camera/ouvrir", json={**demande, "order_id": 4})
+                self.assertEqual(refus.status, 400)
+                inconnu = await client.post("/camera/1003", json=demande)
+                self.assertEqual(inconnu.status, 404)
+                suivi.ouvrir_camera.assert_not_awaited()
+                ouverture = await client.post("/camera/ouvrir", json=demande)
+                self.assertEqual(ouverture.status, 200)
+                self.assertEqual((await ouverture.json())["etat"], "ouverte")
+                suivi.ouvrir_camera.assert_awaited_once_with(PROPRIETAIRE, LECTEUR, "c" * 32)
