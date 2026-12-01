@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -50,6 +50,27 @@ test('la commande vérifie la copie et efface sa destination isolée', async t =
   assert.equal(dansVolume.status, 1, 'l’exercice refuse un temporaire dans le volume configuré');
   assert.match(dansVolume.stderr, /hors du volume d’origine/);
   assert.deepEqual(await readdir(temporaireDansVolume), []);
+});
+
+test('la commande protège aussi le volume par défaut d’un lancement Node', async t => {
+  const options = await installation(t);
+  await sauvegarderVolume(options);
+  const copie = join(dirname(options.volume), 'installation-node');
+  const volumeParDefaut = join(copie, 'data', 'runtime');
+  const outils = join(copie, 'outils');
+  await mkdir(volumeParDefaut, { recursive: true, mode: 0o700 });
+  await mkdir(outils, { mode: 0o700 });
+  await cp(new URL('../server', import.meta.url), join(copie, 'server'), { recursive: true });
+  await cp(new URL('../web/public', import.meta.url), join(copie, 'web', 'public'), { recursive: true });
+  const outil = join(outils, 'repeter-restauration.mjs');
+  await cp(commande, outil);
+  await writeFile(join(copie, 'package.json'), '{"type":"module"}');
+  const resultat = spawnSync(process.execPath, [outil, options.archive, options.cle, image], {
+    env: { TMPDIR: volumeParDefaut }, encoding: 'utf8', timeout: 15_000,
+  });
+  assert.equal(resultat.status, 1, 'l’exercice refuse un temporaire dans le volume par défaut');
+  assert.match(resultat.stderr, /hors du volume d’origine/);
+  assert.deepEqual(await readdir(volumeParDefaut), []);
 });
 
 test('la destination disparaît aussi en cas de clé, image, espace ou montage incorrects', async t => {
