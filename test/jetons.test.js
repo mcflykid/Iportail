@@ -115,6 +115,12 @@ test('l’inventaire reconnaît couleurs, flous et rayons écrits en dur', () =>
     .c { backdrop-filter: blur(14px); border-radius: 12px; border-top-left-radius: 50%; }
     .d { border-radius: var(--rayon-groupe); --tuile-rayon: 14px; font-family: system-ui; }`;
   assert.deepEqual(inventorierCss(css), { couleurs: 3, flous: 1, rayons: 2 });
+  // Une valeur de repli ou une valeur mixte écrite en dur compte aussi.
+  assert.deepEqual(inventorierCss(`.e { border-radius: var(--rayon-groupe, 37px); }
+    .f { border-radius: var(--rayon-groupe) 37px; }
+    .g { border-radius: calc(var(--rayon-widget) - 4px); color: var(--texte-principal, white); }
+    .h { border-radius: var(--rayon-groupe, var(--rayon-commande)); border-radius: 0; border-radius: 50%; }`),
+  { couleurs: 1, flous: 0, rayons: 3 });
 });
 
 test('aucune nouvelle couleur, aucun nouveau flou ni rayon écrits en dur dans les feuilles du socle', () => {

@@ -23,6 +23,8 @@ const SANS_COULEUR = /^(?:font|font-family|content|grid-area|grid-template-areas
 const FONCTION_COULEUR = /(?<![\w-])(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(/gi;
 const HEX = /#[0-9a-f]{3,8}(?![\w-])/gi;
 const LONGUEUR = /(?<![\w.-])(?:\d+\.?\d*|\.\d+)(?:px|rem|em)\b/;
+// Retire seulement le nom des variables : une valeur de repli `var(--x, 12px)` reste analysée.
+const sansNomsDeVariables = (valeur) => valeur.replace(/var\(\s*--[\w-]+\s*,?/g, '(');
 
 // Déclarations « propriété: valeur » d’une feuille, hors commentaires, sélecteurs et préludes de règles @.
 export function declarations(css) {
@@ -48,7 +50,7 @@ function compterCouleurs(propriete, valeur) {
   const sansChaines = valeur.replace(/(["'])(?:\\.|(?!\1).)*\1/g, '').replace(/url\([^)]*\)/gi, '');
   let n = (sansChaines.match(HEX) ?? []).length + (sansChaines.match(FONCTION_COULEUR) ?? []).length;
   if (!SANS_COULEUR.test(propriete)) {
-    for (const mot of sansChaines.replace(/var\([^)]*\)/g, '').toLowerCase().match(/(?<![\w-])[a-z]+(?![\w-])/g) ?? []) if (NOMMEES.has(mot)) n += 1;
+    for (const mot of sansNomsDeVariables(sansChaines).toLowerCase().match(/(?<![\w-])[a-z]+(?![\w-])/g) ?? []) if (NOMMEES.has(mot)) n += 1;
   }
   return n;
 }
@@ -62,7 +64,7 @@ export function inventorierCss(css) {
   for (const { propriete, valeur } of declarations(css)) {
     total.couleurs += compterCouleurs(propriete, valeur);
     total.flous += (valeur.match(/(?<![\w-])blur\(/g) ?? []).length;
-    if (estRayon(propriete) && !valeur.includes('var(') && LONGUEUR.test(valeur)) total.rayons += 1;
+    if (estRayon(propriete) && LONGUEUR.test(sansNomsDeVariables(valeur))) total.rayons += 1;
   }
   return total;
 }
