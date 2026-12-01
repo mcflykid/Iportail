@@ -16,6 +16,8 @@ Démarrer le profil avec `docker compose -f compose.https.yaml up --build -d`, p
 
 Le portail exige une double authentification et un cookie Secure. Il accepte les requêtes administratives de l’adresse du proxy sur le réseau de transit, avec le `Host` configuré, port inclus. Le contrôle utilise le pair TCP. Seule la sonde de santé peut passer par la boucle locale du portail. Pour employer un autre nom, renseigner `IPORTAIL_ADMIN_HOTE` avec le nom DNS attendu, sans port. Réserver la publication du proxy au réseau d’administration. Utiliser une instance `ROLE=public` distincte pour le site Internet.
 
+Fichiers limite les envois, les copies et les modifications de texte à une écriture volumineuse à la fois par instance. Le quota inclut la corbeille. `FICHIERS_QUOTA_OCTETS` fixe la taille totale des fichiers à 1 Tio par défaut. `FICHIERS_RESERVE_OCTETS` conserve 1 Gio libre par défaut sur le système de fichiers de destination. Les deux valeurs sont exprimées en octets. Quand une très grande arborescence dépasse la limite de mesure, le quota par défaut s’appuie sur la réserve de disque. Une limite personnalisée exige une mesure complète. Pour un volume utilisé aussi par d’autres applications ou instances, configurer un quota du système de fichiers à la source.
+
 ## Vérifier le projet
 
 `npm test` exécute les tests du portail et des modules. Les essais en navigateur requièrent Chromium. Les modèles de workflows fournis dans `outils/ci/` sont des références pour une installation qui souhaite les activer.
