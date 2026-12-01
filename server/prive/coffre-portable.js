@@ -139,7 +139,8 @@ export function creerPortabiliteCoffre(coffre, env) {
       }
       if (ADRESSES.includes(nom) && (!adresseValide(valeur) || !origineAutorisee(env, nom, valeur))) conflits.push(nom);
       else if (precedente === undefined && env[nom + '_FILE']) conflits.push(nom);
-      else if (precedente !== undefined && precedente !== '' && precedente !== valeur) conflits.push(nom);
+      else if (precedente !== undefined && precedente !== '' && precedente !== valeur &&
+          !REGLAGES_PRIVES_COFFRE[nom]?.estDefaut?.(coffre.lire(nom))) conflits.push(nom);
       else if (coffre.lire(nom) === valeur) identiques.push(nom);
       else ajouts.push(nom);
     }
@@ -150,7 +151,8 @@ export function creerPortabiliteCoffre(coffre, env) {
   }
   return {
     async exporter(phrase) {
-      const valeurs = Object.fromEntries(coffre.noms().sort().filter(nom => transportable(nom) && coffre.nomValide(nom)).map(nom => [nom, coffre.lire(nom)]));
+      const valeurs = Object.fromEntries(coffre.noms().sort().filter(nom => transportable(nom) && coffre.nomValide(nom) &&
+        !REGLAGES_PRIVES_COFFRE[nom]?.estDefaut?.(coffre.lire(nom))).map(nom => [nom, coffre.lire(nom)]));
       return { archive: await chiffrer({ valeurs, destinations: origines(valeurs, lire) }, phrase), nombre: Object.keys(valeurs).length };
     },
     async apercu(archive, phrase, secret) {

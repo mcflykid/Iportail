@@ -99,8 +99,21 @@ export function creerApplication(opts = {}) {
   // Collection immuable de l’image : les modules optionnels n’y sont chargés qu’une fois installés (état dans le volume de données).
   const racineDistribution = opts.racineDistribution ?? join(RACINE, 'distribution');
   const empreinteWeb = empreinteDossiers([join(RACINE, 'web', 'public'), join(RACINE, 'web', 'admin'), ...dossiersInterfaces(racineModules)]);
+  // Coffre de clés : adresses et clés saisies dans l'interface, chiffrées dans le dossier de données (jamais dans le rôle public).
+  const camerasEmbarquees = role === 'prive';
+  const camerasConfigurees = camerasEmbarquees ? nomsCameras(env, { inclureReserves: true }) : [];
+  const portabiliteCoffre = role !== 'public' && charger('./prive/coffre-portable.js');
+  const coffre = role === 'public' ? null : creerCoffre({ dossier: dossierDonnees, env, journal,
+    notifierAiDot(db, centre, evenement) {
+      const { type, gravite, date } = evenement;
+      const choix = choixNotification(stockage.lire().reglages, type, destinations, { gravite, date });
+      if (entreeAuCentre(choix)) centre.ajouter({ ...evenement, banniere: choix.banniere });
+      supervision.noterDiscord(db, evenement);
+    },
+    variablesAutorisees: portabiliteCoffre.VARIABLES_COFFRE });
+  const coffrePortable = portabiliteCoffre && portabiliteCoffre.creerPortabiliteCoffre(coffre, env);
   const etatCatalogue = role === 'public' ? { installes: [], desactives: [] } : lireEtatCatalogue(dossierDonnees, journal, {
-    hpDeplace: existsSync(join(racineDistribution, 'hp', 'manifest.json')) && !existsSync(join(racineModules, 'hp', 'manifest.json')),
+    coffre, hpDeplace: existsSync(join(racineDistribution, 'hp', 'manifest.json')) && !existsSync(join(racineModules, 'hp', 'manifest.json')),
   });
   const manifestes = lireManifestesModules(racineModules, journal);
   const distribues = role === 'public' ? new Map() : lireDistribution(racineDistribution, journal);
@@ -119,25 +132,12 @@ export function creerApplication(opts = {}) {
     } catch { journal('[catalogue] Paquet ' + id + ' ignoré : contenu non conforme au catalogue.'); }
   }
   for (const [id, meta] of versionsDistribuees) manifestes.set(id, meta);
-  // Coffre de clés : adresses et clés saisies dans l'interface, chiffrées dans le dossier de données (jamais dans le rôle public).
-  const camerasEmbarquees = role === 'prive';
-  const camerasConfigurees = camerasEmbarquees ? nomsCameras(env, { inclureReserves: true }) : [];
-  const portabiliteCoffre = role !== 'public' && charger('./prive/coffre-portable.js');
-  const coffre = role === 'public' ? null : creerCoffre({ dossier: dossierDonnees, env, journal,
-    notifierAiDot(db, centre, evenement) {
-      const { type, gravite, date } = evenement;
-      const choix = choixNotification(stockage.lire().reglages, type, destinations, { gravite, date });
-      if (entreeAuCentre(choix)) centre.ajouter({ ...evenement, banniere: choix.banniere });
-      supervision.noterDiscord(db, evenement);
-    },
-    variablesAutorisees: portabiliteCoffre.VARIABLES_COFFRE });
-  const coffrePortable = portabiliteCoffre && portabiliteCoffre.creerPortabiliteCoffre(coffre, env);
   const contexteModules = { racine: racineModules, env, dossierDonnees, journal, versionWeb, versionPortail: paquet.version,
     coffreAtelier3d: coffre?.materielAtelier3d };
   const modules = creerModules({ ...contexteModules, manifestes, publicSeulement: role === 'public',
     desactives: new Set(etatCatalogue.desactives) });
   const catalogueApps = role === 'public' ? null : creerCatalogueApps({ dossierDonnees, racineModules, racineDistribution, env, journal,
-    versionPortail: paquet.version, modules, manifestes, etatInitial: etatCatalogue, distribution: distribues, manifestesDistribues,
+    versionPortail: paquet.version, modules, coffre, manifestes, etatInitial: etatCatalogue, distribution: distribues, manifestesDistribues,
     creerInstance: (id, meta) => creerModule(id, meta, contexteModules) });
   // Lues à la requête : le catalogue active et désactive des modules sans redémarrage.
   const applicationsPubliques = () => [...modules].filter(([, m]) => m.portee === 'publique').map(([id]) => id);
@@ -1743,18 +1743,25 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if ((env.ROLE || 'tout') !== 'public') {
     const { reserverVolume } = charger('./stockage/verrou-volume.js');
     const dossier = dossierDonneesConfigure(env);
-    const { maisonAlias } = cheminsDonnees(dossier);
-    if (existsSync(maisonAlias)) {
+    const { maisonAlias, catalogueModules } = cheminsDonnees(dossier);
+    const reprises = [
+      { fichier: maisonAlias, module: './prive/sources/maison-alias.js', migrer: 'migrerAliasLumieres', nom: 'des alias Maison' },
+      { fichier: catalogueModules, module: './prive/catalogue-coffre.js', migrer: 'migrerCatalogueApps', nom: 'du catalogue' },
+    ].filter(({ fichier }) => existsSync(fichier));
+    if (reprises.length) {
+      let exclusif;
+      const signaler = nom => console.error(`[coffre] Reprise ${nom} interrompue. Vérifiez le volume et le coffre.`);
       try {
-        const exclusif = reserverVolume(dossier, true);
-        try {
-          const { migrerAliasLumieres } = charger('./prive/sources/maison-alias.js');
-          const { creerCoffre } = charger('./prive/coffre.js');
-          migrerAliasLumieres(dossier, () => creerCoffre({ dossier, env, lectureStricte: true }));
-        } finally { exclusif.close(); }
+        exclusif = reserverVolume(dossier, true);
+        const { creerCoffre } = charger('./prive/coffre.js');
+        const ouvrir = () => creerCoffre({ dossier, env, lectureStricte: true });
+        for (const reprise of reprises) {
+          try { charger(reprise.module)[reprise.migrer](dossier, ouvrir); }
+          catch { signaler(reprise.nom); }
+        }
       } catch {
-        console.error('[coffre] Reprise des alias Maison interrompue. Vérifiez le volume et le coffre.');
-      }
+        for (const reprise of reprises) signaler(reprise.nom);
+      } finally { exclusif?.close(); }
     }
     const verrou = reserverVolume(dossier);
     process.once('exit', () => verrou.close());
