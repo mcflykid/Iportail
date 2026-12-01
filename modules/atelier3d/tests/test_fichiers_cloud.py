@@ -36,7 +36,7 @@ class CatalogueTest(unittest.TestCase):
         self.assertEqual(vue["nom"], "<Étiquette>.gcode")
         self.assertEqual(vue["octets"], 0)
         self.assertTrue(vue["gcode_associe"])
-        self.assertEqual(self.catalogue.fichier_interne(vue["reference"]), (87, 9, 0))
+        self.assertEqual(self.catalogue.fichier_interne(vue["reference"]), (87, 9, 0, "<Étiquette>.gcode"))
 
     def test_page_suivante_distingue_lignes_recues_et_lignes_affichables(self):
         lignes = [{"id": i, "old_filename": "A.gcode", "is_folder": 0, "folder_id": 0} for i in range(1, 21)]

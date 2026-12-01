@@ -16,6 +16,7 @@ const PREPARATIONS = new Map([
   ['commandes/pause/preparer', 'pause'],
   ['commandes/reprise/preparer', 'reprise'],
   ['commandes/arreter/preparer', 'arreter'],
+  ['commandes/lancer/preparer', 'lancer'],
 ]);
 const ECRITURES = new Set(['compte', 'reconnexion', 'imprimante', 'certificats', 'commandes/confirmer',
   ...PREPARATIONS.keys()].map(action => PRE + action));
@@ -173,9 +174,11 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
 
   const commandes = new ControleCommandes({
     actif: commandesActives,
-    lireEtat: action => appelerCommande('/pilotage/etat', { action }),
+    lireEtat: (action, reference) => action === 'lancer'
+      ? appelerCommande('/pilotage/prevol-cloud', { reference }) : appelerCommande('/pilotage/etat', { action }),
     noter: entree => appelerCommande('/pilotage/journal', entree),
-    transmettre: async ordre => (await appelerCommande('/pilotage/commande', ordre)).resultat,
+    transmettre: async ordre => (await appelerCommande(
+      ordre.action === 'lancer' ? '/pilotage/lancement-cloud' : '/pilotage/commande', ordre)).resultat,
   });
 
   async function servirCommande(req, res, action, sessionId) {
@@ -191,6 +194,12 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
     ecritures++;
     try {
       if (PREPARATIONS.has(action)) {
+        if (action === 'commandes/lancer/preparer') {
+          const corps = await lireJson(req, 128);
+          if (!corps || Object.keys(corps).length !== 1 || typeof corps.reference !== 'string'
+              || !/^[a-f0-9]{32}$/.test(corps.reference)) return repondreErreur(res, 400);
+          return repondreJson(res, 200, await commandes.preparer('lancer', sessionId, corps.reference), cache);
+        }
         if (req.headers['transfer-encoding'] || Number(req.headers['content-length'] || 0) !== 0) {
           return repondreErreur(res, 400);
         }
@@ -199,7 +208,9 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
       const corps = await lireJson(req, 128);
       if (!corps || Object.keys(corps).some(cle => cle !== 'jeton' && cle !== 'saisie')
           || typeof corps.jeton !== 'string' || !/^[a-f0-9]{32}$/.test(corps.jeton)
-          || (Object.hasOwn(corps, 'saisie') && corps.saisie !== 'ARRÊTER')) return repondreErreur(res, 400);
+          || (Object.hasOwn(corps, 'saisie') && !['ARRÊTER', 'PLATEAU DÉGAGÉ'].includes(corps.saisie))) {
+        return repondreErreur(res, 400);
+      }
       return repondreJson(res, 200, { resultat: await commandes.executer(corps.jeton, sessionId, corps.saisie) }, cache);
     } finally { ecritures--; }
   }

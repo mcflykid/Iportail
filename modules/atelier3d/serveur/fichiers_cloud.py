@@ -103,7 +103,7 @@ class CatalogueCloud:
             if ref in self.refs_fichiers:
                 continue
             gcode = entier(ligne.get("gcode_id"), 2**53 - 1) or None
-            self.refs_fichiers[ref] = (identifiant, gcode, dossier)
+            self.refs_fichiers[ref] = (identifiant, gcode, dossier, nom)
             date = entier(ligne.get("time"), 253_402_300_799)
             fichiers.append({"reference": ref, "nom": nom, "octets": entier(ligne.get("size"), 2**53 - 1),
                              "ajoute_le": datetime.fromtimestamp(date, timezone.utc).isoformat() if date else None,
