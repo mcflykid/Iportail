@@ -109,6 +109,16 @@
         cartes.replaceChildren();
         releve = base;
         maintenant += 5000;
+        for (const [conteneur, id] of [['Cross_seed', 'cross-seed'], ['Profilarr Parser', 'profilarr-parser'],
+          ['ImageMaid', 'imagemaid'], ['FlareSolverr', 'flaresolverr']]) {
+          const carte = ajouter(2, 2, 'debit', conteneur);
+          const icone = carte.querySelector('header img.ctr-icone');
+          const variante = sombre ? '-sombre-180.png' : '-180.png';
+          verifier(icone?.getAttribute('src') === '/assets/icons-v2/apps/' + id + variante, id + ' : icône dédiée attendue');
+          await icone.decode();
+          verifier(icone.naturalWidth === 180, id + ' : miniature décodée');
+          carte.remove();
+        }
         const formats = [[2, 2], [4, 2], [4, 4]].map(([w, h]) => ({
           petit: w === 2 && h === 2,
           debit: ajouter(w, h, 'debit'),
