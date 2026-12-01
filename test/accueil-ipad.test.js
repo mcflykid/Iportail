@@ -48,6 +48,9 @@ test('la recherche prend la forme d’une feuille et distingue la sélection du 
   assert.match(selection, /background: var\(--accent-plein\)/);
   assert.match(selection, /color: var\(--sur-accent-plein\)/);
   assert.doesNotMatch(selection, /outline/, 'la sélection n’est pas un anneau de focus');
+  // Sous-titres (site, chemin dans Réglages, type) : blanc plein sur la ligne choisie, 4,5:1 comme la paire de jetons.
+  const sousTitre = regles(/\.recherche-action\.selectionne small/).map(([, , corps]) => corps).join(';');
+  assert.match(sousTitre, /opacity: 1/);
   // Au moins 3:1 entre la ligne choisie et la surface de la feuille, en clair et en sombre.
   const jetons = readFileSync(new URL('../web/public/jetons.css', import.meta.url), 'utf8');
   const valeur = (bloc, nom) => new RegExp(`${bloc}[^{]*\\{[^}]*${nom}: (#[0-9a-f]{3,6})`).exec(jetons)[1];

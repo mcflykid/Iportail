@@ -544,6 +544,7 @@ body.reduire-animations .recherche-rapide[open] { animation-name: recherche-fond
 .recherche-symbole { background: rgb(83 139 188 / .18); }
 .recherche-libelle { min-width: 0; }
 .recherche-libelle small { display: block; opacity: .8; }
+.recherche-action.selectionne small { opacity: 1; }   /* sur la ligne pleine, le sous-titre garde 4,5:1 */
 .recherche-action.recherche-plus { width: auto; }
 .recherche-action.recherche-plus-resultats { width: calc(100% - 32px); margin: 0 16px 12px; justify-content: center;
   background: rgb(83 139 188 / .15); }
