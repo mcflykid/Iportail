@@ -48,6 +48,10 @@ Dans **ACE et filaments**, choisissez une bobine identifiée pour charger son fi
 
 L’accusé Cloud figure dans le journal. Le lecteur attend un rapport de fin cohérent avec le mouvement et l’emplacement avant d’afficher la fin et de permettre un autre mouvement. Si la fin reste inconnue après quinze minutes, un détail Cloud frais qui confirme le retour au repos et l’emplacement chargé peut libérer le verrou. L’issue du mouvement reste affichée comme non confirmée. Un refus Cloud explicite libère le verrou immédiatement. Aucun ordre supplémentaire ni renvoi n’est automatique.
 
+### Remplacement automatique
+
+**ACE et filaments** indique le dernier état de remplacement automatique déclaré par le boîtier. Quand les commandes sont activées, un ACE Pro ou ACE 2 Pro unique et une Kobra au repos permettent d’agir sur un état frais et explicite. Saisissez `ACTIVER` ou `DÉSACTIVER` à la confirmation. Le lecteur revérifie l’état avant l’ordre. Le journal indique l’accusé d’Anycubic. Le relevé suivant affiche l’état déclaré, et le comportement de la machine en fin de bobine reste à vérifier sur matériel.
+
 ## Fonctions de l’atelier historique
 
 | Fonction historique | Dans cette version |

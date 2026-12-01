@@ -38,7 +38,17 @@ const ACTIONS_FILAMENT = {
   decharger: { bouton: 'Décharger le filament', question: 'Décharger le filament ?', nom: 'Déchargement ACE',
     saisie: 'DÉCHARGER', resultat: 'déchargement' },
 };
-const ACTIONS_ACE = { ...ACTIONS_SECHAGE, ...ACTIONS_FILAMENT };
+const ACTIONS_RELAIS = {
+  'activer-relais': { bouton: 'Activer le remplacement automatique', question: 'Activer le remplacement automatique ?',
+    nom: 'Activation du remplacement automatique', saisie: 'ACTIVER',
+    consigne: 'L’ACE pourra utiliser une bobine compatible quand le filament est épuisé.',
+    resultat: 'mise en service du remplacement automatique' },
+  'desactiver-relais': { bouton: 'Désactiver le remplacement automatique', question: 'Désactiver le remplacement automatique ?',
+    nom: 'Désactivation du remplacement automatique', saisie: 'DÉSACTIVER',
+    consigne: 'L’ACE attendra un remplacement manuel quand le filament est épuisé.',
+    resultat: 'désactivation du remplacement automatique' },
+};
+const ACTIONS_ACE = { ...ACTIONS_SECHAGE, ...ACTIONS_FILAMENT, ...ACTIONS_RELAIS };
 const PHASES_FILAMENT = {
   attente: 'En attente d’un rapport de la machine.',
   en_cours: 'Mouvement du filament signalé par la machine.',
@@ -245,6 +255,7 @@ function carteAce(ace = {}, catalogue) {
         el('dl', {}, ligne('Température', mesures.temperature_c, v => nombre(v, ' °C')),
           ligne('Humidité', mesures.humidite_pct, v => nombre(v, ' %')),
           ligne('Séchage', mesures.sechage, v => v === 'en_cours' ? 'En cours' : 'Inactif'),
+          ligne('Remplacement automatique', mesures.relais, v => v === true ? 'Activé' : v === false ? 'Désactivé' : '—'),
           ligne('Filament chargé', mesures.emplacement_charge, v => v === 0 ? 'Aucun' : 'Emplacement ' + v)),
         emplacements?.length
           ? el('ul', { classe: 'atelier3d-emplacements' }, emplacements.map(emplacement => carteBobine(emplacement, catalogue.ouvrir)))
@@ -331,6 +342,7 @@ export function ouvrirApp({ source, autorise }) {
   const commandes = el('section', { classe: 'atelier3d-commandes', 'aria-label': 'Commandes', hidden: true },
     el('div', { classe: 'atelier3d-actions atelier3d-pilotage' }, ...Object.values(boutonsCommande), retourCommande), journal);
   const boutonSechage = el('button', { type: 'button', 'aria-haspopup': 'dialog', hidden: true });
+  const boutonRelais = el('button', { type: 'button', 'aria-haspopup': 'dialog', hidden: true });
   const retourSechage = el('p', { role: 'status', hidden: true });
   const choixBobine = el('select', { id: 'atelier3d-choix-bobine' });
   const boutonCharger = el('button', { type: 'button', 'aria-haspopup': 'dialog', disabled: true,
@@ -340,7 +352,7 @@ export function ouvrirApp({ source, autorise }) {
   const choixChargement = el('div', { classe: 'atelier3d-choix-bobine', hidden: true },
     el('label', { for: choixBobine.id, texte: 'Bobine à charger' }), choixBobine, boutonCharger);
   const etatFilament = el('p', { role: 'status' });
-  const pilotageAce = el('div', {}, el('div', { classe: 'atelier3d-actions' }, boutonSechage, boutonDecharger),
+  const pilotageAce = el('div', {}, el('div', { classe: 'atelier3d-actions' }, boutonSechage, boutonDecharger, boutonRelais),
     choixChargement, retourSechage, etatFilament);
   const suivi = el('div', { id: 'atelier3d-suivi' }, statut, suiviCertificats, alerteMachine, alertesThermiques.element, commandes, grille);
   const titreConfirmation = el('h1', { id: 'atelier3d-titre-commande' });
@@ -693,14 +705,25 @@ export function ouvrirApp({ source, autorise }) {
     confirmation.showModal();
   }
 
-  function boitierPilotable(resultat) {
+  function boitierUnique(resultat) {
     if (!lancementPossible(resultat)) return null;
     const boitiers = resultat.ace?.boitiers;
     if (boitiers?.length !== 1) return null;
     const [boite] = boitiers;
-    const mesure = boite.mesures?.sechage;
-    return boite.numero === 1 && ['ACE Pro', 'ACE 2 Pro'].includes(boite.modele) &&
-      mesure?.fraicheur === 'fraiche' ? boite : null;
+    return boite.numero === 1 && ['ACE Pro', 'ACE 2 Pro'].includes(boite.modele) ? boite : null;
+  }
+
+  function boitierPilotable(resultat) {
+    const boite = boitierUnique(resultat);
+    return boite?.mesures?.sechage?.fraicheur === 'fraiche' ? boite : null;
+  }
+
+  function actionRelais(resultat) {
+    const mesure = boitierUnique(resultat)?.mesures?.relais;
+    if (mesure?.fraicheur !== 'fraiche') return null;
+    if (mesure.valeur === false) return 'activer-relais';
+    if (mesure.valeur === true) return 'desactiver-relais';
+    return null;
   }
 
   function actionSechage(resultat) {
@@ -711,8 +734,11 @@ export function ouvrirApp({ source, autorise }) {
     return null;
   }
 
-  boutonSechage.addEventListener('click', async () => {
-    const action = actionSechage(dernier);
+  boutonSechage.addEventListener('click', () => void preparerReglageAce(boutonSechage, actionSechage));
+  boutonRelais.addEventListener('click', () => void preparerReglageAce(boutonRelais, actionRelais));
+
+  async function preparerReglageAce(bouton, actionActuelle) {
+    const action = actionActuelle(dernier);
     if (!action || operationEnCours || confirmation.open || !visible || !autorise() || suivi.hidden) return;
     const imprimante = dernier.imprimante;
     const modele = dernier.ace.boitiers[0].modele;
@@ -723,18 +749,18 @@ export function ouvrirApp({ source, autorise }) {
     indiquerOperation(false);
     if (!visible || !autorise() || suivi.hidden) return;
     const plan = r.donnees;
-    if (!r.ok || actionSechage(dernier) !== action || dernier.imprimante !== imprimante ||
+    if (!r.ok || actionActuelle(dernier) !== action || dernier.imprimante !== imprimante ||
         plan?.imprimante !== imprimante || plan.modele !== modele || !/^[a-f0-9]{32}$/.test(plan.jeton ?? '') ||
         (action === 'secher' && (!Number.isSafeInteger(plan.temperature) || !Number.isSafeInteger(plan.duree)))) {
-      retourSechage.textContent = 'Séchage indisponible. Actualisez le suivi du boîtier.';
+      retourSechage.textContent = 'Réglage indisponible. Actualisez le suivi du boîtier.';
       return;
     }
     const profil = action === 'secher'
       ? ' · ' + nombre(plan.temperature, ' °C') + ' pendant ' +
         (plan.duree % 60 === 0 ? nombre(plan.duree / 60, ' h') : duree(plan.duree))
       : '';
-    ouvrirConfirmationAce(action, plan, boutonSechage, profil, ACTIONS_SECHAGE[action].consigne);
-  });
+    ouvrirConfirmationAce(action, plan, bouton, profil, ACTIONS_ACE[action].consigne);
+  }
 
   function ouvrirConfirmationAce(action, plan, bouton, complement, consigne) {
     retourSechage.textContent = '';
@@ -832,12 +858,16 @@ export function ouvrirApp({ source, autorise }) {
     const sechage = actionSechage(resultat);
     boutonSechage.hidden = !sechage;
     if (sechage) boutonSechage.textContent = ACTIONS_SECHAGE[sechage].bouton;
+    const relais = actionRelais(resultat);
+    boutonRelais.hidden = !relais;
+    if (relais) boutonRelais.textContent = ACTIONS_RELAIS[relais].bouton;
     actualiserFilament(resultat);
     if (commandes.hidden) retourSechage.hidden = true;
     if (!confirmation.open || !ticketCommande) return;
     const { action, imprimante } = ticketCommande;
     const disponible = action === 'lancer' ? lancementPossible(resultat)
       : Object.hasOwn(ACTIONS_SECHAGE, action) ? action === sechage
+      : Object.hasOwn(ACTIONS_RELAIS, action) ? action === relais
       : Object.hasOwn(ACTIONS_FILAMENT, action) ? bobinePilotable(resultat, action, ticketCommande.emplacement)
       : !boutonsCommande[action].hidden;
     if (commandes.hidden || !disponible || imprimante !== resultat?.imprimante) confirmation.close('annuler');
@@ -860,7 +890,7 @@ export function ouvrirApp({ source, autorise }) {
 
   function indiquerOperation(active) {
     operationEnCours = active;
-    for (const bouton of [...Object.values(boutonsCommande), boutonSechage, boutonCharger, boutonDecharger]) {
+    for (const bouton of [...Object.values(boutonsCommande), boutonSechage, boutonCharger, boutonDecharger, boutonRelais]) {
       if (active) bouton.setAttribute('aria-disabled', 'true');
       else bouton.removeAttribute('aria-disabled');
     }
@@ -909,6 +939,7 @@ export function ouvrirApp({ source, autorise }) {
     if (ticket.action === 'arreter' && saisie !== 'ARRÊTER') return;
     if (ace && (saisie !== ace.saisie || suivi.hidden)) return;
     if (Object.hasOwn(ACTIONS_SECHAGE, ticket.action) && actionSechage(dernier) !== ticket.action) return;
+    if (Object.hasOwn(ACTIONS_RELAIS, ticket.action) && actionRelais(dernier) !== ticket.action) return;
     if (Object.hasOwn(ACTIONS_FILAMENT, ticket.action) && !bobinePilotable(dernier, ticket.action, ticket.emplacement)) return;
     if (ticket.action === 'lancer' && (!plateauDegage.checked || fichiers.hidden || !lancementPossible(dernier) ||
         (ticket.saisieRequise && saisie !== 'PLATEAU DÉGAGÉ'))) return;

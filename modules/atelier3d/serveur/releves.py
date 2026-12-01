@@ -46,6 +46,10 @@ def chiffre(valeur):
     return valeur if type(valeur) is int else None
 
 
+def etat_relais(boite):
+    return {0: False, 1: True}.get(chiffre(boite.get("auto_feed")))
+
+
 def emplacement_charge(boite):
     brut = boite.get("loaded_slot")
     position = -1 if brut == "-1" else chiffre(brut)
@@ -272,10 +276,13 @@ class Releves:
         box["modele"] = modele_ace(ligne, firmware) or box["modele"]
         emplacements = slots(ligne, box["modele"])
         sechage = {0: "inactif", 1: "en_cours"}.get(chiffre(objet(ligne.get("drying_status")).get("status")))
+        relais = etat_relais(ligne)
+        if relais is None and (source == "cloud_http" or "auto_feed" in ligne):
+            box["mesures"].pop("relais", None)
         self.noter(box["mesures"], source, instant,
                    temperature_c=borne(ligne.get("temp"), -40, 150),
                    humidite_pct=borne(ligne.get("humidity"), 0, 100),
-                   sechage=sechage, emplacement_charge=emplacement_charge(ligne))
+                   sechage=sechage, emplacement_charge=emplacement_charge(ligne), relais=relais)
         if emplacements is not None and (emplacements or ligne["slots"] == []):
             if ligne["slots"] == []:
                 box["emplacements"].clear()

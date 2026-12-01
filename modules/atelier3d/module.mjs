@@ -8,7 +8,7 @@ import { setTimeout as attendre } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { pipeline } from 'node:stream/promises';
 import { repondreJson, repondreErreur, lireJson } from '../../server/securite.js';
-import { ACTIONS_FILAMENT, ACTIONS_SECHAGE, ControleCommandes, emplacementAdmis, SAISIES } from './commandes.mjs';
+import { ACTIONS_FILAMENT, ACTIONS_REGLAGE_ACE, ControleCommandes, emplacementAdmis, SAISIES } from './commandes.mjs';
 import { decrireReleve, FRAICHEUR_S } from './qualite.mjs';
 
 const PRE = '/admin/api/prive/atelier3d/';
@@ -24,7 +24,7 @@ const PREPARATIONS = new Map([
   ['commandes/reprise/preparer', 'reprise'],
   ['commandes/arreter/preparer', 'arreter'],
   ['commandes/lancer/preparer', 'lancer'],
-  ...[...ACTIONS_SECHAGE, ...ACTIONS_FILAMENT].map(action => ['commandes/' + action + '/preparer', action]),
+  ...[...ACTIONS_REGLAGE_ACE, ...ACTIONS_FILAMENT].map(action => ['commandes/' + action + '/preparer', action]),
 ]);
 const ECRITURES = new Set(['compte', 'reconnexion', 'imprimante', 'certificats', 'filaments/modifier', ENVOYER, 'commandes/confirmer',
   ...PREPARATIONS.keys()].map(action => PRE + action));
@@ -265,7 +265,7 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
     actif: commandesActives,
     lireEtat(action, reference) {
       if (action === 'lancer') return appelerCommande('/pilotage/prevol-cloud', { reference });
-      if (ACTIONS_SECHAGE.has(action)) return appelerCommande('/pilotage/prevol-sechage', { action });
+      if (ACTIONS_REGLAGE_ACE.has(action)) return appelerCommande('/pilotage/prevol-reglage-ace', { action });
       if (ACTIONS_FILAMENT.has(action)) return appelerCommande('/pilotage/prevol-filament', { action, choix: reference ?? null });
       return appelerCommande('/pilotage/etat', { action });
     },
@@ -273,7 +273,7 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail }) {
     async transmettre(ordre) {
       let chemin = '/pilotage/commande';
       if (ordre.action === 'lancer') chemin = '/pilotage/lancement-cloud';
-      if (ACTIONS_SECHAGE.has(ordre.action)) chemin = '/pilotage/sechage';
+      if (ACTIONS_REGLAGE_ACE.has(ordre.action)) chemin = '/pilotage/reglage-ace';
       if (ACTIONS_FILAMENT.has(ordre.action)) chemin = '/pilotage/filament';
       return (await appelerCommande(chemin, ordre)).resultat;
     },

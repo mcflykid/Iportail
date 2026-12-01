@@ -7,12 +7,13 @@ const ACTIONS = new Map([
   ['reprise', new Set(['en_pause'])],
   ['arreter', new Set(['en_cours', 'en_pause', 'prechauffage', 'nivellement'])],
 ]);
-export const ACTIONS_SECHAGE = new Set(['secher', 'arreter-sechage']);
+export const ACTIONS_REGLAGE_ACE = new Set(['secher', 'arreter-sechage', 'activer-relais', 'desactiver-relais']);
 export const ACTIONS_FILAMENT = new Set(['charger', 'decharger']);
 export const emplacementAdmis = valeur => Number.isInteger(valeur) && valeur >= 1 && valeur <= 4;
 export const SAISIES = new Map([
   ['arreter', 'ARRÊTER'], ['lancer', 'PLATEAU DÉGAGÉ'],
   ['charger', 'CHARGER'], ['decharger', 'DÉCHARGER'],
+  ['activer-relais', 'ACTIVER'], ['desactiver-relais', 'DÉSACTIVER'],
   ['secher', 'SÉCHER'], ['arreter-sechage', 'ARRÊTER LE SÉCHAGE'],
 ]);
 const VIE_CONFIRMATION_MS = 60_000;
@@ -64,11 +65,11 @@ export class ControleCommandes {
 
   async preparer(action, session, reference) {
     this.verifierAcces(session);
-    const sechage = ACTIONS_SECHAGE.has(action);
+    const reglageAce = ACTIONS_REGLAGE_ACE.has(action);
     const filament = ACTIONS_FILAMENT.has(action);
-    if (!ACTIONS.has(action) && action !== 'lancer' && !sechage && !filament) refuser('action_inconnue');
+    if (!ACTIONS.has(action) && action !== 'lancer' && !reglageAce && !filament) refuser('action_inconnue');
     let etat;
-    if (action === 'lancer' || sechage || filament) {
+    if (action === 'lancer' || reglageAce || filament) {
       if (action === 'lancer' && (typeof reference !== 'string' || !REFERENCE.test(reference))) {
         refuser('confirmation_invalide');
       }
@@ -93,7 +94,7 @@ export class ControleCommandes {
     this.#tickets.set(cle, { action, session, imprimante, tache, creeA, reference, preuve });
     const ticket = { jeton: cle, imprimante };
     if (action === 'lancer') return { ...ticket, fichier, bobines };
-    if (sechage) return { ...ticket, modele, temperature, duree };
+    if (reglageAce) return { ...ticket, modele, temperature, duree };
     if (filament) return { ...ticket, modele, emplacement, matiere, couleurs };
     return ticket;
   }

@@ -94,7 +94,7 @@ class FilamentAce(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await suivi.executer_filament(ordre), "incertaine")
             envoyer.assert_awaited_once()
             self.assertEqual(await suivi.executer_filament(ordre), "rejetee")
-            self.assertEqual(await suivi.preparer_sechage("secher"), {})
+            self.assertEqual(await suivi.preparer_reglage_ace("secher"), {})
             self.assertEqual(suivi.operation_filament().phase, "attente")
             envoyer.assert_awaited_once()
 
