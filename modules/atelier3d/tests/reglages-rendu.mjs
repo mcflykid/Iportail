@@ -206,11 +206,6 @@ try {
         await activer(page.locator('#ouvrir'));
         const suivi = page.locator('.atelier3d-grille');
         await suivi.getByRole('heading', { name: 'ACE 2 Pro · Boîtier 1', exact: true }).waitFor();
-        await activer(page.getByRole('button', { name: 'Historique', exact: true }));
-        const historiqueSansKobra = page.getByRole('region', { name: 'Historique des impressions' });
-        await historiqueSansKobra.getByText('Sélectionnez une Kobra dans les Réglages pour consulter son historique.').waitFor();
-        assert.equal(await historiqueSansKobra.getByRole('form', { name: 'Recherche dans l’historique' }).count(), 0);
-        await page.keyboard.press('Escape');
         for (const [index, libelles] of [/^(Buse|Plateau)$/, /^(Température|Humidité)$/].entries()) {
           const dates = suivi.locator('section').nth(index).locator('dt').filter({ hasText: libelles })
             .locator('..').locator('time');
@@ -613,6 +608,12 @@ try {
         await activer(page.getByRole('button', { name: 'Actualiser', exact: true }));
         await boitier(1).getByText('PLA', { exact: true }).locator('..')
           .getByText(/Dernier relevé avant interruption/).waitFor();
+        lecteurEnPanne = false;
+        selection = null;
+        await activer(page.getByRole('button', { name: 'Actualiser', exact: true }));
+        await activer(ouvrirHistorique);
+        await historique.getByText('Sélectionnez une Kobra dans les Réglages pour consulter son historique.').waitFor();
+        assert.equal(await historique.getByRole('form', { name: 'Recherche dans l’historique' }).count(), 0);
         assert.deepEqual(erreurs, []);
         console.log(`${width} × ${height} ${theme} · OK`);
       } finally {
