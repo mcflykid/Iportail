@@ -1,0 +1,85 @@
+// Gabarit commun des widgets : une seule matière et les mêmes couleurs de texte pour toutes les cartes
+// d’un écran, comme sur l’accueil d’un iPad, quel que soit le thème, le style d’icônes ou la réduction.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { setTimeout as pause } from 'node:timers/promises';
+import { creerApplication } from './serveur-fixture.mjs';
+import { ouvrirChromium, trouverChromium } from '../outils/banc/chromium.mjs';
+
+const chromium = await trouverChromium();
+const tete = (titre) => `<header><h3><span>${titre}</span></h3><span class="resume">Démonstration</span></header>`;
+const temoin = '<!doctype html><html lang="fr"><meta charset="utf-8">'
+  + '<link rel="stylesheet" href="/app/jetons.css"><link rel="stylesheet" href="/app/style.css">'
+  + '<body><main id="pages"><div class="page">'
+  + `<article class="carte sorties" id="public">${tete('Prochaines sorties')}<p class="etat">Aucune sortie</p></article>`
+  + `<article class="carte prive-carte conteneur" id="prive">${tete('Sonarr')}`
+  + '<div class="metriques"><div class="metrique"><span class="lib">CPU</span><b>1,1 %</b></div></div></article>'
+  + `<article class="carte disques" id="disques">${tete('Serveur')}<p class="etat">7 / 10 en bon état</p></article>`
+  + `<article class="carte prive-carte prive-stats stats-petit hors-ligne" id="stats">${tete('CPU du serveur')}`
+  + '<div class="stats-zone"></div><p class="stats-etat">Supervision indisponible.</p></article>'
+  + '</div></main></body></html>';
+
+test('toutes les cartes de widget partagent la matière et les couleurs du thème', { skip: !chromium }, async () => {
+  const dossier = await mkdtemp(join(tmpdir(), 'gabarit-widgets-'));
+  const app = creerApplication({ dossierDonnees: dossier, role: 'tout', env: { DEV: '1' }, journal() {} });
+  const gerer = app.admin.listeners('request')[0];
+  app.admin.removeListener('request', gerer);
+  app.admin.on('request', (req, res) => (req.url === '/temoin-gabarit'
+    ? res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(temoin)
+    : gerer(req, res)));
+  let navigateur;
+  try {
+    await new Promise(ok => app.admin.listen(0, '127.0.0.1', ok));
+    const origine = 'http://127.0.0.1:' + app.admin.address().port;
+    navigateur = await ouvrirChromium(chromium, join(dossier, 'chromium'), origine);
+    const { appeler, evaluer } = navigateur;
+    await appeler('Page.navigate', { url: origine + '/temoin-gabarit' });
+    for (let i = 0; i < 100 && !(await evaluer('document.readyState === "complete" && document.styleSheets.length === 2')); i++) await pause(30);
+    const etats = [
+      ['clair', 'verre-renforce', 'automatique'], ['clair sans curseur', '', 'automatique'],
+      ['sombre', 'sombre verre-renforce', 'automatique'], ['icônes sombres', 'verre-renforce', 'sombre'],
+      ['transparent', 'verre-renforce', 'transparent'], ['teinté', 'verre-renforce', 'teinte'],
+      ['transparence réduite', 'verre-renforce transparence-reduite', 'automatique'],
+      ['contraste', 'verre-renforce contraste', 'automatique'], ['sombre et contraste', 'sombre verre-renforce contraste', 'automatique'],
+    ];
+    for (const [nom, classes, icones] of etats) {
+      const mesures = JSON.parse(await evaluer(`(() => {
+        document.body.className = ${JSON.stringify(classes)};
+        document.body.dataset.icones = ${JSON.stringify(icones)};
+        // Couleur attendue d’un texte secondaire, résolue sur la carte publique.
+        const sonde = document.createElement('i');
+        document.querySelector('#public').append(sonde);
+        sonde.style.color = 'var(--texte-2)';
+        const secondaire = getComputedStyle(sonde).color;
+        sonde.remove();
+        const lire = (id) => {
+          const carte = document.getElementById(id), s = getComputedStyle(carte);
+          return { fond: s.backgroundColor, image: s.backgroundImage, filtre: s.backdropFilter, texte: s.color,
+            resume: getComputedStyle(carte.querySelector('.resume')).color };
+        };
+        const lib = getComputedStyle(document.querySelector('#prive .lib')).color;
+        const etat = getComputedStyle(document.querySelector('#stats .stats-etat')).display;
+        return JSON.stringify({ secondaire, public: lire('public'), prive: lire('prive'), disques: lire('disques'), stats: lire('stats'), lib, etat });
+      })()`));
+      // Transparent et Teinté écrivent tous les textes en blanc sur le fond, comme les widgets teintés d’iPadOS.
+      const secondaire = ['transparent', 'teinte'].includes(icones) ? 'rgb(255, 255, 255)' : mesures.secondaire;
+      for (const id of ['prive', 'disques', 'stats']) {
+        for (const cle of ['fond', 'image', 'filtre', 'texte']) {
+          assert.equal(mesures[id][cle], mesures.public[cle], `${nom} : ${cle} de #${id}`);
+        }
+        if (id !== 'disques') assert.equal(mesures[id].resume, secondaire, `${nom} : texte secondaire de #${id}`);
+      }
+      assert.equal(mesures.lib, secondaire, `${nom} : libellé de mesure`);
+      assert.notEqual(mesures.etat, 'none', `${nom} : message d’état visible en petit format`);
+    }
+  } finally {
+    await navigateur?.fermer?.();
+    await app.arreterModules();
+    app.admin.closeAllConnections();
+    await new Promise(ok => app.admin.close(ok));
+    await rm(dossier, { recursive: true, force: true });
+  }
+});
