@@ -14,6 +14,8 @@ import { etatResume } from './donnees-resume.mjs';
 
 const chromium = await trouverChromium();
 const BASE = '/admin/api/prive/atelier3d/';
+const FILE = ['Boîte à vis.gcode', 'Clip de câble ×8.gcode', 'Pied de lampe.gcode', 'Crochet mural ×4.gcode']
+  .map((nom, i) => ({ reference: String(i + 1).repeat(32), nom }));
 const FORMATS = [['ipad-paysage', 1194, 834], ['ipad-portrait', 834, 1194], ['bureau', 1440, 900], ['telephone', 390, 844]];
 
 test('le résumé de l’Atelier 3D tient sur un écran en tablette et sur bureau', { skip: !chromium }, async (t) => {
@@ -32,7 +34,9 @@ test('le résumé de l’Atelier 3D tient sur un écran en tablette et sur burea
     if (chemin === 'etat') return json(200, etatResume({ alerte }));
     if (chemin === 'certificats') return json(200, { installee_le: '2026-11-30T12:00:00Z', en_cours: false });
     if (chemin === 'commandes/journal') return json(200, { journal: [] });
-    if (chemin === 'file-attente') return json(200, { imprimante: 'a'.repeat(32), entrees: [] });
+    if (chemin === 'file-attente') return json(200, { imprimante: 'a'.repeat(32), entrees: FILE });
+    if (chemin === 'fichiers-cloud') return json(200, { etat: 'disponible', suite: false, dossiers: [], fichiers: [],
+      quota: { utilise: 0, total: 10_000_000 } });
     return json(404, {});
   });
   await new Promise((ok) => app.admin.listen(0, '127.0.0.1', ok));
@@ -82,6 +86,13 @@ test('le résumé de l’Atelier 3D tient sur un écran en tablette et sur burea
         colonnes: colonnes.length, abscisses: new Set(colonnes.map((r) => Math.round(r.x))).size,
         provenancesVisibles: provenances.filter(visible).length, provenances: provenances.length,
         textesProvenance: provenances.every((n) => n.textContent.length > 0),
+        bobines: [...suivi.querySelectorAll('.atelier3d-emplacements > li')].map((li) => Math.round(li.getBoundingClientRect().y)),
+        chargees: [...suivi.querySelectorAll('.atelier3d-emplacements > li')].map((li) => li.textContent.includes('Chargée')),
+        file: (() => {
+          const zone = [...suivi.querySelectorAll('section')].find((n) => n.querySelector('h2')?.textContent === 'File d’attente');
+          return zone ? { noms: [...zone.querySelectorAll('li')].filter(visible).map((li) => li.textContent),
+            gerer: [...zone.querySelectorAll('button')].find((b) => b.textContent.startsWith('Gérer la file') && visible(b))?.textContent } : null;
+        })(),
       };
     })()`);
     if (captures) {
@@ -96,6 +107,26 @@ test('le résumé de l’Atelier 3D tient sur un écran en tablette et sur burea
     assert.ok(m.provenances > 10 && m.textesProvenance, `provenances conservées dans le document (${cas})`);
     assert.equal(m.provenancesVisibles, 0, `provenances en infobulle, masquées au repos (${cas})`);
     assert.ok(m.defilementH <= 1 && m.pageH <= 1, `aucun débordement horizontal (${cas})`);
+    assert.equal(m.bobines.length, 4, `quatre bobines (${cas})`);
+    assert.equal(new Set(m.bobines).size, 1, `les quatre bobines sur une rangée (${cas})`);
+    assert.deepEqual(m.chargees, [false, true, false, false], `bobine chargée signalée (${cas})`);
+    assert.ok(m.file?.gerer, `aperçu de la file avec « Gérer la file » (${cas})`);
+    assert.ok(m.file.noms.length >= 1 && m.file.noms.every((nom, i) => nom.includes(FILE[i].nom)), `premières entrées de la file dans l’ordre (${cas})`);
+    // Les entrées masquées faute de place restent annoncées : visibles + N = taille de la file.
+    assert.equal(m.file.noms.length + Number(/\(\+(\d+)\)/.exec(m.file.gerer)?.[1] ?? 0), FILE.length, `file complète annoncée (${cas})`);
+    if (format !== 'telephone' && !avecAlerte) assert.equal(m.file.noms.length, 3, `trois entrées quand la place le permet (${cas})`);
+    if (format === 'bureau' && !sombre && !avecAlerte) {
+      // « Gérer la file » ouvre la file complète dans Fichiers Cloud et y pose le focus.
+      const g = await evaluer(`(async () => {
+        const zone = document.querySelector('.atelier3d-carte-file');
+        [...zone.querySelectorAll('button')].find((b) => b.textContent.startsWith('Gérer la file')).click();
+        await new Promise((ok) => setTimeout(ok, 300));
+        const file = document.querySelector('.atelier3d-file-attente');
+        return { suivi: document.querySelector('#atelier3d-suivi').hidden, fichiers: document.querySelector('#atelier3d-fichiers').hidden,
+          ouverte: file.open, focus: document.activeElement === file.querySelector('summary') };
+      })()`);
+      assert.deepEqual(g, { suivi: true, fichiers: false, ouverte: true, focus: true }, 'Gérer la file ouvre la file complète');
+    }
     if (format === 'telephone') assert.equal(m.abscisses, 1, `une colonne sur téléphone (${cas})`);
     else {
       assert.ok(m.defilementV <= 1, `aucun défilement vertical, ${m.defilementV} px de trop (${cas})`);
