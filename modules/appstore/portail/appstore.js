@@ -232,7 +232,7 @@ export function ouvrirApp({ source, autorise = () => document.body.classList.con
     resultats.textContent = '';
 
     if (ficheOuverte) {
-      const [entete, statutFiche, ...groupes] = catalogue.fiche(ficheOuverte, { racine: dialogue, placee: false });
+      const [entete, statutFiche, ...groupes] = catalogue.fiche(ficheOuverte, { racine: dialogue, placee: false, compacte: true });
       const nomRetour = NOMS[rubrique];
       contenu.replaceChildren(el('div', { classe: 'appstore-fiche' },
         el('button', { type: 'button', classe: 'appstore-retour', 'data-destination': 'retour', onclick: fermerFiche },
