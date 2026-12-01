@@ -27,6 +27,10 @@ test('Fichiers porte le bleu de son étude, lisible en clair et en sombre', () =
   assert.ok(surAction.length >= 4, 'règles d’action pleine trouvées');
   for (const [, selecteur, corps] of surAction) assert.doesNotMatch(corps, /color:\s*(white|#fff\b|#ffffff)/i, `texte blanc sur l’action : ${selecteur.trim()}`);
   assert.match(css, /\.selectionne \.fi-coche::after \{[^}]*border: solid var\(--fi-sur-action\)/, 'coche de sélection lisible');
+  // Confirmations rouges (Supprimer, Abandonner) : texte blanc, jamais la couleur prévue pour le bleu.
+  assert.match(css, /\.fi-boite \.fi-valider\.danger \{[^}]*color: #fff/, 'texte blanc sur le rouge des boîtes');
+  // Au focus clavier, « Terminé » et la validation du renommage gardent leur fond plein, anneau à l’extérieur.
+  assert.match(css, /\.fichiers-fenetre \.fi-commandes \.fi-termine:focus-visible, \.fichiers-fenetre \.fi-renommage button:focus-visible \{[^}]*background: var\(--fi-action\); color: var\(--fi-sur-action\); outline-offset: 2px/);
   assert.match(css, /\.fichiers-fenetre \{[^}]*font-family: var\(--police\)/);
   assert.match(css, /\.fichiers-fenetre \{[^}]*border-radius: var\(--rayon-fenetre\)/);
 });
