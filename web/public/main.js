@@ -186,7 +186,20 @@ async function reprendreSession(e, { restaurerPrivees = false } = {}) {
   deverrouille = true;
   appliquerReglages();
   afficher();
+  // Vraie session : signaler ce qui s’est passé sur d’autres appareils depuis la dernière visite de celui-ci.
+  if (e.nomAdministrateur !== undefined && e.csrf && e.csrf !== 'essai') void signalerNouveautesConnexion(e.csrf);
   return true;
+}
+
+// Une fois par session (jeton CSRF propre à chacune) : le module d’administration n’est chargé qu’après la connexion.
+let nouveautesSignalees = null;
+async function signalerNouveautesConnexion(session) {
+  if (nouveautesSignalees === session) return;
+  nouveautesSignalees = session;
+  try {
+    const { afficherNouveautesConnexion } = await import('/admin/app/nouveautes-connexion.js');
+    await afficherNouveautesConnexion({ api, ouvrirJournal: () => ouvrirReglages({ page: { section: 'journal' } }) });
+  } catch { /* La feuille est une aide : son absence ne bloque jamais l’accueil. */ }
 }
 
 async function reverrouiller(message, retourReglages = false) {

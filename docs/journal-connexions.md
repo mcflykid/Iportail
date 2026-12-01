@@ -15,13 +15,37 @@ Le journal enregistrait les ouvertures de page, les connexions réussies, les re
 - **Historique** affiche une page de trois lignes. Les commandes « Plus récents » et « Plus anciens » remplacent la page. Pour un événement donné, ouvrez la fiche pour voir la date exacte, la méthode de connexion, l’adresse et la provenance réseau.
 - Le serveur reconnaît le tunnel Cloudflare à partir du relais explicitement autorisé. Une connexion directe peut être classée comme locale ou Internet d’après son adresse réseau. Les données géographiques éventuelles viennent des en-têtes bornés du tunnel autorisé. Aucun service externe de géolocalisation n’est appelé.
 
-## Conservation et accès
+## Depuis votre dernière visite
 
-La base locale `journal-connexions.sqlite` conserve au maximum 5 000 lignes. Les lignes de plus de 30 jours sont retirées à la lecture, à l’écriture, au démarrage puis toutes les heures pendant que le serveur tourne. Les événements du journal arrivent en base par lots d’environ cinq secondes. Le bilan décrit les données encore présentes et peut donc être incomplet si le plafond de lignes est atteint.
+Après une connexion réussie, ou à l’ouverture d’une session déjà active, une feuille **Depuis votre dernière visite** s’affiche si d’autres appareils ont laissé des traces depuis le dernier passage de cet appareil : connexions réussies, connexions refusées, tentatives limitées, tentatives d’effacement, altération ou saturation du journal. Chaque ligne donne la date, l’appareil estimé, le lieu approximatif, la méthode et le résultat. **Ouvrir le Journal** mène à Réglages → Journal. **J’ai vu** marque ces événements comme vus **pour cet appareil seulement**. Échap ferme la feuille sans rien marquer. Rien ne s’affiche s’il n’y a rien de nouveau.
+
+Chaque navigateur reçoit, dès sa première tentative de connexion, un repère aléatoire : le cookie `iportail_repere` (`HttpOnly`, `SameSite=Strict`, réservé à `/admin/api`). Le journal n’en conserve qu’une empreinte. Les essais d’un appareil, fautes de frappe comprises, ne lui sont pas présentés comme nouveaux. Un intrus ne peut pas masquer la feuille du propriétaire, car il ne connaît pas son repère. Un appareil inconnu (navigateur neuf, fenêtre privée, cookies effacés) voit les 7 derniers jours.
+
+## Conservation et effacement
+
+Le journal conserve **7 jours** d’événements, puis la purge automatique retire les lignes plus anciennes au démarrage, à l’écriture et toutes les heures. **Personne ne peut l’effacer plus tôt** : aucun bouton, aucune route et aucun outil ne vide, ne purge, ne modifie ou ne raccourcit le journal, et aucun réglage ne réduit sa durée. Une requête d’écriture vers `/admin/api/prive/journal-connexions` reçoit 403 et laisse elle-même une ligne « Tentative d’effacement », avec ou sans session.
+
+Les visites anonymes et les échecs ont chacun un budget horaire (400 et 200 lignes détaillées). Au-delà, ils sont regroupés : une ligne par type et par tranche de 5 minutes, avec le nombre d’événements. Les connexions réussies, les déconnexions et les constats du journal restent toujours détaillés. Au-delà du plafond de sécurité (150 000 lignes), rien n’est supprimé : visites et échecs sont regroupés par heure et Surveillance affiche **Journal saturé**. Une rafale, même de 50 000 visites ou échecs, ne fait disparaître aucune connexion des 7 derniers jours.
+
+## Intégrité
+
+Chaque ligne contient l’empreinte HMAC de la précédente. La clé et l’ancrage (début et fin de la chaîne) sont rangés dans le coffre chiffré, hors de la base. Ils ne sont ni exportés ni importés avec le coffre. Une ligne modifiée, supprimée ou réordonnée directement dans le fichier, une fin de journal retirée ou un ancrage disparu sont détectés. Surveillance et la feuille de connexion affichent alors **Journal altéré** avec la première ligne suspecte, et un événement « Altération détectée » entre dans la chaîne. L’alerte reste visible tant que la rupture existe, et au moins 7 jours. La purge à 7 jours avance l’ancrage par glissement, en deux temps : une coupure de courant pendant la purge ne passe pas pour une altération.
+
+Pour vérifier le journal sans le modifier, en lecture seule :
+
+```sh
+DATA_DIR=<volume> node outils/verifier-journal.mjs verifier
+```
+
+Le code de sortie vaut 0 si le journal est intact, 2 s’il est altéré et 1 si la vérification est impossible. Toute autre action (`vider`, `purger`…) est refusée.
+
+**Limites assumées.** Une personne qui contrôle tout le volume, coffre et clé du coffre compris, peut remettre une ancienne copie cohérente de l’ensemble. La restauration d’une sauvegarde (`outils/sauvegarde-volume.mjs restaurer`) exige un accès à l’hôte et une destination neuve ; elle ramène le journal de la sauvegarde. Les lignes antérieures au scellement initial (première ouverture après la mise à jour) sont scellées telles quelles.
+
+## Accès et données
 
 Les anciennes lignes restent lisibles. Leur méthode de connexion est indiquée comme non renseignée. Les agents utilisateurs bruts, mots de passe, codes, cookies et jetons ne figurent pas dans ce journal. Le rôle public seul ne crée pas de base du Journal et ne sert pas sa route.
 
-Le compteur de sessions reste en consultation. La gestion des sessions et l’historique système relèvent des contrôles de sécurité du portail. L’écran ne propose pas d’export des adresses et comptes.
+Le compteur de sessions reste en consultation. L’écran ne propose pas d’export des adresses et comptes.
 
 ## Captures sur données fictives
 
