@@ -59,10 +59,13 @@ test('les fonds de la galerie et les images importées restent acceptés dans un
   }
 });
 
-test('les deux variantes du motif privé restent les fonds fixes de l’accueil', () => {
+test('les deux variantes du motif privé restent disponibles à la demande', () => {
   const css = readFileSync(lire('/web/public/style.css'), 'utf8');
-  assert.match(css, /#fond-prive \{[^}]*url\('\/assets\/fond\/prive\.jpg\?v=12b5f81f'\)/);
-  assert.match(css, /#fond-prive \{[^}]*url\('\/assets\/fonds\/prive-nuit\.jpg\?v=54e6b2be'\)/);
+  const calque = css.match(/#fond-prive \{([^}]+)\}/);
+  assert.ok(calque);
+  assert.doesNotMatch(calque[1], /url\(/);
+  assert.match(css, /#fond-prive\.fond-jour-demande \{[^}]*url\('\/assets\/fond\/prive\.jpg\?v=12b5f81f'\)/);
+  assert.match(css, /#fond-prive\.fond-nuit-demande \{[^}]*url\('\/assets\/fonds\/prive-nuit\.jpg\?v=54e6b2be'\)/);
 });
 
 test('la miniature reprend le fond privé correspondant à l’apparence de l’accueil', () => {

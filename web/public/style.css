@@ -417,7 +417,8 @@ body[data-icones="sombre"] :where(#pages) .stats-ancien { color: #ffb340; }
 }
 
 /* Fond dédié aux pages privées : fixe (non modifiable), il apparaît en fondu quand la page affichée est privée. */
-#fond-prive { position: absolute; inset: 0; background: #0b1220 url('/assets/fond/prive.jpg?v=12b5f81f') center / cover no-repeat; opacity: 0; transition: opacity .5s; z-index: 0; pointer-events: none; }
+#fond-prive { position: absolute; inset: 0; background: #0b1220 center / cover no-repeat; opacity: 0; transition: opacity .5s; z-index: 0; pointer-events: none; }
+#fond-prive.fond-jour-demande { background-image: url('/assets/fond/prive.jpg?v=12b5f81f'); }
 body.page-privee #fond-prive { opacity: 1; }
 body.reduire-animations #fond-prive { transition: none; }
 /* Cadenas en haut à droite : déverrouille la modification (taille des widgets, déplacement des icônes). */
@@ -1512,7 +1513,7 @@ body:not(.edition) #points .point.prive.actif::before { background: #ff453a; }
 }
 /* WebKit peut perdre le rendu de l’image si un deuxième filtre est appliqué sur le voile. */
 #fond { --image-nuit: linear-gradient(rgb(0 0 0 / .38), rgb(0 0 0 / .38)); }
-#fond-prive { --image-nuit: url('/assets/fonds/prive-nuit.jpg?v=54e6b2be'); }
+#fond-prive.fond-nuit-demande { --image-nuit: url('/assets/fonds/prive-nuit.jpg?v=54e6b2be'); }
 body.sombre :is(#fond, #fond-prive)::after { opacity: 1; }
 
 @media (prefers-reduced-motion: reduce) {

@@ -47,6 +47,13 @@ function ajusterGrille(dimensions, maximum, edition) {
 let arreterApparence = () => {};
 let meteoPublique;
 
+function chargerFondPrive() {
+  const classes = document.body.classList;
+  if (!classes.contains('page-privee')) return;
+  // Garder les variantes déjà demandées pour le fondu au changement de page ou de thème.
+  $('fond-prive')?.classList.add(classes.contains('sombre') ? 'fond-nuit-demande' : 'fond-jour-demande');
+}
+
 export function appliquerApparence(mode = 'automatique', auto, meteo) {
   arreterApparence();
   const mq = matchMedia('(prefers-color-scheme: dark)');
@@ -56,6 +63,7 @@ export function appliquerApparence(mode = 'automatique', auto, meteo) {
   const appliquer = () => {
     const sombre = sombreMaintenant(mode, auto, horairesPublics ? meteoPublique : meteo, mq.matches);
     document.body.classList.toggle('sombre', sombre);
+    chargerFondPrive();
     return sombre;
   };
   let minuteur;
@@ -336,7 +344,8 @@ export function majPoints() {
     else p.removeAttribute('aria-current');
   });
   // Fond dédié aux pages privées (fixe) quand la page affichée est privée.
-  document.body.classList.toggle('page-privee', Boolean(pages.querySelectorAll('.page')[i]?.classList.contains('privee')));
+  document.body.classList.toggle('page-privee', Boolean(section?.classList.contains('privee')));
+  chargerFondPrive();
 }
 
 export function allerPage(rang, mode) {
