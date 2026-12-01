@@ -3,6 +3,9 @@ import { createConnection, isIPv4 } from 'node:net';
 import { nombre } from '../sources/commun.js';
 import { lireMiseAJourDsm } from '../prive/sources/synology-sante.js';
 
+export const MAX_BAIES_SYNOLOGY = 32;
+export const baieSynologyValide = (numero) => Number.isInteger(numero) && numero > 0 && numero <= MAX_BAIES_SYNOLOGY;
+
 const NORMAL = new Set(['normal', 'healthy', 'ready', 'active', 'online', 'passed']);
 const DEFAUT = new Set(['degraded', 'crashed', 'critical', 'failing', 'failed', 'offline', 'faulty', 'abnormal',
   'not_initialized', 'notinit', 'missing', 'broken', 'warning', 'readonly', 'abnormal_partition', 'fail']);
@@ -41,12 +44,12 @@ function lectureCourte(data, ...cles) {
 
 export function numeroBaieSynology(disque) {
   const index = nombre(disque.bay ?? disque.slot ?? disque.slot_index ?? disque.location?.slot);
-  if (Number.isInteger(index) && index >= 1 && index <= 8) return index;
+  if (baieSynologyValide(index)) return index;
   for (const champ of [disque.name, disque.location, disque.id, disque.device]) {
     if (typeof champ !== 'string') continue;
-    const m = /^(?:(?:drive|disk|internal)\s*|(?:\/dev\/)?sata)([1-8])$/i.exec(champ.trim());
-    if (m) return Number(m[1]);
-    const dev = /^(?:\/dev\/)?sd([a-h])$/.exec(champ);
+    const m = /^(?:(?:drive|disk|internal)\s*|(?:\/dev\/)?sata)([1-9]\d?)$/i.exec(champ.trim());
+    if (m && baieSynologyValide(Number(m[1]))) return Number(m[1]);
+    const dev = /^(?:\/dev\/)?sd([a-z])$/.exec(champ);
     if (dev) return dev[1].charCodeAt(0) - 96;
   }
   return null;
@@ -118,7 +121,7 @@ export function mesuresSynology(stockage, systeme = null) {
   if (!disques && !groupes && !volumes) throw new Error('Stockage DSM indisponible');
   const mesures = {};
   if (disques) {
-    mesures.nas_count = Math.min(disques.length, 8);
+    mesures.nas_count = disques.length;
     const connus = new Set();
     for (const disque of disques) {
       const numero = numeroBaieSynology(disque);

@@ -8,7 +8,7 @@ const MAX_LIGNES_CONSERVEES = 300;
 const CONSERVATION = 7 * 24 * 60 * 60_000;
 
 export const GROUPES_JOURNAL = Object.freeze(['nexus', 'synology']);
-export const NOMS_GROUPES = Object.freeze({ nexus: 'Serveur', synology: 'DS1813+' });
+export const NOMS_GROUPES = Object.freeze({ nexus: 'Serveur', synology: 'Synology' });
 
 // Type fermé : groupe, pictogramme (un seul au plus) et libellé français.
 export const TYPES_JOURNAL = Object.freeze({
@@ -20,7 +20,7 @@ export const TYPES_JOURNAL = Object.freeze({
   'lecture-terminee': { groupe: 'nexus', emoji: '⏹️', libelle: 'Plex · Lecture terminée' },
   'sauvegarde-portail': { groupe: 'nexus', emoji: '💾', libelle: 'Sauvegarde du portail terminée' },
   'sauvegarde-homeassistant': { groupe: 'nexus', emoji: '💾', libelle: 'Sauvegarde de Home Assistant terminée' },
-  'sauvegarde-synology': { groupe: 'synology', emoji: '💾', libelle: 'DS1813+ · Sauvegarde terminée' },
+  'sauvegarde-synology': { groupe: 'synology', emoji: '💾', libelle: 'Synology · Sauvegarde terminée' },
 });
 
 const NOM_CONTENEUR = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;

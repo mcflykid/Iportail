@@ -1,3 +1,4 @@
+import { MAX_BAIES_SYNOLOGY } from './synology.js';
 // Mise en forme d’un bilan à partir des relevés privés. Seuls des compteurs en sortent.
 import { clientConfigure, decalerJour, jourParis, nombre } from '../sources/commun.js';
 import { rapportPngDonnees } from './rapport-png.js';
@@ -59,12 +60,10 @@ function afficher(valeur, unite) {
 
 const HEURE_TEXTE = /^Bilan Iportail · \d{4}-\d{2}-\d{2} (\d{2}):(\d{2}) /;
 
-// Baies du NAS connues d’après l’historique (jusqu’à 8).
+// Baies du NAS connues d’après les relevés d’historique.
 function baiesNas(historique) {
-  const nombre = Math.max(0, Math.min(8, Math.floor(dernier(historique, 'nas_count') ?? 0)));
-  const indices = nombre ? Array.from({ length: nombre }, (_, i) => i + 1)
-    : Array.from({ length: 8 }, (_, i) => i + 1).filter((i) =>
-      historique.some((releve) => Number.isFinite(releve?.['nas_t_' + i])));
+  const indices = Array.from({ length: MAX_BAIES_SYNOLOGY }, (_, i) => i + 1).filter((i) =>
+    historique.some((releve) => Number.isFinite(releve?.['nas_t_' + i]) || Number.isFinite(releve?.['nas_disk_' + i])));
   return indices.map((i) => ({ nom: 'Baie ' + i, cle: 'nas_t_' + i, temperature: dernier(historique, 'nas_t_' + i), seuil: 55 }));
 }
 
@@ -86,7 +85,7 @@ export function imageBilanEquipement(groupe, { texte, moment, historique }) {
 export function completerBilan(texte, historique, { disques = [], plex, alertes, docker, moment } = {}) {
   // Le moteur donne au plus les 288 emplacements d’une journée, lacunes comprises.
   const temperatures = disques.slice(0, 11).map(({ dev }, i) => ['t_' + dev, 'Disque ' + (i + 1)]);
-  const baies = Array.from({ length: 8 }, (_, i) => ['nas_t_' + (i + 1), 'Baie ' + (i + 1)]);
+  const baies = Array.from({ length: MAX_BAIES_SYNOLOGY }, (_, i) => ['nas_t_' + (i + 1), 'Baie ' + (i + 1)]);
   const actifs = (colonnes) => colonnes.filter(([cle]) => dernier(historique, cle) !== undefined);
   const volume = actifs(VOLUMES).length ? VOLUMES : [['volume', 'Volume']];
   const dernierReleve = historique.findLast((releve) => Number.isFinite(releve?.date));
@@ -116,7 +115,7 @@ export function completerBilan(texte, historique, { disques = [], plex, alertes,
       ? 'Docker · ' + compteursDocker.actifs + ' actif(s), ' + compteursDocker.enDefaut + ' en défaut' : '',
     'Volumes Serveur · ' + (valeurs(volume, '%') || 'mesures indisponibles'),
     'Températures du serveur · ' + (valeurs([['temperature', 'Processeur'], ...temperatures], '°C') || 'mesures indisponibles'),
-    'DS1813+ · ' + (valeurs([NAS_VOLUME], '%') || 'volume indisponible')
+    'Synology · ' + (valeurs([NAS_VOLUME], '%') || 'volume indisponible')
       + (valeurs(baies, '°C') ? ' · ' + valeurs(baies, '°C') : ''),
     plex ? 'Plex · ' + plex.lectures + ' lecture(s), ' + plex.minutes + ' min, ' + plex.spectateurs
       + ' spectateur(s) sur 24 h · ' + plex.filmsSemaine + ' film(s), ' + plex.episodesSemaine + ' épisode(s) sur 7 j' : '',

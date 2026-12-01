@@ -16,15 +16,6 @@
       "config": {
         "style": "analogique"
       }
-    },
-    "meteo": {
-      "type": "meteo",
-      "label": "Météo · Paris",
-      "config": {
-        "ville": "Paris",
-        "lat": 48.8566,
-        "lon": 2.3522
-      }
     }
   },
   "pages": [
@@ -35,14 +26,6 @@
           "type": "widget",
           "id": "horloge",
           "col": 0,
-          "lig": 0,
-          "w": 2,
-          "h": 2
-        },
-        {
-          "type": "widget",
-          "id": "meteo",
-          "col": 2,
           "lig": 0,
           "w": 2,
           "h": 2

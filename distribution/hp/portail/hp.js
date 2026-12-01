@@ -28,7 +28,7 @@ export async function ouvrirHP({ autorise = () => document.body.classList.contai
   if (!document.querySelector('link[href="/app/modules/hp/hp.css"]'))
     document.head.append(el('link', { rel: 'stylesheet', href: '/app/modules/hp/hp.css' }));
 
-  const dialogue = el('dialog', { classe: 'hp-fenetre', 'aria-label': 'HP DeskJet 2700' });
+  const dialogue = el('dialog', { classe: 'hp-fenetre', 'aria-label': 'Imprimante' });
   const statut = el('p', { classe: 'hp-statut', role: 'status', 'aria-live': 'polite', texte: 'Connexion à l’imprimante…' });
   const etat = el('strong', { classe: 'hp-etat-texte', texte: 'État inconnu' });
   const releve = el('span', { classe: 'hp-releve', texte: '' });
@@ -39,25 +39,28 @@ export async function ouvrirHP({ autorise = () => document.body.classList.contai
     el('section', { classe: 'hp-hero' },
       el('div', { classe: 'hp-icone' }, symbole()),
       el('div', { classe: 'hp-identite' }, el('p', { classe: 'hp-sur-titre', texte: 'IMPRIMANTE RÉSEAU' }),
-        el('h1', { texte: 'DeskJet 2700' }), el('div', { classe: 'hp-etat' }, el('i', { 'aria-hidden': 'true' }), etat)),
+        el('h1', { texte: 'Imprimante' }), el('div', { classe: 'hp-etat' }, el('i', { 'aria-hidden': 'true' }), etat)),
       el('button', { type: 'button', classe: 'hp-actualiser', onclick: () => void actualiser(), 'aria-label': 'Actualiser l’état de l’imprimante' }, 'Actualiser')),
     el('div', { classe: 'hp-encre' }, noir, couleur),
     el('section', { classe: 'hp-detail' }, el('h2', { texte: 'État du périphérique' }), details, releve),
     el('a', { classe: 'hp-dashboard', href: '/admin/api/prive/hp/dashboard', target: '_blank',
       rel: 'noopener noreferrer', texte: 'Ouvrir le tableau de bord' }), statut);
   const entete = el('header', { classe: 'hp-barre' }, el('button', { type: 'button', classe: 'hp-fermer', 'aria-label': 'Fermer l’imprimante', onclick: () => dialogue.close() }, '×'),
-    el('span', { classe: 'hp-entete-icone' }, symbole()), el('span', { texte: 'Appareils' }), el('span', { classe: 'hp-separateur', 'aria-hidden': 'true' }, '/'), el('strong', { texte: 'HP DeskJet 2700' }));
+    el('span', { classe: 'hp-entete-icone' }, symbole()), el('span', { texte: 'Appareils' }), el('span', { classe: 'hp-separateur', 'aria-hidden': 'true' }, '/'), el('strong', { texte: 'Imprimante' }));
   dialogue.append(entete, panneau);
   document.body.append(dialogue);
   let lecture;
   const detruire = () => { lecture?.abort(); dialogue.remove(); };
   dialogue.addEventListener('close', detruire, { once: true });
   const origine = source ?? document.activeElement;
-  equiperFenetre(dialogue, entete, { id: 'hp', titre: 'HP DeskJet 2700', systeme: 'hp', privee: true,
+  equiperFenetre(dialogue, entete, { id: 'hp', titre: 'Imprimante', systeme: 'hp', privee: true,
     autorise, source: origine });
   dialogue.showModal();
 
   function afficher(valeurs = [], d = {}) {
+    const titre = texte(lire(valeurs, 'Modèle'), 'Imprimante');
+    panneau.querySelector('h1').textContent = titre;
+    entete.querySelector('strong').textContent = titre;
     const niveauNoir = lire(valeurs, 'Encre N.');
     const niveauCouleur = lire(valeurs, 'Encre coul');
     etat.textContent = texte(lire(valeurs, 'État'), 'État inconnu');

@@ -213,7 +213,7 @@ const SYSTEME = {
   maison: { label: 'Maison', couleur: 'maison', chemins: ['M3 10.5L12 3l9 7.5', 'M5 9v11h14V9', 'M9.5 20v-6h5v6'] },
   freebox: { label: 'Freebox', chemins: ['M3 9h18v8H3z', 'M6 13h2m2 0h2'] },
   synology: { label: 'Synology', chemins: ['M3 6h18v12H3z', 'M7 9v6m3-6v6m3-6v6m3-6v6'] },
-  hp: { label: 'HP DeskJet 2700', chemins: ['M7 8V3h10v5', 'M7 17H3V8h18v9h-4', 'M7 14h10v7H7z'] },
+  hp: { label: 'Imprimante', chemins: ['M7 8V3h10v5', 'M7 17H3V8h18v9h-4', 'M7 14h10v7H7z'] },
 };
 let nomSynology = '';
 const libelleSysteme = (id) => (id === 'synology' ? nomSynology : '') || SYSTEME[id].label;

@@ -1182,7 +1182,7 @@ function conteneurWidget(w, it) {
   return noeud;
 }
 
-const APPAREILS = { enedis: 'Électricité', freebox: 'Freebox', netgear: 'NetGear GS308E', imprimante: 'Imprimante HP', synology: 'Synology', playstation: 'PlayStation', xbox: 'Xbox', appletv: 'Apple TV' };
+const APPAREILS = { enedis: 'Électricité', freebox: 'Freebox', netgear: 'Commutateur', imprimante: 'Imprimante', synology: 'Synology', playstation: 'PlayStation', xbox: 'Xbox', appletv: 'Apple TV' };
 // Appareils dont le widget montre des valeurs détaillées (même affichage que les services) ; les autres (NetGear) n'ont qu'une pastille d'état.
 // L’imprimante a une disposition adaptée à sa taille, indépendante des métriques Docker.
 function imprimanteWidget(w, it) {
@@ -1193,7 +1193,7 @@ function imprimanteWidget(w, it) {
   const noeud = carte('prive-carte widget-imprimante',
     el('header', {}, el('h3', {}, svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' },
       svg('path', { d: 'M7 8V3h10v5M7 17H3V8h18v9h-4M7 14h10v7H7z' })),
-      el('span', { texte: w.label || 'Imprimante HP' }))), etat, encres, details);
+      el('span', { texte: w.label || 'Imprimante' }))), etat, encres, details);
   noeud.dataset.format = petit ? 'petit' : 'moyen';
   const montrer = (valeurs = []) => {
     const lire = cle => valeurs.find(v => v.libelle === cle)?.valeur;

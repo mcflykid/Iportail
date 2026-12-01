@@ -110,7 +110,7 @@ const taillesWidget = (w, courante) => {
   }
   return taillesPour(w.type, courante);
 };
-const APPAREILS_RICHES = [['enedis', 'Électricité'], ['freebox', 'Freebox'], ['synology', 'Synology'], ['imprimante', 'Imprimante HP'], ['playstation', 'PlayStation'], ['xbox', 'Xbox'], ['appletv', 'Apple TV']];
+const APPAREILS_RICHES = [['enedis', 'Électricité'], ['freebox', 'Freebox'], ['synology', 'Synology'], ['imprimante', 'Imprimante'], ['playstation', 'PlayStation'], ['xbox', 'Xbox'], ['appletv', 'Apple TV']];
 const listeTailles = (w) => varianteWidget(w.type, w.config?.variante)?.tailles ??
   (['prive-conteneur', 'prive-catalogue'].includes(w.type) ? taillesWidget(w) : w.type === 'prive-appareil' ? formatsAppareil(w.config.appareil) : TAILLES_AUTORISEES[w.type] || []);
 // Tailles possibles : celles du widget ; pour une pile, celles que TOUS ses widgets acceptent.
@@ -1706,7 +1706,7 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
     const APPAREIL_DU_TYPE = {
       'prive-stats-cpu': 'Serveur', 'prive-stats-memoire': 'Serveur', 'prive-stats-reseau': 'Serveur', 'prive-stats-disques': 'Serveur',
       'prive-stats-temperatures': 'Serveur', 'prive-conteneurs-sante': 'Conteneurs',
-      'prive-stats-freebox': 'Freebox Delta', 'prive-reseau': 'Freebox Delta',
+      'prive-stats-freebox': 'Freebox', 'prive-reseau': 'Freebox',
     };
     const groupeWidget = (type, nom, config = {}) => Object.hasOwn(APPAREIL_DU_TYPE, type) ? APPAREIL_DU_TYPE[type]
       : type === 'prive-serveur' && !config.variante ? NOMS_SERVEURS[config.machine] ?? 'Serveur'
