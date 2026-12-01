@@ -45,7 +45,7 @@ try {
         page.on('pageerror', err => erreurs.push(err.message));
         await page.route('**/recette', route => route.fulfill({ contentType: 'text/html', body:
           '<!doctype html><html lang="fr"><meta name="viewport" content="width=device-width, initial-scale=1">' +
-          '<link rel="stylesheet" href="/app/style.css' + versionWeb + '"><body' + (theme === 'dark' ? ' class="sombre"' : '') +
+          '<link rel="stylesheet" href="/app/jetons.css' + versionWeb + '"><link rel="stylesheet" href="/app/style.css' + versionWeb + '"><body' + (theme === 'dark' ? ' class="sombre"' : '') +
           '><main id="pages" tabindex="-1"><button id="ouvrir">Ouvrir Atelier 3D</button></main>' }));
         await page.route(origine + base + '*', async route => {
           const requete = route.request();

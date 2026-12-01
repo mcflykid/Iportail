@@ -23,8 +23,9 @@ async function inclure(chemin) {
 
 const modules = ['/app/affichage.js', '/app/menu-contextuel.js', '/admin/app/editeur.js'];
 await Promise.all(modules.map(inclure));
-const [page, donnees, css, editeurCss] = await Promise.all(
-  ['web/public/index.html', 'data/disposition.defaut.json', 'web/public/style.css', 'web/admin/editeur.css'].map(lire));
+const [page, donnees, jetons, style, editeurCss] = await Promise.all(
+  ['web/public/index.html', 'data/disposition.defaut.json', 'web/public/jetons.css', 'web/public/style.css', 'web/admin/editeur.css'].map(lire));
+const css = jetons + '\n' + style;
 const d = JSON.parse(donnees);
 const place = (type, id, col, w = 1, h = 1, lig = 0) => ({ type, id, col, lig, w, h });
 d.widgets = {

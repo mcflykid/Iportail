@@ -1,0 +1,82 @@
+// Les alias des jetons suivent le thème là où une partie de la page redéfinit les rôles :
+// accueil au style d’icônes sombre, fenêtres d’app élevées, réduction de transparence.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { setTimeout as pause } from 'node:timers/promises';
+import { creerApplication } from './serveur-fixture.mjs';
+import { ouvrirChromium, trouverChromium } from '../outils/banc/chromium.mjs';
+
+const chromium = await trouverChromium();
+const temoin = '<!doctype html><html lang="fr"><meta charset="utf-8">'
+  + '<link rel="stylesheet" href="/app/jetons.css"><link rel="stylesheet" href="/app/style.css">'
+  + '<link rel="stylesheet" href="/app/apps-apparence.css"><link rel="stylesheet" href="/app/maison.css">'
+  + '<body><main id="pages"><div id="sur-pages"></div></main>'
+  + '<div class="maison-fenetre" id="maison"></div><div class="cal-fenetre" id="cal"></div>'
+  + '<div class="atelier3d-fenetre" id="atelier"></div></body></html>';
+
+test('les alias des jetons suivent le thème, l’accueil sombre et les fenêtres élevées', { skip: !chromium }, async () => {
+  const dossier = await mkdtemp(join(tmpdir(), 'jetons-rendu-'));
+  const app = creerApplication({ dossierDonnees: dossier, role: 'tout', env: { DEV: '1' }, journal() {} });
+  const gerer = app.admin.listeners('request')[0];
+  app.admin.removeListener('request', gerer);
+  app.admin.on('request', (req, res) => (req.url === '/temoin-jetons'
+    ? res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(temoin)
+    : gerer(req, res)));
+  let navigateur;
+  try {
+    await new Promise(ok => app.admin.listen(0, '127.0.0.1', ok));
+    const origine = 'http://127.0.0.1:' + app.admin.address().port;
+    navigateur = await ouvrirChromium(chromium, join(dossier, 'chromium'), origine);
+    const { appeler, evaluer } = navigateur;
+    await appeler('Page.navigate', { url: origine + '/temoin-jetons' });
+    for (let i = 0; i < 100 && !(await evaluer('document.readyState === "complete" && document.styleSheets.length === 4')); i++) await pause(30);
+    // Valeurs calculées des variables pour un état de <body>.
+    const lire = (classes, icones = '') => evaluer(`(() => {
+      document.body.className = ${JSON.stringify(classes)};
+      if (${JSON.stringify(icones)}) document.body.dataset.icones = ${JSON.stringify(icones)}; else delete document.body.dataset.icones;
+      const v = (selecteur, nom) => getComputedStyle(document.querySelector(selecteur)).getPropertyValue(nom).trim().toLowerCase();
+      return JSON.stringify({
+        fond: v('body', '--ios-fond'), texte: v('body', '--ios-texte'), pages: v('#sur-pages', '--ios-texte'),
+        cal: v('#cal', '--cal-fond'), calIos: v('#cal', '--ios-groupe'), maison: v('#maison', '--texte-secondaire'),
+        maisonCarte: v('#maison', '--fond-carte'), atelier: v('#atelier', '--ios-fond'),
+        verre: v('body', '--verre-surface'), carteVerre: v('body', '--carte-verre'), focus: v('body', '--focus-largeur'),
+      });
+    })()`).then(JSON.parse);
+
+    const clair = await lire('');
+    assert.equal(clair.fond, '#f2f2f7');
+    assert.equal(clair.cal, '#f2f2f7');
+    assert.equal(clair.maison, '#636366', 'Maison garde un texte secondaire valide');
+    assert.equal(clair.atelier, '#fff', 'l’Atelier 3D garde sa fenêtre blanche');
+    assert.match(clair.verre, /^blur\(22px\)/);
+
+    const icones = await lire('', 'sombre');
+    assert.equal(icones.texte, '#1c1c1e');
+    assert.equal(icones.pages, '#f5f5f7', 'le style d’icônes sombre assombrit l’accueil seul');
+
+    const sombre = await lire('sombre');
+    assert.equal(sombre.fond, '#000');
+    assert.equal(sombre.cal, '#1c1c1e', 'une fenêtre d’app est élevée en sombre');
+    assert.equal(sombre.calIos, '#2c2c2e');
+    assert.equal(sombre.maison, '#aeaeb2');
+    assert.equal(sombre.maisonCarte, '#2c2c2e');
+    assert.equal(sombre.atelier, '#101012');
+
+    const reduit = await lire('transparence-reduite verre-renforce');
+    assert.equal(reduit.verre, 'none', 'la réduction l’emporte sur le verre renforcé');
+    assert.equal(reduit.carteVerre, '#fff');
+
+    const contraste = await lire('sombre contraste');
+    assert.equal(contraste.focus, '3px');
+    assert.equal(contraste.verre, 'none');
+  } finally {
+    await navigateur?.fermer?.();
+    await app.arreterModules();
+    app.admin.closeAllConnections();
+    await new Promise(ok => app.admin.close(ok));
+    await rm(dossier, { recursive: true, force: true });
+  }
+});

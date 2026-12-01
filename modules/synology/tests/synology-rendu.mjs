@@ -18,6 +18,7 @@ const js = await lire('../portail/synology.js');
 const css = await lire('../portail/synology.css');
 // Couche partagée chargée en production par le portail : la recette la reprend pour juger le rendu réel.
 const apparence = await lire('../../../web/public/apps-apparence.css');
+const jetons = await lire('../../../web/public/jetons.css');
 const donnees = {
   demo: true,
   nom: 'Synology DS1813+',
@@ -48,7 +49,7 @@ const serveur = createServer(async (req, res) => {
     nombreDisques = url.searchParams.has('six') ? 6 : 8;
     critique = url.searchParams.has('critique');
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-    return res.end(`<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Recette Synology</title><link rel="stylesheet" href="/app/apps-apparence.css"><style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;margin:0}</style><body class="session-ouverte"><script>if(matchMedia('(prefers-color-scheme: dark)').matches)document.body.classList.add('sombre')</script><script type="module">
+    return res.end(`<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Recette Synology</title><link rel="stylesheet" href="/app/jetons.css"><link rel="stylesheet" href="/app/apps-apparence.css"><style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;margin:0}</style><body class="session-ouverte"><script>if(matchMedia('(prefers-color-scheme: dark)').matches)document.body.classList.add('sombre')</script><script type="module">
       const { ouvrirSynology } = await import('/app/modules/synology/synology.js');
       const dialogue = await ouvrirSynology({ nom: 'NAS de recette', autorise: () => !location.search.includes('locked') });
       window.synologyDialogue = dialogue;
@@ -73,6 +74,9 @@ const serveur = createServer(async (req, res) => {
   }
   if (url.pathname === '/app/modules/synology/synology.js') {
     res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(js);
+  }
+  if (url.pathname === '/app/jetons.css') {
+    res.writeHead(200, { 'content-type': 'text/css' }); return res.end(jetons);
   }
   if (url.pathname === '/app/apps-apparence.css') {
     res.writeHead(200, { 'content-type': 'text/css' }); return res.end(apparence);

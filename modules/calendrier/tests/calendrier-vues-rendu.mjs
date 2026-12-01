@@ -11,7 +11,8 @@ if (!process.env.PLAYWRIGHT_MODULE) {
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE);
 const js = await readFile(new URL('../portail/calendrier.js', import.meta.url), 'utf8');
 const contexte = await readFile(new URL('../../../web/public/contexte-app.js', import.meta.url), 'utf8');
-const css = await readFile(new URL('../../../web/public/style.css', import.meta.url), 'utf8');
+const css = (await readFile(new URL('../../../web/public/jetons.css', import.meta.url), 'utf8')) + '\n'
+  + await readFile(new URL('../../../web/public/style.css', import.meta.url), 'utf8');
 const donnees = [
   { date: '2026-11-28', heure: '', titre: 'Journée complète', detail: '', type: 'album', source: 'radarr', etat: 'en-cours' },
   { date: '2026-11-28', heure: '10:30', titre: 'Sortie à dix heures', detail: 'Détail de recette', type: 'film', source: 'radarr', etat: 'manquant' },
