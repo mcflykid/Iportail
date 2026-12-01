@@ -129,10 +129,10 @@ const ADAPTATEURS = {
 };
 
 // Le pont Hue est une destination locale HTTPS. Un certificat privé peut être fourni côté serveur.
-export async function appelerReseauLocal(url, options = {}, ca) {
+export async function appelerReseauLocal(url, options = {}, { ca, nomTls } = {}) {
   const cible = new URL(url);
   if (cible.protocol !== 'https:') throw new Error('HTTPS local requis');
-  return creerTransportPrive(cible, { ca, localeSeulement: true })(cible, options);
+  return creerTransportPrive(cible, { ca, nomTls, localeSeulement: true, boucleLocale: Boolean(ca && nomTls) })(cible, options);
 }
 
 // Dockhand et Synology : connexion avec utilisateur + mot de passe (comme Homepage). Le cookie de session reste en mémoire, jamais affiché.

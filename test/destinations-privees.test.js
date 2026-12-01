@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { createServer } from 'node:https';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { EventEmitter } from 'node:events';
 import { Readable } from 'node:stream';
 import test from 'node:test';
+import { creerHue } from '../server/prive/sources/hue.js';
 import { creerTransportPrive, epinglerDestination } from '../server/prive/sources/destinations.js';
 
 const destination = new URL('https://service.example.test:8443');
@@ -54,5 +61,28 @@ test('les réponses redirigées ne déclenchent aucune seconde requête', async 
     },
   });
   await assert.rejects(transport(destination), /Réponse invalide/);
+  assert.equal(appels, 1);
+});
+
+test('Hue vérifie le certificat du pont joint par IP avec son nom TLS déclaré', async t => {
+  const dossier = await mkdtemp(join(tmpdir(), 'iportail-hue-fictif-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  const cle = join(dossier, 'cle.pem'), certificat = join(dossier, 'pont.pem');
+  const fabrication = spawnSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
+    '-subj', '/CN=pont.example.test', '-addext', 'subjectAltName=DNS:pont.example.test', '-keyout', cle, '-out', certificat]);
+  if (fabrication.error?.code === 'ENOENT') return t.skip('OpenSSL absent');
+  assert.equal(fabrication.status, 0);
+  let appels = 0;
+  const serveur = createServer({ cert: await readFile(certificat), key: await readFile(cle) }, (_req, res) => {
+    appels++;
+    res.writeHead(200, { 'Content-Type': 'application/json' }).end('{"data":[]}');
+  }).listen(0, '127.0.0.1');
+  t.after(() => new Promise(resolve => { serveur.close(resolve); serveur.closeAllConnections(); }));
+  await once(serveur, 'listening');
+  const env = { HUE_URL: 'https://127.0.0.1:' + serveur.address().port, HUE_CA_FICHIER: certificat,
+    HUE_APP_KEY: 'cle-fictive-du-pont', HUE_NOM_TLS: 'pont.example.test' };
+  await assert.rejects(creerHue({ ...env, HUE_NOM_TLS: 'autre.example.test' }).verifierAcces(), /Pont Hue indisponible/);
+  assert.equal(appels, 0);
+  assert.deepEqual(await creerHue(env).verifierAcces(), { ok: true });
   assert.equal(appels, 1);
 });

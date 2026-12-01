@@ -57,13 +57,13 @@ export async function epinglerDestination(url, { signal, resoudre = lookup, loca
   return { ...pin, lookup: (_hote, options, rappel) => options.all ? rappel(null, [pin]) : rappel(null, pin.address, pin.family) };
 }
 
-export function creerTransportPrive(adresse, { resoudre, http = requeteHttp, https = requeteHttps, ca, localeSeulement, delai = 12_000 } = {}) {
+export function creerTransportPrive(adresse, { resoudre, http = requeteHttp, https = requeteHttps, ca, nomTls, localeSeulement, boucleLocale = !localeSeulement, delai = 12_000 } = {}) {
   const origine = origineService(adresse);
   return async (cible, options = {}) => {
     const url = new URL(cible);
     if (!origine || origineService(url) !== origine || url.username || url.password || url.hash) throw refus();
     const signal = AbortSignal.any([AbortSignal.timeout(delai), ...(options.signal ? [options.signal] : [])]);
-    const pin = await epinglerDestination(url, { signal, resoudre, localeSeulement, boucleLocale: !localeSeulement });
+    const pin = await epinglerDestination(url, { signal, resoudre, localeSeulement, boucleLocale });
     const tls = url.protocol === 'https:';
     return new Promise((resolve, reject) => {
       const headers = new Headers(options.headers);
@@ -72,7 +72,7 @@ export function creerTransportPrive(adresse, { resoudre, http = requeteHttp, htt
       if (corps !== undefined && corps !== null && !headers.has('content-length')) headers.set('content-length', Buffer.byteLength(corps));
       const req = (tls ? https : http)(url, {
         method: options.method, headers: Object.fromEntries(headers), signal, agent: false, lookup: pin.lookup,
-        ...(tls ? { minVersion: 'TLSv1.2', rejectUnauthorized: true, ...(ca ? { ca } : {}) } : {}),
+        ...(tls ? { minVersion: 'TLSv1.2', rejectUnauthorized: true, ...(ca ? { ca } : {}), ...(nomTls ? { servername: nomTls } : {}) } : {}),
       }, reponse => {
         const statut = reponse.statusCode;
         if (statut < 200 || statut > 599 || statut >= 300 && statut < 400) {

@@ -31,7 +31,7 @@ createServer((req, res) => {
 `, { mode: 0o700 });
   let temps = 10000, notifier;
   const messages = [];
-  const processus = creerProcessusGo2rtc({ binaire, sources: { chambre: 'rtsp://depuis:mot-fictif@camera.invalid/flux' }, port,
+  const processus = creerProcessusGo2rtc({ binaire, sources: { chambre: 'rtsp://depuis:mot-fictif@192.168.10.10/flux' }, port,
     maintenant: () => temps, journal: (message) => { messages.push(message); notifier?.(); } });
   t.after(() => processus.arreter());
   await assert.rejects(processus.demander('https://destination.invalid/api/frame.jpeg'), { statut: 503 });
@@ -45,5 +45,5 @@ createServer((req, res) => {
   await processus.demarrer();
   assert.equal((await processus.demander('/api/frame.jpeg?src=chambre')).status, 200);
   await processus.arreter();
-  assert.doesNotMatch(messages.join(' '), /camera.invalid|mot-fictif/);
+  assert.doesNotMatch(messages.join(' '), /192\.168\.10\.10|mot-fictif/);
 });

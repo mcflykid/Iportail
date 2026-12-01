@@ -15,11 +15,11 @@ const corrige = branche[1] + '\t\treturn nil, errors.New("RTSP redirect refused"
 await writeFile(fichier, source.replace(branche[0], corrige));
 
 const fichierTcp = process.argv[3];
-if (!fichierTcp) throw new Error('Indiquer le fichier pkg/tcp/dial.go de go2rtc v1.9.15.');
-const sourceTcp = await readFile(fichierTcp, 'utf8');
-const empreinteTcp = '39f3dc88f425ec9868b165ca9b1690ec0d18a5010a9604e78ee7103c27b5522e';
-if (createHash('sha256').update(sourceTcp).digest('hex') !== empreinteTcp) throw new Error('Fichier TCP amont inattendu.');
-const limiteLocale = `
+if (fichierTcp) {
+  const sourceTcp = await readFile(fichierTcp, 'utf8');
+  const empreinteTcp = '39f3dc88f425ec9868b165ca9b1690ec0d18a5010a9604e78ee7103c27b5522e';
+  if (createHash('sha256').update(sourceTcp).digest('hex') !== empreinteTcp) throw new Error('Fichier TCP amont inattendu.');
+  const limiteLocale = `
 	if u.Scheme == "rtsp" || u.Scheme == "rtsps" {
 		hostname = u.Hostname()
 		port := u.Port()
@@ -41,9 +41,10 @@ const limiteLocale = `
 		address = net.JoinHostPort(cibles[0].IP.String(), port)
 	}
 `;
-const tcpCorrige = sourceTcp.replace('import (\n', 'import (\n\t"context"\n')
-  .replace('\n\tvar secure *tls.Config', limiteLocale + '\n\tvar secure *tls.Config')
-  .replace('case "rtsps", "rtspx", "rtmps", "rtmpx":\n\t\tif',
-    'case "rtsps":\n\t\tsecure = &tls.Config{ServerName: hostname, MinVersion: tls.VersionTLS12}\n\tcase "rtspx", "rtmps", "rtmpx":\n\t\tif')
-  .replace('if err = tlsConn.Handshake(); err != nil {\n', 'if err = tlsConn.Handshake(); err != nil {\n\t\tconn.Close()\n');
-await writeFile(fichierTcp, tcpCorrige);
+  const tcpCorrige = sourceTcp.replace('import (\n', 'import (\n\t"context"\n')
+    .replace('\n\tvar secure *tls.Config', limiteLocale + '\n\tvar secure *tls.Config')
+    .replace('case "rtsps", "rtspx", "rtmps", "rtmpx":\n\t\tif',
+      'case "rtsps":\n\t\tsecure = &tls.Config{ServerName: hostname, MinVersion: tls.VersionTLS12}\n\tcase "rtspx", "rtmps", "rtmpx":\n\t\tif')
+    .replace('if err = tlsConn.Handshake(); err != nil {\n', 'if err = tlsConn.Handshake(); err != nil {\n\t\tconn.Close()\n');
+  await writeFile(fichierTcp, tcpCorrige);
+}

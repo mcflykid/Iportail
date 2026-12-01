@@ -14,7 +14,7 @@ Le [guide d’installation](docs/installation.md) décrit le lancement local ave
 
 Pour chaque intégration native, déclarer l’adresse en configuration serveur avec sa variable `*_URL`. Pour autoriser sa saisie dans Réglages, ajouter au besoin la liste d’origines exactes dans `*_URL_ORIGINES`, par exemple `SONARR_URL_ORIGINES=http://sonarr:8989`. La liste contient le protocole, l’hôte et le port. Elle ne contient ni clé ni mot de passe. Pour une installation existante, déclarer les origines de ses accès avant la mise à jour. Pour les caméras, utiliser `CAMERA_<NOM>_RTSP` ou `CAMERA_<NOM>_RTSP_ORIGINES`.
 
-Les clients résolvent et contrôlent les adresses avant d’ouvrir les connexions. Les noms LAN déclarés côté serveur restent utilisables. Le pont Hue peut utiliser une autorité privée fournie dans `HUE_CA_FICHIER`. L’empreinte DSM reste configurable par `SYNOLOGY_CERT_SHA256`. Réserver les flux RTSP sans TLS au réseau des caméras.
+Les clients résolvent et contrôlent les adresses avant d’ouvrir les connexions. Les noms LAN déclarés côté serveur restent utilisables. Pour un pont Hue dont le certificat est signé par une autorité privée, fournir cette autorité dans `HUE_CA_FICHIER`. Si le pont est joint par IP, renseigner dans `HUE_NOM_TLS` le nom certifié du pont. L’empreinte DSM reste configurable par `SYNOLOGY_CERT_SHA256`. Réserver les flux RTSP sans TLS au réseau des caméras.
 
 ## Vérifier le projet
 
