@@ -8,6 +8,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { creerApplication } from './serveur-fixture.mjs';
 import { creerCoffre } from '../server/prive/coffre.js';
 import { creerLecteurFreeboxNatif } from '../server/prive/sources/freebox-native.js';
+import { creerSourcesPrivees } from '../server/prive/sources/index.js';
 import { creerLecteurInterfacesDsm } from '../server/prive/sources/synology-native.js';
 import { construireReseau, lirePortsNetgear } from '../server/prive/sources/reseau-topologie.js';
 import { creerInventaireReseau } from '../server/supervision/inventaire-reseau.js';
@@ -131,6 +132,39 @@ test('l’inventaire journalise un conflit de câblage sans répéter le même d
   assert.deepEqual(messages, ['[reseau] Netgear GS308E : port Freebox 4 déclaré, port 2 détecté. Port déclaré utilisé.']);
 });
 
+for (const [code, diagnostic] of [['insufficient_rights', 'droit Freebox refusé'], ['invalid_token', 'session Freebox refusée']]) {
+  test(`un échec Freebox mémorisé conserve le diagnostic « ${diagnostic} »`, async (t) => {
+    const dossier = await mkdtemp(join(tmpdir(), 'reseau-droits-'));
+    t.after(() => rm(dossier, { recursive: true, force: true }));
+    const journal = [];
+    let refus = 0;
+    const env = { FREEBOX_URL: 'http://192.168.99.254', FREEBOX_APP_TOKEN: 'jeton-fictif' };
+    const sources = creerSourcesPrivees({ env, appelerHttp: async (url) => {
+      assert.equal(url.origin, env.FREEBOX_URL);
+      const chemin = url.pathname;
+      if (chemin.endsWith('/login/')) return Response.json({ success: true, result: { challenge: 'challenge-fictif' } });
+      if (chemin.endsWith('/login/session/') && code === 'insufficient_rights') {
+        return Response.json({ success: true, result: { session_token: 'session-fictive' } });
+      }
+      if (chemin.endsWith('/lan/browser/interfaces/')) {
+        return Response.json({ success: true, result: [{ name: 'pub' }] });
+      }
+      if (chemin.endsWith('/login/session/') || chemin.endsWith('/lan/browser/pub/')) {
+        refus++;
+        return Response.json({ success: false, error_code: code, msg: 'message-fictif-à-masquer' }, { status: 403 });
+      }
+      return new Response(null, { status: 404 });
+    } });
+    await assert.rejects(sources.lireTopologieNatif());
+    const avant = refus;
+    const inventaire = creerInventaireReseau({ fichier: join(dossier, 'supervision.sqlite'),
+      lireSources: sources.lireTopologieNatif, reglages: () => ({}), journal: message => journal.push(message) });
+    await assert.rejects(inventaire.lire(), { statut: 503 });
+    assert.equal(refus, avant);
+    assert.ok(journal[0].includes('[' + diagnostic + ']'), journal[0]);
+    assert.doesNotMatch(journal.join('\n'), /message-fictif|jeton-fictif|session-fictive|192\.168/);
+  });
+}
 
 test('les trois lecteurs natifs bornent les requêtes et réutilisent les accès existants', async () => {
   const d = reseauSimule();
