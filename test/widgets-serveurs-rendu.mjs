@@ -223,7 +223,7 @@ try {
               }
             }
           }
-          await panneau.getByRole('button', { name: /^Synology DS1813\+ : \d+ widgets$/ }).click();
+          await panneau.getByRole('button', { name: new RegExp('^' + NOMS_SERVEURS.synology + ' : \\d+ widgets$') }).click();
           await panneau.getByRole('button', { name: 'Ajouter le widget', exact: true }).click();
           await panneau.getByText('Ajouté à la page.').waitFor();
           await panneau.getByRole('button', { name: 'Fermer', exact: true }).click();

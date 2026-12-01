@@ -1,6 +1,7 @@
 // Accès aux services (adresse + clé) saisis depuis l'interface. Liste fermée : on ne peut renseigner que ces champs.
 // Les clés ne sortent jamais : l'interface voit seulement « enregistrée dans le coffre », « fournie par le serveur » ou « absente ».
 export { VARIABLES_SALONS_DISCORD } from '../supervision/webhooks.js';
+import { origineAutorisee } from './sources/destinations.js';
 import { CLE_LIAISON_XBOX, modeXbox } from './sources/xbox-native.js';
 import { LIMITE_JETON_LIAISON_XBOX } from './coffre.js';
 import { familleAdresseAppleTv, portAppleTv } from './sources/appletv-native.js';
@@ -70,6 +71,19 @@ export const ACCES = Object.freeze({
   synology: [url('SYNOLOGY_URL'), secret('utilisateur', 'Utilisateur', 'SYNOLOGY_USERNAME'), secret('motdepasse', 'Mot de passe', 'SYNOLOGY_PASSWORD')],
 });
 
+const VARIABLES_ADRESSES = new Set(Object.values(ACCES).flat().filter(champ => champ.id === 'url').map(champ => champ.variable));
+
+export function creerEnvironnementPrive(env, coffre) {
+  if (!coffre) return env;
+  return new Proxy(env, { get(cible, cle) {
+    if (typeof cle !== 'string') return cible[cle];
+    const valeur = coffre.lire(cle);
+    if (valeur === undefined) return cible[cle];
+    if (VARIABLES_ADRESSES.has(cle) && !origineAutorisee(cible, cle, valeur)) return undefined;
+    return valeur;
+  } });
+}
+
 export function adresseValide(v) {
   if (typeof v !== 'string' || v.length > 200) return false;
   let u;
@@ -87,6 +101,7 @@ const origine = (v) => { try { return new URL(v).origin; } catch { return null; 
 const refus = (message) => Object.assign(new Error(message), { statut: 400 });
 
 export function creerAcces({ coffre, env = process.env }) {
+  const environnement = creerEnvironnementPrive(env, coffre);
   // Un secret « existe » s'il est dans le coffre, dans l'environnement, dans un fichier _FILE, ou peut-être dans
   // SECRETS_PRIVE_DIR (on ne connaît pas le nom du fichier ici : par prudence, on le compte comme présent).
   const secretPresent = (variable) => coffre.existe(variable) || Boolean(env[variable] || env[variable + '_FILE'] || env.SECRETS_PRIVE_DIR);
@@ -100,7 +115,7 @@ export function creerAcces({ coffre, env = process.env }) {
       ...(c.facultatif ? { facultatif: true } : {}),
       ...(c.longueurMax ? { longueurMax: c.longueurMax } : {}),
       etat: dansCoffre ? 'coffre' : serveur ? 'serveur' : 'absent',
-      ...(c.secret ? {} : { valeur: coffre.lire(c.variable) ?? env[c.variable] ?? '' }),
+      ...(c.secret ? {} : { valeur: environnement[c.variable] ?? '' }),
     };
   };
   return {
@@ -174,6 +189,7 @@ export function creerAcces({ coffre, env = process.env }) {
       const final = new Map(entrees);                              // dernière valeur de chaque variable (une suppression l'emporte)
       const nouvelle = defUrl && final.get(defUrl.variable);
       if (nouvelle) {
+        if (!origineAutorisee(env, defUrl.variable, nouvelle)) throw refus('Origine non autorisée pour ce service par le serveur.');
         const ancienne = coffre.lire(defUrl.variable) ?? env[defUrl.variable];
         if (!ancienne || origine(ancienne) !== origine(nouvelle)) {
           for (const d of secretsLies(defs)) {

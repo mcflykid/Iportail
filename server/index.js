@@ -83,7 +83,7 @@ export function creerApplication(opts = {}) {
     creerAppleTvCompanion, toucheAppleTvValide, texteAppleTvValide, presenterAppleTvCompanion,
     ErreurSessionXbox, periodeCalendrier, nomConteneurDetailValide, creerActivite,
     creerBoutique, creerCycleSupervision, creerNotifieur, destinationsSupervision, creerLecteurMachines,
-    creerCoffre, creerAcces, ACCES, VARIABLES_SALONS_DISCORD, avecAppsServices,
+    creerCoffre, creerAcces, creerEnvironnementPrive, ACCES, VARIABLES_SALONS_DISCORD, avecAppsServices,
   } = role === 'public' ? {} : charger('./prive/demarrage.js');
   const journal = opts.journal || ((m) => console.log(new Date().toISOString() + ' ' + m));
   const dossierDonnees = opts.dossierDonnees || env.DATA_DIR || join(RACINE, 'data', 'runtime');
@@ -181,7 +181,10 @@ export function creerApplication(opts = {}) {
   // Sans liste d'adresses de confiance (comportement voulu, testé), l'adresse transmise est ignorée : à corriger en production, sinon 5 échecs de n'importe qui bloquent aussi le propriétaire.
   if (proxyFiable && autorises.size === 0) journal('[admin] ATTENTION : TRUST_PROXY=1 sans PROXY_AUTORISES : l’adresse transmise par le tunnel est ignorée (renseignez PROXY_AUTORISES, sinon les échecs de connexion d’Internet bloquent aussi le propriétaire).');
   configurerHsts(cookieSecurise);
-  const auth = role === 'public' ? null : creerAuth({ dossierDonnees, journal, exiger2fa: env.EXIGER_2FA !== '0', secure: cookieSecurise });
+  const production = env.NODE_ENV === 'production';
+  const codeDansFichier = production || !opts.journal;
+  const auth = role === 'public' ? null : creerAuth({ dossierDonnees, journal,
+    exiger2fa: production || env.EXIGER_2FA !== '0', secure: cookieSecurise, codeDansFichier });
   const meteo = creerMeteo({ lireDisposition: () => stockage.lire(), appeler: opts.appelerHttp || fetch, journal });
   const vigilance = role === 'public' ? null : creerVigilance({ cle: env.METEO_FRANCE_VIGILANCE_API_KEY, jeton: env.METEO_FRANCE_VIGILANCE_TOKEN,
     departement: env.VIGILANCE_DEPARTEMENT, zone: env.VIGILANCE_ZONE, nuts: env.VIGILANCE_NUTS,
@@ -207,7 +210,7 @@ export function creerApplication(opts = {}) {
     if (reprises.length) journal(`[coffre] ${reprises.length} accès repris depuis la configuration du conteneur`);
   }
   // Les sources du portail réutilisent les accès configurés dans le coffre.
-  const envSources = coffre ? new Proxy(env, { get: (cible, cle) => (typeof cle === 'string' && coffre.lire(cle) !== undefined ? coffre.lire(cle) : cible[cle]) }) : env;
+  const envSources = coffre ? creerEnvironnementPrive(env, coffre) : env;
   const appleTv = coffre && creerAppleTvCompanion(envSources, { connecter: opts.connecterAppleTv, horloge: opts.horlogeTelecommande });
   const freeboxPlayer = coffre && creerFreeboxPlayer(envSources, { appeler: opts.fetchFreeboxPlayer, horloge: opts.horlogeTelecommande });
   const lireFuseau = () => fuseauRegional(stockage.lire().reglages);
@@ -722,6 +725,7 @@ export function creerApplication(opts = {}) {
       return repondreJson(res, 200, { modules: modulesAccessibles(sessionReelle) }, { 'Cache-Control': 'no-store' });
     }
     if (chemin === '/admin/api/installer' && req.method === 'POST') {
+      if (production && !req.headers.origin) return repondreErreur(res, 403);
       if (!limiteurConnexion.verifier('i:' + ip).ok) return repondreErreur(res, 429);
       const c = await lireJson(req, 4096);
       const r = await surCalcul(res, () => auth.installer(c?.code, c?.motDePasse, c?.utilisateur));
@@ -730,6 +734,7 @@ export function creerApplication(opts = {}) {
       return repondreJson(res, 200, { ok: true, totp: r.totp });
     }
     if (chemin === '/admin/api/installer/confirmer' && req.method === 'POST') {
+      if (production && !req.headers.origin) return repondreErreur(res, 403);
       if (!limiteurConnexion.verifier('i:' + ip).ok) return repondreErreur(res, 429);
       const c = await lireJson(req, 4096);
       const r = await auth.confirmerInstallation(c?.code, c?.codeTotp);

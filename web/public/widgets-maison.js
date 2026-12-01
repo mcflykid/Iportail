@@ -105,7 +105,7 @@ export function equipementSynology(w, it) {
       ({ ...m, libelle: courts[m.libelle] ?? m.libelle })));
     resume.classList.add('synology-resume');
     // Rangée des baies, comme sur le widget des disques du serveur (demande du propriétaire, 25 novembre 2026) : une case par baie,
-    // numérotée, avec sa pastille d'état ; une baie sans disque est « vide ». Le DS1813+ en a huit.
+    // numérotée, avec sa pastille d'état ; une baie sans disque est « vide ».
     const parPosition = new Map((d.disques ?? []).map((x) => [Number(x.position), x]));
     const nombre = Math.max(8, ...parPosition.keys());
     const baies = el('div', { classe: 'baies synology-baies', role: 'group', 'aria-label': 'Baies du Synology' },

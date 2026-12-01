@@ -318,6 +318,7 @@ export function creerCycleSupervision({
     moteur = null;
     moteur = creerSupervision({
       fichier, alertes, bilan, horloge, envoyer: acheminer, acheminement,
+      disquesAttendus: Number(env.SYNOLOGY_DISQUES_ATTENDUS),
       silence: (date) => enSilence(configuration(), date),
       bilans: () => lireBilansReglages(configuration()),
       respecterSilenceBilans: () => lireBilansReglages(configuration()).respecterSilence,

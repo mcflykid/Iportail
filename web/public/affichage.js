@@ -209,7 +209,7 @@ const SYSTEME = {
   maison: { label: 'Maison', couleur: 'maison', chemins: ['M3 10.5L12 3l9 7.5', 'M5 9v11h14V9', 'M9.5 20v-6h5v6'] },
   freebox: { label: 'Freebox', chemins: ['M3 9h18v8H3z', 'M6 13h2m2 0h2'] },
   synology: { label: 'Synology', chemins: ['M3 6h18v12H3z', 'M7 9v6m3-6v6m3-6v6m3-6v6'] },
-  hp: { label: 'HP DeskJet 2700', chemins: ['M7 8V3h10v5', 'M7 17H3V8h18v9h-4', 'M7 14h10v7H7z'] },
+  hp: { label: 'Imprimante', chemins: ['M7 8V3h10v5', 'M7 17H3V8h18v9h-4', 'M7 14h10v7H7z'] },
 };
 let nomSynology = '';
 const libelleSysteme = (id) => (id === 'synology' ? nomSynology : '') || SYSTEME[id].label;
@@ -233,9 +233,9 @@ function rouePrincipale() {
 let observateurIconesSysteme;
 function tuileSysteme(id, classe, dessin) {
   const tuile = el('span', { classe: 'tuile' + (classe ? ' ' + classe : ''), 'aria-hidden': 'true' }, dessin);
-  if (Object.hasOwn(APPS_SOURCES, id) && !Object.hasOwn(ICONES_SYSTEME, id)) return tuile;
+  if (!Object.hasOwn(ICONES_SYSTEME, id)) return tuile;
   const image = el('img', {
-    classe: 'image-systeme', 'data-icone-systeme': id, alt: '', draggable: 'false', decoding: 'async',
+    classe: 'image-systeme', 'data-icone-systeme': id, alt: '', width: 180, height: 180, draggable: 'false', decoding: 'async',
     onload: () => tuile.classList.add('tuile-generee'),
     onerror: () => tuile.classList.remove('tuile-generee'),
   });
@@ -269,11 +269,12 @@ export function iconeSysteme(id, { dansDock = false, action } = {}) {
     const jour = new Date();
     const options = { timeZone: fuseauReglages() }, locale = localeReglages();
     const semaine = jour.toLocaleDateString(locale, { ...options, weekday: 'short' });
-    return el('button', attributs,
-      el('span', { classe: 'tuile cal-icone', 'aria-hidden': 'true' },
-        el('small', { texte: semaine.replace(/^./, (lettre) => lettre.toLocaleUpperCase(locale)) }),
-        el('b', { texte: jour.toLocaleDateString(locale, { ...options, day: 'numeric' }) })),
-      dansDock ? null : el('span', { classe: 'etiquette', texte: libelle }));
+    const tuile = tuileSysteme(id, '', [
+      el('small', { texte: semaine.replace(/^./, (lettre) => lettre.toLocaleUpperCase(locale)) }),
+      el('b', { texte: jour.toLocaleDateString(locale, { ...options, day: 'numeric' }) }),
+    ]);
+    tuile.classList.add('cal-icone');
+    return el('button', attributs, tuile, dansDock ? null : el('span', { classe: 'etiquette', texte: libelle }));
   }
   const dessin = id === 'reglages' ? rouePrincipale() : svg('svg', { viewBox: '0 0 24 24', class: 'ico-systeme', 'aria-hidden': 'true' }, d.chemins.map((c) => svg('path', { d: c })));
   return el('button', attributs,

@@ -3,16 +3,12 @@
 import { el } from '/app/dom.js';
 import { api } from '/app/connexion.js';
 import { APPS_SOURCES } from '/app/apps-sources-modele.js';
+import { iconeSysteme } from '/app/affichage.js';
+import { ICONES_SYSTEME } from '/app/icones-apps.js';
 import { correspondRecherche } from './reglages-modele.js';
 
 export const PREFIXE_FICHE = 'module:';
 
-// Marques reconnaissables : fichiers d’icônes déjà livrés avec iPortail. Les autres apps reçoivent un pictogramme de leur famille.
-const ICONES = {
-  freebox: '/assets/icons-v2/apps/freebox.png', synology: '/assets/icons-v2/apps/synology.png', hp: '/assets/icons-v2/apps/hp.png',
-  playstation: '/assets/icons-v2/playstation.svg', xbox: '/assets/icons-v2/xbox.svg', appletv: '/assets/icons-v2/appletv.svg',
-  fichiers: '/assets/icons-v2/systeme/fichiers.png', maison: '/assets/icons-v2/systeme/maison.png',
-};
 const COULEURS = { Appareils: 'bleu', Maison: 'orange', Information: 'cyan', Utilitaires: 'gris', Autres: 'gris' };
 const CHEMIN_DEFAUT = ['M4 4h7v7H4z', 'M13 4h7v7h-7z', 'M4 13h7v7H4z', 'M13 13h7v7h-7z'];
 
@@ -57,9 +53,12 @@ export function creerCatalogue({ ligne, groupe, segmente, rafraichir, ouvrirPlac
   const modulesActifs = () => apps.filter((a) => a.statut === 'active' && !a.redemarrageRequis).map((a) => a.id);
 
   function icone(e, classe = 'ios-pict photo') {
-    const m = modele();
-    const placee = m.apps?.[e.id]?.icone;
-    const image = ICONES[e.id] ?? placee;
+    if (Object.hasOwn(ICONES_SYSTEME, e.id)) {
+      const tuile = iconeSysteme(e.id, { dansDock: true }).querySelector('.tuile');
+      tuile.classList.add('ios-pict', 'cat-icone-native');
+      return tuile;
+    }
+    const image = modele().apps?.[e.id]?.icone;
     if (image) return el('img', { classe, src: image, alt: '' });
     const noeud = el('span', { classe: 'ios-pict', 'data-c': COULEURS[e.categorie] ?? 'gris' });
     const tracer = (d) => { const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', d); return p; };

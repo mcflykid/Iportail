@@ -9,7 +9,7 @@ export const FORMATS_APPAREILS_SIGNEES = Object.freeze({
   synology: [moyen],   // baies du Synology : plus de Petit (2 × 2), demande du propriétaire du 26/11/2026
 });
 
-export const NOMS_SERVEURS = Object.freeze({ nexus: 'Serveur', synology: 'Synology DS1813+', freebox: 'Freebox Delta' });
+export const NOMS_SERVEURS = Object.freeze({ nexus: 'Serveur', synology: 'Synology', freebox: 'Freebox' });
 const large = [6, 4];
 
 export const VARIANTES_WIDGETS = Object.freeze({

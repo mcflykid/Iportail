@@ -1,3 +1,4 @@
+import { creerTransportPrive } from './destinations.js';
 // Caméra de la chambre : image fixe lue directement sur la caméra (sans passer par Home Assistant).
 // L'adresse (avec ses identifiants éventuels) vient du .env / coffre et ne sort jamais ; le navigateur ne reçoit que l'image,
 // seulement avec une session ouverte, sans cache HTTP. « Direct » = une image renouvelée toutes les ~1,2 s par la fenêtre ouverte.
@@ -143,7 +144,7 @@ export function creerRelaisHls(env, cameras, processus = null, options) {
 
 const LIMITE = 3 * 1024 * 1024;
 
-export function creerCamera(env, appeler = fetch, nom = 'chambre', processus = null) {
+export function creerCamera(env, appeler, nom = 'chambre', processus = null) {
   const brut = env['CAMERA_' + nom.toUpperCase() + '_URL'];
   const embarquee = !brut && processus?.cameras?.includes(nom);
   if (!brut && !embarquee) return null;
@@ -156,6 +157,7 @@ export function creerCamera(env, appeler = fetch, nom = 'chambre', processus = n
     catch { return null; }
     url.username = ''; url.password = '';
   }
+  appeler ??= creerTransportPrive(url);
   async function charger() {
     const signal = AbortSignal.timeout(4000);
     const r = await (embarquee ? processus.demander(url.pathname + url.search, signal)

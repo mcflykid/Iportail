@@ -1,6 +1,6 @@
 import { isIP } from 'node:net';
 
-const NOMS = { ethernet: 'Ethernet Freebox', netgear: 'Ethernet · Netgear GS308E', wifi: 'Wi-Fi Freebox' };
+const NOMS = { ethernet: 'Ethernet Freebox', netgear: 'Ethernet · Commutateur', wifi: 'Wi-Fi Freebox' };
 const nettoyer = (v) => typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 60) : '';
 const MAC = /(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}|\b[0-9a-f]{12}\b/gi;
 const nom = (v) => nettoyer(v).replace(MAC, '••:••:••:••:••:••');

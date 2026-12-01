@@ -56,7 +56,7 @@ test('IPP refuse un excès de données', async () => {
 
 // ---------- Trames d'une HP simulée (DeskJet 2700) ----------
 const groupe = (tag, ...attributs) => Buffer.concat([Buffer.from([tag]), ...attributs]);
-function trameHP({ statut = 0x0001, niveaux = [87, 52], etat = 3, raisons = ['none'] } = {}) {
+function trameHP({ statut = 0x0001, niveaux = [87, 52], etat = 3, raisons = ['none'], modele } = {}) {
   const entete = Buffer.from([2, 0, statut >> 8, statut & 255, 0, 0, 0, 1]);
   return Buffer.concat([entete,
     groupe(1, attribut(0x47, 'attributes-charset', 'utf-8'), attribut(0x48, 'attributes-natural-language', 'en'),
@@ -64,6 +64,7 @@ function trameHP({ statut = 0x0001, niveaux = [87, 52], etat = 3, raisons = ['no
     // L'attribut demandé qu'elle ne connaît pas revient en groupe 5 avec la valeur « non pris en charge » (0x10).
     groupe(5, attribut(0x10, 'printer-impressions-completed', '')),
     groupe(4, attribut(0x23, 'printer-state', etat), attribut(0x44, 'printer-state-reasons', raisons[0]),
+      ...(modele ? [attribut(0x41, 'printer-make-and-model', modele)] : []),
       ...raisons.slice(1).map((r) => attribut(0x44, '', r)),
       attribut(0x42, 'marker-names', 'black ink'), attribut(0x42, '', 'tri-color ink'),
       attribut(0x42, 'marker-colors', '#000000'), attribut(0x42, '', '#00FFFF#FF00FF#FFFF00'),
@@ -121,4 +122,10 @@ test('HP en veille : pas de réponse = « Veille ou injoignable » avec le derni
   // Sans relevé préalable : niveaux inconnus, aucune heure inventée.
   const neuve = creerImprimanteIPP(CONFIG, async () => { throw new TypeError('fetch failed'); });
   assert.deepEqual(await neuve(), [['État', 'Veille ou injoignable'], ['Encre N.', '—'], ['Encre coul', '—'], ['Connexion', 'Hors ligne']]);
+});
+
+test('IPP : le modèle déclaré par une autre imprimante est utilisable sans adresse de gestion', async () => {
+  const valeurs = await creerImprimanteIPP(CONFIG, async () => ipp(trameHP({ modele: 'Laser Quartz 42' })))();
+  assert.ok(valeurs.some(([nom, modele]) => nom === 'Modèle' && modele === 'Laser Quartz 42'));
+  assert.doesNotMatch(JSON.stringify(valeurs), /192\.168/);
 });
