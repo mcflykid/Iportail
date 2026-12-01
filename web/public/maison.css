@@ -166,8 +166,10 @@ body[data-icones="sombre"] :where(#pages) .maison-barres { color: #ffbd55; }
 }
 .maison-ouvrir-reglages svg { width: 21px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; }
 .maison-feuille {
-  position: fixed; inset: 0; box-sizing: border-box; width: min(100% - 24px, 540px);
-  max-width: none; max-height: min(100% - 24px, 680px); margin: auto; padding: 0; overflow: hidden;
+  position: fixed; inset: var(--maison-feuille-inset, 0); box-sizing: border-box;
+  width: min(var(--maison-feuille-largeur, 100%) - 24px, 540px);
+  max-width: none; max-height: min(var(--maison-feuille-hauteur, 100%) - 24px, 680px);
+  margin: auto; padding: 0; overflow: hidden;
   container-type: inline-size;
   border: 1px solid var(--feuille-trait); border-radius: 24px;
   --feuille-fond: #f3f3f8; --feuille-groupe: #fff; --feuille-trait: #dedee6; --feuille-note: #595963;
@@ -184,18 +186,6 @@ body.sombre .maison-feuille {
 .maison-feuille:modal, .maison-feuille-corps { overscroll-behavior: contain; }
 .maison-feuille::backdrop { overflow: hidden; overscroll-behavior: contain; background: #15151f66; }
 .maison-feuilles { display: contents; }
-@supports (position-area: center) and (width: anchor-size(width)) {
-  .maison-fenetre.fenetre-placee:not(.fenetre-plein-ecran) { anchor-name: --maison-app; }
-  .maison-fenetre.fenetre-placee:not(.fenetre-plein-ecran) + .maison-feuilles .maison-feuille {
-    position-anchor: --maison-app;
-    position-area: center;
-    inset: auto;
-    margin: 0;
-    place-self: center;
-    width: min(anchor-size(width) - 16px, 540px);
-    max-height: min(anchor-size(height) - 16px, 680px);
-  }
-}
 .maison-feuille-entete {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   flex: none; min-height: 62px; padding: 6px 18px; border-bottom: 1px solid var(--feuille-trait);

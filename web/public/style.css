@@ -14,6 +14,8 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
   color: var(--texte);
 }
 *, *::before, *::after { box-sizing: border-box; margin: 0; }
+/* Le reset ne doit pas annuler le centrage des dialogues modaux. */
+:where(dialog:modal) { position: fixed; inset: 0; margin: auto; }
 html, body { height: 100%; overflow: hidden; background: #8a9a98; }
 body { color: var(--texte); }
 button { font: inherit; color: inherit; cursor: pointer; }
