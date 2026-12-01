@@ -437,14 +437,15 @@ async function demarrer() {
     if (!bouton || commandeDansWidget(e, bouton) || enEdition || !moduleDisponible(bouton.dataset.systeme)) return;
     const idSource = bouton.dataset.systeme;
     if (Object.hasOwn(APPS_SOURCES, idSource)) {
-      const autorise = APPS_SOURCES[idSource].publique
+      const application = APPS_SOURCES[idSource];
+      const autorise = application.publique
         ? () => !enEdition && !verrouillageEnCours
-        : idSource === 'appstore' ? autoriseAppStore : autoriseAppPrivee;
+        : application.sessionReelle ? autoriseFiche : idSource === 'appstore' ? autoriseAppStore : autoriseAppPrivee;
       if (autorise()) {
         origineAnimation(bouton);
         void import('/app/modules/' + idSource + '/' + idSource + '.js?v=' + (new URL(import.meta.url).searchParams.get('v') || 'dev'))
           .then(({ ouvrirApp }) => { if (autorise()) return ouvrirApp({ source: bouton, autorise }); })
-          .catch(() => avis('Impossible d’ouvrir ' + APPS_SOURCES[idSource].label + '.'));
+          .catch(() => avis('Impossible d’ouvrir ' + application.label + '.'));
       }
       return;
     }

@@ -241,6 +241,12 @@ function rouePrincipale() {
 let observateurIconesSysteme;
 function tuileSysteme(id, classe, dessin) {
   const tuile = el('span', { classe: 'tuile' + (classe ? ' ' + classe : ''), 'aria-hidden': 'true' }, dessin);
+  const iconeModule = SYSTEME[id]?.icone;
+  if (iconeModule) {
+    tuile.append(el('img', { classe: 'image-systeme', src: iconeModule, alt: '', decoding: 'async',
+      onload: () => tuile.classList.add('tuile-generee') }));
+    return tuile;
+  }
   if (!Object.hasOwn(ICONES_SYSTEME, id)) return tuile;
   const image = el('img', {
     classe: 'image-systeme', 'data-icone-systeme': id, alt: '', width: 180, height: 180, draggable: 'false', decoding: 'async',
@@ -543,7 +549,7 @@ export function rendre(d, { privees = false, session = privees, profil = 'tout',
     const elements = places.toSorted((a, b) => a.lig - b.lig || a.col - b.col);
     const placee = grillePleine() && elements.every((it) => it.col + it.w <= cols);
     for (const it of elements) {
-      if (it.type === 'systeme' && (!moduleDisponible(it.id) || ['maison', 'fichiers', 'electricite', 'freebox', 'synology', 'atelier3d'].includes(it.id) && !(session && privees))) continue;   // Calendrier et Actualités restent visibles (consultation publique)
+      if (it.type === 'systeme' && (!moduleDisponible(it.id) || (['maison', 'fichiers', 'electricite', 'freebox', 'synology', 'atelier3d'].includes(it.id) || APPS_SOURCES[it.id]?.sessionReelle) && !(session && privees))) continue;   // Calendrier et Actualités restent visibles (consultation publique)
       const noeud = fabriquerElementPage(dispositionVue, { ...it, pagePrivee: Boolean(p.prive) });
       if (!noeud) continue;
       noeud.classList.add('element'); noeud.style.setProperty('--i', String(page.childElementCount));
