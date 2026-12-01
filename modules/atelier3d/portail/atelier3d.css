@@ -37,6 +37,7 @@ body.sombre .atelier3d-fenetre, body.sombre .atelier3d-confirmation {
 .atelier3d-commandes .atelier3d-pilotage { align-items: center; }
 .atelier3d-commandes .atelier3d-impressions { margin-block: .5rem; }
 .atelier3d-confirmation {
+  margin: auto;
   inline-size: min(27rem, calc(100% - 2rem));
   box-sizing: border-box;
   color: var(--ios-texte, CanvasText);
@@ -48,6 +49,7 @@ body.sombre .atelier3d-fenetre, body.sombre .atelier3d-confirmation {
   overscroll-behavior: contain;
 }
 .atelier3d-confirmation h1 { margin-block: 0 .45rem; font-size: 1.2rem; }
+.atelier3d-confirmation > p { margin-block-end: .75rem; }
 .atelier3d-confirmation .atelier3d-actions { justify-content: flex-end; }
 .atelier3d-confirmation button { min-block-size: max(2.75rem, var(--cible-tactile, 44px)); }
 .atelier3d-confirmation button[value="confirmer"] {
@@ -58,6 +60,12 @@ body.sombre .atelier3d-fenetre, body.sombre .atelier3d-confirmation {
   color: var(--ios-rouge-texte, #b4271e);
   border-color: currentColor;
   background: transparent;
+}
+.atelier3d-confirmation button[value="confirmer"]:disabled {
+  color: var(--ios-secondaire, GrayText);
+  background: var(--ios-groupe, Canvas);
+  border-color: var(--ios-filet, GrayText);
+  cursor: default;
 }
 .atelier3d-saisie-arret:not([hidden]) { display: grid; gap: .4rem; margin-block-end: 1rem; }
 .atelier3d-saisie-arret input { box-sizing: border-box; inline-size: 100%; min-block-size: 2.75rem; font: inherit; }

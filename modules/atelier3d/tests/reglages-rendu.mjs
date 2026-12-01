@@ -400,6 +400,9 @@ try {
         const validerSechage = fondSechage.getByRole('button', { name: 'Démarrer le séchage', exact: true });
         assert.equal(await annulerSechage.evaluate(n => n === document.activeElement), true);
         assert.equal(await validerSechage.isDisabled(), true);
+        const cadreSechage = await fondSechage.boundingBox();
+        assert.ok(Math.abs(cadreSechage.x + cadreSechage.width / 2 - width / 2) <= 2);
+        assert.ok(Math.abs(cadreSechage.y + cadreSechage.height / 2 - height / 2) <= 2);
         if (captures) await page.screenshot({path: join(captures, 'sechage-' + (process.env.MOTEUR ?? 'chromium') +
           '-' + width + '-' + theme + '.png')});
         const avantSechage = ecritures.filter(([a]) => a === 'commandes/confirmer').length;
