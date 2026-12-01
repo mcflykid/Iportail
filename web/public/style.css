@@ -3870,6 +3870,8 @@ body:is(.transparence-reduite, .contraste) .cal-outils :is(.cal-commandes, .cal-
 }
 .cal-detail button:hover { background: var(--cal-appui); }
 .cal-detail :is(button, input):focus-visible { outline: var(--ios-focus-largeur) solid var(--cal-focus); outline-offset: -2px; }
+/* Cases cochées (filtres) : remplies du rouge date, elles tracent l'anneau à l'extérieur pour qu'il reste visible. */
+:is(.cal-fenetre, .cal-detail) input[type=checkbox]:focus-visible { outline-offset: 2px; }
 .cal-detail ul { list-style: none; padding: 0; }
 
 /* Le titre et les barres donnent le contexte initial du dialogue au lecteur d’écran. */
