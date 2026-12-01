@@ -4,6 +4,12 @@ import { api } from '/app/connexion.js';
 
 const RACINE = '/admin/api/prive/atelier3d/';
 const RECUPERER_CERTIFICATS = 'Récupérer les certificats';
+const RESULTATS_COMMANDES = {
+  en_cours: 'En cours',
+  acceptee: 'Reçue par Anycubic',
+  rejetee: 'Non envoyée',
+  incertaine: 'Résultat incertain',
+};
 const ETATS = {
   disponible: 'Catalogue Anycubic accessible.',
   detail_indisponible: 'Le catalogue répond. Le détail de la Kobra est indisponible.',
@@ -201,7 +207,21 @@ export function ouvrirApp({ source, autorise }) {
     texte: RECUPERER_CERTIFICATS, hidden: true });
   const retourCertificatsSuivi = el('span', { role: 'status' });
   const suiviCertificats = el('div', { classe: 'atelier3d-certificats-suivi' }, retourCertificatsSuivi, boutonCertificatsSuivi);
-  const suivi = el('div', { id: 'atelier3d-suivi' }, statut, suiviCertificats, grille);
+  const boutonPause = el('button', { type: 'button', texte: 'Mettre en pause', 'aria-haspopup': 'dialog' });
+  const retourCommande = el('span', { role: 'status' });
+  const listeCommandes = el('ul', { classe: 'atelier3d-impressions' });
+  const etatJournal = el('p', { role: 'status' });
+  const journal = el('details', {}, el('summary', { texte: 'Journal des commandes' }), etatJournal, listeCommandes);
+  const commandes = el('section', { classe: 'atelier3d-commandes', 'aria-label': 'Commandes', hidden: true },
+    el('div', { classe: 'atelier3d-actions atelier3d-pilotage' }, boutonPause, retourCommande), journal);
+  const suivi = el('div', { id: 'atelier3d-suivi' }, statut, suiviCertificats, commandes, grille);
+  const nomPause = el('p', { id: 'atelier3d-cible-pause' });
+  const confirmerPause = el('dialog', { classe: 'atelier3d-confirmation atelier3d-carte',
+    'aria-labelledby': 'atelier3d-titre-pause', 'aria-describedby': nomPause.id },
+    el('h1', { id: 'atelier3d-titre-pause', texte: 'Mettre l’impression en pause ?' }), nomPause,
+    el('form', { method: 'dialog', classe: 'atelier3d-actions' },
+      el('button', { type: 'submit', value: 'annuler', autofocus: true, texte: 'Annuler' }),
+      el('button', { type: 'submit', value: 'pause', texte: 'Confirmer la pause' })));
   const titreHistorique = el('h2', { id: 'atelier3d-titre-historique', tabindex: '-1', texte: 'Historique des impressions' });
   const statutHistorique = el('p', { role: 'status' });
   const liste = el('ul', { classe: 'atelier3d-impressions' });
@@ -240,7 +260,7 @@ export function ouvrirApp({ source, autorise }) {
       section('Certificats MQTT', etatCertificats, boutonCertificats)));
   const corps = el('div', { classe: 'atelier3d-contenu' }, suivi, historique, reglages);
   dialogue.append(barre, corps);
-  document.body.append(dialogue);
+  document.body.append(dialogue, confirmerPause);
 
   function montrer(vue) {
     const origine = !reglages.hidden ? boutonReglages : boutonHistorique;
@@ -269,11 +289,76 @@ export function ouvrirApp({ source, autorise }) {
   compte.addEventListener('toggle', () => { if (!compte.open) password.value = ''; });
 
   let requete, visible = false, ferme = false, dernier, ecriture = false;
+  let ticketPause, operationEnCours = false;
   let requeteHistorique, pageHistorique = 1, suiteHistorique = false, impressions = [];
   const afficher = (machine, ace, nom) => grille.replaceChildren(carteMachine(machine, nom), carteAce(ace), carteStatistiques(machine));
   const messageCloud = message => {
     if (statut.textContent !== message) statut.textContent = connexion.textContent = message;
   };
+
+  function actualiserCommandes(resultat) {
+    commandes.hidden = resultat?.commandes_actives !== true;
+    const statut = resultat?.machine?.statut;
+    boutonPause.hidden = resultat?.etat !== 'disponible' || !resultat.imprimante ||
+      statut?.valeur !== 'en_cours' || statut?.fraicheur !== 'fraiche';
+    if (confirmerPause.open && (commandes.hidden || boutonPause.hidden || ticketPause?.imprimante !== resultat?.imprimante)) {
+      confirmerPause.close('annuler');
+    }
+  }
+
+  async function chargerJournal() {
+    if (!journal.open || !visible || !autorise()) return;
+    const r = await api('prive/atelier3d/commandes/journal');
+    if (!journal.open || !visible || !autorise()) return;
+    const lignes = r.ok && Array.isArray(r.donnees?.journal) ? r.donnees.journal.filter(ligne =>
+      ligne.action === 'pause' && Object.hasOwn(RESULTATS_COMMANDES, ligne.resultat) &&
+      Number.isSafeInteger(ligne.date) && ligne.date >= 0 && ligne.date <= 9_999_999_999_999) : [];
+    etatJournal.textContent = !r.ok ? 'Journal indisponible.' : lignes.length ? '' : 'Aucune commande enregistrée.';
+    listeCommandes.replaceChildren(...lignes.map(ligne => el('li', {},
+      el('span', { texte: 'Pause · ' + RESULTATS_COMMANDES[ligne.resultat] }), horodatage(new Date(ligne.date).toISOString()))));
+  }
+  journal.addEventListener('toggle', () => void chargerJournal());
+
+  boutonPause.addEventListener('click', async () => {
+    if (operationEnCours || confirmerPause.open || !visible || !autorise() || boutonPause.hidden) return;
+    const imprimante = dernier.imprimante;
+    operationEnCours = true;
+    boutonPause.setAttribute('aria-disabled', 'true');
+    retourCommande.textContent = 'Vérification de l’impression…';
+    const r = await api('prive/atelier3d/commandes/pause/preparer', { method: 'POST' });
+    operationEnCours = false;
+    boutonPause.removeAttribute('aria-disabled');
+    if (!visible || !autorise() || suivi.hidden) return;
+    retourCommande.textContent = '';
+    if (!r.ok || !/^[a-f0-9]{32}$/.test(r.donnees?.jeton ?? '') ||
+        r.donnees?.imprimante !== imprimante || dernier.imprimante !== imprimante || boutonPause.hidden) {
+      retourCommande.textContent = 'Pause indisponible. Actualisez le suivi de l’impression.';
+      return;
+    }
+    ticketPause = r.donnees;
+    nomPause.textContent = dernier.imprimantes?.find(machine => machine.id === imprimante)?.nom ?? 'Kobra S1';
+    boutonPause.focus({ preventScroll: true });
+    confirmerPause.showModal();
+  });
+  confirmerPause.addEventListener('close', async () => {
+    const ticket = ticketPause;
+    ticketPause = null;
+    const choix = confirmerPause.returnValue;
+    confirmerPause.returnValue = '';
+    if (choix !== 'pause' || !ticket || !visible || !autorise() || ticket.imprimante !== dernier?.imprimante) return;
+    operationEnCours = true;
+    boutonPause.setAttribute('aria-disabled', 'true');
+    retourCommande.textContent = 'Envoi de la demande…';
+    const r = await api('prive/atelier3d/commandes/confirmer', { method: 'POST', corps: { jeton: ticket.jeton } });
+    operationEnCours = false;
+    boutonPause.removeAttribute('aria-disabled');
+    if (!visible || !autorise()) return;
+    if (r.donnees?.resultat === 'acceptee') retourCommande.textContent = 'Demande de pause reçue par Anycubic.';
+    else if (r.donnees?.resultat === 'rejetee' || r.statut === 409) retourCommande.textContent = 'Pause non envoyée.';
+    else retourCommande.textContent = 'Résultat incertain. Vérifiez l’état avant un nouvel envoi.';
+    void chargerJournal();
+    void charger();
+  });
 
   function pagination(lecture) {
     precedent.setAttribute('aria-disabled', String(lecture || pageHistorique === 1));
@@ -464,6 +549,7 @@ export function ouvrirApp({ source, autorise }) {
       if (!certificats) afficherCertificats();
       const nom = resultat.imprimantes?.find(machine => machine.id === resultat.imprimante)?.nom;
       afficher(resultat.machine, resultat.ace, nom);
+      actualiserCommandes(resultat);
       afficherReglages(resultat);
       if (selectionChangee) void chargerHistorique(1);
     } catch {
@@ -479,6 +565,7 @@ export function ouvrirApp({ source, autorise }) {
         }));
         afficher(archiver(dernier.machine), { ...dernier.ace, boitiers }, nom);
       } else afficher();
+      actualiserCommandes(null);
       afficherReglages(null);
     } finally {
       await lectureCertificats;
@@ -534,6 +621,7 @@ export function ouvrirApp({ source, autorise }) {
     surVisibilite(affichee) {
       visible = affichee;
       if (!visible) {
+        if (confirmerPause.open) confirmerPause.close('annuler');
         requete?.abort();
         requeteHistorique?.abort();
         password.value = '';
@@ -546,6 +634,7 @@ export function ouvrirApp({ source, autorise }) {
   const minuterie = setInterval(() => { if (!document.hidden) void charger(); }, 20_000);
   dialogue.addEventListener('close', () => {
     ferme = true;
+    confirmerPause.remove();
     requeteHistorique?.abort();
     clearInterval(minuterie);
     dialogue.remove();

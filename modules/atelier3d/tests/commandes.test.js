@@ -1,0 +1,90 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { ControleCommandes } from '../commandes.mjs';
+
+const session = 'a'.repeat(64);
+const autreSession = 'b'.repeat(64);
+const imprimante = 'c'.repeat(32);
+
+function fixture(options = {}) {
+  let maintenant = 100_000;
+  let etat = { imprimante, tache: 7, phase: 'en_cours', luA: maintenant };
+  const journal = [], transmissions = [];
+  const controle = new ControleCommandes({
+    actif: true, horloge: () => maintenant, lireEtat: async () => ({ ...etat }),
+    noter: async entree => { journal.push(entree); },
+    transmettre: async ordre => { transmissions.push(ordre); return 'acceptee'; },
+    ...options,
+  });
+  return { controle, journal, transmissions,
+    avancer: delai => { maintenant += delai; etat.luA = maintenant; },
+    changer: changement => Object.assign(etat, changement) };
+}
+
+test('désactivé par défaut, action fermée et session réelle avant préparation', async () => {
+  const sansConfiguration = new ControleCommandes();
+  await assert.rejects(() => sansConfiguration.preparer('pause', session), { code: 'lecture_seule' });
+  const { controle } = fixture();
+  await assert.rejects(() => controle.preparer('restart', session), { code: 'action_inconnue' });
+  await assert.rejects(() => controle.preparer('pause', 'essai'), { code: 'session_requise' });
+});
+
+test('confirmation liée à la session, à la tâche et inutilisable deux fois', async () => {
+  const { controle, transmissions, changer } = fixture();
+  const { jeton: ticket } = await controle.preparer('pause', session);
+  await assert.rejects(() => controle.executer(ticket, autreSession), { code: 'confirmation_invalide' });
+  changer({ tache: 8 });
+  await assert.rejects(() => controle.executer(ticket, session), { code: 'tache_modifiee' });
+  await assert.rejects(() => controle.executer(ticket, session), { code: 'confirmation_invalide' });
+  assert.deepEqual(transmissions, []);
+});
+
+test('état ancien, expiration et action incompatible ne déclenchent aucun envoi', async () => {
+  const { controle, transmissions, avancer, changer } = fixture();
+  changer({ phase: 'en_pause' });
+  await assert.rejects(() => controle.preparer('pause', session), { code: 'etat_incompatible' });
+  changer({ phase: 'en_cours' });
+  const { jeton: ticket } = await controle.preparer('pause', session);
+  avancer(80_000);
+  await assert.rejects(() => controle.executer(ticket, session), { code: 'confirmation_invalide' });
+  changer({ luA: 1 });
+  await assert.rejects(() => controle.preparer('pause', session), { code: 'etat_ancien' });
+  assert.deepEqual(transmissions, []);
+});
+
+test('une commande en vol, rythme borné et journal explicite en cas de réponse ambiguë', async () => {
+  const debut = Promise.withResolvers(), fin = Promise.withResolvers();
+  let essais = 0;
+  const { controle, journal, avancer } = fixture({
+    transmettre: async () => { essais++; debut.resolve(); await fin.promise; throw Error('détail fictif privé'); },
+  });
+  const { jeton: premier } = await controle.preparer('pause', session);
+  const { jeton: second } = await controle.preparer('pause', session);
+  const enCours = controle.executer(premier, session);
+  await debut.promise;
+  await assert.rejects(() => controle.executer(second, session), { code: 'commande_en_cours' });
+  fin.resolve();
+  assert.equal(await enCours, 'incertaine');
+  const { jeton: troisieme } = await controle.preparer('pause', session);
+  await assert.rejects(() => controle.executer(troisieme, session), { code: 'frequence_limitee' });
+  avancer(8000);
+  assert.equal(essais, 1);
+  assert.deepEqual(journal.map(ligne => ligne.resultat), ['en_cours', 'incertaine']);
+  assert.doesNotMatch(JSON.stringify(journal), /détail fictif|aaaaaaaaaaaa|cccccccccccc/);
+});
+
+test('un journal indisponible bloque la transmission', async () => {
+  const { controle, transmissions } = fixture({ noter: async () => { throw Error('fictif privé'); } });
+  const { jeton: ticket } = await controle.preparer('pause', session);
+  await assert.rejects(() => controle.executer(ticket, session), { code: 'journal_indisponible' });
+  assert.deepEqual(transmissions, []);
+});
+
+test('un changement de tâche pendant la journalisation bloque le départ', async () => {
+  const contexte = fixture({ noter: async entree => {
+    if (entree.resultat === 'en_cours') contexte.changer({ tache: 8 });
+  } });
+  const { jeton: ticket } = await contexte.controle.preparer('pause', session);
+  assert.equal(await contexte.controle.executer(ticket, session), 'rejetee');
+  assert.deepEqual(contexte.transmissions, []);
+});
