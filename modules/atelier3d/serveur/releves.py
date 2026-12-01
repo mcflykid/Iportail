@@ -1,12 +1,19 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Projection en lecture seule des rapports connus Châssis et ACE (protocole Cloud historique)."""
-import json
 from collections import Counter
 from datetime import datetime, timezone
 import re
 
 from ace_telemetry import ace2_pro_telemetry
 from etat_impression import TERMINAUX, EtatImpression
+from ventilation import libelles_modes, reglages_projet
+
+VENTILATEURS = {
+    "ventilateur_piece_pct": "fan_speed_pct",
+    "ventilateur_auxiliaire_pct": "aux_fan_speed_pct",
+    "ventilateur_caisson_pct": "box_fan_level",
+}
+VITESSES = {"vitesse_pct": ("print_speed_pct", 500), "mode_vitesse": ("print_speed_mode", 99)}
 
 CODES_IGNORES = {10347, 10348, 10349, 10502, 11401, 11402}
 
@@ -102,6 +109,7 @@ class Releves:
     def __init__(self, horloge=date):
         self.horloge = horloge
         self.etat_impression = EtatImpression()
+        self.libelles_vitesse = {}
         self.machine = {}
         self.numero_releve = 0
         self.ace = {}
@@ -118,6 +126,27 @@ class Releves:
     def impression_terminee(self):
         return self.machine.get("statut", {}).get("valeur") in TERMINAUX
 
+    def noter_ventilation(self, data, source, instant):
+        for mesure, cle in VENTILATEURS.items():
+            valeur = data.get(cle)
+            valeur = borne(chiffre(valeur) if isinstance(valeur, str) else valeur, 0, 100)
+            avant = self.machine.get(mesure)
+            if avant and source == "projet_cloud" and avant["source"] != "projet_cloud":
+                continue
+            if avant and source == "cloud_http" and avant["source"] == "cloud_mqtt":
+                age = datetime.fromisoformat(instant) - datetime.fromisoformat(avant["horodatage"])
+                if age.total_seconds() < 60:
+                    continue
+            self.noter(self.machine, source, instant, **{mesure: valeur})
+
+    def noter_vitesse(self, data, source, instant):
+        for mesure, (cle, maximum) in VITESSES.items():
+            avant = self.machine.get(mesure)
+            if source == "projet_cloud" and avant and avant["source"] == "cloud_mqtt":
+                continue
+            valeur = borne(chiffre(data.get(cle)), 0, maximum)
+            self.noter(self.machine, source, instant, **{mesure: valeur})
+
     def temperatures(self, data, source, instant):
         self.noter(self.machine, source, instant,
                    buse_c=borne(data.get("curr_nozzle_temp"), -40, 500),
@@ -127,8 +156,12 @@ class Releves:
         self.tache = None
         if self.machine.get("erreur_machine", {}).get("valeur", {}).get("tache"):
             self.machine.pop("erreur_machine", None)
-        for cle in MESURES_IMPRESSION:
+        for cle in (*MESURES_IMPRESSION, *VITESSES):
             self.machine.pop(cle, None)
+        for cle in VENTILATEURS:
+            if self.machine.get(cle, {}).get("source") == "projet_cloud":
+                self.machine.pop(cle)
+        self.libelles_vitesse = {}
 
     def noter_impression(self, data, couches, source, instant):
         valeurs = {
@@ -161,15 +194,18 @@ class Releves:
             self.effacer_impression()
         if tache is not None and tache == self.tache_terminee:
             return
+        if chiffre(projet.get("print_status")) in (2, 3):
+            self.tache_terminee = tache
+            self.effacer_impression()
+            return
         self.tache = tache
-        reglages = projet.get("settings")
-        # Selon le rapport HTTP, les réglages sont un objet ou une chaîne JSON.
-        if isinstance(reglages, str) and len(reglages) <= 64 * 1024:
-            try:
-                reglages = json.loads(reglages)
-            except (ValueError, RecursionError):
-                reglages = None
-        self.noter_impression(projet, objet(reglages), "cloud_http", instant)
+        reglages = reglages_projet(projet)
+        self.noter_impression(projet, reglages, "cloud_http", instant)
+        if tache is not None:
+            if "available_print_speed_modes" in reglages:
+                self.libelles_vitesse = libelles_modes(reglages["available_print_speed_modes"])
+            self.noter_ventilation(reglages, "projet_cloud", instant)
+            self.noter_vitesse(reglages, "projet_cloud", instant)
 
     def observer_erreur(self, rapport):
         code = chiffre(rapport.get("code"))
@@ -230,6 +266,7 @@ class Releves:
             self.noter(self.machine, source, instant, progression_pct=borne(chiffre(projet.get("progress")), 0, 100))
         if etat == 1:
             self.temperatures(objet(details.get("parameter")), "cloud_http", instant)
+            self.noter_ventilation(objet(details.get("parameter")), "cloud_http", instant)
         brut = details.get("multi_color_box")
         inventaire = boitiers(brut)
         if brut == []:
@@ -269,12 +306,18 @@ class Releves:
         if impression and not self.impression_terminee():
             self.noter(self.machine, "cloud_mqtt", instant,
                        progression_pct=borne(chiffre(data.get("progress")), 0, 100))
+        if kind == "fan":
+            self.noter_ventilation(data, "cloud_mqtt", instant)
         if kind == "print" and self.tache is not None and chiffre(data.get("taskid")) == self.tache:
             if (action, state) in (("start", "finished"), ("start", "stoped"), ("stop", "stoped")):
                 self.tache_terminee = self.tache
                 self.effacer_impression()
             elif impression or (action, state) == ("start", "printing"):
                 self.noter_impression(data, data, "cloud_mqtt", instant)
+            if self.tache is not None and (action == "update" or impression):
+                reglages = reglages_projet(data)
+                self.noter_ventilation(reglages, "cloud_mqtt", instant)
+                self.noter_vitesse(reglages, "cloud_mqtt", instant)
         if kind == "multiColorBox":
             if action == "autoUpdateInfo" and state == "done":
                 lignes = data
@@ -286,12 +329,16 @@ class Releves:
                 self.noter_ace(i, ligne, "cloud_mqtt", instant)
 
     def public(self):
+        machine = self.machine.copy()
+        mode = machine.get("mode_vitesse")
+        if mode and (libelle := self.libelles_vitesse.get(mode["valeur"])):
+            machine["mode_vitesse_libelle"] = {**mode, "valeur": libelle}
         boitiers_ace = [
             {**box, "emplacements": [{"numero": numero, "mesures": mesures}
                                      for numero, mesures in sorted(box["emplacements"].items())]}
             for _, box in sorted(self.ace.items())
         ]
         return {
-            "machine": self.machine,
+            "machine": machine,
             "ace": {"etat": self.inventaire, "boitiers": boitiers_ace},
         }
