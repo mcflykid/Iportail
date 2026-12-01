@@ -43,3 +43,13 @@ export function resumeBaies(donnees) {
         : ['Tous les disques sont normaux', 'ok'];
   return { titre, ton, baies: disques.slice(0, BAIES_MAX).map(baie) };
 }
+
+// Débit d'une interface (octets par seconde) en unités binaires, comme les capacités des volumes : « 1,1 Mio/s ».
+const NOMBRE_DEBIT = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
+export function formaterDebit(valeur) {
+  if (typeof valeur !== 'number' || !Number.isFinite(valeur) || valeur < 0) return '—';
+  const unites = ['o/s', 'Kio/s', 'Mio/s', 'Gio/s'];
+  let taille = valeur, rang = 0;
+  while (taille >= 1024 && rang < unites.length - 1) { taille /= 1024; rang++; }
+  return `${NOMBRE_DEBIT.format(taille)} ${unites[rang]}`;
+}
