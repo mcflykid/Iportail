@@ -14,6 +14,7 @@ import { decrireReleve, FRAICHEUR_S } from './qualite.mjs';
 import { cheminsMateriel, materialiserPourLecteur, migrerMateriel, telechargerMateriel } from './materiel-client.mjs';
 import { ouvrirInstallationLocale } from './installation-locale.mjs';
 import { CERTIFICATS_MQTT } from '../../server/prive/coffre-materiel-atelier3d.js';
+import { connecterCompteLecteur } from './serveur/canal-compte.mjs';
 
 const PRE = '/admin/api/prive/atelier3d/';
 const APERCUS = new Set(['apercu-impression', 'fichiers-cloud/apercu']);
@@ -185,7 +186,7 @@ async function relayerEnvoi(socketPath, req, res, nom, taille) {
   } finally { res.off('close', annuler); }
 }
 
-export function creerModule({ env, dossierDonnees, journal, versionPortail, coffreAtelier3d }) {
+export function creerModule({ env, dossierDonnees, journal, versionPortail, coffreAtelier3d, coffreCompteAtelier3d }) {
   const python = env.ATELIER3D_PYTHON || '/opt/atelier3d/bin/python';
   const commandesActives = env.ATELIER3D_COMMANDES === '1';
   const volumeAtelier = () => resolve(cheminsDonnees(dossierDonnees).atelier);
@@ -263,10 +264,15 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
       const envPython = { ...environnement(volumeAtelier()),
         ...await materialiserPourLecteur(tmp, lireMateriel(), chemins),
         ...(commandesActives && { ATELIER3D_COMMANDES: '1' }),
+        ...(coffreCompteAtelier3d && { ATELIER3D_COMPTE_COFFRE: '1' }),
       };
       if (ferme) throw new Error('Lecteur arrêté');
-      proc = spawn(python, ['-B', lecteur, socket], { env: envPython, stdio: 'ignore' });
+      proc = spawn(python, ['-B', lecteur, socket], { env: envPython,
+        stdio: coffreCompteAtelier3d ? ['ignore', 'ignore', 'ignore', 'pipe'] : 'ignore' });
+      if (coffreCompteAtelier3d) connecterCompteLecteur(proc.stdio[3], coffreCompteAtelier3d);
     } catch (e) {
+      proc?.on('error', () => {});
+      proc?.kill();
       await rm(tmp, { recursive: true, force: true });
       throw e;
     }

@@ -250,6 +250,7 @@ class Transport(unittest.IsolatedAsyncioTestCase):
 
     def compte_fictif(self):
         compte = AsyncMock(spec=Compte)
+        compte.identifiants_disponibles.return_value = True
         compte.credentials = Path("/dossier-fictif/compte")
         compte.token.return_value = "jeton-fictif"
         return compte

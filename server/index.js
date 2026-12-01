@@ -133,7 +133,8 @@ export function creerApplication(opts = {}) {
     variablesAutorisees: portabiliteCoffre.VARIABLES_COFFRE });
   const coffrePortable = portabiliteCoffre && portabiliteCoffre.creerPortabiliteCoffre(coffre, env);
   const contexteModules = { racine: racineModules, env, dossierDonnees, journal, versionWeb, versionPortail: paquet.version,
-    coffreAtelier3d: coffre?.materielAtelier3d };
+    coffreAtelier3d: coffre?.materielAtelier3d,
+    coffreCompteAtelier3d: coffre && !existsSync(chemins.atelierCompte) ? coffre.compteAtelier3d : null };
   const modules = creerModules({ ...contexteModules, manifestes, publicSeulement: role === 'public',
     desactives: new Set(etatCatalogue.desactives) });
   const catalogueApps = role === 'public' ? null : creerCatalogueApps({ dossierDonnees, racineModules, racineDistribution, env, journal,
@@ -1743,18 +1744,25 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if ((env.ROLE || 'tout') !== 'public') {
     const { reserverVolume } = charger('./stockage/verrou-volume.js');
     const dossier = dossierDonneesConfigure(env);
-    const { maisonAlias } = cheminsDonnees(dossier);
-    if (existsSync(maisonAlias)) {
+    const { maisonAlias, atelierCompte } = cheminsDonnees(dossier);
+    const reprises = [
+      { fichier: maisonAlias, module: './prive/sources/maison-alias.js', migrer: 'migrerAliasLumieres', nom: 'des alias Maison' },
+      { fichier: atelierCompte, module: './prive/coffre-compte-atelier3d.js', migrer: 'migrerCompteAtelier3d', nom: 'du compte Anycubic' },
+    ].filter(({ fichier }) => existsSync(fichier));
+    if (reprises.length) {
+      let exclusif;
+      const signaler = nom => console.error(`[coffre] Reprise ${nom} interrompue. Vérifiez le volume et le coffre.`);
       try {
-        const exclusif = reserverVolume(dossier, true);
-        try {
-          const { migrerAliasLumieres } = charger('./prive/sources/maison-alias.js');
-          const { creerCoffre } = charger('./prive/coffre.js');
-          migrerAliasLumieres(dossier, () => creerCoffre({ dossier, env, lectureStricte: true }));
-        } finally { exclusif.close(); }
+        exclusif = reserverVolume(dossier, true);
+        const { creerCoffre } = charger('./prive/coffre.js');
+        const ouvrir = () => creerCoffre({ dossier, env, lectureStricte: true });
+        for (const reprise of reprises) {
+          try { charger(reprise.module)[reprise.migrer](dossier, ouvrir); }
+          catch { signaler(reprise.nom); }
+        }
       } catch {
-        console.error('[coffre] Reprise des alias Maison interrompue. Vérifiez le volume et le coffre.');
-      }
+        for (const reprise of reprises) signaler(reprise.nom);
+      } finally { exclusif?.close(); }
     }
     const verrou = reserverVolume(dossier);
     process.once('exit', () => verrou.close());

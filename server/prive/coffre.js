@@ -9,6 +9,8 @@ import { SERVICES_RETIRES_DU_PORTAIL } from '../../web/public/services-modele.js
 import { cleCoffreBoutique } from '../catalogue/services-retires.js';
 import { CLE_MATERIEL_ATELIER3D, validerMaterielAtelier3d } from './coffre-materiel-atelier3d.js';
 import { CLE_ALIAS_LUMIERES, LIMITE_ALIAS_LUMIERES, aliasEncodesValides } from './sources/maison-alias.js';
+import { CLE_COMPTE_ATELIER3D, COMPTE_ATELIER3D_COFFRE } from './coffre-compte-atelier3d.js';
+import { synchroniserDossier } from '../stockage/reprise-coffre.js';
 
 const NOM = /^[A-Z][A-Z0-9_]{2,63}$/;
 const FLUX_CAMERA = /^CAMERA_(?!LISTE_RTSP$|FLUX_RTSP$)[A-Z][A-Z0-9_]{0,23}_RTSP$/;
@@ -22,6 +24,7 @@ const variableRetiree = (nom) => ACCES_BOUTIQUE_RETIRES.has(nom) ||
   PREFIXES_RETIRES.some((prefixe) => nom.startsWith(prefixe));
 const MAX_VALEURS = 200;
 export const REGLAGES_PRIVES_COFFRE = Object.freeze({
+  [CLE_COMPTE_ATELIER3D]: COMPTE_ATELIER3D_COFFRE,
   [CLE_ALIAS_LUMIERES]: { limite: Math.ceil(LIMITE_ALIAS_LUMIERES / 3) * 4, valider: aliasEncodesValides },
 });
 export const LIMITE_JETON_LIAISON_XBOX = 8192;
@@ -158,6 +161,13 @@ export function creerCoffre({ dossier, env = process.env, journal = () => {}, va
     noms: () => [...valeurs.keys()].filter(nom => !interne(nom)),
     existe: (nom) => !interne(nom) && valeurs.has(nom),
     materielAtelier3d,
+    compteAtelier3d: Object.freeze({
+      lire: () => valeurs.get(CLE_COMPTE_ATELIER3D),
+      ecrire(valeur) {
+        ecrireLot([[CLE_COMPTE_ATELIER3D, valeur]]);
+        synchroniserDossier(fichier);
+      },
+    }),
     version: () => version,
     ecrire(nom, valeur) {
       ecrireLot([[nom, valeur]]);

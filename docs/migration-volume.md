@@ -26,3 +26,9 @@ Pour transférer les accès du coffre vers un volume neuf, suivre la procédure 
 Au démarrage du rôle privé ou unique, Iportail reprend le fichier historique des alias Lumières du rangement actif dans le coffre. Il compare l’empreinte du contenu relu avec celle du fichier et synchronise la copie chiffrée avant le retrait du fichier. Si une copie différente existe, si la source est invalide ou si le coffre est inaccessible, le fichier historique reste en place. Vérifiez le stockage avant de relancer. Aucune valeur d’alias ne paraît dans le diagnostic. Les alias repris entrent dans le fichier portable du coffre.
 
 Avant de mettre à jour l’image, créez la [sauvegarde chiffrée du volume](sauvegarde-volume.md). Pour revenir à une image qui lisait le JSON des alias, restaurez cette archive sur un autre volume selon la procédure ci-dessus. Vérifiez les groupes de lampes et le rattachement de leurs relevés avant de reprendre l’exploitation. Gardez à part la sauvegarde du volume après migration si des écritures plus récentes doivent être préservées.
+
+## Compte Anycubic de l’Atelier 3D
+
+Le démarrage privé vérifie et reprend le fichier historique du compte Anycubic dans le coffre. Après relecture et contrôle d’empreinte, il retire l’ancien fichier. En cas de conflit, le fichier historique reste en place et un diagnostic indique la reprise à vérifier. Le lecteur reçoit les identifiants par un canal réservé et confirme les mises à jour après écriture dans le coffre.
+
+Après réinstallation, redémarrez Iportail et vérifiez le compte dans l’Atelier. Le lecteur renouvelle sa session. Pour reprendre avec une image qui lisait le fichier historique, restaurez une copie de la sauvegarde chiffrée créée avant la mise à jour. Les certificats MQTT suivent la procédure de l’Atelier.

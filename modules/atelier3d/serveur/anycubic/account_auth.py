@@ -55,9 +55,11 @@ class AccountAuth:
         credentials=str(donnees("private/anycubic-account")),
         state=str(donnees("private/account-session.json")),
         fallback=str(donnees("private/anycubic-token")),
+        coffre=None,
     ):
         """Charge les chemins privés des identifiants, de la session et du jeton de repli, sans connexion réseau."""
         self.credentials = pathlib.Path(credentials)
+        self.coffre = coffre
         self.path = pathlib.Path(state)
         self.fallback = pathlib.Path(fallback)
         self.lock = asyncio.Lock()
@@ -217,11 +219,26 @@ class AccountAuth:
 
     async def login(self, session):
         """Échange un code lié au vérificateur PKCE et persiste la session existante."""
-        result = await self._login_result(session, json.loads(self.credentials.read_text()))
+        result = await self._login_result(session, json.loads(self._lire_identifiants()))
         self.save(result)
 
+    def identifiants_disponibles(self):
+        if self.coffre is not None:
+            return self.coffre.contenu is not None
+        return self.credentials.is_file()
+
+    def _lire_identifiants(self):
+        if self.coffre is not None:
+            if self.coffre.contenu is None:
+                raise FileNotFoundError("Compte non associé.")
+            return self.coffre.contenu
+        return self.credentials.read_bytes()
+
     def _ecrire_identifiants(self, contenu):
-        """Remplace atomiquement le fichier privé, avec des droits stricts dès sa création."""
+        """Attend la confirmation du coffre, ou conserve la reprise du fichier historique."""
+        if self.coffre is not None:
+            self.coffre.ecrire(contenu)
+            return
         dossier = self.credentials.parent
         dossier.mkdir(parents=True, exist_ok=True, mode=0o700)
         os.chmod(dossier, 0o700)
@@ -342,7 +359,7 @@ class AccountAuth:
 
     def check_retry(self):
         """Réarme après changement de configuration ; refuse sans réseau un compte bloqué ou un délai non écoulé."""
-        revision = hashlib.sha256(self.credentials.read_bytes()).digest()
+        revision = hashlib.sha256(self._lire_identifiants()).digest()
         if revision != self.credentials_revision:
             self.credentials_revision = revision
             self.login_blocked = False
@@ -388,7 +405,7 @@ class AccountAuth:
     async def token(self, session):
         """Renvoie un jeton utilisable ; lève RuntimeError si aucun repli valide ne survit à l’échec."""
         async with self.lock:
-            if not self.credentials.exists():
+            if not self.identifiants_disponibles():
                 return self.slicer_token()
             token = self.state.get("access_token", "")
             current = self.valid(token)
@@ -423,7 +440,7 @@ class AccountAuth:
     async def renew_after_rejection(self, session):
         """Renvoie un nouveau jeton après un refus explicite ; lève RuntimeError si le renouvellement échoue."""
         async with self.lock:
-            if not self.credentials.exists():
+            if not self.identifiants_disponibles():
                 token = self.slicer_token()
                 if not token:
                     raise RuntimeError(
@@ -448,7 +465,7 @@ class AccountAuth:
     async def reconnect(self, session):
         """Relance la connexion avec les identifiants enregistrés ; lève ValueError (message sûr) si impossible ou si la dernière tentative est trop proche."""
         async with self.lock:
-            if not self.credentials.exists():
+            if not self.identifiants_disponibles():
                 raise ValueError(
                     "Aucun compte Anycubic enregistré : la connexion passe par le jeton du logiciel de découpe."
                 )
