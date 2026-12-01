@@ -70,15 +70,9 @@ async function installerCentres() {
   });
   centreControle ??= installerCentreControle({
     lireDisposition: () => disposition,
-    surDisposition: (d) => { if (disposition && d.rev > disposition.rev) disposition = d; },
-    lirePrivees: () => privees,
-    async basculerPrivees(visibles) {
-      if (!deverrouille || enEdition || verrouillageEnCours) return;
-      const masquer = privees && !visibles;
-      privees = Boolean(visibles);
-      if (masquer) fermerFenetresPrivees();
-      memoriserMasquagePrivees(!privees); appliquerReglages(); afficher();
-    },
+    // Une écriture du Centre de contrôle (thème, Ne pas déranger) s'applique aussitôt à l'écran.
+    surDisposition: (d) => { if (disposition && d.rev > disposition.rev) { disposition = d; appliquerReglages(); centreControle?.redessiner(); } },
+    moduleDisponible,
     ouvrirReglages: () => ouvrirReglages(),
     ouvrirNotifications: () => centreNotifications?.ouvrir(),
     lireNonLues: () => centreNotifications?.nonLues() ?? 0,

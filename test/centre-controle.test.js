@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import modele from './exemples/catalogue.json' with { type: 'json' };
 import { valider, projectionPublique } from '../server/disposition.js';
-import { debitLisible, resumeServeur, resumeVpn } from '../web/public/centre-controle.js';
+import { basculeTheme, debitOctets, resumeFreebox, resumeVpn, tuilesActives } from '../web/public/centre-controle.js';
 import { definirRegion, exemple, formaterHeure, jourCivil, ordreSemaine, partiesHeure, rangDansSemaine, temperature } from '../web/public/region.js';
 import { reglagesCorrespondants } from '../web/public/recherche-reglages.js';
 import { sectionsRecherche } from '../web/public/recherche.js';
@@ -12,14 +12,42 @@ const { calendrierMois } = await chargerInterface('calendrier', 'calendrier.js')
 
 const lire = (chemin) => readFileSync(new URL('../' + chemin, import.meta.url), 'utf8');
 
-test('le résumé du serveur ne garde que processeur, mémoire et dernier débit', () => {
-  const r = resumeServeur({ demo: true, mesures: [{ libelle: 'Processeur', valeur: 25 }, { libelle: 'RAM', valeur: 48 }] },
-    { points: [{ valeurs: [1, 2] }, { valeurs: [300, 120] }] });
-  assert.deepEqual(r, { cpu: 25, ram: 48, recu: 300, emis: 120, demo: true });
-  assert.deepEqual(resumeServeur(undefined, undefined), { cpu: null, ram: null, recu: null, emis: null, demo: false });
-  assert.equal(debitLisible(349), '349 Ko/s');
-  assert.equal(debitLisible(2500), '2,5 Mo/s');
-  assert.equal(debitLisible(null), '—');
+test('le résumé de la Freebox donne l’état, les appareils Wi-Fi et le débit descendant', () => {
+  const carte = { etatConnexion: 'En ligne', mesures: [{ libelle: 'Débit ↓', valeur: 2_800_000 }, { libelle: 'Débit ↑', valeur: 82_000 }],
+    complements: { bornes: [{ numero: 0, bande: '2,4 GHz', total: 9 }, { numero: 1, bande: '5 GHz', total: 5 }] } };
+  assert.deepEqual(resumeFreebox(carte), { etat: 'en-ligne', libelle: 'En ligne', appareilsWifi: 14, debit: 2_800_000 });
+  assert.deepEqual(resumeFreebox({ etatConnexion: 'Hors ligne', mesures: [] }),
+    { etat: 'hors-ligne', libelle: 'Hors ligne', appareilsWifi: null, debit: null });
+  // Valeurs étrangères : jamais d’état inventé, jamais de total négatif ou non entier.
+  assert.deepEqual(resumeFreebox({ etatConnexion: { piege: 1 }, complements: { bornes: [{ total: -3 }, { total: 2.5 }, 'x'] } }),
+    { etat: 'inconnu', libelle: '', appareilsWifi: null, debit: null });
+  assert.deepEqual(resumeFreebox(null), { etat: 'inconnu', libelle: '', appareilsWifi: null, debit: null });
+});
+
+test('le débit s’écrit en octets par seconde lisibles', () => {
+  assert.equal(debitOctets(2_800_000), '2,8 Mo/s');
+  assert.equal(debitOctets(82_000), '82 Ko/s');
+  assert.equal(debitOctets(640), '640 o/s');
+  assert.equal(debitOctets(null), '—');
+  assert.equal(debitOctets(-1), '—');
+});
+
+test('les tuiles suivent les modules actifs, dans l’ordre fixe de la maquette', () => {
+  const tous = () => true;
+  assert.deepEqual(tuilesActives(tous).map((t) => t.cle), ['reseau', 'theme', 'silence', 'reglages', 'notifications']);
+  assert.deepEqual(tuilesActives(tous)[0].ronds, ['vpn', 'freebox', 'wifi', 'internet']);
+  const sansFreebox = (id) => id !== 'freebox';
+  assert.deepEqual(tuilesActives(sansFreebox)[0].ronds, ['vpn']);
+  const aucun = (id) => id === 'reglages';
+  assert.deepEqual(tuilesActives(aucun).map((t) => t.cle), ['theme', 'silence', 'reglages', 'notifications']);
+});
+
+test('la tuile Thème passe à l’inverse de l’apparence affichée', () => {
+  assert.equal(basculeTheme('clair', false), 'sombre');
+  assert.equal(basculeTheme('sombre', true), 'clair');
+  assert.equal(basculeTheme('automatique', true), 'clair');
+  assert.equal(basculeTheme('automatique', false), 'sombre');
+  assert.equal(basculeTheme('inconnu', false), 'sombre');
 });
 
 test('le résumé du VPN n’expose jamais l’adresse IP', () => {
@@ -36,6 +64,9 @@ test('le centre de contrôle n’invente aucune route de redémarrage (tuile Con
   assert.doesNotMatch(source, /api\('[^']*(redemarr|restart)/i);
   assert.doesNotMatch(source, /conteneurs-resume/);
   assert.doesNotMatch(source, /innerHTML/);
+  // Tuiles retirées le 1er décembre 2026 (maquette validée) : Serveur et Pages privées.
+  assert.doesNotMatch(source, /prive\/serveur\/nexus|supervision\/reseau/);
+  assert.doesNotMatch(source, /data-tuile['"]?: ?['"]privees|basculerPrivees/);
   assert.doesNotMatch(source, /\.style\./);
   assert.doesNotMatch(lire('web/public/centre-controle.css'), /!\s*important/);
 });
