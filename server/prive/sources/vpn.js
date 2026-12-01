@@ -14,5 +14,6 @@ export function creerSondeVpn(env, journal) {
     if (typeof donnees?.status !== 'string') throw new Error('État Gluetun invalide');
     const etat = donnees.status === 'running' ? 'securise' : donnees.status === 'stopped' ? 'coupe' : 'inconnu';
     return { etat };
-  }, () => journal('Source Gluetun indisponible'));
+    // Sonde de supervision : un état frais compte plus qu'un dernier état connu, donc collecte bloquante.
+  }, () => journal('Source Gluetun indisponible'), { enFond: false });
 }

@@ -53,7 +53,7 @@ test('la reprise de session démarre pendant le chargement du bureau public', { 
   }
 });
 
-test('déconnexion depuis la carte Administrateur ferme uniquement la session courante', { skip: !chromium }, async () => {
+test('déconnexion depuis Compte et sécurité ferme uniquement la session courante', { skip: !chromium }, async () => {
   const dossier = await mkdtemp(join(tmpdir(), 'deconnexion-reglages-'));
   const app = creerApplication({ dossierDonnees: dossier, role: 'tout', env: {}, appelerHttp, journal() {} });
   let navigateur;
@@ -78,16 +78,18 @@ test('déconnexion depuis la carte Administrateur ferme uniquement la session co
       for (let i = 0; i < 150 && !(await evaluer('document.readyState === "complete" && !!document.querySelector("[data-systeme=reglages]")')); i++) await pause(40);
       await evaluer(`document.querySelector('[data-systeme="reglages"]').click()`);
       for (let i = 0; i < 150 && !(await evaluer('!!document.querySelector(".fenetre-visiteur[open]")')); i++) await pause(40);
+      // Refonte de Réglages (décision du propriétaire) : la carte Administrateur ouvre Compte et sécurité, qui porte « Se déconnecter ».
+      await evaluer(`document.querySelector('#reglages .compte-bloc button.compte-portail')?.click()`);
+      for (let i = 0; i < 150 && !(await evaluer('!!document.querySelector("#reglages .ios-detail-contenu .compte-deconnexion")')); i++) await pause(40);
       const carte = await evaluer(`(() => {
-        const compte=document.querySelector('.compte-bloc');
-        const sortie=compte?.querySelector('.compte-deconnexion');
+        const sortie=document.querySelector('#reglages .ios-detail-contenu .compte-deconnexion');
         return {visible:Boolean(sortie && getComputedStyle(sortie).display!=='none' && sortie.getBoundingClientRect().width),
           privees:sessionStorage.getItem('nexus-privees'), largeur:innerWidth};
       })()`);
       assert.deepEqual(carte, { visible: true, privees: '0', largeur: width }, 'le bouton reste accessible même quand les pages privées sont masquées');
       if (width === 430) continue;
       await appeler('Page.removeScriptToEvaluateOnNewDocument', { identifier: amorce.identifier });
-      await evaluer(`document.querySelector('.compte-bloc .compte-deconnexion').click()`);
+      await evaluer(`document.querySelector('#reglages .ios-detail-contenu .compte-deconnexion').click()`);
       for (let i = 0; i < 150 && (await evaluer('document.body.classList.contains("session-ouverte")')); i++) await pause(40);
       assert.equal(await evaluer('document.body.classList.contains("session-ouverte")'), false, 'le portail revient au mode visiteur');
       assert.equal(await evaluer("sessionStorage.getItem('nexus-privees')"), null, 'le choix des pages privées est effacé');

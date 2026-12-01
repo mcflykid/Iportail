@@ -52,6 +52,20 @@ La plage annuelle de la passerelle peut répondre avec une courbe en retard mêm
 
 Les formateurs des horloges sont réutilisés par configuration dans un cache borné à 64 entrées. Les tableaux des équipements partagent leurs formateurs de nombres et de dates. Le rapport PNG calcule une seule fois le maximum de la série de charge au lieu de reparcourir cette série pour chaque point. Les comparaisons portent sur les textes des différents fuseaux et sur les octets du PNG.
 
+## Premier rendu des widgets
+
+À la demande du propriétaire (2 décembre 2026), toutes les sources de widgets suivent le même contrat de cache, généralisé depuis le correctif du DS1813+ (#456). Le dernier relevé connu est servi immédiatement, même expiré ; le renouvellement part en arrière-plan. Une seule collecte est en vol par source, partagée par tous les widgets qui lisent la même adresse. Le tout premier chargement est borné à dix secondes : au-delà, le widget reçoit une erreur bornée sans interrompre la collecte, dont le résultat servira au cycle suivant. Au-delà de dix minutes sans succès, la dernière valeur n’est plus servie : une panne durable donne 503, jamais un état périmé. La caméra et la sonde VPN de supervision gardent une collecte bloquante, car une image ou un état d’alerte doit rester frais.
+
+Côté navigateur, les sources visibles démarrent toutes ensemble au premier passage de l’ordonnanceur ; le rendu d’un widget rapide n’attend pas une source lente. Une requête est bornée à douze secondes, puis réessayée au cycle suivant. Le rafraîchissement de 5 s demandé par le propriétaire est conservé, sans requête supplémentaire par widget : la cadence minimale de chaque source reste celle de `cadences-sources.js`.
+
+Le cache de l’historique Tautulli, auparavant sans limite d’âge, suit désormais la borne commune de dix minutes. Le panneau Diagnostic attend le renouvellement déjà lancé et signale une source en échec, même lorsque sa dernière valeur vient d’être servie. Le banc `outils/banc/latence-widgets.mjs` mesure ce contrat avec des délais fictifs. Il ne remplace pas une mesure sur le matériel du propriétaire.
+
+## Arrêt des collectes
+
+À la fermeture d’une application, `fermer()` suspend les nouvelles collectes, attend celles déjà en vol, puis arrête la supervision et les modules ; le retour de la fonction garantit qu’aucune écriture ne survient ensuite. Le même ordre s’applique à l’arrêt du serveur. Une nouvelle application réactive les collectes partagées.
+
+Les lectures de fond comptent dans le plafond AirVPN de douze lectures sur dix minutes. Une lecture expirée est servie immédiatement, puis son renouvellement reste soumis au même plafond ; le test attend ce renouvellement avant de compter, sans abaisser l’exigence.
+
 ## Applications et widgets associés
 
 Chaque famille de widgets possède une icône d’application dans la bibliothèque. Les services externes conservent leur destination configurée. Les nouveaux écrans de consultation réutilisent les sources déjà collectées par le portail et restent des modules retirables. Les icônes d’app sont uniques dans les pages, dossiers et dock ; les widgets peuvent être répétés. La taille bornée du document et la validation des placements restent appliquées.
@@ -87,3 +101,7 @@ Les widgets de l’accueil sont séparés de 20 px sur téléphone, tablette et 
 ## App Store visible
 
 L’App Store devient une app privée avec son icône. Il réutilise le catalogue de Réglages, ses routes et ses contrôles. En session privée, le Dock fixe l’App Store immédiatement avant Réglages, en plus des quatre places disponibles pour les apps ordinaires. La lecture d’une ancienne disposition retire son raccourci de page et l’ancien marqueur `appStorePropose`. Le Dock visiteur conserve Réglages. L’App Store disparaît lorsque son module est désactivé. Sur iPad et bureau, la fiche d’une app répartit ses informations en colonnes pour tenir sur un écran.
+
+## Réglages : barre latérale
+
+Réglages suit la grammaire de Réglages Système (conception : `docs/superpowers/specs/2026-12-01-refonte-reglages-design.md`). La carte Administrateur, en tête, ouvre Compte et sécurité, où se trouve « Se déconnecter » ; l’interrupteur « Pages privées » la suit. Les rubriques forment quatre groupes : Système, Attention (Notifications, Activité), Sécurité (Journal) et Contenus (Apps, Conteneurs). Compte et sécurité n’a plus de ligne dans les groupes mais reste trouvable par la recherche. Chaque rubrique a un pictogramme unique ; les flèches haut et bas passent d’une rubrique à l’autre. La fenêtre Réglages visiteur garde sa carte avec « Se déconnecter » (1er décembre 2026, décision du propriétaire).

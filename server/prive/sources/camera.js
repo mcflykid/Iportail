@@ -172,5 +172,6 @@ export function creerCamera(env, appeler, nom = 'chambre', processus = null) {
     return Buffer.concat(morceaux, taille);
   }
   // Le JPEG sert aussi de direct lorsque la vidéo est indisponible.
-  return cacheSource(charger, null, { duree: 900 });
+  // Une image de caméra doit rester fraîche : pas de dernière image servie pendant le renouvellement.
+  return cacheSource(charger, null, { duree: 900, enFond: false });
 }
