@@ -3660,9 +3660,10 @@ body:not(.sombre, [data-icones="sombre"]) .prive-carte.conteneur.serveur-variant
 .serveur-anneau circle:last-child { stroke: currentColor; transform: rotate(-90deg); transform-origin: center; }
 .serveur-anneau b { position: absolute; }
 .serveur-courbe ul { padding: 0; margin: 0; list-style: none; }
-.serveur-variante [data-statut="attention"] { --serveur-etat: #e0ad61; }
-.serveur-variante [data-statut="erreur"] { --serveur-etat: #f98691; }
-.serveur-variante [data-statut="ok"] { --serveur-etat: #69ba91; }
+/* Filets d’état des baies : jetons sémantiques du thème, lisibles sur la matière commune en clair comme en sombre. */
+.serveur-variante [data-statut="attention"] { --serveur-etat: var(--attention); }
+.serveur-variante [data-statut="erreur"] { --serveur-etat: var(--erreur); }
+.serveur-variante [data-statut="ok"] { --serveur-etat: var(--succes); }
 .serveur-chassis { display: grid; align-items: start; gap: 8px; min-width: 0; }
 .serveur-baies {
   display: grid;

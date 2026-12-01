@@ -26,7 +26,7 @@ const temoin = '<!doctype html><html lang="fr"><meta charset="utf-8">'
   + `<article class="carte prive-carte widget-imprimante" id="imprimante">${tete('Imprimante HP')}<div class="hp-widget-encres">`
   + '<div class="hp-widget-cartouche"><span>Noir</span><strong>50 %</strong><progress value="50" max="100"></progress></div></div></article>'
   + `<article class="carte prive-carte conteneur sante-conteneurs" id="sante">${tete('Santé Docker')}<ul class="sante-liste"><li><button type="button" class="sante-tuile"><span class="sante-nom">sonarr</span><small>Sain</small></button></li></ul></article>`
-  + `<article class="carte prive-carte conteneur serveur-variante" data-machine="synology" id="serveur">${tete('Synology')}<p>Volume 1</p></article>`
+  + `<article class="carte prive-carte conteneur serveur-variante" data-machine="synology" id="serveur">${tete('Synology')}<div class="serveur-baies"><button type="button" data-statut="attention">2</button><button type="button" data-statut="erreur">3</button></div></article>`
   + `<article class="carte prive-carte camera" id="camera">${tete('Caméra')}<p class="camera-etat">Aperçu en cours de chargement</p></article>`
   + '</div></main></body></html>';
 
@@ -62,6 +62,10 @@ test('toutes les cartes de widget partagent la matière et les couleurs du thèm
         document.querySelector('#public').append(sonde);
         sonde.style.color = 'var(--texte-2)';
         const secondaire = getComputedStyle(sonde).color;
+        sonde.style.color = 'var(--attention)';
+        const attention = getComputedStyle(sonde).color;
+        sonde.style.color = 'var(--erreur)';
+        const erreur = getComputedStyle(sonde).color;
         sonde.remove();
         const lire = (id) => {
           const carte = document.getElementById(id), s = getComputedStyle(carte);
@@ -80,7 +84,8 @@ test('toutes les cartes de widget partagent la matière et les couleurs du thèm
         // Les pseudo-éléments de <progress> ne sont pas lisibles par getComputedStyle : on lit leurs variables résolues.
         const resoudre = (nom) => { const i = document.createElement('i'); jauge.parentElement.append(i); i.style.color = 'var(' + nom + ')'; const c = getComputedStyle(i).color; i.remove(); return c; };
         const encre = { valeur: resoudre('--jauge-valeur'), rail: resoudre('--jauge-rail'), fond: getComputedStyle(jauge).backgroundColor };
-        return JSON.stringify({ secondaire, lumieres, encre, camera: { texte: camera.color, fond: camera.backgroundColor }, santeEtat, sante: lire('sante'), serveur: lire('serveur'), public: lire('public'), prive: lire('prive'), disques: lire('disques'), stats: lire('stats'), lib, etat });
+        const baies = [...document.querySelectorAll('#serveur .serveur-baies > *')].map((b) => getComputedStyle(b).borderTopColor);
+        return JSON.stringify({ secondaire, attention, erreur, baies, lumieres, encre, camera: { texte: camera.color, fond: camera.backgroundColor }, santeEtat, sante: lire('sante'), serveur: lire('serveur'), public: lire('public'), prive: lire('prive'), disques: lire('disques'), stats: lire('stats'), lib, etat });
       })()`));
       // Transparent et Teinté écrivent tous les textes en blanc sur le fond, comme les widgets teintés d’iPadOS.
       const secondaire = ['transparent', 'teinte'].includes(icones) ? 'rgb(255, 255, 255)' : mesures.secondaire;
@@ -91,6 +96,8 @@ test('toutes les cartes de widget partagent la matière et les couleurs du thèm
         if (id !== 'disques') assert.equal(mesures[id].resume, secondaire, `${nom} : texte secondaire de #${id}`);
       }
       assert.equal(mesures.lib, secondaire, `${nom} : libellé de mesure`);
+      // Baies d’un serveur : le filet d’état suit les jetons sémantiques du thème, lisibles sur la matière commune.
+      assert.deepEqual(mesures.baies, [mesures.attention, mesures.erreur], `${nom} : filets d’état des baies`);
       assert.equal(mesures.santeEtat, secondaire, `${nom} : état d’un conteneur dans Santé Docker`);
       // Bandeau d’état de la caméra : texte du widget sur un fond dérivé, jamais un aplat sombre en clair.
       assert.equal(mesures.camera.texte, mesures.public.texte, `${nom} : bandeau de la caméra`);
