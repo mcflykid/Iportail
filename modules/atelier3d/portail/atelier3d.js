@@ -472,10 +472,13 @@ export function ouvrirApp({ source, autorise }) {
   const etatFichiers = el('p', { role: 'status' });
   const retourLancement = el('p', { role: 'status' });
   const retourGestion = el('p', { role: 'status' });
+  const resultatsGestion = el('ul', { classe: 'atelier3d-noms-selection', hidden: true });
   const gestionFichiers = creerGestionFichiers(
     () => visible && autorise() && !fichiers.hidden && dernier?.commandes_actives === true,
-    message => {
+    (message, resultats = []) => {
       retourGestion.textContent = message;
+      resultatsGestion.replaceChildren(...resultats.map(texte => el('li', { texte })));
+      resultatsGestion.hidden = !resultats.length;
       titreFichiers.focus({ preventScroll: true });
       void chargerFichiers(dossierActif, pageFichiers);
       void chargerJournal();
@@ -489,12 +492,17 @@ export function ouvrirApp({ source, autorise }) {
   const fichiersSuivants = el('button', { type: 'button', texte: 'Suivante' });
   const relireFichiers = el('button', { type: 'button', texte: 'Actualiser' });
   const listeFichiers = el('ul', { classe: 'atelier3d-impressions' });
+  const choisirFichiers = el('button', { type: 'button', texte: 'Sélectionner', hidden: true });
+  const gererSelection = el('button', { type: 'button', texte: 'Gérer la sélection', hidden: true, 'aria-haspopup': 'dialog' });
+  const nombreSelection = el('span', { role: 'status', hidden: true });
+  const outilsSelection = el('div', { classe: 'atelier3d-actions atelier3d-selection-cloud' },
+    choisirFichiers, gererSelection, nombreSelection);
   const envoiFichier = creerEnvoiFichier(autorise, () => chargerFichiers('racine', 1), preparerLancement);
   const fichiers = el('section', { id: 'atelier3d-fichiers', 'aria-labelledby': titreFichiers.id, hidden: true },
     titreFichiers, quotaFichiers, envoiFichier.element,
-    filtreDossier, etatFichiers, retourLancement, retourGestion,
+    filtreDossier, etatFichiers, retourLancement, retourGestion, resultatsGestion,
     el('div', { classe: 'atelier3d-actions atelier3d-pagination' }, fichiersPrecedents, fichiersSuivants, relireFichiers),
-    listeFichiers);
+    outilsSelection, listeFichiers);
   const titreReglages = el('h2', { id: 'atelier3d-titre-reglages', tabindex: '-1', texte: 'Réglages' });
   const connexion = el('p', { role: 'status', texte: statut.textContent });
   const etapesConnexion = el('dl', {});
@@ -632,10 +640,53 @@ export function ouvrirApp({ source, autorise }) {
     fichiersSuivants.setAttribute('aria-disabled', String(bloquee || !suiteFichiers));
   }
 
+  let modeSelectionFichiers = false;
+  let casesFichiers = [];
+  let destinationsFichiers = [];
+  const limiteSelectionFichiers = 4;
+
+  function actualiserSelectionFichiers() {
+    const autorisee = dernier?.commandes_actives === true && casesFichiers.length >= 2;
+    choisirFichiers.hidden = !autorisee;
+    const active = autorisee && modeSelectionFichiers;
+    const nombre = casesFichiers.filter(({ caseFichier }) => caseFichier.checked).length;
+    choisirFichiers.textContent = active ? 'Quitter la sélection' : 'Sélectionner';
+    gererSelection.hidden = nombreSelection.hidden = !active;
+    gererSelection.disabled = nombre < 2;
+    nombreSelection.textContent = nombre + ' sur ' + limiteSelectionFichiers + ' sélectionnés';
+    for (const { caseFichier, actions } of casesFichiers) {
+      caseFichier.hidden = !active;
+      caseFichier.disabled = !active || (nombre >= limiteSelectionFichiers && !caseFichier.checked);
+      if (actions) actions.hidden = active;
+    }
+  }
+
+  function quitterSelectionFichiers() {
+    modeSelectionFichiers = false;
+    for (const { caseFichier } of casesFichiers) caseFichier.checked = false;
+    actualiserSelectionFichiers();
+  }
+
+  choisirFichiers.addEventListener('click', () => {
+    if (modeSelectionFichiers) quitterSelectionFichiers();
+    else {
+      modeSelectionFichiers = true;
+      retourGestion.textContent = '';
+      resultatsGestion.hidden = true;
+      actualiserSelectionFichiers();
+    }
+  });
+  gererSelection.addEventListener('click', () => {
+    const selection = casesFichiers.filter(({ caseFichier }) => caseFichier.checked).map(({ fichier }) => fichier);
+    gestionFichiers.ouvrir(selection, gererSelection, destinationsFichiers);
+  });
+
   async function chargerFichiers(reference, page) {
     if (fichiers.hidden || !visible || !autorise()) return;
     apercuFichier.fermer();
     gestionFichiers.fermer();
+    casesFichiers = [];
+    quitterSelectionFichiers();
     requeteFichiers?.abort();
     const controle = new AbortController();
     requeteFichiers = controle;
@@ -669,7 +720,7 @@ export function ouvrirApp({ source, autorise }) {
       quotaFichiers.textContent = r.quota
         ? tailleFichier(r.quota.utilise) + ' utilisés sur ' + tailleFichier(r.quota.total)
         : 'Quota indisponible.';
-      const destinations = [...chemins].filter(([ref]) => ref !== 'racine' && ref !== reference);
+      destinationsFichiers = [...chemins].filter(([ref]) => ref !== 'racine' && ref !== reference);
       listeFichiers.replaceChildren(...r.fichiers.map(fichier => {
         const actions = [
           fichier.apercu && el('button', { type: 'button', texte: 'Afficher l’aperçu',
@@ -678,18 +729,22 @@ export function ouvrirApp({ source, autorise }) {
           fichier.telechargeable && lienTelecharger(fichier),
           dernier?.commandes_actives === true && el('button', { type: 'button', texte: 'Gérer',
             'aria-label': 'Gérer ' + fichier.nom, 'aria-haspopup': 'dialog',
-            onclick: event => gestionFichiers.ouvrir(fichier, event.currentTarget, destinations) }),
+            onclick: event => gestionFichiers.ouvrir(fichier, event.currentTarget, destinationsFichiers) }),
           dernier?.commandes_actives && fichier.gcode_associe && /\.gcode$/i.test(fichier.nom)
             && el('button', { type: 'button', texte: 'Préparer l’impression',
               'aria-label': 'Préparer l’impression de ' + fichier.nom,
               'aria-haspopup': 'dialog', onclick: event => void preparerLancement(fichier, event.currentTarget) }),
         ].filter(Boolean);
+        const caseFichier = el('input', { type: 'checkbox', hidden: true, disabled: true, onchange: actualiserSelectionFichiers });
+        const groupeActions = actions.length ? el('div', { classe: 'atelier3d-actions atelier3d-actions-fichier' }, actions) : null;
+        casesFichiers.push({ caseFichier, fichier, actions: groupeActions });
         return el('li', {},
-          el('strong', { texte: fichier.nom }),
+          el('label', { classe: 'atelier3d-selection-fichier' }, caseFichier, el('strong', { texte: fichier.nom })),
           el('span', { texte: [tailleFichier(fichier.octets), fichier.gcode_associe && 'G-code associé'].filter(Boolean).join(' · ') }),
           fichier.ajoute_le ? horodatage(fichier.ajoute_le) : null,
-          actions.length ? el('div', { classe: 'atelier3d-actions' }, actions) : null);
+          groupeActions);
       }));
+      actualiserSelectionFichiers();
       return r.fichiers;
     } catch {
       if (!controle.signal.aborted && visible && !fichiers.hidden && autorise()) {
@@ -972,7 +1027,10 @@ export function ouvrirApp({ source, autorise }) {
     boutonCamera.hidden = resultat?.camera_disponible !== true;
     camera.actualiser(boutonCamera.hidden ? null : resultat.imprimante);
     envoiFichier.afficher(!commandes.hidden, lancementPossible(resultat) ? resultat.imprimante : null);
-    if (commandes.hidden) gestionFichiers.fermer();
+    if (commandes.hidden) {
+      gestionFichiers.fermer();
+      quitterSelectionFichiers();
+    } else actualiserSelectionFichiers();
     const statut = resultat?.machine?.statut;
     for (const [action, bouton] of Object.entries(boutonsCommande)) {
       bouton.hidden = resultat?.etat !== 'disponible' || !resultat.imprimante ||

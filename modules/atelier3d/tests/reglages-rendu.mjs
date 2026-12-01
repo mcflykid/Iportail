@@ -97,7 +97,7 @@ try {
         let bobineLocale;
         let compte = false, selection = null, certificats = null, tentatives = 0, lecteurEnPanne = false;
         depotCloud = false;
-        let dossierDepot = 'racine', nomDepot = 'Bobine fictive.gcode', gestionCloud;
+        let dossierDepot = 'racine', nomDepot = 'Bobine fictive.gcode', gestionCloud, gestionGroupee;
         attenteDepot = null;
         let attentePrevol;
         let dateAlerte = recent, episodesThermiques = [];
@@ -268,8 +268,13 @@ try {
           const corps = requete.postData() ? requete.postDataJSON() : null;
           ecritures.push([action, corps]);
           if (action === 'fichiers-cloud/gestion/preparer') {
-            assert.equal(corps.reference, fichierDepose);
             gestionCloud = corps.action;
+            gestionGroupee = Array.isArray(corps.references);
+            if (gestionGroupee) {
+              assert.deepEqual(corps, { action: 'supprimer', references: [fichierDepose, id] });
+              return route.fulfill({ json: { jeton: 'd'.repeat(32), fichiers: [nomDepot, '<Plateau>.gcode'], action: gestionCloud } });
+            }
+            assert.equal(corps.reference, fichierDepose);
             if (gestionCloud === 'renommer') assert.equal(corps.nom, 'Bobine renommée');
             if (gestionCloud === 'deplacer') assert.equal(corps.destination, dossierExemple);
             return route.fulfill({ json: { jeton: 'd'.repeat(32), fichier: nomDepot, action: gestionCloud,
@@ -279,6 +284,7 @@ try {
           }
           if (action === 'fichiers-cloud/gestion/confirmer') {
             assert.deepEqual(corps, { jeton: 'd'.repeat(32), ...(gestionCloud === 'supprimer' && { saisie: 'SUPPRIMER' }) });
+            if (gestionGroupee) return route.fulfill({ json: { etat: 'lot', resultats: ['acceptee', 'incertaine'] } });
             if (gestionCloud === 'renommer') nomDepot = 'Bobine renommée.gcode';
             if (gestionCloud === 'deplacer') dossierDepot = dossierExemple;
             if (gestionCloud === 'supprimer') depotCloud = false;
@@ -827,6 +833,46 @@ try {
         await confirmerSaisie.press('Enter');
         await vueCloud.getByText('Demande de lancement reçue par Anycubic.', { exact: true }).waitFor();
         assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, confirmationsAvant + 1);
+        const selectionnerCloud = vueCloud.getByRole('button', { name: 'Sélectionner', exact: true });
+        await activer(selectionnerCloud);
+        const caseBobine = vueCloud.getByRole('checkbox', { name: 'Bobine fictive.gcode', exact: true });
+        const casePlateau = vueCloud.getByRole('checkbox', { name: '<Plateau>.gcode', exact: true });
+        const gererSelection = vueCloud.getByRole('button', { name: 'Gérer la sélection', exact: true });
+        assert.equal(await gererSelection.isDisabled(), true);
+        assert.ok(await caseBobine.locator('..').evaluate(n => n.getBoundingClientRect().height >= 44));
+        assert.ok((await caseBobine.boundingBox()).width < 32);
+        await caseBobine.press('Space');
+        await casePlateau.check();
+        await vueCloud.getByText('2 sur 4 sélectionnés', { exact: true }).waitFor();
+        await activer(gererSelection);
+        const lotCloud = page.getByRole('dialog', { name: /les fichiers/i });
+        await lotCloud.getByText('2 fichiers sélectionnés', { exact: true }).waitFor();
+        await lotCloud.getByText('<Plateau>.gcode', { exact: true }).waitFor();
+        assert.equal(await lotCloud.locator('option[value="renommer"]').count(), 0);
+        await lotCloud.getByLabel('Action', { exact: true }).selectOption('supprimer');
+        await activer(lotCloud.getByRole('button', { name: 'Continuer', exact: true }));
+        const supprimerLot = lotCloud.getByRole('button', { name: 'Supprimer', exact: true });
+        await supprimerLot.waitFor();
+        const annulerLot = lotCloud.getByRole('button', { name: 'Annuler', exact: true });
+        assert.equal(await annulerLot.evaluate(n => n === document.activeElement), true);
+        assert.equal(await supprimerLot.isDisabled(), true);
+        const avantLot = ecritures.filter(([a]) => a === 'fichiers-cloud/gestion/confirmer').length;
+        await page.keyboard.press('Escape');
+        assert.equal(await gererSelection.evaluate(n => n === document.activeElement), true);
+        assert.equal(ecritures.filter(([a]) => a === 'fichiers-cloud/gestion/confirmer').length, avantLot);
+        await activer(gererSelection);
+        await lotCloud.getByLabel('Action', { exact: true }).selectOption('supprimer');
+        await activer(lotCloud.getByRole('button', { name: 'Continuer', exact: true }));
+        const saisieLot = lotCloud.getByLabel(/Saisissez SUPPRIMER/);
+        await saisieLot.fill('SUPPRIMER');
+        assert.equal(await lotCloud.evaluate(n => n.scrollWidth <= n.clientWidth), true);
+        if (captures) await page.screenshot({ path: join(captures, `gestion-groupee-${process.env.MOTEUR}-${width}-${theme}.png`) });
+        await saisieLot.press('Enter');
+        await vueCloud.getByText('Bobine fictive.gcode · Demande reçue', { exact: true }).waitFor();
+        await vueCloud.getByText('<Plateau>.gcode · Résultat incertain', { exact: true }).waitFor();
+        assert.equal(ecritures.filter(([a]) => a === 'fichiers-cloud/gestion/confirmer').length, avantLot + 1);
+        assert.equal(await caseBobine.isVisible(), false);
+        assert.equal(await vueCloud.getByRole('heading', { name: 'Fichiers Cloud' }).evaluate(n => n === document.activeElement), true);
         await activer(vueCloud.getByRole('button', { name: 'Gérer Bobine fictive.gcode', exact: true }));
         const boiteGestion = page.getByRole('dialog', { name: /le fichier/i });
         await boiteGestion.getByLabel('Action', { exact: true }).selectOption('renommer');

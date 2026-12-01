@@ -550,6 +550,54 @@ test('la gestion des fichiers exige l’activation, une session réelle et le CS
   const autorise = { ...active.headers, Origin: active.admin, 'X-CSRF': active.csrf };
   assert.equal((await envoyer(active.admin, autorise, { ...choix, url: 'https://exemple.invalid/a' })).status, 400);
   assert.equal((await envoyer(active.admin, autorise, { ...choix, reference: '/faux.gcode' })).status, 400);
+  const lot = { action: 'supprimer', references: ['a'.repeat(32), 'b'.repeat(32)] };
+  assert.equal((await envoyer(publique, headers, lot)).status, 405);
+  assert.equal((await envoyer(admin, { ...headers, Origin: admin, 'X-CSRF': csrf }, lot)).status, 403);
+  assert.equal((await envoyer(active.admin, { ...autorise, Origin: 'https://exemple.invalid' }, lot)).status, 403);
+  for (const corps of [ { ...lot, reference: choix.reference }, { ...lot, references: ['a'.repeat(32), 'a'.repeat(32)] },
+    { ...lot, references: ['a', 'b', 'c', 'd', 'e'].map(c => c.repeat(32)) }, { ...lot, action: 'renommer', nom: 'Autre' },
+    { ...lot, action: 'deplacer', destination: '/Dossier' } ]) {
+    assert.equal((await envoyer(active.admin, autorise, corps)).status, 400);
+  }
+});
+
+test('la gestion groupée relaie les références privées et projette le résultat partiel', async t => {
+  const temporaire = await mkdtemp('/tmp/atelier-gestion-groupee-');
+  t.after(() => rm(temporaire, { recursive: true, force: true }));
+  const moteur = join(temporaire, 'moteur.cjs'), lanceur = join(temporaire, 'lanceur');
+  await writeFile(moteur, `
+    const assert = require('node:assert/strict');
+    require('node:http').createServer(async (req, res) => {
+      if (req.url === '/etat') return res.end('{}');
+      let recu = '';
+      for await (const bloc of req) recu += bloc;
+      const { session, ...corps } = JSON.parse(recu);
+      assert.match(session, /^[a-f0-9]{64}$/);
+      assert.equal(req.headers.cookie, undefined);
+      assert.equal(req.headers['x-csrf'], undefined);
+      if (req.url === '/fichiers-cloud/gestion/preparer') {
+        assert.deepEqual(corps, { action: 'deplacer', references: ['a'.repeat(32), 'b'.repeat(32)], destination: 'c'.repeat(32) });
+        return res.end(JSON.stringify({ jeton: 'd'.repeat(32), fichiers: ['Un.gcode', 'Deux.gcode'],
+          destination: 'Racine › Archives', interne: 314 }));
+      }
+      assert.equal(req.url, '/fichiers-cloud/gestion/confirmer');
+      assert.deepEqual(corps, { jeton: 'd'.repeat(32) });
+      res.end(JSON.stringify({ etat: 'lot', resultats: ['acceptee', 'incertaine'], interne: 314 }));
+    }).listen(process.argv[2]);
+  `);
+  await writeFile(lanceur, `#!/bin/sh\nexec "${process.execPath}" "${moteur}" "$3"\n`, { mode: 0o700 });
+  const { admin, headers, csrf } = await demarrer(t, { python: lanceur, env: { ATELIER3D_COMMANDES: '1' } });
+  const envoyer = (action, corps) => fetch(admin + route + 'fichiers-cloud/gestion/' + action, {
+    method: 'POST', headers: { ...headers, Origin: admin, 'X-CSRF': csrf, 'Content-Type': 'application/json' },
+    body: JSON.stringify(corps),
+  });
+  const plan = await envoyer('preparer', { action: 'deplacer', references: ['a'.repeat(32), 'b'.repeat(32)], destination: 'c'.repeat(32) });
+  assert.equal(plan.status, 200);
+  assert.deepEqual(await plan.json(), { jeton: 'd'.repeat(32), action: 'deplacer',
+    fichiers: ['Un.gcode', 'Deux.gcode'], destination: 'Racine › Archives' });
+  const resultat = await envoyer('confirmer', { jeton: 'd'.repeat(32) });
+  assert.equal(resultat.status, 200);
+  assert.deepEqual(await resultat.json(), { etat: 'lot', resultats: ['acceptee', 'incertaine'] });
 });
 
 test('le flux caméra authentifié fonctionne avec commandes physiques désactivées et une action fermée', async t => {
