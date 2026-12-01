@@ -96,8 +96,7 @@ export function creerAcces({ coffre, env = process.env }) {
     };
   };
   return {
-    // Valeur d'une clé rangée AU COFFRE seulement (jamais une variable d'environnement ni un fichier monté), pour la route
-    // de révélation qui exige le mot de passe (demande du propriétaire, 26/11/2026). null si rien à révéler.
+    // La route de révélation vérifie la session authentifiée avant d’appeler ce lecteur.
     reveler(service, id) {
       const def = Object.hasOwn(ACCES, service) ? ACCES[service].find((c) => c.id === id && c.secret) : null;
       if (!def || def.revelable === false) return null;

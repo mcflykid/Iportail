@@ -104,6 +104,43 @@ test('route privée : écrire un accès demande une session, ne renvoie jamais l
   } finally { app.admin.close(); app.admin.closeAllConnections(); rmSync(d, { recursive: true, force: true }); }
 });
 
+test('révéler et exporter le coffre exigent une session authentifiée', async (t) => {
+  const dossier = mkdtempSync(join(tmpdir(), 'coffre-session-'));
+  const journal = [];
+  writeFileSync(join(dossier, 'sans-mot-de-passe.json'), JSON.stringify({ actif: true }));
+  const app = creerApplication({ dossierDonnees: dossier, role: 'prive',
+    env: { DEV: '1', EXIGER_2FA: '0', SONARR_API_KEY: SECRET }, journal: message => journal.push(message) });
+  const base = await new Promise(resolve => app.admin.listen(0, '127.0.0.1', () => resolve('http://127.0.0.1:' + app.admin.address().port)));
+  t.after(async () => {
+    await new Promise(resolve => { app.admin.close(resolve); app.admin.closeAllConnections(); });
+    rmSync(dossier, { recursive: true, force: true });
+  });
+  const post = (chemin, corps, headers = {}) => fetch(base + '/admin/api/' + chemin, {
+    method: 'POST', headers: { origin: base, 'content-type': 'application/json', ...headers }, body: JSON.stringify(corps),
+  });
+  const motDePasse = 'le-mot-de-passe-est-fictif';
+  const code = /: ([A-Z0-9]{4}-[A-Z0-9]{4})/.exec(journal.join('\n'))?.[1];
+  assert.equal((await post('installer', { code, utilisateur: 'test-coffre', motDePasse })).status, 200);
+  const etat = await fetch(base + '/admin/api/etat').then(r => r.json());
+  assert.equal(etat.sansAuth, true);
+  const chemin = 'prive/acces/sonarr/reveler';
+  for (const action of [chemin, 'prive/coffre/exporter']) {
+    const refus = await post(action, {}, { 'x-csrf': etat.csrf });
+    assert.equal(refus.status, 401);
+    assert.ok(!(await refus.text()).includes(SECRET));
+  }
+  const connexion = await post('connexion', { utilisateur: 'test-coffre', motDePasse });
+  assert.equal(connexion.status, 200);
+  const cookie = connexion.headers.get('set-cookie').split(';')[0];
+  const { csrf } = await connexion.json();
+  assert.equal((await post(chemin, {}, { cookie })).status, 403);
+  const resultat = await post(chemin, {}, { cookie, 'x-csrf': csrf });
+  assert.equal(resultat.status, 200);
+  assert.equal(resultat.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(await resultat.json(), { valeurs: { cle: SECRET } });
+  assert.ok(journal.every(message => !message.includes(SECRET)));
+});
+
 test('le coffre ignore les anciennes variables des services retirés et conserve les autres', (t) => {
   const dossier = mkdtempSync(join(tmpdir(), 'coffre-migration-'));
   t.after(() => rmSync(dossier, { recursive: true, force: true }));
