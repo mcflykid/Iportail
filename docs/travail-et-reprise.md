@@ -1,0 +1,45 @@
+# Travailler sur Iportail et reprendre un chantier
+
+[AGENTS.md](../AGENTS.md) reste le point d’entrée pour les règles d’architecture, d’interface, de données et de sécurité.
+
+## Reprendre depuis GitHub
+
+1. Lire [le suivi #595](https://github.com/mcflykid/Iportail/issues/595), puis le tableau privé Iportail référencé dans ce ticket si l’accès est autorisé. Lire le ticket confié, ses dépendances, les PR liées et leurs derniers SHA. Les tickets et PR conservent les éléments nécessaires à la reprise, y compris lorsque le tableau est inaccessible.
+2. Vérifier les tickets et PR en cours pour éviter les doublons et les modifications simultanées des mêmes fichiers. Coordonner un chevauchement avant d’éditer. Actualiser `origin/main`, relever son SHA et partir de ce commit dans une branche et un worktree dédiés. Si une PR existe déjà pour ce travail, reprendre sa branche et son SHA publié après avoir vérifié son état.
+3. Avancer sans feu vert de routine dans le périmètre confié. Corriger les échecs ordinaires. En cas de blocage, consigner la cause, la preuve, la partie encore réalisable et la décision ou l’accès nécessaire.
+4. Aux changements utiles, tenir le ticket et la PR à jour avec les décisions, le périmètre, le SHA complet, les commandes, les résultats des tests et relectures et les blocages. Actualiser le statut du tableau selon l’état vérifié. Distinguer les essais sur données fictives, l’intégration sur `main`, la version déployée et les parcours testés en réel.
+
+Garder la visibilité privée du dépôt, du tableau et des preuves. Les accès, la publication externe, la fusion et les opérations sur une installation relèvent des autorisations de la mission. Conserver hors des documents et des traces partagées les paramètres d’accès, détails d’installation, données réelles et consignes privées.
+
+## Répartir le travail et les relectures
+
+L’agent d’implémentation réalise le changement et ses tests. Le relecteur natif examine le diff et les preuves. La relecture croisée apporte un regard indépendant sur le même SHA complet. Consigner le verdict et les fils bloquants sur la PR. Ces rôles restent utilisables avec d’autres outils disponibles et autorisés.
+
+Dans l’environnement où ces outils sont déjà configurés, les choix actuels sont les suivants. Leur disponibilité ne conditionne pas le travail et leur mention ne donne aucune autorisation d’appeler un service.
+
+- **Codex GPT-6.2 Sol, effort moyen** pour l’implémentation et les tests courants. **Claude Code Sonnet 5.5, effort moyen** pour la revue native et, sur demande, l’architecture. Si Claude est bloqué par le quota ou l’authentification, passer à Codex sans relance automatique de Claude.
+- **DeepSeek V4.1 Flash**, via l’intégration existante, pour une seule tâche à la fois parmi une relecture ciblée sur un SHA exact, un diagnostic CI reproductible et désidentifié en une passe avec des journaux expurgés, ou un microcorrectif isolé vérifié par Codex avant publication. Exclure DeepSeek Pro, les données sensibles et toute modification concurrente des mêmes fichiers.
+- **OpenCode 2 avec le routeur gratuit OpenRouter** pour de petites tâches non sensibles uniquement.
+
+## Vérifier et livrer une PR
+
+- Utiliser des données fictives, notamment les jeux de `test/exemples/`. Ajouter le test de régression de toute correction reproductible. Relire le diff, vérifier les fichiers indexés et exécuter `git diff --check` ainsi que `git diff --cached --check` avant l’envoi.
+- Vérifier les commandes dans l’arbre du SHA testé, en commençant par [package.json](../package.json). Exécuter la suite Node avec `npm test`. Faire passer les suites et recettes lourdes par la file partagée lorsqu’elle est fournie. Employer la commande de file communiquée pour l’environnement. Sur le Mac partagé, borner la concurrence de la suite à quatre au plus, par exemple avec `npm test -- --test-concurrency=4`. Ouvrir un seul navigateur de recette lourd à la fois et le fermer à la fin.
+- Pour qualifier une version, `npm run test:version` exige le navigateur pour les tests qui l’utilisent. Pour les recettes dédiées, consulter `npm run recettes:version` et leurs prérequis. Utiliser le [contrôle de publication](../outils/verifier-publication.mjs) avec `node outils/verifier-publication.mjs` sur les fichiers suivis, après indexation. Selon le changement, vérifier aussi les contrôles d’image et de release décrits dans les [modèles de CI](../outils/ci/), avec les prérequis du SHA. Pour un lecteur Python modifié, suivre la commande de son module, par exemple celle du [lecteur Atelier 3D](../modules/atelier3d/README.md), et vérifier les widgets concernés dans le navigateur.
+- Avant un changement HTML, CSS ou JavaScript côté navigateur, consulter Modern Web Guidance. Pour une modification d’interface, vérifier téléphone, tablette et bureau en clair et sombre, sur Chromium et WebKit. Contrôler libellés, débordements, navigation clavier, tactile, infobulles et retour de focus. Consigner séparément les résultats sur WebKit et les essais sur Safari avec le matériel concerné.
+- Donner les résultats complets, y compris les échecs, les tests sautés et leurs raisons. Isoler les échecs dans des conditions comparables et mesurer ceux qui se reproduisent aussi sur `main`, en relevant le SHA de la base, la commande et les conditions du test.
+- Relier la PR au ticket et vérifier que le SHA publié correspond à la suite et aux relectures annoncées. Après une correction ou un conflit, intégrer la base sans réécrire l’historique publié, puis refaire les vérifications et relectures requises sur la nouvelle tête. Pour l’intégration, vérifier le SHA courant, la CI, les protections de branche et l’absence de fil bloquant. La fusion suit l’autorisation donnée pour la tâche. Relever le SHA intégré si la fusion a lieu.
+
+## Préparer une version et son retour arrière
+
+La décision de déployer relève de l’autorisation d’exploitation. Avant toute bascule autorisée, vérifier le commit exact, l’image correspondante identifiée par son digest et le runtime prévu en production. Qualifier l’image et son démarrage hors production avec des données fictives et des conditions représentatives. Pour une release, suivre les contrôles du [modèle de publication](../outils/ci/release.yml), qui cible un tag stable issu de `main`.
+
+Vérifier la séparation des rôles public et privé et le fonctionnement du proxy. Prévoir la conservation des volumes, comptes, de la double authentification et des intégrations. S’appuyer sur les guides [d’installation](installation.md), [de sauvegarde et restauration](sauvegarde-volume.md) et [de migration](migration-volume.md). Répéter hors production le retour à l’image d’origine et la restauration des données concernées avant d’autoriser la bascule. Une migration irréversible ou une intervention sur un autre service exige un accord distinct.
+
+Conserver au plus cinq points de restauration des versions précédentes. La version active reste hors décompte. Avant la bascule, préparer un point pour la version qui sera remplacée avec son commit, son image exacte, sa configuration et, en cas de migration, les données affectées. Vérifier l’intégrité et la possibilité de restauration du point. Si cinq points sont déjà conservés, vérifier les quatre plus récents, puis retirer uniquement le plus ancien avant de créer le nouveau. Si la sauvegarde échoue, interrompre la bascule et signaler le résultat, y compris l’état des points encore disponibles.
+
+## Vérifier après un déploiement autorisé
+
+Vérifier la version publique et l’accès à l’administration. Pour la recette visuelle, utiliser Safari déjà ouvert en lecture seule lorsque cet accès est autorisé. Si la session a expiré, terminer les contrôles accessibles et indiquer les parcours restés sans vérification, sans attendre une reconnexion. Masquer les données privées dans les preuves. Les écritures métier et les commandes d’appareil sont réservées au propriétaire.
+
+Consigner le SHA, la version, les parcours réellement vérifiés et les points restaurables. Indiquer les limites de la recette et les contrôles encore attendus.
