@@ -67,15 +67,27 @@ export function installerGestesCentres({ ouvrirNotifications, ouvrirControle, au
     etiquette();
   }
 
+  // Place des textes : dans le bouton pendant la session, sauf en modification de l'accueil où la barre d'état reprend ses
+  // textes (centrés, date en ellipse, comme avant) ; un observateur suit l'entrée et la sortie du mode édition.
+  function placer() {
+    const dansBouton = session && !document.body.classList.contains('edition');
+    bouton.hidden = !dansBouton;
+    const cible = dansBouton ? bouton : statut;
+    if (!cible || heure?.parentNode === cible) return;   // déjà en place : la classe de body change souvent (thème…)
+    if (dansBouton) bouton.prepend(...[heure, date].filter(Boolean));
+    else statut.append(...[heure, date].filter(Boolean));
+  }
+  const observateur = new MutationObserver(placer);
+  observateur.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+
   return {
     compte,
     actualiser(active, lireNonLues = () => 0) {
       session = active;
-      bouton.hidden = !active;
-      if (active) bouton.prepend(...[heure, date].filter(Boolean));
-      else { statut?.append(...[heure, date].filter(Boolean)); depart = null; }
+      if (!active) depart = null;
+      placer();
       compte(active ? lireNonLues() : 0);
     },
-    supprimer() { evenements.abort(); statut?.append(...[heure, date].filter(Boolean)); bouton.remove(); },
+    supprimer() { evenements.abort(); observateur.disconnect(); statut?.append(...[heure, date].filter(Boolean)); bouton.remove(); },
   };
 }
