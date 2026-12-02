@@ -144,3 +144,18 @@ test('Réduire les alertes de sécurité alerte sur l’ancien canal avant d’a
     body: JSON.stringify(suivante) })).status, 200);
   assert.equal(envoyes.length, nombre);
 });
+
+test('Une base du journal verrouillée ne fait jamais échouer une connexion valide (appareil traité comme nouveau)', async t => {
+  const { dossier, connecter, centre } = await demarrer(t);
+  await connecter();                                   // crée la base du journal
+  await new Promise(resolve => setTimeout(resolve, 50));
+  const lecteur = new DatabaseSync(join(dossier, 'journal-connexions.sqlite'));
+  lecteur.exec('BEGIN EXCLUSIVE');                    // verrou plus long que le délai d’attente du journal
+  try {
+    const avant = centre().filter(type => type === 'connexion-nouvel-appareil').length;
+    const reponse = await connecter();
+    assert.equal(reponse.statut, 200, 'la connexion aboutit malgré la base verrouillée');
+    assert.ok(reponse.session, 'le cookie de session est bien envoyé');
+    assert.equal(centre().filter(type => type === 'connexion-nouvel-appareil').length, avant + 1, 'choix prudent : alerte envoyée');
+  } finally { lecteur.exec('ROLLBACK'); lecteur.close(); }
+});

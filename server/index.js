@@ -415,9 +415,13 @@ export function creerApplication(opts = {}) {
     return /^[0-9a-f]{64}$/.test(id) ? id : '';
   };
   const cookieRepere = (id) => `${NOM_REPERE}=${id}; HttpOnly; SameSite=Strict; Path=/admin/api; Max-Age=${VIE_REPERE_S}${cookieSecurise ? '; Secure' : ''}`;
-  const noterConnexion = (type, req, authentifie = false, entree = '', methode = '', repere = lireRepere(req)) => connexions?.noter(
-    type, decrireConnexion(req, { proxyFiable, autorises }), authentifie ? auth.nomUtilisateur() || 'Administrateur' : '', entree, methode,
-    repere ? connexions.empreinteAppareil(repere) : '');
+  const noterConnexion = (type, req, authentifie = false, entree = '', methode = '', repere = lireRepere(req)) => {
+    // Une panne du journal (base verrouillée, disque plein) ne bloque jamais la requête en cours.
+    try {
+      connexions?.noter(type, decrireConnexion(req, { proxyFiable, autorises }), authentifie ? auth.nomUtilisateur() || 'Administrateur' : '',
+        entree, methode, repere ? connexions.empreinteAppareil(repere) : '');
+    } catch { /* le journal reprendra au lot suivant */ }
+  };
   const noterVisite = (req, entree, admin) => {
     if (!connexions || req.method !== 'GET') return;
     const authentifie = Boolean(auth.session(req, { passif: true }));
@@ -863,8 +867,14 @@ export function creerApplication(opts = {}) {
         noterConnexion('connexion', req, true, '', methode, repere);
         alerter('ok', ipComplete);       // alerte de routine, selon Réglages > Notifications (inchangé)
         // Appareil ou navigateur inconnu depuis 30 jours : alerte immédiate détaillée, active par défaut (thème Sécurité).
-        if (connexions?.memoriserAppareil(connexions.empreinteAppareil(repere)))
-          supervision?.alerterSecurite('connexion-nouvel-appareil', detailConnexion(decrireConnexion(req, { proxyFiable, autorises }), methode));
+        // Une panne du journal ne bloque jamais une connexion : appareil inconnu par prudence, l’alerte part quand même.
+        let nouvelAppareil = true;
+        try { nouvelAppareil = connexions ? connexions.memoriserAppareil(connexions.empreinteAppareil(repere)) : false; }
+        catch { /* base verrouillée, disque plein ou illisible */ }
+        if (nouvelAppareil) {
+          try { supervision?.alerterSecurite('connexion-nouvel-appareil', detailConnexion(decrireConnexion(req, { proxyFiable, autorises }), methode)); }
+          catch { /* l’alerte est une aide : elle ne bloque pas la connexion */ }
+        }
         journal('[admin] connexion réussie');
         return repondreJson(res, 200, { ok: true, csrf: infos.csrf }, { 'Set-Cookie': [
           cookieSession(auth.nomCookie, nouvelle.jeton, { maxAgeS: nouvelle.maxAgeS, secure: cookieSecurise }),
