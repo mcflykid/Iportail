@@ -203,6 +203,12 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
       estNonLue(e) ? el('i', { classe: 'notif-point', 'aria-label': 'Non lue' }) : null)));
     const actions = el('div', { classe: 'notif-actions' },
       el('button', { type: 'button', classe: 'notif-bouton notif-plein', 'data-focus': 'ouvrir', onclick: () => {
+        // Sécurité : la rubrique Journal de Réglages, où se trouve le détail (adresse, appareil, méthode).
+        if (pile.securite) {
+          dialogue.close();
+          dispatchEvent(new CustomEvent('ouvrir-rubrique-reglages', { detail: { section: 'journal' } }));
+          return;
+        }
         if (!cible?.isConnected) return;
         dialogue.close();
         cible.click();

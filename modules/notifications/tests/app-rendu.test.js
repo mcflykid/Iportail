@@ -149,5 +149,12 @@ test('l’app Notifications tient sur un écran en tablette et bureau, et se par
     await pause(200);
     assert.notEqual(await evaluer("getComputedStyle(document.querySelector('.notif-liste')).display"), 'none');
   }
+  // « Ouvrir le Journal » ouvre Réglages sur la rubrique Journal (et pas sur son écran d’accueil).
+  await ouvrir(1180, 820, 'clair');
+  await evaluer("document.querySelector('.notif-carte[data-securite]').click()");
+  await pause(150);
+  assert.equal(await evaluer("document.querySelector('.notif-detail [data-focus=\"ouvrir\"]').textContent"), 'Ouvrir le Journal');
+  await evaluer("document.querySelector('.notif-detail [data-focus=\"ouvrir\"]').click()");
+  await attendre("!document.querySelector('.notifications-fenetre[open]') && !!document.querySelector('.journal-lignes, .journal-vide, [class*=\"journal-\"]')", 'rubrique Journal');
   assert.deepEqual([...navigateur.erreurs], [], 'aucune erreur dans la console');
 });

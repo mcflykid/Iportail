@@ -486,6 +486,13 @@ async function demarrer() {
     $('pages').append(relais);
     try { relais.click(); } finally { relais.remove(); }
   });
+  // Rubrique de Réglages demandée par une app (Notifications : « Ouvrir le Journal »). Liste fermée de rubriques ;
+  // ouvrirReglages vérifie ensuite la vraie session.
+  addEventListener('ouvrir-rubrique-reglages', (e) => {
+    const section = e.detail?.section;
+    if (!['journal'].includes(section) || !autoriseAppPrivee()) return;
+    void ouvrirReglages({ page: { section } });
+  });
   addEventListener('click', (e) => {
     const bouton = e.target.closest?.('[data-onglet-maison]');
     if (!bouton || !deverrouille || !privees || enEdition) return;
