@@ -300,6 +300,72 @@ jobs:
           sha_reel=$(sha256sum "$exercice/candidat/test/exemples/coffre-portable/reprise-0235.mjs" | cut -d' ' -f1)
           test "$sha_reel" = 3b503ec59c942616bd39ff957902a036b7212ca73275220a995c32c4fca4ad55
           echo "Banc source SHA-256 $sha_reel"
+          cat > "$exercice/normaliser-634.py" <<'NORMALISER_634'
+          from hashlib import sha256
+          from pathlib import Path
+          import re
+          import subprocess
+          import sys
+
+          origine, candidat = map(Path, sys.argv[1:])
+          familles = ('auth', 'sessions', 'coffre', 'sans-mot-de-passe',
+                      'fichiers-partages', 'fichiers-reglages', 'modules-catalogue')
+          ignore = origine / '.dockerignore'
+          brut = ignore.read_bytes()
+          script = (candidat / 'outils/iportail-compose.sh').read_text()
+          regle, = re.findall(r"(?ms)^    awk '\n(.*?)\n    ' \"\$ignore\" > \"\$travail/dockerignore\"$", script)
+          avant = {str(f.relative_to(origine)): sha256(f.read_bytes()).digest()
+                   for f in origine.rglob('*') if f.is_file() and f != ignore}
+          normalise = subprocess.run(['awk', regle], input=brut, capture_output=True, check=True).stdout
+          lignes = brut.decode().splitlines()
+          attendu = []
+          for ligne in lignes:
+              if ligne in {f'**/{nom}[._-]*.json*' for nom in familles}:
+                  attendu.extend(ligne.replace('[._-]', separateur) for separateur in '._-')
+              else:
+                  attendu.append(ligne)
+          assert sum('[._-]' in l for l in lignes) == len(familles)
+          assert normalise.decode().splitlines() == attendu
+          assert b'[._-]' not in normalise
+          ignore.write_bytes(normalise)
+          apres = {str(f.relative_to(origine)): sha256(f.read_bytes()).digest()
+                   for f in origine.rglob('*') if f.is_file() and f != ignore}
+          assert avant == apres
+          print('Contexte Git historique :', len(avant) + 1, 'fichiers ; seul .dockerignore adapté.')
+          print('Exclusions privées : sept classes historiques dépliées en 21 motifs explicites.')
+          print('SHA-256 .dockerignore avant/après :', sha256(brut).hexdigest(), sha256(normalise).hexdigest())
+          NORMALISER_634
+          python3 -B "$exercice/normaliser-634.py" "$exercice/origine" "$exercice/candidat"
+          controle_context="$exercice/contexte-temoin"
+          mkdir "$controle_context"
+          cp -a "$exercice/origine/." "$controle_context/"
+          mkdir "$controle_context/server/recette-634"
+          for nom in auth sessions coffre sans-mot-de-passe fichiers-partages fichiers-reglages modules-catalogue; do
+            for sep in . _ -; do
+              printf 'sentinelle fictive\n' > "$controle_context/server/recette-634/${nom}${sep}sentinelle.json"
+            done
+          done
+          for nom in .env.temoin coffre.cle.temoin test.sqlite test.key; do
+            printf 'sentinelle fictive\n' > "$controle_context/server/recette-634/$nom"
+          done
+          printf 'fichier admissible\n' > "$controle_context/server/recette-634/autorise.txt"
+          docker buildx build --progress plain --file - --output "type=local,dest=$exercice/filtrage-temoin" "$controle_context" <<'PROBE_634'
+          FROM scratch
+          COPY . /
+          PROBE_634
+          python3 -B - "$exercice/origine" "$exercice/filtrage-temoin" <<'PY'
+          from pathlib import Path
+          import sys
+          origine, filtre = map(Path, sys.argv[1:])
+          git = {p.relative_to(origine).as_posix() for p in origine.rglob('*') if p.is_file()}
+          inclus = {p.relative_to(filtre).as_posix() for p in filtre.rglob('*') if p.is_file()}
+          assert {'package.json','server/index.js','web/public/index.html','server/recette-634/autorise.txt'} <= inclus
+          assert not {'README.md','docs/installation.md','test/coffre-portable.test.js'} & inclus
+          assert sorted(p for p in inclus if p.startswith('server/recette-634/')) == ['server/recette-634/autorise.txt']
+          assert inclus - git == {'server/recette-634/autorise.txt'}
+          print('Preuve Docker :', len(git & inclus), 'fichiers Git inclus,', len(git - inclus),
+                'fichiers Git filtrés ; 25 sentinelles sensibles exclues, témoin admissible inclus.')
+          PY
           for profil in origine candidat; do
             sha=$(git -C "$profil" rev-parse HEAD)
             version=$(node -p "require('./$profil/package.json').version")
