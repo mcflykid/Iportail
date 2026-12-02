@@ -175,6 +175,32 @@ button.cc-tuile:disabled { opacity: .62; cursor: progress; }
 .cc-scene strong { white-space: normal; line-height: 1.15; }
 .cc-scene:disabled { opacity: .55; cursor: default; }
 
+/* Lecture en cours 2×2 : affichage seul (aucun bouton). Affiche, titre sur deux lignes, source, progression. */
+.cc-lecture { display: grid; grid-template-rows: auto 1fr auto auto; align-items: start; gap: var(--espace-2); }
+.cc-lecture[data-etat="attente"], .cc-lecture[data-etat="aucune"] { display: flex; }
+.cc-lecture-haut { display: flex; gap: var(--espace-2); align-items: center; min-width: 0; width: 100%; }
+.cc-affiche { flex: none; width: 56px; height: 56px; border-radius: var(--rayon-commande); object-fit: cover; background: var(--remplissage); }
+.cc-affiche-vide { display: grid; place-items: center; color: var(--texte-secondaire); }
+.cc-tuile .cc-titre-lecture { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.cc-lecture-etat { align-self: end; }
+.cc-progression { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 6px; border: 0; border-radius: var(--rayon-pilule); overflow: hidden; background: var(--remplissage); color: var(--texte-principal); }
+.cc-progression::-webkit-progress-bar { background: var(--remplissage); border-radius: var(--rayon-pilule); }
+.cc-progression::-webkit-progress-value { background: var(--texte-principal); border-radius: var(--rayon-pilule); }
+.cc-progression::-moz-progress-bar { background: var(--texte-principal); border-radius: var(--rayon-pilule); }
+.cc-lecture .cc-progression { align-self: end; }
+
+/* Imprimante 3D 2×1 : lecture seule, toucher = ouvrir l’Atelier 3D. */
+.cc-imprimante { padding-top: calc(var(--espace-3) + 8px); }
+.cc-imprimante .cc-textes { flex: 1; }
+.cc-imprimante .cc-progression { margin-top: var(--espace-1); height: 5px; }
+.cc-imprimante .cc-progression::-webkit-progress-value { background: var(--attention-vif); }
+.cc-imprimante .cc-progression::-moz-progress-bar { background: var(--attention-vif); }
+.cc-lecture-seule {
+  position: absolute; top: var(--espace-1); right: var(--espace-3); padding: 0 var(--espace-1);
+  border: var(--filet) solid currentColor; border-radius: var(--espace-1);
+  font-size: 10.5px; font-weight: 650; line-height: 16px; color: var(--texte-secondaire);
+}
+
 /* Nombre de notifications non lues sur la pastille de la tuile Notifications. */
 .cc-compte {
   position: absolute; top: -4px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box;
@@ -215,6 +241,8 @@ button.cc-tuile:disabled { opacity: .62; cursor: progress; }
   .cc-rond { width: 38px; height: 38px; }
   /* Le téléphone peut défiler : un nom long passe à la ligne au lieu d’être coupé. */
   .cc-tuile :is(strong, small) { white-space: normal; overflow-wrap: break-word; }
+  /* L'étiquette « Lecture seule » garde sa ligne au-dessus du nom, qui peut passer à la ligne. */
+  .cc-imprimante { padding-top: calc(var(--espace-2) + 20px); }
 }
 
 /* Préférences d’accessibilité : verre remplacé par un fond plein, mouvements retirés. */

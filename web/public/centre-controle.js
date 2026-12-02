@@ -28,6 +28,8 @@ const DESSINS = {
   ampoule: ['M9.5 18h5', 'M10.5 21h3', 'M12 3a6 6 0 0 0-4 10.5c.8.8 1.2 1.7 1.2 2.5h5.6c0-.8.4-1.7 1.2-2.5A6 6 0 0 0 12 3z'],
   scene: ['M11 3l1.7 4.3L17 9l-4.3 1.7L11 15l-1.7-4.3L5 9l4.3-1.7z', 'M18 14.5l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z'],
   eteindre: ['M12 3v8', 'M6.3 6.6a8 8 0 1 0 11.4 0'],
+  lecture: ['M4 5h16v11H4z', 'M9 20h6', 'M12 16v4', 'M10.5 8.5v4l3.5-2z'],
+  imprimante: ['M4 4h16v4H4z', 'M10 8v4l2 2 2-2V8', 'M5 20h14', 'M7 20v-3h10v3'],
 };
 // Moitié pleine du pictogramme Thème : l'état se lit aussi sans couleur.
 const PLEINS = { theme: 'M12 3a9 9 0 0 0 0 18z' };
@@ -79,8 +81,11 @@ export function tuilesActives(moduleDisponible) {
   const maison = moduleDisponible('maison');
   return [
     ronds.length ? { cle: 'reseau', taille: '2x2', ronds } : null,
+    // Lecture en cours : Plex n'est pas un module (source du serveur), la tuile reste et dit « Rien en lecture ».
+    { cle: 'lecture', taille: '2x2' },
     maison ? { cle: 'maison', taille: '2x2' } : null, maison ? { cle: 'intensite', taille: '1x2' } : null,
     { cle: 'theme', taille: '1x1' }, { cle: 'silence', taille: '2x1' }, { cle: 'reglages', taille: '1x1' },
+    moduleDisponible('atelier3d') ? { cle: 'imprimante', taille: '2x1' } : null,
     maison ? { cle: 'scenes', taille: '2x1' } : null,
     { cle: 'notifications', taille: '2x1' },
   ].filter(Boolean);
@@ -125,6 +130,45 @@ export function valeurAuDoigt(y, cadre) {
   return reglerCurseur(100 * (1 - (y - cadre.top) / cadre.height), 0, 100);
 }
 
+// Lecture en cours, AFFICHAGE SEUL (décision du propriétaire, 1er décembre 2026) : aucune commande vers l'Apple TV.
+// Plex d'abord (une lecture active plutôt qu'en pause), puis l'Apple TV si elle annonce un titre ; la démonstration est ignorée.
+const AFFICHE = /^[A-Za-z0-9_-]{1,128}$/;
+const texteLu = (v) => (typeof v === 'string' && v.trim() && v.trim() !== '—' ? v.trim().slice(0, 160) : '');
+export function resumeLecture(plex, appletv) {
+  const lectures = plex && !plex.demo && Array.isArray(plex.lectures) ? plex.lectures.filter((l) => l && texteLu(l.titre)) : [];
+  const l = lectures.find((x) => x.etat === 'lecture') ?? lectures[0];
+  if (l) {
+    return { etat: l.etat === 'pause' ? 'pause' : 'lecture', source: 'Plex', titre: texteLu(l.titre), sousTitre: texteLu(l.sousTitre),
+      progression: Number.isFinite(l.progression) ? Math.max(0, Math.min(100, Math.round(l.progression))) : null,
+      imageId: typeof l.imageId === 'string' && AFFICHE.test(l.imageId) ? l.imageId : null };
+  }
+  const valeur = (nom) => (Array.isArray(appletv?.valeurs) ? appletv.valeurs.find((v) => v?.libelle === nom)?.valeur : undefined);
+  const titre = texteLu(valeur('Titre'));
+  if (titre && valeur('État') !== 'Veille') return { etat: 'lecture', source: 'Apple TV', titre, sousTitre: texteLu(valeur('App')), progression: null, imageId: null };
+  return { etat: 'aucune', source: '', titre: '', sousTitre: '', progression: null, imageId: null };
+}
+
+// Imprimante 3D, LECTURE SEULE : statut, progression et temps restant de l'Atelier 3D ; aucun ordre n'est envoyé d'ici.
+const STATUTS = {
+  au_repos: 'Au repos', en_cours: 'Impression en cours', en_pause: 'En pause', hors_ligne: 'Hors ligne', erreur: 'Erreur signalée',
+  telechargement: 'Téléchargement', verification: 'Vérification', preparation: 'En préparation', prechauffage: 'Préchauffage',
+  nivellement: 'Nivellement', tranchage: 'Tranchage', pause_en_cours: 'Mise en pause', reprise_en_cours: 'Reprise en cours',
+  arret_en_cours: 'Arrêt en cours', arretee: 'Impression arrêtée', terminee: 'Impression terminée',
+};
+const EN_COURS = new Set(['en_cours', 'en_pause', 'pause_en_cours', 'reprise_en_cours', 'telechargement', 'verification', 'preparation', 'prechauffage', 'nivellement', 'tranchage']);
+const duree = (min) => (min >= 60 ? `${Math.floor(min / 60)} h${min % 60 ? ' ' + String(min % 60).padStart(2, '0') : ''}` : `${min} min`);
+export function resumeImpression(etat) {
+  const machine = etat?.etat === 'disponible' || etat?.etat === 'detail_indisponible' ? etat.machine : null;
+  if (!machine || typeof machine !== 'object') return { nom: 'Imprimante 3D', statut: 'Indisponible', enCours: false, progression: null, restant: '' };
+  const code = machine.statut?.valeur;
+  const nom = texteLu((Array.isArray(etat.imprimantes) ? etat.imprimantes : []).find((i) => i?.id === etat.imprimante)?.nom) || 'Imprimante 3D';
+  const enCours = EN_COURS.has(code);
+  const p = machine.progression_pct?.valeur, r = machine.temps_restant_min?.valeur;
+  return { nom, statut: typeof code === 'string' && Object.hasOwn(STATUTS, code) ? STATUTS[code] : 'État inconnu', enCours,
+    progression: enCours && Number.isFinite(p) ? Math.max(0, Math.min(100, Math.round(p))) : null,
+    restant: enCours && Number.isSafeInteger(r) && r >= 0 ? duree(r) : '' };
+}
+
 // Regroupe une rafale (touches répétées du curseur) : seule la dernière valeur part, `delai` ms après la dernière poussée.
 // surDebut/surFin encadrent l'attente (le panneau n'est pas redessiné pendant ce temps) ; annuler() abandonne l'envoi.
 export function creerRegroupeur(action, { delai = 300, minuter = setTimeout, annuler = clearTimeout, surDebut = () => {}, surFin = () => {} } = {}) {
@@ -162,7 +206,7 @@ export function installerCentreControle({ lireDisposition, surDisposition, ouvri
 
   function ouvrir() {
     if (dialogue || !session || !autorise()) return false;
-    const etat = { vpn: undefined, freebox: undefined, lumieres: undefined, maj: null };
+    const etat = { vpn: undefined, freebox: undefined, lumieres: undefined, plex: undefined, appletv: undefined, atelier: undefined, maj: null };
     let occupe = 0;   // commandes Maison ou curseur en cours : on ne redessine pas sous le doigt
     const libre = () => !occupe && !zone.querySelector('.cc-bascule:disabled');
     const zone = el('div', { classe: 'cc-grille' });
@@ -274,9 +318,11 @@ export function installerCentreControle({ lireDisposition, surDisposition, ouvri
     function tuileMaison() {
       const lampes = lampesMaison(), pieces = piecesMaison(lampes);
       const allumees = pieces.filter((p) => p.etat === 'on').length;
-      const resume = etatMaison() ?? (pieces.length ? (allumees ? `${allumees} pièce${allumees > 1 ? 's' : ''} allumée${allumees > 1 ? 's' : ''}` : 'Tout est éteint') : 'Aucune lumière');
+      // Visible : court (« 2 allumées ») pour tenir dans l'en-tête ; lu par VoiceOver : la phrase complète.
+      const resume = etatMaison() ?? (pieces.length ? (allumees ? `${allumees} allumée${allumees > 1 ? 's' : ''}` : 'Tout est éteint') : 'Aucune lumière');
+      const resumeLu = allumees && !etatMaison() ? `${allumees} pièce${allumees > 1 ? 's' : ''} allumée${allumees > 1 ? 's' : ''}` : resume;
       const section = el('section', { classe: 'cc-tuile cc-2x2 cc-maison', 'data-tuile': 'maison', 'aria-label': 'Maison, lumières par pièce' },
-        el('button', { type: 'button', classe: 'cc-maison-tete', 'data-tete': 'maison', 'aria-label': `Ouvrir Maison, ${resume.toLowerCase()}`, onclick: ouvrirMaison },
+        el('button', { type: 'button', classe: 'cc-maison-tete', 'data-tete': 'maison', 'aria-label': `Ouvrir Maison, ${resumeLu.toLowerCase()}`, onclick: ouvrirMaison },
           el('strong', {}, icone('maison'), 'Maison'), el('small', { texte: resume })),
         el('div', { classe: 'cc-pieces' }, ...pieces.map((piece) => {
           const plan = planPiece(piece);
@@ -370,6 +416,43 @@ export function installerCentreControle({ lireDisposition, surDisposition, ouvri
       return `[data-tuile="${tuile}"]` + (interne ? ` [data-${interne[0]}="${CSS.escape(interne[1])}"]` : '');
     }
 
+    // Lecture en cours : affichage seul, sans bouton (décision du propriétaire).
+    function tuileLecture() {
+      const indispo = etat.plex === null && (etat.appletv === null || !moduleDisponible('appletv'));
+      const l = resumeLecture(etat.plex, etat.appletv);
+      const attente = etat.plex === undefined ? 'Chargement…' : indispo && l.etat === 'aucune' ? 'Indisponible' : null;
+      const libelle = attente ?? (l.etat === 'aucune' ? 'Rien en lecture' : l.etat === 'pause' ? 'En pause' : 'Lecture');
+      const section = el('section', { classe: 'cc-tuile cc-2x2 cc-lecture', 'data-tuile': 'lecture', 'data-etat': attente ? 'attente' : l.etat,
+        'aria-label': l.etat === 'aucune' || attente ? `Lecture en cours : ${libelle.toLowerCase()}`
+          : `Lecture en cours : ${l.titre}${l.sousTitre ? ', ' + l.sousTitre : ''}, sur ${l.source}, ${libelle.toLowerCase()}${l.progression === null ? '' : ', ' + l.progression + ' %'}` });
+      if (l.etat === 'aucune' || attente) {
+        section.append(el('span', { classe: 'cc-pastille' }, icone('lecture')), textes('Lecture en cours', libelle));
+        return section;
+      }
+      const image = l.imageId ? el('img', { classe: 'cc-affiche', src: '/api/image/' + l.imageId, alt: '', loading: 'lazy', decoding: 'async' })
+        : el('span', { classe: 'cc-affiche cc-affiche-vide' }, icone('lecture'));
+      image.addEventListener?.('error', () => image.replaceWith(el('span', { classe: 'cc-affiche cc-affiche-vide' }, icone('lecture'))), { once: true });
+      section.append(
+        el('div', { classe: 'cc-lecture-haut' }, image, el('div', { classe: 'cc-textes' }, el('strong', { classe: 'cc-titre-lecture', texte: l.titre }),
+          el('small', { texte: [l.source, l.sousTitre].filter(Boolean).join(' · ') }))),
+        l.progression === null ? null : el('progress', { classe: 'cc-progression', max: '100', value: String(l.progression), 'aria-hidden': 'true' }),
+        el('small', { classe: 'cc-lecture-etat', texte: libelle + (l.progression === null ? '' : ' · ' + l.progression + ' %') }));
+      return section;
+    }
+
+    // Imprimante 3D : lecture seule ; le toucher ouvre l'Atelier 3D (aucun ordre n'est envoyé d'ici).
+    function tuileImprimante(taille) {
+      const i = etat.atelier === undefined ? { nom: 'Imprimante 3D', statut: 'Chargement…', enCours: false, progression: null, restant: '' } : resumeImpression(etat.atelier);
+      const detail = i.enCours && i.progression !== null ? `${i.progression} %${i.restant ? ' · reste ' + i.restant : ''}` : i.statut;
+      return el('button', { type: 'button', classe: `cc-tuile cc-${taille} cc-imprimante`, 'data-tuile': 'imprimante', 'data-etat': i.enCours ? 'en-cours' : 'repos',
+        'aria-label': `${i.nom}, ${i.statut.toLowerCase()}${i.enCours && i.progression !== null ? `, ${i.progression} %` : ''}${i.restant ? ', reste ' + i.restant : ''}. Lecture seule. Ouvrir l’Atelier 3D`,
+        onclick: () => { fermer(); ouvrirApp('atelier3d')(); } },
+      el('span', { classe: 'cc-pastille' }, icone('imprimante')),
+      el('span', { classe: 'cc-textes' }, el('strong', { texte: i.nom }), el('small', { texte: detail }),
+        i.progression === null ? null : el('progress', { classe: 'cc-progression', max: '100', value: String(i.progression), 'aria-hidden': 'true' })),
+      el('span', { classe: 'cc-lecture-seule', 'aria-hidden': 'true', texte: 'Lecture seule' }));
+    }
+
     function dessiner() {
       if (!instance.isConnected) return;
       const d = lireDisposition();
@@ -378,6 +461,8 @@ export function installerCentreControle({ lireDisposition, surDisposition, ouvri
         if (cle === 'maison') return tuileMaison();
         if (cle === 'intensite') return tuileIntensite();
         if (cle === 'scenes') return tuileScenes();
+        if (cle === 'lecture') return tuileLecture();
+        if (cle === 'imprimante') return tuileImprimante(taille);
         if (cle === 'theme') {
           const sombre = sombreAffiche();
           const auto = !['clair', 'sombre'].includes(d?.reglages?.apparence);
@@ -425,15 +510,22 @@ export function installerCentreControle({ lireDisposition, surDisposition, ouvri
     async function charger() {
       const version = ++versionChargement;
       const reseau = tuilesActives(moduleDisponible).find((t) => t.cle === 'reseau')?.ronds ?? [];
-      const [vpn, freebox, lumieres] = await Promise.all([
+      // Lectures seulement : aucune de ces routes ne commande l'Apple TV ni l'imprimante.
+      const [vpn, freebox, lumieres, plex, appletv, atelier] = await Promise.all([
         reseau.includes('vpn') ? api('prive/service/gluetun') : null,
         reseau.includes('freebox') ? api('prive/serveur/freebox') : null,
         moduleDisponible('maison') ? api('prive/lumieres') : null,
+        api('prive/lecture'),
+        moduleDisponible('appletv') ? api('prive/service/appletv') : null,
+        moduleDisponible('atelier3d') ? api('prive/atelier3d/etat') : null,
       ]);
       if (version !== versionChargement || !instance.isConnected) return;   // une réponse tardive ne touche pas un panneau fermé
       etat.vpn = vpn?.ok ? vpn.donnees : null;
       etat.freebox = freebox?.ok ? freebox.donnees : null;
       etat.lumieres = lumieres?.ok ? lumieres.donnees : null;
+      etat.plex = plex?.ok ? plex.donnees : null;
+      etat.appletv = appletv?.ok ? appletv.donnees : null;
+      etat.atelier = atelier?.ok ? atelier.donnees : null;
       etat.maj = new Date();
       // Pendant une bascule ou un glissement en cours, on ne redessine pas sous le doigt.
       if (libre()) dessiner();
