@@ -8,7 +8,7 @@ import { api, lireCsrf } from '/app/connexion.js';
 import { fuseauReglages } from '/app/region.js';
 import { cheminIconeSysteme, ICONES_APPS, ICONES_SYSTEME, imageIconeApp } from '/app/icones-apps.js';
 import { ALIAS_APPS, appLiee, destination } from '/app/notifications-apps.js';
-import { compter, estNonLue, filtrer, grouper } from './notifications-modele.js';
+import { compter, enLots, estNonLue, filtrer, grouper } from './notifications-modele.js';
 
 const FEUILLE = '/app/modules/notifications/notifications.css';
 const ROUTE = 'prive/notifications/';
@@ -282,24 +282,29 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
     });
     return ecriture;
   }
+  // Les lots partent l’un après l’autre ; l’annonce suit le dernier.
+  const ecrireParLots = (chemin, ids, message) => {
+    const lots = enLots(ids);
+    lots.forEach((lot, i) => void ecrire(chemin, { method: 'POST', corps: { ids: lot } }, i === lots.length - 1 ? message : null));
+    return ecriture;
+  };
   const lire = (ids, message = 'Notifications marquées comme lues.') => {
     const ensemble = new Set(ids);
     for (const e of etat.entrees) if (ensemble.has(e.id)) e.lu = true;
     dessiner();
-    return ecrire('historique/lire', { method: 'POST', corps: { ids: ids.slice(0, 500) } }, message);
+    return ecrireParLots('historique/lire', ids, message);
   };
   function toutLire() {
     const ids = etat.entrees.filter(estNonLue).map((e) => e.id);
     if (!ids.length) { annoncer('Tout est déjà lu.'); return; }
-    // Le serveur accepte 500 identifiants par requête : les lots partent l’un après l’autre.
-    for (let i = 0; i < ids.length; i += 500) void lire(ids.slice(i, i + 500), i + 500 >= ids.length ? 'Toutes les notifications sont lues.' : null);
+    void lire(ids, 'Toutes les notifications sont lues.');
   }
   function effacer(pile) {
     const ids = pile.entrees.map((e) => e.id);
     etat.choisie = null; etat.detailCompact = false;
     etat.entrees = etat.entrees.filter((e) => !ids.includes(e.id));
     dessiner('affichage-' + etat.affichage);
-    return ecrire('historique/effacer', { method: 'POST', corps: { ids: ids.slice(0, 500) } }, pluriel(ids.length, 'notification') + ' effacée' + (ids.length > 1 ? 's.' : '.'));
+    return ecrireParLots('historique/effacer', ids, pluriel(ids.length, 'notification') + ' effacée' + (ids.length > 1 ? 's.' : '.'));
   }
   const mettreEnPause = (sourceId, duree) =>
     ecrire('pauses', { method: 'PUT', corps: { source: sourceId, duree } }, 'Envois Discord en pause.').then(() => dessiner('reprendre'));

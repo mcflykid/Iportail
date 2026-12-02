@@ -1,7 +1,7 @@
 // Modèle de l’app Notifications : filtres, regroupement par jour et en piles, compteurs (sans navigateur).
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { compter, estNonLue, filtrer, grouper, libelleJour } from '../portail/notifications-modele.js';
+import { compter, enLots, estNonLue, filtrer, grouper, libelleJour } from '../portail/notifications-modele.js';
 
 const maintenant = Date.parse('2026-12-01T14:30:00+01:00');
 const heure = (h, jour = '2026-12-01') => Date.parse(`${jour}T${h}:00+01:00`);
@@ -63,4 +63,12 @@ test('les compteurs de la barre latérale suivent les règles de lecture', () =>
   assert.deepEqual([c.toutes, c.nonLues, c.securite, c.pause], [7, 4, 1, 3]);
   assert.deepEqual(c.sources.map((s) => [s.id, s.nom, s.total, s.nonLues]),
     [['securite', 'Sécurité', 1, 1], ['bilans', 'Bilans', 1, 0], ['conteneurs', 'Conteneurs', 3, 2], ['reseau', 'Réseau', 1, 0], ['serveur', 'Serveur', 1, 1]]);
+});
+
+test('les identifiants partent par lots de 500 au plus, sans en perdre', () => {
+  const ids = Array.from({ length: 1201 }, (_, i) => i + 1);
+  const lots = enLots(ids);
+  assert.deepEqual(lots.map((l) => l.length), [500, 500, 201]);
+  assert.deepEqual(lots.flat(), ids);
+  assert.deepEqual(enLots([]), []);
 });
