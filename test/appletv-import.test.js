@@ -4,6 +4,7 @@ import { mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
+import { stderrSansAvertissementSqlite } from './fixtures/stderr-node.mjs';
 import { creerCoffre } from '../server/prive/coffre.js';
 import { creerAcces, ACCES } from '../server/prive/acces.js';
 
@@ -53,7 +54,8 @@ test('un doublon, un lien symbolique et un Companion invalide laissent le coffre
     await writeFile(entree, JSON.stringify({ data: { entries } }));
     const r = lancer(entree);
     assert.equal(r.status, 1);
-    assert.equal(r.stderr, 'Import Apple TV refusé.\n');
+    assert.equal(r.stdout, '');
+    assert.equal(stderrSansAvertissementSqlite(r), 'Import Apple TV refusé.\n');
     assert.equal(await readFile(cheminCoffre, 'utf8'), avant);
   }
   await writeFile(entree, JSON.stringify({ data: { entries: [cible, autre] } }));

@@ -3,6 +3,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { attendreAvant } from './fixtures/attente-bornee.mjs';
 import { creerOrdonnanceur } from '../web/public/rafraichissement.js';
 import { cacheSource } from '../server/sources/commun.js';
 import { creerSourcesPrivees } from '../server/prive/sources/index.js';
@@ -72,16 +73,17 @@ test('un premier chargement est borné sans abandonner la collecte en cours', as
     return new Promise((resoudre) => { livrer = resoudre; });
   }, null, { duree: 60_000, delaiMax: 60 });
 
-  const debut = Date.now();
-  await assert.rejects(lire(), { statut: 503 });
-  const attente = Date.now() - debut;
-  assert.ok(attente >= 40 && attente < 1_000, 'attente bornée : ' + attente + ' ms');
+  const debut = performance.now();
+  const lireAvantLimite = () => attendreAvant(lire(), 1_000, 'le premier rendu doit répondre avant la fin de la collecte');
+  await assert.rejects(lireAvantLimite(), { statut: 503 });
+  const attente = performance.now() - debut;
+  assert.ok(attente >= 40, 'rejet prématuré après ' + attente + ' ms');
 
   // Les lectures suivantes partagent la même collecte, qui aboutit ensuite normalement.
-  await assert.rejects(lire(), { statut: 503 });
+  await assert.rejects(lireAvantLimite(), { statut: 503 });
   assert.equal(appels, 1);
   livrer('relevé-tardif');
-  await Promise.resolve();
+  await lire.attendre();
   assert.equal(await lire(), 'relevé-tardif');
 });
 
@@ -205,9 +207,10 @@ test('le cache expose l’échec de sa dernière collecte et attend le renouvell
 test('un premier chargement trop long signale une collecte « en préparation » (#529)', async () => {
   let livrer;
   const lire = cacheSource(() => new Promise((resoudre) => { livrer = resoudre; }), null, { duree: 600_000, delaiMax: 30 });
-  await assert.rejects(lire(), (e) => e.statut === 503 && e.preparation === true);
+  await assert.rejects(attendreAvant(lire(), 1_000, 'la collecte lente doit signaler sa préparation'),
+    (e) => e.statut === 503 && e.preparation === true);
   livrer('agrégat');
-  await new Promise((resoudre) => setImmediate(resoudre));
+  await lire.attendre();
   assert.equal(await lire(), 'agrégat');
 
   // Une vraie panne n'est pas une préparation.
