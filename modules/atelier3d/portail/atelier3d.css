@@ -1120,6 +1120,12 @@ body dialog.atelier3d-fenetre.fenetre-portail[open] {
   font: inherit;
 }
 .atelier3d-consigne > [role="status"]:empty { display: none; }
+/* Le bouton « Terminé » garde sa largeur quand le titre de la feuille passe sur deux lignes (#225). */
+.atelier3d-consigne > header > button { flex: none; white-space: nowrap; }
+.atelier3d-consigne > header h2 { min-inline-size: 0; }
+/* Renommage : un nom long sans espace revient à la ligne au lieu de déborder. */
+.atelier3d-renommage dd { overflow-wrap: anywhere; }
+.atelier3d-renommage label[for="atelier3d-renommage-saisie"] { display: block; margin-block-start: .75rem; }
 /* Vitesse (#216) : le bouton partage la rangée du titre de « Ventilation et vitesse », comme le catalogue ACE. */
 #atelier3d-suivi .atelier3d-ventilation-reglable {
   display: grid;

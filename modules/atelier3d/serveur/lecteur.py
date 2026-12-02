@@ -74,11 +74,12 @@ from parc import ParcMachines
 from pilotage import (FICHIERS_DOSSIER_CLOUD, PHASES_PILOTABLES, identifiant, lire_details, lire_fiche_cloud, lire_stockage,
                       modifier_stockage, transmettre_camera, transmettre_commande, transmettre_consigne,
                       transmettre_emplacement, transmettre_filament, transmettre_lancement,
-                      transmettre_lancement_stockage, transmettre_relais, transmettre_sechage,
+                      transmettre_lancement_stockage, transmettre_relais, transmettre_renommage, transmettre_sechage,
                       transmettre_stockage_imprimante)
 from prevol_machine import verifier_machine_au_repos
 from releves import MODELES_KOBRA, VENTILATEURS, Releves, date, chiffre, objet
 from relais_ace import ETATS_AVANT_RELAIS, prevol_relais
+from renommage import nom_imprimante
 from sechage_ace import ETATS_AVANT_SECHAGE, prevol_sechage
 from tendances import PERIODES, lire_jours
 
@@ -201,6 +202,8 @@ class Suivi:
         self.catalogue_imprimante = CatalogueImprimante(secrets.token_bytes(32))
         self.tickets_stockage = {}
         self.derniere_suppression_imprimante = float("-inf")
+        self.tickets_renommage = {}
+        self.dernier_renommage = float("-inf")
 
     def recevoir_mqtt(self, rapport, instant):
         self.rapports_fichiers.recevoir(self.mqtt, rapport)
@@ -530,7 +533,7 @@ class Suivi:
                     "derniere_lecture": self.derniere_lecture,
                     "derniere_actualisation": self.derniere_actualisation,
                     "compte_associe": self.compte.identifiants_disponibles(),
-                    "imprimantes": [{"id": ref, "nom": "Kobra S1" + (f" · {i}" if len(self.imprimantes) > 1 else "")}
+                    "imprimantes": [{"id": ref, "nom": self.nom_affiche(ref, i)}
                                     for i, ref in enumerate(self.imprimantes, 1)] if catalogue_actif else [],
                     "imprimante": self.selection if catalogue_actif else None,
                     "camera_disponible": self.cible_en_ligne() is not None,
@@ -1068,6 +1071,93 @@ class Suivi:
             jeton = secrets.token_hex(16)
             self.tickets_stockage[jeton] = session, maintenant + 60, contexte, source, reference, fichier
             return {"jeton": jeton, "fichier": fichier.nom}
+
+    def nom_affiche(self, ref, rang):
+        """Nom choisi dans le compte s’il est sûr à afficher, sinon le libellé générique numéroté."""
+        nom = nom_imprimante(objet(self.imprimantes.get(ref)).get("name"))
+        return nom or "Kobra S1" + (f" · {rang}" if len(self.imprimantes) > 1 else "")
+
+    async def relire_nom_imprimante(self, imprimante):
+        """Nom actuel dans le catalogue Cloud (None s’il n’est pas affichable) ; erreur si la machine manque."""
+        machines = await self.lire_cloud_bornee(lire_stockage, API_ENDPOINT.printer_get_printers)
+        cibles = [m for m in machines if chiffre(objet(m).get("id")) == imprimante] if isinstance(machines, list) else []
+        if len(cibles) != 1:
+            raise ValueError("Imprimante introuvable")
+        return nom_imprimante(cibles[0].get("name"))
+
+    async def preparer_renommage(self, session, nom):
+        nouveau = nom_imprimante(nom)
+        if nouveau is None or self.lock.locked():
+            return {}
+        async with self.lock:
+            selection, cible = self.selection, self.cible
+            if selection is None or cible is None or selection not in self.imprimantes or not identifiant(cible[0]):
+                return {}
+            try:
+                ancien = await self.relire_nom_imprimante(cible[0])
+            except (ValueError, AnycubicRateLimited, aiohttp.ClientError, OSError, TimeoutError):
+                return {}
+            if ancien == nouveau or (selection, cible) != (self.selection, self.cible):
+                return {}
+            maintenant = time.monotonic()
+            self.tickets_renommage = {cle: ticket for cle, ticket in self.tickets_renommage.items()
+                                      if ticket[0] != session and ticket[1] > maintenant}
+            if len(self.tickets_renommage) >= 16:
+                return {}
+            jeton = secrets.token_hex(16)
+            self.tickets_renommage[jeton] = session, maintenant + 60, selection, cible[0], ancien, nouveau
+            return {"jeton": jeton, "ancien": ancien or "Kobra S1", "nom": nouveau}
+
+    async def renommer_imprimante(self, session, jeton, saisie, journal):
+        if self.lock.locked():
+            return "occupee"
+        async with self.lock:
+            ticket = self.tickets_renommage.get(jeton)
+            if not ticket or ticket[0] != session:
+                return "rejetee"
+            _, expiration, selection, imprimante, ancien, nouveau = self.tickets_renommage.pop(jeton)
+            if (saisie != "RENOMMER" or expiration <= time.monotonic() or selection != self.selection
+                    or self.cible is None or self.cible[0] != imprimante):
+                return "rejetee"
+            if time.monotonic() - self.dernier_renommage < 10:
+                return "occupee"
+            try:
+                # Conflit : le nom a changé dans le compte depuis la préparation.
+                if await self.relire_nom_imprimante(imprimante) != ancien:
+                    return "rejetee"
+            except (ValueError, AnycubicRateLimited, aiohttp.ClientError, OSError, TimeoutError):
+                return "rejetee"
+            if expiration <= time.monotonic() or selection != self.selection:
+                return "rejetee"
+            # Le journal ne garde ni l’ancien ni le nouveau nom.
+            evenement = {"id": str(uuid4()), "action": "renommer-imprimante",
+                         "date": int(time.time() * 1000), "resultat": "en_cours"}
+            try:
+                await asyncio.to_thread(journal.noter, evenement)
+            except (ValueError, OSError):
+                return "journal_indisponible"
+            self.dernier_renommage = time.monotonic()
+            try:
+                await self.client._cloud_request_budget.acquire()
+                resultat = await transmettre_renommage(self.entetes_pilotage(), imprimante, nouveau)
+            except AnycubicRateLimited as erreur:
+                self.client._cloud_request_budget.defer(erreur.retry_after)
+                resultat = "rejetee"
+            except (ValueError, OSError):
+                resultat = "incertaine"
+            if resultat == "acceptee":
+                # Accusé Cloud : seule la relecture du catalogue confirme le nouveau nom.
+                try:
+                    if await self.relire_nom_imprimante(imprimante) != nouveau:
+                        resultat = "incertaine"
+                except (ValueError, AnycubicRateLimited, aiohttp.ClientError, OSError, TimeoutError):
+                    resultat = "incertaine"
+                self.prochaine = 0
+            try:
+                await asyncio.to_thread(journal.noter, {**evenement, "resultat": resultat})
+            except (ValueError, OSError):
+                return "incertaine"
+            return resultat
 
     async def supprimer_fichier_imprimante(self, session, jeton, saisie, journal):
         if self.lock.locked():
@@ -2282,6 +2372,27 @@ async def application():
         resultat = await suivi.supprimer_fichier_imprimante(corps["session"], corps["jeton"], corps["saisie"], journal)
         return web.json_response({"etat": resultat})
 
+    async def preparer_renommage(req):
+        if not commandes_actives:
+            raise web.HTTPForbidden()
+        corps = objet(await req.json())
+        if (set(corps) != {"session", "nom"} or not isinstance(corps["nom"], str) or len(corps["nom"]) > 256
+                or not isinstance(corps["session"], str) or not re.fullmatch(r"[a-f0-9]{64}", corps["session"])):
+            raise web.HTTPBadRequest()
+        plan = await suivi.preparer_renommage(corps["session"], corps["nom"])
+        return web.json_response(plan, status=200 if plan else 409)
+
+    async def confirmer_renommage(req):
+        if not commandes_actives:
+            raise web.HTTPForbidden()
+        corps = objet(await req.json())
+        if (set(corps) != {"session", "jeton", "saisie"} or corps["saisie"] != "RENOMMER"
+                or not isinstance(corps["session"], str) or not re.fullmatch(r"[a-f0-9]{64}", corps["session"])
+                or not isinstance(corps["jeton"], str) or not re.fullmatch(r"[a-f0-9]{32}", corps["jeton"])):
+            raise web.HTTPBadRequest()
+        resultat = await suivi.renommer_imprimante(corps["session"], corps["jeton"], corps["saisie"], journal)
+        return web.json_response({"etat": resultat})
+
     async def compte(req):
         data = objet(await req.json())
         ok = await suivi.associer(data.get("email"), data.get("password"))
@@ -2338,6 +2449,8 @@ async def application():
     app.router.add_post("/compte", compte)
     app.router.add_post("/reconnexion", reconnexion)
     app.router.add_post("/imprimante", imprimante)
+    app.router.add_post("/imprimante/renommer/preparer", preparer_renommage)
+    app.router.add_post("/imprimante/renommer", confirmer_renommage)
     app.cleanup_ctx.append(conserver_temperatures)
     return app
 

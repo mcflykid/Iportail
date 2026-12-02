@@ -1025,6 +1025,64 @@ test('les fichiers internes et USB sont privés et refusent les chemins fournis'
   assert.equal((await suppression(active.admin, 'confirmer', autorise, { jeton: choix.reference })).status, 400);
 });
 
+test('le renommage de l’imprimante exige le mode commandes, une vraie session, le CSRF et RENOMMER', async t => {
+  const { publique, admin, headers, csrf } = await demarrer(t, { env: { AUTH_DESACTIVEE: '1' } });
+  const renommage = (base, phase, entetes, corps) => fetch(base + route + 'imprimante/renommer' + phase, {
+    method: 'POST', headers: { ...entetes, 'Content-Type': 'application/json' }, body: JSON.stringify(corps),
+  });
+  const choix = { nom: 'Atelier fictif' };
+  assert.equal((await renommage(publique, '/preparer', headers, choix)).status, 405);
+  assert.equal((await renommage(admin, '/preparer', {}, choix)).status, 401);
+  assert.equal((await renommage(admin, '/preparer', { ...headers, Origin: admin, 'X-CSRF': csrf }, choix)).status, 403);
+  const active = await demarrer(t, { env: { ATELIER3D_COMMANDES: '1' } });
+  const autorise = { ...active.headers, Origin: active.admin, 'X-CSRF': active.csrf };
+  assert.equal((await renommage(active.admin, '/preparer', { ...autorise, 'X-CSRF': 'fictif' }, choix)).status, 403);
+  for (const corps of [{ nom: '' }, { nom: '   ' }, { nom: 'a'.repeat(257) }, { nom: 12 }, { ...choix, id: 12 }]) {
+    assert.equal((await renommage(active.admin, '/preparer', autorise, corps)).status, 400);
+  }
+  for (const corps of [{ jeton: 'a'.repeat(32) }, { jeton: 'a'.repeat(32), saisie: 'renommer' },
+    { jeton: '/faux', saisie: 'RENOMMER' }]) {
+    assert.equal((await renommage(active.admin, '', autorise, corps)).status, 400);
+  }
+});
+
+test('le renommage relaie la session au lecteur et projette le plan sans champ interne', async t => {
+  const temporaire = await mkdtemp('/tmp/atelier-renommage-');
+  t.after(() => rm(temporaire, { recursive: true, force: true }));
+  const moteur = join(temporaire, 'moteur.cjs'), lanceur = join(temporaire, 'lanceur');
+  await writeFile(moteur, `
+    const assert = require('node:assert/strict');
+    require('node:http').createServer(async (req, res) => {
+      if (req.url === '/etat') return res.end('{}');
+      let recu = '';
+      for await (const bloc of req) recu += bloc;
+      const { session, ...corps } = JSON.parse(recu);
+      assert.match(session, /^[a-f0-9]{64}$/);
+      assert.equal(req.headers.cookie, undefined);
+      assert.equal(req.headers['x-csrf'], undefined);
+      if (req.url === '/imprimante/renommer/preparer') {
+        assert.deepEqual(corps, { nom: 'Atelier du garage' });
+        return res.end(JSON.stringify({ jeton: 'd'.repeat(32), ancien: 'Atelier fictif', nom: 'Atelier du garage', interne: 12 }));
+      }
+      assert.equal(req.url, '/imprimante/renommer');
+      assert.deepEqual(corps, { jeton: 'd'.repeat(32), saisie: 'RENOMMER' });
+      res.end(JSON.stringify({ etat: 'acceptee', interne: 12 }));
+    }).listen(process.argv[2]);
+  `);
+  await writeFile(lanceur, `#!/bin/sh\nexec "${process.execPath}" "${moteur}" "$3"\n`, { mode: 0o700 });
+  const { admin, headers, csrf } = await demarrer(t, { python: lanceur, env: { ATELIER3D_COMMANDES: '1' } });
+  const envoyer = (suffixe, corps) => fetch(admin + route + 'imprimante/renommer' + suffixe, {
+    method: 'POST', headers: { ...headers, Origin: admin, 'X-CSRF': csrf, 'Content-Type': 'application/json' },
+    body: JSON.stringify(corps),
+  });
+  const plan = await envoyer('/preparer', { nom: 'Atelier du garage' });
+  assert.equal(plan.status, 200);
+  assert.deepEqual(await plan.json(), { jeton: 'd'.repeat(32), ancien: 'Atelier fictif', nom: 'Atelier du garage' });
+  const resultat = await envoyer('', { jeton: 'd'.repeat(32), saisie: 'RENOMMER' });
+  assert.equal(resultat.status, 200);
+  assert.deepEqual(await resultat.json(), { etat: 'acceptee' });
+});
+
 test('le flux caméra authentifié fonctionne avec commandes physiques désactivées et une action fermée', async t => {
   const temporaire = await mkdtemp('/tmp/atelier-camera-');
   t.after(() => rm(temporaire, { recursive: true, force: true }));
