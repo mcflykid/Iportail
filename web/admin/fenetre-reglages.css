@@ -1011,6 +1011,10 @@ body .ios-fenetre .ios-liste-col .ios-groupe { margin-bottom: 6px; }
 .journal-pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
 .journal-pagination span { color: var(--reg-secondaire); }
 .journal-reessayer { justify-self: start; }
+/* Alerte d’intégrité du journal, en tête de Surveillance : le titre porte le sens, la pastille le confirme. */
+.journal-alerte .ios-titre { color: var(--erreur); font-weight: 600; }
+.journal-alerte:has([data-etat='attention']) .ios-titre, .ios-fenetre .ios-etat[data-etat='attention'] { color: var(--attention); }
+.journal-alerte .ios-sous { white-space: normal; overflow-wrap: anywhere; }
 .journal-fiche {
   width: min(30rem, calc(100% - 24px)); max-height: calc(100dvh - 24px);
   padding: 12px; overflow: auto; overscroll-behavior: contain; box-sizing: border-box;

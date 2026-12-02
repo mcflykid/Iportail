@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { creerApplication } from './serveur-fixture.mjs';
 import { creerJournalConnexions, decrireConnexion } from '../server/prive/journal-connexions.js';
+import { creerCoffre } from '../server/prive/coffre.js';
 import { exigerNavigateur } from '../outils/navigateur.mjs';
 // Sans navigateur, la recette échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77).
 const { playwright: PLAYWRIGHT } = await exigerNavigateur('Accueil dans Réglages', { playwright: true });
@@ -25,7 +26,8 @@ try {
     disposition.widgets[nom] = { type: 'prive-conteneur', label: nom, config: { conteneur: nom } };
   }
   await writeFile(join(dossier, 'disposition.json'), JSON.stringify(disposition));
-  const journal = creerJournalConnexions(join(dossier, 'journal-connexions.sqlite'));
+  // L’ancrage de la chaîne vit dans le coffre du volume, comme sur le serveur.
+  const journal = creerJournalConnexions(join(dossier, 'journal-connexions.sqlite'), { ancre: creerCoffre({ dossier, env: {} }).journalConnexions });
   try {
     for (let i = 1; i <= 40; i++) {
       const requete = { socket: { remoteAddress: '192.0.2.' + i }, headers: {} };
@@ -71,6 +73,11 @@ try {
   const reglages = page.locator('#reglages[open]');
   const accueil = reglages.locator('.trait-accueil');
   await page.goto(origine + '/admin/');
+  // Les 40 refus fictifs viennent d’autres appareils : la feuille « Depuis votre dernière visite » s’ouvre d’abord.
+  const nouveautes = page.locator('dialog.nouveautes-feuille[open]');
+  await nouveautes.waitFor();
+  await nouveautes.getByRole('button', { name: 'J’ai vu' }).click();
+  await nouveautes.waitFor({ state: 'detached' });
   await lanceur.click();
   await reglages.locator('[data-destination="conteneurs"]').click();
   const mesurer = () => accueil.evaluate(b => {
