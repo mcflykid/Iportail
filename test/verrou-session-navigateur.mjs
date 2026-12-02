@@ -58,6 +58,12 @@ try {
           const initial = await contexte.request.get(origine + ETAT).then(r => r.json());
           assert.equal(initial.verrouillee, false);
 
+          const avecEditeur = width === 1440 && colorScheme === 'dark';
+          if (avecEditeur) {
+            await autre.locator('#cadenas').click();
+            await expect(accueil(autre)).toHaveClass(/(?:^|\s)edition(?:\s|$)/);
+          }
+
           const centre = page.waitForResponse(r => r.url() === origine + CENTRE && r.ok());
           await page.locator('#bouton-notifications').click();
           await centre;
@@ -70,6 +76,7 @@ try {
           await verrou;
           await expect(ecran(page)).toBeVisible();
           await expect(ecran(autre)).toBeVisible();
+          if (avecEditeur) await expect(accueil(autre)).not.toHaveClass(/(?:^|\s)edition(?:\s|$)/);
           await expect(ecran(page).getByText('2 notifications', { exact: true })).toBeVisible();
           assert.equal((await contexte.request.get(origine + DISPOSITION)).status(), 423);
           assert.equal((await contexte.request.get(origine + ETAT).then(r => r.json())).csrf, initial.csrf);
