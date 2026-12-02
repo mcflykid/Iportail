@@ -238,19 +238,35 @@ export function gestionActualites({ ouvrirAjout = false, enteteSuivi, surModific
     return rangee({ titre: libelle, controle });
   }
 
-  function pageCategories(lire, choisir) {
-    const choix = (nom, valeur) => {
-      const courant = lire() === valeur;
-      // Option du radiogroup « Catégories » (role="radio", aria-checked posés par rangee) : pas d’aria-pressed sur un radio (#563).
-      const ligne = rangee({ titre: nom, coche: courant, onclick: () => choisir(valeur, ligne, erreur) });
-      return ligne;
+  function pageCategories(categorie, choisir) {
+    let valeur = categorie || '';
+    return () => {
+      const erreur = erreurGroupe();
+      const coche = el('span', { classe: 'ios-coche', 'aria-hidden': 'true', texte: '✓' });
+      let ligneChoisie;
+      // Les flèches activent les lignes radio. Seul le formulaire valide la sélection.
+      function selectionner(ligne, nom) {
+        if (ligneChoisie === ligne) return;
+        if (ligneChoisie) {
+          ligneChoisie.setAttribute('aria-checked', 'false');
+          ligneChoisie.tabIndex = -1;
+        }
+        ligneChoisie = ligne;
+        valeur = nom;
+        ligne.setAttribute('aria-checked', 'true');
+        ligne.removeAttribute('tabindex');
+        ligne.append(coche);
+      }
+      const options = [[SANS_CATEGORIE, ''], ...categories.map(({ nom }) => [nom, nom])];
+      const lignes = options.map(([titre, nom]) => {
+        const ligne = rangee({ titre, coche: false, onclick: () => selectionner(ligne, nom) });
+        if (nom === valeur) selectionner(ligne, nom);
+        return ligne;
+      });
+      lignes.push(rangee({ titre: 'Nouvelle catégorie…', accent: true, chevron: true, destination: 'nouvelle',
+        onclick: naviguer(() => ouvrir(() => 'Nouvelle catégorie', pageNouvelleCategorie(choisir), 'nouvelle', { champInitial: true })) }));
+      return formulaire('Catégories', lignes, 'Choisir', erreur, (bouton) => choisir(valeur, bouton, erreur));
     };
-    const erreur = erreurGroupe();
-    return el('div', {}, groupe('Catégories', [
-      choix(SANS_CATEGORIE, ''), ...categories.map((c) => choix(c.nom, c.nom)),
-      rangee({ titre: 'Nouvelle catégorie…', accent: true, chevron: true, destination: 'nouvelle',
-        onclick: naviguer(() => ouvrir(() => 'Nouvelle catégorie', pageNouvelleCategorie(choisir), 'nouvelle', { champInitial: true })) }),
-    ], erreur));
   }
 
   function pageNouvelleCategorie(choisir) {
@@ -266,7 +282,7 @@ export function gestionActualites({ ouvrirAjout = false, enteteSuivi, surModific
 
   function ligneCategorie(lire, changer) {
     return rangee({ titre: 'Catégorie', valeur: lire() || SANS_CATEGORIE, chevron: true, destination: 'categorie',
-      onclick: naviguer(() => ouvrir(() => 'Catégorie', () => pageCategories(lire, changer), 'categorie')) });
+      onclick: naviguer(() => ouvrir(() => 'Catégorie', pageCategories(lire(), changer), 'categorie')) });
   }
 
   function revenirDuChoix(controle) {

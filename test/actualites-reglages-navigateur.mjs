@@ -126,7 +126,9 @@ try {
   ];
   for (const [largeur, hauteur, theme] of scenarios) {
     const taille = largeur + 'x' + hauteur + '-' + theme;
-    navigateur = await (avecChromium ? chromium.launch({ args: argumentsChromium() }) : webkit.launch());
+    navigateur = await (avecChromium
+      ? chromium.launch({ executablePath: process.env.CHROMIUM_BIN, args: argumentsChromium() })
+      : webkit.launch());
     const contexte = await navigateur.newContext({
       viewport: { width: largeur, height: hauteur }, colorScheme: theme, reducedMotion: 'reduce', hasTouch: largeur < 600,
     });
@@ -304,8 +306,18 @@ try {
       }, importee.id);
       assert.equal(retire, 200);
       if (largeur < 600) {
+        await suivi.getByRole('button', { name: /Journal de recette/ }).tap();
+        const categorieMobile = suivi.getByRole('button', { name: /^Catégorie/ });
+        await categorieMobile.tap();
+        const natureMobile = suivi.getByRole('radio', { name: 'Nature' });
+        await natureMobile.tap();
+        await expect(natureMobile).toHaveAttribute('aria-checked', 'true');
+        const choisirMobile = suivi.getByRole('button', { name: 'Choisir', exact: true });
+        assert.ok(await choisirMobile.evaluate((e) => e.offsetHeight >= 44 && e.scrollWidth <= e.clientWidth + 1));
+        await suivi.getByRole('button', { name: 'Retour à Journal de recette' }).tap();
+        await expect(categorieMobile).toHaveText(/Sciences/);
         assert.deepEqual(erreurs, []);
-        console.log(taille + ' recherche, vues et import OPML tactiles OK');
+        console.log(taille + ' recherche, vues, import OPML et catégorie tactiles OK');
         continue;
       }
       await rubriques();
@@ -361,7 +373,35 @@ try {
       await expect(categories.locator('[role="radio"][aria-checked="true"]')).toHaveCount(1);
       assert.equal(await categories.getByRole('button', { name: 'Nouvelle catégorie…' }).count(), 0, 'action hors du radiogroup');
       assert.equal(await gestionApp.locator('[role="radio"][aria-pressed]').count(), 0, 'pas d’aria-pressed sur un radio');
-      await categories.getByRole('radio', { name: 'Nature' }).click();
+      const radioNature = categories.getByRole('radio', { name: 'Nature' });
+      const radioSciences = categories.getByRole('radio', { name: 'Sciences' });
+      if (avecChromium) await page.keyboard.press('Tab');
+      else await radioSciences.focus();
+      await expect(radioSciences).toBeFocused();
+      await page.keyboard.press('ArrowDown');
+      await expect(radioSciences).toHaveAttribute('aria-checked', 'false');
+      await page.keyboard.press('Home');
+      await expect(categories.getByRole('radio', { name: 'Sans catégorie' })).toBeFocused();
+      await page.keyboard.press('ArrowDown');
+      const optionSuivante = categories.getByRole('radio').nth(1);
+      await expect(optionSuivante).toBeFocused();
+      await expect(optionSuivante).toHaveAttribute('aria-checked', 'true');
+      assert.equal(await categories.getByRole('radio').evaluateAll((radios) => radios.filter((r) => r.tabIndex === 0).length), 1);
+      assert.equal(await optionSuivante.evaluate((r) => r.tabIndex), 0);
+      if (avecChromium) {
+        await page.keyboard.press('Tab');
+        await expect(gestionApp.getByRole('button', { name: 'Nouvelle catégorie…' })).toBeFocused();
+        await page.keyboard.press('Shift+Tab');
+        await expect(optionSuivante).toBeFocused();
+      }
+      assert.equal(relire().reglages().sources.find((s) => s.titre === 'Journal de recette').categorie, 'Sciences');
+      await gestionApp.getByRole('button', { name: 'Retour à Journal de recette' }).click();
+      await expect(categorie).toBeFocused();
+      await expect(categorie).toContainText('Sciences');
+      await categorie.click();
+      await radioNature.click();
+      await expect(radioNature).toHaveAttribute('aria-checked', 'true');
+      await gestionApp.getByRole('button', { name: 'Choisir', exact: true }).press('Enter');
       await expect(categorie).toBeFocused();
       assert.equal(relire().reglages().sources.find((s) => s.titre === 'Journal de recette').categorie, 'Nature');
       await categorie.click();
@@ -403,10 +443,25 @@ try {
       await expect(gestionApp.getByText('<b>Un article de recette</b>')).toBeVisible();
       await page.screenshot({ animations: 'disabled', path: join(images, taille + '-apercu.png') });
       await nom.fill('Flux ajouté pour la recette');
+      await categorie.click();
+      const radioSansCategorie = categories.getByRole('radio', { name: 'Sans catégorie' });
+      if (avecChromium) await page.keyboard.press('Tab');
+      else await radioSansCategorie.focus();
+      await expect(radioSansCategorie).toBeFocused();
+      await page.keyboard.press('ArrowDown');
+      await expect(optionSuivante).toBeFocused();
+      await page.keyboard.press('ArrowDown');
+      const nomCategorieAjoutee = relire().reglages().categories.at(-1).nom;
+      const derniereOption = categories.getByRole('radio', { name: nomCategorieAjoutee });
+      await expect(derniereOption).toBeFocused();
+      await expect(derniereOption).toHaveAttribute('aria-checked', 'true');
+      await gestionApp.getByRole('button', { name: 'Choisir', exact: true }).press('Space');
+      await expect(categorie).toBeFocused();
+      await expect(categorie).toContainText(nomCategorieAjoutee);
       await gestionApp.getByRole('button', { name: 'Ajouter', exact: true }).click();
       const ajoute = gestionApp.getByRole('button', { name: /Flux ajouté pour la recette/ });
       await expect(ajoute).toBeVisible();
-      assert.ok(relire().reglages().sources.some((s) => s.titre === 'Flux ajouté pour la recette'));
+      assert.equal(relire().reglages().sources.find((s) => s.titre === 'Flux ajouté pour la recette')?.categorie, nomCategorieAjoutee);
       await ajoute.click();
       await gestionApp.getByRole('button', { name: 'Ne plus suivre' }).click();
       await gestionApp.getByRole('dialog').getByRole('button', { name: 'Ne plus suivre' }).click();
