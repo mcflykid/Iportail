@@ -5,8 +5,11 @@
 import assert from 'node:assert/strict';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { exigerNavigateur } from '../outils/navigateur.mjs';
 
-const { chromium, webkit } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
+// Sans navigateur, la recette échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77).
+const { playwright: PLAYWRIGHT } = await exigerNavigateur('Activité Plex', { playwright: true });
+const { chromium, webkit } = PLAYWRIGHT;
 const dossier = process.argv[2];
 if (dossier) await mkdir(dossier, { recursive: true });
 const origine = 'https://activite-recette.invalid';
