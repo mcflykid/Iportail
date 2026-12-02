@@ -14,7 +14,7 @@ _ACTIONS = {"pause", "reprise", "arreter", "lancer", "lancer-interne", "lancer-u
             "lancer-file-attente",
             "secher", "arreter-sechage", "charger", "decharger", "chauffer", "ventiler", "eclairer",
             "activer-relais", "desactiver-relais", "modifier-bobine",
-            "renommer-fichier", "deplacer-fichier", "supprimer-fichier", "supprimer-fichier-imprimante",
+            "renommer-fichier", "renommer-imprimante", "deplacer-fichier", "supprimer-fichier", "supprimer-fichier-imprimante",
             "ouvrir-camera", "fermer-camera"}
 _RESULTATS = {"en_cours", "acceptee", "rejetee", "incertaine"}
 _IDENTIFIANT = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")

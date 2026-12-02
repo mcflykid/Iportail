@@ -9,6 +9,7 @@ import { creerParc } from './parc.js';
 import { creerApercuFichier, lienTelecharger } from './consultation-fichiers.js';
 import { creerEnvoiFichier } from './envoi-fichier.js';
 import { creerEntretien } from './entretien.js';
+import { creerRenommage } from './renommage.js';
 import { creerFileAttente } from './file-attente.js';
 import { creerApercuFile } from './apercu-file.js';
 import { creerOriginaux } from './originaux.js';
@@ -23,7 +24,7 @@ import { PLAGE_PAR_DEFAUT, PLAGES_HISTORIQUE, rechercherHistorique, TAILLE_PAGE 
 const ACTIONS_CAMERA = { 'ouvrir-camera': 'Démarrage caméra', 'fermer-camera': 'Arrêt caméra' };
 const GESTIONS_FICHIER = {
   'renommer-fichier': 'Renommage Cloud', 'deplacer-fichier': 'Déplacement Cloud', 'supprimer-fichier': 'Suppression Cloud',
-  'supprimer-fichier-imprimante': 'Suppression sur l’imprimante',
+  'supprimer-fichier-imprimante': 'Suppression sur l’imprimante', 'renommer-imprimante': 'Renommage de l’imprimante',
 };
 const RACINE = '/admin/api/prive/atelier3d/';
 const RECUPERER_CERTIFICATS = 'Récupérer les certificats';
@@ -664,9 +665,11 @@ export function ouvrirApp({ source, autorise }) {
   const boutonCertificats = el('button', { type: 'button', classe: 'atelier3d-certificats-action',
     texte: RECUPERER_CERTIFICATS });
   const entretien = creerEntretien(() => dernier?.imprimante ?? null, () => visible && autorise());
+  const renommage = creerRenommage(() => dernier?.imprimante ?? null, () => visible && autorise(), () => void charger());
   const reglages = el('section', { id: 'atelier3d-reglages', 'aria-labelledby': titreReglages.id, hidden: true },
     titreReglages, el('div', { classe: 'atelier3d-reglages-grille' },
-      section('Connexion et suivi', connexion, etapesConnexion, el('label', {}, 'Imprimante suivie', choisir), retourSelection),
+      section('Connexion et suivi', connexion, etapesConnexion, el('label', {}, 'Imprimante suivie', choisir), retourSelection,
+        renommage.bouton),
       compte,
       section('Entretien', entretien.bouton),
       section('Dernière actualisation', actualisation, dateLecture, actualiser),
@@ -677,7 +680,7 @@ export function ouvrirApp({ source, autorise }) {
   const tendances = creerTendances(RACINE, () => visible && autorise() && dernier?.imprimante, nombre, duree);
   const catalogueFilaments = creerCatalogueFilaments(() => visible && autorise(), () => charger());
   document.body.append(dialogue, confirmation, dialogueFiche, tendances.dialogue, catalogueFilaments.dialogue,
-    apercuFichier.dialogue, gestionFichiers.dialogue, camera.dialogue, entretien.dialogue, ...Object.values(consignes).map(({ feuille }) => feuille));
+    apercuFichier.dialogue, gestionFichiers.dialogue, camera.dialogue, entretien.dialogue, renommage.dialogue, ...Object.values(consignes).map(({ feuille }) => feuille));
 
   const vues = new Map([
     [parc.element, [boutonParc, parc.titre]], [historique, [boutonHistorique, titreHistorique]],
@@ -703,6 +706,7 @@ export function ouvrirApp({ source, autorise }) {
     if (reglages.hidden) {
       password.value = '';
       entretien.fermer();
+      renommage.fermer();
     }
     if (historique.hidden) {
       requeteHistorique?.abort();
@@ -1685,6 +1689,7 @@ export function ouvrirApp({ source, autorise }) {
       ...imprimantes.map(({ id, nom }) => el('option', { value: id, texte: nom })));
     choisir.value = resultat?.imprimante ?? '';
     choisir.disabled = ecriture || !imprimantes.length;
+    renommage.actualiser(resultat);
     reconnecter.hidden = !resultat?.compte_associe;
     reconnecter.disabled = enregistrer.disabled = ecriture || resultat?.profil !== 'profil_disponible';
     statutCompte.textContent = !resultat ? 'État du compte indisponible.'
@@ -1905,6 +1910,7 @@ export function ouvrirApp({ source, autorise }) {
         if (confirmation.open) confirmation.close('annuler');
         catalogueFilaments.fermer();
         entretien.fermer();
+        renommage.fermer();
         fermerConsignes();
         apercuFichier.fermer();
         gestionFichiers.fermer();
@@ -1940,6 +1946,8 @@ export function ouvrirApp({ source, autorise }) {
     catalogueFilaments.dialogue.remove();
     entretien.fermer();
     entretien.dialogue.remove();
+    renommage.fermer();
+    renommage.dialogue.remove();
     for (const { feuille } of Object.values(consignes)) feuille.remove();
     apercuFichier.fermer();
     apercuFichier.dialogue.remove();
