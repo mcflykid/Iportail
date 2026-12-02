@@ -165,6 +165,26 @@ test('la fermeture du transport annule une ressource en attente et les ressource
   assert.equal(annulations, 2);
 });
 
+test('un verrou sur un transport privé occupé peut être relancé sans état intermédiaire', async t => {
+  const { app, origine, envoyer, session } = await montage(t);
+  const admin = session();
+  const transport = new Duplex({ read() {}, write(_bloc, _encodage, suivant) { suivant(); } });
+  t.after(() => transport.destroy());
+  const servir = async (method, url, headers) => {
+    const req = new IncomingMessage(transport);
+    Object.assign(req, { url, method, headers: { cookie: admin.cookie, ...headers } });
+    const res = new ServerResponse(req);
+    await app.admin.listeners('request')[0](req, res);
+  };
+  await servir('GET', '/admin/api/prive/modules');
+  await servir('POST', VERROU, { host: new URL(origine).host, origin: origine, 'x-csrf': admin.csrf });
+  assert.equal(transport.destroyed, true);
+  assert.equal((await (await envoyer(ETAT, admin)).json()).verrouillee, false);
+  const confirmation = await envoyer(VERROU, { ...admin, method: 'POST', origin: origine });
+  assert.equal(confirmation.status, 200);
+  assert.deepEqual(await confirmation.json(), { verrouillee: true });
+});
+
 test('le verrou survit au redémarrage sans renouveler la session et expire à la même échéance', async t => {
   const premier = await montage(t);
   const admin = premier.session();

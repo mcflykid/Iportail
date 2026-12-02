@@ -855,9 +855,16 @@ export function creerApplication(opts = {}) {
       if (req.headers.origin !== origineAdmin(req) || !egalSansFuite(req.headers['x-csrf'] || '', sessionReelle.csrf))
         return repondreErreur(res, 403);
       const verrouillee = changementVerrou === 'verrouiller';
+      const transports = verrouillee ? new Set(reponsesPrivees.get(sessionReelle.jeton)?.values()) : null;
+      if (transports?.has(req.socket)) {
+        // Le même transport ne peut pas couper la réponse privée antérieure
+        // et confirmer le verrou. Le client peut recommencer sur une connexion neuve.
+        req.socket.destroy();
+        return;
+      }
       const statut = auth.modifierVerrouSession(sessionReelle.jeton, verrouillee);
       if (statut !== 200) return repondreErreur(res, statut);
-      if (verrouillee) for (const transport of reponsesPrivees.get(sessionReelle.jeton)?.values() ?? []) transport.destroy();
+      for (const transport of transports ?? []) transport.destroy();
       return repondreJson(res, 200, { verrouillee }, { 'Cache-Control': 'no-store' });
     }
     // Le journal des connexions ne se modifie jamais par l’API : la tentative est refusée et consignée, session ou non,
