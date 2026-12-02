@@ -50,12 +50,12 @@ try {
             headers: { Origin: origine } });
           assert.equal(connexion.status(), 200);
           await page.reload();
-          await playwright.expect(page.locator('body')).toHaveClass(/session-ouverte/);
+          await page.locator('body.session-ouverte').waitFor();
           assert.equal(await page.locator('body').evaluate((n) => n.classList.contains('sombre')), colorScheme === 'dark');
-          await playwright.expect(page.locator('html')).toHaveCSS('--echelle-texte', '0.8');
+          await page.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue('--echelle-texte').trim() === '0.8');
           await page.locator('#dock [data-systeme="reglages"]').click();
-          const fenetre = page.locator('#reglages[open]');
-          await playwright.expect(fenetre).toHaveClass(/\bapp-plein-ecran\b/);
+          const fenetre = page.locator('#reglages.app-plein-ecran[open]');
+          await fenetre.waitFor();
           const colonnes = fenetre.locator('.ios-detail-contenu > .ios-colonnes');
           const activer = (bouton) => width < 600 ? bouton.tap() : bouton.click();
           const mesurer = async (rubrique, sansTitre = false) => {
@@ -90,10 +90,11 @@ try {
           for (const rubrique of rubriques) {
             const bouton = rubrique === 'securite' ? '.compte-portail' : `#ios-groupes [data-destination="${rubrique}"]`;
             await activer(fenetre.locator(bouton));
-            await playwright.expect(colonnes).toBeVisible();
+            await colonnes.waitFor();
             if (rubrique === 'general') {
-              await playwright.expect(colonnes.getByText('Inventaire', { exact: true })).toBeVisible();
-              await playwright.expect(colonnes.locator('.ios-groupe').filter({ hasNot: page.locator('.ios-titre-groupe') })).toHaveCount(1);
+              await colonnes.getByText('Inventaire', { exact: true }).waitFor();
+              const groupesSansTitre = colonnes.locator('.ios-groupe').filter({ hasNot: page.locator('.ios-titre-groupe') });
+              assert.equal(await groupesSansTitre.count(), 1, profil + ' · Général · groupe sans titre');
             }
             await mesurer(rubrique);
             if (rubrique === 'multitache') {
