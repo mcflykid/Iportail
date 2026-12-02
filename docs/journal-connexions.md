@@ -31,11 +31,13 @@ Les visites anonymes, les échecs de connexion et les tentatives d’effacement 
 
 Chaque ligne contient l’empreinte HMAC de la précédente. La clé et l’ancrage (début et fin de la chaîne) sont rangés dans le coffre chiffré, hors de la base. Ils ne sont ni exportés ni importés avec le coffre. Une ligne modifiée, supprimée ou réordonnée directement dans le fichier, une fin de journal retirée ou un ancrage disparu sont détectés. Surveillance et la feuille de connexion affichent alors **Journal altéré** avec la première ligne suspecte, et un événement « Altération détectée » entre dans la chaîne. L’alerte reste visible tant que la rupture existe, et au moins 7 jours. La purge à 7 jours avance l’ancrage par glissement, en deux temps : une coupure de courant pendant la purge ne passe pas pour une altération.
 
-Pour vérifier le journal sans le modifier, en lecture seule :
+Pour vérifier le journal sans le modifier, en lecture seule, depuis le conteneur :
 
 ```sh
-DATA_DIR=<volume> node outils/verifier-journal.mjs verifier
+docker compose exec portail node outils/verifier-journal.mjs verifier
 ```
+
+Depuis un lancement Node local, exécutez `DATA_DIR=<volume> node outils/verifier-journal.mjs verifier` avec le même environnement que le serveur (`COFFRE_CLE_FICHIER` compris si la clé du coffre est montée à part).
 
 Le code de sortie vaut 0 si le journal est intact, 2 s’il est altéré et 1 si la vérification est impossible. Toute autre action (`vider`, `purger`…) est refusée.
 
