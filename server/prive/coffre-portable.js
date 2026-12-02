@@ -13,7 +13,7 @@ import { CLE_DISPOSITION } from './disposition-coffre.js';
 import { ACCES, adresseValide, VARIABLES_SALONS_DISCORD } from './acces.js';
 import { adresseRtsp } from './sources/go2rtc-embarque.js';
 import { origineAutorisee, origineService } from './sources/destinations.js';
-import { ACCES_FOURNIS_PAR_SERVEUR, compacterAdressesAiDot, lireAdressesAiDotConfigurees } from './reprendre-acces.js';
+import { ACCES_FOURNIS_PAR_SERVEUR, compacterAdressesAiDot, lireAdressesAiDotConfigurees, lireSecretMonte } from './reprendre-acces.js';
 import { definitions } from '../catalogue/definitions.js';
 import { cleCoffreBoutique } from '../catalogue/services-retires.js';
 import { CLE_CONNECTEURS, NOM_ACCES_CONNECTEUR, destinationConnecteurAutorisee, encoderConnecteurs,
@@ -204,7 +204,14 @@ async function dechiffrer(archive, phrase) {
 
 export function creerPortabiliteCoffre(coffre, env, { dossier, compteHistorique = false } = {}) {
   const chemins = dossier && cheminsDonnees(dossier);
-  const lire = nom => coffre.lire(nom) ?? env[nom];
+  const lireCoffre = nom => {
+    const valeur = coffre.lire(nom);
+    if (nom.startsWith('SUPERVISION_WEBHOOK_') && valeur === '-') return valeur;
+    return lireSecretMonte(nom, env) ?? valeur;
+  };
+  const lire = nom => lireCoffre(nom) ?? env[nom];
+  const fichierQbittorrentEnConflit = adresse => env.QBITTORRENT_API_KEY_FILE && env.QBITTORRENT_URL &&
+    origineService(env.QBITTORRENT_URL) !== origineService(adresse);
   function origines(valeurs, lireAdresse) {
     return Object.fromEntries(SERVICES_LIES.filter(({ secrets }) => secrets.some(nom => Object.hasOwn(valeurs, nom)))
       .map(({ variable }) => [variable, origineService(lireAdresse(variable))]));
@@ -219,6 +226,9 @@ export function creerPortabiliteCoffre(coffre, env, { dossier, compteHistorique 
     const plan = { ajouts, identiques, conflits };
     const choisir = nom => Object.hasOwn(valeurs, nom) ? valeurs[nom] : lire(nom);
     const originesCible = origines(valeurs, choisir);
+    if (Object.hasOwn(valeurs, 'QBITTORRENT_URL') && fichierQbittorrentEnConflit(choisir('QBITTORRENT_URL'))) {
+      conflits.push('QBITTORRENT_URL');
+    }
     if (Object.keys(destinations).length !== Object.keys(originesCible).length) throw archiveInvalide();
     for (const [adresse, origine] of Object.entries(originesCible)) {
       if (destinations[adresse] !== origine || (origine !== null && !origineAutorisee(env, adresse, choisir(adresse)))) {
@@ -250,7 +260,7 @@ export function creerPortabiliteCoffre(coffre, env, { dossier, compteHistorique 
         conflits.push(nom);
         continue;
       }
-      const enregistree = coffre.lire(nom);
+      const enregistree = lireCoffre(nom);
       const aiDot = nom === 'AIDOT_ADRESSES';
       const precedente = enregistree ?? (aiDot ? lireAdressesAiDotConfigurees(env) ?? env[nom] : env[nom]);
       const adresses = aiDot ? compacterAdressesAiDot(valeur) : undefined;
@@ -299,7 +309,11 @@ export function creerPortabiliteCoffre(coffre, env, { dossier, compteHistorique 
     async exporter(phrase, { inclureCompte = false } = {}) {
       const noms = coffre.noms().sort().filter(nom => transportable(nom) && coffre.nomValide(nom) &&
         (nom !== CLE_COMPTE_ADMIN || inclureCompte) && !REGLAGES_PRIVES_COFFRE[nom]?.estDefaut?.(coffre.lire(nom)));
-      const valeurs = Object.fromEntries(noms.map(nom => [nom, coffre.lire(nom)]));
+      const valeurs = Object.fromEntries(noms.map(nom => [nom, lire(nom)]));
+      if (noms.some(nom => valeurs[nom] === '')) throw erreur('Un secret monté est indisponible. Vérifiez le fichier avant l’export.');
+      if (Object.hasOwn(valeurs, 'QBITTORRENT_API_KEY') && fichierQbittorrentEnConflit(lire('QBITTORRENT_URL'))) {
+        throw erreur('Le fichier de clé qBittorrent dépend d’une autre origine.');
+      }
       const omissionsConnecteurs = inclureConnecteurs(coffre, valeurs);
       for (const nom of noms.filter(nom => CAMERA.test(nom))) {
         try { adresseRtsp(valeurs[nom]); }

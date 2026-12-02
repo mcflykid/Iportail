@@ -9,7 +9,9 @@ import { materielMqttFictif, secretProfilFictif } from './exemples/coffre-portab
 import { reprendreAccesServeur } from '../server/prive/reprendre-acces.js';
 import { totpCode } from '../server/auth.js';
 import { creerEnvironnementPrive } from '../server/prive/acces.js';
-import { creerNotifieur } from '../server/notifications.js';
+import { creerNotifieur, destinationsSupervision } from '../server/notifications.js';
+import { lireSecret } from '../server/medias/secret.js';
+import { configurerSecret } from '../server/prive/sources/http.js';
 
 const phrase = 'Phrase fictive pour la recette';
 const jeton = 'jeton-fictif-archive';
@@ -56,6 +58,63 @@ test('reprend une clé qBittorrent et un salon Discord puis les restaure avec un
   assert.equal(notifieur.disponible, true);
   assert.equal(await notifieur.envoyer('Alerte fictive'), true);
   assert.equal(relu.lire('ROLE'), undefined);
+});
+
+test('les secrets montés suivent leur rotation et le coffre exporte leur valeur active', async t => {
+  const { creerPortabiliteCoffre, VARIABLES_COFFRE } = await portable();
+  const dossier = await mkdtemp(join(tmpdir(), 'iportail-rotation-fictive-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  const cle = join(dossier, 'cle-rotation');
+  const webhook = join(dossier, 'webhook-rotation');
+  const ancien = 'https://discord.com/api/webhooks/12345678901234567/' + 'a'.repeat(24);
+  const nouveau = 'https://discord.com/api/webhooks/12345678901234567/' + 'b'.repeat(24);
+  const origine = 'https://qbittorrent.example.test';
+  const autre = 'https://ailleurs.example.test';
+  const env = {
+    QBITTORRENT_URL: origine,
+    QBITTORRENT_URL_ORIGINES: origine + ',' + autre,
+    QBITTORRENT_API_KEY_FILE: cle,
+    DISCORD_WEBHOOK_FILE: webhook,
+    SUPERVISION_WEBHOOK_NEXUS_FILE: webhook,
+  };
+  await writeFile(cle, jeton, { mode: 0o600 });
+  await writeFile(webhook, ancien, { mode: 0o600 });
+  const coffre = creerCoffre({ dossier: join(dossier, 'source'), env, variablesAutorisees: VARIABLES_COFFRE });
+  assert.equal(reprendreAccesServeur(coffre, env), 4);
+  const effectif = creerEnvironnementPrive(env, coffre);
+  const secret = configurerSecret(effectif, 'QBITTORRENT_API_KEY', 'qbittorrent-key');
+  const adressesAlertes = [];
+  const notifier = creerNotifieur({ env: effectif, appeler: async adresse => {
+    adressesAlertes.push(adresse);
+    return new Response(null, { status: 204 });
+  } });
+  const destinations = destinationsSupervision(env, coffre);
+  assert.ok(await lireSecret(secret.valeur, secret.fichier) === jeton);
+  await notifier.envoyer('Alerte fictive');
+  const nouvelleCle = jeton + '-rotation';
+  await writeFile(cle, nouvelleCle);
+  await writeFile(webhook, nouveau);
+  assert.ok(await lireSecret(secret.valeur, secret.fichier) === nouvelleCle);
+  assert.ok(await notifier.envoyer('Autre alerte fictive'));
+  assert.ok(adressesAlertes.length === 2 && adressesAlertes[0] === ancien && adressesAlertes[1] === nouveau);
+  assert.ok(await lireSecret(destinations.nexus.valeur, destinations.nexus.fichier) === nouveau);
+
+  const outil = creerPortabiliteCoffre(coffre, env);
+  const { archive } = await outil.exporter(phrase);
+  assert.ok(!archive.includes(nouvelleCle) && !archive.includes(nouveau));
+  const cible = creerCoffre({ dossier: join(dossier, 'cible'), env: {}, variablesAutorisees: VARIABLES_COFFRE });
+  const importer = creerPortabiliteCoffre(cible, { QBITTORRENT_URL_ORIGINES: origine });
+  const plan = await importer.apercu(archive, phrase);
+  await importer.importer(archive, phrase, plan.empreinte);
+  assert.ok(cible.lire('QBITTORRENT_API_KEY') === nouvelleCle);
+  assert.ok(cible.lire('DISCORD_WEBHOOK') === nouveau);
+  assert.ok(cible.lire('SUPERVISION_WEBHOOK_NEXUS') === nouveau);
+  await rm(cle);
+  await assert.rejects(outil.exporter(phrase), /secret monté est indisponible/);
+  await writeFile(cle, nouvelleCle, { mode: 0o600 });
+  coffre.ecrire('QBITTORRENT_URL', autre);
+  assert.equal(effectif.QBITTORRENT_URL, undefined);
+  await assert.rejects(outil.exporter(phrase), /autre origine/);
 });
 
 test('transfère un accès vers un coffre neuf avec une clé locale distincte', async (t) => {

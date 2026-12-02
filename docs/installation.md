@@ -12,7 +12,7 @@ docker compose exec portail node outils/diagnostic-installation.mjs unique
 
 Ouvrez l’administration sur `http://localhost:8081/admin/`, puis [terminez l’assistant et activez le second facteur](#saisir-le-code-et-activer-la-double-authentification). Pour apporter vos accès et réglages depuis une autre installation, [importez votre coffre](#réinstaller-depuis-un-export-du-coffre).
 
-Pour faire un essai à côté d’une installation existante, utilisez un autre dossier ou un autre nom de projet et renseignez un port disponible via `PORTAIL_PORT_ADMIN`. Gardez le même dossier et le même projet lors des mises à jour de cette instance pour retrouver son volume.
+Pour faire un essai à côté d’une installation existante, utilisez un autre dossier ou un autre nom de projet et renseignez un port disponible via `PORTAIL_PORT_ADMIN`. Ouvrez une instance via `localhost` et l’autre via `127.0.0.1` pour séparer leurs sessions. Le navigateur partage les cookies entre les ports d’un même hôte. Gardez le même dossier et le même projet lors des mises à jour de cette instance pour retrouver son volume.
 
 Le [gabarit `compose.image.yaml`](../compose.image.yaml) sert aussi à tester une image privée ou locale. Renseignez `IPORTAIL_IMAGE` avant son utilisation et précisez `-f compose.image.yaml` dans les commandes Compose.
 
@@ -141,7 +141,7 @@ La [référence des variables d’environnement](variables-environnement.md) ind
 
 ## Reprendre les accès déjà fournis par le serveur
 
-Les accès d’intégration repris dans le coffre entrent dans le fichier portable. Vérifiez la restauration sur une cible d’essai avant de retirer les doublons de la configuration du conteneur. Conservez les montages et les listes d’origines autorisées dont les intégrations ont besoin.
+Les accès d’intégration repris dans le coffre entrent dans le fichier portable. Vérifiez la restauration sur une cible d’essai avant de retirer les doublons de la configuration du conteneur. Conservez les montages et les listes d’origines autorisées dont les intégrations ont besoin. Pour la clé qBittorrent et les webhooks Discord, un fichier explicitement monté reste la source active. L’export du coffre relit sa valeur pour emporter la version actuelle.
 
 Les abonnements et vues d’Actualités sont repris lors de la réactivation du module. Les articles et l’historique sont récupérables avec la sauvegarde du volume.
 

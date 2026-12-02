@@ -1,7 +1,8 @@
 // Accès aux services (adresse + clé) saisis depuis l'interface. Liste fermée : on ne peut renseigner que ces champs.
 // Les clés ne sortent jamais : l'interface voit seulement « enregistrée dans le coffre », « fournie par le serveur » ou « absente ».
-export { VARIABLES_SALONS_DISCORD } from '../supervision/webhooks.js';
-import { origineAutorisee } from './sources/destinations.js';
+import { VARIABLES_SALONS_DISCORD } from '../supervision/webhooks.js';
+export { VARIABLES_SALONS_DISCORD };
+import { origineAutorisee, origineService } from './sources/destinations.js';
 import { CLE_LIAISON_XBOX, modeXbox } from './sources/xbox-native.js';
 import { LIMITE_JETON_LIAISON_XBOX } from './coffre.js';
 import { familleAdresseAppleTv, portAppleTv } from './sources/appletv-native.js';
@@ -77,11 +78,21 @@ export const ACCES = Object.freeze({
 
 const VARIABLES_ADRESSES = new Set(Object.values(ACCES).flat().filter(champ => champ.id === 'url').map(champ => champ.variable));
 
+const SECRETS_MONTES = new Set(['QBITTORRENT_API_KEY', 'DISCORD_WEBHOOK',
+  ...VARIABLES_SALONS_DISCORD.filter(nom => !nom.endsWith('_NOM'))]);
+
+export function secretMonteActif(nom, env) {
+  return SECRETS_MONTES.has(nom) && Boolean(env[nom + '_FILE']);
+}
+
 export function creerEnvironnementPrive(env, coffre) {
   if (!coffre) return env;
   return new Proxy(env, { get(cible, cle) {
     if (typeof cle !== 'string') return cible[cle];
+    if (secretMonteActif(cle, cible)) return cible[cle];
     const valeur = coffre.lire(cle);
+    if (cle === 'QBITTORRENT_URL' && cible.QBITTORRENT_API_KEY_FILE && cible.QBITTORRENT_URL && valeur !== undefined &&
+        origineService(cible.QBITTORRENT_URL) !== origineService(valeur)) return undefined;
     if (valeur === undefined) return cible[cle];
     if (VARIABLES_ADRESSES.has(cle) && !origineAutorisee(cible, cle, valeur)) return undefined;
     return valeur;
