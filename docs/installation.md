@@ -41,6 +41,7 @@ Les diagnostics techniques portent une date UTC et un niveau. Le journal de séc
 | `[coffre]` | Si le coffre est indisponible, vérifiez la présence de la clé d’origine et l’intégrité du volume restauré. Conservez une copie avant toute opération de récupération. |
 | `mqtt_materiel_absent`, `mqtt_materiel_invalide` | Vérifiez l’installation du matériel client dans Atelier 3D ou le montage des fichiers MQTT. |
 | `mqtt_tls_refuse` | Le matériel a été chargé, mais la négociation a échoué. Vérifiez la date de l’hôte et le lot de certificats. |
+| `mqtt_broker_refuse` | Le broker a refusé la connexion ou les abonnements. Vérifiez l’association du compte et les accès de l’Atelier. |
 | `mqtt_telemetrie_perdue` | Lors d’une lecture Atelier, l’abonnement est actif et cinq minutes se sont écoulées sans rapport utile pendant une impression. Vérifiez que l’imprimante est en ligne et que le flux reprend. |
 
 Pour afficher aussi les étapes détaillées, définissez `IPORTAIL_LOG_DETAIL=1` dans l’environnement du processus. Avec Compose, ajoutez-le à la section `environment` du service `portail` dans votre surcharge locale et recréez le conteneur avec cette surcharge. Un fichier `.env` Compose sert à l’interpolation et ne transmet la valeur au processus que si la configuration l’utilise. Vous pouvez retirer la variable et recréer le service après le diagnostic. Les événements Atelier sont limités à une occurrence par code toutes les cinq minutes, même si le lecteur Python redémarre.

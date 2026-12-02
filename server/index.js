@@ -2061,6 +2061,13 @@ function demarrerDirectement(env, diagnostic) {
   const role = env.ROLE || 'tout';
   if (!['public', 'prive', 'unique', 'tout'].includes(role)) throw new Error('ROLE invalide.');
   diagnostic.info('demarrage', `Iportail ${paquet.version} · rôle ${role}.`);
+  diagnostic.phase('ecoute');
+  const hotePublic = env.HOTE_PUBLIC || (env.DEV ? '127.0.0.1' : '0.0.0.0'), hoteAdmin = env.HOTE_ADMIN || (env.DEV ? '127.0.0.1' : '0.0.0.0');
+  const portPublic = Number(env.PORT_PUBLIC || 8080), portAdmin = Number(env.PORT_ADMIN || 8081);
+  const portsActifs = role === 'tout' ? [portPublic, portAdmin] : [role === 'public' ? portPublic : portAdmin];
+  if (portsActifs.some(port => !Number.isInteger(port) || port < 0 || port > 65_535)) {
+    throw new RangeError('Port hors plage.');
+  }
   diagnostic.phase('volume');
   const volume = dossierDonneesConfigure(env);
   verifierRangementDemarrage(env, role, volume);
@@ -2090,8 +2097,10 @@ function demarrerDirectement(env, diagnostic) {
         try {
           const { reprendreConnecteurs } = charger('./prive/coffre-connecteurs.js');
           const { creerCoffre } = charger('./prive/coffre.js');
-          reprendreConnecteurs(volume, creerCoffre({ dossier: volume, env, lectureStricte: true }));
-          diagnostic.detail('coffre', 'Reprise des définitions de connecteurs vérifiée.');
+          const nombre = reprendreConnecteurs(volume, creerCoffre({ dossier: volume, env, lectureStricte: true }));
+          diagnostic.detail('coffre', nombre
+            ? `Définitions de connecteurs vérifiées dans le coffre (${nombre}).`
+            : 'Aucune définition locale admissible à reprendre.');
         } finally { exclusif.close(); }
       } catch {
         diagnostic.avertir('coffre', 'Reprise des définitions de connecteurs interrompue. Vérifiez le volume et le coffre.');
@@ -2142,8 +2151,6 @@ function demarrerDirectement(env, diagnostic) {
     diagnosticDemarrage: diagnostic });
   if (app.auth) diagnostic.detail('demarrage', app.auth.configure()
     ? 'Configuration administrateur présente.' : 'Assistant de première installation disponible.');
-  const hotePublic = env.HOTE_PUBLIC || (env.DEV ? '127.0.0.1' : '0.0.0.0'), hoteAdmin = env.HOTE_ADMIN || (env.DEV ? '127.0.0.1' : '0.0.0.0');
-  const portPublic = Number(env.PORT_PUBLIC || 8080), portAdmin = Number(env.PORT_ADMIN || 8081);
   let arretEnCours = false;
   const arret = async (statut = 0) => {
     if (arretEnCours) return;

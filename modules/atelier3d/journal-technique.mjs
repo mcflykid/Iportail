@@ -6,6 +6,7 @@ const EVENEMENTS = Object.freeze({
   mqtt_materiel_absent: '[AVERTISSEMENT] Matériel MQTT absent.',
   mqtt_materiel_invalide: '[AVERTISSEMENT] Matériel MQTT illisible ou invalide.',
   mqtt_tls_refuse: '[AVERTISSEMENT] Échec de la négociation TLS avec le broker MQTT.',
+  mqtt_broker_refuse: '[AVERTISSEMENT] Le broker MQTT a refusé la connexion ou les abonnements.',
   mqtt_connexion_indisponible: '[AVERTISSEMENT] Connexion MQTT indisponible.',
   mqtt_connecte: '[INFO] Abonnement MQTT établi.',
   mqtt_telemetrie_perdue: '[AVERTISSEMENT] Aucun rapport MQTT utile depuis cinq minutes pendant une impression.',

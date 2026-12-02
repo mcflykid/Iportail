@@ -351,6 +351,7 @@ class Suivi:
 
         def refuser(client):
             if client is self.mqtt:
+                journal_mqtt("mqtt_broker_refuse")
                 self.prochaine_mqtt = time.monotonic() + 300
                 asyncio.create_task(self.arreter_mqtt("mqtt_refuse"))
 

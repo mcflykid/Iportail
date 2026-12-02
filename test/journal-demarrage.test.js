@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { creerAuth, totpCode } from '../server/auth.js';
 import { creerCoffre } from '../server/prive/coffre.js';
+import { cheminsDonnees } from '../server/chemins-donnees.js';
 
 const entree = fileURLToPath(new URL('../server/index.js', import.meta.url));
 const environnement = data => ({
@@ -93,4 +94,30 @@ test('un volume ou un coffre en panne produit une cause exploitable sur stdout',
     assert.match(stdout, cause);
     assert.doesNotMatch(stdout + stderr, /fixture-|Portail \+ administration|Error: /);
   }
+});
+
+test('un port administrateur hors plage empêche tout démarrage en rôle tout', async t => {
+  const dossier = await mkdtemp(join(tmpdir(), 'iportail-journal-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  const resultat = spawnSync(process.execPath, [entree], {
+    env: { ...environnement(dossier), ROLE: 'tout', PORT_PUBLIC: '0', PORT_ADMIN: '65536' },
+    encoding: 'utf8', timeout: 5000,
+  });
+  assert.ifError(resultat.error);
+  assert.equal(resultat.status, 1);
+  assert.match(resultat.stdout, /\[ERREUR\] \[ecoute\] Écoute indisponible/);
+  assert.doesNotMatch(resultat.stdout, /Portail public disponible/);
+});
+
+test('la reprise sans définition de connecteur valide signale le résultat réel', async t => {
+  const dossier = await mkdtemp(join(tmpdir(), 'iportail-journal-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  const { catalogueSources } = cheminsDonnees(dossier);
+  await mkdir(catalogueSources, { mode: 0o700 });
+  const invalide = join(catalogueSources, 'fixture-connecteur.json');
+  await writeFile(invalide, 'fixture-contenu-prive', { mode: 0o600 });
+  const sortie = await demarrer({ ...environnement(dossier), IPORTAIL_LOG_DETAIL: '1' });
+  assert.match(sortie, /Aucune définition locale admissible à reprendre/);
+  assert.doesNotMatch(sortie, /définitions de connecteurs vérifiée|fixture-/);
+  assert.equal(await readFile(invalide, 'utf8'), 'fixture-contenu-prive');
 });

@@ -1,3 +1,4 @@
+import asyncio
 import base64
 import json
 import os
@@ -8,7 +9,7 @@ from pathlib import Path
 import tempfile
 import time
 import unittest
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 from aiohttp.test_utils import TestClient, TestServer
 from paho.mqtt.client import CallbackAPIVersion
@@ -237,6 +238,27 @@ class Transport(unittest.IsolatedAsyncioTestCase):
                 paho.assert_not_called()
         self.assertEqual([appel.args for appel in journal.call_args_list],
                          [("mqtt_materiel_absent",), ("mqtt_materiel_invalide",)])
+
+    async def test_refus_du_broker_avant_toute_telemetrie(self):
+        for reponse in ("connexion", "abonnement"):
+            with self.subTest(reponse=reponse):
+                suivi = Suivi(AsyncMock())
+                suivi.client = Mock()
+                suivi.client.anycubic_auth.get_mqtt_login_info.return_value = ("fixture-compte", "fixture-jeton")
+                client = Mock()
+                client.loop_start.return_value = 0
+                refus = Mock(is_failure=True)
+                with patch("lecteur.contexte_tls"), patch("lecteur.ClientMqtt", return_value=client), \
+                        patch("lecteur.journal_mqtt") as journal:
+                    await suivi.connecter_mqtt(KOBRA)
+                    if reponse == "connexion":
+                        client.on_connect(client, None, None, refus, None)
+                    else:
+                        client.on_subscribe(client, None, 1, [refus], None)
+                    await asyncio.sleep(0)
+                    await asyncio.sleep(0)
+                    self.assertEqual(suivi.mqtt_etat, "mqtt_refuse")
+                    self.assertIn(("mqtt_broker_refuse",), [appel.args for appel in journal.call_args_list])
 
     async def test_historique_filtre_sur_la_selection_et_cache_par_page(self):
         suivi = Suivi(AsyncMock())
