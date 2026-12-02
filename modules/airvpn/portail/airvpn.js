@@ -3,7 +3,7 @@ import { lireCsrf } from '/app/connexion.js';
 import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
 import { actionBarre, equiperBarreApp, iconeBarre } from '/app/barre-app.js';
 import { barreCapacite, etat, miniCourbe } from '/app/visualisation.js';
-import { RELEVES_MAX, debit, drapeau, duree, memoriserDebits, octets } from './airvpn-modele.js';
+import { INTERVALLE_RELEVES, RELEVES_MAX, debit, drapeau, duree, memoriserDebits, octets } from './airvpn-modele.js';
 
 const CSS = '/app/modules/airvpn/airvpn.css';
 const API = '/admin/api/prive/airvpn/';
@@ -196,25 +196,34 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
     if (requete || !fenetre.open || document.hidden || !accessible()) return;
     // Un rafraîchissement périodique ne remplace jamais le contenu pendant son utilisation (adresse dévoilée, détail ouvert).
     if (!manuel && contenu.contains(document.activeElement)) return;
-    const depuisContenu = contenu.contains(document.activeElement);
     const controle = new AbortController();
     requete = controle;
     contenu.setAttribute('aria-busy', 'true');
     try {
       const donnees = await jsonGet(API + 'etat', { signal: controle.signal });
       if (controle.signal.aborted || !fenetre.open || !accessible()) return;
-      if (!manuel && contenu.contains(document.activeElement)) return;
+      const actif = document.activeElement;
+      const depuisContenu = contenu.contains(actif);
+      if (!manuel && depuisContenu) return;
+      const selecteurFocus = depuisContenu
+        ? ['.airvpn-sortie button', '.airvpn-adresses summary'].find(selecteur => actif.matches(selecteur))
+        : undefined;
       donneesCourantes = donnees;
-      historique = memoriserDebits(historique, donnees.sessionSuivie, donnees.appareilSuivi);
+      historique = memoriserDebits(historique, donnees.sessionSuivie, donnees.appareilSuivi, donnees.sessionSuivie?.releve);
       afficher(donnees);
       releve.textContent = donnees.releve ? 'Dernier relevé à ' + heure.format(donnees.releve) : '';
-      // Reprise réussie depuis « Réessayer » : ce bouton disparaît, le focus passe à l’actualisation (contrôle stable).
-      if (depuisContenu) actualiser.focus({ preventScroll: true });
+      if (depuisContenu) {
+        const equivalent = selecteurFocus && contenu.querySelector(selecteurFocus);
+        (equivalent || actualiser).focus({ preventScroll: true });
+      }
     } catch {
       if (controle.signal.aborted || !fenetre.open || !accessible()) return;
+      const actif = document.activeElement;
+      if (!manuel && contenu.contains(actif)) return;
       donneesCourantes = undefined;
+      const restaurerFocus = contenu.contains(actif) || actif === actualiser;
       const reessayer = erreur();
-      if (depuisContenu) reessayer.focus({ preventScroll: true });
+      if (restaurerFocus) reessayer.focus({ preventScroll: true });
       releve.textContent = '';
     } finally {
       if (requete === controle) requete = undefined;
@@ -225,7 +234,7 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
     clearInterval(minuteur);
     if (visible && !document.hidden) {
       void charger();
-      minuteur = setInterval(charger, 30_000);
+      minuteur = setInterval(charger, INTERVALLE_RELEVES);
     } else {
       requete?.abort();
       requete = undefined;

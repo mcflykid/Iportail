@@ -21,7 +21,7 @@ const donnees = {
   gluetun: { etat: 'actif', ipDisponible: true, port: 42424 },
   compte: { etat: 'disponible', actif: true, expiration: 1_810_000_000, joursRestants: 100 },
   sessionSuivie: { appareil: 'Routeur Exemple', serveur: noms[0], ville: 'Ville de test', pays: 'NL', depuis: Math.floor(Date.now() / 1000) - 4132,
-    envoyes: 64_000_000, recus: 2_100_000_000, debitEnvoi: 20_000, debitReception: 15_000, capacite: 2000, adressesDisponibles: true },
+    envoyes: 64_000_000, recus: 2_100_000_000, debitEnvoi: 20_000, debitReception: 15_000, releve: Date.now(), capacite: 2000, adressesDisponibles: true },
   sessions: noms.slice(1).map((serveur, i) => ({ appareil: 'Appareil ' + serveur, serveur, pays: 'FR',
     depuis: Math.floor(Date.now() / 1000) - 4132 - i * 120, envoyes: i * 32_000, recus: 2_100_000_000 })),
   serveurs: noms.map(nom => ({ nom, charge: 38, etat: 'ok' })),
@@ -52,14 +52,17 @@ try {
           const page = await contexte.newPage();
           const erreurs = [];
           page.on('pageerror', erreur => erreurs.push(erreur.message));
-          let panne = false, sansAppareil = false;
+          let panne = false, sansAppareil = false, attendreReponse;
+          let releveCompte = donnees.sessionSuivie.releve;
           let total = 0, totalAdresses = 0;
           await page.route(url => url.pathname === prive + 'etat', async route => {
             total++;
             const demandeAdresses = new URL(route.request().url()).searchParams.get('adresses') === '1';
             if (demandeAdresses) totalAdresses++;
+            else await attendreReponse;
             const json = sansAppareil ? { ...donnees, appareilSuivi: null, sessionSuivie: null }
-              : demandeAdresses ? { ...donnees, sessionSuivie: { ...donnees.sessionSuivie, adresses } } : donnees;
+              : { ...donnees, sessionSuivie: { ...donnees.sessionSuivie, releve: releveCompte,
+                ...(demandeAdresses && { adresses }) } };
             await route.fulfill(panne ? { status: 503, json: {} } : { json });
           });
           await page.goto(origine + '/');
@@ -132,6 +135,26 @@ try {
           await fenetre.locator('summary').click();
           await fenetre.getByText(adresses.vpn6, { exact: true }).waitFor({ state: 'detached' });
           if (width === 1133 && theme === 'light') {
+            releveCompte += 10 * 60_000;
+            let repondre;
+            attendreReponse = new Promise(resolve => { repondre = resolve; });
+            const actualiser = fenetre.getByRole('button', { name: 'Actualiser AirVPN' });
+            await actualiser.focus();
+            try {
+              await actualiser.press('Enter');
+              await fenetre.locator('.airvpn-contenu[aria-busy="true"]').waitFor();
+              await afficherIp.focus();
+              assert.equal(await afficherIp.evaluate(n => n === document.activeElement), true);
+            } finally {
+              repondre();
+              attendreReponse = undefined;
+            }
+            await fenetre.locator('.airvpn-contenu[aria-busy="false"]').waitFor();
+            assert.equal(await afficherIp.evaluate(n => n === document.activeElement), true, 'focus après réponse différée');
+            const courbe = fenetre.getByRole('img', { name: /^Débit reçu :/ });
+            const abscisses = await courbe.locator('circle').evaluateAll(points => points.map(point => Number(point.getAttribute('cx'))));
+            assert.equal(abscisses.length, 2, 'les deux relevés isolés restent visibles');
+            assert.ok(Math.abs((abscisses[1] - abscisses[0]) - (20 * 420 / 119)) < 0.1, 'écart de dix minutes sur la courbe');
             panne = true;
             await fenetre.getByRole('button', { name: 'Actualiser AirVPN' }).tap();
             await fenetre.getByRole('alert').getByText(/données VPN sont indisponibles/).waitFor();

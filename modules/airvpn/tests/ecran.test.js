@@ -20,18 +20,23 @@ test('les débits conservent leurs unités et le drapeau suit le code pays', () 
   assert.equal(drapeau('invalide'), '');
 });
 
-test('la mémoire des débits se borne, garde les trous et repart avec un autre appareil', () => {
-  let h = memoriserDebits(undefined, { debitEnvoi: 20_000, debitReception: 1_450_000 }, 'Routeur Exemple');
-  h = memoriserDebits(h, { debitEnvoi: null, debitReception: 9 }, 'Routeur Exemple');
-  assert.equal(h.appareil, 'Routeur Exemple');
-  assert.deepEqual(h.envoi, [20_000, null]);
-  assert.deepEqual(h.reception, [1_450_000, 9]);
-  for (let i = 0; i < 200; i++) h = memoriserDebits(h, { debitEnvoi: i, debitReception: i }, 'Routeur Exemple');
-  assert.equal(h.envoi.length, 120);
-  assert.equal(h.envoi.at(-1), 199);
-  h = memoriserDebits(h, { debitEnvoi: 5, debitReception: 6 }, 'Autre appareil');
+test('la mémoire des débits respecte les créneaux, déduplique et repart avec un autre appareil', () => {
+  const origine = 1_800_000_000_000;
+  const appareil = 'Routeur Exemple';
+  const session = { debitEnvoi: 20_000, debitReception: 1_450_000 };
+  let h = memoriserDebits(undefined, session, appareil, origine);
+  assert.equal(memoriserDebits(h, session, appareil, origine), h);
+  h = memoriserDebits(h, { debitEnvoi: null, debitReception: 9 }, appareil, origine + 10 * 60_000);
+  assert.equal(h.appareil, appareil);
+  assert.deepEqual(h.envoi, [20_000, ...Array(20).fill(null)]);
+  assert.deepEqual(h.reception, [1_450_000, ...Array(19).fill(null), 9]);
+  h = memoriserDebits(h, session, appareil, origine + 24 * 60 * 60_000);
+  assert.deepEqual(h.envoi, [...Array(119).fill(null), 20_000]);
+  h = memoriserDebits(h, { debitEnvoi: 5, debitReception: 6 }, 'Autre appareil', origine);
   assert.deepEqual([h.appareil, h.envoi, h.reception], ['Autre appareil', [5], [6]]);
-  // Sans session suivie, rien n’est mémorisé : la courbe ne mélange pas deux sessions.
-  assert.deepEqual(memoriserDebits(h, null, null).envoi, []);
-  assert.deepEqual(memoriserDebits(h, { debitEnvoi: -1, debitReception: 1.5 }, 'Autre appareil').envoi.at(-1), null);
+  assert.deepEqual(memoriserDebits(h, null, null, null).envoi, []);
+  assert.deepEqual(memoriserDebits(h, session, appareil, null).envoi, []);
+  h = memoriserDebits(h, { debitEnvoi: -1, debitReception: 1.5 }, 'Autre appareil', origine + 60_000);
+  assert.equal(h.envoi.at(-1), null);
+  assert.equal(h.reception.at(-1), null);
 });
