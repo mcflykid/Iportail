@@ -51,7 +51,8 @@ function apresFermeture(fiche, rejouer) {
     rejouer();
   };
   const secours = setTimeout(suite, 500);
-  fiche.addEventListener('close', () => queueMicrotask(suite), { once: true });
+  // Tâche suivante : tous les écouteurs close de l’ancienne fiche ont fini avant la réouverture.
+  fiche.addEventListener('close', () => setTimeout(suite, 0), { once: true });
 }
 
 export function ouvrirDetailMeteo(m, options) {
@@ -143,7 +144,10 @@ export function ouvrirDetailMeteo(m, options) {
   fond.addEventListener('close', () => { observer.disconnect(); fond.remove(); }, { once: true });
   equiperFenetre(fond, barre, { id: 'meteo', titre: 'Météo', source: depuis,
     privee: document.body.classList.contains('page-privee'),
-    surVisibilite: (visible) => document.body.classList.toggle('meteo-ouverte', visible) });
+    // L’événement close d’une ancienne fiche peut arriver après la réouverture (#494, machine chargée) :
+    // la page ne quitte l’état « Météo ouverte » que si aucune fiche Météo n’est plus ouverte.
+    surVisibilite: (visible) => document.body.classList.toggle('meteo-ouverte',
+      visible || Boolean(document.querySelector('#meteo-detail[open]'))) });
   dessinerHeures();
   observer.observe(bandeau);
 }

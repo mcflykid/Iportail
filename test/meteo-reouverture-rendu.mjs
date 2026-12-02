@@ -88,6 +88,17 @@ try {
           await ouvrirApp({ autorise: () => true });
         });
         await verifierUneFiche('réouverture juste après close()');
+        // 2 bis. L’événement close de l’ancienne fiche peut arriver tard (machine chargée) : il ne doit pas masquer la
+        // nouvelle fiche (relecture DeepSeek de #550 : fiche ouverte mais page plus marquée « meteo-ouverte »).
+        await page.evaluate(async () => {
+          const ancienne = document.querySelector('#meteo-detail');
+          ancienne.close();
+          const { ouvrirApp } = await import('/app/modules/meteo/meteo.js');
+          await ouvrirApp({ autorise: () => true });
+          await new Promise((r) => setTimeout(r, 700));
+          ancienne.dispatchEvent(new Event('close'));
+        });
+        await verifierUneFiche('événement close tardif de l’ancienne fiche');
         // 3. Deux ouvertures d’une fiche déjà ouverte : toujours une seule fenêtre.
         await ouvrir();
         await ouvrir();
