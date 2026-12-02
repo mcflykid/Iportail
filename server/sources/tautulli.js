@@ -5,7 +5,19 @@ import { cheminPlex } from './plex.js';
 
 const LIBELLE_MOIS = new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', month: 'long', year: 'numeric' });
 const TAILLE_PAGE = 250;
-const LIMITE_LIGNES = 12_000;
+// Un an d'historique dépasse vite 12 000 lignes dans un foyer actif (#529). Chaque page reste bornée à 1 Mio
+// et seuls des compteurs sont gardés en mémoire.
+const LIMITE_LIGNES = 50_000;
+// Bornes de la collecte (#529, choix validé en relecture) :
+// - Mesure réelle, lecture seule (1er décembre 2026) : 3 137 lignes sur 12 mois, soit 13 pages de ~304 Ko ;
+//   94 à 200 ms pour la première page, 402 à 495 ms pour la dernière (le décalage OFFSET coûte côté Tautulli).
+//   Total : 3 à 5 s en séquentiel. L'ancien délai unique de 4 s pour TOUTES les pages échouait donc certains soirs,
+//   et le widget restait vide (échec gardé 10 min côté serveur, nouvel essai du navigateur après 20 min).
+// - `page` (10 s) : une page bloquée est abandonnée vite, à plus de 20 fois la durée mesurée de la page la plus lente.
+// - `total` (90 s) : plafond de l'ensemble, large car la collecte tourne en arrière-plan (cache non bloquant :
+//   l'agrégat précédent reste servi) ; il laisse au moins 18 fois la durée mesurée. Au-delà, la collecte échoue
+//   sans retenir le portail. Valeurs fixées par test/sources.test.js.
+export const DELAIS_TAUTULLI = Object.freeze({ page: 10_000, total: 90_000 });
 
 export function periodeClassement(arg, jour) {
   const courant = Number(jour.slice(5, 7));
@@ -63,7 +75,7 @@ function integrer(ligne, secret, jours, groupesParMois, debutAnnee, jourPortail,
   groupes.set(identifiant, groupe);
 }
 
-export function creerTautulli(env, referencerImage) {
+export function creerTautulli(env, referencerImage, delais = DELAIS_TAUTULLI) {
   const ouvrir = clientConfigure(env.TAUTULLI_URL, env.TAUTULLI_API_KEY_FILE, env.TAUTULLI_API_KEY);
   if (!ouvrir) return null;
 
@@ -79,7 +91,7 @@ export function creerTautulli(env, referencerImage) {
     ]));
     const groupesParMois = Array.from({ length: 12 }, () => new Map());
     const client = await ouvrir();
-    const signal = AbortSignal.timeout(4000);
+    const borne = AbortSignal.timeout(delais.total);
     let position = 0;
     let totalAttendu;
 
@@ -91,7 +103,7 @@ export function creerTautulli(env, referencerImage) {
       });
       const { response } = await client.json('/api/v2?' + params, {
         headers: { 'X-Api-Key': client.secret },
-      }, signal);
+      }, AbortSignal.any([borne, AbortSignal.timeout(delais.page)]));
       const page = response?.data;
       const lignes = page?.data;
       const total = nombre(page?.recordsFiltered);

@@ -4,7 +4,7 @@ Référence issue de l’inventaire « Iportail — État des lieux et plan de r
 
 Pour une construction qui omet volontairement une application, déclarer son identifiant dans `MODULES_DESACTIVES`. Le contrôle conserve la ligne dans la matrice et accepte l’absence du manifeste et des tests propres au dossier omis. Les tests d’un module livré restent exigés même si son exécution est désactivée.
 
-La couverture indiquée repose sur des simulations ou des tests de logique. Pour les recettes visuelles facultatives, lancer par exemple `sh /tmp/iportail-lourd.sh env PLAYWRIGHT_MODULE=/chemin/vers/playwright/index.mjs node test/widgets-variantes-rendu.mjs`. Les vérifications Safari, appareils, NAS, box, consoles et services connectés demandent une recette distincte. Les tests Python de l’Atelier 3D se lancent avec la commande de son README.
+La couverture indiquée repose sur des simulations ou des tests de logique. Pour les recettes visuelles, lancer par exemple `sh /tmp/iportail-lourd.sh env PLAYWRIGHT_MODULE=/chemin/vers/playwright/index.mjs node test/widgets-variantes-rendu.mjs`, ou toutes à la suite avec `npm run recettes`. Sans navigateur, une recette échoue ; `RECETTE_SANS_NAVIGATEUR=1` la saute explicitement (« IGNORÉE », code 77). Elle ne passe jamais pour réussie. Les vérifications Safari, appareils, NAS, box, consoles et services connectés demandent une recette distincte. Les tests Python de l’Atelier 3D se lancent avec la commande de son README.
 
 ## Applications
 

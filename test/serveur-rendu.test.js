@@ -7,9 +7,10 @@ import { tmpdir } from 'node:os';
 import { randomBytes } from 'node:crypto';
 import { setTimeout as pause } from 'node:timers/promises';
 import { creerApplication } from './serveur-fixture.mjs';
-import { ouvrirChromium, trouverChromium } from '../outils/banc/chromium.mjs';
+import { ouvrirChromium } from '../outils/banc/chromium.mjs';
+import { chromiumPourTests } from '../outils/navigateur.mjs';
 
-const chromium = await trouverChromium();
+const chromium = await chromiumPourTests();
 const l = (libelle, valeur, unite, etat) => ({ libelle, valeur, ...(unite ? { unite } : {}), ...(etat ? { etat } : {}) });
 const SERVEUR = {
   complet: [200, { demo: false, nom: 'Serveur', mesures: [l('Processeur', 24, '%'), l('Charge 5m', 0.4), l('RAM', 61, '%'), l('Temp. CPU', 47, '°C', 'ok'),

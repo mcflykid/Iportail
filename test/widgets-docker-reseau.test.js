@@ -5,10 +5,11 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { ouvrirChromium, trouverChromium } from '../outils/banc/chromium.mjs';
+import { ouvrirChromium } from '../outils/banc/chromium.mjs';
+import { chromiumPourTests } from '../outils/navigateur.mjs';
 
 const safari = process.env.IPORTAIL_TEST_SAFARI === '1';
-const chrome = safari ? null : await trouverChromium();
+const chrome = safari ? null : await chromiumPourTests();
 
 for (const preference of safari ? [null] : ['no-preference', 'reduce']) {
   const titre = 'Les widgets Docker rendent les mesures réseau et le verre commun'

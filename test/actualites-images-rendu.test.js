@@ -6,9 +6,10 @@ import { tmpdir } from 'node:os';
 import { setTimeout as pause } from 'node:timers/promises';
 import { creerApplication } from './serveur-fixture.mjs';
 import { creerMoteur } from '../server/actualites/index.js';
-import { ouvrirChromium, trouverChromium } from '../outils/banc/chromium.mjs';
+import { ouvrirChromium } from '../outils/banc/chromium.mjs';
+import { chromiumPourTests } from '../outils/navigateur.mjs';
 
-const chromium = await trouverChromium();
+const chromium = await chromiumPourTests();
 
 test('les images RSS de contenu s’affichent dans la liste et le lecteur public', { skip: !chromium }, async (t) => {
   const dossier = await mkdtemp(join(tmpdir(), 'actualites-images-rendu-'));

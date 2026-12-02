@@ -8,9 +8,10 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setTimeout as pause } from 'node:timers/promises';
 import { creerApplication } from './serveur-fixture.mjs';
-import { ouvrirChromium, trouverChromium } from '../outils/banc/chromium.mjs';
+import { ouvrirChromium } from '../outils/banc/chromium.mjs';
+import { chromiumPourTests } from '../outils/navigateur.mjs';
 
-const chromium = await trouverChromium();
+const chromium = await chromiumPourTests();
 // Météo garde son ciel plein écran sans barre ; Atelier 3D suit sa propre passe (iportail-29).
 const APPS = (process.env.BARRE_APPS?.split(',')) ?? ['horloge', 'calendrier', 'fichiers', 'maison', 'actualites', 'serveur', 'synology', 'freebox', 'xbox', 'playstation', 'appstore'];
 

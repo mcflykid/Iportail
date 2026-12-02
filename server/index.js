@@ -5,7 +5,8 @@ import { CADENCES } from '../web/public/cadences-sources.js';
 //  - ADMIN   (8081)   : la même chose + administration protégée par mot de passe. Réseau local seulement.
 import { creerModules, creerModule, proprietaireRoute, dossiersInterfaces, lireManifestesModules } from './prive/modules.js';
 import { creerCatalogueApps, empreinteDossierSync, lireDistribution, lireEtatCatalogue, versionAuMoins } from './prive/catalogue-apps.js';
-import { creerJournalConnexions, decrireConnexion } from './prive/journal-connexions.js';
+import { creerJournalConnexions, decrireConnexion, EVENEMENTS_JOURNAL } from './prive/journal-connexions.js';
+import { creerVerrouProgressif, PALIERS_ADRESSE, PALIERS_COMPTE } from './prive/verrouillage.js';
 import { createServer } from 'node:http';
 import { avecReleves } from './releve.js';
 import { createRequire } from 'node:module';
@@ -398,9 +399,20 @@ export function creerApplication(opts = {}) {
     horloge: opts.horlogeSupervision, journal,
   });
   const annoncesLan = auth && (opts.annoncesLan || creerEcouteAnnonces());
-  const connexions = auth && creerJournalConnexions(chemins.journalConnexions);
-  const noterConnexion = (type, req, authentifie = false, entree = '', methode = '') => connexions?.noter(
-    type, decrireConnexion(req, { proxyFiable, autorises }), authentifie ? auth.nomUtilisateur() || 'Administrateur' : '', entree, methode);
+  // Journal des connexions : non effaçable, chaîné, ancré dans le coffre (voir server/prive/journal-connexions.js).
+  const connexions = auth && creerJournalConnexions(chemins.journalConnexions, { ancre: coffre.journalConnexions });
+  // Repère d’appareil : cookie aléatoire réservé à l’API d’administration, distinct de la session. Il sert seulement
+  // à savoir ce que CET appareil a déjà vu ; le journal n’en garde qu’un HMAC tronqué.
+  const NOM_REPERE = 'iportail_repere', VIE_REPERE_S = 400 * 86400;
+  const lireRepere = (req) => {
+    const brut = String(req.headers.cookie ?? '').split(';').map((x) => x.trim()).find((x) => x.startsWith(NOM_REPERE + '='));
+    const id = brut?.slice(NOM_REPERE.length + 1) ?? '';
+    return /^[0-9a-f]{64}$/.test(id) ? id : '';
+  };
+  const cookieRepere = (id) => `${NOM_REPERE}=${id}; HttpOnly; SameSite=Strict; Path=/admin/api; Max-Age=${VIE_REPERE_S}${cookieSecurise ? '; Secure' : ''}`;
+  const noterConnexion = (type, req, authentifie = false, entree = '', methode = '', repere = lireRepere(req)) => connexions?.noter(
+    type, decrireConnexion(req, { proxyFiable, autorises }), authentifie ? auth.nomUtilisateur() || 'Administrateur' : '', entree, methode,
+    repere ? connexions.empreinteAppareil(repere) : '');
   const noterVisite = (req, entree, admin) => {
     if (!connexions || req.method !== 'GET') return;
     const authentifie = Boolean(auth.session(req, { passif: true }));
@@ -408,7 +420,17 @@ export function creerApplication(opts = {}) {
     const methode = accesLocal ? 'local' : '';
     noterConnexion('visite', req, authentifie, entree, methode);
   };
+  // Autres actions limitées (code d’installation, accès, appairage, lumières…) : fenêtre fixe de 5 essais par quart
+  // d’heure, sans palier progressif. Une lampe hors ligne ne doit pas priver le propriétaire de commandes pendant des heures.
   const limiteurConnexion = creerLimiteur({ max: 5, fenetreMs: 15 * 60 * 1000 });
+  // Connexion seulement, par adresse (ou appareil de confiance) : 5 échecs en 15 min verrouillent, de plus en plus
+  // longtemps à chaque récidive (15 min… 24 h), puis la source est oubliée après 24 h de calme.
+  const verrouConnexion = creerVerrouProgressif({ seuil: 5, fenetreMs: 15 * 60 * 1000, paliersMs: PALIERS_ADRESSE });
+  // Compte : 10 échecs répartis en 15 min, visant le nom d’administrateur, le verrouillent 5 min… 60 min. Un appareil
+  // de confiance et un code de secours y échappent : le propriétaire garde toujours un moyen d’entrer.
+  const verrouCompte = creerVerrouProgressif({ seuil: 10, fenetreMs: 15 * 60 * 1000, paliersMs: PALIERS_COMPTE });
+  // Codes de secours : aucun plafond global, qu’un attaquant pourrait saturer pour bloquer le propriétaire. Ils restent
+  // soumis au verrou progressif de leur adresse ; leur entropie et leur usage unique bornent une recherche répartie.
   const limiteurGlobal = creerLimiteur({ max: 60, fenetreMs: 15 * 60 * 1000 });   // filet de sécurité si quelqu'un contourne la limite par adresse
 
   // Plafond de calculs coûteux (scrypt) simultanés : le surplus est refusé tout de suite, le site public reste réactif.
@@ -705,6 +727,11 @@ export function creerApplication(opts = {}) {
       try { return repondreJson(res, 200, await sources.lire(nom, arg), { 'Cache-Control': 'private, max-age=15' }); }
       catch (e) {
         if (e.statut === 404) return repondreErreur(res, 404);
+        // Premier chargement encore en cours (#529) : le navigateur revient dans 15 s au lieu d'attendre son long cycle.
+        if (e.preparation) {
+          return repondreJson(res, 503, { erreur: 'Indisponible' },
+            { 'Cache-Control': 'no-store', 'Retry-After': '15', 'X-Source-Preparation': '1' });
+        }
         signalerPanneWidget('[sources] ' + nom + ' : indisponible');
         return repondreErreur(res, 503);
       }
@@ -760,6 +787,14 @@ export function creerApplication(opts = {}) {
     const ipComplete = ipClient(req, { proxyFiable, autorises });        // pour le journal et les alertes
     const ip = cleAdresse(ipComplete);                                    // pour les compteurs : IPv6 regroupée par /64
     const ecriture = req.method !== 'GET' && req.method !== 'HEAD';
+    // Le journal des connexions ne se modifie jamais par l’API : la tentative est refusée et consignée, session ou non,
+    // avant même les contrôles d’origine. Le budget horaire du journal borne les rafales.
+    if (ecriture && /^\/admin\/api\/prive\/journal-connexions(?:\/|$)/.test(chemin)) {
+      if (!connexions) return repondreErreur(res, 404);
+      noterConnexion('effacement', req, Boolean(auth.session(req, { passif: true })));
+      journal('[admin] tentative de modification du journal des connexions refusée');
+      return repondreJson(res, 403, { erreur: 'Le journal des connexions ne peut pas être modifié.' }, { 'Cache-Control': 'no-store' });
+    }
     const actualitesSensible = /^\/admin\/api\/prive\/actualites\/(?:vues|import-opml)(?:\/|$)/.test(chemin);
     const actionCoffre = /^\/admin\/api\/prive\/coffre\/(exporter|apercu|importer)$/.exec(chemin)?.[1];
     if (ecriture && (actualitesSensible || actionCoffre ? req.headers.origin !== origineAdmin(req) : !memeOrigine(req))) return repondreErreur(res, 403);
@@ -768,7 +803,7 @@ export function creerApplication(opts = {}) {
     const lireAppleTv = chemin === '/admin/api/prive/service/appletv';
     const telecommande = chemin === '/admin/api/prive/telecommande';
     const suggestionsDocker = chemin === '/admin/api/prive/suggestions-docker';
-    const sessionObligatoire = suggestionsDocker || actualitesSensible || ['/admin/api/prive/journal-connexions', '/admin/api/prive/appareils-detectes', '/admin/api/prive/supervision/capteurs'].includes(chemin) || telecommande || lireAppleTv || /^\/admin\/api\/prive\/(?:camera|reseau|catalogue-apps|freebox\/(?:details|droits|wifi)|maison\/activite|echeances|services-supervises|notifications\/(?:centre|discord|non-lues))(?:\/|$)/.test(chemin)
+    const sessionObligatoire = suggestionsDocker || actualitesSensible || ['/admin/api/prive/journal-connexions', '/admin/api/prive/appareils-detectes', '/admin/api/prive/supervision/capteurs'].includes(chemin) || telecommande || lireAppleTv || /^\/admin\/api\/prive\/(?:camera|reseau|catalogue-apps|freebox\/(?:details|droits|wifi)|maison\/activite|echeances|services-supervises|securite|notifications\/(?:centre|discord|non-lues))(?:\/|$)/.test(chemin)
       || (/^\/admin\/api\/prive\/actualites(?:\/|$)/.test(chemin) && !essaiLocal(req));
     const sessionReelle = auth.session(req, { passif: req.method === 'GET' && (chemin.startsWith('/admin/api/prive/') || chemin === '/admin/api/etat') });
     const s = sessionReelle || (ouvert && !sessionObligatoire ? { jeton: 'essai', csrf: 'essai' } : null);
@@ -810,30 +845,58 @@ export function creerApplication(opts = {}) {
 
     if (chemin === '/admin/api/connexion' && req.method === 'POST') {
       const methode = auth.exiger2fa ? 'double' : 'mot-de-passe';
-      // Appareil de confiance : son propre compteur, hors plafond global (voir cleAppareils plus haut).
+      // Appareil de confiance : son propre compteur, hors plafond global et hors verrou du compte (voir cleAppareils).
       const appareil = appareilConfiance(req);
+      // Repère de l’appareil : un essai refusé ne reçoit jamais de cookie ; le repère n’est posé qu’à la réussite.
+      // Les essais d’un appareil déjà repéré (fautes de frappe comprises) ne lui sont pas présentés comme venus d’ailleurs.
+      const repereConnu = lireRepere(req), repere = repereConnu || randomBytes(32).toString('hex');
       const cle = appareil ? 'a:' + appareil : 'c:' + ip;
-      const lim = limiteurConnexion.verifier(cle), glob = appareil ? { ok: true } : limiteurGlobal.verifier('g');
-      if (!lim.ok || !glob.ok) { noterConnexion('blocage', req, false, '', methode); alerter('blocage', ipComplete); return repondreJson(res, 429, { erreur: 'Trop de tentatives. Réessayez plus tard.' }, { 'Retry-After': Math.ceil((lim.ok ? glob : lim).reessayerMs / 1000) }); }
-      // On réserve la tentative AVANT le calcul coûteux (sinon un afflux simultané passerait la limite) ; une réussite la rend.
-      limiteurConnexion.echec(cle); if (!appareil) limiteurGlobal.echec('g');
       const c = await lireJson(req, 4096);
+      // Code de secours (format reconnu) : il échappe au verrou du compte et au plafond global, pas à celui de son adresse.
+      const secours = !appareil && typeof c?.code2fa === 'string' && /^[A-Za-z0-9-]{11}$/.test(c.code2fa.trim());
+      const nomAdmin = auth.nomUtilisateur?.() ?? '';
+      const visant = !appareil && !secours && (!auth.utilisateurRequis?.() ||
+        (typeof c?.utilisateur === 'string' && nomAdmin && c.utilisateur.trim().toLowerCase() === nomAdmin.toLowerCase()));
+      const libre = { ok: true };
+      const verrous = [
+        verrouConnexion.verifier(cle),
+        appareil || secours ? libre : limiteurGlobal.verifier('g'),
+        visant ? verrouCompte.verifier('compte') : libre,
+      ];
+      const bloque = verrous.find((v) => !v.ok);
+      if (bloque) {
+        noterConnexion('blocage', req, false, '', methode, repereConnu); alerter('blocage', ipComplete);
+        const minutes = Math.max(1, Math.ceil(bloque.reessayerMs / 60_000));
+        const erreur = `Trop de tentatives. Réessayez dans ${minutes} min.` + (verrous[2] === bloque
+          ? ' Un appareil de confiance ou un code de secours reste accepté.' : '');
+        return repondreJson(res, 429, { erreur }, { 'Retry-After': Math.ceil(bloque.reessayerMs / 1000) });
+      }
+      // On réserve la tentative de la source AVANT le calcul coûteux (sinon un afflux simultané passerait la limite) ;
+      // une réussite la rend. Le compte et les codes de secours ne comptent que les échecs constatés.
+      const verrouillage = verrouConnexion.echec(cle); if (!appareil && !secours) limiteurGlobal.echec('g');
       const ok = await surCalcul(res, () => auth.verifier(c?.motDePasse, c?.code2fa, c?.utilisateur));
       if (ok === undefined || res.writableEnded) {
-        if (res.statusCode === 429) noterConnexion('blocage', req, false, '', methode);
+        if (res.statusCode === 429) noterConnexion('blocage', req, false, '', methode, repereConnu);
         return;
       }
       if (ok) {
-        limiteurConnexion.reussite(cle);
+        verrouConnexion.reussite(cle);
         const nouvelle = auth.creerSession();
         const infos = auth.session({ headers: { cookie: auth.nomCookie + '=' + nouvelle.jeton } });
-        noterConnexion('connexion', req, true, '', methode); alerter('ok', ipComplete); journal('[admin] connexion réussie');
+        noterConnexion('connexion', req, true, '', methode, repere); alerter('ok', ipComplete); journal('[admin] connexion réussie');
         return repondreJson(res, 200, { ok: true, csrf: infos.csrf }, { 'Set-Cookie': [
           cookieSession(auth.nomCookie, nouvelle.jeton, { maxAgeS: nouvelle.maxAgeS, secure: cookieSecurise }),
           cookieAppareil(appareil ?? undefined),                          // posé ou prolongé à chaque connexion réussie
+          ...(repereConnu ? [] : [cookieRepere(repere)]),
         ] });
       }
-      noterConnexion('refus', req, false, '', methode); alerter('refus', ipComplete); journal('[admin] connexion refusée');
+      noterConnexion('refus', req, false, '', methode, repereConnu); alerter('refus', ipComplete); journal('[admin] connexion refusée');
+      // Un verrou qui démarre (adresse ou compte) est une tentative limitée : journal inaltérable et alerte de sécurité.
+      const verrouCompteDemarre = visant && verrouCompte.echec('compte').verrouille;
+      if (verrouillage.verrouille || verrouCompteDemarre) {
+        noterConnexion('blocage', req, false, verrouCompteDemarre ? 'Compte' : '', methode, repereConnu); alerter('blocage', ipComplete);
+        journal(verrouCompteDemarre ? '[admin] compte protégé temporairement après des échecs répartis' : '[admin] adresse limitée après des échecs');
+      }
       await new Promise((r) => setTimeout(r, 400));        // ralentit les essais en rafale
       return repondreJson(res, 401, { erreur: 'Identifiants incorrects.' });          // même message quel que soit l'élément faux
     }
@@ -1543,18 +1606,38 @@ export function creerApplication(opts = {}) {
     }
     if (chemin === '/admin/api/prive/appareils-detectes' && req.method === 'GET')
       return repondreJson(res, 200, { appareils: annoncesLan.lire() }, { 'Cache-Control': 'no-store' });
+    if (chemin === '/admin/api/prive/securite/nouveautes' && req.method === 'GET') {
+      if (!sessionReelle || !connexions) return repondreErreur(res, 401);
+      // Un appareil sans repère (session ouverte avant cette version, cookies effacés) en reçoit un et voit les 7 derniers jours.
+      const repere = lireRepere(req), nouveau = repere ? '' : randomBytes(32).toString('hex');
+      try {
+        const vue = connexions.nouveautes(connexions.empreinteAppareil(repere || nouveau));
+        return repondreJson(res, 200, vue, { 'Cache-Control': 'private, no-store', ...(nouveau && { 'Set-Cookie': cookieRepere(nouveau) }) });
+      } catch { return repondreErreur(res, 503); }
+    }
+    if (chemin === '/admin/api/prive/securite/nouveautes/vu' && req.method === 'POST') {
+      if (!sessionReelle || !connexions) return repondreErreur(res, 401);
+      const repere = lireRepere(req);
+      let corps;
+      try { corps = await lireJson(req, 128); } catch { return repondreErreur(res, 400); }
+      if (!repere || !Number.isSafeInteger(corps?.id) || corps.id < 0) return repondreErreur(res, 400);
+      try { connexions.marquerVu(connexions.empreinteAppareil(repere), corps.id); }
+      catch { return repondreErreur(res, 503); }
+      return repondreJson(res, 200, { ok: true }, { 'Cache-Control': 'no-store' });
+    }
     if (chemin === '/admin/api/prive/journal-connexions') {
       if (req.method !== 'GET') return repondreErreur(res, 405);
       const jours = Number(parametres.get('jours') ?? 7), type = parametres.get('type') ?? '';
       const recherche = (parametres.get('q') ?? '').trim(), avant = Number(parametres.get('avant') ?? 0);
       const limite = Number(parametres.get('limite') ?? 50);
-      if (![1,7,30].includes(jours) || !['','connexion','refus','blocage','deconnexion','visite'].includes(type) ||
+      if (![1,7].includes(jours) || !(type === '' || EVENEMENTS_JOURNAL.includes(type)) ||
           recherche.length > 80 || !Number.isSafeInteger(avant) || avant < 0 ||
           !Number.isInteger(limite) || limite < 1 || limite > 50) return repondreErreur(res, 400);
       try {
         const atelier3d = modules.get('atelier3d')?.diagnosticMigrationMqtt?.();
         return repondreJson(res, 200, { ...connexions.lire({ jours, type, recherche, avant, limite }),
           sessionsOuvertes: auth.nombreSessions(), sessionDepuis: sessionReelle?.depuis ?? null,
+          compteProtegeJusqua: verrouCompte.jusqua('compte'),
           ...(atelier3d && { diagnostics: { atelier3d } }),
         }, { 'Cache-Control': 'private, no-store' });
       }

@@ -95,6 +95,8 @@ export async function jsonGet(chemin, { signal } = {}) {
     const erreur = new Error('HTTP ' + r.status);
     const reessai = r.headers?.get('Retry-After');
     if (reessai) erreur.reessaiMs = /^\d+$/.test(reessai) ? Number(reessai) * 1000 : Math.max(0, Date.parse(reessai) - Date.now());
+    // Source en préparation (premier chargement encore en cours côté serveur, #529) : ni panne ni donnée.
+    if (r.status === 503 && r.headers?.get('X-Source-Preparation') === '1') erreur.preparation = true;
     throw erreur;
   }
   const donnees = await r.json();

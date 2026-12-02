@@ -9,10 +9,11 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setTimeout as pause } from 'node:timers/promises';
 import { creerApplication } from '../../../test/serveur-fixture.mjs';
-import { ouvrirChromium, trouverChromium } from '../../../outils/banc/chromium.mjs';
+import { ouvrirChromium } from '../../../outils/banc/chromium.mjs';
 import { etatResume } from './donnees-resume.mjs';
+import { chromiumPourTests } from '../../../outils/navigateur.mjs';
 
-const chromium = await trouverChromium();
+const chromium = await chromiumPourTests();
 const BASE = '/admin/api/prive/atelier3d/';
 const FILE = ['Boîte à vis.gcode', 'Clip de câble ×8.gcode', 'Pied de lampe.gcode', 'Crochet mural ×4.gcode']
   .map((nom, i) => ({ reference: String(i + 1).repeat(32), nom }));
@@ -48,6 +49,8 @@ test('le résumé de l’Atelier 3D tient sur un écran en tablette et sur burea
     if (chemin === 'commandes/journal') return json(200, { journal: [] });
     if (chemin === 'file-attente') return json(200, { imprimante: 'a'.repeat(32), entrees: FILE });
     if (chemin === 'historique') return json(200, { etat: 'disponible', suite: false, impressions: [] });
+    // Lecteur vidéo factice : une page vide, qui n'annonce jamais être prête (aucune session n'est demandée).
+    if (chemin === 'camera/visionneuse') { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end('<!doctype html><title>Caméra fictive</title>'); }
     if (chemin === 'fichiers-cloud') return json(200, { etat: 'disponible', suite: false, dossiers: [], fichiers: [],
       quota: { utilise: 0, total: 10_000_000 } });
     return json(404, {});
@@ -176,6 +179,29 @@ test('le résumé de l’Atelier 3D tient sur un écran en tablette et sur burea
       assert.equal(m.abscisses, format === 'ipad-portrait' ? 2 : 3, `colonnes côte à côte (${cas})`);
     }
   }
+  // Caméra dans la tuile : rien avant le geste ; après « Afficher la caméra », le lecteur s’ouvre dans la tuile
+  // (cadre isolé, sans fenêtre modale), le résumé tient encore sur l’écran ; « Fermer » retire le cadre.
+  await appeler('Emulation.setDeviceMetricsOverride', { width: 1194, height: 834, deviceScaleFactor: 1, mobile: false });
+  await attendre("document.querySelector('#atelier3d-suivi')?.hidden === false", 'résumé avant la caméra');
+  assert.equal(await evaluer("document.querySelectorAll('iframe').length"), 0, 'aucun lecteur avant le geste');
+  await evaluer(`[...document.querySelectorAll('.atelier3d-tuile-camera button')].find((b) => b.textContent === 'Afficher la caméra').click()`);
+  await attendre("!!document.querySelector('.atelier3d-tuile-camera iframe')", 'lecteur dans la tuile');
+  await pause(300);
+  const c = await evaluer(`(() => {
+    const tuile = document.querySelector('.atelier3d-tuile-camera'), cadre = tuile.querySelector('iframe');
+    const contenu = document.querySelector('.atelier3d-contenu');
+    return { sandbox: cadre.getAttribute('sandbox'), modale: !!document.querySelector('dialog.atelier3d-camera[open]'),
+      focus: document.activeElement?.textContent, defilement: contenu.scrollHeight - contenu.clientHeight,
+      hauteur: cadre.getBoundingClientRect().height };
+  })()`);
+  assert.deepEqual({ sandbox: c.sandbox, modale: c.modale, focus: c.focus }, { sandbox: 'allow-scripts allow-same-origin', modale: false, focus: 'Fermer' },
+    'lecteur isolé dans la tuile, focus sur Fermer');
+  assert.ok(c.hauteur > 100, `vidéo visible dans la tuile (${c.hauteur} px)`);
+  assert.ok(c.defilement <= 1, `le résumé tient avec la caméra ouverte, ${c.defilement} px de trop`);
+  await evaluer(`[...document.querySelectorAll('.atelier3d-tuile-camera button')].find((b) => b.textContent === 'Fermer').click()`);
+  await attendre("!document.querySelector('.atelier3d-tuile-camera iframe')", 'lecteur retiré');
+  assert.equal(await evaluer("document.activeElement?.textContent"), 'Afficher la caméra', 'focus rendu au bouton de la caméra');
+
   // Focus : Échap ramène au résumé et rend le focus au segment de la rubrique quittée ;
   // activer « Résumé » laisse le focus sur « Résumé ».
   // L’app est encore ouverte sur le résumé (dernier format essayé).

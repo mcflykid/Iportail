@@ -110,6 +110,10 @@ Réglages suit la grammaire de Réglages Système (conception : `docs/superpower
 
 Les panneaux faits de listes groupées se répartissent sur deux colonnes dès que le panneau a 760 px utiles ; l’en-tête de niveau 1 est une bande compacte sur toute la largeur. Un réglage enregistré dans le navigateur porte la pastille « Cet appareil » ; un réglage imposé par le serveur porte « Géré par le serveur », avec sa raison en infobulle.
 
+Accessibilité réunit Vision (taille et graisse du texte, transparence, contraste, étiquettes I/O), Zoom de l’écran et Mouvement ; Apparence réunit le mode (avec son programme automatique en retrait), le verre et le style des icônes. Les sous-pages d’une ligne (Texte, Animation, Verre, Programmation) disparaissent : leurs anciens liens ouvrent la rubrique qui contient le réglage. « Texte en gras » et « Réduire les animations » n’existent plus qu’une fois.
+
+Général réunit sur un panneau le portail (nom, version, dernier enregistrement avec la révision de la disposition, inventaire en une ligne, stockage utilisé et disponible), la langue et la région (l’exemple de format tient en une phrase) et la réinitialisation. Les sous-pages Informations, Langue et région et Réinitialiser disparaissent : leurs anciens liens ouvrent le panneau Général, sur téléphone aussi. Mentions légales et Crédits restent des sous-pages de Général.
+
 La carte de compte affiche « Compte et sécurité » sous « Administrateur », le pseudo en plus petit, comme « Compte Apple » dans Réglages Système : le propriétaire ne voyait pas où se trouvait Compte et sécurité (0.2.34). La page Compte et sécurité reste courte et tient sur un écran ; le mot de passe et le coffre ont chacun leur sous-page. Le coffre demande son propre « Mot de passe actuel », avec les mêmes appels serveur.
 
 ## Contrôle de publication
@@ -121,3 +125,11 @@ Un courriel n’est pas signalé lorsque son domaine est réservé par les RFC 2
 ## AirVPN : session suivie
 
 Aucun nom d’appareil n’est codé en dur. Par défaut, la fenêtre suit la session AirVPN de la connexion Gluetun, reconnue à son IP de sortie. Si cette IP est inconnue, elle suit la première session du compte ; si elle est connue et qu’aucune session ne la porte, aucune session n’est suivie. Plusieurs sessions sur la même IP de sortie restent ambiguës et aucune n’est désignée. Le réglage « Appareil suivi », vide par défaut, épingle un appareil précis ; il n’a alors pas de repli.
+
+## Recettes navigateur
+
+Une recette navigateur ne passe jamais pour réussie sans navigateur. `outils/navigateur.mjs` centralise la détection : `CHROMIUM_BIN` (ou un Chromium trouvé sur le poste) et `PLAYWRIGHT_MODULE`. Sans le navigateur dont elle a besoin, une recette échoue (sortie 1) avec un message clair. Seule la variable explicite `RECETTE_SANS_NAVIGATEUR=1` la saute : elle affiche « IGNORÉE » et sort avec le code 77, distinct de la réussite (0) et jamais nul. Les tests de rendu de `npm test` sont, eux, marqués ignorés dans le compte rendu quand Chromium manque. Avec `IPORTAIL_EXIGER_NAVIGATEUR=1`, toute absence devient un échec, le saut explicite est refusé, et les bancs lancés d’ordinaire sur demande (`AVEC_CHROMIUM=1`) tournent aussi.
+
+La suite de version exige le navigateur : `npm run test:version` (c’est-à-dire `npm test` avec Chromium obligatoire), avec `CHROMIUM_BIN`, par la file lourde et `--test-concurrency=4` au plus. Le workflow `outils/ci/release.yml` l’exige aussi. `npm run recettes:version` (toutes les recettes, navigateur obligatoire) reste disponible ; elle deviendra une exigence de version quand les recettes en échec sur `main`, listées dans l’issue d’audit, seront toutes réparées. `npm run recettes` lance les recettes une par une, donc un seul navigateur à la fois, et termine par le compte des recettes réussies, ignorées et en échec. Les trois générateurs de pages à ouvrir dans Safari (`accueil-98-navigateur`, `fichiers-rendu`, `maison-reglages-navigateur`) n’ouvrent aucun navigateur et restent hors de ce compte.
+
+Le mode processus unique de Chromium bloque `Emulation.setDeviceMetricsOverride` dès que `Runtime` est actif (10 échecs sur 10 avec Chromium 1255, aucun sans). Il ne s’active plus que par `CHROMIUM_PROCESSUS_UNIQUE=1`, pour un bac à sable qui interdit les processus enfants.

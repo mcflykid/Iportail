@@ -9,11 +9,11 @@ import { join } from 'node:path';
 import { creerApplication } from './serveur-fixture.mjs';
 import { creerMoteur } from '../server/actualites/index.js';
 import { creerCoffre } from '../server/prive/coffre.js';
+import { exigerNavigateur, argumentsChromium } from '../outils/navigateur.mjs';
+// Sans navigateur, la recette échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77).
+const { playwright: PLAYWRIGHT } = await exigerNavigateur('Réglages des Actualités', { playwright: true });
 
-// Recette manuelle : ignorée par `npm test` (il faut un navigateur, indiqué par PLAYWRIGHT_MODULE).
-if (!process.env.PLAYWRIGHT_MODULE) process.exit(0);
-
-const { webkit, chromium, expect } = await import(process.env.PLAYWRIGHT_MODULE);
+const { webkit, chromium, expect } = PLAYWRIGHT;
 const avecChromium = process.env.NAVIGATEUR_ACTUALITES === 'chromium';
 const dossier = await mkdtemp(join(tmpdir(), 'nexus-112-donnees-'));
 const images = await mkdtemp(join(tmpdir(), 'nexus-112-captures-'));
@@ -126,7 +126,7 @@ try {
   ];
   for (const [largeur, hauteur, theme] of scenarios) {
     const taille = largeur + 'x' + hauteur + '-' + theme;
-    navigateur = await (avecChromium ? chromium.launch({ args: ['--single-process', '--no-zygote'] }) : webkit.launch());
+    navigateur = await (avecChromium ? chromium.launch({ args: argumentsChromium() }) : webkit.launch());
     const contexte = await navigateur.newContext({
       viewport: { width: largeur, height: hauteur }, colorScheme: theme, reducedMotion: 'reduce', hasTouch: largeur < 600,
     });

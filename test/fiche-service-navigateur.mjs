@@ -8,9 +8,11 @@ import { join } from 'node:path';
 import { creerApplication } from './serveur-fixture.mjs';
 import { creerSondesServices } from '../server/prive/sources/supervision-services.js';
 import { creerSuiviServices, PAS_SERVICES } from '../server/supervision/services.js';
+import { exigerNavigateur } from '../outils/navigateur.mjs';
+// Sans navigateur, la recette échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77).
+const { playwright: PLAYWRIGHT } = await exigerNavigateur('Fiche de service', { playwright: true });
 
-if (!process.env.PLAYWRIGHT_MODULE) process.exit(0);
-const { webkit, expect } = await import(process.env.PLAYWRIGHT_MODULE);
+const { webkit, expect } = PLAYWRIGHT;
 const dossier = await mkdtemp(join(tmpdir(), 'fiche-service-'));
 const images = await mkdtemp(join(tmpdir(), 'fiche-service-captures-'));
 const env = { DEV: '1', EXIGER_2FA: '0', SUPERVISION_ACTIVE: '1', SUPERVISION_SERVICES: '["plex"]',

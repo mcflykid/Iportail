@@ -42,7 +42,7 @@ export function creerMentions(dossier, { journalActif = false } = {}) {
       cache.confidentialite = { ...rubrique, blocks: [...blocs,
         ['h2', ['Journal des accès']],
         ['p', ['Pour suivre les accès au portail, le serveur enregistre les ouvertures de page, les tentatives de connexion et les déconnexions. Il conserve la date, l’adresse IP, le navigateur, le système et le type d’appareil déclarés. Le lieu approximatif est indiqué quand le réseau le fournit. Une session authentifiée est associée au nom du compte.']],
-        ['p', ['Seul l’administrateur peut consulter cet historique. Il couvre au plus 30 jours et 5 000 lignes.']],
+        ['p', ['Seul l’administrateur peut consulter cet historique. Le serveur le conserve 7 jours, puis l’efface automatiquement. Personne ne peut l’effacer plus tôt.']],
       ] };
     }
     lu = Date.now();

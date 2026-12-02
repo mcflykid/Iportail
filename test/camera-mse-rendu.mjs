@@ -1,5 +1,4 @@
 // Essai MSE avec une mire MP4, sans réseau, navigateur ni caméra de production.
-if (!process.env.CHROMIUM_BIN) process.exit(0);
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -7,6 +6,9 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { verifierDansChromium } from './chromium-94.mjs';
+import { exigerNavigateur, CODE_IGNOREE, navigateurExige } from '../outils/navigateur.mjs';
+// Sans navigateur, la recette échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77).
+const { chromium: CHROMIUM } = await exigerNavigateur('Caméra MSE', { chromium: true });
 
 const dossier = await mkdtemp(fileURLToPath(new URL('./.camera-94-', import.meta.url)));
 try {
@@ -18,8 +20,14 @@ try {
       '-c:a', 'aac', '-movflags', 'frag_every_frame+empty_moov+default_base_moof', '-f', 'mp4', 'pipe:1']);
   } catch (e) {
     if (e.code !== 'ENOENT') throw e;
-    console.log('Recette MP4 ignorée. FFmpeg indisponible, préciser FFMPEG_BIN.');
-    process.exitCode = 0;
+    // Même règle que pour le navigateur : échec par défaut, saut seulement si RECETTE_SANS_NAVIGATEUR=1 le demande.
+    if (process.env.RECETTE_SANS_NAVIGATEUR === '1' && !navigateurExige()) {
+      console.log('IGNORÉE · Caméra MSE : RECETTE_SANS_NAVIGATEUR=1, rien n’a été vérifié (FFmpeg introuvable, préciser FFMPEG_BIN).');
+      process.exitCode = CODE_IGNOREE;
+    } else {
+      console.error('ÉCHEC · Caméra MSE : FFmpeg introuvable, préciser FFMPEG_BIN (ou RECETTE_SANS_NAVIGATEUR=1 pour sauter explicitement la recette).');
+      process.exitCode = 1;
+    }
   }
   if (mire) {
     const page = join(dossier, 'index.html');
@@ -51,7 +59,7 @@ try {
         resultat.textContent = lecture && annulation.aborted && !video.hasAttribute('src') ? 'OK' : 'Flux ou fermeture incorrects';
       }, { once: true });
     `);
-    const resultat = await verifierDansChromium(process.env.CHROMIUM_BIN, join(dossier, 'profil'), pathToFileURL(page).href,
+    const resultat = await verifierDansChromium(CHROMIUM, join(dossier, 'profil'), pathToFileURL(page).href,
       "document.querySelector('output')?.textContent.replace(/^En attente$/, '')");
     assert.equal(resultat, 'OK');
     console.log('Chromium · MP4 H.264 et AAC décodé via MSE, lecture muette et fermeture.');

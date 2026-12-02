@@ -8,9 +8,11 @@ import { join } from 'node:path';
 import { creerApplication } from './serveur-fixture.mjs';
 import { creerSourcesPrivees } from '../server/prive/sources/index.js';
 import { ErreurSessionXbox } from '../server/prive/sources/xbox-native.js';
+import { exigerNavigateur } from '../outils/navigateur.mjs';
+// Sans navigateur, la recette échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77).
+const { playwright: PLAYWRIGHT } = await exigerNavigateur('Xbox', { playwright: true });
 
-if (!process.env.PLAYWRIGHT_MODULE) process.exit(0);
-const pw = await import(process.env.PLAYWRIGHT_MODULE);
+const pw = PLAYWRIGHT;
 const { chromium, webkit } = pw.chromium ? pw : pw.default;
 const sortie = process.env.SORTIE ?? join(tmpdir(), 'xbox-captures');
 await mkdir(sortie, { recursive: true });

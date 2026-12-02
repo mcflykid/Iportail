@@ -68,3 +68,31 @@ export function planScene(id, lampes = []) {
   }
   return commandes;
 }
+
+// Caméras (#510) : choisit le nombre de colonnes qui donne les plus grandes tuiles 16:9 sans dépasser
+// la place disponible, pour que la grille tienne sur un écran sans défilement ni grande zone vide.
+// La tuile s'allonge ensuite jusqu'au 4:3 si la hauteur le permet (l'aperçu est recadré, le direct reste entier).
+export function dispositionCameras({ nombre = 0, largeur = 0, hauteur = 0, ecart = 16, ratio = 16 / 9, ratioMin = 4 / 3 } = {}) {
+  if (!(nombre > 0) || !(largeur > 0) || !(hauteur > 0)) return { colonnes: 1, lignes: Math.max(0, nombre | 0), largeur: null, hauteur: null };
+  let meilleure = null;
+  for (let colonnes = 1; colonnes <= nombre; colonnes++) {
+    const lignes = Math.ceil(nombre / colonnes);
+    const parLargeur = (largeur - (colonnes - 1) * ecart) / colonnes;
+    const parHauteur = (hauteur - (lignes - 1) * ecart) / lignes * ratio;
+    const taille = Math.min(parLargeur, parHauteur);
+    if (taille > 0 && (!meilleure || taille > meilleure.largeur + .5)) {
+      meilleure = { colonnes, lignes, largeur: taille, hauteur: Math.min((hauteur - (lignes - 1) * ecart) / lignes, taille / ratioMin) };
+    }
+  }
+  return meilleure ?? { colonnes: 1, lignes: nombre, largeur: null, hauteur: null };
+}
+
+// L'ordre affiché ne dépend pas de l'ordre d'arrivée des réponses : liste du serveur, imprimante juste après la chambre.
+export function ordonnerCameras(ids = [], imprimante = null) {
+  const ordre = [...ids];
+  if (imprimante !== null && imprimante !== undefined) {
+    const chambre = ordre.indexOf('chambre');
+    ordre.splice(chambre < 0 ? ordre.length : chambre + 1, 0, imprimante);
+  }
+  return ordre;
+}

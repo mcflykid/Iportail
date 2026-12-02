@@ -936,6 +936,9 @@ body[data-icones="sombre"] :where(#pages) .chaleur i[data-n='4'] { background: #
 .chaleur i:hover { outline: 2px solid #fff; outline-offset: 0; position: relative; z-index: 1; border-radius: 3px; }
 .chaleur-bulle { position: absolute; z-index: 6; left: var(--x, 50%); top: var(--y, 0); display: flex; flex-direction: column; gap: 2px; max-width: min(260px, 92%); padding: 8px 11px; transform: translate(-50%, -100%); border-radius: 9px; background: rgb(18 18 22 / .94); color: #fff; font-size: 12px; white-space: normal; pointer-events: none; box-shadow: 0 4px 14px rgb(0 0 0 / .4); }
 .chaleur-bulle[hidden] { display: none; }
+/* #529 : avant le premier agrégat, ni grille ni légende ; l'état « Chargement… » occupe leur place, centré. */
+.chaleur[hidden], .chaleur-legende[hidden] { display: none; }
+.chaleur[hidden] ~ .etat { flex: 1; display: grid; place-items: center; margin: 0; }
 
 /* Liste paginée des grands widgets : résumé, puis la liste des éléments. */
 .liste-api { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 5px; }
@@ -1081,6 +1084,9 @@ body.reduire-animations .lumiere { transition: none; }
 /* Classement annuel : les lignes se partagent toute la hauteur de la carte (pas de vide en bas, quel que soit le nombre de lignes). */
 .carte.classement { display: flex; flex-direction: column; }
 .carte.classement .rangs { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; margin: 6px 0 0; }
+/* #529 : avant le premier classement, l'état « Chargement… » occupe la carte (pas de liste vide). */
+.carte.classement.en-chargement > .etat { flex: 1; display: grid; place-items: center; margin: 0; }
+.carte.classement.en-chargement .rangs { display: none; }
 .carte.classement .rangs > li { flex: 1 1 0; min-height: 0; display: flex; align-items: center; }
 
 /* Message d'état d'un widget (« Service indisponible », « Aucun téléchargement »…) : centré horizontalement et verticalement dans la carte. */
@@ -1206,13 +1212,12 @@ body[data-icones="sombre"] :is(.icone-app-widget > header, .icone-app-widget > .
 .camera-direct-video { display: block; width: 100%; height: auto; max-height: calc(100vh - 40px); object-fit: contain; background: #000; }
 .camera-direct-video[hidden], .camera-direct-image[hidden], .camera-direct-audio[hidden] { display: none; }
 .camera-direct-audio {
-  position: absolute; top: 52px; right: 10px; max-width: calc(100% - 20px);
-  display: flex; align-items: center; gap: 8px; padding: 4px 10px 4px 4px;
-  border-radius: 999px; background: #252525; color: #fff; color-scheme: dark;
+  min-width: 0; display: flex; align-items: center; gap: 8px; padding: 0 12px 0 0;
+  border-radius: 999px; background: #252525e6; color: #fff; color-scheme: dark;
 }
 .camera-direct-volume { min-width: 0; width: 96px; height: 34px; margin: 0; accent-color: #0a84ff; cursor: pointer; }
 .camera-direct-volume-systeme { font-size: .75rem; }
-.camera-direct-son { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border: 0; border-radius: 50%; background: rgb(0 0 0 / .55); color: #fff; cursor: pointer; }
+.camera-direct-son { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 50%; background: rgb(0 0 0 / .55); color: #fff; cursor: pointer; }
 .camera-direct-son[aria-pressed='true'] { background: #0a84ff; }
 .camera-son-ico { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
@@ -1231,7 +1236,25 @@ body[data-icones="sombre"] :is(.icone-app-widget > header, .icone-app-widget > .
 .meteo:not(.large) .m-maxmin { font-size: 12px; line-height: 1.15; }
 
 .camera-direct-fixe { position: absolute; top: 10px; left: 10px; border-radius: 999px; padding: 5px 9px; background: #252525; color: #fff; font-size: 12px; }
-.camera-direct-plein-ecran { position: absolute; top: 10px; right: 52px; width: 34px; height: 34px; border: 0; border-radius: 50%; background: #252525; color: #fff; cursor: pointer; }
+/* Direct (#510) : la scène remplit la fenêtre ; l'image ou la vidéo y est centrée en entier (contain) sur fond noir.
+   Une barre de contrôles reste visible en bas, au-dessus du trait d'accueil : Fermer à gauche, son et plein écran à droite. */
+.camera-direct[open] { display: flex; flex-direction: column; }
+.camera-direct-scene { position: relative; flex: 1 1 auto; min-height: 0; display: grid; background: #000; }
+.camera-direct-scene > :is(.camera-direct-video, .camera-direct-image) { grid-area: 1 / 1; place-self: stretch; width: 100%; height: 100%; min-height: 0; }
+.camera-direct-commandes {
+  position: absolute; z-index: 2; inset: auto 12px 12px; display: flex; align-items: center; gap: 8px; pointer-events: none; color-scheme: dark;
+}
+.camera-direct-commandes > * { pointer-events: auto; }
+.camera-direct-commandes > .camera-direct-espace { flex: 1; pointer-events: none; }
+:is(.camera-direct-fermer, .camera-direct-plein-ecran) {
+  flex: none; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%;
+  background: #252525e6; color: #fff; cursor: pointer;
+}
+:is(.camera-direct-fermer, .camera-direct-plein-ecran, .camera-direct-son):focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.camera-direct-plein-ecran[hidden] { display: none; }
+.camera-direct:is(.fenetre-plein-ecran, .fenetre-placee) .camera-direct-scene > :is(.camera-direct-video, .camera-direct-image) { max-height: none; }
+.camera-direct.fenetre-portail:not(.fenetre-plein-ecran) .camera-direct-commandes { right: 28px; }   /* laisse la poignée du coin libre */
+.camera-direct.fenetre-plein-ecran .camera-direct-commandes { bottom: calc(30px + env(safe-area-inset-bottom, 0px)); }
 
 
 
@@ -2508,7 +2531,6 @@ body.reduire-animations .meteo-detail { animation: none; }
 .meteo-barre { position: absolute; top: 8px; left: 12px; right: 12px; z-index: 3; min-height: 32px; }
 .camera-barre { position: absolute; z-index: 2; top: 10px; left: 10px; width: calc(100% - 60px); }
 .camera-direct.fenetre-portail:not(.fenetre-plein-ecran) .camera-direct-fixe { top: 40px; }
-.camera-direct.fenetre-portail .camera-direct-plein-ecran { right: 10px; }
 .fenetre-visiteur { container: visiteur / inline-size; }
 @container visiteur (max-width: 760px) {
   /* Pile iPhone : le retour nomme la page précédente ; le grand titre de la page remplace celui de la barre. */
@@ -2719,6 +2741,7 @@ body.sombre .choix-ios-dialogue {
 .carte.classement-cinq .rangs > li { flex: 1; padding: 2px 5px; }
 .classement-cinq .rangs li .affiche { width: 23px; }
 .plex-semaine { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; flex: 1; padding-top: 14px; }
+.plex-semaine > .etat { grid-column: 1 / -1; align-self: center; margin: 0; }   /* « Chargement… » sur toute la largeur (#529) */
 .plex-semaine > div { display: grid; grid-template-rows: auto 1fr auto; min-width: 0; gap: 4px; text-align: center; font-size: 10px; }
 .plex-semaine :is(span, b) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .plex-barre { display: flex; align-items: end; justify-content: center; background: rgb(120 120 135 / .13); border-radius: 6px; }
