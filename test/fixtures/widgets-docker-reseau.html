@@ -202,7 +202,8 @@
         for (const { petit, debit, cumul, masque } of formats) {
           verifierCarte(debit, petit ? libellesReseau : [], petit ? ['–', '–'] : [], 'Premier relevé sans débit');
           verifierCarte(cumul, libellesReseau, ['0 o', '3 Ko'], 'Cumul initial');
-          verifierCarte(masque, petit ? libellesReseau : [], petit ? ['–', '–'] : [], 'Réseau volontairement masqué');
+          // Réseau volontairement masqué (tunnel cloudflared en réseau hôte) : ni RX ni TX, petit format compris (#568).
+          verifierCarte(masque, [], [], 'Réseau volontairement masqué');
         }
         for (const [mesures, libelles, valeurs] of [
           [{ rx: 0, tx: '9' }, ['↓ RX'], ['0 o/s']],

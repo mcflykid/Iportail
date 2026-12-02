@@ -157,6 +157,10 @@ export function carteServiceRiche(w, it, outils, exemple) {
   return carte.noeud;
 }
 
+// Statut d'un tunnel Cloudflare, renvoyé en anglais par le service (#569) ; une valeur inconnue reste affichée telle quelle.
+const STATUTS = { healthy: 'Sain', degraded: 'Dégradé', down: 'Hors service', inactive: 'Inactif' };
+export const statutEnFrancais = (valeur) => (typeof valeur === 'string' && STATUTS[valeur.trim().toLowerCase()]) || valeur;
+
 export function carteServiceMoyen(w, it, outils, exemple) {
   const service = w.config.service;
   const carte = carteRiche(w, it, 'carte-service-moyen', outils.icone, outils.docker);
@@ -180,7 +184,7 @@ export function carteServiceMoyen(w, it, outils, exemple) {
     // Gluetun en 4 × 2 : seule l'IP publique tient sous les mesures du conteneur ; Région et Pays débordaient (revue visuelle du 26/11/2026).
     const valeurs = donnees.valeurs.filter(({ libelle }) => !(service === 'gluetun' && (libelle === 'Port ouvert' || (it.h <= 2 && ['Région', 'Pays'].includes(libelle))))
       && !(/^cloudflared?$/.test(service) && libelle === 'Connexions'))
-      .map(({ libelle, valeur, unite }) => [libelle, valeur, unite]);
+      .map(({ libelle, valeur, unite }) => [libelle, libelle === 'Statut' ? statutEnFrancais(valeur) : valeur, unite]);
     if (service === 'qbittorrent') {
       const { ratio, restant } = donnees.transfert ?? {};
       valeurs.push(['Ratio', ratio == null ? null : new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 }).format(ratio)],
