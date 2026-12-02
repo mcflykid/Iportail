@@ -953,7 +953,8 @@ export function creerFenetre(ctx) {
       return [
         groupe('Apparence', [choix, champLigne('Automatique', auto),
           ...(automatique ? [...programme, ...(horaire.mode === 'horaires' ? [heure('debut', 'Sombre à'), heure('fin', 'Claire à')] : [])] : [])],
-        'Le mode Automatique peut suivre l’appareil, le lever et le coucher du soleil ou vos horaires.'),
+        'Le mode Automatique peut suivre l’appareil, le lever et le coucher du soleil ou vos horaires.',
+        { nomChoix: 'Programme de l’apparence automatique' }),   // les options du programme forment leur propre radiogroup (#563)
         groupe('Verre', [verre, curseur('Intensité du verre', 0, 100, r.intensiteVerre ?? 15, ['◇', '◆'], (v) => {
           r.intensiteVerre = v; montrerVerre(v); modifier();
         })]),

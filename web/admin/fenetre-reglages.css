@@ -1158,3 +1158,9 @@ span.cat-bouton { display: inline-flex; align-items: center; }
    de suspension (le nom complet reste dans le nom accessible de la carte), comme la carte de compte d’iPadOS (#537). */
 .ios-fenetre .ios-liste-col button.compte-portail .compte-identite { overflow-wrap: normal; min-width: 0; }
 .ios-fenetre .ios-liste-col button.compte-portail .compte-identite > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Options d’un groupe mixte enveloppées dans leur radiogroup (#563) : le filet entre lignes reste de part et d’autre de l’enveloppe. */
+.ios-liste > .ios-choix-options + .ios-ligne::before,
+.ios-liste > .ios-ligne + .ios-choix-options > .ios-ligne:first-child::before {
+  content: ''; position: absolute; top: 0; left: 20px; right: 16px; height: .5px; background: var(--filet-couleur);
+}

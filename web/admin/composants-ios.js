@@ -1,15 +1,33 @@
 import { el } from '/app/dom.js';
 import { estCompact } from '/app/seuils.js';
 
-export function groupe(titre, lignes, pied, { panneau = false } = {}) {
+export function groupe(titre, lignes, pied, { panneau = false, nomChoix = titre } = {}) {
   const description = typeof pied === 'string' && pied ? el('p', { classe: 'ios-pied', texte: pied }) : pied || null;
-  // Une liste faite seulement d’options à coche est annoncée comme un choix unique, nommé par son titre (#538).
-  const options = [lignes].flat().filter(Boolean);
-  const choix = options.length > 0 && options.every((l) => l.getAttribute?.('role') === 'radio');
-  const liste = el('div', { classe: 'ios-liste', role: choix ? 'radiogroup' : null, 'aria-label': choix && titre ? titre : null }, lignes);
-  if (choix) clavierChoix(liste, options);
-  return el('section', { classe: 'ios-groupe' + (panneau ? ' bloc' : '') },
-    titre ? el('h3', { classe: 'ios-titre-groupe', texte: titre }) : null, liste, description);
+  // Options à coche (#538) : toujours dans un radiogroup nommé. Si toute la liste est faite d’options, c’est la liste elle-même ;
+  // si elle mêle options et autres lignes (une action « Nouvelle catégorie… », un interrupteur…), chaque suite d’options
+  // consécutives est enveloppée dans son propre radiogroup et les autres lignes restent dehors (#563).
+  const elements = [lignes].flat().filter(Boolean);
+  const estOption = (l) => l.getAttribute?.('role') === 'radio';
+  const toutes = elements.length > 0 && elements.every(estOption);
+  const nom = nomChoix || null;
+  if (toutes) {
+    const liste = el('div', { classe: 'ios-liste', role: 'radiogroup', 'aria-label': nom }, elements);
+    clavierChoix(liste, elements);
+    return section(liste);
+  }
+  const enfants = [];
+  for (const l of elements) {
+    const precedent = enfants.at(-1);
+    if (!estOption(l)) enfants.push(l);
+    else if (precedent?.classList?.contains('ios-choix-options')) precedent.append(l);
+    else enfants.push(el('div', { classe: 'ios-choix-options', role: 'radiogroup', 'aria-label': nom }, l));
+  }
+  for (const g of enfants) if (g.classList?.contains('ios-choix-options')) clavierChoix(g, [...g.children]);
+  return section(el('div', { classe: 'ios-liste' }, enfants));
+  function section(liste) {
+    return el('section', { classe: 'ios-groupe' + (panneau ? ' bloc' : '') },
+      titre ? el('h3', { classe: 'ios-titre-groupe', texte: titre }) : null, liste, description);
+  }
 }
 
 // Groupe d’options au clavier (motif « radio group ») : un seul arrêt de tabulation (l’option choisie),

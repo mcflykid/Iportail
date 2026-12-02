@@ -241,8 +241,8 @@ export function gestionActualites({ ouvrirAjout = false, enteteSuivi, surModific
   function pageCategories(lire, choisir) {
     const choix = (nom, valeur) => {
       const courant = lire() === valeur;
+      // Option du radiogroup « Catégories » (role="radio", aria-checked posés par rangee) : pas d’aria-pressed sur un radio (#563).
       const ligne = rangee({ titre: nom, coche: courant, onclick: () => choisir(valeur, ligne, erreur) });
-      ligne.setAttribute('aria-pressed', String(courant));
       return ligne;
     };
     const erreur = erreurGroupe();

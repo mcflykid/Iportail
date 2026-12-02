@@ -132,6 +132,10 @@ try {
     });
     try {
       const page = await contexte.newPage();
+      // La feuille « Depuis votre dernière visite » (journal, #532) peut s’ouvrir après la connexion, par-dessus le portail :
+      // la recette la referme dès qu’elle gêne une action (elle n’est pas l’objet de cette recette).
+      await page.addLocatorHandler(page.locator('dialog.nouveautes-feuille[open]'),
+        (feuille) => feuille.getByRole('button', { name: 'J’ai vu' }).click());
       const erreurs = [];
       page.on('pageerror', (erreur) => erreurs.push(erreur.message));
       if (sansPort) await page.route(origine + '/**', repondreSansPort);
@@ -352,7 +356,12 @@ try {
       await expect(statut).toHaveText('Enregistré.');
       const categorie = gestionApp.getByRole('button', { name: /^Catégorie/ });
       await categorie.click();
-      await gestionApp.getByRole('button', { name: 'Nature' }).click();
+      // #563 : les catégories forment un radiogroup nommé ; « Nouvelle catégorie… » reste un bouton hors du groupe ; pas d’aria-pressed.
+      const categories = gestionApp.getByRole('radiogroup', { name: 'Catégories' });
+      await expect(categories.locator('[role="radio"][aria-checked="true"]')).toHaveCount(1);
+      assert.equal(await categories.getByRole('button', { name: 'Nouvelle catégorie…' }).count(), 0, 'action hors du radiogroup');
+      assert.equal(await gestionApp.locator('[role="radio"][aria-pressed]').count(), 0, 'pas d’aria-pressed sur un radio');
+      await categories.getByRole('radio', { name: 'Nature' }).click();
       await expect(categorie).toBeFocused();
       assert.equal(relire().reglages().sources.find((s) => s.titre === 'Journal de recette').categorie, 'Nature');
       await categorie.click();
