@@ -7,7 +7,7 @@ import re
 from ace_telemetry import ace2_pro_telemetry
 from alertes_thermiques import AlertesThermiques
 from apercu_impression import url_apercu
-from consignes import limites_impression, limites_repos
+from consignes import limites_impression, limites_repos, limites_ventilation
 from etat_impression import PHASES_ACTIVES, TERMINAUX, EtatImpression
 from fiches_filament import SKU, rapprochement
 from thermique import TemperaturesRecentes
@@ -142,6 +142,7 @@ class Releves:
         self.chronologie_impression = []
         self.apercu_impression = None
         self.limites_chauffe = {"repos": {}, "impression": {}}
+        self.projet_consignes = {}
 
     def noter(self, releve, source, instant, **mesures):
         for cle, valeur in mesures.items():
@@ -296,6 +297,11 @@ class Releves:
             self.noter(box["mesures"], source, instant, emplacements=len(box["emplacements"]))
         self.inventaire = "ace_identifie"
 
+    def limites_ventilation(self):
+        declares = {champ for mesure, champ in VENTILATEURS.items() if self.machine.get(mesure)}
+        return {"repos": limites_ventilation(None, declares),
+                "impression": limites_ventilation(self.projet_consignes, declares)}
+
     def cloud(self, entree, details):
         instant = self.horloge()
         etat = chiffre(details.get("device_status", entree.get("device_status")))
@@ -315,6 +321,7 @@ class Releves:
                                           chiffre(projet.get("print_status")), instant)
         source = "cloud_http" if details else "cloud_catalogue"
         self.limites_chauffe = {"repos": limites_repos(details), "impression": limites_impression(projet)}
+        self.projet_consignes = projet
         self.noter(self.machine, source, instant, statut=phase)
         if phase is not None or (details and statut is None):
             self.alertes_thermiques.contexte(phase, self.etat_impression.projet)
@@ -415,6 +422,8 @@ class Releves:
         return {
             "machine": machine,
             "limites_chauffe": self.limites_chauffe,
+            # Calculées à la lecture : un ventilateur devient réglable dès son premier relevé.
+            "limites_ventilation": self.limites_ventilation(),
             "temperatures_recentes": self.thermique.points(self.horloge()),
             "alertes_thermiques": self.alertes_thermiques.public(self.horloge()),
             "chronologie_impression": list(self.chronologie_impression),

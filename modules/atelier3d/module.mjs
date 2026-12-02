@@ -8,7 +8,7 @@ import { setTimeout as attendre } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { pipeline } from 'node:stream/promises';
 import { repondreJson, repondreErreur, lireJson } from '../../server/securite.js';
-import { ACTIONS_CHAUFFE, ACTIONS_FILAMENT, ACTIONS_REGLAGE_ACE, choixBobineAdmis, consigneAdmise,
+import { ACTIONS_CONSIGNE, ACTIONS_FILAMENT, ACTIONS_REGLAGE_ACE, choixBobineAdmis, consigneAdmise,
   ControleCommandes, emplacementAdmis, LANCEMENTS, SAISIES } from './commandes.mjs';
 import { SDK_AGORA, servirCameraAgora, VISIONNEUSE_AGORA } from './camera-agora.mjs';
 import { decrireReleve, FRAICHEUR_S } from './qualite.mjs';
@@ -64,7 +64,7 @@ const PREPARATIONS = new Map([
   ['commandes/reprise/preparer', 'reprise'],
   ['commandes/arreter/preparer', 'arreter'],
   ...[...LANCEMENTS].map(action => ['commandes/' + action + '/preparer', action]),
-  ...[...ACTIONS_REGLAGE_ACE, ...ACTIONS_FILAMENT, ...ACTIONS_CHAUFFE].map(action => ['commandes/' + action + '/preparer', action]),
+  ...[...ACTIONS_REGLAGE_ACE, ...ACTIONS_FILAMENT, ...ACTIONS_CONSIGNE].map(action => ['commandes/' + action + '/preparer', action]),
 ]);
 const ECRITURES = new Set(['compte', 'reconnexion', 'imprimante', 'certificats', 'filaments/modifier', ENVOYER,
   PREPARER_SUPPRESSION_IMPRIMANTE, CONFIRMER_SUPPRESSION_IMPRIMANTE, ...ACTIONS_CAMERA, ...GESTION_FICHIERS.keys(), 'commandes/confirmer',
@@ -366,8 +366,8 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
       if (ACTIONS_REGLAGE_ACE.has(action)) return appelerCommande('/pilotage/prevol-reglage-ace',
         { action, ...(action === 'modifier-bobine' && { choix: reference }) });
       if (ACTIONS_FILAMENT.has(action)) return appelerCommande('/pilotage/prevol-filament', { action, choix: reference ?? null });
-      if (ACTIONS_CHAUFFE.has(action)) {
-        return appelerCommande('/pilotage/prevol-consigne', { cible: reference.cible, valeur: reference.valeur });
+      if (ACTIONS_CONSIGNE.has(action)) {
+        return appelerCommande('/pilotage/prevol-consigne', { action, cible: reference.cible, valeur: reference.valeur });
       }
       return appelerCommande('/pilotage/etat', { action });
     },
@@ -378,7 +378,7 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
       else if (LANCEMENTS.has(ordre.action)) chemin = '/pilotage/lancement-source';
       if (ACTIONS_REGLAGE_ACE.has(ordre.action)) chemin = '/pilotage/reglage-ace';
       if (ACTIONS_FILAMENT.has(ordre.action)) chemin = '/pilotage/filament';
-      if (ACTIONS_CHAUFFE.has(ordre.action)) chemin = '/pilotage/consigne';
+      if (ACTIONS_CONSIGNE.has(ordre.action)) chemin = '/pilotage/consigne';
       return (await appelerCommande(chemin, ordre)).resultat;
     },
   });
@@ -552,12 +552,13 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
           }
           return repondreJson(res, 200, await commandes.preparer('charger', sessionId, corps.emplacement), cache);
         }
-        if (action === 'commandes/chauffer/preparer') {
+        if (ACTIONS_CONSIGNE.has(PREPARATIONS.get(action))) {
+          const consigne = PREPARATIONS.get(action);
           const corps = await lireJson(req, 128);
-          if (!corps || Object.keys(corps).length !== 1 || !consigneAdmise(corps.reference)) {
+          if (!corps || Object.keys(corps).length !== 1 || !consigneAdmise(consigne, corps.reference)) {
             return repondreErreur(res, 400);
           }
-          return repondreJson(res, 200, await commandes.preparer('chauffer', sessionId, corps.reference), cache);
+          return repondreJson(res, 200, await commandes.preparer(consigne, sessionId, corps.reference), cache);
         }
         if (req.headers['transfer-encoding'] || Number(req.headers['content-length'] || 0) !== 0) {
           return repondreErreur(res, 400);

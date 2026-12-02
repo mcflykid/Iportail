@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { CIBLES_CHAUFFE, consignePossible, limiteChauffe, modeChauffe, valeurChauffe } from '../portail/chauffe.js';
+import { ACTION_VENTILATION, CIBLES_CHAUFFE, consignePossible, limiteChauffe, limiteConsigne, modeChauffe, valeurChauffe }
+  from '../portail/consignes.js';
 
 const imprimante = 'a'.repeat(32);
 
@@ -83,4 +84,19 @@ test('un relevé absent ne fait jamais échouer la décision', () => {
   assert.equal(modeChauffe({}), null);
   assert.equal(limiteChauffe(null, 'buse'), null);
   assert.equal(consignePossible({}, 'buse', 220), false);
+});
+
+test('la ventilation ne propose que les ventilateurs déclarés, dans leurs bornes', () => {
+  const resultat = { ...etat(), limites_ventilation: { repos: { fan_speed_pct: [0, 100] },
+    impression: { fan_speed_pct: [20, 80] } } };
+  assert.deepEqual(limiteConsigne(resultat, ACTION_VENTILATION, 'piece'), [0, 100]);
+  assert.equal(limiteConsigne(resultat, ACTION_VENTILATION, 'caisson'), null);
+  assert.equal(limiteConsigne(resultat, ACTION_VENTILATION, 'buse'), null);
+  assert.equal(consignePossible(resultat, 'piece', 100, ACTION_VENTILATION), true);
+  assert.equal(consignePossible(resultat, 'piece', 101, ACTION_VENTILATION), false);
+  // Une cible de chauffe ne lit jamais les bornes de ventilation, et inversement.
+  assert.equal(consignePossible(resultat, 'piece', 40), false);
+  const impression = { ...resultat, machine: { statut: { valeur: 'en_cours', fraicheur: 'fraiche' } } };
+  assert.equal(consignePossible(impression, 'piece', 10, ACTION_VENTILATION), false);
+  assert.equal(consignePossible(impression, 'piece', 20, ACTION_VENTILATION), true);
 });

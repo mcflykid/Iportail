@@ -48,7 +48,8 @@ from anycubic_cloud_api.models.auth import AnycubicAuthMode
 from apercu_impression import telecharger_apercu, url_apercu
 from archives_thermiques import ArchivesThermiques
 from camera_agora import CameraAgora
-from consignes import CIBLES, analyser, entier as entier_consigne, limites_impression, limites_repos, mode_detail
+from consignes import (ACTION_FAMILLE, CIBLES, analyser, entier as entier_consigne, famille, limites_impression, limites_repos,
+                       limites_ventilation, mode_detail)
 from consultation_fichiers import LIMITE_OCTETS, origine_stockage, ouvrir_telechargement, url_telechargement
 from emplacement_ace import prevol_emplacement, profil_admis
 from entretien import CarnetEntretien, CarnetModifie, cumuls_entretien, fibre_chargee
@@ -75,7 +76,7 @@ from pilotage import (FICHIERS_DOSSIER_CLOUD, PHASES_PILOTABLES, identifiant, li
                       transmettre_lancement_stockage, transmettre_relais, transmettre_sechage,
                       transmettre_stockage_imprimante)
 from prevol_machine import verifier_machine_au_repos
-from releves import MODELES_KOBRA, Releves, date, chiffre, objet
+from releves import MODELES_KOBRA, VENTILATEURS, Releves, date, chiffre, objet
 from relais_ace import ETATS_AVANT_RELAIS, prevol_relais
 from sechage_ace import ETATS_AVANT_SECHAGE, prevol_sechage
 from tendances import PERIODES, lire_jours
@@ -671,6 +672,10 @@ class Suivi:
             return (True, self.releves.tache)
         return None
 
+    def ventilateurs_declares(self):
+        """Champs des ventilateurs que la machine a déjà relevés : on ne vise jamais un canal absent."""
+        return {champ for mesure, champ in VENTILATEURS.items() if self.releves.machine.get(mesure)}
+
     async def lire_consigne(self, cible, valeur):
         disponible = self.consigne_disponible()
         if disponible is None or cible not in CIBLES or entier_consigne(valeur) is None:
@@ -684,8 +689,9 @@ class Suivi:
         # lancée depuis la machine entre-temps ne passe ni pour un repos ni pour l’ancienne tâche.
         if mode_detail(detail) != (("repos", None) if tache is None else ("impression", tache)):
             raise ValueError("État modifié")
-        limites = (limites_impression(objet(detail.get("project"))) if tache is not None
-                   else limites_repos(detail))
+        projet = objet(detail.get("project")) if tache is not None else None
+        limites = {**(limites_impression(projet) if projet is not None else limites_repos(detail)),
+                   **limites_ventilation(projet, self.ventilateurs_declares())}
         verdict = analyser(cible, valeur, limites)
         if verdict != "valide":
             return {"etat": verdict}
@@ -709,7 +715,8 @@ class Suivi:
             champs = {"action", "imprimante", "cible", "valeur", "tache", "preuve", "expireA"}
             if (set(ordre) != champs or ordre["imprimante"] != self.selection
                     or type(expire) is not int or not 0 < expire - time.time() * 1000 <= 60_000
-                    or cible not in CIBLES or entier_consigne(valeur) is None):
+                    or cible not in CIBLES or entier_consigne(valeur) is None
+                    or ordre["action"] != ACTION_FAMILLE[famille(cible)]):
                 return "rejetee"
             disponible = self.consigne_disponible()
             if disponible is None or disponible[1] != ordre["tache"]:
@@ -1976,7 +1983,8 @@ async def application():
 
         async def prevol_consigne(req):
             corps = objet(await req.json())
-            if (set(corps) != {"cible", "valeur"} or corps["cible"] not in CIBLES
+            if (set(corps) != {"action", "cible", "valeur"} or corps["cible"] not in CIBLES
+                    or corps["action"] != ACTION_FAMILLE[famille(corps["cible"])]
                     or entier_consigne(corps["valeur"]) is None):
                 raise web.HTTPBadRequest()
             return web.json_response(await suivi.preparer_consigne(corps["cible"], corps["valeur"]))

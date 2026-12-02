@@ -1,6 +1,7 @@
 import unittest
 
-from consignes import (analyser, enveloppe_impression, enveloppe_repos, limites_impression, limites_repos)
+from consignes import (analyser, enveloppe_impression, enveloppe_repos, famille, limites_impression, limites_repos,
+                       limites_ventilation)
 
 
 class Consignes(unittest.TestCase):
@@ -51,3 +52,28 @@ class Consignes(unittest.TestCase):
         ):
             with self.subTest(arguments=arguments), self.assertRaises(ValueError):
                 enveloppe(*arguments)
+
+    def test_ventilation_vise_les_seuls_ventilateurs_declares(self):
+        self.assertEqual(famille("buse"), "chauffe")
+        self.assertEqual(famille("caisson"), "ventilation")
+        self.assertIsNone(famille("autre"))
+        # Au repos : échelle 0–100 du client Slicer, seulement pour un ventilateur relevé par la machine.
+        self.assertEqual(limites_ventilation(None, {"fan_speed_pct"}), {"fan_speed_pct": [0, 100]})
+        self.assertEqual(limites_ventilation(None, set()), {})
+        # En impression : paire annoncée par le projet, sinon 0–100 ; une paire invalide n’élargit rien.
+        projet = {"fan_limit": [20, 80], "aux_fan_limit": [0, 101], "box_fan_limit": "0-100"}
+        self.assertEqual(limites_ventilation(projet, {"fan_speed_pct", "aux_fan_speed_pct", "box_fan_level"}),
+                         {"fan_speed_pct": [20, 80], "aux_fan_speed_pct": [0, 100], "box_fan_level": [0, 100]})
+        limites = limites_ventilation(projet, {"fan_speed_pct"})
+        self.assertEqual(analyser("piece", 20, limites), "valide")
+        self.assertEqual(analyser("piece", 81, limites), "rejet")
+        self.assertEqual(analyser("caisson", 50, limites), "inconnu")
+
+    def test_enveloppes_de_ventilation(self):
+        self.assertEqual(enveloppe_repos(12, "piece", 40),
+                         {"order_id": "1221", "printer_id": 12, "data": {"fan_speed_pct": 40}})
+        self.assertEqual(enveloppe_impression(12, 34, "caisson", 0),
+                         {"order_id": 6, "printer_id": 12, "project_id": 34, "data": {"settings": {"box_fan_level": 0}}})
+        with self.assertRaises(ValueError):
+            enveloppe_repos(12, "auxiliaire", 1.5)
+

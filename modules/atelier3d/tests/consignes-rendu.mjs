@@ -1,4 +1,4 @@
-// Recette locale de la chauffe (#213). PLAYWRIGHT_MODULE pointe vers une installation Playwright, MOTEUR=webkit
+// Recette locale des consignes : chauffe (#213) et ventilation (#214). PLAYWRIGHT_MODULE pointe vers une installation Playwright, MOTEUR=webkit
 // pour Safari. Le portail réel sert l’interface ; les réponses de l’Atelier sont fictives et aucun ordre n’est émis.
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
@@ -8,7 +8,7 @@ import { creerApplication } from '../../../test/serveur-fixture.mjs';
 import { exigerNavigateur } from '../../../outils/navigateur.mjs';
 
 // Sans navigateur, la recette échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77).
-const { playwright: { chromium, webkit } } = await exigerNavigateur('Chauffe de l’Atelier', { playwright: true });
+const { playwright: { chromium, webkit } } = await exigerNavigateur('Consignes de l’Atelier', { playwright: true });
 const navigateur = await (process.env.MOTEUR === 'webkit' ? webkit : chromium).launch();
 const dossierDonnees = await mkdtemp(join(tmpdir(), 'atelier3d-chauffe-'));
 const app = creerApplication({ dossierDonnees, role: 'tout', env: { DEV: '1' }, journal() {} });
@@ -55,9 +55,11 @@ try {
           if (requete.method() === 'GET' && action === 'etat') return route.fulfill({ json: {
             etat: 'disponible', commandes_actives: commandesActives, imprimante: id,
             imprimantes: [{ id, nom: 'Kobra S1 fictive' }], version: '0.2.33', ace: { boitiers: [] },
-            machine: { statut: mesure('au_repos'), buse_c: mesure(24), plateau_c: mesure(22) },
+            machine: { statut: mesure('au_repos'), buse_c: mesure(24), plateau_c: mesure(22), ventilateur_piece_pct: mesure(0) },
             // Seule la buse annonce ses bornes : le plateau reste « limite inconnue », sans valeur inventée.
             limites_chauffe: { repos: { target_nozzle_temp: [0, 260] }, impression: {} },
+            // Seul le ventilateur de pièce est relevé : les deux autres ne sont pas proposés.
+            limites_ventilation: { repos: { fan_speed_pct: [0, 100] }, impression: {} },
           } });
           if (requete.method() === 'GET') return route.fulfill({ json: action === 'commandes/journal' ? { journal: [] } : {} });
           assert.equal(requete.headers()['x-csrf'], csrf);
@@ -70,8 +72,13 @@ try {
             if (retard) await retard;
             return route.fulfill({ json: { jeton: 'd'.repeat(32), imprimante: id } });
           }
+          if (action === 'commandes/ventiler/preparer') {
+            assert.deepEqual(corps, { reference: { cible: 'piece', valeur: 40 } });
+            return route.fulfill({ json: { jeton: 'e'.repeat(32), imprimante: id } });
+          }
           if (action === 'commandes/confirmer') {
-            assert.deepEqual(corps, { jeton: 'd'.repeat(32), saisie: 'CHAUFFER' });
+            if (corps.jeton === 'e'.repeat(32)) assert.deepEqual(corps, { jeton: 'e'.repeat(32), saisie: 'VENTILER' });
+            else assert.deepEqual(corps, { jeton: 'd'.repeat(32), saisie: 'CHAUFFER' });
             return route.fulfill({ json: { resultat: 'acceptee' } });
           }
           return route.fulfill({ status: 403, json: { ok: false } });
@@ -92,7 +99,9 @@ try {
         assert.equal(await chauffe.getAttribute('title'), 'Chauffe de la buse et du plateau');
         const [l, h] = await chauffe.evaluate(n => [n.offsetWidth, n.offsetHeight]);
         assert.ok(l >= 44 && h >= 44, `bouton Chauffe de 44 px au moins : ${l} × ${h}`);
-        assert.equal(await carte.locator('.atelier3d-reglages-machine').evaluate(n =>
+        const reglages = carte.locator('.atelier3d-reglages-machine');
+        assert.deepEqual(await reglages.locator('button').allTextContents(), ['Chauffe', 'Ventilation']);
+        assert.equal(await reglages.evaluate(n =>
           new Set([...n.children].map(b => Math.round(b.getBoundingClientRect().y))).size), 1, 'une seule ligne de réglages');
 
         await chauffe.click();
@@ -165,10 +174,35 @@ try {
         assert.equal(await page.getByRole('dialog', { name: 'Préchauffer ?' }).count(), 0, 'pas de confirmation après la fermeture');
         assert.equal(await page.locator('dialog[open]').count(), 1, 'seule la fenêtre de l’Atelier reste ouverte');
 
-        // Interrupteur serveur coupé : aucun bouton de chauffe.
+
+        // Ventilation : seul le ventilateur relevé est proposé, saisie VENTILER.
+        const ventilation = carte.getByRole('button', { name: 'Ventilation de la pièce, auxiliaire et du caisson', exact: true });
+        const [lv, hv] = await ventilation.evaluate(n => [n.offsetWidth, n.offsetHeight]);
+        assert.ok(lv >= 44 && hv >= 44, `bouton Ventilation de 44 px au moins : ${lv} × ${hv}`);
+        await ventilation.click();
+        const feuilleVentilation = page.getByRole('dialog', { name: 'Ventilation', exact: true });
+        await feuilleVentilation.waitFor();
+        assert.deepEqual(await feuilleVentilation.locator('label:visible').allTextContents(), ['Ventilateur de pièce (%)']);
+        const piece = feuilleVentilation.getByLabel('Ventilateur de pièce (%)');
+        const reglerPiece = feuilleVentilation.getByRole('button', { name: 'Régler le ventilateur de pièce', exact: true });
+        await piece.fill('101');
+        assert.equal(await reglerPiece.isDisabled(), true, 'au-delà de 100 %');
+        await piece.fill('40');
+        await reglerPiece.click();
+        const confirmationVentilation = page.getByRole('dialog', { name: 'Régler la ventilation ?' });
+        await confirmationVentilation.getByText('Kobra S1 fictive · Ventilateur de pièce · 40 % au repos', { exact: true }).waitFor();
+        await confirmationVentilation.getByLabel(/Saisissez « VENTILER »/).fill('VENTILER');
+        await confirmationVentilation.getByRole('button', { name: 'Régler la ventilation', exact: true }).click();
+        await feuilleVentilation.getByText('Demande de ventilation reçue par Anycubic.', { exact: true }).waitFor();
+        assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, 2);
+        await feuilleVentilation.getByRole('button', { name: 'Terminé', exact: true }).click();
+        assert.equal(await ventilation.evaluate(n => n === document.activeElement), true, 'Terminé rend le focus à Ventilation');
+
+        // Interrupteur serveur coupé : aucun bouton de réglage.
         commandesActives = false;
         await page.locator('.atelier3d-entete').getByRole('button', { name: 'Actualiser', exact: true }).click();
         await chauffe.waitFor({ state: 'hidden' });
+        await ventilation.waitFor({ state: 'hidden' });
         assert.deepEqual(sorties, []);
         console.log(`${process.env.MOTEUR ?? 'chromium'} ${width} × ${height} ${colorScheme} · OK`);
       } finally { await contexte.close(); }
