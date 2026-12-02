@@ -1,0 +1,153 @@
+// Recette navigateur de l’app Notifications (Chromium, données fictives) : iPad, bureau et téléphone, clair et sombre.
+// Filtres et détail tiennent sur l’écran (seule la liste défile), piles et sécurité, parcours compact.
+// Captures : seulement si NOTIFICATIONS_CAPTURES désigne un dossier hors du dépôt.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { DatabaseSync } from 'node:sqlite';
+import { setTimeout as pause } from 'node:timers/promises';
+import { creerApplication } from '../../../test/serveur-fixture.mjs';
+import { creerCentreNotifications } from '../../../server/supervision/centre-notifications.js';
+import { ouvrirChromium, trouverChromium } from '../../../outils/banc/chromium.mjs';
+
+const chromium = await trouverChromium();
+const MINUTE = 60_000, HEURE = 60 * MINUTE;
+
+function semer(dossier, maintenant) {
+  const db = new DatabaseSync(join(dossier, 'supervision.sqlite'));
+  try {
+    const depot = creerCentreNotifications(db);
+    const ajouter = (type, gravite, decalage, extra = {}) => depot.ajouter({ type, variante: 'incident', gravite, date: maintenant - decalage, banniere: false, ...extra });
+    ajouter('refus', 'avertissement', 8 * MINUTE, { discord: 'nexus' });
+    ajouter('synology', 'avertissement', 28 * MINUTE, { discord: 'pause' });
+    ajouter('synology', 'avertissement', 50 * MINUTE, { discord: 'nexus' });
+    for (const [i, gravite] of ['info', 'critique', 'info', 'avertissement'].entries()) ajouter('conteneurs', gravite, (44 + i * 90) * MINUTE, { discord: 'nexus-logs' });
+    ajouter('vpn', 'info', 4 * HEURE, { variante: 'retabli', discord: 'nexus-logs' });
+    ajouter('vigilance', 'avertissement', 8 * HEURE, { discord: 'nexus' });
+    ajouter('memoire', 'avertissement', 9 * HEURE, { masquee: true, discord: 'aucun' });
+    ajouter('connexion', 'info', 26 * HEURE, { discord: 'nexus-logs' });
+    ajouter('bilan21', 'info', 27 * HEURE, { variante: 'information', discord: 'nexus-logs' });
+    ajouter('camera', 'avertissement', 28 * HEURE, { discord: 'nexus' });
+    ajouter('freebox', 'info', 34 * HEURE, { variante: 'retabli', discord: 'silence' });
+    ajouter('temperature', 'critique', 59 * HEURE, { discord: 'nexus' });
+    db.exec('CREATE TABLE IF NOT EXISTS pauses_notifications (source TEXT PRIMARY KEY, jusqua INTEGER NOT NULL) STRICT');
+    db.prepare('INSERT OR REPLACE INTO pauses_notifications VALUES (?, ?)').run('stockage', maintenant + 2 * HEURE);
+  } finally { db.close(); }
+}
+
+test('l’app Notifications tient sur un écran en tablette et bureau, et se parcourt en compact', { skip: !chromium, timeout: 120_000 }, async (t) => {
+  const dossier = await mkdtemp(join(tmpdir(), 'notifications-rendu-'));
+  semer(dossier, Date.now());
+  const app = creerApplication({ dossierDonnees: dossier, role: 'prive', env: { SUPERVISION_ACTIVE: '0' }, journal() {} });
+  let navigateur;
+  await new Promise((ok) => app.admin.listen(0, '127.0.0.1', ok));
+  t.after(async () => {
+    await navigateur?.fermer();
+    await app.arreterModules?.();
+    await new Promise((ok) => { app.admin.close(ok); app.admin.closeAllConnections(); });
+    await rm(dossier, { recursive: true, force: true });
+  });
+  const origine = 'http://127.0.0.1:' + app.admin.address().port;
+  navigateur = await ouvrirChromium(chromium, join(dossier, 'chromium'), origine);
+  const { appeler, evaluer } = navigateur;
+  const session = app.auth.creerSession();
+  await appeler('Network.setCookie', { name: app.auth.nomCookie, value: session.jeton, url: origine, httpOnly: true });
+  const attendre = async (expression, quoi) => {
+    for (let i = 0; i < 150; i++) { if (await evaluer(expression)) return; await pause(40); }
+    assert.fail('absent : ' + quoi);
+  };
+  const captures = process.env.NOTIFICATIONS_CAPTURES;
+  if (captures) await mkdir(captures, { recursive: true });
+  const capturer = async (nom) => {
+    if (!captures) return;
+    const { data } = await appeler('Page.captureScreenshot', { format: 'png' });
+    await writeFile(join(captures, nom + '.png'), Buffer.from(data, 'base64'));
+  };
+  const ouvrir = async (width, height, theme) => {
+    await appeler('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: width <= 760 ? 2 : 1, mobile: width <= 760 });
+    await appeler('Page.navigate', { url: origine + '/' });
+    await attendre("document.readyState === 'complete' && document.body?.classList.contains('pret') && document.body.classList.contains('session-ouverte')", 'portail prêt');
+    await evaluer(`document.body.classList.toggle('sombre', ${theme === 'sombre'})`);
+    await evaluer("dispatchEvent(new CustomEvent('ouvrir-app-systeme', { detail: { id: 'notifications' } }))");
+    await attendre("document.querySelectorAll('.notifications-fenetre[open] .notif-carte').length > 0", 'historique');
+    await pause(300);
+  };
+  const mesurer = () => evaluer(`(() => {
+    const d = document.querySelector('.notifications-fenetre[open]');
+    const depasse = (s) => { const n = d.querySelector(s); return n && getComputedStyle(n).display !== 'none' ? n.scrollHeight - n.clientHeight : 0; };
+    const cartes = [...d.querySelectorAll('.notif-carte')];
+    // Contraste du texte ou du pictogramme posé sur une teinte d’état (pastilles de compte, tuiles).
+    const rgb = (c) => { const x = document.createElement('canvas').getContext('2d'); x.fillStyle = c; x.fillRect(0, 0, 1, 1); return [...x.getImageData(0, 0, 1, 1).data].slice(0, 3); };
+    const lum = (c) => rgb(c).map((v) => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }).reduce((t, v, i) => t + v * [.2126, .7152, .0722][i], 0);
+    const ratio = (a, f) => { const [x, y] = [lum(a), lum(f)].sort((m, n) => n - m); return (x + .05) / (y + .05); };
+    const contrastes = [...d.querySelectorAll('.notif-badge, .notif-tuile')].map((n) => ratio(getComputedStyle(n).color, getComputedStyle(n).backgroundColor));
+    return { contraste: Math.min(...contrastes), laterale: depasse('.notif-laterale'), detail: depasse('.notif-detail'), fenetre: d.scrollHeight - d.clientHeight,
+      cartes: cartes.length, piles: cartes.filter((c) => c.hasAttribute('data-pile')).length,
+      securite: cartes.filter((c) => c.hasAttribute('data-securite')).length, verrous: d.querySelectorAll('.notif-carte .notif-verrou').length,
+      jours: [...d.querySelectorAll('.notif-jour > h2 > span')].map((s) => s.textContent),
+      bandeau: d.querySelector('.notif-bandeau')?.textContent ?? '', masquees: d.querySelectorAll('.notif-carte[data-masquee]').length,
+      coupes: [...d.querySelectorAll('.notif-ligne-libelle, .notif-segmente button')].filter((n) => n.scrollWidth > n.clientWidth + 1).map((n) => n.textContent),
+      cibles: [...d.querySelectorAll('button')].filter((b) => b.offsetParent && b.getBoundingClientRect().height < 27).map((b) => b.className) };
+  })()`);
+
+  for (const [width, height, nom] of [[1180, 820, 'ipad-paysage'], [1366, 1024, 'ipad13-paysage'], [1440, 900, 'bureau']]) {
+    for (const theme of ['clair', 'sombre']) {
+      await ouvrir(width, height, theme);
+      const m = await mesurer();
+      const ou = `${nom} ${theme}`;
+      assert.ok(m.laterale <= 1, `${ou} : filtres sur un écran (${m.laterale} px de trop)`);
+      assert.ok(m.detail <= 1, `${ou} : détail sur un écran (${m.detail} px de trop)`);
+      assert.ok(m.fenetre <= 1, `${ou} : la fenêtre ne défile pas`);
+      assert.deepEqual(m.coupes, [], `${ou} : libellés entiers`);
+      assert.ok(m.contraste >= 4.5, `${ou} : contraste des pastilles et tuiles (${m.contraste.toFixed(2)})`);
+      assert.deepEqual(m.cibles, [], `${ou} : cibles tactiles`);
+      assert.ok(m.piles >= 2, `${ou} : piles de notifications répétées (${m.piles})`);
+      assert.equal(m.securite, m.verrous, `${ou} : chaque alerte de sécurité porte son cadenas`);
+      assert.deepEqual(m.jours.slice(0, 2), ['Aujourd’hui', 'Hier']);
+      assert.match(m.bandeau, /Stockage jusqu’à \d\d:\d\d/);
+      assert.equal(m.masquees, 1, `${ou} : l’entrée coupée reste visible, marquée`);
+      await capturer(`${nom}-${theme}`);
+    }
+  }
+
+  // Sécurité : ni « Effacer » ni pause ; une source ordinaire : Effacer et durées de pause.
+  await ouvrir(1180, 820, 'clair');
+  await evaluer("document.querySelector('.notif-carte[data-securite]').click()");
+  await pause(200);
+  assert.equal(await evaluer("!!document.querySelector('.notif-detail [data-focus=\"effacer\"]')"), false);
+  assert.equal(await evaluer("document.querySelectorAll('.notif-detail [data-focus^=\"pause-\"]').length"), 0);
+  await evaluer("[...document.querySelectorAll('.notif-carte')].find((c) => c.getAttribute('aria-label').includes('Conteneurs')).click()");
+  await pause(200);
+  assert.equal(await evaluer("document.querySelectorAll('.notif-detail [data-focus^=\"pause-\"]').length"), 4);
+  assert.equal(await evaluer("document.activeElement?.dataset.focus?.startsWith('pile-')"), true, 'le focus reste sur la carte choisie');
+  // Filtre « Sécurité » : seules les alertes de sécurité restent.
+  await evaluer("document.querySelector('[data-focus=\"affichage-securite\"]').click()");
+  await pause(150);
+  assert.equal(await evaluer("[...document.querySelectorAll('.notif-carte')].every((c) => c.hasAttribute('data-securite'))"), true);
+  assert.equal(await evaluer("document.activeElement?.dataset.focus"), 'affichage-securite', 'le focus revient sur le filtre');
+
+  // Recherche : la saisie garde le focus et filtre la liste.
+  await evaluer("document.querySelector('[data-focus=\"affichage-toutes\"]').click()");
+  await evaluer("(() => { const r = document.querySelector('.notif-recherche'); r.focus(); r.value = 'vpn'; r.dispatchEvent(new Event('input')); })()");
+  await pause(150);
+  assert.equal(await evaluer("document.activeElement?.classList.contains('notif-recherche')"), true, 'la recherche garde le focus');
+  assert.equal(await evaluer("document.querySelectorAll('.notif-carte').length"), 1);
+
+  // Compact : liste, puis détail avec retour nommé, puis retour à la liste.
+  for (const theme of ['clair', 'sombre']) {
+    await ouvrir(390, 844, theme);
+    assert.equal(await evaluer("getComputedStyle(document.querySelector('.notif-detail')).display"), 'none');
+    await capturer(`telephone-liste-${theme}`);
+    await evaluer("document.querySelector('.notif-carte[data-pile]').click()");
+    await pause(200);
+    assert.equal(await evaluer("getComputedStyle(document.querySelector('.notif-liste')).display"), 'none');
+    assert.equal(await evaluer("document.activeElement?.dataset.focus"), 'retour');
+    await capturer(`telephone-detail-${theme}`);
+    await evaluer("document.querySelector('.notif-retour').click()");
+    await pause(200);
+    assert.notEqual(await evaluer("getComputedStyle(document.querySelector('.notif-liste')).display"), 'none');
+  }
+  assert.deepEqual([...navigateur.erreurs], [], 'aucune erreur dans la console');
+});

@@ -563,7 +563,7 @@ export function creerCentreNotifications(db) {
         const entree = convertir(ligne);
         if (!entree) return [];
         const source = SOURCE_PAR_TYPE[ligne.type];
-        return [{ ...entree, source, securite: source === 'securite', masquee: ligne.masquee === 1,
+        return [{ ...entree, source, nomSource: SOURCES_NOTIFICATIONS[source].nom, securite: source === 'securite', masquee: ligne.masquee === 1,
           discord: sortDiscordValide(ligne.discord) }];
       });
     },
