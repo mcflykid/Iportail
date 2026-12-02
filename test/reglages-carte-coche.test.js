@@ -33,7 +33,7 @@ test('une liste à coche annonce l’option choisie et suit le choix (#538)', { 
   const temoin = await temoinReglages();
   const { evaluer, ouvrir, attendre } = temoin;
   try {
-    await ouvrir('apparence', 1180, 820);
+    await ouvrir('accessibilite', 1180, 820);   // le zoom de l’écran est dans Accessibilité depuis l’étape 3a
     const ZOOM = `[...document.querySelectorAll('#reglages .ios-groupe')].find((g) => g.querySelector('.ios-titre-groupe')?.textContent.startsWith('Zoom de l’écran'))`;
     const etat = () => evaluer(`(() => { const g = ${ZOOM}; const liste = g.querySelector('.ios-liste');
       return { groupe: liste.getAttribute('role'), nom: liste.getAttribute('aria-label'),
