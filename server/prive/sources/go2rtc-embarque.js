@@ -1,4 +1,5 @@
 import { epinglerDestination, origineAutorisee } from './destinations.js';
+import { surFermetureReponse } from '../../securite.js';
 // Relais vidéo enfant, attaché à la boucle locale du conteneur.
 import { randomBytes } from 'node:crypto';
 import { setTimeout as attendre } from 'node:timers/promises';
@@ -205,7 +206,7 @@ export function creerRelaisEmbarque(processus, cameras, { spectateur, maintenant
     }
     const controle=new AbortController();
     const arreter=()=>controle.abort();
-    res.once('close',arreter);
+    const retirerAnnulation=surFermetureReponse(res,arreter);
     enCours++;
     try {
       const r=await processus.demander(chemin.pathname+chemin.search,AbortSignal.any([controle.signal,AbortSignal.timeout(3800)]));
@@ -225,15 +226,15 @@ export function creerRelaisEmbarque(processus, cameras, { spectateur, maintenant
       if(texte) {
         corps=Buffer.from(playlistLocale(corps.toString('utf8'), fichier, seance));
       }
-      if(!res.destroyed) {
+      if(!res.destroyed&&!res.req?.socket?.destroyed) {
         if (spectateur(res) !== cle) return repondreErreur(res, 401);
         res.writeHead(200,{'Content-Type':type[0],'Content-Length':corps.length,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});
         res.end(corps);
       }
     } catch(e) {
-      if(!res.destroyed) repondreErreur(res,e?.statut===429?429:503);
+      if(!res.destroyed&&!res.req?.socket?.destroyed) repondreErreur(res,e?.statut===429?429:503);
     } finally {
-      enCours--; arreter(); res.off('close',arreter);
+      enCours--; arreter(); retirerAnnulation();
     }
   };
 }

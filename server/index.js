@@ -19,7 +19,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, unlink
 import { lstat, opendir, statfs } from 'node:fs/promises';
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { CSP, enTetesSecurite, repondreJson, repondreErreur, lireJson, creerLimiteur, egalSansFuite, ipClient, cleAdresse, listeAutorisee, configurerHsts } from './securite.js';
+import { CSP, enTetesSecurite, repondreJson, repondreErreur, lireJson, creerLimiteur, egalSansFuite, ipClient, cleAdresse, listeAutorisee, configurerHsts, surFermetureReponse } from './securite.js';
 import { bornerReceptionCorps, DELAI_CORPS_REQUETE, DELAI_CORPS_TRANSFERT } from './securite.js';
 import { creerStatique, empreinteDossiers } from './statique.js';
 import { creerVersionsIcones } from './versions-icones.js';
@@ -789,6 +789,26 @@ export function creerApplication(opts = {}) {
     try { const u = new URL(o); return u.host === req.headers.host && u.protocol === (cookieSecurise ? 'https:' : u.protocol); } catch { return false; }
   };
   const origineAdmin = (req) => (cookieSecurise || req.socket.encrypted ? 'https://' : 'http://') + req.headers.host;
+  const refuserSessionVerrouillee = (res) => repondreJson(res, 423, { erreur: 'Session verrouillée' }, { 'Cache-Control': 'no-store' });
+  const sessionDeverrouillee = (req) => {
+    const session = auth.session(req, { passif: true });
+    return Boolean(session && !session.verrouillee);
+  };
+  // Les réponses encore ouvertes appartiennent à leur session. Un verrou les ferme
+  // même si le relais amont est silencieux, sans affecter les autres sessions.
+  const reponsesPrivees = new Map();
+  const suivreReponsePrivee = (req, res, session) => {
+    // Une réponse en attente peut ne pas avoir encore reçu sa socket.
+    const transport = req.socket;
+    if (typeof transport?.once !== 'function' || typeof res.once !== 'function') return;
+    const { jeton } = session;
+    const reponses = reponsesPrivees.get(jeton) ?? new Map();
+    reponsesPrivees.set(jeton, reponses);
+    reponses.set(res, transport);
+    surFermetureReponse(res, () => {
+      if (reponses.delete(res) && !reponses.size) reponsesPrivees.delete(jeton);
+    });
+  };
 
   // Mesure logique des fichiers du dossier de données, sans ouvrir leur contenu.
   async function espaceDonnees() {
@@ -820,14 +840,45 @@ export function creerApplication(opts = {}) {
     const ipComplete = ipClient(req, { proxyFiable, autorises });        // pour le journal et les alertes
     const ip = cleAdresse(ipComplete);                                    // pour les compteurs : IPv6 regroupée par /64
     const ecriture = req.method !== 'GET' && req.method !== 'HEAD';
+    const apiPrivee = chemin.startsWith('/admin/api/prive/');
+    const changementVerrou = /^\/admin\/api\/prive\/securite\/(verrouiller|deverrouiller)$/.exec(chemin)?.[1];
+    const sessionReelle = auth.session(req, {
+      passif: Boolean(changementVerrou) || (req.method === 'GET' && (apiPrivee || chemin === '/admin/api/etat')),
+    });
+    if (changementVerrou) {
+      if (req.method !== 'POST') {
+        if (sessionReelle?.verrouillee) return refuserSessionVerrouillee(res);
+        res.setHeader('Allow', 'POST');
+        return repondreErreur(res, 405);
+      }
+      if (!sessionReelle) return repondreErreur(res, 401);
+      if (req.headers.origin !== origineAdmin(req) || !egalSansFuite(req.headers['x-csrf'] || '', sessionReelle.csrf))
+        return repondreErreur(res, 403);
+      const verrouillee = changementVerrou === 'verrouiller';
+      const transports = verrouillee ? new Set(reponsesPrivees.get(sessionReelle.jeton)?.values()) : null;
+      if (transports?.has(req.socket)) {
+        // Le même transport ne peut pas couper la réponse privée antérieure
+        // et confirmer le verrou. Le client peut recommencer sur une connexion neuve.
+        req.socket.destroy();
+        return;
+      }
+      const statut = auth.modifierVerrouSession(sessionReelle.jeton, verrouillee);
+      if (statut !== 200) return repondreErreur(res, statut);
+      for (const transport of transports ?? []) transport.destroy();
+      return repondreJson(res, 200, { verrouillee }, { 'Cache-Control': 'no-store' });
+    }
     // Le journal des connexions ne se modifie jamais par l’API : la tentative est refusée et consignée, session ou non,
     // avant même les contrôles d’origine. Le budget horaire du journal borne les rafales.
     if (ecriture && /^\/admin\/api\/prive\/journal-connexions(?:\/|$)/.test(chemin)) {
       if (!connexions) return repondreErreur(res, 404);
-      noterConnexion('effacement', req, Boolean(auth.session(req, { passif: true })));
+      noterConnexion('effacement', req, Boolean(sessionReelle));
       journal('[admin] tentative de modification du journal des connexions refusée');
+      if (sessionReelle?.verrouillee) return refuserSessionVerrouillee(res);
       return repondreJson(res, 403, { erreur: 'Le journal des connexions ne peut pas être modifié.' }, { 'Cache-Control': 'no-store' });
     }
+    const exceptionVerrou = (req.method === 'GET' && (chemin === '/admin/api/etat' || chemin === '/admin/api/prive/notifications/non-lues'))
+      || (req.method === 'POST' && chemin === '/admin/api/deconnexion');
+    if (!exceptionVerrou && sessionReelle?.verrouillee) return refuserSessionVerrouillee(res);
     const actualitesSensible = /^\/admin\/api\/prive\/actualites\/(?:vues|import-opml)(?:\/|$)/.test(chemin);
     const actionCoffre = /^\/admin\/api\/prive\/coffre\/(exporter|apercu|importer)$/.exec(chemin)?.[1];
     if (ecriture && (actualitesSensible || actionCoffre ? req.headers.origin !== origineAdmin(req) : !memeOrigine(req))) return repondreErreur(res, 403);
@@ -838,8 +889,8 @@ export function creerApplication(opts = {}) {
     const suggestionsDocker = chemin === '/admin/api/prive/suggestions-docker';
     const sessionObligatoire = suggestionsDocker || actualitesSensible || ['/admin/api/prive/journal-connexions', '/admin/api/prive/appareils-detectes', '/admin/api/prive/supervision/capteurs'].includes(chemin) || telecommande || lireAppleTv || /^\/admin\/api\/prive\/(?:camera|reseau|catalogue-apps|freebox\/(?:details|droits|wifi)|maison\/activite|echeances|services-supervises|securite|notifications\/(?:centre|discord|non-lues))(?:\/|$)/.test(chemin)
       || (/^\/admin\/api\/prive\/actualites(?:\/|$)/.test(chemin) && !essaiLocal(req));
-    const sessionReelle = auth.session(req, { passif: req.method === 'GET' && (chemin.startsWith('/admin/api/prive/') || chemin === '/admin/api/etat') });
     const s = sessionReelle || (ouvert && !sessionObligatoire ? { jeton: 'essai', csrf: 'essai' } : null);
+    if (!exceptionVerrou && sessionReelle) suivreReponsePrivee(req, res, sessionReelle);
     if (chemin === '/admin/api/reprendre-local' && req.method === 'POST') {
       if (!req.headers.origin || !modeLocalPermis(req, true) || !choixVisiteurLocal(req)) return repondreErreur(res, 403);
       return repondreJson(res, 200, { ok: true }, { 'Cache-Control': 'no-store', 'Set-Cookie': cookieEfface('nexus_visiteur_local', { secure: cookieSecurise }) });
@@ -849,7 +900,7 @@ export function creerApplication(opts = {}) {
       return repondreJson(res, 200, {
         configure: modeLocalPermis(req) || auth.configure(), ...(choixVisiteurLocal(req) && modeLocalPermis(req) ? { repriseLocale: true } : {}), connecte: Boolean(s), csrf: s?.csrf ?? null,
         exige2fa: !ouvert && auth.exiger2fa, utilisateur: !ouvert && auth.utilisateurRequis(),
-        sansAuth: ouvert, modifiable: !sansAuth && essaiLocal(req) && auth.configure(),
+        sansAuth: ouvert, modifiable: !sansAuth && essaiLocal(req) && auth.configure(), verrouillee: sessionReelle?.verrouillee ?? false,
         ...(sessionReelle ? { nomAdministrateur: auth.nomUtilisateur() } : {}),
       }, { 'Cache-Control': 'no-store' });
     }
@@ -1078,7 +1129,7 @@ export function creerApplication(opts = {}) {
       const [, id, test] = routeDiscord;
       const cache = { 'Cache-Control': 'no-store' };
       if (parametres.size) return repondreErreur(res, 400);
-      const sessionValide = () => Boolean(auth.session(req, { passif: true }));
+      const sessionValide = () => sessionDeverrouillee(req);
       try {
         if (!id && req.method === 'GET') {
           const groupes = await salonsDiscord.lire();
@@ -1321,7 +1372,7 @@ export function creerApplication(opts = {}) {
     const routeHls = /^\/admin\/api\/prive\/camera(?:\/([a-z][a-z0-9_]{0,23}))?\/hls\/(stream\.m3u8|hls\/(?:playlist\.m3u8|init\.mp4|segment\.m4s))$/.exec(chemin);
     if (routeHls && req.method === 'GET') {
       const spectateur = createHash('sha256').update(s.jeton).digest('hex');
-      spectateursCamera.set(res, () => auth.session(req, { passif: true }) ? spectateur : null);
+      spectateursCamera.set(res, () => sessionDeverrouillee(req) ? spectateur : null);
       return cameras.hls(routeHls[1] ?? 'chambre', routeHls[2], parametres, res, repondreErreur);
     }
     const routeCamera = /^\/admin\/api\/prive\/camera(?:\/([a-z][a-z0-9_]{0,23}))?(\/flux)?$/.exec(chemin);
@@ -1330,7 +1381,7 @@ export function creerApplication(opts = {}) {
       if (nom === 'liste' && !flux) return repondreJson(res, 200, { cameras: cameras.noms() }, { 'Cache-Control': 'no-store' });
       const camera = nom === 'flux' || !nom ? 'chambre' : nom;
       if (!cameras.noms().includes(camera)) return repondreErreur(res, 404);
-      if (flux || nom === 'flux') return cameras.mp4(camera, res, repondreErreur, () => Boolean(auth.session(req, { passif: true })));
+      if (flux || nom === 'flux') return cameras.mp4(camera, res, repondreErreur, () => sessionDeverrouillee(req));
       try {
         const image = await cameras.lire(camera);
         if (!auth.session(req, { passif: true })) return repondreErreur(res, 401);
@@ -1440,10 +1491,12 @@ export function creerApplication(opts = {}) {
         if (req.method === 'GET' && action === 'liste') return repondreJson(res, 200, await fichiers.lister(rel), { 'Cache-Control': 'no-store' });
         if (req.method === 'GET' && action === 'contenu') {
           const f = await fichiers.lire(rel, { telecharger: parametres.get('telecharger') === '1', plage: req.headers.range });
+          if (res.destroyed || req.socket.destroyed) return f.flux?.destroy();
           const entetes = { ...f.entetes, 'Cache-Control': 'no-store', 'Content-Length': f.fin - f.debut + 1 || 0 };
           if (f.partiel) entetes['Content-Range'] = `bytes ${f.debut}-${f.fin}/${f.taille}`;
           res.writeHead(f.partiel ? 206 : 200, entetes);
           if (!f.flux) return res.end();
+          surFermetureReponse(res, () => f.flux.destroy());
           f.flux.on('error', () => res.destroy());
           return f.flux.pipe(res);
         }
@@ -1601,7 +1654,7 @@ export function creerApplication(opts = {}) {
             return repondreJson(res, 200, await coffrePortable.apercu(c.archive, c.phrase, secret), entetes);
           }
           const { ajouts, identiques } = await coffrePortable.importer(c.archive, c.phrase, c.empreinte, secret,
-            () => Boolean(auth.session(req, { passif: true })));
+            () => sessionDeverrouillee(req));
           journal('[admin] coffre importé (' + ajouts.length + ' ajouts).');
           return repondreJson(res, 200, { ajouts: ajouts.length, identiques: identiques.length }, entetes);
         } catch (e) {
@@ -1798,11 +1851,13 @@ export function creerApplication(opts = {}) {
             enTetesSecurite(res);
             const session = auth.session(req, { passif: true });
             if (!session) return repondreErreur(res, 401);
+            if (session.verrouillee) return refuserSessionVerrouillee(res);
             if (!['HEAD', 'GET'].includes(req.method)) {
               const origine = origineAdmin(req);
               if (!['POST', 'DELETE', 'PUT', 'PATCH'].includes(req.method) || req.headers.origin !== origine) return repondreErreur(res, 403);
               if (!egalSansFuite(req.headers['x-csrf'] || '', session.csrf)) return repondreErreur(res, 403);
             }
+            suivreReponsePrivee(req, res, session);
             return await module.servir(req, res, url, {
               sessionId: createHash('sha256').update(session.jeton).digest('hex'),
               ...(module === modules.get('atelier3d') && { prolongerReception: reception, calendrierPortail }),
@@ -1878,8 +1933,12 @@ export function creerApplication(opts = {}) {
           const nom = chemin.slice('/icones-boutique/'.length);
           if (!NOM_ICONE_BOUTIQUE.test(nom)) return repondreErreur(res, 404);
           const publiee = Object.values(projectionPublique(stockage.lire()).apps).some((a) => a.icone === chemin);
-          const session = admin && auth && (auth.session(req, { passif: true }) || accesLocalSansMotDePasse(req));
-          if (!publiee && !session) return repondreErreur(res, 404);
+          if (!publiee) {
+            const session = admin && auth && auth.session(req, { passif: true });
+            if (session?.verrouillee) return refuserSessionVerrouillee(res);
+            if (!session && !(admin && accesLocalSansMotDePasse(req))) return repondreErreur(res, 404);
+            if (session) suivreReponsePrivee(req, res, session);
+          }
           let servir;
           try { servir = creerStatique(role === 'public' ? cheminsDonnees(dossierDonnees).iconesBoutique : chemins.iconesBoutique, { cache: 'private, no-store' }); }
           catch { return repondreErreur(res, 404); }
@@ -1895,6 +1954,7 @@ export function creerApplication(opts = {}) {
         const r = await apiPublique(req, res, chemin, url.searchParams, admin);
         if (r === null) return repondreErreur(res, 404);
       } catch (e) {
+        if (res.destroyed) return;
         if (res.headersSent) return res.destroy();
         const statut = e && Number.isInteger(e.statut) ? e.statut : 500;
         if (statut === 500) journal('[erreur] ' + (e && e.message ? e.message : 'inconnue'));

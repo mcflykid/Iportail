@@ -10,7 +10,7 @@ import { setTimeout as attendre } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { pipeline } from 'node:stream/promises';
 import { isDeepStrictEqual } from 'node:util';
-import { repondreJson, repondreErreur, lireJson } from '../../server/securite.js';
+import { repondreJson, repondreErreur, lireJson, surFermetureReponse } from '../../server/securite.js';
 import { ACTIONS_CONSIGNE, ACTIONS_FILAMENT, ACTIONS_REGLAGE_ACE, choixBobineAdmis, consigneAdmise,
   ControleCommandes, emplacementAdmis, LANCEMENTS, SAISIES } from './commandes.mjs';
 import { SDK_AGORA, servirCameraAgora, VISIONNEUSE_AGORA } from './camera-agora.mjs';
@@ -148,7 +148,7 @@ async function relayerFichier(socketPath, path, res, original = false) {
   if (res.destroyed) return;
   const interruption = new AbortController();
   const annuler = () => interruption.abort();
-  res.once('close', annuler);
+  const retirerAnnulation = surFermetureReponse(res, annuler);
   try {
     const signal = AbortSignal.any([interruption.signal, AbortSignal.timeout(95_000)]);
     const transfert = await new Promise((ok, echec) => {
@@ -165,12 +165,12 @@ async function relayerFichier(socketPath, path, res, original = false) {
     }
     res.writeHead(200, { ...cache, 'Content-Type': 'application/octet-stream', 'Content-Length': taille,
       'Content-Disposition': disposition, 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' });
-    await pipeline(transfert, res);
+    await pipeline(transfert, res, { signal });
   } catch {
-    if (res.destroyed) return;
+    if (res.destroyed || res.req?.socket?.destroyed) return;
     if (res.headersSent) res.destroy();
     else transfertIndisponible(res, 503, original);
-  } finally { res.off('close', annuler); }
+  } finally { retirerAnnulation(); }
 }
 
 function nomEnvoi(entete, original = false) {
@@ -187,7 +187,7 @@ async function relayerEnvoi(socketPath, req, res, nom, taille, chemin = '/' + EN
   if (res.destroyed) return;
   const interruption = new AbortController();
   const annuler = () => interruption.abort();
-  res.once('close', annuler);
+  const retirerAnnulation = surFermetureReponse(res, annuler);
   try {
     const signal = AbortSignal.any([interruption.signal, AbortSignal.timeout(185_000)]);
     const envoi = request({ socketPath, path: chemin, method: 'POST', signal, headers: {
@@ -219,8 +219,8 @@ async function relayerEnvoi(socketPath, req, res, nom, taille, chemin = '/' + EN
       reservation_liberee: typeof resultat.reservation_liberee === 'boolean' ? resultat.reservation_liberee : null,
       ...(reference && { reference }) }, cache);
   } catch {
-    if (!res.destroyed && !res.headersSent) repondreErreur(res, 503);
-  } finally { res.off('close', annuler); }
+    if (!res.destroyed && !res.headersSent && !res.req?.socket?.destroyed) repondreErreur(res, 503);
+  } finally { retirerAnnulation(); }
 }
 
 export function creerModule({ env, dossierDonnees, journal, versionPortail, coffreAtelier3d, coffreCompteAtelier3d, coffreFilaments, effacerCompteCoffreAtelier3d }) {
@@ -785,7 +785,7 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
       requetesActives.add(requete);
       const retirer = () => requetesActives.delete(requete);
       res.once('finish', retirer);
-      res.once('close', retirer);
+      surFermetureReponse(res, retirer);
       return contexteRequete.run(requete, () => servirRequete(req, res, url, contexte));
     },
     async servirRequete(req, res, url, contexte) {

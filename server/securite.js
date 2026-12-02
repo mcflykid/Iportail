@@ -84,6 +84,37 @@ export function repondreErreur(res, statut, message = '') {
   repondreJson(res, statut, { erreur: message || textes[statut] || 'Erreur' });
 }
 
+// Une réponse HTTP encore en file n'a pas de socket propre et peut ne jamais
+// émettre « close ». Le transport de la requête couvre aussi ce cas.
+const fermeturesTransport = new WeakMap();
+export function surFermetureReponse(res, annuler) {
+  const transport = res.req?.socket;
+  if (res.destroyed || transport?.destroyed) {
+    annuler();
+    return () => {};
+  }
+  let abonnements;
+  if (typeof transport?.once === 'function') {
+    abonnements = fermeturesTransport.get(transport);
+    if (!abonnements) {
+      abonnements = new Set();
+      fermeturesTransport.set(transport, abonnements);
+      transport.once('close', () => { for (const executer of abonnements) executer(); });
+    }
+  }
+  const retirer = () => {
+    abonnements?.delete(executer);
+    res.off?.('close', executer);
+  };
+  const executer = () => {
+    retirer();
+    annuler();
+  };
+  abonnements?.add(executer);
+  res.once?.('close', executer);
+  return retirer;
+}
+
 export const DELAI_CORPS_REQUETE = 15_000;
 export const DELAI_CORPS_TRANSFERT = 185_000;
 
