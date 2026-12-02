@@ -11,6 +11,11 @@
 - **Notifications.** L’historique garde 7 jours, y compris les notifications coupées dans Réglages, qui restent invisibles. Les alertes de sécurité (connexions, refus, blocages) ne peuvent pas être effacées à la main. Elles partent seulement après 7 jours. (#526)
 - **Atelier 3D.** L’app reçoit la barre commune et des rubriques en contrôle segmenté. L’historique et les fichiers tiennent chacun sur un écran. Le carnet suit le jour du portail. Le résumé reste juste quand l’impression se termine le lendemain. (#495, #507, #518, #521, #533)
 - **Dépôt.** Les captures de travail de la refonte de l’Atelier sont retirées du dépôt. (#515)
+- **Tests.** Le lanceur des recettes navigateur ne force plus Chromium à n’utiliser qu’un seul processus, et chaque recette sort avec un code juste. (#542)
+
+### Défaut connu
+
+- Dans Réglages, le nom du compte est coupé quand le texte est agrandi à 140 % (#537). La recette navigateur Réglages 110 le signale volontairement par un code d’erreur. Elle ne fait pas partie de la suite de tests et ne bloque pas cette version.
 
 ### À vérifier par le propriétaire
 
