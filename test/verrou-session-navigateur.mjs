@@ -77,6 +77,12 @@ try {
             await autre.locator('#cadenas').click();
             await expect(accueil(autre)).toHaveClass(/(?:^|\s)edition(?:\s|$)/);
             const pagesEditeur = await pagesAccueil(autre);
+            if (viaPages) {
+              await autre.locator('#barre').getByRole('button', { name: 'Modifier l’écran d’accueil' }).click();
+              await autre.getByRole('button', { name: 'Personnaliser', exact: true }).click();
+              await autre.getByRole('radio', { name: 'Clair', exact: true }).click();
+              await autre.keyboard.press('Escape');
+            }
             await ajouterPage(autre);
             const nouvellesPages = (await pagesAccueil(autre)).filter(id => !pagesEditeur.includes(id));
             assert.equal(nouvellesPages.length, 1);
@@ -177,6 +183,8 @@ try {
               autre.off('request', noterSauvegarde);
               assert.deepEqual(sauvegardes, [], 'la consultation de Pages n’enregistre rien');
               await autre.locator('#dock [data-systeme="reglages"]').click();
+              await reglages.locator('[data-destination="apparence"]').click();
+              await reglages.getByRole('radio', { name: 'Sombre', exact: true }).click();
               await reglages.locator('[data-destination="accueil"]').click();
               const etiquettes = reglages.getByRole('switch', { name: 'Afficher les noms des apps' });
               etiquettesAttendues = !(await etiquettes.isChecked());
@@ -218,9 +226,29 @@ try {
             assert.ok(pagesEnvoyees.includes(pageBrouillon));
             if (ordreAttendu) {
               assert.deepEqual(pagesEnvoyees.slice(0, 2), ordreAttendu);
-              assert.equal(dispositionEnvoyee.reglages.etiquettes, etiquettesAttendues);
+              assert.equal(dispositionEnvoyee.reglages.apparence, 'clair');
+              assert.equal(dispositionEnvoyee.reglages.etiquettes, !etiquettesAttendues);
             }
             await expect(accueil(autre)).not.toHaveClass(/(?:^|\s)edition(?:\s|$)/);
+            if (viaPages) {
+              await autre.locator('#cadenas').click();
+              const conflit = autre.getByRole('dialog', { name: 'Reprendre le brouillon' });
+              await expect(conflit).toBeVisible();
+              await conflit.getByRole('button', { name: 'Annuler', exact: true }).click();
+              await expect(autre.locator('#titre-conflit-brouillon')).toHaveCount(0);
+              await autre.locator('#cadenas').click();
+              await conflit.getByRole('button', { name: 'Garder les valeurs actuelles' }).click();
+              await expect(autre.locator('#barre [role="status"]')).toHaveText('Modifications reprises.');
+              const secondeSauvegarde = autre.waitForResponse(r => r.url() === origine + DISPOSITION && r.request().method() === 'PUT');
+              await autre.getByRole('button', { name: 'Terminer', exact: true }).click();
+              const deuxieme = await secondeSauvegarde;
+              assert.equal(deuxieme.status(), 200);
+              const dispositionRebasee = deuxieme.request().postDataJSON();
+              assert.ok(dispositionRebasee.rev > dispositionEnvoyee.rev);
+              assert.equal(dispositionRebasee.reglages.apparence, 'clair');
+              assert.equal(dispositionRebasee.reglages.etiquettes, etiquettesAttendues);
+              await expect(accueil(autre)).not.toHaveClass(/(?:^|\s)edition(?:\s|$)/);
+            }
 
             // Le serveur a émis ce 423 avant la réouverture, mais le navigateur le reçoit après.
             const cheminRetarde = CENTRE + '?retard=1';

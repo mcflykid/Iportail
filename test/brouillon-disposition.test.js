@@ -21,3 +21,16 @@ test('la reprise laisse intacts deux changements incompatibles de l’ordre des 
   assert.deepEqual(courant.pages, ['b', 'a', 'c']);
   assert.deepEqual(brouillon.pages, ['a', 'c', 'b']);
 });
+
+test('les choix de conflit réappliquent les réglages indépendants sur la révision actuelle', () => {
+  const base = { rev: 5, reglages: { apparence: 'automatique', etiquettes: true } };
+  const courant = { rev: 6, reglages: { apparence: 'clair', etiquettes: true } };
+  const brouillon = { rev: 5, reglages: { apparence: 'sombre', etiquettes: false } };
+  assert.equal(fusionnerBrouillon(base, courant, brouillon), null);
+  assert.deepEqual(fusionnerBrouillon(base, courant, brouillon, 'courant'), {
+    rev: 6, reglages: { apparence: 'clair', etiquettes: false },
+  });
+  assert.deepEqual(fusionnerBrouillon(base, courant, brouillon, 'brouillon'), {
+    rev: 6, reglages: { apparence: 'sombre', etiquettes: false },
+  });
+});
