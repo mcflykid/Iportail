@@ -98,27 +98,56 @@ class SelectionCompte(unittest.IsolatedAsyncioTestCase):
     async def test_remplacement_du_compte_repart_sans_selection(self):
         suivi = await self.relever(101, [7, 8], None)
         self.assertTrue(await suivi.selectionner(next(iter(suivi.imprimantes))))
-        suivi.compte.configure = AsyncMock()
-        with patch("lecteur.PROFIL", "profil_disponible"):
+
+        def sauvegarder(_resultat, *, nouveau_compte):
+            self.assertTrue(nouveau_compte)
+            self.assertFalse((self.prive / "imprimante-suivie").exists())
+
+        compte = suivi.compte
+        compte.path = self.prive / "session-fictive"
+        with patch("lecteur.PROFIL", "profil_disponible"), patch.object(
+                compte, "_login_result", return_value={"access_token": "nouveau-jeton-fictif"}), patch.object(
+                compte, "valid", return_value=True), patch.object(compte, "save", side_effect=sauvegarder), patch.object(
+                compte, "_ecrire_identifiants"):
             self.assertTrue(await suivi.associer("b@example.invalid", "mot-de-passe-fictif"))
         await self.relever(101, [7, 8], None)
         self.client_fictif(suivi, 202, [7, 8])
         await suivi.lecture_cloud()
         self.assertIsNone(suivi.selection)
 
-    async def test_changement_de_jeton_pendant_la_lecture_invalide_le_catalogue(self):
+    async def test_echec_de_purge_bloque_la_reassociation_avant_enregistrement(self):
+        suivi = await self.relever(101, [7, 8], None)
+        ref = next(iter(suivi.imprimantes))
+        self.assertTrue(await suivi.selectionner(ref))
+        compte = suivi.compte
+        compte.path = self.prive / "session-fictive"
+        with patch("lecteur.PROFIL", "profil_disponible"), patch.object(
+                compte, "_login_result", return_value={"access_token": "nouveau-jeton-fictif"}), patch.object(
+                compte, "valid", return_value=True), patch.object(compte, "save") as sauvegarder, patch.object(
+                compte, "_ecrire_identifiants") as ecrire, patch(
+                "atelier.selection.effacer", side_effect=PermissionError("Purge fictive refusée")):
+            self.assertFalse(await suivi.associer("a@example.invalid", "nouveau-mot-de-passe-fictif"))
+            sauvegarder.assert_not_called()
+            ecrire.assert_not_called()
+        self.assertEqual(suivi.selection, ref)
+        await self.relever(101, [7, 8], 7)
+
+    async def test_changement_de_jeton_relit_le_catalogue_apres_verification_du_compte(self):
         suivi = await self.relever(101, [7, 8], None)
         self.assertTrue(await suivi.selectionner(next(iter(suivi.imprimantes))))
         suivi.compte.renew_after_rejection = AsyncMock(return_value="autre-jeton-fictif")
-        lire = suivi.client.lire.side_effect
+        suivi.compte.token.side_effect = ["jeton-fictif", "autre-jeton-fictif"]
 
-        async def catalogue_apres_renouvellement(endpoint):
+        async def catalogue_apres_renouvellement(_endpoint):
             await suivi.renouveler()
-            return await lire(endpoint)
+            return []  # Ce catalogue ne doit jamais purger la préférence.
 
         suivi.client.lire.side_effect = catalogue_apres_renouvellement
-        with self.assertRaises(ValueError):
+        relance = self.lecteur(101, [7, 8]).client
+        with patch("lecteur.Client", return_value=relance):
             await suivi.lecture_cloud()
+        relance.get_user_info.assert_awaited_once()
+        self.assertEqual(suivi.cible[0], 7)
         await self.relever(101, [7, 8], 7)
 
     async def test_reconnexion_conserve_le_choix_si_le_compte_est_confirme(self):

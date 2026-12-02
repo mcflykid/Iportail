@@ -2,6 +2,7 @@
 """Préférence locale de l’imprimante suivie pour le compte courant."""
 import hashlib
 import os
+from contextlib import suppress
 
 from atelier.dossiers import lire_fichier_prive, ouvrir_dossier_prive, remplacer_fichier_prive
 from releves import chiffre
@@ -22,7 +23,7 @@ def oublier(dossier):
 
 
 def effacer(chemin):
-    with ouvrir_dossier_prive(chemin) as dossier:
+    with suppress(FileNotFoundError), ouvrir_dossier_prive(chemin) as dossier:
         oublier(dossier)
 
 

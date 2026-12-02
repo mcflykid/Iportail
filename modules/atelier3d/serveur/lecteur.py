@@ -14,6 +14,7 @@ import time
 from collections import Counter
 from contextlib import suppress
 from datetime import datetime, timedelta, timezone
+from functools import partial
 from urllib.parse import quote, unquote
 from uuid import uuid4
 
@@ -413,15 +414,7 @@ class Suivi:
             self.jeton = None
         return jeton
 
-    async def lecture_cloud(self):
-        jeton = await self.token()
-        if not jeton:
-            if self.camera:
-                await self.camera.fermer_courante()
-            self.parc = ParcMachines()
-            self.etat = "compte_absent"
-            await self.arreter_mqtt()
-            return
+    async def client_cloud(self, jeton):
         client = self.client
         if client is None or self.jeton != jeton:
             if self.camera:
@@ -439,15 +432,32 @@ class Suivi:
                 await self.archiver_temperatures()
                 self.changer_releves()
             self.client, self.jeton = client, jeton
+        return client
+
+    async def lecture_cloud(self):
+        for _ in range(2):
+            jeton = await self.token()
+            if not jeton:
+                if self.camera:
+                    await self.camera.fermer_courante()
+                self.parc = ParcMachines()
+                self.etat = "compte_absent"
+                await self.arreter_mqtt()
+                return
+            client = await self.client_cloud(jeton)
+            revision = client.revision
+            catalogue = await client.lire(API_ENDPOINT.printer_get_printers)
+            if self.jeton == jeton:
+                break
+        else:
+            raise ValueError("Identité du catalogue instable")
+        if not isinstance(catalogue, list):
+            raise ValueError("Catalogue invalide")
         compte = self.compte_thermique(client)
         if self.compte_catalogue != compte:
             self.compte_catalogue = compte
             self.selection = None
             self.sel_catalogue = secrets.token_bytes(32)
-        revision = client.revision
-        catalogue = await client.lire(API_ENDPOINT.printer_get_printers)
-        if self.jeton != jeton or not isinstance(catalogue, list):
-            raise ValueError("Catalogue invalide")
         kobras = [r for r in catalogue if isinstance(r, dict) and
                   str(r.get("model", "")).strip().casefold().removeprefix("anycubic ") in MODELES_KOBRA]
         identifiants = Counter(chiffre(entree.get("id")) for entree in kobras)
@@ -1952,13 +1962,13 @@ class Suivi:
         async with self.lock:
             if PROFIL != "profil_disponible":
                 return False
+            invalider = None
+            if self.dossier_selection is not None:
+                invalider = partial(preference_selection.effacer, self.dossier_selection)
             try:
-                await self.compte.configure(self.session, email, password)
+                await self.compte.configure(self.session, email, password, avant_enregistrement=invalider)
             except ValueError:
                 return False
-            if self.dossier_selection is not None:
-                with suppress(OSError):
-                    preference_selection.effacer(self.dossier_selection)
             await self.reinitialiser_session()
             self.sel_catalogue = secrets.token_bytes(32)
             return True
