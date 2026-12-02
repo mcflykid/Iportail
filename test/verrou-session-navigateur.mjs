@@ -239,11 +239,15 @@ try {
             }
             await expect(accueil(autre)).not.toHaveClass(/(?:^|\s)edition(?:\s|$)/);
             if (viaPages) {
-              await autre.locator('#cadenas').click();
+              await autre.locator('#pages > .page[data-page-id]').first().dispatchEvent('contextmenu', { bubbles: true, button: 2 });
               const conflit = autre.getByRole('dialog', { name: 'Reprendre le brouillon' });
               await expect(conflit).toBeVisible();
               await conflit.getByRole('button', { name: 'Annuler', exact: true }).click();
               await expect(autre.locator('#titre-conflit-brouillon')).toHaveCount(0);
+              await autre.locator('#dock [data-systeme="reglages"]').click();
+              await expect(reglages).toBeVisible();
+              await autre.keyboard.press('Escape');
+              await expect(reglages).toHaveCount(0);
               await autre.locator('#cadenas').click();
               await conflit.getByRole('button', { name: 'Garder les valeurs actuelles' }).click();
               await expect(autre.locator('#barre [role="status"]')).toHaveText('Modifications reprises.');

@@ -2670,7 +2670,7 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
     return true;
   }
 
-  function avecBrouillon(continuer, annuler = () => {}) {
+  function avecBrouillon(continuer) {
     if (reprendreBrouillon()) { continuer(); return; }
     if (dialogueBrouillon) return;
     let choix = false;
@@ -2691,7 +2691,10 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
     dialogue.addEventListener('close', () => {
       dialogue.remove();
       dialogueBrouillon = null;
-      if (!choix && !quitte) annuler();
+      if (!choix && !quitte && !enEdition && !fenetre.estOuverte()) {
+        quitter();
+        surFin(enregistree, privees);
+      }
     }, { once: true });
     document.body.append(dialogue);
     dialogue.showModal();
@@ -2818,7 +2821,7 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
     surMenu(actionContextuelle);
     if (actionInitiale) actionContextuelle(...actionInitiale);
     else if (demarrerEnEdition) {
-      avecBrouillon(() => demarrerEdition(), () => { quitter(); surFin(enregistree, privees); });
+      avecBrouillon(() => demarrerEdition());
     }   // cadenas : on passe directement en modification
     else fenetre.ouvrir(pageReglages?.section, pageReglages?.sous);   // recherche rapide : ouverture directe d'une page de Réglages
   })();
