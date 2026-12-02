@@ -59,14 +59,22 @@ try {
           assert.equal(initial.verrouillee, false);
 
           const avecEditeur = width === 1440 && colorScheme === 'dark';
-          const pagesAvant = avecEditeur ? (await contexte.request.get(origine + DISPOSITION).then(r => r.json())).pages.length : 0;
+          const pagesAccueil = onglet => onglet.locator('#pages > .page[data-page-id]')
+            .evaluateAll(pages => pages.map(p => p.dataset.pageId));
+          const pagesServeur = async () => (await contexte.request.get(origine + DISPOSITION).then(r => r.json())).pages.map(p => p.id);
+          const pagesAvant = avecEditeur ? await pagesServeur() : [];
+          let pageBrouillon;
           if (avecEditeur) {
             await autre.locator('#cadenas').click();
             await expect(accueil(autre)).toHaveClass(/(?:^|\s)edition(?:\s|$)/);
+            const pagesEditeur = await pagesAccueil(autre);
             await autre.locator('#barre').getByRole('button', { name: 'Modifier l’écran d’accueil' }).click();
             await autre.getByRole('button', { name: 'Modifier les pages' }).click();
             await autre.getByRole('dialog', { name: 'Modifier les pages' }).getByRole('button', { name: 'Nouvelle page', exact: true }).click();
             await expect(autre.locator('#barre [role="status"]')).toContainText('Ajoutez une app ou un widget');
+            const nouvellesPages = (await pagesAccueil(autre)).filter(id => !pagesEditeur.includes(id));
+            assert.equal(nouvellesPages.length, 1);
+            [pageBrouillon] = nouvellesPages;
           }
 
           const centre = page.waitForResponse(r => r.url() === origine + CENTRE && r.ok());
@@ -147,8 +155,8 @@ try {
 
             await autre.locator('#cadenas').click();
             await expect(autre.locator('#barre [role="status"]')).toHaveText('Modifications reprises.');
-            await expect(autre.locator('#pages > .page')).toHaveCount(pagesAvant + 1);
-            assert.equal((await contexte.request.get(origine + DISPOSITION).then(r => r.json())).pages.length, pagesAvant);
+            assert.ok((await pagesAccueil(autre)).includes(pageBrouillon), 'la page exacte du brouillon est revenue');
+            assert.deepEqual(await pagesServeur(), pagesAvant, 'aucune page du brouillon n’a été enregistrée');
           }
 
           // Un verrou posé hors de l'interface ne prévient aucun onglet.
