@@ -1001,6 +1001,91 @@ test('la gestion groupée relaie les références privées et projette le résul
   assert.deepEqual(await resultat.json(), { etat: 'lot', resultats: ['acceptee', 'incertaine'] });
 });
 
+test('la boîte de notifications est privée, et ses écritures exigent l’activation, la session et le CSRF (#227)', async t => {
+  const { publique, admin, headers, csrf } = await demarrer(t, { env: { AUTH_DESACTIVEE: '1' } });
+  const lecture = route + 'notifications?page=1&imprimante=' + 'a'.repeat(32);
+  assert.equal((await fetch(publique + lecture)).status, 404);
+  assert.equal((await fetch(publique + lecture, { headers })).status, 404);
+  assert.equal((await fetch(admin + lecture)).status, 401);
+  for (const query of ['page=0&imprimante=' + 'a'.repeat(32), 'page=251&imprimante=' + 'a'.repeat(32), 'page=1',
+    'page=1&imprimante=' + 'a'.repeat(32) + '&source=historique', 'page=1&imprimante=AA']) {
+    assert.equal((await fetch(admin + route + 'notifications?' + query, { headers })).status, 400, query);
+  }
+  const envoyer = (origine, action, entetes, corps) => fetch(origine + route + 'notifications/' + action, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...entetes }, body: JSON.stringify(corps),
+  });
+  const cles = { cles: ['a'.repeat(32)] };
+  for (const action of ['lire', 'effacer/preparer', 'effacer']) {
+    assert.equal((await envoyer(publique, action, headers, cles)).status, 405);
+    assert.equal((await envoyer(admin, action, {}, cles)).status, 401);
+    assert.equal((await envoyer(admin, action, { ...headers, Origin: admin })).status, 403);
+    assert.equal((await envoyer(admin, action, { ...headers, Origin: admin, 'X-CSRF': csrf }, cles)).status, 403,
+      'commandes coupées par défaut');
+  }
+  const active = await demarrer(t, { env: { ATELIER3D_COMMANDES: '1' } });
+  const autorise = { ...active.headers, Origin: active.admin, 'X-CSRF': active.csrf };
+  assert.equal((await envoyer(active.admin, 'lire', { ...autorise, Origin: 'https://exemple.invalid' }, cles)).status, 403);
+  assert.equal((await envoyer(active.admin, 'lire', { ...autorise, 'X-CSRF': 'fictif' }, cles)).status, 403);
+  for (const corps of [{}, { cles: [] }, { cles: ['a'.repeat(32), 'a'.repeat(32)] }, { cles: ['A'.repeat(32)] },
+    { cles: Array.from({ length: 101 }, (_, i) => i.toString(16).padStart(32, '0')) }, { ...cles, tout: true },
+    { ...cles, session: 'b'.repeat(64) }]) {
+    assert.equal((await envoyer(active.admin, 'lire', autorise, corps)).status, 400, JSON.stringify(corps).slice(0, 60));
+    assert.equal((await envoyer(active.admin, 'effacer/preparer', autorise, corps)).status, 400);
+  }
+  for (const corps of [{ jeton: 'd'.repeat(32) }, { jeton: 'd'.repeat(32), saisie: 'effacer' },
+    { jeton: 'x', saisie: 'EFFACER' }, { jeton: 'd'.repeat(32), saisie: 'EFFACER', cles: cles.cles }]) {
+    assert.equal((await envoyer(active.admin, 'effacer', autorise, corps)).status, 400);
+  }
+});
+
+test('la boîte de notifications relaie la session côté serveur et projette des états fermés (#227)', async t => {
+  const temporaire = await mkdtemp('/tmp/atelier-notifications-');
+  t.after(() => rm(temporaire, { recursive: true, force: true }));
+  const moteur = join(temporaire, 'moteur.cjs'), lanceur = join(temporaire, 'lanceur');
+  await writeFile(moteur, `
+    const assert = require('node:assert/strict');
+    let lectures = 0;
+    require('node:http').createServer(async (req, res) => {
+      if (req.url === '/etat') return res.end('{}');
+      if (req.method === 'GET') {
+        assert.equal(req.url, '/notifications?page=2&imprimante=' + 'a'.repeat(32));
+        return res.end(JSON.stringify({ etat: 'disponible', source: 'slicer', page: 2, notifications: [], non_lus: 0, suite: false }));
+      }
+      let recu = '';
+      for await (const bloc of req) recu += bloc;
+      const { session, ...corps } = JSON.parse(recu);
+      assert.match(session, /^[a-f0-9]{64}$/);
+      assert.equal(req.headers.cookie, undefined);
+      if (req.url === '/notifications/effacer/preparer') {
+        assert.deepEqual(corps, { cles: ['b'.repeat(32), 'c'.repeat(32)] });
+        return res.end(JSON.stringify({ jeton: 'd'.repeat(32), nombre: 2, interne: [901, 902] }));
+      }
+      if (req.url === '/notifications/effacer') {
+        assert.deepEqual(corps, { jeton: 'd'.repeat(32), saisie: 'EFFACER' });
+        return res.end(JSON.stringify({ etat: 'acceptee', interne: 314 }));
+      }
+      assert.equal(req.url, '/notifications/lire');
+      lectures++;
+      res.end(JSON.stringify({ etat: lectures === 1 ? 'partielle' : 'inventee' }));
+    }).listen(process.argv[2]);
+  `);
+  await writeFile(lanceur, `#!/bin/sh\nexec "${process.execPath}" "${moteur}" "$3"\n`, { mode: 0o700 });
+  const { admin, headers, csrf } = await demarrer(t, { python: lanceur, env: { ATELIER3D_COMMANDES: '1' } });
+  const page = await fetch(admin + route + 'notifications?page=2&imprimante=' + 'a'.repeat(32), { headers });
+  assert.equal(page.status, 200);
+  assert.equal(page.headers.get('cache-control'), 'private, no-store');
+  assert.equal((await page.json()).etat, 'disponible');
+  const envoyer = (action, corps) => fetch(admin + route + 'notifications/' + action, {
+    method: 'POST', headers: { ...headers, Origin: admin, 'X-CSRF': csrf, 'Content-Type': 'application/json' },
+    body: JSON.stringify(corps),
+  });
+  const plan = await envoyer('effacer/preparer', { cles: ['b'.repeat(32), 'c'.repeat(32)] });
+  assert.deepEqual(await plan.json(), { jeton: 'd'.repeat(32), nombre: 2 });
+  assert.deepEqual(await (await envoyer('effacer', { jeton: 'd'.repeat(32), saisie: 'EFFACER' })).json(), { etat: 'acceptee' });
+  assert.deepEqual(await (await envoyer('lire', { cles: ['b'.repeat(32)] })).json(), { etat: 'partielle' });
+  assert.equal((await envoyer('lire', { cles: ['b'.repeat(32)] })).status, 503, 'état inconnu refusé');
+});
+
 test('les fichiers internes et USB sont privés et refusent les chemins fournis', async t => {
   const { publique, admin, headers, csrf } = await demarrer(t, { env: { AUTH_DESACTIVEE: '1' } });
   const chemin = route + 'fichiers-imprimante';
@@ -1023,6 +1108,64 @@ test('les fichiers internes et USB sont privés et refusent les chemins fournis'
   assert.equal((await suppression(active.admin, 'preparer', { ...autorise, 'X-CSRF': 'fictif' }, choix)).status, 403);
   assert.equal((await suppression(active.admin, 'preparer', autorise, { ...choix, chemin: '/Fictif' })).status, 400);
   assert.equal((await suppression(active.admin, 'confirmer', autorise, { jeton: choix.reference })).status, 400);
+});
+
+test('le renommage de l’imprimante exige le mode commandes, une vraie session, le CSRF et RENOMMER', async t => {
+  const { publique, admin, headers, csrf } = await demarrer(t, { env: { AUTH_DESACTIVEE: '1' } });
+  const renommage = (base, phase, entetes, corps) => fetch(base + route + 'imprimante/renommer' + phase, {
+    method: 'POST', headers: { ...entetes, 'Content-Type': 'application/json' }, body: JSON.stringify(corps),
+  });
+  const choix = { nom: 'Atelier fictif' };
+  assert.equal((await renommage(publique, '/preparer', headers, choix)).status, 405);
+  assert.equal((await renommage(admin, '/preparer', {}, choix)).status, 401);
+  assert.equal((await renommage(admin, '/preparer', { ...headers, Origin: admin, 'X-CSRF': csrf }, choix)).status, 403);
+  const active = await demarrer(t, { env: { ATELIER3D_COMMANDES: '1' } });
+  const autorise = { ...active.headers, Origin: active.admin, 'X-CSRF': active.csrf };
+  assert.equal((await renommage(active.admin, '/preparer', { ...autorise, 'X-CSRF': 'fictif' }, choix)).status, 403);
+  for (const corps of [{ nom: '' }, { nom: '   ' }, { nom: 'a'.repeat(257) }, { nom: 12 }, { ...choix, id: 12 }]) {
+    assert.equal((await renommage(active.admin, '/preparer', autorise, corps)).status, 400);
+  }
+  for (const corps of [{ jeton: 'a'.repeat(32) }, { jeton: 'a'.repeat(32), saisie: 'renommer' },
+    { jeton: '/faux', saisie: 'RENOMMER' }]) {
+    assert.equal((await renommage(active.admin, '', autorise, corps)).status, 400);
+  }
+});
+
+test('le renommage relaie la session au lecteur et projette le plan sans champ interne', async t => {
+  const temporaire = await mkdtemp('/tmp/atelier-renommage-');
+  t.after(() => rm(temporaire, { recursive: true, force: true }));
+  const moteur = join(temporaire, 'moteur.cjs'), lanceur = join(temporaire, 'lanceur');
+  await writeFile(moteur, `
+    const assert = require('node:assert/strict');
+    require('node:http').createServer(async (req, res) => {
+      if (req.url === '/etat') return res.end('{}');
+      let recu = '';
+      for await (const bloc of req) recu += bloc;
+      const { session, ...corps } = JSON.parse(recu);
+      assert.match(session, /^[a-f0-9]{64}$/);
+      assert.equal(req.headers.cookie, undefined);
+      assert.equal(req.headers['x-csrf'], undefined);
+      if (req.url === '/imprimante/renommer/preparer') {
+        assert.deepEqual(corps, { nom: 'Atelier du garage' });
+        return res.end(JSON.stringify({ jeton: 'd'.repeat(32), ancien: 'Atelier fictif', nom: 'Atelier du garage', interne: 12 }));
+      }
+      assert.equal(req.url, '/imprimante/renommer');
+      assert.deepEqual(corps, { jeton: 'd'.repeat(32), saisie: 'RENOMMER' });
+      res.end(JSON.stringify({ etat: 'acceptee', interne: 12 }));
+    }).listen(process.argv[2]);
+  `);
+  await writeFile(lanceur, `#!/bin/sh\nexec "${process.execPath}" "${moteur}" "$3"\n`, { mode: 0o700 });
+  const { admin, headers, csrf } = await demarrer(t, { python: lanceur, env: { ATELIER3D_COMMANDES: '1' } });
+  const envoyer = (suffixe, corps) => fetch(admin + route + 'imprimante/renommer' + suffixe, {
+    method: 'POST', headers: { ...headers, Origin: admin, 'X-CSRF': csrf, 'Content-Type': 'application/json' },
+    body: JSON.stringify(corps),
+  });
+  const plan = await envoyer('/preparer', { nom: 'Atelier du garage' });
+  assert.equal(plan.status, 200);
+  assert.deepEqual(await plan.json(), { jeton: 'd'.repeat(32), ancien: 'Atelier fictif', nom: 'Atelier du garage' });
+  const resultat = await envoyer('', { jeton: 'd'.repeat(32), saisie: 'RENOMMER' });
+  assert.equal(resultat.status, 200);
+  assert.deepEqual(await resultat.json(), { etat: 'acceptee' });
 });
 
 test('le flux caméra authentifié fonctionne avec commandes physiques désactivées et une action fermée', async t => {

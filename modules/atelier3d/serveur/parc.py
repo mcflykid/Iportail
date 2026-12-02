@@ -3,6 +3,7 @@
 from collections import deque
 
 from releves import chiffre
+from renommage import nom_imprimante
 
 LIMITE = 32
 FRAICHEUR_S = 120
@@ -31,7 +32,8 @@ class ParcMachines:
             etat = {0: "hors_ligne", 1: "en_ligne"}.get(chiffre(entree.get("device_status")), "inconnue")
             activite = {1: "au_repos", 2: "impression"}.get(chiffre(entree.get("is_printing")))
             lignes[reference] = {
-                "id": reference, "nom": "Kobra S1" + (f" · {i}" if self.total > 1 else ""),
+                "id": reference,
+                "nom": nom_imprimante(entree.get("name")) or "Kobra S1" + (f" · {i}" if self.total > 1 else ""),
                 "etat": etat, "activite": activite if etat == "en_ligne" else None,
                 "horodatage": horodatage,
             }

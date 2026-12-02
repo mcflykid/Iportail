@@ -913,7 +913,7 @@ export function creerFenetre(ctx) {
         // Raccourcis à une touche (WCAG 2.1.4) : réglage de cet appareil, clé commune avec l'app Notifications.
         avecPastille(groupe('Clavier', [champLigne('Raccourcis à une touche', interrupteur(raccourcisTouche(), (v) => {
           memoriserAccessibilite('raccourcisTouche', v); afficher();
-        }))], 'N : notifications. C : Centre de contrôle.'),
+        }))], 'N : notifications. C : Centre de contrôle. V : verrouiller.'),
         pastilleAppareil()),
       ];
     },

@@ -11,6 +11,9 @@ test('N ouvre les notifications, C le Centre de contrôle, en minuscule comme en
   assert.equal(toucheRaccourci(touche('n'), { actifs: true }), 'notifications');
   assert.equal(toucheRaccourci(touche('N', { shiftKey: true }), { actifs: true }), 'notifications');
   assert.equal(toucheRaccourci(touche('c'), { actifs: true }), 'controle');
+  // Étape 3a : V verrouille le portail (écran de confidentialité).
+  assert.equal(toucheRaccourci(touche('v'), { actifs: true }), 'verrouiller');
+  assert.equal(toucheRaccourci(touche('v', { metaKey: true }), { actifs: true }), null, 'Cmd+V reste le collage');
   assert.equal(toucheRaccourci(touche('x'), { actifs: true }), null);
 });
 

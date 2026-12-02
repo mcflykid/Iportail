@@ -27,6 +27,9 @@ const APERCU_IMPRIMANTE = FICHIERS_IMPRIMANTE + '/apercu';
 const SOURCES_IMPRIMANTE = new Set(['interne', 'usb']);
 const PREPARER_SUPPRESSION_IMPRIMANTE = FICHIERS_IMPRIMANTE + '/supprimer/preparer';
 const CONFIRMER_SUPPRESSION_IMPRIMANTE = FICHIERS_IMPRIMANTE + '/supprimer/confirmer';
+// Renommage de l’imprimante dans le compte : préparation relue côté lecteur, puis saisie RENOMMER.
+const PREPARER_RENOMMAGE = 'imprimante/renommer/preparer';
+const CONFIRMER_RENOMMAGE = 'imprimante/renommer';
 const TELECHARGER = 'fichiers-cloud/telechargement';
 const ENVOYER = 'fichiers-cloud/envoi';
 const ORIGINAUX = 'historique/originaux';
@@ -55,12 +58,21 @@ function selectionFichiersAdmise(references) {
   return Array.isArray(references) && references.length >= 2 && references.length <= TAILLE_LOT_FICHIERS &&
     references.every(referenceFichier) && new Set(references).size === references.length;
 }
+// Boîte de notifications du compte (#227) : lecture privée, écritures soumises à l’interrupteur des commandes.
+const NOTIFICATIONS = 'notifications';
+const ECRITURES_NOTIFICATIONS = new Set(['notifications/lire', 'notifications/effacer/preparer', 'notifications/effacer']);
+const ETATS_NOTIFICATIONS = new Set(['acceptee', 'rejetee', 'occupee', 'incertaine', 'partielle', 'journal_indisponible']);
+const MAX_CLES_NOTIFICATIONS = 100;
+function clesNotificationsAdmises(cles) {
+  return Array.isArray(cles) && cles.length >= 1 && cles.length <= MAX_CLES_NOTIFICATIONS &&
+    cles.every(referenceFichier) && new Set(cles).size === cles.length;
+}
 const LIMITE_ENVOI = 100 * 1024 * 1024;
 const RESULTATS_ENVOI = new Set(['indexe', 'refuse', 'incertain', 'quota_indisponible']);
 const LIMITE_TELECHARGEMENT = 128 * 1024 * 1024;
 const LECTURES = new Set(['etat', 'historique', 'historique/detail', 'tendances', 'filaments', 'fichiers-cloud', FILE_ATTENTE,
   FICHIERS_IMPRIMANTE, APERCU_IMPRIMANTE, ...APERCUS, TELECHARGER, VISIONNEUSE_AGORA, SDK_AGORA,
-  ENTRETIEN, ORIGINAUX, LIRE_ORIGINAL, 'commandes/journal'].map(action => PRE + action));
+  ENTRETIEN, ORIGINAUX, LIRE_ORIGINAL, 'commandes/journal', NOTIFICATIONS].map(action => PRE + action));
 const PREPARATIONS = new Map([
   ['commandes/pause/preparer', 'pause'],
   ['commandes/reprise/preparer', 'reprise'],
@@ -69,8 +81,9 @@ const PREPARATIONS = new Map([
   ...[...ACTIONS_REGLAGE_ACE, ...ACTIONS_FILAMENT, ...ACTIONS_CONSIGNE].map(action => ['commandes/' + action + '/preparer', action]),
 ]);
 const ECRITURES = new Set(['compte', 'reconnexion', 'imprimante', 'certificats', 'filaments/modifier', ENVOYER,
-  PREPARER_SUPPRESSION_IMPRIMANTE, CONFIRMER_SUPPRESSION_IMPRIMANTE, ...ACTIONS_CAMERA, ...GESTION_FICHIERS.keys(), 'commandes/confirmer',
-  MODIFIER_FILE_ATTENTE, MODIFIER_ENTRETIEN, DEPOSER_ORIGINAL, RETIRER_ORIGINAL, ...PREPARATIONS.keys()].map(action => PRE + action));
+  PREPARER_SUPPRESSION_IMPRIMANTE, CONFIRMER_SUPPRESSION_IMPRIMANTE, PREPARER_RENOMMAGE, CONFIRMER_RENOMMAGE, ...ACTIONS_CAMERA, ...GESTION_FICHIERS.keys(), 'commandes/confirmer',
+  MODIFIER_FILE_ATTENTE, MODIFIER_ENTRETIEN, DEPOSER_ORIGINAL, RETIRER_ORIGINAL, ...PREPARATIONS.keys(),
+  ...ECRITURES_NOTIFICATIONS].map(action => PRE + action));
 const lecteur = fileURLToPath(new URL('./serveur/lecteur.py', import.meta.url));
 const cache = { 'Cache-Control': 'private, no-store' };
 
@@ -455,6 +468,36 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
     }
   }
 
+  async function servirNotifications(req, res, action, session) {
+    if (!commandesActives) return repondreErreur(res, 403);
+    if (installation) return repondreErreur(res, 409);
+    if (typeof session !== 'string' || !/^[a-f0-9]{64}$/.test(session)) return repondreErreur(res, 401);
+    ecritures++;
+    try {
+      const corps = await lireJson(req, 8192);
+      const confirmation = action === 'notifications/effacer';
+      const admis = corps && !Array.isArray(corps) && typeof corps === 'object' && (confirmation
+        ? Object.keys(corps).length === 2 && referenceFichier(corps.jeton) && corps.saisie === 'EFFACER'
+        : Object.keys(corps).length === 1 && clesNotificationsAdmises(corps.cles));
+      if (!admis) return repondreErreur(res, 400);
+      const { statut, donnees } = await appeler(await connecter(), '/' + action, { ...corps, session }, 8192);
+      if (statut !== 200) return repondreErreur(res, [400, 409].includes(statut) ? statut : 503);
+      if (action === 'notifications/effacer/preparer') {
+        const { jeton, nombre } = donnees ?? {};
+        if (!referenceFichier(jeton) || !Number.isSafeInteger(nombre) || nombre !== corps.cles.length) {
+          return repondreErreur(res, 503);
+        }
+        return repondreJson(res, 200, { jeton, nombre }, cache);
+      }
+      if (!ETATS_NOTIFICATIONS.has(donnees?.etat)) return repondreErreur(res, 503);
+      return repondreJson(res, 200, { etat: donnees.etat }, cache);
+    } catch (err) {
+      return repondreErreur(res, [400, 413].includes(err.statut) ? err.statut : 503);
+    } finally {
+      ecritures--;
+    }
+  }
+
   async function servirSuppressionImprimante(req, res, action, session) {
     if (!commandesActives) return repondreErreur(res, 403);
     if (installation || gestionCloud) return repondreErreur(res, 409);
@@ -474,6 +517,35 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
           return repondreErreur(res, 503);
         }
         return repondreJson(res, 200, { jeton, fichier }, cache);
+      }
+      if (!ETATS_GESTION.has(donnees.etat)) return repondreErreur(res, 503);
+      return repondreJson(res, 200, { etat: donnees.etat }, cache);
+    } catch (err) {
+      return repondreErreur(res, [400, 413].includes(err.statut) ? err.statut : 503);
+    } finally { ecritures--; }
+  }
+
+  async function servirRenommage(req, res, action, session) {
+    if (!commandesActives) return repondreErreur(res, 403);
+    if (installation) return repondreErreur(res, 409);
+    if (typeof session !== 'string' || !/^[a-f0-9]{64}$/.test(session)) return repondreErreur(res, 401);
+    const preparation = action === PREPARER_RENOMMAGE;
+    ecritures++;
+    try {
+      const corps = await lireJson(req, 1024);
+      if (!corps || Array.isArray(corps) || typeof corps !== 'object' || (preparation
+        ? Object.keys(corps).length !== 1 || typeof corps.nom !== 'string' || !corps.nom.trim() || corps.nom.length > 256
+        : Object.keys(corps).length !== 2 || !referenceFichier(corps.jeton) || corps.saisie !== 'RENOMMER')) {
+        return repondreErreur(res, 400);
+      }
+      const { statut, donnees } = await appeler(await connecter(), '/' + action, { ...corps, session }, 4096);
+      if (statut !== 200) return repondreErreur(res, [400, 409].includes(statut) ? statut : 503);
+      if (preparation) {
+        const { jeton, ancien, nom } = donnees;
+        if (!referenceFichier(jeton) || ![ancien, nom].every(texte => typeof texte === 'string' && texte && texte.length <= 64)) {
+          return repondreErreur(res, 503);
+        }
+        return repondreJson(res, 200, { jeton, ancien, nom }, cache);
       }
       if (!ETATS_GESTION.has(donnees.etat)) return repondreErreur(res, 503);
       return repondreJson(res, 200, { etat: donnees.etat }, cache);
@@ -635,6 +707,12 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
         if (url.searchParams.size !== 2 || !/^(?:[1-9]\d{0,2}|1000)$/.test(page ?? '') ||
             !/^[a-f0-9]{32}$/.test(imprimante ?? '')) return repondreErreur(res, 400);
         chemin += '?' + new URLSearchParams({ page, imprimante });
+      } else if (action === NOTIFICATIONS) {
+        const page = url.searchParams.get('page');
+        const imprimante = url.searchParams.get('imprimante');
+        if (url.searchParams.size !== 2 || !/^(?:[1-9]\d?|1\d\d|2[0-4]\d|250)$/.test(page ?? '') ||
+            !/^[a-f0-9]{32}$/.test(imprimante ?? '')) return repondreErreur(res, 400);
+        chemin += '?' + new URLSearchParams({ page, imprimante });
       } else if (action === 'tendances') {
         const jours = url.searchParams.get('jours');
         const imprimante = url.searchParams.get('imprimante');
@@ -702,8 +780,12 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
         }
       }
       if (GESTION_FICHIERS.has(action)) return servirGestionFichiers(req, res, action, contexte?.sessionId);
+      if (ECRITURES_NOTIFICATIONS.has(action)) return servirNotifications(req, res, action, contexte?.sessionId);
       if (action === PREPARER_SUPPRESSION_IMPRIMANTE || action === CONFIRMER_SUPPRESSION_IMPRIMANTE) {
         return servirSuppressionImprimante(req, res, action, contexte?.sessionId);
+      }
+      if (action === PREPARER_RENOMMAGE || action === CONFIRMER_RENOMMAGE) {
+        return servirRenommage(req, res, action, contexte?.sessionId);
       }
       if (action === ORIGINAUX || action === RETIRER_ORIGINAL) {
         const retrait = action === RETIRER_ORIGINAL;
@@ -864,7 +946,7 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
           return repondreJson(res, statut, { ok: statut === 200 }, cache);
         }
         if (statut !== 200) throw new Error('Lecteur indisponible');
-        if (['historique', 'historique/detail', 'tendances', 'fichiers-cloud', FICHIERS_IMPRIMANTE].includes(action)) {
+        if (['historique', 'historique/detail', 'tendances', 'fichiers-cloud', FICHIERS_IMPRIMANTE, NOTIFICATIONS].includes(action)) {
           return repondreJson(res, 200, donnees, cache);
         }
         return repondreJson(res, 200, {

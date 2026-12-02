@@ -35,6 +35,7 @@ import { creerMeteo, creerVigilance } from './meteo.js';
 import { creerMedias } from './medias/index.js';
 import { creerSources } from './sources/index.js';
 import { suspendreSources, reprendreSources, attendreSources, annulerSources } from './sources/commun.js';
+import { prechaufferWidgets } from './prechauffage-widgets.js';
 import { fuseauRegional, jourCivil } from '../web/public/region.js';
 import { creerMentions } from './mentions.js';
 import { creerSalonsDiscord } from './supervision/webhooks.js';
@@ -1901,6 +1902,21 @@ export function creerApplication(opts = {}) {
     return s;
   }
   const admin = role === 'public' ? null : creer(true);
+  const publique = role === 'prive' ? null : creer(false);
+  const controlePrechauffage = env.PRECHAUFFAGE_WIDGETS === '1' ? new AbortController() : null;
+  if (controlePrechauffage) {
+    const ecoute = admin ?? publique;
+    ecoute.once('listening', () => setImmediate(() => {
+      const { signal } = controlePrechauffage;
+      if (signal.aborted || !ecoute.listening) return;
+      const disposition = stockage.lire();
+      void prechaufferWidgets({
+        publique: dispositionPublique(disposition), privee: admin ? disposition : null, privees, signal,
+        sources: { cacheWidget: (nom, arg) => role === 'public' && arg === 'synology' ? null : sources.cacheWidget?.(nom, arg) },
+      }).catch(() => journal('[widgets] Préchauffage interrompu.'));
+    }).unref());
+    ecoute.once('close', () => controlePrechauffage.abort());
+  }
   const arreterModules = () => Promise.all([...modules.values()].map(m => m.arreter?.()));
   if (admin) {
     const suivreReseau = env.DEV !== '1' && privees.reseauConfigure;
@@ -1949,6 +1965,7 @@ export function creerApplication(opts = {}) {
   // 3. caméra et modules s'arrêtent ; 4. les écoutes HTTP ferment en dernier.
   // Aucune écriture d'une source ne suit le retour de cette fonction.
   const fermer = async ({ ecoutes = [], attente = ATTENTE_COLLECTES } = {}) => {
+    controlePrechauffage?.abort();
     suspendreSources();
     const arretSupervision = Promise.resolve().then(() => supervision?.arreter?.())
       .catch(() => journal('[supervision] arrêt indisponible'));
@@ -1961,7 +1978,7 @@ export function creerApplication(opts = {}) {
     ]);
     await Promise.allSettled(ecoutes.filter(Boolean).map((serveur) => new Promise((resoudre) => serveur.close(() => resoudre()))));
   };
-  return { fermer, arreterModules, role, publique: role === 'prive' ? null : creer(false), admin, stockage, auth, supervision, arreterCamera: cameras?.arreter };
+  return { fermer, arreterModules, role, publique, admin, stockage, auth, supervision, arreterCamera: cameras?.arreter };
 }
 
 // Démarrage direct : `node server/index.js`

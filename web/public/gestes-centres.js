@@ -3,7 +3,7 @@
 //    (ce dernier geste vit dans centre-controle.js, qui lit la même zone) ;
 //  - bouton date et heure de la barre d'état : ouvre le Centre de notifications et porte la pastille des non lues ;
 //  - raccourcis à une touche sur l'accueil, hors saisie : N = notifications, C = Centre de contrôle. Ils se coupent dans
-//    Réglages > Accessibilité (WCAG 2.1.4, préférence de cet appareil). La touche V viendra avec l'écran verrouillé.
+//    Réglages > Accessibilité (WCAG 2.1.4, préférence de cet appareil). V verrouille le portail (écran verrouillé, étape 3a).
 // Réservé à la vraie session, comme les centres eux-mêmes ; aucune donnée n'est lue ici.
 import { el } from './dom.js';
 import { raccourcisTouche } from './accessibilite.js';
@@ -18,7 +18,7 @@ export function toucheRaccourci(e, { actifs }) {
   const cible = e.target;
   if (cible && (cible.isContentEditable || cible.matches?.(SAISIE))) return null;
   const k = typeof e.key === 'string' ? e.key.toLowerCase() : '';
-  return k === 'n' ? 'notifications' : k === 'c' ? 'controle' : null;
+  return k === 'n' ? 'notifications' : k === 'c' ? 'controle' : k === 'v' ? 'verrouiller' : null;
 }
 
 // Point de départ d'un glissement → centre visé, ou null hors du bandeau du haut.
@@ -27,7 +27,7 @@ export function zoneBordHaut(x, y, largeur) {
   return x >= largeur * 2 / 3 ? 'controle' : 'notifications';
 }
 
-export function installerGestesCentres({ ouvrirNotifications, ouvrirControle, autorise }) {
+export function installerGestesCentres({ ouvrirNotifications, ouvrirControle, autorise, verrouiller = null }) {
   let session = false, nonLues = 0, depart = null;
   const ecran = document.getElementById('ecran'), statut = document.getElementById('statut');
   const heure = document.getElementById('st-heure'), date = document.getElementById('st-date');
@@ -45,9 +45,9 @@ export function installerGestesCentres({ ouvrirNotifications, ouvrirControle, au
   addEventListener('keydown', (e) => {
     if (!session || !autorise()) return;
     const centre = toucheRaccourci(e, { actifs: raccourcisTouche() });
-    if (!centre) return;
+    if (!centre || (centre === 'verrouiller' && !verrouiller)) return;
     e.preventDefault();
-    if (centre === 'notifications') ouvrirNotifications(); else ouvrirControle();
+    if (centre === 'notifications') ouvrirNotifications(); else if (centre === 'controle') ouvrirControle(); else verrouiller();
   }, options);
   ecran.addEventListener('touchstart', (e) => {
     const t = e.touches[0];

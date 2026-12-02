@@ -36,13 +36,13 @@ test('les tuiles suivent les modules actifs, dans l’ordre fixe de la maquette'
   const tous = () => true;
   // Tuile Notifications retirée à l'étape 2 : le Centre de notifications s'ouvre par son geste, la touche N et le bouton date et heure.
   assert.deepEqual(tuilesActives(tous).map((t) => t.cle),
-    ['reseau', 'lecture', 'maison', 'intensite', 'theme', 'silence', 'reglages', 'imprimante', 'scenes']);
-  assert.deepEqual(tuilesActives((id) => id !== 'maison' && id !== 'atelier3d').map((t) => t.cle), ['reseau', 'lecture', 'theme', 'silence', 'reglages']);
+    ['reseau', 'lecture', 'maison', 'intensite', 'theme', 'verrou', 'silence', 'reglages', 'imprimante', 'scenes']);
+  assert.deepEqual(tuilesActives((id) => id !== 'maison' && id !== 'atelier3d').map((t) => t.cle), ['reseau', 'lecture', 'theme', 'verrou', 'silence', 'reglages']);
   assert.deepEqual(tuilesActives(tous)[0].ronds, ['vpn', 'freebox', 'wifi', 'internet']);
   const sansFreebox = (id) => id !== 'freebox';
   assert.deepEqual(tuilesActives(sansFreebox)[0].ronds, ['vpn']);
   const aucun = (id) => id === 'reglages';
-  assert.deepEqual(tuilesActives(aucun).map((t) => t.cle), ['lecture', 'theme', 'silence', 'reglages']);
+  assert.deepEqual(tuilesActives(aucun).map((t) => t.cle), ['lecture', 'theme', 'verrou', 'silence', 'reglages']);
 });
 
 // Lampes fictives : deux au salon (dont une à variateur), une en cuisine, une indisponible, et un groupe à ignorer.

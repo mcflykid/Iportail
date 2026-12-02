@@ -214,3 +214,47 @@ for (const verrou of [false, true]) {
       }
     });
 }
+
+// Aperçu rapide (volet façon écran verrouillé) : les trois dernières non lues et l’accès à l’app, absent si l’app est désactivée.
+for (const desactivee of [false, true]) {
+  test(`le volet montre les trois dernières non lues${desactivee ? ', sans lien quand l’app est désactivée' : ' et ouvre l’app'}`, { skip: !chromium, timeout: 60_000 }, async (t) => {
+    const dossier = await mkdtemp(join(tmpdir(), 'notifications-apercu-'));
+    semer(dossier, Date.now());
+    const app = creerApplication({ dossierDonnees: dossier, role: 'prive', env: { SUPERVISION_ACTIVE: '0', ...(desactivee && { MODULES_DESACTIVES: 'notifications' }) }, journal() {} });
+    let navigateur;
+    await new Promise((ok) => app.admin.listen(0, '127.0.0.1', ok));
+    t.after(async () => {
+      await navigateur?.fermer();
+      await app.arreterModules?.();
+      await new Promise((ok) => { app.admin.close(ok); app.admin.closeAllConnections(); });
+      await rm(dossier, { recursive: true, force: true });
+    });
+    const origine = 'http://127.0.0.1:' + app.admin.address().port;
+    navigateur = await ouvrirChromium(chromium, join(dossier, 'chromium'), origine);
+    const { appeler, evaluer } = navigateur;
+    await appeler('Network.setCookie', { name: app.auth.nomCookie, value: app.auth.creerSession().jeton, url: origine, httpOnly: true });
+    const attendre = async (expression, quoi) => {
+      for (let i = 0; i < 150; i++) { if (await evaluer(expression)) return; await pause(40); }
+      assert.fail('absent : ' + quoi);
+    };
+    await appeler('Emulation.setDeviceMetricsOverride', { width: 1180, height: 820, deviceScaleFactor: 1, mobile: false });
+    await appeler('Page.navigate', { url: origine + '/' });
+    await attendre("document.readyState === 'complete' && document.body?.classList.contains('session-ouverte') && !!document.getElementById('bouton-notifications')", 'portail prêt');
+    await evaluer("document.querySelector('dialog.nouveautes-feuille[open]')?.close()");
+    await evaluer("document.getElementById('bouton-notifications').click()");
+    await attendre("document.querySelector('#centre-notifications[open]')?.querySelectorAll('[data-notification]').length > 0", 'volet');
+    await pause(200);
+    const m = await evaluer(`(() => { const v = document.querySelector('#centre-notifications');
+      return { cartes: v.querySelectorAll('.notification-entree').length, statut: v.querySelector('.notifications-statut')?.textContent,
+        bouton: !v.querySelector('.notifications-tout-afficher').hidden, toutEffacer: [...v.querySelectorAll('button')].some((b) => b.textContent === 'Tout effacer') }; })()`);
+    assert.ok(m.cartes >= 1 && m.cartes <= 3, `trois cartes au plus (${m.cartes})`);
+    assert.match(m.statut, /^3 dernières sur \d+ non lues$/);
+    assert.equal(m.toutEffacer, false);
+    assert.equal(m.bouton, !desactivee);
+    if (!desactivee) {
+      await evaluer("document.querySelector('.notifications-tout-afficher').click()");
+      await attendre("!document.querySelector('#centre-notifications[open]') && !!document.querySelector('.notifications-fenetre[open] .notif-carte')", 'app Notifications');
+    }
+    assert.deepEqual([...navigateur.erreurs], [], 'aucune erreur dans la console');
+  });
+}

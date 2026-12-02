@@ -41,7 +41,7 @@ async function ouvrirFichiers(options) {
 }
 
 let vueEditeur = null, actionEditeur = null, fermerMenu = () => {};
-let dernierePublique, repriseSession, nomAdministrateur, centreNotifications, centreControle, gestesCentres;
+let dernierePublique, repriseSession, nomAdministrateur, centreNotifications, centreControle, gestesCentres, ecranVerrouille;
 let chargementCentres;
 let fenetreVisiteur, versionSession = 0;
 let disposition = null, deverrouille = false, enEdition = false, privees = false, recherche, verrouillageEnCours = false;
@@ -58,20 +58,28 @@ function sessionPourCentres() {
 const autoriseCentres = () => !verrouillageEnCours && !enEdition && $('connexion').hidden && !document.querySelector('dialog[open]');
 
 async function installerCentres() {
-  const [{ installerCentreNotifications }, { installerCentreControle }, { installerGestesCentres }] = await Promise.all([
-    import('./centre-notifications.js'), import('./centre-controle.js'), import('./gestes-centres.js'),
+  const [{ installerCentreNotifications }, { installerCentreControle }, { installerGestesCentres }, { installerEcranVerrouille }] = await Promise.all([
+    import('./centre-notifications.js'), import('./centre-controle.js'), import('./gestes-centres.js'), import('./ecran-verrouille.js'),
   ]);
   // La session peut avoir expiré pendant le téléchargement.
   if (!sessionPourCentres()) return;
   centreNotifications ??= installerCentreNotifications({
     // La pastille des non lues est portée par le bouton date et heure (étape 2, partage convenu avec l'app Notifications).
-    surCompte: (n) => gestesCentres?.compte(n),
+    surCompte: (n) => { gestesCentres?.compte(n); ecranVerrouille?.compte(); },
     ouvrirIncident: ({ type, incident }, source, surFermeture) => {
       if (!autoriseFiche() || !/^service-[a-z]+$/.test(type) || !Number.isSafeInteger(incident) || incident < 1) return false;
       ouvrirEtatService(type.slice('service-'.length), { source, incident, surFermeture });
       return true;
     },
   });
+  // Écran verrouillé (étape 3a) : confidentialité côté navigateur. Il ferme les fenêtres privées en se posant ;
+  // il ne lit que le NOMBRE de notifications déjà tenu par le centre, jamais leur contenu.
+  ecranVerrouille ??= installerEcranVerrouille({
+    lireNonLues: () => centreNotifications?.nonLues() ?? 0,
+    avantVerrouillage: () => fermerFenetresPrivees(),
+    moduleDisponible,
+  });
+  const verrouiller = () => ecranVerrouille?.verrouiller();
   centreControle ??= installerCentreControle({
     lireDisposition: () => disposition,
     // Une écriture du Centre de contrôle (thème, Ne pas déranger) s'applique aussitôt à l'écran.
@@ -79,18 +87,20 @@ async function installerCentres() {
     moduleDisponible,
     ouvrirReglages: () => ouvrirReglages(),
     autorise: autoriseCentres,
+    verrouiller,
   });
   gestesCentres ??= installerGestesCentres({
     ouvrirNotifications: () => centreNotifications?.ouvrir(),
     ouvrirControle: () => centreControle?.ouvrir(),
     autorise: autoriseCentres,
+    verrouiller,
   });
   actualiserCentre();
 }
 
 function actualiserCentre() {
   const sessionCentre = sessionPourCentres();
-  if (sessionCentre && (!centreNotifications || !centreControle || !gestesCentres)) {
+  if (sessionCentre && (!centreNotifications || !centreControle || !gestesCentres || !ecranVerrouille)) {
     chargementCentres ??= installerCentres().catch(() => {
       if (sessionPourCentres()) avis('Impossible de charger les centres.');
     }).finally(() => { chargementCentres = null; });
@@ -99,6 +109,7 @@ function actualiserCentre() {
   centreNotifications?.actualiser(sessionCentre);
   centreControle?.actualiser(sessionCentre);
   gestesCentres?.actualiser(sessionCentre, () => centreNotifications?.nonLues() ?? 0);
+  ecranVerrouille?.actualiser(sessionCentre);
 }
 function commandeDansWidget(e, bouton) {
   if (e.defaultPrevented) return true;
@@ -215,6 +226,7 @@ async function reverrouiller(message, retourReglages = false) {
   centreNotifications?.actualiser(false);
   centreControle?.actualiser(false);
   gestesCentres?.actualiser(false);
+  ecranVerrouille?.actualiser(false);
   fermerFenetresPrivees();
   for (const dialogue of document.querySelectorAll(
     '.cal-fenetre[open], .maison-fenetre[open], .fichiers-fenetre[open], .actualites-fenetre[open], .dossier-carte[open], .act-dialogue[open], .conteneur-detail[open], .camera-direct[open]',

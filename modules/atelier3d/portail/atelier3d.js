@@ -9,6 +9,7 @@ import { creerParc } from './parc.js';
 import { creerApercuFichier, lienTelecharger } from './consultation-fichiers.js';
 import { creerEnvoiFichier } from './envoi-fichier.js';
 import { creerEntretien } from './entretien.js';
+import { creerRenommage } from './renommage.js';
 import { creerFileAttente } from './file-attente.js';
 import { creerApercuFile } from './apercu-file.js';
 import { creerOriginaux } from './originaux.js';
@@ -19,11 +20,13 @@ import { creerCatalogueFilaments } from './filaments.js';
 import { FAMILLES_CONSIGNE, consignePossible, libelleValeur, limiteConsigne, modeChauffe, valeurChauffe, valeurOption } from './consignes.js';
 import { PROFILS_ACE } from './profils-ace.js';
 import { PLAGE_PAR_DEFAUT, PLAGES_HISTORIQUE, rechercherHistorique, TAILLE_PAGE } from './historique.js';
+import { complementNonLus, creerNotificationsAnycubic } from './notifications-anycubic.js';
 
 const ACTIONS_CAMERA = { 'ouvrir-camera': 'Démarrage caméra', 'fermer-camera': 'Arrêt caméra' };
 const GESTIONS_FICHIER = {
   'renommer-fichier': 'Renommage Cloud', 'deplacer-fichier': 'Déplacement Cloud', 'supprimer-fichier': 'Suppression Cloud',
-  'supprimer-fichier-imprimante': 'Suppression sur l’imprimante',
+  'supprimer-fichier-imprimante': 'Suppression sur l’imprimante', 'renommer-imprimante': 'Renommage de l’imprimante',
+  'lire-notifications': 'Notifications marquées comme lues', 'effacer-notifications': 'Notifications effacées',
 };
 const RACINE = '/admin/api/prive/atelier3d/';
 const RECUPERER_CERTIFICATS = 'Récupérer les certificats';
@@ -583,9 +586,26 @@ export function ouvrirApp({ source, autorise }) {
   const precedent = el('button', { type: 'button', texte: 'Précédente' });
   const suivant = el('button', { type: 'button', texte: 'Suivante' });
   const relireHistorique = el('button', { type: 'button', texte: 'Actualiser' });
-  const historique = el('section', { id: 'atelier3d-historique', 'aria-labelledby': titreHistorique.id, hidden: true },
-    titreHistorique, statutHistorique,
+  // Boîte de notifications du compte (#227) : seconde vue de l’Historique, sans rubrique supplémentaire.
+  const pastilleNotifications = el('span', { classe: 'atelier3d-pastille', 'aria-hidden': 'true', hidden: true });
+  const voirImpressions = el('button', { type: 'button', texte: 'Impressions', 'aria-pressed': 'true',
+    'aria-controls': 'atelier3d-historique-impressions' });
+  const voirNotifications = el('button', { type: 'button', 'aria-pressed': 'false', 'aria-controls': 'atelier3d-historique-notifications' },
+    'Notifications', pastilleNotifications);
+  const boiteNotifications = creerNotificationsAnycubic(() => visible && autorise() && dernier?.commandes_actives === true,
+    nonLus => {
+      pastilleNotifications.textContent = Number.isSafeInteger(nonLus) && nonLus > 0 ? String(Math.min(nonLus, 99)) + (nonLus > 99 ? '+' : '') : '';
+      pastilleNotifications.hidden = !pastilleNotifications.textContent;
+      // Nom accessible complet : le texte visible en tête, la pastille visuelle restant masquée.
+      if (pastilleNotifications.hidden) voirNotifications.removeAttribute('aria-label');
+      else voirNotifications.setAttribute('aria-label', 'Notifications' + complementNonLus(nonLus));
+    }, () => (visible && autorise() && dernier?.imprimante) || null);
+  const vueImpressions = el('div', { id: 'atelier3d-historique-impressions' }, statutHistorique,
     zoneRecherche, el('div', { classe: 'atelier3d-actions atelier3d-pagination' }, precedent, suivant, relireHistorique), liste);
+  const vueNotifications = el('div', { id: 'atelier3d-historique-notifications', hidden: true }, boiteNotifications.element);
+  const historique = el('section', { id: 'atelier3d-historique', 'aria-labelledby': titreHistorique.id, hidden: true },
+    titreHistorique, el('div', { classe: 'atelier3d-bascule-historique', role: 'group', 'aria-label': 'Contenu de l’historique' },
+      voirImpressions, voirNotifications), vueImpressions, vueNotifications);
   const titreFiche = el('h2', { id: 'atelier3d-titre-fiche' });
   const etatFiche = el('p', { role: 'status' });
   const contenuFiche = el('div', {});
@@ -667,9 +687,11 @@ export function ouvrirApp({ source, autorise }) {
   const boutonCertificats = el('button', { type: 'button', classe: 'atelier3d-certificats-action',
     texte: RECUPERER_CERTIFICATS });
   const entretien = creerEntretien(() => dernier?.imprimante ?? null, () => visible && autorise());
+  const renommage = creerRenommage(() => dernier?.imprimante ?? null, () => visible && autorise(), () => void charger());
   const reglages = el('section', { id: 'atelier3d-reglages', 'aria-labelledby': titreReglages.id, hidden: true },
     titreReglages, el('div', { classe: 'atelier3d-reglages-grille' },
-      section('Connexion et suivi', connexion, etapesConnexion, el('label', {}, 'Imprimante suivie', choisir), retourSelection),
+      section('Connexion et suivi', connexion, etapesConnexion, el('label', {}, 'Imprimante suivie', choisir), retourSelection,
+        renommage.bouton),
       compte,
       section('Entretien', entretien.bouton),
       section('Dernière actualisation', actualisation, dateLecture, actualiser),
@@ -680,7 +702,7 @@ export function ouvrirApp({ source, autorise }) {
   const tendances = creerTendances(RACINE, () => visible && autorise() && dernier?.imprimante, nombre, duree);
   const catalogueFilaments = creerCatalogueFilaments(() => visible && autorise(), () => charger());
   document.body.append(dialogue, confirmation, dialogueFiche, tendances.dialogue, catalogueFilaments.dialogue,
-    apercuFichier.dialogue, gestionFichiers.dialogue, camera.dialogue, entretien.dialogue, ...Object.values(consignes).map(({ feuille }) => feuille));
+    apercuFichier.dialogue, gestionFichiers.dialogue, camera.dialogue, entretien.dialogue, renommage.dialogue, ...Object.values(consignes).map(({ feuille }) => feuille));
 
   const vues = new Map([
     [parc.element, [boutonParc, parc.titre]], [historique, [boutonHistorique, titreHistorique]],
@@ -706,11 +728,13 @@ export function ouvrirApp({ source, autorise }) {
     if (reglages.hidden) {
       password.value = '';
       entretien.fermer();
+      renommage.fermer();
     }
     if (historique.hidden) {
       requeteHistorique?.abort();
       fermerDetail();
     }
+    else if (!vueNotifications.hidden) void boiteNotifications.lire();
     else {
       reinitialiserRecherche();
       void chargerHistorique(1);
@@ -736,6 +760,22 @@ export function ouvrirApp({ source, autorise }) {
   }
   boutonReglages.addEventListener('click', () => montrer(reglages));
   boutonHistorique.addEventListener('click', () => montrer(historique));
+  function montrerContenuHistorique(notifications) {
+    if (notifications === !vueNotifications.hidden) return;
+    vueImpressions.hidden = notifications;
+    vueNotifications.hidden = !notifications;
+    voirImpressions.setAttribute('aria-pressed', String(!notifications));
+    voirNotifications.setAttribute('aria-pressed', String(notifications));
+    if (notifications) {
+      requeteHistorique?.abort();
+      void boiteNotifications.lire(1);
+    } else {
+      reinitialiserRecherche();
+      void chargerHistorique(1);
+    }
+  }
+  voirImpressions.addEventListener('click', () => montrerContenuHistorique(false));
+  voirNotifications.addEventListener('click', () => montrerContenuHistorique(true));
   boutonParc.addEventListener('click', () => montrer(parc.element));
   boutonFichiers.addEventListener('click', () => montrer(fichiers));
   retourSuivi.addEventListener('click', () => montrer(suivi));
@@ -1342,6 +1382,7 @@ export function ouvrirApp({ source, autorise }) {
 
   function actualiserCommandes(resultat) {
     commandes.hidden = resultat?.commandes_actives !== true;
+    boiteNotifications.actualiser();
     boutonCamera.hidden = resultat?.camera_disponible !== true;
     consigneCamera.textContent = boutonCamera.hidden ? 'Caméra indisponible pour cette imprimante.'
       : 'La caméra s’allume seulement à votre demande.';
@@ -1690,6 +1731,7 @@ export function ouvrirApp({ source, autorise }) {
       ...imprimantes.map(({ id, nom }) => el('option', { value: id, texte: nom })));
     choisir.value = resultat?.imprimante ?? '';
     choisir.disabled = ecriture || !imprimantes.length;
+    renommage.actualiser(resultat);
     reconnecter.hidden = !resultat?.compte_associe;
     reconnecter.disabled = enregistrer.disabled = ecriture || resultat?.profil !== 'profil_disponible';
     statutCompte.textContent = !resultat ? 'État du compte indisponible.'
@@ -1798,6 +1840,7 @@ export function ouvrirApp({ source, autorise }) {
       messageCloud(message);
       const selectionChangee = dernier?.imprimante !== resultat.imprimante;
       if (selectionChangee) {
+        boiteNotifications.oublier();
         retourSechage.textContent = '';
         retourSechage.hidden = true;
       }
@@ -1862,6 +1905,7 @@ export function ouvrirApp({ source, autorise }) {
     if (resultat.ok) {
       if (action === 'compte') email.value = '';
       dernier = null;
+      boiteNotifications.oublier();
       tendances.fermer();
       actualisation.textContent = 'Aucune actualisation Cloud';
       for (const zone of [infosBandeau, zoneChronologie, zoneThermique, colonneMachine, zoneAce]) zone.replaceChildren();
@@ -1910,6 +1954,7 @@ export function ouvrirApp({ source, autorise }) {
         if (confirmation.open) confirmation.close('annuler');
         catalogueFilaments.fermer();
         entretien.fermer();
+        renommage.fermer();
         fermerConsignes();
         apercuFichier.fermer();
         gestionFichiers.fermer();
@@ -1922,7 +1967,8 @@ export function ouvrirApp({ source, autorise }) {
         password.value = '';
       } else {
         void charger();
-        if (!historique.hidden) void chargerHistorique(pageHistorique);
+        if (!historique.hidden && !vueNotifications.hidden) void boiteNotifications.lire();
+        else if (!historique.hidden) void chargerHistorique(pageHistorique);
         if (!fichiers.hidden && sourceFichiers.value === 'cloud') void chargerFichiers(dossierActif, pageFichiers);
         else if (!fichiers.hidden) fichiersImprimante.actualiser();
       }
@@ -1945,6 +1991,8 @@ export function ouvrirApp({ source, autorise }) {
     catalogueFilaments.dialogue.remove();
     entretien.fermer();
     entretien.dialogue.remove();
+    renommage.fermer();
+    renommage.dialogue.remove();
     for (const { feuille } of Object.values(consignes)) feuille.remove();
     apercuFichier.fermer();
     apercuFichier.dialogue.remove();
