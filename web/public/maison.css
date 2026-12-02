@@ -133,7 +133,7 @@ body.reduire-animations button.maison-lumiere-corps::after { transition: none; }
   border: 1px solid var(--ios-filet); border-radius: var(--rayon-groupe); color: var(--texte-principal);
   background: var(--commande-verre); backdrop-filter: var(--verre-commande); box-shadow: none; }
 .maison-lumiere.etat-on { color: var(--sur-tuile-active); background: var(--tuile-active); backdrop-filter: none; }
-.maison-lumiere.envoi { opacity: .72; }
+.maison-lumiere.envoi .maison-bascule { opacity: .65; cursor: wait; }
 .maison-lumiere-tete { flex: 1; flex-direction: column; align-items: stretch; justify-content: space-between; gap: 12px; }
 .maison-lumiere-tete .maison-bascule { order: -1; align-self: flex-start; flex: none; color: var(--neutre); background: var(--remplissage); box-shadow: none; }
 .maison-lumiere-tete .maison-bascule svg { width: 24px; height: 24px; stroke-width: 1.6; }
@@ -302,7 +302,6 @@ body.sombre .maison-feuille {
   inset-block-start: 12px;
   inset-inline-end: 12px;
   font-size: 11px;
-  opacity: .74;
   pointer-events: none;
 }
 button.maison-lumiere-corps:disabled { cursor: default; }

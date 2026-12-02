@@ -211,6 +211,7 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
   let feuilleLampe, ancreLampe;
   function carteLumiere(lampe, compacte = false) {
     const { file } = fileLampe(lampe);
+    const commandeEnCours = () => file.enCours() || file.enAttenteAffichee();
     const carte = el('article', { classe: lampe.groupe ? 'maison-lumiere maison-lumiere-groupe' : 'maison-lumiere' });
     const bascule = el('button', { type: 'button', classe: 'maison-bascule' },
       svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true', class: 'maison-lumiere-ampoule' }, svg('path', { d: 'M9.5 17.5h5M10 21h4M12 3a6 6 0 00-3.6 10.8c.7.6 1.1 1.3 1.1 2.2h5c0-.9.4-1.6 1.1-2.2A6 6 0 0012 3z' })),
@@ -294,8 +295,8 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
         bascule.setAttribute('aria-pressed', String(allumee));
       }
       bascule.disabled = lampe.sansCommande || demo || courant.etat === 'indisponible';
-      const attente = file.enAttenteAffichee();
-      bascule.setAttribute('aria-disabled', String(file.enCours() || bascule.disabled));
+      const attente = commandeEnCours();
+      bascule.setAttribute('aria-disabled', String(attente || bascule.disabled));
       carte.classList.toggle('envoi', attente);
       if (compacte) corps.disabled = !disponible();
       const libelle = courant.etat === 'indisponible' ? 'Injoignable' : libelleEtatLumiere(courant);
@@ -327,7 +328,7 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
       if (ouverte) actualiserSuivi();
     });
     bascule.addEventListener('click', () => {
-      if (!file.enCours()) void executer(file.etat().etat === 'on' ? 'eteindre' : 'allumer');
+      if (!commandeEnCours()) void executer(file.etat().etat === 'on' ? 'eteindre' : 'allumer');
     });
     actualiser();
     actualiserSuivi();
