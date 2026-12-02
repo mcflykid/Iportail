@@ -37,6 +37,18 @@ test('les lumières se comptent, et une lampe injoignable lève l’alerte', () 
   assert.equal(parVue(resumeAccueil({ lampes: [] }))['Lumières'].etat, 'Aucune lumière');
 });
 
+test('des lumières injoignables empêchent de confirmer que tout est éteint', () => {
+  for (const [etats, attendu] of [
+    [['indisponible'], '1 injoignable'],
+    [['off', 'indisponible', 'indisponible'], '2 injoignables'],
+  ]) {
+    const lampes = etats.map((etat) => ({ etat }));
+    const lumiere = parVue(resumeAccueil({ lampes, maintenant: MAINTENANT }))['Lumières'];
+    assert.equal(lumiere.etat, attendu);
+    assert.equal(lumiere.alerte, true);
+  }
+});
+
 test('l’énergie montre le dernier relevé Linky avec sa date', () => {
   const jours = [{ date: '2026-11-29', wh: 12_400 }, { date: '2026-11-30', wh: 13_135 }];
   assert.equal(parVue(resumeAccueil({ enedis: { jours }, maintenant: MAINTENANT }))['Énergie'].etat, 'Hier · 13,1 kWh');

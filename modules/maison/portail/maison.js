@@ -851,7 +851,6 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
 
   function afficherAppareils() {
     if (feuilleAppareilOuverte()) return;
-    if (!panneaux.get('Appareils').childElementCount) rendreAppareils();
     return lireAppareils();
   }
 
@@ -902,6 +901,7 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
     }
     if (nom === 'Caméras') afficherCameras();
     if (nom === 'Activité' && exemple) void afficherActivite();
+    if (nom === 'Appareils' && !feuilleAppareilOuverte()) rendreAppareils();
     rafraichirVue();
   }
 

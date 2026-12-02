@@ -12,9 +12,11 @@ import { ouvrirChromium, trouverChromium } from '../outils/banc/chromium.mjs';
 const chromium = await trouverChromium();
 
 // Réponses fictives des lectures privées de Maison (aucune adresse réelle, aucun appareil réel).
-const maintenant = Date.now();
+// Le navigateur et les données partagent le 1er décembre 2026 à 19 h à Paris.
+const maintenant = Date.parse('2026-12-01T18:00:00Z');
+const dateParis = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' });
 const iso = (decalage) => new Date(maintenant - decalage).toISOString();
-const jour = (n) => new Date(maintenant - n * 86_400_000).toISOString().slice(0, 10);
+const jour = (n) => dateParis.format(maintenant - n * 86_400_000);
 const FIXTURES = {
   lumieres: { elements: [
     { id: 'a1', nom: 'Lampadaire', piece: 'Salon', etat: 'on', luminosite: 35, capacites: { luminosite: true } },
@@ -39,8 +41,14 @@ const FIXTURES = {
 };
 
 const installerFixtures = `(() => {
+  Date.now = () => ${maintenant};
   const fixtures = ${JSON.stringify(FIXTURES)};
   const natif = window.fetch.bind(window);
+  window.__mettreAppleTvEnVeille = () => {
+    fixtures.telecommande.appareils[0].etat = 'veille';
+    const temps = performance.now.bind(performance);
+    performance.now = () => temps() + 16_000;
+  };
   window.__lectures = [];
   window.fetch = (entree, options) => {
     const url = new URL(typeof entree === 'string' ? entree : entree.url, location.href);
@@ -124,6 +132,20 @@ test('Maison s’ouvre sur l’Accueil, résumé sur un écran', { skip: !chromi
       if (width >= 744) assert.ok(m.defilement <= 1, `${ou} : l’Accueil défile (${m.defilement} px)`);
 
       if (width === 1180 && !sombre) {
+        const choisirOnglet = (nom) => evaluer(`[...document.querySelectorAll('.maison-onglets [role=tab]')].find((b) => b.textContent.trim() === ${JSON.stringify(nom)}).click()`);
+        const etatAppleTv = "document.querySelector('.maison-appareil-telecommande p')?.textContent";
+        const nbLecturesAppareils = "window.__lectures.filter(([, cle]) => cle === 'telecommande').length";
+        await choisirOnglet('Appareils');
+        assert.equal(await evaluer(etatAppleTv), 'Allumée');
+        await choisirOnglet('Accueil');
+        await evaluer('window.__mettreAppleTvEnVeille()');
+        await attendre(`[...document.querySelectorAll('.maison-capsule')].find((b) => b.dataset.vue === 'Appareils').querySelector('small').textContent === 'En veille'`, 'nouvel état des appareils sur l’Accueil');
+        const lecturesAvantRetour = await evaluer(nbLecturesAppareils);
+        await choisirOnglet('Appareils');
+        assert.equal(await evaluer(etatAppleTv), 'En veille');
+        assert.equal(await evaluer(nbLecturesAppareils), lecturesAvantRetour);
+        await choisirOnglet('Accueil');
+
         const releve = await evaluer(`(() => {
           const panneau = document.querySelector('.maison-panneau-accueil');
           const resume = panneau.querySelector('.maison-capsule[data-vue="Énergie"] small');

@@ -29,8 +29,10 @@ function resumeLumieres(lampes) {
   if (!Array.isArray(lampes)) return echec('Lumières', 'Indisponibles');
   if (!lampes.length) return capsule('Lumières', 'Aucune lumière');
   const { allumees, injoignables, total } = compterLampes(lampes);
+  const detail = injoignables ? pluriel(injoignables, 'injoignable') : '';
+  if (!allumees && detail) return capsule('Lumières', detail, true);
   const etat = allumees ? `${pluriel(allumees, 'allumée')} sur ${total}` : 'Toutes éteintes';
-  return capsule('Lumières', etat, injoignables > 0, injoignables ? pluriel(injoignables, 'injoignable') : '');
+  return capsule('Lumières', etat, injoignables > 0, detail);
 }
 
 function resumeEnergie(enedis, aujourdhui) {
