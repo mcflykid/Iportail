@@ -250,6 +250,11 @@ export function creerFenetre(ctx) {
   }
   // Groupes de Général. Portail, inventaire et stockage arrivent après coup (lireInformations redessine Général).
   function groupesInformations() {
+    const groupes = groupesPortail();
+    groupes.forEach((g) => { g.dataset.groupe = 'informations'; });
+    return groupes;
+  }
+  function groupesPortail() {
     const rep = lireInformations(), d = rep.donnees;
     const champ = (titre, valeur) => ligne({ titre, valeur: valeur ?? 'Indisponible' });
     const date = d?.dernierEnregistrement ? new Intl.DateTimeFormat('fr-FR', {
@@ -648,12 +653,16 @@ export function creerFenetre(ctx) {
         if (informations !== attente) return;
         informations = rep.ok ? { donnees: rep.donnees } : { erreur: true };
         if (ouverte && courante === 'general') {
-          const contenu = racine.querySelector('.ios-detail-contenu');
+          // Seuls les groupes du portail sont remplacés : Langue et région et Réinitialiser restent intacts
+          // (un menu ouvert ou un interrupteur en cours d’usage garde son focus, le message de réinitialisation reste).
+          const anciens = [...racine.querySelectorAll('.ios-detail-contenu [data-groupe="informations"]')];
+          if (!anciens.length) return;
           const active = document.activeElement;
-          const destination = contenu?.contains(active) && active.dataset.destination;
-          contenu?.replaceChildren(...blocsDetail(courante));
+          const destination = anciens.some((g) => g.contains(active)) && active.dataset.destination;
+          anciens[0].replaceWith(...groupesInformations());
+          anciens.slice(1).forEach((g) => g.remove());
           if (destination === 'mentions' || destination === 'credits') {
-            contenu.querySelector(`[data-destination="${destination}"]`)?.focus({ preventScroll: true });
+            racine.querySelector(`.ios-detail-contenu [data-destination="${destination}"]`)?.focus({ preventScroll: true });
           }
         }
       });

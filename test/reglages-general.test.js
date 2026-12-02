@@ -24,6 +24,21 @@ test('Général réunit le portail, la langue et la région et la réinitialisat
     assert.match(await evaluer(`[...document.querySelectorAll('#reglages .ios-pied')].map((p) => p.textContent).find((t) => t.startsWith('Exemple')) ?? ''`),
       /^Exemple : /, 'l’exemple de format tient en une phrase');
 
+    // Les informations du portail arrivent après coup (parcours disque) : leur arrivée ne doit pas détruire les réglages voisins.
+    await evaluer(`(() => {
+      const fetchInitial = window.fetch;
+      window.fetch = async (url, ...reste) => {
+        if (String(url).includes('/prive/informations')) await new Promise((r) => setTimeout(r, 900));
+        return fetchInitial(url, ...reste);
+      };
+      document.querySelector('#ios-groupes [data-destination="general"]').click();   // recharge les informations
+    })()`);
+    await attendre(`!!document.querySelector('#reglages select[aria-label="Fuseau horaire"]')`);
+    await evaluer(`window.fuseauAvant = document.querySelector('#reglages select[aria-label="Fuseau horaire"]'); window.fuseauAvant.focus()`);
+    await attendre(`${LIGNES}.includes('Version')`);
+    assert.equal(await evaluer(`document.activeElement === window.fuseauAvant && window.fuseauAvant.isConnected`), true,
+      'le menu Fuseau horaire garde le focus quand les informations arrivent');
+
     // Mentions légales reste une sous-page de Général ; Retour y ramène avec le focus sur le lien.
     await evaluer(`document.querySelector('#reglages [data-destination="mentions"]').click()`);
     await attendre(`document.querySelector('#reglages .informations-titre-barre')?.textContent === 'Mentions légales'`);
