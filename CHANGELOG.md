@@ -1,5 +1,22 @@
 # Notes de version
 
+## 0.2.36
+
+- **Compte et sécurité.** Le journal des connexions conserve sept jours d’activité et permet de détecter une altération. La feuille « Depuis votre dernière visite » présente les événements récents sur chaque appareil. Les échecs répétés déclenchent un verrouillage progressif. Les alertes de sécurité signalent notamment un nouvel appareil. (#532, #554, #561)
+- **Coffre.** L’archive peut désormais emporter la disposition de l’accueil, les définitions de connecteurs, les réglages des fiches de filament et le texte des mentions légales. Les photos des fiches se retrouvent avec la sauvegarde du volume. Pour revenir à la version précédente après la reprise des réglages, restaurez aussi la sauvegarde créée avant la mise à jour. (#499)
+- **Centre de contrôle.** Les tuiles Maison et les gestes d’ouverture sont disponibles. Depuis l’écran verrouillé, le Centre se limite aux commandes permises dans cet état. (#539, #581, #585, #598)
+- **Notifications.** L’historique dispose de sa propre app. Les notifications peuvent être marquées comme lues par groupe et l’accueil présente un aperçu des trois dernières non lues. L’accès à l’app respecte le verrouillage de la session. (#556, #586, #597, #601)
+- **Atelier 3D.** La caméra est accessible depuis le résumé. Les commandes de chauffe, ventilation, éclairage et vitesse sont disponibles sur le matériel compatible. Les réglages permettent de renommer ou dissocier une imprimante, et l’activité de l’Atelier peut être signalée dans Notifications. (#545, #578, #580, #582, #587, #589, #591, #603)
+- **Accueil et Réglages.** La fraîcheur des relevés reste consultable dans le détail sans ajouter de pastille sur l’accueil. Les widgets respectent le délai de reprise indiqué par leur source. Réglages rassemble les options générales, et le nom du compte reste lisible quand le texte est agrandi. (#544, #552, #572, #596, #608)
+- **Widgets réseau.** Gluetun affiche la région entière en 4 × 4. Cloudflare affiche son état en français dans la petite carte 2 × 2, où les débits de réception et d’envoi sont masqués. (#573, #576)
+- **Préchauffage des widgets.** Un pilote facultatif prépare certaines sources de l’accueil après le démarrage. Il est désactivé par défaut. Les installations qui souhaitent l’essayer peuvent activer `PRECHAUFFAGE_WIDGETS=1`. (#602)
+
+### À vérifier par le propriétaire
+
+- En fenêtre privée, vérifiez que le mot de passe puis le second facteur permettent de vous reconnecter et que la feuille « Depuis votre dernière visite » s’affiche.
+- Vérifiez que la disposition de l’accueil, les connecteurs et les fiches de filament sont toujours présents.
+- Consultez le Centre de contrôle, Notifications et le résumé de l’Atelier 3D.
+
 ## 0.2.35
 
 - **Widgets Plex.** Activité, Classement annuel et Ajouts récents s’affichent tout de suite avec le dernier relevé connu, puis se mettent à jour d’eux-mêmes. (#541)
