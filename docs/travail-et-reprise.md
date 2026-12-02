@@ -2,12 +2,19 @@
 
 [AGENTS.md](../AGENTS.md) reste le point d’entrée pour les règles d’architecture, d’interface, de données et de sécurité.
 
+## Gouvernance du projet
+
+- Iportail est en alpha privée avec des versions `0.x`. Le dépôt et le tableau restent privés. Les releases GitHub de cette phase sont marquées comme préversions lorsqu’elles sont publiées. La bêta intervient lorsque l’ouverture approche et que l’installation, la recette et le retour arrière ont été éprouvés. La première ouverture publique correspond à la version `1.0.0` et relève d’une décision explicite du propriétaire.
+- Les canaux stable et développement définissent comment installer une version. Le stade alpha, bêta ou public définit la maturité du projet. Nexus suit le canal développement seulement après qualification de la version et autorisation d’exploitation. Publier aux étapes utiles, à une cadence compatible avec les offres gratuites. Éviter la publication à chaque commit et les automatisations qui entraînent des frais.
+- Travailler sur une branche dédiée et proposer une PR à `main`. Vérifier les tests et la revue sur le même SHA publié. Un commit intégré sur `main` est à signaler comme tel. Annoncer une version déployée après vérification sur l’instance autorisée.
+- Consolider les bugs et tickets dans l’issue de référence. Relier les doublons, conserver leurs éléments de preuve utiles et indiquer la raison de leur clôture. Garder les tickets fermés dans l’historique. Le propriétaire organise le tableau privé.
+
 ## Reprendre depuis GitHub
 
 1. Lire [le suivi #595](https://github.com/mcflykid/Iportail/issues/595), puis le tableau privé Iportail référencé dans ce ticket si l’accès est autorisé. Lire le ticket confié, ses dépendances, les PR liées et leurs derniers SHA. Les tickets et PR conservent les éléments nécessaires à la reprise, y compris lorsque le tableau est inaccessible.
 2. Vérifier les tickets et PR en cours pour éviter les doublons et les modifications simultanées des mêmes fichiers. Coordonner un chevauchement avant d’éditer. Actualiser `origin/main`, relever son SHA et partir de ce commit dans une branche et un worktree dédiés. Si une PR existe déjà pour ce travail, reprendre sa branche et son SHA publié après avoir vérifié son état.
 3. Avancer sans feu vert de routine dans le périmètre confié. Corriger les échecs ordinaires. En cas de blocage, consigner la cause, la preuve, la partie encore réalisable et la décision ou l’accès nécessaire.
-4. Aux changements utiles, tenir le ticket et la PR à jour avec les décisions, le périmètre, le SHA complet, les commandes, les résultats des tests et relectures et les blocages. Actualiser le statut du tableau selon l’état vérifié. Distinguer les essais sur données fictives, l’intégration sur `main`, la version déployée et les parcours testés en réel.
+4. Aux changements utiles, tenir le ticket et la PR à jour avec les décisions, le périmètre, le SHA complet, les commandes, les résultats des tests et relectures et les blocages. Consigner l’état vérifié pour le suivi du tableau et actualiser la carte lorsque cette action est confiée. Distinguer les essais sur données fictives, l’intégration sur `main`, la version déployée et les parcours testés en réel.
 
 Garder la visibilité privée du dépôt, du tableau et des preuves. Les accès, la publication externe, la fusion et les opérations sur une installation relèvent des autorisations de la mission. Conserver hors des documents et des traces partagées les paramètres d’accès, détails d’installation, données réelles et consignes privées.
 
@@ -15,7 +22,7 @@ Garder la visibilité privée du dépôt, du tableau et des preuves. Les accès,
 
 - Depuis [#595](https://github.com/mcflykid/Iportail/issues/595), ouvrir le tableau privé et filtrer par **Chantier** et **État**. Dans **Issues**, lire le jalon, les labels, le statut, les dépendances et la discussion. Dans **Pull requests**, lire les commits et relever le SHA de tête. Parcourir **Conversation**, **Files changed** et **Checks** pour retrouver les décisions, les fils de revue et les résultats de CI.
 - Chercher une issue existante avant d’en ouvrir une. Ouvrir ou compléter l’issue depuis **Issues** avec une reproduction fictive, le résultat attendu et une preuve expurgée. Relier la PR avec le numéro de l’issue dans sa description et y consigner le SHA testé, les commandes, les résultats et la relecture. Employer la clôture automatique uniquement quand les critères vérifiés seront remplis par la fusion. Garder l’issue ouverte si une recette ou une preuve manque.
-- Dans le tableau, mettre à jour **Chantier** et **État**. Passer en relecture avec le lien de la PR et son SHA publié. Passer à **Prêt à intégrer** quand tests, revue et protections sont vérifiés sur ce SHA. Consigner le passage **Sur main · à vérifier** après une fusion constatée si une recette reste attendue. Passer à **Terminé** quand les critères de l’issue sont vérifiés et préciser l’état du déploiement et de la recette réelle.
+- Pour une mise à jour confiée par le propriétaire, renseigner **Chantier** et **État** dans le tableau. Passer en relecture avec le lien de la PR et son SHA publié. Passer à **Prêt à intégrer** quand tests, revue et protections sont vérifiés sur ce SHA. Consigner le passage **Sur main · à vérifier** après une fusion constatée si une recette reste attendue. Passer à **Terminé** quand les critères de l’issue sont vérifiés et préciser l’état du déploiement et de la recette réelle.
 
 L’interface, un connecteur autorisé ou la CLI peuvent servir au même suivi. Depuis le dépôt, ces commandes `gh` donnent les détails visibles dans les issues, les PR et le tableau. Renseigner les variables du projet et de la PR avec leurs références GitHub.
 

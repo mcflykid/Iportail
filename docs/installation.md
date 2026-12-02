@@ -25,18 +25,28 @@ Pour le profil HTTPS, utilisez `docker compose -f compose.https.yaml exec portai
 
 ### Créer le compte
 
-1. Récupérez le code d’installation depuis le terminal de l’ordinateur qui fait tourner le conteneur. Suivez l’indication figurant sur l’écran d’installation. Sur les versions qui déposent un fichier protégé dans le volume, la commande est `docker compose exec portail cat /donnees/code-installation`. Sur les versions antérieures, retrouvez-le dans `docker compose logs portail`.
-2. Recopiez le code temporaire, choisissez un nom d’utilisateur et un mot de passe de 12 caractères ou plus.
-3. Ajoutez la clé fournie par l’assistant à votre application d’authentification, puis saisissez le code à six chiffres. Conservez les codes de secours en lieu sûr. Chaque code de secours est utilisable une fois.
-4. Retournez à l’accueil, ouvrez Réglages, choisissez la carte Visiteur et connectez-vous. Configurez les intégrations nécessaires dans Réglages. Le portail fonctionne sur une machine dépourvue de NAS, de domotique et de lecteurs multimédias.
+Récupérez le code temporaire sur l’ordinateur qui fait tourner Iportail. Suivez l’indication de l’écran d’installation.
 
-Si l’installation ne s’ouvre pas, vérifiez l’URL, le port et la liste `HOTES_ADMIN`. Si le code a expiré, relisez le code après un nouvel essai. Après fermeture de l’assistant avant la confirmation du second facteur, `docker compose restart portail` renouvelle le code. Évitez les captures de l’assistant pendant l’affichage de la clé et des codes de secours.
+- Avec `npm run dev`, lisez le fichier `data/runtime/code-installation` ou le fichier `code-installation` dans le dossier défini par `DATA_DIR`.
+- Avec Docker Compose, lisez le fichier protégé dans le volume avec `docker compose exec portail cat /donnees/code-installation`. Sur les versions antérieures qui consignent le code au démarrage, utilisez `docker compose logs portail`.
+
+#### Saisir le code et activer la double authentification
+
+1. Recopiez le code temporaire, choisissez un nom d’utilisateur et un mot de passe de 12 caractères ou plus.
+2. Ajoutez la clé fournie par l’assistant à votre application d’authentification, puis saisissez le code à six chiffres. Conservez les codes de secours en lieu sûr. Chaque code de secours est utilisable une fois.
+3. Retournez à l’accueil, ouvrez Réglages, choisissez la carte Visiteur et connectez-vous. Configurez les intégrations nécessaires dans Réglages. Le portail fonctionne sur une machine dépourvue de NAS, de domotique et de lecteurs multimédias.
+
+Si l’installation ne s’ouvre pas, vérifiez l’URL, le port et la liste `HOTES_ADMIN`. Si le code a expiré ou si vous avez fermé l’assistant avant la confirmation du second facteur, relancez `npm run dev` ou redémarrez le conteneur avec `docker compose restart portail` pour renouveler le code. Évitez les captures de l’assistant pendant l’affichage de la clé et des codes de secours.
 
 ### Conserver les données
 
 Compose conserve les données dans le volume nommé `donnees-portail`. Sauvegardez ce volume dans un emplacement protégé. Il contient les comptes, les réglages et les secrets des intégrations. Arrêtez la seule instance qui écrit pendant une sauvegarde à froid ou une restauration. `docker compose down` arrête le service et garde le volume. L’option `-v` supprime les données du volume.
 
 Pour sélectionner une intégration qui lit un dossier, déclarez un volume dédié et le chemin **dans** le conteneur. Les chemins de l’hôte et ceux du conteneur appartiennent à deux espaces distincts. Le service Fichiers a besoin de droits d’écriture dans son volume utilisateur. Pour une source de supervision, utiliser un montage en lecture seule limité aux données nécessaires.
+
+### Quota et réserve de Fichiers
+
+Fichiers limite les envois, les copies et les modifications de texte à une écriture volumineuse à la fois par instance. Le quota inclut la corbeille. `FICHIERS_QUOTA_OCTETS` fixe la taille totale des fichiers à 1 Tio par défaut. `FICHIERS_RESERVE_OCTETS` conserve 1 Gio libre par défaut sur le système de fichiers de destination. Les deux valeurs sont exprimées en octets. Quand une très grande arborescence dépasse la limite de mesure, le quota par défaut s’appuie sur la réserve de disque. Une limite personnalisée exige une mesure complète. Pour un volume utilisé aussi par d’autres applications ou instances, configurer un quota du système de fichiers à la source.
 
 ## Réinstaller depuis un export du coffre
 
@@ -100,6 +110,12 @@ Pour accéder à l’administration depuis un autre appareil, configurez le prof
 `ROLE=unique` sert l’accueil et l’administration sur la même écoute. Pour une séparation physique, `ROLE=prive` sert l’administration et `ROLE=public` sert l’accueil en lecture seule. La configuration publique ne reçoit aucun accès aux services privés. Utilisez `ROLE=tout` pour les essais locaux avec deux écoutes. Consultez la référence avant de modifier les adresses d’écoute.
 
 Pour une supervision Docker facultative, utiliser la socket d’un proxy qui limite les méthodes et les routes de supervision. Voir [le suivi du proxy Docker](https://github.com/mcflykid/Iportail/issues/114).
+
+### Profil HTTPS avec Caddy
+
+Démarrer le profil avec `docker compose -f compose.https.yaml up --build -d`, puis ouvrir `https://localhost:8443/admin/`. Le proxy Caddy est le seul service publié, sur la boucle locale. Il émet un certificat via sa propre autorité. Importer le certificat public de cette autorité dans le magasin de confiance du poste client avant la première connexion. Il se trouve dans le conteneur Caddy à `/data/caddy/pki/authorities/local/root.crt`. Conserver le volume Caddy privé, car il contient aussi la clé de cette autorité.
+
+Le portail exige une double authentification et un cookie Secure. Il accepte les requêtes administratives de l’adresse du proxy sur le réseau de transit, avec le `Host` configuré, port inclus. Le contrôle utilise le pair TCP. Seule la sonde de santé peut passer par la boucle locale du portail. Pour employer un autre nom, renseigner `IPORTAIL_ADMIN_HOTE` avec le nom DNS attendu, sans port. Réserver la publication du proxy au réseau d’administration. Utiliser une instance `ROLE=public` distincte pour le site Internet.
 
 ## Paramètres
 
