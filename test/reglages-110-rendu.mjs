@@ -165,7 +165,8 @@ try {
             assert.equal(await evaluer(`!!document.querySelector('.ios-detail-contenu > .ios-recherche-detail input[type=search]')`),true);
           }
           if (id === 'apparence') {
-            assert.deepEqual(m.apercu.slice(2),[104,150]);
+            // Refonte, étape 3a : en une colonne (panneau de moins de 760 px), les aperçus rapetissent pour tenir sans défiler.
+            assert.deepEqual(m.apercu.slice(2), m.detail[2] < 760 ? [76,110] : [104,150], JSON.stringify(m));
             assert.equal(m.switch,'rgb(52, 199, 89)');
           }
           if (id === 'accessibilite') {
@@ -209,8 +210,8 @@ try {
     assert.equal(await etatPrivees(), !initial, 'pages privées : première bascule');
     await clic(privees);
     assert.equal(await etatPrivees(), initial, 'pages privées : retour à l’état initial');
+    // Refonte, étape 3a : la taille du texte se règle directement dans Accessibilité.
     await rubrique('accessibilite');
-    await clic('.ios-detail-contenu [data-destination="texte"]');
     await evaluer(`(() => {
       // Curseur unique « A … A », comme sur iPadOS (web/public/accessibilite.js).
       const curseur = document.querySelector('.ios-detail-contenu input[type=range][aria-label="Taille du texte"]');
@@ -218,8 +219,7 @@ try {
     })()`);
     await attendre(`getComputedStyle(document.documentElement).getPropertyValue('--echelle-texte') === '1.4'`);
     await rubrique('accessibilite');
-    await clic('.ios-detail-contenu .ios-switch');
-    await clic('.ios-detail-contenu [data-destination="texte"]');
+    await evaluer(`[...document.querySelectorAll('.ios-detail-contenu label')].find(n=>n.textContent==='Contraste renforcé').querySelector('input').click()`);
     await evaluer(`(() => {
       const t = [...document.querySelectorAll('.ios-detail-contenu label')].find(n=>n.textContent==='Réduire la transparence');
       if (!t.querySelector('input').checked) t.querySelector('input').click();
@@ -251,13 +251,9 @@ try {
     await theme(false);
     await attendre(`!document.body.classList.contains('sombre')`);
     await rubrique('apparence');
-    await clic('.ios-detail-contenu [data-destination="programmation"]');
-    // Liste de choix à coche, comme sur iPadOS (plus de menu déroulant) : « Système » est l’option cochée.
-    assert.equal(await evaluer(`[...document.querySelectorAll('.ios-detail-contenu .ios-ligne')].find((l) => l.querySelector('.ios-coche'))?.querySelector('.ios-titre')?.textContent`), 'Système');
-    await clic('.ios-retour');
-    await clic('.ios-detail-contenu [data-destination="verre"]');
-    assert.ok(await evaluer(`!!document.querySelector('input[aria-label="Intensité du verre"]')`));
-    await clic('.ios-retour');
+    // Refonte, étape 3a : programme automatique (en retrait, liste à coche) et verre sont sur le panneau Apparence.
+    assert.equal(await evaluer(`[...document.querySelectorAll('.ios-detail-contenu .ios-ligne[data-destination^="programme-"]')].find((l) => l.querySelector('.ios-coche'))?.querySelector('.ios-titre')?.textContent`), 'Système');
+    assert.ok(await evaluer(`!!document.querySelector('.ios-detail-contenu input[aria-label="Intensité du verre"]')`));
     assert.equal(await evaluer(`document.querySelectorAll('.ios-choix-apparence input:checked').length`), 0);
     await clic('.ios-choix-apparence input[value="clair"]');
     await attendre(`!document.querySelector('[aria-label="Automatique"]').checked`);

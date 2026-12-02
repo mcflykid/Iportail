@@ -110,6 +110,8 @@ Réglages suit la grammaire de Réglages Système (conception : `docs/superpower
 
 Les panneaux faits de listes groupées se répartissent sur deux colonnes dès que le panneau a 760 px utiles ; l’en-tête de niveau 1 est une bande compacte sur toute la largeur. Un réglage enregistré dans le navigateur porte la pastille « Cet appareil » ; un réglage imposé par le serveur porte « Géré par le serveur », avec sa raison en infobulle.
 
+Accessibilité réunit Vision (taille et graisse du texte, transparence, contraste, étiquettes I/O), Zoom de l’écran et Mouvement ; Apparence réunit le mode (avec son programme automatique en retrait), le verre et le style des icônes. Les sous-pages d’une ligne (Texte, Animation, Verre, Programmation) disparaissent : leurs anciens liens ouvrent la rubrique qui contient le réglage. « Texte en gras » et « Réduire les animations » n’existent plus qu’une fois.
+
 La carte de compte affiche « Compte et sécurité » sous « Administrateur », le pseudo en plus petit, comme « Compte Apple » dans Réglages Système : le propriétaire ne voyait pas où se trouvait Compte et sécurité (0.2.34). La page Compte et sécurité reste courte et tient sur un écran ; le mot de passe et le coffre ont chacun leur sous-page. Le coffre demande son propre « Mot de passe actuel », avec les mêmes appels serveur.
 
 ## Contrôle de publication

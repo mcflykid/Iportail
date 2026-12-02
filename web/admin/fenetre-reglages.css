@@ -562,8 +562,8 @@ body #reglages.fenetre-placee:not(.fenetre-plein-ecran)[open] {
 
 .ios-icones-styles {
   grid-auto-flow: row;
-  grid-template-columns: repeat(auto-fit, minmax(82px, 1fr));
-  margin: 0; padding: 20px; gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(64px, 1fr));   /* les cinq styles sur une ligne, même en une colonne */
+  margin: 0; padding: 14px 16px; gap: 8px;
 }
 .ios-icones-styles .ios-choix-visuel { min-width: 0; font-size: calc(12px * var(--echelle-texte, 1)); }
 .ios-icones-miniature {
@@ -1138,5 +1138,19 @@ span.cat-bouton { display: inline-flex; align-items: center; }
   background: var(--remplissage); color: var(--reg-secondaire); font-size: calc(12px * var(--echelle-texte, 1)); font-weight: 600;
   line-height: 1.5; white-space: nowrap; vertical-align: middle; text-transform: none; letter-spacing: 0; }
 
+/* Option dépendante en retrait sous son parent (programme de l’apparence automatique), comme Réglages Système. */
+.ios-fenetre .ios-detail-contenu .ios-ligne.retrait { padding-inline-start: 44px; }
+
+/* Panneau en une colonne (iPad portrait) : aperçus Claire et Sombre plus petits pour tenir sans défiler. */
+@container detail (max-width: 759px) {
+  .ios-fenetre .ios-choix-apparence .ios-choix-visuel > .ios-echantillon { width: 76px; }
+  .ios-fenetre .ios-choix-visuels.ios-choix-apparence { padding-block: 14px 10px; }
+}
+
 /* Carte de compte : « Compte et sécurité » sous « Administrateur », le pseudo en plus petit (comme « Compte Apple »). */
 .ios-fenetre .ios-liste-col .compte-identite > .compte-pseudo { color: var(--reg-secondaire); font-size: calc(12px * var(--echelle-texte, 1)); }
+
+/* Carte Administrateur : le nom ne se coupe jamais au milieu du mot, même texte agrandi ; il se réduit avec des points
+   de suspension (le nom complet reste dans le nom accessible de la carte), comme la carte de compte d’iPadOS (#537). */
+.ios-fenetre .ios-liste-col button.compte-portail .compte-identite { overflow-wrap: normal; min-width: 0; }
+.ios-fenetre .ios-liste-col button.compte-portail .compte-identite > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

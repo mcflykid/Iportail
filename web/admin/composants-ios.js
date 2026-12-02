@@ -3,9 +3,35 @@ import { estCompact } from '/app/seuils.js';
 
 export function groupe(titre, lignes, pied, { panneau = false } = {}) {
   const description = typeof pied === 'string' && pied ? el('p', { classe: 'ios-pied', texte: pied }) : pied || null;
+  // Une liste faite seulement d’options à coche est annoncée comme un choix unique, nommé par son titre (#538).
+  const options = [lignes].flat().filter(Boolean);
+  const choix = options.length > 0 && options.every((l) => l.getAttribute?.('role') === 'radio');
+  const liste = el('div', { classe: 'ios-liste', role: choix ? 'radiogroup' : null, 'aria-label': choix && titre ? titre : null }, lignes);
+  if (choix) clavierChoix(liste, options);
   return el('section', { classe: 'ios-groupe' + (panneau ? ' bloc' : '') },
-    titre ? el('h3', { classe: 'ios-titre-groupe', texte: titre }) : null,
-    el('div', { classe: 'ios-liste' }, lignes), description);
+    titre ? el('h3', { classe: 'ios-titre-groupe', texte: titre }) : null, liste, description);
+}
+
+// Groupe d’options au clavier (motif « radio group ») : un seul arrêt de tabulation (l’option choisie),
+// flèches haut/bas (ou gauche/droite) pour passer à l’option voisine en bouclant, Début/Fin pour la première ou la dernière.
+// Comme pour un bouton radio natif, aller sur une option la choisit. Le choix redessine souvent le panneau :
+// le focus est alors rendu à la même option de la liste reconstruite (même nom de groupe, même rang).
+function clavierChoix(liste, options) {
+  const active = options.findIndex((o) => o.getAttribute('aria-checked') === 'true');
+  options.forEach((o, i) => o.setAttribute('tabindex', i === Math.max(active, 0) ? '0' : '-1'));
+  liste.addEventListener('keydown', (e) => {
+    const i = options.indexOf(e.target.closest?.('[role="radio"]'));
+    if (i < 0 || e.altKey || e.ctrlKey || e.metaKey) return;
+    const n = options.length;
+    const cible = { ArrowDown: i + 1, ArrowRight: i + 1, ArrowUp: i - 1, ArrowLeft: i - 1, Home: 0, End: n - 1 }[e.key];
+    if (cible === undefined) return;
+    e.preventDefault();
+    const rang = (cible + n) % n, nom = liste.getAttribute('aria-label'), racine = liste.getRootNode();
+    options[rang].click();
+    const suite = options[rang].isConnected ? options[rang]
+      : nom && racine.querySelectorAll?.(`[role="radiogroup"][aria-label="${CSS.escape(nom)}"] [role="radio"]`)[rang];
+    suite?.focus({ preventScroll: true });
+  });
 }
 
 export function rangee({
@@ -20,6 +46,8 @@ export function rangee({
     type: onclick || desactive ? 'button' : null, disabled: desactive === true, classe: 'ios-ligne' + (icone ? ' avec-icone' : '') + (rouge ? ' rouge' : '')
       + (accent ? ' accent' : '') + (choisie ? ' choisie' : '') + (classe ? ' ' + classe : ''),
     onclick, 'data-destination': destination, 'aria-current': destination && choisie ? 'page' : null,
+    // Ligne à coche : une option, annoncée « sélectionnée » ou non (la coche dessinée reste décorative), #538.
+    role: typeof coche === 'boolean' ? 'radio' : null, 'aria-checked': typeof coche === 'boolean' ? String(coche) : null,
   }, icone, avant, el('span', { classe: 'ios-texte', ...actionTitre },
     el('span', { classe: 'ios-titre', texte: titre }), sousTitre ? el('span', { classe: 'ios-sous', texte: sousTitre }) : null),
   valeur != null ? el('span', { classe: 'ios-valeur', texte: valeur }) : null, controle,

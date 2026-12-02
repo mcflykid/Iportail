@@ -34,7 +34,7 @@ test('les panneaux de Réglages se répartissent en colonnes et gardent un en-t�
     assert.equal(entete.pleine, true, 'l’en-tête couvre toutes les colonnes');
 
     // Pastille « Cet appareil » sur les réglages enregistrés dans le navigateur.
-    for (const [section, libelle] of [['apparence', 'Zoom de l’écran'], ['multitache', 'Ouverture des apps'], ['accueil', 'Widgets']]) {
+    for (const [section, libelle] of [['accessibilite', 'Zoom de l’écran'], ['multitache', 'Ouverture des apps'], ['accueil', 'Widgets']]) {
       await ouvrir(section, 1180, 820);
       assert.equal(await evaluer(`[...document.querySelectorAll('#reglages .ios-titre-groupe')]
         .find((t) => t.textContent.startsWith(${JSON.stringify(libelle)}))?.querySelector('.ios-pastille.appareil')?.textContent`),
