@@ -96,6 +96,16 @@ test('garanties observées dans le Dockerfile et les workflows', async () => {
   assert.doesNotMatch(release, /^\s*run:\s*.*\$\{\{\s*github\.(?:ref|head_ref|event)/m);
 });
 
+test('le contexte Docker autorise les sources des COPY locaux', async () => {
+  const docker = await lire('Dockerfile');
+  const ignore = (await lire('.dockerignore')).split('\n').map(ligne => ligne.trim().replace(/\/$/, ''));
+  const sources = [...docker.matchAll(/^COPY (?!\-\-from=)(.+) \S+$/gm)]
+    .flatMap(([, argumentsSources]) => argumentsSources.trim().split(/\s+/));
+  assert.ok(sources.length > 0);
+  const exclues = sources.filter(source => !ignore.includes('!' + source));
+  assert.deepEqual(exclues, [], 'Sources sans exception explicite dans .dockerignore');
+});
+
 async function essaiHttp(t, env, avecSession = true) {
   const dossierDonnees = await mkdtemp(join(tmpdir(), 'portail-securite-'));
   const app = creerApplication({ dossierDonnees, env, journal() {} });
