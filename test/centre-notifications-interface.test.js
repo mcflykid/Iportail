@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
-import { creerBanniere, regrouperEntrees } from '../web/public/centre-notifications.js';
+import { apercuNonLues, creerBanniere, regrouperEntrees } from '../web/public/centre-notifications.js';
 
 test('les sections suivent minuit à Paris et les groupes suivent la source ou le réglage', () => {
   const date = Date.parse('2026-11-24T23:15:00Z');
@@ -71,4 +71,13 @@ test('minuit à Paris ne change pas la section tant que le jour du portail conti
     definirRegion({});
   }
   assert.deepEqual([...regrouperEntrees(entrees, maintenant).keys()], ['Plus tôt']);
+});
+
+test('l’aperçu rapide ne garde que les trois dernières non lues', () => {
+  const date = Date.parse('2026-12-02T09:00:00Z');
+  const n = (id, minutes, lu = false) => ({ id, date: date - minutes * 60_000, lu });
+  const entrees = [n(1, 50), n(2, 5, true), n(3, 40), n(4, 10), n(5, 10), n(6, 1, true), n(7, 30)];
+  assert.deepEqual(apercuNonLues(entrees).map((e) => e.id), [5, 4, 7]);
+  assert.deepEqual(apercuNonLues(entrees.filter((e) => e.lu)), []);
+  assert.equal(apercuNonLues([n(8, 1), n(9, 2)]).length, 2);
 });

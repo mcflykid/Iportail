@@ -119,11 +119,12 @@ try {
       db.exec('DELETE FROM centre_notifications');
       const ancien = ajouter('service-plex', maintenant - 26 * 3_600_000);
       ajouter('sauvegarde-portail', maintenant - 3 * 86_400_000);
-      const plex1 = ajouter('service-plex', maintenant - 49 * 60_000);
+      // Aperçu des trois dernières non lues : Synology et la pile Plex d’abord ; chaque effacement fait remonter la suivante.
       const sonarr = ajouter('service-sonarr', maintenant - 38 * 60_000);
-      const plex2 = ajouter('service-plex', maintenant - 24 * 60_000);
       const raid = ajouter('raid', maintenant - 18 * 60_000, 'critique');
-      const syno = ajouter('synology', maintenant - 12 * 60_000);
+      const plex1 = ajouter('service-plex', maintenant - 11 * 60_000);
+      const plex2 = ajouter('service-plex', maintenant - 10 * 60_000);
+      const syno = ajouter('synology', maintenant - 8 * 60_000);
       let relacher;
       barriere = new Promise((resolve) => { relacher = resolve; });
       await page.evaluate(() => sessionStorage.setItem('nexus-privees', '1'));
@@ -136,6 +137,12 @@ try {
         await dialogue.waitFor();
       };
       const capturer = (suffixe = '') => page.screenshot({ animations: 'disabled', path: join(images, nom + suffixe + '.png') });
+      // Feuille « Depuis votre dernière visite » (journal, #532) ouverte après la connexion : on la referme d’abord.
+      const nouveautes = page.locator('dialog.nouveautes-feuille[open]');
+      if (await nouveautes.waitFor({ timeout: 3000 }).then(() => true, () => false)) {
+        await nouveautes.getByRole('button', { name: 'J’ai vu' }).click();
+        await nouveautes.waitFor({ state: 'detached' });
+      }
       await afficher();
       await page.getByText('Chargement…', { exact: true }).waitFor();
       if (nom === '430x932-light') await capturer('-chargement');
@@ -143,7 +150,11 @@ try {
       barriere = null;
       await carte(plex2).waitFor();
       assert.equal(await carte(plex1).count(), 0);
-      assert.equal(await dialogue.getByRole('heading', { name: 'Plus tôt' }).count(), 1);
+      assert.equal(await carte(raid).count(), 0, 'au-delà des trois dernières non lues');
+      assert.equal(await dialogue.getByRole('heading', { name: 'Plus tôt' }).count(), 0);
+      await dialogue.getByText('3 dernières sur 7 non lues', { exact: true }).waitFor();
+      assert.equal(await dialogue.getByRole('button', { name: 'Tout effacer' }).count(), 0);
+      await dialogue.getByRole('button', { name: 'Tout afficher dans Notifications' }).waitFor();
       assert.equal(await page.locator('body').evaluate((e) => e.classList.contains('sombre')), colorScheme === 'dark');
       assert.equal(await dialogue.evaluate((n) => getComputedStyle(n).animationDuration), '0.28s');
       const mesures = await dialogue.evaluate((el) => {
@@ -165,8 +176,8 @@ try {
       assert.equal(await carte(plex1).count(), 1);
       await dialogue.locator('.notification-confirmer').click();
       await carte(plex2).waitFor({ state: 'detached' });
+      await carte(raid).waitFor();
       await carte(sonarr).waitFor();
-      await carte(ancien).waitFor();
 
       // Glissement souris et contact tactile avec les événements natifs de Chromium.
       await carte(syno).scrollIntoViewIfNeeded();
@@ -239,8 +250,10 @@ try {
         assert.equal(await dialogue.evaluate((n) => getComputedStyle(n).fontSize), '25.6px');
         await capturer('-accessibilite');
       }
-      await dialogue.getByRole('button', { name: 'Tout effacer' }).click();
-      await dialogue.getByText('Aucune notification.', { exact: true }).waitFor();
+      // L’aperçu ne propose plus « Tout effacer » : l’état vide vient de notifications toutes lues.
+      db.exec('UPDATE centre_notifications SET lu=1');
+      await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+      await dialogue.getByText('Aucune nouvelle notification.', { exact: true }).waitFor();
       if (nom === '430x932-light') await capturer('-vide');
       await page.keyboard.press('Escape');
       simulerErreur = true;
@@ -249,7 +262,7 @@ try {
       if (nom === '430x932-light') await capturer('-erreur');
       simulerErreur = false;
       await dialogue.getByRole('button', { name: 'Réessayer' }).click();
-      await dialogue.getByText('Aucune notification.', { exact: true }).waitFor();
+      await dialogue.getByText('Aucune nouvelle notification.', { exact: true }).waitFor();
       assert.deepEqual(erreurs, []);
       console.log(nom, mesures);
     } finally { await navigateur.close(); }
