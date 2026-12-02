@@ -59,6 +59,8 @@ test('la collecte projette les données de lecture et applique un cache commun',
   assert.equal(donnees.sessionSuivie.ville, 'Ville de test');
   assert.equal(donnees.sessionSuivie.debitEnvoi, 20000);
   assert.equal(donnees.sessionSuivie.debitReception, 15000);
+  assert.equal(donnees.sessionSuivie.releve, donnees.releve);
+  assert.ok(donnees.sessionSuivie.releve > 0);
   assert.equal(donnees.sessionSuivie.capacite, 2000);
   assert.equal(donnees.sessionSuivie.adressesDisponibles, true);
   assert.doesNotMatch(JSON.stringify(donnees), /203\.0\.113|2001:db8|198\.51\.100/);

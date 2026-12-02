@@ -30,3 +30,21 @@ export function drapeau(code) {
     ? String.fromCodePoint(...[...code.toUpperCase()].map(lettre => 0x1f1e6 + lettre.charCodeAt(0) - 65))
     : '';
 }
+
+// Une heure de créneaux de 30 s, conservée seulement pendant l’ouverture de la fenêtre.
+export const INTERVALLE_RELEVES = 30_000;
+export const RELEVES_MAX = 120;
+const debitConnu = valeur => Number.isSafeInteger(valeur) && valeur >= 0 ? valeur : null;
+export function memoriserDebits(historique, session, appareil, releve) {
+  if (!session || !Number.isSafeInteger(releve) || releve <= 0) {
+    return { appareil: null, envoi: [], reception: [] };
+  }
+  const creneau = Math.floor(releve / INTERVALLE_RELEVES);
+  const precedent = historique?.creneau != null && historique.appareil === appareil ? historique : null;
+  const ecart = precedent ? creneau - precedent.creneau : 1;
+  if (ecart <= 0) return precedent;
+  const trous = Array(Math.min(ecart, RELEVES_MAX) - 1).fill(null);
+  const ajouter = (serie, valeur) => [...(serie ?? []), ...trous, debitConnu(valeur)].slice(-RELEVES_MAX);
+  return { appareil, creneau, envoi: ajouter(precedent?.envoi, session.debitEnvoi),
+    reception: ajouter(precedent?.reception, session.debitReception) };
+}

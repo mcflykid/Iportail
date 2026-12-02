@@ -195,7 +195,8 @@ export function creerSourcesAirvpn({ env = {}, lireCle = () => undefined, lireCl
       serveur: session?.serveur ?? null, pays: session?.pays ?? null, depuis: session?.depuis ?? null,
     };
     return {
-      gluetun, appareilSuivi, sessionSuivie: session ? projeter(session) : null,
+      gluetun, appareilSuivi,
+      sessionSuivie: session ? { ...projeter(session), releve: compteCourant.releve } : null,
       compte: compteCourant?.compte ?? { etat: cleCourante.presente ? 'indisponible' : 'non-configure' },
       sessions: sessions.filter(autre => autre !== session).map(projeter),
       serveurs: compteCourant ? [...noms].map(([id, nom]) => ({ nom, ...(statut?.get(id) ?? { charge: null, etat: null }) })) : [],

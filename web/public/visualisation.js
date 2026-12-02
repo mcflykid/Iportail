@@ -59,6 +59,14 @@ export function miniCourbe(valeurs, { libelle = '', unite = '', hauteur = 40, la
   figure.dataset.min = String(bas); figure.dataset.max = String(haut);
   const { morceaux, point } = traces(points, largeur, hauteur, bas, haut);
   for (const m of morceaux) {
+    if (m.length === 1) {
+      // Un relevé isolé ne forme aucun trait. Le dernier a déjà son propre repère.
+      if (m !== morceaux.at(-1)) {
+        const [cx, cy] = m[0].split(' ');
+        figure.append(svg('circle', { class: 'viz-point', cx, cy, r: 2.5 }));
+      }
+      continue;
+    }
     figure.append(svg('path', { class: 'viz-aire', d: `M${m[0].split(' ')[0]} ${hauteur} L${m.join(' L')} L${m.at(-1).split(' ')[0]} ${hauteur} Z` }));
     figure.append(svg('path', { class: 'viz-trait', d: 'M' + m.join(' L') }));
   }
