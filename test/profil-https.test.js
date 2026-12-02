@@ -27,12 +27,15 @@ function demander(app, chemin, { host, pair = '127.0.0.1' }) {
 
 test('le Compose local accepte les hôtes que le navigateur envoie avec le port publié', async t => {
   const compose = await readFile(new URL('../compose.yaml', import.meta.url), 'utf8');
-  const [, hotes] = /^\s+HOTES_ADMIN: (.*)$/m.exec(compose);
-  const app = await creerPortail(t, { HOTES_ADMIN: hotes });
-  for (const host of ['localhost:8081', '127.0.0.1:8081']) {
-    assert.equal(await demander(app, '/health', { host }), 200);
+  const [, modele] = /^\s+HOTES_ADMIN: "([^"]+)"$/m.exec(compose);
+  for (const port of ['8081', '8082', '18082']) {
+    const hotes = modele.replaceAll('${PORTAIL_PORT_ADMIN:-8081}', port);
+    const app = await creerPortail(t, { HOTES_ADMIN: hotes });
+    for (const host of ['localhost', '127.0.0.1']) {
+      assert.equal(await demander(app, '/health', { host: host + ':' + port }), 200);
+    }
+    assert.equal(await demander(app, '/health', { host: 'autre.example.test:' + port }), 403);
   }
-  assert.equal(await demander(app, '/health', { host: 'autre.example.test:8081' }), 403);
 });
 
 test('le profil HTTPS accepte les requêtes administratives du seul pair configuré', async t => {

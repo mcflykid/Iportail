@@ -1,0 +1,76 @@
+# Installer Iportail avec Docker Compose
+
+Il faut Git, Docker avec le plugin Compose v2 et un accès au dépôt privé. Depuis un clone du dépôt, placez-vous dans son dossier. Le lanceur utilise un seul service portail par instance et publie l’administration sur la boucle locale. Il n’utilise aucun fichier `.env` d’une installation existante.
+
+## Choisir une version
+
+### Stable, recommandé
+
+Choisissez un tag stable publié dans le dépôt. Récupérez les tags depuis le dépôt autorisé, puis remplacez `vX.Y.Z` par le tag choisi.
+
+~~~sh
+git fetch origin main --tags
+sh outils/iportail-compose.sh stable vX.Y.Z
+~~~
+
+Le lanceur vérifie que le tag correspond à la version du paquet et désigne un commit issu de `origin/main`. Il construit l’image localement depuis une archive de ce commit. Si aucun tag stable n’est disponible, le canal développement permet une installation depuis un commit explicite.
+
+Ouvrez `http://127.0.0.1:8081/admin/` pour créer le compte et configurer le second facteur.
+
+### Développement, sur une référence explicite
+
+Depuis le clone, sélectionnez le SHA complet de la révision à essayer. Dans cet exemple, `SHA_GIT` désigne la révision courante. Conservez sa valeur pour retrouver cette version.
+
+~~~sh
+SHA_GIT=$(git rev-parse HEAD)
+sh outils/iportail-compose.sh developpement "$SHA_GIT"
+~~~
+
+Ouvrez `http://127.0.0.1:8082/admin/`. Le contenu de l’image vient de l’archive du commit sélectionné. Les changements locaux du clone ne font pas partie de cette archive. Les versions anciennes qui contiennent les motifs `[._-]` compatibles avec la règle historique reçoivent leur écriture équivalente dans le contexte temporaire pour le constructeur classique.
+
+## Construire, vérifier et retirer une instance
+
+Ajoutez le nom d’une action à la commande du canal choisi.
+
+| Action | Effet |
+|---|---|
+| `config` | Affiche la configuration Compose résolue pour le canal. |
+| `build` | Construit l’image si elle manque et affiche sa version, sa révision et son identifiant local. |
+| `up`, par défaut | Utilise l’image vérifiée, démarre le portail et attend son état sain. |
+| `diagnostic` | Vérifie l’identité de l’image en cours, la réponse HTTP interne, le rôle et l’accès au volume. |
+| `down` | Retire le conteneur et le réseau du projet et conserve le volume et l’image locale. |
+
+Par exemple, une fois le canal développement démarré, utilisez la même valeur de `SHA_GIT`.
+
+~~~sh
+curl -fsS http://127.0.0.1:8082/health
+sh outils/iportail-compose.sh developpement "$SHA_GIT" diagnostic
+~~~
+
+L’adresse de santé doit répondre HTTP 200 avec `{"ok":true}`. Le diagnostic doit confirmer que l’instance répond et que le volume est accessible. Pour inspecter une image construite, utilisez la référence affichée avec `docker image inspect`. Les labels `io.iportail.canal`, `org.opencontainers.image.version` et `org.opencontainers.image.revision` identifient le canal, la version et le commit. L’identifiant `sha256:…` identifie l’image locale utilisée par le conteneur.
+
+## Faire tourner les deux canaux côte à côte
+
+Lancez les deux commandes depuis le même clone ou depuis deux clones autorisés. Compose isole chaque déploiement par son nom de projet. Les volumes restent attachés au canal lors d’un changement de révision.
+
+| Canal | Projet Compose | Port hôte local | Volume nommé |
+|---|---|---:|---|
+| Stable | `iportail-stable` | 8081 | `iportail-stable_donnees-portail` |
+| Développement | `iportail-developpement` | 8082 | `iportail-developpement_donnees-portail` |
+
+Si un port est pris, donnez un autre port local au canal concerné, par exemple `PORTAIL_PORT_ADMIN=18082 sh outils/iportail-compose.sh developpement "$SHA_GIT"`. Réutilisez la même valeur pour les actions suivantes sur ce canal. Les deux instances se configurent séparément avec leurs comptes et leurs données. Pour changer de canal sur une installation existante, préparez une reprise distincte. Un volume neuf peut servir à la recette.
+
+## Mettre à jour et revenir à une version précédente
+
+1. Relevez le canal, la référence Git et l’ID immuable affiché par `diagnostic`. Conservez l’ancienne image localement ou exportez-la avec `docker image save` vers un stockage protégé.
+2. Arrêtez le canal avec `down` et préparez une copie à froid de son volume nommé. Utilisez [la procédure de sauvegarde chiffrée](sauvegarde-volume.md#préparer-la-copie) avec l’ID relevé. Sur un moteur dont le chemin du volume est accessible, `docker volume inspect` fournit son emplacement. Sur Docker Desktop, exécutez l’outil de sauvegarde depuis l’image d’origine dans un conteneur temporaire sans réseau. Montez le volume source en lecture seule sur `/donnees` et fournissez des dossiers séparés pour l’archive et la clé. Donnez au compte UID 1000 les droits nécessaires sur ces seuls dossiers.
+3. Démarrez la nouvelle référence avec le même canal et le même port. Compose réutilise le volume nommé. Vérifiez la santé, le diagnostic et les données attendues.
+4. Si vous devez revenir en arrière, arrêtez le canal et restaurez l’archive d’avant mise à jour dans une destination distincte. Remontez l’ensemble restauré, avec coffre et journal, sur `/donnees` avant de redémarrer l’ancienne image vérifiée par son ID. La [procédure de restauration](sauvegarde-volume.md#restaurer-et-reprendre-avec-limage-dorigine) détaille les clés et contrôles. Avec Compose, ajoutez un fichier de superposition privé qui monte la destination restaurée sur `/donnees`, en gardant la configuration et le projet d’origine. Conservez le volume mis à l’écart jusqu’à validation de la reprise.
+
+Pour retirer une instance sans effacer ses données, utilisez `down` sans option de suppression de volumes. Pour une suppression définitive, sauvegardez et vérifiez d’abord le volume du canal, puis identifiez son nom exact avec `docker volume inspect` avant de le retirer volontairement.
+
+## Distribution et vérifications à la demande
+
+Les deux parcours construisent localement depuis des sources accessibles avec un compte autorisé. Le canal développement est prévu pour les installations qui suivent une révision précise, avec un retour préparé avant chaque changement de version. Les commandes de ce guide utilisent des réglages neufs.
+
+Une distribution future sous forme d’images préconstruites demanderait un registre privé autorisé et un digest d’image vérifié. Elle reste distincte de ces commandes et de toute décision de visibilité. Les vérifications se lancent à la demande avec les outils du dépôt. Aucune construction planifiée ou publication automatique n’est nécessaire à ce parcours.
