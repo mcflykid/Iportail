@@ -11,6 +11,22 @@
 
 Garder la visibilité privée du dépôt, du tableau et des preuves. Les accès, la publication externe, la fusion et les opérations sur une installation relèvent des autorisations de la mission. Conserver hors des documents et des traces partagées les paramètres d’accès, détails d’installation, données réelles et consignes privées.
 
+## Utiliser GitHub
+
+- Depuis [#595](https://github.com/mcflykid/Iportail/issues/595), ouvrir le tableau privé et filtrer par **Chantier** et **État**. Dans **Issues**, lire le jalon, les labels, le statut, les dépendances et la discussion. Dans **Pull requests**, lire les commits et relever le SHA de tête. Parcourir **Conversation**, **Files changed** et **Checks** pour retrouver les décisions, les fils de revue et les résultats de CI.
+- Chercher une issue existante avant d’en ouvrir une. Ouvrir ou compléter l’issue depuis **Issues** avec une reproduction fictive, le résultat attendu et une preuve expurgée. Relier la PR avec le numéro de l’issue dans sa description et y consigner le SHA testé, les commandes, les résultats et la relecture. Employer la clôture automatique uniquement quand les critères vérifiés seront remplis par la fusion. Garder l’issue ouverte si une recette ou une preuve manque.
+- Dans le tableau, mettre à jour **Chantier** et **État**. Passer en relecture avec le lien de la PR et son SHA publié. Passer à **Prêt à intégrer** quand tests, revue et protections sont vérifiés sur ce SHA. Consigner le passage **Sur main · à vérifier** après une fusion constatée si une recette reste attendue. Passer à **Terminé** quand les critères de l’issue sont vérifiés et préciser l’état du déploiement et de la recette réelle.
+
+L’interface, un connecteur autorisé ou la CLI peuvent servir au même suivi. Depuis le dépôt, ces commandes `gh` donnent les détails visibles dans les issues, les PR et le tableau. Renseigner les variables du projet et de la PR avec leurs références GitHub.
+
+```sh
+gh issue view 595 --json title,state,labels,milestone,projectItems
+gh pr view "$PR_NUMBER" --json headRefOid,state,reviewDecision,baseRefName
+gh project item-list "$PROJECT_NUMBER" --owner "$PROJECT_OWNER" --limit 100 --format json
+````
+
+L’accès à GitHub Projects se gère séparément de l’accès au dépôt. Utiliser les droits minimaux, en lecture pour consulter et en écriture pour les mises à jour confiées. Garder jetons et secrets hors des commandes partagées, documents et journaux. Si le tableau est inaccessible, consigner le suivi dans le ticket ou la PR autorisée et signaler la mise à jour manquante.
+
 ## Répartir le travail et les relectures
 
 L’agent d’implémentation réalise le changement et ses tests. Le relecteur natif examine le diff et les preuves. La relecture croisée apporte un regard indépendant sur le même SHA complet. Consigner le verdict et les fils bloquants sur la PR. Ces rôles restent utilisables avec d’autres outils disponibles et autorisés.
