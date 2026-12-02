@@ -1,8 +1,9 @@
-// Consignes de l’Atelier 3D (chauffe, ventilation), séparées du rendu pour être testées sans navigateur.
+// Consignes de l’Atelier 3D (chauffe, ventilation, éclairage), séparées du rendu pour être testées sans navigateur.
 // Une seule cible par commande, comme l’ordre de projet du constructeur. Aucune borne n’est inventée.
 
 export const ACTION_CHAUFFE = 'chauffer';
 export const ACTION_VENTILATION = 'ventiler';
+export const ACTION_ECLAIRAGE = 'eclairer';
 
 export const CIBLES_CHAUFFE = {
   buse: { libelle: 'Buse', champLimite: 'target_nozzle_temp', bouton: 'Préchauffer la buse' },
@@ -14,6 +15,13 @@ export const CIBLES_VENTILATION = {
   auxiliaire: { libelle: 'Ventilateur auxiliaire', champLimite: 'aux_fan_speed_pct', bouton: 'Régler le ventilateur auxiliaire' },
   caisson: { libelle: 'Ventilateur de caisson', champLimite: 'box_fan_level', bouton: 'Régler le ventilateur de caisson' },
 };
+
+export const CIBLES_ECLAIRAGE = {
+  lumiere: { libelle: 'Éclairage', champLimite: 'light_status' },
+};
+
+// Interrupteur : deux boutons à valeur fixe au lieu d’un champ ; l’état affiché vient du relevé MQTT.
+export const ETATS_ECLAIRAGE = { allume: 'allumé', eteint: 'éteint' };
 
 // masquerInconnues : un ventilateur jamais relevé n’est pas proposé ; une chauffe sans borne reste
 // visible avec « Limite inconnue » pour expliquer pourquoi l’envoi est bloqué.
@@ -28,7 +36,20 @@ export const FAMILLES_CONSIGNE = {
     saisie: 'VENTILER', question: 'Régler la ventilation ?', valider: 'Régler la ventilation', resultat: 'ventilation',
     masquerInconnues: true, cibles: CIBLES_VENTILATION,
   },
+  [ACTION_ECLAIRAGE]: {
+    titre: 'Éclairage', nom: 'Éclairage de l’enceinte', limites: 'limites_eclairage', unite: '',
+    saisie: 'ÉCLAIRER', question: 'Changer l’éclairage ?', valider: 'Changer l’éclairage', resultat: 'éclairage',
+    masquerInconnues: false, cibles: CIBLES_ECLAIRAGE,
+    aide: 'Éclairage de l’enceinte de la Kobra S1, au repos comme pendant l’impression.',
+    interrupteur: [{ valeur: 1, bouton: 'Allumer l’éclairage', etat: 'allumé' }, { valeur: 0, bouton: 'Éteindre l’éclairage', etat: 'éteint' }],
+  },
 };
+
+/** Libellé de la valeur dans la confirmation : état de l’interrupteur ou nombre avec son unité. */
+export function libelleValeur(famille, valeur, nombre) {
+  const choix = famille.interrupteur?.find(option => option.valeur === valeur);
+  return choix ? choix.etat : nombre(valeur, ' ' + famille.unite);
+}
 
 /** Mode de consigne accepté par le serveur : repos, ou impression suivie. */
 export function modeChauffe(resultat) {

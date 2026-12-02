@@ -1,7 +1,8 @@
 import unittest
 
-from consignes import (analyser, enveloppe_impression, enveloppe_repos, famille, limites_impression, limites_repos,
-                       limites_ventilation)
+from consignes import (analyser, enveloppe_eclairage, enveloppe_impression, enveloppe_repos, famille, limites_eclairage,
+                       limites_impression, limites_repos, limites_ventilation)
+from releves import Releves
 
 
 class Consignes(unittest.TestCase):
@@ -77,3 +78,44 @@ class Consignes(unittest.TestCase):
         with self.assertRaises(ValueError):
             enveloppe_repos(12, "auxiliaire", 1.5)
 
+
+    def test_eclairage_sur_le_seul_canal_qualifie(self):
+        self.assertEqual(famille("lumiere"), "eclairage")
+        limites = limites_eclairage()
+        self.assertEqual(limites, {"light_status": [0, 1]})
+        self.assertEqual(analyser("lumiere", 1, limites), "valide")
+        self.assertEqual(analyser("lumiere", 0, limites), "valide")
+        self.assertEqual(analyser("lumiere", 2, limites), "rejet")
+        self.assertEqual(analyser("lumiere", True, limites), "rejet")
+        # Canal 2 de la Kobra S1 : aucun autre canal n’est jamais visé, au repos comme en impression.
+        self.assertEqual(enveloppe_eclairage(12, 1),
+                         {"order_id": 1233, "printer_id": 12, "project_id": 0,
+                          "data": {"type": 2, "status": 1, "brightness": 100}})
+        self.assertEqual(enveloppe_eclairage(12, 0)["data"], {"type": 2, "status": 0, "brightness": 0})
+        for arguments in ((12, 2), (12, True), (True, 1), (0, 1), (12, "1")):
+            with self.subTest(arguments=arguments), self.assertRaises(ValueError):
+                enveloppe_eclairage(*arguments)
+        # Les enveloppes de chauffe et de ventilation refusent la cible d’éclairage.
+        for enveloppe, arguments in ((enveloppe_repos, (12, "lumiere", 1)), (enveloppe_impression, (12, 34, "lumiere", 1))):
+            with self.subTest(enveloppe=enveloppe), self.assertRaises(ValueError):
+                enveloppe(*arguments)
+
+    def test_releve_mqtt_de_l_eclairage(self):
+        releves = Releves(horloge=lambda: "2026-12-02T10:00:00+00:00")
+        releves.mqtt({"type": "light", "action": "query", "state": "done", "data": {"type": 2, "status": 1}})
+        self.assertEqual(releves.machine["eclairage"]["valeur"], "allume")
+        self.assertEqual(releves.machine["eclairage"]["source"], "cloud_mqtt")
+        releves.mqtt({"type": "light", "action": "control", "state": "done", "data": {"light": "0"}})
+        self.assertEqual(releves.machine["eclairage"]["valeur"], "eteint")
+        # Échec, autre canal, valeur hors contrat ou code d’erreur : l’état connu ne change pas.
+        for rapport in ({"type": "light", "action": "control", "state": "failed", "data": {"status": 1}},
+                        {"type": "light", "action": "query", "state": "done", "data": {"type": 1, "status": 1}},
+                        {"type": "light", "action": "query", "state": "done", "data": {"status": 2}},
+                        {"type": "light", "action": "query", "state": "done", "data": {"status": True}},
+                        {"type": "light", "action": "query", "state": "done", "code": 500, "data": {"status": 1}},
+                        {"type": "light", "action": "autre", "state": "done", "data": {"status": 1}}):
+            with self.subTest(rapport=rapport):
+                releves.mqtt(rapport)
+                self.assertEqual(releves.machine["eclairage"]["valeur"], "eteint")
+        self.assertEqual(releves.public()["limites_eclairage"],
+                         {"repos": {"light_status": [0, 1]}, "impression": {"light_status": [0, 1]}})

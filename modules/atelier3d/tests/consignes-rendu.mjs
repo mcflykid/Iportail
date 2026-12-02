@@ -55,11 +55,13 @@ try {
           if (requete.method() === 'GET' && action === 'etat') return route.fulfill({ json: {
             etat: 'disponible', commandes_actives: commandesActives, imprimante: id,
             imprimantes: [{ id, nom: 'Kobra S1 fictive' }], version: '0.2.33', ace: { boitiers: [] },
-            machine: { statut: mesure('au_repos'), buse_c: mesure(24), plateau_c: mesure(22), ventilateur_piece_pct: mesure(0) },
+            machine: { statut: mesure('au_repos'), buse_c: mesure(24), plateau_c: mesure(22), ventilateur_piece_pct: mesure(0),
+              eclairage: mesure('eteint') },
             // Seule la buse annonce ses bornes : le plateau reste « limite inconnue », sans valeur inventée.
             limites_chauffe: { repos: { target_nozzle_temp: [0, 260] }, impression: {} },
             // Seul le ventilateur de pièce est relevé : les deux autres ne sont pas proposés.
             limites_ventilation: { repos: { fan_speed_pct: [0, 100] }, impression: {} },
+            limites_eclairage: { repos: { light_status: [0, 1] }, impression: { light_status: [0, 1] } },
           } });
           if (requete.method() === 'GET') return route.fulfill({ json: action === 'commandes/journal' ? { journal: [] } : {} });
           assert.equal(requete.headers()['x-csrf'], csrf);
@@ -76,8 +78,13 @@ try {
             assert.deepEqual(corps, { reference: { cible: 'piece', valeur: 40 } });
             return route.fulfill({ json: { jeton: 'e'.repeat(32), imprimante: id } });
           }
+          if (action === 'commandes/eclairer/preparer') {
+            assert.deepEqual(corps, { reference: { cible: 'lumiere', valeur: 1 } });
+            return route.fulfill({ json: { jeton: 'f'.repeat(32), imprimante: id } });
+          }
           if (action === 'commandes/confirmer') {
-            if (corps.jeton === 'e'.repeat(32)) assert.deepEqual(corps, { jeton: 'e'.repeat(32), saisie: 'VENTILER' });
+            if (corps.jeton === 'f'.repeat(32)) assert.deepEqual(corps, { jeton: 'f'.repeat(32), saisie: 'ÉCLAIRER' });
+            else if (corps.jeton === 'e'.repeat(32)) assert.deepEqual(corps, { jeton: 'e'.repeat(32), saisie: 'VENTILER' });
             else assert.deepEqual(corps, { jeton: 'd'.repeat(32), saisie: 'CHAUFFER' });
             return route.fulfill({ json: { resultat: 'acceptee' } });
           }
@@ -100,7 +107,7 @@ try {
         const [l, h] = await chauffe.evaluate(n => [n.offsetWidth, n.offsetHeight]);
         assert.ok(l >= 44 && h >= 44, `bouton Chauffe de 44 px au moins : ${l} × ${h}`);
         const reglages = carte.locator('.atelier3d-reglages-machine');
-        assert.deepEqual(await reglages.locator('button').allTextContents(), ['Chauffe', 'Ventilation']);
+        assert.deepEqual(await reglages.locator('button').allTextContents(), ['Chauffe', 'Ventilation', 'Éclairage']);
         assert.equal(await reglages.evaluate(n =>
           new Set([...n.children].map(b => Math.round(b.getBoundingClientRect().y))).size), 1, 'une seule ligne de réglages');
 
@@ -198,11 +205,40 @@ try {
         await feuilleVentilation.getByRole('button', { name: 'Terminé', exact: true }).click();
         assert.equal(await ventilation.evaluate(n => n === document.activeElement), true, 'Terminé rend le focus à Ventilation');
 
+        // Éclairage : deux boutons à valeur fixe, état relevé affiché, saisie ÉCLAIRER.
+        const eclairage = carte.getByRole('button', { name: 'Éclairage de l’enceinte', exact: true });
+        await eclairage.click();
+        const feuilleEclairage = page.getByRole('dialog', { name: 'Éclairage', exact: true });
+        await feuilleEclairage.getByText('État relevé : éteint.', { exact: true }).waitFor();
+        assert.equal(await feuilleEclairage.locator('input').count(), 0, 'aucun champ numérique pour un interrupteur');
+        const allumer = feuilleEclairage.getByRole('button', { name: 'Allumer l’éclairage', exact: true });
+        const eteindre = feuilleEclairage.getByRole('button', { name: 'Éteindre l’éclairage', exact: true });
+        for (const bouton of [allumer, eteindre]) {
+          const [lb, hb] = await bouton.evaluate(n => [n.offsetWidth, n.offsetHeight]);
+          assert.ok(lb >= 44 && hb >= 44, `bouton d’éclairage de 44 px au moins : ${lb} × ${hb}`);
+          assert.equal(await bouton.isDisabled(), false);
+        }
+        assert.equal(await feuilleEclairage.evaluate(n => n.scrollWidth <= n.clientWidth), true, 'aucun débordement de la feuille Éclairage');
+        if (captures) await page.screenshot({ path: join(captures, `eclairage-${nomCapture}.png`) });
+        await allumer.click();
+        const confirmationEclairage = page.getByRole('dialog', { name: 'Changer l’éclairage ?' });
+        await confirmationEclairage.getByText('Kobra S1 fictive · Éclairage · allumé au repos', { exact: true }).waitFor();
+        const validerEclairage = confirmationEclairage.getByRole('button', { name: 'Changer l’éclairage', exact: true });
+        await confirmationEclairage.getByLabel(/Saisissez « ÉCLAIRER »/).fill('ECLAIRER');
+        assert.equal(await validerEclairage.isDisabled(), true, 'saisie exacte avec accent');
+        await confirmationEclairage.getByLabel(/Saisissez « ÉCLAIRER »/).fill('ÉCLAIRER');
+        await validerEclairage.click();
+        await feuilleEclairage.getByText('Demande d’éclairage reçue par Anycubic.', { exact: true }).waitFor();
+        assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, 3);
+        await feuilleEclairage.getByRole('button', { name: 'Terminé', exact: true }).click();
+        assert.equal(await eclairage.evaluate(n => n === document.activeElement), true, 'Terminé rend le focus à Éclairage');
+
         // Interrupteur serveur coupé : aucun bouton de réglage.
         commandesActives = false;
         await page.locator('.atelier3d-entete').getByRole('button', { name: 'Actualiser', exact: true }).click();
         await chauffe.waitFor({ state: 'hidden' });
         await ventilation.waitFor({ state: 'hidden' });
+        await eclairage.waitFor({ state: 'hidden' });
         assert.deepEqual(sorties, []);
         console.log(`${process.env.MOTEUR ?? 'chromium'} ${width} × ${height} ${colorScheme} · OK`);
       } finally { await contexte.close(); }

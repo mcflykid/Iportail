@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Consignes de chauffe et de ventilation bornées, au repos et pendant une impression."""
+"""Consignes de chauffe, de ventilation et d’éclairage bornées, au repos et pendant une impression."""
 
 import json
 
@@ -8,11 +8,15 @@ from ventilation import reglages_projet
 CHAUFFE = {"buse": "target_nozzle_temp", "plateau": "target_hotbed_temp"}
 # Échelle 0–100 du client Slicer pour les trois ventilateurs de la Kobra S1.
 VENTILATION = {"piece": "fan_speed_pct", "auxiliaire": "aux_fan_speed_pct", "caisson": "box_fan_level"}
-CIBLES = {**CHAUFFE, **VENTILATION}
-ACTION_FAMILLE = {"chauffe": "chauffer", "ventilation": "ventiler"}
+# Éclairage de l’enceinte : 0 éteint, 1 allumé.
+ECLAIRAGE = {"lumiere": "light_status"}
+# Canal 2 : le seul canal d’éclairage qualifié sur la Kobra S1 (l’ancien atelier n’en visait pas d’autre).
+CANAL_ECLAIRAGE = 2
+CIBLES = {**CHAUFFE, **VENTILATION, **ECLAIRAGE}
+ACTION_FAMILLE = {"chauffe": "chauffer", "ventilation": "ventiler", "eclairage": "eclairer"}
 CHAMPS = frozenset(CIBLES.values())
 CAPS = {"target_nozzle_temp": 320, "target_hotbed_temp": 120,
-        "fan_speed_pct": 100, "aux_fan_speed_pct": 100, "box_fan_level": 100}
+        "fan_speed_pct": 100, "aux_fan_speed_pct": 100, "box_fan_level": 100, "light_status": 1}
 # Bornes de ventilateurs que l’atelier constructeur lit à la racine de la tâche en cours.
 BORNES_PROJET = {"fan_speed_pct": "fan_limit", "aux_fan_speed_pct": "aux_fan_limit", "box_fan_level": "box_fan_limit"}
 SOURCES_REPOS = {"buse": "nozzle_temp_limit", "plateau": "hotbed_temp_limit"}
@@ -31,7 +35,13 @@ def _paire(valeur, maximum):
 
 
 def famille(cible):
-    return "chauffe" if cible in CHAUFFE else "ventilation" if cible in VENTILATION else None
+    return ("chauffe" if cible in CHAUFFE else "ventilation" if cible in VENTILATION
+            else "eclairage" if cible in ECLAIRAGE else None)
+
+
+def limites_eclairage():
+    """Allumer ou éteindre, au repos comme en impression : toutes les machines retenues sont des Kobra S1."""
+    return {"light_status": [0, 1]}
 
 
 def limites_ventilation(projet, declares):
@@ -127,7 +137,7 @@ def identifiant(valeur):
 
 def enveloppe_repos(imprimante, cible, valeur):
     """Forme native au repos : ordre texte et aucun projet associé (1216 chauffe, 1221 ventilateur)."""
-    if not identifiant(imprimante) or cible not in CIBLES or entier(valeur) is None:
+    if not identifiant(imprimante) or famille(cible) not in ("chauffe", "ventilation") or entier(valeur) is None:
         raise ValueError("Consigne de repos invalide")
     champ = CIBLES[cible]
     if famille(cible) == "ventilation":
@@ -139,8 +149,16 @@ def enveloppe_repos(imprimante, cible, valeur):
 
 def enveloppe_impression(imprimante, tache, cible, valeur):
     """Un seul réglage de projet, comme l'atelier constructeur."""
-    if (not identifiant(imprimante) or not identifiant(tache) or cible not in CIBLES
+    if (not identifiant(imprimante) or not identifiant(tache) or famille(cible) not in ("chauffe", "ventilation")
             or entier(valeur) is None):
         raise ValueError("Consigne d’impression invalide")
     return {"order_id": 6, "printer_id": imprimante, "project_id": tache,
             "data": {"settings": {CIBLES[cible]: valeur}}}
+
+
+def enveloppe_eclairage(imprimante, valeur):
+    """Ordre 1233 de l’atelier constructeur, sans projet associé, sur le canal qualifié uniquement."""
+    if not identifiant(imprimante) or entier(valeur) not in (0, 1):
+        raise ValueError("Consigne d’éclairage invalide")
+    return {"order_id": 1233, "printer_id": imprimante, "project_id": 0,
+            "data": {"type": CANAL_ECLAIRAGE, "status": valeur, "brightness": 100 if valeur else 0}}

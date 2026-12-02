@@ -3,7 +3,7 @@ import unittest
 from unittest.mock import AsyncMock, Mock, patch
 
 from lecteur import Suivi
-from pilotage import envoyer_une_fois
+from pilotage import envoyer_une_fois, transmettre_consigne
 
 REPOS = {"device_status": 1, "is_printing": 1}
 
@@ -196,6 +196,40 @@ class CommandesCourantes(unittest.IsolatedAsyncioTestCase):
             plan = await suivi.preparer_consigne("piece", 60)
             assert (plan["etat"], plan["tache"], plan["limite"]) == ("valide", 34, [20, 80])
             assert (await suivi.preparer_consigne("piece", 90))["etat"] == "rejet"
+
+    async def test_eclairage_au_repos_et_en_impression_sur_le_canal_2(self):
+        details = {"id": 12, **REPOS}
+        suivi = self.suivi_chauffe(1, details, "au_repos")
+        with patch("lecteur.lire_details", new_callable=AsyncMock, return_value={"code": 1, "data": details}):
+            plan = await suivi.preparer_consigne("lumiere", 1)
+            assert (plan["etat"], plan["limite"], plan["tache"]) == ("valide", [0, 1], None)
+            assert (await suivi.preparer_consigne("lumiere", 2))["etat"] == "rejet"
+        ordre = {"action": "eclairer", "imprimante": suivi.selection, "cible": "lumiere", "valeur": 1,
+                 "tache": None, "preuve": plan["preuve"], "expireA": round(time.time() * 1000) + 10_000}
+        with (patch("lecteur.lire_details", new_callable=AsyncMock, return_value={"code": 1, "data": details}),
+              patch("lecteur.transmettre_consigne", new_callable=AsyncMock, return_value="acceptee") as emission):
+            # Une famille ne peut pas viser la cible d’une autre.
+            assert await suivi.executer_consigne({**ordre, "action": "ventiler"}) == "rejetee"
+            emission.assert_not_awaited()
+            assert await suivi.executer_consigne(ordre) == "acceptee"
+            emission.assert_awaited_once_with({}, 12, None, "lumiere", 1)
+        en_cours = {"id": 12, "device_status": 1, "is_printing": 2, "project": {"id": 34}}
+        en_tache = self.suivi_chauffe(2, en_cours, "en_cours")
+        en_tache.releves.tache = 34
+        with patch("lecteur.lire_details", new_callable=AsyncMock, return_value={"code": 1, "data": en_cours}):
+            plan = await en_tache.preparer_consigne("lumiere", 0)
+            assert (plan["etat"], plan["tache"]) == ("valide", 34)
+
+    async def test_transmettre_eclairage_envoie_l_ordre_1233(self):
+        envois = []
+
+        async def requete(methode, adresse, en_tetes, corps=None):
+            envois.append(corps)
+            return {"code": 1, "data": "ordre"}
+        with patch("pilotage._requete_cloud", side_effect=requete):
+            await transmettre_consigne({}, 12, 34, "lumiere", 0)
+        assert envois == [{"order_id": 1233, "printer_id": 12, "project_id": 0,
+                           "data": {"type": 2, "status": 0, "brightness": 0}}]
 
     async def test_la_reprise_est_réservée_à_la_pause_confirmée(self):
         self.assertEqual(await self.executer("reprise", "en_pause", 1, 1), "acceptee")

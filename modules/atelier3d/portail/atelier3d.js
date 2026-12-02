@@ -16,7 +16,7 @@ import { creerGestionFichiers } from './gestion-fichiers.js';
 import { creerFichiersImprimante } from './fichiers-imprimante.js';
 import { creerVisionneuseCamera } from './visionneuse-camera.js';
 import { creerCatalogueFilaments } from './filaments.js';
-import { FAMILLES_CONSIGNE, consignePossible, limiteConsigne, modeChauffe, valeurChauffe } from './consignes.js';
+import { ETATS_ECLAIRAGE, FAMILLES_CONSIGNE, consignePossible, libelleValeur, limiteConsigne, modeChauffe, valeurChauffe } from './consignes.js';
 import { PROFILS_ACE } from './profils-ace.js';
 import { PLAGE_PAR_DEFAUT, PLAGES_HISTORIQUE, rechercherHistorique, TAILLE_PAGE } from './historique.js';
 
@@ -474,12 +474,20 @@ export function ouvrirApp({ source, autorise }) {
   // Réglages machine de la carte Kobra : un bouton par famille, chacun ouvre sa feuille (une ligne au plus).
   const consignes = Object.fromEntries(Object.entries(FAMILLES_CONSIGNE).map(([action, famille]) => {
     const prefixe = 'atelier3d-' + action;
+    // Chaque cible porte ses boutons et la façon de lire leur valeur : champ saisi, ou valeur fixe d’interrupteur.
     const cibles = Object.fromEntries(Object.entries(famille.cibles).map(([cible, spec]) => {
+      if (famille.interrupteur) {
+        const etat = el('p', { id: prefixe + '-' + cible + '-etat' });
+        const boutons = famille.interrupteur.map(({ valeur, bouton }) => ({ valeur: () => valeur,
+          bouton: el('button', { type: 'button', texte: bouton, 'aria-haspopup': 'dialog', 'aria-describedby': etat.id, disabled: true }) }));
+        const ligne = el('div', {}, etat, el('div', { classe: 'atelier3d-actions' }, ...boutons.map(({ bouton }) => bouton)));
+        return [cible, { champ: null, etat, boutons, ligne }];
+      }
       const champ = el('input', { type: 'number', inputmode: 'numeric', step: '1', min: '0', id: prefixe + '-' + cible, disabled: true });
       const bouton = el('button', { type: 'button', texte: spec.bouton, 'aria-haspopup': 'dialog', disabled: true });
       const ligne = el('div', { classe: 'atelier3d-choix-bobine' },
         el('label', { for: champ.id, texte: spec.libelle + ' (' + famille.unite + ')' }), champ, bouton);
-      return [cible, { champ, bouton, ligne }];
+      return [cible, { champ, etat: null, boutons: [{ bouton, valeur: () => valeurChauffe(champ.value) }], ligne }];
     }));
     const retour = el('p', { role: 'status' });
     const aide = el('p', { id: prefixe + '-aide' });
@@ -1068,13 +1076,19 @@ export function ouvrirApp({ source, autorise }) {
     const aucune = famille.masquerInconnues && !Object.values(limites).some(Boolean);
     aide.textContent = !mode ? famille.titre + ' indisponible : sélectionnez une imprimante en ligne dont l’état est frais.'
       : aucune ? 'Aucun ventilateur relevé par l’imprimante pour le moment.'
-        : mode === 'impression' ? 'Une cible par commande, dans les limites annoncées du projet en cours.'
-          : 'Une cible par commande, dans les limites annoncées par l’imprimante au repos.';
-    for (const [cible, { champ, bouton, ligne }] of Object.entries(cibles)) {
+        : famille.aide ? famille.aide
+          : mode === 'impression' ? 'Une cible par commande, dans les limites annoncées du projet en cours.'
+            : 'Une cible par commande, dans les limites annoncées par l’imprimante au repos.';
+    for (const [cible, { champ, etat, boutons, ligne }] of Object.entries(cibles)) {
       const limite = limites[cible];
       ligne.hidden = famille.masquerInconnues && !limite;
+      for (const { bouton, valeur } of boutons) bouton.disabled = !consignePossible(resultat, cible, valeur(), action);
+      if (etat) {
+        const releve = resultat?.machine?.eclairage?.valeur;
+        etat.textContent = 'État relevé : ' + (Object.hasOwn(ETATS_ECLAIRAGE, releve ?? '') ? ETATS_ECLAIRAGE[releve] : 'inconnu') + '.';
+      }
+      if (!champ) continue;
       champ.disabled = !limite;
-      bouton.disabled = !consignePossible(resultat, cible, valeurChauffe(champ.value), action);
       if (!limite) {
         champ.removeAttribute('min');
         champ.removeAttribute('max');
@@ -1090,11 +1104,11 @@ export function ouvrirApp({ source, autorise }) {
   for (const consigne of Object.values(consignes)) {
     consigne.ouverture = 0;
     consigne.feuille.addEventListener('close', () => { consigne.ouverture++; });
-    for (const [cible, { champ, bouton }] of Object.entries(consigne.cibles)) {
-      champ.addEventListener('input', () => {
+    for (const [cible, { champ, boutons }] of Object.entries(consigne.cibles)) {
+      champ?.addEventListener('input', () => {
         if (!consigne.ouvrir.hidden) actualiserConsigne(consigne, dernier);
       });
-      bouton.addEventListener('click', () => void preparerConsigne(consigne, cible));
+      for (const { bouton, valeur } of boutons) bouton.addEventListener('click', () => void preparerConsigne(consigne, cible, valeur()));
     }
     consigne.ouvrir.addEventListener('click', () => {
       if (consigne.ouvrir.hidden || consigne.feuille.open || confirmation.open || !visible || !autorise()) return;
@@ -1104,10 +1118,9 @@ export function ouvrirApp({ source, autorise }) {
     });
   }
 
-  async function preparerConsigne(consigne, cible) {
-    const { action, famille, cibles, retour, ouvrir, feuille } = consigne;
+  async function preparerConsigne(consigne, cible, valeur) {
+    const { action, famille, retour, ouvrir, feuille } = consigne;
     const spec = famille.cibles[cible];
-    const valeur = valeurChauffe(cibles[cible].champ.value);
     if (!spec || !feuille.open || operationEnCours || confirmation.open || !visible || !autorise() || suivi.hidden ||
         !consignePossible(dernier, cible, valeur, action)) return;
     const imprimante = dernier.imprimante;
@@ -1135,7 +1148,7 @@ export function ouvrirApp({ source, autorise }) {
     ticketCommande = { jeton: plan.jeton, imprimante, action, cible, valeur, mode };
     titreConfirmation.textContent = famille.question;
     nomCommande.textContent = (dernier.imprimantes?.find(machine => machine.id === imprimante)?.nom ?? 'Kobra S1') +
-      ' · ' + spec.libelle + ' · ' + nombre(valeur, ' ' + famille.unite) +
+      ' · ' + spec.libelle + ' · ' + libelleValeur(famille, valeur, nombre) +
       (mode === 'impression' ? ' pendant l’impression' : ' au repos');
     etapeArret.hidden = false;
     etapeLancement.hidden = true;
@@ -1381,7 +1394,7 @@ export function ouvrirApp({ source, autorise }) {
   function indiquerOperation(active) {
     operationEnCours = active;
     for (const bouton of [...Object.values(boutonsCommande), boutonSechage, boutonCharger, boutonDecharger, boutonRelais, boutonConfiguration,
-      ...Object.values(consignes).flatMap(({ cibles }) => Object.values(cibles).map(({ bouton }) => bouton))]) {
+      ...Object.values(consignes).flatMap(({ cibles }) => Object.values(cibles).flatMap(({ boutons }) => boutons.map(({ bouton }) => bouton)))]) {
       if (active) bouton.setAttribute('aria-disabled', 'true');
       else bouton.removeAttribute('aria-disabled');
     }
@@ -1453,10 +1466,13 @@ export function ouvrirApp({ source, autorise }) {
     if (!visible || !autorise()) return;
     if (ticket.action === 'lancer-file-attente' && r.donnees?.resultat === 'acceptee_retrait_incomplet') {
       retour.textContent = 'Demande reçue par Anycubic. Le retrait de la file a échoué.';
-    } else if (r.donnees?.resultat === 'acceptee') retour.textContent = 'Demande de ' + (ace?.resultat
-      ?? (consigne ? consigne.famille.resultat : {
+    } else if (r.donnees?.resultat === 'acceptee') {
+      const objet = ace?.resultat ?? (consigne ? consigne.famille.resultat : {
         pause: 'pause', reprise: 'reprise', arreter: 'fin d’impression', reimprimer: 'réimpression',
-      }[ticket.action]) ?? 'lancement') + ' reçue par Anycubic.';
+      }[ticket.action]) ?? 'lancement';
+      // Élision devant une voyelle : « Demande d’éclairage », « Demande de chauffe ».
+      retour.textContent = (/^[aeiouyéèêàâîôû]/i.test(objet) ? 'Demande d’' : 'Demande de ') + objet + ' reçue par Anycubic.';
+    }
     else if (r.donnees?.resultat === 'rejetee' || r.donnees?.erreur === 'journal_indisponible' || r.statut === 409) {
       retour.textContent = 'Commande non envoyée.';
     }

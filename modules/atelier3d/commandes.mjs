@@ -11,7 +11,11 @@ const ACTIONS = new Map([
 export const ACTIONS_REGLAGE_ACE = new Set(['secher', 'arreter-sechage', 'activer-relais', 'desactiver-relais', 'modifier-bobine']);
 export const ACTIONS_FILAMENT = new Set(['charger', 'decharger']);
 // Consignes bornées : une cible par commande, la famille de la cible doit correspondre à l’action.
-export const CIBLES_CONSIGNE = { chauffer: { buse: 320, plateau: 120 }, ventiler: { piece: 100, auxiliaire: 100, caisson: 100 } };
+export const CIBLES_CONSIGNE = {
+  chauffer: { buse: 320, plateau: 120 }, ventiler: { piece: 100, auxiliaire: 100, caisson: 100 },
+  // Éclairage : 0 éteint, 1 allumé ; le canal est fixé côté lecteur, jamais choisi par le navigateur.
+  eclairer: { lumiere: 1 },
+};
 export const ACTIONS_CONSIGNE = new Set(Object.keys(CIBLES_CONSIGNE));
 export const LANCEMENTS = new Set(['lancer', 'lancer-interne', 'lancer-usb', 'reimprimer', 'lancer-file-attente']);
 export const emplacementAdmis = valeur => Number.isInteger(valeur) && valeur >= 1 && valeur <= 4;
@@ -30,7 +34,7 @@ export const SAISIES = new Map([
   ['charger', 'CHARGER'], ['decharger', 'DÉCHARGER'],
   ['modifier-bobine', 'CONFIGURER'],
   ['activer-relais', 'ACTIVER'], ['desactiver-relais', 'DÉSACTIVER'],
-  ['secher', 'SÉCHER'], ['arreter-sechage', 'ARRÊTER LE SÉCHAGE'], ['chauffer', 'CHAUFFER'], ['ventiler', 'VENTILER'],
+  ['secher', 'SÉCHER'], ['arreter-sechage', 'ARRÊTER LE SÉCHAGE'], ['chauffer', 'CHAUFFER'], ['ventiler', 'VENTILER'], ['eclairer', 'ÉCLAIRER'],
 ]);
 const VIE_CONFIRMATION_MS = 60_000;
 const ETAT_MAX_AGE_MS = 15_000;
