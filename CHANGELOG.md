@@ -3,7 +3,8 @@
 ## 0.2.36
 
 - **Compte et sécurité.** Le journal des connexions conserve sept jours d’activité et permet de détecter une altération. La feuille « Depuis votre dernière visite » présente les événements récents sur chaque appareil. Les échecs répétés déclenchent un verrouillage progressif. Les alertes de sécurité signalent notamment un nouvel appareil. (#532, #554, #561)
-- **Coffre.** L’archive peut désormais emporter la disposition de l’accueil, les définitions de connecteurs, les réglages des fiches de filament et le texte des mentions légales. Les photos des fiches se retrouvent avec la sauvegarde du volume. Pour revenir à la version précédente après la reprise des réglages, restaurez aussi la sauvegarde créée avant la mise à jour. (#499)
+- **Coffre.** L’archive peut désormais emporter la disposition de l’accueil, les définitions de connecteurs, les réglages des fiches de filament et le texte des mentions légales. Les photos des fiches se retrouvent avec la sauvegarde du volume. (#499)
+- **Retour à la 0.2.35.** Restaurez la sauvegarde du volume d’avant mise à jour sur un volume séparé, avec le coffre et le journal des connexions. Redémarrez ensuite l’ancienne image avec ce volume restauré. (#499, #532)
 - **Centre de contrôle.** Les tuiles Maison et les gestes d’ouverture sont disponibles. Depuis l’écran verrouillé, le Centre se limite aux commandes permises dans cet état. (#539, #581, #585, #598)
 - **Notifications.** L’historique dispose de sa propre app. Les notifications peuvent être marquées comme lues par groupe et l’accueil présente un aperçu des trois dernières non lues. L’accès à l’app respecte le verrouillage de la session. (#556, #586, #597, #601)
 - **Atelier 3D.** La caméra est accessible depuis le résumé. Les commandes de chauffe, ventilation, éclairage et vitesse sont disponibles sur le matériel compatible. Les réglages permettent de renommer ou dissocier une imprimante, et l’activité de l’Atelier peut être signalée dans Notifications. (#545, #578, #580, #582, #587, #589, #591, #603)
@@ -13,7 +14,7 @@
 
 ### À vérifier par le propriétaire
 
-- En fenêtre privée, vérifiez que le mot de passe puis le second facteur permettent de vous reconnecter et que la feuille « Depuis votre dernière visite » s’affiche.
+- En fenêtre privée, vérifiez que le mot de passe puis le second facteur permettent de vous reconnecter. Si une activité notable récente a été enregistrée depuis un autre appareil, vérifiez que la feuille « Depuis votre dernière visite » la présente.
 - Vérifiez que la disposition de l’accueil, les connecteurs et les fiches de filament sont toujours présents.
 - Consultez le Centre de contrôle, Notifications et le résumé de l’Atelier 3D.
 
