@@ -1,0 +1,332 @@
+name: Recette ponctuelle Iportail 634
+'on':
+  push:
+    branches: ['ao/qualification-iportail/recette-634']
+    paths: ['.github/workflows/recette-634.yml']
+permissions:
+  contents: read
+concurrency:
+  group: recette-ponctuelle-iportail-634
+  cancel-in-progress: false
+
+jobs:
+  recette:
+    if: github.event.repository.private == true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      IPORTAIL_SHA_ORIGINE: 4b06298029fec891dba667d17154f822bcd481d9
+      IPORTAIL_SHA_CANDIDAT: a9eb89709eb66b37c46d0a7fdff113464815178f
+    steps:
+      - name: Lire la source exacte 0.2.35
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ env.IPORTAIL_SHA_ORIGINE }}
+          path: origine
+          persist-credentials: false
+      - name: Lire la cible exacte 0.2.37
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ env.IPORTAIL_SHA_CANDIDAT }}
+          path: candidat
+          persist-credentials: false
+      - name: Installer Node 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.23.5'
+      - name: Vérifier le moteur local et les checkouts exacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -s)/$(uname -m)" = Linux/x86_64
+          test -z "${DOCKER_CONTEXT:-}${DOCKER_HOST:-}"
+          case "$(docker context inspect --format '{{.Endpoints.docker.Host}}')" in unix://*) ;; *) exit 2;; esac
+          case "$(docker info --format '{{.OSType}}/{{.Architecture}}')" in linux/x86_64|linux/amd64) ;; *) exit 2;; esac
+          test -z "$(docker image ls --format '{{.Repository}}' | awk '$0 ~ /iportail/')"
+          test -z "$(docker volume ls -q | awk '$0 ~ /iportail/')"
+          for source in origine candidat; do
+            test -z "$(git -C "$source" status --porcelain --untracked-files=all)"
+            test ! -f "$source/.env"
+          done
+          test "$(git -C origine rev-parse HEAD)" = "$IPORTAIL_SHA_ORIGINE"
+          test "$(git -C candidat rev-parse HEAD)" = "$IPORTAIL_SHA_CANDIDAT"
+          test "$(node -p "require('./origine/package.json').version")" = 0.2.35
+          test "$(node -p "require('./candidat/package.json').version")" = 0.2.37
+          printf 'Origine %s | Candidat %s\n' "$IPORTAIL_SHA_ORIGINE" "$IPORTAIL_SHA_CANDIDAT"
+          uname -smr
+          cat /etc/os-release
+          node --version
+          docker version --format '{{.Client.Version}} / {{.Server.Version}}'
+          docker compose version
+      - name: Exécuter le banc de migration vérifié
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          exercice=$(mktemp -d /tmp/iportail-634.XXXXXX)
+          trap 'sudo rm -rf -- "$exercice"' EXIT
+          mkdir -m 700 "$exercice/origine" "$exercice/candidat"
+          cat > "$exercice/adapter.py" <<'ADAPTER_634'
+          from hashlib import sha256
+          from pathlib import Path
+          import sys
+
+          fichier = Path(sys.argv[1])
+          brut = fichier.read_bytes()
+          assert sha256(brut).hexdigest() == '3b503ec59c942616bd39ff957902a036b7212ca73275220a995c32c4fca4ad55'
+          s = brut.decode()
+          def remplacer(avant, apres):
+              global s
+              assert s.count(avant) == 1, avant
+              s = s.replace(avant, apres, 1)
+          remplacer("import { execFileSync } from 'node:child_process';\n", '')
+          remplacer("import { once } from 'node:events';\n", '')
+          remplacer("import { creerAuth, totpCode }", "import { totpCode }")
+          remplacer("import { migrerVolume } from '../../../server/stockage/migration-volume.js';\nimport { restaurerVolume } from '../../../server/stockage/sauvegarde-volume.js';",
+                    "import { ouvrirConteneur, cliDocker, lotDocker } from './moteur-634.mjs';")
+          remplacer("const revision = '4b06298029fec891dba667d17154f822bcd481d9';\n", '')
+          remplacer("const phrase = 'Phrase fictive pour la reprise 0235';", "const phrase = randomBytes(24).toString('hex');")
+          remplacer("const motDePasse = 'Mot de passe fictif administratif';", "const motDePasse = randomBytes(24).toString('hex');")
+          remplacer("const jeton = 'jeton-factice-radarr-reprise';", "const jeton = randomBytes(24).toString('hex');")
+          remplacer("""async function avecAdmin(demarrer, dossier, utiliser, env = variables) {
+            const traces = [];
+            const app = demarrer({ dossierDonnees: dossier, env, role: 'prive', journal: ligne => traces.push(ligne) });
+            try {
+              app.admin.listen(0, '127.0.0.1');
+              await once(app.admin, 'listening');
+              const base = 'http://127.0.0.1:' + app.admin.address().port;""",
+          """async function avecAdmin(demarrer, dossier, utiliser) {
+            const instance = ouvrirConteneur(demarrer !== creerApplication, dossier);
+            const base = instance.base;
+            try {
+              if (['reprise-admin', 'reprise-complete'].includes(dossier.split('/').at(-1))) instance.recreer();""")
+          remplacer("app.auth.nomCookie", "instance.nomCookie")
+          remplacer(r"""const code = /: ([A-Z0-9]{4}-[A-Z0-9]{4})$/.exec(traces.join('\n'))?.[1];""".replace('$',''), "const code = instance.code();")
+          remplacer("""    return await utiliser({ app, installer, connecter, portable, base });
+            } finally {
+              app.admin.closeAllConnections();
+              await app.fermer({ ecoutes: [app.admin], attente: 100 });
+              assert.ok(traces.every(ligne => !ligne.includes(jeton) && !ligne.includes(motDePasse)));
+            }""",
+          """    return await utiliser({ installer, connecter, portable, base, recreer: instance.recreer });
+            } finally {
+              instance.arreter();
+            }""")
+          remplacer("""  const ancien = join(racine, 'source-0235');
+            const tar = join(racine, 'source.tar');
+            await mkdir(ancien, { mode: 0o700 });
+            execFileSync('git', ['archive', '-o', tar, revision]);
+            execFileSync('tar', ['-xf', tar, '-C', ancien]);""", "  const ancien = process.env.IPORTAIL_SOURCE_EXACTE;")
+          remplacer("  const { sauvegarderVolume } = await charger('server/stockage/sauvegarde-volume.js');",
+                    "  const { creerStockage: stockageAncien } = await charger('server/disposition.js');")
+          remplacer("""  const { exportUI, secret, original } = await avecAdmin(demarrerAncien, source, async ({ app, installer, portable }) => {
+              const { session, secret } = await installer(utilisateur);
+              const { archive: exportUI } = await portable('exporter', {}, session);
+              return { exportUI, secret, original: app.stockage.lire() };
+            });""",
+          """  const { exportUI, secret } = await avecAdmin(demarrerAncien, source, async ({ installer, portable }) => {
+              const { session, secret } = await installer(utilisateur);
+              const { archive: exportUI } = await portable('exporter', {}, session);
+              return { exportUI, secret };
+            });
+            const original = stockageAncien({ dossierDonnees: source, fichierDefaut: join(ancien, 'data/disposition.defaut.json'),
+              coffre: ouvrirAncien({ dossier: source, env: {} }) }).lire();""")
+          remplacer("""    const resultat = execFileSync(process.execPath, [script, ...args], {
+                env: { ...variables, DATA_DIR: dossier }, input: phrase + '\\n', encoding: 'utf8',
+              });""", """    const resultat = cliDocker(script.startsWith('/'), dossier, args, phrase + '\\n');""")
+          remplacer("""    await avecAdmin(creerApplication, volume, async ({ app, installer, portable }) => {
+                const { session } = await installer('admin-cible-ui');""",
+          """    await avecAdmin(creerApplication, volume, async ({ installer, portable, connecter, recreer }) => {
+                const { session, secret } = await installer('admin-cible-ui');""")
+          remplacer("""      assert.ok(app.stockage.lire().pages.every(page => page.id !== prive));
+                const coffre = coffrePour(volume);""",
+          """      recreer();
+                await connecter('admin-cible-ui', totpCode(secret, pas() + 1));
+                const coffre = coffrePour(volume);
+                assert.ok(creerStockage({ dossierDonnees: volume, fichierDefaut: defaut, coffre }).lire().pages.every(page => page.id !== prive));""")
+          remplacer("""    const auth = creerAuth({ dossierDonnees: volume, coffre, journal() {} });
+              assert.equal(await auth.verifier(motDePasse, '', utilisateur), false);
+              assert.equal(await auth.verifier(motDePasse, totpCode(secret, pas() + 1), utilisateur), true);""",
+          """    await avecAdmin(creerApplication, volume, async ({ connecter }) => {
+                await connecter(utilisateur, totpCode(secret, pas() + 1));
+              });""")
+          remplacer("    const options = { archive, cle, image: 'sha256:' + '3'.repeat(64) };",
+                    "    const options = { archive, cle, image: process.env.IPORTAIL_IMAGE_ORIGINE_ID };")
+          remplacer("await sauvegarderVolume({ ...options, volume: source });", "lotDocker('creer', { ...options, volume: source });")
+          remplacer("await restaurerVolume({ ...options, volume });", "lotDocker('restaurer', { ...options, volume });")
+          remplacer("await migrerVolume({ ...options, archive: join(archives, 'pre-migration.ipbk'), volume });",
+                    "lotDocker('migrer', { ...options, archive: join(archives, 'pre-migration.ipbk'), volume });")
+
+          remplacer("""async (route, valeur, session, statut = 200) => {
+                const r = await post('prive/coffre/' + route, { ...valeur, phrase, motDePasse }, session);""",
+          """async (route, valeur, session, statut = 200, phraseArchive = phrase) => {
+                const r = await post('prive/coffre/' + route, { ...valeur, phrase: phraseArchive, motDePasse }, session);""")
+          remplacer("""      const plan = await portable('apercu', { archive: exportUI }, session);""",
+          """      const fichierCoffre = cheminsDonnees(volume).coffre;
+                const avantRefus = await readFile(fichierCoffre);
+                await portable('apercu', { archive: exportUI }, session, 400, randomBytes(24).toString('hex'));
+                assert.ok(avantRefus.equals(await readFile(fichierCoffre)));
+                const plan = await portable('apercu', { archive: exportUI }, session);""")
+          remplacer("""    lotDocker('restaurer', { ...options, volume });
+              lotDocker('migrer',""",
+          """    lotDocker('restaurer', { ...options, volume });
+              const manifesteVolume = await readFile(join(volume, 'disposition.json'));
+              assert.throws(() => lotDocker('restaurer', { ...options, volume }), /^Error: docker:sauvegarde-volume[.]mjs:1$/);
+              assert.ok(manifesteVolume.equals(await readFile(join(volume, 'disposition.json'))));
+              lotDocker('migrer',""")
+          fichier.write_text(s)
+          ADAPTER_634
+          cat > "$exercice/moteur-634.mjs" <<'MOTEUR_634'
+          import { execFileSync } from 'node:child_process';
+          import { mkdirSync, writeFileSync } from 'node:fs';
+          import { basename, dirname, join, relative } from 'node:path';
+
+          const composeImage = process.env.IPORTAIL_COMPOSE_IMAGE;
+          const idOrigine = process.env.IPORTAIL_IMAGE_ORIGINE_ID;
+          const idCandidat = process.env.IPORTAIL_IMAGE_CANDIDAT_ID;
+          const image = origine => origine ? idOrigine : idCandidat;
+          const port = '18034';
+          const base = 'http://127.0.0.1:' + port;
+
+          function docker(etape, args, input) {
+            try {
+              return execFileSync('docker', args, {
+                encoding: 'utf8', input, stdio: ['pipe', 'pipe', 'pipe'], timeout: 95_000
+              }).trim();
+            } catch (e) {
+              throw new Error('docker:' + etape + ':' + (Number.isInteger(e.status) ? e.status : 'interrompu'));
+            }
+          }
+
+          export function ouvrirConteneur(origine, dossier) {
+            mkdirSync(dossier, { recursive: true, mode: 0o700 });
+            const projet = 'iportail-634-' + basename(dossier);
+            const surcharge = join(dirname(dossier), projet + '.json');
+            writeFileSync(surcharge, JSON.stringify({ services: { portail: {
+              image: image(origine), pull_policy: 'never',
+              environment: { MODULES_DESACTIVES: 'atelier3d', RADARR_URL_ORIGINES: 'https://radarr.invalid' },
+              volumes: [{ type: 'bind', source: dossier, target: '/donnees', bind: { create_host_path: false } }],
+              labels: { 'ao.session': 'iportail-71', 'io.iportail.recette': '634' }
+            } } }), { mode: 0o600 });
+            const cmd = (...args) => docker('compose-' + args[0], ['compose', '--env-file', '/dev/null',
+              '-f', composeImage, '-f', surcharge, '-p', projet, ...args]);
+            const id = () => cmd('ps', '-q', 'portail');
+            let courant;
+            function demarrer() {
+              cmd('up', '-d', '--no-build', '--pull', 'never', '--wait', '--wait-timeout', '45');
+              const conteneur = id();
+              const meta = JSON.parse(docker('inspect-exact', ['inspect', conteneur]))[0];
+              const volumes = meta.Mounts.filter(m => m.Destination === '/donnees');
+              if (meta.Image !== image(origine) || volumes.length !== 1 || volumes[0].Source !== dossier ||
+                  meta.Config.User !== '1000:1000' || meta.State.Health?.Status !== 'healthy') {
+                throw new Error('docker:identites-incoherentes');
+              }
+              cmd('exec', '-T', 'portail', 'node', 'outils/diagnostic-installation.mjs', 'unique');
+              courant = conteneur;
+            }
+            function arreter() { cmd('down', '--timeout', '10'); }
+            function recreer() {
+              const avant = courant;
+              arreter();
+              demarrer();
+              if (avant === courant) throw new Error('docker:conteneur-non-recree');
+            }
+            try {
+              demarrer();
+            } catch (e) {
+              try { arreter(); } catch {}
+              throw e;
+            }
+            return { base, arreter, recreer,
+              nomCookie: 'nexus_session',
+              code: () => cmd('exec', '-T', 'portail', 'cat', '/donnees/code-installation')
+            };
+          }
+
+          function outil(origine, dossier, script, args, phrase) {
+            const parent = dirname(dossier);
+            const path = chemin => {
+              const rel = relative(parent, chemin);
+              if (!rel || rel.startsWith('..') || rel.includes(':')) throw new Error('docker:montage-invalide');
+              return '/exercice/' + rel;
+            };
+            const commande = ['run', '--rm', '--network', 'none', '--label', 'ao.session=iportail-71',
+              '--label', 'io.iportail.recette=634', '--mount', 'type=bind,src=' + parent + ',dst=/exercice',
+              '-e', 'DATA_DIR=' + path(dossier), '-e', 'RADARR_URL_ORIGINES=https://radarr.invalid',
+              '-e', 'EXIGER_2FA=1', '-e', 'MODULES_DESACTIVES=atelier3d'];
+            if (phrase !== undefined) commande.push('-i');
+            return docker(script, [...commande, '--entrypoint', 'node', image(origine), '/app/outils/' + script,
+              ...args.map(arg => arg.startsWith('/') ? path(arg) : arg)], phrase);
+          }
+
+          export function cliDocker(ancien, dossier, args, phrase) {
+            return outil(ancien, dossier, 'coffre-portable.mjs', args, phrase);
+          }
+
+          export function lotDocker(action, options) {
+            const script = action === 'migrer' ? 'migrer-volume.mjs' : 'sauvegarde-volume.mjs';
+            const positionnels = [options.archive, options.cle, options.image];
+            return outil(action === 'creer', options.volume, script,
+              action === 'migrer' ? positionnels : [action, ...positionnels]);
+          }
+          MOTEUR_634
+          cat > "$exercice/rapport-634.mjs" <<'RAPPORT_634'
+          const titres = new Set([
+            'reprise des deux coffres v1 et du volume complet produits par 0.2.35',
+            'export Réglages, import sur volume neuf après installation',
+            'export admin, reprise hors ligne du compte sur volume neuf',
+            'import en session, compte cible conservé et conflit atomique',
+            'archive du volume, reprise des pages, du compte et du journal'
+          ]);
+          export default async function* rapport(source) {
+            for await (const { type, data } of source) {
+              if (!titres.has(data.name)) continue;
+              if (type === 'test:pass') yield 'RÉUSSI | ' + data.name + '\n';
+              if (type !== 'test:fail') continue;
+              const cause = data.details?.error?.cause;
+              const message = cause?.message ?? '';
+              const docker = /^docker:[a-z0-9.-]+(?::(?:[0-9]+|interrompu))?$/.test(message) ? ' | ' + message : '';
+              const ligne = cause?.stack?.match(/reprise-0235[.]mjs:(\d+):/)?.[1];
+              const codes = [cause?.actual, cause?.expected];
+              const statuts = codes.every(s => Number.isInteger(s) && s >= 100 && s <= 599) ?
+                ' | HTTP observé ' + codes[0] + ', attendu ' + codes[1] : '';
+              yield 'ÉCHEC | ' + data.name + docker + (ligne ? ' | ligne ' + ligne : '') + statuts + '\n';
+            }
+          }
+          RAPPORT_634
+          # Répertoires propres et sources copiées depuis les objets Git, sans réutiliser de données.
+          git -C origine archive HEAD | tar -xf - -C "$exercice/origine"
+          git -C candidat archive HEAD | tar -xf - -C "$exercice/candidat"
+          sha_reel=$(sha256sum "$exercice/candidat/test/exemples/coffre-portable/reprise-0235.mjs" | cut -d' ' -f1)
+          test "$sha_reel" = 3b503ec59c942616bd39ff957902a036b7212ca73275220a995c32c4fca4ad55
+          echo "Banc source SHA-256 $sha_reel"
+          for profil in origine candidat; do
+            sha=$(git -C "$profil" rev-parse HEAD)
+            version=$(node -p "require('./$profil/package.json').version")
+            ref="iportail-recette-634:$profil"
+            docker build --label "org.opencontainers.image.revision=$sha" \
+              --label "org.opencontainers.image.version=$version" --tag "$ref" "$exercice/$profil"
+            test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$ref")" = linux/amd64
+            test "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$ref")" = "$sha"
+            printf '%s | %s | %s | linux/amd64\n' "$profil" "$sha" "$(docker image inspect --format '{{.Id}}' "$ref")"
+          done
+          orig_id=$(docker image inspect --format '{{.Id}}' iportail-recette-634:origine)
+          candidat_id=$(docker image inspect --format '{{.Id}}' iportail-recette-634:candidat)
+          test "$orig_id" != "$candidat_id"
+          test "$(docker image inspect --format '{{.Config.User}}' "$orig_id")" = 1000:1000
+          test "$(docker image inspect --format '{{.Config.User}}' "$candidat_id")" = 1000:1000
+          banc="$exercice/candidat/test/exemples/coffre-portable"
+          python3 -B "$exercice/adapter.py" "$banc/reprise-0235.mjs"
+          install -m 600 "$exercice/moteur-634.mjs" "$banc/moteur-634.mjs"
+          node --check "$banc/reprise-0235.mjs"
+          mkdir -p "$exercice/volumes" "$exercice/home"
+          sudo chown -R 1000:1000 "$exercice"
+          socket=$(docker context inspect --format '{{.Endpoints.docker.Host}}')
+          socket="${socket#unix://}"
+          groupe=$(stat -c '%g' "$socket")
+          sudo setpriv --reuid=1000 --regid=1000 --groups="$groupe" env -i \
+            PATH="$PATH" HOME="$exercice/home" TMPDIR="$exercice/volumes" \
+            IPORTAIL_IMAGE_ORIGINE_ID="$orig_id" IPORTAIL_IMAGE_CANDIDAT_ID="$candidat_id" \
+            IPORTAIL_IMAGE="$candidat_id" PORTAIL_PORT_ADMIN=18034 \
+            IPORTAIL_SOURCE_EXACTE="$exercice/origine" IPORTAIL_COMPOSE_IMAGE="$exercice/candidat/compose.image.yaml" \
+            node --test --test-reporter="$exercice/rapport-634.mjs" "$banc/reprise-0235.mjs"
