@@ -23,6 +23,7 @@ from paho.mqtt import client as mqtt
 
 from anycubic.vendor_config import load_vendor_config
 from atelier.dossiers import donnees
+from atelier import selection as preference_selection
 
 # Le client historique initialise le profil de signature lors de son import.
 try:
@@ -147,7 +148,8 @@ def contexte_tls():
 
 
 class Suivi:
-    def __init__(self, session, archives_thermiques=None, fiches_filament=None, file_attente=None, *, coffre_compte=None):
+    def __init__(self, session, archives_thermiques=None, fiches_filament=None, file_attente=None, *,
+                 coffre_compte=None, dossier_selection=None):
         self.session = session
         self.fiches_filament = fiches_filament
         self.archives_thermiques = archives_thermiques
@@ -177,6 +179,8 @@ class Suivi:
         self.parc = ParcMachines()
         self.catalogue_parc_dispo = False
         self.selection = None
+        self.dossier_selection = dossier_selection
+        self.compte_catalogue = None
         self.sel_catalogue = secrets.token_bytes(32)
         self.prochaine_mqtt = 0
         self.pages_impressions = {}
@@ -403,8 +407,11 @@ class Suivi:
             raise
 
     async def renouveler(self):
-        self.jeton = await self.compte.renew_after_rejection(self.session)
-        return self.jeton
+        jeton = await self.compte.renew_after_rejection(self.session)
+        if jeton != self.jeton:
+            # Le nouveau jeton doit repasser par la vérification d’identité.
+            self.jeton = None
+        return jeton
 
     async def lecture_cloud(self):
         jeton = await self.token()
@@ -432,9 +439,14 @@ class Suivi:
                 await self.archiver_temperatures()
                 self.changer_releves()
             self.client, self.jeton = client, jeton
+        compte = self.compte_thermique(client)
+        if self.compte_catalogue != compte:
+            self.compte_catalogue = compte
+            self.selection = None
+            self.sel_catalogue = secrets.token_bytes(32)
         revision = client.revision
         catalogue = await client.lire(API_ENDPOINT.printer_get_printers)
-        if not isinstance(catalogue, list):
+        if self.jeton != jeton or not isinstance(catalogue, list):
             raise ValueError("Catalogue invalide")
         kobras = [r for r in catalogue if isinstance(r, dict) and
                   str(r.get("model", "")).strip().casefold().removeprefix("anycubic ") in MODELES_KOBRA]
@@ -447,8 +459,14 @@ class Suivi:
         self.derniere_actualisation = date()
         self.parc.noter(self.imprimantes, self.derniere_actualisation, time.monotonic())
         self.catalogue_parc_dispo = True
+        restauree = None
+        if self.dossier_selection is not None and identifiant(compte):
+            with suppress(OSError, ValueError):
+                restauree = preference_selection.restaurer(self.dossier_selection, compte, self.imprimantes)
         if self.selection not in self.imprimantes:
-            self.selection = next(iter(self.imprimantes)) if len(self.imprimantes) == 1 else None
+            self.selection = restauree
+            if self.selection is None and len(self.imprimantes) == 1:
+                self.selection = next(iter(self.imprimantes))
         if self.selection is None:
             if self.camera:
                 await self.camera.fermer_courante()
@@ -1905,6 +1923,7 @@ class Suivi:
         await self.arreter_mqtt()
         await self.archiver_temperatures()
         self.client = self.jeton = self.cible = self.selection = None
+        self.compte_catalogue = None
         self.envois_cloud.clear()
         self.bibliotheque_cloud = None
         self.gestion_fichiers.tickets.clear()
@@ -1936,6 +1955,9 @@ class Suivi:
                 await self.compte.configure(self.session, email, password)
             except ValueError:
                 return False
+            if self.dossier_selection is not None:
+                with suppress(OSError):
+                    preference_selection.effacer(self.dossier_selection)
             await self.reinitialiser_session()
             self.sel_catalogue = secrets.token_bytes(32)
             return True
@@ -1949,9 +1971,10 @@ class Suivi:
             except ValueError:
                 return False
             # La reconnexion porte sur le compte, quelle que soit la cible précédente.
-            selection = self.selection
+            compte, selection = self.compte_catalogue, self.selection
             await self.reinitialiser_session()
-            self.selection = selection
+            if identifiant(compte):
+                self.compte_catalogue, self.selection = compte, selection
             return True
 
     async def selectionner(self, ref):
@@ -1971,6 +1994,10 @@ class Suivi:
                 self.fiches_impressions.clear()
                 self.prochaine = self.prochaine_mqtt = 0
                 self.derniere_actualisation = None
+            if self.dossier_selection is not None and identifiant(self.compte_catalogue):
+                with suppress(OSError):
+                    preference_selection.enregistrer(
+                        self.dossier_selection, self.compte_catalogue, chiffre(self.imprimantes[ref]["id"]))
             return True
 
 
@@ -1981,7 +2008,8 @@ async def application():
     dossier_prive = donnees("private")
     coffre_fiches = ouvrir_canal_filaments()
     fiches = FichesFilament(dossier_prive, coffre=coffre_fiches)
-    suivi = Suivi(session, ArchivesThermiques(dossier_prive), fiches, FileAttente(dossier_prive), coffre_compte=coffre_compte)
+    suivi = Suivi(session, ArchivesThermiques(dossier_prive), fiches, FileAttente(dossier_prive),
+                  coffre_compte=coffre_compte, dossier_selection=dossier_prive)
     originaux = ArchiveOriginaux(dossier_prive)
     carnet = CarnetEntretien(dossier_prive)
     app = web.Application(client_max_size=TAILLE_REQUETE)
