@@ -7,12 +7,14 @@ import { setTimeout as pause } from 'node:timers/promises';
 // 10 échecs sur 10, aucun sans). Il reste disponible pour un bac à sable qui interdit les processus enfants.
 const processusUnique = () => process.env.CHROMIUM_PROCESSUS_UNIQUE === '1' ? ['--single-process'] : [];
 
-export async function avecChromium(executable, profil, recette, delai = 4000) {
-  const chrome = spawn(executable, [
-    '--headless', '--no-sandbox', ...processusUnique(), '--disable-breakpad', '--disable-crash-reporter',
+export function argumentsLancement(profil) {
+  return ['--headless', '--no-sandbox', ...processusUnique(), '--disable-breakpad', '--disable-crash-reporter',
     '--disable-gpu', '--disable-gpu-compositing', '--allow-file-access-from-files', '--disable-background-networking',
-    '--user-data-dir=' + profil, '--remote-debugging-pipe', '--window-size=1400,800', 'about:blank',
-  ], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
+    '--user-data-dir=' + profil, '--remote-debugging-pipe', '--window-size=1400,800', 'about:blank'];
+}
+
+export async function avecChromium(executable, profil, recette, delai = 4000) {
+  const chrome = spawn(executable, argumentsLancement(profil), { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
   const sortie = once(chrome, 'exit');
   let id = 0, texte = '';
   const evenements = new Map();

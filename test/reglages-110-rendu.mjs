@@ -11,11 +11,20 @@ import { creerApplication } from './serveur-fixture.mjs';
 import { avecChromium } from './chromium-94.mjs';
 import { trouverChromium } from '../outils/banc/chromium.mjs';
 
-// Recette manuelle : ignorée par `npm test` (il faut un navigateur Chromium).
-if (!process.env.CHROMIUM_BIN && !process.env.PLAYWRIGHT_MODULE) process.exit(0);
-
-const executable = await trouverChromium();
-assert.ok(executable, 'Indiquez un Chromium local avec CHROMIUM_BIN.');
+// Recette manuelle, hors de `npm test`. Elle ne passe jamais pour réussie : sans Chromium désigné par CHROMIUM_BIN,
+// elle échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77, rien n’est vérifié).
+// Toute erreur, y compris asynchrone, donne une sortie non nulle.
+process.on('unhandledRejection', (e) => { console.error(e); process.exitCode = 1; });
+const executable = process.env.CHROMIUM_BIN ? await trouverChromium() : null;
+if (!executable) {
+  if (process.env.RECETTE_SANS_NAVIGATEUR === '1') {
+    console.log('IGNORÉE · Réglages 110 : RECETTE_SANS_NAVIGATEUR=1, rien n’a été vérifié.');
+    process.exit(77);
+  }
+  console.error('ÉCHEC · Réglages 110 : navigateur introuvable. Définir CHROMIUM_BIN vers un Chromium local '
+    + '(ou RECETTE_SANS_NAVIGATEUR=1 pour sauter explicitement la recette).');
+  process.exit(1);
+}
 const dossier = await mkdtemp(join(tmpdir(), 'nexus-110-rendu-'));
 const origine = 'http://localhost:8081';
 const disposition = JSON.parse(await readFile(new URL('./exemples/catalogue.json', import.meta.url)));
@@ -272,6 +281,10 @@ try {
     assert.deepEqual(erreurs, []);
     console.log('Captures locales', dossier);
   });
+} catch (e) {
+  // Échec explicite : la recette reste rouge (par exemple tant que #537 n’est pas corrigé).
+  console.error(e);
+  process.exitCode = 1;
 } finally {
   await app.supervision.arreter();
 }
