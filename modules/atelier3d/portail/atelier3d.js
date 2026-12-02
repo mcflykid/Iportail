@@ -491,6 +491,9 @@ export function ouvrirApp({ source, autorise }) {
     chauffe[cible].bouton)),
   retourChauffe);
   terminerChauffe.addEventListener('click', () => feuilleChauffe.close());
+  // Chaque fermeture de la feuille invalide le prévol en cours : sa réponse n’ouvre plus de confirmation.
+  let ouvertureChauffe = 0;
+  feuilleChauffe.addEventListener('close', () => { ouvertureChauffe++; });
   const pilotageAce = el('div', {}, el('div', { classe: 'atelier3d-actions' }, boutonSechage, boutonDecharger, boutonRelais),
     choixChargement, configurationAce, retourSechage, etatFilament);
   // La provenance de chaque mesure reste lue par les lecteurs d’écran ; ce bouton l’affiche pour tous,
@@ -1088,15 +1091,20 @@ export function ouvrirApp({ source, autorise }) {
   async function preparerChauffe(cible) {
     const spec = CIBLES_CHAUFFE[cible];
     const valeur = valeurChauffe(chauffe[cible].champ.value);
-    if (!spec || operationEnCours || confirmation.open || !visible || !autorise() || suivi.hidden ||
-        !consignePossible(dernier, cible, valeur)) return;
+    if (!spec || operationEnCours || confirmation.open || !feuilleChauffe.open || !visible || !autorise() ||
+        suivi.hidden || !consignePossible(dernier, cible, valeur)) return;
     const imprimante = dernier.imprimante;
     const mode = modeChauffe(dernier);
+    const ouverture = ouvertureChauffe;
     indiquerOperation(true);
     retourChauffe.textContent = 'Vérification des limites annoncées…';
     const r = await api('prive/atelier3d/commandes/chauffer/preparer',
       { method: 'POST', corps: { reference: { cible, valeur } } });
     indiquerOperation(false);
+    if (ouverture !== ouvertureChauffe || !feuilleChauffe.open) {
+      retourChauffe.textContent = '';
+      return;
+    }
     if (!visible || !autorise() || suivi.hidden) return;
     const plan = r.donnees;
     if (!r.ok || plan?.imprimante !== imprimante || dernier?.imprimante !== imprimante ||

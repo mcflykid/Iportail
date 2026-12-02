@@ -136,6 +136,36 @@ class CommandesCourantes(unittest.IsolatedAsyncioTestCase):
             with patch("lecteur.lire_details", new_callable=AsyncMock, return_value={"code": 1, "data": inconnu}):
                 self.assertEqual(await suivi.preparer_consigne("plateau", 60), {})
 
+    async def test_les_cinq_secondes_partent_de_l_envoi_anycubic(self):
+        details = {"id": 12, **REPOS, "free_temp_limit": '{"nozzle_temp_limit":[0,320],"hotbed_temp_limit":[0,120]}'}
+        suivi = self.suivi_chauffe(1, details, "au_repos")
+        horloge = [100.0]
+        with (patch("lecteur.time.monotonic", lambda: horloge[0]),
+              patch("lecteur.lire_details", new_callable=AsyncMock, return_value={"code": 1, "data": details})):
+            plans = [await suivi.preparer_consigne("buse", valeur) for valeur in (200, 210)]
+        ordres = [{"action": "chauffer", "imprimante": suivi.selection, "cible": "buse", "valeur": plan["valeur"],
+                   "tache": None, "preuve": plan["preuve"], "expireA": round(time.time() * 1000) + 30_000} for plan in plans]
+
+        async def relecture_lente(*_arguments):
+            # Le prévol Cloud du premier ordre dure 6 s : le délai ne doit pas être déjà consommé à l’envoi.
+            horloge[0] += 3
+            return {"code": 1, "data": details}
+
+        envois = []
+        async def emettre(*arguments):
+            envois.append(horloge[0])
+            return "acceptee"
+
+        with (patch("lecteur.time.monotonic", lambda: horloge[0]),
+              patch("lecteur.lire_details", side_effect=relecture_lente),
+              patch("lecteur.transmettre_consigne", side_effect=emettre)):
+            suivi.client._cloud_request_budget.acquire = AsyncMock(side_effect=lambda: horloge.__setitem__(0, horloge[0] + 3))
+            assert await suivi.executer_consigne(ordres[0]) == "acceptee"
+            horloge[0] += 1
+            # Deuxième confirmation préparée à l’avance : 1 s après l’envoi précédent, elle est refusée.
+            assert await suivi.executer_consigne(ordres[1]) == "rejetee"
+        assert len(envois) == 1
+
     async def test_la_reprise_est_réservée_à_la_pause_confirmée(self):
         self.assertEqual(await self.executer("reprise", "en_pause", 1, 1), "acceptee")
         for arguments in (("en_pause", 0, 1), ("en_cours", 1, 1), ("pause_en_cours", 1, 1),

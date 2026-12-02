@@ -35,7 +35,7 @@ try {
         const page = await contexte.newPage();
         page.setDefaultTimeout(7500);
         const sorties = [], ecritures = [];
-        let commandesActives = true, prevolRefuse = true;
+        let commandesActives = true, prevolRefuse = true, retard = null;
         await page.route('**/*', route => {
           const url = new URL(route.request().url());
           if (url.origin === origine) return route.continue();
@@ -49,7 +49,7 @@ try {
             '<body class="session-ouverte' + (colorScheme === 'dark' ? ' sombre' : '') + '"><main id="pages" tabindex="-1">' +
             '<button id="ouvrir" type="button">Ouvrir</button></main>',
         }));
-        await page.route(origine + '/admin/api/prive/atelier3d/**', route => {
+        await page.route(origine + '/admin/api/prive/atelier3d/**', async route => {
           const requete = route.request();
           const action = new URL(requete.url()).pathname.split('/atelier3d/')[1];
           if (requete.method() === 'GET' && action === 'etat') return route.fulfill({ json: {
@@ -67,6 +67,7 @@ try {
             assert.deepEqual(corps, { reference: { cible: 'buse', valeur: 210 } });
             // Premier essai : l’interrupteur serveur est coupé, le portail répond 403.
             if (prevolRefuse) { prevolRefuse = false; return route.fulfill({ status: 403, json: { ok: false } }); }
+            if (retard) await retard;
             return route.fulfill({ json: { jeton: 'd'.repeat(32), imprimante: id } });
           }
           if (action === 'commandes/confirmer') {
@@ -147,6 +148,22 @@ try {
         await feuille.getByRole('button', { name: 'Terminé', exact: true }).click();
         await feuille.waitFor({ state: 'hidden' });
         assert.equal(await chauffe.evaluate(n => n === document.activeElement), true, 'Terminé rend le focus');
+
+        // Prévol lent puis « Terminé » : la réponse tardive n’ouvre aucune confirmation.
+        let liberer;
+        retard = new Promise(ok => { liberer = ok; });
+        await chauffe.click();
+        await prechaufferBuse.click();
+        await feuille.getByText('Vérification des limites annoncées…', { exact: true }).waitFor();
+        await feuille.getByRole('button', { name: 'Terminé', exact: true }).click();
+        await feuille.waitFor({ state: 'hidden' });
+        const prevols = ecritures.length;
+        liberer();
+        retard = null;
+        await page.waitForTimeout(400);
+        assert.equal(ecritures.length, prevols, 'aucune nouvelle requête après la fermeture');
+        assert.equal(await page.getByRole('dialog', { name: 'Préchauffer ?' }).count(), 0, 'pas de confirmation après la fermeture');
+        assert.equal(await page.locator('dialog[open]').count(), 1, 'seule la fenêtre de l’Atelier reste ouverte');
 
         // Interrupteur serveur coupé : aucun bouton de chauffe.
         commandesActives = false;

@@ -728,10 +728,14 @@ class Suivi:
                 await self.client._cloud_request_budget.acquire()
             except Exception:
                 return "rejetee"
+            envoi = time.monotonic()
+            dernier_envoi = self.dernieres_consignes.get(self.cible[0])
             if (self.consigne_disponible() is None or self.consigne_disponible()[1] != ordre["tache"]
-                    or time.monotonic() - verifie > 5 or time.time() * 1000 >= expire):
+                    or envoi - verifie > 5 or time.time() * 1000 >= expire
+                    or (dernier_envoi is not None and envoi - dernier_envoi < 5)):
                 return "rejetee"
-            self.dernieres_consignes[self.cible[0]] = maintenant
+            # L’écart de cinq secondes part de l’envoi à Anycubic, pas du début du prévol.
+            self.dernieres_consignes[self.cible[0]] = envoi
             try:
                 return await transmettre_consigne(self.entetes_pilotage(), self.cible[0], ordre["tache"],
                                                   cible, valeur)
