@@ -448,9 +448,13 @@ body:is(.transparence-reduite, .contraste) .maison-fenetre .maison-onglets { bac
 @media (prefers-reduced-motion: reduce) {
   .maison-onglets, .maison-onglets button, body.maison-ouverte #ecran { transition: none; }
 }
+/* Six onglets avec l’Accueil : sur téléphone, une seule ligne qui défile ; les marges automatiques centrent la rangée
+   quand elle tient et gardent le premier onglet atteignable quand elle déborde. */
 @media (max-width: 420px) {
-  .maison-fenetre .maison-onglets { flex-wrap: wrap; }
-  .maison-fenetre .maison-onglets button { padding-inline: 7px; }
+  .maison-fenetre .maison-onglets { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+  .maison-fenetre .maison-onglets button { flex: none; padding-inline: 10px; }
+  .maison-fenetre .maison-onglets > :first-child { margin-inline-start: auto; }
+  .maison-fenetre .maison-onglets > :last-child { margin-inline-end: auto; }
 }
 
 /* Audit widgets (25 novembre 2026) : zones tactiles de Maison à 44 px au moins (onglets, filtres, scènes, lampes, interrupteurs, sélecteur de période). */
@@ -458,3 +462,74 @@ body:is(.transparence-reduite, .contraste) .maison-fenetre .maison-onglets { bac
 .maison-fenetre :is(.maison-pastille, .maison-scene, .maison-lumiere-corps) { min-height: 44px; }
 .maison-fenetre .maison-bascule { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
 .maison-fenetre .maison-contenu select { min-height: 44px; }
+
+/* Onglet Accueil (#527) : bandeau de résumé, scènes, pièces, énergie récente et dernière activité.
+   Grille de conteneur : l’onglet s’adapte à la largeur de la fenêtre (plein écran ou mode Fenêtres). */
+.maison-panneau-accueil { container: maison-accueil / inline-size; }
+.maison-accueil { display: grid; gap: 18px; padding-block: 4px 8px; }
+.maison-accueil [hidden] { display: none; }
+.maison-accueil h2 { margin: 0 0 8px 4px; font-size: 17px; font-weight: 650; letter-spacing: -.01em; }
+.maison-resume, .maison-accueil-milieu, .maison-accueil-bas { display: grid; gap: 10px 16px; min-width: 0; }
+.maison-resume { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.maison-accueil-bloc { min-width: 0; }
+.maison-capsule, .maison-accueil-piece {
+  display: flex; align-items: center; gap: 10px; min-width: 0; min-block-size: max(56px, var(--cible-tactile, 44px)); padding: 8px 14px 8px 8px;
+  border: .5px solid color-mix(in srgb, var(--texte-secondaire) 22%, transparent); border-radius: var(--rayon-pilule);
+  font: inherit; text-align: start; color: inherit; background: color-mix(in srgb, var(--surface) 72%, transparent);
+  backdrop-filter: var(--verre-commande); cursor: pointer;
+}
+.maison-accueil-piece { border-radius: var(--rayon-groupe); }
+@media (hover: hover) {
+  .maison-capsule:hover, .maison-accueil-piece:hover { background: color-mix(in srgb, var(--surface) 92%, transparent); }
+}
+.maison-capsule-picto, .maison-accueil-piece-picto, .maison-accueil-evenement-picto {
+  flex: none; display: grid; place-items: center; inline-size: 36px; block-size: 36px; border-radius: 50%;
+  color: var(--teinte, var(--texte-secondaire)); background: color-mix(in srgb, var(--teinte-vive, var(--teinte, var(--texte-secondaire))) 18%, transparent);
+}
+.maison-accueil :is(.maison-capsule-picto, .maison-accueil-piece-picto, .maison-accueil-evenement-picto) svg {
+  inline-size: 20px; block-size: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
+}
+.maison-capsule[data-vue="Lumières"], .maison-accueil-piece.allumee { --teinte: var(--attention); --teinte-vive: var(--attention-vif); }
+.maison-capsule[data-vue="Énergie"] { --teinte: var(--succes); --teinte-vive: var(--succes-vif); }
+.maison-capsule[data-vue="Caméras"] { --teinte: var(--info); }
+.maison-capsule[data-vue="Appareils"] { --teinte: var(--accent); }
+.maison-capsule-texte { display: grid; min-width: 0; line-height: 1.25; }
+.maison-capsule-texte strong { font-size: 14px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.maison-capsule-texte small { font-size: 12.5px; color: var(--texte-secondaire); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.maison-capsule.alerte small, .maison-accueil-piece.alerte small { color: var(--erreur); font-weight: 600; }
+.maison-capsule.alerte, .maison-accueil-piece.alerte:not(.allumee) { --teinte: var(--erreur); --teinte-vive: var(--erreur-vif); }
+/* Signal : une partie seulement est en défaut (une lampe injoignable) ; pastille rouge sur le pictogramme, détail dans le nom accessible. */
+.maison-capsule.signal .maison-capsule-picto { position: relative; }
+.maison-capsule.signal .maison-capsule-picto::after {
+  content: ""; position: absolute; inset-block-start: -1px; inset-inline-end: -1px; inline-size: 11px; block-size: 11px;
+  border-radius: 50%; background: var(--erreur-vif); box-shadow: 0 0 0 2px var(--surface);
+}
+.maison-panneau-accueil .maison-scenes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.maison-panneau-accueil .maison-scene { min-block-size: max(48px, var(--cible-tactile, 44px)); border-radius: var(--rayon-groupe); text-align: start; }
+.maison-accueil-pieces { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); gap: 8px; }
+.maison-accueil-energie, .maison-accueil-activite, .maison-accueil-vide {
+  margin: 0; border-radius: var(--rayon-groupe); background: color-mix(in srgb, var(--surface) 72%, transparent);
+  border: .5px solid color-mix(in srgb, var(--texte-secondaire) 22%, transparent);
+}
+.maison-accueil-energie { padding: 12px 14px 8px; }
+.maison-accueil-graphique { display: block; inline-size: 100%; block-size: 64px; fill: var(--accent); }
+.maison-accueil-jours { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin-top: 4px; font-size: 11px; text-align: center; color: var(--texte-secondaire); font-variant-numeric: tabular-nums; }
+.maison-accueil-activite { list-style: none; padding: 2px 0; }
+.maison-accueil-evenement { display: flex; align-items: center; gap: 10px; min-block-size: 44px; padding: 4px 14px; border-bottom: .5px solid color-mix(in srgb, var(--texte-secondaire) 25%, transparent); font-size: 14px; }
+.maison-accueil-evenement:last-child { border-bottom: 0; }
+.maison-accueil-evenement-picto { inline-size: 28px; block-size: 28px; }
+.maison-accueil .maison-accueil-evenement-picto svg { inline-size: 16px; block-size: 16px; }
+.maison-accueil-evenement-texte { display: grid; min-width: 0; }
+.maison-accueil-evenement-texte > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.maison-accueil-evenement-texte small { font-size: 12px; color: var(--texte-secondaire); }
+.maison-accueil-evenement time { margin-inline-start: auto; font-size: 13px; color: var(--texte-secondaire); font-variant-numeric: tabular-nums; }
+.maison-accueil-vide { padding: 14px 16px; font-size: 14px; color: var(--texte-secondaire); }
+@container maison-accueil (min-width: 640px) {
+  .maison-resume { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .maison-accueil-milieu { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); align-items: start; }
+  .maison-accueil-bas { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); align-items: start; }
+}
+body.transparence-reduite .maison-accueil :is(.maison-capsule, .maison-accueil-piece) { backdrop-filter: none; background: var(--surface); }
+@media (prefers-reduced-transparency: reduce) {
+  .maison-accueil :is(.maison-capsule, .maison-accueil-piece) { backdrop-filter: none; background: var(--surface); }
+}
