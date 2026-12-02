@@ -49,11 +49,12 @@ test('paliers DSM sans répétition après redémarrage ou vérifications simult
     if (etat === 'ok') assert.equal(entree.action, 'Aucune action.');
     assert.equal(instance.lire().acces[0].echeance, new Date(FIN).toISOString());
     await m.ouvrir().verifier();
-    if (jours === 3) assert.deepEqual(m.centre().map((a) => a.gravite), Array(3).fill('avertissement'));
+    // Historique de 7 jours exactement (#513) : à J-3, les paliers de 30 et 10 jours sont déjà purgés.
+    if (jours === 3) assert.deepEqual(m.centre().map((a) => a.gravite), ['avertissement']);
   }
   assert.equal(appels, 12);
-  const alertes = m.centre(); // L’avertissement à 30 jours est sorti de la rétention du Centre.
-  assert.deepEqual(alertes.map((a) => a.gravite), ['critique', 'avertissement', 'avertissement']);
+  const alertes = m.centre(); // Seuls l’expiration (J0) et le palier de 3 jours restent dans les 7 jours.
+  assert.deepEqual(alertes.map((a) => a.gravite), ['critique', 'avertissement']);
   assert.match(alertes[0].texte, /expiré/);
 });
 

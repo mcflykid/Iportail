@@ -25,18 +25,28 @@ Pour le profil HTTPS, utilisez `docker compose -f compose.https.yaml exec portai
 
 ### Créer le compte
 
-1. Récupérez le code d’installation depuis le terminal de l’ordinateur qui fait tourner le conteneur. Suivez l’indication figurant sur l’écran d’installation. Sur les versions qui déposent un fichier protégé dans le volume, la commande est `docker compose exec portail cat /donnees/code-installation`. Sur les versions antérieures, retrouvez-le dans `docker compose logs portail`.
-2. Recopiez le code temporaire, choisissez un nom d’utilisateur et un mot de passe de 12 caractères ou plus.
-3. Ajoutez la clé fournie par l’assistant à votre application d’authentification, puis saisissez le code à six chiffres. Conservez les codes de secours en lieu sûr. Chaque code de secours est utilisable une fois.
-4. Retournez à l’accueil, ouvrez Réglages, choisissez la carte Visiteur et connectez-vous. Configurez les intégrations nécessaires dans Réglages. Le portail fonctionne sur une machine dépourvue de NAS, de domotique et de lecteurs multimédias.
+Récupérez le code temporaire sur l’ordinateur qui fait tourner Iportail. Suivez l’indication de l’écran d’installation.
 
-Si l’installation ne s’ouvre pas, vérifiez l’URL, le port et la liste `HOTES_ADMIN`. Si le code a expiré, relisez le code après un nouvel essai. Après fermeture de l’assistant avant la confirmation du second facteur, `docker compose restart portail` renouvelle le code. Évitez les captures de l’assistant pendant l’affichage de la clé et des codes de secours.
+- Avec `npm run dev`, lisez le fichier `data/runtime/code-installation` ou le fichier `code-installation` dans le dossier défini par `DATA_DIR`.
+- Avec Docker Compose, lisez le fichier protégé dans le volume avec `docker compose exec portail cat /donnees/code-installation`. Sur les versions antérieures qui consignent le code au démarrage, utilisez `docker compose logs portail`.
+
+#### Saisir le code et activer la double authentification
+
+1. Recopiez le code temporaire, choisissez un nom d’utilisateur et un mot de passe de 12 caractères ou plus.
+2. Ajoutez la clé fournie par l’assistant à votre application d’authentification, puis saisissez le code à six chiffres. Conservez les codes de secours en lieu sûr. Chaque code de secours est utilisable une fois.
+3. Retournez à l’accueil, ouvrez Réglages, choisissez la carte Visiteur et connectez-vous. Configurez les intégrations nécessaires dans Réglages. Le portail fonctionne sur une machine dépourvue de NAS, de domotique et de lecteurs multimédias.
+
+Si l’installation ne s’ouvre pas, vérifiez l’URL, le port et la liste `HOTES_ADMIN`. Si le code a expiré ou si vous avez fermé l’assistant avant la confirmation du second facteur, relancez `npm run dev` ou redémarrez le conteneur avec `docker compose restart portail` pour renouveler le code. Évitez les captures de l’assistant pendant l’affichage de la clé et des codes de secours.
 
 ### Conserver les données
 
 Compose conserve les données dans le volume nommé `donnees-portail`. Sauvegardez ce volume dans un emplacement protégé. Il contient les comptes, les réglages et les secrets des intégrations. Arrêtez la seule instance qui écrit pendant une sauvegarde à froid ou une restauration. `docker compose down` arrête le service et garde le volume. L’option `-v` supprime les données du volume.
 
 Pour sélectionner une intégration qui lit un dossier, déclarez un volume dédié et le chemin **dans** le conteneur. Les chemins de l’hôte et ceux du conteneur appartiennent à deux espaces distincts. Le service Fichiers a besoin de droits d’écriture dans son volume utilisateur. Pour une source de supervision, utiliser un montage en lecture seule limité aux données nécessaires.
+
+### Quota et réserve de Fichiers
+
+Fichiers limite les envois, les copies et les modifications de texte à une écriture volumineuse à la fois par instance. Le quota inclut la corbeille. `FICHIERS_QUOTA_OCTETS` fixe la taille totale des fichiers à 1 Tio par défaut. `FICHIERS_RESERVE_OCTETS` conserve 1 Gio libre par défaut sur le système de fichiers de destination. Les deux valeurs sont exprimées en octets. Quand une très grande arborescence dépasse la limite de mesure, le quota par défaut s’appuie sur la réserve de disque. Une limite personnalisée exige une mesure complète. Pour un volume utilisé aussi par d’autres applications ou instances, configurer un quota du système de fichiers à la source.
 
 ## Réinstaller depuis un export du coffre
 
@@ -45,7 +55,16 @@ Pour sélectionner une intégration qui lit un dossier, déclarez un volume déd
 3. Dans **Réglages → Sécurité → Coffre**, choisissez l’archive et saisissez le mot de passe de l’installation cible et la phrase de l’archive. Sélectionnez **Vérifier le fichier**. Vérifiez la liste des valeurs à restaurer.
 4. Si l’aperçu indique un conflit, corrigez la configuration cible ou utilisez un volume neuf. L’import protège les valeurs déjà configurées. Pour le catalogue, un état créé automatiquement au premier démarrage peut être remplacé. Pour confirmer, ressaisissez le mot de passe et la phrase, puis sélectionnez **Restaurer le coffre**. Redémarrez Iportail et vérifiez les intégrations restaurées.
 
-L’archive v1 utilise scrypt avec un sel aléatoire et AES-256-GCM. Elle transporte les entrées utilisables déjà enregistrées dans le coffre, indépendamment de la clé de l’installation d’origine. Les alias Lumières, favoris, styles et liens Fichiers repris dans le coffre sont inclus. Remontez les médias Fichiers à la racine configurée sur la cible afin de retrouver les liens. L’export dans Réglages exclut le compte administrateur et l’import y garde le compte de l’installation cible. L’historique, les médias et les réglages qui résident encore hors du coffre se reprennent selon le [guide du volume](sauvegarde-volume.md).
+L’archive v1 utilise scrypt avec un sel aléatoire et AES-256-GCM. Elle transporte les entrées utilisables déjà enregistrées dans le coffre, indépendamment de la clé de l’installation d’origine. Les alias Lumières, favoris, styles et liens Fichiers repris dans le coffre sont inclus, ainsi que la disposition courante et le texte des mentions légales. Réinstallez les modules nécessaires aux placements et rendez leurs montages disponibles. Remontez les médias Fichiers à la racine configurée sur la cible afin de retrouver les liens. L’export dans Réglages exclut le compte administrateur et l’import y garde le compte de l’installation cible. L’historique, les médias et les réglages qui résident encore hors du coffre se reprennent selon le [guide du volume](sauvegarde-volume.md).
+
+Pour un connecteur personnalisé, autorisez l’origine exacte de son accès et, si elle existe, de son adresse par défaut avec `BOUTIQUE_<ID>_URL_ORIGINES`. Mettez l’identifiant en majuscules et remplacez les tirets par des tirets bas. Par exemple, pour `capteur-maison`, utilisez `BOUTIQUE_CAPTEUR_MAISON_URL_ORIGINES`. L’archive seule ne peut changer ni la définition associée à un accès déjà présent ni la vérification du certificat TLS. Une exception TLS locale doit être approuvée séparément sur le serveur de destination.
+
+Si l’Atelier 3D possède encore d’anciennes fiches de filament, démarrez-le avant l’export pour qu’il reprenne leurs réglages. Sur le volume neuf, ces réglages sont conservés dans le coffre même si l’Atelier reste désactivé. Les photos se rétablissent avec la sauvegarde du volume.
+
+
+L’archive utilise scrypt avec un sel aléatoire et AES-256-GCM. Elle transporte les entrées utilisables déjà enregistrées dans le coffre, indépendamment de la clé de l’installation d’origine. Les alias Lumières repris dans le coffre sont inclus. Les comptes du portail, l’historique, les médias et les réglages qui résident encore hors du coffre se reprennent selon le [guide du volume](sauvegarde-volume.md).
+
+Si le coffre contient le profil client ou le lot de certificats et la clé MQTT de l’Atelier 3D, l’export produit une archive v2. Utilisez une image Iportail compatible v2 pour la restaurer. Les exports sans ce matériel restent en v1 et les archives v1 restent lisibles. Vous pouvez importer avec l’Atelier désactivé puis le réactiver et redémarrer pour qu’il retrouve le matériel. L’import signale un conflit si la cible contient un matériel différent, des fichiers historiques en attente de reprise ou des montages explicites de ce matériel. Les montages d’origine se reprennent séparément.
 
 ### Utiliser l’outil du conteneur
 
@@ -91,6 +110,12 @@ Pour accéder à l’administration depuis un autre appareil, configurez le prof
 `ROLE=unique` sert l’accueil et l’administration sur la même écoute. Pour une séparation physique, `ROLE=prive` sert l’administration et `ROLE=public` sert l’accueil en lecture seule. La configuration publique ne reçoit aucun accès aux services privés. Utilisez `ROLE=tout` pour les essais locaux avec deux écoutes. Consultez la référence avant de modifier les adresses d’écoute.
 
 Pour une supervision Docker facultative, utiliser la socket d’un proxy qui limite les méthodes et les routes de supervision. Voir [le suivi du proxy Docker](https://github.com/mcflykid/Iportail/issues/114).
+
+### Profil HTTPS avec Caddy
+
+Démarrer le profil avec `docker compose -f compose.https.yaml up --build -d`, puis ouvrir `https://localhost:8443/admin/`. Le proxy Caddy est le seul service publié, sur la boucle locale. Il émet un certificat via sa propre autorité. Importer le certificat public de cette autorité dans le magasin de confiance du poste client avant la première connexion. Il se trouve dans le conteneur Caddy à `/data/caddy/pki/authorities/local/root.crt`. Conserver le volume Caddy privé, car il contient aussi la clé de cette autorité.
+
+Le portail exige une double authentification et un cookie Secure. Il accepte les requêtes administratives de l’adresse du proxy sur le réseau de transit, avec le `Host` configuré, port inclus. Le contrôle utilise le pair TCP. Seule la sonde de santé peut passer par la boucle locale du portail. Pour employer un autre nom, renseigner `IPORTAIL_ADMIN_HOTE` avec le nom DNS attendu, sans port. Réserver la publication du proxy au réseau d’administration. Utiliser une instance `ROLE=public` distincte pour le site Internet.
 
 ## Paramètres
 

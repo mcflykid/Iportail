@@ -9,12 +9,12 @@ import { join } from 'node:path';
 import { creerApplication } from './serveur-fixture.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { creerCentreNotifications } from '../server/supervision/centre-notifications.js';
+import { exigerNavigateur, argumentsChromium } from '../outils/navigateur.mjs';
+import { lireEntetes } from './entetes-http.mjs';
+// Sans navigateur, la recette échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77).
+const { playwright: PLAYWRIGHT } = await exigerNavigateur('Centre de notifications', { playwright: true });
 
-// Recette manuelle avec un navigateur et Playwright déjà installés hors du dépôt.
-if (!process.env.CHROMIUM_BIN && !process.env.PLAYWRIGHT_MODULE) process.exit(0);
-
-if (!process.env.PLAYWRIGHT_MODULE) throw new Error('Indiquer le module Playwright existant dans PLAYWRIGHT_MODULE.');
-const { chromium } = await import(process.env.PLAYWRIGHT_MODULE);
+const { chromium } = PLAYWRIGHT;
 const dossier = await mkdtemp(join(tmpdir(), 'nexus-129-donnees-'));
 const images = await mkdtemp(join(tmpdir(), 'nexus-129-captures-'));
 const utilisateur = 'recette-widgets';
@@ -65,10 +65,8 @@ async function repondreSansPort(route) {
   const brut = Buffer.concat(reponse);
   const separation = brut.indexOf('\r\n\r\n');
   const [ligne, ...lignes] = brut.toString('latin1', 0, separation).split('\r\n');
-  const headers = Object.fromEntries(lignes.map((l) => {
-    const i = l.indexOf(':');
-    return [l.slice(0, i).toLowerCase(), l.slice(i + 1).trim()];
-  }));
+  // Plusieurs Set-Cookie (session et appareil de confiance) : aucun n’est perdu.
+  const headers = lireEntetes(lignes);
   const donnees = brut.subarray(separation + 4);
   const body = headers['transfer-encoding'] === 'chunked' ? dechunk(donnees) : donnees;
   delete headers['transfer-encoding'];
@@ -99,7 +97,7 @@ try {
     [430, 932, 'light'], [430, 932, 'dark'],
   ]) {
     const nom = width + 'x' + height + '-' + colorScheme;
-    const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN, args: ['--single-process', '--no-zygote'] });
+    const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN, args: argumentsChromium() });
     try {
       const contexte = await navigateur.newContext({ viewport: { width, height }, colorScheme, hasTouch: width === 430 });
       const page = await contexte.newPage();
@@ -121,11 +119,12 @@ try {
       db.exec('DELETE FROM centre_notifications');
       const ancien = ajouter('service-plex', maintenant - 26 * 3_600_000);
       ajouter('sauvegarde-portail', maintenant - 3 * 86_400_000);
-      const plex1 = ajouter('service-plex', maintenant - 49 * 60_000);
+      // Aperçu des trois dernières non lues : Synology et la pile Plex d’abord ; chaque effacement fait remonter la suivante.
       const sonarr = ajouter('service-sonarr', maintenant - 38 * 60_000);
-      const plex2 = ajouter('service-plex', maintenant - 24 * 60_000);
       const raid = ajouter('raid', maintenant - 18 * 60_000, 'critique');
-      const syno = ajouter('synology', maintenant - 12 * 60_000);
+      const plex1 = ajouter('service-plex', maintenant - 11 * 60_000);
+      const plex2 = ajouter('service-plex', maintenant - 10 * 60_000);
+      const syno = ajouter('synology', maintenant - 8 * 60_000);
       let relacher;
       barriere = new Promise((resolve) => { relacher = resolve; });
       await page.evaluate(() => sessionStorage.setItem('nexus-privees', '1'));
@@ -133,13 +132,17 @@ try {
       const dialogue = page.locator('#centre-notifications');
       const carte = (id) => dialogue.locator('[data-notification="' + id + '"]');
       const afficher = async () => {
-        // La cloche a disparu : le centre s'ouvre par la tuile Notifications du Centre de contrôle.
-        await page.locator('#bouton-centre-controle').click();
-        await page.locator('#centre-controle[open]').waitFor();
-        await page.locator('#centre-controle [data-tuile="notifications"]').click();
+        // Le centre s'ouvre par le bouton date et heure de la barre d'état (étape 2 ; plus de tuile dans le Centre de contrôle).
+        await page.locator('#bouton-notifications').click();
         await dialogue.waitFor();
       };
       const capturer = (suffixe = '') => page.screenshot({ animations: 'disabled', path: join(images, nom + suffixe + '.png') });
+      // Feuille « Depuis votre dernière visite » (journal, #532) ouverte après la connexion : on la referme d’abord.
+      const nouveautes = page.locator('dialog.nouveautes-feuille[open]');
+      if (await nouveautes.waitFor({ timeout: 3000 }).then(() => true, () => false)) {
+        await nouveautes.getByRole('button', { name: 'J’ai vu' }).click();
+        await nouveautes.waitFor({ state: 'detached' });
+      }
       await afficher();
       await page.getByText('Chargement…', { exact: true }).waitFor();
       if (nom === '430x932-light') await capturer('-chargement');
@@ -147,7 +150,11 @@ try {
       barriere = null;
       await carte(plex2).waitFor();
       assert.equal(await carte(plex1).count(), 0);
-      assert.equal(await dialogue.getByRole('heading', { name: 'Plus tôt' }).count(), 1);
+      assert.equal(await carte(raid).count(), 0, 'au-delà des trois dernières non lues');
+      assert.equal(await dialogue.getByRole('heading', { name: 'Plus tôt' }).count(), 0);
+      await dialogue.getByText('3 dernières sur 7 non lues', { exact: true }).waitFor();
+      assert.equal(await dialogue.getByRole('button', { name: 'Tout effacer' }).count(), 0);
+      await dialogue.getByRole('button', { name: 'Tout afficher dans Notifications' }).waitFor();
       assert.equal(await page.locator('body').evaluate((e) => e.classList.contains('sombre')), colorScheme === 'dark');
       assert.equal(await dialogue.evaluate((n) => getComputedStyle(n).animationDuration), '0.28s');
       const mesures = await dialogue.evaluate((el) => {
@@ -169,8 +176,8 @@ try {
       assert.equal(await carte(plex1).count(), 1);
       await dialogue.locator('.notification-confirmer').click();
       await carte(plex2).waitFor({ state: 'detached' });
+      await carte(raid).waitFor();
       await carte(sonarr).waitFor();
-      await carte(ancien).waitFor();
 
       // Glissement souris et contact tactile avec les événements natifs de Chromium.
       await carte(syno).scrollIntoViewIfNeeded();
@@ -243,8 +250,10 @@ try {
         assert.equal(await dialogue.evaluate((n) => getComputedStyle(n).fontSize), '25.6px');
         await capturer('-accessibilite');
       }
-      await dialogue.getByRole('button', { name: 'Tout effacer' }).click();
-      await dialogue.getByText('Aucune notification.', { exact: true }).waitFor();
+      // L’aperçu ne propose plus « Tout effacer » : l’état vide vient de notifications toutes lues.
+      db.exec('UPDATE centre_notifications SET lu=1');
+      await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+      await dialogue.getByText('Aucune nouvelle notification.', { exact: true }).waitFor();
       if (nom === '430x932-light') await capturer('-vide');
       await page.keyboard.press('Escape');
       simulerErreur = true;
@@ -253,7 +262,7 @@ try {
       if (nom === '430x932-light') await capturer('-erreur');
       simulerErreur = false;
       await dialogue.getByRole('button', { name: 'Réessayer' }).click();
-      await dialogue.getByText('Aucune notification.', { exact: true }).waitFor();
+      await dialogue.getByText('Aucune nouvelle notification.', { exact: true }).waitFor();
       assert.deepEqual(erreurs, []);
       console.log(nom, mesures);
     } finally { await navigateur.close(); }

@@ -3,6 +3,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { attendreAvant } from './fixtures/attente-bornee.mjs';
 import { creerOrdonnanceur } from '../web/public/rafraichissement.js';
 import { cacheSource } from '../server/sources/commun.js';
 import { creerSourcesPrivees } from '../server/prive/sources/index.js';
@@ -72,16 +73,17 @@ test('un premier chargement est borné sans abandonner la collecte en cours', as
     return new Promise((resoudre) => { livrer = resoudre; });
   }, null, { duree: 60_000, delaiMax: 60 });
 
-  const debut = Date.now();
-  await assert.rejects(lire(), { statut: 503 });
-  const attente = Date.now() - debut;
-  assert.ok(attente >= 40 && attente < 1_000, 'attente bornée : ' + attente + ' ms');
+  const debut = performance.now();
+  const lireAvantLimite = () => attendreAvant(lire(), 1_000, 'le premier rendu doit répondre avant la fin de la collecte');
+  await assert.rejects(lireAvantLimite(), { statut: 503 });
+  const attente = performance.now() - debut;
+  assert.ok(attente >= 40, 'rejet prématuré après ' + attente + ' ms');
 
   // Les lectures suivantes partagent la même collecte, qui aboutit ensuite normalement.
-  await assert.rejects(lire(), { statut: 503 });
+  await assert.rejects(lireAvantLimite(), { statut: 503 });
   assert.equal(appels, 1);
   livrer('relevé-tardif');
-  await Promise.resolve();
+  await lire.attendre();
   assert.equal(await lire(), 'relevé-tardif');
 });
 
@@ -199,4 +201,61 @@ test('le cache expose l’échec de sa dernière collecte et attend le renouvell
   livrer.rejeter(new Error('panne fictive'));
   await lire.attendre();
   assert.equal(lire.echec(), true);
+});
+
+// #529 : une source lente à froid (historique Tautulli) ne doit pas laisser le widget vide pendant 20 minutes.
+test('un premier chargement trop long signale une collecte « en préparation » (#529)', async () => {
+  let livrer;
+  const lire = cacheSource(() => new Promise((resoudre) => { livrer = resoudre; }), null, { duree: 600_000, delaiMax: 30 });
+  await assert.rejects(attendreAvant(lire(), 1_000, 'la collecte lente doit signaler sa préparation'),
+    (e) => e.statut === 503 && e.preparation === true);
+  livrer('agrégat');
+  await lire.attendre();
+  assert.equal(await lire(), 'agrégat');
+
+  // Une vraie panne n'est pas une préparation.
+  const panne = cacheSource(() => { throw new Error('refus'); }, null, { duree: 600_000 });
+  await assert.rejects(panne(), (e) => e.statut === 503 && !e.preparation);
+});
+
+test('l’ordonnanceur relit vite une source en préparation au lieu d’attendre son long cycle (#529)', async () => {
+  let temps = 0, delaiDemande = Infinity, appels = 0;
+  const o = creerOrdonnanceur({ maintenant: () => temps, reveiller: (d) => { delaiDemande = d; }, minimum: () => 600_000 });
+  const recu = [];
+  const abonne = o.abonner('/api/widget/historique', async () => {
+    appels++;
+    if (appels === 1) throw Object.assign(new Error('HTTP 503'), { preparation: true, reessaiMs: 15_000 });
+    return { jours: [] };
+  }, async (p) => { recu.push(await p.then(() => 'ok', (e) => (e.preparation ? 'préparation' : 'panne'))); });
+  abonne.visible(true);
+  await o.verifier();
+  assert.deepEqual(recu, ['préparation']);
+  assert.equal(delaiDemande, 15_000);   // et non 600 s × 2 = 20 min
+
+  temps = 15_000;
+  await o.verifier();
+  assert.deepEqual(recu, ['préparation', 'ok']);
+  assert.equal(appels, 2);
+  assert.equal(delaiDemande, 600_000);  // puis le rythme lent normal
+  abonne.arreter();
+});
+
+test('la préparation respecte Retry-After même au-delà du cycle normal', async () => {
+  for (const [minimum, reessaiMs, attendu] of [
+    [5_000, 15_000, 15_000],
+    [30_000, 45_000, 45_000],
+    [600_000, 3_600_000, 3_600_000],
+    [600_000, 0, 5_000],
+    [600_000, 1, 5_000],
+    [600_000, undefined, 15_000],
+    [5_000, undefined, 5_000],
+  ]) {
+    let delaiDemande;
+    const o = creerOrdonnanceur({ maintenant: () => 0, reveiller: (d) => { delaiDemande = d; }, minimum: () => minimum });
+    const abonne = o.abonner('s', async () => { throw Object.assign(new Error('HTTP 503'), { preparation: true, reessaiMs }); }, async (p) => p.catch(() => {}));
+    abonne.visible(true);
+    await o.verifier();
+    assert.equal(delaiDemande, attendu, 'Retry-After ' + reessaiMs);
+    abonne.arreter();
+  }
 });

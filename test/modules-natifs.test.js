@@ -32,6 +32,7 @@ const ROUTES = {
   freebox: '/admin/api/prive/freebox/interface',
   synology: '/admin/api/prive/synology/dsm',
   airvpn: '/admin/api/prive/airvpn/etat',
+  notifications: '/admin/api/prive/notifications/historique',
   maison: '/admin/api/prive/maison/activite',
   actualites: '/admin/api/prive/actualites/articles', fichiers: '/admin/api/prive/fichiers/liste',
 };
@@ -207,7 +208,9 @@ async function preparerModules(dossier, { retirer = [], desactiver = [] } = {}) 
   await cp(join(PROJET, 'server', 'prive', 'fichiers-coffre.js'), join(dossier, 'server', 'prive', 'fichiers-coffre.js'));
   await cp(join(PROJET, 'server', 'prive', 'actualites-coffre.js'), join(dossier, 'server', 'prive', 'actualites-coffre.js'));
   await mkdir(join(dossier, 'server', 'stockage'), { recursive: true });
-  await cp(join(PROJET, 'server', 'stockage', 'reprise-coffre.js'), join(dossier, 'server', 'stockage', 'reprise-coffre.js'));
+  for (const nom of ['reprise-coffre.js', 'dissociation-atelier3d.js']) {
+    await cp(join(PROJET, 'server', 'stockage', nom), join(dossier, 'server', 'stockage', nom));
+  }
   await mkdir(join(dossier, 'server', 'prive', 'sources'), { recursive: true });
   for (const nom of ['natif-http.js','http.js','destinations.js']) await cp(join(PROJET,'server','prive','sources',nom), join(dossier,'server','prive','sources',nom));
   await mkdir(join(dossier, 'server', 'sources'), { recursive: true });
@@ -249,7 +252,8 @@ async function demarrer(t, dossier, options = {}) {
 }
 
 function ajouterAnciennesPlaces(disposition) {
-  const places = ids => ids.map((id, col) => ({ type: 'systeme', id, col, lig: 0, w: 1, h: 1 }));
+  // Douze colonnes par rangée : au-delà, les apps passent à la rangée suivante.
+  const places = ids => ids.map((id, i) => ({ type: 'systeme', id, col: i % 12, lig: Math.floor(i / 12), w: 1, h: 1 }));
   const ids = portee => IDS.filter(id => LIVRES.get(id).portee === portee);
   disposition.pages.push(
     { id: 'apps-publiques', prive: false, elements: places(ids('publique')) },

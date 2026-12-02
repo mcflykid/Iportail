@@ -1,5 +1,12 @@
 # Organisation d’Iportail
 
+## Reprise et livraison
+
+- Partir du suivi GitHub #595 et du tableau privé Iportail. Lire le ticket, ses dépendances et les PR liées. Vérifier leurs SHA et les travaux en cours, puis partir de `origin/main` actualisé dans une branche et un worktree dédiés.
+- Avancer dans le périmètre confié et corriger les échecs ordinaires. Consigner les décisions, SHA, tests, relectures et blocages utiles à la reprise. Distinguer intégration sur `main`, version déployée et recette réelle.
+- Garder les échanges et livrables dans le périmètre privé autorisé. Les autorisations d’accès, de publication externe, de fusion et d’exploitation relèvent du contexte de la mission.
+- Suivre le [guide de travail et de reprise](docs/travail-et-reprise.md) pour les rôles, la file de tests, la relecture sur le SHA publié et la validation d’une version.
+
 ## Applications
 
 Chaque application native possède un dossier dans `modules/<identifiant>/`. Son manifeste déclare son identifiant, son libellé et sa portée publique ou privée. Son interface, ses routes spécifiques, ses ressources et ses tests appartiennent au module. Le registre découvre les applications au démarrage. Les bibliothèques communes restent dans le socle lorsqu’elles sont utilisées par plusieurs modules ou widgets.

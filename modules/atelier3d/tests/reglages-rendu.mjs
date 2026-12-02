@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import { copyFile, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { creerApplication } from '../../../test/serveur-fixture.mjs';
+import { exigerNavigateur } from '../../../outils/navigateur.mjs';
+// Sans navigateur, la recette échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77).
+const { playwright: PLAYWRIGHT } = await exigerNavigateur('Réglages de l’Atelier', { playwright: true });
 
-const { chromium, webkit } = await import(process.env.PLAYWRIGHT_MODULE
-  ? pathToFileURL(process.env.PLAYWRIGHT_MODULE) : 'playwright');
+const { chromium, webkit } = PLAYWRIGHT;
 const navigateur = await (process.env.MOTEUR === 'webkit' ? webkit : chromium).launch();
 const dossierDonnees = await mkdtemp(join(tmpdir(), 'atelier3d-reglages-'));
 if (process.env.ATELIER3D_DISPOSITION_TEST) {
@@ -104,7 +105,7 @@ try {
         let attentePrevol;
         const fileAttente = [];
         const originaux = [];
-        const carnet = { revision: 'c'.repeat(32), cumuls: { heures: 125.25, kg: .85 }, a_faire: 1,
+        const carnet = { revision: 'c'.repeat(32), aujourdhui: '2026-12-01', cumuls: { heures: 125.25, kg: .85 }, a_faire: 1,
           buse: null, plateau: null, rappels: [{ id: 'vis-z', nom: 'Entretenir la vis de l’axe Z', unite: 'jours',
             intervalle: 90, actif: true, etat: 'a_faire', ecoule: 92, historique: [] }] };
         const originalRef = 'b'.repeat(64), nomOriginal = 'Cube <original>.gcode';
@@ -202,10 +203,14 @@ try {
             assert.equal(requete.headers()['x-csrf'], csrf);
             const demande = requete.postDataJSON();
             assert.equal(demande.revision, carnet.revision);
-            if (demande.action === 'intervention') {
+            if (demande.action === 'intervention' && demande.id === 'buse-nettoyage') {
+              assert.deepEqual(demande, { action: 'intervention', revision: carnet.revision, id: 'buse-nettoyage',
+                note: 'Notée sans cumul Cloud.', heures: 123, buse_remplacee: false });
+              carnet.rappels[1].historique.push({ instant: minute, jour: '2026-12-01', heures: 123, kg: .85, note: demande.note });
+            } else if (demande.action === 'intervention') {
               assert.deepEqual(demande, { action: 'intervention', revision: carnet.revision, id: 'vis-z',
                 note: 'Graissage consigné pour la recette.', heures: null, buse_remplacee: false });
-              carnet.rappels[0].historique.push({ instant: minute, heures: 125.25, kg: .85, note: demande.note });
+              carnet.rappels[0].historique.push({ instant: minute, jour: '2026-11-30', heures: 125.25, kg: .85, note: demande.note });
               Object.assign(carnet.rappels[0], { etat: 'a_jour', ecoule: 0 });
               carnet.a_faire = 0;
             } else if (demande.action === 'rappel' && demande.id === 'vis-z') {
@@ -225,7 +230,7 @@ try {
                 diametre: .4, pose: 'origine' });
               carnet.buse = { materiau: demande.materiau, diametre: demande.diametre, pose: demande.pose, heures_usage: 125.25 };
             } else {
-              assert.deepEqual(demande, { action: 'plateau', revision: carnet.revision, type: 'pei_lisse', pose: '2026-11-29' });
+              assert.deepEqual(demande, { action: 'plateau', revision: carnet.revision, type: 'pei_lisse', pose: '2026-12-01' });
               carnet.plateau = { type: demande.type, pose: demande.pose, heures_usage: null };
             }
             carnet.revision = (parseInt(carnet.revision[0], 16) - 1).toString(16).repeat(32);
@@ -493,6 +498,11 @@ try {
             return route.fulfill({ json: { installee_le: certificats } });
           }
           if (action === 'compte') compte = true;
+          if (action === 'dissociation') {
+            assert.deepEqual(corps, { saisie: 'DISSOCIER' });
+            compte = false;
+            selection = null;
+          }
           if (action === 'imprimante') selection = corps.id;
           return route.fulfill({ json: { ok: true } });
         });
@@ -580,6 +590,33 @@ try {
         assert.deepEqual(ecritures.map(([action]) => action), ['certificats', 'certificats', 'certificats', 'imprimante', 'compte', 'reconnexion']);
         assert.deepEqual(ecritures[3][1], { id });
         assert.deepEqual(ecritures[5][1], {});
+        const boutonDissocier = reglages.getByRole('button', { name: 'Dissocier le compte' });
+        const confirmationCompte = page.getByRole('dialog', { name: 'Dissocier le compte Anycubic' });
+        await activer(boutonDissocier);
+        await confirmationCompte.waitFor();
+        const annulerCompte = confirmationCompte.getByRole('button', { name: 'Annuler' });
+        assert.equal(await annulerCompte.evaluate(n => n === document.activeElement), true);
+        assert.equal(await confirmationCompte.evaluate(n => n.scrollWidth <= n.clientWidth), true);
+        const confirmerCompte = confirmationCompte.getByRole('button', { name: 'Dissocier', exact: true });
+        assert.equal(await confirmerCompte.isDisabled(), true);
+        await page.keyboard.press('Escape');
+        await confirmationCompte.waitFor({ state: 'hidden' });
+        if (width >= 1000) assert.equal(await boutonDissocier.evaluate(n => n === document.activeElement), true);
+        assert.equal(ecritures.length, 6);
+        await activer(boutonDissocier);
+        await confirmationCompte.getByLabel('Saisissez DISSOCIER').fill('DISSOCIER');
+        assert.equal(await confirmerCompte.isEnabled(), true);
+        await activer(confirmerCompte);
+        await reglages.getByText('Compte dissocié.', { exact: true }).waitFor();
+        await boutonDissocier.waitFor({ state: 'hidden' });
+        assert.deepEqual(ecritures.at(-1), ['dissociation', { saisie: 'DISSOCIER' }]);
+        await reglages.getByLabel('Adresse e-mail').fill('scene@example.invalid');
+        await reglages.getByLabel('Mot de passe Anycubic').fill('mot-de-passe-fictif');
+        await activer(reglages.getByRole('button', { name: 'Associer le compte' }));
+        await reglages.getByRole('button', { name: 'Reconnecter le compte' }).waitFor();
+        await choix.selectOption(id);
+        await choix.locator('option:checked').filter({ hasText: 'Kobra S1 · 1' }).waitFor({ state: 'attached' });
+
         const ouvrirCarnet = reglages.getByRole('button', { name: 'Ouvrir le carnet' });
         await activer(ouvrirCarnet);
         const entretien = page.getByRole('dialog', { name: 'Entretien', exact: true });
@@ -625,9 +662,23 @@ try {
         await entretien.getByText('Acier trempé · 0,4 mm', { exact: true }).waitFor();
         await activer(entretien.getByRole('button', { name: 'Renseigner le plateau' }));
         await entretien.getByLabel('Surface', { exact: true }).selectOption('pei_lisse');
-        await entretien.getByLabel('Date de pose', { exact: true }).fill('2026-11-29');
+        const posePlateau = entretien.getByLabel('Date de pose', { exact: true });
+        assert.equal(await posePlateau.getAttribute('max'), '2026-12-01');
+        await posePlateau.fill('2026-12-01');
         await activer(entretien.getByRole('button', { name: 'Enregistrer', exact: true }));
         await entretien.getByText('PEI lisse', { exact: true }).waitFor();
+        await activer(entretien.getByRole('button', { name: 'Terminé', exact: true }));
+        carnet.cumuls.heures = null;
+        carnet.rappels.push({ id: 'buse-nettoyage', nom: 'Nettoyer la buse', unite: 'heures',
+          intervalle: 50, actif: true, etat: 'inconnu', ecoule: null, historique: [] });
+        await activer(ouvrirCarnet);
+        const rappelBuse = entretien.getByText('Nettoyer la buse', { exact: true });
+        await activer(rappelBuse);
+        await activer(entretien.getByRole('button', { name: 'Noter une intervention' }));
+        await entretien.getByLabel('Compteur à l’intervention, en heures (facultatif)', { exact: true }).fill('123');
+        await entretien.getByLabel('Note (facultative)', { exact: true }).fill('Notée sans cumul Cloud.');
+        await activer(entretien.getByRole('button', { name: 'Enregistrer', exact: true }));
+        await entretien.getByText('Intervention enregistrée.', { exact: true }).waitFor();
         await activer(entretien.getByRole('button', { name: 'Guide', exact: true }));
         await activer(entretien.getByText('Tiges de l’axe X', { exact: true }));
         await entretien.getByText(/Gardez cet axe sans graisse/).waitFor();

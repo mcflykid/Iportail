@@ -8,14 +8,12 @@ import { join } from 'node:path';
 import { creerApplication } from './serveur-fixture.mjs';
 import { NOMS_SERVEURS, VARIANTES_WIDGETS } from '../web/public/widgets-variantes.js';
 import { creerSourcesPrivees } from '../server/prive/sources/index.js';
+import { exigerNavigateur, argumentsChromium } from '../outils/navigateur.mjs';
+// Sans navigateur, la recette échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77).
+const { playwright: PLAYWRIGHT } = await exigerNavigateur('Widgets des serveurs', { playwright: true });
 
-// Recette manuelle : ignorée par `npm test` (il faut un navigateur Chromium).
-if (!process.env.CHROMIUM_BIN && !process.env.PLAYWRIGHT_MODULE) process.exit(0);
-
-// Recette manuelle : Playwright et Chromium doivent déjà être installés.
-if (!process.env.PLAYWRIGHT_MODULE) throw new Error('Indiquer le module Playwright existant dans PLAYWRIGHT_MODULE.');
 const moteur = process.env.PLAYWRIGHT_BROWSER ?? 'chromium';
-const { [moteur]: navigateurPlaywright } = await import(process.env.PLAYWRIGHT_MODULE);
+const { [moteur]: navigateurPlaywright } = PLAYWRIGHT;
 const dossier = await mkdtemp(join(tmpdir(), 'nexus-127-donnees-'));
 const images = await mkdtemp(join(tmpdir(), 'nexus-127-captures-'));
 const utilisateur = 'recette-widgets';
@@ -102,7 +100,7 @@ try {
   for (const [width, height] of taillesRecette) {
     for (const colorScheme of ['light', 'dark']) {
       const nom = width + 'x' + height + '-' + colorScheme;
-      const navigateur = await navigateurPlaywright.launch(moteur === 'chromium' ? { args: ['--single-process', '--no-zygote'] } : {});
+      const navigateur = await navigateurPlaywright.launch(moteur === 'chromium' ? { args: argumentsChromium() } : {});
       let page;
       try {
         const contexte = await navigateur.newContext({ viewport: { width, height }, colorScheme, reducedMotion: 'reduce', hasTouch: width === 430 });

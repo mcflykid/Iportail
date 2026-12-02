@@ -5,6 +5,7 @@ import { RELEVE } from './dom.js';
 
 const RYTHMES = [5, 10, 30, 60];
 const CLE = 'iportail-rythme-widgets';
+const ATTENTE_PREPARATION = 15_000;
 export function normaliserRythme(valeur) {
   const secondes = Number(valeur);
   return RYTHMES.includes(secondes) ? secondes : CADENCES.rapide / 1000;
@@ -18,16 +19,19 @@ export function creerOrdonnanceur({ maintenant = () => performance.now(), reveil
     Math.min(...actifs(source).map((a) => a.intervalle)));
   // Cycle vu par le navigateur : rythme réel des abonnés visibles, ou rythme général pour une lecture ponctuelle.
   const cycleClient = (source) => (actifs(source).length ? delai(source) : Math.max(source.minimum, rythme));
+  const repriseImmediate = (source) => source.echecs === 0 && (!source.preparation || source.attente === null);
   const prochaineLecture = (source) => {
     const base = delai(source);
-    return source.mesure + Math.max(base, Math.min(900_000, base * (2 ** source.echecs)), source.attente);
+    // En préparation (#529), Retry-After reste une borne minimale, même si le cycle normal est plus court.
+    if (source.preparation) return source.mesure + Math.max(CADENCES.rapide, source.attente ?? Math.min(base, ATTENTE_PREPARATION));
+    return source.mesure + Math.max(base, Math.min(900_000, base * (2 ** source.echecs)), source.attente ?? 0);
   };
   const reveil = () => {
     let prochaine = Infinity;
     for (const source of sources.values()) {
       if (source.enCours) continue;
       for (const a of actifs(source)) {
-        const date = a.reprise && source.echecs === 0
+        const date = a.reprise && repriseImmediate(source)
           ? maintenant() : prochaineLecture(source);
         prochaine = Math.min(prochaine, date);
       }
@@ -36,7 +40,7 @@ export function creerOrdonnanceur({ maintenant = () => performance.now(), reveil
   };
   function sourcePour(cle, charger) {
     if (!sources.has(cle)) sources.set(cle, {
-      charger, minimum: minimum(cle), abonnes: new Set(), mesure: -Infinity, echecs: 0, attente: 0,
+      charger, minimum: minimum(cle), abonnes: new Set(), mesure: -Infinity, echecs: 0, attente: null, preparation: false,
     });
     return sources.get(cle);
   }
@@ -46,13 +50,15 @@ export function creerOrdonnanceur({ maintenant = () => performance.now(), reveil
     source.enCours = lecture.then(
       (valeur) => {
         source.reponse = Promise.resolve(qualifierReleve(valeur, cycleClient(source)));
-        source.echecs = 0; source.attente = 0;
+        source.echecs = 0; source.attente = null; source.preparation = false;
       },
       (erreur) => {
         source.reponse = Promise.reject(erreur);
         source.reponse.catch(() => {});
-        source.echecs = Math.min(5, source.echecs + 1);
-        source.attente = Number.isFinite(erreur?.reessaiMs) ? erreur.reessaiMs : 0;
+        source.preparation = erreur?.preparation === true;
+        // Une préparation n'est pas un échec : pas de recul exponentiel tant que le serveur collecte.
+        if (!source.preparation) source.echecs = Math.min(5, source.echecs + 1);
+        source.attente = Number.isFinite(erreur?.reessaiMs) ? erreur.reessaiMs : null;
       },
     ).finally(() => { source.mesure = maintenant(); source.enCours = null; reveil(); });
     return source.enCours;
@@ -89,7 +95,8 @@ export function creerOrdonnanceur({ maintenant = () => performance.now(), reveil
     regler(secondes, reduire = false) { rythme = normaliserRythme(secondes) * 1000; eco = reduire; reveil(); },
     async lire(cle, charger) {
       const source = sourcePour(cle, charger);
-      if (maintenant() >= source.mesure + Math.max(source.minimum * (2 ** source.echecs), source.attente)) await lancer(source);
+      const attente = source.attente ?? (source.preparation ? ATTENTE_PREPARATION : 0);
+      if (maintenant() >= source.mesure + Math.max(source.minimum * (2 ** source.echecs), attente)) await lancer(source);
       return source.reponse;
     },
     async verifier() {
@@ -103,7 +110,7 @@ export function creerOrdonnanceur({ maintenant = () => performance.now(), reveil
         if (!abonnes.length || source.enCours) continue;
         const t = maintenant();
         if (t >= prochaineLecture(source) ||
-          (source.echecs === 0 && t >= source.mesure + source.minimum && abonnes.some((a) => a.reprise))) {
+          (repriseImmediate(source) && t >= source.mesure + source.minimum && abonnes.some((a) => a.reprise))) {
           lancements.push([source, lancer(source)]);
         } else if (source.echecs === 0) {
           for (const a of abonnes.filter((a) => a.reprise)) taches.push(livrer(a, source));
@@ -167,14 +174,28 @@ export function viderSourcesPrivees() { ordonnanceur?.viderPrive(); }
 export function surveillerSource(noeud, chemin, actualiser, {
   charger = () => json(chemin), global = false, gererCycle = true, intervalle = 0,
 } = {}) {
+  let actif = true;
   const abonne = commun().abonner(chemin, charger, async (lecture) => {
-    if (!global && noeud.isConnected === false) return;
-    try { return await actualiser(() => lecture); }
-    // Après le rendu du widget : mention « relevé de il y a X » si le relevé n'est plus frais (voir releve.js).
-    finally { if (!global) await lecture.then((v) => marquerReleve(noeud, v?.[RELEVE]), () => marquerReleve(noeud, null)); }
+    if (!actif || !global && noeud.isConnected === false) return;
+    let lue = false;
+    try { return await actualiser(() => { lue = true; return lecture; }); }
+    finally {
+      if (!global && actif && noeud.isConnected !== false) {
+        const accueil = noeud.matches?.('#pages .carte');
+        await lecture.then((v) => {
+          const info = v?.[RELEVE];
+          // Une carte qui diffère son rendu (par exemple pendant le focus) garde son signal de fraîcheur.
+          if (!accueil || lue || info?.etat && info.etat !== 'frais') marquerReleve(noeud, info, undefined, abonne);
+        }, (e) => {
+          if (!accueil || !e?.preparation) marquerReleve(noeud, { etat: 'echec' }, undefined, abonne);
+        });
+      }
+    }
   }, intervalle);
   const arreter = () => {
+    actif = false;
     abonne.arreter();
+    if (noeud.matches?.('#pages .carte')) marquerReleve(noeud, null, undefined, abonne);
     const abonnes = observations.get(noeud);
     if (abonnes?.delete(abonne) && !abonnes.size) {
       observateur.unobserve(noeud);

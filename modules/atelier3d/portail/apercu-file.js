@@ -17,7 +17,9 @@ export function creerApercuFile(gerer, deborde = () => false) {
   const bouton = el('button', { type: 'button', onclick: gerer }, 'Gérer la file', reste);
   const element = el('section', { classe: 'atelier3d-carte atelier3d-carte-file', 'aria-labelledby': titre.id },
     titre, nombre, etat, liste, bouton);
-  let generation = 0, total = 0;
+  // enPanne : le dernier état du lecteur a échoué. Aucune relecture ne remet alors une liste à l’écran
+  // (#574) ; seul un nouvel état valide, signalé par retablir(), rouvre la lecture de la file.
+  let generation = 0, total = 0, enPanne = false;
 
   function ajuster() {
     const lignes = [...liste.children];
@@ -44,8 +46,10 @@ export function creerApercuFile(gerer, deborde = () => false) {
       etat.textContent = 'Sélectionnez une imprimante pour consulter sa file.';
       return afficher(null);
     }
+    if (enPanne) return indisponible();
     const r = await api(ROUTE + '?' + new URLSearchParams({ imprimante }));
-    if (tour !== generation) return;
+    // Une réponse tardive (lecture lancée avant une panne ou un changement) n’écrase jamais un état plus récent.
+    if (tour !== generation || enPanne) return;
     if (!r.ok || r.donnees?.imprimante !== imprimante || !Array.isArray(r.donnees.entrees)) {
       etat.textContent = 'File d’attente indisponible.';
       return afficher(null);
@@ -58,12 +62,22 @@ export function creerApercuFile(gerer, deborde = () => false) {
     generation++;
   }
 
-  // Lecteur indisponible : pas d’ancienne liste présentée comme actuelle.
-  function vider() {
-    generation++;
+  function indisponible() {
     etat.textContent = 'File d’attente indisponible.';
     afficher(null);
   }
 
-  return { element, actualiser, oublier, ajuster, vider };
+  // Lecteur indisponible : pas d’ancienne liste présentée comme actuelle, ni maintenant ni à la relecture.
+  function vider() {
+    generation++;
+    enPanne = true;
+    indisponible();
+  }
+
+  // Le lecteur répond de nouveau : la prochaine actualisation relit la file.
+  function retablir() {
+    enPanne = false;
+  }
+
+  return { element, actualiser, oublier, ajuster, vider, retablir };
 }

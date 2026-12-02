@@ -3,6 +3,15 @@ import { el, iconeMono } from './dom.js';
 import { api } from './connexion.js';
 import { ICONES_APPS, imageIconeApp } from './icones-apps.js';
 import { formaterDateNotification } from './notifications-filtre.js';
+import { ALIAS_APPS, appLiee, destination, sourceEffective } from './notifications-apps.js';
+import { moduleDisponible } from './modules-apps.js';
+
+// Aperçu rapide (décision du propriétaire, 1er décembre 2026) : le volet ne montre que les trois dernières non lues ;
+// l’historique complet, les filtres et l’effacement groupé vivent dans l’app Notifications.
+export const TAILLE_APERCU = 3;
+export function apercuNonLues(entrees, taille = TAILLE_APERCU) {
+  return entrees.filter((entree) => !entree.lu).toSorted((a, b) => b.date - a.date || b.id - a.id).slice(0, taille);
+}
 
 const ROUTE = 'prive/notifications/centre';
 const formatLocal = (date, options) =>
@@ -10,32 +19,13 @@ const formatLocal = (date, options) =>
 // Date courte de l’écran verrouillé : « mer. 25 nov. », comme sur iPadOS.
 const GRAVITES = { info: 'Info', avertissement: 'Avertissement', critique: 'Critique' };
 
-const APP_PAR_SOURCE = {
-  serveur: 'nexus', conteneurs: 'dockhand', reseau: 'gluetun', stockage: 'synology',
-  maintenance: 'nexus', bilans: 'nexus', sauvegardes: 'fichiers', securite: 'reglages', echeances: 'reglages',
-};
-const APP_PAR_TYPE = {
-  montages: 'synology', freebox: 'freebox', imprimante: 'hp', camera: 'maison',
-  'service-imprimante': 'hp', 'sauvegarde-synology': 'synology', 'sauvegarde-homeassistant': 'homeassistant',
-};
-const ALIAS_APPS = { nexus: 'admin' };
 const GLYPHES = {
   serveur: 'activite', conteneurs: 'liste', reseau: 'vpn', stockage: 'disques',
   sauvegardes: 'disques', appareils: 'appareil', bilans: 'activite', securite: 'vpn', echeances: 'vpn',
 };
 
-function sourceEffective(entree) {
-  return entree.source === 'services' || entree.source === 'appareils' ? entree.type : entree.source;
-}
-
 function nomSource(entree) {
   return sourceEffective(entree) === entree.source ? entree.nomSource : entree.titre;
-}
-
-// La destination reste disponible si la pastille a été désactivée dans Réglages.
-function appLiee(entree) {
-  return entree.app || APP_PAR_TYPE[entree.type] ||
-    (entree.source === 'services' ? entree.type.slice('service-'.length) : APP_PAR_SOURCE[entree.source]);
 }
 
 export function regrouperEntrees(entrees, maintenant = Date.now()) {
@@ -82,21 +72,6 @@ function texteCarte(entree, montrerSource = true) {
   return el('span', { classe: 'notification-gauche' },
     montrerSource ? el('span', { classe: 'notification-source', texte: nomSource(entree) }) : null,
     el('strong', { texte: entree.titre }), el('span', { classe: 'notification-texte', texte: entree.texte }));
-}
-
-// On utilise exclusivement les destinations que le portail a déjà rendues pour cette session.
-function destination(entree) {
-  const app = appLiee(entree);
-  if (app) {
-    for (const id of [app, ALIAS_APPS[app]].filter(Boolean)) {
-      const cle = CSS.escape(id);
-      const cible = document.querySelector(`[data-dock="${cle}"], .app[data-type="app"][data-id="${cle}"],
-        [data-biblio-app="${cle}"], [data-biblio-app="systeme:${cle}"], .app[data-systeme="${cle}"]`);
-      if (cible) return cible;
-    }
-  }
-  // Jamais le cadenas : le « cliquer » ouvrait le mode modification de l'écran d'accueil (bug signalé le 25 novembre 2026).
-  return document.querySelector('[data-dock="reglages"], .app[data-systeme="reglages"]');
 }
 
 function suivreBalayage(carte, basculer) {
@@ -184,10 +159,12 @@ export function installerCentreNotifications({ surCompte, ouvrirIncident } = {})
     onclick: () => { erreur = ''; void lire(); afficherListe(); } });   // la requête part d'abord : un souci d'affichage ne l'empêche plus
   const date = el('time', { classe: 'notifications-date' });
   const heure = el('time', { classe: 'notifications-heure' });
-  const effacer = el('button', { type: 'button', classe: 'notifications-effacer', texte: 'Tout effacer', onclick: () => {
-    const id = Math.max(0, ...entrees.map((entree) => entree.id));
-    if (id) void modifier('effacer', { id });
-  } });
+  // Plus de « Tout effacer » : il aurait effacé aussi ce que l’aperçu ne montre pas. L’app ouvre l’historique complet.
+  const toutAfficher = el('button', { type: 'button', classe: 'notifications-tout-afficher', texte: 'Tout afficher dans Notifications',
+    onclick: () => {
+      panneau.close();
+      dispatchEvent(new CustomEvent('ouvrir-app-systeme', { detail: { id: 'notifications' } }));
+    } });
   // Fermeture façon iPadOS : la barre d'accueil en bas du centre ferme par un clic ou un glissement vers le haut (plus de croix,
   //  décision du propriétaire, 25 novembre 2026 : la barre devant remplace la croix).
   const accueil = el('button', { type: 'button', classe: 'notifications-accueil', 'aria-label': 'Fermer le Centre de notifications', autofocus: true });
@@ -199,8 +176,8 @@ export function installerCentreNotifications({ surCompte, ouvrirIncident } = {})
   const panneau = el('dialog', { id: 'centre-notifications', 'aria-labelledby': 'notifications-titre', closedby: 'any' },
     el('header', { classe: 'notifications-entete' }, date, heure),
     el('div', { classe: 'notifications-contenu' },
-      el('div', { classe: 'notifications-barre' }, el('h1', { id: 'notifications-titre', texte: 'Notifications' }), effacer),
-      statut, reessayer, liste), journal, accueil);
+      el('div', { classe: 'notifications-barre' }, el('h1', { id: 'notifications-titre', texte: 'Notifications' })),
+      statut, reessayer, liste, toutAfficher), journal, accueil);
   const annonces = el('div', { classe: 'notifications-bannieres' });
   document.body.append(panneau, annonces);
   let actif = false, minuteur, generation = 0, chargement, mutation, charge = false, plusRecente = 0, entrees = [];
@@ -318,7 +295,9 @@ export function installerCentreNotifications({ surCompte, ouvrirIncident } = {})
     cadran(maintenant);
     carteOuverte = null;
     const cles = new Set();
-    liste.replaceChildren(...Array.from(regrouperEntrees(entrees, maintenant), ([section, groupes]) =>
+    const apercu = apercuNonLues(entrees);
+    const nonLues = entrees.filter((entree) => !entree.lu).length;
+    liste.replaceChildren(...Array.from(regrouperEntrees(apercu, maintenant), ([section, groupes]) =>
       el('section', { classe: 'notifications-jour' }, el('h2', { texte: section }),
         ...Array.from(groupes, ([groupe, elements]) => {
           const cle = section + '/' + groupe;
@@ -327,10 +306,11 @@ export function installerCentreNotifications({ surCompte, ouvrirIncident } = {})
         }))));
     for (const cle of deplies) if (!cles.has(cle)) deplies.delete(cle);
     if (!cles.has(confirmation)) confirmation = null;
-    effacer.hidden = !entrees.length;
+    toutAfficher.hidden = !moduleDisponible('notifications');
     reessayer.hidden = !erreur;
-    statut.textContent = erreur || (!charge ? 'Chargement…' : entrees.length ? `${entrees.length} événement${entrees.length > 1 ? 's' : ''} affiché${entrees.length > 1 ? 's' : ''}`
-      : 'Aucune notification.');
+    const pluriel = nonLues > 1 ? 's' : '';
+    statut.textContent = erreur || (!charge ? 'Chargement…' : !nonLues ? 'Aucune nouvelle notification.'
+      : nonLues > apercu.length ? `${apercu.length} dernières sur ${nonLues} non lues` : `${nonLues} notification${pluriel} non lue${pluriel}`);
     panneau.scrollTop = position;
     const cartes = [...liste.querySelectorAll('[data-notification]')];
     const suivant = cartes[Math.min(Math.max(indice, 0), cartes.length - 1)];
@@ -338,7 +318,7 @@ export function installerCentreNotifications({ surCompte, ouvrirIncident } = {})
       const cible = liste.querySelector(`[data-focus-notification="${CSS.escape(focus)}"]:not([hidden])`);
       (cible ?? suivant ?? accueil).focus({ preventScroll: Boolean(cible) });
     }
-    if ((commandeActive === effacer || commandeActive === reessayer) && commandeActive.hidden) (suivant ?? accueil).focus();   // la croix a été remplacée par la barre d'accueil (25/11)
+    if ((commandeActive === toutAfficher || commandeActive === reessayer) && commandeActive.hidden) (suivant ?? accueil).focus();   // la croix a été remplacée par la barre d'accueil (25/11)
   }
 
   liste.addEventListener('keydown', (e) => {

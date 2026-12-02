@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import modele from './exemples/catalogue.json' with { type: 'json' };
 import { valider, projectionPublique } from '../server/disposition.js';
-import { debitLisible, resumeServeur, resumeVpn } from '../web/public/centre-controle.js';
+import { basculeTheme, creerRegroupeur, debitOctets, pieceCurseur, piecesMaison, planPiece, resumeFreebox, resumeImpression, resumeLecture, resumeVpn, tuilesActives, valeurAuDoigt } from '../web/public/centre-controle.js';
 import { definirRegion, exemple, formaterHeure, jourCivil, ordreSemaine, partiesHeure, rangDansSemaine, temperature } from '../web/public/region.js';
 import { reglagesCorrespondants } from '../web/public/recherche-reglages.js';
 import { sectionsRecherche } from '../web/public/recherche.js';
@@ -12,14 +12,93 @@ const { calendrierMois } = await chargerInterface('calendrier', 'calendrier.js')
 
 const lire = (chemin) => readFileSync(new URL('../' + chemin, import.meta.url), 'utf8');
 
-test('le résumé du serveur ne garde que processeur, mémoire et dernier débit', () => {
-  const r = resumeServeur({ demo: true, mesures: [{ libelle: 'Processeur', valeur: 25 }, { libelle: 'RAM', valeur: 48 }] },
-    { points: [{ valeurs: [1, 2] }, { valeurs: [300, 120] }] });
-  assert.deepEqual(r, { cpu: 25, ram: 48, recu: 300, emis: 120, demo: true });
-  assert.deepEqual(resumeServeur(undefined, undefined), { cpu: null, ram: null, recu: null, emis: null, demo: false });
-  assert.equal(debitLisible(349), '349 Ko/s');
-  assert.equal(debitLisible(2500), '2,5 Mo/s');
-  assert.equal(debitLisible(null), '—');
+test('le résumé de la Freebox donne l’état, les appareils Wi-Fi et le débit descendant', () => {
+  const carte = { etatConnexion: 'En ligne', mesures: [{ libelle: 'Débit ↓', valeur: 2_800_000 }, { libelle: 'Débit ↑', valeur: 82_000 }],
+    complements: { bornes: [{ numero: 0, bande: '2,4 GHz', total: 9 }, { numero: 1, bande: '5 GHz', total: 5 }] } };
+  assert.deepEqual(resumeFreebox(carte), { etat: 'en-ligne', libelle: 'En ligne', appareilsWifi: 14, debit: 2_800_000 });
+  assert.deepEqual(resumeFreebox({ etatConnexion: 'Hors ligne', mesures: [] }),
+    { etat: 'hors-ligne', libelle: 'Hors ligne', appareilsWifi: null, debit: null });
+  // Valeurs étrangères : jamais d’état inventé, jamais de total négatif ou non entier.
+  assert.deepEqual(resumeFreebox({ etatConnexion: { piege: 1 }, complements: { bornes: [{ total: -3 }, { total: 2.5 }, 'x'] } }),
+    { etat: 'inconnu', libelle: '', appareilsWifi: null, debit: null });
+  assert.deepEqual(resumeFreebox(null), { etat: 'inconnu', libelle: '', appareilsWifi: null, debit: null });
+});
+
+test('le débit s’écrit en octets par seconde lisibles', () => {
+  assert.equal(debitOctets(2_800_000), '2,8 Mo/s');
+  assert.equal(debitOctets(82_000), '82 Ko/s');
+  assert.equal(debitOctets(640), '640 o/s');
+  assert.equal(debitOctets(null), '—');
+  assert.equal(debitOctets(-1), '—');
+});
+
+test('les tuiles suivent les modules actifs, dans l’ordre fixe de la maquette', () => {
+  const tous = () => true;
+  // Tuile Notifications retirée à l'étape 2 : le Centre de notifications s'ouvre par son geste, la touche N et le bouton date et heure.
+  assert.deepEqual(tuilesActives(tous).map((t) => t.cle),
+    ['reseau', 'lecture', 'maison', 'intensite', 'theme', 'verrou', 'silence', 'reglages', 'imprimante', 'scenes']);
+  assert.deepEqual(tuilesActives((id) => id !== 'maison' && id !== 'atelier3d').map((t) => t.cle), ['reseau', 'lecture', 'theme', 'verrou', 'silence', 'reglages']);
+  assert.deepEqual(tuilesActives(tous)[0].ronds, ['vpn', 'freebox', 'wifi', 'internet']);
+  const sansFreebox = (id) => id !== 'freebox';
+  assert.deepEqual(tuilesActives(sansFreebox)[0].ronds, ['vpn']);
+  const aucun = (id) => id === 'reglages';
+  assert.deepEqual(tuilesActives(aucun).map((t) => t.cle), ['lecture', 'theme', 'verrou', 'silence', 'reglages']);
+});
+
+// Lampes fictives : deux au salon (dont une à variateur), une en cuisine, une indisponible, et un groupe à ignorer.
+const LAMPES = [
+  { id: 'a1', nom: 'Plafonnier', piece: 'Salon', etat: 'on', luminosite: 80, capacites: { luminosite: true } },
+  { id: 'a2', nom: 'Lampadaire', piece: 'Salon', etat: 'off', luminosite: null, capacites: { luminosite: true } },
+  { id: 'a3', nom: 'Suspension', piece: 'Cuisine', etat: 'off', luminosite: null, capacites: {} },
+  { id: 'a4', nom: 'Chevet', piece: 'Chambre', etat: 'indisponible', luminosite: null, capacites: { luminosite: true } },
+  { id: 'g1', nom: 'Tout le salon', piece: 'Salon', etat: 'on', groupe: true, capacites: { luminosite: true } },
+];
+
+test('la tuile Maison résume chaque pièce, sans compter les groupes', () => {
+  const pieces = piecesMaison(LAMPES);
+  assert.deepEqual(pieces.map(({ nom, etat, texte }) => ({ nom, etat, texte })), [
+    { nom: 'Chambre', etat: 'indisponible', texte: 'Indisponible' },
+    { nom: 'Cuisine', etat: 'off', texte: 'Éteinte' },
+    { nom: 'Salon', etat: 'on', texte: '1 sur 2 · 80 %' },
+  ]);
+  // Au plus quatre pièces, les pièces allumées d'abord quand il faut choisir.
+  const beaucoup = ['A', 'B', 'C', 'D', 'E'].map((p, i) => ({ id: 'x' + i, nom: p, piece: p, etat: i === 4 ? 'on' : 'off', capacites: {} }));
+  assert.deepEqual(piecesMaison(beaucoup).map((p) => p.nom), ['A', 'B', 'C', 'E']);
+  assert.deepEqual(piecesMaison(null), []);
+});
+
+test('basculer une pièce éteint ce qui est allumé, sinon allume, sans toucher l’indisponible', () => {
+  const [chambre, cuisine, salon] = piecesMaison(LAMPES);
+  assert.deepEqual(planPiece(salon).map(({ lampe, action }) => [lampe.id, action]), [['a1', 'eteindre']]);
+  assert.deepEqual(planPiece(cuisine).map(({ lampe, action }) => [lampe.id, action]), [['a3', 'allumer']]);
+  assert.deepEqual(planPiece(chambre), []);
+});
+
+test('le curseur suit la première pièce allumée à variateur et se règle au doigt', () => {
+  const cible = pieceCurseur(piecesMaison(LAMPES));
+  assert.equal(cible.nom, 'Salon');
+  assert.equal(cible.valeur, 80);
+  assert.deepEqual(cible.lampes.map((l) => l.id), ['a2', 'a1']);
+  assert.equal(pieceCurseur(piecesMaison([LAMPES[2]])), null, 'aucune pièce à variateur : pas de curseur');
+  // Cinq pièces éteintes, un seul variateur dans la cinquième : la limite de quatre ne vaut que pour l'affichage.
+  const cinq = ['A', 'B', 'C', 'D', 'E'].map((p) => ({ id: 'v' + p, nom: p, piece: p, etat: 'off', capacites: { luminosite: p === 'E' } }));
+  assert.deepEqual(piecesMaison(cinq).map((p) => p.nom), ['A', 'B', 'C', 'D']);
+  assert.equal(pieceCurseur(piecesMaison(cinq, { limite: Infinity }))?.nom, 'E');
+  // Une pièce éteinte à variateur reste réglable (valeur 0).
+  assert.equal(pieceCurseur(piecesMaison([LAMPES[1]])).valeur, 0);
+  const cadre = { top: 100, height: 200 };
+  assert.equal(valeurAuDoigt(100, cadre), 100);
+  assert.equal(valeurAuDoigt(300, cadre), 0);
+  assert.equal(valeurAuDoigt(200, cadre), 50);
+  assert.equal(valeurAuDoigt(-50, cadre), 100);
+});
+
+test('la tuile Thème passe à l’inverse de l’apparence affichée', () => {
+  assert.equal(basculeTheme('clair', false), 'sombre');
+  assert.equal(basculeTheme('sombre', true), 'clair');
+  assert.equal(basculeTheme('automatique', true), 'clair');
+  assert.equal(basculeTheme('automatique', false), 'sombre');
+  assert.equal(basculeTheme('inconnu', false), 'sombre');
 });
 
 test('le résumé du VPN n’expose jamais l’adresse IP', () => {
@@ -36,6 +115,13 @@ test('le centre de contrôle n’invente aucune route de redémarrage (tuile Con
   assert.doesNotMatch(source, /api\('[^']*(redemarr|restart)/i);
   assert.doesNotMatch(source, /conteneurs-resume/);
   assert.doesNotMatch(source, /innerHTML/);
+  // Tuiles retirées le 1er décembre 2026 (maquette validée) : Serveur et Pages privées.
+  assert.doesNotMatch(source, /prive\/serveur\/nexus|supervision\/reseau/);
+  assert.doesNotMatch(source, /data-tuile['"]?: ?['"]privees|basculerPrivees/);
+  // Étape 1c : Lecture en cours en affichage seul, Imprimante 3D en lecture seule (décision du propriétaire).
+  assert.doesNotMatch(source, /telecommande|atelier3d\/commandes|atelier3d\/pilotage/);
+  // Étape 2 : plus de tuile ni de pastille de notifications dans le Centre de contrôle.
+  assert.doesNotMatch(source, /'notifications'|badge-notifications|ouvrirNotifications/);
   assert.doesNotMatch(source, /\.style\./);
   assert.doesNotMatch(lire('web/public/centre-controle.css'), /!\s*important/);
 });
@@ -112,4 +198,55 @@ test('le manifeste web et les métas « app » sont en place', () => {
   assert.match(html, /<link rel="manifest" href="\/manifest\.webmanifest">/);
   assert.match(html, /apple-mobile-web-app-capable/);
   assert.match(lire('server/statique.js'), /'\.webmanifest': 'application\/manifest\+json'/);
+});
+
+test('les touches du curseur sont regroupées : une seule commande après la dernière', () => {
+  // Minuterie factice : on déclenche à la main ce qui est en attente.
+  const attentes = new Map(); let suivant = 0;
+  const minuter = (fn, ms) => { const id = ++suivant; attentes.set(id, { fn, ms }); return id; };
+  const annuler = (id) => attentes.delete(id);
+  const envois = []; let occupations = 0;
+  const regroupeur = creerRegroupeur((v) => envois.push(v), { delai: 300, minuter, annuler,
+    surDebut: () => occupations++, surFin: () => occupations-- });
+  regroupeur.pousser(70); regroupeur.pousser(80); regroupeur.pousser(90);
+  assert.equal(attentes.size, 1, 'une seule attente à la fois');
+  assert.equal([...attentes.values()][0].ms, 300);
+  assert.equal(occupations, 1, 'le panneau reste occupé pendant l’attente');
+  assert.deepEqual(envois, []);
+  const [[id, { fn }]] = attentes; attentes.delete(id); fn();
+  assert.deepEqual(envois, [90], 'seule la dernière valeur part');
+  assert.equal(occupations, 0);
+  // Fermeture du panneau pendant l'attente : rien n'est envoyé, l'occupation est rendue.
+  regroupeur.pousser(10); regroupeur.annuler();
+  assert.equal(attentes.size, 0); assert.deepEqual(envois, [90]); assert.equal(occupations, 0);
+});
+
+test('Lecture en cours : Plex d’abord (en lecture plutôt qu’en pause), puis Apple TV, sinon rien', () => {
+  const plex = { demo: false, lectures: [
+    { titre: 'Série fictive · Épisode', sousTitre: 'S1 · É5', etat: 'pause', progression: 20, imageId: 'aaa' },
+    { titre: 'Film fictif', sousTitre: '', etat: 'lecture', progression: 47.6, imageId: 'bbb' }] };
+  const appletv = { valeurs: [{ libelle: 'État', valeur: 'Allumée' }, { libelle: 'App', valeur: 'Musique' }, { libelle: 'Titre', valeur: 'Morceau fictif' }] };
+  assert.deepEqual(resumeLecture(plex, appletv),
+    { etat: 'lecture', source: 'Plex', titre: 'Film fictif', sousTitre: '', progression: 48, imageId: 'bbb' });
+  assert.deepEqual(resumeLecture(null, appletv),
+    { etat: 'lecture', source: 'Apple TV', titre: 'Morceau fictif', sousTitre: 'Musique', progression: null, imageId: null });
+  // Démonstration Plex ignorée ; Apple TV en veille ou sans titre : rien en lecture.
+  assert.equal(resumeLecture({ demo: true, lectures: plex.lectures }, null).etat, 'aucune');
+  assert.equal(resumeLecture(null, { valeurs: [{ libelle: 'État', valeur: 'Veille' }, { libelle: 'Titre', valeur: '—' }] }).etat, 'aucune');
+  assert.equal(resumeLecture(undefined, undefined).etat, 'aucune');
+  // Identifiant d'affiche étranger : jamais repris dans une adresse.
+  assert.equal(resumeLecture({ demo: false, lectures: [{ titre: 'x', etat: 'lecture', imageId: '../secret' }] }, null).imageId, null);
+});
+
+test('Imprimante 3D : statut, progression et temps restant, sans rien inventer', () => {
+  const m = (valeur) => ({ valeur });
+  const etat = { etat: 'disponible', imprimante: 'p1', imprimantes: [{ id: 'p1', nom: 'Imprimante fictive' }],
+    machine: { statut: m('en_cours'), progression_pct: m(47), temps_restant_min: m(72) } };
+  assert.deepEqual(resumeImpression(etat), { nom: 'Imprimante fictive', statut: 'Impression en cours', enCours: true, progression: 47, restant: '1 h 12' });
+  assert.deepEqual(resumeImpression({ etat: 'disponible', machine: { statut: m('au_repos') } }),
+    { nom: 'Imprimante 3D', statut: 'Au repos', enCours: false, progression: null, restant: '' });
+  assert.equal(resumeImpression({ etat: 'disponible', machine: { statut: m('inconnu_xyz') } }).statut, 'État inconnu');
+  assert.equal(resumeImpression({ etat: 'disponible', machine: { statut: m('en_cours'), temps_restant_min: m(45) } }).restant, '45 min');
+  assert.equal(resumeImpression(null).statut, 'Indisponible');
+  assert.equal(resumeImpression({ etat: 'compte_absent' }).statut, 'Indisponible');
 });

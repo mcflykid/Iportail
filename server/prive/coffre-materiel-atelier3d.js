@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto';
+import { lstatSync } from 'node:fs';
+import { join, relative, resolve, sep } from 'node:path';
 
 export const CLE_MATERIEL_ATELIER3D = 'ATELIER3D_MATERIEL_CLIENT';
 export const LIMITE_FICHIER_MATERIEL = 64 * 1024;
@@ -11,6 +13,35 @@ export const CERTIFICATS_MQTT = Object.freeze({
 
 export const empreinteMateriel = contenu => createHash('sha256').update(contenu).digest('hex');
 export const emballerMateriel = contenu => ({ base64: contenu.toString('base64'), sha256: empreinteMateriel(contenu) });
+
+export function materielsAtelier3dIdentiques(a, b) {
+  return a !== null && b !== null && a.profil?.sha256 === b.profil?.sha256 &&
+    Object.keys(CERTIFICATS_MQTT).every(nom => a.mqtt?.[nom].sha256 === b.mqtt?.[nom].sha256);
+}
+
+export function montageMaterielExterne(fourni, gere) {
+  return fourni && resolve(fourni) !== resolve(gere) ? fourni : null;
+}
+
+export function importMaterielBloque(dossier, chemins, env) {
+  if (montageMaterielExterne(env.ANYCUBIC_CLIENT_FILE, chemins.atelierClient) ||
+      montageMaterielExterne(env.ANYCUBIC_MQTT_DIR, chemins.atelierMqtt)) return true;
+  const present = chemin => {
+    let parent = resolve(dossier);
+    const segments = relative(parent, chemin).split(sep);
+    if (segments.includes('..')) return true;
+    try {
+      for (const [index, segment] of segments.entries()) {
+        parent = join(parent, segment);
+        const info = lstatSync(parent);
+        if (index === segments.length - 1 || !info.isDirectory() || (info.mode & 0o022)) return true;
+      }
+    } catch (e) { return e.code !== 'ENOENT'; }
+    return false;
+  };
+  return present(chemins.atelierClient) ||
+    Object.values(CERTIFICATS_MQTT).some(nom => present(join(chemins.atelierMqtt, nom)));
+}
 
 function champs(objet, noms) {
   return objet && typeof objet === 'object' && !Array.isArray(objet) &&

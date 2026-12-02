@@ -17,6 +17,9 @@ const DEMO = {
 };
 
 const DUREE_LISTE = CADENCES.medias;
+// Contrat des sources de widgets (#496, étendu ici par #529) : la dernière liste reste servie pendant le renouvellement
+// et après une panne passagère, jusqu'à cet âge ; au-delà, 503 plutôt qu'une liste périmée.
+const AGE_MAX_LISTE = DUREE_LISTE + 10 * 60_000;
 const DUREE_IMAGE = 300_000;
 const LIMITE_IMAGES = 64;
 const LIMITE_OCTETS = 16 * 1024 * 1024;
@@ -74,9 +77,10 @@ export function creerMedias({ env = process.env, journal = console.log } = {}) {
         return { titre: textePublic(titre, secret), sousTitre: textePublic(sousTitre, secret), imageId };
       });
       service.references = references;
-      service.cache = { resultat: { demo: false, elements: cartes }, expiration: Date.now() + DUREE_LISTE };
+      service.cache = { resultat: { demo: false, elements: cartes }, mesure: Date.now(), expiration: Date.now() + DUREE_LISTE };
     } catch {
-      service.cache = { expiration: Date.now() + DUREE_LISTE };
+      // La liste précédente est gardée : `lister` décide selon son âge si elle peut encore être servie.
+      service.cache = { ...service.cache, expiration: Date.now() + DUREE_LISTE };
       if (Date.now() >= (service.prochainJournal ?? 0)) {
         service.prochainJournal = Date.now() + CADENCES.meteo;
         journaliser(`Liste ${adaptateur.nom} indisponible`);
@@ -103,13 +107,17 @@ export function creerMedias({ env = process.env, journal = console.log } = {}) {
       if (!service) throw Object.assign(new Error('sorte inconnue'), { statut: 404 });
       if (!service.adaptateur) return { demo: true, elements: DEMO[sorte] };
 
+      const servable = () => service.cache?.resultat && Date.now() - service.cache.mesure < AGE_MAX_LISTE;
       if (!service.cache || service.cache.expiration <= Date.now()) {
         service.enCours ??= actualiserListe(service).finally(() => { service.enCours = null; });
-        await service.enCours;
+        // Liste encore récente : réponse immédiate, le renouvellement continue en arrière-plan.
+        if (!servable()) await service.enCours;
       }
-      if (!service.cache.resultat) throw erreurService();
+      if (!servable()) throw erreurService();
       return service.cache.resultat;
     },
+    // Renouvellement en cours (tests et diagnostic) : attendre sans relancer de requête.
+    attendre(sorte) { return services.get(sorte)?.enCours ?? Promise.resolve(); },
     async image(imageId) {
       if (typeof imageId !== 'string' || !/^[a-f0-9]{24}$/.test(imageId)) return null;
       const cache = images.get(imageId);

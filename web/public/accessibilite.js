@@ -23,6 +23,10 @@ export function memoriserAccessibilite(cle, valeur) {
   catch { /* le choix reste disponible dans cet onglet */ }
 }
 
+// Raccourcis à une touche (N, C… sur l'accueil) : actifs par défaut, coupables sur cet appareil (WCAG 2.1.4).
+// Clé commune avec l'app Notifications.
+export function raccourcisTouche() { return choixLocaux().raccourcisTouche !== false; }
+
 export function optionAccessibilite(a, cle) {
   const local = choixLocaux()[cle];
   const explicite = a.choixVisiteur?.[cle] ?? local;

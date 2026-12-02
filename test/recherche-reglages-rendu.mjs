@@ -4,12 +4,14 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
-import { ouvrirChromium, trouverChromium } from '../outils/banc/chromium.mjs';
+import { ouvrirChromium } from '../outils/banc/chromium.mjs';
 import { REGLAGES_RECHERCHABLES } from '../web/public/recherche-reglages.js';
 import { creerApplication } from './serveur-fixture.mjs';
+import { exigerNavigateur } from '../outils/navigateur.mjs';
+// Sans navigateur, la recette échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77).
+const { chromium: CHROMIUM } = await exigerNavigateur('Recherche dans Réglages', { chromium: true });
 
-const navigateur = await trouverChromium();
-assert.ok(navigateur, 'Renseigner CHROMIUM_BIN vers un navigateur Chromium');
+const navigateur = CHROMIUM;
 const dossier = await mkdtemp(join(tmpdir(), 'nx-recherche-reglages-'));
 const app = creerApplication({
   env: { DEV: '1', MODULES_DESACTIVES: 'fichiers,freebox' }, dossierDonnees: dossier, journal() {},

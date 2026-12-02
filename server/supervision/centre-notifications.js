@@ -16,8 +16,49 @@ export const SOURCES_NOTIFICATIONS = Object.freeze({
   echeances: { nom: 'Accès et échéances', couleur: 'rouge', types: [...Object.keys(ACCES_SUIVIS).map((id) => 'echeance-' + id), 'aidot-mot-de-passe', 'aidot-mode-local'] },
   services: { nom: 'Disponibilité des services', couleur: 'cyan', types: Object.keys(SERVICES_SUIVIS).map((id) => 'service-' + id) },
   sauvegardes: { nom: 'Fraîcheur des sauvegardes', couleur: 'orange', types: Object.keys(SOURCES_SAUVEGARDES).map((id) => 'sauvegarde-' + id) },
-  securite: { nom: 'Sécurité', couleur: 'rouge', types: ['connexion', 'refus', 'blocage'] },
+  securite: { nom: 'Sécurité', couleur: 'rouge', types: ['connexion', 'refus', 'blocage', 'connexion-nouvel-appareil', 'echecs-rapproches', 'alertes-reduites'] },
 });
+
+// Alertes immédiates de sécurité : listes fermées partagées avec server/prive/alertes-securite.js.
+export const APPAREILS_CONNEXION = Object.freeze(['iPhone', 'iPad', 'Téléphone Android', 'Appareil Android', 'Chromebook',
+  'Ordinateur Windows', 'Mac', 'Ordinateur Linux', 'Mac ou iPad', 'Inconnu']);
+const METHODES_CONNEXION = Object.freeze({ 'mot-de-passe': 'mot de passe', double: 'double authentification', local: 'accès local sans mot de passe', '': '' });
+export const REDUCTIONS_ALERTES = Object.freeze(['autoriser', 'centre', 'bannieres', 'discord', 'silence', 'securite', 'securite-centre',
+  'securite-discord', 'securite-gravite', 'connexion-discord', 'echecs-discord', 'app-reglages']);
+const LIBELLES_REDUCTIONS = Object.freeze({
+  autoriser: 'notifications coupées', centre: 'Centre coupé', bannieres: 'bannières coupées', discord: 'Discord coupé',
+  silence: 'mode silencieux activé', securite: 'thème Sécurité désactivé', 'securite-centre': 'alertes de sécurité réduites dans le Centre',
+  'securite-gravite': 'seuil de gravité des alertes de sécurité relevé',
+  'securite-discord': 'Discord des alertes de sécurité coupé', 'connexion-discord': 'alertes Discord des connexions coupées',
+  'echecs-discord': 'alertes Discord des échecs coupées', 'app-reglages': 'notifications de Réglages coupées',
+});
+// Un lieu n’est fait que de lettres (jamais de chiffres : ni adresse IP, ni courriel), suivi d’un code pays facultatif.
+const LIEU_CONNEXION = /^(?:[\p{L}\p{M} .’'()-]{1,70}(?:, [\p{L}\p{M} .’'()-]{1,70})?(?:, [A-Z]{2})?|[A-Z]{2})$/u;
+const PAYS_CONNEXION = new Intl.DisplayNames(['fr'], { type: 'region' });
+function connexionValide(valeur) {
+  const parties = valeur.split('|');
+  if (parties.length !== 4) return false;
+  const [appareil, navigateur, lieu, methode] = parties;
+  return APPAREILS_CONNEXION.includes(appareil) && /^(?:(?:Edge|Firefox|Opera|Chrome|Safari) \d{1,3}|Inconnu)$/.test(navigateur) &&
+    LIEU_CONNEXION.test(lieu) && Object.hasOwn(METHODES_CONNEXION, methode);
+}
+function texteConnexion(detail) {
+  const [appareil, navigateur, lieu, methode] = detail.split('|');
+  const nomLieu = lieu.replace(/(^|, )([A-Z]{2})$/, (_, avant, code) => avant + (PAYS_CONNEXION.of(code) ?? code));
+  return [[appareil, navigateur === 'Inconnu' ? '' : navigateur].filter(Boolean).join(', '), nomLieu, METHODES_CONNEXION[methode]]
+    .filter(Boolean).join(' · ');
+}
+// « Centre coupé, Discord coupé » : libellés des réductions, dans l’ordre fermé.
+export const texteReductions = (codes) => codes.map((code) => LIBELLES_REDUCTIONS[code]).filter(Boolean).join(', ')
+  .replace(/^./, (c) => c.toUpperCase());
+// Texte « appareil, navigateur · lieu · méthode » d’un détail de connexion validé, ou '' : sert aussi aux messages
+// envoyés hors du portail (Discord), qui ne portent jamais d’adresse IP ni de nom de compte.
+export const texteDetailConnexion = (detail) => typeof detail === 'string' && connexionValide(detail) ? texteConnexion(detail) : '';
+const reductionsValides = (valeur) => {
+  const codes = valeur.split(',');
+  return codes.length <= REDUCTIONS_ALERTES.length && codes.every((code, i) => REDUCTIONS_ALERTES.includes(code) &&
+    (i === 0 || REDUCTIONS_ALERTES.indexOf(codes[i - 1]) < REDUCTIONS_ALERTES.indexOf(code)));
+};
 
 const services = SOURCES_NOTIFICATIONS.services.types;
 const echeances = SOURCES_NOTIFICATIONS.echeances.types;
@@ -94,6 +135,9 @@ const TYPES = {
   connexion: ['Connexion', 'Une session administrateur a été ouverte.', '', 'info', 'reglages'],
   refus: ['Connexion refusée', 'Une tentative de connexion a été refusée.', '', 'avertissement', 'reglages'],
   blocage: ['Accès bloqué', 'Un accès a été bloqué après plusieurs tentatives.', '', 'critique', 'reglages'],
+  'connexion-nouvel-appareil': ['Connexion depuis un nouvel appareil', 'Une session administrateur a été ouverte depuis un nouvel appareil.', '', 'avertissement', 'reglages'],
+  'echecs-rapproches': ['Échecs de connexion répétés', 'Plusieurs connexions ont échoué en peu de temps.', '', 'critique', 'reglages'],
+  'alertes-reduites': ['Alertes de sécurité réduites', 'Les alertes de sécurité ont été réduites dans les réglages.', '', 'critique', 'reglages'],
 };
 
 const APPLICATIONS = {
@@ -133,6 +177,8 @@ const DETAILS = Object.freeze({
   nombre: /^(?:0|[1-9]\d{0,5})$/,
   disque: /^(?:sd[a-z]{1,24}|nvme[0-9]{1,24}n1)$/,       // nom de périphérique, jamais un chemin
   volume: ['principal', 'systeme', 'data', 'home'],
+  connexion: connexionValide,
+  reductions: reductionsValides,
   maintenanceImage: /^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}\|(?:inconnue|v?(?:0|[1-9]\d{0,4})\.(?:0|[1-9]\d{0,4})\.(?:0|[1-9]\d{0,4})(?:[-+][A-Za-z0-9.-]{1,24})?|[A-Za-z0-9_][A-Za-z0-9._-]{0,59})\|(?:inconnue|v?(?:0|[1-9]\d{0,4})\.(?:0|[1-9]\d{0,4})\.(?:0|[1-9]\d{0,4})(?:[-+][A-Za-z0-9.-]{1,24})?|[A-Za-z0-9_][A-Za-z0-9._-]{0,59})$/,
 });
 export function detailValide(sorte, valeur) {
@@ -140,7 +186,7 @@ export function detailValide(sorte, valeur) {
   if (typeof valeur !== 'string' || !regle) return false;
   // Un nom Docker peut s’écrire comme une adresse IP (chiffres et points) : il est refusé.
   if (sorte === 'conteneurs' && /(?:^|[^0-9])\d{1,3}(?:\.\d{1,3}){3}(?![0-9])/.test(valeur)) return false;
-  return Array.isArray(regle) ? regle.includes(valeur) : regle.test(valeur);
+  return Array.isArray(regle) ? regle.includes(valeur) : typeof regle === 'function' ? regle(valeur) : regle.test(valeur);
 }
 // Prépare le détail « conteneurs » : noms validés un par un, trois au plus, puis le nombre restant.
 export function detailConteneurs(noms) {
@@ -161,6 +207,18 @@ const SEUIL_VOLUME = (d) => d === 'principal' ? [90, 88] : [80, 78];
 // Clés : texte (chaîne ou fonction du détail), detail (sorte attendue), aFaire, info (gravité « info »),
 // lieu (affiché dans le titre du Centre quand le texte doit rester tel quel).
 const VARIANTES_PRECISES = {
+  'connexion-nouvel-appareil': {
+    incident: { detail: 'connexion', aFaire: 'si ce n’est pas vous, changez votre mot de passe et consultez le Journal.',
+      texte: (d) => d ? 'Connexion depuis un nouvel appareil : ' + texteConnexion(d) + '.' : 'Connexion depuis un nouvel appareil.' },
+  },
+  'echecs-rapproches': {
+    incident: { detail: 'nombre', aFaire: 'consulter le Journal.',
+      texte: (d) => d ? `${d} échecs de connexion en moins de 10 minutes.` : 'Plusieurs échecs de connexion en moins de 10 minutes.' },
+  },
+  'alertes-reduites': {
+    incident: { detail: 'reductions', aFaire: 'si ce n’est pas vous, rétablissez-les et changez votre mot de passe.',
+      texte: (d) => d ? 'Alertes de sécurité réduites : ' + texteReductions(d.split(',')) + '.' : 'Alertes de sécurité réduites.' },
+  },
   'sauvegarde-synology': {
     'echec-sauvegarde': { texte: 'La dernière tentative d’une tâche de sauvegarde Synology a échoué.' },
   },
@@ -288,7 +346,40 @@ export function ecartBilansValide(matin, soir) {
   return Math.min(ecart, 1440 - ecart) >= 60;
 }
 const PARIS = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-const RETENTION = 30 * 86_400_000;
+// Historique de 7 jours exactement (décision du propriétaire, 1er décembre 2026) ; plafond disque contre un incident bavard.
+export const RETENTION_CENTRE = 7 * 86_400_000;
+export const PLAFOND_CENTRE = 10_000;
+const RETENTION = RETENTION_CENTRE;
+const TYPES_SECURITE = JSON.stringify(SOURCES_NOTIFICATIONS.securite.types);
+// Sort Discord d’une entrée : nom de salon (même forme que ALIAS_SUPERVISION) ou raison du non-envoi. Jamais une adresse.
+const SORT_DISCORD = /^[a-z][a-z0-9-]{0,31}$/;
+const sortDiscordValide = (sort) => typeof sort === 'string' && SORT_DISCORD.test(sort) ? sort : null;
+
+// Pause des envois Discord d’une source pendant une maintenance (la collecte et l’historique continuent).
+export const DUREES_PAUSE = Object.freeze({ '30min': 1_800_000, '1h': 3_600_000, '4h': 14_400_000, '8h': null });
+export const PAUSE_MAX = 86_400_000;
+const PARIS_COMPLET = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit',
+  day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
+// Instant UTC de l’heure civile de Paris (année, mois, jour, heure) : décalage relu à cet instant, changement d’heure compris.
+function instantParis(annee, mois, jour, heure) {
+  const naif = Date.UTC(annee, mois - 1, jour, heure);
+  const decalage = (date) => {
+    const p = Object.fromEntries(PARIS_COMPLET.formatToParts(date).map(({ type, value }) => [type, Number(value)]));
+    return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - date;
+  };
+  return naif - decalage(naif - decalage(naif));
+}
+export function echeancePause(duree, date) {
+  if (typeof duree !== 'string' || !Object.hasOwn(DUREES_PAUSE, duree) || !Number.isSafeInteger(date)) return null;
+  if (DUREES_PAUSE[duree] !== null) return date + DUREES_PAUSE[duree];
+  const p = Object.fromEntries(PARIS_COMPLET.formatToParts(date).map(({ type, value }) => [type, Number(value)]));
+  let huit = instantParis(p.year, p.month, p.day, 8);
+  if (huit <= date) huit = instantParis(p.year, p.month, p.day + 1, 8);
+  return Math.min(huit, date + PAUSE_MAX);
+}
+export const sourceNotification = (type) => SOURCE_PAR_TYPE[type] ?? null;
+// Sort Discord à enregistrer : le salon choisi, sinon la raison de l’absence d’envoi.
+export const sortDiscord = (choix) => choix?.alias ?? (choix?.pause ? 'pause' : choix?.silence ? 'silence' : 'aucun');
 const reglageDefaut = { autoriser: true, banniere: true, pastille: true, discord: null, alias: null, regroupement: 'auto', gravite: 'info' };
 
 export function decrireSourcesNotifications(typesDisponibles) {
@@ -421,7 +512,7 @@ export function choixNotification(reglages, type, destinations, { gravite = 'inf
   return { active: Boolean(active), centre: Boolean(autoriseApp && app?.centre !== false && pref?.centre !== false),
     banniere: Boolean(autoriseApp && app?.banniere !== false && choix.banniere && pref?.bannieres !== false && !silence),
     pastille: Boolean(autoriseApp && application && (app?.pastille ?? (choix.pastille && pref?.centre !== false))),
-    alias: active && permis && pref?.discord !== false && !silence && Object.hasOwn(destinations, alias) ? alias : null };
+    alias: active && permis && pref?.discord !== false && !silence && Object.hasOwn(destinations, alias) ? alias : null, silence };
 }
 
 export function presenterNotifications(entrees, reglages, date = Date.now()) {
@@ -463,51 +554,84 @@ export function creerCentreNotifications(db) {
   db.exec(`CREATE TABLE IF NOT EXISTS centre_notifications (
     id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT NOT NULL, variante TEXT NOT NULL,
     gravite TEXT NOT NULL, date INTEGER NOT NULL, banniere INTEGER NOT NULL, lu INTEGER NOT NULL DEFAULT 0, nom_appareil TEXT
-  ) STRICT;
-  CREATE TRIGGER IF NOT EXISTS centre_notifications_borner AFTER INSERT ON centre_notifications
-  BEGIN
-    DELETE FROM centre_notifications WHERE id IN (
-      SELECT id FROM centre_notifications ORDER BY date DESC, id DESC LIMIT -1 OFFSET 200
-    );
-  END`);
+  ) STRICT`);
   const colonnes = new Set(db.prepare('PRAGMA table_info(centre_notifications)').all().map(({ name }) => name));
   if (!colonnes.has('nom_appareil')) {
     db.exec('ALTER TABLE centre_notifications ADD COLUMN nom_appareil TEXT');
   }
   if (!colonnes.has('incident')) db.exec('ALTER TABLE centre_notifications ADD COLUMN incident INTEGER');
+  // Entrée coupée dans Réglages : gardée dans l’historique, absente du volet, des bannières et des pastilles.
+  if (!colonnes.has('masquee')) db.exec('ALTER TABLE centre_notifications ADD COLUMN masquee INTEGER NOT NULL DEFAULT 0');
+  if (!colonnes.has('discord')) db.exec('ALTER TABLE centre_notifications ADD COLUMN discord TEXT');
+  db.exec('CREATE INDEX IF NOT EXISTS centre_notifications_date ON centre_notifications (date, id)');
+  // L’ancien déclencheur coupait à 200 lignes : il est remplacé par le plafond disque.
+  const declencheur = db.prepare("SELECT sql FROM sqlite_master WHERE type='trigger' AND name='centre_notifications_borner'").get()?.sql ?? '';
+  if (!declencheur.includes('OFFSET ' + PLAFOND_CENTRE)) {
+    db.exec(`DROP TRIGGER IF EXISTS centre_notifications_borner;
+    CREATE TRIGGER centre_notifications_borner AFTER INSERT ON centre_notifications
+    BEGIN
+      DELETE FROM centre_notifications WHERE id IN (
+        SELECT id FROM centre_notifications ORDER BY date DESC, id DESC LIMIT -1 OFFSET ${PLAFOND_CENTRE}
+      );
+    END`);
+  }
   const incidentValide = (type, id) => type.startsWith('service-') && Number.isSafeInteger(id) && id > 0;
   const vif = db.prepare('DELETE FROM centre_notifications WHERE date <= ?');
-  const ajouter = db.prepare('INSERT INTO centre_notifications (type, variante, gravite, date, banniere, nom_appareil, incident) VALUES (?, ?, ?, ?, ?, ?, ?)');
-  const liste = db.prepare('SELECT * FROM centre_notifications ORDER BY date DESC, id DESC LIMIT 200');
+  const ajouter = db.prepare('INSERT INTO centre_notifications (type, variante, gravite, date, banniere, nom_appareil, incident, masquee, discord) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
+  const tout = db.prepare('SELECT * FROM centre_notifications ORDER BY date DESC, id DESC LIMIT ?');
+  const sortDiscord = db.prepare('UPDATE centre_notifications SET discord=? WHERE type=? AND date=? AND discord IS NULL');
+  const marquerPlusieurs = db.prepare('UPDATE centre_notifications SET lu=1 WHERE id IN (SELECT value FROM json_each(?))');
+  const liste = db.prepare('SELECT * FROM centre_notifications WHERE masquee=0 ORDER BY date DESC, id DESC LIMIT 200');
   const marquer = db.prepare('UPDATE centre_notifications SET lu=1 WHERE id=?');
-  const effacer = db.prepare('DELETE FROM centre_notifications WHERE id<=?');
-  const effacerSelection = db.prepare('DELETE FROM centre_notifications WHERE id IN (SELECT value FROM json_each(?))');
+  // Les alertes de sécurité ne partent qu’avec la purge des 7 jours, jamais par un effacement manuel.
+  const effacer = db.prepare('DELETE FROM centre_notifications WHERE id<=? AND type NOT IN (SELECT value FROM json_each(?))');
+  const effacerSelection = db.prepare('DELETE FROM centre_notifications WHERE id IN (SELECT value FROM json_each(?)) AND type NOT IN (SELECT value FROM json_each(?))');
   const purger = (date) => vif.run(date - RETENTION);
+  // Le détail relu est validé de nouveau : une base modifiée à la main n’affiche rien d’inattendu.
+  function convertir({ id, type, variante, gravite, date, banniere, lu, nom_appareil: nomAppareil, incident }) {
+    if (!Object.hasOwn(TYPES, type) || !varianteValide(type, variante) || !GRAVITES.includes(gravite)) return null;
+    const titre = titreNotification(type, variante, nomAppareil);
+    const texte = texteNotification(type, variante, gravite, nomAppareil);
+    return { id, type, titre, texte, date, gravite, banniere: Boolean(banniere), lu: Boolean(lu),
+      ...(incidentValide(type, incident) && { incident }) };
+  }
   return {
     purger,
-    ajouter({ type, variante, gravite, date, banniere, nomAppareil = null, detail = null, incident }) {
+    ajouter({ type, variante, gravite, date, banniere, nomAppareil = null, detail = null, incident, masquee = false, discord = null }) {
       if (!Object.hasOwn(TYPES, type) || !varianteValide(type, variante) || !GRAVITES.includes(gravite) ||
         !Number.isSafeInteger(date) || date < 0) return null;
       purger(date);
       // nom_appareil : nom réseau d’un nouvel appareil, ou détail validé d’une notification précise (conteneur, baie, nombre…).
       const precision = type === 'nouvel-appareil' ? nomAppareil : detailNotification(type, variante, detail);
       const { lastInsertRowid } = ajouter.run(type, variante, gravite, date, Number(banniere === true), precision,
-        incidentValide(type, incident) ? incident : null);
+        incidentValide(type, incident) ? incident : null, Number(masquee === true), sortDiscordValide(discord));
       return Number(lastInsertRowid);
     },
     lire(date) {
       purger(date);
-      return liste.all().flatMap(({ id, type, variante, gravite, date, banniere, lu, nom_appareil: nomAppareil, incident }) => {
-        if (!Object.hasOwn(TYPES, type) || !varianteValide(type, variante) || !GRAVITES.includes(gravite)) return [];
-        // Le détail relu est validé de nouveau : une base modifiée à la main n’affiche rien d’inattendu.
-        const titre = titreNotification(type, variante, nomAppareil);
-        const texte = texteNotification(type, variante, gravite, nomAppareil);
-        return [{ id, type, titre, texte, date, gravite, banniere: Boolean(banniere), lu: Boolean(lu),
-          ...(incidentValide(type, incident) && { incident }) }];
+      return liste.all().flatMap((ligne) => {
+        const entree = convertir(ligne);
+        return entree ? [entree] : [];
       });
     },
+    // Historique de l’app : toutes les entrées des 7 jours, masquées comprises, avec leur source et leur sort Discord.
+    historique(date) {
+      purger(date);
+      return tout.all(PLAFOND_CENTRE).flatMap((ligne) => {
+        const entree = convertir(ligne);
+        if (!entree) return [];
+        const source = SOURCE_PAR_TYPE[ligne.type];
+        return [{ ...entree, source, nomSource: SOURCES_NOTIFICATIONS[source].nom, securite: source === 'securite', masquee: ligne.masquee === 1,
+          discord: sortDiscordValide(ligne.discord) }];
+      });
+    },
+    noterDiscord: (type, date, sort) => {
+      const valeur = sortDiscordValide(sort);
+      if (valeur && Number.isSafeInteger(date)) sortDiscord.run(valeur, type, date);
+    },
+    marquerSelection: (ids) => marquerPlusieurs.run(JSON.stringify(ids)),
     marquer: (id) => marquer.run(id),
-    effacer: (id) => effacer.run(id),
-    effacerSelection: (ids) => effacerSelection.run(JSON.stringify(ids)),
+    effacer: (id) => effacer.run(id, TYPES_SECURITE),
+    effacerSelection: (ids) => effacerSelection.run(JSON.stringify(ids), TYPES_SECURITE),
   };
 }

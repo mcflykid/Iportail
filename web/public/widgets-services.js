@@ -97,19 +97,35 @@ function contenuArr(donnees, nom, h, petit, outils, afficherCompteurs) {
       liste('Sorties sur 7 jours', sorties, parPage, 'Aucune sortie cette semaine', annoncer)));
 }
 
+// Grand format : seules les demandes qui tiennent entièrement sont montrées, sans pagination ni défilement (#565, règle de la DA) ;
+// le compteur « À valider » donne le total. Le calcul est refait quand la carte change de taille.
+function garderLignesEntieres(liste) {
+  const ajuster = () => {
+    if (!liste.isConnected) return;
+    const lignes = [...liste.children];
+    for (const l of lignes) l.hidden = false;
+    const bas = liste.getBoundingClientRect().bottom + 1;
+    for (const l of lignes.slice(1)) if (l.getBoundingClientRect().bottom > bas) l.hidden = true;
+  };
+  const planifier = () => requestAnimationFrame(ajuster);
+  if (typeof ResizeObserver === 'function') new ResizeObserver(planifier).observe(liste);
+  planifier();
+}
+
 function contenuSeerr({ compteurs, demandes }, h, petit, outils) {
   if (!compteurs || (Object.values(compteurs).every((v) => v == null) && demandes == null)) return message(INDISPONIBLE);
   if (petit) return tuiles([['À valider', compteurs.attente]], outils, 'compteur');
   const compte = tuiles([['À valider', compteurs.attente], ['En cours', compteurs.cours],
     ['Disponibles', compteurs.disponibles], ['Problèmes', compteurs.problemes]], outils);
-  const grand = h >= 4;
-  const creer = ({ titre, demandeur, date }) => grand ? ligne(titre, [demandeur || 'Demandeur inconnu', dateAffichee(date)].join(' · '))
-    : el('li', { classe: 'riche-ligne riche-inline' }, texteLigne('strong', titre), texteLigne('span', demandeur || '–'), texteLigne('span', dateAffichee(date)));
-  // Format moyen : pas de message « Aucune demande à valider » (retiré à la demande du propriétaire, 25 novembre 2026) ; les quatre
-  // compteurs suffisent. Le grand format garde son titre de section et son message.
-  const aucune = Array.isArray(demandes) && demandes.length === 0 && !grand;
-  return el('div', { classe: 'riche-empile riche-seerr' }, compte,
-    aucune ? null : liste(grand ? 'Demandes à valider' : '', demandes, grand ? 6 : outils.docker ? 2 : 3, 'Aucune demande à valider', creer, grand));
+  // Format moyen : les quatre compteurs seulement. Sous les mesures du conteneur, les demandes y étaient écrasées et débordaient
+  // de la carte (#564) ; elles restent au grand format. (Le message « Aucune demande à valider » avait déjà été retiré du moyen
+  // à la demande du propriétaire, 25 novembre 2026.)
+  if (h < 4) return el('div', { classe: 'riche-empile riche-seerr' }, compte);
+  const creer = ({ titre, demandeur, date }) => ligne(titre, [demandeur || 'Demandeur inconnu', dateAffichee(date)].join(' · '));
+  const section = liste('Demandes à valider', demandes, 20, 'Aucune demande à valider', creer, false);
+  const lignes = section.querySelector('.riche-liste');
+  if (lignes) garderLignesEntieres(lignes);
+  return el('div', { classe: 'riche-empile riche-seerr' }, compte, section);
 }
 
 export function carteServiceRiche(w, it, outils, exemple) {
@@ -141,6 +157,10 @@ export function carteServiceRiche(w, it, outils, exemple) {
   return carte.noeud;
 }
 
+// Statut d'un tunnel Cloudflare, renvoyé en anglais par le service (#569) ; une valeur inconnue reste affichée telle quelle.
+const STATUTS = { healthy: 'Sain', degraded: 'Dégradé', down: 'Hors service', inactive: 'Inactif' };
+export const statutEnFrancais = (valeur) => (typeof valeur === 'string' && STATUTS[valeur.trim().toLowerCase()]) || valeur;
+
 export function carteServiceMoyen(w, it, outils, exemple) {
   const service = w.config.service;
   const carte = carteRiche(w, it, 'carte-service-moyen', outils.icone, outils.docker);
@@ -164,7 +184,7 @@ export function carteServiceMoyen(w, it, outils, exemple) {
     // Gluetun en 4 × 2 : seule l'IP publique tient sous les mesures du conteneur ; Région et Pays débordaient (revue visuelle du 26/11/2026).
     const valeurs = donnees.valeurs.filter(({ libelle }) => !(service === 'gluetun' && (libelle === 'Port ouvert' || (it.h <= 2 && ['Région', 'Pays'].includes(libelle))))
       && !(/^cloudflared?$/.test(service) && libelle === 'Connexions'))
-      .map(({ libelle, valeur, unite }) => [libelle, valeur, unite]);
+      .map(({ libelle, valeur, unite }) => [libelle, libelle === 'Statut' ? statutEnFrancais(valeur) : valeur, unite]);
     if (service === 'qbittorrent') {
       const { ratio, restant } = donnees.transfert ?? {};
       valeurs.push(['Ratio', ratio == null ? null : new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 }).format(ratio)],

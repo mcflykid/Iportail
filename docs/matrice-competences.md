@@ -4,7 +4,7 @@ Référence issue de l’inventaire « Iportail — État des lieux et plan de r
 
 Pour une construction qui omet volontairement une application, déclarer son identifiant dans `MODULES_DESACTIVES`. Le contrôle conserve la ligne dans la matrice et accepte l’absence du manifeste et des tests propres au dossier omis. Les tests d’un module livré restent exigés même si son exécution est désactivée.
 
-La couverture indiquée repose sur des simulations ou des tests de logique. Pour les recettes visuelles facultatives, lancer par exemple `sh /tmp/iportail-lourd.sh env PLAYWRIGHT_MODULE=/chemin/vers/playwright/index.mjs node test/widgets-variantes-rendu.mjs`. Les vérifications Safari, appareils, NAS, box, consoles et services connectés demandent une recette distincte. Les tests Python de l’Atelier 3D se lancent avec la commande de son README.
+La couverture indiquée repose sur des simulations ou des tests de logique. Pour les recettes visuelles, lancer par exemple `sh /tmp/iportail-lourd.sh env PLAYWRIGHT_MODULE=/chemin/vers/playwright/index.mjs node test/widgets-variantes-rendu.mjs`, ou toutes à la suite avec `npm run recettes`. Sans navigateur, une recette échoue ; `RECETTE_SANS_NAVIGATEUR=1` la saute explicitement (« IGNORÉE », code 77). Elle ne passe jamais pour réussie. Les vérifications Safari, appareils, NAS, box, consoles et services connectés demandent une recette distincte. Les tests Python de l’Atelier 3D se lancent avec la commande de son README.
 
 ## Applications
 
@@ -21,6 +21,7 @@ La couverture indiquée repose sur des simulations ou des tests de logique. Pour
 | `app/horloge` | Horloges locales et mondiales, fuseaux et changements d’heure | `test/apps-horloge-meteo.test.js`, `test/widgets-variantes.test.js` |
 | `app/hp` | État et niveaux de cartouches, activation et migration du catalogue | `test/ipp-natif.test.js`, `test/hp-ledm.test.js`, `test/migration-hp.test.js` |
 | `app/maison` | Lumières, intensité, scènes, commandes groupées, activité, caméra et énergie | `test/lumieres-natives.test.js`, `test/scenes-http.test.js`, `test/maison-commandes.test.js`, `test/activite-tableaux.test.js`, `test/camera-portail.test.js`, `test/energie-maison.test.js` |
+| `app/notifications` | Historique privé de 7 jours, lu ou non lu, effacement hors sécurité, pause Discord par source | `modules/notifications/tests/api.test.js`, `test/notifications-api.test.js`, `test/notifications-historique.test.js` |
 | `app/meteo` | Conditions, prévisions, détail et vigilance | `test/meteo.test.js`, `test/vigilance.test.js`, `test/meteo-vigilance-widget.test.js` |
 | `app/playstation` | Profil, présence, jeux, trophées, accès natif et PSNAWP | `test/consoles-natives.test.js`, `test/playstation-psnawp.test.js`, `test/playstation-rendu.test.js` |
 | `app/serveur` | Machines, stockage, réseau, thermique, historique et conteneurs | `modules/serveur/tests/serveur-modele.test.js`, `test/serveur-rendu.test.js`, `test/conteneurs-detail.test.js`, `test/supervision-thermique.test.js` |

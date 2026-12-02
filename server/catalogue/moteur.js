@@ -48,9 +48,9 @@ function erreurIndisponible() { return Object.assign(new Error('Service indispon
 const UNITES = { pourcentage: '%', octets: 'o', 'octets-par-seconde': 'o/s', 'octets/s': 'o/s', duree: 's' };
 const uniteChamp = (champ) => champ.unite ?? UNITES[champ.format];
 
-export function creerMoteur({ dossierDefinitions, definitions = [], env = process.env, journal = () => {}, resoudre, lireJson = requeteJson } = {}) {
+export function creerMoteur({ dossierDefinitions, definitions = [], lireDefinitions, env = process.env, journal = () => {}, resoudre, lireJson = requeteJson } = {}) {
   const dossierStockage = dossierDefinitions ?? cheminsDonnees(dossierDonneesConfigure(env)).catalogueSources;
-  const catalogue = creerCatalogue({ dossier: dossierStockage, definitionsInitiales: [...definitionsNatives, ...definitions] });
+  const catalogue = creerCatalogue({ dossier: dossierStockage, definitionsInitiales: [...definitionsNatives, ...definitions], lireDefinitions });
   return {
     catalogue,
     async lire(id, { adresse, acces = {} } = {}) {

@@ -32,9 +32,14 @@
       "rayons": 0
     },
     "public/centre-controle.css": {
-      "couleurs": 36,
+      "couleurs": 4,
       "flous": 0,
-      "rayons": 4
+      "rayons": 0
+    },
+    "public/ecran-verrouille.css": {
+      "couleurs": 0,
+      "flous": 0,
+      "rayons": 0
     },
     "public/electricite.css": {
       "couleurs": 16,

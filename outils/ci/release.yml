@@ -24,6 +24,9 @@ jobs:
       - name: Vérifier les fichiers suivis avant publication
         run: node outils/verifier-publication.mjs
       - name: Suite de tests
+        # Les tests de rendu échouent au lieu d’être ignorés si Chromium manque (outils/navigateur.mjs).
+        env:
+          IPORTAIL_EXIGER_NAVIGATEUR: '1'
         run: npm test
       - name: Vérifier le contenu de l’image sans publier
         run: docker buildx build --platform linux/amd64 --load --tag portail:controle-ci .

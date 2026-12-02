@@ -273,7 +273,11 @@ function media(sorte, titre) {
 function vivant(noeud, chemin, dessiner) {
   surveillerSource(noeud, chemin, async (lire) => {
     try { dessiner(await lire()); noeud.classList.remove('hors-ligne'); sansDonnees(noeud, false); }
-    catch { noeud.classList.add('hors-ligne'); sansDonnees(noeud, true); }
+    catch (e) {
+      // Premier chargement encore en cours côté serveur (#529) : l'état « Chargement… » reste affiché, sans alerte.
+      if (e?.preparation && !('donneesRecues' in noeud.dataset)) return;
+      noeud.classList.add('hors-ligne'); sansDonnees(noeud, true);
+    }
   });
 }
 
@@ -387,7 +391,8 @@ function disques(w, it) {
 
 // Classement annuel : on choisit le mois (de janvier au mois en cours) avec les flèches ; l'année est toujours l'année en cours (elle change toute seule).
 function classement(w, it) {
-  const liste = el('ol', { classe: 'rangs' }), mois = el('p', { classe: 'etat' });
+  // « Chargement… » centré tant qu'aucun classement n'est arrivé (#529) : jamais une grande carte vide.
+  const liste = el('ol', { classe: 'rangs' }), mois = el('p', { classe: 'etat', role: 'status', texte: 'Chargement…' });
   const initial = moisAnneePortail();
   let { mois: courant, annee: anneeCourante } = initial;
   let choisi = courant, anneeChoisie = anneeCourante;
@@ -397,6 +402,7 @@ function classement(w, it) {
   const noeud = carte('classement', el('header', {}, el('h3', {}, iconeMono('classement'), el('span', { texte: w.label })), nav), mois, liste);
   if (it.h <= 2) noeud.classList.add('classement-podium');
   if (it.h === 4) noeud.classList.add('classement-cinq');
+  noeud.classList.add('en-chargement');
   let derniereRequete = 0, cheminActuel, arreter;
   const cheminClassement = () => '/api/widget/classement' + (choisi === courant ? '' : '/' + choisi);
   const majBoutons = () => { prec.disabled = choisi <= 1; suiv.disabled = choisi >= courant; };
@@ -418,8 +424,10 @@ function classement(w, it) {
       mois.textContent = d.mois + (d.demo ? ' · données de démonstration' : '');
       liste.replaceChildren(...d.elements.slice(0, it.h <= 2 ? 3 : it.h === 4 ? 5 : 6).map((e) => el('li', {}, affiche({ titre: e.titre, imageId: e.imageId }),
         el('div', {}, el('strong', { texte: e.titre, title: e.titre }), el('span', { texte: e.detail, title: e.detail })))));
-      noeud.classList.remove('hors-ligne'); sansDonnees(noeud, false);
-    } catch {
+      noeud.classList.remove('hors-ligne', 'en-chargement'); sansDonnees(noeud, false);
+    } catch (e) {
+      // Collecte Tautulli encore en préparation et rien d'affiché : l'état « Chargement… » reste, sans alerte.
+      if (e?.preparation && noeud.classList.contains('en-chargement')) return;
       if (requete === derniereRequete) {
         noeud.classList.add('hors-ligne'); sansDonnees(noeud, true);
       }
@@ -444,7 +452,8 @@ const dureePlexCourte = (minutes) => minutes >= 60 ? `${Math.floor(minutes / 60)
 function historique(w, it) {
   if (it.w === 2 || it.h >= 4) {
     const petit = it.w === 2;
-    const corps = el('div');
+    // État neutre jusqu'au premier agrégat : jamais une durée ni une barre inventée (#529).
+    const corps = el('div', {}, el('p', { classe: 'etat', role: 'status', texte: 'Chargement…' }));
     if (petit) corps.classList.add('plex-jour');
     else corps.classList.add('plex-semaine');
     const noeud = carte('historique', el('header', {}, el('h3', {}, iconeMono('activite'), el('span', { texte: w.label }))), corps);
@@ -468,9 +477,12 @@ function historique(w, it) {
     });
     return noeud;
   }
-  const grille = el('div', { classe: 'chaleur', role: 'img', 'aria-label': 'Activité Plex sur 12 mois' }), total = el('p', { classe: 'etat' });
+  // Avant le premier agrégat, la grille et sa légende restent cachées derrière un état neutre (#529) :
+  // une légende au-dessus d'une grille vide laissait croire à un an sans lecture.
+  const grille = el('div', { classe: 'chaleur', role: 'img', 'aria-label': 'Activité Plex sur 12 mois', hidden: true });
+  const total = el('p', { classe: 'etat', role: 'status', texte: 'Chargement…' });
   // Légende : de « moins » à « plus » de lecture dans la journée (mêmes couleurs que les carreaux).
-  const legende = el('div', { classe: 'chaleur-legende', 'aria-hidden': 'true' }, el('span', { texte: 'Moins' }),
+  const legende = el('div', { classe: 'chaleur-legende', 'aria-hidden': 'true', hidden: true }, el('span', { texte: 'Moins' }),
     ...['0', '1', '2', '3', '4'].map((n) => { const c = el('i'); c.dataset.n = n; return c; }), el('span', { texte: 'Plus de lecture' }));
   const bulle = el('div', { classe: 'chaleur-bulle', role: 'tooltip', hidden: true });
   const noeud = carte('historique', el('header', {}, el('h3', {}, iconeMono('activite'), el('span', { texte: w.label }))), grille, legende, total);
@@ -513,6 +525,7 @@ function historique(w, it) {
       c.dataset.n = sem.lectures === 0 ? '0' : String(1 + Math.min(3, Math.floor(((sem.lectures - 1) / max) * 4)));
       return c;
     }));
+    grille.hidden = false; legende.hidden = false;
     total.hidden = !d.demo; total.textContent = d.demo ? 'Données de démonstration' : '';
   });
   return noeud;
@@ -1072,10 +1085,12 @@ function blocDocker(w, it) {
 
   function afficherMesures(c) {
     const mesures = [celluleCpu(c?.cpu, indisponible), celluleMetrique('RAM', c?.memoire == null ? indisponible : fmtMem(c.memoire), 12)];
-    if (reseau || quatreMesures) {
+    // Un conteneur sans réseau propre (Cloudflare en réseau hôte) n'affiche jamais RX ni TX, à aucun format (#568) ;
+    // un conteneur avec réseau garde ses quatre tuiles en petit format, en tiret tant que la mesure manque.
+    if (reseau) {
       const unite = enDebit ? 'o/s' : 'o';
       for (const [libelle, valeur] of [['↓ RX', enDebit ? c?.rx : c?.rxTotal], ['↑ TX', enDebit ? c?.tx : c?.txTotal]]) {
-        const mesure = reseau && Number.isFinite(valeur);
+        const mesure = Number.isFinite(valeur);
         if (mesure || quatreMesures) mesures.push(celluleMetrique(libelle, mesure ? formatMesure(valeur, unite) : indisponible, 12));
       }
     }
@@ -1772,16 +1787,17 @@ export function fermerDirectCamera() {
   fermerFluxCamera?.();
   dialogueCamera?.close();
 }
-export function cameraWidget(w, { rafraichir = true, w: largeur, h: hauteur, apercu = false, signal, surFermeture } = {}) {
+export function cameraWidget(w, { rafraichir = true, w: largeur, h: hauteur, apercu = false, signal, surFermeture, texteVoile } = {}) {
   const camera = w.config?.camera;
   const chemin = '/admin/api/prive/camera' + (camera ? '/' + encodeURIComponent(camera) : '');
   const image = el('img', { classe: 'camera-apercu', alt: '', draggable: 'false' });
   const titre = w.label || 'Caméra';
   const etat = hauteur >= 4 ? el('p', { classe: 'camera-etat', role: 'status', texte: 'Aperçu en cours de chargement' }) : null;
+  const voile = texteVoile ?? (largeur === 2 ? 'Aperçu flouté' : 'Aperçu masqué · ouvrir le direct');
+  const texte = el('small', { texte: voile });
   const noeud = carte('prive-carte camera' + (largeur === 2 ? ' camera-petit' : etat ? ' camera-grand' : ''),
     el('header', {}, el('h3', {}, iconeMono('camera'), el('span', { texte: titre, title: titre }))),
-    el('div', { classe: 'camera-cadre' }, image,
-      el('div', { classe: 'camera-voile' }, el('small', { texte: largeur === 2 ? 'Aperçu flouté' : 'Aperçu masqué · ouvrir le direct' }))), etat);
+    el('div', { classe: 'camera-cadre' }, image, el('div', { classe: 'camera-voile' }, texte)), etat);
   noeud.setAttribute('role', 'button'); noeud.setAttribute('tabindex', '0'); noeud.setAttribute('aria-label', (w.label || 'Caméra') + ' : ouvrir le direct');
   let derniereImage = null;   // dernière image reçue (adresse objet) : la fenêtre du direct s'ouvre tout de suite avec elle
   const chargerImage = async () => {
@@ -1795,6 +1811,9 @@ export function cameraWidget(w, { rafraichir = true, w: largeur, h: hauteur, ape
       const octets = await lire();
       if (etat) etat.textContent = 'Caméra disponible';
       if (signal?.aborted) return;
+      // Sans image, la tuile le dit au lieu de promettre un aperçu (#510).
+      noeud.classList.remove('camera-sans-apercu');
+      texte.textContent = voile;
       const url = URL.createObjectURL(octets);
       if (apercu) {
         const liberer = () => URL.revokeObjectURL(url);
@@ -1804,7 +1823,12 @@ export function cameraWidget(w, { rafraichir = true, w: largeur, h: hauteur, ape
         return;
       }
       const ancienne = derniereImage; derniereImage = url; image.src = url; if (ancienne) URL.revokeObjectURL(ancienne);
-    } catch { if (etat) etat.textContent = 'Caméra indisponible'; }
+    } catch {
+      if (etat) etat.textContent = 'Caméra indisponible';
+      if (signal?.aborted || image.getAttribute('src')) return;
+      noeud.classList.add('camera-sans-apercu');
+      texte.textContent = 'Aperçu indisponible';
+    }
   };
   const libererApercu = () => {
     if (derniereImage) URL.revokeObjectURL(derniereImage);
@@ -1856,11 +1880,20 @@ export function cameraWidget(w, { rafraichir = true, w: largeur, h: hauteur, ape
     // Un dialogue ne peut pas être la cible de requestFullscreen.
     const scene = el('div', { classe: 'camera-direct-scene' }, direct, video, fixe);
     const demanderPleinEcran = scene.requestFullscreen || scene.webkitRequestFullscreen;
-    const pleinEcran = el('button', { type: 'button', classe: 'camera-direct-plein-ecran',
-      'aria-label': 'Plein écran', texte: '⛶', hidden: !demanderPleinEcran && typeof video.webkitEnterFullscreen !== 'function' });
+    const icone = (...traces) => svg('svg', { viewBox: '0 0 24 24', class: 'camera-son-ico', 'aria-hidden': 'true' },
+      ...traces.map((d) => svg('path', { d })));
+    const pleinEcran = el('button', { type: 'button', classe: 'camera-direct-plein-ecran', 'aria-label': 'Plein écran', title: 'Plein écran',
+      hidden: !demanderPleinEcran && typeof video.webkitEnterFullscreen !== 'function' },
+    icone('M4 9V4h5', 'M20 9V4h-5', 'M4 15v5h5', 'M20 15v5h-5'));
+    // Barre de contrôles toujours visible, y compris en plein écran où la barre de fenêtre est masquée (#510).
+    const fermerDirect = el('button', { type: 'button', classe: 'camera-direct-fermer', 'aria-label': 'Fermer le direct', title: 'Fermer' },
+      icone('M6 6l12 12', 'M18 6L6 18'));
+    const commandes = el('div', { classe: 'camera-direct-commandes', role: 'group', 'aria-label': 'Commandes du direct' },
+      fermerDirect, el('span', { classe: 'camera-direct-espace' }), audio, pleinEcran);
     const barre = el('header', { classe: 'detail-entete camera-barre' });
-    scene.append(pleinEcran, audio);
+    scene.append(commandes);
     const dialogue = el('dialog', { classe: 'camera-direct', 'aria-label': w.label || 'Caméra' }, barre, scene);
+    fermerDirect.addEventListener('click', () => dialogue.close());
     dialogueCamera = dialogue;
     // Plein écran du navigateur : on demande la page entière (une fenêtre modale ne peut pas être mise seule en plein écran) ; Safari utilise l'écriture préfixée.
     const sortirPleinEcran = () => (document.exitFullscreen || document.webkitExitFullscreen)?.call(document);
@@ -1897,7 +1930,7 @@ export function cameraWidget(w, { rafraichir = true, w: largeur, h: hauteur, ape
       fixe.hidden = !indisponible;
       direct.hidden = false;
       video.hidden = true;
-      if (audio.contains(document.activeElement)) (pleinEcran.hidden ? dialogue : pleinEcran).focus();
+      if (audio.contains(document.activeElement)) (pleinEcran.hidden ? fermerDirect : pleinEcran).focus();
       audio.hidden = true;
       if (relancer) suivante();
     };

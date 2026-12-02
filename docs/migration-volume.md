@@ -50,6 +50,35 @@ Vérifier l’export et l’import sur un volume d’essai avant de retirer les 
 
 Au démarrage du rôle privé ou unique, Iportail reprend le fichier historique des alias Lumières du rangement actif dans le coffre. Il compare l’empreinte du contenu relu avec celle du fichier et synchronise la copie chiffrée avant le retrait du fichier. Si une copie différente existe, si la source est invalide ou si le coffre est inaccessible, le fichier historique reste en place. Vérifiez le stockage avant de relancer. Aucune valeur d’alias ne paraît dans le diagnostic. Les alias repris entrent dans le fichier portable du coffre.
 
+## Disposition et réglages privés
+
+Iportail enregistre la disposition complète dans le coffre du rôle privé ou unique. Il vérifie son empreinte en relisant le coffre sur disque avant de remplacer `disposition.json` par la projection publique. Les pages, liens et réglages privés restent dans le coffre. Le rôle public utilise une capsule météo chiffrée et une clé locale distincte en `0600` pour faire le même relevé sans publier les coordonnées exactes. Les anciennes copies locales de disposition deviennent des fichiers `disposition-*.json.enc` après relecture de leur contenu. Les fichiers historiques restent pris en charge jusqu’à 2 Mio. Si la relecture échoue, Iportail conserve la source et interrompt la reprise. Quand la disposition dépend du coffre, une mauvaise clé laisse le coffre à son emplacement. Rétablissez la clé d’origine et redémarrez.
+
+Iportail reprend également les anciennes dispositions et révisions restées à la racine d’un volume passé en v1 ou dans une génération abandonnée avant la bascule. Il les conserve, après relecture, comme copies chiffrées `disposition-origine*.json.enc` ou `disposition-v1-*.json.enc` sous les sauvegardes actives. L’aperçu d’un import refuse une disposition historique différente avant toute écriture. La protection de l’emplacement du coffre s’applique dès l’import, avant la création de la projection. La clé météo n’apparaît à son chemin définitif qu’une fois écrite et synchronisée.
+
+Avant le premier démarrage avec ce changement, conserver une sauvegarde réalisée avec l’image d’origine. Pour revenir à cette image, arrêter les écritures et restaurer cette sauvegarde sur un volume séparé selon le [guide du volume](sauvegarde-volume.md). La disposition complète et son historique d’origine se trouvent dans cette sauvegarde. Les modifications faites depuis le premier démarrage restent disponibles dans le coffre et le volume de la nouvelle image.
+
+
+## Mentions légales
+
+Au démarrage du rôle privé ou unique, le texte publié des mentions légales est validé, enregistré dans le coffre et relu avant de publier sa copie normalisée. Le rôle public utilise cette copie en lecture seule. Sur un volume neuf, le redémarrage après import la recrée à partir du coffre. Après un changement manuel de `mentions-legales.json`, redémarrez avant d’exporter le coffre.
+
+Une source locale présente mais invalide bloque l’import des mentions. Elle reste en place pour contrôle. Pour revenir à l’image antérieure, restaurez une [sauvegarde du volume d’origine](sauvegarde-volume.md). Cette image lit une copie normalisée jusqu’à 200 Kio. Pour les copies plus grandes, restaurez le fichier de mentions depuis la sauvegarde d’origine.
+
+
+## Connecteurs personnalisés
+
+Au démarrage, Iportail reprend dans le coffre les définitions de connecteurs valides du dossier `catalogue/`. Il contrôle l’empreinte du lot relu dans le coffre et l’identité des fichiers avant leur retrait. Les fichiers non reconnus restent sur le volume. Une reprise interrompue peut être relancée. L’export reprend aussi les définitions locales ajoutées pendant que le serveur tourne et leur associe leurs accès. Il emporte jusqu’à 64 définitions et 192 Kio de catalogue compact. Réglages et l’outil du conteneur indiquent le nombre de définitions et d’accès laissés sur l’installation d’origine. L’import ajoute les nouveaux identifiants et vérifie ceux déjà configurés.
+
+Une image antérieure a besoin des fichiers originaux. Pour un retour, arrêtez les écritures et restaurez la [sauvegarde du volume d’origine](sauvegarde-volume.md) sur un volume séparé.
+
+
+## Fiches de filament de l’Atelier 3D
+
+Quand l’Atelier est actif, son lecteur reprend les réglages des fiches de `private/fiches-filament.json`. Il vérifie d’abord les photos sur le volume, puis la relecture du coffre. Une reprise interrompue garde le JSON d’origine. Ce fichier est retiré après vérification. Une fiche reste modifiable si sa photo manque ou est endommagée. Si une installation de destination possède encore le JSON historique, l’aperçu signale un conflit, y compris si l’Atelier est désactivé.
+
+Pour revenir à l’image antérieure, restaurez une [sauvegarde du volume d’origine](sauvegarde-volume.md). Cette image retrouve les fiches et les photos d’avant la reprise dans le JSON d’origine.
+
 Avant de mettre à jour l’image, créez la [sauvegarde chiffrée du volume](sauvegarde-volume.md). Pour revenir à une image qui lisait le JSON des alias, restaurez cette archive sur un autre volume selon la procédure ci-dessus. Vérifiez les groupes de lampes et le rattachement de leurs relevés avant de reprendre l’exploitation. Gardez à part la sauvegarde du volume après migration si des écritures plus récentes doivent être préservées.
 
 ## Favoris, styles et liens Fichiers
@@ -81,3 +110,10 @@ Après réinstallation, redémarrez Iportail et vérifiez le compte dans l’Ate
 Avant la mise à jour, sauvegardez le volume, gardez sa clé de coffre et vérifiez que le mot de passe et le second facteur du compte sont disponibles. Le démarrage privé vérifie et reprend `auth.json` dans le coffre avant de retirer l’ancien fichier. Il s’interrompt en cas de copie différente ou de coffre illisible. Le compte et les sessions restent utilisables après une reprise réussie.
 
 Pour reprendre avec une image qui lisait encore `auth.json`, restaurez la sauvegarde chiffrée antérieure sur un autre volume selon la procédure ci-dessus. Gardez le volume plus récent et son archive jusqu’au contrôle. Un ancien instantané retrouve l’état des codes de secours à la date de cette sauvegarde.
+
+
+## Matériel client de l’Atelier 3D
+
+Le profil client et le lot MQTT que l’Atelier a déjà rangés dans le coffre sont inclus dans le fichier portable v2. Pour finir la reprise des fichiers historiques sur l’installation source, démarrer l’Atelier et vérifier son état avant d’exporter. L’import enregistre le matériel avec les autres ajouts dans le coffre chiffré de la cible. Au redémarrage, l’Atelier prépare les fichiers nécessaires au lecteur dans son espace temporaire privé.
+
+Pour annuler un import, revenir au volume cible d’avant l’import ou restaurer sa sauvegarde sur un autre volume. Pour revenir à une image antérieure qui lisait les fichiers historiques, utiliser la sauvegarde chiffrée faite avant leur reprise, avec l’image correspondante. Conserver les montages explicites et leurs fichiers à part.

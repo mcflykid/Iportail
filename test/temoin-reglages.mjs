@@ -5,9 +5,10 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setTimeout as pause } from 'node:timers/promises';
 import { creerApplication } from './serveur-fixture.mjs';
-import { ouvrirChromium, trouverChromium } from '../outils/banc/chromium.mjs';
+import { ouvrirChromium } from '../outils/banc/chromium.mjs';
+import { chromiumPourTests } from '../outils/navigateur.mjs';
 
-export const chromium = await trouverChromium();
+export const chromium = await chromiumPourTests();
 const TEMOIN = '<!doctype html><html lang="fr"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="data:,">'
   + '<link rel="stylesheet" href="/app/jetons.css"><link rel="stylesheet" href="/app/style.css"><link rel="stylesheet" href="/admin/app/fenetre-reglages.css"><body></body></html>';
 
@@ -58,5 +59,15 @@ export async function temoinReglages() {
     if (app.admin.listening) await new Promise((resolve) => app.admin.close(resolve));
     await rm(dossier, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
-  return { evaluer, attendre, ouvrir, fermer, erreurs: navigateur.erreurs };
+  // Appui clavier réel (Chromium), par exemple touche('ArrowDown', 40).
+  async function touche(key, code) {
+    for (const type of ['keyDown', 'keyUp']) await appeler('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode: code });
+  }
+  // Arbre d’accessibilité calculé par Chromium : nœuds dont le nom contient `texte` (nom et description).
+  async function noeudsAccessibles(texte) {
+    const { nodes } = await appeler('Accessibility.getFullAXTree');
+    return nodes.filter((n) => !n.ignored && String(n.name?.value ?? '').includes(texte))
+      .map((n) => ({ role: n.role?.value, nom: n.name?.value ?? '', description: n.description?.value ?? '' }));
+  }
+  return { evaluer, attendre, ouvrir, fermer, touche, noeudsAccessibles, erreurs: navigateur.erreurs };
 }

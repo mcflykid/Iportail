@@ -1,18 +1,17 @@
 // Recette manuelle : PLAYWRIGHT_MODULE=/chemin/playwright CHROMIUM_BIN=/chemin/chromium
 // node test/bilans-139-rendu.mjs [dossier-captures]
-if (!process.env.CHROMIUM_BIN && !process.env.PLAYWRIGHT_MODULE) process.exit(0);
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { creerApplication } from './serveur-fixture.mjs';
 import { viaMemoire } from './maison-http-memoire.mjs';
+import { exigerNavigateur, argumentsChromium } from '../outils/navigateur.mjs';
+// Sans navigateur, la recette échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77).
+const { playwright: PLAYWRIGHT } = await exigerNavigateur('Bilans 139', { playwright: true });
 
-const modulePlaywright = process.env.PLAYWRIGHT_MODULE;
-if (!modulePlaywright) throw new Error('Indiquer PLAYWRIGHT_MODULE vers le module Playwright.');
-const { chromium } = createRequire(import.meta.url)(modulePlaywright);
+const { chromium } = PLAYWRIGHT;
 const dossier = await mkdtemp(join(tmpdir(), 'nexus139-navigateur-'));
 const captures = process.argv[2];
 const origine = 'http://127.0.0.1:17391';
@@ -31,7 +30,7 @@ try {
   const session = app.auth.creerSession();
   navigateur = await chromium.launch({
     executablePath: process.env.CHROMIUM_BIN || undefined,
-    args: ['--single-process', '--in-process-gpu', '--disable-gpu'],
+    args: [...argumentsChromium(), '--in-process-gpu', '--disable-gpu'],
   });
   const contexte = await navigateur.newContext({ hasTouch: true });
   await contexte.addCookies([{ name: app.auth.nomCookie, value: session.jeton, url: origine, httpOnly: true }]);

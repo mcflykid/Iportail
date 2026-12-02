@@ -5,7 +5,10 @@ import { CADENCES } from '../web/public/cadences-sources.js';
 //  - ADMIN   (8081)   : la même chose + administration protégée par mot de passe. Réseau local seulement.
 import { creerModules, creerModule, proprietaireRoute, dossiersInterfaces, lireManifestesModules } from './prive/modules.js';
 import { creerCatalogueApps, empreinteDossierSync, lireDistribution, lireEtatCatalogue, versionAuMoins } from './prive/catalogue-apps.js';
-import { creerJournalConnexions, decrireConnexion } from './prive/journal-connexions.js';
+import { creerJournalConnexions, decrireConnexion, EVENEMENTS_JOURNAL } from './prive/journal-connexions.js';
+import { detailConnexion, reductionsAlertesSecurite } from './prive/alertes-securite.js';
+import { texteDetailConnexion, texteReductions } from './supervision/centre-notifications.js';
+import { creerVerrouProgressif, PALIERS_ADRESSE, PALIERS_COMPTE } from './prive/verrouillage.js';
 import { createServer } from 'node:http';
 import { avecReleves } from './releve.js';
 import { createRequire } from 'node:module';
@@ -32,6 +35,7 @@ import { creerMeteo, creerVigilance } from './meteo.js';
 import { creerMedias } from './medias/index.js';
 import { creerSources } from './sources/index.js';
 import { suspendreSources, reprendreSources, attendreSources, annulerSources } from './sources/commun.js';
+import { prechaufferWidgets } from './prechauffage-widgets.js';
 import { fuseauRegional, jourCivil } from '../web/public/region.js';
 import { creerMentions } from './mentions.js';
 import { creerSalonsDiscord } from './supervision/webhooks.js';
@@ -117,7 +121,7 @@ export function creerApplication(opts = {}) {
     notifierAiDot(db, centre, evenement) {
       const { type, gravite, date } = evenement;
       const choix = choixNotification(stockage.lire().reglages, type, destinations, { gravite, date });
-      if (entreeAuCentre(choix)) centre.ajouter({ ...evenement, banniere: choix.banniere });
+      centre.ajouter({ ...evenement, banniere: choix.banniere, masquee: !entreeAuCentre(choix) });
       supervision.noterDiscord(db, evenement);
     },
     variablesAutorisees: portabiliteCoffre.VARIABLES_COFFRE, variablesVersionnees: ['AIRVPN_API_KEY'] });
@@ -144,6 +148,15 @@ export function creerApplication(opts = {}) {
   }
   for (const [id, meta] of versionsDistribuees) manifestes.set(id, meta);
   const envSources = coffre ? creerEnvironnementPrive(env, coffre) : env;
+  let modeCompteAtelier3d;
+  if (coffre) {
+    try {
+      const { etatDissociation } = charger('./stockage/dissociation-atelier3d.js');
+      modeCompteAtelier3d = etatDissociation(dossierDonnees);
+    } catch { modeCompteAtelier3d = 'invalide'; }
+  }
+  const compteDansCoffre = coffre && (modeCompteAtelier3d === 'associe-coffre' ||
+    (!['associe-fichier', 'invalide'].includes(modeCompteAtelier3d) && !existsSync(chemins.atelierCompte)));
   const contexteModules = { racine: racineModules, env, dossierDonnees, journal, versionWeb, versionPortail: paquet.version,
     lireAdresseFreebox: () => envSources.FREEBOX_URL,
     lireAdresseGluetun: () => envSources.GLUETUN_URL,
@@ -153,8 +166,18 @@ export function creerApplication(opts = {}) {
       etatCle: () => ({ presente: coffre?.existe('AIRVPN_API_KEY') === true, revision: coffre?.version('AIRVPN_API_KEY') ?? 0 }),
       lireAppareil: () => coffre?.lire('AIRVPN_APPAREIL'),
     },
+    // App Notifications : accès au centre, résolu à la requête (la supervision est créée après le registre).
+    accesNotifications: {
+      lireHistorique: () => supervision.lireHistorique(),
+      marquerLues: (ids) => supervision.marquerLues(ids),
+      effacerHistorique: (ids) => supervision.effacerHistorique(ids),
+      mettreEnPause: (source, duree) => supervision.mettreEnPause(source, duree),
+      reprendre: (source) => supervision.reprendre(source),
+    },
     coffreAtelier3d: coffre?.materielAtelier3d,
-    coffreCompteAtelier3d: coffre && !existsSync(chemins.atelierCompte) ? coffre.compteAtelier3d : null };
+    coffreCompteAtelier3d: compteDansCoffre ? coffre?.compteAtelier3d : null,
+    coffreFilaments: coffre?.fichesFilament,
+    effacerCompteCoffreAtelier3d: coffre?.compteAtelier3d.effacer };
   const modules = creerModules({ ...contexteModules, manifestes, publicSeulement: role === 'public',
     desactives: new Set(etatCatalogue.desactives) });
   const catalogueApps = role === 'public' ? null : creerCatalogueApps({ dossierDonnees, racineModules, racineDistribution, env, journal,
@@ -168,12 +191,25 @@ export function creerApplication(opts = {}) {
   const sansAppStore = (d, session) => session ? d : { ...d, dock: d.dock.filter((id) => id !== 'appstore') };
   const stockage = creerStockage({
     dossierDonnees, fichierDefaut: opts.fichierDefaut ?? join(RACINE, 'data', 'disposition.defaut.json'),
-    lectureSeule: role === 'public', manifestes, appStoreActif: () => modules.get('appstore')?.portee === 'privee',
+    lectureSeule: role === 'public', manifestes, coffre, appStoreActif: () => modules.get('appstore')?.portee === 'privee',
   });
   // Le conteneur public n'a ni mot de passe ni session : l'authentification n'y existe pas.
   const notifieur = role === 'public' ? null : (opts.notifieur || creerNotifieur({ env, journal }));
   // Les routes d’authentification transmettent leur résultat au centre privé.
-  const alerter = (quoi, ip) => supervision?.notifierConnexion(quoi, ip);
+  // Alerte de connexion : détail fermé (appareil, lieu approximatif, méthode), jamais l’adresse IP ni le compte.
+  const alerter = (quoi, req, methode = '') => supervision?.notifierConnexion(quoi, detailConnexion(decrireConnexion(req, { proxyFiable, autorises }), methode));
+  // Échecs rapprochés : 5 refus ou limitations en 10 minutes, toutes adresses confondues, alertent tout de suite
+  // (au plus une fois par quart d’heure). Le compteur reste en mémoire : le journal, lui, garde tout.
+  const FENETRE_ECHECS = 10 * 60_000, SEUIL_ECHECS = 5, PAUSE_ALERTE_ECHECS = 15 * 60_000;
+  let echecsRecents = [], derniereAlerteEchecs = -Infinity;
+  const compterEchec = () => {
+    const maintenant = Date.now();
+    echecsRecents = [...echecsRecents.filter((date) => maintenant - date < FENETRE_ECHECS), maintenant].slice(-1000);
+    if (echecsRecents.length >= SEUIL_ECHECS && maintenant - derniereAlerteEchecs >= PAUSE_ALERTE_ECHECS) {
+      derniereAlerteEchecs = maintenant;
+      supervision?.alerterSecurite('echecs-rapproches', String(Math.min(echecsRecents.length, 999_999)));
+    }
+  };
   const cookieSecurise = env.COOKIE_SECURE === '1';
   const hotesAdmin = (env.HOTES_ADMIN || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
   const relaisAdminRequis = role !== 'public' && env.ADMIN_PROXY_AUTORISES !== undefined;
@@ -221,7 +257,9 @@ export function creerApplication(opts = {}) {
   const vigilance = role === 'public' ? null : creerVigilance({ cle: env.METEO_FRANCE_VIGILANCE_API_KEY, jeton: env.METEO_FRANCE_VIGILANCE_TOKEN,
     departement: env.VIGILANCE_DEPARTEMENT, zone: env.VIGILANCE_ZONE, nuts: env.VIGILANCE_NUTS,
     appeler: opts.appelerHttp || fetch, horloge: opts.horlogeSupervision, journal });
-  const lireMentions = creerMentions(dossierDonnees, { journalActif: Boolean(auth) });
+  const lireMentions = creerMentions(dossierDonnees, { journalActif: Boolean(auth), journal,
+    coffre: opts.reprendreMentions === false ? null : coffre,
+  });
   const licencePolices = readFileSync(join(RACINE, 'assets', 'polices', 'LICENSE'), 'utf8');
   const medias = opts.medias || creerMedias({ env, journal });
   // Données privées : instanciées seulement hors du rôle public (le public n'a ni clés ni accès aux services).
@@ -235,6 +273,10 @@ export function creerApplication(opts = {}) {
   const appleTv = coffre && creerAppleTvCompanion(envSources, { connecter: opts.connecterAppleTv, horloge: opts.horlogeTelecommande });
   const freeboxPlayer = coffre && creerFreeboxPlayer(envSources, { appeler: opts.fetchFreeboxPlayer, horloge: opts.horlogeTelecommande });
   const lireFuseau = () => fuseauRegional(stockage.lire().reglages);
+  const calendrierPortail = () => {
+    const maintenant = Date.now();
+    return { instant: Math.floor(maintenant / 1000), jour: jourCivil(maintenant, lireFuseau()) };
+  };
   const sources = opts.sources || creerSources({ env: envSources, journal, lireFuseau });
   if (!opts.sources) sources.prechauffer?.({ synology: role !== 'public' });
   let activite = null;
@@ -268,7 +310,7 @@ export function creerApplication(opts = {}) {
   });
   const boutique = coffre ? creerBoutique({ dossier: dossierDonnees, coffre, acces, privees, journal,
     iconeLocale: (nom) => iconesPortail.get(String(nom).toLowerCase()) ?? '/assets/icons/portail.png',
-    transport: opts.transportBoutique }) : null;
+    transport: opts.transportBoutique, reprendre: opts.reprendreConnecteurs }) : null;
   // Calendrier préchauffé (26/11/2026) : le mois en cours (fenêtre identique à celle du Calendrier : du 1er − 7 j au 1er du
   // mois suivant + 7 j) est lu au démarrage puis toutes les 3 h, pour que même la première ouverture soit immédiate.
   if (privees && !opts.sourcesPrivees && env.DEV !== '1') {
@@ -386,9 +428,24 @@ export function creerApplication(opts = {}) {
     horloge: opts.horlogeSupervision, journal,
   });
   const annoncesLan = auth && (opts.annoncesLan || creerEcouteAnnonces());
-  const connexions = auth && creerJournalConnexions(chemins.journalConnexions);
-  const noterConnexion = (type, req, authentifie = false, entree = '', methode = '') => connexions?.noter(
-    type, decrireConnexion(req, { proxyFiable, autorises }), authentifie ? auth.nomUtilisateur() || 'Administrateur' : '', entree, methode);
+  // Journal des connexions : non effaçable, chaîné, ancré dans le coffre (voir server/prive/journal-connexions.js).
+  const connexions = auth && creerJournalConnexions(chemins.journalConnexions, { ancre: coffre.journalConnexions });
+  // Repère d’appareil : cookie aléatoire réservé à l’API d’administration, distinct de la session. Il sert seulement
+  // à savoir ce que CET appareil a déjà vu ; le journal n’en garde qu’un HMAC tronqué.
+  const NOM_REPERE = 'iportail_repere', VIE_REPERE_S = 400 * 86400;
+  const lireRepere = (req) => {
+    const brut = String(req.headers.cookie ?? '').split(';').map((x) => x.trim()).find((x) => x.startsWith(NOM_REPERE + '='));
+    const id = brut?.slice(NOM_REPERE.length + 1) ?? '';
+    return /^[0-9a-f]{64}$/.test(id) ? id : '';
+  };
+  const cookieRepere = (id) => `${NOM_REPERE}=${id}; HttpOnly; SameSite=Strict; Path=/admin/api; Max-Age=${VIE_REPERE_S}${cookieSecurise ? '; Secure' : ''}`;
+  const noterConnexion = (type, req, authentifie = false, entree = '', methode = '', repere = lireRepere(req)) => {
+    // Une panne du journal (base verrouillée, disque plein) ne bloque jamais la requête en cours.
+    try {
+      connexions?.noter(type, decrireConnexion(req, { proxyFiable, autorises }), authentifie ? auth.nomUtilisateur() || 'Administrateur' : '',
+        entree, methode, repere ? connexions.empreinteAppareil(repere) : '');
+    } catch { /* le journal reprendra au lot suivant */ }
+  };
   const noterVisite = (req, entree, admin) => {
     if (!connexions || req.method !== 'GET') return;
     const authentifie = Boolean(auth.session(req, { passif: true }));
@@ -396,7 +453,17 @@ export function creerApplication(opts = {}) {
     const methode = accesLocal ? 'local' : '';
     noterConnexion('visite', req, authentifie, entree, methode);
   };
+  // Autres actions limitées (code d’installation, accès, appairage, lumières…) : fenêtre fixe de 5 essais par quart
+  // d’heure, sans palier progressif. Une lampe hors ligne ne doit pas priver le propriétaire de commandes pendant des heures.
   const limiteurConnexion = creerLimiteur({ max: 5, fenetreMs: 15 * 60 * 1000 });
+  // Connexion seulement, par adresse (ou appareil de confiance) : 5 échecs en 15 min verrouillent, de plus en plus
+  // longtemps à chaque récidive (15 min… 24 h), puis la source est oubliée après 24 h de calme.
+  const verrouConnexion = creerVerrouProgressif({ seuil: 5, fenetreMs: 15 * 60 * 1000, paliersMs: PALIERS_ADRESSE });
+  // Compte : 10 échecs répartis en 15 min, visant le nom d’administrateur, le verrouillent 5 min… 60 min. Un appareil
+  // de confiance et un code de secours y échappent : le propriétaire garde toujours un moyen d’entrer.
+  const verrouCompte = creerVerrouProgressif({ seuil: 10, fenetreMs: 15 * 60 * 1000, paliersMs: PALIERS_COMPTE });
+  // Codes de secours : aucun plafond global, qu’un attaquant pourrait saturer pour bloquer le propriétaire. Ils restent
+  // soumis au verrou progressif de leur adresse ; leur entropie et leur usage unique bornent une recherche répartie.
   const limiteurGlobal = creerLimiteur({ max: 60, fenetreMs: 15 * 60 * 1000 });   // filet de sécurité si quelqu'un contourne la limite par adresse
 
   // Plafond de calculs coûteux (scrypt) simultanés : le surplus est refusé tout de suite, le site public reste réactif.
@@ -693,6 +760,11 @@ export function creerApplication(opts = {}) {
       try { return repondreJson(res, 200, await sources.lire(nom, arg), { 'Cache-Control': 'private, max-age=15' }); }
       catch (e) {
         if (e.statut === 404) return repondreErreur(res, 404);
+        // Premier chargement encore en cours (#529) : le navigateur revient dans 15 s au lieu d'attendre son long cycle.
+        if (e.preparation) {
+          return repondreJson(res, 503, { erreur: 'Indisponible' },
+            { 'Cache-Control': 'no-store', 'Retry-After': '15', 'X-Source-Preparation': '1' });
+        }
         signalerPanneWidget('[sources] ' + nom + ' : indisponible');
         return repondreErreur(res, 503);
       }
@@ -748,6 +820,14 @@ export function creerApplication(opts = {}) {
     const ipComplete = ipClient(req, { proxyFiable, autorises });        // pour le journal et les alertes
     const ip = cleAdresse(ipComplete);                                    // pour les compteurs : IPv6 regroupée par /64
     const ecriture = req.method !== 'GET' && req.method !== 'HEAD';
+    // Le journal des connexions ne se modifie jamais par l’API : la tentative est refusée et consignée, session ou non,
+    // avant même les contrôles d’origine. Le budget horaire du journal borne les rafales.
+    if (ecriture && /^\/admin\/api\/prive\/journal-connexions(?:\/|$)/.test(chemin)) {
+      if (!connexions) return repondreErreur(res, 404);
+      noterConnexion('effacement', req, Boolean(auth.session(req, { passif: true })));
+      journal('[admin] tentative de modification du journal des connexions refusée');
+      return repondreJson(res, 403, { erreur: 'Le journal des connexions ne peut pas être modifié.' }, { 'Cache-Control': 'no-store' });
+    }
     const actualitesSensible = /^\/admin\/api\/prive\/actualites\/(?:vues|import-opml)(?:\/|$)/.test(chemin);
     const actionCoffre = /^\/admin\/api\/prive\/coffre\/(exporter|apercu|importer)$/.exec(chemin)?.[1];
     if (ecriture && (actualitesSensible || actionCoffre ? req.headers.origin !== origineAdmin(req) : !memeOrigine(req))) return repondreErreur(res, 403);
@@ -756,7 +836,7 @@ export function creerApplication(opts = {}) {
     const lireAppleTv = chemin === '/admin/api/prive/service/appletv';
     const telecommande = chemin === '/admin/api/prive/telecommande';
     const suggestionsDocker = chemin === '/admin/api/prive/suggestions-docker';
-    const sessionObligatoire = suggestionsDocker || actualitesSensible || ['/admin/api/prive/journal-connexions', '/admin/api/prive/appareils-detectes', '/admin/api/prive/supervision/capteurs'].includes(chemin) || telecommande || lireAppleTv || /^\/admin\/api\/prive\/(?:camera|reseau|catalogue-apps|freebox\/(?:details|droits|wifi)|maison\/activite|echeances|services-supervises|notifications\/(?:centre|discord))(?:\/|$)/.test(chemin)
+    const sessionObligatoire = suggestionsDocker || actualitesSensible || ['/admin/api/prive/journal-connexions', '/admin/api/prive/appareils-detectes', '/admin/api/prive/supervision/capteurs'].includes(chemin) || telecommande || lireAppleTv || /^\/admin\/api\/prive\/(?:camera|reseau|catalogue-apps|freebox\/(?:details|droits|wifi)|maison\/activite|echeances|services-supervises|securite|notifications\/(?:centre|discord|non-lues))(?:\/|$)/.test(chemin)
       || (/^\/admin\/api\/prive\/actualites(?:\/|$)/.test(chemin) && !essaiLocal(req));
     const sessionReelle = auth.session(req, { passif: req.method === 'GET' && (chemin.startsWith('/admin/api/prive/') || chemin === '/admin/api/etat') });
     const s = sessionReelle || (ouvert && !sessionObligatoire ? { jeton: 'essai', csrf: 'essai' } : null);
@@ -798,30 +878,72 @@ export function creerApplication(opts = {}) {
 
     if (chemin === '/admin/api/connexion' && req.method === 'POST') {
       const methode = auth.exiger2fa ? 'double' : 'mot-de-passe';
-      // Appareil de confiance : son propre compteur, hors plafond global (voir cleAppareils plus haut).
+      // Appareil de confiance : son propre compteur, hors plafond global et hors verrou du compte (voir cleAppareils).
       const appareil = appareilConfiance(req);
+      // Repère de l’appareil : un essai refusé ne reçoit jamais de cookie ; le repère n’est posé qu’à la réussite.
+      // Les essais d’un appareil déjà repéré (fautes de frappe comprises) ne lui sont pas présentés comme venus d’ailleurs.
+      const repereConnu = lireRepere(req), repere = repereConnu || randomBytes(32).toString('hex');
       const cle = appareil ? 'a:' + appareil : 'c:' + ip;
-      const lim = limiteurConnexion.verifier(cle), glob = appareil ? { ok: true } : limiteurGlobal.verifier('g');
-      if (!lim.ok || !glob.ok) { noterConnexion('blocage', req, false, '', methode); alerter('blocage', ipComplete); return repondreJson(res, 429, { erreur: 'Trop de tentatives. Réessayez plus tard.' }, { 'Retry-After': Math.ceil((lim.ok ? glob : lim).reessayerMs / 1000) }); }
-      // On réserve la tentative AVANT le calcul coûteux (sinon un afflux simultané passerait la limite) ; une réussite la rend.
-      limiteurConnexion.echec(cle); if (!appareil) limiteurGlobal.echec('g');
       const c = await lireJson(req, 4096);
+      // Code de secours (format reconnu) : il échappe au verrou du compte et au plafond global, pas à celui de son adresse.
+      const secours = !appareil && typeof c?.code2fa === 'string' && /^[A-Za-z0-9-]{11}$/.test(c.code2fa.trim());
+      const nomAdmin = auth.nomUtilisateur?.() ?? '';
+      const visant = !appareil && !secours && (!auth.utilisateurRequis?.() ||
+        (typeof c?.utilisateur === 'string' && nomAdmin && c.utilisateur.trim().toLowerCase() === nomAdmin.toLowerCase()));
+      const libre = { ok: true };
+      const verrous = [
+        verrouConnexion.verifier(cle),
+        appareil || secours ? libre : limiteurGlobal.verifier('g'),
+        visant ? verrouCompte.verifier('compte') : libre,
+      ];
+      const bloque = verrous.find((v) => !v.ok);
+      if (bloque) {
+        noterConnexion('blocage', req, false, '', methode, repereConnu); alerter('blocage', req, methode); compterEchec();
+        const minutes = Math.max(1, Math.ceil(bloque.reessayerMs / 60_000));
+        const erreur = `Trop de tentatives. Réessayez dans ${minutes} min.` + (verrous[2] === bloque
+          ? ' Un appareil de confiance ou un code de secours reste accepté.' : '');
+        return repondreJson(res, 429, { erreur }, { 'Retry-After': Math.ceil(bloque.reessayerMs / 1000) });
+      }
+      // On réserve la tentative de la source AVANT le calcul coûteux (sinon un afflux simultané passerait la limite) ;
+      // une réussite la rend. Le compte et les codes de secours ne comptent que les échecs constatés.
+      const verrouillage = verrouConnexion.echec(cle); if (!appareil && !secours) limiteurGlobal.echec('g');
       const ok = await surCalcul(res, () => auth.verifier(c?.motDePasse, c?.code2fa, c?.utilisateur));
       if (ok === undefined || res.writableEnded) {
-        if (res.statusCode === 429) noterConnexion('blocage', req, false, '', methode);
+        if (res.statusCode === 429) {
+          noterConnexion('blocage', req, false, '', methode, repereConnu);
+          compterEchec();
+        }
         return;
       }
       if (ok) {
-        limiteurConnexion.reussite(cle);
+        verrouConnexion.reussite(cle);
         const nouvelle = auth.creerSession();
         const infos = auth.session({ headers: { cookie: auth.nomCookie + '=' + nouvelle.jeton } });
-        noterConnexion('connexion', req, true, '', methode); alerter('ok', ipComplete); journal('[admin] connexion réussie');
+        noterConnexion('connexion', req, true, '', methode, repere);
+        alerter('ok', req, methode);     // alerte de routine, selon Réglages > Notifications (inchangé)
+        // Appareil ou navigateur inconnu depuis 30 jours : alerte immédiate détaillée, active par défaut (thème Sécurité).
+        // Une panne du journal ne bloque jamais une connexion : appareil inconnu par prudence, l’alerte part quand même.
+        let nouvelAppareil = true;
+        try { nouvelAppareil = connexions ? connexions.memoriserAppareil(connexions.empreinteAppareil(repere)) : false; }
+        catch { /* base verrouillée, disque plein ou illisible */ }
+        if (nouvelAppareil) {
+          try { supervision?.alerterSecurite('connexion-nouvel-appareil', detailConnexion(decrireConnexion(req, { proxyFiable, autorises }), methode)); }
+          catch { /* l’alerte est une aide : elle ne bloque pas la connexion */ }
+        }
+        journal('[admin] connexion réussie');
         return repondreJson(res, 200, { ok: true, csrf: infos.csrf }, { 'Set-Cookie': [
           cookieSession(auth.nomCookie, nouvelle.jeton, { maxAgeS: nouvelle.maxAgeS, secure: cookieSecurise }),
           cookieAppareil(appareil ?? undefined),                          // posé ou prolongé à chaque connexion réussie
+          ...(repereConnu ? [] : [cookieRepere(repere)]),
         ] });
       }
-      noterConnexion('refus', req, false, '', methode); alerter('refus', ipComplete); journal('[admin] connexion refusée');
+      noterConnexion('refus', req, false, '', methode, repereConnu); alerter('refus', req, methode); compterEchec(); journal('[admin] connexion refusée');
+      // Un verrou qui démarre (adresse ou compte) est une tentative limitée : journal inaltérable et alerte de sécurité.
+      const verrouCompteDemarre = visant && verrouCompte.echec('compte').verrouille;
+      if (verrouillage.verrouille || verrouCompteDemarre) {
+        noterConnexion('blocage', req, false, verrouCompteDemarre ? 'Compte' : '', methode, repereConnu); alerter('blocage', req, methode);
+        journal(verrouCompteDemarre ? '[admin] compte protégé temporairement après des échecs répartis' : '[admin] adresse limitée après des échecs');
+      }
       await new Promise((r) => setTimeout(r, 400));        // ralentit les essais en rafale
       return repondreJson(res, 401, { erreur: 'Identifiants incorrects.' });          // même message quel que soit l'élément faux
     }
@@ -986,6 +1108,14 @@ export function creerApplication(opts = {}) {
         const { statut, ...resultat } = await supervision.bilanMaintenant(routeBilan[1]);
         return statut === 200 ? repondreJson(res, 200, resultat, { 'Cache-Control': 'no-store' }) : repondreErreur(res, statut);
       } catch (e) { return repondreErreur(res, e.statut === 400 || e.statut === 413 ? e.statut : 503); }
+    }
+
+    // Nombre de non lues, sans aucun contenu : il sert aussi l’écran verrouillé (issue #513).
+    if (chemin === '/admin/api/prive/notifications/non-lues') {
+      const cache = { 'Cache-Control': 'no-store' };
+      if (req.method !== 'GET') return repondreErreur(res, 405);
+      try { return repondreJson(res, 200, { nonLues: supervision.compterNonLues() }, cache); }
+      catch { return repondreErreur(res, 503); }
     }
 
     const actionCentre = /^\/admin\/api\/prive\/notifications\/centre(?:\/(lire|effacer))?$/.exec(chemin);
@@ -1523,18 +1653,38 @@ export function creerApplication(opts = {}) {
     }
     if (chemin === '/admin/api/prive/appareils-detectes' && req.method === 'GET')
       return repondreJson(res, 200, { appareils: annoncesLan.lire() }, { 'Cache-Control': 'no-store' });
+    if (chemin === '/admin/api/prive/securite/nouveautes' && req.method === 'GET') {
+      if (!sessionReelle || !connexions) return repondreErreur(res, 401);
+      // Un appareil sans repère (session ouverte avant cette version, cookies effacés) en reçoit un et voit les 7 derniers jours.
+      const repere = lireRepere(req), nouveau = repere ? '' : randomBytes(32).toString('hex');
+      try {
+        const vue = connexions.nouveautes(connexions.empreinteAppareil(repere || nouveau));
+        return repondreJson(res, 200, vue, { 'Cache-Control': 'private, no-store', ...(nouveau && { 'Set-Cookie': cookieRepere(nouveau) }) });
+      } catch { return repondreErreur(res, 503); }
+    }
+    if (chemin === '/admin/api/prive/securite/nouveautes/vu' && req.method === 'POST') {
+      if (!sessionReelle || !connexions) return repondreErreur(res, 401);
+      const repere = lireRepere(req);
+      let corps;
+      try { corps = await lireJson(req, 128); } catch { return repondreErreur(res, 400); }
+      if (!repere || !Number.isSafeInteger(corps?.id) || corps.id < 0) return repondreErreur(res, 400);
+      try { connexions.marquerVu(connexions.empreinteAppareil(repere), corps.id); }
+      catch { return repondreErreur(res, 503); }
+      return repondreJson(res, 200, { ok: true }, { 'Cache-Control': 'no-store' });
+    }
     if (chemin === '/admin/api/prive/journal-connexions') {
       if (req.method !== 'GET') return repondreErreur(res, 405);
       const jours = Number(parametres.get('jours') ?? 7), type = parametres.get('type') ?? '';
       const recherche = (parametres.get('q') ?? '').trim(), avant = Number(parametres.get('avant') ?? 0);
       const limite = Number(parametres.get('limite') ?? 50);
-      if (![1,7,30].includes(jours) || !['','connexion','refus','blocage','deconnexion','visite'].includes(type) ||
+      if (![1,7].includes(jours) || !(type === '' || EVENEMENTS_JOURNAL.includes(type)) ||
           recherche.length > 80 || !Number.isSafeInteger(avant) || avant < 0 ||
           !Number.isInteger(limite) || limite < 1 || limite > 50) return repondreErreur(res, 400);
       try {
         const atelier3d = modules.get('atelier3d')?.diagnosticMigrationMqtt?.();
         return repondreJson(res, 200, { ...connexions.lire({ jours, type, recherche, avant, limite }),
           sessionsOuvertes: auth.nombreSessions(), sessionDepuis: sessionReelle?.depuis ?? null,
+          compteProtegeJusqua: verrouCompte.jusqua('compte'),
           ...(atelier3d && { diagnostics: { atelier3d } }),
         }, { 'Cache-Control': 'private, no-store' });
       }
@@ -1559,7 +1709,8 @@ export function creerApplication(opts = {}) {
         if (ok === undefined || res.writableEnded) return;
         if (!ok) { limiteurConnexion.echec('m:' + ip); return repondreJson(res, 400, { erreur: 'Mot de passe incorrect.' }); }
         ecrire(true); journal('[admin] ⚠ Mot de passe DÉSACTIVÉ depuis ' + ipComplete);
-        notifieur.envoyer(`Serveur : le mot de passe de l’administration a été désactivé (poste local) depuis ${ipComplete}.`, { priorite: 'refus' });
+        const depuis = texteDetailConnexion(detailConnexion(decrireConnexion(req, { proxyFiable, autorises }), 'mot-de-passe'));
+        notifieur.envoyer(`Serveur : le mot de passe de l’administration a été désactivé (poste local)${depuis ? ' · ' + depuis : ''}.`, { priorite: 'refus' });
         return repondreJson(res, 200, { ok: true, sansAuth: true });
       }
       ecrire(false); journal('[admin] Mot de passe réactivé.');
@@ -1591,7 +1742,16 @@ export function creerApplication(opts = {}) {
       }, { 'Cache-Control': 'no-store' });
     }
     if (chemin === '/admin/api/disposition' && req.method === 'PUT') {
-      const r = stockage.ecrire(await lireJson(req, 256 * 1024));
+      // Réduire les alertes de sécurité est un événement de sécurité : il entre au journal et l’alerte part par
+      // les canaux ENCORE en vigueur, avant l’enregistrement, pour qu’un intrus ne coupe pas les alertes en silence.
+      const r = stockage.ecrire(await lireJson(req, 256 * 1024), { avantEcriture(avant, apres) {
+        const reductions = reductionsAlertesSecurite(avant.reglages, apres.reglages);
+        if (!reductions.length) return;
+        supervision?.alerterSecurite('alertes-reduites', reductions.join(','));
+        // Qui a agi : vraie session (compte) ou mode local sans mot de passe (méthode « local »).
+        noterConnexion('reglage', req, Boolean(sessionReelle), 'Alertes de sécurité réduites : ' + texteReductions(reductions), sessionReelle ? '' : 'local');
+        journal('[admin] alertes de sécurité réduites');
+      } });
       if (r.ok) { journal('[admin] disposition enregistrée (rev ' + r.disposition.rev + ')'); return repondreJson(res, 200, sansAppStore(r.disposition, sessionReelle)); }
       return repondreJson(res, r.conflit ? 409 : 400, { erreur: r.erreurs[0], details: r.erreurs.slice(0, 20) });
     }
@@ -1645,7 +1805,7 @@ export function creerApplication(opts = {}) {
             }
             return await module.servir(req, res, url, {
               sessionId: createHash('sha256').update(session.jeton).digest('hex'),
-              prolongerReception: module === modules.get('atelier3d') ? reception : undefined,
+              ...(module === modules.get('atelier3d') && { prolongerReception: reception, calendrierPortail }),
             });
           }
         }
@@ -1752,6 +1912,21 @@ export function creerApplication(opts = {}) {
     return s;
   }
   const admin = role === 'public' ? null : creer(true);
+  const publique = role === 'prive' ? null : creer(false);
+  const controlePrechauffage = env.PRECHAUFFAGE_WIDGETS === '1' ? new AbortController() : null;
+  if (controlePrechauffage) {
+    const ecoute = admin ?? publique;
+    ecoute.once('listening', () => setImmediate(() => {
+      const { signal } = controlePrechauffage;
+      if (signal.aborted || !ecoute.listening) return;
+      const disposition = stockage.lire();
+      void prechaufferWidgets({
+        publique: dispositionPublique(disposition), privee: admin ? disposition : null, privees, signal,
+        sources: { cacheWidget: (nom, arg) => role === 'public' && arg === 'synology' ? null : sources.cacheWidget?.(nom, arg) },
+      }).catch(() => journal('[widgets] Préchauffage interrompu.'));
+    }).unref());
+    ecoute.once('close', () => controlePrechauffage.abort());
+  }
   const arreterModules = () => Promise.all([...modules.values()].map(m => m.arreter?.()));
   if (admin) {
     const suivreReseau = env.DEV !== '1' && privees.reseauConfigure;
@@ -1800,6 +1975,7 @@ export function creerApplication(opts = {}) {
   // 3. caméra et modules s'arrêtent ; 4. les écoutes HTTP ferment en dernier.
   // Aucune écriture d'une source ne suit le retour de cette fonction.
   const fermer = async ({ ecoutes = [], attente = ATTENTE_COLLECTES } = {}) => {
+    controlePrechauffage?.abort();
     suspendreSources();
     const arretSupervision = Promise.resolve().then(() => supervision?.arreter?.())
       .catch(() => journal('[supervision] arrêt indisponible'));
@@ -1812,18 +1988,19 @@ export function creerApplication(opts = {}) {
     ]);
     await Promise.allSettled(ecoutes.filter(Boolean).map((serveur) => new Promise((resoudre) => serveur.close(() => resoudre()))));
   };
-  return { fermer, arreterModules, role, publique: role === 'prive' ? null : creer(false), admin, stockage, auth, supervision, arreterCamera: cameras?.arreter };
+  return { fermer, arreterModules, role, publique, admin, stockage, auth, supervision, arreterCamera: cameras?.arreter };
 }
 
 // Démarrage direct : `node server/index.js`
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const env = process.env;
+  let repriseMentionsTentee = false;
   const role = env.ROLE || 'tout';
   const volume = dossierDonneesConfigure(env);
   verifierRangementDemarrage(env, role, volume);
   if (role !== 'public') {
     const { reserverVolume } = charger('./stockage/verrou-volume.js');
-    const { auth: fichierCompte, maisonAlias, catalogueModules, fichiersReglages, fichiersPartages, atelierCompte } = cheminsDonnees(volume);
+    const { auth: fichierCompte, maisonAlias, catalogueModules, fichiersReglages, fichiersPartages, atelierCompte, disposition, sauvegardes, mentions, catalogueSources } = cheminsDonnees(volume);
     const compteAncien = existsSync(fichierCompte);
     const reprises = [
       { fichiers: [maisonAlias], module: './prive/sources/maison-alias.js', migrer: 'migrerAliasLumieres', nom: 'des alias Maison' },
@@ -1831,6 +2008,39 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       { fichiers: [fichiersReglages, fichiersPartages], module: './prive/fichiers-coffre.js', migrer: 'migrerFichiersDansCoffre', nom: 'de Fichiers' },
       { fichiers: [atelierCompte], module: './prive/coffre-compte-atelier3d.js', migrer: 'migrerCompteAtelier3d', nom: 'du compte Anycubic' },
     ].filter(({ fichiers }) => fichiers.some(fichier => existsSync(fichier)));
+    const { repriseDispositionNecessaire } = charger('./prive/disposition-coffre.js');
+    if (repriseDispositionNecessaire(volume, disposition, sauvegardes)) {
+      const exclusif = reserverVolume(volume, true);
+      try {
+        const { creerCoffre } = charger('./prive/coffre.js');
+        creerStockage({ dossierDonnees: volume, fichierDefaut: join(RACINE, 'data', 'disposition.defaut.json'),
+          coffre: creerCoffre({ dossier: volume, env, lectureStricte: true }) });
+      } finally { exclusif.close(); }
+    }
+    if (existsSync(catalogueSources)) {
+      try {
+        const exclusif = reserverVolume(volume, true);
+        try {
+          const { reprendreConnecteurs } = charger('./prive/coffre-connecteurs.js');
+          const { creerCoffre } = charger('./prive/coffre.js');
+          reprendreConnecteurs(volume, creerCoffre({ dossier: volume, env, lectureStricte: true }));
+        } finally { exclusif.close(); }
+      } catch {
+        console.error('[coffre] Reprise des définitions de connecteurs interrompue. Vérifiez le volume et le coffre.');
+      }
+    }
+    if (existsSync(mentions)) {
+      repriseMentionsTentee = true;
+      try {
+        const exclusif = reserverVolume(volume, true);
+        try {
+          const { creerCoffre } = charger('./prive/coffre.js');
+          creerMentions(volume, { coffre: creerCoffre({ dossier: volume, env, lectureStricte: true }), journal: message => console.error(message) });
+        } finally { exclusif.close(); }
+      } catch {
+        console.error('[coffre] Reprise des mentions légales indisponible. Le texte local reste en service.');
+      }
+    }
     if (compteAncien || reprises.length) {
       let exclusif;
       const signaler = nom => console.error(`[coffre] Reprise ${nom} interrompue. Vérifiez le volume et le coffre.`);
@@ -1851,7 +2061,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const verrou = reserverVolume(volume);
     process.once('exit', () => verrou.close());
   }
-  const app = creerApplication({ env });
+  const app = creerApplication({ env, reprendreMentions: !repriseMentionsTentee, reprendreConnecteurs: false });
   const hotePublic = env.HOTE_PUBLIC || (env.DEV ? '127.0.0.1' : '0.0.0.0'), hoteAdmin = env.HOTE_ADMIN || (env.DEV ? '127.0.0.1' : '0.0.0.0');
   const portPublic = Number(env.PORT_PUBLIC || 8080), portAdmin = Number(env.PORT_ADMIN || 8081);
   console.log(`Rôle : ${app.role}`);

@@ -2,6 +2,8 @@
 export const APPS_SOURCES = {
   airvpn: { label: 'AirVPN', icone: '/app/modules/airvpn/airvpn-logo.png', sessionReelle: true,
     chemins: ['M12 2l8 4v5c0 5-3 8-8 11-5-3-8-6-8-11V6z', 'm9 12 2 2 4-4'] },
+  notifications: { label: 'Notifications', sessionReelle: true,
+    chemins: ['M12 4a6 6 0 0 0-6 6v4l-2 3h16l-2-3v-4a6 6 0 0 0-6-6z', 'M10 20a2 2 0 0 0 4 0'] },
   meteo: { label: 'Météo', publique: true, chemins: ['M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10', 'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1'] },
   horloge: { label: 'Horloge', publique: true, chemins: ['M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20', 'M12 6v6l4 2'] },
   serveur: { label: 'Serveur', chemins: ['M4 3h16v18H4z', 'M8 7h8M8 11h8M8 17h.1'] },

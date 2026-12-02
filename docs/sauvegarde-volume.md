@@ -4,6 +4,16 @@ L’outil autonome `outils/sauvegarde-volume.mjs` fonctionne avec Node.js 22.16 
 
 Pour refaire une installation propre avec les accès déjà enregistrés dans le coffre, utilisez aussi [l’export portable chiffré](installation.md#réinstaller-depuis-un-export-du-coffre). Gardez une sauvegarde du volume pour reprendre l’état complet, notamment les sessions, historiques et bases SQLite. Le compte du portail et sa double authentification sont désormais chiffrés dans le coffre du volume. Sauvegardez séparément les montages externes et la racine Fichiers.
 
+La sauvegarde du volume couvre le coffre, la projection publique, sa clé météo locale et les copies `sauvegardes/disposition-*.json.enc`. Les copies historiques utilisent la clé du coffre d’origine. Conservez son montage si cette clé est externe. L’export portable comprend la disposition courante et la réinstallation crée sa propre clé météo locale.
+
+La sauvegarde du volume inclut la copie publiée des mentions légales et le coffre qui conserve leur texte pour un transfert.
+
+La sauvegarde inclut les définitions de connecteurs dans le coffre et les fichiers encore présents sous `catalogue/`. Les autorisations de destination définies dans l’environnement sont à conserver avec la configuration du conteneur.
+
+Les photos des fiches de filament restent dans le répertoire privé de l’Atelier 3D et sont couvertes par la sauvegarde du volume. Les réglages de ces fiches entrent dans l’export portable du coffre.
+
+La sauvegarde du volume contient le matériel client MQTT de l’Atelier 3D conservé dans le coffre, ou ses fichiers historiques à l’intérieur du volume. Si le matériel est monté séparément, sauvegardez ce montage avec la configuration qui le désigne. L’export portable v2 transporte le matériel déjà dans le coffre vers une installation compatible.
+
 ## Préparer la copie
 
 1. Arrêter les instances qui utilisent le volume, y compris les outils d’import. Le contrôle des modifications pendant la copie complète cet arrêt. Il ne rend pas cohérentes des écritures simultanées dans plusieurs fichiers.

@@ -6,9 +6,11 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { creerApplication } from './serveur-fixture.mjs';
+import { exigerNavigateur } from '../outils/navigateur.mjs';
+// Sans navigateur, la recette échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77).
+const { playwright: PLAYWRIGHT } = await exigerNavigateur('Vigilance Météo', { playwright: true });
 
-if (!process.env.PLAYWRIGHT_MODULE) throw new Error('Indiquer PLAYWRIGHT_MODULE vers Playwright installé hors du dépôt.');
-const { chromium, expect } = await import(process.env.PLAYWRIGHT_MODULE);
+const { chromium, expect } = PLAYWRIGHT;
 const dossier = await mkdtemp(join(tmpdir(), 'iportail-meteo-widget-'));
 const brut = JSON.parse(await readFile(new URL('./exemples/catalogue.json', import.meta.url), 'utf8'));
 const alerte = { code: 1, niveau: 'jaune', phenomene: 'Vent' };
@@ -17,7 +19,7 @@ const mesures = { ville: 'Paris', temperature: 18, code: 2, jour: true, min: 12,
   jours: Array.from({ length: 5 }, (_, i) => ({ date: new Date(Date.now() + i * 86400000).toISOString().slice(0, 10),
     code: 2, min: 12 + i, max: 21 + i })), vigilance: [alerte], vigilanceLieu: 'Paris' };
 brut.widgets = Object.fromEntries([
-  ['meteo-petit', { variante: 'actuel' }],
+  ['meteo-petit', { variante: 'actuelle' }],
   ['meteo-moyen', { variante: 'heures' }],
   ['meteo-grand', { variante: 'jours' }],
 ].map(([id, config]) => [id, { type: 'meteo', label: 'Météo · Paris', config: { ville: 'Paris', lat: 48.8566, lon: 2.3522, ...config } }]));

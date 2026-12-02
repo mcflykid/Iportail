@@ -10,8 +10,23 @@ const ACTIONS = new Map([
 ]);
 export const ACTIONS_REGLAGE_ACE = new Set(['secher', 'arreter-sechage', 'activer-relais', 'desactiver-relais', 'modifier-bobine']);
 export const ACTIONS_FILAMENT = new Set(['charger', 'decharger']);
+// Consignes bornées : une cible par commande, la famille de la cible doit correspondre à l’action.
+export const CIBLES_CONSIGNE = {
+  chauffer: { buse: 320, plateau: 120 }, ventiler: { piece: 100, auxiliaire: 100, caisson: 100 },
+  // Éclairage : 0 éteint, 1 allumé ; le canal est fixé côté lecteur, jamais choisi par le navigateur.
+  eclairer: { lumiere: 1 },
+  // Mode de vitesse : code court ; le lecteur n’admet que les modes annoncés par le projet en cours.
+  'regler-vitesse': { mode: 99 },
+};
+export const ACTIONS_CONSIGNE = new Set(Object.keys(CIBLES_CONSIGNE));
 export const LANCEMENTS = new Set(['lancer', 'lancer-interne', 'lancer-usb', 'reimprimer', 'lancer-file-attente']);
 export const emplacementAdmis = valeur => Number.isInteger(valeur) && valeur >= 1 && valeur <= 4;
+export function consigneAdmise(action, consigne) {
+  const cibles = Object.hasOwn(CIBLES_CONSIGNE, action) ? CIBLES_CONSIGNE[action] : null;
+  return Boolean(cibles && consigne && typeof consigne === 'object' && Object.keys(consigne).length === 2 &&
+    typeof consigne.cible === 'string' && Object.hasOwn(cibles, consigne.cible) &&
+    Number.isSafeInteger(consigne.valeur) && consigne.valeur >= 0 && consigne.valeur <= cibles[consigne.cible]);
+}
 export function choixBobineAdmis(choix) {
   return choix && Object.keys(choix).length === 2 && emplacementAdmis(choix.emplacement) &&
     typeof choix.profil === 'string' && Object.hasOwn(PROFILS_ACE, choix.profil);
@@ -21,7 +36,7 @@ export const SAISIES = new Map([
   ['charger', 'CHARGER'], ['decharger', 'DÉCHARGER'],
   ['modifier-bobine', 'CONFIGURER'],
   ['activer-relais', 'ACTIVER'], ['desactiver-relais', 'DÉSACTIVER'],
-  ['secher', 'SÉCHER'], ['arreter-sechage', 'ARRÊTER LE SÉCHAGE'],
+  ['secher', 'SÉCHER'], ['arreter-sechage', 'ARRÊTER LE SÉCHAGE'], ['chauffer', 'CHAUFFER'], ['ventiler', 'VENTILER'], ['eclairer', 'ÉCLAIRER'], ['regler-vitesse', 'VITESSE'],
 ]);
 const VIE_CONFIRMATION_MS = 60_000;
 const ETAT_MAX_AGE_MS = 15_000;
@@ -34,6 +49,7 @@ function refuser(code) {
 
 export class ControleCommandes {
   #tickets = new Map();
+  #generation = 0;
   #enCours = new Set();
   #derniersEnvois = new Map();
   #prevolEnCours = false;
@@ -44,6 +60,12 @@ export class ControleCommandes {
     this.lireEtat = lireEtat;
     this.noter = noter;
     this.transmettre = transmettre;
+  }
+
+  invalider() {
+    this.#generation++;
+    this.#tickets.clear();
+    this.#derniersEnvois.clear();
   }
 
   verifierAcces(session) {
@@ -72,14 +94,20 @@ export class ControleCommandes {
 
   async preparer(action, session, reference) {
     this.verifierAcces(session);
+    const generation = this.#generation;
     const reglageAce = ACTIONS_REGLAGE_ACE.has(action);
     const filament = ACTIONS_FILAMENT.has(action);
+    const chauffe = ACTIONS_CONSIGNE.has(action);
     const lancement = LANCEMENTS.has(action);
-    if (!ACTIONS.has(action) && !lancement && !reglageAce && !filament) refuser('action_inconnue');
+    if (!ACTIONS.has(action) && !lancement && !reglageAce && !filament && !chauffe) refuser('action_inconnue');
     let etat;
-    if (lancement || reglageAce || filament) {
+    if (lancement || reglageAce || filament || chauffe) {
       if (lancement && (typeof reference !== 'string' || !REFERENCE.test(reference))) {
         refuser('confirmation_invalide');
+      }
+      if (chauffe) {
+        if (!consigneAdmise(action, reference)) refuser('confirmation_invalide');
+        reference = { cible: reference.cible, valeur: reference.valeur };
       }
       if ((action === 'charger' && !emplacementAdmis(reference)) ||
           (action === 'decharger' && reference !== undefined)) refuser('confirmation_invalide');
@@ -95,9 +123,11 @@ export class ControleCommandes {
           || typeof etat.imprimante !== 'string' || !REFERENCE.test(etat.imprimante)) {
         refuser('etat_incompatible');
       }
+      if (chauffe && etat.etat !== 'valide') refuser('etat_incompatible');
     } else {
       etat = await this.etatPour(action);
     }
+    if (generation !== this.#generation) refuser('confirmation_invalide');
     const { imprimante, tache, preuve, fichier, bobines, modele, temperature, duree, emplacement, matiere, couleurs } = etat;
     const creeA = this.horloge();
     this.nettoyer(creeA);
@@ -119,6 +149,7 @@ export class ControleCommandes {
     if (!choix || choix.session !== session) refuser('confirmation_invalide');
     this.#tickets.delete(cle);
 
+    const generation = this.#generation;
     const { action, imprimante, tache } = choix;
     if (saisie !== SAISIES.get(action)) refuser('confirmation_invalide');
     if (this.#enCours.has(imprimante)) refuser('commande_en_cours');
@@ -129,6 +160,7 @@ export class ControleCommandes {
         const etat = await this.etatPour(action);
         if (etat.imprimante !== imprimante || etat.tache !== tache) refuser('tache_modifiee');
       }
+      if (generation !== this.#generation) refuser('confirmation_invalide');
       const evenement = { id: randomUUID(), action, date: this.horloge() };
       await this.noter({ ...evenement, resultat: 'en_cours' }).catch(() => refuser('journal_indisponible'));
       const terminer = resultat => this.noter({ ...evenement, resultat }).then(() => resultat, () => 'incertaine');
@@ -137,7 +169,12 @@ export class ControleCommandes {
         const relu = await this.etatPour(action).catch(() => null);
         if (relu?.imprimante !== imprimante || relu.tache !== tache) return await terminer('rejetee');
       }
-      if (this.horloge() >= expireA) return await terminer('rejetee');
+      if (ACTIONS_CONSIGNE.has(action)) {
+        const relu = await this.lireEtat(action, choix.reference).catch(() => null);
+        if (relu?.etat !== 'valide' || relu.preuve !== choix.preuve ||
+            relu.imprimante !== imprimante || relu.tache !== tache) return await terminer('rejetee');
+      }
+      if (generation !== this.#generation || this.horloge() >= expireA) return await terminer('rejetee');
       this.#derniersEnvois.set(imprimante, this.horloge());
       let resultat = 'incertaine';
       let retraitIncomplet = false;
@@ -146,6 +183,11 @@ export class ControleCommandes {
         if (ACTIONS.has(action)) ordre.tache = tache;
         else ordre.preuve = choix.preuve;
         if (LANCEMENTS.has(action)) ordre.reference = choix.reference;
+        if (ACTIONS_CONSIGNE.has(action)) {
+          ordre.cible = choix.reference.cible;
+          ordre.valeur = choix.reference.valeur;
+          ordre.tache = tache;
+        }
         if (ACTIONS_FILAMENT.has(action) || action === 'modifier-bobine') ordre.choix = choix.reference ?? null;
         const reponse = await this.transmettre(ordre);
         retraitIncomplet = action === 'lancer-file-attente' && reponse === 'acceptee_retrait_incomplet';

@@ -6,7 +6,9 @@ import { execFile } from 'node:child_process';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { trouverChromium } from '../../../outils/banc/chromium.mjs';
+import { exigerNavigateur } from '../../../outils/navigateur.mjs';
+// Sans navigateur, la recette échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77).
+const { chromium: CHROMIUM } = await exigerNavigateur('Freebox (module)', { chromium: true });
 
 const executer = promisify(execFile);
 
@@ -25,8 +27,7 @@ async function trouverShellHeadless() {
   }
   return null;
 }
-const chrome = process.env.CHROMIUM_BIN || await trouverChromium() || await trouverShellHeadless();
-assert.ok(chrome, 'Chromium est requis pour le rendu Freebox');
+const chrome = CHROMIUM;
 const resume = {
   // Forme réellement servie par lireCarteFreebox : l’état de la ligne est un champ à part, pas une mesure.
   demo: false, nom: 'Freebox Delta', etatConnexion: 'En ligne', mesures: [

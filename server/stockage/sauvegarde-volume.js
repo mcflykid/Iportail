@@ -15,7 +15,7 @@ export const IMAGE = /^sha256:[a-f0-9]{64}$/;
 const MAGIE_SQLITE = Buffer.from('SQLite format 3\0');
 const MARGE = 1024 ** 2;
 // Deux fichiers Fichiers de 4 Mio sont encodés dans le coffre, puis chiffrés et encodés ensemble.
-const LIMITE_COFFRE_SAUVEGARDE = 20 * 1024 ** 2;
+const LIMITE_COFFRE_SAUVEGARDE = 24 * 1024 ** 2;
 const present = chemin => lstat(chemin).catch(e => { if (e.code !== 'ENOENT') throw e; });
 const identique = (a, b) => ['dev', 'ino', 'size', 'mtimeMs', 'ctimeMs'].every(cle => a[cle] === b[cle]);
 const cheminValide = nom => typeof nom === 'string' && Buffer.byteLength(nom) <= 512 &&

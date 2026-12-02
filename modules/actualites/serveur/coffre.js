@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, createHmac, randomBytes } from 'node:crypto';
-import { CLE_ABONNEMENTS, lireAbonnements } from '../../../server/prive/actualites-coffre.js';
+import { CLE_ABONNEMENTS, encoderAbonnements, lireAbonnements, releverAbonnements } from '../../../server/prive/actualites-coffre.js';
 import { cheminsDonnees } from '../../../server/chemins-donnees.js';
 import { synchroniserDossier } from '../../../server/stockage/reprise-coffre.js';
 
@@ -7,7 +7,6 @@ const CLE_INDEX = 'ACTUALITES_INDEX_KEY';
 const PREFIXE = 'iportail-abonnement-v1:';
 const CONFIGURATION = 'SELECT empreinte, assainie FROM configuration_coffre WHERE id = 1';
 const configurationIndisponible = () => new Error('Configuration Actualités indisponible.');
-const encoder = etat => Buffer.from(JSON.stringify(etat)).toString('base64');
 
 export function creerCoffreActualites(coffre, dossier, horloge) {
   const fichierCoffre = cheminsDonnees(dossier).coffre;
@@ -65,13 +64,10 @@ export function creerCoffreActualites(coffre, dossier, horloge) {
     } catch { throw configurationIndisponible(); }
   }
   function relever(db, vues, nouvelles) {
-    const flux = db.prepare('SELECT id, url, titre, categorie, visible, suspendu, position FROM flux WHERE supprime IS NULL ORDER BY id')
-      .all().map(f => ({ ...f, url: adresse(f.url, nouvelles) }));
-    const categories = db.prepare('SELECT nom, masquee FROM categories WHERE nom IN (SELECT categorie FROM flux WHERE supprime IS NULL) ORDER BY nom').all();
-    return { v: 1, flux, categories, vues };
+    return releverAbonnements(db, vues, url => adresse(url, nouvelles));
   }
   function ecrire(etat, verifier = false) {
-    const valeur = encoder(etat);
+    const valeur = encoderAbonnements(etat);
     if (coffre.lire(CLE_ABONNEMENTS) !== valeur) coffre.ecrire(CLE_ABONNEMENTS, valeur);
     if (verifier && coffre.relireValeur(CLE_ABONNEMENTS) !== valeur) throw configurationIndisponible();
     synchroniserDossier(fichierCoffre);
@@ -114,7 +110,7 @@ export function creerCoffreActualites(coffre, dossier, horloge) {
         if (!meta) {
           const ancien = relever(db, db.prepare('SELECT * FROM vues ORDER BY rowid').all());
           const utilise = ancien.flux.length || ancien.vues.length || ancien.categories.length;
-          if (utilise && valeur !== undefined && encoder(ancien) !== valeur) throw configurationIndisponible();
+          if (utilise && valeur !== undefined && encoderAbonnements(ancien) !== valeur) throw configurationIndisponible();
           const remplace = utilise ? ecrire(ancien, true) : valeur;
           const lignes = db.prepare('SELECT id, url, destination FROM flux').all();
           const convertir = db.prepare('UPDATE flux SET url = ?, destination = ? WHERE id = ?');

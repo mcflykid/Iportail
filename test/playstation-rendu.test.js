@@ -6,9 +6,10 @@ import { tmpdir } from 'node:os';
 import { randomBytes } from 'node:crypto';
 import { setTimeout as pause } from 'node:timers/promises';
 import { creerApplication } from './serveur-fixture.mjs';
-import { ouvrirChromium, trouverChromium } from '../outils/banc/chromium.mjs';
+import { ouvrirChromium } from '../outils/banc/chromium.mjs';
+import { chromiumPourTests } from '../outils/navigateur.mjs';
 
-const chromium = await trouverChromium();
+const chromium = await chromiumPourTests();
 const v = (paires) => paires.map(([libelle, valeur]) => ({ libelle, valeur }));
 const SCENARIOS = {
   complet: { statut: 200, corps: { demo: false, pseudo: 'PortailDemo', valeurs: v([['Niveau', 309], ['Progression', 64], ['Statut', 'En jeu'],

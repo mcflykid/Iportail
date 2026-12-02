@@ -1,11 +1,56 @@
 import { el } from '/app/dom.js';
 import { estCompact } from '/app/seuils.js';
 
-export function groupe(titre, lignes, pied, { panneau = false } = {}) {
+export function groupe(titre, lignes, pied, { panneau = false, nomChoix = titre } = {}) {
   const description = typeof pied === 'string' && pied ? el('p', { classe: 'ios-pied', texte: pied }) : pied || null;
-  return el('section', { classe: 'ios-groupe' + (panneau ? ' bloc' : '') },
-    titre ? el('h3', { classe: 'ios-titre-groupe', texte: titre }) : null,
-    el('div', { classe: 'ios-liste' }, lignes), description);
+  // Options à coche (#538) : toujours dans un radiogroup nommé. Si toute la liste est faite d’options, c’est la liste elle-même ;
+  // si elle mêle options et autres lignes (une action « Nouvelle catégorie… », un interrupteur…), chaque suite d’options
+  // consécutives est enveloppée dans son propre radiogroup et les autres lignes restent dehors (#563).
+  const elements = [lignes].flat().filter(Boolean);
+  const estOption = (l) => l.getAttribute?.('role') === 'radio';
+  const toutes = elements.length > 0 && elements.every(estOption);
+  const nom = nomChoix || null;
+  if (toutes) {
+    const liste = el('div', { classe: 'ios-liste', role: 'radiogroup', 'aria-label': nom }, elements);
+    clavierChoix(liste, elements);
+    return section(liste);
+  }
+  const enfants = [];
+  for (const l of elements) {
+    const precedent = enfants.at(-1);
+    if (!estOption(l)) enfants.push(l);
+    else if (precedent?.classList?.contains('ios-choix-options')) precedent.append(l);
+    else enfants.push(el('div', { classe: 'ios-choix-options', role: 'radiogroup', 'aria-label': nom }, l));
+  }
+  for (const g of enfants) if (g.classList?.contains('ios-choix-options')) clavierChoix(g, [...g.children]);
+  return section(el('div', { classe: 'ios-liste' }, enfants));
+  function section(liste) {
+    return el('section', { classe: 'ios-groupe' + (panneau ? ' bloc' : '') },
+      titre ? el('h3', { classe: 'ios-titre-groupe', texte: titre }) : null, liste, description);
+  }
+}
+
+// Groupe d’options au clavier (motif « radio group ») : un seul arrêt de tabulation (l’option choisie),
+// flèches haut/bas (ou gauche/droite) pour passer à l’option voisine en bouclant, Début/Fin pour la première ou la dernière.
+// Comme pour un bouton radio natif, aller sur une option la choisit. Le choix redessine souvent le panneau :
+// le focus est alors rendu à la même option de la liste reconstruite (même nom de groupe, même rang).
+function clavierChoix(liste, options) {
+  const active = options.findIndex((o) => o.getAttribute('aria-checked') === 'true');
+  // Les lignes sont des <button>, déjà focalisables : l’option active garde son ordre naturel, les autres sortent de la tabulation.
+  options.forEach((o, i) => { if (i === Math.max(active, 0)) o.removeAttribute('tabindex'); else o.setAttribute('tabindex', '-1'); });
+  liste.addEventListener('keydown', (e) => {
+    const i = options.indexOf(e.target.closest?.('[role="radio"]'));
+    if (i < 0 || e.altKey || e.ctrlKey || e.metaKey) return;
+    const n = options.length;
+    const cible = { ArrowDown: i + 1, ArrowRight: i + 1, ArrowUp: i - 1, ArrowLeft: i - 1, Home: 0, End: n - 1 }[e.key];
+    if (cible === undefined) return;
+    e.preventDefault();
+    const rang = (cible + n) % n, nom = liste.getAttribute('aria-label'), racine = liste.getRootNode();
+    options[rang].click();
+    const suite = options[rang].isConnected ? options[rang]
+      : nom && racine.querySelectorAll?.(`[role="radiogroup"][aria-label="${CSS.escape(nom)}"] [role="radio"]`)[rang];
+    suite?.focus({ preventScroll: true });
+  });
 }
 
 export function rangee({
@@ -20,6 +65,8 @@ export function rangee({
     type: onclick || desactive ? 'button' : null, disabled: desactive === true, classe: 'ios-ligne' + (icone ? ' avec-icone' : '') + (rouge ? ' rouge' : '')
       + (accent ? ' accent' : '') + (choisie ? ' choisie' : '') + (classe ? ' ' + classe : ''),
     onclick, 'data-destination': destination, 'aria-current': destination && choisie ? 'page' : null,
+    // Ligne à coche : une option, annoncée « sélectionnée » ou non (la coche dessinée reste décorative), #538.
+    role: typeof coche === 'boolean' ? 'radio' : null, 'aria-checked': typeof coche === 'boolean' ? String(coche) : null,
   }, icone, avant, el('span', { classe: 'ios-texte', ...actionTitre },
     el('span', { classe: 'ios-titre', texte: titre }), sousTitre ? el('span', { classe: 'ios-sous', texte: sousTitre }) : null),
   valeur != null ? el('span', { classe: 'ios-valeur', texte: valeur }) : null, controle,

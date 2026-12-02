@@ -8,9 +8,10 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setTimeout as pause } from 'node:timers/promises';
 import { creerApplication } from './serveur-fixture.mjs';
-import { ouvrirChromium, trouverChromium } from '../outils/banc/chromium.mjs';
+import { ouvrirChromium } from '../outils/banc/chromium.mjs';
+import { chromiumPourTests } from '../outils/navigateur.mjs';
 
-const chromium = await trouverChromium();
+const chromium = await chromiumPourTests();
 // Météo garde son ciel plein écran sans barre ; Atelier 3D suit sa propre passe (iportail-29).
 const APPS = (process.env.BARRE_APPS?.split(',')) ?? ['horloge', 'calendrier', 'fichiers', 'maison', 'actualites', 'serveur', 'synology', 'freebox', 'xbox', 'playstation', 'appstore'];
 
@@ -37,10 +38,21 @@ test('chaque app porte la barre d’app commune', { skip: !chromium }, async (t)
   const { appeler, evaluer } = navigateur;
   const session = app.auth.creerSession();
   await appeler('Network.setCookie', { name: app.auth.nomCookie, value: session.jeton, url: origine, httpOnly: true });
+  // Attentes de conditions, jamais de délais fixes : sous charge (suite en parallèle), la reprise de session et
+  // l’ouverture animée des fenêtres peuvent être lentes. La limite (15 s) n’est qu’un plafond.
   const attendre = async (expression, quoi) => {
-    for (let i = 0; i < 150; i++) { if (await evaluer(expression)) return; await pause(40); }
+    for (let i = 0; i < 300; i++) { if (await evaluer(expression)) return; await pause(50); }
     assert.fail('absent : ' + quoi);
   };
+  // Fenêtre stable avant la mesure : polices chargées et animations d’ouverture finies (boucles infinies exclues, 5 s au plus).
+  const stabiliser = () => evaluer(`(async () => {
+    const d = [...document.querySelectorAll('dialog[open]')].find((n) => n.querySelector('.barre-fenetre'));
+    const finies = Promise.all([document.fonts.ready, ...(d?.getAnimations({ subtree: true }) ?? [])
+      .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))]);
+    await Promise.race([finies, new Promise((r) => setTimeout(r, 5000))]);
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    return true;
+  })()`);
   // Quatrième cas : mode Fenêtres du bureau, fenêtre réduite à sa largeur minimale (320 px).
   // Le thème est imposé (et non celui du poste) : tous les formats en clair, le bureau aussi en sombre.
   for (const [width, height, etroite = false, theme = 'light'] of [[1440, 900], [820, 1180], [390, 844], [320, 700], [1440, 900, true], [1440, 900, false, 'dark']]) {
@@ -58,7 +70,9 @@ test('chaque app porte la barre d’app commune', { skip: !chromium }, async (t)
       await attendre("document.readyState === 'complete' && document.body?.classList.contains('pret') && document.body.classList.contains('session-ouverte')", 'portail prêt');
       await evaluer(`dispatchEvent(new CustomEvent('ouvrir-app-systeme', { detail: { id: ${JSON.stringify(id)} } }))`);
       await attendre("!!document.querySelector('dialog[open] .barre-fenetre')", `barre de ${id} (${width}×${height})`);
-      await pause(400);
+      // La transition depuis l’icône anime la racine du document, hors du dialogue.
+      await attendre("!document.documentElement.classList.contains('transition-app')", `fin de la transition de ${id} (${width}×${height})`);
+      await stabiliser();
       const m = await evaluer(`(() => {
         const d = [...document.querySelectorAll('dialog[open]')].find((n) => n.querySelector('.barre-fenetre'));
         const b = d.querySelector('.barre-fenetre'), r = b.getBoundingClientRect(), sb = getComputedStyle(b);

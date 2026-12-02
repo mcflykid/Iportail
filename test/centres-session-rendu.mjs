@@ -5,8 +5,11 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { creerApplication } from '../server/index.js';
+import { exigerNavigateur } from '../outils/navigateur.mjs';
+// Sans navigateur, la recette échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77).
+const { playwright: PLAYWRIGHT } = await exigerNavigateur('Centres de session', { playwright: true });
 
-const { chromium, webkit } = await import(process.env.PLAYWRIGHT_MODULE);
+const { chromium, webkit } = PLAYWRIGHT;
 const dossierDonnees = await mkdtemp(join(tmpdir(), 'iportail-centres-'));
 let code;
 const application = creerApplication({
@@ -62,6 +65,7 @@ try {
       } finally { relacher(); }
       await page.waitForLoadState('networkidle');
       assert.equal(await page.locator('#bouton-centre-controle').count(), 0);
+      assert.equal(await page.locator('#bouton-notifications').count(), 0);
       assert.equal(requetesNotif.length, 0);
 
       await page.reload();
@@ -75,7 +79,16 @@ try {
           await controle.focus();
           assert.ok(await controle.evaluate(bouton => bouton === document.activeElement));
           await controle.click();
-          await page.locator('#centre-controle[open] [data-tuile="notifications"]').click();
+          await page.locator('#centre-controle[open]').waitFor();
+          assert.equal(await page.locator('#centre-controle [data-tuile="notifications"]').count(), 0, 'plus de tuile Notifications');
+          await page.keyboard.press('Escape');
+          await page.locator('#centre-controle').waitFor({ state: 'detached' });
+          // Accès de remplacement : bouton date et heure, puis touche N depuis l'accueil.
+          await page.locator('#bouton-notifications').click();
+          await notifications.waitFor();
+          await page.keyboard.press('Escape');
+          await notifications.waitFor({ state: 'hidden' });
+          await page.locator('body').press('n');
           await notifications.waitFor();
           await page.keyboard.press('Escape');
           await notifications.waitFor({ state: 'hidden' });

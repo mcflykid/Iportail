@@ -66,7 +66,10 @@ test('alertes de connexion : seulement si activées dans Réglages > Notificatio
     assert.equal((await json('installer', { code, utilisateur: 'proprietaire', motDePasse: 'un-mot-de-passe-de-test-solide' })).status, 200);
     await json('connexion', { utilisateur: 'proprietaire', motDePasse: 'faux-faux-faux-faux' });
     const ok1 = await json('connexion', { utilisateur: 'proprietaire', motDePasse: 'un-mot-de-passe-de-test-solide' });
-    assert.equal(envoyes.length, 0, 'bascules désactivées : aucune alerte');
+    // Bascules désactivées : pas d’alerte de routine. Seule part l’alerte « nouvel appareil », active par défaut
+    // (exigence du propriétaire, 2 décembre 2026), sans adresse ni mot de passe.
+    assert.equal(envoyes.length, 1);
+    assert.match(envoyes[0], /nouvel appareil/);
     const cookie = ok1.headers.get('set-cookie').split(';')[0], csrf = (await ok1.json()).csrf;
     const d = await (await fetch(base + '/admin/api/disposition', { headers: { cookie } })).json();
     d.reglages.notifications = { connexion: true, echecs: true };
@@ -74,8 +77,8 @@ test('alertes de connexion : seulement si activées dans Réglages > Notificatio
     assert.equal(put.status, 200);
     assert.deepEqual((await put.json()).reglages.notifications, { connexion: true, echecs: true });
     await json('connexion', { utilisateur: 'proprietaire', motDePasse: 'faux-faux-faux-faux' }); await json('connexion', { utilisateur: 'proprietaire', motDePasse: 'un-mot-de-passe-de-test-solide' });
-    assert.equal(envoyes.length, 2);
-    assert.match(envoyes[0], /Connexion refusée/); assert.match(envoyes[1], /Connexion réussie/);
+    assert.equal(envoyes.length, 3, 'l’alerte « nouvel appareil » répétée dans la minute ne repart pas');
+    assert.match(envoyes[1], /Connexion refusée/); assert.match(envoyes[2], /Connexion réussie/);
     assert.ok(envoyes.every((t) => !t.includes('un-mot-de-passe')), 'aucun mot de passe dans une alerte');
   } finally { app.publique.close(); app.admin.close(); app.publique.closeAllConnections(); app.admin.closeAllConnections(); rmSync(dossier, { recursive: true, force: true }); }
 });

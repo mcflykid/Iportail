@@ -68,6 +68,8 @@ test('l’activation crée l’archive liée au marqueur et permet de redémarre
   disposition.rev = 35;
   const ancienFichier = join(volume, 'disposition.json');
   writeFileSync(ancienFichier, JSON.stringify(disposition), { mode: 0o600 });
+  // La migration déplace la disposition historique : garder ses octets pour vérifier l'archive d'avant v1.
+  const contenuAncien = readFileSync(ancienFichier);
 
   const premiere = lancer(outil, env);
   assert.equal(premiere.status, 0, premiere.stderr);
@@ -117,7 +119,7 @@ test('l’activation crée l’archive liée au marqueur et permet de redémarre
   const retour = join(parent, 'retour');
   await restaurerVolume({ volume: retour, archive: ancienneArchive, cle, image });
   assert.equal(existsSync(join(retour, 'stockage.json')), false);
-  assert.deepEqual(readFileSync(join(retour, 'disposition.json')), readFileSync(ancienFichier));
+  assert.deepEqual(readFileSync(join(retour, 'disposition.json')), contenuAncien);
 });
 
 test('les modes inconnus, les paramètres manquants et un écrivain bloquent la préparation', t => {

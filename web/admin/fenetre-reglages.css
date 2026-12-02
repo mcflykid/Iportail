@@ -562,8 +562,8 @@ body #reglages.fenetre-placee:not(.fenetre-plein-ecran)[open] {
 
 .ios-icones-styles {
   grid-auto-flow: row;
-  grid-template-columns: repeat(auto-fit, minmax(82px, 1fr));
-  margin: 0; padding: 20px; gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(64px, 1fr));   /* les cinq styles sur une ligne, même en une colonne */
+  margin: 0; padding: 14px 16px; gap: 8px;
 }
 .ios-icones-styles .ios-choix-visuel { min-width: 0; font-size: calc(12px * var(--echelle-texte, 1)); }
 .ios-icones-miniature {
@@ -984,6 +984,8 @@ body .ios-fenetre .ios-liste-col .ios-groupe { margin-bottom: 6px; }
 .journal-derniere { margin: 0; padding: 5px 12px; overflow-wrap: anywhere; }
 .journal-filtres, .journal-recherche { display: flex; flex-wrap: wrap; align-items: end; gap: 6px; min-width: 0; }
 .journal-filtres label { display: grid; gap: 3px; flex: 1 1 8rem; min-width: 0; }
+/* Un libellé d’événement long ne doit pas élargir le menu au-delà de sa colonne (téléphone). */
+.journal-filtres select { width: 100%; min-width: 0; text-overflow: ellipsis; }
 .journal-recherche { flex: 2 1 14rem; flex-wrap: nowrap; }
 .journal-recherche input { flex: 1 1 auto; min-width: 0; appearance: none; }
 .journal-filtres :is(input, select) { height: max(44px, var(--cible-tactile, 44px), 2.4em); }
@@ -1011,6 +1013,10 @@ body .ios-fenetre .ios-liste-col .ios-groupe { margin-bottom: 6px; }
 .journal-pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
 .journal-pagination span { color: var(--reg-secondaire); }
 .journal-reessayer { justify-self: start; }
+/* Alerte d’intégrité du journal, en tête de Surveillance : le titre porte le sens, la pastille le confirme. */
+.journal-alerte .ios-titre { color: var(--erreur); font-weight: 600; }
+.journal-alerte:has([data-etat='attention']) .ios-titre, .ios-fenetre .ios-etat[data-etat='attention'] { color: var(--attention); }
+.journal-alerte .ios-sous { white-space: normal; overflow-wrap: anywhere; }
 .journal-fiche {
   width: min(30rem, calc(100% - 24px)); max-height: calc(100dvh - 24px);
   padding: 12px; overflow: auto; overscroll-behavior: contain; box-sizing: border-box;
@@ -1119,11 +1125,13 @@ span.cat-bouton { display: inline-flex; align-items: center; }
    se répartissent sur deux colonnes (comme le pilote Synology), dans une enveloppe de hauteur automatique.
    L’en-tête reste au-dessus, sur toute la largeur. */
 .ios-fenetre .ios-detail-col { container: detail / inline-size; }
+.ios-fenetre .ios-colonnes > .ios-groupe { break-inside: avoid; margin-block-end: 22px; }
 @container detail (min-width: 760px) {
   .ios-fenetre .ios-detail-contenu.colonnes { max-width: none; }
   .ios-fenetre .ios-detail-contenu.colonnes > .ios-colonnes { columns: 2; column-gap: 24px; }
+  /* L’espace reste en bas du groupe : WebKit pouvait reporter sa marge au début de la colonne suivante. */
+  .ios-fenetre .ios-colonnes > .ios-groupe { margin-block-end: 0; padding-block-end: 22px; }
 }
-.ios-fenetre .ios-colonnes > .ios-groupe { break-inside: avoid; margin-bottom: 22px; }
 
 /* En-tête compact (niveau 1) : pictogramme, titre et phrase sur une seule bande, comme Réglages Système. */
 .ios-fenetre .ios-hero { grid-template-columns: auto minmax(0, 1fr); column-gap: 14px; row-gap: 2px; align-items: center;
@@ -1137,3 +1145,26 @@ span.cat-bouton { display: inline-flex; align-items: center; }
 .ios-pastille { display: inline-flex; align-items: center; margin-inline: 6px; padding: 1px 8px; border-radius: var(--rayon-pilule);
   background: var(--remplissage); color: var(--reg-secondaire); font-size: calc(12px * var(--echelle-texte, 1)); font-weight: 600;
   line-height: 1.5; white-space: nowrap; vertical-align: middle; text-transform: none; letter-spacing: 0; }
+
+/* Option dépendante en retrait sous son parent (programme de l’apparence automatique), comme Réglages Système. */
+.ios-fenetre .ios-detail-contenu .ios-ligne.retrait { padding-inline-start: 44px; }
+
+/* Panneau en une colonne (iPad portrait) : aperçus Claire et Sombre plus petits pour tenir sans défiler. */
+@container detail (max-width: 759px) {
+  .ios-fenetre .ios-choix-apparence .ios-choix-visuel > .ios-echantillon { width: 76px; }
+  .ios-fenetre .ios-choix-visuels.ios-choix-apparence { padding-block: 14px 10px; }
+}
+
+/* Carte de compte : « Compte et sécurité » sous « Administrateur », le pseudo en plus petit (comme « Compte Apple »). */
+.ios-fenetre .ios-liste-col .compte-identite > .compte-pseudo { color: var(--reg-secondaire); font-size: calc(12px * var(--echelle-texte, 1)); }
+
+/* Carte Administrateur : le nom ne se coupe jamais au milieu du mot, même texte agrandi ; il se réduit avec des points
+   de suspension (le nom complet reste dans le nom accessible de la carte), comme la carte de compte d’iPadOS (#537). */
+.ios-fenetre .ios-liste-col button.compte-portail .compte-identite { overflow-wrap: normal; min-width: 0; }
+.ios-fenetre .ios-liste-col button.compte-portail .compte-identite > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Options d’un groupe mixte enveloppées dans leur radiogroup (#563) : le filet entre lignes reste de part et d’autre de l’enveloppe. */
+.ios-liste > .ios-choix-options + .ios-ligne::before,
+.ios-liste > .ios-ligne + .ios-choix-options > .ios-ligne:first-child::before {
+  content: ''; position: absolute; top: 0; left: 20px; right: 16px; height: .5px; background: var(--filet-couleur);
+}

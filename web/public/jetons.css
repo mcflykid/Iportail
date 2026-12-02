@@ -72,6 +72,10 @@
   --commande-opaque: #f9f9fb; --commande-verre: rgb(249 249 251 / .88);
   --voile: rgb(13 17 26 / .25);
   --voile-texte: rgb(0 0 0 / .6);   /* protection d’un texte blanc sur un fond quelconque : 5,7:1 même sur du blanc */
+  /* Médias (viseur de caméra) : sombres dans les deux thèmes, comme les gris système sombres d’iOS (#510). */
+  --media-fond: #1c1c1e; --media-commande: #3a3a3c;
+  --media-texte: #fff; --media-texte-secondaire: rgb(235 235 245 / .78);
+  --media-flou-apercu: blur(22px) saturate(.85) brightness(.78);
 }
 
 /* Thème sombre. Le style d’icônes sombre l’applique aussi à l’accueil en thème clair. */
@@ -107,7 +111,7 @@ body[data-icones="sombre"] :where(#pages) {
 /* Fenêtres d’app en sombre : surfaces élevées. Comme sur iPad, une fenêtre posée au-dessus
    de l’accueil gagne en clarté ; Réglages garde les couleurs de base. */
 body.sombre :where(.maison-fenetre, .actualites-fenetre, .cal-fenetre, .fichiers-fenetre,
-  .freebox-fenetre, .hp-fenetre, .synology-fenetre, .app-source-fenetre, .atelier3d-fenetre) {
+  .freebox-fenetre, .hp-fenetre, .synology-fenetre, .app-source-fenetre, .atelier3d-fenetre, .notifications-fenetre) {
   --fond-app: #1c1c1e;
   --surface: #2c2c2e;
   --surface-elevee: #3a3a3c;
@@ -163,7 +167,7 @@ body:is(.transparence-reduite, .contraste) :where(#pages) {
 @media (forced-colors: active) {
   :root, body.sombre, body[data-icones="sombre"] :where(#pages),
   body.sombre :where(.maison-fenetre, .actualites-fenetre, .cal-fenetre, .fichiers-fenetre,
-  .freebox-fenetre, .hp-fenetre, .synology-fenetre, .app-source-fenetre, .atelier3d-fenetre) {
+  .freebox-fenetre, .hp-fenetre, .synology-fenetre, .app-source-fenetre, .atelier3d-fenetre, .notifications-fenetre) {
     --fond-app: Canvas; --fond-navigation: Canvas; --surface: Canvas; --surface-elevee: Canvas; --remplissage: ButtonFace;
     --texte-principal: CanvasText; --texte-secondaire: CanvasText; --texte-tertiaire: GrayText;
     --filet-couleur: GrayText; --contour-fort: ButtonText; --accent: LinkText; --accent-vif: Highlight; --sur-accent: HighlightText;
@@ -179,7 +183,7 @@ body:is(.transparence-reduite, .contraste) :where(#pages) {
 body,
 body[data-icones="sombre"] :where(#pages),
 body.sombre :where(.maison-fenetre, .actualites-fenetre, .cal-fenetre, .fichiers-fenetre,
-  .freebox-fenetre, .hp-fenetre, .synology-fenetre, .app-source-fenetre, .atelier3d-fenetre) {
+  .freebox-fenetre, .hp-fenetre, .synology-fenetre, .app-source-fenetre, .atelier3d-fenetre, .notifications-fenetre) {
   --ios-fond: var(--fond-app);
   --ios-groupe: var(--surface);
   --ios-carte: var(--surface);

@@ -9,6 +9,7 @@ import { creerParc } from './parc.js';
 import { creerApercuFichier, lienTelecharger } from './consultation-fichiers.js';
 import { creerEnvoiFichier } from './envoi-fichier.js';
 import { creerEntretien } from './entretien.js';
+import { creerRenommage } from './renommage.js';
 import { creerFileAttente } from './file-attente.js';
 import { creerApercuFile } from './apercu-file.js';
 import { creerOriginaux } from './originaux.js';
@@ -16,13 +17,16 @@ import { creerGestionFichiers } from './gestion-fichiers.js';
 import { creerFichiersImprimante } from './fichiers-imprimante.js';
 import { creerVisionneuseCamera } from './visionneuse-camera.js';
 import { creerCatalogueFilaments } from './filaments.js';
+import { FAMILLES_CONSIGNE, consignePossible, libelleValeur, limiteConsigne, modeChauffe, valeurChauffe, valeurOption } from './consignes.js';
 import { PROFILS_ACE } from './profils-ace.js';
 import { PLAGE_PAR_DEFAUT, PLAGES_HISTORIQUE, rechercherHistorique, TAILLE_PAGE } from './historique.js';
+import { complementNonLus, creerNotificationsAnycubic } from './notifications-anycubic.js';
 
 const ACTIONS_CAMERA = { 'ouvrir-camera': 'Démarrage caméra', 'fermer-camera': 'Arrêt caméra' };
 const GESTIONS_FICHIER = {
   'renommer-fichier': 'Renommage Cloud', 'deplacer-fichier': 'Déplacement Cloud', 'supprimer-fichier': 'Suppression Cloud',
-  'supprimer-fichier-imprimante': 'Suppression sur l’imprimante',
+  'supprimer-fichier-imprimante': 'Suppression sur l’imprimante', 'renommer-imprimante': 'Renommage de l’imprimante',
+  'lire-notifications': 'Notifications marquées comme lues', 'effacer-notifications': 'Notifications effacées',
 };
 const RACINE = '/admin/api/prive/atelier3d/';
 const RECUPERER_CERTIFICATS = 'Récupérer les certificats';
@@ -72,6 +76,7 @@ const ACTIONS_RELAIS = {
     resultat: 'désactivation du remplacement automatique' },
 };
 const MODIFIER_BOBINE = 'modifier-bobine';
+const NOMS_CONSIGNE = Object.fromEntries(Object.entries(FAMILLES_CONSIGNE).map(([action, famille]) => [action, famille.titre]));
 const ACTIONS_ACE = { ...ACTIONS_SECHAGE, ...ACTIONS_FILAMENT, ...ACTIONS_RELAIS,
   [MODIFIER_BOBINE]: { bouton: 'Configurer la bobine', question: 'Configurer cette bobine ?', nom: 'Configuration ACE',
     saisie: 'CONFIGURER', resultat: 'configuration de la bobine' },
@@ -154,6 +159,7 @@ const HEURE_JOUR = new Intl.DateTimeFormat('fr-FR', { timeStyle: 'medium' });
 const JOUR = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short' });
 const FIN_HEURE = new Intl.DateTimeFormat('fr-FR', { timeStyle: 'short' });
 const FIN_DATE = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
+const FIN_JOUR = new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: '2-digit' });
 
 function horodatage(valeur, relative = false) {
   const date = valeur && new Date(valeur);
@@ -197,20 +203,29 @@ function ligne(nom, mesure, formater, graphique) {
       el('strong', {}, valeur), graphique, el('small', {}, qualite(mesure))));
 }
 
-function carteMachine(mesures = {}, nom = 'Kobra S1') {
+function carteMachine(mesures = {}, nom = 'Kobra S1', reglages = []) {
+  // Une seule ligne de boutons : chaque réglage s’ouvre dans sa feuille pour garder le Résumé sur un écran.
+  const actions = reglages.filter(Boolean);
   return el('section', { classe: 'atelier3d-carte', 'aria-labelledby': 'atelier3d-kobra' },
     el('h2', { id: 'atelier3d-kobra', texte: nom }),
     el('dl', {}, ligne('Buse', mesures.buse_c, v => nombre(v, ' °C')),
       ligne('Plateau', mesures.plateau_c, v => nombre(v, ' °C')),
       mesures.consigne_buse_c && ligne('Consigne de buse', mesures.consigne_buse_c, v => nombre(v, ' °C')),
-      mesures.consigne_plateau_c && ligne('Consigne du plateau', mesures.consigne_plateau_c, v => nombre(v, ' °C'))));
+      mesures.consigne_plateau_c && ligne('Consigne du plateau', mesures.consigne_plateau_c, v => nombre(v, ' °C'))),
+    actions.length ? el('div', { classe: 'atelier3d-actions atelier3d-reglages-machine' }, ...actions) : null);
 }
 
+// Fin estimée courte pour tenir dans le bandeau : « 16:58 », « demain 00:42 », puis « 03/12 09:15 ».
+// La date complète reste dans l’infobulle et dans l’attribut datetime.
 function finEstimee(valeur) {
   const date = valeur && new Date(valeur);
   if (!date || !Number.isFinite(date.getTime())) return '—';
-  const format = JOUR.format(date) === JOUR.format(new Date()) ? FIN_HEURE : FIN_DATE;
-  return el('time', { datetime: valeur, texte: format.format(date) });
+  const aujourdhui = new Date(), demain = new Date(aujourdhui);
+  demain.setDate(demain.getDate() + 1);
+  const heure = FIN_HEURE.format(date);
+  const texte = JOUR.format(date) === JOUR.format(aujourdhui) ? heure
+    : JOUR.format(date) === JOUR.format(demain) ? 'demain ' + heure : FIN_JOUR.format(date) + ' ' + heure;
+  return el('time', { datetime: valeur, texte, title: FIN_DATE.format(date) });
 }
 
 function miniatureImpression(reference) {
@@ -251,7 +266,7 @@ function carteChronologie(chronologie = []) {
       el('span', { texte: MACHINE[phase.valeur] }), horodatage(phase.horodatage, true)))));
 }
 
-function carteVentilation(mesures = {}) {
+function carteVentilation(mesures = {}, action = null) {
   const champs = [
     ['ventilateur_piece_pct', 'Ventilateur de pièce', ' %'],
     ['ventilateur_auxiliaire_pct', 'Ventilateur auxiliaire', ' %'],
@@ -262,8 +277,9 @@ function carteVentilation(mesures = {}) {
   const lignes = champs.filter(([champ]) => mesures[champ])
     .map(([champ, libelle, unite]) => ligne(libelle, mesures[champ], v => unite === null ? v : nombre(v, unite)));
   if (!lignes.length) return null;
-  return el('section', { classe: 'atelier3d-carte atelier3d-ventilation', 'aria-labelledby': 'atelier3d-ventilation' },
-    el('h2', { id: 'atelier3d-ventilation', texte: 'Ventilation et vitesse' }), el('dl', {}, lignes));
+  return el('section', { classe: 'atelier3d-carte atelier3d-ventilation' + (action ? ' atelier3d-ventilation-reglable' : ''),
+    'aria-labelledby': 'atelier3d-ventilation' },
+  el('h2', { id: 'atelier3d-ventilation', texte: 'Ventilation et vitesse' }), action, el('dl', {}, lignes));
 }
 
 function carteStatistiques(mesures = {}, action) {
@@ -369,6 +385,9 @@ function carteBobine({ numero, mesures }, ouvrirFiche, chargee = false) {
 export function ouvrirApp({ source, autorise }) {
   if (!autorise()) return null;
   if (restaurerFenetre('atelier3d')) return document.querySelector('.atelier3d-fenetre');
+  // Déjà ouverte : une seconde instance doublerait l’aperçu de la file et ses lectures (#574).
+  const ouverte = document.querySelector('dialog.atelier3d-fenetre[open]');
+  if (ouverte) return ouverte;
   const dialogue = el('dialog', { classe: 'atelier3d-fenetre', 'aria-labelledby': 'atelier3d-titre' });
   const actualiser = el('button', { type: 'button', texte: 'Actualiser' });
   const actualiserSuivi = actionBarre('Actualiser', 'actualiser');
@@ -406,10 +425,23 @@ export function ouvrirApp({ source, autorise }) {
   const password = el('input', { type: 'password', required: true, autocomplete: 'current-password', maxlength: 512 });
   const enregistrer = el('button', { type: 'submit', texte: 'Associer le compte', disabled: true });
   const reconnecter = el('button', { type: 'button', texte: 'Reconnecter le compte', hidden: true, disabled: true });
+  const dissocier = el('button', { type: 'button', texte: 'Dissocier le compte', 'aria-haspopup': 'dialog', hidden: true });
+  const titreDissociation = el('h1', { id: 'atelier3d-titre-dissociation', texte: 'Dissocier le compte Anycubic' });
+  const effetsDissociation = el('p', { id: 'atelier3d-effets-dissociation',
+    texte: 'iPortail arrêtera les flux Anycubic et supprimera les accès enregistrés. Les données locales et les certificats MQTT seront conservés.' });
+  const saisieDissociation = el('input', { type: 'text', autocomplete: 'off', autocapitalize: 'characters',
+    spellcheck: 'false', maxlength: 9 });
+  const confirmerDissociation = el('button', { type: 'submit', value: 'dissocier', texte: 'Dissocier', disabled: true });
+  const confirmationCompte = el('dialog', { classe: 'atelier3d-confirmation atelier3d-carte',
+    'aria-labelledby': titreDissociation.id, 'aria-describedby': effetsDissociation.id },
+  titreDissociation, effetsDissociation, el('form', { method: 'dialog' },
+    el('div', { classe: 'atelier3d-saisie-arret' }, el('label', {}, 'Saisissez DISSOCIER', saisieDissociation)),
+    el('div', { classe: 'atelier3d-actions' },
+      el('button', { type: 'submit', value: 'annuler', autofocus: true, texte: 'Annuler' }), confirmerDissociation)));
   const formulaire = el('form', { method: 'post' }, el('label', {}, 'Adresse e-mail', email),
     el('label', {}, 'Mot de passe Anycubic', password), enregistrer);
   const compte = el('details', { classe: 'atelier3d-carte' }, el('summary', { texte: 'Compte Anycubic' }),
-    statutCompte, reconnecter,
+    statutCompte, reconnecter, dissocier,
     el('p', { texte: 'iPortail conserve les identifiants Anycubic dans son volume privé pour renouveler la session.' }),
     formulaire, retour);
   const boutonCertificatsSuivi = el('button', { type: 'button', classe: 'atelier3d-certificats-action',
@@ -428,7 +460,7 @@ export function ouvrirApp({ source, autorise }) {
     infosBandeau, commandes);
   const boutonCamera = el('button', { type: 'button', texte: 'Afficher la caméra',
     hidden: true, 'aria-haspopup': 'dialog' });
-  const camera = creerVisionneuseCamera({
+  const camera = creerVisionneuseCamera({ integree: true,
     autorise: imprimante => visible && !suivi.hidden && autorise() && dernier?.imprimante === imprimante &&
       dernier.camera_disponible === true,
     surCommande: () => void chargerJournal(),
@@ -436,7 +468,7 @@ export function ouvrirApp({ source, autorise }) {
   boutonCamera.addEventListener('click', () => camera.ouvrir(dernier?.imprimante, boutonCamera));
   const consigneCamera = el('p', { texte: 'Caméra indisponible pour cette imprimante.' });
   const tuileCamera = el('section', { classe: 'atelier3d-tuile-camera', 'aria-label': 'Caméra' },
-    consigneCamera, boutonCamera);
+    consigneCamera, boutonCamera, camera.zone);
   const boutonSechage = el('button', { type: 'button', 'aria-haspopup': 'dialog', hidden: true });
   const boutonRelais = el('button', { type: 'button', 'aria-haspopup': 'dialog', hidden: true });
   const retourSechage = el('p', { role: 'status', hidden: true });
@@ -459,6 +491,40 @@ export function ouvrirApp({ source, autorise }) {
       el('label', { for: emplacementConfiguration.id, texte: 'Emplacement sans RFID' }), emplacementConfiguration,
       el('label', { for: profilConfiguration.id, texte: 'Profil de la bobine' }), profilConfiguration, boutonConfiguration));
   const etatFilament = el('p', { role: 'status' });
+  // Réglages machine de la carte Kobra : un bouton par famille, chacun ouvre sa feuille (une ligne au plus).
+  const consignes = Object.fromEntries(Object.entries(FAMILLES_CONSIGNE).map(([action, famille]) => {
+    const prefixe = 'atelier3d-' + action;
+    // Chaque cible porte ses boutons et la façon de lire leur valeur : champ saisi, ou valeur fixe d’interrupteur.
+    const cibles = Object.fromEntries(Object.entries(famille.cibles).map(([cible, spec]) => {
+      if (famille.interrupteur) {
+        const etat = el('p', { id: prefixe + '-' + cible + '-etat' });
+        const boutons = famille.interrupteur.map(option => ({ option, valeur: (resultat = dernier) => valeurOption(resultat, option),
+          bouton: el('button', { type: 'button', texte: option.bouton, 'aria-haspopup': 'dialog', 'aria-describedby': etat.id, disabled: true }) }));
+        const ligne = el('div', {}, etat, el('div', { classe: 'atelier3d-actions' }, ...boutons.map(({ bouton }) => bouton)));
+        return [cible, { champ: null, etat, boutons, ligne }];
+      }
+      const champ = el('input', { type: 'number', inputmode: 'numeric', step: '1', min: '0', id: prefixe + '-' + cible, disabled: true });
+      const bouton = el('button', { type: 'button', texte: spec.bouton, 'aria-haspopup': 'dialog', disabled: true });
+      const ligne = el('div', { classe: 'atelier3d-choix-bobine' },
+        el('label', { for: champ.id, texte: spec.libelle + ' (' + famille.unite + ')' }), champ, bouton);
+      return [cible, { champ, etat: null, boutons: [{ bouton, valeur: () => valeurChauffe(champ.value) }], ligne }];
+    }));
+    const retour = el('p', { role: 'status' });
+    const aide = el('p', { id: prefixe + '-aide' });
+    // Le nom accessible complet commence par le libellé visible ; l’infobulle le reprend.
+    const ouvrir = el('button', { type: 'button', texte: famille.titre, 'aria-haspopup': 'dialog', hidden: true,
+      'aria-label': famille.nom, title: famille.nom });
+    const terminer = el('button', { type: 'button', texte: 'Terminé' });
+    const feuille = el('dialog', { classe: 'atelier3d-confirmation atelier3d-carte atelier3d-consigne',
+      'aria-labelledby': prefixe + '-titre', 'aria-describedby': aide.id },
+    el('header', {}, el('h2', { id: prefixe + '-titre', texte: famille.titre }), terminer), aide,
+    ...Object.values(cibles).map(({ ligne }) => ligne), retour);
+    terminer.addEventListener('click', () => feuille.close());
+    return [action, { action, famille, cibles, retour, aide, ouvrir, feuille }];
+  }));
+  const ouverturesConsigne = Object.values(consignes).map(({ ouvrir }) => ouvrir);
+  const reglagesMachine = Object.values(consignes).filter(({ famille }) => !famille.carte).map(({ ouvrir }) => ouvrir);
+  const reglageVitesse = Object.values(consignes).find(({ famille }) => famille.carte === 'ventilation')?.ouvrir ?? null;
   const pilotageAce = el('div', {}, el('div', { classe: 'atelier3d-actions' }, boutonSechage, boutonDecharger, boutonRelais),
     choixChargement, configurationAce, retourSechage, etatFilament);
   // La provenance de chaque mesure reste lue par les lecteurs d’écran ; ce bouton l’affiche pour tous,
@@ -533,9 +599,26 @@ export function ouvrirApp({ source, autorise }) {
   const precedent = el('button', { type: 'button', texte: 'Précédente' });
   const suivant = el('button', { type: 'button', texte: 'Suivante' });
   const relireHistorique = el('button', { type: 'button', texte: 'Actualiser' });
-  const historique = el('section', { id: 'atelier3d-historique', 'aria-labelledby': titreHistorique.id, hidden: true },
-    titreHistorique, statutHistorique,
+  // Boîte de notifications du compte (#227) : seconde vue de l’Historique, sans rubrique supplémentaire.
+  const pastilleNotifications = el('span', { classe: 'atelier3d-pastille', 'aria-hidden': 'true', hidden: true });
+  const voirImpressions = el('button', { type: 'button', texte: 'Impressions', 'aria-pressed': 'true',
+    'aria-controls': 'atelier3d-historique-impressions' });
+  const voirNotifications = el('button', { type: 'button', 'aria-pressed': 'false', 'aria-controls': 'atelier3d-historique-notifications' },
+    'Notifications', pastilleNotifications);
+  const boiteNotifications = creerNotificationsAnycubic(() => visible && autorise() && dernier?.commandes_actives === true,
+    nonLus => {
+      pastilleNotifications.textContent = Number.isSafeInteger(nonLus) && nonLus > 0 ? String(Math.min(nonLus, 99)) + (nonLus > 99 ? '+' : '') : '';
+      pastilleNotifications.hidden = !pastilleNotifications.textContent;
+      // Nom accessible complet : le texte visible en tête, la pastille visuelle restant masquée.
+      if (pastilleNotifications.hidden) voirNotifications.removeAttribute('aria-label');
+      else voirNotifications.setAttribute('aria-label', 'Notifications' + complementNonLus(nonLus));
+    }, () => (visible && autorise() && dernier?.imprimante) || null);
+  const vueImpressions = el('div', { id: 'atelier3d-historique-impressions' }, statutHistorique,
     zoneRecherche, el('div', { classe: 'atelier3d-actions atelier3d-pagination' }, precedent, suivant, relireHistorique), liste);
+  const vueNotifications = el('div', { id: 'atelier3d-historique-notifications', hidden: true }, boiteNotifications.element);
+  const historique = el('section', { id: 'atelier3d-historique', 'aria-labelledby': titreHistorique.id, hidden: true },
+    titreHistorique, el('div', { classe: 'atelier3d-bascule-historique', role: 'group', 'aria-label': 'Contenu de l’historique' },
+      voirImpressions, voirNotifications), vueImpressions, vueNotifications);
   const titreFiche = el('h2', { id: 'atelier3d-titre-fiche' });
   const etatFiche = el('p', { role: 'status' });
   const contenuFiche = el('div', {});
@@ -617,9 +700,11 @@ export function ouvrirApp({ source, autorise }) {
   const boutonCertificats = el('button', { type: 'button', classe: 'atelier3d-certificats-action',
     texte: RECUPERER_CERTIFICATS });
   const entretien = creerEntretien(() => dernier?.imprimante ?? null, () => visible && autorise());
+  const renommage = creerRenommage(() => dernier?.imprimante ?? null, () => visible && autorise(), () => void charger());
   const reglages = el('section', { id: 'atelier3d-reglages', 'aria-labelledby': titreReglages.id, hidden: true },
     titreReglages, el('div', { classe: 'atelier3d-reglages-grille' },
-      section('Connexion et suivi', connexion, etapesConnexion, el('label', {}, 'Imprimante suivie', choisir), retourSelection),
+      section('Connexion et suivi', connexion, etapesConnexion, el('label', {}, 'Imprimante suivie', choisir), retourSelection,
+        renommage.bouton),
       compte,
       section('Entretien', entretien.bouton),
       section('Dernière actualisation', actualisation, dateLecture, actualiser),
@@ -630,7 +715,9 @@ export function ouvrirApp({ source, autorise }) {
   const tendances = creerTendances(RACINE, () => visible && autorise() && dernier?.imprimante, nombre, duree);
   const catalogueFilaments = creerCatalogueFilaments(() => visible && autorise(), () => charger());
   document.body.append(dialogue, confirmation, dialogueFiche, tendances.dialogue, catalogueFilaments.dialogue,
-    apercuFichier.dialogue, gestionFichiers.dialogue, camera.dialogue, entretien.dialogue);
+    apercuFichier.dialogue, gestionFichiers.dialogue, camera.dialogue, entretien.dialogue, renommage.dialogue, ...Object.values(consignes).map(({ feuille }) => feuille));
+
+  document.body.append(confirmationCompte);
 
   const vues = new Map([
     [parc.element, [boutonParc, parc.titre]], [historique, [boutonHistorique, titreHistorique]],
@@ -656,11 +743,13 @@ export function ouvrirApp({ source, autorise }) {
     if (reglages.hidden) {
       password.value = '';
       entretien.fermer();
+      renommage.fermer();
     }
     if (historique.hidden) {
       requeteHistorique?.abort();
       fermerDetail();
     }
+    else if (!vueNotifications.hidden) void boiteNotifications.lire();
     else {
       reinitialiserRecherche();
       void chargerHistorique(1);
@@ -686,6 +775,22 @@ export function ouvrirApp({ source, autorise }) {
   }
   boutonReglages.addEventListener('click', () => montrer(reglages));
   boutonHistorique.addEventListener('click', () => montrer(historique));
+  function montrerContenuHistorique(notifications) {
+    if (notifications === !vueNotifications.hidden) return;
+    vueImpressions.hidden = notifications;
+    vueNotifications.hidden = !notifications;
+    voirImpressions.setAttribute('aria-pressed', String(!notifications));
+    voirNotifications.setAttribute('aria-pressed', String(notifications));
+    if (notifications) {
+      requeteHistorique?.abort();
+      void boiteNotifications.lire(1);
+    } else {
+      reinitialiserRecherche();
+      void chargerHistorique(1);
+    }
+  }
+  voirImpressions.addEventListener('click', () => montrerContenuHistorique(false));
+  voirNotifications.addEventListener('click', () => montrerContenuHistorique(true));
   boutonParc.addEventListener('click', () => montrer(parc.element));
   boutonFichiers.addEventListener('click', () => montrer(fichiers));
   retourSuivi.addEventListener('click', () => montrer(suivi));
@@ -735,6 +840,7 @@ export function ouvrirApp({ source, autorise }) {
 
   const afficher = (machine, ace, nom, temperatures, archive, chronologie, apercu, alertes) => {
     const focusAce = pilotageAce.contains(document.activeElement) ? document.activeElement : null;
+    const focusReglage = ouverturesConsigne.find(bouton => bouton === document.activeElement);
     const focusTendances = tendances.bouton === document.activeElement;
     const focusFilaments = document.activeElement === catalogueFilaments.bouton;
     const carteBoitiers = carteAce(ace, catalogueFilaments);
@@ -742,11 +848,12 @@ export function ouvrirApp({ source, autorise }) {
     infosBandeau.replaceChildren(...infosImpression(machine, apercu, archive).childNodes);
     zoneChronologie.replaceChildren(...[carteChronologie(chronologie)].filter(Boolean));
     zoneThermique.replaceChildren(...[carteThermique(temperatures, archive)].filter(Boolean));
-    colonneMachine.replaceChildren(...[carteMachine(machine, nom), carteVentilation(machine),
+    colonneMachine.replaceChildren(...[carteMachine(machine, nom, reglagesMachine), carteVentilation(machine, reglageVitesse),
       carteStatistiques(machine, dernier?.imprimante ? tendances.bouton : null)].filter(Boolean));
     zoneAce.replaceChildren(carteBoitiers);
     apercuFile.ajuster();
     if (focusAce) focusAce.focus({ preventScroll: true });
+    focusReglage?.focus({ preventScroll: true });
     if (focusTendances) tendances.bouton.focus({ preventScroll: true });
     if (focusFilaments) catalogueFilaments.bouton.focus({ preventScroll: true });
     afficherAlerte(machine?.erreur_machine);
@@ -1009,6 +1116,117 @@ export function ouvrirApp({ source, autorise }) {
   boutonSechage.addEventListener('click', () => void preparerReglageAce(boutonSechage, actionSechage));
   boutonRelais.addEventListener('click', () => void preparerReglageAce(boutonRelais, actionRelais));
 
+  function fermerConsignes() {
+    for (const { feuille } of Object.values(consignes)) if (feuille.open) feuille.close();
+  }
+
+  function actualiserConsignes(resultat) {
+    for (const consigne of Object.values(consignes)) actualiserConsigne(consigne, resultat);
+  }
+
+  function actualiserConsigne({ action, famille, cibles, retour, aide, ouvrir, feuille }, resultat) {
+    ouvrir.hidden = resultat?.commandes_actives !== true;
+    if (ouvrir.hidden) {
+      retour.textContent = '';
+      if (feuille.open) feuille.close();
+      return;
+    }
+    const mode = modeChauffe(resultat);
+    const limites = Object.fromEntries(Object.keys(cibles).map(cible =>
+      [cible, mode ? limiteConsigne(resultat, action, cible) : null]));
+    const aucune = famille.masquerInconnues && !Object.values(limites).some(Boolean);
+    aide.textContent = !mode ? famille.titre + ' indisponible : sélectionnez une imprimante en ligne dont l’état est frais.'
+      : aucune ? 'Aucun ventilateur relevé par l’imprimante pour le moment.'
+        : famille.aide ? famille.aide(mode)
+          : mode === 'impression' ? 'Une cible par commande, dans les limites annoncées du projet en cours.'
+            : 'Une cible par commande, dans les limites annoncées par l’imprimante au repos.';
+    for (const [cible, { champ, etat, boutons, ligne }] of Object.entries(cibles)) {
+      const limite = limites[cible];
+      ligne.hidden = famille.masquerInconnues && !limite;
+      for (const { bouton, valeur, option } of boutons) {
+        const code = valeur(resultat);
+        // Un mode non annoncé par le projet n’est pas proposé ; l’éclairage garde ses deux boutons.
+        bouton.hidden = Boolean(option) && code === null;
+        bouton.disabled = !consignePossible(resultat, cible, code, action);
+      }
+      if (etat) etat.textContent = 'État relevé : ' + (famille.etatReleve(resultat) ?? 'inconnu') + '.';
+      if (!champ) continue;
+      champ.disabled = !limite;
+      if (!limite) {
+        champ.removeAttribute('min');
+        champ.removeAttribute('max');
+        champ.placeholder = 'Limite inconnue';
+        continue;
+      }
+      champ.placeholder = '';
+      champ.min = String(limite[0]);
+      champ.max = String(limite[1]);
+    }
+  }
+
+  for (const consigne of Object.values(consignes)) {
+    consigne.ouverture = 0;
+    consigne.feuille.addEventListener('close', () => { consigne.ouverture++; });
+    for (const [cible, { champ, boutons }] of Object.entries(consigne.cibles)) {
+      champ?.addEventListener('input', () => {
+        if (!consigne.ouvrir.hidden) actualiserConsigne(consigne, dernier);
+      });
+      for (const { bouton, valeur } of boutons) bouton.addEventListener('click', () => void preparerConsigne(consigne, cible, valeur()));
+    }
+    consigne.ouvrir.addEventListener('click', () => {
+      if (consigne.ouvrir.hidden || consigne.feuille.open || confirmation.open || !visible || !autorise()) return;
+      consigne.retour.textContent = '';
+      actualiserConsigne(consigne, dernier);
+      consigne.feuille.showModal();
+    });
+  }
+
+  async function preparerConsigne(consigne, cible, valeur) {
+    const { action, famille, retour, ouvrir, feuille } = consigne;
+    const spec = famille.cibles[cible];
+    if (!spec || !feuille.open || operationEnCours || confirmation.open || !visible || !autorise() || suivi.hidden ||
+        !consignePossible(dernier, cible, valeur, action)) return;
+    const imprimante = dernier.imprimante;
+    const mode = modeChauffe(dernier);
+    const ouverture = consigne.ouverture;
+    indiquerOperation(true);
+    retour.textContent = 'Vérification des limites annoncées…';
+    const r = await api('prive/atelier3d/commandes/' + action + '/preparer',
+      { method: 'POST', corps: { reference: { cible, valeur } } });
+    indiquerOperation(false);
+    // Une feuille fermée pendant le prévol rend sa réponse caduque, même si elle a été rouverte depuis.
+    if (ouverture !== consigne.ouverture || !feuille.open) {
+      retour.textContent = '';
+      return;
+    }
+    if (!visible || !autorise() || suivi.hidden) return;
+    const plan = r.donnees;
+    if (!r.ok || plan?.imprimante !== imprimante || dernier?.imprimante !== imprimante ||
+        modeChauffe(dernier) !== mode || !consignePossible(dernier, cible, valeur, action) ||
+        !/^[a-f0-9]{32}$/.test(plan.jeton ?? '')) {
+      retour.textContent = famille.titre + ' indisponible. Actualisez le suivi ou vérifiez les limites annoncées.';
+      return;
+    }
+    retour.textContent = '';
+    ticketCommande = { jeton: plan.jeton, imprimante, action, cible, valeur, mode };
+    titreConfirmation.textContent = famille.question;
+    nomCommande.textContent = (dernier.imprimantes?.find(machine => machine.id === imprimante)?.nom ?? 'Kobra S1') +
+      ' · ' + spec.libelle + ' · ' + libelleValeur(famille, valeur, nombre, dernier) +
+      (mode === 'impression' ? ' pendant l’impression' : ' au repos');
+    etapeArret.hidden = false;
+    etapeLancement.hidden = true;
+    saisieAttendue = famille.saisie;
+    libelleSaisie.textContent = 'Saisissez « ' + famille.saisie + ' » pour envoyer la consigne.';
+    saisieArret.value = '';
+    confirmer.textContent = famille.valider;
+    confirmer.classList.remove('atelier3d-arret');
+    confirmer.disabled = true;
+    // La feuille cède la place à la confirmation ; le focus revient ensuite au bouton de la carte.
+    feuille.close();
+    ouvrir.focus({ preventScroll: true });
+    confirmation.showModal();
+  }
+
   async function preparerReglageAce(bouton, actionActuelle) {
     const action = actionActuelle(dernier);
     if (!action || operationEnCours || confirmation.open || !visible || !autorise() || suivi.hidden) return;
@@ -1179,6 +1397,7 @@ export function ouvrirApp({ source, autorise }) {
 
   function actualiserCommandes(resultat) {
     commandes.hidden = resultat?.commandes_actives !== true;
+    boiteNotifications.actualiser();
     boutonCamera.hidden = resultat?.camera_disponible !== true;
     consigneCamera.textContent = boutonCamera.hidden ? 'Caméra indisponible pour cette imprimante.'
       : 'La caméra s’allume seulement à votre demande.';
@@ -1203,6 +1422,7 @@ export function ouvrirApp({ source, autorise }) {
     if (relais) boutonRelais.textContent = ACTIONS_RELAIS[relais].bouton;
     actualiserFilament(resultat);
     actualiserConfiguration(resultat);
+    actualiserConsignes(resultat);
     if (commandes.hidden) retourSechage.hidden = true;
     if (!confirmation.open || !ticketCommande) return;
     const { action, imprimante } = ticketCommande;
@@ -1211,6 +1431,8 @@ export function ouvrirApp({ source, autorise }) {
       : Object.hasOwn(ACTIONS_RELAIS, action) ? action === relais
       : action === MODIFIER_BOBINE ? emplacementsModifiables(resultat).some(bobine => bobine.numero === ticketCommande.emplacement)
       : Object.hasOwn(ACTIONS_FILAMENT, action) ? bobinePilotable(resultat, action, ticketCommande.emplacement)
+      : Object.hasOwn(consignes, action) ? modeChauffe(resultat) === ticketCommande.mode &&
+        consignePossible(resultat, ticketCommande.cible, ticketCommande.valeur, action)
       : !boutonsCommande[action].hidden;
     if (commandes.hidden || !disponible || imprimante !== resultat?.imprimante) confirmation.close('annuler');
   }
@@ -1221,19 +1443,22 @@ export function ouvrirApp({ source, autorise }) {
     if (!journal.open || !visible || !autorise()) return;
     const lignes = r.ok && Array.isArray(r.donnees?.journal) ? r.donnees.journal.filter(ligne =>
       (Object.hasOwn(NOMS_LANCEMENT, ligne.action) || Object.hasOwn(ACTIONS_IMPRESSION, ligne.action) || Object.hasOwn(ACTIONS_ACE, ligne.action) ||
-        Object.hasOwn(GESTIONS_FICHIER, ligne.action) || Object.hasOwn(ACTIONS_CAMERA, ligne.action)) &&
+        Object.hasOwn(GESTIONS_FICHIER, ligne.action) || Object.hasOwn(ACTIONS_CAMERA, ligne.action) ||
+        Object.hasOwn(NOMS_CONSIGNE, ligne.action)) &&
       Object.hasOwn(RESULTATS_COMMANDES, ligne.resultat) &&
       Number.isSafeInteger(ligne.date) && ligne.date >= 0 && ligne.date <= 9_999_999_999_999) : [];
     etatJournal.textContent = !r.ok ? 'Journal indisponible.' : lignes.length ? '' : 'Aucune commande enregistrée.';
     listeCommandes.replaceChildren(...lignes.map(ligne => el('li', {},
-      el('span', { texte: (NOMS_LANCEMENT[ligne.action] ?? (ACTIONS_IMPRESSION[ligne.action] ?? ACTIONS_ACE[ligne.action])?.nom ?? GESTIONS_FICHIER[ligne.action] ?? ACTIONS_CAMERA[ligne.action]) +
+      el('span', { texte: (NOMS_LANCEMENT[ligne.action] ?? (ACTIONS_IMPRESSION[ligne.action] ?? ACTIONS_ACE[ligne.action])?.nom ??
+        GESTIONS_FICHIER[ligne.action] ?? NOMS_CONSIGNE[ligne.action] ?? ACTIONS_CAMERA[ligne.action]) +
         ' · ' + RESULTATS_COMMANDES[ligne.resultat] }), horodatage(new Date(ligne.date).toISOString()))));
   }
   journal.addEventListener('toggle', () => void chargerJournal());
 
   function indiquerOperation(active) {
     operationEnCours = active;
-    for (const bouton of [...Object.values(boutonsCommande), boutonSechage, boutonCharger, boutonDecharger, boutonRelais, boutonConfiguration]) {
+    for (const bouton of [...Object.values(boutonsCommande), boutonSechage, boutonCharger, boutonDecharger, boutonRelais, boutonConfiguration,
+      ...Object.values(consignes).flatMap(({ cibles }) => Object.values(cibles).flatMap(({ boutons }) => boutons.map(({ bouton }) => bouton)))]) {
       if (active) bouton.setAttribute('aria-disabled', 'true');
       else bouton.removeAttribute('aria-disabled');
     }
@@ -1279,8 +1504,11 @@ export function ouvrirApp({ source, autorise }) {
     saisieArret.value = '';
     if (choix !== 'confirmer' || !ticket || !visible || !autorise() || ticket.imprimante !== dernier?.imprimante) return;
     const ace = Object.hasOwn(ACTIONS_ACE, ticket.action) ? ACTIONS_ACE[ticket.action] : null;
+    const consigne = Object.hasOwn(consignes, ticket.action) ? consignes[ticket.action] : null;
     if (ticket.action === 'arreter' && saisie !== 'ARRÊTER') return;
     if (ace && (saisie !== ace.saisie || suivi.hidden)) return;
+    if (consigne && (saisie !== consigne.famille.saisie || suivi.hidden || modeChauffe(dernier) !== ticket.mode ||
+        !consignePossible(dernier, ticket.cible, ticket.valeur, ticket.action))) return;
     if (Object.hasOwn(ACTIONS_SECHAGE, ticket.action) && actionSechage(dernier) !== ticket.action) return;
     if (Object.hasOwn(ACTIONS_RELAIS, ticket.action) && actionRelais(dernier) !== ticket.action) return;
     if (Object.hasOwn(ACTIONS_FILAMENT, ticket.action) && !bobinePilotable(dernier, ticket.action, ticket.emplacement)) return;
@@ -1288,20 +1516,27 @@ export function ouvrirApp({ source, autorise }) {
     const lancement = Object.hasOwn(SOURCES_LANCEMENT, ticket.action);
     if (lancement && (!plateauDegage.checked || !ticket.contexteActif() || !lancementPossible(dernier) ||
         (ticket.saisieRequise && saisie !== 'PLATEAU DÉGAGÉ'))) return;
-    const retour = ticket.action === 'reimprimer' ? etatFiche : lancement ? retourLancement : ace ? retourSechage : retourCommande;
+    const retour = ticket.action === 'reimprimer' ? etatFiche : lancement ? retourLancement : ace ? retourSechage
+      : consigne ? consigne.retour : retourCommande;
+    // Le résultat d’une consigne s’affiche dans sa feuille : la carte Kobra garde une seule ligne de boutons.
+    if (consigne && !consigne.feuille.open && !consigne.ouvrir.hidden) consigne.feuille.showModal();
     indiquerOperation(true);
     retour.textContent = 'Envoi de la demande…';
     const corps = { jeton: ticket.jeton };
-    if (ticket.action === 'arreter' || ace) corps.saisie = saisie;
+    if (ticket.action === 'arreter' || ace || consigne) corps.saisie = saisie;
     if (lancement) corps.saisie = ticket.saisieRequise ? saisie : 'PLATEAU DÉGAGÉ';
     const r = await api('prive/atelier3d/commandes/confirmer', { method: 'POST', corps });
     indiquerOperation(false);
     if (!visible || !autorise()) return;
     if (ticket.action === 'lancer-file-attente' && r.donnees?.resultat === 'acceptee_retrait_incomplet') {
       retour.textContent = 'Demande reçue par Anycubic. Le retrait de la file a échoué.';
-    } else if (r.donnees?.resultat === 'acceptee') retour.textContent = 'Demande de ' + (ace?.resultat ?? {
-      pause: 'pause', reprise: 'reprise', arreter: 'fin d’impression', reimprimer: 'réimpression',
-    }[ticket.action] ?? 'lancement') + ' reçue par Anycubic.';
+    } else if (r.donnees?.resultat === 'acceptee') {
+      const objet = ace?.resultat ?? (consigne ? consigne.famille.resultat : {
+        pause: 'pause', reprise: 'reprise', arreter: 'fin d’impression', reimprimer: 'réimpression',
+      }[ticket.action]) ?? 'lancement';
+      // Élision devant une voyelle : « Demande d’éclairage », « Demande de chauffe ».
+      retour.textContent = (/^[aeiouyéèêàâîôû]/i.test(objet) ? 'Demande d’' : 'Demande de ') + objet + ' reçue par Anycubic.';
+    }
     else if (r.donnees?.resultat === 'rejetee' || r.donnees?.erreur === 'journal_indisponible' || r.statut === 409) {
       retour.textContent = 'Commande non envoyée.';
     }
@@ -1511,7 +1746,10 @@ export function ouvrirApp({ source, autorise }) {
       ...imprimantes.map(({ id, nom }) => el('option', { value: id, texte: nom })));
     choisir.value = resultat?.imprimante ?? '';
     choisir.disabled = ecriture || !imprimantes.length;
+    renommage.actualiser(resultat);
     reconnecter.hidden = !resultat?.compte_associe;
+    dissocier.hidden = Boolean(resultat && !resultat.compte_associe && resultat.connexion?.compte !== 'session_obtenue');
+    dissocier.disabled = ecriture;
     reconnecter.disabled = enregistrer.disabled = ecriture || resultat?.profil !== 'profil_disponible';
     statutCompte.textContent = !resultat ? 'État du compte indisponible.'
       : resultat.compte_associe ? 'Compte associé.' : 'Aucun compte associé.';
@@ -1588,7 +1826,7 @@ export function ouvrirApp({ source, autorise }) {
     erreurCertificats = false;
     requete?.abort();
     requete = null;
-    enregistrer.disabled = reconnecter.disabled = choisir.disabled = true;
+    enregistrer.disabled = reconnecter.disabled = dissocier.disabled = choisir.disabled = true;
     afficherCertificats();
     const resultat = await api('prive/atelier3d/certificats', { method: 'POST' });
     recuperation = ecriture = false;
@@ -1619,6 +1857,7 @@ export function ouvrirApp({ source, autorise }) {
       messageCloud(message);
       const selectionChangee = dernier?.imprimante !== resultat.imprimante;
       if (selectionChangee) {
+        boiteNotifications.oublier();
         retourSechage.textContent = '';
         retourSechage.hidden = true;
       }
@@ -1629,12 +1868,14 @@ export function ouvrirApp({ source, autorise }) {
         !['disponible', 'detail_indisponible'].includes(resultat.etat),
         resultat.chronologie_impression, resultat.apercu_impression, resultat.alertes_thermiques);
       actualiserCommandes(resultat);
+      apercuFile.retablir();
       if (!suivi.hidden) void apercuFile.actualiser(resultat.imprimante);
       afficherReglages(resultat);
       parc.afficher(resultat);
       if (selectionChangee) {
         tendances.fermer();
         entretien.fermer();
+        fermerConsignes();
         fermerDetail();
         reinitialiserRecherche();
         void chargerHistorique(1);
@@ -1672,15 +1913,37 @@ export function ouvrirApp({ source, autorise }) {
     ecriture = true;
     requete?.abort();
     requete = null;
-    enregistrer.disabled = reconnecter.disabled = choisir.disabled = true;
+    enregistrer.disabled = reconnecter.disabled = dissocier.disabled = choisir.disabled = true;
     zone.textContent = enCours;
     const resultat = await api('prive/atelier3d/' + action, { method: 'POST', corps: donnees });
     ecriture = false;
     if (ferme || !autorise()) return;
     zone.textContent = resultat.ok ? succes : erreur;
-    if (resultat.ok) {
-      if (action === 'compte') email.value = '';
+    if (resultat.ok || action === 'dissociation') {
+      if (action === 'compte' || action === 'dissociation') email.value = '';
+      if (action === 'dissociation') {
+        password.value = '';
+        camera.fermer();
+        envoiFichier.annulerPreparation();
+        if (confirmation.open) confirmation.close('annuler');
+        fermerConsignes();
+        fermerDetail();
+        apercuFichier.fermer();
+        gestionFichiers.fermer();
+        fichiersImprimante.fermer();
+        requeteHistorique?.abort();
+        requeteFichiers?.abort();
+        reinitialiserRecherche();
+        liste.replaceChildren();
+        dossierActif = 'racine';
+        pageFichiers = 1;
+        casesFichiers = [];
+        destinationsFichiers = [];
+        quitterSelectionFichiers();
+        afficherReglages(resultat.ok ? { compte_associe: false } : null);
+      }
       dernier = null;
+      boiteNotifications.oublier();
       tendances.fermer();
       actualisation.textContent = 'Aucune actualisation Cloud';
       for (const zone of [infosBandeau, zoneChronologie, zoneThermique, colonneMachine, zoneAce]) zone.replaceChildren();
@@ -1712,6 +1975,24 @@ export function ouvrirApp({ source, autorise }) {
     void modifier('reconnexion', {}, retour, 'Reconnexion en cours…',
       'Compte reconnecté.', 'Reconnexion refusée ou indisponible.');
   });
+  dissocier.addEventListener('click', () => {
+    if (dissocier.disabled || !visible || !autorise()) return;
+    saisieDissociation.value = '';
+    confirmerDissociation.disabled = true;
+    dissocier.focus({ preventScroll: true });
+    confirmationCompte.showModal();
+  });
+  saisieDissociation.addEventListener('input', () => {
+    confirmerDissociation.disabled = saisieDissociation.value !== 'DISSOCIER';
+  });
+  confirmationCompte.addEventListener('close', () => {
+    const choix = confirmationCompte.returnValue;
+    const saisie = saisieDissociation.value;
+    confirmationCompte.returnValue = saisieDissociation.value = '';
+    if (choix !== 'dissocier' || saisie !== 'DISSOCIER' || !visible || !autorise()) return;
+    void modifier('dissociation', { saisie }, retour, 'Dissociation en cours…',
+      'Compte dissocié.', 'La dissociation n’a pas abouti. Réessayez.');
+  });
   choisir.addEventListener('change', () => {
     if (choisir.value === dernier?.imprimante) return;
     void modifier('imprimante', { id: choisir.value }, retourSelection, 'Sélection en cours…',
@@ -1727,8 +2008,11 @@ export function ouvrirApp({ source, autorise }) {
         camera.fermer();
         envoiFichier.annulerPreparation();
         if (confirmation.open) confirmation.close('annuler');
+        if (confirmationCompte.open) confirmationCompte.close('annuler');
         catalogueFilaments.fermer();
         entretien.fermer();
+        renommage.fermer();
+        fermerConsignes();
         apercuFichier.fermer();
         gestionFichiers.fermer();
         tendances.fermer();
@@ -1740,7 +2024,8 @@ export function ouvrirApp({ source, autorise }) {
         password.value = '';
       } else {
         void charger();
-        if (!historique.hidden) void chargerHistorique(pageHistorique);
+        if (!historique.hidden && !vueNotifications.hidden) void boiteNotifications.lire();
+        else if (!historique.hidden) void chargerHistorique(pageHistorique);
         if (!fichiers.hidden && sourceFichiers.value === 'cloud') void chargerFichiers(dossierActif, pageFichiers);
         else if (!fichiers.hidden) fichiersImprimante.actualiser();
       }
@@ -1755,6 +2040,7 @@ export function ouvrirApp({ source, autorise }) {
     removeEventListener('resize', ajusterFile);
     camera.detruire();
     confirmation.remove();
+    confirmationCompte.remove();
     fermerDetail();
     dialogueFiche.remove();
     tendances.fermer();
@@ -1763,6 +2049,9 @@ export function ouvrirApp({ source, autorise }) {
     catalogueFilaments.dialogue.remove();
     entretien.fermer();
     entretien.dialogue.remove();
+    renommage.fermer();
+    renommage.dialogue.remove();
+    for (const { feuille } of Object.values(consignes)) feuille.remove();
     apercuFichier.fermer();
     apercuFichier.dialogue.remove();
     gestionFichiers.fermer();

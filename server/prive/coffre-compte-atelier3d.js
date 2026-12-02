@@ -1,3 +1,4 @@
+import { etatDissociation } from '../stockage/dissociation-atelier3d.js';
 import { cheminsDonnees } from '../chemins-donnees.js';
 import { lireSourcePrivee, reprendreFichierDansCoffre } from '../stockage/reprise-coffre.js';
 
@@ -27,6 +28,7 @@ export const COMPTE_ATELIER3D_COFFRE = Object.freeze({
 });
 
 export function migrerCompteAtelier3d(dossier, ouvrirCoffre) {
+  if (etatDissociation(dossier) !== undefined) return false;
   const { atelierCompte: fichier, coffre: fichierCoffre } = cheminsDonnees(dossier);
   return reprendreFichierDansCoffre({ dossier, fichier, fichierCoffre, ouvrirCoffre,
     nom: CLE_COMPTE_ATELIER3D, limite: LIMITE_COMPTE, valider: valide });
