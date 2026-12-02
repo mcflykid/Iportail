@@ -226,8 +226,9 @@ export function creerFenetre(ctx) {
   const EN_COLONNES = new Set(['general', 'accessibilite', 'apparence', 'accueil', 'multitache', 'recherche', 'securite',
     'informations', 'langue', 'reinitialisation', 'dock', 'motdepasse', 'coffre']);
   // Pastilles d’origine d’un réglage : enregistré dans ce navigateur, ou imposé par le serveur (raison en infobulle).
-  // La raison est dans l’infobulle (souris) et dans le texte annoncé : une pastille n’est pas focalisable, un title seul ne suffit pas.
-  const pastille = (texte, type, raison) => el('span', { classe: 'ios-pastille ' + type, title: raison },
+  // Une seule source pour la raison : un texte masqué à l’écran, lu avec la pastille. Pas de title natif (ni clavier, ni toucher,
+  // illisible aux bords) ; la raison visible est dans la note du groupe concerné.
+  const pastille = (texte, type, raison) => el('span', { classe: 'ios-pastille ' + type },
     texte, el('span', { classe: 'ios-visuellement-cache', texte: ' : ' + raison }));
   const pastilleAppareil = () => pastille('Cet appareil', 'appareil', 'Enregistré dans ce navigateur seulement');
   const pastilleGeree = (raison) => pastille('Géré par le serveur', 'geree', raison);

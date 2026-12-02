@@ -46,7 +46,7 @@ test('les panneaux de Réglages se répartissent en colonnes et gardent un en-t�
     const geree = await evaluer(`(() => {
       const ligne = [...document.querySelectorAll('#reglages .ios-ligne')].find((l) => l.textContent.includes('Durée de la session'));
       const p = ligne?.querySelector('.ios-pastille.geree');
-      return p && { texte: p.firstChild.textContent, raison: p.title };
+      return p && { texte: p.firstChild.textContent, raison: p.querySelector('.ios-visuellement-cache').textContent.replace(/^ : /, '') };
     })()`);
     assert.deepEqual(geree, { texte: 'Géré par le serveur', raison: 'Le serveur applique cette durée fixe.' });
     // Panneau trop long : un panneau plus long que deux hauteurs défile vers le bas, jamais vers la droite.
