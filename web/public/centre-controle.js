@@ -251,9 +251,15 @@ export function installerCentreControle({ lireDisposition, surDisposition, ouvri
     const ouvrirMaison = () => { fermer(); ouvrirApp('maison')(); };
 
     // Envoie un plan de commandes Maison par la file commune aux widgets et à l'app (une requête à la fois par lampe).
+    // Tant qu'une commande Maison est en cours (ou un réglage du curseur en attente), les pièces et les scènes sont
+    // désactivées : leur plan serait calculé sur un état périmé. Le redessin qui suit la relecture les réactive.
+    function occuper() {
+      occupe++;
+      for (const b of zone.querySelectorAll('.cc-piece, .cc-scene')) b.disabled = true;
+    }
     async function commanderLampes(plan, quoi) {
       if (!plan.length) { message(`${quoi} : rien à changer.`); return; }
-      occupe++; message('');
+      occuper(); message('');
       try {
         const resultats = await Promise.all(plan.map(({ lampe, action, valeur }) => envoyerCommandeLampe(lampe.id, action, valeur).catch(() => false)));
         const echecs = resultats.filter((r) => !r).length;
@@ -277,8 +283,8 @@ export function installerCentreControle({ lireDisposition, surDisposition, ouvri
           const b = el('button', { type: 'button', classe: 'cc-piece', 'data-piece': piece.nom, 'data-etat': piece.etat, 'aria-pressed': String(piece.etat === 'on'),
             disabled: !plan.length, 'aria-label': `${piece.nom}, ${piece.texte.toLowerCase()}`,
             onclick: async () => {
-              if (b.disabled) return;
-              b.disabled = true; b.querySelector('small').textContent = 'Envoi…';
+              if (b.disabled || occupe) return;
+              b.querySelector('small').textContent = 'Envoi…';
               await commanderLampes(planPiece(piece), piece.nom);
             } },
           el('span', { classe: 'cc-piece-icone' }, icone('ampoule')), el('strong', { texte: piece.nom }), el('small', { texte: piece.texte }));
@@ -311,17 +317,27 @@ export function installerCentreControle({ lireDisposition, surDisposition, ouvri
       const envoyer = () => commanderLampes(cible.lampes.map((lampe) => (valeur
         ? { lampe, action: 'luminosite', valeur: Math.max(1, valeur) } : { lampe, action: 'eteindre' })), cible.nom);
       // Clavier : les flèches répétées sont regroupées en une seule commande, envoyée 300 ms après la dernière touche.
-      const regroupeur = creerRegroupeur(() => void envoyer(), { surDebut: () => { occupe++; }, surFin: () => { occupe--; } });
+      const regroupeur = creerRegroupeur(() => void envoyer(), { surDebut: occuper, surFin: () => { occupe--; } });
       instance.addEventListener('close', () => regroupeur.annuler(), { once: true });
-      let glisse = false;
+      // Un seul pointeur à la fois : un second doigt est ignoré, et l'interaction n'est libérée qu'une fois, par le pointeur actif.
+      let pointeur = null;
       curseur.addEventListener('pointerdown', (e) => {
-        glisse = true; occupe++; curseur.setPointerCapture(e.pointerId);
+        if (pointeur !== null) return;
+        pointeur = e.pointerId; occuper();
+        try { curseur.setPointerCapture(e.pointerId); } catch { /* pointeur déjà relâché : la fin arrivera quand même */ }
         valeur = valeurAuDoigt(e.clientY, curseur.getBoundingClientRect()); montrer();
       });
-      curseur.addEventListener('pointermove', (e) => { if (glisse) { valeur = valeurAuDoigt(e.clientY, curseur.getBoundingClientRect()); montrer(); } });
-      const finir = () => { if (!glisse) return; glisse = false; occupe--; void envoyer(); };
-      curseur.addEventListener('pointerup', finir);
-      curseur.addEventListener('pointercancel', () => { if (glisse) { glisse = false; occupe--; void charger(); } });
+      curseur.addEventListener('pointermove', (e) => {
+        if (e.pointerId === pointeur) { valeur = valeurAuDoigt(e.clientY, curseur.getBoundingClientRect()); montrer(); }
+      });
+      const terminer = (e, appliquer) => {
+        if (e.pointerId !== pointeur) return;
+        pointeur = null; occupe--;
+        void (appliquer ? envoyer() : charger());
+      };
+      curseur.addEventListener('pointerup', (e) => terminer(e, true));
+      curseur.addEventListener('pointercancel', (e) => terminer(e, false));
+      curseur.addEventListener('lostpointercapture', (e) => terminer(e, false));
       curseur.addEventListener('keydown', (e) => {
         const pas = { ArrowUp: 10, ArrowRight: 10, ArrowDown: -10, ArrowLeft: -10 }[e.key];
         const nouvelle = e.key === 'Home' ? 0 : e.key === 'End' ? 100 : pas === undefined ? null : reglerCurseur(valeur + pas, 0, 100);
@@ -338,7 +354,7 @@ export function installerCentreControle({ lireDisposition, surDisposition, ouvri
       const lampes = lampesMaison();
       const bouton = (id, nom, dessin) => el('button', { type: 'button', classe: 'cc-scene', 'data-scene': id, disabled: !lampes,
         'aria-label': lampes ? `Scène ${nom}` : `Scène ${nom}, indisponible`,
-        onclick: () => commanderLampes(planScene(id, lampes.filter((l) => !l.groupe && !l.sansCommande)).map(({ lampe, action, valeur }) =>
+        onclick: () => !occupe && commanderLampes(planScene(id, lampes.filter((l) => !l.groupe && !l.sansCommande)).map(({ lampe, action, valeur }) =>
           ({ lampe, action: action === 'basculer' ? (lampe.etat === 'on' ? 'eteindre' : 'allumer') : action, valeur })), nom) },
       el('span', {}, icone(dessin)), el('strong', { texte: nom }));
       return el('section', { classe: 'cc-tuile cc-2x1 cc-scenes', 'data-tuile': 'scenes', 'aria-label': 'Scènes' },
