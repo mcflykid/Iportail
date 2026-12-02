@@ -1,15 +1,181 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { creerCoffre } from '../server/prive/coffre.js';
 import { CLE_MATERIEL_ATELIER3D } from '../server/prive/coffre-materiel-atelier3d.js';
 import { materielMqttFictif, secretProfilFictif } from './exemples/coffre-portable/materiel-mqtt.mjs';
+import { reprendreAccesServeur } from '../server/prive/reprendre-acces.js';
+import { totpCode } from '../server/auth.js';
+import { creerEnvironnementPrive } from '../server/prive/acces.js';
+import { creerNotifieur, destinationsSupervision } from '../server/notifications.js';
+import { lireSecret } from '../server/medias/secret.js';
+import { configurerSecret } from '../server/prive/sources/http.js';
 
 const phrase = 'Phrase fictive pour la recette';
 const jeton = 'jeton-fictif-archive';
 const portable = () => import('../server/prive/coffre-portable.js');
+
+test('reprend une clé qBittorrent et un salon Discord puis les restaure avec une origine approuvée', async t => {
+  const { creerPortabiliteCoffre, VARIABLES_COFFRE } = await portable();
+  const dossier = await mkdtemp(join(tmpdir(), 'iportail-acces-env-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  const fichier = join(dossier, 'secret-fictif');
+  await writeFile(fichier, jeton + '\n', { mode: 0o600 });
+  const adresse = 'https://qbittorrent.example.test';
+  const webhook = 'https://discord.com/api/webhooks/12345678901234567/' + 'f'.repeat(24);
+  const nomDiscord = 'SUPERVISION_WEBHOOK_NEXUS_NOM';
+  const env = {
+    QBITTORRENT_URL: adresse,
+    QBITTORRENT_API_KEY_FILE: fichier,
+    [nomDiscord]: 'Alertes fictives',
+    DISCORD_WEBHOOK: webhook,
+    ROLE: 'unique',
+  };
+  const creer = (nom) => creerCoffre({ dossier: join(dossier, nom), env: {}, variablesAutorisees: VARIABLES_COFFRE });
+  const source = creer('source');
+  assert.equal(reprendreAccesServeur(source, env), 2);
+  assert.equal(reprendreAccesServeur(source, env), 0);
+  const { archive } = await creerPortabiliteCoffre(source, env).exporter(phrase);
+  assert.ok(!archive.includes(jeton) && !archive.includes('Alertes fictives'));
+  const cible = creer('cible');
+  const notifieur = creerNotifieur({ env: creerEnvironnementPrive({}, cible), appeler: async adresse => {
+    assert.equal(adresse, webhook);
+    return new Response(null, { status: 204 });
+  } });
+  assert.equal(notifieur.disponible, false);
+  const refuse = await creerPortabiliteCoffre(cible, {}).apercu(archive, phrase);
+  assert.ok(refuse.conflits.includes('QBITTORRENT_URL'));
+  const restauration = creerPortabiliteCoffre(cible, { QBITTORRENT_URL_ORIGINES: adresse });
+  const { ajouts, conflits, empreinte } = await restauration.apercu(archive, phrase);
+  assert.deepEqual(conflits, []);
+  assert.deepEqual(ajouts, ['DISCORD_WEBHOOK', 'QBITTORRENT_API_KEY', 'QBITTORRENT_URL', nomDiscord]);
+  await restauration.importer(archive, phrase, empreinte);
+  const relu = creer('cible');
+  assert.equal(relu.lire('QBITTORRENT_API_KEY'), jeton);
+  assert.equal(relu.lire(nomDiscord), 'Alertes fictives');
+  assert.equal(notifieur.disponible, true);
+  assert.equal(await notifieur.envoyer('Alerte fictive'), true);
+  assert.equal(relu.lire('ROLE'), undefined);
+});
+
+test('les secrets montés suivent leur rotation et le coffre exporte leur valeur active', async t => {
+  const { creerPortabiliteCoffre, VARIABLES_COFFRE } = await portable();
+  const dossier = await mkdtemp(join(tmpdir(), 'iportail-rotation-fictive-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  const cle = join(dossier, 'cle-rotation');
+  const webhook = join(dossier, 'webhook-rotation');
+  const ancien = 'https://discord.com/api/webhooks/12345678901234567/' + 'a'.repeat(24);
+  const nouveau = 'https://discord.com/api/webhooks/12345678901234567/' + 'b'.repeat(24);
+  const origine = 'https://qbittorrent.example.test';
+  const autre = 'https://ailleurs.example.test';
+  const env = {
+    QBITTORRENT_URL: origine,
+    QBITTORRENT_URL_ORIGINES: origine + ',' + autre,
+    QBITTORRENT_API_KEY_FILE: cle,
+    DISCORD_WEBHOOK_FILE: webhook,
+    SUPERVISION_WEBHOOK_NEXUS_FILE: webhook,
+  };
+  await writeFile(cle, jeton, { mode: 0o600 });
+  await writeFile(webhook, ancien, { mode: 0o600 });
+  const coffre = creerCoffre({ dossier: join(dossier, 'source'), env, variablesAutorisees: VARIABLES_COFFRE });
+  assert.equal(reprendreAccesServeur(coffre, env), 1);
+  const effectif = creerEnvironnementPrive(env, coffre);
+  const secret = configurerSecret(effectif, 'QBITTORRENT_API_KEY', 'qbittorrent-key');
+  const adressesAlertes = [];
+  const notifier = creerNotifieur({ env: effectif, appeler: async adresse => {
+    adressesAlertes.push(adresse);
+    return new Response(null, { status: 204 });
+  } });
+  const destinations = destinationsSupervision(env, coffre);
+  assert.ok(await lireSecret(secret.valeur, secret.fichier) === jeton);
+  await notifier.envoyer('Alerte fictive');
+  const nouvelleCle = jeton + '-rotation';
+  await writeFile(cle, nouvelleCle);
+  await writeFile(webhook, nouveau);
+  assert.ok(await lireSecret(secret.valeur, secret.fichier) === nouvelleCle);
+  assert.ok(await notifier.envoyer('Autre alerte fictive'));
+  assert.ok(adressesAlertes.length === 2 && adressesAlertes[0] === ancien && adressesAlertes[1] === nouveau);
+  assert.ok(await lireSecret(destinations.nexus.valeur, destinations.nexus.fichier) === nouveau);
+
+  const outil = creerPortabiliteCoffre(coffre, env);
+  const { archive } = await outil.exporter(phrase);
+  assert.ok(!archive.includes(nouvelleCle) && !archive.includes(nouveau));
+  const cible = creerCoffre({ dossier: join(dossier, 'cible'), env: {}, variablesAutorisees: VARIABLES_COFFRE });
+  const importer = creerPortabiliteCoffre(cible, { QBITTORRENT_URL_ORIGINES: origine });
+  const plan = await importer.apercu(archive, phrase);
+  await importer.importer(archive, phrase, plan.empreinte);
+  assert.ok(cible.lire('QBITTORRENT_API_KEY') === nouvelleCle);
+  assert.ok(cible.lire('DISCORD_WEBHOOK') === nouveau);
+  assert.ok(destinationsSupervision({}, cible).nexus.valeur === nouveau);
+  const avecMontages = creerCoffre({ dossier: join(dossier, 'cible-montee'), env: {}, variablesAutorisees: VARIABLES_COFFRE });
+  avecMontages.ecrire('QBITTORRENT_API_KEY', jeton);
+  const importerAvecMontages = creerPortabiliteCoffre(avecMontages, env);
+  const planMonte = await importerAvecMontages.apercu(archive, phrase);
+  assert.deepEqual(planMonte.conflits, []);
+  assert.ok(planMonte.ajouts.includes('QBITTORRENT_API_KEY') && planMonte.ajouts.includes('DISCORD_WEBHOOK'));
+  await importerAvecMontages.importer(archive, phrase, planMonte.empreinte);
+  assert.ok(avecMontages.lire('QBITTORRENT_API_KEY') === nouvelleCle && avecMontages.lire('DISCORD_WEBHOOK') === nouveau);
+  const salonMonte = destinationsSupervision(env, avecMontages);
+  await writeFile(webhook, ancien);
+  assert.ok(await lireSecret(salonMonte.nexus.valeur, salonMonte.nexus.fichier) === ancien);
+  const salonMonteApres = destinationsSupervision(env, cible);
+  assert.ok(await lireSecret(salonMonteApres.nexus.valeur, salonMonteApres.nexus.fichier) === ancien);
+  assert.ok(destinationsSupervision({}, avecMontages).nexus.valeur === nouveau);
+  const { archive: copieRepliee } = await creerPortabiliteCoffre(avecMontages, { QBITTORRENT_URL_ORIGINES: origine }).exporter(phrase);
+  assert.ok((await importer.apercu(copieRepliee, phrase)).identiques.includes('SUPERVISION_WEBHOOK_NEXUS'));
+  await writeFile(webhook, nouveau);
+
+  const direct = creerEnvironnementPrive({ QBITTORRENT_API_KEY: jeton, DISCORD_WEBHOOK: ancien }, avecMontages);
+  const directTourne = creerEnvironnementPrive({ QBITTORRENT_API_KEY: nouvelleCle, DISCORD_WEBHOOK: nouveau }, avecMontages);
+  assert.ok(direct.QBITTORRENT_API_KEY === jeton && direct.DISCORD_WEBHOOK === ancien);
+  assert.ok(directTourne.QBITTORRENT_API_KEY === nouvelleCle && directTourne.DISCORD_WEBHOOK === nouveau);
+
+  coffre.ecrire('SUPERVISION_WEBHOOK_NEXUS', ancien);
+  assert.ok(destinations.nexus.valeur === ancien && !destinations.nexus.fichier);
+  const { archive: explicite } = await outil.exporter(phrase);
+  const planExplicite = await importer.apercu(explicite, phrase);
+  assert.ok(planExplicite.conflits.includes('SUPERVISION_WEBHOOK_NEXUS'));
+  await rm(cle);
+  await assert.rejects(outil.exporter(phrase), /secret fourni par le serveur est indisponible/);
+  await writeFile(cle, nouvelleCle, { mode: 0o600 });
+  coffre.ecrire('QBITTORRENT_URL', autre);
+  assert.equal(effectif.QBITTORRENT_URL, undefined);
+  await assert.rejects(outil.exporter(phrase), /autre origine/);
+});
+
+test('l’ancien alias de salon Synology participe à l’aperçu et reste actif après import', async t => {
+  const { creerPortabiliteCoffre, VARIABLES_COFFRE } = await portable();
+  const dossier = await mkdtemp(join(tmpdir(), 'iportail-alias-discord-fictif-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  const fichier = join(dossier, 'salon');
+  const adresse = 'https://discord.com/api/webhooks/12345678901234567/' + 'f'.repeat(24);
+  const nom = 'SUPERVISION_WEBHOOK_SYNOLOGY_LOGS';
+  const env = { SUPERVISION_WEBHOOK_JOURNAUX_SYNOLOGY_FILE: fichier };
+  const ouvrir = cote => creerCoffre({ dossier: join(dossier, cote), env: {}, variablesAutorisees: VARIABLES_COFFRE });
+  await writeFile(fichier, adresse, { mode: 0o600 });
+  const { archive } = await creerPortabiliteCoffre(ouvrir('source'), env).exporter(phrase);
+  const cible = ouvrir('cible');
+  const outil = creerPortabiliteCoffre(cible, env);
+  await writeFile(fichier, adresse + 'x');
+  assert.deepEqual((await outil.apercu(archive, phrase)).conflits, [nom]);
+  await writeFile(fichier, adresse);
+  const plan = await outil.apercu(archive, phrase);
+  assert.deepEqual(plan.ajouts, [nom]);
+  await outil.importer(archive, phrase, plan.empreinte);
+  assert.ok(destinationsSupervision(env, cible)['synology-logs'].fichier === fichier);
+  assert.ok(destinationsSupervision({}, cible)['synology-logs'].valeur === adresse);
+
+  const source = ouvrir('source');
+  source.ecrire(nom, '-');
+  const retire = await creerPortabiliteCoffre(source, env).exporter(phrase);
+  const cibleRetiree = ouvrir('cible-retiree');
+  const importerRetrait = creerPortabiliteCoffre(cibleRetiree, {});
+  const planRetrait = await importerRetrait.apercu(retire.archive, phrase);
+  await importerRetrait.importer(retire.archive, phrase, planRetrait.empreinte);
+  assert.equal(destinationsSupervision(env, cibleRetiree)['synology-logs'], undefined);
+});
 
 test('transfère un accès vers un coffre neuf avec une clé locale distincte', async (t) => {
   const { creerPortabiliteCoffre } = await portable();
@@ -60,7 +226,7 @@ test('les routes privées restaurent un accès et le matériel MQTT avec un modu
   const dossier = await mkdtemp(join(tmpdir(), 'iportail-coffre-http-'));
   t.after(() => rm(dossier, { recursive: true, force: true }));
   const env = {
-    EXIGER_2FA: '0',
+    EXIGER_2FA: '1',
     MODULES_DESACTIVES: 'atelier3d',
     RADARR_URL_ORIGINES: 'https://radarr.invalid',
   };
@@ -79,8 +245,12 @@ test('les routes privées restaurent un accès et le matériel MQTT avec un modu
   });
   const motDePasse = 'Mot de passe fictif administratif';
   const code = /: ([A-Z0-9]{4}-[A-Z0-9]{4})/.exec(journaux.join('\n'))?.[1];
-  assert.equal((await post('installer', { code, utilisateur: 'test-portable', motDePasse })).status, 200);
-  const c = await post('connexion', { utilisateur: 'test-portable', motDePasse });
+  const installer = await post('installer', { code, utilisateur: 'test-portable', motDePasse });
+  assert.equal(installer.status, 200);
+  const { totp } = await installer.json();
+  const pas = Math.floor(Date.now() / 30_000);
+  assert.equal((await post('installer/confirmer', { code, codeTotp: totpCode(totp.secret, pas) })).status, 200);
+  const c = await post('connexion', { utilisateur: 'test-portable', motDePasse, code2fa: totpCode(totp.secret, pas + 1) });
   assert.equal(c.status, 200);
   const cookie = c.headers.get('set-cookie').split(';')[0];
   const session = { cookie, 'x-csrf': (await c.json()).csrf };

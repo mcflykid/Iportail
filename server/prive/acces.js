@@ -1,7 +1,8 @@
 // Accès aux services (adresse + clé) saisis depuis l'interface. Liste fermée : on ne peut renseigner que ces champs.
 // Les clés ne sortent jamais : l'interface voit seulement « enregistrée dans le coffre », « fournie par le serveur » ou « absente ».
-export { VARIABLES_SALONS_DISCORD } from '../supervision/webhooks.js';
-import { origineAutorisee } from './sources/destinations.js';
+import { VARIABLES_SALONS_DISCORD } from '../supervision/webhooks.js';
+export { VARIABLES_SALONS_DISCORD };
+import { origineAutorisee, origineService } from './sources/destinations.js';
 import { CLE_LIAISON_XBOX, modeXbox } from './sources/xbox-native.js';
 import { LIMITE_JETON_LIAISON_XBOX } from './coffre.js';
 import { familleAdresseAppleTv, portAppleTv } from './sources/appletv-native.js';
@@ -77,11 +78,24 @@ export const ACCES = Object.freeze({
 
 const VARIABLES_ADRESSES = new Set(Object.values(ACCES).flat().filter(champ => champ.id === 'url').map(champ => champ.variable));
 
+const SECRETS_SERVEUR = new Set(['QBITTORRENT_API_KEY', 'DISCORD_WEBHOOK',
+  ...VARIABLES_SALONS_DISCORD.filter(nom => !nom.endsWith('_NOM'))]);
+
+export function nomSecretServeur(nom, env) {
+  if (!SECRETS_SERVEUR.has(nom)) return undefined;
+  if (env[nom] || env[nom + '_FILE']) return nom;
+  const ancien = 'SUPERVISION_WEBHOOK_JOURNAUX_SYNOLOGY';
+  if (nom === 'SUPERVISION_WEBHOOK_SYNOLOGY_LOGS' && (env[ancien] || env[ancien + '_FILE'])) return ancien;
+}
+
 export function creerEnvironnementPrive(env, coffre) {
   if (!coffre) return env;
   return new Proxy(env, { get(cible, cle) {
     if (typeof cle !== 'string') return cible[cle];
+    if (nomSecretServeur(cle, cible)) return cible[cle];
     const valeur = coffre.lire(cle);
+    if (cle === 'QBITTORRENT_URL' && nomSecretServeur('QBITTORRENT_API_KEY', cible) && cible.QBITTORRENT_URL && valeur !== undefined &&
+        origineService(cible.QBITTORRENT_URL) !== origineService(valeur)) return undefined;
     if (valeur === undefined) return cible[cle];
     if (VARIABLES_ADRESSES.has(cle) && !origineAutorisee(cible, cle, valeur)) return undefined;
     return valeur;
@@ -96,8 +110,10 @@ export function adresseValide(v) {
   return !/^169\.254\./.test(u.hostname);                        // jamais l'adresse « métadonnées » des hébergeurs
 }
 
-// Secrets obtenus par appairage (jamais saisis dans le formulaire) qui partent vers l'adresse du service.
-const SECRETS_APPAIRAGE = Object.freeze({ hue: ['HUE_APP_KEY'], freebox: ['FREEBOX_APP_TOKEN'] });
+// Secrets liés à l’origine du service et gérés en dehors de son formulaire.
+const SECRETS_LIES_HORS_FORMULAIRE = Object.freeze({
+  hue: ['HUE_APP_KEY'], freebox: ['FREEBOX_APP_TOKEN'], qbittorrent: ['QBITTORRENT_API_KEY'],
+});
 // Secrets d'un service qui partent vers son adresse « url » : les champs secrets obligatoires (les facultatifs
 // de la Freebox visent le Player, les alias réseau ne sont envoyés nulle part).
 const secretsLies = (defs) => defs.filter((d) => d.secret && !d.facultatif && d.variable !== 'RESEAU_ALIAS');
@@ -206,7 +222,7 @@ export function creerAcces({ coffre, env = process.env }) {
               throw refus('Saisissez de nouveau « ' + d.libelle + ' » lorsque l’adresse du service change.');
             }
           }
-          for (const variable of SECRETS_APPAIRAGE[service] ?? []) {
+          for (const variable of SECRETS_LIES_HORS_FORMULAIRE[service] ?? []) {
             if (env[variable] || env[variable + '_FILE']) {
               throw refus('Ce service est appairé par le serveur : son adresse ne se change pas depuis l’interface.');
             }

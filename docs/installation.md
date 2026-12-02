@@ -1,5 +1,23 @@
 # Installer Iportail
 
+## Installer une image publiée
+
+Téléchargez `compose.yaml` dans les fichiers de la release et placez-le dans un dossier dédié. Ce fichier contient la référence exacte de l’image, digest compris. Utilisez Docker Compose 2.24 ou plus récent. Si le registre est privé, connectez-vous d’abord à ce registre avec un compte qui peut lire l’image.
+
+```sh
+docker compose pull
+docker compose up -d --no-build --pull never
+docker compose exec portail node outils/diagnostic-installation.mjs unique
+```
+
+Ouvrez l’administration sur `http://localhost:8081/admin/`, puis [terminez l’assistant et activez le second facteur](#saisir-le-code-et-activer-la-double-authentification). Pour apporter vos accès et réglages depuis une autre installation, [importez votre coffre](#réinstaller-depuis-un-export-du-coffre).
+
+Pour faire un essai à côté d’une installation existante, utilisez un autre dossier ou un autre nom de projet et renseignez un port disponible via `PORTAIL_PORT_ADMIN`. Ouvrez une instance via `localhost` et l’autre via `127.0.0.1` pour séparer leurs sessions. Le navigateur partage les cookies entre les ports d’un même hôte. Gardez le même dossier et le même projet lors des mises à jour de cette instance pour retrouver son volume.
+
+Le [gabarit `compose.image.yaml`](../compose.image.yaml) sert aussi à tester une image privée ou locale. Renseignez `IPORTAIL_IMAGE` avant son utilisation et précisez `-f compose.image.yaml` dans les commandes Compose.
+
+Pour autoriser des origines d’intégration sur cette instance, créez un fichier facultatif `iportail.env` à côté du Compose. Par exemple, `QBITTORRENT_URL_ORIGINES=https://qbittorrent.example.test` autorise cette adresse. Importez ensuite les accès dans le coffre. Gardez ce fichier dans le dossier privé de l’installation.
+
 ## Démarrer sur cet ordinateur
 
 Préparez Docker avec la commande `docker compose` et une copie du dépôt. Depuis la racine du dépôt, lancez la construction et le service local.
@@ -123,7 +141,7 @@ La [référence des variables d’environnement](variables-environnement.md) ind
 
 ## Reprendre les accès déjà fournis par le serveur
 
-Les accès d’intégration repris dans le coffre entrent dans le fichier portable. Vérifiez la restauration sur une cible d’essai avant de retirer les doublons de la configuration du conteneur. Conservez les montages et les listes d’origines autorisées dont les intégrations ont besoin.
+Les accès d’intégration repris dans le coffre entrent dans le fichier portable. Vérifiez la restauration sur une cible d’essai avant de retirer les doublons de la configuration du conteneur. Conservez les montages et les listes d’origines autorisées dont les intégrations ont besoin. Pour la clé qBittorrent et les webhooks Discord, l’export du coffre reprend les valeurs fournies par le serveur, y compris les fichiers montés. Tant que la source serveur est configurée, elle reste active et la copie importée sert au retrait de cette source. Pour un salon Discord, une adresse enregistrée dans Réglages garde la priorité.
 
 Les abonnements et vues d’Actualités sont repris lors de la réactivation du module. Les articles et l’historique sont récupérables avec la sauvegarde du volume.
 

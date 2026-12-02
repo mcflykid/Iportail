@@ -7,7 +7,7 @@ import { isAbsolute, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { ALIAS_SUPERVISION, FAMILLES_SUPERVISION } from './disposition.js';
 import { creerCollecteur, creerSupervision, creerWebhooks } from './supervision/index.js';
-import { SALONS_GERES } from './supervision/webhooks.js';
+import { nomRepliSalon, SALONS_GERES } from './supervision/webhooks.js';
 import { ID_CAPTEUR_HWMON, lireCapteursHwmon, MAX_CAPTEURS_HWMON } from './supervision/hwmon.js';
 import { MAX_CPU_CONTENEURS, NOM_CONTENEUR, PAS, mettreEnFileNotification } from './supervision/stockage.js';
 import { lireInfosDisques, MAX_DISQUES_SUPERVISION } from './sources/disques.js';
@@ -28,7 +28,7 @@ const MAX_ALERTES_SECURITE_PAR_MINUTE = 3;    // une place pour chacun des trois
 
 export function creerNotifieur({ env = process.env, journal = () => {}, appeler = fetch } = {}) {
   const fichier = env.DISCORD_WEBHOOK_FILE;
-  const direct = env.DISCORD_WEBHOOK?.trim();
+  const lireWebhook = () => env.DISCORD_WEBHOOK?.trim();
   const budgets = {
     succes: { file: [], max: MAX_PAR_MINUTE },
     refus: { file: [], max: MAX_REFUS_PAR_MINUTE },
@@ -36,9 +36,10 @@ export function creerNotifieur({ env = process.env, journal = () => {}, appeler 
   };
   let refusRegroupes = 0;
   return {
-    disponible: Boolean(direct || fichier),
+    get disponible() { return Boolean(lireWebhook() || fichier); },
     // Envoie un message court. Renvoie true si Discord a accepté ; n'échoue jamais (une alerte ne doit pas bloquer une connexion).
     async envoyer(texte, { priorite = 'succes' } = {}) {
+      const direct = lireWebhook();
       if (!direct && !fichier) return false;
       const t = Date.now();
       const refus = priorite === 'refus';
@@ -100,10 +101,15 @@ export function destinationsSupervision(env, coffre) {
   // L’ancien nom reste résolu dans les deux sens sans dupliquer une adresse dans le coffre.
   const lire = (id) => {
     const canonique = id === 'journaux-synology' ? 'synology-logs' : id;
-    const valeur = SALONS_GERES.includes(canonique) ? coffre?.lire('SUPERVISION_WEBHOOK_' + canonique.toUpperCase().replaceAll('-', '_')) : undefined;
+    const nom = 'SUPERVISION_WEBHOOK_' + canonique.toUpperCase().replaceAll('-', '_');
+    const repli = nomRepliSalon(nom);
+    const valeur = repli ? coffre?.lire(nom) : undefined;
     if (valeur === '-') return undefined;
     if (valeur) return { valeur };
-    return destinations[canonique] ?? (canonique === 'synology-logs' ? destinations['journaux-synology'] : undefined);
+    const configuration = destinations[canonique] ?? (canonique === 'synology-logs' ? destinations['journaux-synology'] : undefined);
+    if (configuration || !repli) return configuration;
+    const copie = coffre?.lire(repli);
+    return copie && copie !== '-' ? { valeur: copie } : undefined;
   };
   const ids = [...new Set([...SALONS_GERES, 'journaux-synology', ...Object.keys(destinations)])];
   return new Proxy(Object.create(null), {

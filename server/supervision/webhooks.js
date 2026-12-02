@@ -12,6 +12,9 @@ const salonsGeres = GROUPES_DISCORD.flatMap(({ salons }) => salons.map(([id]) =>
 const prefixe = (id) => 'SUPERVISION_WEBHOOK_' + id.toUpperCase().replaceAll('-', '_');
 export const VARIABLES_SALONS_DISCORD = salonsGeres.flatMap((id) => [prefixe(id), prefixe(id) + '_NOM']);
 export const SALONS_GERES = Object.freeze(salonsGeres);
+export function nomRepliSalon(nom) {
+  return VARIABLES_SALONS_DISCORD.includes(nom) && !nom.endsWith('_NOM') ? nom + '_REPLI' : undefined;
+}
 
 async function verifier(adresse, appeler) {
   try {
