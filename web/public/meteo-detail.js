@@ -30,8 +30,40 @@ const ou = (v, suffixe) => (v === null || v === undefined ? '–' : v + suffixe)
 function noteUv(uv) { return uv === null || uv === undefined ? '' : uv < 3 ? 'Faible' : uv < 6 ? 'Modéré' : uv < 8 ? 'Élevé' : uv < 11 ? 'Très élevé' : 'Extrême'; }
 function noteVent(v) { return v === null || v === undefined ? '' : v < 12 ? 'Faible' : v < 30 ? 'Modéré' : v < 50 ? 'Fort' : 'Très fort'; }
 
-export function ouvrirDetailMeteo(m, { iconeMeteo, libelle, ciel, depuis }) {
-  if (restaurerFenetre('meteo') || document.getElementById('meteo-detail')) return;
+// Animations propres à la fiche (entrée ou fermeture), en excluant les éventuelles boucles infinies.
+const animationsFinies = (fiche) => fiche.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity);
+
+// Une fiche est encore présente pendant son animation de fermeture, puis jusqu’à l’événement close qui la retire
+// (à l’image suivante). Une ouverture demandée pendant ce temps attendait en vain (#494) : elle est rejouée une fois
+// la fiche partie, sans double fenêtre. Attente bornée, écouteurs à usage unique (modèle « animate-to-from-top-layer »).
+function apresFermeture(fiche, rejouer) {
+  const animations = fiche.open ? animationsFinies(fiche) : [];
+  if (animations.length) {
+    Promise.race([Promise.allSettled(animations.map((a) => a.finished)), new Promise((r) => setTimeout(r, 2000))]).then(rejouer);
+    return;
+  }
+  let fait = false;
+  const suite = () => {
+    if (fait) return;
+    fait = true;
+    clearTimeout(secours);
+    if (!fiche.open) fiche.remove();
+    rejouer();
+  };
+  const secours = setTimeout(suite, 500);
+  fiche.addEventListener('close', () => queueMicrotask(suite), { once: true });
+}
+
+export function ouvrirDetailMeteo(m, options) {
+  if (restaurerFenetre('meteo')) return;
+  const existante = document.getElementById('meteo-detail');
+  if (existante) {
+    // Déjà ouverte et immobile : rien à faire. En cours d’entrée ou de fermeture : rejouer l’ouverture ensuite.
+    if (existante.open && !animationsFinies(existante).length) return;
+    apresFermeture(existante, () => ouvrirDetailMeteo(m, options));
+    return;
+  }
+  const { iconeMeteo, libelle, ciel, depuis } = options;
   const nf = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 });
 
   // ----- En-tête : ville, grande température, ciel, extrêmes -----
