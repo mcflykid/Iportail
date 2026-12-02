@@ -189,3 +189,17 @@ test('un catalogue trop grand laisse exporter les autres valeurs avec un compte 
   assert.ok(plan.ajouts.includes('RADARR_API_KEY'));
   assert.ok(plan.ajouts.includes(nom));
 });
+
+test('l’export refuse une archive au-delà du quota après synthèse des connecteurs locaux', async t => {
+  const source = volume(t);
+  const { catalogueSources } = cheminsDonnees(source.dossier);
+  mkdirSync(catalogueSources, { mode: 0o700 });
+  const fichier = join(catalogueSources, id + '.json');
+  writeFileSync(fichier, JSON.stringify(def), { mode: 0o600 });
+  source.coffre.ecrireLot(Array.from({ length: 200 }, (_, i) => [`RESEAU_NOM_QUOTA${i}_KEY`, 'valeur-fictive-' + i]));
+  await assert.rejects(
+    () => creerPortabiliteCoffre(source.coffre, {}).exporter(phrase),
+    (e) => e.statutCoffre === 400 && /trop d’entrées/i.test(e.message),
+  );
+  assert.ok(existsSync(fichier), 'la définition locale reste en place');
+});

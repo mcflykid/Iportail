@@ -305,6 +305,10 @@ export function creerPortabiliteCoffre(coffre, env, { dossier, compteHistorique 
         catch { throw erreur('Un flux caméra est invalide. Vérifiez son adresse RTSP ou RTSPS avant l’export.'); }
       }
       const materielAtelier3d = coffre.materielAtelier3d?.lire();
+      const reserves = Number(Object.hasOwn(valeurs, CLE_COMPTE_ADMIN)) + Number(Object.hasOwn(valeurs, CLE_DISPOSITION));
+      if (Object.keys(valeurs).length + Number(Boolean(materielAtelier3d)) > MAX_VALEURS_HORS_COMPTE + reserves) {
+        throw erreur('Le coffre contient trop d’entrées pour l’archive portable. Retirez des valeurs ou des connecteurs locaux avant l’export.');
+      }
       const contenu = { valeurs, destinations: origines(valeurs, lire) };
       if (materielAtelier3d) contenu.materielAtelier3d = materielAtelier3d;
       const version = materielAtelier3d ? VERSION_MATERIEL : VERSION_ORDINAIRE;
