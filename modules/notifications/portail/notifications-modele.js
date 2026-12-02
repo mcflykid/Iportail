@@ -78,3 +78,11 @@ export function enLots(ids, taille = LOT_MAX) {
   for (let i = 0; i < ids.length; i += taille) lots.push(ids.slice(i, i + taille));
   return lots;
 }
+
+// Réponse qui met fin à l’app : 401, session expirée ou révoquée (le portail le signale) ;
+// 423, portail verrouillé (l’app se ferme sans message, l’écran verrouillé a déjà la main).
+export function suiteReponse(statut) {
+  if (statut === 401) return 'session-expiree';
+  if (statut === 423) return 'verrouille';
+  return null;
+}

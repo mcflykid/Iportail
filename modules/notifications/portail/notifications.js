@@ -8,7 +8,7 @@ import { api, lireCsrf } from '/app/connexion.js';
 import { fuseauReglages } from '/app/region.js';
 import { cheminIconeSysteme, ICONES_APPS, ICONES_SYSTEME, imageIconeApp } from '/app/icones-apps.js';
 import { ALIAS_APPS, appLiee, destination } from '/app/notifications-apps.js';
-import { compter, enLots, estNonLue, filtrer, grouper } from './notifications-modele.js';
+import { compter, enLots, estNonLue, filtrer, grouper, suiteReponse } from './notifications-modele.js';
 
 const FEUILLE = '/app/modules/notifications/notifications.css';
 const ROUTE = 'prive/notifications/';
@@ -254,12 +254,21 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
   }
 
   // --- Échanges avec le serveur (écritures en série, relecture ensuite) --------------------------------------------
+  // Session expirée (401) : fermeture et signal au portail. Portail verrouillé (423) : fermeture silencieuse.
+  // La fermeture arrête le minuteur et les écouteurs (événement « close »).
+  function terminer(statut) {
+    const suite = suiteReponse(statut);
+    if (!suite) return false;
+    if (dialogue.open) dialogue.close();
+    if (suite === 'session-expiree') dispatchEvent(new Event('session-expiree'));
+    return true;
+  }
   async function charger(annonce = false) {
     if (!accessible()) { dialogue.close(); return; }
     const generation = ++revision;
     const rep = await api(ROUTE + 'historique');
     if (!dialogue.isConnected || generation !== revision) return;
-    if (rep.statut === 401) { dialogue.close(); dispatchEvent(new Event('session-expiree')); return; }
+    if (terminer(rep.statut)) return;
     etat.charge = true;
     etat.erreur = !rep.ok || !Array.isArray(rep.donnees?.entrees);
     if (!etat.erreur) {
@@ -274,8 +283,10 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
   }
   function ecrire(chemin, options, message) {
     ecriture = ecriture.then(async () => {
-      if (!accessible()) return;
+      // Fenêtre fermée (verrou, session expirée, fermeture) : les écritures en attente ne partent plus.
+      if (!dialogue.isConnected || !accessible()) return;
       const rep = await api(ROUTE + chemin, options);
+      if (terminer(rep.statut)) return;
       if (!rep.ok) annoncer('L’action n’a pas pu être enregistrée.');
       else if (message) annoncer(message);
       await charger();
