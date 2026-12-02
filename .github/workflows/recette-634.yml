@@ -16,7 +16,7 @@ jobs:
     timeout-minutes: 15
     env:
       IPORTAIL_SHA_ORIGINE: 4b06298029fec891dba667d17154f822bcd481d9
-      IPORTAIL_SHA_CANDIDAT: 267519b1a514adf022c2f4377d4341645a47a888
+      IPORTAIL_SHA_CANDIDAT: 23c03b29153cb74b500ca39d4c5e14aa16bef689
     steps:
       - name: Lire la source exacte 0.2.35
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -221,12 +221,18 @@ jobs:
           remplacer("    lotDocker('restaurer', { ...options, volume });", "    console.log('ÉTAPE 634 | restauration-volume');\n    lotDocker('restaurer', { ...options, volume });")
           remplacer("    lotDocker('migrer', { ...options, archive: join(archives, 'pre-migration.ipbk'), volume });",
                     "    console.log('ÉTAPE 634 | migration-volume');\n    lotDocker('migrer', { ...options, archive: join(archives, 'pre-migration.ipbk'), volume });")
+          remplacer("instance.recreer();", "await instance.recreer();")
+          remplacer("      recreer();", "      await recreer();")
+          remplacer("headers: { origin: base, 'content-type': 'application/json', ...session }",
+                    "headers: { origin: base, 'content-type': 'application/json', connection: 'close', ...session }")
+          remplacer("headers: { cookie: session.cookie }", "headers: { cookie: session.cookie, connection: 'close' }")
           fichier.write_text(s)
           ADAPTER_634
           cat > "$exercice/moteur-634.mjs" <<'MOTEUR_634'
           import { execFileSync } from 'node:child_process';
           import { mkdirSync, writeFileSync } from 'node:fs';
           import { basename, dirname, join, relative } from 'node:path';
+          import { setTimeout as pause } from 'node:timers/promises';
 
           const composeImage = process.env.IPORTAIL_COMPOSE_IMAGE;
           const idOrigine = process.env.IPORTAIL_IMAGE_ORIGINE_ID;
@@ -272,11 +278,12 @@ jobs:
               courant = conteneur;
             }
             function arreter() { cmd('down', '--timeout', '10'); }
-            function recreer() {
+            async function recreer() {
               const avant = courant;
               arreter();
               demarrer();
               if (avant === courant) throw new Error('docker:conteneur-non-recree');
+              await pause(100);
             }
             try {
               demarrer();
@@ -326,7 +333,8 @@ jobs:
             'archive du volume, reprise des pages, du compte et du journal'
           ]);
           const codesSurs = new Set(['ERR_ASSERTION', 'ERR_MODULE_NOT_FOUND', 'ERR_TEST_FAILURE',
-            'ERR_UNSUPPORTED_DIR_IMPORT', 'EACCES', 'ENOENT', 'EPERM', 'ECONNREFUSED']);
+            'ERR_UNSUPPORTED_DIR_IMPORT', 'EACCES', 'ENOENT', 'EPERM', 'ECONNREFUSED',
+            'ECONNRESET', 'ETIMEDOUT', 'UND_ERR_SOCKET', 'UND_ERR_CONNECT_TIMEOUT']);
           export default async function* rapport(source) {
             for await (const { type, data } of source) {
               if (type === 'test:stdout') {
@@ -342,7 +350,8 @@ jobs:
               const cause = erreur?.cause ?? erreur;
               const message = cause?.message ?? '';
               const docker = /^docker:[a-z0-9.-]+(?::(?:[0-9]+|interrompu))?$/.test(message) ? ' | ' + message : '';
-              const code = codesSurs.has(cause?.code) ? ' | ' + cause.code : '';
+              const reseau = cause?.cause?.code;
+              const code = [...new Set([cause?.code, reseau])].filter(c => codesSurs.has(c)).map(c => ' | ' + c).join('');
               const ligne = cause?.stack?.match(/reprise-0235[.]mjs:(\d+):/)?.[1];
               const codes = [cause?.actual, cause?.expected];
               const statuts = codes.every(s => Number.isInteger(s) && s >= 100 && s <= 599) ?
