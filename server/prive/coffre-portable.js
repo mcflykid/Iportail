@@ -10,7 +10,7 @@ import { CLE_COMPTE_ADMIN, lireCompteEncode } from './compte-coffre.js';
 import { LIMITE_ARCHIVE_COFFRE, LIMITE_CLAIR_COFFRE } from '../../web/public/coffre-limites.js';
 import { CLE_MATERIEL_ATELIER3D, validerMaterielAtelier3d } from './coffre-materiel-atelier3d.js';
 import { CLE_DISPOSITION } from './disposition-coffre.js';
-import { ACCES, adresseValide, VARIABLES_SALONS_DISCORD } from './acces.js';
+import { ACCES, adresseValide, secretMonteActif, VARIABLES_SALONS_DISCORD } from './acces.js';
 import { adresseRtsp } from './sources/go2rtc-embarque.js';
 import { origineAutorisee, origineService } from './sources/destinations.js';
 import { ACCES_FOURNIS_PAR_SERVEUR, compacterAdressesAiDot, lireAdressesAiDotConfigurees, lireSecretMonte } from './reprendre-acces.js';
@@ -206,7 +206,7 @@ export function creerPortabiliteCoffre(coffre, env, { dossier, compteHistorique 
   const chemins = dossier && cheminsDonnees(dossier);
   const lireCoffre = nom => {
     const valeur = coffre.lire(nom);
-    if (nom.startsWith('SUPERVISION_WEBHOOK_') && valeur === '-') return valeur;
+    if (nom.startsWith('SUPERVISION_WEBHOOK_') && valeur !== undefined) return valeur;
     return lireSecretMonte(nom, env) ?? valeur;
   };
   const lire = nom => lireCoffre(nom) ?? env[nom];
@@ -260,9 +260,10 @@ export function creerPortabiliteCoffre(coffre, env, { dossier, compteHistorique 
         conflits.push(nom);
         continue;
       }
-      const enregistree = lireCoffre(nom);
+      const enregistree = coffre.lire(nom);
+      const monte = secretMonteActif(nom, env);
       const aiDot = nom === 'AIDOT_ADRESSES';
-      const precedente = enregistree ?? (aiDot ? lireAdressesAiDotConfigurees(env) ?? env[nom] : env[nom]);
+      const precedente = lireCoffre(nom) ?? (aiDot ? lireAdressesAiDotConfigurees(env) ?? env[nom] : env[nom]);
       const adresses = aiDot ? compacterAdressesAiDot(valeur) : undefined;
       const identique = precedente === valeur || (adresses !== undefined && compacterAdressesAiDot(precedente) === adresses);
       if (NOM_ACCES_CONNECTEUR.test(nom)) {
@@ -286,10 +287,10 @@ export function creerPortabiliteCoffre(coffre, env, { dossier, compteHistorique 
         }
       }
       if (ADRESSES.includes(nom) && (!adresseValide(valeur) || !origineAutorisee(env, nom, valeur))) conflits.push(nom);
-      else if (precedente === undefined && env[nom + '_FILE']) conflits.push(nom);
+      else if ((precedente === undefined && env[nom + '_FILE']) || (monte && precedente === '')) conflits.push(nom);
       else if (precedente !== undefined && precedente !== '' && !identique &&
           !REGLAGES_PRIVES_COFFRE[nom]?.estDefaut?.(enregistree)) conflits.push(nom);
-      else if (typeof enregistree === 'string' && identique) identiques.push(nom);
+      else if (typeof enregistree === 'string' && identique && (!monte || enregistree === valeur)) identiques.push(nom);
       else ajouts.push(nom);
     }
     if (materielAtelier3d !== undefined) {
@@ -307,7 +308,9 @@ export function creerPortabiliteCoffre(coffre, env, { dossier, compteHistorique 
   }
   return {
     async exporter(phrase, { inclureCompte = false } = {}) {
-      const noms = coffre.noms().sort().filter(nom => transportable(nom) && coffre.nomValide(nom) &&
+      const montes = Object.keys(env).filter(nom => nom.endsWith('_FILE')).map(nom => nom.slice(0, -5))
+        .filter(nom => secretMonteActif(nom, env));
+      const noms = [...new Set([...coffre.noms(), ...montes])].sort().filter(nom => transportable(nom) && coffre.nomValide(nom) &&
         (nom !== CLE_COMPTE_ADMIN || inclureCompte) && !REGLAGES_PRIVES_COFFRE[nom]?.estDefaut?.(coffre.lire(nom)));
       const valeurs = Object.fromEntries(noms.map(nom => [nom, lire(nom)]));
       if (noms.some(nom => valeurs[nom] === '')) throw erreur('Un secret monté est indisponible. Vérifiez le fichier avant l’export.');

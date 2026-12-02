@@ -35,7 +35,7 @@ test('reprend une clé qBittorrent et un salon Discord puis les restaure avec un
   };
   const creer = (nom) => creerCoffre({ dossier: join(dossier, nom), env: {}, variablesAutorisees: VARIABLES_COFFRE });
   const source = creer('source');
-  assert.equal(reprendreAccesServeur(source, env), 4);
+  assert.equal(reprendreAccesServeur(source, env), 3);
   assert.equal(reprendreAccesServeur(source, env), 0);
   const { archive } = await creerPortabiliteCoffre(source, env).exporter(phrase);
   assert.ok(!archive.includes(jeton) && !archive.includes('Alertes fictives'));
@@ -80,7 +80,7 @@ test('les secrets montés suivent leur rotation et le coffre exporte leur valeur
   await writeFile(cle, jeton, { mode: 0o600 });
   await writeFile(webhook, ancien, { mode: 0o600 });
   const coffre = creerCoffre({ dossier: join(dossier, 'source'), env, variablesAutorisees: VARIABLES_COFFRE });
-  assert.equal(reprendreAccesServeur(coffre, env), 4);
+  assert.equal(reprendreAccesServeur(coffre, env), 1);
   const effectif = creerEnvironnementPrive(env, coffre);
   const secret = configurerSecret(effectif, 'QBITTORRENT_API_KEY', 'qbittorrent-key');
   const adressesAlertes = [];
@@ -109,6 +109,20 @@ test('les secrets montés suivent leur rotation et le coffre exporte leur valeur
   assert.ok(cible.lire('QBITTORRENT_API_KEY') === nouvelleCle);
   assert.ok(cible.lire('DISCORD_WEBHOOK') === nouveau);
   assert.ok(cible.lire('SUPERVISION_WEBHOOK_NEXUS') === nouveau);
+  const avecMontages = creerCoffre({ dossier: join(dossier, 'cible-montee'), env: {}, variablesAutorisees: VARIABLES_COFFRE });
+  avecMontages.ecrire('QBITTORRENT_API_KEY', jeton);
+  const importerAvecMontages = creerPortabiliteCoffre(avecMontages, env);
+  const planMonte = await importerAvecMontages.apercu(archive, phrase);
+  assert.deepEqual(planMonte.conflits, []);
+  assert.ok(planMonte.ajouts.includes('QBITTORRENT_API_KEY') && planMonte.ajouts.includes('DISCORD_WEBHOOK'));
+  await importerAvecMontages.importer(archive, phrase, planMonte.empreinte);
+  assert.ok(avecMontages.lire('QBITTORRENT_API_KEY') === nouvelleCle && avecMontages.lire('DISCORD_WEBHOOK') === nouveau);
+
+  coffre.ecrire('SUPERVISION_WEBHOOK_NEXUS', ancien);
+  assert.ok(destinations.nexus.valeur === ancien && !destinations.nexus.fichier);
+  const { archive: explicite } = await outil.exporter(phrase);
+  const planExplicite = await importer.apercu(explicite, phrase);
+  assert.ok(planExplicite.conflits.includes('SUPERVISION_WEBHOOK_NEXUS'));
   await rm(cle);
   await assert.rejects(outil.exporter(phrase), /secret monté est indisponible/);
   await writeFile(cle, nouvelleCle, { mode: 0o600 });

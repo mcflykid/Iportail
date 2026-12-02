@@ -103,9 +103,8 @@ export function destinationsSupervision(env, coffre) {
     const canonique = id === 'journaux-synology' ? 'synology-logs' : id;
     const valeur = SALONS_GERES.includes(canonique) ? coffre?.lire('SUPERVISION_WEBHOOK_' + canonique.toUpperCase().replaceAll('-', '_')) : undefined;
     if (valeur === '-') return undefined;
-    const configuration = destinations[canonique] ?? (canonique === 'synology-logs' ? destinations['journaux-synology'] : undefined);
-    if (configuration?.fichier || !valeur) return configuration;
-    return { valeur };
+    if (valeur) return { valeur };
+    return destinations[canonique] ?? (canonique === 'synology-logs' ? destinations['journaux-synology'] : undefined);
   };
   const ids = [...new Set([...SALONS_GERES, 'journaux-synology', ...Object.keys(destinations)])];
   return new Proxy(Object.create(null), {

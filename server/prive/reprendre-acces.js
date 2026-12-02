@@ -60,7 +60,7 @@ export function reprendreAccesServeur(coffre, env) {
   const flux = Object.keys(env).map(nom => nom.replace(/_FILE$/, '')).filter(nom => FLUX.test(nom));
   let repris = 0;
   for (const nom of new Set([...DECLARES, ...ACCES_FOURNIS_PAR_SERVEUR, ...VARIABLES_SALONS_DISCORD, ...flux])) {
-    if (coffre.existe(nom)) continue;
+    if (coffre.existe(nom) || secretMonteActif(nom, env)) continue;
     const limite = limiteValeurCoffre(nom);
     const valeur = nom === 'AIDOT_ADRESSES' ? lireAdressesAiDotConfigurees(env) : lireValeurConfiguree(nom, env, limite);
     if (!valeur || valeur.length > limite) continue;
