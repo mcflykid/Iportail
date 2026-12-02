@@ -16,7 +16,7 @@ import { equiperFenetre, fermerFenetreReduite } from './fenetres.js';
 import { ICONES_APPS, cheminsIconeApp, imageIconeApp } from './icones-apps.js';
 import { barreCapacite, chiffreHeros, etat, miniCourbe, niveauRatio } from './visualisation.js';
 // Widgets du portail. Chacun reçoit son bloc et se remplit lui-même (sans innerHTML).
-import { auNettoyage, el, svg, planifier, lienSur, tenirSurUneLigne, iconeMono, sansDonnees, fermerAuClicExterieur } from './dom.js';
+import { auNettoyage, el, svg, lireReponsePortail, planifier, lienSur, tenirSurUneLigne, iconeMono, sansDonnees, fermerAuClicExterieur } from './dom.js';
 import { equipementSynology, valeur as valeurEquipement, equipementActualites, equipementActivite } from './widgets-maison.js';
 import { ouvrirDetailMeteo, texteVigilance } from './meteo-detail.js';
 import { lectureIOS } from './widget-lecture.js';
@@ -1801,7 +1801,7 @@ export function cameraWidget(w, { rafraichir = true, w: largeur, h: hauteur, ape
   noeud.setAttribute('role', 'button'); noeud.setAttribute('tabindex', '0'); noeud.setAttribute('aria-label', (w.label || 'Caméra') + ' : ouvrir le direct');
   let derniereImage = null;   // dernière image reçue (adresse objet) : la fenêtre du direct s'ouvre tout de suite avec elle
   const chargerImage = async () => {
-    const r = await fetch(chemin, { credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(8_000) });
+    const r = await lireReponsePortail(chemin, { credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(8_000) });
     if (!r.ok) throw new Error('Caméra indisponible');
     return r.blob();
   };
@@ -1911,7 +1911,7 @@ export function cameraWidget(w, { rafraichir = true, w: largeur, h: hauteur, ape
       if (!ouvert || lecture) return;
       const debut = Date.now();
       try {
-        const r = await fetch(chemin + '?t=' + debut, { credentials: 'same-origin', cache: 'no-store', signal: controleApercu.signal });
+        const r = await lireReponsePortail(chemin + '?t=' + debut, { credentials: 'same-origin', cache: 'no-store', signal: controleApercu.signal });
         if (r.ok) {
           const image = await r.blob();
           if (ouvert && !lecture) {

@@ -2641,12 +2641,15 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
     void terminer();
   };
   addEventListener('keydown', sortirAuClavier);
+  const quitterPourVerrou = () => { quitter(); surFin(enregistree, privees); };
+  addEventListener('fermer-editeur-verrou', quitterPourVerrou);
   addEventListener('session-expiree', expirerRecherche);
   function quitter() {
     annulerGlisser?.();
     quitte = true;
     recherche.supprimer(); surMenu(null);
     removeEventListener('session-expiree', expirerRecherche);
+    removeEventListener('fermer-editeur-verrou', quitterPourVerrou);
     removeEventListener('nouvelle-page', surNouvellePage);
     removeEventListener('keydown', sortirAuClavier);
     fenetre.detruire();
