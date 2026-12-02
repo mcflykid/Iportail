@@ -350,6 +350,44 @@ test('L’ancrage du journal vit dans le coffre, hors des valeurs listées, expo
   } finally { rmSync(dossier, { recursive: true, force: true }); }
 });
 
+test('Un import portable sur une cible avec journal ne casse pas la chaîne HMAC', async () => {
+  const { creerCoffre } = await import('../server/prive/coffre.js');
+  const { creerPortabiliteCoffre } = await import('../server/prive/coffre-portable.js');
+  const phrase = 'phrase de passe fictive pour le journal';
+  const source = mkdtempSync(join(tmpdir(), 'journal-source-'));
+  const cible = mkdtempSync(join(tmpdir(), 'journal-cible-'));
+  try {
+    const coffreSource = creerCoffre({ dossier: source, env: {} });
+    coffreSource.ecrire('RADARR_API_KEY', 'jeton-fictif-import');
+    const { archive } = await creerPortabiliteCoffre(coffreSource, {}, { dossier: source }).exporter(phrase);
+
+    const coffreCible = creerCoffre({ dossier: cible, env: {} });
+    const journalCible = creerJournalConnexions(join(cible, 'journal.sqlite'), { ancre: coffreCible.journalConnexions });
+    journalCible.noter('connexion', contexte(1));
+    journalCible.noter('deconnexion', contexte(2));
+    journalCible.lire();
+    journalCible.fermer();
+    const ancreAvant = coffreCible.journalConnexions.lire();
+    assert.match(ancreAvant, /"cle":"[0-9a-f]{64}"/);
+
+    const portable = creerPortabiliteCoffre(creerCoffre({ dossier: cible, env: {}, lectureStricte: true }), {}, { dossier: cible });
+    const plan = await portable.apercu(archive, phrase);
+    assert.equal(plan.ajouts.includes('RADARR_API_KEY'), true);
+    assert.equal(plan.ajouts.includes('JOURNAL_CONNEXIONS_CHAINE'), false);
+    assert.deepEqual(plan.conflits, []);
+    await portable.importer(archive, phrase, plan.empreinte);
+
+    const coffreApres = creerCoffre({ dossier: cible, env: {}, lectureStricte: true });
+    assert.equal(coffreApres.lire('RADARR_API_KEY'), 'jeton-fictif-import');
+    assert.equal(coffreApres.journalConnexions.lire(), ancreAvant, 'l’ancrage du journal reste intact');
+    const journalApres = creerJournalConnexions(join(cible, 'journal.sqlite'), { ancre: coffreApres.journalConnexions });
+    try { assert.equal(journalApres.verifier().etat, 'intact'); } finally { journalApres.fermer(); }
+  } finally {
+    rmSync(source, { recursive: true, force: true });
+    rmSync(cible, { recursive: true, force: true });
+  }
+});
+
 test('Une écriture refusée (base verrouillée par un lecteur) ne perd aucune ligne : elle est retentée au lot suivant', t => {
   const etat = preparer(t);
   remplir(etat, 1);
