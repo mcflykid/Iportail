@@ -17,6 +17,7 @@ import { SDK_AGORA, servirCameraAgora, VISIONNEUSE_AGORA } from './camera-agora.
 import { decrireReleve, FRAICHEUR_S } from './qualite.mjs';
 import { cheminsMateriel, DROITS_MATERIEL_HISTORIQUE, materialiserPourLecteur, migrerMateriel,
   telechargerMateriel } from './materiel-client.mjs';
+import { creerJournalAtelier } from './journal-technique.mjs';
 import { ouvrirInstallationLocale } from './installation-locale.mjs';
 import { CERTIFICATS_MQTT } from '../../server/prive/coffre-materiel-atelier3d.js';
 import { connecterCompteLecteur } from './serveur/canal-compte.mjs';
@@ -226,6 +227,7 @@ async function relayerEnvoi(socketPath, req, res, nom, taille, chemin = '/' + EN
 export function creerModule({ env, dossierDonnees, journal, versionPortail, coffreAtelier3d, coffreCompteAtelier3d, coffreFilaments, effacerCompteCoffreAtelier3d }) {
   const python = env.ATELIER3D_PYTHON || '/opt/atelier3d/bin/python';
   const commandesActives = env.ATELIER3D_COMMANDES === '1';
+  const diagnostic = creerJournalAtelier(journal, { detail: env.IPORTAIL_LOG_DETAIL === '1' });
   const volumeAtelier = () => resolve(cheminsDonnees(dossierDonnees).atelier);
   const environnement = volume => ({ PATH: process.env.PATH, LANG: 'C.UTF-8', ATELIER3D_DONNEES: volume,
     PYTHONNOUSERSITE: '1',
@@ -330,7 +332,7 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
   function lireMateriel() {
     try { return coffreAtelier3d?.lire(); }
     catch {
-      journal('[atelier3d] Matériel client indisponible dans le coffre.');
+      diagnostic.noter('coffre_materiel_indisponible');
       return null;
     }
   }
@@ -398,9 +400,10 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
       };
       if (ferme) throw new Error('Lecteur arrêté');
       proc = spawn(python, ['-B', lecteur, socket], { env: envPython,
-        stdio: ['ignore', 'ignore', 'ignore',
+        stdio: ['ignore', 'ignore', 'pipe',
           coffreCompteAtelier3d ? 'pipe' : 'ignore',
           coffreFilaments ? 'pipe' : 'ignore'] });
+      diagnostic.lire(proc.stderr);
       if (coffreCompteAtelier3d) {
         const canal = proc.stdio[3];
         connecterCompteLecteur(canal, coffreCompteAtelier3d);
@@ -450,7 +453,7 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
     verifierContexte();
     if (ferme || Date.now() < reessai) throw new Error('Lecteur indisponible');
     demarrage ??= lancer().catch(err => {
-      journal('[atelier3d] Lecteur Cloud indisponible.');
+      diagnostic.noter('lecteur_indisponible');
       if (!enfant) demarrage = null;
       throw err;
     });

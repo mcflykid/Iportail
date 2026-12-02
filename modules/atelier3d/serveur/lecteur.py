@@ -146,6 +146,21 @@ def contexte_tls():
     return ctx
 
 
+def journal_mqtt(code):
+    # Le parent ne relaie que les codes exacts de son catalogue.
+    if __name__ == "__main__":
+        print(f"atelier:{code}", file=sys.stderr, flush=True)
+
+
+class ClientMqtt(mqtt.Client):
+    def reconnect(self):
+        try:
+            return super().reconnect()
+        except ssl.SSLError:
+            journal_mqtt("mqtt_tls_refuse")
+            raise
+
+
 class Suivi:
     def __init__(self, session, archives_thermiques=None, fiches_filament=None, file_attente=None, *, coffre_compte=None):
         self.session = session
@@ -163,6 +178,7 @@ class Suivi:
         self.mqtt = None
         self.mqtt_etat = "non_tente"
         self.tls_mqtt = "non_verifies"
+        self.flux_mqtt_muet = False
         self.abonnement_mqtt = None
         self.dernier_mqtt = None
         self.dernier_mqtt_le = None
@@ -224,6 +240,15 @@ class Suivi:
             self.dernier_mqtt_le = date()
 
     def etat_flux_mqtt(self, instant):
+        etat = self._etat_flux_mqtt(instant)
+        if etat == "muet" and not self.flux_mqtt_muet:
+            journal_mqtt("mqtt_telemetrie_perdue")
+        elif etat == "actif" and self.flux_mqtt_muet:
+            journal_mqtt("mqtt_telemetrie_retablie")
+        self.flux_mqtt_muet = etat == "muet"
+        return etat
+
+    def _etat_flux_mqtt(self, instant):
         statut = (self.releves.machine.get("statut", {}).get("valeur")
                   if self.etat in ("disponible", "detail_indisponible") else None)
         actif = statut in PHASES_ACTIVES
@@ -318,7 +343,10 @@ class Suivi:
             if client is self.mqtt:
                 self.mqtt_etat = valeur
                 self.abonnement_mqtt = time.monotonic() if valeur == "mqtt_connecte" else None
-                if valeur != "mqtt_connecte":
+                if valeur == "mqtt_connecte":
+                    journal_mqtt("mqtt_connecte")
+                else:
+                    journal_mqtt("mqtt_connexion_indisponible")
                     self.reinitialiser_stockage_imprimante()
 
         def refuser(client):
@@ -367,16 +395,19 @@ class Suivi:
         try:
             tls = contexte_tls()
         except FileNotFoundError:
+            journal_mqtt("mqtt_materiel_absent")
             self.tls_mqtt = "absents"
             self.mqtt_etat = "mqtt_certificats_absents"
             return
         except (OSError, ValueError):
+            journal_mqtt("mqtt_materiel_invalide")
             self.tls_mqtt = "invalides"
             self.mqtt_etat = "mqtt_certificats_invalides"
             return
+        journal_mqtt("mqtt_materiel_charge")
         self.tls_mqtt = "charges"
         try:
-            client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2,
+            client = ClientMqtt(mqtt.CallbackAPIVersion.VERSION2,
                                  client_id=auth.get_mqtt_client_id(), protocol=mqtt.MQTTv311)
             client.tls_set_context(tls)
             client.username_pw_set(*auth.get_mqtt_login_info())
@@ -392,6 +423,7 @@ class Suivi:
             self.mqtt = client
             self.mqtt_etat = "mqtt_connexion"
         except (OSError, ValueError, AnycubicMQTTClientError):
+            journal_mqtt("mqtt_connexion_indisponible")
             self.mqtt_etat = "mqtt_indisponible"
 
     async def token(self):

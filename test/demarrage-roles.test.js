@@ -16,8 +16,8 @@ async function executerRole(role, argumentsNode = [scenario], environnement = {}
     env: { ROLE: role, ...environnement }, timeout: 15_000,
   });
   if (role === 'public') {
-    assert.match(stdout, /^Rôle : public$/m);
-    assert.match(stdout, /^Portail public :/m);
+    assert.match(stdout, /\[INFO\] \[demarrage\] Iportail .* rôle public\./);
+    assert.match(stdout, /\[demarrage\] Portail public disponible\./);
     assert.doesNotMatch(stdout, /Portail \+ administration|\[coffre\]|mot-fictif-dsm|compte-fictif-dsm|session-fictive-dsm/);
   }
   const graphe = stdout.split('\n').find(ligne => ligne.startsWith('GRAPHE '));
