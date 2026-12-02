@@ -2,7 +2,7 @@
 // explicite RECETTE_SANS_NAVIGATEUR=1 (sortie 77, affiché en clair) ; une erreur pendant la recette donne une sortie non nulle.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -40,7 +40,9 @@ test('une erreur asynchrone pendant la recette donne une sortie non nulle', asyn
   const faux = join(dossier, 'faux-chromium.sh');
   await writeFile(faux, '#!/bin/sh\nexec sleep 30\n');
   await chmod(faux, 0o700);
-  const r = await lancer({ CHROMIUM_BIN: faux });
+  // TMPDIR dans le dossier du test : le compte fictif créé par la recette est supprimé avec lui.
+  const r = await lancer({ CHROMIUM_BIN: faux, TMPDIR: dossier });
   assert.notEqual(r.code, 0, r.sortie + r.erreur);
   assert.match(r.erreur, /Délai Chromium/);
+  assert.ok((await readdir(dossier)).some((nom) => nom.startsWith('nexus-110-rendu-')), 'dossier de la recette hors du test');
 });
