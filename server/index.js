@@ -798,6 +798,7 @@ export function creerApplication(opts = {}) {
   // même si le relais amont est silencieux, sans affecter les autres sessions.
   const reponsesPrivees = new Map();
   const suivreReponsePrivee = (session, res) => {
+    if (!res.socket) return;
     const { jeton } = session;
     const reponses = reponsesPrivees.get(jeton) ?? new Set();
     reponsesPrivees.set(jeton, reponses);
