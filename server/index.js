@@ -194,7 +194,7 @@ export function creerApplication(opts = {}) {
     lectureSeule: role === 'public', manifestes, coffre, appStoreActif: () => modules.get('appstore')?.portee === 'privee',
   });
   // Le conteneur public n'a ni mot de passe ni session : l'authentification n'y existe pas.
-  const notifieur = role === 'public' ? null : (opts.notifieur || creerNotifieur({ env, journal }));
+  const notifieur = role === 'public' ? null : (opts.notifieur || creerNotifieur({ env: envSources, journal }));
   // Les routes d’authentification transmettent leur résultat au centre privé.
   // Alerte de connexion : détail fermé (appareil, lieu approximatif, méthode), jamais l’adresse IP ni le compte.
   const alerter = (quoi, req, methode = '') => supervision?.notifierConnexion(quoi, detailConnexion(decrireConnexion(req, { proxyFiable, autorises }), methode));

@@ -28,7 +28,7 @@ const MAX_ALERTES_SECURITE_PAR_MINUTE = 3;    // une place pour chacun des trois
 
 export function creerNotifieur({ env = process.env, journal = () => {}, appeler = fetch } = {}) {
   const fichier = env.DISCORD_WEBHOOK_FILE;
-  const direct = env.DISCORD_WEBHOOK?.trim();
+  const lireWebhook = () => env.DISCORD_WEBHOOK?.trim();
   const budgets = {
     succes: { file: [], max: MAX_PAR_MINUTE },
     refus: { file: [], max: MAX_REFUS_PAR_MINUTE },
@@ -36,9 +36,10 @@ export function creerNotifieur({ env = process.env, journal = () => {}, appeler 
   };
   let refusRegroupes = 0;
   return {
-    disponible: Boolean(direct || fichier),
+    get disponible() { return Boolean(lireWebhook() || fichier); },
     // Envoie un message court. Renvoie true si Discord a accepté ; n'échoue jamais (une alerte ne doit pas bloquer une connexion).
     async envoyer(texte, { priorite = 'succes' } = {}) {
+      const direct = lireWebhook();
       if (!direct && !fichier) return false;
       const t = Date.now();
       const refus = priorite === 'refus';

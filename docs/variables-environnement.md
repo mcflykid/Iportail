@@ -1,6 +1,8 @@
 # Variables d’environnement
 
-Cette référence décrit les paramètres du service Iportail et de la construction locale. La configuration minimale est dans le [guide d’installation](installation.md). Une intégration facultative reste inactive ou affiche un état non configuré tant que ses accès manquent. Un secret peut être conservé dans Réglages quand le service le permet. Pour les lecteurs qui acceptent un suffixe `_FILE`, fournissez le chemin interne d’un fichier privé monté en lecture seule. La variable directe est prioritaire pour les lecteurs qui utilisent cette convention.
+Cette référence décrit les paramètres du service Iportail et de la construction locale. La configuration minimale est dans le [guide d’installation](installation.md). Une intégration facultative reste inactive ou affiche un état non configuré tant que ses accès manquent. Privilégiez le coffre dans Réglages pour les accès d’intégration pouvant y être saisis. Sur une installation existante, Iportail reprend les accès compatibles fournis par le serveur au démarrage, sans écraser une valeur présente dans le coffre. Pour les lecteurs qui acceptent un suffixe `_FILE`, fournissez le chemin interne d’un fichier privé monté en lecture seule. La variable directe est prioritaire pour les lecteurs qui utilisent cette convention.
+
+Gardez dans la configuration du conteneur le choix de l’image, du rôle, des écoutes, des réseaux, des montages et des origines d’intégration approuvées. Après [import du coffre](installation.md#réinstaller-depuis-un-export-du-coffre), vérifiez les accès avant de retirer leurs anciennes copies de l’environnement source.
 
 ## Démarrage, protection et stockage
 

@@ -1,5 +1,10 @@
 # Notes de version
 
+## 0.2.37
+
+- **Installation.** Le Compose de distribution démarre l’image de la release sans construire le dépôt. L’assistant prépare le compte et le second facteur avant l’import du coffre.
+- **Coffre.** Les accès qBittorrent par clé API et les salons Discord gérés déjà fournis par le serveur peuvent être repris dans le coffre puis exportés. Les origines de service restent contrôlées à l’import.
+
 ## 0.2.36
 
 - **Compte et sécurité.** Le journal des connexions conserve sept jours d’activité et permet de détecter une altération. La feuille « Depuis votre dernière visite » présente les événements récents sur chaque appareil. Les échecs répétés déclenchent un verrouillage progressif. Les alertes de sécurité signalent notamment un nouvel appareil. (#532, #554, #561)

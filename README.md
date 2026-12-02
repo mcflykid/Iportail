@@ -38,14 +38,16 @@ Ouvrez l’adresse de l’accueil affichée dans le terminal. Pour essayer l’a
 
 ## Installer avec Docker Compose
 
-Depuis la racine du dépôt, lancez la construction et vérifiez l’état du service.
+Pour installer depuis une image publiée, prenez le fichier `compose.yaml` joint à la release. Le [guide d’installation](docs/installation.md#installer-une-image-publiée) décrit le démarrage sans clone et l’import d’un coffre existant.
+
+Pour construire l’image à partir des sources, lancez ces commandes depuis la racine du dépôt.
 
 ```sh
 docker compose up --build -d
 docker compose ps
 ```
 
-Le [guide d’installation](docs/installation.md) indique les adresses de boucle locale, le diagnostic de démarrage, la création du compte et la conservation du volume. Pour une administration accessible depuis un autre appareil, suivez les sections [séparation des rôles et HTTPS](docs/installation.md#accès-distant-et-séparation-des-rôles) et [profil Caddy](docs/installation.md#profil-https-avec-caddy).
+Pour une administration accessible depuis un autre appareil, suivez les sections [séparation des rôles et HTTPS](docs/installation.md#accès-distant-et-séparation-des-rôles) et [profil Caddy](docs/installation.md#profil-https-avec-caddy).
 
 La préparation des canaux Compose stable et développement est suivie dans [#617](https://github.com/mcflykid/Iportail/issues/617). Les commandes ci-dessus décrivent l’installation locale actuelle.
 

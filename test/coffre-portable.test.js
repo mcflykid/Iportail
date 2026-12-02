@@ -1,15 +1,62 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { creerCoffre } from '../server/prive/coffre.js';
 import { CLE_MATERIEL_ATELIER3D } from '../server/prive/coffre-materiel-atelier3d.js';
 import { materielMqttFictif, secretProfilFictif } from './exemples/coffre-portable/materiel-mqtt.mjs';
+import { reprendreAccesServeur } from '../server/prive/reprendre-acces.js';
+import { totpCode } from '../server/auth.js';
+import { creerEnvironnementPrive } from '../server/prive/acces.js';
+import { creerNotifieur } from '../server/notifications.js';
 
 const phrase = 'Phrase fictive pour la recette';
 const jeton = 'jeton-fictif-archive';
 const portable = () => import('../server/prive/coffre-portable.js');
+
+test('reprend une clé qBittorrent et un salon Discord puis les restaure avec une origine approuvée', async t => {
+  const { creerPortabiliteCoffre, VARIABLES_COFFRE } = await portable();
+  const dossier = await mkdtemp(join(tmpdir(), 'iportail-acces-env-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  const fichier = join(dossier, 'secret-fictif');
+  await writeFile(fichier, jeton + '\n', { mode: 0o600 });
+  const adresse = 'https://qbittorrent.example.test';
+  const webhook = 'https://discord.com/api/webhooks/12345678901234567/' + 'f'.repeat(24);
+  const nomDiscord = 'SUPERVISION_WEBHOOK_NEXUS_NOM';
+  const env = {
+    QBITTORRENT_URL: adresse,
+    QBITTORRENT_API_KEY_FILE: fichier,
+    [nomDiscord]: 'Alertes fictives',
+    DISCORD_WEBHOOK: webhook,
+    ROLE: 'unique',
+  };
+  const creer = (nom) => creerCoffre({ dossier: join(dossier, nom), env: {}, variablesAutorisees: VARIABLES_COFFRE });
+  const source = creer('source');
+  assert.equal(reprendreAccesServeur(source, env), 4);
+  assert.equal(reprendreAccesServeur(source, env), 0);
+  const { archive } = await creerPortabiliteCoffre(source, env).exporter(phrase);
+  assert.ok(!archive.includes(jeton) && !archive.includes('Alertes fictives'));
+  const cible = creer('cible');
+  const notifieur = creerNotifieur({ env: creerEnvironnementPrive({}, cible), appeler: async adresse => {
+    assert.equal(adresse, webhook);
+    return new Response(null, { status: 204 });
+  } });
+  assert.equal(notifieur.disponible, false);
+  const refuse = await creerPortabiliteCoffre(cible, {}).apercu(archive, phrase);
+  assert.ok(refuse.conflits.includes('QBITTORRENT_URL'));
+  const restauration = creerPortabiliteCoffre(cible, { QBITTORRENT_URL_ORIGINES: adresse });
+  const { ajouts, conflits, empreinte } = await restauration.apercu(archive, phrase);
+  assert.deepEqual(conflits, []);
+  assert.deepEqual(ajouts, ['DISCORD_WEBHOOK', 'QBITTORRENT_API_KEY', 'QBITTORRENT_URL', nomDiscord]);
+  await restauration.importer(archive, phrase, empreinte);
+  const relu = creer('cible');
+  assert.equal(relu.lire('QBITTORRENT_API_KEY'), jeton);
+  assert.equal(relu.lire(nomDiscord), 'Alertes fictives');
+  assert.equal(notifieur.disponible, true);
+  assert.equal(await notifieur.envoyer('Alerte fictive'), true);
+  assert.equal(relu.lire('ROLE'), undefined);
+});
 
 test('transfère un accès vers un coffre neuf avec une clé locale distincte', async (t) => {
   const { creerPortabiliteCoffre } = await portable();
@@ -60,7 +107,7 @@ test('les routes privées restaurent un accès et le matériel MQTT avec un modu
   const dossier = await mkdtemp(join(tmpdir(), 'iportail-coffre-http-'));
   t.after(() => rm(dossier, { recursive: true, force: true }));
   const env = {
-    EXIGER_2FA: '0',
+    EXIGER_2FA: '1',
     MODULES_DESACTIVES: 'atelier3d',
     RADARR_URL_ORIGINES: 'https://radarr.invalid',
   };
@@ -79,8 +126,12 @@ test('les routes privées restaurent un accès et le matériel MQTT avec un modu
   });
   const motDePasse = 'Mot de passe fictif administratif';
   const code = /: ([A-Z0-9]{4}-[A-Z0-9]{4})/.exec(journaux.join('\n'))?.[1];
-  assert.equal((await post('installer', { code, utilisateur: 'test-portable', motDePasse })).status, 200);
-  const c = await post('connexion', { utilisateur: 'test-portable', motDePasse });
+  const installer = await post('installer', { code, utilisateur: 'test-portable', motDePasse });
+  assert.equal(installer.status, 200);
+  const { totp } = await installer.json();
+  const pas = Math.floor(Date.now() / 30_000);
+  assert.equal((await post('installer/confirmer', { code, codeTotp: totpCode(totp.secret, pas) })).status, 200);
+  const c = await post('connexion', { utilisateur: 'test-portable', motDePasse, code2fa: totpCode(totp.secret, pas + 1) });
   assert.equal(c.status, 200);
   const cookie = c.headers.get('set-cookie').split(';')[0];
   const session = { cookie, 'x-csrf': (await c.json()).csrf };

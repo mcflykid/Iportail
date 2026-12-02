@@ -1,10 +1,10 @@
 import { closeSync, constants, fstatSync, openSync, readSync, realpathSync } from 'node:fs';
-import { ACCES } from './acces.js';
+import { ACCES, VARIABLES_SALONS_DISCORD } from './acces.js';
 import { limiteValeurCoffre } from './coffre.js';
 
 export const ACCES_FOURNIS_PAR_SERVEUR = Object.freeze([
-  'AIDOT_ADRESSES', 'AIDOT_COUNTRY', 'AIDOT_REGION', 'FREEBOX_APP_TOKEN', 'HUE_APP_KEY', 'MYELECTRICALDATA_TOKEN',
-  'PSN_CLIENT_ID', 'PSN_CLIENT_SECRET', 'PSN_REFRESH_TOKEN', 'XBOX_REFRESH_TOKEN',
+  'AIDOT_ADRESSES', 'AIDOT_COUNTRY', 'AIDOT_REGION', 'DISCORD_WEBHOOK', 'FREEBOX_APP_TOKEN', 'HUE_APP_KEY', 'MYELECTRICALDATA_TOKEN',
+  'PSN_CLIENT_ID', 'PSN_CLIENT_SECRET', 'PSN_REFRESH_TOKEN', 'QBITTORRENT_API_KEY', 'XBOX_REFRESH_TOKEN',
 ]);
 const DECLARES = Object.values(ACCES).flat().filter(c => !c.coffreSeulement).map(c => c.variable);
 const FLUX = /^CAMERA_(?!LISTE_RTSP$|FLUX_RTSP$)[A-Z][A-Z0-9_]{0,23}_RTSP$/;
@@ -52,7 +52,7 @@ export function lireAdressesAiDotConfigurees(env) {
 export function reprendreAccesServeur(coffre, env) {
   const flux = Object.keys(env).map(nom => nom.replace(/_FILE$/, '')).filter(nom => FLUX.test(nom));
   let repris = 0;
-  for (const nom of new Set([...DECLARES, ...ACCES_FOURNIS_PAR_SERVEUR, ...flux])) {
+  for (const nom of new Set([...DECLARES, ...ACCES_FOURNIS_PAR_SERVEUR, ...VARIABLES_SALONS_DISCORD, ...flux])) {
     if (coffre.existe(nom)) continue;
     const limite = limiteValeurCoffre(nom);
     const valeur = nom === 'AIDOT_ADRESSES' ? lireAdressesAiDotConfigurees(env) : lireValeurConfiguree(nom, env, limite);

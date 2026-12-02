@@ -41,6 +41,7 @@ const SERVICES_LIES = Object.values(ACCES).flatMap(champs => {
   const secrets = champs.filter(c => c.secret && !c.facultatif && c.variable !== 'RESEAU_ALIAS').map(c => c.variable);
   if (variable === 'HUE_URL') secrets.push('HUE_APP_KEY');
   if (variable === 'FREEBOX_URL') secrets.push('FREEBOX_APP_TOKEN');
+  if (variable === 'QBITTORRENT_URL') secrets.push('QBITTORRENT_API_KEY');
   return [{ variable, secrets }];
 });
 let calculEnCours = false;

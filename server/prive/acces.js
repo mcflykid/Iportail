@@ -96,8 +96,10 @@ export function adresseValide(v) {
   return !/^169\.254\./.test(u.hostname);                        // jamais l'adresse « métadonnées » des hébergeurs
 }
 
-// Secrets obtenus par appairage (jamais saisis dans le formulaire) qui partent vers l'adresse du service.
-const SECRETS_APPAIRAGE = Object.freeze({ hue: ['HUE_APP_KEY'], freebox: ['FREEBOX_APP_TOKEN'] });
+// Secrets liés à l’origine du service et gérés en dehors de son formulaire.
+const SECRETS_LIES_HORS_FORMULAIRE = Object.freeze({
+  hue: ['HUE_APP_KEY'], freebox: ['FREEBOX_APP_TOKEN'], qbittorrent: ['QBITTORRENT_API_KEY'],
+});
 // Secrets d'un service qui partent vers son adresse « url » : les champs secrets obligatoires (les facultatifs
 // de la Freebox visent le Player, les alias réseau ne sont envoyés nulle part).
 const secretsLies = (defs) => defs.filter((d) => d.secret && !d.facultatif && d.variable !== 'RESEAU_ALIAS');
@@ -206,7 +208,7 @@ export function creerAcces({ coffre, env = process.env }) {
               throw refus('Saisissez de nouveau « ' + d.libelle + ' » lorsque l’adresse du service change.');
             }
           }
-          for (const variable of SECRETS_APPAIRAGE[service] ?? []) {
+          for (const variable of SECRETS_LIES_HORS_FORMULAIRE[service] ?? []) {
             if (env[variable] || env[variable + '_FILE']) {
               throw refus('Ce service est appairé par le serveur : son adresse ne se change pas depuis l’interface.');
             }
