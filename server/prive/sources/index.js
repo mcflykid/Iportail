@@ -318,15 +318,16 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
       .filter(({ date }) => date >= fenetre.debut && date < fenetre.fin).sort(comparerSorties) };
   }
   const lecteursSupervision = new Map();
-  const supervision = async (creer, ...parametres) => {
+  function obtenirLecteurSupervision(creer) {
     const version = coffre ? coffre.version() : 0;
     let entree = lecteursSupervision.get(creer);
     if (!entree || entree.version !== version) {
       entree = { version, charger: creer(env, appelerHttp) };
       lecteursSupervision.set(creer, entree);
     }
-    return entree.charger ? entree.charger(...parametres) : null;
-  };
+    return entree.charger;
+  }
+  const supervision = async (creer, ...parametres) => obtenirLecteurSupervision(creer)?.(...parametres) ?? null;
   const appareils = new Map([...creerSondesAppareils(env, appelerHttp)].map(([nom, sonder]) =>
     [nom, memoriser(sonder, CADENCES.sonde, () => journal('Sonde privée indisponible'))]));
 
@@ -478,6 +479,12 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
   }
   return {
     dernierEtat,
+    cacheWidget(nom, arg) {
+      if (nom === 'service' && ['freebox', 'imprimante'].includes(arg)) return obtenirService(arg).charger;
+      if (nom === 'serveur' && (arg === 'freebox' && obtenirFreebox()
+        || arg === 'synology' && obtenirLecteurSupervision(fabriqueSynology))) return cartesServeurs.get(arg);
+      return null;
+    },
     lireSuggestionsDocker: proxyDocker?.lireSuggestions,
     demarrerDocker: proxyDocker?.demarrer,
     arreterDocker: proxyDocker?.arreter,

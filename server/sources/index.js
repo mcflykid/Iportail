@@ -141,6 +141,11 @@ export function creerSources({ env = process.env, journal = console.log, appeler
       return { demo: false, ...await charger() };
     },
     lireLecturePrivee,
+    cacheWidget(nom, arg) {
+      if (nom === 'lecture') return lirePlex;
+      if (nom === 'disques' && Object.hasOwn(sourcesDisques, arg)) return sourcesDisques[arg];
+      return null;
+    },
     // Préchauffage : le premier visiteur n'attend pas les 12 mois d'historique Tautulli.
     prechauffer({ synology = true } = {}) {
       if (tautulli) lireTautulli(...contexteTautulli()).catch(() => {});
