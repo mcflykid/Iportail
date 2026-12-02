@@ -14,5 +14,5 @@ test('la fiche propose une première vérification selon la cause normalisée', 
 test('la fiche ne propose un raccourci de réglages que pour un problème de configuration ou d’accès', () => {
   for (const etat of ['non-configure', 'refuse']) assert.equal(fiche.conseilFicheService(etat).reglages, true);
   for (const etat of ['injoignable', 'perime']) assert.equal(fiche.conseilFicheService(etat).reglages, false);
-  for (const etat of ['ok', 'inconnu', '__proto__', null]) assert.equal(fiche.conseilFicheService(etat), null);
+  for (const etat of ['ok', 'inconnu', '__proto__', null, ['refuse']]) assert.equal(fiche.conseilFicheService(etat), null);
 });

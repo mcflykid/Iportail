@@ -13,7 +13,7 @@ const CONSEILS = {
   perime: { texte: 'Vérifiez si la dernière collecte du service a abouti.', reglages: false },
 };
 export function conseilFicheService(etat) {
-  return Object.hasOwn(CONSEILS, etat) ? CONSEILS[etat] : null;
+  return typeof etat === 'string' && Object.hasOwn(CONSEILS, etat) ? CONSEILS[etat] : null;
 }
 
 const dateHeure = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeStyle: 'short', timeZone: 'Europe/Paris' });
@@ -56,6 +56,7 @@ export function ouvrirFicheService(id, { source, autorise, nomCarte = () => null
       const noms = cartes.map((idCarte) => nomCarte(idCarte) ?? idCarte);
       statut.textContent = '';
       const indication = conseilFicheService(etat);
+      const etatConnu = typeof etat === 'string' && Object.hasOwn(ETATS, etat);
       carteAcces = indication?.reglages && ouvrirAcces ? cartes.find(carteAvecAcces) : null;
       if (!carteAcces && document.activeElement === acces) titre.focus({ preventScroll: true });
       acces.hidden = !carteAcces;
@@ -64,8 +65,8 @@ export function ouvrirFicheService(id, { source, autorise, nomCarte = () => null
       contenu.replaceChildren(
         el('article', { classe: 'suivi-services-fiche' },
           el('header', {}, el('h3', { texte: SERVICES_SUIVIS[id] }),
-            el('span', { classe: 'suivi-services-etat', 'data-etat': etat === 'ok' ? 'ok' : etat === 'perime' ? 'mixte' : 'panne',
-              texte: ETATS[etat] })),
+            el('span', { classe: 'suivi-services-etat', 'data-etat': etat === 'ok' ? 'ok' : !etatConnu || etat === 'perime' ? 'mixte' : 'panne',
+              texte: etatConnu ? ETATS[etat] : 'État inconnu' })),
           el('dl', {}, ligne('Dernière mesure réussie', dateFiche(dernierSucces, 'Aucune mesure réussie')),
             ligne('Dernier contrôle', dateFiche(date, 'Aucun contrôle')))),
         historique && el('section', { classe: 'suivi-services-fiche fiche-etat-cartes' }, el('h3', { texte: 'Incident' }),
