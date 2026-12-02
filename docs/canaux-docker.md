@@ -26,7 +26,7 @@ SHA_GIT=$(git rev-parse HEAD)
 sh outils/iportail-compose.sh developpement "$SHA_GIT"
 ~~~
 
-Ouvrez `http://127.0.0.1:8082/admin/`. Le contenu de l’image vient de l’archive du commit sélectionné. Les changements locaux du clone ne font pas partie de cette archive. Les versions anciennes qui contiennent les motifs `[._-]` compatibles avec la règle historique reçoivent leur écriture équivalente dans le contexte temporaire pour le constructeur classique.
+Ouvrez `http://localhost:8082/admin/`. Le contenu de l’image vient de l’archive du commit sélectionné. Les changements locaux du clone ne font pas partie de cette archive. Les versions anciennes qui contiennent les motifs `[._-]` compatibles avec la règle historique reçoivent leur écriture équivalente dans le contexte temporaire pour le constructeur classique.
 
 ## Construire, vérifier et retirer une instance
 
@@ -43,7 +43,7 @@ Ajoutez le nom d’une action à la commande du canal choisi.
 Par exemple, une fois le canal développement démarré, utilisez la même valeur de `SHA_GIT`.
 
 ~~~sh
-curl -fsS http://127.0.0.1:8082/health
+curl -fsS http://localhost:8082/health
 sh outils/iportail-compose.sh developpement "$SHA_GIT" diagnostic
 ~~~
 
@@ -53,19 +53,40 @@ L’adresse de santé doit répondre HTTP 200 avec `{"ok":true}`. Le diagnostic 
 
 Lancez les deux commandes depuis le même clone ou depuis deux clones autorisés. Compose isole chaque déploiement par son nom de projet. Les volumes restent attachés au canal lors d’un changement de révision.
 
-| Canal | Projet Compose | Port hôte local | Volume nommé |
+| Canal | Projet Compose | Adresse locale | Volume nommé |
 |---|---|---:|---|
-| Stable | `iportail-stable` | 8081 | `iportail-stable_donnees-portail` |
-| Développement | `iportail-developpement` | 8082 | `iportail-developpement_donnees-portail` |
+| Stable | `iportail-stable` | `127.0.0.1:8081` | `iportail-stable_donnees-portail` |
+| Développement | `iportail-developpement` | `localhost:8082` | `iportail-developpement_donnees-portail` |
 
-Si un port est pris, donnez un autre port local au canal concerné, par exemple `PORTAIL_PORT_ADMIN=18082 sh outils/iportail-compose.sh developpement "$SHA_GIT"`. Réutilisez la même valeur pour les actions suivantes sur ce canal. Les deux instances se configurent séparément avec leurs comptes et leurs données. Pour changer de canal sur une installation existante, préparez une reprise distincte. Un volume neuf peut servir à la recette.
+Utilisez les deux noms d’hôte indiqués pour séparer les cookies de session dans un même navigateur. Les deux ports sont publiés sur `127.0.0.1`. Si un port est pris, utilisez par exemple `PORTAIL_PORT_ADMIN=18082 sh outils/iportail-compose.sh developpement "$SHA_GIT"`, puis ouvrez `http://localhost:18082/admin/`. Réutilisez la même valeur pour les actions suivantes sur ce canal. Les deux instances se configurent séparément avec leurs comptes et leurs données. Pour changer de canal sur une installation existante, préparez une reprise distincte.
 
 ## Mettre à jour et revenir à une version précédente
 
-1. Relevez le canal, la référence Git et l’ID immuable affiché par `diagnostic`. Conservez l’ancienne image localement ou exportez-la avec `docker image save` vers un stockage protégé.
+1. Relevez le canal, la référence Git, le nom de l’image et l’ID immuable affichés par `diagnostic`. Conservez l’ancienne image localement ou exportez-la avec `docker image save` vers un stockage protégé. Enregistrez aussi la sortie de l’action `config` dans un fichier Compose privé avec le même canal, la même référence et le même port. Ce fichier sera `CONFIG_ORIGINE`.
 2. Arrêtez le canal avec `down` et préparez une copie à froid de son volume nommé. Utilisez [la procédure de sauvegarde chiffrée](sauvegarde-volume.md#préparer-la-copie) avec l’ID relevé. Sur un moteur dont le chemin du volume est accessible, `docker volume inspect` fournit son emplacement. Sur Docker Desktop, exécutez l’outil de sauvegarde depuis l’image d’origine dans un conteneur temporaire sans réseau. Montez le volume source en lecture seule sur `/donnees` et fournissez des dossiers séparés pour l’archive et la clé. Donnez au compte UID 1000 les droits nécessaires sur ces seuls dossiers.
 3. Démarrez la nouvelle référence avec le même canal et le même port. Compose réutilise le volume nommé. Vérifiez la santé, le diagnostic et les données attendues.
-4. Si vous devez revenir en arrière, arrêtez le canal et restaurez l’archive d’avant mise à jour dans une destination distincte. Remontez l’ensemble restauré, avec coffre et journal, sur `/donnees` avant de redémarrer l’ancienne image vérifiée par son ID. La [procédure de restauration](sauvegarde-volume.md#restaurer-et-reprendre-avec-limage-dorigine) détaille les clés et contrôles. Avec Compose, ajoutez un fichier de superposition privé qui monte la destination restaurée sur `/donnees`, en gardant la configuration et le projet d’origine. Conservez le volume mis à l’écart jusqu’à validation de la reprise.
+4. Si vous devez revenir en arrière, arrêtez le canal et restaurez l’archive d’avant mise à jour dans une destination distincte. La [procédure de restauration](sauvegarde-volume.md#restaurer-et-reprendre-avec-limage-dorigine) détaille les clés et contrôles. Conservez le volume mis à l’écart jusqu’à validation de la reprise.
+
+Depuis la racine du clone, renseignez `CONFIG_ORIGINE` avec le chemin absolu du fichier Compose enregistré, `PROJET` avec le projet d’origine, `IMAGE_REFERENCE` et `IMAGE_ID` avec le nom et l’ID relevés, et `PORTAIL_VOLUME_RESTAURE` avec le chemin absolu de la destination restaurée sur l’hôte Docker. Ce dossier doit déjà exister. Si l’image a été exportée, rechargez-la avant de vérifier son identité.
+
+~~~sh
+export PORTAIL_VOLUME_RESTAURE
+compose_retour() {
+  docker compose --env-file /dev/null -p "$PROJET" \
+    -f "$CONFIG_ORIGINE" -f "$PWD/compose.restauration.yaml" "$@"
+}
+compose_retour config
+~~~
+
+Vérifiez dans le résultat que le montage `/donnees` désigne la destination restaurée avec le coffre et le journal. Gardez cette superposition dans les commandes de gestion du portail tant que cette destination est utilisée. Démarrez seulement si la configuration choisit bien l’image d’origine.
+
+~~~sh
+test "$(compose_retour config --images)" = "$IMAGE_REFERENCE" &&
+  test "$(docker image inspect --format '{{.Id}}' "$IMAGE_REFERENCE")" = "$IMAGE_ID" &&
+  compose_retour up -d --no-build --pull never --wait portail
+~~~
+
+Contrôlez ensuite `/health` à l’adresse d’origine du canal et le diagnostic avec `compose_retour exec -T portail node outils/diagnostic-installation.mjs unique`.
 
 Pour retirer une instance sans effacer ses données, utilisez `down` sans option de suppression de volumes. Pour une suppression définitive, sauvegardez et vérifiez d’abord le volume du canal, puis identifiez son nom exact avec `docker volume inspect` avant de le retirer volontairement.
 

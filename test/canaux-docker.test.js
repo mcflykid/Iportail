@@ -42,7 +42,7 @@ if [ "$1" = compose ]; then
       grep -Fx '**/auth-*.json*' "$IPORTAIL_CONTEXTE/.dockerignore" >/dev/null
       printf '%s\\n' "$IPORTAIL_CANAL $IPORTAIL_REVISION $IPORTAIL_VERSION" > "$JOURNAL.image"
       ;;
-    config) printf '%s\\n' "$IPORTAIL_CANAL $PORTAIL_PORT_ADMIN $IPORTAIL_IMAGE";;
+    config) printf '%s\\n' "$IPORTAIL_CANAL $PORTAIL_PORT_ADMIN $IPORTAIL_HOTE_ADMIN $IPORTAIL_IMAGE";;
     ps) printf '%s\\n' conteneur-fictif;;
   esac
 elif [ "$1 $2" = 'image inspect' ]; then
@@ -71,6 +71,7 @@ test('stable construit le tag vérifié puis démarre sans recréer le volume', 
   const r = f.lancer('stable', 'v0.2.36');
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, new RegExp(f.revision));
+  assert.match(r.stdout, /http:\/\/127\.0\.0\.1:8081\/admin\//);
   assert.match(await f.appels(), /-p iportail-stable build portail/);
   assert.match(await f.appels(), /up -d --no-build --pull never --wait portail/);
   assert.equal(f.lancer('stable', 'v0.2.36', 'diagnostic').status, 0);
@@ -83,7 +84,7 @@ test('développement résout une référence explicite et utilise un projet et u
   const f = await depot(t);
   const r = f.lancer('developpement', 'HEAD', 'config');
   assert.equal(r.status, 0, r.stderr);
-  assert.equal(r.stdout.trim(), 'developpement 8082 iportail:developpement-' + f.revision);
+  assert.equal(r.stdout.trim(), 'developpement 8082 localhost iportail:developpement-' + f.revision);
   assert.match(await f.appels(), /-p iportail-developpement config/);
   assert.equal(f.lancer('developpement', f.revision, 'down').status, 0);
   assert.match(await f.appels(), /-p iportail-developpement down\n/);
@@ -121,4 +122,10 @@ test('le contexte du dépôt garde les sept familles privées avec des motifs cl
       assert.ok(lignes.includes(`**/${famille}${separateur}*.json*`));
     }
   }
+});
+
+test('la superposition de retour monte explicitement la destination restaurée sans la créer', async () => {
+  const retour = await readFile(new URL('../compose.restauration.yaml', import.meta.url), 'utf8');
+  assert.match(retour, /type: bind\s+source: "\$\{PORTAIL_VOLUME_RESTAURE:\?[^}]+\}"\s+target: \/donnees\s+bind:\s+create_host_path: false/);
+  assert.doesNotMatch(retour, /ports:|image:|build:/);
 });

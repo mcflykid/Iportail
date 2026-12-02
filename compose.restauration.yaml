@@ -1,0 +1,8 @@
+services:
+  portail:
+    volumes:
+      - type: bind
+        source: "${PORTAIL_VOLUME_RESTAURE:?Indiquer la destination de restauration sur l’hôte}"
+        target: /donnees
+        bind:
+          create_host_path: false

@@ -2,6 +2,8 @@ services:
   portail:
     image: "${IPORTAIL_IMAGE:?Utiliser outils/iportail-compose.sh}"
     pull_policy: never
+    environment:
+      HOTES_ADMIN: "${IPORTAIL_HOTE_ADMIN:?Hôte requis}:${PORTAIL_PORT_ADMIN:-8081}"
     build:
       context: "${IPORTAIL_CONTEXTE:?Utiliser outils/iportail-compose.sh}"
       labels:

@@ -23,11 +23,13 @@ case "$IPORTAIL_CANAL" in
       refuser 'Choisissez un tag stable vX.Y.Z du dépôt privé.'
     ref_git=refs/tags/$reference
     port_defaut=8081
+    IPORTAIL_HOTE_ADMIN=127.0.0.1
     ;;
   developpement)
     case "$reference" in ''|-*) refuser 'Indiquez une référence Git explicite, de préférence un SHA.';; esac
     ref_git=$reference
     port_defaut=8082
+    IPORTAIL_HOTE_ADMIN=localhost
     ;;
   *) usage >&2; exit 1;;
 esac
@@ -56,7 +58,7 @@ fi
 
 projet=iportail-$IPORTAIL_CANAL
 IPORTAIL_CONTEXTE=$PWD
-export IPORTAIL_CANAL IPORTAIL_REVISION IPORTAIL_VERSION IPORTAIL_IMAGE IPORTAIL_CONTEXTE PORTAIL_PORT_ADMIN
+export IPORTAIL_CANAL IPORTAIL_REVISION IPORTAIL_VERSION IPORTAIL_IMAGE IPORTAIL_CONTEXTE IPORTAIL_HOTE_ADMIN PORTAIL_PORT_ADMIN
 
 compose() {
   docker compose --env-file /dev/null -f compose.yaml -f compose.canaux.yaml -p "$projet" "$@"
@@ -119,7 +121,7 @@ case "$action" in
     if [ "$action" = up ]; then
       compose up -d --no-build --pull never --wait portail
       verifier_conteneur
-      printf '%s\n' "Administration http://127.0.0.1:$PORTAIL_PORT_ADMIN/admin/"
+      printf '%s\n' "Administration http://$IPORTAIL_HOTE_ADMIN:$PORTAIL_PORT_ADMIN/admin/"
     fi
     ;;
   diagnostic)

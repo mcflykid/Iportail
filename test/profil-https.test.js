@@ -38,6 +38,18 @@ test('le Compose local accepte les hôtes que le navigateur envoie avec le port 
   }
 });
 
+test('les canaux Compose utilisent des hôtes distincts pour les sessions', async t => {
+  const compose = await readFile(new URL('../compose.canaux.yaml', import.meta.url), 'utf8');
+  const [, modele] = /^\s+HOTES_ADMIN: "([^"]+)"$/m.exec(compose) ?? [];
+  assert.ok(modele?.includes('IPORTAIL_HOTE_ADMIN'));
+  for (const [hote, autre, port] of [['127.0.0.1', 'localhost', '8081'], ['localhost', '127.0.0.1', '8082']]) {
+    const hotes = modele.replace(/\$\{IPORTAIL_HOTE_ADMIN:[^}]*\}/, hote).replace('${PORTAIL_PORT_ADMIN:-8081}', port);
+    const app = await creerPortail(t, { HOTES_ADMIN: hotes });
+    assert.equal(await demander(app, '/health', { host: hote + ':' + port }), 200);
+    assert.equal(await demander(app, '/health', { host: autre + ':' + port }), 403);
+  }
+});
+
 test('le profil HTTPS accepte les requêtes administratives du seul pair configuré', async t => {
   const host = 'admin.example.test:8443';
   const pair = '192.0.2.2';
