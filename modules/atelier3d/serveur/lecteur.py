@@ -23,7 +23,6 @@ from paho.mqtt import client as mqtt
 
 from anycubic.vendor_config import load_vendor_config
 from atelier.dossiers import donnees
-from atelier import selection as preference_selection
 
 # Le client historique initialise le profil de signature lors de son import.
 try:
@@ -32,6 +31,7 @@ except (OSError, ValueError, TypeError, AttributeError):
     PROFIL = "profil_invalide"
 
 from anycubic.account_auth import AccountAuth
+from atelier import selection as preference_selection
 from atelier.identifiants_coffre import IdentifiantsCoffre
 from anycubic.http_transport import (
     AnycubicHTTPUnauthorized, AnycubicRateLimited, CloudHTTPTransport,
