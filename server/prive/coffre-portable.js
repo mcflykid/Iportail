@@ -9,6 +9,7 @@ import { MAX_VALEURS_HORS_COMPTE, REGLAGES_PRIVES_COFFRE } from './coffre.js';
 import { CLE_COMPTE_ADMIN, lireCompteEncode } from './compte-coffre.js';
 import { LIMITE_ARCHIVE_COFFRE, LIMITE_CLAIR_COFFRE } from '../../web/public/coffre-limites.js';
 import { CLE_MATERIEL_ATELIER3D, validerMaterielAtelier3d } from './coffre-materiel-atelier3d.js';
+import { CLE_DISPOSITION } from './disposition-coffre.js';
 import { ACCES, adresseValide, VARIABLES_SALONS_DISCORD } from './acces.js';
 import { adresseRtsp } from './sources/go2rtc-embarque.js';
 import { origineAutorisee, origineService } from './sources/destinations.js';
@@ -209,8 +210,9 @@ export function creerPortabiliteCoffre(coffre, env, { dossier, compteHistorique 
   }
   function examiner(contenu, archive, secret) {
     const { valeurs, destinations, materielAtelier3d } = contenu ?? {};
+    const reserves = Number(Object.hasOwn(valeurs, CLE_COMPTE_ADMIN)) + Number(Object.hasOwn(valeurs, CLE_DISPOSITION));
     if (!objet(valeurs) || !objet(destinations) ||
-        Object.keys(valeurs).length + Number(materielAtelier3d !== undefined) > MAX_VALEURS_HORS_COMPTE + Number(Object.hasOwn(valeurs, CLE_COMPTE_ADMIN))) throw archiveInvalide();
+        Object.keys(valeurs).length + Number(materielAtelier3d !== undefined) > MAX_VALEURS_HORS_COMPTE + reserves) throw archiveInvalide();
     const ajouts = [], identiques = [], conflits = [], conserves = [];
     const connecteurs = preparerConnecteurs(env, coffre, valeurs, conflits);
     const plan = { ajouts, identiques, conflits };

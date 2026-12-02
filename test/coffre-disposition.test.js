@@ -278,3 +278,23 @@ test('la source reste intacte si la relecture du coffre échoue, puis la reprise
   assert.throws(() => creerStockage({ ...options, coffre: { ...coffre, lire: () => undefined } }), /Reprise de la disposition/);
   assert.equal(readFileSync(source.chemins.disposition, 'utf8'), partagee);
 });
+
+test('la reprise et l’archive tiennent avec 200 entrées et la disposition', async t => {
+  const source = volume(t);
+  const document = JSON.parse(readFileSync(defaut));
+  document.rev = 7;
+  writeFileSync(source.chemins.disposition, JSON.stringify(document), { mode: 0o600 });
+  const coffre = source.ouvrir();
+  coffre.ecrireLot(Array.from({ length: 200 }, (_, i) => [`RESEAU_NOM_TEST${i}_KEY`, 'valeur-fictive-' + i]));
+  assert.equal(coffre.noms().length, 200);
+  const stockage = creerStockage({ dossierDonnees: source.dossier, fichierDefaut: defaut, coffre });
+  assert.equal(stockage.lire().rev, 7);
+  assert.ok(coffre.lire(nom));
+
+  const { archive } = await creerPortabiliteCoffre(coffre, {}, { dossier: source.dossier }).exporter(phrase);
+  const cible = volume(t);
+  const plan = await creerPortabiliteCoffre(cible.ouvrir(), {}, { dossier: cible.dossier }).apercu(archive, phrase);
+  assert.deepEqual(plan.conflits, []);
+  assert.ok(plan.ajouts.includes(nom));
+  assert.equal(plan.ajouts.filter((nomAjout) => /^RESEAU_NOM_TEST\d+_KEY$/.test(nomAjout)).length, 200);
+});

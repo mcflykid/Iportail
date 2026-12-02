@@ -35,7 +35,10 @@ const variableRetiree = (nom) => ACCES_BOUTIQUE_RETIRES.has(nom) ||
 export const MAX_VALEURS_HORS_COMPTE = 200;
 function verifierPlace(valeurs, nom) {
   const placeCompte = Number(nom === CLE_COMPTE_ADMIN || valeurs.has(CLE_COMPTE_ADMIN));
-  if (!valeurs.has(nom) && valeurs.size >= MAX_VALEURS_HORS_COMPTE + placeCompte) throw new Error('Coffre plein');
+  const placeDisposition = Number(nom === CLE_DISPOSITION || valeurs.has(CLE_DISPOSITION));
+  if (!valeurs.has(nom) && valeurs.size >= MAX_VALEURS_HORS_COMPTE + placeCompte + placeDisposition) {
+    throw new Error('Coffre plein');
+  }
 }
 
 const ENTETE_DISPOSITION = Buffer.from('{"disposition":true,');
