@@ -9,6 +9,7 @@ import test from 'node:test';
 import { creerApplication } from './serveur-fixture.mjs';
 import { creerSondeVpn } from '../server/prive/sources/vpn.js';
 import { creerSources, versPublic } from '../server/sources/index.js';
+import { DELAIS_TAUTULLI } from '../server/sources/tautulli.js';
 
 const CLE = 'cle-fictive-pour-tests';
 const IMAGE = Buffer.from([255, 216, 255, 217]);
@@ -503,4 +504,131 @@ test('la route, le classement Tautulli et son cache suivent le mois régional, a
   assert.equal((await lire('classement/12')).status, 404);
   assert.equal((await (await lire('classement')).json()).numero, 11);
   assert.equal(tautulli.appels.length, 2);
+});
+
+// #529 : un historique lourd se lit page par page ; le délai porte sur chaque page, pas sur l'ensemble.
+test('Tautulli lit un long historique page par page au-delà de 4 s au total (#529)', { timeout: 15_000 }, async (t) => {
+  const lignes = [0, 1, 2].map((i) => ({ date: Date.parse('2026-11-2' + i + 'T12:00:00Z') / 1000, duration: 600,
+    media_type: 'episode', grandparent_title: 'Série fictive' }));
+  const tautulli = await fauxService(t, (url, res) => {
+    const debut = Number(url.searchParams.get('start'));
+    setTimeout(() => res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
+      response: { result: 'success', data: { recordsFiltered: 3, data: [lignes[debut]] } } })), 1_500);
+  });
+  const sources = creerSources({ env: { TAUTULLI_URL: tautulli.adresse, TAUTULLI_API_KEY: CLE }, journal() {},
+    horloge: () => Date.parse('2026-11-23T15:00:00Z') });
+  const historique = await sources.lire('historique').catch((e) => e);
+  assert.equal(historique.total, 3, 'la collecte de 4,5 s aboutit');
+  assert.equal(tautulli.appels.length, 3);
+});
+
+test('une page Tautulli bloquée interrompt la collecte sans attendre la borne globale (#529)', { timeout: 5_000 }, async (t) => {
+  const tautulli = await fauxService(t, () => undefined);
+  const sources = creerSources({ env: { TAUTULLI_URL: tautulli.adresse, TAUTULLI_API_KEY: CLE }, journal() {},
+    delaisTautulli: { page: 200, total: 60_000 } });
+  const debut = Date.now();
+  await assert.rejects(sources.lire('historique'), { statut: 503 });
+  assert.ok(Date.now() - debut < 2_000);
+});
+
+test('après minuit, l’agrégat de la veille est servi tout de suite pendant la nouvelle collecte (#529)', async (t) => {
+  const ligne = { date: Date.parse('2026-11-23T20:00:00Z') / 1000, duration: 600, media_type: 'movie', title: 'Film fictif' };
+  let retenir = false, liberer;
+  const tautulli = await fauxService(t, (_url, res) => {
+    const repondre = () => res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
+      response: { result: 'success', data: { recordsFiltered: 1, data: [ligne] } } }));
+    if (retenir) liberer = repondre; else repondre();
+  });
+  let instant = Date.parse('2026-11-23T22:00:00Z');   // 23 h à Paris
+  const sources = creerSources({ env: { TAUTULLI_URL: tautulli.adresse, TAUTULLI_API_KEY: CLE }, journal() {},
+    horloge: () => instant });
+  const veille = await sources.lire('historique');
+  assert.equal(veille.jours.at(-1).date, '2026-11-23');
+
+  instant = Date.parse('2026-11-23T23:30:00Z');       // 0 h 30 le 24 à Paris
+  retenir = true;
+  const debut = Date.now();
+  const servi = await sources.lire('historique');
+  assert.ok(Date.now() - debut < 500, 'aucune attente au changement de jour');
+  assert.deepEqual(servi, veille);
+  for (let i = 0; i < 100 && tautulli.appels.length < 2; i++) await new Promise((r) => setTimeout(r, 10));
+  assert.equal(tautulli.appels.length, 2, 'la collecte du jour part en arrière-plan');
+
+  liberer();
+  for (let i = 0; i < 100 && (await sources.lire('historique')).jours.at(-1).date !== '2026-11-24'; i++) {
+    await new Promise((r) => setTimeout(r, 10));
+  }
+  assert.equal((await sources.lire('historique')).jours.at(-1).date, '2026-11-24');
+});
+
+test('la route signale une source en préparation avec un nouvel essai court, sans détail (#529)', async (t) => {
+  const donnees = await dossier(t);
+  const app = creerApplication({ dossierDonnees: donnees, journal() {}, env: { ROLE: 'public' }, sources: {
+    lire: async () => { throw Object.assign(new Error('secret distant'), { statut: 503, preparation: true }); },
+    image: async () => null,
+  } });
+  app.publique.listen(0, '127.0.0.1');
+  await once(app.publique, 'listening');
+  t.after(() => new Promise((resolve) => app.publique.close(resolve)));
+  const rep = await fetch('http://127.0.0.1:' + app.publique.address().port + '/api/widget/historique');
+  assert.equal(rep.status, 503);
+  assert.equal(rep.headers.get('retry-after'), '15');
+  assert.equal(rep.headers.get('x-source-preparation'), '1');
+  assert.match(rep.headers.get('cache-control'), /no-store/);
+  assert.doesNotMatch(await rep.text(), /secret/);
+});
+
+// #529, arbitrage de la relecture : les bornes de la collecte sont des choix documentés, fixés par ce test.
+test('la collecte Tautulli garde 10 s par page et 90 s au total (#529)', () => {
+  assert.deepEqual({ ...DELAIS_TAUTULLI }, { page: 10_000, total: 90_000 });
+  assert.ok(Object.isFrozen(DELAIS_TAUTULLI));
+});
+
+test('la collecte Tautulli s’arrête à sa borne totale même si chaque page répond à temps (#529)', { timeout: 5_000 }, async (t) => {
+  // Chaque page répond en 150 ms (sous le délai par page de 1 s) mais l'ensemble dépasse la borne de 400 ms.
+  const tautulli = await fauxService(t, (url, res) => {
+    const debut = Number(url.searchParams.get('start'));
+    setTimeout(() => res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ response: {
+      result: 'success', data: { recordsFiltered: 20, data: [{ date: 1_790_000_000 + debut, duration: 60, media_type: 'movie', title: 'Film fictif' }] },
+    } })), 150);
+  });
+  const sources = creerSources({ env: { TAUTULLI_URL: tautulli.adresse, TAUTULLI_API_KEY: CLE }, journal() {},
+    delaisTautulli: { page: 1_000, total: 400 } });
+  const debut = Date.now();
+  await assert.rejects(sources.lire('historique'), { statut: 503 });
+  assert.ok(Date.now() - debut < 1_500, 'abandon à la borne totale');
+  assert.ok(tautulli.appels.length >= 2 && tautulli.appels.length < 20, 'collecte interrompue : ' + tautulli.appels.length + ' pages');
+});
+
+test('rôle public : l’activité Plex ne sort que des compteurs par jour, avec ou sans cookie (#529)', async (t) => {
+  const donnees = await dossier(t);
+  const ligne = { date: Date.parse('2026-11-23T20:00:00Z') / 1000, duration: 600, media_type: 'episode',
+    grandparent_title: 'Série privée fictive', title: 'Épisode privé fictif', user: 'utilisateur-prive-fictif',
+    friendly_name: 'Nom privé fictif', ip_address: '198.51.100.23', player: 'Lecteur privé fictif' };
+  const tautulli = await fauxService(t, () => ({ response: { result: 'success', data: { recordsFiltered: 1, data: [ligne] } } }));
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-11-23T21:00:00Z') });
+  const app = creerApplication({ dossierDonnees: donnees, journal() {},
+    env: { ROLE: 'public', TAUTULLI_URL: tautulli.adresse, TAUTULLI_API_KEY: CLE } });
+  app.publique.listen(0, '127.0.0.1');
+  await once(app.publique, 'listening');
+  t.after(() => new Promise((resolve) => app.publique.close(resolve)));
+  const base = 'http://127.0.0.1:' + app.publique.address().port;
+  const reponses = [];
+  for (const entetes of [{}, { cookie: 'iportail_session=jeton-fictif-invalide' }]) {
+    const rep = await fetch(base + '/api/widget/historique', { headers: entetes });
+    assert.equal(rep.status, 200);
+    const texte = await rep.text();
+    reponses.push(texte);
+    const corps = JSON.parse(texte);
+    assert.deepEqual(Object.keys(corps).sort(), ['demo', 'jours', 'total']);
+    assert.ok(corps.jours.every((jour) => Object.keys(jour).sort().join() === 'date,lectures,minutes'));
+    assert.deepEqual(corps.jours.at(-1), { date: '2026-11-23', minutes: 10, lectures: 1 });
+    assert.doesNotMatch(texte, /privée? fictif|utilisateur|198\.51|Lecteur|cle-fictive/);
+  }
+  assert.equal(reponses[0], reponses[1], 'le cookie ne change rien à la projection publique');
+  // Aucune route privée n'existe dans ce rôle.
+  for (const chemin of ['/admin/api/prive/lecture', '/admin/api/prive/services']) {
+    assert.notEqual((await fetch(base + chemin)).status, 200, chemin);
+  }
+  assert.equal(tautulli.appels.length, 1);
 });

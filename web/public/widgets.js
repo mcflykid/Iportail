@@ -273,7 +273,11 @@ function media(sorte, titre) {
 function vivant(noeud, chemin, dessiner) {
   surveillerSource(noeud, chemin, async (lire) => {
     try { dessiner(await lire()); noeud.classList.remove('hors-ligne'); sansDonnees(noeud, false); }
-    catch { noeud.classList.add('hors-ligne'); sansDonnees(noeud, true); }
+    catch (e) {
+      // Premier chargement encore en cours côté serveur (#529) : l'état « Chargement… » reste affiché, sans alerte.
+      if (e?.preparation && !('donneesRecues' in noeud.dataset)) return;
+      noeud.classList.add('hors-ligne'); sansDonnees(noeud, true);
+    }
   });
 }
 
@@ -387,7 +391,8 @@ function disques(w, it) {
 
 // Classement annuel : on choisit le mois (de janvier au mois en cours) avec les flèches ; l'année est toujours l'année en cours (elle change toute seule).
 function classement(w, it) {
-  const liste = el('ol', { classe: 'rangs' }), mois = el('p', { classe: 'etat' });
+  // « Chargement… » centré tant qu'aucun classement n'est arrivé (#529) : jamais une grande carte vide.
+  const liste = el('ol', { classe: 'rangs' }), mois = el('p', { classe: 'etat', role: 'status', texte: 'Chargement…' });
   const initial = moisAnneePortail();
   let { mois: courant, annee: anneeCourante } = initial;
   let choisi = courant, anneeChoisie = anneeCourante;
@@ -397,6 +402,7 @@ function classement(w, it) {
   const noeud = carte('classement', el('header', {}, el('h3', {}, iconeMono('classement'), el('span', { texte: w.label })), nav), mois, liste);
   if (it.h <= 2) noeud.classList.add('classement-podium');
   if (it.h === 4) noeud.classList.add('classement-cinq');
+  noeud.classList.add('en-chargement');
   let derniereRequete = 0, cheminActuel, arreter;
   const cheminClassement = () => '/api/widget/classement' + (choisi === courant ? '' : '/' + choisi);
   const majBoutons = () => { prec.disabled = choisi <= 1; suiv.disabled = choisi >= courant; };
@@ -418,8 +424,10 @@ function classement(w, it) {
       mois.textContent = d.mois + (d.demo ? ' · données de démonstration' : '');
       liste.replaceChildren(...d.elements.slice(0, it.h <= 2 ? 3 : it.h === 4 ? 5 : 6).map((e) => el('li', {}, affiche({ titre: e.titre, imageId: e.imageId }),
         el('div', {}, el('strong', { texte: e.titre, title: e.titre }), el('span', { texte: e.detail, title: e.detail })))));
-      noeud.classList.remove('hors-ligne'); sansDonnees(noeud, false);
-    } catch {
+      noeud.classList.remove('hors-ligne', 'en-chargement'); sansDonnees(noeud, false);
+    } catch (e) {
+      // Collecte Tautulli encore en préparation et rien d'affiché : l'état « Chargement… » reste, sans alerte.
+      if (e?.preparation && noeud.classList.contains('en-chargement')) return;
       if (requete === derniereRequete) {
         noeud.classList.add('hors-ligne'); sansDonnees(noeud, true);
       }
@@ -444,7 +452,8 @@ const dureePlexCourte = (minutes) => minutes >= 60 ? `${Math.floor(minutes / 60)
 function historique(w, it) {
   if (it.w === 2 || it.h >= 4) {
     const petit = it.w === 2;
-    const corps = el('div');
+    // État neutre jusqu'au premier agrégat : jamais une durée ni une barre inventée (#529).
+    const corps = el('div', {}, el('p', { classe: 'etat', role: 'status', texte: 'Chargement…' }));
     if (petit) corps.classList.add('plex-jour');
     else corps.classList.add('plex-semaine');
     const noeud = carte('historique', el('header', {}, el('h3', {}, iconeMono('activite'), el('span', { texte: w.label }))), corps);
@@ -468,9 +477,12 @@ function historique(w, it) {
     });
     return noeud;
   }
-  const grille = el('div', { classe: 'chaleur', role: 'img', 'aria-label': 'Activité Plex sur 12 mois' }), total = el('p', { classe: 'etat' });
+  // Avant le premier agrégat, la grille et sa légende restent cachées derrière un état neutre (#529) :
+  // une légende au-dessus d'une grille vide laissait croire à un an sans lecture.
+  const grille = el('div', { classe: 'chaleur', role: 'img', 'aria-label': 'Activité Plex sur 12 mois', hidden: true });
+  const total = el('p', { classe: 'etat', role: 'status', texte: 'Chargement…' });
   // Légende : de « moins » à « plus » de lecture dans la journée (mêmes couleurs que les carreaux).
-  const legende = el('div', { classe: 'chaleur-legende', 'aria-hidden': 'true' }, el('span', { texte: 'Moins' }),
+  const legende = el('div', { classe: 'chaleur-legende', 'aria-hidden': 'true', hidden: true }, el('span', { texte: 'Moins' }),
     ...['0', '1', '2', '3', '4'].map((n) => { const c = el('i'); c.dataset.n = n; return c; }), el('span', { texte: 'Plus de lecture' }));
   const bulle = el('div', { classe: 'chaleur-bulle', role: 'tooltip', hidden: true });
   const noeud = carte('historique', el('header', {}, el('h3', {}, iconeMono('activite'), el('span', { texte: w.label }))), grille, legende, total);
@@ -513,6 +525,7 @@ function historique(w, it) {
       c.dataset.n = sem.lectures === 0 ? '0' : String(1 + Math.min(3, Math.floor(((sem.lectures - 1) / max) * 4)));
       return c;
     }));
+    grille.hidden = false; legende.hidden = false;
     total.hidden = !d.demo; total.textContent = d.demo ? 'Données de démonstration' : '';
   });
   return noeud;

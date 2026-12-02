@@ -697,6 +697,11 @@ export function creerApplication(opts = {}) {
       try { return repondreJson(res, 200, await sources.lire(nom, arg), { 'Cache-Control': 'private, max-age=15' }); }
       catch (e) {
         if (e.statut === 404) return repondreErreur(res, 404);
+        // Premier chargement encore en cours (#529) : le navigateur revient dans 15 s au lieu d'attendre son long cycle.
+        if (e.preparation) {
+          return repondreJson(res, 503, { erreur: 'Indisponible' },
+            { 'Cache-Control': 'no-store', 'Retry-After': '15', 'X-Source-Preparation': '1' });
+        }
         signalerPanneWidget('[sources] ' + nom + ' : indisponible');
         return repondreErreur(res, 503);
       }

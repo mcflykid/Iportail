@@ -216,7 +216,8 @@ test('les listes expirent après 90 secondes et les images après cinq minutes',
   await medias.lister('recents');
   assert.equal(appels.length, 2);
   heure += 1;
-  await medias.lister('recents');
+  await medias.lister('recents');   // ancienne liste servie tout de suite (#529)…
+  await medias.attendre('recents'); // …pendant que la nouvelle est relue
   assert.equal(appels.length, 3);
   heure += 209_999;
   await medias.image(imageId);
@@ -244,6 +245,8 @@ test('le cache d’images retire la plus ancienne au-delà de 16 Mio', async (t)
   for (const { imageId } of premiereListe.elements) await medias.image(imageId);
   for (lot = 1; lot <= 2; lot++) {
     heure += 90_000;
+    await medias.lister('recents');
+    await medias.attendre('recents');   // la liste expirée est renouvelée en arrière-plan (#529)
     const { elements } = await medias.lister('recents');
     const nombre = lot === 1 ? 8 : 6;
     for (const { imageId } of elements.slice(0, nombre)) await medias.image(imageId);
@@ -253,4 +256,38 @@ test('le cache d’images retire la plus ancienne au-delà de 16 Mio', async (t)
   assert.equal(await medias.image(ancienne), null);
   assert.equal((await medias.image(suivante)).octets.length, grandeImage.length);
   assert.equal(appels.length, 25);
+});
+
+// #529 : la liste des ajouts récents suit le contrat des sources de widgets (dernière liste servie sans attendre).
+test('une liste expirée est servie tout de suite pendant son renouvellement et survit à une panne passagère (#529)', async (t) => {
+  let heure = 1_000_000, mode = 'ok', liberer;
+  t.mock.method(Date, 'now', () => heure);
+  const { medias, appels } = await monterService(t, 'plex', () => {
+    if (mode === 'panne') return { ...json({ erreur: 'refus' }), statut: 500 };
+    return affiches({ title: mode === 'ok' ? 'Visuel fictif' : 'Nouveau visuel fictif', thumb: CHEMIN_PLEX });
+  });
+  const premiere = await medias.lister('recents');
+  assert.equal(premiere.elements[0].titre, 'Visuel fictif');
+
+  // Expirée : réponse immédiate avec l'ancienne liste, renouvellement en fond.
+  heure += 90_000; mode = 'panne';
+  assert.deepEqual(await medias.lister('recents'), premiere);
+  for (let i = 0; i < 100 && appels.length < 2; i++) await new Promise((r) => setTimeout(r, 5));
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(appels.length, 2);
+  // La panne n'efface pas la liste précédente tant qu'elle reste récente.
+  assert.deepEqual(await medias.lister('recents'), premiere);
+
+  // Au-delà de l'âge maximal sans succès, plus de liste périmée : 503.
+  heure += 11 * 60_000;
+  await assert.rejects(medias.lister('recents'), { statut: 503 });
+
+  mode = 'nouveau';
+  heure += 90_000;
+  for (let i = 0; i < 100; i++) {
+    const r = await medias.lister('recents').catch(() => null);
+    if (r?.elements[0].titre === 'Nouveau visuel fictif') break;
+    await new Promise((r2) => setTimeout(r2, 5));
+  }
+  assert.equal((await medias.lister('recents')).elements[0].titre, 'Nouveau visuel fictif');
 });

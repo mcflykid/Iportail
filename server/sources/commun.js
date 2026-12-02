@@ -161,7 +161,9 @@ export function cacheSource(charger, signaler, {
     if (!Number.isFinite(delaiMax) || delaiMax <= 0) return promesse;
     let minuteur;
     const garde = new Promise((_, rejeter) => {
-      minuteur = setTimeout(() => rejeter(Object.assign(new Error('Source de widget indisponible'), { statut: 503 })), delaiMax);
+      // `preparation` : la collecte continue ; la route invite le navigateur à revenir vite (#529).
+      minuteur = setTimeout(() => rejeter(Object.assign(new Error('Source de widget indisponible'),
+        { statut: 503, preparation: true })), delaiMax);
       minuteur?.unref?.();
     });
     return Promise.race([promesse, garde]).finally(() => clearTimeout(minuteur));
