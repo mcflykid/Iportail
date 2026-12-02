@@ -41,7 +41,7 @@ async function ouvrirFichiers(options) {
 }
 
 let vueEditeur = null, actionEditeur = null, fermerMenu = () => {};
-let dernierePublique, repriseSession, nomAdministrateur, centreNotifications, centreControle;
+let dernierePublique, repriseSession, nomAdministrateur, centreNotifications, centreControle, gestesCentres;
 let chargementCentres;
 let fenetreVisiteur, versionSession = 0;
 let disposition = null, deverrouille = false, enEdition = false, privees = false, recherche, verrouillageEnCours = false;
@@ -54,14 +54,18 @@ function sessionPourCentres() {
   return deverrouille && Boolean(jeton) && jeton !== 'essai';
 }
 
+// Les centres ne s'ouvrent que sur l'accueil : ni pendant le verrouillage, ni en modification, ni par-dessus une autre fenêtre.
+const autoriseCentres = () => !verrouillageEnCours && !enEdition && $('connexion').hidden && !document.querySelector('dialog[open]');
+
 async function installerCentres() {
-  const [{ installerCentreNotifications }, { installerCentreControle }] = await Promise.all([
-    import('./centre-notifications.js'), import('./centre-controle.js'),
+  const [{ installerCentreNotifications }, { installerCentreControle }, { installerGestesCentres }] = await Promise.all([
+    import('./centre-notifications.js'), import('./centre-controle.js'), import('./gestes-centres.js'),
   ]);
   // La session peut avoir expiré pendant le téléchargement.
   if (!sessionPourCentres()) return;
   centreNotifications ??= installerCentreNotifications({
-    surCompte: (n) => centreControle?.compte(n),
+    // La pastille des non lues est portée par le bouton date et heure (étape 2, partage convenu avec l'app Notifications).
+    surCompte: (n) => gestesCentres?.compte(n),
     ouvrirIncident: ({ type, incident }, source, surFermeture) => {
       if (!autoriseFiche() || !/^service-[a-z]+$/.test(type) || !Number.isSafeInteger(incident) || incident < 1) return false;
       ouvrirEtatService(type.slice('service-'.length), { source, incident, surFermeture });
@@ -74,16 +78,19 @@ async function installerCentres() {
     surDisposition: (d) => { if (disposition && d.rev > disposition.rev) { disposition = d; appliquerReglages(); centreControle?.redessiner(); } },
     moduleDisponible,
     ouvrirReglages: () => ouvrirReglages(),
+    autorise: autoriseCentres,
+  });
+  gestesCentres ??= installerGestesCentres({
     ouvrirNotifications: () => centreNotifications?.ouvrir(),
-    lireNonLues: () => centreNotifications?.nonLues() ?? 0,
-    autorise: () => !verrouillageEnCours && !enEdition && $('connexion').hidden && !document.querySelector('dialog[open]'),
+    ouvrirControle: () => centreControle?.ouvrir(),
+    autorise: autoriseCentres,
   });
   actualiserCentre();
 }
 
 function actualiserCentre() {
   const sessionCentre = sessionPourCentres();
-  if (sessionCentre && (!centreNotifications || !centreControle)) {
+  if (sessionCentre && (!centreNotifications || !centreControle || !gestesCentres)) {
     chargementCentres ??= installerCentres().catch(() => {
       if (sessionPourCentres()) avis('Impossible de charger les centres.');
     }).finally(() => { chargementCentres = null; });
@@ -91,6 +98,7 @@ function actualiserCentre() {
   }
   centreNotifications?.actualiser(sessionCentre);
   centreControle?.actualiser(sessionCentre);
+  gestesCentres?.actualiser(sessionCentre, () => centreNotifications?.nonLues() ?? 0);
 }
 function commandeDansWidget(e, bouton) {
   if (e.defaultPrevented) return true;
@@ -206,6 +214,7 @@ async function reverrouiller(message, retourReglages = false) {
   memoriserMasquagePrivees(false);
   centreNotifications?.actualiser(false);
   centreControle?.actualiser(false);
+  gestesCentres?.actualiser(false);
   fermerFenetresPrivees();
   for (const dialogue of document.querySelectorAll(
     '.cal-fenetre[open], .maison-fenetre[open], .fichiers-fenetre[open], .actualites-fenetre[open], .dossier-carte[open], .act-dialogue[open], .conteneur-detail[open], .camera-direct[open]',
@@ -498,6 +507,13 @@ async function demarrer() {
     const relais = el('button', { type: 'button', hidden: true, 'data-systeme': id });
     $('pages').append(relais);
     try { relais.click(); } finally { relais.remove(); }
+  });
+  // Rubrique de Réglages demandée par une app (Notifications : « Ouvrir le Journal »). Liste fermée de rubriques ;
+  // ouvrirReglages vérifie ensuite la vraie session.
+  addEventListener('ouvrir-rubrique-reglages', (e) => {
+    const section = e.detail?.section;
+    if (!['journal'].includes(section) || !autoriseAppPrivee()) return;
+    void ouvrirReglages({ page: { section } });
   });
   addEventListener('click', (e) => {
     const bouton = e.target.closest?.('[data-onglet-maison]');

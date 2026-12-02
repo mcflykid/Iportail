@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ACTION_ECLAIRAGE, ACTION_VENTILATION, CIBLES_CHAUFFE, FAMILLES_CONSIGNE, consignePossible, libelleValeur, limiteChauffe,
-  limiteConsigne, modeChauffe, valeurChauffe }
+import { ACTION_ECLAIRAGE, ACTION_VENTILATION, ACTION_VITESSE, CIBLES_CHAUFFE, FAMILLES_CONSIGNE, consignePossible, libelleValeur, limiteChauffe,
+  limiteConsigne, modeChauffe, valeurChauffe, valeurOption }
   from '../portail/consignes.js';
 
 const imprimante = 'a'.repeat(32);
@@ -118,4 +118,24 @@ test('l’éclairage n’admet que allumer ou éteindre, au repos comme en impre
   assert.equal(libelleValeur(famille, 1, nombre), 'allumé');
   assert.equal(libelleValeur(famille, 0, nombre), 'éteint');
   assert.equal(libelleValeur(FAMILLES_CONSIGNE[ACTION_VENTILATION], 40, nombre), '40 %');
+});
+
+test('la vitesse ne propose que les modes annoncés, et seulement pendant une impression', () => {
+  const modes = [{ valeur: 0, libelle: 'Silencieux' }, { valeur: 2, libelle: 'Sport' }];
+  const resultat = { ...etat({ phase: 'en_cours' }), modes_vitesse: modes,
+    limites_vitesse: { repos: {}, impression: { print_speed_mode: [0, 2] } } };
+  assert.deepEqual(limiteConsigne(resultat, ACTION_VITESSE, 'mode'), [0, 2]);
+  assert.equal(consignePossible(resultat, 'mode', 2, ACTION_VITESSE), true);
+  assert.equal(consignePossible(resultat, 'mode', 1, ACTION_VITESSE), false);
+  assert.equal(consignePossible(resultat, 'mode', 2), false, 'la chauffe ne lit pas les modes');
+  // Au repos, ou avec une liste invalide, aucun mode n’est admis.
+  assert.equal(consignePossible({ ...resultat, machine: { statut: { valeur: 'au_repos', fraicheur: 'fraiche' } } }, 'mode', 2, ACTION_VITESSE), false);
+  for (const liste of [[], [0, 0], ['2'], 2]) {
+    assert.equal(limiteConsigne({ ...resultat, limites_vitesse: { impression: { print_speed_mode: liste } } }, ACTION_VITESSE, 'mode'), null);
+  }
+  const famille = FAMILLES_CONSIGNE[ACTION_VITESSE];
+  assert.deepEqual(famille.interrupteur.map(option => valeurOption(resultat, option)), [0, null, 2]);
+  assert.equal(libelleValeur(famille, 2, String, resultat), 'sport');
+  assert.equal(famille.etatReleve({ machine: { mode_vitesse_libelle: { valeur: 'Standard' } } }), 'standard');
+  assert.equal(famille.etatReleve({}), null);
 });
