@@ -65,6 +65,15 @@ async function lirePublic(chemin) {
 
 export function installerEcranVerrouille({ lireNonLues = () => 0, avantVerrouillage = () => {}, moduleDisponible = () => true }) {
   let dialogue = null, session = false, minuteurs = [], origineFocus = null, depart = null;
+  // Toujours au premier plan : si un autre dialogue s'ouvre pendant le verrou (feuille « Depuis votre dernière visite »,
+  // annonce…), l'écran verrouillé repasse au-dessus. L'autre dialogue attend dessous, inerte et caché, jusqu'à l'ouverture.
+  const garde = new MutationObserver((mutations) => {
+    if (!dialogue?.open) return;
+    const autre = mutations.some((m) => m.target !== dialogue && m.target.localName === 'dialog' && m.target.open);
+    if (!autre) return;
+    dialogue.close(); dialogue.showModal();
+    vue?.ouvrirBouton.focus();
+  });
 
   function construire() {
     const heure = el('p', { classe: 'ev-heure' });
@@ -128,6 +137,7 @@ export function installerEcranVerrouille({ lireNonLues = () => 0, avantVerrouill
   }
 
   function fermerVue() {
+    garde.disconnect();
     for (const m of minuteurs) clearInterval(m);
     minuteurs = [];
     if (dialogue?.open) dialogue.close();
@@ -139,8 +149,7 @@ export function installerEcranVerrouille({ lireNonLues = () => 0, avantVerrouill
   function verrouiller() {
     if (!session) return false;
     if (dialogue?.open) return true;
-    // Le Centre de contrôle se ferme lui-même avant d'appeler ; une autre fenêtre modale (Réglages en cours…) empêche le verrou.
-    if (document.querySelector('dialog[open]')) return false;
+    // Un dialogue déjà ouvert (au rechargement, feuille de connexion…) n'empêche pas le verrou : il passe dessous.
     origineFocus = document.activeElement;
     avantVerrouillage();
     memoriserVerrou(globalThis.sessionStorage, true);
@@ -150,6 +159,7 @@ export function installerEcranVerrouille({ lireNonLues = () => 0, avantVerrouill
     majHeure();
     dialogue.showModal();
     vue.ouvrirBouton.focus();
+    garde.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['open'] });
     void majWidgets();
     minuteurs = [setInterval(majHeure, RAFRAICHIR_HEURE), setInterval(() => void majWidgets(), RAFRAICHIR_WIDGETS)];
     return true;
