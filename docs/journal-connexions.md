@@ -23,9 +23,9 @@ Chaque navigateur reçoit, à sa première connexion réussie, un repère aléat
 
 ## Limitations et verrouillage
 
-- **Par adresse** (ou par appareil de confiance) : 5 échecs en 15 minutes verrouillent la source, de plus en plus longtemps à chaque récidive (15 min, 30 min, 1 h… jusqu’à 24 h). Après 24 h sans échec, elle repart du premier palier. Ce verrou ne gêne que cette adresse.
+- **Par adresse** (ou par appareil de confiance), pour la connexion : 5 échecs en 15 minutes verrouillent la source, de plus en plus longtemps à chaque récidive (15 min, 30 min, 1 h… jusqu’à 24 h). Après 24 h sans échec, elle repart du premier palier. Ce verrou ne gêne que cette adresse.
 - **Pour le compte** : 10 échecs en 15 minutes visant le nom d’administrateur, même répartis sur plusieurs adresses, protègent le compte 5 min, puis 10, 20, 40 et 60 minutes au plus. Un nom inconnu ne compte pas. Surveillance affiche alors « Compte protégé jusqu’à HH:MM ».
-- **Le propriétaire garde toujours un moyen d’entrer** : un appareil de confiance (déjà connecté) et un code de secours échappent au verrou du compte et au plafond global. Les codes de secours ont leur propre limite, 10 essais par heure toutes adresses confondues. Tous les verrous se lèvent seuls avec le temps.
+- **Le propriétaire garde toujours un moyen d’entrer** : un appareil de confiance (déjà connecté) et un code de secours échappent au verrou du compte et au plafond global. Un code de secours reste soumis au seul verrou de son adresse : aucun plafond global, qu’un tiers pourrait saturer pour bloquer le propriétaire. Leur entropie et leur usage unique bornent une recherche répartie. Tous les verrous se lèvent seuls avec le temps.
 - Chaque verrou qui démarre ajoute une ligne « Tentative limitée » au journal et déclenche l’alerte de sécurité « Accès bloqué ». Le message de connexion indique l’attente en minutes.
 
 ## Conservation et effacement

@@ -94,11 +94,36 @@ test('Un nom d’utilisateur inconnu ne verrouille pas le compte du propriétair
   assert.equal((await essayer('198.51.100.9', { code2fa: totp() })).status, 200);
 });
 
-test('La recherche répartie de codes de secours est bornée à 10 essais par heure', async t => {
-  const { essayer } = await demarrer(t);
-  for (let i = 1; i <= 10; i++)
-    assert.equal((await essayer('203.0.113.' + i, { motDePasse: 'incorrect-fictif', code2fa: 'ABCDE-FGHIJ' })).status, 401);
-  assert.equal((await essayer('203.0.113.99', { motDePasse: 'incorrect-fictif', code2fa: 'ABCDE-FGHIJ' })).status, 429);
+test('Des faux codes de secours et des échecs répartis n’empêchent pas le vrai code d’être accepté', async t => {
+  const { secours, essayer } = await demarrer(t);
+  // Un attaquant sature tout ce qu’il peut : faux codes de secours et faux mots de passe depuis plusieurs adresses.
+  for (let i = 1; i <= 12; i++) await essayer('203.0.113.' + i, { motDePasse: 'incorrect-fictif', code2fa: 'ABCDE-FGHIJ' });
+  for (let i = 20; i < 32; i++) await essayer('203.0.113.' + i, { motDePasse: 'incorrect-fictif', code2fa: '000000' });
+  assert.equal((await essayer('198.51.100.30', { code2fa: '000000' })).status, 429, 'compte protégé');
+  assert.equal((await essayer('198.51.100.30', { code2fa: secours[2] })).status, 200, 'le vrai code de secours passe depuis l’adresse du propriétaire');
+});
+
+test('Les autres actions limitées (lumières, appairage) gardent une fenêtre fixe de 15 min, sans palier progressif', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-02T10:00:00Z') });
+  const { app, origine } = await demarrer(t);
+  const session = app.auth.creerSession();
+  const cookie = app.auth.nomCookie + '=' + session.jeton;
+  const { csrf } = await fetch(origine + '/admin/api/etat', { headers: { cookie } }).then(r => r.json());
+  // Une commande vers une lampe inconnue échoue (hors ligne, introuvable) : chaque échec compte dans la limite.
+  const commander = () => fetch(origine + '/admin/api/prive/lumieres/commande', { method: 'POST',
+    headers: { origin: origine, cookie, 'X-CSRF': csrf, 'Content-Type': 'application/json', 'cf-connecting-ip': '198.51.100.40' },
+    body: JSON.stringify({ id: 'lampe-fictive', action: 'allumer' }) }).then(r => r.status);
+  const premiere = [];
+  for (let i = 0; i < 6; i++) premiere.push(await commander());
+  assert.deepEqual(premiere.map(s => s === 429), [false, false, false, false, false, true], '5 essais, puis limité');
+  // Trois salves de plus : le blocage se lève toujours au bout de 15 min (un palier progressif donnerait 30 min, 1 h…).
+  for (let salve = 1; salve <= 3; salve++) {
+    t.mock.timers.tick(15 * 60_000 + 1000);
+    const statuts = [];
+    for (let i = 0; i < 6; i++) statuts.push(await commander());
+    assert.notEqual(statuts[0], 429, `salve ${salve} : libéré au bout de 15 min`);
+    assert.equal(statuts.at(-1), 429, `salve ${salve} : de nouveau limité après 5 essais`);
+  }
 });
 
 test('Le Journal signale un compte protégé et la limite d’une adresse ne touche pas les autres', async t => {

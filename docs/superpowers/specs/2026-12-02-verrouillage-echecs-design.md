@@ -20,7 +20,8 @@ Ralentir fortement une attaque par essais répétés (mot de passe ou code), y c
    - Un appareil de confiance échappe à ce verrou, comme au plafond global.
    - Un essai avec un **code de secours** y échappe aussi : le propriétaire garde toujours un moyen d’entrer.
    - Le verrou se lève seul avec le temps.
-3. **Code de secours** : il échappe au verrou du compte et au plafond global, mais pas au verrou de sa propre adresse. Un plafond dédié borne la recherche répartie de codes : 10 essais de code de secours par heure, toutes adresses confondues.
+3. **Code de secours** : il échappe au verrou du compte et au plafond global, mais pas au verrou de sa propre adresse. Aucun plafond global ne lui est appliqué : un tiers pourrait le saturer pour bloquer le propriétaire (relecture native). L’entropie et l’usage unique des codes bornent une recherche répartie.
+7. **Périmètre** : le verrou progressif ne concerne que `POST /admin/api/connexion`. Les autres actions limitées (code d’installation, accès, appairage Hue, commandes de lumière…) gardent la fenêtre fixe de 5 essais par quart d’heure : une lampe hors ligne ne doit pas priver le propriétaire de commandes pendant des heures (relecture native).
 4. **Alertes et journal** : chaque verrouillage d’adresse ou de compte inscrit une ligne « Tentative limitée » (`blocage`) au journal inaltérable et passe par l’alerte de sécurité existante `blocage` (critique, au plus une par minute).
 5. **Message** : la réponse 429 garde `Retry-After` et indique l’attente en minutes. Si le compte est verrouillé, elle rappelle qu’un appareil de confiance ou un code de secours reste accepté. La feuille de connexion affiche ce message.
 6. **Surveillance** : quand le compte est verrouillé, le Journal affiche « Compte protégé jusqu’à HH:MM ».

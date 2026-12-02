@@ -412,14 +412,17 @@ export function creerApplication(opts = {}) {
     const methode = accesLocal ? 'local' : '';
     noterConnexion('visite', req, authentifie, entree, methode);
   };
-  // Par adresse (ou appareil de confiance) : 5 échecs en 15 min verrouillent, de plus en plus longtemps à chaque récidive
-  // (15 min… 24 h), puis la source est oubliée après 24 h de calme. Sert aussi au code d’installation et aux accès.
-  const limiteurConnexion = creerVerrouProgressif({ seuil: 5, fenetreMs: 15 * 60 * 1000, paliersMs: PALIERS_ADRESSE });
+  // Autres actions limitées (code d’installation, accès, appairage, lumières…) : fenêtre fixe de 5 essais par quart
+  // d’heure, sans palier progressif. Une lampe hors ligne ne doit pas priver le propriétaire de commandes pendant des heures.
+  const limiteurConnexion = creerLimiteur({ max: 5, fenetreMs: 15 * 60 * 1000 });
+  // Connexion seulement, par adresse (ou appareil de confiance) : 5 échecs en 15 min verrouillent, de plus en plus
+  // longtemps à chaque récidive (15 min… 24 h), puis la source est oubliée après 24 h de calme.
+  const verrouConnexion = creerVerrouProgressif({ seuil: 5, fenetreMs: 15 * 60 * 1000, paliersMs: PALIERS_ADRESSE });
   // Compte : 10 échecs répartis en 15 min, visant le nom d’administrateur, le verrouillent 5 min… 60 min. Un appareil
   // de confiance et un code de secours y échappent : le propriétaire garde toujours un moyen d’entrer.
   const verrouCompte = creerVerrouProgressif({ seuil: 10, fenetreMs: 15 * 60 * 1000, paliersMs: PALIERS_COMPTE });
-  // Codes de secours : au plus 10 essais par heure, toutes adresses confondues (recherche répartie bornée).
-  const limiteurSecours = creerLimiteur({ max: 10, fenetreMs: 60 * 60 * 1000 });
+  // Codes de secours : aucun plafond global, qu’un attaquant pourrait saturer pour bloquer le propriétaire. Ils restent
+  // soumis au verrou progressif de leur adresse ; leur entropie et leur usage unique bornent une recherche répartie.
   const limiteurGlobal = creerLimiteur({ max: 60, fenetreMs: 15 * 60 * 1000 });   // filet de sécurité si quelqu'un contourne la limite par adresse
 
   // Plafond de calculs coûteux (scrypt) simultanés : le surplus est refusé tout de suite, le site public reste réactif.
@@ -848,10 +851,9 @@ export function creerApplication(opts = {}) {
         (typeof c?.utilisateur === 'string' && nomAdmin && c.utilisateur.trim().toLowerCase() === nomAdmin.toLowerCase()));
       const libre = { ok: true };
       const verrous = [
-        limiteurConnexion.verifier(cle),
+        verrouConnexion.verifier(cle),
         appareil || secours ? libre : limiteurGlobal.verifier('g'),
         visant ? verrouCompte.verifier('compte') : libre,
-        secours ? limiteurSecours.verifier('s') : libre,
       ];
       const bloque = verrous.find((v) => !v.ok);
       if (bloque) {
@@ -863,14 +865,14 @@ export function creerApplication(opts = {}) {
       }
       // On réserve la tentative de la source AVANT le calcul coûteux (sinon un afflux simultané passerait la limite) ;
       // une réussite la rend. Le compte et les codes de secours ne comptent que les échecs constatés.
-      const verrouillage = limiteurConnexion.echec(cle); if (!appareil && !secours) limiteurGlobal.echec('g');
+      const verrouillage = verrouConnexion.echec(cle); if (!appareil && !secours) limiteurGlobal.echec('g');
       const ok = await surCalcul(res, () => auth.verifier(c?.motDePasse, c?.code2fa, c?.utilisateur));
       if (ok === undefined || res.writableEnded) {
         if (res.statusCode === 429) noterConnexion('blocage', req, false, '', methode, repereConnu);
         return;
       }
       if (ok) {
-        limiteurConnexion.reussite(cle);
+        verrouConnexion.reussite(cle);
         const nouvelle = auth.creerSession();
         const infos = auth.session({ headers: { cookie: auth.nomCookie + '=' + nouvelle.jeton } });
         noterConnexion('connexion', req, true, '', methode, repere); alerter('ok', ipComplete); journal('[admin] connexion réussie');
@@ -881,7 +883,6 @@ export function creerApplication(opts = {}) {
         ] });
       }
       noterConnexion('refus', req, false, '', methode, repereConnu); alerter('refus', ipComplete); journal('[admin] connexion refusée');
-      if (secours) limiteurSecours.echec('s');
       // Un verrou qui démarre (adresse ou compte) est une tentative limitée : journal inaltérable et alerte de sécurité.
       const verrouCompteDemarre = visant && verrouCompte.echec('compte').verrouille;
       if (verrouillage.verrouille || verrouCompteDemarre) {
