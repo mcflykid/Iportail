@@ -124,6 +124,19 @@ test('Maison s’ouvre sur l’Accueil, résumé sur un écran', { skip: !chromi
       if (width >= 744) assert.ok(m.defilement <= 1, `${ou} : l’Accueil défile (${m.defilement} px)`);
 
       if (width === 1180 && !sombre) {
+        const releve = await evaluer(`(() => {
+          const panneau = document.querySelector('.maison-panneau-accueil');
+          const resume = panneau.querySelector('.maison-capsule[data-vue="Énergie"] small');
+          panneau.style.inlineSize = '640px';
+          try {
+            return { texte: resume.textContent, largeur: resume.clientWidth, contenu: resume.scrollWidth };
+          } finally {
+            panneau.style.removeProperty('inline-size');
+          }
+        })()`);
+        assert.match(releve.texte, /Hier.*kWh/);
+        assert.ok(releve.largeur > 0 && releve.contenu <= releve.largeur + 1,
+          `Relevé Linky tronqué à 640 px : ${JSON.stringify(releve)}`);
         const focusApresReleve = await evaluer(`(async () => {
           const { creerAccueil } = await import('/app/modules/maison/maison-accueil.js');
           const accueil = creerAccueil({

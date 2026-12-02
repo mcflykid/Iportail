@@ -519,6 +519,7 @@ body:is(.transparence-reduite, .contraste) .maison-fenetre .maison-onglets { bac
 .maison-capsule-texte { display: grid; min-width: 0; line-height: 1.25; }
 .maison-capsule-texte strong { font-size: 14px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .maison-capsule-texte small { font-size: 12.5px; color: var(--texte-secondaire); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.maison-capsule .maison-capsule-texte small { overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: anywhere; }
 .maison-capsule.alerte small, .maison-accueil-piece.alerte small { color: var(--erreur); font-weight: 600; }
 .maison-capsule.alerte, .maison-accueil-piece.alerte:not(.allumee) { --teinte: var(--erreur); --teinte-vive: var(--erreur-vif); }
 /* Signal : une partie seulement est en défaut (une lampe injoignable) ; pastille rouge sur le pictogramme, détail dans le nom accessible. */
@@ -548,9 +549,12 @@ body:is(.transparence-reduite, .contraste) .maison-fenetre .maison-onglets { bac
 .maison-accueil-evenement time { margin-inline-start: auto; font-size: 13px; color: var(--texte-secondaire); font-variant-numeric: tabular-nums; }
 .maison-accueil-vide { padding: 14px 16px; font-size: 14px; color: var(--texte-secondaire); }
 @container maison-accueil (min-width: 640px) {
-  .maison-resume { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .maison-resume { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .maison-accueil-milieu { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); align-items: start; }
   .maison-accueil-bas { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); align-items: start; }
+}
+@container maison-accueil (min-width: 800px) {
+  .maison-resume { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 }
 body.transparence-reduite .maison-accueil :is(.maison-capsule, .maison-accueil-piece) { backdrop-filter: none; background: var(--surface); }
 @media (prefers-reduced-transparency: reduce) {
