@@ -3,7 +3,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { creerAuth, totpCode } from '../server/auth.js';
@@ -120,4 +120,18 @@ test('la reprise sans définition de connecteur valide signale le résultat rée
   assert.match(sortie, /Aucune définition locale admissible à reprendre/);
   assert.doesNotMatch(sortie, /définitions de connecteurs vérifiée|fixture-/);
   assert.equal(await readFile(invalide, 'utf8'), 'fixture-contenu-prive');
+});
+
+test('la réassociation Anycubic locale ne journalise pas une reprise dans le coffre', async t => {
+  const dossier = await mkdtemp(join(tmpdir(), 'iportail-journal-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  const { atelierCompte } = cheminsDonnees(dossier);
+  const compte = '{"email":"fixture@example.test","password":"fixture-compte-local"}';
+  await mkdir(dirname(atelierCompte), { recursive: true, mode: 0o700 });
+  await writeFile(atelierCompte, compte, { mode: 0o600 });
+  await writeFile(join(dirname(atelierCompte), 'compte-dissociation'), 'associe-fichier', { mode: 0o600 });
+  const sortie = await demarrer({ ...environnement(dossier), IPORTAIL_LOG_DETAIL: '1' });
+  assert.match(sortie, /Reprise du compte Anycubic ignorée/);
+  assert.doesNotMatch(sortie, /Reprise du compte Anycubic vérifiée|fixture-compte-local/);
+  assert.equal(await readFile(atelierCompte, 'utf8'), compte);
 });

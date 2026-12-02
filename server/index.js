@@ -2126,13 +2126,13 @@ function demarrerDirectement(env, diagnostic) {
         const { creerCoffre } = charger('./prive/coffre.js');
         const ouvrir = () => creerCoffre({ dossier: volume, env, lectureStricte: true });
         if (compteAncien) {
-          charger('./prive/compte-coffre.js').migrerCompteAdmin(volume, ouvrir);
-          diagnostic.detail('coffre', 'Reprise du compte administrateur vérifiée.');
+          const repris = charger('./prive/compte-coffre.js').migrerCompteAdmin(volume, ouvrir);
+          diagnostic.detail('coffre', repris ? 'Reprise du compte administrateur vérifiée.' : 'Reprise du compte administrateur ignorée.');
         }
         for (const reprise of reprises) {
           try {
-            charger(reprise.module)[reprise.migrer](volume, ouvrir);
-            diagnostic.detail('coffre', `Reprise ${reprise.nom} vérifiée.`);
+            const repris = charger(reprise.module)[reprise.migrer](volume, ouvrir);
+            diagnostic.detail('coffre', repris ? `Reprise ${reprise.nom} vérifiée.` : `Reprise ${reprise.nom} ignorée.`);
           } catch { signaler(reprise.nom); }
         }
       } catch {
