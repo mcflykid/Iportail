@@ -162,9 +162,27 @@ try {
             await autre.locator('#dock [data-systeme="reglages"]').click();
             const reglages = autre.locator('#reglages[open]');
             await reglages.locator('[data-destination="accueil"]').click();
-            let ordreAttendu;
+            let ordreAttendu, etiquettesAttendues;
             if (viaPages) {
               await reglages.locator('[data-destination="pages"]').click();
+              const reprisePages = reglages.getByRole('button', { name: 'Reprendre les modifications' });
+              await expect(reprisePages).toBeVisible();
+              const sauvegardes = [];
+              const noterSauvegarde = r => {
+                if (r.url() === origine + DISPOSITION && r.method() === 'PUT') sauvegardes.push(r.url());
+              };
+              autre.on('request', noterSauvegarde);
+              await autre.keyboard.press('Escape');
+              await expect(reglages).toHaveCount(0);
+              autre.off('request', noterSauvegarde);
+              assert.deepEqual(sauvegardes, [], 'la consultation de Pages n’enregistre rien');
+              await autre.locator('#dock [data-systeme="reglages"]').click();
+              await reglages.locator('[data-destination="accueil"]').click();
+              const etiquettes = reglages.getByRole('switch', { name: 'Afficher les noms des apps' });
+              etiquettesAttendues = (await etiquettes.getAttribute('aria-checked')) !== 'true';
+              await etiquettes.click();
+              await reglages.locator('[data-destination="pages"]').click();
+              await reprisePages.click();
               const cartes = reglages.locator('[data-carte-page]');
               const ordre = await cartes.evaluateAll(pages => pages.map(p => p.dataset.cartePage));
               assert.ok(ordre.includes(pageBrouillon));
@@ -187,9 +205,13 @@ try {
             await autre.getByRole('button', { name: 'Terminer', exact: true }).click();
             const enregistree = await enregistrement;
             assert.equal(enregistree.status(), 200);
-            const pagesEnvoyees = enregistree.request().postDataJSON().pages.map(p => p.id);
+            const dispositionEnvoyee = enregistree.request().postDataJSON();
+            const pagesEnvoyees = dispositionEnvoyee.pages.map(p => p.id);
             assert.ok(pagesEnvoyees.includes(pageBrouillon));
-            if (ordreAttendu) assert.deepEqual(pagesEnvoyees.slice(0, 2), ordreAttendu);
+            if (ordreAttendu) {
+              assert.deepEqual(pagesEnvoyees.slice(0, 2), ordreAttendu);
+              assert.equal(dispositionEnvoyee.reglages.etiquettes, etiquettesAttendues);
+            }
             await expect(accueil(autre)).not.toHaveClass(/(?:^|\s)edition(?:\s|$)/);
 
             // Le serveur a émis ce 423 avant la réouverture, mais le navigateur le reçoit après.

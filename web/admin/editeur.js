@@ -24,9 +24,11 @@ import { installerRecherche } from '/app/recherche.js';
 import { api } from '/app/connexion.js';
 import { creerFenetre } from '/admin/app/fenetre-reglages.js';
 import { creerPersonnaliser } from './personnaliser.js';
+import { fusionnerBrouillon } from './brouillon-disposition.js';
 import { bordFeuille, groupe, horsRectangle, interrupteur, menuChoix, piloterFeuille, rangee, segmente } from './composants-ios.js';
 
 // Les quatre places du Dock sont réservées aux apps ordinaires, avant les icônes fixes.
+const MESSAGE_CONFLIT_BROUILLON = 'Les modifications actuelles et le brouillon touchent les mêmes éléments. Le brouillon reste disponible.';
 const GRILLE = { cols: 12, lignes: 16, dockMax: 5 };      // maximum ; le nombre réellement affiché (10 ou 12) vient de colonnesAffichees()
 export const libelleTaille = (w, h) => {
   if (w === 2 && h === 2) return 'Petit';
@@ -2208,7 +2210,6 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
   });
 
   function contenuPages(rafraichirReglages) {
-    reprendreBrouillon();
     const avis = el('p', { classe: 'pages-avis', role: 'status' });
     const grille = el('div', { classe: 'grille-pages', role: 'group', 'aria-label': 'Ordre des pages' });
     const cartesActives = () => [...grille.querySelectorAll('[data-carte-page]')];
@@ -2412,8 +2413,19 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
 
     dessiner();
     if (!rafraichirReglages) rafraichirPages = dessiner;
-    // Le commutateur « Afficher les pages privées » est retiré : on n'arrive ici que connecté, donc les pages privées sont toujours là.
-    return [el('p', { classe: 'pages-aide', texte: 'Décochez une page publique pour la masquer sur cet appareil.' }), avis, grille];
+    const aide = el('p', { classe: 'pages-aide', texte: 'Décochez une page publique pour la masquer sur cet appareil.' });
+    if (!brouillonDisponible()) return [aide, avis, grille];
+
+    grille.inert = true;
+    const reprendre = el('button', { type: 'button', classe: 'valider', texte: 'Reprendre les modifications', onclick: () => {
+      if (!reprendreBrouillon()) { avis.textContent = MESSAGE_CONFLIT_BROUILLON; return; }
+      reprendre.remove();
+      grille.inert = false;
+      dessiner();
+      avis.textContent = 'Modifications reprises.';
+      grille.querySelector('.mini-saisie')?.focus();
+    } });
+    return [reprendre, aide, avis, grille];
   }
 
 
@@ -2610,7 +2622,11 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
     privees: () => privees, setPrivees: (v) => { privees = v; surChoixPrivees(v); msg.textContent = v ? 'Pages privées affichées.' : 'Pages privées masquées.'; redessiner(); },
     ajouterConteneurSuggere: ({ id, nom }) => ajouterConteneur(id, '', nom),
     marquer, redessiner, redessinerDiffere, contenuPages, ajouterConteneur, ajouterAppareilDetecte, ajouterConteneurDetecte: (nom) => ajouterConteneur(nom, serviceDuConteneur(nom)), retirerConteneur, reglerConteneur, widgetDuConteneur, pageDuConteneur, conteneursInfos: () => conteneursInfos, conteneursConnus: () => conteneursConnus, services: SERVICES, formApp: (id, apres) => formApp(id, apres), modifie: changements, enregistrer: sauver,
-    modifierAccueil: () => { fenetre.fermer(false, { silencieux: true }); demarrerEdition(); },
+    modifierAccueil: () => {
+      if (!reprendreBrouillon()) { alert(MESSAGE_CONFLIT_BROUILLON); return; }
+      fenetre.fermer(false, { silencieux: true });
+      demarrerEdition();
+    },
     nomAdministrateur, verrouiller: verrouillerSession, ouvrirCentreNotifications,
     apresFermeture: () => {
       if (quitte || enEdition) return;
@@ -2621,22 +2637,26 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
   });
 
   function reprendreBrouillon() {
-    if (!brouillonDisponible()) return;
-    modele = clone(brouillon.modele);
+    if (!brouillonDisponible()) return true;
+    if (brouillon.masquees && visibiliteModifiee) return false;
+    const fusion = modifie
+      ? fusionnerBrouillon(enregistree, restituerEditionPortrait(modele, projectionPortrait), brouillon.modele)
+      : clone(brouillon.modele);
+    if (!fusion) return false;
+    modele = fusion;
     projectionPortrait = null;
-    modifie = brouillon.modifie;
-    visibiliteModifiee = Boolean(brouillon.masquees);
-    if (visibiliteModifiee) masquees = new Set(brouillon.masquees);
+    modifie ||= brouillon.modifie;
+    if (brouillon.masquees) { masquees = new Set(brouillon.masquees); visibiliteModifiee = true; }
     reinitialiserHistorique();
     brouillonRepris = true;
     surRepriseBrouillon();
     msg.textContent = modele.rev === enregistree.rev ? 'Modifications reprises.'
       : 'La disposition enregistrée a changé depuis ce brouillon.';
+    return true;
   }
 
   function demarrerEdition(pageId) {
-    if (enEdition) return;
-    reprendreBrouillon();
+    if (enEdition || !reprendreBrouillon()) return;
     enEdition = true; document.body.classList.add('edition'); document.body.append(barre, panneau, dialoguePages);
     addEventListener('click', bloquerLiens, true); addEventListener('resize', surRedim);
     const reprise = prendreMaintienAccueil();
