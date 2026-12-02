@@ -5,8 +5,9 @@ import { CADENCES } from '../web/public/cadences-sources.js';
 //  - ADMIN   (8081)   : la même chose + administration protégée par mot de passe. Réseau local seulement.
 import { creerModules, creerModule, proprietaireRoute, dossiersInterfaces, lireManifestesModules } from './prive/modules.js';
 import { creerCatalogueApps, empreinteDossierSync, lireDistribution, lireEtatCatalogue, versionAuMoins } from './prive/catalogue-apps.js';
-import { creerJournalConnexions, decrireConnexion } from './prive/journal-connexions.js';
+import { creerJournalConnexions, decrireConnexion, EVENEMENTS_JOURNAL } from './prive/journal-connexions.js';
 import { createServer } from 'node:http';
+import { avecReleves } from './releve.js';
 import { createRequire } from 'node:module';
 import { NOM_ICONE_BOUTIQUE } from './catalogue/validation.js';
 import { fileURLToPath } from 'node:url';
@@ -30,6 +31,7 @@ import { surveillerVigilance } from './supervision/vigilance.js';
 import { creerMeteo, creerVigilance } from './meteo.js';
 import { creerMedias } from './medias/index.js';
 import { creerSources } from './sources/index.js';
+import { suspendreSources, reprendreSources, attendreSources, annulerSources } from './sources/commun.js';
 import { fuseauRegional, jourCivil } from '../web/public/region.js';
 import { creerMentions } from './mentions.js';
 import { creerSalonsDiscord } from './supervision/webhooks.js';
@@ -72,7 +74,13 @@ export function lireActivitesSupervision(fichier, regles, maintenant) {
   } finally { db.close(); }
 }
 
+// Temps laissé aux collectes en vol pour finir à l'arrêt, avant leur annulation.
+const ATTENTE_COLLECTES = 4_000;
+const pause = (ms) => new Promise((resoudre) => { const minuteur = setTimeout(resoudre, ms); minuteur.unref?.(); });
+
 export function creerApplication(opts = {}) {
+  // Une nouvelle application réactive les collectes partagées, qu'une fermeture précédente avait suspendues.
+  reprendreSources();
   const env = opts.env || process.env;
   // Rôle du conteneur : 'unique' (tout le site dans un seul conteneur), ou, si on sépare un jour en deux : 'public' (affichage seul, lecture seule,
   // sans administration) et 'prive' (administration + gestion + pages privées). 'tout' = essai local.
@@ -109,7 +117,7 @@ export function creerApplication(opts = {}) {
     notifierAiDot(db, centre, evenement) {
       const { type, gravite, date } = evenement;
       const choix = choixNotification(stockage.lire().reglages, type, destinations, { gravite, date });
-      if (entreeAuCentre(choix)) centre.ajouter({ ...evenement, banniere: choix.banniere });
+      centre.ajouter({ ...evenement, banniere: choix.banniere, masquee: !entreeAuCentre(choix) });
       supervision.noterDiscord(db, evenement);
     },
     variablesAutorisees: portabiliteCoffre.VARIABLES_COFFRE, variablesVersionnees: ['AIRVPN_API_KEY'] });
@@ -230,6 +238,10 @@ export function creerApplication(opts = {}) {
   const appleTv = coffre && creerAppleTvCompanion(envSources, { connecter: opts.connecterAppleTv, horloge: opts.horlogeTelecommande });
   const freeboxPlayer = coffre && creerFreeboxPlayer(envSources, { appeler: opts.fetchFreeboxPlayer, horloge: opts.horlogeTelecommande });
   const lireFuseau = () => fuseauRegional(stockage.lire().reglages);
+  const calendrierPortail = () => {
+    const maintenant = Date.now();
+    return { instant: Math.floor(maintenant / 1000), jour: jourCivil(maintenant, lireFuseau()) };
+  };
   const sources = opts.sources || creerSources({ env: envSources, journal, lireFuseau });
   if (!opts.sources) sources.prechauffer?.({ synology: role !== 'public' });
   let activite = null;
@@ -381,9 +393,20 @@ export function creerApplication(opts = {}) {
     horloge: opts.horlogeSupervision, journal,
   });
   const annoncesLan = auth && (opts.annoncesLan || creerEcouteAnnonces());
-  const connexions = auth && creerJournalConnexions(chemins.journalConnexions);
-  const noterConnexion = (type, req, authentifie = false, entree = '', methode = '') => connexions?.noter(
-    type, decrireConnexion(req, { proxyFiable, autorises }), authentifie ? auth.nomUtilisateur() || 'Administrateur' : '', entree, methode);
+  // Journal des connexions : non effaçable, chaîné, ancré dans le coffre (voir server/prive/journal-connexions.js).
+  const connexions = auth && creerJournalConnexions(chemins.journalConnexions, { ancre: coffre.journalConnexions });
+  // Repère d’appareil : cookie aléatoire réservé à l’API d’administration, distinct de la session. Il sert seulement
+  // à savoir ce que CET appareil a déjà vu ; le journal n’en garde qu’un HMAC tronqué.
+  const NOM_REPERE = 'iportail_repere', VIE_REPERE_S = 400 * 86400;
+  const lireRepere = (req) => {
+    const brut = String(req.headers.cookie ?? '').split(';').map((x) => x.trim()).find((x) => x.startsWith(NOM_REPERE + '='));
+    const id = brut?.slice(NOM_REPERE.length + 1) ?? '';
+    return /^[0-9a-f]{64}$/.test(id) ? id : '';
+  };
+  const cookieRepere = (id) => `${NOM_REPERE}=${id}; HttpOnly; SameSite=Strict; Path=/admin/api; Max-Age=${VIE_REPERE_S}${cookieSecurise ? '; Secure' : ''}`;
+  const noterConnexion = (type, req, authentifie = false, entree = '', methode = '', repere = lireRepere(req)) => connexions?.noter(
+    type, decrireConnexion(req, { proxyFiable, autorises }), authentifie ? auth.nomUtilisateur() || 'Administrateur' : '', entree, methode,
+    repere ? connexions.empreinteAppareil(repere) : '');
   const noterVisite = (req, entree, admin) => {
     if (!connexions || req.method !== 'GET') return;
     const authentifie = Boolean(auth.session(req, { passif: true }));
@@ -688,6 +711,11 @@ export function creerApplication(opts = {}) {
       try { return repondreJson(res, 200, await sources.lire(nom, arg), { 'Cache-Control': 'private, max-age=15' }); }
       catch (e) {
         if (e.statut === 404) return repondreErreur(res, 404);
+        // Premier chargement encore en cours (#529) : le navigateur revient dans 15 s au lieu d'attendre son long cycle.
+        if (e.preparation) {
+          return repondreJson(res, 503, { erreur: 'Indisponible' },
+            { 'Cache-Control': 'no-store', 'Retry-After': '15', 'X-Source-Preparation': '1' });
+        }
         signalerPanneWidget('[sources] ' + nom + ' : indisponible');
         return repondreErreur(res, 503);
       }
@@ -743,6 +771,14 @@ export function creerApplication(opts = {}) {
     const ipComplete = ipClient(req, { proxyFiable, autorises });        // pour le journal et les alertes
     const ip = cleAdresse(ipComplete);                                    // pour les compteurs : IPv6 regroupée par /64
     const ecriture = req.method !== 'GET' && req.method !== 'HEAD';
+    // Le journal des connexions ne se modifie jamais par l’API : la tentative est refusée et consignée, session ou non,
+    // avant même les contrôles d’origine. Le budget horaire du journal borne les rafales.
+    if (ecriture && /^\/admin\/api\/prive\/journal-connexions(?:\/|$)/.test(chemin)) {
+      if (!connexions) return repondreErreur(res, 404);
+      noterConnexion('effacement', req, Boolean(auth.session(req, { passif: true })));
+      journal('[admin] tentative de modification du journal des connexions refusée');
+      return repondreJson(res, 403, { erreur: 'Le journal des connexions ne peut pas être modifié.' }, { 'Cache-Control': 'no-store' });
+    }
     const actualitesSensible = /^\/admin\/api\/prive\/actualites\/(?:vues|import-opml)(?:\/|$)/.test(chemin);
     const actionCoffre = /^\/admin\/api\/prive\/coffre\/(exporter|apercu|importer)$/.exec(chemin)?.[1];
     if (ecriture && (actualitesSensible || actionCoffre ? req.headers.origin !== origineAdmin(req) : !memeOrigine(req))) return repondreErreur(res, 403);
@@ -751,7 +787,7 @@ export function creerApplication(opts = {}) {
     const lireAppleTv = chemin === '/admin/api/prive/service/appletv';
     const telecommande = chemin === '/admin/api/prive/telecommande';
     const suggestionsDocker = chemin === '/admin/api/prive/suggestions-docker';
-    const sessionObligatoire = suggestionsDocker || actualitesSensible || ['/admin/api/prive/journal-connexions', '/admin/api/prive/appareils-detectes', '/admin/api/prive/supervision/capteurs'].includes(chemin) || telecommande || lireAppleTv || /^\/admin\/api\/prive\/(?:camera|reseau|catalogue-apps|freebox\/(?:details|droits|wifi)|maison\/activite|echeances|services-supervises|notifications\/(?:centre|discord))(?:\/|$)/.test(chemin)
+    const sessionObligatoire = suggestionsDocker || actualitesSensible || ['/admin/api/prive/journal-connexions', '/admin/api/prive/appareils-detectes', '/admin/api/prive/supervision/capteurs'].includes(chemin) || telecommande || lireAppleTv || /^\/admin\/api\/prive\/(?:camera|reseau|catalogue-apps|freebox\/(?:details|droits|wifi)|maison\/activite|echeances|services-supervises|securite|notifications\/(?:centre|discord|non-lues))(?:\/|$)/.test(chemin)
       || (/^\/admin\/api\/prive\/actualites(?:\/|$)/.test(chemin) && !essaiLocal(req));
     const sessionReelle = auth.session(req, { passif: req.method === 'GET' && (chemin.startsWith('/admin/api/prive/') || chemin === '/admin/api/etat') });
     const s = sessionReelle || (ouvert && !sessionObligatoire ? { jeton: 'essai', csrf: 'essai' } : null);
@@ -795,28 +831,32 @@ export function creerApplication(opts = {}) {
       const methode = auth.exiger2fa ? 'double' : 'mot-de-passe';
       // Appareil de confiance : son propre compteur, hors plafond global (voir cleAppareils plus haut).
       const appareil = appareilConfiance(req);
+      // Repère de l’appareil : un essai refusé ne reçoit jamais de cookie ; le repère n’est posé qu’à la réussite.
+      // Les essais d’un appareil déjà repéré (fautes de frappe comprises) ne lui sont pas présentés comme venus d’ailleurs.
+      const repereConnu = lireRepere(req), repere = repereConnu || randomBytes(32).toString('hex');
       const cle = appareil ? 'a:' + appareil : 'c:' + ip;
       const lim = limiteurConnexion.verifier(cle), glob = appareil ? { ok: true } : limiteurGlobal.verifier('g');
-      if (!lim.ok || !glob.ok) { noterConnexion('blocage', req, false, '', methode); alerter('blocage', ipComplete); return repondreJson(res, 429, { erreur: 'Trop de tentatives. Réessayez plus tard.' }, { 'Retry-After': Math.ceil((lim.ok ? glob : lim).reessayerMs / 1000) }); }
+      if (!lim.ok || !glob.ok) { noterConnexion('blocage', req, false, '', methode, repereConnu); alerter('blocage', ipComplete); return repondreJson(res, 429, { erreur: 'Trop de tentatives. Réessayez plus tard.' }, { 'Retry-After': Math.ceil((lim.ok ? glob : lim).reessayerMs / 1000) }); }
       // On réserve la tentative AVANT le calcul coûteux (sinon un afflux simultané passerait la limite) ; une réussite la rend.
       limiteurConnexion.echec(cle); if (!appareil) limiteurGlobal.echec('g');
       const c = await lireJson(req, 4096);
       const ok = await surCalcul(res, () => auth.verifier(c?.motDePasse, c?.code2fa, c?.utilisateur));
       if (ok === undefined || res.writableEnded) {
-        if (res.statusCode === 429) noterConnexion('blocage', req, false, '', methode);
+        if (res.statusCode === 429) noterConnexion('blocage', req, false, '', methode, repereConnu);
         return;
       }
       if (ok) {
         limiteurConnexion.reussite(cle);
         const nouvelle = auth.creerSession();
         const infos = auth.session({ headers: { cookie: auth.nomCookie + '=' + nouvelle.jeton } });
-        noterConnexion('connexion', req, true, '', methode); alerter('ok', ipComplete); journal('[admin] connexion réussie');
+        noterConnexion('connexion', req, true, '', methode, repere); alerter('ok', ipComplete); journal('[admin] connexion réussie');
         return repondreJson(res, 200, { ok: true, csrf: infos.csrf }, { 'Set-Cookie': [
           cookieSession(auth.nomCookie, nouvelle.jeton, { maxAgeS: nouvelle.maxAgeS, secure: cookieSecurise }),
           cookieAppareil(appareil ?? undefined),                          // posé ou prolongé à chaque connexion réussie
+          ...(repereConnu ? [] : [cookieRepere(repere)]),
         ] });
       }
-      noterConnexion('refus', req, false, '', methode); alerter('refus', ipComplete); journal('[admin] connexion refusée');
+      noterConnexion('refus', req, false, '', methode, repereConnu); alerter('refus', ipComplete); journal('[admin] connexion refusée');
       await new Promise((r) => setTimeout(r, 400));        // ralentit les essais en rafale
       return repondreJson(res, 401, { erreur: 'Identifiants incorrects.' });          // même message quel que soit l'élément faux
     }
@@ -981,6 +1021,14 @@ export function creerApplication(opts = {}) {
         const { statut, ...resultat } = await supervision.bilanMaintenant(routeBilan[1]);
         return statut === 200 ? repondreJson(res, 200, resultat, { 'Cache-Control': 'no-store' }) : repondreErreur(res, statut);
       } catch (e) { return repondreErreur(res, e.statut === 400 || e.statut === 413 ? e.statut : 503); }
+    }
+
+    // Nombre de non lues, sans aucun contenu : il sert aussi l’écran verrouillé (issue #513).
+    if (chemin === '/admin/api/prive/notifications/non-lues') {
+      const cache = { 'Cache-Control': 'no-store' };
+      if (req.method !== 'GET') return repondreErreur(res, 405);
+      try { return repondreJson(res, 200, { nonLues: supervision.compterNonLues() }, cache); }
+      catch { return repondreErreur(res, 503); }
     }
 
     const actionCentre = /^\/admin\/api\/prive\/notifications\/centre(?:\/(lire|effacer))?$/.exec(chemin);
@@ -1518,12 +1566,31 @@ export function creerApplication(opts = {}) {
     }
     if (chemin === '/admin/api/prive/appareils-detectes' && req.method === 'GET')
       return repondreJson(res, 200, { appareils: annoncesLan.lire() }, { 'Cache-Control': 'no-store' });
+    if (chemin === '/admin/api/prive/securite/nouveautes' && req.method === 'GET') {
+      if (!sessionReelle || !connexions) return repondreErreur(res, 401);
+      // Un appareil sans repère (session ouverte avant cette version, cookies effacés) en reçoit un et voit les 7 derniers jours.
+      const repere = lireRepere(req), nouveau = repere ? '' : randomBytes(32).toString('hex');
+      try {
+        const vue = connexions.nouveautes(connexions.empreinteAppareil(repere || nouveau));
+        return repondreJson(res, 200, vue, { 'Cache-Control': 'private, no-store', ...(nouveau && { 'Set-Cookie': cookieRepere(nouveau) }) });
+      } catch { return repondreErreur(res, 503); }
+    }
+    if (chemin === '/admin/api/prive/securite/nouveautes/vu' && req.method === 'POST') {
+      if (!sessionReelle || !connexions) return repondreErreur(res, 401);
+      const repere = lireRepere(req);
+      let corps;
+      try { corps = await lireJson(req, 128); } catch { return repondreErreur(res, 400); }
+      if (!repere || !Number.isSafeInteger(corps?.id) || corps.id < 0) return repondreErreur(res, 400);
+      try { connexions.marquerVu(connexions.empreinteAppareil(repere), corps.id); }
+      catch { return repondreErreur(res, 503); }
+      return repondreJson(res, 200, { ok: true }, { 'Cache-Control': 'no-store' });
+    }
     if (chemin === '/admin/api/prive/journal-connexions') {
       if (req.method !== 'GET') return repondreErreur(res, 405);
       const jours = Number(parametres.get('jours') ?? 7), type = parametres.get('type') ?? '';
       const recherche = (parametres.get('q') ?? '').trim(), avant = Number(parametres.get('avant') ?? 0);
       const limite = Number(parametres.get('limite') ?? 50);
-      if (![1,7,30].includes(jours) || !['','connexion','refus','blocage','deconnexion','visite'].includes(type) ||
+      if (![1,7].includes(jours) || !(type === '' || EVENEMENTS_JOURNAL.includes(type)) ||
           recherche.length > 80 || !Number.isSafeInteger(avant) || avant < 0 ||
           !Number.isInteger(limite) || limite < 1 || limite > 50) return repondreErreur(res, 400);
       try {
@@ -1599,7 +1666,9 @@ export function creerApplication(opts = {}) {
 
   // ---------- Routage commun ----------
   function gestionnaire(admin, depotsLongs) {
-    return async (req, res) => {
+    // Chaque requête a son propre relevé des sources servies (âge, échec), lu par `repondreJson`.
+    return (req, res) => avecReleves(() => traiter(req, res));
+    async function traiter(req, res) {
       const reception = depotsLongs ? bornerReceptionCorps(req, res) : undefined;
       try {
         if (admin && hotesAdmin.length && !hotesAdmin.includes((req.headers.host || '').toLowerCase())) return repondreErreur(res, 403);
@@ -1638,7 +1707,7 @@ export function creerApplication(opts = {}) {
             }
             return await module.servir(req, res, url, {
               sessionId: createHash('sha256').update(session.jeton).digest('hex'),
-              prolongerReception: module === modules.get('atelier3d') ? reception : undefined,
+              ...(module === modules.get('atelier3d') && { prolongerReception: reception, calendrierPortail }),
             });
           }
         }
@@ -1733,7 +1802,7 @@ export function creerApplication(opts = {}) {
         if (statut === 500) journal('[erreur] ' + (e && e.message ? e.message : 'inconnue'));
         repondreErreur(res, statut);
       }
-    };
+    }
   }
 
   function creer(admin) {
@@ -1785,7 +1854,27 @@ export function creerApplication(opts = {}) {
       void arreterModules();
     });
   }
-  return { arreterModules, role, publique: role === 'prive' ? null : creer(false), admin, stockage, auth, supervision, arreterCamera: cameras?.arreter };
+  // Fermeture ordonnée, partagée avec l'arrêt du processus (SIGTERM) et bornée à ~5 s, sous les 10 s
+  // de `docker stop` avant SIGKILL :
+  // 1. plus aucune collecte ne démarre (un relevé encore valable reste servi) et la supervision s'arrête
+  //    aussitôt, sans attendre les collectes : elle ne relance plus de cycle ni d'alerte ;
+  // 2. les collectes en vol ont `ATTENTE_COLLECTES` pour finir, puis celles qui restent sont annulées ;
+  // 3. caméra et modules s'arrêtent ; 4. les écoutes HTTP ferment en dernier.
+  // Aucune écriture d'une source ne suit le retour de cette fonction.
+  const fermer = async ({ ecoutes = [], attente = ATTENTE_COLLECTES } = {}) => {
+    suspendreSources();
+    const arretSupervision = Promise.resolve().then(() => supervision?.arreter?.())
+      .catch(() => journal('[supervision] arrêt indisponible'));
+    await Promise.race([Promise.allSettled([arretSupervision, attendreSources(attente)]), pause(attente)]);
+    annulerSources();
+    await Promise.race([Promise.allSettled([arretSupervision, attendreSources(1_000)]), pause(1_000)]);
+    await Promise.allSettled([
+      Promise.resolve().then(() => cameras?.arreter?.()).catch(() => journal('[camera] Arrêt du relais indisponible.')),
+      arreterModules(),
+    ]);
+    await Promise.allSettled(ecoutes.filter(Boolean).map((serveur) => new Promise((resoudre) => serveur.close(() => resoudre()))));
+  };
+  return { fermer, arreterModules, role, publique: role === 'prive' ? null : creer(false), admin, stockage, auth, supervision, arreterCamera: cameras?.arreter };
 }
 
 // Démarrage direct : `node server/index.js`
@@ -1868,13 +1957,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const arret = async () => {
     if (arretEnCours) return;
     arretEnCours = true;
-    const fermer = (serveur) => serveur && new Promise((resoudre) => serveur.close(() => resoudre()));
-    setTimeout(() => process.exit(0), 25_000).unref();
-    const arretCamera = app.arreterCamera?.().catch(() => console.error('[camera] Arrêt du relais indisponible.'));
-    try {
-      await Promise.all([fermer(app.publique), fermer(app.admin), app.supervision?.arreter()]);
-    } catch { console.error('[supervision] arrêt indisponible'); }
-    await Promise.all([arretCamera, app.arreterModules()]);
+    // Même ordre que `fermer()` ; filet de sécurité avant le SIGKILL de Docker (10 s).
+    setTimeout(() => process.exit(0), 9_000).unref();
+    await app.fermer({ ecoutes: [app.publique, app.admin] });
     process.exit(0);
   };
   process.on('SIGTERM', arret); process.on('SIGINT', arret);

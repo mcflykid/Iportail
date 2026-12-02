@@ -154,7 +154,7 @@ export function creerSourcesAirvpn({ env = {}, lireCle = () => undefined, lireCl
   }), 60_000);
 
   let derniereRevision, lireCompte, derniereOrigine, lireGluetun;
-  return async ({ adresses = false } = {}) => {
+  const lireTout = async ({ adresses = false } = {}) => {
     const cleInitiale = etatCle();
     if (cleInitiale.revision !== derniereRevision) {
       derniereRevision = cleInitiale.revision;
@@ -177,10 +177,15 @@ export function creerSourcesAirvpn({ env = {}, lireCle = () => undefined, lireCl
     const compteCourant = cleCourante.presente && compteObserve?.revision === cleCourante.revision ? compteObserve : null;
     const vpn = origine === origineCourante ? vpnObserve : null;
     const sessions = compteCourant?.sessions ?? [];
-    const appareilSuivi = textePublic(lireAppareil()) || 'NEXUS';
-    const candidates = sessions.filter(session => session.appareil?.toLowerCase() === appareilSuivi.toLowerCase());
+    // Un appareil épinglé dans les réglages désigne sa session. Sans épingle, la session suivie est celle
+    // de la connexion Gluetun (même IP de sortie). La première session ne sert de repli que si l'IP Gluetun est inconnue :
+    // une IP connue qu'aucune session ne porte exclut toutes les sessions. Plusieurs sessions sur cette IP restent ambiguës.
+    const epingle = textePublic(lireAppareil()) || null;
+    const candidates = epingle ? sessions.filter(session => session.appareil?.toLowerCase() === epingle.toLowerCase()) : sessions;
     const memeSortie = vpn?.ip ? candidates.filter(({ adresses: ips }) => ips.sortie === vpn.ip || ips.sortie6 === vpn.ip) : [];
-    const session = candidates.length === 1 ? candidates[0] : memeSortie.length === 1 ? memeSortie[0] : null;
+    const session = epingle && candidates.length === 1 ? candidates[0] : memeSortie.length === 1 ? memeSortie[0]
+      : !epingle && !vpn?.ip ? candidates[0] ?? null : null;
+    const appareilSuivi = epingle ?? session?.appareil ?? null;
     const projeter = ({ adresses: ips, ...donnees }) => ({
       ...donnees, adressesDisponibles: Object.values(ips).some(Boolean), ...(adresses && { adresses: ips }),
     });
@@ -197,4 +202,9 @@ export function creerSourcesAirvpn({ env = {}, lireCle = () => undefined, lireCl
       releve: Math.max(vpn?.releve ?? 0, compteCourant?.releve ?? 0) || null,
     };
   };
+  // Attendre les renouvellements de fond déjà lancés : le plafond AirVPN les compte aussi.
+  lireTout.attendre = () => Promise.allSettled([
+    lireGluetun?.attendre?.(), lireCompte?.attendre?.(), lireServeurs.attendre?.(),
+  ]);
+  return lireTout;
 }

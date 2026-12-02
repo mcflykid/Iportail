@@ -13,6 +13,11 @@ const INCONNUE = 'inconnue';
 const libelle = (table, cle) => Object.hasOwn(table, cle) ? table[cle] : INCONNUE;
 export const enService = ({ etat, sante }) => etat === 'running' && ['sain', 'aucune'].includes(sante);
 export const aSurveiller = (c) => !enService(c) || c.redemarrages >= 3;
+// Niveau du socle (forme + mot) : arrêté, mort ou défaillant = critique ; démarrage, pause ou redémarrages répétés = à surveiller.
+export function niveauConteneur(c) {
+  if (!aSurveiller(c)) return 'ok';
+  return c.sante === 'defaillant' || ['exited', 'dead'].includes(c.etat) ? 'critique' : 'attention';
+}
 
 export function ageConteneur(secondes) {
   if (!Number.isFinite(secondes)) return INCONNUE;

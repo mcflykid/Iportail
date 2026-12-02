@@ -67,6 +67,11 @@ export const CONTEXTE_AIDOT = 'AIDOT_CONTEXTE_INTERNE';
 const STOCKAGE_AIDOT = new Map([
   ['AIDOT_TERMINAL_ID', 32], ['AIDOT_SESSION_INTERNE', 16_384], ['AIDOT_CACHE_LAN', 131_072],
 ]);
+// Clé et ancrage glissant de la chaîne du journal des connexions : jamais listés, exportés, importés ni modifiables
+// par les routes d’accès. Seul le journal y accède (voir server/prive/journal-connexions.js).
+export const CLE_JOURNAL_CONNEXIONS = 'JOURNAL_CONNEXIONS_CHAINE';
+const STOCKAGE_JOURNAL = new Map([[CLE_JOURNAL_CONNEXIONS, 4096]]);
+const limiteInterne = nom => STOCKAGE_AIDOT.get(nom) ?? STOCKAGE_JOURNAL.get(nom);
 
 function lireCle(dossier, env, exigerCleExistante) {
   const hex = env.COFFRE_CLE;
@@ -100,7 +105,7 @@ export function creerCoffre({ dossier, env = process.env, journal = () => {}, va
   const autorisees = new Set(variablesAutorisees);
   const revisions = new Map(variablesVersionnees.map(nom => [nom, 0]));
   const valide = (nom) => typeof nom === 'string' && NOM.test(nom) && !variableRetiree(nom) &&
-    nom !== CONTEXTE_AIDOT && nom !== CLE_MATERIEL_ATELIER3D && !STOCKAGE_AIDOT.has(nom) &&
+    nom !== CONTEXTE_AIDOT && nom !== CLE_MATERIEL_ATELIER3D && !STOCKAGE_AIDOT.has(nom) && !STOCKAGE_JOURNAL.has(nom) &&
     (SUFFIXES.test(nom) || FLUX_CAMERA.test(nom) || Object.hasOwn(REGLAGES_PRIVES_COFFRE, nom) || autorisees.has(nom));
   const chemins = cheminsDonnees(dossier);
   const { coffre: fichier, coffreIllisible, atelierCompte, disposition, atelier } = chemins;
@@ -157,10 +162,10 @@ export function creerCoffre({ dossier, env = process.env, journal = () => {}, va
     const prochaines = new Map(valeurs);
     let aEcrire = false;
     for (const [nom, valeur] of entrees) {
-      if (interne ? !STOCKAGE_AIDOT.has(nom) : !valide(nom)) throw new Error('Nom de valeur invalide');
+      if (interne ? limiteInterne(nom) === undefined : !valide(nom)) throw new Error('Nom de valeur invalide');
       // Les jetons OAuth de liaison Xbox peuvent dépasser la limite des autres champs.
       const reglage = Object.hasOwn(REGLAGES_PRIVES_COFFRE, nom) ? REGLAGES_PRIVES_COFFRE[nom] : undefined;
-      const limite = interne ? STOCKAGE_AIDOT.get(nom)
+      const limite = interne ? limiteInterne(nom)
         : limiteValeurCoffre(nom);
       if (typeof valeur !== 'string' || valeur.length > limite || /[\u0000-\u001f\u007f]/.test(valeur)) throw new Error('Valeur invalide');
       const v = valeur.trim();
@@ -196,7 +201,10 @@ export function creerCoffre({ dossier, env = process.env, journal = () => {}, va
   const contexteAiDot = Object.freeze({
     dossier, notifier: notifierAiDot,
     lire: (nom) => STOCKAGE_AIDOT.has(nom) ? valeurs.get(nom) : undefined,
-    ecrire: (nom, valeur) => ecrireLot([[nom, valeur]], { interne: true }),
+    ecrire(nom, valeur) {
+      if (!STOCKAGE_AIDOT.has(nom)) throw new Error('Nom de valeur invalide');
+      ecrireLot([[nom, valeur]], { interne: true });
+    },
   });
   const lireMateriel = source => {
     const item = source.get(CLE_MATERIEL_ATELIER3D);
@@ -264,9 +272,10 @@ export function creerCoffre({ dossier, env = process.env, journal = () => {}, va
         lireValeurs().get(CLE_FICHES_FILAMENT) !== actuelle) throw new Error('État des fiches modifié.');
       if (actuelle !== valeur) ecrireLot([[CLE_FICHES_FILAMENT, valeur]]);
       if (lireValeurs().get(CLE_FICHES_FILAMENT) !== valeur) throw new Error('Relecture des fiches impossible.');
-      synchroniserDossier(fichier);    },
+      synchroniserDossier(fichier);
+    },
   });
-  const interne = nom => nom === CLE_MATERIEL_ATELIER3D || STOCKAGE_AIDOT.has(nom);
+  const interne = nom => nom === CLE_MATERIEL_ATELIER3D || STOCKAGE_AIDOT.has(nom) || STOCKAGE_JOURNAL.has(nom);
   return {
     nomValide: valide,
     relireReglage: (nom) => Object.hasOwn(REGLAGES_PRIVES_COFFRE, nom) ? lireValeurs().get(nom) : undefined,
@@ -283,6 +292,10 @@ export function creerCoffre({ dossier, env = process.env, journal = () => {}, va
     noms: () => [...valeurs.keys()].filter(nom => !interne(nom)),
     existe: (nom) => !interne(nom) && valeurs.has(nom),
     materielAtelier3d,
+    journalConnexions: Object.freeze({
+      lire: () => valeurs.get(CLE_JOURNAL_CONNEXIONS),
+      ecrire: texte => ecrireLot([[CLE_JOURNAL_CONNEXIONS, texte]], { interne: true }),
+    }),
     compteAtelier3d: Object.freeze({
       lire: () => valeurs.get(CLE_COMPTE_ATELIER3D),
       ecrire(valeur) {

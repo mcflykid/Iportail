@@ -8,9 +8,10 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setTimeout as pause } from 'node:timers/promises';
 import { creerApplication } from './serveur-fixture.mjs';
-import { ouvrirChromium, trouverChromium } from '../outils/banc/chromium.mjs';
+import { ouvrirChromium } from '../outils/banc/chromium.mjs';
+import { chromiumPourTests } from '../outils/navigateur.mjs';
 
-const chromium = await trouverChromium();
+const chromium = await chromiumPourTests();
 // App, sélecteur des segments, et action préalable éventuelle (ouvrir la vue qui porte le segmenté).
 const GROUPES = [
   ['appstore', '.appstore-rubriques button'],
@@ -18,7 +19,7 @@ const GROUPES = [
   ['fichiers', '.fi-commandes .fi-pilule button:not([aria-label])'],
   ['maison', '.maison-onglets [role="tab"]'],
   ['maison', '.energie-onglets [role="tab"]', "[...document.querySelectorAll('.maison-onglets [role=tab]')].find((b) => b.textContent.trim() === 'Énergie')?.click()"],
-  ['atelier3d', '.atelier3d-actions button'],
+  ['atelier3d', '.atelier3d-segments > button'],
 ];
 
 test('les contrôles segmentés restent sur une ligne', { skip: !chromium }, async (t) => {
@@ -73,7 +74,7 @@ test('les contrôles segmentés restent sur une ligne', { skip: !chromium }, asy
       assert.ok(m.boutons >= 2, `${ou} : segments affichés ${JSON.stringify(m)}`);
       assert.equal(m.rangees, 1, `${ou} : une seule ligne ${JSON.stringify(m)}`);
       assert.ok(m.premier >= -1, `${ou} : premier segment atteignable (${m.premier} px hors de la rangée)`);
-      if (id !== "atelier3d") assert.ok(m.hauteur >= 36, `${ou} : segments assez hauts pour le doigt (${m.hauteur} px)`);
+      assert.ok(m.hauteur >= 36, `${ou} : segments assez hauts pour le doigt (${m.hauteur} px)`);
       verifies++;
     }
   }

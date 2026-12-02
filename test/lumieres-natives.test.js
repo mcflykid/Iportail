@@ -83,7 +83,7 @@ test('aucune lampe lisible mais cause connue : liste vide avec explication, pas 
 });
 
 test('pont configuré sans clé d’application : la cause demande l’import de la clé', async () => {
-  const liste = await creerLumieres({ HUE_URL: 'https://192.168.0.19' }, null, { lampes: async () => nativeAiDot })();
+  const liste = await creerLumieres({ HUE_URL: 'https://10.20.30.2' }, null, { lampes: async () => nativeAiDot })();
   assert.ok(liste.problemes.includes('hue-cle-absente'));
 });
 
@@ -167,8 +167,8 @@ test('une lampe AiDot sans état confirmé dit pourquoi, sans adresse ni secret'
 test('l’import de la clé Hue exige une seule entrée, une adresse privée et une clé plausible', () => {
   const entree = (data) => ({ data: { entries: [{ domain: 'hue', data }] } });
   const cle = 'a'.repeat(40);
-  assert.deepEqual(preparerImportHue(entree({ host: '192.168.0.19', api_key: cle })), [['HUE_APP_KEY', cle]]);
+  assert.deepEqual(preparerImportHue(entree({ host: '10.20.30.2', api_key: cle })), [['HUE_APP_KEY', cle]]);
   assert.throws(() => preparerImportHue(entree({ host: '8.8.8.8', api_key: cle })));
-  assert.throws(() => preparerImportHue(entree({ host: '192.168.0.19', api_key: 'courte' })));
+  assert.throws(() => preparerImportHue(entree({ host: '10.20.30.2', api_key: 'courte' })));
   assert.throws(() => preparerImportHue({ data: { entries: [] } }));
 });

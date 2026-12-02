@@ -1,22 +1,26 @@
 :root {
   color-scheme: dark;
-  background: #101013;
+  block-size: 100%;
+  background: #000;
   color: #fafafa;
   font: 1rem system-ui, sans-serif;
 }
 
 body {
   margin: 0;
+  block-size: 100%;
   min-block-size: 100dvh;
   display: grid;
   place-items: center;
 }
 
+/* La vidéo occupe tout le cadre et garde son format entier, sur fond noir. */
 video:not([hidden]) {
   display: block;
   inline-size: 100%;
-  max-block-size: 100dvh;
+  block-size: 100dvh;
   object-fit: contain;
+  background: #000;
 }
 
 p {

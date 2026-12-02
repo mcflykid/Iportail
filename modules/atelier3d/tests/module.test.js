@@ -237,6 +237,7 @@ test('le carnet d’entretien et ses écritures exigent une vraie session, la m�
     assert.equal((await fetch(admin + chemin)).status, 401);
   }
   assert.equal((await fetch(admin + lecture + '&fichier=notes.json', { headers })).status, 400);
+  assert.equal((await fetch(admin + lecture + '&jour=2026-12-01', { headers })).status, 400);
   const ecrire = (origine, entetes, body = '{}') => fetch(origine + modifier, {
     method: 'POST', headers: { ...entetes, 'Content-Type': 'application/json' }, body,
   });
@@ -270,6 +271,10 @@ test('socket macOS et reconnexion sans imprimante ni transmission de son ancienn
       }
       if (req.url === '/tendances?jours=7&imprimante=' + 'a'.repeat(32) && req.method === 'GET') {
         return res.end(JSON.stringify({ etat: 'disponible', historique_complet: false, jours: [] }));
+      }
+      if (req.url.startsWith('/entretien?imprimante=' + 'a'.repeat(32) + '&') && req.method === 'GET') {
+        const contexte = new URL(req.url, 'http://lecteur.invalid').searchParams;
+        return res.end(JSON.stringify({ aujourdhui: contexte.get('jour'), instant: contexte.get('instant') }));
       }
       if (req.url === '/filaments' && req.method === 'GET') {
         return res.end(JSON.stringify({ fiches: [{ id: 'a'.repeat(32), nom: 'Bobine fictive', locale: true }] }));
@@ -445,6 +450,16 @@ test('socket macOS et reconnexion sans imprimante ni transmission de son ancienn
     assert.equal(reconnexion.status, 200);
     assert.equal(reconnexion.headers.get('Cache-Control'), 'private, no-store');
     assert.deepEqual(await reconnexion.json(), { ok: true });
+  }
+
+  const dateEntretien = new Date('2026-11-30T23:30:00Z');
+  t.mock.timers.enable({ apis: ['Date'], now: dateEntretien });
+  try {
+    const carnet = await fetch(admin + route + 'entretien?imprimante=' + 'a'.repeat(32), { headers });
+    assert.equal(carnet.status, 200);
+    assert.deepEqual(await carnet.json(), { aujourdhui: '2026-12-01', instant: String(dateEntretien.getTime() / 1000) });
+  } finally {
+    t.mock.timers.reset();
   }
 
   t.mock.timers.enable({ apis: ['setTimeout'] });

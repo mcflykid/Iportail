@@ -23,9 +23,13 @@ async function demarrer(t, dossier, env = {}) {
   const desinstaller = () => fetch(base + '/admin/api/prive/catalogue-apps/hp/desinstaller', {
     method: 'POST', headers: { cookie, origin: base, 'x-csrf': csrf },
   });
-  const fermer = () => {
+  let ferme = false;
+  const fermer = async () => {
+    if (ferme) return;
+    ferme = true;
     app.admin.close();
     app.admin.closeAllConnections();
+    await app.fermer();
   };
   t.after(fermer);
   const { apps } = await (await lire('/admin/api/prive/catalogue-apps')).json();
@@ -65,7 +69,7 @@ test('la migration conserve HP, le raccourci et le cache d’encre dans une inst
   assert.equal((await premiere.lire('/admin/api/prive/appareil/hp')).status, 200);
   const apresRetrait = JSON.parse(await readFile(etat, 'utf8'));
   assert.deepEqual(apresRetrait.installes, ['guide']);
-  premiere.fermer();
+  await premiere.fermer();
 
   const seconde = await demarrer(t, dossier);
   assert.equal(seconde.hp.statut, 'disponible');
@@ -77,7 +81,7 @@ test('HP reste disponible sur un portail neuf après ses premiers réglages', as
   const dossier = await dossierTemporaire(t);
   const premiere = await demarrer(t, dossier);
   assert.equal(premiere.hp.statut, 'disponible');
-  premiere.fermer();
+  await premiere.fermer();
   await cp(disposition, join(dossier, 'disposition.json'));
   assert.equal((await demarrer(t, dossier)).hp.statut, 'disponible');
 });
@@ -90,7 +94,7 @@ test('la migration conserve une désactivation enregistrée et respecte le régl
   const premiere = await demarrer(t, dossier, { MODULES_DESACTIVES: 'hp' });
   assert.equal(premiere.hp.motif.code, 'serveur');
   assert.equal((await premiere.lire('/app/modules/hp/hp.js')).status, 404);
-  premiere.fermer();
+  await premiere.fermer();
   const seconde = await demarrer(t, dossier);
   assert.equal(seconde.hp.statut, 'desactivee');
   assert.deepEqual(JSON.parse(await readFile(etat, 'utf8')).desactives, ['hp']);

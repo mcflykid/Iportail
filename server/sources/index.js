@@ -1,7 +1,8 @@
 import { CADENCES } from '../../web/public/cadences-sources.js';
 import { jourCivil } from '../../web/public/region.js';
 import { FUSEAU_DEFAUT } from '../../web/public/widgets-variantes.js';
-import { cacheSource, decalerJour, jourParis } from './commun.js';
+import { noterReleve } from '../releve.js';
+import { cacheSource, decalerJour, jourParis, reprendreSources } from './commun.js';
 import { creerDisques } from './disques.js';
 import { creerImages } from './images.js';
 import { creerPlex } from './plex.js';
@@ -54,12 +55,18 @@ const DEMO = {
   historique: () => { const jours = demoHistorique(); return { demo: true, total: 1343, jours }; },
 };
 
-// « appelerDsm », « delaisDsm » et « horloge » ne servent qu'aux tests (transport simulé, délais courts, temps maîtrisé).
-export function creerSources({ env = process.env, journal = console.log, appelerDsm, delaisDsm, horloge = () => Date.now(), lireFuseau = () => FUSEAU_DEFAUT } = {}) {
+// Âge maximal de l'agrégat de la veille servi pendant la collecte du jour (#529) : au-delà, on attend la nouvelle collecte.
+const AGE_MAX_PRECEDENT = 26 * 3_600_000;
+
+// « appelerDsm », « delaisDsm », « delaisTautulli » et « horloge » ne servent qu'aux tests
+// (transport simulé, délais courts, temps maîtrisé).
+export function creerSources({ env = process.env, journal = console.log, appelerDsm, delaisDsm, delaisTautulli,
+  horloge = () => Date.now(), lireFuseau = () => FUSEAU_DEFAUT } = {}) {
+  reprendreSources();
   const plex = creerPlex(env);
   const images = creerImages(plex);
   const disques = creerDisques(env, appelerDsm, delaisDsm);
-  const tautulli = creerTautulli(env, images.referencer);
+  const tautulli = creerTautulli(env, images.referencer, delaisTautulli);
   const cacher = (nom, charger, options = {}) => charger && cacheSource(charger,
     () => journal('Source ' + nom + ' indisponible'), {
       // Même contrat que les sources privées : dernier relevé servi pendant le renouvellement en arrière-plan.
@@ -67,7 +74,10 @@ export function creerSources({ env = process.env, journal = console.log, appeler
     });
   let cacheTautulli;
   let cleTautulli;
-  function lireTautulli(instant, fuseau, jourPortail) {
+  // Dernière collecte réussie, avec son contexte. Au changement de jour, la clé change et le cache repart à vide :
+  // sans ce relais, le premier visiteur après minuit attendait toute la relecture de l'historique (#529).
+  let dernier;
+  function lireTautulli(instant, fuseau, jourPortail, accepterPrecedent = () => false) {
     const jourHistorique = jourParis(instant);
     const cle = JSON.stringify([jourHistorique, jourPortail, fuseau]);
     if (cle !== cleTautulli) {
@@ -75,7 +85,19 @@ export function creerSources({ env = process.env, journal = console.log, appeler
       cacheTautulli = cacheSource(() => tautulli(jourHistorique, jourPortail, fuseau),
         () => journal('Source Tautulli indisponible'), { enFond: true, duree: CADENCES.historique });
     }
-    return cacheTautulli();
+    const lecture = cacheTautulli().then((valeur) => {
+      // Une collecte d'une clé déjà remplacée ne doit pas écraser le relais de la clé courante.
+      if (cle === cleTautulli && dernier?.valeur !== valeur) dernier = { cle, fuseau, jourPortail, valeur, mesure: horloge() };
+      return valeur;
+    });
+    const precedent = dernier;
+    if (precedent && precedent.cle !== cle && horloge() - precedent.mesure < AGE_MAX_PRECEDENT
+        && accepterPrecedent(precedent)) {
+      lecture.catch(() => {});   // la collecte du jour continue en arrière-plan ; son échec éventuel est journalisé par le cache
+      noterReleve({ mesure: precedent.mesure, cycle: CADENCES.historique }, horloge());
+      return Promise.resolve(precedent.valeur);
+    }
+    return lecture;
   }
 
   function contexteTautulli() {
@@ -105,11 +127,14 @@ export function creerSources({ env = process.env, journal = console.log, appeler
         const [instant, fuseau, jourPortail] = contexteTautulli();
         const periode = periodeClassement(arg, jourPortail);
         if (!tautulli) return DEMO.classement(periode);
-        const collecte = await lireTautulli(instant, fuseau, jourPortail);
+        // Le classement de la veille reste juste tant que le mois et le fuseau régionaux n'ont pas changé.
+        const collecte = await lireTautulli(instant, fuseau, jourPortail,
+          (precedent) => precedent.fuseau === fuseau && precedent.jourPortail.slice(0, 7) === jourPortail.slice(0, 7));
         return { demo: false, ...periode, elements: collecte.classement(periode.numero) };
       }
       if (nom === 'historique' && tautulli) {
-        return { demo: false, ...(await lireTautulli(...contexteTautulli())).historique };
+        // L'activité passée change peu : l'agrégat de la veille est servi pendant la collecte du jour.
+        return { demo: false, ...(await lireTautulli(...contexteTautulli(), () => true)).historique };
       }
       const charger = nom === 'disques' ? sourcesDisques[arg] : sources[nom];
       if (!charger) return DEMO[nom](arg);

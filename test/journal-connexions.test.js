@@ -42,9 +42,10 @@ test('Journal persistant, recherche, total, pagination, expiration et droits du 
     journal.fermer(); journal=creerJournalConnexions(f,{horloge:()=>date});
     assert.equal(journal.lire({recherche:'un autre lieu'}).lignes.length,0);
     assert.equal(journal.lire().totaux.refus,54); assert.equal(statSync(f).mode & 0o777,0o600);
-    date+=31*86_400_000; assert.deepEqual(journal.lire({jours:30}).lignes,[]);
+    date+=7*86_400_000+1; assert.deepEqual(journal.lire().lignes,[]);
+    // Plus de plafond de 5 000 lignes : chaque visite reste comptée pendant 7 jours.
     for (let i=0; i<5001; i++) { date+=6000; journal.noter('visite',infos); }
-    assert.equal(journal.lire().totaux.visite,5000);
+    assert.equal(journal.lire().totaux.visite,5001);
   } finally {journal.fermer();rmSync(dir,{recursive:true,force:true});}
 });
 test('Le journal resserre aussi les droits d’une base déjà présente', () => {
@@ -140,7 +141,7 @@ test('La notice publique du journal préserve le texte du propriétaire et suit 
   const dossier = mkdtempSync(join(tmpdir(), 'mentions-journal-'));
   try {
     const lire = () => creerMentions(dossier, { journalActif: true })().confidentialite;
-    assert.match(JSON.stringify(lire().blocks), /30 jours et 5 000 lignes/);
+    assert.match(JSON.stringify(lire().blocks), /conserve 7 jours/);
     assert.doesNotMatch(JSON.stringify(lire().blocks), /pas encore été renseigné/);
     const bloc = ['p', ['Texte choisi par le propriétaire.']];
     writeFileSync(join(dossier, 'mentions-legales.json'), JSON.stringify({ confidentialite: { blocks: [bloc] } }));

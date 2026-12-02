@@ -70,15 +70,9 @@ async function installerCentres() {
   });
   centreControle ??= installerCentreControle({
     lireDisposition: () => disposition,
-    surDisposition: (d) => { if (disposition && d.rev > disposition.rev) disposition = d; },
-    lirePrivees: () => privees,
-    async basculerPrivees(visibles) {
-      if (!deverrouille || enEdition || verrouillageEnCours) return;
-      const masquer = privees && !visibles;
-      privees = Boolean(visibles);
-      if (masquer) fermerFenetresPrivees();
-      memoriserMasquagePrivees(!privees); appliquerReglages(); afficher();
-    },
+    // Une écriture du Centre de contrôle (thème, Ne pas déranger) s'applique aussitôt à l'écran.
+    surDisposition: (d) => { if (disposition && d.rev > disposition.rev) { disposition = d; appliquerReglages(); centreControle?.redessiner(); } },
+    moduleDisponible,
     ouvrirReglages: () => ouvrirReglages(),
     ouvrirNotifications: () => centreNotifications?.ouvrir(),
     lireNonLues: () => centreNotifications?.nonLues() ?? 0,
@@ -186,7 +180,20 @@ async function reprendreSession(e, { restaurerPrivees = false } = {}) {
   deverrouille = true;
   appliquerReglages();
   afficher();
+  // Vraie session : signaler ce qui s’est passé sur d’autres appareils depuis la dernière visite de celui-ci.
+  if (e.nomAdministrateur !== undefined && e.csrf && e.csrf !== 'essai') void signalerNouveautesConnexion(e.csrf);
   return true;
+}
+
+// Une fois par session (jeton CSRF propre à chacune) : le module d’administration n’est chargé qu’après la connexion.
+let nouveautesSignalees = null;
+async function signalerNouveautesConnexion(session) {
+  if (nouveautesSignalees === session) return;
+  nouveautesSignalees = session;
+  try {
+    const { afficherNouveautesConnexion } = await import('/admin/app/nouveautes-connexion.js');
+    await afficherNouveautesConnexion({ api, ouvrirJournal: () => ouvrirReglages({ page: { section: 'journal' } }) });
+  } catch { /* La feuille est une aide : son absence ne bloque jamais l’accueil. */ }
 }
 
 async function reverrouiller(message, retourReglages = false) {

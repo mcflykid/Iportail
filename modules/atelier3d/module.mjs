@@ -676,6 +676,9 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
           const corps = modification ? await lireJson(req, 4096) : undefined;
           if (modification && (!corps || Array.isArray(corps) || typeof corps !== 'object'))
             return repondreErreur(res, 400);
+          const calendrier = contexte?.calendrierPortail?.();
+          if (!calendrier) return repondreErreur(res, 503);
+          chemin += '&' + new URLSearchParams(calendrier);
           const { statut, donnees } = await appeler(await connecter(), chemin, corps, TAILLE_CARNET);
           if (statut === 200) return repondreJson(res, 200, donnees, cache);
           return repondreErreur(res, [400, 404, 409].includes(statut) ? statut : 503);

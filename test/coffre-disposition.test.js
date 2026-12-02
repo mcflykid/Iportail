@@ -32,7 +32,7 @@ test('la reprise retire le nom privé du disque partagé et de ses copies, sans 
   mkdirSync(source.chemins.sauvegardes, { mode: 0o700 });
   const document = JSON.parse(readFileSync(defaut));
   document.rev = 2;
-  document.apps['lan-factice'] = { label: 'LAN fictif', href: 'http://10.23.45.67/', icone: '/assets/icons/portail.png' };
+  document.apps['lan-factice'] = { label: 'LAN fictif', href: 'http://10.20.30.67/', icone: '/assets/icons/portail.png' };
   document.pages.push({ id: 'page-privee-factice', prive: true,
     elements: [{ type: 'app', id: 'lan-factice', col: 0, lig: 0, w: 1, h: 1 }],
   });
@@ -54,7 +54,7 @@ test('la reprise retire le nom privé du disque partagé et de ses copies, sans 
   assert.equal(stockage.lire().reglages.equipements.synology, alias);
   assert.ok(source.ouvrir().lire(nom));
   const partagee = readFileSync(source.chemins.disposition, 'utf8');
-  assert.doesNotMatch(partagee, /serveur-factice-disposition|page-privee-factice|lan-factice|10\.23\.45\.67|48\.123987|-1\.456789/);
+  assert.doesNotMatch(partagee, /serveur-factice-disposition|page-privee-factice|lan-factice|10\.20\.30\.67|48\.123987|-1\.456789/);
   assert.equal(statSync(source.chemins.disposition).mode & 0o777, 0o600);
   assert.deepEqual(readdirSync(source.chemins.sauvegardes), ['disposition-000001.json.enc']);
   const historique = join(source.chemins.sauvegardes, 'disposition-000001.json.enc');

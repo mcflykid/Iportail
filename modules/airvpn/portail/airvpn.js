@@ -67,7 +67,7 @@ function connexion({ gluetun: vpn, sessionSuivie: session, appareilSuivi, compte
   const region = session?.pays;
   const paysServeur = region ? drapeau(region) + ' ' + pays.of(region) : null;
   const serveur = serveurs.get(session?.serveur?.toLowerCase());
-  return groupe('Connexion Gluetun · ' + appareilSuivi, [
+  return groupe('Connexion Gluetun' + (appareilSuivi ? ' · ' + appareilSuivi : ''), [
     el('dl', {},
       rangee('État du tunnel', etat, ton),
       rangee('Session AirVPN', session ? 'Connectée' : airvpn.etat === 'disponible' ? 'Aucune session identifiée' : null,
@@ -88,7 +88,7 @@ function connexion({ gluetun: vpn, sessionSuivie: session, appareilSuivi, compte
 
 function compte(airvpn) {
   if (airvpn.etat === 'non-configure') return groupe('Compte AirVPN', el('p', {
-    texte: 'Enregistrez la clé dans Réglages → Code et sécurité → AirVPN.',
+    texte: 'Enregistrez la clé dans Réglages → Compte et sécurité → AirVPN.',
   }));
   if (airvpn.etat !== 'disponible') return groupe('Compte AirVPN', el('p', { texte: 'Compte AirVPN indisponible.' }));
   return groupe('Compte AirVPN', el('dl', {},

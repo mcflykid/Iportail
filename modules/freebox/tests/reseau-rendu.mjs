@@ -7,13 +7,12 @@ import { join } from 'node:path';
 import { creerApplication } from '../../../test/serveur-fixture.mjs';
 import { creerSourcesPrivees } from '../../../server/prive/sources/index.js';
 import { reseauSimule } from '../../../test/reseau-126-fixture.mjs';
+import { exigerNavigateur, argumentsChromium } from '../../../outils/navigateur.mjs';
+// Sans navigateur, la recette échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77).
+const { playwright: PLAYWRIGHT } = await exigerNavigateur('Réseau Freebox', { playwright: true });
 
-// Recette manuelle : ignorée par `npm test` sans Playwright.
-if (!process.env.CHROMIUM_BIN && !process.env.PLAYWRIGHT_MODULE) process.exit(0);
-
-const { PLAYWRIGHT_MODULE, CHROMIUM_BIN } = process.env;
-assert.ok(PLAYWRIGHT_MODULE, 'Indiquer Playwright');
-const playwright = await import(PLAYWRIGHT_MODULE);
+const { CHROMIUM_BIN } = process.env;
+const playwright = PLAYWRIGHT;
 const moteur = process.env.PLAYWRIGHT_ENGINE || 'chromium';
 const moteurNavigateur = (playwright.default ?? playwright)[moteur];
 const dossier = await mkdtemp(join(tmpdir(), 'freebox-reseau-'));
@@ -92,7 +91,7 @@ try {
     for (const colorScheme of ['light', 'dark']) {
       const nom = moteur + '-' + scenario + '-' + width + 'x' + height + '-' + colorScheme;
       const navigateur = await moteurNavigateur.launch(moteur === 'chromium' && CHROMIUM_BIN
-        ? { executablePath: CHROMIUM_BIN, args: ['--single-process', '--no-zygote'] } : {});
+        ? { executablePath: CHROMIUM_BIN, args: argumentsChromium() } : {});
       try {
         const contexte = await navigateur.newContext({ viewport: { width, height }, colorScheme, reducedMotion: 'reduce', hasTouch: width !== 1920 });
         const page = await contexte.newPage();

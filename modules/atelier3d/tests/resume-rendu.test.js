@@ -9,19 +9,32 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setTimeout as pause } from 'node:timers/promises';
 import { creerApplication } from '../../../test/serveur-fixture.mjs';
-import { ouvrirChromium, trouverChromium } from '../../../outils/banc/chromium.mjs';
+import { ouvrirChromium } from '../../../outils/banc/chromium.mjs';
 import { etatResume } from './donnees-resume.mjs';
+import { chromiumPourTests } from '../../../outils/navigateur.mjs';
 
-const chromium = await trouverChromium();
+const chromium = await chromiumPourTests();
 const BASE = '/admin/api/prive/atelier3d/';
 const FILE = ['Boîte à vis.gcode', 'Clip de câble ×8.gcode', 'Pied de lampe.gcode', 'Crochet mural ×4.gcode']
   .map((nom, i) => ({ reference: String(i + 1).repeat(32), nom }));
+// Horloge figée (fuseau Europe/Paris) : les heures affichées, et donc la mise en page, ne dépendent plus du
+// moment du test. Le cas « nuit » place la fin d'impression le lendemain (texte plus long).
+const JOUR = Date.parse('2026-11-30T11:00:00+01:00');
+const NUIT = Date.parse('2026-11-30T23:30:00+01:00');
+const horlogeFigee = (instant) => `(() => {
+  const Origine = Date, decalage = ${instant} - Origine.now();
+  class DateFigee extends Origine {
+    constructor(...valeurs) { if (valeurs.length) super(...valeurs); else super(Origine.now() + decalage); }
+    static now() { return Origine.now() + decalage; }
+  }
+  globalThis.Date = DateFigee;
+})();`;
 const FORMATS = [['ipad-paysage', 1194, 834], ['ipad-portrait', 834, 1194], ['bureau', 1440, 900], ['telephone', 390, 844]];
 
 test('le résumé de l’Atelier 3D tient sur un écran en tablette et sur bureau', { skip: !chromium }, async (t) => {
   const dossier = await mkdtemp(join(tmpdir(), 'atelier3d-resume-'));
   const app = creerApplication({ dossierDonnees: dossier, role: 'prive', env: { SUPERVISION_ACTIVE: '0' }, journal() {} });
-  let alerte = false, panne = false, navigateur;
+  let alerte = false, panne = false, maintenant = JOUR, navigateur;
   const ecritures = [];
   const [servir] = app.admin.listeners('request');
   app.admin.off('request', servir);
@@ -31,10 +44,13 @@ test('le résumé de l’Atelier 3D tient sur un écran en tablette et sur burea
     if (!app.auth.session(req)) return json(401, { ok: false });
     if (req.method !== 'GET') { ecritures.push(req.url); return json(403, { ok: false }); }
     const chemin = req.url.slice(BASE.length).split('?')[0];
-    if (chemin === 'etat') return panne ? json(503, {}) : json(200, etatResume({ alerte }));
+    if (chemin === 'etat') return panne ? json(503, {}) : json(200, etatResume({ alerte, maintenant }));
     if (chemin === 'certificats') return json(200, { installee_le: '2026-11-30T12:00:00Z', en_cours: false });
     if (chemin === 'commandes/journal') return json(200, { journal: [] });
     if (chemin === 'file-attente') return json(200, { imprimante: 'a'.repeat(32), entrees: FILE });
+    if (chemin === 'historique') return json(200, { etat: 'disponible', suite: false, impressions: [] });
+    // Lecteur vidéo factice : une page vide, qui n'annonce jamais être prête (aucune session n'est demandée).
+    if (chemin === 'camera/visionneuse') { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end('<!doctype html><title>Caméra fictive</title>'); }
     if (chemin === 'fichiers-cloud') return json(200, { etat: 'disponible', suite: false, dossiers: [], fichiers: [],
       quota: { utilise: 0, total: 10_000_000 } });
     return json(404, {});
@@ -58,8 +74,16 @@ test('le résumé de l’Atelier 3D tient sur un écran en tablette et sur burea
   const captures = process.env.ATELIER3D_CAPTURES;
   if (captures) await mkdir(captures, { recursive: true });
 
-  for (const [format, width, height] of FORMATS) for (const sombre of [false, true]) for (const avecAlerte of [false, true]) {
-    const cas = `${format} ${sombre ? 'sombre' : 'clair'}${avecAlerte ? ' avec alerte' : ''}`;
+  await appeler('Emulation.setTimezoneOverride', { timezoneId: 'Europe/Paris' });
+  const CAS = FORMATS.flatMap(([format, width, height]) => [false, true].flatMap((sombre) => [false, true]
+    .map((avecAlerte) => ({ format, width, height, sombre, avecAlerte, nuit: false }))));
+  CAS.push({ format: 'ipad-paysage', width: 1194, height: 834, sombre: false, avecAlerte: true, nuit: true });
+  let scriptHorloge;
+  for (const { format, width, height, sombre, avecAlerte, nuit } of CAS) {
+    const cas = `${format} ${sombre ? 'sombre' : 'clair'}${avecAlerte ? ' avec alerte' : ''}${nuit ? ' de nuit' : ''}`;
+    maintenant = nuit ? NUIT : JOUR;
+    if (scriptHorloge) await appeler('Page.removeScriptToEvaluateOnNewDocument', { identifier: scriptHorloge });
+    ({ identifier: scriptHorloge } = await appeler('Page.addScriptToEvaluateOnNewDocument', { source: horlogeFigee(maintenant) }));
     alerte = avecAlerte;
     await appeler('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 });
     await appeler('Page.navigate', { url: origine + '/' });
@@ -90,6 +114,13 @@ test('le résumé de l’Atelier 3D tient sur un écran en tablette et sur burea
         chargees: [...suivi.querySelectorAll('.atelier3d-emplacements > li')].map((li) => li.textContent.includes('Chargée')),
         // Cibles en px CSS (offsetWidth/Height ignorent le zoom global du portail).
         fiches: [...suivi.querySelectorAll('.atelier3d-emplacements li > button')].map((b) => [b.offsetWidth, b.offsetHeight]),
+        barre: (() => {
+          const b = document.querySelector('.atelier3d-entete');
+          const seg = [...b.querySelectorAll('.atelier3d-segments > button')];
+          return { commune: b.classList.contains('barre-app'), hauteur: b.offsetHeight, noms: seg.map((s) => s.textContent),
+            actifs: seg.map((s) => s.getAttribute('aria-pressed')), hauteurs: seg.map((s) => s.offsetHeight), rangees: new Set(seg.map((s) => Math.round(s.getBoundingClientRect().y))).size,
+            actualiser: !!b.querySelector('.barre-app-fin button[aria-label="Actualiser"][title="Actualiser"]') };
+        })(),
         nomsCouleur: [...suivi.querySelectorAll('.atelier3d-emplacements .atelier3d-nom-couleur')].filter(visible).map((n) => n.textContent),
         titresTronques: [...suivi.querySelectorAll('.atelier3d-emplacements .atelier3d-mesure:nth-child(4) strong, .atelier3d-apercu-file bdi, .atelier3d-infos-impression bdi')]
           .map((n) => (n.closest('[title]')?.getAttribute('title') ?? '') === n.textContent),
@@ -102,7 +133,7 @@ test('le résumé de l’Atelier 3D tient sur un écran en tablette et sur burea
     })()`);
     if (captures) {
       const { data } = await appeler('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
-      await writeFile(join(captures, `${format}-${sombre ? 'sombre' : 'clair'}${avecAlerte ? '-alerte' : ''}.png`), Buffer.from(data, 'base64'));
+      await writeFile(join(captures, `${format}-${sombre ? 'sombre' : 'clair'}${avecAlerte ? '-alerte' : ''}${nuit ? '-nuit' : ''}.png`), Buffer.from(data, 'base64'));
     }
     assert.ok(m.bandeauAvantGrille, `bandeau d’impression au-dessus de la grille (${cas})`);
     assert.equal(m.progression, 47, `progression dans le bandeau (${cas})`);
@@ -112,6 +143,13 @@ test('le résumé de l’Atelier 3D tient sur un écran en tablette et sur burea
     assert.ok(m.provenances > 10 && m.textesProvenance, `provenances conservées dans le document (${cas})`);
     assert.equal(m.provenancesVisibles, 0, `provenances en infobulle, masquées au repos (${cas})`);
     assert.ok(m.defilementH <= 1 && m.pageH <= 1, `aucun débordement horizontal (${cas})`);
+    // Barre d’app commune (#431) avec les rubriques en contrôle segmenté, toujours sur une seule ligne.
+    assert.ok(m.barre.commune && m.barre.hauteur >= 56, `barre d’app commune de 56 px (${cas})`);
+    assert.deepEqual(m.barre.noms, ['Résumé', 'Fichiers', 'Historique', 'Parc', 'Réglages'], `rubriques dans l’ordre (${cas})`);
+    assert.deepEqual(m.barre.actifs, ['true', 'false', 'false', 'false', 'false'], `Résumé marqué actif (${cas})`);
+    assert.equal(m.barre.rangees, 1, `rubriques sur une seule ligne (${cas})`);
+    assert.ok(m.barre.hauteurs.every((h) => h >= 44), `segments de 44 px au moins (${cas}) : ${m.barre.hauteurs}`);
+    assert.ok(m.barre.actualiser, `Actualiser en icône avec infobulle (${cas})`);
     assert.equal(m.bobines.length, 4, `quatre bobines (${cas})`);
     assert.ok(m.fiches.length === 2 && m.fiches.every(([l, h]) => l >= 44 && h >= 44), `boutons « Fiche » de 44 × 44 px au moins (${cas}) : ${JSON.stringify(m.fiches)}`);
     assert.deepEqual(m.nomsCouleur, ['Blanc', 'Bleu', 'Orange', 'Noir'], `couleur nommée en texte (${cas})`);
@@ -141,11 +179,60 @@ test('le résumé de l’Atelier 3D tient sur un écran en tablette et sur burea
       assert.equal(m.abscisses, format === 'ipad-portrait' ? 2 : 3, `colonnes côte à côte (${cas})`);
     }
   }
+  // Caméra dans la tuile : rien avant le geste ; après « Afficher la caméra », le lecteur s’ouvre dans la tuile
+  // (cadre isolé, sans fenêtre modale), le résumé tient encore sur l’écran ; « Fermer » retire le cadre.
+  await appeler('Emulation.setDeviceMetricsOverride', { width: 1194, height: 834, deviceScaleFactor: 1, mobile: false });
+  await attendre("document.querySelector('#atelier3d-suivi')?.hidden === false", 'résumé avant la caméra');
+  assert.equal(await evaluer("document.querySelectorAll('iframe').length"), 0, 'aucun lecteur avant le geste');
+  await evaluer(`[...document.querySelectorAll('.atelier3d-tuile-camera button')].find((b) => b.textContent === 'Afficher la caméra').click()`);
+  await attendre("!!document.querySelector('.atelier3d-tuile-camera iframe')", 'lecteur dans la tuile');
+  await pause(300);
+  const c = await evaluer(`(() => {
+    const tuile = document.querySelector('.atelier3d-tuile-camera'), cadre = tuile.querySelector('iframe');
+    const contenu = document.querySelector('.atelier3d-contenu');
+    return { sandbox: cadre.getAttribute('sandbox'), modale: !!document.querySelector('dialog.atelier3d-camera[open]'),
+      focus: document.activeElement?.textContent, defilement: contenu.scrollHeight - contenu.clientHeight,
+      hauteur: cadre.getBoundingClientRect().height };
+  })()`);
+  assert.deepEqual({ sandbox: c.sandbox, modale: c.modale, focus: c.focus }, { sandbox: 'allow-scripts allow-same-origin', modale: false, focus: 'Fermer' },
+    'lecteur isolé dans la tuile, focus sur Fermer');
+  assert.ok(c.hauteur > 100, `vidéo visible dans la tuile (${c.hauteur} px)`);
+  assert.ok(c.defilement <= 1, `le résumé tient avec la caméra ouverte, ${c.defilement} px de trop`);
+  await evaluer(`[...document.querySelectorAll('.atelier3d-tuile-camera button')].find((b) => b.textContent === 'Fermer').click()`);
+  await attendre("!document.querySelector('.atelier3d-tuile-camera iframe')", 'lecteur retiré');
+  assert.equal(await evaluer("document.activeElement?.textContent"), 'Afficher la caméra', 'focus rendu au bouton de la caméra');
+
+  // Focus : Échap ramène au résumé et rend le focus au segment de la rubrique quittée ;
+  // activer « Résumé » laisse le focus sur « Résumé ».
+  // L’app est encore ouverte sur le résumé (dernier format essayé).
+  await attendre("document.querySelector('#atelier3d-suivi')?.hidden === false", 'résumé avant le test du focus');
+  const segment = (vue) => `document.querySelector('.atelier3d-segments button[aria-controls="atelier3d-${vue}"]')`;
+  // Vraies frappes clavier : Chrome n’autorise à retenir Échap qu’après un geste réel de l’utilisateur.
+  const touche = async (key, code, windowsVirtualKeyCode, text) => {
+    for (const type of ['keyDown', 'keyUp']) {
+      await appeler('Input.dispatchKeyEvent', { type, key, code, windowsVirtualKeyCode, ...(type === 'keyDown' && text && { text }) });
+    }
+  };
+  await appeler('Emulation.setFocusEmulationEnabled', { enabled: true });
+  const activer = async (vue) => { await evaluer(`${segment(vue)}.focus()`); await touche('Enter', 'Enter', 13, '\r'); };
+  await activer('historique');
+  await attendre("!document.querySelector('#atelier3d-historique').hidden", 'historique ouvert');
+  await touche('Escape', 'Escape', 27);
+  await attendre("!document.querySelector('#atelier3d-suivi').hidden", 'retour au résumé par Échap');
+  assert.deepEqual(await evaluer(`({ focus: document.activeElement === ${segment('historique')},
+    resume: ${segment('suivi')}.getAttribute('aria-pressed'), historique: ${segment('historique')}.getAttribute('aria-pressed') })`),
+  { focus: true, resume: 'true', historique: 'false' }, 'Échap rend le focus au segment Historique');
+  await activer('parc');
+  await attendre("!document.querySelector('#atelier3d-parc').hidden", 'parc ouvert');
+  await activer('suivi');
+  await attendre("!document.querySelector('#atelier3d-suivi').hidden", 'retour au résumé par le segment');
+  assert.equal(await evaluer(`document.activeElement === ${segment('suivi')}`), true, '« Résumé » garde le focus');
+
   // Lecteur indisponible : l’aperçu de la file se vide au lieu de garder l’ancienne liste.
   await evaluer(`dispatchEvent(new CustomEvent('ouvrir-app-systeme', { detail: { id: 'atelier3d' } }))`);
   await attendre("document.querySelectorAll('.atelier3d-apercu-file li').length > 0", 'aperçu de la file rempli');
   panne = true;
-  await evaluer(`[...document.querySelectorAll('.atelier3d-entete button')].find((b) => b.textContent === 'Actualiser').click()`);
+  await evaluer(`document.querySelector('.atelier3d-entete button[aria-label="Actualiser"]').click()`);
   await attendre("document.querySelector('.atelier3d-carte-file [role=status]')?.textContent === 'File d’attente indisponible.'", 'aperçu marqué indisponible');
   assert.equal(await evaluer("document.querySelectorAll('.atelier3d-apercu-file li').length"), 0, 'aperçu vidé en cas de panne');
   assert.equal(await evaluer("document.querySelector('.atelier3d-nombre-file').textContent"), '', 'nombre de fichiers retiré en cas de panne');

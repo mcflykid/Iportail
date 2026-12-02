@@ -14,6 +14,7 @@ import { carteFreebox } from './widgets-freebox.js';
 import { carteEnedis } from './widget-enedis.js';
 import { equiperFenetre, fermerFenetreReduite } from './fenetres.js';
 import { ICONES_APPS, cheminsIconeApp, imageIconeApp } from './icones-apps.js';
+import { barreCapacite, chiffreHeros, etat, miniCourbe, niveauRatio } from './visualisation.js';
 // Widgets du portail. Chacun reçoit son bloc et se remplit lui-même (sans innerHTML).
 import { auNettoyage, el, svg, planifier, lienSur, tenirSurUneLigne, iconeMono, sansDonnees, fermerAuClicExterieur } from './dom.js';
 import { equipementSynology, valeur as valeurEquipement, equipementActualites, equipementActivite } from './widgets-maison.js';
@@ -22,7 +23,7 @@ import { lectureIOS } from './widget-lecture.js';
 import { formaterHeure, partiesHeure, fuseauReglages, localeReglages, temperature as enTemperature } from './region.js';
 import { api } from './connexion.js';
 import { moisAnneePortail, actualiserSelectionAnnuelle } from './classement-interface.js';
-import { actionDetailConteneur, ageConteneur, aSurveiller, enService, statutSante } from './widgets-sante.js';
+import { actionDetailConteneur, ageConteneur, aSurveiller, enService, niveauConteneur, statutSante } from './widgets-sante.js';
 import { widgetReservePrive } from './widgets-visibilite.js';
 
 import { carteServiceRiche, carteServiceMoyen, carteMachines } from './widgets-services.js';
@@ -272,7 +273,11 @@ function media(sorte, titre) {
 function vivant(noeud, chemin, dessiner) {
   surveillerSource(noeud, chemin, async (lire) => {
     try { dessiner(await lire()); noeud.classList.remove('hors-ligne'); sansDonnees(noeud, false); }
-    catch { noeud.classList.add('hors-ligne'); sansDonnees(noeud, true); }
+    catch (e) {
+      // Premier chargement encore en cours côté serveur (#529) : l'état « Chargement… » reste affiché, sans alerte.
+      if (e?.preparation && !('donneesRecues' in noeud.dataset)) return;
+      noeud.classList.add('hors-ligne'); sansDonnees(noeud, true);
+    }
   });
 }
 
@@ -386,7 +391,8 @@ function disques(w, it) {
 
 // Classement annuel : on choisit le mois (de janvier au mois en cours) avec les flèches ; l'année est toujours l'année en cours (elle change toute seule).
 function classement(w, it) {
-  const liste = el('ol', { classe: 'rangs' }), mois = el('p', { classe: 'etat' });
+  // « Chargement… » centré tant qu'aucun classement n'est arrivé (#529) : jamais une grande carte vide.
+  const liste = el('ol', { classe: 'rangs' }), mois = el('p', { classe: 'etat', role: 'status', texte: 'Chargement…' });
   const initial = moisAnneePortail();
   let { mois: courant, annee: anneeCourante } = initial;
   let choisi = courant, anneeChoisie = anneeCourante;
@@ -396,6 +402,7 @@ function classement(w, it) {
   const noeud = carte('classement', el('header', {}, el('h3', {}, iconeMono('classement'), el('span', { texte: w.label })), nav), mois, liste);
   if (it.h <= 2) noeud.classList.add('classement-podium');
   if (it.h === 4) noeud.classList.add('classement-cinq');
+  noeud.classList.add('en-chargement');
   let derniereRequete = 0, cheminActuel, arreter;
   const cheminClassement = () => '/api/widget/classement' + (choisi === courant ? '' : '/' + choisi);
   const majBoutons = () => { prec.disabled = choisi <= 1; suiv.disabled = choisi >= courant; };
@@ -417,8 +424,10 @@ function classement(w, it) {
       mois.textContent = d.mois + (d.demo ? ' · données de démonstration' : '');
       liste.replaceChildren(...d.elements.slice(0, it.h <= 2 ? 3 : it.h === 4 ? 5 : 6).map((e) => el('li', {}, affiche({ titre: e.titre, imageId: e.imageId }),
         el('div', {}, el('strong', { texte: e.titre, title: e.titre }), el('span', { texte: e.detail, title: e.detail })))));
-      noeud.classList.remove('hors-ligne'); sansDonnees(noeud, false);
-    } catch {
+      noeud.classList.remove('hors-ligne', 'en-chargement'); sansDonnees(noeud, false);
+    } catch (e) {
+      // Collecte Tautulli encore en préparation et rien d'affiché : l'état « Chargement… » reste, sans alerte.
+      if (e?.preparation && noeud.classList.contains('en-chargement')) return;
       if (requete === derniereRequete) {
         noeud.classList.add('hors-ligne'); sansDonnees(noeud, true);
       }
@@ -443,7 +452,8 @@ const dureePlexCourte = (minutes) => minutes >= 60 ? `${Math.floor(minutes / 60)
 function historique(w, it) {
   if (it.w === 2 || it.h >= 4) {
     const petit = it.w === 2;
-    const corps = el('div');
+    // État neutre jusqu'au premier agrégat : jamais une durée ni une barre inventée (#529).
+    const corps = el('div', {}, el('p', { classe: 'etat', role: 'status', texte: 'Chargement…' }));
     if (petit) corps.classList.add('plex-jour');
     else corps.classList.add('plex-semaine');
     const noeud = carte('historique', el('header', {}, el('h3', {}, iconeMono('activite'), el('span', { texte: w.label }))), corps);
@@ -467,9 +477,12 @@ function historique(w, it) {
     });
     return noeud;
   }
-  const grille = el('div', { classe: 'chaleur', role: 'img', 'aria-label': 'Activité Plex sur 12 mois' }), total = el('p', { classe: 'etat' });
+  // Avant le premier agrégat, la grille et sa légende restent cachées derrière un état neutre (#529) :
+  // une légende au-dessus d'une grille vide laissait croire à un an sans lecture.
+  const grille = el('div', { classe: 'chaleur', role: 'img', 'aria-label': 'Activité Plex sur 12 mois', hidden: true });
+  const total = el('p', { classe: 'etat', role: 'status', texte: 'Chargement…' });
   // Légende : de « moins » à « plus » de lecture dans la journée (mêmes couleurs que les carreaux).
-  const legende = el('div', { classe: 'chaleur-legende', 'aria-hidden': 'true' }, el('span', { texte: 'Moins' }),
+  const legende = el('div', { classe: 'chaleur-legende', 'aria-hidden': 'true', hidden: true }, el('span', { texte: 'Moins' }),
     ...['0', '1', '2', '3', '4'].map((n) => { const c = el('i'); c.dataset.n = n; return c; }), el('span', { texte: 'Plus de lecture' }));
   const bulle = el('div', { classe: 'chaleur-bulle', role: 'tooltip', hidden: true });
   const noeud = carte('historique', el('header', {}, el('h3', {}, iconeMono('activite'), el('span', { texte: w.label }))), grille, legende, total);
@@ -512,6 +525,7 @@ function historique(w, it) {
       c.dataset.n = sem.lectures === 0 ? '0' : String(1 + Math.min(3, Math.floor(((sem.lectures - 1) / max) * 4)));
       return c;
     }));
+    grille.hidden = false; legende.hidden = false;
     total.hidden = !d.demo; total.textContent = d.demo ? 'Données de démonstration' : '';
   });
   return noeud;
@@ -600,6 +614,8 @@ const dateStats = new Intl.DateTimeFormat('fr-FR', {
   hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
 });
 const couleurStats = (i) => 'stats-couleur-' + i;
+// Heure du pic, dans le fuseau réglé du portail (lu à chaque rendu : un changement de réglage s’applique sans recharger).
+const heureStats = (date) => new Intl.DateTimeFormat('fr-FR', { timeZone: fuseauReglages(), hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(date);
 const valeurStats = (v, unite) => Number.isFinite(v) ? formatMesure(v, unite) : 'Indisponible';
 
 export function placerBulleStats(x, haut, bas, largeur, hauteur, vueLarge, vueHaute) {
@@ -740,7 +756,9 @@ function statsPrivees(w, it) {
   const historiqueAppareils = metadonnees.suffixe === 'freebox';
   const periode = fenetresStats[w.config.fenetre] ? w.config.fenetre : '24h';
   const grand = it?.w >= 4 && it?.h >= 4;
-  const petit = !(it?.w >= 4) && ['cpu', 'memoire', 'reseau'].includes(metadonnees.suffixe);   // petit 2×2 : la valeur en grand et une mini-courbe
+  const petit = !(it?.w >= 4) && ['cpu', 'memoire', 'reseau', 'freebox'].includes(metadonnees.suffixe);   // petit 2×2 : la valeur en grand et une mini-courbe
+  // Petit et moyen formats (idée 1, choix du propriétaire du 1er décembre 2026) : le chiffre d’abord, puis la mini-courbe du socle.
+  const vueChiffre = !grand && ['cpu', 'memoire', 'reseau', 'freebox'].includes(metadonnees.suffixe);
   const enorme = it?.w >= 4 && it?.h >= 6 && ['disques', 'temperatures'].includes(STATS[w.type].suffixe);   // Énorme : une carte par disque sous le graphique
   const compactSansNoms = !grand && ['disques', 'temperatures'].includes(metadonnees.suffixe);
   // Petite icône devant le titre (une par ressource), dessinée en SVG.
@@ -790,7 +808,7 @@ function statsPrivees(w, it) {
       const mesuresDisponibles = Boolean(dernier);
       if (metadonnees.suffixe === 'reseau') machine.textContent = 'interface ' + (d.interface || 'inconnue');
       if (enorme && mesuresDisponibles) graphique.replaceChildren();
-      else graphique.replaceChildren(mesuresDisponibles && series.length ? graphiqueStats({ points, series, lisser: metadonnees.suffixe === 'temperatures', escalier: metadonnees.suffixe === 'buse', historique: historiqueAppareils && periode === '24h', palette: historiqueAppareils, ratio: graphique.clientHeight > 40 ? graphique.clientWidth / graphique.clientHeight : 0 }, metadonnees.titre) :
+      else if (!vueChiffre) graphique.replaceChildren(mesuresDisponibles && series.length ? graphiqueStats({ points, series, lisser: metadonnees.suffixe === 'temperatures', escalier: metadonnees.suffixe === 'buse', historique: historiqueAppareils && periode === '24h', palette: historiqueAppareils, ratio: graphique.clientHeight > 40 ? graphique.clientWidth / graphique.clientHeight : 0 }, metadonnees.titre) :
         el('p', { classe: 'stats-vide', texte: ['disques', 'temperatures'].includes(metadonnees.suffixe)
           ? 'Collecte en cours : les courbes par disque apparaissent dans quelques minutes.'
           : 'Aucune mesure disponible pour cette période.' }));
@@ -836,16 +854,29 @@ function statsPrivees(w, it) {
       }) : []));
       remplirTableauStats(tableau, dernier, series);
       resume.replaceChildren();   // plus de ligne « min · moy · max » sous la courbe (retirée à la demande du propriétaire) ; les valeurs restent dans l'infobulle
-      if (petit) {                                                       // petit format : valeur actuelle + mini-courbe de la première série
-        const s0 = series[0], valeurs = points.map((pt) => pt.valeurs?.[0]), reels = valeurs.filter(Number.isFinite);
-        const trace = svg('svg', { viewBox: '0 0 100 30', preserveAspectRatio: 'none', class: 'stats-mini stats-petite-courbe ' + couleurStats(0), 'aria-hidden': 'true' });
-        if (reels.length > 1) {
-          const bas = Math.min(...reels), haut = Math.max(...reels), ecart = haut - bas || 1;
-          let dd = '', ouvert = false;
-          valeurs.forEach((v, k) => { if (!Number.isFinite(v)) { ouvert = false; return; } dd += `${ouvert ? 'L' : 'M'}${(k / Math.max(1, valeurs.length - 1) * 100).toFixed(1)} ${(27 - ((v - bas) / ecart) * 24).toFixed(1)}`; ouvert = true; });
-          trace.append(svg('path', { d: dd.trim(), fill: 'none' }));
+      if (vueChiffre) {
+        // La valeur actuelle en grand, puis la courbe de la période (mêmes relevés, aucune donnée ajoutée) ; deux sens côte à côte.
+        legende.replaceChildren();
+        const unite = (i) => series[i]?.unite || metadonnees.unite;
+        const valeursDe = (i) => points.map((pt) => pt.valeurs?.[i]);
+        if (!mesuresDisponibles || !series.length) {
+          graphique.replaceChildren(el('p', { classe: 'stats-vide', texte: 'Aucune mesure disponible pour cette période.' }));
+        } else if (series.length === 1) {
+          const vals = valeursDe(0), reels = vals.filter(Number.isFinite);
+          const enfants = [chiffreHeros(valeurStats(dernier.valeurs[0], unite(0))),
+            miniCourbe(vals, { libelle: titreTexte, unite: unite(0), formater: valeurStats, hauteur: petit ? 34 : 40 })];
+          if (!petit && reels.length) {
+            const iPic = vals.indexOf(Math.max(...reels)), moyenne = reels.reduce((t, v) => t + v, 0) / reels.length;
+            enfants.push(el('p', { classe: 'viz-resume', texte: `Moyenne ${valeurStats(moyenne, unite(0))} · pic ${valeurStats(vals[iPic], unite(0))} à ${heureStats(points[iPic].date)}` }));
+          }
+          graphique.replaceChildren(el('div', { classe: 'viz-chiffre' }, enfants));
+        } else {
+          const toutes = [0, 1].flatMap(valeursDe).filter(Number.isFinite);
+          const bas = Math.min(0, ...toutes), haut = Math.max(1, ...toutes);
+          graphique.replaceChildren(el('div', { classe: 'viz-duo' }, series.slice(0, 2).map((s, i) => el('div', { classe: 'viz-chiffre' },
+            chiffreHeros(valeurStats(dernier.valeurs[i], unite(i)), ['↓ ', '↑ '][i] + s.nom, petit ? { court: ['↓', '↑'][i] } : {}),
+            miniCourbe(valeursDe(i), { libelle: s.nom, unite: unite(i), formater: valeurStats, min: bas, max: haut, largeur: 160, hauteur: 30 })))));
         }
-        graphique.replaceChildren(tenirSurUneLigne(el('div', { classe: 'stats-grosse', texte: mesuresDisponibles ? valeurStats(dernier?.valeurs[0], s0?.unite || metadonnees.unite) : '–' }), 13), trace);
       }
       const age = Number.isFinite(d.ageSecondes) ? `Dernier relevé il y a ${Math.max(0, Math.floor(d.ageSecondes / 60))} min` : 'Aucun relevé';
       etat.textContent = age;   // ni « N trous » ni « mesures partielles » : le détail reste dans les données
@@ -901,27 +932,34 @@ function conteneursSante(w, it) {
     try {
       const d = await lire();
       if (contenu.matches(':focus-within') || noeud.querySelector('dialog[open]')) return;
+      // Idée 7 (choix du propriétaire, 1er décembre 2026) : chaque état en forme + mot ; si tout va bien, un seul résumé,
+      // sinon seulement les conteneurs en défaut (le grand format garde la liste complète, chacun avec sa forme).
+      const surveiller = d.elements.filter(aSurveiller);
+      const pire = surveiller.some((c) => niveauConteneur(c) === 'critique') ? 'critique' : 'attention';
+      // En 2 × 2, le résumé court tient aussi dans Safari (« Tout est en service » y était coupé).
+      const resume = d.elements.length && !surveiller.length ? etat('ok', petit ? 'Aucune panne' : 'Tout est en service') : null;
       if (petit) {
-        contenu.replaceChildren(celluleMetrique('En service', d.elements.filter(enService).length + ' / ' + d.elements.length));
+        contenu.replaceChildren(chiffreHeros(d.elements.filter(enService).length + ' / ' + d.elements.length, 'En service'),
+          resume ?? (surveiller.length ? etat(pire, surveiller.length + ' à surveiller') : message('Aucun conteneur')));
         return;
       }
-      const elements = moyen ? d.elements.filter(aSurveiller).slice(0, 3) : d.elements;
+      if (moyen && resume) { contenu.replaceChildren(resume); return; }
+      const elements = moyen ? surveiller.slice(0, 3) : d.elements;
       const liste = el('ul', { classe: 'sante-liste', 'aria-label': moyen ? 'Conteneurs à surveiller' : 'Santé des conteneurs' });
       for (const c of elements) {
         const statut = statutSante(c);
-        const nom = el('span', { classe: 'sante-nom', texte: c.nom, title: c.nom });
-        const etat = el('small', { texte: statut, title: statut });
+        const ligne = etat(niveauConteneur(c), c.nom + ' · ' + statut);
+        ligne.title = c.nom + ' · ' + statut;
         const age = 'Âge : ' + ageConteneur(c.age);
         const redemarrages = 'Redémarrages : ' + (c.redemarrages ?? 'inconnue');
         const infos = detaille ? el('span', { classe: 'sante-infos' },
           el('small', { texte: age, title: age }), el('small', { texte: redemarrages, title: redemarrages })) : null;
-        const bouton = actionDetailConteneur(c.nom, [el('span', { classe: 'sante-ligne' }, nom, etat), infos],
+        const bouton = actionDetailConteneur(c.nom, [el('span', { classe: 'sante-ligne' }, ligne), infos],
           { classe: 'sante-tuile', formater: formatMesure });
         liste.append(el('li', {}, bouton));
       }
       const defilement = contenu.firstElementChild?.scrollTop;
-      contenu.replaceChildren(elements.length ? liste
-        : message(moyen && d.elements.length ? 'Tout est en service' : 'Aucun conteneur'));
+      contenu.replaceChildren(elements.length ? liste : message('Aucun conteneur'));
       if (defilement) liste.scrollTop = defilement;
     } catch {
       if (!contenu.matches(':focus-within') && !noeud.querySelector('dialog[open]')) {
@@ -1091,17 +1129,27 @@ function blocDocker(w, it) {
 
 // Imprimante HP en moyen et plus : ses deux cartouches (noire, trois couleurs) avec une jauge et le pourcentage restant
 // (demande du propriétaire, 25 novembre 2026). Sans relevé, « — » : jamais de niveau inventé.
+// Idée 2 de la planche (1er décembre 2026) : la jauge est la barre de capacité du socle ; une encre basse prend la couleur
+// d’état et son mot (à surveiller à 15 % ou moins, critique à 5 % ou moins).
 const CARTOUCHES = [['Encre N.', 'Noir', 'noir'], ['Encre coul', 'Couleur', 'couleur']];
+const SEUILS_ENCRE = Object.freeze({ attention: 0.15, critique: 0.05, sens: 'bas' });
+function jaugeEncre(v, nom) {
+  if (!(Number.isFinite(v) && v >= 0 && v <= 100)) return el('span', { classe: 'viz-capacite', 'aria-hidden': 'true' });
+  return barreCapacite(v / 100, { libelle: 'Cartouche ' + (nom === 'Noir' ? 'noire' : 'couleur'), texte: nombreMetrique.format(v) + ' %', seuils: SEUILS_ENCRE });
+}
+const encreConnue = (v) => Number.isFinite(v) && v >= 0 && v <= 100;
+// Nom de la cartouche : une encre basse porte aussi la forme de son niveau (! ou ×), la couleur ne suffit jamais.
+function nomEncre(nom, v, nomNormal) {
+  const niveau = encreConnue(v) ? niveauRatio(v / 100, SEUILS_ENCRE) : 'normal';
+  return niveau === 'normal' ? nomNormal : etat(niveau, nom);
+}
 export function cartouchesImprimante(valeurs) {
   const lire = (cle) => (Array.isArray(valeurs) ? valeurs : []).find((v) => v?.libelle === cle)?.valeur;
   return CARTOUCHES.map(([cle, nom, teinte]) => {
-    const v = lire(cle), connu = Number.isFinite(v) && v >= 0 && v <= 100;
-    const jauge = el('span', { classe: 'cartouche-jauge', 'aria-hidden': 'true' }, el('i'));
-    jauge.firstChild.style.setProperty('--v', String(connu ? v : 0));
-    return el('div', { classe: 'cartouche', 'data-teinte': teinte, role: 'group',
-      'aria-label': `Cartouche ${nom.toLowerCase()} : ${connu ? v + ' %' : 'niveau inconnu'}` },
-    el('span', { classe: 'cartouche-pastille', 'aria-hidden': 'true' }), el('span', { classe: 'cartouche-nom', texte: nom }),
-    jauge, el('b', { texte: connu ? nombreMetrique.format(v) + ' %' : '—' }));
+    const v = lire(cle);
+    return el('div', { classe: 'cartouche', 'data-teinte': teinte },
+      el('span', { classe: 'cartouche-pastille', 'aria-hidden': 'true' }), nomEncre(nom, v, el('span', { classe: 'cartouche-nom', texte: nom })),
+      jaugeEncre(v, nom), el('b', { texte: encreConnue(v) ? nombreMetrique.format(v) + ' %' : '—' }));
   });
 }
 
@@ -1192,11 +1240,9 @@ function imprimanteWidget(w, it) {
     etat.textContent = typeof lire('État') === 'string' ? lire('État') : 'État inconnu';
     etat.title = etat.textContent;
     encres.replaceChildren(...CARTOUCHES.map(([cle, nom, teinte]) => {
-      const v = lire(cle), connu = Number.isFinite(v) && v >= 0 && v <= 100;
-      const jauge = connu ? el('progress', { max: '100', value: String(v), 'aria-label': 'Encre ' + nom.toLowerCase() })
-        : el('span', { classe: 'hp-widget-inconnue', 'aria-label': 'Niveau inconnu' });
+      const v = lire(cle);
       return el('div', { classe: 'hp-widget-cartouche', 'data-teinte': teinte },
-        el('span', { texte: nom }), el('strong', { texte: connu ? nombreMetrique.format(v) + ' %' : '—' }), jauge);
+        nomEncre(nom, v, el('span', { texte: nom })), el('strong', { texte: encreConnue(v) ? nombreMetrique.format(v) + ' %' : '—' }), jaugeEncre(v, nom));
     }));
     details.replaceChildren(...[['Impressions', lire('Impressions')], ['Connexion', lire('Connexion')]]
       .filter(([, v]) => v !== undefined && v !== null)
@@ -1211,7 +1257,8 @@ function imprimanteWidget(w, it) {
   return noeud;
 }
 
-const ETATS_APPAREILS = { ok: ['vert', 'En ligne'], 'hors-ligne': ['rouge', 'Hors ligne'], inconnu: ['gris', 'État inconnu'] };
+// « perime » : relevé de plus de 2 cycles (voir releve.js), jamais affiché en vert.
+const ETATS_APPAREILS = { ok: ['vert', 'En ligne'], 'hors-ligne': ['rouge', 'Hors ligne'], perime: ['gris', 'Relevé périmé'], inconnu: ['gris', 'État inconnu'] };
 function appareilWidget(w, it) {
   const id = w.config.appareil;
   if (!Object.hasOwn(APPAREILS, id)) return null;
@@ -1738,16 +1785,17 @@ export function fermerDirectCamera() {
   fermerFluxCamera?.();
   dialogueCamera?.close();
 }
-export function cameraWidget(w, { rafraichir = true, w: largeur, h: hauteur, apercu = false, signal, surFermeture } = {}) {
+export function cameraWidget(w, { rafraichir = true, w: largeur, h: hauteur, apercu = false, signal, surFermeture, texteVoile } = {}) {
   const camera = w.config?.camera;
   const chemin = '/admin/api/prive/camera' + (camera ? '/' + encodeURIComponent(camera) : '');
   const image = el('img', { classe: 'camera-apercu', alt: '', draggable: 'false' });
   const titre = w.label || 'Caméra';
   const etat = hauteur >= 4 ? el('p', { classe: 'camera-etat', role: 'status', texte: 'Aperçu en cours de chargement' }) : null;
+  const voile = texteVoile ?? (largeur === 2 ? 'Aperçu flouté' : 'Aperçu masqué · ouvrir le direct');
+  const texte = el('small', { texte: voile });
   const noeud = carte('prive-carte camera' + (largeur === 2 ? ' camera-petit' : etat ? ' camera-grand' : ''),
     el('header', {}, el('h3', {}, iconeMono('camera'), el('span', { texte: titre, title: titre }))),
-    el('div', { classe: 'camera-cadre' }, image,
-      el('div', { classe: 'camera-voile' }, el('small', { texte: largeur === 2 ? 'Aperçu flouté' : 'Aperçu masqué · ouvrir le direct' }))), etat);
+    el('div', { classe: 'camera-cadre' }, image, el('div', { classe: 'camera-voile' }, texte)), etat);
   noeud.setAttribute('role', 'button'); noeud.setAttribute('tabindex', '0'); noeud.setAttribute('aria-label', (w.label || 'Caméra') + ' : ouvrir le direct');
   let derniereImage = null;   // dernière image reçue (adresse objet) : la fenêtre du direct s'ouvre tout de suite avec elle
   const chargerImage = async () => {
@@ -1761,6 +1809,9 @@ export function cameraWidget(w, { rafraichir = true, w: largeur, h: hauteur, ape
       const octets = await lire();
       if (etat) etat.textContent = 'Caméra disponible';
       if (signal?.aborted) return;
+      // Sans image, la tuile le dit au lieu de promettre un aperçu (#510).
+      noeud.classList.remove('camera-sans-apercu');
+      texte.textContent = voile;
       const url = URL.createObjectURL(octets);
       if (apercu) {
         const liberer = () => URL.revokeObjectURL(url);
@@ -1770,7 +1821,12 @@ export function cameraWidget(w, { rafraichir = true, w: largeur, h: hauteur, ape
         return;
       }
       const ancienne = derniereImage; derniereImage = url; image.src = url; if (ancienne) URL.revokeObjectURL(ancienne);
-    } catch { if (etat) etat.textContent = 'Caméra indisponible'; }
+    } catch {
+      if (etat) etat.textContent = 'Caméra indisponible';
+      if (signal?.aborted || image.getAttribute('src')) return;
+      noeud.classList.add('camera-sans-apercu');
+      texte.textContent = 'Aperçu indisponible';
+    }
   };
   const libererApercu = () => {
     if (derniereImage) URL.revokeObjectURL(derniereImage);
@@ -1822,11 +1878,20 @@ export function cameraWidget(w, { rafraichir = true, w: largeur, h: hauteur, ape
     // Un dialogue ne peut pas être la cible de requestFullscreen.
     const scene = el('div', { classe: 'camera-direct-scene' }, direct, video, fixe);
     const demanderPleinEcran = scene.requestFullscreen || scene.webkitRequestFullscreen;
-    const pleinEcran = el('button', { type: 'button', classe: 'camera-direct-plein-ecran',
-      'aria-label': 'Plein écran', texte: '⛶', hidden: !demanderPleinEcran && typeof video.webkitEnterFullscreen !== 'function' });
+    const icone = (...traces) => svg('svg', { viewBox: '0 0 24 24', class: 'camera-son-ico', 'aria-hidden': 'true' },
+      ...traces.map((d) => svg('path', { d })));
+    const pleinEcran = el('button', { type: 'button', classe: 'camera-direct-plein-ecran', 'aria-label': 'Plein écran', title: 'Plein écran',
+      hidden: !demanderPleinEcran && typeof video.webkitEnterFullscreen !== 'function' },
+    icone('M4 9V4h5', 'M20 9V4h-5', 'M4 15v5h5', 'M20 15v5h-5'));
+    // Barre de contrôles toujours visible, y compris en plein écran où la barre de fenêtre est masquée (#510).
+    const fermerDirect = el('button', { type: 'button', classe: 'camera-direct-fermer', 'aria-label': 'Fermer le direct', title: 'Fermer' },
+      icone('M6 6l12 12', 'M18 6L6 18'));
+    const commandes = el('div', { classe: 'camera-direct-commandes', role: 'group', 'aria-label': 'Commandes du direct' },
+      fermerDirect, el('span', { classe: 'camera-direct-espace' }), audio, pleinEcran);
     const barre = el('header', { classe: 'detail-entete camera-barre' });
-    scene.append(pleinEcran, audio);
+    scene.append(commandes);
     const dialogue = el('dialog', { classe: 'camera-direct', 'aria-label': w.label || 'Caméra' }, barre, scene);
+    fermerDirect.addEventListener('click', () => dialogue.close());
     dialogueCamera = dialogue;
     // Plein écran du navigateur : on demande la page entière (une fenêtre modale ne peut pas être mise seule en plein écran) ; Safari utilise l'écriture préfixée.
     const sortirPleinEcran = () => (document.exitFullscreen || document.webkitExitFullscreen)?.call(document);
@@ -1863,7 +1928,7 @@ export function cameraWidget(w, { rafraichir = true, w: largeur, h: hauteur, ape
       fixe.hidden = !indisponible;
       direct.hidden = false;
       video.hidden = true;
-      if (audio.contains(document.activeElement)) (pleinEcran.hidden ? dialogue : pleinEcran).focus();
+      if (audio.contains(document.activeElement)) (pleinEcran.hidden ? fermerDirect : pleinEcran).focus();
       audio.hidden = true;
       if (relancer) suivante();
     };

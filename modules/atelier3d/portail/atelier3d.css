@@ -15,26 +15,13 @@ body.sombre .atelier3d-fenetre, body.sombre .atelier3d-confirmation {
   --atelier3d-accent: #ffad76;
   --atelier3d-accent-fond: #3a251a;
 }
-.atelier3d-entete, .atelier3d-contenu {
+.atelier3d-contenu {
   inline-size: min(100%, 70rem);
   margin-inline: auto;
   padding-inline: clamp(1rem, 3vw, 2rem);
   box-sizing: border-box;
 }
-.atelier3d-entete {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  flex: none;
-  gap: .5rem 1rem;
-  padding-block: 1.65rem .5rem;
-}
-.atelier3d-entete h1 { font-size: clamp(1.65rem, 4vw, 2.4rem); margin: 0; }
 .atelier3d-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
-/* Rangée de la barre : toujours sur une ligne (contrôles segmentés, demande du propriétaire) ; défilement horizontal si la place manque. */
-.atelier3d-entete > .atelier3d-actions { flex-wrap: nowrap; max-inline-size: 100%; overflow-x: auto; scrollbar-width: none; }
-.atelier3d-entete > .atelier3d-actions > * { flex: none; }
 .atelier3d-statut { min-block-size: 1.5em; margin-block: 0 1rem; }
 .atelier3d-commandes { margin-block-end: 1rem; }
 .atelier3d-commandes .atelier3d-pilotage { align-items: center; }
@@ -350,7 +337,7 @@ body .atelier3d-fenetre :is(#atelier3d-suivi, #atelier3d-reglages)
 .atelier3d-entretien-liste .atelier3d-actions { justify-content: flex-start; margin-block-end: .6rem; }
 .atelier3d-entretien-historique ol { margin-block: 0 .7rem; padding-inline-start: 1.4rem; }
 .atelier3d-entretien-historique li { margin-block: .4rem; }
-.atelier3d-entretien-historique span + span { margin-inline-start: .6rem; }
+.atelier3d-entretien-historique :is(time, span) + span { margin-inline-start: .6rem; }
 .atelier3d-entretien-historique p { white-space: pre-wrap; }
 .atelier3d-entretien-piece { padding-block: .65rem; }
 .atelier3d-entretien-piece h3, .atelier3d-entretien-piece p { margin-block: .4rem; }
@@ -606,13 +593,23 @@ body dialog.atelier3d-fenetre.fenetre-portail[open] {
 .atelier3d-envoi-cloud p { margin: .25rem 0; overflow-wrap: anywhere; }
 
 .atelier3d-camera { inline-size: min(52rem, calc(100% - 2rem)); }
+/* Cadre de la vidéo toujours noir, en clair comme en sombre (#510) : ni la fiche blanche ni un fond par défaut
+   de l'iframe ne doivent apparaître autour de l'image, même avant ou sans la feuille de la visionneuse. */
+.atelier3d-camera-ecran {
+  overflow: hidden;
+  border-radius: .65rem;
+  background: #000;
+  color-scheme: dark;
+}
 .atelier3d-camera-ecran iframe {
   display: block;
   inline-size: 100%;
   aspect-ratio: 16 / 9;
   max-block-size: 60dvh;
+  margin-inline: auto;
   border: 0;
-  border-radius: .65rem;
+  background: #000;
+  color-scheme: dark;
 }
 .atelier3d-camera .atelier3d-actions { margin-block-start: .75rem; }
 
@@ -620,10 +617,8 @@ body dialog.atelier3d-fenetre.fenetre-portail[open] {
    Sur tablette et bureau, le résumé tient sur un écran : bandeau d’impression, puis trois zones
    (caméra et historique récent · Kobra · ACE), deux en iPad portrait, une sur téléphone.
    Les colonnes suivent la largeur de la fenêtre (requêtes de conteneur), pas celle de l’écran. */
-.atelier3d-entete { padding-block: .7rem .45rem; }
-.atelier3d-entete h1 { font-size: 1.35rem; }
 /* Seul le résumé occupe toute la largeur ; les autres rubriques gardent leur mesure jusqu’à leur propre reprise. */
-.atelier3d-fenetre:has(#atelier3d-suivi:not([hidden])) :is(.atelier3d-entete, .atelier3d-contenu) { inline-size: min(100%, 110rem); }
+.atelier3d-fenetre:has(:is(#atelier3d-suivi, #atelier3d-historique, #atelier3d-fichiers):not([hidden])) .atelier3d-contenu { inline-size: min(100%, 110rem); }
 #atelier3d-suivi:not([hidden]) {
   container: atelier3d-resume / inline-size;
   display: grid;
@@ -687,7 +682,7 @@ body dialog.atelier3d-fenetre.fenetre-portail[open] {
   display: flex;
   flex-wrap: wrap;
   align-items: end;
-  gap: .3rem 1.1rem;
+  gap: .3rem .9rem;
   flex: 1;
   min-inline-size: 0;
 }
@@ -711,9 +706,10 @@ body dialog.atelier3d-fenetre.fenetre-portail[open] {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.atelier3d-infos-impression .atelier3d-mesure:has(progress) { flex: 1 1 10rem; }
+/* La barre de progression cède sa largeur en premier : les mesures du bandeau restent sur une ligne. */
+.atelier3d-infos-impression .atelier3d-mesure:has(progress) { flex: 1 1 6rem; min-inline-size: 6rem; }
 .atelier3d-infos-impression .atelier3d-mesure:has(progress) dd { display: flex; align-items: center; gap: .5rem; inline-size: 100%; }
-.atelier3d-infos-impression progress { flex: 1; margin: 0; }
+.atelier3d-infos-impression progress { flex: 1; min-inline-size: 2.5rem; inline-size: auto; margin: 0; }
 #atelier3d-suivi .atelier3d-bandeau .atelier3d-commandes { margin: 0; flex: none; }
 .atelier3d-bandeau .atelier3d-pilotage { flex-wrap: nowrap; }
 .atelier3d-fenetre .atelier3d-pilotage button[data-action="arreter"] { color: var(--ios-rouge-texte, #b4271e); }
@@ -928,3 +924,181 @@ body dialog.atelier3d-fenetre.fenetre-portail[open] {
   font-weight: 600;
 }
 #atelier3d-suivi .atelier3d-carte-file > button { justify-self: start; margin-block-start: .3rem; font-size: .85rem; }
+
+/* ── Barre d’app commune et rubriques en contrôle segmenté (#438, étape 3) ──
+   Comme le Calendrier : pilules au centre de la barre, segment actif sur la teinte de sélection.
+   Une seule ligne en toutes circonstances ; sur une fenêtre étroite, le groupe défile horizontalement. */
+.atelier3d-fenetre > .atelier3d-entete.barre-app { inline-size: auto; margin: 0; }
+.atelier3d-segments {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 2px;
+  max-inline-size: 100%;
+  padding: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-radius: var(--rayon-pilule);
+  background: var(--remplissage);
+}
+.atelier3d-segments::-webkit-scrollbar { display: none; }
+.atelier3d-fenetre .atelier3d-segments > button {
+  flex: none;
+  min-block-size: max(2.5rem, var(--cible-tactile, 44px));
+  padding-inline: clamp(.6rem, 1.2vw, 1.1rem);
+  border: 0;
+  border-radius: var(--rayon-pilule);
+  background: transparent;
+  color: var(--ios-texte);
+  font: inherit;
+  font-size: .875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.atelier3d-fenetre .atelier3d-segments > button[aria-pressed="true"] { background: var(--ios-groupe); color: var(--atelier3d-accent); }
+.atelier3d-fenetre .atelier3d-segments > button:focus-visible { outline: 3px solid var(--atelier3d-accent); outline-offset: -3px; }
+.atelier3d-fenetre .atelier3d-entete .barre-app-action { color: var(--atelier3d-accent); }
+/* ── Historique sur un écran (#438, étape 4) ──
+   Titre et pages sur une rangée, filtres sur une rangée, puis les vingt fiches d’une page Cloud en grille compacte. */
+#atelier3d-historique:not([hidden]) {
+  container: atelier3d-historique / inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .35rem 1rem;
+}
+#atelier3d-historique > * { grid-column: 1 / -1; margin: 0; }
+#atelier3d-historique > h2 { grid-column: 1; font-size: 1.15rem; }
+#atelier3d-historique > .atelier3d-pagination { grid-column: 2; grid-row: 1; margin: 0; flex-wrap: nowrap; }
+#atelier3d-historique > [role="status"] { font-size: .85rem; color: var(--ios-secondaire, GrayText); }
+#atelier3d-historique .atelier3d-filtres:not([hidden]) {
+  grid-template-columns: minmax(10rem, 1.5fr) repeat(2, minmax(9rem, 1fr)) auto;
+  align-items: end;
+  gap: .5rem;
+  max-inline-size: none;
+}
+#atelier3d-historique .atelier3d-filtres > .atelier3d-actions-recherche { grid-column: auto; flex-wrap: nowrap; }
+#atelier3d-historique > .atelier3d-impressions {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+  gap: .45rem;
+  margin-block-start: .25rem;
+}
+#atelier3d-historique > .atelier3d-impressions > li {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 .5rem;
+  padding: .3rem .7rem .45rem;
+  border: 0;
+  border-radius: var(--ios-rayon-groupe);
+  background: var(--ios-groupe);
+}
+#atelier3d-historique .atelier3d-impressions button.atelier3d-ouvrir-fiche {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-decoration: none;
+  justify-self: stretch;
+}
+#atelier3d-historique .atelier3d-impressions [data-etat] { justify-self: end; font-size: .75rem; font-weight: 600; }
+#atelier3d-historique .atelier3d-impressions small { font-size: .78rem; }
+/* Sur téléphone, les filtres s’empilent et la page défile. */
+@container atelier3d-historique (max-width: 640px) {
+  #atelier3d-historique .atelier3d-filtres:not([hidden]) { grid-template-columns: minmax(0, 1fr); }
+  #atelier3d-historique > .atelier3d-pagination { grid-column: 1 / -1; grid-row: auto; }
+  #atelier3d-historique > .atelier3d-impressions { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ── Fichiers sur un écran (#438, étape 4b) ──
+   Titre et source sur une rangée ; quota, envoi, file, dossier et pages en une bande compacte ;
+   les vingt fichiers d’une page Cloud en cartes : nom, taille et date, puis les actions en pictogrammes de 44 px. */
+#atelier3d-fichiers:not([hidden]) {
+  container: atelier3d-fichiers / inline-size;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .35rem 1rem;
+}
+#atelier3d-fichiers > * { margin: 0; }
+#atelier3d-fichiers > h2 { font-size: 1.15rem; }
+#atelier3d-fichiers > .atelier3d-source-fichiers { display: flex; align-items: center; gap: .5rem; max-inline-size: none; }
+#atelier3d-fichiers > .atelier3d-source-fichiers label { margin: 0; white-space: nowrap; }
+#atelier3d-fichiers > :is([role="status"], .atelier3d-panneau-cloud, :not(h2, .atelier3d-source-fichiers)) { flex-basis: 100%; }
+#atelier3d-fichiers > [role="status"]:empty { display: none; }
+.atelier3d-panneau-cloud:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .75rem; }
+.atelier3d-panneau-cloud > * { margin: 0; }
+.atelier3d-panneau-cloud > p { font-size: .85rem; color: var(--ios-secondaire, GrayText); }
+.atelier3d-panneau-cloud > p:empty, .atelier3d-panneau-cloud > [role="status"]:empty { display: none; }
+#atelier3d-fichiers .atelier3d-panneau-cloud > details { flex: 1 1 14rem; margin: 0; padding-block: 0; }
+#atelier3d-fichiers .atelier3d-panneau-cloud > details[open] { flex-basis: 100%; }
+#atelier3d-fichiers .atelier3d-panneau-cloud > details > summary { min-block-size: var(--cible-tactile, 44px); padding-block: 0; align-content: center; }
+#atelier3d-fichiers .atelier3d-panneau-cloud > .atelier3d-filtres:not([hidden]) { display: flex; flex-wrap: nowrap; align-items: center; gap: .5rem; }
+#atelier3d-fichiers .atelier3d-panneau-cloud > .atelier3d-filtres > div { display: flex; align-items: center; gap: .4rem; }
+#atelier3d-fichiers .atelier3d-panneau-cloud > .atelier3d-filtres select { inline-size: auto; max-inline-size: 16rem; }
+#atelier3d-fichiers .atelier3d-panneau-cloud > .atelier3d-pagination { margin: 0; margin-inline-start: auto; flex-wrap: nowrap; }
+#atelier3d-fichiers .atelier3d-panneau-cloud > :is(ul, .atelier3d-noms-selection) { flex-basis: 100%; }
+#atelier3d-fichiers .atelier3d-liste-fichiers {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+  gap: .45rem;
+}
+#atelier3d-fichiers .atelier3d-liste-fichiers > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 .5rem;
+  padding: .35rem .6rem .4rem;
+  border-radius: var(--ios-rayon-groupe);
+  background: var(--ios-groupe);
+}
+#atelier3d-fichiers .atelier3d-liste-fichiers > li > :is(label, .atelier3d-actions-fichier) { grid-column: 1 / -1; }
+#atelier3d-fichiers .atelier3d-liste-fichiers .atelier3d-selection-fichier strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#atelier3d-fichiers .atelier3d-liste-fichiers > li > :is(span, time) { font-size: .78rem; color: var(--ios-secondaire, GrayText); }
+#atelier3d-fichiers .atelier3d-liste-fichiers > li > time { justify-self: end; }
+#atelier3d-fichiers .atelier3d-actions-fichier { flex-wrap: nowrap; gap: .25rem; margin-block-start: .2rem; }
+.atelier3d-fenetre .atelier3d-actions-fichier > .atelier3d-action-icone {
+  display: inline-grid;
+  place-items: center;
+  inline-size: max(2.75rem, var(--cible-tactile, 44px));
+  min-inline-size: max(2.75rem, var(--cible-tactile, 44px));
+  min-block-size: max(2.75rem, var(--cible-tactile, 44px));
+  padding: 0;
+  color: var(--atelier3d-accent);
+}
+.atelier3d-icone-action { inline-size: 22px; block-size: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.atelier3d-libelle-action {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@container atelier3d-fichiers (max-width: 640px) {
+  #atelier3d-fichiers .atelier3d-liste-fichiers { grid-template-columns: minmax(0, 1fr); }
+  #atelier3d-fichiers .atelier3d-panneau-cloud > .atelier3d-pagination { margin-inline-start: 0; }
+}
+#atelier3d-fichiers .atelier3d-panneau-cloud > .atelier3d-filtres button { white-space: nowrap; }
+
+/* ── Caméra dans la tuile du résumé (#438, suite) ──
+   Sur geste seulement : « Afficher la caméra » ouvre le lecteur dans la tuile (cadre isolé, mêmes protections que
+   la visionneuse). Pendant la lecture, les courbes de température s’effacent pour que le résumé tienne sur un écran. */
+#atelier3d-suivi .atelier3d-tuile-camera:has(.atelier3d-camera-integree:not([hidden])) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .4rem;
+  padding: .45rem .6rem .6rem;
+}
+#atelier3d-suivi .atelier3d-tuile-camera:has(.atelier3d-camera-integree:not([hidden])) > :is(p, button) { display: none; }
+#atelier3d-suivi:has(.atelier3d-camera-integree:not([hidden])) .atelier3d-zone-thermique { display: none; }
+.atelier3d-camera-integree:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr); gap: .4rem; min-inline-size: 0; }
+/* Dans la tuile, l’écran garde ses coins arrondis ; un liseré noir d’un pixel couvre l’arrondi des tailles
+   fractionnaires (zoom du portail), pour qu’aucun fond clair ne paraisse au bord de la vidéo. */
+.atelier3d-camera-integree .atelier3d-camera-ecran { inline-size: 100%; box-shadow: 0 0 0 1px #000; }
+#atelier3d-suivi .atelier3d-camera-integree .atelier3d-camera-ecran iframe { inline-size: 100%; }
+.atelier3d-camera-barre { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.atelier3d-camera-barre [role="status"] { margin: 0; font-size: .85rem; color: var(--ios-secondaire, GrayText); }
+#atelier3d-suivi .atelier3d-camera-integree .atelier3d-camera-ecran iframe { max-block-size: none; }

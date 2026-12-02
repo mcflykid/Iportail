@@ -4,17 +4,18 @@ import { moduleDisponible } from './modules-apps.js';
 // `section` et `sous` sont les identifiants compris par la fenêtre Réglages (voir web/admin/fenetre-reglages.js).
 // Les pages Sauvegardes, Fond d’écran et Actualités n'existent plus dans Réglages : leurs entrées faisaient planter la fenêtre
 // (relevé du 26 novembre 2026). Toute nouvelle entrée doit viser une page de `detail` dans fenetre-reglages.js.
+// Texte, Animation, Verre et Programmation ne sont plus des pages : `ANCIENNES_PAGES` (fenetre-reglages.js) ouvre leur rubrique.
 const CHEMINS = [
   [['Général'], 'general', null, 'langue région date fuseau réinitialiser'],
   [['Général', 'Informations'], 'informations', null, 'version conteneurs stockage'],
   [['Général', 'Langue et région'], 'langue', null, 'heure 24 h 12 h format semaine premier jour lundi dimanche unités température celsius fahrenheit exemple'],
   [['Général', 'Réinitialiser'], 'reinitialisation', null, 'réinitialiser pages publiques'],
   [['Accessibilité'], 'accessibilite', null, 'contraste transparence étiquettes'],
-  [['Accessibilité', 'Affichage et taille du texte'], 'texte', null, 'gras taille police'],
-  [['Accessibilité', 'Animation'], 'animation', null, 'réduire mouvement'],
-  [['Apparence'], 'apparence', null, 'clair sombre verre icônes'],
+  [['Accessibilité', 'Taille du texte'], 'texte', null, 'gras taille police vision zoom'],
+  [['Accessibilité', 'Mouvement'], 'animation', null, 'réduire animation'],
+  [['Apparence'], 'apparence', null, 'clair sombre verre icônes style teinte'],
   [['Apparence', 'Verre'], 'verre', null, 'transparence flou'],
-  [['Apparence', 'Options d’apparence automatique'], 'programmation', null, 'clair sombre soleil horaires'],
+  [['Apparence', 'Apparence automatique'], 'programmation', null, 'clair sombre soleil horaires programme'],
   [['Écran d’accueil'], 'accueil', null, 'icônes pastilles étiquettes bibliothèque'],
   [['Écran d’accueil', 'Pages'], 'pages', null, 'pages privées publiques'],
   [['Écran d’accueil', 'Dock'], 'dock', null, 'taille survol masquer bibliothèque'],
@@ -25,8 +26,10 @@ const CHEMINS = [
   // Le parcours Réseau est dans l’app Freebox : le résultat y mène (voir `ouvrirReglages` dans main.js) et exige la session privée.
   [['Freebox', 'Réseau'], 'reseau', null, 'appareils Wi-Fi Ethernet topologie'],
   [['Activité'], 'activite', null, 'temps écran appareil lumières historique'],
-  [['Code et sécurité'], 'securite', null, 'mot de passe connexion double authentification administrateur'],
-  [['Code et sécurité', 'Accès et échéances'], 'echeances', null, 'renouvellement certificat jeton domaine'],
+  [['Compte et sécurité'], 'securite', null, 'code mot de passe connexion double authentification administrateur compte session déconnexion coffre airvpn vpn'],
+  [['Compte et sécurité', 'Mot de passe'], 'motdepasse', null, 'changer demander code accès'],
+  [['Compte et sécurité', 'Coffre et transfert'], 'coffre', null, 'export import sauvegarde phrase archive restaurer'],
+  [['Compte et sécurité', 'Accès et échéances'], 'echeances', null, 'renouvellement certificat jeton domaine'],
   [['Apps'], 'apps', null, 'applications placer retirer'],
   [['Conteneurs'], 'conteneurs', null, 'docker services'],
 ];

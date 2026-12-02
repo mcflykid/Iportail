@@ -6,8 +6,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { creerApplication } from './serveur-fixture.mjs';
 import { creerJournalConnexions } from '../server/prive/journal-connexions.js';
+import { exigerNavigateur } from '../outils/navigateur.mjs';
+// Sans navigateur, la recette échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77).
+const { playwright: PLAYWRIGHT } = await exigerNavigateur('Journal dans Réglages', { playwright: true });
 
-const playwright = (await import(process.env.PLAYWRIGHT_MODULE || 'playwright')).default;
+const playwright = PLAYWRIGHT;
 const destination = process.env.RECETTE_CAPTURES;
 const avant = process.env.RECETTE_ETAPE === 'avant';
 const capturerDefaut = process.env.RECETTE_ETAPE === 'defaut-fiche';
