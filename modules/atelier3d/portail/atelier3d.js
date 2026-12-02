@@ -421,10 +421,23 @@ export function ouvrirApp({ source, autorise }) {
   const password = el('input', { type: 'password', required: true, autocomplete: 'current-password', maxlength: 512 });
   const enregistrer = el('button', { type: 'submit', texte: 'Associer le compte', disabled: true });
   const reconnecter = el('button', { type: 'button', texte: 'Reconnecter le compte', hidden: true, disabled: true });
+  const dissocier = el('button', { type: 'button', texte: 'Dissocier le compte', 'aria-haspopup': 'dialog', hidden: true });
+  const titreDissociation = el('h1', { id: 'atelier3d-titre-dissociation', texte: 'Dissocier le compte Anycubic' });
+  const effetsDissociation = el('p', { id: 'atelier3d-effets-dissociation',
+    texte: 'iPortail arrêtera les flux Anycubic et supprimera les accès enregistrés. Les données locales et les certificats MQTT seront conservés.' });
+  const saisieDissociation = el('input', { type: 'text', autocomplete: 'off', autocapitalize: 'characters',
+    spellcheck: 'false', maxlength: 9 });
+  const confirmerDissociation = el('button', { type: 'submit', value: 'dissocier', texte: 'Dissocier', disabled: true });
+  const confirmationCompte = el('dialog', { classe: 'atelier3d-confirmation atelier3d-carte',
+    'aria-labelledby': titreDissociation.id, 'aria-describedby': effetsDissociation.id },
+  titreDissociation, effetsDissociation, el('form', { method: 'dialog' },
+    el('div', { classe: 'atelier3d-saisie-arret' }, el('label', {}, 'Saisissez DISSOCIER', saisieDissociation)),
+    el('div', { classe: 'atelier3d-actions' },
+      el('button', { type: 'submit', value: 'annuler', autofocus: true, texte: 'Annuler' }), confirmerDissociation)));
   const formulaire = el('form', { method: 'post' }, el('label', {}, 'Adresse e-mail', email),
     el('label', {}, 'Mot de passe Anycubic', password), enregistrer);
   const compte = el('details', { classe: 'atelier3d-carte' }, el('summary', { texte: 'Compte Anycubic' }),
-    statutCompte, reconnecter,
+    statutCompte, reconnecter, dissocier,
     el('p', { texte: 'iPortail conserve les identifiants Anycubic dans son volume privé pour renouveler la session.' }),
     formulaire, retour);
   const boutonCertificatsSuivi = el('button', { type: 'button', classe: 'atelier3d-certificats-action',
@@ -678,6 +691,8 @@ export function ouvrirApp({ source, autorise }) {
   const catalogueFilaments = creerCatalogueFilaments(() => visible && autorise(), () => charger());
   document.body.append(dialogue, confirmation, dialogueFiche, tendances.dialogue, catalogueFilaments.dialogue,
     apercuFichier.dialogue, gestionFichiers.dialogue, camera.dialogue, entretien.dialogue, ...Object.values(consignes).map(({ feuille }) => feuille));
+
+  document.body.append(confirmationCompte);
 
   const vues = new Map([
     [parc.element, [boutonParc, parc.titre]], [historique, [boutonHistorique, titreHistorique]],
@@ -1686,6 +1701,8 @@ export function ouvrirApp({ source, autorise }) {
     choisir.value = resultat?.imprimante ?? '';
     choisir.disabled = ecriture || !imprimantes.length;
     reconnecter.hidden = !resultat?.compte_associe;
+    dissocier.hidden = Boolean(resultat && !resultat.compte_associe && resultat.connexion?.compte !== 'session_obtenue');
+    dissocier.disabled = ecriture;
     reconnecter.disabled = enregistrer.disabled = ecriture || resultat?.profil !== 'profil_disponible';
     statutCompte.textContent = !resultat ? 'État du compte indisponible.'
       : resultat.compte_associe ? 'Compte associé.' : 'Aucun compte associé.';
@@ -1762,7 +1779,7 @@ export function ouvrirApp({ source, autorise }) {
     erreurCertificats = false;
     requete?.abort();
     requete = null;
-    enregistrer.disabled = reconnecter.disabled = choisir.disabled = true;
+    enregistrer.disabled = reconnecter.disabled = dissocier.disabled = choisir.disabled = true;
     afficherCertificats();
     const resultat = await api('prive/atelier3d/certificats', { method: 'POST' });
     recuperation = ecriture = false;
@@ -1848,14 +1865,35 @@ export function ouvrirApp({ source, autorise }) {
     ecriture = true;
     requete?.abort();
     requete = null;
-    enregistrer.disabled = reconnecter.disabled = choisir.disabled = true;
+    enregistrer.disabled = reconnecter.disabled = dissocier.disabled = choisir.disabled = true;
     zone.textContent = enCours;
     const resultat = await api('prive/atelier3d/' + action, { method: 'POST', corps: donnees });
     ecriture = false;
     if (ferme || !autorise()) return;
     zone.textContent = resultat.ok ? succes : erreur;
-    if (resultat.ok) {
-      if (action === 'compte') email.value = '';
+    if (resultat.ok || action === 'dissociation') {
+      if (action === 'compte' || action === 'dissociation') email.value = '';
+      if (action === 'dissociation') {
+        password.value = '';
+        camera.fermer();
+        envoiFichier.annulerPreparation();
+        if (confirmation.open) confirmation.close('annuler');
+        fermerConsignes();
+        fermerDetail();
+        apercuFichier.fermer();
+        gestionFichiers.fermer();
+        fichiersImprimante.fermer();
+        requeteHistorique?.abort();
+        requeteFichiers?.abort();
+        reinitialiserRecherche();
+        liste.replaceChildren();
+        dossierActif = 'racine';
+        pageFichiers = 1;
+        casesFichiers = [];
+        destinationsFichiers = [];
+        quitterSelectionFichiers();
+        afficherReglages(resultat.ok ? { compte_associe: false } : null);
+      }
       dernier = null;
       tendances.fermer();
       actualisation.textContent = 'Aucune actualisation Cloud';
@@ -1888,6 +1926,24 @@ export function ouvrirApp({ source, autorise }) {
     void modifier('reconnexion', {}, retour, 'Reconnexion en cours…',
       'Compte reconnecté.', 'Reconnexion refusée ou indisponible.');
   });
+  dissocier.addEventListener('click', () => {
+    if (dissocier.disabled || !visible || !autorise()) return;
+    saisieDissociation.value = '';
+    confirmerDissociation.disabled = true;
+    dissocier.focus({ preventScroll: true });
+    confirmationCompte.showModal();
+  });
+  saisieDissociation.addEventListener('input', () => {
+    confirmerDissociation.disabled = saisieDissociation.value !== 'DISSOCIER';
+  });
+  confirmationCompte.addEventListener('close', () => {
+    const choix = confirmationCompte.returnValue;
+    const saisie = saisieDissociation.value;
+    confirmationCompte.returnValue = saisieDissociation.value = '';
+    if (choix !== 'dissocier' || saisie !== 'DISSOCIER' || !visible || !autorise()) return;
+    void modifier('dissociation', { saisie }, retour, 'Dissociation en cours…',
+      'Compte dissocié.', 'La dissociation n’a pas abouti. Réessayez.');
+  });
   choisir.addEventListener('change', () => {
     if (choisir.value === dernier?.imprimante) return;
     void modifier('imprimante', { id: choisir.value }, retourSelection, 'Sélection en cours…',
@@ -1903,6 +1959,7 @@ export function ouvrirApp({ source, autorise }) {
         camera.fermer();
         envoiFichier.annulerPreparation();
         if (confirmation.open) confirmation.close('annuler');
+        if (confirmationCompte.open) confirmationCompte.close('annuler');
         catalogueFilaments.fermer();
         entretien.fermer();
         fermerConsignes();
@@ -1932,6 +1989,7 @@ export function ouvrirApp({ source, autorise }) {
     removeEventListener('resize', ajusterFile);
     camera.detruire();
     confirmation.remove();
+    confirmationCompte.remove();
     fermerDetail();
     dialogueFiche.remove();
     tendances.fermer();

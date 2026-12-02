@@ -498,6 +498,11 @@ try {
             return route.fulfill({ json: { installee_le: certificats } });
           }
           if (action === 'compte') compte = true;
+          if (action === 'dissociation') {
+            assert.deepEqual(corps, { saisie: 'DISSOCIER' });
+            compte = false;
+            selection = null;
+          }
           if (action === 'imprimante') selection = corps.id;
           return route.fulfill({ json: { ok: true } });
         });
@@ -585,6 +590,33 @@ try {
         assert.deepEqual(ecritures.map(([action]) => action), ['certificats', 'certificats', 'certificats', 'imprimante', 'compte', 'reconnexion']);
         assert.deepEqual(ecritures[3][1], { id });
         assert.deepEqual(ecritures[5][1], {});
+        const boutonDissocier = reglages.getByRole('button', { name: 'Dissocier le compte' });
+        const confirmationCompte = page.getByRole('dialog', { name: 'Dissocier le compte Anycubic' });
+        await activer(boutonDissocier);
+        await confirmationCompte.waitFor();
+        const annulerCompte = confirmationCompte.getByRole('button', { name: 'Annuler' });
+        assert.equal(await annulerCompte.evaluate(n => n === document.activeElement), true);
+        assert.equal(await confirmationCompte.evaluate(n => n.scrollWidth <= n.clientWidth), true);
+        const confirmerCompte = confirmationCompte.getByRole('button', { name: 'Dissocier', exact: true });
+        assert.equal(await confirmerCompte.isDisabled(), true);
+        await page.keyboard.press('Escape');
+        await confirmationCompte.waitFor({ state: 'hidden' });
+        if (width >= 1000) assert.equal(await boutonDissocier.evaluate(n => n === document.activeElement), true);
+        assert.equal(ecritures.length, 6);
+        await activer(boutonDissocier);
+        await confirmationCompte.getByLabel('Saisissez DISSOCIER').fill('DISSOCIER');
+        assert.equal(await confirmerCompte.isEnabled(), true);
+        await activer(confirmerCompte);
+        await reglages.getByText('Compte dissocié.', { exact: true }).waitFor();
+        await boutonDissocier.waitFor({ state: 'hidden' });
+        assert.deepEqual(ecritures.at(-1), ['dissociation', { saisie: 'DISSOCIER' }]);
+        await reglages.getByLabel('Adresse e-mail').fill('scene@example.invalid');
+        await reglages.getByLabel('Mot de passe Anycubic').fill('mot-de-passe-fictif');
+        await activer(reglages.getByRole('button', { name: 'Associer le compte' }));
+        await reglages.getByRole('button', { name: 'Reconnecter le compte' }).waitFor();
+        await choix.selectOption(id);
+        await choix.locator('option:checked').filter({ hasText: 'Kobra S1 · 1' }).waitFor({ state: 'attached' });
+
         const ouvrirCarnet = reglages.getByRole('button', { name: 'Ouvrir le carnet' });
         await activer(ouvrirCarnet);
         const entretien = page.getByRole('dialog', { name: 'Entretien', exact: true });

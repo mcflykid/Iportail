@@ -4,7 +4,7 @@
 from atelier.dossiers import donnees
 from atelier.identifiants_coffre import ConfirmationCompteIndeterminee
 import aiohttp
-import asyncio, base64, contextlib, hashlib, json, logging, math, os, pathlib, re, secrets, time
+import asyncio, base64, contextlib, hashlib, json, logging, math, os, pathlib, re, secrets, stat, time
 from atelier.operational_logging import log_event
 
 UC = "https://uc.makeronline.com"
@@ -71,8 +71,26 @@ class AccountAuth:
         self.login_blocked = False
         self.notice = None
         self.manual_attempt = None
-        with contextlib.suppress(OSError, ValueError):
-            self.state = json.loads(self.path.read_text())
+        self.marqueur = self.path.with_name("compte-dissociation")
+        if self.compte_autorise():
+            with contextlib.suppress(OSError, ValueError):
+                self.state = json.loads(self.path.read_text())
+
+    def phase_dissociation(self):
+        try:
+            fd = os.open(self.marqueur, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            with os.fdopen(fd, "rb") as marqueur:
+                if not stat.S_ISREG(os.fstat(marqueur.fileno()).st_mode):
+                    return b"indisponible"
+                return marqueur.read(17)
+        except FileNotFoundError:
+            return None
+        except OSError:
+            return b"indisponible"
+
+    def compte_autorise(self):
+        phase = self.phase_dissociation()
+        return phase is None or phase == (b"associe-coffre" if self.coffre is not None else b"associe-fichier")
 
     def valid(self, token, margin=300):
         """Teste identité et expiration finie avec une marge en secondes ; ne vérifie pas la signature et refuse un schéma illisible."""
@@ -224,6 +242,8 @@ class AccountAuth:
         self.save(result)
 
     def identifiants_disponibles(self):
+        if not self.compte_autorise():
+            return False
         if self.coffre is not None:
             return self.coffre.contenu is not None
         return self.credentials.is_file()
@@ -413,6 +433,8 @@ class AccountAuth:
 
     def slicer_token(self):
         """Prend la dernière écriture valide entre le dépôt du lecteur isolé et le jeton historique."""
+        if self.phase_dissociation() is not None:
+            return ""
         watched = self.fallback.parent / "slicer-token" / "anycubic-token"
         sources = [
             path for path in (self.fallback, watched) if path.is_file() and path.stat().st_size
