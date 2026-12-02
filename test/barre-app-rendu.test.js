@@ -13,14 +13,14 @@ import { chromiumPourTests } from '../outils/navigateur.mjs';
 
 const chromium = await chromiumPourTests();
 // Météo garde son ciel plein écran sans barre ; Atelier 3D suit sa propre passe (iportail-29).
-const APPS = (process.env.BARRE_APPS?.split(',')) ?? ['horloge', 'calendrier', 'fichiers', 'maison', 'actualites', 'serveur', 'synology', 'freebox', 'xbox', 'playstation', 'appstore'];
+const APPS = (process.env.BARRE_APPS?.split(',')) ?? ['horloge', 'calendrier', 'fichiers', 'maison', 'actualites', 'serveur', 'synology', 'freebox', 'xbox', 'playstation', 'appstore', 'airvpn'];
 
 // Apps dont l’identité vit dans une variable de module : l’accent du socle doit la reprendre (thème clair).
 // Variante à contrôle segmenté (comme iPadOS) : le segmenté occupe le centre à la place du titre ; sur téléphone, la recherche passe dessous.
 const SEGMENTEES = new Set(['calendrier', 'appstore']);
 // Accent attendu par thème (clair, sombre).
 const ACCENTS = { xbox: ['rgb(50, 100, 29)', 'rgb(171, 223, 149)'], freebox: ['rgb(155, 61, 65)', 'rgb(255, 171, 177)'],
-  serveur: ['rgb(67, 91, 104)', 'rgb(171, 208, 224)'] };
+  serveur: ['rgb(67, 91, 104)', 'rgb(171, 208, 224)'], airvpn: ['rgb(22, 103, 168)', 'rgb(140, 203, 247)'] };
 
 test('chaque app porte la barre d’app commune', { skip: !chromium }, async (t) => {
   const dossier = await mkdtemp(join(tmpdir(), 'barre-app-rendu-'));

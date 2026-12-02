@@ -30,3 +30,14 @@ export function drapeau(code) {
     ? String.fromCodePoint(...[...code.toUpperCase()].map(lettre => 0x1f1e6 + lettre.charCodeAt(0) - 65))
     : '';
 }
+
+// Mémoire des débits de la session suivie, le temps que la fenêtre reste ouverte (aucun stockage) :
+// 120 relevés au plus (une heure à 30 s). Un autre appareil ou l’absence de session repart de zéro.
+export const RELEVES_MAX = 120;
+const debitConnu = valeur => Number.isSafeInteger(valeur) && valeur >= 0 ? valeur : null;
+export function memoriserDebits(historique, session, appareil) {
+  if (!session) return { appareil: null, envoi: [], reception: [] };
+  const meme = historique && historique.appareil === appareil;
+  const ajouter = (serie, valeur) => [...(meme ? serie : []), debitConnu(valeur)].slice(-RELEVES_MAX);
+  return { appareil, envoi: ajouter(historique?.envoi, session.debitEnvoi), reception: ajouter(historique?.reception, session.debitReception) };
+}

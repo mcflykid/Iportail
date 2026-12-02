@@ -82,6 +82,22 @@ try {
           await fenetre.getByText('Autres appareils · 5', { exact: true }).waitFor();
           await fenetre.getByText('Ville de test · 🇳🇱 Pays-Bas', { exact: true }).waitFor();
           await fenetre.getByText(/20 Ko\/s · 64 Mo/).waitFor();
+          // Barre d’app commune : titre centré, espace client et actualisation en icônes (#528).
+          const barreApp = fenetre.locator('.airvpn-barre.barre-app');
+          await barreApp.getByRole('heading', { name: 'AirVPN', exact: true }).waitFor();
+          assert.equal(await barreApp.getByRole('link', { name: 'Ouvrir l’espace client AirVPN dans un nouvel onglet', exact: true }).count(), 1);
+          assert.equal(await barreApp.getByRole('button', { name: 'Actualiser AirVPN', exact: true }).count(), 1);
+          assert.equal(await barreApp.locator('.barre-app-titre img').count(), 1, 'logo dans le titre');
+          // États forme + mot (socle), plus de pastille « ● » seule.
+          assert.equal(await fenetre.locator('.viz-etat', { hasText: 'VPN actif' }).locator('.viz-forme').innerText(), '✓');
+          assert.equal(await fenetre.locator('[data-ton]').count(), 0, 'anciennes pastilles');
+          // Visualisations : une mini-courbe par sens de débit, une barre de charge par serveur affiché.
+          await fenetre.getByRole('img', { name: /^Débit reçu : 15 Ko\/s/ }).waitFor();
+          await fenetre.getByRole('img', { name: /^Débit envoyé : 20 Ko\/s/ }).waitFor();
+          assert.equal(await fenetre.getByRole('meter').count(), noms.length);
+          // Toutes les sessions sont visibles, sans menu de choix.
+          assert.equal(await fenetre.getByRole('combobox').count(), 0);
+          for (const nom of noms.slice(1)) await fenetre.getByText('Appareil ' + nom, { exact: true }).waitFor();
           assert.equal(totalAdresses, 0);
           assert.doesNotMatch(await fenetre.innerText(), /203\.0\.113\.42|2001:db8::10|fd00::2/);
           const afficherIp = fenetre.getByRole('button', { name: 'Afficher l’adresse', exact: true });
@@ -93,21 +109,20 @@ try {
           await fenetre.getByText(adresses.vpn6, { exact: true }).waitFor();
           await fenetre.getByText(adresses.sortie6, { exact: true }).waitFor();
           assert.equal(totalAdresses, 2);
-          const lien = fenetre.getByRole('link', { name: /Espace client/ });
+          const lien = fenetre.getByRole('link', { name: /espace client/ });
           assert.equal(await lien.getAttribute('href'), prive + 'client');
           assert.equal(await lien.getAttribute('target'), '_blank');
           const versClient = await contexte.request.get(origine + prive + 'client', { maxRedirects: 0 });
           assert.equal(versClient.status(), 302);
           assert.equal(versClient.headers().location, 'https://airvpn.org/client/');
-          const selection = fenetre.getByRole('combobox', { name: 'Autres sessions actives' });
-          await selection.selectOption('2');
-          await fenetre.getByRole('heading', { name: 'Appareil Exemple E', exact: true }).waitFor();
           await page.waitForFunction(() => {
             const d = document.querySelector('.airvpn-fenetre');
             return getComputedStyle(d).display === 'flex' && d.querySelector('img')?.naturalWidth > 0;
           });
           const dimensions = await fenetre.evaluate(d => ({
-            x: d.scrollWidth - d.clientWidth, y: d.scrollHeight - d.clientHeight,
+            x: d.scrollWidth - d.clientWidth,
+            y: Math.max(d.scrollHeight - d.clientHeight, ...[...d.querySelectorAll('*')].filter(n => getComputedStyle(n).overflowY !== 'visible')
+              .map(n => n.scrollHeight - n.clientHeight)),
             cible: Math.round(d.querySelector('.airvpn-barre a').getBoundingClientRect().height),
           }));
           const format = moteur + ' ' + width + '×' + height + ' ' + theme;
@@ -118,22 +133,26 @@ try {
           await fenetre.getByText(adresses.vpn6, { exact: true }).waitFor({ state: 'detached' });
           if (width === 1133 && theme === 'light') {
             panne = true;
-            await fenetre.getByRole('button', { name: 'Actualiser' }).tap();
+            await fenetre.getByRole('button', { name: 'Actualiser AirVPN' }).tap();
             await fenetre.getByRole('alert').getByText(/données VPN sont indisponibles/).waitFor();
             panne = false;
-            await fenetre.getByRole('button', { name: 'Actualiser' }).tap();
+            // L’erreur propose « Réessayer » au même endroit que le contenu (docs/direction-artistique.md, principe 4).
+            await fenetre.getByRole('button', { name: 'Réessayer', exact: true }).tap();
             await fenetre.getByText('42424', { exact: true }).waitFor();
             assert.ok(total >= 3);
             // Sans appareil épinglé ni session identifiée, le titre ne garde que « Connexion Gluetun ».
             sansAppareil = true;
-            await fenetre.getByRole('button', { name: 'Actualiser' }).tap();
+            await fenetre.getByRole('button', { name: 'Actualiser AirVPN' }).tap();
             await fenetre.getByRole('heading', { name: 'Connexion Gluetun', exact: true }).waitFor();
             await fenetre.getByText('Aucune session identifiée', { exact: true }).waitFor();
             sansAppareil = false;
-            await fenetre.getByRole('button', { name: 'Actualiser' }).tap();
+            await fenetre.getByRole('button', { name: 'Actualiser AirVPN' }).tap();
             await fenetre.getByRole('heading', { name: /Gluetun · Routeur Exemple/i }).waitFor();
           }
-          await fenetre.getByRole('button', { name: 'Fermer AirVPN', exact: true }).press('Escape');
+          // En plein écran, la croix laisse place au geste du portail (comme Synology et Freebox) : Échap ferme partout.
+          const croix = fenetre.getByRole('button', { name: 'Fermer AirVPN', exact: true });
+          assert.equal(await croix.count(), await fenetre.evaluate(d => d.classList.contains('app-plein-ecran')) ? 0 : 1, format + ' : croix');
+          await page.keyboard.press('Escape');
           await fenetre.waitFor({ state: 'hidden' });
           assert.equal(await lanceurPortail.evaluate(n => n === document.activeElement), true, format + ' : retour du focus');
           assert.deepEqual(erreurs, [], format + ' : erreurs console');
