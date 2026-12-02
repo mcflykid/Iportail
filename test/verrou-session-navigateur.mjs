@@ -66,7 +66,8 @@ try {
           assert.equal(initial.verrouillee, false);
           const entetes = { Origin: origine, 'X-CSRF': initial.csrf };
 
-          const avecEditeur = width === 1440 && colorScheme === 'dark';
+          const avecEditeur = width === 1440;
+          const viaPages = colorScheme === 'dark';
           const pagesAccueil = onglet => onglet.locator('#pages > .page[data-page-id]')
             .evaluateAll(pages => pages.map(p => p.dataset.pageId));
           const pagesServeur = async () => (await contexte.request.get(origine + DISPOSITION).then(r => r.json())).pages.map(p => p.id);
@@ -161,19 +162,34 @@ try {
             await autre.locator('#dock [data-systeme="reglages"]').click();
             const reglages = autre.locator('#reglages[open]');
             await reglages.locator('[data-destination="accueil"]').click();
-            await reglages.getByRole('button', { name: /Modifier l’écran d’accueil/ }).click();
-            await expect(autre.locator('#barre [role="status"]')).toHaveText('Modifications reprises.');
-            const pagesReprises = await pagesAccueil(autre);
-            assert.ok(pagesReprises.includes(pageBrouillon), 'la page exacte du brouillon est revenue');
+            let ordreAttendu;
+            if (viaPages) {
+              await reglages.locator('[data-destination="pages"]').click();
+              const cartes = reglages.locator('[data-carte-page]');
+              const ordre = await cartes.evaluateAll(pages => pages.map(p => p.dataset.cartePage));
+              assert.ok(ordre.includes(pageBrouillon));
+              await reglages.getByRole('button', { name: 'Reculer la page 1', exact: true }).click();
+              ordreAttendu = [ordre[1], ordre[0]];
+              assert.deepEqual(await cartes.evaluateAll(pages => pages.slice(0, 2).map(p => p.dataset.cartePage)), ordreAttendu);
+              await reglages.getByRole('button', { name: 'Nouvelle page', exact: true }).click();
+              assert.ok((await pagesAccueil(autre)).includes(pageBrouillon));
+            } else {
+              await reglages.getByRole('button', { name: /Modifier l’écran d’accueil/ }).click();
+              await expect(autre.locator('#barre [role="status"]')).toHaveText('Modifications reprises.');
+              const pagesReprises = await pagesAccueil(autre);
+              assert.ok(pagesReprises.includes(pageBrouillon), 'la page exacte du brouillon est revenue');
+              await ajouterPage(autre);
+              await autre.getByRole('button', { name: 'Annuler la dernière modification' }).click();
+              assert.deepEqual(await pagesAccueil(autre), pagesReprises);
+            }
             assert.deepEqual(await pagesServeur(), pagesAvant, 'aucune page du brouillon n’a été enregistrée');
-            await ajouterPage(autre);
-            await autre.getByRole('button', { name: 'Annuler la dernière modification' }).click();
-            assert.deepEqual(await pagesAccueil(autre), pagesReprises);
             const enregistrement = autre.waitForResponse(r => r.url() === origine + DISPOSITION && r.request().method() === 'PUT');
             await autre.getByRole('button', { name: 'Terminer', exact: true }).click();
             const enregistree = await enregistrement;
             assert.equal(enregistree.status(), 200);
-            assert.ok(enregistree.request().postDataJSON().pages.some(p => p.id === pageBrouillon));
+            const pagesEnvoyees = enregistree.request().postDataJSON().pages.map(p => p.id);
+            assert.ok(pagesEnvoyees.includes(pageBrouillon));
+            if (ordreAttendu) assert.deepEqual(pagesEnvoyees.slice(0, 2), ordreAttendu);
             await expect(accueil(autre)).not.toHaveClass(/(?:^|\s)edition(?:\s|$)/);
 
             // Le serveur a émis ce 423 avant la réouverture, mais le navigateur le reçoit après.

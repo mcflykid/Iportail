@@ -2208,6 +2208,7 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
   });
 
   function contenuPages(rafraichirReglages) {
+    reprendreBrouillon();
     const avis = el('p', { classe: 'pages-avis', role: 'status' });
     const grille = el('div', { classe: 'grille-pages', role: 'group', 'aria-label': 'Ordre des pages' });
     const cartesActives = () => [...grille.querySelectorAll('[data-carte-page]')];
@@ -2393,10 +2394,8 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
         return carte;
       });
       const ajout = el('button', { type: 'button', classe: 'carte-page nouvelle', onclick: () => {
-        if (!enEdition && brouillonDisponible()) demarrerEdition();
-        const pagesEdition = F().pages;
-        const id = nouvelIdentifiant('page', pagesEdition);
-        pagesEdition.push({ id, elements: [] });
+        const id = nouvelIdentifiant('page', pages);
+        pages.push({ id, elements: [] });
         marquer();
         if (dialoguePages.open) {
           redessiner(id);
@@ -2613,23 +2612,31 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
     marquer, redessiner, redessinerDiffere, contenuPages, ajouterConteneur, ajouterAppareilDetecte, ajouterConteneurDetecte: (nom) => ajouterConteneur(nom, serviceDuConteneur(nom)), retirerConteneur, reglerConteneur, widgetDuConteneur, pageDuConteneur, conteneursInfos: () => conteneursInfos, conteneursConnus: () => conteneursConnus, services: SERVICES, formApp: (id, apres) => formApp(id, apres), modifie: changements, enregistrer: sauver,
     modifierAccueil: () => { fenetre.fermer(false, { silencieux: true }); demarrerEdition(); },
     nomAdministrateur, verrouiller: verrouillerSession, ouvrirCentreNotifications,
-    apresFermeture: () => { if (quitte || enEdition) return; quitter(); surFin(enregistree, privees); },
+    apresFermeture: () => {
+      if (quitte || enEdition) return;
+      if (brouillonRepris) conserverBrouillon();
+      quitter();
+      surFin(enregistree, privees);
+    },
   });
+
+  function reprendreBrouillon() {
+    if (!brouillonDisponible()) return;
+    modele = clone(brouillon.modele);
+    projectionPortrait = null;
+    modifie = brouillon.modifie;
+    visibiliteModifiee = Boolean(brouillon.masquees);
+    if (visibiliteModifiee) masquees = new Set(brouillon.masquees);
+    reinitialiserHistorique();
+    brouillonRepris = true;
+    surRepriseBrouillon();
+    msg.textContent = modele.rev === enregistree.rev ? 'Modifications reprises.'
+      : 'La disposition enregistrée a changé depuis ce brouillon.';
+  }
 
   function demarrerEdition(pageId) {
     if (enEdition) return;
-    if (brouillonDisponible()) {
-      modele = clone(brouillon.modele);
-      projectionPortrait = null;
-      modifie = brouillon.modifie;
-      visibiliteModifiee = Boolean(brouillon.masquees);
-      if (visibiliteModifiee) masquees = new Set(brouillon.masquees);
-      reinitialiserHistorique();
-      brouillonRepris = true;
-      surRepriseBrouillon();
-      msg.textContent = modele.rev === enregistree.rev ? 'Modifications reprises.'
-        : 'La disposition enregistrée a changé depuis ce brouillon.';
-    }
+    reprendreBrouillon();
     enEdition = true; document.body.classList.add('edition'); document.body.append(barre, panneau, dialoguePages);
     addEventListener('click', bloquerLiens, true); addEventListener('resize', surRedim);
     const reprise = prendreMaintienAccueil();
@@ -2657,13 +2664,17 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
     void terminer();
   };
   addEventListener('keydown', sortirAuClavier);
-  const quitterPourVerrou = () => {
+  function conserverBrouillon() {
     annulerGlisser?.();
     if (changements()) surVerrou({
       modele: clone(restituerEditionPortrait(modele, projectionPortrait)),
       modifie,
       masquees: visibiliteModifiee ? new Set(masquees) : null,
     });
+  }
+
+  const quitterPourVerrou = () => {
+    conserverBrouillon();
     quitter();
     surFin(enregistree, privees);
   };
