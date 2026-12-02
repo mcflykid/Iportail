@@ -81,17 +81,20 @@ const VARIABLES_ADRESSES = new Set(Object.values(ACCES).flat().filter(champ => c
 const SECRETS_SERVEUR = new Set(['QBITTORRENT_API_KEY', 'DISCORD_WEBHOOK',
   ...VARIABLES_SALONS_DISCORD.filter(nom => !nom.endsWith('_NOM'))]);
 
-export function secretServeurActif(nom, env) {
-  return SECRETS_SERVEUR.has(nom) && Boolean(env[nom] || env[nom + '_FILE']);
+export function nomSecretServeur(nom, env) {
+  if (!SECRETS_SERVEUR.has(nom)) return undefined;
+  if (env[nom] || env[nom + '_FILE']) return nom;
+  const ancien = 'SUPERVISION_WEBHOOK_JOURNAUX_SYNOLOGY';
+  if (nom === 'SUPERVISION_WEBHOOK_SYNOLOGY_LOGS' && (env[ancien] || env[ancien + '_FILE'])) return ancien;
 }
 
 export function creerEnvironnementPrive(env, coffre) {
   if (!coffre) return env;
   return new Proxy(env, { get(cible, cle) {
     if (typeof cle !== 'string') return cible[cle];
-    if (secretServeurActif(cle, cible)) return cible[cle];
+    if (nomSecretServeur(cle, cible)) return cible[cle];
     const valeur = coffre.lire(cle);
-    if (cle === 'QBITTORRENT_URL' && secretServeurActif('QBITTORRENT_API_KEY', cible) && cible.QBITTORRENT_URL && valeur !== undefined &&
+    if (cle === 'QBITTORRENT_URL' && nomSecretServeur('QBITTORRENT_API_KEY', cible) && cible.QBITTORRENT_URL && valeur !== undefined &&
         origineService(cible.QBITTORRENT_URL) !== origineService(valeur)) return undefined;
     if (valeur === undefined) return cible[cle];
     if (VARIABLES_ADRESSES.has(cle) && !origineAutorisee(cible, cle, valeur)) return undefined;

@@ -10,7 +10,7 @@ import { CLE_COMPTE_ADMIN, lireCompteEncode } from './compte-coffre.js';
 import { LIMITE_ARCHIVE_COFFRE, LIMITE_CLAIR_COFFRE } from '../../web/public/coffre-limites.js';
 import { CLE_MATERIEL_ATELIER3D, validerMaterielAtelier3d } from './coffre-materiel-atelier3d.js';
 import { CLE_DISPOSITION } from './disposition-coffre.js';
-import { ACCES, adresseValide, secretServeurActif, VARIABLES_SALONS_DISCORD } from './acces.js';
+import { ACCES, adresseValide, nomSecretServeur, VARIABLES_SALONS_DISCORD } from './acces.js';
 import { adresseRtsp } from './sources/go2rtc-embarque.js';
 import { origineAutorisee, origineService } from './sources/destinations.js';
 import { ACCES_FOURNIS_PAR_SERVEUR, compacterAdressesAiDot, lireAdressesAiDotConfigurees, lireSecretServeur } from './reprendre-acces.js';
@@ -215,7 +215,7 @@ export function creerPortabiliteCoffre(coffre, env, { dossier, compteHistorique 
     return explicite ?? lireSecretServeur(nom, env) ?? stockage(nom);
   };
   const lire = nom => lireCoffre(nom) ?? env[nom];
-  const secretQbittorrentEnConflit = adresse => secretServeurActif('QBITTORRENT_API_KEY', env) && env.QBITTORRENT_URL &&
+  const secretQbittorrentEnConflit = adresse => nomSecretServeur('QBITTORRENT_API_KEY', env) && env.QBITTORRENT_URL &&
     origineService(env.QBITTORRENT_URL) !== origineService(adresse);
   function origines(valeurs, lireAdresse) {
     return Object.fromEntries(SERVICES_LIES.filter(({ secrets }) => secrets.some(nom => Object.hasOwn(valeurs, nom)))
@@ -266,7 +266,7 @@ export function creerPortabiliteCoffre(coffre, env, { dossier, compteHistorique 
         continue;
       }
       const enregistree = stockage(nom);
-      const fourni = secretServeurActif(nom, env);
+      const fourni = nomSecretServeur(nom, env);
       const aiDot = nom === 'AIDOT_ADRESSES';
       const precedente = lireCoffre(nom) ?? (aiDot ? lireAdressesAiDotConfigurees(env) ?? env[nom] : env[nom]);
       const adresses = aiDot ? compacterAdressesAiDot(valeur) : undefined;
@@ -313,7 +313,7 @@ export function creerPortabiliteCoffre(coffre, env, { dossier, compteHistorique 
   }
   return {
     async exporter(phrase, { inclureCompte = false } = {}) {
-      const fournis = Object.keys(env).map(nom => nom.replace(/_FILE$/, '')).filter(nom => secretServeurActif(nom, env));
+      const fournis = [...VARIABLES_TRANSPORTABLES].filter(nom => nomSecretServeur(nom, env));
       const stockes = coffre.noms();
       const replis = VARIABLES_SALONS_DISCORD.filter(nom => stockes.includes(nomRepliSalon(nom)));
       const noms = [...new Set([...stockes, ...fournis, ...replis])].sort().filter(nom => transportable(nom) && coffre.nomValide(nom) &&
@@ -354,8 +354,7 @@ export function creerPortabiliteCoffre(coffre, env, { dossier, compteHistorique 
       if (!autorise()) throw erreur('Session expirée.', 401);
       const entrees = plan.ajouts.filter(nom => nom !== CLE_MATERIEL_ATELIER3D)
         .map(nom => {
-          const repli = secretServeurActif(nom, env) ? nomRepliSalon(nom) : undefined;
-          return [repli ?? nom, nom === CLE_CONNECTEURS ? connecteurs : contenu.valeurs[nom]];
+          return [nomRepliSalon(nom) ?? nom, nom === CLE_CONNECTEURS ? connecteurs : contenu.valeurs[nom]];
         });
       if (plan.ajouts.includes(CLE_MATERIEL_ATELIER3D)) {
         coffre.materielAtelier3d.importer(entrees, contenu.materielAtelier3d);

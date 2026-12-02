@@ -108,7 +108,7 @@ test('les secrets montés suivent leur rotation et le coffre exporte leur valeur
   await importer.importer(archive, phrase, plan.empreinte);
   assert.ok(cible.lire('QBITTORRENT_API_KEY') === nouvelleCle);
   assert.ok(cible.lire('DISCORD_WEBHOOK') === nouveau);
-  assert.ok(cible.lire('SUPERVISION_WEBHOOK_NEXUS') === nouveau);
+  assert.ok(destinationsSupervision({}, cible).nexus.valeur === nouveau);
   const avecMontages = creerCoffre({ dossier: join(dossier, 'cible-montee'), env: {}, variablesAutorisees: VARIABLES_COFFRE });
   avecMontages.ecrire('QBITTORRENT_API_KEY', jeton);
   const importerAvecMontages = creerPortabiliteCoffre(avecMontages, env);
@@ -120,6 +120,8 @@ test('les secrets montés suivent leur rotation et le coffre exporte leur valeur
   const salonMonte = destinationsSupervision(env, avecMontages);
   await writeFile(webhook, ancien);
   assert.ok(await lireSecret(salonMonte.nexus.valeur, salonMonte.nexus.fichier) === ancien);
+  const salonMonteApres = destinationsSupervision(env, cible);
+  assert.ok(await lireSecret(salonMonteApres.nexus.valeur, salonMonteApres.nexus.fichier) === ancien);
   assert.ok(destinationsSupervision({}, avecMontages).nexus.valeur === nouveau);
   const { archive: copieRepliee } = await creerPortabiliteCoffre(avecMontages, { QBITTORRENT_URL_ORIGINES: origine }).exporter(phrase);
   assert.ok((await importer.apercu(copieRepliee, phrase)).identiques.includes('SUPERVISION_WEBHOOK_NEXUS'));
@@ -141,6 +143,29 @@ test('les secrets montés suivent leur rotation et le coffre exporte leur valeur
   coffre.ecrire('QBITTORRENT_URL', autre);
   assert.equal(effectif.QBITTORRENT_URL, undefined);
   await assert.rejects(outil.exporter(phrase), /autre origine/);
+});
+
+test('l’ancien alias de salon Synology participe à l’aperçu et reste actif après import', async t => {
+  const { creerPortabiliteCoffre, VARIABLES_COFFRE } = await portable();
+  const dossier = await mkdtemp(join(tmpdir(), 'iportail-alias-discord-fictif-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  const fichier = join(dossier, 'salon');
+  const adresse = 'https://discord.com/api/webhooks/12345678901234567/' + 'f'.repeat(24);
+  const nom = 'SUPERVISION_WEBHOOK_SYNOLOGY_LOGS';
+  const env = { SUPERVISION_WEBHOOK_JOURNAUX_SYNOLOGY_FILE: fichier };
+  const ouvrir = cote => creerCoffre({ dossier: join(dossier, cote), env: {}, variablesAutorisees: VARIABLES_COFFRE });
+  await writeFile(fichier, adresse, { mode: 0o600 });
+  const { archive } = await creerPortabiliteCoffre(ouvrir('source'), env).exporter(phrase);
+  const cible = ouvrir('cible');
+  const outil = creerPortabiliteCoffre(cible, env);
+  await writeFile(fichier, adresse + 'x');
+  assert.deepEqual((await outil.apercu(archive, phrase)).conflits, [nom]);
+  await writeFile(fichier, adresse);
+  const plan = await outil.apercu(archive, phrase);
+  assert.deepEqual(plan.ajouts, [nom]);
+  await outil.importer(archive, phrase, plan.empreinte);
+  assert.ok(destinationsSupervision(env, cible)['synology-logs'].fichier === fichier);
+  assert.ok(destinationsSupervision({}, cible)['synology-logs'].valeur === adresse);
 });
 
 test('transfère un accès vers un coffre neuf avec une clé locale distincte', async (t) => {
