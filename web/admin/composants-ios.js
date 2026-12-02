@@ -3,9 +3,12 @@ import { estCompact } from '/app/seuils.js';
 
 export function groupe(titre, lignes, pied, { panneau = false } = {}) {
   const description = typeof pied === 'string' && pied ? el('p', { classe: 'ios-pied', texte: pied }) : pied || null;
+  // Une liste faite seulement d’options à coche est annoncée comme un choix unique, nommé par son titre (#538).
+  const options = [lignes].flat().filter(Boolean);
+  const choix = options.length > 0 && options.every((l) => l.getAttribute?.('role') === 'radio');
   return el('section', { classe: 'ios-groupe' + (panneau ? ' bloc' : '') },
     titre ? el('h3', { classe: 'ios-titre-groupe', texte: titre }) : null,
-    el('div', { classe: 'ios-liste' }, lignes), description);
+    el('div', { classe: 'ios-liste', role: choix ? 'radiogroup' : null, 'aria-label': choix && titre ? titre : null }, lignes), description);
 }
 
 export function rangee({
@@ -20,6 +23,8 @@ export function rangee({
     type: onclick || desactive ? 'button' : null, disabled: desactive === true, classe: 'ios-ligne' + (icone ? ' avec-icone' : '') + (rouge ? ' rouge' : '')
       + (accent ? ' accent' : '') + (choisie ? ' choisie' : '') + (classe ? ' ' + classe : ''),
     onclick, 'data-destination': destination, 'aria-current': destination && choisie ? 'page' : null,
+    // Ligne à coche : une option, annoncée « sélectionnée » ou non (la coche dessinée reste décorative), #538.
+    role: typeof coche === 'boolean' ? 'radio' : null, 'aria-checked': typeof coche === 'boolean' ? String(coche) : null,
   }, icone, avant, el('span', { classe: 'ios-texte', ...actionTitre },
     el('span', { classe: 'ios-titre', texte: titre }), sousTitre ? el('span', { classe: 'ios-sous', texte: sousTitre }) : null),
   valeur != null ? el('span', { classe: 'ios-valeur', texte: valeur }) : null, controle,
