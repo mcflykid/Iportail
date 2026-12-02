@@ -276,7 +276,7 @@ export function installerCentreControle({ lireDisposition, surDisposition, ouvri
       const allumees = pieces.filter((p) => p.etat === 'on').length;
       const resume = etatMaison() ?? (pieces.length ? (allumees ? `${allumees} pièce${allumees > 1 ? 's' : ''} allumée${allumees > 1 ? 's' : ''}` : 'Tout est éteint') : 'Aucune lumière');
       const section = el('section', { classe: 'cc-tuile cc-2x2 cc-maison', 'data-tuile': 'maison', 'aria-label': 'Maison, lumières par pièce' },
-        el('button', { type: 'button', classe: 'cc-maison-tete', 'aria-label': `Ouvrir Maison, ${resume.toLowerCase()}`, onclick: ouvrirMaison },
+        el('button', { type: 'button', classe: 'cc-maison-tete', 'data-tete': 'maison', 'aria-label': `Ouvrir Maison, ${resume.toLowerCase()}`, onclick: ouvrirMaison },
           el('strong', {}, icone('maison'), 'Maison'), el('small', { texte: resume })),
         el('div', { classe: 'cc-pieces' }, ...pieces.map((piece) => {
           const plan = planPiece(piece);
@@ -323,6 +323,7 @@ export function installerCentreControle({ lireDisposition, surDisposition, ouvri
       let pointeur = null;
       curseur.addEventListener('pointerdown', (e) => {
         if (pointeur !== null) return;
+        regroupeur.annuler();   // un réglage clavier en attente ne doit pas partir avec la valeur du doigt
         pointeur = e.pointerId; occuper();
         try { curseur.setPointerCapture(e.pointerId); } catch { /* pointeur déjà relâché : la fin arrivera quand même */ }
         valeur = valeurAuDoigt(e.clientY, curseur.getBoundingClientRect()); montrer();
@@ -365,7 +366,7 @@ export function installerCentreControle({ lireDisposition, surDisposition, ouvri
     function cleFocus(element) {
       const tuile = element.closest('[data-tuile]')?.dataset.tuile;
       if (!tuile || !/^[a-z]+$/.test(tuile)) return null;
-      const interne = [['piece', element.dataset.piece], ['scene', element.dataset.scene], ['rond', element.dataset.rond]].find(([, v]) => v);
+      const interne = [['piece', element.dataset.piece], ['scene', element.dataset.scene], ['rond', element.dataset.rond], ['tete', element.dataset.tete]].find(([, v]) => v);
       return `[data-tuile="${tuile}"]` + (interne ? ` [data-${interne[0]}="${CSS.escape(interne[1])}"]` : '');
     }
 
