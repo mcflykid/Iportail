@@ -435,7 +435,7 @@ export function ouvrirApp({ source, autorise }) {
     infosBandeau, commandes);
   const boutonCamera = el('button', { type: 'button', texte: 'Afficher la caméra',
     hidden: true, 'aria-haspopup': 'dialog' });
-  const camera = creerVisionneuseCamera({
+  const camera = creerVisionneuseCamera({ integree: true,
     autorise: imprimante => visible && !suivi.hidden && autorise() && dernier?.imprimante === imprimante &&
       dernier.camera_disponible === true,
     surCommande: () => void chargerJournal(),
@@ -443,7 +443,7 @@ export function ouvrirApp({ source, autorise }) {
   boutonCamera.addEventListener('click', () => camera.ouvrir(dernier?.imprimante, boutonCamera));
   const consigneCamera = el('p', { texte: 'Caméra indisponible pour cette imprimante.' });
   const tuileCamera = el('section', { classe: 'atelier3d-tuile-camera', 'aria-label': 'Caméra' },
-    consigneCamera, boutonCamera);
+    consigneCamera, boutonCamera, camera.zone);
   const boutonSechage = el('button', { type: 'button', 'aria-haspopup': 'dialog', hidden: true });
   const boutonRelais = el('button', { type: 'button', 'aria-haspopup': 'dialog', hidden: true });
   const retourSechage = el('p', { role: 'status', hidden: true });

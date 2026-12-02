@@ -5,10 +5,11 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { creerApplication } from './serveur-fixture.mjs';
+import { exigerNavigateur } from '../outils/navigateur.mjs';
+// Sans navigateur, la recette échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77).
+const { playwright: PLAYWRIGHT } = await exigerNavigateur('Région de l’Horloge', { playwright: true });
 
-const module = process.env.PLAYWRIGHT_MODULE;
-if (!module) throw new Error('Indiquer le module @playwright/test existant dans PLAYWRIGHT_MODULE.');
-const { expect, webkit } = await import(module);
+const { expect, webkit } = PLAYWRIGHT;
 const dossier = await mkdtemp(join(tmpdir(), 'iportail-horloge-region-'));
 const d = JSON.parse(await readFile(new URL('../data/disposition.defaut.json', import.meta.url)));
 d.reglages.apparence = 'automatique';

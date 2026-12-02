@@ -1,12 +1,13 @@
 // Recette autonome sans serveur local. CHROMIUM_BIN désigne un Chromium déjà installé.
-// Sans navigateur désigné, cette recette ne fait rien (elle ne bloque pas `npm test`).
-if (!process.env.CHROMIUM_BIN) process.exit(0);
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { creerBoutique } from '../server/prive/boutique.js';
+import { exigerNavigateur, argumentsChromium } from '../outils/navigateur.mjs';
+// Sans navigateur, la recette échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77).
+const { chromium: CHROMIUM } = await exigerNavigateur('Freebox', { chromium: true });
 
 const dossier = await mkdtemp(fileURLToPath(new URL('./.freebox-rendu-', import.meta.url)));
 const url = (chemin) => new URL('../' + chemin, import.meta.url).href;
@@ -93,9 +94,9 @@ for (const theme of ['clair', 'sombre']) {
 }
 document.querySelector('#resultat').textContent = erreurs.length ? JSON.stringify(erreurs) : 'OK';
 `);
-  const chromium = process.env.CHROMIUM_BIN || 'chromium';
+  const chromium = CHROMIUM;
   const rendu = execFileSync(chromium, [
-    '--headless', '--single-process', '--no-sandbox', '--disable-breakpad', '--disable-crash-reporter', '--disable-gpu',
+    '--headless', ...argumentsChromium(), '--no-sandbox', '--disable-breakpad', '--disable-crash-reporter', '--disable-gpu',
     '--allow-file-access-from-files', '--disable-background-networking', '--window-size=1100,900',
     '--user-data-dir=' + join(dossier, 'profil'), '--virtual-time-budget=1500', '--dump-dom', pathToFileURL(page).href,
   ], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 20_000 });

@@ -3,8 +3,11 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { creerApplication } from './serveur-fixture.mjs';
+import { exigerNavigateur } from '../outils/navigateur.mjs';
+// Sans navigateur, la recette échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77).
+const { playwright: PLAYWRIGHT } = await exigerNavigateur('Lumières de Maison', { playwright: true });
 
-const { chromium, webkit } = await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright');
+const { chromium, webkit } = PLAYWRIGHT;
 const [captures] = process.argv.slice(2);
 const dossier = await mkdtemp(join(tmpdir(), 'maison-lumieres-rendu-'));
 const app = creerApplication({ dossierDonnees: dossier, role: 'prive',

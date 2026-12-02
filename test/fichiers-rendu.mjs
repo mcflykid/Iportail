@@ -304,3 +304,4 @@ addEventListener('message', (e) => {
 });
 </script></html>`);
 console.log(new URL('index.html', dossier).href);
+console.log('Page générée pour une vérification manuelle dans Safari : rien n’a été vérifié automatiquement.');

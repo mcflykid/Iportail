@@ -7,11 +7,12 @@ import { tmpdir } from 'node:os';
 import { setTimeout as pause } from 'node:timers/promises';
 import { creerApplication } from './serveur-fixture.mjs';
 import { presenterVitrine } from '../server/vitrine.js';
-import { trouverChromium, ouvrirChromium } from '../outils/banc/chromium.mjs';
+import { ouvrirChromium } from '../outils/banc/chromium.mjs';
+import { chromiumPourTests } from '../outils/navigateur.mjs';
 
 const tailles = [[1920,1080],[1280,800],[1024,768],[1080,1920],[768,1024],[699,1777],[430,932],
   [1600,600],[1000,900],[900,1000],[759,1024],[760,1024],[899,1000],[900,800],[1399,900],[1400,900]];
-const chrome = await trouverChromium();
+const chrome = await chromiumPourTests();
 test('Disques, pastilles et recherche alphabétique dans les deux thèmes', { skip: !chrome }, async () => {
   const dossier = await mkdtemp(join(tmpdir(), 'portail-ecran-'));
   const app = creerApplication({ dossierDonnees: dossier, env: { AUTH_DESACTIVEE: '1' }, role: 'prive', annoncesLan: {lire:()=>['imprimante'], arreter(){}}, journal() {} });

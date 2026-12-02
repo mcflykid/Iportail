@@ -4,9 +4,11 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { trouverChromium } from '../../../outils/banc/chromium.mjs';
+import { exigerNavigateur } from '../../../outils/navigateur.mjs';
+// Sans navigateur, la recette échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77).
+const { playwright: PLAYWRIGHT } = await exigerNavigateur('Accueil Synology', { playwright: true });
 
-if (!process.env.PLAYWRIGHT_MODULE) { console.log('Recette accueil ignorée : PLAYWRIGHT_MODULE requis.'); process.exit(0); }
-const { chromium, webkit } = await import(process.env.PLAYWRIGHT_MODULE);
+const { chromium, webkit } = PLAYWRIGHT;
 const racine = new URL('../../../', import.meta.url);
 const fichier = (chemin) => readFile(new URL(chemin, racine));
 const donnees = { demo: true, nom: 'NAS fictif', mesures: [{ libelle: 'RAID', valeur: 'Normal' }], sections: [], volumes: [], disques: [], disquesDisponibles: true };

@@ -3,8 +3,12 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
+import { exigerNavigateur } from '../outils/navigateur.mjs';
+// Sans navigateur, la recette échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77).
+const { playwright: PLAYWRIGHT } = await exigerNavigateur('Icônes des services', { playwright: true });
+
 // Lancer depuis la racine du dépôt avec PLAYWRIGHT_MODULE si Playwright est installé hors du dépôt.
-const { chromium, webkit } = await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright');
+const { chromium, webkit } = PLAYWRIGHT;
 
 const root = process.cwd();
 const travail = await mkdtemp(join(tmpdir(), 'iportail-recette-icones-'));

@@ -9,12 +9,11 @@ import { join } from 'node:path';
 import { creerApplication } from './serveur-fixture.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { creerCentreNotifications } from '../server/supervision/centre-notifications.js';
+import { exigerNavigateur, argumentsChromium } from '../outils/navigateur.mjs';
+// Sans navigateur, la recette échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77).
+const { playwright: PLAYWRIGHT } = await exigerNavigateur('Centre de notifications', { playwright: true });
 
-// Recette manuelle avec un navigateur et Playwright déjà installés hors du dépôt.
-if (!process.env.CHROMIUM_BIN && !process.env.PLAYWRIGHT_MODULE) process.exit(0);
-
-if (!process.env.PLAYWRIGHT_MODULE) throw new Error('Indiquer le module Playwright existant dans PLAYWRIGHT_MODULE.');
-const { chromium } = await import(process.env.PLAYWRIGHT_MODULE);
+const { chromium } = PLAYWRIGHT;
 const dossier = await mkdtemp(join(tmpdir(), 'nexus-129-donnees-'));
 const images = await mkdtemp(join(tmpdir(), 'nexus-129-captures-'));
 const utilisateur = 'recette-widgets';
@@ -99,7 +98,7 @@ try {
     [430, 932, 'light'], [430, 932, 'dark'],
   ]) {
     const nom = width + 'x' + height + '-' + colorScheme;
-    const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN, args: ['--single-process', '--no-zygote'] });
+    const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN, args: argumentsChromium() });
     try {
       const contexte = await navigateur.newContext({ viewport: { width, height }, colorScheme, hasTouch: width === 430 });
       const page = await contexte.newPage();

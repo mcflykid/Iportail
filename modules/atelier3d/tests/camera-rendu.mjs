@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import { cp, mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { inflateSync } from 'node:zlib';
 import { creerApplication } from '../../../test/serveur-fixture.mjs';
+import { exigerNavigateur } from '../../../outils/navigateur.mjs';
+// Sans navigateur, la recette échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77).
+const { playwright: PLAYWRIGHT } = await exigerNavigateur('Caméra de l’Atelier', { playwright: true });
 
 // Part des pixels clairs d'une capture PNG (RGBA ou RGB 8 bits, sans entrelacement) : détecte un fond blanc (#510).
 function partPixelsClairs(png) {
@@ -36,8 +38,7 @@ function partPixelsClairs(png) {
   return clairs / (largeur * hauteur);
 }
 
-const { chromium, webkit } = await import(process.env.PLAYWRIGHT_MODULE
-  ? pathToFileURL(process.env.PLAYWRIGHT_MODULE) : 'playwright');
+const { chromium, webkit } = PLAYWRIGHT;
 const maison = process.argv.includes('--maison');
 const desactive = process.argv.includes('--sans-atelier');
 const omis = process.argv.includes('--atelier-omis');
@@ -284,7 +285,9 @@ try {
         assert.equal(await page.locator('iframe').count(), 0);
         if (maison && tactile) await ouvrir.tap();
         else await ouvrir.click();
-        const boite = page.getByRole('dialog', { name: 'Caméra de la Kobra S1' });
+        // Dans Maison, la caméra s’ouvre en fenêtre ; dans le résumé de l’Atelier, dans sa tuile (même lecteur, mêmes protections).
+        const boite = maison ? page.getByRole('dialog', { name: 'Caméra de la Kobra S1' })
+          : page.locator('.atelier3d-tuile-camera').getByRole('group', { name: 'Caméra de la Kobra S1' });
         await boite.getByText('Caméra en direct', { exact: true }).waitFor();
         await boite.frameLocator('iframe').locator('video:not([hidden])').waitFor();
         assert.equal(await boite.evaluate(n => n.scrollWidth <= n.clientWidth), true);

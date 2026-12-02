@@ -1,5 +1,3 @@
-// Sans navigateur désigné, cette recette ne fait rien (elle ne bloque pas `npm test`).
-if (!process.env.CHROMIUM_BIN) process.exit(0);
 // Chromium via DevTools, avec réponses locales et données fictives, sans ouvrir de port.
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -9,9 +7,11 @@ import { setTimeout as pause } from 'node:timers/promises';
 import { avecChromium } from './chromium-94.mjs';
 import { projectionPublique, valider } from '../server/disposition.js';
 import brut from './exemples/catalogue.json' with { type: 'json' };
+import { exigerNavigateur } from '../outils/navigateur.mjs';
+// Sans navigateur, la recette échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77).
+const { chromium: CHROMIUM } = await exigerNavigateur('Atelier 96', { chromium: true });
 
-const executable = process.env.CHROMIUM_BIN;
-if (!executable) throw new Error('Définir CHROMIUM_BIN vers un Chromium headless déjà installé.');
+const executable = CHROMIUM;
 const racine = new URL('../', import.meta.url);
 const travail = await mkdtemp(fileURLToPath(new URL('test/.atelier-96-', racine)));
 const captures = new URL('docs/captures-96/', racine);

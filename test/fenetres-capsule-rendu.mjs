@@ -6,7 +6,11 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { creerApplication } from './serveur-fixture.mjs';
-const pw = (await import(process.env.PLAYWRIGHT_MODULE || 'playwright')).default ?? await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
+import { exigerNavigateur } from '../outils/navigateur.mjs';
+// Sans navigateur, la recette échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77).
+const { playwright: PLAYWRIGHT } = await exigerNavigateur('Capsule des fenêtres', { playwright: true });
+
+const pw = PLAYWRIGHT;
 const donnees = await mkdtemp(join(tmpdir(), 'iportail-capsule-'));
 const masques = [];
 const app = creerApplication({ dossierDonnees: donnees, role: 'prive', env: { SUPERVISION_ACTIVE: '0' }, journal() {} });

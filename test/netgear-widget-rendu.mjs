@@ -5,11 +5,12 @@ import { mkdtemp } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { creerApplication } from './serveur-fixture.mjs';
+import { exigerNavigateur } from '../outils/navigateur.mjs';
+// Sans navigateur, la recette échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77).
+const { chromium: CHROMIUM, playwright: PLAYWRIGHT } = await exigerNavigateur('Widget Netgear', { chromium: true, playwright: true });
 
-const { PLAYWRIGHT_MODULE, CHROMIUM_BIN } = process.env;
-assert.ok(PLAYWRIGHT_MODULE, 'Indiquer PLAYWRIGHT_MODULE vers Playwright installé hors du dépôt.');
-assert.ok(CHROMIUM_BIN, 'Indiquer CHROMIUM_BIN vers un Chromium installé.');
-const { chromium } = await import(PLAYWRIGHT_MODULE);
+const { chromium } = PLAYWRIGHT;
+const CHROMIUM_BIN = CHROMIUM;
 const donnees = await mkdtemp(join(tmpdir(), 'iportail-netgear-rendu-'));
 const application = creerApplication({ role: 'tout', dossierDonnees: donnees, env: { DEV: '1', EXIGER_2FA: '0' }, journal() {} });
 await new Promise((resolve) => application.admin.listen(0, '127.0.0.1', resolve));

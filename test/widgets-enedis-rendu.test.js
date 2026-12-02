@@ -4,10 +4,11 @@ import { readFile, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join, extname, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import test from 'node:test';
-import { trouverChromium, ouvrirChromium } from '../outils/banc/chromium.mjs';
+import { ouvrirChromium } from '../outils/banc/chromium.mjs';
 import { contraste } from '../outils/banc/mesure-atelier.mjs';
+import { chromiumPourTests } from '../outils/navigateur.mjs';
 
-const chrome = await trouverChromium();
+const chrome = await chromiumPourTests();
 const racine = resolve(new URL('..', import.meta.url).pathname);
 const fichier = (url) => url.startsWith('/app/') ? join(racine, 'web/public', url.slice(5))
   : url.startsWith('/assets/') ? join(racine, url.slice(1)) : null;
