@@ -156,6 +156,7 @@ class Suivi:
         self.lecture_tendances = False
         self.compte = Compte(coffre=coffre_compte)
         self.lock = asyncio.Lock()
+        self.generation_session = 0
         self.client = None
         self.jeton = None
         self.cible = None
@@ -573,9 +574,11 @@ class Suivi:
         if self.apercu_en_cours:
             return None
         self.apercu_en_cours = True
+        generation, client = self.generation_session, self.client
         try:
             image = await telecharger_apercu(url)
-            if url != self.url_pour_apercu(reference):
+            if (generation != self.generation_session or client is not self.client
+                    or url != self.url_pour_apercu(reference)):
                 return None
             self.cache_apercu = (cle, time.monotonic() + 120, image)
             return image
@@ -1896,13 +1899,19 @@ class Suivi:
             return resultat
 
     async def reinitialiser_session(self):
+        self.generation_session += 1
         if self.camera:
             await self.camera.fermer_courante()
         await self.arreter_mqtt()
         await self.archiver_temperatures()
         self.client = self.jeton = self.cible = self.selection = None
         self.envois_cloud.clear()
+        self.bibliotheque_cloud = None
         self.gestion_fichiers.tickets.clear()
+        self.derniers_lancements.clear()
+        self.derniers_reglages_ace.clear()
+        self.operations_filament.clear()
+        self.derniere_modification_cloud = self.derniere_suppression_imprimante = float("-inf")
         self.cle_reglage_ace = secrets.token_bytes(32)
         self.cle_consigne = secrets.token_bytes(32)
         self.dernieres_consignes.clear()

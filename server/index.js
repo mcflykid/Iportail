@@ -148,6 +148,15 @@ export function creerApplication(opts = {}) {
   }
   for (const [id, meta] of versionsDistribuees) manifestes.set(id, meta);
   const envSources = coffre ? creerEnvironnementPrive(env, coffre) : env;
+  let modeCompteAtelier3d;
+  if (coffre) {
+    try {
+      const { etatDissociation } = charger('./stockage/dissociation-atelier3d.js');
+      modeCompteAtelier3d = etatDissociation(dossierDonnees);
+    } catch { modeCompteAtelier3d = 'invalide'; }
+  }
+  const compteDansCoffre = coffre && (modeCompteAtelier3d === 'associe-coffre' ||
+    (!['associe-fichier', 'invalide'].includes(modeCompteAtelier3d) && !existsSync(chemins.atelierCompte)));
   const contexteModules = { racine: racineModules, env, dossierDonnees, journal, versionWeb, versionPortail: paquet.version,
     lireAdresseFreebox: () => envSources.FREEBOX_URL,
     lireAdresseGluetun: () => envSources.GLUETUN_URL,
@@ -166,8 +175,9 @@ export function creerApplication(opts = {}) {
       reprendre: (source) => supervision.reprendre(source),
     },
     coffreAtelier3d: coffre?.materielAtelier3d,
-    coffreCompteAtelier3d: coffre && !existsSync(chemins.atelierCompte) ? coffre.compteAtelier3d : null,
-    coffreFilaments: coffre?.fichesFilament };
+    coffreCompteAtelier3d: compteDansCoffre ? coffre?.compteAtelier3d : null,
+    coffreFilaments: coffre?.fichesFilament,
+    effacerCompteCoffreAtelier3d: coffre?.compteAtelier3d.effacer };
   const modules = creerModules({ ...contexteModules, manifestes, publicSeulement: role === 'public',
     desactives: new Set(etatCatalogue.desactives) });
   const catalogueApps = role === 'public' ? null : creerCatalogueApps({ dossierDonnees, racineModules, racineDistribution, env, journal,

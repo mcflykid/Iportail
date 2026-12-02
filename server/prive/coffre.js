@@ -300,6 +300,11 @@ export function creerCoffre({ dossier, env = process.env, journal = () => {}, va
       ecrire: texte => ecrireLot([[CLE_JOURNAL_CONNEXIONS, texte]], { interne: true }),
     }),
     compteAtelier3d: Object.freeze({
+      effacer() {
+        ecrireLot([[CLE_COMPTE_ATELIER3D, '']]);
+        synchroniserDossier(fichier);
+        if (lireValeurs().has(CLE_COMPTE_ATELIER3D)) throw new Error('Le compte Anycubic est encore présent.');
+      },
       lire: () => valeurs.get(CLE_COMPTE_ATELIER3D),
       ecrire(valeur) {
         ecrireLot([[CLE_COMPTE_ATELIER3D, valeur]]);

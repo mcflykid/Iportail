@@ -49,6 +49,7 @@ function refuser(code) {
 
 export class ControleCommandes {
   #tickets = new Map();
+  #generation = 0;
   #enCours = new Set();
   #derniersEnvois = new Map();
   #prevolEnCours = false;
@@ -59,6 +60,12 @@ export class ControleCommandes {
     this.lireEtat = lireEtat;
     this.noter = noter;
     this.transmettre = transmettre;
+  }
+
+  invalider() {
+    this.#generation++;
+    this.#tickets.clear();
+    this.#derniersEnvois.clear();
   }
 
   verifierAcces(session) {
@@ -87,6 +94,7 @@ export class ControleCommandes {
 
   async preparer(action, session, reference) {
     this.verifierAcces(session);
+    const generation = this.#generation;
     const reglageAce = ACTIONS_REGLAGE_ACE.has(action);
     const filament = ACTIONS_FILAMENT.has(action);
     const chauffe = ACTIONS_CONSIGNE.has(action);
@@ -119,6 +127,7 @@ export class ControleCommandes {
     } else {
       etat = await this.etatPour(action);
     }
+    if (generation !== this.#generation) refuser('confirmation_invalide');
     const { imprimante, tache, preuve, fichier, bobines, modele, temperature, duree, emplacement, matiere, couleurs } = etat;
     const creeA = this.horloge();
     this.nettoyer(creeA);
@@ -140,6 +149,7 @@ export class ControleCommandes {
     if (!choix || choix.session !== session) refuser('confirmation_invalide');
     this.#tickets.delete(cle);
 
+    const generation = this.#generation;
     const { action, imprimante, tache } = choix;
     if (saisie !== SAISIES.get(action)) refuser('confirmation_invalide');
     if (this.#enCours.has(imprimante)) refuser('commande_en_cours');
@@ -150,6 +160,7 @@ export class ControleCommandes {
         const etat = await this.etatPour(action);
         if (etat.imprimante !== imprimante || etat.tache !== tache) refuser('tache_modifiee');
       }
+      if (generation !== this.#generation) refuser('confirmation_invalide');
       const evenement = { id: randomUUID(), action, date: this.horloge() };
       await this.noter({ ...evenement, resultat: 'en_cours' }).catch(() => refuser('journal_indisponible'));
       const terminer = resultat => this.noter({ ...evenement, resultat }).then(() => resultat, () => 'incertaine');
@@ -163,7 +174,7 @@ export class ControleCommandes {
         if (relu?.etat !== 'valide' || relu.preuve !== choix.preuve ||
             relu.imprimante !== imprimante || relu.tache !== tache) return await terminer('rejetee');
       }
-      if (this.horloge() >= expireA) return await terminer('rejetee');
+      if (generation !== this.#generation || this.horloge() >= expireA) return await terminer('rejetee');
       this.#derniersEnvois.set(imprimante, this.horloge());
       let resultat = 'incertaine';
       let retraitIncomplet = false;
