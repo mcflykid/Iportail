@@ -47,6 +47,8 @@ docker compose ps
 
 Le [guide d’installation](docs/installation.md) indique les adresses de boucle locale, le diagnostic de démarrage, la création du compte et la conservation du volume. Pour une administration accessible depuis un autre appareil, suivez les sections [séparation des rôles et HTTPS](docs/installation.md#accès-distant-et-séparation-des-rôles) et [profil Caddy](docs/installation.md#profil-https-avec-caddy).
 
+La préparation des canaux Compose stable et développement est suivie dans [#617](https://github.com/mcflykid/Iportail/issues/617). Les commandes ci-dessus décrivent l’installation locale actuelle.
+
 ## Guides
 
 | Besoin | Documentation |
@@ -55,7 +57,7 @@ Le [guide d’installation](docs/installation.md) indique les adresses de boucle
 | Administrer le portail | [Installation et compte](docs/installation.md), [Journal des visites et protection des données](docs/journal-connexions.md) |
 | Sauvegarder ou changer de version | [Sauvegarde et restauration](docs/sauvegarde-volume.md), [migration du volume](docs/migration-volume.md) |
 | Relier des services et des appareils | [Variables et intégrations](docs/variables-environnement.md), [Freebox](modules/freebox/README.md), [Synology](modules/synology/README.md), [Atelier 3D](modules/atelier3d/README.md) |
-| Contribuer et reprendre un chantier | [Règles du dépôt](AGENTS.md), [guide de travail et de reprise](docs/travail-et-reprise.md) |
+| Contribuer et reprendre un chantier | [Règles du dépôt](AGENTS.md), [guide de travail et de reprise](docs/travail-et-reprise.md), [gouvernance des versions](docs/travail-et-reprise.md#gouvernance-du-projet) |
 
 ## Vérifier le projet
 
