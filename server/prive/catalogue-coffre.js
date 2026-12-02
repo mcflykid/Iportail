@@ -1,5 +1,5 @@
 import { cheminsDonnees } from '../chemins-donnees.js';
-import { reprendreFichierDansCoffre, synchroniserDossier } from '../stockage/reprise-coffre.js';
+import { lireSourcePrivee, reprendreFichierDansCoffre, synchroniserDossier } from '../stockage/reprise-coffre.js';
 
 export const CLE_CATALOGUE = 'CATALOGUE_CHOIX_APPS';
 export const MIGRATION_HP = 'hp-optionnel';
@@ -34,6 +34,15 @@ export const CATALOGUE_COFFRE = Object.freeze({
       !etat.installes?.length && !etat.desactives?.length && (etat.migrations ?? []).every(id => id === MIGRATION_HP));
   },
 });
+
+export function catalogueHistoriqueEnConflit(dossier, fichier, valeur) {
+  let contenu;
+  try {
+    contenu = lireSourcePrivee(dossier, fichier, LIMITE_CATALOGUE);
+    return Boolean(contenu && contenu.toString('base64') !== valeur);
+  } catch { return true; }
+  finally { contenu?.fill(0); }
+}
 
 export function migrerCatalogueApps(dossier, ouvrirCoffre) {
   const { catalogueModules: fichier, coffre: fichierCoffre } = cheminsDonnees(dossier);

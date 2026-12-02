@@ -1,3 +1,8 @@
+import { lstatSync, realpathSync } from 'node:fs';
+import { relative, resolve, sep } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { pathToFileURL } from 'node:url';
+
 export const CLE_ABONNEMENTS = 'ACTUALITES_ABONNEMENTS';
 export const LIMITE_ABONNEMENTS = 512 * 1024;
 const LIMITE_ENCODEE = Math.ceil(LIMITE_ABONNEMENTS / 3) * 4;
@@ -42,3 +47,53 @@ export function lireAbonnements(valeur) {
 }
 
 export const ABONNEMENTS_COFFRE = Object.freeze({ limite: LIMITE_ENCODEE, valider: lireAbonnements });
+
+export const encoderAbonnements = etat => Buffer.from(JSON.stringify(etat)).toString('base64');
+
+export function releverAbonnements(db, vues, lireAdresse) {
+  const flux = db.prepare(`SELECT id, url, titre, categorie, visible, suspendu, position
+    FROM flux WHERE supprime IS NULL ORDER BY id LIMIT 101`).all();
+  if (lireAdresse) for (const f of flux) f.url = lireAdresse(f.url);
+  const categories = db.prepare(`SELECT nom, masquee FROM categories
+    WHERE nom IN (SELECT categorie FROM flux WHERE supprime IS NULL) ORDER BY nom LIMIT 101`).all();
+  return { v: 1, flux, categories, vues };
+}
+
+function ouvrirBaseHistorique(chemin, wal) {
+  const options = { readOnly: true };
+  if (!wal) {
+    // Sans journal à lire, éviter que SQLite crée des fichiers auxiliaires à l’aperçu.
+    const uri = pathToFileURL(chemin);
+    uri.searchParams.set('immutable', '1');
+    try { return new DatabaseSync(uri, options); }
+    catch (e) {
+      // Node 22.13 accepte le chemin en chaîne de caractères.
+      if (e.code !== 'ERR_INVALID_ARG_TYPE') throw e;
+    }
+  }
+  return new DatabaseSync(chemin, options);
+}
+
+export function abonnementsHistoriquesEnConflit(dossier, fichier, valeur) {
+  const lireStat = chemin => lstatSync(chemin, { throwIfNoEntry: false });
+  try {
+    const base = lireStat(fichier);
+    if (!base) return false;
+    const local = relative(dossier, fichier);
+    const chemin = realpathSync(fichier);
+    if (!local || local.split(sep).includes('..') || chemin !== resolve(realpathSync(dossier), local)) return true;
+    const wal = lireStat(fichier + '-wal'), shm = lireStat(fichier + '-shm');
+    if (Boolean(wal) !== Boolean(shm) || lireStat(fichier + '-journal') ||
+        [base, wal, shm].some(f => f && (!f.isFile() || f.nlink !== 1 || f.dev !== base.dev || (f.mode & 0o022)))) return true;
+    const db = ouvrirBaseHistorique(chemin, wal);
+    try {
+      db.exec('PRAGMA trusted_schema = OFF; BEGIN');
+      const migree = db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'configuration_coffre'").get() &&
+        db.prepare('SELECT 1 FROM configuration_coffre WHERE id = 1').get();
+      if (migree) return false;
+      const ancien = releverAbonnements(db, db.prepare('SELECT * FROM vues ORDER BY rowid LIMIT 21').all());
+      const utilise = ancien.flux.length || ancien.categories.length || ancien.vues.length;
+      return Boolean(utilise && encoderAbonnements(ancien) !== valeur);
+    } finally { db.close(); }
+  } catch { return true; }
+}

@@ -175,6 +175,7 @@ export function creerApplication(opts = {}) {
     },
     coffreAtelier3d: coffre?.materielAtelier3d,
     coffreCompteAtelier3d: compteDansCoffre ? coffre?.compteAtelier3d : null,
+    coffreFilaments: coffre?.fichesFilament,
     effacerCompteCoffreAtelier3d: coffre?.compteAtelier3d.effacer };
   const modules = creerModules({ ...contexteModules, manifestes, publicSeulement: role === 'public',
     desactives: new Set(etatCatalogue.desactives) });
@@ -189,7 +190,7 @@ export function creerApplication(opts = {}) {
   const sansAppStore = (d, session) => session ? d : { ...d, dock: d.dock.filter((id) => id !== 'appstore') };
   const stockage = creerStockage({
     dossierDonnees, fichierDefaut: opts.fichierDefaut ?? join(RACINE, 'data', 'disposition.defaut.json'),
-    lectureSeule: role === 'public', manifestes, appStoreActif: () => modules.get('appstore')?.portee === 'privee',
+    lectureSeule: role === 'public', manifestes, coffre, appStoreActif: () => modules.get('appstore')?.portee === 'privee',
   });
   // Le conteneur public n'a ni mot de passe ni session : l'authentification n'y existe pas.
   const notifieur = role === 'public' ? null : (opts.notifieur || creerNotifieur({ env, journal }));
@@ -255,7 +256,9 @@ export function creerApplication(opts = {}) {
   const vigilance = role === 'public' ? null : creerVigilance({ cle: env.METEO_FRANCE_VIGILANCE_API_KEY, jeton: env.METEO_FRANCE_VIGILANCE_TOKEN,
     departement: env.VIGILANCE_DEPARTEMENT, zone: env.VIGILANCE_ZONE, nuts: env.VIGILANCE_NUTS,
     appeler: opts.appelerHttp || fetch, horloge: opts.horlogeSupervision, journal });
-  const lireMentions = creerMentions(dossierDonnees, { journalActif: Boolean(auth) });
+  const lireMentions = creerMentions(dossierDonnees, { journalActif: Boolean(auth), journal,
+    coffre: opts.reprendreMentions === false ? null : coffre,
+  });
   const licencePolices = readFileSync(join(RACINE, 'assets', 'polices', 'LICENSE'), 'utf8');
   const medias = opts.medias || creerMedias({ env, journal });
   // Données privées : instanciées seulement hors du rôle public (le public n'a ni clés ni accès aux services).
@@ -306,7 +309,7 @@ export function creerApplication(opts = {}) {
   });
   const boutique = coffre ? creerBoutique({ dossier: dossierDonnees, coffre, acces, privees, journal,
     iconeLocale: (nom) => iconesPortail.get(String(nom).toLowerCase()) ?? '/assets/icons/portail.png',
-    transport: opts.transportBoutique }) : null;
+    transport: opts.transportBoutique, reprendre: opts.reprendreConnecteurs }) : null;
   // Calendrier préchauffé (26/11/2026) : le mois en cours (fenêtre identique à celle du Calendrier : du 1er − 7 j au 1er du
   // mois suivant + 7 j) est lu au démarrage puis toutes les 3 h, pour que même la première ouverture soit immédiate.
   if (privees && !opts.sourcesPrivees && env.DEV !== '1') {
@@ -1974,12 +1977,13 @@ export function creerApplication(opts = {}) {
 // Démarrage direct : `node server/index.js`
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const env = process.env;
+  let repriseMentionsTentee = false;
   const role = env.ROLE || 'tout';
   const volume = dossierDonneesConfigure(env);
   verifierRangementDemarrage(env, role, volume);
   if (role !== 'public') {
     const { reserverVolume } = charger('./stockage/verrou-volume.js');
-    const { auth: fichierCompte, maisonAlias, catalogueModules, fichiersReglages, fichiersPartages, atelierCompte } = cheminsDonnees(volume);
+    const { auth: fichierCompte, maisonAlias, catalogueModules, fichiersReglages, fichiersPartages, atelierCompte, disposition, sauvegardes, mentions, catalogueSources } = cheminsDonnees(volume);
     const compteAncien = existsSync(fichierCompte);
     const reprises = [
       { fichiers: [maisonAlias], module: './prive/sources/maison-alias.js', migrer: 'migrerAliasLumieres', nom: 'des alias Maison' },
@@ -1987,6 +1991,39 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       { fichiers: [fichiersReglages, fichiersPartages], module: './prive/fichiers-coffre.js', migrer: 'migrerFichiersDansCoffre', nom: 'de Fichiers' },
       { fichiers: [atelierCompte], module: './prive/coffre-compte-atelier3d.js', migrer: 'migrerCompteAtelier3d', nom: 'du compte Anycubic' },
     ].filter(({ fichiers }) => fichiers.some(fichier => existsSync(fichier)));
+    const { repriseDispositionNecessaire } = charger('./prive/disposition-coffre.js');
+    if (repriseDispositionNecessaire(volume, disposition, sauvegardes)) {
+      const exclusif = reserverVolume(volume, true);
+      try {
+        const { creerCoffre } = charger('./prive/coffre.js');
+        creerStockage({ dossierDonnees: volume, fichierDefaut: join(RACINE, 'data', 'disposition.defaut.json'),
+          coffre: creerCoffre({ dossier: volume, env, lectureStricte: true }) });
+      } finally { exclusif.close(); }
+    }
+    if (existsSync(catalogueSources)) {
+      try {
+        const exclusif = reserverVolume(volume, true);
+        try {
+          const { reprendreConnecteurs } = charger('./prive/coffre-connecteurs.js');
+          const { creerCoffre } = charger('./prive/coffre.js');
+          reprendreConnecteurs(volume, creerCoffre({ dossier: volume, env, lectureStricte: true }));
+        } finally { exclusif.close(); }
+      } catch {
+        console.error('[coffre] Reprise des définitions de connecteurs interrompue. Vérifiez le volume et le coffre.');
+      }
+    }
+    if (existsSync(mentions)) {
+      repriseMentionsTentee = true;
+      try {
+        const exclusif = reserverVolume(volume, true);
+        try {
+          const { creerCoffre } = charger('./prive/coffre.js');
+          creerMentions(volume, { coffre: creerCoffre({ dossier: volume, env, lectureStricte: true }), journal: message => console.error(message) });
+        } finally { exclusif.close(); }
+      } catch {
+        console.error('[coffre] Reprise des mentions légales indisponible. Le texte local reste en service.');
+      }
+    }
     if (compteAncien || reprises.length) {
       let exclusif;
       const signaler = nom => console.error(`[coffre] Reprise ${nom} interrompue. Vérifiez le volume et le coffre.`);
@@ -2007,7 +2044,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const verrou = reserverVolume(volume);
     process.once('exit', () => verrou.close());
   }
-  const app = creerApplication({ env });
+  const app = creerApplication({ env, reprendreMentions: !repriseMentionsTentee, reprendreConnecteurs: false });
   const hotePublic = env.HOTE_PUBLIC || (env.DEV ? '127.0.0.1' : '0.0.0.0'), hoteAdmin = env.HOTE_ADMIN || (env.DEV ? '127.0.0.1' : '0.0.0.0');
   const portPublic = Number(env.PORT_PUBLIC || 8080), portAdmin = Number(env.PORT_ADMIN || 8081);
   console.log(`Rôle : ${app.role}`);

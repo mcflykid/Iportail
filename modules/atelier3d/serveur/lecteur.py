@@ -49,13 +49,14 @@ from apercu_impression import telecharger_apercu, url_apercu
 from archives_thermiques import ArchivesThermiques
 from camera_agora import CameraAgora
 from consignes import (ACTION_FAMILLE, CIBLES, analyser, entier as entier_consigne, famille, limites_eclairage,
-                       limites_impression, limites_repos, limites_ventilation, mode_detail)
+                       limites_impression, limites_repos, limites_ventilation, limites_vitesse, mode_detail)
 from consultation_fichiers import LIMITE_OCTETS, origine_stockage, ouvrir_telechargement, url_telechargement
 from emplacement_ace import prevol_emplacement, profil_admis
 from entretien import CarnetEntretien, CarnetModifie, cumuls_entretien, fibre_chargee
 from etat_impression import PHASES_ACTIVES, TERMINAUX
 from envoi_fichier_cloud import MAX_OCTETS, deposer, envoyer_octets, fichier_prive, nom_gcode, recevoir
 from fiches_filament import FABRICANT, ID as ID_FICHE_FILAMENT, TAILLE_REQUETE, FichesFilament
+from atelier.coffre_filaments import ouvrir_canal_filaments
 from fichiers_cloud import BibliothequeCloud, CatalogueCloud, entier, parametres_page
 from fichiers_imprimante import (SOURCES as SOURCES_IMPRIMANTE, TAILLE_RAPPORT_APERCU, CatalogueImprimante,
                                 RapportsFichiers, decoder_apercu, format_lancement_stockage, ordre_fichier, segment_admis)
@@ -694,6 +695,7 @@ class Suivi:
             raise ValueError("État modifié")
         projet = objet(detail.get("project")) if tache is not None else None
         limites = {**(limites_impression(projet) if projet is not None else limites_repos(detail)),
+                   **(limites_vitesse(projet) if projet is not None else {}),
                    **limites_ventilation(projet, self.ventilateurs_declares()), **limites_eclairage()}
         verdict = analyser(cible, valeur, limites)
         if verdict != "valide":
@@ -1855,11 +1857,23 @@ async def application():
     session = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10),
                                     skip_auto_headers={"User-Agent"})
     dossier_prive = donnees("private")
-    fiches = FichesFilament(dossier_prive)
+    coffre_fiches = ouvrir_canal_filaments()
+    fiches = FichesFilament(dossier_prive, coffre=coffre_fiches)
     suivi = Suivi(session, ArchivesThermiques(dossier_prive), fiches, FileAttente(dossier_prive), coffre_compte=coffre_compte)
     originaux = ArchiveOriginaux(dossier_prive)
     carnet = CarnetEntretien(dossier_prive)
     app = web.Application(client_max_size=TAILLE_REQUETE)
+    if coffre_fiches is not None:
+        # Le lecteur garde les autres fonctions disponibles si la reprise des fiches est interrompue.
+        try:
+            await asyncio.to_thread(fiches.lire)
+        except (OSError, ValueError):
+            pass
+
+        async def fermer_coffre_fiches(_app):
+            coffre_fiches.fermer()
+
+        app.on_cleanup.append(fermer_coffre_fiches)
     commandes_actives = os.environ.get("ATELIER3D_COMMANDES") == "1"
     journal = JournalCommandes(dossier_prive)
     camera = suivi.camera = CameraAgora(journal)
