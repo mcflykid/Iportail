@@ -6,14 +6,14 @@ services:
     mem_limit: ${PORTAIL_MEM_LIMIT:-512m}
     ports:
       # Le port d’administration est joignable depuis cet ordinateur.
-      - "127.0.0.1:8081:8081"
+      - "127.0.0.1:${PORTAIL_PORT_ADMIN:-8081}:8081"
     environment:
       # Une seule instance fournit l’accueil et l’administration.
       ROLE: unique
       DATA_DIR: /donnees
       PORT_ADMIN: "8081"
       # Valeurs du champ Host reçues sur le port local ci-dessus.
-      HOTES_ADMIN: localhost:8081,127.0.0.1:8081
+      HOTES_ADMIN: "localhost:${PORTAIL_PORT_ADMIN:-8081},127.0.0.1:${PORTAIL_PORT_ADMIN:-8081}"
       EXIGER_2FA: "1"
       ATELIER3D_COMMANDES: ${ATELIER3D_COMMANDES:-0}
     volumes:
