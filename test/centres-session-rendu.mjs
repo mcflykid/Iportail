@@ -65,6 +65,7 @@ try {
       } finally { relacher(); }
       await page.waitForLoadState('networkidle');
       assert.equal(await page.locator('#bouton-centre-controle').count(), 0);
+      assert.equal(await page.locator('#bouton-notifications').count(), 0);
       assert.equal(requetesNotif.length, 0);
 
       await page.reload();
@@ -78,7 +79,16 @@ try {
           await controle.focus();
           assert.ok(await controle.evaluate(bouton => bouton === document.activeElement));
           await controle.click();
-          await page.locator('#centre-controle[open] [data-tuile="notifications"]').click();
+          await page.locator('#centre-controle[open]').waitFor();
+          assert.equal(await page.locator('#centre-controle [data-tuile="notifications"]').count(), 0, 'plus de tuile Notifications');
+          await page.keyboard.press('Escape');
+          await page.locator('#centre-controle').waitFor({ state: 'detached' });
+          // Accès de remplacement : bouton date et heure, puis touche N depuis l'accueil.
+          await page.locator('#bouton-notifications').click();
+          await notifications.waitFor();
+          await page.keyboard.press('Escape');
+          await notifications.waitFor({ state: 'hidden' });
+          await page.locator('body').press('n');
           await notifications.waitFor();
           await page.keyboard.press('Escape');
           await notifications.waitFor({ state: 'hidden' });

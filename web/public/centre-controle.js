@@ -8,11 +8,11 @@ import { api } from './connexion.js';
 import { formaterHeure } from './region.js';
 import { grouperLumieresParPiece, planScene, reglerCurseur } from './maison-modele.js';
 import { envoyerCommandeLampe } from './maison-commandes.js';
+import { zoneBordHaut } from './gestes-centres.js';
 
 const INTERVALLE = 10_000;      // actualisation tant que le panneau est ouvert
 const APPUI_LONG = 500;         // toucher prolongé (ms) : ouvre l'app du module, comme le geste « options » d'iPadOS
 const SEUIL_GLISSE = 60;        // distance (px) du glissement vers le bas depuis le coin
-const COIN = { largeur: 0.35, hauteur: 64 };   // zone de départ : tiers droit de l'écran, bandeau du haut
 
 const DESSINS = {
   reglage: ['M4 7h9', 'M17 7h3', 'M4 17h3', 'M11 17h9', 'M15 4v6', 'M9 14v6'],
@@ -22,7 +22,6 @@ const DESSINS = {
   internet: ['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', 'M3 12h18', 'M12 3c2.5 2.6 3.7 5.6 3.7 9s-1.2 6.4-3.7 9c-2.5-2.6-3.7-5.6-3.7-9S9.5 5.6 12 3z'],
   theme: ['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', 'M12 3v18'],
   lune: ['M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z'],
-  cloche: ['M10 5a2 2 0 1 1 4 0c2.4.8 4 3.1 4 6v3c0 1.3.7 2.4 2 3H4c1.3-.6 2-1.7 2-3v-3c0-2.9 1.6-5.2 4-6m-1 12v1a3 3 0 0 0 6 0v-1'],
   fermer: ['M6 6l12 12', 'M18 6 6 18'],
   maison: ['M3 11l9-7 9 7', 'M5.5 9.5V20h13V9.5', 'M10 20v-5h4v5'],
   ampoule: ['M9.5 18h5', 'M10.5 21h3', 'M12 3a6 6 0 0 0-4 10.5c.8.8 1.2 1.7 1.2 2.5h5.6c0-.8.4-1.7 1.2-2.5A6 6 0 0 0 12 3z'],
@@ -75,7 +74,8 @@ export function resumeFreebox(carte) {
 }
 
 // Ordre fixe de la grille (maquette validée). Une tuile dont le module est désactivé disparaît ; les autres se resserrent.
-// La tuile Notifications reste jusqu'à l'arrivée des gestes (PR suivante) : c'est encore le seul accès au centre de notifications.
+// Pas de tuile Notifications (elle n'existe pas sur iPadOS) : le Centre de notifications s'ouvre par son geste, la touche N
+// et le bouton date et heure de la barre d'état (gestes-centres.js).
 export function tuilesActives(moduleDisponible) {
   const ronds = [moduleDisponible('airvpn') && 'vpn', ...(moduleDisponible('freebox') ? ['freebox', 'wifi', 'internet'] : [])].filter(Boolean);
   const maison = moduleDisponible('maison');
@@ -87,7 +87,6 @@ export function tuilesActives(moduleDisponible) {
     { cle: 'theme', taille: '1x1' }, { cle: 'silence', taille: '2x1' }, { cle: 'reglages', taille: '1x1' },
     moduleDisponible('atelier3d') ? { cle: 'imprimante', taille: '2x1' } : null,
     maison ? { cle: 'scenes', taille: '2x1' } : null,
-    { cle: 'notifications', taille: '2x1' },
   ].filter(Boolean);
 }
 
@@ -192,10 +191,9 @@ export function basculeTheme(apparence, sombreAffiche) {
 }
 
 // ---------- Panneau ----------
-export function installerCentreControle({ lireDisposition, surDisposition, ouvrirReglages, autorise,
-  ouvrirNotifications = () => false, lireNonLues = () => 0, moduleDisponible = () => true,
+export function installerCentreControle({ lireDisposition, surDisposition, ouvrirReglages, autorise, moduleDisponible = () => true,
   sombreAffiche = () => document.body.classList.contains('sombre') }) {
-  let dialogue = null, minuterie = null, session = false, versionChargement = 0, nonLues = 0;
+  let dialogue = null, minuterie = null, session = false, versionChargement = 0;
   const bouton = el('button', { id: 'bouton-centre-controle', type: 'button', hidden: true, 'aria-label': 'Centre de contrôle',
     'aria-haspopup': 'dialog', 'aria-expanded': 'false' },
   svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, DESSINS.reglage.map((d) => svg('path', { d }))));
@@ -247,9 +245,9 @@ export function installerCentreControle({ lireDisposition, surDisposition, ouvri
       el('span', { classe: 'cc-pastille' }, icone(dessin)), textes(titre, sousTitre));
       return b;
     };
-    const tuileLien = ({ cle, taille, titre, sousTitre, dessin, etiquette, action, badge }) => el('button', { type: 'button',
+    const tuileLien = ({ cle, taille, titre, sousTitre, dessin, etiquette, action }) => el('button', { type: 'button',
       classe: `cc-tuile cc-${taille}`, 'data-tuile': cle, 'aria-label': etiquette ?? titre, onclick: () => { fermer(); action(); } },
-    el('span', { classe: 'cc-pastille' }, icone(dessin), badge ?? null), textes(titre, sousTitre));
+    el('span', { classe: 'cc-pastille' }, icone(dessin)), textes(titre, sousTitre));
 
     const ouvrirApp = (id) => () => dispatchEvent(new CustomEvent('ouvrir-app-systeme', { detail: { id } }));
     function rond({ cle, app, nom, texte, ton, dessin }) {
@@ -482,12 +480,7 @@ export function installerCentreControle({ lireDisposition, surDisposition, ouvri
               return { ...r, alertesPortail: { ...r.alertesPortail, silence: { ...silence, actif: !silence.actif } } };
             }, '« Ne pas déranger »') });
         }
-        if (cle === 'reglages') return tuileLien({ cle, taille, titre: 'Réglages', sousTitre: 'Ouvrir', dessin: 'reglage', etiquette: 'Ouvrir Réglages', action: ouvrirReglages });
-        // Notifications : on ferme d'abord ce panneau, deux fenêtres modales ne s'empilent pas.
-        return tuileLien({ cle, taille, titre: 'Notifications', dessin: 'cloche', action: ouvrirNotifications,
-          sousTitre: nonLues ? nonLues + ' non lue' + (nonLues > 1 ? 's' : '') : 'Aucune nouvelle',
-          etiquette: 'Notifications, ' + (nonLues ? nonLues + ' non lue' + (nonLues > 1 ? 's' : '') : 'aucune nouvelle'),
-          badge: nonLues ? el('span', { classe: 'cc-compte', 'aria-hidden': 'true', texte: nonLues > 99 ? '99+' : String(nonLues) }) : null });
+        return tuileLien({ cle, taille, titre: 'Réglages', sousTitre: 'Ouvrir', dessin: 'reglage', etiquette: 'Ouvrir Réglages', action: ouvrirReglages });
       });
       // Un redessin remplace les tuiles : la commande qui avait le focus (clavier, VoiceOver) le retrouve ensuite.
       const actif = zone.contains(document.activeElement) ? document.activeElement : null;
@@ -547,7 +540,8 @@ export function installerCentreControle({ lireDisposition, surDisposition, ouvri
   const ecran = document.getElementById('ecran');
   ecran.addEventListener('touchstart', (e) => {
     const t = e.touches[0];
-    depart = session && e.touches.length === 1 && t.clientY < COIN.hauteur && t.clientX > innerWidth * (1 - COIN.largeur)
+    // Tiers droit du bandeau du haut ; les deux tiers gauches ouvrent le Centre de notifications (gestes-centres.js).
+    depart = session && e.touches.length === 1 && zoneBordHaut(t.clientX, t.clientY, innerWidth) === 'controle'
       ? { x: t.clientX, y: t.clientY } : null;
   }, { passive: true, signal: evenements.signal });
   ecran.addEventListener('touchend', (e) => {
@@ -560,24 +554,14 @@ export function installerCentreControle({ lireDisposition, surDisposition, ouvri
   ecran.addEventListener('touchcancel', () => { depart = null; }, { passive: true, signal: evenements.signal });
   bouton.addEventListener('click', () => { if (!ouvrir()) fermer(); });
 
-  // Pastille du bouton de la barre d'état : le nombre de notifications non lues (retirée avec la tuile, à l'étape des gestes).
-  function compte(n) {
-    nonLues = session ? Math.max(0, Number(n) || 0) : 0;
-    bouton.querySelector('.badge-notifications')?.remove();
-    if (nonLues) bouton.append(el('span', { classe: 'badge-notifications', 'aria-hidden': 'true', texte: nonLues > 99 ? '99+' : String(nonLues) }));
-    bouton.setAttribute('aria-label', 'Centre de contrôle' + (nonLues ? `, ${nonLues} notification${nonLues > 1 ? 's' : ''} non lue${nonLues > 1 ? 's' : ''}` : ''));
-    if (dialogue?.open) dialogue.dispatchEvent(new Event('cc-redessiner'));
-  }
-
   return {
-    ouvrir, fermer, compte,
+    ouvrir, fermer,
     // Un changement de thème ou de disposition venu d'ailleurs se reflète dans le panneau ouvert.
     redessiner() { if (dialogue?.open) dialogue.dispatchEvent(new Event('cc-redessiner')); },
     actualiser(active) {
       session = active;
       bouton.hidden = !active;
       if (!active) { fermer(); depart = null; }
-      compte(active ? lireNonLues() : 0);
     },
     supprimer() { fermer(); evenements.abort(); bouton.remove(); },
   };
