@@ -350,6 +350,35 @@ export const RETENTION_CENTRE = 7 * 86_400_000;
 export const PLAFOND_CENTRE = 10_000;
 const RETENTION = RETENTION_CENTRE;
 const TYPES_SECURITE = JSON.stringify(SOURCES_NOTIFICATIONS.securite.types);
+// Sort Discord d’une entrée : nom de salon (même forme que ALIAS_SUPERVISION) ou raison du non-envoi. Jamais une adresse.
+const SORT_DISCORD = /^[a-z][a-z0-9-]{0,31}$/;
+const sortDiscordValide = (sort) => typeof sort === 'string' && SORT_DISCORD.test(sort) ? sort : null;
+
+// Pause des envois Discord d’une source pendant une maintenance (la collecte et l’historique continuent).
+export const DUREES_PAUSE = Object.freeze({ '30min': 1_800_000, '1h': 3_600_000, '4h': 14_400_000, '8h': null });
+export const PAUSE_MAX = 86_400_000;
+const PARIS_COMPLET = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit',
+  day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
+// Instant UTC de l’heure civile de Paris (année, mois, jour, heure) : décalage relu à cet instant, changement d’heure compris.
+function instantParis(annee, mois, jour, heure) {
+  const naif = Date.UTC(annee, mois - 1, jour, heure);
+  const decalage = (date) => {
+    const p = Object.fromEntries(PARIS_COMPLET.formatToParts(date).map(({ type, value }) => [type, Number(value)]));
+    return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - date;
+  };
+  return naif - decalage(naif - decalage(naif));
+}
+export function echeancePause(duree, date) {
+  if (typeof duree !== 'string' || !Object.hasOwn(DUREES_PAUSE, duree) || !Number.isSafeInteger(date)) return null;
+  if (DUREES_PAUSE[duree] !== null) return date + DUREES_PAUSE[duree];
+  const p = Object.fromEntries(PARIS_COMPLET.formatToParts(date).map(({ type, value }) => [type, Number(value)]));
+  let huit = instantParis(p.year, p.month, p.day, 8);
+  if (huit <= date) huit = instantParis(p.year, p.month, p.day + 1, 8);
+  return Math.min(huit, date + PAUSE_MAX);
+}
+export const sourceNotification = (type) => SOURCE_PAR_TYPE[type] ?? null;
+// Sort Discord à enregistrer : le salon choisi, sinon la raison de l’absence d’envoi.
+export const sortDiscord = (choix) => choix?.alias ?? (choix?.pause ? 'pause' : choix?.silence ? 'silence' : 'aucun');
 const reglageDefaut = { autoriser: true, banniere: true, pastille: true, discord: null, alias: null, regroupement: 'auto', gravite: 'info' };
 
 export function decrireSourcesNotifications(typesDisponibles) {
@@ -482,7 +511,7 @@ export function choixNotification(reglages, type, destinations, { gravite = 'inf
   return { active: Boolean(active), centre: Boolean(autoriseApp && app?.centre !== false && pref?.centre !== false),
     banniere: Boolean(autoriseApp && app?.banniere !== false && choix.banniere && pref?.bannieres !== false && !silence),
     pastille: Boolean(autoriseApp && application && (app?.pastille ?? (choix.pastille && pref?.centre !== false))),
-    alias: active && permis && pref?.discord !== false && !silence && Object.hasOwn(destinations, alias) ? alias : null };
+    alias: active && permis && pref?.discord !== false && !silence && Object.hasOwn(destinations, alias) ? alias : null, silence };
 }
 
 export function presenterNotifications(entrees, reglages, date = Date.now()) {
@@ -532,6 +561,7 @@ export function creerCentreNotifications(db) {
   if (!colonnes.has('incident')) db.exec('ALTER TABLE centre_notifications ADD COLUMN incident INTEGER');
   // Entrée coupée dans Réglages : gardée dans l’historique, absente du volet, des bannières et des pastilles.
   if (!colonnes.has('masquee')) db.exec('ALTER TABLE centre_notifications ADD COLUMN masquee INTEGER NOT NULL DEFAULT 0');
+  if (!colonnes.has('discord')) db.exec('ALTER TABLE centre_notifications ADD COLUMN discord TEXT');
   db.exec('CREATE INDEX IF NOT EXISTS centre_notifications_date ON centre_notifications (date, id)');
   // L’ancien déclencheur coupait à 200 lignes : il est remplacé par le plafond disque.
   const declencheur = db.prepare("SELECT sql FROM sqlite_master WHERE type='trigger' AND name='centre_notifications_borner'").get()?.sql ?? '';
@@ -546,36 +576,59 @@ export function creerCentreNotifications(db) {
   }
   const incidentValide = (type, id) => type.startsWith('service-') && Number.isSafeInteger(id) && id > 0;
   const vif = db.prepare('DELETE FROM centre_notifications WHERE date <= ?');
-  const ajouter = db.prepare('INSERT INTO centre_notifications (type, variante, gravite, date, banniere, nom_appareil, incident, masquee) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+  const ajouter = db.prepare('INSERT INTO centre_notifications (type, variante, gravite, date, banniere, nom_appareil, incident, masquee, discord) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
+  const tout = db.prepare('SELECT * FROM centre_notifications ORDER BY date DESC, id DESC LIMIT ?');
+  const sortDiscord = db.prepare('UPDATE centre_notifications SET discord=? WHERE type=? AND date=? AND discord IS NULL');
+  const marquerPlusieurs = db.prepare('UPDATE centre_notifications SET lu=1 WHERE id IN (SELECT value FROM json_each(?))');
   const liste = db.prepare('SELECT * FROM centre_notifications WHERE masquee=0 ORDER BY date DESC, id DESC LIMIT 200');
   const marquer = db.prepare('UPDATE centre_notifications SET lu=1 WHERE id=?');
   // Les alertes de sécurité ne partent qu’avec la purge des 7 jours, jamais par un effacement manuel.
   const effacer = db.prepare('DELETE FROM centre_notifications WHERE id<=? AND type NOT IN (SELECT value FROM json_each(?))');
   const effacerSelection = db.prepare('DELETE FROM centre_notifications WHERE id IN (SELECT value FROM json_each(?)) AND type NOT IN (SELECT value FROM json_each(?))');
   const purger = (date) => vif.run(date - RETENTION);
+  // Le détail relu est validé de nouveau : une base modifiée à la main n’affiche rien d’inattendu.
+  function convertir({ id, type, variante, gravite, date, banniere, lu, nom_appareil: nomAppareil, incident }) {
+    if (!Object.hasOwn(TYPES, type) || !varianteValide(type, variante) || !GRAVITES.includes(gravite)) return null;
+    const titre = titreNotification(type, variante, nomAppareil);
+    const texte = texteNotification(type, variante, gravite, nomAppareil);
+    return { id, type, titre, texte, date, gravite, banniere: Boolean(banniere), lu: Boolean(lu),
+      ...(incidentValide(type, incident) && { incident }) };
+  }
   return {
     purger,
-    ajouter({ type, variante, gravite, date, banniere, nomAppareil = null, detail = null, incident, masquee = false }) {
+    ajouter({ type, variante, gravite, date, banniere, nomAppareil = null, detail = null, incident, masquee = false, discord = null }) {
       if (!Object.hasOwn(TYPES, type) || !varianteValide(type, variante) || !GRAVITES.includes(gravite) ||
         !Number.isSafeInteger(date) || date < 0) return null;
       purger(date);
       // nom_appareil : nom réseau d’un nouvel appareil, ou détail validé d’une notification précise (conteneur, baie, nombre…).
       const precision = type === 'nouvel-appareil' ? nomAppareil : detailNotification(type, variante, detail);
       const { lastInsertRowid } = ajouter.run(type, variante, gravite, date, Number(banniere === true), precision,
-        incidentValide(type, incident) ? incident : null, Number(masquee === true));
+        incidentValide(type, incident) ? incident : null, Number(masquee === true), sortDiscordValide(discord));
       return Number(lastInsertRowid);
     },
     lire(date) {
       purger(date);
-      return liste.all().flatMap(({ id, type, variante, gravite, date, banniere, lu, nom_appareil: nomAppareil, incident }) => {
-        if (!Object.hasOwn(TYPES, type) || !varianteValide(type, variante) || !GRAVITES.includes(gravite)) return [];
-        // Le détail relu est validé de nouveau : une base modifiée à la main n’affiche rien d’inattendu.
-        const titre = titreNotification(type, variante, nomAppareil);
-        const texte = texteNotification(type, variante, gravite, nomAppareil);
-        return [{ id, type, titre, texte, date, gravite, banniere: Boolean(banniere), lu: Boolean(lu),
-          ...(incidentValide(type, incident) && { incident }) }];
+      return liste.all().flatMap((ligne) => {
+        const entree = convertir(ligne);
+        return entree ? [entree] : [];
       });
     },
+    // Historique de l’app : toutes les entrées des 7 jours, masquées comprises, avec leur source et leur sort Discord.
+    historique(date) {
+      purger(date);
+      return tout.all(PLAFOND_CENTRE).flatMap((ligne) => {
+        const entree = convertir(ligne);
+        if (!entree) return [];
+        const source = SOURCE_PAR_TYPE[ligne.type];
+        return [{ ...entree, source, securite: source === 'securite', masquee: ligne.masquee === 1,
+          discord: sortDiscordValide(ligne.discord) }];
+      });
+    },
+    noterDiscord: (type, date, sort) => {
+      const valeur = sortDiscordValide(sort);
+      if (valeur && Number.isSafeInteger(date)) sortDiscord.run(valeur, type, date);
+    },
+    marquerSelection: (ids) => marquerPlusieurs.run(JSON.stringify(ids)),
     marquer: (id) => marquer.run(id),
     effacer: (id) => effacer.run(id, TYPES_SECURITE),
     effacerSelection: (ids) => effacerSelection.run(JSON.stringify(ids), TYPES_SECURITE),
