@@ -171,14 +171,28 @@ export function viderSourcesPrivees() { ordonnanceur?.viderPrive(); }
 export function surveillerSource(noeud, chemin, actualiser, {
   charger = () => json(chemin), global = false, gererCycle = true, intervalle = 0,
 } = {}) {
+  let actif = true;
   const abonne = commun().abonner(chemin, charger, async (lecture) => {
-    if (!global && noeud.isConnected === false) return;
-    try { return await actualiser(() => lecture); }
-    // Après le rendu du widget : mention « relevé de il y a X » si le relevé n'est plus frais (voir releve.js).
-    finally { if (!global) await lecture.then((v) => marquerReleve(noeud, v?.[RELEVE]), () => marquerReleve(noeud, null)); }
+    if (!actif || !global && noeud.isConnected === false) return;
+    let lue = false;
+    try { return await actualiser(() => { lue = true; return lecture; }); }
+    finally {
+      if (!global && actif && noeud.isConnected !== false) {
+        const accueil = noeud.matches?.('#pages .carte');
+        await lecture.then((v) => {
+          const info = v?.[RELEVE];
+          // Une carte qui diffère son rendu (par exemple pendant le focus) garde son signal de fraîcheur.
+          if (!accueil || lue || info?.etat && info.etat !== 'frais') marquerReleve(noeud, info, undefined, abonne);
+        }, (e) => {
+          if (!accueil || !e?.preparation) marquerReleve(noeud, { etat: 'echec' }, undefined, abonne);
+        });
+      }
+    }
   }, intervalle);
   const arreter = () => {
+    actif = false;
     abonne.arreter();
+    if (noeud.matches?.('#pages .carte')) marquerReleve(noeud, null, undefined, abonne);
     const abonnes = observations.get(noeud);
     if (abonnes?.delete(abonne) && !abonnes.size) {
       observateur.unobserve(noeud);
