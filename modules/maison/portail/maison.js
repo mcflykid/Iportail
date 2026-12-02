@@ -124,7 +124,10 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
 
   function ouvrirDepuisAccueil(nom) {
     selectionnerVue(nom);
-    boutons.get(nom)?.focus({ preventScroll: true });
+    const bouton = boutons.get(nom);
+    if (!bouton) return;
+    bouton.focus({ preventScroll: true });
+    bouton.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
   }
 
   function choisirPiece(nom) {

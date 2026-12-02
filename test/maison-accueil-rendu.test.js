@@ -82,7 +82,7 @@ test('Maison s’ouvre sur l’Accueil, résumé sur un écran', { skip: !chromi
     assert.fail('absent : ' + quoi);
   };
 
-  for (const [width, height] of [[390, 844], [820, 1180], [1180, 820], [1440, 900]]) {
+  for (const [width, height] of [[320, 844], [390, 844], [820, 1180], [1180, 820], [1440, 900]]) {
     for (const sombre of [false, true]) {
       const ou = `${width}×${height} ${sombre ? 'sombre' : 'clair'}`;
       await appeler('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 });
@@ -130,6 +130,23 @@ test('Maison s’ouvre sur l’Accueil, résumé sur un écran', { skip: !chromi
       assert.ok(m.cibles[0] >= 44, `${ou} : cible de ${m.cibles[0]} px (${m.cibles[1]})`);
       assert.deepEqual(m.lectures, [], `${ou} : l’Accueil n’écrit rien`);
       if (width >= 744) assert.ok(m.defilement <= 1, `${ou} : l’Accueil défile (${m.defilement} px)`);
+
+      if (width === 320 && !sombre) {
+        const ongletAppareils = "document.querySelector('.maison-onglets [role=tab]:last-child')";
+        const ongletVisible = `(() => {
+          const onglet = ${ongletAppareils};
+          const limites = onglet.parentElement.getBoundingClientRect();
+          const bouton = onglet.getBoundingClientRect();
+          return bouton.width > 0 && bouton.left >= limites.left - 1 && bouton.right <= limites.right + 1;
+        })()`;
+        await evaluer(`document.querySelector('.maison-onglets').scrollLeft = 0;
+          document.querySelector('.maison-capsule[data-vue="Appareils"]').focus({ preventScroll: true });`);
+        assert.equal(await evaluer(ongletVisible), false, 'Appareils est hors champ au départ à 320 px');
+        await appeler('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
+        await appeler('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+        assert.equal(await evaluer(`document.activeElement === ${ongletAppareils}`), true, 'Appareils reçoit le focus');
+        assert.equal(await evaluer(ongletVisible), true, 'Appareils est visible dans la barre après activation');
+      }
 
       if (width === 1180 && !sombre) {
         const choisirOnglet = (nom) => evaluer(`[...document.querySelectorAll('.maison-onglets [role=tab]')].find((b) => b.textContent.trim() === ${JSON.stringify(nom)}).click()`);
