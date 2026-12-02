@@ -184,7 +184,7 @@ try {
               assert.deepEqual(sauvegardes, [], 'la consultation de Pages n’enregistre rien');
               await autre.locator('#dock [data-systeme="reglages"]').click();
               await reglages.locator('[data-destination="apparence"]').click();
-              await reglages.getByRole('radio', { name: 'Sombre', exact: true }).click();
+              await reglages.locator('input[name="Choisir une apparence"][value="sombre"]').check();
               await reglages.locator('[data-destination="accueil"]').click();
               const etiquettes = reglages.getByRole('switch', { name: 'Afficher les noms des apps' });
               etiquettesAttendues = !(await etiquettes.isChecked());
