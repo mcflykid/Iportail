@@ -99,7 +99,9 @@ export function creerStatique(racine, { cache = 'no-cache', version = null, hote
         ...(encodage && { 'Content-Encoding': encodage }), ...(!jsd && { ETag: etag }) });
       if (req.method === 'HEAD') return res.end();
       if (corps) return res.end(corps);
-      createReadStream(reel).on('error', () => res.destroy()).pipe(res);
+      const fichier = createReadStream(reel);
+      res.once?.('close', () => fichier.destroy());
+      fichier.on('error', () => res.destroy()).pipe(res);
     } catch { return repondreErreur(res, 404); }
   };
 }

@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { once } from 'node:events';
 import { mkdtemp, mkdir, readFile, rm, rmdir, writeFile } from 'node:fs/promises';
+import { IncomingMessage, ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Duplex } from 'node:stream';
 import { creerApplication } from './serveur-fixture.mjs';
 
 const ETAT = '/admin/api/etat';
@@ -93,6 +96,53 @@ test('le mode local ne fournit pas de session de verrouillage', async t => {
   for (const chemin of [VERROU, OUVRIR]) {
     assert.equal((await envoyer(chemin, { method: 'POST', origin: origine, csrf: 'essai' })).status, 401);
   }
+});
+
+test('le verrou protège les icônes non publiées et garde les icônes publiques accessibles', async t => {
+  const { app, dossier, origine, envoyer, session } = await montage(t);
+  const admin = session();
+  const publique = 'a'.repeat(32) + '.png', privee = 'b'.repeat(32) + '.png';
+  const chemin = (nom) => '/icones-boutique/' + nom;
+  const repertoire = join(dossier, 'icones-boutique');
+  await mkdir(repertoire, { recursive: true });
+  await Promise.all([publique, privee].map(nom => writeFile(join(repertoire, nom), 'icône fictive')));
+  const disposition = structuredClone(app.stockage.lire());
+  disposition.apps.plex.icone = chemin(publique);
+  disposition.apps.prowlarr.icone = chemin(privee);
+  disposition.apps.prowlarr.href = 'http://10.20.30.5/';
+  const ecriture = app.stockage.ecrire(disposition);
+  assert.equal(ecriture.ok, true, ecriture.erreurs?.join(', '));
+  assert.equal((await envoyer(chemin(publique))).status, 200);
+  assert.equal((await envoyer(chemin(privee))).status, 404);
+  assert.equal((await envoyer(chemin(privee), admin)).status, 200);
+  assert.equal((await envoyer(VERROU, { ...admin, method: 'POST', origin: origine })).status, 200);
+  assert.equal((await envoyer(chemin(privee), admin)).status, 423);
+  assert.equal((await envoyer(chemin(publique), admin)).status, 200);
+});
+
+test('le verrou ferme aussi le transport d’une réponse privée sans socket encore affectée', async t => {
+  const { app, origine, envoyer, session } = await montage(t);
+  const admin = session();
+  const mettreEnAttente = async () => {
+    const transport = new Duplex({ read() {}, write(_bloc, _encodage, suivant) { suivant(); } });
+    t.after(() => transport.destroy());
+    const req = new IncomingMessage(transport);
+    Object.assign(req, { url: '/admin/api/prive/modules', method: 'GET', headers: { cookie: admin.cookie } });
+    const res = new ServerResponse(req);
+    await app.admin.listeners('request')[0](req, res);
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.socket, null);
+    return { res, transport };
+  };
+  const precedente = await mettreEnAttente();
+  const fermee = once(precedente.transport, 'close');
+  precedente.transport.destroy();
+  await fermee;
+  const { transport } = await mettreEnAttente();
+  precedente.res.emit('close');
+  assert.equal(transport.destroyed, false);
+  assert.equal((await envoyer(VERROU, { ...admin, method: 'POST', origin: origine })).status, 200);
+  assert.equal(transport.destroyed, true);
 });
 
 test('le verrou survit au redémarrage sans renouveler la session et expire à la même échéance', async t => {

@@ -797,16 +797,27 @@ export function creerApplication(opts = {}) {
   // Les réponses encore ouvertes appartiennent à leur session. Un verrou les ferme
   // même si le relais amont est silencieux, sans affecter les autres sessions.
   const reponsesPrivees = new Map();
-  const suivreReponsePrivee = (session, res) => {
-    if (!res.socket) return;
+  const nettoyagesTransport = new WeakMap();
+  const suivreReponsePrivee = (req, res, session) => {
+    // Une réponse en attente peut ne pas avoir encore reçu sa socket.
+    const transport = req.socket;
+    if (typeof transport?.once !== 'function' || typeof res.once !== 'function') return;
     const { jeton } = session;
-    const reponses = reponsesPrivees.get(jeton) ?? new Set();
+    const reponses = reponsesPrivees.get(jeton) ?? new Map();
     reponsesPrivees.set(jeton, reponses);
-    reponses.add(res);
-    res.once('close', () => {
-      reponses.delete(res);
-      if (!reponses.size) reponsesPrivees.delete(jeton);
-    });
+    reponses.set(res, transport);
+    let nettoyages = nettoyagesTransport.get(transport);
+    if (!nettoyages) {
+      nettoyages = new Set();
+      nettoyagesTransport.set(transport, nettoyages);
+      transport.once('close', () => { for (const nettoyer of nettoyages) nettoyer(); });
+    }
+    const nettoyer = () => {
+      nettoyages.delete(nettoyer);
+      if (reponses.delete(res) && !reponses.size) reponsesPrivees.delete(jeton);
+    };
+    nettoyages.add(nettoyer);
+    res.once('close', nettoyer);
   };
 
   // Mesure logique des fichiers du dossier de données, sans ouvrir leur contenu.
@@ -856,7 +867,7 @@ export function creerApplication(opts = {}) {
       const verrouillee = changementVerrou === 'verrouiller';
       const statut = auth.modifierVerrouSession(sessionReelle.jeton, verrouillee);
       if (statut !== 200) return repondreErreur(res, statut);
-      if (verrouillee) for (const reponse of reponsesPrivees.get(sessionReelle.jeton) ?? []) reponse.destroy();
+      if (verrouillee) for (const transport of reponsesPrivees.get(sessionReelle.jeton)?.values() ?? []) transport.destroy();
       return repondreJson(res, 200, { verrouillee }, { 'Cache-Control': 'no-store' });
     }
     // Le journal des connexions ne se modifie jamais par l’API : la tentative est refusée et consignée, session ou non,
@@ -882,7 +893,7 @@ export function creerApplication(opts = {}) {
     const sessionObligatoire = suggestionsDocker || actualitesSensible || ['/admin/api/prive/journal-connexions', '/admin/api/prive/appareils-detectes', '/admin/api/prive/supervision/capteurs'].includes(chemin) || telecommande || lireAppleTv || /^\/admin\/api\/prive\/(?:camera|reseau|catalogue-apps|freebox\/(?:details|droits|wifi)|maison\/activite|echeances|services-supervises|securite|notifications\/(?:centre|discord|non-lues))(?:\/|$)/.test(chemin)
       || (/^\/admin\/api\/prive\/actualites(?:\/|$)/.test(chemin) && !essaiLocal(req));
     const s = sessionReelle || (ouvert && !sessionObligatoire ? { jeton: 'essai', csrf: 'essai' } : null);
-    if (!exceptionVerrou && sessionReelle) suivreReponsePrivee(sessionReelle, res);
+    if (!exceptionVerrou && sessionReelle) suivreReponsePrivee(req, res, sessionReelle);
     if (chemin === '/admin/api/reprendre-local' && req.method === 'POST') {
       if (!req.headers.origin || !modeLocalPermis(req, true) || !choixVisiteurLocal(req)) return repondreErreur(res, 403);
       return repondreJson(res, 200, { ok: true }, { 'Cache-Control': 'no-store', 'Set-Cookie': cookieEfface('nexus_visiteur_local', { secure: cookieSecurise }) });
@@ -1849,7 +1860,7 @@ export function creerApplication(opts = {}) {
               if (!['POST', 'DELETE', 'PUT', 'PATCH'].includes(req.method) || req.headers.origin !== origine) return repondreErreur(res, 403);
               if (!egalSansFuite(req.headers['x-csrf'] || '', session.csrf)) return repondreErreur(res, 403);
             }
-            suivreReponsePrivee(session, res);
+            suivreReponsePrivee(req, res, session);
             return await module.servir(req, res, url, {
               sessionId: createHash('sha256').update(session.jeton).digest('hex'),
               ...(module === modules.get('atelier3d') && { prolongerReception: reception, calendrierPortail }),
@@ -1925,8 +1936,12 @@ export function creerApplication(opts = {}) {
           const nom = chemin.slice('/icones-boutique/'.length);
           if (!NOM_ICONE_BOUTIQUE.test(nom)) return repondreErreur(res, 404);
           const publiee = Object.values(projectionPublique(stockage.lire()).apps).some((a) => a.icone === chemin);
-          const session = admin && auth && (auth.session(req, { passif: true }) || accesLocalSansMotDePasse(req));
-          if (!publiee && !session) return repondreErreur(res, 404);
+          if (!publiee) {
+            const session = admin && auth && auth.session(req, { passif: true });
+            if (session?.verrouillee) return refuserSessionVerrouillee(res);
+            if (!session && !(admin && accesLocalSansMotDePasse(req))) return repondreErreur(res, 404);
+            if (session) suivreReponsePrivee(req, res, session);
+          }
           let servir;
           try { servir = creerStatique(role === 'public' ? cheminsDonnees(dossierDonnees).iconesBoutique : chemins.iconesBoutique, { cache: 'private, no-store' }); }
           catch { return repondreErreur(res, 404); }
