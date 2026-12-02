@@ -1,0 +1,188 @@
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { setTimeout as pause } from 'node:timers/promises';
+import { avecReleves, entetesReleve } from '../server/releve.js';
+import { cacheSource } from '../server/sources/commun.js';
+import { creerApplication } from './serveur-fixture.mjs';
+import { argumentsChromium, exigerNavigateur } from '../outils/navigateur.mjs';
+
+const { playwright } = await exigerNavigateur('Fraîcheur des widgets d’accueil', { playwright: true });
+const moteur = process.env.PLAYWRIGHT_BROWSER ?? 'chromium';
+const reference = process.env.RELEVE_REFERENCE === '1';
+const formats = [[390, 844], [820, 1180], [1440, 900]];
+const dossier = await mkdtemp(join(tmpdir(), 'iportail-widgets-releves-'));
+const disposition = JSON.parse(await readFile(new URL('./exemples/catalogue.json', import.meta.url), 'utf8'));
+disposition.reglages.apparence = 'automatique';
+disposition.reglages.apparenceAuto = { mode: 'systeme' };
+disposition.reglages.aujourdhui = [];
+disposition.apps = {};
+disposition.dossiers = {};
+disposition.dock = [];
+const noms = ['Rapide', 'Expiré', 'À froid', 'En panne', 'Sans relevé'];
+disposition.widgets = Object.fromEntries(noms.map((nom, i) => [`test-${i}`, {
+  type: 'vitrine', label: nom, config: { id: String(i) },
+}]));
+disposition.pages = [0, 1].map((p) => ({
+  id: `recette-${p}`,
+  elements: (p === 0 ? [0, 1] : [2, 3, 4]).map((i, k) =>
+    ({ type: 'widget', id: `test-${i}`, col: k % 2 * 2, lig: k < 2 ? 0 : 2, w: 2, h: 2 })),
+}));
+
+function creerSources(age) {
+  let avance = 0;
+  let panne = false;
+  const collectes = [0, 0, 0, 0, 0];
+  const lectures = [0, 0, 0, 0, 0];
+  const delais = [0, 400, 900, 600, 0];
+  const dureesCollecte = [];
+  const sources = delais.map((delai, i) => cacheSource(async () => {
+    const debut = performance.now();
+    const version = ++collectes[i];
+    try {
+      if (i === 4 || i === 3 && panne) throw new Error('Panne fictive');
+      if (version > 1 || i === 2) await pause(delai);
+      return { lignes: [{ nom: 'Mesure fictive', valeur: `Mesure ${i}.${version}` }] };
+    } finally { dureesCollecte.push([i, version, Math.round(performance.now() - debut)]); }
+  }, null, { duree: 15_000, horloge: () => Date.now() + avance }));
+  return {
+    collectes, lectures, sources, dureesCollecte,
+    async precharger() {
+      await sources[1]();
+      await sources[3]();
+      avance += age;
+      panne = true;
+      await sources[3]();
+      await sources[3].attendre();
+      await sources[0]();
+    },
+  };
+}
+
+const app = creerApplication({ role: 'public', dossierDonnees: dossier, journal() {} });
+const [servir] = app.publique.listeners('request');
+let banc;
+app.publique.off('request', servir);
+app.publique.on('request', (req, res) => {
+  function json(statut, corps, entetes = {}) {
+    res.writeHead(statut, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...entetes });
+    res.end(JSON.stringify(corps));
+  }
+  if (req.url === '/api/disposition') return json(200, disposition);
+  const route = /^\/api\/vitrine\/([0-4])$/.exec(req.url);
+  if (!route) return servir(req, res);
+  const i = Number(route[1]);
+  banc.lectures[i]++;
+  void avecReleves(async () => {
+    try { json(200, await banc.sources[i](), entetesReleve()); }
+    catch { json(503, { erreur: 'Panne fictive' }); }
+  });
+});
+
+let navigateur;
+try {
+  app.publique.listen(0, '127.0.0.1');
+  await once(app.publique, 'listening');
+  const origine = `http://127.0.0.1:${app.publique.address().port}`;
+  navigateur = await playwright[moteur].launch(moteur === 'chromium' ? { args: argumentsChromium() } : {});
+  for (const [width, height] of formats) {
+    for (const colorScheme of ['light', 'dark']) {
+      const age = colorScheme === 'light' ? 121_000 : 40_000;
+      banc = creerSources(age);
+      await banc.precharger();
+      const contexte = await navigateur.newContext({ viewport: { width, height }, colorScheme, hasTouch: width < 600, reducedMotion: 'reduce' });
+      try {
+        const page = await contexte.newPage();
+        await page.route('**/*', (r) => new URL(r.request().url()).origin === origine ? r.continue() : r.abort());
+        await page.addInitScript(() => {
+          window.diagnosticsReleves = { incrustations: [], rendu: {} };
+          new MutationObserver(() => {
+            const diagnostic = window.diagnosticsReleves;
+            for (const mention of document.querySelectorAll('#pages :is(.widget-releve, .etat-releve-widget)')) {
+              if (['absolute', 'fixed'].includes(getComputedStyle(mention).position)) diagnostic.incrustations.push(mention.textContent);
+            }
+            for (const dd of document.querySelectorAll('#pages .vitrine dd')) {
+              diagnostic.rendu[dd.textContent] ??= performance.now();
+            }
+          }).observe(document, { subtree: true, childList: true, attributes: true });
+        });
+        await page.goto(origine);
+        const carte = (i) => page.locator(`#pages [data-id="test-${i}"]`);
+        const mesurer = async (...indices) => Promise.all(indices.map(async (i) => {
+          const { x, y, width, height } = await carte(i).boundingBox();
+          return [x, y, width, height].map((n) => Math.round(n));
+        }));
+        await carte(0).getByText('Mesure 0.1', { exact: true }).waitFor();
+        await carte(1).getByText('Mesure 1.1', { exact: true }).waitFor();
+        const qualification = age > 45_000 ? 'inconnu' : 'perime';
+        assert.equal(await carte(1).getAttribute('data-releve'), qualification);
+        if (!reference) await carte(1).getByText(qualification === 'inconnu' ? 'Ancien' : 'Périmé', { exact: true }).waitFor();
+        assert.equal(banc.collectes[0], 1, 'le cache frais ne redémarre pas la collecte');
+        const avant = await mesurer(0, 1);
+        await carte(1).getByText('Mesure 1.2', { exact: true }).waitFor({ timeout: 22_000 });
+        assert.equal(await carte(1).getAttribute('data-releve'), null);
+        assert.deepEqual(await mesurer(0, 1), avant, 'aucun déplacement ou redimensionnement à la livraison du relevé frais');
+        assert.equal(banc.collectes[1], 2, 'renouvellement partagé après passage sur cache expiré');
+        assert.equal(banc.lectures[2], 0, 'la page suivante est encore inactive');
+        const changement = await page.evaluate(() => performance.now());
+        await page.locator('#points button.point:not(.nouvelle)').nth(1).click();
+        await carte(3).getByText('Mesure 3.1', { exact: true }).waitFor();
+        const pendant = await mesurer(2, 3);
+        assert.equal(await carte(3).getAttribute('data-releve'), 'echec');
+        await carte(2).getByText('Mesure 2.1', { exact: true }).waitFor();
+        assert.deepEqual(await mesurer(2, 3), pendant, 'aucun déplacement ou redimensionnement au chargement à froid');
+        assert.equal(banc.collectes[2], 1, 'première visite à froid : une seule collecte');
+        const mesures = await page.evaluate(() => ({
+          ...window.diagnosticsReleves,
+          http: performance.getEntriesByType('resource').filter((e) => e.name.includes('/api/vitrine/'))
+            .map((e) => [e.name.split('/').at(-1), Math.round(e.duration)]),
+        }));
+        if (reference) {
+          assert.ok(mesures.incrustations.some((texte) => texte.startsWith('Inconnu')));
+          assert.ok(mesures.incrustations.some((texte) => texte.startsWith('Échec')));
+        } else {
+          assert.deepEqual(mesures.incrustations, [], 'aucune pastille en surimpression au chargement ou au changement de page');
+          await carte(3).getByText('Échec', { exact: true }).waitFor();
+          await carte(4).getByText('Indisponible', { exact: true }).waitFor();
+          for (const [i, attendu] of [[3, /^Échec de collecte/], [4, /^Collecte indisponible$/]]) {
+            const description = await carte(i).evaluate((n) => n.getAttribute('aria-describedby').split(' ')
+              .map((id) => document.getElementById(id)?.textContent).join(' '));
+            assert.match(description, attendu);
+          }
+          if (width === 390 && colorScheme === 'light') {
+            const etats = await carte(2).evaluate(async (n) => {
+              const { marquerReleve } = await import('/app/releve.js');
+              const ancien = { age: 40_000, etat: 'perime' };
+              marquerReleve(n, ancien, Date.now(), 'a');
+              marquerReleve(n, { age: 1_000, etat: 'frais' }, Date.now(), 'b');
+              const apresFraicheur = n.dataset.releve;
+              marquerReleve(n, { etat: 'echec' }, Date.now(), 'b');
+              const apresEchec = n.dataset.releve;
+              marquerReleve(n, null, Date.now(), 'b');
+              const apresRetrait = n.dataset.releve;
+              marquerReleve(n, null, Date.now(), 'a');
+              return [apresFraicheur, apresEchec, apresRetrait, n.dataset.releve ?? null];
+            });
+            assert.deepEqual(etats, ['perime', 'echec', 'perime', null], 'un autre relevé frais ne masque pas un relevé ancien ou en échec');
+          }
+        }
+        console.log(JSON.stringify({ moteur, width, height, colorScheme,
+          collecte: banc.dureesCollecte, http: mesures.http,
+          renduInitial: [mesures.rendu['Mesure 0.1'], mesures.rendu['Mesure 1.1'], mesures.rendu['Mesure 1.2']].map(Math.round),
+          renduPageSuivante: [mesures.rendu['Mesure 3.1'] - changement, mesures.rendu['Mesure 2.1'] - changement].map(Math.round) }));
+      } finally {
+        await contexte.close();
+      }
+      if (reference) break;
+    }
+    if (reference) break;
+  }
+} finally {
+  await navigateur?.close();
+  app.publique.closeAllConnections();
+  await new Promise((ok) => app.publique.close(ok));
+  await app.arreterModules?.();
+  await rm(dossier, { recursive: true, force: true });
+}
