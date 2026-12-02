@@ -95,8 +95,12 @@ try {
           assert.equal(await fenetre.locator('.viz-etat', { hasText: 'VPN actif' }).locator('.viz-forme').innerText(), '✓');
           assert.equal(await fenetre.locator('[data-ton]').count(), 0, 'anciennes pastilles');
           // Visualisations : une mini-courbe par sens de débit, une barre de charge par serveur affiché.
-          await fenetre.getByRole('img', { name: /^Débit reçu : 15 Ko\/s/ }).waitFor();
-          await fenetre.getByRole('img', { name: /^Débit envoyé : 20 Ko\/s/ }).waitFor();
+          const courbeReception = fenetre.getByRole('img', { name: /^Débit reçu : 15 Ko\/s/ });
+          const courbeEnvoi = fenetre.getByRole('img', { name: /^Débit envoyé : 20 Ko\/s/ });
+          await courbeReception.waitFor();
+          await courbeEnvoi.waitFor();
+          assert.equal(await courbeReception.getAttribute('data-max'), '20000');
+          assert.equal(await courbeEnvoi.getAttribute('data-max'), '20000');
           assert.equal(await fenetre.getByRole('meter').count(), noms.length);
           // Toutes les sessions sont visibles, sans menu de choix.
           assert.equal(await fenetre.getByRole('combobox').count(), 0);

@@ -101,10 +101,11 @@ function connexion({ gluetun: vpn, sessionSuivie: session, appareilSuivi, compte
 const surUneHeure = serie => [...Array(Math.max(0, RELEVES_MAX - serie.length)).fill(null), ...serie];
 function debits(session, historique) {
   if (!session) return groupe('Débits', el('p', { texte: 'Aucune session suivie.' }));
+  const maximum = Math.max(1, ...historique.envoi, ...historique.reception);
   const sens = (titre, libelle, valeur, volume, serie) => el('div', { classe: 'airvpn-debit' },
     el('div', { classe: 'airvpn-debit-tete' }, el('span', { texte: titre }),
       el('span', { classe: 'airvpn-chiffre', texte: debit(valeur) + ' · ' + octets(volume) })),
-    miniCourbe(surUneHeure(serie), { libelle, hauteur: 34, largeur: 420, min: 0, formater: debit }));
+    miniCourbe(surUneHeure(serie), { libelle, hauteur: 34, largeur: 420, min: 0, max: maximum, formater: debit }));
   return groupe('Débits depuis l’ouverture', [
     sens('Reçus', 'Débit reçu', session.debitReception, session.recus, historique.reception),
     sens('Envoyés', 'Débit envoyé', session.debitEnvoi, session.envoyes, historique.envoi),
