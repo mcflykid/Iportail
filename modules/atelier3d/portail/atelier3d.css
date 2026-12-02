@@ -1203,6 +1203,7 @@ body dialog.atelier3d-fenetre.fenetre-portail[open] {
 .atelier3d-notifications-effacer .atelier3d-actions > button:last-child:not(:disabled) { color: var(--ios-rouge-texte, #b4271e); }
 @media (forced-colors: active) {
   .atelier3d-notification[data-lu="non"] strong::before { background: CanvasText; }
+}
 /* Vitesse (#216) : le bouton partage la rangée du titre de « Ventilation et vitesse », comme le catalogue ACE. */
 #atelier3d-suivi .atelier3d-ventilation-reglable {
   display: grid;
