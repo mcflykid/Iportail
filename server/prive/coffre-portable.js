@@ -354,7 +354,9 @@ export function creerPortabiliteCoffre(coffre, env, { dossier, compteHistorique 
       if (!autorise()) throw erreur('Session expirée.', 401);
       const entrees = plan.ajouts.filter(nom => nom !== CLE_MATERIEL_ATELIER3D)
         .map(nom => {
-          return [nomRepliSalon(nom) ?? nom, nom === CLE_CONNECTEURS ? connecteurs : contenu.valeurs[nom]];
+          const valeur = nom === CLE_CONNECTEURS ? connecteurs : contenu.valeurs[nom];
+          const repli = valeur === '-' ? undefined : nomRepliSalon(nom);
+          return [repli ?? nom, valeur];
         });
       if (plan.ajouts.includes(CLE_MATERIEL_ATELIER3D)) {
         coffre.materielAtelier3d.importer(entrees, contenu.materielAtelier3d);

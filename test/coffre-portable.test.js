@@ -166,6 +166,15 @@ test('l’ancien alias de salon Synology participe à l’aperçu et reste actif
   await outil.importer(archive, phrase, plan.empreinte);
   assert.ok(destinationsSupervision(env, cible)['synology-logs'].fichier === fichier);
   assert.ok(destinationsSupervision({}, cible)['synology-logs'].valeur === adresse);
+
+  const source = ouvrir('source');
+  source.ecrire(nom, '-');
+  const retire = await creerPortabiliteCoffre(source, env).exporter(phrase);
+  const cibleRetiree = ouvrir('cible-retiree');
+  const importerRetrait = creerPortabiliteCoffre(cibleRetiree, {});
+  const planRetrait = await importerRetrait.apercu(retire.archive, phrase);
+  await importerRetrait.importer(retire.archive, phrase, planRetrait.empreinte);
+  assert.equal(destinationsSupervision(env, cibleRetiree)['synology-logs'], undefined);
 });
 
 test('transfère un accès vers un coffre neuf avec une clé locale distincte', async (t) => {
