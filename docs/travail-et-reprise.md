@@ -9,6 +9,18 @@
 - Travailler sur une branche dédiée et proposer une PR à `main`. Vérifier les tests et la revue sur le même SHA publié. Un commit intégré sur `main` est à signaler comme tel. Annoncer une version déployée après vérification sur l’instance autorisée.
 - Consolider les bugs et tickets dans l’issue de référence. Relier les doublons, conserver leurs éléments de preuve utiles et indiquer la raison de leur clôture. Garder les tickets fermés dans l’historique. Le propriétaire organise le tableau privé.
 
+## Cadrer une mission d’agent
+
+Confier une seule tâche cohérente par mission, dans le cadre d’`AGENTS.md`. Vérifier les issues et PR en cours pour éviter les doublons. Renvoyer aux éléments utiles sans recopier l’historique.
+
+- **Objectif** — tâche et résultat observable attendu.
+- **Références** — issue, branche, SHA de départ et liens utiles.
+- **Périmètre** — travail prévu, exclusions et accès autorisés.
+- **Validation** — critères, tests à exécuter et livrable attendu.
+- **Retour** — SHA vérifié, résultat et limite ou blocage éventuel.
+
+En suivi, donner seulement ce qui a changé. Réutiliser les preuves encore applicables sur le même SHA. En cas de blocage, indiquer l’état atteint et ce qui manque pour reprendre. Attendre un changement de conditions avant de rejouer la même étape.
+
 ## Reprendre depuis GitHub
 
 1. Lire [le suivi #595](https://github.com/mcflykid/Iportail/issues/595), puis le tableau privé Iportail référencé dans ce ticket si l’accès est autorisé. Lire le ticket confié, ses dépendances, les PR liées et leurs derniers SHA. Les tickets et PR conservent les éléments nécessaires à la reprise, y compris lorsque le tableau est inaccessible.
