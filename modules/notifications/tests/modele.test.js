@@ -1,7 +1,7 @@
 // Modèle de l’app Notifications : filtres, regroupement par jour et en piles, compteurs (sans navigateur).
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { compter, enLots, estNonLue, filtrer, grouper, libelleJour } from '../portail/notifications-modele.js';
+import { compter, enLots, estNonLue, filtrer, grouper, libelleJour, suiteReponse } from '../portail/notifications-modele.js';
 
 const maintenant = Date.parse('2026-12-01T14:30:00+01:00');
 const heure = (h, jour = '2026-12-01') => Date.parse(`${jour}T${h}:00+01:00`);
@@ -71,4 +71,11 @@ test('les identifiants partent par lots de 500 au plus, sans en perdre', () => {
   assert.deepEqual(lots.map((l) => l.length), [500, 500, 201]);
   assert.deepEqual(lots.flat(), ids);
   assert.deepEqual(enLots([]), []);
+});
+
+test('une session expirée ou verrouillée ferme l’app sans afficher d’erreur', () => {
+  // 401 : session expirée ou révoquée (le portail le signale) ; 423 : portail verrouillé (fermeture silencieuse).
+  assert.equal(suiteReponse(401), 'session-expiree');
+  assert.equal(suiteReponse(423), 'verrouille');
+  for (const statut of [200, 400, 403, 404, 503, 0]) assert.equal(suiteReponse(statut), null, String(statut));
 });

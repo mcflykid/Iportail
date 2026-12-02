@@ -159,6 +159,62 @@ test('l’app Notifications tient sur un écran en tablette et bureau, et se par
   assert.deepEqual([...navigateur.erreurs], [], 'aucune erreur dans la console');
 });
 
+// Écritures en file : une fermeture ordinaire ne les abandonne pas ; un portail verrouillé (423) les arrête.
+for (const verrou of [false, true]) {
+  test(verrou ? 'après un 423, l’app se ferme et n’envoie plus rien' : 'les lots de « Tout marquer comme lu » partent encore après la fermeture',
+    { skip: !chromium, timeout: 90_000 }, async (t) => {
+      const dossier = await mkdtemp(join(tmpdir(), 'notifications-file-'));
+      const db = new DatabaseSync(join(dossier, 'supervision.sqlite'));
+      try {
+        const depot = creerCentreNotifications(db);
+        const maintenant = Date.now();
+        for (let i = 0; i < 1200; i++) depot.ajouter({ type: 'raid', variante: 'incident', gravite: 'critique', date: maintenant - i * 1000, banniere: false });
+      } finally { db.close(); }
+      const app = creerApplication({ dossierDonnees: dossier, role: 'prive', env: { SUPERVISION_ACTIVE: '0' }, journal() {} });
+      let navigateur;
+      await new Promise((ok) => app.admin.listen(0, '127.0.0.1', ok));
+      t.after(async () => {
+        await navigateur?.fermer();
+        await app.arreterModules?.();
+        await new Promise((ok) => { app.admin.close(ok); app.admin.closeAllConnections(); });
+        await rm(dossier, { recursive: true, force: true });
+      });
+      const origine = 'http://127.0.0.1:' + app.admin.address().port;
+      navigateur = await ouvrirChromium(chromium, join(dossier, 'chromium'), origine);
+      const { appeler, evaluer } = navigateur;
+      await appeler('Network.setCookie', { name: app.auth.nomCookie, value: app.auth.creerSession().jeton, url: origine, httpOnly: true });
+      const attendre = async (expression, quoi, essais = 150) => {
+        for (let i = 0; i < essais; i++) { if (await evaluer(expression)) return; await pause(40); }
+        assert.fail('absent : ' + quoi);
+      };
+      await appeler('Emulation.setDeviceMetricsOverride', { width: 1180, height: 820, deviceScaleFactor: 1, mobile: false });
+      await appeler('Page.navigate', { url: origine + '/' });
+      await attendre("document.readyState === 'complete' && document.body?.classList.contains('session-ouverte')", 'portail prêt');
+      await evaluer("document.querySelector('dialog.nouveautes-feuille[open]')?.close()");
+      // Chaque lot « lire » est retardé (ou refusé en 423) pour que les suivants soient encore en file à la fermeture.
+      await evaluer(`(() => { window.__lots = 0; const f = window.fetch;
+        window.fetch = async (u, o) => { if (String(u).includes('/historique/lire')) { window.__lots++;
+          if (${verrou}) return new Response('{}', { status: 423, headers: { 'Content-Type': 'application/json' } });
+          await new Promise((r) => setTimeout(r, 300)); } return f(u, o); }; })()`);
+      await evaluer("dispatchEvent(new CustomEvent('ouvrir-app-systeme', { detail: { id: 'notifications' } }))");
+      await attendre("document.querySelectorAll('.notifications-fenetre[open] .notif-carte').length > 0", 'historique');
+      await evaluer("document.querySelector('.notifications-fenetre [aria-label=\"Tout marquer comme lu\"]').click()");
+      if (verrou) {
+        await attendre("!document.querySelector('.notifications-fenetre')", 'fermeture sur 423');
+        await pause(1200);
+        assert.equal(await evaluer('window.__lots'), 1, 'aucun lot après le 423');
+        assert.equal(await evaluer("document.querySelectorAll('[role=\"alert\"]:not(:empty)').length"), 0, 'aucune erreur affichée');
+      } else {
+        await evaluer("document.querySelector('.notifications-fenetre').close()");
+        await attendre('window.__lots === 3', 'trois lots envoyés', 200);
+        await pause(500);
+        const lecture = new DatabaseSync(join(dossier, 'supervision.sqlite'), { readOnly: true });
+        try { assert.equal(lecture.prepare('SELECT count(*) AS n FROM centre_notifications WHERE lu = 0').get().n, 0); }
+        finally { lecture.close(); }
+      }
+    });
+}
+
 // Aperçu rapide (volet façon écran verrouillé) : les trois dernières non lues et l’accès à l’app, absent si l’app est désactivée.
 for (const desactivee of [false, true]) {
   test(`le volet montre les trois dernières non lues${desactivee ? ', sans lien quand l’app est désactivée' : ' et ouvre l’app'}`, { skip: !chromium, timeout: 60_000 }, async (t) => {
