@@ -7,6 +7,7 @@ import aiohttp
 from anycubic.http_transport import AnycubicHTTPUnauthorized, AnycubicRateLimited, ResolveurPublic
 from anycubic_cloud_api.const.api_endpoints import API_ENDPOINT
 from anycubic_cloud_api.models.http import AnycubicAPIEndpoint, HTTP_METHODS
+from boite_notifications import CHEMINS as CHEMINS_MESSAGES
 from consignes import enveloppe_eclairage, enveloppe_impression, enveloppe_repos, famille
 from emplacement_ace import profil_admis
 from filament_ace import ORDRES_FILAMENT, emplacement_admis
@@ -39,12 +40,15 @@ ECRITURES_STOCKAGE = {
     RENOMMER_FICHIER_CLOUD, DEPLACER_FICHIER_CLOUD, API_ENDPOINT.delete_cloud_file,
 }
 
+# Boîte de notifications du compte (#227) : la liste fermée des chemins vit dans boite_notifications.
+MESSAGES_COMPTE = {chemin: AnycubicAPIEndpoint(HTTP_METHODS.POST, chemin) for chemin in CHEMINS_MESSAGES}
+
 
 async def _requete_cloud(methode, endpoint, en_tetes, *, query=None, corps=None):
     autorises = {API_ENDPOINT.printer_info: "GET", API_ENDPOINT.send_order: "POST",
                  API_ENDPOINT.printer_update_name: "POST",
                  HISTORIQUE_DETAIL_CLOUD: "GET", **LECTURES_FICHIERS,
-                 **dict.fromkeys(ECRITURES_STOCKAGE, "POST")}
+                 **dict.fromkeys(ECRITURES_STOCKAGE, "POST"), **dict.fromkeys(MESSAGES_COMPTE.values(), "POST")}
     if autorises.get(endpoint) != methode:
         raise ValueError("Requête de pilotage hors contrat")
     resolveur = ResolveurPublic(aiohttp.ThreadedResolver(), HOTE)
@@ -96,6 +100,13 @@ async def lire_stockage(en_tetes, endpoint, *, query=None, corps=None):
 async def modifier_stockage(en_tetes, endpoint, corps):
     if endpoint not in ECRITURES_STOCKAGE:
         raise ValueError("Écriture de stockage hors contrat")
+    return await _requete_cloud("POST", endpoint, en_tetes, corps=corps)
+
+
+async def transmettre_message(en_tetes, chemin, corps):
+    endpoint = MESSAGES_COMPTE.get(chemin)
+    if endpoint is None or not isinstance(corps, dict):
+        raise ValueError("Message de compte hors contrat")
     return await _requete_cloud("POST", endpoint, en_tetes, corps=corps)
 
 

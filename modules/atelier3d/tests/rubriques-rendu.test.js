@@ -88,7 +88,7 @@ test('les rubriques de l’Atelier 3D tiennent sur un écran en tablette et sur 
       const m = await evaluer(`(() => {
         const c = document.querySelector('.atelier3d-contenu');
         const vue = document.querySelector(${JSON.stringify('#atelier3d-' + nom)});
-        const fiches = [...document.querySelectorAll('#atelier3d-historique > .atelier3d-impressions > li')];
+        const fiches = [...document.querySelectorAll('#atelier3d-historique-impressions > .atelier3d-impressions > li')];
         const cartes = [...document.querySelectorAll('#atelier3d-fichiers .atelier3d-liste-fichiers > li')];
         const actions = cartes.flatMap((li) => [...li.querySelectorAll('.atelier3d-actions-fichier > :is(button, a)')]);
         return { v: c.scrollHeight - c.clientHeight, h: c.scrollWidth - c.clientWidth, affichee: !!vue && !vue.hidden,

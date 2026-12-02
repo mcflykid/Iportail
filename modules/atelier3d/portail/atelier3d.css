@@ -967,10 +967,12 @@ body dialog.atelier3d-fenetre.fenetre-portail[open] {
   align-items: center;
   gap: .35rem 1rem;
 }
-#atelier3d-historique > * { grid-column: 1 / -1; margin: 0; }
+:is(#atelier3d-historique, #atelier3d-historique-impressions) > * { grid-column: 1 / -1; margin: 0; }
+/* La vue Impressions (#227) se fond dans la grille : ses enfants gardent le placement ci-dessous. */
+#atelier3d-historique-impressions:not([hidden]) { display: contents; }
 #atelier3d-historique > h2 { grid-column: 1; font-size: 1.15rem; }
-#atelier3d-historique > .atelier3d-pagination { grid-column: 2; grid-row: 1; margin: 0; flex-wrap: nowrap; }
-#atelier3d-historique > [role="status"] { font-size: .85rem; color: var(--ios-secondaire, GrayText); }
+:is(#atelier3d-historique, #atelier3d-historique-impressions) > .atelier3d-pagination { grid-column: 2; grid-row: 1; margin: 0; flex-wrap: nowrap; }
+:is(#atelier3d-historique, #atelier3d-historique-impressions) > [role="status"] { font-size: .85rem; color: var(--ios-secondaire, GrayText); }
 #atelier3d-historique .atelier3d-filtres:not([hidden]) {
   grid-template-columns: minmax(10rem, 1.5fr) repeat(2, minmax(9rem, 1fr)) auto;
   align-items: end;
@@ -978,12 +980,12 @@ body dialog.atelier3d-fenetre.fenetre-portail[open] {
   max-inline-size: none;
 }
 #atelier3d-historique .atelier3d-filtres > .atelier3d-actions-recherche { grid-column: auto; flex-wrap: nowrap; }
-#atelier3d-historique > .atelier3d-impressions {
+:is(#atelier3d-historique, #atelier3d-historique-impressions) > .atelier3d-impressions {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
   gap: .45rem;
   margin-block-start: .25rem;
 }
-#atelier3d-historique > .atelier3d-impressions > li {
+:is(#atelier3d-historique, #atelier3d-historique-impressions) > .atelier3d-impressions > li {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 0 .5rem;
@@ -1005,8 +1007,8 @@ body dialog.atelier3d-fenetre.fenetre-portail[open] {
 /* Sur téléphone, les filtres s’empilent et la page défile. */
 @container atelier3d-historique (max-width: 640px) {
   #atelier3d-historique .atelier3d-filtres:not([hidden]) { grid-template-columns: minmax(0, 1fr); }
-  #atelier3d-historique > .atelier3d-pagination { grid-column: 1 / -1; grid-row: auto; }
-  #atelier3d-historique > .atelier3d-impressions { grid-template-columns: minmax(0, 1fr); }
+  :is(#atelier3d-historique, #atelier3d-historique-impressions) > .atelier3d-pagination { grid-column: 1 / -1; grid-row: auto; }
+  :is(#atelier3d-historique, #atelier3d-historique-impressions) > .atelier3d-impressions { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* ── Fichiers sur un écran (#438, étape 4b) ──
@@ -1126,6 +1128,88 @@ body dialog.atelier3d-fenetre.fenetre-portail[open] {
 /* Renommage : un nom long sans espace revient à la ligne au lieu de déborder. */
 .atelier3d-renommage dd { overflow-wrap: anywhere; }
 .atelier3d-renommage label[for="atelier3d-renommage-saisie"] { display: block; margin-block-start: .75rem; }
+
+/* Boîte de notifications Anycubic (#227). Bloc séparé, à garder en fin de fichier. */
+.atelier3d-notifications-anycubic > h3 { margin-block: 1rem .5rem; }
+.atelier3d-notifications-anycubic > [role="status"]:empty, .atelier3d-notifications-anycubic .atelier3d-actions[hidden] { display: none; }
+.atelier3d-notifications-filtres:not([hidden]) { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; }
+.atelier3d-notifications-filtres > .atelier3d-notifications-lecture, .atelier3d-bascule-historique {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--rayon-pilule);
+  background: var(--remplissage);
+}
+.atelier3d-notifications-lecture > button, .atelier3d-bascule-historique > button {
+  flex: none;
+  min-block-size: max(2.5rem, var(--cible-tactile, 44px));
+  padding-inline: 1rem;
+  border: 0;
+  border-radius: var(--rayon-pilule);
+  background: transparent;
+  color: var(--ios-texte);
+  font: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+}
+:is(.atelier3d-notifications-lecture, .atelier3d-bascule-historique) > button[aria-pressed="true"] { background: var(--ios-groupe); color: var(--atelier3d-accent); }
+.atelier3d-notifications-filtres select { block-size: max(2.75rem, var(--cible-tactile, 44px)); }
+.atelier3d-notifications-anycubic > .atelier3d-actions { justify-content: flex-start; margin-block: .6rem; }
+.atelier3d-notifications .atelier3d-notification-choix {
+  display: flex;
+  align-items: start;
+  gap: .7rem;
+  min-block-size: max(2.75rem, var(--cible-tactile, 44px));
+  cursor: pointer;
+}
+.atelier3d-notifications input[type="checkbox"] {
+  flex: none;
+  inline-size: 1.4rem;
+  block-size: 1.4rem;
+  margin: .1rem 0 0;
+  accent-color: var(--atelier3d-accent);
+}
+.atelier3d-notification-corps { display: grid; gap: .15rem; min-inline-size: 0; overflow-wrap: anywhere; }
+.atelier3d-notification-corps > span:not(.sr-only) + span { color: var(--ios-secondaire, GrayText); }
+.atelier3d-notification[data-lu="non"] strong::before {
+  content: "";
+  display: inline-block;
+  inline-size: .55rem;
+  block-size: .55rem;
+  margin-inline-end: .4rem;
+  border-radius: 50%;
+  background: var(--atelier3d-accent);
+  vertical-align: .1em;
+}
+.atelier3d-notification[data-resultat="echec"] strong { color: var(--ios-rouge-texte, #b4271e); }
+
+.atelier3d-bascule-historique { inline-size: fit-content; margin-block: .25rem .75rem; }
+.atelier3d-bascule-historique > button { display: inline-flex; align-items: center; gap: .4rem; }
+.atelier3d-pastille {
+  min-inline-size: 1.25rem;
+  padding-inline: .35rem;
+  border-radius: var(--rayon-pilule);
+  background: var(--atelier3d-accent);
+  color: var(--ios-groupe, Canvas);
+  font-size: .75rem;
+  line-height: 1.25rem;
+  text-align: center;
+}
+.atelier3d-pastille[hidden] { display: none; }
+.atelier3d-notifications-effacer:modal { display: grid; gap: .6rem; max-inline-size: min(28rem, calc(100vw - 2rem)); }
+.atelier3d-notifications-effacer h2, .atelier3d-notifications-effacer p { margin: 0; }
+.atelier3d-notifications-effacer input {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: max(2.75rem, var(--cible-tactile, 44px));
+  font: inherit;
+}
+.atelier3d-notifications-effacer [role="status"]:empty { display: none; }
+.atelier3d-notifications-effacer .atelier3d-actions > button:last-child:not(:disabled) { color: var(--ios-rouge-texte, #b4271e); }
+@media (forced-colors: active) {
+  .atelier3d-notification[data-lu="non"] strong::before { background: CanvasText; }
+}
 /* Vitesse (#216) : le bouton partage la rangée du titre de « Ventilation et vitesse », comme le catalogue ACE. */
 #atelier3d-suivi .atelier3d-ventilation-reglable {
   display: grid;
