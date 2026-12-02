@@ -2066,13 +2066,17 @@ button.notification-annonce { align-items: start; }
 .riche-liste { display: flex; flex: 1; flex-direction: column; padding: 0; margin: 0; list-style: none; min-height: 0; }
 .riche-ligne { display: flex; flex: 1 1 0; min-height: 22px; flex-direction: column; justify-content: center; min-width: 0; gap: 1px; max-height: 53px; padding: 2px 0; font-size: 11px; line-height: 1.14; }
 .riche-ligne + .riche-ligne { border-top: 1px solid rgb(128 128 128 / .25); }
-.riche-ligne .riche-detail, .riche-inline > span { font-size: 10px; opacity: .86; }
-.riche-inline { display: grid; min-height: 13px; grid-template-columns: minmax(0, 1fr) minmax(0, 65px) minmax(0, 52px); align-items: center; gap: 4px; padding: 1px 0; }
-.riche-inline > :last-child { text-align: right; }
+.riche-ligne .riche-detail { font-size: 10px; opacity: .86; }
 .riche-pages { display: flex; justify-content: center; align-items: center; gap: 6px; font-size: 10px; }
 .riche-pages button { min-width: 24px; min-height: 20px; padding: 0 4px; color: inherit; background: var(--tuile-fond); border: 0; border-radius: 5px; cursor: pointer; }
 .riche-pages button:disabled { opacity: .5; cursor: default; }
-.carte-riche:not(.haut) .riche-seerr .riche-section { padding-block: 1px; }
+/* Seerr (#564 à #566) : en grand, chaque demande garde sa hauteur naturelle (celles qui ne tiennent pas sont masquées, jamais
+   écrasées) ; des tuiles moins rembourrées laissent « Disponibles » et « Problèmes » entiers en cellules de 62 px. */
+.riche-seerr .riche-ligne { flex: 0 0 auto; }
+.riche-ligne[hidden] { display: none; }
+.prive-carte.conteneur.carte-riche .riche-seerr > .metriques.metriques-service.riche-mesures > .metrique { padding-inline: 1px; }
+.prive-carte.conteneur.large.haut .riche-seerr > .metriques-service > .metrique > .lib { font-size: 10px; }
+.carte-riche:not(.haut) .riche-seerr > .riche-mesures { flex: 1 1 auto; }
 .carte-riche .riche-empile > .riche-mesures { flex: 0 0 31px; }
 .carte-riche.haut .riche-empile > .riche-mesures { flex-basis: 36px; }
 
@@ -2684,9 +2688,6 @@ body.sombre .choix-ios-dialogue {
 }
 .carte-riche.avec-mesures-conteneur:not(.haut) .riche-seerr > .riche-mesures {
   flex-basis: 27px;
-}
-.carte-riche.avec-mesures-conteneur:not(.haut) .riche-seerr .riche-inline {
-  padding-block: 0;
 }
 .prive-carte.conteneur.carte-riche.avec-mesures-conteneur:not(.haut) .riche-mesures > .metrique {
   padding-block: 1px;
