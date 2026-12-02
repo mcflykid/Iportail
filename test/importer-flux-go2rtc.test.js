@@ -5,6 +5,7 @@ import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { stderrSansAvertissementSqlite } from './fixtures/stderr-node.mjs';
 import { creerCoffre } from '../server/prive/coffre.js';
 import { creerApplication } from './serveur-fixture.mjs';
 
@@ -33,7 +34,7 @@ test('importe les flux dans le coffre et découvre les caméras après redémarr
   const resultat = lancer();
   assert.equal(resultat.status, 0);
   assert.equal(resultat.stdout, 'chambre\nentree\n2 flux importés\n');
-  assert.equal(resultat.stderr, '');
+  assert.equal(stderrSansAvertissementSqlite(resultat), '');
   assert.doesNotMatch(resultat.stdout + resultat.stderr, sensibles);
   assert.doesNotMatch(await readFile(join(dossier, 'coffre.json'), 'utf8'), sensibles);
   for (const nom of ['coffre.cle', 'coffre.json']) assert.equal((await stat(join(dossier, nom))).mode & 0o777, 0o600);
@@ -67,13 +68,17 @@ test('refuse un lot invalide sans afficher les données ni modifier le coffre', 
     const resultat = lancer();
     assert.equal(resultat.status, 1);
     assert.equal(resultat.stdout, '');
-    assert.equal(resultat.stderr, 'Import du flux go2rtc refusé.\n');
+    assert.equal(stderrSansAvertissementSqlite(resultat), 'Import du flux go2rtc refusé.\n');
     assert.doesNotMatch(resultat.stdout + resultat.stderr, sensibles);
     assert.deepEqual(await readFile(fichierCoffre), avant);
   }
   await writeFile(fichierCoffre, 'coffre illisible ' + prive);
   await writeFile(fichier, `streams:\n  chambre: ${prive}\n`);
-  assert.equal(lancer().stderr, 'Import du flux go2rtc refusé.\n');
+  const resultat = lancer();
+  assert.equal(resultat.status, 1);
+  assert.equal(resultat.stdout, '');
+  assert.equal(stderrSansAvertissementSqlite(resultat), 'Import du flux go2rtc refusé.\n');
+  assert.doesNotMatch(resultat.stdout + resultat.stderr, sensibles);
   assert.ok((await readFile(fichierCoffre, 'utf8')) === 'coffre illisible ' + prive);
   assert.deepEqual(journal, []);
 });
