@@ -176,7 +176,8 @@ try {
           // Depuis la refonte (#498), l’interrupteur des pages privées suit la carte Administrateur de la barre latérale.
           if (id === 'securite') assert.ok(await evaluer(`!!document.querySelector('.compte-bloc [role="switch"]') &&
             document.querySelector('.ios-detail-contenu .compte-deconnexion').classList.contains('rouge')`), 'sécurité ' + taille + ' : pages privées et déconnexion rouge');
-          if (id === 'general') assert.equal(await evaluer(`document.querySelectorAll('.ios-detail-contenu [data-destination] .ios-chevron').length`),3);
+          // Refonte, étape 3b : seules Mentions légales et Crédits restent des sous-pages de Général.
+          if (id === 'general') assert.equal(await evaluer(`document.querySelectorAll('.ios-detail-contenu [data-destination] .ios-chevron').length`),2);
           if (id === 'accueil') assert.ok(await evaluer(`!!document.querySelector('button[aria-pressed=true] svg.ios-coche')`), 'accueil ' + taille + ' : choix coché');
           await capturer(taille + '-' + id);
         }
@@ -194,13 +195,11 @@ try {
     })()`);
     assert.ok(recherche);
     await rubrique('general');
-    for (const [id, libelle] of [['informations', 'Portail'], ['langue', 'Europe/Paris'],
-      ['reinitialisation', 'Réinitialiser la disposition publique']]) {
-      await clic(`.ios-detail-contenu [data-destination="${id}"]`);
+    // Refonte, étape 3b : Informations, Langue et région et Réinitialiser sont sur le panneau Général lui-même.
+    for (const libelle of ['Portail', 'Europe/Paris', 'Réinitialiser la disposition publique']) {
       await attendre(`document.querySelector('.ios-detail-contenu').textContent.includes(${JSON.stringify(libelle)})`);
-      await clic('.ios-retour');
-      assert.equal(await evaluer('document.activeElement.dataset.destination'), id);
     }
+    assert.equal(await evaluer(`document.querySelectorAll('.ios-detail-contenu :is([data-destination="informations"], [data-destination="langue"], [data-destination="reinitialisation"])').length`), 0);
     await rubrique('securite');
     const privees = '.compte-bloc [role="switch"]';
     // Avec une session, les pages privées sont affichées d’emblée : la bascule est vérifiée dans les deux sens.

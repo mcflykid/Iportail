@@ -3,9 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { cheminsDonnees } from '../server/chemins-donnees.js';
@@ -77,4 +77,44 @@ test('Aucun outil, aucune route et aucun écran ne supprime de lignes du journal
   assert.doesNotMatch(ecran, /method\s*:/, 'l’écran du Journal ne fait que lire');
   assert.doesNotMatch(ecran, /\b(?:Effacer|Vider|Purger|Supprimer)\b/);
   assert.doesNotMatch(ecran, /30 jours|5 000/);
+});
+
+// Reproduit dans un dossier temporaire les seuls fichiers que le Dockerfile copie dans /app (étape finale, hors --from).
+function arborescenceImage(cible) {
+  const dockerfile = readFileSync(join(RACINE, 'Dockerfile'), 'utf8').replace(/\\\n/g, ' ');
+  for (const ligne of dockerfile.split('\n')) {
+    const mots = ligne.trim().split(/\s+/);
+    if (mots[0] !== 'COPY' || mots.some(m => m.startsWith('--'))) continue;
+    const destination = mots.at(-1);
+    if (!destination.startsWith('./')) continue;
+    for (const source of mots.slice(1, -1)) {
+      const vers = destination.endsWith('/') ? join(cible, destination, basename(source)) : join(cible, destination);
+      mkdirSync(dirname(vers), { recursive: true });
+      cpSync(join(RACINE, source), vers, { recursive: true });
+    }
+  }
+}
+
+test('L’image contient l’outil de vérification du journal, qui fonctionne avec les seuls fichiers copiés (0, 2, 1)', t => {
+  const { dossier, fichier } = volume(t);
+  const image = mkdtempSync(join(tmpdir(), 'journal-image-'));
+  t.after(() => rmSync(image, { recursive: true, force: true }));
+  arborescenceImage(image);
+  const outil = join(image, 'outils', 'verifier-journal.mjs');
+  assert.ok(existsSync(outil), 'le Dockerfile copie outils/verifier-journal.mjs dans ./outils/');
+  // La documentation présente ces outils comme utilisables dans le conteneur : tous doivent y être.
+  for (const nom of ['verifier-journal', 'diagnostic-installation', 'sauvegarde-volume', 'coffre-portable', 'migrer-volume', 'preparer-rangement'])
+    assert.ok(existsSync(join(image, 'outils', nom + '.mjs')), nom);
+  const lancer = (env = {}) => spawnSync(process.execPath, [outil, 'verifier'], { encoding: 'utf8', cwd: image,
+    env: { PATH: process.env.PATH, DATA_DIR: dossier, ...env } });
+  const avant = empreinteFichier(fichier);
+  assert.equal(lancer().status, 0, 'intact');
+  assert.equal(empreinteFichier(fichier), avant, 'lecture seule');
+  const db = new DatabaseSync(fichier);
+  db.exec("UPDATE connexions SET ville = 'Brest' WHERE id = 1");
+  db.close();
+  assert.equal(lancer().status, 2, 'altéré');
+  const impossible = lancer({ COFFRE_CLE: 'f'.repeat(64) });
+  assert.equal(impossible.status, 1, 'coffre illisible : vérification impossible');
+  assert.match(impossible.stderr, /Vérification impossible/);
 });

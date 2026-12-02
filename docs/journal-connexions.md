@@ -31,6 +31,13 @@ En plus de la feuille de connexion, Iportail prévient **tout de suite** par le 
 
 Ces alertes appartiennent à la source et au thème **Sécurité** des réglages de notification : elles sont actives par défaut et se règlent comme les autres (Centre, bannière, Discord). Elles ne contiennent ni adresse IP ni nom de compte, et ne s’effacent pas à la main. La même règle vaut pour **toutes** les alertes envoyées hors du portail (Discord), y compris les alertes habituelles « Connexion réussie » ou « Connexion refusée » : seulement l’appareil estimé, le lieu approximatif et la méthode. L’adresse complète reste consultable dans le journal privé. Discord reçoit au plus une alerte par type et par minute ; le journal garde tout.
 
+## Limitations et verrouillage
+
+- **Par adresse** (ou par appareil de confiance), pour la connexion : 5 échecs en 15 minutes verrouillent la source, de plus en plus longtemps à chaque récidive (15 min, 30 min, 1 h… jusqu’à 24 h). Après 24 h sans échec, elle repart du premier palier. Ce verrou ne gêne que cette adresse.
+- **Pour le compte** : 10 échecs en 15 minutes visant le nom d’administrateur, même répartis sur plusieurs adresses, protègent le compte 5 min, puis 10, 20, 40 et 60 minutes au plus. Un nom inconnu ne compte pas. Surveillance affiche alors « Compte protégé jusqu’à HH:MM ».
+- **Le propriétaire garde toujours un moyen d’entrer** : un appareil de confiance (déjà connecté) et un code de secours échappent au verrou du compte et au plafond global. Un code de secours reste soumis au seul verrou de son adresse : aucun plafond global, qu’un tiers pourrait saturer pour bloquer le propriétaire. Leur entropie et leur usage unique bornent une recherche répartie. Tous les verrous se lèvent seuls avec le temps.
+- Chaque verrou qui démarre ajoute une ligne « Tentative limitée » au journal et déclenche l’alerte de sécurité « Accès bloqué ». Le message de connexion indique l’attente en minutes.
+
 ## Conservation et effacement
 
 Le journal conserve **7 jours** d’événements, puis la purge automatique retire les lignes plus anciennes au démarrage, à l’écriture et toutes les heures. **Personne ne peut l’effacer plus tôt** : aucun bouton, aucune route et aucun outil ne vide, ne purge, ne modifie ou ne raccourcit le journal, et aucun réglage ne réduit sa durée. Une requête d’écriture vers `/admin/api/prive/journal-connexions` reçoit 403 et laisse elle-même une ligne « Tentative d’effacement », avec ou sans session.
@@ -41,11 +48,13 @@ Les visites anonymes, les échecs de connexion et les tentatives d’effacement 
 
 Chaque ligne contient l’empreinte HMAC de la précédente. La clé et l’ancrage (début et fin de la chaîne) sont rangés dans le coffre chiffré, hors de la base. Ils ne sont ni exportés ni importés avec le coffre. Une ligne modifiée, supprimée ou réordonnée directement dans le fichier, une fin de journal retirée ou un ancrage disparu sont détectés. Surveillance et la feuille de connexion affichent alors **Journal altéré** avec la première ligne suspecte, et un événement « Altération détectée » entre dans la chaîne. L’alerte reste visible tant que la rupture existe, et au moins 7 jours. La purge à 7 jours avance l’ancrage par glissement, en deux temps : une coupure de courant pendant la purge ne passe pas pour une altération.
 
-Pour vérifier le journal sans le modifier, en lecture seule :
+Pour vérifier le journal sans le modifier, en lecture seule, depuis le conteneur :
 
 ```sh
-DATA_DIR=<volume> node outils/verifier-journal.mjs verifier
+docker compose exec portail node outils/verifier-journal.mjs verifier
 ```
+
+Depuis un lancement Node local, exécutez `DATA_DIR=<volume> node outils/verifier-journal.mjs verifier` avec le même environnement que le serveur (`COFFRE_CLE_FICHIER` compris si la clé du coffre est montée à part).
 
 Le code de sortie vaut 0 si le journal est intact, 2 s’il est altéré et 1 si la vérification est impossible. Toute autre action (`vider`, `purger`…) est refusée.
 
