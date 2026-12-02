@@ -16,7 +16,7 @@ jobs:
     timeout-minutes: 15
     env:
       IPORTAIL_SHA_ORIGINE: 4b06298029fec891dba667d17154f822bcd481d9
-      IPORTAIL_SHA_CANDIDAT: a9eb89709eb66b37c46d0a7fdff113464815178f
+      IPORTAIL_SHA_CANDIDAT: 9d750f1db927838f536a10a2d24913602f0ced2a
     steps:
       - name: Lire la source exacte 0.2.35
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -295,8 +295,18 @@ jobs:
           }
           RAPPORT_634
           # Répertoires propres et sources copiées depuis les objets Git, sans réutiliser de données.
-          git -C origine archive HEAD | tar -xf - -C "$exercice/origine"
-          git -C candidat archive HEAD | tar -xf - -C "$exercice/candidat"
+          (umask 022; git -C origine archive HEAD | tar -xf - -C "$exercice/origine")
+          (umask 022; git -C candidat archive HEAD | tar -xf - -C "$exercice/candidat")
+          test "$(stat -c '%a' "$exercice")" = 700
+          for profil in origine candidat; do
+            for chemin in server outils; do
+              test "$(stat -c '%a' "$exercice/$profil/$chemin")" = 755
+            done
+            for chemin in server/disposition.js outils/coffre-portable.mjs; do
+              test "$(stat -c '%a' "$exercice/$profil/$chemin")" = 644
+            done
+            printf 'Modes %s : dossiers 0755, modules 0644, racine de recette 0700\n' "$profil"
+          done
           sha_reel=$(sha256sum "$exercice/candidat/test/exemples/coffre-portable/reprise-0235.mjs" | cut -d' ' -f1)
           test "$sha_reel" = 3b503ec59c942616bd39ff957902a036b7212ca73275220a995c32c4fca4ad55
           echo "Banc source SHA-256 $sha_reel"
@@ -360,6 +370,9 @@ jobs:
           git = {p.relative_to(origine).as_posix() for p in origine.rglob('*') if p.is_file()}
           inclus = {p.relative_to(filtre).as_posix() for p in filtre.rglob('*') if p.is_file()}
           assert {'package.json','server/index.js','web/public/index.html','server/recette-634/autorise.txt'} <= inclus
+          outils = ('diagnostic-installation', 'migrer-volume', 'sauvegarde-volume', 'coffre-portable', 'preparer-rangement')
+          assert {f'outils/{outil}.mjs' for outil in outils} <= inclus
+          print('Preuve Docker : les cinq outils historiques du Dockerfile sont inclus.')
           assert not {'README.md','docs/installation.md','test/coffre-portable.test.js'} & inclus
           assert sorted(p for p in inclus if p.startswith('server/recette-634/')) == ['server/recette-634/autorise.txt']
           assert inclus - git == {'server/recette-634/autorise.txt'}
