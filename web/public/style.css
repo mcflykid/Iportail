@@ -4970,6 +4970,11 @@ body.grandes-icones #ecran:not([data-cols='4']) #pages .page > .app > .tuile { w
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .prive-carte.conteneur.carte-riche.carte-service-moyen .metriques.metriques-service.riche-mesures[data-grille="vpn"]:not(:has(> :nth-child(4))) > .metrique-ip { grid-column: 1 / -1; order: -1; }   /* l'IP en premier même quand elle n'est pas la première tuile (Cloudflare : Statut, IP, Connexions) : deux rangées, jamais trois */
+/* Grand format (#567) : la carte a de la place en hauteur, une région longue (« Hollande-Septentrionale ») passe à la ligne entre deux
+   mots au lieu d'être coupée. L'adresse IP reste sur une ligne. */
+.prive-carte.conteneur.carte-riche.carte-service-moyen.haut .metriques.metriques-service.riche-mesures[data-grille="vpn"] > .metrique:not(.metrique-ip) > b {
+  white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: break-word; text-wrap: balance; line-height: 1.15;
+}
 
 /* CONVENTION DES WIDGETS DE CONTENEUR (25 novembre 2026, demande du propriétaire : « tous les widgets de conteneur avec API
    identiques, sans débordement »). Voir docs/widgets-conventions.md.
