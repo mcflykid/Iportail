@@ -33,4 +33,4 @@ Aucune nouvelle route d’écriture pour le Centre de contrôle : il réutilise 
 
 ## Livraison
 
-PR 1a grille et tuiles simples ; PR 1b Maison, Lecture en cours, Imprimante ; PR 2 gestes et raccourcis ; PR 3 écran verrouillé côté navigateur ; PR 4 verrou côté serveur, en coordination avec iportail-57.
+PR 1a grille et tuiles simples ; PR 1b Maison (pièces, intensité, scènes) ; PR 1c Lecture en cours (affichage seul) et Imprimante 3D (lecture seule), scindées le 1er décembre 2026 pour garder des PR courtes ; PR 2 gestes et raccourcis ; PR 3 écran verrouillé côté navigateur ; PR 4 verrou côté serveur, en coordination avec iportail-57.
