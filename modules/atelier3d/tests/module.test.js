@@ -782,7 +782,7 @@ test('les commandes sont privées, protégées et désactivées par défaut', as
   assert.equal((await envoyer(admin, route + 'commandes/lancer/preparer')).status, 401);
   assert.equal((await envoyer(admin, route + 'commandes/factice/preparer', autorise)).status, 404);
   for (const action of ['secher', 'arreter-sechage', 'charger', 'decharger', 'activer-relais', 'desactiver-relais', 'modifier-bobine',
-    'chauffer', 'lancer-interne', 'lancer-usb', 'reimprimer']) {
+    'chauffer', 'ventiler', 'lancer-interne', 'lancer-usb', 'reimprimer']) {
     const sechage = route + 'commandes/' + action + '/preparer';
     assert.equal((await envoyer(publique, sechage, autorise)).status, 405);
     assert.equal((await envoyer(admin, sechage)).status, 401);
@@ -836,6 +836,11 @@ test('la passerelle rejette les paramètres et le corps hors contrat avant tout 
   assert.equal((await fetch(admin + route + 'commandes/chauffer/preparer', {
     method: 'POST', headers: autorise, body: JSON.stringify({ cible: 'buse', valeur: 220 }),
   })).status, 400);
+  for (const reference of [{ cible: 'buse', valeur: 40 }, { cible: 'piece', valeur: 101 }, { cible: 'piece', valeur: '40' }]) {
+    assert.equal((await fetch(admin + route + 'commandes/ventiler/preparer', {
+      method: 'POST', headers: autorise, body: JSON.stringify({ reference }),
+    })).status, 400);
+  }
   assert.equal((await fetch(admin + route + 'commandes/decharger/preparer', {
     method: 'POST', headers: autorise, body: JSON.stringify({ emplacement: 2 }),
   })).status, 400);

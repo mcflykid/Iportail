@@ -234,6 +234,24 @@ test('une chauffe en tâche lie la preuve, la tâche et refuse un état relu dif
   assert.deepEqual(transmissions, [{ action: 'chauffer', imprimante, preuve, expireA: 160_000, cible: 'buse', valeur: 240, tache: 34 }]);
 });
 
+test('la ventilation vise un ventilateur fermé, de 0 à 100 %, et exige VENTILER', async () => {
+  const preuve = 'e'.repeat(32);
+  const { controle, transmissions } = fixture({ lireEtat: async (_action, reference) => ({
+    imprimante, preuve, etat: 'valide', tache: null, cible: reference.cible, valeur: reference.valeur, limite: [0, 100],
+  }) });
+  // Familles croisées refusées : chauffer ne vise pas un ventilateur, ventiler ne vise pas la buse.
+  for (const [action, reference] of [['ventiler', { cible: 'buse', valeur: 40 }], ['chauffer', { cible: 'piece', valeur: 40 }],
+    ['ventiler', { cible: 'piece', valeur: 101 }], ['ventiler', { cible: 'piece', valeur: -1 }],
+    ['ventiler', { cible: 'toString', valeur: 1 }], ['ventiler', { cible: 'caisson', valeur: 50.5 }]]) {
+    await assert.rejects(() => controle.preparer(action, session, reference), { code: 'confirmation_invalide' });
+  }
+  const ticket = await controle.preparer('ventiler', session, { cible: 'caisson', valeur: 0 });
+  await assert.rejects(() => controle.executer(ticket.jeton, session, 'CHAUFFER'), { code: 'confirmation_invalide' });
+  const second = await controle.preparer('ventiler', session, { cible: 'caisson', valeur: 0 });
+  assert.equal(await controle.executer(second.jeton, session, 'VENTILER'), 'acceptee');
+  assert.deepEqual(transmissions, [{ action: 'ventiler', imprimante, preuve, expireA: 160_000, cible: 'caisson', valeur: 0, tache: null }]);
+});
+
 test('le chargement confirme un emplacement fermé et le déchargement ne permet pas de choisir le trajet', async () => {
   const preuve = 'd'.repeat(32);
   const contexte = fixture({ lireEtat: async (_action, choix) => ({

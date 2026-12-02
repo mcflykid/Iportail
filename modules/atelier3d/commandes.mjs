@@ -10,14 +10,16 @@ const ACTIONS = new Map([
 ]);
 export const ACTIONS_REGLAGE_ACE = new Set(['secher', 'arreter-sechage', 'activer-relais', 'desactiver-relais', 'modifier-bobine']);
 export const ACTIONS_FILAMENT = new Set(['charger', 'decharger']);
-export const ACTIONS_CHAUFFE = new Set(['chauffer']);
+// Consignes bornées : une cible par commande, la famille de la cible doit correspondre à l’action.
+export const CIBLES_CONSIGNE = { chauffer: { buse: 320, plateau: 120 }, ventiler: { piece: 100, auxiliaire: 100, caisson: 100 } };
+export const ACTIONS_CONSIGNE = new Set(Object.keys(CIBLES_CONSIGNE));
 export const LANCEMENTS = new Set(['lancer', 'lancer-interne', 'lancer-usb', 'reimprimer', 'lancer-file-attente']);
 export const emplacementAdmis = valeur => Number.isInteger(valeur) && valeur >= 1 && valeur <= 4;
-export function consigneAdmise(consigne) {
-  return consigne && Object.keys(consigne).length === 2 &&
-    (consigne.cible === 'buse' || consigne.cible === 'plateau') &&
-    Number.isSafeInteger(consigne.valeur) && consigne.valeur >= 0 &&
-    consigne.valeur <= (consigne.cible === 'buse' ? 320 : 120);
+export function consigneAdmise(action, consigne) {
+  const cibles = Object.hasOwn(CIBLES_CONSIGNE, action) ? CIBLES_CONSIGNE[action] : null;
+  return Boolean(cibles && consigne && typeof consigne === 'object' && Object.keys(consigne).length === 2 &&
+    typeof consigne.cible === 'string' && Object.hasOwn(cibles, consigne.cible) &&
+    Number.isSafeInteger(consigne.valeur) && consigne.valeur >= 0 && consigne.valeur <= cibles[consigne.cible]);
 }
 export function choixBobineAdmis(choix) {
   return choix && Object.keys(choix).length === 2 && emplacementAdmis(choix.emplacement) &&
@@ -28,7 +30,7 @@ export const SAISIES = new Map([
   ['charger', 'CHARGER'], ['decharger', 'DÉCHARGER'],
   ['modifier-bobine', 'CONFIGURER'],
   ['activer-relais', 'ACTIVER'], ['desactiver-relais', 'DÉSACTIVER'],
-  ['secher', 'SÉCHER'], ['arreter-sechage', 'ARRÊTER LE SÉCHAGE'], ['chauffer', 'CHAUFFER'],
+  ['secher', 'SÉCHER'], ['arreter-sechage', 'ARRÊTER LE SÉCHAGE'], ['chauffer', 'CHAUFFER'], ['ventiler', 'VENTILER'],
 ]);
 const VIE_CONFIRMATION_MS = 60_000;
 const ETAT_MAX_AGE_MS = 15_000;
@@ -81,7 +83,7 @@ export class ControleCommandes {
     this.verifierAcces(session);
     const reglageAce = ACTIONS_REGLAGE_ACE.has(action);
     const filament = ACTIONS_FILAMENT.has(action);
-    const chauffe = ACTIONS_CHAUFFE.has(action);
+    const chauffe = ACTIONS_CONSIGNE.has(action);
     const lancement = LANCEMENTS.has(action);
     if (!ACTIONS.has(action) && !lancement && !reglageAce && !filament && !chauffe) refuser('action_inconnue');
     let etat;
@@ -90,7 +92,7 @@ export class ControleCommandes {
         refuser('confirmation_invalide');
       }
       if (chauffe) {
-        if (!consigneAdmise(reference)) refuser('confirmation_invalide');
+        if (!consigneAdmise(action, reference)) refuser('confirmation_invalide');
         reference = { cible: reference.cible, valeur: reference.valeur };
       }
       if ((action === 'charger' && !emplacementAdmis(reference)) ||
@@ -150,7 +152,7 @@ export class ControleCommandes {
         const relu = await this.etatPour(action).catch(() => null);
         if (relu?.imprimante !== imprimante || relu.tache !== tache) return await terminer('rejetee');
       }
-      if (ACTIONS_CHAUFFE.has(action)) {
+      if (ACTIONS_CONSIGNE.has(action)) {
         const relu = await this.lireEtat(action, choix.reference).catch(() => null);
         if (relu?.etat !== 'valide' || relu.preuve !== choix.preuve ||
             relu.imprimante !== imprimante || relu.tache !== tache) return await terminer('rejetee');
@@ -164,7 +166,7 @@ export class ControleCommandes {
         if (ACTIONS.has(action)) ordre.tache = tache;
         else ordre.preuve = choix.preuve;
         if (LANCEMENTS.has(action)) ordre.reference = choix.reference;
-        if (ACTIONS_CHAUFFE.has(action)) {
+        if (ACTIONS_CONSIGNE.has(action)) {
           ordre.cible = choix.reference.cible;
           ordre.valeur = choix.reference.valeur;
           ordre.tache = tache;

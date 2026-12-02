@@ -1,13 +1,20 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Consignes de chauffe bornées, au repos et pendant une impression."""
+"""Consignes de chauffe et de ventilation bornées, au repos et pendant une impression."""
 
 import json
 
 from ventilation import reglages_projet
 
-CIBLES = {"buse": "target_nozzle_temp", "plateau": "target_hotbed_temp"}
+CHAUFFE = {"buse": "target_nozzle_temp", "plateau": "target_hotbed_temp"}
+# Échelle 0–100 du client Slicer pour les trois ventilateurs de la Kobra S1.
+VENTILATION = {"piece": "fan_speed_pct", "auxiliaire": "aux_fan_speed_pct", "caisson": "box_fan_level"}
+CIBLES = {**CHAUFFE, **VENTILATION}
+ACTION_FAMILLE = {"chauffe": "chauffer", "ventilation": "ventiler"}
 CHAMPS = frozenset(CIBLES.values())
-CAPS = {"target_nozzle_temp": 320, "target_hotbed_temp": 120}
+CAPS = {"target_nozzle_temp": 320, "target_hotbed_temp": 120,
+        "fan_speed_pct": 100, "aux_fan_speed_pct": 100, "box_fan_level": 100}
+# Bornes de ventilateurs que l’atelier constructeur lit à la racine de la tâche en cours.
+BORNES_PROJET = {"fan_speed_pct": "fan_limit", "aux_fan_speed_pct": "aux_fan_limit", "box_fan_level": "box_fan_limit"}
 SOURCES_REPOS = {"buse": "nozzle_temp_limit", "plateau": "hotbed_temp_limit"}
 
 
@@ -23,6 +30,26 @@ def _paire(valeur, maximum):
     return None
 
 
+def famille(cible):
+    return "chauffe" if cible in CHAUFFE else "ventilation" if cible in VENTILATION else None
+
+
+def limites_ventilation(projet, declares):
+    """Bornes des seuls ventilateurs relevés par la machine.
+
+    Au repos (projet None), l’échelle 0–100 s’applique. En impression, une paire annoncée
+    par le projet la resserre ; une paire invalide est ignorée et n’élargit jamais l’échelle.
+    """
+    projet = reglages_projet(objet(projet)) if projet is not None else None
+    resultat = {}
+    for champ in VENTILATION.values():
+        if champ not in declares:
+            continue
+        paire = _paire(projet.get(BORNES_PROJET[champ]), 100) if projet is not None else None
+        resultat[champ] = list(paire) if paire else [0, 100]
+    return resultat
+
+
 def limites_repos(details):
     """Limites de préchauffage annoncées par la machine, sans valeur par défaut."""
     brut = objet(details).get("free_temp_limit")
@@ -33,7 +60,7 @@ def limites_repos(details):
             return {}
     if not isinstance(brut, dict):
         return {}
-    return {champ: paire for cible, champ in CIBLES.items()
+    return {champ: paire for cible, champ in CHAUFFE.items()
             if (paire := _paire(brut.get(SOURCES_REPOS[cible]), CAPS[champ]))}
 
 
@@ -41,7 +68,7 @@ def limites_impression(projet):
     """Limites constructeur du projet en cours, après fusion des réglages Cloud."""
     reglages = reglages_projet(objet(projet))
     resultat = {}
-    for cible, champ in CIBLES.items():
+    for cible, champ in CHAUFFE.items():
         suffixe = "nozzle" if cible == "buse" else "hotbed"
         paire = _paire([entier(reglages.get("temp_min_" + suffixe)),
                         entier(reglages.get("temp_max_" + suffixe))], CAPS[champ])
@@ -99,10 +126,12 @@ def identifiant(valeur):
 
 
 def enveloppe_repos(imprimante, cible, valeur):
-    """Forme native du préchauffage : ordre texte et aucun projet associé."""
+    """Forme native au repos : ordre texte et aucun projet associé (1216 chauffe, 1221 ventilateur)."""
     if not identifiant(imprimante) or cible not in CIBLES or entier(valeur) is None:
         raise ValueError("Consigne de repos invalide")
     champ = CIBLES[cible]
+    if famille(cible) == "ventilation":
+        return {"order_id": "1221", "printer_id": imprimante, "data": {champ: valeur}}
     donnees = {"type": 0 if cible == "buse" else 1,
                "target_nozzle_temp": 0, "target_hotbed_temp": 0, champ: valeur}
     return {"order_id": "1216", "printer_id": imprimante, "data": donnees}

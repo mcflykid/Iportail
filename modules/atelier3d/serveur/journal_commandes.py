@@ -12,7 +12,7 @@ _FICHIER = "commandes.json"
 _OCTETS_MAX = 65_536
 _ACTIONS = {"pause", "reprise", "arreter", "lancer", "lancer-interne", "lancer-usb", "reimprimer",
             "lancer-file-attente",
-            "secher", "arreter-sechage", "charger", "decharger", "chauffer",
+            "secher", "arreter-sechage", "charger", "decharger", "chauffer", "ventiler",
             "activer-relais", "desactiver-relais", "modifier-bobine",
             "renommer-fichier", "deplacer-fichier", "supprimer-fichier", "supprimer-fichier-imprimante",
             "ouvrir-camera", "fermer-camera"}
