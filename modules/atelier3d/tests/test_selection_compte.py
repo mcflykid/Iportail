@@ -1,11 +1,13 @@
 import tempfile
 import unittest
+from errno import ENOSPC
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
-from anycubic_cloud_api.const.api_endpoints import API_ENDPOINT
-from lecteur import Suivi
+from aiohttp.test_utils import TestClient, TestServer
+
+from lecteur import API_ENDPOINT, Suivi, application
 
 
 class SelectionCompte(unittest.IsolatedAsyncioTestCase):
@@ -66,6 +68,31 @@ class SelectionCompte(unittest.IsolatedAsyncioTestCase):
         suivi.client.lire.side_effect = ValueError("Catalogue fictif indisponible")
         with self.assertRaises(ValueError):
             await suivi.lecture_cloud()
+        await self.relever(101, [7, 8], 7)
+
+    async def test_doublon_ne_purge_pas_le_choix_et_n_est_pas_selectionnable(self):
+        suivi = await self.relever(101, [7, 8], None)
+        ref = next(iter(suivi.imprimantes))
+        self.assertTrue(await suivi.selectionner(ref))
+        self.client_fictif(suivi, 101, [7, 7, 8])
+        await suivi.lecture_cloud()
+        self.assertEqual(suivi.cible[0], 8)
+        self.assertFalse(await suivi.selectionner(ref))
+        self.client_fictif(suivi, 101, [7, 8])
+        await suivi.lecture_cloud()
+        self.assertEqual(suivi.cible[0], 7)
+
+    async def test_disque_plein_signale_un_echec_et_conserve_le_choix(self):
+        suivi = await self.relever(101, [7, 8], None)
+        ancienne, nouvelle = suivi.imprimantes
+        self.assertTrue(await suivi.selectionner(ancienne))
+        with patch("lecteur.Suivi", return_value=suivi), patch(
+                "atelier.selection.remplacer_fichier_prive", side_effect=OSError(ENOSPC, "Disque plein fictif")):
+            async with TestClient(TestServer(await application())) as http:
+                reponse = await http.post("/imprimante", json={"id": nouvelle})
+                self.assertEqual(reponse.status, 503)
+                self.assertEqual(await reponse.json(), {"ok": False})
+        self.assertEqual(suivi.selection, ancienne)
         await self.relever(101, [7, 8], 7)
 
     async def test_remplacement_du_compte_repart_sans_selection(self):

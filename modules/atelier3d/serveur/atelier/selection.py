@@ -31,7 +31,7 @@ def enregistrer(chemin, compte, machine):
         remplacer_fichier_prive(dossier, FICHIER, empreinte(compte, machine))
 
 
-def restaurer(chemin, compte, catalogue):
+def restaurer(chemin, compte, catalogue, ambigues):
     with ouvrir_dossier_prive(chemin) as dossier:
         choix = lire_fichier_prive(dossier, FICHIER, hashlib.sha256().digest_size)
         if choix is None:
@@ -39,6 +39,8 @@ def restaurer(chemin, compte, catalogue):
         for ref, entree in catalogue.items():
             if choix == empreinte(compte, chiffre(entree["id"])):
                 return ref
+        if any(choix == empreinte(compte, machine) for machine in ambigues):
+            return None
         # Le catalogue autorisé a répondu. Un choix absent ou d’un autre compte est caduc.
         oublier(dossier)
         return None

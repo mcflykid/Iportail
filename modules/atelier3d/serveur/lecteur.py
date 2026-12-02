@@ -461,12 +461,13 @@ class Suivi:
         self.catalogue_parc_dispo = True
         restauree = None
         if self.dossier_selection is not None and identifiant(compte):
+            ambigues = [numero for numero, nombre in identifiants.items() if nombre > 1 and identifiant(numero)]
             with suppress(OSError, ValueError):
-                restauree = preference_selection.restaurer(self.dossier_selection, compte, self.imprimantes)
-        if self.selection not in self.imprimantes:
+                restauree = preference_selection.restaurer(self.dossier_selection, compte, self.imprimantes, ambigues)
+        if restauree is not None:
             self.selection = restauree
-            if self.selection is None and len(self.imprimantes) == 1:
-                self.selection = next(iter(self.imprimantes))
+        elif self.selection not in self.imprimantes:
+            self.selection = next(iter(self.imprimantes)) if len(self.imprimantes) == 1 else None
         if self.selection is None:
             if self.camera:
                 await self.camera.fermer_courante()
@@ -1982,6 +1983,11 @@ class Suivi:
             if (not isinstance(ref, str) or ref not in self.imprimantes or
                 self.etat not in ("disponible", "detail_indisponible", "kobra_ambigue")):
                 return False
+            if self.dossier_selection is not None:
+                if not identifiant(self.compte_catalogue):
+                    raise OSError("Compte de la préférence non identifié")
+                preference_selection.enregistrer(
+                    self.dossier_selection, self.compte_catalogue, chiffre(self.imprimantes[ref]["id"]))
             if ref != self.selection:
                 if self.camera:
                     await self.camera.fermer_courante()
@@ -1994,10 +2000,6 @@ class Suivi:
                 self.fiches_impressions.clear()
                 self.prochaine = self.prochaine_mqtt = 0
                 self.derniere_actualisation = None
-            if self.dossier_selection is not None and identifiant(self.compte_catalogue):
-                with suppress(OSError):
-                    preference_selection.enregistrer(
-                        self.dossier_selection, self.compte_catalogue, chiffre(self.imprimantes[ref]["id"]))
             return True
 
 
@@ -2505,7 +2507,10 @@ async def application():
 
     async def imprimante(req):
         data = objet(await req.json())
-        ok = await suivi.selectionner(data.get("id"))
+        try:
+            ok = await suivi.selectionner(data.get("id"))
+        except OSError:
+            return web.json_response({"ok": False}, status=503)
         return web.json_response({"ok": ok}, status=200 if ok else 422)
 
     async def conserver_temperatures(_):
