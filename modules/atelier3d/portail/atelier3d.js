@@ -16,7 +16,7 @@ import { creerGestionFichiers } from './gestion-fichiers.js';
 import { creerFichiersImprimante } from './fichiers-imprimante.js';
 import { creerVisionneuseCamera } from './visionneuse-camera.js';
 import { creerCatalogueFilaments } from './filaments.js';
-import { ETATS_ECLAIRAGE, FAMILLES_CONSIGNE, consignePossible, libelleValeur, limiteConsigne, modeChauffe, valeurChauffe } from './consignes.js';
+import { FAMILLES_CONSIGNE, consignePossible, libelleValeur, limiteConsigne, modeChauffe, valeurChauffe, valeurOption } from './consignes.js';
 import { PROFILS_ACE } from './profils-ace.js';
 import { PLAGE_PAR_DEFAUT, PLAGES_HISTORIQUE, rechercherHistorique, TAILLE_PAGE } from './historique.js';
 
@@ -263,7 +263,7 @@ function carteChronologie(chronologie = []) {
       el('span', { texte: MACHINE[phase.valeur] }), horodatage(phase.horodatage, true)))));
 }
 
-function carteVentilation(mesures = {}) {
+function carteVentilation(mesures = {}, action = null) {
   const champs = [
     ['ventilateur_piece_pct', 'Ventilateur de pièce', ' %'],
     ['ventilateur_auxiliaire_pct', 'Ventilateur auxiliaire', ' %'],
@@ -274,8 +274,9 @@ function carteVentilation(mesures = {}) {
   const lignes = champs.filter(([champ]) => mesures[champ])
     .map(([champ, libelle, unite]) => ligne(libelle, mesures[champ], v => unite === null ? v : nombre(v, unite)));
   if (!lignes.length) return null;
-  return el('section', { classe: 'atelier3d-carte atelier3d-ventilation', 'aria-labelledby': 'atelier3d-ventilation' },
-    el('h2', { id: 'atelier3d-ventilation', texte: 'Ventilation et vitesse' }), el('dl', {}, lignes));
+  return el('section', { classe: 'atelier3d-carte atelier3d-ventilation' + (action ? ' atelier3d-ventilation-reglable' : ''),
+    'aria-labelledby': 'atelier3d-ventilation' },
+  el('h2', { id: 'atelier3d-ventilation', texte: 'Ventilation et vitesse' }), action, el('dl', {}, lignes));
 }
 
 function carteStatistiques(mesures = {}, action) {
@@ -481,8 +482,8 @@ export function ouvrirApp({ source, autorise }) {
     const cibles = Object.fromEntries(Object.entries(famille.cibles).map(([cible, spec]) => {
       if (famille.interrupteur) {
         const etat = el('p', { id: prefixe + '-' + cible + '-etat' });
-        const boutons = famille.interrupteur.map(({ valeur, bouton }) => ({ valeur: () => valeur,
-          bouton: el('button', { type: 'button', texte: bouton, 'aria-haspopup': 'dialog', 'aria-describedby': etat.id, disabled: true }) }));
+        const boutons = famille.interrupteur.map(option => ({ option, valeur: (resultat = dernier) => valeurOption(resultat, option),
+          bouton: el('button', { type: 'button', texte: option.bouton, 'aria-haspopup': 'dialog', 'aria-describedby': etat.id, disabled: true }) }));
         const ligne = el('div', {}, etat, el('div', { classe: 'atelier3d-actions' }, ...boutons.map(({ bouton }) => bouton)));
         return [cible, { champ: null, etat, boutons, ligne }];
       }
@@ -505,7 +506,9 @@ export function ouvrirApp({ source, autorise }) {
     terminer.addEventListener('click', () => feuille.close());
     return [action, { action, famille, cibles, retour, aide, ouvrir, feuille }];
   }));
-  const reglagesMachine = Object.values(consignes).map(({ ouvrir }) => ouvrir);
+  const ouverturesConsigne = Object.values(consignes).map(({ ouvrir }) => ouvrir);
+  const reglagesMachine = Object.values(consignes).filter(({ famille }) => !famille.carte).map(({ ouvrir }) => ouvrir);
+  const reglageVitesse = Object.values(consignes).find(({ famille }) => famille.carte === 'ventilation')?.ouvrir ?? null;
   const pilotageAce = el('div', {}, el('div', { classe: 'atelier3d-actions' }, boutonSechage, boutonDecharger, boutonRelais),
     choixChargement, configurationAce, retourSechage, etatFilament);
   // La provenance de chaque mesure reste lue par les lecteurs d’écran ; ce bouton l’affiche pour tous,
@@ -782,7 +785,7 @@ export function ouvrirApp({ source, autorise }) {
 
   const afficher = (machine, ace, nom, temperatures, archive, chronologie, apercu, alertes) => {
     const focusAce = pilotageAce.contains(document.activeElement) ? document.activeElement : null;
-    const focusReglage = reglagesMachine.find(bouton => bouton === document.activeElement);
+    const focusReglage = ouverturesConsigne.find(bouton => bouton === document.activeElement);
     const focusTendances = tendances.bouton === document.activeElement;
     const focusFilaments = document.activeElement === catalogueFilaments.bouton;
     const carteBoitiers = carteAce(ace, catalogueFilaments);
@@ -790,7 +793,7 @@ export function ouvrirApp({ source, autorise }) {
     infosBandeau.replaceChildren(...infosImpression(machine, apercu, archive).childNodes);
     zoneChronologie.replaceChildren(...[carteChronologie(chronologie)].filter(Boolean));
     zoneThermique.replaceChildren(...[carteThermique(temperatures, archive)].filter(Boolean));
-    colonneMachine.replaceChildren(...[carteMachine(machine, nom, reglagesMachine), carteVentilation(machine),
+    colonneMachine.replaceChildren(...[carteMachine(machine, nom, reglagesMachine), carteVentilation(machine, reglageVitesse),
       carteStatistiques(machine, dernier?.imprimante ? tendances.bouton : null)].filter(Boolean));
     zoneAce.replaceChildren(carteBoitiers);
     apercuFile.ajuster();
@@ -1079,17 +1082,19 @@ export function ouvrirApp({ source, autorise }) {
     const aucune = famille.masquerInconnues && !Object.values(limites).some(Boolean);
     aide.textContent = !mode ? famille.titre + ' indisponible : sélectionnez une imprimante en ligne dont l’état est frais.'
       : aucune ? 'Aucun ventilateur relevé par l’imprimante pour le moment.'
-        : famille.aide ? famille.aide
+        : famille.aide ? famille.aide(mode)
           : mode === 'impression' ? 'Une cible par commande, dans les limites annoncées du projet en cours.'
             : 'Une cible par commande, dans les limites annoncées par l’imprimante au repos.';
     for (const [cible, { champ, etat, boutons, ligne }] of Object.entries(cibles)) {
       const limite = limites[cible];
       ligne.hidden = famille.masquerInconnues && !limite;
-      for (const { bouton, valeur } of boutons) bouton.disabled = !consignePossible(resultat, cible, valeur(), action);
-      if (etat) {
-        const releve = resultat?.machine?.eclairage?.valeur;
-        etat.textContent = 'État relevé : ' + (Object.hasOwn(ETATS_ECLAIRAGE, releve ?? '') ? ETATS_ECLAIRAGE[releve] : 'inconnu') + '.';
+      for (const { bouton, valeur, option } of boutons) {
+        const code = valeur(resultat);
+        // Un mode non annoncé par le projet n’est pas proposé ; l’éclairage garde ses deux boutons.
+        bouton.hidden = Boolean(option) && code === null;
+        bouton.disabled = !consignePossible(resultat, cible, code, action);
       }
+      if (etat) etat.textContent = 'État relevé : ' + (famille.etatReleve(resultat) ?? 'inconnu') + '.';
       if (!champ) continue;
       champ.disabled = !limite;
       if (!limite) {
@@ -1151,7 +1156,7 @@ export function ouvrirApp({ source, autorise }) {
     ticketCommande = { jeton: plan.jeton, imprimante, action, cible, valeur, mode };
     titreConfirmation.textContent = famille.question;
     nomCommande.textContent = (dernier.imprimantes?.find(machine => machine.id === imprimante)?.nom ?? 'Kobra S1') +
-      ' · ' + spec.libelle + ' · ' + libelleValeur(famille, valeur, nombre) +
+      ' · ' + spec.libelle + ' · ' + libelleValeur(famille, valeur, nombre, dernier) +
       (mode === 'impression' ? ' pendant l’impression' : ' au repos');
     etapeArret.hidden = false;
     etapeLancement.hidden = true;

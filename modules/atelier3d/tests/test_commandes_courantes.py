@@ -220,6 +220,30 @@ class CommandesCourantes(unittest.IsolatedAsyncioTestCase):
             plan = await en_tache.preparer_consigne("lumiere", 0)
             assert (plan["etat"], plan["tache"]) == ("valide", 34)
 
+    async def test_vitesse_seulement_en_impression_et_dans_les_modes_du_projet(self):
+        repos = {"id": 12, **REPOS}
+        suivi = self.suivi_chauffe(1, repos, "au_repos")
+        with patch("lecteur.lire_details", new_callable=AsyncMock, return_value={"code": 1, "data": repos}):
+            # Au repos : hors état, aucun plan.
+            assert (await suivi.preparer_consigne("mode", 1))["etat"] == "inconnu"
+        modes = '[{"print_speed_mode":0,"title":"Quiet"},{"print_speed_mode":2,"title":"Sport"}]'
+        details = {"id": 12, "device_status": 1, "is_printing": 2,
+                   "project": {"id": 34, "settings": '{"available_print_speed_modes":' + modes + '}'}}
+        en_tache = self.suivi_chauffe(2, details, "en_cours")
+        en_tache.releves.tache = 34
+        with patch("lecteur.lire_details", new_callable=AsyncMock, return_value={"code": 1, "data": details}):
+            plan = await en_tache.preparer_consigne("mode", 2)
+            assert (plan["etat"], plan["tache"], plan["limite"]) == ("valide", 34, [0, 2])
+            assert (await en_tache.preparer_consigne("mode", 1))["etat"] == "rejet"
+        ordre = {"action": "regler-vitesse", "imprimante": en_tache.selection, "cible": "mode", "valeur": 2,
+                 "tache": 34, "preuve": plan["preuve"], "expireA": round(time.time() * 1000) + 10_000}
+        with (patch("lecteur.lire_details", new_callable=AsyncMock, return_value={"code": 1, "data": details}),
+              patch("lecteur.transmettre_consigne", new_callable=AsyncMock, return_value="acceptee") as emission):
+            assert await en_tache.executer_consigne({**ordre, "action": "chauffer"}) == "rejetee"
+            emission.assert_not_awaited()
+            assert await en_tache.executer_consigne(ordre) == "acceptee"
+            emission.assert_awaited_once_with({}, 12, 34, "mode", 2)
+
     async def test_transmettre_eclairage_envoie_l_ordre_1233(self):
         envois = []
 

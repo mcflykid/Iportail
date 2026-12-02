@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Consignes de chauffe, de ventilation et d’éclairage bornées, au repos et pendant une impression."""
+"""Consignes de chauffe, de ventilation, d’éclairage et de vitesse bornées, au repos et pendant une impression."""
 
 import json
 
-from ventilation import reglages_projet
+from ventilation import libelles_modes, reglages_projet
 
 CHAUFFE = {"buse": "target_nozzle_temp", "plateau": "target_hotbed_temp"}
 # Échelle 0–100 du client Slicer pour les trois ventilateurs de la Kobra S1.
@@ -12,11 +12,15 @@ VENTILATION = {"piece": "fan_speed_pct", "auxiliaire": "aux_fan_speed_pct", "cai
 ECLAIRAGE = {"lumiere": "light_status"}
 # Canal 2 : le seul canal d’éclairage qualifié sur la Kobra S1 (l’ancien atelier n’en visait pas d’autre).
 CANAL_ECLAIRAGE = 2
-CIBLES = {**CHAUFFE, **VENTILATION, **ECLAIRAGE}
-ACTION_FAMILLE = {"chauffe": "chauffer", "ventilation": "ventiler", "eclairage": "eclairer"}
+# Mode de vitesse : seulement pendant une impression, parmi les modes annoncés par le projet en cours.
+VITESSE = {"mode": "print_speed_mode"}
+CIBLES = {**CHAUFFE, **VENTILATION, **ECLAIRAGE, **VITESSE}
+ACTION_FAMILLE = {"chauffe": "chauffer", "ventilation": "ventiler", "eclairage": "eclairer", "vitesse": "regler-vitesse"}
+# Champs dont la limite est une liste de codes admis, et non une paire de bornes.
+CHOIX = frozenset(VITESSE.values())
 CHAMPS = frozenset(CIBLES.values())
 CAPS = {"target_nozzle_temp": 320, "target_hotbed_temp": 120,
-        "fan_speed_pct": 100, "aux_fan_speed_pct": 100, "box_fan_level": 100, "light_status": 1}
+        "fan_speed_pct": 100, "aux_fan_speed_pct": 100, "box_fan_level": 100, "light_status": 1, "print_speed_mode": 99}
 # Bornes de ventilateurs que l’atelier constructeur lit à la racine de la tâche en cours.
 BORNES_PROJET = {"fan_speed_pct": "fan_limit", "aux_fan_speed_pct": "aux_fan_limit", "box_fan_level": "box_fan_limit"}
 SOURCES_REPOS = {"buse": "nozzle_temp_limit", "plateau": "hotbed_temp_limit"}
@@ -36,7 +40,21 @@ def _paire(valeur, maximum):
 
 def famille(cible):
     return ("chauffe" if cible in CHAUFFE else "ventilation" if cible in VENTILATION
-            else "eclairage" if cible in ECLAIRAGE else None)
+            else "eclairage" if cible in ECLAIRAGE else "vitesse" if cible in VITESSE else None)
+
+
+def limites_vitesse(projet):
+    """Codes des modes Silencieux, Standard et Sport annoncés par le projet en cours ; rien sinon."""
+    reglages = reglages_projet(objet(projet))
+    codes = sorted(libelles_modes(reglages.get("available_print_speed_modes")))
+    return {"print_speed_mode": codes} if codes else {}
+
+
+def _codes(valeur, maximum):
+    if (isinstance(valeur, list) and 0 < len(valeur) <= 16 and all(type(code) is int for code in valeur)
+            and len(set(valeur)) == len(valeur) and all(0 <= code <= maximum for code in valeur)):
+        return valeur
+    return None
 
 
 def limites_eclairage():
@@ -121,6 +139,11 @@ def analyser(cible, valeur, limites):
     champ = CIBLES.get(cible)
     if champ is None or entier(valeur) is None or not isinstance(limites, dict):
         return "rejet"
+    if champ in CHOIX:
+        codes = _codes(limites.get(champ), CAPS[champ])
+        if codes is None:
+            return "inconnu"
+        return "valide" if valeur in codes else "rejet"
     paire = _paire(limites.get(champ), CAPS[champ])
     if paire is None:
         return "inconnu"
@@ -149,7 +172,7 @@ def enveloppe_repos(imprimante, cible, valeur):
 
 def enveloppe_impression(imprimante, tache, cible, valeur):
     """Un seul réglage de projet, comme l'atelier constructeur."""
-    if (not identifiant(imprimante) or not identifiant(tache) or famille(cible) not in ("chauffe", "ventilation")
+    if (not identifiant(imprimante) or not identifiant(tache) or famille(cible) not in ("chauffe", "ventilation", "vitesse")
             or entier(valeur) is None):
         raise ValueError("Consigne d’impression invalide")
     return {"order_id": 6, "printer_id": imprimante, "project_id": tache,

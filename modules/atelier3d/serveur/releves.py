@@ -436,6 +436,10 @@ class Releves:
             # Calculées à la lecture : un ventilateur devient réglable dès son premier relevé.
             "limites_ventilation": self.limites_ventilation(),
             "limites_eclairage": {"repos": limites_eclairage(), "impression": limites_eclairage()},
+            # Modes annoncés par le projet suivi : la vitesse ne se règle jamais au repos.
+            "limites_vitesse": {"repos": {}, "impression": {"print_speed_mode": sorted(self.libelles_vitesse)}
+                                if self.libelles_vitesse else {}},
+            "modes_vitesse": [{"valeur": code, "libelle": libelle} for code, libelle in sorted(self.libelles_vitesse.items())],
             "temperatures_recentes": self.thermique.points(self.horloge()),
             "alertes_thermiques": self.alertes_thermiques.public(self.horloge()),
             "chronologie_impression": list(self.chronologie_impression),

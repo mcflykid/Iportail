@@ -1,6 +1,6 @@
 import unittest
 
-from consignes import (analyser, enveloppe_eclairage, enveloppe_impression, enveloppe_repos, famille, limites_eclairage,
+from consignes import (analyser, enveloppe_eclairage, limites_vitesse, enveloppe_impression, enveloppe_repos, famille, limites_eclairage,
                        limites_impression, limites_repos, limites_ventilation)
 from releves import Releves
 
@@ -119,3 +119,33 @@ class Consignes(unittest.TestCase):
                 self.assertEqual(releves.machine["eclairage"]["valeur"], "eteint")
         self.assertEqual(releves.public()["limites_eclairage"],
                          {"repos": {"light_status": [0, 1]}, "impression": {"light_status": [0, 1]}})
+
+    def test_vitesse_limitee_aux_modes_annonces_par_le_projet(self):
+        self.assertEqual(famille("mode"), "vitesse")
+        projet = {"settings": '{"available_print_speed_modes":[{"print_speed_mode":0,"title":"Quiet"},'
+                              '{"print_speed_mode":"1","title":"Standard"},{"print_speed_mode":2,"title":"Sport"},'
+                              '{"print_speed_mode":3,"title":"Ludicrous"}]}'}
+        limites = limites_vitesse(projet)
+        self.assertEqual(limites, {"print_speed_mode": [0, 1, 2]})
+        self.assertEqual(analyser("mode", 2, limites), "valide")
+        self.assertEqual(analyser("mode", 3, limites), "rejet")
+        self.assertEqual(analyser("mode", True, limites), "rejet")
+        # Sans modes annoncés (ou au repos), la limite reste inconnue : aucun mode n’est inventé.
+        self.assertEqual(limites_vitesse({}), {})
+        self.assertEqual(analyser("mode", 1, {}), "inconnu")
+        self.assertEqual(analyser("mode", 1, {"print_speed_mode": [0, 1, 1]}), "inconnu")
+        self.assertEqual(analyser("mode", 1, {"print_speed_mode": "0,1"}), "inconnu")
+        self.assertEqual(enveloppe_impression(12, 34, "mode", 2),
+                         {"order_id": 6, "printer_id": 12, "project_id": 34, "data": {"settings": {"print_speed_mode": 2}}})
+        # Pas d’ordre de vitesse au repos.
+        with self.assertRaises(ValueError):
+            enveloppe_repos(12, "mode", 1)
+
+    def test_projection_des_modes_de_vitesse(self):
+        releves = Releves(horloge=lambda: "2026-12-02T10:00:00+00:00")
+        self.assertEqual(releves.public()["limites_vitesse"], {"repos": {}, "impression": {}})
+        self.assertEqual(releves.public()["modes_vitesse"], [])
+        releves.libelles_vitesse = {2: "Sport", 0: "Silencieux"}
+        public = releves.public()
+        self.assertEqual(public["limites_vitesse"], {"repos": {}, "impression": {"print_speed_mode": [0, 2]}})
+        self.assertEqual(public["modes_vitesse"], [{"valeur": 0, "libelle": "Silencieux"}, {"valeur": 2, "libelle": "Sport"}])
