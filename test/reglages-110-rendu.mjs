@@ -165,7 +165,8 @@ try {
             assert.equal(await evaluer(`!!document.querySelector('.ios-detail-contenu > .ios-recherche-detail input[type=search]')`),true);
           }
           if (id === 'apparence') {
-            assert.deepEqual(m.apercu.slice(2),[104,150]);
+            // Refonte, étape 3a : en une colonne (panneau de moins de 760 px), les aperçus rapetissent pour tenir sans défiler.
+            assert.deepEqual(m.apercu.slice(2), m.detail[2] < 760 ? [76,110] : [104,150], JSON.stringify(m));
             assert.equal(m.switch,'rgb(52, 199, 89)');
           }
           if (id === 'accessibilite') {
