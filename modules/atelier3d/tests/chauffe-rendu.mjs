@@ -111,7 +111,7 @@ try {
         assert.equal(await prechaufferBuse.isDisabled(), false);
         assert.equal(await feuille.evaluate(n => n.scrollWidth <= n.clientWidth), true, 'aucun débordement de la feuille');
         const mise = await feuille.evaluate(n => ({
-          entete: new Set([...n.querySelector('header').children].map(e => Math.round(e.getBoundingClientRect().top))).size,
+          entete: new Set([...n.querySelector('header').children].map(e => { const r = e.getBoundingClientRect(); return Math.round((r.top + r.bottom) / 2); })).size,
           champs: [...n.querySelectorAll('input')].map(e => e.offsetHeight),
         }));
         assert.equal(mise.entete, 1, 'titre et « Terminé » sur une ligne');
