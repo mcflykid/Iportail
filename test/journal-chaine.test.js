@@ -380,3 +380,14 @@ test('La purge ne relance pas une vérification complète à chaque lot', t => {
   assert.ok(ecritures.length <= 10 + 2 * 2, `ancrage réécrit ${ecritures.length} fois pour 10 lots`);
   assert.equal(etat.journal.verifier().etat, 'intact');
 });
+
+test('Une rafale de tentatives d’effacement n’épuise pas le budget des échecs de connexion', t => {
+  const etat = preparer(t);
+  for (let i = 0; i < 500; i++) etat.journal.noter('effacement', contexte(i, '203.0.113.' + (i % 200)));
+  for (let i = 0; i < 50; i++) etat.journal.noter('refus', contexte(1000 + i, '198.51.100.' + (i + 1)), '', '', 'double');
+  etat.date += 6000;
+  const refus = etat.journal.lire({ type: 'refus', limite: 50 });
+  assert.equal(refus.lignes.length, 50, 'chaque refus garde son détail');
+  assert.equal(etat.journal.lire().totaux.effacement, 500, 'chaque tentative reste comptée');
+  assert.ok(etat.journal.lire({ type: 'effacement', limite: 50 }).lignes.length <= 50);
+});

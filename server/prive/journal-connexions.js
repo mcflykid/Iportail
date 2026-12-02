@@ -54,17 +54,20 @@ export function decrireConnexion(req, confiance) {
 // Événements qui intéressent le propriétaire à son retour : les visites et déconnexions n’en font pas partie.
 export const EVENEMENTS_NOTABLES = Object.freeze(['connexion', 'refus', 'blocage', 'effacement', 'alteration', 'saturation']);
 const SYSTEME = new Set(['alteration', 'saturation']);
-// Budgets séparés : les visites anonymes et les échecs ne puisent pas dans la même réserve. Les connexions réussies
-// et déconnexions exigent une vraie authentification : elles restent toujours détaillées, comme les constats du journal.
-const FAMILLES = { visite: 'visites', refus: 'echecs', blocage: 'echecs', effacement: 'echecs' };
+// Budgets séparés : visites anonymes, échecs de connexion et tentatives d’effacement (possibles sans session) ne puisent
+// pas dans la même réserve ; une rafale bon marché de l’une ne fait pas perdre le détail des autres. Au-delà d’un
+// budget, les événements sont regroupés, jamais évincés. Les connexions réussies et déconnexions exigent une vraie
+// authentification : elles restent toujours détaillées, comme les constats du journal (altération, saturation).
+const FAMILLES = { visite: 'visites', refus: 'echecs', blocage: 'echecs', effacement: 'effacements' };
 const GENESE = '0'.repeat(64);
 const HEX64 = /^[0-9a-f]{64}$/;
 const HEURE = 3_600_000;
 const TRANCHE_REGROUPEMENT = 300_000;
-// Par heure : 400 lignes détaillées de visites et 200 d’échecs, puis une ligne par type et par tranche de 5 minutes.
+// Par heure : 400 lignes détaillées de visites, 200 d’échecs et 100 de tentatives d’effacement, puis une ligne par type
+// et par tranche de 5 minutes.
 // Au pire environ 110 000 lignes en 7 jours, hors connexions. Au-delà du plafond, rien n’est supprimé : les visites et
 // les échecs ne forment plus qu’une ligne par type et par heure, et le journal signale sa saturation.
-export const BUDGETS_JOURNAL = Object.freeze({ visites: 400, echecs: 200 });
+export const BUDGETS_JOURNAL = Object.freeze({ visites: 400, echecs: 200, effacements: 100 });
 export const MAXIMUM_LIGNES_JOURNAL = 150_000;
 const MAX_REPERES = 64;
 const COLONNES = ['id', 'date', 'evenement', 'ip', 'appareil', 'navigateur', 'systeme', 'origine', 'pays', 'ville', 'region',
@@ -151,7 +154,7 @@ export function creerJournalConnexions(fichier, { horloge = Date.now, intervalle
   let db, minuterie, ancrage, dernier, cache, cleHmac, cleHex;
   const attente = new Map();
   const regroupes = new Map();          // débordements du budget, écrits à la fin de leur tranche ou à la lecture
-  let budget = { heure: -1, visites: 0, echecs: 0 };
+  let budget = { heure: -1, visites: 0, echecs: 0, effacements: 0 };
   let lignesEnBase = 0, derniereSaturation = 0, dernierePurge = -Infinity;
 
   const cle = () => {
@@ -199,9 +202,9 @@ export function creerJournalConnexions(fichier, { horloge = Date.now, intervalle
     // Les lignes déjà écrites cette heure-ci comptent dans le budget, sans oublier celles notées avant l’ouverture.
     const compter = types => db.prepare(`SELECT count(*) AS n FROM connexions WHERE date >= ? AND evenement IN (${types.map(() => '?').join(', ')})`)
       .get(debutHeure * HEURE, ...types).n;
-    const courant = budget.heure === debutHeure ? budget : { visites: 0, echecs: 0 };
+    const courant = budget.heure === debutHeure ? budget : { visites: 0, echecs: 0, effacements: 0 };
     budget = { heure: debutHeure, visites: Math.max(compter(['visite']), courant.visites),
-      echecs: Math.max(compter(['refus', 'blocage', 'effacement']), courant.echecs) };
+      echecs: Math.max(compter(['refus', 'blocage']), courant.echecs), effacements: Math.max(compter(['effacement']), courant.effacements) };
     lignesEnBase = db.prepare('SELECT count(*) AS n FROM connexions').get().n;
     signaler(verifierMaintenant());
     return db;
@@ -401,7 +404,7 @@ export function creerJournalConnexions(fichier, { horloge = Date.now, intervalle
       methode = METHODES.includes(methode) ? methode : '';
       repere = /^[0-9a-f]{16}$/.test(repere) ? repere : '';
       const heure = Math.floor(date / HEURE);
-      if (heure !== budget.heure) budget = { heure, visites: 0, echecs: 0 };
+      if (heure !== budget.heure) budget = { heure, visites: 0, echecs: 0, effacements: 0 };
       const famille = FAMILLES[type];
       const cle = JSON.stringify([type, contexte, compte, entree, methode, repere, Math.floor(date / 5000)]);
       const precedent = attente.get(cle);
