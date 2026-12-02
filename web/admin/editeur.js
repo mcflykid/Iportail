@@ -2636,17 +2636,29 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
     },
   });
 
+  function capturerBrouillon() {
+    return {
+      modele: clone(restituerEditionPortrait(modele, projectionPortrait)),
+      modifie,
+      masquees: visibiliteModifiee ? new Set(masquees) : null,
+    };
+  }
+
+  function fusionnerAvecBrouillon(courant) {
+    if (brouillon.masquees && courant.masquees) return null;
+    const fusion = courant.modifie ? fusionnerBrouillon(enregistree, courant.modele, brouillon.modele) : clone(brouillon.modele);
+    return fusion && { modele: fusion, modifie: courant.modifie || brouillon.modifie, masquees: brouillon.masquees ?? courant.masquees };
+  }
+
   function reprendreBrouillon() {
     if (!brouillonDisponible()) return true;
-    if (brouillon.masquees && visibiliteModifiee) return false;
-    const fusion = modifie
-      ? fusionnerBrouillon(enregistree, restituerEditionPortrait(modele, projectionPortrait), brouillon.modele)
-      : clone(brouillon.modele);
+    const fusion = fusionnerAvecBrouillon(capturerBrouillon());
     if (!fusion) return false;
-    modele = fusion;
+    modele = fusion.modele;
     projectionPortrait = null;
-    modifie ||= brouillon.modifie;
-    if (brouillon.masquees) { masquees = new Set(brouillon.masquees); visibiliteModifiee = true; }
+    modifie = fusion.modifie;
+    visibiliteModifiee = Boolean(fusion.masquees);
+    if (fusion.masquees) masquees = new Set(fusion.masquees);
     reinitialiserHistorique();
     brouillonRepris = true;
     surRepriseBrouillon();
@@ -2686,11 +2698,10 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
   addEventListener('keydown', sortirAuClavier);
   function conserverBrouillon() {
     annulerGlisser?.();
-    if (changements()) surVerrou({
-      modele: clone(restituerEditionPortrait(modele, projectionPortrait)),
-      modifie,
-      masquees: visibiliteModifiee ? new Set(masquees) : null,
-    });
+    if (!changements()) return;
+    const courant = capturerBrouillon();
+    const fusion = brouillonDisponible() ? fusionnerAvecBrouillon(courant) : null;
+    surVerrou(fusion ?? courant, { fusionne: Boolean(fusion), repris: brouillonRepris });
   }
 
   const quitterPourVerrou = () => {

@@ -181,6 +181,14 @@ try {
               const etiquettes = reglages.getByRole('switch', { name: 'Afficher les noms des apps' });
               etiquettesAttendues = !(await etiquettes.isChecked());
               await etiquettes.click();
+              assert.equal(await etiquettes.isChecked(), etiquettesAttendues);
+              await page.keyboard.press('v');
+              await expect(ecran(page)).toBeVisible();
+              await expect(ecran(autre)).toBeVisible();
+              await reprendre.click();
+              await expect(accueil(autre)).toHaveClass(/session-ouverte/);
+              await autre.locator('#dock [data-systeme="reglages"]').click();
+              await reglages.locator('[data-destination="accueil"]').click();
               await reglages.locator('[data-destination="pages"]').click();
               await reprisePages.click();
               const cartes = reglages.locator('[data-carte-page]');

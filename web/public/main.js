@@ -402,15 +402,25 @@ async function ouvrirReglages({ edition = false, actionInitiale, page } = {}) {
     const { lancerEditeur } = await import('/admin/app/editeur.js');
     if (!deverrouille) { enEdition = false; return; }
     const csrf = lireCsrf();
-    const reserve = brouillonEdition?.csrf === csrf ? brouillonEdition : null;
+    const reserve = brouillonEdition?.csrf === csrf ? brouillonEdition.donnees[0] : null;
     lancerEditeur({
-      disposition, brouillon: reserve?.donnees, privees, nomAdministrateur, demarrerEnEdition: edition, actionInitiale, surMenu: (f) => { actionEditeur = f; },
+      disposition, brouillon: reserve, privees, nomAdministrateur, demarrerEnEdition: edition, actionInitiale, surMenu: (f) => { actionEditeur = f; },
       ouvrirCentreNotifications: async () => {
         await actualiserCentre();
         if (sessionPourCentres()) centreNotifications?.ouvrir();
       },
-      surRepriseBrouillon: () => { if (brouillonEdition === reserve) brouillonEdition = null; },
-      surVerrou: (donnees) => { if (donnees && !brouillonEdition) brouillonEdition = { csrf, donnees }; },
+      surRepriseBrouillon: () => {
+        if (brouillonEdition?.donnees[0] !== reserve) return;
+        brouillonEdition.donnees.shift();
+        if (!brouillonEdition.donnees.length) brouillonEdition = null;
+      },
+      surVerrou: (donnees, { fusionne, repris }) => {
+        if (brouillonEdition?.csrf !== csrf) brouillonEdition = { csrf, donnees: [] };
+        const brouillons = brouillonEdition.donnees;
+        if (fusionne && brouillons[0] === reserve) brouillons[0] = donnees;
+        else if (repris) brouillons.unshift(donnees);
+        else brouillons.push(donnees);
+      },
       surChoixPrivees: (visibles) => memoriserMasquagePrivees(!visibles),
       pageReglages: page, surVue: (modele, privees) => { vueEditeur = { modele, privees }; actualiserCentre(); },
       surFin: (d, visibles) => {
@@ -421,6 +431,7 @@ async function ouvrirReglages({ edition = false, actionInitiale, page } = {}) {
         privees = Boolean(visibles);
         if (masquerPrivees) fermerFenetresPrivees();
         appliquerReglages(); afficher();
+        if (brouillonEdition) avis('Un brouillon reste disponible dans l’éditeur de l’accueil.');
       },
       verrouiller: (retourReglages, expiree) => {
         vueEditeur = null; enEdition = false;
