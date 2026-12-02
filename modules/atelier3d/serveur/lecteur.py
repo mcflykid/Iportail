@@ -1964,7 +1964,7 @@ class Suivi:
                 return False
             invalider = None
             if self.dossier_selection is not None:
-                invalider = partial(preference_selection.effacer, self.dossier_selection)
+                invalider = partial(preference_selection.suspendre, self.dossier_selection)
             try:
                 await self.compte.configure(self.session, email, password, avant_enregistrement=invalider)
             except ValueError:

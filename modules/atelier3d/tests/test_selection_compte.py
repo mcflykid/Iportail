@@ -3,10 +3,11 @@ import unittest
 from errno import ENOSPC
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 from aiohttp.test_utils import TestClient, TestServer
 
+from atelier.identifiants_coffre import ConfirmationCompteIndeterminee
 from lecteur import API_ENDPOINT, Suivi, application
 
 
@@ -125,12 +126,29 @@ class SelectionCompte(unittest.IsolatedAsyncioTestCase):
                 compte, "_login_result", return_value={"access_token": "nouveau-jeton-fictif"}), patch.object(
                 compte, "valid", return_value=True), patch.object(compte, "save") as sauvegarder, patch.object(
                 compte, "_ecrire_identifiants") as ecrire, patch(
-                "atelier.selection.effacer", side_effect=PermissionError("Purge fictive refusée")):
+                "atelier.selection.suspendre", side_effect=PermissionError("Purge fictive refusée")):
             self.assertFalse(await suivi.associer("a@example.invalid", "nouveau-mot-de-passe-fictif"))
             sauvegarder.assert_not_called()
             ecrire.assert_not_called()
         self.assertEqual(suivi.selection, ref)
         await self.relever(101, [7, 8], 7)
+
+    async def test_refus_confirme_retablit_la_preference_mais_pas_un_accord_perdu(self):
+        for erreur, cible in ((OSError("Refus fictif"), 7), (ConfirmationCompteIndeterminee("Accord fictif perdu"), None)):
+            with self.subTest(erreur=type(erreur).__name__):
+                (self.prive / "imprimante-suivie").unlink(missing_ok=True)
+                suivi = await self.relever(101, [7, 8], None)
+                self.assertTrue(await suivi.selectionner(next(iter(suivi.imprimantes))))
+                compte = suivi.compte
+                compte.path = self.prive / "session-fictive"
+                compte.path.write_bytes(b"ancienne-session-fictive")
+                compte.coffre = SimpleNamespace(ecrire=Mock(side_effect=erreur))
+                with patch("lecteur.PROFIL", "profil_disponible"), patch.object(
+                        compte, "_login_result", return_value={"access_token": "nouveau-jeton-fictif"}), patch.object(
+                        compte, "valid", return_value=True):
+                    self.assertFalse(await suivi.associer("b@example.invalid", "mot-de-passe-fictif"))
+                self.assertEqual(compte.path.exists(), cible is not None)
+                await self.relever(101, [7, 8], cible)
 
     async def test_changement_de_jeton_relit_le_catalogue_apres_verification_du_compte(self):
         suivi = await self.relever(101, [7, 8], None)

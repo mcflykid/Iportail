@@ -3,6 +3,7 @@
 import hashlib
 import os
 from contextlib import suppress
+from functools import partial
 
 from atelier.dossiers import lire_fichier_prive, ouvrir_dossier_prive, remplacer_fichier_prive
 from releves import chiffre
@@ -22,14 +23,22 @@ def oublier(dossier):
     os.fsync(dossier)
 
 
-def effacer(chemin):
+def suspendre(chemin):
+    """Retire le choix du disque et garde en mémoire de quoi le rétablir."""
     with suppress(FileNotFoundError), ouvrir_dossier_prive(chemin) as dossier:
-        oublier(dossier)
+        choix = lire_fichier_prive(dossier, FICHIER, hashlib.sha256().digest_size)
+        if choix is not None:
+            oublier(dossier)
+            return partial(ecrire, chemin, choix)
+
+
+def ecrire(chemin, choix):
+    with ouvrir_dossier_prive(chemin) as dossier:
+        remplacer_fichier_prive(dossier, FICHIER, choix)
 
 
 def enregistrer(chemin, compte, machine):
-    with ouvrir_dossier_prive(chemin) as dossier:
-        remplacer_fichier_prive(dossier, FICHIER, empreinte(compte, machine))
+    ecrire(chemin, empreinte(compte, machine))
 
 
 def restaurer(chemin, compte, catalogue, ambigues):
