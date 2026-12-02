@@ -1,0 +1,70 @@
+/* Écran verrouillé façon iPadOS (étape 3a) : écran de confidentialité OPAQUE au-dessus de tout le portail.
+   Fond d'écran public de l'accueil, voile du thème, textes clairs ombrés comme la barre d'état. Jetons seulement. */
+#ecran-verrouille {
+  position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0;
+  overflow: hidden; overscroll-behavior: contain;
+  display: none; flex-direction: column; align-items: center;
+  color: var(--sur-accent-plein); font-family: var(--police);
+  background: var(--fond-app) var(--ev-fond, none) center / cover no-repeat;
+  text-shadow: 0 1px 6px var(--voile-texte);
+  touch-action: pan-y;
+}
+#ecran-verrouille[open] { display: flex; }
+#ecran-verrouille::before { content: ""; position: absolute; inset: 0; background: var(--voile); pointer-events: none; }
+#ecran-verrouille > * { position: relative; }
+/* Opaque : rien du portail ne transparaît, même pendant l'ouverture du dialogue. */
+#ecran-verrouille::backdrop { background: var(--fond-app); overflow: hidden; overscroll-behavior: contain; }
+
+.ev-icone { width: 1em; height: 1em; flex: none; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.ev-etat { margin: var(--espace-4) 0 0; display: inline-flex; gap: var(--espace-1); align-items: center; font-size: var(--texte-secondaire-taille); font-weight: 600; }
+.ev-centre { display: grid; justify-items: center; margin-top: clamp(var(--espace-4), 6vh, 64px); }
+.ev-ligne { margin: 0; display: inline-flex; gap: var(--espace-3); align-items: center; font-size: var(--texte-titre); font-weight: 600; }
+.ev-inline { display: inline-flex; gap: var(--espace-1); align-items: center; }
+.ev-inline[hidden] { display: none; }
+.ev-heure { margin: 0; font-size: clamp(88px, 17vw, 184px); line-height: 1; font-weight: 650; letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
+
+.ev-widgets { list-style: none; margin: var(--espace-4) 0 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: var(--espace-3); text-shadow: none; }
+.ev-widgets[hidden] { display: none; }
+.ev-widget {
+  min-width: 172px; max-width: 260px; min-height: 76px; box-sizing: border-box; padding: var(--espace-2) var(--espace-4);
+  display: grid; align-content: center; gap: 2px; border-radius: var(--rayon-widget);
+  background: color-mix(in srgb, var(--sur-accent-plein) 18%, transparent);
+  -webkit-backdrop-filter: var(--verre-commande); backdrop-filter: var(--verre-commande);
+}
+.ev-widget-titre { display: inline-flex; gap: var(--espace-1); align-items: center; font-size: var(--texte-corps); font-weight: 650; font-variant-numeric: tabular-nums; }
+.ev-widget small { font-size: var(--meta-widget); opacity: .92; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.ev-notifs {
+  margin: auto 0 var(--espace-4); display: inline-flex; gap: var(--espace-2); align-items: center; min-height: 48px; padding: 0 var(--espace-6);
+  border-radius: var(--rayon-pilule); font-size: var(--texte-corps); font-weight: 600; text-shadow: none;
+  background: color-mix(in srgb, var(--sur-accent-plein) 18%, transparent);
+  -webkit-backdrop-filter: var(--verre-commande); backdrop-filter: var(--verre-commande);
+}
+.ev-notifs[hidden] { display: none; }
+.ev-notifs:not([hidden]) + .ev-bas { margin-top: 0; }
+
+.ev-bas { margin: auto 0 var(--espace-6); display: grid; justify-items: center; gap: var(--espace-2); }
+.ev-bas p { margin: 0; font-size: var(--texte-secondaire-taille); font-weight: 600; }
+.ev-ouvrir {
+  min-height: max(48px, var(--cible-tactile, var(--cible))); min-width: 160px; padding: 0 var(--espace-6); border-radius: var(--rayon-pilule);
+  border: var(--filet) solid color-mix(in srgb, var(--sur-accent-plein) 50%, transparent);
+  color: var(--sur-accent-plein); font: inherit; font-size: var(--texte-corps); font-weight: 650; cursor: pointer;
+  background: color-mix(in srgb, var(--sur-accent-plein) 18%, transparent);
+  -webkit-backdrop-filter: var(--verre-commande); backdrop-filter: var(--verre-commande);
+}
+.ev-ouvrir:focus-visible { outline: var(--focus-largeur) solid var(--sur-accent-plein); outline-offset: var(--focus-decalage); }
+.ev-trait { width: 140px; height: 5px; border-radius: var(--rayon-pilule); background: var(--sur-accent-plein); opacity: .85; }
+/* Toucher : « Glisser vers le haut » et le trait ; clavier et souris : « ou appuyez sur Entrée ». Le bouton reste pour tous. */
+.ev-aide-toucher, .ev-trait { display: none; }
+@media (pointer: coarse) {
+  .ev-aide-toucher, .ev-trait { display: block; }
+  .ev-aide-clavier { display: none; }
+}
+@media (max-width: 760px) {
+  .ev-heure { font-size: clamp(72px, 24vw, 120px); }
+  .ev-widget { min-width: 0; flex: 1 1 140px; }
+}
+/* Préférences : verre remplacé par un aplat lisible, pas d'ombre de texte superflue. */
+body:is(.transparence-reduite, .contraste) :is(.ev-widget, .ev-notifs, .ev-ouvrir) {
+  -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--surface); color: var(--texte-principal);
+}

@@ -36,6 +36,11 @@
       "flous": 0,
       "rayons": 0
     },
+    "public/ecran-verrouille.css": {
+      "couleurs": 0,
+      "flous": 0,
+      "rayons": 0
+    },
     "public/electricite.css": {
       "couleurs": 16,
       "flous": 0,
