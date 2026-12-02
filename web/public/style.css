@@ -1884,6 +1884,13 @@ body.sombre #centre-notifications::backdrop { background: rgb(21 26 40 / .72); }
   cursor: pointer;
 }
 .notifications-effacer { padding: 5px 13px; font-size: .85em; font-weight: 630; }
+/* Aperçu rapide : l’historique complet s’ouvre dans l’app Notifications. Verre clair comme les cartes, cible de 44 px. */
+.notifications-tout-afficher {
+  display: block; min-height: 44px; margin: 14px auto 0; padding: 0 20px; border: 1px solid var(--notif-bord); border-radius: 999px;
+  background: var(--notif-carte); color: var(--notif-accent); font: inherit; font-weight: 630; cursor: pointer;
+  -webkit-backdrop-filter: var(--verre-surface); backdrop-filter: var(--verre-surface);
+}
+.notifications-tout-afficher[hidden] { display: none; }
 .notification-confirmer, .notification-supprimer { color: var(--notif-danger); }
 .notification-fermer { width: 36px; padding: 0; font-size: 1.25em; line-height: 1; }
 .notifications-statut { margin: 10px 4px; color: var(--notif-secondaire); }
