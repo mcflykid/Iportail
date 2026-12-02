@@ -7,7 +7,7 @@ import aiohttp
 from anycubic.http_transport import AnycubicHTTPUnauthorized, AnycubicRateLimited, ResolveurPublic
 from anycubic_cloud_api.const.api_endpoints import API_ENDPOINT
 from anycubic_cloud_api.models.http import AnycubicAPIEndpoint, HTTP_METHODS
-from consignes import enveloppe_impression, enveloppe_repos
+from consignes import enveloppe_eclairage, enveloppe_impression, enveloppe_repos, famille
 from emplacement_ace import profil_admis
 from filament_ace import ORDRES_FILAMENT, emplacement_admis
 from relais_ace import ETATS_AVANT_RELAIS
@@ -227,7 +227,9 @@ async def envoyer_filament(transmettre, action, imprimante, emplacement):
 async def transmettre_consigne(en_tetes, imprimante, tache, cible, valeur):
     async def transport(corps):
         return await _requete_cloud("POST", API_ENDPOINT.send_order, en_tetes, corps=corps)
-    corps = (enveloppe_repos(imprimante, cible, valeur) if tache is None
+    # L’éclairage ne dépend pas du projet : même ordre au repos et en impression.
+    corps = (enveloppe_eclairage(imprimante, valeur) if famille(cible) == "eclairage"
+             else enveloppe_repos(imprimante, cible, valeur) if tache is None
              else enveloppe_impression(imprimante, tache, cible, valeur))
     return await envoyer_valider(transport, corps)
 

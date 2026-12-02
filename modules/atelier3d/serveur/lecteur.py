@@ -48,8 +48,8 @@ from anycubic_cloud_api.models.auth import AnycubicAuthMode
 from apercu_impression import telecharger_apercu, url_apercu
 from archives_thermiques import ArchivesThermiques
 from camera_agora import CameraAgora
-from consignes import (ACTION_FAMILLE, CIBLES, analyser, entier as entier_consigne, famille, limites_impression, limites_repos,
-                       limites_ventilation, mode_detail)
+from consignes import (ACTION_FAMILLE, CIBLES, analyser, entier as entier_consigne, famille, limites_eclairage,
+                       limites_impression, limites_repos, limites_ventilation, mode_detail)
 from consultation_fichiers import LIMITE_OCTETS, origine_stockage, ouvrir_telechargement, url_telechargement
 from emplacement_ace import prevol_emplacement, profil_admis
 from entretien import CarnetEntretien, CarnetModifie, cumuls_entretien, fibre_chargee
@@ -691,7 +691,7 @@ class Suivi:
             raise ValueError("État modifié")
         projet = objet(detail.get("project")) if tache is not None else None
         limites = {**(limites_impression(projet) if projet is not None else limites_repos(detail)),
-                   **limites_ventilation(projet, self.ventilateurs_declares())}
+                   **limites_ventilation(projet, self.ventilateurs_declares()), **limites_eclairage()}
         verdict = analyser(cible, valeur, limites)
         if verdict != "valide":
             return {"etat": verdict}

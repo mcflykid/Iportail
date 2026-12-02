@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ACTION_VENTILATION, CIBLES_CHAUFFE, consignePossible, limiteChauffe, limiteConsigne, modeChauffe, valeurChauffe }
+import { ACTION_ECLAIRAGE, ACTION_VENTILATION, CIBLES_CHAUFFE, FAMILLES_CONSIGNE, consignePossible, libelleValeur, limiteChauffe,
+  limiteConsigne, modeChauffe, valeurChauffe }
   from '../portail/consignes.js';
 
 const imprimante = 'a'.repeat(32);
@@ -99,4 +100,22 @@ test('la ventilation ne propose que les ventilateurs déclarés, dans leurs born
   const impression = { ...resultat, machine: { statut: { valeur: 'en_cours', fraicheur: 'fraiche' } } };
   assert.equal(consignePossible(impression, 'piece', 10, ACTION_VENTILATION), false);
   assert.equal(consignePossible(impression, 'piece', 20, ACTION_VENTILATION), true);
+});
+
+test('l’éclairage n’admet que allumer ou éteindre, au repos comme en impression', () => {
+  const bornes = { light_status: [0, 1] };
+  const resultat = { ...etat(), limites_eclairage: { repos: bornes, impression: bornes } };
+  assert.equal(consignePossible(resultat, 'lumiere', 1, ACTION_ECLAIRAGE), true);
+  assert.equal(consignePossible(resultat, 'lumiere', 0, ACTION_ECLAIRAGE), true);
+  assert.equal(consignePossible(resultat, 'lumiere', 2, ACTION_ECLAIRAGE), false);
+  assert.equal(consignePossible(resultat, 'lumiere', 1, ACTION_VENTILATION), false);
+  const impression = { ...resultat, machine: { statut: { valeur: 'en_pause', fraicheur: 'fraiche' } } };
+  assert.equal(consignePossible(impression, 'lumiere', 1, ACTION_ECLAIRAGE), true);
+  // Sans bornes publiées par le lecteur, rien n’est inventé.
+  assert.equal(consignePossible(etat(), 'lumiere', 1, ACTION_ECLAIRAGE), false);
+  const famille = FAMILLES_CONSIGNE[ACTION_ECLAIRAGE];
+  const nombre = (valeur, unite) => valeur + unite;
+  assert.equal(libelleValeur(famille, 1, nombre), 'allumé');
+  assert.equal(libelleValeur(famille, 0, nombre), 'éteint');
+  assert.equal(libelleValeur(FAMILLES_CONSIGNE[ACTION_VENTILATION], 40, nombre), '40 %');
 });

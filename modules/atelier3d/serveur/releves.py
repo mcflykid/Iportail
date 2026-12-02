@@ -7,7 +7,7 @@ import re
 from ace_telemetry import ace2_pro_telemetry
 from alertes_thermiques import AlertesThermiques
 from apercu_impression import url_apercu
-from consignes import limites_impression, limites_repos, limites_ventilation
+from consignes import CANAL_ECLAIRAGE, limites_eclairage, limites_impression, limites_repos, limites_ventilation
 from etat_impression import PHASES_ACTIVES, TERMINAUX, EtatImpression
 from fiches_filament import SKU, rapprochement
 from thermique import TemperaturesRecentes
@@ -297,6 +297,15 @@ class Releves:
             self.noter(box["mesures"], source, instant, emplacements=len(box["emplacements"]))
         self.inventaire = "ace_identifie"
 
+    def noter_eclairage(self, data, instant):
+        """État de l’éclairage confirmé par la machine, seulement sur le canal qualifié."""
+        canal = data.get("type")
+        brut = data.get("status", data.get("light"))
+        valeur = chiffre(brut) if type(brut) in (int, str) else None
+        if (canal is not None and chiffre(canal) != CANAL_ECLAIRAGE) or valeur not in (0, 1):
+            return
+        self.noter(self.machine, "cloud_mqtt", instant, eclairage="allume" if valeur else "eteint")
+
     def limites_ventilation(self):
         declares = {champ for mesure, champ in VENTILATEURS.items() if self.machine.get(mesure)}
         return {"repos": limites_ventilation(None, declares),
@@ -390,6 +399,8 @@ class Releves:
                 reglages = reglages_projet(data)
                 self.noter_ventilation(reglages, "cloud_mqtt", instant)
                 self.noter_vitesse(reglages, "cloud_mqtt", instant)
+        if kind == "light" and action in ("query", "control") and state == "done":
+            self.noter_eclairage(data, instant)
         if kind == "multiColorBox":
             if action == "autoUpdateInfo" and state == "done":
                 lignes = data
@@ -424,6 +435,7 @@ class Releves:
             "limites_chauffe": self.limites_chauffe,
             # Calculées à la lecture : un ventilateur devient réglable dès son premier relevé.
             "limites_ventilation": self.limites_ventilation(),
+            "limites_eclairage": {"repos": limites_eclairage(), "impression": limites_eclairage()},
             "temperatures_recentes": self.thermique.points(self.horloge()),
             "alertes_thermiques": self.alertes_thermiques.public(self.horloge()),
             "chronologie_impression": list(self.chronologie_impression),
