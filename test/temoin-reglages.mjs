@@ -63,5 +63,11 @@ export async function temoinReglages() {
   async function touche(key, code) {
     for (const type of ['keyDown', 'keyUp']) await appeler('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode: code });
   }
-  return { evaluer, attendre, ouvrir, fermer, touche, erreurs: navigateur.erreurs };
+  // Arbre d’accessibilité calculé par Chromium : nœuds dont le nom contient `texte` (nom et description).
+  async function noeudsAccessibles(texte) {
+    const { nodes } = await appeler('Accessibility.getFullAXTree');
+    return nodes.filter((n) => !n.ignored && String(n.name?.value ?? '').includes(texte))
+      .map((n) => ({ role: n.role?.value, nom: n.name?.value ?? '', description: n.description?.value ?? '' }));
+  }
+  return { evaluer, attendre, ouvrir, fermer, touche, noeudsAccessibles, erreurs: navigateur.erreurs };
 }
