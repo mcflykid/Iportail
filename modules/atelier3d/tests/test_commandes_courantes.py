@@ -5,6 +5,8 @@ from unittest.mock import AsyncMock, Mock, patch
 from lecteur import Suivi
 from pilotage import envoyer_une_fois
 
+REPOS = {"device_status": 1, "is_printing": 1}
+
 
 class CommandesCourantes(unittest.IsolatedAsyncioTestCase):
     async def test_ordres_fermés_et_cibles_liées(self):
@@ -52,7 +54,7 @@ class CommandesCourantes(unittest.IsolatedAsyncioTestCase):
         return suivi
 
     async def test_chauffe_au_repos_bornee_et_distincte_de_l_inconnu(self):
-        details = {"id": 12, "free_temp_limit": '{"nozzle_temp_limit":[180,320],"hotbed_temp_limit":[0,120]}'}
+        details = {"id": 12, **REPOS, "free_temp_limit": '{"nozzle_temp_limit":[180,320],"hotbed_temp_limit":[0,120]}'}
         suivi = self.suivi_chauffe(1, details, "au_repos")
         with (patch("lecteur.lire_details", new_callable=AsyncMock, return_value={"code": 1, "data": details})):
             plan = await suivi.preparer_consigne("buse", 220)
@@ -61,13 +63,13 @@ class CommandesCourantes(unittest.IsolatedAsyncioTestCase):
             assert (await suivi.preparer_consigne("buse", 0))["etat"] == "rejet"
             assert (await suivi.preparer_consigne("plateau", 0))["etat"] == "valide"
             assert (await suivi.preparer_consigne("buse", 321))["etat"] == "rejet"
-        sans_limites = self.suivi_chauffe(1, {"id": 12}, "au_repos")
+        sans_limites = self.suivi_chauffe(1, {"id": 12, **REPOS}, "au_repos")
         with patch("lecteur.lire_details", new_callable=AsyncMock,
-                   return_value={"code": 1, "data": {"id": 12}}):
+                   return_value={"code": 1, "data": {"id": 12, **REPOS}}):
             assert (await sans_limites.preparer_consigne("buse", 220))["etat"] == "inconnu"
 
     async def test_chauffe_pendant_une_impression_utilise_les_limites_du_projet(self):
-        details = {"id": 12, "project": {"id": 34,
+        details = {"id": 12, "device_status": 1, "is_printing": 2, "project": {"id": 34,
                    "settings": '{"temp_min_nozzle":180,"temp_max_nozzle":260,"temp_min_hotbed":40,"temp_max_hotbed":100}'}}
         suivi = self.suivi_chauffe(2, details, "en_cours")
         suivi.releves.tache = 34
@@ -76,7 +78,7 @@ class CommandesCourantes(unittest.IsolatedAsyncioTestCase):
         assert (plan["etat"], plan["tache"], plan["limite"]) == ("valide", 34, [180, 260])
 
     async def test_execution_exige_la_preuve_et_transmet_un_seul_ordre(self):
-        details = {"id": 12, "free_temp_limit": '{"nozzle_temp_limit":[0,320],"hotbed_temp_limit":[0,120]}'}
+        details = {"id": 12, **REPOS, "free_temp_limit": '{"nozzle_temp_limit":[0,320],"hotbed_temp_limit":[0,120]}'}
         suivi = self.suivi_chauffe(1, details, "au_repos")
         with patch("lecteur.lire_details", new_callable=AsyncMock, return_value={"code": 1, "data": details}):
             plan = await suivi.preparer_consigne("buse", 220)
@@ -93,7 +95,7 @@ class CommandesCourantes(unittest.IsolatedAsyncioTestCase):
             emission.assert_awaited_once_with({}, 12, None, "buse", 220)
 
     async def test_une_limite_modifiée_entre_prévol_et_envoi_bloque_la_chauffe(self):
-        details = {"id": 12, "free_temp_limit": '{"nozzle_temp_limit":[180,320]}'}
+        details = {"id": 12, **REPOS, "free_temp_limit": '{"nozzle_temp_limit":[180,320]}'}
         suivi = self.suivi_chauffe(1, details, "au_repos")
         with patch("lecteur.lire_details", new_callable=AsyncMock, return_value={"code": 1, "data": details}):
             plan = await suivi.preparer_consigne("buse", 220)
@@ -104,6 +106,35 @@ class CommandesCourantes(unittest.IsolatedAsyncioTestCase):
               patch("lecteur.transmettre_consigne", new_callable=AsyncMock) as emission):
             assert await suivi.executer_consigne(ordre) == "rejetee"
             emission.assert_not_awaited()
+
+    async def test_le_detail_cloud_doit_confirmer_le_mode_et_la_tache(self):
+        limites = '{"nozzle_temp_limit":[0,320],"hotbed_temp_limit":[0,120]}'
+        suivi = self.suivi_chauffe(1, {"id": 12, **REPOS, "free_temp_limit": limites}, "au_repos")
+        # Impression lancée depuis la machine après le dernier relevé : le portail croit encore au repos.
+        lance = {"id": 12, "device_status": 1, "is_printing": 2, "free_temp_limit": limites, "project": {"id": 56}}
+        with patch("lecteur.lire_details", new_callable=AsyncMock, return_value={"code": 1, "data": lance}):
+            self.assertEqual(await suivi.preparer_consigne("buse", 220), {})
+        plan = None
+        with patch("lecteur.lire_details", new_callable=AsyncMock,
+                   return_value={"code": 1, "data": {"id": 12, **REPOS, "free_temp_limit": limites}}):
+            plan = await suivi.preparer_consigne("buse", 220)
+        ordre = {"action": "chauffer", "imprimante": suivi.selection, "cible": "buse", "valeur": 220,
+                 "tache": None, "preuve": plan["preuve"], "expireA": round(time.time() * 1000) + 10_000}
+        with (patch("lecteur.lire_details", new_callable=AsyncMock, return_value={"code": 1, "data": lance}),
+              patch("lecteur.transmettre_consigne", new_callable=AsyncMock) as emission):
+            assert await suivi.executer_consigne(ordre) == "rejetee"
+            emission.assert_not_awaited()
+        # En impression, un nouveau projet ne valide pas une consigne liée à l’ancienne tâche.
+        projet = {"settings": '{"temp_min_nozzle":180,"temp_max_nozzle":260}'}
+        en_tache = self.suivi_chauffe(2, {"id": 12, "device_status": 1, "is_printing": 2,
+                                          "project": {"id": 34, **projet}}, "en_cours")
+        en_tache.releves.tache = 34
+        nouveau = {"id": 12, "device_status": 1, "is_printing": 2, "project": {"id": 78, **projet}}
+        with patch("lecteur.lire_details", new_callable=AsyncMock, return_value={"code": 1, "data": nouveau}):
+            self.assertEqual(await en_tache.preparer_consigne("buse", 220), {})
+        for inconnu in ({"id": 12}, {"id": 12, "device_status": 0, "is_printing": 1}):
+            with patch("lecteur.lire_details", new_callable=AsyncMock, return_value={"code": 1, "data": inconnu}):
+                self.assertEqual(await suivi.preparer_consigne("plateau", 60), {})
 
     async def test_la_reprise_est_réservée_à_la_pause_confirmée(self):
         self.assertEqual(await self.executer("reprise", "en_pause", 1, 1), "acceptee")

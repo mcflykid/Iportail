@@ -50,6 +50,31 @@ def limites_impression(projet):
     return resultat
 
 
+def _chiffre(valeur):
+    if isinstance(valeur, str) and valeur.isascii() and valeur.isdecimal() and len(valeur) <= 9:
+        return int(valeur)
+    return valeur if type(valeur) is int else None
+
+
+def mode_detail(details):
+    """Mode confirmé par le détail Cloud lu au prévol : ("repos", None), ("impression", tâche) ou None.
+
+    Mêmes règles que les relevés : en ligne (device_status 1), puis is_printing 1 (repos) ou 2
+    (impression, avec l’identifiant du projet en cours). Toute autre forme reste indéterminée.
+    """
+    details = objet(details)
+    if _chiffre(details.get("device_status")) != 1:
+        return None
+    imprime = _chiffre(details.get("is_printing"))
+    if imprime == 1:
+        return ("repos", None)
+    projet = objet(details.get("project"))
+    tache = _chiffre(projet.get("id", projet.get("taskid")))
+    if imprime == 2 and identifiant(tache):
+        return ("impression", tache)
+    return None
+
+
 def analyser(cible, valeur, limites):
     """Distingue une consigne valide, une limite inconnue et une valeur rejetée.
 

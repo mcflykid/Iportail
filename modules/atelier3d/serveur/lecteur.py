@@ -48,7 +48,7 @@ from anycubic_cloud_api.models.auth import AnycubicAuthMode
 from apercu_impression import telecharger_apercu, url_apercu
 from archives_thermiques import ArchivesThermiques
 from camera_agora import CameraAgora
-from consignes import CIBLES, analyser, entier as entier_consigne, limites_impression, limites_repos
+from consignes import CIBLES, analyser, entier as entier_consigne, limites_impression, limites_repos, mode_detail
 from consultation_fichiers import LIMITE_OCTETS, origine_stockage, ouvrir_telechargement, url_telechargement
 from emplacement_ace import prevol_emplacement, profil_admis
 from entretien import CarnetEntretien, CarnetModifie, cumuls_entretien, fibre_chargee
@@ -679,6 +679,10 @@ class Suivi:
         detail = objet(await self.lire_cloud_bornee(lire_details, self.cible[0]))
         apres = self.consigne_disponible()
         if apres is None or apres[1] != tache:
+            raise ValueError("État modifié")
+        # Le détail lu à l’instant doit confirmer le mode et la tâche du dernier relevé : une impression
+        # lancée depuis la machine entre-temps ne passe ni pour un repos ni pour l’ancienne tâche.
+        if mode_detail(detail) != (("repos", None) if tache is None else ("impression", tache)):
             raise ValueError("État modifié")
         limites = (limites_impression(objet(detail.get("project"))) if tache is not None
                    else limites_repos(detail))
