@@ -16,7 +16,7 @@ jobs:
     timeout-minutes: 15
     env:
       IPORTAIL_SHA_ORIGINE: 4b06298029fec891dba667d17154f822bcd481d9
-      IPORTAIL_SHA_CANDIDAT: 9d750f1db927838f536a10a2d24913602f0ced2a
+      IPORTAIL_SHA_CANDIDAT: 039bb0d5b662df9f08642cc7cc47b0dff721e506
     steps:
       - name: Lire la source exacte 0.2.35
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -174,6 +174,26 @@ jobs:
               assert.throws(() => lotDocker('restaurer', { ...options, volume }), /^Error: docker:sauvegarde-volume[.]mjs:1$/);
               assert.ok(manifesteVolume.equals(await readFile(join(volume, 'disposition.json'))));
               lotDocker('migrer',""")
+
+          remplacer("""  const instance = ouvrirConteneur(demarrer !== creerApplication, dossier);
+            const base = instance.base;""",
+          """  const nom = dossier.split('/').at(-1);
+            console.log('ÉTAPE 634 | demarrage-conteneur | ' + nom);
+            const instance = ouvrirConteneur(demarrer !== creerApplication, dossier);
+            const base = instance.base;
+            console.log('ÉTAPE 634 | conteneur-sain | ' + nom);""")
+          remplacer("""      const code = instance.code();""", """      console.log('ÉTAPE 634 | assistant | ' + nom);
+                const code = instance.code();""")
+          remplacer("""      const r = await post('prive/coffre/' + route, { ...valeur, phrase: phraseArchive, motDePasse }, session);""",
+          """      console.log('ÉTAPE 634 | coffre-http-' + route + ' | ' + nom);
+                const r = await post('prive/coffre/' + route, { ...valeur, phrase: phraseArchive, motDePasse }, session);""")
+          remplacer("""    const resultat = cliDocker(script.startsWith('/'), dossier, args, phrase + '\\n');""",
+          """    console.log('ÉTAPE 634 | coffre-cli-' + args[0]);
+              const resultat = cliDocker(script.startsWith('/'), dossier, args, phrase + '\\n');""")
+          remplacer("    lotDocker('creer', { ...options, volume: source });", "    console.log('ÉTAPE 634 | sauvegarde-volume');\n    lotDocker('creer', { ...options, volume: source });")
+          remplacer("    lotDocker('restaurer', { ...options, volume });", "    console.log('ÉTAPE 634 | restauration-volume');\n    lotDocker('restaurer', { ...options, volume });")
+          remplacer("    lotDocker('migrer', { ...options, archive: join(archives, 'pre-migration.ipbk'), volume });",
+                    "    console.log('ÉTAPE 634 | migration-volume');\n    lotDocker('migrer', { ...options, archive: join(archives, 'pre-migration.ipbk'), volume });")
           fichier.write_text(s)
           ADAPTER_634
           cat > "$exercice/moteur-634.mjs" <<'MOTEUR_634'
@@ -278,19 +298,29 @@ jobs:
             'import en session, compte cible conservé et conflit atomique',
             'archive du volume, reprise des pages, du compte et du journal'
           ]);
+          const codesSurs = new Set(['ERR_ASSERTION', 'ERR_MODULE_NOT_FOUND', 'ERR_TEST_FAILURE',
+            'ERR_UNSUPPORTED_DIR_IMPORT', 'EACCES', 'ENOENT', 'EPERM', 'ECONNREFUSED']);
           export default async function* rapport(source) {
             for await (const { type, data } of source) {
-              if (!titres.has(data.name)) continue;
-              if (type === 'test:pass') yield 'RÉUSSI | ' + data.name + '\n';
+              if (type === 'test:stdout') {
+                for (const ligne of data.message.split('\n')) {
+                  if (/^ÉTAPE 634 \| [a-z0-9-]+(?: \| [a-z0-9-]+)?$/.test(ligne)) yield ligne + '\n';
+                }
+                continue;
+              }
+              const titre = titres.has(data.name) ? data.name : 'chargement/exécution du fichier de recette';
+              if (type === 'test:pass' && titres.has(data.name)) yield 'RÉUSSI | ' + titre + '\n';
               if (type !== 'test:fail') continue;
-              const cause = data.details?.error?.cause;
+              const erreur = data.details?.error;
+              const cause = erreur?.cause ?? erreur;
               const message = cause?.message ?? '';
               const docker = /^docker:[a-z0-9.-]+(?::(?:[0-9]+|interrompu))?$/.test(message) ? ' | ' + message : '';
+              const code = codesSurs.has(cause?.code) ? ' | ' + cause.code : '';
               const ligne = cause?.stack?.match(/reprise-0235[.]mjs:(\d+):/)?.[1];
               const codes = [cause?.actual, cause?.expected];
               const statuts = codes.every(s => Number.isInteger(s) && s >= 100 && s <= 599) ?
                 ' | HTTP observé ' + codes[0] + ', attendu ' + codes[1] : '';
-              yield 'ÉCHEC | ' + data.name + docker + (ligne ? ' | ligne ' + ligne : '') + statuts + '\n';
+              yield 'ÉCHEC | ' + titre + docker + code + (ligne ? ' | ligne ' + ligne : '') + statuts + '\n';
             }
           }
           RAPPORT_634
@@ -389,23 +419,41 @@ jobs:
             test "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$ref")" = "$sha"
             printf '%s | %s | %s | linux/amd64\n' "$profil" "$sha" "$(docker image inspect --format '{{.Id}}' "$ref")"
           done
+          phase=images
+          trap 'rc=$?; printf "ÉCHEC INFRA 634 | %s | code %d\n" "$phase" "$rc"' ERR
           orig_id=$(docker image inspect --format '{{.Id}}' iportail-recette-634:origine)
           candidat_id=$(docker image inspect --format '{{.Id}}' iportail-recette-634:candidat)
           test "$orig_id" != "$candidat_id"
-          test "$(docker image inspect --format '{{.Config.User}}' "$orig_id")" = 1000:1000
-          test "$(docker image inspect --format '{{.Config.User}}' "$candidat_id")" = 1000:1000
+          for image_id in "$orig_id" "$candidat_id"; do
+            utilisateur=$(docker image inspect --format '{{.Config.User}}' "$image_id")
+            test "$utilisateur" = 1000:1000
+          done
+          printf 'POST-BUILD 634 | deux ID distincts, UID/GID images 1000:1000\n'
+          phase=adaptation-banc
           banc="$exercice/candidat/test/exemples/coffre-portable"
           python3 -B "$exercice/adapter.py" "$banc/reprise-0235.mjs"
           install -m 600 "$exercice/moteur-634.mjs" "$banc/moteur-634.mjs"
           node --check "$banc/reprise-0235.mjs"
+          printf 'POST-BUILD 634 | banc adapté et lu par Node\n'
+          phase=droits
           mkdir -p "$exercice/volumes" "$exercice/home"
           sudo chown -R 1000:1000 "$exercice"
+          test "$(stat -c '%u:%g %a' "$exercice")" = '1000:1000 700'
           socket=$(docker context inspect --format '{{.Endpoints.docker.Host}}')
           socket="${socket#unix://}"
+          test -S "$socket"
           groupe=$(stat -c '%g' "$socket")
-          sudo setpriv --reuid=1000 --regid=1000 --groups="$groupe" env -i \
-            PATH="$PATH" HOME="$exercice/home" TMPDIR="$exercice/volumes" \
-            IPORTAIL_IMAGE_ORIGINE_ID="$orig_id" IPORTAIL_IMAGE_CANDIDAT_ID="$candidat_id" \
-            IPORTAIL_IMAGE="$candidat_id" PORTAIL_PORT_ADMIN=18034 \
-            IPORTAIL_SOURCE_EXACTE="$exercice/origine" IPORTAIL_COMPOSE_IMAGE="$exercice/candidat/compose.image.yaml" \
-            node --test --test-reporter="$exercice/rapport-634.mjs" "$banc/reprise-0235.mjs"
+          printf 'POST-BUILD 634 | racine 0700, UID 1000 et socket local vérifiés\n'
+          phase=prevol-uid1000
+          cd "$exercice"
+          priv=(sudo setpriv --reuid=1000 --regid=1000 --groups="$groupe" env -i
+            "PATH=$PATH" "HOME=$exercice/home" "TMPDIR=$exercice/volumes"
+            "IPORTAIL_IMAGE_ORIGINE_ID=$orig_id" "IPORTAIL_IMAGE_CANDIDAT_ID=$candidat_id"
+            "IPORTAIL_IMAGE=$candidat_id" PORTAIL_PORT_ADMIN=18034
+            "IPORTAIL_SOURCE_EXACTE=$exercice/origine" "IPORTAIL_COMPOSE_IMAGE=$exercice/candidat/compose.image.yaml")
+          "${priv[@]}" node -e 'if (process.getuid() !== 1000 || process.getgid() !== 1000 || !process.version.startsWith("v22.")) process.exit(1); console.log("POST-BUILD 634 | Node", process.version, "UID/GID", process.getuid()+":"+process.getgid());'
+          "${priv[@]}" docker version --format 'POST-BUILD 634 | moteur Docker {{.Server.Version}} accessible à UID 1000'
+          "${priv[@]}" node --check "$banc/reprise-0235.mjs"
+          printf 'POST-BUILD 634 | lancement du test Node\n'
+          phase=execution-banc
+          "${priv[@]}" node --test --test-reporter="$exercice/rapport-634.mjs" "$banc/reprise-0235.mjs"
