@@ -184,8 +184,8 @@ function composerCouleur(h, s, l) {
   }).join('');
 }
 
-export function lancerEditeur({ disposition, brouillon, privees: priveesDepart = false, nomAdministrateur, surFin, verrouiller, ouvrirCentreNotifications, surVue = () => {}, surMenu = () => {}, actionInitiale, demarrerEnEdition = false, pageReglages, surChoixPrivees = () => {}, surVerrou = () => {} }) {
-  let modele = clone(brouillon?.modele ?? disposition); modele.piles ??= {};
+export function lancerEditeur({ disposition, brouillon, privees: priveesDepart = false, nomAdministrateur, surFin, verrouiller, ouvrirCentreNotifications, surVue = () => {}, surMenu = () => {}, actionInitiale, demarrerEnEdition = false, pageReglages, surChoixPrivees = () => {}, surVerrou = () => {}, surRepriseBrouillon = () => {} }) {
+  let modele = clone(disposition); modele.piles ??= {};
   let enregistree = clone(disposition);
   let projectionPortrait, colonnesProjection, annulerGlisser, pousseeModifiee = false;
   const cfg = () => ({ ...GRILLE, cols: colonnesAffichees(),
@@ -210,7 +210,7 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
   // On garde une copie du modèle après chaque changement ; annuler/rétablir se déplace dans cette liste.
   // Le plus simple et le plus sûr : redessiner() compare le modèle à la dernière copie et ajoute un pas seulement s'il a changé,
   // donc aucune des dizaines de fonctions qui modifient le modèle n'a besoin de connaître l'historique.
-  let historique = [JSON.stringify(modele)], rangHistorique = 0, projectionHistorique = 0;
+  let historique = [{ copie: JSON.stringify(modele), modifie: false }], rangHistorique = 0, projectionHistorique = 0;
   const HISTORIQUE_MAX = 100;
   function majHistorique() {
     if (!boutonAnnuler) return;
@@ -219,14 +219,14 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
     boutonRetablir.disabled = rangHistorique >= historique.length - 1;
   }
   function reinitialiserHistorique() {
-    historique = [JSON.stringify(modele)]; rangHistorique = 0; projectionHistorique = projectionPortrait ? colonnesProjection : 0;
+    historique = [{ copie: JSON.stringify(modele), modifie }]; rangHistorique = 0; projectionHistorique = projectionPortrait ? colonnesProjection : 0;
     majHistorique();
   }
   function noterChangement() {
     const copie = JSON.stringify(modele);
-    if (copie === historique[rangHistorique]) return;
+    if (copie === historique[rangHistorique].copie) return;
     historique.length = rangHistorique + 1;
-    historique.push(copie);
+    historique.push({ copie, modifie });
     if (historique.length > HISTORIQUE_MAX) historique.shift();
     rangHistorique = historique.length - 1;
     majHistorique();
@@ -236,8 +236,8 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
     if (rang < 0 || rang >= historique.length) return false;
     annulerGlisser?.();
     rangHistorique = rang;
-    modele = JSON.parse(historique[rang]);
-    modifie = rang > 0;
+    modele = JSON.parse(historique[rang].copie);
+    modifie = historique[rang].modifie;
     redessiner();
     personnalisation.rafraichir();
     majHistorique();
@@ -245,9 +245,9 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
     return true;
   }
   let privees = priveesDepart;                               // commutateur de Réglages : afficher les pages privées
-  let modifie = brouillon?.modifie ?? false;
-  let masquees = brouillon?.masquees ?? lirePagesMasquees();
-  let visibiliteModifiee = Boolean(brouillon?.masquees);
+  let modifie = false, brouillonRepris = false;
+  const brouillonDisponible = () => Boolean(brouillon && !brouillonRepris);
+  let masquees = lirePagesMasquees(), visibiliteModifiee = false;
   const changements = () => modifie || visibiliteModifiee;
   let enEdition = false, quitte = false;           // « édition » = mode tremblement ; la fenêtre Réglages peut être ouverte sans lui
   let ressources = { icones: [], fonds: [] };
@@ -1051,8 +1051,8 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
     if (action === 'fond') { demarrerEdition(); panneauFond(); return; }
     if (cible.biblio) {                       // app de la bibliothèque : l'ajouter à l'écran d'accueil ou au dock
       // Comme sur l'iPad : l'ajout se fait directement, sans basculer en mode modification ; on enregistre et on revient à l'accueil.
-      const depuisBibliotheque = !enEdition;
-      if (depuisBibliotheque) demarrerEdition();
+      const depuisBibliotheque = !enEdition && !brouillonDisponible();
+      if (!enEdition) demarrerEdition();
       const fini = () => { if (depuisBibliotheque && !msg.textContent) void terminer(); };
       if (cible.id.startsWith('systeme:')) { const sid = cible.id.slice(8); if (!dejaPlace('systeme', sid) && !F().dock.includes(sid)) placer('systeme', sid, 1, 1, pageBibliotheque('systeme', sid)); fini(); return; }
       if (appPlacee(cible.id)) { fini(); return; }
@@ -1065,6 +1065,7 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
       fini();
       return;
     }
+    if (!enEdition && brouillonDisponible()) demarrerEdition();
     adapterModele();
     const { type, id, dock, pageId } = cible;
     const p = pageId ? F().pages.findIndex((page) => page.id === pageId) : cible.p;
@@ -2392,8 +2393,10 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
         return carte;
       });
       const ajout = el('button', { type: 'button', classe: 'carte-page nouvelle', onclick: () => {
-        const id = nouvelIdentifiant('page', pages);
-        pages.push({ id, elements: [] });
+        if (!enEdition && brouillonDisponible()) demarrerEdition();
+        const pagesEdition = F().pages;
+        const id = nouvelIdentifiant('page', pagesEdition);
+        pagesEdition.push({ id, elements: [] });
         marquer();
         if (dialoguePages.open) {
           redessiner(id);
@@ -2615,6 +2618,18 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
 
   function demarrerEdition(pageId) {
     if (enEdition) return;
+    if (brouillonDisponible()) {
+      modele = clone(brouillon.modele);
+      projectionPortrait = null;
+      modifie = brouillon.modifie;
+      visibiliteModifiee = Boolean(brouillon.masquees);
+      if (visibiliteModifiee) masquees = new Set(brouillon.masquees);
+      reinitialiserHistorique();
+      brouillonRepris = true;
+      surRepriseBrouillon();
+      msg.textContent = modele.rev === enregistree.rev ? 'Modifications reprises.'
+        : 'La disposition enregistrée a changé depuis ce brouillon.';
+    }
     enEdition = true; document.body.classList.add('edition'); document.body.append(barre, panneau, dialoguePages);
     addEventListener('click', bloquerLiens, true); addEventListener('resize', surRedim);
     const reprise = prendreMaintienAccueil();
@@ -2731,11 +2746,6 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
     else if (demarrerEnEdition) {
       demarrerEdition();
       if (!enEdition) { quitter(); surFin(enregistree, privees); }
-      else if (brouillon) {
-        majHistorique();
-        msg.textContent = modele.rev === enregistree.rev ? 'Modifications reprises.'
-          : 'La disposition enregistrée a changé depuis ce brouillon.';
-      }
     }   // cadenas : on passe directement en modification
     else fenetre.ouvrir(pageReglages?.section, pageReglages?.sous);   // recherche rapide : ouverture directe d'une page de Réglages
   })();

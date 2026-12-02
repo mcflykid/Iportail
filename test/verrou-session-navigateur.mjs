@@ -19,6 +19,13 @@ const OUVRIR = '/admin/api/prive/securite/deverrouiller';
 const formats = [[1440, 900], [900, 1180], [390, 844]];
 const { expect } = playwright;
 
+async function ajouterPage(onglet) {
+  await onglet.locator('#barre').getByRole('button', { name: 'Modifier l’écran d’accueil' }).click();
+  await onglet.getByRole('button', { name: 'Modifier les pages' }).click();
+  await onglet.getByRole('dialog', { name: 'Modifier les pages' }).getByRole('button', { name: 'Nouvelle page', exact: true }).click();
+  await expect(onglet.locator('#barre [role="status"]')).toContainText('Ajoutez une app ou un widget');
+}
+
 try {
   app.admin.listen(0, '127.0.0.1');
   await once(app.admin, 'listening');
@@ -57,6 +64,7 @@ try {
           await expect(ecran(page)).toHaveCount(0);
           const initial = await contexte.request.get(origine + ETAT).then(r => r.json());
           assert.equal(initial.verrouillee, false);
+          const entetes = { Origin: origine, 'X-CSRF': initial.csrf };
 
           const avecEditeur = width === 1440 && colorScheme === 'dark';
           const pagesAccueil = onglet => onglet.locator('#pages > .page[data-page-id]')
@@ -68,10 +76,7 @@ try {
             await autre.locator('#cadenas').click();
             await expect(accueil(autre)).toHaveClass(/(?:^|\s)edition(?:\s|$)/);
             const pagesEditeur = await pagesAccueil(autre);
-            await autre.locator('#barre').getByRole('button', { name: 'Modifier l’écran d’accueil' }).click();
-            await autre.getByRole('button', { name: 'Modifier les pages' }).click();
-            await autre.getByRole('dialog', { name: 'Modifier les pages' }).getByRole('button', { name: 'Nouvelle page', exact: true }).click();
-            await expect(autre.locator('#barre [role="status"]')).toContainText('Ajoutez une app ou un widget');
+            await ajouterPage(autre);
             const nouvellesPages = (await pagesAccueil(autre)).filter(id => !pagesEditeur.includes(id));
             assert.equal(nouvellesPages.length, 1);
             [pageBrouillon] = nouvellesPages;
@@ -153,14 +158,57 @@ try {
             await expect(ecran(retardee)).toHaveCount(0);
             await retardee.close();
 
-            await autre.locator('#cadenas').click();
+            await autre.locator('#dock [data-systeme="reglages"]').click();
+            const reglages = autre.locator('#reglages[open]');
+            await reglages.locator('[data-destination="accueil"]').click();
+            await reglages.getByRole('button', { name: /Modifier l’écran d’accueil/ }).click();
             await expect(autre.locator('#barre [role="status"]')).toHaveText('Modifications reprises.');
-            assert.ok((await pagesAccueil(autre)).includes(pageBrouillon), 'la page exacte du brouillon est revenue');
+            const pagesReprises = await pagesAccueil(autre);
+            assert.ok(pagesReprises.includes(pageBrouillon), 'la page exacte du brouillon est revenue');
             assert.deepEqual(await pagesServeur(), pagesAvant, 'aucune page du brouillon n’a été enregistrée');
+            await ajouterPage(autre);
+            await autre.getByRole('button', { name: 'Annuler la dernière modification' }).click();
+            assert.deepEqual(await pagesAccueil(autre), pagesReprises);
+            const enregistrement = autre.waitForResponse(r => r.url() === origine + DISPOSITION && r.request().method() === 'PUT');
+            await autre.getByRole('button', { name: 'Terminer', exact: true }).click();
+            const enregistree = await enregistrement;
+            assert.equal(enregistree.status(), 200);
+            assert.ok(enregistree.request().postDataJSON().pages.some(p => p.id === pageBrouillon));
+            await expect(accueil(autre)).not.toHaveClass(/(?:^|\s)edition(?:\s|$)/);
+
+            // Le serveur a émis ce 423 avant la réouverture, mais le navigateur le reçoit après.
+            const cheminRetarde = CENTRE + '?retard=1';
+            let libererReponse, confirmerReception;
+            const reponsePrete = new Promise(resolve => { confirmerReception = resolve; });
+            const attenteReponse = new Promise(resolve => { libererReponse = resolve; });
+            await page.route(origine + cheminRetarde, async r => {
+              const rep = await r.fetch();
+              confirmerReception(rep.status());
+              await attenteReponse;
+              await r.fulfill({ response: rep });
+            }, { times: 1 });
+            assert.equal((await contexte.request.post(origine + VERROU, { headers: entetes })).status(), 200);
+            const lectureRetardee = page.evaluate(async () => {
+              const { api } = await import('/app/connexion.js');
+              return (await api('prive/notifications/centre?retard=1')).statut;
+            });
+            let nouvelEtat;
+            try {
+              assert.equal(await reponsePrete, 423);
+              assert.equal((await contexte.request.post(origine + OUVRIR, { headers: entetes })).status(), 200);
+              const etatRelu = page.waitForResponse(r => r.url() === origine + ETAT && r.ok());
+              await autre.evaluate(async () => (await import('/app/connexion.js')).signalerChangementVerrou());
+              assert.equal((await (await etatRelu).json()).verrouillee, false);
+              nouvelEtat = page.waitForResponse(r => r.url() === origine + ETAT && r.ok());
+            } finally { libererReponse(); }
+            assert.equal(await lectureRetardee, 423);
+            assert.equal((await (await nouvelEtat).json()).verrouillee, false);
+            await expect(accueil(page)).toHaveClass(/session-ouverte/);
+            await expect(ecran(page)).toHaveCount(0);
           }
 
           // Un verrou posé hors de l'interface ne prévient aucun onglet.
-          assert.equal((await contexte.request.post(origine + VERROU, { headers: { Origin: origine, 'X-CSRF': initial.csrf } })).status(), 200);
+          assert.equal((await contexte.request.post(origine + VERROU, { headers: entetes })).status(), 200);
           const retour = await page.evaluate(async () => {
             const { api } = await import('/app/connexion.js');
             return (await api('prive/notifications/centre')).statut;

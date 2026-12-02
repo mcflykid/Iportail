@@ -402,15 +402,15 @@ async function ouvrirReglages({ edition = false, actionInitiale, page } = {}) {
     const { lancerEditeur } = await import('/admin/app/editeur.js');
     if (!deverrouille) { enEdition = false; return; }
     const csrf = lireCsrf();
-    const brouillon = edition && brouillonEdition?.csrf === csrf ? brouillonEdition.donnees : null;
-    if (brouillon) brouillonEdition = null;
+    const reserve = brouillonEdition?.csrf === csrf ? brouillonEdition : null;
     lancerEditeur({
-      disposition, brouillon, privees, nomAdministrateur, demarrerEnEdition: edition, actionInitiale, surMenu: (f) => { actionEditeur = f; },
+      disposition, brouillon: reserve?.donnees, privees, nomAdministrateur, demarrerEnEdition: edition, actionInitiale, surMenu: (f) => { actionEditeur = f; },
       ouvrirCentreNotifications: async () => {
         await actualiserCentre();
         if (sessionPourCentres()) centreNotifications?.ouvrir();
       },
-      surVerrou: (donnees) => { if (donnees) brouillonEdition = { csrf, donnees }; },
+      surRepriseBrouillon: () => { if (brouillonEdition === reserve) brouillonEdition = null; },
+      surVerrou: (donnees) => { if (donnees && !brouillonEdition) brouillonEdition = { csrf, donnees }; },
       surChoixPrivees: (visibles) => memoriserMasquagePrivees(!visibles),
       pageReglages: page, surVue: (modele, privees) => { vueEditeur = { modele, privees }; actualiserCentre(); },
       surFin: (d, visibles) => {
@@ -451,6 +451,8 @@ async function demarrer() {
     if (lireCsrf() && lireCsrf() !== 'essai' && !verrouServeur) {
       appliquerVerrou();
       signalerChangementVerrou();
+      // Une réponse 423 en transit a pu précéder un déverrouillage déjà confirmé ailleurs.
+      void synchroniserVerrou();
     }
   });
   addEventListener('actualiser-verrou', synchroniserVerrou);
