@@ -1149,3 +1149,8 @@ span.cat-bouton { display: inline-flex; align-items: center; }
 
 /* Carte de compte : « Compte et sécurité » sous « Administrateur », le pseudo en plus petit (comme « Compte Apple »). */
 .ios-fenetre .ios-liste-col .compte-identite > .compte-pseudo { color: var(--reg-secondaire); font-size: calc(12px * var(--echelle-texte, 1)); }
+
+/* Carte Administrateur : le nom ne se coupe jamais au milieu du mot, même texte agrandi ; il se réduit avec des points
+   de suspension (le nom complet reste dans le nom accessible de la carte), comme la carte de compte d’iPadOS (#537). */
+.ios-fenetre .ios-liste-col button.compte-portail .compte-identite { overflow-wrap: normal; min-width: 0; }
+.ios-fenetre .ios-liste-col button.compte-portail .compte-identite > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
