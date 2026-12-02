@@ -86,10 +86,11 @@ export function tuilesActives(moduleDisponible) {
   ].filter(Boolean);
 }
 
-// Maison : une entrée par pièce (au plus quatre, les pièces allumées d'abord quand il faut choisir), groupes exclus.
+// Maison : une entrée par pièce, groupes exclus. La tuile en affiche au plus quatre (les pièces allumées d'abord quand il
+// faut choisir) ; le curseur, lui, cherche sa pièce parmi toutes ({ limite: Infinity }).
 // Une lampe de groupe ou sans commande n'est jamais pilotée ici : l'app Maison garde ces cas.
 const MAX_PIECES = 4;
-export function piecesMaison(lampes) {
+export function piecesMaison(lampes, { limite = MAX_PIECES } = {}) {
   const utiles = (Array.isArray(lampes) ? lampes : []).filter((l) => l && typeof l === 'object' && !l.groupe && !l.sansCommande);
   const toutes = grouperLumieresParPiece(utiles).map(({ nom, lampes: liste }, rang) => {
     const dispo = liste.filter((l) => l.etat !== 'indisponible');
@@ -101,8 +102,8 @@ export function piecesMaison(lampes) {
       : (dispo.length > 1 ? `${allumees.length} sur ${dispo.length}` : 'Allumée') + (moyenne === null ? '' : ` · ${moyenne} %`);
     return { nom, rang, etat, texte, lampes: liste, luminosite: moyenne };
   });
-  if (toutes.length <= MAX_PIECES) return toutes;
-  const choisies = [...toutes.filter((p) => p.etat === 'on'), ...toutes.filter((p) => p.etat !== 'on')].slice(0, MAX_PIECES);
+  if (toutes.length <= limite) return toutes;
+  const choisies = [...toutes.filter((p) => p.etat === 'on'), ...toutes.filter((p) => p.etat !== 'on')].slice(0, limite);
   return choisies.sort((a, b) => a.rang - b.rang);
 }
 // Toucher une pièce : si une lampe est allumée, on éteint ce qui l'est ; sinon on allume tout ce qui est disponible.
@@ -122,6 +123,21 @@ export function pieceCurseur(pieces) {
 export function valeurAuDoigt(y, cadre) {
   if (!cadre?.height) return 0;
   return reglerCurseur(100 * (1 - (y - cadre.top) / cadre.height), 0, 100);
+}
+
+// Regroupe une rafale (touches répétées du curseur) : seule la dernière valeur part, `delai` ms après la dernière poussée.
+// surDebut/surFin encadrent l'attente (le panneau n'est pas redessiné pendant ce temps) ; annuler() abandonne l'envoi.
+export function creerRegroupeur(action, { delai = 300, minuter = setTimeout, annuler = clearTimeout, surDebut = () => {}, surFin = () => {} } = {}) {
+  let minuteur = null, valeur;
+  const finir = () => { minuteur = null; surFin(); };
+  return {
+    pousser(v) {
+      valeur = v;
+      if (minuteur === null) surDebut(); else annuler(minuteur);
+      minuteur = minuter(() => { finir(); action(valeur); }, delai);
+    },
+    annuler() { if (minuteur !== null) { annuler(minuteur); finir(); } },
+  };
 }
 
 // Thème : bascule entre clair et sombre. « Automatique » passe à l'inverse de ce qui est affiché maintenant.
@@ -258,7 +274,7 @@ export function installerCentreControle({ lireDisposition, surDisposition, ouvri
           el('strong', {}, icone('maison'), 'Maison'), el('small', { texte: resume })),
         el('div', { classe: 'cc-pieces' }, ...pieces.map((piece) => {
           const plan = planPiece(piece);
-          const b = el('button', { type: 'button', classe: 'cc-piece', 'data-etat': piece.etat, 'aria-pressed': String(piece.etat === 'on'),
+          const b = el('button', { type: 'button', classe: 'cc-piece', 'data-piece': piece.nom, 'data-etat': piece.etat, 'aria-pressed': String(piece.etat === 'on'),
             disabled: !plan.length, 'aria-label': `${piece.nom}, ${piece.texte.toLowerCase()}`,
             onclick: async () => {
               if (b.disabled) return;
@@ -274,7 +290,7 @@ export function installerCentreControle({ lireDisposition, surDisposition, ouvri
 
     // Curseur vertical 1×2 : le doigt règle l'intensité, la commande part au relâcher (0 % = éteindre).
     function tuileIntensite() {
-      const cible = pieceCurseur(piecesMaison(lampesMaison()));
+      const cible = pieceCurseur(piecesMaison(lampesMaison(), { limite: Infinity }));
       if (!cible) return null;
       let valeur = cible.valeur;
       // Remplissage dessiné en SVG (hauteur par attribut) : aucun style en ligne, conformément à la CSP du portail.
@@ -294,6 +310,9 @@ export function installerCentreControle({ lireDisposition, surDisposition, ouvri
       };
       const envoyer = () => commanderLampes(cible.lampes.map((lampe) => (valeur
         ? { lampe, action: 'luminosite', valeur: Math.max(1, valeur) } : { lampe, action: 'eteindre' })), cible.nom);
+      // Clavier : les flèches répétées sont regroupées en une seule commande, envoyée 300 ms après la dernière touche.
+      const regroupeur = creerRegroupeur(() => void envoyer(), { surDebut: () => { occupe++; }, surFin: () => { occupe--; } });
+      instance.addEventListener('close', () => regroupeur.annuler(), { once: true });
       let glisse = false;
       curseur.addEventListener('pointerdown', (e) => {
         glisse = true; occupe++; curseur.setPointerCapture(e.pointerId);
@@ -308,7 +327,7 @@ export function installerCentreControle({ lireDisposition, surDisposition, ouvri
         const nouvelle = e.key === 'Home' ? 0 : e.key === 'End' ? 100 : pas === undefined ? null : reglerCurseur(valeur + pas, 0, 100);
         if (nouvelle === null) return;
         e.preventDefault();
-        valeur = nouvelle; montrer(); void envoyer();
+        valeur = nouvelle; montrer(); regroupeur.pousser(valeur);
       });
       montrer();
       return curseur;
@@ -324,6 +343,14 @@ export function installerCentreControle({ lireDisposition, surDisposition, ouvri
       el('span', {}, icone(dessin)), el('strong', { texte: nom }));
       return el('section', { classe: 'cc-tuile cc-2x1 cc-scenes', 'data-tuile': 'scenes', 'aria-label': 'Scènes' },
         bouton('soiree', 'Soirée', 'scene'), bouton('eteindre', 'Tout éteindre', 'eteindre'));
+    }
+
+    // Sélecteur stable d'une commande du panneau : sa tuile, puis la pièce, la scène ou le rond qu'elle porte.
+    function cleFocus(element) {
+      const tuile = element.closest('[data-tuile]')?.dataset.tuile;
+      if (!tuile || !/^[a-z]+$/.test(tuile)) return null;
+      const interne = [['piece', element.dataset.piece], ['scene', element.dataset.scene], ['rond', element.dataset.rond]].find(([, v]) => v);
+      return `[data-tuile="${tuile}"]` + (interne ? ` [data-${interne[0]}="${CSS.escape(interne[1])}"]` : '');
     }
 
     function dessiner() {
@@ -360,7 +387,11 @@ export function installerCentreControle({ lireDisposition, surDisposition, ouvri
           etiquette: 'Notifications, ' + (nonLues ? nonLues + ' non lue' + (nonLues > 1 ? 's' : '') : 'aucune nouvelle'),
           badge: nonLues ? el('span', { classe: 'cc-compte', 'aria-hidden': 'true', texte: nonLues > 99 ? '99+' : String(nonLues) }) : null });
       });
+      // Un redessin remplace les tuiles : la commande qui avait le focus (clavier, VoiceOver) le retrouve ensuite.
+      const actif = zone.contains(document.activeElement) ? document.activeElement : null;
+      const retrouver = actif && cleFocus(actif);
       zone.replaceChildren(...tuiles.filter(Boolean));
+      if (retrouver) (zone.querySelector(retrouver) ?? zone.querySelector(retrouver.split(' ')[0]))?.focus({ preventScroll: true });
       instance.querySelector('.cc-maj').textContent = etat.maj ? 'Mis à jour à ' + formaterHeure(etat.maj) : '';
     }
 
