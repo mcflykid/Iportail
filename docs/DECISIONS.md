@@ -112,6 +112,8 @@ Les panneaux faits de listes groupées se répartissent sur deux colonnes dès q
 
 Accessibilité réunit Vision (taille et graisse du texte, transparence, contraste, étiquettes I/O), Zoom de l’écran et Mouvement ; Apparence réunit le mode (avec son programme automatique en retrait), le verre et le style des icônes. Les sous-pages d’une ligne (Texte, Animation, Verre, Programmation) disparaissent : leurs anciens liens ouvrent la rubrique qui contient le réglage. « Texte en gras » et « Réduire les animations » n’existent plus qu’une fois.
 
+Général réunit sur un panneau le portail (nom, version, dernier enregistrement avec la révision de la disposition, inventaire en une ligne, stockage utilisé et disponible), la langue et la région (l’exemple de format tient en une phrase) et la réinitialisation. Les sous-pages Informations, Langue et région et Réinitialiser disparaissent : leurs anciens liens ouvrent le panneau Général, sur téléphone aussi. Mentions légales et Crédits restent des sous-pages de Général.
+
 La carte de compte affiche « Compte et sécurité » sous « Administrateur », le pseudo en plus petit, comme « Compte Apple » dans Réglages Système : le propriétaire ne voyait pas où se trouvait Compte et sécurité (0.2.34). La page Compte et sécurité reste courte et tient sur un écran ; le mot de passe et le coffre ont chacun leur sous-page. Le coffre demande son propre « Mot de passe actuel », avec les mêmes appels serveur.
 
 ## Contrôle de publication

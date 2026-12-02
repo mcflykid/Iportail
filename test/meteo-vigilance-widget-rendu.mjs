@@ -19,7 +19,7 @@ const mesures = { ville: 'Paris', temperature: 18, code: 2, jour: true, min: 12,
   jours: Array.from({ length: 5 }, (_, i) => ({ date: new Date(Date.now() + i * 86400000).toISOString().slice(0, 10),
     code: 2, min: 12 + i, max: 21 + i })), vigilance: [alerte], vigilanceLieu: 'Paris' };
 brut.widgets = Object.fromEntries([
-  ['meteo-petit', { variante: 'actuel' }],
+  ['meteo-petit', { variante: 'actuelle' }],
   ['meteo-moyen', { variante: 'heures' }],
   ['meteo-grand', { variante: 'jours' }],
 ].map(([id, config]) => [id, { type: 'meteo', label: 'Météo · Paris', config: { ville: 'Paris', lat: 48.8566, lon: 2.3522, ...config } }]));

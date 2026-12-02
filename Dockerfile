@@ -45,7 +45,7 @@ COPY assets ./assets
 COPY data/disposition.defaut.json ./data/disposition.defaut.json
 COPY outils/importer-flux-go2rtc.mjs ./outils/
 COPY outils/atelier3d-certificats.mjs outils/diagnostic-installation.mjs ./outils/
-COPY outils/migrer-volume.mjs outils/sauvegarde-volume.mjs outils/coffre-portable.mjs outils/preparer-rangement.mjs ./outils/
+COPY outils/migrer-volume.mjs outils/sauvegarde-volume.mjs outils/coffre-portable.mjs outils/preparer-rangement.mjs outils/verifier-journal.mjs ./outils/
 
 # Contrôle des fichiers de l'image, en root avant de passer à l'utilisateur sans privilège.
 COPY outils/verifier-image.mjs outils/etat-prive.mjs /tmp/

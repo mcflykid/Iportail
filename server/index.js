@@ -6,6 +6,7 @@ import { CADENCES } from '../web/public/cadences-sources.js';
 import { creerModules, creerModule, proprietaireRoute, dossiersInterfaces, lireManifestesModules } from './prive/modules.js';
 import { creerCatalogueApps, empreinteDossierSync, lireDistribution, lireEtatCatalogue, versionAuMoins } from './prive/catalogue-apps.js';
 import { creerJournalConnexions, decrireConnexion, EVENEMENTS_JOURNAL } from './prive/journal-connexions.js';
+import { creerVerrouProgressif, PALIERS_ADRESSE, PALIERS_COMPTE } from './prive/verrouillage.js';
 import { createServer } from 'node:http';
 import { avecReleves } from './releve.js';
 import { createRequire } from 'node:module';
@@ -422,7 +423,17 @@ export function creerApplication(opts = {}) {
     const methode = accesLocal ? 'local' : '';
     noterConnexion('visite', req, authentifie, entree, methode);
   };
+  // Autres actions limitées (code d’installation, accès, appairage, lumières…) : fenêtre fixe de 5 essais par quart
+  // d’heure, sans palier progressif. Une lampe hors ligne ne doit pas priver le propriétaire de commandes pendant des heures.
   const limiteurConnexion = creerLimiteur({ max: 5, fenetreMs: 15 * 60 * 1000 });
+  // Connexion seulement, par adresse (ou appareil de confiance) : 5 échecs en 15 min verrouillent, de plus en plus
+  // longtemps à chaque récidive (15 min… 24 h), puis la source est oubliée après 24 h de calme.
+  const verrouConnexion = creerVerrouProgressif({ seuil: 5, fenetreMs: 15 * 60 * 1000, paliersMs: PALIERS_ADRESSE });
+  // Compte : 10 échecs répartis en 15 min, visant le nom d’administrateur, le verrouillent 5 min… 60 min. Un appareil
+  // de confiance et un code de secours y échappent : le propriétaire garde toujours un moyen d’entrer.
+  const verrouCompte = creerVerrouProgressif({ seuil: 10, fenetreMs: 15 * 60 * 1000, paliersMs: PALIERS_COMPTE });
+  // Codes de secours : aucun plafond global, qu’un attaquant pourrait saturer pour bloquer le propriétaire. Ils restent
+  // soumis au verrou progressif de leur adresse ; leur entropie et leur usage unique bornent une recherche répartie.
   const limiteurGlobal = creerLimiteur({ max: 60, fenetreMs: 15 * 60 * 1000 });   // filet de sécurité si quelqu'un contourne la limite par adresse
 
   // Plafond de calculs coûteux (scrypt) simultanés : le surplus est refusé tout de suite, le site public reste réactif.
@@ -837,24 +848,42 @@ export function creerApplication(opts = {}) {
 
     if (chemin === '/admin/api/connexion' && req.method === 'POST') {
       const methode = auth.exiger2fa ? 'double' : 'mot-de-passe';
-      // Appareil de confiance : son propre compteur, hors plafond global (voir cleAppareils plus haut).
+      // Appareil de confiance : son propre compteur, hors plafond global et hors verrou du compte (voir cleAppareils).
       const appareil = appareilConfiance(req);
       // Repère de l’appareil : un essai refusé ne reçoit jamais de cookie ; le repère n’est posé qu’à la réussite.
       // Les essais d’un appareil déjà repéré (fautes de frappe comprises) ne lui sont pas présentés comme venus d’ailleurs.
       const repereConnu = lireRepere(req), repere = repereConnu || randomBytes(32).toString('hex');
       const cle = appareil ? 'a:' + appareil : 'c:' + ip;
-      const lim = limiteurConnexion.verifier(cle), glob = appareil ? { ok: true } : limiteurGlobal.verifier('g');
-      if (!lim.ok || !glob.ok) { noterConnexion('blocage', req, false, '', methode, repereConnu); alerter('blocage', ipComplete); return repondreJson(res, 429, { erreur: 'Trop de tentatives. Réessayez plus tard.' }, { 'Retry-After': Math.ceil((lim.ok ? glob : lim).reessayerMs / 1000) }); }
-      // On réserve la tentative AVANT le calcul coûteux (sinon un afflux simultané passerait la limite) ; une réussite la rend.
-      limiteurConnexion.echec(cle); if (!appareil) limiteurGlobal.echec('g');
       const c = await lireJson(req, 4096);
+      // Code de secours (format reconnu) : il échappe au verrou du compte et au plafond global, pas à celui de son adresse.
+      const secours = !appareil && typeof c?.code2fa === 'string' && /^[A-Za-z0-9-]{11}$/.test(c.code2fa.trim());
+      const nomAdmin = auth.nomUtilisateur?.() ?? '';
+      const visant = !appareil && !secours && (!auth.utilisateurRequis?.() ||
+        (typeof c?.utilisateur === 'string' && nomAdmin && c.utilisateur.trim().toLowerCase() === nomAdmin.toLowerCase()));
+      const libre = { ok: true };
+      const verrous = [
+        verrouConnexion.verifier(cle),
+        appareil || secours ? libre : limiteurGlobal.verifier('g'),
+        visant ? verrouCompte.verifier('compte') : libre,
+      ];
+      const bloque = verrous.find((v) => !v.ok);
+      if (bloque) {
+        noterConnexion('blocage', req, false, '', methode, repereConnu); alerter('blocage', ipComplete);
+        const minutes = Math.max(1, Math.ceil(bloque.reessayerMs / 60_000));
+        const erreur = `Trop de tentatives. Réessayez dans ${minutes} min.` + (verrous[2] === bloque
+          ? ' Un appareil de confiance ou un code de secours reste accepté.' : '');
+        return repondreJson(res, 429, { erreur }, { 'Retry-After': Math.ceil(bloque.reessayerMs / 1000) });
+      }
+      // On réserve la tentative de la source AVANT le calcul coûteux (sinon un afflux simultané passerait la limite) ;
+      // une réussite la rend. Le compte et les codes de secours ne comptent que les échecs constatés.
+      const verrouillage = verrouConnexion.echec(cle); if (!appareil && !secours) limiteurGlobal.echec('g');
       const ok = await surCalcul(res, () => auth.verifier(c?.motDePasse, c?.code2fa, c?.utilisateur));
       if (ok === undefined || res.writableEnded) {
         if (res.statusCode === 429) noterConnexion('blocage', req, false, '', methode, repereConnu);
         return;
       }
       if (ok) {
-        limiteurConnexion.reussite(cle);
+        verrouConnexion.reussite(cle);
         const nouvelle = auth.creerSession();
         const infos = auth.session({ headers: { cookie: auth.nomCookie + '=' + nouvelle.jeton } });
         noterConnexion('connexion', req, true, '', methode, repere); alerter('ok', ipComplete); journal('[admin] connexion réussie');
@@ -865,6 +894,12 @@ export function creerApplication(opts = {}) {
         ] });
       }
       noterConnexion('refus', req, false, '', methode, repereConnu); alerter('refus', ipComplete); journal('[admin] connexion refusée');
+      // Un verrou qui démarre (adresse ou compte) est une tentative limitée : journal inaltérable et alerte de sécurité.
+      const verrouCompteDemarre = visant && verrouCompte.echec('compte').verrouille;
+      if (verrouillage.verrouille || verrouCompteDemarre) {
+        noterConnexion('blocage', req, false, verrouCompteDemarre ? 'Compte' : '', methode, repereConnu); alerter('blocage', ipComplete);
+        journal(verrouCompteDemarre ? '[admin] compte protégé temporairement après des échecs répartis' : '[admin] adresse limitée après des échecs');
+      }
       await new Promise((r) => setTimeout(r, 400));        // ralentit les essais en rafale
       return repondreJson(res, 401, { erreur: 'Identifiants incorrects.' });          // même message quel que soit l'élément faux
     }
@@ -1605,6 +1640,7 @@ export function creerApplication(opts = {}) {
         const atelier3d = modules.get('atelier3d')?.diagnosticMigrationMqtt?.();
         return repondreJson(res, 200, { ...connexions.lire({ jours, type, recherche, avant, limite }),
           sessionsOuvertes: auth.nombreSessions(), sessionDepuis: sessionReelle?.depuis ?? null,
+          compteProtegeJusqua: verrouCompte.jusqua('compte'),
           ...(atelier3d && { diagnostics: { atelier3d } }),
         }, { 'Cache-Control': 'private, no-store' });
       }

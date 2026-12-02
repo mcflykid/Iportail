@@ -38,14 +38,15 @@ test('les panneaux de Réglages se répartissent en colonnes et gardent un en-t�
       await ouvrir(section, 1180, 820);
       assert.equal(await evaluer(`[...document.querySelectorAll('#reglages .ios-titre-groupe')]
         .find((t) => t.textContent.startsWith(${JSON.stringify(libelle)}))?.querySelector('.ios-pastille.appareil')?.textContent`),
-      'Cet appareil', `${section} › ${libelle}`);
+      // Texte visible puis raison annoncée aux lecteurs d’écran.
+      'Cet appareil : Enregistré dans ce navigateur seulement', `${section} › ${libelle}`);
     }
     // Pastille « Géré par le serveur » : durée de session fixée par le serveur, avec sa raison.
     await ouvrir('securite', 1180, 820);
     const geree = await evaluer(`(() => {
       const ligne = [...document.querySelectorAll('#reglages .ios-ligne')].find((l) => l.textContent.includes('Durée de la session'));
       const p = ligne?.querySelector('.ios-pastille.geree');
-      return p && { texte: p.textContent, raison: p.title };
+      return p && { texte: p.firstChild.textContent, raison: p.querySelector('.ios-visuellement-cache').textContent.replace(/^ : /, '') };
     })()`);
     assert.deepEqual(geree, { texte: 'Géré par le serveur', raison: 'Le serveur applique cette durée fixe.' });
     // Panneau trop long : un panneau plus long que deux hauteurs défile vers le bas, jamais vers la droite.

@@ -23,8 +23,7 @@ import { ouvrirHistoriqueDepuisReglages } from './navigation-notifications.js';
 import { serviceSansDocker } from '/app/services-modele.js';
 import { creerCatalogue, PREFIXE_FICHE, filtrerCatalogue } from './catalogue-apps.js';
 
-const PARENTS = { motdepasse: 'securite', coffre: 'securite', informations: 'general', langue: 'general', reinitialisation: 'general',
-  credits: 'informations', mentions: 'informations', echeances: 'securite', airvpn: 'securite', pages: 'accueil', dock: 'accueil' };
+const PARENTS = { motdepasse: 'securite', coffre: 'securite', credits: 'general', mentions: 'general', echeances: 'securite', airvpn: 'securite', pages: 'accueil', dock: 'accueil' };
 const TITRES = { general: 'Général', accessibilite: 'Accessibilité', apparence: 'Apparence',
   accueil: 'Écran d’accueil', multitache: 'Multitâche et fenêtres', recherche: 'Recherche',
   journal: 'Journal', notifications: 'Notifications', activite: 'Activité', securite: 'Compte et sécurité', apps: 'Apps',
@@ -32,8 +31,8 @@ const TITRES = { general: 'Général', accessibilite: 'Accessibilité', apparenc
   langue: 'Langue et région', reinitialisation: 'Réinitialiser',
   verre: 'Verre', programmation: 'Options d’apparence automatique', informations: 'Informations', credits: 'Crédits', mentions: 'Mentions légales', animation: 'Animation',
   texte: 'Affichage et taille du texte', echeances: 'Accès et échéances', airvpn: 'AirVPN', motdepasse: 'Mot de passe', coffre: 'Coffre et transfert' };
-// Anciennes sous-pages d’une ligne, remontées dans leur rubrique (refonte, étape 3a) : les liens directs y mènent encore.
-const ANCIENNES_PAGES = { lisibilite: 'accessibilite', texte: 'accessibilite', animation: 'accessibilite', verre: 'apparence', programmation: 'apparence' };
+// Anciennes sous-pages d’une ligne, remontées dans leur rubrique (refonte, étapes 3a et 3b) : les liens directs y mènent encore.
+const ANCIENNES_PAGES = { informations: 'general', langue: 'general', reinitialisation: 'general', lisibilite: 'accessibilite', texte: 'accessibilite', animation: 'accessibilite', verre: 'apparence', programmation: 'apparence' };
 const navigationPrincipale = (id) => PARENTS[id] ? navigationPrincipale(PARENTS[id]) : id;
 const MOTS = { general: 'langue région date fuseau réinitialiser', accueil: 'icônes activités lecture Plex',
   dock: 'taille survol masquer bibliothèque',
@@ -214,7 +213,7 @@ export function creerFenetre(ctx) {
 
   // Grande carte d'en-tête en haut de chaque page principale (icône, titre, description), comme dans Réglages d'iPadOS.
   const DESCRIPTIONS = {
-    general: 'Informations sur le portail, langue et fuseau horaire.',
+    general: 'Portail, langue et région, réinitialisation.',
     accessibilite: 'Taille et graisse du texte, contraste, transparence, zoom et mouvement.',
     activite: 'Durées d’activité et derniers changements de vos appareils.',
     apparence: 'Clair, sombre ou automatique, verre et style des icônes.',
@@ -225,9 +224,12 @@ export function creerFenetre(ctx) {
   };
   // Panneaux faits de listes groupées : les groupes se répartissent en colonnes quand la place le permet (voir le CSS).
   const EN_COLONNES = new Set(['general', 'accessibilite', 'apparence', 'accueil', 'multitache', 'recherche', 'securite',
-    'informations', 'langue', 'reinitialisation', 'dock', 'motdepasse', 'coffre']);
+    'dock', 'motdepasse', 'coffre']);
   // Pastilles d’origine d’un réglage : enregistré dans ce navigateur, ou imposé par le serveur (raison en infobulle).
-  const pastille = (texte, type, raison) => el('span', { classe: 'ios-pastille ' + type, texte, title: raison });
+  // Une seule source pour la raison : un texte masqué à l’écran, lu avec la pastille. Pas de title natif (ni clavier, ni toucher,
+  // illisible aux bords) ; la raison visible est dans la note du groupe concerné.
+  const pastille = (texte, type, raison) => el('span', { classe: 'ios-pastille ' + type },
+    texte, el('span', { classe: 'ios-visuellement-cache', texte: ' : ' + raison }));
   const pastilleAppareil = () => pastille('Cet appareil', 'appareil', 'Enregistré dans ce navigateur seulement');
   const pastilleGeree = (raison) => pastille('Géré par le serveur', 'geree', raison);
   function avecPastille(bloc, p) {
@@ -249,6 +251,69 @@ export function creerFenetre(ctx) {
     if (!EN_COLONNES.has(id)) return blocs;
     const hero = blocs[0]?.classList?.contains('ios-hero') ? [blocs.shift()] : [];
     return [...hero, el('div', { classe: 'ios-colonnes' }, ...blocs)];
+  }
+  // Groupes de Général. Portail, inventaire et stockage arrivent après coup (lireInformations redessine Général).
+  function groupesInformations() {
+    const groupes = groupesPortail();
+    groupes.forEach((g) => { g.dataset.groupe = 'informations'; });
+    return groupes;
+  }
+  function groupesPortail() {
+    const rep = lireInformations(), d = rep.donnees;
+    const champ = (titre, valeur) => ligne({ titre, valeur: valeur ?? 'Indisponible' });
+    const date = d?.dernierEnregistrement ? new Intl.DateTimeFormat('fr-FR', {
+      dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Paris',
+    }).format(new Date(d.dernierEnregistrement)) : '—';
+    const octets = (n) => {
+      if (n == null) return null;
+      const [unite, diviseur] = n >= 1e9 ? ['gigabyte', 1e9] : n >= 1e6 ? ['megabyte', 1e6]
+        : n >= 1000 ? ['kilobyte', 1000] : ['byte', 1];
+      return new Intl.NumberFormat('fr-FR', { style: 'unit', unit: unite, maximumFractionDigits: 2 }).format(n / diviseur);
+    };
+    const mentions = groupe(null, [lienPage(TITRES.mentions, 'mentions'), lienPage(TITRES.credits, 'credits')]);
+    if (!d) return [groupe('Portail', [ligne({ titre: rep.erreur ? 'Informations indisponibles' : 'Chargement…' })]), mentions];
+    const nombre = (n) => n ?? '?';
+    // L’inventaire tient en une ligne : nombres et libellés lisibles d’un coup d’œil.
+    const inventaire = `${nombre(d.pages)} pages, dont ${ctx.modele().pages.filter((p) => p.prive).length} privées ; ${nombre(d.apps)} apps ; `
+      + `${nombre(d.widgets)} widgets ; ${d.conteneurs ?? 'aucun'} conteneur${d.conteneurs > 1 ? 's' : ''} détecté${d.conteneurs > 1 ? 's' : ''}`;
+    return [
+      // Valeurs liées réunies sur une ligne (révision sous la date, disponible sous l’utilisé) : Général tient sans défiler.
+      groupe('Portail', [champ('Nom', d.nom), champ('Version', d.version),
+        ligne({ titre: 'Dernier enregistrement', sousTitre: `Révision de la disposition : ${ctx.modele().rev ?? '?'}`, valeur: date }),
+        ligne({ titre: 'Inventaire', sousTitre: inventaire }),
+        ligne({ titre: 'Utilisé par le dossier', sousTitre: `Disponible sur le volume : ${octets(d.stockage?.disponible) ?? 'Indisponible'}`,
+          valeur: octets(d.stockage?.utilise) ?? 'Indisponible' })]),
+      mentions,
+    ];
+  }
+  // Comme « Langue et région » d’iPadOS : format de l’heure, premier jour de la semaine, unités, et un exemple qui suit les choix.
+  function groupeLangue() {
+    const r = ctx.modele().reglages;
+    const g = r.region ??= { heures: '24', semaine: 'lundi', unites: 'metrique' };
+    const change = (cle, valeur) => { g[cle] = valeur; definirRegion(r); modifier(); afficher(); };
+    const ex = exempleRegion(g);
+    const semaine = menuChoix('Premier jour de la semaine', [['lundi', 'Lundi'], ['samedi', 'Samedi'], ['dimanche', 'Dimanche']]
+      .map(([id, nom]) => ({ id, nom })), g.semaine, (v) => change('semaine', v));
+    const unites = menuChoix('Température', [{ id: 'metrique', nom: 'Celsius (°C)' }, { id: 'imperial', nom: 'Fahrenheit (°F)' }],
+      g.unites, (v) => change('unites', v));
+    const langue = menuChoix('Langue des formats', Object.entries({ auto: 'Automatique', ...LOCALES_FORMAT }).map(([id, nom]) => ({ id, nom })),
+      g.locale ?? 'fr-FR', (v) => change('locale', v));
+    const fuseaux = [...new Set(['UTC', 'Europe/Paris', ...Intl.supportedValuesOf('timeZone')])];
+    const fuseau = el('select', { 'aria-label': 'Fuseau horaire', onchange: (event) => change('fuseau', event.target.value) },
+      el('option', { value: 'auto', selected: g.fuseau === 'auto', texte: 'Automatique (appareil)' }),
+      ...fuseaux.map((id) => el('option', { value: id, selected: id === (g.fuseau ?? 'Europe/Paris'), texte: id.replaceAll('_', ' ') })));
+    return groupe('Langue et région', [ligne({ titre: 'Langue des formats', controle: langue.bouton }), ligne({ titre: 'Fuseau horaire', controle: fuseau }),
+      champLigne('Format 24 h', interrupteur(g.heures !== '12', (v) => change('heures', v ? '24' : '12'))),
+      ligne({ titre: 'Premier jour de la semaine', controle: semaine.bouton }), ligne({ titre: 'Température', controle: unites.bouton })],
+    `Exemple : ${ex.heure}, ${ex.date}, ${ex.nombre}, ${ex.temperature}. Le calendrier et la météo suivent ces choix.`);
+  }
+  function groupeReinitialiser() {
+    const alerte = el('p', { role: 'status', classe: 'ios-pied' });
+    const reinitialiser = () => {
+      if (!confirm('Réinitialiser les pages publiques ? Les dossiers et piles en seront retirés. Les pages privées et la sécurité sont conservées.')) return;
+      alerte.textContent = ctx.reinitialiser() || 'Pages publiques réorganisées. Enregistrez pour confirmer les changements.';
+    };
+    return groupe('Réinitialiser', [ligne({ titre: 'Réinitialiser la disposition publique', rouge: true, onclick: reinitialiser })], alerte);
   }
   const lienPage = (titre, id, valeur, pict, couleur) =>
     ligne({ titre, valeur, pict, couleur, chevron: true, destination: id, onclick: () => aller(id) });
@@ -591,13 +656,17 @@ export function creerFenetre(ctx) {
       api('prive/informations').then((rep) => {
         if (informations !== attente) return;
         informations = rep.ok ? { donnees: rep.donnees } : { erreur: true };
-        if (ouverte && courante === 'informations') {
-          const contenu = racine.querySelector('.ios-detail-contenu');
+        if (ouverte && courante === 'general') {
+          // Seuls les groupes du portail sont remplacés : Langue et région et Réinitialiser restent intacts
+          // (un menu ouvert ou un interrupteur en cours d’usage garde son focus, le message de réinitialisation reste).
+          const anciens = [...racine.querySelectorAll('.ios-detail-contenu [data-groupe="informations"]')];
+          if (!anciens.length) return;
           const active = document.activeElement;
-          const destination = contenu?.contains(active) && active.dataset.destination;
-          contenu?.replaceChildren(...blocsDetail(courante));
+          const destination = anciens.some((g) => g.contains(active)) && active.dataset.destination;
+          anciens[0].replaceWith(...groupesInformations());
+          anciens.slice(1).forEach((g) => g.remove());
           if (destination === 'mentions' || destination === 'credits') {
-            contenu.querySelector(`[data-destination="${destination}"]`)?.focus({ preventScroll: true });
+            racine.querySelector(`.ios-detail-contenu [data-destination="${destination}"]`)?.focus({ preventScroll: true });
           }
         }
       });
@@ -808,70 +877,9 @@ export function creerFenetre(ctx) {
           bascule(titre, r, cle, { defaut: true }))),
       ];
     },
+    // Général (refonte, étape 3b) : les anciennes pages Informations, Langue et région et Réinitialiser, sur un seul panneau.
     general() {
-      return [
-        groupe(null, [lienPage(TITRES.informations, 'informations', null, 'info', 'gris'),
-          lienPage(TITRES.langue, 'langue', null, 'langue', 'bleu')]),
-        groupe(null, [lienPage(TITRES.reinitialisation, 'reinitialisation', null, 'redemarrer', 'orange')]),
-      ];
-    },
-    langue() {
-      // Comme « Langue et région » d'iPadOS : format de l'heure, premier jour de la semaine, unités, puis un exemple qui suit les choix.
-      const r = ctx.modele().reglages;
-      const g = r.region ??= { heures: '24', semaine: 'lundi', unites: 'metrique' };
-      const change = (cle, valeur) => { g[cle] = valeur; definirRegion(r); modifier(); afficher(); };
-      const ex = exempleRegion(g);
-      const semaine = menuChoix('Premier jour de la semaine', [['lundi', 'Lundi'], ['samedi', 'Samedi'], ['dimanche', 'Dimanche']]
-        .map(([id, nom]) => ({ id, nom })), g.semaine, (v) => change('semaine', v));
-      const unites = menuChoix('Température', [{ id: 'metrique', nom: 'Celsius (°C)' }, { id: 'imperial', nom: 'Fahrenheit (°F)' }],
-        g.unites, (v) => change('unites', v));
-      const langue = menuChoix('Langue des formats', Object.entries({ auto: 'Automatique', ...LOCALES_FORMAT }).map(([id, nom]) => ({ id, nom })),
-        g.locale ?? 'fr-FR', (v) => change('locale', v));
-      const fuseaux = [...new Set(['UTC', 'Europe/Paris', ...Intl.supportedValuesOf('timeZone')])];
-      const fuseau = el('select', { 'aria-label': 'Fuseau horaire', onchange: (event) => change('fuseau', event.target.value) },
-        el('option', { value: 'auto', selected: g.fuseau === 'auto', texte: 'Automatique (appareil)' }),
-        ...fuseaux.map((id) => el('option', { value: id, selected: id === (g.fuseau ?? 'Europe/Paris'), texte: id.replaceAll('_', ' ') })));
-      return [
-        groupe(null, [ligne({ titre: 'Langue des formats', controle: langue.bouton }), ligne({ titre: 'Fuseau horaire', controle: fuseau })],
-          'La langue des formats s’applique aux dates et aux heures du portail. Les menus sont en français.'),
-        groupe('Heure', [champLigne('Format 24 h', interrupteur(g.heures !== '12', (v) => change('heures', v ? '24' : '12')))],
-          'Sur 12 h, l’heure s’affiche avec AM ou PM dans la barre d’état et les horloges.'),
-        groupe('Région', [ligne({ titre: 'Premier jour de la semaine', controle: semaine.bouton }),
-          ligne({ titre: 'Température', controle: unites.bouton })], 'Le calendrier et la météo suivent ces choix.'),
-        groupe('Exemple de format', [ligne({ titre: 'Heure', valeur: ex.heure }), ligne({ titre: 'Date', valeur: ex.date }),
-          ligne({ titre: 'Nombre', valeur: ex.nombre }), ligne({ titre: 'Température', valeur: ex.temperature })]),
-      ];
-    },
-    reinitialisation() {
-      const alerte = el('p', { role: 'status', classe: 'ios-pied' });
-      const reinitialiser = () => {
-        if (!confirm('Réinitialiser les pages publiques ? Les dossiers et piles en seront retirés. Les pages privées et la sécurité sont conservées.')) return;
-        alerte.textContent = ctx.reinitialiser() || 'Pages publiques réorganisées. Enregistrez pour confirmer les changements.';
-      };
-      return [groupe(null, [ligne({ titre: 'Réinitialiser la disposition publique', rouge: true, onclick: reinitialiser })], alerte)];
-    },
-    informations() {
-      const rep = lireInformations(), d = rep.donnees;
-      const champ = (titre, valeur) => ligne({ titre, valeur: valeur ?? 'Indisponible' });
-      const date = d?.dernierEnregistrement ? new Intl.DateTimeFormat('fr-FR', {
-        dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Paris',
-      }).format(new Date(d.dernierEnregistrement)) : '—';
-      const octets = (n) => {
-        if (n == null) return null;
-        const [unite, diviseur] = n >= 1e9 ? ['gigabyte', 1e9] : n >= 1e6 ? ['megabyte', 1e6]
-          : n >= 1000 ? ['kilobyte', 1000] : ['byte', 1];
-        return new Intl.NumberFormat('fr-FR', { style: 'unit', unit: unite, maximumFractionDigits: 2 }).format(n / diviseur);
-      };
-      const mentions = groupe(null, [lienPage(TITRES.mentions, 'mentions'), lienPage(TITRES.credits, 'credits')]);
-      if (!d) return [groupe(null, [ligne({ titre: rep.erreur ? 'Informations indisponibles' : 'Chargement…' })]), mentions];
-      return [
-        groupe('Portail', [champ('Nom', d.nom), champ('Version', d.version),
-          champ('Révision de la disposition', ctx.modele().rev), champ('Dernier enregistrement', date)]),
-        groupe('Inventaire', [champ('Pages', d.pages), champ('Pages privées', ctx.modele().pages.filter((p) => p.prive).length), champ('Apps', d.apps), champ('Widgets', d.widgets), champ('Conteneurs détectés', d.conteneurs)]),
-        groupe('Stockage des données', [champ('Utilisé par le dossier', octets(d.stockage?.utilise)),
-          champ('Disponible sur le volume', octets(d.stockage?.disponible))]),
-        mentions,   // le groupe « Connexion / Certificat » a été retiré (« État inconnu » ne servait à rien), 25 novembre 2026
-      ];
+      return [...groupesInformations(), groupeLangue(), groupeReinitialiser()];
     },
     accessibilite() {
       const a = ctx.modele().reglages.accessibilite;
@@ -1498,7 +1506,7 @@ export function creerFenetre(ctx) {
     if (attenteConteneur || sectionPrivee(id) && !sectionsPriveesVisibles()) return;
     id = ANCIENNES_PAGES[id] ?? id;
     if (id === 'notifications') { infosSupervision = null; numeroChargementSupervision += 1; chargementSupervision = null; }
-    if (id === 'informations') informations = null;
+    if (id === 'general') informations = null;
     if (id !== 'activite') appareilActivite = null;
     if (id === 'conteneurs') diagnostic = null;
     if (id === 'conteneurs') etatsDocker = null;
@@ -1582,7 +1590,7 @@ export function creerFenetre(ctx) {
     });
     if (courante === 'mentions' || courante === 'credits') {
       if (informationsLegales?.page !== courante) {
-        informationsLegales = { page: courante, panneau: contenuInformations(courante, { retour, parent: TITRES.informations }) };
+        informationsLegales = { page: courante, panneau: contenuInformations(courante, { retour, parent: TITRES.general }) };
       }
       const panneau = informationsLegales.panneau;
       const focus = panneau.contains(document.activeElement) ? document.activeElement : null;
@@ -1653,6 +1661,8 @@ export function creerFenetre(ctx) {
       const sourceReduite = depuisReduction ? notificationReduite : null;
       rubriqueReduite = notificationReduite = undefined;
       // Conserve l'entrée historique de l'éditeur pour les anciens liens de navigation.
+      // Une ancienne sous-page demandée (par exemple « langue ») ouvre le détail de sa rubrique, même Général, sur téléphone aussi.
+      const pageDemandee = Object.hasOwn(ANCIENNES_PAGES, section);
       section = ANCIENNES_PAGES[section] ?? section;
       // Un raccourci peut survivre à la suppression de sa page. Les pages légales ont leur propre rendu.
       if (!Object.hasOwn(detail, section) && section !== 'mentions' && section !== 'credits') section = 'general';
@@ -1684,7 +1694,7 @@ export function creerFenetre(ctx) {
         conteneurOuvert = (entrees.find(({ id }) => id === sousPage) ||
           (source && entrees.find(entree => entree.source === source)))?.id ?? null;
       }
-      detailOuvert = section !== 'general'; recherche = ''; ouverte = true;
+      detailOuvert = section !== 'general' || pageDemandee; recherche = ''; ouverte = true;
       fondFerme = false; animerOuverture = true; afficher();
       if (!racine.open) commandes.montrer();
       racine.querySelector(etroit() && !detailOuvert ? '.ios-navigation-haut input' : '.ios-titre-barre, .informations-titre-barre')?.focus({ preventScroll: true });
