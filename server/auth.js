@@ -76,12 +76,14 @@ export function creerAuth({ dossierDonnees, coffre, journal = console.log, exige
       const tmp = fichierSessions + '.tmp';
       writeFileSync(tmp, JSON.stringify(Object.fromEntries(sessions)), { mode: 0o600 });
       renameSync(tmp, fichierSessions);
-    } catch { /* l'écriture échoue : les sessions restent valables en mémoire */ }
+      return true;
+    } catch { return false; }
   };
   try {
     const t0 = Date.now();
     for (const [k, s] of Object.entries(JSON.parse(readFileSync(fichierSessions, 'utf8')))) {
-      if (/^[0-9a-f]{64}$/.test(k) && s && Number.isFinite(s.expire) && s.expire > t0 && typeof s.csrf === 'string') sessions.set(k, { expire: s.expire, dernier: Number(s.dernier) || t0, csrf: s.csrf });
+      if (/^[0-9a-f]{64}$/.test(k) && s && Number.isFinite(s.expire) && s.expire > t0 && typeof s.csrf === 'string')
+        sessions.set(k, { expire: s.expire, dernier: Number(s.dernier) || t0, csrf: s.csrf, verrouillee: s.verrouillee === true });
     }
   } catch { /* pas de sessions enregistrées */ }
   let codeInstallation = null, codeExpire = 0;
@@ -237,7 +239,7 @@ export function creerAuth({ dossierDonnees, coffre, journal = console.log, exige
       purger();
       const jeton = randomBytes(32).toString('base64url');
       const t = Date.now();
-      sessions.set(empreinteJeton(jeton), { expire: t + DUREE_MAX_MS, dernier: t, csrf: randomBytes(24).toString('base64url') });
+      sessions.set(empreinteJeton(jeton), { expire: t + DUREE_MAX_MS, dernier: t, csrf: randomBytes(24).toString('base64url'), verrouillee: false });
       sauverSessions();
       return { jeton, maxAgeS: DUREE_MAX_MS / 1000 };
     },
@@ -251,9 +253,20 @@ export function creerAuth({ dossierDonnees, coffre, journal = console.log, exige
       const s = sessions.get(cle);
       const t = Date.now();
       if (!s || t > s.expire || t - s.dernier > INACTIVITE_MS) { if (s) { sessions.delete(cle); sauverSessions(); } return null; }
-      if (!passif) s.dernier = t;
+      if (!passif && !s.verrouillee) s.dernier = t;
       // L’expiration est fixée à la création : elle permet de dater la session, même après un redémarrage.
-      return { jeton, csrf: s.csrf, depuis: s.expire - DUREE_MAX_MS };
+      return { jeton, csrf: s.csrf, depuis: s.expire - DUREE_MAX_MS, verrouillee: s.verrouillee };
+    },
+    modifierVerrouSession(jeton, verrouillee) {
+      purger();
+      const session = sessions.get(empreinteJeton(jeton));
+      if (!session) return 401;
+      const avant = session.verrouillee;
+      if (avant === verrouillee) return 200;
+      session.verrouillee = verrouillee;
+      if (sauverSessions()) return 200;
+      session.verrouillee = avant;
+      return 503;
     },
     fermer(jeton) { sessions.delete(empreinteJeton(jeton)); sauverSessions(); },
   };
