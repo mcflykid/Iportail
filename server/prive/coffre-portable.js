@@ -10,10 +10,11 @@ import { CLE_COMPTE_ADMIN, lireCompteEncode } from './compte-coffre.js';
 import { LIMITE_ARCHIVE_COFFRE, LIMITE_CLAIR_COFFRE } from '../../web/public/coffre-limites.js';
 import { CLE_MATERIEL_ATELIER3D, validerMaterielAtelier3d } from './coffre-materiel-atelier3d.js';
 import { CLE_DISPOSITION } from './disposition-coffre.js';
-import { ACCES, adresseValide, secretMonteActif, VARIABLES_SALONS_DISCORD } from './acces.js';
+import { ACCES, adresseValide, secretServeurActif, VARIABLES_SALONS_DISCORD } from './acces.js';
 import { adresseRtsp } from './sources/go2rtc-embarque.js';
 import { origineAutorisee, origineService } from './sources/destinations.js';
-import { ACCES_FOURNIS_PAR_SERVEUR, compacterAdressesAiDot, lireAdressesAiDotConfigurees, lireSecretMonte } from './reprendre-acces.js';
+import { ACCES_FOURNIS_PAR_SERVEUR, compacterAdressesAiDot, lireAdressesAiDotConfigurees, lireSecretServeur } from './reprendre-acces.js';
+import { nomRepliSalon } from '../supervision/webhooks.js';
 import { definitions } from '../catalogue/definitions.js';
 import { cleCoffreBoutique } from '../catalogue/services-retires.js';
 import { CLE_CONNECTEURS, NOM_ACCES_CONNECTEUR, destinationConnecteurAutorisee, encoderConnecteurs,
@@ -27,9 +28,10 @@ const contexte = version => Buffer.from(FORMAT + ':' + version);
 export { LIMITE_ARCHIVE_COFFRE };
 export const LIMITE_REQUETE_COFFRE = LIMITE_ARCHIVE_COFFRE + 8192;
 const PARAMETRES = { N: 2 ** 17, r: 8, p: 1, maxmem: 160 * 1024 * 1024 };
-export const VARIABLES_COFFRE = Object.freeze([...Object.values(ACCES).flat().map(c => c.variable),
-  'PSN_REFRESH_ORIGINE', ...VARIABLES_SALONS_DISCORD, ...ACCES_FOURNIS_PAR_SERVEUR]);
-const VARIABLES_TRANSPORTABLES = new Set([...VARIABLES_COFFRE, 'AIDOT_CONFIGURATION_TOKEN']);
+const VARIABLES_TRANSPORTABLES = new Set([...Object.values(ACCES).flat().map(c => c.variable),
+  'PSN_REFRESH_ORIGINE', ...VARIABLES_SALONS_DISCORD, ...ACCES_FOURNIS_PAR_SERVEUR, 'AIDOT_CONFIGURATION_TOKEN']);
+export const VARIABLES_COFFRE = Object.freeze([...VARIABLES_TRANSPORTABLES,
+  ...VARIABLES_SALONS_DISCORD.map(nomRepliSalon).filter(Boolean)]);
 const CAMERA = /^CAMERA_[A-Z][A-Z0-9_]{0,23}_RTSP$/;
 const NOMS_DYNAMIQUES = /^RESEAU_NOM_[A-Z0-9_]+_KEY$/;
 const transportable = nom => VARIABLES_TRANSPORTABLES.has(nom) || Object.hasOwn(REGLAGES_PRIVES_COFFRE, nom) ||
@@ -204,13 +206,16 @@ async function dechiffrer(archive, phrase) {
 
 export function creerPortabiliteCoffre(coffre, env, { dossier, compteHistorique = false } = {}) {
   const chemins = dossier && cheminsDonnees(dossier);
+  const stockage = nom => {
+    const repli = nomRepliSalon(nom);
+    return coffre.lire(nom) ?? (repli ? coffre.lire(repli) : undefined);
+  };
   const lireCoffre = nom => {
-    const valeur = coffre.lire(nom);
-    if (nom.startsWith('SUPERVISION_WEBHOOK_') && valeur !== undefined) return valeur;
-    return lireSecretMonte(nom, env) ?? valeur;
+    const explicite = nomRepliSalon(nom) ? coffre.lire(nom) : undefined;
+    return explicite ?? lireSecretServeur(nom, env) ?? stockage(nom);
   };
   const lire = nom => lireCoffre(nom) ?? env[nom];
-  const fichierQbittorrentEnConflit = adresse => env.QBITTORRENT_API_KEY_FILE && env.QBITTORRENT_URL &&
+  const secretQbittorrentEnConflit = adresse => secretServeurActif('QBITTORRENT_API_KEY', env) && env.QBITTORRENT_URL &&
     origineService(env.QBITTORRENT_URL) !== origineService(adresse);
   function origines(valeurs, lireAdresse) {
     return Object.fromEntries(SERVICES_LIES.filter(({ secrets }) => secrets.some(nom => Object.hasOwn(valeurs, nom)))
@@ -226,7 +231,7 @@ export function creerPortabiliteCoffre(coffre, env, { dossier, compteHistorique 
     const plan = { ajouts, identiques, conflits };
     const choisir = nom => Object.hasOwn(valeurs, nom) ? valeurs[nom] : lire(nom);
     const originesCible = origines(valeurs, choisir);
-    if (Object.hasOwn(valeurs, 'QBITTORRENT_URL') && fichierQbittorrentEnConflit(choisir('QBITTORRENT_URL'))) {
+    if (Object.hasOwn(valeurs, 'QBITTORRENT_URL') && secretQbittorrentEnConflit(choisir('QBITTORRENT_URL'))) {
       conflits.push('QBITTORRENT_URL');
     }
     if (Object.keys(destinations).length !== Object.keys(originesCible).length) throw archiveInvalide();
@@ -260,8 +265,8 @@ export function creerPortabiliteCoffre(coffre, env, { dossier, compteHistorique 
         conflits.push(nom);
         continue;
       }
-      const enregistree = coffre.lire(nom);
-      const monte = secretMonteActif(nom, env);
+      const enregistree = stockage(nom);
+      const fourni = secretServeurActif(nom, env);
       const aiDot = nom === 'AIDOT_ADRESSES';
       const precedente = lireCoffre(nom) ?? (aiDot ? lireAdressesAiDotConfigurees(env) ?? env[nom] : env[nom]);
       const adresses = aiDot ? compacterAdressesAiDot(valeur) : undefined;
@@ -287,10 +292,10 @@ export function creerPortabiliteCoffre(coffre, env, { dossier, compteHistorique 
         }
       }
       if (ADRESSES.includes(nom) && (!adresseValide(valeur) || !origineAutorisee(env, nom, valeur))) conflits.push(nom);
-      else if ((precedente === undefined && env[nom + '_FILE']) || (monte && precedente === '')) conflits.push(nom);
+      else if ((precedente === undefined && env[nom + '_FILE']) || (fourni && precedente === '')) conflits.push(nom);
       else if (precedente !== undefined && precedente !== '' && !identique &&
           !REGLAGES_PRIVES_COFFRE[nom]?.estDefaut?.(enregistree)) conflits.push(nom);
-      else if (typeof enregistree === 'string' && identique && (!monte || enregistree === valeur)) identiques.push(nom);
+      else if (typeof enregistree === 'string' && identique && (!fourni || enregistree === valeur)) identiques.push(nom);
       else ajouts.push(nom);
     }
     if (materielAtelier3d !== undefined) {
@@ -308,14 +313,14 @@ export function creerPortabiliteCoffre(coffre, env, { dossier, compteHistorique 
   }
   return {
     async exporter(phrase, { inclureCompte = false } = {}) {
-      const montes = Object.keys(env).filter(nom => nom.endsWith('_FILE')).map(nom => nom.slice(0, -5))
-        .filter(nom => secretMonteActif(nom, env));
-      const noms = [...new Set([...coffre.noms(), ...montes])].sort().filter(nom => transportable(nom) && coffre.nomValide(nom) &&
+      const fournis = Object.keys(env).map(nom => nom.replace(/_FILE$/, '')).filter(nom => secretServeurActif(nom, env));
+      const replis = VARIABLES_SALONS_DISCORD.filter(nom => nomRepliSalon(nom) && coffre.existe(nomRepliSalon(nom)));
+      const noms = [...new Set([...coffre.noms(), ...fournis, ...replis])].sort().filter(nom => transportable(nom) && coffre.nomValide(nom) &&
         (nom !== CLE_COMPTE_ADMIN || inclureCompte) && !REGLAGES_PRIVES_COFFRE[nom]?.estDefaut?.(coffre.lire(nom)));
       const valeurs = Object.fromEntries(noms.map(nom => [nom, lire(nom)]));
-      if (noms.some(nom => valeurs[nom] === '')) throw erreur('Un secret monté est indisponible. Vérifiez le fichier avant l’export.');
-      if (Object.hasOwn(valeurs, 'QBITTORRENT_API_KEY') && fichierQbittorrentEnConflit(lire('QBITTORRENT_URL'))) {
-        throw erreur('Le fichier de clé qBittorrent dépend d’une autre origine.');
+      if (noms.some(nom => valeurs[nom] === '')) throw erreur('Un secret fourni par le serveur est indisponible. Vérifiez sa configuration avant l’export.');
+      if (Object.hasOwn(valeurs, 'QBITTORRENT_API_KEY') && secretQbittorrentEnConflit(lire('QBITTORRENT_URL'))) {
+        throw erreur('La clé qBittorrent fournie par le serveur dépend d’une autre origine.');
       }
       const omissionsConnecteurs = inclureConnecteurs(coffre, valeurs);
       for (const nom of noms.filter(nom => CAMERA.test(nom))) {
@@ -347,7 +352,10 @@ export function creerPortabiliteCoffre(coffre, env, { dossier, compteHistorique 
       if (plan.conflits.length) throw erreur('Import impossible : conflit avec la configuration de cette installation.', 409);
       if (!autorise()) throw erreur('Session expirée.', 401);
       const entrees = plan.ajouts.filter(nom => nom !== CLE_MATERIEL_ATELIER3D)
-        .map(nom => [nom, nom === CLE_CONNECTEURS ? connecteurs : contenu.valeurs[nom]]);
+        .map(nom => {
+          const repli = secretServeurActif(nom, env) ? nomRepliSalon(nom) : undefined;
+          return [repli ?? nom, nom === CLE_CONNECTEURS ? connecteurs : contenu.valeurs[nom]];
+        });
       if (plan.ajouts.includes(CLE_MATERIEL_ATELIER3D)) {
         coffre.materielAtelier3d.importer(entrees, contenu.materielAtelier3d);
       } else if (entrees.length) coffre.ecrireLot(entrees);

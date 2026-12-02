@@ -141,7 +141,7 @@ La [référence des variables d’environnement](variables-environnement.md) ind
 
 ## Reprendre les accès déjà fournis par le serveur
 
-Les accès d’intégration repris dans le coffre entrent dans le fichier portable. Vérifiez la restauration sur une cible d’essai avant de retirer les doublons de la configuration du conteneur. Conservez les montages et les listes d’origines autorisées dont les intégrations ont besoin. Pour la clé qBittorrent et les webhooks Discord, l’export du coffre relit les fichiers explicitement montés. Pour un salon Discord, une adresse enregistrée dans Réglages est prioritaire sur le fichier de ce salon.
+Les accès d’intégration repris dans le coffre entrent dans le fichier portable. Vérifiez la restauration sur une cible d’essai avant de retirer les doublons de la configuration du conteneur. Conservez les montages et les listes d’origines autorisées dont les intégrations ont besoin. Pour la clé qBittorrent et les webhooks Discord, l’export du coffre reprend les valeurs fournies par le serveur, y compris les fichiers montés. Tant que la source serveur est configurée, elle reste active et la copie importée sert au retrait de cette source. Pour un salon Discord, une adresse enregistrée dans Réglages garde la priorité.
 
 Les abonnements et vues d’Actualités sont repris lors de la réactivation du module. Les articles et l’historique sont récupérables avec la sauvegarde du volume.
 

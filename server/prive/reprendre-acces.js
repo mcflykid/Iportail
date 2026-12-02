@@ -1,5 +1,5 @@
 import { closeSync, constants, fstatSync, openSync, readSync, realpathSync } from 'node:fs';
-import { ACCES, secretMonteActif, VARIABLES_SALONS_DISCORD } from './acces.js';
+import { ACCES, secretServeurActif, VARIABLES_SALONS_DISCORD } from './acces.js';
 import { limiteValeurCoffre } from './coffre.js';
 
 export const ACCES_FOURNIS_PAR_SERVEUR = Object.freeze([
@@ -34,8 +34,8 @@ function lireValeurConfiguree(nom, env, limite) {
   return typeof brut === 'string' ? brut.trim() : '';
 }
 
-export function lireSecretMonte(nom, env) {
-  if (!secretMonteActif(nom, env)) return undefined;
+export function lireSecretServeur(nom, env) {
+  if (!secretServeurActif(nom, env)) return undefined;
   const limite = limiteValeurCoffre(nom);
   const valeur = lireValeurConfiguree(nom, env, limite);
   return valeur.length <= limite && !/[\u0000-\u001f\u007f]/.test(valeur) ? valeur : '';
@@ -60,7 +60,7 @@ export function reprendreAccesServeur(coffre, env) {
   const flux = Object.keys(env).map(nom => nom.replace(/_FILE$/, '')).filter(nom => FLUX.test(nom));
   let repris = 0;
   for (const nom of new Set([...DECLARES, ...ACCES_FOURNIS_PAR_SERVEUR, ...VARIABLES_SALONS_DISCORD, ...flux])) {
-    if (coffre.existe(nom) || secretMonteActif(nom, env)) continue;
+    if (coffre.existe(nom) || secretServeurActif(nom, env)) continue;
     const limite = limiteValeurCoffre(nom);
     const valeur = nom === 'AIDOT_ADRESSES' ? lireAdressesAiDotConfigurees(env) : lireValeurConfiguree(nom, env, limite);
     if (!valeur || valeur.length > limite) continue;
