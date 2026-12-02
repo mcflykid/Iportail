@@ -74,8 +74,9 @@ try {
               .every((n) => Number(getComputedStyle(n).opacity) === 1));
             await fenetre.screenshot({ path: join(process.env.CAPTURES_REGLAGES, profil.replaceAll(' ', '-') + suffixe + '.png') });
           }
-          async function ouvrir() {
+          async function ouvrir(requete) {
             await activer(lanceur);
+            if (requete) await fenetre.getByRole('searchbox', { name: 'Recherche' }).fill(requete);
             assert.match(await rubrique.innerText(), /Écran d’accueil et Dock/);
             await activer(rubrique);
             await panneau.getByRole('heading', { name: titre }).waitFor();
@@ -135,7 +136,7 @@ try {
           await page.waitForFunction(() => document.activeElement?.matches('#dock [data-systeme="reglages"]'));
           await page.reload();
           await page.locator('body.session-ouverte').waitFor();
-          await ouvrir();
+          await ouvrir('dock moyen');
           assert.equal(await accueil.getAttribute('aria-checked'), 'true', profil);
           assert.equal(await grandes.isChecked(), false, profil);
           assert.equal(await survol.isChecked(), true, profil);
@@ -157,7 +158,7 @@ try {
           await page.keyboard.press('Escape');
           await fenetre.waitFor({ state: 'hidden' });
           assert.deepEqual(erreurs, [], profil);
-          console.log(profil + ' · navigation, focus, commandes et persistance vérifiés');
+          console.log(profil + ' · navigation, recherche, focus, commandes et persistance vérifiés');
         } finally { await contexte.close(); }
       }
     } finally { await navigateur.close(); }

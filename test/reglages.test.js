@@ -11,7 +11,9 @@ test('la recherche retrouve une catégorie ou un réglage sans dépendre des acc
 
 test('les valeurs de navigation sont formées à partir de la disposition actuelle', () => {
   const d = { reglages: { apparence: 'automatique', dock: { taille: 'grand' } }, pages: [{}, {}], apps: { une: {}, deux: {} } };
-  assert.deepEqual(valeursCategories(d, 9, true), { apparence: 'Sombre · Auto', pages: '2', dock: 'Grand', apps: '2', conteneurs: '9' });
+  const valeurs = valeursCategories(d, 9, true);
+  assert.deepEqual(valeurs, { apparence: 'Sombre · Auto', pages: '2', accueil: 'Grand', apps: '2', conteneurs: '9' });
+  assert.ok(correspondRecherche('dock grand', 'Écran d’accueil et Dock', valeurs.accueil));
 });
 
 test('le regroupement des listes conserve les initiales accentuées et les entrées numériques', () => {
