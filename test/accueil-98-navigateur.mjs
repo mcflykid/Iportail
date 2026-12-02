@@ -10,7 +10,8 @@ async function inclure(chemin) {
   const cle = 'nexus:' + chemin;
   if (Object.hasOwn(imports, cle)) return;
   imports[cle] = '';
-  const source = await lire(chemin.replace(/^\/admin\/app\//, 'web/admin/').replace(/^\/app\//, 'web/public/'));
+  const source = await lire(chemin.replace(/^\/app\/modules\/([a-z0-9-]+)\//, 'modules/$1/portail/')
+    .replace(/^\/admin\/app\//, 'web/admin/').replace(/^\/app\//, 'web/public/'));
   const dependances = new Set();
   const code = source.replace(/(\bfrom\s+|\bimport\s*\(\s*)(['"])([./][^'"]+\.js)\2/g, (_, debut, guillemet, nom) => {
     const module = nom.startsWith('/') ? nom : posix.join(posix.dirname(chemin), nom);
@@ -94,3 +95,4 @@ const html = page.replace('<title>Serveur</title>', '<title>Recette Accueil 98</
 const sortie = new URL('.recette-98.html', racine);
 await writeFile(sortie, html);
 console.log(sortie.href);
+console.log('Page générée pour une vérification manuelle dans Safari : rien n’a été vérifié automatiquement.');

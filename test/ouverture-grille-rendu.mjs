@@ -5,8 +5,9 @@ import { createServer } from 'node:http';
 import { setTimeout as pause } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { ouvrirChromium } from '../outils/banc/chromium.mjs';
-
-if (!process.env.CHROMIUM_BIN) process.exit(0);
+import { exigerNavigateur } from '../outils/navigateur.mjs';
+// Sans navigateur, la recette échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77).
+const { chromium: CHROMIUM } = await exigerNavigateur('Ouverture de la grille', { chromium: true });
 
 const lire = (fichier) => readFile(new URL('../' + fichier, import.meta.url));
 const accueil = (await lire('web/public/index.html')).toString().replace('/app/main.js', '/recette.js')
@@ -57,7 +58,7 @@ try {
   await new Promise((resolve, reject) => { serveur.once('error', reject); serveur.listen(0, '127.0.0.1', resolve); });
   const origine = 'http://127.0.0.1:' + serveur.address().port;
   profil = await mkdtemp(fileURLToPath(new URL('./.recette-90-', import.meta.url)));
-  chrome = await ouvrirChromium(process.env.CHROMIUM_BIN, profil, origine);
+  chrome = await ouvrirChromium(CHROMIUM, profil, origine);
   const { appeler, evaluer } = chrome;
   await appeler('Page.navigate', { url: origine + '/' });
   async function attendre(condition) {

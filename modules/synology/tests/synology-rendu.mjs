@@ -5,12 +5,11 @@ import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { creerModule } from '../module.mjs';
 import { trouverChromium } from '../../../outils/banc/chromium.mjs';
+import { exigerNavigateur } from '../../../outils/navigateur.mjs';
+// Sans navigateur, la recette échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77).
+const { playwright: PLAYWRIGHT } = await exigerNavigateur('Synology', { playwright: true });
 
-if (!process.env.PLAYWRIGHT_MODULE) {
-  console.log('Recette Synology ignorée : PLAYWRIGHT_MODULE doit désigner une installation Playwright existante.');
-  process.exit(0);
-}
-const { chromium, webkit } = await import(process.env.PLAYWRIGHT_MODULE);
+const { chromium, webkit } = PLAYWRIGHT;
 // SYNOLOGY_MOTEUR=webkit rejoue la recette dans le moteur de Safari (WebKit de Playwright) ; Chromium par défaut.
 const moteurWebkit = process.env.SYNOLOGY_MOTEUR === 'webkit';
 const lire = (chemin) => readFile(new URL(chemin, import.meta.url), 'utf8');

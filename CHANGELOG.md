@@ -1,5 +1,32 @@
 # Notes de version
 
+## 0.2.35
+
+- **Widgets Plex.** Activité, Classement annuel et Ajouts récents s’affichent tout de suite avec le dernier relevé connu, puis se mettent à jour d’eux-mêmes. (#541)
+- **Relevés à jour ou périmés.** Un widget dont le relevé est ancien ou dont la dernière collecte a échoué le signale. L’infobulle commence alors par « Périmé ». (#511, #525)
+- **Widgets plus lisibles.** Les volumes Synology, le disque Freebox et les encres HP ont des barres de capacité, qui changent de couleur et de forme quand il faut surveiller. Les conteneurs, les services et le RAID affichent leur état par une forme et un mot (✓ ! ×). En temps normal, un seul résumé s’affiche. (#512, #522)
+- **Maison · Caméras.** Les tuiles remplissent l’écran dans un ordre stable. L’aperçu flouté de la chambre reste visible. La tuile de l’imprimante affiche son état. Le direct est cadré, avec une barre de contrôles. (#536)
+- **Centre de contrôle.** Nouvelle grille de tuiles inspirée de l’iPad : Réseau (AirVPN, Freebox, Wi-Fi, Internet, en lecture seule), Thème clair ou sombre, Ne pas déranger et Réglages. (#530)
+- **Réglages.** « Compte et sécurité » porte ce nom partout. La rubrique tient sur un écran : le mot de passe a sa propre page, et « Se déconnecter » se trouve dans le groupe Session. Sur un grand écran, les panneaux se rangent en colonnes. (#509, #517, #535)
+- **Notifications.** L’historique garde 7 jours, y compris les notifications coupées dans Réglages, qui restent invisibles. Les alertes de sécurité (connexions, refus, blocages) ne peuvent pas être effacées à la main. Elles partent seulement après 7 jours. (#526)
+- **Atelier 3D.** L’app reçoit la barre commune et des rubriques en contrôle segmenté. L’historique et les fichiers tiennent chacun sur un écran. Le carnet suit le jour du portail. Le résumé reste juste quand l’impression se termine le lendemain. (#495, #507, #518, #521, #533)
+- **Dépôt.** Les captures de travail de la refonte de l’Atelier sont retirées du dépôt. (#515)
+- **Tests.** Le lanceur des recettes navigateur ne force plus Chromium à n’utiliser qu’un seul processus, et chaque recette sort avec un code juste. (#542)
+
+### Défaut connu
+
+- Dans Réglages, le nom du compte est coupé quand le texte est agrandi à 140 % (#537). La recette navigateur Réglages 110 le signale volontairement par un code d’erreur. Elle ne fait pas partie de la suite de tests et ne bloque pas cette version.
+
+### À vérifier par le propriétaire
+
+- Sur l’accueil, les widgets Plex (Activité, Classement annuel, Ajouts récents) doivent s’afficher aussitôt, sans attente.
+- Dans Maison > Caméras, vérifiez les tuiles, l’ouverture du direct cadré et le fond noir de la tuile de l’imprimante.
+- Ouvrez le Centre de contrôle depuis la barre d’état et essayez Thème et Ne pas déranger.
+- Dans Réglages > Compte et sécurité, vérifiez que tout tient sur un écran. Ouvrez la page Mot de passe sans rien changer. Le bouton « Se déconnecter » se trouve dans le groupe Session.
+- Dans l’Atelier, ouvrez le Résumé, l’Historique et les Fichiers. Une simple consultation suffit.
+- Regardez les widgets Synology, Freebox, imprimante, conteneurs et services : barres, formes et mots d’état.
+- Ouvrez le centre de notifications : les notifications des 7 derniers jours doivent y être.
+
 ## 0.2.34
 
 - **Widgets plus rapides.** Chaque widget affiche tout de suite son dernier relevé connu, puis se met à jour en arrière-plan. Un service lent ne retarde plus les autres. Le diagnostic signale une source en panne au lieu de la croire à jour. Les mises à jour en arrière-plan s’arrêtent proprement quand le portail s’arrête. (#456, #496, #502)

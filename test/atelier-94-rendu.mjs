@@ -1,11 +1,13 @@
 // Recette sans serveur ni matériel. CHROMIUM_BIN désigne un navigateur déjà installé.
-if (!process.env.CHROMIUM_BIN) process.exit(0);
 
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { join } from 'node:path';
 import { verifierDansChromium } from './chromium-94.mjs';
+import { exigerNavigateur } from '../outils/navigateur.mjs';
+// Sans navigateur, la recette échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77).
+const { chromium: CHROMIUM } = await exigerNavigateur('Atelier 94', { chromium: true });
 
 const racine = new URL('../', import.meta.url);
 const dossier = await mkdtemp(fileURLToPath(new URL('./.atelier-94-', import.meta.url)));
@@ -88,7 +90,7 @@ try {
   const adresse = pathToFileURL(page);
   adresse.searchParams.set('q', 'prive-lumieres');
   adresse.searchParams.set('case', '72');
-  const resultat = await verifierDansChromium(process.env.CHROMIUM_BIN, join(dossier, 'profil'), adresse.href,
+  const resultat = await verifierDansChromium(CHROMIUM, join(dossier, 'profil'), adresse.href,
     "document.querySelector('#recette')?.textContent");
   assert.equal(resultat, 'OK');
   console.log('Atelier Lumières · 4×2, 4×4 et 4×6, clair et sombre, deux lignes et pagination.');

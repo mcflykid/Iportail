@@ -4,10 +4,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 import test from 'node:test';
-import { ouvrirChromium, trouverChromium } from '../outils/banc/chromium.mjs';
+import { ouvrirChromium } from '../outils/banc/chromium.mjs';
 import { creerApplication } from './serveur-fixture.mjs';
+import { chromiumPourTests } from '../outils/navigateur.mjs';
 
-const chromium = await trouverChromium();
+const chromium = await chromiumPourTests();
 
 test('Calendrier et Maison reprennent leur vue depuis le portail et respectent la destination explicite', { skip: !chromium }, async (t) => {
   const dossier = await mkdtemp(join(tmpdir(), 'iportail-contexte-'));

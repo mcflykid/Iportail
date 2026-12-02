@@ -8,12 +8,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { creerApplication } from './serveur-fixture.mjs';
 import { trouverChromium } from '../outils/banc/chromium.mjs';
+import { exigerNavigateur } from '../outils/navigateur.mjs';
+// Sans navigateur, la recette échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77).
+const { playwright: PLAYWRIGHT } = await exigerNavigateur('Widgets de conteneur', { playwright: true });
 
-if (!process.env.PLAYWRIGHT_MODULE) {
-  console.log('Recette des widgets de conteneur ignorée : PLAYWRIGHT_MODULE doit désigner une installation Playwright existante.');
-  process.exit(0);
-}
-const { chromium, webkit } = await import(process.env.PLAYWRIGHT_MODULE);
+const { chromium, webkit } = PLAYWRIGHT;
 // CONTENEURS_MOTEUR=webkit rejoue la recette dans le moteur de Safari ; Chromium par défaut.
 const moteurWebkit = process.env.CONTENEURS_MOTEUR === 'webkit';
 

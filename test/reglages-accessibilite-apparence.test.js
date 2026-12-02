@@ -1,0 +1,59 @@
+// Accessibilité et Apparence (refonte, étape 3a) : plus de sous-page d’une ligne, plus de doublon, style des icônes dans Apparence.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { chromium, temoinReglages } from './temoin-reglages.mjs';
+
+const TITRE = 'document.querySelector("#reglages .ios-titre-barre")?.textContent';
+const DEBORDE = `(() => { const c = document.querySelector('#reglages .ios-detail-contenu'); return c.scrollHeight - c.clientHeight; })()`;
+// Interrupteurs (et curseurs) du panneau, par nom accessible ou libellé.
+const COMMANDES = `[...document.querySelectorAll('#reglages .ios-detail-contenu :is(input, select)')]
+  .map((i) => i.getAttribute('aria-label') || i.closest('label')?.textContent.trim()).filter(Boolean)`;
+const VERS = `[...document.querySelectorAll('#reglages .ios-detail-contenu [data-destination]')].map((n) => n.dataset.destination)`;
+
+test('Accessibilité et Apparence regroupent leurs réglages sans doublon ni sous-page d’une ligne', { skip: !chromium }, async () => {
+  const temoin = await temoinReglages();
+  const { evaluer, ouvrir } = temoin;
+  try {
+    await ouvrir('accessibilite', 1180, 820);
+    const acces = await evaluer(COMMANDES);
+    for (const nom of ['Taille du texte', 'Texte en gras', 'Réduire la transparence', 'Contraste renforcé', 'Étiquettes I/O', 'Réduire les animations']) {
+      assert.ok(acces.includes(nom), `Accessibilité contient « ${nom} » (${acces.join(', ')})`);
+    }
+    assert.ok(await evaluer(`[...document.querySelectorAll('#reglages .ios-titre-groupe')].some((t) => t.textContent.startsWith('Zoom de l’écran'))`),
+      'le zoom de l’écran passe dans Accessibilité');
+    assert.deepEqual((await evaluer(VERS)).filter((d) => ['texte', 'animation'].includes(d)), [], 'plus de sous-page Texte ni Animation');
+
+    await ouvrir('apparence', 1180, 820);
+    const apparence = await evaluer(COMMANDES);
+    assert.ok(apparence.includes('Intensité du verre'), 'le verre se règle dans Apparence');
+    assert.ok(await evaluer('!!document.querySelector("#reglages .ios-detail-contenu .ios-icones-styles")'), 'style des icônes dans Apparence');
+    for (const nom of ['Texte en gras', 'Réduire les animations']) assert.ok(!apparence.includes(nom), `plus de doublon « ${nom} » dans Apparence`);
+    assert.ok(!await evaluer(`[...document.querySelectorAll('#reglages .ios-titre-groupe')].some((t) => t.textContent.startsWith('Zoom'))`), 'plus de zoom dans Apparence');
+    assert.deepEqual((await evaluer(VERS)).filter((d) => ['texte', 'verre', 'programmation'].includes(d)), [], 'plus de sous-page Verre, Programmation ni Texte');
+    // Apparence automatique : le programme se choisit sur place, en retrait sous « Automatique ».
+    await evaluer(`document.querySelector('#reglages [aria-label="Automatique"]').checked || document.querySelector('#reglages [aria-label="Automatique"]').click()`);
+    await temoin.attendre(`[...document.querySelectorAll('#reglages .ios-detail-contenu .ios-titre')].some((t) => t.textContent === 'Programme personnalisé')`);
+
+    await ouvrir('accueil', 1180, 820);
+    assert.ok(!await evaluer('!!document.querySelector("#reglages .ios-detail-contenu .ios-icones-styles")'), 'le style des icônes a quitté Écran d’accueil');
+
+    // Les anciens liens directs mènent à la rubrique qui contient désormais le réglage.
+    for (const [ancien, titre] of [['texte', 'Accessibilité'], ['animation', 'Accessibilité'], ['verre', 'Apparence'], ['programmation', 'Apparence']]) {
+      await ouvrir(ancien, 1180, 820);
+      assert.equal(await evaluer(TITRE), titre, `ouvrir('${ancien}')`);
+    }
+
+    // Sans défilement en iPad paysage, iPad portrait et sur bureau, en clair et en sombre.
+    for (const section of ['accessibilite', 'apparence']) {
+      for (const [largeur, hauteur] of [[1180, 820], [820, 1180], [1440, 900]]) {
+        for (const sombre of [false, true]) {
+          await ouvrir(section, largeur, hauteur, sombre);
+          assert.ok(await evaluer(DEBORDE) <= 1, `${section} à ${largeur} × ${hauteur}${sombre ? ' sombre' : ''} : ${await evaluer(DEBORDE)} px de trop`);
+        }
+      }
+    }
+    assert.deepEqual([...temoin.erreurs], [], 'aucune erreur navigateur');
+  } finally {
+    await temoin.fermer();
+  }
+});

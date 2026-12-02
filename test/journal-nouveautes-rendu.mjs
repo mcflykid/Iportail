@@ -3,17 +3,16 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { creerApplication } from './serveur-fixture.mjs';
 import { creerCoffre } from '../server/prive/coffre.js';
 import { creerJournalConnexions } from '../server/prive/journal-connexions.js';
-
-const modulePlaywright = process.env.PLAYWRIGHT_MODULE;
-if (!modulePlaywright) throw new Error('Indiquer PLAYWRIGHT_MODULE vers le module Playwright.');
-const { chromium, webkit } = createRequire(import.meta.url)(modulePlaywright);
+import { exigerNavigateur } from '../outils/navigateur.mjs';
+// Sans navigateur, la recette échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77).
+const { playwright: PLAYWRIGHT } = await exigerNavigateur('Feuille « Depuis votre dernière visite »', { playwright: true });
+const { chromium, webkit } = PLAYWRIGHT;
 const captures = process.argv[2];
 const dossier = await mkdtemp(join(tmpdir(), 'journal-nouveautes-'));
 const FORMATS = { telephone: { width: 390, height: 844 }, tablette: { width: 1024, height: 768 }, bureau: { width: 1440, height: 900 } };
