@@ -103,8 +103,10 @@ try {
           await expect(reprendre).toBeFocused();
           await expect(ecran(autre)).toBeVisible();
           if (width < 600) {
-            await ecran(page).dispatchEvent('touchstart', { touches: [{ clientY: 400 }] });
-            await ecran(page).dispatchEvent('touchend', { changedTouches: [{ clientY: 250 }] });
+            await ecran(page).evaluate((d) => {
+              d.dispatchEvent(Object.assign(new Event('touchstart'), { touches: [{ clientY: 400 }] }));
+              d.dispatchEvent(Object.assign(new Event('touchend'), { changedTouches: [{ clientY: 250 }] }));
+            });
           } else await page.keyboard.press('Enter');
           await expect(ecran(page)).toHaveCount(0);
           await expect(accueil(page)).toHaveClass(/session-ouverte/);
