@@ -179,7 +179,7 @@ try {
               await autre.locator('#dock [data-systeme="reglages"]').click();
               await reglages.locator('[data-destination="accueil"]').click();
               const etiquettes = reglages.getByRole('switch', { name: 'Afficher les noms des apps' });
-              etiquettesAttendues = (await etiquettes.getAttribute('aria-checked')) !== 'true';
+              etiquettesAttendues = !(await etiquettes.isChecked());
               await etiquettes.click();
               await reglages.locator('[data-destination="pages"]').click();
               await reprisePages.click();
