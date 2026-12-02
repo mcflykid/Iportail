@@ -237,10 +237,18 @@ test('l’ordonnanceur relit vite une source en préparation au lieu d’attendr
   abonne.arreter();
 });
 
-test('une préparation n’accélère jamais au-delà de 5 s ni au-delà du cycle normal (#529)', async () => {
-  for (const [reessaiMs, attendu] of [[0, 5_000], [1, 5_000], [undefined, 15_000], [3_600_000, 600_000]]) {
+test('la préparation respecte Retry-After même au-delà du cycle normal', async () => {
+  for (const [minimum, reessaiMs, attendu] of [
+    [5_000, 15_000, 15_000],
+    [30_000, 45_000, 45_000],
+    [600_000, 3_600_000, 3_600_000],
+    [600_000, 0, 5_000],
+    [600_000, 1, 5_000],
+    [600_000, undefined, 15_000],
+    [5_000, undefined, 5_000],
+  ]) {
     let delaiDemande;
-    const o = creerOrdonnanceur({ maintenant: () => 0, reveiller: (d) => { delaiDemande = d; }, minimum: () => 600_000 });
+    const o = creerOrdonnanceur({ maintenant: () => 0, reveiller: (d) => { delaiDemande = d; }, minimum: () => minimum });
     const abonne = o.abonner('s', async () => { throw Object.assign(new Error('HTTP 503'), { preparation: true, reessaiMs }); }, async (p) => p.catch(() => {}));
     abonne.visible(true);
     await o.verifier();

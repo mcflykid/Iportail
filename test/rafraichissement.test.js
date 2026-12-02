@@ -82,6 +82,50 @@ test('un délai demandé par la source survit à la reprise de l’onglet', asyn
   assert.equal(appels, 2);
 });
 
+test('la préparation garde son Retry-After à la reprise sans retarder les autres sources', async () => {
+  let temps = 0, appels = 0, appelsAutres = 0, terminer;
+  const o = creerOrdonnanceur({
+    maintenant: () => temps, reveiller() {}, minimum: (cle) => cle === 'en-preparation' ? 5_000 : 10_000,
+  });
+  o.regler(30);
+  const lire = () => {
+    if (++appels === 1) throw Object.assign(new Error('préparation fictive'), { preparation: true, reessaiMs: 15_000 });
+    if (temps < 15_000) return 'relance prématurée';
+    return new Promise((ok) => { terminer = ok; });
+  };
+  const a = o.abonner('en-preparation', lire, (p) => p.catch(() => {}));
+  const b = o.abonner('en-preparation', lire, (p) => p.catch(() => {}));
+  o.abonner('autre', () => ++appelsAutres, (p) => p).visible(true);
+  a.visible(true);
+  await o.verifier();
+  a.visible(false);
+  temps = 5_000;
+  b.visible(true);
+  await o.verifier();
+  assert.equal(appels, 1, 'le passage à une autre page ne relance pas avant échéance');
+
+  o.ongletVisible(false);
+  temps = 10_000;
+  o.ongletVisible(true);
+  await o.verifier();
+  assert.equal(appels, 1, 'la reprise de l’onglet ne relance pas avant échéance');
+  assert.equal(appelsAutres, 2, 'les autres sources peuvent reprendre');
+  await assert.rejects(o.lire('en-preparation', lire), { preparation: true });
+
+  temps = 14_999;
+  await o.verifier();
+  assert.equal(appels, 1);
+  temps++;
+  a.visible(true);
+  const reprise = o.verifier();
+  const ponctuelle = o.lire('en-preparation', lire);
+  await Promise.resolve();
+  assert.equal(appels, 2, 'les deux widgets et la lecture ponctuelle partagent la reprise');
+  terminer('relevé fictif');
+  await reprise;
+  assert.equal(await ponctuelle, 'relevé fictif');
+});
+
 test('la réduction des données et la fréquence d’une pastille ralentissent le minuteur', async () => {
   let temps = 0, appels = 0;
   const o = creerOrdonnanceur({ maintenant: () => temps, reveiller: () => {}, minimum: () => 15_000 });
