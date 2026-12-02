@@ -27,6 +27,8 @@ try {
   d.reglages.apparence = 'automatique';
   d.reglages.apparenceAuto = { mode: 'systeme' };
   d.reglages.accessibilite = { tailleTexte: 140 };
+  // Les connexions entre configurations ne doivent pas chasser l’incident de l’aperçu des trois dernières alertes.
+  d.reglages.alertesPortail = { sources: { securite: { autoriser: false } } };
   d.widgets[widget] = { type: 'lecture', label: libelle, config: {} };
   d.pages = [{ id: 'recette-service', prive: false, elements: [{ id: widget, type: 'widget', col: 0, lig: 0, w: 4, h: 2 }] }];
   await writeFile(join(dossier, 'disposition.json'), JSON.stringify(d));
@@ -61,6 +63,8 @@ try {
       if (verifierActualisation) await page.clock.install();
       const erreurs = [];
       page.on('pageerror', (erreur) => erreurs.push(erreur.message));
+      // Chaque contexte simule un nouvel appareil. Le journal est couvert par sa propre recette.
+      await page.route(origine + '/admin/api/prive/securite/nouveautes', (r) => r.fulfill({ json: { lignes: [] } }));
       await page.goto(origine);
       const connexion = await page.evaluate(async (data) => (await fetch('/admin/api/connexion', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data),
