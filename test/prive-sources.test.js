@@ -311,6 +311,7 @@ test('qBittorrent identifie le portail et conserve la session sans publier le co
   });
   t.mock.timers.enable({ apis: ['Date'], now: 0 });
   const sources = creerSourcesPrivees({ env: { QBITTORRENT_URL: serveur.adresse, SECRETS_PRIVE_DIR: repertoire } });
+  const cache = sources.dernierEtat('service', 'qbittorrent');
   const attendu = { demo: false, nom: 'qbittorrent', etat: 'ok', telechargementsActifs: 1, valeurs: valeurs(
     ['En téléchargement', 3], ['Réception', 1500, 'o/s'], ['En partage', 2], ['Envoi', 115, 'o/s']) };
   const sansListe = ({ torrents, ...reste }) => reste;   // « torrents » : liste du grand widget, vérifiée ci-dessous
@@ -321,28 +322,19 @@ test('qBittorrent identifie le portail et conserve la session sans publier le co
   assert.ok(!JSON.stringify(premiere).includes('SID='));
   t.mock.timers.tick(30_000);
   // Le relevé précédent est servi immédiatement ; la session expirée est renouvelée en fond.
-  await sources.lire('service', 'qbittorrent');
-  const attendre = async (predicat) => {
-    for (let i = 0; i < 200; i++) {
-      if (predicat()) break;
-      await new Promise((r) => setTimeout(r, 5));
-    }
-    assert.ok(predicat(), 'renouvellement qBittorrent non terminé');
-    return sources.lire('service', 'qbittorrent');
-  };
-  assert.deepEqual(sansListe(await attendre(() => identifications === 2)), attendu);
+  assert.deepEqual(sansListe(await sources.lire('service', 'qbittorrent')), attendu);
+  await cache.attendre();
+  assert.equal(cache.echec(), false, 'renouvellement qBittorrent en échec');
+  assert.deepEqual(sansListe(await sources.lire('service', 'qbittorrent')), attendu);
   assert.equal(identifications, 2);
   debitActif = 0;
   t.mock.timers.tick(30_000);
-  await sources.lire('service', 'qbittorrent');
-  let sansTransfert;
-  for (let i = 0; i < 200; i++) {
-    sansTransfert = await sources.lire('service', 'qbittorrent');
-    if (sansTransfert.telechargementsActifs === 0) break;
-    await new Promise((r) => setTimeout(r, 5));
-  }
+  assert.equal((await sources.lire('service', 'qbittorrent')).telechargementsActifs, 1);
+  await cache.attendre();
+  const sansTransfert = await sources.lire('service', 'qbittorrent');
   assert.equal(sansTransfert.telechargementsActifs, 0);
   assert.equal(sansTransfert.valeurs[0].valeur, 3);
+  assert.equal(identifications, 2);
   assert.ok(serveur.appels.every(({ url, methode }) => methode === 'GET' || url === '/api/v2/auth/login'));
 });
 
