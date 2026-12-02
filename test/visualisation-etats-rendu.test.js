@@ -9,9 +9,10 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setTimeout as pause } from 'node:timers/promises';
 import { creerApplication } from './serveur-fixture.mjs';
-import { ouvrirChromium, trouverChromium } from '../outils/banc/chromium.mjs';
+import { ouvrirChromium } from '../outils/banc/chromium.mjs';
+import { chromiumPourTests } from '../outils/navigateur.mjs';
 
-const chromium = await trouverChromium();
+const chromium = await chromiumPourTests();
 
 const conteneur = (nom, etat, sante, redemarrages = 0) => ({ nom, etat, sante, redemarrages, age: 86_400 * 3 });
 const service = (nom, disponible) => ({ nom, disponible, disponibilite24h: disponible ? 100 : 62.5, date: 1_764_590_400_000,
