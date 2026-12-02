@@ -124,6 +124,23 @@ test('Maison s’ouvre sur l’Accueil, résumé sur un écran', { skip: !chromi
       if (width >= 744) assert.ok(m.defilement <= 1, `${ou} : l’Accueil défile (${m.defilement} px)`);
 
       if (width === 1180 && !sombre) {
+        const focusApresReleve = await evaluer(`(async () => {
+          const { creerAccueil } = await import('/app/modules/maison/maison-accueil.js');
+          const accueil = creerAccueil({
+            ouvrir() {}, choisirPiece() {}, icone: () => document.createElement('span'),
+            scenes: document.createElement('div'),
+          });
+          const panneau = document.querySelector('.maison-panneau-accueil');
+          panneau.append(accueil.noeud);
+          const actualiser = (etat) => accueil.actualiser({ groupes: [{ nom: 'Salon', lampes: [{ etat }] }] });
+          actualiser('off');
+          accueil.noeud.querySelector('[data-piece="Salon"]').focus();
+          actualiser('on');
+          const focus = document.activeElement.getAttribute('aria-label');
+          accueil.noeud.remove();
+          return focus;
+        })()`);
+        assert.match(focusApresReleve ?? '', /Salon.*1 allumée/);
         // Une capsule ouvre son onglet et y place le focus ; l’Activité déjà lue s’affiche sans attendre.
         await evaluer("[...document.querySelectorAll('.maison-capsule')].find((c) => c.textContent.includes('Activité')).click()");
         await attendre("document.querySelector('.maison-onglets [aria-selected=\"true\"]')?.textContent.trim() === 'Activité'", 'onglet Activité');

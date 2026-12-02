@@ -55,11 +55,18 @@ export function creerAccueil({ ouvrir, choisirPiece, icone, scenes }) {
     const signature = JSON.stringify([groupes === undefined, groupes === null, pieces]);
     if (signature === signaturePieces) return;
     signaturePieces = signature;
-    grillePieces.replaceChildren(...pieces.map(({ nom, etat, alerte, allumees }) => el('button', {
+    const pieceFocalisee = grillePieces.contains(document.activeElement) ? document.activeElement.dataset.piece : undefined;
+    const boutons = pieces.map(({ nom, etat, alerte, allumees }) => el('button', {
       type: 'button', classe: 'maison-accueil-piece' + (allumees ? ' allumee' : '') + (alerte ? ' alerte' : ''), 'aria-label': `${nom} : ${etat}. Ouvrir dans Lumières`,
+      'data-piece': nom,
       onclick: () => choisirPiece(nom),
     }, el('span', { classe: 'maison-accueil-piece-picto' }, icone(nom)),
-    el('span', { classe: 'maison-capsule-texte' }, el('strong', { texte: nom }), el('small', { texte: etat })))));
+    el('span', { classe: 'maison-capsule-texte' }, el('strong', { texte: nom }), el('small', { texte: etat }))));
+    grillePieces.replaceChildren(...boutons);
+    if (pieceFocalisee !== undefined) {
+      const retour = boutons.find((bouton) => bouton.dataset.piece === pieceFocalisee) ?? boutons[0] ?? capsules.get('Lumières').bouton;
+      retour.focus({ preventScroll: true });
+    }
     videPieces.hidden = pieces.length > 0;
     texte(videPieces, groupes === undefined ? 'Chargement des pièces…' : groupes === null ? 'Lumières indisponibles.' : 'Aucune pièce : reliez des lumières dans les réglages.');
   }
