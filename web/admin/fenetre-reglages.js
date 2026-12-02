@@ -1,7 +1,7 @@
 import { choixRythmeWidgets } from '/app/rafraichissement.js';
 import { estCompact } from '/app/seuils.js';
 import { journalConnexions } from './journal-connexions.js';
-import { PALIERS_ZOOM, appliquerZoomEcran, controleTailleTexte, libelleTailleTexte, memoriserAccessibilite, optionAccessibilite, zoomEcran } from '/app/accessibilite.js';
+import { PALIERS_ZOOM, appliquerZoomEcran, controleTailleTexte, libelleTailleTexte, memoriserAccessibilite, optionAccessibilite, raccourcisTouche, zoomEcran } from '/app/accessibilite.js';
 import { peindreApercuFond } from '/app/affichage.js';
 import { definirRegion, exemple as exempleRegion, LOCALES_FORMAT } from '/app/region.js';
 import { coordonneesMeteo, sombreMaintenant } from '/app/heure-apparence.js';
@@ -909,6 +909,11 @@ export function creerFenetre(ctx) {
         'Agrandit ou réduit tout le portail, sur cet appareil seulement.'), pastilleAppareil()),
         groupe('Mouvement', [apercu, basculeAccessibilite('Réduire les animations', a, 'animations')],
           'Réduit les transitions et le mouvement des icônes.'),
+        // Raccourcis à une touche (WCAG 2.1.4) : réglage de cet appareil, clé commune avec l'app Notifications.
+        avecPastille(groupe('Clavier', [champLigne('Raccourcis à une touche', interrupteur(raccourcisTouche(), (v) => {
+          memoriserAccessibilite('raccourcisTouche', v); afficher();
+        }))], 'N : notifications. C : Centre de contrôle.'),
+        pastilleAppareil()),
       ];
     },
     apparence() {
