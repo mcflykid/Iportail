@@ -16,7 +16,7 @@ jobs:
     timeout-minutes: 15
     env:
       IPORTAIL_SHA_ORIGINE: 4b06298029fec891dba667d17154f822bcd481d9
-      IPORTAIL_SHA_CANDIDAT: 039bb0d5b662df9f08642cc7cc47b0dff721e506
+      IPORTAIL_SHA_CANDIDAT: 267519b1a514adf022c2f4377d4341645a47a888
     steps:
       - name: Lire la source exacte 0.2.35
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -64,7 +64,34 @@ jobs:
           set -euo pipefail
           umask 077
           exercice=$(mktemp -d /tmp/iportail-634.XXXXXX)
-          trap 'sudo rm -rf -- "$exercice"' EXIT
+          controle_uid=$(mktemp -d /tmp/iportail-634-uid.XXXXXX)
+          trap 'sudo rm -rf -- "$exercice" "$controle_uid"' EXIT
+          printf 'témoin sans donnée\n' > "$controle_uid/temoin"
+          chmod 600 "$controle_uid/temoin"
+          uid_runner=$(id -u)
+          test "$uid_runner" -ne 0
+          node_hote=$(command -v node)
+          socket=$(docker context inspect --format '{{.Endpoints.docker.Host}}')
+          socket="${socket#unix://}"
+          test -S "$socket"
+          groupe=$(stat -c '%g' "$socket")
+          sudo chown -R 1000:1000 "$controle_uid"
+          test "$(stat -c '%u:%g %a' "$controle_uid")" = '1000:1000 700'
+          if [ "$uid_runner" -ne 1000 ] && (cd "$controle_uid") 2>/dev/null; then
+            echo 'ÉCHEC INFRA 634 | le runner peut traverser le dossier privé UID 1000'
+            exit 1
+          fi
+          (
+            cd /tmp
+            sudo setpriv --reuid=1000 --regid=1000 --groups="$groupe" env -i "PATH=$PATH" "$node_hote" -e '
+              const fs = require("node:fs");
+              if (process.getuid() !== 1000 || process.getgid() !== 1000 || !process.version.startsWith("v22.") ||
+                  fs.readFileSync(process.argv[1], "utf8") !== "témoin sans donnée\n") process.exit(1);
+              console.log("PRÉVOL 634 | Node " + process.version + " UID/GID 1000:1000, accès privé vérifié");
+            ' "$controle_uid/temoin"
+            sudo setpriv --reuid=1000 --regid=1000 --groups="$groupe" env -i "PATH=$PATH" HOME="$controle_uid" docker version --format 'PRÉVOL 634 | moteur Docker {{.Server.Version}} accessible à UID 1000'
+          )
+          printf 'PRÉVOL 634 | UID runner %s, lancement depuis /tmp, modes privés conservés\n' "$uid_runner"
           mkdir -m 700 "$exercice/origine" "$exercice/candidat"
           cat > "$exercice/adapter.py" <<'ADAPTER_634'
           from hashlib import sha256
@@ -445,15 +472,15 @@ jobs:
           groupe=$(stat -c '%g' "$socket")
           printf 'POST-BUILD 634 | racine 0700, UID 1000 et socket local vérifiés\n'
           phase=prevol-uid1000
-          cd "$exercice"
+          cd /tmp
           priv=(sudo setpriv --reuid=1000 --regid=1000 --groups="$groupe" env -i
             "PATH=$PATH" "HOME=$exercice/home" "TMPDIR=$exercice/volumes"
             "IPORTAIL_IMAGE_ORIGINE_ID=$orig_id" "IPORTAIL_IMAGE_CANDIDAT_ID=$candidat_id"
             "IPORTAIL_IMAGE=$candidat_id" PORTAIL_PORT_ADMIN=18034
             "IPORTAIL_SOURCE_EXACTE=$exercice/origine" "IPORTAIL_COMPOSE_IMAGE=$exercice/candidat/compose.image.yaml")
-          "${priv[@]}" node -e 'if (process.getuid() !== 1000 || process.getgid() !== 1000 || !process.version.startsWith("v22.")) process.exit(1); console.log("POST-BUILD 634 | Node", process.version, "UID/GID", process.getuid()+":"+process.getgid());'
+          "${priv[@]}" "$node_hote" -e 'if (process.getuid() !== 1000 || process.getgid() !== 1000 || !process.version.startsWith("v22.")) process.exit(1); console.log("POST-BUILD 634 | Node", process.version, "UID/GID", process.getuid()+":"+process.getgid());'
           "${priv[@]}" docker version --format 'POST-BUILD 634 | moteur Docker {{.Server.Version}} accessible à UID 1000'
-          "${priv[@]}" node --check "$banc/reprise-0235.mjs"
+          "${priv[@]}" "$node_hote" --check "$banc/reprise-0235.mjs"
           printf 'POST-BUILD 634 | lancement du test Node\n'
           phase=execution-banc
-          "${priv[@]}" node --test --test-reporter="$exercice/rapport-634.mjs" "$banc/reprise-0235.mjs"
+          "${priv[@]}" "$node_hote" --test --test-reporter="$exercice/rapport-634.mjs" "$banc/reprise-0235.mjs"
