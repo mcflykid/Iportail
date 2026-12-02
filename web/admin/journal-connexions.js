@@ -13,6 +13,7 @@ export const TYPES = {
   effacement: ['Tentative d’effacement', 'Refusée', 'indisponible'],
   alteration: ['Altération détectée', 'Alerte', 'indisponible'],
   saturation: ['Journal saturé', 'Alerte', 'attention'],
+  reglage: ['Alertes de sécurité réduites', 'Alerte', 'attention'],
 };
 // Constats d’Iportail lui-même : ni appareil ni lieu, seule leur cause compte.
 const CONSTATS = new Set(['alteration', 'saturation']);
@@ -58,7 +59,8 @@ function ouvrirFiche(ligne, bouton, maintenant) {
     ['Temps écoulé', dateRelative(ligne.date, maintenant)],
     ['Méthode', METHODES[ligne.methode] ?? 'Non renseignée'],
     ['Compte', ligne.compte || (ligne.evenement === 'visite' && ligne.methode !== 'local' ? 'Visiteur anonyme' : 'Non renseigné')],
-    CONSTATS.has(ligne.evenement) ? ['Constat', ligne.entree || 'Non renseigné'] : ['Entrée', ligne.entree || 'Administration'],
+    CONSTATS.has(ligne.evenement) ? ['Constat', ligne.entree || 'Non renseigné']
+      : ligne.evenement === 'reglage' ? ['Changement', ligne.entree || 'Non renseigné'] : ['Entrée', ligne.entree || 'Administration'],
     ['Adresse IP', ligne.ip || 'Inconnue'],
     ['Provenance', ORIGINES[ligne.origine] ?? 'Inconnue'],
     ['Appareil estimé', ligne.appareil],
@@ -186,7 +188,7 @@ export function journalConnexions() {
     liste.hidden = !lignes.length;
     liste.replaceChildren(...lignes.map(ligne => {
       const bouton = rangee({ titre: TYPES[ligne.evenement][0], classe: 'journal-ligne', chevron: true,
-        sousTitre: [dateRelative(ligne.date, maintenant), CONSTATS.has(ligne.evenement) ? ligne.entree : ligne.navigateur].filter(Boolean).join(' · '),
+        sousTitre: [dateRelative(ligne.date, maintenant), CONSTATS.has(ligne.evenement) || ligne.evenement === 'reglage' ? ligne.entree : ligne.navigateur].filter(Boolean).join(' · '),
         controle: pastille(ligne), onclick: () => {
           if (!chargerEnCours) ouvrirFiche(ligne, bouton, Date.now());
         } });

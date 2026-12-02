@@ -21,6 +21,16 @@ Après une connexion réussie, ou à l’ouverture d’une session déjà active
 
 Chaque navigateur reçoit, à sa première connexion réussie, un repère aléatoire : le cookie `iportail_repere` (`HttpOnly`, `SameSite=Strict`, réservé à `/admin/api`). Le journal n’en conserve qu’une empreinte. Les essais d’un appareil, fautes de frappe comprises, ne lui sont pas présentés comme nouveaux. Un intrus ne peut pas masquer la feuille du propriétaire, car il ne connaît pas son repère. Un appareil inconnu (navigateur neuf, fenêtre privée, cookies effacés) voit les 7 derniers jours.
 
+## Alertes immédiates
+
+En plus de la feuille de connexion, Iportail prévient **tout de suite** par le centre de notifications (et par Discord s’il est configuré) dans trois cas :
+
+- **Connexion depuis un nouvel appareil** : une connexion administrateur réussie depuis un appareil ou un navigateur inconnu depuis 30 jours (fenêtre privée et cookies effacés compris). L’alerte donne l’appareil estimé, le lieu approximatif (ou « Réseau local »), la méthode et l’heure.
+- **Échecs de connexion répétés** : 5 refus ou limitations en 10 minutes, toutes adresses confondues. Au plus une alerte par quart d’heure, avec le nombre d’échecs.
+- **Alertes de sécurité réduites** : quand un enregistrement coupe les notifications, le Centre, les bannières, Discord, les alertes de sécurité ou active le mode silencieux. L’alerte part **avec les réglages encore en vigueur**, avant que le changement ne prenne effet, et une ligne « Alertes de sécurité réduites » entre dans le journal. Un intrus ne peut donc pas couper les alertes en silence.
+
+Ces alertes appartiennent à la source et au thème **Sécurité** des réglages de notification : elles sont actives par défaut et se règlent comme les autres (Centre, bannière, Discord). Elles ne contiennent ni adresse IP ni nom de compte, et ne s’effacent pas à la main. Discord reçoit au plus une alerte par type et par minute ; le journal garde tout.
+
 ## Conservation et effacement
 
 Le journal conserve **7 jours** d’événements, puis la purge automatique retire les lignes plus anciennes au démarrage, à l’écriture et toutes les heures. **Personne ne peut l’effacer plus tôt** : aucun bouton, aucune route et aucun outil ne vide, ne purge, ne modifie ou ne raccourcit le journal, et aucun réglage ne réduit sa durée. Une requête d’écriture vers `/admin/api/prive/journal-connexions` reçoit 403 et laisse elle-même une ligne « Tentative d’effacement », avec ou sans session.

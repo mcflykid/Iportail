@@ -12,7 +12,7 @@ import { ipClient, adresseDuTunnel } from '../securite.js';
 
 const JOUR = 86_400_000;
 export const RETENTION_JOURNAL = 7 * JOUR;
-export const EVENEMENTS_JOURNAL = Object.freeze(['visite', 'connexion', 'refus', 'blocage', 'deconnexion', 'effacement', 'alteration', 'saturation']);
+export const EVENEMENTS_JOURNAL = Object.freeze(['visite', 'connexion', 'refus', 'blocage', 'deconnexion', 'effacement', 'alteration', 'saturation', 'reglage']);
 const EVENEMENTS = EVENEMENTS_JOURNAL;
 const METHODES = ['mot-de-passe', 'double', 'local'];
 const local = ip => /^(?:127\.|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|169\.254\.|::1$|f[cd][\da-f]{2}:|fe[89ab][\da-f]:)/i.test(ip);
@@ -52,13 +52,14 @@ export function decrireConnexion(req, confiance) {
 }
 
 // Événements qui intéressent le propriétaire à son retour : les visites et déconnexions n’en font pas partie.
-export const EVENEMENTS_NOTABLES = Object.freeze(['connexion', 'refus', 'blocage', 'effacement', 'alteration', 'saturation']);
+export const EVENEMENTS_NOTABLES = Object.freeze(['connexion', 'refus', 'blocage', 'effacement', 'alteration', 'saturation', 'reglage']);
 const SYSTEME = new Set(['alteration', 'saturation']);
 // Budgets séparés : visites anonymes, échecs de connexion et tentatives d’effacement (possibles sans session) ne puisent
 // pas dans la même réserve ; une rafale bon marché de l’une ne fait pas perdre le détail des autres. Au-delà d’un
 // budget, les événements sont regroupés, jamais évincés. Les connexions réussies et déconnexions exigent une vraie
 // authentification : elles restent toujours détaillées, comme les constats du journal (altération, saturation).
-const FAMILLES = { visite: 'visites', refus: 'echecs', blocage: 'echecs', effacement: 'effacements' };
+// Un changement de réglage sensible (alertes réduites) a son propre budget.
+const FAMILLES = { visite: 'visites', refus: 'echecs', blocage: 'echecs', effacement: 'effacements', reglage: 'reglages' };
 const GENESE = '0'.repeat(64);
 const HEX64 = /^[0-9a-f]{64}$/;
 const HEURE = 3_600_000;
@@ -67,7 +68,8 @@ const TRANCHE_REGROUPEMENT = 300_000;
 // et par tranche de 5 minutes.
 // Au pire environ 110 000 lignes en 7 jours, hors connexions. Au-delà du plafond, rien n’est supprimé : les visites et
 // les échecs ne forment plus qu’une ligne par type et par heure, et le journal signale sa saturation.
-export const BUDGETS_JOURNAL = Object.freeze({ visites: 400, echecs: 200, effacements: 100 });
+export const BUDGETS_JOURNAL = Object.freeze({ visites: 400, echecs: 200, effacements: 100, reglages: 60 });
+const JOURS_APPAREIL_CONNU = 30, MAX_APPAREILS = 256;
 export const MAXIMUM_LIGNES_JOURNAL = 150_000;
 const MAX_REPERES = 64;
 const COLONNES = ['id', 'date', 'evenement', 'ip', 'appareil', 'navigateur', 'systeme', 'origine', 'pays', 'ville', 'region',
@@ -154,7 +156,7 @@ export function creerJournalConnexions(fichier, { horloge = Date.now, intervalle
   let db, minuterie, ancrage, dernier, cache, cleHmac, cleHex;
   const attente = new Map();
   const regroupes = new Map();          // débordements du budget, écrits à la fin de leur tranche ou à la lecture
-  let budget = { heure: -1, visites: 0, echecs: 0, effacements: 0 };
+  let budget = { heure: -1, visites: 0, echecs: 0, effacements: 0, reglages: 0 };
   let lignesEnBase = 0, derniereSaturation = 0, dernierePurge = -Infinity;
 
   const cle = () => {
@@ -185,7 +187,8 @@ export function creerJournalConnexions(fichier, { horloge = Date.now, intervalle
         id INTEGER PRIMARY KEY, date INTEGER NOT NULL, evenement TEXT NOT NULL, ip TEXT NOT NULL,
         appareil TEXT NOT NULL, navigateur TEXT NOT NULL, systeme TEXT NOT NULL, origine TEXT NOT NULL,
         pays TEXT NOT NULL, ville TEXT NOT NULL, region TEXT NOT NULL, compte TEXT NOT NULL, entree TEXT NOT NULL, nombre INTEGER NOT NULL) STRICT;
-        CREATE TABLE IF NOT EXISTS reperes (cle TEXT PRIMARY KEY, dernier_id INTEGER NOT NULL, date INTEGER NOT NULL) STRICT`);
+        CREATE TABLE IF NOT EXISTS reperes (cle TEXT PRIMARY KEY, dernier_id INTEGER NOT NULL, date INTEGER NOT NULL) STRICT;
+        CREATE TABLE IF NOT EXISTS appareils (cle TEXT PRIMARY KEY, vu INTEGER NOT NULL) STRICT`);
       nouvelle.exec('BEGIN IMMEDIATE');
       const colonnes = new Set(nouvelle.prepare('PRAGMA table_info(connexions)').all().map(c => c.name));
       // Les anciennes lignes restent lisibles. Leur méthode ne peut pas être déduite du réglage actuel.
@@ -202,9 +205,10 @@ export function creerJournalConnexions(fichier, { horloge = Date.now, intervalle
     // Les lignes déjà écrites cette heure-ci comptent dans le budget, sans oublier celles notées avant l’ouverture.
     const compter = types => db.prepare(`SELECT count(*) AS n FROM connexions WHERE date >= ? AND evenement IN (${types.map(() => '?').join(', ')})`)
       .get(debutHeure * HEURE, ...types).n;
-    const courant = budget.heure === debutHeure ? budget : { visites: 0, echecs: 0, effacements: 0 };
+    const courant = budget.heure === debutHeure ? budget : { visites: 0, echecs: 0, effacements: 0, reglages: 0 };
     budget = { heure: debutHeure, visites: Math.max(compter(['visite']), courant.visites),
-      echecs: Math.max(compter(['refus', 'blocage']), courant.echecs), effacements: Math.max(compter(['effacement']), courant.effacements) };
+      echecs: Math.max(compter(['refus', 'blocage']), courant.echecs), effacements: Math.max(compter(['effacement']), courant.effacements),
+      reglages: Math.max(compter(['reglage']), courant.reglages) };
     lignesEnBase = db.prepare('SELECT count(*) AS n FROM connexions').get().n;
     signaler(verifierMaintenant());
     return db;
@@ -404,7 +408,7 @@ export function creerJournalConnexions(fichier, { horloge = Date.now, intervalle
       methode = METHODES.includes(methode) ? methode : '';
       repere = /^[0-9a-f]{16}$/.test(repere) ? repere : '';
       const heure = Math.floor(date / HEURE);
-      if (heure !== budget.heure) budget = { heure, visites: 0, echecs: 0, effacements: 0 };
+      if (heure !== budget.heure) budget = { heure, visites: 0, echecs: 0, effacements: 0, reglages: 0 };
       const famille = FAMILLES[type];
       const cle = JSON.stringify([type, contexte, compte, entree, methode, repere, Math.floor(date / 5000)]);
       const precedent = attente.get(cle);
@@ -472,6 +476,18 @@ export function creerJournalConnexions(fichier, { horloge = Date.now, intervalle
         lignes: lignes.map(l => ({ ...l })), totaux: Object.fromEntries(totaux.map(v => [v.evenement, v.n])),
         dernierId: derniereLigne(db)?.id ?? 0, integrite: integrite(),
       };
+    },
+    // Appareil vu depuis moins de 30 jours ? Mémorise ce passage et renvoie true si l’appareil est nouveau.
+    // Seule l’empreinte du repère est gardée, 256 appareils au plus (les plus anciens sortent en premier).
+    memoriserAppareil(repere) {
+      if (!/^[0-9a-f]{16}$/.test(repere ?? '')) return true;
+      base();
+      const maintenant = horloge();
+      db.prepare('DELETE FROM appareils WHERE vu < ?').run(maintenant - JOURS_APPAREIL_CONNU * JOUR);
+      const connu = db.prepare('SELECT vu FROM appareils WHERE cle = ?').get(repere);
+      db.prepare('INSERT INTO appareils (cle, vu) VALUES (?, ?) ON CONFLICT(cle) DO UPDATE SET vu = excluded.vu').run(repere, maintenant);
+      db.prepare('DELETE FROM appareils WHERE cle NOT IN (SELECT cle FROM appareils ORDER BY vu DESC LIMIT ?)').run(MAX_APPAREILS);
+      return !connu;
     },
     // N’avance que le repère de l’appareil qui le demande, jamais au-delà de la dernière ligne réelle.
     marquerVu(repere, id) {

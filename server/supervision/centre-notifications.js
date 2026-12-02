@@ -16,8 +16,45 @@ export const SOURCES_NOTIFICATIONS = Object.freeze({
   echeances: { nom: 'Accès et échéances', couleur: 'rouge', types: [...Object.keys(ACCES_SUIVIS).map((id) => 'echeance-' + id), 'aidot-mot-de-passe', 'aidot-mode-local'] },
   services: { nom: 'Disponibilité des services', couleur: 'cyan', types: Object.keys(SERVICES_SUIVIS).map((id) => 'service-' + id) },
   sauvegardes: { nom: 'Fraîcheur des sauvegardes', couleur: 'orange', types: Object.keys(SOURCES_SAUVEGARDES).map((id) => 'sauvegarde-' + id) },
-  securite: { nom: 'Sécurité', couleur: 'rouge', types: ['connexion', 'refus', 'blocage'] },
+  securite: { nom: 'Sécurité', couleur: 'rouge', types: ['connexion', 'refus', 'blocage', 'connexion-nouvel-appareil', 'echecs-rapproches', 'alertes-reduites'] },
 });
+
+// Alertes immédiates de sécurité : listes fermées partagées avec server/prive/alertes-securite.js.
+export const APPAREILS_CONNEXION = Object.freeze(['iPhone', 'iPad', 'Téléphone Android', 'Appareil Android', 'Chromebook',
+  'Ordinateur Windows', 'Mac', 'Ordinateur Linux', 'Mac ou iPad', 'Inconnu']);
+const METHODES_CONNEXION = Object.freeze({ 'mot-de-passe': 'mot de passe', double: 'double authentification', local: 'accès local sans mot de passe', '': '' });
+export const REDUCTIONS_ALERTES = Object.freeze(['autoriser', 'centre', 'bannieres', 'discord', 'silence', 'securite-centre',
+  'securite-discord', 'connexion-discord', 'echecs-discord', 'app-reglages']);
+const LIBELLES_REDUCTIONS = Object.freeze({
+  autoriser: 'notifications coupées', centre: 'Centre coupé', bannieres: 'bannières coupées', discord: 'Discord coupé',
+  silence: 'mode silencieux activé', 'securite-centre': 'alertes de sécurité retirées du Centre',
+  'securite-discord': 'Discord des alertes de sécurité coupé', 'connexion-discord': 'alertes Discord des connexions coupées',
+  'echecs-discord': 'alertes Discord des échecs coupées', 'app-reglages': 'notifications de Réglages coupées',
+});
+// Un lieu n’est fait que de lettres (jamais de chiffres : ni adresse IP, ni courriel), suivi d’un code pays facultatif.
+const LIEU_CONNEXION = /^(?:[\p{L}\p{M} .’'()-]{1,70}(?:, [\p{L}\p{M} .’'()-]{1,70})?(?:, [A-Z]{2})?|[A-Z]{2})$/u;
+const PAYS_CONNEXION = new Intl.DisplayNames(['fr'], { type: 'region' });
+function connexionValide(valeur) {
+  const parties = valeur.split('|');
+  if (parties.length !== 4) return false;
+  const [appareil, navigateur, lieu, methode] = parties;
+  return APPAREILS_CONNEXION.includes(appareil) && /^(?:(?:Edge|Firefox|Opera|Chrome|Safari) \d{1,3}|Inconnu)$/.test(navigateur) &&
+    LIEU_CONNEXION.test(lieu) && Object.hasOwn(METHODES_CONNEXION, methode);
+}
+function texteConnexion(detail) {
+  const [appareil, navigateur, lieu, methode] = detail.split('|');
+  const nomLieu = lieu.replace(/(^|, )([A-Z]{2})$/, (_, avant, code) => avant + (PAYS_CONNEXION.of(code) ?? code));
+  return [[appareil, navigateur === 'Inconnu' ? '' : navigateur].filter(Boolean).join(', '), nomLieu, METHODES_CONNEXION[methode]]
+    .filter(Boolean).join(' · ');
+}
+// « Centre coupé, Discord coupé » : libellés des réductions, dans l’ordre fermé.
+export const texteReductions = (codes) => codes.map((code) => LIBELLES_REDUCTIONS[code]).filter(Boolean).join(', ')
+  .replace(/^./, (c) => c.toUpperCase());
+const reductionsValides = (valeur) => {
+  const codes = valeur.split(',');
+  return codes.length <= REDUCTIONS_ALERTES.length && codes.every((code, i) => REDUCTIONS_ALERTES.includes(code) &&
+    (i === 0 || REDUCTIONS_ALERTES.indexOf(codes[i - 1]) < REDUCTIONS_ALERTES.indexOf(code)));
+};
 
 const services = SOURCES_NOTIFICATIONS.services.types;
 const echeances = SOURCES_NOTIFICATIONS.echeances.types;
@@ -94,6 +131,9 @@ const TYPES = {
   connexion: ['Connexion', 'Une session administrateur a été ouverte.', '', 'info', 'reglages'],
   refus: ['Connexion refusée', 'Une tentative de connexion a été refusée.', '', 'avertissement', 'reglages'],
   blocage: ['Accès bloqué', 'Un accès a été bloqué après plusieurs tentatives.', '', 'critique', 'reglages'],
+  'connexion-nouvel-appareil': ['Connexion depuis un nouvel appareil', 'Une session administrateur a été ouverte depuis un nouvel appareil.', '', 'avertissement', 'reglages'],
+  'echecs-rapproches': ['Échecs de connexion répétés', 'Plusieurs connexions ont échoué en peu de temps.', '', 'critique', 'reglages'],
+  'alertes-reduites': ['Alertes de sécurité réduites', 'Les alertes de sécurité ont été réduites dans les réglages.', '', 'critique', 'reglages'],
 };
 
 const APPLICATIONS = {
@@ -133,6 +173,8 @@ const DETAILS = Object.freeze({
   nombre: /^(?:0|[1-9]\d{0,5})$/,
   disque: /^(?:sd[a-z]{1,24}|nvme[0-9]{1,24}n1)$/,       // nom de périphérique, jamais un chemin
   volume: ['principal', 'systeme', 'data', 'home'],
+  connexion: connexionValide,
+  reductions: reductionsValides,
   maintenanceImage: /^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}\|(?:inconnue|v?(?:0|[1-9]\d{0,4})\.(?:0|[1-9]\d{0,4})\.(?:0|[1-9]\d{0,4})(?:[-+][A-Za-z0-9.-]{1,24})?|[A-Za-z0-9_][A-Za-z0-9._-]{0,59})\|(?:inconnue|v?(?:0|[1-9]\d{0,4})\.(?:0|[1-9]\d{0,4})\.(?:0|[1-9]\d{0,4})(?:[-+][A-Za-z0-9.-]{1,24})?|[A-Za-z0-9_][A-Za-z0-9._-]{0,59})$/,
 });
 export function detailValide(sorte, valeur) {
@@ -140,7 +182,7 @@ export function detailValide(sorte, valeur) {
   if (typeof valeur !== 'string' || !regle) return false;
   // Un nom Docker peut s’écrire comme une adresse IP (chiffres et points) : il est refusé.
   if (sorte === 'conteneurs' && /(?:^|[^0-9])\d{1,3}(?:\.\d{1,3}){3}(?![0-9])/.test(valeur)) return false;
-  return Array.isArray(regle) ? regle.includes(valeur) : regle.test(valeur);
+  return Array.isArray(regle) ? regle.includes(valeur) : typeof regle === 'function' ? regle(valeur) : regle.test(valeur);
 }
 // Prépare le détail « conteneurs » : noms validés un par un, trois au plus, puis le nombre restant.
 export function detailConteneurs(noms) {
@@ -161,6 +203,18 @@ const SEUIL_VOLUME = (d) => d === 'principal' ? [90, 88] : [80, 78];
 // Clés : texte (chaîne ou fonction du détail), detail (sorte attendue), aFaire, info (gravité « info »),
 // lieu (affiché dans le titre du Centre quand le texte doit rester tel quel).
 const VARIANTES_PRECISES = {
+  'connexion-nouvel-appareil': {
+    incident: { detail: 'connexion', aFaire: 'si ce n’est pas vous, changez votre mot de passe et consultez le Journal.',
+      texte: (d) => d ? 'Connexion depuis un nouvel appareil : ' + texteConnexion(d) + '.' : 'Connexion depuis un nouvel appareil.' },
+  },
+  'echecs-rapproches': {
+    incident: { detail: 'nombre', aFaire: 'consulter le Journal.',
+      texte: (d) => d ? `${d} échecs de connexion en moins de 10 minutes.` : 'Plusieurs échecs de connexion en moins de 10 minutes.' },
+  },
+  'alertes-reduites': {
+    incident: { detail: 'reductions', aFaire: 'si ce n’est pas vous, rétablissez-les et changez votre mot de passe.',
+      texte: (d) => d ? 'Alertes de sécurité réduites : ' + texteReductions(d.split(',')) + '.' : 'Alertes de sécurité réduites.' },
+  },
   'sauvegarde-synology': {
     'echec-sauvegarde': { texte: 'La dernière tentative d’une tâche de sauvegarde Synology a échoué.' },
   },
