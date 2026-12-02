@@ -67,6 +67,8 @@ from impressions import (
     historique, identifiant_tache,
 )
 from journal_commandes import JournalCommandes
+from boite_notifications import BoiteNotifications
+from messages_compte import texte as texte_cloud
 from lancement_cloud import prevol, prevol_stockage
 from originaux import ArchiveOriginaux, ArchivePleine, nom_original
 from parc import ParcMachines
@@ -74,7 +76,7 @@ from pilotage import (FICHIERS_DOSSIER_CLOUD, PHASES_PILOTABLES, identifiant, li
                       modifier_stockage, transmettre_camera, transmettre_commande, transmettre_consigne,
                       transmettre_emplacement, transmettre_filament, transmettre_lancement,
                       transmettre_lancement_stockage, transmettre_relais, transmettre_sechage,
-                      transmettre_stockage_imprimante)
+                      transmettre_message, transmettre_stockage_imprimante)
 from prevol_machine import verifier_machine_au_repos
 from releves import MODELES_KOBRA, VENTILATEURS, Releves, date, chiffre, objet
 from relais_ace import ETATS_AVANT_RELAIS, prevol_relais
@@ -192,6 +194,8 @@ class Suivi:
         self.camera = None
         self.envoi_cloud_en_cours = False
         self.gestion_fichiers = GestionFichiers()
+        # Boîte de notifications du compte (#227) : le contexte est relu après chaque attente.
+        self.notifications = BoiteNotifications(self.transport_notifications, self.contexte_notifications)
         self.modification_cloud_en_cours = False
         self.derniere_modification_cloud = float("-inf")
         self.envois_cloud = {}
@@ -865,6 +869,33 @@ class Suivi:
                 self.pages_impressions.pop(next(iter(self.pages_impressions)))
             self.pages_impressions[self.contexte_historique()[1:], page] = (time.monotonic() + 60, resultat, self.client)
             return resultat
+
+    def contexte_notifications(self):
+        return (self.client, self.selection) if self.client is not None and self.selection else None
+
+    async def transport_notifications(self, chemin, corps):
+        client = self.client
+        if client is None:
+            raise ValueError("Compte indisponible")
+        budget = client._cloud_request_budget
+        await budget.acquire()
+        try:
+            return objet(await transmettre_message({**client._web_headers(),
+                                                    **client.anycubic_auth.get_auth_headers(with_token=True)},
+                                                   chemin, corps))
+        except AnycubicRateLimited as erreur:
+            budget.defer(erreur.retry_after)
+            raise
+
+    async def lire_notifications(self, ref, page):
+        if ref != self.selection:
+            return {"etat": "selection_indisponible"}
+        noms = {}
+        for imprimante in self.imprimantes.values():
+            numero = chiffre(objet(imprimante).get("id"))
+            if numero:
+                noms[numero] = texte_cloud(objet(imprimante).get("name"), 100)
+        return await self.notifications.lire(page, noms)
 
     async def lire_tendances(self, ref, jours):
         contexte = self.contexte_historique()
@@ -1794,6 +1825,7 @@ class Suivi:
         self.fiches_impressions.clear()
         self.prochaine = self.prochaine_mqtt = 0
         self.derniere_lecture = self.derniere_actualisation = None
+        self.notifications.vider()
 
     async def associer(self, email, password):
         async with self.lock:
@@ -2031,6 +2063,31 @@ async def application():
         app.router.add_post("/pilotage/filament", executer_filament)
         app.router.add_post("/pilotage/prevol-consigne", prevol_consigne)
         app.router.add_post("/pilotage/consigne", executer_consigne)
+        async def marquer_notifications(req):
+            corps = objet(await req.json())
+            if set(corps) != {"session", "cles"}:
+                return web.json_response({"etat": "rejetee"}, status=400)
+            return web.json_response({"etat": await suivi.notifications.marquer_lues(corps["cles"], journal)})
+
+        async def preparer_effacement_notifications(req):
+            corps = objet(await req.json())
+            if set(corps) != {"session", "cles"}:
+                return web.json_response({"etat": "rejetee"}, status=400)
+            try:
+                return web.json_response(suivi.notifications.preparer_effacement(corps["session"], corps["cles"]))
+            except ValueError:
+                return web.json_response({"etat": "rejetee"}, status=409)
+
+        async def effacer_notifications(req):
+            corps = objet(await req.json())
+            if set(corps) != {"session", "jeton", "saisie"}:
+                return web.json_response({"etat": "rejetee"}, status=400)
+            return web.json_response({"etat": await suivi.notifications.confirmer_effacement(
+                corps["session"], corps["jeton"], corps["saisie"], journal)})
+
+        app.router.add_post("/notifications/lire", marquer_notifications)
+        app.router.add_post("/notifications/effacer/preparer", preparer_effacement_notifications)
+        app.router.add_post("/notifications/effacer", effacer_notifications)
         app.router.add_post("/fichiers-cloud/gestion/preparer", preparer_modification_cloud)
         app.router.add_post("/fichiers-cloud/gestion/confirmer", confirmer_modification_cloud)
         app.router.add_post("/pilotage/journal", noter)
@@ -2053,6 +2110,13 @@ async def application():
         if not re.fullmatch(r"[a-f0-9]{32}", ref) or page is None or not 1 <= page <= 1000:
             raise web.HTTPBadRequest()
         return web.json_response(await suivi.lire_historique(ref, page))
+
+    async def notifications(req):
+        ref = req.query.get("imprimante", "")
+        page = chiffre(req.query.get("page"))
+        if len(req.query) != 2 or not re.fullmatch(r"[a-f0-9]{32}", ref) or page is None or not 1 <= page <= 250:
+            raise web.HTTPBadRequest()
+        return web.json_response(await suivi.lire_notifications(ref, page))
 
     async def tendances(req):
         ref = req.query.get("imprimante", "")
@@ -2305,6 +2369,7 @@ async def application():
     app.router.add_get("/apercu-impression", apercu, allow_head=False)
     app.router.add_get("/historique", impressions, allow_head=False)
     app.router.add_get("/tendances", tendances, allow_head=False)
+    app.router.add_get("/notifications", notifications, allow_head=False)
     app.router.add_get("/historique/detail", detail_impression, allow_head=False)
     app.router.add_get("/entretien", servir_entretien, allow_head=False)
     app.router.add_post("/entretien/modifier", servir_entretien)

@@ -213,5 +213,34 @@ class Effacement(unittest.TestCase):
         self.assertNotIn(jetons[0], boite.tickets)
 
 
+class Raccord(unittest.IsolatedAsyncioTestCase):
+    async def test_lecteur_vide_la_boite_et_refuse_une_autre_imprimante(self):
+        from types import SimpleNamespace
+        from unittest.mock import AsyncMock, patch
+        from lecteur import Suivi
+
+        suivi = Suivi(None)
+        suivi.client = SimpleNamespace()
+        suivi.selection = "a" * 32
+        suivi.imprimantes = {"a" * 32: {"id": 12, "name": "Atelier\u202efictif"}}
+        transport = AsyncMock(side_effect=[LISTE, {"code": 1, "data": {"unread_total": 2}}])
+        with patch.object(suivi, "transport_notifications", transport):
+            suivi.notifications.transport = transport
+            self.assertEqual(await suivi.lire_notifications("b" * 32, 1), {"etat": "selection_indisponible"})
+            page = await suivi.lire_notifications("a" * 32, 1)
+        self.assertEqual(page["notifications"][0]["imprimante"], "Atelier fictif")
+        self.assertTrue(suivi.notifications.cles.table and suivi.notifications.cache)
+        await suivi.reinitialiser_session()
+        self.assertEqual((suivi.notifications.cles.table, suivi.notifications.cache, suivi.notifications.tickets),
+                         ({}, {}, {}))
+        self.assertIsNone(suivi.contexte_notifications())
+
+    async def test_transport_ferme(self):
+        from pilotage import transmettre_message
+        for chemin, corps in (("/farm/message/delete", {}), ("/v2/message/setRead", {}), ("/farm/message/read", [])):
+            with self.assertRaises(ValueError):
+                await transmettre_message({}, chemin, corps)
+
+
 if __name__ == "__main__":
     unittest.main()

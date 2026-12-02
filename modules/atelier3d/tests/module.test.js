@@ -933,6 +933,91 @@ test('la gestion groupée relaie les références privées et projette le résul
   assert.deepEqual(await resultat.json(), { etat: 'lot', resultats: ['acceptee', 'incertaine'] });
 });
 
+test('la boîte de notifications est privée, et ses écritures exigent l’activation, la session et le CSRF (#227)', async t => {
+  const { publique, admin, headers, csrf } = await demarrer(t, { env: { AUTH_DESACTIVEE: '1' } });
+  const lecture = route + 'notifications?page=1&imprimante=' + 'a'.repeat(32);
+  assert.equal((await fetch(publique + lecture)).status, 404);
+  assert.equal((await fetch(publique + lecture, { headers })).status, 404);
+  assert.equal((await fetch(admin + lecture)).status, 401);
+  for (const query of ['page=0&imprimante=' + 'a'.repeat(32), 'page=251&imprimante=' + 'a'.repeat(32), 'page=1',
+    'page=1&imprimante=' + 'a'.repeat(32) + '&source=historique', 'page=1&imprimante=AA']) {
+    assert.equal((await fetch(admin + route + 'notifications?' + query, { headers })).status, 400, query);
+  }
+  const envoyer = (origine, action, entetes, corps) => fetch(origine + route + 'notifications/' + action, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...entetes }, body: JSON.stringify(corps),
+  });
+  const cles = { cles: ['a'.repeat(32)] };
+  for (const action of ['lire', 'effacer/preparer', 'effacer']) {
+    assert.equal((await envoyer(publique, action, headers, cles)).status, 405);
+    assert.equal((await envoyer(admin, action, {}, cles)).status, 401);
+    assert.equal((await envoyer(admin, action, { ...headers, Origin: admin })).status, 403);
+    assert.equal((await envoyer(admin, action, { ...headers, Origin: admin, 'X-CSRF': csrf }, cles)).status, 403,
+      'commandes coupées par défaut');
+  }
+  const active = await demarrer(t, { env: { ATELIER3D_COMMANDES: '1' } });
+  const autorise = { ...active.headers, Origin: active.admin, 'X-CSRF': active.csrf };
+  assert.equal((await envoyer(active.admin, 'lire', { ...autorise, Origin: 'https://exemple.invalid' }, cles)).status, 403);
+  assert.equal((await envoyer(active.admin, 'lire', { ...autorise, 'X-CSRF': 'fictif' }, cles)).status, 403);
+  for (const corps of [{}, { cles: [] }, { cles: ['a'.repeat(32), 'a'.repeat(32)] }, { cles: ['A'.repeat(32)] },
+    { cles: Array.from({ length: 101 }, (_, i) => i.toString(16).padStart(32, '0')) }, { ...cles, tout: true },
+    { ...cles, session: 'b'.repeat(64) }]) {
+    assert.equal((await envoyer(active.admin, 'lire', autorise, corps)).status, 400, JSON.stringify(corps).slice(0, 60));
+    assert.equal((await envoyer(active.admin, 'effacer/preparer', autorise, corps)).status, 400);
+  }
+  for (const corps of [{ jeton: 'd'.repeat(32) }, { jeton: 'd'.repeat(32), saisie: 'effacer' },
+    { jeton: 'x', saisie: 'EFFACER' }, { jeton: 'd'.repeat(32), saisie: 'EFFACER', cles: cles.cles }]) {
+    assert.equal((await envoyer(active.admin, 'effacer', autorise, corps)).status, 400);
+  }
+});
+
+test('la boîte de notifications relaie la session côté serveur et projette des états fermés (#227)', async t => {
+  const temporaire = await mkdtemp('/tmp/atelier-notifications-');
+  t.after(() => rm(temporaire, { recursive: true, force: true }));
+  const moteur = join(temporaire, 'moteur.cjs'), lanceur = join(temporaire, 'lanceur');
+  await writeFile(moteur, `
+    const assert = require('node:assert/strict');
+    let lectures = 0;
+    require('node:http').createServer(async (req, res) => {
+      if (req.url === '/etat') return res.end('{}');
+      if (req.method === 'GET') {
+        assert.equal(req.url, '/notifications?page=2&imprimante=' + 'a'.repeat(32));
+        return res.end(JSON.stringify({ etat: 'disponible', source: 'slicer', page: 2, notifications: [], non_lus: 0, suite: false }));
+      }
+      let recu = '';
+      for await (const bloc of req) recu += bloc;
+      const { session, ...corps } = JSON.parse(recu);
+      assert.match(session, /^[a-f0-9]{64}$/);
+      assert.equal(req.headers.cookie, undefined);
+      if (req.url === '/notifications/effacer/preparer') {
+        assert.deepEqual(corps, { cles: ['b'.repeat(32), 'c'.repeat(32)] });
+        return res.end(JSON.stringify({ jeton: 'd'.repeat(32), nombre: 2, interne: [901, 902] }));
+      }
+      if (req.url === '/notifications/effacer') {
+        assert.deepEqual(corps, { jeton: 'd'.repeat(32), saisie: 'EFFACER' });
+        return res.end(JSON.stringify({ etat: 'acceptee', interne: 314 }));
+      }
+      assert.equal(req.url, '/notifications/lire');
+      lectures++;
+      res.end(JSON.stringify({ etat: lectures === 1 ? 'partielle' : 'inventee' }));
+    }).listen(process.argv[2]);
+  `);
+  await writeFile(lanceur, `#!/bin/sh\nexec "${process.execPath}" "${moteur}" "$3"\n`, { mode: 0o700 });
+  const { admin, headers, csrf } = await demarrer(t, { python: lanceur, env: { ATELIER3D_COMMANDES: '1' } });
+  const page = await fetch(admin + route + 'notifications?page=2&imprimante=' + 'a'.repeat(32), { headers });
+  assert.equal(page.status, 200);
+  assert.equal(page.headers.get('cache-control'), 'private, no-store');
+  assert.equal((await page.json()).etat, 'disponible');
+  const envoyer = (action, corps) => fetch(admin + route + 'notifications/' + action, {
+    method: 'POST', headers: { ...headers, Origin: admin, 'X-CSRF': csrf, 'Content-Type': 'application/json' },
+    body: JSON.stringify(corps),
+  });
+  const plan = await envoyer('effacer/preparer', { cles: ['b'.repeat(32), 'c'.repeat(32)] });
+  assert.deepEqual(await plan.json(), { jeton: 'd'.repeat(32), nombre: 2 });
+  assert.deepEqual(await (await envoyer('effacer', { jeton: 'd'.repeat(32), saisie: 'EFFACER' })).json(), { etat: 'acceptee' });
+  assert.deepEqual(await (await envoyer('lire', { cles: ['b'.repeat(32)] })).json(), { etat: 'partielle' });
+  assert.equal((await envoyer('lire', { cles: ['b'.repeat(32)] })).status, 503, 'état inconnu refusé');
+});
+
 test('les fichiers internes et USB sont privés et refusent les chemins fournis', async t => {
   const { publique, admin, headers, csrf } = await demarrer(t, { env: { AUTH_DESACTIVEE: '1' } });
   const chemin = route + 'fichiers-imprimante';
