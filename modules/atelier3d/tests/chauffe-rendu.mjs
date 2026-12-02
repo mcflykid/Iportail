@@ -4,11 +4,11 @@ import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { creerApplication } from '../../../test/serveur-fixture.mjs';
+import { exigerNavigateur } from '../../../outils/navigateur.mjs';
 
-const { chromium, webkit } = await import(process.env.PLAYWRIGHT_MODULE
-  ? pathToFileURL(process.env.PLAYWRIGHT_MODULE) : 'playwright');
+// Sans navigateur, la recette échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77).
+const { playwright: { chromium, webkit } } = await exigerNavigateur('Chauffe de l’Atelier', { playwright: true });
 const navigateur = await (process.env.MOTEUR === 'webkit' ? webkit : chromium).launch();
 const dossierDonnees = await mkdtemp(join(tmpdir(), 'atelier3d-chauffe-'));
 const app = creerApplication({ dossierDonnees, role: 'tout', env: { DEV: '1' }, journal() {} });
