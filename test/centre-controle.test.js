@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import modele from './exemples/catalogue.json' with { type: 'json' };
 import { valider, projectionPublique } from '../server/disposition.js';
-import { basculeTheme, creerRegroupeur, debitOctets, pieceCurseur, piecesMaison, planPiece, resumeFreebox, resumeVpn, tuilesActives, valeurAuDoigt } from '../web/public/centre-controle.js';
+import { basculeTheme, creerRegroupeur, debitOctets, pieceCurseur, piecesMaison, planPiece, resumeFreebox, resumeImpression, resumeLecture, resumeVpn, tuilesActives, valeurAuDoigt } from '../web/public/centre-controle.js';
 import { definirRegion, exemple, formaterHeure, jourCivil, ordreSemaine, partiesHeure, rangDansSemaine, temperature } from '../web/public/region.js';
 import { reglagesCorrespondants } from '../web/public/recherche-reglages.js';
 import { sectionsRecherche } from '../web/public/recherche.js';
@@ -34,13 +34,14 @@ test('le débit s’écrit en octets par seconde lisibles', () => {
 
 test('les tuiles suivent les modules actifs, dans l’ordre fixe de la maquette', () => {
   const tous = () => true;
-  assert.deepEqual(tuilesActives(tous).map((t) => t.cle), ['reseau', 'maison', 'intensite', 'theme', 'silence', 'reglages', 'scenes', 'notifications']);
-  assert.deepEqual(tuilesActives((id) => id !== 'maison').map((t) => t.cle), ['reseau', 'theme', 'silence', 'reglages', 'notifications']);
+  assert.deepEqual(tuilesActives(tous).map((t) => t.cle),
+    ['reseau', 'lecture', 'maison', 'intensite', 'theme', 'silence', 'reglages', 'imprimante', 'scenes', 'notifications']);
+  assert.deepEqual(tuilesActives((id) => id !== 'maison' && id !== 'atelier3d').map((t) => t.cle), ['reseau', 'lecture', 'theme', 'silence', 'reglages', 'notifications']);
   assert.deepEqual(tuilesActives(tous)[0].ronds, ['vpn', 'freebox', 'wifi', 'internet']);
   const sansFreebox = (id) => id !== 'freebox';
   assert.deepEqual(tuilesActives(sansFreebox)[0].ronds, ['vpn']);
   const aucun = (id) => id === 'reglages';
-  assert.deepEqual(tuilesActives(aucun).map((t) => t.cle), ['theme', 'silence', 'reglages', 'notifications']);
+  assert.deepEqual(tuilesActives(aucun).map((t) => t.cle), ['lecture', 'theme', 'silence', 'reglages', 'notifications']);
 });
 
 // Lampes fictives : deux au salon (dont une à variateur), une en cuisine, une indisponible, et un groupe à ignorer.
@@ -116,6 +117,8 @@ test('le centre de contrôle n’invente aucune route de redémarrage (tuile Con
   // Tuiles retirées le 1er décembre 2026 (maquette validée) : Serveur et Pages privées.
   assert.doesNotMatch(source, /prive\/serveur\/nexus|supervision\/reseau/);
   assert.doesNotMatch(source, /data-tuile['"]?: ?['"]privees|basculerPrivees/);
+  // Étape 1c : Lecture en cours en affichage seul, Imprimante 3D en lecture seule (décision du propriétaire).
+  assert.doesNotMatch(source, /telecommande|atelier3d\/commandes|atelier3d\/pilotage/);
   assert.doesNotMatch(source, /\.style\./);
   assert.doesNotMatch(lire('web/public/centre-controle.css'), /!\s*important/);
 });
@@ -213,4 +216,34 @@ test('les touches du curseur sont regroupées : une seule commande après la der
   // Fermeture du panneau pendant l'attente : rien n'est envoyé, l'occupation est rendue.
   regroupeur.pousser(10); regroupeur.annuler();
   assert.equal(attentes.size, 0); assert.deepEqual(envois, [90]); assert.equal(occupations, 0);
+});
+
+test('Lecture en cours : Plex d’abord (en lecture plutôt qu’en pause), puis Apple TV, sinon rien', () => {
+  const plex = { demo: false, lectures: [
+    { titre: 'Série fictive · Épisode', sousTitre: 'S1 · É5', etat: 'pause', progression: 20, imageId: 'aaa' },
+    { titre: 'Film fictif', sousTitre: '', etat: 'lecture', progression: 47.6, imageId: 'bbb' }] };
+  const appletv = { valeurs: [{ libelle: 'État', valeur: 'Allumée' }, { libelle: 'App', valeur: 'Musique' }, { libelle: 'Titre', valeur: 'Morceau fictif' }] };
+  assert.deepEqual(resumeLecture(plex, appletv),
+    { etat: 'lecture', source: 'Plex', titre: 'Film fictif', sousTitre: '', progression: 48, imageId: 'bbb' });
+  assert.deepEqual(resumeLecture(null, appletv),
+    { etat: 'lecture', source: 'Apple TV', titre: 'Morceau fictif', sousTitre: 'Musique', progression: null, imageId: null });
+  // Démonstration Plex ignorée ; Apple TV en veille ou sans titre : rien en lecture.
+  assert.equal(resumeLecture({ demo: true, lectures: plex.lectures }, null).etat, 'aucune');
+  assert.equal(resumeLecture(null, { valeurs: [{ libelle: 'État', valeur: 'Veille' }, { libelle: 'Titre', valeur: '—' }] }).etat, 'aucune');
+  assert.equal(resumeLecture(undefined, undefined).etat, 'aucune');
+  // Identifiant d'affiche étranger : jamais repris dans une adresse.
+  assert.equal(resumeLecture({ demo: false, lectures: [{ titre: 'x', etat: 'lecture', imageId: '../secret' }] }, null).imageId, null);
+});
+
+test('Imprimante 3D : statut, progression et temps restant, sans rien inventer', () => {
+  const m = (valeur) => ({ valeur });
+  const etat = { etat: 'disponible', imprimante: 'p1', imprimantes: [{ id: 'p1', nom: 'Imprimante fictive' }],
+    machine: { statut: m('en_cours'), progression_pct: m(47), temps_restant_min: m(72) } };
+  assert.deepEqual(resumeImpression(etat), { nom: 'Imprimante fictive', statut: 'Impression en cours', enCours: true, progression: 47, restant: '1 h 12' });
+  assert.deepEqual(resumeImpression({ etat: 'disponible', machine: { statut: m('au_repos') } }),
+    { nom: 'Imprimante 3D', statut: 'Au repos', enCours: false, progression: null, restant: '' });
+  assert.equal(resumeImpression({ etat: 'disponible', machine: { statut: m('inconnu_xyz') } }).statut, 'État inconnu');
+  assert.equal(resumeImpression({ etat: 'disponible', machine: { statut: m('en_cours'), temps_restant_min: m(45) } }).restant, '45 min');
+  assert.equal(resumeImpression(null).statut, 'Indisponible');
+  assert.equal(resumeImpression({ etat: 'compte_absent' }).statut, 'Indisponible');
 });
