@@ -70,6 +70,8 @@ test('chaque app porte la barre d’app commune', { skip: !chromium }, async (t)
       await attendre("document.readyState === 'complete' && document.body?.classList.contains('pret') && document.body.classList.contains('session-ouverte')", 'portail prêt');
       await evaluer(`dispatchEvent(new CustomEvent('ouvrir-app-systeme', { detail: { id: ${JSON.stringify(id)} } }))`);
       await attendre("!!document.querySelector('dialog[open] .barre-fenetre')", `barre de ${id} (${width}×${height})`);
+      // La transition depuis l’icône anime la racine du document, hors du dialogue.
+      await attendre("!document.documentElement.classList.contains('transition-app')", `fin de la transition de ${id} (${width}×${height})`);
       await stabiliser();
       const m = await evaluer(`(() => {
         const d = [...document.querySelectorAll('dialog[open]')].find((n) => n.querySelector('.barre-fenetre'));
