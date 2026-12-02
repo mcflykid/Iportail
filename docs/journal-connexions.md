@@ -21,6 +21,13 @@ Après une connexion réussie, ou à l’ouverture d’une session déjà active
 
 Chaque navigateur reçoit, à sa première connexion réussie, un repère aléatoire : le cookie `iportail_repere` (`HttpOnly`, `SameSite=Strict`, réservé à `/admin/api`). Le journal n’en conserve qu’une empreinte. Les essais d’un appareil, fautes de frappe comprises, ne lui sont pas présentés comme nouveaux. Un intrus ne peut pas masquer la feuille du propriétaire, car il ne connaît pas son repère. Un appareil inconnu (navigateur neuf, fenêtre privée, cookies effacés) voit les 7 derniers jours.
 
+## Limitations et verrouillage
+
+- **Par adresse** (ou par appareil de confiance), pour la connexion : 5 échecs en 15 minutes verrouillent la source, de plus en plus longtemps à chaque récidive (15 min, 30 min, 1 h… jusqu’à 24 h). Après 24 h sans échec, elle repart du premier palier. Ce verrou ne gêne que cette adresse.
+- **Pour le compte** : 10 échecs en 15 minutes visant le nom d’administrateur, même répartis sur plusieurs adresses, protègent le compte 5 min, puis 10, 20, 40 et 60 minutes au plus. Un nom inconnu ne compte pas. Surveillance affiche alors « Compte protégé jusqu’à HH:MM ».
+- **Le propriétaire garde toujours un moyen d’entrer** : un appareil de confiance (déjà connecté) et un code de secours échappent au verrou du compte et au plafond global. Un code de secours reste soumis au seul verrou de son adresse : aucun plafond global, qu’un tiers pourrait saturer pour bloquer le propriétaire. Leur entropie et leur usage unique bornent une recherche répartie. Tous les verrous se lèvent seuls avec le temps.
+- Chaque verrou qui démarre ajoute une ligne « Tentative limitée » au journal et déclenche l’alerte de sécurité « Accès bloqué ». Le message de connexion indique l’attente en minutes.
+
 ## Conservation et effacement
 
 Le journal conserve **7 jours** d’événements, puis la purge automatique retire les lignes plus anciennes au démarrage, à l’écriture et toutes les heures. **Personne ne peut l’effacer plus tôt** : aucun bouton, aucune route et aucun outil ne vide, ne purge, ne modifie ou ne raccourcit le journal, et aucun réglage ne réduit sa durée. Une requête d’écriture vers `/admin/api/prive/journal-connexions` reçoit 403 et laisse elle-même une ligne « Tentative d’effacement », avec ou sans session.
