@@ -12,6 +12,7 @@ import { formatDuree, DEMO_ENERGIE } from '/app/maison-energie.js';
 import { NAVIGATION_ENERGIE, vueEnergie } from './maison-energie.js';
 import { ouvrirReglagesMaison } from './maison-reglages.js';
 import { ouvrirFeuilleMaison } from './maison-feuille.js';
+import { creerAccueil } from './maison-accueil.js';
 import { cameraWidget, fermerDirectCamera } from '/app/widgets.js';
 import { resumeAppleTv } from '/app/widgets-appareils.js';
 import { boutonTelecommande, etatTelecommande, messageFreebox } from '/app/telecommande.js';
@@ -49,9 +50,10 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
   const contenu = el('div', { classe: 'maison-contenu' });
   const statut = el('p', { classe: 'maison-statut', role: 'status', 'aria-live': 'polite', hidden: true });
   dialogue.append(barre, contenu, statut, onglets);
-  const vues = exemple ? ['Lumières', 'Caméras', 'Énergie', 'Activité'] : ['Lumières', 'Caméras', 'Énergie', 'Activité', 'Appareils'];
+  // L’Accueil résume la maison ; la démonstration des widgets n’a pas de données à résumer.
+  const vues = exemple ? ['Lumières', 'Caméras', 'Énergie', 'Activité'] : ['Accueil', 'Lumières', 'Caméras', 'Énergie', 'Activité', 'Appareils'];
   const contexte = contexteApp({
-    id: 'maison', prive: true, mode: lireOuvertureApps(), choix: vues, accueil: 'Lumières',
+    id: 'maison', prive: true, mode: lireOuvertureApps(), choix: vues, accueil: vues[0],
     autorise: () => !exemple && autorise(),
   });
   let piece = pieceInitiale, donneesEnergie = exemple ? DEMO_ENERGIE : null,
@@ -109,6 +111,52 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
     pastilles.append(bouton);
     return { id, compteur, bouton };
   });
+
+  // Accueil : lecture seule ; il ne crée aucune vignette de caméra et réutilise les lectures des autres onglets.
+  let lampesLues = false, lampesEnEchec = false, camerasListe, activiteEnEchec = false, appareilsTelecommande, freeboxTelecommande;
+  const scenesAccueil = exemple ? null : el('div', { classe: 'maison-scenes', role: 'group', 'aria-label': 'Scènes favorites' });
+  const accueil = exemple ? null : creerAccueil({ ouvrir: ouvrirDepuisAccueil, choisirPiece, icone: dessinerIcone, scenes: scenesAccueil });
+  if (accueil) {
+    panneaux.get('Accueil').classList.add('maison-panneau-accueil');
+    panneaux.get('Accueil').append(accueil.noeud);
+    accueil.actualiser({});
+  }
+
+  function ouvrirDepuisAccueil(nom) {
+    selectionnerVue(nom);
+    const bouton = boutons.get(nom);
+    if (!bouton) return;
+    bouton.focus({ preventScroll: true });
+    bouton.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+  }
+
+  function choisirPiece(nom) {
+    piece = nom;
+    filtre = 'toutes';
+    for (const bouton of navigationPieces.children) bouton.setAttribute('aria-pressed', String(bouton.textContent === nom));
+    afficherFiltres();
+    ouvrirDepuisAccueil('Lumières');
+  }
+
+  function afficherAccueil() {
+    if (!accueil || controle.signal.aborted) return;
+    const etats = lampesLues ? etatsLampes() : lampesEnEchec ? null : undefined;
+    accueil.actualiser({
+      lampes: etats, groupes: Array.isArray(etats) ? grouperLumieresParPiece(etats) : etats,
+      enedis: donneesEnedis ?? undefined, cameras: camerasListe,
+      evenements: evenements ?? (activiteEnEchec ? null : undefined), appareils: appareilsTelecommande,
+    });
+  }
+
+  function lireNombreCameras() {
+    return lire('cameras-nombre', 'camera/liste', 60_000, (d) => {
+      camerasListe = Array.isArray(d?.cameras) ? d.cameras : [];
+      afficherAccueil();
+    }, () => {
+      camerasListe ??= null;
+      afficherAccueil();
+    });
+  }
 
   function message(texte) {
     if (controle.signal.aborted) return;
@@ -313,19 +361,25 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
       affichage ||= !noeud.hidden;
     }
     if (videCategorie.hidden !== affichage) videCategorie.hidden = affichage;
+    afficherAccueil();
+  }
+
+  function boutonsScenes(natives) {
+    return [...natives.map((sc) => el('button', { type: 'button', classe: 'maison-scene maison-scene-native',
+      onclick: () => lancerScene(sc, true), texte: sc.nom })),
+    ...SCENES.map((sc) => el('button', { type: 'button', classe: 'maison-scene',
+      onclick: () => lancerScene(sc, false), texte: sc.nom }))];
   }
 
   function afficherScenes() {
-    scenes.replaceChildren(
-      ...scenesNatives.map((sc) => el('button', { type: 'button', classe: 'maison-scene maison-scene-native',
-        onclick: () => lancerScene(sc, true), texte: sc.nom })),
-      ...SCENES.map((sc) => el('button', { type: 'button', classe: 'maison-scene',
-        onclick: () => lancerScene(sc, false), texte: sc.nom })));
+    scenes.replaceChildren(...boutonsScenes(scenesNatives));
+    // L’Accueil tient sur un écran : trois scènes natives au plus ; toutes restent dans Lumières.
+    scenesAccueil?.replaceChildren(...boutonsScenes(scenesNatives.slice(0, 3)));
     actualiserBoutonsScenes();
   }
 
   function actualiserBoutonsScenes() {
-    for (const bouton of scenes.children) bouton.disabled = enScene || demo;
+    for (const bouton of [...scenes.children, ...(scenesAccueil?.children ?? [])]) bouton.disabled = enScene || demo;
   }
 
   async function lancerScene(scene, native) {
@@ -425,6 +479,8 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
       // Les entrées de démonstration peuvent ne pas avoir d'identifiant de commande.
       lampes = prochaines.map((l, i) => l.id ? l : { ...l, id: 'demo-' + i, sansCommande: true });
       demo = Boolean(d.demo);
+      lampesLues = true;
+      lampesEnEchec = false;
       const problemes = Array.isArray(d.problemes) ? d.problemes.filter((p) => typeof p === 'string') : [];
       alerteLampes.textContent = problemes.join(' · ');
       alerteLampes.hidden = !problemes.length;
@@ -444,6 +500,7 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
       if ([...files.values()].some(({ file }) => file.enAttenteConfirmation())) relireApresCommande();
     }, () => {
       if (!lampes.length) aucuneLampe.textContent = 'Lumières indisponibles.';
+      lampesEnEchec = !lampes.length;
       for (const { file } of files.values()) file.indisponible();
       for (const carte of cartes.values()) carte.actualiser();
       afficherFiltres();
@@ -547,10 +604,12 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
       donneesEnedis = d;
       vuesEnergie.clear();
       if (energieAffichee) afficherEnergie();
+      afficherAccueil();
     }, () => {
       donneesEnedis = { ...donneesEnedis, alerte: 'indisponible' };
       vuesEnergie.clear();
       if (energieAffichee) afficherEnergie();
+      afficherAccueil();
     }, force);
   }
 
@@ -738,41 +797,75 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
       });
       panneau.append(filtresActivite, sectionTv, journalActivite, paginationActivite);
       if (exemple) { evenements = []; afficherPageActivite(0); }
-      else journalActivite.append(vide('Chargement de l’activité…'));
+      // L’Accueil a pu lire l’activité : elle s’affiche sans attendre la prochaine lecture.
+      else if (evenements) afficherPageActivite(0);
+      else journalActivite.append(vide(activiteEnEchec ? 'Activité indisponible.' : 'Chargement de l’activité…'));
     }
     if (exemple) return;
     void actualiserAppleTv();
+    return lireActivite();
+  }
+
+  function lireActivite() {
     return lire('activite', 'maison/activite', 15_000, (d) => {
       const signature = JSON.stringify([jourActiviteMaison(), d.evenements]);
       if (signature === signatureActivite) return;
       signatureActivite = signature;
       evenements = d.evenements ?? [];
+      activiteEnEchec = false;
       afficherPageActivite();
+      afficherAccueil();
     }, () => {
-      if (!evenements) journalActivite.replaceChildren(vide('Activité indisponible.'));
+      if (evenements) return;
+      activiteEnEchec = true;
+      journalActivite.replaceChildren(vide('Activité indisponible.'));
+      afficherAccueil();
+    });
+  }
+
+  const feuilleAppareilOuverte = () => historiqueOuvert() || Boolean(document.querySelector('.telecommande-feuille[open]'));
+  function rendreAppareils() {
+    const panneau = panneaux.get('Appareils');
+    if (appareilsTelecommande === null) { panneau.replaceChildren(vide('Appareils indisponibles.')); return; }
+    if (!appareilsTelecommande) { if (!panneau.childElementCount) panneau.append(vide('Chargement des appareils…')); return; }
+    const note = messageFreebox(freeboxTelecommande);
+    const cartes = appareilsTelecommande.map((a) => el('section', { classe: 'maison-appareil-telecommande' },
+      el('div', {}, el('h2', { texte: a.id === 'appletv' ? 'Apple TV' : 'Freebox Player' }),
+        el('p', { texte: etatTelecommande(a) })),
+      el('div', {}, a.id === 'appletv' && historiqueAutorise() ? boutonHistorique(a.id, 'Apple TV') : null,
+        boutonTelecommande(a.id, { surFermeture: reafficherTrait }))));
+    if (note || !cartes.length) cartes.push(vide(note || 'Aucun appareil configuré.'));
+    panneau.replaceChildren(...cartes);
+  }
+
+  // Lecture partagée avec l’Accueil ; le panneau n’est reconstruit ni sous une feuille ouverte, ni hors de son onglet.
+  function lireAppareils() {
+    return lire('telecommande', 'telecommande', 15_000, ({ appareils, freebox }) => {
+      appareilsTelecommande = Array.isArray(appareils) ? appareils : [];
+      freeboxTelecommande = freebox;
+      afficherAccueil();
+      if (actif === 'Appareils' && !feuilleAppareilOuverte()) rendreAppareils();
+    }, () => {
+      appareilsTelecommande = null;
+      afficherAccueil();
+      if (actif === 'Appareils' && !feuilleAppareilOuverte()) rendreAppareils();
     });
   }
 
   function afficherAppareils() {
-    if (historiqueOuvert() || document.querySelector('.telecommande-feuille[open]')) return;
-    const panneau = panneaux.get('Appareils');
-    if (!panneau.childElementCount) panneau.append(vide('Chargement des appareils…'));
-    return lire('telecommande', 'telecommande', 15_000, ({ appareils, freebox }) => {
-      if (historiqueOuvert() || document.querySelector('.telecommande-feuille[open]')) return;
-      const note = messageFreebox(freebox);
-      const cartes = appareils.map((a) => el('section', { classe: 'maison-appareil-telecommande' },
-        el('div', {}, el('h2', { texte: a.id === 'appletv' ? 'Apple TV' : 'Freebox Player' }),
-          el('p', { texte: etatTelecommande(a) })),
-        el('div', {}, a.id === 'appletv' && historiqueAutorise() ? boutonHistorique(a.id, 'Apple TV') : null,
-          boutonTelecommande(a.id, { surFermeture: reafficherTrait }))));
-      if (note || !cartes.length) cartes.push(vide(note || 'Aucun appareil configuré.'));
-      panneau.replaceChildren(...cartes);
-    }, () => panneau.replaceChildren(vide('Appareils indisponibles.')));
+    if (feuilleAppareilOuverte()) return;
+    return lireAppareils();
   }
 
   function rafraichirVue() {
     if (exemple) return;
-    if (actif === 'Lumières') {
+    if (actif === 'Accueil') {
+      void actualiserLampes();
+      void actualiserEnedis();
+      void lireActivite();
+      void lireAppareils();
+      void lireNombreCameras();
+    } else if (actif === 'Lumières') {
       void actualiserLampes();
       void actualiserHistorique();
       void actualiserEnergie();
@@ -811,6 +904,7 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
     }
     if (nom === 'Caméras') afficherCameras();
     if (nom === 'Activité' && exemple) void afficherActivite();
+    if (nom === 'Appareils' && !feuilleAppareilOuverte()) rendreAppareils();
     rafraichirVue();
   }
 

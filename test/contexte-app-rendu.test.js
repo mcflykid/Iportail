@@ -85,7 +85,7 @@ test('Calendrier et Maison reprennent leur vue depuis le portail et respectent l
   await fermer(calendrier);
 
   await ouvrir({ systeme: 'maison' }, false);
-  await onglet('Lumières');
+  await onglet('Accueil');
   await evaluer(`document.querySelector('${maison} [aria-selected="true"]').focus()`);
   await touche('End', 35);
   await onglet('Appareils');
@@ -113,7 +113,7 @@ test('Calendrier et Maison reprennent leur vue depuis le portail et respectent l
     await choisirOuvertureApps('fenetres');
   })()`);
   await ouvrir({ systeme: 'maison' });
-  await onglet('Lumières');
+  await onglet('Accueil');
   await evaluer(`document.querySelector('${maison} [aria-selected="true"]').focus()`);
   await touche('End', 35);
   await onglet('Appareils');
