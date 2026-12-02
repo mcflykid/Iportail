@@ -15,6 +15,7 @@ const ETATS = {
   rejetee: 'Anycubic a refusé la demande ou elle a expiré. Actualisez la liste.',
   occupee: 'Une autre opération est en cours. Réessayez dans quelques secondes.',
   incertaine: 'Résultat incertain. Actualisez la liste avant un nouvel essai.',
+  partielle: 'Une partie seulement a été prise en compte. La liste a été relue.',
   journal_indisponible: 'Journal des commandes indisponible : rien n’a été envoyé.',
 };
 const DATE = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
