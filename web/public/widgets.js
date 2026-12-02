@@ -1085,10 +1085,12 @@ function blocDocker(w, it) {
 
   function afficherMesures(c) {
     const mesures = [celluleCpu(c?.cpu, indisponible), celluleMetrique('RAM', c?.memoire == null ? indisponible : fmtMem(c.memoire), 12)];
-    if (reseau || quatreMesures) {
+    // Un conteneur sans réseau propre (Cloudflare en réseau hôte) n'affiche jamais RX ni TX, à aucun format (#568) ;
+    // un conteneur avec réseau garde ses quatre tuiles en petit format, en tiret tant que la mesure manque.
+    if (reseau) {
       const unite = enDebit ? 'o/s' : 'o';
       for (const [libelle, valeur] of [['↓ RX', enDebit ? c?.rx : c?.rxTotal], ['↑ TX', enDebit ? c?.tx : c?.txTotal]]) {
-        const mesure = reseau && Number.isFinite(valeur);
+        const mesure = Number.isFinite(valeur);
         if (mesure || quatreMesures) mesures.push(celluleMetrique(libelle, mesure ? formatMesure(valeur, unite) : indisponible, 12));
       }
     }
