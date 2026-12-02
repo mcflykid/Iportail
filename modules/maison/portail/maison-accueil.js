@@ -22,7 +22,7 @@ function attribut(noeud, nom, valeur) {
   else if (noeud.getAttribute(nom) !== valeur) noeud.setAttribute(nom, valeur);
 }
 
-export function creerAccueil({ ouvrir, choisirPiece, icone, scenes }) {
+export function creerAccueil({ ouvrir, choisirPiece, icone, scenes, tuiles }) {
   const capsules = new Map(resumeAccueil().map(({ vue }) => {
     const etat = el('small');
     const bouton = el('button', { type: 'button', classe: 'maison-capsule', 'data-vue': vue, onclick: () => ouvrir(vue) },
@@ -43,6 +43,7 @@ export function creerAccueil({ ouvrir, choisirPiece, icone, scenes }) {
   const blocScenes = bloc('Scènes', scenes);
 
   const noeud = el('div', { classe: 'maison-accueil' }, bandeau,
+    tuiles,
     el('div', { classe: 'maison-accueil-milieu' }, blocScenes, bloc('Pièces', grillePieces, videPieces)),
     el('div', { classe: 'maison-accueil-bas' },
       bloc('Énergie · 7 jours', el('div', { classe: 'maison-accueil-energie' }, graphique, joursGraphique), videEnergie),
