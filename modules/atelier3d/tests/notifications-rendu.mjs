@@ -1,6 +1,6 @@
 // Recette locale de la boîte de notifications Anycubic (#227). PLAYWRIGHT_MODULE pointe vers une installation Playwright,
 // MOTEUR=webkit pour Safari. Le portail réel sert l’interface ; les réponses de l’Atelier sont fictives et rien n’est envoyé
-// à Anycubic. Le module est monté seul, en attendant son raccord dans l’Historique.
+// à Anycubic. Le module est monté seul ; son raccord dans l’Historique est vérifié par historique-notifications-rendu.mjs.
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -54,12 +54,13 @@ try {
             '<link rel="stylesheet" href="/app/modules/atelier3d/atelier3d.css' + versionWeb + '">' +
             '<body class="session-ouverte' + (colorScheme === 'dark' ? ' sombre' : '') + '"><main id="pages" tabindex="-1">' +
             '</main><dialog id="fenetre" class="atelier3d-fenetre" aria-label="Historique">' +
-            '<div class="atelier3d-contenu"><p id="pastille">Historique</p><div id="boite"></div></div></dialog>',
+            '<div class="atelier3d-contenu"><p id="pastille">Notifications</p><div id="boite"></div></div></dialog>',
         }));
         await page.route(origine + '/admin/api/prive/atelier3d/**', async route => {
           const requete = route.request();
           const action = new URL(requete.url()).pathname.split('/atelier3d/')[1];
           if (requete.method() === 'GET' && action === 'notifications') {
+            assert.equal(new URL(requete.url()).search, '?page=1&imprimante=' + 'a'.repeat(32));
             lectures++;
             return route.fulfill({ json: { etat: 'disponible', source: 'slicer', page: 1, notifications: liste,
               non_lus: liste.filter(n => n.lu === false).length, suite: false } });
@@ -83,11 +84,11 @@ try {
         await page.evaluate(async ({ csrf, versionWeb }) => {
           const { setCsrf } = await import('/app/connexion.js' + versionWeb);
           setCsrf(csrf);
-          const { creerNotificationsAnycubic, libelleHistorique } =
+          const { creerNotificationsAnycubic, complementNonLus } =
             await import('/app/modules/atelier3d/notifications-anycubic.js' + versionWeb);
           window.commandes = true;
           const boite = creerNotificationsAnycubic(() => window.commandes,
-            n => { document.querySelector('#pastille').textContent = libelleHistorique(n); });
+            n => { document.querySelector('#pastille').textContent = 'Notifications' + complementNonLus(n); }, () => 'a'.repeat(32));
           window.boite = boite;
           document.querySelector('#boite').append(boite.element);
           document.querySelector('#fenetre').showModal();
@@ -98,7 +99,7 @@ try {
         const items = section.getByRole('list').getByRole('listitem');
         await items.first().waitFor();
         assert.equal(await items.count(), 3);
-        assert.equal(await page.locator('#pastille').textContent(), 'Historique, 2 notifications non lues');
+        assert.equal(await page.locator('#pastille').textContent(), 'Notifications, 2 non lues');
         // Texte Cloud rendu en texte : aucune balise injectée.
         assert.equal(await section.locator('img').count(), 0);
         await section.getByText('vase-<img src=x onerror=alert(1)>.gcode', { exact: true }).waitFor();
@@ -126,7 +127,7 @@ try {
         assert.equal(await marquer.isDisabled(), true);
         await caseCube.check();
         await marquer.click();
-        await page.locator('#pastille').filter({ hasText: 'Historique, 1 notification non lue' }).waitFor();
+        await page.locator('#pastille').filter({ hasText: 'Notifications, 1 non lue' }).waitFor();
         assert.deepEqual(ecritures.at(-1), ['notifications/lire', { cles: [cle(1)] }]);
 
         // Effacement : préparation, saisie exacte, puis envoi unique.
@@ -157,7 +158,7 @@ try {
         assert.equal(ecritures.filter(([a]) => a === 'notifications/effacer').length, 1);
         assert.equal(ecritures.filter(([a]) => a === 'notifications/effacer/preparer').length, 2);
         assert.equal(await items.count(), 2);
-        assert.equal(await page.locator('#pastille').textContent(), 'Historique');
+        assert.equal(await page.locator('#pastille').textContent(), 'Notifications');
 
         // Commandes coupées : consultation seule, aucune case ni action.
         await page.evaluate(() => { window.commandes = false; window.boite.actualiser(); });

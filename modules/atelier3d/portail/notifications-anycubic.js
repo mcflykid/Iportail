@@ -20,10 +20,9 @@ const ETATS = {
 };
 const DATE = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
 
-/** Libellé du bouton Historique : le texte visible reste en tête du nom accessible. */
-export function libelleHistorique(nonLus) {
-  return Number.isSafeInteger(nonLus) && nonLus > 0
-    ? 'Historique, ' + nonLus + (nonLus > 1 ? ' notifications non lues' : ' notification non lue') : 'Historique';
+/** Complément du nom accessible du bouton « Notifications » : le texte visible reste en tête. */
+export function complementNonLus(nonLus) {
+  return Number.isSafeInteger(nonLus) && nonLus > 0 ? ', ' + nonLus + (nonLus > 1 ? ' non lues' : ' non lue') : '';
 }
 
 /** Filtre local d’une page : « non lues » écarte aussi les entrées dont l’état de lecture est inconnu. */
@@ -37,7 +36,7 @@ function valide(page) {
       Object.hasOwn(RESULTATS, n.resultat) && typeof n.nom === 'string' && typeof n.imprimante === 'string');
 }
 
-export function creerNotificationsAnycubic(autorise, signalerNonLus) {
+export function creerNotificationsAnycubic(autorise, signalerNonLus, lireImprimante) {
   const titre = el('h3', { id: 'atelier3d-notifications-titre', texte: 'Notifications Anycubic' });
   const statut = el('p', { role: 'status' });
   const toutes = el('button', { type: 'button', texte: 'Toutes', 'aria-pressed': 'true' });
@@ -126,9 +125,14 @@ export function creerNotificationsAnycubic(autorise, signalerNonLus) {
 
   async function lire(numero = page) {
     const tour = ++generation;
+    const imprimante = lireImprimante();
+    if (!imprimante) {
+      statut.textContent = 'Choisissez une imprimante pour lire les notifications du compte.';
+      return disponibilite();
+    }
     statut.textContent = 'Lecture des notifications Anycubic…';
-    const r = await api(CHEMIN + '?' + new URLSearchParams({ page: String(numero) }));
-    if (tour !== generation) return;
+    const r = await api(CHEMIN + '?' + new URLSearchParams({ page: String(numero), imprimante }));
+    if (tour !== generation || lireImprimante() !== imprimante) return;
     if (!r.ok || !valide(r.donnees)) {
       statut.textContent = r.donnees?.etat === 'echange_limite' ? 'Anycubic limite les échanges. Réessayez dans une minute.'
         : 'Notifications Anycubic indisponibles. Réessayez plus tard.';
