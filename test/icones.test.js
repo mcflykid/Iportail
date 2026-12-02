@@ -155,7 +155,7 @@ test('les apps du registre ont leurs quatre PNG et résolvent le thème sans mod
   const ids = 'plex kavita seerr qbittorrent homeassistant tautulli prowlarr sonarr radarr profilarr agregarr posterizarr synology freebox hp netgear dockhand'.split(' ');
   assert.ok(ids.every(id => Object.hasOwn(ICONES_APPS, id)), 'les anciens choix restent disponibles');
   const idsRegistre = Object.keys(ICONES_APPS);
-  const natives = ['appletv', 'appstore', 'atelier3d', 'playstation', 'serveur', 'xbox', 'meteo', 'horloge', 'guide'];   // voir test/icones-natives.test.js
+  const natives = ['appletv', 'appstore', 'atelier3d', 'playstation', 'serveur', 'xbox', 'meteo', 'horloge', 'guide', 'notifications'];   // voir test/icones-natives.test.js
   const actifs = readdirSync(new URL('apps/', dossier)).filter((nom) => nom.endsWith('.png'));
   assert.equal(actifs.length, new Set([...idsRegistre, ...natives]).size * 4);
   verifierVariantes('apps', idsRegistre);

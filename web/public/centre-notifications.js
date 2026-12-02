@@ -3,6 +3,7 @@ import { el, iconeMono } from './dom.js';
 import { api } from './connexion.js';
 import { ICONES_APPS, imageIconeApp } from './icones-apps.js';
 import { formaterDateNotification } from './notifications-filtre.js';
+import { ALIAS_APPS, appLiee, destination, sourceEffective } from './notifications-apps.js';
 
 const ROUTE = 'prive/notifications/centre';
 const formatLocal = (date, options) =>
@@ -10,32 +11,13 @@ const formatLocal = (date, options) =>
 // Date courte de l’écran verrouillé : « mer. 25 nov. », comme sur iPadOS.
 const GRAVITES = { info: 'Info', avertissement: 'Avertissement', critique: 'Critique' };
 
-const APP_PAR_SOURCE = {
-  serveur: 'nexus', conteneurs: 'dockhand', reseau: 'gluetun', stockage: 'synology',
-  maintenance: 'nexus', bilans: 'nexus', sauvegardes: 'fichiers', securite: 'reglages', echeances: 'reglages',
-};
-const APP_PAR_TYPE = {
-  montages: 'synology', freebox: 'freebox', imprimante: 'hp', camera: 'maison',
-  'service-imprimante': 'hp', 'sauvegarde-synology': 'synology', 'sauvegarde-homeassistant': 'homeassistant',
-};
-const ALIAS_APPS = { nexus: 'admin' };
 const GLYPHES = {
   serveur: 'activite', conteneurs: 'liste', reseau: 'vpn', stockage: 'disques',
   sauvegardes: 'disques', appareils: 'appareil', bilans: 'activite', securite: 'vpn', echeances: 'vpn',
 };
 
-function sourceEffective(entree) {
-  return entree.source === 'services' || entree.source === 'appareils' ? entree.type : entree.source;
-}
-
 function nomSource(entree) {
   return sourceEffective(entree) === entree.source ? entree.nomSource : entree.titre;
-}
-
-// La destination reste disponible si la pastille a été désactivée dans Réglages.
-function appLiee(entree) {
-  return entree.app || APP_PAR_TYPE[entree.type] ||
-    (entree.source === 'services' ? entree.type.slice('service-'.length) : APP_PAR_SOURCE[entree.source]);
 }
 
 export function regrouperEntrees(entrees, maintenant = Date.now()) {
@@ -82,21 +64,6 @@ function texteCarte(entree, montrerSource = true) {
   return el('span', { classe: 'notification-gauche' },
     montrerSource ? el('span', { classe: 'notification-source', texte: nomSource(entree) }) : null,
     el('strong', { texte: entree.titre }), el('span', { classe: 'notification-texte', texte: entree.texte }));
-}
-
-// On utilise exclusivement les destinations que le portail a déjà rendues pour cette session.
-function destination(entree) {
-  const app = appLiee(entree);
-  if (app) {
-    for (const id of [app, ALIAS_APPS[app]].filter(Boolean)) {
-      const cle = CSS.escape(id);
-      const cible = document.querySelector(`[data-dock="${cle}"], .app[data-type="app"][data-id="${cle}"],
-        [data-biblio-app="${cle}"], [data-biblio-app="systeme:${cle}"], .app[data-systeme="${cle}"]`);
-      if (cible) return cible;
-    }
-  }
-  // Jamais le cadenas : le « cliquer » ouvrait le mode modification de l'écran d'accueil (bug signalé le 25 novembre 2026).
-  return document.querySelector('[data-dock="reglages"], .app[data-systeme="reglages"]');
 }
 
 function suivreBalayage(carte, basculer) {
