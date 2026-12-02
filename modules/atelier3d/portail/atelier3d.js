@@ -376,6 +376,9 @@ function carteBobine({ numero, mesures }, ouvrirFiche, chargee = false) {
 export function ouvrirApp({ source, autorise }) {
   if (!autorise()) return null;
   if (restaurerFenetre('atelier3d')) return document.querySelector('.atelier3d-fenetre');
+  // Déjà ouverte : une seconde instance doublerait l’aperçu de la file et ses lectures (#574).
+  const ouverte = document.querySelector('dialog.atelier3d-fenetre[open]');
+  if (ouverte) return ouverte;
   const dialogue = el('dialog', { classe: 'atelier3d-fenetre', 'aria-labelledby': 'atelier3d-titre' });
   const actualiser = el('button', { type: 'button', texte: 'Actualiser' });
   const actualiserSuivi = actionBarre('Actualiser', 'actualiser');
@@ -1636,6 +1639,7 @@ export function ouvrirApp({ source, autorise }) {
         !['disponible', 'detail_indisponible'].includes(resultat.etat),
         resultat.chronologie_impression, resultat.apercu_impression, resultat.alertes_thermiques);
       actualiserCommandes(resultat);
+      apercuFile.retablir();
       if (!suivi.hidden) void apercuFile.actualiser(resultat.imprimante);
       afficherReglages(resultat);
       parc.afficher(resultat);
