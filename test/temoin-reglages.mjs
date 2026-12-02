@@ -58,5 +58,9 @@ export async function temoinReglages() {
     if (app.admin.listening) await new Promise((resolve) => app.admin.close(resolve));
     await rm(dossier, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
-  return { evaluer, attendre, ouvrir, fermer, erreurs: navigateur.erreurs };
+  // Appui clavier réel (Chromium), par exemple touche('ArrowDown', 40).
+  async function touche(key, code) {
+    for (const type of ['keyDown', 'keyUp']) await appeler('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode: code });
+  }
+  return { evaluer, attendre, ouvrir, fermer, touche, erreurs: navigateur.erreurs };
 }
