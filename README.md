@@ -34,7 +34,7 @@ Avec Node.js 22.13 ou ultérieur, lancez la commande suivante depuis la racine d
 npm run dev
 ```
 
-Ouvrez l’adresse de l’accueil affichée dans le terminal. Pour essayer l’administration, ouvrez aussi l’adresse d’administration indiquée et suivez [la création du compte](docs/installation.md#créer-le-compte). Les données d’exécution sont écrites dans `data/runtime/` ou dans le dossier indiqué par `DATA_DIR`.
+Ouvrez l’adresse de l’accueil affichée dans le terminal. Pour essayer l’administration, ouvrez aussi l’adresse d’administration indiquée. Au premier démarrage, l’assistant demande le code temporaire du fichier `data/runtime/code-installation`. Si vous avez défini `DATA_DIR`, lisez le fichier `code-installation` dans ce dossier. Suivez ensuite les étapes pour [saisir le code et activer la double authentification](docs/installation.md#saisir-le-code-et-activer-la-double-authentification).
 
 ## Installer avec Docker Compose
 

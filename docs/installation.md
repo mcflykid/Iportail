@@ -25,12 +25,18 @@ Pour le profil HTTPS, utilisez `docker compose -f compose.https.yaml exec portai
 
 ### Créer le compte
 
-1. Récupérez le code d’installation depuis le terminal de l’ordinateur qui fait tourner le conteneur. Suivez l’indication figurant sur l’écran d’installation. Sur les versions qui déposent un fichier protégé dans le volume, la commande est `docker compose exec portail cat /donnees/code-installation`. Sur les versions antérieures, retrouvez-le dans `docker compose logs portail`.
-2. Recopiez le code temporaire, choisissez un nom d’utilisateur et un mot de passe de 12 caractères ou plus.
-3. Ajoutez la clé fournie par l’assistant à votre application d’authentification, puis saisissez le code à six chiffres. Conservez les codes de secours en lieu sûr. Chaque code de secours est utilisable une fois.
-4. Retournez à l’accueil, ouvrez Réglages, choisissez la carte Visiteur et connectez-vous. Configurez les intégrations nécessaires dans Réglages. Le portail fonctionne sur une machine dépourvue de NAS, de domotique et de lecteurs multimédias.
+Récupérez le code temporaire sur l’ordinateur qui fait tourner Iportail. Suivez l’indication de l’écran d’installation.
 
-Si l’installation ne s’ouvre pas, vérifiez l’URL, le port et la liste `HOTES_ADMIN`. Si le code a expiré, relisez le code après un nouvel essai. Après fermeture de l’assistant avant la confirmation du second facteur, `docker compose restart portail` renouvelle le code. Évitez les captures de l’assistant pendant l’affichage de la clé et des codes de secours.
+- Avec `npm run dev`, lisez le fichier `data/runtime/code-installation` ou le fichier `code-installation` dans le dossier défini par `DATA_DIR`.
+- Avec Docker Compose, lisez le fichier protégé dans le volume avec `docker compose exec portail cat /donnees/code-installation`. Sur les versions antérieures qui consignent le code au démarrage, utilisez `docker compose logs portail`.
+
+#### Saisir le code et activer la double authentification
+
+1. Recopiez le code temporaire, choisissez un nom d’utilisateur et un mot de passe de 12 caractères ou plus.
+2. Ajoutez la clé fournie par l’assistant à votre application d’authentification, puis saisissez le code à six chiffres. Conservez les codes de secours en lieu sûr. Chaque code de secours est utilisable une fois.
+3. Retournez à l’accueil, ouvrez Réglages, choisissez la carte Visiteur et connectez-vous. Configurez les intégrations nécessaires dans Réglages. Le portail fonctionne sur une machine dépourvue de NAS, de domotique et de lecteurs multimédias.
+
+Si l’installation ne s’ouvre pas, vérifiez l’URL, le port et la liste `HOTES_ADMIN`. Si le code a expiré ou si vous avez fermé l’assistant avant la confirmation du second facteur, relancez `npm run dev` ou redémarrez le conteneur avec `docker compose restart portail` pour renouveler le code. Évitez les captures de l’assistant pendant l’affichage de la clé et des codes de secours.
 
 ### Conserver les données
 
