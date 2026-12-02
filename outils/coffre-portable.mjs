@@ -56,11 +56,11 @@ try {
       const compteHistorique = Boolean(lstatSync(cheminsDonnees(dossier).auth, { throwIfNoEntry: false }));
       const outil = creerPortabiliteCoffre(coffre, env, { dossier, compteHistorique });
       if (action === 'exporter') {
-        const { archive, nombre } = await outil.exporter(phrase, { inclureCompte: true });
+        const { archive, nombre, omissionsConnecteurs } = await outil.exporter(phrase, { inclureCompte: true });
         const fd = await open(fichier, 'wx', 0o600);
         try { await fd.writeFile(archive); await fd.sync(); }
         finally { await fd.close(); }
-        console.log(JSON.stringify({ nombre }));
+        console.log(JSON.stringify({ nombre, ...(omissionsConnecteurs && { omissionsConnecteurs }) }));
       } else {
         const archive = await lireArchive();
         const plan = action === 'apercu' ? await outil.apercu(archive, phrase) : await outil.importer(archive, phrase, empreinte);

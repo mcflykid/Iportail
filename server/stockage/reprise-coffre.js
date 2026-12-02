@@ -38,6 +38,21 @@ export function lireSourcePrivee(dossier, fichier, limite) {
   return lireSource(dossier, fichier, limite)?.contenu;
 }
 
+export function preparerSourcePrivee(dossier, fichier, limite) {
+  const initial = lireSource(dossier, fichier, limite);
+  if (!initial) return null;
+  return {
+    contenu: initial.contenu,
+    verifier() {
+      const courant = lireSource(dossier, fichier, limite);
+      if (!courant || !memeFichier(initial.info, courant.info) ||
+          empreinte(courant.contenu) !== empreinte(initial.contenu)) throw new Error('Source privée modifiée.');
+      courant.contenu.fill(0);
+      if (!memeFichier(initial.info, lstatSync(fichier, { bigint: true }))) throw new Error('Source privée modifiée.');
+    },
+  };
+}
+
 export function synchroniserDossier(fichier) {
   const fd = openSync(dirname(fichier), constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
   try { fsyncSync(fd); } finally { closeSync(fd); }
@@ -45,9 +60,9 @@ export function synchroniserDossier(fichier) {
 
 // Pendant cette opération l'appelant détient le verrou exclusif du volume.
 export function reprendreFichierDansCoffre({ dossier, fichier, fichierCoffre, ouvrirCoffre, nom, limite, valider }) {
-  const initial = lireSource(dossier, fichier, limite);
+  const initial = preparerSourcePrivee(dossier, fichier, limite);
   if (!initial) return false;
-  const { contenu, info } = initial;
+  const { contenu } = initial;
   try {
     if (!valider(contenu)) throw new Error('Source privée invalide.');
     const valeur = contenu.toString('base64');
@@ -60,12 +75,7 @@ export function reprendreFichierDansCoffre({ dossier, fichier, fichierCoffre, ou
       throw new Error('Empreinte du coffre différente.');
     }
     synchroniserDossier(fichierCoffre);
-    const courant = lireSource(dossier, fichier, limite);
-    if (!courant || !memeFichier(info, courant.info) || empreinte(courant.contenu) !== empreinte(contenu)) {
-      throw new Error('Source privée modifiée.');
-    }
-    courant.contenu.fill(0);
-    if (!memeFichier(info, lstatSync(fichier, { bigint: true }))) throw new Error('Source privée modifiée.');
+    initial.verifier();
     unlinkSync(fichier);
     synchroniserDossier(fichier);
     return true;

@@ -5,6 +5,7 @@ import { ACCES } from './acces.js';
 import { SERVICES_PRIVES } from '../disposition.js';
 import { creerMoteur, definitions, validerAdresse } from '../catalogue/index.js';
 import { SERVICES_RETIRES, cleCoffreBoutique } from '../catalogue/services-retires.js';
+import { CLE_CONNECTEURS, lireConnecteurs, reprendreConnecteurs } from './coffre-connecteurs.js';
 import { demoServiceRiche } from './sources/services-riches.js';
 import { DEMO_CONTENEURS } from './sources/index.js';
 import { DEMO_FREEBOX } from './sources/freebox.js';
@@ -98,9 +99,24 @@ function apercuRiche(id) {
   return {};
 }
 
-export function creerBoutique({ dossier, coffre, acces, privees, journal = () => {}, iconeLocale = () => generique, transport }) {
+export function creerBoutique({ dossier, coffre, acces, privees, journal = () => {}, iconeLocale = () => generique, transport, reprendre = true }) {
   const options = transport ?? {};
+  if (reprendre && coffre?.relireReglage) {
+    try { reprendreConnecteurs(dossier, coffre); }
+    catch { journal('[coffre] Reprise des définitions de connecteurs interrompue. Vérifiez le volume et le coffre.'); }
+  }
+  let versionDefinitions;
+  let definitionsLocales = new Map();
+  function lireDefinitions() {
+    const valeur = coffre?.lire(CLE_CONNECTEURS);
+    if (valeur !== versionDefinitions) {
+      definitionsLocales = lireConnecteurs(valeur);
+      versionDefinitions = valeur;
+    }
+    return definitionsLocales;
+  }
   const moteur = creerMoteur({ dossierDefinitions: cheminsDonnees(dossier).catalogueSources, definitions, journal,
+    lireDefinitions,
     ...(options.lireJson ? { lireJson: options.lireJson } : {}) });
   const catalogue = moteur.catalogue;
   const natifs = new Set(definitions.map((d) => d.id));

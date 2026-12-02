@@ -1,4 +1,5 @@
 import { choixRythmeWidgets } from '/app/rafraichissement.js';
+import { LIMITE_ARCHIVE_COFFRE } from '/app/coffre-limites.js';
 import { estCompact } from '/app/seuils.js';
 import { journalConnexions } from './journal-connexions.js';
 import { PALIERS_ZOOM, appliquerZoomEcran, controleTailleTexte, libelleTailleTexte, memoriserAccessibilite, optionAccessibilite, zoomEcran } from '/app/accessibilite.js';
@@ -1378,8 +1379,9 @@ export function creerFenetre(ctx) {
           return;
         }
         const choisi = fichier.files[0];
-        if (action !== 'exporter' && (!choisi || choisi.size > 16_777_472)) {
-          bilan.textContent = 'Choisissez un fichier de coffre de moins de 17 Mo.';
+        if (action !== 'exporter' && (!choisi || choisi.size > LIMITE_ARCHIVE_COFFRE)) {
+          const taille = new Intl.NumberFormat('fr', { maximumFractionDigits: 1 }).format(LIMITE_ARCHIVE_COFFRE / 1e6);
+          bilan.textContent = `Choisissez un fichier de coffre de moins de ${taille} Mo.`;
           fichier.focus();
           return;
         }
@@ -1403,7 +1405,9 @@ export function creerFenetre(ctx) {
             const lien = el('a', { href: adresse, download: 'iportail-coffre-' + new Date().toISOString().slice(0, 10) + '.ipcoffre' });
             document.body.append(lien); lien.click(); lien.remove();
             setTimeout(() => URL.revokeObjectURL(adresse), 10_000);
-            bilan.textContent = nombreValeurs(r.donnees.nombre) + ' dans le fichier. Conservez la phrase de passe séparément.';
+            const omissions = r.donnees.omissionsConnecteurs;
+            const livres = nombreValeurs(r.donnees.nombre) + ' dans le fichier. Conservez la phrase de passe séparément.';
+            bilan.textContent = omissions ? livres + ` Connecteurs laissés sur cette installation : ${omissions.definitions} définition(s), ${omissions.acces} accès.` : livres;
           } else if (action === 'apercu') {
             const { ajouts, identiques, conflits, conserves } = r.donnees;
             if (!conflits.length) selection = r.donnees;

@@ -56,6 +56,7 @@ from entretien import CarnetEntretien, CarnetModifie, cumuls_entretien, fibre_ch
 from etat_impression import PHASES_ACTIVES, TERMINAUX
 from envoi_fichier_cloud import MAX_OCTETS, deposer, envoyer_octets, fichier_prive, nom_gcode, recevoir
 from fiches_filament import FABRICANT, ID as ID_FICHE_FILAMENT, TAILLE_REQUETE, FichesFilament
+from atelier.coffre_filaments import ouvrir_canal_filaments
 from fichiers_cloud import BibliothequeCloud, CatalogueCloud, entier, parametres_page
 from fichiers_imprimante import (SOURCES as SOURCES_IMPRIMANTE, TAILLE_RAPPORT_APERCU, CatalogueImprimante,
                                 RapportsFichiers, decoder_apercu, format_lancement_stockage, ordre_fichier, segment_admis)
@@ -1846,11 +1847,23 @@ async def application():
     session = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10),
                                     skip_auto_headers={"User-Agent"})
     dossier_prive = donnees("private")
-    fiches = FichesFilament(dossier_prive)
+    coffre_fiches = ouvrir_canal_filaments()
+    fiches = FichesFilament(dossier_prive, coffre=coffre_fiches)
     suivi = Suivi(session, ArchivesThermiques(dossier_prive), fiches, FileAttente(dossier_prive), coffre_compte=coffre_compte)
     originaux = ArchiveOriginaux(dossier_prive)
     carnet = CarnetEntretien(dossier_prive)
     app = web.Application(client_max_size=TAILLE_REQUETE)
+    if coffre_fiches is not None:
+        # Le lecteur garde les autres fonctions disponibles si la reprise des fiches est interrompue.
+        try:
+            await asyncio.to_thread(fiches.lire)
+        except (OSError, ValueError):
+            pass
+
+        async def fermer_coffre_fiches(_app):
+            coffre_fiches.fermer()
+
+        app.on_cleanup.append(fermer_coffre_fiches)
     commandes_actives = os.environ.get("ATELIER3D_COMMANDES") == "1"
     journal = JournalCommandes(dossier_prive)
     camera = suivi.camera = CameraAgora(journal)
