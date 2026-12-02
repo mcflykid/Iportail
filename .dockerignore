@@ -24,6 +24,12 @@ modules/*/docs/
 !outils/corriger-go2rtc-rtsp.mjs
 !outils/importer-flux-go2rtc.mjs
 !outils/atelier3d-certificats.mjs
+!outils/diagnostic-installation.mjs
+!outils/migrer-volume.mjs
+!outils/sauvegarde-volume.mjs
+!outils/coffre-portable.mjs
+!outils/preparer-rangement.mjs
+!outils/verifier-journal.mjs
 !outils/verifier-image.mjs
 !outils/installer-apk-image.sh
 !outils/selectionner-modules-image.sh
