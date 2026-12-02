@@ -22,7 +22,7 @@ test('les choix historiques restent enregistrés et les interrupteurs généraux
   assert.equal(choixNotification(ancien, 'raid', salons, { gravite: 'critique' }).alias, 'personnel');
   ancien.alertesPortail.centre = false;
   assert.deepEqual(choixNotification(ancien, 'raid', salons, { gravite: 'critique' }),
-    { active: true, centre: false, banniere: true, pastille: false, alias: 'personnel' });
+    { active: true, centre: false, banniere: true, pastille: false, alias: 'personnel', silence: false });
   ancien.alertesPortail.discord = false;
   assert.equal(choixNotification(ancien, 'raid', salons, { gravite: 'critique' }).alias, null);
   assert.equal(ancien.supervision.raid.alias, 'personnel');

@@ -18,7 +18,8 @@ export function groupe(titre, lignes, pied, { panneau = false } = {}) {
 // le focus est alors rendu à la même option de la liste reconstruite (même nom de groupe, même rang).
 function clavierChoix(liste, options) {
   const active = options.findIndex((o) => o.getAttribute('aria-checked') === 'true');
-  options.forEach((o, i) => o.setAttribute('tabindex', i === Math.max(active, 0) ? '0' : '-1'));
+  // Les lignes sont des <button>, déjà focalisables : l’option active garde son ordre naturel, les autres sortent de la tabulation.
+  options.forEach((o, i) => { if (i === Math.max(active, 0)) o.removeAttribute('tabindex'); else o.setAttribute('tabindex', '-1'); });
   liste.addEventListener('keydown', (e) => {
     const i = options.indexOf(e.target.closest?.('[role="radio"]'));
     if (i < 0 || e.altKey || e.ctrlKey || e.metaKey) return;
