@@ -314,8 +314,9 @@ export function creerPortabiliteCoffre(coffre, env, { dossier, compteHistorique 
   return {
     async exporter(phrase, { inclureCompte = false } = {}) {
       const fournis = Object.keys(env).map(nom => nom.replace(/_FILE$/, '')).filter(nom => secretServeurActif(nom, env));
-      const replis = VARIABLES_SALONS_DISCORD.filter(nom => nomRepliSalon(nom) && coffre.existe(nomRepliSalon(nom)));
-      const noms = [...new Set([...coffre.noms(), ...fournis, ...replis])].sort().filter(nom => transportable(nom) && coffre.nomValide(nom) &&
+      const stockes = coffre.noms();
+      const replis = VARIABLES_SALONS_DISCORD.filter(nom => stockes.includes(nomRepliSalon(nom)));
+      const noms = [...new Set([...stockes, ...fournis, ...replis])].sort().filter(nom => transportable(nom) && coffre.nomValide(nom) &&
         (nom !== CLE_COMPTE_ADMIN || inclureCompte) && !REGLAGES_PRIVES_COFFRE[nom]?.estDefaut?.(coffre.lire(nom)));
       const valeurs = Object.fromEntries(noms.map(nom => [nom, lire(nom)]));
       if (noms.some(nom => valeurs[nom] === '')) throw erreur('Un secret fourni par le serveur est indisponible. Vérifiez sa configuration avant l’export.');
