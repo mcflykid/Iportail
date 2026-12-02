@@ -256,9 +256,12 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
   // --- Échanges avec le serveur (écritures en série, relecture ensuite) --------------------------------------------
   // Session expirée (401) : fermeture et signal au portail. Portail verrouillé (423) : fermeture silencieuse.
   // La fermeture arrête le minuteur et les écouteurs (événement « close »).
+  // `termine` est posé tout de suite : l’événement « close » d’un dialogue arrive plus tard, après le départ du lot suivant.
+  let termine = false;
   function terminer(statut) {
     const suite = suiteReponse(statut);
     if (!suite) return false;
+    termine = true;
     if (dialogue.open) dialogue.close();
     if (suite === 'session-expiree') dispatchEvent(new Event('session-expiree'));
     return true;
@@ -283,13 +286,14 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
   }
   function ecrire(chemin, options, message) {
     ecriture = ecriture.then(async () => {
-      // Fenêtre fermée (verrou, session expirée, fermeture) : les écritures en attente ne partent plus.
-      if (!dialogue.isConnected || !accessible()) return;
+      // Après un 401 ou un 423, les écritures en attente ne partent plus. Une fermeture ordinaire (Échap, ×, « Ouvrir… »)
+      // les laisse partir : l’interface les a déjà appliquées.
+      if (termine || !accessible()) return;
       const rep = await api(ROUTE + chemin, options);
       if (terminer(rep.statut)) return;
       if (!rep.ok) annoncer('L’action n’a pas pu être enregistrée.');
       else if (message) annoncer(message);
-      await charger();
+      if (dialogue.isConnected) await charger();   // fenêtre fermée : l’écriture part, la relecture n’a plus lieu d’être
     });
     return ecriture;
   }
