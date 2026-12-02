@@ -45,6 +45,16 @@ try {
             if (sansCanal) window.BroadcastChannel = undefined;
           }, { hote: origine, sansCanal: width === 390 && colorScheme === 'dark' });
           await contexte.addCookies([{ name: app.auth.nomCookie, value: jeton, url: origine, httpOnly: true }]);
+          const avecEditeur = width === 1440;
+          const viaPages = colorScheme === 'dark';
+          if (avecEditeur && viaPages) {
+            // Le volume est partagé par les scénarios : chaque conflit repart des mêmes valeurs.
+            const { csrf } = await contexte.request.get(origine + ETAT).then(r => r.json());
+            const data = await contexte.request.get(origine + DISPOSITION).then(r => r.json());
+            data.reglages.apparence = 'automatique';
+            const rep = await contexte.request.put(origine + DISPOSITION, { data, headers: { Origin: origine, 'X-CSRF': csrf } });
+            assert.equal(rep.status(), 200);
+          }
           await contexte.route(origine + '/admin/api/prive/securite/nouveautes', r => r.fulfill({ json: { lignes: [] } }));
           await contexte.route(origine + NON_LUES, async r => {
             const reponse = await r.fetch();
@@ -66,8 +76,6 @@ try {
           assert.equal(initial.verrouillee, false);
           const entetes = { Origin: origine, 'X-CSRF': initial.csrf };
 
-          const avecEditeur = width === 1440;
-          const viaPages = colorScheme === 'dark';
           const pagesAccueil = onglet => onglet.locator('#pages > .page[data-page-id]')
             .evaluateAll(pages => pages.map(p => p.dataset.pageId));
           const pagesServeur = async () => (await contexte.request.get(origine + DISPOSITION).then(r => r.json())).pages.map(p => p.id);
