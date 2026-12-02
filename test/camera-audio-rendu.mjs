@@ -5,8 +5,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { verifierDansChromium } from './chromium-94.mjs';
-
-if (!process.env.CHROMIUM_BIN) process.exit(0);
+import { exigerNavigateur } from '../outils/navigateur.mjs';
+// Sans navigateur, la recette échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77).
+const { chromium: CHROMIUM } = await exigerNavigateur('Caméra audio', { chromium: true });
 
 const dossier = await mkdtemp(join(tmpdir(), 'iportail-camera-audio-'));
 try {
@@ -69,7 +70,7 @@ try {
       document.querySelector('output').textContent = 'OK';
     } catch (e) { document.querySelector('output').textContent = e.message; }
     </script>`);
-  assert.equal(await verifierDansChromium(process.env.CHROMIUM_BIN, join(dossier, 'profil'),
+  assert.equal(await verifierDansChromium(CHROMIUM, join(dossier, 'profil'),
     pathToFileURL(page).href, "document.querySelector('output')?.textContent"), 'OK');
   console.log('Chromium · Caméra : commandes à droite, niveau mémorisé, image fixe et volume système.');
 } finally { await rm(dossier, { recursive: true, force: true }); }

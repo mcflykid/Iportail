@@ -7,11 +7,11 @@ import { empreinteDossiers } from '../server/statique.js';
 import { creerApplication } from './serveur-fixture.mjs';
 import { viaMemoire } from './maison-http-memoire.mjs';
 import { acces, simuler } from './appletv-simulation.js';
+import { exigerNavigateur, argumentsChromium } from '../outils/navigateur.mjs';
+// Sans navigateur, la recette échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77).
+const { playwright: PLAYWRIGHT } = await exigerNavigateur('Apple TV', { playwright: true });
 
-// Recette manuelle : ignorée par `npm test` (il faut un navigateur Chromium).
-if (!process.env.CHROMIUM_BIN && !process.env.PLAYWRIGHT_MODULE) process.exit(0);
-
-const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const { chromium } = PLAYWRIGHT;
 const dossier = await mkdtemp(join(tmpdir(), 'nexus135-rendu-'));
 const captures = process.argv[2];
 const version = empreinteDossiers(['web/public', 'web/admin']);
@@ -38,7 +38,7 @@ try {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...compte, code }),
   })).statut, 200);
   if (captures) await mkdir(captures, { recursive: true });
-  navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN, args: ['--single-process', '--disable-breakpad', '--disable-gpu'] });
+  navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN, args: [...argumentsChromium(), '--disable-breakpad', '--disable-gpu'] });
   // Un seul contexte pour Chromium en mode processus unique, qui contourne ici l’absence d’écoute locale.
   const contexte = await navigateur.newContext({ hasTouch: true, reducedMotion: 'reduce' });
   const page = await contexte.newPage();
@@ -69,12 +69,11 @@ try {
   await page.evaluate(async ({ compte, version }) => {
     const { api, setCsrf } = await import('/app/connexion.js?v=' + version);
     const { carteAppareilMultimedia } = await import('/app/widgets-appareils.js?v=' + version);
-    const { jsonGet } = await import('/app/dom.js?v=' + version);
     const session = await api('connexion', { method: 'POST', corps: compte });
     if (!session.ok) throw new Error('Connexion d’essai refusée');
     setCsrf(session.donnees.csrf);
     document.body.classList.add('session-ouverte');
-    const carte = carteAppareilMultimedia('Apple TV', 'appletv', { w: 4, h: 2 }, null, () => jsonGet('/admin/api/prive/service/appletv'));
+    const carte = carteAppareilMultimedia('Apple TV', 'appletv', { w: 4, h: 2 }, null, '/admin/api/prive/service/appletv');
     carte.style.width = '230px';
     document.getElementById('ecran').append(carte);
   }, { compte, version });

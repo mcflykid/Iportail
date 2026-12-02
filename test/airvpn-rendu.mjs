@@ -3,10 +3,11 @@ import { copyFile, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { creerApplication } from './serveur-fixture.mjs';
+import { exigerNavigateur } from '../outils/navigateur.mjs';
+// Sans navigateur, la recette échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77).
+const { playwright: PLAYWRIGHT } = await exigerNavigateur('AirVPN', { playwright: true });
 
-const cheminPlaywright = process.env.PLAYWRIGHT_MODULE;
-if (!cheminPlaywright) throw new Error('PLAYWRIGHT_MODULE doit pointer vers une installation Playwright.');
-const { chromium, webkit } = await import(cheminPlaywright);
+const { chromium, webkit } = PLAYWRIGHT;
 const dossier = await mkdtemp(join(tmpdir(), 'iportail-airvpn-rendu-'));
 let app, navigateur;
 const prive = '/admin/api/prive/airvpn/';

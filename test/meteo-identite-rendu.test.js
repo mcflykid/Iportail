@@ -7,9 +7,10 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setTimeout as pause } from 'node:timers/promises';
 import { creerApplication } from './serveur-fixture.mjs';
-import { ouvrirChromium, trouverChromium } from '../outils/banc/chromium.mjs';
+import { ouvrirChromium } from '../outils/banc/chromium.mjs';
+import { chromiumPourTests } from '../outils/navigateur.mjs';
 
-const chromium = await trouverChromium();
+const chromium = await chromiumPourTests();
 // Journée fictive la plus chargée : 24 heures, 7 jours, tous les détails et deux vigilances.
 const METEO = { ville: 'Villefictive', temperature: 14, code: 2, jour: true, min: 9, max: 17, ressenti: 12,
   heures: Array.from({ length: 24 }, (_, i) => ({ h: (10 + i) % 24, code: [2, 3, 61, 1][i % 4], temperature: 14 - (i % 6), pluie: i % 5 ? 0 : 30 })),
@@ -36,6 +37,20 @@ test('Météo montre toutes les heures d’un coup et tient sur un écran en tab
     const origine = `http://127.0.0.1:${app.publique.address().port}`;
     navigateur = await ouvrirChromium(chromium, join(dossier, 'chromium'), origine);
     const { appeler, evaluer } = navigateur;
+    // Attente de stabilité plutôt qu’une pause fixe : sous charge (suite en parallèle), l’ouverture animée et les polices
+    // pouvaient dépasser 120 ms et fausser la mesure. Les animations en boucle sont ignorées ; l’attente est bornée.
+    const stabiliser = () => evaluer(`(async () => {
+      const d = document.querySelector('#meteo-detail');
+      const finies = Promise.all([document.fonts.ready, ...(d?.getAnimations({ subtree: true }) ?? [])
+        .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))]);
+      await Promise.race([finies, new Promise((r) => setTimeout(r, 5000))]);
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      return true;
+    })()`);
+    // La fenêtre est retirée du document après son animation de fermeture : on attend ce retrait (borné à 3 s).
+    const attendreFermeture = async () => {
+      for (let i = 0; i < 100 && (await evaluer('Boolean(document.querySelector("#meteo-detail"))')); i++) await pause(30);
+    };
     await appeler('Page.navigate', { url: origine + '/temoin-meteo' });
     for (let i = 0; i < 100 && !(await evaluer('document.readyState === "complete"')); i++) await pause(30);
     for (const [width, height] of [[820, 1180], [1180, 820], [1440, 900], [390, 844]]) for (const theme of ['clair', 'sombre']) {
@@ -43,7 +58,7 @@ test('Météo montre toutes les heures d’un coup et tient sur un écran en tab
       await evaluer(`document.body.classList.toggle('sombre', ${theme === 'sombre'})`);
       await evaluer(`(async () => { const { ouvrirApp } = await import('/app/modules/meteo/meteo.js'); await ouvrirApp({ autorise: () => true }); })()`);
       for (let i = 0; i < 100 && !(await evaluer('document.querySelector("#meteo-detail")?.open')); i++) await pause(30);
-      await pause(120);
+      await stabiliser();
       const m = await evaluer(`(() => {
         const d = document.querySelector('#meteo-detail'), defile = d.querySelector('.md-defile');
         const heures = [...d.querySelectorAll('.md-heures > .md-heure')];
@@ -63,7 +78,7 @@ test('Météo montre toutes les heures d’un coup et tient sur un écran en tab
       assert.equal(m.accent, '#a4d7ff', `${ou} : accent bleu ciel`);
       assert.equal(m.focus, '#a4d7ff', `${ou} : anneau de focus bleu ciel`);
       await evaluer('document.querySelector("#meteo-detail").close()');
-      await pause(200);
+      await attendreFermeture();
     }
     // Lien vers la vigilance officielle : couleur du texte et soulignement, lisible sur chaque ciel (même le plus clair).
     // Tablette peu haute : rien n’est rogné ; si le contenu dépasse, la vue défile (même sans vigilance).
@@ -72,7 +87,7 @@ test('Météo montre toutes les heures d’un coup et tient sur un écran en tab
       await appeler('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
       await evaluer(`(async () => { const { ouvrirApp } = await import('/app/modules/meteo/meteo.js'); await ouvrirApp({ autorise: () => true }); })()`);
       for (let i = 0; i < 100 && !(await evaluer('document.querySelector("#meteo-detail")?.open')); i++) await pause(30);
-      await pause(120);
+      await stabiliser();
       const v = await evaluer(`(() => {
         const d = document.querySelector('#meteo-detail'), defile = d.querySelector('.md-defile'), a = d.querySelector('.md-source a');
         const coupes = [...d.querySelectorAll('.md-jour, .md-bloc')].filter((n) => { const r = n.getBoundingClientRect(), c = n.parentElement.closest('.md-carte, .md-blocs').getBoundingClientRect();
@@ -87,7 +102,7 @@ test('Météo montre toutes les heures d’un coup et tient sur un écran en tab
       assert.equal(v.coupes, 0, `${ou} : aucun jour ni carte rogné ${JSON.stringify(v)}`);
       if (v.deborde) assert.equal(v.defilement, 'auto', `${ou} : la vue défile quand le contenu dépasse`);
       await evaluer('document.querySelector("#meteo-detail").close()');
-      await pause(200);
+      await attendreFermeture();
     }
   } finally {
     await navigateur?.fermer?.();

@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import { cp, mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { inflateSync } from 'node:zlib';
 import { creerApplication } from '../../../test/serveur-fixture.mjs';
+import { exigerNavigateur } from '../../../outils/navigateur.mjs';
+// Sans navigateur, la recette échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77).
+const { playwright: PLAYWRIGHT } = await exigerNavigateur('Caméra de l’Atelier', { playwright: true });
 
 // Part des pixels clairs d'une capture PNG (RGBA ou RGB 8 bits, sans entrelacement) : détecte un fond blanc (#510).
 function partPixelsClairs(png) {
@@ -36,8 +38,7 @@ function partPixelsClairs(png) {
   return clairs / (largeur * hauteur);
 }
 
-const { chromium, webkit } = await import(process.env.PLAYWRIGHT_MODULE
-  ? pathToFileURL(process.env.PLAYWRIGHT_MODULE) : 'playwright');
+const { chromium, webkit } = PLAYWRIGHT;
 const maison = process.argv.includes('--maison');
 const desactive = process.argv.includes('--sans-atelier');
 const omis = process.argv.includes('--atelier-omis');

@@ -6,6 +6,9 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { creerApplication } from './serveur-fixture.mjs';
+import { exigerNavigateur } from '../outils/navigateur.mjs';
+// Sans navigateur, la recette échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77).
+const { playwright: PLAYWRIGHT } = await exigerNavigateur('Catalogue des apps', { playwright: true });
 
 const reseau = { configure: true, appareils: [{ id: 'box-fictive', nom: 'Freebox fictive', etat: 'en-ligne', infrastructure: true }],
   arbre: { enfants: [{ id: 'box', appareil: 'box-fictive', type: 'box', enfants: [] }] } };
@@ -58,7 +61,7 @@ async function verifierApps(page, activer, verifierRetourFocus) {
   return anomalies;
 }
 
-const { chromium, webkit, expect } = await import(process.env.PLAYWRIGHT_MODULE);
+const { chromium, webkit, expect } = PLAYWRIGHT;
 const dossier = await mkdtemp(join(tmpdir(), 'iportail-app-store-'));
 const modele = JSON.parse(await readFile(new URL('./exemples/catalogue.json', import.meta.url), 'utf8'));
 modele.reglages.apparence = 'automatique';

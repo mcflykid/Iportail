@@ -7,9 +7,10 @@ import { tmpdir } from 'node:os';
 import { setTimeout as pause } from 'node:timers/promises';
 import { creerApplication } from './serveur-fixture.mjs';
 import { creerCentreNotifications } from '../server/supervision/centre-notifications.js';
-import { ouvrirChromium, trouverChromium } from '../outils/banc/chromium.mjs';
+import { ouvrirChromium } from '../outils/banc/chromium.mjs';
+import { chromiumPourTests } from '../outils/navigateur.mjs';
 
-const chromium = await trouverChromium();
+const chromium = await chromiumPourTests();
 
 test('Réglages > Notifications ouvre le journal détaillé regroupé sans barre de filtres', { skip: !chromium }, async () => {
   const dossier = await mkdtemp(join(tmpdir(), 'notifications-historique-'));

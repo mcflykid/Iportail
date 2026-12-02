@@ -9,10 +9,11 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setTimeout as pause } from 'node:timers/promises';
 import { creerApplication } from '../../../test/serveur-fixture.mjs';
-import { ouvrirChromium, trouverChromium } from '../../../outils/banc/chromium.mjs';
+import { ouvrirChromium } from '../../../outils/banc/chromium.mjs';
 import { etatResume } from './donnees-resume.mjs';
+import { chromiumPourTests } from '../../../outils/navigateur.mjs';
 
-const chromium = await trouverChromium();
+const chromium = await chromiumPourTests();
 const BASE = '/admin/api/prive/atelier3d/';
 const FILE = ['Boîte à vis.gcode', 'Clip de câble ×8.gcode', 'Pied de lampe.gcode', 'Crochet mural ×4.gcode']
   .map((nom, i) => ({ reference: String(i + 1).repeat(32), nom }));
