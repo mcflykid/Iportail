@@ -27,6 +27,9 @@ const APERCU_IMPRIMANTE = FICHIERS_IMPRIMANTE + '/apercu';
 const SOURCES_IMPRIMANTE = new Set(['interne', 'usb']);
 const PREPARER_SUPPRESSION_IMPRIMANTE = FICHIERS_IMPRIMANTE + '/supprimer/preparer';
 const CONFIRMER_SUPPRESSION_IMPRIMANTE = FICHIERS_IMPRIMANTE + '/supprimer/confirmer';
+// Renommage de l’imprimante dans le compte : préparation relue côté lecteur, puis saisie RENOMMER.
+const PREPARER_RENOMMAGE = 'imprimante/renommer/preparer';
+const CONFIRMER_RENOMMAGE = 'imprimante/renommer';
 const TELECHARGER = 'fichiers-cloud/telechargement';
 const ENVOYER = 'fichiers-cloud/envoi';
 const ORIGINAUX = 'historique/originaux';
@@ -78,7 +81,7 @@ const PREPARATIONS = new Map([
   ...[...ACTIONS_REGLAGE_ACE, ...ACTIONS_FILAMENT, ...ACTIONS_CONSIGNE].map(action => ['commandes/' + action + '/preparer', action]),
 ]);
 const ECRITURES = new Set(['compte', 'reconnexion', 'imprimante', 'certificats', 'filaments/modifier', ENVOYER,
-  PREPARER_SUPPRESSION_IMPRIMANTE, CONFIRMER_SUPPRESSION_IMPRIMANTE, ...ACTIONS_CAMERA, ...GESTION_FICHIERS.keys(), 'commandes/confirmer',
+  PREPARER_SUPPRESSION_IMPRIMANTE, CONFIRMER_SUPPRESSION_IMPRIMANTE, PREPARER_RENOMMAGE, CONFIRMER_RENOMMAGE, ...ACTIONS_CAMERA, ...GESTION_FICHIERS.keys(), 'commandes/confirmer',
   MODIFIER_FILE_ATTENTE, MODIFIER_ENTRETIEN, DEPOSER_ORIGINAL, RETIRER_ORIGINAL, ...PREPARATIONS.keys(),
   ...ECRITURES_NOTIFICATIONS].map(action => PRE + action));
 const lecteur = fileURLToPath(new URL('./serveur/lecteur.py', import.meta.url));
@@ -522,6 +525,35 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
     } finally { ecritures--; }
   }
 
+  async function servirRenommage(req, res, action, session) {
+    if (!commandesActives) return repondreErreur(res, 403);
+    if (installation) return repondreErreur(res, 409);
+    if (typeof session !== 'string' || !/^[a-f0-9]{64}$/.test(session)) return repondreErreur(res, 401);
+    const preparation = action === PREPARER_RENOMMAGE;
+    ecritures++;
+    try {
+      const corps = await lireJson(req, 1024);
+      if (!corps || Array.isArray(corps) || typeof corps !== 'object' || (preparation
+        ? Object.keys(corps).length !== 1 || typeof corps.nom !== 'string' || !corps.nom.trim() || corps.nom.length > 256
+        : Object.keys(corps).length !== 2 || !referenceFichier(corps.jeton) || corps.saisie !== 'RENOMMER')) {
+        return repondreErreur(res, 400);
+      }
+      const { statut, donnees } = await appeler(await connecter(), '/' + action, { ...corps, session }, 4096);
+      if (statut !== 200) return repondreErreur(res, [400, 409].includes(statut) ? statut : 503);
+      if (preparation) {
+        const { jeton, ancien, nom } = donnees;
+        if (!referenceFichier(jeton) || ![ancien, nom].every(texte => typeof texte === 'string' && texte && texte.length <= 64)) {
+          return repondreErreur(res, 503);
+        }
+        return repondreJson(res, 200, { jeton, ancien, nom }, cache);
+      }
+      if (!ETATS_GESTION.has(donnees.etat)) return repondreErreur(res, 503);
+      return repondreJson(res, 200, { etat: donnees.etat }, cache);
+    } catch (err) {
+      return repondreErreur(res, [400, 413].includes(err.statut) ? err.statut : 503);
+    } finally { ecritures--; }
+  }
+
   async function servirActionCamera(req, res, action, session) {
     if (typeof session !== 'string' || !/^[a-f0-9]{64}$/.test(session)) return repondreErreur(res, 401);
     if (installation && action !== 'camera/fermer') return repondreErreur(res, 409);
@@ -751,6 +783,9 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
       if (ECRITURES_NOTIFICATIONS.has(action)) return servirNotifications(req, res, action, contexte?.sessionId);
       if (action === PREPARER_SUPPRESSION_IMPRIMANTE || action === CONFIRMER_SUPPRESSION_IMPRIMANTE) {
         return servirSuppressionImprimante(req, res, action, contexte?.sessionId);
+      }
+      if (action === PREPARER_RENOMMAGE || action === CONFIRMER_RENOMMAGE) {
+        return servirRenommage(req, res, action, contexte?.sessionId);
       }
       if (action === ORIGINAUX || action === RETIRER_ORIGINAL) {
         const retrait = action === RETIRER_ORIGINAL;

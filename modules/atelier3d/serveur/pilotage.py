@@ -12,6 +12,7 @@ from consignes import enveloppe_eclairage, enveloppe_impression, enveloppe_repos
 from emplacement_ace import profil_admis
 from filament_ace import ORDRES_FILAMENT, emplacement_admis
 from relais_ace import ETATS_AVANT_RELAIS
+from renommage import nom_imprimante
 from sechage_ace import DUREE_MIN, ETATS_AVANT_SECHAGE, TEMPERATURE_C
 
 HOTE = "cloud-universe.anycubic.com"
@@ -45,6 +46,7 @@ MESSAGES_COMPTE = {chemin: AnycubicAPIEndpoint(HTTP_METHODS.POST, chemin) for ch
 
 async def _requete_cloud(methode, endpoint, en_tetes, *, query=None, corps=None):
     autorises = {API_ENDPOINT.printer_info: "GET", API_ENDPOINT.send_order: "POST",
+                 API_ENDPOINT.printer_update_name: "POST",
                  HISTORIQUE_DETAIL_CLOUD: "GET", **LECTURES_FICHIERS,
                  **dict.fromkeys(ECRITURES_STOCKAGE, "POST"), **dict.fromkeys(MESSAGES_COMPTE.values(), "POST")}
     if autorises.get(endpoint) != methode:
@@ -243,6 +245,23 @@ async def transmettre_consigne(en_tetes, imprimante, tache, cible, valeur):
              else enveloppe_repos(imprimante, cible, valeur) if tache is None
              else enveloppe_impression(imprimante, tache, cible, valeur))
     return await envoyer_valider(transport, corps)
+
+
+async def transmettre_renommage(en_tetes, imprimante, nom):
+    """Renomme l’imprimante dans le compte : acceptée, rejetée par le Cloud, ou incertaine."""
+    if not identifiant(imprimante) or nom_imprimante(nom) != nom:
+        raise ValueError("Renommage hors contrat")
+    try:
+        reponse = await _requete_cloud("POST", API_ENDPOINT.printer_update_name, en_tetes,
+                                       corps={"id": str(imprimante), "name": nom})
+    except AnycubicRateLimited:
+        raise
+    except Exception:
+        return "incertaine"
+    code = reponse.get("code") if isinstance(reponse, dict) else None
+    if type(code) is not int:
+        return "incertaine"
+    return "acceptee" if code == 1 else "rejetee"
 
 
 async def transmettre_camera(en_tetes, action, imprimante):
