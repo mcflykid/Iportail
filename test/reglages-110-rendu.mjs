@@ -11,11 +11,20 @@ import { creerApplication } from './serveur-fixture.mjs';
 import { avecChromium } from './chromium-94.mjs';
 import { trouverChromium } from '../outils/banc/chromium.mjs';
 
-// Recette manuelle : ignorée par `npm test` (il faut un navigateur Chromium).
-if (!process.env.CHROMIUM_BIN && !process.env.PLAYWRIGHT_MODULE) process.exit(0);
-
-const executable = await trouverChromium();
-assert.ok(executable, 'Indiquez un Chromium local avec CHROMIUM_BIN.');
+// Recette manuelle, hors de `npm test`. Elle ne passe jamais pour réussie : sans Chromium désigné par CHROMIUM_BIN,
+// elle échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77, rien n’est vérifié).
+// Toute erreur, y compris asynchrone, donne une sortie non nulle.
+process.on('unhandledRejection', (e) => { console.error(e); process.exitCode = 1; });
+const executable = process.env.CHROMIUM_BIN ? await trouverChromium() : null;
+if (!executable) {
+  if (process.env.RECETTE_SANS_NAVIGATEUR === '1') {
+    console.log('IGNORÉE · Réglages 110 : RECETTE_SANS_NAVIGATEUR=1, rien n’a été vérifié.');
+    process.exit(77);
+  }
+  console.error('ÉCHEC · Réglages 110 : navigateur introuvable. Définir CHROMIUM_BIN vers un Chromium local '
+    + '(ou RECETTE_SANS_NAVIGATEUR=1 pour sauter explicitement la recette).');
+  process.exit(1);
+}
 const dossier = await mkdtemp(join(tmpdir(), 'nexus-110-rendu-'));
 const origine = 'http://localhost:8081';
 const disposition = JSON.parse(await readFile(new URL('./exemples/catalogue.json', import.meta.url)));
@@ -31,12 +40,15 @@ const app = creerApplication({
 const motDePasse = randomBytes(24).toString('hex'), utilisateur = 'recette-110';
 assert.ok((await app.auth.installer(code, motDePasse, utilisateur)).ok);
 const erreurs = [];
+// Une requête abandonnée par une navigation (rechargement, déconnexion) ne peut plus recevoir sa réponse simulée :
+// Chromium répond « Invalid InterceptionId. », sans effet sur la page. Toute autre erreur reste relevée.
+const noterErreurDevTools = (e) => { if (e.message !== 'Invalid InterceptionId.') erreurs.push(e.message); };
 try {
   await avecChromium(executable, join(dossier, 'profil'), async (envoyer, ecouter) => {
     ecouter('Fetch.requestPaused', ({ requestId, request }) => {
       const url = new URL(request.url);
       if (url.origin !== origine) {
-        void envoyer('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' }).catch((e) => erreurs.push(e.message));
+        void envoyer('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' }).catch(noterErreurDevTools);
         return;
       }
       const req = Object.assign(Readable.from(request.postData ? [Buffer.from(request.postData)] : []), {
@@ -59,7 +71,7 @@ try {
           const responseHeaders = Object.entries(headers).flatMap(([name, values]) =>
             [values].flat().map((value) => ({ name, value: String(value) })));
           void envoyer('Fetch.fulfillRequest', { requestId, responseCode: this.statusCode, responseHeaders,
-            body: Buffer.concat(blocs).toString('base64') }).catch((e) => erreurs.push(e.message));
+            body: Buffer.concat(blocs).toString('base64') }).catch(noterErreurDevTools);
         },
       });
       app.admin.listeners('request')[0](req, res).catch((e) => erreurs.push(e.message));
@@ -139,7 +151,8 @@ try {
           assert.equal(m.compte[2],64);
           assert.equal(m.barre,'17px');
           assert.equal(m.marge,'20px');
-          assert.ok(m.detail[2] <= 880 && m.débordement <= 1, JSON.stringify(m));
+          // Depuis #509, les panneaux se rangent en colonnes sur toute la largeur : seul le débordement est interdit.
+          assert.ok(m.débordement <= 1, JSON.stringify(m));
           if (m.titre) assert.equal(m.titre,'17px');
           if (m.sous) assert.equal(m.sous,'14px');
           if (m.valeur) assert.equal(m.valeur,'17px');
@@ -147,21 +160,23 @@ try {
           assert.equal(await evaluer(`getComputedStyle(document.querySelector('.ios-liste-col .ios-ligne:not(.choisie)')).backgroundColor`),
             'rgba(0, 0, 0, 0)');
           if (id === 'apps') {
-            assert.ok(m.lettres[2] > 500 && m.index[2] === 32 && m.index[0] > m.lettres[0] && m.index[1] === m.lettres[1],JSON.stringify(m));
-            assert.equal(await evaluer(`!!document.querySelector('.ios-barre input[type=search]')`),true);
+            // La liste alphabétique occupe l’essentiel de la colonne de détail, quelle que soit sa largeur (colonnes depuis #509).
+            assert.ok(m.lettres[2] >= m.detail[2] * 0.6 && m.index[2] === 32 && m.index[0] > m.lettres[0] && m.index[1] === m.lettres[1],JSON.stringify(m));
+            assert.equal(await evaluer(`!!document.querySelector('.ios-detail-contenu > .ios-recherche-detail input[type=search]')`),true);
           }
           if (id === 'apparence') {
             assert.deepEqual(m.apercu.slice(2),[104,150]);
             assert.equal(m.switch,'rgb(52, 199, 89)');
           }
           if (id === 'accessibilite') {
-            assert.ok(await evaluer(`[...document.querySelectorAll('.ios-detail-contenu [data-destination]')].every(n=>n.querySelector('.ios-pict'))`));
+            assert.ok(await evaluer(`[...document.querySelectorAll('.ios-detail-contenu [data-destination]')].every(n=>n.querySelector('.ios-pict'))`), 'accessibilité ' + taille + ' : chaque ligne a son pictogramme');
             assert.equal(m.switch,sombre?'rgb(72, 72, 74)':'rgb(233, 233, 234)');
           }
-          if (id === 'securite') assert.ok(await evaluer(`!!document.querySelector('.ios-detail-contenu [aria-label="Pages privées"]') &&
-            document.querySelector('.ios-detail-contenu .compte-deconnexion').classList.contains('rouge')`));
+          // Depuis la refonte (#498), l’interrupteur des pages privées suit la carte Administrateur de la barre latérale.
+          if (id === 'securite') assert.ok(await evaluer(`!!document.querySelector('.compte-bloc [role="switch"]') &&
+            document.querySelector('.ios-detail-contenu .compte-deconnexion').classList.contains('rouge')`), 'sécurité ' + taille + ' : pages privées et déconnexion rouge');
           if (id === 'general') assert.equal(await evaluer(`document.querySelectorAll('.ios-detail-contenu [data-destination] .ios-chevron').length`),3);
-          if (id === 'accueil') assert.ok(await evaluer(`!!document.querySelector('button[aria-pressed=true] svg.ios-coche')`));
+          if (id === 'accueil') assert.ok(await evaluer(`!!document.querySelector('button[aria-pressed=true] svg.ios-coche')`), 'accueil ' + taille + ' : choix coché');
           await capturer(taille + '-' + id);
         }
         console.log(taille, 'sept rubriques contrôlées');
@@ -171,10 +186,10 @@ try {
     await clic('.ios-index button:last-of-type');
     assert.ok(await evaluer(`document.activeElement.matches('.ios-lettre')`));
     const recherche = await evaluer(`(() => {
-      const champ = document.querySelector('.ios-barre input[type=search]');
+      const champ = document.querySelector('.ios-detail-contenu > .ios-recherche-detail input[type=search]');
       champ.value = 'Aucune app de ce nom';
       champ.dispatchEvent(new Event('input'));
-      return document.querySelector('.ios-detail-contenu').textContent.includes('Aucune app ne correspond.');
+      return document.querySelector('.ios-detail-contenu').textContent.includes('Aucune app à afficher.');
     })()`);
     assert.ok(recherche);
     await rubrique('general');
@@ -186,16 +201,20 @@ try {
       assert.equal(await evaluer('document.activeElement.dataset.destination'), id);
     }
     await rubrique('securite');
-    const privees = '.ios-detail-contenu [aria-label="Pages privées"]';
-    assert.ok(await evaluer(`!document.querySelector(${JSON.stringify(privees)}).checked`));
+    const privees = '.compte-bloc [role="switch"]';
+    // Avec une session, les pages privées sont affichées d’emblée : la bascule est vérifiée dans les deux sens.
+    const etatPrivees = () => evaluer(`document.querySelector(${JSON.stringify(privees)}).checked`);
+    const initial = await etatPrivees();
     await clic(privees);
-    assert.ok(await evaluer(`document.querySelector(${JSON.stringify(privees)}).checked`));
+    assert.equal(await etatPrivees(), !initial, 'pages privées : première bascule');
     await clic(privees);
+    assert.equal(await etatPrivees(), initial, 'pages privées : retour à l’état initial');
     await rubrique('accessibilite');
     await clic('.ios-detail-contenu [data-destination="texte"]');
     await evaluer(`(() => {
-      const select = document.querySelector('[aria-label="Palier de taille du texte"]');
-      select.value='140'; select.dispatchEvent(new Event('change'));
+      // Curseur unique « A … A », comme sur iPadOS (web/public/accessibilite.js).
+      const curseur = document.querySelector('.ios-detail-contenu input[type=range][aria-label="Taille du texte"]');
+      curseur.value='140'; curseur.dispatchEvent(new Event('input'));
     })()`);
     await attendre(`getComputedStyle(document.documentElement).getPropertyValue('--echelle-texte') === '1.4'`);
     await rubrique('accessibilite');
@@ -214,13 +233,17 @@ try {
       const style = getComputedStyle(document.querySelector('.ios-titre-barre'));
       return [style.outlineStyle, style.boxShadow];
     })()`), ['none', 'none']);
-    assert.ok(await evaluer(`(() => {
+    // Échoue tant que #537 n’est pas corrigé : le nom du compte est coupé au milieu du mot à 140 %.
+    const lisible = await evaluer(`(() => {
       const ligne = document.querySelector('.ios-liste-col .ios-ligne.avec-icone');
       const picto = ligne.querySelector('.ios-pict').getBoundingClientRect();
       const titre = ligne.querySelector('.ios-titre').getBoundingClientRect();
       const nom = document.querySelector('.compte-identite strong');
-      return picto.right < titre.left && nom.clientHeight < parseFloat(getComputedStyle(nom).lineHeight) * 1.1;
-    })()`), 'Le pictogramme et le compte restent lisibles à 140 %.');
+      return { pictoDroite: picto.right, titreGauche: titre.left, nomHauteur: nom.clientHeight,
+        nomLigne: parseFloat(getComputedStyle(nom).lineHeight), nom: nom.textContent };
+    })()`);
+    assert.ok(lisible.pictoDroite < lisible.titreGauche && lisible.nomHauteur < lisible.nomLigne * 1.1,
+      'Le pictogramme et le compte restent lisibles à 140 % : ' + JSON.stringify(lisible));
     assert.equal(await evaluer(`getComputedStyle(document.querySelector('.ios-recherche-cadre')).backdropFilter`),'none');
     await capturer('1032x1376-sombre-accessibilite-140');
     // Une nouvelle origine en mode Système clair doit permettre de forcer le clair,
@@ -229,7 +252,8 @@ try {
     await attendre(`!document.body.classList.contains('sombre')`);
     await rubrique('apparence');
     await clic('.ios-detail-contenu [data-destination="programmation"]');
-    assert.equal(await evaluer(`document.querySelector('[aria-label="Options d’apparence"]').value`), 'systeme');
+    // Liste de choix à coche, comme sur iPadOS (plus de menu déroulant) : « Système » est l’option cochée.
+    assert.equal(await evaluer(`[...document.querySelectorAll('.ios-detail-contenu .ios-ligne')].find((l) => l.querySelector('.ios-coche'))?.querySelector('.ios-titre')?.textContent`), 'Système');
     await clic('.ios-retour');
     await clic('.ios-detail-contenu [data-destination="verre"]');
     assert.ok(await evaluer(`!!document.querySelector('input[aria-label="Intensité du verre"]')`));
@@ -257,6 +281,10 @@ try {
     assert.deepEqual(erreurs, []);
     console.log('Captures locales', dossier);
   });
+} catch (e) {
+  // Échec explicite : la recette reste rouge (par exemple tant que #537 n’est pas corrigé).
+  console.error(e);
+  process.exitCode = 1;
 } finally {
   await app.supervision.arreter();
 }
