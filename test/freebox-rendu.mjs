@@ -54,7 +54,13 @@ for (const cellule of [62, 72]) {
   }
 }
 const debits = cadre(fabriquerWidget(widget('prive-stats-freebox'), { w: 4, h: 2 }), 4, 2, 72);
-await new Promise((resolve) => setTimeout(resolve, 250));
+// Les widgets d’une même source partagent une collecte cadencée (#145, premier rendu) : les derniers créés reçoivent
+// leurs données plus tard. On attend que chaque carte soit remplie plutôt qu’un délai fixe (borné, en temps virtuel).
+for (let i = 0; i < 400; i++) {
+  const prets = cartes.every(({ noeud }) => noeud.querySelector('.freebox-mesure')) && debits.querySelector('.stats-graphique');
+  if (prets) break;
+  await new Promise((resolve) => setTimeout(resolve, 50));
+}
 for (const theme of ['clair', 'sombre']) {
   document.body.classList.toggle('sombre', theme === 'sombre');
   document.documentElement.style.colorScheme = theme === 'sombre' ? 'dark' : 'light';
@@ -82,26 +88,24 @@ for (const theme of ['clair', 'sombre']) {
       verifie(n.scrollWidth <= n.clientWidth + 1, contexte + ' · texte tronqué ' + n.textContent);
     }
   }
-  const graphe = debits.querySelector('.stats-graphique');
-  verifie(Boolean(graphe), theme + ' · Débits Freebox');
-  if (graphe) {
-    const p = new DOMPoint(350, graphe.viewBox.baseVal.height / 2).matrixTransform(graphe.getScreenCTM());
-    graphe.dispatchEvent(new PointerEvent('pointermove', { clientX: p.x, clientY: p.y, pointerType: 'mouse' }));
-    const bulle = debits.querySelector('[role=tooltip]');
-    verifie(/Mo\\/s/.test(bulle?.textContent) && /Ko\\/s/.test(bulle?.textContent), theme + ' · unités de l’infobulle');
-    graphe.dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'mouse' }));
-  }
+  // Format 4×2 : « le chiffre d’abord » du socle de visualisation (deux chiffres et une mini-courbe), sans grand
+  // graphique interactif. Les unités restent justes et le tableau accessible donne les mêmes valeurs.
+  const valeurs = [...debits.querySelectorAll('.viz-duo .viz-heros-valeur')].map((n) => n.textContent);
+  verifie(valeurs.length === 2 && /Mo\\/s/.test(valeurs[0]) && /Ko\\/s/.test(valeurs[1]), theme + ' · Débits Freebox : chiffres et unités ' + valeurs.join(' / '));
+  verifie(Boolean(debits.querySelector('svg.viz-courbe .viz-trait')), theme + ' · Débits Freebox : mini-courbe');
+  const tableau = debits.querySelector('table.sr-only')?.textContent ?? '';
+  verifie(/Mo\\/s/.test(tableau) && /Ko\\/s/.test(tableau), theme + ' · Débits Freebox : tableau accessible');
 }
 document.querySelector('#resultat').textContent = erreurs.length ? JSON.stringify(erreurs) : 'OK';
 `);
   const chromium = CHROMIUM;
   const rendu = execFileSync(chromium, [
     '--headless', ...argumentsChromium(), '--no-sandbox', '--disable-breakpad', '--disable-crash-reporter', '--disable-gpu',
-    '--allow-file-access-from-files', '--disable-background-networking', '--window-size=1100,900',
-    '--user-data-dir=' + join(dossier, 'profil'), '--virtual-time-budget=1500', '--dump-dom', pathToFileURL(page).href,
+    '--allow-file-access-from-files', '--disable-background-networking', '--window-size=1100,2400',
+    '--user-data-dir=' + join(dossier, 'profil'), '--virtual-time-budget=25000', '--dump-dom', pathToFileURL(page).href,
   ], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 20_000 });
   assert.equal(rendu.match(/<output id="resultat">(.*?)<\/output>/s)?.[1], 'OK');
-  console.log('Freebox · Petit, Moyen, Grand et infobulle · clair et sombre.');
+  console.log('Freebox · Petit, Moyen, Grand et débits (chiffres, mini-courbe, tableau accessible) · clair et sombre.');
 } finally {
   await rm(dossier, { recursive: true, force: true });
 }

@@ -129,11 +129,10 @@ for (const theme of ['clair', 'sombre']) {
     const compteursArr = service === 'sonarr' || arr && h === 2;
     verifie(Boolean(serviceVisible(n)) === (w >= 4 && (!arr || compteursArr)), contexte + ' · mesures service');
     verifie(n.querySelector('.badge-etat')?.getAttribute('aria-label') === (service === 'cloudflared' ? 'En cours' : 'Sain'), contexte + ' · pastille');
-    if (compteursArr && serviceVisible(n)) {
-      verifie(bloc(n).getBoundingClientRect().bottom <= serviceVisible(n).getBoundingClientRect().top + 1, contexte + ' · Docker puis service');
-    } else if (w >= 4 && bloc(n) && serviceVisible(n)) {
-      verifie(Boolean(serviceVisible(n).compareDocumentPosition(bloc(n)) & Node.DOCUMENT_POSITION_FOLLOWING), contexte + ' · service puis Docker');
-      verifie(bloc(n).getBoundingClientRect().top >= serviceVisible(n).getBoundingClientRect().bottom, contexte + ' · séparation des blocs');
+    // Convention du widget (widgets.js) : les mesures Docker (CPU, RAM, RX, TX) en première ligne, puis le service.
+    if (w >= 4 && bloc(n) && serviceVisible(n)) {
+      verifie(Boolean(bloc(n).compareDocumentPosition(serviceVisible(n)) & Node.DOCUMENT_POSITION_FOLLOWING), contexte + ' · Docker puis service');
+      verifie(bloc(n).getBoundingClientRect().bottom <= serviceVisible(n).getBoundingClientRect().top + 1, contexte + ' · séparation des blocs');
     }
     const limites = n.getBoundingClientRect();
     for (const mesure of n.querySelectorAll('.metrique > *, .riche-ligne > *, .telechargement, .riche-pages, .pages-liste')) {
@@ -217,7 +216,7 @@ document.querySelector('#resultat').textContent = erreurs.length ? JSON.stringif
 `);
   const rendu = execFileSync(navigateur, [
     '--headless', ...argumentsChromium(), '--no-sandbox', '--disable-breakpad', '--disable-crash-reporter', '--disable-gpu', '--disable-gpu-compositing',
-    '--allow-file-access-from-files', '--disable-background-networking', '--window-size=1440,900',
+    '--allow-file-access-from-files', '--disable-background-networking', '--window-size=1440,12000',
     '--user-data-dir=' + join(dossier, 'profil'), '--virtual-time-budget=1500', '--dump-dom', pathToFileURL(page).href,
   ], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 30_000, maxBuffer: 4 * 1024 * 1024 });
   const resultat = rendu.match(/<output id="resultat">(.*?)<\/output>/s)?.[1];

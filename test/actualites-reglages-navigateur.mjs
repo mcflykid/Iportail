@@ -10,6 +10,7 @@ import { creerApplication } from './serveur-fixture.mjs';
 import { creerMoteur } from '../server/actualites/index.js';
 import { creerCoffre } from '../server/prive/coffre.js';
 import { exigerNavigateur, argumentsChromium } from '../outils/navigateur.mjs';
+import { lireEntetes } from './entetes-http.mjs';
 // Sans navigateur, la recette échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77).
 const { playwright: PLAYWRIGHT } = await exigerNavigateur('Réglages des Actualités', { playwright: true });
 
@@ -60,10 +61,8 @@ async function repondreSansPort(route) {
   const brut = Buffer.concat(reponse);
   const separation = brut.indexOf('\r\n\r\n');
   const [ligne, ...lignes] = brut.toString('latin1', 0, separation).split('\r\n');
-  const headers = Object.fromEntries(lignes.map((l) => {
-    const i = l.indexOf(':');
-    return [l.slice(0, i).toLowerCase(), l.slice(i + 1).trim()];
-  }));
+  // Plusieurs Set-Cookie (session et appareil de confiance) : aucun n’est perdu.
+  const headers = lireEntetes(lignes);
   const donnees = brut.subarray(separation + 4);
   const body = headers['transfer-encoding'] === 'chunked' ? dechunk(donnees) : donnees;
   delete headers['transfer-encoding'];
