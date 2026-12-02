@@ -153,6 +153,14 @@ export function creerApplication(opts = {}) {
       etatCle: () => ({ presente: coffre?.existe('AIRVPN_API_KEY') === true, revision: coffre?.version('AIRVPN_API_KEY') ?? 0 }),
       lireAppareil: () => coffre?.lire('AIRVPN_APPAREIL'),
     },
+    // App Notifications : accès au centre, résolu à la requête (la supervision est créée après le registre).
+    accesNotifications: {
+      lireHistorique: () => supervision.lireHistorique(),
+      marquerLues: (ids) => supervision.marquerLues(ids),
+      effacerHistorique: (ids) => supervision.effacerHistorique(ids),
+      mettreEnPause: (source, duree) => supervision.mettreEnPause(source, duree),
+      reprendre: (source) => supervision.reprendre(source),
+    },
     coffreAtelier3d: coffre?.materielAtelier3d,
     coffreCompteAtelier3d: coffre && !existsSync(chemins.atelierCompte) ? coffre.compteAtelier3d : null };
   const modules = creerModules({ ...contexteModules, manifestes, publicSeulement: role === 'public',
