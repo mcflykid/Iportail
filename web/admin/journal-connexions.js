@@ -93,7 +93,7 @@ function alertesIntegrite({ etat, ruptures = [], derniereAlteration, saturation 
   return alertes;
 }
 
-function dessinerBilan(zone, { bilan, sessionsOuvertes, sessionDepuis, diagnostics, integrite }) {
+function dessinerBilan(zone, { bilan, sessionsOuvertes, sessionDepuis, diagnostics, integrite, compteProtegeJusqua }) {
   const colonnes = ['heures24', 'jours7'];
   const lignes = [
     ['Connexions réussies', 'connexions'], ['Connexions refusées', 'refus'],
@@ -101,6 +101,10 @@ function dessinerBilan(zone, { bilan, sessionsOuvertes, sessionDepuis, diagnosti
   ];
   zone.replaceChildren(groupe('Surveillance', [
     ...alertesIntegrite(integrite),
+    // Verrou temporaire du compte après des échecs répartis : il se lève seul ; appareil de confiance et code de secours passent.
+    Number.isFinite(compteProtegeJusqua) ? rangee({ titre: 'Compte protégé jusqu’à ' + heures.format(compteProtegeJusqua), classe: 'journal-alerte',
+      sousTitre: 'Trop d’échecs répartis. Un appareil de confiance ou un code de secours reste accepté.',
+      controle: el('span', { classe: 'ios-etat', 'data-etat': 'attention', texte: 'Protégé' }) }) : null,
     el('table', { classe: 'journal-bilan' },
       el('thead', {}, el('tr', {}, el('td'), ['24 h', '7 jours'].map(texte => el('th', { scope: 'col', texte })))),
       el('tbody', {}, lignes.map(([texte, cle]) => el('tr', {}, el('th', { scope: 'row', texte }),

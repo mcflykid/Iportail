@@ -65,7 +65,9 @@ export function demanderConnexion({ exige2fa = true, utilisateur = false } = {})
       const r = await api('connexion', { method: 'POST', corps: { utilisateur: nom.value, motDePasse: mdp.value, code2fa: code.value } });
       mdp.value = ''; code.value = '';
       if (r.ok && r.donnees?.csrf) { setCsrf(r.donnees.csrf); return fenetre.close('connecte'); }
-      retour.textContent = r.statut === 429 ? 'Trop de tentatives. Réessayez plus tard.' : r.statut === 0 ? 'Serveur injoignable.' : 'Identifiants incorrects.';
+      // Le serveur précise l’attente et rappelle, si le compte est protégé, qu’un code de secours reste accepté.
+      const attente = typeof r.donnees?.erreur === 'string' && r.donnees.erreur.length <= 160 ? r.donnees.erreur : 'Trop de tentatives. Réessayez plus tard.';
+      retour.textContent = r.statut === 429 ? attente : r.statut === 0 ? 'Serveur injoignable.' : 'Identifiants incorrects.';
       enCours = false; bouton.disabled = annuler.disabled = false; (utilisateur ? nom : mdp).focus();
     } },
       el('p', { classe: 'aide', texte: 'Entrez votre code pour gérer le portail et afficher les pages privées.' }),
