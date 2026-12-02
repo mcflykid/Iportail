@@ -1120,3 +1120,72 @@ body dialog.atelier3d-fenetre.fenetre-portail[open] {
   font: inherit;
 }
 .atelier3d-consigne > [role="status"]:empty { display: none; }
+
+/* Boîte de notifications Anycubic (#227). Bloc séparé, à garder en fin de fichier. */
+.atelier3d-notifications-anycubic > h3 { margin-block: 1rem .5rem; }
+.atelier3d-notifications-anycubic > [role="status"]:empty, .atelier3d-notifications-anycubic .atelier3d-actions[hidden] { display: none; }
+.atelier3d-notifications-filtres:not([hidden]) { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; }
+.atelier3d-notifications-filtres > .atelier3d-notifications-lecture {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--rayon-pilule);
+  background: var(--remplissage);
+}
+.atelier3d-notifications-lecture > button {
+  flex: none;
+  min-block-size: max(2.5rem, var(--cible-tactile, 44px));
+  padding-inline: 1rem;
+  border: 0;
+  border-radius: var(--rayon-pilule);
+  background: transparent;
+  color: var(--ios-texte);
+  font: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.atelier3d-notifications-lecture > button[aria-pressed="true"] { background: var(--ios-groupe); color: var(--atelier3d-accent); }
+.atelier3d-notifications-filtres select { block-size: max(2.75rem, var(--cible-tactile, 44px)); }
+.atelier3d-notifications-anycubic > .atelier3d-actions { justify-content: flex-start; margin-block: .6rem; }
+.atelier3d-notifications .atelier3d-notification-choix {
+  display: flex;
+  align-items: start;
+  gap: .7rem;
+  min-block-size: max(2.75rem, var(--cible-tactile, 44px));
+  cursor: pointer;
+}
+.atelier3d-notifications input[type="checkbox"] {
+  flex: none;
+  inline-size: 1.4rem;
+  block-size: 1.4rem;
+  margin: .1rem 0 0;
+  accent-color: var(--atelier3d-accent);
+}
+.atelier3d-notification-corps { display: grid; gap: .15rem; min-inline-size: 0; overflow-wrap: anywhere; }
+.atelier3d-notification-corps > span:not(.sr-only) + span { color: var(--ios-secondaire, GrayText); }
+.atelier3d-notification[data-lu="non"] strong::before {
+  content: "";
+  display: inline-block;
+  inline-size: .55rem;
+  block-size: .55rem;
+  margin-inline-end: .4rem;
+  border-radius: 50%;
+  background: var(--atelier3d-accent);
+  vertical-align: .1em;
+}
+.atelier3d-notification[data-resultat="echec"] strong { color: var(--ios-rouge-texte, #b4271e); }
+
+.atelier3d-notifications-effacer:modal { display: grid; gap: .6rem; max-inline-size: min(28rem, calc(100vw - 2rem)); }
+.atelier3d-notifications-effacer h2, .atelier3d-notifications-effacer p { margin: 0; }
+.atelier3d-notifications-effacer input {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: max(2.75rem, var(--cible-tactile, 44px));
+  font: inherit;
+}
+.atelier3d-notifications-effacer [role="status"]:empty { display: none; }
+.atelier3d-notifications-effacer .atelier3d-actions > button:last-child:not(:disabled) { color: var(--ios-rouge-texte, #b4271e); }
+@media (forced-colors: active) {
+  .atelier3d-notification[data-lu="non"] strong::before { background: CanvasText; }
+}
