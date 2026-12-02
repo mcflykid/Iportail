@@ -1,0 +1,309 @@
+name: Recette ponctuelle Iportail 617
+'on':
+  push:
+    branches: ['ao/qualification-iportail/recette-617']
+    paths: ['.github/workflows/recette-617.yml']
+permissions:
+  contents: read
+concurrency:
+  group: recette-ponctuelle-iportail-617
+  cancel-in-progress: false
+
+jobs:
+  recette:
+    if: github.event.repository.private == true
+    name: ${{ matrix.arch }} / ${{ matrix.locale_os }} / ${{ matrix.tz }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - {runner: ubuntu-24.04, arch: amd64, profil: fr, locale_os: fr_FR.UTF-8, tz: Europe/Paris}
+          - {runner: ubuntu-24.04, arch: amd64, profil: en, locale_os: en_US.UTF-8, tz: America/New_York}
+          - {runner: ubuntu-24.04-arm, arch: arm64, profil: fr, locale_os: fr_FR.UTF-8, tz: Europe/Paris}
+          - {runner: ubuntu-24.04-arm, arch: arm64, profil: en, locale_os: en_US.UTF-8, tz: America/New_York}
+    steps:
+      - name: Lire le dépôt privé source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: main
+          fetch-depth: 0
+          path: source
+          persist-credentials: false
+      - name: Installer Node 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.23.5'
+      - name: Préparer le profil et Chromium puis exécuter le cas
+        shell: bash
+        env:
+          PROFIL: ${{ matrix.profil }}
+          ARCH: ${{ matrix.arch }}
+          LOCALE_OS: ${{ matrix.locale_os }}
+          FUSEAU: ${{ matrix.tz }}
+        run: |
+          set -euo pipefail
+          sudo locale-gen "$LOCALE_OS"
+          sudo update-locale "LANG=$LOCALE_OS"
+          sudo timedatectl set-timezone "$FUSEAU"
+          export LANG="$LOCALE_OS" LC_ALL="$LOCALE_OS" TZ="$FUSEAU"
+          navigateur="$RUNNER_TEMP/navigateur-617"
+          export PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/chromium-617"
+          npm install --prefix "$navigateur" --no-audit --no-fund --save-exact playwright@1.65.1
+          "$navigateur/node_modules/.bin/playwright" install --with-deps chromium
+          export PLAYWRIGHT_MODULE="$navigateur/node_modules/playwright/index.mjs"
+          suite="$RUNNER_TEMP/recette-617"
+          mkdir -p "$suite"
+          cat > "$suite/qualifier.sh" <<'RECETTE_617_SHELL'
+          #!/usr/bin/env bash
+          # À exécuter sur une machine Linux neuve dédiée. Aucune suppression de volume.
+          set -euo pipefail
+
+          sha=af6039eb741d65f893c12508861a29fa1619645e
+          version=0.2.36
+          suite=$(cd -- "$(dirname -- "$0")" && pwd)
+          source_git=${1:?Indiquer le clone privé autorisé}
+          arch=${2:?Indiquer amd64 ou arm64}
+          profil=${3:?Indiquer fr ou en}
+          case "$arch" in amd64) arch_hote=x86_64;; arm64) arch_hote=aarch64;; *) exit 2;; esac
+          case "$profil" in
+            fr) locale=fr-FR; locale_os=fr_FR.UTF-8; fuseau=Europe/Paris;;
+            en) locale=en-US; locale_os=en_US.UTF-8; fuseau=America/New_York;;
+            *) exit 2;;
+          esac
+          test "$(uname -s)" = Linux && test "$(uname -m)" = "$arch_hote" || {
+            echo 'Architecture Linux native attendue indisponible'; exit 2;
+          }
+          test "$(locale charmap)" = UTF-8
+          test "$(locale | awk -F= '/^LC_ALL=/{gsub(/"/,"",$2); print $2}')" = "$locale_os"
+          test "$(timedatectl show -p Timezone --value)" = "$fuseau"
+          test "${TZ:-$fuseau}" = "$fuseau"
+          test -z "${DOCKER_HOST:-}${DOCKER_CONTEXT:-}"
+          endpoint=$(docker context inspect --format '{{.Endpoints.docker.Host}}')
+          case "$endpoint" in unix://*) ;; *) echo 'Un moteur Docker local est requis'; exit 2;; esac
+          case "$(docker info --format '{{.OSType}}/{{.Architecture}}')" in
+            "linux/$arch_hote"|"linux/$arch") ;;
+            *) echo 'Architecture du moteur incohérente'; exit 2;;
+          esac
+          test -z "$(docker image ls --format '{{.Repository}}' | awk '$0=="iportail" || $0~/\/iportail$/ || $0~/^iportail-617-readme-/')"
+          for projet in iportail-617-readme iportail-stable iportail-developpement; do
+            test -z "$(docker ps -aq --filter "label=com.docker.compose.project=$projet")"
+            test -z "$(docker volume ls -q --filter "label=com.docker.compose.project=$projet")"
+            if docker volume inspect "${projet}_donnees-portail" >/dev/null 2>&1; then
+              echo 'Volume Iportail préexistant'; exit 2
+            fi
+          done
+          if ss -Hln 'sport = :8081 or sport = :8082' | sed -n '1p' | read -r _; then
+            echo 'Port de recette déjà occupé'; exit 2
+          fi
+          printf 'SHA %s | cas %s %s %s\n' "$sha" "$arch" "$locale" "$fuseau"
+          cat /etc/os-release
+          uname -smr
+          docker version --format '{{.Client.Version}} / {{.Server.Version}}'
+          docker compose version
+          node --version
+          locale
+          date '+%Y-%m-%d %H:%M:%S %Z %z'
+
+          tmp=$(mktemp -d)
+          trap 'rm -rf -- "$tmp"' EXIT
+          git clone --no-local "$source_git" "$tmp/iportail"
+          cd "$tmp/iportail"
+          git fetch origin main --tags
+          git checkout --detach "$sha"
+          git merge-base --is-ancestor HEAD origin/main
+          test "$(git rev-parse HEAD)" = "$sha"
+          test -z "$(git status --porcelain --untracked-files=all)"
+          test ! -e .env
+          test "$(node -p "require('./package.json').version")" = "$version"
+          tag=v$version
+          if git show-ref --verify --quiet "refs/tags/$tag"; then
+            test "$(git rev-parse "$tag^{commit}")" = "$sha" || {
+              echo 'Le tag existant désigne un autre SHA : cas stable à réexaminer'; exit 2;
+            }
+            printf 'Tag existant %s au SHA exact\n' "$tag"
+          else
+            git tag "$tag" "$sha"
+            printf 'Tag %s créé uniquement dans ce clone de fixture\n' "$tag"
+          fi
+
+          for variable in PORTAIL_PORT_ADMIN PORTAIL_MEM_LIMIT ATELIER3D_COMMANDES IPORTAIL_IMAGE; do unset "$variable"; done
+          verifier_http() {
+            test "$(curl -fsS --noproxy '*' --max-time 5 "$1/health")" = '{"ok":true}'
+            curl -fsS --noproxy '*' --max-time 5 "$1/admin/" >/dev/null
+            printf '%s /health et /admin/ HTTP 200\n' "$1"
+          }
+
+          echo 'Parcours README et diagnostic de docs/installation.md'
+          export COMPOSE_PROJECT_NAME=iportail-617-readme
+          docker compose up --build -d
+          docker compose ps
+          docker compose up -d --no-build --wait --wait-timeout 120
+          verifier_http http://127.0.0.1:8081
+          docker compose exec -T portail node outils/diagnostic-installation.mjs unique
+          docker compose down
+          unset COMPOSE_PROJECT_NAME
+
+          echo 'Parcours documentés des canaux'
+          sh outils/iportail-compose.sh developpement "$sha"
+          sh outils/iportail-compose.sh stable "$tag"
+          verifier_canal() {
+            local canal=$1 ref=$2 port=$3 origine=$4 projet="iportail-$1"
+            local id image etiquette plateforme port_hote volume
+            id=$(docker ps --filter "label=com.docker.compose.project=$projet" --filter label=com.docker.compose.service=portail --format '{{.ID}}')
+            [[ "$id" =~ ^[0-9a-f]{12,64}$ ]]
+            image=$(docker inspect --format '{{.Image}}' "$id")
+            plateforme=$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$image")
+            test "$plateforme" = "linux/$arch"
+            etiquette=$(docker image inspect --format '{{index .Config.Labels "io.iportail.canal"}} {{index .Config.Labels "org.opencontainers.image.version"}} {{index .Config.Labels "org.opencontainers.image.revision"}}' "$image")
+            test "$etiquette" = "$canal $version $sha"
+            port_hote=$(docker port "$id" 8081/tcp)
+            test "$port_hote" = "127.0.0.1:$port"
+            volume=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/donnees"}}{{.Name}}{{end}}{{end}}' "$id")
+            test "$volume" = "${projet}_donnees-portail"
+            docker exec "$id" sh -c 'test -s /donnees/code-installation && test ! -e /donnees/auth.json'
+            printf '%s | %s | %s | %s | %s\n' "$image" "$plateforme" "$etiquette" "$port_hote" "$volume"
+            docker exec "$id" node -p 'JSON.stringify({lang: Intl.DateTimeFormat().resolvedOptions().locale, tz: Intl.DateTimeFormat().resolvedOptions().timeZone})'
+            verifier_http "$origine"
+            sh outils/iportail-compose.sh "$canal" "$ref" diagnostic
+            node "$suite/navigateur.mjs" "$PWD" "$locale" "$fuseau" "$canal" "$ref" "$origine"
+          }
+          verifier_canal stable "$tag" 8081 http://127.0.0.1:8081
+          verifier_canal developpement "$sha" 8082 http://localhost:8082
+          verifier_http http://127.0.0.1:8081
+          verifier_http http://localhost:8082
+          sh outils/iportail-compose.sh stable "$tag" down
+          sh outils/iportail-compose.sh developpement "$sha" down
+          docker volume inspect iportail-stable_donnees-portail iportail-developpement_donnees-portail >/dev/null
+          test -z "$(git status --porcelain --untracked-files=all)"
+          RECETTE_617_SHELL
+          cat > "$suite/navigateur.mjs" <<'RECETTE_617_NODE'
+          import assert from 'node:assert/strict';
+          import { execFileSync } from 'node:child_process';
+          import { randomBytes } from 'node:crypto';
+          import { resolve } from 'node:path';
+          import { pathToFileURL } from 'node:url';
+
+          const fromFile = path => import(pathToFileURL(resolve(path)).href);
+          const docker = (...args) => execFileSync('docker', args, { encoding: 'utf8' }).trim();
+
+          export async function verifierNavigateur({ racine, locale, fuseau, nom, etat, recréer, codeInstallation }) {
+            const { chromium } = await fromFile(process.env.PLAYWRIGHT_MODULE);
+            const { totpCode } = await fromFile(resolve(racine, 'server/auth.js'));
+            const browser = await chromium.launch({ headless: true });
+            const mdp = randomBytes(24).toString('hex');
+            const utilisateur = 'recette-' + nom;
+            let contexte;
+            let etape = 'initialisation';
+            try {
+              async function ouvrir() {
+                const origine = etat().origine;
+                contexte = await browser.newContext({ locale, timezoneId: fuseau, serviceWorkers: 'block' });
+                await contexte.route('**/*', route => new URL(route.request().url()).origin === origine ? route.continue() : route.abort());
+                const page = await contexte.newPage();
+                page.setDefaultTimeout(10_000);
+                etape = 'HTTP accueil';
+                const accueil = await page.goto(origine);
+                assert.equal(accueil.status(), 200);
+                const acceptLanguage = (await accueil.request().allHeaders())['accept-language'];
+                const admin = '/admin/api/prive/modules';
+                assert.equal((await page.request.get(origine + admin)).status(), 401);
+                return { page, origine, admin, acceptLanguage };
+              }
+              let { page, origine, admin, acceptLanguage } = await ouvrir();
+              console.log('Chromium', browser.version());
+              etape = 'locale et horloge';
+              await page.waitForFunction(() => document.querySelector('#st-date')?.textContent.trim());
+              const regional = await page.evaluate(async () => {
+                const urls = performance.getEntriesByType('resource').map(e => e.name);
+                const regionUrl = urls.find(url => new URL(url).pathname === '/app/region.js');
+                if (!regionUrl) throw new Error('module de région actif introuvable');
+                const region = await import(regionUrl);
+                const date = new Date('2026-01-15T03:04:05Z');
+                const options = { dateStyle: 'short', timeStyle: 'short' };
+                return { langServie: document.documentElement.lang, localeNavigateur: navigator.language,
+                  fuseauNavigateur: Intl.DateTimeFormat().resolvedOptions().timeZone,
+                  localePortail: region.localeReglages(), fuseauPortail: region.fuseauReglages(),
+                  dateNavigateur: new Intl.DateTimeFormat(undefined, options).format(date),
+                  datePortail: new Intl.DateTimeFormat(region.localeReglages(), { ...options, timeZone: region.fuseauReglages() }).format(date),
+                  dateAffichee: document.querySelector('#st-date').textContent,
+                  heureAffichee: document.querySelector('#st-heure').textContent };
+              });
+              assert.equal(regional.localeNavigateur, locale);
+              assert.equal(regional.fuseauNavigateur, fuseau);
+              assert.equal(acceptLanguage?.split(',')[0], locale);
+              console.log(JSON.stringify({ nom, acceptLanguage, ...regional }));
+              if (regional.langServie.split('-')[0] !== locale.split('-')[0]) console.log('Écart langue de page');
+              if (regional.localePortail !== locale || regional.fuseauPortail !== fuseau) console.log('Écart réglages régionaux par défaut');
+              etape = 'assistant';
+              assert.equal((await page.goto(origine + '/admin/')).status(), 200);
+              const code = await codeInstallation();
+              assert.match(code, /^[A-Z0-9]{4}-[A-Z0-9]{4}$/);
+              await page.getByLabel('Code d’installation', { exact: true }).fill(code);
+              await page.getByLabel(/Nom d’utilisateur/).fill(utilisateur);
+              await page.getByLabel(/Nouveau mot de passe/).fill(mdp);
+              await page.getByRole('button', { name: 'Continuer', exact: true }).click();
+              etape = 'activation 2FA';
+              const champ = page.getByLabel('Code à 6 chiffres', { exact: true });
+              await champ.waitFor();
+              const cle = (await page.locator('.cle').textContent()).replace(/\s/g, '');
+              await champ.fill(totpCode(cle, Math.floor(Date.now() / 30_000)));
+              await page.getByRole('button', { name: 'Activer', exact: true }).click();
+              const secours = page.locator('.secours li');
+              await secours.first().waitFor();
+              assert.equal(await secours.count(), 8);
+              const codeSecours = await secours.first().textContent();
+              await page.getByRole('button', { name: 'J’ai noté mes codes' }).click();
+              await page.getByRole('link', { name: 'Ouvrir le portail pour se connecter' }).waitFor();
+              await contexte.close();
+              etape = 'recréation';
+              await recréer();
+              ({ page, origine, admin } = await ouvrir());
+              etape = 'connexion du compte persistant';
+              await page.getByRole('contentinfo', { name: 'Dock' }).getByRole('button', { name: 'Réglages', exact: true }).click();
+              await page.getByRole('button', { name: /Visiteur/ }).click();
+              const connexion = page.getByRole('dialog', { name: 'Connexion administrateur' });
+              await connexion.getByLabel('Nom d’utilisateur').fill(utilisateur);
+              await connexion.getByLabel('Mot de passe', { exact: true }).fill(mdp);
+              await connexion.getByLabel('Code à 6 chiffres ou de secours').fill(codeSecours);
+              await connexion.getByRole('button', { name: 'Se connecter', exact: true }).click();
+              await page.getByText(utilisateur, { exact: true }).waitFor();
+              assert.equal((await page.request.get(origine + admin)).status(), 200);
+              console.log(nom, 'HTTP 200, assistant, compte/2FA, connexion après recréation : OK');
+            } catch {
+              // Les erreurs du navigateur peuvent inclure les valeurs saisies.
+              throw new Error('Échec ' + nom + ' à l’étape « ' + etape + ' »');
+            } finally {
+              await browser.close();
+            }
+          }
+
+          if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
+            const [racine, locale, fuseau, nom, reference, origine] = process.argv.slice(2);
+            const projet = 'iportail-' + nom;
+            const conteneur = () => {
+              const id = docker('ps', '--filter', 'label=com.docker.compose.project=' + projet,
+                '--filter', 'label=com.docker.compose.service=portail', '--format', '{{.ID}}');
+              assert.match(id, /^[0-9a-f]{12,64}$/);
+              return id;
+            };
+            const id = conteneur();
+            const montage = candidat => docker('inspect', '--format',
+              '{{range .Mounts}}{{if eq .Destination "/donnees"}}{{.Name}}{{end}}{{end}}', candidat);
+            const volume = montage(id);
+            assert.equal(volume, projet + '_donnees-portail');
+            await verifierNavigateur({ racine, locale, fuseau, nom, etat: () => ({ origine }),
+              codeInstallation: () => docker('exec', id, 'cat', '/donnees/code-installation'),
+              recréer() {
+                for (const action of ['down', 'up', 'diagnostic']) {
+                  execFileSync('sh', ['outils/iportail-compose.sh', nom, reference, action], { cwd: racine, stdio: 'inherit' });
+                }
+                assert.notEqual(conteneur(), id);
+                assert.equal(montage(conteneur()), volume);
+              }
+            });
+          }
+          RECETTE_617_NODE
+          bash "$suite/qualifier.sh" "$GITHUB_WORKSPACE/source" "$ARCH" "$PROFIL"
