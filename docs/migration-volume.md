@@ -40,6 +40,22 @@ Pour revenir à l’image d’origine après un essai Compose, conserver la réf
 
 Pour transférer les accès du coffre vers un volume neuf, suivre la procédure [réinstaller depuis un export du coffre](installation.md#réinstaller-depuis-un-export-du-coffre). La migration de rangement conserve le volume et ses données à l’identique.
 
+## Préparer une mise à jour depuis la 0.2.35
+
+1. Exportez le coffre depuis Réglages avant la mise à jour. Pour transférer aussi le compte d’origine et son second facteur, faites également l’export avec l’outil administrateur sur le volume arrêté.
+2. Faites une sauvegarde chiffrée complète du volume avec l’image d’origine. Conservez séparément sa clé et la configuration de l’hôte, notamment les montages externes et les origines d’intégration autorisées.
+3. Sur une instance isolée et un volume distinct, vérifiez l’aperçu puis l’import du coffre. Un conflit suspend l’import. Restaurez également la sauvegarde complète dans un autre volume vide. Contrôlez les pages, les widgets dans leur ordre, les réglages privés, la connexion avec le second facteur et le journal avant toute écriture dans le coffre actif.
+
+| Copie produite en 0.2.35 | Données reprises |
+| --- | --- |
+| Coffre depuis Réglages | Entrées présentes et portables, dont les accès d’intégration et les choix d’apps. Le compte cible est conservé. |
+| Coffre de l’outil administrateur | Mêmes entrées et, s’il est dans le coffre, compte d’origine avec son empreinte de mot de passe et son second facteur. Pour le reprendre, importez hors ligne sur un volume neuf avant le premier démarrage. |
+| Sauvegarde chiffrée du volume | Disposition historique, réglages du volume, coffre, compte et journal présents au moment de la sauvegarde. Les chemins montés depuis l’hôte se remettent à part. |
+
+En 0.2.35, la disposition des pages et des widgets est stockée hors du coffre, comme le journal. Les deux exports portables de cette version ne contiennent donc pas ces données. La disposition récupérée depuis le volume est reprise dans le coffre par la nouvelle version. Après ce démarrage, créez un nouvel export portable pour inclure la disposition courante. Gardez la sauvegarde complète pour le journal, les anciennes révisions et les autres données du volume.
+
+La recette sur données fictives s’exécute dans un clone contenant le commit historique `4b06298029fec891dba667d17154f822bcd481d9` avec `node --test test/exemples/coffre-portable/reprise-0235.mjs`. Elle extrait ce commit dans un dossier temporaire et n’écoute que sur la boucle locale.
+
 ## Accès d’intégration fournis par le serveur
 
 Au démarrage, les accès configurés pour Xbox, PlayStation, Freebox, Hue, AiDot, MyElectricalData et les flux RTSP nommés sont repris dans le coffre lorsqu’ils y manquent. La reprise accepte les variables directes et leurs fichiers montés `*_FILE`. Elle garde les valeurs déjà saisies dans le coffre. Les montages et les listes d’origines autorisées restent sous le contrôle de l’exploitant.
