@@ -30,6 +30,8 @@ export const PALETTE = Object.freeze({
   ciel:      { clair: ['#2f8ee0', '#1366bd'], sombre: { fond: ['#162f4a', '#0a1726'], trait: '#c2e0ff', accent: '#ffc857' } },
   temps:     { clair: ['#5a5f70', '#2c2f3b'], sombre: { fond: ['#23252e', '#0f1015'], trait: '#d7dbe8', accent: '#ffa24d' } },
   fabrique:  { clair: ['#d4672a', '#a8400f'], sombre: { fond: ['#3a2216', '#1c0f08'], trait: '#ffdcc2', accent: '#ff9a55' } },
+  // App Notifications : rouge d’alerte, distinct du rouge-rose d’Actualités (rôle édition).
+  alerte:    { clair: ['#e5463d', '#b5221b'], sombre: { fond: ['#3d1917', '#1d0b0a'], trait: '#ffd4cf', accent: '#ff7b70' } },
 });
 
 // Roue crantée à 8 dents : contour calculé, donc régulier à toute taille.
@@ -120,6 +122,11 @@ export const ICONES = Object.freeze({
     contour: ['M50 10a40 40 0 1 0 0 80 40 40 0 0 0 0-80z', 'M50 50 36 36', 'M50 50 68 40', 'M50 22h.1M78 50h.1M50 78h.1M22 50h.1'],
     surface: ['M50 10a40 40 0 1 0 0 80 40 40 0 0 0 0-80z'],
     accent: ['circle', 50, 50, 6.5] },
+  // Cloche et pastille de compte : dessin original (aucun pictogramme d’Apple).
+  notifications: { dossier: 'apps', role: 'alerte',
+    contour: ['M50 16c-13.3 0-23 10.4-23 24v15l-8 13h62l-8-13V40c0-13.6-9.7-24-23-24z', 'M42 78a8 8 0 0 0 16 0'],
+    surface: ['M50 16c-13.3 0-23 10.4-23 24v15l-8 13h62l-8-13V40c0-13.6-9.7-24-23-24z'],
+    accent: ['circle', 76, 20, 11] },
   homeassistant: { dossier: 'apps', role: 'domotique',
     contour: ['M10 48 50 14l40 34', 'M20 40v40a6 6 0 0 0 6 6h48a6 6 0 0 0 6-6V40', 'M36 52a20 20 0 0 1 28 0'],
     surface: ['M20 40 50 14l30 26v40a6 6 0 0 1-6 6H26a6 6 0 0 1-6-6z'],

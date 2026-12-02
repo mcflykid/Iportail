@@ -27,6 +27,7 @@ export function creerMeteo({ lireDisposition, appeler = fetch, journal = console
   // La position vient de la disposition validée (nombres bornés), jamais de la requête.
   function position() {
     const d = lireDisposition();
+    if (Object.hasOwn(d, 'positionMeteo')) return d.positionMeteo;
     const w = Object.values(d.widgets).find((x) => x.type === 'meteo');
     return w ? w.config : null;
   }

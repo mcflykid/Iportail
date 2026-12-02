@@ -5,6 +5,8 @@ import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { creerApplication } from './serveur-fixture.mjs';
+import { creerCoffre } from '../server/prive/coffre.js';
+import { CLE_DISPOSITION } from '../server/prive/disposition-coffre.js';
 
 const disposition = new URL('./exemples/catalogue.json', import.meta.url);
 const ancienEtat = new URL('./exemples/migration-hp/ancien-catalogue.json', import.meta.url);
@@ -58,7 +60,8 @@ test('la migration conserve HP, le raccourci et le cache d’encre dans une inst
   assert.deepEqual(stocke.installes, ['guide', 'hp']);
   assert.ok(stocke.rev > 7);
   assert.equal(await readFile(cache, 'utf8'), encreFictive);
-  assert.deepEqual(await readFile(fichierDisposition), await readFile(disposition));
+  const coffre = creerCoffre({ dossier, env: {}, lectureStricte: true });
+  assert.deepEqual(Buffer.from(coffre.lire(CLE_DISPOSITION), 'base64'), await readFile(disposition));
   const retrait = await premiere.desinstaller();
   assert.equal(retrait.status, 200);
   assert.equal((await retrait.json()).app.statut, 'disponible');

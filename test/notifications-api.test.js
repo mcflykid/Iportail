@@ -19,7 +19,7 @@ test('l’historique rend tout, masquées et sécurité comprises, avec leur sou
   const lignes = depot.historique(jour + 3);
   assert.deepEqual(lignes.map((e) => e.id), [securite, masquee, visible]);
   const [s, m, v] = lignes;
-  assert.deepEqual([s.source, s.securite, s.masquee, s.discord], ['securite', true, false, null]);
+  assert.deepEqual([s.source, s.nomSource, s.securite, s.masquee, s.discord], ['securite', 'Sécurité', true, false, null]);
   assert.deepEqual([m.source, m.masquee, m.discord], ['serveur', true, 'aucun']);
   assert.deepEqual([v.lu, v.discord, typeof v.titre, typeof v.texte], [false, 'nexus', 'string', 'string']);
   assert.equal(depot.historique(jour + 2 + centre.RETENTION_CENTRE).length, 0);

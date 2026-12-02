@@ -131,10 +131,8 @@ try {
       const dialogue = page.locator('#centre-notifications');
       const carte = (id) => dialogue.locator('[data-notification="' + id + '"]');
       const afficher = async () => {
-        // La cloche a disparu : le centre s'ouvre par la tuile Notifications du Centre de contrôle.
-        await page.locator('#bouton-centre-controle').click();
-        await page.locator('#centre-controle[open]').waitFor();
-        await page.locator('#centre-controle [data-tuile="notifications"]').click();
+        // Le centre s'ouvre par le bouton date et heure de la barre d'état (étape 2 ; plus de tuile dans le Centre de contrôle).
+        await page.locator('#bouton-notifications').click();
         await dialogue.waitFor();
       };
       const capturer = (suffixe = '') => page.screenshot({ animations: 'disabled', path: join(images, nom + suffixe + '.png') });

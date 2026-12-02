@@ -1,9 +1,10 @@
-// Consignes de l’Atelier 3D (chauffe, ventilation, éclairage), séparées du rendu pour être testées sans navigateur.
+// Consignes de l’Atelier 3D (chauffe, ventilation, éclairage, vitesse), séparées du rendu pour être testées sans navigateur.
 // Une seule cible par commande, comme l’ordre de projet du constructeur. Aucune borne n’est inventée.
 
 export const ACTION_CHAUFFE = 'chauffer';
 export const ACTION_VENTILATION = 'ventiler';
 export const ACTION_ECLAIRAGE = 'eclairer';
+export const ACTION_VITESSE = 'regler-vitesse';
 
 export const CIBLES_CHAUFFE = {
   buse: { libelle: 'Buse', champLimite: 'target_nozzle_temp', bouton: 'Préchauffer la buse' },
@@ -18,6 +19,10 @@ export const CIBLES_VENTILATION = {
 
 export const CIBLES_ECLAIRAGE = {
   lumiere: { libelle: 'Éclairage', champLimite: 'light_status' },
+};
+
+export const CIBLES_VITESSE = {
+  mode: { libelle: 'Mode de vitesse', champLimite: 'print_speed_mode' },
 };
 
 // Interrupteur : deux boutons à valeur fixe au lieu d’un champ ; l’état affiché vient du relevé MQTT.
@@ -40,14 +45,39 @@ export const FAMILLES_CONSIGNE = {
     titre: 'Éclairage', nom: 'Éclairage de l’enceinte', limites: 'limites_eclairage', unite: '',
     saisie: 'ÉCLAIRER', question: 'Changer l’éclairage ?', valider: 'Changer l’éclairage', resultat: 'éclairage',
     masquerInconnues: false, cibles: CIBLES_ECLAIRAGE,
-    aide: 'Éclairage de l’enceinte de la Kobra S1, au repos comme pendant l’impression.',
+    aide: () => 'Éclairage de l’enceinte de la Kobra S1, au repos comme pendant l’impression.',
     interrupteur: [{ valeur: 1, bouton: 'Allumer l’éclairage', etat: 'allumé' }, { valeur: 0, bouton: 'Éteindre l’éclairage', etat: 'éteint' }],
+    etatReleve: resultat => ETATS_ECLAIRAGE[resultat?.machine?.eclairage?.valeur] ?? null,
+  },
+  // Les codes des modes varient selon la machine : chaque bouton prend celui que le projet annonce pour son libellé.
+  [ACTION_VITESSE]: {
+    titre: 'Vitesse', nom: 'Mode de vitesse de l’impression', limites: 'limites_vitesse', unite: '',
+    saisie: 'VITESSE', question: 'Changer la vitesse ?', valider: 'Changer la vitesse', resultat: 'changement de vitesse',
+    masquerInconnues: false, cibles: CIBLES_VITESSE, choix: true,
+    // Bouton dans l’en-tête de « Ventilation et vitesse », à côté du mode relevé : la ligne Kobra est pleine.
+    carte: 'ventilation',
+    aide: mode => mode === 'impression' ? 'Modes annoncés par le projet en cours.'
+      : 'La vitesse se règle seulement pendant une impression.',
+    interrupteur: [{ libelle: 'Silencieux', bouton: 'Mode silencieux', etat: 'silencieux' },
+      { libelle: 'Standard', bouton: 'Mode standard', etat: 'standard' }, { libelle: 'Sport', bouton: 'Mode sport', etat: 'sport' }],
+    etatReleve: resultat => {
+      const libelle = resultat?.machine?.mode_vitesse_libelle?.valeur;
+      return typeof libelle === 'string' ? libelle.toLocaleLowerCase('fr') : null;
+    },
   },
 };
 
+/** Code d’une option : valeur fixe, ou code annoncé par le projet pour son libellé ; null s’il manque. */
+export function valeurOption(resultat, option) {
+  if (Number.isSafeInteger(option.valeur)) return option.valeur;
+  const modes = Array.isArray(resultat?.modes_vitesse) ? resultat.modes_vitesse : [];
+  const code = modes.find(mode => mode?.libelle === option.libelle)?.valeur;
+  return Number.isSafeInteger(code) ? code : null;
+}
+
 /** Libellé de la valeur dans la confirmation : état de l’interrupteur ou nombre avec son unité. */
-export function libelleValeur(famille, valeur, nombre) {
-  const choix = famille.interrupteur?.find(option => option.valeur === valeur);
+export function libelleValeur(famille, valeur, nombre, resultat) {
+  const choix = famille.interrupteur?.find(option => valeurOption(resultat, option) === valeur);
   return choix ? choix.etat : nombre(valeur, ' ' + famille.unite);
 }
 
@@ -67,6 +97,11 @@ export function limiteConsigne(resultat, action, cible) {
   const mode = modeChauffe(resultat);
   if (!famille || !mode || !Object.hasOwn(famille.cibles, cible)) return null;
   const paire = resultat[famille.limites]?.[mode]?.[famille.cibles[cible].champLimite];
+  // Liste de codes admis (vitesse) : non vide, entiers distincts.
+  if (famille.choix) {
+    return Array.isArray(paire) && paire.length > 0 && paire.length <= 16 && paire.every(Number.isSafeInteger) &&
+      new Set(paire).size === paire.length ? paire : null;
+  }
   return Array.isArray(paire) && paire.length === 2 && paire.every(Number.isSafeInteger) &&
     paire[0] >= 0 && paire[0] <= paire[1] ? paire : null;
 }
@@ -82,5 +117,6 @@ export function valeurChauffe(texte) {
 /** La consigne est possible seulement dans les bornes annoncées, sans valeur inventée. */
 export function consignePossible(resultat, cible, valeur, action = ACTION_CHAUFFE) {
   const limite = limiteConsigne(resultat, action, cible);
+  if (FAMILLES_CONSIGNE[action]?.choix) return Boolean(limite) && Number.isSafeInteger(valeur) && limite.includes(valeur);
   return Boolean(limite) && Number.isSafeInteger(valeur) && valeur >= limite[0] && valeur <= limite[1];
 }

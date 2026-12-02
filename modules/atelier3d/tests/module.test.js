@@ -10,6 +10,9 @@ import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { creerApplication } from '../../../test/serveur-fixture.mjs';
 import { creerCoffre } from '../../../server/prive/coffre.js';
+import { creerPortabiliteCoffre } from '../../../server/prive/coffre-portable.js';
+import { emballerMateriel } from '../../../server/prive/coffre-materiel-atelier3d.js';
+import { materielMqttFictif } from '../../../test/exemples/coffre-portable/materiel-mqtt.mjs';
 import { appsNativesVisibles } from '../../../web/public/affichage.js';
 import { definirModules } from '../../../web/public/modules-apps.js';
 import { qualifierEtat } from '../module.mjs';
@@ -630,6 +633,66 @@ test('les certificats sont installés une fois, puis le lecteur est relancé seu
   assert.doesNotMatch(await readFile(evenements, 'utf8'), /profil-fictif-atelier|octets-mqtt-fictifs/);
 });
 
+test('un téléchargement en cours ne remplace pas le matériel restauré entre-temps', async t => {
+  const labo = await mkdtemp('/tmp/nx-restauration-mqtt-');
+  t.after(() => rm(labo, { recursive: true, force: true }));
+  const lanceur = join(labo, 'lanceur'), moteur = join(labo, 'moteur.cjs');
+  const validation = join(labo, 'fin-telechargement');
+  const telecharge = {
+    ...materielMqttFictif,
+    profil: emballerMateriel(Buffer.from(JSON.stringify({ app_secret: 'profil-fictif-telecharge' }))),
+  };
+  await writeFile(lanceur, `#!/bin/sh\nexec "${process.execPath}" "${moteur}" "$@"\n`, { mode: 0o700 });
+  await writeFile(moteur, `
+    if (!process.argv.includes('--vers-coffre')) process.exit(1);
+    const { existsSync, writeFileSync } = require('node:fs');
+    const attente = setInterval(() => {
+      if (!existsSync(${JSON.stringify(validation)})) return;
+      writeFileSync(3, ${JSON.stringify(JSON.stringify(telecharge))});
+      clearInterval(attente);
+      clearTimeout(expiration);
+    }, 10);
+    const expiration = setTimeout(() => process.exit(1), 8000);
+  `, { mode: 0o600 });
+  const journal = [];
+  const { admin, dossierDonnees } = await demarrer(t, {
+    python: lanceur, env: { EXIGER_2FA: '0' }, journal: ligne => journal.push(ligne),
+  });
+  const post = (chemin, corps, headers = {}) => fetch(admin + '/admin/api/' + chemin, {
+    method: 'POST', headers: { origin: admin, ...headers, ...(corps && { 'content-type': 'application/json' }) },
+    body: corps ? JSON.stringify(corps) : undefined,
+  });
+  const utilisateur = 'test-mqtt-restauration', motDePasse = 'Mot de passe fictif administratif MQTT';
+  const code = /: ([A-Z0-9]{4}-[A-Z0-9]{4})/.exec(journal.join('\n'))?.[1];
+  assert.equal((await post('installer', { code, utilisateur, motDePasse })).status, 200);
+  const connexion = await post('connexion', { utilisateur, motDePasse });
+  assert.equal(connexion.status, 200);
+  const session = { cookie: connexion.headers.get('set-cookie').split(';')[0], 'x-csrf': (await connexion.json()).csrf };
+  const source = creerCoffre({ dossier: join(labo, 'source'), env: {} });
+  source.materielAtelier3d.ecrire(materielMqttFictif);
+  const phrase = 'Phrase fictive pour la restauration concurrente';
+  const { archive } = await creerPortabiliteCoffre(source, {}).exporter(phrase);
+  const corps = { archive, phrase, motDePasse };
+  const avant = await post('prive/coffre/apercu', corps, session);
+  assert.equal(avant.status, 200);
+  const { empreinte } = await avant.json();
+  const installation = post('prive/atelier3d/certificats', null, session);
+  try {
+    let enCours = false;
+    for (let essai = 0; essai < 50 && !enCours; essai++) {
+      const statut = await fetch(admin + route + 'certificats', { headers: session });
+      enCours = (await statut.json()).en_cours;
+      if (!enCours) await new Promise(ok => setTimeout(ok, 10));
+    }
+    assert.equal(enCours, true);
+    assert.equal((await post('prive/coffre/importer', { ...corps, empreinte }, session)).status, 200);
+  } finally { await writeFile(validation, '', { mode: 0o600 }); }
+  const resultat = await installation;
+  const restaure = creerCoffre({ dossier: dossierDonnees, env: {}, lectureStricte: true }).materielAtelier3d.relire();
+  assert.equal(restaure.profil.sha256, materielMqttFictif.profil.sha256);
+  assert.equal(resultat.status, 409);
+});
+
 test('le canal MQTT suit l’activation et la désactivation de l’Atelier à chaud', async t => {
   const { admin, headers, csrf, dossierDonnees } = await demarrer(t, {
     initialiser: dossier => writeFile(join(dossier, 'modules-catalogue.json'),
@@ -782,7 +845,7 @@ test('les commandes sont privées, protégées et désactivées par défaut', as
   assert.equal((await envoyer(admin, route + 'commandes/lancer/preparer')).status, 401);
   assert.equal((await envoyer(admin, route + 'commandes/factice/preparer', autorise)).status, 404);
   for (const action of ['secher', 'arreter-sechage', 'charger', 'decharger', 'activer-relais', 'desactiver-relais', 'modifier-bobine',
-    'chauffer', 'ventiler', 'eclairer', 'lancer-interne', 'lancer-usb', 'reimprimer']) {
+    'chauffer', 'ventiler', 'eclairer', 'regler-vitesse', 'lancer-interne', 'lancer-usb', 'reimprimer']) {
     const sechage = route + 'commandes/' + action + '/preparer';
     assert.equal((await envoyer(publique, sechage, autorise)).status, 405);
     assert.equal((await envoyer(admin, sechage)).status, 401);
@@ -838,6 +901,11 @@ test('la passerelle rejette les paramètres et le corps hors contrat avant tout 
   })).status, 400);
   for (const reference of [{ cible: 'buse', valeur: 40 }, { cible: 'piece', valeur: 101 }, { cible: 'piece', valeur: '40' }]) {
     assert.equal((await fetch(admin + route + 'commandes/ventiler/preparer', {
+      method: 'POST', headers: autorise, body: JSON.stringify({ reference }),
+    })).status, 400);
+  }
+  for (const reference of [{ cible: 'mode', valeur: 100 }, { cible: 'mode', valeur: -1 }, { cible: 'lumiere', valeur: 1 }]) {
+    assert.equal((await fetch(admin + route + 'commandes/regler-vitesse/preparer', {
       method: 'POST', headers: autorise, body: JSON.stringify({ reference }),
     })).status, 400);
   }

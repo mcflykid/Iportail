@@ -7,6 +7,7 @@ import { join, resolve } from 'node:path';
 import { setTimeout as attendre } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { pipeline } from 'node:stream/promises';
+import { isDeepStrictEqual } from 'node:util';
 import { repondreJson, repondreErreur, lireJson } from '../../server/securite.js';
 import { ACTIONS_CONSIGNE, ACTIONS_FILAMENT, ACTIONS_REGLAGE_ACE, choixBobineAdmis, consigneAdmise,
   ControleCommandes, emplacementAdmis, LANCEMENTS, SAISIES } from './commandes.mjs';
@@ -17,6 +18,7 @@ import { cheminsMateriel, DROITS_MATERIEL_HISTORIQUE, materialiserPourLecteur, m
 import { ouvrirInstallationLocale } from './installation-locale.mjs';
 import { CERTIFICATS_MQTT } from '../../server/prive/coffre-materiel-atelier3d.js';
 import { connecterCompteLecteur } from './serveur/canal-compte.mjs';
+import { DESCRIPTEUR_FILAMENTS, ouvrirCanalFilaments } from './serveur/canal-filaments.mjs';
 
 const PRE = '/admin/api/prive/atelier3d/';
 const APERCUS = new Set(['apercu-impression', 'fichiers-cloud/apercu']);
@@ -207,7 +209,7 @@ async function relayerEnvoi(socketPath, req, res, nom, taille, chemin = '/' + EN
   } finally { res.off('close', annuler); }
 }
 
-export function creerModule({ env, dossierDonnees, journal, versionPortail, coffreAtelier3d, coffreCompteAtelier3d }) {
+export function creerModule({ env, dossierDonnees, journal, versionPortail, coffreAtelier3d, coffreCompteAtelier3d, coffreFilaments }) {
   const python = env.ATELIER3D_PYTHON || '/opt/atelier3d/bin/python';
   const commandesActives = env.ATELIER3D_COMMANDES === '1';
   const volumeAtelier = () => resolve(cheminsDonnees(dossierDonnees).atelier);
@@ -264,9 +266,11 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
   async function installerCertificats() {
     const volume = volumeAtelier();
     migrer();
-    const actuel = lireMateriel();
+    const actuel = coffreAtelier3d.lire();
     const item = await telechargerMateriel(python, environnement(volume), actuel?.profil);
     if (!item.mqtt || !item.profil || ferme) throw new Error('Installation indisponible');
+    // Un import a pu écrire dans le coffre pendant le téléchargement.
+    if (!isDeepStrictEqual(coffreAtelier3d.lire(), actuel)) return null;
     coffreAtelier3d.ecrire(item);
     if (JSON.stringify(coffreAtelier3d.relire()) !== JSON.stringify(item)) throw new Error('Installation indisponible');
 
@@ -298,13 +302,25 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
         ...await materialiserPourLecteur(tmp, lireMateriel(), chemins),
         ...(commandesActives && { ATELIER3D_COMMANDES: '1' }),
         ...(coffreCompteAtelier3d && { ATELIER3D_COMPTE_COFFRE: '1' }),
+        ...(coffreFilaments && { ATELIER3D_CANAL_FILAMENTS: '1' }),
       };
       if (ferme) throw new Error('Lecteur arrêté');
       proc = spawn(python, ['-B', lecteur, socket], { env: envPython,
-        stdio: coffreCompteAtelier3d ? ['ignore', 'ignore', 'ignore', 'pipe'] : 'ignore' });
+        stdio: ['ignore', 'ignore', 'ignore',
+          coffreCompteAtelier3d ? 'pipe' : 'ignore',
+          coffreFilaments ? 'pipe' : 'ignore'] });
       if (coffreCompteAtelier3d) {
         const canal = proc.stdio[3];
         connecterCompteLecteur(canal, coffreCompteAtelier3d);
+        canal.once('close', () => {
+          if (ferme || enfant !== proc || proc.killed || proc.exitCode !== null || proc.signalCode !== null) return;
+          canalInterrompu = true;
+          proc.kill();
+        });
+      }
+      if (coffreFilaments) {
+        const canal = proc.stdio[DESCRIPTEUR_FILAMENTS];
+        ouvrirCanalFilaments(canal, coffreFilaments);
         canal.once('close', () => {
           if (ferme || enfant !== proc || proc.killed || proc.exitCode !== null || proc.signalCode !== null) return;
           canalInterrompu = true;
@@ -625,9 +641,12 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
       canalInstallation = ouvrirInstallationLocale(dossierDonnees, async () => {
         const enCours = demanderInstallation();
         if (!enCours) return 409;
-        await enCours;
-        return 200;
+        return (await enCours) === null ? 409 : 200;
       }).catch(() => { journal('[atelier3d] Canal d’installation local indisponible.'); });
+      if (coffreFilaments) {
+        void access(join(volumeAtelier(), 'private', 'fiches-filament.json'))
+          .then(() => connecter()).catch(() => {});
+      }
       return canalInstallation;
     },
     suspendre: arreter,
@@ -831,7 +850,9 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
         const enCours = demanderInstallation();
         if (!enCours) return repondreErreur(res, 409);
         try {
-          return repondreJson(res, 200, { installee_le: await enCours }, cache);
+          const installee_le = await enCours;
+          if (installee_le === null) return repondreErreur(res, 409, 'Le matériel a changé pendant le téléchargement.');
+          return repondreJson(res, 200, { installee_le }, cache);
         } catch {
           return repondreJson(res, 503, { erreur: 'Installation des certificats indisponible.' }, cache);
         }

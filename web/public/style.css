@@ -1743,7 +1743,7 @@ body[data-icones="sombre"] :where(#pages) .carte { border: 0; box-shadow: inset 
 body:not(.sombre, [data-icones="sombre"]).verre-renforce .meteo { --verre-ton: rgb(52 118 210 / .9); }
 
 /* Centre de notifications et annonces réservés à la session administrateur. Plus de cloche dans la barre d'état depuis le
-   25 novembre 2026 : le centre s'ouvre depuis la tuile « Notifications » du Centre de contrôle (web/public/centre-controle.js). */
+   25 novembre 2026 : le centre s'ouvre par le bouton date et heure, le geste du bord supérieur et la touche N (gestes-centres.js). */
 .badge-notifications, .app > .tuile > .badge-etat.rouge {
   position: absolute;
   z-index: 3;
@@ -4998,7 +4998,7 @@ body #cadenas { top: 12px; right: 26px; }
 body #ouvrir-recherche { top: 12px; right: 26px; }
 body.session-ouverte #ouvrir-recherche { right: 64px; }
 body #bouton-centre-controle { inset: 12px 102px auto auto; }
-body #bouton-centre-controle .badge-notifications { inset: -6px -7px auto auto; }
+body #bouton-notifications .badge-notifications { inset: 0 -6px auto auto; }
 
 /* Widgets serveur en grand : la place gagnée va aux courbes (elles s'étirent) au lieu de laisser du vide en bas (25 novembre 2026). */
 .serveur-variante[data-format="grand"] .serveur-corps { display: flex; flex-direction: column; }

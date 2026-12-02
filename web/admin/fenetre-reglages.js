@@ -1,7 +1,8 @@
 import { choixRythmeWidgets } from '/app/rafraichissement.js';
+import { LIMITE_ARCHIVE_COFFRE } from '/app/coffre-limites.js';
 import { estCompact } from '/app/seuils.js';
 import { journalConnexions } from './journal-connexions.js';
-import { PALIERS_ZOOM, appliquerZoomEcran, controleTailleTexte, libelleTailleTexte, memoriserAccessibilite, optionAccessibilite, zoomEcran } from '/app/accessibilite.js';
+import { PALIERS_ZOOM, appliquerZoomEcran, controleTailleTexte, libelleTailleTexte, memoriserAccessibilite, optionAccessibilite, raccourcisTouche, zoomEcran } from '/app/accessibilite.js';
 import { peindreApercuFond } from '/app/affichage.js';
 import { definirRegion, exemple as exempleRegion, LOCALES_FORMAT } from '/app/region.js';
 import { coordonneesMeteo, sombreMaintenant } from '/app/heure-apparence.js';
@@ -909,6 +910,11 @@ export function creerFenetre(ctx) {
         'Agrandit ou réduit tout le portail, sur cet appareil seulement.'), pastilleAppareil()),
         groupe('Mouvement', [apercu, basculeAccessibilite('Réduire les animations', a, 'animations')],
           'Réduit les transitions et le mouvement des icônes.'),
+        // Raccourcis à une touche (WCAG 2.1.4) : réglage de cet appareil, clé commune avec l'app Notifications.
+        avecPastille(groupe('Clavier', [champLigne('Raccourcis à une touche', interrupteur(raccourcisTouche(), (v) => {
+          memoriserAccessibilite('raccourcisTouche', v); afficher();
+        }))], 'N : notifications. C : Centre de contrôle.'),
+        pastilleAppareil()),
       ];
     },
     apparence() {
@@ -961,7 +967,8 @@ export function creerFenetre(ctx) {
       return [
         groupe('Apparence', [choix, champLigne('Automatique', auto),
           ...(automatique ? [...programme, ...(horaire.mode === 'horaires' ? [heure('debut', 'Sombre à'), heure('fin', 'Claire à')] : [])] : [])],
-        'Le mode Automatique peut suivre l’appareil, le lever et le coucher du soleil ou vos horaires.'),
+        'Le mode Automatique peut suivre l’appareil, le lever et le coucher du soleil ou vos horaires.',
+        { nomChoix: 'Programme de l’apparence automatique' }),   // les options du programme forment leur propre radiogroup (#563)
         groupe('Verre', [verre, curseur('Intensité du verre', 0, 100, r.intensiteVerre ?? 15, ['◇', '◆'], (v) => {
           r.intensiteVerre = v; montrerVerre(v); modifier();
         })]),
@@ -1378,8 +1385,9 @@ export function creerFenetre(ctx) {
           return;
         }
         const choisi = fichier.files[0];
-        if (action !== 'exporter' && (!choisi || choisi.size > 16_777_472)) {
-          bilan.textContent = 'Choisissez un fichier de coffre de moins de 17 Mo.';
+        if (action !== 'exporter' && (!choisi || choisi.size > LIMITE_ARCHIVE_COFFRE)) {
+          const taille = new Intl.NumberFormat('fr', { maximumFractionDigits: 1 }).format(LIMITE_ARCHIVE_COFFRE / 1e6);
+          bilan.textContent = `Choisissez un fichier de coffre de moins de ${taille} Mo.`;
           fichier.focus();
           return;
         }
@@ -1403,7 +1411,9 @@ export function creerFenetre(ctx) {
             const lien = el('a', { href: adresse, download: 'iportail-coffre-' + new Date().toISOString().slice(0, 10) + '.ipcoffre' });
             document.body.append(lien); lien.click(); lien.remove();
             setTimeout(() => URL.revokeObjectURL(adresse), 10_000);
-            bilan.textContent = nombreValeurs(r.donnees.nombre) + ' dans le fichier. Conservez la phrase de passe séparément.';
+            const omissions = r.donnees.omissionsConnecteurs;
+            const livres = nombreValeurs(r.donnees.nombre) + ' dans le fichier. Conservez la phrase de passe séparément.';
+            bilan.textContent = omissions ? livres + ` Connecteurs laissés sur cette installation : ${omissions.definitions} définition(s), ${omissions.acces} accès.` : livres;
           } else if (action === 'apercu') {
             const { ajouts, identiques, conflits, conserves } = r.donnees;
             if (!conflits.length) selection = r.donnees;

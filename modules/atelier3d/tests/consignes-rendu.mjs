@@ -35,7 +35,7 @@ try {
         const page = await contexte.newPage();
         page.setDefaultTimeout(7500);
         const sorties = [], ecritures = [];
-        let commandesActives = true, prevolRefuse = true, retard = null;
+        let commandesActives = true, prevolRefuse = true, retard = null, enImpression = false;
         await page.route('**/*', route => {
           const url = new URL(route.request().url());
           if (url.origin === origine) return route.continue();
@@ -55,13 +55,16 @@ try {
           if (requete.method() === 'GET' && action === 'etat') return route.fulfill({ json: {
             etat: 'disponible', commandes_actives: commandesActives, imprimante: id,
             imprimantes: [{ id, nom: 'Kobra S1 fictive' }], version: '0.2.33', ace: { boitiers: [] },
-            machine: { statut: mesure('au_repos'), buse_c: mesure(24), plateau_c: mesure(22), ventilateur_piece_pct: mesure(0),
-              eclairage: mesure('eteint') },
+            machine: { statut: mesure(enImpression ? 'en_cours' : 'au_repos'), buse_c: mesure(24), plateau_c: mesure(22), ventilateur_piece_pct: mesure(0),
+              eclairage: mesure('eteint'), ...(enImpression && { mode_vitesse_libelle: mesure('Standard') }) },
             // Seule la buse annonce ses bornes : le plateau reste « limite inconnue », sans valeur inventée.
             limites_chauffe: { repos: { target_nozzle_temp: [0, 260] }, impression: {} },
             // Seul le ventilateur de pièce est relevé : les deux autres ne sont pas proposés.
             limites_ventilation: { repos: { fan_speed_pct: [0, 100] }, impression: {} },
             limites_eclairage: { repos: { light_status: [0, 1] }, impression: { light_status: [0, 1] } },
+            // Le projet n’annonce que Silencieux (0) et Sport (2) : Standard n’est pas proposé.
+            limites_vitesse: { repos: {}, impression: enImpression ? { print_speed_mode: [0, 2] } : {} },
+            modes_vitesse: enImpression ? [{ valeur: 0, libelle: 'Silencieux' }, { valeur: 2, libelle: 'Sport' }] : [],
           } });
           if (requete.method() === 'GET') return route.fulfill({ json: action === 'commandes/journal' ? { journal: [] } : {} });
           assert.equal(requete.headers()['x-csrf'], csrf);
@@ -82,8 +85,13 @@ try {
             assert.deepEqual(corps, { reference: { cible: 'lumiere', valeur: 1 } });
             return route.fulfill({ json: { jeton: 'f'.repeat(32), imprimante: id } });
           }
+          if (action === 'commandes/regler-vitesse/preparer') {
+            assert.deepEqual(corps, { reference: { cible: 'mode', valeur: 2 } });
+            return route.fulfill({ json: { jeton: '9'.repeat(32), imprimante: id } });
+          }
           if (action === 'commandes/confirmer') {
-            if (corps.jeton === 'f'.repeat(32)) assert.deepEqual(corps, { jeton: 'f'.repeat(32), saisie: 'ÉCLAIRER' });
+            if (corps.jeton === '9'.repeat(32)) assert.deepEqual(corps, { jeton: '9'.repeat(32), saisie: 'VITESSE' });
+            else if (corps.jeton === 'f'.repeat(32)) assert.deepEqual(corps, { jeton: 'f'.repeat(32), saisie: 'ÉCLAIRER' });
             else if (corps.jeton === 'e'.repeat(32)) assert.deepEqual(corps, { jeton: 'e'.repeat(32), saisie: 'VENTILER' });
             else assert.deepEqual(corps, { jeton: 'd'.repeat(32), saisie: 'CHAUFFER' });
             return route.fulfill({ json: { resultat: 'acceptee' } });
@@ -233,12 +241,47 @@ try {
         await feuilleEclairage.getByRole('button', { name: 'Terminé', exact: true }).click();
         assert.equal(await eclairage.evaluate(n => n === document.activeElement), true, 'Terminé rend le focus à Éclairage');
 
+        // Vitesse : refusée au repos, puis seuls les modes annoncés par le projet en cours, saisie VITESSE.
+        // Le bouton Vitesse partage la rangée du titre de « Ventilation et vitesse » : la carte ne grandit pas.
+        const carteVitesse = page.locator('section[aria-labelledby="atelier3d-ventilation"]');
+        const vitesse = carteVitesse.getByRole('button', { name: 'Mode de vitesse de l’impression', exact: true });
+        assert.equal(await carteVitesse.evaluate(n => {
+          const centre = e => { const r = e.getBoundingClientRect(); return Math.round((r.top + r.bottom) / 2); };
+          return Math.abs(centre(n.querySelector('h2')) - centre(n.querySelector('h2 + button'))) <= 2;
+        }), true, 'Vitesse sur la ligne du titre');
+        const [lv2, hv2] = await vitesse.evaluate(n => [n.offsetWidth, n.offsetHeight]);
+        assert.ok(lv2 >= 44 && hv2 >= 44, `bouton Vitesse de 44 px au moins : ${lv2} × ${hv2}`);
+        await vitesse.click();
+        const feuilleVitesse = page.getByRole('dialog', { name: 'Vitesse', exact: true });
+        await feuilleVitesse.getByText('La vitesse se règle seulement pendant une impression.', { exact: true }).waitFor();
+        assert.equal(await feuilleVitesse.locator('button:visible').count(), 1, 'au repos, seul « Terminé » est proposé');
+        await feuilleVitesse.getByRole('button', { name: 'Terminé', exact: true }).click();
+        enImpression = true;
+        await page.locator('.atelier3d-entete').getByRole('button', { name: 'Actualiser', exact: true }).click();
+        await vitesse.click();
+        await feuilleVitesse.getByText('Modes annoncés par le projet en cours.', { exact: true }).waitFor();
+        await feuilleVitesse.getByText('État relevé : standard.', { exact: true }).waitFor();
+        assert.deepEqual(await feuilleVitesse.locator('.atelier3d-actions button:visible').allTextContents(), ['Mode silencieux', 'Mode sport']);
+        assert.equal(await feuilleVitesse.evaluate(n => n.scrollWidth <= n.clientWidth), true, 'aucun débordement de la feuille Vitesse');
+        if (captures) await page.screenshot({ path: join(captures, `vitesse-${nomCapture}.png`) });
+        await feuilleVitesse.getByRole('button', { name: 'Mode sport', exact: true }).click();
+        const confirmationVitesse = page.getByRole('dialog', { name: 'Changer la vitesse ?' });
+        await confirmationVitesse.getByText('Kobra S1 fictive · Mode de vitesse · sport pendant l’impression', { exact: true }).waitFor();
+        await confirmationVitesse.getByLabel(/Saisissez « VITESSE »/).fill('VITESSE');
+        await confirmationVitesse.getByRole('button', { name: 'Changer la vitesse', exact: true }).click();
+        await feuilleVitesse.getByText('Demande de changement de vitesse reçue par Anycubic.', { exact: true }).waitFor();
+        assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, 4);
+        await feuilleVitesse.getByRole('button', { name: 'Terminé', exact: true }).click();
+        assert.equal(await vitesse.evaluate(n => n === document.activeElement), true, 'Terminé rend le focus à Vitesse');
+        enImpression = false;
+
         // Interrupteur serveur coupé : aucun bouton de réglage.
         commandesActives = false;
         await page.locator('.atelier3d-entete').getByRole('button', { name: 'Actualiser', exact: true }).click();
         await chauffe.waitFor({ state: 'hidden' });
         await ventilation.waitFor({ state: 'hidden' });
         await eclairage.waitFor({ state: 'hidden' });
+        await vitesse.waitFor({ state: 'hidden' });
         assert.deepEqual(sorties, []);
         console.log(`${process.env.MOTEUR ?? 'chromium'} ${width} × ${height} ${colorScheme} · OK`);
       } finally { await contexte.close(); }

@@ -103,8 +103,7 @@ try {
       await expect(fiche).toHaveCount(0);
       await expect(carte).toBeFocused();
       if (verifierActualisation) {
-        await page.locator('#bouton-centre-controle').click();
-        await page.locator('#centre-controle [data-tuile="notifications"]').click();
+        await page.locator('#bouton-notifications').click();
         const centre = page.locator('#centre-notifications');
         const alerte = centre.locator('[data-notification][aria-haspopup="dialog"]').first();
         await alerte.tap();

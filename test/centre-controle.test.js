@@ -34,14 +34,15 @@ test('le débit s’écrit en octets par seconde lisibles', () => {
 
 test('les tuiles suivent les modules actifs, dans l’ordre fixe de la maquette', () => {
   const tous = () => true;
+  // Tuile Notifications retirée à l'étape 2 : le Centre de notifications s'ouvre par son geste, la touche N et le bouton date et heure.
   assert.deepEqual(tuilesActives(tous).map((t) => t.cle),
-    ['reseau', 'lecture', 'maison', 'intensite', 'theme', 'silence', 'reglages', 'imprimante', 'scenes', 'notifications']);
-  assert.deepEqual(tuilesActives((id) => id !== 'maison' && id !== 'atelier3d').map((t) => t.cle), ['reseau', 'lecture', 'theme', 'silence', 'reglages', 'notifications']);
+    ['reseau', 'lecture', 'maison', 'intensite', 'theme', 'silence', 'reglages', 'imprimante', 'scenes']);
+  assert.deepEqual(tuilesActives((id) => id !== 'maison' && id !== 'atelier3d').map((t) => t.cle), ['reseau', 'lecture', 'theme', 'silence', 'reglages']);
   assert.deepEqual(tuilesActives(tous)[0].ronds, ['vpn', 'freebox', 'wifi', 'internet']);
   const sansFreebox = (id) => id !== 'freebox';
   assert.deepEqual(tuilesActives(sansFreebox)[0].ronds, ['vpn']);
   const aucun = (id) => id === 'reglages';
-  assert.deepEqual(tuilesActives(aucun).map((t) => t.cle), ['lecture', 'theme', 'silence', 'reglages', 'notifications']);
+  assert.deepEqual(tuilesActives(aucun).map((t) => t.cle), ['lecture', 'theme', 'silence', 'reglages']);
 });
 
 // Lampes fictives : deux au salon (dont une à variateur), une en cuisine, une indisponible, et un groupe à ignorer.
@@ -119,6 +120,8 @@ test('le centre de contrôle n’invente aucune route de redémarrage (tuile Con
   assert.doesNotMatch(source, /data-tuile['"]?: ?['"]privees|basculerPrivees/);
   // Étape 1c : Lecture en cours en affichage seul, Imprimante 3D en lecture seule (décision du propriétaire).
   assert.doesNotMatch(source, /telecommande|atelier3d\/commandes|atelier3d\/pilotage/);
+  // Étape 2 : plus de tuile ni de pastille de notifications dans le Centre de contrôle.
+  assert.doesNotMatch(source, /'notifications'|badge-notifications|ouvrirNotifications/);
   assert.doesNotMatch(source, /\.style\./);
   assert.doesNotMatch(lire('web/public/centre-controle.css'), /!\s*important/);
 });

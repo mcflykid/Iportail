@@ -1126,3 +1126,18 @@ body dialog.atelier3d-fenetre.fenetre-portail[open] {
 /* Renommage : un nom long sans espace revient à la ligne au lieu de déborder. */
 .atelier3d-renommage dd { overflow-wrap: anywhere; }
 .atelier3d-renommage label[for="atelier3d-renommage-saisie"] { display: block; margin-block-start: .75rem; }
+/* Vitesse (#216) : le bouton partage la rangée du titre de « Ventilation et vitesse », comme le catalogue ACE. */
+#atelier3d-suivi .atelier3d-ventilation-reglable {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: .5rem;
+}
+#atelier3d-suivi .atelier3d-ventilation-reglable > * { grid-column: 1 / -1; }
+#atelier3d-suivi .atelier3d-ventilation-reglable > h2 { grid-column: 1; grid-row: 1; }
+#atelier3d-suivi .atelier3d-ventilation-reglable > #atelier3d-ventilation + button {
+  grid-column: 2;
+  grid-row: 1;
+  margin: 0;
+  font-size: .85rem;
+}

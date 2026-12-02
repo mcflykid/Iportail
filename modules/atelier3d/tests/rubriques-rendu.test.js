@@ -58,7 +58,17 @@ test('les rubriques de l’Atelier 3D tiennent sur un écran en tablette et sur 
   const { appeler, evaluer } = navigateur;
   const session = app.auth.creerSession();
   await appeler('Network.setCookie', { name: app.auth.nomCookie, value: session.jeton, url: origine, httpOnly: true });
-  const attendre = async (e, q) => { for (let i = 0; i < 200; i++) { if (await evaluer(e)) return; await pause(40); } assert.fail('absent : ' + q); };
+  const attendre = async (e, q) => { for (let i = 0; i < 300; i++) { if (await evaluer(e)) return; await pause(50); } assert.fail('absent : ' + q); };
+  // Fenêtre stable avant la mesure (attente de conditions, jamais de délai fixe) : polices chargées, plus de chargement
+  // en cours et animations finies (boucles infinies exclues, 5 s au plus), puis deux images.
+  const stabiliser = () => evaluer(`(async () => {
+    const d = document.querySelector('.atelier3d-contenu')?.closest('dialog') ?? document.body;
+    const finies = Promise.all([document.fonts.ready, ...d.getAnimations({ subtree: true })
+      .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))]);
+    await Promise.race([finies, new Promise((r) => setTimeout(r, 5000))]);
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    return true;
+  })()`);
   const captures = process.env.ATELIER3D_CAPTURES; if (captures) await mkdir(captures, { recursive: true });
   for (const [format, width, height] of [['ipad-paysage', 1194, 834], ['ipad-portrait', 834, 1194], ['bureau', 1440, 900], ['telephone', 390, 844]]) {
     await appeler('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 });
@@ -70,9 +80,11 @@ test('les rubriques de l’Atelier 3D tiennent sur un écran en tablette et sur 
       const cas = `${nom} ${format} ${sombre ? 'sombre' : 'clair'}`;
       await evaluer(`document.body.classList.toggle('sombre', ${sombre})`);
       await evaluer(`(() => { const r = document.querySelector('.atelier3d-entete'); const b = [...r.querySelectorAll('button')].find((x) => x.textContent === ${JSON.stringify(bouton)} && !x.hidden) ?? [...r.querySelectorAll('button')].find((x) => x.textContent === 'Retour au résumé'); b?.click(); })()`);
-      await pause(150);
+      await stabiliser();
       await evaluer(`(() => { const r = document.querySelector('.atelier3d-entete'); [...r.querySelectorAll('button')].find((x) => x.textContent === ${JSON.stringify(bouton)} && !x.hidden)?.click(); })()`);
-      await pause(700);
+      await attendre(`!document.querySelector(${JSON.stringify('#atelier3d-' + nom)})?.hidden
+        && !document.querySelector(${JSON.stringify('#atelier3d-' + nom)}).querySelector('[aria-busy="true"]')`, `rubrique ${cas}`);
+      await stabiliser();
       const m = await evaluer(`(() => {
         const c = document.querySelector('.atelier3d-contenu');
         const vue = document.querySelector(${JSON.stringify('#atelier3d-' + nom)});

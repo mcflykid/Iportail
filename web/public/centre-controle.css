@@ -1,8 +1,8 @@
 /* Centre de contrôle « Serveur » : tuiles de verre façon iPadOS, ouvertes depuis la barre d'état (session administrateur seulement).
    Fichier séparé : style.css reste réservé aux ajouts en fin de fichier. */
 
-/* Bouton de la barre d'état : même taille et même teinte que le cadenas et la loupe, placé à leur gauche. Il porte la pastille
-   des notifications non lues (la cloche est retirée le 25 novembre 2026). */
+/* Bouton de la barre d'état : même taille et même teinte que le cadenas et la loupe, placé à leur gauche. Depuis l'étape 2
+   (gestes), la pastille des notifications non lues est portée par le bouton date et heure, plus par celui-ci. */
 #bouton-centre-controle {
   position: absolute;
   z-index: 4;
@@ -201,12 +201,6 @@ button.cc-tuile:disabled { opacity: .62; cursor: progress; }
   font-size: 10.5px; font-weight: 650; line-height: 16px; color: var(--texte-secondaire);
 }
 
-/* Nombre de notifications non lues sur la pastille de la tuile Notifications. */
-.cc-compte {
-  position: absolute; top: -4px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box;
-  display: grid; place-items: center; border-radius: var(--rayon-pilule); background: var(--erreur-vif); color: var(--sur-accent-plein);
-  font-size: 11px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums;
-}
 #centre-controle :is(button, [tabindex]):focus-visible { outline: var(--focus-largeur) solid var(--focus); outline-offset: var(--focus-decalage); }
 @media (hover: hover) {
   button.cc-tuile:not(.cc-bascule[aria-pressed="true"]):hover, .cc-rond-cellule:hover { background-color: var(--remplissage); }
@@ -255,3 +249,20 @@ body.reduire-animations button.cc-tuile { transition: none; }
   #centre-controle[open] { animation: none; }
   button.cc-tuile { transition: none; }
 }
+
+/* Bouton date et heure (session) : les textes de la barre d'état deviennent un vrai bouton qui ouvre le Centre de notifications,
+   comme le geste depuis le bord supérieur gauche d'iPadOS. Même apparence que la barre d'état ; 44 points réels au toucher. */
+#bouton-notifications {
+  position: absolute; z-index: 4; top: max(2px, calc(24px - var(--cible-tactile, var(--cible)) / 2)); left: 14px;
+  min-height: var(--cible-tactile, var(--cible)); max-width: calc(100% - 200px); padding: 0 var(--espace-3); margin: 0;
+  display: inline-flex; align-items: center; gap: 10px; border: 0; border-radius: var(--rayon-pilule);
+  font: inherit; font-size: 14.5px; font-weight: 600; white-space: nowrap;
+  color: var(--sur-accent-plein); background: transparent; text-shadow: 0 1px 4px var(--voile-texte); cursor: pointer;
+}
+#bouton-notifications[hidden] { display: none; }
+#bouton-notifications #st-date { overflow: hidden; text-overflow: ellipsis; }
+#bouton-notifications:focus-visible { outline: var(--focus-largeur) solid var(--sur-accent-plein); outline-offset: var(--focus-decalage); }
+@media (hover: hover) { #bouton-notifications:hover { background: color-mix(in srgb, var(--sur-accent-plein) 16%, transparent); } }
+/* En modification de l'accueil, gestes-centres.js rend les textes à la barre d'état (#statut) et retire ce bouton ;
+   dans la bibliothèque d'apps, la date reste visible et le bouton utilisable, comme la barre d'état avant lui. */
+@media (max-width: 470px) { #bouton-notifications #st-heure { display: none; } }
