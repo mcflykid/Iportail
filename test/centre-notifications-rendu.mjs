@@ -10,7 +10,7 @@ import { creerApplication } from './serveur-fixture.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { creerCentreNotifications } from '../server/supervision/centre-notifications.js';
 import { exigerNavigateur, argumentsChromium } from '../outils/navigateur.mjs';
-// Sans navigateur, la recette est ignorée (code 77) ou échoue si IPORTAIL_EXIGER_NAVIGATEUR=1.
+// Sans navigateur, la recette échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77).
 const { playwright: PLAYWRIGHT } = await exigerNavigateur('Centre de notifications', { playwright: true });
 
 const { chromium } = PLAYWRIGHT;

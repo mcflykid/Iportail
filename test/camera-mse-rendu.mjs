@@ -6,8 +6,8 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { verifierDansChromium } from './chromium-94.mjs';
-import { exigerNavigateur, CODE_IGNOREE } from '../outils/navigateur.mjs';
-// Sans navigateur, la recette est ignorée (code 77) ou échoue si IPORTAIL_EXIGER_NAVIGATEUR=1.
+import { exigerNavigateur, CODE_IGNOREE, navigateurExige } from '../outils/navigateur.mjs';
+// Sans navigateur, la recette échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77).
 const { chromium: CHROMIUM } = await exigerNavigateur('Caméra MSE', { chromium: true });
 
 const dossier = await mkdtemp(fileURLToPath(new URL('./.camera-94-', import.meta.url)));
@@ -20,8 +20,14 @@ try {
       '-c:a', 'aac', '-movflags', 'frag_every_frame+empty_moov+default_base_moof', '-f', 'mp4', 'pipe:1']);
   } catch (e) {
     if (e.code !== 'ENOENT') throw e;
-    console.log('IGNORÉE · Caméra MSE : FFmpeg introuvable, préciser FFMPEG_BIN. Rien n’a été vérifié.');
-    process.exitCode = CODE_IGNOREE;
+    // Même règle que pour le navigateur : échec par défaut, saut seulement si RECETTE_SANS_NAVIGATEUR=1 le demande.
+    if (process.env.RECETTE_SANS_NAVIGATEUR === '1' && !navigateurExige()) {
+      console.log('IGNORÉE · Caméra MSE : RECETTE_SANS_NAVIGATEUR=1, rien n’a été vérifié (FFmpeg introuvable, préciser FFMPEG_BIN).');
+      process.exitCode = CODE_IGNOREE;
+    } else {
+      console.error('ÉCHEC · Caméra MSE : FFmpeg introuvable, préciser FFMPEG_BIN (ou RECETTE_SANS_NAVIGATEUR=1 pour sauter explicitement la recette).');
+      process.exitCode = 1;
+    }
   }
   if (mire) {
     const page = join(dossier, 'index.html');

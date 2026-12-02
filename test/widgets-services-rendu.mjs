@@ -8,7 +8,7 @@ import { valider } from '../server/disposition.js';
 import { creerSourcesPrivees } from '../server/prive/sources/index.js';
 import { exigerNavigateur, argumentsChromium } from '../outils/navigateur.mjs';
 
-// Sans navigateur, la recette est ignorée (code 77) ou échoue si IPORTAIL_EXIGER_NAVIGATEUR=1.
+// Sans navigateur, la recette échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77).
 const { chromium: CHROMIUM } = await exigerNavigateur('Widgets des services', { chromium: true });
 
 const navigateur = CHROMIUM;

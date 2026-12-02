@@ -14,7 +14,7 @@ const utilitaire = pathToFileURL(join(racine, 'outils/navigateur.mjs')).href;
 // Environnement de test sans aucune indication de navigateur héritée du poste.
 const envPropre = (extra = {}) => {
   const env = { ...process.env, ...extra };
-  for (const nom of ['CHROMIUM_BIN', 'PLAYWRIGHT_MODULE', 'IPORTAIL_EXIGER_NAVIGATEUR', 'AVEC_CHROMIUM', 'CHROMIUM_PROCESSUS_UNIQUE']) {
+  for (const nom of ['CHROMIUM_BIN', 'PLAYWRIGHT_MODULE', 'IPORTAIL_EXIGER_NAVIGATEUR', 'AVEC_CHROMIUM', 'CHROMIUM_PROCESSUS_UNIQUE', 'RECETTE_SANS_NAVIGATEUR']) {
     if (!(nom in extra)) delete env[nom];
   }
   return env;
@@ -27,7 +27,7 @@ const executer = (fichier, env) => new Promise((resolve) => {
   enfant.on('close', (code) => resolve({ code, sortie, erreur }));
 });
 
-test('une recette sans navigateur est ignorée avec un code distinct, ou échoue si le navigateur est exigé', async (t) => {
+test('une recette sans navigateur échoue, sauf saut explicite RECETTE_SANS_NAVIGATEUR=1 (code distinct), refusé si le navigateur est exigé', async (t) => {
   const dossier = await mkdtemp(join(tmpdir(), 'iportail-navigateur-'));
   t.after(() => rm(dossier, { recursive: true, force: true }));
   const recette = join(dossier, 'exemple-rendu.mjs');
@@ -38,21 +38,27 @@ const { chromium, playwright } = await exigerNavigateur('Recette fictive', { chr
 console.log('LANCÉE', Boolean(chromium), playwright.chromium);
 `);
 
-  const ignoree = await executer(recette, envPropre({ IPORTAIL_SANS_NAVIGATEUR: '1' }));
+  const echec = await executer(recette, envPropre({ IPORTAIL_SANS_NAVIGATEUR: '1' }));
+  assert.equal(echec.code, 1);
+  assert.match(echec.erreur, /^ÉCHEC · Recette fictive : navigateur introuvable \(.*Chromium.*Playwright.*\)/m);
+  assert.match(echec.erreur, /RECETTE_SANS_NAVIGATEUR=1/);
+  assert.doesNotMatch(echec.sortie, /LANCÉE/);
+
+  const ignoree = await executer(recette, envPropre({ IPORTAIL_SANS_NAVIGATEUR: '1', RECETTE_SANS_NAVIGATEUR: '1' }));
   assert.equal(ignoree.code, CODE_IGNOREE);
   assert.notEqual(CODE_IGNOREE, 0);
-  assert.match(ignoree.sortie, /^IGNORÉE · Recette fictive : .*Chromium.*Playwright/m);
+  assert.match(ignoree.sortie, /^IGNORÉE · Recette fictive : RECETTE_SANS_NAVIGATEUR=1, rien n’a été vérifié/m);
   assert.doesNotMatch(ignoree.sortie, /LANCÉE/);
 
-  const exigee = await executer(recette, envPropre({ IPORTAIL_SANS_NAVIGATEUR: '1', IPORTAIL_EXIGER_NAVIGATEUR: '1' }));
+  const exigee = await executer(recette, envPropre({ IPORTAIL_SANS_NAVIGATEUR: '1', RECETTE_SANS_NAVIGATEUR: '1', IPORTAIL_EXIGER_NAVIGATEUR: '1' }));
   assert.equal(exigee.code, 1);
   assert.match(exigee.erreur, /^ÉCHEC · Recette fictive : navigateur exigé/m);
   assert.doesNotMatch(exigee.sortie, /LANCÉE/);
 
-  // Un seul des deux manque : la recette reste ignorée.
+  // Un seul des deux manque : la recette échoue aussi.
   const sansPlaywright = await executer(recette, envPropre({ CHROMIUM_BIN: process.execPath }));
-  assert.equal(sansPlaywright.code, CODE_IGNOREE);
-  assert.match(sansPlaywright.sortie, /Playwright/);
+  assert.equal(sansPlaywright.code, 1);
+  assert.match(sansPlaywright.erreur, /Playwright/);
 
   const lancee = await executer(recette, envPropre({ CHROMIUM_BIN: process.execPath, PLAYWRIGHT_MODULE: playwright }));
   assert.equal(lancee.code, 0, lancee.erreur);
@@ -103,10 +109,14 @@ test('le lanceur classe les recettes et compte une recette ignorée comme un éc
 test('aucune recette navigateur du dépôt ne sort en code 0 sans navigateur', async () => {
   const recettes = recettesNavigateur(racine);
   assert.ok(recettes.length >= 50, 'découverte des recettes : ' + recettes.length);
-  const { resultats } = await lancerRecettes({ fichiers: recettes, env: envPropre({ IPORTAIL_SANS_NAVIGATEUR: '1' }),
-    concurrence: 4, delai: 30_000, ecrire() {} });
-  const fautives = resultats.filter((r) => r.statut !== 'ignorée').map((r) => r.fichier.slice(racine.length) + ' → code ' + r.code);
-  assert.deepEqual(fautives, [], 'chaque recette doit appeler exigerNavigateur avant tout travail');
+  const verifier = async (extra, codeAttendu) => {
+    const { resultats } = await lancerRecettes({ fichiers: recettes, env: envPropre({ IPORTAIL_SANS_NAVIGATEUR: '1', ...extra }),
+      concurrence: 4, delai: 30_000, ecrire() {} });
+    return resultats.filter((r) => r.code !== codeAttendu).map((r) => r.fichier.slice(racine.length) + ' → code ' + r.code);
+  };
+  // Par défaut, chaque recette échoue (1) ; avec le saut explicite, elle est ignorée (77). Jamais 0.
+  assert.deepEqual(await verifier({}, 1), [], 'chaque recette doit appeler exigerNavigateur avant tout travail');
+  assert.deepEqual(await verifier({ RECETTE_SANS_NAVIGATEUR: '1' }, CODE_IGNOREE), []);
 });
 
 test('la suite de version exige le navigateur pour les tests et les recettes', async () => {

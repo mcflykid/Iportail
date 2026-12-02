@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { creerApplication } from './serveur-fixture.mjs';
 import { exigerNavigateur } from '../outils/navigateur.mjs';
-// Sans navigateur, la recette est ignorée (code 77) ou échoue si IPORTAIL_EXIGER_NAVIGATEUR=1.
+// Sans navigateur, la recette échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77).
 const { chromium: CHROMIUM, playwright: PLAYWRIGHT } = await exigerNavigateur('Widget Netgear', { chromium: true, playwright: true });
 
 const { chromium } = PLAYWRIGHT;

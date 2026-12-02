@@ -8,7 +8,7 @@ import { creerApplication } from '../../../test/serveur-fixture.mjs';
 import { creerSourcesPrivees } from '../../../server/prive/sources/index.js';
 import { reseauSimule } from '../../../test/reseau-126-fixture.mjs';
 import { exigerNavigateur, argumentsChromium } from '../../../outils/navigateur.mjs';
-// Sans navigateur, la recette est ignorée (code 77) ou échoue si IPORTAIL_EXIGER_NAVIGATEUR=1.
+// Sans navigateur, la recette échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77).
 const { playwright: PLAYWRIGHT } = await exigerNavigateur('Réseau Freebox', { playwright: true });
 
 const { CHROMIUM_BIN } = process.env;

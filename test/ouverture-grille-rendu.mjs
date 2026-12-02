@@ -6,7 +6,7 @@ import { setTimeout as pause } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { ouvrirChromium } from '../outils/banc/chromium.mjs';
 import { exigerNavigateur } from '../outils/navigateur.mjs';
-// Sans navigateur, la recette est ignorée (code 77) ou échoue si IPORTAIL_EXIGER_NAVIGATEUR=1.
+// Sans navigateur, la recette échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77).
 const { chromium: CHROMIUM } = await exigerNavigateur('Ouverture de la grille', { chromium: true });
 
 const lire = (fichier) => readFile(new URL('../' + fichier, import.meta.url));

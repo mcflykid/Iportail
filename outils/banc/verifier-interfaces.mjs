@@ -14,8 +14,13 @@ const chemins=[process.env.CHROMIUM_BIN, '/Applications/Google Chrome.app/Conten
 let chrome;
 for(const chemin of chemins) { try { await access(chemin,1); chrome=chemin; break; } catch { /* candidat suivant */ } }
 if(!chrome) {
-  console.log('IGNORÉE · Banc des interfaces : Chromium indisponible, CHROMIUM_BIN permet de préciser son chemin. Rien n’a été vérifié.');
-  process.exitCode = navigateurExige() ? 1 : CODE_IGNOREE;
+  if (process.env.RECETTE_SANS_NAVIGATEUR === '1' && !navigateurExige()) {
+    console.log('IGNORÉE · Banc des interfaces : RECETTE_SANS_NAVIGATEUR=1, rien n’a été vérifié (Chromium indisponible).');
+    process.exitCode = CODE_IGNOREE;
+  } else {
+    console.error('ÉCHEC · Banc des interfaces : Chromium indisponible, CHROMIUM_BIN permet de préciser son chemin.');
+    process.exitCode = 1;
+  }
 } else {
   const travail=await mkdtemp(join(tmpdir(),'nexus-banc-'));
   const donnees=join(travail,'donnees'), fichiers=join(travail,'fichiers');

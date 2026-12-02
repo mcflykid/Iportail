@@ -1,10 +1,12 @@
 // Détection commune du navigateur pour les recettes et les tests de rendu.
-// Règle : sans navigateur, une recette ne passe jamais pour réussie. Elle est ignorée de façon visible
-// (code CODE_IGNOREE) ou, quand IPORTAIL_EXIGER_NAVIGATEUR=1 (suite de version), elle échoue.
+// Règle : sans navigateur, une recette ne passe jamais pour réussie. Elle échoue (sortie 1) ; seul
+// RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (« IGNORÉE », code CODE_IGNOREE). Quand
+// IPORTAIL_EXIGER_NAVIGATEUR=1 (suite de version), ce saut est refusé et la recette échoue.
 import { pathToFileURL } from 'node:url';
 import { trouverChromium } from './banc/chromium.mjs';
 
 // Code de sortie « ignorée », distinct de la réussite (0) et de l'échec (1). Convention des suites GNU.
+// Il n'est jamais nul : un outil qui ne connaît que 0 et le reste le compte comme un échec.
 export const CODE_IGNOREE = 77;
 
 export const navigateurExige = () => process.env.IPORTAIL_EXIGER_NAVIGATEUR === '1';
@@ -43,8 +45,13 @@ export async function exigerNavigateur(nom, { chromium = false, playwright = fal
     process.stderr.write(`ÉCHEC · ${nom} : navigateur exigé (IPORTAIL_EXIGER_NAVIGATEUR=1), introuvable : ${manque.join(', ')}.\n`);
     process.exit(1);
   }
-  process.stdout.write(`IGNORÉE · ${nom} : introuvable : ${manque.join(', ')}. Rien n’a été vérifié.\n`);
-  process.exit(CODE_IGNOREE);
+  if (process.env.RECETTE_SANS_NAVIGATEUR === '1') {
+    process.stdout.write(`IGNORÉE · ${nom} : RECETTE_SANS_NAVIGATEUR=1, rien n’a été vérifié (introuvable : ${manque.join(', ')}).\n`);
+    process.exit(CODE_IGNOREE);
+  }
+  process.stderr.write(`ÉCHEC · ${nom} : navigateur introuvable (${manque.join(', ')}). `
+    + 'Définir CHROMIUM_BIN ou PLAYWRIGHT_MODULE (ou RECETTE_SANS_NAVIGATEUR=1 pour sauter explicitement la recette).\n');
+  process.exit(1);
 }
 
 // Pour les tests de la suite (node:test) : null permet un `skip` visible ; en mode exigé, l'absence fait échouer le fichier.

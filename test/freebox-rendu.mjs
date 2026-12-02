@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { creerBoutique } from '../server/prive/boutique.js';
 import { exigerNavigateur, argumentsChromium } from '../outils/navigateur.mjs';
-// Sans navigateur, la recette est ignorée (code 77) ou échoue si IPORTAIL_EXIGER_NAVIGATEUR=1.
+// Sans navigateur, la recette échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77).
 const { chromium: CHROMIUM } = await exigerNavigateur('Freebox', { chromium: true });
 
 const dossier = await mkdtemp(fileURLToPath(new URL('./.freebox-rendu-', import.meta.url)));
