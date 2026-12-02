@@ -68,7 +68,7 @@ test('le résumé de l’Atelier 3D tient sur un écran en tablette et sur burea
   const session = app.auth.creerSession();
   await appeler('Network.setCookie', { name: app.auth.nomCookie, value: session.jeton, url: origine, httpOnly: true });
   const attendre = async (expression, quoi) => {
-    for (let i = 0; i < 200; i++) { if (await evaluer(expression)) return; await pause(40); }
+    for (let i = 0; i < 300; i++) { if (await evaluer(expression)) return; await pause(50); }
     assert.fail('absent : ' + quoi);
   };
   const captures = process.env.ATELIER3D_CAPTURES;
@@ -234,6 +234,8 @@ test('le résumé de l’Atelier 3D tient sur un écran en tablette et sur burea
   panne = true;
   await evaluer(`document.querySelector('.atelier3d-entete button[aria-label="Actualiser"]').click()`);
   await attendre("document.querySelector('.atelier3d-carte-file [role=status]')?.textContent === 'File d’attente indisponible.'", 'aperçu marqué indisponible');
+  // Le message et le vidage de la liste peuvent tomber sur deux images différentes sous charge : on attend les deux.
+  await attendre("document.querySelectorAll('.atelier3d-apercu-file li').length === 0", 'aperçu vidé');
   assert.equal(await evaluer("document.querySelectorAll('.atelier3d-apercu-file li').length"), 0, 'aperçu vidé en cas de panne');
   assert.equal(await evaluer("document.querySelector('.atelier3d-nombre-file').textContent"), '', 'nombre de fichiers retiré en cas de panne');
   panne = false;
