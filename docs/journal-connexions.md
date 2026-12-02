@@ -21,6 +21,16 @@ Après une connexion réussie, ou à l’ouverture d’une session déjà active
 
 Chaque navigateur reçoit, à sa première connexion réussie, un repère aléatoire : le cookie `iportail_repere` (`HttpOnly`, `SameSite=Strict`, réservé à `/admin/api`). Le journal n’en conserve qu’une empreinte. Les essais d’un appareil, fautes de frappe comprises, ne lui sont pas présentés comme nouveaux. Un intrus ne peut pas masquer la feuille du propriétaire, car il ne connaît pas son repère. Un appareil inconnu (navigateur neuf, fenêtre privée, cookies effacés) voit les 7 derniers jours.
 
+## Alertes immédiates
+
+En plus de la feuille de connexion, Iportail prévient **tout de suite** par le centre de notifications (et par Discord s’il est configuré) dans trois cas :
+
+- **Connexion depuis un nouvel appareil** : une connexion administrateur réussie depuis un appareil ou un navigateur inconnu depuis 30 jours (fenêtre privée et cookies effacés compris). L’alerte donne l’appareil estimé, le lieu approximatif (ou « Réseau local »), la méthode et l’heure.
+- **Échecs de connexion répétés** : 5 refus ou limitations en 10 minutes, toutes adresses confondues. Au plus une alerte par quart d’heure, avec le nombre d’échecs.
+- **Alertes de sécurité réduites** : quand un enregistrement coupe les notifications, le Centre, les bannières, Discord, les alertes de sécurité ou active le mode silencieux. L’alerte part **avec les réglages encore en vigueur**, avant que le changement ne prenne effet, et une ligne « Alertes de sécurité réduites » entre dans le journal. Un intrus ne peut donc pas couper les alertes en silence.
+
+Ces alertes appartiennent à la source et au thème **Sécurité** des réglages de notification : elles sont actives par défaut et se règlent comme les autres (Centre, bannière, Discord). Elles ne contiennent ni adresse IP ni nom de compte, et ne s’effacent pas à la main. La même règle vaut pour **toutes** les alertes envoyées hors du portail (Discord), y compris les alertes habituelles « Connexion réussie » ou « Connexion refusée » : seulement l’appareil estimé, le lieu approximatif et la méthode. L’adresse complète reste consultable dans le journal privé. Discord reçoit au plus une alerte par type et par minute ; le journal garde tout.
+
 ## Limitations et verrouillage
 
 - **Par adresse** (ou par appareil de confiance), pour la connexion : 5 échecs en 15 minutes verrouillent la source, de plus en plus longtemps à chaque récidive (15 min, 30 min, 1 h… jusqu’à 24 h). Après 24 h sans échec, elle repart du premier palier. Ce verrou ne gêne que cette adresse.

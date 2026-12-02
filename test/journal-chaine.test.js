@@ -419,6 +419,17 @@ test('La purge ne relance pas une vérification complète à chaque lot', t => {
   assert.equal(etat.journal.verifier().etat, 'intact');
 });
 
+test('Un appareil est nouveau s’il n’a pas été vu depuis 30 jours', t => {
+  const etat = preparer(t);
+  const repere = etat.journal.empreinteAppareil('d'.repeat(64));
+  assert.equal(etat.journal.memoriserAppareil(repere), true);
+  etat.date += 29 * JOUR;
+  assert.equal(etat.journal.memoriserAppareil(repere), false);
+  etat.date += 31 * JOUR;
+  assert.equal(etat.journal.memoriserAppareil(repere), true, 'oublié après 30 jours sans visite');
+  assert.equal(etat.journal.memoriserAppareil(''), true, 'sans repère : toujours nouveau');
+});
+
 test('Une rafale de tentatives d’effacement n’épuise pas le budget des échecs de connexion', t => {
   const etat = preparer(t);
   for (let i = 0; i < 500; i++) etat.journal.noter('effacement', contexte(i, '203.0.113.' + (i % 200)));

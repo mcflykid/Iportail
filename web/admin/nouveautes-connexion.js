@@ -12,6 +12,7 @@ const nombres = new Intl.NumberFormat('fr-FR');
 const RESUME = [
   ['connexion', 'connexion réussie', 'connexions réussies'], ['refus', 'tentative refusée', 'tentatives refusées'],
   ['blocage', 'tentative limitée', 'tentatives limitées'], ['effacement', 'tentative d’effacement', 'tentatives d’effacement'],
+  ['reglage', 'réduction des alertes de sécurité', 'réductions des alertes de sécurité'],
 ];
 const CLE_ALERTE_VUE = 'iportail-journal-altere-vu';
 
@@ -33,7 +34,7 @@ function ligneEvenement(ligne) {
   const methode = METHODES[ligne.methode];
   // Un constat d’Iportail (altération, saturation) n’a ni appareil ni lieu : seule sa cause compte.
   const details = SYSTEME.has(ligne.evenement) ? ligne.entree
-    : [appareil || 'Appareil inconnu', lieuApproximatif(ligne), methode].filter(Boolean).join(' · ');
+    : [appareil || 'Appareil inconnu', lieuApproximatif(ligne), ligne.evenement === 'reglage' ? ligne.entree : methode].filter(Boolean).join(' · ');
   return el('li', { classe: 'nouveaute' },
     el('div', { classe: 'nouveaute-tete' },
       el('span', { classe: 'nouveaute-titre', texte: titre + (ligne.nombre > 1 ? ` (${nombres.format(ligne.nombre)})` : '') }),

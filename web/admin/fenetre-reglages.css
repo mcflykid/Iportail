@@ -984,6 +984,8 @@ body .ios-fenetre .ios-liste-col .ios-groupe { margin-bottom: 6px; }
 .journal-derniere { margin: 0; padding: 5px 12px; overflow-wrap: anywhere; }
 .journal-filtres, .journal-recherche { display: flex; flex-wrap: wrap; align-items: end; gap: 6px; min-width: 0; }
 .journal-filtres label { display: grid; gap: 3px; flex: 1 1 8rem; min-width: 0; }
+/* Un libellé d’événement long ne doit pas élargir le menu au-delà de sa colonne (téléphone). */
+.journal-filtres select { width: 100%; min-width: 0; text-overflow: ellipsis; }
 .journal-recherche { flex: 2 1 14rem; flex-wrap: nowrap; }
 .journal-recherche input { flex: 1 1 auto; min-width: 0; appearance: none; }
 .journal-filtres :is(input, select) { height: max(44px, var(--cible-tactile, 44px), 2.4em); }

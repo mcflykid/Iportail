@@ -848,7 +848,8 @@ export function creerStockage({ dossierDonnees, fichierDefaut, lectureSeule = fa
       const dock = courante.dock.filter((id) => !dockFixe(id));
       return { ...courante, dock: [...dock, ...dockSysteme(actif)] };
     },
-    ecrire(brut) {
+    // `avantEcriture(courante, suivante)` est appelé une fois la disposition validée, juste avant de l’écrire.
+    ecrire(brut, { avantEcriture } = {}) {
       if (lectureSeule) return { ok: false, erreurs: ['Ce conteneur est en lecture seule.'] };
       rafraichirPrive();
       // Garder les placements masqués d’une app absente lors de l’enregistrement des autres réglages.
@@ -859,6 +860,7 @@ export function creerStockage({ dossierDonnees, fichierDefaut, lectureSeule = fa
       if (!v.ok) return { ok: false, erreurs: v.erreurs };
       if (brut.rev !== courante.rev) return { ok: false, conflit: true, erreurs: ['La disposition a changé entre-temps. Rechargez avant d’enregistrer.'] };
       const suivante = { ...v.disposition, rev: courante.rev + 1 };
+      try { avantEcriture?.(courante, suivante); } catch { /* Une alerte en échec ne bloque pas l’enregistrement. */ }
       if (prive) {
         prive.ecrire(suivante, courante.rev);
         valeurChargee = prive.valeur();
