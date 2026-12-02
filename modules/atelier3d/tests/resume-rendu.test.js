@@ -229,15 +229,27 @@ test('le résumé de l’Atelier 3D tient sur un écran en tablette et sur burea
   assert.equal(await evaluer(`document.activeElement === ${segment('suivi')}`), true, '« Résumé » garde le focus');
 
   // Lecteur indisponible : l’aperçu de la file se vide au lieu de garder l’ancienne liste.
-  await evaluer(`dispatchEvent(new CustomEvent('ouvrir-app-systeme', { detail: { id: 'atelier3d' } }))`);
-  await attendre("document.querySelectorAll('.atelier3d-apercu-file li').length > 0", 'aperçu de la file rempli');
+  const fenetre = "document.querySelector('dialog.atelier3d-fenetre[open]')";
+  const grille = `${fenetre}.querySelector('.atelier3d-grille')`;
+  const liste = `${fenetre}.querySelectorAll('.atelier3d-apercu-file li')`;
+  await attendre(`${grille}.getAttribute('aria-busy') === 'false' && ${liste}.length > 0`, 'aperçu chargé avant la panne');
   panne = true;
-  await evaluer(`document.querySelector('.atelier3d-entete button[aria-label="Actualiser"]').click()`);
-  await attendre("document.querySelector('.atelier3d-carte-file [role=status]')?.textContent === 'File d’attente indisponible.'", 'aperçu marqué indisponible');
-  // Le message et le vidage de la liste peuvent tomber sur deux images différentes sous charge : on attend les deux.
-  await attendre("document.querySelectorAll('.atelier3d-apercu-file li').length === 0", 'aperçu vidé');
-  assert.equal(await evaluer("document.querySelectorAll('.atelier3d-apercu-file li').length"), 0, 'aperçu vidé en cas de panne');
-  assert.equal(await evaluer("document.querySelector('.atelier3d-nombre-file').textContent"), '', 'nombre de fichiers retiré en cas de panne');
+  const actualisationLancee = await evaluer(`(() => {
+    ${fenetre}.querySelector('.atelier3d-entete button[aria-label="Actualiser"]').click();
+    return ${grille}.getAttribute('aria-busy') === 'true';
+  })()`);
+  assert.ok(actualisationLancee, 'l’actualisation après la panne a démarré');
+  // La grille redevient disponible après le traitement de la réponse, indépendamment de l’état de la file.
+  await attendre(`${grille}.getAttribute('aria-busy') === 'false'`, 'actualisation après la panne terminée');
+  const file = await evaluer(`(() => {
+    const carte = ${fenetre}.querySelector('.atelier3d-carte-file');
+    return {
+      message: carte.querySelector('[role=status]').textContent,
+      compteur: carte.querySelector('.atelier3d-nombre-file').textContent,
+      lignes: carte.querySelectorAll('.atelier3d-apercu-file li').length,
+    };
+  })()`);
+  assert.deepEqual(file, { message: 'File d’attente indisponible.', compteur: '', lignes: 0 }, 'aperçu vidé en cas de panne');
   panne = false;
   assert.deepEqual(ecritures, [], 'aucune écriture envoyée');
   // Seule erreur attendue : la réponse 503 provoquée volontairement pour simuler la panne du lecteur.
