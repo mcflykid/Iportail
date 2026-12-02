@@ -8,8 +8,15 @@ const TAILLE_PAGE = 250;
 // Un an d'historique dépasse vite 12 000 lignes dans un foyer actif (#529). Chaque page reste bornée à 1 Mio
 // et seuls des compteurs sont gardés en mémoire.
 const LIMITE_LIGNES = 50_000;
-// La collecte tourne en arrière-plan (cache non bloquant) : chaque page a son propre délai, et l'ensemble
-// une borne large. L'ancien délai unique de 4 s pour toutes les pages faisait échouer les historiques lourds (#529).
+// Bornes de la collecte (#529, choix validé en relecture) :
+// - Mesure réelle, lecture seule (1er décembre 2026) : 3 137 lignes sur 12 mois, soit 13 pages de ~304 Ko ;
+//   94 à 200 ms pour la première page, 402 à 495 ms pour la dernière (le décalage OFFSET coûte côté Tautulli).
+//   Total : 3 à 5 s en séquentiel. L'ancien délai unique de 4 s pour TOUTES les pages échouait donc certains soirs,
+//   et le widget restait vide (échec gardé 10 min côté serveur, nouvel essai du navigateur après 20 min).
+// - `page` (10 s) : une page bloquée est abandonnée vite, à plus de 20 fois la durée mesurée de la page la plus lente.
+// - `total` (90 s) : plafond de l'ensemble, large car la collecte tourne en arrière-plan (cache non bloquant :
+//   l'agrégat précédent reste servi) ; il laisse au moins 18 fois la durée mesurée. Au-delà, la collecte échoue
+//   sans retenir le portail. Valeurs fixées par test/sources.test.js.
 export const DELAIS_TAUTULLI = Object.freeze({ page: 10_000, total: 90_000 });
 
 export function periodeClassement(arg, jour) {

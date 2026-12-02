@@ -44,11 +44,12 @@ for (const moteur of [chromium, webkit]) {
         const erreurs = [];
         page.on('pageerror', (erreur) => erreurs.push(erreur.message));
         let liberer, appels = 0;
-        const appelsClassement = [];
+        const appelsClassement = [], cheminsDemandes = [];
         const retenue = new Promise((resoudre) => { liberer = resoudre; });
         await page.route('**/*', async (route) => {
           const url = new URL(route.request().url());
           if (url.origin !== origine) return route.abort();
+          cheminsDemandes.push(url.pathname);
           if (url.pathname === '/') return route.fulfill({ contentType: 'text/html', body:
             '<!doctype html><html lang="fr"><meta name="viewport" content="width=device-width, initial-scale=1">'
             + '<link rel="stylesheet" href="/app/jetons.css"><link rel="stylesheet" href="/app/style.css"><body class="' + (theme === 'sombre' ? 'sombre' : '') + '">'
@@ -146,6 +147,10 @@ for (const moteur of [chromium, webkit]) {
         if (preparation) assert.equal(appels, 2, contexte + ' · relue après la préparation, une seule fois');
         if (dossier) await page.locator('main').screenshot({ path: join(dossier, contexte + '.png') });
         assert.deepEqual(erreurs, [], contexte);
+        // Vue publique : le widget ne lit que les routes publiques de widgets, jamais une route privée.
+        assert.deepEqual(cheminsDemandes.filter((c) => c.startsWith('/admin')), [], contexte + ' · routes privées');
+        assert.ok(cheminsDemandes.filter((c) => c.startsWith('/api/')).every((c) => /^\/api\/widget\/(historique|classement(\/\d+)?)$/.test(c)),
+          contexte + ' · ' + cheminsDemandes.filter((c) => c.startsWith('/api/')).join(', '));
         await page.close();
         rendus++;
       }
