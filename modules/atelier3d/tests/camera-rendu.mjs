@@ -284,7 +284,9 @@ try {
         assert.equal(await page.locator('iframe').count(), 0);
         if (maison && tactile) await ouvrir.tap();
         else await ouvrir.click();
-        const boite = page.getByRole('dialog', { name: 'Caméra de la Kobra S1' });
+        // Dans Maison, la caméra s’ouvre en fenêtre ; dans le résumé de l’Atelier, dans sa tuile (même lecteur, mêmes protections).
+        const boite = maison ? page.getByRole('dialog', { name: 'Caméra de la Kobra S1' })
+          : page.locator('.atelier3d-tuile-camera').getByRole('group', { name: 'Caméra de la Kobra S1' });
         await boite.getByText('Caméra en direct', { exact: true }).waitFor();
         await boite.frameLocator('iframe').locator('video:not([hidden])').waitFor();
         assert.equal(await boite.evaluate(n => n.scrollWidth <= n.clientWidth), true);
