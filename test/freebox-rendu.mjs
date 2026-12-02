@@ -56,11 +56,10 @@ for (const cellule of [62, 72]) {
 const debits = cadre(fabriquerWidget(widget('prive-stats-freebox'), { w: 4, h: 2 }), 4, 2, 72);
 // Les widgets d’une même source partagent une collecte cadencée (#145, premier rendu) : les derniers créés reçoivent
 // leurs données plus tard. On attend que chaque carte soit remplie plutôt qu’un délai fixe (borné, en temps virtuel).
-for (let i = 0; i < 400; i++) {
-  const prets = cartes.every(({ noeud }) => noeud.querySelector('.freebox-mesure')) && debits.querySelector('.stats-graphique');
-  if (prets) break;
-  await new Promise((resolve) => setTimeout(resolve, 50));
-}
+const rendus = () => cartes.every(({ noeud }) => noeud.querySelector('.freebox-mesure'))
+  && debits.querySelectorAll('.viz-duo .viz-heros-valeur').length === 2;
+for (let i = 0; i < 100 && !rendus(); i++) await new Promise((resolve) => setTimeout(resolve, 50));
+verifie(rendus(), 'cartes et débits rendus avant la mesure');
 for (const theme of ['clair', 'sombre']) {
   document.body.classList.toggle('sombre', theme === 'sombre');
   document.documentElement.style.colorScheme = theme === 'sombre' ? 'dark' : 'light';
