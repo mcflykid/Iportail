@@ -5,7 +5,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { creerCycleSupervision } from '../server/notifications.js';
+import { creerCycleSupervision, creerNotifieur } from '../server/notifications.js';
 import { detailValide, texteNotification, SOURCES_NOTIFICATIONS } from '../server/supervision/centre-notifications.js';
 import { detailConnexion, reductionsAlertesSecurite } from '../server/prive/alertes-securite.js';
 import { creerApplication } from './serveur-fixture.mjs';
@@ -41,6 +41,22 @@ test('Les réductions d’alertes de sécurité sont reconnues, les autres chang
     ['securite-centre', 'echecs-discord']);
   assert.deepEqual(reductionsAlertesSecurite(avec(r => { r.alertesPortail.discord = false; }), base), [], 'rétablir n’est pas réduire');
   assert.deepEqual(reductionsAlertesSecurite(base, avec(r => { r.alertesPortail.sources.meteo = { autoriser: false }; })), [], 'autre source');
+});
+
+test('Chaque baisse est signalée même quand un autre réglage de sécurité est déjà coupé', () => {
+  const avant = { alertesPortail: { sources: { securite: { banniere: false } },
+    themes: { securite: { autoriser: true } }, applications: { reglages: { banniere: false } } } };
+  const apres = structuredClone(avant);
+  apres.alertesPortail.themes.securite.autoriser = false;
+  assert.deepEqual(reductionsAlertesSecurite(avant, apres), ['securite']);
+  apres.alertesPortail.sources.securite.pastille = false;
+  apres.alertesPortail.applications.reglages.centre = false;
+  assert.deepEqual(reductionsAlertesSecurite(avant, apres), ['securite', 'securite-centre', 'app-reglages']);
+
+  const graves = structuredClone(avant);
+  graves.alertesPortail.themes.securite.gravite = 'critique';
+  assert.deepEqual(reductionsAlertesSecurite(avant, graves), ['securite-gravite']);
+  assert.deepEqual(reductionsAlertesSecurite(graves, avant), []);
 });
 
 test('Le cycle envoie l’alerte au centre et sur Discord par défaut, une fois par minute et par type', async (t) => {
@@ -90,7 +106,7 @@ async function demarrer(t, env = {}) {
     const r = await fetch(origine + '/admin/api/connexion', { method: 'POST', headers: { origin: origine, 'Content-Type': 'application/json',
       'user-agent': IPAD, ...(cookie && { cookie }) }, body: JSON.stringify({ utilisateur: UTILISATEUR, motDePasse }) });
     const poses = r.headers.getSetCookie();
-    return { statut: r.status, session: poses[0]?.split(';')[0], repere: poses.find(c => c.startsWith('iportail_repere='))?.split(';')[0] || cookie,
+    return { statut: r.status, attente: r.headers.get('Retry-After'), session: poses[0]?.split(';')[0], repere: poses.find(c => c.startsWith('iportail_repere='))?.split(';')[0] || cookie,
       csrf: r.ok ? (await r.json()).csrf : null };
   };
   const centre = () => app.supervision.lireCentre().entrees.map(e => e.type);
@@ -112,6 +128,49 @@ test('Cinq échecs rapprochés déclenchent une seule alerte critique', async t 
   const { connecter, centre } = await demarrer(t);
   for (let i = 0; i < 6; i++) await connecter('', 'mot-de-passe-incorrect-fictif');
   assert.equal(centre().filter(type => type === 'echecs-rapproches').length, 1);
+});
+
+test('Les refus de routine laissent passer une alerte immédiate vers le webhook général', async t => {
+  const dossierDonnees = await mkdtemp(join(tmpdir(), 'alerte-quota-'));
+  t.after(() => rm(dossierDonnees, { recursive: true, force: true }));
+  const messages = [];
+  const notifieur = creerNotifieur({
+    env: { DISCORD_WEBHOOK: 'https://discord.com/api/webhooks/12345/jeton-fictif-pour-les-tests' },
+    appeler: async (_url, options) => { messages.push(JSON.parse(options.body).content); return { ok: true }; },
+  });
+  const cycle = creerCycleSupervision({ env: {}, dossierDonnees, destinations: {}, notifieur, journal() {},
+    lireConfiguration: () => ({ notifications: { echecs: true } }) });
+  for (let i = 0; i < 3; i++) cycle.notifierConnexion('refus', null);
+  assert.equal(messages.length, 2);
+  cycle.alerterSecurite('echecs-rapproches', '5');
+  cycle.alerterSecurite('echecs-rapproches', '6');
+  assert.equal(messages.length, 3);
+  assert.match(messages[2], /5 échecs de connexion/);
+});
+
+test('Les réponses 429 du calcul d’authentification contribuent à l’alerte critique', { timeout: 5000 }, async t => {
+  const { app, connecter, centre, envoyes } = await demarrer(t);
+  const placesOccupees = Promise.withResolvers();
+  const liberer = Promise.withResolvers();
+  let calculs = 0;
+  t.mock.method(app.auth, 'verifier', () => {
+    if (++calculs === 2) placesOccupees.resolve();
+    return liberer.promise;
+  });
+  const connexions = [connecter(), connecter()];
+  try {
+    await placesOccupees.promise;
+    for (let i = 0; i < 5; i++) {
+      const { statut, attente } = await connecter();
+      assert.equal(statut, 429);
+      if (i < 3) assert.equal(attente, '5', 'la limitation vient des deux calculs en cours');
+    }
+    assert.equal(centre().filter(type => type === 'echecs-rapproches').length, 1);
+    assert.match(envoyes.at(-1), /5 échecs de connexion/);
+  } finally {
+    liberer.resolve(true);
+    await Promise.all(connexions);
+  }
 });
 
 test('Réduire les alertes de sécurité alerte sur l’ancien canal avant d’agir et entre dans le journal', async t => {

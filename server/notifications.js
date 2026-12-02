@@ -24,11 +24,16 @@ import { fuseauRegional } from '../web/public/region.js';
 const WEBHOOK = /^https:\/\/(?:discord|discordapp)\.com\/api\/webhooks\/[0-9]{5,25}\/[A-Za-z0-9_-]{20,120}$/;
 const MAX_PAR_MINUTE = 6;          // budget des connexions réussies (et de tout message sans priorité)
 const MAX_REFUS_PAR_MINUTE = 2;    // budget distinct pour les refus/blocages : le surplus est regroupé dans le message suivant
+const MAX_ALERTES_SECURITE_PAR_MINUTE = 3;    // une place pour chacun des trois types d’alerte immédiate
 
 export function creerNotifieur({ env = process.env, journal = () => {}, appeler = fetch } = {}) {
   const fichier = env.DISCORD_WEBHOOK_FILE;
   const direct = env.DISCORD_WEBHOOK?.trim();
-  const horodatages = [], horodatagesRefus = [];
+  const budgets = {
+    succes: { file: [], max: MAX_PAR_MINUTE },
+    refus: { file: [], max: MAX_REFUS_PAR_MINUTE },
+    securite: { file: [], max: MAX_ALERTES_SECURITE_PAR_MINUTE },
+  };
   let refusRegroupes = 0;
   return {
     disponible: Boolean(direct || fichier),
@@ -36,8 +41,9 @@ export function creerNotifieur({ env = process.env, journal = () => {}, appeler 
     async envoyer(texte, { priorite = 'succes' } = {}) {
       if (!direct && !fichier) return false;
       const t = Date.now();
-      const refus = priorite === 'refus', file = refus ? horodatagesRefus : horodatages, max = refus ? MAX_REFUS_PAR_MINUTE : MAX_PAR_MINUTE;
-      while (file.length && t - file[0] > 60_000) file.shift();
+      const refus = priorite === 'refus';
+      const { file, max } = Object.hasOwn(budgets, priorite) ? budgets[priorite] : budgets.succes;
+      while (file.length && t - file[0] >= 60_000) file.shift();
       if (file.length >= max) { if (refus) refusRegroupes += 1; return false; }
       file.push(t);
       if (refus && refusRegroupes > 0) { texte = `${texte} (+${refusRegroupes} autres refus regroupés)`; refusRegroupes = 0; }
@@ -663,7 +669,7 @@ export function creerCycleSupervision({
       const dateLocale = new Date(date).toLocaleString('fr-FR', { timeZone: fuseauRegional(reglages) });
       const message = `Serveur : ${texteNotification(type, 'incident', gravite, valide)} (${dateLocale})`;
       if (choix.alias) { derniereSecurite.set(cle, date); void envoyer(choix.alias, message); }
-      else if (notifieur?.disponible) { derniereSecurite.set(cle, date); notifieur.envoyer(message, { priorite: 'refus' }); }
+      else if (notifieur?.disponible) { derniereSecurite.set(cle, date); notifieur.envoyer(message, { priorite: 'securite' }); }
       return true;
     },
     // Bilan à la demande : au plus un par minute et par moment, et seulement quand la supervision tourne.

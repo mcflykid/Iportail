@@ -895,7 +895,10 @@ export function creerApplication(opts = {}) {
       const verrouillage = verrouConnexion.echec(cle); if (!appareil && !secours) limiteurGlobal.echec('g');
       const ok = await surCalcul(res, () => auth.verifier(c?.motDePasse, c?.code2fa, c?.utilisateur));
       if (ok === undefined || res.writableEnded) {
-        if (res.statusCode === 429) noterConnexion('blocage', req, false, '', methode, repereConnu);
+        if (res.statusCode === 429) {
+          noterConnexion('blocage', req, false, '', methode, repereConnu);
+          compterEchec();
+        }
         return;
       }
       if (ok) {

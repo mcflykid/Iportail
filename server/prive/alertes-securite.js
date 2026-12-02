@@ -1,7 +1,7 @@
 // Alertes immédiates de sécurité : détail fermé d’une connexion et réductions des alertes de sécurité.
 // Le détail ne contient jamais d’adresse IP, de nom de compte, de cookie ni de jeton : seulement des valeurs d’une
 // liste fermée (appareil, méthode), un navigateur selon un motif strict et un lieu fait de lettres.
-import { REDUCTIONS_ALERTES } from '../supervision/centre-notifications.js';
+import { GRAVITES, REDUCTIONS_ALERTES } from '../supervision/centre-notifications.js';
 
 const PROVENANCES = { local: 'Réseau local', tunnel: 'Internet', direct: 'Internet' };
 
@@ -25,13 +25,19 @@ export function reductionsAlertesSecurite(avant = {}, apres = {}) {
     return {
       autoriser: actif(p.autoriser), centre: actif(p.centre), bannieres: actif(p.bannieres), discord: actif(p.discord),
       silence: p.silence?.actif !== true,
-      'securite-centre': actif(source.autoriser) && actif(source.banniere) && actif(source.pastille) && actif(theme.autoriser),
-      'securite-discord': actif(theme.discord) && source.discord !== false,
+      'securite': actif(theme.autoriser),
+      'securite-centre': [source.autoriser, source.banniere, source.pastille].map((valeur) => actif(valeur)),
+      'securite-discord': [theme.discord, source.discord].map((valeur) => actif(valeur)),
+      'securite-gravite': GRAVITES.indexOf(theme.gravite ?? source.gravite ?? 'info'),
       'connexion-discord': r?.notifications?.connexion !== false,
       'echecs-discord': r?.notifications?.echecs !== false,
-      'app-reglages': ['autoriser', 'centre', 'banniere', 'pastille'].every((cle) => actif(app[cle])),
+      'app-reglages': ['autoriser', 'centre', 'banniere', 'pastille'].map((cle) => actif(app[cle])),
     };
   };
   const a = lire(avant), b = lire(apres);
-  return REDUCTIONS_ALERTES.filter((code) => a[code] && !b[code]);
+  return REDUCTIONS_ALERTES.filter((code) => {
+    if (code === 'securite-gravite') return b[code] > a[code];
+    if (Array.isArray(a[code])) return a[code].some((actifAvant, i) => actifAvant && !b[code][i]);
+    return a[code] && !b[code];
+  });
 }

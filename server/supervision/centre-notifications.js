@@ -23,11 +23,12 @@ export const SOURCES_NOTIFICATIONS = Object.freeze({
 export const APPAREILS_CONNEXION = Object.freeze(['iPhone', 'iPad', 'Téléphone Android', 'Appareil Android', 'Chromebook',
   'Ordinateur Windows', 'Mac', 'Ordinateur Linux', 'Mac ou iPad', 'Inconnu']);
 const METHODES_CONNEXION = Object.freeze({ 'mot-de-passe': 'mot de passe', double: 'double authentification', local: 'accès local sans mot de passe', '': '' });
-export const REDUCTIONS_ALERTES = Object.freeze(['autoriser', 'centre', 'bannieres', 'discord', 'silence', 'securite-centre',
-  'securite-discord', 'connexion-discord', 'echecs-discord', 'app-reglages']);
+export const REDUCTIONS_ALERTES = Object.freeze(['autoriser', 'centre', 'bannieres', 'discord', 'silence', 'securite', 'securite-centre',
+  'securite-discord', 'securite-gravite', 'connexion-discord', 'echecs-discord', 'app-reglages']);
 const LIBELLES_REDUCTIONS = Object.freeze({
   autoriser: 'notifications coupées', centre: 'Centre coupé', bannieres: 'bannières coupées', discord: 'Discord coupé',
-  silence: 'mode silencieux activé', 'securite-centre': 'alertes de sécurité retirées du Centre',
+  silence: 'mode silencieux activé', securite: 'thème Sécurité désactivé', 'securite-centre': 'alertes de sécurité réduites dans le Centre',
+  'securite-gravite': 'seuil de gravité des alertes de sécurité relevé',
   'securite-discord': 'Discord des alertes de sécurité coupé', 'connexion-discord': 'alertes Discord des connexions coupées',
   'echecs-discord': 'alertes Discord des échecs coupées', 'app-reglages': 'notifications de Réglages coupées',
 });
