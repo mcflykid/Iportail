@@ -145,6 +145,26 @@ test('le verrou ferme aussi le transport d’une réponse privée sans socket en
   assert.equal(transport.destroyed, true);
 });
 
+test('la fermeture du transport annule une ressource en attente et les ressources récupérées plus tard', async () => {
+  const { surFermetureReponse } = await import('../server/securite.js');
+  const transport = new Duplex({ read() {}, write(_bloc, _encodage, suivant) { suivant(); } });
+  const res = new ServerResponse(new IncomingMessage(transport));
+  assert.equal(res.socket, null);
+  let annulations = 0;
+  const annuler = () => { annulations++; };
+  surFermetureReponse(res, annuler);
+  const retirer = surFermetureReponse(res, () => assert.fail('abonnement retiré'));
+  retirer();
+  const fermee = once(transport, 'close');
+  transport.destroy();
+  await fermee;
+  assert.equal(annulations, 1);
+  res.emit('close');
+  assert.equal(annulations, 1);
+  surFermetureReponse(res, annuler);
+  assert.equal(annulations, 2);
+});
+
 test('le verrou survit au redémarrage sans renouveler la session et expire à la même échéance', async t => {
   const premier = await montage(t);
   const admin = premier.session();

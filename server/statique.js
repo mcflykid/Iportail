@@ -3,7 +3,7 @@ import { createReadStream, readdirSync, readFileSync, realpathSync, statSync } f
 import { join, extname, sep, resolve } from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
-import { CSP, enTetesSecurite, repondreErreur } from './securite.js';
+import { CSP, enTetesSecurite, repondreErreur, surFermetureReponse } from './securite.js';
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
@@ -100,7 +100,7 @@ export function creerStatique(racine, { cache = 'no-cache', version = null, hote
       if (req.method === 'HEAD') return res.end();
       if (corps) return res.end(corps);
       const fichier = createReadStream(reel);
-      res.once?.('close', () => fichier.destroy());
+      surFermetureReponse(res, () => fichier.destroy());
       fichier.on('error', () => res.destroy()).pipe(res);
     } catch { return repondreErreur(res, 404); }
   };

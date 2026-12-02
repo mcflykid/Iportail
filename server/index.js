@@ -19,7 +19,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, unlink
 import { lstat, opendir, statfs } from 'node:fs/promises';
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { CSP, enTetesSecurite, repondreJson, repondreErreur, lireJson, creerLimiteur, egalSansFuite, ipClient, cleAdresse, listeAutorisee, configurerHsts } from './securite.js';
+import { CSP, enTetesSecurite, repondreJson, repondreErreur, lireJson, creerLimiteur, egalSansFuite, ipClient, cleAdresse, listeAutorisee, configurerHsts, surFermetureReponse } from './securite.js';
 import { bornerReceptionCorps, DELAI_CORPS_REQUETE, DELAI_CORPS_TRANSFERT } from './securite.js';
 import { creerStatique, empreinteDossiers } from './statique.js';
 import { creerVersionsIcones } from './versions-icones.js';
@@ -797,7 +797,6 @@ export function creerApplication(opts = {}) {
   // Les réponses encore ouvertes appartiennent à leur session. Un verrou les ferme
   // même si le relais amont est silencieux, sans affecter les autres sessions.
   const reponsesPrivees = new Map();
-  const nettoyagesTransport = new WeakMap();
   const suivreReponsePrivee = (req, res, session) => {
     // Une réponse en attente peut ne pas avoir encore reçu sa socket.
     const transport = req.socket;
@@ -806,18 +805,9 @@ export function creerApplication(opts = {}) {
     const reponses = reponsesPrivees.get(jeton) ?? new Map();
     reponsesPrivees.set(jeton, reponses);
     reponses.set(res, transport);
-    let nettoyages = nettoyagesTransport.get(transport);
-    if (!nettoyages) {
-      nettoyages = new Set();
-      nettoyagesTransport.set(transport, nettoyages);
-      transport.once('close', () => { for (const nettoyer of nettoyages) nettoyer(); });
-    }
-    const nettoyer = () => {
-      nettoyages.delete(nettoyer);
+    surFermetureReponse(res, () => {
       if (reponses.delete(res) && !reponses.size) reponsesPrivees.delete(jeton);
-    };
-    nettoyages.add(nettoyer);
-    res.once('close', nettoyer);
+    });
   };
 
   // Mesure logique des fichiers du dossier de données, sans ouvrir leur contenu.
@@ -1494,12 +1484,12 @@ export function creerApplication(opts = {}) {
         if (req.method === 'GET' && action === 'liste') return repondreJson(res, 200, await fichiers.lister(rel), { 'Cache-Control': 'no-store' });
         if (req.method === 'GET' && action === 'contenu') {
           const f = await fichiers.lire(rel, { telecharger: parametres.get('telecharger') === '1', plage: req.headers.range });
-          if (res.destroyed) return f.flux?.destroy();
+          if (res.destroyed || req.socket.destroyed) return f.flux?.destroy();
           const entetes = { ...f.entetes, 'Cache-Control': 'no-store', 'Content-Length': f.fin - f.debut + 1 || 0 };
           if (f.partiel) entetes['Content-Range'] = `bytes ${f.debut}-${f.fin}/${f.taille}`;
           res.writeHead(f.partiel ? 206 : 200, entetes);
           if (!f.flux) return res.end();
-          res.once('close', () => f.flux.destroy());
+          surFermetureReponse(res, () => f.flux.destroy());
           f.flux.on('error', () => res.destroy());
           return f.flux.pipe(res);
         }

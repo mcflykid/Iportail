@@ -1,4 +1,5 @@
 import { creerTransportPrive } from './destinations.js';
+import { surFermetureReponse } from '../../securite.js';
 // Caméra de la chambre : image fixe lue directement sur la caméra (sans passer par Home Assistant).
 // L'adresse (avec ses identifiants éventuels) vient du .env / coffre et ne sort jamais ; le navigateur ne reçoit que l'image,
 // seulement avec une session ouverte, sans cache HTTP. « Direct » = une image renouvelée toutes les ~1,2 s par la fenêtre ouverte.
@@ -28,7 +29,7 @@ export function nomsCamerasDuCoffre(coffre) {
 async function relayerMp4(relais, nom, res, repondreErreur, duree, autorise) {
   const controle = new AbortController();
   const annuler = () => controle.abort();
-  res.once('close', annuler);
+  const retirerAnnulation = surFermetureReponse(res, annuler);
   const ouverture = setTimeout(annuler, 4000);
   const fermeture = setTimeout(annuler, duree);
   let amont, taille = 0;
@@ -56,7 +57,7 @@ async function relayerMp4(relais, nom, res, repondreErreur, duree, autorise) {
     }
     await pipeline(Readable.from(octets()), res, { signal: controle.signal });
   } catch {
-    if (!res.destroyed) {
+    if (!res.destroyed && !res.req?.socket?.destroyed) {
       if (res.headersSent) res.destroy();
       else repondreErreur(res, 503);
     }
@@ -65,7 +66,7 @@ async function relayerMp4(relais, nom, res, repondreErreur, duree, autorise) {
     if (amont?.body && !amont.body.locked) void amont.body.cancel().catch(() => {});
     clearTimeout(ouverture);
     clearTimeout(fermeture);
-    res.off('close', annuler);
+    retirerAnnulation();
   }
 }
 
@@ -121,21 +122,24 @@ export function creerRelaisHls(env, cameras, processus = null, options) {
       }
     } catch { return repondreErreur(res, 503); }
     const ouvrir = url.protocol === 'https:' ? https : http;
-    const echouer = () => res.headersSent ? res.destroy() : repondreErreur(res, 503);
+    const echouer = () => {
+      if (!res.destroyed && !res.req?.socket?.destroyed)
+        return res.headersSent ? res.destroy() : repondreErreur(res, 503);
+    };
     const amont = ouvrir(url, { method: 'GET', timeout: 8000 }, (r) => {
       if (r.statusCode !== 200) { r.destroy(); return echouer(); }
       const morceaux = []; let taille = 0;
       r.on('data', (m) => { taille += m.length; if (taille > 6 * 1024 * 1024) { r.destroy(); return echouer(); } morceaux.push(m); });
       r.on('error', echouer);
       r.on('end', () => {
-        if (res.headersSent) return;
+        if (res.headersSent || res.destroyed || res.req?.socket?.destroyed) return;
         const corps = Buffer.concat(morceaux, taille);
         res.writeHead(200, { 'Content-Type': TYPES[court], 'Content-Length': corps.length, 'Cache-Control': 'no-store, private',
           'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff' });
         res.end(corps);
       });
     });
-    res.once('close', () => amont.destroy());
+    surFermetureReponse(res, () => amont.destroy());
     amont.once('timeout', () => amont.destroy(new Error('Flux indisponible')));
     amont.once('error', echouer);
     amont.end();
