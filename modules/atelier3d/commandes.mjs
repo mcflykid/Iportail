@@ -10,8 +10,15 @@ const ACTIONS = new Map([
 ]);
 export const ACTIONS_REGLAGE_ACE = new Set(['secher', 'arreter-sechage', 'activer-relais', 'desactiver-relais', 'modifier-bobine']);
 export const ACTIONS_FILAMENT = new Set(['charger', 'decharger']);
+export const ACTIONS_CHAUFFE = new Set(['chauffer']);
 export const LANCEMENTS = new Set(['lancer', 'lancer-interne', 'lancer-usb', 'reimprimer', 'lancer-file-attente']);
 export const emplacementAdmis = valeur => Number.isInteger(valeur) && valeur >= 1 && valeur <= 4;
+export function consigneAdmise(consigne) {
+  return consigne && Object.keys(consigne).length === 2 &&
+    (consigne.cible === 'buse' || consigne.cible === 'plateau') &&
+    Number.isSafeInteger(consigne.valeur) && consigne.valeur >= 0 &&
+    consigne.valeur <= (consigne.cible === 'buse' ? 320 : 120);
+}
 export function choixBobineAdmis(choix) {
   return choix && Object.keys(choix).length === 2 && emplacementAdmis(choix.emplacement) &&
     typeof choix.profil === 'string' && Object.hasOwn(PROFILS_ACE, choix.profil);
@@ -21,7 +28,7 @@ export const SAISIES = new Map([
   ['charger', 'CHARGER'], ['decharger', 'DÉCHARGER'],
   ['modifier-bobine', 'CONFIGURER'],
   ['activer-relais', 'ACTIVER'], ['desactiver-relais', 'DÉSACTIVER'],
-  ['secher', 'SÉCHER'], ['arreter-sechage', 'ARRÊTER LE SÉCHAGE'],
+  ['secher', 'SÉCHER'], ['arreter-sechage', 'ARRÊTER LE SÉCHAGE'], ['chauffer', 'CHAUFFER'],
 ]);
 const VIE_CONFIRMATION_MS = 60_000;
 const ETAT_MAX_AGE_MS = 15_000;
@@ -74,12 +81,17 @@ export class ControleCommandes {
     this.verifierAcces(session);
     const reglageAce = ACTIONS_REGLAGE_ACE.has(action);
     const filament = ACTIONS_FILAMENT.has(action);
+    const chauffe = ACTIONS_CHAUFFE.has(action);
     const lancement = LANCEMENTS.has(action);
-    if (!ACTIONS.has(action) && !lancement && !reglageAce && !filament) refuser('action_inconnue');
+    if (!ACTIONS.has(action) && !lancement && !reglageAce && !filament && !chauffe) refuser('action_inconnue');
     let etat;
-    if (lancement || reglageAce || filament) {
+    if (lancement || reglageAce || filament || chauffe) {
       if (lancement && (typeof reference !== 'string' || !REFERENCE.test(reference))) {
         refuser('confirmation_invalide');
+      }
+      if (chauffe) {
+        if (!consigneAdmise(reference)) refuser('confirmation_invalide');
+        reference = { cible: reference.cible, valeur: reference.valeur };
       }
       if ((action === 'charger' && !emplacementAdmis(reference)) ||
           (action === 'decharger' && reference !== undefined)) refuser('confirmation_invalide');
@@ -95,6 +107,7 @@ export class ControleCommandes {
           || typeof etat.imprimante !== 'string' || !REFERENCE.test(etat.imprimante)) {
         refuser('etat_incompatible');
       }
+      if (chauffe && etat.etat !== 'valide') refuser('etat_incompatible');
     } else {
       etat = await this.etatPour(action);
     }
@@ -137,6 +150,11 @@ export class ControleCommandes {
         const relu = await this.etatPour(action).catch(() => null);
         if (relu?.imprimante !== imprimante || relu.tache !== tache) return await terminer('rejetee');
       }
+      if (ACTIONS_CHAUFFE.has(action)) {
+        const relu = await this.lireEtat(action, choix.reference).catch(() => null);
+        if (relu?.etat !== 'valide' || relu.preuve !== choix.preuve ||
+            relu.imprimante !== imprimante || relu.tache !== tache) return await terminer('rejetee');
+      }
       if (this.horloge() >= expireA) return await terminer('rejetee');
       this.#derniersEnvois.set(imprimante, this.horloge());
       let resultat = 'incertaine';
@@ -146,6 +164,11 @@ export class ControleCommandes {
         if (ACTIONS.has(action)) ordre.tache = tache;
         else ordre.preuve = choix.preuve;
         if (LANCEMENTS.has(action)) ordre.reference = choix.reference;
+        if (ACTIONS_CHAUFFE.has(action)) {
+          ordre.cible = choix.reference.cible;
+          ordre.valeur = choix.reference.valeur;
+          ordre.tache = tache;
+        }
         if (ACTIONS_FILAMENT.has(action) || action === 'modifier-bobine') ordre.choix = choix.reference ?? null;
         const reponse = await this.transmettre(ordre);
         retraitIncomplet = action === 'lancer-file-attente' && reponse === 'acceptee_retrait_incomplet';

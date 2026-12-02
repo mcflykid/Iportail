@@ -182,6 +182,58 @@ test('le séchage exige sa propre saisie et garde la preuve du boîtier côté s
   assert.doesNotMatch(JSON.stringify(journal), /dddddddd/);
 });
 
+test('la chauffe n’admet que des consignes fermées et borne chaque cible', async () => {
+  const preuve = 'e'.repeat(32);
+  const contexte = fixture({ lireEtat: async (_action, reference) => ({
+    imprimante, preuve, etat: 'valide', tache: null, cible: reference.cible, valeur: reference.valeur,
+    limite: reference.cible === 'buse' ? [0, 320] : [0, 120],
+  }) });
+  const { controle, transmissions } = contexte;
+  for (const reference of [null, {}, { cible: 'buse' }, { cible: 'autre', valeur: 220 }, { cible: 'buse', valeur: -1 },
+    { cible: 'buse', valeur: 321 }, { cible: 'plateau', valeur: 121 }, { cible: 'buse', valeur: 220, extra: 1 },
+    { cible: 'buse', valeur: '220' }, { cible: 'buse', valeur: true }, { cible: 'buse', valeur: 220.5 }]) {
+    await assert.rejects(() => controle.preparer('chauffer', session, reference), { code: 'confirmation_invalide' });
+  }
+  const buse = await controle.preparer('chauffer', session, { cible: 'buse', valeur: 220 });
+  assert.equal(buse.imprimante, imprimante);
+  assert.equal(Object.hasOwn(buse, 'preuve'), false);
+  await assert.rejects(() => controle.executer(buse.jeton, session, 'CHAUFFER '), { code: 'confirmation_invalide' });
+  assert.deepEqual(transmissions, []);
+  const plateauZ = await controle.preparer('chauffer', session, { cible: 'plateau', valeur: 0 });
+  assert.equal(await controle.executer(plateauZ.jeton, session, 'CHAUFFER'), 'acceptee');
+  assert.deepEqual(transmissions.at(-1),
+    { action: 'chauffer', imprimante, expireA: 160_000, preuve, cible: 'plateau', valeur: 0, tache: null });
+});
+
+test('une chauffe au repos ne part pas si les limites sont inconnues ou la cible rejetée', async () => {
+  const preuve = 'e'.repeat(32);
+  const { controle, transmissions, journal } = fixture({ lireEtat: async (_action, reference) => ({
+    imprimante, preuve, etat: reference.valeur === 220 ? 'inconnu' : 'rejet', tache: null,
+  }) });
+  for (const valeur of [220, 150]) {
+    await assert.rejects(() => controle.preparer('chauffer', session, { cible: 'buse', valeur }), { code: 'etat_incompatible' });
+  }
+  await assert.rejects(() => controle.preparer('chauffer', session, { cible: 'buse', valeur: 321 }),
+    { code: 'confirmation_invalide' });
+  assert.deepEqual(transmissions, []);
+  assert.deepEqual(journal, []);
+});
+
+test('une chauffe en tâche lie la preuve, la tâche et refuse un état relu différent', async () => {
+  const preuve = 'e'.repeat(32);
+  let etat = { imprimante, preuve, etat: 'valide', tache: 34, limite: [180, 260] };
+  const contexte = fixture({ lireEtat: async () => ({ ...etat }) });
+  const { controle, transmissions } = contexte;
+  const ticket = await controle.preparer('chauffer', session, { cible: 'buse', valeur: 240 });
+  etat = { ...etat, preuve: 'f'.repeat(32) };
+  assert.equal(await controle.executer(ticket.jeton, session, 'CHAUFFER'), 'rejetee');
+  assert.deepEqual(transmissions, []);
+  etat = { imprimante, preuve, etat: 'valide', tache: 34, limite: [180, 260] };
+  const second = await controle.preparer('chauffer', session, { cible: 'buse', valeur: 240 });
+  assert.equal(await controle.executer(second.jeton, session, 'CHAUFFER'), 'acceptee');
+  assert.deepEqual(transmissions, [{ action: 'chauffer', imprimante, preuve, expireA: 160_000, cible: 'buse', valeur: 240, tache: 34 }]);
+});
+
 test('le chargement confirme un emplacement fermé et le déchargement ne permet pas de choisir le trajet', async () => {
   const preuve = 'd'.repeat(32);
   const contexte = fixture({ lireEtat: async (_action, choix) => ({
