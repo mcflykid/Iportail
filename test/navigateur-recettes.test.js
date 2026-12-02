@@ -119,7 +119,7 @@ test('aucune recette navigateur du dépôt ne sort en code 0 sans navigateur', a
   assert.deepEqual(await verifier({ RECETTE_SANS_NAVIGATEUR: '1' }, CODE_IGNOREE), []);
 });
 
-test('la suite de version exige le navigateur pour les tests et les recettes', async () => {
+test('la suite de version exige le navigateur pour npm test, et la commande des recettes exigées reste disponible', async () => {
   const { readFile } = await import('node:fs/promises');
   const release = await readFile(join(racine, 'outils/ci/release.yml'), 'utf8');
   assert.match(release, /- name: Suite de tests\n(?:\s+#[^\n]*\n)?\s+env:\n\s+IPORTAIL_EXIGER_NAVIGATEUR: '1'\n\s+run: npm test/);

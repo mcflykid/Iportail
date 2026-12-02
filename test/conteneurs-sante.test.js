@@ -103,11 +103,12 @@ test('l’atelier rend les quatre formats aux quatre échelles dans les deux th�
       await chrome.evaluer(`${carte}.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' })`);
       await attendre(chrome, `!${carte}.textContent.includes('Chargement…')`);
     }
-    assert.equal(await chrome.evaluer(`document.querySelectorAll('.sante-nom').length`), 8);
+    // Depuis #522, chaque conteneur est une ligne « nom · statut » avec sa forme (plus de .sante-nom séparé).
+    assert.equal(await chrome.evaluer(`document.querySelectorAll('.sante-ligne').length`), 8);
     assert.deepEqual(await chrome.evaluer(`[...document.querySelectorAll('.atelier-taille > small')].map(n => n.textContent)`),
       ['Petit · 2×2', 'Moyen · 4×2', 'Grand · 4×4', 'Énorme · 4×6']);
     assert.equal(await chrome.evaluer(`document.querySelector('.sante-contenu b').textContent`), '1 / 3');
-    assert.deepEqual(await chrome.evaluer(`[...document.querySelectorAll('.sante-moyen .sante-nom')].map(n => n.textContent)`),
+    assert.deepEqual(await chrome.evaluer(`[...document.querySelectorAll('.sante-moyen .sante-ligne')].map(n => n.textContent.split(' · ')[0].replace(/^[✓!×]/, ''))`),
       ['indexeur-demo', 'sauvegarde-demo']);
     assert.equal(await chrome.evaluer(`document.querySelectorAll('.sante-infos').length`), 3);
     await chrome.evaluer(`document.querySelector('.sante-moyen button').click()`);
