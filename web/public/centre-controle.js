@@ -21,6 +21,7 @@ const DESSINS = {
   wifi: ['M2.5 9a14 14 0 0 1 19 0', 'M5.5 12.5a9.5 9.5 0 0 1 13 0', 'M8.7 15.8a4.8 4.8 0 0 1 6.6 0', 'M12 19.3h.01'],
   internet: ['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', 'M3 12h18', 'M12 3c2.5 2.6 3.7 5.6 3.7 9s-1.2 6.4-3.7 9c-2.5-2.6-3.7-5.6-3.7-9S9.5 5.6 12 3z'],
   theme: ['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', 'M12 3v18'],
+  cadenas: ['M5 11h14v9H5z', 'M8 11V8a4 4 0 0 1 8 0v3'],
   lune: ['M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z'],
   fermer: ['M6 6l12 12', 'M18 6 6 18'],
   maison: ['M3 11l9-7 9 7', 'M5.5 9.5V20h13V9.5', 'M10 20v-5h4v5'],
@@ -84,7 +85,8 @@ export function tuilesActives(moduleDisponible) {
     // Lecture en cours : Plex n'est pas un module (source du serveur), la tuile reste et dit « Rien en lecture ».
     { cle: 'lecture', taille: '2x2' },
     maison ? { cle: 'maison', taille: '2x2' } : null, maison ? { cle: 'intensite', taille: '1x2' } : null,
-    { cle: 'theme', taille: '1x1' }, { cle: 'silence', taille: '2x1' }, { cle: 'reglages', taille: '1x1' },
+    // Verrouiller (étape 3a) : écran de confidentialité, à côté de Thème comme dans la maquette validée.
+    { cle: 'theme', taille: '1x1' }, { cle: 'verrou', taille: '1x1' }, { cle: 'silence', taille: '2x1' }, { cle: 'reglages', taille: '1x1' },
     moduleDisponible('atelier3d') ? { cle: 'imprimante', taille: '2x1' } : null,
     maison ? { cle: 'scenes', taille: '2x1' } : null,
   ].filter(Boolean);
@@ -191,7 +193,7 @@ export function basculeTheme(apparence, sombreAffiche) {
 }
 
 // ---------- Panneau ----------
-export function installerCentreControle({ lireDisposition, surDisposition, ouvrirReglages, autorise, moduleDisponible = () => true,
+export function installerCentreControle({ lireDisposition, surDisposition, ouvrirReglages, autorise, moduleDisponible = () => true, verrouiller = null,
   sombreAffiche = () => document.body.classList.contains('sombre') }) {
   let dialogue = null, minuterie = null, session = false, versionChargement = 0;
   const bouton = el('button', { id: 'bouton-centre-controle', type: 'button', hidden: true, 'aria-label': 'Centre de contrôle',
@@ -480,6 +482,9 @@ export function installerCentreControle({ lireDisposition, surDisposition, ouvri
               return { ...r, alertesPortail: { ...r.alertesPortail, silence: { ...silence, actif: !silence.actif } } };
             }, '« Ne pas déranger »') });
         }
+        // Verrouiller : le panneau se ferme d'abord, puis l'écran verrouillé recouvre tout le portail.
+        if (cle === 'verrou') return verrouiller ? tuileLien({ cle, taille, titre: 'Verrouiller', sousTitre: 'Le portail', dessin: 'cadenas',
+          etiquette: 'Verrouiller le portail', action: verrouiller }) : null;
         return tuileLien({ cle, taille, titre: 'Réglages', sousTitre: 'Ouvrir', dessin: 'reglage', etiquette: 'Ouvrir Réglages', action: ouvrirReglages });
       });
       // Un redessin remplace les tuiles : la commande qui avait le focus (clavier, VoiceOver) le retrouve ensuite.
