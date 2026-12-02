@@ -15,6 +15,8 @@ export const CIBLES_CONSIGNE = {
   chauffer: { buse: 320, plateau: 120 }, ventiler: { piece: 100, auxiliaire: 100, caisson: 100 },
   // Éclairage : 0 éteint, 1 allumé ; le canal est fixé côté lecteur, jamais choisi par le navigateur.
   eclairer: { lumiere: 1 },
+  // Mode de vitesse : code court ; le lecteur n’admet que les modes annoncés par le projet en cours.
+  'regler-vitesse': { mode: 99 },
 };
 export const ACTIONS_CONSIGNE = new Set(Object.keys(CIBLES_CONSIGNE));
 export const LANCEMENTS = new Set(['lancer', 'lancer-interne', 'lancer-usb', 'reimprimer', 'lancer-file-attente']);
@@ -34,7 +36,7 @@ export const SAISIES = new Map([
   ['charger', 'CHARGER'], ['decharger', 'DÉCHARGER'],
   ['modifier-bobine', 'CONFIGURER'],
   ['activer-relais', 'ACTIVER'], ['desactiver-relais', 'DÉSACTIVER'],
-  ['secher', 'SÉCHER'], ['arreter-sechage', 'ARRÊTER LE SÉCHAGE'], ['chauffer', 'CHAUFFER'], ['ventiler', 'VENTILER'], ['eclairer', 'ÉCLAIRER'],
+  ['secher', 'SÉCHER'], ['arreter-sechage', 'ARRÊTER LE SÉCHAGE'], ['chauffer', 'CHAUFFER'], ['ventiler', 'VENTILER'], ['eclairer', 'ÉCLAIRER'], ['regler-vitesse', 'VITESSE'],
 ]);
 const VIE_CONFIRMATION_MS = 60_000;
 const ETAT_MAX_AGE_MS = 15_000;

@@ -269,6 +269,22 @@ test('l’éclairage n’accepte que 0 ou 1 sur la cible lumière et exige ÉCLA
   assert.deepEqual(transmissions, [{ action: 'eclairer', imprimante, preuve, expireA: 160_000, cible: 'lumiere', valeur: 0, tache: null }]);
 });
 
+test('la vitesse vise le seul mode, exige VITESSE et transmet la tâche relue', async () => {
+  const preuve = '9'.repeat(32);
+  const { controle, transmissions } = fixture({ lireEtat: async (_action, reference) => ({
+    imprimante, preuve, etat: 'valide', tache: 34, cible: reference.cible, valeur: reference.valeur, limite: [0, 1, 2],
+  }) });
+  for (const [action, reference] of [['regler-vitesse', { cible: 'buse', valeur: 1 }], ['chauffer', { cible: 'mode', valeur: 1 }],
+    ['regler-vitesse', { cible: 'mode', valeur: 100 }], ['regler-vitesse', { cible: 'mode', valeur: '2' }]]) {
+    await assert.rejects(() => controle.preparer(action, session, reference), { code: 'confirmation_invalide' });
+  }
+  const ticket = await controle.preparer('regler-vitesse', session, { cible: 'mode', valeur: 2 });
+  await assert.rejects(() => controle.executer(ticket.jeton, session, 'vitesse'), { code: 'confirmation_invalide' });
+  const second = await controle.preparer('regler-vitesse', session, { cible: 'mode', valeur: 2 });
+  assert.equal(await controle.executer(second.jeton, session, 'VITESSE'), 'acceptee');
+  assert.deepEqual(transmissions, [{ action: 'regler-vitesse', imprimante, preuve, expireA: 160_000, cible: 'mode', valeur: 2, tache: 34 }]);
+});
+
 test('le chargement confirme un emplacement fermé et le déchargement ne permet pas de choisir le trajet', async () => {
   const preuve = 'd'.repeat(32);
   const contexte = fixture({ lireEtat: async (_action, choix) => ({
