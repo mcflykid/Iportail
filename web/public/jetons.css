@@ -69,6 +69,7 @@
   --succes: #1a7f37; --attention: #8a4b00; --erreur: #c42b1c; --info: #1f5fae; --neutre: #636366;
   --succes-vif: #34c759; --attention-vif: #ff8d28; --erreur-vif: #ff383c;
   --carte-opaque: #fff; --carte-verre: rgb(255 255 255 / .72);
+  --tuile-active: var(--surface); --sur-tuile-active: var(--texte-principal);
   --commande-opaque: #f9f9fb; --commande-verre: rgb(249 249 251 / .88);
   --voile: rgb(13 17 26 / .25);
   --voile-texte: rgb(0 0 0 / .6);   /* protection d’un texte blanc sur un fond quelconque : 5,7:1 même sur du blanc */
@@ -102,6 +103,7 @@ body[data-icones="sombre"] :where(#pages) {
   --succes: #78dca0; --attention: #ffd38b; --erreur: #ff8179; --info: #a8c8ff; --neutre: #aeaeb2;
   --succes-vif: #30d158; --attention-vif: #ff9230; --erreur-vif: #ff4245;
   --carte-opaque: #1c1c1e; --carte-verre: rgb(28 28 30 / .72);
+  --tuile-active: var(--texte-principal); --sur-tuile-active: var(--fond-app);
   --commande-opaque: #2c2c2e; --commande-verre: rgb(44 44 46 / .88);
   --voile: rgb(0 0 0 / .45);
   --ombre-carte: 0 4px 16px rgb(0 0 0 / .32);

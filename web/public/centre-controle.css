@@ -40,8 +40,8 @@ body.session-ouverte:has(#bouton-centre-controle:not([hidden])) #statut { right:
   --cc-u: 96px;
   --cc-g: var(--espace-3);
   --cc-tuile: var(--carte-verre);
-  --cc-actif: var(--surface);
-  --cc-sur-actif: var(--texte-principal);
+  --cc-actif: var(--tuile-active);
+  --cc-sur-actif: var(--sur-tuile-active);
   --cc-indigo: #5856d6;
   position: fixed;
   inset: max(64px, calc(env(safe-area-inset-top) + 56px)) max(16px, env(safe-area-inset-right)) auto auto;
@@ -61,7 +61,7 @@ body.session-ouverte:has(#bouton-centre-controle:not([hidden])) #statut { right:
   font-size: calc(15px * var(--echelle-texte, 1));
 }
 /* En sombre, les tuiles sont un verre clair et léger (comme iPadOS) plutôt qu’une carte presque opaque. */
-body.sombre #centre-controle { --cc-tuile: color-mix(in srgb, var(--texte-principal) 13%, transparent); --cc-actif: var(--texte-principal); --cc-sur-actif: var(--fond-app); }
+body.sombre #centre-controle { --cc-tuile: color-mix(in srgb, var(--texte-principal) 13%, transparent); }
 #centre-controle[open] { display: block; animation: cc-entree var(--duree-fenetre) var(--courbe-entree) both; transform-origin: top right; }
 #centre-controle::backdrop { background: var(--voile); overflow: hidden; overscroll-behavior: contain; }
 @keyframes cc-entree { from { opacity: 0; transform: translateY(-14px) scale(.96); } to { opacity: 1; transform: none; } }

@@ -22,7 +22,7 @@ const FIXTURES = {
     { id: 'a1', nom: 'Lampadaire', piece: 'Salon', etat: 'on', luminosite: 35, capacites: { luminosite: true } },
     { id: 'a2', nom: 'Plafonnier', piece: 'Salon', etat: 'on', luminosite: 80, capacites: { luminosite: true } },
     { id: 'a3', nom: 'Guirlande', piece: 'Salon', etat: 'off', capacites: {} },
-    { id: 'a4', nom: 'Suspension', piece: 'Cuisine', etat: 'on', capacites: {} },
+    { id: 'a4', nom: 'Suspension', piece: 'Cuisine', etat: 'on', luminosite: 35, capacites: { luminosite: true } },
     { id: 'a5', nom: 'Chevet', piece: 'Chambre', etat: 'off', capacites: {} },
     { id: 'a6', nom: 'Lampe de bureau', piece: 'Bureau', etat: 'indisponible', capacites: {} },
   ] },
@@ -44,6 +44,12 @@ const installerFixtures = `(() => {
   Date.now = () => ${maintenant};
   const fixtures = ${JSON.stringify(FIXTURES)};
   const natif = window.fetch.bind(window);
+  window.__commandes = [];
+  window.__confirmerExtinction = () => {
+    const lampe = fixtures.lumieres.elements.find((l) => l.id === 'a4');
+    lampe.etat = 'off';
+    lampe.observeLe = 1;
+  };
   window.__mettreAppleTvEnVeille = () => {
     fixtures.telecommande.appareils[0].etat = 'veille';
     const temps = performance.now.bind(performance);
@@ -53,6 +59,14 @@ const installerFixtures = `(() => {
   window.fetch = (entree, options) => {
     const url = new URL(typeof entree === 'string' ? entree : entree.url, location.href);
     const cle = url.pathname.replace(/^\\/admin\\/api\\/prive\\//, '');
+    if (cle === 'lumieres/commande' && options?.method === 'POST') {
+      window.__commandes.push(JSON.parse(options.body));
+      return new Promise((ok) => {
+        window.__repondreCommande = (status) => ok(new Response('{}', {
+          status, headers: { 'content-type': 'application/json' },
+        }));
+      });
+    }
     if (url.pathname.startsWith('/admin/api/prive/') && Object.hasOwn(fixtures, cle)) {
       window.__lectures.push([options?.method ?? 'GET', cle]);
       return Promise.resolve(new Response(JSON.stringify(fixtures[cle]), { headers: { 'content-type': 'application/json' } }));
@@ -93,6 +107,10 @@ test('Maison s’ouvre sur l’Accueil, résumé sur un écran', { skip: !chromi
       await evaluer("import('/app/modules/maison/maison.js').then((m) => m.ouvrirMaison()).then(() => true)");
       await attendre("[...document.querySelectorAll('.maison-capsule')].length === 5 && !document.querySelector('.maison-capsule[aria-busy=\"true\"]')", 'capsules ' + ou);
       await attendre("document.querySelectorAll('.maison-accueil-piece').length === 4 && document.querySelectorAll('.maison-accueil-evenement').length === 3", 'pièces et activité ' + ou);
+      await attendre("document.querySelector('.maison-fenetre').getAnimations().every((a) => a.playState !== 'running')", 'fenêtre stabilisée ' + ou);
+      assert.equal(await evaluer("document.querySelectorAll('.maison-accueil-lumieres .maison-lumiere').length"), 4, ou);
+      assert.deepEqual(await evaluer("[...document.querySelectorAll('.maison-accueil-lumieres .maison-lumiere-etat')].map((n) => n.textContent)"),
+        ['Injoignable', 'Éteinte', 'Allumée · 35 %', 'Éteinte'], ou);
 
       const m = await evaluer(`(() => {
         const onglet = document.querySelector('.maison-onglets [aria-selected="true"]')?.textContent.trim();
@@ -105,7 +123,7 @@ test('Maison s’ouvre sur l’Accueil, résumé sur un écran', { skip: !chromi
           return r.width > 0 && (r.right > boite.right + 1 || r.left < boite.left - 1);
         }).map((n) => n.className).slice(0, 4);
         const cibles = [...panneau.querySelectorAll('button')].filter((b) => b.getBoundingClientRect().width > 0)
-          .map((b) => [Math.round(b.getBoundingClientRect().height), b.className + ' ' + b.textContent.trim().slice(0, 20)])
+          .map((b) => [b.offsetHeight, b.className + ' ' + b.textContent.trim().slice(0, 20)])
           .sort((x, y) => x[0] - y[0]);
         const lumieres = document.querySelector('.maison-capsule[data-vue="Lumières"]');
         const signal = [lumieres.classList.contains('signal'), lumieres.classList.contains('alerte'), lumieres.getAttribute('aria-label')];
@@ -149,6 +167,34 @@ test('Maison s’ouvre sur l’Accueil, résumé sur un écran', { skip: !chromi
       }
 
       if (width === 1180 && !sombre) {
+        const suspension = "document.querySelector('.maison-accueil-lumieres [aria-label=\"Réglages de Suspension\"]')";
+        await evaluer(`${suspension}.click()`);
+        await attendre("document.querySelector('.maison-detail-lampe[open]')", 'feuille de lampe depuis Accueil');
+        await evaluer("document.querySelector('.maison-detail-fermer').click()");
+        await attendre(`document.activeElement === ${suspension}`, 'retour de focus à la tuile');
+        const bascule = `${suspension}.parentElement.querySelector('.maison-bascule')`;
+        await evaluer(`${bascule}.click(); ${bascule}.click();`);
+        await attendre("window.__commandes.length === 1", 'commande différée');
+        assert.equal(await evaluer(`${bascule}.getAttribute('aria-disabled')`), 'true');
+        assert.equal(await evaluer(`${suspension}.querySelector('[role=status]:not([hidden])')?.textContent`), 'Envoi…');
+        assert.deepEqual(await evaluer('window.__commandes'), [{ id: 'a4', action: 'eteindre' }]);
+        await evaluer('window.__repondreCommande(409)');
+        await attendre(`${suspension}.querySelector('.maison-lumiere-etat:not([hidden])')?.textContent === 'Allumée · 35 %'`, 'état restauré après échec');
+        await evaluer(`${bascule}.click()`);
+        await attendre('window.__commandes.length === 2', 'deuxième commande après échec');
+        await evaluer('window.__repondreCommande(200)');
+        // L'accusé HTTP est reçu, mais le relevé reste antérieur à la commande.
+        await pause(80);
+        assert.equal(await evaluer(`${suspension}.querySelector('[role=status]:not([hidden])')?.textContent`), 'Envoi…');
+        assert.equal(await evaluer(`${bascule}.getAttribute('aria-disabled')`), 'true');
+        await evaluer(`${bascule}.click()`);
+        assert.equal(await evaluer('window.__commandes.length'), 2);
+        assert.deepEqual(await evaluer(`[getComputedStyle(${suspension}.closest('article')).opacity,
+          getComputedStyle(${suspension}.querySelector('[role=status]')).opacity]`), ['1', '1']);
+        await evaluer('window.__confirmerExtinction()');
+        await attendre(`${bascule}.getAttribute('aria-disabled') === 'false'
+          && ${suspension}.querySelector('.maison-lumiere-etat:not([hidden])')?.textContent === 'Éteinte'`, 'extinction confirmée');
+
         const choisirOnglet = (nom) => evaluer(`[...document.querySelectorAll('.maison-onglets [role=tab]')].find((b) => b.textContent.trim() === ${JSON.stringify(nom)}).click()`);
         const etatAppleTv = "document.querySelector('.maison-appareil-telecommande p')?.textContent";
         const nbLecturesAppareils = "window.__lectures.filter(([, cle]) => cle === 'telecommande').length";
