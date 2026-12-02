@@ -1125,11 +1125,13 @@ span.cat-bouton { display: inline-flex; align-items: center; }
    se répartissent sur deux colonnes (comme le pilote Synology), dans une enveloppe de hauteur automatique.
    L’en-tête reste au-dessus, sur toute la largeur. */
 .ios-fenetre .ios-detail-col { container: detail / inline-size; }
+.ios-fenetre .ios-colonnes > .ios-groupe { break-inside: avoid; margin-block-end: 22px; }
 @container detail (min-width: 760px) {
   .ios-fenetre .ios-detail-contenu.colonnes { max-width: none; }
   .ios-fenetre .ios-detail-contenu.colonnes > .ios-colonnes { columns: 2; column-gap: 24px; }
+  /* L’espace reste en bas du groupe : WebKit pouvait reporter sa marge au début de la colonne suivante. */
+  .ios-fenetre .ios-colonnes > .ios-groupe { margin-block-end: 0; padding-block-end: 22px; }
 }
-.ios-fenetre .ios-colonnes > .ios-groupe { break-inside: avoid; margin-bottom: 22px; }
 
 /* En-tête compact (niveau 1) : pictogramme, titre et phrase sur une seule bande, comme Réglages Système. */
 .ios-fenetre .ios-hero { grid-template-columns: auto minmax(0, 1fr); column-gap: 14px; row-gap: 2px; align-items: center;
