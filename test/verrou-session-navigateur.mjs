@@ -65,7 +65,7 @@ try {
             await expect(accueil(autre)).toHaveClass(/(?:^|\s)edition(?:\s|$)/);
             await autre.locator('#barre').getByRole('button', { name: 'Modifier l’écran d’accueil' }).click();
             await autre.getByRole('button', { name: 'Modifier les pages' }).click();
-            await autre.getByRole('button', { name: 'Nouvelle page', exact: true }).click();
+            await autre.getByRole('dialog', { name: 'Modifier les pages' }).getByRole('button', { name: 'Nouvelle page', exact: true }).click();
             await expect(autre.locator('#barre [role="status"]')).toContainText('Ajoutez une app ou un widget');
           }
 
