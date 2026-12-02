@@ -6,6 +6,8 @@ import { CADENCES } from '../web/public/cadences-sources.js';
 import { creerModules, creerModule, proprietaireRoute, dossiersInterfaces, lireManifestesModules } from './prive/modules.js';
 import { creerCatalogueApps, empreinteDossierSync, lireDistribution, lireEtatCatalogue, versionAuMoins } from './prive/catalogue-apps.js';
 import { creerJournalConnexions, decrireConnexion, EVENEMENTS_JOURNAL } from './prive/journal-connexions.js';
+import { detailConnexion, reductionsAlertesSecurite } from './prive/alertes-securite.js';
+import { texteDetailConnexion, texteReductions } from './supervision/centre-notifications.js';
 import { creerVerrouProgressif, PALIERS_ADRESSE, PALIERS_COMPTE } from './prive/verrouillage.js';
 import { createServer } from 'node:http';
 import { avecReleves } from './releve.js';
@@ -182,7 +184,20 @@ export function creerApplication(opts = {}) {
   // Le conteneur public n'a ni mot de passe ni session : l'authentification n'y existe pas.
   const notifieur = role === 'public' ? null : (opts.notifieur || creerNotifieur({ env, journal }));
   // Les routes d’authentification transmettent leur résultat au centre privé.
-  const alerter = (quoi, ip) => supervision?.notifierConnexion(quoi, ip);
+  // Alerte de connexion : détail fermé (appareil, lieu approximatif, méthode), jamais l’adresse IP ni le compte.
+  const alerter = (quoi, req, methode = '') => supervision?.notifierConnexion(quoi, detailConnexion(decrireConnexion(req, { proxyFiable, autorises }), methode));
+  // Échecs rapprochés : 5 refus ou limitations en 10 minutes, toutes adresses confondues, alertent tout de suite
+  // (au plus une fois par quart d’heure). Le compteur reste en mémoire : le journal, lui, garde tout.
+  const FENETRE_ECHECS = 10 * 60_000, SEUIL_ECHECS = 5, PAUSE_ALERTE_ECHECS = 15 * 60_000;
+  let echecsRecents = [], derniereAlerteEchecs = -Infinity;
+  const compterEchec = () => {
+    const maintenant = Date.now();
+    echecsRecents = [...echecsRecents.filter((date) => maintenant - date < FENETRE_ECHECS), maintenant].slice(-1000);
+    if (echecsRecents.length >= SEUIL_ECHECS && maintenant - derniereAlerteEchecs >= PAUSE_ALERTE_ECHECS) {
+      derniereAlerteEchecs = maintenant;
+      supervision?.alerterSecurite('echecs-rapproches', String(Math.min(echecsRecents.length, 999_999)));
+    }
+  };
   const cookieSecurise = env.COOKIE_SECURE === '1';
   const hotesAdmin = (env.HOTES_ADMIN || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
   const relaisAdminRequis = role !== 'public' && env.ADMIN_PROXY_AUTORISES !== undefined;
@@ -410,9 +425,13 @@ export function creerApplication(opts = {}) {
     return /^[0-9a-f]{64}$/.test(id) ? id : '';
   };
   const cookieRepere = (id) => `${NOM_REPERE}=${id}; HttpOnly; SameSite=Strict; Path=/admin/api; Max-Age=${VIE_REPERE_S}${cookieSecurise ? '; Secure' : ''}`;
-  const noterConnexion = (type, req, authentifie = false, entree = '', methode = '', repere = lireRepere(req)) => connexions?.noter(
-    type, decrireConnexion(req, { proxyFiable, autorises }), authentifie ? auth.nomUtilisateur() || 'Administrateur' : '', entree, methode,
-    repere ? connexions.empreinteAppareil(repere) : '');
+  const noterConnexion = (type, req, authentifie = false, entree = '', methode = '', repere = lireRepere(req)) => {
+    // Une panne du journal (base verrouillée, disque plein) ne bloque jamais la requête en cours.
+    try {
+      connexions?.noter(type, decrireConnexion(req, { proxyFiable, autorises }), authentifie ? auth.nomUtilisateur() || 'Administrateur' : '',
+        entree, methode, repere ? connexions.empreinteAppareil(repere) : '');
+    } catch { /* le journal reprendra au lot suivant */ }
+  };
   const noterVisite = (req, entree, admin) => {
     if (!connexions || req.method !== 'GET') return;
     const authentifie = Boolean(auth.session(req, { passif: true }));
@@ -865,7 +884,7 @@ export function creerApplication(opts = {}) {
       ];
       const bloque = verrous.find((v) => !v.ok);
       if (bloque) {
-        noterConnexion('blocage', req, false, '', methode, repereConnu); alerter('blocage', ipComplete);
+        noterConnexion('blocage', req, false, '', methode, repereConnu); alerter('blocage', req, methode); compterEchec();
         const minutes = Math.max(1, Math.ceil(bloque.reessayerMs / 60_000));
         const erreur = `Trop de tentatives. Réessayez dans ${minutes} min.` + (verrous[2] === bloque
           ? ' Un appareil de confiance ou un code de secours reste accepté.' : '');
@@ -876,25 +895,39 @@ export function creerApplication(opts = {}) {
       const verrouillage = verrouConnexion.echec(cle); if (!appareil && !secours) limiteurGlobal.echec('g');
       const ok = await surCalcul(res, () => auth.verifier(c?.motDePasse, c?.code2fa, c?.utilisateur));
       if (ok === undefined || res.writableEnded) {
-        if (res.statusCode === 429) noterConnexion('blocage', req, false, '', methode, repereConnu);
+        if (res.statusCode === 429) {
+          noterConnexion('blocage', req, false, '', methode, repereConnu);
+          compterEchec();
+        }
         return;
       }
       if (ok) {
         verrouConnexion.reussite(cle);
         const nouvelle = auth.creerSession();
         const infos = auth.session({ headers: { cookie: auth.nomCookie + '=' + nouvelle.jeton } });
-        noterConnexion('connexion', req, true, '', methode, repere); alerter('ok', ipComplete); journal('[admin] connexion réussie');
+        noterConnexion('connexion', req, true, '', methode, repere);
+        alerter('ok', req, methode);     // alerte de routine, selon Réglages > Notifications (inchangé)
+        // Appareil ou navigateur inconnu depuis 30 jours : alerte immédiate détaillée, active par défaut (thème Sécurité).
+        // Une panne du journal ne bloque jamais une connexion : appareil inconnu par prudence, l’alerte part quand même.
+        let nouvelAppareil = true;
+        try { nouvelAppareil = connexions ? connexions.memoriserAppareil(connexions.empreinteAppareil(repere)) : false; }
+        catch { /* base verrouillée, disque plein ou illisible */ }
+        if (nouvelAppareil) {
+          try { supervision?.alerterSecurite('connexion-nouvel-appareil', detailConnexion(decrireConnexion(req, { proxyFiable, autorises }), methode)); }
+          catch { /* l’alerte est une aide : elle ne bloque pas la connexion */ }
+        }
+        journal('[admin] connexion réussie');
         return repondreJson(res, 200, { ok: true, csrf: infos.csrf }, { 'Set-Cookie': [
           cookieSession(auth.nomCookie, nouvelle.jeton, { maxAgeS: nouvelle.maxAgeS, secure: cookieSecurise }),
           cookieAppareil(appareil ?? undefined),                          // posé ou prolongé à chaque connexion réussie
           ...(repereConnu ? [] : [cookieRepere(repere)]),
         ] });
       }
-      noterConnexion('refus', req, false, '', methode, repereConnu); alerter('refus', ipComplete); journal('[admin] connexion refusée');
+      noterConnexion('refus', req, false, '', methode, repereConnu); alerter('refus', req, methode); compterEchec(); journal('[admin] connexion refusée');
       // Un verrou qui démarre (adresse ou compte) est une tentative limitée : journal inaltérable et alerte de sécurité.
       const verrouCompteDemarre = visant && verrouCompte.echec('compte').verrouille;
       if (verrouillage.verrouille || verrouCompteDemarre) {
-        noterConnexion('blocage', req, false, verrouCompteDemarre ? 'Compte' : '', methode, repereConnu); alerter('blocage', ipComplete);
+        noterConnexion('blocage', req, false, verrouCompteDemarre ? 'Compte' : '', methode, repereConnu); alerter('blocage', req, methode);
         journal(verrouCompteDemarre ? '[admin] compte protégé temporairement après des échecs répartis' : '[admin] adresse limitée après des échecs');
       }
       await new Promise((r) => setTimeout(r, 400));        // ralentit les essais en rafale
@@ -1662,7 +1695,8 @@ export function creerApplication(opts = {}) {
         if (ok === undefined || res.writableEnded) return;
         if (!ok) { limiteurConnexion.echec('m:' + ip); return repondreJson(res, 400, { erreur: 'Mot de passe incorrect.' }); }
         ecrire(true); journal('[admin] ⚠ Mot de passe DÉSACTIVÉ depuis ' + ipComplete);
-        notifieur.envoyer(`Serveur : le mot de passe de l’administration a été désactivé (poste local) depuis ${ipComplete}.`, { priorite: 'refus' });
+        const depuis = texteDetailConnexion(detailConnexion(decrireConnexion(req, { proxyFiable, autorises }), 'mot-de-passe'));
+        notifieur.envoyer(`Serveur : le mot de passe de l’administration a été désactivé (poste local)${depuis ? ' · ' + depuis : ''}.`, { priorite: 'refus' });
         return repondreJson(res, 200, { ok: true, sansAuth: true });
       }
       ecrire(false); journal('[admin] Mot de passe réactivé.');
@@ -1694,7 +1728,16 @@ export function creerApplication(opts = {}) {
       }, { 'Cache-Control': 'no-store' });
     }
     if (chemin === '/admin/api/disposition' && req.method === 'PUT') {
-      const r = stockage.ecrire(await lireJson(req, 256 * 1024));
+      // Réduire les alertes de sécurité est un événement de sécurité : il entre au journal et l’alerte part par
+      // les canaux ENCORE en vigueur, avant l’enregistrement, pour qu’un intrus ne coupe pas les alertes en silence.
+      const r = stockage.ecrire(await lireJson(req, 256 * 1024), { avantEcriture(avant, apres) {
+        const reductions = reductionsAlertesSecurite(avant.reglages, apres.reglages);
+        if (!reductions.length) return;
+        supervision?.alerterSecurite('alertes-reduites', reductions.join(','));
+        // Qui a agi : vraie session (compte) ou mode local sans mot de passe (méthode « local »).
+        noterConnexion('reglage', req, Boolean(sessionReelle), 'Alertes de sécurité réduites : ' + texteReductions(reductions), sessionReelle ? '' : 'local');
+        journal('[admin] alertes de sécurité réduites');
+      } });
       if (r.ok) { journal('[admin] disposition enregistrée (rev ' + r.disposition.rev + ')'); return repondreJson(res, 200, sansAppStore(r.disposition, sessionReelle)); }
       return repondreJson(res, r.conflit ? 409 : 400, { erreur: r.erreurs[0], details: r.erreurs.slice(0, 20) });
     }

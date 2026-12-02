@@ -15,7 +15,7 @@ import { lireCapacitesVolumes } from './supervision/collecte.js';
 import { temperatureFreebox } from './prive/sources/freebox-native.js';
 import {
   choixNotification, creerCentreNotifications, decrireApplicationsNotifications, decrireSourcesNotifications, decrireThemesNotifications, echeancePause, enSilence, RETENTION_CENTRE,
-  graviteNotification, presenterNotifications, sortDiscord, sourceNotification, SOURCES_NOTIFICATIONS, texteNotification,
+  graviteNotification, presenterNotifications, sortDiscord, sourceNotification, SOURCES_NOTIFICATIONS, texteNotification, entreeAuCentre, detailNotification, texteDetailConnexion,
 } from './supervision/centre-notifications.js';
 import { creerLecteurHoteSupervision } from './supervision/hote.js';
 import { noterJournal } from './supervision/journal.js';
@@ -24,11 +24,16 @@ import { fuseauRegional } from '../web/public/region.js';
 const WEBHOOK = /^https:\/\/(?:discord|discordapp)\.com\/api\/webhooks\/[0-9]{5,25}\/[A-Za-z0-9_-]{20,120}$/;
 const MAX_PAR_MINUTE = 6;          // budget des connexions réussies (et de tout message sans priorité)
 const MAX_REFUS_PAR_MINUTE = 2;    // budget distinct pour les refus/blocages : le surplus est regroupé dans le message suivant
+const MAX_ALERTES_SECURITE_PAR_MINUTE = 3;    // une place pour chacun des trois types d’alerte immédiate
 
 export function creerNotifieur({ env = process.env, journal = () => {}, appeler = fetch } = {}) {
   const fichier = env.DISCORD_WEBHOOK_FILE;
   const direct = env.DISCORD_WEBHOOK?.trim();
-  const horodatages = [], horodatagesRefus = [];
+  const budgets = {
+    succes: { file: [], max: MAX_PAR_MINUTE },
+    refus: { file: [], max: MAX_REFUS_PAR_MINUTE },
+    securite: { file: [], max: MAX_ALERTES_SECURITE_PAR_MINUTE },
+  };
   let refusRegroupes = 0;
   return {
     disponible: Boolean(direct || fichier),
@@ -36,8 +41,9 @@ export function creerNotifieur({ env = process.env, journal = () => {}, appeler 
     async envoyer(texte, { priorite = 'succes' } = {}) {
       if (!direct && !fichier) return false;
       const t = Date.now();
-      const refus = priorite === 'refus', file = refus ? horodatagesRefus : horodatages, max = refus ? MAX_REFUS_PAR_MINUTE : MAX_PAR_MINUTE;
-      while (file.length && t - file[0] > 60_000) file.shift();
+      const refus = priorite === 'refus';
+      const { file, max } = Object.hasOwn(budgets, priorite) ? budgets[priorite] : budgets.succes;
+      while (file.length && t - file[0] >= 60_000) file.shift();
       if (file.length >= max) { if (refus) refusRegroupes += 1; return false; }
       file.push(t);
       if (refus && refusRegroupes > 0) { texte = `${texte} (+${refusRegroupes} autres refus regroupés)`; refusRegroupes = 0; }
@@ -611,13 +617,15 @@ export function creerCycleSupervision({
         return centre.effacer(cible);
       });
     },
-    notifierConnexion(quoi, ip) {
+    // `detail` : détail fermé « appareil|navigateur|lieu|méthode » (voir server/prive/alertes-securite.js), jamais une adresse.
+    notifierConnexion(quoi, detail) {
       const type = quoi === 'ok' ? 'connexion' : quoi === 'refus' ? 'refus' : 'blocage';
       const date = horloge(), gravite = graviteNotification(type, 'incident');
       const choix = acheminement(type, gravite, date);
-      if ((choix.centre || choix.banniere || choix.pastille) && (type === 'connexion' || date - (derniereSecurite.get(type) ?? -Infinity) >= 60_000)) {
+      // L’historique garde tout (règle commune avec l’app Notifications) : une entrée coupée du Centre y est masquée.
+      if (type === 'connexion' || date - (derniereSecurite.get(type) ?? -Infinity) >= 60_000) {
         derniereSecurite.set(type, date);
-        try { avecCentre((centre) => centre.ajouter({ type, variante: 'incident', gravite, date, banniere: choix.banniere })); }
+        try { avecCentre((centre) => centre.ajouter({ type, variante: 'incident', gravite, date, banniere: choix.banniere, masquee: !entreeAuCentre(choix) })); }
         catch { avertir(); }
       }
       const reglages = configuration();
@@ -631,7 +639,9 @@ export function creerCycleSupervision({
       }
       const texte = { ok: 'Connexion réussie', refus: 'Connexion refusée', blocage: 'Accès bloqué (trop de tentatives)' }[quoi];
       const dateLocale = new Date(date).toLocaleString('fr-FR', { timeZone: fuseauRegional(reglages) });
-      const message = `Serveur : ${texte} depuis ${ip} (${dateLocale})`;
+      // Hors du portail : appareil estimé, lieu approximatif et méthode seulement. L’adresse reste dans le journal privé.
+      const precision = texteDetailConnexion(detail);
+      const message = `Serveur : ${texte}${precision ? ' · ' + precision : ''} (${dateLocale})`;
       if (choix.alias) {
         const cle = 'discord-' + type;
         if (date - (derniereSecurite.get(cle) ?? -Infinity) < 60_000) return;
@@ -640,6 +650,27 @@ export function creerCycleSupervision({
       } else if (discord && !Object.hasOwn(destinations, type === 'connexion' ? 'nexus-logs' : 'nexus')) {
         notifieur?.envoyer(message, { priorite: quoi === 'ok' ? 'succes' : 'refus' });
       }
+    },
+    // Alerte immédiate de sécurité (nouvel appareil, échecs rapprochés, alertes réduites) : toujours au Centre (masquée
+    // si celui-ci est coupé), et sur Discord par défaut si un canal existe, au plus une fois par minute et par type.
+    // Le texte vient d’une table fermée et d’un détail validé : jamais d’adresse IP ni de nom de compte.
+    alerterSecurite(type, detail = null) {
+      if (!['connexion-nouvel-appareil', 'echecs-rapproches', 'alertes-reduites'].includes(type)) return false;
+      const date = horloge(), gravite = graviteNotification(type, 'incident');
+      const choix = acheminement(type, gravite, date);
+      const valide = detailNotification(type, 'incident', detail);
+      try { avecCentre((centre) => centre.ajouter({ type, variante: 'incident', gravite, date, banniere: choix.banniere, detail: valide, masquee: !entreeAuCentre(choix) })); }
+      catch { avertir(); }
+      const reglages = configuration();
+      if (!choix.active || enSilence(reglages, date, gravite) || reglages.alertesPortail?.discord === false ||
+          reglages.alertesPortail?.themes?.securite?.discord === false) return true;
+      const cle = 'discord-' + type;
+      if (date - (derniereSecurite.get(cle) ?? -Infinity) < 60_000) return true;
+      const dateLocale = new Date(date).toLocaleString('fr-FR', { timeZone: fuseauRegional(reglages) });
+      const message = `Serveur : ${texteNotification(type, 'incident', gravite, valide)} (${dateLocale})`;
+      if (choix.alias) { derniereSecurite.set(cle, date); void envoyer(choix.alias, message); }
+      else if (notifieur?.disponible) { derniereSecurite.set(cle, date); notifieur.envoyer(message, { priorite: 'securite' }); }
+      return true;
     },
     // Bilan à la demande : au plus un par minute et par moment, et seulement quand la supervision tourne.
     async bilanMaintenant(moment) {
