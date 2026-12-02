@@ -159,3 +159,29 @@ test('Une base du journal verrouillée ne fait jamais échouer une connexion val
     assert.equal(centre().filter(type => type === 'connexion-nouvel-appareil').length, avant + 1, 'choix prudent : alerte envoyée');
   } finally { lecteur.exec('ROLLBACK'); lecteur.close(); }
 });
+
+test('Aucune alerte envoyée hors du portail ne contient d’adresse IP ni de compte : seulement appareil, lieu et méthode', async t => {
+  const { app, connecter, envoyes } = await demarrer(t);
+  const d = structuredClone(app.stockage.lire());
+  d.reglages.notifications = { connexion: true, echecs: true };
+  assert.equal(app.stockage.ecrire(d).ok, true);
+  await connecter('', 'mot-de-passe-incorrect-fictif');
+  await connecter();
+  const refus = envoyes.find(m => /Connexion refusée/.test(m));
+  const reussie = envoyes.find(m => /Connexion réussie/.test(m));
+  assert.match(refus, /Connexion refusée · iPad, Safari 18 · Réseau local · mot de passe/);
+  assert.match(reussie, /Connexion réussie · iPad, Safari 18 · Réseau local/);
+  for (const message of envoyes) {
+    assert.doesNotMatch(message, /\b\d{1,3}(?:\.\d{1,3}){3}\b|::1|administrateur-fictif|iportail_repere|nexus_/, message);
+  }
+});
+
+test('Garde-fou : aucun message envoyé hors du portail n’interpole une adresse IP', async () => {
+  const { readFile } = await import('node:fs/promises');
+  for (const fichier of ['server/index.js', 'server/notifications.js']) {
+    const code = await readFile(new URL('../' + fichier, import.meta.url), 'utf8');
+    const envois = code.split('\n').filter(ligne => /envoyer\(|const message = `/.test(ligne));
+    assert.ok(envois.length > 0, fichier);
+    for (const ligne of envois) assert.doesNotMatch(ligne, /\$\{\s*(?:ip|ipComplete|adresse)\s*\}/, fichier + ' : ' + ligne.trim());
+  }
+});

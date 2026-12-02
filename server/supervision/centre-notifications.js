@@ -50,6 +50,9 @@ function texteConnexion(detail) {
 // « Centre coupé, Discord coupé » : libellés des réductions, dans l’ordre fermé.
 export const texteReductions = (codes) => codes.map((code) => LIBELLES_REDUCTIONS[code]).filter(Boolean).join(', ')
   .replace(/^./, (c) => c.toUpperCase());
+// Texte « appareil, navigateur · lieu · méthode » d’un détail de connexion validé, ou '' : sert aussi aux messages
+// envoyés hors du portail (Discord), qui ne portent jamais d’adresse IP ni de nom de compte.
+export const texteDetailConnexion = (detail) => typeof detail === 'string' && connexionValide(detail) ? texteConnexion(detail) : '';
 const reductionsValides = (valeur) => {
   const codes = valeur.split(',');
   return codes.length <= REDUCTIONS_ALERTES.length && codes.every((code, i) => REDUCTIONS_ALERTES.includes(code) &&

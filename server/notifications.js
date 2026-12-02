@@ -15,7 +15,7 @@ import { lireCapacitesVolumes } from './supervision/collecte.js';
 import { temperatureFreebox } from './prive/sources/freebox-native.js';
 import {
   choixNotification, creerCentreNotifications, decrireApplicationsNotifications, decrireSourcesNotifications, decrireThemesNotifications, enSilence,
-  graviteNotification, presenterNotifications, SOURCES_NOTIFICATIONS, texteNotification, entreeAuCentre, detailNotification,
+  graviteNotification, presenterNotifications, SOURCES_NOTIFICATIONS, texteNotification, entreeAuCentre, detailNotification, texteDetailConnexion,
 } from './supervision/centre-notifications.js';
 import { creerLecteurHoteSupervision } from './supervision/hote.js';
 import { noterJournal } from './supervision/journal.js';
@@ -554,7 +554,8 @@ export function creerCycleSupervision({
         return centre.effacer(cible);
       });
     },
-    notifierConnexion(quoi, ip) {
+    // `detail` : détail fermé « appareil|navigateur|lieu|méthode » (voir server/prive/alertes-securite.js), jamais une adresse.
+    notifierConnexion(quoi, detail) {
       const type = quoi === 'ok' ? 'connexion' : quoi === 'refus' ? 'refus' : 'blocage';
       const date = horloge(), gravite = graviteNotification(type, 'incident');
       const choix = acheminement(type, gravite, date);
@@ -575,7 +576,9 @@ export function creerCycleSupervision({
       }
       const texte = { ok: 'Connexion réussie', refus: 'Connexion refusée', blocage: 'Accès bloqué (trop de tentatives)' }[quoi];
       const dateLocale = new Date(date).toLocaleString('fr-FR', { timeZone: fuseauRegional(reglages) });
-      const message = `Serveur : ${texte} depuis ${ip} (${dateLocale})`;
+      // Hors du portail : appareil estimé, lieu approximatif et méthode seulement. L’adresse reste dans le journal privé.
+      const precision = texteDetailConnexion(detail);
+      const message = `Serveur : ${texte}${precision ? ' · ' + precision : ''} (${dateLocale})`;
       if (choix.alias) {
         const cle = 'discord-' + type;
         if (date - (derniereSecurite.get(cle) ?? -Infinity) < 60_000) return;

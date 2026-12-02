@@ -29,7 +29,7 @@ En plus de la feuille de connexion, Iportail prévient **tout de suite** par le 
 - **Échecs de connexion répétés** : 5 refus ou limitations en 10 minutes, toutes adresses confondues. Au plus une alerte par quart d’heure, avec le nombre d’échecs.
 - **Alertes de sécurité réduites** : quand un enregistrement coupe les notifications, le Centre, les bannières, Discord, les alertes de sécurité ou active le mode silencieux. L’alerte part **avec les réglages encore en vigueur**, avant que le changement ne prenne effet, et une ligne « Alertes de sécurité réduites » entre dans le journal. Un intrus ne peut donc pas couper les alertes en silence.
 
-Ces alertes appartiennent à la source et au thème **Sécurité** des réglages de notification : elles sont actives par défaut et se règlent comme les autres (Centre, bannière, Discord). Elles ne contiennent ni adresse IP ni nom de compte, et ne s’effacent pas à la main. Discord reçoit au plus une alerte par type et par minute ; le journal garde tout.
+Ces alertes appartiennent à la source et au thème **Sécurité** des réglages de notification : elles sont actives par défaut et se règlent comme les autres (Centre, bannière, Discord). Elles ne contiennent ni adresse IP ni nom de compte, et ne s’effacent pas à la main. La même règle vaut pour **toutes** les alertes envoyées hors du portail (Discord), y compris les alertes habituelles « Connexion réussie » ou « Connexion refusée » : seulement l’appareil estimé, le lieu approximatif et la méthode. L’adresse complète reste consultable dans le journal privé. Discord reçoit au plus une alerte par type et par minute ; le journal garde tout.
 
 ## Conservation et effacement
 

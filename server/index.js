@@ -7,7 +7,7 @@ import { creerModules, creerModule, proprietaireRoute, dossiersInterfaces, lireM
 import { creerCatalogueApps, empreinteDossierSync, lireDistribution, lireEtatCatalogue, versionAuMoins } from './prive/catalogue-apps.js';
 import { creerJournalConnexions, decrireConnexion, EVENEMENTS_JOURNAL } from './prive/journal-connexions.js';
 import { detailConnexion, reductionsAlertesSecurite } from './prive/alertes-securite.js';
-import { texteReductions } from './supervision/centre-notifications.js';
+import { texteDetailConnexion, texteReductions } from './supervision/centre-notifications.js';
 import { createServer } from 'node:http';
 import { avecReleves } from './releve.js';
 import { createRequire } from 'node:module';
@@ -175,7 +175,8 @@ export function creerApplication(opts = {}) {
   // Le conteneur public n'a ni mot de passe ni session : l'authentification n'y existe pas.
   const notifieur = role === 'public' ? null : (opts.notifieur || creerNotifieur({ env, journal }));
   // Les routes d’authentification transmettent leur résultat au centre privé.
-  const alerter = (quoi, ip) => supervision?.notifierConnexion(quoi, ip);
+  // Alerte de connexion : détail fermé (appareil, lieu approximatif, méthode), jamais l’adresse IP ni le compte.
+  const alerter = (quoi, req, methode = '') => supervision?.notifierConnexion(quoi, detailConnexion(decrireConnexion(req, { proxyFiable, autorises }), methode));
   // Échecs rapprochés : 5 refus ou limitations en 10 minutes, toutes adresses confondues, alertent tout de suite
   // (au plus une fois par quart d’heure). Le compteur reste en mémoire : le journal, lui, garde tout.
   const FENETRE_ECHECS = 10 * 60_000, SEUIL_ECHECS = 5, PAUSE_ALERTE_ECHECS = 15 * 60_000;
@@ -851,7 +852,7 @@ export function creerApplication(opts = {}) {
       const repereConnu = lireRepere(req), repere = repereConnu || randomBytes(32).toString('hex');
       const cle = appareil ? 'a:' + appareil : 'c:' + ip;
       const lim = limiteurConnexion.verifier(cle), glob = appareil ? { ok: true } : limiteurGlobal.verifier('g');
-      if (!lim.ok || !glob.ok) { noterConnexion('blocage', req, false, '', methode, repereConnu); alerter('blocage', ipComplete); compterEchec(); return repondreJson(res, 429, { erreur: 'Trop de tentatives. Réessayez plus tard.' }, { 'Retry-After': Math.ceil((lim.ok ? glob : lim).reessayerMs / 1000) }); }
+      if (!lim.ok || !glob.ok) { noterConnexion('blocage', req, false, '', methode, repereConnu); alerter('blocage', req, methode); compterEchec(); return repondreJson(res, 429, { erreur: 'Trop de tentatives. Réessayez plus tard.' }, { 'Retry-After': Math.ceil((lim.ok ? glob : lim).reessayerMs / 1000) }); }
       // On réserve la tentative AVANT le calcul coûteux (sinon un afflux simultané passerait la limite) ; une réussite la rend.
       limiteurConnexion.echec(cle); if (!appareil) limiteurGlobal.echec('g');
       const c = await lireJson(req, 4096);
@@ -865,7 +866,7 @@ export function creerApplication(opts = {}) {
         const nouvelle = auth.creerSession();
         const infos = auth.session({ headers: { cookie: auth.nomCookie + '=' + nouvelle.jeton } });
         noterConnexion('connexion', req, true, '', methode, repere);
-        alerter('ok', ipComplete);       // alerte de routine, selon Réglages > Notifications (inchangé)
+        alerter('ok', req, methode);     // alerte de routine, selon Réglages > Notifications (inchangé)
         // Appareil ou navigateur inconnu depuis 30 jours : alerte immédiate détaillée, active par défaut (thème Sécurité).
         // Une panne du journal ne bloque jamais une connexion : appareil inconnu par prudence, l’alerte part quand même.
         let nouvelAppareil = true;
@@ -882,7 +883,7 @@ export function creerApplication(opts = {}) {
           ...(repereConnu ? [] : [cookieRepere(repere)]),
         ] });
       }
-      noterConnexion('refus', req, false, '', methode, repereConnu); alerter('refus', ipComplete); compterEchec(); journal('[admin] connexion refusée');
+      noterConnexion('refus', req, false, '', methode, repereConnu); alerter('refus', req, methode); compterEchec(); journal('[admin] connexion refusée');
       await new Promise((r) => setTimeout(r, 400));        // ralentit les essais en rafale
       return repondreJson(res, 401, { erreur: 'Identifiants incorrects.' });          // même message quel que soit l'élément faux
     }
@@ -1647,7 +1648,8 @@ export function creerApplication(opts = {}) {
         if (ok === undefined || res.writableEnded) return;
         if (!ok) { limiteurConnexion.echec('m:' + ip); return repondreJson(res, 400, { erreur: 'Mot de passe incorrect.' }); }
         ecrire(true); journal('[admin] ⚠ Mot de passe DÉSACTIVÉ depuis ' + ipComplete);
-        notifieur.envoyer(`Serveur : le mot de passe de l’administration a été désactivé (poste local) depuis ${ipComplete}.`, { priorite: 'refus' });
+        const depuis = texteDetailConnexion(detailConnexion(decrireConnexion(req, { proxyFiable, autorises }), 'mot-de-passe'));
+        notifieur.envoyer(`Serveur : le mot de passe de l’administration a été désactivé (poste local)${depuis ? ' · ' + depuis : ''}.`, { priorite: 'refus' });
         return repondreJson(res, 200, { ok: true, sansAuth: true });
       }
       ecrire(false); journal('[admin] Mot de passe réactivé.');
