@@ -184,8 +184,8 @@ function composerCouleur(h, s, l) {
   }).join('');
 }
 
-export function lancerEditeur({ disposition, privees: priveesDepart = false, nomAdministrateur, surFin, verrouiller, ouvrirCentreNotifications, surVue = () => {}, surMenu = () => {}, actionInitiale, demarrerEnEdition = false, pageReglages, surChoixPrivees = () => {} }) {
-  let modele = clone(disposition); modele.piles ??= {};
+export function lancerEditeur({ disposition, brouillon, privees: priveesDepart = false, nomAdministrateur, surFin, verrouiller, ouvrirCentreNotifications, surVue = () => {}, surMenu = () => {}, actionInitiale, demarrerEnEdition = false, pageReglages, surChoixPrivees = () => {}, surVerrou = () => {} }) {
+  let modele = clone(brouillon?.modele ?? disposition); modele.piles ??= {};
   let enregistree = clone(disposition);
   let projectionPortrait, colonnesProjection, annulerGlisser, pousseeModifiee = false;
   const cfg = () => ({ ...GRILLE, cols: colonnesAffichees(),
@@ -245,8 +245,9 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
     return true;
   }
   let privees = priveesDepart;                               // commutateur de Réglages : afficher les pages privées
-  let modifie = false;
-  let masquees = lirePagesMasquees(), visibiliteModifiee = false;
+  let modifie = brouillon?.modifie ?? false;
+  let masquees = brouillon?.masquees ?? lirePagesMasquees();
+  let visibiliteModifiee = Boolean(brouillon?.masquees);
   const changements = () => modifie || visibiliteModifiee;
   let enEdition = false, quitte = false;           // « édition » = mode tremblement ; la fenêtre Réglages peut être ouverte sans lui
   let ressources = { icones: [], fonds: [] };
@@ -2641,7 +2642,16 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
     void terminer();
   };
   addEventListener('keydown', sortirAuClavier);
-  const quitterPourVerrou = () => { quitter(); surFin(enregistree, privees); };
+  const quitterPourVerrou = () => {
+    annulerGlisser?.();
+    if (changements()) surVerrou({
+      modele: clone(restituerEditionPortrait(modele, projectionPortrait)),
+      modifie,
+      masquees: visibiliteModifiee ? new Set(masquees) : null,
+    });
+    quitter();
+    surFin(enregistree, privees);
+  };
   addEventListener('fermer-editeur-verrou', quitterPourVerrou);
   addEventListener('session-expiree', expirerRecherche);
   function quitter() {
@@ -2695,16 +2705,38 @@ export function lancerEditeur({ disposition, privees: priveesDepart = false, nom
     if (quitte) return;
     if (r.statut === 401) { expirerRecherche(); return; }
     if (r.ok) ressources = r.donnees;
-    api('prive/conteneurs').then((c) => { if (quitte) return; if (c.ok) conteneursConnus = c.donnees.elements.map((e) => e.nom).filter((n) => typeof n === 'string'), conteneursInfos = c.donnees.elements.filter((e) => typeof e.nom === 'string').map((e) => ({ nom: e.nom, etat: String(e.etat || '') })); purgerIntrouvables(c.donnees); if (modifie) sauver(); });
+    api('prive/conteneurs').then((c) => {
+      if (quitte) return;
+      if (c.ok) {
+        const elements = c.donnees.elements.filter((e) => typeof e.nom === 'string');
+        conteneursConnus = elements.map((e) => e.nom);
+        conteneursInfos = elements.map((e) => ({ nom: e.nom, etat: String(e.etat || '') }));
+      }
+      if (!brouillon) {
+        purgerIntrouvables(c.donnees);
+        if (modifie) sauver();
+      }
+    });
     for (const css of ['/admin/app/fenetre-reglages.css']) if (!document.querySelector(`link[href="${css}"]`)) document.head.append(el('link', { rel: 'stylesheet', href: css }));
     addEventListener('beforeunload', avantFermeture);
     adapterModele();
-    normaliserConteneurs();
-    if (modifie) await sauver();   // simple remise aux tailles réglementaires (Petit sans API, Moyen avec API) : enregistrée tout de suite, sans attendre le ✓
+    if (!brouillon) {
+      normaliserConteneurs();
+      // Les tailles héritées sont corrigées à l’ouverture. Un brouillon attend une action explicite.
+      if (modifie) await sauver();
+    }
     if (quitte) return;
     surMenu(actionContextuelle);
     if (actionInitiale) actionContextuelle(...actionInitiale);
-    else if (demarrerEnEdition) { demarrerEdition(); if (!enEdition) { quitter(); surFin(enregistree, privees); } }   // cadenas : on passe directement en modification
+    else if (demarrerEnEdition) {
+      demarrerEdition();
+      if (!enEdition) { quitter(); surFin(enregistree, privees); }
+      else if (brouillon) {
+        majHistorique();
+        msg.textContent = modele.rev === enregistree.rev ? 'Modifications reprises.'
+          : 'La disposition enregistrée a changé depuis ce brouillon.';
+      }
+    }   // cadenas : on passe directement en modification
     else fenetre.ouvrir(pageReglages?.section, pageReglages?.sous);   // recherche rapide : ouverture directe d'une page de Réglages
   })();
 }

@@ -59,9 +59,14 @@ try {
           assert.equal(initial.verrouillee, false);
 
           const avecEditeur = width === 1440 && colorScheme === 'dark';
+          const pagesAvant = avecEditeur ? (await contexte.request.get(origine + DISPOSITION).then(r => r.json())).pages.length : 0;
           if (avecEditeur) {
             await autre.locator('#cadenas').click();
             await expect(accueil(autre)).toHaveClass(/(?:^|\s)edition(?:\s|$)/);
+            await autre.locator('#barre').getByRole('button', { name: 'Modifier l’écran d’accueil' }).click();
+            await autre.getByRole('button', { name: 'Modifier les pages' }).click();
+            await autre.getByRole('button', { name: 'Nouvelle page', exact: true }).click();
+            await expect(autre.locator('#barre [role="status"]')).toContainText('Ajoutez une app ou un widget');
           }
 
           const centre = page.waitForResponse(r => r.url() === origine + CENTRE && r.ok());
@@ -109,6 +114,17 @@ try {
           await expect(ecran(page).getByRole('alert')).toHaveText('Impossible d’ouvrir le portail. Réessayez.');
           await expect(reprendre).toBeFocused();
           await expect(ecran(autre)).toBeVisible();
+          let retardee, libererDisposition;
+          if (avecEditeur) {
+            retardee = await contexte.newPage();
+            retardee.on('pageerror', e => erreurs.push(e.message));
+            await retardee.addInitScript(() => addEventListener('actualiser-verrou', () => { window.signalVerrouRecu = true; }));
+            const blocage = new Promise(resolve => { libererDisposition = resolve; });
+            await retardee.route(origine + '/api/disposition', async r => { await blocage; await r.continue(); });
+            const etatFige = retardee.waitForResponse(r => r.url() === origine + ETAT && r.ok());
+            await retardee.goto(origine, { waitUntil: 'domcontentloaded' });
+            assert.equal((await (await etatFige).json()).verrouillee, true);
+          }
           if (width < 600) {
             await ecran(page).evaluate((d) => {
               d.dispatchEvent(Object.assign(new Event('touchstart'), { touches: [{ clientY: 400 }] }));
@@ -122,6 +138,18 @@ try {
           const ouverte = await contexte.request.get(origine + ETAT).then(r => r.json());
           assert.equal(ouverte.verrouillee, false);
           assert.equal(ouverte.csrf, initial.csrf);
+          if (retardee) {
+            try { await retardee.waitForFunction(() => window.signalVerrouRecu === true); }
+            finally { libererDisposition(); }
+            await expect(accueil(retardee)).toHaveClass(/session-ouverte/);
+            await expect(ecran(retardee)).toHaveCount(0);
+            await retardee.close();
+
+            await autre.locator('#cadenas').click();
+            await expect(autre.locator('#barre [role="status"]')).toHaveText('Modifications reprises.');
+            await expect(autre.locator('#pages > .page')).toHaveCount(pagesAvant + 1);
+            assert.equal((await contexte.request.get(origine + DISPOSITION).then(r => r.json())).pages.length, pagesAvant);
+          }
 
           // Un verrou posé hors de l'interface ne prévient aucun onglet.
           assert.equal((await contexte.request.post(origine + VERROU, { headers: { Origin: origine, 'X-CSRF': initial.csrf } })).status(), 200);

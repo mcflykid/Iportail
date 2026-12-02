@@ -46,7 +46,8 @@ let vueEditeur = null, actionEditeur = null, fermerMenu = () => {};
 let dernierePublique, repriseSession, nomAdministrateur, centreNotifications, centreControle, gestesCentres, ecranVerrouille;
 let chargementCentres;
 let verrouServeur = false, changementVerrou = false, revisionVerrou = 0;
-let synchronisationDemandee = false, synchronisationEnCours = false;
+let initialisationSession = true, synchronisationDemandee = false, synchronisationEnCours = false;
+let brouillonEdition = null;
 let fenetreVisiteur, versionSession = 0;
 let disposition = null, deverrouille = false, enEdition = false, privees = false, recherche, verrouillageEnCours = false;
 
@@ -222,6 +223,7 @@ async function modifierVerrou(verrouillee) {
 }
 
 async function synchroniserVerrou() {
+  if (initialisationSession) { synchronisationDemandee = true; return; }
   if (!lireCsrf() || lireCsrf() === 'essai') return;
   synchronisationDemandee = true;
   if (synchronisationEnCours || changementVerrou) return;
@@ -241,6 +243,7 @@ async function synchroniserVerrou() {
 // La disposition privée n'est réinstallée qu'après une lecture autorisée.
 async function reprendreSession(e, { restaurerPrivees = false, session = versionSession } = {}) {
   if (session !== versionSession || !e?.connecte) return false;
+  if (brouillonEdition?.csrf !== e.csrf) brouillonEdition = null;
   setCsrf(e.csrf);
   if (e.verrouillee === true) { appliquerVerrou(); return false; }
   if (!restaurerPrivees) memoriserMasquagePrivees(false);
@@ -252,7 +255,8 @@ async function reprendreSession(e, { restaurerPrivees = false, session = version
     else if (!verrouServeur && r.statut !== 423) setCsrf(null);
     return false;
   }
-  if (verrouServeur) {
+  const sortDuVerrou = verrouServeur;
+  if (sortDuVerrou) {
     verrouServeur = false;
     invaliderReponsesPrivees();
     renouvelerContextesPrives(true);
@@ -265,6 +269,7 @@ async function reprendreSession(e, { restaurerPrivees = false, session = version
   appliquerReglages();
   afficher();
   ecranVerrouille?.fermer();
+  if (sortDuVerrou && brouillonEdition) avis('Rouvrez l’éditeur de l’accueil pour reprendre vos modifications.');
   // Vraie session : signaler ce qui s’est passé sur d’autres appareils depuis la dernière visite de celui-ci.
   if (e.nomAdministrateur !== undefined && e.csrf && e.csrf !== 'essai') void signalerNouveautesConnexion(e.csrf);
   return true;
@@ -309,6 +314,7 @@ async function reverrouiller(message, retourReglages = false) {
   verrouServeur = false;
   privees = false;
   nomAdministrateur = null;
+  brouillonEdition = null;
   setCsrf(null);
   memoriserMasquagePrivees(false);
   nettoyerVuePrivee();
@@ -395,12 +401,16 @@ async function ouvrirReglages({ edition = false, actionInitiale, page } = {}) {
     }
     const { lancerEditeur } = await import('/admin/app/editeur.js');
     if (!deverrouille) { enEdition = false; return; }
+    const csrf = lireCsrf();
+    const brouillon = edition && brouillonEdition?.csrf === csrf ? brouillonEdition.donnees : null;
+    if (brouillon) brouillonEdition = null;
     lancerEditeur({
-      disposition, privees, nomAdministrateur, demarrerEnEdition: edition, actionInitiale, surMenu: (f) => { actionEditeur = f; },
+      disposition, brouillon, privees, nomAdministrateur, demarrerEnEdition: edition, actionInitiale, surMenu: (f) => { actionEditeur = f; },
       ouvrirCentreNotifications: async () => {
         await actualiserCentre();
         if (sessionPourCentres()) centreNotifications?.ouvrir();
       },
+      surVerrou: (donnees) => { if (donnees) brouillonEdition = { csrf, donnees }; },
       surChoixPrivees: (visibles) => memoriserMasquagePrivees(!visibles),
       pageReglages: page, surVue: (modele, privees) => { vueEditeur = { modele, privees }; actualiserCentre(); },
       surFin: (d, visibles) => {
@@ -448,6 +458,7 @@ async function demarrer() {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) synchroniserVerrou(); });
   addEventListener('session-expiree', () => {
     versionSession++;
+    brouillonEdition = null;
     memoriserMasquagePrivees(false);
     // Quand l’éditeur est actif, son écouteur ferme ses fenêtres avant de reverrouiller.
     if ((deverrouille || lireCsrf()) && !vueEditeur) void reverrouiller('Session expirée.');
@@ -470,11 +481,18 @@ async function demarrer() {
   }
   document.body.classList.add('pret', 'entree'); setTimeout(() => document.body.classList.remove('entree'), 1800);   // entrée en cascade des éléments
   // Session déjà ouverte : la disposition privée ne s’affiche qu’après sa lecture autorisée.
-  repriseSession = etatInitial.then((e) => {
+  repriseSession = etatInitial.then(async (e) => {
+    if (synchronisationDemandee) {
+      synchronisationDemandee = false;
+      e = await etat() ?? e;
+    }
     if (versionSession !== versionInitiale) return false;
     if (e?.connecte === false) memoriserMasquagePrivees(false);
-    return reprendreSession(e, { restaurerPrivees: true });
-  }).catch(() => {});
+    return reprendreSession(e, { restaurerPrivees: true, session: versionInitiale });
+  }).catch(() => {}).finally(() => {
+    initialisationSession = false;
+    if (synchronisationDemandee) void synchroniserVerrou();
+  });
   recherche = installerRecherche({ lire: () => ({ disposition: dispositionVisible(), session: deverrouille, privees,
       ouvrirReglages: (section, sous) => ouvrirReglages({ page: { section, sous } }) }),
     autorisee: () => !verrouillageEnCours && !enEdition && $('connexion').hidden && !document.querySelector('dialog[open]') });
