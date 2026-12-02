@@ -22,6 +22,7 @@ Cette référence décrit les paramètres du service Iportail et de la construct
 | `COFFRE_CLE`, `COFFRE_CLE_FICHIER` | Clé secrète du coffre ou fichier qui la contient. Si les deux manquent, le coffre utilise une clé locale générée. |
 | `SECRETS_PRIVE_DIR` | Répertoire absolu facultatif de fichiers de secrets d’intégrations compatibles. |
 | `MODULES_DESACTIVES` | Identifiants de modules séparés par des virgules. Vide par défaut. |
+| `PRECHAUFFAGE_WIDGETS` | `1` active la passe pilote au démarrage. Désactivée par défaut. |
 | `FICHIERS_RACINE` | Racine dédiée du service Fichiers. Laisser vide si aucun volume de fichiers n’est prévu. |
 | `FICHIERS_ENVOI_MAX` | Taille maximale d’un envoi, en octets. 2 Gio par défaut. |
 | `PARTAGE_URL_PUBLIQUE` | URL publique de base des liens de partage, facultative. |
@@ -31,6 +32,10 @@ Cette référence décrit les paramètres du service Iportail et de la construct
 | `TZ` | Fuseau IANA du processus Node si défini. Les intégrations qui utilisent leur propre fuseau gardent leurs conventions. |
 
 La construction Docker sans cible explicite livre le relais go2rtc. La cible `sans-go2rtc` convient aux installations qui n’utilisent pas le relais embarqué, notamment au rôle public. Les trois arguments de sélection des modules s’appliquent aux deux cibles. `MODULES_DESACTIVES` règle la disponibilité à l’exécution et n’agit pas sur la taille de l’image construite.
+
+Le pilote de préchauffage démarre après l’ouverture de l’écoute HTTP. Il lit au plus deux sources configurées par page, sur les deux premières pages utiles de chaque portée. Il réutilise les caches de lecture Plex, de disques et de certains widgets natifs Freebox, Synology et imprimante. Le rôle public ne prépare aucune source privée et les disques Synology y restent à la demande. Les profils et pages masquées par navigateur, ainsi que les cartes secondaires des piles, restent à la demande.
+
+Deux collectes du pilote peuvent avancer en parallèle. Passé dix secondes, aucune nouvelle lecture n’est lancée par cette passe. Les cadences, les délais de reprise et les protections du cache s’appliquent aussi au pilote. Si un visiteur arrive avant la fin d’une collecte, la route ordinaire la partage. L’activation peut d’abord être vérifiée sur une instance de recette. Retirer la variable et redémarrer retourne au comportement par défaut.
 
 ## Services facultatifs
 
