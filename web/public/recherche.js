@@ -110,18 +110,26 @@ function iconeResultat(entree) {
 
 export function installerRecherche({ lire, autorisee }) {
   const evenements = new AbortController(), options = { signal: evenements.signal };
-  let dialogue = null;
+  let dialogue = null, ouverture = null;
   const pages = document.getElementById('pages');
   const fermer = () => {
     if (!dialogue) return;
-    const ancien = dialogue;
+    const ancien = dialogue, retour = ouverture;
     dialogue = null;
+    ouverture = null;
     ancien.close();
     ancien.remove();
+    // Le navigateur rend d’ordinaire le focus à l’élément d’ouverture (showModal). Safari ne le fait pas toujours, et cet
+    // élément peut avoir disparu (#547) : le focus est alors rendu ici, avec repli sur le bouton de recherche. Un focus déjà
+    // placé ailleurs (résultat choisi, Réglages ouverts) n’est jamais déplacé.
+    if (document.activeElement && document.activeElement !== document.body) return;
+    const cible = retour?.isConnected && retour !== document.body ? retour : document.getElementById('ouvrir-recherche');
+    cible?.focus({ preventScroll: true });
   };
 
   function ouvrir() {
     if (dialogue || !autorisee()) return false;
+    ouverture = document.activeElement;
     const champ = el('input', { type: 'search', 'aria-label': 'Rechercher dans le portail', placeholder: 'Recherche',
       autocomplete: 'off', maxlength: 100, autofocus: true });
     const loupe = svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' },
