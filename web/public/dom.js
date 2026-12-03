@@ -87,8 +87,20 @@ export function planifier(f, ms, { repete = true } = {}) {
 }
 export function arreterMinuteurs() { arreter(minuteursPage); }
 
+let generationSession = 0;
+export function invaliderReponsesPrivees() { generationSession++; }
+
+export async function lireReponsePortail(chemin, options) {
+  const generation = generationSession;
+  const r = await fetch(chemin, options);
+  if (r.status === 423 && generation === generationSession && chemin.startsWith('/admin/')) {
+    globalThis.dispatchEvent?.(new Event('session-verrouillee'));
+  }
+  return r;
+}
+
 export async function jsonGet(chemin, { signal } = {}) {
-  const r = await fetch(chemin, { headers: { Accept: 'application/json' }, cache: 'no-store', credentials: 'same-origin', signal });
+  const r = await lireReponsePortail(chemin, { headers: { Accept: 'application/json' }, cache: 'no-store', credentials: 'same-origin', signal });
   // Session privée expirée ou absente : on prévient la page, qui revient à la vue publique.
   if (r.status === 401 && chemin.startsWith('/admin/')) dispatchEvent(new CustomEvent('session-expiree'));
   if (!r.ok) {

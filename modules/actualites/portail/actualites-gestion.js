@@ -1,5 +1,5 @@
 import { groupe, interrupteur, rangee } from '/admin/app/composants-ios.js';
-import { el, jsonGet } from '/app/dom.js';
+import { el, jsonGet, lireReponsePortail } from '/app/dom.js';
 import { api, lireCsrf } from '/app/connexion.js';
 import { pastilleChaine } from './actualites.js';
 
@@ -338,7 +338,7 @@ export function gestionActualites({ ouvrirAjout = false, enteteSuivi, surModific
       erreur.textContent = '';
       attente.textContent = 'Lecture du fichier…';
       try {
-        const r = await fetch(URL_API + IMPORT_OPML + '/apercu', {
+        const r = await lireReponsePortail(URL_API + IMPORT_OPML + '/apercu', {
           method: 'POST', credentials: 'same-origin', body: fichierChoisi,
           headers: { Accept: 'application/json', 'Content-Type': 'application/xml', 'X-CSRF': csrf },
         });

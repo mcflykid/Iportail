@@ -3,7 +3,7 @@ import { APPS_SOURCES } from './apps-sources-modele.js';
 import { fenetresDeLApp, fermerFenetreReduite, fermerFenetresPrivees, restaurerFenetre } from './fenetres.js';
 import { directionPage } from './navigation-clavier.js';
 // Page du portail : Réglages s’ouvre en visiteur, la session débloque la gestion.
-import { el, svg, jsonGet } from './dom.js';
+import { el, svg, jsonGet, invaliderReponsesPrivees } from './dom.js';
 import { $, appliquerFond, rendre, majPoints, pageCourante, allerPage } from './affichage.js';
 import { suivreDefilement } from './defilement.js';
 import { dockFixe } from './accueil-modele.js';
@@ -11,7 +11,9 @@ import { installerRecherche } from './recherche.js';
 import { ouvrirReglagesVisiteur, reglagesVisiteur } from './reglages-visiteur.js';
 import { actualiserPastilles } from './pastilles-appareils.js';
 import { actionsContextuelles, installerMenuContextuel, ouvertureContextuelle } from './menu-contextuel.js';
-import { etat, demanderConnexion, api, setCsrf, lireCsrf } from './connexion.js';
+import { etat, demanderConnexion, api, setCsrf, lireCsrf, signalerChangementVerrou } from './connexion.js';
+import { installerEcranVerrouille } from './ecran-verrouille.js';
+import { renouvelerContextesPrives } from './contexte-app.js';
 import { serviceDeCarte } from './services-cartes.js';
 import { ouvrirFicheService } from './fiche-service.js';
 import { definirModules, moduleDisponible, avecEquipementsNatifs, redirigerReseauHistorique } from './modules-apps.js';
@@ -43,10 +45,14 @@ async function ouvrirFichiers(options) {
 let vueEditeur = null, actionEditeur = null, fermerMenu = () => {};
 let dernierePublique, repriseSession, nomAdministrateur, centreNotifications, centreControle, gestesCentres, ecranVerrouille;
 let chargementCentres;
+let verrouServeur = false, changementVerrou = false, revisionVerrou = 0;
+let initialisationSession = true, synchronisationDemandee = false, synchronisationEnCours = false;
+let brouillonEdition = null;
 let fenetreVisiteur, versionSession = 0;
 let disposition = null, deverrouille = false, enEdition = false, privees = false, recherche, verrouillageEnCours = false;
 
 const avis = (texte) => {
+  if (verrouServeur) return;
   const n = el('div', { classe: 'avis', role: 'status', texte }); document.body.append(n); setTimeout(() => n.remove(), 4500);
 };
 function sessionPourCentres() {
@@ -55,31 +61,24 @@ function sessionPourCentres() {
 }
 
 // Les centres ne s'ouvrent que sur l'accueil : ni pendant le verrouillage, ni en modification, ni par-dessus une autre fenêtre.
-const autoriseCentres = () => !verrouillageEnCours && !enEdition && $('connexion').hidden && !document.querySelector('dialog[open]');
+const autoriseCentres = () => !verrouillageEnCours && !verrouServeur && !changementVerrou && !enEdition && $('connexion').hidden && !document.querySelector('dialog[open]');
 
 async function installerCentres() {
-  const [{ installerCentreNotifications }, { installerCentreControle }, { installerGestesCentres }, { installerEcranVerrouille }] = await Promise.all([
-    import('./centre-notifications.js'), import('./centre-controle.js'), import('./gestes-centres.js'), import('./ecran-verrouille.js'),
+  const [{ installerCentreNotifications }, { installerCentreControle }, { installerGestesCentres }] = await Promise.all([
+    import('./centre-notifications.js'), import('./centre-controle.js'), import('./gestes-centres.js'),
   ]);
   // La session peut avoir expiré pendant le téléchargement.
   if (!sessionPourCentres()) return;
   centreNotifications ??= installerCentreNotifications({
     // La pastille des non lues est portée par le bouton date et heure (étape 2, partage convenu avec l'app Notifications).
-    surCompte: (n) => { gestesCentres?.compte(n); ecranVerrouille?.compte(); },
+    surCompte: (n) => gestesCentres?.compte(n),
     ouvrirIncident: ({ type, incident }, source, surFermeture) => {
       if (!autoriseFiche() || !/^service-[a-z]+$/.test(type) || !Number.isSafeInteger(incident) || incident < 1) return false;
       ouvrirEtatService(type.slice('service-'.length), { source, incident, surFermeture });
       return true;
     },
   });
-  // Écran verrouillé (étape 3a) : confidentialité côté navigateur. Il ferme les fenêtres privées en se posant ;
-  // il ne lit que le NOMBRE de notifications déjà tenu par le centre, jamais leur contenu.
-  ecranVerrouille ??= installerEcranVerrouille({
-    lireNonLues: () => centreNotifications?.nonLues() ?? 0,
-    avantVerrouillage: () => fermerFenetresPrivees(),
-    moduleDisponible,
-  });
-  const verrouiller = () => ecranVerrouille?.verrouiller();
+  const verrouiller = () => void modifierVerrou(true);
   centreControle ??= installerCentreControle({
     lireDisposition: () => disposition,
     // Une écriture du Centre de contrôle (thème, Ne pas déranger) s'applique aussitôt à l'écran.
@@ -100,7 +99,7 @@ async function installerCentres() {
 
 function actualiserCentre() {
   const sessionCentre = sessionPourCentres();
-  if (sessionCentre && (!centreNotifications || !centreControle || !gestesCentres || !ecranVerrouille)) {
+  if (sessionCentre && (!centreNotifications || !centreControle || !gestesCentres)) {
     chargementCentres ??= installerCentres().catch(() => {
       if (sessionPourCentres()) avis('Impossible de charger les centres.');
     }).finally(() => { chargementCentres = null; });
@@ -109,7 +108,6 @@ function actualiserCentre() {
   centreNotifications?.actualiser(sessionCentre);
   centreControle?.actualiser(sessionCentre);
   gestesCentres?.actualiser(sessionCentre, () => centreNotifications?.nonLues() ?? 0);
-  ecranVerrouille?.actualiser(sessionCentre);
 }
 function commandeDansWidget(e, bouton) {
   if (e.defaultPrevented) return true;
@@ -172,26 +170,97 @@ function appliquerReglages() {
 
 async function chargerPublic() {
   dernierePublique = await jsonGet('/api/disposition');
-  if (deverrouille) return;
-  disposition = dernierePublique;
-  definirModules(disposition?.modulesActifs);
-  appliquerReglages();
-  afficher();
+  if (!deverrouille) afficherVuePublique();
 }
 
-// La disposition complète reste en mémoire pendant la session. Son affichage privé dépend du commutateur.
-async function reprendreSession(e, { restaurerPrivees = false } = {}) {
-  if (!e?.connecte) return false;
+function appliquerVerrou() {
+  if (verrouServeur) return;
+  verrouServeur = true;
+  revisionVerrou++;
+  invaliderReponsesPrivees();
+  renouvelerContextesPrives(false);
+  deverrouille = false;
+  privees = false;
+  dispatchEvent(new Event('fermer-editeur-verrou'));
+  nettoyerVuePrivee();
+  afficherVuePublique();
+  ecranVerrouille ??= installerEcranVerrouille({
+    deverrouiller: () => modifierVerrou(false), expirer: expirerSession, moduleDisponible,
+  });
+  ecranVerrouille.verrouiller();
+}
+
+function expirerSession() { dispatchEvent(new Event('session-expiree')); }
+
+async function modifierVerrou(verrouillee) {
+  if (changementVerrou || verrouillee === verrouServeur || !lireCsrf() || lireCsrf() === 'essai') return false;
+  changementVerrou = true;
+  const session = versionSession;
+  revisionVerrou++;
+  try {
+    const action = verrouillee ? 'verrouiller' : 'deverrouiller';
+    const r = await api('prive/securite/' + action, { method: 'POST', signal: AbortSignal.timeout(8000) });
+    if (session !== versionSession) return false;
+    if (r.statut === 401) { expirerSession(); return false; }
+    const confirme = r.ok && r.donnees?.verrouillee === verrouillee;
+    if (confirme) signalerChangementVerrou();
+    if (confirme && verrouillee) { appliquerVerrou(); return true; }
+    // Une coupure peut masquer la confirmation. Seul l'état relu permet alors de changer la vue.
+    const e = confirme || r.statut === 0 ? await etat() : null;
+    if (session !== versionSession) return false;
+    if (e?.connecte === false) { expirerSession(); return false; }
+    if (e?.connecte && e.verrouillee === verrouillee) {
+      if (!confirme) signalerChangementVerrou();
+      if (verrouillee) { appliquerVerrou(); return true; }
+      return await reprendreSession(e, { restaurerPrivees: true, session });
+    }
+    if (verrouillee) avis('Impossible de verrouiller le portail. Réessayez.');
+    return false;
+  } finally {
+    changementVerrou = false;
+    if (synchronisationDemandee) void synchroniserVerrou();
+  }
+}
+
+async function synchroniserVerrou() {
+  if (initialisationSession) { synchronisationDemandee = true; return; }
+  if (!lireCsrf() || lireCsrf() === 'essai') return;
+  synchronisationDemandee = true;
+  if (synchronisationEnCours || changementVerrou) return;
+  synchronisationEnCours = true;
+  try {
+    while (synchronisationDemandee && !changementVerrou) {
+      synchronisationDemandee = false;
+      const session = versionSession, revision = revisionVerrou;
+      const e = await etat();
+      if (session !== versionSession || revision !== revisionVerrou || synchronisationDemandee || !e) continue;
+      if (!e.connecte) { expirerSession(); break; }
+      if (e.verrouillee || verrouServeur) await reprendreSession(e, { restaurerPrivees: true, session });
+    }
+  } finally { synchronisationEnCours = false; }
+}
+
+// La disposition privée n'est réinstallée qu'après une lecture autorisée.
+async function reprendreSession(e, { restaurerPrivees = false, session = versionSession } = {}) {
+  if (session !== versionSession || !e?.connecte) return false;
+  if (brouillonEdition?.csrf !== e.csrf) brouillonEdition = null;
+  setCsrf(e.csrf);
+  if (e.verrouillee === true) { appliquerVerrou(); return false; }
   if (!restaurerPrivees) memoriserMasquagePrivees(false);
-  const version = versionSession;
+  const revision = revisionVerrou;
   const r = await api('disposition');
-  if (version !== versionSession) return false;
+  if (session !== versionSession || revision !== revisionVerrou) return false;
   if (!r.ok || !Array.isArray(r.donnees?.pages)) {
-    setCsrf(null);
-    if (r.statut === 401) memoriserMasquagePrivees(false);
+    if (r.statut === 401) expirerSession();
+    else if (!verrouServeur && r.statut !== 423) setCsrf(null);
     return false;
   }
-  setCsrf(e.csrf);
+  const sortDuVerrou = verrouServeur;
+  if (sortDuVerrou) {
+    verrouServeur = false;
+    invaliderReponsesPrivees();
+    renouvelerContextesPrives(true);
+  }
   disposition = r.donnees;
   definirModules(disposition.modulesActifs);
   nomAdministrateur = e.nomAdministrateur;
@@ -199,6 +268,8 @@ async function reprendreSession(e, { restaurerPrivees = false } = {}) {
   deverrouille = true;
   appliquerReglages();
   afficher();
+  ecranVerrouille?.fermer();
+  if (sortDuVerrou && brouillonEdition) avis('Rouvrez l’éditeur de l’accueil pour reprendre vos modifications.');
   // Vraie session : signaler ce qui s’est passé sur d’autres appareils depuis la dernière visite de celui-ci.
   if (e.nomAdministrateur !== undefined && e.csrf && e.csrf !== 'essai') void signalerNouveautesConnexion(e.csrf);
   return true;
@@ -215,28 +286,40 @@ async function signalerNouveautesConnexion(session) {
   } catch { /* La feuille est une aide : son absence ne bloque jamais l’accueil. */ }
 }
 
-async function reverrouiller(message, retourReglages = false) {
-  verrouillageEnCours = true;
-  viderSourcesPrivees();
-  deverrouille = false;
-  privees = false;
-  nomAdministrateur = null;
-  setCsrf(null);
-  memoriserMasquagePrivees(false);
+function nettoyerVuePrivee() {
   centreNotifications?.actualiser(false);
   centreControle?.actualiser(false);
   gestesCentres?.actualiser(false);
-  ecranVerrouille?.actualiser(false);
   fermerFenetresPrivees();
   for (const dialogue of document.querySelectorAll(
     '.cal-fenetre[open], .maison-fenetre[open], .fichiers-fenetre[open], .actualites-fenetre[open], .dossier-carte[open], .act-dialogue[open], .conteneur-detail[open], .camera-direct[open]',
   )) dialogue.close();
   fermerMenu();
   recherche?.fermer();
+  viderSourcesPrivees();
+}
+
+function afficherVuePublique() {
   disposition = dernierePublique;
   definirModules(disposition?.modulesActifs);
+  if (!disposition) return;
   appliquerReglages();
   afficher();
+}
+
+async function reverrouiller(message, retourReglages = false) {
+  revisionVerrou++;
+  verrouillageEnCours = true;
+  deverrouille = false;
+  verrouServeur = false;
+  privees = false;
+  nomAdministrateur = null;
+  brouillonEdition = null;
+  setCsrf(null);
+  memoriserMasquagePrivees(false);
+  nettoyerVuePrivee();
+  afficherVuePublique();
+  ecranVerrouille?.fermer();
   verrouillageEnCours = false;
   if (retourReglages) ouvrirModeVisiteur(ouvrirReglages);
   if (message) avis(message);
@@ -253,6 +336,7 @@ async function sessionActive() {
     void reverrouiller('Session expirée.');
     return false;
   }
+  if (e.verrouillee) appliquerVerrou();
   if (!deverrouille) return false;
   setCsrf(e.csrf);
   nomAdministrateur = e.nomAdministrateur;
@@ -303,12 +387,12 @@ function raccourcisDeLApp(systeme, source) {
 }
 
 async function ouvrirReglages({ edition = false, actionInitiale, page } = {}) {
-  if (enEdition || ouvertureEnCours || verrouillageEnCours) return;
+  if (enEdition || ouvertureEnCours || verrouillageEnCours || verrouServeur) return;
   if (page?.section === 'reseau') { void ouvrirFreeboxPortail('Réseau'); return; }   // ancien lien : la page Réseau est dans Freebox
   if (!edition && !page && restaurerFenetre('reglages')) return;
   ouvertureEnCours = true;
   try {
-    if (!(await sessionActive())) { ouvrirModeVisiteur(ouvrirReglages); return; }
+    if (!(await sessionActive())) { if (!verrouServeur) ouvrirModeVisiteur(ouvrirReglages); return; }
     if (page) fermerFenetreReduite('reglages');
     origineAnimation(document.querySelector('[data-systeme="reglages"]'));
     enEdition = true;
@@ -317,11 +401,25 @@ async function ouvrirReglages({ edition = false, actionInitiale, page } = {}) {
     }
     const { lancerEditeur } = await import('/admin/app/editeur.js');
     if (!deverrouille) { enEdition = false; return; }
+    const csrf = lireCsrf();
+    const reserve = brouillonEdition?.csrf === csrf ? brouillonEdition.donnees[0] : null;
     lancerEditeur({
-      disposition, privees, nomAdministrateur, demarrerEnEdition: edition, actionInitiale, surMenu: (f) => { actionEditeur = f; },
+      disposition, brouillon: reserve, privees, nomAdministrateur, demarrerEnEdition: edition, actionInitiale, surMenu: (f) => { actionEditeur = f; },
       ouvrirCentreNotifications: async () => {
         await actualiserCentre();
         if (sessionPourCentres()) centreNotifications?.ouvrir();
+      },
+      surRepriseBrouillon: () => {
+        if (brouillonEdition?.donnees[0] !== reserve) return;
+        brouillonEdition.donnees.shift();
+        if (!brouillonEdition.donnees.length) brouillonEdition = null;
+      },
+      surVerrou: (donnees, { fusionne, repris }) => {
+        if (brouillonEdition?.csrf !== csrf) brouillonEdition = { csrf, donnees: [] };
+        const brouillons = brouillonEdition.donnees;
+        if (fusionne && brouillons[0] === reserve) brouillons[0] = donnees;
+        else if (repris) brouillons.unshift(donnees);
+        else brouillons.push(donnees);
       },
       surChoixPrivees: (visibles) => memoriserMasquagePrivees(!visibles),
       pageReglages: page, surVue: (modele, privees) => { vueEditeur = { modele, privees }; actualiserCentre(); },
@@ -333,6 +431,7 @@ async function ouvrirReglages({ edition = false, actionInitiale, page } = {}) {
         privees = Boolean(visibles);
         if (masquerPrivees) fermerFenetresPrivees();
         appliquerReglages(); afficher();
+        if (brouillonEdition) avis('Un brouillon reste disponible dans l’éditeur de l’accueil.');
       },
       verrouiller: (retourReglages, expiree) => {
         vueEditeur = null; enEdition = false;
@@ -359,11 +458,23 @@ function majStatut() {
 async function demarrer() {
   // Le catalogue d'apps a changé les modules actifs : l'accueil se redessine sans recharger la page.
   addEventListener('modules-actifs', (e) => { if (Array.isArray(e.detail) && disposition) { disposition = { ...disposition, modulesActifs: e.detail }; definirModules(e.detail); afficher(); } });
+  addEventListener('session-verrouillee', () => {
+    if (lireCsrf() && lireCsrf() !== 'essai' && !verrouServeur) {
+      appliquerVerrou();
+      signalerChangementVerrou();
+      // Une réponse 423 en transit a pu précéder un déverrouillage déjà confirmé ailleurs.
+      void synchroniserVerrou();
+    }
+  });
+  addEventListener('actualiser-verrou', synchroniserVerrou);
+  addEventListener('pageshow', (e) => { if (e.persisted) synchroniserVerrou(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) synchroniserVerrou(); });
   addEventListener('session-expiree', () => {
     versionSession++;
+    brouillonEdition = null;
     memoriserMasquagePrivees(false);
     // Quand l’éditeur est actif, son écouteur ferme ses fenêtres avant de reverrouiller.
-    if (deverrouille && !vueEditeur) void reverrouiller('Session expirée.');
+    if ((deverrouille || lireCsrf()) && !vueEditeur) void reverrouiller('Session expirée.');
   });
   // La vérification de session et la lecture de la disposition publique sont indépendantes.
   const versionInitiale = versionSession;
@@ -383,11 +494,18 @@ async function demarrer() {
   }
   document.body.classList.add('pret', 'entree'); setTimeout(() => document.body.classList.remove('entree'), 1800);   // entrée en cascade des éléments
   // Session déjà ouverte : la disposition privée ne s’affiche qu’après sa lecture autorisée.
-  repriseSession = etatInitial.then((e) => {
+  repriseSession = etatInitial.then(async (e) => {
+    if (synchronisationDemandee) {
+      synchronisationDemandee = false;
+      e = await etat() ?? e;
+    }
     if (versionSession !== versionInitiale) return false;
     if (e?.connecte === false) memoriserMasquagePrivees(false);
-    return reprendreSession(e, { restaurerPrivees: true });
-  }).catch(() => {});
+    return reprendreSession(e, { restaurerPrivees: true, session: versionInitiale });
+  }).catch(() => {}).finally(() => {
+    initialisationSession = false;
+    if (synchronisationDemandee) void synchroniserVerrou();
+  });
   recherche = installerRecherche({ lire: () => ({ disposition: dispositionVisible(), session: deverrouille, privees,
       ouvrirReglages: (section, sous) => ouvrirReglages({ page: { section, sous } }) }),
     autorisee: () => !verrouillageEnCours && !enEdition && $('connexion').hidden && !document.querySelector('dialog[open]') });
