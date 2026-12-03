@@ -36,7 +36,7 @@ body.sombre .airvpn-fenetre { --av-accent: #8ccbf7; }
   backdrop-filter: var(--verre-commande);
 }
 .airvpn-barre h1 { display: inline-flex; align-items: center; gap: var(--espace-2); }
-.airvpn-logo { flex: none; inline-size: 28px; block-size: 28px; }
+.airvpn-logo { flex: none; inline-size: 28px; block-size: 28px; border-radius: 23%; }
 .airvpn-fermer {
   min-inline-size: var(--cible-tactile, var(--cible));
   min-block-size: var(--cible-tactile, var(--cible));

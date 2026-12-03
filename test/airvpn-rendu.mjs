@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import { copyFile, mkdtemp, rm } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { creerApplication } from './serveur-fixture.mjs';
+import { cheminsDonnees } from '../server/chemins-donnees.js';
 import { exigerNavigateur } from '../outils/navigateur.mjs';
 // Sans navigateur, la recette échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77).
 const { playwright: PLAYWRIGHT } = await exigerNavigateur('AirVPN', { playwright: true });
@@ -11,7 +12,26 @@ const { chromium, webkit } = PLAYWRIGHT;
 const dossier = await mkdtemp(join(tmpdir(), 'iportail-airvpn-rendu-'));
 let app, navigateur;
 const prive = '/admin/api/prive/airvpn/';
-const logo = '/app/modules/airvpn/airvpn-logo.png';
+const ancienLogo = '/app/modules/airvpn/airvpn-logo.png';
+const cheminIcone = theme => `/assets/icons-v2/apps/airvpn${theme === 'dark' ? '-sombre' : ''}-180.png`;
+const captures = process.env.AIRVPN_CAPTURES;
+const comparer = !process.env.AIRVPN_DISPOSITION_TEST;
+const disposition = {
+  version: 3, rev: 1, reglages: { langue: 'fr', apparence: 'automatique', apparenceAuto: { mode: 'systeme' } },
+  apps: {}, dossiers: {}, widgets: {}, piles: {}, dock: [], profils: [],
+  pages: [{ id: 'public', elements: [] }, { id: 'comparaison', prive: true,
+    elements: ['airvpn', 'fichiers', 'serveur'].map((id, col) => ({ type: 'systeme', id, col, lig: 0, w: 1, h: 1 })),
+  }],
+};
+
+async function verifierIcone(image, theme) {
+  await image.waitFor();
+  const ressource = await image.evaluate(async img => {
+    await img.decode();
+    return { chemin: new URL(img.currentSrc).pathname, largeur: img.naturalWidth, visible: img.getBoundingClientRect().width > 0 };
+  });
+  assert.deepEqual(ressource, { chemin: cheminIcone(theme), largeur: 180, visible: true });
+}
 const ouvrir = serveur => new Promise(ok => serveur.listen(0, '127.0.0.1', () => ok('http://127.0.0.1:' + serveur.address().port)));
 const ferme = serveur => new Promise(ok => { serveur.close(ok); serveur.closeAllConnections(); });
 const noms = ['Serveur Démo', 'Exemple A', 'Exemple B', 'Exemple C', 'Exemple D', 'Exemple E'];
@@ -29,17 +49,26 @@ const donnees = {
 };
 
 try {
-  if (process.env.AIRVPN_DISPOSITION_TEST) await copyFile(process.env.AIRVPN_DISPOSITION_TEST, join(dossier, 'disposition.json'));
+  // La recette représente une installation existante où AirVPN est active.
+  const fichierDisposition = cheminsDonnees(dossier).disposition;
+  await mkdir(dirname(fichierDisposition), { recursive: true });
+  if (process.env.AIRVPN_DISPOSITION_TEST) await copyFile(process.env.AIRVPN_DISPOSITION_TEST, fichierDisposition);
+  else await writeFile(fichierDisposition, JSON.stringify(disposition));
+  if (captures) await mkdir(captures, { recursive: true });
   app = creerApplication({ role: 'tout', dossierDonnees: dossier, env: { SUPERVISION_ACTIVE: '0' }, journal() {} });
   const origine = await ouvrir(app.admin);
   const publique = await ouvrir(app.publique);
   const session = app.auth.creerSession();
   const cookie = app.auth.nomCookie + '=' + session.jeton;
-  for (const route of [prive + 'etat', prive + 'client', logo]) {
-    assert.equal((await fetch(origine + route, { redirect: 'manual' })).status, 401);
-    assert.equal((await fetch(publique + route, { headers: { cookie }, redirect: 'manual' })).status, 404);
+  for (const route of [prive + 'etat', prive + 'client', ancienLogo]) {
+    assert.equal((await fetch(origine + route, { redirect: 'manual' })).status, 401, `Administration sans session : ${route}`);
+    assert.equal((await fetch(publique + route, { headers: { cookie }, redirect: 'manual' })).status, 404, `Public avec session : ${route}`);
   }
-  assert.equal((await fetch(origine + logo, { headers: { cookie } })).headers.get('content-type'), 'image/png');
+  assert.equal((await fetch(origine + ancienLogo, { headers: { cookie } })).headers.get('content-type'), 'image/png');
+
+  for (const theme of ['light', 'dark']) {
+    assert.equal((await fetch(origine + cheminIcone(theme))).headers.get('content-type'), 'image/png');
+  }
 
   for (const [moteur, lanceur] of Object.entries({ chromium, webkit })) {
     navigateur = await lanceur.launch();
@@ -65,20 +94,61 @@ try {
                 ...(demandeAdresses && { adresses }) } };
             await route.fulfill(panne ? { status: 503, json: {} } : { json });
           });
+          if (comparer) {
+            // Le modèle enregistré réserve le Dock aux raccourcis d’apps. Injecter uniquement
+            // le placement fictif pour exercer le rendu natif du Dock en plus de celui de l’Accueil.
+            await page.route(origine + '/admin/api/disposition', async route => {
+              const response = await route.fetch();
+              assert.ok(response.ok());
+              const json = await response.json();
+              json.dock.unshift('airvpn');
+              await route.fulfill({ response, json });
+            });
+          }
           await page.goto(origine + '/');
           await page.waitForFunction(() => document.body.classList.contains('pret') && document.body.classList.contains('session-ouverte'));
-          await page.evaluate(theme => {
-            document.body.classList.toggle('sombre', theme === 'dark');
-            const lancer = document.createElement('button');
-            lancer.type = 'button';
-            lancer.id = 'airvpn-recette-lancer';
-            lancer.dataset.systeme = 'airvpn';
-            lancer.textContent = 'Lancer AirVPN';
-            document.querySelector('#pages').append(lancer);
-            lancer.focus();
-            lancer.click();
-          }, theme);
-          const lanceurPortail = page.locator('#airvpn-recette-lancer');
+          let lanceurPortail;
+          if (comparer) {
+            const point = page.locator('#points button.point.prive');
+            if (await point.getAttribute('aria-current') !== 'page') await point.click();
+            await page.locator('#points button.point.prive[aria-current="page"]').waitFor();
+            lanceurPortail = page.locator('#pages [data-page-id="comparaison"] [data-systeme="airvpn"]');
+            const accueil = lanceurPortail.locator('img');
+            const dock = page.locator('#dock [data-systeme="airvpn"] img');
+            await verifierIcone(accueil, theme);
+            await verifierIcone(dock, theme);
+            if (captures) await page.screenshot({ path: join(captures, `${moteur}-${width}x${height}-${theme}-accueil-dock.png`) });
+
+            const lanceurBoutique = page.locator('#dock [data-systeme="appstore"]');
+            await lanceurBoutique.press('Enter');
+            const boutique = page.locator('.appstore-fenetre[open]');
+            await boutique.getByRole('heading', { name: 'Découvrir', level: 2, exact: true }).waitFor();
+            await boutique.getByRole('navigation', { name: 'Rubriques de l’App Store' })
+              .getByRole('button', { name: 'Installées', exact: true }).press('Enter');
+            await boutique.getByRole('heading', { name: 'Installées', level: 2, exact: true }).waitFor();
+            const carte = boutique.locator('.appstore-app[data-app="airvpn"]');
+            await carte.scrollIntoViewIfNeeded();
+            await verifierIcone(carte.locator('img'), theme);
+            if (captures) await page.screenshot({ path: join(captures, `${moteur}-${width}x${height}-${theme}-catalogue.png`) });
+            await page.keyboard.press('Escape');
+            await boutique.waitFor({ state: 'hidden' });
+            await lanceurBoutique.and(page.locator(':focus')).waitFor({ state: 'attached' });
+            await lanceurPortail.focus();
+            await lanceurPortail.click();
+          } else {
+            await page.evaluate(theme => {
+              document.body.dataset.icones = theme === 'dark' ? 'sombre' : 'clair';
+              const lancer = document.createElement('button');
+              lancer.type = 'button';
+              lancer.id = 'airvpn-recette-lancer';
+              lancer.dataset.systeme = 'airvpn';
+              lancer.textContent = 'Lancer AirVPN';
+              document.querySelector('#pages').append(lancer);
+              lancer.focus();
+              lancer.click();
+            }, theme);
+            lanceurPortail = page.locator('#airvpn-recette-lancer');
+          }
           const fenetre = page.getByRole('dialog', { name: 'AirVPN', exact: true });
           await fenetre.getByRole('heading', { name: /Gluetun · Routeur Exemple/i }).waitFor();
           await fenetre.getByText('42424', { exact: true }).waitFor();
@@ -90,7 +160,17 @@ try {
           await barreApp.getByRole('heading', { name: 'AirVPN', exact: true }).waitFor();
           assert.equal(await barreApp.getByRole('link', { name: 'Ouvrir l’espace client AirVPN dans un nouvel onglet', exact: true }).count(), 1);
           assert.equal(await barreApp.getByRole('button', { name: 'Actualiser AirVPN', exact: true }).count(), 1);
-          assert.equal(await barreApp.locator('.barre-app-titre img').count(), 1, 'logo dans le titre');
+          const iconeFenetre = barreApp.locator('.barre-app-titre img');
+          await verifierIcone(iconeFenetre, theme);
+          if (captures) await page.screenshot({ path: join(captures, `${moteur}-${width}x${height}-${theme}-fenetre.png`) });
+          if (comparer && width === 1440) {
+            const autreTheme = theme === 'dark' ? 'light' : 'dark';
+            const style = autreTheme === 'dark' ? 'sombre' : 'clair';
+            await page.evaluate(style => { document.body.dataset.icones = style; }, style);
+            await verifierIcone(iconeFenetre, autreTheme);
+            await page.evaluate(() => { document.body.dataset.icones = 'automatique'; });
+            await verifierIcone(iconeFenetre, theme);
+          }
           // États forme + mot (socle), plus de pastille « ● » seule.
           assert.equal(await fenetre.locator('.viz-etat', { hasText: 'VPN actif' }).locator('.viz-forme').innerText(), '✓');
           assert.equal(await fenetre.locator('[data-ton]').count(), 0, 'anciennes pastilles');
@@ -188,7 +268,7 @@ try {
     }
     await navigateur.close();
     navigateur = undefined;
-    console.log(moteur + ' : 10 vues, contrôle des dimensions, tactile, clavier et retour de focus.');
+    console.log(moteur + ' : 10 vues, contrôle des icônes, dimensions, tactile, clavier et retour de focus.');
   }
 } finally {
   await navigateur?.close();

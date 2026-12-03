@@ -1,6 +1,6 @@
 // Les identifiants stables servent à la bibliothèque, aux widgets et au routage des modules.
 export const APPS_SOURCES = {
-  airvpn: { label: 'AirVPN', icone: '/app/modules/airvpn/airvpn-logo.png', sessionReelle: true,
+  airvpn: { label: 'AirVPN', sessionReelle: true,
     chemins: ['M12 2l8 4v5c0 5-3 8-8 11-5-3-8-6-8-11V6z', 'm9 12 2 2 4-4'] },
   notifications: { label: 'Notifications', sessionReelle: true,
     chemins: ['M12 4a6 6 0 0 0-6 6v4l-2 3h16l-2-3v-4a6 6 0 0 0-6-6z', 'M10 20a2 2 0 0 0 4 0'] },

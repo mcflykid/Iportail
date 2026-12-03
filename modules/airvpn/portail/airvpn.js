@@ -1,4 +1,5 @@
 import { el, fermerAuClicExterieur, jsonGet } from '/app/dom.js';
+import { imageIconeSysteme } from '/app/icones-apps.js';
 import { lireCsrf } from '/app/connexion.js';
 import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
 import { actionBarre, equiperBarreApp, iconeBarre } from '/app/barre-app.js';
@@ -7,7 +8,6 @@ import { INTERVALLE_RELEVES, RELEVES_MAX, debit, drapeau, duree, memoriserDebits
 
 const CSS = '/app/modules/airvpn/airvpn.css';
 const API = '/admin/api/prive/airvpn/';
-const LOGO = '/app/modules/airvpn/airvpn-logo.png';
 // Chaque état porte une forme, un mot et une couleur (socle de visualisation, #491) : la couleur ne suffit jamais.
 const ETATS = {
   actif: ['ok', 'VPN actif'], coupe: ['critique', 'VPN arrêté'],
@@ -153,7 +153,7 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
   fermerAuClicExterieur(fenetre);
   // Le logo officiel fait partie du titre (masqué aux lecteurs d’écran) : l’ensemble reste centré, comme Freebox.
   const titre = el('h1', { texte: 'AirVPN', autofocus: true, tabindex: '-1' });
-  titre.prepend(el('img', { classe: 'airvpn-logo', src: LOGO, alt: '', width: 28, height: 28 }));
+  titre.prepend(imageIconeSysteme('airvpn', { classe: 'airvpn-logo', width: 28, height: 28 }));
   const fermer = el('button', { type: 'button', classe: 'airvpn-fermer', 'aria-label': 'Fermer AirVPN', texte: '×' });
   // L’espace client passe par la route privée, qui ne redirige que vers l’adresse fixe d’AirVPN.
   const lien = el('a', { classe: 'airvpn-client', href: API + 'client', target: '_blank', rel: 'noopener noreferrer',
