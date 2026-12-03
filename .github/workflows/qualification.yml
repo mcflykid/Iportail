@@ -75,7 +75,13 @@ jobs:
           IPORTAIL_IMAGE: iportail:qualification
           PORTAIL_PORT_ADMIN: '18081'
         run: |
-          compose() { docker compose -p iportail-qualification -f compose.image.yaml "$@"; }
+          dossier="$RUNNER_TEMP/compose-release"
+          # Même Compose que la release, avec l’image test construite sur le runner.
+          sed -i -E "s#ghcr.io/exemple/iportail@sha256:[a-f0-9]{64}#$IPORTAIL_IMAGE#g" \
+            "$dossier/compose.yaml" "$dossier/compose.docker.yaml"
+          export COMPOSE_FILE="$dossier/compose.yaml:$dossier/compose.docker.yaml"
+          export DOCKER_SOCKET_GID="$(stat -c '%g' /var/run/docker.sock)"
+          compose() { docker compose -p iportail-qualification "$@"; }
           trap 'compose down -v' EXIT
           compose up -d --no-build --pull never --wait --wait-timeout 90
           node --input-type=module <<'JS'
@@ -95,7 +101,7 @@ jobs:
             body: JSON.stringify(data),
           });
           const compose = (...args) => execFileSync('docker',
-            ['compose', '-p', 'iportail-qualification', '-f', 'compose.image.yaml', ...args],
+            ['compose', '-p', 'iportail-qualification', ...args],
             { encoding: 'utf8' });
           assert.deepEqual(await lire('/health'), { ok: true });
           assert.equal((await lire('/admin/api/etat')).configure, false);
@@ -112,5 +118,12 @@ jobs:
           compose('up', '-d', '--no-build', '--pull', 'never', '--force-recreate', '--wait', '--wait-timeout', '90');
           assert.equal((await lire('/admin/api/etat')).configure, true);
           assert.equal((await poster('connexion', identifiants)).status, 401);
-          assert.equal((await poster('connexion', { ...identifiants, code2fa: secours[0] })).status, 200);
+          const connexion = await poster('connexion', { ...identifiants, code2fa: secours[0] });
+          assert.equal(connexion.status, 200);
+          const cookie = connexion.headers.getSetCookie().map(valeur => valeur.split(';', 1)[0]).join('; ');
+          const reponse = await requete('/admin/api/prive/conteneurs', { headers: { Cookie: cookie } });
+          assert.equal(reponse.status, 200);
+          const conteneurs = await reponse.json();
+          assert.equal(conteneurs.demo, false);
+          assert.ok(conteneurs.elements.some(({ nom }) => nom === 'iportail-qualification-portail-1'));
           JS
