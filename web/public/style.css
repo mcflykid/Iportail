@@ -1200,6 +1200,11 @@ body.reduire-animations .lumiere { transition: none; }
    même taille et même graisse (choix du propriétaire, 1er décembre 2026). Plus de pictogramme gris ni de logo désaturé. */
 .carte header h3, .prive-carte header h3 { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .carte header h3 > span, .prive-carte header h3 > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:is(.carte.prive-stats, .carte.sante-conteneurs) header h3 > .titre-serveur {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .carte header .ctr-icone, .prive-carte header .ctr-icone, .lec-tete .ctr-icone { flex: none; width: 18px; height: 18px; padding: 0; border-radius: 0; }
 .carte header svg.ctr-icone, .prive-carte header svg.ctr-icone, .lec-tete svg.ctr-icone { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; opacity: .72; }
 .carte header img.ctr-icone, .prive-carte header img.ctr-icone { width: 20px; height: 20px; border-radius: var(--rayon-icone-app); object-fit: cover; }
@@ -1397,6 +1402,13 @@ body[data-icones="sombre"] :where(#pages) .actu-source { color: #ff6b81; }
   padding: 14px 16px;   /* matière et textes communs des widgets */
 }
 .sante-contenu { flex: 1; min-height: 0; display: grid; }
+.sante-petit .sante-contenu > .viz-heros {
+  position: absolute;
+  inset-inline: 16px;
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+  text-align: center;
+}
 .sante-message {
   display: grid;
   align-content: center;

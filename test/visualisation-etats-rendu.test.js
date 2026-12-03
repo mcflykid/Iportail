@@ -97,6 +97,13 @@ test('famille 3 : chaque état en forme + mot, un seul résumé quand tout va bi
           actionsDetails: n.querySelectorAll('button[aria-haspopup="dialog"], [role="button"][aria-haspopup="dialog"]').length,
           etats: visibles('.viz-etat').map((x) => x.textContent.trim()),
           heros: visibles('.viz-heros-valeur').map((x) => x.textContent.trim()),
+          herosCentre: visibles('.sante-contenu .viz-heros-valeur').every(x => {
+            const chiffre = x.getBoundingClientRect();
+            const carte = n.getBoundingClientRect();
+            return Math.abs((carte.left + carte.right - chiffre.left - chiffre.right) / 2) <= 1
+              && Math.abs((carte.top + carte.bottom - chiffre.top - chiffre.bottom) / 2) <= 1;
+          }),
+          libellesHeros: visibles('.sante-contenu .viz-heros-libelle').map(x => x.textContent.trim()),
           // Une valeur d’état écrite sans forme (ancienne grille de mesures « RAID : Dégradé », texte « Indisponible » seul).
           sansForme: visibles('dd, small, .suivi-services-etat, .sante-message').map((x) => x.textContent.trim())
             .filter((t) => /^(Normal|Dégradé|Reconstruction|Indisponible|Disponible|Arrêté|Défaillant|Tout est en service)$/.test(t)),
@@ -110,9 +117,10 @@ test('famille 3 : chaque état en forme + mot, un seul résumé quand tout va bi
     for (const theme of ['clair', 'sombre']) {
       const ou = (id, s) => `${id} (${s}, ${theme})`;
       const d = await mesurer('degradee', theme);
-      // Santé des conteneurs : petit = le nombre en service en grand et un résumé d’état ; moyen = seulement les éléments en défaut.
-      assert.deepEqual(d['sante-petit'].heros, ['4 / 6'], `${ou('sante-petit', 'dégradée')} : en service ${JSON.stringify(d['sante-petit'])}`);
-      assert.deepEqual(d['sante-petit'].etats, ['×3 à surveiller'], `${ou('sante-petit', 'dégradée')} : résumé en forme + mot`);
+      assert.deepEqual(d['sante-petit'].heros, ['3 / 6'], 'Les conteneurs à surveiller réduisent tous le compteur');
+      assert.deepEqual(d['sante-petit'].etats, []);
+      assert.deepEqual(d['sante-petit'].libellesHeros, []);
+      assert.equal(d['sante-petit'].herosCentre, true);
       assert.deepEqual(d['sante-moyen'].etats, ['×radarr · Arrêté', '×bazarr · Défaillant', '!sonarr · Redémarrages répétés'],
         `${ou('sante-moyen', 'dégradée')} : seulement les conteneurs en défaut ${JSON.stringify(d['sante-moyen'])}`);
       assert.equal(d['sante-grand'].etats.length, 6, `${ou('sante-grand', 'dégradée')} : chaque conteneur porte sa forme`);
@@ -129,7 +137,9 @@ test('famille 3 : chaque état en forme + mot, un seul résumé quand tout va bi
       }
       const s = await mesurer('saine', theme);
       assert.deepEqual(s['sante-petit'].heros, ['3 / 3']);
-      assert.deepEqual(s['sante-petit'].etats, ['✓Aucune panne'], `${ou('sante-petit', 'saine')} : un seul résumé`);
+      assert.deepEqual(s['sante-petit'].etats, []);
+      assert.deepEqual(s['sante-petit'].libellesHeros, []);
+      assert.equal(s['sante-petit'].herosCentre, true);
       assert.deepEqual(s['sante-moyen'].etats, ['✓Tout est en service'], `${ou('sante-moyen', 'saine')} : un seul résumé ${JSON.stringify(s['sante-moyen'])}`);
       assert.deepEqual(s['services-moyen'].etats, ['✓Tout est disponible · 2 services'], `${ou('services-moyen', 'saine')} : un seul résumé ${JSON.stringify(s['services-moyen'])}`);
       assert.deepEqual(s['services-petit'].etats, ['✓Aucune panne'], `${ou('services-petit', 'saine')} : un seul résumé`);

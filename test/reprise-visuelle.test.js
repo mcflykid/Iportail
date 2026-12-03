@@ -92,6 +92,31 @@ test('Disques, pastilles et recherche alphabétique dans les deux thèmes', { sk
         window.nResize=0; addEventListener('resize',e=>{if(e.isTrusted) nResize++});
       })()`);
       await attendre('!!document.querySelector(".stats-mini path") && !!document.querySelector(".badge-etat.rouge") && !!document.querySelector(".badge-etat.vert")');
+      assert.deepEqual(await evaluer(`(async () => {
+        const { fabriquerWidget } = await import('/app/widgets.js');
+        return ['disques', 'temperatures', 'cpu', 'memoire', 'conteneurs-sante', 'reseau'].map((suffixe, i) => {
+          const type = i === 4 ? 'prive-' + suffixe : 'prive-stats-' + suffixe;
+          const carte = fabriquerWidget({ type, label: 'Ancien nom', config: { fenetre: '24h' } }, i < 2 ? {w:4,h:6} : {w:2,h:2});
+          carte.style.cssText = 'width:' + (i < 2 ? 300 : 132) + 'px;height:172px;position:fixed;left:0;top:0';
+          document.body.append(carte);
+          const titre = carte.querySelector('h3 > span');
+          const cadre = titre.getBoundingClientRect();
+          const texte = document.createRange();
+          texte.selectNodeContents(titre);
+          const tient = Array.from(texte.getClientRects()).every(r => r.right <= cadre.right + 1 && r.bottom <= cadre.bottom + 1);
+          const periode = carte.querySelector('.stats-periode');
+          const resultat = [titre.textContent, tient, i < 2 ? periode?.textContent : null, i < 2 && !!carte.querySelector('.stats-machine')];
+          carte.remove();
+          return resultat;
+        });
+      })()`), [
+        ['Disque - Serveur Nexus', true, '24 h', false],
+        ['Température - Serveur Nexus', true, '24 h', false],
+        ['CPU - Serveur Nexus', true, null, false],
+        ['RAM - Serveur Nexus', true, null, false],
+        ['DOCKER - Serveur Nexus', true, null, false],
+        ['LAN - Serveur Nexus', true, null, false],
+      ]);
       assert.equal(lecturesEtat, 2, 'les nouveaux rendus partagent la dernière lecture des appareils associés');
       if (process.env.MESURE_DISQUES) console.log('Nœuds du graphique commun',await evaluer("document.querySelector('.stats-zone').querySelectorAll('*').length"));
       assert.equal(await evaluer("document.querySelector('.stats-zone').childElementCount"), 0, 'Grand graphique caché inutile');

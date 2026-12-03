@@ -23,7 +23,7 @@ import { lectureIOS } from './widget-lecture.js';
 import { formaterHeure, partiesHeure, fuseauReglages, localeReglages, temperature as enTemperature } from './region.js';
 import { api } from './connexion.js';
 import { moisAnneePortail, actualiserSelectionAnnuelle } from './classement-interface.js';
-import { ageConteneur, aSurveiller, enService, niveauConteneur, statutSante } from './widgets-sante.js';
+import { ageConteneur, aSurveiller, niveauConteneur, statutSante } from './widgets-sante.js';
 import { widgetReservePrive } from './widgets-visibilite.js';
 
 import { carteServiceRiche, carteServiceMoyen, carteMachines } from './widgets-services.js';
@@ -611,6 +611,14 @@ const STATS = {
   'prive-stats-freebox': { suffixe: 'freebox', titre: 'Débits Freebox', unite: 'kB/s' },
   'prive-stats-temperatures': { suffixe: 'temperatures', titre: 'Températures', unite: '°C' },
 };
+const TITRES_SERVEUR = {
+  cpu: 'CPU', memoire: 'RAM', reseau: 'LAN', disques: 'Disque', temperatures: 'Température', docker: 'DOCKER',
+};
+
+function titreServeur(ressource) {
+  return el('span', { classe: 'titre-serveur', texte: TITRES_SERVEUR[ressource] + ' - Serveur Nexus' });
+}
+
 const fenetresStats = { '24h': '24 h', '7j': '7 jours', '30j': '30 jours' };
 const dateStats = new Intl.DateTimeFormat('fr-FR', {
   timeZone: 'Europe/Paris', weekday: 'short', day: 'numeric', month: 'short',
@@ -772,8 +780,9 @@ function statsPrivees(w, it) {
   const traces = TRACES[metadonnees.suffixe]
     ?? (metadonnees.suffixe === 'freebox' ? TRACES.reseau : metadonnees.unite === '°C' ? TRACES.temperatures : ['M12 3c2 4 5 7 5 11a5 5 0 01-10 0c0-4 3-7 5-11z']);
   const icone = svg('svg', { viewBox: '0 0 24 24', class: 'ctr-icone ctr-icone-defaut stats-icone', 'aria-hidden': 'true' }, traces.map((d) => svg('path', { d })));
-  const titreTexte = metadonnees.suffixe === 'reseau' ? 'Réseau du serveur' : metadonnees.suffixe === 'memoire' ? 'Mémoire du serveur' : metadonnees.suffixe === 'cpu' ? 'CPU du serveur' : w.label || metadonnees.titre;
-  const titre = el('h3', {}, icone, tenirSurUneLigne(el('span', { texte: titreTexte })));
+  const titre = el('h3', {}, icone, TITRES_SERVEUR[metadonnees.suffixe]
+    ? titreServeur(metadonnees.suffixe)
+    : tenirSurUneLigne(el('span', { texte: w.label || metadonnees.titre })));
   const etat = el('p', { classe: 'stats-etat', role: 'status', texte: 'Chargement…' });
   const graphique = el('div', { classe: 'stats-zone' });
   const temperatureGrand = grand && !enorme && metadonnees.suffixe === 'temperatures';
@@ -795,7 +804,7 @@ function statsPrivees(w, it) {
   const ancien = el('p', { classe: 'stats-ancien', hidden: true, texte: 'Données anciennes' });
   const resume = el('p', { classe: 'stats-resume' });
   const tableau = el('table', { classe: 'sr-only' });
-  const machine = tenirSurUneLigne(el('span', { classe: 'stats-machine', hidden: historiqueAppareils, texte: 'Serveur' }), 8);
+  const machine = ['disques', 'temperatures'].includes(metadonnees.suffixe) ? null : tenirSurUneLigne(el('span', { classe: 'stats-machine', hidden: historiqueAppareils, texte: 'Serveur' }), 8);
   const cartes = el('div', { classe: 'stats-cartes' });
   const noeud = carte('prive-stats ' + (grand ? 'stats-grand' : 'stats-moyen') + (compactSansNoms ? ' stats-sans-noms' : '') + (enorme ? ' stats-enorme' : ''),
     el('header', {}, titre, machine, el('span', { classe: 'stats-periode', texte: fenetresStats[periode] })),
@@ -922,13 +931,14 @@ function tuilesCatalogue(valeurs, limite, minimumValeur) {
   });
 }
 
-function conteneursSante(w, it) {
+function conteneursSante(_w, it) {
   const petit = it.w === 2, moyen = it.h === 2 && !petit, detaille = it.h >= 6;
-  const titre = el('h3', {}, iconeMono('activite'), el('span', { texte: w.label, title: w.label }));
+  const titre = el('h3', {}, iconeMono('activite'), titreServeur('docker'));
   const contenu = el('div', { classe: 'sante-contenu' });
   const noeud = carte('prive-carte conteneur sante-conteneurs',
     el('header', {}, titre), contenu);
   noeud.classList.toggle('sante-moyen', moyen);
+  noeud.classList.toggle('sante-petit', petit);
   const message = (texte) => el('p', { classe: 'sante-message', role: 'status', texte });
   contenu.append(message('Chargement…'));
   async function maj(lire) {
@@ -938,15 +948,18 @@ function conteneursSante(w, it) {
       // Idée 7 (choix du propriétaire, 1er décembre 2026) : chaque état en forme + mot ; si tout va bien, un seul résumé,
       // sinon seulement les conteneurs en défaut (le grand format garde la liste complète, chacun avec sa forme).
       const surveiller = d.elements.filter(aSurveiller);
-      const pire = surveiller.some((c) => niveauConteneur(c) === 'critique') ? 'critique' : 'attention';
-      // En 2 × 2, le résumé court tient aussi dans Safari (« Tout est en service » y était coupé).
-      const resume = d.elements.length && !surveiller.length ? etat('ok', petit ? 'Aucune panne' : 'Tout est en service') : null;
       if (petit) {
-        contenu.replaceChildren(chiffreHeros(d.elements.filter(enService).length + ' / ' + d.elements.length, 'En service'),
-          resume ?? (surveiller.length ? etat(pire, surveiller.length + ' à surveiller') : message('Aucun conteneur')));
+        const total = d.elements.length;
+        const disponibles = total - surveiller.length;
+        const compteur = chiffreHeros(disponibles + ' / ' + total);
+        compteur.prepend(el('span', { classe: 'sr-only', texte: 'Conteneurs opérationnels : ' }));
+        contenu.replaceChildren(compteur);
         return;
       }
-      if (moyen && resume) { contenu.replaceChildren(resume); return; }
+      if (moyen && d.elements.length && !surveiller.length) {
+        contenu.replaceChildren(etat('ok', 'Tout est en service'));
+        return;
+      }
       const elements = moyen ? surveiller.slice(0, 3) : d.elements;
       const liste = el('ul', { classe: 'sante-liste', 'aria-label': moyen ? 'Conteneurs à surveiller' : 'Santé des conteneurs' });
       for (const c of elements) {
