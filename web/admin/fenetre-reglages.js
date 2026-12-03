@@ -1640,6 +1640,7 @@ export function creerFenetre(ctx) {
     const titre = titreCourant();
     const contenu = el('div', { classe: 'ios-detail-contenu' + (EN_COLONNES.has(courante) ? ' colonnes' : '')
       + (courante === 'accueil' ? ' ios-accueil' : '') + (courante === 'coffre' ? ' ios-coffre' : '')
+      + (courante === 'accessibilite' ? ' ios-accessibilite' : '')
       + (animerDetail ? ' pousse' : '') },
       ...blocsDetail(courante));
     const sous = Boolean(PARENTS[courante] || courante === 'notifications' && notificationCourante || courante === 'apps' && appCourante || courante === 'conteneurs' && conteneurOuvert || courante === 'activite' && appareilActivite);

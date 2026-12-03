@@ -34,7 +34,9 @@ export function creerAlertesThermiques(repli, formater, duree, horodatage) {
         panneau.hidden = lignes.size === 0;
         repli.focus();
       } });
-    const item = el('li', {}, el('h3', { texte: libelle }), mesure, etat, provenance, masquer);
+    const texteAlerte = el('div', { classe: 'atelier3d-alerte-thermique-texte' },
+      el('h3', { texte: libelle }), mesure, etat, provenance);
+    const item = el('li', {}, texteAlerte, masquer);
     listes.append(item);
     const ligne = { item, mesure, etat, provenance, masquer };
     lignes.set(alerte.id, ligne);

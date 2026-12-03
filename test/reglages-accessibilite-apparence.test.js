@@ -48,7 +48,13 @@ test('Accessibilité et Apparence regroupent leurs réglages sans doublon ni sou
       for (const [largeur, hauteur] of [[1180, 820], [820, 1180], [1440, 900]]) {
         for (const sombre of [false, true]) {
           await ouvrir(section, largeur, hauteur, sombre);
-          assert.ok(await evaluer(DEBORDE) <= 1, `${section} à ${largeur} × ${hauteur}${sombre ? ' sombre' : ''} : ${await evaluer(DEBORDE)} px de trop`);
+          const deborde = await evaluer(DEBORDE);
+          assert.ok(deborde <= 1, `${section} à ${largeur} × ${hauteur}${sombre ? ' sombre' : ''} : ${deborde} px de trop`);
+          if (section === 'accessibilite') {
+            const lignes = await evaluer(`[...document.querySelectorAll('#reglages .ios-detail-contenu .ios-ligne')]
+              .map((n) => n.offsetHeight)`);
+            assert.ok(lignes.length > 0 && lignes.every((h) => h >= 44), 'lignes d’Accessibilité de 44 px de haut');
+          }
         }
       }
     }

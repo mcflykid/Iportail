@@ -105,7 +105,7 @@ body.sombre .atelier3d-fenetre, body.sombre .atelier3d-confirmation {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
   align-items: start;
-  gap: 1rem;
+  gap: .65rem 1rem;
 }
 .atelier3d-reglages-grille details.atelier3d-carte { margin: 0; padding: 1rem; }
 .atelier3d-reglages-grille summary { margin: -.6rem 0; min-block-size: 2.75rem; box-sizing: border-box; }
@@ -206,6 +206,7 @@ body.sombre .atelier3d-fenetre, body.sombre .atelier3d-confirmation {
   gap: .5rem;
   margin-block-end: 1rem;
 }
+.atelier3d-certificats-suivi:not(.atelier3d-certificats-visible) { display: none; }
 .atelier3d-certificats-suivi > span:empty { position: absolute; }
 .atelier3d-fenetre button.atelier3d-certificats-action {
   min-inline-size: var(--cible-tactile, 44px);
@@ -682,7 +683,7 @@ body dialog.atelier3d-fenetre.fenetre-portail[open] {
   display: flex;
   flex-wrap: wrap;
   align-items: end;
-  gap: .3rem .9rem;
+  gap: .3rem .55rem;
   flex: 1;
   min-inline-size: 0;
 }
@@ -707,9 +708,9 @@ body dialog.atelier3d-fenetre.fenetre-portail[open] {
   white-space: nowrap;
 }
 /* La barre de progression cède sa largeur en premier : les mesures du bandeau restent sur une ligne. */
-.atelier3d-infos-impression .atelier3d-mesure:has(progress) { flex: 1 1 6rem; min-inline-size: 6rem; }
+.atelier3d-infos-impression .atelier3d-mesure:has(progress) { flex: 1 1 5.5rem; min-inline-size: 5.5rem; }
 .atelier3d-infos-impression .atelier3d-mesure:has(progress) dd { display: flex; align-items: center; gap: .5rem; inline-size: 100%; }
-.atelier3d-infos-impression progress { flex: 1; min-inline-size: 2.5rem; inline-size: auto; margin: 0; }
+.atelier3d-infos-impression progress { flex: 1; min-inline-size: 2rem; inline-size: auto; margin: 0; }
 #atelier3d-suivi .atelier3d-bandeau .atelier3d-commandes { margin: 0; flex: none; }
 .atelier3d-bandeau .atelier3d-pilotage { flex-wrap: nowrap; }
 .atelier3d-fenetre .atelier3d-pilotage button[data-action="arreter"] { color: var(--ios-rouge-texte, #b4271e); }
@@ -811,7 +812,7 @@ body dialog.atelier3d-fenetre.fenetre-portail[open] {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: .2rem .9rem;
+  gap: .2rem .55rem;
   background: color-mix(in srgb, var(--erreur) 10%, var(--ios-groupe));
   padding-block: .4rem;
 }
@@ -822,7 +823,19 @@ body dialog.atelier3d-fenetre.fenetre-portail[open] {
 #atelier3d-suivi .atelier3d-alertes-thermiques:not([hidden]) { border: 0; background: color-mix(in srgb, var(--atelier3d-accent) 10%, var(--ios-groupe)); }
 #atelier3d-suivi .atelier3d-alertes-thermiques h2 { color: var(--atelier3d-accent); }
 #atelier3d-suivi .atelier3d-alertes-thermiques ul { flex: 1 1 20rem; }
-#atelier3d-suivi .atelier3d-alertes-thermiques li { display: flex; flex-wrap: wrap; align-items: center; gap: .1rem .8rem; }
+#atelier3d-suivi .atelier3d-alertes-thermiques li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .2rem .55rem;
+}
+#atelier3d-suivi .atelier3d-alerte-thermique-texte {
+  display: flex;
+  flex: 1 1 20rem;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .1rem .55rem;
+}
 #atelier3d-suivi .atelier3d-alertes-thermiques h3 { font-size: .95rem; }
 #atelier3d-suivi .atelier3d-alertes-thermiques li button { margin: 0 0 0 auto; }
 

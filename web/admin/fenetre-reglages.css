@@ -1173,8 +1173,9 @@ span.cat-bouton { display: inline-flex; align-items: center; }
 /* Option dépendante en retrait sous son parent (programme de l’apparence automatique), comme Réglages Système. */
 .ios-fenetre .ios-detail-contenu .ios-ligne.retrait { padding-inline-start: 44px; }
 
-/* Panneau en une colonne (iPad portrait) : aperçus Claire et Sombre plus petits pour tenir sans défiler. */
+/* Panneaux en une colonne (iPad portrait) : la marge de fin et les aperçus laissent la place au contenu. */
 @container detail (max-width: 759px) {
+  .ios-fenetre .ios-accessibilite { padding-block-end: 24px; }
   .ios-fenetre .ios-choix-apparence .ios-choix-visuel > .ios-echantillon { width: 76px; }
   .ios-fenetre .ios-choix-visuels.ios-choix-apparence { padding-block: 14px 10px; }
 }
