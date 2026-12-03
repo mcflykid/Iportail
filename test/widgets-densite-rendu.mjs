@@ -38,27 +38,35 @@ try {
     for (const theme of ['light','dark']) {
       await page.emulateMedia({ colorScheme: theme });
       await page.goto(url);
-      await page.evaluate(async () => {
+      await page.evaluate(async (largeur) => {
         document.body.classList.toggle('sombre', matchMedia('(prefers-color-scheme: dark)').matches);
         const { fabriquerWidget } = await import('/app/widgets.js');
         const grille = document.querySelector('main');
-        grille.style.cssText = 'display:grid;grid-template-columns:min(364px,100%);grid-template-rows:148px 152px 148px;';
+        const compacte = largeur === 390;
+        grille.style.cssText = 'display:grid;grid-template-columns:min(100%, ' + (compacte ? 284 : 364)
+          + 'px);grid-auto-rows:' + (compacte ? 136 : largeur === 820 ? 148 : 172) + 'px;';
         for (const service of ['prowlarr', 'sonarr', 'seerr']) {
           grille.append(fabriquerWidget({ type: 'prive-conteneur', label: service[0].toUpperCase() + service.slice(1), config: { conteneur: service, service } }, { w: 4, h: 2 }));
         }
-      });
+      }, largeur);
       const cartes = page.locator('main > .carte');
       await cartes.first().locator('.metriques-service .metrique').nth(5).waitFor();
       for (const [i, attendues] of [6,4,4].entries()) {
         const carte = cartes.nth(i);
         await carte.locator('.widget-releve').waitFor();
         await carte.locator('.metriques-service .metrique').nth(attendues - 1).waitFor();
+        const ecartPastille = await carte.evaluate(c => {
+          const centre = e => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; };
+          return Math.abs(centre(c.querySelector('header h3')) - centre(c.querySelector('.badge-etat')));
+        });
+        assert.ok(ecartPastille <= 1, moteur + ' · pastille décalée de ' + ecartPastille + ' px');
         const mesures = await carte.evaluate(c => {
           const pied = c.querySelector('.widget-releve').getBoundingClientRect();
           return [...c.querySelectorAll('.metrique > :is(.lib,b)')].map(e => {
             const range = document.createRange();
             range.selectNodeContents(e);
             const r = range.getBoundingClientRect();
+            const cellule = e.parentElement.getBoundingClientRect();
             let bas = pied.top, haut = c.getBoundingClientRect().top;
             for (let p = e; p && p !== c; p = p.parentElement) {
               if (getComputedStyle(p).overflowY !== 'visible') {
@@ -68,7 +76,8 @@ try {
               }
             }
             return { texte: e.textContent, libelle: e.matches('.lib'), poids: Number(getComputedStyle(e).fontWeight),
-              visible: r.height > 0 && r.bottom <= bas + 1.5 && r.top >= haut - 1.5 };
+              visible: r.height > 0 && r.bottom <= bas + 1.5 && r.top >= haut - 1.5
+                && r.left >= cellule.left - 1.5 && r.right <= cellule.right + 1.5 };
           });
         });
         assert.equal(mesures.length, (4 + attendues) * 2);
@@ -77,7 +86,7 @@ try {
         assert.deepEqual(mesures.filter(m => m.libelle ? m.poids < 600 : m.poids !== 400).map(m => m.texte),
           [], vue + ' : libellés en gras, données en graisse normale');
       }
-      if (actualiserCanevas && largeur === 390) {
+      if (actualiserCanevas && largeur === 820) {
         captures.set(theme === 'dark' ? 'sombre' : 'clair', await cartes.first().screenshot({ animations: 'disabled' }));
       }
     }

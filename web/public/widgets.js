@@ -1050,7 +1050,8 @@ function widgetCatalogue(w, it) {
   if (avecDocker && w.config.mesures !== 'service') {
     const docker = blocDocker(w, it);
     c.noeud.classList.add('avec-mesures-conteneur');
-    c.noeud.append(docker.grille, docker.pastille);
+    c.noeud.querySelector('header').append(docker.pastille);
+    c.noeud.append(docker.grille);
     docker.suivre(c.noeud);
   }
   const maj = async (lire) => {
@@ -1224,7 +1225,7 @@ function conteneurWidget(w, it) {
   const noeud = carte('prive-carte conteneur' + (it.w >= 4 ? ' large' : '') + (it.h >= 4 ? ' haut' : '')
     + (extra ? (docker ? ' avec-mesures-conteneur' : ' service-seul') : ' sans-extra') + (sansDocker ? ' synology' : '')
     + (sansApiMaison ? ' conteneur-maison' : ''),
-    el('header', {}, el('h3', { classe: 'conteneur-titre' }, titreConteneur), etat), docker?.grille, extra, docker?.pastille);
+    el('header', {}, el('h3', { classe: 'conteneur-titre' }, titreConteneur), etat, docker?.pastille), docker?.grille, extra);
 
   async function majService(lire) {
     try {
@@ -1313,7 +1314,7 @@ function appareilWidget(w, it) {
   const pastille = el('i', { classe: 'badge-etat gris', role: 'img', 'aria-label': 'État inconnu' });
   // L'état s'écrit aussi en toutes lettres : une simple pastille n'était pas reconnaissable (audit du 25/11/2026).
   const libelleEtat = el('p', { classe: 'appareil-simple-etat', role: 'status', texte: 'Chargement…' });
-  const noeud = carte('prive-carte appareil-simple', el('header', {}, el('h3', {}, iconeMono('appareil'), el('span', { texte: w.label || APPAREILS[id], title: w.label || APPAREILS[id] }))), libelleEtat, pastille);
+  const noeud = carte('prive-carte appareil-simple', el('header', {}, el('h3', {}, iconeMono('appareil'), el('span', { texte: w.label || APPAREILS[id], title: w.label || APPAREILS[id] })), pastille), libelleEtat);
   function afficher(etat, ms) {
     const etatValide = Object.hasOwn(ETATS_APPAREILS, etat) ? etat : 'inconnu';
     const [couleur, texte] = ETATS_APPAREILS[etatValide];

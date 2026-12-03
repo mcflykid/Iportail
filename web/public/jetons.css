@@ -20,8 +20,11 @@
   --meta-widget: .75rem; --ligne-meta: 1.333;                  /* Caption 1 12/16 */
   --taille-releve-widget: .625rem;                              /* légende du relevé 10/12 */
 
-  /* Espacements : pas de 4 px. Marge d’un widget 16 px, 12 px en petit format. */
+  /* Marges communes des widgets à contenu. Les cartes à image bord à bord gardent leur cadre. */
   --espace-1: 4px; --espace-2: 8px; --espace-3: 12px; --espace-4: 16px; --espace-6: 24px; --espace-8: 32px;
+
+  --widget-marge-bloc: var(--espace-2);
+  --widget-marge-laterale: var(--espace-3);
 
   /* Commandes : cible tactile 44 × 44, ligne de liste extensible, barre d’app. */
   --cible: 44px; --ligne-liste: 44px; --entete-app: 56px; --filet: 1px;

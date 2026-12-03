@@ -26,7 +26,7 @@ function carteRiche(w, { w: largeur, h }, classe, icone, docker) {
   const dimensions = (largeur >= 4 ? ' large' : ' petit') + (h >= 4 ? ' haut' : '') + (h >= 6 ? ' enorme' : '');
   const noeud = el('article', { classe: 'carte prive-carte conteneur carte-riche ' + classe + dimensions
     + (docker ? ' avec-mesures-conteneur' : '') },
-    el('header', {}, el('h3', {}, icone, texteLigne('span', w.label)), resume), docker?.grille, corps, docker?.pastille);   // CPU, RAM, RX, TX sur la première ligne, puis les valeurs du service
+    el('header', {}, el('h3', {}, icone, texteLigne('span', w.label)), resume, docker?.pastille), docker?.grille, corps);   // CPU, RAM, RX, TX sur la première ligne, puis les valeurs du service
   docker?.suivre(noeud);
   const remplir = (donnees, contenu) => {
     resume.textContent = donnees.demo ? 'démonstration' : '';
