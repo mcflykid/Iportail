@@ -195,7 +195,8 @@ test('T66-4 : la CI sépare les droits, vérifie la référence et les workflows
     { cwd: dossier, env: { ...process.env, ...env }, encoding: 'utf8', timeout: 5000 }).status;
   git('init', '-q', '-b', 'main');
   await writeFile(join(dossier, 'exemple.txt'), 'ligne propre\n');
-  git('add', 'exemple.txt');
+  await writeFile(join(dossier, 'package.json'), '{"version":"1.2.3"}\n');
+  git('add', 'exemple.txt', 'package.json');
   const commiter = () => git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
     '-c', 'commit.gpgsign=false', 'commit', '-qam', 'Essai');
   commiter();
@@ -205,9 +206,12 @@ test('T66-4 : la CI sépare les droits, vérifie la référence et les workflows
   const releasePour = (ref, sha = base) => outil('verifier-release', [],
     { GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_REF: ref, GITHUB_SHA: sha });
   assert.equal(releasePour('refs/tags/v1.2.3'), 0);
+  git('tag', 'v2.0.0');
+  assert.equal(releasePour('refs/tags/v2.0.0'), 1, 'tag différent de package.json sur la branche de publication');
   assert.equal(releasePour('refs/heads/main'), 1);
   assert.equal(releasePour('refs/tags/v01.2.3'), 1);
   assert.equal(outil('verifier-diff', ['0'.repeat(40), base], { GITHUB_EVENT_NAME: 'push' }), 0);
+  await writeFile(join(dossier, 'package.json'), '{"version":"1.2.4"}\n');
   await writeFile(join(dossier, 'exemple.txt'), 'ligne avec espace \n');
   commiter();
   const tete = git('rev-parse', 'HEAD');
