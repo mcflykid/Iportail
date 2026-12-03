@@ -29,8 +29,9 @@ test('les rubriques de l’Atelier 3D tiennent sur un écran en tablette et sur 
   const [servir] = app.admin.listeners('request');
   app.admin.off('request', servir);
   app.admin.on('request', (req, res) => {
-    if (!req.url.startsWith(BASE)) return servir(req, res);
     const json = (s, c) => { res.writeHead(s, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(c)); };
+    if (req.url === '/api/meteo') return json(200, {});
+    if (!req.url.startsWith(BASE)) return servir(req, res);
     if (!app.auth.session(req) || req.method !== 'GET') return json(403, {});
     const chemin = req.url.slice(BASE.length).split('?')[0];
     const etat = etatResume();

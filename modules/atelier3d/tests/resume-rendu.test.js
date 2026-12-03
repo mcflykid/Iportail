@@ -39,8 +39,9 @@ test('le résumé de l’Atelier 3D tient sur un écran en tablette et sur burea
   const [servir] = app.admin.listeners('request');
   app.admin.off('request', servir);
   app.admin.on('request', (req, res) => {
-    if (!req.url.startsWith(BASE)) return servir(req, res);
     const json = (statut, corps) => { res.writeHead(statut, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(corps)); };
+    if (req.url === '/api/meteo') return json(200, {});
+    if (!req.url.startsWith(BASE)) return servir(req, res);
     if (!app.auth.session(req)) return json(401, { ok: false });
     if (req.method !== 'GET') { ecritures.push(req.url); return json(403, { ok: false }); }
     const chemin = req.url.slice(BASE.length).split('?')[0];
