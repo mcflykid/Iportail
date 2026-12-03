@@ -43,6 +43,12 @@ test('l’app Notifications tient sur un écran en tablette et bureau, et se par
   const dossier = await mkdtemp(join(tmpdir(), 'notifications-rendu-'));
   semer(dossier, Date.now());
   const app = creerApplication({ dossierDonnees: dossier, role: 'prive', env: { SUPERVISION_ACTIVE: '0' }, journal() {} });
+  const gerer = app.admin.listeners('request')[0];
+  app.admin.removeListener('request', gerer);
+  app.admin.on('request', (req, res) => {
+    if (req.url === '/api/meteo') return res.writeHead(200, { 'Content-Type': 'application/json' }).end('{}');
+    return gerer(req, res);
+  });
   let navigateur;
   await new Promise((ok) => app.admin.listen(0, '127.0.0.1', ok));
   t.after(async () => {

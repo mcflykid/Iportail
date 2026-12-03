@@ -58,6 +58,7 @@ const installerFixtures = `(() => {
   window.__lectures = [];
   window.fetch = (entree, options) => {
     const url = new URL(typeof entree === 'string' ? entree : entree.url, location.href);
+    if (url.pathname === '/api/meteo') return Promise.resolve(new Response('{}', { headers: { 'content-type': 'application/json' } }));
     const cle = url.pathname.replace(/^\\/admin\\/api\\/prive\\//, '');
     if (cle === 'lumieres/commande' && options?.method === 'POST') {
       window.__commandes.push(JSON.parse(options.body));
