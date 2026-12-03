@@ -14,9 +14,10 @@ const chromium = await chromiumPourTests();
 const temoin = '<!doctype html><html lang="fr"><meta charset="utf-8">'
   + '<link rel="stylesheet" href="/app/jetons.css"><link rel="stylesheet" href="/app/style.css">'
   + '<link rel="stylesheet" href="/app/apps-apparence.css"><link rel="stylesheet" href="/app/maison.css">'
+  + '<link rel="stylesheet" href="/app/modules/airvpn/airvpn.css">'
   + '<link rel="stylesheet" href="/temoin-playstation.css">'
   + '<body><main id="pages"><div id="sur-pages"></div></main>'
-  + '<div class="maison-fenetre" id="maison"></div><div class="cal-fenetre" id="cal"></div>'
+  + '<div class="maison-fenetre" id="maison"></div><div class="cal-fenetre" id="cal"></div><div class="airvpn-fenetre" id="airvpn"></div>'
   + '<div class="atelier3d-fenetre" id="atelier"></div><div class="app-source-fenetre ps-fenetre" id="ps"></div></body></html>';
 
 test('les alias des jetons suivent le thème, l’accueil sombre et les fenêtres élevées', { skip: !chromium }, async () => {
@@ -42,7 +43,7 @@ test('les alias des jetons suivent le thème, l’accueil sombre et les fenêtre
     });
     await transparence('no-preference');
     await appeler('Page.navigate', { url: origine + '/temoin-jetons' });
-    for (let i = 0; i < 100 && !(await evaluer('document.readyState === "complete" && document.styleSheets.length === 5')); i++) await pause(30);
+    for (let i = 0; i < 100 && !(await evaluer('document.readyState === "complete" && document.styleSheets.length === 6')); i++) await pause(30);
     // Valeurs calculées des variables pour un état de <body>.
     const lire = (classes, icones = '') => evaluer(`(() => {
       document.body.className = ${JSON.stringify(classes)};
@@ -51,6 +52,7 @@ test('les alias des jetons suivent le thème, l’accueil sombre et les fenêtre
       return JSON.stringify({
         fond: v('body', '--ios-fond'), texte: v('body', '--ios-texte'), pages: v('#sur-pages', '--ios-texte'),
         cal: v('#cal', '--cal-fond'), calIos: v('#cal', '--ios-groupe'), maison: v('#maison', '--texte-secondaire'),
+        airvpn: v('#airvpn', '--fond-app'), airvpnSurface: v('#airvpn', '--surface'), airvpnScheme: getComputedStyle(document.querySelector('#airvpn')).colorScheme,
         maisonCarte: v('#maison', '--fond-carte'), atelier: v('#atelier', '--ios-fond'),
         psFond: v('#ps', '--app-fond'), psAccent: v('#ps', '--app-accent'), psHero: v('#ps', '--ps-hero-a'),
         verre: v('body', '--verre-surface'), carteVerre: v('body', '--carte-verre'), focus: v('body', '--focus-largeur'),
@@ -61,6 +63,9 @@ test('les alias des jetons suivent le thème, l’accueil sombre et les fenêtre
     assert.equal(clair.fond, '#f2f2f7');
     assert.equal(clair.cal, '#f2f2f7');
     assert.equal(clair.maison, '#636366', 'Maison garde un texte secondaire valide');
+    assert.equal(clair.airvpn, '#f2f2f7', 'AirVPN utilise le fond groupé commun en clair');
+    assert.equal(clair.airvpnSurface, '#fff', 'AirVPN utilise la surface commune en clair');
+    assert.equal(clair.airvpnScheme, 'light', 'les contrôles natifs suivent le thème clair');
     // Depuis sa reprise (#438), l’Atelier 3D suit le fond groupé des autres apps : groupes blancs sur fond gris.
     assert.equal(clair.atelier, '#f2f2f7', 'l’Atelier 3D suit le fond groupé du socle');
     assert.match(clair.verre, /^blur\(22px\)/);
@@ -75,6 +80,9 @@ test('les alias des jetons suivent le thème, l’accueil sombre et les fenêtre
     assert.equal(sombre.calIos, '#2c2c2e');
     assert.equal(sombre.maison, '#aeaeb2');
     assert.equal(sombre.maisonCarte, '#2c2c2e');
+    assert.equal(sombre.airvpn, '#1c1c1e', 'AirVPN utilise le fond élevé commun en sombre');
+    assert.equal(sombre.airvpnSurface, '#2c2c2e', 'les groupes AirVPN utilisent la surface élevée commune');
+    assert.equal(sombre.airvpnScheme, 'dark', 'les contrôles natifs suivent le thème sombre');
     assert.equal(sombre.atelier, '#1c1c1e', 'l’Atelier 3D est une fenêtre élevée en sombre');
     // En sombre, les neutres restent ceux de la couche partagée ; l’accent est l’identité de l’app (étude iportail-7).
     assert.equal(sombre.psHero, '#1d3a85', 'la feuille PlayStation est chargée');

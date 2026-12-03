@@ -1,7 +1,7 @@
 /* Couche visuelle partagée des applications natives. Les fenêtres gardent
    leurs mises en page et leurs couleurs d’état propres à chaque fonction. */
 :where(.maison-fenetre, .actualites-fenetre, .cal-fenetre, .fichiers-fenetre,
-  .freebox-fenetre, .hp-fenetre, .synology-fenetre, .app-source-fenetre, #reglages) {
+  .freebox-fenetre, .hp-fenetre, .synology-fenetre, .airvpn-fenetre, .app-source-fenetre, #reglages) {
   font-family: var(--police);
   color-scheme: light;
   accent-color: var(--accent);
@@ -11,7 +11,7 @@
    l’ouverture, tout en laissant les règles de mise en page dans chaque app.
    Les valeurs viennent des rôles de jetons.css, qui basculent seuls en sombre. */
 html body :is(.maison-fenetre, .actualites-fenetre, .cal-fenetre,
-  .fichiers-fenetre, .freebox-fenetre, .hp-fenetre, .synology-fenetre, .app-source-fenetre, #reglages) {
+  .fichiers-fenetre, .freebox-fenetre, .hp-fenetre, .synology-fenetre, .airvpn-fenetre, .app-source-fenetre, #reglages) {
   --app-fond: var(--fond-app);
   --app-surface: var(--surface);
   --app-texte: var(--texte-principal);
@@ -59,33 +59,33 @@ html body :is(.maison-fenetre, .actualites-fenetre, .cal-fenetre,
 }
 
 html body.sombre :is(.maison-fenetre, .actualites-fenetre, .cal-fenetre,
-  .fichiers-fenetre, .freebox-fenetre, .hp-fenetre, .synology-fenetre, .app-source-fenetre, #reglages) {
+  .fichiers-fenetre, .freebox-fenetre, .hp-fenetre, .synology-fenetre, .airvpn-fenetre, .app-source-fenetre, #reglages) {
   color-scheme: dark;
 }
 
 :where(.actualites-fenetre, .cal-fenetre, .freebox-fenetre, .hp-fenetre,
-  .synology-fenetre, .app-source-fenetre) :where(button, a, select, input) {
+  .synology-fenetre, .airvpn-fenetre, .app-source-fenetre) :where(button, a, select, input) {
   font-family: inherit;
 }
 
 html body :is(.maison-fenetre, .actualites-fenetre, .cal-fenetre, .fichiers-fenetre,
-  .freebox-fenetre, .hp-fenetre, .synology-fenetre, .app-source-fenetre, #reglages) :focus-visible {
+  .freebox-fenetre, .hp-fenetre, .synology-fenetre, .airvpn-fenetre, .app-source-fenetre, #reglages) :focus-visible {
   outline-color: var(--focus);
 }
 
 html body :is(.actualites-fenetre, .cal-fenetre, .fichiers-fenetre,
-  .freebox-fenetre, .hp-fenetre, .synology-fenetre, .app-source-fenetre) {
+  .freebox-fenetre, .hp-fenetre, .synology-fenetre, .airvpn-fenetre, .app-source-fenetre) {
   border-color: var(--app-filet);
 }
 /* En fenêtre, le rayon de fenêtre du socle ; en plein écran, l’app suit les coins de l’écran. */
 html body :is(.actualites-fenetre, .cal-fenetre, .fichiers-fenetre,
-  .freebox-fenetre, .hp-fenetre, .synology-fenetre, .app-source-fenetre):not(.fenetre-plein-ecran) {
+  .freebox-fenetre, .hp-fenetre, .synology-fenetre, .airvpn-fenetre, .app-source-fenetre):not(.fenetre-plein-ecran) {
   border-radius: var(--rayon-fenetre);
 }
 
 @media (forced-colors: active) {
   :where(.maison-fenetre, .actualites-fenetre, .cal-fenetre, .fichiers-fenetre,
-    .freebox-fenetre, .hp-fenetre, .synology-fenetre, .app-source-fenetre, #reglages) :focus-visible {
+    .freebox-fenetre, .hp-fenetre, .synology-fenetre, .airvpn-fenetre, .app-source-fenetre, #reglages) :focus-visible {
     outline-color: Highlight;
   }
 }
