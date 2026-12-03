@@ -33,8 +33,13 @@ test('les panneaux de Réglages se répartissent en colonnes et gardent un en-t�
     assert.ok(entete.hauteur <= 80, `en-tête compact (${entete.hauteur} px)`);
     assert.equal(entete.pleine, true, 'l’en-tête couvre toutes les colonnes');
 
-    // Pastille « Cet appareil » sur les réglages enregistrés dans le navigateur.
-    for (const [section, libelle] of [['accessibilite', 'Zoom de l’écran'], ['multitache', 'Ouverture des apps']]) {
+    await ouvrir('accessibilite', 1180, 820);
+    assert.deepEqual(await evaluer(`(() => {
+      const titre = [...document.querySelectorAll('#reglages .ios-titre-groupe')].find((t) => t.textContent.startsWith('Zoom de l’écran'));
+      return { titre: titre?.textContent, note: titre?.closest('.ios-groupe')?.querySelector('.ios-pied')?.textContent };
+    })()`), { titre: 'Zoom de l’écran', note: 'Agrandit ou réduit tout le portail, sur cet appareil seulement.' });
+    // Les autres réglages locaux gardent leur pastille et sa raison.
+    for (const [section, libelle] of [['accessibilite', 'Clavier'], ['multitache', 'Ouverture des apps']]) {
       await ouvrir(section, 1180, 820);
       assert.equal(await evaluer(`[...document.querySelectorAll('#reglages .ios-titre-groupe')]
         .find((t) => t.textContent.startsWith(${JSON.stringify(libelle)}))?.querySelector('.ios-pastille.appareil')?.textContent`),

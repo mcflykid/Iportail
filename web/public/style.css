@@ -4112,10 +4112,9 @@ body.verre-renforce:not(.transparence-reduite):not(.contraste) .appareil-multime
 .suivi-services-liste li > span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .suivi-services-etat { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 .suivi-services-etat::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--suivi-etat); flex: none; }
-.suivi-services-etat[data-etat="ok"], .suivi-services-frise [data-etat="ok"] { --suivi-etat: #198754; }
-.suivi-services-etat[data-etat="mixte"], .suivi-services-frise [data-etat="mixte"] { --suivi-etat: #be750d; }
-.suivi-services-etat[data-etat="panne"], .suivi-services-frise [data-etat="panne"] { --suivi-etat: #d23745; }
-.suivi-services-frise [data-etat="absent"] { --suivi-etat: color-mix(in srgb, currentColor 20%, transparent); }
+.suivi-services-etat[data-etat="ok"] { --suivi-etat: #198754; }
+.suivi-services-etat[data-etat="mixte"] { --suivi-etat: #be750d; }
+.suivi-services-etat[data-etat="panne"] { --suivi-etat: #d23745; }
 dialog.suivi-services-detail {
   width: min(1020px, calc(100vw - 32px)); max-height: calc(100dvh - 36px); border: 0;
   padding: 0; border-radius: 24px; color: var(--texte); background: var(--surface-opaque);
@@ -4125,7 +4124,6 @@ dialog.suivi-services-detail {
 .suivi-services-barre h2 { margin: 0; font-size: 21px; }
 .suivi-services-panneau { display: grid; gap: 22px; padding: 12px 20px 24px; }
 .suivi-services-panneau h2 { margin: 0 0 8px; font-size: 17px; }
-.suivi-services-grille { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); align-items: start; }
 .suivi-services-fiche { background: color-mix(in srgb, currentColor 7%, transparent); border-radius: 14px; padding: 12px; }
 .suivi-services-fiche header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
 .suivi-services-fiche h3 { margin: 0; font-size: 14px; }
@@ -4133,9 +4131,6 @@ dialog.suivi-services-detail {
 .suivi-services-fiche dl { margin: 8px 0; font-size: 12px; font-variant-numeric: tabular-nums; }
 .suivi-services-fiche dl div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; }
 .suivi-services-fiche dd { margin: 0; }
-.suivi-services-legende { margin: 8px 0 4px; color: var(--texte-2); font-size: 11px; }
-.suivi-services-frise { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 2px; height: 12px; }
-.suivi-services-frise span { background: var(--suivi-etat); border-radius: 2px; }
 .suivi-services-fiche details { margin-top: 8px; font-size: 12px; }
 .suivi-services-fiche summary { cursor: pointer; }
 .suivi-services-fiche table { width: 100%; text-align: start; font-variant-numeric: tabular-nums; }
