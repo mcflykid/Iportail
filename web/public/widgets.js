@@ -615,8 +615,12 @@ const TITRES_SERVEUR = {
   cpu: 'CPU', memoire: 'RAM', reseau: 'LAN', disques: 'Disque', temperatures: 'Température', docker: 'DOCKER',
 };
 
-function titreServeur(ressource) {
-  return el('span', { classe: 'titre-serveur', texte: TITRES_SERVEUR[ressource] + ' - Serveur Nexus' });
+function libelleServeur(ressource) {
+  return TITRES_SERVEUR[ressource] + ' - Serveur Nexus';
+}
+
+function titreServeur(texte) {
+  return el('span', { classe: 'titre-serveur', texte });
 }
 
 const fenetresStats = { '24h': '24 h', '7j': '7 jours', '30j': '30 jours' };
@@ -780,9 +784,11 @@ function statsPrivees(w, it) {
   const traces = TRACES[metadonnees.suffixe]
     ?? (metadonnees.suffixe === 'freebox' ? TRACES.reseau : metadonnees.unite === '°C' ? TRACES.temperatures : ['M12 3c2 4 5 7 5 11a5 5 0 01-10 0c0-4 3-7 5-11z']);
   const icone = svg('svg', { viewBox: '0 0 24 24', class: 'ctr-icone ctr-icone-defaut stats-icone', 'aria-hidden': 'true' }, traces.map((d) => svg('path', { d })));
-  const titre = el('h3', {}, icone, TITRES_SERVEUR[metadonnees.suffixe]
-    ? titreServeur(metadonnees.suffixe)
-    : tenirSurUneLigne(el('span', { texte: w.label || metadonnees.titre })));
+  const ressourceServeur = Object.hasOwn(TITRES_SERVEUR, metadonnees.suffixe);
+  const titreTexte = ressourceServeur ? libelleServeur(metadonnees.suffixe) : w.label || metadonnees.titre;
+  const titre = el('h3', {}, icone, ressourceServeur
+    ? titreServeur(titreTexte)
+    : tenirSurUneLigne(el('span', { texte: titreTexte })));
   const etat = el('p', { classe: 'stats-etat', role: 'status', texte: 'Chargement…' });
   const graphique = el('div', { classe: 'stats-zone' });
   const temperatureGrand = grand && !enorme && metadonnees.suffixe === 'temperatures';
@@ -933,7 +939,7 @@ function tuilesCatalogue(valeurs, limite, minimumValeur) {
 
 function conteneursSante(_w, it) {
   const petit = it.w === 2, moyen = it.h === 2 && !petit, detaille = it.h >= 6;
-  const titre = el('h3', {}, iconeMono('activite'), titreServeur('docker'));
+  const titre = el('h3', {}, iconeMono('activite'), titreServeur(libelleServeur('docker')));
   const contenu = el('div', { classe: 'sante-contenu' });
   const noeud = carte('prive-carte conteneur sante-conteneurs',
     el('header', {}, titre), contenu);
