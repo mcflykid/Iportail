@@ -126,6 +126,18 @@ try {
           });
           await page.screenshot({ path: join(captures, nom + '-' + suffixe + '.png') });
         }
+        async function defilerDansLaVue(carte) {
+          for (let tentative = 0; tentative < 4; tentative++) {
+            try {
+              await carte.scrollIntoViewIfNeeded();
+              await carte.waitFor({ state: 'visible' });
+              return;
+            } catch (erreur) {
+              if (!/not attached to the DOM|not stable/i.test(erreur.message) || tentative === 3) throw erreur;
+              await page.waitForTimeout(100);
+            }
+          }
+        }
         await page.goto(publicOrigine);
         for (const chemin of ['freebox/details', 'freebox/droits', 'serveur/freebox']) {
           assert.equal(await page.evaluate(async (p) => (await fetch('/admin/api/prive/' + p)).status, chemin), 404);
@@ -144,19 +156,26 @@ try {
         assert.deepEqual(await page.evaluate(async () => Promise.all(['serveur/freebox', 'freebox/details'].map(async chemin =>
           (await fetch('/admin/api/prive/' + chemin)).status))), [200, 200]);
         for (const [variante, contenu] of [['freebox-debits', 'Fibre : signal coupé'], ['freebox-thermique', 'Températures'],
-          ['freebox-stockage', 'Manqué · C. F. · •••• 78'], ['freebox-appareils', 'Wi-Fi 6 GHz · borne 2']]) {
+          ['freebox-stockage', 'Appels récents'], ['freebox-appareils', 'Wi-Fi 6 GHz · borne 2']]) {
           const carte = page.locator('.serveur-variante[data-variante="' + variante + '"]');
+          await defilerDansLaVue(carte);
           await carte.getByText(contenu, { exact: true }).waitFor();
           if (variante === 'freebox-debits') assert.equal(await carte.locator('.viz-duo .viz-courbe').count(), 2);
           assert.doesNotMatch(await carte.textContent(), /0612345678|Contact fictif|203\.0\.113|192\.168\.99/);
           assert.equal(await carte.locator('.serveur-corps').evaluate((n) => n.scrollWidth <= n.clientWidth + 1), true);
         }
+        const stockage = page.locator('.serveur-variante[data-variante="freebox-stockage"]');
+        const ligneAppel = stockage.locator('.serveur-bloc').filter({ hasText: 'Appels récents' })
+          .locator('.serveur-mesures > div').filter({ hasText: /Manqué · C\. F\. · •••• 78/ });
+        await ligneAppel.waitFor({ state: 'visible' });
+        assert.match(await ligneAppel.locator('dd').innerText(), /Manqué · C\. F\. · •••• 78/);
+        assert.doesNotMatch(await ligneAppel.innerText(), /0612345678|Contact fictif/);
         await capturer('widgets');
         const appareils = page.locator('.serveur-variante[data-variante="freebox-appareils"]');
         const nbAppareils = simulation.hotes.length - 1;
         const enLigne = appareils.locator('.serveur-bloc').filter({ hasText: 'En ligne' }).first();
         await enLigne.getByText(String(nbAppareils), { exact: true }).waitFor();
-        await appareils.getByText('Allumé', { exact: true }).scrollIntoViewIfNeeded();
+        await appareils.getByText('Allumé', { exact: true }).waitFor({ state: 'visible' });
         assert.equal(await appareils.getByText('fr.freebox.tv', { exact: true }).count(), 1);
         assert.deepEqual(await appareils.getByText(/^Port \d$/).allTextContents(), ['Port 1', 'Port 2', 'Port 3', 'Port 4']);
         assert.deepEqual(await page.evaluate(async () => {
@@ -169,7 +188,7 @@ try {
         const fenetre = page.locator('.freebox-fenetre[open]');
         await fenetre.locator('.fbr-branche[data-segment="wifi"] .fbr-appareil').first().waitFor();
         assert.equal(await fenetre.evaluate(n => getComputedStyle(n).getPropertyValue('--fb-accent').trim()),
-          colorScheme === 'dark' ? '#ff9aa7' : '#af2436');
+          colorScheme === 'dark' ? '#ffabb1' : '#9b3d41');
         const presentation = fenetre.getByRole('group', { name: 'Présentation du réseau' });
         const carteMode = presentation.getByRole('button', { name: 'Carte', exact: true });
         const listeMode = presentation.getByRole('button', { name: 'Liste', exact: true });
@@ -239,7 +258,7 @@ try {
           await page.locator('body.session-ouverte').waitFor();
           await page.locator('#points button.point:not(.nouvelle)').nth(1).click();
           const debits = page.locator('.serveur-variante[data-variante="freebox-debits"]');
-          await debits.getByText('Débit ↓', { exact: true }).waitFor();
+          await debits.getByText('↓ Descendant', { exact: true }).waitFor();
           assert.equal(await debits.getByText('Fibre', { exact: true }).count(), 0);
           complement = true;
         }
