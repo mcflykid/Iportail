@@ -83,7 +83,8 @@ export function creerSorties(env) {
       sonarr ? calendrier(sonarr, margeAvant, margeApres, signal, true).then(episodes) : [],
       radarr ? calendrier(radarr, margeAvant, margeApres, signal).then(films) : [],
     ]);
-    if (series.status === 'rejected' || cinema.status === 'rejected') throw new Error('Calendrier indisponible');
+    if (series.status === 'rejected') throw series.reason;
+    if (cinema.status === 'rejected') throw cinema.reason;
     const elements = [...series.value, ...cinema.value]
       .filter(({ date }) => date >= debut && date <= fin)
       .sort((a, b) => a.date.localeCompare(b.date) || a.ordre.localeCompare(b.ordre) || a.titre.localeCompare(b.titre, 'fr'))

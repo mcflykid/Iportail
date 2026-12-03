@@ -57,6 +57,10 @@ Les diagnostics techniques portent une date UTC et un niveau. Le journal de séc
 | `[demarrage]` | La version, le rôle et la confirmation de mise en service. |
 | `[volume]` | En cas de refus, vérifiez le montage, les droits du compte du conteneur et qu’aucune autre instance n’utilise le même volume en écriture. |
 | `[coffre]` | Si le coffre est indisponible, vérifiez la présence de la clé d’origine et l’intégrité du volume restauré. Conservez une copie avant toute opération de récupération. |
+| `coffre_import_applique`, `coffre_conflit`, `coffre_operation_refusee` | Consultez le résultat de la vérification ou de la restauration dans Coffre et transfert. |
+| `widget_dns` | Vérifiez la résolution des noms depuis le conteneur et les réseaux Docker raccordés. |
+| `widget_reseau`, `widget_delai` | Vérifiez le port, la connectivité et le temps de réponse du service. |
+| `widget_tls_expire`, `widget_tls_refuse`, `widget_acces_refuse` | Vérifiez l’horloge, le certificat ou les droits de l’accès indiqué. |
 | `mqtt_materiel_absent`, `mqtt_materiel_invalide` | Vérifiez l’installation du matériel client dans Atelier 3D ou le montage des fichiers MQTT. |
 | `mqtt_tls_refuse` | Le matériel a été chargé, mais la négociation a échoué. Vérifiez la date de l’hôte et le lot de certificats. |
 | `mqtt_broker_refuse` | Le broker a refusé la connexion ou les abonnements. Vérifiez l’association du compte et les accès de l’Atelier. |
@@ -87,7 +91,7 @@ Récupérez le code temporaire sur l’ordinateur qui fait tourner Iportail. Sui
 
 #### Saisir le code et activer la double authentification
 
-1. Recopiez le code temporaire, choisissez un nom d’utilisateur et un mot de passe de 12 caractères ou plus.
+1. Recopiez le code temporaire, choisissez un nom d’utilisateur, puis saisissez et confirmez un mot de passe de 12 caractères ou plus.
 2. Ajoutez la clé fournie par l’assistant à votre application d’authentification, puis saisissez le code à six chiffres. Conservez les codes de secours en lieu sûr. Chaque code de secours est utilisable une fois.
 3. Retournez à l’accueil, ouvrez Réglages, choisissez la carte Visiteur et connectez-vous. Configurez les intégrations nécessaires dans Réglages. Le portail fonctionne sur une machine dépourvue de NAS, de domotique et de lecteurs multimédias.
 
@@ -109,6 +113,10 @@ Fichiers limite les envois, les copies et les modifications de texte à une écr
 2. Préparez l’installation cible avec un nouveau volume. Reprenez dans sa configuration de confiance les origines exactes des services, les paramètres réseau et les montages qui lui sont nécessaires. Créez son compte administrateur et configurez la double authentification.
 3. Dans **Réglages → Sécurité → Coffre**, choisissez l’archive et saisissez le mot de passe de l’installation cible et la phrase de l’archive. Sélectionnez **Vérifier le fichier**. Vérifiez la liste des valeurs à restaurer.
 4. Si l’aperçu indique un conflit, corrigez la configuration cible ou utilisez un volume neuf. L’import protège les valeurs déjà configurées. Pour le catalogue, un état créé automatiquement au premier démarrage peut être remplacé. Pour confirmer, ressaisissez le mot de passe et la phrase, puis sélectionnez **Restaurer le coffre**. Redémarrez Iportail et vérifiez les intégrations restaurées.
+
+Après l’import, vérifiez l’accessibilité des adresses **depuis le conteneur**. Si une adresse utilise un nom de service Docker, raccordez Iportail au réseau qui publie cet alias avec une surcharge Compose locale, ou renseignez une adresse LAN résoluble et accessible depuis le conteneur. Un accès approuvé dans le coffre autorise l’origine. La résolution du nom et la connexion restent nécessaires.
+
+Les widgets de conteneurs utilisent le [proxy Docker en lecture seule](#lecture-de-docker). Ajoutez la surcharge du proxy à la nouvelle installation, même après un import réussi. Si Synology utilise une empreinte de certificat approuvée localement, reprenez aussi `SYNOLOGY_CERT_SHA256` dans la configuration du conteneur après vérification du certificat.
 
 L’archive v1 utilise scrypt avec un sel aléatoire et AES-256-GCM. Elle transporte les entrées utilisables déjà enregistrées dans le coffre, indépendamment de la clé de l’installation d’origine. Les alias Lumières, favoris, styles et liens Fichiers repris dans le coffre sont inclus, ainsi que la disposition courante et le texte des mentions légales. Réinstallez les modules nécessaires aux placements et rendez leurs montages disponibles. Remontez les médias Fichiers à la racine configurée sur la cible afin de retrouver les liens. L’export dans Réglages exclut le compte administrateur et l’import y garde le compte de l’installation cible. L’historique, les médias et les réglages qui résident encore hors du coffre se reprennent selon le [guide du volume](sauvegarde-volume.md).
 
@@ -215,6 +223,25 @@ Si les adresses de ces services sont enregistrées dans le coffre, autoriser leu
 
 - **Imprimante**. Déduire `IMPRIMANTE_URL_ORIGINES` de l’adresse `IMPRIMANTE_URL` existante, par exemple `http://imprimante.example.test:631`. Garder le réglage `HP_DESKJET_URL` si utilisé. Le complément HP et la collecte IPP doivent viser le même hôte.
 - **Direct de la caméra Chambre**. Déduire `CAMERA_CHAMBRE_RTSP_ORIGINES` de l’adresse du flux enregistrée, par exemple `rtsp://camera.example.test:554`. Si le flux utilise RTSPS, conserver `rtsps://` et son port. Garder `CAMERA_CHAMBRE_URL` pour l’aperçu et les identifiants du direct dans le coffre.
+
+## Joindre des services sur un autre réseau Docker
+
+Si le Compose standard utilise son réseau par défaut, gardez ce réseau et ajoutez celui de vos intégrations dans une surcharge locale. Déclarez le nom du réseau existant dans `IPORTAIL_RESEAU_MEDIA`. Pour un profil qui déclare déjà un réseau de proxy, gardez aussi ce réseau dans le service.
+
+```yaml
+services:
+  portail:
+    networks:
+      default: {}
+      medias: {}
+
+networks:
+  medias:
+    external: true
+    name: ${IPORTAIL_RESEAU_MEDIA:?Renseigner le nom du réseau existant}
+```
+
+Utilisez les mêmes fichiers de composition pour vérifier la configuration et recréer le service. Le nom importé doit être un alias disponible sur le réseau choisi. [Réseaux Compose](https://docs.docker.com/reference/compose-file/networks/)
 
 ## Lecture de Docker
 

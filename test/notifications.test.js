@@ -63,7 +63,7 @@ test('alertes de connexion : seulement si activées dans Réglages > Notificatio
   const post = (c, extra = {}) => fetch(base + '/admin/api/' + c, { method: 'POST', headers: { 'content-type': 'application/json', ...extra }, body: JSON.stringify(arguments[2] ?? {}) });
   const json = (chemin, corps, extra = {}) => fetch(base + '/admin/api/' + chemin, { method: 'POST', headers: { 'content-type': 'application/json', ...extra }, body: JSON.stringify(corps) });
   try {
-    assert.equal((await json('installer', { code, utilisateur: 'proprietaire', motDePasse: 'un-mot-de-passe-de-test-solide' })).status, 200);
+    assert.equal((await json('installer', { code, utilisateur: 'proprietaire', motDePasse: 'un-mot-de-passe-de-test-solide', confirmationMotDePasse: 'un-mot-de-passe-de-test-solide' })).status, 200);
     await json('connexion', { utilisateur: 'proprietaire', motDePasse: 'faux-faux-faux-faux' });
     const ok1 = await json('connexion', { utilisateur: 'proprietaire', motDePasse: 'un-mot-de-passe-de-test-solide' });
     // Bascules désactivées : pas d’alerte de routine. Seule part l’alerte « nouvel appareil », active par défaut

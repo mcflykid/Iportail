@@ -459,7 +459,7 @@ test('les compteurs configurés ne sont collectés que par une route privée ave
   const poster = (chemin, corps) => fetch(adminUrl + chemin, {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(corps),
   });
-  assert.equal((await poster('/admin/api/installer', { code, utilisateur: 'proprietaire', motDePasse })).status, 200);
+  assert.equal((await poster('/admin/api/installer', { code, utilisateur: 'proprietaire', motDePasse, confirmationMotDePasse: motDePasse })).status, 200);
   const connexion = await poster('/admin/api/connexion', { utilisateur: 'proprietaire', motDePasse });
   assert.equal(connexion.status, 200);
   connexionReussie = true;

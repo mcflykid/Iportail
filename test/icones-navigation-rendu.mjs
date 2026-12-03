@@ -24,7 +24,7 @@ const compte = { utilisateur: 'proprietaire', motDePasse: 'mot-de-passe-fictif-2
 const post = (url, corps, headers = {}) => fetch(origine + '/admin/api/' + url, {
   method: 'POST', headers: { 'content-type': 'application/json', origin: origine, ...headers }, body: JSON.stringify(corps)
 });
-if (code) assert.equal((await post('installer', { code, ...compte })).status, 200);
+if (code) assert.equal((await post('installer', { code, ...compte, confirmationMotDePasse: compte.motDePasse })).status, 200);
 const auth = await post('connexion', compte);
 assert.equal(auth.status, 200);
 const cookie = auth.headers.get('set-cookie').split(';')[0];

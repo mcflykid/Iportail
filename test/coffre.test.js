@@ -85,7 +85,7 @@ test('route privée : écrire un accès demande une session, ne renvoie jamais l
     const post = (u, corps, h = {}) => fetch(base + u, { method: 'POST', headers: { 'content-type': 'application/json', origin: base, ...h }, body: JSON.stringify(corps) });
     assert.equal((await post('/admin/api/prive/acces/sonarr', { champs: { cle: SECRET } })).status, 401, 'sans session');
     const code = /: ([A-Z0-9]{4}-[A-Z0-9]{4})/.exec(journaux.join('\n'))?.[1];
-    assert.equal((await post('/admin/api/installer', { code, utilisateur: 'proprietaire', motDePasse: MDP })).status, 200);
+    assert.equal((await post('/admin/api/installer', { code, utilisateur: 'proprietaire', motDePasse: MDP, confirmationMotDePasse: MDP })).status, 200);
     const c = await post('/admin/api/connexion', { utilisateur: 'proprietaire', motDePasse: MDP });
     assert.equal(c.status, 200);
     const session = { cookie: c.headers.get('set-cookie').split(';')[0], 'x-csrf': (await c.json()).csrf };
@@ -121,7 +121,7 @@ test('révéler et exporter le coffre exigent une session authentifiée', async 
   });
   const motDePasse = 'le-mot-de-passe-est-fictif';
   const code = /: ([A-Z0-9]{4}-[A-Z0-9]{4})/.exec(journal.join('\n'))?.[1];
-  assert.equal((await post('installer', { code, utilisateur: 'test-coffre', motDePasse })).status, 200);
+  assert.equal((await post('installer', { code, utilisateur: 'test-coffre', motDePasse, confirmationMotDePasse: motDePasse })).status, 200);
   const etat = await fetch(base + '/admin/api/etat').then(r => r.json());
   assert.equal(etat.sansAuth, true);
   const chemin = 'prive/acces/sonarr/reveler';

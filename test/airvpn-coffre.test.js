@@ -96,7 +96,7 @@ test('Réglages AirVPN exige une vraie session, son origine et son jeton CSRF', 
   const motDePasse = 'Mot de passe fictif AirVPN';
   const utilisateur = 'essai-airvpn';
   const identifiants = { utilisateur, motDePasse };
-  assert.equal((await post('installer', { code, ...identifiants })).status, 200);
+  assert.equal((await post('installer', { code, ...identifiants, confirmationMotDePasse: identifiants.motDePasse })).status, 200);
   const route = 'prive/acces/airvpn';
   const cle = 'cle-fictive-requete-airvpn';
   const corps = { champs: { cle }, motDePasse };

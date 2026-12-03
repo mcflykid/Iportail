@@ -52,6 +52,8 @@ try {
       <script type="module" src="./recette.js"></script>`)
     .replace('</body>', `<template id="structure-accueil">${structureAccueil}</template><output id="resultat">Recette non chargée</output>
       <script>
+        // Ce banc vérifie les cartes simultanément, y compris au-delà de la zone visible.
+        window.IntersectionObserver = undefined;
         for (const evenement of ['error', 'unhandledrejection']) window.addEventListener(evenement, (e) => {
           document.querySelector('#resultat').textContent = String(e.error?.stack || e.reason?.stack || e.message);
         });
@@ -70,6 +72,7 @@ import '/admin/app/atelier.js';
 import { lancerEditeur } from '/admin/app/editeur.js';
 import { fabriquerWidget } from '/app/widgets.js';
 import { arreterMinuteurs, el } from '/app/dom.js';
+import { viderSourcesPrivees } from '/app/rafraichissement.js';
 
 const services = ${JSON.stringify(services)};
 const zone = document.querySelector('#atelier-corps');
@@ -134,8 +137,12 @@ for (const theme of ['clair', 'sombre']) {
       verifie(Boolean(bloc(n).compareDocumentPosition(serviceVisible(n)) & Node.DOCUMENT_POSITION_FOLLOWING), contexte + ' · Docker puis service');
       verifie(bloc(n).getBoundingClientRect().bottom <= serviceVisible(n).getBoundingClientRect().top + 1, contexte + ' · séparation des blocs');
     }
+    if (service === 'seerr' && h === 4) {
+      verifie(n.querySelector('.riche-ligne:not([hidden])'), contexte + ' · demandes lisibles');
+    }
     const limites = n.getBoundingClientRect();
     for (const mesure of n.querySelectorAll('.metrique > *, .riche-ligne > *, .telechargement, .riche-pages, .pages-liste')) {
+      if (mesure.closest('[hidden]')) continue;
       const r = mesure.getBoundingClientRect();
       verifie(r.width > 0 && r.height > 0 && r.bottom <= limites.bottom - 5 && r.right <= limites.right + 1,
         contexte + ' · débordement ' + mesure.textContent);
@@ -167,22 +174,22 @@ verifie(bloc(home)?.children.length === 2, 'Réseau absent omis en moyen Home As
 verifie(bloc(absences) && valeurs(absences).slice(2).join('|') === '–|–', 'Réseau non renseigné en moyen Radarr');
 verifie(absences.querySelector('.badge-etat')?.getAttribute('aria-label') === 'Arrêté', 'État Docker arrêté');
 
-// Faire expirer le cache partagé sans attendre les rafraîchissements périodiques de l’atelier.
+// Tester chaque panne à froid pour vérifier le repli de la carte concernée.
 arreterMinuteurs();
-const horloge = Date.now;
-Date.now = () => horloge() + 21_000;
+viderSourcesPrivees();
 pannes.docker = true;
 const sansDockerTemporaire = cas('sonarr', {});
 await pause(60);
 verifie(bloc(sansDockerTemporaire)?.textContent.includes('—') && Boolean(serviceVisible(sansDockerTemporaire)), 'Panne Docker isolée');
-Date.now = () => horloge() + 42_000;
+arreterMinuteurs();
+viderSourcesPrivees();
 pannes.docker = false;
 pannes.service = true;
 const sansService = cas('sonarr', {});
 await pause(60);
 verifie(bloc(sansService)?.children.length === 4 && [...sansService.querySelectorAll('.riche-mesures b')].map((n) => n.textContent).join('|') === '—|—|—|—', 'Panne du service isolée');
 arreterMinuteurs();
-Date.now = horloge;
+viderSourcesPrivees();
 
 document.body.append(document.querySelector('#structure-accueil').content.cloneNode(true));
 const lire = window.fetch;

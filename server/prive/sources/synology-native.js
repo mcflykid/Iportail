@@ -113,7 +113,7 @@ export function creerLecteurDsm(env, projection, appeler, horloge = Date.now, { 
     return { sid, sensibles: [account, passwd, sid], fin: horloge() + 10 * 60_000 };
   })().catch((e) => {
     session = null;
-    throw Object.assign(new Error('Connexion DSM indisponible'), { statutHttp: e.statutHttp });
+    throw Object.assign(new Error('Connexion DSM indisponible', { cause: e }), { statutHttp: e.statutHttp });
   }));
   return async (...parametres) => {
     const precedente = session;

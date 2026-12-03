@@ -40,7 +40,7 @@ test('la lecture Apple TV exige une session et reste hors du public (les command
   assert.ok(!Object.values(disposition.widgets).some((w) => w.config?.appareil === 'appletv'));
   const code = /: ([A-Z0-9]{4}-[A-Z0-9]{4})/.exec(journaux.join('\n'))?.[1];
   const connexion = { utilisateur: 'proprietaire', motDePasse: 'mot-de-passe-fictif-123' };
-  assert.equal((await post('/admin/api/installer', { ...connexion, code })).statut, 200);
+  assert.equal((await post('/admin/api/installer', { ...connexion, code, confirmationMotDePasse: connexion.motDePasse })).statut, 200);
   const auth = await post('/admin/api/connexion', connexion);
   assert.equal(auth.statut, 200);
   const cookie = [].concat(auth.entetes['set-cookie'])[0].split(';')[0], csrf = auth.donnees.csrf;

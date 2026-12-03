@@ -47,6 +47,7 @@ export function minimumSource(chemin) {
     return CADENCES[nom === 'classement' ? 'historique' : nom] ?? CADENCES.rapide;
   }
   const [, , , famille, nom] = segments;
+  if (famille === 'widget') return CADENCES[nom === 'classement' ? 'historique' : nom] ?? CADENCES.rapide;
   if (famille === 'serveur' && nom === 'synology' && segments[5] === 'baies') return CADENCES.rapide;
   if (famille === 'service') return cadenceService(nom);
   if (famille === 'appareil') return CADENCES.sonde;

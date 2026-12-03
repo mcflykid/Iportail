@@ -144,7 +144,7 @@ export function cacheSource(charger, signaler, {
       expiration = t + Math.max(duree, reessai, Number.isFinite(cause?.reessaiMs) ? cause.reessaiMs : 0);
       if (t >= prochainJournal) {
         prochainJournal = t + 600_000;
-        try { signaler?.(); } catch { /* Le journal ne change pas le résultat. */ }
+        try { signaler?.(cause); } catch { /* Le journal ne change pas le résultat. */ }
       }
     }).finally(() => {
       signal.removeEventListener('abort', surAnnulation);

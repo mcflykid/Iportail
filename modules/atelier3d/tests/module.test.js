@@ -664,7 +664,7 @@ test('un téléchargement en cours ne remplace pas le matériel restauré entre-
   });
   const utilisateur = 'test-mqtt-restauration', motDePasse = 'Mot de passe fictif administratif MQTT';
   const code = /: ([A-Z0-9]{4}-[A-Z0-9]{4})/.exec(journal.join('\n'))?.[1];
-  assert.equal((await post('installer', { code, utilisateur, motDePasse })).status, 200);
+  assert.equal((await post('installer', { code, utilisateur, motDePasse, confirmationMotDePasse: motDePasse })).status, 200);
   const connexion = await post('connexion', { utilisateur, motDePasse });
   assert.equal(connexion.status, 200);
   const session = { cookie: connexion.headers.get('set-cookie').split(';')[0], 'x-csrf': (await connexion.json()).csrf };

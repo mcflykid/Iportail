@@ -32,7 +32,7 @@ test('Télécommande privée, capacités projetées et cadence indépendante par
   assert.equal((await appeler(route, undefined, {}, app.publique)).statut, 404);
   const code = /: ([A-Z0-9]{4}-[A-Z0-9]{4})/.exec(journaux.join('\n'))?.[1];
   const compte = { utilisateur: 'recette', motDePasse: 'mot-de-passe-factice-135' };
-  assert.equal((await appeler('/admin/api/installer', { ...compte, code })).statut, 200);
+  assert.equal((await appeler('/admin/api/installer', { ...compte, code, confirmationMotDePasse: compte.motDePasse })).statut, 200);
   const session = await appeler('/admin/api/connexion', compte);
   const cookie = session.entetes['set-cookie'][0].split(';')[0];
   const headers = { cookie, 'x-csrf': JSON.parse(session.corps).csrf };

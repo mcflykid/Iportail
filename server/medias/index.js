@@ -1,5 +1,6 @@
 import { CADENCES } from '../../web/public/cadences-sources.js';
-import { createHash } from 'node:crypto';
+import { diagnosticPanneWidget } from '../journal-technique.js';
+import { createHash, randomBytes } from 'node:crypto';
 import { creerKavita } from './kavita.js';
 import { creerPlex } from './plex.js';
 
@@ -23,6 +24,21 @@ const AGE_MAX_LISTE = DUREE_LISTE + 10 * 60_000;
 const DUREE_IMAGE = 300_000;
 const LIMITE_IMAGES = 64;
 const LIMITE_OCTETS = 16 * 1024 * 1024;
+const ACCES_MEDIAS = ['PLEX_URL', 'PLEX_TOKEN', 'PLEX_TOKEN_FILE', 'KAVITA_URL', 'KAVITA_KEY', 'KAVITA_KEY_FILE'];
+
+export function creerLecteurMediasPrives(env, journal) {
+  let configuration, medias;
+  return () => {
+    const valeurs = ACCES_MEDIAS.map(nom => env[nom]);
+    // Un import ou une modification d'accès invalide aussi les références et les affiches de l'ancien service.
+    if (!configuration || valeurs.some((valeur, i) => valeur !== configuration[i])) {
+      configuration = valeurs;
+      const acces = Object.fromEntries(ACCES_MEDIAS.map((nom, i) => [nom, valeurs[i]]));
+      medias = creerMedias({ env: acces, journal, espaceImages: randomBytes(16).toString('hex') + ':' });
+    }
+    return medias;
+  };
+}
 
 function textePublic(valeur, secret) {
   if (typeof valeur !== 'string' && !Number.isFinite(valeur)) return '';
@@ -33,7 +49,7 @@ function erreurService() {
   return Object.assign(new Error('Service média indisponible'), { statut: 503 });
 }
 
-export function creerMedias({ env = process.env, journal = console.log } = {}) {
+export function creerMedias({ env = process.env, journal = console.log, espaceImages = '' } = {}) {
   const services = new Map([
     ['recents', { adaptateur: creerPlex(env), references: new Map() }],
     ['livres', { adaptateur: creerKavita(env), references: new Map() }],
@@ -71,19 +87,19 @@ export function creerMedias({ env = process.env, journal = console.log } = {}) {
       const cartes = elements.map(({ titre, sousTitre, chemin }) => {
         let imageId = null;
         if (chemin) {
-          imageId = createHash('sha256').update(`${adaptateur.nom}:${chemin}`).digest('hex').slice(0, 24);
+          imageId = createHash('sha256').update(`${espaceImages}${adaptateur.nom}:${chemin}`).digest('hex').slice(0, 24);
           references.set(imageId, chemin);
         }
         return { titre: textePublic(titre, secret), sousTitre: textePublic(sousTitre, secret), imageId };
       });
       service.references = references;
       service.cache = { resultat: { demo: false, elements: cartes }, mesure: Date.now(), expiration: Date.now() + DUREE_LISTE };
-    } catch {
+    } catch (cause) {
       // La liste précédente est gardée : `lister` décide selon son âge si elle peut encore être servie.
       service.cache = { ...service.cache, expiration: Date.now() + DUREE_LISTE };
       if (Date.now() >= (service.prochainJournal ?? 0)) {
         service.prochainJournal = Date.now() + CADENCES.meteo;
-        journaliser(`Liste ${adaptateur.nom} indisponible`);
+        journaliser(`[AVERTISSEMENT] [medias] ${adaptateur.nom} · ${diagnosticPanneWidget(cause)}`);
       }
     }
   }

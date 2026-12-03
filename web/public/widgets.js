@@ -222,14 +222,16 @@ function exempleMeteo(ville) {
 
 // ---------- Carrousels Plex / Kavita ----------
 const teinte = (s) => { let h = 0; for (const c of s) h = (h * 31 + c.codePointAt(0)) % 360; return h; };
-function affiche(e) {
-  if (e.imageId) return el('img', { classe: 'affiche', src: '/api/image/' + e.imageId, alt: '', loading: 'lazy', decoding: 'async' });
+function affiche(e, cheminImage = '/api/image/') {
+  if (e.imageId) return el('img', { classe: 'affiche', src: cheminImage + e.imageId, alt: '', loading: 'lazy', decoding: 'async' });
   const p = el('div', { classe: 'affiche vide', 'aria-hidden': 'true' }, el('span', { texte: [...e.titre][0] || '?' }));
   p.style.setProperty('--t', teinte(e.titre));
   return p;
 }
 function media(sorte, titre) {
   return function (w, it) {
+    const cheminListe = (it.sourcesPrivees ? '/admin/api/prive/medias/' : '/api/medias/') + sorte;
+    const cheminImage = it.sourcesPrivees ? '/admin/api/prive/medias/image/' : '/api/image/';
     const piste = el('div', { classe: 'piste', hidden: true });
     const prec = el('button', { type: 'button', classe: 'nav', 'aria-label': 'Précédent', texte: '‹' });
     const suiv = el('button', { type: 'button', classe: 'nav', 'aria-label': 'Suivant', texte: '›' });
@@ -244,7 +246,7 @@ function media(sorte, titre) {
     let elements = [], page = 0;
     function dessiner() {
       page = Math.min(page, Math.max(0, Math.ceil(elements.length / parVue) - 1));
-      piste.replaceChildren(...elements.slice(page * parVue, (page + 1) * parVue).map((e) => el('figure', {}, affiche(e),
+      piste.replaceChildren(...elements.slice(page * parVue, (page + 1) * parVue).map((e) => el('figure', {}, affiche(e, cheminImage),
         el('figcaption', {}, el('strong', { texte: e.titre, title: e.titre }),
           format === 'petit' || !e.sousTitre ? null : el('span', { texte: e.sousTitre, title: e.sousTitre })))));
       prec.hidden = suiv.hidden = elements.length <= parVue;
@@ -263,7 +265,7 @@ function media(sorte, titre) {
         dessiner();
       } catch { etat.hidden = false; etat.textContent = 'Indisponible pour le moment'; }
     }
-    surveillerSource(noeud, '/api/medias/' + sorte, maj);
+    surveillerSource(noeud, cheminListe, maj);
     return noeud;
   };
 }
@@ -307,6 +309,9 @@ function jourParis() {
   const morceaux = Object.fromEntries(dateParis.formatToParts(new Date()).map((p) => [p.type, p.value]));
   return `${morceaux.year}-${morceaux.month}-${morceaux.day}`;
 }
+const cheminWidget = (it, source) => (it.sourcesPrivees ? '/admin/api/prive/widget/' : '/api/widget/') + source;
+const cheminImageWidget = it => it.sourcesPrivees ? '/admin/api/prive/widget-image/' : '/api/image/';
+
 function sorties(w, it) {
   const liste = el('ul');
   const petit = it.w === 2, grand = it.h >= 4;
@@ -317,7 +322,7 @@ function sorties(w, it) {
   if (grand) noeud.classList.add('sorties-semaine');
   noeud.append(el('button', { type: 'button', classe: 'sorties-ouvrir', 'data-ouvrir-calendrier': '',
     'aria-label': (w.label || 'Sorties') + ' · Ouvrir Calendrier' }));
-  vivant(noeud, '/api/widget/sorties', (d) => {
+  vivant(noeud, cheminWidget(it, 'sorties'), (d) => {
     const aujourdHui = jourParis();
     const limite = new Date(aujourdHui + 'T12:00:00Z');
     limite.setUTCDate(limite.getUTCDate() + (it.h >= 6 ? 14 : 7));
@@ -385,7 +390,7 @@ function disques(w, it) {
       baies: Array.from({ length: 6 }, (_, i) => ({
         numero: i + 1, etat: 'ok', temperature: 32 + i,
       })) });
-  } else vivant(noeud, '/api/widget/disques/' + (synology ? 'synology' : 'nexus'), afficher);
+  } else vivant(noeud, cheminWidget(it, 'disques/' + (synology ? 'synology' : 'nexus')), afficher);
   return noeud;
 }
 
@@ -404,7 +409,7 @@ function classement(w, it) {
   if (it.h === 4) noeud.classList.add('classement-cinq');
   noeud.classList.add('en-chargement');
   let derniereRequete = 0, cheminActuel, arreter;
-  const cheminClassement = () => '/api/widget/classement' + (choisi === courant ? '' : '/' + choisi);
+  const cheminClassement = () => cheminWidget(it, 'classement' + (choisi === courant ? '' : '/' + choisi));
   const majBoutons = () => { prec.disabled = choisi <= 1; suiv.disabled = choisi >= courant; };
   async function charger(lire) {
     const date = moisAnneePortail();
@@ -422,7 +427,7 @@ function classement(w, it) {
       if (requete !== derniereRequete) return;
       nav.hidden = !Number.isInteger(d.numero);          // les flèches n'apparaissent que si la source sait servir un mois précis (champ `numero`)
       mois.textContent = d.mois + (d.demo ? ' · données de démonstration' : '');
-      liste.replaceChildren(...d.elements.slice(0, it.h <= 2 ? 3 : it.h === 4 ? 5 : 6).map((e) => el('li', {}, affiche({ titre: e.titre, imageId: e.imageId }),
+      liste.replaceChildren(...d.elements.slice(0, it.h <= 2 ? 3 : it.h === 4 ? 5 : 6).map((e) => el('li', {}, affiche({ titre: e.titre, imageId: e.imageId }, cheminImageWidget(it)),
         el('div', {}, el('strong', { texte: e.titre, title: e.titre }), el('span', { texte: e.detail, title: e.detail })))));
       noeud.classList.remove('hors-ligne', 'en-chargement'); sansDonnees(noeud, false);
     } catch (e) {
@@ -457,7 +462,7 @@ function historique(w, it) {
     if (petit) corps.classList.add('plex-jour');
     else corps.classList.add('plex-semaine');
     const noeud = carte('historique', el('header', {}, el('h3', {}, iconeMono('activite'), el('span', { texte: w.label }))), corps);
-    vivant(noeud, '/api/widget/historique', (d) => {
+    vivant(noeud, cheminWidget(it, 'historique'), (d) => {
       const date = jourParis();
       const jours = d.jours.filter((j) => j.date <= date).slice(-7);
       if (petit) {
@@ -511,7 +516,7 @@ function historique(w, it) {
     courant = c; remplir(c);
   });
   grille.addEventListener('pointerleave', () => { courant = null; bulle.hidden = true; bulle.remove(); });
-  vivant(noeud, '/api/widget/historique', (d) => {
+  vivant(noeud, cheminWidget(it, 'historique'), (d) => {
     // Un carré = une semaine, sur 12 mois glissants : on regroupe les 364 jours fournis en 52 semaines (décision du propriétaire, 25 novembre 2026).
     const jours = Array.isArray(d.jours) ? d.jours : [];
     const semaines = [];

@@ -33,7 +33,7 @@ import { choixNotification, decrireSourcesNotifications, entreeAuCentre } from '
 import { creerEcheances } from './supervision/echeances.js';
 import { surveillerVigilance } from './supervision/vigilance.js';
 import { creerMeteo, creerVigilance } from './meteo.js';
-import { creerMedias } from './medias/index.js';
+import { creerLecteurMediasPrives, creerMedias } from './medias/index.js';
 import { creerSources } from './sources/index.js';
 import { suspendreSources, reprendreSources, attendreSources, annulerSources } from './sources/commun.js';
 import { prechaufferWidgets } from './prechauffage-widgets.js';
@@ -267,6 +267,7 @@ export function creerApplication(opts = {}) {
   });
   const licencePolices = readFileSync(join(RACINE, 'assets', 'polices', 'LICENSE'), 'utf8');
   const medias = opts.medias || creerMedias({ env, journal });
+  const lireMediasPrives = coffre && creerLecteurMediasPrives(envSources, journal);
   // Données privées : instanciées seulement hors du rôle public (le public n'a ni clés ni accès aux services).
   const acces = coffre ? creerAcces({ coffre, env }) : null;
   if (coffre) {
@@ -282,8 +283,9 @@ export function creerApplication(opts = {}) {
     const maintenant = Date.now();
     return { instant: Math.floor(maintenant / 1000), jour: jourCivil(maintenant, lireFuseau()) };
   };
-  const sources = opts.sources || creerSources({ env: envSources, journal, lireFuseau });
-  if (!opts.sources) sources.prechauffer?.({ synology: role !== 'public' });
+  const sources = opts.sources || creerSources({ env, journal, lireFuseau });
+  const sourcesWidgetsPrives = coffre && (opts.sources || creerSources({ env: envSources, journal, lireFuseau }));
+  if (!opts.sources) (sourcesWidgetsPrives ?? sources).prechauffer({ synology: role !== 'public' });
   let activite = null;
   const privees = role === 'public' ? null : (opts.sourcesPrivees || creerSourcesPrivees({
     env, journal, coffre, dossierDonnees, releverLampes: (lampes, date) => activite?.releverTableaux({ lampes }, date),
@@ -387,7 +389,7 @@ export function creerApplication(opts = {}) {
     privees, releverActivite: (date) => activite?.relever?.(privees.lireEtatNatif, date),
     lireConteneursAttendus: () => conteneursAttendus(stockage.lire()),
     lireActiviteBilan: (date) => creerLecteurActiviteBilan(envSources)?.(date) ?? Promise.resolve(null),
-    lireLectures: () => sources.lireLecturePrivee?.(),
+    lireLectures: () => sourcesWidgetsPrives?.lireLecturePrivee?.(),
   });
   const cacheVitrine = creerCacheVitrine({ delai: CADENCES.vitrine });
   async function lireDonneesVitrine(widget) {
@@ -758,22 +760,7 @@ export function creerApplication(opts = {}) {
     }
     m = /^\/api\/widget\/([a-z]+)(?:\/([a-z0-9-]+))?$/.exec(chemin);
     if (m) {
-      const [, nom, arg] = m;
-      // La source du classement valide la borne régionale avec le même instant que la collecte.
-      const moisOk = nom === 'classement' && /^(?:[1-9]|1[0-2])$/.test(arg || '');
-      const ok = nom === 'disques' ? DISQUES.has(arg) : WIDGETS_SOURCES.has(nom) && (arg === undefined || moisOk);
-      if (!ok) return repondreErreur(res, 404);
-      try { return repondreJson(res, 200, await sources.lire(nom, arg), { 'Cache-Control': 'private, max-age=15' }); }
-      catch (e) {
-        if (e.statut === 404) return repondreErreur(res, 404);
-        // Premier chargement encore en cours (#529) : le navigateur revient dans 15 s au lieu d'attendre son long cycle.
-        if (e.preparation) {
-          return repondreJson(res, 503, { erreur: 'Indisponible' },
-            { 'Cache-Control': 'no-store', 'Retry-After': '15', 'X-Source-Preparation': '1' });
-        }
-        signalerPanneWidget('[sources] ' + nom + ' : indisponible');
-        return repondreErreur(res, 503);
-      }
+      return servirSourceWidget(res, m, sources, 'private, max-age=15');
     }
     m = /^\/api\/image\/([a-f0-9]{24})$/.exec(chemin);
     if (m) {
@@ -786,6 +773,25 @@ export function creerApplication(opts = {}) {
       } catch { signalerPanneWidget('[medias] image : indisponible'); return repondreErreur(res, 404); }
     }
     return null;
+  }
+
+  async function servirSourceWidget(res, route, lecteur, cache) {
+    const [, nom, arg] = route;
+    // La source du classement valide la borne régionale avec le même instant que la collecte.
+    const moisOk = nom === 'classement' && /^(?:[1-9]|1[0-2])$/.test(arg || '');
+    const ok = nom === 'disques' ? DISQUES.has(arg) : WIDGETS_SOURCES.has(nom) && (arg === undefined || moisOk);
+    if (!ok) return repondreErreur(res, 404);
+    try { return repondreJson(res, 200, await lecteur.lire(nom, arg), { 'Cache-Control': cache }); }
+    catch (e) {
+      if (e.statut === 404) return repondreErreur(res, 404);
+      // Premier chargement encore en cours (#529) : le navigateur revient dans 15 s au lieu d'attendre son long cycle.
+      if (e.preparation) {
+        return repondreJson(res, 503, { erreur: 'Indisponible' },
+          { 'Cache-Control': 'no-store', 'Retry-After': '15', 'X-Source-Preparation': '1' });
+      }
+      signalerPanneWidget('[sources] ' + nom + ' : indisponible');
+      return repondreErreur(res, 503);
+    }
   }
 
   // ---------- Administration ----------
@@ -915,11 +921,46 @@ export function creerApplication(opts = {}) {
       if (!s) return repondreErreur(res, 401);
       return repondreJson(res, 200, { modules: modulesAccessibles(sessionReelle) }, { 'Cache-Control': 'no-store' });
     }
+    const widgetPrive = /^\/admin\/api\/prive\/widget\/([a-z]+)(?:\/([a-z0-9-]+))?$/.exec(chemin);
+    const imageWidgetPrive = /^\/admin\/api\/prive\/widget-image\/([a-f0-9]{24})$/.exec(chemin);
+    if (widgetPrive || imageWidgetPrive) {
+      if (!sessionReelle) return repondreErreur(res, 401);
+      if (ecriture) return repondreErreur(res, 405);
+      if (widgetPrive) return servirSourceWidget(res, widgetPrive, sourcesWidgetsPrives, 'private, no-store');
+      try {
+        const image = await sourcesWidgetsPrives.image(imageWidgetPrive[1]);
+        if (!image) return repondreErreur(res, 404);
+        enTetesSecurite(res, { cache: 'private, no-store' });
+        res.writeHead(200, { 'Content-Type': image.type, 'Content-Length': image.octets.length });
+        return res.end(req.method === 'HEAD' ? undefined : image.octets);
+      } catch { return repondreErreur(res, 404); }
+    }
+    const listeMedia = /^\/admin\/api\/prive\/medias\/(recents|livres)$/.exec(chemin);
+    const imageMedia = /^\/admin\/api\/prive\/medias\/image\/([a-f0-9]{24})$/.exec(chemin);
+    if (listeMedia || imageMedia) {
+      if (!sessionReelle) return repondreErreur(res, 401);
+      if (ecriture) return repondreErreur(res, 405);
+      try {
+        const lecteur = lireMediasPrives();
+        if (listeMedia) return repondreJson(res, 200, await lecteur.lister(listeMedia[1]), { 'Cache-Control': 'private, no-store' });
+        const image = await lecteur.image(imageMedia[1]);
+        if (!image) return repondreErreur(res, 404);
+        enTetesSecurite(res, { cache: 'private, no-store' });
+        res.writeHead(200, { 'Content-Type': image.type, 'Content-Length': image.octets.length });
+        return res.end(req.method === 'HEAD' ? undefined : image.octets);
+      } catch {
+        signalerPanneWidget(listeMedia ? '[medias] ' + listeMedia[1] + ' : indisponible' : '[medias] image : indisponible');
+        return repondreErreur(res, listeMedia ? 503 : 404);
+      }
+    }
     if (chemin === '/admin/api/installer' && req.method === 'POST') {
       if (production && !req.headers.origin) return repondreErreur(res, 403);
       if (!limiteurConnexion.verifier('i:' + ip).ok) return repondreErreur(res, 429);
       const c = await lireJson(req, 4096);
-      const r = await surCalcul(res, () => auth.installer(c?.code, c?.motDePasse, c?.utilisateur));
+      if (typeof c?.motDePasse !== 'string' || c.motDePasse !== c.confirmationMotDePasse) {
+        return repondreJson(res, 400, { erreur: 'Les mots de passe ne correspondent pas' }, { 'Cache-Control': 'no-store' });
+      }
+      const r = await surCalcul(res, () => auth.installer(c.code, c.motDePasse, c.utilisateur));
       if (!r || res.writableEnded) return;
       if (!r.ok) { limiteurConnexion.echec('i:' + ip); return repondreJson(res, 400, { erreur: r.erreur }); }
       return repondreJson(res, 200, { ok: true, totp: r.totp });
@@ -1255,9 +1296,13 @@ export function creerApplication(opts = {}) {
     }
     // Lecture Plex complète (avec utilisateur et appareil) : session obligatoire ; la route publique, elle, ne les renvoie jamais.
     if (chemin === '/admin/api/prive/lecture' && req.method === 'GET') {
-      if (typeof sources.lireLecturePrivee !== 'function') return repondreErreur(res, 404);
-      try { return repondreJson(res, 200, await sources.lireLecturePrivee(), { 'Cache-Control': 'no-store' }); }
-      catch { return repondreErreur(res, 503); }
+      if (!s) return repondreErreur(res, 401);
+      const cache = { 'Cache-Control': 'no-store' };
+      try {
+        if (!sessionReelle) return repondreJson(res, 200, await sources.lire('lecture'), cache);
+        if (typeof sourcesWidgetsPrives?.lireLecturePrivee !== 'function') return repondreErreur(res, 404);
+        return repondreJson(res, 200, await sourcesWidgetsPrives.lireLecturePrivee(), cache);
+      } catch { return repondreErreur(res, 503); }
     }
     // Les états de lecture et les réglages restent derrière la session et le contrôle CSRF commun.
     const sousRouteActualites = chemin.startsWith('/admin/api/prive/actualites/') && chemin.slice('/admin/api/prive/actualites/'.length);
@@ -1641,6 +1686,7 @@ export function creerApplication(opts = {}) {
       const entetes = { 'Cache-Control': 'no-store' };
       if (requeteCoffreEnCours) return repondreErreur(res, 429);
       requeteCoffreEnCours = true;
+      const diagnostic = opts.diagnosticDemarrage ?? creerJournalDemarrage(env, journal);
       try {
         const c = await lireJson(req, actionCoffre === 'exporter' ? 4096 : portabiliteCoffre.LIMITE_REQUETE_COFFRE);
         const ok = await surCalcul(res, () => auth.verifierMotDePasse(c?.motDePasse));
@@ -1652,18 +1698,23 @@ export function creerApplication(opts = {}) {
         try {
           if (actionCoffre === 'exporter') {
             const resultat = await coffrePortable.exporter(c.phrase);
-            journal('[admin] coffre exporté (' + resultat.nombre + ' valeurs).');
+            diagnostic.detail('coffre', 'coffre_export_termine · Export préparé.');
             return repondreJson(res, 200, resultat, entetes);
           }
           const secret = sessionReelle.jeton;
           if (actionCoffre === 'apercu') {
-            return repondreJson(res, 200, await coffrePortable.apercu(c.archive, c.phrase, secret), entetes);
+            diagnostic.detail('coffre', 'coffre_verification · Vérification de l’archive.');
+            const plan = await coffrePortable.apercu(c.archive, c.phrase, secret);
+            if (plan.conflits?.length) signalerPanneWidget('[AVERTISSEMENT] [coffre] coffre_conflit · Consultez les conflits dans Réglages.');
+            return repondreJson(res, 200, plan, entetes);
           }
+          diagnostic.detail('coffre', 'coffre_application · Application de la restauration.');
           const { ajouts, identiques } = await coffrePortable.importer(c.archive, c.phrase, c.empreinte, secret,
             () => sessionDeverrouillee(req), c.originesApprouvees);
-          journal('[admin] coffre importé (' + ajouts.length + ' ajouts).');
+          diagnostic.info('coffre', 'coffre_import_applique · Restauration terminée.');
           return repondreJson(res, 200, { ajouts: ajouts.length, identiques: identiques.length }, entetes);
         } catch (e) {
+          signalerPanneWidget('[AVERTISSEMENT] [coffre] coffre_operation_refusee · Consultez le résultat dans Réglages.');
           return repondreJson(res, e.statutCoffre || 503, { erreur: e.statutCoffre ? e.message : 'Opération du coffre impossible.' }, entetes);
         }
       } finally { requeteCoffreEnCours = false; }
@@ -1988,7 +2039,7 @@ export function creerApplication(opts = {}) {
       const disposition = stockage.lire();
       void prechaufferWidgets({
         publique: dispositionPublique(disposition), privee: admin ? disposition : null, privees, signal,
-        sources: { cacheWidget: (nom, arg) => role === 'public' && arg === 'synology' ? null : sources.cacheWidget?.(nom, arg) },
+        sources: { cacheWidget: (nom, arg) => role === 'public' && arg === 'synology' ? null : (sourcesWidgetsPrives ?? sources).cacheWidget?.(nom, arg) },
       }).catch(() => journal('[widgets] Préchauffage interrompu.'));
     }).unref());
     ecoute.once('close', () => controlePrechauffage.abort());

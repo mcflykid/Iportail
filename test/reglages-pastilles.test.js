@@ -48,14 +48,18 @@ test('les pastilles disent leur raison une seule fois, sans infobulle native', {
   }
 });
 
-test('les sous-pages Mot de passe et Coffre suivent la mise en colonnes', { skip: !chromium }, async () => {
+test('Mot de passe garde ses colonnes et Coffre occupe le panneau en paysage', { skip: !chromium }, async () => {
   const temoin = await temoinReglages();
   const { evaluer, ouvrir } = temoin;
   try {
-    for (const section of ['motdepasse', 'coffre']) {
-      await ouvrir(section, 1180, 820);
-      assert.ok(await evaluer(`!!document.querySelector('#reglages .ios-detail-contenu.colonnes > .ios-colonnes > .ios-groupe')`), `${section} en colonnes`);
-    }
+    await ouvrir('motdepasse', 1180, 820);
+    assert.ok(await evaluer(`!!document.querySelector('#reglages .ios-detail-contenu.colonnes > .ios-colonnes > .ios-groupe')`));
+    await ouvrir('coffre', 1440, 900);
+    const coffre = await evaluer(`(() => {
+      const panneau = document.querySelector('#reglages .ios-detail-contenu.ios-coffre');
+      return { max: getComputedStyle(panneau).maxWidth, colonnes: panneau.classList.contains('colonnes') };
+    })()`);
+    assert.deepEqual(coffre, { max: 'none', colonnes: false });
   } finally {
     await temoin.fermer();
   }
