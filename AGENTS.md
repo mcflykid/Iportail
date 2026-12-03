@@ -16,6 +16,7 @@ Pour chaque défaut, retrouver ou ouvrir l’issue, reproduire sur données fict
 | Bug visible, test Playwright ou recette | [Tests navigateur](.agents/skills/iportail-tests-navigateur/SKILL.md) |
 | Échec Actions, commit ou PR | [CI et Git](.agents/skills/iportail-ci-git/SKILL.md) |
 | App, widget, écran ou interaction | [Interface](.agents/skills/iportail-interface/SKILL.md) |
+| Comparaison UX pour une mesure, une session ou une opération longue | [Inspiration open source](.agents/skills/inspiration-portail/SKILL.md) |
 | API, documentation externe ou données d’essai | [Sources techniques](.agents/skills/iportail-sources-techniques/SKILL.md) |
 | Volume, ancien format ou restauration | [Migrations](.agents/skills/iportail-migrations/SKILL.md) |
 | Release, installation ou retour arrière | [Déploiement](.agents/skills/iportail-deploiement/SKILL.md) |
