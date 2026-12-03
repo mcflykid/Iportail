@@ -2992,12 +2992,22 @@ body:is(.transparence-reduite, .contraste) .actualites-verre { background: var(-
 .sorties-ouvrir { position: absolute; inset: 0; border: 0; border-radius: inherit; background: transparent; }
 .sorties-ouvrir:focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }
 .edition .sorties-ouvrir { display: none; }
-body .tuile.cal-icone {
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
-  container-type: inline-size; gap: 0; background: #fff; color: #231d25; line-height: 1;
+/* Le lanceur daté a son propre fond. Le pictogramme sert aux surfaces statiques. */
+body .tuile.cal-icone { display: grid; place-items: center; container-type: inline-size; padding: 0; border-width: 0; }
+.cal-date {
+  display: grid; place-content: center; justify-items: center; gap: 2cqi;
+  width: 100%; height: 100%; border-radius: inherit;
+  background: #991b3a linear-gradient(#a92547, #881632);
+  color: #fff; line-height: 1; white-space: nowrap;
 }
-.cal-icone small { color: #ff3b30; font-size: 19cqi; font-weight: 600; line-height: 1; }
-.cal-icone b { font-size: 88cqi; font-weight: 300; line-height: .82; letter-spacing: -.05em; font-variant-numeric: tabular-nums; }
+.cal-date small { font-size: 16cqi; font-weight: 650; letter-spacing: .03em; text-transform: uppercase; }
+.cal-date b { font-size: 40cqi; font-weight: 500; font-variant-numeric: tabular-nums; }
+body.sombre:not([data-icones="clair"]) .cal-date,
+body[data-icones="sombre"] .cal-date { background: #241018 linear-gradient(#3b1822, #1c0c11); }
+:is(body[data-icones="transparent"], body[data-icones="teinte"]) :is(#pages, #dock) .cal-date {
+  width: 78%; height: 78%; border-radius: 18%;
+}
+body[data-icones="teinte"] :is(#pages, #dock) .cal-date { filter: grayscale(1); }
 
 .cal-fenetre {
   --cal-fond: #fcfafb; --cal-lateral: #f3edf1; --cal-texte: #291e29;
@@ -4630,12 +4640,6 @@ body.reduire-animations .menu-contextuel { animation: none; }
   /* Plus d'ombre de défilement au-dessus des pastilles (retirée le 26/11/2026, « cette séparation fait moche ») : iOS n'en a pas. */
 }
 
-/* Icône Calendrier façon iOS : jour de la semaine en petites capitales rouges, grand chiffre fin ; version sombre sur fond anthracite. */
-.cal-icone small { color: #ff3b30; font-size: 16cqi; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; }
-.cal-icone b { font-size: 88cqi; font-weight: 200; }
-body.sombre:not([data-icones="clair"]) .tuile.cal-icone, body[data-icones="sombre"] .tuile.cal-icone { background: #1c1c1e; color: #fff; }
-body.sombre:not([data-icones="clair"]) .cal-icone small, body[data-icones="sombre"] .cal-icone small { color: #ff453a; }
-
 /* ===== Écarts iPadOS du 25 novembre 2026 ===== */
 
 /* Écran verrouillé (Centre de notifications) : date courte, grosse horloge en verre dégradé, cartes empilées en bas, trait d’accueil. */
@@ -4966,16 +4970,6 @@ body.grandes-icones #ecran:not([data-cols='4']) #pages .page > .app > .tuile { w
 }
 .carte-riche.avec-mesures-conteneur:not(.haut) .riche-seerr > .riche-mesures { flex: 1; }
 
-/* Icône Calendrier (refaite le 25 novembre 2026 à la demande du propriétaire) : jour de la semaine en rouge près du haut, grand chiffre fin
-   au centre (environ 60 % de la hauteur, comme l'icône d'iOS) ; plus de cadre autour, le chiffre ne touche plus les bords. */
-body .tuile.cal-icone { gap: 0; padding: 0; border-width: 0; box-shadow: inset 0 0 0 .5px rgb(0 0 0 / .1); }   /* pas de cqi sur le conteneur lui-même : il se mesurerait sur son parent */
-body .cal-icone small { font-size: 15cqi; font-weight: 600; letter-spacing: .08em; margin-top: 5cqi; margin-bottom: 1cqi; }
-body .cal-icone b { font-size: 58cqi; font-weight: 300; line-height: 1; letter-spacing: -.03em; }
-body .tuile.cal-icone.tuile-generee { position: relative; color: #fff; }
-body .cal-icone.tuile-generee > img.image-systeme { position: absolute; inset: 0; margin: auto; }
-body .cal-icone.tuile-generee > :is(small, b) { position: relative; z-index: 1; }
-body .cal-icone.tuile-generee > small { color: #fff; }
-
 /* Boutons du coin haut-droit plus petits (signalé le 25 novembre 2026 : ils mordaient sur le widget du haut). 30 px au lieu de 44 px,
    alignés sur les boutons de la barre d'édition (haut à 12 px), espacés de 8 px : de droite à gauche cadenas, recherche,
    centre de contrôle (la cloche est retirée le 25 novembre 2026). Une zone tactile de 44 px est conservée autour de chacun. */
@@ -5225,7 +5219,7 @@ body.sombre .carte.widget-enedis, body[data-icones="sombre"] :where(#pages) .car
 /* Icônes d'apps et dossiers : la courbe continue d'Apple (« squircle »), comme les widgets (ligne « corner-shape » plus haut).
    Seulement si le navigateur la connaît ; sinon l'arrondi actuel reste (26/11/2026, demande du propriétaire). */
 @supports (corner-shape: superellipse(2)) {
-  .tuile, .tuile > img.image-systeme, .dossier-accueil .tuile { corner-shape: superellipse(2.4); }
+  .tuile, .tuile > img.image-systeme, .cal-date, .dossier-accueil .tuile { corner-shape: superellipse(2.4); }
 }
 /* Courbe continue d'Apple étendue aux surfaces : fenêtres, feuilles, panneaux, tuiles, menus, dock, groupes de réglages
    (26/11/2026). Les ronds et les capsules gardent leur forme exacte : on ne vise que des surfaces à coins arrondis. */

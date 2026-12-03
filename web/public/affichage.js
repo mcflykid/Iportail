@@ -264,11 +264,11 @@ export function iconeSysteme(id, { dansDock = false, action } = {}) {
     const jour = new Date();
     const options = { timeZone: fuseauReglages() }, locale = localeReglages();
     const semaine = jour.toLocaleDateString(locale, { ...options, weekday: 'short' });
-    const tuile = tuileSysteme(id, '', [
+    const date = el('span', { classe: 'cal-date' },
       el('small', { texte: semaine.replace(/^./, (lettre) => lettre.toLocaleUpperCase(locale)) }),
       el('b', { texte: jour.toLocaleDateString(locale, { ...options, day: 'numeric' }) }),
-    ]);
-    tuile.classList.add('cal-icone');
+    );
+    const tuile = el('span', { classe: 'tuile cal-icone', 'aria-hidden': 'true' }, date);
     return el('button', attributs, tuile, dansDock ? null : el('span', { classe: 'etiquette', texte: libelle }));
   }
   const dessin = id === 'reglages' ? rouePrincipale() : svg('svg', { viewBox: '0 0 24 24', class: 'ico-systeme', 'aria-hidden': 'true' }, d.chemins.map((c) => svg('path', { d: c })));
