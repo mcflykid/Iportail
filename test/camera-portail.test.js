@@ -8,15 +8,16 @@ import { once } from 'node:events';
 import { spawn } from 'node:child_process';
 import { creerApplication } from './serveur-fixture.mjs';
 import { creerCoffre } from '../server/prive/coffre.js';
-import { creerProcessusGo2rtc } from '../server/prive/sources/go2rtc-embarque.js';
+import { creerPortabiliteCoffre } from '../server/prive/coffre-portable.js';
+import { creerGo2rtcPortail, creerProcessusGo2rtc } from '../server/prive/sources/go2rtc-embarque.js';
 
 const CAMERA = '/admin/api/prive/camera';
 const RTSP = 'rtsp://identifiant-fictif:mot-fictif@camera.invalid/flux';
 
-async function requete(serveur, chemin, { cookie, csrf, corps, prefixe = CAMERA } = {}) {
+async function requete(serveur, chemin, { cookie, csrf, corps, origin, prefixe = CAMERA } = {}) {
   const req = Readable.from(corps === undefined ? [] : [Buffer.from(JSON.stringify(corps))]);
   Object.assign(req, { url: prefixe + chemin, method: corps === undefined ? 'GET' : 'POST',
-    headers: { host: 'localhost', cookie, 'x-csrf': csrf, 'content-type': 'application/json' },
+    headers: { host: 'localhost', cookie, origin, 'x-csrf': csrf, 'content-type': 'application/json' },
     socket: { remoteAddress: '127.0.0.1' } });
   const morceaux = [];
   const res = new Writable({ write(bloc, _, fin) { morceaux.push(bloc); fin(); } });
@@ -168,6 +169,54 @@ test('la route admin peut modifier sur la même origine et supprimer le flux d�
   assert.equal((await modifier('')).statut, 200);
   assert.equal(chargerCoffre().lire(variable), undefined);
   assert.ok(!(await lireListe()).includes('garage'));
+});
+
+test('la restauration d’un coffre met immédiatement en service les caméras importées', async t => {
+  const dossier = await dossierTemporaire(t);
+  const phrase = 'Phrase fictive pour déplacer les caméras';
+  const motDePasse = 'Mot de passe fictif administratif';
+  const source = creerCoffre({ dossier: join(dossier, 'source'), env: {} });
+  source.ecrireLot([['CAMERA_CHAMBRE_RTSP', RTSP], ['CAMERA_GARAGE_RTSP', RTSP + '-garage']]);
+  const { archive } = await creerPortabiliteCoffre(source, {}).exporter(phrase);
+
+  const evenements = [];
+  let code;
+  const app = creerApplication({ dossierDonnees: join(dossier, 'cible'), sources: {},
+    env: { ROLE: 'unique', EXIGER_2FA: '0', GO2RTC_EMBARQUE: '1' },
+    journal(message) { code ??= message.match(/Code d'installation .* : ([A-Z0-9-]+)$/)?.[1]; },
+    creerGo2rtc(options) {
+      const admissibles = creerGo2rtcPortail(options)?.cameras ?? [];
+      return fauxGo2rtc(evenements)({ ...options, cameras: admissibles });
+    },
+  });
+  t.after(() => app.arreterCamera());
+  assert.ok((await app.auth.installer(code, motDePasse, 'admin-fictif')).ok);
+  app.admin.emit('listening');
+  const connexion = session(app);
+  assert.equal((await requete(app.admin, '/chambre', connexion)).statut, 404);
+  assert.deepEqual(evenements, []);
+
+  const coffre = (chemin, corps) => requete(app.admin, chemin, { ...connexion, corps,
+    origin: 'http://localhost', prefixe: '/admin/api/prive/coffre/' });
+  const apercu = await coffre('apercu', { archive, phrase, motDePasse });
+  assert.equal(apercu.statut, 200);
+  const { empreinte, originesAApprouver } = JSON.parse(apercu.texte);
+  assert.equal(originesAApprouver.length, 2);
+  assert.equal((await coffre('importer', { archive, phrase, motDePasse, empreinte, originesApprouvees: true })).statut, 200);
+
+  const chambre = await requete(app.admin, '/chambre', connexion);
+  assert.equal(chambre.statut, 200);
+  assert.equal(chambre.entetes['Content-Type'], 'image/jpeg');
+  assert.equal(chambre.texte, 'image embarquée');
+  assert.equal((await requete(app.admin, '/chambre')).statut, 401);
+  assert.deepEqual(JSON.parse((await requete(app.admin, '/liste', connexion)).texte), { cameras: ['chambre', 'garage'] });
+  assert.equal((await requete(app.admin, '/garage', connexion)).texte, 'image embarquée');
+
+  const secondApercu = await coffre('apercu', { archive, phrase, motDePasse });
+  assert.equal(secondApercu.statut, 200);
+  const identique = JSON.parse(secondApercu.texte);
+  assert.equal((await coffre('importer', { archive, phrase, motDePasse, empreinte: identique.empreinte })).statut, 200);
+  assert.deepEqual(evenements, ['démarré']);
 });
 
 test('sans flux embarqué, aucun repli externe, et le rôle public ignore la configuration', async (t) => {

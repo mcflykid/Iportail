@@ -25,7 +25,7 @@ export function creerCamerasPortail({ env, envImages = env, coffre, cameras, emb
   creerGo2rtc = creerGo2rtcPortail, appelerHttp, dureeFluxCamera }) {
   const lireRtsp = (nom) => coffre.lire(cleRtsp(nom)) ?? env[cleRtsp(nom)];
   const utiliserAncienRelais = embarquer && env.GO2RTC_EMBARQUE === '0';
-  const camerasConnues = embarquer ? [...new Set([...cameras, ...nomsCamerasDuCoffre(coffre)])].sort() : cameras;
+  const camerasConnues = new Set(embarquer ? [...cameras, ...nomsCamerasDuCoffre(coffre)] : cameras);
   const externe = utiliserAncienRelais ? creerAccesRelaisExterne(env, appelerHttp) : null;
   let courant, ferme = false;
   let operation = Promise.resolve();
@@ -51,7 +51,7 @@ export function creerCamerasPortail({ env, envImages = env, coffre, cameras, emb
       courant = preparer(null);
       if (ancien) await ancien.arreter();
       if (ferme || !embarquer || env.GO2RTC_EMBARQUE !== '1') return;
-      const processus = creerGo2rtc({ env, coffre, cameras: camerasConnues, journal });
+      const processus = creerGo2rtc({ env, coffre, cameras: [...camerasConnues].sort(), journal });
       if (!processus) return;
       courant = preparer(processus);
       await processus.demarrer();
@@ -62,6 +62,13 @@ export function creerCamerasPortail({ env, envImages = env, coffre, cameras, emb
   const indisponible = (res, erreur) => erreur(res, 503);
   return {
     demarrer: remplacer,
+    reprendreApresImport(ajouts) {
+      if (!embarquer) return;
+      const importees = nomsCamerasDuCoffre(coffre).filter(nom => ajouts.includes(cleRtsp(nom)));
+      if (!importees.length) return;
+      for (const nom of importees) camerasConnues.add(nom);
+      return remplacer();
+    },
     arreter() {
       if (!ferme) {
         ferme = true;
@@ -87,7 +94,7 @@ export function creerCamerasPortail({ env, envImages = env, coffre, cameras, emb
       return courant.hls ? courant.hls(nom, fichier, parametres, res, erreur) : indisponible(res, erreur);
     },
     async enregistrer(nom, valeur) {
-      if (!embarquer || !camerasConnues.includes(nom)) return 404;
+      if (!embarquer || !camerasConnues.has(nom)) return 404;
       if (typeof valeur !== 'string') return 400;
       let adresse;
       try { adresse = valeur.trim() ? adresseRtsp(valeur) : ''; }
@@ -96,7 +103,7 @@ export function creerCamerasPortail({ env, envImages = env, coffre, cameras, emb
       if (adresse && !origineAutorisee(env, cle, adresse, ['rtsp:', 'rtsps:'], coffre.origineImportee?.(cle))) return 400;
       const precedente = lireRtsp(nom);
       const effective = adresse || env[cle];
-      if (effective && camerasConnues.filter((id) => id !== nom && lireRtsp(id)).length >= 8) return 400;
+      if (effective && [...camerasConnues].filter((id) => id !== nom && lireRtsp(id)).length >= 8) return 400;
       coffre.ecrire(cle, adresse);
       if (precedente !== effective) await remplacer();
       return 200;

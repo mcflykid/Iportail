@@ -1715,6 +1715,7 @@ export function creerApplication(opts = {}) {
           diagnostic.detail('coffre', 'coffre_application · Application de la restauration.');
           const { ajouts, identiques } = await coffrePortable.importer(c.archive, c.phrase, c.empreinte, secret,
             () => sessionDeverrouillee(req), c.originesApprouvees);
+          await cameras.reprendreApresImport(ajouts);
           diagnostic.info('coffre', 'coffre_import_applique · Restauration terminée.');
           return repondreJson(res, 200, { ajouts: ajouts.length, identiques: identiques.length }, entetes);
         } catch (e) {
