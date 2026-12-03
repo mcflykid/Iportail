@@ -47,10 +47,22 @@ export function catalogueHistoriqueEnConflit(dossier, fichier, valeur) {
   finally { contenu?.fill(0); }
 }
 
-export function migrerCatalogueApps(dossier, ouvrirCoffre) {
+export function migrerCatalogueApps(dossier, ouvrirCoffre, { hpDeplace = false } = {}) {
   const { catalogueModules: fichier, coffre: fichierCoffre } = cheminsDonnees(dossier);
+  const encoder = hpDeplace ? contenu => {
+    const etat = analyser(contenu);
+    const migrations = etat.migrations ?? [];
+    if (migrations.includes(MIGRATION_HP)) return contenu.toString('base64');
+    const suivant = {
+      ...etat,
+      rev: (etat.rev ?? 0) + 1,
+      installes: [...new Set([...(etat.installes ?? []), 'hp'])],
+      migrations: [...migrations, MIGRATION_HP],
+    };
+    return Buffer.from(JSON.stringify(suivant)).toString('base64');
+  } : undefined;
   return reprendreFichierDansCoffre({ dossier, fichier, fichierCoffre, ouvrirCoffre,
-    nom: CLE_CATALOGUE, limite: LIMITE_CATALOGUE, valider: contenu => Boolean(analyser(contenu)) });
+    nom: CLE_CATALOGUE, limite: LIMITE_CATALOGUE, valider: contenu => Boolean(analyser(contenu)), encoder });
 }
 
 export function ecrireCatalogueCoffre(coffre, dossier, etat) {

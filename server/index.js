@@ -2080,7 +2080,9 @@ function demarrerDirectement(env, diagnostic) {
     diagnostic.phase('migration');
     const reprises = [
       { fichiers: [maisonAlias], module: './prive/sources/maison-alias.js', migrer: 'migrerAliasLumieres', nom: 'des alias Maison' },
-      { fichiers: [catalogueModules], module: './prive/catalogue-coffre.js', migrer: 'migrerCatalogueApps', nom: 'du catalogue' },
+      { fichiers: [catalogueModules], module: './prive/catalogue-coffre.js', migrer: 'migrerCatalogueApps', nom: 'du catalogue',
+        options: { hpDeplace: existsSync(join(RACINE, 'distribution', 'hp', 'manifest.json')) &&
+          !existsSync(join(RACINE, 'modules', 'hp', 'manifest.json')) } },
       { fichiers: [fichiersReglages, fichiersPartages], module: './prive/fichiers-coffre.js', migrer: 'migrerFichiersDansCoffre', nom: 'de Fichiers' },
       { fichiers: [atelierCompte], module: './prive/coffre-compte-atelier3d.js', migrer: 'migrerCompteAtelier3d', nom: 'du compte Anycubic' },
     ].filter(({ fichiers }) => fichiers.some(fichier => existsSync(fichier)));
@@ -2133,7 +2135,7 @@ function demarrerDirectement(env, diagnostic) {
         }
         for (const reprise of reprises) {
           try {
-            const repris = charger(reprise.module)[reprise.migrer](volume, ouvrir);
+            const repris = charger(reprise.module)[reprise.migrer](volume, ouvrir, reprise.options);
             diagnostic.detail('coffre', repris ? `Reprise ${reprise.nom} vérifiée.` : `Reprise ${reprise.nom} ignorée.`);
           } catch { signaler(reprise.nom); }
         }
