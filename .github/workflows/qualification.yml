@@ -39,10 +39,15 @@ jobs:
         with:
           node-version: '22'
       - uses: ./.github/actions/navigateurs
-      - name: Vérifier les widgets sur Linux
+      - name: Vérifier les widgets et les interfaces sur Linux
         env:
           IPORTAIL_EXIGER_NAVIGATEUR: '1'
-        run: node --test --test-concurrency=2 test/visualisation-etats-rendu.test.js test/widgets-enedis-rendu.test.js test/widgets-docker-reseau.test.js test/widgets-stats.test.js
+        run: >-
+          node --test --test-concurrency=2
+          test/visualisation-etats-rendu.test.js test/widgets-enedis-rendu.test.js
+          test/widgets-docker-reseau.test.js test/widgets-stats.test.js
+          modules/atelier3d/tests/resume-rendu.test.js modules/atelier3d/tests/rubriques-rendu.test.js
+          test/appstore-decouvrir-rendu.test.js test/reglages-accessibilite-apparence.test.js
       - name: Vérifier les parcours modifiés
         run: npm run recettes:version -- coffre-installation centre-notifications-rendu fiche-service-navigateur widgets-prechauffage-rendu widgets-releves-rendu widgets-services-rendu
   image:
