@@ -149,11 +149,11 @@ try {
           assert.equal(m.sidebar, 'rgba(0, 0, 0, 0)');
           assert.equal(m.sortieSidebar,false);
           assert.equal(m.compte[2],64);
-          assert.equal(m.barre,'17px');
+          assert.equal(m.barre,'15.64px');
           assert.equal(m.marge,'20px');
           // Depuis #509, les panneaux se rangent en colonnes sur toute la largeur : seul le débordement est interdit.
           assert.ok(m.débordement <= 1, JSON.stringify(m));
-          if (m.titre) assert.equal(m.titre,'17px');
+          if (m.titre) assert.equal(m.titre,'15.64px');
           if (m.sous) assert.equal(m.sous,'14px');
           if (m.valeur) assert.equal(m.valeur,'17px');
           if (m.pied) assert.equal(m.pied,'13px');
@@ -223,7 +223,7 @@ try {
     await attendre(`document.body.matches('.contraste.transparence-reduite')`);
     await rubrique('accessibilite');
     const agrandi = await mesurer();
-    assert.ok(Math.abs(parseFloat(agrandi.titre)-23.8)<.1);
+    assert.ok(Math.abs(parseFloat(agrandi.titre)-21.9)<.2);
     assert.equal(agrandi.débordement, 0);
     assert.deepEqual(await evaluer(`(() => {
       const style = getComputedStyle(document.querySelector('.ios-titre-barre'));

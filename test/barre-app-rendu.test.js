@@ -129,7 +129,7 @@ test('chaque app porte la barre d’app commune', { skip: !chromium }, async (t)
       else assert.ok(Math.abs(m.hauteur - Math.max(56, m.cibleTactile + 8)) <= 1, `${ou} : barre de 56 px (ou la cible tactile + 8) ${JSON.stringify(m)}`);
       if (!SEGMENTEES.has(id)) {
         assert.ok(m.titre?.visible, `${ou} : titre visible ${JSON.stringify(m)}`);
-        assert.equal(m.titre.taille, '17px', `${ou} : titre de 17 px`);
+        assert.equal(m.titre.taille, '15.64px', `${ou} : titre partagé compact et agrandissable`);
         assert.ok(m.titre.graisse >= 600, `${ou} : titre semi-gras`);
         // En fenêtre étroite, le début (capsule, retour nommé) peut décaler le titre ; il reste entier et sans chevauchement.
         if (!etroite) assert.ok(Math.abs(m.titre.ecart) <= 2, `${ou} : titre centré (écart ${m.titre.ecart} px)`);

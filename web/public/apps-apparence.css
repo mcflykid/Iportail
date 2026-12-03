@@ -108,7 +108,7 @@ html body .barre-app > .barre-app-debut {
 }
 html body .barre-app > :is(.barre-app-titre, .barre-app-centre) { grid-area: 1 / 2; justify-self: center; min-inline-size: 0; }
 html body .barre-app > .barre-app-titre {
-  margin: 0; padding: 0; font-family: var(--police); font-size: 17px; font-weight: 600; line-height: 1.25;
+  margin: 0; padding: 0; font-family: var(--police); font-size: var(--texte-barre-app, 16px); font-weight: 600; line-height: 1.25;
   letter-spacing: normal; text-transform: none; text-align: center; white-space: nowrap; color: inherit;
   max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis;
 }

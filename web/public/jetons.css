@@ -9,8 +9,10 @@
 
   /* Typographie : police système (SF sur iPad, Segoe UI ou équivalent ailleurs). */
   --police: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --texte-grand-titre: 2.125rem; --ligne-grand-titre: 1.206;   /* Large Title 34/41 */
-  --texte-titre: 1.375rem; --ligne-titre: 1.273;               /* Title 2 22/28 */
+  --echelle-titres: .92;                                      /* titres un cran plus compacts, sans réduire les mesures */
+  --texte-grand-titre: 2rem; --ligne-grand-titre: 1.206;     /* Large Title compact, même ratio */
+  --texte-titre: 1.25rem; --ligne-titre: 1.273;              /* Title 2 compact, même ratio */
+  --texte-barre-app: calc(17px * var(--echelle-titres) * var(--echelle-texte, 1));
   --texte-corps: 1.0625rem; --ligne-corps: 1.294;              /* Body 17/22 */
   --texte-secondaire-taille: .9375rem; --ligne-secondaire: 1.333; /* Subhead 15/20 */
   --texte-widget: .875rem; --ligne-widget: 1.286;              /* titre de widget 14/18 */
