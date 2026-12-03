@@ -1,14 +1,32 @@
-// Écran verrouillé, façon iPadOS (étape 3a, maquette validée le 1er décembre 2026) : un écran de CONFIDENTIALITÉ.
-// Déclenché à la main (tuile « Verrouiller » du Centre de contrôle, touche V) ; ouverture sans code pour l'instant
-// (« Ouvrir », Entrée ou glissement vers le haut). Il montre l'heure, la date, des widgets PUBLICS seulement (routes
-// publiques /api/meteo et /api/widget/sorties) et le NOMBRE de notifications, jamais leur contenu.
-// Un <dialog> modal et opaque : le reste de la page devient inerte, le focus reste ici, Échap ne ferme pas.
-// Limite assumée : côté navigateur seulement. La vraie protection (session verrouillée côté serveur, API privées en 423)
-// est l'étape 4. L'ouverture passe par une seule fonction (ouvrir) pour accueillir plus tard clé d'accès ou code.
+// Écran de confidentialité avec widgets publics configurables sur cet appareil.
 import { el, svg } from './dom.js';
 import { formaterHeure, fuseauReglages, jourCivil, localeReglages, temperature } from './region.js';
 
 const CLE = 'iportail-verrou';          // mémoire de l'onglet : un rechargement ne déverrouille pas
+const CLE_WIDGETS = 'iportail-verrou-widgets';
+const WIDGETS = new Map([
+  ['meteo', 'Météo'], ['calendrier', 'Calendrier'], ['horloge', 'Horloge'], ['actualites', 'Actualités'],
+]);
+const WIDGETS_PAR_DEFAUT = ['meteo', 'meteo', 'calendrier', '', ''];
+
+function normaliserWidgets(choix) {
+  if (!Array.isArray(choix)) return [...WIDGETS_PAR_DEFAUT];
+  return WIDGETS_PAR_DEFAUT.map((_, i) => WIDGETS.has(choix[i]) ? choix[i] : '');
+}
+
+export function lireWidgetsVerrou(memoire) {
+  try {
+    return normaliserWidgets(JSON.parse((memoire ?? globalThis.localStorage)?.getItem(CLE_WIDGETS) ?? 'null'));
+  } catch { return [...WIDGETS_PAR_DEFAUT]; }
+}
+
+export function memoriserWidgetsVerrou(memoire, choix) {
+  const widgets = normaliserWidgets(choix);
+  try { (memoire ?? globalThis.localStorage)?.setItem(CLE_WIDGETS, JSON.stringify(widgets)); }
+  catch { /* Le choix reste disponible jusqu'au rechargement. */ }
+  return widgets;
+}
+
 const RAFRAICHIR_HEURE = 15_000;
 const RAFRAICHIR_WIDGETS = 10 * 60_000;
 const SEUIL_GLISSE = 80;                 // glissement vers le haut (px) pour ouvrir
@@ -52,56 +70,80 @@ const DESSINS = {
   cadenas: ['M5 11h14v9H5z', 'M8 11V8a4 4 0 0 1 8 0v3'],
   meteo: ['M7 18h10a4 4 0 0 0 .5-8A5.5 5.5 0 0 0 7 9.5 4.3 4.3 0 0 0 7 18z'],
   calendrier: ['M4 6h16v14H4z', 'M4 10h16', 'M8 3v4', 'M16 3v4'],
+  horloge: ['M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z', 'M12 6v6l4 2'],
+  actualites: ['M4 4h16v16H4z', 'M8 8h8M8 12h8M8 16h5'],
   cloche: ['M10 5a2 2 0 1 1 4 0c2.4.8 4 3.1 4 6v3c0 1.3.7 2.4 2 3H4c1.3-.6 2-1.7 2-3v-3c0-2.9 1.6-5.2 4-6m-1 12v1a3 3 0 0 0 6 0v-1'],
 };
 const icone = (cle) => svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true', class: 'ev-icone' }, DESSINS[cle].map((d) => svg('path', { d })));
 
 async function lirePublic(chemin) {
   try {
-    const r = await fetch(chemin, { cache: 'no-store', credentials: 'same-origin', signal: AbortSignal.timeout(5000) });
+    const r = await fetch(chemin, { cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(5000) });
     return r.ok ? await r.json() : null;
   } catch { return null; }
 }
 
 export function installerEcranVerrouille({ lireNonLues = () => 0, avantVerrouillage = () => {}, moduleDisponible = () => true }) {
   let dialogue = null, session = false, minuteurs = [], origineFocus = null, depart = null;
+  let choix = lireWidgetsVerrou(), requete = 0;
+  const disponible = (id) => id === 'horloge' || moduleDisponible(id);
   // Toujours au premier plan : si un autre dialogue s'ouvre pendant le verrou (feuille « Depuis votre dernière visite »,
   // annonce…), l'écran verrouillé repasse au-dessus. L'autre dialogue attend dessous, inerte et caché, jusqu'à l'ouverture.
   const garde = new MutationObserver((mutations) => {
     if (!dialogue?.open) return;
     const autre = mutations.some((m) => m.target !== dialogue && m.target.localName === 'dialog' && m.target.open);
     if (!autre) return;
+    const focus = dialogue.contains(document.activeElement) ? document.activeElement : null;
     dialogue.close(); dialogue.showModal();
-    vue?.ouvrirBouton.focus();
+    (focus ?? vue?.edition?.querySelector('select') ?? vue?.ouvrirBouton)?.focus();
   });
 
   function construire() {
     const heure = el('p', { classe: 'ev-heure' });
     const date = el('span', { classe: 'ev-date' });
-    const meteoLigne = el('span', { classe: 'ev-inline', hidden: true });
+    const widgetLigne = el('span', { classe: 'ev-inline', hidden: true });
     const widgets = el('ul', { classe: 'ev-widgets', 'aria-label': 'Widgets publics' });
     const notifs = el('p', { classe: 'ev-notifs', role: 'status', hidden: true });
     const ouvrirBouton = el('button', { type: 'button', classe: 'ev-ouvrir', texte: 'Ouvrir', onclick: () => ouvrir() });
+    const centre = el('div', { classe: 'ev-centre' }, el('p', { classe: 'ev-ligne' }, date, widgetLigne), heure, widgets);
+    const personnaliser = el('button', { type: 'button', classe: 'ev-ouvrir', texte: 'Personnaliser', onclick: () => afficherEdition() });
+    const actions = el('div', { classe: 'ev-actions' }, ouvrirBouton, personnaliser);
+    const bas = el('div', { classe: 'ev-bas' },
+      el('p', { classe: 'ev-aide-toucher', texte: 'Glisser vers le haut pour ouvrir' }),
+      actions,
+      el('p', { classe: 'ev-aide-clavier', texte: 'ou appuyez sur Entrée' }),
+      el('span', { classe: 'ev-trait', 'aria-hidden': 'true' }));
     const d = el('dialog', { id: 'ecran-verrouille', 'aria-label': 'Portail verrouillé', closedby: 'none' },
       el('p', { classe: 'ev-etat' }, icone('cadenas'), 'Verrouillé'),
-      el('div', { classe: 'ev-centre' }, el('p', { classe: 'ev-ligne' }, date, meteoLigne), heure, widgets),
-      notifs,
-      el('div', { classe: 'ev-bas' },
-        el('p', { classe: 'ev-aide-toucher', texte: 'Glisser vers le haut pour ouvrir' }),
-        ouvrirBouton,
-        el('p', { classe: 'ev-aide-clavier', texte: 'ou appuyez sur Entrée' }),
-        el('span', { classe: 'ev-trait', 'aria-hidden': 'true' })));
-    // Échap ne lève pas le verrou : seule l'ouverture le fait.
-    d.addEventListener('cancel', (e) => e.preventDefault());
-    d.addEventListener('touchstart', (e) => { depart = e.touches.length === 1 ? e.touches[0].clientY : null; }, { passive: true });
+      centre, notifs, bas);
+    d.addEventListener('cancel', (e) => {
+      e.preventDefault();
+      if (vue?.edition) fermerEdition();
+    });
+    let appui = null, departX = 0;
+    const annulerAppui = () => { clearTimeout(appui); appui = null; };
+    d.addEventListener('touchstart', (e) => {
+      annulerAppui();
+      depart = !vue?.edition && e.touches.length === 1 ? e.touches[0].clientY : null;
+      if (depart !== null && centre.contains(e.target)) {
+        departX = e.touches[0].clientX;
+        appui = setTimeout(() => { depart = null; afficherEdition(); }, 550);
+      }
+    }, { passive: true });
+    d.addEventListener('touchmove', (e) => {
+      if (appui !== null && (e.touches.length !== 1 ||
+        Math.hypot(e.touches[0].clientX - departX, e.touches[0].clientY - depart) > 10)) annulerAppui();
+    }, { passive: true });
     d.addEventListener('touchend', (e) => {
-      if (depart !== null && depart - e.changedTouches[0].clientY > SEUIL_GLISSE) ouvrir();
+      annulerAppui();
+      if (depart !== null && !vue?.edition && depart - e.changedTouches[0].clientY > SEUIL_GLISSE) ouvrir();
       depart = null;
     }, { passive: true });
+    d.addEventListener('touchcancel', () => { annulerAppui(); depart = null; }, { passive: true });
     // Fond d'écran public de l'accueil (déjà affiché à tous) ; le fond privé n'est jamais repris ici.
     const fond = getComputedStyle(document.getElementById('fond') ?? document.body).backgroundImage;
     if (fond && fond !== 'none') d.style.setProperty('--ev-fond', fond);
-    return { d, heure, date, meteoLigne, widgets, notifs, ouvrirBouton };
+    return { d, heure, date, widgetLigne, widgets, notifs, ouvrirBouton, personnaliser, centre, bas, annulerAppui };
   }
 
   let vue = null;
@@ -109,6 +151,7 @@ export function installerEcranVerrouille({ lireNonLues = () => 0, avantVerrouill
     if (!vue) return;
     const n = new Date(), locale = localeReglages();
     vue.heure.textContent = formaterHeure(n);
+    for (const horloge of vue.d.querySelectorAll('.ev-widget-heure')) horloge.textContent = vue.heure.textContent;
     vue.date.textContent = n.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long', timeZone: fuseauReglages() })
       .replace(/^./, (c) => c.toLocaleUpperCase(locale));
     const total = Math.max(0, Number(lireNonLues()) || 0);
@@ -117,27 +160,82 @@ export function installerEcranVerrouille({ lireNonLues = () => 0, avantVerrouill
     vue.notifs.setAttribute('aria-label', `${total} notification${total > 1 ? 's' : ''}, contenu masqué tant que le portail est verrouillé`);
   }
 
+  function fermerEdition() {
+    vue.edition.remove();
+    vue.edition = null;
+    vue.centre.hidden = vue.bas.hidden = false;
+    vue.personnaliser.focus();
+  }
+
+  function afficherEdition() {
+    if (!vue || vue.edition) return;
+    const noms = ['Au-dessus de l’heure', 'Emplacement 1', 'Emplacement 2', 'Emplacement 3', 'Emplacement 4'];
+    const champs = noms.map((nom, i) => {
+      const options = [el('option', { value: '', texte: 'Aucun' })];
+      for (const [id, libelle] of WIDGETS) {
+        if (disponible(id) || id === choix[i]) options.push(el('option', { value: id, texte: libelle }));
+      }
+      const champ = el('select', {}, options);
+      champ.value = choix[i];
+      return { champ, ligne: el('label', {}, nom, champ) };
+    });
+    const formulaire = el('form', { classe: 'ev-edition', onsubmit: (e) => {
+      e.preventDefault();
+      choix = memoriserWidgetsVerrou(undefined, champs.map(({ champ }) => champ.value));
+      fermerEdition();
+      void majWidgets();
+    } },
+    el('fieldset', {}, el('legend', { texte: 'Widgets publics sur cet appareil' }), champs.map(({ ligne }) => ligne)),
+    el('div', { classe: 'ev-actions' },
+      el('button', { type: 'button', classe: 'ev-ouvrir', texte: 'Annuler', onclick: fermerEdition }),
+      el('button', { type: 'submit', classe: 'ev-ouvrir', texte: 'Enregistrer' })));
+    vue.edition = formulaire;
+    vue.centre.hidden = vue.bas.hidden = true;
+    vue.centre.after(formulaire);
+    champs[0].champ.focus();
+  }
+
   async function majWidgets() {
-    if (!vue) return;
-    const [meteo, sorties] = await Promise.all([
-      moduleDisponible('meteo') ? lirePublic('/api/meteo') : null,
-      moduleDisponible('calendrier') ? lirePublic('/api/widget/sorties') : null,
+    const cible = vue;
+    const numero = ++requete;
+    const utilise = (id) => choix.includes(id) && disponible(id);
+    const [meteo, sorties, actualites] = await Promise.all([
+      utilise('meteo') ? lirePublic('/api/meteo') : null,
+      utilise('calendrier') ? lirePublic('/api/widget/sorties') : null,
+      utilise('actualites') ? lirePublic('/api/actualites') : null,
     ]);
-    if (!vue) return;
+    if (!cible || vue !== cible || numero !== requete) return;
     const m = resumeMeteoVerrou(meteo), s = prochaineSortie(sorties, jourCivil(new Date()));
-    vue.meteoLigne.hidden = !m;
-    vue.meteoLigne.replaceChildren(...(m ? [icone('meteo'), m.temperature] : []));
-    const cartes = [];
-    if (m) cartes.push(el('li', { classe: 'ev-widget', 'aria-label': `Météo : ${m.temperature}, ${m.ciel.toLowerCase()}${m.minMax ? ', ' + m.minMax : ''}` },
-      el('span', { classe: 'ev-widget-titre' }, icone('meteo'), m.temperature), el('small', { texte: [m.ciel, m.minMax].filter(Boolean).join(' · ') })));
-    if (s) cartes.push(el('li', { classe: 'ev-widget', 'aria-label': `Calendrier : ${s.quand}${s.heure ? ' à ' + s.heure : ''}, ${s.titre}` },
-      el('span', { classe: 'ev-widget-titre' }, icone('calendrier'), s.heure || s.quand), el('small', { texte: (s.heure ? s.quand + ' · ' : '') + s.titre })));
-    vue.widgets.replaceChildren(...cartes);
-    vue.widgets.hidden = !cartes.length;
+    const titre = !actualites?.demo && actualites?.elements?.[0]?.titre;
+    const donnees = {
+      meteo: m && [m.temperature, [m.ciel, m.minMax].filter(Boolean).join(' · ')],
+      calendrier: s && [s.heure || s.quand, (s.heure ? s.quand + ' · ' : '') + s.titre],
+      actualites: typeof titre === 'string' && titre.trim() ? ['Actualités', titre.trim().slice(0, 120)] : null,
+      horloge: [vue.heure.textContent, fuseauReglages()],
+    };
+    function contenu(id) {
+      return [icone(id), el('span', { classe: id === 'horloge' ? 'ev-widget-heure' : null, texte: donnees[id][0] })];
+    }
+    const [ligne, ...cartes] = choix;
+    const resumeLigne = { meteo: m?.temperature, calendrier: s?.titre, horloge: vue.heure.textContent, actualites: donnees.actualites?.[1] }[ligne];
+    vue.widgetLigne.hidden = !resumeLigne;
+    vue.widgetLigne.replaceChildren(...(resumeLigne ? [
+      icone(ligne), el('span', { classe: ligne === 'horloge' ? 'ev-widget-heure' : null, texte: resumeLigne,
+        title: ligne === 'calendrier' || ligne === 'actualites' ? resumeLigne : null }),
+    ] : []));
+    vue.widgets.replaceChildren(...cartes.map((id) => {
+      if (!donnees[id]) return null;
+      return el('li', { classe: 'ev-widget' },
+        el('span', { classe: 'ev-widget-titre' }, contenu(id)),
+        el('small', { texte: donnees[id][1], title: donnees[id][1] }));
+    }).filter(Boolean));
+    vue.widgets.hidden = !vue.widgets.children.length;
   }
 
   function fermerVue() {
     garde.disconnect();
+    vue?.annulerAppui();
+    depart = null;
     for (const m of minuteurs) clearInterval(m);
     minuteurs = [];
     if (dialogue?.open) dialogue.close();

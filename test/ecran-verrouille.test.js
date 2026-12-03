@@ -1,7 +1,7 @@
 // Écran verrouillé (étape 3a) : fonctions pures. Données fictives uniquement.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { lireVerrou, memoriserVerrou, prochaineSortie, resumeMeteoVerrou } from '../web/public/ecran-verrouille.js';
+import { lireWidgetsVerrou, memoriserWidgetsVerrou, lireVerrou, memoriserVerrou, prochaineSortie, resumeMeteoVerrou } from '../web/public/ecran-verrouille.js';
 
 test('la météo publique se résume en température, ciel et minimum / maximum', () => {
   const degres = (v) => v;   // unités métriques
@@ -39,4 +39,19 @@ test('le verrou est mémorisé pour l’onglet : un rechargement ne déverrouill
   const casse = { getItem() { throw new Error('refus'); }, setItem() { throw new Error('refus'); }, removeItem() { throw new Error('refus'); } };
   assert.equal(lireVerrou(casse), false);
   assert.doesNotThrow(() => memoriserVerrou(casse, true));
+});
+
+test('les cinq emplacements restent propres au navigateur et limités aux widgets publics', () => {
+  let valeur;
+  const memoire = { getItem: () => valeur, setItem: (_, v) => { valeur = v; } };
+  const defaut = ['meteo', 'meteo', 'calendrier', '', ''];
+  assert.deepEqual(lireWidgetsVerrou(memoire), defaut);
+  valeur = '{';
+  assert.deepEqual(lireWidgetsVerrou(memoire), defaut);
+  assert.deepEqual(memoriserWidgetsVerrou(memoire, ['horloge', 'actualites', 'maison', '', 'calendrier', 'meteo']),
+    ['horloge', 'actualites', '', '', 'calendrier']);
+  assert.deepEqual(lireWidgetsVerrou(memoire), ['horloge', 'actualites', '', '', 'calendrier']);
+  memoriserWidgetsVerrou(memoire, ['', '', '', '', '']);
+  assert.deepEqual(lireWidgetsVerrou(memoire), ['', '', '', '', '']);
+  assert.deepEqual(lireWidgetsVerrou({ getItem() { throw new Error('refus'); } }), defaut);
 });
