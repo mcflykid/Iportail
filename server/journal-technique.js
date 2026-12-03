@@ -41,9 +41,12 @@ export function diagnosticPanneWidget(erreur) {
     return 'widget_dns · Vérifiez la résolution du nom et les réseaux du conteneur.';
   }
   if (code === 'CERT_HAS_EXPIRED') return 'widget_tls_expire · Vérifiez le certificat du service et l’horloge.';
+  if (code === 'ERR_TLS_CERT_ALTNAME_INVALID') {
+    return 'widget_tls_nom · Vérifiez que le nom de connexion figure dans le certificat du service.';
+  }
   if (['SELF_SIGNED_CERT_IN_CHAIN', 'DEPTH_ZERO_SELF_SIGNED_CERT', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
-    'UNABLE_TO_GET_ISSUER_CERT_LOCALLY', 'ERR_TLS_CERT_ALTNAME_INVALID'].includes(code)) {
-    return 'widget_tls_refuse · Vérifiez le nom certifié, la chaîne de confiance et le réglage TLS du service.';
+    'UNABLE_TO_GET_ISSUER_CERT_LOCALLY'].includes(code)) {
+    return 'widget_tls_chaine · Vérifiez le certificat du service et son autorité de confiance.';
   }
   if (code === 'ECONNREFUSED' || code === 'EHOSTUNREACH' || code === 'ENETUNREACH') {
     return 'widget_reseau · Vérifiez que le service écoute et que son port est accessible depuis le conteneur.';

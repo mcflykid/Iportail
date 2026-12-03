@@ -87,6 +87,22 @@ test('une panne DNS est reconnaissable dans le journal sans exposer l’adresse 
   assert.doesNotMatch(messages[0], /secret-et-adresse-fictifs|example\.test/);
 });
 
+test('les diagnostics de certificats distinguent le nom de la chaîne sans divulguer les détails', async () => {
+  const { diagnosticPanneWidget } = await import('../server/journal-technique.js');
+  const detail = 'jeton-fictif service.example.invalid';
+  const cas = [
+    ['ERR_TLS_CERT_ALTNAME_INVALID', 'widget_tls_nom'],
+    ['UNABLE_TO_VERIFY_LEAF_SIGNATURE', 'widget_tls_chaine'],
+    ['CERT_HAS_EXPIRED', 'widget_tls_expire'],
+  ];
+  for (const [code, diagnostic] of cas) {
+    const erreur = new Error(detail, { cause: Object.assign(new Error(detail), { code }) });
+    const ligne = diagnosticPanneWidget(erreur);
+    assert.equal(ligne.split(' · ')[0], diagnostic);
+    assert.ok(!ligne.includes(detail));
+  }
+});
+
 test('Plex borne les données publiques et réutilise lectures et miniatures en cache', async (t) => {
   const plex = await fauxService(t, (url, res) => {
     if (url.pathname === '/photo/:/transcode') {

@@ -97,7 +97,10 @@ Les diagnostics techniques portent une date UTC et un niveau. Le journal de séc
 | `coffre_import_applique`, `coffre_conflit`, `coffre_operation_refusee` | Consultez le résultat de la vérification ou de la restauration dans Coffre et transfert. |
 | `widget_dns` | Vérifiez la résolution des noms depuis le conteneur et les réseaux Docker raccordés. |
 | `widget_reseau`, `widget_delai` | Vérifiez le port, la connectivité et le temps de réponse du service. |
-| `widget_tls_expire`, `widget_tls_refuse`, `widget_acces_refuse` | Vérifiez l’horloge, le certificat ou les droits de l’accès indiqué. |
+| `widget_tls_nom` | Vérifiez que le nom utilisé pour la connexion figure dans le certificat. |
+| `widget_tls_chaine`, `widget_tls_expire` | Vérifiez la chaîne de confiance ou la date de validité du certificat. |
+| `widget_acces_refuse` | Vérifiez les droits de l’accès indiqué. |
+| `arret_demande`, `arret_termine`, `arret_delai`, `arret_echec` | Suivez la fermeture du portail. En cas d’échec ou de délai dépassé, regardez le dernier événement de collecte ou d’écoute. |
 | `mqtt_materiel_absent`, `mqtt_materiel_invalide` | Vérifiez l’installation du matériel client dans Atelier 3D ou le montage des fichiers MQTT. |
 | `mqtt_tls_refuse` | Le matériel a été chargé, mais la négociation a échoué. Vérifiez la date de l’hôte et le lot de certificats. |
 | `mqtt_broker_refuse` | Le broker a refusé la connexion ou les abonnements. Vérifiez l’association du compte et les accès de l’Atelier. |

@@ -1,3 +1,4 @@
+import { diagnosticPanneWidget } from '../../journal-technique.js';
 import { cheminsDonnees } from '../../chemins-donnees.js';
 import { creerEnvironnementPrive } from '../acces.js';
 import { creerActualites, DEMO_ACTUALITES } from './actualites.js';
@@ -333,18 +334,19 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
 
   const cameras = new Map(nomsCameras(env).map((nom) => [nom, creerCamera(env, appelerHttp, nom)]));
   const nexus = creerCarteNexus(env);
+  const journalSynology = (cause) => journal(`[AVERTISSEMENT] [sources] Synology · ${diagnosticPanneWidget(cause)}`);
   const fabriqueSynology = (e, appeler) => {
     const charger = creerLecteurDsm(e, lireCarteSynology, appeler, horlogeDsm);
     if (!charger) return null;
     // Ce cache appartient au lecteur DSM et disparaît quand les réglages du coffre changent.
-    const baies = cacheSource(() => charger(true), () => journal('Baies Synology indisponibles'), {
+    const baies = cacheSource(() => charger(true), journalSynology, {
       duree: CADENCES.serveur, enFond: true, ageMax: CADENCES.historique, horloge: horlogeDsm,
     });
     return (baiesSeules) => baiesSeules ? baies() : charger();
   };
   const cartesServeurs = new Map([
     ['nexus', memoriser(nexus, CADENCES.serveur, () => {}) ?? (() => demoServeur('nexus'))],
-    ['synology', memoriser(async () => await supervision(fabriqueSynology) ?? demoServeur('synology'), CADENCES.serveur, () => {})],
+    ['synology', memoriser(async () => await supervision(fabriqueSynology) ?? demoServeur('synology'), CADENCES.serveur, journalSynology)],
     ['synology/baies', async () => await supervision(fabriqueSynology, true) ?? demoServeur('synology')],
     ['freebox', memoriser(async () => {
       const fbx = obtenirFreebox();

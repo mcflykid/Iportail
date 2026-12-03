@@ -2219,9 +2219,20 @@ function demarrerDirectement(env, diagnostic) {
   const arret = async (statut = 0) => {
     if (arretEnCours) return;
     arretEnCours = true;
+    diagnostic.info('arret', 'arret_demande · Arrêt du portail en cours.');
     // Même ordre que `fermer()` ; filet de sécurité avant le SIGKILL de Docker (10 s).
-    setTimeout(() => process.exit(statut), 9_000).unref();
-    await app.fermer({ ecoutes: [app.publique, app.admin] });
+    const limite = setTimeout(() => {
+      diagnostic.avertir('arret', 'arret_delai · La fermeture n’a pas abouti dans le délai prévu.');
+      process.exit(statut || 1);
+    }, 9_000);
+    limite.unref();
+    try {
+      await app.fermer({ ecoutes: [app.publique, app.admin] });
+      diagnostic.info('arret', 'arret_termine · Les collectes et les écoutes sont fermées.');
+    } catch {
+      diagnostic.avertir('arret', 'arret_echec · La fermeture a été interrompue.');
+      statut ||= 1;
+    } finally { clearTimeout(limite); }
     process.exit(statut);
   };
   const ecouter = (serveur, port, hote, libelle) => {
