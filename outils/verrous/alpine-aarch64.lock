@@ -89,7 +89,7 @@ c84670c6c96fbb10b5d945db6b3cf05302042a006ded312b5e5f9797d85f5115 main mpg123-lib
 2e17864102278d9049c3a56f1bceed9e8cf287065617e579325123443daed8a5 main musl-1.2.6-r3.apk playstation,appletv,atelier3d,camera
 e0c546b9461bdce206a90bc720cb69aa4628b5a5b8d908c3e5084e00f28f6a9d main ncurses-terminfo-base-6.6_p20260516-r0.apk playstation,appletv,atelier3d
 911046ec22d596820cc37427b470f80bb095bf415c0debcc2774b7c0c43be9d8 main numactl-2.0.19-r0.apk camera
-dc49880d64a0871bee7ec78e316796a714d43b581e34c84d25bce06c086d1c3d main openssl-3.5.10-r0.apk atelier3d
+dc49880d64a0871bee7ec78e316796a714d43b581e34c84d25bce06c086d1c3d main openssl-3.5.10-r0.apk atelier3d,camera
 e4cb30c375a9a3c5600cf72d685732c27830d75188b590144003ff2f200b2fd1 main opus-1.6.1-r0.apk camera
 3df7fff2420d2c52c3cb1fbf18e99701324ccd52a0430987f426c1d1409c2e15 main orc-0.4.41-r0.apk camera
 03efd0b29f7f38deb10a9ccb54f56e19683eb7ac27eb1f347e6dbd2e59ea000d main pcre2-10.49-r0.apk camera

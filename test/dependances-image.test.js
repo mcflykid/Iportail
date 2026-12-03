@@ -54,7 +54,7 @@ test('la construction vérifie les empreintes des roues Python de chaque module'
 
 test('ffmpeg et ses dépendances sont verrouillés pour les deux architectures', async () => {
   const generateur = await lire('outils/regenerer-verrous-alpine.py');
-  assert.match(generateur, /'camera': \('ffmpeg',\)/);
+  assert.match(generateur, /'camera': \('ffmpeg', 'openssl'\)/);
   for (const architecture of ['x86_64', 'aarch64']) {
     const lignes = (await lire(`outils/verrous/alpine-${architecture}.lock`)).split(/\r?\n/);
     assert.ok(lignes.some(ligne => /^([0-9a-f]{64}) community ffmpeg-[^ ]+\.apk camera$/.test(ligne)), architecture);

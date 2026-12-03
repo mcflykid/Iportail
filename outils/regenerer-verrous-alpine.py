@@ -14,7 +14,7 @@ MODULES = {
     'playstation': ('python3', 'py3-pip'),
     'appletv': ('python3', 'py3-pip', 'libffi'),
     'atelier3d': ('python3', 'py3-pip', 'libffi', 'libstdc++', 'openssl'),
-    'camera': ('ffmpeg',),
+    'camera': ('ffmpeg', 'openssl'),
 }
 
 
