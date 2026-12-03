@@ -61,6 +61,11 @@ async function recette(navigateur, viewport, hasTouch, colorScheme) {
     await page.getByRole('heading', { name: /HTTPS requis/ }).waitFor();
     assert.equal(await page.locator('form').count(), 0);
     await page.keyboard.press('Tab');
+    // Sur macOS, WebKit atteint les liens avec Option-Tab si la navigation clavier complète est désactivée.
+    if (process.platform === 'darwin' && navigateur.browserType().name() === 'webkit'
+      && await page.evaluate(() => document.activeElement === document.body)) {
+      await page.keyboard.press('Alt+Tab');
+    }
     assert.equal(await page.getByRole('link', { name: 'l’assistant HTTPS local' }).evaluate(el => el === document.activeElement), true);
     await verifierLargeur(page);
     await serveur.fermer();
