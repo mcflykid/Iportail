@@ -1,3 +1,4 @@
+import { noterReleve } from './releve.js';
 import { CADENCES } from '../web/public/cadences-sources.js';
 // Météo Open-Meteo : adresse FIXE (aucune valeur venant du visiteur), cache, délai court, pas de redirection.
 const BASE = 'https://api.open-meteo.com/v1/meteofrance';
@@ -16,6 +17,14 @@ function fuseauPrevisions(valeur) {
   } catch {
     return null;
   }
+}
+
+function dateMesure(heure, decalage) {
+  if (typeof heure !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(heure)
+    || !Number.isInteger(decalage) || Math.abs(decalage) > 14 * 3600) return null;
+  const civile = Date.parse(heure + 'Z');
+  if (!Number.isFinite(civile) || new Date(civile).toISOString().slice(0, 16) !== heure) return null;
+  return civile - decalage * 1000;
 }
 
 export function creerMeteo({ lireDisposition, appeler = fetch, journal = console.log, horloge = Date.now }) {
@@ -83,9 +92,10 @@ export function creerMeteo({ lireDisposition, appeler = fetch, journal = console
     const hhmm = (v) => (typeof v === 'string' && /T\d{2}:\d{2}/.test(v) ? v.slice(11, 16) : null);
     const details = { humidite: arrondi(c.relative_humidity_2m), vent: arrondi(c.wind_speed_10m), rafales: arrondi(c.wind_gusts_10m), pression: arrondi(c.surface_pressure),
       uv: arrondi(dj?.uv_index_max?.[0]), lever: hhmm(dj?.sunrise?.[0]), coucher: hhmm(dj?.sunset?.[0]) };
-    return { ville: p.ville, fuseau: fuseauPrevisions(j.timezone),
+    const valeur = { ville: p.ville, fuseau: fuseauPrevisions(j.timezone),
       temperature: Math.round(t * 10) / 10, ressenti: arrondi(c.apparent_temperature), code, jour: c.is_day === 1,
       max: arrondi(dj?.temperature_2m_max?.[0]), min: arrondi(dj?.temperature_2m_min?.[0]), heures: prochaines.slice(0, 6), prochaines, jours, details };
+    return { valeur, mesure: dateMesure(c.time, j.utc_offset_seconds) };
   }
 
   return {
@@ -94,23 +104,30 @@ export function creerMeteo({ lireDisposition, appeler = fetch, journal = console
       if (!p) return null;
       const cle = `${p.lat},${p.lon}`;
       const t = horloge();
-      if (cache.cle === cle && t < cache.expire) return cache.valeur;
-      if (enCours) return enCours;                       // une seule requête sortante à la fois
-      enCours = chercher(p)
-        .then((v) => { const maintenant = horloge(); cache = { cle, expire: maintenant + TTL_OK_MS, valeur: v, releve: maintenant }; return v; })
-        .catch(() => {
-          if (horloge() >= prochainJournal) {
-            prochainJournal = horloge() + CADENCES.meteo;
-            journal('[meteo] Prévisions indisponibles.');
-          }
-          // Pendant une panne courte, on resert le dernier relevé ; passé AGE_MAX_MS après ce relevé, plus rien.
-          const maintenant = horloge();
-          const garde = cache.cle === cle && cache.valeur !== null && maintenant - cache.releve <= AGE_MAX_MS;
-          cache = garde ? { ...cache, expire: maintenant + TTL_OK_MS } : { cle, expire: maintenant + TTL_OK_MS, valeur: null, releve: 0 };
-          return cache.valeur;
-        })
-        .finally(() => { enCours = null; });
-      return enCours;
+      if (cache.cle !== cle || t >= cache.expire) {
+        enCours ??= chercher(p)
+          .then(({ valeur, mesure }) => {
+            const maintenant = horloge();
+            cache = { cle, expire: maintenant + TTL_OK_MS, valeur, releve: maintenant,
+              mesure: mesure !== null && mesure <= maintenant ? mesure : null };
+          })
+          .catch(() => {
+            const maintenant = horloge();
+            if (maintenant >= prochainJournal) {
+              prochainJournal = maintenant + CADENCES.meteo;
+              journal('[meteo] Prévisions indisponibles.');
+            }
+            // Une panne courte conserve la mesure initiale et signale l’échec.
+            const garde = cache.cle === cle && cache.valeur !== null && maintenant - cache.releve <= AGE_MAX_MS;
+            cache = garde ? { ...cache, expire: maintenant + TTL_OK_MS, echec: true }
+              : { cle, expire: maintenant + TTL_OK_MS, valeur: null, releve: 0 };
+          })
+          .finally(() => { enCours = null; });
+        await enCours;
+      }
+      if (cache.cle !== cle) return null;
+      noterReleve({ mesure: cache.mesure, cycle: TTL_OK_MS, echec: cache.echec }, horloge());
+      return cache.valeur;
     },
   };
 }

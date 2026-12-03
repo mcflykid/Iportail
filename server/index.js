@@ -744,7 +744,8 @@ export function creerApplication(opts = {}) {
       if (!v && !alertes?.length) return repondreErreur(res, 503);
       const resultat = vigilance ? { ...(v ?? { ville: 'Paris', temperature: null }),
         vigilance: alertes, vigilanceLieu: vigilance.lieu, vigilanceDepartement: vigilance.departement } : v;
-      return repondreJson(res, 200, resultat, { 'Cache-Control': 'private, max-age=60' });
+      // Le cache de la source conserve la mesure. L’âge HTTP est recalculé à chaque réponse.
+      return repondreJson(res, 200, resultat, { 'Cache-Control': 'private, no-store' });
     }
     if (chemin === '/api/actualites') {
       try {

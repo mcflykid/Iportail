@@ -207,7 +207,9 @@ function meteo(w, it) {
     }
   }
   if (it.apercu) void maj();
-  else surveillerSource(noeud, '/api/meteo', maj);
+  else surveillerSource(noeud, '/api/meteo', maj, {
+    lireReleve: (valeur) => valeur?.[RELEVE] ?? { etat: 'inconnu' },
+  });
   return noeud;
 }
 
