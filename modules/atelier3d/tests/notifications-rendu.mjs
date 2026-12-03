@@ -11,7 +11,7 @@ import { exigerNavigateur } from '../../../outils/navigateur.mjs';
 const { playwright: { chromium, webkit } } = await exigerNavigateur('Notifications Anycubic', { playwright: true });
 const navigateur = await (process.env.MOTEUR === 'webkit' ? webkit : chromium).launch();
 const dossierDonnees = await mkdtemp(join(tmpdir(), 'atelier3d-notifications-'));
-const app = creerApplication({ dossierDonnees, role: 'tout', env: { DEV: '1' }, journal() {} });
+const app = creerApplication({ dossierDonnees, modulesActifs: ['atelier3d'], role: 'tout', env: { DEV: '1' }, journal() {} });
 const session = app.auth.creerSession();
 const captures = process.env.ATELIER3D_CAPTURES;
 if (captures) await mkdir(captures, { recursive: true });

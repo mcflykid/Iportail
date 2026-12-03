@@ -11,7 +11,7 @@ import { exigerNavigateur } from '../../../outils/navigateur.mjs';
 const { playwright: { chromium, webkit } } = await exigerNavigateur('Notifications dans l’Historique', { playwright: true });
 const navigateur = await (process.env.MOTEUR === 'webkit' ? webkit : chromium).launch();
 const dossierDonnees = await mkdtemp(join(tmpdir(), 'atelier3d-historique-notifications-'));
-const app = creerApplication({ dossierDonnees, role: 'tout', env: { DEV: '1' }, journal() {} });
+const app = creerApplication({ dossierDonnees, modulesActifs: ['atelier3d'], role: 'tout', env: { DEV: '1' }, journal() {} });
 const session = app.auth.creerSession();
 const [premiere, seconde] = ['a'.repeat(32), 'b'.repeat(32)];
 const captures = process.env.ATELIER3D_CAPTURES;

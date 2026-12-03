@@ -12,7 +12,7 @@ const chromium = await chromiumPourTests();
 
 test('Calendrier et Maison reprennent leur vue depuis le portail et respectent la destination explicite', { skip: !chromium }, async (t) => {
   const dossier = await mkdtemp(join(tmpdir(), 'iportail-contexte-'));
-  const app = creerApplication({ dossierDonnees: dossier, env: { DEV: '1' }, role: 'tout', journal() {} });
+  const app = creerApplication({ modulesActifs: ['maison'], dossierDonnees: dossier, env: { DEV: '1' }, role: 'tout', journal() {} });
   const gerer = app.admin.listeners('request')[0];
   app.admin.removeListener('request', gerer);
   app.admin.on('request', (req, res) => {

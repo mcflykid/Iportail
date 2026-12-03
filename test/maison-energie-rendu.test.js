@@ -12,7 +12,7 @@ const chromium = await chromiumPourTests();
 
 test('Maison → Énergie garde la navigation fixe et des graphiques lisibles', { skip: !chromium }, async () => {
   const dossier = await mkdtemp(join(tmpdir(), 'maison-energie-rendu-'));
-  const app = creerApplication({ dossierDonnees: dossier, role: 'prive', env: { AUTH_DESACTIVEE: '1' }, journal() {} });
+  const app = creerApplication({ modulesActifs: ['maison'], dossierDonnees: dossier, role: 'prive', env: { AUTH_DESACTIVEE: '1' }, journal() {} });
   const gerer = app.admin.listeners('request')[0];
   app.admin.removeListener('request', gerer);
   app.admin.on('request', (req, res) => {

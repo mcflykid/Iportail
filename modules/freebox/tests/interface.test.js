@@ -11,7 +11,7 @@ const route = '/admin/api/prive/freebox/interface';
 
 test('le lien Freebox OS est une redirection privée vers la configuration serveur', async t => {
   const dossierDonnees = await mkdtemp(join(tmpdir(), 'freebox-interface-'));
-  const app = creerApplication({ env: { DEV: '1', AUTH_DESACTIVEE: '1', FREEBOX_URL: 'https://box.example.test:8443' },
+  const app = creerApplication({ modulesActifs: ['freebox'], env: { DEV: '1', AUTH_DESACTIVEE: '1', FREEBOX_URL: 'https://box.example.test:8443' },
     dossierDonnees, journal() {} });
   t.after(async () => {
     await app.supervision.arreter();

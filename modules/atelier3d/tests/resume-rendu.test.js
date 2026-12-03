@@ -33,7 +33,7 @@ const FORMATS = [['ipad-paysage', 1194, 834], ['ipad-portrait', 834, 1194], ['bu
 
 test('le résumé de l’Atelier 3D tient sur un écran en tablette et sur bureau', { skip: !chromium }, async (t) => {
   const dossier = await mkdtemp(join(tmpdir(), 'atelier3d-resume-'));
-  const app = creerApplication({ dossierDonnees: dossier, role: 'prive', env: { SUPERVISION_ACTIVE: '0' }, journal() {} });
+  const app = creerApplication({ dossierDonnees: dossier, modulesActifs: ['atelier3d'], role: 'prive', env: { SUPERVISION_ACTIVE: '0' }, journal() {} });
   let alerte = false, panne = false, maintenant = JOUR, navigateur;
   const ecritures = [];
   const [servir] = app.admin.listeners('request');

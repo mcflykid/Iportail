@@ -30,7 +30,7 @@ test('l’app PlayStation affiche profil, états distincts, vues conditionnelles
   const dossier = await mkdtemp(join(tmpdir(), 'playstation-'));
   const utilisateur = 'recette-ps', motDePasse = randomBytes(24).toString('hex');
   let code;
-  const app = creerApplication({ dossierDonnees: dossier, role: 'tout', env: { DEV: '1', EXIGER_2FA: '0' },
+  const app = creerApplication({ dossierDonnees: dossier, modulesActifs: ['playstation', 'xbox'], role: 'tout', env: { DEV: '1', EXIGER_2FA: '0' },
     journal(m) { code ??= String(m).match(/Code d'installation .* : ([A-Z0-9-]+)$/)?.[1]; } });
   assert.ok((await app.auth.installer(code, motDePasse, utilisateur)).ok);
   const gerer = app.admin.listeners('request')[0];

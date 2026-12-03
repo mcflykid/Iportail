@@ -24,7 +24,7 @@ const ACCENTS = { xbox: ['rgb(50, 100, 29)', 'rgb(171, 223, 149)'], freebox: ['r
 
 test('chaque app porte la barre d’app commune', { skip: !chromium }, async (t) => {
   const dossier = await mkdtemp(join(tmpdir(), 'barre-app-rendu-'));
-  const app = creerApplication({ dossierDonnees: dossier, role: 'prive', env: { SUPERVISION_ACTIVE: '0' }, journal() {} });
+  const app = creerApplication({ modulesActifs: APPS, dossierDonnees: dossier, role: 'prive', env: { SUPERVISION_ACTIVE: '0' }, journal() {} });
   let navigateur;
   await new Promise((ok) => app.admin.listen(0, '127.0.0.1', ok));
   t.after(async () => {

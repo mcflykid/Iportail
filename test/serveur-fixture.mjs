@@ -1,9 +1,47 @@
 // L'installation de démonstration des tests couvre plusieurs profils et pages privées.
 import { fileURLToPath } from 'node:url';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { creerApplication as demarrer } from '../server/index.js';
+import { cheminsDonnees } from '../server/chemins-donnees.js';
 export * from '../server/index.js';
 
 export function creerApplication(options = {}) {
   const fichierDefaut = fileURLToPath(new URL('./exemples/catalogue.json', import.meta.url));
-  return demarrer({ fichierDefaut, ...options });
+  const { modulesActifs, ...application } = options;
+  if (modulesActifs !== undefined) {
+    if (!Array.isArray(modulesActifs) || modulesActifs.some(id => typeof id !== 'string')) {
+      throw new TypeError('modulesActifs doit être une liste explicite d’identifiants.');
+    }
+    const dossierDonnees = application.dossierDonnees;
+    if (!dossierDonnees) throw new TypeError('modulesActifs exige un dossierDonnees de test.');
+    const racineModules = application.racineModules ?? fileURLToPath(new URL('../modules/', import.meta.url));
+    const idsExistants = [], idsOptionnels = [];
+    for (const id of readdirSync(racineModules)) {
+      try {
+        const manifeste = JSON.parse(readFileSync(join(racineModules, id, 'manifest.json'), 'utf8'));
+        if (manifeste.id === id) {
+          idsExistants.push(id);
+          if (!manifeste.indispensable) idsOptionnels.push(id);
+        }
+      } catch { /* Les dossiers sans manifeste valide ne font pas partie du catalogue. */ }
+    }
+    const chemins = cheminsDonnees(dossierDonnees);
+    const catalogue = chemins.catalogueModules;
+    const disposition = chemins.disposition;
+    const inconnus = modulesActifs.filter(id => !idsExistants.includes(id));
+    if (inconnus.length) throw new TypeError(`Modules de test inconnus : ${inconnus.join(', ')}`);
+    const dejaInitialise = [catalogue, chemins.coffre, disposition, chemins.auth, chemins.sessions,
+      chemins.modeLocal, chemins.supervision].some(existsSync);
+    if (!dejaInitialise) {
+      // Une disposition présente représente un volume déjà initialisé : l’état de test
+      // ne sera pas remplacé par le parcours réel de première installation (#645).
+      mkdirSync(dirname(disposition), { recursive: true, mode: 0o700 });
+      writeFileSync(disposition, readFileSync(fichierDefaut), { flag: 'wx', mode: 0o600 });
+      mkdirSync(dirname(catalogue), { recursive: true, mode: 0o700 });
+      writeFileSync(catalogue, JSON.stringify({ version: 1, rev: 0, installes: [],
+        desactives: idsOptionnels.filter(id => !modulesActifs.includes(id)), migrations: [] }), { flag: 'wx', mode: 0o600 });
+    }
+  }
+  return demarrer({ fichierDefaut, ...application });
 }
