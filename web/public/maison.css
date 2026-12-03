@@ -243,6 +243,7 @@ body.sombre .maison-feuille {
 .maison-feuille fieldset { margin: 0; padding: 0; border: 0; min-inline-size: 0; }
 .maison-feuille .maison-feuille-membres { margin-top: 6px; }
 .maison-feuille-membres legend { padding: 0 12px; color: var(--feuille-note); font-size: .84em; }
+.maison-feuille-piece legend { padding: 4px 12px; color: var(--feuille-note); font-size: .84em; }
 .maison-feuille-champs { display: flex; align-items: center; gap: 6px; }
 .maison-feuille input:not([type=checkbox]) {
   box-sizing: border-box; width: 12em; max-width: 53%; min-width: 0; min-height: 34px;

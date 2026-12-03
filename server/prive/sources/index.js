@@ -381,6 +381,7 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
       const enregistree = configurationAiDot(coffre);
       const envLumieres = new Proxy(env, { get(cible, cle) {
         if (cle === 'AIDOT_ADRESSES' && enregistree.adresses) return JSON.stringify(enregistree.adresses);
+        if (cle === 'AIDOT_PIECES' && enregistree.pieces) return JSON.stringify(enregistree.pieces);
         if (cle === 'MAISON_GROUPES' && enregistree.groupes) return JSON.stringify(enregistree.groupes);
         return cible[cle];
       } });

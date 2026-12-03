@@ -7,6 +7,7 @@ const ID = /^[a-zA-Z0-9_-]{1,80}$/;
 const SLUG = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
 const erreur = (statut) => Object.assign(new Error('Configuration des lumières refusée.'), { statut });
 const libelle = (v) => typeof v === 'string' && v.trim() && v.length <= 60 && !/[\u0000-\u001f\u007f]/.test(v);
+const pieceValidee = (v) => libelle(v) && v.trim().length <= 60;
 const groupeAiDot = (g) => Array.isArray(g?.membres) && g.membres.some((id) => typeof id === 'string' && id.startsWith('aidot:'));
 
 export function configurationAiDot(coffre) {
@@ -22,13 +23,17 @@ export function creerReglagesAiDot(coffre, env) {
     }
     adresses = Object.fromEntries(Object.entries(adresses ?? {}).filter(([id, ip]) => ID.test(id) && adresseAiDotLocale(ip)));
     const groupes = enregistree.groupes ?? await lireConfigurationGroupes(env);
-    return { adresses, groupes: Array.isArray(groupes) ? groupes : [] };
+    const pieces = Object.fromEntries(Object.entries(enregistree.pieces ?? {})
+      .filter(([id, piece]) => ID.test(id) && pieceValidee(piece)).map(([id, piece]) => [id, piece.trim()]));
+    return { adresses, groupes: Array.isArray(groupes) ? groupes : [], pieces };
   }
   return {
     async lister(appareils) {
-      const { adresses, groupes } = await initialiser();
+      const { adresses, groupes, pieces } = await initialiser();
       return {
-        appareils: appareils.map((a) => ({ id: identifiantMaison('aidot:' + a.id), nom: a.nom, produit: a.produit, adresseRenseignee: Object.hasOwn(adresses, a.id) })),
+        appareils: appareils.map((a) => ({ id: identifiantMaison('aidot:' + a.id), nom: a.nom, produit: a.produit,
+          adresseRenseignee: Object.hasOwn(adresses, a.id), pieceFournisseur: pieceValidee(a.piece) ? a.piece.trim() : '',
+          piece: pieces[a.id] ?? (pieceValidee(a.piece) ? a.piece.trim() : ''), piecePersonnalisee: Object.hasOwn(pieces, a.id) })),
         groupes: groupes.filter(groupeAiDot)
           .map(({ slug, nom, piece, membres }) => ({ slug, nom, piece, membres: membres.map(identifiantMaison) })),
       };
@@ -46,6 +51,14 @@ export function creerReglagesAiDot(coffre, env) {
         const id = identifier(entree.id);
         if (!id || !adresseAiDotLocale(adresse)) throw erreur(400);
         configuration.adresses[id] = adresse;
+      } else if (entree.action === 'piece') {
+        const id = identifier(entree.id), piece = entree.piece;
+        if (!id || !pieceValidee(piece)) throw erreur(400);
+        configuration.pieces[id] = piece.trim();
+      } else if (entree.action === 'supprimer-piece') {
+        const id = identifier(entree.id);
+        if (!id || !Object.hasOwn(configuration.pieces, id)) throw erreur(400);
+        delete configuration.pieces[id];
       } else if (entree.action === 'groupe') {
         const { slug, nom, piece } = entree;
         const membres = Array.isArray(entree.membres) && entree.membres.length <= 12 ? entree.membres.map(identifier) : null;

@@ -11,7 +11,7 @@ const reponse = (donnees, statut = 200) => new Response(JSON.stringify(donnees),
   status: statut, headers: { 'content-type': 'application/json' },
 });
 
-function scenarioAiDot({ expire = 3600, echecTcp = false, cloudSeulement = false, energie = null, cloud = {}, local = { OnOff: 1, Dimming: 65, CCT: 4100, RGBW: 0x80402010 }, ip = '192.168.1.22' } = {}) {
+function scenarioAiDot({ expire = 3600, echecTcp = false, cloudSeulement = false, energie = null, cloud = {}, pieces = {}, local = { OnOff: 1, Dimming: 65, CCT: 4100, RGBW: 0x80402010 }, ip = '192.168.1.22' } = {}) {
   const appels = [], commandes = [], journaux = [];
   let maintenant = 1_800_000_000_000;
   let renouvellements = 0;
@@ -24,7 +24,8 @@ function scenarioAiDot({ expire = 3600, echecTcp = false, cloudSeulement = false
       return reponse({ accessToken: 'jeton-renouvele', refreshToken: 'renouvellement-suivant', expiresIn: 3600 });
     }
     if (cible.pathname.endsWith('/energy') && energie) return reponse(energie);
-    if (cible.pathname.endsWith('/houses')) return reponse([{ id: 'maison-1', isOwner: true, name: 'Maison' }]);
+    if (cible.pathname.endsWith('/houses')) return reponse([{ id: 'maison-1', isOwner: true, name: 'Maison',
+      rooms: [{ id: 'chambre-1', name: 'Pièce fournisseur' }] }]);
     if (cible.pathname.endsWith('/devices')) return reponse([{
       id: ID, name: 'Lampe AiDot', type: 'light', online: true, productId: 'produit-1', roomId: 'chambre-1',
       aesKey: ['cle-appareil-16!'], password: 'mot-de-passe-appareil', simpleVersion: '2', ...cloud,
@@ -48,6 +49,7 @@ function scenarioAiDot({ expire = 3600, echecTcp = false, cloudSeulement = false
     AIDOT_USERNAME: 'compte-test', AIDOT_PASSWORD: 'mot-de-passe-test', AIDOT_COUNTRY: 'FR',
     AIDOT_REGION: 'eu', AIDOT_URL: 'https://prod-eu-api.arnoo.com/v35',
     AIDOT_ADRESSES: JSON.stringify({ [ID]: ip }),
+    AIDOT_PIECES: JSON.stringify(pieces),
   };
   return { pilote: creerAiDot(env, { appelerHttp: appeler, echangeTcp: tcp, cloudSeulement, maintenant: () => maintenant, journal: (m) => journaux.push(m) }),
     appels, commandes, journaux, renouvellements: () => renouvellements, avancer: (ms) => { maintenant += ms; } };
@@ -65,6 +67,16 @@ test('AiDot découvre les lampes cloud et lit leur état sur TCP local', async (
   assert.equal(commandes[0].ip, '192.168.1.22');
   assert.ok(appels.some((a) => a.chemin.endsWith('/houses')));
   assert.ok(appels.some((a) => a.chemin.endsWith('/devices?houseId=maison-1')));
+});
+
+test('AiDot applique la pièce locale à la lampe ciblée et garde la pièce fournisseur pour la remise à zéro', async () => {
+  const { pilote } = scenarioAiDot({ pieces: { [ID]: 'Pièce personnalisée' } });
+  const [lampe] = await pilote.lampes();
+  assert.equal(lampe.piece, 'Pièce personnalisée');
+  const [inventaire] = await pilote.decouvrir();
+  assert.equal(inventaire.piece, 'Pièce fournisseur');
+  const fournisseur = scenarioAiDot();
+  assert.equal((await fournisseur.pilote.lampes())[0].piece, 'Pièce fournisseur');
 });
 
 test('AiDot renouvelle les jetons en mémoire et transmet une commande sans exposer le secret', async () => {
@@ -167,7 +179,7 @@ test('la découverte associe uniquement un appareil inventorié à l’émetteur
 test('la recette découverte seule ignore les adresses configurées et ne renvoie aucune clé', async () => {
   const { pilote, commandes } = scenarioAiDot({ cloudSeulement: true });
   const resultat = await pilote.decouvrir();
-  assert.deepEqual(resultat, [{ id: ID, nom: 'Lampe AiDot', produit: 'produit-1', adresseRenseignee: true }]);
+  assert.deepEqual(resultat, [{ id: ID, nom: 'Lampe AiDot', produit: 'produit-1', adresseRenseignee: true, piece: 'Pièce fournisseur' }]);
   assert.equal(commandes.length, 0);
   assert.doesNotMatch(JSON.stringify(resultat), /jeton|cle-appareil|mot-de-passe|192\.168/);
 });

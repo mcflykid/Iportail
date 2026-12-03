@@ -157,7 +157,7 @@ test('le parcours privé et la sonde d’échéances partagent le coffre et la m
   const version = coffre.version();
   const [inventaire, accesSonde] = await Promise.all([privees.lire('aidot-inventaire'), sondes().aidot()]);
   assert.deepEqual(accesSonde, { ok: true });
-  assert.deepEqual(inventaire, [{ id: lampe.id, nom: 'Lampe', produit: '', adresseRenseignee: false }]);
+  assert.deepEqual(inventaire, [{ id: lampe.id, nom: 'Lampe', produit: '', adresseRenseignee: false, piece: '' }]);
   assert.equal(s.appels.filter((a) => a.chemin === 'loginWithFreeVerification').length, 1);
   assert.equal(coffre.version(), version);
   assert.deepEqual(coffre.noms().sort(), ['AIDOT_PASSWORD', 'AIDOT_USERNAME']);

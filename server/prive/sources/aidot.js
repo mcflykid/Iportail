@@ -29,6 +29,15 @@ function lireAdresses(env) {
     return Object.fromEntries(Object.entries(objet).filter(([id, ip]) => /^[A-Za-z0-9_-]{1,80}$/.test(id) && adresseAiDotLocale(ip)));
   } catch { return {}; }
 }
+function lirePieces(env) {
+  try {
+    const objet = JSON.parse(env.AIDOT_PIECES ?? '{}');
+    if (!objet || Array.isArray(objet) || typeof objet !== 'object') return {};
+    return Object.fromEntries(Object.entries(objet).filter(([id, piece]) => /^[A-Za-z0-9_-]{1,80}$/.test(id) &&
+      typeof piece === 'string' && piece.trim() && piece.length <= 60 && !/[\u0000-\u001f\u007f]/.test(piece))
+      .map(([id, piece]) => [id, piece.trim()]));
+  } catch { return {}; }
+}
 function creerBase(env) {
   const region = String(env.AIDOT_REGION || 'us').toLowerCase();
   if (!['us', 'eu', 'jp'].includes(region)) throw new Error('Configuration AiDot invalide');
@@ -78,6 +87,7 @@ export function creerAiDot(env = {}, options = {}) {
   const decouverte = options.decouvrirUdp ?? (options.echangeTcp ? async () => new Map() : decouvrirAiDot);
   const journal = typeof options === 'object' && options.journal ? options.journal : () => {};
   const adresses = lireAdresses(env);
+  const pieces = lirePieces(env);
   let session;
   try { session = creerSessionAiDot(env, config, { appelerHttp, maintenant, journal }); }
   catch {
@@ -141,7 +151,8 @@ export function creerAiDot(env = {}, options = {}) {
       utilisateurLocal = session.utilisateur();
       for (const device of toutes) {
         device.name = libelle(device.name, device);
-        device.__piece = libelle(pieceParId.get(device.roomId) ?? device.roomName, device);
+        device.__pieceFournisseur = libelle(pieceParId.get(device.roomId) ?? device.roomName, device);
+        device.__piece = libelle(pieces[device.id], device) || device.__pieceFournisseur;
       }
       appareilsBruts = toutes;
       inventaireConfirme = true;
@@ -302,7 +313,8 @@ export function creerAiDot(env = {}, options = {}) {
   async function decouvrir() {
     await chargerInventaire();
     return appareilsBruts.map((device) => ({ id: device.id, nom: libelle(device.name, device) || 'Lampe AiDot',
-      produit: libelle(device.product?.name || device.productId, device), adresseRenseignee: Object.hasOwn(adresses, device.id) }));
+      produit: libelle(device.product?.name || device.productId, device), adresseRenseignee: Object.hasOwn(adresses, device.id),
+      piece: device.__pieceFournisseur ?? '' }));
   }
   return { lampes: appareils, commander, decouvrir, puissances,
     // État du compte (cause du blocage, prochaine reprise) et reprise manuelle limitée à une toutes les 5 minutes.
