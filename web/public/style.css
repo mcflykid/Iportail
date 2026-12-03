@@ -148,11 +148,9 @@ html:not([data-entree='pointeur']) .dossier-grille .app:focus-visible .tuile { b
 .widget-releve[data-releve='echec'] { color: #b3261e; font-weight: 600; border: 3px double #b3261e; }
 .widget-releve[data-releve='echec']::before { content: '!'; content: '!' / ''; }
 /* À l’accueil, la qualification tient dans la ligne du titre et conserve la taille des cartes. */
-#pages .carte .etat-releve-widget { flex: 0 0 auto; margin-inline-start: 4px; font-size: .85em; font-weight: 500; }
-#pages .carte > .etat-releve-widget { display: block; margin-inline-start: 0; }
 #pages .carte[data-releve='echec'].hors-ligne::after { content: none; }
 /* Relevé périmé, inconnu ou en échec : les valeurs restent visibles mais atténuées, pour ne pas passer pour actuelles. */
-.carte:is([data-releve='perime'], [data-releve='inconnu'], [data-releve='echec']) > :not(header, h3, .widget-releve, .etat-releve-widget) { opacity: .62; }
+.carte:is([data-releve='perime'], [data-releve='inconnu'], [data-releve='echec']) > :not(header, h3, .widget-releve, .description-releve-widget) { opacity: .62; }
 .disques { padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
 .disques .etat { color: var(--verre-texte-2); }
 
