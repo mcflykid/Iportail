@@ -21,6 +21,11 @@ const donnees = [
   { date: '2026-12-02', heure: '', titre: 'Sortie future', detail: '', type: 'film', source: 'radarr', etat: 'en-cours' },
   { date: '2026-11-30', heure: '', titre: 'Sortie du dernier lundi', detail: '', type: 'serie', source: 'sonarr', etat: 'manquant' },
 ];
+const projectionPublique = { demo: false, elements: [
+  { date: '2026-11-28', heure: '13 h', titre: 'Série à treize heures', detail: 'S1 · É1', type: 'serie', source: 'sonarr', etat: 'manquant' },
+  { date: '2026-11-28', heure: '13 h 30', titre: 'Série à treize heures trente', detail: 'S1 · É2', type: 'serie', source: 'sonarr', etat: 'manquant' },
+  { date: '2026-11-28', heure: '', titre: 'Film sans horaire', detail: 'Au cinéma', type: 'film', source: 'radarr', etat: 'manquant' },
+] };
 const serveur = createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
   if (url.pathname === '/') {
@@ -30,11 +35,12 @@ const serveur = createServer((req, res) => {
   if (url.pathname === '/style.css') { res.writeHead(200, { 'content-type': 'text/css' }); return res.end(css); }
   if (url.pathname === '/boot.js') {
     res.writeHead(200, { 'content-type': 'text/javascript' });
-    const elements = url.searchParams.get('donnees') === 'chargees' ? donnees : [];
+    const publicSeulement = url.searchParams.get('audience') === 'publique';
+    const elements = url.searchParams.get('donnees') === 'chargees' ? (publicSeulement ? projectionPublique.elements : donnees) : [];
     return res.end(`localStorage.setItem('nexus-ouverture-apps','plein-ecran');
       const { ouvrirCalendrier } = await import('/app/modules/calendrier/calendrier.js');
-      window.calendrier = await ouvrirCalendrier({ prive:true, maintenant:new Date('${/^\d{4}-\d{2}-\d{2}$/.test(url.searchParams.get('maintenant') ?? '') ? url.searchParams.get('maintenant') : '2026-11-28'}T12:00:00Z'),
-        autorise:()=>true, lire:async()=>({demo:false,elements:${JSON.stringify(elements)},indisponibles:[]}) });`);
+      window.calendrier = await ouvrirCalendrier({ prive:${publicSeulement ? 'false' : 'true'}, maintenant:new Date('${/^\d{4}-\d{2}-\d{2}$/.test(url.searchParams.get('maintenant') ?? '') ? url.searchParams.get('maintenant') : '2026-11-28'}T12:00:00Z'),
+        autorise:()=>true, lire:async(url)=>{window.cheminSorties=url;return {demo:false,elements:${JSON.stringify(elements)},indisponibles:[]}} });`);
   }
   if (url.pathname === '/app/modules/calendrier/calendrier.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(js); }
   if (url.pathname === '/app/contexte-app.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(contexte); }
@@ -95,11 +101,11 @@ try {
         assert.ok(mesures.joursEntete.every((n) => n.texte), `${vue} donne le nom et le numéro des jours`);
         assert.ok(mesures.g.h >= mesures.z.h - 12, `${vue} doit occuper la hauteur disponible: ${JSON.stringify(mesures)}`);
         assert.equal(mesures.planningVide, etat === 'vides', `${vue} état vide structuré: ${JSON.stringify(mesures)}`);
-        if (etat === 'chargees' && vue === 'Jour') {
-          assert.ok(mesures.touteJournee, 'la sortie sans heure reste dans Toute la journée');
-          assert.ok(mesures.heureReelle, 'la sortie chronométrée reste à son heure réelle');
+        if (etat === 'chargees' && ['Jour', 'Semaine'].includes(vue)) {
+          assert.ok(mesures.touteJournee, 'la sortie privée sans heure reste dans Toute la journée');
+          assert.ok(mesures.heureReelle, 'la sortie privée HH:mm reste à son heure réelle');
           assert.ok(mesures.titresSorties.includes('Journée complète') && mesures.titresSorties.includes('Sortie à dix heures'),
-            'le planning montre les titres des sorties');
+            'le planning montre les titres des sorties privées');
         }
       }
       if (vue === 'Mois') {
@@ -120,6 +126,27 @@ try {
     }
     await page.close();
   }
+
+  const pagePublique = await navigateur.newPage({ viewport: { width: 1366, height: 900 }, colorScheme: 'light' });
+  try {
+    await pagePublique.goto(`${origine}?theme=clair&donnees=chargees&maintenant=2026-11-28&audience=publique`);
+    const fenetre = pagePublique.locator('.cal-fenetre');
+    await fenetre.waitFor({ state: 'visible' });
+    await pagePublique.waitForFunction(() => window.cheminSorties === '/api/widget/sorties');
+    assert.equal(await pagePublique.evaluate(() => window.cheminSorties), '/api/widget/sorties', 'le Calendrier public lit la route widget publique');
+    for (const [heure, titre] of [['13 h', 'Série à treize heures'], ['13 h 30', 'Série à treize heures trente']]) {
+      for (const vue of ['Jour', 'Semaine']) {
+        await fenetre.getByRole('button', { name: vue, exact: true }).click();
+        const evenement = fenetre.locator('.cal-planning-heure[data-heure="13"] .cal-planning-cellule[data-jour="2026-11-28"] .cal-planning-evenement[data-heure="' + heure + '"]');
+        await evenement.waitFor();
+        assert.equal(await evenement.locator('strong').textContent(), titre, `${vue} place ${heure} dans l’heure 13`);
+        assert.equal(await evenement.locator('small').textContent(), heure, `${vue} conserve l’heure affichée`);
+        assert.equal(await fenetre.locator('.cal-planning-toute-journee .cal-planning-evenement strong').count(), 1,
+          `${vue} garde uniquement le film sans horaire dans Toute la journée`);
+        assert.equal(await fenetre.locator('.cal-planning-toute-journee .cal-planning-evenement strong').textContent(), 'Film sans horaire');
+      }
+    }
+  } finally { await pagePublique.close(); }
 
   // Signalé sur la 0.2.31 : six semaines pleines dans tous les mois, et pastille du jour ronde et centrée dans chaque vue.
   // Aujourd’hui = 1er décembre 2026 ; novembre (6 semaines), décembre (5) et février 2027 (4) ; tablette et bureau ; texte normal et agrandi.
