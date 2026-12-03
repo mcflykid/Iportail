@@ -251,7 +251,7 @@ test('0.2.38 complète le coffre 0.2.35 et son environnement puis restaure deux 
   const flux = camera.replace('://', '://fixture:identifiants-fictifs@') + '/source-fictive';
   const env = {
     ...adresses, IMPRIMANTE_URL_ORIGINES: imprimante, CAMERA_CHAMBRE_RTSP_ORIGINES: camera,
-    RADARR_API_KEY: jeton, COOKIE_SECURE: '1', DATA_DIR: '/chemin-hote-exclu', TRUST_PROXY: '1',
+    RADARR_API_KEY: jeton, DOCKHAND_PASSWORD: jeton + '#commentaire-fictif', COOKIE_SECURE: '1', DATA_DIR: '/chemin-hote-exclu', TRUST_PROXY: '1',
   };
   const fichierEnv = join(racine, 'ancien.env');
   await writeFile(fichierEnv, Object.entries(env).map(([k, v]) => k + '=' + v + '\n').join(''), { mode: 0o600 });
@@ -259,6 +259,8 @@ test('0.2.38 complète le coffre 0.2.35 et son environnement puis restaure deux 
   vieux.ecrireLot([['IMPRIMANTE_URL', imprimante], ['CAMERA_CHAMBRE_RTSP', flux], ['RADARR_API_KEY', jeton]]);
   const archive35 = join(racine, 'ancien.ipcoffre');
   const fichier38 = join(racine, 'prepare.ipcoffre');
+  const resolu = join(racine, 'ancien-environnement.json');
+  await writeFile(resolu, JSON.stringify(env), { mode: 0o600 });
   const cli = (script, env, ...args) => {
     const sortie = execFileSync(process.execPath, [script, ...args], { env, input: phrase + '\n', encoding: 'utf8' });
     assert.ok(!sortie.includes(jeton) && !sortie.includes(flux));
@@ -266,11 +268,11 @@ test('0.2.38 complète le coffre 0.2.35 et son environnement puis restaure deux 
   };
   cli(join(ancien, 'outils/coffre-portable.mjs'), { ...env, DATA_DIR: volume }, 'exporter', archive35);
   assert.equal(JSON.parse(await readFile(archive35, 'utf8')).version, 1);
-  cli(new URL('../../../outils/coffre-portable.mjs', import.meta.url).pathname, {}, 'completer', archive35, fichierEnv, fichier38);
+  cli(new URL('../../../outils/coffre-portable.mjs', import.meta.url).pathname, {}, 'completer', archive35, resolu, fichier38);
   assert.equal((await stat(fichier38)).mode & 0o777, 0o600);
   const archive = await readFile(fichier38, 'utf8');
   assert.ok(!archive.includes(jeton) && !archive.includes(flux));
-  const attentes = { ...adresses, IMPRIMANTE_URL: imprimante, CAMERA_CHAMBRE_RTSP: flux, RADARR_API_KEY: jeton };
+  const attentes = { ...adresses, IMPRIMANTE_URL: imprimante, CAMERA_CHAMBRE_RTSP: flux, RADARR_API_KEY: jeton, DOCKHAND_PASSWORD: env.DOCKHAND_PASSWORD };
   const nomsAttendus = Object.keys(attentes).sort();
   const envNeuf = { EXIGER_2FA: '1', MODULES_DESACTIVES: 'atelier3d' };
 

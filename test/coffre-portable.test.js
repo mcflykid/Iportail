@@ -443,3 +443,52 @@ test('un échec de publication ne conserve aucune adresse ni autorisation import
   assert.deepEqual(cible.noms(), []);
   assert.equal(cible.origineImportee('PLEX_URL'), undefined);
 });
+
+test('un neuvième flux est signalé avant toute écriture et supprimer une adresse libère son origine', async t => {
+  const { creerPortabiliteCoffre, VARIABLES_COFFRE } = await portable();
+  const dossier = await mkdtemp(join(tmpdir(), 'iportail-origines-limite-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  const creer = nom => creerCoffre({ dossier: join(dossier, nom), env: {}, variablesAutorisees: VARIABLES_COFFRE });
+  const session = 'session-fixture';
+  const cible = creer('cible');
+  const premier = creer('premier');
+  premier.ecrireLot(Array.from({ length: 8 }, (_, i) => ['CAMERA_C' + i + '_RTSP', 'rtsp://camera.invalid/flux' + i]));
+  const outil = creerPortabiliteCoffre(cible, {});
+  const { archive } = await creerPortabiliteCoffre(premier, {}).exporter(phrase);
+  const plan = await outil.apercu(archive, phrase, session);
+  assert.deepEqual(plan.conflits, []);
+  await outil.importer(archive, phrase, plan.empreinte, session, () => true, true);
+  const second = creer('second');
+  second.ecrire('CAMERA_C8_RTSP', 'rtsps://autre.invalid/flux');
+  const { archive: suivante } = await creerPortabiliteCoffre(second, {}).exporter(phrase);
+  const refus = await outil.apercu(suivante, phrase, session);
+  assert.deepEqual(refus.conflits, ['CAMERA_C8_RTSP']);
+  await assert.rejects(outil.importer(suivante, phrase, refus.empreinte, session, () => true, true), /conflit/i);
+  cible.ecrire('CAMERA_C0_RTSP', '');
+  assert.equal(creer('cible').origineImportee('CAMERA_C0_RTSP'), undefined);
+  const disponible = await outil.apercu(suivante, phrase, session);
+  assert.deepEqual(disponible.conflits, []);
+  await outil.importer(suivante, phrase, disponible.empreinte, session, () => true, true);
+  const autre = creer('autre');
+  autre.ecrire('CAMERA_C0_RTSP', 'rtsps://nouvelle.invalid/flux');
+  const { archive: remplacee } = await creerPortabiliteCoffre(autre, {}).exporter(phrase);
+  cible.ecrire('CAMERA_C8_RTSP', '');
+  assert.deepEqual((await outil.apercu(remplacee, phrase, session)).originesAApprouver,
+    [{ variable: 'CAMERA_C0_RTSP', origine: 'rtsps://nouvelle.invalid' }]);
+});
+
+test('un export et un environnement vides ne configurent aucune intégration', async t => {
+  const { creerPortabiliteCoffre } = await portable();
+  const dossier = await mkdtemp(join(tmpdir(), 'iportail-coffre-vide-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  const coffre = creerCoffre({ dossier, env: {} });
+  const outil = creerPortabiliteCoffre(coffre, {});
+  const initial = await outil.exporter(phrase);
+  const prepare = await outil.completerDepuisEnv(initial.archive, phrase, { ROLE: 'unique' });
+  assert.equal(prepare.nombre, 0);
+  const plan = await outil.apercu(prepare.archive, phrase, 'session-fictive');
+  assert.deepEqual(plan.ajouts, []);
+  assert.equal(plan.originesAApprouver, undefined);
+  await outil.importer(prepare.archive, phrase, plan.empreinte, 'session-fictive');
+  assert.deepEqual(coffre.noms(), []);
+});

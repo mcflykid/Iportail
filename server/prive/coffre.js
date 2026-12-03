@@ -167,6 +167,8 @@ export function creerCoffre({ dossier, env = process.env, journal = () => {}, va
   function ecrireLot(entrees, { interne = false, materiel, origines = [] } = {}) {
     const prochaines = new Map(valeurs);
     let aEcrire = false;
+    const fusion = new Map(Object.entries(valeurs.get(CLE_ORIGINES_IMPORTEES) ?? {}));
+    let originesModifiees = false;
     for (const [nom, valeur] of entrees) {
       if (interne ? limiteInterne(nom) === undefined : !valide(nom)) throw new Error('Nom de valeur invalide');
       // Les jetons OAuth de liaison Xbox peuvent dépasser la limite des autres champs.
@@ -182,24 +184,26 @@ export function creerCoffre({ dossier, env = process.env, journal = () => {}, va
           prochaines.set(nom, v);
           aEcrire = true;
         }
-      } else if (prochaines.delete(nom)) {
-        aEcrire = true;
+      } else {
+        if (prochaines.delete(nom)) aEcrire = true;
+        if (fusion.delete(nom)) originesModifiees = true;
       }
     }
-    if (origines.length) {
-      const fusion = new Map(Object.entries(valeurs.get(CLE_ORIGINES_IMPORTEES) ?? {}));
-      for (const { variable, origine } of origines) {
-        const camera = FLUX_CAMERA.test(variable);
-        const protocoles = camera ? ['rtsp:', 'rtsps:'] : undefined;
-        if (!valide(variable) || (!camera && !variable.endsWith('_URL')) || typeof origine !== 'string' ||
-            origineService(origine, protocoles) !== origine || origineService(prochaines.get(variable), protocoles) !== origine) {
-          throw new Error('Origine importée invalide');
-        }
-        if (fusion.has(variable) && fusion.get(variable) !== origine) throw new Error('Origine déjà approuvée');
-        fusion.set(variable, origine);
+    for (const { variable, origine } of origines) {
+      const camera = FLUX_CAMERA.test(variable);
+      const protocoles = camera ? ['rtsp:', 'rtsps:'] : undefined;
+      if (!valide(variable) || (!camera && !variable.endsWith('_URL')) || typeof origine !== 'string' ||
+          origineService(origine, protocoles) !== origine || origineService(prochaines.get(variable), protocoles) !== origine) {
+        throw new Error('Origine importée invalide');
       }
+      if (fusion.has(variable) && fusion.get(variable) !== origine) throw new Error('Origine déjà approuvée');
+      fusion.set(variable, origine);
+      originesModifiees = true;
+    }
+    if (originesModifiees) {
       if (fusion.size > MAX_VALEURS_HORS_COMPTE) throw new Error('Trop d’origines importées');
-      prochaines.set(CLE_ORIGINES_IMPORTEES, Object.fromEntries(fusion));
+      if (fusion.size) prochaines.set(CLE_ORIGINES_IMPORTEES, Object.fromEntries(fusion));
+      else prochaines.delete(CLE_ORIGINES_IMPORTEES);
       aEcrire = true;
     }
     if (materiel !== undefined) {

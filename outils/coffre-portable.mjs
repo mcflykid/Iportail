@@ -1,5 +1,4 @@
 import { constants, lstatSync } from 'node:fs';
-import { parseEnv } from 'node:util';
 import { mkdir, open } from 'node:fs/promises';
 import { cheminsDonnees, dossierDonneesConfigure } from '../server/chemins-donnees.js';
 import { creerCoffre } from '../server/prive/coffre.js';
@@ -52,7 +51,9 @@ async function ecrireArchive(chemin, archive) {
 try {
   if (action === 'completer' && fichier && empreinte && reste.length === 1) {
     const phrase = await lirePhrase();
-    const envSource = parseEnv(await lireFichier(empreinte, 128 * 1024));
+    const envSource = JSON.parse(await lireFichier(empreinte, 128 * 1024));
+    if (!envSource || Array.isArray(envSource) || typeof envSource !== 'object' ||
+        Object.values(envSource).some(valeur => typeof valeur !== 'string')) throw new Error('Environnement résolu invalide');
     const outil = creerPortabiliteCoffre(null, {});
     const { archive, nombre } = await outil.completerDepuisEnv(await lireFichier(fichier, LIMITE_ARCHIVE_COFFRE), phrase, envSource);
     await ecrireArchive(reste[0], archive);
@@ -60,7 +61,7 @@ try {
   } else if (!dossier || !fichier || !['exporter', 'apercu', 'importer'].includes(action) || reste.length ||
       (action === 'importer' ? !/^[0-9a-f]{64}$/.test(empreinte ?? '') : empreinte !== undefined)) {
     console.error('Usage : DATA_DIR=<volume> node outils/coffre-portable.mjs <exporter|apercu|importer> <archive> [empreinte de l’aperçu pour importer]. Phrase fournie sur l’entrée standard.');
-    console.error('Fusion hors ligne : node outils/coffre-portable.mjs completer <archive source> <.env source> <archive chiffrée neuve>.');
+    console.error('Fusion hors ligne : node outils/coffre-portable.mjs completer <archive source> <environnement source résolu JSON> <archive chiffrée neuve>.');
     process.exitCode = 1;
   } else {
     const phrase = await lirePhrase();

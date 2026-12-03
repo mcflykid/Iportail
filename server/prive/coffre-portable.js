@@ -11,7 +11,7 @@ import { LIMITE_ARCHIVE_COFFRE, LIMITE_CLAIR_COFFRE } from '../../web/public/cof
 import { CLE_MATERIEL_ATELIER3D, validerMaterielAtelier3d } from './coffre-materiel-atelier3d.js';
 import { CLE_DISPOSITION } from './disposition-coffre.js';
 import { ACCES, adresseValide, nomSecretServeur, VARIABLES_SALONS_DISCORD } from './acces.js';
-import { adresseRtsp } from './sources/go2rtc-embarque.js';
+import { adresseRtsp, MAX_FLUX_RTSP } from './sources/go2rtc-embarque.js';
 import { origineAutorisee, origineFixee, origineService } from './sources/destinations.js';
 import { ACCES_FOURNIS_PAR_SERVEUR, compacterAdressesAiDot, lireAdressesAiDotConfigurees, lireSecretServeur } from './reprendre-acces.js';
 import { nomRepliSalon } from '../supervision/webhooks.js';
@@ -312,6 +312,22 @@ export function creerPortabiliteCoffre(coffre, env, { dossier, compteHistorique 
       try { validerMaterielAtelier3d(materielAtelier3d); } catch { throw archiveInvalide(); }
       const etat = coffre.materielAtelier3d.etatImport(materielAtelier3d);
       plan[etat].push(CLE_MATERIEL_ATELIER3D);
+    }
+    const ajoutsCamera = ajouts.filter(nom => CAMERA.test(nom));
+    if (ajoutsCamera.length) {
+      const cameraActives = new Set([...Object.keys(env), ...coffre.noms(), ...ajoutsCamera].filter(nom => CAMERA.test(nom)));
+      const protocoles = ['rtsp:', 'rtsps:'];
+      const nombres = [...cameraActives].filter(nom => {
+        if (propositions.has(nom) && ajoutsCamera.includes(nom)) return true;
+        const adresse = ajoutsCamera.includes(nom) ? valeurs[nom] : lire(nom);
+        return origineAutorisee(env, nom, adresse, protocoles, coffre.origineImportee?.(nom));
+      }).length;
+      if (nombres > MAX_FLUX_RTSP) {
+        for (const nom of ajoutsCamera) {
+          conflits.push(nom);
+          ajouts.splice(ajouts.indexOf(nom), 1);
+        }
+      }
     }
     ajouts.sort();
     identiques.sort();

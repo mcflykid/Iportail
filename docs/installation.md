@@ -125,10 +125,10 @@ Si le coffre contient le profil client ou le lot de certificats et la clé MQTT 
 
 Cette préparation 0.2.38 s’effectue hors ligne, dans un répertoire privé. Pour reprendre une 0.2.35 arrêtée, préparez une copie privée du volume et de sa configuration. Utilisez l’image d’origine pour exporter le coffre depuis la copie, avec la clé locale du coffre selon le mode de stockage d’origine. Conservez la clé locale, le fichier d’environnement, les archives et la phrase de passe dans des emplacements protégés distincts. La phrase se fournit sur l’entrée standard par un canal privé sans écho.
 
-Depuis les outils de la 0.2.38, complétez ensuite l’export avec le fichier d’environnement de la même installation.
+Depuis les outils de la 0.2.38, complétez ensuite l’export avec l’environnement effectif de la même installation. Faites résoudre le `.env` par Compose et conservez cette configuration dans un fichier JSON privé sous la forme d’un objet de chaînes. Le fichier résolu préserve les valeurs comprenant des caractères spéciaux. Évitez de le faire transiter par le terminal ou les journaux.
 
 ```sh
-node outils/coffre-portable.mjs completer ancien.ipcoffre ancien.env reprise.ipcoffre
+node outils/coffre-portable.mjs completer ancien.ipcoffre ancien-environnement.json reprise.ipcoffre
 ```
 
 La commande crée une archive neuve et chiffrée. Les accès d’intégration reconnus manquants y sont ajoutés. Une valeur différente déjà présente ou une origine liée incohérente interrompt la préparation en indiquant uniquement les noms concernés. La clé locale du coffre et les références aux fichiers de secrets, les ports, hôtes d’administration, paramètres de proxy, chemins, montages et autorisations `*_ORIGINES` restent dans la configuration de l’hôte. L’archive préparée exclut le compte administrateur d’origine.
