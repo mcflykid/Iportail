@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -10,13 +10,13 @@ const racine = new URL('../', import.meta.url);
 const image = 'ghcr.io/exemple/iportail';
 const digest = 'sha256:' + 'a'.repeat(64);
 
-test('la release fournit uniquement compose.yaml, identique à la sortie standard et épinglé', async t => {
+test('la release fournit le Compose standard et le raccordement optionnel Fichiers', async t => {
   const dossier = await mkdtemp(join(tmpdir(), 'iportail-compose-release-'));
   t.after(() => rm(dossier, { recursive: true, force: true }));
   const produire = (...args) => spawnSync(process.execPath, [outil.pathname, image, digest, ...args], { encoding: 'utf8' });
   const lot = produire('--bundle', dossier);
   assert.equal(lot.status, 0, lot.stderr);
-  assert.deepEqual(await readdir(dossier), ['compose.yaml']);
+  assert.deepEqual(await readdir(dossier), ['compose.fichiers.yaml', 'compose.yaml', 'iportail.env.exemple']);
   const compose = await readFile(join(dossier, 'compose.yaml'), 'utf8');
   const standard = produire();
   assert.equal(standard.status, 0, standard.stderr);
@@ -24,6 +24,14 @@ test('la release fournit uniquement compose.yaml, identique à la sortie standar
   assert.equal(compose.split(image + '@' + digest).length - 1, 2);
   assert.doesNotMatch(compose, /IPORTAIL_IMAGE|^\s*build:/m);
   assert.match(compose, /^      IPORTAIL_CANAL: stable$/m);
+  const fragment = await readFile(join(dossier, 'compose.fichiers.yaml'), 'utf8');
+  assert.match(fragment, /FICHIERS_RACINE: \/fichiers/);
+  assert.match(fragment, /source: \$\{IPORTAIL_DOSSIER_FICHIERS:\?/);
+  assert.match(fragment, /create_host_path: false/);
+  assert.doesNotMatch(fragment, /\/Users\/|\/home\/|\/Volumes\//);
+  const env = await readFile(join(dossier, 'iportail.env.exemple'), 'utf8');
+  assert.match(env, /^IPORTAIL_DOSSIER_FICHIERS=\s*$/m);
+  assert.match(env, /^COMPOSE_FILE=compose\.yaml\$\{IPORTAIL_DOSSIER_FICHIERS:\+\:compose\.fichiers\.yaml\}$/m);
 });
 
 test('les deux compositions de supervision lisent le réseau de l’hôte', async t => {
@@ -71,6 +79,47 @@ test('le fichier unique garde les capacités et les restrictions de chaque combi
       delete attendu.services['proxy-docker'].build;
       attendu.services['proxy-docker'].image = image + '@' + digest;
     }
+    attendu.services.portail.environment.IPORTAIL_CANAL = 'stable';
     assert.deepEqual(actuel, attendu, choix.map(([nom]) => nom).join(', ') || 'standard');
   }
+});
+
+test('le modèle sélectionne le fragment Fichiers seulement quand un dossier est configuré', {
+  skip: process.env.COMPOSE_BIN ? false : 'Renseigner COMPOSE_BIN pour vérifier avec Docker Compose.',
+}, async t => {
+  const dossier = await mkdtemp(join(tmpdir(), 'iportail-compose-fichiers-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  const produit = spawnSync(process.execPath, [outil.pathname, image, digest, '--bundle', dossier], { encoding: 'utf8' });
+  assert.equal(produit.status, 0, produit.stderr);
+
+  async function config(chemin) {
+    const env = (await readFile(join(dossier, 'iportail.env.exemple'), 'utf8'))
+      .replace('IPORTAIL_DOSSIER_FICHIERS=', `IPORTAIL_DOSSIER_FICHIERS=${chemin}`);
+    await writeFile(join(dossier, '.env'), env);
+    const resultat = spawnSync(process.env.COMPOSE_BIN, ['config', '--format', 'json'], {
+      cwd: dossier,
+      encoding: 'utf8',
+      env: { PATH: process.env.PATH },
+    });
+    assert.equal(resultat.status, 0, resultat.stderr);
+    return JSON.parse(resultat.stdout);
+  }
+
+  const sansPartage = await config('');
+  assert.equal(sansPartage.services.portail.environment.FICHIERS_RACINE, undefined);
+  assert.deepEqual(sansPartage.services.portail.volumes.map(({ target }) => target), ['/donnees']);
+
+  const partage = join(dossier, 'partage');
+  await mkdir(partage);
+  const valide = await config(partage);
+  assert.equal(valide.services.portail.environment.FICHIERS_RACINE, '/fichiers');
+  assert.deepEqual(valide.services.portail.volumes.map(({ target }) => target), ['/donnees', '/fichiers']);
+  assert.equal(valide.services.portail.volumes[1].source, partage);
+  assert.equal(valide.services.portail.volumes[1].bind.create_host_path, false);
+
+  const cheminAbsent = join(dossier, 'chemin-inexistant');
+  const absent = await config(cheminAbsent);
+  assert.equal(absent.services.portail.volumes[1].source, cheminAbsent);
+  assert.equal(absent.services.portail.volumes[1].bind.create_host_path, false);
+  await assert.rejects(access(cheminAbsent));
 });

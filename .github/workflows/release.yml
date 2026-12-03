@@ -120,7 +120,11 @@ jobs:
           node outils/compose-release.mjs "$REFERENCE_IMAGE" "$DIGEST_IMAGE" --bundle "$dossier"
           images=$(docker compose -f "$dossier/compose.yaml" config --images)
           test "$images" = "$REFERENCE_IMAGE@$DIGEST_IMAGE"
-          gh release upload "$GITHUB_REF_NAME" "$dossier/compose.yaml" --clobber
+          gh release upload "$GITHUB_REF_NAME" \
+            "$dossier/compose.yaml" \
+            "$dossier/compose.fichiers.yaml" \
+            "$dossier/iportail.env.exemple" \
+            --clobber
 
   promotion:
     needs: [image, compose-release]

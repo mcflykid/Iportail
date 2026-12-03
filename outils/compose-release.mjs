@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 
 const args = process.argv.slice(2);
@@ -24,6 +24,8 @@ if (dossierSortie) {
   const sortie = resolve(dossierSortie);
   mkdirSync(sortie, { recursive: true });
   writeFileSync(join(sortie, 'compose.yaml'), composePublie);
+  copyFileSync(new URL('../compose.fichiers.yaml', import.meta.url), join(sortie, 'compose.fichiers.yaml'));
+  copyFileSync(new URL('../iportail.env.exemple', import.meta.url), join(sortie, 'iportail.env.exemple'));
 } else {
   process.stdout.write(composePublie);
 }

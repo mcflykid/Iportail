@@ -2,14 +2,14 @@
 
 ## Installer une image publiée
 
-Téléchargez le seul fichier `compose.yaml` joint à la version souhaitée et placez-le dans un dossier dédié. Il contient la référence exacte de l’image, digest compris. Avec Docker Compose 2.24 ou plus récent, lancez depuis ce dossier :
+Téléchargez les trois fichiers `compose.yaml`, `compose.fichiers.yaml` et `iportail.env.exemple` joints à la version souhaitée et placez-les dans un dossier dédié. `compose.yaml` contient la référence exacte de l’image, digest compris. Les deux autres fichiers servent au raccordement facultatif de Fichiers. Avec Docker Compose 2.24 ou plus récent, lancez depuis ce dossier :
 
 ```sh
 docker compose up -d
 docker compose exec portail node outils/diagnostic-installation.mjs unique
 ```
 
-Le démarrage standard utilise un volume pour les données et le port local 8081. Les options HTTPS, réseau média, supervision Linux et lecture Docker sont commentées dans ce même fichier. Pour en activer une, ouvrez le fichier dans un éditeur et supprimez le préfixe correspondant **au début de toutes ses lignes**, espace suivant le mot compris. Conservez l’indentation après ce préfixe. Plusieurs options peuvent être activées ensemble. Avant de mettre à jour une installation personnalisée, repérez les options actives et réactivez-les dans le fichier de la nouvelle version, dans le même dossier.
+Le démarrage standard utilise un volume pour les données et le port local 8081. Les options HTTPS, réseau média, supervision Linux et lecture Docker sont commentées dans ce même fichier. Pour en activer une, ouvrez le fichier dans un éditeur et supprimez le préfixe correspondant **au début de toutes ses lignes**, espace suivant le mot compris. Conservez l’indentation après ce préfixe. Plusieurs options peuvent être activées ensemble. Avant de mettre à jour une installation personnalisée, repérez les options actives et réactivez-les dans le fichier de la nouvelle version, dans le même dossier. Pour configurer le partage Fichiers, copiez `iportail.env.exemple` en `.env` et renseignez uniquement `IPORTAIL_DOSSIER_FICHIERS` avec le chemin d’un dossier dédié existant. Laissez cette variable vide si vous n’utilisez pas ce partage.
 
 Ouvrez l’administration sur `http://localhost:8081/admin/`, puis [terminez l’assistant et activez le second facteur](#saisir-le-code-et-activer-la-double-authentification). Pour apporter vos accès et réglages depuis une autre installation, [importez votre coffre](#réinstaller-depuis-un-export-du-coffre).
 
@@ -148,27 +148,14 @@ Pour sélectionner une intégration qui lit un dossier, déclarez un volume déd
 
 Choisissez sur l’hôte le dossier que Fichiers doit ouvrir. Pour retrouver les fichiers d’une ancienne installation, utilisez son dossier partagé d’origine. Pour démarrer avec un partage vide, créez un dossier `partage` à côté de `compose.yaml` avec `mkdir -p partage`. Le processus du portail (UID et GID 1000 dans l’image) doit pouvoir y lire, créer et renommer des fichiers.
 
-Dans le même répertoire, enregistrez ce complément sous `compose.fichiers.local.yaml`. Adaptez `source` si votre dossier existe ailleurs. L’option `create_host_path: false` permet de détecter un chemin inexistant au démarrage.
-
-```yaml
-services:
-  portail:
-    environment:
-      FICHIERS_RACINE: /fichiers
-    volumes:
-      - type: bind
-        source: ./partage
-        target: /fichiers
-        bind:
-          create_host_path: false
-```
+Copiez `iportail.env.exemple` en `.env` dans le dossier du Compose et renseignez `IPORTAIL_DOSSIER_FICHIERS` avec le chemin d’un dossier partagé déjà existant. Choisissez un dossier dédié : ne renseignez pas la racine du système de fichiers de l’hôte. Laissez la variable vide pour garder l’installation sans partage. Le modèle sélectionne alors automatiquement le complément livré `compose.fichiers.yaml`. Le montage refuse un chemin absent et ne crée pas de dossier à sa place.
 
 ```sh
-docker compose -f compose.yaml -f compose.fichiers.local.yaml config --quiet
-docker compose -f compose.yaml -f compose.fichiers.local.yaml up -d
+docker compose config --quiet
+docker compose up -d
 ```
 
-Ouvrez **Fichiers → Partage**. Un partage vide affiche **« Partage » est vide** et propose la création d’un dossier. Avec un dossier existant, vérifiez qu’un fichier connu est visible. Gardez ce complément dans vos commandes de mise à jour et sauvegardez le dossier partagé séparément du coffre et du volume du portail.
+Ouvrez **Fichiers → Partage**. Un partage vide affiche **« Partage » est vide** et propose la création d’un dossier. Avec un dossier existant, vérifiez qu’un fichier connu est visible. Conservez le `.env` et le dossier partagé lors des mises à jour; sauvegardez ce dossier séparément du coffre et du volume du portail.
 
 ### Quota et réserve de Fichiers
 
