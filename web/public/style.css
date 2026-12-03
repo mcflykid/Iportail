@@ -1035,6 +1035,8 @@ body[data-icones="sombre"] :where(#pages) :is(.prive-stats, .stats-bulle) { colo
 .widget-prive-verrouille { position: relative; }
 .widget-verrou-prive { position: absolute; z-index: 3; inset-block-start: 9px; inset-inline-end: 9px; display: grid; place-items: center; width: 24px; height: 24px; border: 1px solid currentColor; border-radius: 8px; color: var(--texte-2); background: var(--tuile-fond); pointer-events: none; }
 .widget-verrou-prive svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+/* En modification, le point de santé garde sa place dans le coin. */
+.widget-prive-verrouille:has(> header .appareil-etat) > .widget-verrou-prive { inset-block-start: 34px; }
 
 /* Pastilles d'état (principe de Homepage) : vert en cours, bleu démarrage, orange à surveiller, gris neutre, rouge erreur. */
 

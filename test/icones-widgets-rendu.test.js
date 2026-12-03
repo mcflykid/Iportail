@@ -109,6 +109,26 @@ test('chaque widget porte la mini-icône de son app en couleur', { skip: !chromi
     return !!bouton && etat === entete.lastElementChild && bouton.getBoundingClientRect().right <= etat.getBoundingClientRect().left;
   })()`), true, 'la pastille Apple TV est à droite du bouton de télécommande');
   await evaluer(`document.querySelector('#temoin-appletv').remove()`);
+  const badgesEnEdition = await evaluer(`(async () => {
+    const { fabriquerWidget } = await import('/app/widgets.js');
+    const recouvrements = [];
+    document.body.classList.add('edition');
+    for (const appareil of ['playstation', 'xbox', 'appletv']) {
+      for (const w of [2, 4]) {
+        const carte = fabriquerWidget({ type: 'prive-appareil', config: { appareil }, label: appareil }, { w, h: 2, rafraichir: false });
+        carte.style.cssText = 'position:fixed;top:10px;left:10px;height:140px;width:' + (w * 70) + 'px';
+        document.body.append(carte);
+        const pastille = carte.querySelector('.appareil-etat')?.getBoundingClientRect();
+        const cadenas = carte.querySelector('.widget-verrou-prive')?.getBoundingClientRect();
+        if (!pastille || !cadenas || (pastille.right > cadenas.left && cadenas.right > pastille.left
+            && pastille.bottom > cadenas.top && cadenas.bottom > pastille.top)) recouvrements.push(appareil + ' ' + w);
+        carte.remove();
+      }
+    }
+    document.body.classList.remove('edition');
+    return recouvrements;
+  })()`);
+  assert.deepEqual(badgesEnEdition, [], 'la pastille d’état et le cadenas privé restent séparés en édition');
   for (const theme of ['clair', 'sombre']) {
     await evaluer(`document.body.classList.toggle('sombre', ${theme === 'sombre'})`);
     await pause(300);
