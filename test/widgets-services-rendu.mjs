@@ -34,6 +34,10 @@ try {
   for (const service of [...services, 'plex', 'synology']) {
     reponses[racine + 'service/' + service] = await privees.lire('service', service);
   }
+  // Le tunnel configuré renvoie les mesures de la fixture. Une réponse de démonstration invite à configurer le service.
+  reponses[racine + 'service/cloudflared'] = { demo: false, valeurs: [
+    { libelle: 'Statut', valeur: 'healthy' }, { libelle: 'Connexions', valeur: 4 },
+  ] };
   reponses[racine + 'boutique/service/plex'] = reponses[racine + 'service/plex'];
   for (const service of services.slice(0, 4)) {
     for (const format of ['compact', 'complet']) {

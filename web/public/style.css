@@ -796,7 +796,7 @@ body.sombre .menu-contextuel .menu-danger { color: #ff858a; }
 .prive-carte.conteneur .resume:empty,
 .prive-carte.conteneur:not(.large) header .resume { display: none; }
 
-/* Tuile de mesure unique : centrée, une ligne par texte, libellé gris et valeur en gras. */
+/* Chaque mesure garde son libellé et sa valeur sur deux lignes distinctes. */
 .prive-carte.conteneur .metrique {
   display: flex;
   min-width: 0;
@@ -820,6 +820,7 @@ body.sombre .menu-contextuel .menu-danger { color: #ff858a; }
   word-break: normal;
 }
 .prive-carte.conteneur .metrique > .lib {
+  font-weight: 650;
   color: var(--texte-2);
   font-size: var(--lib-taille);
   line-height: 1.1;
@@ -828,7 +829,7 @@ body.sombre .menu-contextuel .menu-danger { color: #ff858a; }
 }
 .prive-carte.conteneur .metrique > b {
   font-size: var(--val-taille);
-  font-weight: 650;
+  font-weight: 400;
   line-height: 1.15;
   letter-spacing: -.02em;
   font-variant-numeric: tabular-nums;
@@ -863,7 +864,7 @@ body.sombre .menu-contextuel .menu-danger { color: #ff858a; }
 .prive-carte.conteneur.synology:not(.large) .metriques-service { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; flex: 1; padding: 0; background: none; }
 .prive-carte.conteneur.synology:not(.large) .metriques-service > .metrique { padding: 0; border-radius: 0; background: none; }
 .prive-carte.conteneur.synology:not(.large) .metriques-service .lib { color: var(--texte-2); font-size: var(--lib-taille); letter-spacing: .08em; text-transform: uppercase; }
-.prive-carte.conteneur.synology:not(.large) .metriques-service .metrique > b { font-size: 13px; font-weight: 600; }
+.prive-carte.conteneur.synology:not(.large) .metriques-service .metrique > b { font-size: 13px; font-weight: 400; }
 
 /* Moyen (4×2) : mesures du conteneur, puis une seule rangée de tuiles de service. */
 .prive-carte.conteneur.large:not(.haut) { gap: 5px; padding: 13px 15px; justify-content: flex-start; }   /* même marge en bas qu'aux côtés */   /* le filet sous les mesures est centré entre le texte et les tuiles : 10 px de chaque côté */
@@ -2066,6 +2067,11 @@ button.notification-annonce { align-items: start; }
 .prive-carte.conteneur.carte-riche.petit .metriques.metriques-service.riche-mesures[data-grille="compteur"] .metrique > b { font-size: 33px; }
 .prive-carte.conteneur.carte-riche .metriques.metriques-service.riche-mesures > .metrique { padding: 3px 4px; }
 .prive-carte.conteneur.carte-riche .metriques.metriques-service.riche-mesures > .metrique > b { font-size: 13px; }
+/* Les cartes moyennes gardent jusqu’à deux rangées de compteurs sous CPU, RAM, RX et TX. */
+.prive-carte.conteneur.carte-riche.large:not(.haut) { row-gap: 3px; }
+.prive-carte.conteneur.carte-riche.large:not(.haut) .metriques.metriques-service.riche-mesures { row-gap: 2px; }
+.prive-carte.conteneur.carte-riche.large:not(.haut) .metriques.metriques-service.riche-mesures > .metrique { gap: 1px; padding-block: 0; }
+.prive-carte.conteneur.carte-riche.large:not(.haut) .metriques.metriques-service.riche-mesures > .metrique > b { font-size: .75rem; line-height: 1.1; }
 .prive-carte.conteneur.carte-riche.haut .metriques.metriques-service.riche-mesures > .metrique > b { font-size: 16px; }
 .prive-carte.conteneur.carte-sonarr.haut .metriques.metriques-service.riche-mesures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
@@ -5529,3 +5535,9 @@ html.transition-app::view-transition { pointer-events: none; }
   html body :is(.viz-forme, :is(.viz-etat, .viz-ligne)[data-niveau] .viz-forme) {
     forced-color-adjust: none; background-color: CanvasText; background-image: none; color: Canvas; }
 }
+
+/* Une même hiérarchie pour les couples libellé / valeur des widgets. */
+.carte :is(.metrique > .lib, .serveur-mesures dt, .viz-heros-libelle, .stats-carte-nom,
+  .enedis-mesure > span, .freebox-debits small, .console-score > span, .hp-widget-cartouche > span) { font-weight: 650; }
+.carte :is(.metrique > b, .serveur-mesures dd, .viz-heros-valeur, .stats-carte-valeur,
+  .enedis-mesure > b, .freebox-debits b, .console-score b, .hp-widget-cartouche > strong) { font-weight: 400; }
