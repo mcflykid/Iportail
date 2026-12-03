@@ -104,7 +104,7 @@ body .xbox-fenetre.fenetre-portail :is(h1, h2, main)[tabindex="-1"]:focus-visibl
 .xbox-avatar { inline-size: 76px; block-size: 76px; border-radius: 50%; border: 3px solid #ffffff55; }
 .xbox-avatar .xbox-icone { inline-size: 34px; block-size: 34px; }
 .xbox-identite { min-inline-size: 0; display: grid; gap: 6px; }
-.xbox-gamertag { margin: 0; font-size: 26px; line-height: 1.1; letter-spacing: -.02em; overflow-wrap: anywhere; outline: none; }
+.xbox-gamertag { margin: 0; font-size: calc(26px * var(--echelle-titres, .92)); line-height: 1.1; letter-spacing: -.02em; overflow-wrap: anywhere; outline: none; }
 .xbox-etat { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
 .xbox-etat small { color: #d3e6d3; font-size: 12px; }
 .xbox-presence {
@@ -130,7 +130,7 @@ body .xbox-fenetre.fenetre-portail :is(h1, h2, main)[tabindex="-1"]:focus-visibl
 .xbox-pochette-grande { inline-size: 76px; block-size: 76px; border-radius: 14px; }
 
 /* Sections et listes */
-.xbox-section h2 { margin: 0 4px 8px; font-size: 20px; letter-spacing: -.01em; }
+.xbox-section h2 { margin: 0 4px 8px; font-size: calc(20px * var(--echelle-titres, .92)); letter-spacing: -.01em; }
 .xbox-liste { margin: 0; padding: 0; list-style: none; border-radius: 18px; background: var(--xb-surface); overflow: clip; }
 .xbox-liste li + li { border-top: 1px solid var(--xb-filet); }
 .xbox-ligne {
@@ -161,7 +161,7 @@ body .xbox-fenetre.fenetre-portail :is(h1, h2, main)[tabindex="-1"]:focus-visibl
 .xbox-detail-image { inline-size: min(60%, 220px); aspect-ratio: 1; block-size: auto; border-radius: 28px; }
 .xbox-detail[data-type="succes"] .xbox-detail-image { border-radius: 50%; }
 .xbox-detail-image .xbox-icone { inline-size: 40%; block-size: 40%; }
-.xbox-detail-titre { margin: 0; font-size: 24px; line-height: 1.15; text-wrap: balance; overflow-wrap: anywhere; }
+.xbox-detail-titre { margin: 0; font-size: calc(24px * var(--echelle-titres, .92)); line-height: 1.15; text-wrap: balance; overflow-wrap: anywhere; }
 .xbox-liste-infos { inline-size: 100%; text-align: start; }
 .xbox-liste-infos > div { display: flex; justify-content: space-between; align-items: center; gap: 14px; min-block-size: 48px; padding: 10px 16px; }
 .xbox-liste-infos > div + div { border-top: 1px solid var(--xb-filet); }
@@ -170,7 +170,7 @@ body .xbox-fenetre.fenetre-portail :is(h1, h2, main)[tabindex="-1"]:focus-visibl
 
 /* États : compte à relier, session expirée, erreur */
 .xbox-etat-vide { display: grid; justify-items: center; gap: 12px; max-inline-size: 460px; margin: 28px auto; padding: 24px 20px; text-align: center; }
-.xbox-etat-vide h2 { margin: 0; font-size: 24px; outline: none; text-wrap: balance; }
+.xbox-etat-vide h2 { margin: 0; font-size: calc(24px * var(--echelle-titres, .92)); outline: none; text-wrap: balance; }
 .xbox-etat-vide p { margin: 0; color: var(--xb-secondaire); line-height: 1.45; text-wrap: pretty; }
 .xbox-etat-icone { display: grid; place-items: center; inline-size: 72px; block-size: 72px; border-radius: 50%; background: linear-gradient(145deg, #0f5a0f, #123a14); color: #bff5b0; }
 .xbox-etat-icone .xbox-icone { inline-size: 34px; block-size: 34px; }
@@ -208,7 +208,7 @@ body .xbox-fenetre.fenetre-portail :is(h1, h2, main)[tabindex="-1"]:focus-visibl
 }
 @container xbox (max-width: 380px) {
   .xbox-g-grand { font-size: 28px; }
-  .xbox-gamertag { font-size: 22px; }
+  .xbox-gamertag { font-size: calc(22px * var(--echelle-titres, .92)); }
   .xbox-hero { padding: 16px; }
 }
 

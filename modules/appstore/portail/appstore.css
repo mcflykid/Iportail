@@ -105,7 +105,7 @@ html body .appstore-entete.barre-fenetre.barre-app { block-size: auto; max-block
 }
 .appstore-vedette-texte { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--espace-4); row-gap: 2px; min-width: 0; }
 .appstore-vedette-texte > * { grid-column: 1; }
-.appstore-vedette h3 { margin: 0; font-size: calc(var(--texte-titre) * 1.1 * var(--echelle-texte, 1)); line-height: 1.15; letter-spacing: -.015em; }
+.appstore-vedette h3 { margin: 0; font-size: calc(var(--texte-titre) * 1.1 * var(--echelle-titres, .92) * var(--echelle-texte, 1)); line-height: 1.15; letter-spacing: -.015em; }
 .appstore-vedette-texte > p { margin: 0; max-width: 60ch; font-size: 15px; }
 .appstore-vedette-texte > .appstore-vedette-detail { color: var(--texte-secondaire); font-size: 13px; }
 .appstore-vedette-texte > .appstore-vedette-surtitre { color: var(--accent); font-size: 13px; font-weight: 650; }
@@ -119,7 +119,7 @@ html body .appstore-entete.barre-fenetre.barre-app { block-size: auto; max-block
 .appstore-rayon { --as-icone: 40px; margin: 0 0 var(--espace-3); break-inside: avoid; }
 .appstore-rayons .appstore-rayon { margin-block-end: var(--espace-2); }
 /* Titres de rayon sobres (17 px gras), comme les sections de l’App Store : la hiérarchie vient du titre de la vue. */
-.appstore-rayon-titre { margin: 0 0 2px; font-size: calc(17px * var(--echelle-texte, 1)); line-height: 1.3; font-weight: 700; }
+.appstore-rayon-titre { margin: 0 0 2px; font-size: calc(17px * var(--echelle-titres, .92) * var(--echelle-texte, 1)); line-height: 1.3; font-weight: 700; }
 .appstore-cartes {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr)); column-gap: var(--espace-6);
   margin: 0; padding: 0; list-style: none;
@@ -192,7 +192,7 @@ html body .appstore-fenetre .cat-hero {
   margin: 0; padding: 0; border-radius: 0; background: none; text-align: start;
 }
 .appstore-fenetre .cat-hero > :is(.ios-pict, .tuile) { grid-row: 1 / span 4; align-self: start; }
-.appstore-fenetre .cat-hero h3 { margin: 0; font-size: calc(var(--texte-grand-titre) * .85 * var(--echelle-texte, 1)); line-height: 1.12; letter-spacing: -.02em; border-radius: 6px; }
+.appstore-fenetre .cat-hero h3 { margin: 0; font-size: calc(var(--texte-grand-titre) * .85 * var(--echelle-titres, .92) * var(--echelle-texte, 1)); line-height: 1.12; letter-spacing: -.02em; border-radius: 6px; }
 html body .appstore-fenetre .cat-hero p { margin: 0; color: var(--texte-secondaire); font-size: 15px; }
 .appstore-fenetre .cat-hero .cat-bouton {
   justify-self: start; min-height: var(--cible-tactile, var(--cible)); min-width: 96px; margin-block-start: var(--espace-2); padding: 0 var(--espace-6);
@@ -232,12 +232,12 @@ body.reduire-animations .appstore-etat.chargement p::before { animation: none; }
   .appstore-fenetre { inset: 0; border: 0; border-radius: 0; max-height: 100dvh; }
   .appstore-entete { padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left)); }
   .appstore-contenu { padding: var(--espace-4) max(16px, env(safe-area-inset-right)) var(--espace-6) max(16px, env(safe-area-inset-left)); }
-  .appstore-titre-vue h2 { font-size: calc(var(--texte-titre) * 1.25 * var(--echelle-texte, 1)); }
+  .appstore-titre-vue h2 { font-size: calc(var(--texte-titre) * 1.25 * var(--echelle-titres, .92) * var(--echelle-texte, 1)); }
   .appstore-vedette { grid-template-columns: minmax(0, 1fr); }
   .appstore-vedette > :is(.ios-pict, .tuile) { grid-row: 1; --as-icone: 76px; }
   .appstore-fenetre { --as-icone: 56px; }
   html body .appstore-fenetre .cat-hero { --as-icone: 76px; column-gap: var(--espace-4); }
-  .appstore-fenetre .cat-hero h3 { font-size: 24px; }
+  .appstore-fenetre .cat-hero h3 { font-size: calc(24px * var(--echelle-titres, .92) * var(--echelle-texte, 1)); }
 }
 @media (max-width: 380px) {
   .appstore-rubriques button { font-size: 12px; }

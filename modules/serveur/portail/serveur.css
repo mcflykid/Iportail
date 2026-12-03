@@ -86,7 +86,7 @@ body .serveur-fenetre.fenetre-portail :is(h1, h2, main)[tabindex="-1"]:focus-vis
 .srv-synthese[data-ton="erreur"] { background: #7d1a15; }
 .srv-synthese-icone { inline-size: 56px; block-size: 56px; display: grid; place-items: center; border-radius: 16px; background: #ffffff1f; }
 .srv-synthese-icone .srv-icone { inline-size: 30px; block-size: 30px; }
-.srv-synthese h2 { margin: 0 0 4px; font-size: 24px; letter-spacing: -.02em; outline: none; }
+.srv-synthese h2 { margin: 0 0 4px; font-size: calc(24px * var(--echelle-titres, .92)); letter-spacing: -.02em; outline: none; }
 .srv-synthese p, .srv-causes { margin: 0; color: #e8eef1; font-size: 14px; }
 .srv-causes { padding: 0; list-style: none; display: grid; gap: 2px; }
 .srv-cause { min-block-size: 32px; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; text-align: start; cursor: pointer; }
@@ -114,7 +114,7 @@ body .serveur-fenetre.fenetre-portail :is(h1, h2, main)[tabindex="-1"]:focus-vis
 
 /* Groupes de détail */
 .srv-groupe { display: grid; gap: 10px; }
-.srv-groupe h2 { margin: 0 4px; font-size: 20px; letter-spacing: -.02em; }
+.srv-groupe h2 { margin: 0 4px; font-size: calc(20px * var(--echelle-titres, .92)); letter-spacing: -.02em; }
 .srv-infos { margin: 0; display: grid; border-radius: 18px; background: var(--sv-surface); border: 1px solid var(--sv-filet); overflow: hidden; }
 .srv-info { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto); gap: 4px 16px; align-items: center; padding: 12px 16px; }
 .srv-info + .srv-info { border-block-start: 1px solid var(--sv-filet); }
@@ -136,7 +136,7 @@ body .serveur-fenetre.fenetre-portail :is(h1, h2, main)[tabindex="-1"]:focus-vis
 .srv-indisponible { margin: 0; padding: 14px 16px; border-radius: 16px; border: 1px dashed var(--sv-filet); color: var(--sv-secondaire); }
 .srv-etat { display: grid; justify-items: center; gap: 10px; padding: 48px 20px; text-align: center; border-radius: 22px; background: var(--sv-surface); border: 1px solid var(--sv-filet); }
 .srv-etat .srv-icone { inline-size: 40px; block-size: 40px; color: var(--sv-accent); }
-.srv-etat h2 { margin: 0; font-size: 22px; outline: none; }
+.srv-etat h2 { margin: 0; font-size: calc(22px * var(--echelle-titres, .92)); outline: none; }
 .srv-etat p { margin: 0; max-inline-size: 30rem; color: var(--sv-secondaire); }
 .srv-primaire { min-block-size: 48px; padding-inline: 24px; border: 0; border-radius: 14px; background: var(--sv-bouton); color: var(--sv-bouton-texte); font: inherit; font-weight: 700; cursor: pointer; }
 

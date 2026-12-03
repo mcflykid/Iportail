@@ -30,7 +30,7 @@ html body .freebox-entete.barre-app > .freebox-menu-compact { grid-area: 1 / 2; 
 .freebox-onglets svg { width: 19px; height: 19px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .freebox-onglets button[aria-selected=true] { color: var(--fb-accent); background: var(--fb-selection); font-weight: 650; }
 .freebox-app-contenu { box-sizing: border-box; display: grid; grid-template-rows: auto minmax(0,1fr); gap: 10px; min-height: 0; min-width: 0; padding: clamp(12px, 3cqi, 32px); }
-.freebox-app-contenu h2 { margin: 0; font-size: clamp(23px, 3.2cqi, 33px); line-height: 1.12; letter-spacing: -.035em; }
+.freebox-app-contenu h2 { margin: 0; font-size: clamp(calc(23px * var(--echelle-titres, .92)), calc(3.2cqi * var(--echelle-titres, .92)), calc(33px * var(--echelle-titres, .92))); line-height: 1.12; letter-spacing: -.035em; }
 .freebox-sous-panneau { display: grid; grid-template-rows: auto minmax(0,1fr) auto; gap: 10px; min-height: 0; min-width: 0; }
 .freebox-sous-vue { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
 .freebox-sous-vue h3,.freebox-sous-vue span { margin: 0; color: var(--fb-secondaire); font-size: 14px; }
@@ -194,7 +194,7 @@ body.sombre .fbr { --fbr-radio: #83c6fb; --fbr-switch: #c4a7f4; --fbr-actif: #84
 .fbr-hors summary { padding: 13px 3px; cursor: pointer; font-weight: 650; min-height: 20px; }
 .fbr-hors-liste { padding-bottom: 9px; }
 .fbr-fiche { border-radius: 20px; background: var(--fb-surface); }
-.fbr-fiche-page h3 { margin: 0; font-size: 20px; overflow-wrap: anywhere; }
+.fbr-fiche-page h3 { margin: 0; font-size: calc(20px * var(--echelle-titres, .92)); overflow-wrap: anywhere; }
 .fbr-nom { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; padding: 14px 16px; }
 .fbr-nom label { display: grid; flex: 1 1 14rem; gap: 4px; min-width: 0; color: var(--fb-secondaire); }
 .fbr-champs { margin: 0; padding: 0 16px; }
