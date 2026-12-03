@@ -132,6 +132,21 @@ test('T66-1 : la démo de supervision exige une session et un essai direct local
   assert.equal((await local(chemin, { 'x-forwarded-proto': 'https' })).status, 503);
 });
 
+test('les lectures privées des widgets renvoient le nom d’hôte configuré et validé', async (t) => {
+  const lire = await essaiHttp(t, { DEV: '1', ROLE: 'prive', SERVEUR_NOM: 'Orion' });
+  for (const chemin of ['/admin/api/prive/supervision/cpu', '/admin/api/prive/conteneurs-resume']) {
+    const reponse = await lire(chemin);
+    assert.equal(reponse.status, 200);
+    assert.equal((await reponse.json()).nomServeur, 'Orion', chemin);
+  }
+  const invalide = await essaiHttp(t, { DEV: '1', ROLE: 'prive', SERVEUR_NOM: 'http://example.test' });
+  for (const chemin of ['/admin/api/prive/supervision/cpu', '/admin/api/prive/conteneurs-resume']) {
+    const reponse = await invalide(chemin);
+    assert.equal(reponse.status, 200);
+    assert.equal(Object.hasOwn(await reponse.json(), 'nomServeur'), false, chemin);
+  }
+});
+
 test('les formats des appareils sont validés après migration et en pile', async () => {
   const defaut = JSON.parse(await lire('test/exemples/catalogue.json'));
   for (const ancien of [false, true]) {

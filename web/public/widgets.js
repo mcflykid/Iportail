@@ -612,11 +612,25 @@ const STATS = {
   'prive-stats-temperatures': { suffixe: 'temperatures', titre: 'Températures', unite: '°C' },
 };
 const TITRES_SERVEUR = {
-  cpu: 'CPU', memoire: 'RAM', reseau: 'LAN', disques: 'Disque', temperatures: 'Température', docker: 'DOCKER',
+  cpu: 'CPU', memoire: 'RAM', reseau: 'LAN', disques: 'Disque', temperatures: 'Température', docker: 'Docker',
 };
 
-function libelleServeur(ressource) {
-  return TITRES_SERVEUR[ressource] + ' - Serveur Nexus';
+const LIBELLES_SERVEUR_DEFAUT = {
+  cpu: ['CPU', 'CPU du serveur'], memoire: ['RAM', 'Mémoire du serveur'],
+  reseau: ['LAN', 'Réseau du serveur', 'Statistiques réseau'],
+  disques: ['Disque', 'Disques', 'Statistiques disques'],
+  temperatures: ['Température', 'Températures', 'Températures du serveur', 'Statistiques températures'],
+  docker: ['Docker', 'Santé des conteneurs'],
+};
+
+function libelleServeur(ressource, nomServeur, enregistre) {
+  const titre = TITRES_SERVEUR[ressource];
+  const libelle = typeof enregistre === 'string' ? enregistre.trim() : '';
+  const ancien = new RegExp(`^${titre}\\s+-\\s+Serveur\\s+(.+)$`, 'iu').exec(libelle);
+  if (ancien) return `${titre} · ${ancien[1]}`;
+  if (libelle && !LIBELLES_SERVEUR_DEFAUT[ressource]?.includes(libelle)) return libelle;
+  const hote = typeof nomServeur === 'string' ? nomServeur.trim() : '';
+  return hote && hote !== 'Serveur' ? `${titre} · ${hote}` : titre;
 }
 
 function titreServeur(texte) {
@@ -785,10 +799,9 @@ function statsPrivees(w, it) {
     ?? (metadonnees.suffixe === 'freebox' ? TRACES.reseau : metadonnees.unite === '°C' ? TRACES.temperatures : ['M12 3c2 4 5 7 5 11a5 5 0 01-10 0c0-4 3-7 5-11z']);
   const icone = svg('svg', { viewBox: '0 0 24 24', class: 'ctr-icone ctr-icone-defaut stats-icone', 'aria-hidden': 'true' }, traces.map((d) => svg('path', { d })));
   const ressourceServeur = Object.hasOwn(TITRES_SERVEUR, metadonnees.suffixe);
-  const titreTexte = ressourceServeur ? libelleServeur(metadonnees.suffixe) : w.label || metadonnees.titre;
-  const titre = el('h3', {}, icone, ressourceServeur
-    ? titreServeur(titreTexte)
-    : tenirSurUneLigne(el('span', { texte: titreTexte })));
+  const titreTexte = ressourceServeur ? libelleServeur(metadonnees.suffixe, null, w.label) : w.label || metadonnees.titre;
+  const texteTitre = ressourceServeur ? titreServeur(titreTexte) : tenirSurUneLigne(el('span', { texte: titreTexte }));
+  const titre = el('h3', {}, icone, texteTitre);
   const etat = el('p', { classe: 'stats-etat', role: 'status', texte: 'Chargement…' });
   const graphique = el('div', { classe: 'stats-zone' });
   const temperatureGrand = grand && !enorme && metadonnees.suffixe === 'temperatures';
@@ -820,6 +833,7 @@ function statsPrivees(w, it) {
   async function maj(lire) {
     try {
       const d = await lire();
+      if (ressourceServeur) texteTitre.textContent = libelleServeur(metadonnees.suffixe, d.nomServeur, w.label);
       const series = Array.isArray(d.series) ? d.series : [];
       const points = Array.isArray(d.points) ? d.points : [];
       const dernier = points.findLast((point) => point.valeurs.some(Number.isFinite));
@@ -937,9 +951,10 @@ function tuilesCatalogue(valeurs, limite, minimumValeur) {
   });
 }
 
-function conteneursSante(_w, it) {
+function conteneursSante(w, it) {
   const petit = it.w === 2, moyen = it.h === 2 && !petit, detaille = it.h >= 6;
-  const titre = el('h3', {}, iconeMono('activite'), titreServeur(libelleServeur('docker')));
+  const texteTitre = titreServeur(libelleServeur('docker', null, w.label));
+  const titre = el('h3', {}, iconeMono('activite'), texteTitre);
   const contenu = el('div', { classe: 'sante-contenu' });
   const noeud = carte('prive-carte conteneur sante-conteneurs',
     el('header', {}, titre), contenu);
@@ -950,6 +965,7 @@ function conteneursSante(_w, it) {
   async function maj(lire) {
     try {
       const d = await lire();
+      texteTitre.textContent = libelleServeur('docker', d.nomServeur, w.label);
       if (contenu.matches(':focus-within')) return;
       // Idée 7 (choix du propriétaire, 1er décembre 2026) : chaque état en forme + mot ; si tout va bien, un seul résumé,
       // sinon seulement les conteneurs en défaut (le grand format garde la liste complète, chacun avec sa forme).

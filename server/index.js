@@ -35,6 +35,7 @@ import { surveillerVigilance } from './supervision/vigilance.js';
 import { creerMeteo, creerVigilance } from './meteo.js';
 import { creerLecteurMediasPrives, creerMedias } from './medias/index.js';
 import { creerSources } from './sources/index.js';
+import { texteAppareil } from './prive/sources/appareils-riches.js';
 import { suspendreSources, reprendreSources, attendreSources, annulerSources } from './sources/commun.js';
 import { prechaufferWidgets } from './prechauffage-widgets.js';
 import { fuseauRegional, jourCivil } from '../web/public/region.js';
@@ -1322,10 +1323,14 @@ export function creerApplication(opts = {}) {
           Object.assign(donnees, lireActivitesSupervision(chemins.supervision,
             stockage.lire().reglages.supervision, horloge()));
         }
-        return repondreJson(res, 200, donnees, { 'Cache-Control': 'no-store' });
+        const nomServeur = mesure === 'notifications' ? null : texteAppareil(env.SERVEUR_NOM);
+        return repondreJson(res, 200, nomServeur ? { ...donnees, nomServeur } : donnees, { 'Cache-Control': 'no-store' });
       } catch {
         const demo = essaiLocal(req) && (!ouvert || sansAuth) && !['notifications', 'capteurs', 'conteneurs-cpu'].includes(mesure) ? mesureDemo(mesure, fenetre) : null;
-        if (demo) return repondreJson(res, 200, demo, { 'Cache-Control': 'no-store' });
+        if (demo) {
+          const nomServeur = texteAppareil(env.SERVEUR_NOM);
+          return repondreJson(res, 200, nomServeur ? { ...demo, nomServeur } : demo, { 'Cache-Control': 'no-store' });
+        }
         return repondreErreur(res, 503);
       }
     }
@@ -1691,7 +1696,8 @@ export function creerApplication(opts = {}) {
       try {
         const donnees = resumeConteneurs ? await privees.lire('conteneurs-resume') : await privees.lire('conteneur-detail', nom);
         if (donnees.demo && !(essaiLocal(req) && (!ouvert || sansAuth))) return repondreErreur(res, 503);
-        return repondreJson(res, 200, donnees, { 'Cache-Control': 'no-store' });
+        const nomServeur = resumeConteneurs ? texteAppareil(env.SERVEUR_NOM) : null;
+        return repondreJson(res, 200, nomServeur ? { ...donnees, nomServeur } : donnees, { 'Cache-Control': 'no-store' });
       } catch (e) {
         return repondreErreur(res, e?.statut === 404 ? 404 : 503);
       }

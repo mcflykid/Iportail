@@ -15,7 +15,7 @@ const tailles = [[1920,1080],[1280,800],[1024,768],[1080,1920],[768,1024],[699,1
 const chrome = await chromiumPourTests();
 test('Disques, pastilles et recherche alphabétique dans les deux thèmes', { skip: !chrome }, async () => {
   const dossier = await mkdtemp(join(tmpdir(), 'portail-ecran-'));
-  const app = creerApplication({ modulesActifs: ['airvpn', 'freebox', 'synology', 'serveur'], dossierDonnees: dossier, env: { AUTH_DESACTIVEE: '1' }, role: 'prive', annoncesLan: {lire:()=>['imprimante'], arreter(){}}, journal() {} });
+  const app = creerApplication({ modulesActifs: ['airvpn', 'freebox', 'synology', 'serveur'], dossierDonnees: dossier, env: { AUTH_DESACTIVEE: '1', SERVEUR_NOM: 'Orion' }, role: 'prive', annoncesLan: {lire:()=>['imprimante'], arreter(){}}, journal() {} });
   const gerer = app.admin.listeners('request')[0];
   app.admin.removeListener('request', gerer);
   const series = ['SanDisk', 'Disque de secours', 'Disque de travail', 'Archive'].map(nom => ({ nom, unite: 'o/s' }));
@@ -34,7 +34,9 @@ test('Disques, pastilles et recherche alphabétique dans les deux thèmes', { sk
         {position:2,modele:'IronWolf',etat:'attention',temperature:0},
         {position:3,modele:'',etat:'inconnu',temperature:null}]});
     if (req.url === '/admin/api/prive/diagnostic') return json({ sources: {} });
-    if (req.url.startsWith('/admin/api/prive/supervision/disques')) return json({ series, points });
+    if (req.url.startsWith('/admin/api/prive/supervision/disques')) return json({ series, points, nomServeur: 'Orion' });
+    if (req.url.startsWith('/admin/api/prive/supervision/')) return json({ series: [], points: [], nomServeur: 'Orion' });
+    if (req.url === '/admin/api/prive/conteneurs-resume') return json({ demo: true, elements: [], nomServeur: 'Orion' });
     if (req.url.startsWith('/admin/api/prive/appareil/')) {
       lecturesEtat++;
       return json({ etat: req.url.endsWith('/freebox') ? 'ok' : 'hors' });
@@ -94,11 +96,26 @@ test('Disques, pastilles et recherche alphabétique dans les deux thèmes', { sk
         window.nResize=0; addEventListener('resize',e=>{if(e.isTrusted) nResize++});
       })()`);
       await attendre('!!document.querySelector(".stats-mini path") && !!document.querySelector(".badge-etat.rouge") && !!document.querySelector(".badge-etat.vert")');
+      assert.deepEqual(await evaluer(`(() => {
+        const logo = document.createElement('article');
+        logo.className = 'carte';
+        logo.innerHTML = '<header><h3><img class="ctr-icone" alt=""></h3></header>';
+        document.body.append(logo);
+        const tailles = {
+          mesureSvg: getComputedStyle(document.querySelector('.stats-icone')).width,
+          logoImage: getComputedStyle(logo.querySelector('img')).width,
+          iconeApp: getComputedStyle(document.querySelector('.vitrine h3'), '::before').width,
+        };
+        logo.remove();
+        return tailles;
+      })()`), { mesureSvg: '16px', logoImage: '18px', iconeApp: '18px' },
+      'les petits glyphes et logos d’en-tête rétrécissent sans toucher au gabarit du widget');
       assert.deepEqual(await evaluer(`(async () => {
         const { fabriquerWidget } = await import('/app/widgets.js');
         return ['disques', 'temperatures', 'cpu', 'memoire', 'conteneurs-sante', 'reseau'].map((suffixe, i) => {
           const type = i === 4 ? 'prive-' + suffixe : 'prive-stats-' + suffixe;
-          const carte = fabriquerWidget({ type, label: 'Ancien nom', config: { fenetre: '24h' } }, i < 2 ? {w:4,h:6} : {w:2,h:2});
+          const label = ['Disques', 'Températures du serveur', 'CPU du serveur', 'Mémoire du serveur', 'Santé des conteneurs', 'Réseau du serveur'][i];
+          const carte = fabriquerWidget({ type, label, config: { fenetre: '24h' } }, i < 2 ? {w:4,h:6} : {w:2,h:2});
           carte.style.cssText = 'width:' + (i < 2 ? 300 : 132) + 'px;height:172px;position:fixed;left:0;top:0';
           document.body.append(carte);
           const titre = carte.querySelector('h3 > span');
@@ -112,13 +129,44 @@ test('Disques, pastilles et recherche alphabétique dans les deux thèmes', { sk
           return resultat;
         });
       })()`), [
-        ['Disque - Serveur Nexus', true, '24 h', false],
-        ['Température - Serveur Nexus', true, '24 h', false],
-        ['CPU - Serveur Nexus', true, null, false],
-        ['RAM - Serveur Nexus', true, null, false],
-        ['DOCKER - Serveur Nexus', true, null, false],
-        ['LAN - Serveur Nexus', true, null, false],
+        ['Disque', true, '24 h', false],
+        ['Température', true, '24 h', false],
+        ['CPU', true, null, false],
+        ['RAM', true, null, false],
+        ['Docker', true, null, false],
+        ['LAN', true, null, false],
       ]);
+      await evaluer(`(async () => {
+        const { fabriquerWidget } = await import('/app/widgets.js');
+        const carte = fabriquerWidget({ type: 'prive-stats-memoire', label: 'RAM', config: { fenetre: '24h' } }, {w:2,h:2});
+        carte.id = 'titre-hote-configure';
+        document.querySelector('#temoin').append(carte);
+      })()`);
+      await attendre(`document.querySelector('#titre-hote-configure h3 > span')?.textContent === 'RAM · Orion'`);
+      await evaluer(`document.querySelector('#titre-hote-configure')?.remove()`);
+      await evaluer(`(async () => {
+        const { fabriquerWidget } = await import('/app/widgets.js');
+        const carte = fabriquerWidget({ type: 'prive-conteneurs-sante', label: 'Santé des conteneurs', config: {} }, {w:2,h:2});
+        carte.id = 'titre-docker-hote';
+        document.querySelector('#temoin').append(carte);
+      })()`);
+      await attendre(`document.querySelector('#titre-docker-hote h3 > span')?.textContent === 'Docker · Orion'`);
+      await evaluer(`document.querySelector('#titre-docker-hote')?.remove()`);
+      assert.equal(await evaluer(`(async () => {
+        const { fabriquerWidget } = await import('/app/widgets.js');
+        const carte = fabriquerWidget({ type: 'prive-stats-memoire', label: 'RAM - Serveur Atlas', config: { fenetre: '24h' } }, {w:2,h:2});
+        const titre = carte.querySelector('h3 > span');
+        const resultat = titre.textContent;
+        carte.remove();
+        return resultat;
+      })()`), 'RAM · Atlas', 'un ancien titre avec nom enregistré conserve ce nom et adopte le séparateur compact');
+      assert.equal(await evaluer(`(async () => {
+        const { fabriquerWidget } = await import('/app/widgets.js');
+        const carte = fabriquerWidget({ type: 'prive-stats-cpu', label: 'Supervision locale', config: { fenetre: '24h' } }, {w:2,h:2});
+        const resultat = carte.querySelector('h3 > span').textContent;
+        carte.remove();
+        return resultat;
+      })()`), 'Supervision locale', 'un nom personnalisé reste inchangé');
       assert.equal(lecturesEtat, 2, 'les nouveaux rendus partagent la dernière lecture des appareils associés');
       if (process.env.MESURE_DISQUES) console.log('Nœuds du graphique commun',await evaluer("document.querySelector('.stats-zone').querySelectorAll('*').length"));
       assert.equal(await evaluer("document.querySelector('.stats-zone').childElementCount"), 0, 'Grand graphique caché inutile');

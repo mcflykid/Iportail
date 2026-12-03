@@ -1253,12 +1253,12 @@ body.reduire-animations .lumiere { transition: none; }
   overflow-wrap: anywhere;
 }
 
-.carte header .ctr-icone, .prive-carte header .ctr-icone, .lec-tete .ctr-icone { flex: none; width: 18px; height: 18px; padding: 0; border-radius: 0; }
+.carte header h3 > .ctr-icone, .prive-carte header h3 > .ctr-icone, .lec-tete h3 > .ctr-icone { flex: none; width: 16px; height: 16px; padding: 0; border-radius: 0; }
 .carte header svg.ctr-icone, .prive-carte header svg.ctr-icone, .lec-tete svg.ctr-icone { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; opacity: .72; }
-.carte header img.ctr-icone, .prive-carte header img.ctr-icone { width: 20px; height: 20px; border-radius: var(--rayon-icone-app); object-fit: cover; }
+.carte header h3 > img.ctr-icone, .prive-carte header h3 > img.ctr-icone { width: 18px; height: 18px; border-radius: var(--rayon-icone-app); object-fit: cover; }
 /* L’icône vient de deux variables posées sur la carte (widgets.js, poserIconeApp) : elle survit aux en-têtes redessinés et suit le thème. */
 :is(.icone-app-widget > header, .icone-app-widget > .lec-corps > .lec-tete) > h3::before {
-  content: ''; flex: none; width: 20px; height: 20px; border-radius: var(--rayon-icone-app);
+  content: ''; flex: none; width: 18px; height: 18px; border-radius: var(--rayon-icone-app);
   background: var(--icone-app-clair) center / cover no-repeat;
 }
 body.sombre:not([data-icones="clair"]) :is(.icone-app-widget > header, .icone-app-widget > .lec-corps > .lec-tete) > h3::before,

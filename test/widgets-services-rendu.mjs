@@ -135,6 +135,11 @@ for (const theme of ['clair', 'sombre']) {
   for (const { service, w, h, cadre, cellule } of cartes) {
     const n = cadre.firstElementChild;
     const contexte = [theme, service, w + '×' + h, cellule].join(' · ');
+    if (service === 'prowlarr') {
+      const icone = n.querySelector('header h3 > img.ctr-icone');
+      verifie(icone && getComputedStyle(icone).width === '18px' && getComputedStyle(icone).height === '18px',
+        contexte + ' · logo Prowlarr');
+    }
     verifie(bloc(n)?.children.length === (service === 'cloudflared' ? 2 : 4), contexte + ' · mesures Docker');
     const arr = ['sonarr', 'radarr'].includes(service);
     const compteursArr = service === 'sonarr' || arr && h === 2;

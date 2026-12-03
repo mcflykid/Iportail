@@ -57,9 +57,9 @@ export const NOMS_TYPES = { horloge: 'Horloge', meteo: 'Météo', lecture: 'En c
   'media-recents': 'Ajouts récents Plex', 'media-livres': 'Ajouts récents Kavita', 'media-classement': 'Classement annuel', 'media-historique': 'Activité Plex',
   'prive-machines': 'Machines',
   'prive-conteneurs': 'Conteneurs', 'prive-conteneurs-sante': 'Santé des conteneurs', 'prive-consommation': 'Consommation', 'prive-lumieres': 'Lumières', 'prive-camera': 'Caméra', 'prive-conteneur': 'Conteneur', 'prive-appareil': 'Appareil réseau',
-  'prive-stats-cpu': 'CPU du serveur', 'prive-stats-memoire': 'Mémoire du serveur',
-  'prive-stats-reseau': 'Statistiques réseau', 'prive-stats-disques': 'Statistiques disques',
-  'prive-stats-temperatures': 'Statistiques températures',
+  'prive-stats-cpu': 'CPU', 'prive-stats-memoire': 'RAM',
+  'prive-stats-reseau': 'LAN', 'prive-stats-disques': 'Disque',
+  'prive-stats-temperatures': 'Température',
   actualites: 'Actualités', 'prive-activite': 'Activité des appareils',
   'prive-stats-freebox': 'Débits Freebox',
 };
