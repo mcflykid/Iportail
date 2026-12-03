@@ -4173,6 +4173,7 @@ body.verre-renforce:not(.transparence-reduite):not(.contraste) .appareil-multime
 .synology-petit .equipement-mesures .metrique { background: transparent; }
 /* Disponibilité des services et fraîcheur des sauvegardes */
 .suivi-services-widget { display: flex; flex-direction: column; gap: 6px; }
+.suivi-services-widget .suivi-services-bilan > .viz-etat { gap: 4px; font-size: calc(12px * var(--echelle-texte, 1)); }
 .suivi-services-widget h3 { display: flex; align-items: center; min-width: 0; gap: 6px; }
 .suivi-services-widget h3 button {
   padding: 0; border: 0; background: transparent; color: inherit; cursor: pointer; font: inherit;
@@ -5196,7 +5197,7 @@ body.sombre .carte.widget-enedis, body[data-icones="sombre"] :where(#pages) .car
 .enedis-mesure[data-sens="hausse"] > small { color: #e5484d; }
 .enedis-mesure[data-sens="baisse"] > small { color: var(--enedis-texte); }
 .enedis-barres { flex: 1 1 0; min-height: 24px; margin: 0; display: flex; flex-direction: column; gap: 2px; }
-.enedis-barres svg { flex: 1; width: 100%; min-height: 0; }
+.enedis-barres svg { display: block; flex: 1; width: 100%; min-height: 0; }
 .enedis-taxes-barre { flex: none; width: 100%; height: 10px; min-height: 10px; margin: 0; }
 .enedis-taxes-barre svg { display: block; width: 100%; height: 10px; }
 .enedis-barres rect { fill: color-mix(in srgb, var(--enedis) 45%, transparent); }
@@ -5230,6 +5231,8 @@ body.sombre .carte.widget-enedis, body[data-icones="sombre"] :where(#pages) .car
 .enedis-ligne b { overflow: hidden; color: inherit; font-weight: 600; text-overflow: ellipsis; }
 .enedis-taxes-legende { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
 .enedis-barres-mensuelles figcaption, .enedis-barres-montants figcaption { grid-template-columns: repeat(var(--enedis-points, 12), minmax(0, 1fr)); }
+.enedis-barres-montants { box-sizing: border-box; width: 100%; min-width: 0; }
+.enedis-barres-montants > svg, .enedis-barres-montants > figcaption { box-sizing: border-box; width: 100%; }
 .widget-enedis[data-format="grand"] .enedis-mesures { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; }
 .widget-enedis[data-format="grand"] .enedis-taxes-legende { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .widget-enedis[data-format="grand"] .enedis-barres { min-height: 72px; }
