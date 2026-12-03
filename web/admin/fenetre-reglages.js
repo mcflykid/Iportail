@@ -389,6 +389,7 @@ export function creerFenetre(ctx) {
       : el('input', { type: champ.secret ? 'password' : champ.id === 'url' ? 'url' : 'text',
         autofocus: true, required: true, autocomplete: champ.secret ? 'new-password' : 'off',
         spellcheck: 'false', autocapitalize: 'off', maxlength: champ.longueurMax ?? (champ.id === 'url' ? 200 : undefined),
+        ...(champ.id === 'certificat' ? { pattern: '(?:[A-Fa-f0-9]{64}|(?:[A-Fa-f0-9]{2}:){31}[A-Fa-f0-9]{2})', name: champ.id } : {}),
         'aria-labelledby': titre.id });
     if (!champ.secret) saisie.value = champ.valeur || '';
     const annuler = el('button', { type: 'button', texte: 'Annuler', onclick: () => feuille.close() });
@@ -405,7 +406,9 @@ export function creerFenetre(ctx) {
     // Modifier ou effacer une clé demande le mot de passe administrateur (26/11/2026) ; il n'est jamais gardé.
     const mdpAdmin = champ.secret || cles.length ? el('input', { type: 'password', autocomplete: 'current-password', maxlength: 200,
       'aria-label': 'Mot de passe administrateur', placeholder: 'Mot de passe administrateur' }) : null;
-    const commandes = el('fieldset', { classe: 'ios-acces-commandes' }, saisie, blocCles, mdpAdmin, erreur,
+    const aide = champ.aide ? el('p', { classe: 'ios-pied', id: titre.id + '-aide', texte: champ.aide }) : null;
+    if (aide) saisie.setAttribute('aria-describedby', aide.id);
+    const commandes = el('fieldset', { classe: 'ios-acces-commandes' }, aide, saisie, blocCles, mdpAdmin, erreur,
       el('div', { classe: 'ios-acces-boutons' }, annuler, enregistrer), effacer);
     feuille.append(titre, el('form', { onsubmit: (e) => {
       e.preventDefault();

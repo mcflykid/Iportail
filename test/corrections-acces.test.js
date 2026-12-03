@@ -45,6 +45,20 @@ test('Réglages Synology : accepte un nom DNS TLS et refuse IP ou noms invalides
   assert.equal(champs.find(({ id }) => id === 'nom-tls').valeur, 'nas.exemple.test');
 });
 
+test('Réglages Hue : conserve uniquement une empreinte SHA-256 explicitement approuvée', async t => {
+  const coffre = creerCoffre({ dossier: await dossierTemporaire(t), env: {}, variablesAutorisees: ['HUE_CERT_SHA256'] });
+  const acces = creerAcces({ coffre, env: {} });
+  for (const valeur of ['invalide', 'aa:bb', 'a'.repeat(63), 'a'.repeat(65)]) {
+    assert.throws(() => acces.ecrire('hue', { certificat: valeur }), { statut: 400 });
+  }
+  const empreinte = 'A1'.repeat(32);
+  const champs = acces.ecrire('hue', { certificat: empreinte });
+  assert.equal(coffre.lire('HUE_CERT_SHA256'), empreinte.toLowerCase());
+  assert.equal(champs.find(({ id }) => id === 'certificat').valeur, empreinte.toLowerCase());
+  assert.equal(champs.find(({ id }) => id === 'certificat').etat, 'coffre');
+  assert.equal(acces.etat().hue.find(({ id }) => id === 'certificat').valeur, empreinte.toLowerCase());
+});
+
 test('Réglages Cloudflare : la saisie exige une vraie session, son origine et son jeton CSRF', async t => {
   const dossierDonnees = await mkdtemp(join(tmpdir(), 'iportail-cloudflared-reglages-'));
   let app;

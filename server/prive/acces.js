@@ -72,7 +72,8 @@ export const ACCES = Object.freeze({
     { ...secret('identifiants', 'Identifiants Apple TV (JSON)', 'APPLETV_IDENTIFIANTS'), facultatif: true },
     { ...secret('hote', 'Adresse ou nom local de la sonde AirPlay', 'APPLETV_HOTE'), facultatif: true },
   ],
-  hue: [url('HUE_URL')],
+  hue: [url('HUE_URL'), { ...parametre('certificat', 'Empreinte SHA-256 approuvée du certificat HTTPS', 'HUE_CERT_SHA256'),
+    aide: 'Saisie manuelle uniquement après vérification indépendante. Le certificat présenté par le pont n’est jamais approuvé automatiquement.', longueurMax: 95 }],
   aidot: [secret('utilisateur', 'Compte AiDot', 'AIDOT_USERNAME'), secret('motdepasse', 'Mot de passe AiDot', 'AIDOT_PASSWORD')],
   dockhand: [url('DOCKHAND_URL'), secret('utilisateur', 'Utilisateur', 'DOCKHAND_USERNAME'), secret('motdepasse', 'Mot de passe', 'DOCKHAND_PASSWORD')],
   cloudflared: [
@@ -158,6 +159,7 @@ export function creerAcces({ coffre, env = process.env }) {
       ...(c.facultatif ? { facultatif: true } : {}),
       ...(c.longueurMax ? { longueurMax: c.longueurMax } : {}),
       ...(c.revelable === false ? { revelable: false } : {}),
+      ...(c.aide ? { aide: c.aide } : {}),
       etat: dansCoffre ? 'coffre' : serveur ? 'serveur' : 'absent',
       ...(c.secret ? {} : { valeur: (c.coffreSeulement ? coffre.lire(c.variable) : environnement[c.variable]) ?? c.defaut ?? '' }),
     };
@@ -193,6 +195,12 @@ export function creerAcces({ coffre, env = process.env }) {
             throw Object.assign(new Error('Nom DNS du certificat DSM invalide.'), { statut: 400 });
           }
           v = nom;
+        }
+        if (d.variable === 'HUE_CERT_SHA256') {
+          if (!/^(?:[a-f0-9]{64}|(?:[a-f0-9]{2}:){31}[a-f0-9]{2})$/i.test(v)) {
+            throw refus('Empreinte SHA-256 Hue invalide : saisissez 64 caractères hexadécimaux, avec ou sans deux-points.');
+          }
+          v = v.replaceAll(':', '').toLowerCase();
         }
         if (d.choix && !d.choix.some(([id]) => id === valeur.trim())) throw Object.assign(new Error('Source invalide'), { statut: 400 });
         if (d.variable === 'RESEAU_ALIAS') {
