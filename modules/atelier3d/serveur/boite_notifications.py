@@ -54,6 +54,8 @@ class BoiteNotifications:
     async def _appeler(self, contexte, chemin, corps):
         if chemin not in CHEMINS:
             raise ValueError("Chemin hors contrat")
+        if self.lire_contexte() != contexte:
+            raise ContexteChange()
         reponse = await self.transport(chemin, corps)
         if self.lire_contexte() != contexte:
             raise ContexteChange()

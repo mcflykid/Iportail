@@ -139,6 +139,22 @@ class Centre(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(resultat, "occupee")
         self.assertEqual(transport.appels, [])
 
+    async def test_changement_de_session_pendant_la_journalisation(self):
+        transport = Transport({"/farm/message/list": LISTE, "/farm/message/read": {"code": 1}})
+        suivi = self.suivi(transport)
+        suivi.selection = "a" * 32
+        page = await suivi.lire_notifications(suivi.selection, 1)
+
+        class JournalChangement(Journal):
+            def noter(self, entree):
+                super().noter(entree)
+                if entree["resultat"] == "en_cours":
+                    suivi.generation_session += 1
+
+        await suivi.mutation_notifications(suivi.notifications.marquer_lues,
+                                           [page["notifications"][0]["cle"]], JournalChangement())
+        self.assertNotIn("/farm/message/read", [chemin for chemin, _ in transport.appels])
+
 
 class Lecture(unittest.TestCase):
     def test_slicer_et_compteur_puis_cache(self):
