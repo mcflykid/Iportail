@@ -1117,6 +1117,7 @@ body.reduire-animations .lumiere { transition: none; }
 /* Classement annuel : les lignes se partagent toute la hauteur de la carte (pas de vide en bas, quel que soit le nombre de lignes). */
 .carte.classement { display: flex; flex-direction: column; }
 .carte.classement .rangs { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; margin: 6px 0 0; }
+.carte.classement > time.widget-releve { margin-block-start: 6px; }
 /* #529 : avant le premier classement, l'état « Chargement… » occupe la carte (pas de liste vide). */
 .carte.classement.en-chargement > .etat { flex: 1; display: grid; place-items: center; margin: 0; }
 .carte.classement.en-chargement .rangs { display: none; }
@@ -5085,6 +5086,7 @@ body :is(#cadenas, #ouvrir-recherche, #bouton-centre-controle) { min-width: 30px
 /* Classement : l'affiche suit la hauteur de sa ligne (57 px au plus) au lieu d'avoir une largeur fixe qui débordait de la carte. */
 .carte.classement .rangs > li { min-height: 0; overflow: hidden; }
 .carte.classement .rangs > li .affiche { width: auto; height: 100%; max-height: 57px; aspect-ratio: 2 / 3; flex: none; }
+.carte.classement-podium .rangs > li .affiche { flex-shrink: 1; min-height: 0; }
 
 /* Titre des widgets remonté de 4 px (demande du propriétaire, 25 novembre 2026) : seul l'en-tête monte, le contenu ne bouge pas. */
 .carte:not(.camera) > header, .prive-carte:not(.camera) > header { position: relative; top: -4px; }
