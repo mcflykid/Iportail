@@ -20,10 +20,15 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
-      - name: Vérifier les sources
+      - name: Vérifier les sources et leur maintenabilité
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
-          git diff --check HEAD^ HEAD
+          bash outils/verifier-diff.sh "$BASE_SHA" "$GITHUB_SHA"
           node outils/verifier-publication.mjs
+          npm ci --prefix outils/qualite --ignore-scripts --no-audit --no-fund
+          npm test --prefix outils/qualite
+          npm run qualite -- --base "$BASE_SHA"
       - uses: ./.github/actions/navigateurs
       - name: Exécuter la suite complète
         run: npm run test:version -- --test-concurrency=2

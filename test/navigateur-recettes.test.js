@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { CODE_IGNOREE, argumentsChromium, chromiumPourTests } from '../outils/navigateur.mjs';
-import { lancerRecettes, recettesNavigateur } from '../outils/lancer-recettes.mjs';
+import { lancerRecettes, recettesNavigateur, selectionnerRecettes, PAGES_MANUELLES } from '../outils/lancer-recettes.mjs';
 
 const racine = fileURLToPath(new URL('..', import.meta.url));
 const utilitaire = pathToFileURL(join(racine, 'outils/navigateur.mjs')).href;
@@ -122,6 +122,43 @@ test('le lanceur classe les recettes et compte une recette ignorée comme un éc
 
   const sansEchec = await lancerRecettes({ fichiers: fichiers.slice(0, 2), env: envPropre(), ecrire() {} });
   assert.equal(sansEchec.code, 0);
+});
+
+test('un filtre sans correspondance échoue même si un autre filtre correspond', () => {
+  const disponibles = [
+    '/test/appstore-rendu.mjs',
+    '/test/freebox-rendu.mjs',
+    '/test/accueil-98-navigateur.mjs',
+  ];
+  const selection = selectionnerRecettes(['freebox', 'filtre-inexistant-fictif'], disponibles);
+  assert.deepEqual(selection.fichiers, ['/test/freebox-rendu.mjs']);
+  assert.deepEqual(selection.filtresSansCorrespondance, ['filtre-inexistant-fictif']);
+
+  const filtreValide = selectionnerRecettes(['freebox'], disponibles);
+  assert.deepEqual(filtreValide.fichiers, ['/test/freebox-rendu.mjs']);
+  assert.deepEqual(filtreValide.filtresSansCorrespondance, []);
+  assert.deepEqual(selectionnerRecettes([], disponibles).fichiers, disponibles);
+});
+
+test('le filtre CLI inconnu termine en échec sans navigateur ni exécution de recette', async () => {
+  const lanceur = join(racine, 'outils/lancer-recettes.mjs');
+  const { code, sortie, erreur } = await new Promise((resolve) => {
+    const enfant = spawn(process.execPath, [lanceur, 'filtre-inexistant-fictif'], {
+      env: envPropre({ IPORTAIL_SANS_NAVIGATEUR: '1' }), stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let sortie = '', erreur = '';
+    enfant.stdout.on('data', (bloc) => { sortie += bloc; });
+    enfant.stderr.on('data', (bloc) => { erreur += bloc; });
+    enfant.on('close', (code) => resolve({ code, sortie, erreur }));
+  });
+  assert.equal(code, 1, sortie + erreur);
+  assert.match(erreur, /filtre de recette sans correspondance « filtre-inexistant-fictif »/);
+  assert.match(sortie, /0 réussie\(s\) · 0 ignorée\(s\) · 0 échec\(s\)/);
+});
+
+test('les pages prévues pour une recette manuelle restent hors du lanceur', () => {
+  const decouvertes = recettesNavigateur(racine);
+  for (const page of PAGES_MANUELLES) assert.equal(decouvertes.includes(join(racine, page)), false, page);
 });
 
 test('aucune recette navigateur du dépôt ne sort en code 0 sans navigateur', async () => {

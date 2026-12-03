@@ -1,25 +1,16 @@
-## Résumé
+## Objectif
 
-<!-- Décrivez le changement et le besoin auquel il répond. -->
+<!-- Décrivez le problème observable et liez le ticket. Utilisez « Closes #… » pour une correction complète et vérifiée. -->
 
-## Tests réellement lancés
+## Changements
 
-<!-- Listez les commandes, les résultats et les vérifications en attente. -->
+<!-- Résumez les décisions, les options préservées et, si nécessaire, la source technique consultée. -->
 
-## Vérification de l’interface
+## Vérification
 
-<!-- Pour chaque format, indiquez ce qui a été vérifié en clair et en sombre. Si la PR ne touche pas l’interface, indiquez « Sans objet ». -->
+<!-- Indiquez le SHA, les commandes réellement lancées, les résultats avant/après et les conditions : données fictives, simulateur ou matériel réel. -->
+<!-- Pour une interface, préciser téléphone, tablette et bureau en clair et sombre, navigateur, clavier, tactile et retour de focus. -->
 
-- Téléphone
-- Tablette
-- Bureau
+## Points d’attention
 
-<!-- Précisez le navigateur et les vérifications au clavier, au tactile et du retour de focus. -->
-
-## Conditions d’essai
-
-<!-- Précisez pour chaque essai s’il utilise des données fictives, un simulateur ou du matériel réel. Retirez les données personnelles et les secrets des pièces jointes. -->
-
-## Issues liées
-
-<!-- Référencez les issues par leur numéro. Utilisez « Closes #… » uniquement si la PR résout l’issue et que le correctif a été vérifié. -->
+<!-- Risques, limites, essais restant à faire ou « Aucun ». Retirer les données privées des preuves jointes. -->

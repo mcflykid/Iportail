@@ -1,0 +1,15 @@
+{
+  "name": "iportail-qualite",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "check": "node verifier.mjs --base origin/main"
+  },
+  "devDependencies": {
+    "eslint": "10.16.0"
+  }
+}
