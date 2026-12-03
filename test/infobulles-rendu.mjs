@@ -56,6 +56,40 @@ async function verifierEntrees(page, hasTouch) {
   }
 }
 
+async function verifierPlaceDesBaies(page) {
+  const disques = Array.from({ length: 9 }, (_, i) => ({
+    numero: i + 1, position: i + 1, etat: 'ok', temperature: 30 + i,
+  }));
+  const servir = (route, json) => route.fulfill({ json, headers: { 'X-Releve-Age': '3', 'X-Releve-Cycle': '60' } });
+  await page.route('**/api/widget/disques/nexus*', r => servir(r, { nom: 'Serveur de test', baies: disques }));
+  await page.route('**/admin/api/prive/serveur/synology/baies*', r => servir(r, { nom: 'NAS de test', disques: disques.slice(0, 8) }));
+  await page.evaluate(async () => {
+    const { definirApps, fabriquerWidget } = await import('/app/widgets.js');
+    definirApps({}, true);
+    const main = document.querySelector('main');
+    main.style.cssText = 'position:fixed;inset:12px auto auto 12px;width:min(320px,90vw);display:grid;grid-template-rows:repeat(2,148px);gap:10px';
+    main.replaceChildren(...['nexus', 'synology'].map(source =>
+      fabriquerWidget({ type: 'disques', label: 'Baies', config: { source } }, { w: 4, h: 2 })));
+  });
+  const cartes = page.locator('main > .carte');
+  for (const [index, nombre] of [[0, 9], [1, 8]]) {
+    const carte = cartes.nth(index);
+    await carte.locator('.baie').nth(nombre - 1).waitFor();
+    await carte.locator(':scope > .widget-releve button').waitFor();
+    const mesures = await carte.evaluate(c => {
+      const pied = c.querySelector(':scope > .widget-releve'), bouton = pied.querySelector('button');
+      const baie = c.querySelector('.baie'), numero = baie.querySelector('span') || baie;
+      return { hauteur: pied.offsetHeight, baie: baie.offsetHeight, nombre: c.querySelectorAll('.baie').length,
+        texte: parseFloat(getComputedStyle(bouton).fontSize), numero: parseFloat(getComputedStyle(numero).fontSize),
+        basBaie: baie.getBoundingClientRect().bottom, hautPied: pied.getBoundingClientRect().top };
+    });
+    assert.equal(mesures.nombre, nombre);
+    assert.ok(mesures.texte < mesures.numero, 'le relevé doit être plus discret que les numéros de baies');
+    assert.ok(mesures.hauteur <= 14, 'le relevé occupe une seule petite ligne à taille de texte normale');
+    assert.ok(mesures.baie >= 60 && mesures.basBaie <= mesures.hautPied + 1, 'les baies gardent leur hauteur et leur zone de toucher');
+  }
+}
+
 try {
   app.publique.listen(0, '127.0.0.1');
   await once(app.publique, 'listening');
@@ -82,6 +116,7 @@ try {
           await document.fonts.ready;
         });
         await verifierEntrees(page, hasTouch);
+        await verifierPlaceDesBaies(page);
         console.log(moteur, width + '×' + height, colorScheme, '· quatre bords, souris et clavier' + (hasTouch ? ', toucher' : ''));
       } finally { await contexte.close(); }
     }

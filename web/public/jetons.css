@@ -16,6 +16,7 @@
   --texte-widget: .875rem; --ligne-widget: 1.286;              /* titre de widget 14/18 */
   --valeur-widget: 1rem; --ligne-valeur: 1.25;                 /* mesure 16/20 */
   --meta-widget: .75rem; --ligne-meta: 1.333;                  /* Caption 1 12/16 */
+  --taille-releve-widget: .625rem;                              /* légende du relevé 10/12 */
 
   /* Espacements : pas de 4 px. Marge d’un widget 16 px, 12 px en petit format. */
   --espace-1: 4px; --espace-2: 8px; --espace-3: 12px; --espace-4: 16px; --espace-6: 24px; --espace-8: 32px;
