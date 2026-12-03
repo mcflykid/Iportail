@@ -46,7 +46,7 @@ const meteoFixture = {
   heures: [], jours: [],
 };
 const disquesFixture = {
-  demo: false, nom: 'Synology fictif',
+  demo: false, nom: 'Serveur de test',
   baies: Array.from({ length: 8 }, (_, index) => ({
     numero: index + 1, etat: index === 7 ? 'erreur' : 'ok',
     nom: `Disque fictif ${index + 1}`, temperature: 35,
@@ -79,6 +79,16 @@ try {
   await page.route('**/admin/api/prive/widget/disques/nexus*', route => {
     hits.push('disques-nexus');
     return route.fulfill({ json: disquesFixture });
+  });
+  await page.route('**/admin/api/prive/serveur/synology', route => {
+    hits.push('synology-resume');
+    return route.fulfill({ json: { demo: false, mesures: [{ libelle: 'Processeur', valeur: 37, unite: '%' }] } });
+  });
+  await page.route('**/admin/api/prive/serveur/synology/baies', route => {
+    hits.push('synology-baies');
+    return route.fulfill({ json: { nom: 'NAS de test', demo: false, disques: [
+      { position: 2, etat: 'attention', modele: 'Disque témoin', temperature: 36 },
+    ] } });
   });
   await page.route('**/admin/api/prive/service/xbox', route => {
     hits.push('xbox');
@@ -150,6 +160,20 @@ try {
     'la baie fictive en panne reste identifiable au clavier');
   assert.ok(hits.includes('disques-nexus'), 'les baies du widget Disques proviennent de sa route privée avec des données fictives');
 
+  await panneau.getByRole('button', { name: 'Widget suivant' }).click();
+  await slideDisques.getByText('Disques Synology', { exact: true }).first().waitFor();
+  const baiesNas = slideDisques.locator('.synology-baies');
+  await baiesNas.locator('.baie.attention').waitFor();
+  assert.ok(hits.includes('synology-baies'));
+  assert.equal(await baiesNas.locator('.baie.vide').count(), 7);
+  assert.match(await baiesNas.locator('.baie.attention').getAttribute('aria-label'), /Disque témoin/);
+  assert.match(await baiesNas.locator('.baie.attention').getAttribute('aria-label'), /36 °C/);
+
+  await panneau.getByRole('button', { name: /^Synology :/ }).click();
+  const resumeNas = slideDisques.locator('[data-variante="synology-resume"]');
+  await resumeNas.locator('dd').filter({ hasText: /37\s*%/ }).waitFor();
+  assert.ok(hits.includes('synology-resume'), 'le résumé du NAS affiche les mesures de sa propre route');
+
   await panneau.getByRole('button', { name: 'Fermer' }).click();
   meteoDemo = true;
   await page.evaluate(async () => {
@@ -194,7 +218,7 @@ try {
 
   assert.equal((await fetch(publique + '/admin/api/prive/conteneurs-resume')).status, 404,
     'le rôle public ne reçoit pas les données privées de conteneurs');
-  console.log('OK · galerie Conteneurs, Xbox, Météo et Disques; données locales identifiables, démo/panne indisponibles, route privée absente du rôle public.');
+  console.log('OK · galerie Conteneurs, Xbox, Météo, Disques et Synology; données locales identifiables, démo/panne indisponibles, route privée absente du rôle public.');
 } finally {
   await navigateur.close();
   await Promise.all([new Promise(resolve => application.admin.close(resolve)), new Promise(resolve => application.publique.close(resolve))]);
