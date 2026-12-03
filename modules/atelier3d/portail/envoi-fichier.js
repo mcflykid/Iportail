@@ -1,4 +1,4 @@
-import { el } from '/app/dom.js';
+import { el, lireReponsePortail } from '/app/dom.js';
 import { lireCsrf } from '/app/connexion.js';
 
 const ROUTE = '/admin/api/prive/atelier3d/fichiers-cloud/envoi';
@@ -62,7 +62,7 @@ export function creerEnvoiFichier(autorise, actualiser, preparerLancement) {
     envoi.hidden = false;
     statut.textContent = 'Envoi et indexation de ' + choisi.name + '…';
     try {
-      const rep = await fetch(ROUTE, { method: 'POST', credentials: 'same-origin', headers: {
+      const rep = await lireReponsePortail(ROUTE, { method: 'POST', credentials: 'same-origin', headers: {
         'X-CSRF': csrf, 'Content-Type': 'application/octet-stream',
         'X-Atelier-Fichier': encodeURIComponent(choisi.name),
       }, body: choisi });

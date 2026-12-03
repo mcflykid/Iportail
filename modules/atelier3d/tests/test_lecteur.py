@@ -1,3 +1,4 @@
+import asyncio
 import base64
 import json
 import os
@@ -8,15 +9,16 @@ from pathlib import Path
 import tempfile
 import time
 import unittest
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 from aiohttp.test_utils import TestClient, TestServer
+from paho.mqtt.client import CallbackAPIVersion
 
 from anycubic.account_auth import AccountLoginRejected, UC
 from anycubic.http_transport import AnycubicHTTPUnauthorized
 from anycubic_cloud_api.const.api_endpoints import API_ENDPOINT
 from impressions import compteurs, historique
-from lecteur import Client, Compte, Suivi, application
+from lecteur import Client, ClientMqtt, Compte, Suivi, application
 from releves import Releves
 
 INSTANT = "2026-11-30T16:00:00.000Z"
@@ -177,7 +179,8 @@ class Projection(unittest.TestCase):
 
 
 class Connexion(unittest.TestCase):
-    def test_silence_au_repos_et_pendant_une_impression(self):
+    @patch("lecteur.journal_mqtt")
+    def test_silence_au_repos_et_pendant_une_impression(self, journal):
         suivi = Suivi(AsyncMock())
         suivi.etat = "disponible"
         suivi.mqtt_etat = "mqtt_connecte"
@@ -191,8 +194,11 @@ class Connexion(unittest.TestCase):
         suivi.recevoir_mqtt({"type": "fan", "data": {"autre": 33}}, 500)
         self.assertIsNone(suivi.dernier_mqtt)
         self.assertEqual(suivi.etat_flux_mqtt(615), "muet")
+        self.assertEqual(suivi.etat_flux_mqtt(620), "muet")
+        journal.assert_called_once_with("mqtt_telemetrie_perdue")
         suivi.recevoir_mqtt({"type": "tempature", "data": {"curr_nozzle_temp": 30}}, 621)
         self.assertEqual(suivi.etat_flux_mqtt(621), "actif")
+        self.assertEqual(journal.call_args.args, ("mqtt_telemetrie_retablie",))
         self.assertEqual(suivi.etat_flux_mqtt(921), "muet")
         suivi.abonnement_mqtt = 922
         self.assertEqual(suivi.etat_flux_mqtt(922), "attente")
@@ -206,13 +212,23 @@ class Connexion(unittest.TestCase):
 
 
 class Transport(unittest.IsolatedAsyncioTestCase):
-    async def test_certificats_absents_ou_invalides_avant_toute_connexion(self):
+    def test_negociation_tls_refusee_sans_detail_brut(self):
+        client = ClientMqtt(CallbackAPIVersion.VERSION2)
+        erreur = ssl.SSLError("fixture-certificat-prive")
+        with patch("lecteur.mqtt.Client.reconnect", side_effect=erreur), patch("lecteur.journal_mqtt") as journal:
+            with self.assertRaises(ssl.SSLError) as refus:
+                client.reconnect()
+            self.assertIs(refus.exception, erreur)
+        journal.assert_called_once_with("mqtt_tls_refuse")
+
+    @patch("lecteur.journal_mqtt")
+    async def test_certificats_absents_ou_invalides_avant_toute_connexion(self, journal):
         suivi = Suivi(AsyncMock())
         suivi.client = AsyncMock()
         suivi.etat = "disponible"
-        for erreur, tls in [(FileNotFoundError(), "absents"), (ssl.SSLError(), "invalides")]:
+        for erreur, tls in [(FileNotFoundError("fixture-chemin-prive"), "absents"), (ssl.SSLError("fixture-cle-privee"), "invalides")]:
             with self.subTest(tls=tls), patch("lecteur.contexte_tls", side_effect=erreur), \
-                    patch("lecteur.mqtt.Client") as paho:
+                    patch("lecteur.ClientMqtt") as paho:
                 await suivi.connecter_mqtt(KOBRA)
                 self.assertEqual(suivi.mqtt_etat, "mqtt_certificats_" + tls)
                 self.assertEqual(suivi.etat_connexion(10), {
@@ -220,6 +236,29 @@ class Transport(unittest.IsolatedAsyncioTestCase):
                     "dernier_rapport_mqtt": None,
                 })
                 paho.assert_not_called()
+        self.assertEqual([appel.args for appel in journal.call_args_list],
+                         [("mqtt_materiel_absent",), ("mqtt_materiel_invalide",)])
+
+    async def test_refus_du_broker_avant_toute_telemetrie(self):
+        for reponse in ("connexion", "abonnement"):
+            with self.subTest(reponse=reponse):
+                suivi = Suivi(AsyncMock())
+                suivi.client = Mock()
+                suivi.client.anycubic_auth.get_mqtt_login_info.return_value = ("fixture-compte", "fixture-jeton")
+                client = Mock()
+                client.loop_start.return_value = 0
+                refus = Mock(is_failure=True)
+                with patch("lecteur.contexte_tls"), patch("lecteur.ClientMqtt", return_value=client), \
+                        patch("lecteur.journal_mqtt") as journal:
+                    await suivi.connecter_mqtt(KOBRA)
+                    if reponse == "connexion":
+                        client.on_connect(client, None, None, refus, None)
+                    else:
+                        client.on_subscribe(client, None, 1, [refus], None)
+                    await asyncio.sleep(0)
+                    await asyncio.sleep(0)
+                    self.assertEqual(suivi.mqtt_etat, "mqtt_refuse")
+                    self.assertIn(("mqtt_broker_refuse",), [appel.args for appel in journal.call_args_list])
 
     async def test_historique_filtre_sur_la_selection_et_cache_par_page(self):
         suivi = Suivi(AsyncMock())

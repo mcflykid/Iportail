@@ -83,18 +83,19 @@ export function creerSources({ env = process.env, journal = console.log, appeler
     if (cle !== cleTautulli) {
       cleTautulli = cle;
       cacheTautulli = cacheSource(() => tautulli(jourHistorique, jourPortail, fuseau),
-        () => journal('Source Tautulli indisponible'), { enFond: true, duree: CADENCES.historique });
+        () => journal('Source Tautulli indisponible'), { enFond: true, duree: CADENCES.historique, horloge });
     }
-    const lecture = cacheTautulli().then((valeur) => {
+    const cache = cacheTautulli;
+    const lecture = cache().then((valeur) => {
       // Une collecte d'une clé déjà remplacée ne doit pas écraser le relais de la clé courante.
-      if (cle === cleTautulli && dernier?.valeur !== valeur) dernier = { cle, fuseau, jourPortail, valeur, mesure: horloge() };
+      if (cache === cacheTautulli && dernier?.valeur !== valeur) dernier = { cle, fuseau, jourPortail, valeur, mesure: horloge() };
       return valeur;
     });
     const precedent = dernier;
     if (precedent && precedent.cle !== cle && horloge() - precedent.mesure < AGE_MAX_PRECEDENT
         && accepterPrecedent(precedent)) {
       lecture.catch(() => {});   // la collecte du jour continue en arrière-plan ; son échec éventuel est journalisé par le cache
-      noterReleve({ mesure: precedent.mesure, cycle: CADENCES.historique }, horloge());
+      noterReleve({ mesure: precedent.mesure, cycle: CADENCES.historique, echec: cache.echec() }, horloge());
       return Promise.resolve(precedent.valeur);
     }
     return lecture;

@@ -1,7 +1,7 @@
 // Écran verrouillé (étape 3a) : fonctions pures. Données fictives uniquement.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { lireWidgetsVerrou, memoriserWidgetsVerrou, lireVerrou, memoriserVerrou, prochaineSortie, resumeMeteoVerrou } from '../web/public/ecran-verrouille.js';
+import { lireWidgetsVerrou, memoriserWidgetsVerrou, prochaineSortie, resumeMeteoVerrou } from '../web/public/ecran-verrouille.js';
 
 test('la météo publique se résume en température, ciel et minimum / maximum', () => {
   const degres = (v) => v;   // unités métriques
@@ -25,20 +25,6 @@ test('le calendrier public donne la prochaine sortie, jamais la démonstration',
   assert.equal(prochaineSortie(d, '2026-12-10'), null);
   assert.equal(prochaineSortie({ ...d, demo: true }, '2026-12-02'), null);
   assert.equal(prochaineSortie({ elements: [{ date: 'pas-une-date', titre: 'x' }] }, '2026-12-02'), null);
-});
-
-test('le verrou est mémorisé pour l’onglet : un rechargement ne déverrouille pas', () => {
-  const stock = new Map();
-  const memoire = { getItem: (k) => stock.get(k) ?? null, setItem: (k, v) => stock.set(k, String(v)), removeItem: (k) => stock.delete(k) };
-  assert.equal(lireVerrou(memoire), false);
-  memoriserVerrou(memoire, true);
-  assert.equal(lireVerrou(memoire), true);
-  memoriserVerrou(memoire, false);
-  assert.equal(lireVerrou(memoire), false);
-  // Stockage indisponible (navigation privée stricte) : pas d'erreur, pas de verrou fantôme.
-  const casse = { getItem() { throw new Error('refus'); }, setItem() { throw new Error('refus'); }, removeItem() { throw new Error('refus'); } };
-  assert.equal(lireVerrou(casse), false);
-  assert.doesNotThrow(() => memoriserVerrou(casse, true));
 });
 
 test('les cinq emplacements restent propres au navigateur et limités aux widgets publics', () => {

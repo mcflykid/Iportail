@@ -14,13 +14,14 @@ const utilitaire = pathToFileURL(join(racine, 'outils/navigateur.mjs')).href;
 // Environnement de test sans aucune indication de navigateur héritée du poste.
 const envPropre = (extra = {}) => {
   const env = { ...process.env, ...extra };
+  delete env.NODE_TEST_CONTEXT; // Le processus enfant produit son propre rapport de test.
   for (const nom of ['CHROMIUM_BIN', 'PLAYWRIGHT_MODULE', 'IPORTAIL_EXIGER_NAVIGATEUR', 'AVEC_CHROMIUM', 'CHROMIUM_PROCESSUS_UNIQUE', 'RECETTE_SANS_NAVIGATEUR']) {
     if (!(nom in extra)) delete env[nom];
   }
   return env;
 };
-const executer = (fichier, env) => new Promise((resolve) => {
-  const enfant = spawn(process.execPath, [fichier], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+const executer = (fichier, env, argumentsNode = []) => new Promise((resolve) => {
+  const enfant = spawn(process.execPath, [...argumentsNode, fichier], { env, stdio: ['ignore', 'pipe', 'pipe'] });
   let sortie = '', erreur = '';
   enfant.stdout.on('data', (b) => { sortie += b; });
   enfant.stderr.on('data', (b) => { erreur += b; });
@@ -73,6 +74,23 @@ test('les tests navigateur de la suite échouent au lieu d’être ignorés quan
   assert.equal(await chromiumPourTests(), null);
   process.env.IPORTAIL_EXIGER_NAVIGATEUR = '1';
   await assert.rejects(chromiumPourTests(), /navigateur exigé/i);
+});
+
+test('le rendu des états ne peut pas être ignoré en qualification sans Chromium', async (t) => {
+  const dossier = await mkdtemp(join(tmpdir(), 'iportail-rendu-sans-chromium-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  const fichier = join(racine, 'test/visualisation-etats-rendu.test.js');
+  const lancer = (extra = {}) => executer(fichier, envPropre({
+    HOME: dossier, IPORTAIL_SANS_NAVIGATEUR: '1', ...extra,
+  }), ['--test', '--test-reporter=tap']);
+
+  const normal = await lancer();
+  assert.equal(normal.code, 0, normal.erreur);
+  assert.match(normal.sortie, /# skipped 1/);
+
+  const exige = await lancer({ IPORTAIL_EXIGER_NAVIGATEUR: '1' });
+  assert.equal(exige.code, 1, exige.sortie + exige.erreur);
+  assert.match(exige.sortie, /Navigateur exigé.*Chromium introuvable/);
 });
 
 test('le mode processus unique de Chromium n’est utilisé que sur demande', (t) => {

@@ -5,6 +5,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { setTimeout as pause } from 'node:timers/promises';
 import test from 'node:test';
 import { creerApplication } from './serveur-fixture.mjs';
 import { creerSondeVpn } from '../server/prive/sources/vpn.js';
@@ -561,27 +562,121 @@ test('après minuit, l’agrégat de la veille est servi tout de suite pendant l
   assert.equal((await sources.lire('historique')).jours.at(-1).date, '2026-11-24');
 });
 
-test('la route signale une source en préparation avec un nouvel essai court, sans détail (#529)', async (t) => {
-  const donnees = await dossier(t);
-  const app = creerApplication({ dossierDonnees: donnees, journal() {}, env: { ROLE: 'public' }, sources: {
-    lire: async () => { throw Object.assign(new Error('secret distant'), { statut: 503, preparation: true }); },
-    image: async () => null,
-  } });
-  app.publique.listen(0, '127.0.0.1');
-  await once(app.publique, 'listening');
-  t.after(() => new Promise((resolve) => app.publique.close(resolve)));
-  const rep = await fetch('http://127.0.0.1:' + app.publique.address().port + '/api/widget/historique');
-  assert.equal(rep.status, 503);
-  assert.equal(rep.headers.get('retry-after'), '15');
-  assert.equal(rep.headers.get('x-source-preparation'), '1');
-  assert.match(rep.headers.get('cache-control'), /no-store/);
-  assert.doesNotMatch(await rep.text(), /secret/);
-});
-
 // #529, arbitrage de la relecture : les bornes de la collecte sont des choix documentés, fixés par ce test.
 test('la collecte Tautulli garde 10 s par page et 90 s au total (#529)', () => {
   assert.deepEqual({ ...DELAIS_TAUTULLI }, { page: 10_000, total: 90_000 });
   assert.ok(Object.isFrozen(DELAIS_TAUTULLI));
+});
+
+// 24 × 180 ms dépasse l'ancienne borne de 4 s ; 52 × 210 ms dépasse l'attente HTTP de 10 s.
+for (const [volume, latence, pages] of [[800, 0, 4], [6_000, 180, 24], [13_000, 210, 52], [50_001, 0, 1]]) {
+  test(`Activité Plex sur Tautulli fictif : ${volume} lignes, cache froid puis chaud (#529)`, { timeout: 30_000 }, async (t) => {
+    const instant = Date.parse('2026-11-23T12:00:00Z');
+    const ligne = { date: instant / 1000, duration: 60, media_type: 'movie', title: 'Film fictif', detail: 'x'.repeat(920) };
+    const tautulli = await fauxService(t, (url, res) => {
+      const position = Number(url.searchParams.get('start'));
+      const data = Array(Math.min(250, volume - position)).fill(ligne);
+      const corps = JSON.stringify({ response: { result: 'success', data: { recordsFiltered: volume, data } } });
+      setTimeout(() => res.writeHead(200, { 'Content-Type': 'application/json' }).end(corps), latence);
+    });
+    const sources = creerSources({ env: { TAUTULLI_URL: tautulli.adresse, TAUTULLI_API_KEY: CLE },
+      horloge: () => instant, journal() {} });
+    const app = creerApplication({ dossierDonnees: await dossier(t), journal() {}, env: { ROLE: 'public' }, sources });
+    app.publique.listen(0, '127.0.0.1');
+    await once(app.publique, 'listening');
+    t.after(() => new Promise((resolve) => app.publique.close(resolve)));
+    const lire = () => fetch('http://127.0.0.1:' + app.publique.address().port + '/api/widget/historique');
+    const debut = performance.now();
+    const [froid, simultane] = await Promise.all([lire(), lire()]);
+    const tempsFroid = Math.round(performance.now() - debut);
+    if (volume > 50_000) {
+      for (const rep of [froid, simultane, await lire()]) {
+        assert.equal(rep.status, 503);
+        assert.equal(rep.headers.get('x-source-preparation'), null);
+        await rep.text();
+      }
+    } else if (volume === 13_000) {
+      for (const rep of [froid, simultane]) {
+        assert.equal(rep.status, 503);
+        assert.equal(rep.headers.get('retry-after'), '15');
+        assert.equal(rep.headers.get('x-source-preparation'), '1');
+        assert.match(rep.headers.get('cache-control'), /no-store/);
+        assert.deepEqual(await rep.json(), { erreur: 'Indisponible' });
+      }
+    } else {
+      assert.equal(froid.status, 200);
+      assert.equal(simultane.status, 200);
+      assert.deepEqual(await froid.json(), await simultane.json());
+    }
+    if (volume <= 50_000) {
+      const chaud = await lire();
+      assert.equal(chaud.status, 200);
+      const historique = await chaud.json();
+      assert.equal(historique.total, volume);
+      assert.equal(historique.jours.length, 364);
+      const debutChaud = performance.now();
+      const repetition = await lire();
+      assert.equal(repetition.status, 200);
+      assert.deepEqual(await repetition.json(), historique);
+      t.diagnostic(`à chaud : ${Math.round(performance.now() - debutChaud)} ms, ${historique.total} lectures`);
+    }
+    assert.deepEqual(tautulli.appels.map(({ url }) => Number(url.searchParams.get('start'))),
+      Array.from({ length: pages }, (_, i) => i * 250));
+    t.diagnostic(`à froid : HTTP ${froid.status} en ${tempsFroid} ms, ${pages} pages au total`);
+  });
+}
+
+test('Activité Plex distingue le renouvellement et la panne avec un agrégat précédent (#529)', async (t) => {
+  let instant = Date.parse('2026-11-23T22:59:00Z');
+  let repondre;
+  const ligne = { date: instant / 1000, duration: 60, media_type: 'movie', title: 'Film fictif' };
+  const succes = { response: { result: 'success', data: { recordsFiltered: 1, data: [ligne] } } };
+  const tautulli = await fauxService(t, (_url, res) => {
+    if (!repondre) return succes;
+    repondre(res);
+  });
+  const sources = creerSources({ env: { TAUTULLI_URL: tautulli.adresse, TAUTULLI_API_KEY: CLE },
+    horloge: () => instant, journal() {} });
+  const app = creerApplication({ dossierDonnees: await dossier(t), journal() {}, env: { ROLE: 'public' }, sources });
+  app.publique.listen(0, '127.0.0.1');
+  await once(app.publique, 'listening');
+  t.after(() => new Promise((resolve) => app.publique.close(resolve)));
+  const lire = async () => {
+    const rep = await fetch('http://127.0.0.1:' + app.publique.address().port + '/api/widget/historique');
+    return { statut: rep.status, echec: rep.headers.get('x-releve-echec'), age: rep.headers.get('x-releve-age'),
+      preparation: rep.headers.get('x-source-preparation'), corps: await rep.json() };
+  };
+  const veille = await lire();
+  assert.equal(veille.statut, 200);
+  assert.equal(veille.age, '0');
+  assert.equal(veille.corps.jours.at(-1).date, '2026-11-23');
+
+  instant += 11 * 60_000;
+  const enCours = new Promise((resolve) => { repondre = (res) => resolve(() => res.writeHead(503).end()); });
+  assert.deepEqual(await lire(), { ...veille, age: '660' });
+  const echouer = await enCours;
+  echouer();
+  let panne;
+  for (let i = 0; i < 50; i++) {
+    panne = await lire();
+    if (panne.echec) break;
+    await pause(10);
+  }
+  assert.deepEqual(panne, { ...veille, age: '660', echec: '1' });
+  assert.equal(tautulli.appels.length, 2);
+
+  repondre = null;
+  instant += 10 * 60_000;
+  let reprise;
+  for (let i = 0; i < 50; i++) {
+    reprise = await lire();
+    if (reprise.corps.jours.at(-1).date === '2026-11-24') break;
+    await pause(10);
+  }
+  assert.equal(reprise.corps.jours.at(-1).date, '2026-11-24');
+  assert.equal(reprise.echec, null);
+  assert.equal(reprise.age, '0');
+  assert.equal(tautulli.appels.length, 3);
 });
 
 test('la collecte Tautulli s’arrête à sa borne totale même si chaque page répond à temps (#529)', { timeout: 5_000 }, async (t) => {

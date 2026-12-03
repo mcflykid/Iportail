@@ -1,8 +1,8 @@
 // Écran de confidentialité avec widgets publics configurables sur cet appareil.
+import { api } from './connexion.js';
 import { el, svg } from './dom.js';
 import { formaterHeure, fuseauReglages, jourCivil, localeReglages, temperature } from './region.js';
 
-const CLE = 'iportail-verrou';          // mémoire de l'onglet : un rechargement ne déverrouille pas
 const CLE_WIDGETS = 'iportail-verrou-widgets';
 const WIDGETS = new Map([
   ['meteo', 'Météo'], ['calendrier', 'Calendrier'], ['horloge', 'Horloge'], ['actualites', 'Actualités'],
@@ -58,14 +58,6 @@ export function prochaineSortie(d, aujourdhui) {
   return { quand, heure: typeof e.heure === 'string' && /^\d{1,2}:\d{2}$/.test(e.heure) ? e.heure : '', titre: e.titre.trim().slice(0, 80) };
 }
 
-export function lireVerrou(memoire = globalThis.sessionStorage) {
-  try { return memoire?.getItem(CLE) === '1'; } catch { return false; }
-}
-export function memoriserVerrou(memoire = globalThis.sessionStorage, verrouille = true) {
-  try { if (verrouille) memoire?.setItem(CLE, '1'); else memoire?.removeItem(CLE); } catch { /* le verrou vaut pour cet affichage seulement */ }
-}
-
-// ---------- Écran ----------
 const DESSINS = {
   cadenas: ['M5 11h14v9H5z', 'M8 11V8a4 4 0 0 1 8 0v3'],
   meteo: ['M7 18h10a4 4 0 0 0 .5-8A5.5 5.5 0 0 0 7 9.5 4.3 4.3 0 0 0 7 18z'],
@@ -83,8 +75,8 @@ async function lirePublic(chemin) {
   } catch { return null; }
 }
 
-export function installerEcranVerrouille({ lireNonLues = () => 0, avantVerrouillage = () => {}, moduleDisponible = () => true }) {
-  let dialogue = null, session = false, minuteurs = [], origineFocus = null, depart = null;
+export function installerEcranVerrouille({ deverrouiller, expirer, moduleDisponible = () => true }) {
+  let dialogue = null, minuteurs = [], origineFocus = null, depart = null;
   let choix = lireWidgetsVerrou(), requete = 0;
   const disponible = (id) => id === 'horloge' || moduleDisponible(id);
   // Toujours au premier plan : si un autre dialogue s'ouvre pendant le verrou (feuille « Depuis votre dernière visite »,
@@ -104,13 +96,14 @@ export function installerEcranVerrouille({ lireNonLues = () => 0, avantVerrouill
     const widgetLigne = el('span', { classe: 'ev-inline', hidden: true });
     const widgets = el('ul', { classe: 'ev-widgets', 'aria-label': 'Widgets publics' });
     const notifs = el('p', { classe: 'ev-notifs', role: 'status', hidden: true });
+    const erreur = el('p', { role: 'alert' });
     const ouvrirBouton = el('button', { type: 'button', classe: 'ev-ouvrir', texte: 'Ouvrir', onclick: () => ouvrir() });
     const centre = el('div', { classe: 'ev-centre' }, el('p', { classe: 'ev-ligne' }, date, widgetLigne), heure, widgets);
     const personnaliser = el('button', { type: 'button', classe: 'ev-ouvrir', texte: 'Personnaliser', onclick: () => afficherEdition() });
     const actions = el('div', { classe: 'ev-actions' }, ouvrirBouton, personnaliser);
     const bas = el('div', { classe: 'ev-bas' },
       el('p', { classe: 'ev-aide-toucher', texte: 'Glisser vers le haut pour ouvrir' }),
-      actions,
+      actions, erreur,
       el('p', { classe: 'ev-aide-clavier', texte: 'ou appuyez sur Entrée' }),
       el('span', { classe: 'ev-trait', 'aria-hidden': 'true' }));
     const d = el('dialog', { id: 'ecran-verrouille', 'aria-label': 'Portail verrouillé', closedby: 'none' },
@@ -119,6 +112,15 @@ export function installerEcranVerrouille({ lireNonLues = () => 0, avantVerrouill
     d.addEventListener('cancel', (e) => {
       e.preventDefault();
       if (vue?.edition) fermerEdition();
+    });
+    d.addEventListener('keydown', (e) => {
+      if (e.key !== 'Tab') return;
+      const controles = vue?.edition ? [...vue.edition.querySelectorAll('select, button')] : [ouvrirBouton, personnaliser];
+      const index = controles.indexOf(document.activeElement);
+      const suivant = index < 0 ? (e.shiftKey ? controles.length - 1 : 0)
+        : (index + (e.shiftKey ? -1 : 1) + controles.length) % controles.length;
+      e.preventDefault();
+      controles[suivant].focus();
     });
     let appui = null, departX = 0;
     const annulerAppui = () => { clearTimeout(appui); appui = null; };
@@ -143,7 +145,7 @@ export function installerEcranVerrouille({ lireNonLues = () => 0, avantVerrouill
     // Fond d'écran public de l'accueil (déjà affiché à tous) ; le fond privé n'est jamais repris ici.
     const fond = getComputedStyle(document.getElementById('fond') ?? document.body).backgroundImage;
     if (fond && fond !== 'none') d.style.setProperty('--ev-fond', fond);
-    return { d, heure, date, widgetLigne, widgets, notifs, ouvrirBouton, personnaliser, centre, bas, annulerAppui };
+    return { d, heure, date, widgetLigne, widgets, notifs, ouvrirBouton, personnaliser, centre, bas, annulerAppui, erreur };
   }
 
   let vue = null;
@@ -154,7 +156,15 @@ export function installerEcranVerrouille({ lireNonLues = () => 0, avantVerrouill
     for (const horloge of vue.d.querySelectorAll('.ev-widget-heure')) horloge.textContent = vue.heure.textContent;
     vue.date.textContent = n.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long', timeZone: fuseauReglages() })
       .replace(/^./, (c) => c.toLocaleUpperCase(locale));
-    const total = Math.max(0, Number(lireNonLues()) || 0);
+  }
+
+  async function majNonLues() {
+    const courante = vue;
+    const r = await api('prive/notifications/non-lues', { signal: AbortSignal.timeout(5000) });
+    if (!courante || vue !== courante) return;
+    if (r.statut === 401) { expirer(); return; }
+    if (!r.ok || !Number.isSafeInteger(r.donnees?.nonLues)) return;
+    const total = Math.max(0, r.donnees.nonLues);
     vue.notifs.hidden = !total;
     vue.notifs.replaceChildren(icone('cloche'), `${total} notification${total > 1 ? 's' : ''}`);
     vue.notifs.setAttribute('aria-label', `${total} notification${total > 1 ? 's' : ''}, contenu masqué tant que le portail est verrouillé`);
@@ -245,12 +255,9 @@ export function installerEcranVerrouille({ lireNonLues = () => 0, avantVerrouill
   }
 
   function verrouiller() {
-    if (!session) return false;
-    if (dialogue?.open) return true;
+    if (dialogue?.open) return;
     // Un dialogue déjà ouvert (au rechargement, feuille de connexion…) n'empêche pas le verrou : il passe dessous.
     origineFocus = document.activeElement;
-    avantVerrouillage();
-    memoriserVerrou(globalThis.sessionStorage, true);
     vue = construire(); dialogue = vue.d;
     document.body.append(dialogue);
     document.body.classList.add('portail-verrouille');
@@ -259,29 +266,32 @@ export function installerEcranVerrouille({ lireNonLues = () => 0, avantVerrouill
     vue.ouvrirBouton.focus();
     garde.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['open'] });
     void majWidgets();
-    minuteurs = [setInterval(majHeure, RAFRAICHIR_HEURE), setInterval(() => void majWidgets(), RAFRAICHIR_WIDGETS)];
-    return true;
+    void majNonLues();
+    minuteurs = [setInterval(majHeure, RAFRAICHIR_HEURE),
+      setInterval(() => { if (!document.hidden) void majNonLues(); }, RAFRAICHIR_HEURE),
+      setInterval(() => void majWidgets(), RAFRAICHIR_WIDGETS)];
   }
 
-  // Seul point d'ouverture : c'est ici que viendront plus tard la clé d'accès (Face ID, Touch ID), le code ou le mot de passe.
-  function ouvrir() {
-    memoriserVerrou(globalThis.sessionStorage, false);
-    fermerVue();
-    if (origineFocus?.isConnected) origineFocus.focus({ preventScroll: true });
-    origineFocus = null;
+  async function ouvrir() {
+    const courante = vue;
+    if (!courante || courante.ouvrirBouton.hasAttribute('aria-disabled')) return;
+    courante.ouvrirBouton.setAttribute('aria-disabled', 'true');
+    courante.erreur.textContent = '';
+    try {
+      if (!(await deverrouiller()) && vue === courante) {
+        courante.erreur.textContent = 'Impossible d’ouvrir le portail. Réessayez.';
+      }
+    } finally { courante.ouvrirBouton.removeAttribute('aria-disabled'); }
   }
 
   return {
     verrouiller,
-    ouvrir,
-    estVerrouille: () => Boolean(dialogue?.open),
-    // Le compte des non lues change (première lecture après un rechargement, nouvelle alerte) : seul le nombre est affiché.
-    compte() { majHeure(); },
-    // Session ouverte : un verrou mémorisé dans l'onglet est rétabli (rechargement). Session fermée : plus de verrou.
-    actualiser(active) {
-      session = active;
-      if (!active) { memoriserVerrou(globalThis.sessionStorage, false); fermerVue(); return; }
-      if (lireVerrou() && !dialogue) verrouiller();
+    fermer() {
+      if (!vue) return;
+      fermerVue();
+      if (origineFocus?.isConnected) origineFocus.focus({ preventScroll: true });
+      if (document.activeElement === document.body) document.getElementById('cadenas')?.focus({ preventScroll: true });
+      origineFocus = null;
     },
   };
 }

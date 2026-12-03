@@ -1168,3 +1168,23 @@ span.cat-bouton { display: inline-flex; align-items: center; }
 .ios-liste > .ios-ligne + .ios-choix-options > .ios-ligne:first-child::before {
   content: ''; position: absolute; top: 0; left: 20px; right: 16px; height: .5px; background: var(--filet-couleur);
 }
+
+/* Le segment reste lisible sur téléphone et avec le texte agrandi. */
+.ios-placement-accueil { margin: 8px; grid-auto-columns: minmax(0, 1fr); }
+.ios-placement-accueil > .ios-segment {
+  display: grid; place-items: center; min-height: var(--cible-tactile, 44px);
+  text-align: center; white-space: normal; overflow-wrap: anywhere;
+}
+.ios-placement-accueil > .ios-segment.actif { background: var(--accent-plein); color: var(--sur-accent-plein); }
+.ios-accueil .choix-rythme-widgets { flex: 0 0 auto; }
+
+@container detail (max-width: 759px) {
+  .ios-fenetre .ios-accueil { padding-block: 12px 16px; }
+  .ios-accueil .ios-hero { margin-block-end: 14px; }
+  .ios-fenetre .ios-accueil .ios-colonnes > .ios-groupe { margin-block-end: 14px; }
+  .ios-fenetre .ios-accueil .ios-ligne { min-height: var(--cible-tactile, 44px); }
+  .ios-accueil .ios-apercu-dock { min-height: 64px; margin-block: 10px; }
+}
+@container detail (min-width: 420px) and (max-width: 759px) {
+  .ios-taille-dock { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; }
+}

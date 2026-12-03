@@ -26,17 +26,23 @@ try {
   assert.ok((await application.auth.installer(code, randomBytes(24).toString('hex'), 'recette')).ok);
   application.admin.listen(0, '127.0.0.1'); await once(application.admin, 'listening');
   const origine = 'http://127.0.0.1:' + application.admin.address().port;
-  const session = { name: application.auth.nomCookie, value: application.auth.creerSession().jeton, url: origine, httpOnly: true };
+  const etat = async (page) => (await page.request.get(origine + '/admin/api/etat')).json();
+  const dispositionPrivee = (page) => page.request.get(origine + '/admin/api/disposition');
+  const cheminOuvrir = '**/admin/api/prive/securite/deverrouiller';
 
   async function contexte(navigateur, options) {
     const ctx = await navigateur.newContext({ reducedMotion: 'reduce', ...options });
-    await ctx.addCookies([session]);
-    await ctx.route('**/*', (route) => {
+    await ctx.addCookies([{ name: application.auth.nomCookie, value: application.auth.creerSession().jeton, url: origine, httpOnly: true }]);
+    await ctx.route('**/*', async (route) => {
       const url = new URL(route.request().url());
       if (url.origin !== origine) return route.abort();
       if (url.pathname === '/api/actualites') return route.fulfill({ json: { elements: [{ titre: 'Une actualité publique fictive' }] } });
       if (url.pathname === '/api/meteo') return route.fulfill({ json: METEO });
       if (url.pathname === '/api/widget/sorties') return route.fulfill({ json: SORTIES });
+      if (url.pathname === '/admin/api/prive/notifications/non-lues') {
+        const response = await route.fetch();
+        return response.ok() ? route.fulfill({ response, json: { nonLues: 2 } }) : route.fulfill({ response });
+      }
       if (url.pathname === '/admin/api/prive/notifications/centre' && route.request().method() === 'GET') return route.fulfill({ json: NOTIFS });
       if (url.pathname === '/admin/api/prive/conteneurs') return route.fulfill({ json: { elements: [] } });
       return route.continue();
@@ -54,6 +60,7 @@ try {
   async function verifierEcran(page, nom) {
     await verrou(page).waitFor();
     await page.locator('#ecran-verrouille .ev-widget:not(.ev-widget-vide)').nth(1).waitFor();
+    await verrou(page).getByText('2 notifications', { exact: true }).waitFor();
     const texte = await verrou(page).innerText();
     assert.match(texte, /Verrouillé/);
     assert.match(texte, /2 notifications/, nom + ' : nombre de notifications');
@@ -101,6 +108,8 @@ try {
         await page.waitForFunction(() => document.activeElement?.textContent === 'Ouvrir');
         await verifierEcran(page, nom);
         const ev = verrou(page);
+        assert.equal((await etat(page)).verrouillee, true);
+        assert.equal((await dispositionPrivee(page)).status(), 423);
         const personnaliser = ev.getByRole('button', { name: 'Personnaliser' });
         if (tactile) {
           await ev.locator('.ev-heure').evaluate((n) => {
@@ -115,6 +124,11 @@ try {
         const choix = ev.getByRole('combobox');
         await choix.first().waitFor();
         assert.equal(await choix.count(), 5);
+        await page.keyboard.press('Tab');
+        assert.equal(await choix.nth(1).evaluate((n) => n === document.activeElement), true);
+        await page.keyboard.press('Shift+Tab');
+        assert.equal(await choix.first().evaluate((n) => n === document.activeElement), true);
+        assert.equal((await dispositionPrivee(page)).status(), 423);
         assert.deepEqual(await choix.first().locator('option').evaluateAll((opts) => opts.map((o) => o.value)),
           ['', 'meteo', 'calendrier', 'horloge', 'actualites']);
         assert.ok(await ev.evaluate((d) => d.scrollHeight - d.clientHeight <= 1));
@@ -148,7 +162,11 @@ try {
         // Échap ne lève pas le verrou ; un rechargement non plus.
         await page.keyboard.press('Escape');
         assert.equal(await verrou(page).count(), 1, nom + ' : Échap a déverrouillé');
+        await page.evaluate(() => sessionStorage.clear());
         await page.reload();
+        await ev.waitFor();
+        assert.equal((await etat(page)).verrouillee, true);
+        assert.equal((await dispositionPrivee(page)).status(), 423);
         await ev.locator('.ev-widget').nth(3).waitFor();
         await ev.locator('.ev-inline').getByText('Une actualité publique fictive').waitFor();
         assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('iportail-verrou-widgets'))),
@@ -165,6 +183,14 @@ try {
           });
           assert.equal((await horloge.boundingBox()).x, avant.x, 'Horloge doit rester au troisième emplacement');
         }
+        if (!tactile) {
+          const refuser = (route) => route.fulfill({ status: 503, json: {} });
+          await page.route(cheminOuvrir, refuser);
+          await ev.getByRole('button', { name: 'Ouvrir', exact: true }).click();
+          await ev.getByRole('alert').getByText('Impossible d’ouvrir le portail. Réessayez.').waitFor();
+          assert.equal((await dispositionPrivee(page)).status(), 423);
+          await page.unroute(cheminOuvrir, refuser);
+        }
         // Ouverture : glissement vers le haut au toucher, Entrée au clavier.
         if (tactile && moteur === chromium) {
           await page.evaluate(() => {
@@ -177,7 +203,8 @@ try {
           await page.keyboard.press('Enter');
         }
         await verrou(page).waitFor({ state: 'detached' });
-        assert.equal(await page.evaluate(() => sessionStorage.getItem('iportail-verrou')), null, nom + ' : verrou oublié après ouverture');
+        assert.equal((await etat(page)).verrouillee, false);
+        assert.equal((await dispositionPrivee(page)).status(), 200);
         assert.deepEqual(erreurs, [], nom + ' : erreurs JavaScript');
         resultats.push(nom + ' : ok');
         await ctx.close();

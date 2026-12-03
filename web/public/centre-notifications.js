@@ -198,7 +198,9 @@ export function installerCentreNotifications({ surCompte, ouvrirIncident } = {})
   function selectionner(entree, source = document.activeElement) {
     if (!entree.lu) void modifier('lire', { id: entree.id });
     if (entree.incident && ouvrirIncident?.(entree, source, () => {
-      if (panneau.open) liste.querySelector(`[data-notification="${CSS.escape(String(entree.id))}"]`)?.focus({ preventScroll: true });
+      if (!panneau.open) return;
+      const carte = liste.querySelector(`[data-notification="${CSS.escape(String(entree.id))}"]`);
+      (carte ?? (toutAfficher.hidden ? accueil : toutAfficher)).focus({ preventScroll: Boolean(carte) });
     })) return;
     const cible = destination(entree);
     if (cible) {

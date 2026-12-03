@@ -53,7 +53,7 @@ test('un écrivain en v1 attend la préparation même en démarrage direct', t =
   const { env, volume, archives } = installation(t);
   const resultat = lancer(serveur, { ...env, HOTE_ADMIN: '127.0.0.1', PORT_ADMIN: '0' });
   assert.equal(resultat.status, 1, resultat.stderr);
-  assert.match(resultat.stderr, /préparation du rangement v1/);
+  assert.match(resultat.stdout, /préparation du rangement v1/);
   assert.doesNotMatch(resultat.stdout, /Portail \+/);
   assert.deepEqual(readdirSync(volume), []);
   assert.deepEqual(readdirSync(archives), []);

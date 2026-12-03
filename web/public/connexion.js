@@ -1,7 +1,7 @@
 // Connexion à la gestion du portail, dans la page : un code (mot de passe + code à 6 chiffres) débloque
 // l'administration et les pages privées. Aucun secret ici : tout est vérifié par le serveur.
 import { equiperFenetre } from './fenetres.js';
-import { el } from './dom.js';
+import { el, invaliderReponsesPrivees, lireReponsePortail } from './dom.js';
 import { renouvelerContextesPrives } from './contexte-app.js';
 
 let csrf = null;
@@ -9,22 +9,38 @@ const sessionsNavigateur = typeof window !== 'undefined' && typeof window.Broadc
   ? new window.BroadcastChannel('iportail-session') : null;
 sessionsNavigateur?.addEventListener('message', ({ data }) => {
   if (data === 'deconnexion') window.dispatchEvent(new Event('session-expiree'));
+  if (data === 'actualiser-verrou') window.dispatchEvent(new Event('actualiser-verrou'));
 });
 
+const CLE_VERROU = 'iportail-etat-verrou';
+if (!sessionsNavigateur) globalThis.addEventListener?.('storage', (event) => {
+  if (event.key === CLE_VERROU) window.dispatchEvent(new Event('actualiser-verrou'));
+});
+
+export function signalerChangementVerrou() {
+  if (sessionsNavigateur) sessionsNavigateur.postMessage('actualiser-verrou');
+  else {
+    try { localStorage.setItem(CLE_VERROU, String(Date.now())); } catch { /* l’état est relu au retour dans l’onglet */ }
+  }
+}
+
 export const setCsrf = (v) => {
-  if (v !== csrf) renouvelerContextesPrives(Boolean(v && v !== 'essai'));
+  if (v !== csrf) {
+    invaliderReponsesPrivees();
+    renouvelerContextesPrives(Boolean(v && v !== 'essai'));
+  }
   csrf = v;
 };
 export const lireCsrf = () => csrf;   // pour les envois de fichiers (corps binaire, hors JSON)
 globalThis.addEventListener?.('session-expiree', () => renouvelerContextesPrives(false));
 
-export async function api(chemin, { method = 'GET', corps } = {}) {
+export async function api(chemin, { method = 'GET', corps, signal } = {}) {
   const sessionRequete = csrf;
   const entetes = { Accept: 'application/json' };
   if (corps !== undefined) entetes['Content-Type'] = 'application/json';
   if (sessionRequete && method !== 'GET') entetes['X-CSRF'] = sessionRequete;
   let r;
-  try { r = await fetch('/admin/api/' + chemin, { method, headers: entetes, body: corps === undefined ? undefined : JSON.stringify(corps), credentials: 'same-origin' }); }
+  try { r = await lireReponsePortail('/admin/api/' + chemin, { method, headers: entetes, body: corps === undefined ? undefined : JSON.stringify(corps), credentials: 'same-origin', signal }); }
   catch { return { ok: false, statut: 0, donnees: null }; }
   let donnees = null;
   try { donnees = await r.json(); } catch { /* corps vide */ }
@@ -35,7 +51,7 @@ export async function api(chemin, { method = 'GET', corps } = {}) {
   return { ok: r.ok, statut: r.status, donnees };
 }
 
-export async function etat() { const r = await api('etat'); return r.ok ? r.donnees : null; }
+export async function etat() { const r = await api('etat', { signal: AbortSignal.timeout(8000) }); return r.ok ? r.donnees : null; }
 
 // Feuille commune ouverte depuis la carte de compte des Réglages ou de la Boutique.
 export function demanderConnexion({ exige2fa = true, utilisateur = false } = {}) {

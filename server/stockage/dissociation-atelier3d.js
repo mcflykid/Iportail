@@ -59,6 +59,7 @@ export async function dissocierCompte(dossier, { arreter, effacerCoffre }) {
   await arreter();
   const { prive, atelierCompte } = chemins(dossier);
   for (const fichier of [atelierCompte, join(prive, 'account-session.json'),
+    join(prive, 'imprimante-suivie'), join(prive, '.imprimante-suivie.tmp'),
     join(prive, 'anycubic-token'), join(prive, 'slicer-token', 'anycubic-token')]) {
     effacerFichier(fichier);
   }

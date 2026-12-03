@@ -16,10 +16,12 @@ test('la dissociation attend l’arrêt, reprend la purge et préserve le reste 
   const { atelierCompte } = cheminsDonnees(dossier);
   const prive = dirname(atelierCompte);
   const jetons = ['account-session.json', 'anycubic-token', 'slicer-token/anycubic-token'];
+  const preference = ['imprimante-suivie', '.imprimante-suivie.tmp'];
   await mkdir(join(prive, 'slicer-token'), { recursive: true, mode: 0o700 });
   const identifiants = JSON.stringify({ email: 'a@example.invalid', password: 'fictif' });
   await writeFile(atelierCompte, identifiants, { mode: 0o600 });
   for (const nom of jetons) await writeFile(join(prive, nom), 'jeton-fictif');
+  for (const nom of preference) await writeFile(join(prive, nom), 'empreinte-fictive', { mode: 0o600 });
   const donneesLocales = ['fiches-filament.json', 'test-archive-thermique.sqlite', 'vendor/mqtt/certificat-fictif'];
   await mkdir(join(prive, 'vendor', 'mqtt'), { recursive: true, mode: 0o700 });
   for (const nom of donneesLocales) await writeFile(join(prive, nom), 'local : ' + nom);
@@ -32,6 +34,7 @@ test('la dissociation attend l’arrêt, reprend la purge et préserve le reste 
     async arreter() {
       assert.equal(etatDissociation(dossier), 'purge');
       assert.equal(await readFile(atelierCompte, 'utf8'), identifiants);
+      assert.equal(await readFile(join(prive, preference[0]), 'utf8'), 'empreinte-fictive');
     },
     effacerCoffre() { throw new Error('panne fictive'); },
   }), /panne fictive/);
@@ -45,7 +48,7 @@ test('la dissociation attend l’arrêt, reprend la purge et préserve le reste 
     await dissocierCompte(dossier, { arreter: async () => {}, effacerCoffre: reprise.compteAtelier3d.effacer });
     assert.equal(etatDissociation(dossier), 'dissocie');
     assert.equal(ouvrir().relireValeur(CLE_COMPTE_ATELIER3D), undefined);
-    for (const fichier of [atelierCompte, ...jetons.map(nom => join(prive, nom))]) {
+    for (const fichier of [atelierCompte, ...[...jetons, ...preference].map(nom => join(prive, nom))]) {
       await assert.rejects(readFile(fichier), { code: 'ENOENT' });
     }
   }

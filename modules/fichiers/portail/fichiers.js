@@ -3,7 +3,7 @@ import { equiperBarreApp } from '/app/barre-app.js';
 // Fenêtre « Fichiers » : remplace FileBrowser. Parcourir, aperçu, envoyer, renommer, déplacer, mettre à la corbeille.
 // Toutes les données viennent du serveur (administration, session ouverte). Affichage sans innerHTML (textContent / createElement).
 import { creerHistorique, nomDossierDisponible, trierFichiers, typeFichier } from './fichiers-modele.js';
-import { el, svg, fermerAuClicExterieur } from '/app/dom.js';
+import { el, svg, fermerAuClicExterieur, lireReponsePortail } from '/app/dom.js';
 import { imageIconeApp } from '/app/icones-apps.js';
 import { api as appelAdmin, lireCsrf, etat as etatSession, setCsrf } from '/app/connexion.js';
 
@@ -962,7 +962,7 @@ export async function ouvrirFichiers({ source = document.activeElement, autorise
   // Éditeur de texte : ouvre le fichier, enregistre avec contrôle de version (refus si le fichier a changé ailleurs).
   async function modifierTexte(e, rel) {
     if (restaurerFenetre('fichiers-editeur') || feuilles.querySelector('.fi-editeur')) return;
-    const rep = await fetch(url('contenu', { chemin: rel, telecharger: '1' }), { credentials: 'same-origin' }).catch(() => null);
+    const rep = await lireReponsePortail(url('contenu', { chemin: rel, telecharger: '1' }), { credentials: 'same-origin' }).catch(() => null);
     if (!rep?.ok) { dire('Ouverture impossible.', true); return; }
     const original = await rep.text();
     if (!fenetre.open || !autorise() || feuilles.querySelector('.fi-editeur')) return;
@@ -1012,7 +1012,7 @@ export async function ouvrirFichiers({ source = document.activeElement, autorise
     if (EXT_IMAGE.test(e.nom)) corps = el('img', { src: url('contenu', { chemin: rel }), alt: e.nom });
     else if (EXT_TEXTE.test(e.nom) && e.taille <= 512 * 1024) {
       corps = el('pre', { texte: 'Chargement…' });
-      fetch(url('contenu', { chemin: rel }), { credentials: 'same-origin' }).then((r) => (r.ok ? r.text() : Promise.reject())).then((t) => { corps.textContent = t; }).catch(() => { corps.textContent = 'Aperçu indisponible.'; });
+      lireReponsePortail(url('contenu', { chemin: rel }), { credentials: 'same-origin' }).then((r) => (r.ok ? r.text() : Promise.reject())).then((t) => { corps.textContent = t; }).catch(() => { corps.textContent = 'Aperçu indisponible.'; });
     } else corps = el('p', { classe: 'fi-vide', texte: 'Pas d’aperçu pour ce type de fichier.' });
     const ouvrir = /\.(pdf|mp3|mp4)$/i.test(e.nom) ? el('a', { classe: 'fi-bouton', href: url('contenu', { chemin: rel }), target: '_blank', rel: 'noopener noreferrer', texte: 'Ouvrir dans un onglet' }) : null;
     const barreApercu = el('header', {}, el('h2', { texte: e.nom }));
@@ -1033,7 +1033,7 @@ export async function ouvrirFichiers({ source = document.activeElement, autorise
       dire(`Envoi de « ${f.name} » (${faits + 1}/${liste3.length})…`);
       let r;
       try {
-        r = await fetch(url('envoi', { dossier, nom: f.name }), { method: 'POST', credentials: 'same-origin',
+        r = await lireReponsePortail(url('envoi', { dossier, nom: f.name }), { method: 'POST', credentials: 'same-origin',
           headers: { 'X-CSRF': lireCsrf() ?? '', 'Content-Type': 'application/octet-stream' }, body: f });
       } catch { dire('Envoi interrompu.', true); break; }
       if (r.status === 401) dispatchEvent(new CustomEvent('session-expiree'));

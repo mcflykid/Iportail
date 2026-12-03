@@ -69,7 +69,7 @@ export function lireConnecteursLocaux(dossier) {
 export function reprendreConnecteurs(dossier, coffre) {
   const { catalogueSources, coffre: fichierCoffre } = cheminsDonnees(dossier);
   const locales = lireDefinitionsLocales(catalogueSources, dossier, { preuves: true });
-  if (!locales.size) return;
+  if (!locales.size) return 0;
   const definitions = lireConnecteurs(coffre.lire(CLE_CONNECTEURS));
   for (const [id, { definition }] of locales) definitions.set(id, definition);
   const valeur = encoderConnecteurs(definitions);
@@ -84,4 +84,5 @@ export function reprendreConnecteurs(dossier, coffre) {
     unlinkSync(chemin);
     synchroniserDossier(chemin);
   }
+  return locales.size;
 }

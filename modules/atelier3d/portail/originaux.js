@@ -1,4 +1,4 @@
-import { el, jsonGet } from '/app/dom.js';
+import { el, jsonGet, lireReponsePortail } from '/app/dom.js';
 import { lireCsrf } from '/app/connexion.js';
 
 const ROUTE = '/admin/api/prive/atelier3d/historique/originaux';
@@ -83,7 +83,7 @@ export function creerOriginaux(commandesActives) {
     let confirme = false;
     try {
       if (action) {
-        const rep = await fetch(adresse(action, cible?.original.reference), {
+        const rep = await lireReponsePortail(adresse(action, cible?.original.reference), {
           method: 'POST', credentials: 'same-origin', signal: controle.signal, headers: {
             'X-CSRF': csrf, 'Content-Type': choisi ? 'application/octet-stream' : 'application/json',
             ...(choisi && { 'X-Atelier-Fichier': encodeURIComponent(choisi.name) }),
