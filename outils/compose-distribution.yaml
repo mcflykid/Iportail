@@ -42,7 +42,7 @@ services:
 # DOCKER       - docker-lecture:/docker-lecture:ro
 # HOTE       - /proc/stat:/lecture/supervision/proc/stat:ro
 # HOTE       - /proc/meminfo:/lecture/supervision/proc/meminfo:ro
-# HOTE       - /proc/net/dev:/lecture/supervision/proc/net/dev:ro
+# HOTE       - /proc/1/net/dev:/lecture/supervision/proc/net/dev:ro
 # HOTE       - /proc/diskstats:/lecture/supervision/proc/diskstats:ro
 # HOTE       - /proc/uptime:/lecture/supervision/proc/uptime:ro
 # HOTE       - /proc/loadavg:/lecture/supervision/proc/loadavg:ro

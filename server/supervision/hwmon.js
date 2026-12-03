@@ -39,6 +39,50 @@ async function lireAttribut(chemin) {
   } catch { return ''; }
 }
 
+function degresCapteur(texte) {
+  if (!/^-?\d{1,6}$/.test(texte)) return null;
+  const valeur = Number(texte);
+  return valeur >= -40_000 && valeur <= 150_000 ? valeur / 1000 : null;
+}
+
+/** Lit uniquement les libellés de température connus pour désigner le boîtier CPU. */
+export async function lireTemperatureCpuHwmon(racineSys) {
+  if (!racineSys || !isAbsolute(racineSys)) return null;
+  const racine = await realpath(racineSys).catch(() => null);
+  if (!racine) return null;
+  const classe = await realpath(join(racine, 'class/hwmon')).catch(() => null);
+  if (!classe || !cheminInterne(racine, classe)) return null;
+
+  const candidats = [];
+  const puces = await entrees(classe, NOM_PUCE);
+  for (const entree of puces.slice(0, 64)) {
+    const chemin = await realpath(join(classe, entree)).catch(() => null);
+    if (!chemin || !cheminInterne(racine, chemin)) continue;
+    const puce = await lireAttribut(join(chemin, 'name'));
+    if (puce !== 'coretemp' && puce !== 'k10temp') continue;
+
+    for (const fichier of (await entrees(chemin, NOM_ENTREE)).slice(0, 64)) {
+      const [, indice] = NOM_ENTREE.exec(fichier);
+      const [libelle, texte] = await Promise.all([
+        lireAttribut(join(chemin, `temp${indice}_label`)),
+        lireAttribut(join(chemin, fichier)),
+      ]);
+      let priorite;
+      if (puce === 'coretemp' && /^Package id \d+$/i.test(libelle)) priorite = 0;
+      else if (puce === 'k10temp' && /^Tdie$/i.test(libelle)) priorite = 1;
+      else if (puce === 'k10temp' && /^Tctl$/i.test(libelle)) priorite = 2;
+      else continue;
+
+      const valeur = degresCapteur(texte);
+      if (valeur === null) continue;
+      const paquet = puce === 'coretemp' ? Number(/\d+$/.exec(libelle)[0]) : 0;
+      candidats.push({ priorite, paquet, indice: Number(indice), valeur });
+    }
+  }
+  candidats.sort((a, b) => a.priorite - b.priorite || a.paquet - b.paquet || a.indice - b.indice);
+  return candidats[0]?.valeur ?? null;
+}
+
 export async function lireCapteursHwmon(racineSys) {
   if (!racineSys || !isAbsolute(racineSys)) return {};
   const racine = await realpath(racineSys).catch(() => null);

@@ -8,7 +8,7 @@ services:
     volumes:
       - /proc/stat:/lecture/supervision/proc/stat:ro
       - /proc/meminfo:/lecture/supervision/proc/meminfo:ro
-      - /proc/net/dev:/lecture/supervision/proc/net/dev:ro
+      - /proc/1/net/dev:/lecture/supervision/proc/net/dev:ro
       - /proc/diskstats:/lecture/supervision/proc/diskstats:ro
       - /proc/uptime:/lecture/supervision/proc/uptime:ro
       - /proc/loadavg:/lecture/supervision/proc/loadavg:ro

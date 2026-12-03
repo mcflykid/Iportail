@@ -25,6 +25,17 @@ test('la release fournit uniquement compose.yaml, identique à la sortie standar
   assert.doesNotMatch(compose, /IPORTAIL_IMAGE|^\s*build:/m);
 });
 
+test('les deux compositions de supervision lisent le réseau de l’hôte', async t => {
+  const resultat = spawnSync(process.execPath, [outil.pathname, image, digest], { encoding: 'utf8' });
+  assert.equal(resultat.status, 0, resultat.stderr);
+  const compose = resultat.stdout;
+  const supervision = await readFile(new URL('../compose.supervision-hote.yaml', import.meta.url), 'utf8');
+  assert.match(compose, /^# HOTE\s+- \/proc\/1\/net\/dev:\/lecture\/supervision\/proc\/net\/dev:ro$/m);
+  assert.match(supervision, /^\s+- \/proc\/1\/net\/dev:\/lecture\/supervision\/proc\/net\/dev:ro$/m);
+  assert.doesNotMatch(compose, /\/proc\/net\/dev:\/lecture\/supervision\/proc\/net\/dev:/);
+  assert.doesNotMatch(supervision, /\/proc\/net\/dev:\/lecture\/supervision\/proc\/net\/dev:/);
+});
+
 test('le fichier unique garde les capacités et les restrictions de chaque combinaison de surcharges', {
   skip: process.env.COMPOSE_BIN ? false : 'Renseigner COMPOSE_BIN pour vérifier avec Docker Compose.',
 }, async t => {
