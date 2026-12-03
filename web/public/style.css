@@ -764,7 +764,6 @@ body.sombre .menu-contextuel .menu-danger { color: #ff858a; }
 .prive-carte.conteneur header h3 > span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .prive-carte.conteneur header .resume { order: 2; margin-left: 0; }
 .prive-carte.conteneur header .pastille { order: 3; margin-left: 4px; }
-.prive-carte.conteneur .ctr-icone { flex: none; width: 20px; height: 20px; border-radius: var(--rayon-icone-app); object-fit: cover; }   /* gabarit commun des en-têtes */
 .prive-carte.conteneur .pastille { flex: none; width: 8px; height: 8px; box-shadow: 0 0 0 2px rgb(255 255 255 / .08), 0 0 7px currentColor; }
 .prive-carte.conteneur .pastille.vert { color: #34c759; }
 .prive-carte.conteneur .pastille.bleu { color: #0a84ff; }

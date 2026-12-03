@@ -156,10 +156,10 @@ test('chaque widget porte la mini-icône de son app en couleur', { skip: !chromi
       if (r.img) {
         assert.equal(r.img.filtre, 'none', `${ou} : logo non désaturé`);
         assert.equal(r.img.opacite, '1', `${ou} : logo à pleine opacité`);
-        assert.deepEqual(r.img.taille, [20, 20], `${ou} : 20 px ${JSON.stringify(r)}`);
+        assert.deepEqual(r.img.taille, [18, 18], `${ou} : 18 px ${JSON.stringify(r)}`);
         assert.deepEqual(r.visibles.length, 1, `${ou} : une seule icône ${JSON.stringify(r.visibles)}`);
       } else {
-        assert.deepEqual(r.avant, [20, 20], `${ou} : 20 px`);
+        assert.deepEqual(r.avant, [18, 18], `${ou} : 18 px`);
         assert.deepEqual(r.visibles, [], `${ou} : plus de pictogramme gris ${JSON.stringify(r.visibles)}`);
       }
     }

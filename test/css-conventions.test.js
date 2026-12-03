@@ -106,10 +106,10 @@ test('la grille paysage garde six lignes de cases moyennes, des marges pour les 
   assert.match(css, /--gap: 20px/);   // écart iPad par défaut, avant le calcul de la grille
   assert.match(css, /\.page \{[^}]*padding: 46px 20px 18px/);
   assert.match(css, /\.carte > header[^{}]*\{ height: 20px; min-height: 20px/);
-  assert.match(css, /\.carte header \.ctr-icone[^{}]*\{[^}]*width: 18px; height: 18px/);
+  assert.match(css, /\.carte header h3 > \.ctr-icone[^{}]*\{[^}]*width: 16px; height: 16px/);
   // Mini-icône de l’app en couleur (choix du propriétaire, 1er décembre 2026) : jamais désaturée, gabarit d’icône d’Iportail.
-  assert.match(css, /\.carte header img\.ctr-icone[^{}]*\{[^}]*border-radius: var\(--rayon-icone-app\)/);
-  assert.doesNotMatch(css, /header img\.ctr-icone[^{}]*\{[^}]*grayscale/);
+  assert.match(css, /\.carte header h3 > img\.ctr-icone[^{}]*\{[^}]*width: 18px; height: 18px; border-radius: var\(--rayon-icone-app\)/);
+  assert.doesNotMatch(css, /header (?:h3 > )?img\.ctr-icone[^{}]*\{[^}]*grayscale/);
 });
 
 test('le trait d’accueil reste toujours visible : blanc, 5 px, cerclé d’une ombre, jamais masqué', () => {
