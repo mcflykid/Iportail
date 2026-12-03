@@ -8,13 +8,13 @@ const session = {
   duree_s: 30,
 };
 
-function fixture({ joindre = async () => {} } = {}) {
+function fixture({ joindre = async () => {}, sansPiste = false } = {}) {
   const traces = [], evenements = new Map(), images = [];
   const piste = {};
   const autre = { uid: 14, hasVideo: true, videoTrack: { getMediaStreamTrack: () => ({}) } };
   const imprimante = { uid: 13, hasVideo: true, videoTrack: { getMediaStreamTrack: () => piste } };
   const client = {
-    remoteUsers: [autre, imprimante],
+    remoteUsers: sansPiste ? [autre] : [autre, imprimante],
     on: (nom, action) => evenements.set(nom, action),
     removeAllListeners: () => evenements.clear(),
     setEncryptionConfig: () => traces.push('chiffrement'),
@@ -27,8 +27,12 @@ function fixture({ joindre = async () => {} } = {}) {
     disableLogUpload: () => traces.push('couper les journaux'),
     createClient: options => { traces.push(options); return client; },
   };
-  const reception = creerReceptionAgora({ sdk, image: image => images.push(image), etat: etat => traces.push(etat) });
-  return { reception, traces, images, piste, evenements };
+  let premiereImage;
+  const reception = creerReceptionAgora({ sdk, image(image, prete) {
+    images.push(image);
+    if (image) premiereImage = prete;
+  }, etat: etat => traces.push(etat) });
+  return { reception, traces, images, piste, evenements, decodage: () => premiereImage() };
 }
 
 test('reçoit seulement la vidéo de la Kobra et quitte sur fermeture', async () => {
@@ -62,4 +66,43 @@ test('une expiration quitte Agora sans renouveler le jeton', async () => {
   await evenements.get('token-privilege-did-expire')();
   assert.ok(traces.includes('expiree'));
   assert.ok(traces.includes('quitter'));
+});
+
+test('une session sans piste expire et libère son client', async ({ mock }) => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  const { reception, traces, images, evenements } = fixture({ sansPiste: true });
+  await reception.ouvrir(session);
+  mock.timers.tick(20_000);
+  assert.ok(traces.includes('sans_image'));
+  assert.ok(traces.includes('quitter'));
+  assert.deepEqual(images, [null]);
+  assert.equal(evenements.size, 0);
+});
+
+test('la présence d’une piste ne suffit pas à annoncer le direct', async () => {
+  const { reception, traces, decodage } = fixture();
+  try {
+    await reception.ouvrir(session);
+    assert.ok(!traces.includes('direct'));
+    decodage();
+    assert.ok(traces.includes('direct'));
+  } finally { await reception.fermer(); }
+});
+
+test('un échec de connexion Agora a son propre état', async () => {
+  const { reception, traces } = fixture({ joindre: async () => { throw new Error('fictif'); } });
+  await reception.ouvrir(session);
+  assert.ok(traces.includes('ouverture_impossible'));
+  assert.ok(traces.includes('quitter'));
+});
+
+test('une piste sans image décodée expire même après abonnement', async ({ mock }) => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  const { reception, traces, images, decodage } = fixture();
+  await reception.ouvrir(session);
+  mock.timers.tick(20_000);
+  decodage();
+  assert.ok(traces.includes('sans_image'));
+  assert.ok(!traces.includes('direct'));
+  assert.equal(images.at(-1), null);
 });

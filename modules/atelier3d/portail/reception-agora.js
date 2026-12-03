@@ -23,8 +23,9 @@ export function creerReceptionAgora({ sdk, image, etat }) {
       const estCourante = () => courante === session;
       async function terminer(resultat) {
         if (!estCourante()) return;
+        const fermeture = fermer();
         etat(resultat);
-        await fermer();
+        await fermeture;
       }
       async function abonner(utilisateur, media = 'video') {
         if (!estCourante() || media !== 'video' || courante.abonnement ||
@@ -34,11 +35,13 @@ export function creerReceptionAgora({ sdk, image, etat }) {
           await client.subscribe(utilisateur, 'video');
           if (!estCourante()) return;
           const piste = utilisateur.videoTrack?.getMediaStreamTrack();
-          if (!piste) return terminer('indisponible');
-          clearTimeout(courante.attenteImage);
-          image(piste);
-          etat('direct');
-        } catch { await terminer('indisponible'); }
+          if (!piste) return terminer('sans_image');
+          image(piste, () => {
+            if (!estCourante()) return;
+            clearTimeout(courante.attenteImage);
+            etat('direct');
+          });
+        } catch { await terminer('sans_image'); }
       }
       function interrompre(utilisateur, media = 'video') {
         if (media === 'video' && utilisateur.uid === courante.abonnement?.uid) return terminer('interrompue');
@@ -54,19 +57,21 @@ export function creerReceptionAgora({ sdk, image, etat }) {
       const sel = Uint8Array.from(atob(parametres.encryption_kdf_salt), octet => octet.charCodeAt(0));
       client.setEncryptionConfig(parametres.encryption_mode, parametres.encryption_key, sel);
       courante.expiration = setTimeout(() => void terminer('expiree'), parametres.duree_s * 1000);
-      courante.attenteImage = setTimeout(() => void terminer('indisponible'), 20_000);
+      courante.attenteImage = setTimeout(() => void terminer(courante.jointe ? 'sans_image' : 'ouverture_impossible'), 20_000);
       await client.join(parametres.appid, parametres.channel, parametres.rtc_token, parametres.client_uid);
       if (!estCourante()) {
         await client.leave();
         return;
       }
+      courante.jointe = true;
       for (const utilisateur of client.remoteUsers) {
         if (utilisateur.hasVideo) await abonner(utilisateur);
       }
     } catch {
       if (!courante || courante === session) {
-        etat('indisponible');
-        await fermer();
+        const fermeture = fermer();
+        etat('ouverture_impossible');
+        await fermeture;
       }
     }
   }

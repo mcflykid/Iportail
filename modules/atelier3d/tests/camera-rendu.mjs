@@ -100,7 +100,7 @@ if (omis) {
   await mkdir(racineModules);
   await cp(new URL('../../maison/', import.meta.url), join(racineModules, 'maison'), { recursive: true });
 }
-const app = creerApplication({ dossierDonnees, modulesActifs: ['atelier3d'], role: 'tout',
+const app = creerApplication({ dossierDonnees, modulesActifs: ['atelier3d', ...(maison ? ['maison'] : [])], role: 'tout',
   racineModules, env: { DEV: '1', ...(desactive && { MODULES_DESACTIVES: 'atelier3d' }) }, journal() {} });
 const session = app.auth.creerSession();
 try {
@@ -123,16 +123,33 @@ try {
           // Vidéo fictive en 4:3 : un cadre 16:9 fait apparaître des bandes latérales, qui doivent rester sombres.
           const toile = Object.assign(document.createElement('canvas'), { width: 640, height: 480 });
           const pinceau = toile.getContext('2d');
-          setInterval(() => { pinceau.fillStyle = '#2f7a55'; pinceau.fillRect(0, 0, 640, 480); }, 100);
+          const evenements = new Map();
+          let piste, rafraichissement;
           const client = {
-            remoteUsers: [{
-              uid: 13, hasVideo: true, videoTrack: {
-                getMediaStreamTrack: () => toile.captureStream(10).getVideoTracks()[0],
-              },
-            }],
-            on() {}, removeAllListeners() {}, setEncryptionConfig() {},
-            async join() {}, async leave() {}, async subscribe() {},
+            remoteUsers: [],
+            on: (nom, action) => evenements.set(nom, action),
+            removeAllListeners: () => evenements.clear(),
+            setEncryptionConfig() {},
+            async join(_appid, canal) {
+              if (canal === 'sans-piste') return;
+              piste = toile.captureStream(10).getVideoTracks()[0];
+              rafraichissement = setInterval(() => {
+                pinceau.fillStyle = '#2f7a55';
+                pinceau.fillRect(0, 0, 640, 480);
+              }, 100);
+              this.remoteUsers = [{ uid: 13, hasVideo: true, videoTrack: { getMediaStreamTrack: () => piste } }];
+            },
+            async leave() {
+              clearInterval(rafraichissement);
+              piste?.stop();
+              const sorties = Number(sessionStorage.getItem('camera-clients-quittes'));
+              sessionStorage.setItem('camera-clients-quittes', String(sorties + 1));
+            },
+            async subscribe() {},
           };
+          const minuterie = window.setTimeout.bind(window);
+          window.setTimeout = (action, delai, ...args) => minuterie(action, delai === 20_000 ? 2_000 : delai, ...args);
+          globalThis.expirerSourceFictive = () => evenements.get('token-privilege-did-expire')();
           globalThis.AgoraRTC = { setLogLevel() {}, disableLogUpload() {}, createClient: () => client };
         });
         const page = await contexte.newPage();
@@ -158,6 +175,9 @@ try {
             '<button id="ouvrir" type="button">Ouvrir</button></main>',
         }));
         const appels = [];
+        const lecteurs = new Set();
+        let proprietaire = null;
+        let ouvertureSansPiste = maison;
         const id = 'a'.repeat(32);
         const entrees = [];
         // La liste arrive après la visionneuse de l'imprimante : l'ordre affiché ne doit pas en dépendre (#510).
@@ -195,14 +215,23 @@ try {
             assert.match(corps.lecteur, /^[a-f0-9]{32}$/);
             if (action === 'camera/ouvrir') {
               assert.deepEqual(corps, { imprimante: id, lecteur: corps.lecteur });
+              assert.equal(proprietaire, null, 'Deux ouvertures simultanées');
+              assert.ok(!lecteurs.has(corps.lecteur), 'Identifiant de tentative réutilisé');
+              lecteurs.add(corps.lecteur);
+              proprietaire = corps.lecteur;
+              const channel = ouvertureSansPiste ? 'sans-piste' : 'fictif';
+              ouvertureSansPiste = false;
               appels.push('obtenir');
               entrees.push({ action: 'ouvrir-camera', resultat: 'acceptee', date: Date.now() });
               return route.fulfill({ json: { etat: 'ouverte', session: {
-                appid: 'a'.repeat(32), channel: 'fictif', rtc_token: 'fictif', client_uid: 12, printer_uid: 13,
+                appid: 'a'.repeat(32), channel, rtc_token: 'fictif', client_uid: 12, printer_uid: 13,
                 encryption_mode: 'aes-128-gcm2', encryption_key: 'fictive', encryption_kdf_salt: 'AAAA', duree_s: 30,
               } } });
             }
             assert.deepEqual(corps, { lecteur: corps.lecteur });
+            assert.equal(corps.lecteur, proprietaire);
+            if (maison) await new Promise(ok => setTimeout(ok, 250));
+            proprietaire = null;
             appels.push('liberer');
             entrees.push({ action: 'fermer-camera', resultat: 'acceptee', date: Date.now() });
             return route.fulfill({ json: { etat: 'fermee' } });
@@ -288,8 +317,28 @@ try {
         // Dans Maison, la caméra s’ouvre en fenêtre ; dans le résumé de l’Atelier, dans sa tuile (même lecteur, mêmes protections).
         const boite = maison ? page.getByRole('dialog', { name: 'Caméra de la Kobra S1' })
           : page.locator('.atelier3d-tuile-camera').getByRole('group', { name: 'Caméra de la Kobra S1' });
-        await boite.getByText('Caméra en direct', { exact: true }).waitFor();
-        await boite.frameLocator('iframe').locator('video:not([hidden])').waitFor();
+        async function verifierPremiereImage() {
+          await boite.getByText('Caméra en direct', { exact: true }).waitFor();
+          const video = boite.frameLocator('iframe').locator('video:not([hidden])');
+          assert.ok(await video.evaluate(v => v.readyState >= v.HAVE_CURRENT_DATA && v.videoWidth > 0 && v.videoHeight > 0));
+        }
+        if (maison) {
+          const reprendre = boite.getByRole('button', { name: 'Réessayer' });
+          await boite.getByText('Connectée, mais aucune image reçue.', { exact: true }).waitFor();
+          assert.equal(await boite.locator('iframe').count(), 0);
+          assert.equal(await boite.getByText('Caméra en direct', { exact: true }).count(), 0);
+          await reprendre.focus();
+          await page.keyboard.press('Enter');
+          await verifierPremiereImage();
+          assert.deepEqual(appels, ['obtenir', 'liberer', 'obtenir']);
+          await boite.frameLocator('iframe').locator('video').evaluate(() => {
+            setTimeout(() => void globalThis.expirerSourceFictive(), 0);
+          });
+          await boite.getByText('Session vidéo expirée.', { exact: true }).waitFor();
+          assert.equal(await boite.locator('iframe').count(), 0);
+          if (tactile) await reprendre.tap(); else await reprendre.click();
+        }
+        await verifierPremiereImage();
         assert.equal(await boite.evaluate(n => n.scrollWidth <= n.clientWidth), true);
         // Aucune zone blanche dans le cadre de la vidéo, en clair comme en sombre, même sans la feuille de l'iframe.
         await page.waitForTimeout(400);
@@ -305,7 +354,11 @@ try {
           await page.getByText('Journal des commandes', { exact: true }).click();
           await page.getByText('Arrêt caméra · Reçue par Anycubic', { exact: true }).waitFor();
         }
-        assert.deepEqual(appels, ['obtenir', 'liberer']);
+        assert.equal(proprietaire, null);
+        assert.equal(await page.evaluate(() => Number(sessionStorage.getItem('camera-clients-quittes'))), maison ? 3 : 1);
+        assert.deepEqual(appels, maison ? ['obtenir', 'liberer', 'obtenir', 'liberer', 'obtenir', 'liberer']
+          : ['obtenir', 'liberer']);
+        if (maison) await directChambre(page, tactile);
         assert.deepEqual(sorties, []);
         console.log(width + ' × ' + height + ' ' + colorScheme + (sansStyleIframe ? ' · iframe sans feuille' : '') + ' · OK');
       } finally { await contexte.close(); }
