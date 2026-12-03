@@ -11,6 +11,10 @@ import { test } from 'node:test';
 import { totpCode } from '../server/auth.js';
 import { creerApplication } from './serveur-fixture.mjs';
 
+import { composePresent, lancerCompose } from '../outils/banc/compose.mjs';
+
+const caddy = process.env.CADDY_BIN || 'caddy';
+const caddyPresent = spawnSync(caddy, ['version'], { stdio: 'ignore' }).status === 0;
 const domaine = 'portail.example.test';
 const hoteOperateur = 'localhost:8443';
 const racine = new URL('../', import.meta.url);
@@ -60,8 +64,9 @@ test('la surcharge du Compose de release exige un domaine et retire la publicati
 });
 
 test('le domaine HTTPS permet la connexion et réserve le bootstrap au canal opérateur, y compris après un reset', {
-  skip: !process.env.CADDY_BIN || !process.env.COMPOSE_BIN ? 'Renseigner CADDY_BIN et COMPOSE_BIN pour la recette HTTPS réelle.' : false,
+  skip: (caddyPresent && composePresent) || process.env.IPORTAIL_EXIGER_HTTPS === '1' ? false : 'Caddy et Docker Compose requis.',
 }, async t => {
+  assert.ok(caddyPresent && composePresent, 'Installer Caddy et Docker Compose ou renseigner CADDY_BIN et COMPOSE_BIN.');
   const tmp = await mkdtemp(join(tmpdir(), 'iportail-domaine-'));
   let app, proxy;
   t.after(async () => {
@@ -89,7 +94,7 @@ test('le domaine HTTPS permet la connexion et réserve le bootstrap au canal op�
     { cwd: racine, encoding: 'utf8' });
   assert.equal(publie.status, 0, publie.stderr);
   await writeFile(join(tmp, 'compose.yaml'), publie.stdout.replace(/^# HTTPS /gm, ''));
-  const lireCompose = IPORTAIL_DOMAINE => spawnSync(process.env.COMPOSE_BIN, [
+  const lireCompose = IPORTAIL_DOMAINE => lancerCompose([
     '--env-file', '/dev/null', '-f', 'compose.yaml', 'config', '--format', 'json',
   ], { cwd: tmp, encoding: 'utf8', env: { PATH: process.env.PATH, IPORTAIL_DOMAINE } });
   const domaineAbsent = lireCompose('');
@@ -117,7 +122,7 @@ test('le domaine HTTPS permet la connexion et réserve le bootstrap au canal op�
     .replace('https://localhost:8443', `https://localhost:${operateurPort}`)
     .replaceAll('portail:8081', `127.0.0.1:${premier.port}`);
   await writeFile(cheminCaddy, configCaddy);
-  proxy = spawn(process.env.CADDY_BIN, ['run', '--config', cheminCaddy, '--adapter', 'caddyfile'], {
+  proxy = spawn(caddy, ['run', '--config', cheminCaddy, '--adapter', 'caddyfile'], {
     env: { ...process.env, XDG_DATA_HOME: join(tmp, 'data'), XDG_CONFIG_HOME: join(tmp, 'config'), IPORTAIL_DOMAINE: domaine },
     stdio: ['ignore', 'ignore', 'pipe'],
   });

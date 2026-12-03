@@ -1,7 +1,7 @@
 // Vérifie le contenu de la carte, y compris les rangées qui pourraient être coupées par un parent.
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { creerApplication } from './serveur-fixture.mjs';
@@ -31,6 +31,8 @@ try {
     return servir(route, { demo: false, sante: { alertes: 3, indexeurs: 1 }, compteurs });
   });
   const url = 'http://127.0.0.1:' + app.publique.address().port + '/temoin-densite';
+  const captures = new Map();
+  const actualiserCanevas = process.argv.includes('--actualiser-canevas');
   for (const [largeur, hauteur] of [[390,844],[820,1180],[1280,800]]) {
     await page.setViewportSize({ width: largeur, height: hauteur });
     for (const theme of ['light','dark']) {
@@ -42,7 +44,7 @@ try {
         const grille = document.querySelector('main');
         grille.style.cssText = 'display:grid;grid-template-columns:min(364px,100%);grid-template-rows:148px 152px 148px;';
         for (const service of ['prowlarr', 'sonarr', 'seerr']) {
-          grille.append(fabriquerWidget({ type: 'prive-conteneur', label: service, config: { conteneur: service, service } }, { w: 4, h: 2 }));
+          grille.append(fabriquerWidget({ type: 'prive-conteneur', label: service[0].toUpperCase() + service.slice(1), config: { conteneur: service, service } }, { w: 4, h: 2 }));
         }
       });
       const cartes = page.locator('main > .carte');
@@ -75,7 +77,20 @@ try {
         assert.deepEqual(mesures.filter(m => m.libelle ? m.poids < 600 : m.poids !== 400).map(m => m.texte),
           [], vue + ' : libellés en gras, données en graisse normale');
       }
+      if (actualiserCanevas && largeur === 390) {
+        captures.set(theme === 'dark' ? 'sombre' : 'clair', await cartes.first().screenshot({ animations: 'disabled' }));
+      }
     }
+  }
+  await page.goto(new URL('../docs/canevas-apps-widgets.html', import.meta.url).href);
+  await page.selectOption('#etat', 'frais');
+  const piedModele = page.locator('#widgets .releve').first();
+  assert.match((await piedModele.innerText()).trim(), /^2\smin$/);
+  await page.selectOption('#etat', 'panne');
+  assert.equal((await piedModele.innerText()).trim(), 'Indisponible');
+  assert.equal(await piedModele.locator('button, [title], [popover]').count(), 0);
+  for (const [theme, png] of captures) {
+    await writeFile(new URL('../docs/captures/canevas/conteneur-moyen-' + theme + '.png', import.meta.url), png);
   }
   console.log(moteur + ' · Prowlarr, Sonarr et Seerr en trois formats d’écran, clair et sombre.');
 } finally {

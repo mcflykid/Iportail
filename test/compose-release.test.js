@@ -4,11 +4,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import test from 'node:test';
+import { composePresent, lancerCompose } from '../outils/banc/compose.mjs';
 
 const outil = new URL('../outils/compose-release.mjs', import.meta.url);
 const racine = new URL('../', import.meta.url);
 const image = 'ghcr.io/exemple/iportail';
 const digest = 'sha256:' + 'a'.repeat(64);
+
+const sauterCompose = composePresent || process.env.IPORTAIL_EXIGER_COMPOSE === '1' ? false : 'Docker Compose requis.';
 
 test('la release fournit le Compose standard et le raccordement optionnel Fichiers', async t => {
   const dossier = await mkdtemp(join(tmpdir(), 'iportail-compose-release-'));
@@ -47,8 +50,9 @@ test('les deux compositions de supervision lisent le réseau de l’hôte', asyn
 });
 
 test('le fichier unique garde les capacités et les restrictions de chaque combinaison de surcharges', {
-  skip: process.env.COMPOSE_BIN ? false : 'Renseigner COMPOSE_BIN pour vérifier avec Docker Compose.',
+  skip: sauterCompose,
 }, async t => {
+  assert.ok(composePresent, 'Installer Docker Compose ou renseigner COMPOSE_BIN.');
   const dossier = await mkdtemp(join(tmpdir(), 'iportail-compose-options-'));
   t.after(() => rm(dossier, { recursive: true, force: true }));
   const fichier = join(dossier, 'compose.yaml');
@@ -56,7 +60,7 @@ test('le fichier unique garde les capacités et les restrictions de chaque combi
   const produit = spawnSync(process.execPath, [outil.pathname, image, digest], { encoding: 'utf8' });
   assert.equal(produit.status, 0, produit.stderr);
   function config(fichiers, variables) {
-    const resultat = spawnSync(process.env.COMPOSE_BIN, ['--env-file', '/dev/null', '-p', 'recette', ...fichiers.flatMap(f => ['-f', f]),
+    const resultat = lancerCompose(['--env-file', '/dev/null', '-p', 'recette', ...fichiers.flatMap(f => ['-f', f]),
       'config', '--format', 'json'], { cwd: racine, encoding: 'utf8', env: { PATH: process.env.PATH, ...variables } });
     assert.equal(resultat.status, 0, resultat.stderr);
     return JSON.parse(resultat.stdout);
@@ -86,8 +90,9 @@ test('le fichier unique garde les capacités et les restrictions de chaque combi
 });
 
 test('le modèle sélectionne le fragment Fichiers seulement quand un dossier est configuré', {
-  skip: process.env.COMPOSE_BIN ? false : 'Renseigner COMPOSE_BIN pour vérifier avec Docker Compose.',
+  skip: sauterCompose,
 }, async t => {
+  assert.ok(composePresent, 'Installer Docker Compose ou renseigner COMPOSE_BIN.');
   const dossier = await mkdtemp(join(tmpdir(), 'iportail-compose-fichiers-'));
   t.after(() => rm(dossier, { recursive: true, force: true }));
   const produit = spawnSync(process.execPath, [outil.pathname, image, digest, '--bundle', dossier], { encoding: 'utf8' });
@@ -99,7 +104,7 @@ test('le modèle sélectionne le fragment Fichiers seulement quand un dossier es
     const env = (await readFile(join(dossier, 'iportail.env.exemple'), 'utf8'))
       .replace('IPORTAIL_DOSSIER_FICHIERS=', `IPORTAIL_DOSSIER_FICHIERS=${chemin}`);
     await writeFile(join(dossier, '.env'), env);
-    const resultat = spawnSync(process.env.COMPOSE_BIN, ['config', '--format', 'json'], {
+    const resultat = lancerCompose(['config', '--format', 'json'], {
       cwd: dossier,
       encoding: 'utf8',
       env: { PATH: process.env.PATH },

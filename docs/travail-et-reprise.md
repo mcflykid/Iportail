@@ -94,6 +94,17 @@ Dans l’environnement où ces outils sont déjà configurés, les choix actuels
 
 ### Vérifier le candidat localement avant GitHub
 
+Pour valider un changement en local, choisir le parcours qui le couvre.
+
+| Commande | Contrôles sur données fictives |
+| --- | --- |
+| `npm run verifier:projet` | Registre, empreintes, publication, modules, coffre et installation. Les deux derniers incluent un parcours dans le navigateur. |
+| `npm run verifier:projet -- coffre installation` | Seulement les profils demandés. Les autres profils sont `socle`, `modules`, `python` et `interface`. |
+| `npm run verifier:projet -- complet` | Suite Node entière, tests Python de l’Atelier, installation neuve, restauration et recette visuelle ciblée. |
+| `npm run canevas:actualiser` | Actualise les deux captures du widget de référence après avoir vérifié son rendu. |
+
+Ajouter `--plan` à `verifier:projet` affiche les étapes sans les lancer. Le compte rendu identifie le SHA et chaque étape en échec. Utiliser Node 22, les navigateurs de recette et Docker Compose. Le profil `complet` utilise aussi Caddy pour vérifier HTTPS. Pour Python, activer l’environnement de l’Atelier ou désigner son interpréteur avec `PYTHON`. Qualifier ensuite les intégrations réelles sur l’installation choisie.
+
 1. Sur le commit candidat, exécuter les tests ciblés qui reproduisent les problèmes traités. Vérifier les fichiers indexés et lancer `node outils/verifier-publication.mjs`.
 2. Avec Node.js 22 et le navigateur de recette disponible, lancer `npm run test:version -- --test-concurrency=2`. Rejouer les parcours concernés avec `npm run recettes:version -- <nom-de-recette>`. Pour une modification visuelle, vérifier les rendus décrits plus haut.
 3. Pour une modification de Compose, exécuter `node --test test/compose-release.test.js` avec `COMPOSE_BIN` pointant vers le client Compose autonome ou un lanceur `docker compose`. Vérifier que le test de la matrice a été exécuté. Si un moteur Docker local est disponible, construire l’image et rejouer le démarrage du fichier distribué sur un volume de recette isolé. Contrôler le compte, la recréation et les fonctions modifiées.
