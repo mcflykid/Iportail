@@ -76,16 +76,21 @@ async function verifierPlaceDesBaies(page) {
     const carte = cartes.nth(index);
     await carte.locator('.baie').nth(nombre - 1).waitFor();
     await carte.locator(':scope > .widget-releve button').waitFor();
+    // ResizeObserver adapte la légende après la première mise en page.
+    await carte.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     const mesures = await carte.evaluate(c => {
       const pied = c.querySelector(':scope > .widget-releve'), bouton = pied.querySelector('button');
       const baie = c.querySelector('.baie'), numero = baie.querySelector('span') || baie;
-      return { hauteur: pied.offsetHeight, baie: baie.offsetHeight, nombre: c.querySelectorAll('.baie').length,
+      return { hauteur: pied.offsetHeight, emprise: pied.offsetHeight + parseFloat(getComputedStyle(pied).marginBlockEnd),
+        basPied: pied.getBoundingClientRect().bottom, basCarte: c.getBoundingClientRect().bottom, baie: baie.offsetHeight, nombre: c.querySelectorAll('.baie').length,
         texte: parseFloat(getComputedStyle(bouton).fontSize), numero: parseFloat(getComputedStyle(numero).fontSize),
         basBaie: baie.getBoundingClientRect().bottom, hautPied: pied.getBoundingClientRect().top };
     });
     assert.equal(mesures.nombre, nombre);
     assert.ok(mesures.texte < mesures.numero, 'le relevé doit être plus discret que les numéros de baies');
     assert.ok(mesures.hauteur <= 14, 'le relevé occupe une seule petite ligne à taille de texte normale');
+    assert.equal(mesures.emprise, 6, 'la légende emprunte six pixels à la marge basse disponible');
+    assert.ok(mesures.basPied <= mesures.basCarte - 1, 'la légende reste dans la carte');
     assert.ok(mesures.baie >= 60 && mesures.basBaie <= mesures.hautPied + 1, 'les baies gardent leur hauteur et leur zone de toucher');
   }
 }

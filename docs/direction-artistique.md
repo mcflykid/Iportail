@@ -18,7 +18,7 @@ Iportail est un portail web de gestion. L’inspiration iOS guide l’espacement
 
 **Référence pour un conteneur moyen (4 × 2).** Reprendre la carte existante et son bloc Docker. En haut, garder l’identité du conteneur et son point d’état avec un libellé accessible. Grouper CPU, RAM, ↓ RX (réception) et ↑ TX (émission) avec leurs unités. Respecter le choix entre débits et cumuls. Si l’API du service fournit des informations, conserver ses libellés et valeurs, par exemple la file d’attente d’un service média. En bas, réserver une ligne lisible à l’âge du dernier relevé. Conserver les modes Docker seul, service seul et mixte, ainsi que l’exception des conteneurs en réseau hôte dépourvus de compteurs dédiés. Rejouer la carte sur les mêmes données avant et après toute retouche.
 
-Le relevé est une légende commune aux widgets. À la taille de texte normale, elle est plus petite que les numéros de baie, tient sur une ligne et laisse la hauteur disponible aux indicateurs. Le texte suit le réglage de taille. Le toucher et le clavier donnent accès à la date et à l’heure exactes.
+Le relevé est une légende commune aux widgets. À la taille de texte normale, elle est plus petite que les numéros de baie, tient sur une ligne et laisse la hauteur disponible aux indicateurs. Si la marge basse le permet, une légende de 12 px utilise 6 px de cette marge. Son texte reste entier et suit le réglage de taille. Le toucher et le clavier donnent accès à la date et à l’heure exactes.
 
 ### Idées d’affichage à adapter
 

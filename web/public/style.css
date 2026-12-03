@@ -139,7 +139,7 @@ html:not([data-entree='pointeur']) .dossier-grille .app:focus-visible .tuile { b
   flex: 0 0 auto;
   align-self: stretch;
   grid-column: 1 / -1;
-  margin: auto 0 0;
+  margin: auto 0 calc(0px - var(--reprise-pied-widget, 0px));
   min-inline-size: 0;
   color: inherit;
   font-size: calc(var(--taille-releve-widget, .625rem) * var(--echelle-texte, 1));

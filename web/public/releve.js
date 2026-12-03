@@ -63,7 +63,14 @@ const textesBoutonsReleve = new WeakMap();
 const observerTailleReleve = typeof ResizeObserver === 'function' ? new ResizeObserver((entrees) => {
   for (const { target, contentRect } of entrees) {
     const textes = textesBoutonsReleve.get(target);
-    if (textes) target.textContent = contentRect.width <= 120 ? textes.serre : textes.normal;
+    if (!textes || !target.isConnected) continue;
+    const texte = contentRect.width <= 120 ? textes.serre : textes.normal;
+    if (target.textContent !== texte) target.textContent = texte;
+    const pied = target.parentElement;
+    // La légende peut utiliser la marge intérieure de la carte. Garder deux pixels sous le texte.
+    const bas = parseFloat(getComputedStyle(pied.parentElement).paddingBlockEnd) || 0;
+    const reprise = Math.min(6, Math.max(0, bas - 2));
+    pied.style.setProperty('--reprise-pied-widget', reprise + 'px');
   }
 }) : null;
 
