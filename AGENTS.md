@@ -31,6 +31,8 @@ Les configurations, comptes, clés, journaux, médias personnels, captures de pr
 
 ## Interface et vérification
 
+Pour toute nouvelle interface ou refonte, suivre le [canevas du portail de gestion](docs/direction-artistique.md). Le widget résume, l’app donne accès aux détails et aux options avancées. Vérifier les parcours existants et les infobulles.
+
 Pour les changements d’interface, parcourir les écrans aux formats téléphone, tablette et bureau, en clair et sombre. Vérifier les libellés, les débordements, la navigation clavier, le tactile et le retour de focus. Les infobulles doivent rester lisibles aux bords, décrire la bonne donnée et se fermer de manière prévisible.
 
 Consulter Modern Web Guidance avant un changement HTML, CSS ou JavaScript côté navigateur. Privilégier les API natives éprouvées et prévoir un repli local pour les interactions qui dépendent d’une API plus récente, en particulier dans Safari sur iPad.
