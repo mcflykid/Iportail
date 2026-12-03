@@ -99,6 +99,7 @@ Pour valider un changement en local, choisir le parcours qui le couvre.
 | Commande | Contrôles sur données fictives |
 | --- | --- |
 | `npm run verifier:projet` | Registre, empreintes, publication, modules, coffre et installation. Les deux derniers incluent un parcours dans le navigateur. |
+| `npm run verifier:projet -- auto` | Déduit les contrôles du diff depuis la base commune avec `origin/main`, index et nouveaux fichiers compris. Produit un bilan JSON privé avec la révision, le nombre de fichiers, les durées et les codes de sortie. `--plan` prévisualise les étapes. `--depuis=HEAD` limite le diff au travail local. |
 | `npm run verifier:projet -- coffre installation` | Seulement les profils demandés. Les autres profils sont `socle`, `modules`, `python` et `interface`. |
 | `npm run verifier:projet -- migration` | [Reprise depuis 0.2.35](migration-volume.md#préparer-une-mise-à-jour-depuis-la-0235) sur des volumes neufs. Nécessite un clone contenant la révision 0.2.35. |
 | `npm run verifier:projet -- complet` | Suite Node entière, tests Python de l’Atelier, installation neuve, restauration, migration depuis 0.2.35 et recette visuelle ciblée. |
