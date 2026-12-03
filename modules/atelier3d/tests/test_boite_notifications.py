@@ -129,15 +129,25 @@ class Centre(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(sum(chemin == "/farm/message/bulkDelete" for chemin, _ in transport.appels),
                                  attendu == "acceptee")
 
-    async def test_le_releve_bloque_au_plus_jusqu_a_l_echeance(self):
-        transport = Transport({})
+    async def test_le_releve_bloque_jusqu_a_l_echeance_et_le_jeton_reste_valide(self):
+        transport = Transport({"/farm/message/list": LISTE, "/farm/message/bulkDelete": {"code": 1}})
         suivi = self.suivi(transport)
         suivi.selection = "a" * 32
+        page = await suivi.lire_notifications(suivi.selection, 1)
+        jeton = suivi.notifications.preparer_effacement("session", [page["notifications"][0]["cle"]])["jeton"]
+        journal = Journal()
+
+        async def confirmer():
+            return await suivi.mutation_notifications(suivi.notifications.confirmer_effacement,
+                                                     "session", jeton, "EFFACER", journal)
+
         with patch("lecteur.ATTENTE_RELEVE_NOTIFICATIONS", 0):
             async with suivi.notifications_centre.verrou:
-                resultat = await suivi.mutation_notifications(suivi.notifications.marquer_lues, [], Journal())
-        self.assertEqual(resultat, "occupee")
-        self.assertEqual(transport.appels, [])
+                self.assertEqual(await confirmer(), "occupee")
+        self.assertNotIn("/farm/message/bulkDelete", [chemin for chemin, _ in transport.appels])
+        self.assertEqual(await confirmer(), "acceptee")
+        self.assertEqual(await confirmer(), "occupee")
+        self.assertEqual(sum(chemin == "/farm/message/bulkDelete" for chemin, _ in transport.appels), 1)
 
     async def test_changement_de_session_pendant_la_journalisation(self):
         transport = Transport({"/farm/message/list": LISTE, "/farm/message/read": {"code": 1}})
