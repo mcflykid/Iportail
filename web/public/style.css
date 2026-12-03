@@ -2250,8 +2250,8 @@ body.sombre .visiteur-erreur { color: #ffaaa4; }
 }
 
 /* Navigation à la souris et au clavier. Le fond bicolore du focus reste visible sur les fonds d’écran. */
-body :is(#ecran, .fenetre-portail, .menu-contextuel) :is(a[href], button, input, textarea, select, [tabindex]):focus-visible:where(:not(.actualites-fenetre *)),
-body :is(#pages, .trait-accueil):focus-visible {
+body :is(#ecran, .fenetre-portail, .menu-contextuel) :is(a[href], button, input, textarea, select, [tabindex]):focus-visible:where(:not(.actualites-fenetre *, #pages)),
+body .trait-accueil:focus-visible {
   outline: 2px solid white;
   outline-offset: -2px;
   box-shadow: inset 0 0 0 4px #20242c;

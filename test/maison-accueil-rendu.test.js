@@ -253,5 +253,16 @@ test('Maison s’ouvre sur l’Accueil, résumé sur un écran', { skip: !chromi
       }
     }
   }
+  await appeler('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+  await appeler('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+  await evaluer("document.querySelector('.maison-fenetre .trait-accueil').click()");
+  await attendre("!document.querySelector('.maison-fenetre[open]')", 'retour de Maison');
+  const cadreRetour = await evaluer(`(() => {
+    const pages = document.getElementById('pages');
+    pages.focus({ preventScroll: true });
+    const style = getComputedStyle(pages);
+    return { contour: style.outlineStyle, ombre: style.boxShadow };
+  })()`);
+  assert.deepEqual(cadreRetour, { contour: 'none', ombre: 'none' }, 'le retour ne dessine aucun cadre autour de la grille entière');
   assert.deepEqual([...erreurs], []);
 });
