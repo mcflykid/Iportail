@@ -93,18 +93,22 @@
     verifier(cellules.map((n) => n.querySelector('b').textContent).join('|') === compteurs[nom].map(([, v]) => v ?? (nom === 'sonarr' ? '—' : '–')).join('|'), nom + ' : zéro et donnée absente');
     verifier(!carte.textContent.includes('Disque libre'), nom + ' : aucun disque libre');
     for (const n of grille.querySelectorAll('.lib, b')) {
-      verifier(n.scrollWidth <= n.clientWidth + 1 && n.scrollHeight <= n.clientHeight + 1, nom + ' : texte tronqué ' + n.textContent);
+      verifier(n.scrollWidth <= n.clientWidth + 1 && n.scrollHeight <= n.clientHeight + 1, `${nom} : texte tronqué ${n.textContent} (${n.scrollWidth}×${n.scrollHeight} dans ${n.clientWidth}×${n.clientHeight})`);
     }
     const docker = carte.querySelector('.mesures-conteneur');
     if (docker) verifier(docker.getBoundingClientRect().bottom <= grille.getBoundingClientRect().top + 1, nom + ' : blocs superposés');
   }
 
   try {
+    // La métrique de cette police livrée avec le portail reproduit la largeur du libellé sous Linux.
+    const police = await new FontFace('Recette Linux', 'url(/assets/polices/DejaVuSans-Bold.ttf)', { weight: '650' }).load();
+    document.fonts.add(police);
     for (const largeur of [390, 834, 1280]) {
       cartes.style.width = largeur + 'px';
       for (const sombre of [false, true]) {
         document.documentElement.classList.toggle('sombre', sombre);
         document.body.classList.toggle('sombre', sombre);
+        cartes.style.fontFamily = largeur === 390 && sombre ? '"Recette Linux", system-ui' : '';
         arreterMinuteurs();
         cartes.replaceChildren();
         releve = base;

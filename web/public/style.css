@@ -2048,7 +2048,7 @@ button.notification-annonce { align-items: start; }
 /* Les cartes moyennes gardent jusqu’à deux rangées de compteurs sous CPU, RAM, RX et TX. */
 .prive-carte.conteneur.carte-riche.large:not(.haut) { row-gap: var(--espace-1); }
 .prive-carte.conteneur.carte-riche.large:not(.haut) .metriques.metriques-service.riche-mesures { row-gap: var(--espace-1); }
-.prive-carte.conteneur.carte-riche.large:not(.haut) .metriques.metriques-service.riche-mesures > .metrique { gap: 1px; padding-block: 0; }
+.prive-carte.conteneur.carte-riche.large:not(.haut) .metriques.metriques-service.riche-mesures > .metrique { gap: 1px; padding: 0 1px; }
 .prive-carte.conteneur.carte-riche.large:not(.haut) .metriques.metriques-service.riche-mesures > .metrique > b { font-size: .75rem; line-height: 1.1; }
 .prive-carte.conteneur.carte-riche.haut .metriques.metriques-service.riche-mesures > .metrique > b { font-size: 16px; }
 .prive-carte.conteneur.carte-sonarr.haut .metriques.metriques-service.riche-mesures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
