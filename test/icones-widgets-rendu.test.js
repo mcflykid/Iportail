@@ -98,7 +98,7 @@ test('chaque widget porte la mini-icône de son app en couleur', { skip: !chromi
       const visibles = [...h3.querySelectorAll('svg, img')].filter((x) => getComputedStyle(x).display !== 'none' && x.getBoundingClientRect().width > 0 && !x.closest('.nav, .appareil-etat'));
       const s = img && getComputedStyle(img);
       return [n.dataset.id, {
-        fond, avant: fond !== 'none' ? [Math.round(parseFloat(avant.width)), Math.round(parseFloat(avant.height))] : null,
+        fond, ombre: s && getComputedStyle(img).display !== 'none' ? s.boxShadow : avant.boxShadow, avant: fond !== 'none' ? [Math.round(parseFloat(avant.width)), Math.round(parseFloat(avant.height))] : null,
         img: img && getComputedStyle(img).display !== 'none' ? { src: img.currentSrc || img.src, filtre: s.filter, opacite: s.opacity, taille: [img.offsetWidth, img.offsetHeight] } : null,
         visibles: visibles.map((x) => x.tagName + '.' + String(x.className.baseVal ?? x.className)),
       }];
@@ -106,6 +106,7 @@ test('chaque widget porte la mini-icône de son app en couleur', { skip: !chromi
     for (const [id, , , , , attendue] of WIDGETS) {
       const r = m[id], ou = `${id} (${theme})`;
       assert.ok(r, `${ou} : widget rendu avec un en-tête ${JSON.stringify(m[id])}`);
+      assert.equal(r.ombre, 'none', `${ou} : mini-icône sans liseré ajouté`);
       const source = r.img ? r.img.src : r.fond;
       assert.match(source, new RegExp(`/assets/icons-v2/(apps|systeme)/${attendue}${theme === 'sombre' ? '-sombre' : ''}-180\\.png\\?v=`),
         `${ou} : icône de « ${attendue} » en couleur, versionnée ${JSON.stringify(r)}`);
