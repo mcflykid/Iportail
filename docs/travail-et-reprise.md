@@ -72,6 +72,10 @@ Dans l’environnement où ces outils sont déjà configurés, les choix actuels
 - Donner les résultats complets, y compris les échecs, les tests sautés et leurs raisons. Isoler les échecs dans des conditions comparables et mesurer ceux qui se reproduisent aussi sur `main`, en relevant le SHA de la base, la commande et les conditions du test.
 - Relier la PR au ticket et vérifier que le SHA publié correspond à la suite et aux relectures annoncées. Après une correction ou un conflit, intégrer la base sans réécrire l’historique publié, puis refaire les vérifications et relectures requises sur la nouvelle tête. Pour l’intégration, vérifier le SHA courant, la CI, les protections de branche et l’absence de fil bloquant. La fusion suit l’autorisation donnée pour la tâche. Relever le SHA intégré si la fusion a lieu.
 
+### Verrouillage des dépendances de l’image
+
+La construction utilise des verrous distincts pour Linux `amd64` et `arm64`. Les installateurs vérifient les empreintes des roues CPython 3.14 et des APK Alpine 3.24. Les fichiers `requirements.txt` servent à déclarer les dépendances des modules. Lors d’une mise à jour, régénérer les deux verrous des roues et des APK concernés ensemble. Le miroir Alpine peut retirer une ancienne révision. Si cela arrive, vérifier le miroir puis lancer `python3 outils/regenerer-verrous-alpine.py` pour régénérer les deux listes APK et leurs empreintes. Vérifier également la version Python avant de reconstruire les verrous de roues. Les inventaires de paquets se trouvent dans `/usr/share/iportail/inventaires/` dans l’image.
+
 ## Préparer une version et son retour arrière
 
 La décision de déployer relève de l’autorisation d’exploitation. Avant toute bascule autorisée, vérifier le commit exact, l’image correspondante identifiée par son digest et le runtime prévu en production. Qualifier l’image et son démarrage hors production avec des données fictives et des conditions représentatives. Pour une release, suivre les contrôles du [modèle de publication](../.github/workflows/release.yml), qui cible un tag stable issu de `main`.
