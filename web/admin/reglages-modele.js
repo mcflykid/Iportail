@@ -34,7 +34,7 @@ export function valeursCategories(modele, compteConteneurs, sombre) {
   return {
     apparence: r.apparence === 'automatique' ? (sombre ? 'Sombre · Auto' : 'Clair · Auto') : r.apparence === 'sombre' ? 'Sombre' : 'Clair',
     pages: String(modele.pages.length),
-    dock: { petit: 'Petit', moyen: 'Moyen', grand: 'Grand' }[r.dock?.taille] ?? 'Moyen',
+    accueil: { petit: 'Petit', moyen: 'Moyen', grand: 'Grand' }[r.dock?.taille] ?? 'Moyen',
     apps: String(Object.keys(modele.apps).length),
     conteneurs: String(compteConteneurs),
   };

@@ -23,21 +23,20 @@ import { ouvrirHistoriqueDepuisReglages } from './navigation-notifications.js';
 import { serviceSansDocker } from '/app/services-modele.js';
 import { creerCatalogue, PREFIXE_FICHE, filtrerCatalogue } from './catalogue-apps.js';
 
-const PARENTS = { motdepasse: 'securite', coffre: 'securite', credits: 'general', mentions: 'general', echeances: 'securite', airvpn: 'securite', pages: 'accueil', dock: 'accueil' };
+const PARENTS = { motdepasse: 'securite', coffre: 'securite', credits: 'general', mentions: 'general', echeances: 'securite', airvpn: 'securite', pages: 'accueil' };
 const TITRES = { general: 'Général', accessibilite: 'Accessibilité', apparence: 'Apparence',
-  accueil: 'Écran d’accueil', multitache: 'Multitâche et fenêtres', recherche: 'Recherche',
+  accueil: 'Écran d’accueil et Dock', multitache: 'Multitâche et fenêtres', recherche: 'Recherche',
   journal: 'Journal', notifications: 'Notifications', activite: 'Activité', securite: 'Compte et sécurité', apps: 'Apps',
-  conteneurs: 'Conteneurs', pages: 'Pages', dock: 'Dock',
+  conteneurs: 'Conteneurs', pages: 'Pages',
   langue: 'Langue et région', reinitialisation: 'Réinitialiser',
   verre: 'Verre', programmation: 'Options d’apparence automatique', informations: 'Informations', credits: 'Crédits', mentions: 'Mentions légales', animation: 'Animation',
   texte: 'Affichage et taille du texte', echeances: 'Accès et échéances', airvpn: 'AirVPN', motdepasse: 'Mot de passe', coffre: 'Coffre et transfert' };
-// Anciennes sous-pages d’une ligne, remontées dans leur rubrique (refonte, étapes 3a et 3b) : les liens directs y mènent encore.
-const ANCIENNES_PAGES = { informations: 'general', langue: 'general', reinitialisation: 'general', lisibilite: 'accessibilite', texte: 'accessibilite', animation: 'accessibilite', verre: 'apparence', programmation: 'apparence' };
+// Les anciennes sous-pages ouvrent leur rubrique depuis les liens directs.
+const ANCIENNES_PAGES = { informations: 'general', langue: 'general', reinitialisation: 'general', lisibilite: 'accessibilite', texte: 'accessibilite', animation: 'accessibilite', verre: 'apparence', programmation: 'apparence', dock: 'accueil' };
 const navigationPrincipale = (id) => PARENTS[id] ? navigationPrincipale(PARENTS[id]) : id;
-const MOTS = { general: 'langue région date fuseau réinitialiser', accueil: 'icônes activités lecture Plex',
-  dock: 'taille survol masquer bibliothèque',
+const MOTS = { general: 'langue région date fuseau réinitialiser', accueil: 'icônes activités lecture Plex taille survol masquer bibliothèque widgets pastilles',
   accessibilite: 'contraste transparence étiquettes I/O taille texte police gras zoom animation mouvement réduire', informations: 'version conteneurs stockage',
-  credits: 'licence polices photos DejaVu', mentions: 'confidentialité conditions cookies', multitache: 'fenêtres plein écran double clic dock',
+  credits: 'licence polices photos DejaVu', mentions: 'confidentialité conditions cookies', multitache: 'fenêtres plein écran double clic',
   recherche: 'Spotlight suggestions recherches récentes',
   journal: 'connexions tentatives visites refus limitations sessions ip navigateur matériel localisation historique', notifications: 'Discord alerte supervision', activite: 'temps écran appareil lumières historique durée', apparence: 'clair sombre automatique programme horaires soleil verre flou icônes style teinte',
   echeances: 'renouvellement certificat jeton domaine accès', securite: 'compte mot de passe code connexion double authentification codes secours pages privées administrateur se déconnecter session coffre airvpn vpn',
@@ -217,14 +216,14 @@ export function creerFenetre(ctx) {
     accessibilite: 'Taille et graisse du texte, contraste, transparence, zoom et mouvement.',
     activite: 'Durées d’activité et derniers changements de vos appareils.',
     apparence: 'Clair, sombre ou automatique, verre et style des icônes.',
-    accueil: 'Icônes, widgets, Dock, pastilles et pages.',
+    accueil: 'Pages, nouvelles apps, widgets, pastilles et Dock.',
     multitache: 'Ouverture des apps et comportement des fenêtres.',
     recherche: 'Suggestions et sources de la recherche du portail.',
     securite: 'Mot de passe, double authentification, session et coffre.',
   };
   // Panneaux faits de listes groupées : les groupes se répartissent en colonnes quand la place le permet (voir le CSS).
   const EN_COLONNES = new Set(['general', 'accessibilite', 'apparence', 'accueil', 'multitache', 'recherche', 'securite',
-    'dock', 'motdepasse', 'coffre']);
+    'motdepasse', 'coffre']);
   // Pastilles d’origine d’un réglage : enregistré dans ce navigateur, ou imposé par le serveur (raison en infobulle).
   // Une seule source pour la raison : un texte masqué à l’écran, lu avec la pastille. Pas de title natif (ni clavier, ni toucher,
   // illisible aux bords) ; la raison visible est dans la note du groupe concerné.
@@ -631,6 +630,29 @@ export function creerFenetre(ctx) {
     }));
   }
 
+  function groupeDock(modele, r) {
+    const dock = r.dock;
+    const miniatures = modele.dock.map((id) => {
+      if (id === 'appstore') return el('img', { src: cheminIconeSysteme(id, document.body.classList.contains('sombre')), alt: '' });
+      const app = modele.apps[id];
+      return app ? el('img', { src: app.icone, alt: '' }) : el('i', { texte: '⚙' });
+    });
+    const apercu = apercuFond(r, 'ios-apercu-dock', el('span', { classe: 'ios-echantillon-dock' }, miniatures));
+    const tailles = [['petit', 'Petit'], ['moyen', 'Moyen'], ['grand', 'Grand']];
+    const index = tailles.findIndex(([id]) => id === dock.taille);
+    apercu.dataset.taille = dock.taille || 'moyen';
+    const controle = curseur('Taille du Dock', 0, 2, index < 0 ? 1 : index, [dessinDock(5, 4), dessinDock(3, 11)], (v) => {
+      apercu.dataset.taille = dock.taille = tailles[v][0];
+      modifier();
+    }, (v) => tailles[v][1]);
+    return groupe('Dock', [
+      el('div', { classe: 'ios-taille-dock' }, apercu, controle),
+      bascule('Agrandir au survol', dock, 'agrandir', { defaut: true }),
+      bascule('Masquer automatiquement', dock, 'masquer'),
+      bascule('Afficher la bibliothèque dans le Dock', dock, 'bibliotheque', { defaut: true }),
+      bascule('Afficher les apps récentes dans le Dock', dock, 'recentes'),
+    ], 'Déplacez les icônes du Dock en mode modification. Réglages reste à droite.');
+  }
   function reglagesIcones(r) {
     const styles = [['automatique', 'Auto'], ['clair', 'Clair'], ['sombre', 'Sombre'], ['transparent', 'Transparent'], ['teinte', 'Teinté']];
     const miniature = (style) => el('span', { classe: 'ios-icones-miniature', 'data-style-apercu': style },
@@ -646,8 +668,7 @@ export function creerFenetre(ctx) {
     const saturation = el('input', { type: 'range', min: 0, max: 100, value: r.icones.saturation });
     saturation.addEventListener('input', () => { r.icones.saturation = Number(saturation.value); modifier(); });
     return groupe('Icônes', [choix,
-      ...(r.icones.style === 'teinte' ? [champLigne('Couleur de teinte', couleur), champLigne('Saturation', saturation)] : []),
-      bascule('Grandes icônes sans noms', r.icones, 'grandes')]);
+      ...(r.icones.style === 'teinte' ? [champLigne('Couleur de teinte', couleur), champLigne('Saturation', saturation)] : [])]);
   }
   function lireInformations() {
     if (!informations) {
@@ -821,32 +842,33 @@ export function creerFenetre(ctx) {
     accueil() {
       const m = ctx.modele(), r = m.reglages;
       const accueil = r.accueil ??= {};
-      const choisir = (v) => { accueil.bibliothequeSeulement = v; modifier(); afficher(); racine.querySelector(`[data-destination="apps-${v}"]`)?.focus(); };
-      const destination = (titre, valeur) => {
-        const active = Boolean(accueil.bibliothequeSeulement) === valeur;
-        const coche = active ? svg('svg', { class: 'ios-coche', viewBox: '0 0 20 20', 'aria-hidden': 'true' },
-          svg('path', { d: 'M4 10l4 4 8-8' })) : null;
-        const bouton = ligne({ titre, controle: coche, destination: 'apps-' + valeur, onclick: () => choisir(valeur) });
-        bouton.setAttribute('aria-pressed', String(active));
-        return bouton;
-      };
+      const placement = segmente('Placement des nouvelles apps', [
+        [false, 'Sur l’écran d’accueil'], [true, 'Bibliothèque seulement'],
+      ], Boolean(accueil.bibliothequeSeulement), (v) => {
+        if (v === Boolean(accueil.bibliothequeSeulement)) return;
+        accueil.bibliothequeSeulement = v; modifier();
+      }, { classe: 'ios-segments ios-placement-accueil', classeBouton: 'ios-segment', radios: true });
+      const rythme = choixRythmeWidgets();
+      const appareil = pastilleAppareil();
+      appareil.id = 'ios-rythme-widgets-appareil';
+      rythme.setAttribute('aria-describedby', appareil.id);
       return [
-        avecPastille(groupe('Widgets', [el('label', { classe: 'ios-ligne' },
-          el('span', { texte: 'Rythme d’actualisation' }), choixRythmeWidgets())],
-        'Certaines sources se mettent à jour moins souvent. Ce réglage s’applique à ce navigateur.'), pastilleAppareil()),
-        groupe('Nouvelles apps téléchargées', [
-          destination('Sur l’écran d’accueil', false), destination('Bibliothèque d’apps seulement', true),
-        ], 'Les nouvelles apps apparaissent dans la bibliothèque. Choisissez si elles sont aussi placées sur la page d’accueil actuelle.'),
-        groupe('Dock', [bascule('Afficher la bibliothèque dans le Dock', r.dock, 'bibliotheque', { defaut: true }),
-          bascule('Afficher les apps récentes dans le Dock', r.dock, 'recentes'),
-          lienPage('Taille et comportement du Dock', 'dock', null, 'dock', 'gris')]),
-        groupe('Pastilles de notification', [bascule('Pastilles sur les icônes', r.icones, 'pastilles', { defaut: true }),
-          bascule('Pastilles dans la bibliothèque d’apps', r.icones, 'pastillesBibliotheque', { defaut: true })],
-        'Les pastilles indiquent si les appareils du réseau répondent.'),
-        groupe('Organisation des pages', [bascule('Afficher les noms des apps', r, 'etiquettes', { defaut: true }),
+        groupe('Pages', [
           lienPage('Pages', 'pages', String(m.pages.length), 'pages', 'orange'),
           ligne({ pict: 'grille', couleur: 'bleu', titre: 'Modifier l’écran d’accueil',
-            sousTitre: 'Déplacer, redimensionner, ajouter', chevron: true, onclick: ctx.modifierAccueil })]),
+            sousTitre: 'Déplacer, redimensionner, ajouter', chevron: true, onclick: ctx.modifierAccueil }),
+          bascule('Afficher les noms des apps', r, 'etiquettes', { defaut: true }),
+          bascule('Grandes icônes sans noms', r.icones, 'grandes'),
+        ]),
+        groupe('Nouvelles apps', [placement],
+          'Les nouvelles apps apparaissent dans la bibliothèque. Choisissez si elles sont aussi placées sur la page d’accueil actuelle.'),
+        groupe('Widgets et pastilles', [
+          el('label', { classe: 'ios-ligne' },
+            el('span', { classe: 'ios-titre' }, 'Rythme d’actualisation ', appareil), rythme),
+          bascule('Pastilles sur les icônes', r.icones, 'pastilles', { defaut: true }),
+          bascule('Pastilles dans la bibliothèque d’apps', r.icones, 'pastillesBibliotheque', { defaut: true }),
+        ], 'Le rythme s’applique à ce navigateur. Les pastilles indiquent si les appareils du réseau répondent.'),
+        groupeDock(m, r),
       ];
     },
     multitache() {
@@ -861,8 +883,7 @@ export function creerFenetre(ctx) {
         }
       });
       return [avecPastille(groupe('Ouverture des apps', [choix], 'Ce choix est mémorisé dans ce navigateur.'), pastilleAppareil()),
-        groupe('Fenêtres et Dock', [bascule('Double clic sur la barre de titre pour agrandir', m, 'doubleClic'),
-          bascule('Afficher et masquer automatiquement le Dock', r.dock, 'masquer')])];
+        groupe('Fenêtres', [bascule('Double clic sur la barre de titre pour agrandir', m, 'doubleClic')])];
     },
     recherche() {
       const r = ctx.modele().reglages.recherche ??= {};
@@ -1270,30 +1291,6 @@ export function creerFenetre(ctx) {
       return [champ, resultats, materiels, zone, statut];
     },
     pages() { return [el('div', { classe: 'ios-bloc libre' }, ctx.contenuPages(() => afficher()))]; },
-    dock() {
-      const r = ctx.modele().reglages; r.dock ??= { taille: 'moyen', agrandir: true, masquer: false, bibliotheque: true };
-      const d = r.dock;
-      const change = (cle, v) => { d[cle] = v; modifier(); };
-      const dessinerDock = () => el('span', { classe: 'ios-echantillon-dock' }, ...ctx.modele().dock.map((id) => {
-        if (id === 'appstore') return el('img', { src: cheminIconeSysteme(id, document.body.classList.contains('sombre')), alt: '' });
-        const app = ctx.modele().apps[id];
-        return app ? el('img', { src: app.icone, alt: '' }) : el('i', { texte: '⚙' });
-      }));
-      const apercu = apercuFond(r, 'ios-apercu-dock', dessinerDock());
-      const tailles = [['petit', 'Petit'], ['moyen', 'Moyen'], ['grand', 'Grand']];
-      const index = tailles.findIndex(([id]) => id === d.taille);
-      const maj = (v) => { apercu.dataset.taille = v; change('taille', v); };
-      apercu.dataset.taille = d.taille || 'moyen';
-      const controle = curseur('Taille du dock', 0, 2, Math.max(0, index), [dessinDock(5, 4), dessinDock(3, 11)], (v) => { maj(tailles[v][0]); }, (v) => tailles[v][1]);
-      return [
-        groupe('Taille du dock', [apercu, controle]),
-        groupe('Comportement', [
-          champLigne('Agrandir au survol', interrupteur(d.agrandir !== false, (v) => change('agrandir', v))),
-          champLigne('Masquer automatiquement', interrupteur(d.masquer === true, (v) => change('masquer', v))),
-          champLigne('Bouton Bibliothèque d’apps', interrupteur(d.bibliotheque !== false, (v) => change('bibliotheque', v))),
-        ], 'Déplacez les icônes du dock en mode modification. Réglages reste à droite.'),
-      ];
-    },
     echeances() { return [reglagesEcheances()]; },
     airvpn() { return sectionsPriveesVisibles() && moduleDisponible('airvpn') ? [accesDuService('airvpn')] : []; },
     // Compte et sécurité (retour du propriétaire, 0.2.34) : une page courte qui tient sur un écran ;
@@ -1608,7 +1605,8 @@ export function creerFenetre(ctx) {
     }
     informationsLegales = null;
     const titre = titreCourant();
-    const contenu = el('div', { classe: 'ios-detail-contenu' + (EN_COLONNES.has(courante) ? ' colonnes' : '') + (animerDetail ? ' pousse' : '') },
+    const contenu = el('div', { classe: 'ios-detail-contenu' + (EN_COLONNES.has(courante) ? ' colonnes' : '')
+      + (courante === 'accueil' ? ' ios-accueil' : '') + (animerDetail ? ' pousse' : '') },
       ...blocsDetail(courante));
     const sous = Boolean(PARENTS[courante] || courante === 'notifications' && notificationCourante || courante === 'apps' && appCourante || courante === 'conteneurs' && conteneurOuvert || courante === 'activite' && appareilActivite);
     const parent = notificationParente ? titreNotification(notificationParente, infosSupervision)
