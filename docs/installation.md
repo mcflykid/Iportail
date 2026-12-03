@@ -95,6 +95,7 @@ Les diagnostics techniques portent une date UTC et un niveau. Le journal de séc
 | `[volume]` | En cas de refus, vérifiez le montage, les droits du compte du conteneur et qu’aucune autre instance n’utilise le même volume en écriture. |
 | `[coffre]` | Si le coffre est indisponible, vérifiez la présence de la clé d’origine et l’intégrité du volume restauré. Conservez une copie avant toute opération de récupération. |
 | `coffre_import_applique`, `coffre_conflit`, `coffre_operation_refusee` | Consultez le résultat de la vérification ou de la restauration dans Coffre et transfert. |
+| `widget_lecture` | Identifiant du widget, durée de réponse et état de la collecte. Une lecture lente de plus d’une seconde ou un échec sont signalés. Avec `IPORTAIL_LOG_DETAIL=1`, les lectures rapides sont aussi visibles. Le même état est limité à une ligne par source et par minute. |
 | `widget_dns` | Vérifiez la résolution des noms depuis le conteneur et les réseaux Docker raccordés. |
 | `widget_reseau`, `widget_delai` | Vérifiez le port, la connectivité et le temps de réponse du service. |
 | `widget_tls_nom` | Vérifiez que le nom utilisé pour la connexion figure dans le certificat. |

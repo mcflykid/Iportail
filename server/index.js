@@ -1,4 +1,4 @@
-import { creerJournalDemarrage, journalStandard } from './journal-technique.js';
+import { creerJournalDemarrage, creerJournalWidgets, journalStandard } from './journal-technique.js';
 import { cheminsDonnees, dossierDonneesConfigure, verifierRangementDemarrage } from './chemins-donnees.js';
 import { CADENCES } from '../web/public/cadences-sources.js';
 // Iportail : Node porte les deux écoutes et supervise les modules locaux.
@@ -11,7 +11,7 @@ import { detailConnexion, reductionsAlertesSecurite } from './prive/alertes-secu
 import { texteDetailConnexion, texteReductions } from './supervision/centre-notifications.js';
 import { creerVerrouProgressif, PALIERS_ADRESSE, PALIERS_COMPTE } from './prive/verrouillage.js';
 import { createServer } from 'node:http';
-import { avecReleves } from './releve.js';
+import { avecReleves, entetesReleve } from './releve.js';
 import { createRequire } from 'node:module';
 import { NOM_ICONE_BOUTIQUE } from './catalogue/validation.js';
 import { fileURLToPath } from 'node:url';
@@ -107,6 +107,7 @@ export function creerApplication(opts = {}) {
     creerCoffre, creerAcces, creerEnvironnementPrive, ACCES, avecAppsServices,
   } = role === 'public' ? {} : charger('./prive/demarrage.js');
   const journal = opts.journal || journalStandard;
+  const tracerWidget = creerJournalWidgets({ detail: env.IPORTAIL_LOG_DETAIL === '1', journal });
   const chemins = cheminsDonnees(dossierDonnees);
   if (role !== 'public') mkdirSync(dossierDonnees, { recursive: true, mode: 0o700 });
 
@@ -775,9 +776,21 @@ export function creerApplication(opts = {}) {
     return null;
   }
 
+  async function lireWidgetJournalise(source, lire) {
+    const debut = performance.now();
+    try {
+      const valeur = await lire();
+      tracerWidget(source, performance.now() - debut, { demo: valeur?.demo, releve: entetesReleve() });
+      return valeur;
+    } catch (erreur) {
+      tracerWidget(source, performance.now() - debut, { erreur, releve: entetesReleve() });
+      throw erreur;
+    }
+  }
+
   function signalerPreparationWidget(res, erreur, delai = '5') {
     if (!erreur?.preparation) return false;
-    repondreJson(res, 503, { erreur: 'Collecte en cours' },
+    repondreJson(res, 503, { erreur: 'Indisponible' },
       { 'Cache-Control': 'no-store', 'Retry-After': delai, 'X-Source-Preparation': '1' });
     return true;
   }
@@ -788,12 +801,11 @@ export function creerApplication(opts = {}) {
     const moisOk = nom === 'classement' && /^(?:[1-9]|1[0-2])$/.test(arg || '');
     const ok = nom === 'disques' ? DISQUES.has(arg) : WIDGETS_SOURCES.has(nom) && (arg === undefined || moisOk);
     if (!ok) return repondreErreur(res, 404);
-    try { return repondreJson(res, 200, await lecteur.lire(nom, arg), { 'Cache-Control': cache }); }
+    try { return repondreJson(res, 200, await lireWidgetJournalise(nom, () => lecteur.lire(nom, arg)), { 'Cache-Control': cache }); }
     catch (e) {
       if (e.statut === 404) return repondreErreur(res, 404);
       // Premier chargement encore en cours (#529) : le navigateur revient dans 15 s au lieu d'attendre son long cycle.
       if (signalerPreparationWidget(res, e, '15')) return;
-      signalerPanneWidget('[sources] ' + nom + ' : indisponible');
       return repondreErreur(res, 503);
     }
   }
@@ -1384,7 +1396,7 @@ export function creerApplication(opts = {}) {
     if ((carteServeur || carteEnedis) && req.method === 'GET') {
       try {
         const [donnees, complements] = await Promise.all([
-          privees.lire(carteServeur ? 'serveur' : 'enedis', carteServeur),
+          lireWidgetJournalise(carteServeur ?? 'enedis', () => privees.lire(carteServeur ? 'serveur' : 'enedis', carteServeur)),
           carteServeur === 'freebox' ? privees.lireFreeboxNative?.('resume') : null,
         ]);
         return repondreJson(res, 200, complements ? { ...donnees, complements } : donnees, { 'Cache-Control': 'no-store' });
@@ -1632,8 +1644,10 @@ export function creerApplication(opts = {}) {
       }
       try {
         const demonstration = essaiLocal(req) && (!ouvert || sansAuth);
-        const donnees = riche ? await (boutique ? boutique.lireServiceRiche(riche, format) : privees.lireServiceRiche(riche, { format }))
-          : await lireMachines({ historique: format === 'complet', demonstration });
+        const source = riche ? (SERVICES_PRIVES.includes(riche) ? riche : 'service-riche') : 'machines';
+        const donnees = await lireWidgetJournalise(source, () => riche
+          ? (boutique ? boutique.lireServiceRiche(riche, format) : privees.lireServiceRiche(riche, { format }))
+          : lireMachines({ historique: format === 'complet', demonstration }));
         if (donnees.demo && !demonstration) return repondreErreur(res, 503);
         return repondreJson(res, 200, donnees, { 'Cache-Control': 'no-store' });
       } catch (erreur) {
@@ -1669,12 +1683,14 @@ export function creerApplication(opts = {}) {
       const nom = mp[1] === 'conteneurs' ? 'conteneurs' : 'service', arg = mp[2];
       if (nom === 'service' && !SERVICES_PRIVES.includes(arg)) return repondreErreur(res, 404);
       try {
-        const d = nom === 'service' ? await boutique?.lire(arg, { legacy: true }) : null;
-        return repondreJson(res, 200, d ?? await privees.lire(nom, arg), { 'Cache-Control': 'no-store' });
+        const donnees = await lireWidgetJournalise(arg ?? nom, async () => {
+          const boutiqueConfiguree = nom === 'service' ? await boutique?.lire(arg, { legacy: true }) : null;
+          return boutiqueConfiguree ?? privees.lire(nom, arg);
+        });
+        return repondreJson(res, 200, donnees, { 'Cache-Control': 'no-store' });
       }
       catch (e) {
         if (signalerPreparationWidget(res, e)) return;
-        signalerPanneWidget('[AVERTISSEMENT] [widgets] widget_indisponible · ' + (arg ?? nom));
         return repondreErreur(res, 503, e instanceof ErreurSessionXbox ? e.message : '');
       }
     }

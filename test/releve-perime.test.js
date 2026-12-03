@@ -83,7 +83,7 @@ test('les widgets privés signalent les collectes en cours sans compter la répo
   const nomInterne = 'secret-fictif-service-de-test';
   const journaux = [];
   const preparer = async () => { throw Object.assign(new Error(nomInterne), { preparation: true, statut: 503 }); };
-  const app = creerApplication({ role: 'prive', dossierDonnees: dossier, env: { SUPERVISION_ACTIVE: '0' },
+  const app = creerApplication({ role: 'prive', dossierDonnees: dossier, env: { SUPERVISION_ACTIVE: '0', IPORTAIL_LOG_DETAIL: '1' },
     sourcesPrivees: { lire: preparer }, journal: (ligne) => journaux.push(ligne) });
   t.after(async () => {
     await new Promise((ok) => { app.admin.close(ok); app.admin.closeAllConnections(); });
@@ -101,6 +101,7 @@ test('les widgets privés signalent les collectes en cours sans compter la répo
     assert.equal(r.headers.get('cache-control'), 'no-store');
     assert.doesNotMatch(await r.text(), new RegExp(nomInterne));
   }
+  assert.ok(journaux.some(ligne => /widget_lecture · tautulli · \d+ ms · collecte-en-cours/.test(ligne)));
   assert.ok(journaux.every(ligne => !ligne.includes(nomInterne)));
 });
 

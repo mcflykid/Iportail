@@ -57,3 +57,26 @@ export function diagnosticPanneWidget(erreur) {
   if ([401, 403].includes(erreur?.statutHttp)) return 'widget_acces_refuse · Vérifiez l’accès de l’intégration.';
   return 'widget_indisponible · Vérifiez la configuration et l’état du service.';
 }
+
+// Les sources passées ici sont les identifiants validés du routeur, jamais les noms des appareils.
+export function creerJournalWidgets({ detail, journal, horloge = Date.now }) {
+  const dernier = new Map();
+  return (source, duree, { erreur, releve = {}, demo = false } = {}) => {
+    const preparation = erreur?.preparation === true;
+    const avertissement = duree >= 1_000 || Boolean(erreur && !preparation);
+    if (!detail && !avertissement) return;
+    const age = releve['X-Releve-Age'];
+    const etat = preparation ? 'collecte-en-cours' : erreur || releve['X-Releve-Echec'] ? 'échec'
+      : demo ? 'démonstration' : releve['X-Releve-Actualisation'] ? 'cache-en-actualisation'
+        : age === undefined ? 'sans-relevé' : Number(age) > Number(releve['X-Releve-Cycle']) * 2 ? 'cache-périmé' : 'cache-frais';
+    const cle = source + ':' + etat;
+    const maintenant = horloge();
+    if (maintenant - (dernier.get(cle) ?? -Infinity) < 60_000) return;
+    dernier.set(cle, maintenant);
+    const niveau = avertissement ? 'AVERTISSEMENT' : 'DETAIL';
+    const diagnostic = erreur && !preparation ? ' · ' + diagnosticPanneWidget(erreur) : '';
+    try {
+      journal(`[${niveau}] [widgets] widget_lecture · ${source} · ${Math.round(duree)} ms · ${etat}${age === undefined ? '' : ' · âge ' + age + ' s'}${diagnostic}`);
+    } catch { /* La sortie du journal ne peut pas faire échouer une lecture. */ }
+  };
+}
