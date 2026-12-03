@@ -1,6 +1,8 @@
 import { FORMATS_WIDGETS } from '/app/formats-widgets.js';
 import { definirModules, redirigerElectriciteHistorique, redirigerReseauHistorique } from '/app/modules-apps.js';
 import { FONDS_LIVRES, FOND_ARDOISE, FOND_PRIVE, estFondPrive, fondLivre } from '/app/fonds-livres.js';
+import { construireAvecSourcesReelles } from '/app/rafraichissement.js';
+import { lireCsrf } from '/app/connexion.js';
 import { fabriquerWidget } from '/app/widgets.js';
 import { FUSEAU_DEFAUT, NOMS_SERVEURS, VARIANTES_WIDGETS, VILLES_DEFAUT, varianteWidget, villeDuFuseau } from '/app/widgets-variantes.js';
 import { widgetReservePrive } from '/app/widgets-visibilite.js';
@@ -1743,12 +1745,13 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
         // « Variante 1, 2, 3… » au-dessus de l'aperçu (demande du propriétaire, 25 novembre 2026) : le numéro suit l'ordre des widgets
         // de l'app dans la galerie, le même pour toutes ses tailles. Seulement dans la galerie, jamais sur un widget posé.
         const variante = liste.length > 1 ? el('span', { classe: 'galerie-variante', texte: 'Variante ' + (i + 1) }) : null;
+        const indisponible = el('p', { classe: 'galerie-etat-source', role: 'status', hidden: true, texte: 'Indisponible' });
         const slide = el('div', { classe: 'galerie-slide', role: 'group', 'aria-roledescription': 'aperçu',
           'aria-label': `${variante ? 'Variante ' + (i + 1) + ' · ' : ''}${e.nom} · ${libelleTaille(...vues[k].t)} · ${k + 1} sur ${vues.length}`, 'aria-hidden': String(k !== index) },
-        variante, el('div', { classe: 'galerie-scene' }, apercu), el('b', { classe: 'galerie-nom', texte: e.nom }),
+        variante, el('div', { classe: 'galerie-scene' }, apercu, indisponible), el('b', { classe: 'galerie-nom', texte: e.nom }),
         el('p', { classe: 'galerie-description', texte: e.config?.appareil === 'enedis' ? 'Votre consommation électrique (compteur Linky) : hier, le mois, en kWh et en euros.' : descriptionWidget(e.type) }));
         piste.append(slide);
-        return { slide, apercu };
+        return { slide, apercu, indisponible };
       });
       const zoneTailles = el('div', { classe: 'galerie-tailles' }), points = el('div', { classe: 'galerie-points', 'aria-hidden': 'true' }), legende = el('p', { classe: 'muet', role: 'status' });
       let apercuActif;
@@ -1767,7 +1770,22 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
         cadre.style.setProperty('--hauteur-apercu', (84 * h - 12) + 'px');
         const grande = matchMedia('(min-width: 761px)').matches;   // grande feuille : aperçus plus grands
         cadre.style.setProperty('--zoom-apercu', String(grande ? (h >= 6 ? 0.72 : h >= 4 ? 0.9 : w === 2 ? 1.15 : 0.95) : w === 2 ? 0.9 : h >= 4 ? 0.60 : 0.66));
-        const contenu = apercuActif.minuteurs.construire(() => fabriquerWidget({ type: e.type, label: e.nom, config: e.config }, { w, h, apercu: true, rafraichir: false }));
+        const actif = apercuActif, { indisponible } = slides[k];
+        const sources = new Map();
+        const signaler = (chemin, disponible) => {
+          if (apercuActif !== actif) return;
+          sources.set(chemin, disponible);
+          const sansSource = ![...sources.values()].some(Boolean);
+          cadre.classList.toggle('galerie-source-absente', sansSource);
+          indisponible.hidden = !sansSource;
+        };
+        cadre.classList.remove('galerie-source-absente');
+        indisponible.hidden = true;
+        const csrf = lireCsrf();
+        const format = { w, h, pagePrivee: pageEstPrivee(pageReelle()) || widgetExigePrive(e),
+          sourcesPrivees: Boolean(csrf) && csrf !== 'essai' };
+        const contenu = actif.minuteurs.construire(() => construireAvecSourcesReelles(
+          () => fabriquerWidget({ type: e.type, label: e.nom, config: e.config }, format), signaler));
         cadre.replaceChildren(...(contenu ? [contenu] : []));
       }
       const aller = (k) => piste.scrollTo({ left: k * piste.clientWidth, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });

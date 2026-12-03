@@ -11,12 +11,6 @@ function duree(minutes) {
   return Math.floor(minutes / 60) + ' h ' + String(minutes % 60).padStart(2, '0');
 }
 
-const DEMO = {
-  playstation: [['Statut', 'Hors ligne'], ['Niveau', 42], ['Progression', 68], ['Platine', 1], ['Or', 12], ['Argent', 26], ['Bronze', 48], ['Total', 87]],
-  xbox: [['Statut', 'Hors ligne'], ['Gamerscore', 1200], ['Amis', 3], ['Abonnés', 1], ['Abonnem.', 0]],
-  appletv: [['État', 'Lecture'], ['Lecture', 'Vidéo de démonstration'], ['App', 'Films']],
-};
-
 function logoConsole(appareil) {
   if (appareil === 'playstation') return svg('svg', { class: 'console-logo', viewBox: '0 0 52 24', 'aria-hidden': 'true' },
     svg('g', { fill: 'none', stroke: 'currentColor', 'stroke-width': 1.7, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' },
@@ -173,7 +167,8 @@ export function carteAppareilMultimedia(nom, appareil, format, logo, chemin) {
     pastille.title = statut || 'État indisponible';
     badge.hidden = !donnees.demo;
     if (consoleJeu) {
-      corps.replaceChildren(...contenuConsole(appareil, petit, grand, donnees, valeurs, texte, format.h));
+      const contenu = contenuConsole(appareil, petit, grand, donnees, valeurs, texte, format.h);
+      corps.replaceChildren(...(contenu.length ? contenu : [el('p', { classe: 'equipement-message', texte: 'Indisponible' })]));
       return;
     }
     if (petit) {
@@ -202,23 +197,17 @@ export function carteAppareilMultimedia(nom, appareil, format, logo, chemin) {
     ];
     corps.replaceChildren(...contenu.filter(Boolean));
   }
-  if (format.apercu) {
-    afficher({ demo: true, pseudo: appareil === 'appletv' ? null : 'Joueur de démo',
-      ...(consoleJeu ? { jeuxRecents: [{ titre: 'Circuit nocturne', ...(appareil === 'playstation' ? { minutes: 66, progression: 42 } : { score: 300 }) }] } : {}),
-      valeurs: DEMO[appareil].map(([libelle, valeur]) => ({ libelle, valeur })) });
-  } else {
-    const maj = async (lire) => {
-      try { afficher(await lire()); }
-      catch {
-        // Convention commune « pas de données » : message centré occupant la carte (voir style.css).
-        afficher({ valeurs: [] });
-        corps.classList.add('appareil-corps-vide');
-        corps.replaceChildren(el('p', { classe: 'equipement-message', texte: 'Indisponible' }));
-        return;
-      }
-      corps.classList.remove('appareil-corps-vide');
-    };
-    surveillerSource(noeud, chemin, maj);
-  }
+  const maj = async (lire) => {
+    try { afficher(await lire()); }
+    catch {
+      // Convention commune « pas de données » : message centré occupant la carte (voir style.css).
+      afficher({ valeurs: [] });
+      corps.classList.add('appareil-corps-vide');
+      corps.replaceChildren(el('p', { classe: 'equipement-message', texte: 'Indisponible' }));
+      return;
+    }
+    corps.classList.remove('appareil-corps-vide');
+  };
+  surveillerSource(noeud, chemin, maj);
   return noeud;
 }

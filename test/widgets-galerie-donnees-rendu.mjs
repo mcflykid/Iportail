@@ -55,6 +55,13 @@ try {
     return route.fulfill({ json: { elements } });
   });
 
+  await page.route('**/admin/api/prive/service/xbox', route => {
+    hits.push('xbox');
+    return route.fulfill({ json: { demo: false, pseudo: 'Profil de la source', valeurs: [{ libelle: 'Gamerscore', valeur: 731 }] } });
+  });
+  await page.route('**/admin/api/prive/service/playstation', route => route.fulfill({ json: {
+    demo: true, pseudo: 'Profil inventé par la source', valeurs: [{ libelle: 'Statut', valeur: 'En ligne' }],
+  } }));
   await page.goto(origine);
   await page.evaluate(async motDePasse => {
     await fetch('/admin/api/connexion', { method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -95,6 +102,18 @@ try {
 
   const lignes = panneau.locator('.galerie-ligne');
   const noms = await lignes.allTextContents();
+  await panneau.getByRole('button', { name: /^Xbox :/ }).click();
+  await actif.getByText('Profil de la source', { exact: true }).waitFor();
+  assert.ok(hits.includes('xbox'), 'le profil Xbox provient de la route du compte');
+  for (const taille of ['Moyen', 'Grand', 'Énorme']) {
+    await choisirTaille(taille, '731', true);
+    assert.doesNotMatch(await actif.innerText(), /démo|circuit nocturne/i);
+  }
+  await panneau.getByRole('button', { name: /^PlayStation :/ }).click();
+  const slideConsole = panneau.locator('.galerie-slide[aria-hidden="false"]');
+  await slideConsole.locator('[role=status]').filter({ hasText: /^Indisponible$/ }).waitFor();
+  assert.doesNotMatch(await slideConsole.innerText(), /inventé|joueur de démo|circuit nocturne/i,
+    'la galerie écarte aussi une démonstration renvoyée par une API');
   const autreGroupe = noms.findIndex(nom => !nom.includes('Conteneurs'));
   assert.notEqual(autreGroupe, -1, 'un autre groupe permet de vérifier le nettoyage');
   await lignes.nth(autreGroupe).click();
