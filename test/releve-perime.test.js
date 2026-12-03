@@ -77,6 +77,33 @@ test('la route d’un widget transmet l’état du relevé au navigateur', async
   assert.equal((await r.json()).etat, 'ok', 'le serveur ne modifie pas la donnée ; le navigateur la qualifie');
 });
 
+test('les widgets privés signalent les collectes en cours sans compter la réponse comme une panne', async (t) => {
+  const { creerApplication } = await import('../server/index.js');
+  const dossier = await mkdtemp(join(tmpdir(), 'iportail-widget-preparation-'));
+  const nomInterne = 'secret-fictif-service-de-test';
+  const journaux = [];
+  const preparer = async () => { throw Object.assign(new Error(nomInterne), { preparation: true, statut: 503 }); };
+  const app = creerApplication({ role: 'prive', dossierDonnees: dossier, env: { SUPERVISION_ACTIVE: '0' },
+    sourcesPrivees: { lire: preparer }, journal: (ligne) => journaux.push(ligne) });
+  t.after(async () => {
+    await new Promise((ok) => { app.admin.close(ok); app.admin.closeAllConnections(); });
+    await app.arreterModules();
+    await rm(dossier, { recursive: true, force: true });
+  });
+  await new Promise((ok) => app.admin.listen(0, '127.0.0.1', ok));
+  const origine = `http://127.0.0.1:${app.admin.address().port}`;
+  const headers = { cookie: app.auth.nomCookie + '=' + app.auth.creerSession().jeton };
+  for (const chemin of ['service/tautulli', 'service/qbittorrent', 'serveur/synology/baies', 'conteneurs']) {
+    const r = await fetch(origine + '/admin/api/prive/' + chemin, { headers });
+    assert.equal(r.status, 503);
+    assert.equal(r.headers.get('x-source-preparation'), '1', chemin);
+    assert.equal(r.headers.get('retry-after'), '5');
+    assert.equal(r.headers.get('cache-control'), 'no-store');
+    assert.doesNotMatch(await r.text(), new RegExp(nomInterne));
+  }
+  assert.ok(journaux.every(ligne => !ligne.includes(nomInterne)));
+});
+
 test('frais jusqu’à 2 cycles, « relevé de il y a X » au-delà, inconnu au-delà de 3, échec tout de suite', () => {
   const info = (age, echec = false) => ({ age, cycle: 30_000, echec, recu: 0 });
   assert.equal(etatReleve(null), 'frais');

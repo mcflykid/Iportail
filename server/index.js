@@ -775,6 +775,13 @@ export function creerApplication(opts = {}) {
     return null;
   }
 
+  function signalerPreparationWidget(res, erreur, delai = '5') {
+    if (!erreur?.preparation) return false;
+    repondreJson(res, 503, { erreur: 'Collecte en cours' },
+      { 'Cache-Control': 'no-store', 'Retry-After': delai, 'X-Source-Preparation': '1' });
+    return true;
+  }
+
   async function servirSourceWidget(res, route, lecteur, cache) {
     const [, nom, arg] = route;
     // La source du classement valide la borne régionale avec le même instant que la collecte.
@@ -785,10 +792,7 @@ export function creerApplication(opts = {}) {
     catch (e) {
       if (e.statut === 404) return repondreErreur(res, 404);
       // Premier chargement encore en cours (#529) : le navigateur revient dans 15 s au lieu d'attendre son long cycle.
-      if (e.preparation) {
-        return repondreJson(res, 503, { erreur: 'Indisponible' },
-          { 'Cache-Control': 'no-store', 'Retry-After': '15', 'X-Source-Preparation': '1' });
-      }
+      if (signalerPreparationWidget(res, e, '15')) return;
       signalerPanneWidget('[sources] ' + nom + ' : indisponible');
       return repondreErreur(res, 503);
     }
@@ -1385,6 +1389,7 @@ export function creerApplication(opts = {}) {
         ]);
         return repondreJson(res, 200, complements ? { ...donnees, complements } : donnees, { 'Cache-Control': 'no-store' });
       } catch (e) {
+        if (signalerPreparationWidget(res, e)) return;
         // Électricité : la raison (clés refusées ou consentement Enedis) sert au bouton « Tester la connexion » (26/11/2026).
         if (carteEnedis && ['connexion', 'consentement'].includes(e?.raison)) return repondreJson(res, 503, { erreur: e.raison });
         return repondreErreur(res, 503);
@@ -1632,6 +1637,7 @@ export function creerApplication(opts = {}) {
         if (donnees.demo && !demonstration) return repondreErreur(res, 503);
         return repondreJson(res, 200, donnees, { 'Cache-Control': 'no-store' });
       } catch (erreur) {
+        if (signalerPreparationWidget(res, erreur)) return;
         return repondreErreur(res, erreur?.statut === 404 ? 404 : 503);
       }
     }
@@ -1667,7 +1673,8 @@ export function creerApplication(opts = {}) {
         return repondreJson(res, 200, d ?? await privees.lire(nom, arg), { 'Cache-Control': 'no-store' });
       }
       catch (e) {
-        journal('[prive] ' + nom + ' : ' + (e.message || 'échec'));
+        if (signalerPreparationWidget(res, e)) return;
+        signalerPanneWidget('[AVERTISSEMENT] [widgets] widget_indisponible · ' + (arg ?? nom));
         return repondreErreur(res, 503, e instanceof ErreurSessionXbox ? e.message : '');
       }
     }
