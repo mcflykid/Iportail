@@ -38,6 +38,7 @@ test('la cible sans go2rtc précède les compilations et la cible intégrale res
   assert.match(complet, /^COPY --from=compilation-go2rtc \/licences-go2rtc\//m);
   assert.match(complet, /^RUN sh \.\/outils\/installer-apk-image\.sh camera$/m);
   assert.match(complet, /^COPY licences\/ffmpeg\/ \/usr\/share\/licenses\/ffmpeg\/$/m);
+  assert.match(complet, /USER 0\nRUN sh \.\/outils\/installer-apk-image\.sh camera[\s\S]*?USER 1000:1000/);
 });
 
 test('la construction vérifie les empreintes des roues Python de chaque module', async () => {
