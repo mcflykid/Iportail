@@ -98,6 +98,14 @@ Pour retirer une instance sans effacer ses données, utilisez `down` sans option
 
 ## Distribution et vérifications à la demande
 
+Pour préparer la qualification sur des hôtes natifs amd64 et arm64, renseignez le tag stable et le SHA complet du candidat dans les variables `TAG_STABLE` et `SHA_GIT`, puis générez le plan.
+
+~~~sh
+sh outils/iportail-compose.sh plan "$TAG_STABLE" "$SHA_GIT"
+~~~
+
+La sortie JSON Lines décrit huit cas, un par ligne. Elle indique les références Git résolues, les tags d’images locales prévus par le lanceur et les couples langue et fuseau à appliquer sur l’hôte et dans le navigateur. La commande utilise uniquement les références Git locales et marque chaque résultat `inconnu`. À chaque démarrage observé, relevez l’identifiant d’image affiché par `diagnostic` et consignez le résultat de la recette.
+
 Les deux parcours construisent localement depuis des sources accessibles avec un compte autorisé. Le canal développement est prévu pour les installations qui suivent une révision précise, avec un retour préparé avant chaque changement de version. Les commandes de ce guide utilisent des réglages neufs.
 
 Une distribution future sous forme d’images préconstruites demanderait un registre privé autorisé et un digest d’image vérifié. Elle reste distincte de ces commandes et de toute décision de visibilité. Les vérifications se lancent à la demande avec les outils du dépôt. Aucune construction planifiée ou publication automatique n’est nécessaire à ce parcours.

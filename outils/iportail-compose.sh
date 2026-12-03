@@ -3,7 +3,8 @@ set -eu
 
 usage() {
   printf '%s\n' 'Usage : sh outils/iportail-compose.sh stable vX.Y.Z [config|build|up|diagnostic|down]' \
-    '        sh outils/iportail-compose.sh developpement <référence Git> [config|build|up|diagnostic|down]'
+    '        sh outils/iportail-compose.sh developpement <référence Git> [config|build|up|diagnostic|down]' \
+    '        sh outils/iportail-compose.sh plan vX.Y.Z <SHA Git complet>'
 }
 
 refuser() {
@@ -13,42 +14,70 @@ refuser() {
 
 if [ "${1:-}" = '--help' ] || [ "${1:-}" = '-h' ]; then usage; exit 0; fi
 if [ "$#" -lt 2 ] || [ "$#" -gt 3 ]; then usage >&2; exit 1; fi
-IPORTAIL_CANAL=$1
-reference=$2
-action=${3:-up}
-case "$action" in config|build|up|diagnostic|down) ;; *) usage >&2; exit 1;; esac
-case "$IPORTAIL_CANAL" in
-  stable)
-    printf '%s\n' "$reference" | grep -Eq '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' ||
-      refuser 'Choisissez un tag stable vX.Y.Z du dépôt privé.'
-    ref_git=refs/tags/$reference
-    port_defaut=8081
-    IPORTAIL_HOTE_ADMIN=127.0.0.1
-    ;;
-  developpement)
-    case "$reference" in ''|-*) refuser 'Indiquez une référence Git explicite, de préférence un SHA.';; esac
-    ref_git=$reference
-    port_defaut=8082
-    IPORTAIL_HOTE_ADMIN=localhost
-    ;;
-  *) usage >&2; exit 1;;
-esac
+resoudre_canal() {
+  IPORTAIL_CANAL=$1
+  reference=$2
+  case "$IPORTAIL_CANAL" in
+    stable)
+      printf '%s\n' "$reference" | grep -Eq '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' ||
+        refuser 'Choisissez un tag stable vX.Y.Z du dépôt privé.'
+      ref_git=refs/tags/$reference
+      port_defaut=8081
+      IPORTAIL_HOTE_ADMIN=127.0.0.1
+      ;;
+    developpement)
+      case "$reference" in ''|-*) refuser 'Indiquez une référence Git explicite, de préférence un SHA.';; esac
+      ref_git=$reference
+      port_defaut=8082
+      IPORTAIL_HOTE_ADMIN=localhost
+      ;;
+    *) usage >&2; exit 1;;
+  esac
+
+  IPORTAIL_REVISION=$(git rev-parse --verify --end-of-options "$ref_git^{commit}" 2>/dev/null) ||
+    refuser 'Référence Git introuvable. Récupérez-la depuis le dépôt privé autorisé.'
+  paquet=$(git show "$IPORTAIL_REVISION:package.json") || refuser 'La référence ne contient pas package.json.'
+  IPORTAIL_VERSION=$(printf '%s\n' "$paquet" | sed -nE 's/^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"([0-9A-Za-z.+-]+)"[[:space:]]*,?[[:space:]]*$/\1/p')
+  printf '%s\n' "$IPORTAIL_VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([+-][A-Za-z0-9.+-]+)?$' ||
+    refuser 'Version applicative non reconnue dans package.json.'
+  if [ "$IPORTAIL_CANAL" = stable ]; then
+    [ "$reference" = "v$IPORTAIL_VERSION" ] || refuser 'Le tag et la version de package.json diffèrent.'
+    git merge-base --is-ancestor "$IPORTAIL_REVISION" refs/remotes/origin/main 2>/dev/null ||
+      refuser 'Ce tag stable doit être issu de origin/main. Actualisez la référence distante.'
+    IPORTAIL_IMAGE=iportail:stable-$reference-$IPORTAIL_REVISION
+  else
+    IPORTAIL_IMAGE=iportail:developpement-$IPORTAIL_REVISION
+  fi
+}
+
+ligne_plan() {
+  printf '{"canal":"%s","reference":"%s","sha":"%s","image":"%s","architecture":"%s","locale":"%s","fuseau":"%s","resultat":"inconnu"}\n' \
+    "$IPORTAIL_CANAL" "$reference" "$IPORTAIL_REVISION" "$IPORTAIL_IMAGE" "$1" "$2" "$3"
+}
+
+plan_canal() (
+  resoudre_canal "$@"
+  if [ "$IPORTAIL_CANAL" = developpement ] && [ "$reference" != "$IPORTAIL_REVISION" ]; then
+    refuser 'Le plan exige le SHA complet du canal développement.'
+  fi
+  for architecture in amd64 arm64; do
+    ligne_plan "$architecture" fr-FR Europe/Paris
+    ligne_plan "$architecture" en-US America/New_York
+  done
+)
 
 cd -P "$(dirname "$0")/.."
-IPORTAIL_REVISION=$(git rev-parse --verify --end-of-options "$ref_git^{commit}" 2>/dev/null) ||
-  refuser 'Référence Git introuvable. Récupérez-la depuis le dépôt privé autorisé.'
-paquet=$(git show "$IPORTAIL_REVISION:package.json") || refuser 'La référence ne contient pas package.json.'
-IPORTAIL_VERSION=$(printf '%s\n' "$paquet" | sed -nE 's/^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"([0-9A-Za-z.+-]+)"[[:space:]]*,?[[:space:]]*$/\1/p')
-printf '%s\n' "$IPORTAIL_VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([+-][A-Za-z0-9.+-]+)?$' ||
-  refuser 'Version applicative non reconnue dans package.json.'
-if [ "$IPORTAIL_CANAL" = stable ]; then
-  [ "$reference" = "v$IPORTAIL_VERSION" ] || refuser 'Le tag et la version de package.json diffèrent.'
-  git merge-base --is-ancestor "$IPORTAIL_REVISION" refs/remotes/origin/main 2>/dev/null ||
-    refuser 'Ce tag stable doit être issu de origin/main. Actualisez la référence distante.'
-  IPORTAIL_IMAGE=iportail:stable-$reference-$IPORTAIL_REVISION
-else
-  IPORTAIL_IMAGE=iportail:developpement-$IPORTAIL_REVISION
+if [ "$1" = plan ]; then
+  [ "$#" -eq 3 ] || { usage >&2; exit 1; }
+  plan_stable=$(plan_canal stable "$2")
+  plan_developpement=$(plan_canal developpement "$3")
+  printf '%s\n' "$plan_stable" "$plan_developpement"
+  exit 0
 fi
+
+action=${3:-up}
+case "$action" in config|build|up|diagnostic|down) ;; *) usage >&2; exit 1;; esac
+resoudre_canal "$1" "$2"
 
 PORTAIL_PORT_ADMIN=${PORTAIL_PORT_ADMIN:-$port_defaut}
 case "$PORTAIL_PORT_ADMIN" in 0*|*[!0-9]*) refuser 'PORTAIL_PORT_ADMIN doit être un port entre 1 et 65535.';; esac

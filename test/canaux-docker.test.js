@@ -111,6 +111,31 @@ test('un tag local portant des labels différents bloque le démarrage', async t
   assert.doesNotMatch(await f.appels(), /-p iportail-stable (up|build)/);
 });
 
+test('le plan croise les canaux, architectures natives et locales sans appeler Docker', async t => {
+  const f = await depot(t);
+  f.git('commit', '--allow-empty', '-qm', 'Fixture de développement');
+  const candidat = f.git('rev-parse', 'HEAD');
+  const resultat = f.lancer('plan', 'v0.2.36', candidat);
+  assert.equal(resultat.status, 0, resultat.stderr);
+  const lignes = resultat.stdout.trim().split('\n').map(ligne => JSON.parse(ligne));
+  const canaux = [
+    { canal: 'stable', reference: 'v0.2.36', sha: f.revision, image: 'iportail:stable-v0.2.36-' + f.revision },
+    { canal: 'developpement', reference: candidat, sha: candidat, image: 'iportail:developpement-' + candidat },
+  ];
+  assert.deepEqual(lignes, canaux.flatMap(canal =>
+    ['amd64', 'arm64'].flatMap(architecture => [
+      { ...canal, architecture, locale: 'fr-FR', fuseau: 'Europe/Paris', resultat: 'inconnu' },
+      { ...canal, architecture, locale: 'en-US', fuseau: 'America/New_York', resultat: 'inconnu' },
+    ]),
+  ));
+  assert.equal(f.lancer('plan', 'v0.2.36', candidat).stdout, resultat.stdout);
+  assert.notEqual(f.lancer('plan', 'v0.2.36', 'HEAD').status, 0);
+  const invalide = f.lancer('plan', 'v0.2.36', 'inexistant');
+  assert.notEqual(invalide.status, 0);
+  assert.equal(invalide.stdout, '');
+  await assert.rejects(f.appels(), { code: 'ENOENT' });
+});
+
 test('le contexte du dépôt garde les sept familles privées avec des motifs classiques explicites', async () => {
   const ignore = await readFile(new URL('../.dockerignore', import.meta.url), 'utf8');
   const lignes = ignore.split('\n');
