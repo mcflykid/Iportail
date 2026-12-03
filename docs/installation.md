@@ -121,6 +121,20 @@ L’archive utilise scrypt avec un sel aléatoire et AES-256-GCM. Elle transport
 
 Si le coffre contient le profil client ou le lot de certificats et la clé MQTT de l’Atelier 3D, l’export produit une archive v2. Utilisez une image Iportail compatible v2 pour la restaurer. Les exports sans ce matériel restent en v1 et les archives v1 restent lisibles. Vous pouvez importer avec l’Atelier désactivé puis le réactiver et redémarrer pour qu’il retrouve le matériel. L’import signale un conflit si la cible contient un matériel différent, des fichiers historiques en attente de reprise ou des montages explicites de ce matériel. Les montages d’origine se reprennent séparément.
 
+### Compléter un export ancien avec ses accès d’environnement
+
+Cette préparation 0.2.38 s’effectue hors ligne, dans un répertoire privé. Pour reprendre une 0.2.35 arrêtée, préparez une copie privée du volume et de sa configuration. Utilisez l’image d’origine pour exporter le coffre depuis la copie, avec la clé locale du coffre selon le mode de stockage d’origine. Conservez la clé locale, le fichier d’environnement, les archives et la phrase de passe dans des emplacements protégés distincts. La phrase se fournit sur l’entrée standard par un canal privé sans écho.
+
+Depuis les outils de la 0.2.38, complétez ensuite l’export avec l’environnement effectif de la même installation. Faites résoudre le `.env` par Compose et conservez cette configuration dans un fichier JSON privé sous la forme d’un objet de chaînes. Le fichier résolu préserve les valeurs comprenant des caractères spéciaux. Évitez de le faire transiter par le terminal ou les journaux.
+
+```sh
+node outils/coffre-portable.mjs completer ancien.ipcoffre ancien-environnement.json reprise.ipcoffre
+```
+
+La commande crée une archive neuve et chiffrée. Les accès d’intégration reconnus manquants y sont ajoutés. Une valeur différente déjà présente ou une origine liée incohérente interrompt la préparation en indiquant uniquement les noms concernés. La clé locale du coffre et les références aux fichiers de secrets, les ports, hôtes d’administration, paramètres de proxy, chemins, montages et autorisations `*_ORIGINES` restent dans la configuration de l’hôte. L’archive préparée exclut le compte administrateur d’origine.
+
+Sur la cible, créez son compte et configurez la double authentification. Ouvrez **Réglages → Sécurité → Coffre**, choisissez l’archive préparée, puis sélectionnez **Vérifier le fichier**. Sur une cible sans origine configurée pour une adresse, l’aperçu peut proposer le protocole, l’hôte et le port à autoriser. Vérifiez la liste, cochez la confirmation, puis sélectionnez **Restaurer le coffre**. Les adresses déjà restreintes par une configuration explicite restent soumises à cette configuration. Une fois la reprise vérifiée, le coffre de la cible peut être exporté de nouveau. La cible suivante demandera sa propre approbation des origines.
+
 ### Utiliser l’outil du conteneur
 
 Arrêtez l’instance qui écrit sur le volume. Lancez l’outil dans l’image Iportail avec l’utilisateur non privilégié de l’image, le volume privé monté en écriture et la même configuration serveur. Montez l’emplacement de l’archive séparément. Fournissez la phrase sur l’entrée standard, par un canal privé sans écho ni journalisation. Les arguments de l’outil contiennent uniquement des chemins et l’empreinte de l’aperçu.

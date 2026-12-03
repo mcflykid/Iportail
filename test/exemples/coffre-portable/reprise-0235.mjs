@@ -202,7 +202,11 @@ test('reprise des deux coffres v1 et du volume complet produits par 0.2.35', asy
     const coffre = coffrePour(volume);
     assert.ok(lireCompteEncode(coffre.lire(CLE_COMPTE_ADMIN)).hash === compte.hash);
     const lecture = creerStockage({ dossierDonnees: volume, fichierDefaut: defaut, coffre }).lire();
-    for (const champ of ['pages', 'widgets', 'reglages']) assert.deepEqual(lecture[champ], original[champ]);
+    const attendu = structuredClone(original);
+    attendu.reglages.alertesPortail.sources['impressions-3d'] = {
+      autoriser: true, banniere: true, pastille: true, discord: null, alias: null, regroupement: 'auto', gravite: 'info',
+    };
+    for (const champ of ['pages', 'widgets', 'reglages']) assert.deepEqual(lecture[champ], attendu[champ]);
     assert.ok(coffre.lire('PORTAIL_DISPOSITION'));
     const projection = projectionPublique(lecture);
     assert.ok([prive, alias, 'synology-factice'].every(valeur => !JSON.stringify(projection).includes(valeur)));
@@ -224,6 +228,84 @@ test('reprise des deux coffres v1 et du volume complet produits par 0.2.35', asy
     assert.ok(!plan.ajouts.includes(CLE_COMPTE_ADMIN));
     await outil.importer(exporte, phrase, plan.empreinte);
     const portable = creerStockage({ dossierDonnees: cible, fichierDefaut: defaut, coffre: coffrePour(cible) }).lire();
-    for (const champ of ['pages', 'widgets', 'reglages']) assert.deepEqual(portable[champ], original[champ]);
+    for (const champ of ['pages', 'widgets', 'reglages']) assert.deepEqual(portable[champ], attendu[champ]);
   });
+});
+
+test('0.2.38 complète le coffre 0.2.35 et son environnement puis restaure deux installations neuves', async t => {
+  const racine = await mkdtemp(join(await realpath(tmpdir()), 'iportail-038-coffre-et-env-'));
+  t.after(() => rm(racine, { recursive: true, force: true }));
+  const ancien = join(racine, 'source-0235');
+  const tar = join(racine, 'source.tar');
+  const volume = join(racine, 'volume-0235');
+  await mkdir(ancien, { mode: 0o700 });
+  await mkdir(volume, { mode: 0o700 });
+  execFileSync('git', ['archive', '-o', tar, revision]);
+  execFileSync('tar', ['-xf', tar, '-C', ancien]);
+  const { creerCoffre: ouvrirAncien } = await import(pathToFileURL(join(ancien, 'server/prive/coffre.js')));
+  const noms = ['DOCKHAND', 'FREEBOX', 'GLUETUN', 'HUE', 'KAVITA', 'PLEX', 'POSTERIZARR', 'PROWLARR',
+    'QBITTORRENT', 'RADARR', 'SEERR', 'SONARR', 'SYNOLOGY', 'TAUTULLI'];
+  const adresses = Object.fromEntries(noms.map(nom => [nom + '_URL', 'https://' + nom.toLowerCase() + '.invalid:8443/app']));
+  const imprimante = 'http://imprimante.invalid:8080';
+  const camera = 'rtsp://camera.invalid:8554';
+  const flux = camera.replace('://', '://fixture:identifiants-fictifs@') + '/source-fictive';
+  const env = {
+    ...adresses, IMPRIMANTE_URL_ORIGINES: imprimante, CAMERA_CHAMBRE_RTSP_ORIGINES: camera,
+    RADARR_API_KEY: jeton, DOCKHAND_PASSWORD: jeton + '#commentaire-fictif', COOKIE_SECURE: '1', DATA_DIR: '/chemin-hote-exclu', TRUST_PROXY: '1',
+  };
+  const fichierEnv = join(racine, 'ancien.env');
+  await writeFile(fichierEnv, Object.entries(env).map(([k, v]) => k + '=' + v + '\n').join(''), { mode: 0o600 });
+  const vieux = ouvrirAncien({ dossier: volume, env: {} });
+  vieux.ecrireLot([['IMPRIMANTE_URL', imprimante], ['CAMERA_CHAMBRE_RTSP', flux], ['RADARR_API_KEY', jeton]]);
+  const archive35 = join(racine, 'ancien.ipcoffre');
+  const fichier38 = join(racine, 'prepare.ipcoffre');
+  const resolu = join(racine, 'ancien-environnement.json');
+  await writeFile(resolu, JSON.stringify(env), { mode: 0o600 });
+  const cli = (script, env, ...args) => {
+    const sortie = execFileSync(process.execPath, [script, ...args], { env, input: phrase + '\n', encoding: 'utf8' });
+    assert.ok(!sortie.includes(jeton) && !sortie.includes(flux));
+    return JSON.parse(sortie);
+  };
+  cli(join(ancien, 'outils/coffre-portable.mjs'), { ...env, DATA_DIR: volume }, 'exporter', archive35);
+  assert.equal(JSON.parse(await readFile(archive35, 'utf8')).version, 1);
+  cli(new URL('../../../outils/coffre-portable.mjs', import.meta.url).pathname, {}, 'completer', archive35, resolu, fichier38);
+  assert.equal((await stat(fichier38)).mode & 0o777, 0o600);
+  const archive = await readFile(fichier38, 'utf8');
+  assert.ok(!archive.includes(jeton) && !archive.includes(flux));
+  const attentes = { ...adresses, IMPRIMANTE_URL: imprimante, CAMERA_CHAMBRE_RTSP: flux, RADARR_API_KEY: jeton, DOCKHAND_PASSWORD: env.DOCKHAND_PASSWORD };
+  const nomsAttendus = Object.keys(attentes).sort();
+  const envNeuf = { EXIGER_2FA: '1', MODULES_DESACTIVES: 'atelier3d' };
+
+  async function restauration(cible, utilisateur, archive) {
+    return avecAdmin(creerApplication, cible, async ({ installer, portable, base }) => {
+      const { session } = await installer(utilisateur);
+      const plan = await portable('apercu', { archive }, session);
+      assert.deepEqual(plan.conflits, []);
+      assert.deepEqual(plan.ajouts, nomsAttendus);
+      assert.equal(plan.originesAApprouver.length, 16);
+      assert.doesNotMatch(JSON.stringify(plan), /identifiants-fictifs|source-fictive|\/app/);
+      const tentative = { archive, empreinte: plan.empreinte };
+      await portable('importer', tentative, session, 409);
+      const restaure = await portable('importer', { ...tentative, originesApprouvees: true }, session);
+      assert.equal(restaure.ajouts, nomsAttendus.length);
+      const etat = await fetch(base + '/admin/api/etat', { headers: session }).then(r => r.json());
+      assert.equal(etat.nomAdministrateur, utilisateur);
+      assert.equal(etat.exige2fa, true);
+      return (await portable('exporter', {}, session)).archive;
+    }, envNeuf);
+  }
+  const premiere = join(racine, 'premiere-038');
+  const seconde = join(racine, 'seconde-038');
+  const export38 = await restauration(premiere, 'admin-premier', archive);
+  await restauration(seconde, 'admin-second', export38);
+  for (const [cible, utilisateur] of [[premiere, 'admin-premier'], [seconde, 'admin-second']]) {
+    const relu = coffrePour(cible);
+    for (const [nom, valeur] of Object.entries(attentes)) assert.ok(relu.lire(nom) === valeur, nom);
+    const effectif = creerEnvironnementPrive({}, relu);
+    for (const [nom, valeur] of Object.entries(adresses)) assert.equal(effectif[nom], valeur);
+    assert.ok(!relu.noms().some(nom => ['ROLE', 'DATA_DIR', 'TRUST_PROXY', 'COOKIE_SECURE', 'CAMERA_CHAMBRE_RTSP_ORIGINES'].includes(nom)));
+    const compte = lireCompteEncode(relu.lire(CLE_COMPTE_ADMIN));
+    assert.equal(compte.utilisateur, utilisateur);
+    assert.ok(compte.totp.actif);
+  }
 });

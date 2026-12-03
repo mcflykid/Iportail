@@ -25,11 +25,11 @@ async function lirePhrase() {
   } finally { morceaux.forEach(morceau => morceau.fill(0)); }
 }
 
-async function lireArchive() {
-  const fd = await open(fichier, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+async function lireFichier(chemin, maximum) {
+  const fd = await open(chemin, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
     const info = await fd.stat();
-    if (!info.isFile() || info.size > LIMITE_ARCHIVE_COFFRE) throw new Error();
+    if (!info.isFile() || info.size > maximum) throw new Error();
     const contenu = Buffer.alloc(info.size + 1);
     let decalage = 0;
     while (decalage < contenu.length) {
@@ -42,10 +42,26 @@ async function lireArchive() {
   } finally { await fd.close(); }
 }
 
+async function ecrireArchive(chemin, archive) {
+  const fd = await open(chemin, 'wx', 0o600);
+  try { await fd.writeFile(archive); await fd.sync(); }
+  finally { await fd.close(); }
+}
+
 try {
-  if (!dossier || !fichier || !['exporter', 'apercu', 'importer'].includes(action) || reste.length ||
+  if (action === 'completer' && fichier && empreinte && reste.length === 1) {
+    const phrase = await lirePhrase();
+    const envSource = JSON.parse(await lireFichier(empreinte, 128 * 1024));
+    if (!envSource || Array.isArray(envSource) || typeof envSource !== 'object' ||
+        Object.values(envSource).some(valeur => typeof valeur !== 'string')) throw new Error('Environnement résolu invalide');
+    const outil = creerPortabiliteCoffre(null, {});
+    const { archive, nombre } = await outil.completerDepuisEnv(await lireFichier(fichier, LIMITE_ARCHIVE_COFFRE), phrase, envSource);
+    await ecrireArchive(reste[0], archive);
+    console.log(JSON.stringify({ nombre }));
+  } else if (!dossier || !fichier || !['exporter', 'apercu', 'importer'].includes(action) || reste.length ||
       (action === 'importer' ? !/^[0-9a-f]{64}$/.test(empreinte ?? '') : empreinte !== undefined)) {
     console.error('Usage : DATA_DIR=<volume> node outils/coffre-portable.mjs <exporter|apercu|importer> <archive> [empreinte de l’aperçu pour importer]. Phrase fournie sur l’entrée standard.');
+    console.error('Fusion hors ligne : node outils/coffre-portable.mjs completer <archive source> <environnement source résolu JSON> <archive chiffrée neuve>.');
     process.exitCode = 1;
   } else {
     const phrase = await lirePhrase();
@@ -57,12 +73,10 @@ try {
       const outil = creerPortabiliteCoffre(coffre, env, { dossier, compteHistorique });
       if (action === 'exporter') {
         const { archive, nombre, omissionsConnecteurs } = await outil.exporter(phrase, { inclureCompte: true });
-        const fd = await open(fichier, 'wx', 0o600);
-        try { await fd.writeFile(archive); await fd.sync(); }
-        finally { await fd.close(); }
+        await ecrireArchive(fichier, archive);
         console.log(JSON.stringify({ nombre, ...(omissionsConnecteurs && { omissionsConnecteurs }) }));
       } else {
-        const archive = await lireArchive();
+        const archive = await lireFichier(fichier, LIMITE_ARCHIVE_COFFRE);
         const plan = action === 'apercu' ? await outil.apercu(archive, phrase) : await outil.importer(archive, phrase, empreinte);
         console.log(JSON.stringify(plan));
       }

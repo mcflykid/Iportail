@@ -87,13 +87,13 @@ export function creerCamerasPortail({ env, envImages = env, coffre, cameras, emb
       return courant.hls ? courant.hls(nom, fichier, parametres, res, erreur) : indisponible(res, erreur);
     },
     async enregistrer(nom, valeur) {
-      if (!embarquer || !cameras.includes(nom)) return 404;
+      if (!embarquer || !camerasConnues.includes(nom)) return 404;
       if (typeof valeur !== 'string') return 400;
       let adresse;
       try { adresse = valeur.trim() ? adresseRtsp(valeur) : ''; }
       catch { return 400; }
       const cle = cleRtsp(nom);
-      if (adresse && !origineAutorisee(env, cle, adresse, ['rtsp:', 'rtsps:'])) return 400;
+      if (adresse && !origineAutorisee(env, cle, adresse, ['rtsp:', 'rtsps:'], coffre.origineImportee?.(cle))) return 400;
       const precedente = lireRtsp(nom);
       const effective = adresse || env[cle];
       if (effective && camerasConnues.filter((id) => id !== nom && lireRtsp(id)).length >= 8) return 400;

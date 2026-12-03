@@ -11,8 +11,8 @@ import { LIMITE_ARCHIVE_COFFRE, LIMITE_CLAIR_COFFRE } from '../../web/public/cof
 import { CLE_MATERIEL_ATELIER3D, validerMaterielAtelier3d } from './coffre-materiel-atelier3d.js';
 import { CLE_DISPOSITION } from './disposition-coffre.js';
 import { ACCES, adresseValide, nomSecretServeur, VARIABLES_SALONS_DISCORD } from './acces.js';
-import { adresseRtsp } from './sources/go2rtc-embarque.js';
-import { origineAutorisee, origineService } from './sources/destinations.js';
+import { adresseRtsp, MAX_FLUX_RTSP } from './sources/go2rtc-embarque.js';
+import { origineAutorisee, origineFixee, origineService } from './sources/destinations.js';
 import { ACCES_FOURNIS_PAR_SERVEUR, compacterAdressesAiDot, lireAdressesAiDotConfigurees, lireSecretServeur } from './reprendre-acces.js';
 import { nomRepliSalon } from '../supervision/webhooks.js';
 import { definitions } from '../catalogue/definitions.js';
@@ -229,6 +229,16 @@ export function creerPortabiliteCoffre(coffre, env, { dossier, compteHistorique 
     const ajouts = [], identiques = [], conflits = [], conserves = [];
     const connecteurs = preparerConnecteurs(env, coffre, valeurs, conflits);
     const plan = { ajouts, identiques, conflits };
+    const propositions = new Map();
+    function origineAdmissible(nom, adresse, protocoles) {
+      const approuvee = coffre.origineImportee?.(nom);
+      if (origineAutorisee(env, nom, adresse, protocoles, approuvee)) return true;
+      if (!secret || !Object.hasOwn(valeurs, nom) || origineFixee(env, nom) || approuvee) return false;
+      const origine = origineService(adresse, protocoles);
+      if (!origine) return false;
+      propositions.set(nom, origine);
+      return true;
+    }
     const choisir = nom => Object.hasOwn(valeurs, nom) ? valeurs[nom] : lire(nom);
     const originesCible = origines(valeurs, choisir);
     if (Object.hasOwn(valeurs, 'QBITTORRENT_URL') && secretQbittorrentEnConflit(choisir('QBITTORRENT_URL'))) {
@@ -236,7 +246,7 @@ export function creerPortabiliteCoffre(coffre, env, { dossier, compteHistorique 
     }
     if (Object.keys(destinations).length !== Object.keys(originesCible).length) throw archiveInvalide();
     for (const [adresse, origine] of Object.entries(originesCible)) {
-      if (destinations[adresse] !== origine || (origine !== null && !origineAutorisee(env, adresse, choisir(adresse)))) {
+      if (destinations[adresse] !== origine || (origine !== null && !origineAdmissible(adresse, choisir(adresse)))) {
         conflits.push(adresse);
       }
     }
@@ -286,12 +296,12 @@ export function creerPortabiliteCoffre(coffre, env, { dossier, compteHistorique 
       if (CAMERA.test(nom)) {
         let adresse;
         try { adresse = adresseRtsp(valeur); } catch { throw archiveInvalide(); }
-        if (!origineAutorisee(env, nom, adresse, ['rtsp:', 'rtsps:'])) {
+        if (!origineAdmissible(nom, adresse, ['rtsp:', 'rtsps:'])) {
           conflits.push(nom);
           continue;
         }
       }
-      if (ADRESSES.includes(nom) && (!adresseValide(valeur) || !origineAutorisee(env, nom, valeur))) conflits.push(nom);
+      if (ADRESSES.includes(nom) && (!adresseValide(valeur) || !origineAdmissible(nom, valeur))) conflits.push(nom);
       else if ((precedente === undefined && env[nom + '_FILE']) || (fourni && precedente === '')) conflits.push(nom);
       else if (precedente !== undefined && precedente !== '' && !identique &&
           !REGLAGES_PRIVES_COFFRE[nom]?.estDefaut?.(enregistree)) conflits.push(nom);
@@ -303,10 +313,34 @@ export function creerPortabiliteCoffre(coffre, env, { dossier, compteHistorique 
       const etat = coffre.materielAtelier3d.etatImport(materielAtelier3d);
       plan[etat].push(CLE_MATERIEL_ATELIER3D);
     }
+    const nouveauxFlux = new Set(ajouts.filter(nom => CAMERA.test(nom)));
+    for (const nom of identiques) {
+      if (CAMERA.test(nom) && propositions.has(nom)) nouveauxFlux.add(nom);
+    }
+    if (nouveauxFlux.size) {
+      const cameras = new Set([...Object.keys(env), ...coffre.noms(), ...nouveauxFlux].filter(nom => CAMERA.test(nom)));
+      const protocoles = ['rtsp:', 'rtsps:'];
+      const actives = [...cameras].filter(nom => {
+        if (nouveauxFlux.has(nom) && propositions.has(nom)) return true;
+        const adresse = nouveauxFlux.has(nom) ? valeurs[nom] : lire(nom);
+        return origineAutorisee(env, nom, adresse, protocoles, coffre.origineImportee?.(nom));
+      });
+      if (actives.length > MAX_FLUX_RTSP) {
+        for (const nom of nouveauxFlux) {
+          conflits.push(nom);
+          const liste = ajouts.includes(nom) ? ajouts : identiques;
+          liste.splice(liste.indexOf(nom), 1);
+        }
+      }
+    }
     ajouts.sort();
     identiques.sort();
     plan.conflits = [...new Set(conflits)].sort();
     if (conserves.length) plan.conserves = conserves;
+    const aApprouver = [...propositions].sort(([a], [b]) => a.localeCompare(b))
+      .filter(([variable]) => !plan.conflits.includes(variable))
+      .map(([variable, origine]) => ({ variable, origine }));
+    if (aApprouver.length) plan.originesAApprouver = aApprouver;
     const h = secret ? createHmac('sha256', secret).update(String(coffre.version())) : createHash('sha256');
     const empreinte = h.update(archive).update(JSON.stringify(plan)).digest('hex');
     return { plan: { ...plan, empreinte }, connecteurs: connecteurs.valeur };
@@ -340,10 +374,52 @@ export function creerPortabiliteCoffre(coffre, env, { dossier, compteHistorique 
         ...(omissionsConnecteurs && { omissionsConnecteurs }),
       };
     },
+    async completerDepuisEnv(archive, phrase, source) {
+      const contenu = await dechiffrer(archive, phrase);
+      if (!objet(contenu.valeurs) || !objet(contenu.destinations) || !objet(source)) throw archiveInvalide();
+      const valeurs = { ...contenu.valeurs };
+      delete valeurs[CLE_COMPTE_ADMIN];
+      const divergences = new Set();
+      for (const [nom, brut] of Object.entries(source)) {
+        const camera = CAMERA.test(nom);
+        if (!camera && !VARIABLES_TRANSPORTABLES.has(nom)) continue;
+        const texte = typeof brut === 'string' ? brut.trim() : '';
+        if (!texte) continue;
+        const aiDot = nom === 'AIDOT_ADRESSES';
+        const valeur = aiDot ? compacterAdressesAiDot(texte) : texte;
+        if (valeur === undefined) {
+          divergences.add(nom);
+          continue;
+        }
+        if (Object.hasOwn(valeurs, nom)) {
+          const precedente = aiDot ? compacterAdressesAiDot(valeurs[nom]) : valeurs[nom];
+          if (precedente !== valeur) divergences.add(nom);
+          else if (aiDot) valeurs[nom] = valeur;
+        } else {
+          if (camera) {
+            try { adresseRtsp(valeur); } catch { divergences.add(nom); }
+          }
+          if (ADRESSES.includes(nom) && !adresseValide(valeur)) divergences.add(nom);
+          valeurs[nom] = valeur;
+        }
+      }
+      const destinations = origines(valeurs, nom => valeurs[nom]);
+      for (const [nom, ancienne] of Object.entries(contenu.destinations)) {
+        if (!Object.hasOwn(destinations, nom) || destinations[nom] !== ancienne) divergences.add(nom);
+      }
+      if (divergences.size) throw erreur('Divergences coffre et environnement : ' + [...divergences].sort().join(', '), 409);
+      const materiel = Object.hasOwn(contenu, 'materielAtelier3d');
+      const nombre = Object.keys(valeurs).length + Number(materiel);
+      if (nombre > MAX_VALEURS_HORS_COMPTE + Number(Object.hasOwn(valeurs, CLE_DISPOSITION))) {
+        throw erreur('Le coffre complété contient trop d’entrées.');
+      }
+      const fusion = { ...contenu, valeurs, destinations };
+      return { archive: await chiffrer(fusion, phrase, materiel ? VERSION_MATERIEL : VERSION_ORDINAIRE), nombre };
+    },
     async apercu(archive, phrase, secret) {
       return examiner(await dechiffrer(archive, phrase), archive, secret).plan;
     },
-    async importer(archive, phrase, empreinte, secret, autorise = () => true) {
+    async importer(archive, phrase, empreinte, secret, autorise = () => true, originesApprouvees = false) {
       const contenu = await dechiffrer(archive, phrase);
       const { plan, connecteurs } = examiner(contenu, archive, secret);
       if (typeof empreinte !== 'string' || !/^[0-9a-f]{64}$/.test(empreinte) ||
@@ -352,6 +428,8 @@ export function creerPortabiliteCoffre(coffre, env, { dossier, compteHistorique 
       }
       if (plan.conflits.length) throw erreur('Import impossible : conflit avec la configuration de cette installation.', 409);
       if (!autorise()) throw erreur('Session expirée.', 401);
+      const origines = plan.originesAApprouver ?? [];
+      if (origines.length && originesApprouvees !== true) throw erreur('Approbation explicite des origines requise.', 409);
       const entrees = plan.ajouts.filter(nom => nom !== CLE_MATERIEL_ATELIER3D)
         .map(nom => {
           const valeur = nom === CLE_CONNECTEURS ? connecteurs : contenu.valeurs[nom];
@@ -359,8 +437,9 @@ export function creerPortabiliteCoffre(coffre, env, { dossier, compteHistorique 
           return [repli ?? nom, valeur];
         });
       if (plan.ajouts.includes(CLE_MATERIEL_ATELIER3D)) {
-        coffre.materielAtelier3d.importer(entrees, contenu.materielAtelier3d);
-      } else if (entrees.length) coffre.ecrireLot(entrees);
+        coffre.materielAtelier3d.importer(entrees, contenu.materielAtelier3d, origines);
+      } else if (origines.length) coffre.importerLot(entrees, origines);
+      else if (entrees.length) coffre.ecrireLot(entrees);
       return plan;
     },
   };

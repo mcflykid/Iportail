@@ -28,10 +28,12 @@ export function adresseRtsp(adresse) {
   return url.href;
 }
 
+export const MAX_FLUX_RTSP = 8;
+
 export function configGo2rtcEmbarque(sources, port = 1986, motPasse) {
   if (!Number.isInteger(port) || port<1024 || port>65535) throw note(503);
   const liste=Object.entries(sources);
-  if (!liste.length || liste.length>8) throw note(503);
+  if (!liste.length || liste.length>MAX_FLUX_RTSP) throw note(503);
   const streams=Object.fromEntries(liste.map(([id,adresse]) => {
     if (!NOM.test(id)) throw note(503);
     try { return [id, adresseRtsp(adresse)]; } catch { throw note(503); }
@@ -138,7 +140,7 @@ export function creerGo2rtcPortail({ env = process.env, coffre, cameras, journal
     if (!NOM.test(nom)) throw note(503);
     const cle = 'CAMERA_' + nom.toUpperCase() + '_RTSP';
     const adresse = coffre?.lire(cle) ?? env[cle];
-    return [nom, origineAutorisee(env, cle, adresse, ['rtsp:', 'rtsps:']) ? adresse : undefined];
+    return [nom, origineAutorisee(env, cle, adresse, ['rtsp:', 'rtsps:'], coffre?.origineImportee?.(cle)) ? adresse : undefined];
   }).filter(([, adresse]) => adresse));
   if (!Object.keys(sources).length) return null;
   // Le binaire amont suit les réponses RTSP 301/302 et peut retransmettre les identifiants.

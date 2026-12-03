@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { creerCoffre } from '../server/prive/coffre.js';
@@ -342,4 +342,158 @@ test('les variables d’infrastructure restent hors de l’archive portable', as
     nomValide: () => true,
   };
   assert.equal((await creerPortabiliteCoffre(coffre, {}).exporter(phrase)).nombre, 1);
+});
+
+test('un aperçu authentifié propose des origines seules et exige une confirmation avant le lot chiffré', async t => {
+  const { creerPortabiliteCoffre, VARIABLES_COFFRE } = await portable();
+  const dossier = await mkdtemp(join(tmpdir(), 'iportail-origines-portables-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  const creer = nom => creerCoffre({ dossier: join(dossier, nom), env: {}, variablesAutorisees: VARIABLES_COFFRE });
+  const adresse = 'https://plex.example.test:8443/chemin-fictif';
+  const flux = 'rtsps://fixture:identifiant-fictif@camera.example.test:8554/flux-fictif';
+  const source = creer('source');
+  source.ecrireLot([['PLEX_URL', adresse], ['CAMERA_CHAMBRE_RTSP', flux]]);
+  const { archive } = await creerPortabiliteCoffre(source, {}).exporter(phrase);
+  const cible = creer('cible');
+  const outil = creerPortabiliteCoffre(cible, {});
+  const session = 'session-fixture';
+  const plan = await outil.apercu(archive, phrase, session);
+  assert.deepEqual(plan.conflits, []);
+  assert.deepEqual(plan.originesAApprouver, [
+    { variable: 'CAMERA_CHAMBRE_RTSP', origine: 'rtsps://camera.example.test:8554' },
+    { variable: 'PLEX_URL', origine: 'https://plex.example.test:8443' },
+  ]);
+  assert.doesNotMatch(JSON.stringify(plan), /identifiant-fictif|flux-fictif|chemin-fictif/);
+  assert.deepEqual(cible.noms(), []);
+  await assert.rejects(outil.importer(archive, phrase, plan.empreinte, session), /approbation/i);
+  await assert.rejects(outil.importer(archive, phrase, plan.empreinte, 'autre-session', () => true, true), /aperçu/i);
+  await assert.rejects(outil.importer(archive, phrase, plan.empreinte, session, () => false, true), /session/i);
+  assert.deepEqual(creer('cible').noms(), []);
+  await outil.importer(archive, phrase, plan.empreinte, session, () => true, true);
+  const relu = creer('cible');
+  assert.equal(creerEnvironnementPrive({}, relu).PLEX_URL, adresse);
+  assert.equal(relu.lire('CAMERA_CHAMBRE_RTSP'), flux);
+  assert.deepEqual(relu.noms().sort(), ['CAMERA_CHAMBRE_RTSP', 'PLEX_URL']);
+  const nouveauPlan = await creerPortabiliteCoffre(relu, {}).apercu(archive, phrase, session);
+  assert.deepEqual(nouveauPlan.identiques, ['CAMERA_CHAMBRE_RTSP', 'PLEX_URL']);
+  relu.ecrire('RADARR_URL', adresse);
+  assert.equal(creerEnvironnementPrive({}, relu).RADARR_URL, undefined);
+  const { creerGo2rtcPortail } = await import('../server/prive/sources/go2rtc-embarque.js');
+  const env = { GO2RTC_EMBARQUE: '1' };
+  const options = { env, coffre: relu, cameras: ['chambre'] };
+  assert.deepEqual(creerGo2rtcPortail(options)?.cameras, ['chambre']);
+  env.CAMERA_CHAMBRE_RTSP_ORIGINES = 'rtsps://autre-camera.example.test:8554';
+  assert.equal(creerGo2rtcPortail(options), null);
+});
+
+test('une origine explicite différente ou une adresse existante différente reste un conflit', async t => {
+  const { creerPortabiliteCoffre, VARIABLES_COFFRE } = await portable();
+  const dossier = await mkdtemp(join(tmpdir(), 'iportail-origines-conflits-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  const creer = nom => creerCoffre({ dossier: join(dossier, nom), env: {}, variablesAutorisees: VARIABLES_COFFRE });
+  const source = creer('source');
+  source.ecrire('PLEX_URL', 'https://plex.example.test/video');
+  const { archive } = await creerPortabiliteCoffre(source, {}).exporter(phrase);
+  const cible = creer('cible');
+  for (const env of [{ PLEX_URL_ORIGINES: 'https://autre.example.test' }, {}]) {
+    if (!env.PLEX_URL_ORIGINES) cible.ecrire('PLEX_URL', 'https://autre.example.test/video');
+    const outil = creerPortabiliteCoffre(cible, env);
+    const plan = await outil.apercu(archive, phrase, 'session-fixture');
+    assert.deepEqual(plan.conflits, ['PLEX_URL']);
+    assert.equal(plan.originesAApprouver, undefined);
+    await assert.rejects(outil.importer(archive, phrase, plan.empreinte, 'session-fixture', () => true, true), /conflit/i);
+  }
+});
+
+test('la préparation hors ligne fusionne les accès reconnus sans exporter le compte ni les paramètres hôte', async t => {
+  const { creerPortabiliteCoffre, VARIABLES_COFFRE } = await portable();
+  const dossier = await mkdtemp(join(tmpdir(), 'iportail-coffre-et-env-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  const creer = nom => creerCoffre({ dossier: join(dossier, nom), env: {}, variablesAutorisees: VARIABLES_COFFRE });
+  const adresse = 'https://radarr.example.test/sous-chemin';
+  const source = creer('source');
+  source.ecrire('RADARR_API_KEY', jeton);
+  const { archive } = await creerPortabiliteCoffre(source, { RADARR_URL: adresse }).exporter(phrase);
+  const cible = creer('cible');
+  const outil = creerPortabiliteCoffre(cible, {});
+  const env = { RADARR_URL: adresse, RADARR_API_KEY: jeton, ROLE: 'unique', DATA_DIR: '/hote', COFFRE_CLE: 'cle-fictive' };
+  const nouveau = await outil.completerDepuisEnv(archive, phrase, env);
+  assert.ok(!nouveau.archive.includes(jeton));
+  const plan = await outil.apercu(nouveau.archive, phrase, 'session-fictive');
+  assert.deepEqual(plan.ajouts, ['RADARR_API_KEY', 'RADARR_URL']);
+  assert.deepEqual(plan.originesAApprouver, [{ variable: 'RADARR_URL', origine: 'https://radarr.example.test' }]);
+  assert.deepEqual(cible.noms(), []);
+  await assert.rejects(outil.completerDepuisEnv(archive, phrase, { ...env, RADARR_API_KEY: 'autre-cle-fictive' }), /RADARR_API_KEY/);
+  await assert.rejects(outil.completerDepuisEnv(archive, phrase, { ...env, RADARR_URL: 'https://autre.example.test' }), /RADARR_URL/);
+});
+
+test('un échec de publication ne conserve aucune adresse ni autorisation importée', async t => {
+  const { creerPortabiliteCoffre, VARIABLES_COFFRE } = await portable();
+  const dossier = await mkdtemp(join(tmpdir(), 'iportail-origines-sans-ecriture-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  const creer = nom => creerCoffre({ dossier: join(dossier, nom), env: {}, variablesAutorisees: VARIABLES_COFFRE });
+  const source = creer('source');
+  source.ecrire('PLEX_URL', 'https://plex.example.test');
+  const { archive } = await creerPortabiliteCoffre(source, {}).exporter(phrase);
+  const cible = creer('cible');
+  const outil = creerPortabiliteCoffre(cible, {});
+  const plan = await outil.apercu(archive, phrase, 'session-fictive');
+  await mkdir(join(dossier, 'cible', 'coffre.json'));
+  await assert.rejects(outil.importer(archive, phrase, plan.empreinte, 'session-fictive', () => true, true));
+  assert.deepEqual(cible.noms(), []);
+  assert.equal(cible.origineImportee('PLEX_URL'), undefined);
+});
+
+test('un neuvième flux est signalé avant toute écriture et supprimer une adresse libère son origine', async t => {
+  const { creerPortabiliteCoffre, VARIABLES_COFFRE } = await portable();
+  const dossier = await mkdtemp(join(tmpdir(), 'iportail-origines-limite-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  const creer = nom => creerCoffre({ dossier: join(dossier, nom), env: {}, variablesAutorisees: VARIABLES_COFFRE });
+  const session = 'session-fixture';
+  const cible = creer('cible');
+  const premier = creer('premier');
+  premier.ecrireLot(Array.from({ length: 8 }, (_, i) => ['CAMERA_C' + i + '_RTSP', 'rtsp://camera.invalid/flux' + i]));
+  const outil = creerPortabiliteCoffre(cible, {});
+  const { archive } = await creerPortabiliteCoffre(premier, {}).exporter(phrase);
+  const plan = await outil.apercu(archive, phrase, session);
+  assert.deepEqual(plan.conflits, []);
+  await outil.importer(archive, phrase, plan.empreinte, session, () => true, true);
+  const second = creer('second');
+  second.ecrire('CAMERA_C8_RTSP', 'rtsps://autre.invalid/flux');
+  const { archive: suivante } = await creerPortabiliteCoffre(second, {}).exporter(phrase);
+  const refus = await outil.apercu(suivante, phrase, session);
+  assert.deepEqual(refus.conflits, ['CAMERA_C8_RTSP']);
+  await assert.rejects(outil.importer(suivante, phrase, refus.empreinte, session, () => true, true), /conflit/i);
+  cible.ecrire('CAMERA_C8_RTSP', 'rtsps://autre.invalid/flux');
+  const reactivation = await outil.apercu(suivante, phrase, session);
+  assert.deepEqual(reactivation.conflits, ['CAMERA_C8_RTSP']);
+  assert.equal(reactivation.originesAApprouver, undefined);
+  assert.equal(cible.origineImportee('CAMERA_C8_RTSP'), undefined);
+  cible.ecrire('CAMERA_C0_RTSP', '');
+  assert.equal(creer('cible').origineImportee('CAMERA_C0_RTSP'), undefined);
+  const disponible = await outil.apercu(suivante, phrase, session);
+  assert.deepEqual(disponible.conflits, []);
+  await outil.importer(suivante, phrase, disponible.empreinte, session, () => true, true);
+  const autre = creer('autre');
+  autre.ecrire('CAMERA_C0_RTSP', 'rtsps://nouvelle.invalid/flux');
+  const { archive: remplacee } = await creerPortabiliteCoffre(autre, {}).exporter(phrase);
+  cible.ecrire('CAMERA_C8_RTSP', '');
+  assert.deepEqual((await outil.apercu(remplacee, phrase, session)).originesAApprouver,
+    [{ variable: 'CAMERA_C0_RTSP', origine: 'rtsps://nouvelle.invalid' }]);
+});
+
+test('un export et un environnement vides ne configurent aucune intégration', async t => {
+  const { creerPortabiliteCoffre } = await portable();
+  const dossier = await mkdtemp(join(tmpdir(), 'iportail-coffre-vide-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  const coffre = creerCoffre({ dossier, env: {} });
+  const outil = creerPortabiliteCoffre(coffre, {});
+  const initial = await outil.exporter(phrase);
+  const prepare = await outil.completerDepuisEnv(initial.archive, phrase, { ROLE: 'unique' });
+  assert.equal(prepare.nombre, 0);
+  const plan = await outil.apercu(prepare.archive, phrase, 'session-fictive');
+  assert.deepEqual(plan.ajouts, []);
+  assert.equal(plan.originesAApprouver, undefined);
+  await outil.importer(prepare.archive, phrase, plan.empreinte, 'session-fictive');
+  assert.deepEqual(coffre.noms(), []);
 });

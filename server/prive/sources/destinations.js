@@ -64,10 +64,15 @@ export function origineService(adresse, protocoles = ['http:', 'https:']) {
   } catch { return null; }
 }
 
-export function origineAutorisee(env, variable, adresse, protocoles) {
+export function origineFixee(env, variable) {
+  return Boolean(env[variable]?.trim() || env[variable + '_ORIGINES']?.trim() || env[variable + '_FILE']);
+}
+
+export function origineAutorisee(env, variable, adresse, protocoles, origineApprouvee) {
   const origine = origineService(adresse, protocoles);
-  return origine !== null && [env[variable], ...String(env[variable + '_ORIGINES'] ?? '').split(',')]
-    .some(valeur => origineService(valeur?.trim(), protocoles) === origine);
+  return origine !== null && ((!origineFixee(env, variable) && origineApprouvee === origine) ||
+    [env[variable], ...String(env[variable + '_ORIGINES'] ?? '').split(',')]
+      .some(valeur => origineService(valeur?.trim(), protocoles) === origine));
 }
 
 export async function epinglerDestination(url, { signal, resoudre = lookup, localeSeulement = false, publiqueSeulement = false, boucleLocale = false } = {}) {

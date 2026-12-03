@@ -1,5 +1,10 @@
 # Notes de version
 
+## 0.2.38
+
+- **Reprise du coffre.** Sur une installation neuve, l’aperçu présente les origines de service à approuver avant la restauration. Le compte et la double authentification de la cible sont conservés. Une préparation hors ligne peut compléter un ancien export avec les accès d’intégration de son fichier d’environnement. (#634)
+- **Notifications.** Les événements de l’Atelier 3D rejoignent l’historique des notifications. (#643)
+
 ## 0.2.37
 
 - **Installation.** Le Compose de distribution démarre l’image de la release sans construire le dépôt. L’assistant prépare le compte et le second facteur avant l’import du coffre.

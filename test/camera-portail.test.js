@@ -7,6 +7,7 @@ import { Readable, Writable } from 'node:stream';
 import { once } from 'node:events';
 import { spawn } from 'node:child_process';
 import { creerApplication } from './serveur-fixture.mjs';
+import { creerCoffre } from '../server/prive/coffre.js';
 import { creerProcessusGo2rtc } from '../server/prive/sources/go2rtc-embarque.js';
 
 const CAMERA = '/admin/api/prive/camera';
@@ -142,6 +143,31 @@ test('caméra embarquée : session, JPEG prioritaire, HLS et MP4 privés, rempla
   await new Promise(setImmediate);
   assert.equal((await requete(reprise.admin, '', session(reprise))).statut, 200);
   assert.deepEqual(relu, ['démarré']);
+});
+
+test('la route admin peut modifier sur la même origine et supprimer le flux d’une caméra restaurée', async (t) => {
+  const dossierDonnees = await dossierTemporaire(t);
+  const env = { ROLE: 'unique', GO2RTC_EMBARQUE: '1' };
+  const variable = 'CAMERA_GARAGE_RTSP';
+  const chargerCoffre = () => creerCoffre({ dossier: dossierDonnees, env });
+  chargerCoffre().importerLot([[variable, RTSP]], [{ variable, origine: 'rtsp://camera.invalid' }]);
+  const app = creerApplication({ dossierDonnees, env, sources: {}, journal() {}, creerGo2rtc: fauxGo2rtc([]) });
+  t.after(() => app.arreterCamera());
+  app.admin.emit('listening');
+  await new Promise(setImmediate);
+  const connexion = session(app);
+  const lireListe = async () => JSON.parse((await requete(app.admin, '/liste', connexion)).texte).cameras;
+  const modifier = (rtsp) => requete(app.admin, '/garage/rtsp', { ...connexion, corps: { rtsp } });
+
+  assert.ok((await lireListe()).includes('garage'));
+  assert.equal((await modifier('rtsp://autre-camera.invalid/flux')).statut, 400);
+  assert.equal(chargerCoffre().lire(variable), RTSP);
+  const nouveauFlux = RTSP + '-bis';
+  assert.equal((await modifier(nouveauFlux)).statut, 200);
+  assert.equal(chargerCoffre().lire(variable), nouveauFlux);
+  assert.equal((await modifier('')).statut, 200);
+  assert.equal(chargerCoffre().lire(variable), undefined);
+  assert.ok(!(await lireListe()).includes('garage'));
 });
 
 test('sans flux embarqué, aucun repli externe, et le rôle public ignore la configuration', async (t) => {
