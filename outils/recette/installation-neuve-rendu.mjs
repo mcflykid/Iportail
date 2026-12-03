@@ -77,6 +77,7 @@ async function recette(navigateur, viewport, hasTouch, colorScheme) {
     await page.getByLabel('Code d’installation', { exact: true }).fill(code);
     await page.getByLabel(/Nom d’utilisateur/).fill(utilisateur);
     await page.getByLabel(/Nouveau mot de passe/).fill(motDePasse);
+    await page.getByLabel('Confirmer le mot de passe', { exact: true }).fill(motDePasse);
     await page.getByRole('button', { name: 'Continuer', exact: true })[action]();
     etape = 'double authentification';
     const champ = page.getByLabel('Code à 6 chiffres', { exact: true });
