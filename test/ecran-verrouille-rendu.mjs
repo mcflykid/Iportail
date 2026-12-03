@@ -207,17 +207,17 @@ try {
             envoyer('touchend', 400);
           });
           // Une fenêtre basse déborde : le même mouvement doit pouvoir défiler sans demander l'ouverture.
-          await page.setViewportSize({ width: 390, height: 240 });
-          await page.waitForFunction(() => {
-            const d = document.getElementById('ecran-verrouille');
+          const defile = await ev.evaluate((d) => {
+            d.style.maxHeight = '180px';
             return d.scrollHeight > d.clientHeight;
           });
+          assert.ok(defile, nom + ' : dialogue défilable');
           const ouvertures = [];
           page.on('request', (r) => { if (r.url().endsWith('/securite/deverrouiller')) ouvertures.push(r); });
           await glisser('.ev-centre');
           assert.equal((await dispositionPrivee(page)).status(), 423);
           assert.equal(ouvertures.length, 0);
-          await page.setViewportSize(options.viewport);
+          await ev.evaluate((d) => { d.style.maxHeight = ''; });
           await glisser('.ev-aide-toucher');
         } else {
           await ev.getByRole('button', { name: 'Ouvrir', exact: true }).focus();
