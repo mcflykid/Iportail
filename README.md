@@ -4,7 +4,7 @@ Iportail est un portail web modulaire en français. Organisez une page d’accue
 
 Réglages permet de personnaliser l’affichage et d’accéder, après connexion, aux paramètres d’administration et au Journal des visites. L’App Store local présente les modules livrés et permet d’activer ceux qui sont disponibles. La visibilité des apps, des widgets et des pages dépend du rôle du serveur, de la session et des modules actifs.
 
-[La version du dépôt](package.json) décrit le code de la révision consultée. Pour connaître la version effectivement en service, vérifiez l’instance concernée et le suivi de déploiement. Les captures ci-dessous montrent la version `0.2.36` telle qu’elle était sur `main` lors de la recette locale.
+[La version du dépôt](package.json) décrit le code de la révision consultée. Pour connaître la version effectivement en service, vérifiez l’instance concernée et le suivi de déploiement. Les captures ci-dessous proviennent des recettes locales des versions `0.2.36` et `0.2.37`.
 
 ## Aperçu sur données fictives
 

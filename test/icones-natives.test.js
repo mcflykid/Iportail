@@ -96,20 +96,22 @@ test('Guide, Calendrier et Freebox disposent chacun des quatre PNG dans le regis
   }
 });
 
-test('la source Freebox réencodée est un petit PNG local sans métadonnées ni données ajoutées', () => {
-  const png = readFileSync(new URL('outils/icones/sources-natives/freebox-pictogramme.png', racine));
-  assert.deepEqual([...png.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
-  assert.equal(png.readUInt32BE(16), 228);
-  assert.equal(png.readUInt32BE(20), 138);
-  assert.ok(png.length < 5000);
-  let position = 8;
-  const blocs = [];
-  while (position < png.length) {
-    blocs.push(png.toString('ascii', position + 4, position + 8));
-    position += png.readUInt32BE(position) + 12;
+test('Freebox utilise un routeur vectoriel original dans ses deux thèmes et ses anciens chemins', () => {
+  const sources = new URL('outils/icones/sources-natives/', racine);
+  const clair = readFileSync(new URL('freebox-clair.svg', sources), 'utf8');
+  const sombre = readFileSync(new URL('freebox-sombre.svg', sources), 'utf8');
+  const dessin = (svg) => /<g id="routeur"[\s\S]*?<\/g>/.exec(svg)?.[0].replace(/^ +/gm, '');
+  for (const svg of [clair, sombre]) {
+    assert.ok(dessin(svg));
+    assert.doesNotMatch(svg, /<(?:image|text)\b|\bhref\s*=|data:/i);
   }
-  assert.equal(position, png.length);
-  assert.deepEqual(blocs, ['IHDR', 'IDAT', 'IEND']);
+  assert.equal(dessin(sombre), dessin(clair));
+  for (const dossier of ['icons', 'icons-v2']) {
+    const repli = readFileSync(new URL(`assets/${dossier}/freebox.svg`, racine), 'utf8');
+    assert.match(repli, /viewBox="0 0 24 24"/);
+    assert.equal(dessin(repli), dessin(clair));
+  }
+  assert.equal(existsSync(new URL('freebox-pictogramme.png', sources)), false);
 });
 
 test('les SVG natifs de l’étude sont locaux, bornés et conçus sur un carré de 1024 px', () => {

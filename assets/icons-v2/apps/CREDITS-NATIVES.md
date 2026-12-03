@@ -2,9 +2,9 @@
 
 | Icône | Fichier de référence | Conditions et adaptation |
 | --- | --- | --- |
-| Freebox | [PNG fourni, hébergé par la communauté Jeedom](https://community.jeedom.com/uploads/default/original/3X/f/f/ffbb0b56f282cb374b3ebab43dfaa864271cec4d.png) | Logo Freebox, marque de Free, usage personnel dans un dépôt privé. Le boîtier a été recadré et réencodé sans métadonnées. Le pictogramme conserve ses proportions et se place au centre des fonds rouges clair et sombre d’Iportail. |
+| Freebox | [Sources vectorielles claire](../../../outils/icones/sources-natives/freebox-clair.svg) et [sombre](../../../outils/icones/sources-natives/freebox-sombre.svg) | Routeur Wi-Fi générique dessiné pour Iportail. Le nom Freebox désigne l’intégration et reste une marque de son titulaire. |
 
-Les sources carrées et le pictogramme Freebox réencodé sont dans `outils/icones/sources-natives/`. L’App Store utilise une devanture à auvent avec une tuile d’app en vitrine, dessinée pour Iportail. Aucun logo ni pictogramme de boutique d’apps existante n’est repris. Les dessins d’appareils de HP DeskJet, PlayStation, Synology et Xbox sont des créations Iportail. Les documents suivants précisent les usages que les marques couvrent.
+Les sources carrées sont dans `outils/icones/sources-natives/`. L’App Store utilise une devanture à auvent avec une tuile d’app en vitrine, dessinée pour Iportail. Aucun logo ni pictogramme de boutique d’apps existante n’est repris. Les dessins d’appareils de HP DeskJet, PlayStation, Synology et Xbox sont des créations Iportail. Les documents suivants précisent les usages que les marques couvrent.
 
 - Notifications utilise une cloche et une pastille de compte dessinées pour Iportail (`outils/icones/famille.mjs`, rôle « alerte »), sans pictogramme d’Apple.
 - HP DeskJet utilise un dessin d’imprimante. HP réserve son monogramme aux situations couvertes par ses règles de marque. [Identité HP](https://www.hp.com/us-en/hp-information/brandcentral/our-visual-identity.html), [règles d’usage HP](https://brand-dev.hp.com/content/dam/sites/brand-central/downloads/HP_Trademarkstandards.pdf).
