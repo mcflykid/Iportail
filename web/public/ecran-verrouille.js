@@ -101,8 +101,9 @@ export function installerEcranVerrouille({ deverrouiller, expirer, moduleDisponi
     const centre = el('div', { classe: 'ev-centre' }, el('p', { classe: 'ev-ligne' }, date, widgetLigne), heure, widgets);
     const personnaliser = el('button', { type: 'button', classe: 'ev-ouvrir', texte: 'Personnaliser', onclick: () => afficherEdition() });
     const actions = el('div', { classe: 'ev-actions' }, ouvrirBouton, personnaliser);
+    const zoneOuverture = el('p', { classe: 'ev-aide-toucher', texte: 'Glisser vers le haut ici pour ouvrir' });
     const bas = el('div', { classe: 'ev-bas' },
-      el('p', { classe: 'ev-aide-toucher', texte: 'Glisser vers le haut pour ouvrir' }),
+      zoneOuverture,
       actions, erreur,
       el('p', { classe: 'ev-aide-clavier', texte: 'ou appuyez sur Entrée' }),
       el('span', { classe: 'ev-trait', 'aria-hidden': 'true' }));
@@ -122,11 +123,12 @@ export function installerEcranVerrouille({ deverrouiller, expirer, moduleDisponi
       e.preventDefault();
       controles[suivant].focus();
     });
-    let appui = null, departX = 0;
+    let appui = null, departX = 0, gesteOuverture = false;
     const annulerAppui = () => { clearTimeout(appui); appui = null; };
     d.addEventListener('touchstart', (e) => {
       annulerAppui();
       depart = !vue?.edition && e.touches.length === 1 ? e.touches[0].clientY : null;
+      gesteOuverture = depart !== null && zoneOuverture.contains(e.target);
       if (depart !== null && centre.contains(e.target)) {
         departX = e.touches[0].clientX;
         appui = setTimeout(() => { depart = null; afficherEdition(); }, 550);
@@ -138,7 +140,7 @@ export function installerEcranVerrouille({ deverrouiller, expirer, moduleDisponi
     }, { passive: true });
     d.addEventListener('touchend', (e) => {
       annulerAppui();
-      if (depart !== null && !vue?.edition && depart - e.changedTouches[0].clientY > SEUIL_GLISSE) ouvrir();
+      if (gesteOuverture && depart !== null && !vue?.edition && depart - e.changedTouches[0].clientY > SEUIL_GLISSE) ouvrir();
       depart = null;
     }, { passive: true });
     d.addEventListener('touchcancel', () => { annulerAppui(); depart = null; }, { passive: true });

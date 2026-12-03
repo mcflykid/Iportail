@@ -66,7 +66,8 @@
 /* Toucher : « Glisser vers le haut » et le trait ; clavier et souris : « ou appuyez sur Entrée ». Le bouton reste pour tous. */
 .ev-aide-toucher, .ev-trait { display: none; }
 @media (pointer: coarse) {
-  .ev-aide-toucher, .ev-trait { display: block; }
+  .ev-aide-toucher { display: grid; align-items: center; min-height: 44px; touch-action: none; }
+  .ev-trait { display: block; }
   .ev-aide-clavier { display: none; }
 }
 @media (max-width: 760px) {

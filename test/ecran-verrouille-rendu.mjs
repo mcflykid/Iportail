@@ -193,11 +193,21 @@ try {
         }
         // Ouverture : glissement vers le haut au toucher, Entrée au clavier.
         if (tactile && moteur === chromium) {
-          await page.evaluate(() => {
-            const d = document.getElementById('ecran-verrouille'), t = (y) => new Touch({ identifier: 1, target: d, clientX: 200, clientY: y });
-            d.dispatchEvent(new TouchEvent('touchstart', { touches: [t(700)], changedTouches: [t(700)], bubbles: true }));
-            d.dispatchEvent(new TouchEvent('touchend', { touches: [], changedTouches: [t(400)], bubbles: true }));
+          const glisser = (selecteur) => ev.locator(selecteur).evaluate((cible) => {
+            const toucher = (y) => new Touch({ identifier: 1, target: cible, clientX: 200, clientY: y });
+            cible.dispatchEvent(new TouchEvent('touchstart', { touches: [toucher(700)], changedTouches: [toucher(700)], bubbles: true }));
+            cible.dispatchEvent(new TouchEvent('touchend', { touches: [], changedTouches: [toucher(400)], bubbles: true }));
           });
+          // Une fenêtre basse déborde : le même mouvement doit pouvoir défiler sans demander l'ouverture.
+          await page.setViewportSize({ width: 390, height: 320 });
+          assert.ok(await ev.evaluate((d) => d.scrollHeight > d.clientHeight));
+          const ouvertures = [];
+          page.on('request', (r) => { if (r.url().endsWith('/securite/deverrouiller')) ouvertures.push(r); });
+          await glisser('.ev-centre');
+          assert.equal((await dispositionPrivee(page)).status(), 423);
+          assert.equal(ouvertures.length, 0);
+          await page.setViewportSize(options.viewport);
+          await glisser('.ev-aide-toucher');
         } else {
           await ev.getByRole('button', { name: 'Ouvrir', exact: true }).focus();
           await page.keyboard.press('Enter');
