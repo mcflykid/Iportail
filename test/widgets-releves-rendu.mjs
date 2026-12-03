@@ -163,10 +163,10 @@ try {
             const bouton = document.querySelector(`#pages [data-id="test-${i}"] > .widget-releve button`);
             return /^\d+ (?:s|min|h|j)$/.test(bouton?.textContent ?? '');
           }, [0]);
-          const renduEtroit = await boutonDate.evaluate((b) => ({ largeur: b.getBoundingClientRect().width, texte: b.textContent, rects: (() => {
+          const renduEtroit = await boutonDate.evaluate((b) => ({ largeur: b.offsetWidth, texte: b.textContent, rects: (() => {
             const r = document.createRange(); r.selectNodeContents(b); return r.getClientRects().length;
           })() }));
-          assert.ok(renduEtroit.largeur <= largeur + 1, 'la mesure cible la largeur CSS demandée');
+          assert.ok(renduEtroit.largeur <= largeur + 1, `la mesure cible ${largeur}px CSS (reçu ${renduEtroit.largeur}px)`);
           assert.match(renduEtroit.texte, /^\d+ (?:s|min|h|j)$/, 'à 108px ou moins le relevé frais n’affiche que son âge');
           assert.ok(renduEtroit.rects <= 1, 'le libellé ultra-compact tient sur une ligne à 200%');
         }

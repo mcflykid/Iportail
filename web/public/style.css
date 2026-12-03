@@ -150,6 +150,7 @@ html:not([data-entree='pointeur']) .dossier-grille .app:focus-visible .tuile { b
 }
 .widget-releve-date-bouton {
   display: block;
+  box-sizing: border-box;
   inline-size: 100%;
   min-block-size: 20px;
   padding: 3px 2px;
