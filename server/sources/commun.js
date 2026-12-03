@@ -116,10 +116,14 @@ export async function attendreSources(limite = 5_000) {
 
 export function cacheSource(charger, signaler, {
   enFond = true, duree = 30_000, ageMax = duree + AGE_MAX_SUPPLEMENT, reessai = duree, horloge = Date.now,
-  delaiMax = DELAI_MAX_PREMIER_RENDU,
+  delaiMax = DELAI_MAX_PREMIER_RENDU, observer,
   erreurPublique = () => Object.assign(new Error('Source de widget indisponible'), { statut: 503 }),
 } = {}) {
   let cache, enCours, erreur, expiration = -Infinity, mesure = -Infinity, prochainJournal = -Infinity;
+
+  function notifier(etat, cause) {
+    try { observer?.(etat, cause); } catch { /* Le journal ne change pas le résultat. */ }
+  }
 
   function relire() {
     if (enCours) return enCours;
@@ -137,10 +141,12 @@ export function cacheSource(charger, signaler, {
       mesure = horloge();
       expiration = mesure + duree;
       erreur = undefined;
+      notifier('disponible');
     }).catch((cause) => {
       if (signal.aborted) return;
       const t = horloge();
       erreur = erreurPublique(cause);
+      notifier('en_panne', cause);
       expiration = t + Math.max(duree, reessai, Number.isFinite(cause?.reessaiMs) ? cause.reessaiMs : 0);
       if (t >= prochainJournal) {
         prochainJournal = t + 600_000;

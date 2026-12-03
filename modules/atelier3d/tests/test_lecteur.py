@@ -221,6 +221,18 @@ class Transport(unittest.IsolatedAsyncioTestCase):
             self.assertIs(refus.exception, erreur)
         journal.assert_called_once_with("mqtt_tls_refuse")
 
+    def test_negociation_tls_classe_le_code_openssl(self):
+        client = ClientMqtt(CallbackAPIVersion.VERSION2)
+        for code, evenement in [(9, "mqtt_tls_pas_encore_valide"), (10, "mqtt_tls_expire"),
+                                (20, "mqtt_tls_chaine"), (62, "mqtt_tls_nom"), (0, "mqtt_tls_refuse")]:
+            erreur = ssl.SSLCertVerificationError("fixture-certificat-prive")
+            erreur.verify_code = code
+            with self.subTest(code=code), patch("lecteur.mqtt.Client.reconnect", side_effect=erreur), \
+                    patch("lecteur.journal_mqtt") as journal:
+                with self.assertRaises(ssl.SSLCertVerificationError):
+                    client.reconnect()
+                journal.assert_called_once_with(evenement)
+
     @patch("lecteur.journal_mqtt")
     async def test_certificats_absents_ou_invalides_avant_toute_connexion(self, journal):
         suivi = Suivi(AsyncMock())

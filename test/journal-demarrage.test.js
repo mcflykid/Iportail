@@ -41,6 +41,8 @@ async function demarrer(env, lire) {
     enfant.kill();
     assert.deepEqual(await arret, [0, null], erreur);
   }
+  const evenements = sortie.trim().split('\n').map(ligne => JSON.parse(ligne));
+  assert.deepEqual(evenements.slice(-2).map(({ id }) => id), ['arret_demande', 'arret_termine']);
   return sortie;
 }
 
@@ -49,9 +51,14 @@ test('le lancement direct annonce le volume et le coffre, du premier démarrage 
   t.after(() => rm(dossier, { recursive: true, force: true }));
   const env = environnement(dossier);
   const verifier = sortie => {
-    assert.match(sortie, /^\d{4}-\d{2}-\d{2}T[^ ]+Z \[INFO\] \[demarrage\] Iportail \d+\.\d+\.\d+ .*unique/m);
-    assert.match(sortie, /\[INFO\] \[volume\] Volume accessible/);
-    assert.match(sortie, /\[INFO\] \[coffre\] Coffre disponible/);
+    const evenements = sortie.trim().split('\n').filter(ligne => ligne.startsWith('{')).map(ligne => JSON.parse(ligne));
+    const premier = evenements[0];
+    assert.match(premier.date, /^\d{4}-\d{2}-\d{2}T[^ ]+Z$/);
+    assert.equal(premier.role, 'unique');
+    assert.match(premier.version, /^\d+\.\d+\.\d+/);
+    const attendus = ['demarrage', 'volume_verification', 'migration_verification', 'migration_terminee',
+      'volume_verrouille', 'coffre_disponible'];
+    assert.deepEqual(evenements.slice(0, attendus.length).map(({ id }) => id), attendus);
     assert.ok(!sortie.includes(dossier));
     assert.doesNotMatch(sortie, /fixture-/);
   };
@@ -61,7 +68,7 @@ test('le lancement direct annonce le volume et le coffre, du premier démarrage 
     assert.ok(code && !traces.includes(code), 'le code doit rester dans son fichier');
     verifier(traces);
   });
-  assert.doesNotMatch(neuf, /\[DETAIL\]/);
+  assert.doesNotMatch(neuf, /"niveau":"DETAIL"/);
 
   const coffre = creerCoffre({ dossier, env, lectureStricte: true });
   const auth = creerAuth({ dossierDonnees: dossier, coffre, journal() {}, codeDansFichier: true });
@@ -76,22 +83,22 @@ test('le lancement direct annonce le volume et le coffre, du premier démarrage 
     assert.ok(!traces.includes(installation.totp.secret), 'la clé TOTP doit rester dans le coffre');
     return assert.rejects(readFile(fichierCode), { code: 'ENOENT' });
   });
-  assert.match(reprise, /\[DETAIL\] \[demarrage\] Configuration administrateur présente/);
+  assert.match(reprise, /"id":"administrateur_configure"/);
 });
 
-test('un volume ou un coffre en panne produit une cause exploitable sur stdout', async t => {
+test('un volume ou un coffre en panne produit une cause exploitable sur stderr', async t => {
   const dossier = await mkdtemp(join(tmpdir(), 'iportail-journal-'));
   t.after(() => rm(dossier, { recursive: true, force: true }));
   const cheminPrive = join(dossier, 'fixture-chemin-prive');
   await writeFile(cheminPrive, 'fixture-secret-fichier');
   await writeFile(join(dossier, 'coffre.json'), 'fixture-coffre-confidentiel', { mode: 0o600 });
-  for (const [data, cause] of [[cheminPrive, /\[ERREUR\] \[volume\] Volume inaccessible/],
-    [dossier, /\[ERREUR\] \[coffre\] Coffre indisponible/]]) {
+  for (const [data, cause] of [[cheminPrive, /"id":"volume_inaccessible"/],
+    [dossier, /"id":"coffre_indisponible"/]]) {
     const { status, stdout, stderr } = spawnSync(process.execPath, [entree], {
       env: environnement(data), encoding: 'utf8', timeout: 10_000,
     });
     assert.equal(status, 1);
-    assert.match(stdout, cause);
+    assert.match(stderr, cause);
     assert.doesNotMatch(stdout + stderr, /fixture-|Portail \+ administration|Error: /);
   }
 });
@@ -105,7 +112,7 @@ test('un port administrateur hors plage empêche tout démarrage en rôle tout',
   });
   assert.ifError(resultat.error);
   assert.equal(resultat.status, 1);
-  assert.match(resultat.stdout, /\[ERREUR\] \[ecoute\] Écoute indisponible/);
+  assert.match(resultat.stderr, /"id":"ecoute_indisponible"/);
   assert.doesNotMatch(resultat.stdout, /Portail public disponible/);
 });
 
@@ -134,4 +141,48 @@ test('la réassociation Anycubic locale ne journalise pas une reprise dans le co
   assert.match(sortie, /Reprise du compte Anycubic ignorée/);
   assert.doesNotMatch(sortie, /Reprise du compte Anycubic vérifiée|fixture-compte-local/);
   assert.equal(await readFile(atelierCompte, 'utf8'), compte);
+});
+
+test('un relais HTTPS incompatible est refusé avec les réglages à contrôler', async t => {
+  const dossier = await mkdtemp(join(tmpdir(), 'iportail-journal-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  for (const detail of ['0', '1']) {
+    const { status, stdout, stderr } = spawnSync(process.execPath, [entree], {
+      env: { ...environnement(dossier), IPORTAIL_LOG_DETAIL: detail, ADMIN_PROXY_AUTORISES: '127.0.0.1',
+        HOTES_ADMIN: 'fixture-hote-prive.example.test', COOKIE_SECURE: '0' },
+      encoding: 'utf8', timeout: 5000,
+    });
+    assert.equal(status, 1);
+    const erreur = stderr.trim().split('\n').filter(ligne => ligne.startsWith('{')).map(ligne => JSON.parse(ligne)).at(-1);
+    assert.equal(erreur.id, 'proxy_configuration_refusee');
+    assert.equal(erreur.niveau, 'ERREUR');
+    assert.match(erreur.message, /COOKIE_SECURE=1/);
+    assert.doesNotMatch(stdout + stderr, /fixture-|admin_disponible/);
+  }
+});
+
+test('une reprise de compte bloquée conseille de vérifier le volume et le coffre', async t => {
+  const dossier = await mkdtemp(join(tmpdir(), 'iportail-journal-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  await writeFile(cheminsDonnees(dossier).auth, 'fixture-compte-invalide', { mode: 0o600 });
+  const { status, stdout, stderr } = spawnSync(process.execPath, [entree], {
+    env: { ...environnement(dossier), IPORTAIL_LOG_DETAIL: '1' }, encoding: 'utf8', timeout: 5000,
+  });
+  assert.equal(status, 1);
+  assert.match(stdout, /"id":"migration_verification"[^\n]*\n[^\n]*"id":"migration_application"/);
+  assert.match(stderr, /"id":"migration_bloquee".*Vérifiez le volume et le coffre/);
+  assert.doesNotMatch(stdout + stderr, /fixture-|admin_disponible/);
+});
+
+test('une reprise facultative refusée conserve son fichier et laisse l’administration disponible', async t => {
+  const dossier = await mkdtemp(join(tmpdir(), 'iportail-journal-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  const { fichiersReglages } = cheminsDonnees(dossier);
+  await mkdir(dirname(fichiersReglages), { recursive: true, mode: 0o700 });
+  await writeFile(fichiersReglages, 'fixture-reglages-invalides', { mode: 0o600 });
+  await demarrer(environnement(dossier), traces => {
+    assert.match(traces, /"niveau":"AVERTISSEMENT","id":"migration_degradee"/);
+    assert.doesNotMatch(traces, /fixture-|migration_terminee/);
+  });
+  assert.equal(await readFile(fichiersReglages, 'utf8'), 'fixture-reglages-invalides');
 });

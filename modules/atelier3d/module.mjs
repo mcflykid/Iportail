@@ -224,10 +224,10 @@ async function relayerEnvoi(socketPath, req, res, nom, taille, chemin = '/' + EN
   } finally { retirerAnnulation(); }
 }
 
-export function creerModule({ env, dossierDonnees, journal, versionPortail, coffreAtelier3d, coffreCompteAtelier3d, coffreFilaments, effacerCompteCoffreAtelier3d, importerNotificationsAtelier }) {
+export function creerModule({ env, dossierDonnees, journal, journalAtelier, versionPortail, coffreAtelier3d, coffreCompteAtelier3d, coffreFilaments, effacerCompteCoffreAtelier3d, importerNotificationsAtelier }) {
   const python = env.ATELIER3D_PYTHON || '/opt/atelier3d/bin/python';
   const commandesActives = env.ATELIER3D_COMMANDES === '1';
-  const diagnostic = creerJournalAtelier(journal, { detail: env.IPORTAIL_LOG_DETAIL === '1' });
+  const diagnostic = creerJournalAtelier(journal, { detail: env.IPORTAIL_LOG_DETAIL === '1', publier: journalAtelier });
   const volumeAtelier = () => resolve(cheminsDonnees(dossierDonnees).atelier);
   const environnement = volume => ({ PATH: process.env.PATH, LANG: 'C.UTF-8', ATELIER3D_DONNEES: volume,
     PYTHONNOUSERSITE: '1',

@@ -91,7 +91,7 @@ export function creerSources({ env = process.env, ...options } = {}) {
 
 // « appelerDsm », « delaisDsm », « delaisTautulli » et « horloge » ne servent qu'aux tests
 // (transport simulé, délais courts, temps maîtrisé).
-function creerLecteursSources({ env, journal = console.log, appelerDsm, delaisDsm, delaisTautulli,
+function creerLecteursSources({ env, journal = console.log, appelerDsm, delaisDsm, delaisTautulli, observerIntegration,
   horloge = () => Date.now(), lireFuseau = () => FUSEAU_DEFAUT } = {}) {
   const plex = creerPlex(env);
   const images = creerImages(plex);
@@ -100,6 +100,7 @@ function creerLecteursSources({ env, journal = console.log, appelerDsm, delaisDs
   const cacher = (nom, charger, options = {}) => charger && cacheSource(charger,
     cause => journal(`[AVERTISSEMENT] [sources] ${nom} · ${diagnosticPanneWidget(cause)}`), {
       // Même contrat que les sources privées : dernier relevé servi pendant le renouvellement en arrière-plan.
+      observer: (etat, cause) => observerIntegration?.(nom, etat, cause),
       enFond: true, ageMax: (options.duree ?? 30_000) + CADENCES.historique, ...options,
     });
   let cacheTautulli;
@@ -113,7 +114,8 @@ function creerLecteursSources({ env, journal = console.log, appelerDsm, delaisDs
     if (cle !== cleTautulli) {
       cleTautulli = cle;
       cacheTautulli = cacheSource(() => tautulli(jourHistorique, jourPortail, fuseau),
-        cause => journal(`[AVERTISSEMENT] [sources] Tautulli · ${diagnosticPanneWidget(cause)}`), { enFond: true, duree: CADENCES.historique, horloge });
+        cause => journal(`[AVERTISSEMENT] [sources] Tautulli · ${diagnosticPanneWidget(cause)}`), { enFond: true, duree: CADENCES.historique, horloge,
+          observer: (etat, cause) => observerIntegration?.('Tautulli', etat, cause) });
     }
     const cache = cacheTautulli;
     const lecture = cache().then((valeur) => {

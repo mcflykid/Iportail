@@ -113,19 +113,20 @@ function presenterService(nom, mesures, demo, avatarDemo = null) {
     ...(nom === 'tautulli' ? { sessions: demo ? DEMO_LECTURES : (sessions || []) } : {}) };
 }
 
-function memoriser(charger, duree, journaliser, { perime = CADENCES.historique,
+function memoriser(charger, duree, journaliser, { perime = CADENCES.historique, observer,
   projeterErreur = (erreur) => erreur instanceof ErreurSessionXbox ? erreur : null } = {}) {
   // Toutes les sources de widgets suivent le même contrat : dernier relevé servi immédiatement, renouvellement
   // en arrière-plan, une seule collecte en vol, premier chargement borné. Au-delà de `duree + perime`, la
   // valeur n'est plus servie (une panne durable donne 503, jamais un état périmé).
   return charger && cacheSource(charger, journaliser, {
-    duree, enFond: true, ageMax: duree + perime,
+    duree, enFond: true, ageMax: duree + perime, observer,
     erreurPublique: (erreur) => projeterErreur(erreur) ?? Object.assign(new Error('Source privée indisponible'), { statut: 503 }),
   });
 }
 
-export function creerSourcesPrivees({ env: envBrut = process.env, journal = console.log, appelerHttp, appelerDocker, coffre = null, releverLampes, lireFriseLampes, dossierDonnees, executerPlayStation, horlogeDsm = Date.now } = {}) {
+export function creerSourcesPrivees({ env: envBrut = process.env, journal = console.log, observerIntegration, appelerHttp, appelerDocker, coffre = null, releverLampes, lireFriseLampes, dossierDonnees, executerPlayStation, horlogeDsm = Date.now } = {}) {
   reprendreSources();
+  const observer = nom => (etat, cause) => observerIntegration?.(nom, etat, cause);
   // Les valeurs du coffre (saisies dans l'interface) passent avant le .env ; elles sont relues à chaque changement, sans redémarrage.
   const env = creerEnvironnementPrive(envBrut, coffre);
   const proxyDocker = !appelerDocker && env.DOCKER_SOCKET && env.DOCKER_PROXY_PARTAGE === '1'
@@ -134,7 +135,7 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
   const inventaire = creerInventaireSupervision(env.DOCKER_SOCKET, appelerDocker);
   const listeDocker = creerListeDocker(env.DOCKER_SOCKET, appelerDocker);
   const fichesConteneurs = creerFichesConteneurs(env.DOCKER_SOCKET, appelerDocker, Date.now, listeDocker);
-  const resumeConteneurs = memoriser(fichesConteneurs.resume, CADENCES.docker, () => journal('Résumé Docker indisponible'));
+  const resumeConteneurs = memoriser(fichesConteneurs.resume, CADENCES.docker, () => journal('Résumé Docker indisponible'), { observer: observer('docker') });
   const conteneurs = memoriser(creerConteneurs(env.DOCKER_SOCKET, appelerDocker, listeDocker), CADENCES.docker,
     () => journal('Source privée Docker indisponible'));
   const appelerNatif = appelerHttp ?? fetch;
@@ -241,7 +242,9 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
       const creer = Object.hasOwn(DEMO_INFRASTRUCTURE, nom) ? creerLecteurInfrastructure : creerLecteurService;
       lecture = creer(nom, env, appelerHttp);
     }
-    const courant = { version, natif, lecture, charger: memoriser(lecture, cadenceService(nom), () => journal('Source privée ' + nom + ' indisponible')) };
+    const courant = { version, natif, lecture,
+      charger: memoriser(lecture, cadenceService(nom), () => journal('Source privée ' + nom + ' indisponible'),
+        { observer: observer(nom) }) };
     lecteurs.set(nom, courant);
     return courant;
   }

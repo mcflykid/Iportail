@@ -348,6 +348,15 @@ test('les routes privées restaurent un accès et le matériel MQTT avec un modu
   assert.deepEqual(ajouts, [CLE_MATERIEL_ATELIER3D, 'RADARR_API_KEY', 'RADARR_URL']);
   await verifier(await post(prefixe + 'importer', { ...requete, empreinte }, session), 200);
   await verifier(await post(prefixe + 'importer', { ...requete, empreinte }, session), 409);
+  const diagnostics = journaux.filter(ligne => ligne.startsWith('{')).map(ligne => JSON.parse(ligne));
+  assert.deepEqual(diagnostics.filter(({ phase }) => phase === 'coffre').map(({ id, niveau }) => [id, niveau]), [
+    ['coffre_verification', 'INFO'], ['coffre_verification_terminee', 'INFO'],
+    ['coffre_application', 'INFO'], ['coffre_import_applique', 'INFO'], ['coffre_operation_refusee', 'AVERTISSEMENT'],
+  ]);
+  assert.ok(valeursPrivees.every(valeur => !JSON.stringify(diagnostics).includes(valeur)));
+  for (const valeur of [cookie, session['x-csrf'], code, totp.secret, 'radarr.invalid']) {
+    assert.ok(!JSON.stringify(diagnostics).includes(valeur));
+  }
   const exporte = await verifier(await post(prefixe + 'exporter', { phrase, motDePasse }, session), 200);
   const coffreVierge = creerCoffre({ dossier: join(dossier, 'apercu-http'), env: {} });
   const planExport = await creerPortabiliteCoffre(coffreVierge, env).apercu(exporte.archive, phrase);

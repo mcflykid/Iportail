@@ -89,27 +89,33 @@ docker compose logs --tail=100 portail
 docker compose logs --since=15m --follow portail
 ```
 
-Les diagnostics techniques portent une date UTC et un niveau. Le journal de sécurité consultable dans Réglages garde son propre historique.
+Le processus Iportail écrit un objet JSON par ligne. Chaque événement contient `date` (UTC au format ISO 8601), `niveau`, `id`, `version`, `role`, `phase` et `message`. Les collectes instrumentées peuvent ajouter un identifiant d’`integration` issu d’une liste fixe. Le journal de sécurité consultable dans Réglages garde son propre historique.
 
-| Événement | Que vérifier |
+| Niveau | Flux | Usage |
+| --- | --- | --- |
+| `INFO` | `stdout` | Étapes et changements d’état. |
+| `DETAIL` | `stdout` | Étapes supplémentaires, avec `IPORTAIL_LOG_DETAIL=1`. |
+| `AVERTISSEMENT` | `stderr` | Fonctionnement dégradé ou opération refusée. |
+| `ERREUR` | `stderr` | Démarrage interrompu. |
+
+| Identifiant | Que vérifier |
 | --- | --- |
-| `[demarrage]` | La version, le rôle et la confirmation de mise en service. |
-| `[volume]` | En cas de refus, vérifiez le montage, les droits du compte du conteneur et qu’aucune autre instance n’utilise le même volume en écriture. |
-| `[coffre]` | Si le coffre est indisponible, vérifiez la présence de la clé d’origine et l’intégrité du volume restauré. Conservez une copie avant toute opération de récupération. |
-| `coffre_import_applique`, `coffre_conflit`, `coffre_operation_refusee` | Consultez le résultat de la vérification ou de la restauration dans Coffre et transfert. |
-| `widget_lecture` | Identifiant du widget, durée de réponse et état de la collecte. Une lecture lente de plus d’une seconde ou un échec sont signalés. Avec `IPORTAIL_LOG_DETAIL=1`, les lectures rapides sont aussi visibles. Le même état est limité à une ligne par source et par minute. |
-| `widget_dns` | Vérifiez la résolution des noms depuis le conteneur et les réseaux Docker raccordés. |
-| `widget_reseau`, `widget_delai` | Vérifiez le port, la connectivité et le temps de réponse du service. |
-| `widget_tls_nom` | Vérifiez que le nom utilisé pour la connexion figure dans le certificat. |
-| `widget_tls_chaine`, `widget_tls_expire` | Vérifiez la chaîne de confiance ou la date de validité du certificat. |
-| `widget_acces_refuse` | Vérifiez les droits de l’accès indiqué. |
-| `arret_demande`, `arret_termine`, `arret_delai`, `arret_echec` | Suivez la fermeture du portail. En cas d’échec ou de délai dépassé, regardez le dernier événement de collecte ou d’écoute. |
-| `mqtt_materiel_absent`, `mqtt_materiel_invalide` | Vérifiez l’installation du matériel client dans Atelier 3D ou le montage des fichiers MQTT. |
-| `mqtt_tls_refuse` | Le matériel a été chargé, mais la négociation a échoué. Vérifiez la date de l’hôte et le lot de certificats. |
-| `mqtt_broker_refuse` | Le broker a refusé la connexion ou les abonnements. Vérifiez l’association du compte et les accès de l’Atelier. |
-| `mqtt_telemetrie_perdue` | Lors d’une lecture Atelier, l’abonnement est actif et cinq minutes se sont écoulées sans rapport utile pendant une impression. Vérifiez que l’imprimante est en ligne et que le flux reprend. |
+| `demarrage`, `ecoute_attendue`, `public_disponible`, `admin_disponible`, `arret_termine` | Suivez la progression de la mise en service puis la fermeture des écoutes. |
+| `proxy_configuration_refusee`, `proxy_requete_refusee` | Vérifiez les pairs et hôtes admis, le cookie Secure et la double authentification. |
+| `volume_inaccessible`, `volume_preparation_requise` | Vérifiez le montage, les droits et le verrou. Terminez la préparation du rangement v1 si elle est requise. |
+| `migration_verification`, `migration_application`, `migration_terminee` | Suivez le contrôle et l’application des reprises locales. |
+| `migration_degradee`, `migration_bloquee`, `coffre_indisponible` | Vérifiez le volume, la clé d’origine et l’intégrité du coffre. Conservez une copie avant toute récupération. |
+| `coffre_verification`, `coffre_application`, `coffre_import_applique`, `coffre_conflit`, `coffre_operation_refusee` | Suivez les étapes de l’import et consultez le résultat dans Coffre et transfert. |
+| `widget_dns`, `widget_reseau`, `widget_delai` | Vérifiez la résolution, le port, la connectivité et le temps de réponse depuis le conteneur. |
+| `widget_tls_expire`, `widget_tls_refuse`, `widget_acces_refuse` | Vérifiez l’horloge, le certificat ou les droits de l’intégration. |
+| `mqtt_materiel_absent`, `mqtt_materiel_invalide` | Vérifiez le matériel client dans Atelier 3D ou le montage des fichiers MQTT. |
+| `mqtt_tls_expire`, `mqtt_tls_pas_encore_valide`, `mqtt_tls_chaine`, `mqtt_tls_nom`, `mqtt_tls_refuse` | Vérifiez selon la cause les dates du certificat, l’horloge, les intermédiaires, l’autorité de confiance ou le nom certifié du broker. |
+| `mqtt_broker_refuse` | Vérifiez l’association du compte et les accès de l’Atelier. |
+| `mqtt_telemetrie_perdue`, `mqtt_connexion_retablie` | Vérifiez que l’imprimante est en ligne et que les rapports reprennent après le réabonnement. |
 
-Pour afficher aussi les étapes détaillées, définissez `IPORTAIL_LOG_DETAIL=1` dans l’environnement du processus. Avec Compose, ajoutez-le à la section `environment` du service `portail` dans votre `compose.yaml` et lancez `docker compose up -d`. Un fichier `.env` Compose sert à l’interpolation et ne transmet la valeur au processus que si la configuration l’utilise. Vous pouvez retirer la variable et recréer le service après le diagnostic. Les événements Atelier sont limités à une occurrence par code toutes les cinq minutes, même si le lecteur Python redémarre.
+Pour le mode détaillé, transmettez `IPORTAIL_LOG_DETAIL=1` au service `portail` dans votre surcharge Compose et recréez le conteneur. Le fichier `.env` sert à l’interpolation Compose. La configuration doit transmettre la variable au processus. Retirez la variable et recréez le service après le diagnostic.
+
+Le journal technique est limité à 1 Kio par événement. Un même événement standard est émis au plus une fois par minute. Les causes persistantes des collectes instrumentées sont limitées à une occurrence par cause et intégration toutes les dix minutes. Le lecteur Atelier est limité à une occurrence par code toutes les cinq minutes, même s’il redémarre. Les événements emploient des libellés prédéfinis et les sorties libres des dépendances restent hors de ce journal, y compris en mode détaillé.
 
 Docker gère la rétention. Vous pouvez définir le pilote `local` et un plafond dans la section `logging` du service `portail` de votre `compose.yaml`, par exemple trois fichiers de 10 Mio par conteneur.
 
