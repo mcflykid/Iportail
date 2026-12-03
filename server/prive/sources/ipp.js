@@ -116,6 +116,10 @@ export function creerImprimanteIPP(env, appelerBrut, horloge = Date.now, { fichi
   const appeler = appelerAvecEtiquette(appelerBrut ?? creerTransportPrive(base));
   let candidatMemorise = null;
   let dernier = lireDernierReleve(fichier);   // dernier relevé réussi : { noir, couleur, date }
+  const adresseHpMemeHote = new URL(base.href);
+  adresseHpMemeHote.protocol = 'http:';
+  adresseHpMemeHote.port = '';
+  adresseHpMemeHote.pathname = '/';
   function memoriserEncre(noir, couleur) {
     if (noir === null && couleur === null) return;
     const change = noir !== dernier?.noir || couleur !== dernier?.couleur;
@@ -125,16 +129,19 @@ export function creerImprimanteIPP(env, appelerBrut, horloge = Date.now, { fichi
       catch { /* Le relevé reste disponible en mémoire si le disque est indisponible. */ }
     }
   }
+  async function lireMesuresHP(adresse, options) {
+    const hp = await lireHPLEDM(adresse, appelerBrut ?? creerTransportPrive(adresse, options));
+    memoriserEncre(hp.noir, hp.couleur);
+    return [['État', hp.etat], niveauPourcent('Encre N.', hp.noir),
+      niveauPourcent('Encre coul', hp.couleur), ['Connexion', 'En ligne'],
+      ...(hp.pages !== null ? [['Impressions', hp.pages]] : [])];
+  }
   return async () => {
     // Une HP peut répondre au serveur web tout en laissant expirer toutes ses lectures IPP.
     // Le choix reste limité à la même imprimante, déclarée comme HP dans la configuration privée.
     if (env.HP_DESKJET_URL && adresseNative(env.HP_DESKJET_URL).hostname === adresseNative(env.IMPRIMANTE_URL).hostname) {
       try {
-        const hp = await lireHPLEDM(env.HP_DESKJET_URL, appelerBrut ?? creerTransportPrive(env.HP_DESKJET_URL));
-        memoriserEncre(hp.noir, hp.couleur);
-        return [['État', hp.etat], niveauPourcent('Encre N.', hp.noir),
-          niveauPourcent('Encre coul', hp.couleur), ['Connexion', 'En ligne'],
-          ...(hp.pages !== null ? [['Impressions', hp.pages]] : [])];
+        return await lireMesuresHP(env.HP_DESKJET_URL);
       } catch { /* Les autres firmwares HP peuvent encore répondre en IPP. */ }
     }
     const schema = base.protocol === 'https:' ? 'ipps://' : 'ipp://';
@@ -165,7 +172,17 @@ export function creerImprimanteIPP(env, appelerBrut, horloge = Date.now, { fichi
       }
     }
     if (!reponse) {
-      if (derniere?.reseau) return injoignable(dernier);
+      if (derniere?.reseau) {
+        // Certaines HP DeskJet 2700 répondent au HTTP LEDM sur le même hôte alors que
+        // leur port IPP ne répond pas. L’adresse IPP, déjà configurée explicitement,
+        // borne l’essai au même appareil et le lecteur LEDM n’envoie que des GET.
+        if (!env.HP_DESKJET_URL) {
+          try {
+            return await lireMesuresHP(adresseHpMemeHote.href, { localeSeulement: true });
+          } catch { /* L’imprimante peut être hors ligne ou utiliser un autre service. */ }
+        }
+        return injoignable(dernier);
+      }
       throw derniere ?? new Error('Imprimante indisponible');
     }
     candidatMemorise = choisi;

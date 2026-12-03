@@ -107,7 +107,7 @@ test('HP : un refus sur tous les chemins reste une erreur « indisponible », pa
   await assert.rejects(creerImprimanteIPP(CONFIG, async () => new Response('non', { status: 404 })), /indisponible/);
 });
 
-test('HP en veille : pas de réponse = « Veille ou injoignable » avec le dernier niveau d’encre connu, un seul essai réseau', async () => {
+test('HP en veille : IPP et le repli LEDM sans réponse gardent le dernier niveau d’encre connu', async () => {
   let vivante = true, appels = 0, maintenant = Date.parse('2026-11-25T11:42:00Z');
   const lire = creerImprimanteIPP(CONFIG, async () => {
     appels++;
@@ -118,7 +118,7 @@ test('HP en veille : pas de réponse = « Veille ou injoignable » avec le derni
   vivante = false; appels = 0; maintenant += 3_600_000;
   assert.deepEqual(await lire(), [['État', 'Veille ou injoignable'], ['Encre N.', 87, '%'], ['Encre coul', 52, '%'],
     ['Connexion', 'Hors ligne'], ['Dernier relevé', '12:42']]);
-  assert.equal(appels, 1);
+  assert.equal(appels, 4); // IPP, puis les trois GET HP LEDM limités au même hôte.
   // Sans relevé préalable : niveaux inconnus, aucune heure inventée.
   const neuve = creerImprimanteIPP(CONFIG, async () => { throw new TypeError('fetch failed'); });
   assert.deepEqual(await neuve(), [['État', 'Veille ou injoignable'], ['Encre N.', '—'], ['Encre coul', '—'], ['Connexion', 'Hors ligne']]);

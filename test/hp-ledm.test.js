@@ -36,6 +36,28 @@ test('la HP en veille répond en LEDM sans requête IPP et partage les mesures d
   assert.equal(urls.length, 3);
 });
 
+test('HP : si IPP ne répond pas, LEDM est essayé en HTTP sur le même hôte configuré', async () => {
+  const urls = [];
+  const lire = creerImprimanteIPP({ IMPRIMANTE_URL: 'http://hp.test:631/ipp/print' }, async (url, options) => {
+    urls.push([new URL(url).origin, new URL(url).pathname, options.method ?? 'GET']);
+    if (new URL(url).port === '631') throw new TypeError('fetch failed');
+    assert.equal(new URL(url).origin, 'http://hp.test');
+    assert.equal(options.method, undefined);
+    return new Response(url.pathname.includes('Consumable') ? document('21', '63')
+      : '<p:ProductStatusDyn xmlns:p="urn:hp"><p:StatusCategory>inPowerSave</p:StatusCategory></p:ProductStatusDyn>',
+      { headers: { 'content-type': 'text/xml' } });
+  });
+
+  assert.deepEqual(await lire(), [['État', 'En veille'], ['Encre N.', 21, '%'],
+    ['Encre coul', 63, '%'], ['Connexion', 'En ligne']]);
+  assert.deepEqual(urls, [
+    ['http://hp.test:631', '/ipp/print', 'POST'],
+    ['http://hp.test', '/DevMgmt/ConsumableConfigDyn.xml', 'GET'],
+    ['http://hp.test', '/DevMgmt/ProductStatusDyn.xml', 'GET'],
+    ['http://hp.test', '/DevMgmt/ProductUsageDyn.xml', 'GET'],
+  ]);
+});
+
 test('le tableau de bord HP utilise uniquement la configuration et retire le port IPP', async () => {
   const m = creerModule({ env: { IMPRIMANTE_URL: 'http://hp.test:631/ipp/print' } });
   const headers = {};
