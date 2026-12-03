@@ -178,6 +178,7 @@ test('Langue et région : heure, semaine, unités et exemple', () => {
 });
 
 test('la recherche propose les pages de Réglages avec leur chemin, aux administrateurs seulement', () => {
+  assert.equal(reglagesCorrespondants('activité', { session: true }).some((r) => r.section === 'activite'), false);
   const r = reglagesCorrespondants('discord', { session: true });
   assert.deepEqual(r.map((x) => x.chemin), [['Notifications', 'Salons Discord']]);
   assert.equal(r[0].section, 'notifications');

@@ -38,7 +38,7 @@ const MOTS = { general: 'langue région date fuseau réinitialiser', accueil: 'i
   accessibilite: 'contraste transparence étiquettes I/O taille texte police gras zoom animation mouvement réduire', informations: 'version conteneurs stockage',
   credits: 'licence polices photos DejaVu', mentions: 'confidentialité conditions cookies', multitache: 'fenêtres plein écran double clic',
   recherche: 'Spotlight suggestions recherches récentes',
-  journal: 'connexions tentatives visites refus limitations sessions ip navigateur matériel localisation historique', notifications: 'Discord alerte supervision', activite: 'temps écran appareil lumières historique durée', apparence: 'clair sombre automatique programme horaires soleil verre flou icônes style teinte',
+  journal: 'connexions tentatives visites refus limitations sessions ip navigateur matériel localisation historique', notifications: 'Discord alerte supervision', apparence: 'clair sombre automatique programme horaires soleil verre flou icônes style teinte',
   echeances: 'renouvellement certificat jeton domaine accès', securite: 'compte mot de passe code connexion double authentification codes secours pages privées administrateur se déconnecter session coffre airvpn vpn',
   motdepasse: 'changer demander code accès', coffre: 'export import sauvegarde phrase archive restaurer transfert' };
 
@@ -182,7 +182,7 @@ export function creerFenetre(ctx) {
     ['general', 'roue', 'gris', 2], ['accessibilite', 'acces', 'bleu', 2],
     ['apparence', 'contraste', 'noir', 2], ['accueil', 'grille', 'bleu', 2],
     ['multitache', 'pages', 'bleu', 2], ['recherche', 'loupe', 'gris', 2],
-    ['notifications', 'cloche', 'rouge', 3], ['activite', 'activite', 'violet', 3],
+    ['notifications', 'cloche', 'rouge', 3],
     // Compte et sécurité s’ouvre par la carte Administrateur (comme le compte en tête de Réglages Système) :
     // groupe 1, montré seulement dans les résultats de recherche.
     ['securite', 'cadenas', 'rouge', 1], ['journal', 'liste', 'bleu', 4], ['apps', 'grille', 'violet', 5], ['conteneurs', 'dock', 'bleu', 5],
@@ -930,9 +930,9 @@ export function creerFenetre(ctx) {
           basculeAccessibilite('Contraste renforcé', a, 'contraste'),
           basculeAccessibilite('Étiquettes I/O', a, 'etiquettesIO')]),
         // Zoom de l’écran : réglage local à cet appareil (stocké dans le navigateur, jamais dans la disposition).
-        avecPastille(groupe('Zoom de l’écran', PALIERS_ZOOM.map(([id, nom]) => ligne({ titre: nom, coche: zoomEcran() === id,
+        groupe('Zoom de l’écran', PALIERS_ZOOM.map(([id, nom]) => ligne({ titre: nom, coche: zoomEcran() === id,
           onclick: () => { memoriserAccessibilite('zoomEcran', id); appliquerZoomEcran(); afficher(); } })),
-        'Agrandit ou réduit tout le portail, sur cet appareil seulement.'), pastilleAppareil()),
+        'Agrandit ou réduit tout le portail, sur cet appareil seulement.'),
         groupe('Mouvement', [apercu, basculeAccessibilite('Réduire les animations', a, 'animations')],
           'Réduit les transitions et le mouvement des icônes.'),
         // Raccourcis à une touche (WCAG 2.1.4) : réglage de cet appareil, clé commune avec l'app Notifications.
